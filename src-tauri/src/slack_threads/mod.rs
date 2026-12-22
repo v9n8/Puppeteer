@@ -14,6 +14,8 @@
 //! - `sources`: thread sources, their props / gates, translate defaults
 //! - `fetched`: source-neutral fetched thread + `LateSteps`
 //! - `slack_fetch`: the Slack source of a job (every Slack call of a refresh)
+//! - `telegram`: Telegram Desktop export import (the Telegram source of a job)
+//! - `untrusted`: text written by others → escaped mrkdwn (non-Slack sources)
 //! - `job` (+ `job_store`, `job_translate`): one fetch + translate job, the
 //!   only writer of a fetched thread
 //!
@@ -44,8 +46,10 @@ pub mod run_links;
 pub mod slack_fetch;
 pub mod sources;
 pub mod store;
+pub mod telegram;
 pub mod token;
 pub mod translate;
+pub mod untrusted;
 
 use crate::commands::translate::{TranslateState, TurnEvent};
 use crate::db::Db;
@@ -339,6 +343,8 @@ pub struct SlackCtx {
     pub public_http: reqwest::Client,
     pub engine: Arc<dyn TranslateEngine>,
     pub auth_cache: AuthCache,
+    /// Threads an import handed over for the next job of a row.
+    pub imports: fetched::ImportInbox,
     last_progress: Arc<Mutex<ProgressMemo>>,
 }
 
@@ -365,6 +371,7 @@ impl SlackCtx {
             http,
             engine,
             auth_cache: AuthCache::default(),
+            imports: fetched::ImportInbox::default(),
             last_progress: Arc::default(),
         }
     }
@@ -647,14 +654,17 @@ impl SlackThreadsState {
         if on.is_empty() {
             return;
         }
-        let rows: Vec<(String, String, String)> = sqlx::query_as(
-            "SELECT id, source, fetch_status FROM slack_threads \
-             WHERE fetch_status IN ('pending', 'error') ORDER BY position ASC, updated_at DESC",
+        let rows: Vec<(String, String, String, bool)> = sqlx::query_as(
+            &format!(
+                "SELECT id, source, fetch_status, {} FROM slack_threads \
+                 WHERE fetch_status IN ('pending', 'error') ORDER BY position ASC, updated_at DESC",
+                telegram::source::STORED
+            ),
         )
         .fetch_all(&self.ctx.db)
         .await
         .unwrap_or_default();
-        for (id, source, status) in rows {
+        for (id, source, status, stored) in rows {
             if !on.contains(&source.as_str()) {
                 continue;
             }
@@ -662,7 +672,10 @@ impl SlackThreadsState {
             // row only runs again for the translate pass it was asked for.
             let kept = self.queue.lock().ok().and_then(|q| q.modes.get(&id).copied());
             match (status.as_str(), kept) {
-                ("pending", mode) => self.enqueue_mode(&id, false, mode.unwrap_or(JobMode::Full)),
+                ("pending", mode) => {
+                    let mode = mode.unwrap_or_else(|| telegram::source::resume_mode(&source, stored));
+                    self.enqueue_mode(&id, false, mode)
+                }
                 (_, Some(mode)) if mode != JobMode::Full => self.enqueue_mode(&id, false, mode),
                 _ => {}
             }
@@ -735,6 +748,7 @@ impl SlackThreadsState {
     /// Manual refresh: `pending` + queue (or one re-run if in flight).
     pub async fn refresh(&self, id: &str) -> Result<SlackThreadSummary, CodedError> {
         let summary = store::get_summary(&self.ctx.db, id).await?;
+        telegram::source::refresh_gate(&summary)?;
         if summary.legacy
             && summary
                 .thread_url
@@ -757,13 +771,22 @@ impl SlackThreadsState {
     }
 
     /// Re-translate the whole thread: every message back to `pending`, then a
-    /// normal refresh (a job in flight gets one re-run).
+    /// normal refresh (a job in flight gets one re-run). A thread that cannot be
+    /// refreshed (an import) gets a translate-only pass instead; this is decided
+    /// before the reset, so a refused refresh never leaves it half reset.
     pub async fn retranslate(&self, id: &str) -> Result<SlackThreadSummary, CodedError> {
-        store::get_summary(&self.ctx.db, id).await?;
-        store::reset_translations(&self.ctx.db, id)
-            .await
-            .map_err(store::internal)?;
-        self.refresh(id).await
+        let db = &self.ctx.db;
+        let refreshable = telegram::source::refresh_gate(&store::get_summary(db, id).await?).is_ok();
+        store::reset_translations(db, id).await.map_err(store::internal)?;
+        if refreshable {
+            return self.refresh(id).await;
+        }
+        if !self.is_running(id) {
+            store::request_translate_only(db, id).await.map_err(store::internal)?;
+        }
+        self.enqueue_mode(id, false, JobMode::Translate);
+        self.ctx.emit_changed(id, "updated");
+        store::get_summary(db, id).await
     }
 
     /// Post `text` as a reply in the thread (as the token's user), then refresh
@@ -823,6 +846,7 @@ impl SlackThreadsState {
                 q.modes.remove(id);
             }
         }
+        self.ctx.imports.drop_ids(ids);
         let deleted = store::delete(&self.ctx.db, &self.ctx.app_data, ids).await?;
         for id in &deleted {
             self.ctx.emit_changed(id, "deleted");

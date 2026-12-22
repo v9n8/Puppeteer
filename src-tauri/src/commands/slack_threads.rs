@@ -1,8 +1,9 @@
 //! Tauri commands of the Threads window (SRS §10.2). Errors are
 //! `"<code>: <detail>"` strings. Commands on stored threads (list, get, rename,
 //! …) run while one of the source props is on and only see rows of enabled
-//! sources (`sources::require_shared` / `require_visible`); Slack-only commands
-//! (add by link, refresh, reply, token checks) need `integrations.slack`.
+//! sources (`sources::require_shared` / `require_visible`), as do refresh and
+//! re-translate; Slack-only commands (add by link, reply, token checks) need
+//! `integrations.slack`.
 
 use crate::commands::translate::{submit_prompt, TranslateState, TurnEvent};
 use crate::db::Db;
@@ -107,22 +108,25 @@ pub async fn open_slack_file(state: State<'_, SlackThreadsState>, id: String) ->
         .map_err(|e| err(CodedError::new("open_failed", e.to_string())))
 }
 
+/// Refresh a thread from its source: gated by the row's own source, so a
+/// Telegram thread answers `reimport_required` with Slack off.
 #[tauri::command]
 pub async fn refresh_slack_thread(
     state: State<'_, SlackThreadsState>,
     id: String,
 ) -> CmdResult<SlackThreadSummary> {
-    slack_row(&state, &id).await?;
+    shared_row(&state, &id).await?;
     state.refresh(&id).await.map_err(err)
 }
 
-/// Re-translate every message of the thread (and refresh it from Slack).
+/// Re-translate every message of the thread (and refresh it from its source;
+/// an imported thread only translates again).
 #[tauri::command]
 pub async fn retranslate_slack_thread(
     state: State<'_, SlackThreadsState>,
     id: String,
 ) -> CmdResult<SlackThreadSummary> {
-    slack_row(&state, &id).await?;
+    shared_row(&state, &id).await?;
     state.retranslate(&id).await.map_err(err)
 }
 

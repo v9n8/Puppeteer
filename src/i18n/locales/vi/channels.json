@@ -7,7 +7,9 @@
   "loadFailed": "Không tải được danh sách kênh: {error}",
   "noSource": "Chưa bật loại kênh nào. Bật Slack trong Cài đặt › Tính năng.",
   "types": {
-    "slack": "Slack"
+    "slack": "Slack",
+    "telegramImport": "Telegram (nhập file)",
+    "telegram": "Telegram"
   },
   "slack": {
     "source": "Token lấy từ MCP server \"{name}\"",
@@ -20,6 +22,12 @@
     "openMcp": "Mở MCP server",
     "addHelp": "Thêm một MCP server có env SLACK_MCP_XOXP_TOKEN; Puppeteer đọc thread bằng token đó.",
     "addMcp": "Thêm MCP server"
+  },
+  "telegram": {
+    "threads": "{n} thread",
+    "lastImport": "Lần nhập cuối: {time}",
+    "noThreads": "Chat này không còn thread nào.",
+    "importHelp": "Thread Telegram lấy từ bản export JSON của Telegram Desktop. Nhập bản export mới hơn của chat này để cập nhật."
   },
   "translateDefault": "{source}: dịch thread mới của nguồn này"
 }

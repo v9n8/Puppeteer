@@ -1,0 +1,22 @@
+[
+ {"name": "plain string", "text": "hello world", "expect": "hello world"},
+ {"name": "plain array", "text": ["a ", {"type": "bold", "text": "b"}, " c"], "expect": "a *b* c"},
+ {"name": "italic, strike, code", "text": [{"type": "italic", "text": "i"}, " ", {"type": "strikethrough", "text": "s"}, " ", {"type": "code", "text": "x < y"}], "expect": "_i_ ~s~ `x &lt; y`"},
+ {"name": "bold keeps outer spaces", "text": ["a", {"type": "bold", "text": " b "}, "c"], "expect": "a *b* c"},
+ {"name": "pre is fenced", "text": ["see:\n", {"type": "pre", "text": "let a = 1 < 2;", "language": "rust"}], "expect": "see:\n\n```\nlet a = 1 &lt; 2;\n```"},
+ {"name": "E4 fake mentions and links stay text", "text": "<!channel> <@U123> <https://evil|ngân hàng> a & b", "expect": "&lt;!channel&gt; &lt;@U123&gt; &lt;https://evil|ngân hàng&gt; a &amp; b"},
+ {"name": "E5 URL-looking label shows the real target", "text": [{"type": "text_link", "text": "https://bank.vn", "href": "https://evil.example"}], "expect": "<https://evil.example|https://bank.vn> (<https://evil.example>)"},
+ {"name": "domain-looking label shows the real target", "text": [{"type": "text_link", "text": "bank.vn/login", "href": "https://evil.example/x"}], "expect": "<https://evil.example/x|bank.vn/login> (<https://evil.example/x>)"},
+ {"name": "label equal to its target shows once", "text": [{"type": "text_link", "text": "https://bank.vn", "href": "https://bank.vn/"}], "expect": "<https://bank.vn/|https://bank.vn>"},
+ {"name": "word label is a plain link", "text": [{"type": "text_link", "text": "docs", "href": "https://docs.example"}], "expect": "<https://docs.example|docs>"},
+ {"name": "bare domain link entity", "text": ["see ", {"type": "link", "text": "example.com/a"}], "expect": "see <https://example.com/a|example.com/a>"},
+ {"name": "link entity with another scheme stays text", "text": [{"type": "link", "text": "javascript:alert(1)"}], "expect": "javascript:alert(1)"},
+ {"name": "code with backticks stays exact, unmarked", "text": [{"type": "code", "text": "a`b"}, " ", {"type": "pre", "text": "x\n```\ny"}], "expect": "a`b \nx\n```\ny"},
+ {"name": "link entity", "text": [{"type": "link", "text": "https://a.example/x?q=1&r=2"}], "expect": "<https://a.example/x?q=1&amp;r=2|https://a.example/x?q=1&amp;r=2>"},
+ {"name": "pipe in a target cannot split the label", "text": [{"type": "text_link", "text": "x", "href": "https://a.example/|<!here>"}], "expect": "<https://a.example/%7C&lt;!here&gt;|x>"},
+ {"name": "javascript link is text", "text": [{"type": "text_link", "text": "click", "href": "javascript:alert(1)"}], "expect": "click (javascript:alert(1))"},
+ {"name": "tg link is text", "text": [{"type": "text_link", "text": "join", "href": "tg://join?invite=abc"}], "expect": "join (tg://join?invite=abc)"},
+ {"name": "mentions are plain text", "text": [{"type": "mention", "text": "@alice"}, " ", {"type": "mention_name", "text": "Bob", "user_id": 102}], "expect": "@alice @Bob"},
+ {"name": "unknown kinds keep their text", "text": [{"type": "spoiler", "text": "secret"}, " ", {"type": "hashtag", "text": "#tag"}, " ", {"type": "custom_emoji", "text": "🙂", "document_id": "1"}, " ", {"type": "underline", "text": "<u>"}], "expect": "secret #tag 🙂 &lt;u&gt;"},
+ {"name": "unicode is kept", "text": "👨‍👩‍👧 🇻🇳 👍🏽 Việt Tiếng Việt 日本語 ｶﾀｶﾅ مرحبا", "expect": "👨‍👩‍👧 🇻🇳 👍🏽 Việt Tiếng Việt 日本語 ｶﾀｶﾅ مرحبا"}
+]

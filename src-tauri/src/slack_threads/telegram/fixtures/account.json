@@ -1,0 +1,24 @@
+{
+ "about": "Synthetic full-account export for tests.",
+ "personal_information": {"user_id": 101, "first_name": "Test", "last_name": "Owner", "phone_number": "+84900000001", "username": "@test_owner", "bio": ""},
+ "contacts": {"about": "contacts", "list": [{"user_id": 102, "first_name": "Bob", "last_name": "Contact", "phone_number": "+84900000001", "date": "2023-11-14T22:13:20", "date_unixtime": "1700000000"}]},
+ "frequent_contacts": {"about": "", "list": []},
+ "chats": {
+  "about": "chats",
+  "list": [
+   {"name": "Chat A", "type": "private_group", "id": 3333, "messages": [
+     {"id": 1, "type": "message", "date_unixtime": "1700000000", "from": "Bob", "from_id": "user102", "text": "Hello, call me", "text_entities": []},
+     {"id": 2, "type": "message", "date_unixtime": "1700000010", "from": "Test Owner", "from_id": "user101", "reply_to_message_id": 1, "contact_information": {"first_name": "Bob", "last_name": "Contact", "phone_number": "+84900000001"}, "contact_vcard": "contacts/contact_1.vcard", "text": "", "text_entities": []}
+   ]},
+   {"name": "Empty Chat", "type": "personal_chat", "id": 4444, "messages": []},
+   {"name": "Only Service", "type": "private_group", "id": 5555, "messages": [
+     {"id": 1, "type": "service", "date_unixtime": "1700000000", "actor": "Bob", "actor_id": "user102", "action": "create_group", "title": "Only Service", "members": ["Bob"], "text": "", "text_entities": []}
+   ]}
+  ]
+ },
+ "left_chats": {"about": "", "list": [
+   {"name": "Left Chat", "type": "private_supergroup", "id": 6666, "messages": [
+     {"id": 1, "type": "message", "date_unixtime": "1700000000", "from": "Eve", "from_id": "user106", "text": "left", "text_entities": []}
+   ]}
+ ]}
+}

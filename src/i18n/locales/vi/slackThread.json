@@ -72,6 +72,11 @@
     "msg_too_long": "Tin nhắn quá dài so với giới hạn của Slack.",
     "reply_unsupported": "Nguồn này chưa hỗ trợ trả lời.",
     "source_unsupported": "Chưa lấy được thread từ nguồn này.",
+    "telegram_bad_file": "File này không phải bản export JSON của Telegram.",
+    "telegram_too_large": "File quá lớn (tối đa 200 MB).",
+    "telegram_read_failed": "Không đọc được file.",
+    "telegram_file_changed": "File đã thay đổi từ lúc mở. Hãy chọn lại.",
+    "reimport_required": "Nhập lại file để cập nhật.",
     "unknown": "Lỗi: {detail}"
   },
   "warnings": {
@@ -175,5 +180,22 @@
     "toggle": "Dịch thread này",
     "retryFailed": "Dịch lại phần lỗi",
     "off": "Đang hiện bản gốc (không dịch)"
+  },
+  "telegram": {
+    "import": "Nhập từ Telegram",
+    "pickFile": "Chọn file result.json (Telegram Desktop › Export chat history › JSON)",
+    "choose": "Chọn file…",
+    "pickChat": "Chọn chat",
+    "pickTopic": "Chọn topic",
+    "noTopic": "Ngoài các topic",
+    "wholeTopic": "Cả topic thành một thread",
+    "replies": "{n} trả lời",
+    "importN": "Nhập {n} thread",
+    "reimport": "Nhập lại file để cập nhật",
+    "skipped": "Bỏ qua {n} tin không đọc được.",
+    "noChains": "Chat này không có chuỗi trả lời.",
+    "noChats": "File này không có chat nào có tin nhắn.",
+    "reading": "Đang đọc file…",
+    "imported": "Đã nhập {n} thread"
   }
 }

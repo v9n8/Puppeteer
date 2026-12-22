@@ -7,7 +7,9 @@
   "loadFailed": "Could not load the channels: {error}",
   "noSource": "No channel type is on. Turn on Slack in Settings › Features.",
   "types": {
-    "slack": "Slack"
+    "slack": "Slack",
+    "telegramImport": "Telegram (import)",
+    "telegram": "Telegram"
   },
   "slack": {
     "source": "Token from MCP server \"{name}\"",
@@ -20,6 +22,12 @@
     "openMcp": "Open MCP server",
     "addHelp": "Add an MCP server whose env has SLACK_MCP_XOXP_TOKEN; Puppeteer reads threads with that token.",
     "addMcp": "Add MCP server"
+  },
+  "telegram": {
+    "threads": "{n} thread | {n} threads",
+    "lastImport": "Last import: {time}",
+    "noThreads": "No thread of this chat is left.",
+    "importHelp": "Telegram threads come from a JSON export of Telegram Desktop. Import the newer export of this chat to update them."
   },
   "translateDefault": "{source}: translate new threads from this source"
 }

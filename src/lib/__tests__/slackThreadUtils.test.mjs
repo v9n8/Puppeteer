@@ -88,6 +88,23 @@ test('sidebar groups workspace → channel ordered by min(position)', () => {
   )
 })
 
+test('sidebar: a Telegram chat outside topics has no #channel label; other sources keep the id', () => {
+  const groups = groupThreads([
+    thread('a', 1, 'My Group', '', { source: 'telegram', channelId: 'tg:1234' }),
+    thread('b', 2, 'My Group', 'Topic A', { source: 'telegram', channelId: 'tg:1234:3' }),
+    thread('c', 3, 'acme', '', { source: 'slack', channelId: 'C9' }),
+    thread('d', 4, 'guild', '', { source: 'discord', channelId: 'D1' }),
+  ])
+  assert.deepEqual(
+    groups.map((g) => [g.label, g.channels.map((c) => [c.label, c.threads.map((t) => t.id)])]),
+    [
+      ['My Group', [[null, ['a']], ['#Topic A', ['b']]]],
+      ['acme', [['#C9', ['c']]]],
+      ['guild', [['#D1', ['d']]]],
+    ],
+  )
+})
+
 test('initials', () => {
   assert.equal(initials('Nguyen Thai'), 'NT')
   assert.equal(initials('ken'), 'KE')

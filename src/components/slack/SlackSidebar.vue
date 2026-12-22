@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Left pane of the Slack threads window, laid out like Slack's sidebar: search
 // + the window's pin / reload (the window has no custom titlebar), project
-// filter + "Add thread", an All | Linked | Not linked session filter,
+// filter + "Add thread" (a menu when several sources can add: Slack link,
+// Telegram import), an All | Linked | Not linked session filter,
 // then a workspace → #channel tree (each header collapsible, remembered in
 // localStorage) of thread rows. A row shows the title, the last reply's age
 // (full date in the tooltip), a new-message badge, a status mark (spinner /
@@ -23,12 +24,12 @@ import {
   Search,
   X,
 } from 'lucide-vue-next'
-import { AppSelect, Banner, Button, Input, SegmentedControl } from '@/components/ui'
+import { AppSelect, Banner, Button, DropdownItem, DropdownMenu, Input, SegmentedControl } from '@/components/ui'
 import { relativeAge } from '@/lib/itemText'
 import { formatFullDate, groupThreads } from '@/lib/slackThreadUtils'
 import type { SlackThreadProgress, SlackThreadSummary } from '@/stores/slackThreads'
 import type { ThreadSource } from '@/lib/channelTypes'
-import { showsSourceFilter, sourceIcon, threadSourceOf, type SourceFilter } from '@/lib/threadSources'
+import { showsSourceFilter, sourceIcon, threadSourceOf, type AddAction, type SourceFilter } from '@/lib/threadSources'
 import SlackStatusIcon from './SlackStatusIcon.vue'
 import { listPaneClass, listPaneHeadClass } from '@/components/listDetail/rowStyles'
 
@@ -50,6 +51,8 @@ const props = defineProps<{
   reloading: boolean
   /** Chat sources that are on (lib/threadSources): the source filter's options. */
   sources: ThreadSource[]
+  /** What Add offers (lib/threadSources addActions). */
+  addActions: AddAction[]
 }>()
 
 const search = defineModel<string>('search', { required: true })
@@ -66,7 +69,7 @@ const LINK_FILTERS = [
 
 const emit = defineEmits<{
   select: [id: string]
-  add: []
+  add: [action: AddAction]
   retry: []
   togglePin: []
   reload: []
@@ -74,6 +77,11 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const linkFilterOptions = computed(() => LINK_FILTERS.map((f) => ({ value: f.value, label: t(f.label) })))
+const ADD_LABELS: Record<AddAction, string> = {
+  slackLink: 'slackThread.add.title',
+  telegramImport: 'slackThread.telegram.import',
+}
+const ADD_SOURCES: Record<AddAction, ThreadSource> = { slackLink: 'slack', telegramImport: 'telegram' }
 const sourceFilterOptions = computed(() => [
   { value: 'all' as SourceFilter, label: t('slackThread.sourceFilter.all') },
   ...props.sources.map((s) => ({ value: s as SourceFilter, label: t(`channels.types.${s}`) })),
@@ -168,7 +176,26 @@ function rowAgeTitle(th: SlackThreadSummary): string {
             </template>
           </AppSelect>
         </div>
-        <Button size="sm" class="shrink-0" :title="t('slackThread.sidebar.add')" @click="emit('add')">
+        <DropdownMenu v-if="addActions.length > 1" align="right" class="shrink-0">
+          <template #trigger>
+            <Button size="sm" :title="t('slackThread.sidebar.add')">
+              <Plus class="h-3.5 w-3.5" />
+              {{ t('slackThread.sidebar.add') }}
+            </Button>
+          </template>
+          <DropdownItem v-for="action in addActions" :key="action" @click="emit('add', action)">
+            <component :is="sourceIcon(ADD_SOURCES[action])" class="h-3.5 w-3.5 text-muted-foreground" />
+            {{ t(ADD_LABELS[action]) }}
+          </DropdownItem>
+        </DropdownMenu>
+        <!-- One source (or none on: the Slack add flow as before). -->
+        <Button
+          v-else
+          size="sm"
+          class="shrink-0"
+          :title="t('slackThread.sidebar.add')"
+          @click="emit('add', addActions[0] ?? 'slackLink')"
+        >
           <Plus class="h-3.5 w-3.5" />
           {{ t('slackThread.sidebar.add') }}
         </Button>

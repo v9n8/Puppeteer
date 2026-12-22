@@ -66,6 +66,8 @@ export interface WorkspaceGroup {
 /**
  * workspace (`workspace` ?? `workspaceDomain`) → channel (`#channel` ??
  * `#channelId`); groups ordered by their smallest position, threads by position.
+ * A Telegram chain outside forum topics has no channel, and its id (`tg:<peer>`)
+ * is no name: it groups under the unnamed channel.
  */
 export function groupThreads(threads: SlackThreadSummary[]): WorkspaceGroup[] {
   const sorted = threads.slice().sort((a, b) => a.position - b.position)
@@ -78,7 +80,7 @@ export function groupThreads(threads: SlackThreadSummary[]): WorkspaceGroup[] {
       ws = { key: wsKey, label: wsLabel, channels: [], byChannel: new Map() }
       workspaces.set(wsKey, ws)
     }
-    const name = th.channel?.trim().replace(/^#/, '') || th.channelId || null
+    const name = th.channel?.trim().replace(/^#/, '') || (th.source === 'telegram' ? null : th.channelId) || null
     const chLabel = name ? `#${name}` : null
     const chKey = `${wsKey}/ch:${chLabel ?? ''}`
     let ch = ws.byChannel.get(chKey)

@@ -1,0 +1,18 @@
+{
+ "name": "Test Group",
+ "type": "private_supergroup",
+ "id": 1234567890,
+ "messages": [
+  {"id": 9, "type": "service", "date": "2023-11-14T22:13:20", "date_unixtime": "1700000000", "actor": "Alice", "actor_id": "user101", "action": "pin_message", "message_id": 10, "text": "", "text_entities": []},
+  {"id": 10, "type": "message", "date": "2023-11-14T22:13:30", "date_unixtime": "1700000010", "from": "Alice", "from_id": "user101", "text": "Root ten & more", "text_entities": [{"type": "plain", "text": "Root ten & more"}]},
+  {"id": 11, "type": "message", "date": "2023-11-14T22:13:40", "date_unixtime": "1700000020", "from": "Bob", "from_id": "user102", "reply_to_message_id": 10, "text": ["Reply ", {"type": "bold", "text": "eleven"}], "text_entities": [{"type": "plain", "text": "Reply "}, {"type": "bold", "text": "eleven"}]},
+  {"id": 12, "type": "message", "date": "2023-11-14T22:13:50", "date_unixtime": "1700000030", "from": "Carol", "from_id": "user103", "text": "Root twelve", "text_entities": [{"type": "plain", "text": "Root twelve"}]},
+  {"id": 13, "type": "message", "date": "2023-11-14T22:14:00", "date_unixtime": "1700000040", "from": "Alice", "from_id": "user101", "reply_to_message_id": 12, "text": "Reply thirteen", "text_entities": [{"type": "plain", "text": "Reply thirteen"}]},
+  {"id": 14, "type": "message", "date": "2023-11-14T22:14:10", "date_unixtime": "1700000050", "edited": "2023-11-14T22:15:00", "edited_unixtime": "1700000100", "from": "Carol", "from_id": "user103", "reply_to_message_id": 11, "text": "Reply fourteen", "text_entities": [{"type": "plain", "text": "Reply fourteen"}]},
+  {"id": 15, "type": "message", "date": "2023-11-14T22:14:20", "date_unixtime": "1700000060", "from": "Bob", "from_id": "user102", "reply_to_message_id": 5, "text": "Orphan fifteen", "text_entities": [{"type": "plain", "text": "Orphan fifteen"}]},
+  {"id": 16, "type": "message", "date": "2023-11-14T22:14:30", "date_unixtime": "1700000070", "from": null, "from_id": "user104", "reply_to_message_id": 15, "text": "From a deleted account", "text_entities": [{"type": "plain", "text": "From a deleted account"}]},
+  {"id": 17, "type": "message", "date_unixtime": "1700000080", "from": "Alice", "from_id": "user101", "reply_to_message_id": 10, "photo": "photos/photo_1@14-11-2023_22-14-40.jpg", "width": 10, "height": 10, "text": "a caption", "text_entities": [{"type": "plain", "text": "a caption"}]},
+  {"id": "not-a-number", "type": "message", "date_unixtime": "1700000090", "text": "broken id"},
+  {"id": 18, "type": "message", "from": "Alice", "text": "no date at all"}
+ ]
+}

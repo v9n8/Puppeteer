@@ -3,7 +3,9 @@
 // `slack-threads://progress` events:
 //   • a job is queued / running → progress bar + phase ("Downloading files 3/8");
 //   • error → red banner with the i18n text of the code, the English detail in
-//     small print, and Retry (not for dm_unsupported / legacy_no_url);
+//     small print, and Retry (not for dm_unsupported / legacy_no_url; for an
+//     imported thread that needs its file, "Import the file again", whose
+//     refresh answers reimport_required and opens the import dialog);
 //   • warnings of the last job → amber banner, one line per code;
 //   • legacy snapshot not re-fetched yet → neutral banner.
 import { computed } from 'vue'
@@ -23,7 +25,7 @@ const emit = defineEmits<{ retry: []; openMcp: [] }>()
 const { t } = useI18n()
 const { errorText, warningText, progressLabel } = useSlackText()
 
-const NO_RETRY = new Set(['dm_unsupported', 'legacy_no_url'])
+const NO_RETRY = new Set(['dm_unsupported', 'legacy_no_url', 'reimport_required'])
 const TOKEN_CODES = new Set(['no_token', 'no_token_for_workspace', 'invalid_auth'])
 
 const busy = computed(() => isBusy(props.thread.fetchStatus))
@@ -88,6 +90,10 @@ const errorDetail = computed(() => {
         >
           <RotateCw class="h-3 w-3" />
           {{ t('slackThread.banner.retry') }}
+        </Button>
+        <Button v-if="errorCodeShown === 'reimport_required'" variant="outline" size="xs" @click="emit('retry')">
+          <RotateCw class="h-3 w-3" />
+          {{ t('slackThread.telegram.reimport') }}
         </Button>
       </template>
     </Banner>

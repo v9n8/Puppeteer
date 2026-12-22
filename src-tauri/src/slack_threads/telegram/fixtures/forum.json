@@ -1,0 +1,13 @@
+{
+ "name": "Forum Group",
+ "type": "private_supergroup",
+ "id": 2222222222,
+ "messages": [
+  {"id": 3, "type": "service", "date": "2023-11-14T22:13:20", "date_unixtime": "1700000000", "actor": "Alice", "actor_id": "user101", "action": "topic_created", "title": "Design", "text": "", "text_entities": []},
+  {"id": 4, "type": "message", "date_unixtime": "1700000010", "from": "Alice", "from_id": "user101", "reply_to_message_id": 3, "text": "Topic start four", "text_entities": []},
+  {"id": 5, "type": "message", "date_unixtime": "1700000020", "from": "Bob", "from_id": "user102", "reply_to_message_id": 4, "text": "Reply five", "text_entities": []},
+  {"id": 6, "type": "message", "date_unixtime": "1700000020", "from": "Carol", "from_id": "user103", "reply_to_message_id": 3, "text": "Another six", "text_entities": []},
+  {"id": 7, "type": "message", "date_unixtime": 1700000030, "from": "Dan", "from_id": "user105", "text": "In General seven", "text_entities": []},
+  {"id": 8, "type": "message", "date_unixtime": "1700000040", "from": "Dan", "from_id": "user105", "reply_to_message_id": 7, "text": "Reply eight", "text_entities": []}
+ ]
+}

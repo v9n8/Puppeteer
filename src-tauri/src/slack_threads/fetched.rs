@@ -7,8 +7,8 @@ use super::job::{Fail, Job};
 use super::link::ThreadLink;
 use super::store::SlackReaction;
 use async_trait::async_trait;
-use std::collections::HashSet;
-use std::sync::Arc;
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex};
 
 /// Numeric sort key of a message ts (`<secs>.<fraction>`).
 pub(super) fn ts_key(ts: &str) -> (u64, u64) {
@@ -65,9 +65,18 @@ pub(super) struct FetchedThread {
     /// More messages exist than were fetched: stored messages that are not in
     /// this fetch are kept.
     pub truncated: bool,
+    /// The source only sees part of the thread (an export, a bot's buffer):
+    /// stored messages that are not in this fetch are kept, without the
+    /// `truncated` warning.
+    pub keep_missing: bool,
 }
 
 impl FetchedThread {
+    /// Stored messages and files missing from this fetch stay.
+    pub fn keeps_unseen(&self) -> bool {
+        self.truncated || self.keep_missing
+    }
+
     /// The thread's files, each once, in message order.
     pub fn unique_files(&self) -> Vec<RemoteFile> {
         let mut seen = HashSet::new();
@@ -101,4 +110,36 @@ pub(super) trait LateSteps: Send + Sync {
     }
 
     fn downloader(&self) -> Arc<dyn Downloader>;
+}
+
+/// Threads a source handed over for the next job of a row (an import has no
+/// remote to fetch from). Kept in memory only: a restart loses them, and the
+/// job then asks for the file again.
+#[derive(Clone, Default)]
+pub struct ImportInbox(Arc<Mutex<HashMap<String, FetchedThread>>>);
+
+impl ImportInbox {
+    /// Replace what waits for `id`.
+    pub(super) fn put(&self, id: &str, fetched: FetchedThread) {
+        if let Ok(mut m) = self.0.lock() {
+            m.insert(id.to_string(), fetched);
+        }
+    }
+
+    pub(super) fn take(&self, id: &str) -> Option<FetchedThread> {
+        self.0.lock().ok()?.remove(id)
+    }
+
+    pub(super) fn has(&self, id: &str) -> bool {
+        self.0.lock().is_ok_and(|m| m.contains_key(id))
+    }
+
+    /// Forget the threads of deleted rows.
+    pub fn drop_ids(&self, ids: &[String]) {
+        if let Ok(mut m) = self.0.lock() {
+            for id in ids {
+                m.remove(id);
+            }
+        }
+    }
 }

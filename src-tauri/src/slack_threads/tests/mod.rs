@@ -607,6 +607,7 @@ mod reply;
 mod source_gates;
 mod partial_fetch;
 mod optional_translate;
+mod telegram_import;
 
 #[path = "../dm_tests.rs"]
 mod dm_tests;

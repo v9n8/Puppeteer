@@ -167,10 +167,15 @@ fn every_thread_command_has_the_right_gate() {
         assert!(b.contains("shared(") || b.contains("shared_row("), "{name}: no shared gate");
         assert!(!b.contains("slack_only(") && !b.contains("require_slack("), "{name}: Slack gate");
     }
+    // Refresh and re-translate follow the row's own source (an imported thread
+    // answers `reimport_required` with Slack off).
+    for name in ["refresh_slack_thread", "retranslate_slack_thread"] {
+        let b = body(threads, name);
+        assert!(b.contains("shared_row(&state, &id)"), "{name}: no row gate");
+        assert!(!b.contains("slack_only(") && !b.contains("slack_row("), "{name}: Slack gate");
+    }
     let slack_only = [
         "add_slack_thread",
-        "refresh_slack_thread",
-        "retranslate_slack_thread",
         "translate_slack_reply",
         "post_slack_thread_reply",
         "get_slack_token_status",
@@ -186,7 +191,7 @@ fn every_thread_command_has_the_right_gate() {
         );
     }
     // Per-id Slack commands also hide rows of a source that is off.
-    for name in ["refresh_slack_thread", "retranslate_slack_thread", "post_slack_thread_reply"] {
+    for name in ["post_slack_thread_reply"] {
         assert!(body(threads, name).contains("slack_row(&state, &id)"), "{name}: no row gate");
     }
     let row_gate = &threads[threads.find("async fn slack_row(").unwrap()..];

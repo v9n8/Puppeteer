@@ -4,8 +4,10 @@
 // type's validate command; clicking the row opens the type's own modal, and
 // "Add channel" its add flow. Slack's sources are MCP servers, so both modals
 // hand over to Settings › MCP (`open-place`). `filter` is v-model so
-// `?type=slack` deep links land on that type. Under the list, each source's
-// translate default for new threads (ChannelTranslateDefault).
+// `?type=slack` deep links land on that type. An import type (Telegram export)
+// has no Validate: its rows are imported chats, and its modals import a file.
+// Under the list, each source's translate default for new threads
+// (ChannelTranslateDefault).
 import { formatDateTime } from '@/lib/dateFormat'
 import { computed, ref, watch, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -15,6 +17,8 @@ import SettingsSectionHead from './SettingsSectionHead.vue'
 import { Button, Card, DropdownItem, DropdownMenu, Modal, SegmentedControl, Spinner, type SegmentedOption } from '@/components/ui'
 import SlackChannelEditor from '@/components/settings/channels/SlackChannelEditor.vue'
 import SlackChannelAdd from '@/components/settings/channels/SlackChannelAdd.vue'
+import TelegramImportEditor from '@/components/settings/channels/TelegramImportEditor.vue'
+import TelegramImportPanel from '@/components/slack/TelegramImportPanel.vue'
 import ChannelTranslateDefault from '@/components/settings/channels/ChannelTranslateDefault.vue'
 import { useFeaturesStore } from '@/stores/features'
 import { errorCode } from '@/stores/slackThreads'
@@ -22,7 +26,7 @@ import { useSlackText } from '@/components/slack/useSlackText'
 import type { SettingsPlace } from '@/lib/settingsSections'
 import {
   buildChannelRows, channelListState, channelType, effectiveChannelFilter, enabledChannelTypes, filterChannelRows, projectsLine, showsTypeFilter,
-  type ChannelFilter, type ChannelRow, type ChannelSourceLike, type ChannelSources, type ChannelTypeId,
+  sourceKey, type ChannelFilter, type ChannelRow, type ChannelSourceLike, type ChannelSources, type ChannelTypeId, type ImportChatLike,
 } from '@/lib/channelTypes'
 
 const filter = defineModel<ChannelFilter>('filter', { default: 'all' })
@@ -35,9 +39,11 @@ const { t } = useI18n()
 const { errorText } = useSlackText()
 const features = useFeaturesStore()
 
-// Each type's modals: one source (`source`), and the add flow. Both may emit `open-place`.
+// Each type's modals: one source (`source`), and the add flow. Both may emit
+// `open-place`, or `done` once they imported something.
 const EDITORS: Record<ChannelTypeId, { edit: Component; add: Component }> = {
   slack: { edit: SlackChannelEditor, add: SlackChannelAdd },
+  telegramImport: { edit: TelegramImportEditor, add: TelegramImportPanel },
 }
 
 const types = computed(() => enabledChannelTypes(features.tree))
@@ -48,7 +54,7 @@ const failed = ref<Partial<Record<ChannelTypeId, string>>>({})
 
 async function fetchType(id: ChannelTypeId) {
   try {
-    sources.value = { ...sources.value, [id]: await invoke<ChannelSourceLike[]>(channelType(id).listCommand) }
+    sources.value = { ...sources.value, [id]: await invoke<(ChannelSourceLike | ImportChatLike)[]>(channelType(id).listCommand) }
     delete failed.value[id]
   } catch (e) {
     const { code, detail } = errorCode(e)
@@ -120,12 +126,14 @@ function projectsText(row: ChannelRow): string {
 // --- Modals: one source, or a type's add flow ---
 const editor = ref<{ type: ChannelTypeId; id: string | null } | null>(null)
 const editorSource = computed(() =>
-  editor.value?.id ? sources.value[editor.value.type]?.find((s) => s.serverId === editor.value!.id) ?? null : null,
+  editor.value?.id ? sources.value[editor.value.type]?.find((s) => sourceKey(s) === editor.value!.id) ?? null : null,
 )
 const editorTitle = computed(() => {
-  if (!editor.value) return ''
-  const type = t(channelType(editor.value.type).labelKey)
-  return editorSource.value ? `${type} · ${editorSource.value.serverName}` : `${t('channels.add')} · ${type}`
+  const e = editor.value
+  if (!e) return ''
+  const type = t(channelType(e.type).labelKey)
+  const row = e.id ? rows.value.find((r) => r.type === e.type && r.id === e.id) : null
+  return row ? `${type} · ${row.label}` : `${t('channels.add')} · ${type}`
 })
 
 // Close once the source is gone, or its type is switched off meanwhile.
@@ -139,6 +147,13 @@ watch([rows, types], () => {
 function openPlace(place: SettingsPlace) {
   editor.value = null
   emit('open-place', place)
+}
+
+// An import from a modal: its chats (and thread counts) changed.
+function onImported() {
+  const type = editor.value?.type
+  editor.value = null
+  if (type) void fetchType(type)
 }
 </script>
 
@@ -158,7 +173,7 @@ function openPlace(place: SettingsPlace) {
           </template>
           <DropdownItem v-for="def in types" :key="def.id" @click="editor = { type: def.id as ChannelTypeId, id: null }">
             <component :is="def.icon" class="h-3.5 w-3.5 text-muted-foreground" />
-            {{ t(def.labelKey) }}
+            {{ t(def.addLabelKey ?? def.labelKey) }}
           </DropdownItem>
         </DropdownMenu>
       </template>
@@ -181,12 +196,16 @@ function openPlace(place: SettingsPlace) {
             <component :is="channelType(row.type).icon" class="h-4 w-4 shrink-0 text-muted-foreground" />
             <div class="min-w-0 flex-1">
               <div class="text-sm font-medium truncate">{{ row.label }}</div>
-              <div class="text-2xs text-muted-foreground truncate">
+              <div v-if="channelType(row.type).kind === 'import'" class="text-2xs text-muted-foreground truncate">
+                <span>{{ t('channels.telegram.threads', row.threadCount ?? 0) }}</span>
+                <span v-if="row.lastImportAt"> · {{ t('channels.telegram.lastImport', { time: formatDateTime(row.lastImportAt) }) }}</span>
+              </div>
+              <div v-else class="text-2xs text-muted-foreground truncate">
                 <span>{{ row.team ?? t('channels.slack.unknownTeam') }}</span>
                 <span> · {{ projectsText(row) }}</span>
               </div>
               <div
-                v-if="checkLine(row)"
+                v-if="channelType(row.type).kind !== 'import' && checkLine(row)"
                 class="text-2xs truncate flex items-center gap-1"
                 :class="checkLine(row)!.outcome === 'ok' ? 'text-success' : 'text-destructive'"
                 :title="checkLine(row)!.text"
@@ -196,12 +215,13 @@ function openPlace(place: SettingsPlace) {
                 <span class="truncate">{{ checkLine(row)!.text }}</span>
               </div>
               <div
-                v-else
+                v-else-if="channelType(row.type).kind !== 'import'"
                 class="text-2xs truncate"
                 :class="row.status === 'ready' ? 'text-muted-foreground' : 'text-warning'"
               >{{ statusText(row) }}</div>
             </div>
             <Button
+              v-if="channelType(row.type).kind !== 'import'"
               variant="outline"
               size="xs"
               class="shrink-0"
@@ -228,8 +248,9 @@ function openPlace(place: SettingsPlace) {
           v-if="editor.id && editorSource"
           :source="editorSource"
           @open-place="openPlace"
+          @done="onImported"
         />
-        <component :is="EDITORS[editor.type].add" v-else-if="!editor.id" @open-place="openPlace" />
+        <component :is="EDITORS[editor.type].add" v-else-if="!editor.id" @open-place="openPlace" @done="onImported" />
       </div>
     </Modal>
   </div>

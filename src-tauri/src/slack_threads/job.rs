@@ -262,11 +262,17 @@ impl Job<'_> {
         self.set_status("fetching", "queued").await?;
 
         // The one place a new source plugs in: it returns a `FetchedThread`.
-        let (fetched, late) = match source.as_str() {
+        let (fetched, late): (_, Box<dyn LateSteps>) = match source.as_str() {
             "slack" => {
-                super::slack_fetch::fetch(self, url.as_deref(), legacy, project_id.as_deref())
-                    .await?
+                let (f, s) =
+                    super::slack_fetch::fetch(self, url.as_deref(), legacy, project_id.as_deref())
+                        .await?;
+                (f, Box::new(s))
             }
+            "telegram" => match super::telegram::source::fetch(self).await? {
+                Some(found) => found,
+                None => return self.run_translate_only(JobMode::Translate).await,
+            },
             other => {
                 return Err(coded(
                     "source_unsupported",
@@ -277,13 +283,13 @@ impl Job<'_> {
         if fetched.truncated {
             self.warn("truncated");
         }
-        let remote_files = self.upsert_messages(&fetched, legacy).await?;
+        let remote_files = self.upsert_messages(&fetched, legacy, source == "telegram").await?;
         let n = fetched.messages.len();
         self.progress(n, Some(n));
 
         // 4/5/7. Users, mentioned channels, avatars.
         self.set_phase("users");
-        self.sync_users(&fetched, &late).await?;
+        self.sync_users(&fetched, late.as_ref()).await?;
 
         // 6. Files.
         self.set_phase("files");
@@ -320,7 +326,8 @@ impl Job<'_> {
         if self.translate_on {
             self.translate(JobMode::Full).await?;
         }
-        self.finish(true).await
+        let stored_newest = source != "telegram" || super::telegram::source::stored_newest(self);
+        self.finish(stored_newest).await
     }
 
     /// Recompute title / transcript and mark the thread `ready`. `fetched`:

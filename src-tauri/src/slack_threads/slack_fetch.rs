@@ -237,6 +237,7 @@ pub(super) async fn fetch(
         users_always: false,
         files_ok: auth.has_scope("files:read") != Some(false),
         truncated,
+        keep_missing: false,
     };
     Ok((fetched, SlackSource { client, auth }))
 }

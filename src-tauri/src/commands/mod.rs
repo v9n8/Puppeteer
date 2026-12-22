@@ -80,6 +80,7 @@ pub mod session_search;
 pub mod session_titles;
 pub mod sessions;
 pub mod thread_translate;
+pub mod telegram_import;
 pub(crate) mod transcript_baseline;
 pub(crate) mod transcript_copies;
 pub(crate) mod transcript_lines;

@@ -118,6 +118,9 @@ macro_rules! register_commands {
             get_thread_translate_defaults, retry_failed_translations, set_slack_thread_translate,
             set_thread_translate_default,
         };
+        use crate::commands::telegram_import::{
+            list_telegram_import_chats, telegram_export_import, telegram_export_inspect,
+        };
         use crate::commands::item_links::{link_item_run, list_item_runs, list_run_items, unlink_item_run};
         use crate::commands::notes::{
             add_note, delete_note, delete_notes, list_notes, reorder_notes, set_note_fields, set_note_project,
@@ -496,6 +499,9 @@ macro_rules! register_commands {
             retry_failed_translations,
             get_thread_translate_defaults,
             set_thread_translate_default,
+            telegram_export_inspect,
+            telegram_export_import,
+            list_telegram_import_chats,
             link_item_run,
             unlink_item_run,
             list_item_runs,

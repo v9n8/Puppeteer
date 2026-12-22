@@ -1,4 +1,4 @@
-import { Slack } from 'lucide-vue-next'
+import { Send, Slack } from 'lucide-vue-next'
 import { filterByFeature, type FeatureTree } from './featureGate.ts'
 
 // Settings → Connections → Channels: where the Threads screen reads threads
@@ -8,9 +8,10 @@ import { filterByFeature, type FeatureTree } from './featureGate.ts'
 // built the same way for every type. Kept free of Vue / Tauri / `@/` imports
 // for `node --test`.
 //
-// A type is listed only once it has a real validate command and at least one
-// real consumer (the __tests__ check both against the code). ChannelsSettings.vue
-// maps the type to its editor.
+// A type is listed only once it has real code: a service type a real validate
+// command, an import type (a file the user picks, nothing to validate) its import
+// commands, and every type at least one real consumer (the __tests__ check these
+// against the code). ChannelsSettings.vue maps the type to its editor.
 
 /** The chat source a thread comes from: the Threads screen's filter and badge. */
 export type ThreadSource = 'slack' | 'discord' | 'telegram'
@@ -18,9 +19,14 @@ export type ThreadSource = 'slack' | 'discord' | 'telegram'
 /** Where a channel's sources are used. */
 export type ChannelConsumer = 'threads'
 
+/** `service`: a live source with a token to validate; `import`: files the user picks. */
+export type ChannelKind = 'service' | 'import'
+
 export interface ChannelType {
   id: string
   labelKey: string
+  /** The Add menu's entry when it is an action rather than the type's name. */
+  addLabelKey?: string
   icon: typeof Slack
   /** Several types may feed one source (Telegram import and bot). */
   source: ThreadSource
@@ -28,7 +34,8 @@ export interface ChannelType {
   feature: string
   /** Tauri command listing the type's sources; takes no argument. */
   listCommand: string
-  /** Tauri command checking one source; takes `{ id }`. */
+  kind: ChannelKind
+  /** Tauri command checking one source; takes `{ id }`. Empty for an import type. */
   validateCommand: string
   consumers: readonly ChannelConsumer[]
 }
@@ -40,8 +47,21 @@ export const CHANNEL_TYPES = [
     icon: Slack,
     source: 'slack',
     feature: 'integrations.slack',
+    kind: 'service',
     listCommand: 'list_slack_channel_sources',
     validateCommand: 'validate_slack_channel_source',
+    consumers: ['threads'],
+  },
+  {
+    id: 'telegramImport',
+    labelKey: 'channels.types.telegramImport',
+    addLabelKey: 'slackThread.telegram.import',
+    icon: Send,
+    source: 'telegram',
+    feature: 'integrations.telegram',
+    kind: 'import',
+    listCommand: 'list_telegram_import_chats',
+    validateCommand: '',
     consumers: ['threads'],
   },
 ] as const satisfies readonly ChannelType[]
@@ -73,8 +93,25 @@ export interface ChannelSourceLike {
   allProjects: boolean
 }
 
+/** An imported chat as `list_telegram_import_chats` returns it. */
+export interface ImportChatLike {
+  key: string
+  name: string
+  threadCount: number
+  lastImportAt: string | null
+}
+
 /** Sources of each type, as their list commands return them. */
-export type ChannelSources = Partial<Record<ChannelTypeId, readonly ChannelSourceLike[]>>
+export type ChannelSources = Partial<Record<ChannelTypeId, readonly (ChannelSourceLike | ImportChatLike)[]>>
+
+function isImportChat(src: ChannelSourceLike | ImportChatLike): src is ImportChatLike {
+  return 'key' in src
+}
+
+/** The id of a source in its type's list (a row's `id`). */
+export function sourceKey(src: ChannelSourceLike | ImportChatLike): string {
+  return isImportChat(src) ? src.key : src.serverId
+}
 
 /**
  * - `off`: switched off app-wide, it lends nothing;
@@ -91,6 +128,9 @@ export interface ChannelRow {
   projects: string[]
   allProjects: boolean
   status: ChannelStatus
+  /** Import types: threads imported from the chat and when it was last imported. */
+  threadCount?: number
+  lastImportAt?: string | null
 }
 
 function status(s: ChannelSourceLike): ChannelStatus {
@@ -100,15 +140,24 @@ function status(s: ChannelSourceLike): ChannelStatus {
 
 /** One row per source of every given type, by type then list order. */
 export function buildChannelRows(types: readonly ChannelType[], sources: ChannelSources): ChannelRow[] {
-  return types.flatMap((def) => (sources[def.id as ChannelTypeId] ?? []).map((s) => ({
-    type: def.id as ChannelTypeId,
-    id: s.serverId,
-    label: s.serverName,
-    team: s.team,
-    projects: s.projects.map((p) => p.name),
-    allProjects: s.allProjects,
-    status: status(s),
-  })))
+  return types.flatMap((def) => (sources[def.id as ChannelTypeId] ?? []).map((src): ChannelRow => {
+    const type = def.id as ChannelTypeId
+    if (isImportChat(src)) {
+      return {
+        type, id: src.key, label: src.name, team: null, projects: [], allProjects: false, status: 'ready',
+        threadCount: src.threadCount, lastImportAt: src.lastImportAt,
+      }
+    }
+    return {
+      type,
+      id: src.serverId,
+      label: src.serverName,
+      team: src.team,
+      projects: src.projects.map((p) => p.name),
+      allProjects: src.allProjects,
+      status: status(src),
+    }
+  }))
 }
 
 export function filterChannelRows(rows: readonly ChannelRow[], filter: ChannelFilter): ChannelRow[] {

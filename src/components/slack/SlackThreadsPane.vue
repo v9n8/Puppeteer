@@ -34,10 +34,11 @@ import { emit, listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { RotateCw, Slack } from 'lucide-vue-next'
-import { Banner, Button } from '@/components/ui'
+import { Banner, Button, Modal } from '@/components/ui'
 import SlackSidebar from '@/components/slack/SlackSidebar.vue'
 import SlackThreadPane from '@/components/slack/SlackThreadPane.vue'
 import SlackAddDialog from '@/components/slack/SlackAddDialog.vue'
+import TelegramImportPanel from '@/components/slack/TelegramImportPanel.vue'
 import { useSlackText } from '@/components/slack/useSlackText'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
@@ -59,7 +60,10 @@ import {
 } from '@/lib/sessionLinks'
 import { useProjectsStore } from '@/stores/projects'
 import { useFeaturesStore } from '@/stores/features'
-import { effectiveSourceFilter, enabledThreadSources, filterThreadsBySource, type SourceFilter } from '@/lib/threadSources'
+import {
+  addActions, effectiveSourceFilter, enabledThreadSources, filterThreadsBySource, type AddAction, type SourceFilter,
+} from '@/lib/threadSources'
+import { peerOfChannelId } from '@/lib/telegramImport'
 import {
   SLACK_THREADS_CHANGED,
   SLACK_THREADS_PROGRESS,
@@ -108,6 +112,7 @@ const linkFilter = ref<'' | 'linked' | 'unlinked'>('')
 const sourceFilter = ref<SourceFilter>('all')
 const features = useFeaturesStore()
 const sources = computed(() => enabledThreadSources(features.tree))
+const adds = computed(() => addActions(sources.value))
 
 let searchTimer: ReturnType<typeof setTimeout> | null = null
 watch(search, (q) => {
@@ -230,7 +235,9 @@ async function refreshThread(retranslate = false) {
     await (retranslate ? store.retranslate(id) : store.refresh(id))
   } catch (e) {
     const { code, detail } = errorCode(e)
-    toast.error(errorText(code, detail))
+    // An imported thread updates only from a newer file: open the import on its chat.
+    if (code === 'reimport_required') openTelegram(peerOfChannelId(view.value?.channelId))
+    else toast.error(errorText(code, detail))
   } finally {
     refreshing.value = false
   }
@@ -370,17 +377,42 @@ function openAdd(projectId?: string | null) {
   addOpen.value = true
 }
 
+// Import from Telegram (Add, or a thread asking for its file again).
+const tgOpen = ref(false)
+const tgChat = ref<string | null>(null)
+
+function openTelegram(chatKey: string | null = null) {
+  tgChat.value = chatKey
+  addProjectId.value = projectFilter.value && projectFilter.value !== NO_PROJECT ? projectFilter.value : null
+  tgOpen.value = true
+}
+
+function onAdd(action: AddAction) {
+  if (action === 'telegramImport') openTelegram()
+  else openAdd()
+}
+
+async function onImported(results: AddSlackThreadResult[]) {
+  tgOpen.value = false
+  toast.success(t('slackThread.telegram.imported', results.length))
+  if (results.length) await onShown(results[0].id)
+}
+
 async function onAdded(res: AddSlackThreadResult) {
   addOpen.value = false
   if (res.status === 'existing') toast.info(t('slackThread.add.existing'))
   else toast.success(t('slackThread.add.added'))
-  // Make sure the new row is visible under the current filters.
-  const row = store.threads.find((x) => x.id === res.id)
-  if (row && !visibleThreads.value.some((x) => x.id === res.id)) {
+  await onShown(res.id)
+}
+
+/** Select a new row, making sure it is visible under the current filters. */
+async function onShown(id: string) {
+  const row = store.threads.find((x) => x.id === id)
+  if (row && !visibleThreads.value.some((x) => x.id === id)) {
     projectFilter.value = ''
     linkFilter.value = ''
   }
-  await select(res.id)
+  await select(id)
 }
 
 // ── Reload / events ─────────────────────────────────────────────────────────
@@ -500,6 +532,7 @@ onBeforeUnmount(() => {
         v-model:link="linkFilter"
         v-model:source="sourceFilter"
         :sources="sources"
+        :add-actions="adds"
         :threads="visibleThreads"
         :empty-store="emptyStore"
         :selected-id="store.selectedId"
@@ -510,7 +543,7 @@ onBeforeUnmount(() => {
         :hide-pin="!floating"
         :reloading="reloading"
         @select="select"
-        @add="openAdd()"
+        @add="onAdd"
         @retry="store.fetchList(search)"
         @toggle-pin="floating?.togglePin()"
         @reload="reloadAll"
@@ -570,5 +603,8 @@ onBeforeUnmount(() => {
       @added="onAdded"
       @open-mcp="openMcp"
     />
+    <Modal :open="tgOpen" :title="t('slackThread.telegram.import')" size="md" @close="tgOpen = false">
+      <TelegramImportPanel v-if="tgOpen" :project-id="addProjectId" :preselect="tgChat" @done="onImported" />
+    </Modal>
   </div>
 </template>

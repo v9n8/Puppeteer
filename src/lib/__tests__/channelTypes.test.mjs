@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
   CHANNEL_TYPES, isChannelTypeId, channelType, enabledChannelTypes, buildChannelRows, filterChannelRows,
-  effectiveChannelFilter, showsTypeFilter, projectsLine, channelListState,
+  effectiveChannelFilter, showsTypeFilter, projectsLine, channelListState, sourceKey,
 } from '../channelTypes.ts'
 
 const root = new URL('../../../', import.meta.url)
@@ -27,32 +27,57 @@ const tree = ({ slack = false, discord = false, telegram = false } = {}) => [
 const EVIDENCE = {
   threads: {
     slack: [['src/components/slack/SlackThreadsPane.vue', 'useSlackThreadsStore'], ['src-tauri/src/slack_threads/token.rs', 'SLACK_MCP_XOXP_TOKEN']],
+    telegramImport: [
+      ['src/components/slack/TelegramImportPanel.vue', "invoke<AddSlackThreadResult[]>('telegram_export_import'"],
+      ['src-tauri/src/commands/telegram_import.rs', 'pub async fn telegram_export_import('],
+    ],
   },
 }
 
-test('registry: exactly slack, with a list and a validate command and a consumer', () => {
-  assert.deepEqual(CHANNEL_TYPES.map((t) => t.id), ['slack'])
+test('registry: slack and the Telegram import, each with a list command and a consumer', () => {
+  assert.deepEqual(CHANNEL_TYPES.map((t) => t.id), ['slack', 'telegramImport'])
   for (const t of CHANNEL_TYPES) {
     assert.ok(t.consumers.length >= 1, `${t.id} has no consumer`)
     assert.ok(['slack', 'discord', 'telegram'].includes(t.source), t.id)
+    assert.ok(t.listCommand, `${t.id} has no list command`)
   }
-  assert.ok(isChannelTypeId('slack'))
-  assert.ok(!isChannelTypeId('telegram'), 'not registered before it has code')
+  assert.ok(isChannelTypeId('slack') && isChannelTypeId('telegramImport'))
+  assert.ok(!isChannelTypeId('telegram') && !isChannelTypeId('discord'), 'not registered before it has code')
+  const tg = channelType('telegramImport')
+  assert.deepEqual([tg.source, tg.feature, tg.labelKey], ['telegram', 'integrations.telegram', 'channels.types.telegramImport'])
+})
+
+test('add menu: an import type is offered as its action ("Import from Telegram")', () => {
+  assert.equal(channelType('telegramImport').addLabelKey, 'slackThread.telegram.import')
+  assert.equal(channelType('slack').addLabelKey, undefined, 'a service type is offered by its name')
+  assert.ok(read('src/components/settings/ChannelsSettings.vue').includes('t(def.addLabelKey ?? def.labelKey)'))
+})
+
+test('registry: import kind may have no validate command', () => {
+  for (const t of CHANNEL_TYPES) {
+    assert.ok(['service', 'import'].includes(t.kind), t.id)
+    // A service type is valid only with a real validate command; an empty one is for imports only.
+    if (t.kind === 'service') assert.ok(t.validateCommand.length > 0, `${t.id}: a service type needs Validate`)
+    else assert.equal(t.validateCommand, '', `${t.id}: an import type has nothing to validate`)
+  }
+  assert.equal(channelType('slack').kind, 'service')
+  assert.equal(channelType('telegramImport').kind, 'import')
 })
 
 test('registry: list and validate commands are registered Tauri commands the screen calls', () => {
   const lib = read('src-tauri/src/handlers.rs')
   const handler = lib.slice(lib.indexOf('generate_handler!['))
-  const commands = read('src-tauri/src/commands/slack_threads.rs')
+  const commands = read('src-tauri/src/commands/slack_threads.rs') + read('src-tauri/src/commands/telegram_import.rs')
   const screen = read('src/components/settings/ChannelsSettings.vue')
   for (const t of CHANNEL_TYPES) {
-    for (const cmd of [t.listCommand, t.validateCommand]) {
+    for (const cmd of [t.listCommand, t.validateCommand].filter(Boolean)) {
       assert.match(handler, new RegExp(`\\b${cmd},`), `${cmd} not in generate_handler`)
       assert.match(commands, new RegExp(`#\\[tauri::command\\]\\s*pub async fn ${cmd}\\(`), `${cmd} is not a Tauri command`)
     }
   }
   assert.ok(screen.includes('channelType(id).listCommand'), 'the screen lists through the registry')
   assert.ok(screen.includes('channelType(row.type).validateCommand'), 'the screen validates through the registry')
+  assert.ok(screen.includes(`v-if="channelType(row.type).kind !== 'import'"`), 'no Validate on an import row')
 })
 
 test('registry: every declared consumer is backed by code that reads the sources', () => {
@@ -73,13 +98,18 @@ test('registry: imports nothing but lucide and the feature gate (runs under node
 test('enabled types: only registered types whose feature is on', () => {
   assert.deepEqual(enabledChannelTypes(tree({ slack: true })).map((t) => t.id), ['slack'])
   assert.deepEqual(enabledChannelTypes(tree()).map((t) => t.id), [])
-  // Telegram / Discord on but not registered: no type, no picker entry, no filter option.
-  assert.deepEqual(enabledChannelTypes(tree({ telegram: true })).map((t) => t.id), [])
+  // Discord on but not registered: no type, no picker entry, no filter option.
   assert.deepEqual(enabledChannelTypes(tree({ discord: true })).map((t) => t.id), [])
   const both = enabledChannelTypes(tree({ slack: true, telegram: true }))
-  assert.deepEqual(both.map((t) => t.id), ['slack'])
-  assert.equal(showsTypeFilter(both), false, 'one type: no filter')
-  assert.equal(showsTypeFilter([...both, { ...both[0], id: 'other' }]), true)
+  assert.deepEqual(both.map((t) => t.id), ['slack', 'telegramImport'])
+  assert.equal(showsTypeFilter(both), true)
+  assert.equal(showsTypeFilter(enabledChannelTypes(tree({ slack: true }))), false, 'one type: no filter')
+})
+
+test('registry: telegram import hidden while integrations.telegram is off', () => {
+  assert.deepEqual(enabledChannelTypes(tree({ telegram: true })).map((t) => t.id), ['telegramImport'])
+  assert.ok(!enabledChannelTypes(tree({ slack: true })).some((t) => t.source === 'telegram'))
+  assert.ok(!enabledChannelTypes(tree({ discord: true })).some((t) => t.source === 'telegram'))
 })
 
 const src = (over = {}) => ({
@@ -99,6 +129,22 @@ test('rows: status from the switch and the token, projects as names', () => {
   assert.equal(rows[2].team, 'Malme')
   // A type switched off lists nothing, even with sources loaded.
   assert.deepEqual(buildChannelRows([], { slack: [src()] }), [])
+})
+
+test('rows: an imported chat is a row with its thread count and last import, keyed tg:<peer>', () => {
+  const types = enabledChannelTypes(tree({ telegram: true }))
+  const chats = [
+    { key: 'tg:1', name: 'Chat A', threadCount: 3, lastImportAt: '2026-12-03T00:00:00Z' },
+    { key: 'tg:2', name: 'Chat B', threadCount: 1, lastImportAt: null },
+  ]
+  const rows = buildChannelRows(types, { telegramImport: chats })
+  assert.deepEqual(rows[0], {
+    type: 'telegramImport', id: 'tg:1', label: 'Chat A', team: null, projects: [], allProjects: false, status: 'ready',
+    threadCount: 3, lastImportAt: '2026-12-03T00:00:00Z',
+  })
+  assert.deepEqual(rows.map((r) => [r.id, r.threadCount]), [['tg:1', 3], ['tg:2', 1]])
+  assert.equal(sourceKey(chats[1]), 'tg:2')
+  assert.equal(sourceKey(src()), 's1')
 })
 
 test('rows: projects line reads all, none or the names', () => {
@@ -142,6 +188,7 @@ test('labels: every channels.* key the registry and screens use exists in en and
     'src/components/settings/ChannelsSettings.vue',
     'src/components/settings/channels/SlackChannelEditor.vue',
     'src/components/settings/channels/SlackChannelAdd.vue',
+    'src/components/settings/channels/TelegramImportEditor.vue',
     'src/components/slack/ThreadsNoSource.vue',
     'src/lib/settingsSections.ts',
   ]

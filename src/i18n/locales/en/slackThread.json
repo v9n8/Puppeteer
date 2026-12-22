@@ -72,6 +72,11 @@
     "msg_too_long": "The message exceeds Slack's length limit.",
     "reply_unsupported": "Replying is not supported for this source.",
     "source_unsupported": "This source cannot be fetched yet.",
+    "telegram_bad_file": "This file is not a Telegram JSON export.",
+    "telegram_too_large": "The file is too large (200 MB max).",
+    "telegram_read_failed": "Could not read the file.",
+    "telegram_file_changed": "The file changed since it was opened. Choose it again.",
+    "reimport_required": "Import the file again to update.",
     "unknown": "Error: {detail}"
   },
   "warnings": {
@@ -175,5 +180,22 @@
     "toggle": "Translate this thread",
     "retryFailed": "Retry failed translations",
     "off": "Showing the original (not translated)"
+  },
+  "telegram": {
+    "import": "Import from Telegram",
+    "pickFile": "Choose result.json (Telegram Desktop › Export chat history › JSON)",
+    "choose": "Choose file…",
+    "pickChat": "Choose a chat",
+    "pickTopic": "Choose a topic",
+    "noTopic": "Outside topics",
+    "wholeTopic": "Whole topic as one thread",
+    "replies": "{n} reply | {n} replies",
+    "importN": "Import {n} thread | Import {n} threads",
+    "reimport": "Import the file again to update",
+    "skipped": "{n} message could not be read and was skipped. | {n} messages could not be read and were skipped.",
+    "noChains": "No reply chains in this chat.",
+    "noChats": "No chat with messages in this file.",
+    "reading": "Reading the file…",
+    "imported": "Imported {n} thread | Imported {n} threads"
   }
 }

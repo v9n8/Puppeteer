@@ -760,3 +760,143 @@ async fn an_old_backup_thread_becomes_a_slack_thread_with_the_slack_default() {
     assert_eq!(origin_of(&target, "th-old").await, ("slack".into(), false));
     assert!(is_portable_setting("threads.translate_default.slack"));
 }
+
+/// DV-92: a Telegram import keeps neither the export's path nor a phone number
+/// anywhere, and its threads survive a backup.
+async fn telegram_import(db: &Db, label: &str) -> (Vec<String>, std::path::PathBuf) {
+    use crate::slack_threads::telegram::import::{import, ImportArgs};
+    use crate::slack_threads::tests::{offline_state, Tokens};
+    crate::commands::settings::set_setting(db, "feature.integrations.telegram", "true").await.unwrap();
+    sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'proj', '/tmp/puppeteer-tg-proj', 'c')")
+        .execute(db)
+        .await
+        .unwrap();
+    let root = std::env::temp_dir().join(format!("puppeteer-tg-{label}-{}", uuid::Uuid::new_v4()));
+    let dir = root.join("ChatExport_PATHMARK_2026");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("result.json"), include_str!("../slack_threads/telegram/fixtures/account.json")).unwrap();
+    let state = offline_state(db, &root, &Tokens::default());
+    let args = ImportArgs { peer: "3333".into(), topic_id: None, roots: vec![1], whole_topic: false };
+    let ids: Vec<String> = import(&state, dir.join("result.json"), &args, Some("p1"))
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|r| r.id)
+        .collect();
+    for id in &ids {
+        state.run_one(id, false).await;
+    }
+    (ids, root)
+}
+
+/// Rows of every table whose text holds `needle`.
+async fn rows_holding(db: &Db, needle: &str) -> Vec<String> {
+    let tables: Vec<String> =
+        sqlx::query_scalar("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+            .fetch_all(db)
+            .await
+            .unwrap();
+    let mut hits = Vec::new();
+    for t in tables {
+        let cols: Vec<String> = sqlx::query_scalar(&format!("SELECT name FROM pragma_table_info('{t}')"))
+            .fetch_all(db)
+            .await
+            .unwrap();
+        for c in cols {
+            let n: i64 = sqlx::query_scalar(&format!("SELECT COUNT(*) FROM \"{t}\" WHERE CAST(\"{c}\" AS TEXT) LIKE ?"))
+                .bind(format!("%{needle}%"))
+                .fetch_one(db)
+                .await
+                .unwrap();
+            if n > 0 {
+                hits.push(format!("{t}.{c}"));
+            }
+        }
+    }
+    hits
+}
+
+#[tokio::test]
+async fn telegram_import_keeps_no_path_and_no_phone() {
+    let db = test_db().await;
+    let (ids, root) = telegram_import(&db, "privacy").await;
+    assert_eq!(ids.len(), 1);
+    let text: String = sqlx::query_scalar("SELECT text_raw FROM slack_messages WHERE seq = 1")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(text, "[contact] Bob Contact");
+    for needle in ["PATHMARK", "+84900000001", "84900000001"] {
+        assert_eq!(rows_holding(&db, needle).await, Vec::<String>::new(), "{needle}");
+    }
+    let (threads, users, channels) = collect_slack(&db).await.unwrap();
+    let json = serde_json::to_string(&(threads, users, channels)).unwrap();
+    assert!(json.contains("[contact] Bob Contact"));
+    assert!(!json.contains("PATHMARK") && !json.contains("84900000001"), "{json}");
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[tokio::test]
+async fn telegram_threads_round_trip_and_accept_reimport() {
+    use crate::slack_threads::telegram::import::upsert_row;
+    let source = test_db().await;
+    let (ids, root) = telegram_import(&source, "round-trip").await;
+    crate::slack_threads::store::rename(&source, &ids[0], "Plan Q1").await.unwrap();
+    let (threads, _, _) = collect_slack(&source).await.unwrap();
+    let back: Vec<SlackThreadEntry> = serde_json::from_value(serde_json::to_value(&threads).unwrap()).unwrap();
+
+    let target = test_db().await;
+    sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('q9', 'proj', '/tmp/puppeteer-tg-proj', 'c')")
+        .execute(&target)
+        .await
+        .unwrap();
+    let (_, id) = import_slack_thread(&target, &back[0]).await.unwrap();
+    let (src, tr, title, project, key, ts): (String, bool, String, Option<String>, String, String) = sqlx::query_as(
+        "SELECT source, translate, title, project_id, channel_id, thread_ts FROM slack_threads WHERE id = ?",
+    )
+    .bind(&id)
+    .fetch_one(&target)
+    .await
+    .unwrap();
+    assert_eq!(
+        (src.as_str(), tr, title.as_str(), project.as_deref(), key.as_str(), ts.as_str()),
+        ("telegram", false, "Plan Q1", Some("q9"), "tg:3333", "1700000000.0000000001")
+    );
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM slack_messages WHERE thread_id = ?")
+        .bind(&id)
+        .fetch_one(&target)
+        .await
+        .unwrap();
+    assert_eq!(n, 2);
+    // Restore queues a full job: the restored import is stored (`fetched_at`
+    // kept), so it only translates and ends `ready` with its messages.
+    {
+        use crate::slack_threads::tests::{offline_state, Tokens};
+        crate::commands::settings::set_setting(&target, "feature.integrations.telegram", "true").await.unwrap();
+        offline_state(&target, &root, &Tokens::default()).run_one(&id, false).await;
+        let (status, code): (String, Option<String>) =
+            sqlx::query_as("SELECT fetch_status, fetch_error_code FROM slack_threads WHERE id = ?")
+                .bind(&id)
+                .fetch_one(&target)
+                .await
+                .unwrap();
+        assert_eq!((status.as_str(), code), ("ready", None));
+        let kept: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM slack_messages WHERE thread_id = ?")
+            .bind(&id)
+            .fetch_one(&target)
+            .await
+            .unwrap();
+        assert_eq!(kept, 2);
+    }
+    // A later import of the same chain finds the restored row.
+    let again = upsert_row(&target, &key, &ts, None, &|_| false).await.unwrap();
+    assert_eq!((again.id.as_str(), again.status), (id.as_str(), "existing"));
+    let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM slack_threads WHERE channel_id = ? AND thread_ts = ?")
+        .bind(&key)
+        .bind(&ts)
+        .fetch_one(&target)
+        .await
+        .unwrap();
+    assert_eq!(rows, 1);
+    let _ = std::fs::remove_dir_all(root);
+}

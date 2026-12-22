@@ -89,6 +89,7 @@
     { "key": "settings.google.intro", "phrase": "Refresh token", "reason": "OAuth token type" },
     { "key": "settings.google.intro", "phrase": "tham số account", "reason": "name of the MCP tool parameter" },
     { "key": "slackThread.errors.is_archived", "phrase": "(archived)", "reason": "Slack channel state as Slack names it" },
+    { "key": "slackThread.telegram.pickFile", "phrase": "Export chat history", "reason": "Telegram Desktop menu item as Telegram names it" },
     { "key": "settings.searchKeywords.backup", "phrase": "backup", "reason": "English search synonym on purpose" },
     { "key": "settings.searchKeywords.theme", "phrase": "theme", "reason": "English search synonym on purpose" },
     { "key": "settings.search.noneHint", "phrase": "theme", "reason": "example query that matches the English synonym" },

@@ -31,10 +31,13 @@ type MessageTextRow = (
 impl Job<'_> {
     /// Write messages, file rows and thread metadata in one transaction.
     /// Returns the thread's remote files (unique, message order).
+    /// `import`: a handed-over thread (`telegram::source`) is marked stored
+    /// (`fetched_at`) in the same transaction, unless a newer one already waits.
     pub(super) async fn upsert_messages(
         &mut self,
         fetched: &FetchedThread,
         legacy: bool,
+        import: bool,
     ) -> Result<Vec<RemoteFile>, Fail> {
         let (msgs, link) = (&fetched.messages, &fetched.link);
         let now = chrono::Utc::now().to_rfc3339();
@@ -113,7 +116,7 @@ impl Job<'_> {
         }
         let gone_files: Vec<String> = existing_files
             .iter()
-            .filter(|(_, sid, _)| !fetched.truncated && !seen.contains(sid.as_str()))
+            .filter(|(_, sid, _)| !fetched.keeps_unseen() && !seen.contains(sid.as_str()))
             .map(|(_, sid, _)| sid.clone())
             .collect();
         for sid in &gone_files {
@@ -135,8 +138,8 @@ impl Job<'_> {
             .map(|(ts, h)| (ts.as_str(), h.as_str()))
             .collect();
         let keep: HashSet<&str> = msgs.iter().map(|m| m.ts.as_str()).collect();
-        // A truncated fetch does not see every message: what it missed stays.
-        for (ts, _) in existing_msgs.iter().filter(|_| !fetched.truncated) {
+        // A partial fetch does not see every message: what it missed stays.
+        for (ts, _) in existing_msgs.iter().filter(|_| !fetched.keeps_unseen()) {
             if !keep.contains(ts.as_str()) {
                 sqlx::query("DELETE FROM slack_messages WHERE thread_id = ? AND ts = ?")
                     .bind(&self.id)
@@ -223,9 +226,9 @@ impl Job<'_> {
             }
         }
 
-        // Replies counted on what is stored: a truncated fetch keeps rows it did not see.
+        // Replies counted on what is stored: a partial fetch keeps rows it did not see.
         let mut stored = (msgs.len(), msgs.last().map(|m| m.ts.clone()));
-        if fetched.truncated {
+        if fetched.keeps_unseen() {
             // Kept messages and fetched ones interleave: `seq` follows `ts` again.
             let mut all: Vec<String> =
                 sqlx::query_scalar("SELECT ts FROM slack_messages WHERE thread_id = ?")
@@ -249,21 +252,24 @@ impl Job<'_> {
                 .execute(&mut *tx)
                 .await?;
         }
+        let stored_mark = (import && !self.ctx.imports.has(&self.id)).then(|| now.clone());
         let r = sqlx::query(
             "UPDATE slack_threads SET team_id = ?, workspace = ?, workspace_domain = ?, \
              channel_id = ?, channel = COALESCE(?, channel, channel_id), thread_ts = ?, \
              thread_url = ?, reply_count = ?, last_reply_ts = ?, legacy = 0, \
-             legacy_content = NULL WHERE id = ?",
+             legacy_content = NULL, fetched_at = COALESCE(?, fetched_at) WHERE id = ?",
         )
         .bind(&fetched.team_id)
         .bind(&fetched.team_name)
-        .bind(&link.host)
+        // A source without links (an export) stores NULL, not "".
+        .bind(Some(&link.host).filter(|h| !h.is_empty()))
         .bind(&link.channel_id)
         .bind(&fetched.channel_name)
         .bind(&link.thread_ts)
-        .bind(&link.canonical_url)
+        .bind(Some(&link.canonical_url).filter(|u| !u.is_empty()))
         .bind(stored.0.saturating_sub(1) as i64)
         .bind(&stored.1)
+        .bind(stored_mark)
         .bind(&self.id)
         .execute(&mut *tx)
         .await?;

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
   threadSourceOf, enabledThreadSources, effectiveSourceFilter, filterThreadsBySource, showsSourceFilter, sourceIcon,
+  addActions,
 } from '../threadSources.ts'
 import { channelType } from '../channelTypes.ts'
 
@@ -33,8 +34,9 @@ test('a thread without a source is a Slack thread', () => {
 
 test('enabled sources: registered and on only', () => {
   assert.deepEqual(enabledThreadSources(tree({ slack: true })), ['slack'])
-  assert.deepEqual(enabledThreadSources(tree({ slack: true, telegram: true })), ['slack'])
-  assert.deepEqual(enabledThreadSources(tree({ telegram: true })), [])
+  assert.deepEqual(enabledThreadSources(tree({ slack: true, telegram: true })), ['slack', 'telegram'])
+  assert.deepEqual(enabledThreadSources(tree({ telegram: true })), ['telegram'])
+  assert.deepEqual(enabledThreadSources(tree({ discord: true })), [], 'not registered yet')
   assert.deepEqual(enabledThreadSources(tree()), [])
 })
 
@@ -56,7 +58,8 @@ test('the filter shows with two sources or more; the badge is the type icon', ()
   assert.equal(showsSourceFilter(['slack']), false)
   assert.equal(showsSourceFilter(['slack', 'telegram']), true)
   assert.equal(sourceIcon('slack'), channelType('slack').icon)
-  assert.equal(sourceIcon('telegram'), null)
+  assert.equal(sourceIcon('telegram'), channelType('telegramImport').icon)
+  assert.equal(sourceIcon('discord'), null)
 })
 
 test('the source filter has its own accessible name', () => {
@@ -74,4 +77,14 @@ test('both Threads hosts render the reader only while a source is on', () => {
     assert.match(text, /<ThreadsNoSource v-else-if="features\.loaded"/, file)
     assert.ok(text.includes('enabledThreadSources(features.tree).length > 0'), file)
   }
+})
+
+test('add actions follow the enabled sources', () => {
+  assert.deepEqual(addActions(enabledThreadSources(tree({ slack: true }))), ['slackLink'])
+  assert.deepEqual(addActions(enabledThreadSources(tree({ telegram: true }))), ['telegramImport'])
+  assert.deepEqual(addActions(enabledThreadSources(tree({ slack: true, telegram: true }))), ['slackLink', 'telegramImport'])
+  assert.deepEqual(addActions([]), [])
+  const sidebar = read('src/components/slack/SlackSidebar.vue')
+  assert.ok(sidebar.includes("emit('add', action)"), 'each Add entry names its action')
+  assert.ok(read('src/components/slack/SlackThreadsPane.vue').includes('addActions(sources.value)'))
 })
