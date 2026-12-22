@@ -29,6 +29,18 @@
 
 const PASSED_SOURCES = new Set(['dynamic', 'sdk'])
 
+// CLI switches any settings file can set through `env`, even mid-session.
+// Bare mode (CLAUDE_CODE_SIMPLE) skips the guard's hook: on the real CLI a
+// server not passed then ran (test-guard-cli.mjs). Safe mode drops every MCP
+// server, Puppeteer's too; no prefix would strip `mcp__<server>__` from tool
+// names, past the hook's matcher. Every run with the lockdown pins them off
+// (run-settings.mjs).
+export const GUARD_ENV = {
+  CLAUDE_CODE_SIMPLE: '0',
+  CLAUDE_CODE_SAFE_MODE: '0',
+  CLAUDE_AGENT_SDK_MCP_NO_PREFIX: '0',
+}
+
 export const MCP_BLOCKED_REASON =
   'This MCP server is not managed by Puppeteer, so its tools cannot be used in this session. Add it in Puppeteer\'s MCP settings to use it.'
 

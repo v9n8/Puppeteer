@@ -192,6 +192,9 @@ jobs:
           run sidecar test-task-output-tail.mjs
           run sidecar test-thinking.mjs
           run sidecar test-run-settings.mjs
+          # The MCP guard against the real CLI that npm ci installs, on a local
+          # fake API: no login, no network (prints `skipped` without a CLI).
+          run sidecar test-guard-cli.mjs
           run sidecar test-reconfigure.mjs
           # Pure (no codex binary): how the sidecar picks the command that starts codex.
           run sidecar-codex test-codex-launch.mjs

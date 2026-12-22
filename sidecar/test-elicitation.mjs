@@ -26,7 +26,9 @@ function runElicit(elicitations, onMessage = () => {}, options = { permissionMod
       ['--import', pathToFileURL(join(here, 'test-fixtures', 'mock-sdk-register.mjs')).href, join(here, 'index.mjs')],
       {
         cwd: here,
-        env: { ...process.env, MOCK_SCENARIO: 'elicitation', MOCK_ELICITATIONS: JSON.stringify(elicitations), PUPPETEER_SIDECAR_HEARTBEAT_MS: '100' },
+        // A config dir with no settings: hooks in the developer's own Claude
+        // settings would add a "hooks are off" warning to the warnings counted here.
+        env: { ...process.env, MOCK_SCENARIO: 'elicitation', MOCK_ELICITATIONS: JSON.stringify(elicitations), PUPPETEER_SIDECAR_HEARTBEAT_MS: '100', CLAUDE_CONFIG_DIR: join(here, 'test-fixtures', 'no-claude-config') },
         stdio: ['pipe', 'pipe', 'inherit'],
       },
     )

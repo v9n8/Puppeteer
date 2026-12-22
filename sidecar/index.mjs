@@ -667,7 +667,7 @@ function startQuery(firstText, opts = {}, firstImages) {
   if (opts.noTools === true) applyNoTools(options)
   else options.onElicitation = onElicitation(liveMode, pendingPermissions, send)
   applyThinking(options, opts, canonicalClaudeModel)
-  applyRunSettings(options, opts)
+  applyRunSettings(options, opts, send)
   applySettingsDelivery(options, process.env)
   noteSession(options, effort)
   // 'warning' mode additionally polls /usage on an interval WHILE a run streams
