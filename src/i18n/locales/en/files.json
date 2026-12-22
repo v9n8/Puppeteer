@@ -45,6 +45,7 @@
     "readError": "Can't read these lines"
   },
   "tree": {
+    "label": "Project file tree",
     "explorer": "Explorer",
     "newFile": "New File",
     "newFolder": "New Folder",

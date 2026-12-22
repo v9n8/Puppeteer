@@ -4,6 +4,7 @@ import {
   vueTsConfigs,
 } from '@vue/eslint-config-typescript'
 import skipFormatting from '@vue/eslint-config-prettier/skip-formatting'
+import pluginVueA11y from 'eslint-plugin-vuejs-accessibility'
 
 export default defineConfigWithVueTs(
   // Never lint build output / generated artifacts (Cargo target, Vite dist),
@@ -13,4 +14,40 @@ export default defineConfigWithVueTs(
   pluginVue.configs['flat/essential'],
   vueTsConfigs.recommended,
   skipFormatting,
+  // Accessibility. Every plugin rule gets an explicit level instead of the
+  // plugin's flat/recommended preset, which would make all of them errors and
+  // add browser globals. Levels follow the hit counts measured over src/ when
+  // the plugin was enabled.
+  {
+    files: ['**/*.vue'],
+    plugins: { 'vuejs-accessibility': pluginVueA11y },
+    rules: {
+      // No hits when enabled: keep the codebase clean of them.
+      'vuejs-accessibility/alt-text': 'error',
+      'vuejs-accessibility/anchor-has-content': 'error',
+      'vuejs-accessibility/aria-props': 'error',
+      'vuejs-accessibility/aria-role': 'error',
+      'vuejs-accessibility/aria-unsupported-elements': 'error',
+      'vuejs-accessibility/heading-has-content': 'error',
+      'vuejs-accessibility/iframe-has-title': 'error',
+      'vuejs-accessibility/no-access-key': 'error',
+      'vuejs-accessibility/no-distracting-elements': 'error',
+      'vuejs-accessibility/no-redundant-roles': 'error',
+      'vuejs-accessibility/no-role-presentation-on-focusable': 'error',
+      'vuejs-accessibility/role-has-required-aria-props': 'error',
+      'vuejs-accessibility/tabindex-no-positive': 'error',
+      // Existing hits across many components: warn until they are fixed file by file.
+      'vuejs-accessibility/label-has-for': 'warn',
+      'vuejs-accessibility/no-static-element-interactions': 'warn',
+      'vuejs-accessibility/form-control-has-label': 'warn',
+      'vuejs-accessibility/click-events-have-key-events': 'warn',
+      'vuejs-accessibility/mouse-events-have-key-events': 'warn',
+      'vuejs-accessibility/interactive-supports-focus': 'warn',
+      'vuejs-accessibility/media-has-caption': 'warn',
+      'vuejs-accessibility/no-autofocus': 'warn',
+      'vuejs-accessibility/no-aria-hidden-on-focusable': 'warn',
+      // Deprecated by the plugin: `change` is keyboard-accessible in current browsers.
+      'vuejs-accessibility/no-onchange': 'off',
+    },
+  },
 )

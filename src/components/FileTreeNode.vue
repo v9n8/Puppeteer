@@ -3,6 +3,8 @@
 // children on click; files emit `open-file`. Indentation scales with `depth`.
 // Supports inline rename (driven by the fileTree store) and drag-and-drop move
 // (drag an entry onto a folder to move it there — see lib/fileTreeDnd).
+// Each row is a WAI-ARIA treeitem; keys pressed on it are forwarded to FileTree,
+// which owns the keyboard model (lib/treeKeys).
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronRight, ChevronDown, Folder, FolderOpen, File } from 'lucide-vue-next'
@@ -12,7 +14,7 @@ import { useToast } from '@/composables/useToast'
 import type { DirEntry } from '@/stores/runs'
 import { dropHover, outboundDrag, parentDir, startTreeDrag, treeDrag } from '@/lib/fileTreeDnd'
 import { invoke } from '@/lib/tauri'
-import { enterUnlessIme, escUnlessIme } from '@/lib/imeKey'
+import { enterUnlessIme, escUnlessIme, isImeKey } from '@/lib/imeKey'
 
 const props = defineProps<{
   projectPath: string
@@ -21,6 +23,8 @@ const props = defineProps<{
   activePath?: string | null
   /** Entry the right-click menu is open on — highlighted so it's clear what the menu acts on. */
   menuPath?: string | null
+  /** The one row that takes Tab focus (roving tabindex); every other row is -1. */
+  tabStop?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -28,6 +32,8 @@ const emit = defineEmits<{
   'context-menu': [payload: { entry: DirEntry; x: number; y: number }]
   /** Hover in/out for the panel-level tooltip (`null` = left the row). */
   hover: [payload: { entry: DirEntry; rect: DOMRect } | null]
+  focus: [path: string]
+  keydown: [payload: { entry: DirEntry; event: KeyboardEvent; el: HTMLElement }]
 }>()
 
 const store = useFileTreeStore()
@@ -67,6 +73,13 @@ function onEnter(e: MouseEvent) {
 }
 function onLeave() {
   emit('hover', null)
+}
+
+function onKeydown(e: KeyboardEvent) {
+  // Keys typed in the rename input bubble up to the row; the tree must not act on
+  // them (Enter, arrows, or the Enter that confirms IME text).
+  if (isEditing.value || e.target !== e.currentTarget || isImeKey(e)) return
+  emit('keydown', { entry: props.entry, event: e, el: e.currentTarget as HTMLElement })
 }
 
 // ── Inline rename ────────────────────────────────────────────────────────────
@@ -148,8 +161,15 @@ async function dragOut() {
 </script>
 
 <template>
+  <!-- eslint-disable-next-line vuejs-accessibility/interactive-supports-focus -- the row is focusable: the rule only reads a literal tabindex, not the bound roving one -->
   <div
-    class="group flex items-center gap-1 py-0.5 pr-2 text-xs rounded cursor-pointer select-none"
+    role="treeitem"
+    :aria-level="depth + 1"
+    :aria-expanded="entry.is_dir ? expanded : undefined"
+    :aria-selected="isActive"
+    :tabindex="entry.path === tabStop ? 0 : -1"
+    :data-tree-path="entry.path"
+    class="group flex items-center gap-1 py-0.5 pr-2 text-xs rounded cursor-pointer select-none outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
     :class="[
       isMenuTarget
         ? 'bg-accent text-foreground font-semibold ring-1 ring-inset ring-primary/60'
@@ -164,6 +184,9 @@ async function dragOut() {
     @contextmenu.prevent.stop="onContextMenu"
     @mouseenter="onEnter"
     @mouseleave="onLeave"
+    @focus="emit('focus', entry.path)"
+    @blur="onLeave"
+    @keydown="onKeydown"
     @pointerdown="onPointerDown"
   >
     <!-- Chevron column (only for directories) -->
@@ -195,7 +218,7 @@ async function dragOut() {
   </div>
 
   <!-- Children (recursive) -->
-  <template v-if="entry.is_dir && expanded">
+  <div v-if="entry.is_dir && expanded" role="group">
     <div v-if="!loading && children.length === 0" class="py-0.5 text-2xs text-muted-foreground/60" :style="{ paddingLeft: `${(depth + 1) * 12 + 22}px` }">
       {{ t('files.tree.empty') }}
     </div>
@@ -207,9 +230,12 @@ async function dragOut() {
       :depth="depth + 1"
       :active-path="activePath"
       :menu-path="menuPath"
+      :tab-stop="tabStop"
       @open-file="(p) => emit('open-file', p)"
       @context-menu="(payload) => emit('context-menu', payload)"
       @hover="(payload) => emit('hover', payload)"
+      @focus="(p) => emit('focus', p)"
+      @keydown="(payload) => emit('keydown', payload)"
     />
-  </template>
+  </div>
 </template>

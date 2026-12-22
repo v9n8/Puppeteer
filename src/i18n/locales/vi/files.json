@@ -45,6 +45,7 @@
     "readError": "Không đọc được các dòng này"
   },
   "tree": {
+    "label": "Cây file của project",
     "explorer": "Cây thư mục",
     "newFile": "Tệp mới",
     "newFolder": "Thư mục mới",

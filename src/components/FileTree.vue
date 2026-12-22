@@ -8,7 +8,8 @@
 // only the tree knows which folder to create in.
 // Entries can be dragged between folders, and files/folders dropped in from
 // Finder are copied into the folder under the cursor (lib/fileTreeDnd).
-import { computed, ref, watch, onBeforeUnmount, onMounted } from 'vue'
+// The body is a WAI-ARIA tree driven from the keyboard (lib/treeKeys).
+import { computed, nextTick, ref, watch, onBeforeUnmount, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ListCollapse, FilePlus, FolderPlus, File, Folder, RefreshCw } from 'lucide-vue-next'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
@@ -24,6 +25,8 @@ import { invoke } from '@/lib/tauri'
 import { latestOnly } from '@/lib/latestOnly'
 import type { DirEntry } from '@/stores/runs'
 import { dropHover, nativeDropPoint, outboundDrag, treeDrag, treeDropTargetAt } from '@/lib/fileTreeDnd'
+import { rovingId, treeKeyAction, visibleRows } from '@/lib/treeKeys'
+import { focusIfLost, isModalOpen } from '@/lib/focusReturn'
 
 const props = defineProps<{
   projectPath: string
@@ -149,7 +152,14 @@ function openMenu(payload: { entry: DirEntry | null; x: number; y: number }) {
 function openRootMenu(e: MouseEvent) {
   openMenu({ entry: null, x: e.clientX, y: e.clientY })
 }
-function closeMenu() { menu.value = null }
+function closeMenu() {
+  menu.value = null
+  // A menu opened from the keyboard hands focus back to its row, unless the chosen
+  // action focuses something itself (rename input, New File / Folder prompt).
+  const path = menuFromKey
+  menuFromKey = null
+  if (path) focusIfLost(() => rowEl(path))
+}
 
 // Directory a create/paste targets: the folder itself, a file's parent, or root.
 function containerDir(): string {
@@ -186,6 +196,51 @@ function newFolder() { const dir = containerDir(); closeMenu(); promptCreate('fo
 function renameEntry(target: FileTarget) {
   closeMenu()
   store.beginRename(props.projectPath, target.path)
+}
+
+// ── Keyboard (WAI-ARIA tree) ────────────────────────────────────────────────
+// Rows forward their keydown here; lib/treeKeys decides, this applies it. One
+// row at a time is the Tab stop (roving tabindex).
+const bodyEl = ref<HTMLElement | null>(null)
+const rows = computed(() => visibleRows(tree.value.children, tree.value.expanded))
+const focusedPath = ref<string | null>(null)
+const tabStop = computed(() => rovingId(rows.value, focusedPath.value, props.activePath))
+// Row whose keyboard-opened menu should get focus back when the menu closes.
+let menuFromKey: string | null = null
+
+function rowEl(path: string): HTMLElement | undefined {
+  // Compare datasets instead of a selector: paths may hold characters CSS would need escaped.
+  return [...(bodyEl.value?.querySelectorAll<HTMLElement>('[role="treeitem"]') ?? [])]
+    .find((el) => el.dataset.treePath === path)
+}
+
+function focusRow(path: string) {
+  focusedPath.value = path
+  void nextTick(() => rowEl(path)?.focus())
+}
+
+function onRowKeydown({ entry, event, el }: { entry: DirEntry; event: KeyboardEvent; el: HTMLElement }) {
+  // A row can keep focus under a modal that focuses nothing and opened later
+  // (e.g. image compare after an event round trip): the tree stays inert then.
+  if (isModalOpen()) return
+  const action = treeKeyAction(rows.value, entry.path, event)
+  if (!action) return
+  // Also keeps macOS Home / End (lib/homeEndKeys) and page scrolling out of it.
+  event.preventDefault()
+  const isOpen = tree.value.expanded.has(action.id)
+  switch (action.kind) {
+    case 'focus': focusRow(action.id); break
+    case 'expand': if (!isOpen) store.toggle(props.projectPath, action.id); break
+    case 'collapse': if (isOpen) store.toggle(props.projectPath, action.id); break
+    case 'toggle': store.toggle(props.projectPath, action.id); break
+    case 'open': emit('open-file', action.id); break
+    case 'menu': {
+      const r = el.getBoundingClientRect()
+      menuFromKey = action.id
+      openMenu({ entry, x: r.left + 16, y: r.bottom })
+      break
+    }
+  }
 }
 
 // ── Drop from outside (Finder) → copy into the folder under the cursor ──────
@@ -295,16 +350,21 @@ onBeforeUnmount(() => {
 
     <!-- Body -->
     <div
-      class="flex-1 min-h-0 overflow-y-auto py-1"
+      ref="bodyEl"
+      role="tree"
+      :aria-label="t('files.tree.label')"
+      tabindex="-1"
+      class="flex-1 min-h-0 overflow-y-auto py-1 outline-none"
       :class="rootDropActive && 'ring-1 ring-inset ring-primary/70 bg-primary/5'"
       :data-file-tree-root="projectPath"
       @contextmenu.self.prevent="openRootMenu"
       @scroll="hideTip"
       @mouseleave="hideTip"
+      @focusout="hideTip"
     >
       <div v-if="rootError" class="px-3 py-2 text-xs text-destructive break-all">{{ rootError }}</div>
       <div v-else-if="rootLoading && rootEntries.length === 0" class="px-3 py-2 text-xs text-muted-foreground">{{ t('common.loading') }}</div>
-      <div v-else-if="rootEntries.length === 0" class="px-3 py-6 text-xs text-muted-foreground" @contextmenu.prevent="openRootMenu">{{ t('files.tree.emptyFolder') }}</div>
+      <div v-else-if="rootEntries.length === 0" role="none" class="px-3 py-6 text-xs text-muted-foreground" @contextmenu.prevent="openRootMenu">{{ t('files.tree.emptyFolder') }}</div>
       <FileTreeNode
         v-for="entry in rootEntries"
         :key="entry.path"
@@ -313,9 +373,12 @@ onBeforeUnmount(() => {
         :depth="0"
         :active-path="activePath"
         :menu-path="menu?.entry?.path ?? null"
+        :tab-stop="tabStop"
         @open-file="(p) => emit('open-file', p)"
         @context-menu="openMenu"
         @hover="onHover"
+        @focus="(p) => (focusedPath = p)"
+        @keydown="onRowKeydown"
       />
     </div>
 
