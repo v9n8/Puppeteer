@@ -356,7 +356,8 @@ export function recentRuns({ scope = 'project', limit, from, to } = {}) {
   const hi = to ? localDayStartIso(to, 1) : '9999-12-31T00:00:00Z';
   const inRange = (col) => `julianday(${col}) >= julianday(?) AND julianday(${col}) < julianday(?)`;
 
-  const where = ['r.deleted_at IS NULL', 'p.deleted_at IS NULL', 'r.project_id = ?'];
+  // A side chat (side_of_run_id, TU-09) stays out until it is kept as a session.
+  const where = ['r.deleted_at IS NULL', 'p.deleted_at IS NULL', 'r.side_of_run_id IS NULL', 'r.project_id = ?'];
   const params = [];
   if (ranged) params.push(lo, hi); // usage subquery
   params.push(projectId);

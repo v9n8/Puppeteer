@@ -612,7 +612,7 @@ async fn ensure_grantable_session(deps: &AgentDeps) -> Option<StreamPayload> {
 pub(crate) async fn latest_run_id(db: &Db) -> Option<String> {
     sqlx::query_scalar::<_, String>(
         "SELECT r.id FROM runs r JOIN projects p ON p.id = r.project_id \
-         WHERE r.deleted_at IS NULL AND p.deleted_at IS NULL \
+         WHERE r.deleted_at IS NULL AND p.deleted_at IS NULL AND r.side_of_run_id IS NULL \
          ORDER BY COALESCE(r.last_activity_at, r.finished_at, r.started_at, r.created_at) DESC LIMIT 1",
     )
     .fetch_optional(db)

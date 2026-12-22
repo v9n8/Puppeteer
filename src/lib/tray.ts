@@ -38,6 +38,8 @@ import { useLiveRunsStore } from '@/stores/liveRuns'
 import { useRunsStore } from '@/stores/runs'
 import { useProjectsStore } from '@/stores/projects'
 import { useBackgroundProcessesStore } from '@/stores/backgroundProcesses'
+import { useSideChatsStore } from '@/stores/sideChats'
+import { withoutSideChats } from '@/lib/sideChat'
 import { TRAY_PROCS_ID, trayCount } from '@/lib/backgroundProcesses'
 import { useFeaturesStore } from '@/stores/features'
 import { trayQuickActions } from '@/lib/featureGate'
@@ -159,12 +161,13 @@ function buildRunItems(): TrayItem[] {
   const runs = useRunsStore()
 
   const active: ActiveRun[] = []
-  live.sessions.forEach((s) => {
+  // Side chats (TU-09) live in their session's panel.
+  for (const s of withoutSideChats(live.sessions.values(), useSideChatsStore().ids)) {
     const pending = s.permissionQueue.length
     if (s.status === 'running' || pending > 0) {
       active.push({ runId: s.runId, projectId: s.projectId, pending })
     }
-  })
+  }
 
   const header: TrayItem = {
     kind: 'header',

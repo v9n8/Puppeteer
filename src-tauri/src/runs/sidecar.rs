@@ -48,6 +48,7 @@ mod steer_hold;
 use drain_result::quota_stop_notice;
 use drain_tick::{append_log, apply_liveness, watchdog_line};
 use plan_usage::{empty_plan_usage_snapshot, load_plan_usage_snapshot, merge_prior_window_status};
+pub(crate) use drain_tail::skips_finish_push;
 pub(crate) use plan_usage::{plan_reset_to_string, plan_status_severity, plan_window_key};
 use super::{bg_tasks, codex_plan_mode, drain_end, drain_watch, queued_turn, unread};
 use super::{live_records, noise_events, steer_outcome, step_marks, turn_refused};

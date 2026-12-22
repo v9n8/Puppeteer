@@ -45,11 +45,13 @@ async fn load_repos(db: &Db) -> Result<Vec<RepoRow>, String> {
 }
 
 /// Newest first. `repo_id IN (…)` never matches a run whose repo was removed (NULL).
+/// A side chat copies its main session's PR fields but is hidden, so it never links.
 async fn load_review_runs(db: &Db, repo_ids: Vec<String>) -> Result<Vec<RunRow>, String> {
     let placeholders = vec!["?"; repo_ids.len()].join(", ");
     let sql = format!(
         "SELECT id, status, project_id, repo_id, ref_number, input_path FROM runs
-         WHERE type = 'review_pr' AND deleted_at IS NULL AND repo_id IN ({placeholders})
+         WHERE type = 'review_pr' AND deleted_at IS NULL AND side_of_run_id IS NULL
+           AND repo_id IN ({placeholders})
          ORDER BY created_at DESC"
     );
     let mut query = sqlx::query_as(&sql);
@@ -241,6 +243,17 @@ mod tests {
         ])
         .await;
         assert_eq!(run_id(&db, "fe").await.as_deref(), Some("live"));
+    }
+
+    #[tokio::test]
+    async fn skips_side_chats() {
+        let db = review_db(&[
+            ("review", Some("fe"), "claude", "2026-01-01", None),
+            ("side", Some("fe"), "claude", "2026-01-02", None),
+        ])
+        .await;
+        sqlx::query("UPDATE runs SET side_of_run_id = 'review' WHERE id = 'side'").execute(&db).await.unwrap();
+        assert_eq!(run_id(&db, "fe").await.as_deref(), Some("review"));
     }
 
     #[tokio::test]

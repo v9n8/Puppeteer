@@ -34,7 +34,8 @@ pub enum RemoteRunEvent {
         once_only: bool,
     },
     /// The run finished (was `run:done:<id>`). `worker`: a Conductor worker
-    /// (`runs.role`). `end_reason`: `runs.end_reason`, e.g. `quota` for a
+    /// (`runs.role`) or a side chat (`runs.side_of_run_id`): no push of its
+    /// own (`push::kind_of`). `end_reason`: `runs.end_reason`, e.g. `quota` for a
     /// session the quota stop cancelled.
     Done {
         run_id: String,

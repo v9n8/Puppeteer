@@ -80,7 +80,8 @@ impl Scope {
 
     fn condition(self) -> &'static str {
         match self {
-            Self::Live => "r.deleted_at IS NULL AND p.deleted_at IS NULL",
+            // A side chat (TU-09) is found once kept as a session.
+            Self::Live => "r.deleted_at IS NULL AND p.deleted_at IS NULL AND r.side_of_run_id IS NULL",
             Self::Trash => "(r.deleted_at IS NOT NULL OR p.deleted_at IS NOT NULL)",
         }
     }
@@ -681,6 +682,21 @@ mod tests {
         assert!(!search(&db, "needle", None, Scope::Live, 3).await.unwrap().truncated);
         let _ = fs::remove_dir_all(&a);
         let _ = fs::remove_dir_all(&b);
+    }
+
+    #[tokio::test]
+    async fn a_side_chat_is_found_once_kept() {
+        let db = db().await;
+        let dir = project(&db, "p1", &[("main", "2026-01-01"), ("side", "2026-01-02")]).await;
+        write_log(&dir, "main", &user("needle in main"));
+        write_log(&dir, "side", &user("needle in side"));
+        sqlx::query("UPDATE runs SET side_of_run_id = 'main' WHERE id = 'side'").execute(&db).await.unwrap();
+        catch_up(&db).await;
+        let ids = |s: SessionSearch| s.hits.into_iter().map(|h| h.run_id).collect::<Vec<_>>();
+        assert_eq!(ids(search(&db, "needle", None, Scope::Live, MAX_HITS).await.unwrap()), ["main"]);
+        sqlx::query("UPDATE runs SET side_of_run_id = NULL WHERE id = 'side'").execute(&db).await.unwrap();
+        assert_eq!(ids(search(&db, "needle", None, Scope::Live, MAX_HITS).await.unwrap()), ["side", "main"]);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[tokio::test]

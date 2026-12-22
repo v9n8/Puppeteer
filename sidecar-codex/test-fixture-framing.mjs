@@ -115,6 +115,12 @@ process.stdin.on('data', (chunk) => {
         send({ jsonrpc: '2.0', id: m.id, error: { code: -32600, message: 'Invalid request: unknown field `approvalPolicy`' } })
         continue
       }
+      // PUPPETEER_FIXTURE_FORK_BUSY: refuse thread/fork like a codex whose source
+      // thread is still running a turn (a side chat forked too early, TU-09).
+      if (process.env.PUPPETEER_FIXTURE_FORK_BUSY && m.method === 'thread/fork') {
+        send({ jsonrpc: '2.0', id: m.id, error: { code: -32600, message: 'thread has an active turn' } })
+        continue
+      }
       // PUPPETEER_FIXTURE_TURNS: how many turns the resumed (or copied) thread holds.
       const held = process.env.PUPPETEER_FIXTURE_TURNS
       const turns = held ? { turns: Array.from({ length: Number(held) }, (_, i) => ({ id: `t${i}` })) } : {}

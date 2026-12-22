@@ -366,16 +366,21 @@ mod tests {
     }
 
     /// The claim covers the whole rewrite: the log read and cut of a rewind,
-    /// the log copy and row save of a fork.
+    /// the log copy and row save of a fork (a side chat holds a read guard instead, `log_reads`).
     #[test]
     fn rewind_and_fork_hold_the_claim_throughout() {
         let cases = [
-            (include_str!("rewind.rs"), "pub(crate) async fn rewind(", ["log_cut(", "cut_log("]),
-            (include_str!("fork.rs"), "pub(crate) async fn fork(", ["write_log(", "save("]),
+            (include_str!("rewind.rs"), "pub(crate) async fn rewind(", "let _claim = super::claim::take(", ["log_cut(", "cut_log("]),
+            (
+                include_str!("fork_core.rs"),
+                "pub(crate) async fn fork_at(",
+                "ForkMode::Regular => Some(super::claim::take(",
+                ["write_log(", "save("],
+            ),
         ];
-        for (src, head, rewrites) in cases {
+        for (src, head, claim, rewrites) in cases {
             let body = body_of(&src.replace("\r\n", "\n"), head, "\n}\n");
-            let at = body.find("let _claim = super::claim::take(").unwrap_or_else(|| panic!("{head}: no claim"));
+            let at = body.find(claim).unwrap_or_else(|| panic!("{head}: no claim"));
             for rewrite in rewrites {
                 let first = body.find(rewrite).unwrap_or_else(|| panic!("{head}: missing {rewrite}"));
                 assert!(at < first, "{head}: claimed before {rewrite}");

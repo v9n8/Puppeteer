@@ -950,7 +950,7 @@ pub(crate) async fn list_runs_inner(db: &Db, project_id: &str) -> Result<Vec<Run
     let rows = sqlx::query(
         "SELECT id, project_id, repo_id, type, ref_number, status, engine, model, input_path, output_path, session_id, claude_account_id, codex_account_id, started_at, finished_at, created_at, title, pinned, protected, role, conductor_run_id, style, effort, forked_from_run_id, end_reason, flag_id, worktree_path, archived_at, unread_at, mirrored,
                 COALESCE(last_activity_at, finished_at, started_at, created_at) AS last_activity_at
-         FROM runs WHERE project_id = ? AND deleted_at IS NULL
+         FROM runs WHERE project_id = ? AND deleted_at IS NULL AND side_of_run_id IS NULL
          ORDER BY pinned DESC, COALESCE(last_activity_at, finished_at, started_at, created_at) DESC"
     )
     .bind(project_id)

@@ -324,6 +324,8 @@ const btn = 'flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center ro
               <div class="flex items-center gap-2">
                 <QuoteExcerpt :text="q.excerpt" truncate :mono="q.kind === 'file'" class="flex-1" />
                 <span v-if="q.kind === 'file'" class="max-w-[40%] shrink-0 truncate font-mono text-2xs text-muted-foreground">{{ fileLabel(q) }}</span>
+                <!-- Brought back from the side chat (TU-09): a hidden run, so its source is named, not linked. -->
+                <span v-else-if="q.origin === 'side_chat'" class="shrink-0 text-2xs text-muted-foreground">{{ t('run.sideChat.title') }}</span>
                 <span v-else-if="missing(q)" class="flex shrink-0 items-center gap-1 text-2xs italic text-muted-foreground">
                   <History v-if="missing(q) === 'notLoaded'" class="h-3.5 w-3.5 shrink-0" />
                   <Unlink v-else class="h-3.5 w-3.5 shrink-0" />

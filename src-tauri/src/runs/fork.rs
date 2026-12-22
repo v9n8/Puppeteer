@@ -26,13 +26,12 @@
 //! cannot be counted), the record says so and the fork starts a new session:
 //! the copied history stays on screen but the model does not have it.
 
-use std::io::{BufRead, BufReader, Read, Write};
-use std::path::{Path, PathBuf};
+use std::io::{BufRead, Read, Write};
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::State;
-use uuid::Uuid;
 
 use super::rewind::{chain_entry, init_session, is_prompt, kind, open_log};
 use super::RunRegistry;
@@ -55,20 +54,20 @@ pub struct ForkStart {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-struct ForkCut {
+pub(super) struct ForkCut {
     /// Bytes of the source log the fork keeps; None = all of it.
-    len: Option<u64>,
+    pub(super) len: Option<u64>,
     /// Highest Rewind turn among the kept prompts.
-    last_turn: Option<i64>,
-    start: ForkStart,
+    pub(super) last_turn: Option<i64>,
+    pub(super) start: ForkStart,
     /// Quote sets (`runs::quotes`) of the kept prompts and steers.
-    quote_sets: Vec<String>,
+    pub(super) quote_sets: Vec<String>,
 }
 
 /// Where to cut `log` to keep everything up to the end of the turn whose
 /// prompt record starts at byte `through` (the whole log when None), and how
 /// the engine copies the conversation. None when `through` is no prompt's start.
-fn analyze(log: impl BufRead, engine: &str, session: Option<&str>, through: Option<u64>) -> std::io::Result<Option<ForkCut>> {
+pub(super) fn analyze(log: impl BufRead, engine: &str, session: Option<&str>, through: Option<u64>) -> std::io::Result<Option<ForkCut>> {
     let mut offset = 0u64;
     let mut found = through.is_none();
     let mut cut: Option<u64> = None;
@@ -246,7 +245,7 @@ pub fn rewound_after(records: &[String]) -> bool {
 }
 
 /// The fork still pending at the end of the log at `path` (see [`pending`]).
-fn pending_in(path: &Path) -> Option<ForkStart> {
+pub(super) fn pending_in(path: &Path) -> Option<ForkStart> {
     use std::io::{Seek, SeekFrom};
     let mut file = open_log(path, std::fs::OpenOptions::new().read(true)).ok()?;
     let len = file.metadata().ok()?.len();
@@ -259,7 +258,7 @@ fn pending_in(path: &Path) -> Option<ForkStart> {
 
 /// Write the fork's log: the source's first `len` bytes (all when None), then
 /// the record its first resume applies. Never through a link, never over a file.
-fn write_log(source: &Path, dest: &Path, len: Option<u64>, start: &ForkStart, from: &str) -> Result<(), String> {
+pub(super) fn write_log(source: &Path, dest: &Path, len: Option<u64>, start: &ForkStart, from: &str) -> Result<(), String> {
     let src = open_log(source, std::fs::OpenOptions::new().read(true)).map_err(|e| e.to_string())?;
     let mut out = open_log(dest, std::fs::OpenOptions::new().write(true).create_new(true)).map_err(|e| e.to_string())?;
     // Streamed: a long session's log can be large.
@@ -290,262 +289,12 @@ pub struct ForkOutcome {
     pub conversation: bool,
 }
 
-#[derive(sqlx::FromRow)]
-struct Source {
-    project_id: String,
-    repo_id: Option<String>,
-    #[sqlx(rename = "type")]
-    run_type: String,
-    ref_number: Option<i64>,
-    status: String,
-    engine: String,
-    model: Option<String>,
-    input_path: Option<String>,
-    output_path: Option<String>,
-    session_id: Option<String>,
-    transcript_path: Option<String>,
-    claude_account_id: Option<String>,
-    codex_account_id: Option<String>,
-    title: Option<String>,
-    style: Option<String>,
-    effort: Option<String>,
-    system_instruction: Option<String>,
-    framing_seeded: i64,
-    claude_append: Option<String>,
-    role: Option<String>,
-    conductor_run_id: Option<String>,
-    deleted_at: Option<String>,
-    project_path: String,
-}
-
-fn log_path(project: &str, run_id: &str) -> PathBuf {
-    crate::data_root::get().run_log(project, run_id)
-}
-
 /// Fork `run_id` after the turn whose prompt record starts at byte `at_offset`
-/// of its log (the whole conversation when None). Errors: 'run_active',
-/// 'run_trashed', 'engine', 'fork_worker', 'not_started', 'no_log',
-/// 'fork_point_unknown'.
+/// of its log (the whole conversation when None); see [`super::fork_core::fork_at`].
+/// Errors: 'run_active', 'run_trashed', 'engine', 'fork_worker', 'not_started',
+/// 'no_log', 'fork_point_unknown'.
 pub(crate) async fn fork(db: &Db, registry: &RunRegistry, run_id: &str, at_offset: Option<u64>) -> Result<ForkOutcome, String> {
-    // Held to the end: no resume rewrites the source log while it is copied.
-    let _claim = super::claim::take(registry, run_id).await.map_err(|_| "run_active")?;
-    let src: Source = sqlx::query_as(
-        "SELECT r.project_id, r.repo_id, r.type, r.ref_number, r.status, r.engine, r.model, r.input_path, r.output_path,
-                r.session_id, r.transcript_path, r.claude_account_id, r.codex_account_id, r.title, r.style, r.effort, r.system_instruction,
-                r.framing_seeded, r.claude_append, r.role, r.conductor_run_id, r.deleted_at, p.path AS project_path
-         FROM runs r JOIN projects p ON p.id = r.project_id WHERE r.id = ?",
-    )
-    .bind(run_id)
-    .fetch_one(db)
-    .await
-    .map_err(|e| e.to_string())?;
-    if src.status == "running" {
-        return Err("run_active".into());
-    }
-    if src.deleted_at.is_some() {
-        return Err("run_trashed".into());
-    }
-    if !matches!(src.engine.as_str(), "claude" | "codex") {
-        return Err("engine".into());
-    }
-    // A worker runs in its conductor's worktree, which goes with the conductor.
-    if src.role.as_deref() == Some("worker") || src.conductor_run_id.as_deref().is_some_and(|c| !c.is_empty()) {
-        return Err("fork_worker".into());
-    }
-    if src.status == "fetched" {
-        return Err("not_started".into());
-    }
-
-    let source_log = log_path(&src.project_path, run_id);
-    let path = source_log.clone();
-    let (engine, session, transcript) = (src.engine.clone(), src.session_id.clone(), src.transcript_path.clone());
-    let (cut, transcript) = tokio::task::spawn_blocking(move || {
-        let file = match open_log(&path, std::fs::OpenOptions::new().read(true)) {
-            Ok(f) => f,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err("no_log".to_string()),
-            Err(e) => return Err(e.to_string()),
-        };
-        // A fork not started yet has no session of its own: a fork of it copies
-        // the session that one will copy.
-        let (session, transcript) = match session {
-            Some(s) => (Some(s), transcript),
-            None => pending_in(&path).map_or((None, None), |f| (f.session_id, f.transcript_path)),
-        };
-        let cut = analyze(BufReader::new(file), &engine, session.as_deref(), at_offset).map_err(|e| e.to_string())?;
-        Ok((cut, transcript))
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-    let cut = cut.ok_or("fork_point_unknown")?;
-    let mut start = cut.start;
-    if start.session_id.is_some() {
-        start.transcript_path = transcript;
-    }
-    let conversation = start.session_id.is_some();
-
-    let new_id = Uuid::new_v4().to_string();
-    let now = chrono::Utc::now().to_rfc3339();
-    let new_log = log_path(&src.project_path, &new_id);
-    let written = {
-        let (source_log, new_log, from) = (source_log, new_log.clone(), run_id.to_string());
-        tokio::task::spawn_blocking(move || write_log(&source_log, &new_log, cut.len, &start, &from))
-            .await
-            .map_err(|e| e.to_string())
-            .and_then(|r| r)
-    };
-    let title = src.title.as_deref().map(|t| format!("{t} (fork)"));
-    let saved = match written {
-        Ok(()) => {
-            save(db, &src, run_id, &new_id, &now, title.as_deref(), cut.len, cut.last_turn, &cut.quote_sets).await
-        }
-        Err(e) => Err(e),
-    };
-    if let Err(e) = saved {
-        let _ = std::fs::remove_file(&new_log);
-        return Err(e);
-    }
-    super::codex_ran_mode::copy_to_fork(db, run_id, &new_id).await;
-    // The user carries on in the fork: the source continuing too would run twice in one folder.
-    crate::runs::auto_send::cancel_pending(db, run_id).await;
-    super::image_assets::share_with_fork(&log_path(&src.project_path, run_id), &new_log);
-    tracing::info!(event = "run_forked", run_id = %run_id, fork = %new_id, at_offset = ?at_offset, conversation);
-    Ok(ForkOutcome {
-        run: RunRecord {
-            id: new_id,
-            project_id: src.project_id,
-            repo_id: src.repo_id,
-            run_type: src.run_type,
-            ref_number: src.ref_number,
-            status: "done".to_string(),
-            engine: src.engine,
-            model: src.model,
-            input_path: src.input_path,
-            output_path: src.output_path,
-            session_id: None,
-            claude_account_id: src.claude_account_id,
-            codex_account_id: src.codex_account_id,
-            started_at: Some(now.clone()),
-            finished_at: Some(now.clone()),
-            created_at: now.clone(),
-            last_activity_at: Some(now),
-            title,
-            pinned: false,
-            protected: false,
-            role: None,
-            conductor_run_id: None,
-            style: src.style,
-            effort: src.effort,
-            forked_from_run_id: Some(run_id.to_string()),
-            end_reason: None,
-            flag_id: None,
-            worktree_path: None, archived_at: None, unread_at: None, mirrored: false,
-        },
-        conversation,
-    })
-}
-
-/// The fork's row, its MCP overrides, and the turns, bookmarks and quotes
-/// of the kept turns (the log is copied byte for byte, so offsets, turns and
-/// quote sets still match; the fork's next turn is numbered after the kept ones).
-#[allow(clippy::too_many_arguments)]
-async fn save(
-    db: &Db,
-    src: &Source,
-    from: &str,
-    id: &str,
-    now: &str,
-    title: Option<&str>,
-    len: Option<u64>,
-    last_turn: Option<i64>,
-    quote_sets: &[String],
-) -> Result<(), String> {
-    let mut tx = db.begin().await.map_err(|e| e.to_string())?;
-    sqlx::query(
-        "INSERT INTO runs (id, project_id, repo_id, type, ref_number, status, engine, model, input_path, output_path,
-                           claude_account_id, codex_account_id, title, style, effort, system_instruction, framing_seeded,
-                           claude_append, started_at, finished_at, created_at, last_activity_at, forked_from_run_id, forked_at)
-         VALUES (?, ?, ?, ?, ?, 'done', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    )
-    .bind(id)
-    .bind(&src.project_id)
-    .bind(&src.repo_id)
-    .bind(&src.run_type)
-    .bind(src.ref_number)
-    .bind(&src.engine)
-    .bind(&src.model)
-    .bind(&src.input_path)
-    .bind(&src.output_path)
-    .bind(&src.claude_account_id)
-    .bind(&src.codex_account_id)
-    .bind(title)
-    .bind(&src.style)
-    .bind(&src.effort)
-    .bind(&src.system_instruction)
-    .bind(src.framing_seeded)
-    .bind(&src.claude_append)
-    .bind(now)
-    .bind(now)
-    .bind(now)
-    .bind(now)
-    .bind(from)
-    .bind(now)
-    .execute(&mut *tx)
-    .await
-    .map_err(|e| e.to_string())?;
-    sqlx::query(
-        "INSERT INTO run_mcp_overrides (run_id, server_key, enabled, updated_at)
-         SELECT ?, server_key, enabled, ? FROM run_mcp_overrides WHERE run_id = ?",
-    )
-    .bind(id)
-    .bind(now)
-    .bind(from)
-    .execute(&mut *tx)
-    .await
-    .map_err(|e| e.to_string())?;
-    if let Some(turn) = last_turn {
-        sqlx::query(
-            "INSERT INTO run_turns (run_id, turn, created_at, status)
-             SELECT ?, turn, created_at, status FROM run_turns WHERE run_id = ? AND turn <= ?",
-        )
-        .bind(id)
-        .bind(from)
-        .bind(turn)
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| e.to_string())?;
-        // Whatever the source kept, the fork's next turn must come after the kept ones.
-        sqlx::query(
-            "INSERT OR IGNORE INTO run_turns (run_id, turn, created_at, status) VALUES (?, ?, ?, 'pruned')",
-        )
-        .bind(id)
-        .bind(turn)
-        .bind(now)
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| e.to_string())?;
-    }
-    let marks: Vec<(i64, String, String, String)> = sqlx::query_as(
-        "SELECT log_offset, side, label, created_at FROM run_bookmarks WHERE run_id = ? AND log_offset < ?",
-    )
-    .bind(from)
-    .bind(len.map_or(i64::MAX, |n| n as i64))
-    .fetch_all(&mut *tx)
-    .await
-    .map_err(|e| e.to_string())?;
-    for (offset, side, label, created_at) in marks {
-        sqlx::query("INSERT INTO run_bookmarks (id, run_id, log_offset, side, label, created_at) VALUES (?, ?, ?, ?, ?, ?)")
-            .bind(Uuid::new_v4().to_string())
-            .bind(id)
-            .bind(offset)
-            .bind(side)
-            .bind(label)
-            .bind(created_at)
-            .execute(&mut *tx)
-            .await
-            .map_err(|e| e.to_string())?;
-    }
-    super::quotes::copy_sets(&mut *tx, from, id, quote_sets).await?;
-    tx.commit().await.map_err(|e| e.to_string())
+    super::fork_core::fork_at(db, registry, run_id, at_offset, super::fork_core::ForkMode::Regular).await
 }
 
 #[tauri::command]
@@ -563,7 +312,10 @@ pub async fn fork_run(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::super::fork_core::log_path;
     use serde_json::json;
+    use std::path::PathBuf;
+    use uuid::Uuid;
 
     fn prompt(text: &str, turn: Option<i64>) -> Value {
         let mut v = json!({ "type": "user", "message": { "role": "user", "content": text } });

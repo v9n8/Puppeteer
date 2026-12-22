@@ -609,5 +609,33 @@
     "switched": "Đã gửi · chuyển sang «{title}»",
     "back": "Quay lại",
     "hint": "{keys} gửi rồi mở Session chưa đọc kế tiếp"
+  },
+  "sideChat": {
+    "open": "Side chat: hỏi bên lề Session này",
+    "title": "Side chat",
+    "bringBack": "Đem về",
+    "keep": "Giữ thành Session",
+    "close": "Đóng Side chat",
+    "waiting": "Chờ lượt hiện tại xong…",
+    "opening": "Đang mở Side chat…",
+    "empty": "Hỏi nhanh bên lề Session này. Không gì ở đây được thêm vào Session; Đem về đưa câu trả lời vào ô soạn tin của nó.",
+    "placeholder": "Hỏi bên lề…",
+    "mode": "Chế độ quyền của Side chat",
+    "send": "Gửi",
+    "stop": "Dừng",
+    "kept": "Đã giữ thành Session: giờ nó có trong History.",
+    "noConversation": "Side chat hiện lịch sử, nhưng agent không tiếp tục được hội thoại này (Session của Engine không còn): nó bắt đầu lại từ đầu.",
+    "errors": {
+      "run_active": "Dừng Side chat trước đã.",
+      "run_trashed": "Session này đang ở Thùng rác.",
+      "engine": "Chỉ Session của Claude và Codex mới có Side chat.",
+      "fork_worker": "Worker của Conductor không có Side chat: nó chạy trong Worktree của Conductor.",
+      "not_started": "Session này chưa chạy: chưa có gì để hỏi.",
+      "no_log": "Session này không có log để sao chép.",
+      "fork_point_unknown": "Không đọc được log của Session tới câu trả lời cuối.",
+      "source_busy": "Chờ lượt hiện tại xong…",
+      "side_of_side": "Side chat không có Side chat của riêng nó.",
+      "not_side_chat": "Session này không phải Side chat."
+    }
   }
 }

@@ -109,11 +109,12 @@ fn resume_message(cut_off: bool, worker_ids: &[String]) -> String {
 }
 
 /// Runs waiting for the user, outside the Trash. A worker without a conductor
-/// stands as its own row rather than never being shown.
+/// stands as its own row rather than never being shown. A side chat is left out:
+/// it is hidden, and its panel runs its turns in its own mode.
 async fn load_pending(db: &Db) -> Result<Vec<Pending>, String> {
     let rows = sqlx::query(
         "SELECT id, CASE WHEN role = 'worker' THEN conductor_run_id END AS worker_of FROM runs \
-         WHERE interrupted_pending = 1 AND deleted_at IS NULL \
+         WHERE interrupted_pending = 1 AND deleted_at IS NULL AND side_of_run_id IS NULL \
          ORDER BY COALESCE(last_activity_at, started_at, created_at) DESC, id",
     )
     .fetch_all(db)
@@ -444,6 +445,15 @@ mod tests {
         let db = db().await;
         add(&db, &[("s", "p1", "claude", "cancelled", C, None, false), ("d", "p1", "claude", "done", None, None, false)])
             .await;
+        assert_eq!(list(&db).await.unwrap(), vec![]);
+    }
+
+    #[tokio::test]
+    async fn a_cut_off_side_chat_is_not_listed() {
+        let db = db().await;
+        add(&db, &[("m", "p1", "claude", "done", None, None, false), ("side", "p1", "claude", "cancelled", None, None, true)])
+            .await;
+        sqlx::query("UPDATE runs SET side_of_run_id = 'm' WHERE id = 'side'").execute(&db).await.unwrap();
         assert_eq!(list(&db).await.unwrap(), vec![]);
     }
 

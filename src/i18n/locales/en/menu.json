@@ -40,5 +40,6 @@
   "developer": "Developer",
   "zoom": "Zoom",
   "commandPalette": "Command Palette…",
-  "zenMode": "Toggle Zen Mode"
+  "zenMode": "Toggle Zen Mode",
+  "sideChat": "Side Chat"
 }

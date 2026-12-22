@@ -1,0 +1,336 @@
+//! Side chats (TU-09) against a DB and a project folder: the main session is
+//! never touched, the copy ends at the last finished turn, one open side chat
+//! per main session, and a side chat stays out of every run list.
+
+use super::*;
+use crate::runs::fork::pending;
+use serde_json::json;
+use std::path::PathBuf;
+
+fn prompt(text: &str, turn: i64) -> Value {
+    json!({ "type": "user", "message": { "role": "user", "content": text }, "turn": turn })
+}
+
+fn init(session: &str) -> Value {
+    json!({ "type": "system", "subtype": "init", "session_id": session })
+}
+
+fn assistant(uuid: &str, session: &str) -> Value {
+    json!({ "type": "assistant", "uuid": uuid, "session_id": session, "parent_tool_use_id": null,
+            "message": { "content": [{ "type": "text", "text": "ok" }] } })
+}
+
+fn result() -> Value {
+    json!({ "type": "result", "session_id": "s1" })
+}
+
+fn log(records: &[Value]) -> String {
+    let mut out = String::from("[stderr] warming up\n");
+    for r in records {
+        out.push_str(&r.to_string());
+        out.push('\n');
+    }
+    out
+}
+
+/// Byte offset of the line that starts with `record`.
+fn offset_of(text: &str, record: &Value) -> u64 {
+    text.find(&record.to_string()).unwrap() as u64
+}
+
+/// Two finished Claude turns.
+fn finished() -> String {
+    log(&[
+        prompt("one", 1),
+        init("s1"),
+        assistant("a1", "s1"),
+        result(),
+        prompt("two", 2),
+        init("s1"),
+        assistant("a2", "s1"),
+        result(),
+    ])
+}
+
+struct Fixture {
+    db: Db,
+    registry: RunRegistry,
+    dir: PathBuf,
+}
+
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+impl Fixture {
+    fn log(&self, run_id: &str) -> PathBuf {
+        crate::data_root::get().run_log(&self.dir, run_id)
+    }
+
+    fn read(&self, run_id: &str) -> String {
+        std::fs::read_to_string(self.log(run_id)).unwrap()
+    }
+}
+
+/// A finished Claude session `src` titled "Refactor" whose log is `text`.
+async fn fixture(text: &str) -> Fixture {
+    fixture_named(text, "src").await
+}
+
+/// The same session as `id`: the Rewind guard is per run id and global to the
+/// test process, so a test that cuts must not share its id with the others.
+async fn fixture_named(text: &str, id: &str) -> Fixture {
+    let dir = std::env::temp_dir().join(format!("puppeteer-side-chat-{}", uuid::Uuid::new_v4()));
+    let log = crate::data_root::get().run_log(&dir, id);
+    std::fs::create_dir_all(log.parent().unwrap()).unwrap();
+    std::fs::write(&log, text).unwrap();
+    let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+    sqlx::migrate!("./migrations").run(&db).await.unwrap();
+    sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'a', ?, 'c')")
+        .bind(dir.to_str().unwrap())
+        .execute(&db)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO runs (id, project_id, type, status, engine, session_id, transcript_path, title, created_at, finished_at)
+         VALUES (?, 'p1', 'session', 'done', 'claude', 's1', '/t/s1.jsonl', 'Refactor', 'c', 'f')",
+    )
+    .bind(id)
+    .execute(&db)
+    .await
+    .unwrap();
+    Fixture { db, registry: RunRegistry::default(), dir }
+}
+
+async fn set(db: &Db, sql: &str) {
+    sqlx::query(sql).execute(db).await.unwrap();
+}
+
+type MainRow = (String, Option<String>, Option<String>, Option<String>, Option<String>);
+
+async fn main_row(db: &Db) -> MainRow {
+    sqlx::query_as("SELECT status, title, unread_at, archived_at, limit_resume_at FROM runs WHERE id = 'src'")
+        .fetch_one(db)
+        .await
+        .unwrap()
+}
+
+async fn side_cols(db: &Db, id: &str) -> (Option<String>, Option<i64>, Option<String>, Option<String>) {
+    sqlx::query_as("SELECT side_of_run_id, side_from, title, archived_at FROM runs WHERE id = ?")
+        .bind(id)
+        .fetch_one(db)
+        .await
+        .unwrap()
+}
+
+async fn count_runs(db: &Db) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM runs").fetch_one(db).await.unwrap()
+}
+
+#[tokio::test]
+async fn an_idle_main_session_is_copied_and_left_alone() {
+    let text = finished();
+    let f = fixture(&text).await;
+    let before = main_row(&f.db).await;
+
+    let side = open(&f.db, &f.registry, "src").await.unwrap();
+    assert_eq!(
+        (side.main_run_id.as_str(), side.title.as_deref(), side.from, side.status.as_str()),
+        ("src", Some("Refactor (side chat)"), text.len() as u64, "done")
+    );
+    assert!(side.conversation);
+    assert_eq!(side_cols(&f.db, &side.id).await, (Some("src".into()), Some(text.len() as i64), Some("Refactor (side chat)".into()), None));
+    let copied = f.read(&side.id);
+    assert!(copied.starts_with(&text));
+    let lines: Vec<String> = copied.lines().map(str::to_string).collect();
+    assert_eq!(pending(&lines).and_then(|s| s.resume_at).as_deref(), Some("a2"));
+
+    // The main session: same row, same log, no new line.
+    assert_eq!(main_row(&f.db).await, before);
+    assert_eq!(f.read("src"), text);
+}
+
+#[tokio::test]
+async fn a_running_main_session_is_copied_up_to_its_last_finished_turn() {
+    let partial = "{\"type\":\"assistant\",\"uuid\":\"a4\"";
+    let text = format!("{}{}\n{}\n{partial}", finished(), prompt("three", 3), assistant("a3", "s1"));
+    let f = fixture(&text).await;
+    set(&f.db, "UPDATE runs SET status = 'running' WHERE id = 'src'").await;
+
+    let side = open(&f.db, &f.registry, "src").await.unwrap();
+    let three = offset_of(&text, &prompt("three", 3));
+    assert_eq!(side.from, three, "the side chat's own turns start where the running one did");
+    let copied = f.read(&side.id);
+    assert!(copied.starts_with(&text[..three as usize]));
+    assert!(!copied.contains("\"three\"") && !copied.contains("a4"), "the running turn stays out");
+    let lines: Vec<String> = copied.lines().map(str::to_string).collect();
+    assert_eq!(pending(&lines).and_then(|s| s.resume_at).as_deref(), Some("a2"));
+
+    // The running turn goes on: status and log untouched.
+    assert_eq!(main_row(&f.db).await.0, "running");
+    assert_eq!(f.read("src"), text);
+}
+
+#[tokio::test]
+async fn a_claim_on_the_main_session_does_not_block_the_open() {
+    let f = fixture(&finished()).await;
+    let resuming = crate::runs::claim::take(&f.registry, "src").await.unwrap();
+    assert!(open(&f.db, &f.registry, "src").await.is_ok());
+    assert!(!resuming.cancelled());
+    // A plain fork still needs the run to itself.
+    assert_eq!(crate::runs::fork::fork(&f.db, &f.registry, "src", None).await.unwrap_err(), "run_active");
+}
+
+#[tokio::test]
+async fn the_main_session_keeps_its_scheduled_send() {
+    let f = fixture(&finished()).await;
+    crate::runs::limit_resume::arm(&f.db, "src", chrono::Utc::now(), Some("default")).await.unwrap();
+    let armed = main_row(&f.db).await.4;
+    assert!(armed.is_some());
+
+    let first = open(&f.db, &f.registry, "src").await.unwrap();
+    close(&f.db, &f.registry, &first.id).await.unwrap();
+    let second = open(&f.db, &f.registry, "src").await.unwrap();
+    keep(&f.db, &second.id).await.unwrap();
+    assert_eq!(main_row(&f.db).await.4, armed, "open, close and keep leave it");
+
+    // A fork (the user goes on there) still drops it.
+    crate::runs::fork::fork(&f.db, &f.registry, "src", None).await.unwrap();
+    assert_eq!(main_row(&f.db).await.4, None);
+}
+
+#[tokio::test]
+async fn one_open_side_chat_per_main_session() {
+    let f = fixture(&finished()).await;
+    let first = open(&f.db, &f.registry, "src").await.unwrap();
+    let again = open(&f.db, &f.registry, "src").await.unwrap();
+    assert_eq!(again.id, first.id);
+    assert_eq!(get(&f.db, "src").await.unwrap(), Some(first.clone()));
+    assert_eq!(count_runs(&f.db).await, 2);
+    let dup = sqlx::query(
+        "INSERT INTO runs (id, project_id, type, status, engine, created_at, side_of_run_id)
+         VALUES ('dup', 'p1', 'session', 'done', 'claude', 'c', 'src')",
+    )
+    .execute(&f.db)
+    .await;
+    assert!(dup.unwrap_err().to_string().contains("UNIQUE"));
+    // No side chat of a side chat.
+    assert_eq!(open(&f.db, &f.registry, &first.id).await.unwrap_err(), "side_of_side");
+}
+
+#[tokio::test]
+async fn nothing_finished_to_copy_yet_waits() {
+    let f = fixture(&finished()).await;
+    // Codex refuses thread/fork while the thread runs a turn.
+    set(&f.db, "UPDATE runs SET engine = 'codex', status = 'running' WHERE id = 'src'").await;
+    assert_eq!(open(&f.db, &f.registry, "src").await.unwrap_err(), "source_busy");
+    // Claude running its first turn: nothing finished yet.
+    std::fs::write(f.log("src"), log(&[prompt("one", 1), init("s1"), assistant("a1", "s1")])).unwrap();
+    set(&f.db, "UPDATE runs SET engine = 'claude' WHERE id = 'src'").await;
+    assert_eq!(open(&f.db, &f.registry, "src").await.unwrap_err(), "source_busy");
+    assert_eq!(count_runs(&f.db).await, 1, "refusals leave nothing behind");
+}
+
+#[tokio::test]
+async fn a_rewind_cutting_the_log_holds_the_open_back() {
+    let f = fixture_named(&finished(), "src-cut").await;
+    let cutting = crate::runs::log_reads::try_cut("src-cut").unwrap();
+    assert_eq!(open(&f.db, &f.registry, "src-cut").await.unwrap_err(), "source_busy");
+    drop(cutting);
+    assert!(open(&f.db, &f.registry, "src-cut").await.is_ok());
+    // The guard is released once the copy is made: a Rewind gets its cut.
+    assert!(crate::runs::log_reads::try_cut("src-cut").is_some());
+}
+
+#[tokio::test]
+async fn closing_archives_and_the_next_open_starts_afresh() {
+    let f = fixture(&finished()).await;
+    let side = open(&f.db, &f.registry, "src").await.unwrap();
+    close(&f.db, &f.registry, &side.id).await.unwrap();
+    let (side_of, _, _, archived) = side_cols(&f.db, &side.id).await;
+    assert_eq!(side_of.as_deref(), Some("src"), "still hidden");
+    assert!(archived.is_some());
+    assert_eq!(get(&f.db, "src").await.unwrap(), None);
+
+    let next = open(&f.db, &f.registry, "src").await.unwrap();
+    assert_ne!(next.id, side.id);
+    set(&f.db, &format!("UPDATE runs SET status = 'running' WHERE id = '{}'", next.id)).await;
+    assert_eq!(close(&f.db, &f.registry, &next.id).await.unwrap_err(), "run_active");
+    assert_eq!(close(&f.db, &f.registry, "src").await.unwrap_err(), "not_side_chat");
+    assert_eq!(keep(&f.db, "src").await.unwrap_err(), "not_side_chat");
+}
+
+#[tokio::test]
+async fn kept_it_is_a_session_in_history() {
+    let f = fixture(&finished()).await;
+    set(&f.db, "UPDATE runs SET title = 'Refactor login' WHERE id = 'src'").await;
+    let side = open(&f.db, &f.registry, "src").await.unwrap();
+    keep(&f.db, &side.id).await.unwrap();
+    assert_eq!(side_cols(&f.db, &side.id).await, (None, None, Some("Refactor login (side chat)".into()), None));
+    let listed = crate::commands::github::list_runs_inner(&f.db, "p1").await.unwrap();
+    assert!(listed.iter().any(|r| r.id == side.id));
+    assert_eq!(get(&f.db, "src").await.unwrap(), None, "no open side chat any more");
+}
+
+#[tokio::test]
+async fn a_side_chat_is_in_no_run_list() {
+    let f = fixture(&finished()).await;
+    let side = open(&f.db, &f.registry, "src").await.unwrap();
+    let only_main = vec!["src".to_string()];
+
+    let history: Vec<String> =
+        crate::commands::github::list_runs_inner(&f.db, "p1").await.unwrap().into_iter().map(|r| r.id).collect();
+    assert_eq!(history, only_main);
+    let board: Vec<String> =
+        crate::commands::flag_board::board_runs(&f.db, None).await.unwrap().into_iter().map(|b| b.run.id).collect();
+    assert_eq!(board, only_main);
+
+    set(&f.db, &format!("UPDATE runs SET unread_at = 'u' WHERE id IN ('src', '{}')", side.id)).await;
+    let unread: Vec<String> =
+        crate::runs::unread::list_unread(&f.db).await.unwrap().into_iter().map(|u| u.run_id).collect();
+    assert_eq!(unread, only_main);
+    set(&f.db, &format!("UPDATE runs SET unread_at = NULL WHERE id = '{}'", side.id)).await;
+    assert!(crate::runs::unread::stamp_finished(&f.db, &side.id).await.is_none(), "a finished side turn is never unread");
+
+    // The phone: its run list and the run it lands on, even with the side chat the latest active.
+    set(&f.db, &format!("UPDATE runs SET last_activity_at = '2999-01-01' WHERE id = '{}'", side.id)).await;
+    let phone: Vec<String> = crate::remote::forwarder::build_run_list(&f.db, None).await.into_iter().map(|r| r.id).collect();
+    assert_eq!(phone, only_main);
+    assert_eq!(crate::remote::agent::latest_run_id(&f.db).await.as_deref(), Some("src"));
+}
+
+#[tokio::test]
+async fn activity_never_unarchives_a_closed_side_chat() {
+    let f = fixture(&finished()).await;
+    let side = open(&f.db, &f.registry, "src").await.unwrap();
+    close(&f.db, &f.registry, &side.id).await.unwrap();
+    let closed = side_cols(&f.db, &side.id).await;
+    let reopened = open(&f.db, &f.registry, "src").await.unwrap();
+
+    assert!(crate::commands::run_archive::unarchive_tree(&f.db, &side.id).await.unwrap().is_empty());
+    assert!(!crate::commands::run_archive::unarchive_on_activity(&f.db, &side.id).await);
+    assert_eq!(side_cols(&f.db, &side.id).await, closed);
+    assert_eq!(get(&f.db, "src").await.unwrap().map(|s| s.id), Some(reopened.id));
+}
+
+#[test]
+fn the_last_finished_turn_and_the_complete_lines() {
+    // Claude: turn 2 finished, turn 3 running, a line still being written.
+    let partial = "{\"type\":\"assistant\"";
+    let text = format!("{}{}\n{partial}", finished(), prompt("three", 3));
+    let (through, end) = completed_through(text.as_bytes()).unwrap();
+    assert_eq!(through, Some(offset_of(&text, &prompt("two", 2))));
+    assert_eq!(end, (text.len() - partial.len()) as u64);
+
+    // Codex logs a bare result; a steer inside a turn starts no turn.
+    let steer = json!({ "type": "user", "message": { "role": "user", "content": "use tabs" }, "steer": true });
+    let codex = log(&[prompt("one", 1), init("th"), json!({ "type": "result" }), prompt("two", 2), steer, json!({ "type": "result" })]);
+    assert_eq!(completed_through(codex.as_bytes()).unwrap(), (Some(offset_of(&codex, &prompt("two", 2))), codex.len() as u64));
+
+    // A subagent's result ends no turn: nothing finished yet.
+    let sub = log(&[prompt("one", 1), json!({ "type": "result", "parent_tool_use_id": "t" })]);
+    assert_eq!(completed_through(sub.as_bytes()).unwrap().0, None);
+    assert_eq!(completed_through(&b""[..]).unwrap(), (None, 0));
+}

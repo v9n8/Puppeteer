@@ -14,17 +14,22 @@ import ChangedFilesTab from '@/components/sessions/ChangedFilesTab.vue'
 import RunComposer from '@/components/sessions/RunComposer.vue'
 import TurnStatusBar from '@/components/sessions/TurnStatusBar.vue'
 import RunWorkerSidebar from '@/components/sessions/RunWorkerSidebar.vue'
+import SideChatPanel from '@/components/sessions/SideChatPanel.vue'
 import RunEngineSwitchDialog from '@/components/sessions/RunEngineSwitchDialog.vue'
 import RunStatusBar from '@/components/sessions/RunStatusBar.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import { computed } from 'vue'
 import { createRunSession } from '@/components/sessions/useRunSession'
+import { provideSideChat } from '@/components/sessions/useSideChat'
 import { effectiveLayout, fileAreaTab, SPLIT_MIN_WINDOW } from '@/lib/sessionTabs'
 import { useSessionTabsStore } from '@/stores/sessionTabs'
 
+const session = createRunSession()
 const {
   uiLayout, isSessionWindow, composerVisible, agentsPlace, rewindTarget, onRewound, closeRewind, currentRunId,
-} = createRunSession()
+} = session
+// The side chat beside the session (TU-09): its panel and the header's button.
+provideSideChat(session)
 
 // A file tab (V3-24) or the Changed files tab (V3-26) of this Session is selected:
 // it takes the conversation's place; in the split view (V3-27) it is the right
@@ -106,6 +111,8 @@ const hasChangedTab = computed(() => !!currentRunId.value && sessionTabs.stateFo
            collapsible to a thin rail; while it has its own window, a stand-in
            that brings that window forward (UX-120). -->
       <RunWorkerSidebar v-if="agentsPlace === 'side' || agentsPlace === 'away'" :away="agentsPlace === 'away'" />
+      <!-- Side chat (TU-09): only while the session has one open. -->
+      <SideChatPanel v-if="!isSessionWindow" />
     </div>
 
     <RewindDialog

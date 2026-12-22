@@ -4,7 +4,9 @@
 // thread, and before any turn. A server that hands back the source thread
 // stops the run: the source is never continued in place. Against a fixture
 // like codex-cli 0.133 (thread/rollback) and one like openai/codex@d15bf1d
-// (thread/revert only, PUPPETEER_FIXTURE_CODEX=head).
+// (thread/revert only, PUPPETEER_FIXTURE_CODEX=head). A refused thread/fork (the
+// source still runs a turn, TU-09 side chat) stops before system.init, so the
+// pending fork record stays and the next resume tries again.
 import { spawn } from 'node:child_process'
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
@@ -21,7 +23,7 @@ function runSidecar(name, env) {
   const childEnv = { ...process.env }
   for (const k of [
     'PUPPETEER_RESUME_SESSION', 'PUPPETEER_ROLLBACK_TURNS', 'PUPPETEER_FORK_SESSION', 'PUPPETEER_FORK_KEEP_TURNS',
-    'PUPPETEER_FIXTURE_TURNS', 'PUPPETEER_FIXTURE_FORK_SAME_ID', 'PUPPETEER_CODEX_DEVELOPER_INSTRUCTIONS',
+    'PUPPETEER_FIXTURE_TURNS', 'PUPPETEER_FIXTURE_FORK_SAME_ID', 'PUPPETEER_FIXTURE_FORK_BUSY', 'PUPPETEER_CODEX_DEVELOPER_INSTRUCTIONS',
     'PUPPETEER_CODEX_SEED_FRAMING', 'PUPPETEER_CODEX_MCP', 'PUPPETEER_CODEX_VERSION', 'PUPPETEER_FIXTURE_CODEX',
     'PUPPETEER_FIXTURE_HISTORY_MODE', 'PUPPETEER_FIXTURE_THREAD_TITLE', 'PUPPETEER_FIXTURE_THREAD_TITLE_UPDATE',
   ]) delete childEnv[k]
@@ -33,6 +35,7 @@ function runSidecar(name, env) {
     })
     let init = null
     const titles = []
+    const errors = []
     let buf = ''
     child.stdout.on('data', (d) => {
       buf += d
@@ -43,6 +46,7 @@ function runSidecar(name, env) {
           const m = JSON.parse(line)
           if (m.type === 'system' && m.subtype === 'init' && !init) init = m
           if (m.type === '_puppeteer_thread_title') titles.push([init?.session_id, m.threadId, m.title])
+          if (m.type === '_puppeteer_error') errors.push(String(m.error))
         } catch {}
       }
     })
@@ -52,7 +56,7 @@ function runSidecar(name, env) {
       const rpc = existsSync(rpcOut)
         ? readFileSync(rpcOut, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l))
         : []
-      resolve({ methods: rpc.map((r) => r.method).filter((m) => m !== 'config/read'), rpc, init, titles })
+      resolve({ methods: rpc.map((r) => r.method).filter((m) => m !== 'config/read'), rpc, init, titles, errors })
     }, 1500)
   })
 }
@@ -89,12 +93,17 @@ const headOk = h.methods.join(',') === 'thread/fork,thread/revert,turn/start' &&
 const hw = await runSidecar('head-whole', { PUPPETEER_FIXTURE_CODEX: 'head', PUPPETEER_RESUME_SESSION: 'thr-src', PUPPETEER_FORK_SESSION: '1', PUPPETEER_FORK_KEEP_TURNS: '5', PUPPETEER_FIXTURE_TURNS: '5' })
 const headWholeOk = hw.methods.join(',') === 'thread/fork,turn/start'
 
+// A refused thread/fork: no init, no resume of the source in its place, no turn; the run says why.
+const busy = await runSidecar('busy', { PUPPETEER_RESUME_SESSION: 'thr-src', PUPPETEER_FORK_SESSION: '1', PUPPETEER_FORK_KEEP_TURNS: '2', PUPPETEER_FIXTURE_TURNS: '3', PUPPETEER_FIXTURE_FORK_BUSY: '1' })
+const busyOk = busy.methods.join(',') === 'thread/fork' && busy.init === null &&
+  busy.errors.some((e) => e.includes('thread/fork failed: thread has an active turn'))
+
 assert.deepEqual(a.titles, [['fork-of-thr-src', 'fork-of-thr-src', 'Fork title']])
 assert.deepEqual(b.titles, [])
 assert.deepEqual(c.titles, [])
 assert.deepEqual(d.titles, [['fixture-thread', 'fixture-thread', 'Updated title'], ['fixture-thread', 'fixture-thread', 'Updated title']])
 assert.deepEqual(e.titles, [['thr-src', 'thr-src', 'Resumed title'], ['thr-src', 'thr-src', 'Live title']])
 
-const pass = !!(keepOk && wholeOk && refusedOk && freshOk && plainOk && headOk && headWholeOk)
-console.log(JSON.stringify({ keepOk, wholeOk, refusedOk, freshOk, plainOk, headOk, headWholeOk, methods: [a.methods, b.methods, c.methods, d.methods, e.methods, h.methods], pass }))
+const pass = !!(keepOk && wholeOk && refusedOk && freshOk && plainOk && headOk && headWholeOk && busyOk)
+console.log(JSON.stringify({ keepOk, wholeOk, refusedOk, freshOk, plainOk, headOk, headWholeOk, busyOk, methods: [a.methods, b.methods, c.methods, d.methods, e.methods, h.methods, busy.methods], pass }))
 process.exit(pass ? 0 : 1)

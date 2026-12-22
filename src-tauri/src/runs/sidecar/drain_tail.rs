@@ -126,8 +126,8 @@ pub(super) async fn announce_end(
 
     // Read from the DB, not memory: a quota stop's registry entry may already
     // be gone (`stop_local_sidecar`), while its `end_reason` was written first.
-    let (role, end_reason): (Option<String>, Option<String>) =
-        sqlx::query_as("SELECT role, end_reason FROM runs WHERE id = ?")
+    let (role, end_reason, side_of): (Option<String>, Option<String>, Option<String>) =
+        sqlx::query_as("SELECT role, end_reason, side_of_run_id FROM runs WHERE id = ?")
             .bind(run_id)
             .fetch_optional(db_pool)
             .await
@@ -141,7 +141,7 @@ pub(super) async fn announce_end(
         bus.publish(crate::remote::RemoteRunEvent::Done {
             run_id: run_id.clone(),
             status: status.to_string(),
-            worker: role.as_deref() == Some("worker"),
+            worker: skips_finish_push(role.as_deref(), side_of.as_deref()),
             end_reason: end_reason.clone(),
         });
     }
@@ -173,8 +173,26 @@ pub(super) async fn announce_end(
     crate::commands::session_search::refresh_run(db_pool, run_id).await;
 }
 
+/// A finished turn the phone push leaves out (Remote `Done.worker`), like the
+/// desktop notification: a Conductor worker (only the conductor's own turn
+/// counts) or a side chat (TU-09: it answers in its panel, and the phone's
+/// session list hides it). Its permission prompts still push. A failed start
+/// (`start_failed`) reads it too.
+pub(crate) fn skips_finish_push(role: Option<&str>, side_of_run_id: Option<&str>) -> bool {
+    role == Some("worker") || side_of_run_id.is_some()
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn workers_and_side_chats_skip_the_finish_push() {
+        use super::skips_finish_push;
+        assert!(skips_finish_push(Some("worker"), None));
+        assert!(skips_finish_push(None, Some("main")));
+        assert!(!skips_finish_push(None, None));
+        assert!(!skips_finish_push(Some("conductor"), None));
+    }
+
     /// A lease takes the parked process once its `run:done` is out, not after
     /// the conductor and the search re-index.
     #[test]

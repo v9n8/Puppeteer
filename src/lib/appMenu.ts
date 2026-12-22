@@ -9,6 +9,7 @@ import { useAppSettingsStore } from '@/stores/appSettings'
 import { PALETTE_FEATURE } from '@/lib/commandPalette'
 import { groupMenuActions, keymapActionIds, type MenuActionGroup } from '@/lib/menuGroups'
 import { quitMenuKey } from '@/lib/platformLabels'
+import { SIDE_CHAT_ACTION } from '@/lib/sideChat'
 import { desktopOs } from '@/lib/terminalApps'
 import type { SidebarMode } from '@/lib/sidebarMode'
 import {
@@ -192,6 +193,8 @@ function buildSpec(state: MenuState): MenuSpec {
         id: 'view.toggleSidebar',
         label: state.sidebarMode === 'rail' ? t('menu.showSidebar') : t('menu.hideSidebar'),
       },
+      // The session on screen's side chat panel (TU-09); no default shortcut, rebindable.
+      { kind: 'item', id: SIDE_CHAT_ACTION, label: t('menu.sideChat') },
       SEPARATOR,
       // The OS full-screen item only exists on macOS; elsewhere it's a no-op,
       // so the window is toggled from the frontend instead.

@@ -410,7 +410,7 @@ pub async fn build_run_list(db: &Db, only_run_id: Option<&str>) -> Vec<RunInfo> 
             .fetch_all(db)
             .await,
         None => sqlx::query(&format!(
-            "{COLUMNS} WHERE r.deleted_at IS NULL AND p.deleted_at IS NULL ORDER BY updated_at DESC LIMIT ?"
+            "{COLUMNS} WHERE r.deleted_at IS NULL AND p.deleted_at IS NULL AND r.side_of_run_id IS NULL ORDER BY updated_at DESC LIMIT ?"
         ))
             .bind(RUN_LIST_MAX)
             .fetch_all(db)

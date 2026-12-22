@@ -85,7 +85,7 @@ pub(crate) async fn mark_start_failed(app: &AppHandle, db: &Db, registry: &RunRe
     if left_to_its_drain(&*registry.lock().await, run_id, armed_at) {
         return;
     }
-    let Some(role) = flip(db, run_id, armed_at, status).await else {
+    let Some((role, side_of)) = flip(db, run_id, armed_at, status).await else {
         return;
     };
     tracing::warn!(event = "run_start_failed", run_id = %run_id, status);
@@ -94,7 +94,7 @@ pub(crate) async fn mark_start_failed(app: &AppHandle, db: &Db, registry: &RunRe
         bus.publish(crate::remote::RemoteRunEvent::Done {
             run_id: run_id.to_string(),
             status: status.to_string(),
-            worker: role.as_deref() == Some("worker"),
+            worker: crate::runs::sidecar::skips_finish_push(role.as_deref(), side_of.as_deref()),
             end_reason: None,
         });
     }
@@ -154,10 +154,10 @@ fn left_to_its_drain(reg: &HashMap<String, RunHandles>, run_id: &str, armed_at: 
 /// `running` → `status` for a run whose turn started by `armed_at` (both
 /// RFC 3339 UTC from chrono, so they compare as text). Returns the run's
 /// role when the row changed, None when it was left alone.
-async fn flip(db: &Db, run_id: &str, armed_at: &str, status: &str) -> Option<Option<String>> {
-    sqlx::query_scalar(
+async fn flip(db: &Db, run_id: &str, armed_at: &str, status: &str) -> Option<(Option<String>, Option<String>)> {
+    sqlx::query_as(
         "UPDATE runs SET status = ?, finished_at = ? WHERE id = ? AND status = 'running' \
-         AND (started_at IS NULL OR started_at <= ?) RETURNING role",
+         AND (started_at IS NULL OR started_at <= ?) RETURNING role, side_of_run_id",
     )
     .bind(status)
     .bind(chrono::Utc::now().to_rfc3339())
@@ -204,7 +204,7 @@ mod tests {
     async fn a_running_run_never_registered_fails() {
         let db = db_with_run("running").await;
         let role = flip(&db, "r1", &now(), "failed").await;
-        assert_eq!(role, Some(Some("worker".to_string())));
+        assert_eq!(role, Some((Some("worker".to_string()), None)));
         let (status, finished_at, end_reason) = status_of(&db).await;
         assert_eq!(status, "failed");
         assert!(finished_at.is_some());
@@ -253,7 +253,7 @@ mod tests {
         let body = &src[src.find("pub(crate) async fn mark_start_failed(").unwrap()..];
         let body = &body[..body.find("\n}\n").unwrap()];
         let check = body.find("if left_to_its_drain(&*registry.lock().await, run_id, armed_at) {").expect("the check");
-        let write = body.find("let Some(role) = flip(db, run_id, armed_at, status).await else {").expect("the write");
+        let write = body.find("let Some((role, side_of)) = flip(db, run_id, armed_at, status).await else {").expect("the write");
         assert!(check < write);
         assert_eq!(body.matches("registry.lock()").count(), 1, "no guard kept across the write");
         assert!(!body.contains("drop(reg)"));
@@ -279,7 +279,7 @@ mod tests {
         assert!(!failing.is_finished(), "the flip waits on the database");
         busy.release().await;
         let role = tokio::time::timeout(std::time::Duration::from_secs(5), failing).await.expect("flipped").unwrap();
-        assert_eq!(role, Some(Some("worker".to_string())));
+        assert_eq!(role, Some((Some("worker".to_string()), None)));
     }
 
     /// Without the lock across the write, a drain that removed its entry but
@@ -381,12 +381,23 @@ mod tests {
         assert!(stopped < take, "read while the guard still holds the claim");
     }
 
+    /// A side chat's failed start hands its main session's id back, so its
+    /// Remote `Done` skips the phone push (`skips_finish_push`).
+    #[tokio::test]
+    async fn a_side_chats_failed_start_returns_its_main() {
+        let db = db_with_run("running").await;
+        sqlx::query("UPDATE runs SET role = NULL, side_of_run_id = 'm1' WHERE id = 'r1'").execute(&db).await.unwrap();
+        let (role, side_of) = flip(&db, "r1", &now(), "failed").await.expect("flipped");
+        assert_eq!((role.as_deref(), side_of.as_deref()), (None, Some("m1")));
+        assert!(crate::runs::sidecar::skips_finish_push(role.as_deref(), side_of.as_deref()));
+    }
+
     /// A launch a Stop reached, which then failed on its own: the row ends
     /// `cancelled`, as the Stop said; a row already `cancelled` is left alone.
     #[tokio::test]
     async fn a_stopped_launch_ends_cancelled_not_failed() {
         let db = db_with_run("running").await;
-        assert_eq!(flip(&db, "r1", &now(), "cancelled").await, Some(Some("worker".to_string())));
+        assert_eq!(flip(&db, "r1", &now(), "cancelled").await, Some((Some("worker".to_string()), None)));
         let (status, finished_at, _) = status_of(&db).await;
         assert_eq!(status, "cancelled");
         assert!(finished_at.is_some());

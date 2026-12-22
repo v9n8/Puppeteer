@@ -10,7 +10,7 @@
 // FE-only: the event goes through `plugin:event|emit`.
 import { WebviewWindow, getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { emit, listen } from '@tauri-apps/api/event'
-import { fileQuote, type QuoteSource } from '@/lib/quote'
+import { fileQuote, type DraftQuote, type QuoteSource } from '@/lib/quote'
 import { sessionWindowLabel } from '@/lib/sessionWindow'
 import { useChatDraftsStore } from '@/stores/chatDrafts'
 
@@ -32,6 +32,8 @@ export interface QuoteAppend {
 export interface QuoteComposer {
   runId: () => string | null
   append: (text: string, source: QuoteSource, note?: string, focus?: boolean) => void
+  /** A quote built elsewhere in this window (a side chat's "Bring back", TU-09). */
+  add?: (q: DraftQuote) => void
 }
 
 const composers = new Set<QuoteComposer>()
@@ -55,6 +57,22 @@ export function appendQuoteToDraft(runId: string, text: string, source: QuoteSou
   const drafts = useChatDraftsStore()
   const draft = drafts.get(runId)
   drafts.set(runId, { ...draft, quotes: [...(draft.quotes ?? []), fileQuote(crypto.randomUUID(), text, source, note)] })
+}
+
+/**
+ * Add `q` to `runId`'s composer when this window shows it, else to its stored
+ * draft. Same window only: the side chat panel sits beside its main composer.
+ */
+export function appendDraftQuote(runId: string, q: DraftQuote) {
+  const composer = [...composers].find((c) => c.runId() === runId && c.add)
+  if (composer?.add) {
+    composer.add(q)
+    return
+  }
+  if (!q.excerpt.trim()) return
+  const drafts = useChatDraftsStore()
+  const draft = drafts.get(runId)
+  drafts.set(runId, { ...draft, quotes: [...(draft.quotes ?? []), q] })
 }
 
 /**

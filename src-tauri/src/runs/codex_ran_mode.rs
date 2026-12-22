@@ -247,8 +247,8 @@ mod tests {
         assert_eq!(column(&db, "au54-fork3").await, None);
 
         // fork() copies it once the fork's row is saved.
-        let fork = include_str!("fork.rs").replace("\r\n", "\n");
-        let body = &fork[fork.find("pub(crate) async fn fork(").unwrap()..];
+        let fork = include_str!("fork_core.rs").replace("\r\n", "\n");
+        let body = &fork[fork.find("pub(crate) async fn fork_at(").unwrap()..];
         let body = &body[body.find("if let Err(e) = saved {").unwrap()..body.find("\n}\n").unwrap()];
         assert!(body.contains("    }\n    super::codex_ran_mode::copy_to_fork(db, run_id, &new_id).await;\n"));
     }

@@ -202,6 +202,7 @@ pub async fn forget_session(db: &Db, session_secret: &str) {
 
 /// Which bus events count, and as what. A Conductor worker finishing never
 /// counts, like the desktop notification: only the conductor's own turn does.
+/// A side chat's finished turn comes flagged the same way (`worker`).
 /// A stuck worker does (`kind_of_attention`). A schedule that did not start
 /// counts as failed.
 fn kind_of(ev: &RemoteRunEvent) -> Option<PushKind> {

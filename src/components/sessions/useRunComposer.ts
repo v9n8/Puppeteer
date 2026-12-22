@@ -12,7 +12,7 @@ import { outgoingPrompt } from '@/lib/outgoingPrompt'
 import { runBudgetIsOver } from '@/lib/runBudget'
 import { resumeArgsOf, type QueuedPicks } from '@/lib/queuedPicks'
 import type { PromptAnchor, QuoteAnchor } from '@/lib/quoteAnchor'
-import { appendQuoteToDraft, registerQuoteComposer } from '@/lib/quoteAppend'
+import { appendDraftQuote, registerQuoteComposer } from '@/lib/quoteAppend'
 import { composerStatus, turnBusy as isTurnBusy } from '@/lib/backgroundTasks'
 import { resumeStyleFor, slashCommandAction, slashCommandMessage } from '@/lib/slashCommand'
 import { linkTargetRun, type LinkTarget } from '@/lib/sessionLinks'
@@ -560,8 +560,11 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   // the user is still reading there.
   function takeQuote(text: string, source: QuoteSource, note?: string, focus?: boolean) {
     if (focus) focusComposer()
+    takeDraftQuote(fileQuote(crypto.randomUUID(), text, source, note))
+  }
+  function takeDraftQuote(q: DraftQuote) {
     if (!sendingFollowUp.value) {
-      addDraftQuote(fileQuote(crypto.randomUUID(), text, source, note))
+      addDraftQuote(q)
       return
     }
     // The send clears the composer when it returns: add the quote after that.
@@ -570,8 +573,8 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     const stop = watch(sendingFollowUp, (busy) => {
       if (busy) return
       stop()
-      if (currentRunId.value === runId) addDraftQuote(fileQuote(crypto.randomUUID(), text, source, note))
-      else appendQuoteToDraft(runId, text, source, note)
+      if (currentRunId.value === runId) addDraftQuote(q)
+      else appendDraftQuote(runId, q)
     })
   }
 
@@ -584,7 +587,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   function setDraftQuoteNote(id: string, note: string) {
     draftQuotes.value = draftQuotes.value.map((q) => (q.id === id ? { ...q, note } : q))
   }
-  onBeforeUnmount(registerQuoteComposer({ runId: () => currentRunId.value, append: takeQuote }))
+  onBeforeUnmount(registerQuoteComposer({ runId: () => currentRunId.value, append: takeQuote, add: takeDraftQuote }))
 
   const chatEligible = computed(() => {
     if (!currentRunId.value) return false

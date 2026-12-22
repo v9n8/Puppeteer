@@ -340,6 +340,8 @@ pub(crate) async fn rewind(
     fingerprint: &str,
 ) -> Result<RewindOutcome, String> {
     let _claim = super::claim::take(registry, run_id).await.map_err(|_| "run_active")?;
+    // A side chat copies this log without the claim: never cut it under the copy (TU-09).
+    let _cut = super::log_reads::cut(run_id).await;
     let facts = run_facts(db, registry, run_id).await?;
     let cut = log_cut(&facts, turn).await?;
     if self::fingerprint(&cut) != fingerprint {

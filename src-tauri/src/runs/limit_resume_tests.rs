@@ -362,7 +362,7 @@ fn every_send_path_and_the_archive_cancel_the_arm() {
     // A rewind (once its checks passed) and a fork of the run are the user acting on it too.
     let rewind = body(include_str!("rewind.rs"), "pub(crate) async fn rewind(");
     assert!(rewind.find("\"log_changed\"").unwrap() < rewind.find(HOOK).unwrap());
-    assert!(body(include_str!("fork.rs"), "pub(crate) async fn fork(").contains(HOOK));
+    assert!(body(include_str!("fork_core.rs"), "pub(crate) async fn fork_at(").contains(HOOK));
 }
 
 #[test]

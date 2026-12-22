@@ -609,5 +609,33 @@
     "switched": "Sent · switched to «{title}»",
     "back": "Back",
     "hint": "{keys} sends and opens the next unread Session"
+  },
+  "sideChat": {
+    "open": "Side chat: ask beside this session",
+    "title": "Side chat",
+    "bringBack": "Bring back",
+    "keep": "Keep as session",
+    "close": "Close side chat",
+    "waiting": "Waiting for the current turn to finish…",
+    "opening": "Opening the side chat…",
+    "empty": "Ask something beside this session. Nothing here is added to it; Bring back puts an answer in its composer.",
+    "placeholder": "Ask beside the session…",
+    "mode": "Permission mode of the side chat",
+    "send": "Send",
+    "stop": "Stop",
+    "kept": "Kept as a session: it is in History now.",
+    "noConversation": "The side chat shows the history, but the agent cannot carry on this conversation (its engine session is gone): it starts afresh.",
+    "errors": {
+      "run_active": "Stop the side chat first.",
+      "run_trashed": "This session is in the Trash.",
+      "engine": "Only Claude and Codex sessions have a side chat.",
+      "fork_worker": "A Conductor worker has no side chat: it runs in its conductor's worktree.",
+      "not_started": "This session has not run yet: there is nothing to ask about.",
+      "no_log": "This session has no log to copy.",
+      "fork_point_unknown": "The session's log could not be read up to its last answer.",
+      "source_busy": "Waiting for the current turn to finish…",
+      "side_of_side": "A side chat has no side chat of its own.",
+      "not_side_chat": "This session is not a side chat."
+    }
   }
 }

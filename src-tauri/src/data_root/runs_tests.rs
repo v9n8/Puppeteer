@@ -133,6 +133,7 @@ fn no_run_path_is_built_outside_the_data_root() {
         ("conductor/nudge_reports.rs", include_str!("../conductor/nudge_reports.rs")),
         ("conductor/tools.rs", include_str!("../conductor/tools.rs")),
         ("runs/fork.rs", include_str!("../runs/fork.rs")),
+        ("runs/fork_core.rs", include_str!("../runs/fork_core.rs")),
         ("runs/rewind.rs", include_str!("../runs/rewind.rs")),
         ("remote/forwarder.rs", include_str!("../remote/forwarder.rs")),
         ("storage_cleanup/trash.rs", include_str!("../storage_cleanup/trash.rs")),

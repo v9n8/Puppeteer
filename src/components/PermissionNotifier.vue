@@ -10,6 +10,7 @@ import { getAllWebviewWindows } from '@tauri-apps/api/webviewWindow'
 import { useLiveRunsStore } from '@/stores/liveRuns'
 import { useProjectsStore } from '@/stores/projects'
 import { useRunsStore } from '@/stores/runs'
+import { useSideChatsStore } from '@/stores/sideChats'
 import { useWorkspaceTabsStore } from '@/stores/workspaceTabs'
 import { useTabDiscard } from '@/composables/useTabDiscard'
 import { runsLeftByRoute } from '@/lib/tabDiscard'
@@ -67,6 +68,7 @@ const { t } = useI18n()
 const live = useLiveRunsStore()
 const projectsStore = useProjectsStore()
 const runsStore = useRunsStore()
+const sideChats = useSideChatsStore()
 const tabsStore = useWorkspaceTabsStore()
 const appSettings = useAppSettingsStore()
 
@@ -150,6 +152,8 @@ async function notifyRunFinished(
 ) {
   const kind = finishedRunKind(status, endReason)
   if (!permissionGranted || !kind || !allowed(kind)) return
+  // A side chat answers in its panel; opening the hidden run from a notification leads nowhere useful.
+  if (sideChats.ids.has(runId)) return
   try {
     // Any app window counts (a popped-out session window, …).
     const wins = await getAllWebviewWindows()

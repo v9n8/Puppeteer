@@ -80,6 +80,8 @@ interface QuoteBase {
   excerpt: string
   /** The user's remark on it, sent right below the blockquote. */
   note?: string
+  /** Brought back from the session's side chat (TU-09): the card says so. Never sent. */
+  origin?: 'side_chat'
 }
 
 /**

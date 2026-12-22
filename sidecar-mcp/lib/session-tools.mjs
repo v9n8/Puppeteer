@@ -30,10 +30,11 @@ export function targetRun(runId, { archive = false } = {}) {
   if (id === self) throw new Error('A session cannot change its own flag or archive itself.');
   const d = db();
   const run = d
-    .prepare('SELECT id, project_id, status, interrupted_pending, conductor_run_id, deleted_at, archived_at FROM runs WHERE id = ?')
+    .prepare('SELECT id, project_id, status, interrupted_pending, conductor_run_id, deleted_at, archived_at, side_of_run_id FROM runs WHERE id = ?')
     .get(id);
-  // Another project's session reads as missing: its id says nothing about it.
-  if (!run || run.project_id !== projectId) throw new Error(`No session ${id} in this project.`);
+  // Another project's session reads as missing: its id says nothing about it. So
+  // does a side chat (TU-09): hidden from every list, never flagged or unarchived.
+  if (!run || run.project_id !== projectId || run.side_of_run_id) throw new Error(`No session ${id} in this project.`);
   if (run.deleted_at) throw new Error(`Session ${id} is in the Trash.`);
   if (self) {
     const caller = d.prepare('SELECT conductor_run_id FROM runs WHERE id = ?').get(self);

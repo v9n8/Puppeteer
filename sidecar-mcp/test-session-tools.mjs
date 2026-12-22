@@ -61,6 +61,9 @@ addRun('wbusy', 'p1', { status: 'running', conductor_run_id: 'cbusy' });
 addRun('trashed', 'p1');
 db.exec(`UPDATE runs SET deleted_at = '${T0}' WHERE id = 'trashed'`);
 addRun('theirs', 'p2');
+// A side chat of `old` (TU-09) reads as missing.
+addRun('aside', 'p1');
+db.exec("UPDATE runs SET side_of_run_id = 'old' WHERE id = 'aside'");
 // Flags: the shared defaults (migration 0025), one of p1's own, one of p2's, and a shared one p1 hides.
 db.exec(`INSERT INTO session_flags (id, project_id, name, color, position, created_at, updated_at) VALUES
   ('mine', 'p1', 'Release', 'info', 0, '${T0}', '${T0}'),
@@ -137,6 +140,7 @@ out = await drive([
   call('other-project', 'session_archive', { run_id: 'theirs' }),
   call('other-project-flag-run', 'session_flag_set', { run_id: 'theirs', flag: 'Done' }),
   call('trash', 'session_archive', { run_id: 'trashed' }),
+  call('side-chat', 'session_archive', { run_id: 'aside' }),
 ]);
 check(refused(out['self-flag'], /own/) && refused(out['self-archive'], /own|itself/), 'refused: the calling session itself');
 check(refused(out.conductor, /conductor/), "refused: the caller's conductor (it would take the caller along)");
@@ -145,7 +149,8 @@ check(refused(out['worker-running'], /worker/), 'refused: archiving a session wi
 check(refused(out['other-project'], /No session theirs in this project/), 'refused: a session of another project');
 check(refused(out['other-project-flag-run'], /No session/) && flagOf('theirs') === null, 'refused: flagging another project');
 check(refused(out.trash, /Trash/), 'refused: a session in the Trash');
-const untouched = ['me', 'boss', 'busy', 'cbusy', 'wbusy', 'theirs', 'trashed'].every((id) => archivedAt(id) === null && flagOf(id) === null);
+check(refused(out['side-chat'], /No session aside in this project/), 'refused: a side chat reads as missing');
+const untouched = ['me', 'boss', 'busy', 'cbusy', 'wbusy', 'theirs', 'trashed', 'aside'].every((id) => archivedAt(id) === null && flagOf(id) === null);
 check(untouched, 'refused: nothing written');
 
 // R2: archive with the cascade, unarchive brings back that set only.

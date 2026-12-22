@@ -4,13 +4,14 @@
 // under the composer. State lives in useRunSession.
 import { useI18n } from 'vue-i18n'
 import { modKey } from '@/lib/platformLabels'
-import { MoreHorizontal, Search, SquareArrowOutUpRight, SquareArrowDownLeft } from 'lucide-vue-next'
+import { MessagesSquare, MoreHorizontal, Search, SquareArrowOutUpRight, SquareArrowDownLeft } from 'lucide-vue-next'
 import RunActionItems from '@/components/RunActionItems.vue'
 import { Button, DropdownMenu, DropdownSeparator } from '@/components/ui'
 import SessionTitle from '@/components/sessions/SessionTitle.vue'
 import SessionFlagChip from '@/components/sessions/SessionFlagChip.vue'
 import SessionBookmarksMenu from '@/components/sessions/SessionBookmarksMenu.vue'
 import { useRunSession } from './useRunSession'
+import { useSideChat } from './useSideChat'
 import { onBeforeUnmount } from 'vue'
 import { sessionHeaderMenu } from '@/lib/sessionHeaderMenu'
 import { dockSessionToMain } from '@/lib/sessionWindow'
@@ -24,6 +25,7 @@ const {
 } = useRunSession()
 
 const menuBlocks = sessionHeaderMenu({ isSessionWindow })
+const sideChat = useSideChat()
 
 function dock() {
   if (currentRun.value) void dockSessionToMain(currentRun.value.id, projectId.value)
@@ -63,6 +65,19 @@ if (isSessionWindow) {
         @click="runFind.open.value ? runFind.closeFind() : runFind.openFind()"
       >
         <Search class="h-3.5 w-3.5" />
+      </Button>
+      <!-- Side chat (TU-09): ask beside the session; a second click focuses the open one. -->
+      <Button
+        v-if="sideChat.available.value"
+        variant="ghost"
+        size="icon-sm"
+        :title="t('run.sideChat.open')"
+        :aria-label="t('run.sideChat.open')"
+        :aria-pressed="!!sideChat.state.value"
+        :class="{ 'bg-primary/15 text-primary hover:text-primary': !!sideChat.state.value }"
+        @click="sideChat.toggle()"
+      >
+        <MessagesSquare class="h-3.5 w-3.5" />
       </Button>
       <!-- Pop out here; "back to main window" in the session's own window (QĐ-08). -->
       <Button

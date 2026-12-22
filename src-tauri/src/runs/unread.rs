@@ -55,7 +55,7 @@ pub struct UnreadRun {
 pub(crate) async fn stamp_finished(db: &Db, run_id: &str) -> Option<UnreadPayload> {
     let row: Option<(Option<String>, String)> = sqlx::query_as(
         "UPDATE runs SET unread_at = COALESCE(unread_at, ?) WHERE id = ? AND conductor_run_id IS NULL \
-         AND status != 'running' RETURNING unread_at, project_id",
+         AND status != 'running' AND side_of_run_id IS NULL RETURNING unread_at, project_id",
     )
     .bind(chrono::Utc::now().to_rfc3339())
     .bind(run_id)
@@ -133,7 +133,7 @@ pub(crate) async fn list_unread(db: &Db) -> Result<Vec<UnreadRun>, String> {
         "SELECT r.id AS run_id, r.project_id, r.unread_at, r.status FROM runs r \
          JOIN projects p ON p.id = r.project_id \
          WHERE r.unread_at IS NOT NULL AND r.conductor_run_id IS NULL AND r.archived_at IS NULL \
-           AND r.deleted_at IS NULL AND p.deleted_at IS NULL \
+           AND r.deleted_at IS NULL AND p.deleted_at IS NULL AND r.side_of_run_id IS NULL \
          ORDER BY r.unread_at, r.id",
     )
     .fetch_all(db)

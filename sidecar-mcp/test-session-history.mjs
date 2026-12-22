@@ -50,6 +50,9 @@ addRun('mine', 'p1', 'Mine');
 addRun('trashed', 'p1', 'Trashed');
 db.exec(`UPDATE runs SET deleted_at = '${T0}' WHERE id = 'trashed'`);
 addRun('theirs', 'p2', 'Theirs');
+// A side chat of `mine` (TU-09): hidden until it is kept as a session.
+addRun('aside', 'p1', 'Aside');
+db.exec("UPDATE runs SET side_of_run_id = 'mine' WHERE id = 'aside'");
 
 // ---- Drive the server -------------------------------------------------------------
 
@@ -101,6 +104,7 @@ out = await drive([
 ]);
 check(ok(out.recent) && text(out.recent).includes('[mine]'), "sessions_recent: lists the project's session");
 check(!/theirs|trashed/.test(text(out.recent)), 'sessions_recent: no other project, no trash');
+check(!/aside/.test(text(out.recent)), 'sessions_recent: no side chat');
 check(ok(out['recent-project']) && text(out['recent-project']).includes('[mine]'), 'sessions_recent: scope="project" still works');
 check(ok(out.search) && text(out.search).includes('[mine]'), "sessions_search: finds the project's session");
 check(!/theirs|trashed/.test(text(out.search)), 'sessions_search: no other project, no trash');

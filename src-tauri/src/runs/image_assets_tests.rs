@@ -324,7 +324,7 @@ fn the_writers_call_the_helpers() {
     assert!(parse < rewrite && rewrite < append, "rewritten after the parse, before it is logged");
     assert!(sidecar.contains("image_assets::images_dir(&log_path, &run_id)"));
 
-    let fork = include_str!("fork.rs");
+    let fork = include_str!("fork_core.rs");
     assert!(fork.contains("image_assets::share_with_fork(&log_path(&src.project_path, run_id), &new_log)"));
 
     let lib = include_str!("../lib.rs");
