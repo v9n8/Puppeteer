@@ -174,6 +174,10 @@ pub struct AppSettings {
     /// The user's own re-review prompt; blank = the default prompt.
     #[serde(rename = "pr_inbox.rereview_prompt")]
     pub pr_inbox_rereview_prompt: String,
+    /// The user's own reading-guide prompt; blank = the default prompt
+    /// (`pr_inbox::guide::guide_prompt`).
+    #[serde(rename = "pr_inbox.guide_prompt")]
+    pub pr_inbox_guide_prompt: String,
 }
 
 /// [`AppSettings::claude_fallback_model`] while the key is unset.
@@ -248,6 +252,8 @@ pub const PORTABLE_SETTING_KEYS: &[&str] = &[
     // PR Inbox re-review prompt choice and text (DV-61).
     crate::pr_inbox::rereview::REREVIEW_PROMPT_MODE_KEY,
     crate::pr_inbox::rereview::REREVIEW_PROMPT_KEY,
+    // PR Inbox reading-guide prompt (TU-13).
+    crate::pr_inbox::guide::GUIDE_PROMPT_KEY,
     // GitHub Mentions mutes (DV-64); its run links and opened marks are machine state and stay.
     crate::github_mentions::MUTED_KEY,
 ];
@@ -338,6 +344,7 @@ pub(crate) async fn read_settings(db: &Db) -> Result<AppSettings, String> {
         pr_inbox_poll_minutes: "5".to_string(),
         pr_inbox_rereview_prompt_mode: "default".to_string(),
         pr_inbox_rereview_prompt: String::new(),
+        pr_inbox_guide_prompt: String::new(),
     };
 
     for row in rows {
@@ -409,6 +416,7 @@ pub(crate) async fn read_settings(db: &Db) -> Result<AppSettings, String> {
             crate::pr_inbox::POLL_MINUTES_KEY => settings.pr_inbox_poll_minutes = value,
             crate::pr_inbox::rereview::REREVIEW_PROMPT_MODE_KEY => settings.pr_inbox_rereview_prompt_mode = value,
             crate::pr_inbox::rereview::REREVIEW_PROMPT_KEY => settings.pr_inbox_rereview_prompt = value,
+            crate::pr_inbox::guide::GUIDE_PROMPT_KEY => settings.pr_inbox_guide_prompt = value,
             _ => {}
         }
     }

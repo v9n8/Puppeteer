@@ -805,8 +805,8 @@ pub async fn rerun_run(db: State<'_, Db>, run_id: String) -> Result<RunRecord, S
     let now = chrono::Utc::now().to_rfc3339();
 
     sqlx::query(
-        "INSERT INTO runs (id, project_id, repo_id, type, ref_number, status, engine, claude_account_id, codex_account_id, input_path, output_path, created_at)
-         VALUES (?, ?, ?, ?, ?, 'fetched', ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO runs (id, project_id, repo_id, type, ref_number, status, engine, claude_account_id, codex_account_id, input_path, output_path, created_at, pr_purpose)
+         VALUES (?, ?, ?, ?, ?, 'fetched', ?, ?, ?, ?, ?, ?, (SELECT pr_purpose FROM runs WHERE id = ?))",
     )
     .bind(&new_id)
     .bind(&src.project_id)
@@ -819,6 +819,7 @@ pub async fn rerun_run(db: State<'_, Db>, run_id: String) -> Result<RunRecord, S
     .bind(&src.resolved_input)
     .bind(&src.resolved_input)
     .bind(&now)
+    .bind(&run_id)
     .execute(db.inner())
     .await
     .map_err(|e| e.to_string())?;
@@ -921,8 +922,8 @@ pub async fn create_handoff_run(
     }
 
     sqlx::query(
-        "INSERT INTO runs (id, project_id, repo_id, type, ref_number, status, engine, input_path, output_path, created_at, title)
-         VALUES (?, ?, ?, ?, ?, 'fetched', ?, ?, ?, ?, ?)",
+        "INSERT INTO runs (id, project_id, repo_id, type, ref_number, status, engine, input_path, output_path, created_at, title, pr_purpose)
+         VALUES (?, ?, ?, ?, ?, 'fetched', ?, ?, ?, ?, ?, (SELECT pr_purpose FROM runs WHERE id = ?))",
     )
     .bind(&new_id)
     .bind(&src.project_id)
@@ -934,6 +935,7 @@ pub async fn create_handoff_run(
     .bind(src.input_path.as_deref())
     .bind(&now)
     .bind(src.title.as_deref())
+    .bind(&run_id)
     .execute(db.inner())
     .await
     .map_err(|e| e.to_string())?;

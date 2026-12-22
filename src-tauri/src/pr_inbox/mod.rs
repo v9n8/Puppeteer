@@ -11,7 +11,8 @@
 //! list is on their screen.
 //!
 //! A reviewed PR whose head moved since its review is flagged for a re-review
-//! (`rereview`).
+//! (`rereview`). A reading guide is a review run that never counts as one
+//! (`guide`).
 //!
 //! Each PR also carries its size, CI state and review decision, and a PR
 //! another own account already reviewed is marked so the UI, badge and
@@ -25,6 +26,7 @@
 
 mod fetch;
 pub(crate) mod for_project;
+pub mod guide;
 pub(crate) mod link;
 mod my_prs;
 mod notify;

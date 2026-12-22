@@ -283,6 +283,7 @@ async fn save(
     .execute(&mut *tx)
     .await
     .map_err(|e| e.to_string())?;
+    crate::pr_inbox::guide::copy_purpose(&mut *tx, from, id).await?;
     sqlx::query(
         "INSERT INTO run_mcp_overrides (run_id, server_key, enabled, updated_at)
          SELECT ?, server_key, enabled, ? FROM run_mcp_overrides WHERE run_id = ?",

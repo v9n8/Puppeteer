@@ -29,6 +29,7 @@ import { Button, Card, Badge } from '@/components/ui'
 import PrAvatar from './PrAvatar.vue'
 import {
   RefreshCw, Sparkles, FolderPlus, ExternalLink, User, Users, Eye, Bot, MoreHorizontal, Tag, RotateCcw,
+  BookOpenText, BookOpenCheck,
 } from 'lucide-vue-next'
 
 const props = withDefaults(defineProps<{
@@ -50,6 +51,8 @@ const props = withDefaults(defineProps<{
   runStatus: string | null
   /** A review run is being created for this PR right now. */
   reviewing: boolean
+  /** A reading-guide run is being started for this PR right now. */
+  guiding: boolean
   /** Epoch ms used for relative / stale time (passed in so all cards agree). */
   now: number
   index?: number
@@ -60,6 +63,10 @@ const emit = defineEmits<{
   'open-run': [item: PrInboxItem]
   /** Continue the linked review session on the PR's new commits. */
   rereview: [item: PrInboxItem]
+  /** Start a new reading-guide run (lib/prInboxGuide). */
+  guide: [item: PrInboxItem]
+  /** Open the PR's newest reading guide. */
+  'open-guide': [item: PrInboxItem]
   /** "Add to puppeteer" on an unmapped PR — the host decides how to navigate
    * (router in the main window, a request to it from the PR Inbox window). */
   'add-to-puppeteer': []
@@ -319,6 +326,29 @@ function relativeTime(iso: string): string {
           </span>
           <span v-if="accounts.length > 1" class="text-2xs">+{{ accounts.length - 1 }}</span>
         </span>
+        <!-- Reading guide: a separate plan-mode run, never the PR's review -->
+        <Button
+          v-if="item.guide_run_id"
+          variant="ghost"
+          :size="compact ? 'xs' : 'sm'"
+          :title="t('prInbox.guide.open')"
+          :aria-label="t('prInbox.guide.open')"
+          @click="emit('open-guide', item)"
+        >
+          <BookOpenCheck class="h-3.5 w-3.5" />
+          <span :class="actionLabelClass">{{ t('prInbox.guide.open') }}</span>
+        </Button>
+        <Button
+          variant="outline"
+          :size="compact ? 'xs' : 'sm'"
+          :disabled="guiding"
+          :title="t('prInbox.guide.action')"
+          :aria-label="t('prInbox.guide.action')"
+          @click="emit('guide', item)"
+        >
+          <BookOpenText class="h-3.5 w-3.5" />
+          <span :class="actionLabelClass">{{ t('prInbox.guide.action') }}</span>
+        </Button>
         <Button
           v-if="showRereview"
           variant="outline"

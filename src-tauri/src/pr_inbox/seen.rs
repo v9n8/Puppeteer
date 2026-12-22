@@ -112,6 +112,7 @@ pub(super) mod tests {
             project_name: None,
             existing_run_id: None,
             existing_run_status: None,
+            guide_run_id: None,
             reviewer_accounts: accounts
                 .iter()
                 .map(|a| PrInboxReviewerAccount { account_id: (*a).into(), account_label: (*a).into() })

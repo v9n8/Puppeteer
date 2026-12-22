@@ -568,8 +568,13 @@ pub async fn fetch_pr(
     allow_missing_issue: Option<bool>,
     title: Option<String>,
     github_account_id: Option<String>,
+    purpose: Option<String>,
 ) -> Result<RunRecord, String> {
     use sqlx::Row;
+
+    // None = a review; `guide` = a reading guide (`pr_inbox::guide`). Checked
+    // before any GitHub call.
+    let purpose = crate::pr_inbox::guide::parse_purpose(purpose.as_deref())?;
 
     // Optional GitHub account to pin this review run to (the PR inbox passes the
     // account that was asked to review). Must be a configured account; blank =
@@ -646,11 +651,8 @@ pub async fn fetch_pr(
         }
     };
 
-    let file_path = loc.file("review_pr", pr_number);
-    if let Some(parent) = file_path.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    fs::write(&file_path, &md).map_err(|e| e.to_string())?;
+    // A guide writes its own file beside the review's: never the review's `head_sha`.
+    let file_path = crate::pr_inbox::guide::write_task_file(loc.file("review_pr", pr_number), purpose, &md)?;
 
     let engine = crate::commands::session_defaults::default_engine(db.inner(), &project_id).await;
 
@@ -658,7 +660,7 @@ pub async fn fetch_pr(
     let now = chrono::Utc::now().to_rfc3339();
     let file_path_str = file_path.to_string_lossy().to_string();
     sqlx::query(
-        "INSERT INTO runs (id, project_id, repo_id, type, ref_number, status, engine, input_path, output_path, created_at, title, github_account_id) VALUES (?, ?, ?, 'review_pr', ?, 'fetched', ?, ?, ?, ?, ?, ?)"
+        "INSERT INTO runs (id, project_id, repo_id, type, ref_number, status, engine, input_path, output_path, created_at, title, github_account_id, pr_purpose) VALUES (?, ?, ?, 'review_pr', ?, 'fetched', ?, ?, ?, ?, ?, ?, ?)"
     )
     .bind(&run_id)
     .bind(&project_id)
@@ -670,6 +672,7 @@ pub async fn fetch_pr(
     .bind(&now)
     .bind(&title)
     .bind(&github_account_id)
+    .bind(purpose)
     .execute(db.inner())
     .await
     .map_err(|e| e.to_string())?;
@@ -716,7 +719,7 @@ pub async fn refetch_run(db: State<'_, Db>, run_id: String) -> Result<RunRecord,
     use sqlx::Row;
 
     let row = sqlx::query(
-        "SELECT id, project_id, repo_id, type, ref_number, status, engine, model, input_path, output_path, session_id, claude_account_id, codex_account_id, started_at, finished_at, created_at, last_activity_at, title, pinned, protected, archived_at FROM runs WHERE id = ?",
+        "SELECT id, project_id, repo_id, type, ref_number, status, engine, model, input_path, output_path, session_id, claude_account_id, codex_account_id, started_at, finished_at, created_at, last_activity_at, title, pinned, protected, archived_at, pr_purpose FROM runs WHERE id = ?",
     )
     .bind(&run_id)
     .fetch_one(db.inner())
@@ -728,6 +731,7 @@ pub async fn refetch_run(db: State<'_, Db>, run_id: String) -> Result<RunRecord,
     let run_type: String = row.get("type");
     let ref_number: Option<i64> = row.get("ref_number");
     let input_path: Option<String> = row.get("input_path");
+    let pr_purpose: Option<String> = row.get("pr_purpose");
 
     let repo_id_val = repo_id.clone().ok_or("Run has no repository configured")?;
     let ref_num = ref_number.ok_or("Run has no issue/PR number")? as u64;
@@ -755,7 +759,8 @@ pub async fn refetch_run(db: State<'_, Db>, run_id: String) -> Result<RunRecord,
         repo_slug: &repo_slug,
         provider: &repo.provider,
     };
-    let canonical = loc.file(&run_type, ref_num);
+    // A guide's canonical file is its own `guide.md`: re-fetching it never moves the review's.
+    let canonical = crate::pr_inbox::guide::task_file(loc.file(&run_type, ref_num), pr_purpose.as_deref());
     let canonical_str = canonical.to_string_lossy().to_string();
     if Path::new(&input_path_val) != canonical.as_path() {
         if let Some(parent) = canonical.parent() {

@@ -116,6 +116,17 @@
     "edit": "Edit prompt",
     "hint": "Leave empty to use the default prompt."
   },
+  "guide": {
+    "action": "Reading guide",
+    "open": "Open guide",
+    "started": "Writing a reading guide for {repo}#{number}",
+    "failed": "Couldn't start the reading guide: {error}"
+  },
+  "guidePrompt": {
+    "title": "Reading guide prompt",
+    "edit": "Edit prompt",
+    "hint": "Leave empty to use the default prompt. The guide runs in plan mode and never edits files."
+  },
   "size": "+{add} −{del} · {count} file | +{add} −{del} · {count} files",
   "ci": {
     "success": "CI passed",

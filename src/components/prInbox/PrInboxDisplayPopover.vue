@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // "Display" toolbar button + popover for the PR inbox: group-by, density,
-// the background check period, the re-review prompt, hide-bots and the
-// bot-accounts dialog. Mirrors CalendarView's display-options
+// the background check period, the re-review and reading-guide prompts,
+// hide-bots and the bot-accounts dialog. Mirrors CalendarView's display-options
 // popover — same trigger state, panel, uppercase section labels, segmented
 // control and full-row `role="switch"` toggle — so view settings look the same
 // on every screen. Group-by and the check period are radio lists rather than
@@ -25,7 +25,7 @@ import {
 import { Button, DropdownLabel, SegmentedControl } from '@/components/ui'
 import { Check, Eye, EyeOff, KeyRound, SlidersHorizontal, ChevronRight, Pencil } from 'lucide-vue-next'
 
-const emit = defineEmits<{ 'manage-bots': []; 'edit-rereview-prompt': [] }>()
+const emit = defineEmits<{ 'manage-bots': []; 'edit-rereview-prompt': []; 'edit-guide-prompt': [] }>()
 
 const { t } = useI18n()
 const store = usePrInboxStore()
@@ -102,6 +102,11 @@ async function setRereviewMode(m: RereviewPromptMode) {
 function editRereviewPrompt() {
   open.value = false
   emit('edit-rereview-prompt')
+}
+
+function editGuidePrompt() {
+  open.value = false
+  emit('edit-guide-prompt')
 }
 
 const DENSITIES: readonly PrInboxDensity[] = ['comfortable', 'compact']
@@ -207,6 +212,20 @@ function manageBots() {
         >
           <Pencil class="h-4 w-4 shrink-0 text-muted-foreground" />
           <span class="min-w-0 flex-1 text-sm text-foreground truncate">{{ t('prInbox.rereviewPrompt.edit') }}</span>
+          <ChevronRight class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+        </button>
+      </div>
+
+      <!-- Reading-guide prompt (blank = the default) -->
+      <div class="mb-3">
+        <DropdownLabel class="mb-1.5">{{ t('prInbox.guidePrompt.title') }}</DropdownLabel>
+        <button
+          type="button"
+          class="flex w-full items-center gap-2 rounded-md px-1 py-1 text-left cursor-pointer hover:bg-accent/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          @click="editGuidePrompt"
+        >
+          <Pencil class="h-4 w-4 shrink-0 text-muted-foreground" />
+          <span class="min-w-0 flex-1 text-sm text-foreground truncate">{{ t('prInbox.guidePrompt.edit') }}</span>
           <ChevronRight class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         </button>
       </div>

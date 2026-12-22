@@ -24,6 +24,7 @@ import PrInboxDisplayPopover from '@/components/prInbox/PrInboxDisplayPopover.vu
 import PrInboxSearchBar from '@/components/prInbox/PrInboxSearchBar.vue'
 import PrInboxBotAccountsModal from '@/components/prInbox/PrInboxBotAccountsModal.vue'
 import PrInboxRereviewPromptModal from '@/components/prInbox/PrInboxRereviewPromptModal.vue'
+import PrInboxGuidePromptModal from '@/components/prInbox/PrInboxGuidePromptModal.vue'
 import DetachButton from '@/components/app/DetachButton.vue'
 import MergeBackButton from '@/components/app/MergeBackButton.vue'
 import {
@@ -55,6 +56,7 @@ import { useConfirm } from '@/composables/useConfirm'
 import { useFloatingWindow } from '@/composables/useFloatingWindow'
 import { useRunStatusEvents } from '@/composables/useRunStatusEvents'
 import { usePrInboxRereview } from '@/composables/usePrInboxRereview'
+import { usePrInboxGuide } from '@/composables/usePrInboxGuide'
 import { usePrInboxSearchShortcut } from '@/composables/usePrInboxSearchShortcut'
 import { useSelectionSurface } from '@/composables/useSelectionSurface'
 import { SCREEN_SELECTION } from '@/lib/selectionScreens'
@@ -319,16 +321,23 @@ function openPr(item: PrInboxItem) {
 // From the standalone window this asks the main window to show the run — its
 // session pop-out if it has one, else the main window (WINDOW_OPEN_RUN, the
 // Slack / Notes windows' mechanism, handled in App.vue).
-function openRun(item: PrInboxItem) {
-  if (!item.project_id || !item.existing_run_id) return
+function openRunId(projectId: string, runId: string) {
   if (props.standalone) {
-    emitEvent(WINDOW_OPEN_RUN, {
-      projectId: item.project_id,
-      runId: item.existing_run_id,
-    } satisfies WindowOpenRun).catch(() => {})
+    emitEvent(WINDOW_OPEN_RUN, { projectId, runId } satisfies WindowOpenRun).catch(() => {})
     return
   }
-  router.push(`/projects/${item.project_id}/run/${item.existing_run_id}`)
+  router.push(`/projects/${projectId}/run/${runId}`)
+}
+
+function openRun(item: PrInboxItem) {
+  if (item.project_id && item.existing_run_id) openRunId(item.project_id, item.existing_run_id)
+}
+
+// "Reading guide": a new plan-mode run beside the review; "Open guide" opens the newest.
+const { startGuide } = usePrInboxGuide()
+const guidePromptOpen = ref(false)
+function openGuide(item: PrInboxItem) {
+  if (item.project_id && item.guide_run_id) openRunId(item.project_id, item.guide_run_id)
 }
 
 // "Re-review" (new commits since the review): continue the same session.
@@ -530,7 +539,7 @@ async function reviewAll(group: PrGroup) {
           @search="searchBar?.submit()"
           @clear="clearAllFilters"
         />
-        <PrInboxDisplayPopover @manage-bots="botAccountsOpen = true" @edit-rereview-prompt="rereviewPromptOpen = true" />
+        <PrInboxDisplayPopover @manage-bots="botAccountsOpen = true" @edit-rereview-prompt="rereviewPromptOpen = true" @edit-guide-prompt="guidePromptOpen = true" />
       </template>
     </PrInboxSearchBar>
 
@@ -762,11 +771,14 @@ async function reviewAll(group: PrGroup) {
               :is-bot="isBot(item)"
               :run-status="runStatus(item)"
               :reviewing="store.reviewingKeys.has(prKey(item))"
+              :guiding="store.guidingKeys.has(prKey(item))"
               :now="now"
               :index="i"
               @review="handleReview"
               @open-run="openRun"
               @rereview="rereview"
+              @guide="startGuide"
+              @open-guide="openGuide"
               @add-to-puppeteer="openProjects"
               @menu="openMenu"
             />
@@ -832,5 +844,6 @@ async function reviewAll(group: PrGroup) {
 
     <PrInboxBotAccountsModal :open="botAccountsOpen" @close="botAccountsOpen = false" />
     <PrInboxRereviewPromptModal :open="rereviewPromptOpen" @close="rereviewPromptOpen = false" />
+    <PrInboxGuidePromptModal :open="guidePromptOpen" @close="guidePromptOpen = false" />
   </div>
 </template>
