@@ -270,7 +270,11 @@ async fn without_a_password_no_secret_reaches_the_file() {
     write_private_file(&manual.to_string_lossy(), &json).unwrap();
     let preview = |p: PathBuf| {
         let db = db.clone();
-        async move { serde_json::to_value(gate::preview(&db, &p).await.unwrap()).unwrap() }
+        async move {
+            let bundle = read_bundle(&p.to_string_lossy()).unwrap();
+            let offered = gate::offered(&db, &bundle.settings).await;
+            serde_json::to_value(gate::preview_of(&bundle, offered)).unwrap()
+        }
     };
     assert_eq!(preview(path).await, preview(manual).await);
 }

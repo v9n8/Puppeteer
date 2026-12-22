@@ -1,0 +1,16 @@
+{
+  "items": {
+    "title": "Mục sẽ import",
+    "new": "Mới",
+    "overwrite": "Sẽ ghi đè",
+    "identical": "Giống hệt",
+    "keepLocal": "Giữ bản máy này (mới hơn)",
+    "hasSecret": "Có secret",
+    "selectAll": "Chọn hết",
+    "selectNone": "Bỏ hết",
+    "summary": "{new} mới · {overwrite} ghi đè · {identical} giống hệt",
+    "foreignPath": "Path của máy khác",
+    "unavailable": "Không so được với máy này: {error}"
+  },
+  "skipped": "Đã bỏ qua {n} mục bạn bỏ chọn"
+}

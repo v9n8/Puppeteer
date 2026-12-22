@@ -10,6 +10,25 @@ export interface BackupInfo {
   counts: Record<string, number>
   /** Full ids (`orchestration.schedules`) of opt-in features the backup would turn on here. */
   optInFeatures?: string[]
+  /** Every selectable entry compared with this machine; absent when that failed (`itemsError`) or in older responses. */
+  items?: ItemPreview[]
+  itemsError?: string
+}
+
+export type ItemState = 'new' | 'overwrite' | 'identical' | 'keepLocal'
+
+/** One entry of the backup in the import dialog (`settings_backup/items.rs`). */
+export interface ItemPreview {
+  /** A `BACKUP_SECTION_KEYS` key. */
+  section: string
+  /** What `skipItems` names to leave the entry out. */
+  key: string
+  label: string
+  state: ItemState
+  /** The sealed part may hold a secret for it. */
+  hasSecret: boolean
+  /** A project path shaped for another OS. */
+  foreignPath: boolean
 }
 
 export interface ImportCounts {
@@ -26,6 +45,8 @@ export interface ImportReport {
   skippedFeatures?: string[]
   /** The backup's accounts not signed in on this machine; absent in older responses. */
   needsSignIn?: AccountToSignIn[]
+  /** Entries left out because they were unticked; absent in older responses. */
+  skippedItems?: number
 }
 
 export type SignInKind = 'claude' | 'codex' | 'azure'
@@ -71,4 +92,56 @@ export function featureRiskKey(id: string) {
 /** The offered features the user ticked, in offered order: what `import_settings_backup` may turn on. */
 export function tickedFeatureIds(offered: string[], checked: Record<string, boolean>) {
   return offered.filter((id) => checked[id])
+}
+
+/** A section with more items than this starts collapsed in the import dialog. */
+export const COLLAPSE_OVER = 20
+
+export type StateCounts = Record<ItemState, number>
+
+export interface ItemGroup {
+  section: string
+  items: ItemPreview[]
+  counts: StateCounts
+}
+
+/** Only a new or overwriting entry has something to write, so only it gets a checkbox. */
+export function isSelectable(state: ItemState) {
+  return state === 'new' || state === 'overwrite'
+}
+
+export function summaryCounts(items: ItemPreview[]): StateCounts {
+  const counts: StateCounts = { new: 0, overwrite: 0, identical: 0, keepLocal: 0 }
+  for (const item of items) counts[item.state]++
+  return counts
+}
+
+/** Items by section, in the counts grid's order (unknown sections last), each with its state counts. */
+export function groupItems(items: ItemPreview[]): ItemGroup[] {
+  const order = new Map<string, number>(BACKUP_SECTION_KEYS.map((section, i) => [section, i]))
+  const rank = (section: string) => order.get(section) ?? order.size
+  const bySection = new Map<string, ItemPreview[]>()
+  for (const item of items) {
+    const list = bySection.get(item.section)
+    if (list) list.push(item)
+    else bySection.set(item.section, [item])
+  }
+  return [...bySection.entries()]
+    .map(([section, list]) => ({ section, items: list, counts: summaryCounts(list) }))
+    .sort((a, b) => rank(a.section) - rank(b.section))
+}
+
+export function startsCollapsed(group: ItemGroup) {
+  return group.items.length > COLLAPSE_OVER
+}
+
+/** Every selectable item ticked: the import writes everything unless the user unticks it. */
+export function defaultTicks(items: ItemPreview[]): Record<string, boolean> {
+  return Object.fromEntries(items.filter((item) => isSelectable(item.state)).map((item) => [item.key, true]))
+}
+
+/** The keys to send as `skipItems`: selectable items unticked, once each, in item order. */
+export function skipList(items: ItemPreview[], ticks: Record<string, boolean>) {
+  const keys = items.filter((item) => isSelectable(item.state) && ticks[item.key] === false).map((item) => item.key)
+  return [...new Set(keys)]
 }

@@ -11,13 +11,16 @@ import { Button, Card, InfoTip, Input, ToggleSwitch } from '@/components/ui'
 import SettingsRow from '@/components/settings/SettingsRow.vue'
 import BackupContents from '@/components/BackupContents.vue'
 import BackupImportReport from '@/components/BackupImportReport.vue'
+import BackupImportItems from '@/components/settings/BackupImportItems.vue'
 import AutoBackupSettings from '@/components/settings/AutoBackupSettings.vue'
 import { useToast } from '@/composables/useToast'
 import { invoke } from '@/lib/tauri'
 import {
+  defaultTicks,
   featureLabelKey,
   featureRiskKey,
   formatExportedAt,
+  skipList,
   tickedFeatureIds,
   type BackupInfo,
   type ImportReport,
@@ -79,6 +82,8 @@ const importing = ref(false)
 const report = ref<ImportReport | null>(null)
 // Opt-in features the backup would turn on: unticked for every new file, so nothing risky turns on unasked.
 const enabledFeatures = ref<Record<string, boolean>>({})
+// The backup's entries the import writes: every new / overwriting one until the user unticks it.
+const itemTicks = ref<Record<string, boolean>>({})
 
 async function chooseFile() {
   const selected = await open({
@@ -92,6 +97,7 @@ async function chooseFile() {
   try {
     importInfo.value = await invoke<BackupInfo>('inspect_settings_backup', { path: selected })
     importPath.value = selected
+    itemTicks.value = defaultTicks(importInfo.value.items ?? [])
   } catch (e) {
     importInfo.value = null
     importPath.value = null
@@ -108,6 +114,7 @@ async function runImport() {
       password: importInfo.value?.hasSecrets && importPassword.value ? importPassword.value : null,
       createMissingDirs: createMissingDirs.value,
       enableFeatures: tickedFeatureIds(importInfo.value?.optInFeatures ?? [], enabledFeatures.value),
+      skipItems: skipList(importInfo.value?.items ?? [], itemTicks.value),
     })
     importPassword.value = ''
     importInfo.value = null
@@ -204,6 +211,10 @@ function cancelImport() {
           </div>
         </div>
         <BackupContents :info="importInfo" />
+        <BackupImportItems v-if="importInfo.items?.length" v-model="itemTicks" :items="importInfo.items" />
+        <p v-else-if="importInfo.itemsError" class="text-2xs text-muted-foreground">
+          {{ t('backupImport.items.unavailable', { error: importInfo.itemsError }) }}
+        </p>
 
         <SettingsRow v-if="importInfo.hasSecrets" :label="t('settings.backup.import.password')" :hint="t('settings.backup.import.passwordHint')">
           <Input

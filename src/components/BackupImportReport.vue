@@ -48,6 +48,9 @@ function reloadApp() {
     </p>
     <p class="text-2xs text-muted-foreground">{{ t('settings.backup.report.reloginHint') }}</p>
     <BackupSignInList v-if="report.needsSignIn?.length" :items="report.needsSignIn" />
+    <p v-if="report.skippedItems" class="text-2xs text-muted-foreground">
+      {{ t('backupImport.skipped', { n: report.skippedItems }) }}
+    </p>
     <p v-if="report.skippedFeatures?.length" class="text-2xs text-muted-foreground">
       {{ t('features.importConsent.skipped', { names: report.skippedFeatures.map((id) => t(featureLabelKey(id))).join(', ') }) }}
     </p>

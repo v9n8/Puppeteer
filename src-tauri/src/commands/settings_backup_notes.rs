@@ -81,7 +81,7 @@ fn all_fields(w: NoteWork) -> NoteWorkPatch {
 /// A backup stamp that does not parse, or lies more than a day ahead of now, cannot prove it
 /// is newer, so the local note stays (a far-future stamp would block every later backup);
 /// an unreadable local stamp loses.
-fn is_newer(backup: &str, local: &str) -> bool {
+pub(super) fn is_newer(backup: &str, local: &str) -> bool {
     use chrono::{DateTime, Duration, Utc};
     match (DateTime::parse_from_rfc3339(backup), DateTime::parse_from_rfc3339(local)) {
         (Err(_), _) => false,

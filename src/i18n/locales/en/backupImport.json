@@ -1,0 +1,16 @@
+{
+  "items": {
+    "title": "Items to import",
+    "new": "New",
+    "overwrite": "Will overwrite",
+    "identical": "Identical",
+    "keepLocal": "Keeps this computer's newer copy",
+    "hasSecret": "Has secrets",
+    "selectAll": "Select all",
+    "selectNone": "Select none",
+    "summary": "{new} new · {overwrite} overwrite · {identical} identical",
+    "foreignPath": "Path from another computer",
+    "unavailable": "Could not compare with this computer: {error}"
+  },
+  "skipped": "Skipped {n} items you unticked"
+}

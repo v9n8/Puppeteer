@@ -4,12 +4,12 @@
 //! file-size cap.
 
 use super::accounts::{self, AccountToSignIn};
-use super::{apply_bundle, read_bundle, BackupInfo, Bundle, ImportReport, SecretPayload};
+use super::items::{self, ItemPreview};
+use super::{apply_bundle, BackupInfo, Bundle, ImportReport, SecretPayload};
 use crate::db::Db;
 use crate::features::{self, Module, Prop};
 use serde::Serialize;
 use std::collections::BTreeMap;
-use std::path::Path;
 use tauri::AppHandle;
 
 #[path = "refresh.rs"]
@@ -29,6 +29,11 @@ pub struct Preview {
     info: BackupInfo,
     /// Full ids (`orchestration.schedules`) of the gated features the backup would turn on here.
     opt_in_features: Vec<String>,
+    /// Every selectable entry compared with this machine; `None` when that comparison failed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) items: Option<Vec<ItemPreview>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) items_error: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -40,6 +45,8 @@ pub struct Report {
     skipped_features: Vec<String>,
     /// The backup's Claude / Codex / Azure accounts that still have to sign in on this machine.
     needs_sign_in: Vec<AccountToSignIn>,
+    /// Entries left out because the user unticked them (not counted as unchanged).
+    skipped_items: usize,
 }
 
 fn needs_consent(m: &Module, p: &Prop) -> bool {
@@ -49,7 +56,7 @@ fn needs_consent(m: &Module, p: &Prop) -> bool {
 /// The gated features `settings` would switch on while they are off here, as
 /// `(full id, settings key)` in registry order. A module key is never gated: its
 /// gated props are, one by one.
-async fn offered(db: &Db, settings: &BTreeMap<String, String>) -> Vec<(String, String)> {
+pub(super) async fn offered(db: &Db, settings: &BTreeMap<String, String>) -> Vec<(String, String)> {
     let mut out = Vec::new();
     for m in features::MODULES {
         for p in m.props.iter().filter(|p| needs_consent(m, p)) {
@@ -84,24 +91,29 @@ async fn hold_back(db: &Db, settings: &mut BTreeMap<String, String>, ticked: &[S
     skipped
 }
 
-/// [`super::inspect_settings_backup`]'s answer.
-pub(super) async fn preview(db: &Db, path: &Path) -> Result<Preview, String> {
-    let bundle = read_bundle(&path.to_string_lossy())?;
-    let opt_in_features = offered(db, &bundle.settings).await.into_iter().map(|(id, _)| id).collect();
-    Ok(Preview { info: bundle.info(), opt_in_features })
+/// The counts and gated features of `bundle`, given what [`offered`] returned for it.
+pub(super) fn preview_of(bundle: &Bundle, offered: Vec<(String, String)>) -> Preview {
+    let opt_in_features = offered.into_iter().map(|(id, _)| id).collect();
+    Preview { info: bundle.info(), opt_in_features, items: None, items_error: None }
 }
 
-/// [`apply_bundle`] with the gated features nobody ticked (`enable_features`) left out,
-/// then one refresh event per area the import changed.
+/// [`apply_bundle`] without the entries the user unticked (`skip_items`) and the gated features
+/// nobody ticked (`enable_features`), then one refresh event per area the import changed.
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn apply(
     app: &AppHandle,
     db: &Db,
     mut bundle: Bundle,
-    secret: SecretPayload,
+    mut secret: SecretPayload,
     create_missing_dirs: bool,
-    report: ImportReport,
+    mut report: ImportReport,
     enable_features: Option<Vec<String>>,
+    skip_items: Option<Vec<String>>,
 ) -> Result<Report, String> {
+    // First, so an unticked entry reaches neither the import nor the sign-in list.
+    let home = crate::home::home_dir().map(|h| h.to_string_lossy().into_owned());
+    let skipped = items::skip(&mut bundle, &mut secret, skip_items.as_deref().unwrap_or(&[]), home.as_deref());
+    report.warnings.extend(skipped.warnings);
     let ticked = enable_features.unwrap_or_default();
     let skipped_features = hold_back(db, &mut bundle.settings, &ticked).await;
     let settings = bundle.settings.clone();
@@ -124,5 +136,5 @@ pub(super) async fn apply(
         }
     };
     super::auto::mark_import(db).await;
-    Ok(Report { report, skipped_features, needs_sign_in })
+    Ok(Report { report, skipped_features, needs_sign_in, skipped_items: skipped.count })
 }

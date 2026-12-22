@@ -1,6 +1,7 @@
 use super::super::tests::test_db;
 use super::super::{import_settings, FORMAT, VERSION};
 use super::*;
+use std::path::Path;
 
 fn map(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
     pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
@@ -153,7 +154,7 @@ async fn the_report_carries_the_accounts_to_sign_in_in_camel_case() {
     }))
     .unwrap());
     let needs_sign_in = accounts::needs_sign_in(&db, &labels, Path::new("/no-azure"), &mut Vec::new()).await;
-    let report = Report { report: ImportReport::default(), skipped_features: vec![], needs_sign_in };
+    let report = Report { report: ImportReport::default(), skipped_features: vec![], needs_sign_in, skipped_items: 0 };
     let json = serde_json::to_value(&report).unwrap();
     assert_eq!(json["skippedFeatures"], serde_json::json!([]));
     assert_eq!(json["needsSignIn"], serde_json::json!([{ "kind": "codex", "id": "x-1", "label": "Work" }]));

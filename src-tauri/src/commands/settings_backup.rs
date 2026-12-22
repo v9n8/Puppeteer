@@ -55,6 +55,7 @@ mod notes_backup;
 mod accounts;
 pub(crate) mod auto;
 mod gate;
+mod items;
 #[path = "session_defaults_backup.rs"]
 mod sd_backup;
 #[cfg(test)]
@@ -1744,8 +1745,8 @@ pub async fn export_settings_backup(
 // ---- Import ------------------------------------------------------------------
 
 #[tauri::command]
-pub async fn inspect_settings_backup(db: State<'_, Db>, path: String) -> Result<gate::Preview, String> {
-    gate::preview(&db, std::path::Path::new(&path)).await
+pub async fn inspect_settings_backup(app: AppHandle, db: State<'_, Db>, path: String) -> Result<gate::Preview, String> {
+    items::inspect(&app, &db, &path).await
 }
 
 #[tauri::command]
@@ -1756,6 +1757,7 @@ pub async fn import_settings_backup(
     password: Option<String>,
     create_missing_dirs: Option<bool>,
     enable_features: Option<Vec<String>>,
+    skip_items: Option<Vec<String>>,
 ) -> Result<gate::Report, String> {
     let bundle = read_bundle(&path)?;
     let password = password.filter(|p| !p.is_empty());
@@ -1788,6 +1790,7 @@ pub async fn import_settings_backup(
         create_missing_dirs.unwrap_or(false),
         report,
         enable_features,
+        skip_items,
     )
     .await
 }

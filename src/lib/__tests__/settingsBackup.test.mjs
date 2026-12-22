@@ -1,8 +1,12 @@
-// Unit tests for lib/settingsBackup.ts: the opt-in features of the backup import dialog and the accounts to sign in.
+// Unit tests for lib/settingsBackup.ts: the opt-in features of the backup import dialog, the accounts to sign in
+// and the per-item preview (grouping, ticks, skip list).
 // Run: node --test src/lib/__tests__/settingsBackup.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { featureLabelKey, featureRiskKey, signInKindKey, tickedFeatureIds } from '../settingsBackup.ts'
+import {
+  COLLAPSE_OVER, defaultTicks, featureLabelKey, featureRiskKey, groupItems, isSelectable, signInKindKey, skipList,
+  startsCollapsed, summaryCounts, tickedFeatureIds,
+} from '../settingsBackup.ts'
 
 const offered = ['library.skills_global', 'orchestration.schedules', 'integrations.inbox_api']
 
@@ -25,4 +29,69 @@ test('each account kind to sign in reuses its Accounts / Connections type name',
   assert.equal(signInKindKey('claude'), 'settings.accounts.typeClaude')
   assert.equal(signInKindKey('codex'), 'settings.accounts.typeCodex')
   assert.equal(signInKindKey('azure'), 'settings.connections.types.azure')
+})
+
+// ---- Per-item import preview ----
+
+const item = (section, label, state, extra = {}) =>
+  ({ section, key: `${section}:${label}`, label, state, hasSecret: false, foreignPath: false, ...extra })
+
+const items = [
+  item('projects', '/Users/b/app', 'new', { foreignPath: true }),
+  item('codexAccounts', 'Codex Work', 'new'),
+  item('skills', 'Writer', 'overwrite'),
+  item('claudeAccounts', 'Claude Work', 'identical'),
+  item('skills', 'Reader', 'identical'),
+  item('notes', 'n1', 'keepLocal'),
+  item('future', 'x', 'new'),
+  item('githubAccounts', 'gh', 'overwrite', { hasSecret: true }),
+]
+
+test('groupItems orders sections like the counts grid and counts states', () => {
+  const groups = groupItems(items)
+  assert.deepEqual(groups.map((g) => g.section),
+    ['skills', 'githubAccounts', 'claudeAccounts', 'codexAccounts', 'notes', 'projects', 'future'])
+  assert.deepEqual(groups[0].items.map((i) => i.label), ['Writer', 'Reader'])
+  assert.deepEqual(groups[0].counts, { new: 0, overwrite: 1, identical: 1, keepLocal: 0 })
+  assert.deepEqual(summaryCounts(items), { new: 3, overwrite: 2, identical: 2, keepLocal: 1 })
+})
+
+test('identical and keepLocal are never selectable nor in the skip list', () => {
+  assert.equal(isSelectable('new'), true)
+  assert.equal(isSelectable('overwrite'), true)
+  assert.equal(isSelectable('identical'), false)
+  assert.equal(isSelectable('keepLocal'), false)
+  const ticks = Object.fromEntries(items.map((i) => [i.key, false]))
+  assert.deepEqual(skipList(items, ticks),
+    ['projects:/Users/b/app', 'codexAccounts:Codex Work', 'skills:Writer', 'future:x', 'githubAccounts:gh'])
+})
+
+test('default ticks select every new and overwrite item', () => {
+  assert.deepEqual(Object.keys(defaultTicks(items)).sort(),
+    ['codexAccounts:Codex Work', 'future:x', 'githubAccounts:gh', 'projects:/Users/b/app', 'skills:Writer'])
+  assert.ok(Object.values(defaultTicks(items)).every((v) => v === true))
+  assert.deepEqual(skipList(items, defaultTicks(items)), [])
+})
+
+test('skip list holds only unticked selectable keys in item order', () => {
+  const ticks = { ...defaultTicks(items), 'githubAccounts:gh': false, 'codexAccounts:Codex Work': false }
+  assert.deepEqual(skipList(items, ticks), ['codexAccounts:Codex Work', 'githubAccounts:gh'])
+  // A duplicated entry (hand-edited file) is named once.
+  const twice = [...items, item('githubAccounts', 'gh', 'new')]
+  assert.deepEqual(skipList(twice, ticks), ['codexAccounts:Codex Work', 'githubAccounts:gh'])
+  // No tick entry yet counts as ticked, like the checkbox shows it.
+  assert.deepEqual(skipList([item('skills', 'New', 'new')], {}), [])
+})
+
+test('a section over 20 items starts collapsed', () => {
+  const many = (n) => Array.from({ length: n }, (_, i) => item('skills', `s${i}`, 'new'))
+  assert.equal(COLLAPSE_OVER, 20)
+  assert.equal(startsCollapsed(groupItems(many(20))[0]), false)
+  assert.equal(startsCollapsed(groupItems(many(21))[0]), true)
+})
+
+test('no items (older backend or itemsError) gives an empty skip list', () => {
+  assert.deepEqual(groupItems([]), [])
+  assert.deepEqual(skipList([], {}), [])
+  assert.deepEqual(defaultTicks([]), {})
 })
