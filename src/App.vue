@@ -67,6 +67,7 @@ import { useWindowRunStatus } from '@/composables/useWindowRunStatus'
 import { useUnseenBadge } from '@/composables/useUnseenBadge'
 import WindowsOverlay from '@/components/windows/WindowsOverlay.vue'
 import { useBackgroundProcessesStore } from '@/stores/backgroundProcesses'
+import { useNotificationPauseStore } from '@/stores/notificationPause'
 import OrphanProcessesPrompt from '@/components/processes/OrphanProcessesPrompt.vue'
 import QuitProcessesDialog from '@/components/processes/QuitProcessesDialog.vue'
 
@@ -138,6 +139,7 @@ if (isSessionWindow && SESSION_WINDOW_RUN_ID) {
 if (!isPopoutWindow && !isSessionWindow) {
   useWindowRunStatus()
   useUnseenBadge()
+  useNotificationPauseStore().start()
   let trayTimer: ReturnType<typeof setTimeout> | null = null
   watch(
     () => `${live.runningIds.length}|${JSON.stringify(buildSessionItems())}`,

@@ -1,13 +1,14 @@
 <script setup lang="ts">
 // Settings → AI › Sessions › Notifications: the desktop OS notification
 // switches, one per kind plus the sound, all kept in the `desktop_notify` JSON
-// setting (lib/desktopNotify.ts).
+// setting (lib/desktopNotify.ts), below "Pause notifications" (NotificationPauseRow).
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ToggleSwitch } from '@/components/ui'
 import { DESKTOP_NOTIFY_KINDS, parseDesktopNotify, type DesktopNotifyKind } from '@/lib/desktopNotify'
 import { useSettingsForm } from './useSettingsForm'
 import SettingsRow from './SettingsRow.vue'
+import NotificationPauseRow from './NotificationPauseRow.vue'
 
 const { t } = useI18n()
 const { settings } = useSettingsForm()
@@ -21,6 +22,7 @@ function toggle(kind: DesktopNotifyKind) {
 </script>
 
 <template>
+  <NotificationPauseRow />
   <SettingsRow
     v-for="k in DESKTOP_NOTIFY_KINDS"
     :key="k"

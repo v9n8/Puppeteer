@@ -129,6 +129,8 @@ pub fn run() {
             let db_path = app_data_dir.join("data.db");
             let db = tauri::async_runtime::block_on(db::init_db(&db_path))
                 .expect("Failed to initialize database");
+            // Before any banner: a restart keeps a "Pause notifications" deadline.
+            tauri::async_runtime::block_on(commands::notifications::pause::load(&db));
             tauri::async_runtime::block_on(asset_scope::refresh(app.handle(), &db));
             runs::image_assets::serve_new_folders(app.handle());
             // Conductor workers' worktrees: drop those of cancelled or deleted

@@ -26,7 +26,9 @@
 //! independently and cached here, and the menu is rebuilt from the cached pair —
 //! a pop-out refreshing the window list can't wipe the main window's sessions.
 //!
-//! A third, static section on top holds quick actions (New Note…).
+//! A third, static section on top holds quick actions (New Note…). The session
+//! section ends with "Pause notifications" (`tray:pause:<preset>`), handled here
+//! in Rust so it works with no window open.
 //! Their ids are app-menu ids wrapped as `tray:menu:<id>`, so they run through the
 //! exact same frontend handlers as the menu bar. The window list is also shown in
 //! the app menu's Window submenu (see `app_menu.rs`), which is rebuilt whenever
@@ -75,12 +77,15 @@ const OPEN_RUN_EVENT: &str = "tray://open-run";
 const PROCS_ID: &str = "tray:procs";
 /// Event sent to the main window for [`PROCS_ID`].
 const OPEN_PROCS_EVENT: &str = "tray:open-processes";
+/// Prefix for "Pause notifications" rows; the suffix is a preset (`1h`, `3h`,
+/// `morning`, `off`), see `notifications::pause`.
+const PAUSE_PREFIX: &str = "tray:pause:";
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum TrayItem {
     /// A clickable row. `id` is `tray:win:<label>`, `tray:run:<runId>`,
-    /// `tray:menu:<appMenuId>`, `tray:procs` or `tray:quit`.
+    /// `tray:menu:<appMenuId>`, `tray:pause:<preset>`, `tray:procs` or `tray:quit`.
     Item { id: String, label: String },
     /// A greyed-out, non-clickable section title.
     Header { label: String },
@@ -212,11 +217,23 @@ fn build_menu<R: Runtime>(
 /// that window to the front; `tray:run:<runId>` is handed to the main window,
 /// which focuses the run's pop-out or navigates itself to the run;
 /// `tray:menu:<id>` runs app-menu action `<id>` in the main window, without
-/// raising it (the actions open their own window).
+/// raising it (the actions open their own window); `tray:pause:<preset>` pauses
+/// or resumes notifications.
 fn on_menu_event(app: &AppHandle, event: tauri::menu::MenuEvent) {
     let id = event.id().0.as_str();
     if id == QUIT_ID {
         crate::lifecycle::request_app_quit(app);
+        return;
+    }
+    if let Some(preset) = pause_preset(id) {
+        let app = app.clone();
+        let preset = preset.to_string();
+        tauri::async_runtime::spawn(async move {
+            let db = app.state::<crate::db::Db>();
+            if let Err(error) = super::notifications::pause::apply(&app, db.inner(), &preset).await {
+                tracing::warn!(event = "notification_pause_failed", %error);
+            }
+        });
         return;
     }
     if id == PROCS_ID {
@@ -250,6 +267,11 @@ fn on_menu_event(app: &AppHandle, event: tauri::menu::MenuEvent) {
         );
     }
     // Anything else is an app-menu id; app_menu::on_menu_event owns it.
+}
+
+/// The pause preset a tray row id carries, if it is a "Pause notifications" row.
+fn pause_preset(id: &str) -> Option<&str> {
+    id.strip_prefix(PAUSE_PREFIX)
 }
 
 /// Whether a click on the icon itself should raise the main window: a left click
@@ -393,6 +415,16 @@ mod tests {
         ] {
             assert!(!left_click_opens_main(button, state));
         }
+    }
+
+    #[test]
+    fn pause_ids_route_to_presets() {
+        // Same ids as `pauseTrayItems` in src/lib/notificationPause.ts.
+        for preset in ["1h", "3h", "morning", "off"] {
+            assert_eq!(pause_preset(&format!("tray:pause:{preset}")), Some(preset));
+        }
+        assert_eq!(pause_preset("tray:menu:x"), None);
+        assert_eq!(pause_preset("tray:run:pause:1h"), None);
     }
 
     #[test]

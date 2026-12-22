@@ -43,6 +43,8 @@ import { withoutSideChats } from '@/lib/sideChat'
 import { TRAY_PROCS_ID, trayCount } from '@/lib/backgroundProcesses'
 import { useFeaturesStore } from '@/stores/features'
 import { trayQuickActions } from '@/lib/featureGate'
+import { pauseTrayItems } from '@/lib/notificationPause'
+import { useNotificationPauseStore } from '@/stores/notificationPause'
 import { emit } from '@tauri-apps/api/event'
 import { forgetWindow, recordWindow } from '@/lib/windowRegistry'
 import { WINDOWS_CHANGED, type WindowMeta } from '@/lib/windowsOverlay'
@@ -77,7 +79,8 @@ export function trackWindowForTray(win: WebviewWindow, meta?: WindowMeta): void 
 // Menu ids share a `tray:` namespace so the Rust app-menu handler ignores them
 // (both handlers see every click — see tray.rs). `tray:win:<label>` focuses a
 // window; `tray:run:<runId>` opens a session; `tray:procs` opens the Processes
-// screen; Quit is appended by Rust.
+// screen; `tray:pause:<preset>` pauses notifications (handled in Rust); Quit is
+// appended by Rust.
 const winId = (label: string) => `tray:win:${label}`
 const runId = (id: string) => `tray:run:${id}`
 // `tray:menu:<id>` runs app-menu action `<id>` in the main window (see tray.rs).
@@ -137,11 +140,18 @@ const mark = (pending: number) => (pending > 0 ? '⚠ ' : '● ')
 
 /**
  * The running-session section, built from the main window's stores (only it sees
- * every live run). Reads reactive state, so App.vue also uses it as a watch
- * source to resend the menu whenever the section's contents change.
+ * every live run), then background processes and "Pause notifications". Reads
+ * reactive state, so App.vue also uses it as a watch source to resend the menu
+ * whenever the section's contents change (a pause starting, ending or expiring too).
  */
 export function buildSessionItems(): TrayItem[] {
-  return [...buildRunItems(), ...buildProcessItems()]
+  return [...buildRunItems(), ...buildProcessItems(), ...buildPauseItems()]
+}
+
+// Ungated (no feature switch): pausing never turns a kind of banner on. The store
+// keeps `until` on the wall clock, so the menu follows it (reactive, no clock read here).
+function buildPauseItems(): TrayItem[] {
+  return pauseTrayItems(useNotificationPauseStore().until || null, t)
 }
 
 // "Background processes (N)": sessions plus processes left behind, so stray dev

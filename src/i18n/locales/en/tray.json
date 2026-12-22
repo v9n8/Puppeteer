@@ -8,5 +8,14 @@
   "windows": "Windows",
   "runningSessions": "Running Sessions ({count})",
   "noRunningSessions": "No running sessions",
-  "backgroundProcesses": "Background Processes ({count})"
+  "backgroundProcesses": "Background Processes ({count})",
+  "pause": {
+    "title": "Pause notifications",
+    "oneHour": "For 1 hour",
+    "threeHours": "For 3 hours",
+    "untilMorning": "Until 8:00 tomorrow",
+    "pausedUntil": "Paused until {time}",
+    "resume": "Resume notifications",
+    "hint": "While paused, only permission requests and session questions still notify you."
+  }
 }

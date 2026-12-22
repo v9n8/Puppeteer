@@ -6,12 +6,18 @@
 //! `notify-rust` directly, keeping the handle so we can wait for the click and
 //! emit an app event carrying the originating `projectId` / `runId`. The
 //! frontend listens for that event and routes to the exact waiting run.
+//!
+//! Every banner ends in `show_notification`, which drops it while notifications
+//! are paused (`pause`) unless it is a permission / question.
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
+pub(crate) mod pause;
 mod platform;
 mod waiting;
+
+use pause::PausePolicy;
 
 pub(crate) use waiting::withdraw_all;
 
@@ -63,6 +69,7 @@ pub(crate) fn show_clickable(
         label,
         open_button_label(None),
         Some(DEFAULT_SOUND),
+        PausePolicy::Pausable,
         on_click,
     );
 }
@@ -97,6 +104,7 @@ pub(crate) async fn show_clickable_checked_labeled(
         label,
         open_button_label(open_label),
         Some(DEFAULT_SOUND),
+        PausePolicy::Pausable,
         on_click,
     );
     shown.await.unwrap_or_else(|_| Err("notification thread ended".into()))
@@ -136,9 +144,16 @@ fn show_notification(
     label: &'static str,
     open_label: String,
     sound: Option<&'static str>,
+    policy: PausePolicy,
     on_click: impl FnOnce(&AppHandle) + Send + 'static,
 ) -> tokio::sync::oneshot::Receiver<Result<(), String>> {
     let (shown_tx, shown_rx) = tokio::sync::oneshot::channel();
+    // Before any OS branch, so the pause holds on every OS. Dropped on purpose, so
+    // `Ok`: a caller must not log it as failed or retry it after the pause.
+    if pause::suppressed(policy) {
+        let _ = shown_tx.send(Ok(()));
+        return shown_rx;
+    }
     // macOS needs a bundle identifier to own the notification via
     // NSUserNotificationCenter. Dev builds aren't bundled, so we borrow
     // Terminal's identity exactly like tauri-plugin-notification does.
@@ -263,7 +278,7 @@ pub async fn show_permission_notification(
         app,
         title,
         body,
-        "permission notification",
+        RunNotice::Permission,
         open_label,
         sound,
         project_id,
@@ -290,7 +305,7 @@ pub async fn show_run_finished_notification(
         app,
         title,
         body,
-        "run finished notification",
+        RunNotice::Finished,
         open_label,
         sound,
         project_id,
@@ -299,16 +314,34 @@ pub async fn show_run_finished_notification(
     Ok(())
 }
 
+/// The two run banners: a permission / question waits for the user, a finished
+/// (failed, stopped, may be stuck) run does not.
+#[derive(Clone, Copy, Debug)]
+enum RunNotice {
+    Permission,
+    Finished,
+}
+
+/// A run banner's name in the failure log, and whether a pause drops it: only the
+/// permission / question never is (every engine's prompts arrive as `Permission`).
+fn run_notice_label_policy(notice: RunNotice) -> (&'static str, PausePolicy) {
+    match notice {
+        RunNotice::Permission => ("permission notification", PausePolicy::NeverPaused),
+        RunNotice::Finished => ("run finished notification", PausePolicy::Pausable),
+    }
+}
+
 fn show_run_notification(
     app: AppHandle,
     title: String,
     body: String,
-    label: &'static str,
+    notice: RunNotice,
     open_label: Option<String>,
     sound: Option<String>,
     project_id: String,
     run_id: String,
 ) {
+    let (label, policy) = run_notice_label_policy(notice);
     show_notification(
         app,
         title,
@@ -316,6 +349,7 @@ fn show_run_notification(
         label,
         open_button_label(open_label),
         sound_for(sound.as_deref().unwrap_or_default()),
+        policy,
         move |app| {
             let _ = app.emit(
                 NOTIFICATION_CLICKED_EVENT,
@@ -361,6 +395,7 @@ pub async fn show_schedule_failed_notification(
         "schedule failed notification",
         open_button_label(open_label),
         sound_for(sound.as_deref().unwrap_or_default()),
+        PausePolicy::Pausable,
         |app| {
             let _ = app.emit(SCHEDULE_FAILED_CLICKED_EVENT, ());
         },
@@ -370,7 +405,13 @@ pub async fn show_schedule_failed_notification(
 
 #[cfg(test)]
 mod tests {
-    use super::{open_button_label, platform, sound_for};
+    use super::{open_button_label, platform, run_notice_label_policy, sound_for, PausePolicy, RunNotice};
+
+    #[test]
+    fn permission_notices_are_never_paused() {
+        assert_eq!(run_notice_label_policy(RunNotice::Permission).1, PausePolicy::NeverPaused);
+        assert_eq!(run_notice_label_policy(RunNotice::Finished).1, PausePolicy::Pausable);
+    }
 
     #[test]
     fn open_button_uses_the_translated_label() {

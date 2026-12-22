@@ -71,6 +71,7 @@ macro_rules! register_commands {
             show_calendar_reminder, show_permission_notification, show_run_finished_notification,
             show_schedule_failed_notification,
         };
+        use crate::commands::notifications::pause::{get_notifications_paused_until, set_notifications_pause};
         use crate::commands::projects::{
             add_project, add_repo, apply_skill, detect_project_info,
             get_applied_skills, list_projects, list_repos, list_sync_conflicts, open_in_chrome,
@@ -487,6 +488,8 @@ macro_rules! register_commands {
             show_run_finished_notification,
             show_calendar_reminder,
             show_schedule_failed_notification,
+            get_notifications_paused_until,
+            set_notifications_pause,
             commands::note_reminders::note_reminders_list,
             commands::note_reminders::note_reminder_fire,
             commands::note_reminders::note_reminder_locked_fire,

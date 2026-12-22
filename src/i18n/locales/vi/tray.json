@@ -8,5 +8,14 @@
   "windows": "Cửa sổ",
   "runningSessions": "Session đang chạy ({count})",
   "noRunningSessions": "Không có Session nào đang chạy",
-  "backgroundProcesses": "Tiến trình nền ({count})"
+  "backgroundProcesses": "Tiến trình nền ({count})",
+  "pause": {
+    "title": "Tạm dừng thông báo",
+    "oneHour": "Trong 1 giờ",
+    "threeHours": "Trong 3 giờ",
+    "untilMorning": "Đến 8:00 sáng mai",
+    "pausedUntil": "Đang dừng đến {time}",
+    "resume": "Bật lại thông báo",
+    "hint": "Khi dừng, chỉ yêu cầu cấp quyền và câu hỏi của Session vẫn được báo."
+  }
 }

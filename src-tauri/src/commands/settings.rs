@@ -440,6 +440,7 @@ pub async fn update_setting(
     key: String,
     value: String,
 ) -> Result<(), String> {
+    crate::commands::notifications::pause::refuse_raw_write(&key)?;
     // A switch's own key (`inbox_api_enabled`): tell the windows and services.
     if crate::features::owner(&key).is_some() {
         return crate::features::commands::write_legacy(&app, db.inner(), set_setting(db.inner(), &key, &value)).await;
