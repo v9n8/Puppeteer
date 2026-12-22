@@ -1,0 +1,89 @@
+// A fake OpenAI Responses API for test-guard-cli.mjs: the model of a real
+// codex app-server pointed at it with a custom model provider. No network, no
+// login. It calls the tool named in the last user message, once, then says
+// `done`:
+//
+//   CALL <server>/<tool> [json]   an MCP tool (namespace `mcp__<server>`)
+//   CALL @<namespace>/<fn> [json] a built-in namespaced tool (`@multi_agent_v1/spawn_agent`)
+//   CALL <function> [json]        a built-in function (e.g. `exec_command`)
+//
+// It records per request only the path, the tool names offered and the tool
+// outputs it got back, never the headers (codex sends its key there).
+import { createServer } from 'node:http'
+
+// The names a request offers: `mcp__ok/ping` for a namespaced tool, the bare
+// name for a plain function.
+export function offeredTools(tools = []) {
+  const names = []
+  for (const t of tools) {
+    if (t?.type === 'namespace' && Array.isArray(t.tools)) {
+      for (const inner of t.tools) names.push(`${t.name}/${inner.name}`)
+    } else if (typeof t?.name === 'string') {
+      names.push(t.name)
+    }
+  }
+  return names
+}
+
+// The function call the model makes for `input`, or null (say `done`): the
+// last user message names one and no tool output came back since.
+export function nextCall(input = []) {
+  const lastUser = input.findLastIndex((i) => i?.type === 'message' && i.role === 'user')
+  if (lastUser < 0) return null
+  if (input.slice(lastUser + 1).some((i) => /_output$/.test(i?.type ?? ''))) return null
+  const text = (input[lastUser].content ?? []).map((c) => c?.text ?? '').join('\n')
+  const m = /^CALL (\S+)(?: (.+))?$/m.exec(text)
+  if (!m) return null
+  const [target, args = '{}'] = [m[1], m[2]]
+  const slash = target.indexOf('/')
+  const call = { type: 'function_call', call_id: `call_${Math.random().toString(36).slice(2)}`, arguments: args }
+  if (slash < 0) return { ...call, name: target }
+  const ns = target.slice(0, slash)
+  return { ...call, namespace: ns.startsWith('@') ? ns.slice(1) : `mcp__${ns}`, name: target.slice(slash + 1) }
+}
+
+// The tool outputs `input` carries, shortened: what the model was told.
+export function toolOutputs(input = []) {
+  return input.filter((i) => /_output$/.test(i?.type ?? '')).map((i) => String(typeof i.output === 'string' ? i.output : JSON.stringify(i.output)).slice(0, 200))
+}
+
+const sse = (res, type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`)
+
+// Starts the API on 127.0.0.1. `api.requests`: `{ path, offered, outputs }` per call;
+// `api.baseUrl`: the provider's `base_url`.
+export async function startResponsesApi() {
+  const requests = []
+  const server = createServer((req, res) => {
+    let body = ''
+    req.on('data', (c) => { body += c })
+    req.on('end', () => {
+      const path = req.url.split('?')[0]
+      if (req.method !== 'POST' || !path.endsWith('/responses')) {
+        requests.push({ path, offered: [], outputs: [] })
+        res.writeHead(200, { 'content-type': 'application/json' }).end(path.endsWith('/models') ? '{"data":[],"models":[]}' : '{}')
+        return
+      }
+      let parsed = {}
+      try { parsed = JSON.parse(body) } catch { /* answered as text */ }
+      requests.push({ path, offered: offeredTools(parsed.tools), outputs: toolOutputs(parsed.input) })
+      const id = `resp_${requests.length}`
+      const call = nextCall(parsed.input)
+      const item = call
+        ? { id: `fc_${requests.length}`, ...call }
+        : { type: 'message', id: `msg_${requests.length}`, role: 'assistant', content: [{ type: 'output_text', text: 'done', annotations: [] }] }
+      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
+      sse(res, 'response.created', { response: { id } })
+      sse(res, 'response.output_item.done', { output_index: 0, item })
+      sse(res, 'response.completed', {
+        response: { id, usage: { input_tokens: 1, input_tokens_details: { cached_tokens: 0 }, output_tokens: 1, output_tokens_details: { reasoning_tokens: 0 }, total_tokens: 2 } },
+      })
+      res.end()
+    })
+  })
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  return {
+    requests,
+    baseUrl: `http://127.0.0.1:${server.address().port}/v1`,
+    close: () => new Promise((r) => { server.closeAllConnections?.(); server.close(() => r()) }),
+  }
+}

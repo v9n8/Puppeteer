@@ -13,6 +13,12 @@
 // - While running: an `mcpToolCall` item of a server not forwarded, or a server
 //   codex reports starting, is reported; a call also interrupts the turn (codex
 //   has no pre-call deny hook for MCP tools, so the call may already be under way).
+// - Never sent mid-session: `config/mcpServer/reload`, `mcpServerStatus/list`, or a
+//   second thread/start|resume|fork. Codex (0.179.0) then loads a server the agent
+//   wrote into its config after the start, past the flags above, and a reload even
+//   lets its tool run before the guard can interrupt (test-guard-cli.mjs). Only the
+//   app-server's client can send them, and test-mcp-unmanaged.mjs keeps the sidecar
+//   from doing so.
 //
 // Each block is reported as `{ server, source: 'codex', reason }` (`call` |
 // `loaded`), the Claude sidecar's `_puppeteer_mcp_blocked` shape.

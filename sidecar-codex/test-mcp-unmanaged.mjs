@@ -1,12 +1,13 @@
 // A normal Codex session loads and calls only the MCP servers Puppeteer passed
 // (mcp-guard.mjs): every server of codex's own config that was not passed is
 // turned off before start, ChatGPT apps and plugins are off, the session
-// refuses to start when that config cannot be listed, and a call to a server
-// that was not passed is reported and interrupts the turn.
+// refuses to start when that config cannot be listed, a call to a server
+// that was not passed is reported and interrupts the turn, and the sidecar
+// never makes codex read its config again mid-session.
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
-import { mkdtempSync, existsSync, readFileSync } from 'node:fs'
+import { mkdtempSync, existsSync, readFileSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
 import { disableServerArgs, forwardedServerNames, mcpCallGuard } from './mcp-guard.mjs'
@@ -14,6 +15,7 @@ import { disableServerArgs, forwardedServerNames, mcpCallGuard } from './mcp-gua
 const here = dirname(fileURLToPath(import.meta.url))
 const fixture = join(here, 'test-fixture-app-server.mjs')
 const PMS = { pms: { type: 'stdio', command: 'pms-server' } }
+const sessions = [] // the client requests of every session run below
 
 // One session on the fixture: `extra` env on top. Once ready it sends a prompt
 // and closes input after the result (`prompt`), or closes input at once. Resolves with its messages, exit code and the
@@ -39,7 +41,7 @@ function run(extra, { prompt = false } = {}) {
         try { msg = JSON.parse(line) } catch { continue }
         messages.push(msg)
         if (msg.type === '_puppeteer_ready') {
-          if (prompt) child.stdin.write(JSON.stringify({ type: 'prompt', text: 'go' }) + '\n')
+          if (prompt) child.stdin.write(JSON.stringify({ type: 'prompt', text: typeof prompt === 'string' ? prompt : 'go' }) + '\n')
           else child.stdin.end()
         }
         if (msg.type === 'result') setTimeout(() => child.stdin.end(), 100)
@@ -51,6 +53,7 @@ function run(extra, { prompt = false } = {}) {
       clearTimeout(timer)
       const entries = existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []
       const start = entries.find((e) => e.argv)
+      if (start) sessions.push(entries.filter((e) => e.method).map((e) => e.method))
       resolve({ code, messages, argv: start?.argv ?? null, start, requests: entries.filter((e) => e.method) })
     })
   })
@@ -215,3 +218,51 @@ console.log('ok   normal session refuses to start when a codex server name canno
   assert.deepEqual(interrupts[0].params, { threadId: 'fixture-thread', turnId: 'fixture-turn' })
 }
 console.log('ok   a call to a server not passed is reported and interrupts the turn')
+
+// Mid-session reload: a server the agent writes into codex's config after the
+// start loads when the client sends one of RELOADING, or a second
+// thread/start|resume|fork on the same app-server (test-guard-cli.mjs, codex
+// 0.179.0). The guard relies on the sidecar never doing either.
+const RELOADING = ['config/mcpServer/reload', 'mcpServerStatus/list']
+const THREAD_OPENING = ['thread/start', 'thread/resume', 'thread/fork']
+// Sessions down every path that opens a thread or runs a turn on the fixture.
+await run({ PUPPETEER_CODEX_MCP: JSON.stringify(PMS) }, { prompt: true })
+await run({ PUPPETEER_CODEX_MCP: JSON.stringify(PMS) }, { prompt: '/review' })
+await run({ PUPPETEER_CODEX_MCP: JSON.stringify(PMS), PUPPETEER_RESUME_SESSION: 'thr-src' }, { prompt: true })
+await run({ PUPPETEER_CODEX_MCP: JSON.stringify(PMS), PUPPETEER_RESUME_SESSION: 'thr-src', PUPPETEER_FORK_SESSION: '1' }, { prompt: true })
+{
+  const opened = new Set()
+  for (const methods of sessions) {
+    assert.deepEqual(methods.filter((m) => RELOADING.includes(m)), [], methods.join(' '))
+    const opens = methods.filter((m) => THREAD_OPENING.includes(m))
+    assert.ok(opens.length <= 1, `a session opened ${opens.length} threads: ${methods.join(' ')}`)
+    opens.forEach((m) => opened.add(m))
+  }
+  // Not vacuous: the sessions did open threads, in all three ways, and ran turns.
+  assert.deepEqual([...opened].sort(), [...THREAD_OPENING].sort())
+  assert.ok(sessions.some((m) => m.includes('turn/start')) && sessions.some((m) => m.includes('review/start')), JSON.stringify(sessions))
+}
+// The same on every path the sessions above do not take: no source of the
+// sidecar names a reloading method, and each thread-opening call is made at
+// one place only, at boot.
+{
+  const files = readdirSync(here).filter((f) => f.endsWith('.mjs') && !f.startsWith('test-'))
+  // A method as a string of any quote, template literals included, outside
+  // comment lines (a name built from parts would still get past this; the
+  // sessions above cover that).
+  const names = (text, m) => ['\'', '"', '`'].some((q) => text.includes(`${q}${m}${q}`) || text.includes(`${q}${m}\${`))
+  const code = (f) => readFileSync(join(here, f), 'utf8').replace(/^\s*\/\/.*$/gm, '')
+  for (const f of files) {
+    const text = code(f)
+    for (const m of RELOADING) assert.ok(!names(text, m), `${f} names ${m}`)
+  }
+  const index = readFileSync(join(here, 'index.mjs'), 'utf8')
+  const calls = (re) => [...index.matchAll(re)].length
+  assert.equal(calls(/request\('thread\/start'/g), 1, 'thread/start call sites in index.mjs')
+  assert.equal(calls(/FORK \? 'thread\/fork' : 'thread\/resume'/g), 1, 'thread/resume|fork call sites in index.mjs')
+  for (const f of files.filter((x) => x !== 'index.mjs')) {
+    const text = code(f)
+    for (const m of THREAD_OPENING) assert.ok(!names(text, m), `${f} names ${m}`)
+  }
+}
+console.log('ok   the sidecar never reloads codex config mid-session: no reload or status list, one thread per session')
