@@ -84,6 +84,9 @@ pub fn run() {
             commands::project_links::set_backup_root(app_data_dir.join("legacy-backups"));
             commands::mcp_packages::set_root(app_data_dir.join("mcp-packages"));
             commands::paste_as_file::set_root(app_data_dir.join("pastes"));
+            if let Ok(dir) = app.path().resource_dir() {
+                runs::claude_bin::set_resource_dir(dir);
+            }
 
             // Persist logs so the credential broker's audit trail and its
             // "broker unreachable / accept error" warnings are actually recorded.

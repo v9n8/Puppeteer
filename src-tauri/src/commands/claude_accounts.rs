@@ -168,11 +168,11 @@ pub async fn ensure_shared_config_all(db: &Db) {
     }
 }
 
-fn claude_path_from_rows(rows: &[sqlx::sqlite::SqliteRow]) -> String {
+fn setting_from_rows(rows: &[sqlx::sqlite::SqliteRow], name: &str) -> Option<String> {
     rows.iter()
         .find_map(|row| {
             let key: String = row.get("key");
-            if key == "claude_path" {
+            if key == name {
                 let value: String = row.get("value");
                 Some(value)
             } else {
@@ -181,23 +181,26 @@ fn claude_path_from_rows(rows: &[sqlx::sqlite::SqliteRow]) -> String {
         })
         .map(|v| v.trim().to_string())
         .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| "claude".to_string())
 }
 
-async fn load_claude_path(db: &Db) -> Result<String, String> {
+/// The `claude_path` and `sidecar_path` settings: the CLI to run, and where the
+/// bundled CLI is looked up when that is plain `claude` and none is installed.
+async fn load_cli_settings(db: &Db) -> Result<(String, String), String> {
     let rows = sqlx::query("SELECT key, value FROM settings")
         .fetch_all(db)
         .await
         .map_err(|e| e.to_string())?;
-    Ok(claude_path_from_rows(&rows))
+    let claude_path = setting_from_rows(&rows, "claude_path").unwrap_or_else(|| "claude".to_string());
+    Ok((claude_path, setting_from_rows(&rows, "sidecar_path").unwrap_or_default()))
 }
 
 /// A `claude` command: the setting looked up on the augmented PATH (PATHEXT on
-/// Windows, so an npm `claude.cmd` is found too), that PATH set for the CLI's
+/// Windows, so an npm `claude.cmd` is found too), then `~/.local/bin`, then the
+/// CLI bundled with the sidecar; that PATH set for an npm CLI's
 /// `#!/usr/bin/env node` shebang, and no console window on Windows.
 async fn claude_command(db: &Db) -> Result<Command, String> {
-    let setting = load_claude_path(db).await?;
-    let mut cmd = Command::new(crate::runs::claude_bin::resolve_cli(&setting)?);
+    let (setting, sidecar_override) = load_cli_settings(db).await?;
+    let mut cmd = Command::new(crate::runs::claude_bin::resolve_cli(&setting, &sidecar_override)?);
     augment_command_path(&mut cmd);
     crate::procs::HideConsole::hide_console(&mut cmd);
     Ok(cmd)
