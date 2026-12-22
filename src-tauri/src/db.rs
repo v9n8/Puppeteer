@@ -138,6 +138,10 @@ mod run_limit_resume_tests;
 mod run_mirrored_tests;
 
 #[cfg(test)]
+#[path = "db_thread_source_tests.rs"]
+mod thread_source_tests;
+
+#[cfg(test)]
 mod tests {
     use sqlx::sqlite::SqlitePoolOptions;
     use sqlx::Row;

@@ -70,6 +70,8 @@
     "is_archived": "Kênh đã được lưu trữ (archived) nên không gửi được.",
     "restricted_action": "Workspace không cho phép tài khoản này gửi tin vào kênh.",
     "msg_too_long": "Tin nhắn quá dài so với giới hạn của Slack.",
+    "reply_unsupported": "Nguồn này chưa hỗ trợ trả lời.",
+    "source_unsupported": "Chưa lấy được thread từ nguồn này.",
     "unknown": "Lỗi: {detail}"
   },
   "warnings": {
@@ -168,5 +170,10 @@
     "send": "Gửi",
     "sent": "Đã gửi phản hồi lên Slack",
     "sendFailed": "Không gửi được phản hồi: {error}"
+  },
+  "translate": {
+    "toggle": "Dịch thread này",
+    "retryFailed": "Dịch lại phần lỗi",
+    "off": "Đang hiện bản gốc (không dịch)"
   }
 }

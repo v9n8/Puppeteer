@@ -11,26 +11,38 @@
 //! - `file_safety`: risky-extension check + macOS quarantine
 //! - `store`: SQL for the commands
 //! - `run_links`: thread ↔ session (run) links
-//! - `job`: one fetch + translate job
+//! - `sources`: thread sources, their props / gates, translate defaults
+//! - `fetched`: source-neutral fetched thread + `LateSteps`
+//! - `slack_fetch`: the Slack source of a job (every Slack call of a refresh)
+//! - `job` (+ `job_store`, `job_translate`): one fetch + translate job, the
+//!   only writer of a fetched thread
 //!
 //! A background worker (≤ 2 jobs in parallel, 1 per thread) drains an
 //! in-memory queue; the DB is the source of truth, so `startup_recover`
 //! re-queues unfinished threads after a restart.
 //!
-//! [`FEATURE`] off: no job runs (rows stay `pending`), the commands and the
-//! Inbox API route refuse; turning it back on resumes the queue.
+//! [`FEATURE`] off: no job runs for Slack rows (they stay `pending`), the
+//! Slack-only commands and the Inbox API route refuse; turning it back on
+//! resumes the queue. Commands on stored threads stay open while another
+//! source prop is on (`sources`), showing only rows of enabled sources.
 
 pub mod api;
 pub mod channel_info;
 pub mod dm;
 pub mod dm_scopes;
+pub mod fetched;
 pub mod file_safety;
 pub mod files;
 pub mod job;
+mod job_store;
+mod job_translate;
+pub use job_translate::JobMode;
 pub mod link;
 pub mod mrkdwn;
 pub mod open_file;
 pub mod run_links;
+pub mod slack_fetch;
+pub mod sources;
 pub mod store;
 pub mod token;
 pub mod translate;
@@ -399,6 +411,12 @@ struct Queue {
     running: HashSet<String>,
     /// Re-run requested while running (value: requested via the API).
     rerun: HashMap<String, bool>,
+    /// Mode of the next job of an id when it is not [`JobMode::Full`]
+    /// (requests merge into the larger mode).
+    modes: HashMap<String, JobMode>,
+    /// Mode of a popped job until `run_one` reads it (a request that comes in
+    /// meanwhile stays in `modes` for the re-run).
+    started: HashMap<String, JobMode>,
 }
 
 /// Job queue + worker + the operations shared by commands and the Inbox API.
@@ -450,7 +468,15 @@ impl SlackThreadsState {
 
     /// Queue a job, or flag one re-run if a job for `id` is in flight.
     pub fn enqueue(&self, id: &str, from_api: bool) {
+        self.enqueue_mode(id, from_api, JobMode::Full);
+    }
+
+    /// [`Self::enqueue`] for a job in `mode`, merged with a request already
+    /// waiting for `id` (the larger mode wins).
+    pub fn enqueue_mode(&self, id: &str, from_api: bool, mode: JobMode) {
         if let Ok(mut q) = self.queue.lock() {
+            let merged = q.modes.get(id).map_or(mode, |m| (*m).max(mode));
+            q.modes.insert(id.to_string(), merged);
             if q.running.contains(id) {
                 let api = q.rerun.get(id).copied().unwrap_or(false) || from_api;
                 q.rerun.insert(id.to_string(), api);
@@ -468,6 +494,9 @@ impl SlackThreadsState {
         let mut q = self.queue.lock().ok()?;
         let id = q.pending.pop_front()?;
         q.running.insert(id.clone());
+        if let Some(mode) = q.modes.remove(&id) {
+            q.started.insert(id.clone(), mode);
+        }
         let api = q.from_api.remove(&id);
         Some((id, api))
     }
@@ -498,16 +527,25 @@ impl SlackThreadsState {
 
     /// Run one job and handle its follow-ups (notification, merge, re-run).
     pub async fn run_one(&self, id: &str, from_api: bool) {
-        // Switched off after it was queued: no network call; the row stays
-        // `pending` for `resume`.
-        if !features::is_on(&self.ctx.db, FEATURE).await {
+        let mode = self
+            .queue
+            .lock()
+            .ok()
+            .and_then(|mut q| q.started.remove(id).or_else(|| q.modes.remove(id)))
+            .unwrap_or(JobMode::Full);
+        // The row's source switched off after it was queued: no network call;
+        // the row stays `pending` for `resume`.
+        if !self.source_on(id).await {
             if let Ok(mut q) = self.queue.lock() {
                 q.running.remove(id);
                 q.rerun.remove(id);
+                // Kept for `resume`, so the row runs in the mode it was asked for.
+                let kept = q.modes.get(id).map_or(mode, |m| (*m).max(mode));
+                q.modes.insert(id.to_string(), kept);
             }
             return;
         }
-        let end = job::run_job(&self.ctx, id).await;
+        let end = job::run_job_mode(&self.ctx, id, mode).await;
         match &end {
             job::JobEnd::Finished { ready, title } if from_api => {
                 self.ctx.events.api_job_finished(id, title, *ready);
@@ -516,6 +554,10 @@ impl SlackThreadsState {
         }
         let rerun = self.queue.lock().ok().and_then(|mut q| {
             q.running.remove(id);
+            if !matches!(end, job::JobEnd::Finished { .. }) {
+                // The row is gone: a mode asked for meanwhile has nothing to run.
+                q.modes.remove(id);
+            }
             q.rerun.remove(id)
         });
         if let job::JobEnd::MergedInto(other) = &end {
@@ -533,12 +575,36 @@ impl SlackThreadsState {
             }
         }
         if let (Some(api), job::JobEnd::Finished { .. }) = (rerun, &end) {
-            if let Ok(n) = store::set_requested_status(&self.ctx.db, id, "pending", None).await {
+            let full = self.queue.lock().is_ok_and(|q| q.modes.get(id) == Some(&JobMode::Full));
+            let requested = if full {
+                store::set_requested_status(&self.ctx.db, id, "pending", None).await
+            } else {
+                // Translate-only re-run: a fetch error of the job that just ended stays.
+                store::request_translate_only(&self.ctx.db, id).await
+            };
+            if let Ok(n) = requested {
                 if n > 0 {
                     self.ctx.emit_changed(id, "updated");
-                    self.enqueue(id, api);
+                    // The mode requested while it ran is still in `modes`.
+                    self.enqueue_mode(id, api, JobMode::RetryFailed);
                 }
             }
+        }
+    }
+
+    /// Whether the prop of `id`'s source is on (a source this build does not
+    /// know is off). A row that is gone counts as Slack: its job just ends.
+    async fn source_on(&self, id: &str) -> bool {
+        let source: Option<String> =
+            sqlx::query_scalar("SELECT source FROM slack_threads WHERE id = ?")
+                .bind(id)
+                .fetch_optional(&self.ctx.db)
+                .await
+                .ok()
+                .flatten();
+        match sources::prop_of(source.as_deref().unwrap_or("slack")) {
+            Some(prop) => features::is_on(&self.ctx.db, prop).await,
+            None => false,
         }
     }
 
@@ -573,20 +639,33 @@ impl SlackThreadsState {
         self.resume().await;
     }
 
-    /// Queue every `pending` row, unless [`FEATURE`] is off now.
+    /// Queue every `pending` row whose source is switched on now.
     pub async fn resume(&self) {
-        if !features::is_on(&self.ctx.db, FEATURE).await {
+        let Ok(on) = sources::enabled_sources(&self.ctx.db).await else {
+            return;
+        };
+        if on.is_empty() {
             return;
         }
-        let pending: Vec<String> = sqlx::query_scalar(
-            "SELECT id FROM slack_threads WHERE fetch_status = 'pending' \
-             ORDER BY position ASC, updated_at DESC",
+        let rows: Vec<(String, String, String)> = sqlx::query_as(
+            "SELECT id, source, fetch_status FROM slack_threads \
+             WHERE fetch_status IN ('pending', 'error') ORDER BY position ASC, updated_at DESC",
         )
         .fetch_all(&self.ctx.db)
         .await
         .unwrap_or_default();
-        for id in pending {
-            self.enqueue(&id, false);
+        for (id, source, status) in rows {
+            if !on.contains(&source.as_str()) {
+                continue;
+            }
+            // A job dropped while its source was off keeps its mode; an `error`
+            // row only runs again for the translate pass it was asked for.
+            let kept = self.queue.lock().ok().and_then(|q| q.modes.get(&id).copied());
+            match (status.as_str(), kept) {
+                ("pending", mode) => self.enqueue_mode(&id, false, mode.unwrap_or(JobMode::Full)),
+                (_, Some(mode)) if mode != JobMode::Full => self.enqueue_mode(&id, false, mode),
+                _ => {}
+            }
         }
     }
 
@@ -701,6 +780,7 @@ impl SlackThreadsState {
             ));
         }
         let summary = store::get_summary(&self.ctx.db, id).await?;
+        sources::check_reply(&summary.source)?;
         let link = summary
             .thread_url
             .as_deref()
@@ -740,6 +820,7 @@ impl SlackThreadsState {
             for id in ids {
                 q.rerun.remove(id);
                 q.from_api.remove(id);
+                q.modes.remove(id);
             }
         }
         let deleted = store::delete(&self.ctx.db, &self.ctx.app_data, ids).await?;
@@ -750,10 +831,13 @@ impl SlackThreadsState {
     }
 }
 
-/// `features::apply` hook: turning [`FEATURE`] back on resumes the queue.
+/// `features::apply` hook: turning a source's prop back on resumes the queue.
 /// Turning it off needs nothing here: `run_one` drops what is still queued.
 pub fn on_features_changed(app: &AppHandle, change: &Change<'_>) {
-    if features::effective(change.before, FEATURE) == features::effective(change.after, FEATURE) {
+    let same = sources::SOURCES.iter().all(|(_, prop)| {
+        features::effective(change.before, prop) == features::effective(change.after, prop)
+    });
+    if same {
         return;
     }
     let state = app.state::<SlackThreadsState>().inner().clone();

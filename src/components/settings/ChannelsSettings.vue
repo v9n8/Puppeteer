@@ -4,7 +4,8 @@
 // type's validate command; clicking the row opens the type's own modal, and
 // "Add channel" its add flow. Slack's sources are MCP servers, so both modals
 // hand over to Settings › MCP (`open-place`). `filter` is v-model so
-// `?type=slack` deep links land on that type.
+// `?type=slack` deep links land on that type. Under the list, each source's
+// translate default for new threads (ChannelTranslateDefault).
 import { formatDateTime } from '@/lib/dateFormat'
 import { computed, ref, watch, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -14,6 +15,7 @@ import SettingsSectionHead from './SettingsSectionHead.vue'
 import { Button, Card, DropdownItem, DropdownMenu, Modal, SegmentedControl, Spinner, type SegmentedOption } from '@/components/ui'
 import SlackChannelEditor from '@/components/settings/channels/SlackChannelEditor.vue'
 import SlackChannelAdd from '@/components/settings/channels/SlackChannelAdd.vue'
+import ChannelTranslateDefault from '@/components/settings/channels/ChannelTranslateDefault.vue'
 import { useFeaturesStore } from '@/stores/features'
 import { errorCode } from '@/stores/slackThreads'
 import { useSlackText } from '@/components/slack/useSlackText'
@@ -215,6 +217,7 @@ function openPlace(place: SettingsPlace) {
           {{ t('channels.loading') }}
         </p>
         <p v-else-if="listState === 'empty'" class="text-2xs text-muted-foreground">{{ t('channels.empty') }}</p>
+        <ChannelTranslateDefault :types="types" class="border-t border-border pt-3" />
       </template>
     </Card>
 

@@ -692,3 +692,71 @@ async fn precompact_setting_travels_in_a_backup() {
     import_settings(&target, &settings_bundle(exported), &mut report).await;
     assert_eq!(setting(&target, key).await.as_deref(), Some("true"));
 }
+
+/// One thread row `id` of `source` with its translate switch.
+async fn origin_thread(db: &Db, id: &str, channel: &str, source: &str, translate: bool) {
+    sqlx::query(
+        "INSERT INTO slack_threads (id, title, position, created_at, updated_at, channel_id, \
+         thread_ts, fetch_status, source, translate) \
+         VALUES (?, 'T', 0, 'c', 'u', ?, '1700000000.000100', 'ready', ?, ?)",
+    )
+    .bind(id)
+    .bind(channel)
+    .bind(source)
+    .bind(translate)
+    .execute(db)
+    .await
+    .unwrap();
+}
+
+async fn origin_of(db: &Db, id: &str) -> (String, bool) {
+    sqlx::query_as("SELECT source, translate FROM slack_threads WHERE id = ?")
+        .bind(id)
+        .fetch_one(db)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn threads_keep_their_source_and_translate_switch_through_a_backup() {
+    let source = test_db().await;
+    origin_thread(&source, "th-tg", "tg:42", "telegram", false).await;
+    origin_thread(&source, "th-sl", "C123", "slack", true).await;
+    let (threads, _, _) = collect_slack(&source).await.unwrap();
+    let json = serde_json::to_value(&threads).unwrap();
+    assert!(json.as_array().unwrap().iter().any(|t| t["source"] == "telegram" && t["translate"] == false));
+
+    let back: Vec<SlackThreadEntry> = serde_json::from_value(json).unwrap();
+    let target = test_db().await;
+    for entry in &back {
+        assert_eq!(import_slack_thread(&target, entry).await.unwrap().0, Upsert::Created);
+    }
+    assert_eq!(origin_of(&target, "th-tg").await, ("telegram".into(), false));
+    assert_eq!(origin_of(&target, "th-sl").await, ("slack".into(), true));
+}
+
+#[tokio::test]
+async fn an_old_backup_thread_becomes_a_slack_thread_with_the_slack_default() {
+    let source = test_db().await;
+    origin_thread(&source, "th-old", "C123", "slack", true).await;
+    let (threads, _, _) = collect_slack(&source).await.unwrap();
+    let mut json = serde_json::to_value(&threads).unwrap();
+    for t in json.as_array_mut().unwrap() {
+        let o = t.as_object_mut().unwrap();
+        o.remove("source");
+        o.remove("translate");
+    }
+    let old: Vec<SlackThreadEntry> = serde_json::from_value(json).unwrap();
+
+    let target = test_db().await;
+    import_slack_thread(&target, &old[0]).await.unwrap();
+    assert_eq!(origin_of(&target, "th-old").await, ("slack".into(), true));
+
+    let target = test_db().await;
+    crate::commands::settings::set_setting(&target, "threads.translate_default.slack", "false")
+        .await
+        .unwrap();
+    import_slack_thread(&target, &old[0]).await.unwrap();
+    assert_eq!(origin_of(&target, "th-old").await, ("slack".into(), false));
+    assert!(is_portable_setting("threads.translate_default.slack"));
+}

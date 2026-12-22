@@ -252,7 +252,7 @@ pub const PORTABLE_SETTING_KEYS: &[&str] = &[
 
 /// Key prefixes whose every row travels in a settings backup, for UI preferences stored as a
 /// family of keys (`palette.config`, `keymap.config`, …).
-pub const PORTABLE_SETTING_PREFIXES: &[&str] = &["palette.", "keymap."];
+pub const PORTABLE_SETTING_PREFIXES: &[&str] = &["palette.", "keymap.", "threads.translate_default."];
 
 /// Whether a settings backup carries `key`: [`PORTABLE_SETTING_KEYS`], the keys under
 /// [`PORTABLE_SETTING_PREFIXES`] and every key of the feature registry (`feature.*` and the

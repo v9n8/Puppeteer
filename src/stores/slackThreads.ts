@@ -16,8 +16,10 @@ export type SlackDownloadStatus = 'done' | 'pending' | 'error' | 'too_large' | '
 
 export interface SlackThreadSummary {
   id: string
-  /** Chat source (lib/threadSources); absent until threads carry it: Slack. */
-  source?: string | null
+  /** Chat source (lib/threadSources): `slack`, `discord` or `telegram`. */
+  source: string
+  /** Messages are translated; off shows the originals and skips the engine. */
+  translate: boolean
   title: string
   titleCustom: boolean
   projectId: string | null
@@ -180,6 +182,12 @@ export interface SlackTokenStatus {
 }
 
 /** Data changes: create / update / delete / status / messages / mark seen. */
+/** A source's translate default for new threads (Settings › Channels). */
+export interface ThreadTranslateDefault {
+  source: string
+  on: boolean
+}
+
 export const SLACK_THREADS_CHANGED = 'slack-threads://changed'
 /** Job progress (phase + done/total), throttled by the backend. */
 export const SLACK_THREADS_PROGRESS = 'slack-threads://progress'
@@ -307,6 +315,28 @@ export const useSlackThreadsStore = defineStore('slackThreads', () => {
     const row = await invoke<SlackThreadSummary>('retranslate_slack_thread', { id })
     patchSummary(row)
     return row
+  }
+
+  /** Switch translation of one thread; switching on translates what is left, without a fetch. */
+  async function setTranslate(id: string, on: boolean): Promise<SlackThreadSummary> {
+    const row = await invoke<SlackThreadSummary>('set_slack_thread_translate', { id, on })
+    patchSummary(row)
+    return row
+  }
+
+  /** Translate again only the messages that failed; no fetch. */
+  async function retryFailed(id: string): Promise<SlackThreadSummary> {
+    const row = await invoke<SlackThreadSummary>('retry_failed_translations', { id })
+    patchSummary(row)
+    return row
+  }
+
+  async function loadTranslateDefaults(): Promise<ThreadTranslateDefault[]> {
+    return invoke<ThreadTranslateDefault[]>('get_thread_translate_defaults')
+  }
+
+  async function setTranslateDefault(source: string, on: boolean): Promise<void> {
+    await invoke('set_thread_translate_default', { source, on })
   }
 
   /** Vietnamese reply draft → English (popover translate sidecar). */
@@ -454,6 +484,10 @@ export const useSlackThreadsStore = defineStore('slackThreads', () => {
     add,
     refresh,
     retranslate,
+    setTranslate,
+    retryFailed,
+    loadTranslateDefaults,
+    setTranslateDefault,
     translateReply,
     postReply,
     markSeen,

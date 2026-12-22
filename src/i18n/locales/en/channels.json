@@ -20,5 +20,6 @@
     "openMcp": "Open MCP server",
     "addHelp": "Add an MCP server whose env has SLACK_MCP_XOXP_TOKEN; Puppeteer reads threads with that token.",
     "addMcp": "Add MCP server"
-  }
+  },
+  "translateDefault": "{source}: translate new threads from this source"
 }

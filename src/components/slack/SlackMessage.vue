@@ -6,9 +6,10 @@
 //
 // The body is the Vietnamese text or the original, per the window's toggle or
 // this message's own override; without a translation the original shows with a
-// "Not translated / Translating… / Translation failed" tag. Hover actions:
-// show original / translation (this message only) and copy (plain text, mentions
-// as @Name).
+// "Not translated / Translating… / Translation failed" tag. A thread with
+// translation off shows the original only, with no tag and no toggle. Hover
+// actions: show original / translation (this message only) and copy (plain text,
+// mentions as @Name).
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { openUrl } from '@tauri-apps/plugin-opener'
@@ -29,8 +30,10 @@ const props = defineProps<{
   /** Sender's user row, when known (bots usually have none). */
   user: SlackUser | null
   files: SlackFile[]
-  /** Show the original (window toggle XOR this message's override). */
+  /** Show the original (lib/threadTranslate `showsOriginal`). */
   showOriginal: boolean
+  /** The thread is translated (`translate` on). */
+  translateOn: boolean
   /** The thread's job is translating right now. */
   translating: boolean
 }>()
@@ -45,7 +48,7 @@ const name = computed(() => props.user?.displayName || props.message.authorName 
 const deleted = computed(() => props.message.subtype === 'tombstone')
 
 const hasTranslation = computed(
-  () => props.message.textVi != null && props.message.textVi !== props.message.textRaw,
+  () => props.translateOn && props.message.textVi != null && props.message.textVi !== props.message.textRaw,
 )
 /** The mrkdwn actually on screen. */
 const shownText = computed(() =>
@@ -56,7 +59,7 @@ const bodyHtml = computed(() => renderSlackMrkdwn(shownText.value, props.ctx))
 /** Tag shown when the Vietnamese text is missing. */
 const untranslatedTag = computed(() => {
   const m = props.message
-  if (m.textVi != null || m.translateStatus === 'skipped' || deleted.value) return null
+  if (!props.translateOn || m.textVi != null || m.translateStatus === 'skipped' || deleted.value) return null
   if (m.translateStatus === 'error') return { text: t('slackThread.message.translateFailed'), error: true }
   return props.translating
     ? { text: t('slackThread.message.translating'), error: false }

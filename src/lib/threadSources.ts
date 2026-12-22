@@ -2,7 +2,7 @@ import { CHANNEL_TYPES, enabledChannelTypes, type ThreadSource } from './channel
 import type { FeatureTree } from './featureGate.ts'
 
 // The Threads screen's source filter and badge. Pure, for `node --test`.
-// Until threads carry their source (DV-91) every thread is a Slack one.
+// Threads carry their source since DV-91; older payloads without one are Slack.
 
 export type SourceFilter = ThreadSource | 'all'
 

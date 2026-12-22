@@ -1349,55 +1349,7 @@ pub async fn builtin_mcp_enabled(db: &Db, name: &str, project_id: &str) -> bool 
         && !builtin_mcp_disabled_for_project(db, name, project_id).await
 }
 
-/// Tool groups of the `puppeteer` server, each behind one feature. The names
-/// are what `sidecar-mcp/lib/feature-groups.mjs` reads from
-/// `PUPPETEER_MCP_DISABLED_GROUPS`.
-const PUPPETEER_TOOL_GROUPS: &[(&str, &str)] = &[
-    ("notes", "productivity.notes"),
-    ("slack", "integrations.slack"),
-    ("vps", "infra_access.vps"),
-    // `cloud_accounts_list` serves both: hidden once both are off, and it
-    // leaves out the accounts of the one that is off.
-    ("aws", "infra_access.aws"),
-    ("azure", "infra_access.azure"),
-    // `schedule_propose`: an agent proposes, the Schedules screen decides.
-    ("schedules", "orchestration.schedules"),
-    ("dev_servers", "orchestration.dev_servers"),
-    // `code_index`: read-only, so plan mode keeps it.
-    ("code_index", "library.code_index"),
-    ("session_history", "sessions.cross_session_search"),
-];
-
-/// Groups a run in plan mode never gets, whatever the switches say: plan mode
-/// is read-only, and `dev_server_*` start and stop processes.
-const PLAN_MODE_HIDDEN_GROUPS: &[&str] = &["dev_servers"];
-
-/// What the feature switches and the run's permission mode let a run launched
-/// now get. Read once per start or resume: a run keeps the servers it was
-/// launched with, even when it leaves plan mode midway.
-#[derive(Debug, PartialEq, Eq)]
-pub struct BuiltinGates {
-    pub puppeteer: bool,
-    /// The MCP page switch (`mcp_builtin_google_enabled`) must be on too.
-    pub google: bool,
-    /// `puppeteer` tool groups to hide.
-    pub disabled_groups: Vec<&'static str>,
-}
-
-pub fn builtin_gates(tree: &[crate::features::ModuleState], permission_mode: &str) -> BuiltinGates {
-    use crate::features::effective;
-    BuiltinGates {
-        puppeteer: effective(tree, "library.builtin_mcp_puppeteer"),
-        google: effective(tree, "integrations.google"),
-        disabled_groups: PUPPETEER_TOOL_GROUPS
-            .iter()
-            .filter(|(group, id)| {
-                !effective(tree, id) || (permission_mode == "plan" && PLAN_MODE_HIDDEN_GROUPS.contains(group))
-            })
-            .map(|(group, _)| *group)
-            .collect(),
-    }
-}
+pub use super::mcp_tool_groups::builtin_gates;
 
 /// One built-in server's switches for the project MCP tab.
 #[derive(Debug, Serialize, Clone)]
@@ -1488,7 +1440,7 @@ pub async fn set_builtin_mcp_enabled(
 /// that also carries `puppeteer` — unless the server script is missing (dev/bundle
 /// mismatch), in which case `mcp` is returned unchanged so the run still works.
 /// A user server literally named `puppeteer` takes precedence (not overwritten).
-/// `disabled_groups` (see [`BuiltinGates`]) are hidden by the server.
+/// `disabled_groups` (see [`super::mcp_tool_groups::BuiltinGates`]) are hidden by the server.
 /// `engine` decides whether its tools are deferred (see [`defer_builtin_tools`]).
 #[allow(clippy::too_many_arguments)]
 pub fn with_builtin_puppeteer(
@@ -1762,21 +1714,25 @@ mod tests {
         assert!(set_project_builtin_mcp(&db, "p1", "github", false).await.is_err());
     }
 
-    fn gates(pairs: &[(&str, &str)]) -> super::BuiltinGates {
+    fn gates(pairs: &[(&str, &str)]) -> crate::commands::mcp_tool_groups::BuiltinGates {
         let rows = pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
         super::builtin_gates(&crate::features::resolve(&rows), "default")
     }
 
     #[test]
     fn builtin_gates_follow_the_feature_tree() {
-        // Fresh install: notes on; slack, vps, aws, azure, schedules, dev servers and the Google account off.
+        // Fresh install: notes on; slack (+ discord, telegram), vps, aws, azure, schedules, dev servers
+        // and the Google account off.
         let g = gates(&[]);
         assert!(g.puppeteer && !g.google);
-        assert_eq!(g.disabled_groups, ["slack", "vps", "aws", "azure", "schedules", "dev_servers"]);
+        let fresh = ["slack", "discord_threads", "telegram_threads", "vps", "aws", "azure", "schedules", "dev_servers"];
+        assert_eq!(g.disabled_groups, fresh);
 
         let all_on = [
             ("feature.integrations.google", "true"),
             ("feature.integrations.slack", "true"),
+            ("feature.integrations.discord", "true"),
+            ("feature.integrations.telegram", "true"),
             ("feature.infra_access.vps", "true"),
             ("feature.infra_access.aws", "true"),
             ("feature.infra_access.azure", "true"),
@@ -1796,7 +1752,11 @@ mod tests {
         rows.push(("feature.integrations", "false"));
         let g = gates(&rows);
         assert!(!g.google);
-        assert_eq!(g.disabled_groups, ["slack"]);
+        assert_eq!(g.disabled_groups, ["slack", "discord_threads", "telegram_threads"]);
+
+        // Thread tools serve all three sources: one on keeps them (DV-91).
+        let g = gates(&[("feature.integrations.telegram", "true")]).disabled_groups;
+        assert!(g.contains(&"slack") && g.contains(&"discord_threads") && !g.contains(&"telegram_threads"));
 
         // The puppeteer prop reads the MCP page's legacy switch.
         let mut rows = all_on.to_vec();
@@ -1811,7 +1771,10 @@ mod tests {
         assert!(!g.puppeteer && !g.google);
         assert_eq!(
             g.disabled_groups,
-            ["notes", "slack", "vps", "aws", "azure", "schedules", "dev_servers", "code_index", "session_history"]
+            [
+                "notes", "slack", "discord_threads", "telegram_threads", "vps", "aws", "azure", "schedules",
+                "dev_servers", "code_index", "session_history"
+            ]
         );
     }
 

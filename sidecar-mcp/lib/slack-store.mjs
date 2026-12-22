@@ -9,6 +9,9 @@
 // rows explicitly instead of relying on ON DELETE CASCADE. Sessions (runs)
 // linked to a thread (`slack_thread_runs`, migration 0043) come back as
 // `linked_runs`, the run ids that still exist, comma-separated in link order.
+// Each thread has a `source` (`slack`, `discord`, `telegram`; migration 0065): a
+// caller passes `sources`, the ones switched on, and rows of the others are
+// neither returned nor changed (an id of such a row is "not found").
 
 import { existsSync, rmSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
@@ -18,7 +21,7 @@ const TITLE_MAX = 200;
 const THREAD_COLS = `t.id, t.title, t.title_custom, t.project_id, t.position, t.created_at, t.updated_at,
   t.workspace_domain, t.team_id, t.workspace, t.channel_id, t.channel, t.thread_ts, t.thread_url,
   t.fetch_status, t.fetch_error_code, t.fetch_error, t.fetched_at, t.reply_count, t.last_reply_ts,
-  t.warnings, t.legacy, t.legacy_content,
+  t.warnings, t.legacy, t.legacy_content, t.source, t.translate,
   (SELECT COUNT(*) FROM slack_files f WHERE f.thread_id = t.id) AS file_count,
   (SELECT group_concat(run_id, ', ') FROM (SELECT l.run_id FROM slack_thread_runs l
     JOIN runs r ON r.id = l.run_id WHERE l.thread_id = t.id AND r.deleted_at IS NULL
@@ -44,6 +47,20 @@ function scopeFilter(scope) {
   return scope !== 'all' && projectId ? { sql: 't.project_id = ?', params: [projectId] } : { sql: '1 = 1', params: [] };
 }
 
+/** WHERE fragment + params keeping rows of `sources` (an array); `undefined` = every source. */
+function sourceFilter(sources) {
+  if (sources === undefined) return { sql: '1 = 1', params: [] };
+  const list = [...sources].map(String);
+  if (!list.length) return { sql: '0 = 1', params: [] };
+  return { sql: `t.source IN (${list.map(() => '?').join(', ')})`, params: list };
+}
+
+/** Whether thread `id` exists and is of one of `sources`. */
+function visible(id, sources, d = db()) {
+  const s = sourceFilter(sources);
+  return !!d.prepare(`SELECT 1 FROM slack_threads t WHERE t.id = ? AND ${s.sql}`).get(id, ...s.params);
+}
+
 function decorate(row) {
   return row && { ...row, warnings: parseJson(row.warnings, []) };
 }
@@ -56,11 +73,12 @@ function threadDir(id) {
   return target.startsWith(base + sep) ? target : null;
 }
 
-export function listThreads({ scope = 'project', limit = 50 } = {}) {
+export function listThreads({ scope = 'project', limit = 50, sources } = {}) {
   const f = scopeFilter(scope);
+  const s = sourceFilter(sources);
   return db()
-    .prepare(`SELECT ${THREAD_COLS} FROM slack_threads t WHERE ${f.sql} ${ORDER} LIMIT ?`)
-    .all(...f.params, clampLimit(limit, 50))
+    .prepare(`SELECT ${THREAD_COLS} FROM slack_threads t WHERE ${f.sql} AND ${s.sql} ${ORDER} LIMIT ?`)
+    .all(...f.params, ...s.params, clampLimit(limit, 50))
     .map(decorate);
 }
 
@@ -69,9 +87,12 @@ export function listThreads({ scope = 'project', limit = 50 } = {}) {
  * (with ABSOLUTE `path` when downloaded), and the user / channel name maps of
  * its workspace. Returns undefined for an unknown id.
  */
-export function readThread(id) {
+export function readThread(id, sources) {
   if (!id) throw new Error('slack thread id is required');
-  const thread = decorate(db().prepare(`SELECT ${THREAD_COLS} FROM slack_threads t WHERE t.id = ?`).get(id));
+  const s = sourceFilter(sources);
+  const thread = decorate(
+    db().prepare(`SELECT ${THREAD_COLS} FROM slack_threads t WHERE t.id = ? AND ${s.sql}`).get(id, ...s.params),
+  );
   if (!thread) return undefined;
   const messages = db()
     .prepare(`SELECT ${MESSAGE_COLS} FROM slack_messages WHERE thread_id = ? ORDER BY seq ASC, ts ASC`)
@@ -127,12 +148,15 @@ function nameMaps(teamId) {
  * "TRIỂN". Each hit carries up to 3 matching messages and the name maps needed
  * to render them.
  */
-export function searchThreads({ query, scope = 'project', limit = 20 } = {}) {
+export function searchThreads({ query, scope = 'project', limit = 20, sources } = {}) {
   const q = norm(String(query || '').trim());
   if (!q) throw new Error('query is required');
   const lim = clampLimit(limit, 20);
   const f = scopeFilter(scope);
-  const threads = db().prepare(`SELECT ${THREAD_COLS} FROM slack_threads t WHERE ${f.sql} ${ORDER}`).all(...f.params);
+  const s = sourceFilter(sources);
+  const threads = db()
+    .prepare(`SELECT ${THREAD_COLS} FROM slack_threads t WHERE ${f.sql} AND ${s.sql} ${ORDER}`)
+    .all(...f.params, ...s.params);
   const msgsStmt = db().prepare(`SELECT ${MESSAGE_COLS} FROM slack_messages WHERE thread_id = ? ORDER BY seq ASC, ts ASC`);
   const has = (v) => v != null && norm(String(v)).includes(q);
   const out = [];
@@ -147,11 +171,12 @@ export function searchThreads({ query, scope = 'project', limit = 20 } = {}) {
 }
 
 /** Set a custom title (1–200 chars, trimmed); title_custom = 1 keeps it on refresh / re-import. */
-export function renameThread({ id, title } = {}) {
+export function renameThread({ id, title, sources } = {}) {
   if (!id) throw new Error('slack thread id is required');
   const t = String(title ?? '').trim();
   if (!t) throw new Error('title is required');
   if ([...t].length > TITLE_MAX) throw new Error(`title must be at most ${TITLE_MAX} characters`);
+  if (!visible(id, sources)) throw new Error(`slack thread not found: ${id}`);
   const now = nowRfc3339();
   const res = db()
     .prepare('UPDATE slack_threads SET title = ?, title_custom = 1, updated_at = ? WHERE id = ?')
@@ -161,9 +186,9 @@ export function renameThread({ id, title } = {}) {
 }
 
 /** Link a thread to the current project, or detach it with scope="global". */
-export function setThreadProject({ id, scope = 'project' } = {}) {
+export function setThreadProject({ id, scope = 'project', sources } = {}) {
   if (!id) throw new Error('slack thread id is required');
-  if (!db().prepare('SELECT 1 FROM slack_threads WHERE id = ?').get(id)) {
+  if (!visible(id, sources)) {
     throw new Error(`slack thread not found: ${id}`);
   }
   const projectId = scope === 'global' ? null : requireProject();
@@ -179,16 +204,15 @@ export function setThreadProject({ id, scope = 'project' } = {}) {
  * deleted thread's <app_data>/slack-threads/<id>/ dir is removed (only for safe
  * ids). The shared avatar cache (slack-cache/) is never touched.
  */
-export function deleteThreads({ ids } = {}) {
+export function deleteThreads({ ids, sources } = {}) {
   const list = normIds(ids);
   const deleted = tx((d) => {
     const delMsgs = d.prepare('DELETE FROM slack_messages WHERE thread_id = ?');
     const delFiles = d.prepare('DELETE FROM slack_files WHERE thread_id = ?');
     const delLinks = d.prepare('DELETE FROM slack_thread_runs WHERE thread_id = ?');
     const delRow = d.prepare('DELETE FROM slack_threads WHERE id = ?');
-    const exists = d.prepare('SELECT 1 FROM slack_threads WHERE id = ?');
     return list.filter((id) => {
-      if (!exists.get(id)) return false;
+      if (!visible(id, sources, d)) return false;
       delMsgs.run(id);
       delFiles.run(id);
       delLinks.run(id);

@@ -113,6 +113,10 @@ macro_rules! register_commands {
             rename_slack_thread, reorder_slack_threads, retranslate_slack_thread, set_slack_thread_project,
             translate_slack_reply, unlink_slack_thread_run, validate_slack_channel_source,
         };
+        use crate::commands::thread_translate::{
+            get_thread_translate_defaults, retry_failed_translations, set_slack_thread_translate,
+            set_thread_translate_default,
+        };
         use crate::commands::item_links::{link_item_run, list_item_runs, list_run_items, unlink_item_run};
         use crate::commands::notes::{
             add_note, delete_note, delete_notes, list_notes, reorder_notes, set_note_fields, set_note_project,
@@ -471,6 +475,10 @@ macro_rules! register_commands {
             unlink_slack_thread_run,
             list_slack_thread_runs,
             list_run_slack_threads,
+            set_slack_thread_translate,
+            retry_failed_translations,
+            get_thread_translate_defaults,
+            set_thread_translate_default,
             link_item_run,
             unlink_item_run,
             list_item_runs,

@@ -1,6 +1,8 @@
-//! Tauri commands of the Slack thread window (SRS §10.2). Errors are
-//! `"<code>: <detail>"` strings. Every command is refused while
-//! `integrations.slack` is off (`features::require`).
+//! Tauri commands of the Threads window (SRS §10.2). Errors are
+//! `"<code>: <detail>"` strings. Commands on stored threads (list, get, rename,
+//! …) run while one of the source props is on and only see rows of enabled
+//! sources (`sources::require_shared` / `require_visible`); Slack-only commands
+//! (add by link, refresh, reply, token checks) need `integrations.slack`.
 
 use crate::commands::translate::{submit_prompt, TranslateState, TurnEvent};
 use crate::db::Db;
@@ -13,7 +15,8 @@ use crate::slack_threads::channel_info::{self, SlackChannelCheck, SlackChannelSo
 use crate::slack_threads::dm_scopes::{self, DmScopeResult};
 use crate::slack_threads::token::{self, SlackTokenStatus};
 use crate::slack_threads::translate::build_reply_prompt;
-use crate::slack_threads::{CodedError, SlackThreadsState, FEATURE, MAX_REPLY_CHARS};
+use crate::slack_threads::sources;
+use crate::slack_threads::{CodedError, SlackThreadsState, MAX_REPLY_CHARS};
 use std::time::Duration;
 use tauri::{AppHandle, State};
 
@@ -25,8 +28,27 @@ fn err(e: CodedError) -> String {
     e.to_string()
 }
 
-async fn require(state: &SlackThreadsState) -> CmdResult<()> {
-    crate::features::require(&state.ctx().db, FEATURE).await
+/// Shared gate: the enabled sources.
+async fn shared(state: &SlackThreadsState) -> CmdResult<Vec<&'static str>> {
+    sources::require_shared(&state.ctx().db).await
+}
+
+/// Shared gate + the row `id` belongs to an enabled source (else `not_found`).
+async fn shared_row(state: &SlackThreadsState, id: &str) -> CmdResult<()> {
+    let on = shared(state).await?;
+    sources::require_visible(&state.ctx().db, id, &on).await.map_err(err)
+}
+
+async fn slack_only(state: &SlackThreadsState) -> CmdResult<()> {
+    sources::require_slack(&state.ctx().db).await
+}
+
+/// Slack gate + the row `id` belongs to an enabled source: a row of a source
+/// that is off answers `not_found` here too (it cannot be refreshed, reset or
+/// probed by id).
+async fn slack_row(state: &SlackThreadsState, id: &str) -> CmdResult<()> {
+    slack_only(state).await?;
+    shared_row(state, id).await
 }
 
 /// Add a thread by link (or re-import it when it already exists).
@@ -36,7 +58,7 @@ pub async fn add_slack_thread(
     url: String,
     project_id: Option<String>,
 ) -> CmdResult<AddSlackThreadResult> {
-    require(&state).await?;
+    slack_only(&state).await?;
     state
         .add_thread(&url, project_id.as_deref(), None, false)
         .await
@@ -49,10 +71,11 @@ pub async fn list_slack_threads(
     project_id: Option<String>,
     query: Option<String>,
 ) -> CmdResult<Vec<SlackThreadSummary>> {
-    require(&state).await?;
-    store::list(&state.ctx().db, project_id.as_deref(), query.as_deref())
+    let on = shared(&state).await?;
+    let rows = store::list(&state.ctx().db, project_id.as_deref(), query.as_deref())
         .await
-        .map_err(err)
+        .map_err(err)?;
+    Ok(sources::keep_enabled(rows, &on))
 }
 
 #[tauri::command]
@@ -60,7 +83,7 @@ pub async fn get_slack_thread(
     state: State<'_, SlackThreadsState>,
     id: String,
 ) -> CmdResult<SlackThreadView> {
-    require(&state).await?;
+    shared_row(&state, &id).await?;
     let ctx = state.ctx();
     store::get_view(&ctx.db, &ctx.app_data, &id)
         .await
@@ -72,8 +95,9 @@ pub async fn get_slack_thread(
 /// this is the one way to open one; an executable is refused (`risky_file`).
 #[tauri::command]
 pub async fn open_slack_file(state: State<'_, SlackThreadsState>, id: String) -> CmdResult<()> {
-    require(&state).await?;
+    let on = shared(&state).await?;
     let ctx = state.ctx();
+    sources::require_visible_file(&ctx.db, &id, &on).await.map_err(err)?;
     let file = store::file_by_id(&ctx.db, &ctx.app_data, &id)
         .await
         .map_err(|e| err(store::internal(e)))?
@@ -88,7 +112,7 @@ pub async fn refresh_slack_thread(
     state: State<'_, SlackThreadsState>,
     id: String,
 ) -> CmdResult<SlackThreadSummary> {
-    require(&state).await?;
+    slack_row(&state, &id).await?;
     state.refresh(&id).await.map_err(err)
 }
 
@@ -98,7 +122,7 @@ pub async fn retranslate_slack_thread(
     state: State<'_, SlackThreadsState>,
     id: String,
 ) -> CmdResult<SlackThreadSummary> {
-    require(&state).await?;
+    slack_row(&state, &id).await?;
     state.retranslate(&id).await.map_err(err)
 }
 
@@ -107,7 +131,7 @@ pub async fn mark_slack_thread_seen(
     state: State<'_, SlackThreadsState>,
     id: String,
 ) -> CmdResult<()> {
-    require(&state).await?;
+    shared_row(&state, &id).await?;
     store::mark_seen(&state.ctx().db, &id).await.map_err(err)?;
     state.ctx().emit_changed(&id, "updated");
     Ok(())
@@ -119,7 +143,7 @@ pub async fn rename_slack_thread(
     id: String,
     title: String,
 ) -> CmdResult<SlackThreadSummary> {
-    require(&state).await?;
+    shared_row(&state, &id).await?;
     let s = store::rename(&state.ctx().db, &id, &title)
         .await
         .map_err(err)?;
@@ -133,7 +157,7 @@ pub async fn set_slack_thread_project(
     id: String,
     project_id: Option<String>,
 ) -> CmdResult<()> {
-    require(&state).await?;
+    shared_row(&state, &id).await?;
     store::set_project(&state.ctx().db, &id, project_id.as_deref())
         .await
         .map_err(err)?;
@@ -146,7 +170,8 @@ pub async fn reorder_slack_threads(
     state: State<'_, SlackThreadsState>,
     ids: Vec<String>,
 ) -> CmdResult<()> {
-    require(&state).await?;
+    let on = shared(&state).await?;
+    let ids = sources::visible_ids(&state.ctx().db, &ids, &on).await.map_err(err)?;
     store::reorder(&state.ctx().db, &ids).await.map_err(err)?;
     for id in &ids {
         state.ctx().emit_changed(id, "updated");
@@ -160,7 +185,8 @@ pub async fn delete_slack_threads(
     state: State<'_, SlackThreadsState>,
     ids: Vec<String>,
 ) -> CmdResult<()> {
-    require(&state).await?;
+    let on = shared(&state).await?;
+    let ids = sources::visible_ids(&state.ctx().db, &ids, &on).await.map_err(err)?;
     state.delete(&ids).await.map_err(err)
 }
 
@@ -173,7 +199,7 @@ pub async fn translate_slack_reply(
     state: State<'_, TranslateState>,
     text: String,
 ) -> CmdResult<String> {
-    crate::features::require(db.inner(), FEATURE).await?;
+    sources::require_slack(db.inner()).await?;
     let text = text.trim();
     if text.is_empty() {
         return Err(err(CodedError::new("empty_reply", "reply text is empty")));
@@ -217,7 +243,7 @@ pub async fn post_slack_thread_reply(
     id: String,
     text: String,
 ) -> CmdResult<SlackThreadSummary> {
-    require(&state).await?;
+    slack_row(&state, &id).await?;
     state.post_reply(&id, &text).await.map_err(err)
 }
 
@@ -226,7 +252,7 @@ pub async fn post_slack_thread_reply(
 pub async fn get_slack_token_status(
     state: State<'_, SlackThreadsState>,
 ) -> CmdResult<SlackTokenStatus> {
-    require(&state).await?;
+    slack_only(&state).await?;
     let ctx = state.ctx();
     token::token_status(&ctx.db, &ctx.lookup)
         .await
@@ -238,7 +264,7 @@ pub async fn get_slack_token_status(
 /// (it only goes to Slack).
 #[tauri::command]
 pub async fn check_slack_dm_scopes(state: State<'_, SlackThreadsState>) -> CmdResult<Vec<DmScopeResult>> {
-    require(&state).await?;
+    slack_only(&state).await?;
     let ctx = state.ctx();
     dm_scopes::check_all(&ctx.db, &ctx.lookup, &ctx.http, &ctx.token_http, &ctx.auth_cache, dm_scopes::CHECK_TIMEOUT)
         .await
@@ -252,7 +278,7 @@ pub async fn check_slack_dm_scopes(state: State<'_, SlackThreadsState>) -> CmdRe
 pub async fn list_slack_channel_sources(
     state: State<'_, SlackThreadsState>,
 ) -> CmdResult<Vec<SlackChannelSource>> {
-    require(&state).await?;
+    slack_only(&state).await?;
     let ctx = state.ctx();
     channel_info::list(&ctx.db, &ctx.lookup, &ctx.auth_cache)
         .await
@@ -266,7 +292,7 @@ pub async fn validate_slack_channel_source(
     state: State<'_, SlackThreadsState>,
     id: String,
 ) -> CmdResult<SlackChannelCheck> {
-    require(&state).await?;
+    slack_only(&state).await?;
     let ctx = state.ctx();
     channel_info::validate(&ctx.db, &ctx.lookup, &ctx.http, &ctx.token_http, &ctx.auth_cache, &id, dm_scopes::CHECK_TIMEOUT)
         .await
@@ -282,7 +308,7 @@ pub async fn link_slack_thread_run(
     run_id: String,
     source: String,
 ) -> CmdResult<LinkRunResult> {
-    require(&state).await?;
+    shared_row(&state, &thread_id).await?;
     let r = run_links::link(&state.ctx().db, &thread_id, &run_id, &source)
         .await
         .map_err(err)?;
@@ -298,7 +324,7 @@ pub async fn unlink_slack_thread_run(
     thread_id: String,
     run_id: String,
 ) -> CmdResult<()> {
-    require(&state).await?;
+    shared_row(&state, &thread_id).await?;
     if run_links::unlink(&state.ctx().db, &thread_id, &run_id)
         .await
         .map_err(err)?
@@ -314,7 +340,7 @@ pub async fn list_slack_thread_runs(
     state: State<'_, SlackThreadsState>,
     thread_id: String,
 ) -> CmdResult<Vec<SlackThreadRunLink>> {
-    require(&state).await?;
+    shared_row(&state, &thread_id).await?;
     run_links::runs_of_thread(&state.ctx().db, &thread_id)
         .await
         .map_err(err)
@@ -326,8 +352,9 @@ pub async fn list_run_slack_threads(
     state: State<'_, SlackThreadsState>,
     run_id: String,
 ) -> CmdResult<Vec<SlackThreadSummary>> {
-    require(&state).await?;
-    run_links::threads_of_run(&state.ctx().db, &run_id)
+    let on = shared(&state).await?;
+    let rows = run_links::threads_of_run(&state.ctx().db, &run_id)
         .await
-        .map_err(err)
+        .map_err(err)?;
+    Ok(sources::keep_enabled(rows, &on))
 }

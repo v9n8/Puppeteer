@@ -35,7 +35,7 @@ import { sessionTools } from './lib/session-tools.mjs';
 import { mcpProposeTools } from './lib/mcp-propose.mjs';
 import { devServerTools } from './lib/dev-servers.mjs';
 import { codeIndexTools } from './lib/code-index.mjs';
-import { disabledGroups, dropGroups, keepEnabled } from './lib/feature-groups.mjs';
+import { disabledGroups, dropGroups, keepEnabled, sourcesOn } from './lib/feature-groups.mjs';
 import { liveGate, readFeatureRows, refusal } from './lib/feature-live.mjs';
 import { scanSkillWrites } from './lib/skill-scan.mjs';
 import { proposeSkillWrites } from './lib/skill-proposals.mjs';
@@ -179,7 +179,7 @@ const tools = {
   // ---- Slack threads ---------------------------------------------------------
   // Own tables (migration 0041), fetched from Slack and translated by the app;
   // read-mostly tools (see lib/slack-thread-tools.mjs).
-  ...slackThreadTools({ snippetAround }),
+  ...slackThreadTools({ snippetAround, sourcesOn: () => sourcesOn(new Set([...DISABLED_GROUPS, ...liveDisabled()])) }),
 
   // ---- Schedules -------------------------------------------------------------
   // Proposals only (migration 0007): created off, the user switches them on in the app.

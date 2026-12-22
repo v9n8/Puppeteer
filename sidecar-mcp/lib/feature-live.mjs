@@ -7,11 +7,14 @@
 
 import { hidden } from './feature-groups.mjs';
 
-// Mirror of PUPPETEER_TOOL_GROUPS in src-tauri/src/commands/mcp.rs
-// (test-feature-live.mjs asserts they are equal).
+// Mirror of PUPPETEER_TOOL_GROUPS in src-tauri/src/commands/mcp_tool_groups.rs
+// (test-feature-live.mjs asserts they are equal). `discord` / `telegram` are opt-in:
+// with no row they stay as the start state set them.
 export const GROUP_FEATURES = {
   notes: 'productivity.notes',
   slack: 'integrations.slack',
+  discord_threads: 'integrations.discord',
+  telegram_threads: 'integrations.telegram',
   vps: 'infra_access.vps',
   aws: 'infra_access.aws',
   azure: 'infra_access.azure',

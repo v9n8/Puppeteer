@@ -51,7 +51,7 @@ check(
   toolGroup('session_flag_set') === null && toolGroup('session_archive') === null && toolGroup('skills_list') === null,
   'toolGroup: core tools (session flag / archive included) have no group',
 );
-const reg = dropGroups({ slack_threads_read: 1, notes_list: 2, git_status: 3 }, disabledGroups('slack,bogus'));
+const reg = dropGroups({ slack_threads_read: 1, notes_list: 2, git_status: 3 }, disabledGroups('slack,discord_threads,telegram_threads,bogus'));
 check(Object.keys(reg).join() === 'notes_list,git_status', 'dropGroups: removes only the disabled groups');
 check(
   !hidden('cloud_accounts_list', disabledGroups('aws')) && hidden('cloud_accounts_list', disabledGroups('azure,aws')),
@@ -131,7 +131,7 @@ check(db.prepare('SELECT COUNT(*) AS n FROM notes').get().n === 0, 'notes off: n
 check(/^# proj\n/.test(info?.result?.content?.[0]?.text ?? ''), 'notes off: project_info still works');
 
 // Everything a switch can hide is off: only core tools stay.
-[listed, add] = await rpc('notes,slack,vps,schedules,dev_servers,code_index,session_history', [
+[listed, add] = await rpc('notes,slack,discord_threads,telegram_threads,vps,schedules,dev_servers,code_index,session_history', [
   ['tools/list', {}],
   ['tools/call', { name: 'vps_list', arguments: {} }],
 ]);

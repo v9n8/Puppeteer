@@ -198,6 +198,29 @@ function toggleShowOriginal() {
   }
 }
 
+// Translate switch / retry: toasts like a refresh; the job's progress shows in the pane.
+async function setTranslate(on: boolean) {
+  const id = store.selectedId
+  if (!id) return
+  try {
+    await store.setTranslate(id, on)
+  } catch (e) {
+    const { code, detail } = errorCode(e)
+    toast.error(errorText(code, detail))
+  }
+}
+
+async function retryFailed() {
+  const id = store.selectedId
+  if (!id) return
+  try {
+    await store.retryFailed(id)
+  } catch (e) {
+    const { code, detail } = errorCode(e)
+    toast.error(errorText(code, detail))
+  }
+}
+
 const refreshing = ref(false)
 async function refreshThread(retranslate = false) {
   const id = store.selectedId
@@ -509,6 +532,8 @@ onBeforeUnmount(() => {
         @toggle-original="toggleShowOriginal"
         @refresh="refreshThread()"
         @retranslate="refreshThread(true)"
+        @set-translate="setTranslate"
+        @retry-failed="retryFailed"
         @open-in-slack="openInSlack"
         @open-mcp="openMcp"
         @open-run="openRun"

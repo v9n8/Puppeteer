@@ -5,14 +5,17 @@
 // controls, then the icon-only thread actions (label in tooltip + aria-label) —
 // whole-thread "Show original" toggle (primary while on), Refresh (spinner +
 // disabled while a job runs), Open in Slack and the ⋯ menu (New session from
-// this thread — disabled without a project · Copy ID · Re-translate — disabled
-// while a job runs · Delete). The host confirms deletes and shows the toasts.
+// this thread — disabled without a project · Copy ID · Translate this thread
+// (checkable) · Retry failed translations — only with a failed message ·
+// Re-translate — disabled while a job runs · Delete). With translation off the
+// thread shows its originals: Show original and Re-translate go and the meta
+// line says so. The host confirms deletes and shows the toasts.
 //
 // Narrow pane: the title gives way first (down to 6rem), then the project name
 // truncates.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ExternalLink, Languages, PencilLine, RefreshCcw, RefreshCw } from 'lucide-vue-next'
+import { Check, ExternalLink, Languages, PencilLine, RefreshCcw, RefreshCw, RotateCcw } from 'lucide-vue-next'
 import { Button, DropdownItem } from '@/components/ui'
 import InlineRenameInput from '@/components/InlineRenameInput.vue'
 import ProjectSelect from '@/components/ProjectSelect.vue'
@@ -31,6 +34,8 @@ const props = defineProps<{
   refreshing: boolean
   /** Copy ID just fired: its icon becomes a tick. */
   copiedId: boolean
+  /** Translation is on and a message failed (lib/threadTranslate `canRetryFailed`). */
+  canRetryFailed: boolean
 }>()
 
 const emit = defineEmits<{
@@ -40,6 +45,8 @@ const emit = defineEmits<{
   toggleOriginal: []
   refresh: []
   retranslate: []
+  setTranslate: [on: boolean]
+  retryFailed: []
   openInSlack: []
   setProject: [projectId: string | null]
   openRun: [link: SessionLink]
@@ -97,7 +104,10 @@ const metaTitle = computed(() =>
           </span>
         </template>
       </div>
-      <p v-if="meta" class="mt-0.5 truncate text-xs text-muted-foreground" :title="metaTitle">{{ meta }}</p>
+      <p v-if="meta || !thread.translate" class="mt-0.5 truncate text-xs text-muted-foreground" :title="metaTitle">
+        {{ meta }}
+        <template v-if="!thread.translate">{{ meta ? ' · ' : '' }}{{ t('slackThread.translate.off') }}</template>
+      </p>
     </div>
 
     <div class="flex min-w-0 items-center gap-1.5">
@@ -120,6 +130,7 @@ const metaTitle = computed(() =>
       />
       <div class="mx-0.5 h-4 w-px shrink-0 bg-border" aria-hidden="true" />
       <Button
+        v-if="thread.translate"
         :variant="showOriginal ? 'primary' : 'outline'"
         size="icon"
         class="shrink-0"
@@ -162,6 +173,19 @@ const metaTitle = computed(() =>
         @delete="emit('delete')"
       >
         <DropdownItem
+          role="menuitemcheckbox"
+          :aria-checked="thread.translate"
+          @click="emit('setTranslate', !thread.translate)"
+        >
+          <Check class="h-3.5 w-3.5 shrink-0 text-primary" :class="{ invisible: !thread.translate }" />
+          {{ t('slackThread.translate.toggle') }}
+        </DropdownItem>
+        <DropdownItem v-if="canRetryFailed" :disabled="busy" @click="emit('retryFailed')">
+          <RotateCcw class="h-3.5 w-3.5" />
+          {{ t('slackThread.translate.retryFailed') }}
+        </DropdownItem>
+        <DropdownItem
+          v-if="thread.translate"
           :disabled="busy"
           :title="t('slackThread.header.retranslateHint')"
           @click="emit('retranslate')"

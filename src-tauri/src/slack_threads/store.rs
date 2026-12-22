@@ -51,6 +51,10 @@ pub struct SlackThreadSummary {
     pub preview: String,
     /// Linked sessions whose run still exists.
     pub linked_run_count: i64,
+    /// Where the thread comes from (`slack`, `telegram`, `discord`).
+    pub source: String,
+    /// Messages are translated (off: the originals are shown).
+    pub translate: bool,
 }
 
 #[derive(Debug, Serialize, Clone, PartialEq)]
@@ -199,16 +203,15 @@ fn now() -> String {
     chrono::Utc::now().to_rfc3339()
 }
 
-/// Record the Slack user behind a workspace token (`slack_identities`).
-/// No-op for tokens without a user (bot tokens).
+/// Record the Slack user behind a workspace token (`slack_identities`, one row
+/// per team + user). No-op for tokens without a user (bot tokens).
 pub async fn upsert_identity(db: &Db, auth: &super::api::AuthInfo) -> Result<(), sqlx::Error> {
     if auth.team_id.is_empty() || auth.user_id.is_empty() {
         return Ok(());
     }
     sqlx::query(
         "INSERT INTO slack_identities (team_id, user_id, fetched_at) VALUES (?, ?, ?) \
-         ON CONFLICT(team_id) DO UPDATE SET user_id = excluded.user_id, \
-         fetched_at = excluded.fetched_at",
+         ON CONFLICT(team_id, user_id) DO UPDATE SET fetched_at = excluded.fetched_at",
     )
     .bind(&auth.team_id)
     .bind(&auth.user_id)
@@ -327,11 +330,12 @@ pub async fn add_or_requeue(
                     .fetch_one(db)
                     .await
                     .map_err(internal)?;
+            let translate = super::sources::translate_default(db, "slack").await;
             sqlx::query(
                 "INSERT INTO slack_threads (id, title, title_custom, project_id, position, \
                  created_at, updated_at, workspace_domain, channel_id, thread_ts, thread_url, \
-                 fetch_status, fetch_error_code, fetch_error) \
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 fetch_status, fetch_error_code, fetch_error, source, translate) \
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'slack', ?)",
             )
             .bind(&id)
             .bind(title.unwrap_or(DEFAULT_TITLE))
@@ -347,6 +351,7 @@ pub async fn add_or_requeue(
             .bind(status)
             .bind(&error_code)
             .bind(error_code.as_deref().map(super::token::missing_token_detail))
+            .bind(translate)
             .execute(db)
             .await
             .map_err(internal)?;
@@ -361,6 +366,26 @@ pub async fn add_or_requeue(
             })
         }
     }
+}
+
+/// [`set_requested_status`] `pending` for a translate-only job, except that a
+/// fetch error (any code but `translate_failed`) stays: that job does not fetch
+/// the source again. 0 = the row is gone.
+pub async fn request_translate_only(db: &Db, id: &str) -> Result<u64, sqlx::Error> {
+    Ok(sqlx::query(
+        "UPDATE slack_threads SET \
+         fetch_status = CASE WHEN fetch_status = 'error' AND COALESCE(fetch_error_code, '') \
+           <> 'translate_failed' THEN fetch_status ELSE 'pending' END, \
+         fetch_error_code = CASE WHEN fetch_status = 'error' AND COALESCE(fetch_error_code, '') \
+           <> 'translate_failed' THEN fetch_error_code END, \
+         fetch_error = CASE WHEN fetch_status = 'error' AND COALESCE(fetch_error_code, '') \
+           <> 'translate_failed' THEN fetch_error END \
+         WHERE id = ?",
+    )
+    .bind(id)
+    .execute(db)
+    .await?
+    .rows_affected())
 }
 
 /// `pending` (errors cleared) or `error/<code>`.
@@ -406,7 +431,8 @@ const SUMMARY_SQL: &str = "SELECT t.*, \
         WHERE l.thread_id = t.id AND r.deleted_at IS NULL) AS linked_run_count, \
      (SELECT COUNT(*) FROM slack_messages m WHERE m.thread_id = t.id \
         AND t.last_seen_ts IS NOT NULL AND m.ts > t.last_seen_ts) AS new_count, \
-     (SELECT COALESCE(m.text_vi, m.text_raw) FROM slack_messages m \
+     (SELECT CASE WHEN t.translate = 0 THEN m.text_raw ELSE COALESCE(m.text_vi, m.text_raw) END \
+        FROM slack_messages m \
         WHERE m.thread_id = t.id ORDER BY m.seq ASC LIMIT 1) AS parent_text \
      FROM slack_threads t";
 
@@ -494,6 +520,8 @@ fn row_to_summary(row: &SqliteRow, names: &HashMap<String, Names>) -> SlackThrea
         file_count: row.get("file_count"),
         preview,
         linked_run_count: row.get("linked_run_count"),
+        source: row.get("source"),
+        translate: row.get::<i64, _>("translate") != 0,
     }
 }
 

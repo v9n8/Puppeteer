@@ -37,12 +37,12 @@ const check = (ok, label) => {
 
 // ---- Drift against the Rust tables --------------------------------------------------
 
-const mcpRs = readFileSync(join(RUST, 'commands', 'mcp.rs'), 'utf8');
+const mcpRs = readFileSync(join(RUST, 'commands', 'mcp_tool_groups.rs'), 'utf8');
 const block = mcpRs.match(/const PUPPETEER_TOOL_GROUPS[\s\S]*?\n\];/)?.[0] ?? '';
 const rustGroups = Object.fromEntries([...block.matchAll(/\("(\w+)",\s*"([\w.]+)"\)/g)].map((m) => [m[1], m[2]]));
 check(
   Object.keys(rustGroups).length > 0 && JSON.stringify(rustGroups) === JSON.stringify(GROUP_FEATURES),
-  'drift: GROUP_FEATURES equals PUPPETEER_TOOL_GROUPS in mcp.rs',
+  'drift: GROUP_FEATURES equals PUPPETEER_TOOL_GROUPS in mcp_tool_groups.rs',
 );
 const modRs = readFileSync(join(RUST, 'features', 'mod.rs'), 'utf8');
 const lockedInRust = new Map([...modRs.matchAll(/Module \{\s*id: "(\w+)",[\s\S]*?locked: (true|false)/g)].map((m) => [m[1], m[2] === 'true']));

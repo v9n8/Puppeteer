@@ -20,5 +20,6 @@
     "openMcp": "Mở MCP server",
     "addHelp": "Thêm một MCP server có env SLACK_MCP_XOXP_TOKEN; Puppeteer đọc thread bằng token đó.",
     "addMcp": "Thêm MCP server"
-  }
+  },
+  "translateDefault": "{source}: dịch thread mới của nguồn này"
 }

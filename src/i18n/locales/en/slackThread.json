@@ -70,6 +70,8 @@
     "is_archived": "The channel is archived, so the reply cannot be posted.",
     "restricted_action": "The workspace does not allow this account to post in the channel.",
     "msg_too_long": "The message exceeds Slack's length limit.",
+    "reply_unsupported": "Replying is not supported for this source.",
+    "source_unsupported": "This source cannot be fetched yet.",
     "unknown": "Error: {detail}"
   },
   "warnings": {
@@ -168,5 +170,10 @@
     "send": "Send",
     "sent": "Reply posted to Slack",
     "sendFailed": "Could not post the reply: {error}"
+  },
+  "translate": {
+    "toggle": "Translate this thread",
+    "retryFailed": "Retry failed translations",
+    "off": "Showing the original (not translated)"
   }
 }

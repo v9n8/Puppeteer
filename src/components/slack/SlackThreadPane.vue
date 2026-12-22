@@ -37,6 +37,7 @@ import { usePageFind } from '@/composables/usePageFind'
 import { useSelectionSurface } from '@/composables/useSelectionSurface'
 import { SCREEN_SELECTION } from '@/lib/selectionScreens'
 import FindBar from '@/components/FindBar.vue'
+import { canReply, canRetryFailed, showsOriginal } from '@/lib/threadTranslate'
 
 const props = defineProps<{
   view: SlackThreadView
@@ -60,6 +61,8 @@ const emit = defineEmits<{
   toggleOriginal: []
   refresh: []
   retranslate: []
+  setTranslate: [on: boolean]
+  retryFailed: []
   openInSlack: []
   openMcp: []
   setProject: [projectId: string | null]
@@ -112,7 +115,7 @@ function toggleMessage(ts: string) {
 }
 
 function showOriginalFor(ts: string): boolean {
-  return props.showOriginal !== flipped.value.has(ts)
+  return showsOriginal(props.view.translate, props.showOriginal, flipped.value.has(ts))
 }
 
 // ── Legacy snapshot ─────────────────────────────────────────────────────────
@@ -239,7 +242,7 @@ const selectionSurface = useSelectionSurface({
 const find = usePageFind(scroller)
 const findOpen = find.open
 watch(
-  () => [props.view.id, props.view.messages, props.view.legacyContent, props.showOriginal, flipped.value],
+  () => [props.view.id, props.view.messages, props.view.legacyContent, props.view.translate, props.showOriginal, flipped.value],
   find.refresh,
 )
 </script>
@@ -253,12 +256,15 @@ watch(
       :show-original="showOriginal"
       :refreshing="refreshing || isBusy(view.fetchStatus)"
       :copied-id="copiedId"
+      :can-retry-failed="canRetryFailed(view)"
       @start-rename="emit('startRename')"
       @commit-rename="emit('commitRename', $event)"
       @cancel-rename="emit('cancelRename')"
       @toggle-original="emit('toggleOriginal')"
       @refresh="emit('refresh')"
       @retranslate="emit('retranslate')"
+      @set-translate="emit('setTranslate', $event)"
+      @retry-failed="emit('retryFailed')"
       @open-in-slack="emit('openInSlack')"
       @set-project="emit('setProject', $event)"
       @open-run="emit('openRun', $event)"
@@ -310,6 +316,7 @@ watch(
           :user="row.message.userId ? view.users[row.message.userId] ?? null : null"
           :files="filesOf(row.message.fileIds)"
           :show-original="showOriginalFor(row.message.ts)"
+          :translate-on="view.translate"
           :translating="translating"
           @toggle-original="toggleMessage(row.message.ts)"
           @open-image="lightboxId = $event"
@@ -324,7 +331,7 @@ watch(
       </template>
     </div>
 
-    <SlackReplyComposer v-if="view.threadUrl" :thread-id="view.id" />
+    <SlackReplyComposer v-if="view.threadUrl && canReply(view.source)" :thread-id="view.id" />
 
     <SlackImageLightbox
       v-if="lightboxId"

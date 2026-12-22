@@ -29,6 +29,7 @@ use crate::commands::library_items::{self, LibraryKind};
 use crate::commands::mcp::McpServer;
 use crate::commands::projects::{check_appearance, PROJECT_COLORS, PROJECT_ICONS};
 use crate::commands::settings::is_portable_setting;
+use crate::commands::settings_backup_threads::ThreadOrigin;
 use crate::commands::{mcp, rules, skills, vps_servers, worktree_scripts_backup as ws};
 use crate::db::Db;
 use crate::secrets::{self, GoogleClientCreds, McpSecrets};
@@ -553,6 +554,8 @@ struct SlackThreadEntry {
     messages: Vec<SlackMessageEntry>,
     #[serde(default)]
     files: Vec<SlackFileEntry>,
+    #[serde(flatten)]
+    origin: ThreadOrigin,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -1620,6 +1623,7 @@ async fn collect_slack(
         let name: Option<String> = row.get("project_name");
         let path: Option<String> = row.get("project_path");
         threads.push(SlackThreadEntry {
+            origin: ThreadOrigin::load(db, &id).await.map_err(err)?,
             id,
             title: row.get("title"),
             title_custom: row.get::<i64, _>("title_custom") != 0,
@@ -3023,6 +3027,7 @@ async fn import_slack_thread(
     .execute(&mut *tx)
     .await
     .map_err(err)?;
+    entry.origin.apply(&mut tx, &id).await.map_err(err)?;
     for f in &entry.files {
         let Some(file_id) = file_ids.get(f.id.as_str()) else {
             continue;
