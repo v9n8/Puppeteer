@@ -6,7 +6,7 @@
 // are built in the order their watchers used to be declared in RunView, so the
 // watchers still fire in the same order.
 import {
-  onMounted, onBeforeUnmount, onUnmounted, nextTick, provide, inject, watch, type InjectionKey,
+  onMounted, onBeforeUnmount, onUnmounted, nextTick, provide, inject, watch,
 } from 'vue'
 import { registerMenuAction } from '@/lib/appMenu'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
@@ -25,11 +25,12 @@ import { useRunComposer, type RunComposer } from './useRunComposer'
 import { useSessionLeaveGuard } from './useSessionLeaveGuard'
 import { linkedIssueNumber } from '@/lib/fetchInput'
 import { droppedViewReload } from '@/lib/liveEviction'
+import { RUN_SESSION } from './runSessionContext'
+
+export { useRunSessionOptional } from './runSessionContext'
 
 export type RunSession = RunSessionCore & RunConductor & RunLog & LiveLogFind & RunHeaderInfo & RunHistoryList & RunComposer
   & RunSubagents
-
-const RUN_SESSION: InjectionKey<RunSession> = Symbol('runSession')
 
 export function createRunSession(): RunSession {
   const core = useRunSessionCore()
@@ -103,11 +104,6 @@ export function useRunSession(): RunSession {
   const session = inject(RUN_SESSION)
   if (!session) throw new Error('useRunSession() called outside RunView')
   return session
-}
-
-/** For components that also render outside RunView (the log in the phone controller). */
-export function useRunSessionOptional(): RunSession | null {
-  return inject(RUN_SESSION, null)
 }
 
 // Mount / unmount work that spans the parts: the first load, app-wide menu and

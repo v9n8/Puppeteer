@@ -25,9 +25,10 @@ export default defineConfig(async () => ({
     vue(),
     tailwindcss(),
     VueInspector({ toggleComboKey: false }),
-    // The two pages share one Rollup graph: warn when Tauri code reaches the
-    // phone's controller.html bundle, and log its initial JS size.
-    controllerBundleGuard(),
+    // The two pages share one Rollup graph: fail the build when Tauri code or
+    // the desktop's strings reach the phone's controller.html bundle, and log
+    // its initial JS + CSS size.
+    controllerBundleGuard({ mode: 'error' }),
   ],
   resolve: {
     alias: {

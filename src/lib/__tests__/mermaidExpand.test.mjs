@@ -9,13 +9,13 @@ import assert from 'node:assert/strict'
 import { register } from 'node:module'
 import { readFileSync } from 'node:fs'
 
-// `@/i18n` pulls in Vite globs: swap it for a stub whose t() returns the key.
+// `@/i18n/core` builds a vue-i18n instance: swap it for a stub whose t() returns the key.
 // Siblings are imported without an extension (Vite style): resolve them to `.ts`.
 register(
   'data:text/javascript,' +
     encodeURIComponent(`
       export async function resolve(spec, ctx, next) {
-        if (spec === '@/i18n') {
+        if (spec === '@/i18n/core') {
           return { url: 'data:text/javascript,export const i18n = { global: { t: (k) => k } }', shortCircuit: true }
         }
         try { return await next(spec, ctx) } catch (e) {
@@ -36,6 +36,11 @@ class FakeStyle {
   removeProperty(name) {
     delete this[name.replace(/-([a-z])/g, (_, c) => c.toUpperCase())]
   }
+}
+
+/** A node, then each of its ancestors up to the root. */
+function* selfAndAncestors(node) {
+  for (let n = node; n; n = n.parentNode) yield n
 }
 
 class FakeEl {
@@ -59,9 +64,7 @@ class FakeEl {
     }
   }
   get isConnected() {
-    let n = this
-    while (n.parentNode) n = n.parentNode
-    return n === document.documentElement
+    return [...selfAndAncestors(this)].at(-1) === document.documentElement
   }
   setAttribute(k, v) { this.attrs[k] = String(v) }
   getAttribute(k) { return this.attrs[k] ?? null }
@@ -91,18 +94,19 @@ class FakeEl {
       const [tag, ...classes] = simple.split('.')
       return (!tag || el.tagName === tag.toUpperCase()) && classes.every((c) => el.classList.contains(c))
     }
-    let el = this
+    const up = selfAndAncestors(this)
+    let el = up.next().value
     let i = parts.length - 1
     if (!one(el, parts[i--])) return false
     while (i >= 0) {
       const child = parts[i] === '>'
       if (child) i--
       const want = parts[i--]
-      el = el.parentNode
+      el = up.next().value
       if (child) {
         if (!el || !one(el, want)) return false
       } else {
-        while (el && !one(el, want)) el = el.parentNode
+        while (el && !one(el, want)) el = up.next().value
         if (!el) return false
       }
     }
@@ -111,7 +115,7 @@ class FakeEl {
   querySelectorAll(sel) { return this.descendants().filter((d) => d.matches(sel)) }
   querySelector(sel) { return this.querySelectorAll(sel)[0] ?? null }
   closest(sel) {
-    for (let n = this; n; n = n.parentNode) if (n.matches?.(sel)) return n
+    for (const n of selfAndAncestors(this)) if (n.matches?.(sel)) return n
     return null
   }
   cloneNode(deep) {
@@ -131,7 +135,8 @@ class FakeEl {
   // Always bubbles, enough for click / wheel / keydown here.
   dispatchEvent(e) {
     e.target ??= this
-    for (let n = this; n && !e.stopped; n = n.parentNode) {
+    for (const n of selfAndAncestors(this)) {
+      if (e.stopped) break
       for (const fn of [...(n.listeners?.[e.type] ?? [])]) fn(e)
     }
     return !e.defaultPrevented

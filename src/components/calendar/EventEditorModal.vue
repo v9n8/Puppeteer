@@ -8,7 +8,8 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Plus, X, Video, CalendarClock } from 'lucide-vue-next'
-import { Modal, Button, InfoTip, Input, Textarea, Badge, AppSelect, DatePicker } from '@/components/ui'
+import { Modal, Button, InfoTip, Input, Textarea, Badge, AppSelect } from '@/components/ui'
+import DatePicker from '@/components/ui/DatePicker.vue'
 import {
   useGoogleCalendarStore,
   isAuthError,

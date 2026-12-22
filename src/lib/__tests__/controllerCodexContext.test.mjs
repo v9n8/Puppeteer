@@ -9,7 +9,7 @@ import { register } from 'node:module'
 
 const src = new URL('../../', import.meta.url).href
 register('data:text/javascript,' + encodeURIComponent(`
-  const stubs = { '@/i18n': 'export const i18n = { global: { t: (key) => key } }' }
+  const stubs = { '@/i18n/core': 'export const i18n = { global: { t: (key) => key } }' }
   export async function resolve(spec, ctx, next) {
     if (stubs[spec]) return { url: 'data:text/javascript,' + encodeURIComponent(stubs[spec]), shortCircuit: true }
     if (spec.startsWith('@/')) spec = ${JSON.stringify(src)} + spec.slice(2)

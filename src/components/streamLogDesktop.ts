@@ -1,0 +1,26 @@
+// The parts of the run log that only the desktop app can show: they read run
+// files, Tauri events or desktop stores. StreamLog and its children also render
+// in the phone controller (a plain web page without Tauri or Pinia), so they
+// take these parts from the app instead of importing them: src/main.ts provides
+// them (streamLogDesktopParts.ts), the controller provides nothing.
+import { inject, type Component, type InjectionKey } from 'vue'
+
+export interface StreamLogDesktop {
+  /** Right-click menu on file links (props `projectPath`, `target`). */
+  FileLinkMenu: Component
+  /** Live output of a running Bash tool (props `runId`, `toolUseId`). */
+  BashLiveOutput: Component
+  /** Worker result cards with their buttons, diff, merge, rating and edit counts. */
+  WorkerResultCards: Component
+  /** The run's log path, which tool-result images saved in the run folder sit beside. */
+  runLogPath(runId: string): Promise<string | null>
+  /** A local file as a URL the webview can load. */
+  fileSrc(path: string): string
+}
+
+export const STREAM_LOG_DESKTOP: InjectionKey<StreamLogDesktop> = Symbol('streamLogDesktop')
+
+/** The desktop parts, or null in the phone controller. */
+export function useStreamLogDesktop(): StreamLogDesktop | null {
+  return inject(STREAM_LOG_DESKTOP, null)
+}

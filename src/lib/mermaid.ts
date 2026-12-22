@@ -15,7 +15,7 @@
 
 import type { Directive } from 'vue'
 import type MarkdownIt from 'markdown-it'
-import { i18n } from '@/i18n'
+import { i18n } from '@/i18n/core'
 import { enableMermaidZoom, type ZoomOptions } from './mermaidZoom'
 import { openMermaidExpand } from './mermaidExpand'
 

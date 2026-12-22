@@ -11,7 +11,7 @@
  * so nothing is duplicated (FR-012/AC-15).
  */
 import { reactive } from 'vue'
-import { i18n } from '@/i18n'
+import { i18n } from '@/i18n/core'
 import {
   createCodexContext, foldCodexContext, isCodexContext, mergeCodexHistory, reconcileCodexContext,
   resolveCodexReading, type CodexContext,

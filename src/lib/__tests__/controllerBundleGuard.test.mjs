@@ -2,6 +2,8 @@
 // Run: node --test src/lib/__tests__/controllerBundleGuard.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import {
   checkControllerBundle,
   controllerBundleGuard,
@@ -11,7 +13,7 @@ import {
 const POSIX = '/repo'
 const WIN = 'C:\\repo'
 
-function chunk(fileName, moduleIds, { entry = null, imports = [], dynamicImports = [], size = 100 } = {}) {
+function chunk(fileName, moduleIds, { entry = null, imports = [], dynamicImports = [], size = 100, css = [] } = {}) {
   return {
     type: 'chunk',
     fileName,
@@ -21,7 +23,12 @@ function chunk(fileName, moduleIds, { entry = null, imports = [], dynamicImports
     dynamicImports,
     modules: Object.fromEntries(moduleIds.map((id) => [id, {}])),
     code: 'x'.repeat(size),
+    viteMetadata: { importedCss: new Set(css), importedAssets: new Set() },
   }
+}
+
+function cssAsset(fileName, size) {
+  return { type: 'asset', fileName, source: 'y'.repeat(size) }
 }
 
 function bundle(...chunks) {
@@ -83,8 +90,23 @@ test('src/lib/tauri.ts is caught', () => {
   assert.equal(checkControllerBundle(leakBundle(`${POSIX}/src/lib/tauri.ts`)).violations.length, 1)
 })
 
+test('the desktop i18n entry (every namespace) is caught, POSIX and Windows ids', () => {
+  const posix = checkControllerBundle(leakBundle(`${POSIX}/src/i18n/index.ts`)).violations
+  assert.equal(posix.length, 1)
+  assert.equal(posix[0].why, 'desktop i18n (every namespace)')
+  assert.equal(checkControllerBundle(leakBundle(`${WIN}\\src\\i18n\\index.ts`, 'c:\\repo')).violations.length, 1)
+})
+
 test('look-alike paths are not caught', () => {
-  for (const id of [`${POSIX}/src/lib/tauriEvents.ts`, `${POSIX}/src/lib/ipcHelpers.ts`, `${POSIX}/node_modules/tauri-apps-like/index.js`]) {
+  const ids = [
+    `${POSIX}/src/lib/tauriEvents.ts`,
+    `${POSIX}/src/lib/ipcHelpers.ts`,
+    `${POSIX}/node_modules/tauri-apps-like/index.js`,
+    // The controller's own i18n and the shared instance stay allowed.
+    `${POSIX}/src/i18n/core.ts`,
+    `${POSIX}/src/i18n/controller.ts`,
+  ]
+  for (const id of ids) {
     assert.deepEqual(checkControllerBundle(leakBundle(id)).violations, [], id)
   }
 })
@@ -143,6 +165,31 @@ test('error mode fails the build on a violation', () => {
   assert.equal(ctx.calls.error.length, 1)
   assert.equal(ctx.calls.warn.length, 0)
   assert.match(ctx.calls.error[0], /@tauri-apps\/api\/core\.js/)
+})
+
+test('the size line adds the CSS the initial chunks link, not lazy or desktop CSS', () => {
+  const b = bundle(
+    chunk('controller.js', [`${POSIX}/src/controller/main.ts`], {
+      entry: `${POSIX}/controller.html`, imports: ['vue.js'], dynamicImports: ['lazy.js'], css: ['controller.css'],
+    }),
+    chunk('vue.js', [`${POSIX}/node_modules/vue/index.js`], { css: ['shared.css'] }),
+    chunk('lazy.js', [`${POSIX}/src/controller/Lazy.vue`], { css: ['lazy.css'] }),
+    chunk('main.js', [`${POSIX}/src/main.ts`], { entry: `${POSIX}/index.html`, css: ['app.css'] }),
+    cssAsset('controller.css', 1024),
+    cssAsset('shared.css', 1024),
+    cssAsset('lazy.css', 4096),
+    cssAsset('app.css', 8192),
+  )
+  assert.deepEqual(checkControllerBundle(b).initialCss.map((a) => a.fileName).sort(), ['controller.css', 'shared.css'])
+  const ctx = fakeContext()
+  controllerBundleGuard({ mode: 'error' }).generateBundle.call(ctx, {}, b)
+  assert.deepEqual(ctx.calls.error, [])
+  assert.match(ctx.calls.info[0], /in 2 chunk\(s\), CSS 2\.0 KiB \(gzip [\d.]+ KiB\) in 2 file\(s\)$/)
+})
+
+test('vite.config wires the guard in error mode', () => {
+  const config = readFileSync(fileURLToPath(new URL('../../../vite.config.ts', import.meta.url)), 'utf8')
+  assert.match(config, /controllerBundleGuard\(\{ mode: 'error' \}\)/)
 })
 
 test('a clean bundle prints only the size line', () => {

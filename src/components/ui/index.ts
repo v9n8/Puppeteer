@@ -1,8 +1,8 @@
 // Shared UI primitives. Import from '@/components/ui' for consistent styling.
+// DatePicker / DateRangePicker are imported by file: they read the week-start
+// setting from a desktop store, and the phone controller imports this barrel.
 export { default as Button } from './Button.vue'
 export { default as Input } from './Input.vue'
-export { default as DatePicker } from './DatePicker.vue'
-export { default as DateRangePicker } from './DateRangePicker.vue'
 export { default as TimePicker } from './TimePicker.vue'
 export { default as Textarea } from './Textarea.vue'
 export { default as Badge } from './Badge.vue'

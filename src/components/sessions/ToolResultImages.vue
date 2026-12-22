@@ -7,20 +7,18 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ImageOff, Monitor } from 'lucide-vue-next'
-import { convertFileSrc } from '@tauri-apps/api/core'
 import type { ToolResultImage } from '@/lib/toolResultImages'
 import { imageDataUrl } from '@/lib/promptImages'
-import { assetPath, cachedLogPath, canShowLocalFiles } from '@/lib/runAssets'
-import { useRunsStore } from '@/stores/runs'
+import { assetPath, canShowLocalFiles } from '@/lib/runAssets'
+import { useStreamLogDesktop } from '@/components/streamLogDesktop'
 
 const props = defineProps<{ images: ToolResultImage[]; runId?: string | null }>()
 
 const { t } = useI18n()
 
-// Only the desktop webview has a store and local files; the phone mounts the
-// log without either.
-const local = canShowLocalFiles()
-const runsStore = local ? useRunsStore() : null
+// Only the desktop webview has a store and local files (streamLogDesktop.ts);
+// the phone mounts the log without either.
+const desktop = canShowLocalFiles() ? useStreamLogDesktop() : null
 
 /** The run's log path; `undefined` while it is being looked up. */
 const logPath = ref<string | null | undefined>(undefined)
@@ -32,14 +30,14 @@ watch(
   () => props.runId,
   async (id) => {
     broken.value = []
-    if (!id || !runsStore || !props.images.some((img) => img.path)) {
+    if (!id || !desktop || !props.images.some((img) => img.path)) {
       logPath.value = null
       return
     }
     logPath.value = undefined
     let path: string | null = null
     try {
-      path = await cachedLogPath(id, runsStore.getRunLogPath)
+      path = await desktop.runLogPath(id)
     } catch (e) {
       console.warn('[tool-result-images] log path lookup failed', id, e)
     }
@@ -53,10 +51,10 @@ type Tile = { kind: 'image'; src: string } | { kind: 'pending' } | { kind: 'comp
 function tile(img: ToolResultImage, i: number): Tile {
   if (broken.value.includes(i)) return { kind: 'missing' }
   if (img.data) return { kind: 'image', src: imageDataUrl({ media_type: img.media_type, data: img.data }) }
-  if (!local || !props.runId) return { kind: 'computer' }
+  if (!desktop || !props.runId) return { kind: 'computer' }
   if (logPath.value === undefined) return { kind: 'pending' }
   const abs = logPath.value && img.path ? assetPath(logPath.value, props.runId, img.path) : null
-  return abs ? { kind: 'image', src: convertFileSrc(abs) } : { kind: 'missing' }
+  return abs ? { kind: 'image', src: desktop.fileSrc(abs) } : { kind: 'missing' }
 }
 
 const tiles = computed(() => props.images.map(tile))

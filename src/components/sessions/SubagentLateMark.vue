@@ -17,7 +17,7 @@ import type { StreamEntry } from '@/lib/streamEvents'
 import { latestSubagentTool, subagentStepCount } from '@/lib/subagentGroups'
 import { taskDoing } from '@/lib/taskActivity'
 import { formatActivityDuration } from '@/lib/turnActivity'
-import { useRunSessionOptional } from './useRunSession'
+import { useRunSessionOptional } from './runSessionContext'
 
 const props = defineProps<{
   entries: readonly StreamEntry[]

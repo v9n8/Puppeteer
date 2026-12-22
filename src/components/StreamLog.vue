@@ -29,7 +29,6 @@ import LocalCommandMark from './sessions/LocalCommandMark.vue'
 import PromptImages from './sessions/PromptImages.vue'
 import ToolResultImages from './sessions/ToolResultImages.vue'
 import TaskToolCard from './sessions/TaskToolCard.vue'
-import BashLiveOutput from './sessions/BashLiveOutput.vue'
 import { isTaskCardTool } from '@/lib/taskToolCard'
 import { isTodoTool, todoItems, todoStats } from '@/lib/todoWriteCard'
 import { CollapsibleMessage } from '@/components/ui'
@@ -51,9 +50,10 @@ import { sentBubbleView, type QuoteCard, type QuoteSetView, type RunQuote } from
 import { bubbleBlocks } from '@/lib/userBubbleBlocks'
 import { QUOTE_BLOCK_ATTR, QUOTE_PROMPT_ATTR, QUOTE_SRC_ATTR, type QuoteAnchor } from '@/lib/quoteAnchor'
 import { codePathCandidate, findPlainPaths, hrefFileRef, linkPlainPaths, parseLineRef, splitLineRef, type PathChecker } from '@/lib/fileLinks'
-import FileLinkMenu from './FileLinkMenu.vue'
+import { useStreamLogDesktop } from './streamLogDesktop'
 
 const { t, locale } = useI18n()
+const desktop = useStreamLogDesktop()
 
 const props = defineProps<{
   entries: StreamEntry[]
@@ -1173,7 +1173,7 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
 
       <LocalCommandMark v-else-if="entry.kind === 'command'" :name="entry.name" :args="entry.args" :stdout="entry.stdout" :stdout-more="entry.stdoutMore" />
 
-      <WorkerResultCards v-else-if="entry.kind === 'worker_results'" :workers="entry.workers" :nudge="entry.nudge" />
+      <component :is="desktop?.WorkerResultCards ?? WorkerResultCards" v-else-if="entry.kind === 'worker_results'" :workers="entry.workers" :nudge="entry.nudge" />
       <TurnCutMark v-else-if="entry.kind === 'turn_cut'" :cut="entry" />
       <AutoCompactMark v-else-if="entry.kind === 'auto_compact'" />
       <!-- Harness-injected message (skill, nudge, meta): a slim marker the user can expand. -->
@@ -1272,7 +1272,7 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
             </div>
             <pre class="text-2xs font-mono text-emerald-300/90 whitespace-pre-wrap break-words leading-relaxed"><span class="select-none text-emerald-500/60">$ </span>{{ bashInfo(entry.input).command }}</pre>
           </div>
-          <BashLiveOutput v-if="runId" :run-id="runId" :tool-use-id="entry.id" />
+          <component :is="desktop.BashLiveOutput" v-if="runId && desktop" :run-id="runId" :tool-use-id="entry.id" />
           <!-- Command output (stdout/stderr). -->
           <div v-if="entry.result" class="px-3 py-2 border-t border-border">
             <div class="text-2xs uppercase tracking-wider text-foreground/40 mb-1">
@@ -1787,11 +1787,12 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
       </template>
     </MessageFullscreen>
 
-    <FileLinkMenu
-      v-if="projectPath"
+    <component
+      :is="desktop.FileLinkMenu"
+      v-if="projectPath && desktop"
       :project-path="projectPath"
       :target="linkMenu"
-      @open="(path, line) => emit('open-file', path, line)"
+      @open="(path: string, line: number | null) => emit('open-file', path, line)"
       @close="linkMenu = null"
     />
   </div>

@@ -86,7 +86,7 @@ test('the file count has a singular and a plural form in en, one form in vi', ()
 
 test('a disabled Button with a reason keeps its tooltip on a wrapper: the Button itself takes no hover', () => {
   const here = dirname(fileURLToPath(import.meta.url))
-  for (const file of ['WorkerResultCards.vue', 'WorkerDiffDialog.vue']) {
+  for (const file of ['WorkerResultCardsDesktop.vue', 'WorkerDiffDialog.vue']) {
     const src = readFileSync(join(here, `../../components/conductor/${file}`), 'utf8')
     const buttons = src.match(/<Button\b[^>]*>/g) ?? []
     assert.ok(buttons.length > 0, file)
@@ -138,7 +138,7 @@ test('the card and the dialog call the two worker commands kept for them, throug
   assert.match(composable, /invoke<MergeOutcome>\('conductor_worker_merge', \{ workerId \}\)/)
   // Merging always goes through the confirm dialog first.
   assert.match(composable, /if \(!\(await confirm\(\{[\s\S]*?\}\)\)\) return/)
-  const card = read('../../components/conductor/WorkerResultCards.vue')
+  const card = read('../../components/conductor/WorkerResultCardsDesktop.vue')
   assert.match(card, /v-if="session"[\s\S]*t\('conductor\.merge\.viewDiff'\)[\s\S]*t\('conductor\.merge\.merge'\)/)
   assert.match(card, /<WorkerDiffDialog/)
 })

@@ -1,0 +1,4 @@
+/* The desktop app's stylesheet: Tailwind scanning the whole project, then the
+ * shared theme / base styles. The phone controller has its own (controller.css). */
+@import "tailwindcss";
+@import "./main.css";

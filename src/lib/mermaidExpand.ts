@@ -9,7 +9,7 @@
 // and `url(#…)` markers point at identical defs (the source's, or its own once
 // the source is gone).
 
-import { i18n } from '@/i18n'
+import { i18n } from '@/i18n/core'
 import { addKeydownNextTick } from './deferredListener'
 import { isImeKey } from './imeKey'
 import { enableMermaidZoom } from './mermaidZoom'

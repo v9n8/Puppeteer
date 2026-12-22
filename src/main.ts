@@ -4,7 +4,7 @@ import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { VueQueryPlugin } from '@tanstack/vue-query'
 import router from './router'
 import { i18n, setLocale } from './i18n'
-import './assets/main.css'
+import './assets/app.css'
 import App from './App.vue'
 import { installHomeEndKeys } from './lib/homeEndKeys'
 import { installCloseWindowKey } from './lib/windowClose'
@@ -14,6 +14,8 @@ import { installAppearanceSync } from './lib/appearanceSync'
 import { installAnimationSync } from './lib/animationSync'
 import { installLiveLogStaleWatch } from './lib/liveLogStale'
 import { installGlobalErrorLogging } from './lib/globalErrors'
+import { STREAM_LOG_DESKTOP } from './components/streamLogDesktop'
+import { streamLogDesktop } from './components/streamLogDesktopParts'
 
 installHomeEndKeys()
 installCloseWindowKey()
@@ -36,6 +38,8 @@ function mountApp() {
   app.use(router)
   app.use(i18n)
   app.use(VueQueryPlugin)
+  // The run log's desktop-only parts (the phone controller renders it without them).
+  app.provide(STREAM_LOG_DESKTOP, streamLogDesktop)
   // Before mount: an error while the first screen renders must be logged too.
   installGlobalErrorLogging(app, router, currentWindowLabel())
   app.mount('#app')

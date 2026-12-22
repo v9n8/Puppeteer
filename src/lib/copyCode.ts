@@ -12,7 +12,7 @@
 // on each v-html change, decorations are simply re-applied to the fresh DOM.
 
 import type { Directive } from 'vue'
-import { i18n } from '@/i18n'
+import { i18n } from '@/i18n/core'
 
 // lucide-style inline icons (stroke = currentColor) so they match the app.
 const COPY_ICON =
