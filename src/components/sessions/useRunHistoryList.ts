@@ -21,6 +21,8 @@ import { useRunFlagFilter } from './useRunFlagFilter'
 import { useRunArchiveFilter } from './useRunArchiveFilter'
 import { useUnreadRunsStore } from '@/stores/unreadRuns'
 import { useRunArchiveAction } from '@/composables/useRunArchiveAction'
+import { useUndoToast } from '@/composables/useUndoToast'
+import { useRunRestore } from '@/composables/useRunRestore'
 import { useRunSelection } from './useRunSelection'
 import { resyncConfirmOptions, resyncRun } from '@/lib/runResync'
 import { linkedIssueNumber } from '@/lib/fetchInput'
@@ -408,6 +410,8 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
   const protectingRunId = ref<string | null>(null)
   const resyncingRunId = ref<string | null>(null)
   const { archivingRunId, toggleArchive } = useRunArchiveAction()
+  const { undoable } = useUndoToast()
+  const { restoreTrashedRun } = useRunRestore()
   // Which History row currently has its actions (⋯) menu open. Kept so the
   // trigger stays visible even when the pointer leaves the row while open.
   const actionsMenuRunId = ref<string | null>(null)
@@ -588,7 +592,7 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
     const willPin = !run.pinned
     try {
       await runsStore.setRunPinned(run.id, willPin)
-      toast.success(willPin ? t('run.runPinned') : t('run.runUnpinned'))
+      undoable(willPin ? t('run.runPinned') : t('run.runUnpinned'), () => runsStore.setRunPinned(run.id, !willPin))
     } catch (err) {
       toast.error(String(err))
     } finally {
@@ -601,7 +605,7 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
     const willProtect = !run.protected
     try {
       await runsStore.setRunProtected(run.id, willProtect)
-      toast.success(willProtect ? t('run.runProtected') : t('run.runUnprotected'))
+      undoable(willProtect ? t('run.runProtected') : t('run.runUnprotected'), () => runsStore.setRunProtected(run.id, !willProtect))
     } catch (err) {
       toast.error(String(err))
     } finally {
@@ -643,9 +647,15 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
     try {
       await runsStore.deleteRun(runId)
       forgetDeletedRun(runId)
-      toast.success(t('run.runDeleted'))
+      // A session's own window closes right after: no Undo it could press.
+      const closesWindow = isSessionWindow && activeRunId.value === runId
+      if (run && !closesWindow) undoable(t('run.runDeleted'), async () => {
+        await restoreTrashedRun(runId, run.project_id)
+        toast.success(t('run.runRestored'))
+      })
+      else toast.success(t('run.runDeleted'))
       // A session's own window has nothing else to show: close it.
-      if (isSessionWindow && activeRunId.value === runId) {
+      if (closesWindow) {
         await closeThisWindow()
         return
       }

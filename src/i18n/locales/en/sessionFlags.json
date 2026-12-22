@@ -94,5 +94,8 @@
     "footer": "The Set flag menu of {project} Sessions has two groups: Shared flags (minus the hidden ones) and This project.",
     "loadError": "Could not load flags.",
     "retry": "Try again"
+  },
+  "toast": {
+    "changed": "Flag updated"
   }
 }

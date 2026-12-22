@@ -9,6 +9,7 @@ import { useI18n } from 'vue-i18n'
 import { useFlagBoardStore, type BoardRun } from '@/stores/flagBoard'
 import { useToast } from '@/composables/useToast'
 import { cardTitle, dropFlagId, planGroupDrop, type BoardColumn, type HiddenMark } from '@/lib/flagBoard'
+import { UNDO_TOAST_MS } from '@/lib/undoToast'
 import type { BoardDragState } from './useBoardDrag'
 
 type Moved = { run: BoardRun; before: string | null }
@@ -57,7 +58,7 @@ export function useBoardGroupDrop(options: {
         column: columnLabel(column),
         names: blockedNames(plan.blocked),
         reason: blockReasonFor(plan.blocked[0], column),
-      }), 6000)
+      }), UNDO_TOAST_MS)
     }
     if (!plan.move.length) return
     const flagId = dropFlagId(column)
@@ -78,12 +79,12 @@ export function useBoardGroupDrop(options: {
       const message = column.flag
         ? t('board.toast.set', { flag: columnLabel(column), name })
         : t('board.toast.removed', { name })
-      toast.success(message, 6000, { label: t('board.toast.undo'), run: () => void undo(run, before, name) })
+      toast.success(message, UNDO_TOAST_MS, { label: t('board.toast.undo'), run: () => void undo(run, before, name) })
     } else if (moved.length > 1) {
       const message = column.flag
         ? t('board.toast.setMany', { flag: columnLabel(column), n: moved.length })
         : t('board.toast.removedMany', { n: moved.length })
-      toast.success(message, 6000, { label: t('board.toast.undo'), run: () => void undoGroup(moved) })
+      toast.success(message, UNDO_TOAST_MS, { label: t('board.toast.undo'), run: () => void undoGroup(moved) })
     }
   }
 

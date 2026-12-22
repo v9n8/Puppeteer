@@ -44,6 +44,7 @@
   "deleteRunTitle": "Xóa run",
   "deleteRunMessage": "Chuyển {label} vào Thùng rác? Các Session worker đi theo. Chưa có gì bị xóa khỏi ổ đĩa cho tới khi xóa vĩnh viễn trong Thùng rác.",
   "runDeleted": "Đã chuyển run vào Thùng rác",
+  "runRestored": "Đã khôi phục run",
   "labelSession": "Session",
   "labelIssue": "Issue",
   "labelPr": "PR",
@@ -475,6 +476,8 @@
     "skippedProtected": "bỏ qua {n} được bảo vệ",
     "failed": "{n} lỗi",
     "undoFailed": "Hoàn tác lỗi với {n} Session. Bỏ lưu trữ chúng trong mục Session đã lưu trữ của History.",
+    "undoFailedGeneric": "Hoàn tác lỗi với {n} Session.",
+    "restoredN": "Đã khôi phục {n}",
     "trashTitle": "Chuyển {n} Session vào Thùng rác?",
     "trashMessage": "Các worker đi theo. Chưa có gì bị xóa khỏi ổ đĩa cho tới khi xóa vĩnh viễn trong Thùng rác. Session đang chạy và được bảo vệ được giữ lại."
   },

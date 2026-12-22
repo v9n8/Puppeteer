@@ -94,5 +94,8 @@
     "footer": "Menu Gắn flag của Session thuộc {project} có hai nhóm: Flag chung (trừ flag đã ẩn) và Project này.",
     "loadError": "Không tải được flag.",
     "retry": "Thử lại"
+  },
+  "toast": {
+    "changed": "Đã đổi flag"
   }
 }

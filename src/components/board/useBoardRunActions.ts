@@ -15,6 +15,8 @@ import type { BoardRun } from '@/stores/flagBoard'
 import { useConfirm } from '@/composables/useConfirm'
 import { usePrompt } from '@/composables/usePrompt'
 import { useToast } from '@/composables/useToast'
+import { useUndoToast } from '@/composables/useUndoToast'
+import { useRunRestore } from '@/composables/useRunRestore'
 import { useRunArchiveAction } from '@/composables/useRunArchiveAction'
 import { cardTitle } from '@/lib/flagBoard'
 import { openSessionWindow } from '@/lib/sessionWindow'
@@ -35,6 +37,8 @@ export function useBoardRunActions(onChanged: () => void) {
   const { confirm } = useConfirm()
   const { prompt } = usePrompt()
   const { toast } = useToast()
+  const { undoable } = useUndoToast()
+  const { restoreTrashedRun } = useRunRestore()
   const { archivingRunId, toggleArchive } = useRunArchiveAction()
 
   const menu = ref<{ run: BoardRun; x: number; y: number } | null>(null)
@@ -163,7 +167,11 @@ export function useBoardRunActions(onChanged: () => void) {
       live.discard(run.id)
       workspaceTabs.forgetRun(run.id)
       sessionTabs.forget([run.id])
-      toast.success(t('run.runDeleted'))
+      undoable(t('run.runDeleted'), async () => {
+        await restoreTrashedRun(run.id, run.project_id)
+        toast.success(t('run.runRestored'))
+        onChanged()
+      })
       onChanged()
     })
   }
@@ -199,13 +207,19 @@ export function useBoardRunActions(onChanged: () => void) {
       togglePin: () => guarded('pinning', run, async () => {
         const pin = !run.pinned
         await runs.setRunPinned(run.id, pin)
-        toast.success(t(pin ? 'run.runPinned' : 'run.runUnpinned'))
+        undoable(t(pin ? 'run.runPinned' : 'run.runUnpinned'), async () => {
+          await runs.setRunPinned(run.id, !pin)
+          onChanged()
+        })
         onChanged()
       }),
       toggleProtect: () => guarded('protecting', run, async () => {
         const protect = !run.protected
         await runs.setRunProtected(run.id, protect)
-        toast.success(t(protect ? 'run.runProtected' : 'run.runUnprotected'))
+        undoable(t(protect ? 'run.runProtected' : 'run.runUnprotected'), async () => {
+          await runs.setRunProtected(run.id, !protect)
+          onChanged()
+        })
         onChanged()
       }),
       // An archived card leaves the board (CA-08); Undo brings it back.

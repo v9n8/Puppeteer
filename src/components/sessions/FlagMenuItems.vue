@@ -12,6 +12,7 @@ import { DropdownItem, DropdownSeparator } from '@/components/ui'
 import { useRunsStore } from '@/stores/runs'
 import { useSessionFlagsStore } from '@/stores/sessionFlags'
 import { useToast } from '@/composables/useToast'
+import { useUndoToast } from '@/composables/useUndoToast'
 import { flagLabel, flagMenuGroups } from '@/lib/sessionFlags'
 import { swatchClass } from '@/lib/projectAppearance'
 import { useFlagTargets } from './useFlagTargets'
@@ -30,6 +31,7 @@ const { t } = useI18n()
 const runsStore = useRunsStore()
 const flagsStore = useSessionFlagsStore()
 const { toast } = useToast()
+const { undoable } = useUndoToast()
 const { canOpenProjectFlags, openProjectFlags } = useFlagTargets()
 
 const groups = computed(() => flagMenuGroups(flagsStore.flagsOf(props.projectId)))
@@ -41,10 +43,17 @@ onMounted(() => {
 })
 
 async function choose(flagId: string | null) {
-  if (flagId === (props.flagId ?? null)) return
+  const before = props.flagId ?? null
+  if (flagId === before) return
+  const { runId, onChanged } = props
   try {
-    await runsStore.setRunFlag(props.runId, flagId)
+    await runsStore.setRunFlag(runId, flagId)
     props.onChanged?.(flagId)
+    // The menu is gone by the time Undo is pressed: use what was captured, not props.
+    undoable(t('sessionFlags.toast.changed'), async () => {
+      await runsStore.setRunFlag(runId, before)
+      onChanged?.(before)
+    })
   } catch (e) {
     // The flag may have been hidden or deleted in another window: show why and re-read the list.
     toast.error(String(e))

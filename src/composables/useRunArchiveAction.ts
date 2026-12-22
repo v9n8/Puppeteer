@@ -7,11 +7,9 @@ import { listen } from '@tauri-apps/api/event'
 import { i18n } from '@/i18n'
 import { useRunsStore, type RunRecord } from '@/stores/runs'
 import { useToast } from '@/composables/useToast'
+import { useUndoToast } from '@/composables/useUndoToast'
 import { RUN_ARCHIVED_EVENT, RUN_UNARCHIVED_EVENT, isArchived, type ArchiveOutcome, type RunUnarchivedPayload } from '@/lib/runArchive'
 import { IS_SESSION_WINDOW, SESSION_WINDOW_RUN_ID } from '@/lib/windowMode'
-
-/** How long the "Archived · Undo" toast stays, so Undo can be reached. */
-const UNDO_TOAST_MS = 6000
 
 let listening: Promise<void> | null = null
 
@@ -42,6 +40,7 @@ export function listenRunUnarchived(): Promise<void> {
 export function useRunArchiveAction() {
   const runs = useRunsStore()
   const { toast } = useToast()
+  const { undoable } = useUndoToast()
   const t = i18n.global.t
   /** The run whose archive change is in flight (its menu item is disabled). */
   const archivingRunId = ref<string | null>(null)
@@ -68,12 +67,7 @@ export function useRunArchiveAction() {
         toast.success(t('run.archive.unarchived'))
         return
       }
-      toast.success(t('run.archive.archived'), UNDO_TOAST_MS, {
-        label: t('run.archive.undo'),
-        run: () => {
-          setArchived(run.id, false, opts.onChanged).catch((e) => toast.error(String(e)))
-        },
-      })
+      undoable(t('run.archive.archived'), () => setArchived(run.id, false, opts.onChanged))
     } catch (e) {
       toast.error(String(e))
     } finally {
