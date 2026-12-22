@@ -12,6 +12,7 @@ import { applyContextUsage, type ContextMeter } from './contextMeter'
 import { subagentFlags } from './subagentGroups'
 import { PROMPT_SUGGESTION_TYPE, applyPromptSuggestion } from './promptSuggestion'
 import { parseSlashMeta, type SlashMeta } from './codexSlash'
+import { asyncQuestionOf, type AsyncQuestion } from './asyncQuestion'
 
 /** The record the app writes after its own `/compact` before the cache expired (TR-16, `runs/precompact.rs`). */
 export const AUTO_COMPACT_TYPE = '_puppeteer_auto_compact'
@@ -56,8 +57,10 @@ export type StreamEntry = (
    * its card). Same on `thinking`, `tool` and `injected`.
    * `phase`: Codex's own word on what the text is, `commentary` or
    * `final_answer`; absent for Claude.
+   * `question`: a Codex async question (`message.async_question`, main thread
+   * only), drawn as a card the user answers (lib/asyncQuestion); never a phase.
    */
-  | { kind: 'text'; text: string; streaming?: boolean; mid?: string; block?: number; sub?: boolean; parent?: string; phase?: string }
+  | { kind: 'text'; text: string; streaming?: boolean; mid?: string; block?: number; sub?: boolean; parent?: string; phase?: string; question?: AsyncQuestion }
   | { kind: 'thinking'; text: string; streaming?: boolean; sub?: boolean; parent?: string }
   /**
    * `turn`: the Rewind turn recorded before this prompt (Puppeteer's log only).
@@ -422,13 +425,15 @@ export function applyStreamEvent(
     // id: number its text blocks across those events.
     const mid = typeof message?.id === 'string' && message.id ? message.id : undefined
     const phase = typeof message?.phase === 'string' && message.phase ? { phase: message.phase } : {}
+    // A sub-agent's question stays text: an answer from here would reach the wrong thread.
+    const question = mainThread ? asyncQuestionOf(message?.async_question) : null
     let textBlock = mid ? priorTextBlocks(state.entries, mid) : 0
     for (const block of content) {
       if (!block || typeof block !== 'object') continue
       const b = block as Record<string, unknown>
       if (b.type === 'text' || b.type === 'thinking') {
         const entry: StreamEntry = b.type === 'text'
-          ? { kind: 'text', text: String(b.text ?? ''), ...(mid ? { mid, block: textBlock++ } : {}), ...phase, ...subFlag }
+          ? { kind: 'text', text: String(b.text ?? ''), ...(mid ? { mid, block: textBlock++ } : {}), ...phase, ...(question ? { question } : {}), ...subFlag }
           : { kind: 'thinking', text: String(b.thinking ?? ''), ...subFlag }
         // The complete block replaces the entry its deltas built, in place.
         const slot = mainThread ? partialSlot(state.entries, entry.kind) : -1

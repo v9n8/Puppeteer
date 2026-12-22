@@ -80,7 +80,8 @@ export function entryMemo(v: EntryMemoView, entry: StreamEntry, i: number): unkn
   const card = v.subagents.lateAt.get(i)
   const thinking = entry.kind === 'thinking'
   // Entries that hand the whole list to a child or scan it: a new array (history paging) re-renders them.
-  const readsOthers = card !== undefined || v.subagents.childrenOf.has(i) || (entry.kind === 'tool' && isTaskCardTool(entry.name))
+  const question = entry.kind === 'text' && !!entry.question
+  const readsOthers = question || card !== undefined || v.subagents.childrenOf.has(i) || (entry.kind === 'tool' && isTaskCardTool(entry.name))
   return [
     entry,
     // A tool result attaches to the same object, in place.
@@ -117,5 +118,7 @@ export function entryMemo(v: EntryMemoView, entry: StreamEntry, i: number): unkn
     v.canOpenSubagent,
     v.zenHidden?.has(i) ?? false,
     readsOthers ? v.entries : null,
+    // A question's card reads the user messages after it, pushed in place.
+    question ? v.entries.length : 0,
   ]
 }

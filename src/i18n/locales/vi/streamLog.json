@@ -166,5 +166,12 @@
     "failed": "Chạy lỗi",
     "stopped": "Đã dừng",
     "queued": "Đã xếp tin nhắn vào Queue"
+  },
+  "asyncQuestion": {
+    "title": "Câu hỏi",
+    "other": "Trả lời khác",
+    "send": "Gửi",
+    "answered": "Đã trả lời",
+    "expired": "Câu hỏi đã qua"
   }
 }

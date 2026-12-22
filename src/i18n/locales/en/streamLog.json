@@ -166,5 +166,12 @@
     "failed": "Run failed",
     "stopped": "Run stopped",
     "queued": "Message queued"
+  },
+  "asyncQuestion": {
+    "title": "Question",
+    "other": "Other answer",
+    "send": "Send",
+    "answered": "Answered",
+    "expired": "Question expired"
   }
 }

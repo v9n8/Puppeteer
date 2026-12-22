@@ -67,6 +67,7 @@ import { sendSlash, shownItem, slashCall } from './slash.mjs'
 import { createSubAgents } from './sub-agents.mjs'
 import { activityResult, activityToolUse, collabResult, collabTaskInput, markForeign } from './collab-input.mjs'
 import { createTurnReply } from './turn-reply.mjs'
+import { agentMessageMeta } from './async-question.mjs'
 import { createTurnSummary } from './turn-summary.mjs'
 import { slashCatalogFor } from './slash-catalog.mjs'
 import { isSideTask } from './side-task.mjs'
@@ -914,8 +915,8 @@ function emitItem(item) {
       // `id`, like Claude's message id: what a structured quote of this message
       // is anchored by (UX-29). Made here, once, so the live view and the log
       // (which keeps this line verbatim) agree on it.
-      // `phase` (commentary / final_answer) tells the frontend which text is the answer.
-      const phase = typeof item.phase === 'string' && item.phase ? { phase: item.phase } : {}
+      // Which text is the answer (`phase`), or a question (async-question.mjs).
+      const phase = agentMessageMeta(item)
       if (text.trim()) out({ type: 'assistant', message: { id: `codex-${randomUUID()}`, role: 'assistant', content: [{ type: 'text', text }], ...phase } })
       return
     }

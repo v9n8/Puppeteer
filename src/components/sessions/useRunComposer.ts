@@ -45,6 +45,7 @@ import { useComposerAttachments } from './useComposerAttachments'
 import { useComposerMention } from './useComposerMention'
 import { useComposerSlash } from './useComposerSlash'
 import { useComposerQueue } from './useComposerQueue'
+import { useQuestionAnswer } from './useQuestionAnswer'
 import { useComposerKeys } from './useComposerKeys'
 import { useComposerDelivery, type OutgoingMessage } from './useComposerDelivery'
 import { clickLeavesRunSettings } from './useRunSettingsPanel'
@@ -1017,6 +1018,8 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     turnBusy, sendingFollowUp, editingMessage, mentionOpen, slashOpen, followUpInput, pendingImages, pendingFiles,
     draftQuotes, sendMessage, budgetIsOver, showQuotaNotice, focusComposer, applyComposerDraft, queuePicks: chips.picksNow,
   })
+  // Codex async question cards (AsyncQuestionCard.vue).
+  const { answerQuestion } = useQuestionAnswer(core, { turnBusy, sendingFollowUp, sendMessage })
 
   // ── Keys (menus, Enter / Cmd+Enter send): useComposerKeys ─────────────────
   const { onComposerKeydown, sendAndNext } = useComposerKeys(core, {
@@ -1091,7 +1094,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     onComposerInput, ensureProjectFiles, fileMatcher, mentionChipResolve, fileExists, pathChecker, fileListVersion, openFile, mentionItems,
     selectMention, insertCaptureRef, composerChecklist,
     applyChecklist, linkPicked, onComposerKeydown, sendAndNext, handleSendFollowUp, setupMentionBridge,
-    handleCancel, stopping, selectionSurface, turnBusy, queuedMessages, queueNotice, handleQueue, sendQueuedNow,
+    handleCancel, stopping, selectionSurface, turnBusy, queuedMessages, queueNotice, handleQueue, sendQueuedNow, answerQuestion,
     removeQueuedMessage, editingQueuedId, queuedEditText, startQueuedEdit, saveQueuedEdit,
     cancelQueuedEdit, editingMessage, rewindingEdit, cancelEditResend,
     ...chips,

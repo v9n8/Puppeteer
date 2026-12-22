@@ -21,6 +21,7 @@ import MessageFullscreen from './sessions/MessageFullscreen.vue'
 import TurnActivityHeader from './sessions/TurnActivityHeader.vue'
 import SubagentGroup from './sessions/SubagentGroup.vue'
 import SubagentLateMark from './sessions/SubagentLateMark.vue'
+import AsyncQuestionCard from './sessions/AsyncQuestionCard.vue'
 import WorkerResultCards from './conductor/WorkerResultCards.vue'
 import TurnCutMark from './sessions/TurnCutMark.vue'
 import AutoCompactMark from './sessions/AutoCompactMark.vue'
@@ -1202,13 +1203,11 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
         />
       </div>
 
-      <!-- Assistant text — always rendered in full, never collapsed.
-           renderText's 2nd arg skips the markdown memo while this entry is the
-           one being streamed: its text grows every chunk, so each render is a
-           new cache key that will never be read again and only serves to evict
-           the finalized entries that DO get re-read on scroll. -->
-      <!-- `data-quote-*`: the message a quote taken from here is anchored to (lib/quoteAnchor). -->
-      <div v-else-if="entry.kind === 'text'">
+      <!-- Assistant text, never collapsed (a Codex question: its card). renderText's
+           2nd arg skips the markdown memo while streaming: each chunk is a new
+           key that would only evict entries re-read on scroll.
+           `data-quote-*`: the anchor of a quote taken from here (lib/quoteAnchor). -->
+      <AsyncQuestionCard v-else-if="entry.kind === 'text'" :entries="entries" :at="i" :run-id="runId">
         <div
           v-file-links
           v-mermaid
@@ -1218,7 +1217,7 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
           class="markdown-output text-sm leading-relaxed text-foreground"
           @click="onProseClick"
         />
-      </div>
+      </AsyncQuestionCard>
 
       <ThinkingBlock v-else-if="entry.kind === 'thinking'" :text="entry.text" :streaming="!!entry.streaming" :find-hit="thinkingHits.has(i)" :expand-all="thinkingOpened.has(toRaw(entry))" :reset-seq="stepsCommand?.seq" />
 

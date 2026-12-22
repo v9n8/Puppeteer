@@ -370,3 +370,14 @@ test('entryStepClass: the last step of a block has no rail tail', () => {
   const v = viewOf(claudeRun().entries)
   assert.deepEqual([1, 2, 6, 11].map((i) => entryStepClass(v, i)), ['', 'turn-step', 'turn-step turn-step-last', 'turn-step turn-step-last'])
 })
+
+test('Codex: a question card re-renders when a message is pushed after it, in place', () => {
+  const state = codexRun()
+  applyStreamEvent(state, assistant([{ type: 'text', text: 'Which?\n- a' }]))
+  state.entries[state.entries.length - 1].question = { questions: [{ title: 'Which?', options: ['a'] }] }
+  const q = state.entries.length - 1
+  applyStreamEvent(state, assistant([{ type: 'text', text: 'Going on meanwhile.' }]))
+  const before = memos(viewOf(state.entries))
+  state.entries.push({ kind: 'user', text: '> Which?\n\na' })
+  assert.ok(missed(before, viewOf(state.entries)).includes(q))
+})

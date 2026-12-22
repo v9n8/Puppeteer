@@ -27,6 +27,8 @@ export interface EntryLike {
   parent?: string
   /** Codex's word on a text: `commentary` or `final_answer` (see lib/streamEvents `StreamEntry`). */
   phase?: string
+  /** A Codex async question the user answers (see lib/streamEvents `StreamEntry`). */
+  question?: unknown
 }
 
 /** One turn's folded work. */
@@ -144,14 +146,14 @@ function narrationPreview(entries: readonly EntryLike[], narration: readonly num
 const isMainText = (e: EntryLike) => e.kind === 'text' && !e.sub
 
 /**
- * Whether a main-agent text at `i` folds as narration. Codex's final answer
- * and a deliverable-like text never do. In a settled turn only text before the
+ * Whether a main-agent text at `i` folds as narration. Codex's final answer,
+ * a question to answer (like AskUserQuestion) and a deliverable-like text never do. In a settled turn only text before the
  * last step does, except the last one when nothing after the last step
  * answers (`keepOut`): a stopped turn still shows where it was. In a running
  * turn the text after the last step folds too: the next tool may follow it.
  */
 function foldsNarration(e: EntryLike, i: number, turn: EngineTurn, keepOut: number): boolean {
-  if (e.phase === 'final_answer' || isSignificantText(e.text ?? '')) return false
+  if (e.phase === 'final_answer' || e.question || isSignificantText(e.text ?? '')) return false
   if (turn.running) return true
   return i < turn.lastStep && i !== keepOut
 }
