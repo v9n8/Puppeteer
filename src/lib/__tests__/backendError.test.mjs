@@ -101,6 +101,8 @@ test('every code is one the backend sends', () => {
     'src-tauri/src/commands/claude_accounts/delete.rs',
     'src-tauri/src/runs/claude_bin.rs',
     'src-tauri/src/commands/translate_fallback.rs',
+    'src-tauri/src/github_mentions/launch.rs',
+    'src-tauri/src/github_mentions/mod.rs',
   ].map(read).join('\n')
   for (const code of Object.keys(BACKEND_ERRORS)) {
     assert.ok(rust.includes(`"${code}: `), code)

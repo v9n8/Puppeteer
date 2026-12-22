@@ -11,7 +11,7 @@ use std::path::PathBuf;
 
 /// A tracked repo with a GitHub remote, in a live project.
 #[derive(Debug, Clone, sqlx::FromRow)]
-pub(super) struct RepoRow {
+pub(crate) struct RepoRow {
     pub id: String,
     pub project_id: String,
     pub project_name: String,
@@ -31,7 +31,7 @@ pub(super) struct RunRow {
     pub input_path: Option<String>,
 }
 
-async fn load_repos(db: &Db) -> Result<Vec<RepoRow>, String> {
+pub(crate) async fn load_repos(db: &Db) -> Result<Vec<RepoRow>, String> {
     sqlx::query_as(
         "SELECT r.id AS id, r.project_id AS project_id, p.name AS project_name,
                 r.github_owner AS github_owner, r.github_repo AS github_repo

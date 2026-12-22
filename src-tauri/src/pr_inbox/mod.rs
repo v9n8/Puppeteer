@@ -24,7 +24,7 @@
 //! reaches these commands, and no remote path writes either setting key.
 
 mod fetch;
-mod link;
+pub(crate) mod link;
 mod my_prs;
 mod notify;
 pub mod poller;

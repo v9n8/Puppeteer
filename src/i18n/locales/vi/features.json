@@ -87,7 +87,8 @@
     },
     "code_hosting": {
       "issue_pr_runs": "Chạy từ issue và PR",
-      "pr_inbox": "Duyệt PR"
+      "pr_inbox": "Duyệt PR",
+      "mentions": "GitHub Mentions"
     },
     "productivity": {
       "notes": "Ghi chú",

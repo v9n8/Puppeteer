@@ -1,5 +1,6 @@
 import type { Component } from 'vue'
 import {
+  AtSign,
   HardDrive,
   FolderOpen,
   GitPullRequest,
@@ -60,6 +61,7 @@ export const NAV_ROUTES: NavRoute[] = [
   { path: '/notes', labelKey: 'item.navNotes', icon: StickyNote, group: 'mine', feature: NOTES_SCREEN_FEATURE, screen: 'notes' },
   { path: '/calendar', labelKey: 'nav.calendar', icon: CalendarDays, group: 'mine', feature: 'productivity.calendar', screen: 'calendar' },
   { path: '/pr-inbox', labelKey: 'nav.prInbox', icon: GitPullRequest, group: 'mine', feature: 'code_hosting.pr_inbox', screen: 'pr-inbox' },
+  { path: '/mentions', labelKey: 'nav.githubMentions', icon: AtSign, group: 'mine', feature: 'code_hosting.mentions' },
   { path: '/slack', labelKey: 'slackThread.nav', icon: MessagesSquare, group: 'mine', feature: CHANNELS_FEATURE, screen: 'slack' },
   { path: '/library', labelKey: 'nav.library', icon: Library, group: 'agent' },
   { path: '/servers', labelKey: 'nav.servers', icon: HardDrive, group: 'agent', feature: 'infra_access.vps' },

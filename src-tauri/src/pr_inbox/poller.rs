@@ -10,7 +10,7 @@ use std::time::Duration;
 use tauri::{AppHandle, Manager};
 
 /// Let startup settle (network, keychain) before the first round.
-pub(super) const FIRST_TICK: Duration = Duration::from_secs(10);
+pub(crate) const FIRST_TICK: Duration = Duration::from_secs(10);
 /// Sleep while polling is off; a setting or switch change wakes the poller earlier.
 pub(super) const IDLE_TICK: Duration = Duration::from_secs(3600);
 const DEFAULT_MINUTES: u64 = 5;
@@ -28,7 +28,7 @@ pub(super) fn poll_period(raw: Option<&str>) -> Option<Duration> {
 }
 
 #[derive(Debug, PartialEq)]
-pub(super) enum Wait {
+pub(crate) enum Wait {
     Now,
     Sleep(Duration),
 }
@@ -36,7 +36,7 @@ pub(super) enum Wait {
 /// What the poller does next: `enabled` = the PR Inbox switch, `period` from
 /// [`poll_period`], `since_last_round` = time since the last round ended (None
 /// before the first one).
-pub(super) fn next_wait(enabled: bool, period: Option<Duration>, since_last_round: Option<Duration>) -> Wait {
+pub(crate) fn next_wait(enabled: bool, period: Option<Duration>, since_last_round: Option<Duration>) -> Wait {
     let Some(period) = period.filter(|_| enabled) else { return Wait::Sleep(IDLE_TICK) };
     match since_last_round.and_then(|since| period.checked_sub(since)) {
         Some(left) if !left.is_zero() => Wait::Sleep(left),
@@ -44,7 +44,7 @@ pub(super) fn next_wait(enabled: bool, period: Option<Duration>, since_last_roun
     }
 }
 
-async fn stored_period(db: &Db) -> Option<Duration> {
+pub(crate) async fn stored_period(db: &Db) -> Option<Duration> {
     let raw: Option<String> = sqlx::query_scalar("SELECT value FROM settings WHERE key = ?")
         .bind(POLL_MINUTES_KEY)
         .fetch_optional(db)

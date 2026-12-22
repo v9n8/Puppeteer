@@ -12,6 +12,7 @@ import { useProjectsStore } from '@/stores/projects'
 import { useFeaturesStore } from '@/stores/features'
 import { useUILayoutStore } from '@/stores/uiLayout'
 import { usePrInboxStore } from '@/stores/prInbox'
+import { useGithubMentionsStore } from '@/stores/githubMentions'
 import ActiveRunsDock from '@/components/ActiveRunsDock.vue'
 import BackgroundProcessesDock from '@/components/processes/BackgroundProcessesDock.vue'
 import RemoteIndicator from '@/components/RemoteIndicator.vue'
@@ -24,6 +25,7 @@ import type { SidebarMode } from '@/lib/sidebarMode'
 import { navActive, sidebarGroups, type SidebarSource } from '@/lib/sidebarNav'
 import { prInboxBadgeCount } from '@/lib/prInboxFilters'
 import { PR_INBOX_PATH } from '@/lib/prInboxWindow'
+import { MENTIONS_PATH, mentionBadgeCount } from '@/lib/githubMentions'
 import { useOpenModes } from '@/composables/useOpenModes'
 
 const props = defineProps<{
@@ -37,6 +39,7 @@ const projectsStore = useProjectsStore()
 const features = useFeaturesStore()
 const uiLayout = useUILayoutStore()
 const prInbox = usePrInboxStore()
+const mentions = useGithubMentionsStore()
 const { t } = useI18n()
 const { isInOwnWindow } = useOpenModes()
 
@@ -51,9 +54,9 @@ onMounted(async () => {
   }
 })
 
-// The "PR Reviews" badge follows the backend's inbox rounds even while the
-// screen was never opened (the store reads the cache, then the broadcasts).
-onMounted(() => { void prInbox.startSync() })
+// The "PR Reviews" and "Mentions" badges follow the backend's rounds even while
+// the screen was never opened (each store reads the cache, then the broadcasts).
+onMounted(() => { void prInbox.startSync(); void mentions.startSync() })
 
 interface Entry extends SidebarSource {
   label: string
@@ -97,6 +100,8 @@ function badgeFor(id: string): NavBadge | null {
   if (id === PR_INBOX_PATH) {
     return { count: prInboxBadgeCount(prInbox.items, prInbox.hideBots, prInbox.botLogins), tone: 'default' }
   }
+  // Mentions not opened yet; hidden with the nav item while its switch is off.
+  if (id === MENTIONS_PATH) return { count: mentionBadgeCount(mentions.rows), tone: 'default' }
   return null
 }
 
@@ -104,7 +109,7 @@ function badgeFor(id: string): NavBadge | null {
 function badgeTip(id: string): string | undefined {
   const b = badgeFor(id)
   if (!b || b.count <= 0) return undefined
-  const key = id === PR_INBOX_PATH ? 'nav.rail.prInbox' : 'nav.rail.conflicts'
+  const key = id === PR_INBOX_PATH ? 'nav.rail.prInbox' : id === MENTIONS_PATH ? 'nav.rail.githubMentions' : 'nav.rail.conflicts'
   return t(key, { n: b.count }, b.count)
 }
 </script>

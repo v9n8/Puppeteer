@@ -23,6 +23,7 @@ pub mod gcalendar;
 pub mod git_diff;
 pub mod git_ship;
 pub mod github;
+pub mod github_issue_markdown;
 pub mod github_accounts;
 pub(crate) mod github_pr_files;
 pub mod gitlab_accounts;

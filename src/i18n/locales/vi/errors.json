@@ -22,5 +22,10 @@
   "translateQuotaExhausted": "Claude và Codex đều đã hết quota. Thử lại sau {time}.",
   "translateQuotaExhaustedNoReset": "Claude và Codex đều đã hết quota.",
   "translateQuotaBlocked": "Engine dịch đã hết quota và engine còn lại không khởi động được. Thử lại sau {time}.",
-  "translateQuotaBlockedNoReset": "Engine dịch đã hết quota và engine còn lại không khởi động được."
+  "translateQuotaBlockedNoReset": "Engine dịch đã hết quota và engine còn lại không khởi động được.",
+  "mentionRepoNotMapped": "Repo này chưa thuộc Project nào. Thêm repo vào một Project để dùng AI.",
+  "mentionDiscussionNoAi": "Chưa kiểm tra bằng AI được cho discussion.",
+  "mentionCheckInProgress": "Đang bắt đầu kiểm tra mention này bằng AI.",
+  "mentionNotFound": "Mention này không còn trong danh sách. Hãy làm mới danh sách.",
+  "mentionInvalidKey": "Đây không phải thread hay repo trong danh sách Mentions."
 }

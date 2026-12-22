@@ -38,6 +38,11 @@ export const BACKEND_ERRORS: Readonly<Record<string, CodedError>> = {
   translate_quota_exhausted_no_reset: { key: 'errors.translateQuotaExhaustedNoReset' },
   translate_quota_blocked: { key: 'errors.translateQuotaBlocked', param: 'time' },
   translate_quota_blocked_no_reset: { key: 'errors.translateQuotaBlockedNoReset' },
+  repo_not_mapped: { key: 'errors.mentionRepoNotMapped' },
+  discussion_no_ai: { key: 'errors.mentionDiscussionNoAi' },
+  check_in_progress: { key: 'errors.mentionCheckInProgress' },
+  mention_not_found: { key: 'errors.mentionNotFound' },
+  invalid_mention_key: { key: 'errors.mentionInvalidKey' },
 }
 
 /** The UI-language message of a coded backend error, or `null` for any other error. */

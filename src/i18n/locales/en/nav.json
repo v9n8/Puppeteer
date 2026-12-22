@@ -4,6 +4,7 @@
   "board": "Board",
   "search": "Search",
   "prInbox": "PR Reviews",
+  "githubMentions": "Mentions",
   "schedules": "Schedules",
   "library": "Library",
   "servers": "Servers",
@@ -34,7 +35,8 @@
     "conflicts": "{n} conflict | {n} conflicts",
     "runs": "Active runs · {n}",
     "runsWaiting": "Active runs · {n}, {waiting} waiting for you",
-    "prInbox": "{n} PR waiting for your review | {n} PRs waiting for your review"
+    "prInbox": "{n} PR waiting for your review | {n} PRs waiting for your review",
+    "githubMentions": "{n} new mention | {n} new mentions"
   },
   "running": "Running"
 }

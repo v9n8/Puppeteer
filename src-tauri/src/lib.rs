@@ -8,6 +8,7 @@ mod db;
 mod db_slow;
 mod features;
 mod github;
+mod github_mentions;
 mod gitlab;
 mod gitx;
 mod handlers;
@@ -321,6 +322,9 @@ pub fn run() {
             // PR Inbox: the cache every window reads, and its poller (first round after 10 s).
             app.manage(pr_inbox::PrInboxState::default());
             pr_inbox::poller::start(app.handle().clone(), app.state::<db::Db>().inner().clone());
+            // GitHub Mentions: its cache and poller (idle while its switch is off).
+            app.manage(github_mentions::GithubMentionsState::default());
+            github_mentions::poller::start(app.handle().clone(), app.state::<db::Db>().inner().clone());
             // TR-06: continue a session when its quota resets (armed runs only).
             runs::limit_resume::start(app.handle().clone(), app.state::<db::Db>().inner().clone());
 

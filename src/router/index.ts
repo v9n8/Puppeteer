@@ -102,6 +102,7 @@ const router = createRouter({
       component: () => import('../views/PrInboxView.vue'),
       beforeEnter: screenGuard(prInboxTarget),
     },
+    { path: '/mentions', name: 'github-mentions', component: () => import('../views/GithubMentionsView.vue') },
     {
       path: NOTES_PATH,
       name: 'notes',

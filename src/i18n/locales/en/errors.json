@@ -22,5 +22,10 @@
   "translateQuotaExhausted": "Claude and Codex are both out of quota. Try again after {time}.",
   "translateQuotaExhaustedNoReset": "Claude and Codex are both out of quota.",
   "translateQuotaBlocked": "The translation engine is out of quota and the other engine could not start. Try again after {time}.",
-  "translateQuotaBlockedNoReset": "The translation engine is out of quota and the other engine could not start."
+  "translateQuotaBlockedNoReset": "The translation engine is out of quota and the other engine could not start.",
+  "mentionRepoNotMapped": "This repo is not in any project. Add it to a project to use AI.",
+  "mentionDiscussionNoAi": "AI check is not available for discussions.",
+  "mentionCheckInProgress": "An AI check of this mention is already starting.",
+  "mentionNotFound": "This mention is no longer listed. Refresh the list.",
+  "mentionInvalidKey": "This is not a thread or repo of the Mentions list."
 }

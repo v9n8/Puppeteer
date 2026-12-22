@@ -4,6 +4,7 @@
   "board": "Board",
   "search": "Tìm kiếm",
   "prInbox": "Duyệt PR",
+  "githubMentions": "Mentions",
   "schedules": "Lịch chạy",
   "library": "Thư viện",
   "servers": "Máy chủ",
@@ -34,7 +35,8 @@
     "conflicts": "{n} xung đột | {n} xung đột",
     "runs": "Run đang hoạt động · {n}",
     "runsWaiting": "Run đang hoạt động · {n}, {waiting} chờ bạn",
-    "prInbox": "{n} PR chờ bạn review | {n} PR chờ bạn review"
+    "prInbox": "{n} PR chờ bạn review | {n} PR chờ bạn review",
+    "githubMentions": "{n} mention mới | {n} mention mới"
   },
   "running": "Đang chạy"
 }

@@ -87,7 +87,8 @@
     },
     "code_hosting": {
       "issue_pr_runs": "Runs from issues and PRs",
-      "pr_inbox": "PR Reviews"
+      "pr_inbox": "PR Reviews",
+      "mentions": "GitHub Mentions"
     },
     "productivity": {
       "notes": "Notes",

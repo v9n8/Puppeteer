@@ -171,6 +171,7 @@ mod tests {
             "library.skills_global",
             "integrations.discord",
             "integrations.telegram",
+            crate::github_mentions::MENTIONS_FEATURE,
         ] {
             let (m, p) = crate::features::entry(id).unwrap();
             assert!(p.unwrap().opt_in, "{id}");

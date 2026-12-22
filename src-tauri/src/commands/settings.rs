@@ -248,6 +248,8 @@ pub const PORTABLE_SETTING_KEYS: &[&str] = &[
     // PR Inbox re-review prompt choice and text (DV-61).
     crate::pr_inbox::rereview::REREVIEW_PROMPT_MODE_KEY,
     crate::pr_inbox::rereview::REREVIEW_PROMPT_KEY,
+    // GitHub Mentions mutes (DV-64); its run links and opened marks are machine state and stay.
+    crate::github_mentions::MUTED_KEY,
 ];
 
 /// Key prefixes whose every row travels in a settings backup, for UI preferences stored as a
@@ -448,6 +450,7 @@ pub async fn update_setting(
     set_setting(db.inner(), &key, &value).await?;
     crate::runs::precompact::on_setting_changed(&key, &value);
     crate::pr_inbox::on_setting_changed(&app, &key);
+    crate::github_mentions::on_setting_changed(&app, &key);
     // A paired phone gets the models and the default permission mode again (UR-40).
     if key == crate::model_policy::SETTING || key == "default_permission_mode" {
         crate::model_policy::notify_changed(&app);

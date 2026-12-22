@@ -17,7 +17,7 @@ export const GROUP_LABEL_KEYS: Record<SidebarGroupId, string | null> = {
 /** Sidebar order. An id missing here sorts last, in the order it came in. */
 const ORDER: readonly string[] = [
   '/session', '/board', '/projects', '/running', '/schedules',
-  '/notes', '/calendar', '/pr-inbox', '/slack',
+  '/notes', '/calendar', '/pr-inbox', '/mentions', '/slack',
   '/library', '/servers',
   '/stats', '/trash', '/settings',
 ]

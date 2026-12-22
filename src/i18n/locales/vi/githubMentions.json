@@ -1,0 +1,34 @@
+{
+  "title": "Được nhắc tới trên GitHub",
+  "window": "3 ngày gần nhất",
+  "mentionedBy": "{who} đã nhắc tới bạn",
+  "taggedAs": "Được tag bằng {account}",
+  "kind": {
+    "issue": "Issue #{number}",
+    "pr": "PR #{number}",
+    "discussion": "Discussion"
+  },
+  "openOnGithub": "Mở trên GitHub",
+  "checkAi": "Kiểm tra bằng AI",
+  "viewSession": "Xem Session",
+  "checking": "Đã bắt đầu kiểm tra {repo}#{number} bằng AI",
+  "unmapped": "Repo này chưa thuộc Project nào. Thêm repo vào một Project để dùng AI.",
+  "discussionNoAi": "Chưa kiểm tra bằng AI được cho discussion.",
+  "rowMenu": "Thêm thao tác",
+  "muteThread": "Ẩn thread này",
+  "muteRepo": "Ẩn repo này",
+  "unmute": "Bỏ ẩn",
+  "mutedTitle": "Đã ẩn",
+  "mutedEmpty": "Chưa ẩn gì.",
+  "mutedScope": {
+    "thread": "Thread",
+    "repo": "Repo"
+  },
+  "empty": "Không có ai nhắc tới bạn trong 3 ngày qua.",
+  "partialFailTitle": "{count} tài khoản tải mentions thất bại",
+  "partialFailBody": "có thể thiếu một số mention. Hãy thử làm mới.",
+  "loadFailedTitle": "Không tải được mentions",
+  "errors": {
+    "missing_notifications_scope": "Token của {account} thiếu scope notifications. Mentions cần PAT classic có scope notifications hoặc repo; đổi xong, bấm Xác thực trong Cài đặt."
+  }
+}

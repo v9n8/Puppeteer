@@ -178,7 +178,7 @@
   },
   "github": {
     "title": "Tài khoản GitHub",
-    "intro": "Thêm tài khoản GitHub một lần và liên kết với Project. PAT được lưu an toàn trong OS Keychain (không ghi ra đĩa). Scope bắt buộc: repo (riêng tư) hoặc public_repo (công khai).",
+    "intro": "Thêm tài khoản GitHub một lần và liên kết với Project. PAT được lưu an toàn trong OS Keychain (không ghi ra đĩa). Scope bắt buộc: repo (riêng tư) hoặc public_repo (công khai). Mentions cần PAT classic có scope notifications hoặc repo.",
     "isolationWarning": "Giữ máy này đăng xuất khỏi gh ở cấp toàn cục: không chạy gh auth login hoặc đặt GH_TOKEN toàn hệ thống. Puppeteer tự cấu hình đúng credential theo từng Project khi chạy; đăng nhập toàn cục sẽ khiến các lần chạy bỏ qua sự cô lập đó.",
     "isolationShort": "Giữ máy này đăng xuất khỏi gh ở cấp toàn cục.",
     "notValidated": "chưa xác thực",

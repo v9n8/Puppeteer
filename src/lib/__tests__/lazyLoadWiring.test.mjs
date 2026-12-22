@@ -21,6 +21,7 @@ const ROUTE_VIEWS = {
   schedules: 'SchedulesView', trash: 'TrashView', 'pr-inbox': 'PrInboxView', notes: 'NotesView', slack: 'SlackView',
   'project-run': 'RunView', 'project-run-detail': 'RunView', stats: 'StatsView', calendar: 'CalendarView',
   settings: 'SettingsView', 'settings-section': 'SettingsView', running: 'RunningView', board: 'BoardView',
+  'github-mentions': 'GithubMentionsView',
 }
 // The guard each gated route keeps (start of its `beforeEnter`).
 const ROUTE_GUARDS = {
@@ -41,7 +42,7 @@ test('router: every route loads its view on first visit, the same view as before
     assert.ok(flat.includes(`name: '${name}', ${lazy(view)}`), name)
   }
   assert.equal(flat.match(/component: /g).length, Object.keys(ROUTE_VIEWS).length)
-  assert.equal(new Set(Object.values(ROUTE_VIEWS)).size, 15)
+  assert.equal(new Set(Object.values(ROUTE_VIEWS)).size, 16)
 })
 
 test('router: guards, redirects, the feature gate and the catch-all are unchanged', () => {

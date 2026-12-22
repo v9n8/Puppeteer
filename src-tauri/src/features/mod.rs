@@ -140,7 +140,8 @@ pub static MODULES: &[Module] = &[
         id: "code_hosting",
         default: true,
         locked: false,
-        props: &[core("issue_pr_runs"), on("pr_inbox")],
+        // Reads every account's GitHub notifications, and needs a scope of its own: opt-in.
+        props: &[core("issue_pr_runs"), on("pr_inbox"), opt_in("mentions")],
     },
     Module {
         id: "productivity",
@@ -769,6 +770,7 @@ mod tests {
             crate::conductor::worktree::FEATURE,
             crate::import::FEATURE,
             github::PR_INBOX_FEATURE,
+            crate::github_mentions::MENTIONS_FEATURE,
             notes::FEATURE,
             crate::commands::note_reminders::FEATURE,
             secret_vault::FEATURE,

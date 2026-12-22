@@ -1,0 +1,34 @@
+{
+  "title": "GitHub mentions",
+  "window": "Last 3 days",
+  "mentionedBy": "{who} mentioned you",
+  "taggedAs": "Tagged as {account}",
+  "kind": {
+    "issue": "Issue #{number}",
+    "pr": "PR #{number}",
+    "discussion": "Discussion"
+  },
+  "openOnGithub": "Open on GitHub",
+  "checkAi": "Check with AI",
+  "viewSession": "View session",
+  "checking": "Started an AI check of {repo}#{number}",
+  "unmapped": "This repo is not in any project. Add it to a project to use AI.",
+  "discussionNoAi": "AI check is not available for discussions.",
+  "rowMenu": "More actions",
+  "muteThread": "Mute this thread",
+  "muteRepo": "Mute this repo",
+  "unmute": "Unmute",
+  "mutedTitle": "Muted",
+  "mutedEmpty": "Nothing muted.",
+  "mutedScope": {
+    "thread": "Thread",
+    "repo": "Repo"
+  },
+  "empty": "Nobody mentioned you in the last 3 days.",
+  "partialFailTitle": "{count} account failed to load mentions | {count} accounts failed to load mentions",
+  "partialFailBody": "some mentions may be missing. Try refreshing.",
+  "loadFailedTitle": "Could not load mentions",
+  "errors": {
+    "missing_notifications_scope": "{account}'s token lacks the notifications scope. Mentions needs a classic PAT with the notifications or repo scope; after changing it, click Validate in Settings."
+  }
+}

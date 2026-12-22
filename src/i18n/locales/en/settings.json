@@ -178,7 +178,7 @@
   },
   "github": {
     "title": "GitHub Accounts",
-    "intro": "Add GitHub accounts once and link them to projects. PATs are stored securely in your OS Keychain (never written to disk). Required scopes: repo (private) or public_repo (public).",
+    "intro": "Add GitHub accounts once and link them to projects. PATs are stored securely in your OS Keychain (never written to disk). Required scopes: repo (private) or public_repo (public). Mentions needs a classic PAT with the notifications or repo scope.",
     "isolationWarning": "Keep this machine logged out of gh globally: do not run gh auth login or set GH_TOKEN system-wide. Puppeteer wires the correct per-project credential at run time; a global login would let runs bypass that isolation.",
     "isolationShort": "Keep this machine logged out of gh globally.",
     "notValidated": "not validated",
