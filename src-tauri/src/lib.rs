@@ -202,6 +202,7 @@ pub fn run() {
             runs::routing::update::start(app.handle().clone());
             commands::run_archive::init(app.handle().clone());
             runs::unread::init(app.handle().clone());
+            runs::snooze::init(app.handle().clone());
 
             // Materialize per-project AWS sandboxes for already-linked projects
             // and sweep the legacy per-run `aws-runs` dirs. Runs only read these
@@ -313,6 +314,9 @@ pub fn run() {
             // Scheduled prompts (schedules::runner): a 30 s tick while the app runs;
             // it fires nothing while `orchestration.schedules` is off.
             schedules::runner::start(app.handle().clone(), app.state::<db::Db>().inner().clone());
+            // Snoozed sessions (TU-11): its own 30 s check, first at once to catch up
+            // on what came due while the app was closed.
+            runs::snooze::start(app.handle().clone(), app.state::<db::Db>().inner().clone());
             // PR Inbox: the cache every window reads, and its poller (first round after 10 s).
             app.manage(pr_inbox::PrInboxState::default());
             pr_inbox::poller::start(app.handle().clone(), app.state::<db::Db>().inner().clone());

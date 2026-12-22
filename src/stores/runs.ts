@@ -13,6 +13,7 @@ import { parseSteerAck, type SteerAck } from '@/lib/steerReturn'
 import { applyArchived, type ArchiveOutcome } from '@/lib/runArchive'
 import { compareRuns, mergeKeepingOrder as mergeRunsKeepingOrder, touchRunOrder } from '@/lib/runOrder'
 import { useUnreadRunsStore } from './unreadRuns'
+import { useSnoozedRunsStore } from './snoozedRuns'
 
 export { runActivityAt } from '@/lib/runOrder'
 
@@ -180,6 +181,9 @@ export interface RunRecord {
   /** When the run's turn ended unread (`runs.unread_at`, UX-106); null = read. Only `list_runs`
    * fills it, and stores/unreadRuns keeps the live copy: read that, not this. */
   unread_at?: string | null
+  /** When a snoozed session comes back (`runs.snoozed_until`, TU-11); null = not snoozed. Only
+   * `list_runs` fills it, and stores/snoozedRuns keeps the live copy: read that, not this. */
+  snoozed_until?: string | null
   /** Synced in from outside the app (`runs.mirrored`, UX-174): the Claude / Codex CLI or app.
    * Marks origin, so it stays after the session is continued here. Only `list_runs` fills it. */
   mirrored?: boolean
@@ -289,6 +293,7 @@ export const useRunsStore = defineStore('runs', () => {
       const list = await invoke<RunRecord[]>('list_runs', { projectId: project_id })
       if (mine !== fetchTicket || (revision !== revisions.get(project_id) && loadedProjectId.value === project_id)) return
       useUnreadRunsStore().syncFromList(list)
+      useSnoozedRunsStore().syncFromList(list)
       runs.value = keepOrder && loadedProjectId.value === project_id ? mergeKeepingOrder(list) : list
       loadedProjectId.value = project_id
       rememberRuns(runs.value)
@@ -346,6 +351,7 @@ export const useRunsStore = defineStore('runs', () => {
     const list = await invoke<RunRecord[]>('list_runs', { projectId: project_id })
     if (revision !== revisions.get(project_id)) return
     useUnreadRunsStore().syncFromList(list)
+    useSnoozedRunsStore().syncFromList(list)
     rememberRuns(list)
     if (project_id === loadedProjectId.value) runs.value = mergeKeepingOrder(list)
   }

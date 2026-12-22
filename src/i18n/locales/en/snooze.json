@@ -1,0 +1,26 @@
+{
+  "menu": {
+    "snooze": "Snooze",
+    "pick": "Pick date & time…",
+    "unsnooze": "Unsnooze"
+  },
+  "preset": {
+    "hour": "In 1 hour",
+    "afternoon": "This afternoon",
+    "tomorrow": "Tomorrow morning",
+    "nextWeek": "Next week"
+  },
+  "picker": {
+    "title": "Snooze until",
+    "date": "Date",
+    "time": "Time",
+    "notFuture": "Pick a time in the future.",
+    "cancel": "Cancel",
+    "save": "Snooze"
+  },
+  "tab": "Snoozed Sessions ({n})",
+  "dueTooltip": "Snoozed until {time}",
+  "toast": {
+    "snoozed": "Snoozed until {time}"
+  }
+}

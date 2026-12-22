@@ -35,8 +35,10 @@ test('the flag filter runs before the tab, so both tabs count under it; the tab 
   assert.match(list, /useRunFlagFilter\(projectId, searchedRuns\)/)
   assert.match(list, /useRunArchiveFilter\(projectId, flagFilteredRuns, projectRuns\)/)
   const filter = read('components/sessions/useRunArchiveFilter.ts')
-  assert.match(filter, /archiveSides = computed\(\(\) => archiveSideCounts\(projectRuns\.value\)\)/)
-  assert.match(filter, /archiveTabCounts = computed\(\(\) => archiveSideCounts\(filteredRuns\.value\)\)/)
+  // TU-11: the snooze rule rides along, so the Snoozed tab counts under the same filters.
+  assert.match(filter, /archiveSides = computed\(\(\) => archiveSideCounts\(projectRuns\.value, isSnoozed\)\)/)
+  assert.match(filter, /archiveTabCounts = computed\(\(\) => archiveSideCounts\(filteredRuns\.value, isSnoozed\)\)/)
+  assert.match(filter, /filterByArchive\(filteredRuns\.value, archiveView\.value, isSnoozed\)/)
   assert.match(filter, /fallbackArchiveView\(view, sides\)/)
 })
 

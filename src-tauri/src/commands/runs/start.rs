@@ -356,6 +356,7 @@ pub(crate) async fn start_run_inner(
     let _armed = crate::runs::start_failed::arm(&app, db, registry, &payload.run_id, draft, claim);
     // Q5: a first message to an archived session (or any start) brings it back.
     crate::commands::run_archive::unarchive_on_activity(db, &payload.run_id).await;
+    crate::runs::snooze::unsnooze_on_activity(db, &payload.run_id).await;
 
     // Build extra args vec
     let extra: Vec<String> = extra_args

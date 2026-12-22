@@ -345,6 +345,9 @@ pub(crate) async fn resume_run_with(
         .await;
     crate::runs::claim::won(marked)?;
     let _armed = crate::runs::start_failed::arm(&app, &db, &registry, &run_id, None, claim);
+    // Any turn ends a snooze (TU-11), an agent-driven one too: a running session
+    // must not sit hidden in the Snoozed tab. The archive stays (CA-08).
+    crate::runs::snooze::unsnooze_on_activity(db.inner(), &run_id).await;
     if stamp_activity {
         crate::commands::run_archive::unarchive_on_activity(db.inner(), &run_id).await;
     }

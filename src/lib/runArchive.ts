@@ -24,35 +24,56 @@ interface ArchivableRun {
   conductor_run_id?: string | null
 }
 
-/** `live`: History as usual, archived sessions left out · `archived`: only those. */
-export type ArchiveView = 'live' | 'archived'
+/**
+ * `live`: History as usual, archived and snoozed sessions left out · `archived`: only
+ * archived ones · `snoozed`: only snoozed ones not archived (TU-11).
+ */
+export type ArchiveView = 'live' | 'archived' | 'snoozed'
+
+/** Whether a run is snoozed now (the snoozed-runs store's word); none by default. */
+export type SnoozedRule = (run: ArchivableRun) => boolean
+
+const noneSnoozed: SnoozedRule = () => false
+
+function viewOf(run: ArchivableRun, isSnoozed: SnoozedRule): ArchiveView {
+  if (isArchived(run)) return 'archived'
+  return isSnoozed(run) ? 'snoozed' : 'live'
+}
 
 export function isArchived(run: { archived_at?: string | null }): boolean {
   return !!run.archived_at
 }
 
 /** The runs `view` shows. */
-export function filterByArchive<T extends ArchivableRun>(runs: readonly T[], view: ArchiveView): T[] {
-  const want = view === 'archived'
-  return runs.filter((r) => isArchived(r) === want)
+export function filterByArchive<T extends ArchivableRun>(
+  runs: readonly T[],
+  view: ArchiveView,
+  isSnoozed: SnoozedRule = noneSnoozed,
+): T[] {
+  return runs.filter((r) => viewOf(r, isSnoozed) === view)
 }
 
 /** Sessions on each side, as History would list them: workers are left out. */
-export function archiveSideCounts(runs: readonly ArchivableRun[]): Record<ArchiveView, number> {
-  const counts = { live: 0, archived: 0 }
+export function archiveSideCounts(
+  runs: readonly ArchivableRun[],
+  isSnoozed: SnoozedRule = noneSnoozed,
+): Record<ArchiveView, number> {
+  const counts = { live: 0, archived: 0, snoozed: 0 }
   for (const r of runs) {
-    if (!r.conductor_run_id) counts[isArchived(r) ? 'archived' : 'live'] += 1
+    if (!r.conductor_run_id) counts[viewOf(r, isSnoozed)] += 1
   }
   return counts
 }
 
 /**
- * The tab History moves to when `view` has no session left (the last one archived or
- * brought back) and the other side has some; else `view` itself.
+ * The tab History moves to when `view` has no session left (the last one archived,
+ * snoozed or brought back): History if it has some, else the first other tab that
+ * has some; else `view` itself.
  */
 export function fallbackArchiveView(view: ArchiveView, counts: Record<ArchiveView, number>): ArchiveView {
-  const other: ArchiveView = view === 'live' ? 'archived' : 'live'
-  return counts[view] === 0 && counts[other] > 0 ? other : view
+  if ((counts[view] ?? 0) > 0) return view
+  const order: ArchiveView[] = ['live', 'archived', 'snoozed']
+  return order.find((v) => v !== view && (counts[v] ?? 0) > 0) ?? view
 }
 
 /** Set `archivedAt` on the records among `records` whose id is in `ids`. */

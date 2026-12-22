@@ -12,6 +12,7 @@ import { runActivityAt } from '@/stores/runs'
 import { runStatusKey } from '@/lib/interruptedRuns'
 import { cardStatus, cardTitle, type CardStatus } from '@/lib/flagBoard'
 import type { BoardRun } from '@/stores/flagBoard'
+import SnoozeDueMark from '@/components/sessions/SnoozeDueMark.vue'
 
 const props = defineProps<{
   run: BoardRun
@@ -101,6 +102,7 @@ function onKeydown(ev: KeyboardEvent) {
       <span class="flex items-center gap-1" :title="t('board.card.updated', { age })">
         <Clock class="h-3 w-3" />{{ age }}
       </span>
+      <SnoozeDueMark :run-id="run.id" />
       <span v-if="run.worker_count > 0" class="flex items-center gap-1" :title="t('board.card.workers', { n: run.worker_count })">
         <Network class="h-3 w-3" />{{ t('board.card.workers', { n: run.worker_count }) }}
       </span>

@@ -130,6 +130,9 @@ pub(crate) async fn send_user_message_inner(
             tracing::warn!(event = "run_quotes_save_failed", run_id = %payload.run_id, error = %e);
         }
     }
+    // Any turn ends a snooze (TU-11), an agent-driven one too: a running session
+    // must not sit hidden in the Snoozed tab. The archive stays (CA-08).
+    crate::runs::snooze::unsnooze_on_activity(db, &payload.run_id).await;
     // The turn is now the run's newest activity. Stamped here rather than only on
     // `run:done` so the History row moves the moment the user hits send, even for
     // a turn that then runs for minutes.

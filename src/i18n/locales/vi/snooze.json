@@ -1,0 +1,26 @@
+{
+  "menu": {
+    "snooze": "Hoãn",
+    "pick": "Chọn ngày giờ…",
+    "unsnooze": "Bỏ hoãn"
+  },
+  "preset": {
+    "hour": "1 giờ nữa",
+    "afternoon": "Chiều nay",
+    "tomorrow": "Sáng mai",
+    "nextWeek": "Tuần sau"
+  },
+  "picker": {
+    "title": "Hoãn đến",
+    "date": "Ngày",
+    "time": "Giờ",
+    "notFuture": "Hãy chọn một thời điểm trong tương lai.",
+    "cancel": "Hủy",
+    "save": "Hoãn"
+  },
+  "tab": "Session đang hoãn ({n})",
+  "dueTooltip": "Hoãn đến {time}",
+  "toast": {
+    "snoozed": "Đã hoãn đến {time}"
+  }
+}

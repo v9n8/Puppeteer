@@ -7,6 +7,7 @@ import type { HiddenMark } from '@/lib/flagBoard'
 import { useRunsStore, type RunRecord } from '@/stores/runs'
 import { RUN_ARCHIVED_EVENT, RUN_UNARCHIVED_EVENT, filterByArchive } from '@/lib/runArchive'
 import { EVT_TRASH_CHANGED } from '@/lib/trash'
+import { useSnoozedRunsStore } from '@/stores/snoozedRuns'
 
 /** A Session as the board lists it: its record, plus its Project's name and its workers. */
 export interface BoardRun extends RunRecord {
@@ -56,6 +57,8 @@ export const useFlagBoardStore = defineStore('flagBoard', () => {
       if (mine === ticket) {
         // Archived sessions (CA-08) stay off the board; History lists them under "Archived".
         data.value = { ...next, runs: filterByArchive(next.runs, 'live') }
+        // A snoozed session stays on the board with its due time (TU-11).
+        useSnoozedRunsStore().syncFromList(next.runs)
         loaded = true
       }
     } catch (e) {
