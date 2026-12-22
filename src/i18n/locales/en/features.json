@@ -54,7 +54,8 @@
       "rewind": "Rewind: take a Session back to an earlier message (files are not changed)",
       "steer": "Steer: send instructions into the running turn",
       "board": "Board: Sessions in columns by flag, drag a card to change its flag",
-      "ai_title": "Name a Session started by a slash command with AI"
+      "ai_title": "Name a Session started by a slash command with AI",
+      "ai_trace_guard": "Keep AI traces out of commits, PRs and comments made by sessions"
     },
     "text_tools": {
       "find_in_page": "Find in page",

@@ -54,7 +54,8 @@
       "rewind": "Rewind: đưa Session về một tin nhắn trước (không đổi file)",
       "steer": "Steer: chen chỉ dẫn vào lượt đang chạy",
       "board": "Board: Session xếp cột theo flag, kéo thẻ để đổi flag",
-      "ai_title": "Đặt tên bằng AI cho Session mở đầu bằng slash Command"
+      "ai_title": "Đặt tên bằng AI cho Session mở đầu bằng slash Command",
+      "ai_trace_guard": "Chặn dấu vết AI trong commit, PR và comment do Session tạo"
     },
     "text_tools": {
       "find_in_page": "Tìm trong trang",

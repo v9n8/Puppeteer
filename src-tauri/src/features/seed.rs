@@ -258,6 +258,7 @@ mod tests {
             "sessions.steer",
             "sessions.board",
             "sessions.ai_title",
+            "sessions.ai_trace_guard",
             "library.agents",
             "library.commands",
             "library.import_external",

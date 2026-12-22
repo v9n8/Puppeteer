@@ -10,6 +10,7 @@
 //!   3. Ask list  -> Ask    (write ops + any other api/graphql call)
 //!   4. Default   -> Ask    (any unknown / unlisted subcommand; NEVER silent-Allow)
 
+pub(crate) mod ai_trace;
 pub(crate) mod api_call;
 mod aws_secret;
 pub(crate) mod terraform_providers;

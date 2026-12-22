@@ -86,6 +86,8 @@ pub static MODULES: &[Module] = &[
             on("board"),
             // Name a slash-command session with the side-task engine (`runs::slash_title`).
             on("ai_title"),
+            // Keep AI traces out of a run's commits, pushes, PRs and comments (`ai_trace_hooks`).
+            on("ai_trace_guard"),
         ],
     },
     Module {

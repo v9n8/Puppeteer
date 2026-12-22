@@ -205,7 +205,7 @@ mod shim_path_tests {
     #[test]
     fn inherited_git_tokens_do_not_reach_the_run() {
         let mut cmd = Command::new("x");
-        wire_git_config(&mut cmd, Path::new("/shims/git-credential-puppeteer"));
+        wire_git_config(&mut cmd, Path::new("/shims/git-credential-puppeteer"), None);
         let envs: Vec<_> = cmd.as_std().get_envs().collect();
         for key in ["GH_TOKEN", "GITHUB_TOKEN", "GITLAB_TOKEN", "GLAB_TOKEN"] {
             assert!(envs.contains(&(std::ffi::OsStr::new(key), None)), "{key} not removed");
@@ -224,5 +224,206 @@ mod shim_path_tests {
             git_credential_helper(Path::new(r"\\?\C:\Users\O'Neil\sidecar-proxy\git-credential-puppeteer"), true),
             r"!'C:/Users/O'\''Neil/sidecar-proxy/git-credential-puppeteer'"
         );
+    }
+}
+
+#[cfg(test)]
+mod ai_trace_wiring_tests {
+    use super::*;
+    use std::collections::HashMap;
+    use std::ffi::OsString;
+
+    fn envs(cmd: &Command) -> HashMap<String, Option<OsString>> {
+        cmd.as_std()
+            .get_envs()
+            .map(|(k, v)| (k.to_string_lossy().into_owned(), v.map(|v| v.to_os_string())))
+            .collect()
+    }
+
+    fn get(env: &HashMap<String, Option<OsString>>, key: &str) -> Option<String> {
+        env.get(key).cloned().flatten().map(|v| v.to_string_lossy().into_owned())
+    }
+
+    #[test]
+    fn the_hooks_path_is_entry_3_only_when_given() {
+        let helper = Path::new("/r/sidecar-proxy/git-credential-puppeteer");
+        let off = git_config_entries(helper, None, false);
+        let keys: Vec<&str> = off.iter().map(|(k, _)| *k).collect();
+        assert_eq!(keys, ["credential.helper", "credential.helper", "credential.useHttpPath"]);
+        let on = git_config_entries(helper, Some(Path::new("/r/sidecar-proxy/git-hooks")), false);
+        assert_eq!(on.len(), 4);
+        assert_eq!(on[..3], off[..]);
+        assert_eq!(on[3], ("core.hooksPath", OsString::from("/r/sidecar-proxy/git-hooks")));
+    }
+
+    #[test]
+    fn the_windows_hooks_path_reads_in_git_for_windows() {
+        let helper = Path::new(r"C:\x\git-credential-puppeteer");
+        for (hooks, want) in [
+            (r"C:\Users\A B\AppData\Local\Puppeteer\sidecar-proxy\git-hooks", "C:/Users/A B/AppData/Local/Puppeteer/sidecar-proxy/git-hooks"),
+            (r"\\?\C:\Users\A B\sidecar-proxy\git-hooks", "C:/Users/A B/sidecar-proxy/git-hooks"),
+        ] {
+            let entries = git_config_entries(helper, Some(Path::new(hooks)), true);
+            assert_eq!(entries[3], ("core.hooksPath", OsString::from(want)), "{hooks}");
+        }
+    }
+
+    /// `wire_git_config`, then the proxy entries numbered from its count, as
+    /// `wire_broker` chains them.
+    fn wired(hooks: Option<&Path>) -> (usize, HashMap<String, Option<OsString>>) {
+        let mut cmd = Command::new("x");
+        let base = wire_git_config_from(&mut cmd, 0, Path::new("/s/git-credential-puppeteer"), hooks);
+        for (k, v) in crate::runs::broker::proxy::wiring::config_env(base, "http://127.0.0.1:7", &[]) {
+            cmd.env(k, v);
+        }
+        (base, envs(&cmd))
+    }
+
+    #[test]
+    fn proxy_entries_follow_every_git_entry_and_the_count_is_the_total() {
+        for (hooks, base) in [(None, 3), (Some(Path::new("/s/git-hooks")), 4)] {
+            let (got, env) = wired(hooks);
+            assert_eq!(got, base);
+            let count: usize = get(&env, "GIT_CONFIG_COUNT").unwrap().parse().unwrap();
+            assert_eq!(count, base + 1, "{hooks:?}");
+            for i in 0..count {
+                assert!(get(&env, &format!("GIT_CONFIG_KEY_{i}")).is_some(), "KEY_{i} missing ({hooks:?})");
+                assert!(env.contains_key(&format!("GIT_CONFIG_VALUE_{i}")), "VALUE_{i} missing ({hooks:?})");
+            }
+            assert!(!env.contains_key(&format!("GIT_CONFIG_KEY_{count}")));
+            assert_eq!(get(&env, &format!("GIT_CONFIG_KEY_{base}")).as_deref(), Some("http.http://127.0.0.1:7/.proxy"));
+            let hooks_key = get(&env, "GIT_CONFIG_KEY_3");
+            assert_eq!(hooks_key.as_deref() == Some("core.hooksPath"), hooks.is_some(), "{hooks:?}");
+        }
+    }
+
+    /// `GIT_CONFIG_COUNT` = `count` with every entry set but `missing`, plus `extra`.
+    fn inherited(count: &str, missing: &[&str], extra: &[(&str, &str)]) -> usize {
+        let mut env: std::collections::HashMap<String, std::ffi::OsString> = (0..2)
+            .flat_map(|i| [format!("GIT_CONFIG_KEY_{i}"), format!("GIT_CONFIG_VALUE_{i}")])
+            .filter(|k| !missing.contains(&k.as_str()))
+            .map(|k| (k, "x".into()))
+            .collect();
+        env.insert("GIT_CONFIG_COUNT".into(), count.into());
+        for (k, v) in extra {
+            env.insert((*k).into(), (*v).into());
+        }
+        inherited_git_config_count(|name| env.get(name).cloned())
+    }
+
+    #[test]
+    fn entries_the_app_was_started_with_are_kept_unless_a_run_set_them() {
+        assert_eq!(inherited_git_config_count(|_| None), 0);
+        assert_eq!(inherited("2", &[], &[]), 2);
+        assert_eq!(inherited(" 2 ", &[], &[]), 2);
+        // A Puppeteer run's own entries (the app started from a session's shell).
+        assert_eq!(inherited("2", &[], &[("PUPPETEER_RUN_ID", "r1")]), 0);
+        // Sets git would reject: ours replace them.
+        assert_eq!(inherited("x", &[], &[]), 0);
+        assert_eq!(inherited("-1", &[], &[]), 0);
+        assert_eq!(inherited("3", &[], &[]), 0);
+        assert_eq!(inherited("100000", &[], &[]), 0);
+        assert_eq!(inherited("2", &["GIT_CONFIG_KEY_1"], &[]), 0);
+        assert_eq!(inherited("2", &["GIT_CONFIG_VALUE_1"], &[]), 0);
+    }
+
+    #[test]
+    fn the_run_entries_follow_the_inherited_ones() {
+        let mut cmd = Command::new("x");
+        let base = wire_git_config_from(&mut cmd, 2, Path::new("/s/git-credential-puppeteer"), Some(Path::new("/s/git-hooks")));
+        assert_eq!(base, 6);
+        for (k, v) in crate::runs::broker::proxy::wiring::config_env(base, "http://127.0.0.1:7", &[]) {
+            cmd.env(k, v);
+        }
+        let env = envs(&cmd);
+        assert_eq!(get(&env, "GIT_CONFIG_COUNT").as_deref(), Some("7"));
+        assert_eq!(get(&env, "PUPPETEER_GIT_CONFIG_BASE").as_deref(), Some("2"));
+        // 0 and 1 stay the inherited ones: not touched here.
+        assert!(!env.contains_key("GIT_CONFIG_KEY_0") && !env.contains_key("GIT_CONFIG_KEY_1"));
+        assert_eq!(get(&env, "GIT_CONFIG_KEY_2").as_deref(), Some("credential.helper"));
+        assert_eq!(get(&env, "GIT_CONFIG_VALUE_2").as_deref(), Some(""));
+        assert_eq!(get(&env, "GIT_CONFIG_KEY_5").as_deref(), Some("core.hooksPath"));
+        assert_eq!(get(&env, "GIT_CONFIG_KEY_6").as_deref(), Some("http.http://127.0.0.1:7/.proxy"));
+    }
+
+    async fn db() -> Db {
+        let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+        db
+    }
+
+    struct TempDir(PathBuf);
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn temp_shim_dir(with_hooks: bool) -> TempDir {
+        let dir = std::env::temp_dir().join(format!("puppeteer-ai-trace-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(if with_hooks { dir.join("git-hooks") } else { dir.clone() }).unwrap();
+        TempDir(dir)
+    }
+
+    #[tokio::test]
+    async fn the_toggle_turns_both_layers_on_and_off_for_the_next_spawn() {
+        let db = db().await;
+        let shim = temp_shim_dir(true);
+        // On by default: the hook dir and the shim scan.
+        let mut cmd = Command::new("x");
+        assert_eq!(ai_trace_hooks(&db, &mut cmd, &shim.0).await, Some(shim.0.join("git-hooks")));
+        assert_eq!(get(&envs(&cmd), AI_TRACE_GUARD_ENV).as_deref(), Some("1"));
+
+        // On, but the bundle has no git-hooks/: no hook path (the repo hooks stay).
+        let bare = temp_shim_dir(false);
+        let mut cmd = Command::new("x");
+        assert_eq!(ai_trace_hooks(&db, &mut cmd, &bare.0).await, None);
+        assert_eq!(get(&envs(&cmd), AI_TRACE_GUARD_ENV).as_deref(), Some("1"));
+
+        // Off: neither layer, and an inherited value is removed.
+        sqlx::query("INSERT INTO settings (key, value) VALUES (?, 'false')")
+            .bind(format!("{}{AI_TRACE_GUARD_FEATURE}", crate::features::PREFIX))
+            .execute(&db)
+            .await
+            .unwrap();
+        let mut cmd = Command::new("x");
+        cmd.env(AI_TRACE_GUARD_ENV, "1");
+        assert_eq!(ai_trace_hooks(&db, &mut cmd, &shim.0).await, None);
+        assert_eq!(envs(&cmd).get(AI_TRACE_GUARD_ENV), Some(&None));
+    }
+
+    #[test]
+    fn the_guard_is_registered_on() {
+        let (module, prop) = crate::features::entry(AI_TRACE_GUARD_FEATURE).unwrap();
+        let prop = prop.unwrap();
+        assert_eq!(module.id, "sessions");
+        assert!(prop.default && !prop.opt_in);
+    }
+
+    /// Every run path (Claude start, Codex start, resume of either) goes through
+    /// `wire_broker`, which reads the guard before the git entries and numbers the
+    /// proxy entries after them; a dev server gets neither layer. The spawns need
+    /// an AppHandle, so the source is checked.
+    #[test]
+    fn every_run_path_gets_the_guard_and_dev_servers_do_not() {
+        let src = include_str!("start_wiring.rs").replace("\r\n", "\n");
+        let body = |name: &str| {
+            let at = &src[src.find(name).unwrap()..];
+            at[..at.find("\n}\n").unwrap()].to_string()
+        };
+        let run = body("async fn wire_broker(");
+        let hooks = run.find("let hooks = ai_trace_hooks(db, cmd, &shim_dir).await;").expect("guard read");
+        let git = run.find("let base = wire_git_config(cmd, &helper_path, hooks.as_deref());").expect("git entries");
+        let proxy = run.find("proxy::wiring::wire(app, db, cmd, project_id, &proxy.credential, base)").expect("proxy");
+        assert!(hooks < git && git < proxy);
+
+        let dev = body("async fn wire_tool_broker(");
+        assert!(dev.contains(r#"wire_git_config(cmd, &shim_dir.join("git-credential-puppeteer"), None);"#));
+        assert!(dev.contains("cmd.env_remove(AI_TRACE_GUARD_ENV);"));
+        assert!(!dev.contains("ai_trace_hooks"));
+
+        assert_eq!(include_str!("start.rs").matches("wire_broker(").count(), 2, "Claude + Codex start");
+        assert_eq!(include_str!("resume.rs").matches("wire_broker(").count(), 1, "resume (both engines)");
     }
 }

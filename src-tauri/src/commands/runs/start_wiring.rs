@@ -332,8 +332,9 @@ pub(super) async fn wire_broker(
     // never touching global git config) + set the commit identity from the
     // linked account.
     let helper_path = shim_dir.join("git-credential-puppeteer");
-    wire_git_config(cmd, &helper_path);
-    crate::runs::broker::proxy::wiring::wire(app, db, cmd, project_id, &proxy.credential).await;
+    let hooks = ai_trace_hooks(db, cmd, &shim_dir).await;
+    let base = wire_git_config(cmd, &helper_path, hooks.as_deref());
+    crate::runs::broker::proxy::wiring::wire(app, db, cmd, project_id, &proxy.credential, base).await;
     wire_commit_identity(cmd, db, project_id).await;
 
     // AWS: write a minimal per-run config; the `aws` CLI itself is broker-gated by
@@ -382,30 +383,61 @@ pub(crate) async fn wire_tool_broker(
     prepend_shim_path(cmd, &shim_dir)?;
     cmd.env("PUPPETEER_BROKER_SOCK", &sock_path);
     cmd.env("PUPPETEER_PROJECT_ID", project_id);
-    wire_git_config(cmd, &shim_dir.join("git-credential-puppeteer"));
+    // No AI-trace guard: a dev server is no run.
+    wire_git_config(cmd, &shim_dir.join("git-credential-puppeteer"), None);
+    cmd.env_remove(AI_TRACE_GUARD_ENV);
     wire_aws_config(app, db, cmd, project_id).await;
     wire_azure_config(app, cmd);
     Ok(())
 }
 
+/// The prop that turns the AI-trace guard on for runs started afterwards.
+pub(crate) const AI_TRACE_GUARD_FEATURE: &str = "sessions.ai_trace_guard";
+/// Tells the gh / glab shim to scan what a write command posts (`shim-ai-trace.mjs`).
+const AI_TRACE_GUARD_ENV: &str = "PUPPETEER_AI_TRACE_GUARD";
+
+/// The run's AI-trace guard, read once at spawn (a running run keeps its setup):
+/// on → the shim scan env, and the hook dir for `core.hooksPath`. A missing
+/// `git-hooks/` gives no hook path: pointing git at a missing dir would switch
+/// the repo's own hooks off without a word.
+async fn ai_trace_hooks(db: &Db, cmd: &mut Command, shim_dir: &Path) -> Option<PathBuf> {
+    if !crate::features::is_on(db, AI_TRACE_GUARD_FEATURE).await {
+        cmd.env_remove(AI_TRACE_GUARD_ENV);
+        return None;
+    }
+    cmd.env(AI_TRACE_GUARD_ENV, "1");
+    let dir = shim_dir.join("git-hooks");
+    if dir.is_dir() {
+        return Some(dir);
+    }
+    tracing::warn!(event = "ai_trace_hooks_missing", dir = %dir.display());
+    None
+}
+
 /// Configure `git` for this run to use the Puppeteer credential helper via
 /// `GIT_CONFIG_COUNT` + `GIT_CONFIG_KEY_n`/`GIT_CONFIG_VALUE_n`. This is per-run
-/// and NEVER touches `~/.gitconfig` or system config.
+/// and NEVER touches `~/.gitconfig` or system config. Entries the app itself
+/// was started with (`GIT_CONFIG_COUNT` in its env) are kept and these follow
+/// them. Returns the total count, where the proxy entries start.
 ///
 /// The first `credential.helper=""` entry RESETS any inherited helper chain
 /// (e.g. osxkeychain), so the run can only auth via Puppeteer → fail-closed to the
 /// project's account. No token is ever set in the environment here.
-fn wire_git_config(cmd: &mut Command, helper_path: &Path) {
-    cmd.env("GIT_CONFIG_COUNT", "3");
-    // 0: reset the accumulated credential helper list (system/global).
-    cmd.env("GIT_CONFIG_KEY_0", "credential.helper");
-    cmd.env("GIT_CONFIG_VALUE_0", "");
-    // 1: the Puppeteer helper (absolute path → independent of PATH resolution).
-    cmd.env("GIT_CONFIG_KEY_1", "credential.helper");
-    cmd.env("GIT_CONFIG_VALUE_1", git_credential_helper(helper_path, cfg!(windows)));
-    // 2: credentials keyed per host, not per repo path.
-    cmd.env("GIT_CONFIG_KEY_2", "credential.useHttpPath");
-    cmd.env("GIT_CONFIG_VALUE_2", "false");
+fn wire_git_config(cmd: &mut Command, helper_path: &Path, hooks: Option<&Path>) -> usize {
+    let base = inherited_git_config_count(|name| std::env::var_os(name));
+    wire_git_config_from(cmd, base, helper_path, hooks)
+}
+
+/// [`wire_git_config`] numbering its entries from `base`.
+fn wire_git_config_from(cmd: &mut Command, base: usize, helper_path: &Path, hooks: Option<&Path>) -> usize {
+    let entries = git_config_entries(helper_path, hooks, cfg!(windows));
+    cmd.env("GIT_CONFIG_COUNT", (base + entries.len()).to_string());
+    // The hook chain looks the repo's hooks up with only these inherited ones.
+    cmd.env(GIT_CONFIG_BASE_ENV, base.to_string());
+    for (i, (key, value)) in entries.iter().enumerate() {
+        cmd.env(format!("GIT_CONFIG_KEY_{}", base + i), key);
+        cmd.env(format!("GIT_CONFIG_VALUE_{}", base + i), value);
+    }
     // Fail-closed: when the Puppeteer helper returns no credential (project not
     // linked to an account), git must FAIL immediately rather than fall back to
     // an interactive username/password prompt (which would hang the sidecar).
@@ -416,6 +448,46 @@ fn wire_git_config(cmd: &mut Command, helper_path: &Path) {
     for key in INHERITED_GIT_TOKENS {
         cmd.env_remove(key);
     }
+    base + entries.len()
+}
+
+/// Read by `sidecar-proxy/git-hooks/puppeteer-chain.sh`.
+const GIT_CONFIG_BASE_ENV: &str = "PUPPETEER_GIT_CONFIG_BASE";
+
+/// How many `GIT_CONFIG_*` entries the app's own env holds, to keep. None when
+/// the app runs inside a Puppeteer run (`pnpm dev` in a session): those are that
+/// run's helper and proxy entries, never meant to be inherited (`resume_env`).
+/// A set git would reject (not a number, a key or a value missing) counts as
+/// none: ours then replace it, as before. Pure over `env`.
+fn inherited_git_config_count(env: impl Fn(&str) -> Option<std::ffi::OsString>) -> usize {
+    if env("PUPPETEER_RUN_ID").is_some() {
+        return 0;
+    }
+    let has_entry = |i: usize| {
+        env(&format!("GIT_CONFIG_KEY_{i}")).is_some() && env(&format!("GIT_CONFIG_VALUE_{i}")).is_some()
+    };
+    let count = env("GIT_CONFIG_COUNT").and_then(|c| c.to_str()?.trim().parse::<usize>().ok());
+    match count {
+        Some(n) if n <= 1000 && (0..n).all(has_entry) => n,
+        _ => 0,
+    }
+}
+
+/// The run's git config entries, in order. Pure.
+fn git_config_entries(helper: &Path, hooks: Option<&Path>, windows: bool) -> Vec<(&'static str, std::ffi::OsString)> {
+    let mut entries = vec![
+        // 0: reset the accumulated credential helper list (system/global).
+        ("credential.helper", std::ffi::OsString::new()),
+        // 1: the Puppeteer helper (absolute path → independent of PATH resolution).
+        ("credential.helper", git_credential_helper(helper, windows)),
+        // 2: credentials keyed per host, not per repo path.
+        ("credential.useHttpPath", "false".into()),
+    ];
+    // 3: the AI-trace hooks, which chain to the repo's own (`git-hooks/puppeteer-chain.sh`).
+    if let Some(dir) = hooks {
+        entries.push(("core.hooksPath", if windows { sh_path(dir).into() } else { dir.as_os_str().to_os_string() }));
+    }
+    entries
 }
 
 const INHERITED_GIT_TOKENS: [&str; 4] = ["GH_TOKEN", "GITHUB_TOKEN", "GITLAB_TOKEN", "GLAB_TOKEN"];
@@ -430,13 +502,19 @@ fn git_credential_helper(helper: &Path, windows: bool) -> std::ffi::OsString {
     if !windows {
         return helper.as_os_str().to_os_string();
     }
-    let path = helper.to_string_lossy();
-    // `\\?\C:\…` (a canonical path) means nothing to `sh`; a drive path does.
+    format!("!{}", crate::commands::mcp::sh_quote(&sh_path(helper))).into()
+}
+
+/// A Windows path as Git for Windows' `sh` and config read it: a canonical
+/// `\\?\C:\…` loses its prefix (it means nothing to `sh`; a drive path does), and
+/// `\` becomes `/`. Spaces stay: the caller quotes when a shell reads it.
+fn sh_path(path: &Path) -> String {
+    let path = path.to_string_lossy();
     let path: &str = match path.strip_prefix(r"\\?\") {
         Some(rest) if rest.as_bytes().get(1) == Some(&b':') => rest,
         _ => &path,
     };
-    format!("!{}", crate::commands::mcp::sh_quote(&path.replace('\\', "/"))).into()
+    path.replace('\\', "/")
 }
 
 async fn wire_aws_config(_app: &AppHandle, db: &Db, cmd: &mut Command, project_id: &str) {

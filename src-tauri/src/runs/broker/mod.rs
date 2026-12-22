@@ -81,6 +81,9 @@ pub struct BrokerRequest {
     /// mcp only: the user stdio server to start (see `mcp_creds`).
     #[serde(default)]
     pub server: Option<String>,
+    /// gh / glab: AI traces in the text to post (`policy::ai_trace`).
+    #[serde(default)]
+    pub ai_trace_hits: Vec<String>,
     /// `op:"exec"`: the app runs the tool (see `exec`).
     #[serde(flatten)]
     pub exec: exec::ExecFields,
@@ -505,6 +508,7 @@ async fn process_line(
         _ => decision,
     };
     let decision = exec::check_paths(decision, &req, cfg);
+    let decision = policy::ai_trace::deny_ai_traces(decision, &req.tool, &req.ai_trace_hits);
 
     // gh / glab / git: settle which account the call uses before asking the
     // user — an unknown PUPPETEER_GIT_ACCOUNT is denied up front, and an approval

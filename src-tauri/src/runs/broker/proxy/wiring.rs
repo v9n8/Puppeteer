@@ -1,8 +1,8 @@
 //! Per-run env that points the run's git at the proxy: the proxy URL and the
 //! run's credential (`PUPPETEER_PROXY_URL` / `PUPPETEER_PROXY_TOKEN`, read by
 //! the Puppeteer credential helper), and `url.<proxy>/git/<host>/.insteadOf`
-//! entries for the hosts of the project's GitHub / GitLab accounts. Added
-//! after the helper entries `commands::runs::wire_git_config` sets; dev
+//! entries for the hosts of the project's GitHub / GitLab accounts. Numbered
+//! after the entries `commands::runs::wire_git_config` sets (its count); dev
 //! servers get only those, never this (they are no run).
 
 use tauri::{AppHandle, Manager};
@@ -13,23 +13,20 @@ use super::ProxyHandle;
 use crate::db::Db;
 use crate::runs::broker::token;
 
-/// Entries `wire_git_config` sets before these (helper reset, the Puppeteer
-/// helper, `credential.useHttpPath`).
-pub const BASE_ENTRIES: usize = 3;
 pub const PROXY_URL_ENV: &str = "PUPPETEER_PROXY_URL";
 pub const PROXY_TOKEN_ENV: &str = "PUPPETEER_PROXY_TOKEN";
 
 /// `GIT_CONFIG_COUNT` and the `GIT_CONFIG_KEY_n` / `GIT_CONFIG_VALUE_n` pairs,
-/// numbered after [`BASE_ENTRIES`]: an empty `http.<proxy>/.proxy` first — a
+/// numbered from `base` (the entries already set): an empty `http.<proxy>/.proxy` first — a
 /// user `http.proxy`, `http_proxy` or `ALL_PROXY` would otherwise send the
 /// loopback URL to that proxy and break every git command — then the rewrites.
-pub fn config_env(base_url: &str, rewrites: &[HostRewrite]) -> Vec<(String, String)> {
+pub fn config_env(base: usize, base_url: &str, rewrites: &[HostRewrite]) -> Vec<(String, String)> {
     let mut entries = vec![(format!("http.{base_url}/.proxy"), String::new())];
     entries.extend(insteadof_entries(base_url, rewrites));
-    let mut out = vec![("GIT_CONFIG_COUNT".to_string(), (BASE_ENTRIES + entries.len()).to_string())];
+    let mut out = vec![("GIT_CONFIG_COUNT".to_string(), (base + entries.len()).to_string())];
     for (i, (k, v)) in entries.into_iter().enumerate() {
-        out.push((format!("GIT_CONFIG_KEY_{}", BASE_ENTRIES + i), k));
-        out.push((format!("GIT_CONFIG_VALUE_{}", BASE_ENTRIES + i), v));
+        out.push((format!("GIT_CONFIG_KEY_{}", base + i), k));
+        out.push((format!("GIT_CONFIG_VALUE_{}", base + i), v));
     }
     out
 }
@@ -92,15 +89,15 @@ async fn project_accounts(db: &Db, project_id: &str) -> Vec<token::GitAccount> {
     all
 }
 
-/// Wire the run: proxy URL + credential, and the rewrites. No proxy running →
-/// nothing (git then authenticates nowhere).
-pub async fn wire(app: &AppHandle, db: &Db, cmd: &mut Command, project_id: &str, credential: &str) {
-    let Some(base) = app.try_state::<ProxyHandle>().map(|h| h.base_url()) else { return };
-    cmd.env(PROXY_URL_ENV, &base);
+/// Wire the run: proxy URL + credential, and the rewrites after the `base`
+/// entries already set. No proxy running → nothing (git then authenticates nowhere).
+pub async fn wire(app: &AppHandle, db: &Db, cmd: &mut Command, project_id: &str, credential: &str, base: usize) {
+    let Some(url) = app.try_state::<ProxyHandle>().map(|h| h.base_url()) else { return };
+    cmd.env(PROXY_URL_ENV, &url);
     cmd.env(PROXY_TOKEN_ENV, credential);
     let rewrites = rewrites_for(&project_accounts(db, project_id).await);
     let (upper, lower) = (std::env::var("NO_PROXY").ok(), std::env::var("no_proxy").ok());
-    for (k, v) in config_env(&base, &rewrites).into_iter().chain(no_proxy_env(upper.as_deref(), lower.as_deref())) {
+    for (k, v) in config_env(base, &url, &rewrites).into_iter().chain(no_proxy_env(upper.as_deref(), lower.as_deref())) {
         cmd.env(k, v);
     }
 }
@@ -143,7 +140,7 @@ mod tests {
 
     #[test]
     fn config_entries_follow_the_helper_entries() {
-        let env = config_env("http://127.0.0.1:7", &[HostRewrite { host: "github.com".into(), users: vec!["me".into()] }]);
+        let env = config_env(3, "http://127.0.0.1:7", &[HostRewrite { host: "github.com".into(), users: vec!["me".into()] }]);
         let get = |k: &str| env.iter().find(|(a, _)| a == k).map(|(_, v)| v.as_str());
         assert_eq!(get("GIT_CONFIG_COUNT"), Some("6"));
         // Any user / env proxy is off for the loopback URL.
@@ -155,7 +152,7 @@ mod tests {
         assert_eq!(get("GIT_CONFIG_VALUE_5"), Some("https://me@github.com/"));
         assert!(get("GIT_CONFIG_KEY_0").is_none(), "the helper entries stay wire_git_config's");
         // No account: only the proxy entry after the helper entries.
-        let none = config_env("http://127.0.0.1:7", &[]);
+        let none = config_env(3, "http://127.0.0.1:7", &[]);
         assert_eq!(none.iter().find(|(k, _)| k == "GIT_CONFIG_COUNT").map(|(_, v)| v.as_str()), Some("4"));
     }
 

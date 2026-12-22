@@ -16,8 +16,10 @@
 
 import path from 'node:path'
 import fs from 'node:fs'
+import { Readable } from 'node:stream'
 import { exec } from './relay.mjs'
 import { exitAfterDrain } from './exit-after-drain.mjs'
+import { aiTraceHits, readCapped } from './shim-ai-trace.mjs'
 
 // Distinct exit codes so failures are debuggable without leaking anything.
 const EXIT_NOT_CONFIGURED = 97 // broker env missing
@@ -195,6 +197,7 @@ export async function run(tool) {
     // The broker denies a missing cwd with a clear reason.
   }
   const { req, profileStripped } = buildExecRequest(tool, process.argv.slice(2), process.env, cwd)
+  const stdin = await scanForAiTraces(req, process.env, cwd)
 
   // az / terraform(azurerm): watch stderr so an Azure "MFA required" rejection
   // can be explained — the real CLI's advice (`az logout`/`az login`) does not
@@ -205,6 +208,7 @@ export async function run(tool) {
   let res
   try {
     res = await exec(sock, req, {
+      stdin,
       onDecision: (d) => {
         azure = Boolean(d.azure)
         // The broker picked the account a `--profile` names; say which.
@@ -226,6 +230,31 @@ export async function run(tool) {
     process.exit(EXIT_BROKER_UNREACHABLE)
   }
   exitAfterDrain(exitCodeFor(tool, res, (msg) => process.stderr.write(msg), mfaRequired))
+}
+
+/**
+ * gh / glab in a run with the AI-trace guard on: add the traces the command
+ * would post to `req.ai_trace_hits` (the broker then denies it). Returns the
+ * stdin to relay: the bytes read for the scan, or undefined (process.stdin,
+ * untouched — a read command's stdin is never read before the decision).
+ * @param {{tool: string, argv: string[], ai_trace_hits?: string[]}} req
+ * @param {Record<string, string|undefined>} env
+ * @param {string} cwd
+ * @param {NodeJS.ReadableStream} [input]
+ */
+export async function scanForAiTraces(req, env, cwd, input = process.stdin) {
+  if ((req.tool !== 'gh' && req.tool !== 'glab') || env.PUPPETEER_AI_TRACE_GUARD !== '1') return undefined
+  let buffered
+  const hits = await aiTraceHits(req.tool, req.argv, {
+    cwd,
+    readFile: (p) => fs.readFileSync(p, 'utf8'),
+    readStdin: async () => {
+      buffered = await readCapped(input)
+      return buffered.toString('utf8')
+    },
+  })
+  if (hits?.length) req.ai_trace_hits = hits
+  return buffered ? Readable.from([buffered]) : undefined
 }
 
 /**

@@ -180,7 +180,7 @@ async fn real_git_fetches_freely_and_every_push_asks_once() {
         ("PUPPETEER_PROXY_URL".into(), h.base()),
         ("PUPPETEER_PROXY_TOKEN".into(), h.credential.clone()),
     ]);
-    env.extend(config_env(&h.base(), &rewrites_for(&accounts)));
+    env.extend(config_env(3, &h.base(), &rewrites_for(&accounts)));
     env.extend(no_proxy_env(None, None));
     // A user who routes git through a proxy (here a dead one): the loopback
     // proxy URL must never go there.
@@ -297,7 +297,7 @@ async fn gh_and_glab_children_get_no_git_wiring_and_see_the_real_remote() {
 
     // The run env the agent's shell has, sent as the request env.
     let mut run_env: serde_json::Map<String, serde_json::Value> =
-        config_env("http://127.0.0.1:9", &rewrites_for(&accounts)).into_iter().map(|(k, v)| (k, v.into())).collect();
+        config_env(3, "http://127.0.0.1:9", &rewrites_for(&accounts)).into_iter().map(|(k, v)| (k, v.into())).collect();
     run_env.insert("PUPPETEER_PROXY_URL".into(), "http://127.0.0.1:9".into());
     run_env.insert("PUPPETEER_PROXY_TOKEN".into(), "proxy-cred".into());
     run_env.insert("GIT_CONFIG_KEY_0".into(), "credential.helper".into());

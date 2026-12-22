@@ -1,0 +1,3 @@
+#!/bin/sh
+# Puppeteer per-run git hook: see puppeteer-chain.sh in this directory.
+. "$(dirname "$0")/puppeteer-chain.sh"
