@@ -406,6 +406,11 @@ fn login_session(id: &str) -> Option<Arc<LoginSession>> {
     login_sessions().lock().ok()?.get(id).cloned()
 }
 
+/// True while a `claude auth login` runs for this account.
+pub(crate) fn login_in_progress(id: &str) -> bool {
+    login_session(id).is_some()
+}
+
 /// Removes the account's session when the login ends, however it ends.
 struct LoginSessionGuard(String);
 

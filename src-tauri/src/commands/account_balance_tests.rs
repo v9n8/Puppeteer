@@ -6,13 +6,20 @@ use std::path::PathBuf;
 // Fixtures
 // ---------------------------------------------------------------------------
 
-/// A shared-shape plan snapshot (what both engines store), windows live.
-fn snap(five: Option<f64>, week: Option<f64>) -> serde_json::Value {
-    let soon = (Utc::now() + chrono::Duration::hours(1)).to_rfc3339();
-    let later = (Utc::now() + chrono::Duration::days(1)).to_rfc3339();
+/// One fixed instant for the pure decision tests: every snapshot and `decide`
+/// read the same clock, so a score gap never drifts by a millisecond.
+fn t0() -> DateTime<Utc> {
+    DateTime::parse_from_rfc3339("2026-06-01T12:00:00Z").unwrap().with_timezone(&Utc)
+}
+
+/// A shared-shape plan snapshot (what both engines store) as of `now`, windows
+/// live and just started: the time share is 1, so a % gap is the score gap × 100.
+fn snap(now: DateTime<Utc>, five: Option<f64>, week: Option<f64>) -> serde_json::Value {
+    let soon = (now + chrono::Duration::minutes(300)).to_rfc3339();
+    let later = (now + chrono::Duration::minutes(10_080)).to_rfc3339();
     let w = |u: Option<f64>, at: &str| serde_json::json!({ "utilization": u, "resets_at": at, "status": null });
     serde_json::json!({
-        "captured_at": Utc::now().to_rfc3339(),
+        "captured_at": now.to_rfc3339(),
         "rate_limits_available": true,
         "windows": { "five_hour": w(five, &soon), "seven_day": w(week, &later) },
     })
@@ -25,16 +32,22 @@ fn acct(id: &str, is_default: bool, five: Option<f64>) -> AccountInput {
         status: "ready".into(),
         is_default,
         over_tier: false,
-        snapshot: five.map(|f| snap(Some(f), Some(1.0))),
+        snapshot: five.map(|f| snap(t0(), Some(f), Some(1.0))),
     }
 }
 
 fn on(last_swap_at: Option<String>) -> BalanceSettings {
-    BalanceSettings { enabled: true, threshold_pct: 10.0, min_swap_minutes: 10, last_swap_at }
+    let limits = score::Limits { five_hour: 95.0, week: 95.0 };
+    BalanceSettings { enabled: true, threshold_pct: 10.0, min_swap_minutes: 10, last_swap_at, limits }
 }
 
 fn ago(minutes: i64) -> Option<String> {
     Some((Utc::now() - chrono::Duration::minutes(minutes)).to_rfc3339())
+}
+
+/// `minutes` before [`t0`].
+fn before(minutes: i64) -> Option<String> {
+    Some((t0() - chrono::Duration::minutes(minutes)).to_rfc3339())
 }
 
 fn swap(to: &str, quota: bool) -> Action {
@@ -51,7 +64,7 @@ fn scratch(name: &str) -> PathBuf {
 /// Project `p1`; ready Codex accounts `c1` (default), `c2` with homes under a
 /// scratch dir; ready Claude accounts `a1` (default), `a2`; the Codex toggle
 /// on, threshold 10, cooldown 10, no block tier.
-async fn fixture(name: &str) -> (Db, PathBuf) {
+pub(super) async fn fixture(name: &str) -> (Db, PathBuf) {
     let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
     sqlx::migrate!("./migrations").run(&db).await.unwrap();
     let root = scratch(name);
@@ -80,52 +93,28 @@ async fn fixture(name: &str) -> (Db, PathBuf) {
     (db, root)
 }
 
-/// A Codex snapshot as the app-server sends it, through the real writer.
-async fn codex_usage(db: &Db, id: &str, five: f64, week: f64) {
-    let at = |h: i64| (Utc::now() + chrono::Duration::hours(h)).timestamp();
+/// A Codex snapshot as the app-server sends it, through the real writer
+/// (windows just started, as `snap`).
+pub(super) async fn codex_usage(db: &Db, id: &str, five: f64, week: f64) {
+    let at = |m: i64| (Utc::now() + chrono::Duration::minutes(m)).timestamp();
     let rl = serde_json::json!({
-        "primary": { "usedPercent": five, "windowDurationMins": 300, "resetsAt": at(1) },
-        "secondary": { "usedPercent": week, "windowDurationMins": 10080, "resetsAt": at(24) },
+        "primary": { "usedPercent": five, "windowDurationMins": 300, "resetsAt": at(300) },
+        "secondary": { "usedPercent": week, "windowDurationMins": 10080, "resetsAt": at(10_080) },
     });
     assert!(crate::commands::codex_sessions::persist_codex_plan_usage(db, &stats::codex_plan_usage_key(Some(id)), &rl).await);
 }
 
-async fn claude_usage(db: &Db, id: &str, five: f64, week: f64) {
-    let json = snap(Some(five), Some(week)).to_string();
+pub(super) async fn claude_usage(db: &Db, id: &str, five: f64, week: f64) {
+    let json = snap(Utc::now(), Some(five), Some(week)).to_string();
     settings::set_setting(db, &stats::claude_plan_usage_key(Some(id)), &json).await.unwrap();
 }
 
-async fn defaults(db: &Db, table: &str) -> Vec<String> {
+pub(super) async fn defaults(db: &Db, table: &str) -> Vec<String> {
     sqlx::query_scalar(&format!("SELECT id FROM {table} WHERE is_default = 1 ORDER BY id")).fetch_all(db).await.unwrap()
 }
 
 async fn eval(db: &Db, g: &EngineGuard, engine: BalanceEngine) -> Option<String> {
     evaluate_with(db, g, engine, Utc::now()).await.unwrap()
-}
-
-// ---------------------------------------------------------------------------
-// Snapshot reading (stats::plan_load)
-// ---------------------------------------------------------------------------
-
-#[test]
-fn plan_load_reads_the_chip_percent_and_a_spent_window() {
-    assert_eq!(stats::plan_load(&snap(Some(40.4), Some(90.0))), (Some(40.0), false));
-    // No 5h %: the weekly one is the load, as on the chip.
-    assert_eq!(stats::plan_load(&snap(None, Some(30.0))), (Some(30.0), false));
-    assert_eq!(stats::plan_load(&snap(Some(5.0), Some(100.0))), (Some(5.0), true));
-    // Rounded as the badge's red state: 99.5 is spent, 99.4 is not.
-    assert!(stats::plan_load(&snap(Some(99.5), Some(1.0))).1);
-    assert!(!stats::plan_load(&snap(Some(99.4), Some(1.0))).1);
-    // `blocked` is spent at any %.
-    let mut blocked = snap(Some(20.0), Some(1.0));
-    blocked["windows"]["five_hour"]["status"] = "blocked".into();
-    assert!(stats::plan_load(&blocked).1);
-    // A rolled-over window predates its reset: not spent, 0 %.
-    let mut rolled = snap(Some(100.0), Some(1.0));
-    rolled["windows"]["five_hour"]["resets_at"] = (Utc::now() - chrono::Duration::minutes(1)).to_rfc3339().into();
-    assert_eq!(stats::plan_load(&rolled), (Some(0.0), false));
-    // No plan data at all.
-    assert_eq!(stats::plan_load(&serde_json::json!({ "rate_limits_available": false })), (None, false));
 }
 
 // ---------------------------------------------------------------------------
@@ -135,15 +124,15 @@ fn plan_load_reads_the_chip_percent_and_a_spent_window() {
 #[test]
 fn a_load_swap_needs_the_threshold() {
     // 60 vs 20: swap (AC-1); 30 vs 20 is exactly the threshold: swap.
-    let d = decide(&[acct("c1", true, Some(60.0)), acct("c2", false, Some(20.0))], &on(None), Utc::now());
+    let d = decide(&[acct("c1", true, Some(60.0)), acct("c2", false, Some(20.0))], &on(None), t0());
     assert_eq!(d.action, swap("c2", false));
     assert!(d.rec.should_swap);
     assert_eq!(d.rec.current_default_id.as_deref(), Some("c1"));
     assert_eq!(d.rec.recommended_id.as_deref(), Some("c2"));
-    let d = decide(&[acct("c1", true, Some(30.0)), acct("c2", false, Some(20.0))], &on(None), Utc::now());
+    let d = decide(&[acct("c1", true, Some(30.0)), acct("c2", false, Some(20.0))], &on(None), t0());
     assert_eq!(d.action, swap("c2", false));
     // 25 vs 20: below the threshold, the default stays (AC-3).
-    let d = decide(&[acct("c1", true, Some(25.0)), acct("c2", false, Some(20.0))], &on(None), Utc::now());
+    let d = decide(&[acct("c1", true, Some(25.0)), acct("c2", false, Some(20.0))], &on(None), t0());
     assert_eq!(d.action, Action::Keep);
     assert!(!d.rec.should_swap);
 }
@@ -152,7 +141,7 @@ fn a_load_swap_needs_the_threshold() {
 fn toggle_off_only_suggests() {
     let mut s = on(None);
     s.enabled = false;
-    let d = decide(&[acct("c1", true, Some(60.0)), acct("c2", false, Some(20.0))], &s, Utc::now());
+    let d = decide(&[acct("c1", true, Some(60.0)), acct("c2", false, Some(20.0))], &s, t0());
     assert_eq!(d.action, Action::Keep);
     assert!(d.rec.should_swap, "Settings still shows the suggestion");
     assert!(!d.rec.enabled);
@@ -162,13 +151,13 @@ fn toggle_off_only_suggests() {
 fn a_load_swap_waits_for_the_cooldown() {
     // AC-5: last swap 3 minutes ago, cooldown 10.
     let accounts = [acct("c1", true, Some(60.0)), acct("c2", false, Some(20.0))];
-    assert_eq!(decide(&accounts, &on(ago(3)), Utc::now()).action, Action::Cooldown);
-    assert_eq!(decide(&accounts, &on(ago(11)), Utc::now()).action, swap("c2", false));
+    assert_eq!(decide(&accounts, &on(before(3)), t0()).action, Action::Cooldown);
+    assert_eq!(decide(&accounts, &on(before(11)), t0()).action, swap("c2", false));
     // Cooldown 0 = no cooldown; an unreadable stamp does not block.
-    let mut s = on(ago(1));
+    let mut s = on(before(1));
     s.min_swap_minutes = 0;
-    assert_eq!(decide(&accounts, &s, Utc::now()).action, swap("c2", false));
-    assert_eq!(decide(&accounts, &on(Some("garbage".into())), Utc::now()).action, swap("c2", false));
+    assert_eq!(decide(&accounts, &s, t0()).action, swap("c2", false));
+    assert_eq!(decide(&accounts, &on(Some("garbage".into())), t0()).action, swap("c2", false));
 }
 
 #[test]
@@ -176,7 +165,7 @@ fn an_over_tier_default_moves_inside_the_cooldown() {
     // AC-6 / FR-5: the quota swap skips the cooldown.
     let mut c1 = acct("c1", true, Some(95.0));
     c1.over_tier = true;
-    let d = decide(&[c1, acct("c2", false, Some(20.0))], &on(ago(3)), Utc::now());
+    let d = decide(&[c1, acct("c2", false, Some(20.0))], &on(before(3)), t0());
     assert_eq!(d.action, swap("c2", true));
     assert!(!d.rec.accounts[0].eligible);
 }
@@ -185,8 +174,8 @@ fn an_over_tier_default_moves_inside_the_cooldown() {
 fn a_spent_weekly_window_makes_the_default_ineligible() {
     // AC-7 / FR-4: 5h at 5 % reads lightest, but its week is spent.
     let mut c1 = acct("c1", true, None);
-    c1.snapshot = Some(snap(Some(5.0), Some(100.0)));
-    let d = decide(&[c1, acct("c2", false, Some(30.0))], &on(ago(3)), Utc::now());
+    c1.snapshot = Some(snap(t0(), Some(5.0), Some(100.0)));
+    let d = decide(&[c1, acct("c2", false, Some(30.0))], &on(before(3)), t0());
     assert_eq!(d.action, swap("c2", true));
     assert_eq!(d.rec.accounts[0].load_percent, 5.0, "the load stays the chip's %");
     assert!(!d.rec.accounts[0].eligible);
@@ -198,14 +187,14 @@ fn a_not_ready_account_is_never_picked() {
     for status in ["needs_login", "unknown", "error"] {
         let mut c2 = acct("c2", false, Some(0.0));
         c2.status = status.into();
-        let d = decide(&[acct("c1", true, Some(60.0)), c2], &on(None), Utc::now());
+        let d = decide(&[acct("c1", true, Some(60.0)), c2], &on(None), t0());
         assert_eq!(d.action, Action::Keep, "{status}");
         assert_eq!(d.rec.recommended_id.as_deref(), Some("c1"));
     }
     // A default that needs a login moves off at once, even inside the cooldown.
     let mut c1 = acct("c1", true, Some(10.0));
     c1.status = "needs_login".into();
-    assert_eq!(decide(&[c1, acct("c2", false, Some(50.0))], &on(ago(1)), Utc::now()).action, swap("c2", true));
+    assert_eq!(decide(&[c1, acct("c2", false, Some(50.0))], &on(before(1)), t0()).action, swap("c2", true));
 }
 
 #[test]
@@ -213,10 +202,10 @@ fn all_spent_keeps_the_default() {
     // AC-9: no eligible account, nothing to move to.
     let spent = |id: &str, default| {
         let mut a = acct(id, default, None);
-        a.snapshot = Some(snap(Some(10.0), Some(100.0)));
+        a.snapshot = Some(snap(t0(), Some(10.0), Some(100.0)));
         a
     };
-    let d = decide(&[spent("c1", true), spent("c2", false)], &on(None), Utc::now());
+    let d = decide(&[spent("c1", true), spent("c2", false)], &on(None), t0());
     assert_eq!(d.action, Action::Keep);
     assert_eq!(d.rec.recommended_id, None);
     assert!(!d.rec.should_swap);
@@ -226,22 +215,22 @@ fn all_spent_keeps_the_default() {
 fn no_default_adopts_the_lightest_account_after_the_cooldown() {
     // AC-10: the shared login is the default (no managed default).
     let accounts = [acct("c1", false, Some(40.0)), acct("c2", false, Some(10.0))];
-    assert_eq!(decide(&accounts, &on(None), Utc::now()).action, swap("c2", false));
+    assert_eq!(decide(&accounts, &on(None), t0()).action, swap("c2", false));
     // Adopting is not a quota swap: the cooldown applies (plan D7, Claude as before).
-    assert_eq!(decide(&accounts, &on(ago(3)), Utc::now()).action, Action::Cooldown);
+    assert_eq!(decide(&accounts, &on(before(3)), t0()).action, Action::Cooldown);
 }
 
 #[test]
 fn an_account_without_a_snapshot_counts_as_zero() {
     // AC-11.
-    let d = decide(&[acct("c1", true, Some(30.0)), acct("c2", false, None)], &on(None), Utc::now());
+    let d = decide(&[acct("c1", true, Some(30.0)), acct("c2", false, None)], &on(None), t0());
     assert_eq!(d.action, swap("c2", false));
     assert_eq!(d.rec.accounts[1].load_percent, 0.0);
 }
 
 #[test]
 fn ties_go_to_the_first_row() {
-    let d = decide(&[acct("x", false, Some(20.0)), acct("y", false, Some(20.0)), acct("z", true, Some(50.0))], &on(None), Utc::now());
+    let d = decide(&[acct("x", false, Some(20.0)), acct("y", false, Some(20.0)), acct("z", true, Some(50.0))], &on(None), t0());
     assert_eq!(d.action, swap("x", false));
 }
 
@@ -573,7 +562,7 @@ fn the_run_drain_requests_the_snapshots_engine() {
 fn the_probe_and_the_watcher_request_a_codex_evaluation() {
     // AC-19, AC-20: after the snapshot is persisted.
     for (file, src, name) in [
-        ("stats.rs", include_str!("stats.rs"), "refresh_codex_plan_usage"),
+        ("plan_usage_refresh.rs", include_str!("plan_usage_refresh.rs"), "refresh_codex_usage"),
         ("session_watcher.rs", include_str!("../runs/session_watcher.rs"), "handle_change"),
     ] {
         let src = src.replace("\r\n", "\n");

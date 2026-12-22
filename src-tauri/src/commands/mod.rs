@@ -53,6 +53,7 @@ pub mod notes;
 pub mod notifications;
 pub mod paste_as_file;
 pub mod permission_focus;
+pub(crate) mod plan_usage_refresh;
 pub mod project_git_accounts;
 pub mod project_links;
 pub mod projects;

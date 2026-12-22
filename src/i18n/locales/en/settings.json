@@ -288,9 +288,9 @@
     },
     "balance": {
       "title": "Auto-balance Claude default",
-      "hint": "Automatically point the default at the least-used account so plan usage spreads evenly. New runs that aren't pinned to a project follow it; running/resumed runs keep their account.",
+      "hint": "Point the default at the account with the most quota to spare for the time left before its reset (5-hour and weekly windows). New runs not pinned to a project follow it; running runs keep their account.",
       "cooldown": "Min minutes between swaps",
-      "threshold": "Swap threshold (% gap)",
+      "threshold": "Swap threshold (score gap × 100)",
       "suggest": "Suggestion: switch the default to {account} to balance usage."
     }
   },
@@ -309,7 +309,7 @@
     "deleteCodexTitle": "Delete Codex account",
     "deleteCodexMessage": "This removes the account and its login from Puppeteer, and projects linked to it go back to the default. Your global ~/.codex login is not affected.",
     "codexBalanceTitle": "Auto-balance Codex default",
-    "codexBalanceHint": "Automatically point the Codex default at the least-used ready account so plan usage spreads evenly. New Codex runs that aren't pinned to a project or an account follow it; running/resumed runs keep their account. The shared Codex login is never picked.",
+    "codexBalanceHint": "Point the Codex default at the ready account with the most quota to spare for the time left before its reset (5-hour and weekly windows). New Codex runs that aren't pinned to a project or an account follow it; running/resumed runs keep their account. The shared Codex login is never picked.",
     "add": {
       "title": "Add account",
       "stepType": "Type",

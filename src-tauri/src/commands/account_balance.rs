@@ -1,19 +1,22 @@
 //! Auto-balance of the default account, shared by Claude and Codex (AU-25).
 //!
-//! Keeps an engine's `is_default` pointed at the least-used ready managed
-//! account, so plan usage spreads across logins instead of hammering one, and
-//! moves it off a default that ran out of quota. It only automates the "Set as
+//! Keeps an engine's `is_default` pointed at the ready managed account with the
+//! most quota to spare for the time left before its windows reset (`score`), so
+//! plan usage spreads across logins instead of hammering one, and moves it off
+//! a default that ran out of quota. It re-checks every minute ([`start_tick`])
+//! and refreshes a stale target's usage before moving onto it. It only automates the "Set as
 //! default" a user would otherwise click: it writes `<engine>_accounts.is_default`
 //! and its own `*_last_swap_at` key, nothing else. Pinned and project runs keep
 //! their account, running and resumed runs keep the one they started with, and
 //! no session is moved or resumed.
 
 use super::accounts_sync::{emit_changed, AccountKind};
-use crate::commands::{claude_accounts, codex_accounts, settings, stats};
+use crate::commands::{claude_accounts, codex_accounts, plan_usage_refresh, settings, stats};
 use crate::db::Db;
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use sqlx::Row;
+use std::future::Future;
 use std::sync::OnceLock;
 use std::time::Duration;
 use tauri::{AppHandle, Manager};
@@ -23,6 +26,15 @@ use tokio::sync::Mutex;
 /// runs finishing together) into a single evaluation per engine.
 const DEBOUNCE_MS: u64 = 2500;
 const STATUS_READY: &str = "ready";
+/// Float slack when comparing scores (a score gap of exactly the threshold swaps).
+const SCORE_EPS: f64 = 1e-6;
+/// How often the balancer re-checks without waiting for a usage update: a
+/// window reset or a cooldown ending has no event of its own.
+pub const TICK: Duration = Duration::from_secs(60);
+/// Bound on the pre-swap usage refresh; above the probes' own 15 s timeout.
+const REFRESH_TIMEOUT: Duration = Duration::from_secs(20);
+
+mod score;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BalanceEngine {
@@ -95,11 +107,13 @@ impl BalanceEngine {
 pub struct AccountLoad {
     pub id: String,
     pub label: String,
-    /// Comparable load in [0, 100]: the same plan-usage % the usage chip shows
-    /// for this account (5h window first; 0 when no snapshot yet).
+    /// The plan-usage % the usage chip shows for this account (5h window
+    /// first; 0 when no snapshot yet). Display only: the pick uses `score`.
     pub load_percent: f64,
     pub source: String,
     pub eligible: bool,
+    /// Quota to spare for the time left, over the tightest window (higher wins).
+    pub score: f64,
 }
 
 /// The balancer's verdict: which account should be default and whether the gap
@@ -123,6 +137,8 @@ pub(crate) struct BalanceSettings {
     threshold_pct: f64,
     min_swap_minutes: i64,
     last_swap_at: Option<String>,
+    /// The guardrail's block thresholds, the ceiling each window is scored against.
+    limits: score::Limits,
 }
 
 pub(crate) struct AccountInput {
@@ -159,36 +175,57 @@ fn in_cooldown(s: &BalanceSettings, now: DateTime<Utc>) -> bool {
             .is_some_and(|last| now.signed_duration_since(last.with_timezone(&Utc)) < chrono::Duration::minutes(s.min_swap_minutes))
 }
 
-/// The verdict and what to do about it. Window rollover reads the wall clock
-/// inside `stats` (as the usage ring does); `now` drives the cooldown.
+/// Whether `a` should be picked over `b`: higher score, then more room, then
+/// the current default. A full tie keeps `b` (the earlier row).
+fn outranks(a: (&score::AccountScore, bool), b: (&score::AccountScore, bool)) -> bool {
+    let ((sa, a_default), (sb, b_default)) = (a, b);
+    if (sa.score - sb.score).abs() > SCORE_EPS {
+        return sa.score > sb.score;
+    }
+    if (sa.room - sb.room).abs() > SCORE_EPS {
+        return sa.room > sb.room;
+    }
+    a_default && !b_default
+}
+
+/// The verdict and what to do about it, at `now` (window rollover, time left
+/// and the cooldown all read it).
 pub(crate) fn decide(accounts: &[AccountInput], s: &BalanceSettings, now: DateTime<Utc>) -> Decision {
+    let scores: Vec<score::AccountScore> =
+        accounts.iter().map(|a| score::account_score(a.snapshot.as_ref(), s.limits, now)).collect();
     let loads: Vec<AccountLoad> = accounts
         .iter()
-        .map(|a| {
-            let (load, spent) = a.snapshot.as_ref().map(stats::plan_load).unwrap_or((None, false));
-            AccountLoad {
-                id: a.id.clone(),
-                label: a.label.clone(),
-                // No snapshot yet (never run) counts as 0 %: it gets picked, runs
-                // once, and from then on reports its real usage.
-                load_percent: load.unwrap_or(0.0),
-                source: "plan".to_string(),
-                // A spent window makes it ineligible even with no block tier set:
-                // Codex windows never say `blocked`, and the load reads 5h first.
-                eligible: a.status == STATUS_READY && !a.over_tier && !spent,
-            }
+        .zip(&scores)
+        .map(|(a, sc)| AccountLoad {
+            id: a.id.clone(),
+            label: a.label.clone(),
+            load_percent: sc.load_percent,
+            source: "plan".to_string(),
+            // An exhausted window makes it ineligible even with no block tier set:
+            // Codex windows never say `blocked`.
+            eligible: a.status == STATUS_READY && !a.over_tier && !sc.exhausted,
+            // No snapshot yet (never run) scores as untouched: it gets picked,
+            // runs once, and from then on reports its real usage.
+            score: sc.score,
         })
         .collect();
 
     let default = accounts.iter().position(|a| a.is_default).map(|i| &loads[i]);
-    let recommended = loads
-        .iter()
-        .filter(|l| l.eligible)
-        .min_by(|a, b| a.load_percent.partial_cmp(&b.load_percent).unwrap_or(std::cmp::Ordering::Equal));
+    let mut best: Option<usize> = None;
+    for i in (0..loads.len()).filter(|&i| loads[i].eligible) {
+        if best.is_none_or(|b| outranks((&scores[i], accounts[i].is_default), (&scores[b], accounts[b].is_default))) {
+            best = Some(i);
+        }
+    }
+    let recommended = best.map(|i| &loads[i]);
     let should_swap = match (recommended, default) {
         (Some(rec), Some(def)) if rec.id == def.id => false,
-        // A healthy default only moves when the lighter account is ahead by the threshold.
-        (Some(rec), Some(def)) if def.eligible => def.load_percent - rec.load_percent >= s.threshold_pct,
+        // A healthy default only moves when the best account is ahead by the
+        // threshold, read as a score gap × 100.
+        (Some(rec), Some(def)) if def.eligible => {
+            let gap = rec.score - def.score;
+            gap > SCORE_EPS && gap * 100.0 + SCORE_EPS >= s.threshold_pct
+        }
         // An unhealthy default (needs login, over its tier, spent) moves now; no default adopts one.
         (Some(_), _) => true,
         (None, _) => false,
@@ -256,6 +293,10 @@ async fn load_settings(db: &Db, engine: BalanceEngine) -> BalanceSettings {
         threshold_pct: setting_f64(setting_value(db, k.threshold_pct).await, 10.0, 0.0, 100.0),
         min_swap_minutes: setting_i64(setting_value(db, k.min_swap_minutes).await, 10, 0, 1440),
         last_swap_at: setting_value(db, k.last_swap_at).await.filter(|v| !v.trim().is_empty()),
+        limits: score::Limits {
+            five_hour: score::limit_from(setting_value(db, "budget_5h_percent").await.as_deref()),
+            week: score::limit_from(setting_value(db, "budget_week_percent").await.as_deref()),
+        },
     }
 }
 
@@ -290,12 +331,16 @@ pub async fn compute_recommendation(db: &Db, engine: BalanceEngine) -> Result<Ba
     Ok(decide(&accounts, &load_settings(db, engine).await, Utc::now()).rec)
 }
 
-/// One engine's debounce flag and single-flight lock. Per engine, so a burst
+/// One engine's debounce flag and single-flight locks. Per engine, so a burst
 /// of one engine's updates never swallows the other's request.
 #[derive(Default)]
 pub(crate) struct EngineGuard {
     scheduled: Mutex<bool>,
     apply: Mutex<()>,
+    /// Held while the pre-swap usage refresh decides and runs, so a second
+    /// evaluation waits for it and then reads the fresh numbers instead of
+    /// starting another probe of the same account.
+    refreshing: Mutex<()>,
 }
 
 impl EngineGuard {
@@ -353,10 +398,75 @@ pub(crate) async fn evaluate_with(
     Ok(Some(to))
 }
 
-/// [`evaluate_with`] on the app's guard; a swap tells every window to re-read
-/// that engine's list (new star, badge).
+/// The swap target when its numbers are too old to act on (a due swap only).
+fn stale_target(accounts: &[AccountInput], action: &Action, limits: score::Limits, now: DateTime<Utc>) -> Option<String> {
+    let Action::Swap { to, .. } = action else {
+        return None;
+    };
+    let target = accounts.iter().find(|a| &a.id == to)?;
+    score::is_stale(score::account_score(target.snapshot.as_ref(), limits, now).captured_at, now).then(|| to.clone())
+}
+
+/// [`evaluate_with`], after refreshing the usage of a swap target whose
+/// numbers are stale, so the default never moves on a 30-minute-old reading.
+/// The refresh runs outside the `apply` lock, one at a time per engine, and is
+/// bounded by `timeout`; a failed or late one is logged and the decision uses
+/// the stored numbers. `now` moves on by the time spent waiting for and
+/// running the refresh, so the decision and the swap stamp are as of after it.
+pub(crate) async fn evaluate_refreshing<F, Fut>(
+    db: &Db,
+    g: &EngineGuard,
+    engine: BalanceEngine,
+    now: DateTime<Utc>,
+    refresh: F,
+    timeout: Duration,
+) -> Result<Option<String>, String>
+where
+    F: FnOnce(String) -> Fut,
+    Fut: Future<Output = Result<(), String>>,
+{
+    if !enabled_value(setting_value(db, engine.keys().enabled).await) {
+        return Ok(None);
+    }
+    // Waiting for another evaluation's refresh and running our own both take
+    // time: `now` moves on by it, so the decision and the stamp are current.
+    let started = std::time::Instant::now();
+    let after = |started: std::time::Instant| now + chrono::Duration::from_std(started.elapsed()).unwrap_or(chrono::Duration::zero());
+    {
+        let _refreshing = g.refreshing.lock().await;
+        let accounts = load_accounts(db, engine).await?;
+        let s = load_settings(db, engine).await;
+        let at = after(started);
+        if let Some(id) = stale_target(&accounts, &decide(&accounts, &s, at).action, s.limits, at) {
+            match tokio::time::timeout(timeout, refresh(id.clone())).await {
+                Ok(Ok(())) => {}
+                Ok(Err(e)) => eprintln!("{engine:?} auto-balance: refreshing {id} failed: {e}"),
+                Err(_) => eprintln!("{engine:?} auto-balance: refreshing {id} timed out"),
+            }
+        }
+    }
+    evaluate_with(db, g, engine, after(started)).await
+}
+
+/// Each engine's own usage probe for one account. Claude skips an account
+/// whose `claude auth login` is in flight: the probe would race the login.
+async fn refresh_target(app: &AppHandle, db: &Db, engine: BalanceEngine, id: String) -> Result<(), String> {
+    match engine {
+        BalanceEngine::Claude => {
+            if claude_accounts::login_in_progress(&id) {
+                return Err("a login is in progress".to_string());
+            }
+            plan_usage_refresh::refresh_claude_usage(app, db, Some(&id)).await.map(drop)
+        }
+        BalanceEngine::Codex => plan_usage_refresh::refresh_codex_usage(app, db, Some(&id)).await.map(drop),
+    }
+}
+
+/// [`evaluate_refreshing`] on the app's guard; a swap tells every window to
+/// re-read that engine's list (new star, badge).
 pub async fn evaluate_and_maybe_swap(app: &AppHandle, db: &Db, engine: BalanceEngine) -> Result<(), String> {
-    if evaluate_with(db, guard().of(engine), engine, Utc::now()).await?.is_some() {
+    let refresh = |id| refresh_target(app, db, engine, id);
+    if evaluate_refreshing(db, guard().of(engine), engine, Utc::now(), refresh, REFRESH_TIMEOUT).await?.is_some() {
         if engine == BalanceEngine::Codex {
             emit_changed(app, AccountKind::Codex);
         } else {
@@ -386,6 +496,21 @@ pub fn request_eval(app: &AppHandle, engine: BalanceEngine) {
     });
 }
 
+/// Re-evaluate both engines every [`TICK`] (app setup), through the same
+/// debounce as a usage update. The first tick is one period after start; a
+/// sleep's missed ticks are not replayed in a burst.
+pub fn start_tick(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let mut tick = tokio::time::interval_at(tokio::time::Instant::now() + TICK, TICK);
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            tick.tick().await;
+            request_eval(&app, BalanceEngine::Claude);
+            request_eval(&app, BalanceEngine::Codex);
+        }
+    });
+}
+
 /// Which balancer a run drain's `_puppeteer_usage` snapshot feeds.
 pub fn plan_usage_engine(is_codex: bool) -> BalanceEngine {
     if is_codex {
@@ -406,7 +531,8 @@ async fn is_unpinned_codex_start(db: &Db, project_id: &str, run_account_id: Opti
 
 /// Before an unpinned Codex start: one synchronous evaluation, so the run
 /// starts on a freshly chosen default. True when it moved the default. Never
-/// fails the start: an evaluation error is logged.
+/// fails the start: an evaluation error is logged. Decides on the stored
+/// numbers ([`evaluate_with`], no usage refresh), so a probe never delays a start.
 pub(crate) async fn refresh_before_codex_start(
     db: &Db,
     g: &EngineGuard,
@@ -443,3 +569,7 @@ pub(crate) async fn codex_start_account(
 #[cfg(test)]
 #[path = "account_balance_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "account_balance/refresh_tests.rs"]
+mod refresh_tests;

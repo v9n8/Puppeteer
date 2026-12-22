@@ -280,6 +280,7 @@ mod tests {
             include_str!("../commands/translate.rs"),
             include_str!("../commands/models.rs"),
             include_str!("../commands/stats.rs"),
+            include_str!("../commands/plan_usage_refresh.rs"),
         ] {
             assert!(!src.contains("subagent_env") && !src.contains("CLAUDE_CODE_SUBAGENT"));
         }

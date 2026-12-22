@@ -287,6 +287,8 @@ pub fn run() {
             runs::keep_awake::start(app.handle().clone(), app.state::<db::Db>().inner().clone());
             // Warn when a live run's disk is nearly full (a 60 s look while runs are live).
             runs::disk_space::start(app.handle().clone(), app.state::<db::Db>().inner().clone());
+            // Re-check the default accounts every minute (a reset or a cooldown end has no event).
+            commands::account_balance::start_tick(app.handle().clone());
             commands::secret_vault::spawn_auto_lock(app.handle().clone());
             let library_db = app.state::<db::Db>().inner().clone();
             tauri::async_runtime::spawn(async move { commands::library_feature_sync::clean_on_start(&library_db).await });

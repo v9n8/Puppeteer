@@ -288,9 +288,9 @@
     },
     "balance": {
       "title": "Tự cân bằng mặc định Claude",
-      "hint": "Tự động trỏ tài khoản mặc định sang tài khoản đang dùng ít hơn để san đều mức sử dụng. Run mới (không gán cứng cho Project) sẽ theo mặc định này; run đang chạy/tiếp tục vẫn giữ tài khoản cũ.",
+      "hint": "Tự trỏ tài khoản mặc định sang tài khoản còn dư quota nhiều nhất so với thời gian còn lại trước khi đặt lại (xét cả cửa sổ 5 giờ và tuần). Run mới không gán cứng cho Project sẽ theo mặc định này; run đang chạy giữ tài khoản cũ.",
       "cooldown": "Số phút tối thiểu giữa 2 lần đổi",
-      "threshold": "Ngưỡng đổi (% chênh lệch)",
+      "threshold": "Ngưỡng đổi (chênh điểm × 100)",
       "suggest": "Gợi ý: nên chuyển mặc định sang {account} để cân bằng mức dùng."
     }
   },
@@ -309,7 +309,7 @@
     "deleteCodexTitle": "Xoá tài khoản Codex",
     "deleteCodexMessage": "Thao tác này gỡ tài khoản và thông tin đăng nhập của nó khỏi Puppeteer; các Project đang gán tài khoản này quay về mặc định. Đăng nhập ~/.codex toàn cục không bị ảnh hưởng.",
     "codexBalanceTitle": "Tự cân bằng mặc định Codex",
-    "codexBalanceHint": "Tự động trỏ tài khoản Codex mặc định sang tài khoản sẵn sàng đang dùng ít nhất để san đều mức sử dụng. Run Codex mới (không gán cứng cho Project hay tài khoản) sẽ theo mặc định này; run đang chạy/tiếp tục vẫn giữ tài khoản cũ. Không bao giờ chọn đăng nhập Codex dùng chung.",
+    "codexBalanceHint": "Tự trỏ tài khoản Codex mặc định sang tài khoản sẵn sàng còn dư quota nhiều nhất so với thời gian còn lại trước khi đặt lại (xét cả cửa sổ 5 giờ và tuần). Run Codex mới (không gán cứng cho Project hay tài khoản) sẽ theo mặc định này; run đang chạy/tiếp tục vẫn giữ tài khoản cũ. Không bao giờ chọn đăng nhập Codex dùng chung.",
     "add": {
       "title": "Thêm tài khoản",
       "stepType": "Loại",
