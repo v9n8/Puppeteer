@@ -601,6 +601,12 @@
   "mentionSourceHint": "Sent as text — the agent decides whether to use it",
   "mentionKindSkill": "Skill",
   "mentionKindMcp": "MCP",
+  "prMention": {
+    "empty": "No PRs in the cache",
+    "off": "No PRs in the cache: PR Reviews is turned off",
+    "openInbox": "Open PR Reviews",
+    "foreignAccount": "Seen through the GitHub account \"{account}\", which is not one of this project's accounts: gh in this session may not be able to read it"
+  },
   "slashScopeGlobal": "Global (~/.claude) — available in every project",
   "slashScopePlugin": "Plugin — available in every project",
   "slashScopePrompt": "Custom prompt (~/.codex/prompts or .codex/prompts)",

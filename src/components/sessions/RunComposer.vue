@@ -6,7 +6,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   Play, Square, FileText, Send, FolderClosed, Sparkles, ChevronDown, X,
-  Paperclip, Clock, Pencil, Gauge, MessageSquareText, BookOpen, Server, Globe, Puzzle,
+  Paperclip, Clock, Pencil, Gauge, MessageSquareText, BookOpen, Server, Globe, Puzzle, GitPullRequest, AlertTriangle,
 } from 'lucide-vue-next'
 import AppSelect from '@/components/AppSelect.vue'
 import CapturePicker from '@/components/CapturePicker.vue'
@@ -17,6 +17,7 @@ import { COMPACT_CHIPS_BELOW, hideOptionalChips } from '@/lib/composerChipLayout
 import { draftQuoteLink, type DraftQuoteLink } from '@/lib/quote'
 import ComposerQuoteBlock from './ComposerQuoteBlock.vue'
 import ComposerMentionOverlay from './ComposerMentionOverlay.vue'
+import ComposerRefList from './ComposerRefList.vue'
 import { COMPOSER_TEXT } from './composerTextStyle'
 import RunComposerChips from './RunComposerChips.vue'
 import LimitResumeChip from './LimitResumeChip.vue'
@@ -46,9 +47,13 @@ const {
   sendQueuedNow, removeQueuedMessage, editingQueuedId, queuedEditText, startQueuedEdit, saveQueuedEdit,
   cancelQueuedEdit, currentRunId, draftQuotes, removeDraftQuote, setDraftQuoteNote,
   shownHasMessage, isViewingHistory, historyHasMore, historyHasMoreBelow, jumpToQuote, openFile,
-  editingMessage, rewindingEdit, cancelEditResend,
+  editingMessage, rewindingEdit, cancelEditResend, mentionRefs,
   effortPick, effortValue, effortLevelsNow, effortOptions, pickStyle, styleValue, styleOptions,
 } = useRunSession()
+
+// `#` PR mentions: the popup's state, the chips, and the rows the draft's references get.
+const { popup: mentionPopup, isPrRef, isForeignPr, refRows, openPrInbox } = mentionRefs
+const draftRefRows = computed(() => refRows(followUpInput.value))
 
 // Cmd/Ctrl+Enter sends, then opens the next unread session (off in a pop-out).
 const sendNextKeys = formatAccelerator('CmdOrCtrl+Enter', IS_MAC)
@@ -208,15 +213,27 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
         </ul>
       </div>
 
-      <!-- @-mention autocomplete popup (anchored above the textarea) -->
+      <!-- @-mention / #PR autocomplete popup (anchored above the textarea) -->
       <div
-        v-if="mentionOpen && mentionItems.length"
+        v-if="mentionPopup"
         class="absolute bottom-full left-0 mb-1 max-h-60 w-[28rem] max-w-full overflow-y-auto rounded-md border border-border bg-popover shadow-lg z-20"
       >
-        <ul class="py-1 text-xs">
+        <!-- `#` with nothing to list: the PR Inbox is off, or its lists are empty -->
+        <div v-if="mentionPopup !== 'rows'" class="flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground">
+          <span>{{ t(mentionPopup === 'off' ? 'run.prMention.off' : 'run.prMention.empty') }}</span>
+          <button
+            v-if="mentionPopup === 'empty'"
+            type="button"
+            class="ml-auto shrink-0 text-primary hover:underline cursor-pointer"
+            @mousedown.prevent="openPrInbox"
+          >
+            {{ t('run.prMention.openInbox') }}
+          </button>
+        </div>
+        <ul v-else class="py-1 text-xs">
           <!-- Skills / MCP servers come first; a mention is only text for the agent -->
           <li
-            v-if="mentionItems[0].kind !== 'file'"
+            v-if="mentionItems[0].kind !== 'file' && mentionItems[0].kind !== 'pr'"
             role="presentation"
             class="px-3 pb-1 pt-0.5 font-sans text-2xs text-muted-foreground"
             @mousedown.prevent
@@ -225,7 +242,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
           </li>
           <li
             v-for="(item, i) in mentionItems"
-            :key="item.kind === 'file' ? 'file:' + item.path : item.kind + ':' + item.name"
+            :key="item.kind === 'file' ? 'file:' + item.path : item.kind === 'pr' ? 'pr:' + item.pr.html_url : item.kind + ':' + item.name"
             class="flex items-center gap-2 px-3 py-1.5 cursor-pointer font-mono"
             :class="i === mentionIndex ? 'bg-primary/15 text-foreground' : 'text-foreground/80 hover:bg-muted'"
             @mousedown.prevent="selectMention(item)"
@@ -234,6 +251,18 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
             <template v-if="item.kind === 'file'">
               <component :is="item.is_dir ? FolderClosed : FileText" class="h-3.5 w-3.5 shrink-0 opacity-60" />
               <span class="truncate">{{ item.path }}{{ item.is_dir ? '/' : '' }}</span>
+            </template>
+            <template v-else-if="item.kind === 'pr'">
+              <GitPullRequest class="h-3.5 w-3.5 shrink-0 opacity-60" />
+              <span class="shrink-0">#{{ item.pr.number }}</span>
+              <span class="shrink-0 text-muted-foreground">{{ item.pr.owner }}/{{ item.pr.repo }}</span>
+              <span class="truncate font-sans">{{ item.pr.title }}</span>
+              <AlertTriangle
+                v-if="isForeignPr(item.pr)"
+                class="ml-auto h-3 w-3 shrink-0 text-warning"
+                :title="t('run.prMention.foreignAccount', { account: item.pr.account_label })"
+                :aria-label="t('run.prMention.foreignAccount', { account: item.pr.account_label })"
+              />
             </template>
             <template v-else>
               <component :is="item.kind === 'skill' ? BookOpen : Server" class="h-3.5 w-3.5 shrink-0 opacity-60" />
@@ -403,7 +432,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
         </div>
         <!-- `@path` chips are drawn by a layer under the textarea (VF-13) -->
         <div class="chat-text relative">
-          <ComposerMentionOverlay :text="followUpInput" :textarea="composerEl" :resolve="mentionChipResolve" />
+          <ComposerMentionOverlay :text="followUpInput" :textarea="composerEl" :resolve="mentionChipResolve" :is-pr-ref="isPrRef" />
           <textarea
             ref="composerEl"
             v-model="followUpInput"
@@ -419,6 +448,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
             @blur="mentionOpen = false; slashOpen = false"
           />
         </div>
+        <ComposerRefList :rows="draftRefRows" />
 
         <!-- Footer toolbar: attachments/actions plus compact run settings menu -->
         <div ref="toolbarRow" class="flex items-center gap-1.5 border-t border-border px-2 py-1.5">

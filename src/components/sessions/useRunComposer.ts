@@ -753,7 +753,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   const composerEl = ref<HTMLTextAreaElement | null>(null)
   const {
     fileListVersion, mentionOpen, mentionIndex, ensureProjectFiles, pathChecker, fileMatcher,
-    mentionChipResolve, fileExists, openFile, mentionItems, detectMention, selectMention, mentionFileInComposer,
+    mentionChipResolve, fileExists, openFile, mentionItems, detectMention, selectMention, mentionFileInComposer, mentionRefs,
   } = useComposerMention(core, { composerEl, followUpInput, historyEntries })
 
   // ── Slash-command palette: useComposerSlash ──────────────────────────────
@@ -952,7 +952,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
       const message = take(), { images, quotes } = message
       if (steer) message.steerId = crypto.randomUUID() // a held copy's name (`withdrawLateSteer`)
       // Quotes go ahead of the text as blockquotes, as `> ` text in the draft did.
-      const prompt = outgoingPrompt(message, t('run.attachFileLabel'))
+      const prompt = outgoingPrompt(message, t('run.attachFileLabel'), mentionRefs.referenceBlocks(message.text))
 
       if (isFetched) {
         // First message of a fetched run (fresh session or issue/PR): it becomes
@@ -1024,7 +1024,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   // ── Keys (menus, Enter / Cmd+Enter send): useComposerKeys ─────────────────
   const { onComposerKeydown, sendAndNext } = useComposerKeys(core, {
     pasteAsFile, slashOpen, slashItems, slashIndex, selectSlash, mentionOpen, mentionItems, mentionIndex,
-    selectMention, turnBusy, editingMessage, handleQueue, handleSendFollowUp,
+    selectMention, mentionRefs, turnBusy, editingMessage, handleQueue, handleSendFollowUp,
   })
 
   // Permission / question prompts are not handled in this composer: the global
@@ -1092,7 +1092,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     primaryDisabled, handlePrimaryAction, sendSlashCommand, autoResizeComposer,
     startComposerDrag, resetComposerHeight, composerEl, mentionOpen, mentionIndex,
     onComposerInput, ensureProjectFiles, fileMatcher, mentionChipResolve, fileExists, pathChecker, fileListVersion, openFile, mentionItems,
-    selectMention, insertCaptureRef, composerChecklist,
+    selectMention, mentionRefs, insertCaptureRef, composerChecklist,
     applyChecklist, linkPicked, onComposerKeydown, sendAndNext, handleSendFollowUp, setupMentionBridge,
     handleCancel, stopping, selectionSurface, turnBusy, queuedMessages, queueNotice, handleQueue, sendQueuedNow, answerQuestion,
     removeQueuedMessage, editingQueuedId, queuedEditText, startQueuedEdit, saveQueuedEdit,

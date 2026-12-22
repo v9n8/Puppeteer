@@ -1,6 +1,7 @@
 // The project's files in the composer: `@` autocomplete, matching a path in the
 // log to a project file, asking whether a path exists, and opening a file.
-// The `@` popup also offers the session's skills and MCP servers (lib/mentionSources).
+// The `@` popup also offers the session's skills and MCP servers (lib/mentionSources);
+// a `#` opens it on the cached PRs instead (useComposerPrMention).
 // Split out of useRunComposer.
 import { ref, computed, watch, nextTick, type Ref } from 'vue'
 import type { ProjectEntry } from '@/stores/runs'
@@ -8,8 +9,10 @@ import { useProjectFilesStore } from '@/stores/projectFiles'
 import { createPathChecker, matchProjectFile } from '@/lib/fileLinks'
 import { keepIndexInList } from '@/lib/listCursor'
 import { composerMentionSources, matchMentionSources, sourceMatcher, type MentionSource } from '@/lib/mentionSources'
+import { prMentionAt, prToken, type CachedPr } from '@/lib/prMentions'
 import type { StreamEntry } from '@/lib/streamEvents'
 import { openSessionFile } from './openSessionFile'
+import { useComposerPrMention } from './useComposerPrMention'
 import type { RunSessionCore } from './useRunSessionCore'
 
 export interface ComposerMentionDeps {
@@ -18,8 +21,8 @@ export interface ComposerMentionDeps {
   historyEntries: Ref<StreamEntry[]>
 }
 
-/** A row of the `@` popup: a skill / MCP server, or a project file or folder. */
-export type MentionItem = MentionSource | { kind: 'file'; path: string; is_dir: boolean }
+/** A row of the `@` popup (a skill / MCP server, a project file or folder) or the `#` popup (a PR). */
+export type MentionItem = MentionSource | { kind: 'file'; path: string; is_dir: boolean } | { kind: 'pr'; pr: CachedPr }
 
 export function useComposerMention(core: RunSessionCore, deps: ComposerMentionDeps) {
   const { runsStore, project, currentRunId, currentStatus, sessionRoot, liveEntries } = core
@@ -42,7 +45,10 @@ export function useComposerMention(core: RunSessionCore, deps: ComposerMentionDe
   const mentionQuery = ref('')
   const mentionStart = ref(0) // index of the `@` in followUpInput
   const mentionIndex = ref(0)
+  // `pr` while the popup lists PRs for a `#` token.
+  const mentionMode = ref<'at' | 'pr'>('at')
   const MENTION_LIMIT = 50
+  const prMention = useComposerPrMention(core, mentionOpen, mentionMode)
 
   async function ensureProjectFiles(force = false) {
     // `force` is passed when a new @-mention session starts or a turn ends, so
@@ -150,10 +156,12 @@ export function useComposerMention(core: RunSessionCore, deps: ComposerMentionDe
   const matchSource = computed(() => sourceMatcher(mentionSourceList.value))
 
   // Skills / MCP servers first, then files; the keys walk this one list.
-  const mentionItems = computed<MentionItem[]>(() => [
-    ...matchMentionSources(mentionSourceList.value, mentionQuery.value),
-    ...mentionFiles.value.map((e): MentionItem => ({ kind: 'file', path: e.path, is_dir: e.is_dir })),
-  ])
+  const mentionItems = computed<MentionItem[]>(() => mentionMode.value === 'pr'
+    ? prMention.prItems(mentionQuery.value).map((pr): MentionItem => ({ kind: 'pr', pr }))
+    : [
+        ...matchMentionSources(mentionSourceList.value, mentionQuery.value),
+        ...mentionFiles.value.map((e): MentionItem => ({ kind: 'file', path: e.path, is_dir: e.is_dir })),
+      ])
   // The list can shrink while the popup stays open (a file list refresh, a live init
   // with fewer skills); keep the highlighted row on a real item.
   watch(() => mentionItems.value.length, (n) => { mentionIndex.value = keepIndexInList(mentionIndex.value, n) })
@@ -173,6 +181,16 @@ export function useComposerMention(core: RunSessionCore, deps: ComposerMentionDe
     // keeps `followUpInput` stale until `compositionend`, which would make the
     // query empty and surface the first-50 (alphabetical) files instead.
     const text = el.value
+    const pr = prMentionAt(text, caret)
+    if (pr) {
+      mentionMode.value = 'pr'
+      mentionStart.value = pr.start
+      mentionQuery.value = pr.query
+      mentionIndex.value = 0
+      mentionOpen.value = true
+      return
+    }
+    mentionMode.value = 'at'
     let i = caret - 1
     while (i >= 0) {
       const ch = text[i]
@@ -201,7 +219,8 @@ export function useComposerMention(core: RunSessionCore, deps: ComposerMentionDe
     const text = followUpInput.value
     const before = text.slice(0, mentionStart.value)
     const after = text.slice(caret)
-    const insert = item.kind === 'file' ? `@${item.path}${item.is_dir ? '/' : ''} ` : `@${item.name} `
+    const insert = item.kind === 'pr' ? `${prToken(item.pr)} `
+      : item.kind === 'file' ? `@${item.path}${item.is_dir ? '/' : ''} ` : `@${item.name} `
     followUpInput.value = before + insert + after
     mentionOpen.value = false
     nextTick(() => {
@@ -231,8 +250,16 @@ export function useComposerMention(core: RunSessionCore, deps: ComposerMentionDe
     })
   }
 
+  // The `#` PR parts the composer, its keys and its send read; one object so a
+  // later reference kind (sessions) joins here, not in useRunComposer.
+  const mentionPopup = computed(() => prMention.popupView(mentionItems.value.length))
+  const mentionRefs = {
+    popup: mentionPopup, isPrRef: prMention.isPrRef, isForeignPr: prMention.isForeignPr, refRows: prMention.refRows,
+    referenceBlocks: prMention.referenceBlocks, openPrInbox: prMention.openPrInbox,
+  }
+
   return {
-    fileListVersion, mentionOpen, mentionIndex, MENTION_LIMIT, ensureProjectFiles, pathChecker, fileMatcher,
+    mentionRefs, fileListVersion, mentionOpen, mentionIndex, MENTION_LIMIT, ensureProjectFiles, pathChecker, fileMatcher,
     mentionChipResolve, fileExists, openFile, mentionItems, detectMention, selectMention, mentionFileInComposer,
   }
 }

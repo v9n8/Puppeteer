@@ -9,13 +9,18 @@ import { composerShowsRun, composerWindowLabel } from '@/lib/quoteAppend'
 import { createQueueAutoSend } from '@/lib/queueAutoSend'
 import { resumeArgsOf } from '@/lib/queuedPicks'
 import { runBudgetIsOver } from '@/lib/runBudget'
+import { prReferenceBlocks, usableCachedPrs } from '@/lib/prMentions'
 import { isRunningNow } from '@/lib/steerReturn'
 import { runDisplayName } from '@/lib/tray'
 import type { StreamEntry } from '@/lib/streamEvents'
 import { useComposerDelivery } from '@/components/sessions/useComposerDelivery'
 import { useToast } from '@/composables/useToast'
 import { useLiveRunsStore } from '@/stores/liveRuns'
+import { useFeaturesStore } from '@/stores/features'
 import { useMessageQueueStore } from '@/stores/messageQueue'
+import { useMyPrsStore } from '@/stores/myPrs'
+import { usePrInboxStore } from '@/stores/prInbox'
+import { useProjectsStore } from '@/stores/projects'
 import { useRunsStore, type RunRecord } from '@/stores/runs'
 
 export function useQueueAutoSend() {
@@ -24,6 +29,14 @@ export function useQueueAutoSend() {
   const queueStore = useMessageQueueStore()
   const live = useLiveRunsStore()
   const runsStore = useRunsStore()
+  const prInbox = usePrInboxStore()
+  const myPrs = useMyPrsStore()
+  const projectStore = useProjectsStore()
+  const features = useFeaturesStore()
+  // The PRs a queued message names get the composer's reference block; both
+  // lists only read the backend's cached round.
+  void prInbox.startSync()
+  void myPrs.startSync()
 
   // The run's row in the session list follows its live status, as the composer's resume does.
   function setRunStatus(runId: string, status: RunRecord['status']) {
@@ -85,5 +98,8 @@ export function useQueueAutoSend() {
     sessionName: (runId, projectId) => runDisplayName(runId, projectId).name,
     toastError: (text) => toast.error(text),
     t: (key, params) => (params ? t(key, params) : t(key)),
+    referenceBlocks: (projectId, text) => prReferenceBlocks(
+      text, usableCachedPrs(features.isOn('code_hosting.pr_inbox'), prInbox.items, myPrs.items), projectStore.projects.find((p) => p.id === projectId),
+    ),
   })
 }

@@ -85,3 +85,28 @@ test('the segments always join back to the input', () => {
     assert.equal(joined(split(text)), text)
   }
 })
+
+// `#` PR tokens (`owner/repo#N`) the PR lists know are chips too.
+const PRS = new Set(['o/r#12', 'acme/web#3'])
+const isPrRef = (token) => PRS.has(token.toLowerCase())
+const prSplit = (text) => splitMentions(text, resolve, isPrRef)
+const prChips = (text) => prSplit(text).filter((s) => s.mention).map((s) => s.text)
+
+test('a cached PR token is a chip, sentence punctuation outside', () => {
+  assert.deepEqual(prSplit('see o/r#12.'), [
+    { text: 'see ', mention: false },
+    { text: 'o/r#12', mention: true },
+    { text: '.', mention: false },
+  ])
+})
+
+test('an unknown PR token stays plain text, and no isPrRef means no PR chips', () => {
+  assert.deepEqual(prChips('see o/r#99 and x#1'), [])
+  assert.deepEqual(chips('see o/r#12'), [])
+})
+
+test('file mentions and PR tokens mix, and the pieces join back to the input', () => {
+  const text = 'compare @src/a.ts with Acme/Web#3\nand o/r#12 (@docs/ghi-chú.md)'
+  assert.deepEqual(prChips(text), ['@src/a.ts', 'Acme/Web#3', 'o/r#12'])
+  assert.equal(joined(prSplit(text)), text)
+})

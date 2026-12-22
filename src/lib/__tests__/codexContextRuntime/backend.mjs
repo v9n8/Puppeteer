@@ -73,6 +73,8 @@ export function createBackend({ runs, logs = {}, settings = {} }) {
       case 'resume_run': return state.holdResume ? state.holdResume : null
       case 'plugin:window|get_all_windows': return []
       case 'list_live_runs': return state.runs.filter((r) => r.status === 'running').map((r) => r.id)
+      // The composer reads the PR lists, gated by a feature: every feature off.
+      case 'get_features': return []
       default:
         // Every other read of a run view (accounts of other services, flags,
         // servers, bookmarks...) is unrelated to the meter: empty.

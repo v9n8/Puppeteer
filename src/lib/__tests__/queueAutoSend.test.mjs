@@ -179,7 +179,7 @@ const { createQueueAutoSend } = await import('../queueAutoSend.ts')
  */
 function background({
   legacy = false, owner = true, shown = false, engine = 'claude', overBudget = false, running = false,
-  sendFails = null, images = [], status = 'done', engineFails = null,
+  sendFails = null, images = [], status = 'done', engineFails = null, referenceBlocks,
 } = {}) {
   stored.clear()
   setActivePinia(createPinia())
@@ -205,6 +205,7 @@ function background({
     sessionName: () => 'Fix login',
     toastError: (text) => { errors.push(text) },
     t: (key, params) => (params ? `${key} ${JSON.stringify(params)}` : key),
+    referenceBlocks,
   })
   return { store, sends, errors, view, turnEnd: () => auto.turnEnded('run-1', 'p1', status) }
 }
@@ -235,6 +236,39 @@ test('background: the prompt is composed like the composer\'s (quotes, text, fil
   await turnEnd()
   assert.equal(sends[0].prompt, '> line\n\nfix it\n\nrun.attachFileLabel\n- `/r/a.ts`')
   assert.deepEqual(sends[0].message.filePaths, ['/r/a.ts'])
+})
+
+test('background: reference blocks go after the text and before the files, as the composer sends them', async () => {
+  stored.clear()
+  const asked = []
+  const { store, sends, turnEnd } = background({
+    referenceBlocks: (projectId, text) => { asked.push([projectId, text]); return ['Referenced pull requests:\n- PR o/r#1'] },
+  })
+  store.remove('run-1', store.get('run-1').items[0].id)
+  store.enqueue('run-1', draft('see o/r#1', { files: [{ name: 'a.ts', path: '/r/a.ts' }] }), picks)
+  store.remove('run-1', store.get('run-1').items[0].id)
+  store.markTurnEnd('run-1', 'done')
+  await turnEnd()
+  assert.deepEqual(asked, [['p1', 'see o/r#1']])
+  assert.equal(sends[0].prompt, 'see o/r#1\n\nReferenced pull requests:\n- PR o/r#1\n\nrun.attachFileLabel\n- `/r/a.ts`')
+})
+
+test('background: no reference blocks (none named, or no dep) leave the prompt as it was', async () => {
+  const none = background({ referenceBlocks: () => [] })
+  await none.turnEnd()
+  assert.equal(none.sends[0].prompt, 'a')
+  const noDep = background()
+  await noDep.turnEnd()
+  assert.equal(noDep.sends[0].prompt, 'a')
+})
+
+test('outgoingPrompt: quotes, text, reference blocks, then files; no blocks is the old prompt', async () => {
+  const { outgoingPrompt } = await import('../outgoingPrompt.ts')
+  const message = { text: 'fix it', filePaths: ['/r/a.ts'], quotes: [{ id: 'q', kind: 'text', excerpt: 'line' }] }
+  assert.equal(outgoingPrompt(message, 'Files:', ['B1', 'B2']), '> line\n\nfix it\n\nB1\n\nB2\n\nFiles:\n- `/r/a.ts`')
+  assert.equal(outgoingPrompt(message, 'Files:'), '> line\n\nfix it\n\nFiles:\n- `/r/a.ts`')
+  assert.equal(outgoingPrompt(message, 'Files:', []), outgoingPrompt(message, 'Files:'))
+  assert.equal(outgoingPrompt({ text: '', filePaths: [], quotes: [] }, 'Files:', []), '')
 })
 
 test('background: a composer that shows the run, or a pop-out that owns it, sends instead', async () => {

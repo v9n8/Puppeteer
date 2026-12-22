@@ -14,6 +14,8 @@ const props = defineProps<{
   textarea: HTMLTextAreaElement | null
   /** A project file path for a mention token, or null when it names none. */
   resolve: (raw: string) => string | null
+  /** Whether an `owner/repo#N` token names a cached PR (`#` mentions). */
+  isPrRef?: (token: string) => boolean
 }>()
 
 // Vue holds the v-model value back until an IME composition ends, so the text
@@ -22,7 +24,7 @@ const liveText = ref(props.text)
 const scrollTop = ref(0)
 const width = ref(0)
 
-const segments = computed(() => splitMentions(liveText.value, props.resolve))
+const segments = computed(() => splitMentions(liveText.value, props.resolve, props.isPrRef))
 const hasMention = computed(() => segments.value.some((s) => s.mention))
 
 // clientWidth leaves out the textarea's scrollbar, so the copy wraps at the

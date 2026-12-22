@@ -26,6 +26,7 @@ export interface ComposerKeysDeps {
   mentionItems: Mention['mentionItems']
   mentionIndex: Mention['mentionIndex']
   selectMention: Mention['selectMention']
+  mentionRefs: Mention['mentionRefs']
   turnBusy: ComputedRef<boolean>
   editingMessage: ComputedRef<unknown>
   /** True once the draft is accepted for the queue. */
@@ -38,7 +39,7 @@ export function useComposerKeys(core: RunSessionCore, deps: ComposerKeysDeps) {
   const { t, toast, currentRunId, projectId, isSessionWindow } = core
   const {
     pasteAsFile, slashOpen, slashItems, slashIndex, selectSlash, mentionOpen, mentionItems, mentionIndex,
-    selectMention, turnBusy, editingMessage, handleQueue, handleSendFollowUp,
+    selectMention, mentionRefs, turnBusy, editingMessage, handleQueue, handleSendFollowUp,
   } = deps
   const appSettings = useAppSettingsStore()
   const { openSession, nextUnread } = useNextUnread()
@@ -92,6 +93,12 @@ export function useComposerKeys(core: RunSessionCore, deps: ComposerKeysDeps) {
         mentionOpen.value = false
         return
       }
+    }
+    // The `#` popup with no rows still shows why (PR Inbox off, nothing cached).
+    if (e.key === 'Escape' && mentionOpen.value && mentionRefs.popup.value) {
+      e.preventDefault()
+      mentionOpen.value = false
+      return
     }
     // Enter (no Shift) sends, or queues while a turn runs; Shift+Enter inserts a newline.
     if (e.key === 'Enter' && !e.shiftKey) {

@@ -46,6 +46,8 @@ export interface QueueAutoSendDeps {
   sessionName(runId: string, projectId: string): string
   toastError(text: string): void
   t(key: string, params?: Record<string, unknown>): string
+  /** Blocks the prompt gets after the text (the PRs it names), as the composer adds them. */
+  referenceBlocks?(projectId: string, text: string): string[]
 }
 
 export function createQueueAutoSend(deps: QueueAutoSendDeps) {
@@ -95,7 +97,7 @@ export function createQueueAutoSend(deps: QueueAutoSendDeps) {
       queue.markTurnEnd(runId, 'done')
       return
     }
-    const prompt = outgoingPrompt(message, t('run.attachFileLabel'))
+    const prompt = outgoingPrompt(message, t('run.attachFileLabel'), deps.referenceBlocks?.(projectId, message.text))
     try {
       await deps.send(runId, projectId, { message, prompt, engine, picks })
     } catch (e) {
