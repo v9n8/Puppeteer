@@ -215,12 +215,18 @@ async fn fetch_account(db: &Db, id: &str) -> Result<ClaudeAccount, String> {
 
 #[tauri::command]
 pub async fn list_claude_accounts(db: State<'_, Db>) -> Result<Vec<ClaudeAccount>, String> {
+    list_accounts(db.inner()).await
+}
+
+/// By name, not default first: auto-balance moves the default, and the rows
+/// must not jump under the user's pointer when it does.
+async fn list_accounts(db: &Db) -> Result<Vec<ClaudeAccount>, String> {
     let rows = sqlx::query(
         "SELECT id, label, config_dir, email, auth_method, api_provider, status, \
                 is_default, last_checked_at, created_at \
-         FROM claude_accounts ORDER BY is_default DESC, label COLLATE NOCASE ASC",
+         FROM claude_accounts ORDER BY label COLLATE NOCASE ASC, created_at ASC",
     )
-    .fetch_all(db.inner())
+    .fetch_all(db)
     .await
     .map_err(|e| e.to_string())?;
     Ok(rows.iter().map(row_to_account).collect())
@@ -988,5 +994,59 @@ mod shared_config_tests {
         link_shared_config(&global, Some(&global));
         assert!(!crate::commands::project_links::is_symlink(&global.join("skills")));
         let _ = std::fs::remove_dir_all(&root);
+    }
+}
+
+#[cfg(test)]
+mod list_order_tests {
+    use super::*;
+
+    async fn db() -> Db {
+        let db = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+        db
+    }
+
+    async fn insert(db: &Db, id: &str, label: &str, is_default: bool, created_at: &str) {
+        sqlx::query(
+            "INSERT INTO claude_accounts (id, label, config_dir, status, is_default, created_at) \
+             VALUES (?, ?, ?, 'unknown', ?, ?)",
+        )
+        .bind(id)
+        .bind(label)
+        .bind(format!("/acct/{id}"))
+        .bind(is_default)
+        .bind(created_at)
+        .execute(db)
+        .await
+        .unwrap();
+    }
+
+    async fn labels(db: &Db) -> Vec<String> {
+        list_accounts(db).await.unwrap().into_iter().map(|a| a.label).collect()
+    }
+
+    #[tokio::test]
+    async fn list_order_ignores_the_default() {
+        let db = db().await;
+        insert(&db, "z", "Zed", true, "2026-01-01T00:00:00Z").await;
+        insert(&db, "a", "alpha", false, "2026-01-02T00:00:00Z").await;
+        assert_eq!(labels(&db).await, ["alpha", "Zed"]);
+
+        sqlx::query("UPDATE claude_accounts SET is_default = (id = 'a')").execute(&db).await.unwrap();
+        assert_eq!(labels(&db).await, ["alpha", "Zed"], "a default switch keeps the order");
+    }
+
+    #[tokio::test]
+    async fn same_label_up_to_case_keeps_creation_order() {
+        let db = db().await;
+        insert(&db, "upper", "Work", false, "2026-01-02T00:00:00Z").await;
+        insert(&db, "lower", "work", true, "2026-01-01T00:00:00Z").await;
+        let ids: Vec<String> = list_accounts(&db).await.unwrap().into_iter().map(|a| a.id).collect();
+        assert_eq!(ids, ["lower", "upper"]);
     }
 }

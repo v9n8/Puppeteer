@@ -188,7 +188,7 @@ const claudeAccountOptions = computed<SelectOption[]>(() => {
   const def = claudeStore.accounts.find((a) => a.is_default)
   return [
     { value: '', label: def ? t('projectDetail.claudeDefaultOption', { label: def.label }) : t('projectDetail.sessionDefaults.noAccount') },
-    ...claudeStore.accounts.map((a) => ({ value: a.id, label: a.label })),
+    ...claudeStore.accounts.map((a) => ({ value: a.id, label: a.label, isDefault: a.is_default })),
   ]
 })
 async function selectClaudeAccount(accountId: string) {

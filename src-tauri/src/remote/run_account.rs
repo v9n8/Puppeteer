@@ -10,11 +10,11 @@ use crate::runs::account_switch::{Engine, SwitchOutcome};
 use crate::runs::RunRegistry;
 
 /// Codex accounts offered in the run-settings menu, in the desktop list's order
-/// (default first, then by label).
+/// (by label, then creation).
 pub async fn codex_choices(db: &Db) -> Vec<ClaudeAccountChoice> {
     let rows = sqlx::query(
         "SELECT id, label, is_default, email FROM codex_accounts
-         ORDER BY is_default DESC, label COLLATE NOCASE ASC",
+         ORDER BY label COLLATE NOCASE ASC, created_at ASC",
     )
     .fetch_all(db)
     .await

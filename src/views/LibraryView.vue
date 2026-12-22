@@ -70,7 +70,7 @@ const codexAccounts = useCodexAccountsStore()
 const HOST_CODEX = 'host'
 const codexAccountId = ref<string | null>(null)
 const accountOptions = computed(() => [
-  ...codexAccounts.accounts.map((account) => ({ value: account.id, label: account.label })),
+  ...codexAccounts.accounts.map((account) => ({ value: account.id, label: account.label, isDefault: account.is_default })),
   { value: HOST_CODEX, label: t('library.codexHost') },
 ])
 const accountPick = computed(() => codexAccountId.value ?? HOST_CODEX)

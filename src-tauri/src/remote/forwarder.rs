@@ -553,10 +553,10 @@ pub async fn send_engine_model_options(
         Default::default()
     });
     // The accounts a run may be switched to, mirroring the desktop run-settings
-    // menu. Same ordering as the desktop list (default first, then by label).
+    // menu. Same ordering as the desktop list (by label, then creation).
     let rows = sqlx::query(
         "SELECT id, label, is_default, email FROM claude_accounts
-         ORDER BY is_default DESC, label COLLATE NOCASE ASC",
+         ORDER BY label COLLATE NOCASE ASC, created_at ASC",
     )
     .fetch_all(db)
     .await
@@ -616,10 +616,10 @@ pub async fn send_plan_usage(
     // Desktop BudgetBadge parity: one row per managed account, not just the
     // run's own. With several accounts in play the interesting question is
     // usually "which account still has headroom", which a single row cannot
-    // answer. Ordered like the desktop list (default first, then by label).
+    // answer. Ordered like the desktop list (by label, then creation).
     let rows = sqlx::query(
         "SELECT id, label FROM claude_accounts
-         ORDER BY is_default DESC, label COLLATE NOCASE ASC",
+         ORDER BY label COLLATE NOCASE ASC, created_at ASC",
     )
     .fetch_all(db)
     .await

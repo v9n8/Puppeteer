@@ -136,7 +136,7 @@ pub async fn list_codex_accounts(db: State<'_, Db>) -> Result<Vec<CodexAccount>,
 
 async fn list_accounts(db: &Db) -> Result<Vec<CodexAccount>, String> {
     let rows = sqlx::query(&format!(
-        "SELECT {COLUMNS} FROM codex_accounts ORDER BY is_default DESC, label COLLATE NOCASE ASC"
+        "SELECT {COLUMNS} FROM codex_accounts ORDER BY label COLLATE NOCASE ASC, created_at ASC"
     ))
     .fetch_all(db)
     .await
@@ -763,11 +763,27 @@ mod tests {
             .map(|x| x.id)
             .collect();
         assert_eq!(defaults, vec![b.id.clone()]);
-        assert_eq!(list_accounts(&db).await.unwrap()[0].id, b.id, "default listed first");
+        assert_eq!(list_accounts(&db).await.unwrap()[0].id, a.id, "listed by label, not default first");
 
         assert!(set_default_account(&db, "missing").await.is_err());
         let still: Vec<bool> = list_accounts(&db).await.unwrap().iter().map(|x| x.is_default).collect();
-        assert_eq!(still, vec![true, false], "a failed pick keeps the default");
+        assert_eq!(still, vec![false, true], "a failed pick keeps the default");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn list_order_survives_a_default_switch() {
+        let db = db().await;
+        let root = scratch("order");
+        // The first account created becomes the default.
+        let zed = create_account(&db, &root, None, "Zed").await.unwrap();
+        let alpha = create_account(&db, &root, None, "alpha").await.unwrap();
+        let ids = |list: Vec<CodexAccount>| list.into_iter().map(|x| x.id).collect::<Vec<_>>();
+        assert!(zed.is_default);
+        assert_eq!(ids(list_accounts(&db).await.unwrap()), [alpha.id.clone(), zed.id.clone()]);
+
+        set_default_account(&db, &alpha.id).await.unwrap();
+        assert_eq!(ids(list_accounts(&db).await.unwrap()), [alpha.id.clone(), zed.id.clone()]);
         let _ = std::fs::remove_dir_all(&root);
     }
 

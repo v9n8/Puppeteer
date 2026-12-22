@@ -84,7 +84,7 @@ const accountOptions = computed<SelectOption[]>(() => {
   const own = accounts.some((a) => a.is_default)
     ? []
     : [{ value: '', label: codex ? t('run.globalCodexAccount') : t('projectDetail.sessionDefaults.noAccount') }]
-  return [...own, ...accounts.map((a) => ({ value: a.id, label: a.label }))]
+  return [...own, ...accounts.map((a) => ({ value: a.id, label: a.label, isDefault: a.is_default }))]
 })
 
 async function read() {

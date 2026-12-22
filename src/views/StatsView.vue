@@ -27,7 +27,7 @@ import MergeBackButton from '@/components/app/MergeBackButton.vue'
 import { STATS_PATH, STATS_WINDOW_OPEN_TAB, openStatsWindow, statsTarget } from '@/lib/statsWindow'
 import { statsTabFromQuery, statsTabPath, statsTabQuery, type StatsTab } from '@/lib/statsTab'
 import {
-  Coins, DollarSign, Play, Repeat, RefreshCw, Trash2, Info, AlertTriangle, Gauge,
+  Coins, DollarSign, Play, Repeat, RefreshCw, Trash2, Info, AlertTriangle, Gauge, Star,
 } from 'lucide-vue-next'
 import { Button, Input, Card, AppSelect, PageHeader, Banner, InfoTip, Spinner } from '@/components/ui'
 import { useProjectsStore } from '@/stores/projects'
@@ -112,7 +112,7 @@ const hasAccounts = computed(
 )
 const accountOptions = computed(() => [
   { value: '', label: t('stats.account.all') },
-  ...accountsStore.accounts.map((a) => ({ value: a.id, label: a.label })),
+  ...accountsStore.accounts.map((a) => ({ value: a.id, label: a.label, isDefault: a.is_default })),
   { value: NO_ACCOUNT, label: t('stats.account.none') },
 ])
 function accountName(a: AccountStat): string {
@@ -367,17 +367,16 @@ const codexPlanHint = computed(() =>
   `${t('stats.plan.codexDescPrefix')} ${t('stats.plan.real')} ${t('stats.plan.codexDescSuffix')} /status${t('stats.plan.codexDescEnd')}`,
 )
 
-// One block per managed account (default first); a single unlabeled block otherwise.
+// One block per managed account in the store's fixed order (the default only gets a ★,
+// so an auto-balance switch does not move blocks); a single unlabeled block otherwise.
 const claudePlanGroups = computed(() => {
   if (!hasAccounts.value) {
     return [{ key: 'global', label: null as string | null, isDefault: false, usage: planUsage.value, rows: planRowsFor(planUsage.value, PLAN_WINDOWS) }]
   }
-  return [...accountsStore.accounts]
-    .sort((a, b) => Number(b.is_default) - Number(a.is_default))
-    .map((a) => {
-      const usage = planUsageByAccount.value[a.id] ?? null
-      return { key: a.id, label: a.label as string | null, isDefault: a.is_default, usage, rows: planRowsFor(usage, PLAN_WINDOWS) }
-    })
+  return accountsStore.accounts.map((a) => {
+    const usage = planUsageByAccount.value[a.id] ?? null
+    return { key: a.id, label: a.label as string | null, isDefault: a.is_default, usage, rows: planRowsFor(usage, PLAN_WINDOWS) }
+  })
 })
 // Codex only reports two windows: rolling 5h + weekly (no per-model split).
 const CODEX_PLAN_WINDOWS: typeof PLAN_WINDOWS = [
@@ -526,7 +525,15 @@ async function doReset() {
             <div v-for="g in claudePlanGroups" :key="g.key" class="space-y-2">
               <p v-if="g.label" class="flex items-center gap-1.5 text-2xs font-semibold">
                 {{ g.label }}
-                <span v-if="g.isDefault" class="rounded bg-muted px-1 py-px text-2xs font-normal text-muted-foreground">{{ t('stats.account.default') }}</span>
+                <span
+                  v-if="g.isDefault"
+                  class="inline-flex shrink-0"
+                  role="img"
+                  :title="t('stats.account.default')"
+                  :aria-label="t('stats.account.default')"
+                >
+                  <Star class="h-3 w-3 fill-primary text-primary" />
+                </span>
               </p>
               <div v-if="g.rows.length" class="space-y-2">
                 <div v-for="row in g.rows" :key="row.label" class="space-y-1">
