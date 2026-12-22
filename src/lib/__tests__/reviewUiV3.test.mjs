@@ -68,7 +68,8 @@ test('UR-12: the Quote note popover shows its keys in the placeholder, not a row
 })
 
 test('UR-11: the Contents button leaves the toolbar; closed it sits above the markdown, open its close button is in the column title', () => {
-  const viewer = read('../../components/FileViewer.vue')
+  const viewer = read('../../components/fileViewer/renderers/MarkdownRenderer.vue')
+  assert.doesNotMatch(read('../../components/FileViewer.vue'), /<OutlineToggle v-if="hasOutline" \/>/)
   assert.doesNotMatch(viewer, /<OutlineToggle v-if="hasOutline" \/>/)
   assert.match(viewer, /<OutlineToggle v-if="hasOutline && !uiLayout\.fileOutlineOpen" \/>/)
   assert.match(read('../../components/files/OutlineToggle.vue'), /ui\.setFileOutlineOpen\(true\)/)

@@ -132,7 +132,7 @@ test('the DOMPurify hook keeps local media and link hrefs', () => {
 
 test('both markdown renderers install the guard', () => {
   assert.match(read('../markdown.ts'), /guardMarkdownImages\(_md\)/)
-  const viewer = read('../../components/FileViewer.vue')
+  const viewer = read('../../components/fileViewer/renderers/MarkdownRenderer.vue')
   assert.match(viewer, /guardMarkdownImages\(_md\)/)
   assert.match(viewer, /addHook\('uponSanitizeAttribute', dropRemoteMediaAttr\)/)
 })

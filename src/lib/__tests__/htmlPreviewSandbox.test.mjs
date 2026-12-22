@@ -1,4 +1,5 @@
-// The HTML preview iframe in components/FileViewer.vue renders a file from disk
+// The HTML preview iframe (components/fileViewer/renderers/HtmlRenderer.vue, a
+// renderer of components/FileViewer.vue) renders a file from disk
 // over asset://, whose scope covers every project folder. With `allow-same-origin`
 // the page shares the asset origin, so its scripts could fetch() any file in them
 // (a key or token kept in a repo) and post it out. Pinned so the flag cannot come back quietly.
@@ -8,13 +9,19 @@
 // Run: node --test src/lib/__tests__/htmlPreviewSandbox.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 
-const viewer = readFileSync(new URL('../../components/FileViewer.vue', import.meta.url), 'utf8')
+// The shell and every file of its renderers: an iframe anywhere in the viewer is checked.
+const viewerDir = new URL('../../components/fileViewer/', import.meta.url)
+const viewerFiles = [
+  new URL('../../components/FileViewer.vue', import.meta.url),
+  ...readdirSync(viewerDir, { recursive: true }).filter((f) => f.endsWith('.vue')).map((f) => new URL(f, viewerDir)),
+]
+const viewer = viewerFiles.map((f) => readFileSync(f, 'utf8')).join('\n')
 
 function iframeSandboxes() {
   const iframes = viewer.match(/<iframe\b[^>]*>/g) ?? []
-  assert.ok(iframes.length > 0, 'iframe not found in FileViewer.vue')
+  assert.ok(iframes.length > 0, 'iframe not found in the file viewer')
   return iframes.map((tag) => {
     const m = tag.match(/\ssandbox="([^"]*)"/)
     assert.ok(m, `iframe without a static sandbox attribute: ${tag}`)

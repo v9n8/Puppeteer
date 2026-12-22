@@ -16,8 +16,10 @@ test('UR-01: deleting every session also clears the open one when the trash even
 
 test('UR-47: line gutter follows the digit count and the floating bars hang off a zero-height anchor', () => {
   const src = read('../../components/FileViewer.vue')
-  assert.match(src, /const gutterWidth = computed\(\(\) => `calc\(\$\{Math\.max\(String\(lines\.value\.length\)\.length, 2\)\}ch \+ 1\.25rem\)`\)/)
-  assert.match(src, /:style="\{ width: gutterWidth \}"/)
+  const code = read('../../components/fileViewer/renderers/CodeRenderer.vue')
+  assert.match(code, /const gutterWidth = computed\(\(\) => `calc\(\$\{Math\.max\(String\(lines\.value\.length\)\.length, 2\)\}ch \+ 1\.25rem\)`\)/)
+  assert.match(code, /:style="\{ width: gutterWidth \}"/)
+  assert.doesNotMatch(code, /tabular-nums[^"]*\bw-12\b/)
   assert.doesNotMatch(src, /tabular-nums[^"]*\bw-12\b/)
   assert.doesNotMatch(src, /absolute top-14 right-4/)
   assert.match(src, /relative z-20 h-0 shrink-0[\s\S]*<FindBar[\s\S]*absolute top-2 right-4[\s\S]*<CompareFilePicker[\s\S]*absolute top-2 right-4/)

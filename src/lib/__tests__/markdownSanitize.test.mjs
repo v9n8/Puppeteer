@@ -55,7 +55,7 @@ test('the mermaid fence emits only allowed class names', () => {
 })
 
 test('the file viewer sanitizes with the preview config and class hook', () => {
-  const viewer = read('../../components/FileViewer.vue')
+  const viewer = read('../../components/fileViewer/renderers/MarkdownRenderer.vue')
   assert.match(viewer, /addHook\('uponSanitizeAttribute', dropPreviewClassAttr\)/)
   assert.match(viewer, /purify\.sanitize\(html, PREVIEW_PURIFY_CONFIG\)/)
 })
@@ -88,7 +88,7 @@ test('a table cell style other than a plain alignment is dropped whole', () => {
 })
 
 test('the file preview applies table alignment and still forbids style', () => {
-  const src = read('../../components/FileViewer.vue')
+  const src = read('../../components/fileViewer/renderers/MarkdownRenderer.vue')
   assert.match(src, /applyTableAlign\(_md\)/)
   assert.ok(PREVIEW_PURIFY_CONFIG.FORBID_ATTR.includes('style'))
 })

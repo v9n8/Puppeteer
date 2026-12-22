@@ -106,9 +106,17 @@ test('KeepAlive names: the cached views keep their component names', () => {
 })
 
 test('FileViewer: pdf.js loads with the first PDF, through one memoised loader', () => {
-  const src = read('src/components/FileViewer.vue')
-  assert.doesNotMatch(src, /^import .*from 'pdfjs-dist/m)
-  assert.doesNotMatch(src, /pdf\.worker|GlobalWorkerOptions|pdfjsLib/)
+  // The viewer's PDF code lives in its PDF renderer's composable; nothing else in
+  // the viewer (shell or renderers) touches pdf.js.
+  const viewerFiles = ['src/components/FileViewer.vue', ...readdirSync(join(ROOT, 'src/components/fileViewer'), { recursive: true })
+    .filter((f) => /\.(vue|ts)$/.test(f)).map((f) => `src/components/fileViewer/${f.split(sep).join('/')}`)]
+  for (const file of viewerFiles) {
+    const text = read(file)
+    assert.doesNotMatch(text, /^import .*from 'pdfjs-dist/m, file)
+    assert.doesNotMatch(text, /pdf\.worker|GlobalWorkerOptions|pdfjsLib/, file)
+    if (file !== 'src/components/fileViewer/usePdf.ts') assert.doesNotMatch(text, /from '@\/lib\/pdfjsLoader'|loadPdfjs\(/, file)
+  }
+  const src = read('src/components/fileViewer/usePdf.ts')
   assert.match(src, /^import \{ loadPdfjs \} from '@\/lib\/pdfjsLoader'$/m)
   const loadPdf = src.slice(src.indexOf('async function loadPdf('), src.indexOf('async function scheduleRenderPdf('))
   const tryAt = loadPdf.indexOf('try {')
