@@ -222,7 +222,8 @@ pub enum RejectReason {
     WrongRun,
     /// A data action named a note / project / switch that does not exist.
     NotFound,
-    /// Always (allow_always / deny_always) on a once-only broker prompt.
+    /// Always (allow_always / deny_always) where the desktop has none: a bare
+    /// MCP, AskUserQuestion or ExitPlanMode prompt, a once-only or a broker prompt.
     RememberNotAllowed,
     /// `save_pasted_text`: the text is over the paste file's size cap.
     TooLarge,

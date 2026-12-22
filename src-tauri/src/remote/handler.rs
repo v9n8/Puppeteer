@@ -39,6 +39,8 @@ use tokio::sync::Mutex as TokioMutex;
 
 #[path = "handler_selection.rs"]
 mod selection;
+#[path = "handler_remember.rs"]
+mod remember;
 
 /// Payload for the `run:permission_resolved:<run_id>` Tauri event (FIX-B). Lets
 /// the desktop UI drop a prompt from its queue when a remote Controller answered.
@@ -454,24 +456,11 @@ async fn handle_respond_permission(ctx: &HandlerCtx, cmd: &CmdPayload) {
         }
     };
 
-    // A broker prompt (a credential use: gh / ssh / aws …) is once-only — on
-    // the phone exactly as on the desktop there is no standing Always for it.
-    if remember {
-        let once_only = ctx.broker_approvals.lock().await.contains_key(&request_id)
-            || crate::runs::permission::peek_pending(&run_id, &request_id)
-                .is_some_and(|p| p.event.once_only);
-        if once_only {
-            reject(ctx, action, Some(&run_id), RejectReason::RememberNotAllowed).await;
-            permission_resolved(
-                ctx,
-                run_id,
-                request_id,
-                false,
-                Some(RejectReason::RememberNotAllowed.as_str()),
-            )
-            .await;
-            return;
-        }
+    // No Always where the desktop has none (broker / once-only, MCP,
+    // AskUserQuestion, ExitPlanMode): refused before the engine sees it.
+    if remember && remember::refused(&ctx.broker_approvals, &run_id, &request_id).await {
+        remember::refuse(ctx, action, run_id, request_id).await;
+        return;
     }
 
     // BR-009/AC-10: idempotent by request_id. A duplicate (already answered by
