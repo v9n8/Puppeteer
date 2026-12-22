@@ -13,7 +13,7 @@
 use super::{folder_allowed, read_text, LibraryScope};
 use crate::commands::memory::hash;
 use crate::db::Db;
-use crate::remote::guard::{FileId, SecretPaths, SECRET_HOME_FILES, SECRET_HOME_FILE_PREFIXES};
+use crate::secret_paths::{FileId, SecretPaths, SECRET_HOME_FILES, SECRET_HOME_FILE_PREFIXES};
 use serde::Serialize;
 use serde_json::{Map, Value};
 use std::collections::HashMap;

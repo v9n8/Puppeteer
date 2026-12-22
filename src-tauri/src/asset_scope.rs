@@ -107,7 +107,7 @@ pub(crate) struct Served {
 /// and the run image folders in them. Home keeps every run in one folder, so
 /// there only the runs of live projects are taken, as Legacy finds them.
 pub(crate) async fn collect(db: &Db, home: Option<PathBuf>) -> Result<Served, String> {
-    let roots = crate::remote::fs_policy::live_project_roots(db).await?;
+    let roots = live_project_roots(db).await?;
     let data_root = crate::data_root::get();
     let live_runs = match data_root.home_runs_dir() {
         Some(_) => Some(live_project_runs(db).await?),
@@ -135,6 +135,17 @@ pub(crate) async fn collect(db: &Db, home: Option<PathBuf>) -> Result<Served, St
         run_images.dedup();
         Served { folders, run_images }
     })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// Folders of the live projects and of their repos (none from the Trash).
+pub(crate) async fn live_project_roots(db: &Db) -> Result<Vec<String>, String> {
+    sqlx::query_scalar(
+        "SELECT path FROM projects WHERE deleted_at IS NULL \
+         UNION SELECT r.path FROM repos r JOIN projects p ON p.id = r.project_id WHERE p.deleted_at IS NULL",
+    )
+    .fetch_all(db)
     .await
     .map_err(|e| e.to_string())
 }
@@ -432,6 +443,27 @@ mod tests {
         .unwrap();
         let served = collect(&db, None).await.unwrap();
         assert_eq!(served, Served { folders: vec![p("/w/live"), p("/w/live-api")], run_images: vec![] });
+    }
+
+    #[tokio::test]
+    async fn projects_in_the_trash_are_not_roots() {
+        let db = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+        for sql in [
+            "INSERT INTO projects (id, name, path, created_at, deleted_at) VALUES \
+             ('p1', 'live', '/w/live', 'c', NULL), ('p2', 'gone', '/w/gone', 'c', 'd')",
+            "INSERT INTO repos (id, project_id, name, path, created_at) VALUES \
+             ('r1', 'p1', 'api', '/w/live/api', 'c'), ('r2', 'p2', 'api', '/w/gone/api', 'c')",
+        ] {
+            sqlx::query(sql).execute(&db).await.unwrap();
+        }
+        let mut roots = live_project_roots(&db).await.unwrap();
+        roots.sort();
+        assert_eq!(roots, ["/w/live", "/w/live/api"]);
     }
 
     #[tokio::test]

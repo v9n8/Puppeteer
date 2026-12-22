@@ -28,13 +28,13 @@ pub(crate) fn validate_portable_tree(dir: &Path) -> Result<(), String> {
     replace::check_tree(dir)?;
     let home = crate::home::home_dir();
     let app_data = crate::data_root::root_dir().ok();
-    let secret = crate::remote::guard::SecretPaths::new(home.as_deref(), app_data.as_deref());
+    let secret = crate::secret_paths::SecretPaths::new(home.as_deref(), app_data.as_deref());
     let mut bytes = 0u64;
     for item in walkdir::WalkDir::new(dir).min_depth(1) {
         let item = item.map_err(|e| e.to_string())?;
         let name = item.file_name().to_string_lossy().to_ascii_lowercase();
         if matches!(name.as_str(), ".git" | ".claude" | ".codex" | ".agents" | "projects" | "sessions")
-            || crate::remote::guard::SECRET_HOME_FILES.iter().any(|rel| rel.rsplit('/').next() == Some(name.as_str()))
+            || crate::secret_paths::SECRET_HOME_FILES.iter().any(|rel| rel.rsplit('/').next() == Some(name.as_str()))
             || secret.denies(item.path())
         {
             return Err("The skill contains a credential, history or project path and needs manual review".into());

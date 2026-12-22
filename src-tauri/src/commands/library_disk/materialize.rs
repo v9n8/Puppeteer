@@ -17,7 +17,7 @@ use crate::commands::files::copy_recursive;
 use crate::commands::memory::write_atomic;
 use crate::commands::project_links::{create_symlink, git_tracked, tracked_names};
 use crate::db::Db;
-use crate::remote::guard::SecretPaths;
+use crate::secret_paths::SecretPaths;
 use serde::Serialize;
 use std::collections::HashSet;
 use std::fs;

@@ -324,7 +324,7 @@ mod tests {
         let probe = [".git".to_string()];
         assert_eq!(stat_within(wt_s, &probe, None).unwrap(), [true]);
         let roots = Roots { writable: vec![base.clone(), repo.clone()], ..Roots::default() };
-        let secrets = crate::remote::guard::SecretPaths::new(Some(&base), Some(&app_data));
+        let secrets = crate::secret_paths::SecretPaths::new(Some(&base), Some(&app_data));
         let policy = RemoteFs::new(roots, Some(&base), secrets);
         assert_eq!(stat_within(wt_s, &probe, Some(&policy)).unwrap(), [false]);
         // The Project it falls back to stays readable.
@@ -340,7 +340,7 @@ mod tests {
         let repo_s = repo.to_str().unwrap();
         let file = base.join("wt/report.md").to_string_lossy().into_owned();
         let roots = Roots { writable: vec![repo.clone()], ..Roots::default() };
-        let policy = RemoteFs::new(roots, None, crate::remote::guard::SecretPaths::new(None, None));
+        let policy = RemoteFs::new(roots, None, crate::secret_paths::SecretPaths::new(None, None));
         assert!(read_within(repo_s, &file, Some(&policy)).unwrap_err().contains("remote desktop"));
         assert_eq!(stat_within(repo_s, &[file.clone()], Some(&policy)).unwrap(), [false]);
         assert!(write_within(repo_s, &file, "PWNED", Some(&policy)).is_err());

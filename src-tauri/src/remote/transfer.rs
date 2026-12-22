@@ -32,8 +32,8 @@ use serde::Serialize;
 use sha2::{Digest as _, Sha256};
 use tauri::Manager;
 
-use crate::remote::guard::FileId;
 use crate::remote::upload::{Conflict, UploadBegin, Uploads};
+use crate::secret_paths::FileId;
 
 /// Most entries one [`walk`] returns; a bigger tree is reported `truncated`
 /// (the transfer refuses it rather than copying part of it).

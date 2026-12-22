@@ -22,6 +22,7 @@ mod procs;
 mod remote;
 mod runs;
 mod schedules;
+mod secret_paths;
 mod secret_vault;
 mod secrets;
 mod slack_threads;

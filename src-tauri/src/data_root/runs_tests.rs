@@ -3,7 +3,7 @@ use crate::commands::runs::{fetch_run_log_row, resolve_log_source, LogSource};
 use crate::data_root::run_env::{RunCtx, ADDITIONAL_DIRS_ENV};
 use crate::data_root::test_support::{legacy_fixture, snapshot, temp_base, ScopedRoot, TempTree};
 use crate::data_root::{get, resolve, DEBUG_ROOT, LEGACY_IDS, RELEASE_ROOT};
-use crate::remote::guard::SecretPaths;
+use crate::secret_paths::SecretPaths;
 use std::fs;
 
 const RUN: &str = "0b7c1d2e-3f40-4a5b-8c6d-7e8f90a1b2c3";

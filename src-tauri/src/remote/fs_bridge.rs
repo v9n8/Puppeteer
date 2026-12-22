@@ -10,7 +10,7 @@
 //! reaches them through the IPC bridge like any other `invoke`.
 //!
 //! Listing shows names anywhere except inside credential stores (Puppeteer's app
-//! data, `~/.ssh`, cloud CLI logins, …, [`crate::remote::guard::SecretPaths`]).
+//! data, `~/.ssh`, cloud CLI logins, …, [`crate::secret_paths::SecretPaths`]).
 //! Reading is held to the remote desktop's allowlist (HOME, mounted volumes,
 //! projects, uploads, [`crate::remote::fs_policy::RemoteFs`]): never a
 //! credential store, nor system files outside it. The File Transfer window's
@@ -28,8 +28,8 @@ use serde::Serialize;
 use tauri::Manager;
 
 use crate::remote::fs_policy::{self, RemoteFs};
-use crate::remote::guard::SecretPaths;
 use crate::remote::transfer;
+use crate::secret_paths::SecretPaths;
 
 /// Most bytes one [`remote_fs_read`] returns (binary crosses the relay as
 /// base64 in JSON; callers chunk above this).
@@ -200,7 +200,7 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Sen
 /// to attach) sees names anywhere but inside a credential store.
 #[tauri::command]
 pub async fn remote_fs_list(app: tauri::AppHandle, path: String) -> Result<FsListing, String> {
-    let secrets = crate::remote::guard::SecretPaths::for_app(&app);
+    let secrets = crate::secret_paths::SecretPaths::for_app(&app);
     blocking(move || {
         let canonical = secrets.check(&path)?;
         list_dir(&canonical.to_string_lossy(), MAX_LIST)
@@ -210,7 +210,7 @@ pub async fn remote_fs_list(app: tauri::AppHandle, path: String) -> Result<FsLis
 
 #[tauri::command]
 pub async fn remote_fs_stat(app: tauri::AppHandle, path: String) -> Result<FsEntry, String> {
-    let secrets = crate::remote::guard::SecretPaths::for_app(&app);
+    let secrets = crate::secret_paths::SecretPaths::for_app(&app);
     blocking(move || {
         secrets.check(&path)?;
         stat(&path)
@@ -231,7 +231,7 @@ pub async fn remote_fs_read(
     len: u64,
 ) -> Result<FsChunk, String> {
     let policy = crate::remote::fs_policy::RemoteFs::for_caller(&webview, db.inner()).await?;
-    let secrets = crate::remote::guard::SecretPaths::for_app(&app);
+    let secrets = crate::secret_paths::SecretPaths::for_app(&app);
     blocking(move || {
         let canonical = match policy {
             Some(p) => p.read(Path::new(&path))?,

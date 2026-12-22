@@ -1,11 +1,11 @@
-//! A project's dotenv files to the guard's credential rule, by file name, in any folder. Kept
-//! beside `guard.rs` (that file is over the size ceiling).
+//! A project's dotenv files to the secret-path rule, by file name, in any folder. Kept
+//! beside `secret_paths.rs`.
 
 /// Templates committed next to a dotenv file (`.env.example`, …): they hold no secrets.
 const TEMPLATE_SUFFIXES: &[&str] = &[".example", ".sample", ".template"];
 
 /// Whether a file named `name` is a dotenv file (`.env`, `.env.local`, `.env.production`, …):
-/// where projects keep their API keys. Case-insensitive, like the rest of the guard.
+/// where projects keep their API keys. Case-insensitive, like the other secret paths.
 pub(super) fn is_env_file(name: &str) -> bool {
     let name = name.to_lowercase();
     name == ".env" || (name.starts_with(".env.") && !TEMPLATE_SUFFIXES.iter().any(|s| name.ends_with(s)))

@@ -1,7 +1,7 @@
 use super::run_env::{add_mcp_env, run_env, RunCtx, ADDITIONAL_DIRS_ENV};
 use super::test_support::{legacy_fixture, snapshot, temp_base, ScopedRoot, TempTree};
 use super::*;
-use crate::remote::guard::SecretPaths;
+use crate::secret_paths::SecretPaths;
 use std::ffi::OsString;
 use std::fs;
 
@@ -382,7 +382,7 @@ fn both_home_roots_hold_a_puppeteer_library() {
     assert!(!in_home_root_library_under(&home, &home.join("proj").join(".puppeteer").join("scratch").join("x")));
     assert!(!in_home_root_library_under(&home, &home.join(".claude").join("skills").join("s").join("SKILL.md")));
     if cfg!(target_os = "macos") {
-        let firmlink = Path::new(crate::remote::guard::DATA_VOLUME).join(home.strip_prefix("/").unwrap());
+        let firmlink = Path::new(crate::secret_paths::DATA_VOLUME).join(home.strip_prefix("/").unwrap());
         assert!(in_home_root_library_under(&home, &firmlink.join(RELEASE_ROOT).join("skills/s/SKILL.md")));
     }
 }

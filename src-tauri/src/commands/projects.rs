@@ -742,7 +742,7 @@ pub async fn detect_project_info(webview: tauri::Webview, path: String) -> Resul
     // remote desktop is only kept out of the credential stores here.
     if crate::remote::guard::from_remote_bridge(&webview) {
         use tauri::Manager;
-        crate::remote::guard::SecretPaths::for_app(webview.app_handle()).check(&path)?;
+        crate::secret_paths::SecretPaths::for_app(webview.app_handle()).check(&path)?;
     }
     if !Path::new(&path).exists() {
         return Err("Path does not exist".to_string());

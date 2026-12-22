@@ -11,7 +11,7 @@ import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { db, tx, normIds, nowRfc3339, findProject } from './store.mjs';
 
 // Credential stores under HOME: a registered project becomes a root the remote desktop may
-// browse. Copy of SECRET_HOME_DIRS in src-tauri/src/remote/guard.rs (the test
+// browse. Copy of SECRET_HOME_DIRS in src-tauri/src/secret_paths.rs (the test
 // `projects_store_denies_the_same_stores` there keeps them equal).
 const SECRET_HOME_DIRS = [
   '.puppeteer',

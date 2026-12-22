@@ -3,7 +3,7 @@
 // Ported from AWOG `sidecar/src/codeindex/__tests__/` (mask, parser, resolver,
 // index-build, code-index-tool), plus what Puppeteer adds:
 //   - only the project is read: never the home folder or a folder above it, a
-//     credential store (SECRET_HOME_DIRS, kept equal to guard.rs by a Rust test) or the
+//     credential store (SECRET_HOME_DIRS, kept equal to secret_paths.rs by a Rust test) or the
 //     app data folder; a symlink out of the project is never followed;
 //   - in a git repo, .gitignore applies; files over the size cap are skipped;
 //   - the tool hides with its group, and answers over stdio for the run's project.

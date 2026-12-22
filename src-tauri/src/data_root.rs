@@ -187,7 +187,7 @@ pub fn in_home_root_library(path: &Path) -> bool {
 
 /// [`in_home_root_library`] for a given HOME. `path` may carry the macOS data volume prefix.
 pub(crate) fn in_home_root_library_under(home: &Path, path: &Path) -> bool {
-    let stripped = crate::remote::guard::strip_data_volume(path);
+    let stripped = crate::secret_paths::strip_data_volume(path);
     let in_library = |p: &Path| {
         [RELEASE_ROOT, DEBUG_ROOT].into_iter().any(|name| {
             p.strip_prefix(home.join(name))

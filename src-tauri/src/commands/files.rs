@@ -1049,7 +1049,7 @@ mod tests {
         std::fs::write(base.join("outside/x.txt"), "other").unwrap();
         std::os::unix::fs::symlink(home.join(".ssh/id_rsa"), home.join("proj/link")).unwrap();
         let roots = Roots { writable: vec![home.join("proj"), home.clone()], ..Roots::default() };
-        let policy = RemoteFs::new(roots, Some(&home), crate::remote::guard::SecretPaths::new(Some(&home), None));
+        let policy = RemoteFs::new(roots, Some(&home), crate::secret_paths::SecretPaths::new(Some(&home), None));
         let proj = home.join("proj");
         let proj = proj.to_str().unwrap();
         let home_s = home.to_str().unwrap();
@@ -1090,7 +1090,7 @@ mod tests {
         assert_eq!(stat_within(proj_s, &local, None).unwrap(), [true, true, false, false, false]);
 
         let roots = Roots { writable: vec![proj.clone()], ..Roots::default() };
-        let policy = RemoteFs::new(roots, None, crate::remote::guard::SecretPaths::new(None, None));
+        let policy = RemoteFs::new(roots, None, crate::secret_paths::SecretPaths::new(None, None));
         let remote = strings(&["src/a.ts", &abs, "../outside/x.txt", "link"]);
         assert_eq!(stat_within(proj_s, &remote, Some(&policy)).unwrap(), [true, true, false, false]);
         let _ = std::fs::remove_dir_all(&base);

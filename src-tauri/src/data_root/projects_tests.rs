@@ -394,7 +394,7 @@ fn the_remote_side_reads_no_project_data_in_home() {
             home.tasks_dir(&project).join(REPO).join("issue-5").join("issue.md"),
             home.dev_server_log_dir(&project).join("web.log"),
         ];
-        let policy = crate::remote::guard::SecretPaths::with_data_root(Some(&user_home), &home);
+        let policy = crate::secret_paths::SecretPaths::with_data_root(Some(&user_home), &home);
         for file in files {
             fs::create_dir_all(file.parent().unwrap()).unwrap();
             fs::write(&file, "x").unwrap();

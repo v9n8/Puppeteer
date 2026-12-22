@@ -13,7 +13,7 @@
 
 use crate::commands::{agents_block, instruction_checks};
 use crate::db::Db;
-use crate::remote::guard::SecretPaths;
+use crate::secret_paths::SecretPaths;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs;

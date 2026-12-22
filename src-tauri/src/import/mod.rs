@@ -33,7 +33,7 @@ pub mod windsurf;
 
 use crate::commands::mcp::McpServerExport;
 use crate::db::Db;
-use crate::remote::guard::SecretPaths;
+use crate::secret_paths::SecretPaths;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;

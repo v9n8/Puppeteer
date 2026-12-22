@@ -8,7 +8,7 @@
 
 use super::{error_item, listed_hooks, ConfigItem, ConfigKind, ConfigSource, PluginInfo};
 use crate::commands::library_disk::{folder_allowed, read_text, LibraryScope};
-use crate::remote::guard::SecretPaths;
+use crate::secret_paths::SecretPaths;
 use serde_json::Value;
 use std::fs;
 use std::path::Path;

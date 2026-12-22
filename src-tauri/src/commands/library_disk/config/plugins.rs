@@ -4,7 +4,7 @@
 //! `~/.claude/plugins/`, and only for names: its MCP servers are managed under MCP.
 
 use super::{error_item, read_json, ConfigItem, ConfigKind, ConfigSource, Reach};
-use crate::remote::guard::SecretPaths;
+use crate::secret_paths::SecretPaths;
 use serde::Serialize;
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};

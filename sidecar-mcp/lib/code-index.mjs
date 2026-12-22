@@ -25,7 +25,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { createResolver, parseSource } from './code-index-parse.mjs';
 
-// Copies of SECRET_HOME_DIRS and APP_ID_PREFIX in src-tauri/src/remote/guard.rs (the
+// Copies of SECRET_HOME_DIRS and APP_ID_PREFIX in src-tauri/src/secret_paths.rs (the
 // test `code_index_denies_the_same_stores` there keeps them equal).
 const SECRET_HOME_DIRS = [
   '.puppeteer',

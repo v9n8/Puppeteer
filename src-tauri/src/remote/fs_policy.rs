@@ -41,8 +41,9 @@ use std::path::{Path, PathBuf};
 use tauri::{Manager, Runtime, Webview};
 
 use crate::db::Db;
-use crate::remote::guard::{from_remote_bridge, FileId, SecretPaths, ALLOWED_APP_DIRS, DATA_VOLUME};
+use crate::remote::guard::from_remote_bridge;
 use crate::remote::volumes::{drive_roots_here, too_wide_folders, volume_folders, Machine};
+use crate::secret_paths::{FileId, SecretPaths, ALLOWED_APP_DIRS, DATA_VOLUME};
 
 /// Most entries a copied / moved / imported tree may hold before the check
 /// gives up (and refuses).
@@ -78,19 +79,6 @@ pub struct Roots {
     pub projects: Vec<PathBuf>,
     /// Logs, Slack downloads.
     pub read_only: Vec<PathBuf>,
-}
-
-/// Folders of the live projects and of their repos. A project in the Trash is
-/// not a root: a remote desktop reaches its folder only through another root
-/// (HOME, a volume).
-pub(crate) async fn live_project_roots(db: &Db) -> Result<Vec<String>, String> {
-    sqlx::query_scalar(
-        "SELECT path FROM projects WHERE deleted_at IS NULL \
-         UNION SELECT r.path FROM repos r JOIN projects p ON p.id = r.project_id WHERE p.deleted_at IS NULL",
-    )
-    .fetch_all(db)
-    .await
-    .map_err(|e| e.to_string())
 }
 
 /// The data root's parts a remote desktop may read: never write, though HOME is writable.
@@ -154,7 +142,7 @@ impl RemoteFs {
             return Ok(None);
         }
         let app = webview.app_handle();
-        let projects = live_project_roots(db).await?;
+        let projects = crate::asset_scope::live_project_roots(db).await?;
         let paths = app.path();
         let home = paths.home_dir().ok();
         let data_root = crate::data_root::get();
@@ -510,27 +498,6 @@ mod tests {
     fn local_callers_are_untouched() {
         assert_eq!(read(None, Path::new("/etc/hosts")).unwrap(), PathBuf::from("/etc/hosts"));
         assert_eq!(write(None, Path::new("/x/y")).unwrap(), PathBuf::from("/x/y"));
-    }
-
-    #[tokio::test]
-    async fn projects_in_the_trash_are_not_roots() {
-        let db = sqlx::sqlite::SqlitePoolOptions::new()
-            .max_connections(1)
-            .connect("sqlite::memory:")
-            .await
-            .unwrap();
-        sqlx::migrate!("./migrations").run(&db).await.unwrap();
-        for sql in [
-            "INSERT INTO projects (id, name, path, created_at, deleted_at) VALUES \
-             ('p1', 'live', '/w/live', 'c', NULL), ('p2', 'gone', '/w/gone', 'c', 'd')",
-            "INSERT INTO repos (id, project_id, name, path, created_at) VALUES \
-             ('r1', 'p1', 'api', '/w/live/api', 'c'), ('r2', 'p2', 'api', '/w/gone/api', 'c')",
-        ] {
-            sqlx::query(sql).execute(&db).await.unwrap();
-        }
-        let mut roots = live_project_roots(&db).await.unwrap();
-        roots.sort();
-        assert_eq!(roots, ["/w/live", "/w/live/api"]);
     }
 
     #[test]

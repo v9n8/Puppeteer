@@ -842,7 +842,7 @@ async fn an_import_out_of_the_trash_moves_the_trashed_project_count() {
 #[tokio::test]
 async fn remote_import_keeps_projects_within_fs_policy() {
     use crate::remote::fs_policy::Roots;
-    use crate::remote::guard::SecretPaths;
+    use crate::secret_paths::SecretPaths;
 
     let base = std::env::temp_dir().join(format!("puppeteer-r31-{}", Uuid::new_v4()));
     let home = base.join("home");

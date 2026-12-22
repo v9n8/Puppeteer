@@ -9,7 +9,7 @@ use super::{codex, folder_allowed, item, location, ItemKind, LibraryItem, Librar
 use location::reaches_foreign;
 use crate::commands::memory::write_atomic;
 use crate::db::Db;
-use crate::remote::guard::SecretPaths;
+use crate::secret_paths::SecretPaths;
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};

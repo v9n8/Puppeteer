@@ -9,7 +9,7 @@ use crate::commands::mcp::{self, McpServerExport};
 pub(super) mod skill;
 use skill::{skill_files, write_skill, SkillFile, MAX_SKILL_BYTES};
 use crate::db::Db;
-use crate::remote::guard::SecretPaths;
+use crate::secret_paths::SecretPaths;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
