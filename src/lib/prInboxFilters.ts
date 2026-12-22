@@ -7,9 +7,10 @@ import { AVATAR_TONES, avatarTone } from './slackThreadUtils.ts'
 /**
  * Review state of a PR from the inbox's point of view:
  * - `unmapped`:     repo isn't tracked in puppeteer (no Review action)
- * - `not_reviewed`: mapped, no review run yet
+ * - `not_reviewed`: mapped, no review run yet, or the linked run was fetched
+ *                   but never started
  * - `running`:      the linked review run is streaming
- * - `reviewed`:     the linked review run exists and isn't running
+ * - `reviewed`:     the linked review run was started and isn't running now
  */
 export type PrReviewStatus = 'not_reviewed' | 'running' | 'reviewed' | 'unmapped'
 export const PR_REVIEW_STATUSES: readonly PrReviewStatus[] = ['not_reviewed', 'running', 'reviewed', 'unmapped']
@@ -41,7 +42,10 @@ export function hasActiveFilters(f: PrFilters): boolean {
 export function reviewStatusOf(item: PrInboxItem, runStatus: string | null): PrReviewStatus {
   if (!item.mapped) return 'unmapped'
   if (!item.existing_run_id) return 'not_reviewed'
-  return runStatus === 'running' || runStatus === 'fetched' ? 'running' : 'reviewed'
+  if (runStatus === 'running') return 'running'
+  // Fetched but never started (e.g. the start failed): nothing was reviewed yet.
+  if (runStatus === 'fetched') return 'not_reviewed'
+  return 'reviewed'
 }
 
 // ---------------------------------------------------------------------------

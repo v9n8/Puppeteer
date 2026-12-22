@@ -60,7 +60,8 @@ test('reviewStatusOf covers the four states', () => {
   assert.equal(reviewStatusOf(pr(unmapped), null), 'unmapped')
   assert.equal(reviewStatusOf(pr(), null), 'not_reviewed')
   assert.equal(reviewStatusOf(pr({ existing_run_id: 'r' }), 'running'), 'running')
-  assert.equal(reviewStatusOf(pr({ existing_run_id: 'r' }), 'fetched'), 'running')
+  // Fetched but never started (e.g. the start failed): nothing was reviewed yet.
+  assert.equal(reviewStatusOf(pr({ existing_run_id: 'r' }), 'fetched'), 'not_reviewed')
   assert.equal(reviewStatusOf(pr({ existing_run_id: 'r' }), 'done'), 'reviewed')
 })
 
@@ -108,6 +109,17 @@ test('buildFilterOptions counts per dimension; unmapped project last', () => {
   assert.deepEqual(o.authors.map(x => [x.value, x.label, x.count]), [['alice', 'alice', 3], ['bob', 'Bob', 1]])
   assert.deepEqual(o.accounts.map(x => [x.value, x.count]), [['acc1', 4], ['acc2', 1]])
   assert.deepEqual(o.statuses.map(x => [x.value, x.count]), [['not_reviewed', 1], ['reviewed', 1], ['unmapped', 2]])
+})
+
+test('a PR whose review run is only fetched counts as not reviewed', () => {
+  const fetched = pr({ existing_run_id: 'r', existing_run_status: 'fetched' })
+  const noRun = pr()
+  const running = pr({ existing_run_id: 'r2', existing_run_status: 'running' })
+  const o = buildFilterOptions([fetched, noRun, running], statusOf)
+  assert.deepEqual(o.statuses.map(x => [x.value, x.count]), [['not_reviewed', 2], ['running', 1]])
+  const f = (statuses) => ({ ...emptyFilters(), statuses })
+  assert.deepEqual(applyFilters([fetched, noRun, running], f(['not_reviewed']), '', statusOf), [fetched, noRun])
+  assert.deepEqual(applyFilters([fetched, noRun, running], f(['running']), '', statusOf), [running])
 })
 
 test('effectiveFilters ignores values that are no longer present', () => {
@@ -160,6 +172,8 @@ test('bulkReviewCandidates: mapped, no run, not reviewing; capped', () => {
   const skip = [
     pr(unmapped),
     pr({ existing_run_id: 'r' }),
+    // Linked to a run that never started: still opens that run, never a second one.
+    pr({ existing_run_id: 'r-fetched', existing_run_status: 'fetched' }),
     pr({ repo_id: null }),
   ]
   const reviewing = ok[0]
