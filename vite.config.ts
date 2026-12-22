@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite'
 import VueInspector from 'vite-plugin-vue-inspector'
 import { fileURLToPath, URL } from 'node:url'
 import { readFileSync } from 'node:fs'
+import { controllerBundleGuard } from './scripts/controller-bundle-guard.mjs'
 
 const host = process.env.TAURI_DEV_HOST
 
@@ -24,6 +25,9 @@ export default defineConfig(async () => ({
     vue(),
     tailwindcss(),
     VueInspector({ toggleComboKey: false }),
+    // The three pages share one Rollup graph: warn when Tauri code reaches the
+    // phone's controller.html bundle, and log its initial JS size.
+    controllerBundleGuard(),
   ],
   resolve: {
     // Remote desktop: every `invoke` / `listen` the UI makes goes through the
