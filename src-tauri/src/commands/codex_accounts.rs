@@ -10,6 +10,10 @@ use super::accounts_sync::{emit_changed, AccountKind};
 use super::cli_login;
 mod delete;
 mod global;
+mod reconcile;
+mod signed_out;
+pub(crate) use reconcile::reconcile_on_start;
+pub(crate) use signed_out::{on_signed_out, signed_out_account};
 use global::prepare_home;
 pub(crate) use global::{apply_global_config, inherits_entry, inherits_instruction_override, shared_home_for};
 #[cfg(test)]

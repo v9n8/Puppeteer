@@ -61,6 +61,7 @@ import { configuredMcpServers, disableServerArgs, mcpCallGuard, withMcpLockdown 
 import { createModes } from './mode-switch.mjs'
 import { elicitationContentFromAnswers, elicitationQuestions, mcpDisplayName, mcpPermissionToolName, mcpServerDisplayName, mcpToolUseId, mcpTranscriptInput, pickString } from './mcp-elicitation.mjs'
 import { codexErrorCode, createModelFallback } from './model-fallback.mjs'
+import { authCode, bringUpFailure, checkAccount } from './account-check.mjs'
 import { createPlanApproval } from './plan-approval.mjs'
 import { sendSlash, shownItem, slashCall } from './slash.mjs'
 import { createSubAgents } from './sub-agents.mjs'
@@ -403,6 +404,7 @@ const RPC_TIMEOUT_MS = {
   'turn/steer': 30_000,
   'turn/interrupt': 30_000,
   'config/read': 10_000,
+  'account/read': 10_000,
 }
 const RPC_TIMEOUT_SCALE = Number(process.env.PUPPETEER_CODEX_RPC_TIMEOUT_SCALE) > 0 ? Number(process.env.PUPPETEER_CODEX_RPC_TIMEOUT_SCALE) : 1
 function request(method, params) {
@@ -1107,7 +1109,7 @@ function onServerMessage(msg) {
         }
         if (turnActive && ownThread && modelFallback.holds(p.error)) break
         if (turnActive) turnErrorReported = true
-        ctrl('_puppeteer_error', { error: text })
+        ctrl('_puppeteer_error', { error: text, ...authCode(p.error) })
         break
       }
       // Everything else is not shown (turn/diff/updated: not yet); the unused
@@ -1318,6 +1320,7 @@ async function bringUp() {
     capabilities: { experimentalApi: true, requestAttestation: false, optOutNotificationMethods: OPT_OUT_NOTIFICATIONS },
   }), 'initialize')
   rpcNotify('initialized', undefined)
+  await checkAccount(request)
 
   const { approvalPolicy, sandbox } = modes.policy()
   await rootsFor(sandbox)
@@ -1446,7 +1449,7 @@ function endTurn(p) {
   const status = p.turn?.status
   if (status === 'failed') {
     const reason = describeTurnError(p.turn.error)
-    if (!turnErrorReported) ctrl('_puppeteer_error', { error: reason })
+    if (!turnErrorReported) ctrl('_puppeteer_error', { error: reason, ...authCode(p.turn.error) })
     Object.assign(result, { subtype: 'error_during_execution', is_error: true, errors: [reason] })
     if (p.turn.error?.codexErrorInfo) result.codex_error_info = p.turn.error.codexErrorInfo
     Object.assign(result, limitFields(p.turn.error, new Date()))
@@ -1688,5 +1691,5 @@ function shutdown(code) {
 if (process.env.PUPPETEER_CODEX_USAGE_PROBE === '1') {
   usageProbe()
 } else {
-  bringUp().catch((e) => { ctrl('_puppeteer_error', { error: String(e?.stack || e) }); shutdown(1) })
+  bringUp().catch((e) => { ctrl('_puppeteer_error', bringUpFailure(e)); shutdown(1) })
 }

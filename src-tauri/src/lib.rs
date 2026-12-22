@@ -290,6 +290,13 @@ pub fn run() {
             app.manage(new_registry());
             app.manage(approvals);
             app.manage(broker_runs);
+            // Codex account homes a crashed delete or a lost row left behind.
+            // After the registry is managed: the pass checks it for live runs.
+            {
+                let db = app.state::<db::Db>().inner().clone();
+                let registry = app.state::<RunRegistry>().inner().clone();
+                tauri::async_runtime::spawn(commands::codex_accounts::reconcile_on_start(db, registry));
+            }
             // Scheduled prompts (schedules::runner): a 30 s tick while the app runs;
             // it fires nothing while `orchestration.schedules` is off.
             schedules::runner::start(app.handle().clone(), app.state::<db::Db>().inner().clone());

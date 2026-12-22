@@ -62,6 +62,22 @@ function send(message) {
   process.stdout.write(JSON.stringify(message) + '\n')
 }
 
+// account/read, asked first by every session (account-check.mjs).
+// PUPPETEER_FIXTURE_ACCOUNT: unset = signed in; `signed-out` = no login on an
+// account that needs one; `none` = no auth needed ({}); `unknown` = an older
+// codex without the method (-32601); `invalid` = one that refuses it (-32600);
+// `silent` = never answered (test-not-logged-in.mjs).
+function answerAccount(message) {
+  const mode = process.env.PUPPETEER_FIXTURE_ACCOUNT
+  const reply = (body) => send({ jsonrpc: '2.0', id: message.id, ...body })
+  if (mode === 'silent') return
+  if (mode === 'unknown') return reply({ error: { code: -32601, message: 'method not found' } })
+  if (mode === 'invalid') return reply({ error: { code: -32600, message: 'Invalid request: unknown variant `account/read`' } })
+  if (mode === 'none') return reply({ result: {} })
+  const account = mode === 'signed-out' ? null : { type: 'chatgpt', email: 'fixture@example.com' }
+  reply({ result: { account, requiresOpenaiAuth: true } })
+}
+
 // Usage mode: PUPPETEER_FIXTURE_USAGE is a JSON script
 //   { replay?: TokenUsageBreakdown, replayLate?: bool, turns: [{ fail?: bool, updates?: [ThreadTokenUsage], noTurnId?: bool,
 //     errors?: [{ error: TurnError, willRetry: bool }], status?: TurnStatus, error?: TurnError, items?: [ThreadItem] }] }
@@ -264,6 +280,7 @@ process.stdin.on('data', (chunk) => {
     if (fixtureLog && message.method) appendFileSync(fixtureLog, JSON.stringify({ id: message.id, method: message.method, params: message.params }) + '\n')
     // The turn-summary lookup (turn-summary.mjs) reads the config before a turn in every mode.
     if (message.method === 'config/read') { send({ jsonrpc: '2.0', id: message.id, result: { config: {} } }); continue }
+    if (message.method === 'account/read') { answerAccount(message); continue }
     if (usageScript) { handleUsage(message); continue }
     if (rpcMode) { handleRpc(message); continue }
     if (itemsScript) { handleItems(message); continue }

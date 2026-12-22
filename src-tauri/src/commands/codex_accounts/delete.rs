@@ -19,7 +19,12 @@ const ACCOUNT_IN_USE: &str =
     "codex_account_in_use: A running session uses this Codex account. Stop it, then delete the account.";
 
 /// `codex logout` only removes the stored login; past this the delete goes on.
-const LOGOUT_TIMEOUT: Duration = Duration::from_secs(30);
+pub(super) const LOGOUT_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Held while a home moves to its trash and the row goes (or the home comes
+/// back), and by the startup reconcile around its restore: otherwise the
+/// reconcile could see "trash + row" mid-delete and move the home back.
+pub(super) static HOME_MOVES: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// The body of `delete_codex_account`. The run check comes first, so a refused
 /// delete changes nothing, not even a login in flight.
@@ -65,6 +70,7 @@ async fn remove_account(db: &Db, root: &Path, id: &str, logout_timeout: Duration
     if plan.logout {
         logout_best_effort(db, &home, id, logout_timeout).await;
     }
+    let moves = HOME_MOVES.lock().await;
     let trash = match plan.trash {
         Some(trash) if home.is_dir() => {
             // Not followed: the shared entries are links, so `~/.codex` is untouched.
@@ -83,6 +89,7 @@ async fn remove_account(db: &Db, root: &Path, id: &str, logout_timeout: Duration
         }
         return Err(e);
     }
+    drop(moves);
     if let Some(trash) = trash {
         // The account is gone already; what is left keeps its id in the name.
         if let Err(e) = retry_io(FS_TRIES, FS_GAP, || std::fs::remove_dir_all(&trash)).await {
@@ -95,7 +102,7 @@ async fn remove_account(db: &Db, root: &Path, id: &str, logout_timeout: Duration
 /// `codex logout` under the account's home. Never fails the delete: a missing
 /// CLI, an error or a hang is only logged, without the CLI's output (it could
 /// quote the login).
-async fn logout_best_effort(db: &Db, home: &Path, id: &str, timeout: Duration) {
+pub(super) async fn logout_best_effort(db: &Db, home: &Path, id: &str, timeout: Duration) {
     let mut cmd = match codex_command(db, Some(&home.to_string_lossy())).await {
         Ok(cmd) => cmd,
         Err(e) => {

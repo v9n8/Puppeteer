@@ -169,6 +169,10 @@ pub(super) async fn on_line(
                                     &format!("run:output:{}", run_id),
                                     serde_json::json!({ "run_id": run_id, "line": text, "is_stderr": true, "level": "error" }),
                                 );
+                                // The run's account lost its login: mark it before the user retries.
+                                if let Some(id) = crate::commands::codex_accounts::signed_out_account(engine, v, context_account) {
+                                    crate::commands::codex_accounts::on_signed_out(app, db_pool, id).await;
+                                }
                             }
                             // ---- control: structured /usage snapshot ------------
                             // Real claude.ai plan rate-limit utilization + reset
