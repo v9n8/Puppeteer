@@ -170,6 +170,63 @@ impl Holder {
     }
 }
 
+/// A burst that only says "a prompt is waiting" (`compose` counts the prompts
+/// still open at send time).
+const PROMPT: BurstCounts = BurstCounts { new_pending: 1, done: 0, failed: 0, stuck: 0 };
+
+/// When a burst closed in the dispatcher, or when a prompt was requested.
+pub type Stamp = chrono::DateTime<chrono::Utc>;
+
+/// Bursts that came due while the user sat at the computer ("away only").
+/// Finished / failed / stuck runs are dropped (the desktop already showed
+/// them); a prompt is never dropped: it waits until the user leaves.
+#[derive(Debug, Default)]
+pub struct DeskGate {
+    /// A prompt waits; when the latest burst that brought one closed.
+    waiting_since: Option<Stamp>,
+}
+
+impl DeskGate {
+    /// A burst closed at `closed_at` is ready. At the desk: nothing goes out,
+    /// a new prompt is remembered. Away: the burst goes out, carrying a
+    /// remembered prompt.
+    pub fn pass(&mut self, counts: BurstCounts, closed_at: Stamp, in_use: bool) -> Option<BurstCounts> {
+        if in_use {
+            if counts.new_pending > 0 {
+                self.waiting_since = Some(closed_at);
+            }
+            return None;
+        }
+        Some(if self.waiting_since.take().is_some() { counts.merge(PROMPT) } else { counts })
+    }
+
+    /// Looked again, with when each prompt open now was requested: the
+    /// remembered prompt goes out once the user is away. A prompt requested
+    /// after the remembered burst closed has its own burst on the way, which
+    /// carries this one: releasing now would push that prompt twice.
+    pub fn release(&mut self, in_use: bool, open: &[Stamp]) -> Option<BurstCounts> {
+        let since = self.waiting_since?;
+        if open.is_empty() {
+            self.forget();
+            return None;
+        }
+        if in_use || open.iter().any(|t| *t > since) {
+            return None;
+        }
+        self.waiting_since = None;
+        Some(PROMPT)
+    }
+
+    /// Every prompt was answered: nothing left to tell the phone.
+    pub fn forget(&mut self) {
+        self.waiting_since = None;
+    }
+
+    pub fn is_waiting(&self) -> bool {
+        self.waiting_since.is_some()
+    }
+}
+
 /// Collapses events into bursts: the first event opens a window, later ones
 /// join it, and the burst is handed out once the window has elapsed.
 #[derive(Debug)]
@@ -419,6 +476,79 @@ mod tests {
         // Held counts ride along with the next burst that is sent.
         h.on_due(one(PushKind::Failed), true);
         assert_eq!(h.on_due(one(PushKind::Done), false), Some(BurstCounts { new_pending: 0, done: 1, failed: 1, stuck: 0 }));
+    }
+
+    /// `n` seconds after an arbitrary origin.
+    fn at(n: i64) -> Stamp {
+        chrono::DateTime::from_timestamp(1_700_000_000 + n, 0).unwrap()
+    }
+
+    #[test]
+    fn at_the_desk_finished_failed_and_stuck_runs_are_dropped() {
+        let mut g = DeskGate::default();
+        assert_eq!(g.pass(BurstCounts { done: 2, failed: 1, ..Default::default() }, at(10), true), None);
+        assert!(!g.is_waiting());
+        assert_eq!(g.pass(BurstCounts { stuck: 1, ..Default::default() }, at(20), true), None);
+        assert!(!g.is_waiting());
+        assert_eq!(g.release(false, &[at(0)]), None, "nothing was kept");
+    }
+
+    #[test]
+    fn a_prompt_at_the_desk_waits_until_the_user_leaves() {
+        let mut g = DeskGate::default();
+        assert_eq!(g.pass(BurstCounts { new_pending: 1, done: 1, ..Default::default() }, at(10), true), None);
+        assert!(g.is_waiting());
+        assert_eq!(g.release(true, &[at(0)]), None, "still at the desk");
+        assert!(g.is_waiting());
+        assert_eq!(g.release(false, &[at(0)]), Some(PROMPT));
+        assert!(!g.is_waiting());
+        assert_eq!(g.release(false, &[at(0)]), None, "sent once");
+    }
+
+    #[test]
+    fn a_prompt_answered_on_the_desktop_is_forgotten() {
+        let mut g = DeskGate::default();
+        g.pass(BurstCounts { new_pending: 2, ..Default::default() }, at(10), true);
+        g.forget();
+        assert!(!g.is_waiting());
+        assert_eq!(g.release(false, &[at(0)]), None);
+        // Nothing open any more when looked at again: forgotten, nothing sent.
+        g.pass(BurstCounts { new_pending: 1, ..Default::default() }, at(10), true);
+        assert_eq!(g.release(false, &[]), None);
+        assert!(!g.is_waiting());
+        // Even if it went out, no prompt open at send time means no message.
+        assert_eq!(compose(PROMPT, 0, ALL), None);
+        assert!(compose(PROMPT, 1, ALL).is_some());
+    }
+
+    #[test]
+    fn a_prompt_opened_after_the_kept_burst_is_pushed_once_by_its_own_burst() {
+        // Prompt A (requested at 0) came due at the desk in the burst closed at 10.
+        let mut g = DeskGate::default();
+        g.pass(BurstCounts { new_pending: 1, ..Default::default() }, at(10), true);
+        // The user answered A and left; prompt C opened at 12, its burst still coalescing.
+        assert_eq!(g.release(false, &[at(12)]), None, "C's own burst is on the way");
+        assert_eq!(g.release(false, &[at(0), at(12)]), None, "A still open: C's burst carries both");
+        assert!(g.is_waiting());
+        // C's burst closes at 22 and goes out once, carrying the kept prompt.
+        assert_eq!(g.pass(BurstCounts { new_pending: 1, ..Default::default() }, at(22), false), Some(BurstCounts { new_pending: 2, ..Default::default() }));
+        assert_eq!(g.release(false, &[at(12)]), None, "nothing more for C");
+        // C's burst came due at the desk instead: it now waits like A did.
+        let mut g = DeskGate::default();
+        g.pass(BurstCounts { new_pending: 1, ..Default::default() }, at(10), true);
+        g.pass(BurstCounts { new_pending: 1, ..Default::default() }, at(22), true);
+        assert_eq!(g.release(false, &[at(12)]), Some(PROMPT));
+    }
+
+    #[test]
+    fn away_a_waiting_prompt_rides_with_the_next_burst() {
+        let mut g = DeskGate::default();
+        g.pass(BurstCounts { new_pending: 1, ..Default::default() }, at(10), true);
+        assert_eq!(g.pass(BurstCounts { done: 1, ..Default::default() }, at(20), false), Some(BurstCounts { new_pending: 1, done: 1, ..Default::default() }));
+        assert!(!g.is_waiting());
+        // Away with nothing waiting: the burst goes out unchanged.
+        let c = BurstCounts { new_pending: 3, done: 1, failed: 2, stuck: 1 };
+        assert_eq!(g.pass(c, at(30), false), Some(c));
     }
 
     #[test]

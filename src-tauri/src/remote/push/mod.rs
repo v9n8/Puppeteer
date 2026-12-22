@@ -7,19 +7,22 @@
 //! while Remote Control runs, listens on the [`RemoteBus`], collapses bursts of
 //! prompts / finished runs into one notification per device, and stays quiet
 //! while a phone Controller is connected and on screen — holding those bursts
-//! back until it leaves rather than dropping them.
+//! back until it leaves rather than dropping them. With "away only" on, it also
+//! stays quiet while the user sits at the computer ([`presence`]).
 
 pub mod actions;
 pub mod coalesce;
 pub mod commands;
 pub mod crypto;
+pub mod presence;
 pub mod send;
 pub mod store;
 
 use crate::db::Db;
 use crate::remote::{RemoteBus, RemoteRunEvent};
 use coalesce::{
-    compose, kind_of_attention, kind_of_done, suppressed, BurstCounts, Coalescer, Holder, PushKind, PushMessage, COALESCE_WINDOW,
+    compose, kind_of_attention, kind_of_done, suppressed, BurstCounts, Coalescer, DeskGate, Holder, PushKind, PushMessage,
+    Stamp, COALESCE_WINDOW,
 };
 use p256::SecretKey;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -44,6 +47,11 @@ pub struct PushHub {
     last_heard: Arc<Mutex<Instant>>,
     /// Woken when the phone may have stopped looking, to hand out held bursts.
     release: Arc<Notify>,
+    /// "Only notify when I'm away" ([`store::away_only`]).
+    away_only: Arc<AtomicBool>,
+    /// Woken when the deliverer should look again at a prompt waiting for the
+    /// user to leave (separate from `release`, which the dispatcher consumes).
+    desk_release: Arc<Notify>,
     client: reqwest::Client,
     task: Arc<Mutex<Option<tokio::task::JoinHandle<()>>>>,
 }
@@ -55,6 +63,8 @@ impl Default for PushHub {
             visible: Arc::new(AtomicBool::new(true)),
             last_heard: Arc::new(Mutex::new(Instant::now())),
             release: Arc::new(Notify::new()),
+            away_only: Arc::new(AtomicBool::new(true)),
+            desk_release: Arc::new(Notify::new()),
             client: reqwest::Client::builder()
                 .timeout(SEND_TIMEOUT)
                 // A push service never redirects; following one would undo
@@ -106,6 +116,14 @@ impl PushHub {
     pub fn is_suppressed(&self) -> bool {
         let since = self.last_heard.lock().unwrap_or_else(|e| e.into_inner()).elapsed();
         suppressed(self.phone_connected.load(Ordering::SeqCst), self.visible.load(Ordering::SeqCst), since)
+    }
+
+    /// Switched off: a prompt waiting for the user to leave goes out now.
+    pub fn set_away_only(&self, on: bool) {
+        self.away_only.store(on, Ordering::SeqCst);
+        if !on {
+            self.desk_release.notify_one();
+        }
     }
 
     /// Start the dispatcher (no-op if running). Runs alongside the relay agent.
@@ -205,18 +223,27 @@ async fn sleep_until(at: Option<Instant>) {
 }
 
 /// Counts bus events into bursts and decides when they go out. Never does I/O
-/// itself: sends are handed to [`flush_worker`], so a slow push service can
-/// never make this receiver lag (and lose prompts / finished runs).
+/// itself: sends (and the desk check, which blocks) are handed to [`deliver`],
+/// so a slow push service can never make this receiver lag (and lose prompts /
+/// finished runs).
 async fn dispatch(hub: PushHub, db: Db, bus: RemoteBus) {
     let mut rx = bus.subscribe();
-    let (tx, work) = mpsc::unbounded_channel::<BurstCounts>();
+    hub.away_only.store(store::away_only(&db).await, Ordering::SeqCst);
+    let (tx, work) = mpsc::unbounded_channel::<(BurstCounts, Stamp)>();
     // Ends by itself once `tx` is dropped with this task.
-    tokio::spawn(flush_worker(hub.clone(), db, work));
+    tokio::spawn(deliver(hub.clone(), db, work));
     let mut co = Coalescer::new(COALESCE_WINDOW);
     let mut holder = Holder::default();
     // Kept across iterations: the bus is busy (every output line wakes this
     // loop), so a deadline recomputed each pass would never arrive.
     let mut recheck: Option<Instant> = None;
+    // When the coalescer last closed a burst. A prompt is tracked before its
+    // bus event, so a prompt requested before this is almost always in a burst
+    // already handed out or held (see `DeskGate`). Not always: when its event
+    // and the deadline are ready together, `select!` may pick the deadline
+    // first, and the prompt joins the next burst. That costs at most one extra
+    // push, never a lost one.
+    let mut closed_at: Stamp = chrono::Utc::now();
     loop {
         let due = co.deadline();
         if holder.is_holding() {
@@ -239,9 +266,10 @@ async fn dispatch(hub: PushHub, db: Db, bus: RemoteBus) {
                 }
                 None
             }
-            _ = sleep_until(due) => co
-                .take_due(Instant::now())
-                .and_then(|counts| holder.on_due(counts, hub.is_suppressed())),
+            _ = sleep_until(due) => {
+                closed_at = chrono::Utc::now();
+                co.take_due(Instant::now()).and_then(|counts| holder.on_due(counts, hub.is_suppressed()))
+            }
             _ = hub.release.notified() => holder.release(hub.is_suppressed()),
             _ = sleep_until(recheck) => {
                 recheck = None;
@@ -249,15 +277,61 @@ async fn dispatch(hub: PushHub, db: Db, bus: RemoteBus) {
             }
         };
         if let Some(counts) = ready {
-            let _ = tx.send(counts);
+            let _ = tx.send((counts, closed_at));
         }
     }
 }
 
-async fn flush_worker(hub: PushHub, db: Db, mut work: mpsc::UnboundedReceiver<BurstCounts>) {
-    while let Some(counts) = work.recv().await {
-        flush(&hub, &db, counts).await;
+/// Sends the bursts the dispatcher hands over, one at a time, unless the user
+/// is at the computer ([`DeskGate`]). A prompt kept back is looked at again
+/// every [`HOLD_RECHECK`] (no event announces that the user left).
+async fn deliver(hub: PushHub, db: Db, mut work: mpsc::UnboundedReceiver<(BurstCounts, Stamp)>) {
+    let mut gate = DeskGate::default();
+    let mut recheck: Option<Instant> = None;
+    loop {
+        if gate.is_waiting() {
+            recheck.get_or_insert_with(|| Instant::now() + HOLD_RECHECK);
+        } else {
+            recheck = None;
+        }
+        let ready = tokio::select! {
+            counts = work.recv() => match counts {
+                Some((counts, closed_at)) => gate.pass(counts, closed_at, desk_in_use(&hub).await),
+                None => break,
+            },
+            _ = hub.desk_release.notified() => release_waiting(&hub, &mut gate).await,
+            _ = sleep_until(recheck) => {
+                recheck = None;
+                release_waiting(&hub, &mut gate).await
+            }
+        };
+        if let Some(counts) = ready {
+            flush(&hub, &db, counts).await;
+        }
     }
+}
+
+/// Whether the user is at the computer, for "away only". Off → never. The
+/// check blocks (window server / D-Bus); a check that panicked counts as away.
+async fn desk_in_use(hub: &PushHub) -> bool {
+    if !hub.away_only.load(Ordering::SeqCst) {
+        return false;
+    }
+    tokio::task::spawn_blocking(presence::desktop_in_use).await.unwrap_or(false)
+}
+
+/// Answered on the desktop: forget it without asking the OS. A phone on screen
+/// shows prompts live, so it keeps waiting.
+async fn release_waiting(hub: &PushHub, gate: &mut DeskGate) -> Option<BurstCounts> {
+    let open: Vec<Stamp> = crate::runs::permission::all_pending().iter().map(|p| p.requested_at).collect();
+    if open.is_empty() {
+        gate.forget();
+        return None;
+    }
+    if hub.is_suppressed() {
+        return None;
+    }
+    gate.release(desk_in_use(hub).await, &open)
 }
 
 /// Send one burst to every device that opted into what happened, all at once.
@@ -316,6 +390,35 @@ mod tests {
         tokio::time::timeout(Duration::from_millis(100), hub.release.notified()).await.unwrap();
         hub.controller_detached();
         tokio::time::timeout(Duration::from_millis(100), hub.release.notified()).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn switching_away_only_off_wakes_the_deliverer() {
+        let hub = PushHub::default();
+        assert!(hub.away_only.load(Ordering::SeqCst), "on by default");
+        hub.set_away_only(true);
+        assert!(
+            tokio::time::timeout(Duration::from_millis(50), hub.desk_release.notified()).await.is_err(),
+            "switching on wakes nothing"
+        );
+        hub.set_away_only(false);
+        assert!(!hub.away_only.load(Ordering::SeqCst));
+        tokio::time::timeout(Duration::from_millis(100), hub.desk_release.notified()).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn with_away_only_off_the_user_never_counts_as_at_the_desk() {
+        let hub = PushHub::default();
+        hub.set_away_only(false);
+        assert!(!desk_in_use(&hub).await);
+        // Off: a waiting prompt goes out, bursts pass unchanged.
+        let mut gate = DeskGate::default();
+        let now = chrono::Utc::now();
+        gate.pass(BurstCounts { new_pending: 1, ..Default::default() }, now, true);
+        let open = [now - chrono::Duration::seconds(5)];
+        assert_eq!(gate.release(desk_in_use(&hub).await, &open), Some(BurstCounts { new_pending: 1, ..Default::default() }));
+        let c = BurstCounts { new_pending: 0, done: 1, failed: 1, stuck: 1 };
+        assert_eq!(gate.pass(c, now, desk_in_use(&hub).await), Some(c));
     }
 
     #[test]

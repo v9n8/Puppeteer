@@ -492,6 +492,7 @@ macro_rules! register_commands {
             remote::push::commands::remote_push_overview,
             remote::push::commands::remote_push_remove,
             remote::push::commands::remote_push_set_events,
+            remote::push::commands::remote_push_set_away_only,
             remote::push::commands::remote_push_test,
             remote::meta::set_run_meta,
             commands::local_paths::stat_local_files,

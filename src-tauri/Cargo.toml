@@ -93,8 +93,9 @@ block2 = "0.6"
 objc2 = "0.6"
 # Notifications: withdraw the oldest ones still waiting for a click (no Cargo.lock change).
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSArray", "NSUserNotification"] }
-# Secret notes: lock the vault while the screen is locked.
-objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGSession"] }
+# Secret notes: lock the vault while the screen is locked. Phone push: input
+# idle time (same crate and version: no Cargo.lock change).
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGSession", "CGEventSource", "CGEventTypes"] }
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFDictionary", "CFString"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]

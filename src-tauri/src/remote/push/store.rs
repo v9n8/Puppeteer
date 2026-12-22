@@ -7,6 +7,9 @@ use sqlx::Row;
 
 /// Settings key: the desktop's per-kind switches (JSON [`PushEvents`]).
 pub const KEY_PUSH_EVENTS: &str = "remote_push_events";
+/// Settings key: push only while the user is away from the computer
+/// (`"true"` / `"false"`; missing = on). Machine-local, like every `remote_*` key.
+pub const KEY_PUSH_AWAY_ONLY: &str = "remote_push_away_only";
 /// Settings key: optional VAPID contact (`mailto:` / `https:`); defaults to the
 /// relay's origin.
 pub const KEY_PUSH_CONTACT: &str = "remote_push_contact";
@@ -270,6 +273,15 @@ pub async fn set_events(db: &Db, events: PushEvents) -> Result<(), String> {
     crate::remote::set_setting(db, KEY_PUSH_EVENTS, &json).await
 }
 
+/// "Only notify when I'm away" (on until switched off).
+pub async fn away_only(db: &Db) -> bool {
+    crate::remote::get_setting(db, KEY_PUSH_AWAY_ONLY).await.as_deref() != Some("false")
+}
+
+pub async fn set_away_only(db: &Db, on: bool) -> Result<(), String> {
+    crate::remote::set_setting(db, KEY_PUSH_AWAY_ONLY, if on { "true" } else { "false" }).await
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -380,5 +392,17 @@ pub(crate) mod tests {
         let db = mem_db().await;
         upsert(&db, row("https://fcm.googleapis.com/x"), "t").await.unwrap();
         assert!(list(&db).await.unwrap()[0].events.stuck);
+    }
+
+    #[tokio::test]
+    async fn away_only_defaults_on_and_persists() {
+        let db = mem_db().await;
+        assert!(away_only(&db).await, "no row");
+        set_away_only(&db, false).await.unwrap();
+        assert!(!away_only(&db).await);
+        set_away_only(&db, true).await.unwrap();
+        assert!(away_only(&db).await);
+        // Machine-local: never carried by a settings backup.
+        assert!(!crate::commands::settings::is_portable_setting(KEY_PUSH_AWAY_ONLY));
     }
 }

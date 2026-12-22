@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Web Push to paired phones (docs/remote-mobile-push-spec.md): which kinds of
-// event this Host notifies about, the devices that subscribed from the phone
+// event this Host notifies about (only while the user is away from the
+// computer, by default), the devices that subscribed from the phone
 // controller, and a test send. Devices subscribe themselves from the phone's
 // Inbox; here they can only be removed.
 import { formatDateTime } from '@/lib/dateFormat'
@@ -30,6 +31,7 @@ interface PushDevice {
 interface PushOverview {
   devices: PushDevice[]
   events: PushEvents
+  away_only: boolean
 }
 
 const KINDS = ['pending', 'done', 'failed', 'stuck'] as const
@@ -40,6 +42,7 @@ const { toast } = useToast()
 
 const devices = ref<PushDevice[]>([])
 const events = ref<PushEvents>({ pending: true, done: true, failed: true, stuck: true })
+const awayOnly = ref(true)
 const loaded = ref(false)
 const busyId = ref<string | null>(null)
 let stopPoll: (() => void) | null = null
@@ -49,6 +52,7 @@ async function load() {
     const o = await invoke<PushOverview>('remote_push_overview')
     devices.value = o.devices
     events.value = o.events
+    awayOnly.value = o.away_only
     loaded.value = true
   } catch (e) {
     toast.error(errorText(e, t))
@@ -72,6 +76,17 @@ async function toggleKind(kind: (typeof KINDS)[number]) {
     await invoke('remote_push_set_events', { events: next })
   } catch (e) {
     events.value = prev
+    toast.error(errorText(e, t))
+  }
+}
+
+async function toggleAwayOnly() {
+  const next = !awayOnly.value
+  awayOnly.value = next
+  try {
+    await invoke('remote_push_set_away_only', { on: next })
+  } catch (e) {
+    awayOnly.value = !next
     toast.error(errorText(e, t))
   }
 }
@@ -128,6 +143,17 @@ function fmtTime(ts: string | null): string {
     </template>
     <div class="p-4 space-y-4">
       <div class="space-y-3">
+        <SettingsRow :label="t('remote.push.awayOnly')" :hint="t('remote.push.awayOnlyHint')">
+          <div class="flex min-[901px]:justify-end">
+            <ToggleSwitch
+              size="md"
+              :checked="awayOnly"
+              :label="t('remote.push.awayOnly')"
+              :disabled="!loaded"
+              @toggle="toggleAwayOnly"
+            />
+          </div>
+        </SettingsRow>
         <SettingsRow v-for="k in KINDS" :key="k" :label="t(`remote.push.kinds.${k}`)" :hint="t(`remote.push.kindHints.${k}`)">
           <div class="flex min-[901px]:justify-end">
             <ToggleSwitch

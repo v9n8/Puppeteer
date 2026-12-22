@@ -118,6 +118,8 @@
   "push": {
     "title": "Thông báo điện thoại",
     "intro": "Điện thoại đã ghép cặp và bật thông báo (nút chuông ở tab Cần xử lý) sẽ được báo khi Remote Control đang bật và điện thoại không mở app. Thông báo chỉ chứa số lượng.",
+    "awayOnly": "Chỉ thông báo khi tôi rời máy",
+    "awayOnlyHint": "Khi bạn đang dùng máy, điện thoại không báo run xong hay lỗi. Yêu cầu cấp quyền được gửi khi bạn khoá màn hình hoặc không thao tác khoảng 2 phút (trên Linux: theo thời gian chờ rảnh của desktop) mà vẫn chưa trả lời. Máy không báo được thời gian rảnh (một số desktop Linux) thì điện thoại vẫn nhận như trước.",
     "kinds": {
       "pending": "Cần duyệt",
       "done": "Run đã xong",

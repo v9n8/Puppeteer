@@ -131,6 +131,28 @@ fn logind_locked() -> Option<bool> {
     bool::try_from(value).ok()
 }
 
+/// The session's logind `IdleHint` and `IdleSinceHintMonotonic` (µs; 0 until
+/// the desktop first sets the hint), each `None` when unreadable. Read-only;
+/// used by the phone push (`remote::push::presence`), not by the vault.
+pub fn idle_hint() -> (Option<bool>, Option<u64>) {
+    let hint = logind_session_property("IdleHint").and_then(|v| bool::try_from(v).ok());
+    let since = logind_session_property("IdleSinceHintMonotonic").and_then(|v| u64::try_from(v).ok());
+    (hint, since)
+}
+
+fn logind_session_property(name: &str) -> Option<OwnedValue> {
+    let reply = call(
+        &SYSTEM_BUS,
+        connection::Builder::system,
+        "org.freedesktop.login1",
+        "/org/freedesktop/login1/session/auto",
+        "org.freedesktop.DBus.Properties",
+        "Get",
+        &("org.freedesktop.login1.Session", name),
+    )?;
+    reply.body().deserialize().ok()
+}
+
 fn freedesktop_screensaver_active() -> Option<bool> {
     screensaver_active("org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver")
 }

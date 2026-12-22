@@ -118,6 +118,8 @@
   "push": {
     "title": "Phone notifications",
     "intro": "Paired phones that turned on notifications (bell in the phone's Inbox) are notified while Remote Control is on and the phone is not open. Notifications carry counts only.",
+    "awayOnly": "Only notify when I'm away",
+    "awayOnlyHint": "While you're using the computer, your phone isn't told about finished or failed runs. Permission requests still reach it once you lock the screen or stay idle for about 2 minutes (on Linux, your desktop's own idle delay) without answering. If the computer can't report idle time (some Linux desktops), your phone is notified as before.",
     "kinds": {
       "pending": "Waiting for approval",
       "done": "Run finished",

@@ -733,7 +733,7 @@ pub use win::{clipboard_clear_if, clipboard_put, screen_locked};
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
-pub use linux::{clipboard_clear_if, clipboard_put, screen_locked};
+pub use linux::{clipboard_clear_if, clipboard_put, idle_hint, screen_locked};
 
 #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
 pub fn screen_locked() -> bool {

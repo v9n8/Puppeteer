@@ -1,6 +1,6 @@
 //! Desktop (Settings → Remote Control) commands for Web Push: the subscribed
-//! devices, the per-kind switches, and a test send. None is reachable from the
-//! phone Controller.
+//! devices, the per-kind switches, "only notify when I'm away", and a test
+//! send. None is reachable from the phone Controller.
 
 use super::coalesce::PushEvents;
 use super::send::Outcome;
@@ -14,6 +14,7 @@ use tauri::State;
 pub struct PushOverview {
     pub devices: Vec<DeviceInfo>,
     pub events: PushEvents,
+    pub away_only: bool,
 }
 
 #[tauri::command]
@@ -22,6 +23,7 @@ pub async fn remote_push_overview(db: State<'_, Db>) -> Result<PushOverview, Str
     Ok(PushOverview {
         devices: devices.iter().map(DeviceInfo::from).collect(),
         events: store::events(db.inner()).await,
+        away_only: store::away_only(db.inner()).await,
     })
 }
 
@@ -35,6 +37,15 @@ pub async fn remote_push_remove(db: State<'_, Db>, id: String) -> Result<bool, S
 #[tauri::command]
 pub async fn remote_push_set_events(db: State<'_, Db>, events: PushEvents) -> Result<(), String> {
     store::set_events(db.inner(), events).await
+}
+
+/// Not `update_setting`: switching off must also hand out a prompt that waits
+/// for the user to leave.
+#[tauri::command]
+pub async fn remote_push_set_away_only(db: State<'_, Db>, state: State<'_, RemoteState>, on: bool) -> Result<(), String> {
+    store::set_away_only(db.inner(), on).await?;
+    state.push.set_away_only(on);
+    Ok(())
 }
 
 /// Send the test notification to one device. `Err` carries a short reason
