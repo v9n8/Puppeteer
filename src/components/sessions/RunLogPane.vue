@@ -313,11 +313,13 @@ function onOpenUrl(url: string) {
         />
       </div>
 
-      <!-- Live output -->
+      <!-- Live output. While it follows, scroll anchoring is off: Chromium (WebView2)
+           would lower scrollTop when a block above shrinks, which reads as a scroll up. -->
       <div
         v-else-if="hasLiveOutput"
         ref="outputEl"
         class="chat-text flex-1 min-h-0 overflow-auto pl-6 pr-14 py-5 text-md leading-[1.6]"
+        :style="{ overflowAnchor: stickToBottom ? 'none' : undefined }"
         @scroll="onOutputScroll"
         @pointerdown="onOutputPointerDown"
       >

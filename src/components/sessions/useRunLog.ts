@@ -28,6 +28,7 @@ import type { RunSessionCore } from './useRunSessionCore'
 import { useLivePaging } from './useLivePaging'
 import { useHistoryPageBack } from './useHistoryPageBack'
 import { pageBackTo } from '@/lib/livePaging'
+import { createScrollFollow } from '@/lib/followScroll'
 
 /** Composer members the log reads before the composer exists. createRunSession
  * fills them in right after; they are only called once setup has finished. */
@@ -350,11 +351,11 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
   ))
   const historyLegacyHtml = computed(() => historyHasStream.value ? '' : renderText(viewingLog.value))
 
-  // Whether the live output is "pinned" to the bottom. We only auto-scroll when
-  // the user is already near the bottom; if they scroll up to read earlier
-  // output, we leave their position alone until they come back down.
+  // Whether the live output is "pinned" to the bottom. Any scroll up releases it
+  // (lib/followScroll); scrolling back down near the bottom pins it again.
   const stickToBottom = ref(true)
   const SCROLL_PIN_THRESHOLD = 80 // px from the bottom counted as "at bottom"
+  const follow = createScrollFollow(SCROLL_PIN_THRESHOLD)
 
   function isNearBottom(el: HTMLElement) {
     return el.scrollHeight - el.scrollTop - el.clientHeight <= SCROLL_PIN_THRESHOLD
@@ -362,7 +363,8 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
 
   function scrollOutputToBottom() {
     nextTick(() => {
-      if (outputEl.value) outputEl.value.scrollTop = outputEl.value.scrollHeight
+      const el = outputEl.value
+      if (el) follow.scrollTo(el, el.scrollHeight)
     })
   }
 
@@ -434,7 +436,7 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
       // Pointer interaction pauses auto-follow. Do not silently re-enable it while
       // the pointer is still down (for example while drag-selecting text).
       if (outputEl.value && !pointerDownInOutput.value) {
-        stickToBottom.value = isNearBottom(outputEl.value)
+        stickToBottom.value = follow.next(stickToBottom.value, outputEl.value)
       }
       captureScrollAnchor()
     })
@@ -444,10 +446,10 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
     const el = outputEl.value
     const a = scrollAnchor
     if (!el || !a) return
-    if ('bottom' in a) { el.scrollTop = el.scrollHeight; return }
+    if ('bottom' in a) return follow.scrollTo(el, el.scrollHeight)
     const top = el.getBoundingClientRect().top
     const delta = (a.el.getBoundingClientRect().top - top) - a.offset
-    if (delta) el.scrollTop += delta
+    if (delta) follow.scrollTo(el, el.scrollTop + delta)
   }
 
   // Attach a ResizeObserver to the output element whenever it mounts, so any
@@ -1159,9 +1161,11 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
   function keepPinnedToBottom() {
     if (!shouldPinToBottom()) return
     requestAnimationFrame(() => {
-      if (shouldPinToBottom() && outputEl.value) {
-        outputEl.value.scrollTop = outputEl.value.scrollHeight
-      }
+      const el = outputEl.value
+      if (!el || !shouldPinToBottom()) return
+      // An up-scroll not yet settled wins over the pin.
+      stickToBottom.value = follow.next(true, el)
+      if (stickToBottom.value) follow.scrollTo(el, el.scrollHeight)
     })
   }
 
