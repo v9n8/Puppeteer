@@ -1,6 +1,6 @@
 import { createCodexContext, foldCodexContext, isCodexContext, reconcileCodexContext, type CodexContext } from '@/lib/codexContext'
 import { defineStore } from 'pinia'
-import { reactive, computed } from 'vue'
+import { reactive, shallowReactive, computed } from 'vue'
 import { emit, listen, type UnlistenFn } from '@tauri-apps/api/event'
 import {
   applyContextUsage,
@@ -18,6 +18,7 @@ import { standingPermissionDecision } from '@/lib/permissionMemory'
 import { settleAfterTwoPasses, untrackedRunningRows } from '@/lib/runReconcile'
 import { readSnapshot, type BackgroundState } from '@/lib/backgroundTasks'
 import { isStaleDone, noteActivated } from '@/lib/runGeneration'
+import { TERMINAL_STATUSES, planEviction, trimOutputLines, transcriptReset, type EvictionView } from '@/lib/liveEviction'
 import { EVT_SCHEDULES_CHANGED, SCHEDULE_WRITE_TOOL } from '@/lib/schedules'
 import type { PermissionRequest } from '@/components/PermissionPrompt.vue'
 import { useRunsStore } from './runs'
@@ -55,7 +56,10 @@ export interface LiveSession {
   runId: string
   projectId: string
   entries: StreamEntry[]
+  /** Shallow: trimmed by swapping in a new array (lib/liveEviction). */
   outputLines: { text: string; isStderr: boolean }[]
+  /** Transcript released: finished, unread, past the LRU. Opens from disk; `ensure` revives it. */
+  entriesDropped: boolean
   hasStreamEvents: boolean
   status: string
   sessionId: string | null
@@ -142,32 +146,14 @@ export interface RateLimitWindows {
 
 const SLASH_CACHE_KEY = 'puppeteer.slashCommands'
 
-/**
- * Cap on `outputLines` (the raw stdout/stderr view). These are kept in ADDITION
- * to `entries` — the same line is pushed to both — so an uncapped run holds the
- * whole transcript twice in the heap. The raw view is a debugging aid where only
- * the recent tail matters; the full text is always on disk in the run log.
- */
-const MAX_OUTPUT_LINES = 2000
-/** Trim in chunks so a long run doesn't pay an array copy on every single line. */
-const OUTPUT_TRIM_SLACK = 500
-
-/**
- * How many FINISHED sessions to keep in memory. Sessions were never evicted:
- * `discard` is only called on explicit user actions, so every run opened during
- * an app session stayed resident until the app closed. Running sessions are
- * never counted or evicted — see `evictTerminalSessions` for the full guard list.
- */
+/** How many FINISHED sessions keep their transcript in memory (rules: `planEviction`). */
 const MAX_TERMINAL_SESSIONS = 5
-
-const TERMINAL_STATUSES = new Set(['done', 'failed', 'cancelled'])
 
 /** Append a raw output line, trimming the oldest once the cap is exceeded. */
 function pushOutputLine(s: LiveSession, text: string, isStderr: boolean) {
   s.outputLines.push({ text, isStderr })
-  if (s.outputLines.length > MAX_OUTPUT_LINES + OUTPUT_TRIM_SLACK) {
-    s.outputLines.splice(0, s.outputLines.length - MAX_OUTPUT_LINES)
-  }
+  const kept = trimOutputLines(s.outputLines)
+  if (kept) s.outputLines = shallowReactive(kept)
 }
 
 // Built-in slash commands each engine ships with, used to seed the palette on
@@ -255,39 +241,41 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
     lastTouched.set(runId, Date.now())
   }
 
-  /**
-   * Drop the least-recently-touched finished sessions once there are more than
-   * `MAX_TERMINAL_SESSIONS` of them.
-   *
-   * A session is only ever a candidate when ALL of these hold, because each one
-   * means something still depends on the in-memory state:
-   *  1. status is terminal — a running session is still accumulating output;
-   *  2. `permissionQueue` is empty — a pending prompt must survive even if the
-   *     status already went terminal (an abnormal combination, but dropping it
-   *     would strand a prompt the user can never answer);
-   *  3. `notifyDone` is false — the user hasn't acknowledged the finish yet, and
-   *     the Active runs dock still needs the row;
-   *  4. no `doneCallbacks` — a subscriber registered these and keeps them across
-   *     turns on purpose; evicting would break its relay mid-conversation;
-   *  5. the backend hasn't reported it live (`activeRunIds`) — a run resumed
-   *     from the backend (e.g. a conductor follow-up) can still carry a stale
-   *     terminal `status`, and evicting it drops the listener that answers its
-   *     permission prompts, hanging the run.
-   */
+  /** Release old finished transcripts past `MAX_TERMINAL_SESSIONS` (guards: `planEviction`). */
   function evictTerminalSessions() {
-    const candidates: { runId: string; touched: number }[] = []
-    sessions.forEach((s, id) => {
-      if (!TERMINAL_STATUSES.has(s.status)) return
-      if (s.permissionQueue.length) return
-      if (s.notifyDone) return
-      if (doneCallbacks.get(id)?.size) return
-      if (activeRunIds.has(id)) return
-      candidates.push({ runId: id, touched: lastTouched.get(id) ?? 0 })
-    })
-    if (candidates.length <= MAX_TERMINAL_SESSIONS) return
-    candidates.sort((a, b) => a.touched - b.touched)
-    for (const c of candidates.slice(0, candidates.length - MAX_TERMINAL_SESSIONS)) {
-      discard(c.runId)
+    const views: EvictionView[] = []
+    sessions.forEach((s, id) => views.push({
+      runId: id, status: s.status, pendingPermissions: s.permissionQueue.length, unread: s.notifyDone,
+      subscribed: !!doneCallbacks.get(id)?.size, backendLive: activeRunIds.has(id), dropped: s.entriesDropped,
+      onScreen: onScreen.has(id), touched: lastTouched.get(id) ?? 0,
+    }))
+    const plan = planEviction(views, MAX_TERMINAL_SESSIONS)
+    for (const id of plan.drop) {
+      const s = sessions.get(id)
+      if (s) clearTranscript(id, s, true)
+    }
+    plan.discard.forEach(discard)
+  }
+
+  /** Empty the transcript only; the unread mark, status and `codexContext` stay. */
+  function clearTranscript(runId: string, s: LiveSession, dropped: boolean) {
+    Object.assign(s, transcriptReset(dropped))
+    s.outputLines = shallowReactive([])
+    toolIndexes.set(runId, new Map())
+  }
+
+  // Runs a mounted run view shows (count per view): never released under the reader.
+  const onScreen = new Map<string, number>()
+  /** Mark `runId` as on screen; the returned function ends it (once: a repeat call must not free another view's hold). */
+  function holdOnScreen(runId: string): () => void {
+    onScreen.set(runId, (onScreen.get(runId) ?? 0) + 1)
+    let held = true
+    return () => {
+      if (!held) return
+      held = false
+      const n = (onScreen.get(runId) ?? 1) - 1
+      if (n > 0) onScreen.set(runId, n)
+      else onScreen.delete(runId)
     }
   }
 
@@ -304,7 +292,8 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
         runId,
         projectId,
         entries: [] as StreamEntry[],
-        outputLines: [] as { text: string; isStderr: boolean }[],
+        outputLines: shallowReactive([] as { text: string; isStderr: boolean }[]),
+        entriesDropped: false,
         hasStreamEvents: false,
         status: 'running',
         sessionId: null as string | null,
@@ -335,6 +324,10 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
       toolIndexes.set(runId, new Map())
       // A new session arriving is the natural moment to reclaim old ones.
       evictTerminalSessions()
+    } else if (s.entriesDropped) {
+      // Revived in place, not discarded: `startListening` and `activate` have
+      // already reserved its listener slot / `activeRunIds` entry by now.
+      clearTranscript(runId, s, false)
     }
     touch(runId)
     return s
@@ -955,9 +948,8 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
   function markSeen(runId: string) {
     unread.markRead(runId)
     touch(runId)
-    // Acknowledging the finish clears guard (3), so this session may now be
-    // evictable — and seeing it also makes it the most recent, so this only
-    // reclaims OTHER sessions the user acknowledged earlier.
+    // Seeing it makes it the most recent, so this reclaims OTHER sessions — or
+    // this one when its transcript was already released (read now: discarded).
     evictTerminalSessions()
   }
 
@@ -1074,6 +1066,7 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
     replaceEntries,
     setStatus,
     isListening,
+    holdOnScreen,
     activate,
     startListening,
     stopListening,

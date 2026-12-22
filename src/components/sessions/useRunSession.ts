@@ -6,7 +6,7 @@
 // are built in the order their watchers used to be declared in RunView, so the
 // watchers still fire in the same order.
 import {
-  onMounted, onBeforeUnmount, onUnmounted, nextTick, provide, inject, type InjectionKey,
+  onMounted, onBeforeUnmount, onUnmounted, nextTick, provide, inject, watch, type InjectionKey,
 } from 'vue'
 import { registerMenuAction } from '@/lib/appMenu'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
@@ -24,6 +24,7 @@ import { useRunHistoryList, type RunHistoryList } from './useRunHistoryList'
 import { useRunComposer, type RunComposer } from './useRunComposer'
 import { useSessionLeaveGuard } from './useSessionLeaveGuard'
 import { linkedIssueNumber } from '@/lib/fetchInput'
+import { droppedViewReload } from '@/lib/liveEviction'
 
 export type RunSession = RunSessionCore & RunConductor & RunLog & LiveLogFind & RunHeaderInfo & RunHistoryList & RunComposer
   & RunSubagents
@@ -35,6 +36,23 @@ export function createRunSession(): RunSession {
   const conductor = useRunConductor(core)
   const late = {} as RunLogLate
   const log = useRunLog(core, late)
+  // The run on screen keeps its transcript (lib/liveEviction): releasing it would reload the pane and lose its place.
+  let leaveScreen: (() => void) | null = null
+  watch(core.currentRunId, (id) => {
+    leaveScreen?.()
+    leaveScreen = id ? core.live.holdOnScreen(id) : null
+  }, { immediate: true })
+  onUnmounted(() => leaveScreen?.())
+  // A released run opened from its log, revived by a new turn: back to live.
+  // `sessions.get`, not `get`: watching must not touch the LRU clock.
+  watch(
+    () => { const id = core.currentRunId.value; return id && core.live.sessions.get(id)?.entriesDropped ? id : null },
+    (droppedId, was) => {
+      const id = core.currentRunId.value
+      const reload = droppedViewReload(droppedId, was, id, !!(id && core.live.sessions.get(id)))
+      if (reload) void log.loadRunLog(reload)
+    },
+  )
   const liveFind = useLiveLogFind(core, log)
   const subagents = useRunSubagents(core, conductor, log)
   const header = useRunHeaderInfo(core)

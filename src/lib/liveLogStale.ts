@@ -37,10 +37,13 @@ export function installLiveLogStaleWatch(on: ListenSessionsChanged = listen): vo
  * Whether opening `runId` shows its in-memory session rather than the file:
  * only while it is running, or when neither a forced reload nor a newer file
  * calls for the disk. A "no" means the caller reads the file now, so the mark
- * is used up: later opens show the in-memory session again.
+ * is used up: later opens show the in-memory session again. A session whose
+ * transcript was released (lib/liveEviction) holds nothing to show: the file.
  */
-export function showsLiveSession(live: { status: string } | undefined, force: boolean, runId: string): boolean {
-  const shows = !!live && (live.status === 'running' || !(force || stale.has(runId)))
+export function showsLiveSession(
+  live: { status: string; entriesDropped?: boolean } | undefined, force: boolean, runId: string,
+): boolean {
+  const shows = !!live && !live.entriesDropped && (live.status === 'running' || !(force || stale.has(runId)))
   if (!shows) {
     stale.delete(runId)
     // Tauri hands an event to every listener of a window in one go, in no set

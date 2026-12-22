@@ -65,3 +65,9 @@ test('the view reloading the run it shows before the watch marks it leaves no ma
   await Promise.resolve()
   assert.equal(showsLiveSession({ status: 'done' }, false, 'stale-viewed'), true, 'the next open shows the live copy')
 })
+
+test('a session whose transcript was released opens from its file; a revived one shows live', () => {
+  assert.equal(showsLiveSession({ status: 'done', entriesDropped: true }, false, 'dropped'), false)
+  assert.equal(showsLiveSession({ status: 'done', entriesDropped: false }, false, 'dropped'), true)
+  assert.equal(showsLiveSession({ status: 'running', entriesDropped: false }, false, 'revived'), true)
+})
