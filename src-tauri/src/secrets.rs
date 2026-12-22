@@ -7,6 +7,9 @@ use std::time::Instant;
 
 #[path = "secret_reload.rs"]
 mod reload;
+#[path = "secret_auto_backup.rs"]
+mod auto_backup;
+pub use auto_backup::{clear_auto_backup_password, get_auto_backup_password, set_auto_backup_password, store_name};
 
 #[cfg(not(all(debug_assertions, test)))]
 const SERVICE_NAME: &str = "io.github.v9n8.puppeteer";
@@ -103,6 +106,9 @@ struct SecretStore {
     /// `crate::secret_vault`).
     #[serde(default)]
     secret_vault: crate::secret_vault::VaultData,
+    /// The automatic backup's password (`secret_auto_backup.rs`); never in a backup.
+    #[serde(default)]
+    auto_backup: Option<String>,
     /// Why the store could not be read (access denied, bad JSON, no Secret
     /// Service on Linux). `Some`: this in-memory store is an empty stand-in
     /// and must never be written back, or it would wipe the real item.

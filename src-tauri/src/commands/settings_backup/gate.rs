@@ -123,5 +123,6 @@ pub(super) async fn apply(
             Vec::new()
         }
     };
+    super::auto::mark_import(db).await;
     Ok(Report { report, skipped_features, needs_sign_in })
 }

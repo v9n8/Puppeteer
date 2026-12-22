@@ -52,6 +52,7 @@ use notes_backup::{import_note, NoteEntry};
 #[path = "settings_backup_notes.rs"]
 mod notes_backup;
 mod accounts;
+pub(crate) mod auto;
 mod gate;
 #[path = "session_defaults_backup.rs"]
 mod sd_backup;
@@ -1730,16 +1731,10 @@ pub async fn export_settings_backup(
             "The password must be at least {MIN_PASSWORD_LEN} characters"
         ));
     }
-    let (mut bundle, payload) = collect(&app, db.inner(), password.is_some()).await?;
-    if let Some(password) = password {
-        let sealed = tokio::task::spawn_blocking(move || seal(&payload, &password))
-            .await
-            .map_err(|e| e.to_string())??;
-        bundle.secrets = Some(sealed);
-    }
-    let json = serde_json::to_vec_pretty(&bundle).map_err(|e| e.to_string())?;
+    let (json, info) = auto::build_backup(&app, db.inner(), password).await?;
     write_private_file(&path, &json)?;
-    Ok(bundle.info())
+    auto::mark_export(db.inner()).await;
+    Ok(info)
 }
 
 // ---- Import ------------------------------------------------------------------

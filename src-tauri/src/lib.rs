@@ -283,6 +283,8 @@ pub fn run() {
             }
             // Storage cleanup: an hourly check, cleaning at most once a day.
             storage_cleanup::runner::start(app.handle().clone(), app.state::<db::Db>().inner().clone());
+            // Automatic backup (Settings › Devices › Backup): a check 30 s after start, then hourly.
+            commands::settings_backup::auto::start(app.handle().clone(), app.state::<db::Db>().inner().clone());
             // Keep the PC awake while a run is live (a 15 s look at the live runs).
             runs::keep_awake::start(app.handle().clone(), app.state::<db::Db>().inner().clone());
             // Warn when a live run's disk is nearly full (a 60 s look while runs are live).

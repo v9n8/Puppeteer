@@ -11,6 +11,7 @@ import { Button, Card, InfoTip, Input, ToggleSwitch } from '@/components/ui'
 import SettingsRow from '@/components/settings/SettingsRow.vue'
 import BackupContents from '@/components/BackupContents.vue'
 import BackupImportReport from '@/components/BackupImportReport.vue'
+import AutoBackupSettings from '@/components/settings/AutoBackupSettings.vue'
 import { useToast } from '@/composables/useToast'
 import { invoke } from '@/lib/tauri'
 import {
@@ -27,6 +28,9 @@ const FILE_EXT = 'puppeteer-backup'
 
 const { t } = useI18n()
 const { toast } = useToast()
+
+// The automatic backup block shows the last export / import time.
+const autoBackup = ref<InstanceType<typeof AutoBackupSettings> | null>(null)
 
 // ---- Export ----
 const includeSecrets = ref(false)
@@ -58,6 +62,7 @@ async function runExport() {
     exportPassword.value = ''
     exportPasswordConfirm.value = ''
     toast.success(t('settings.backup.export.done'))
+    void autoBackup.value?.refresh()
   } catch (e) {
     toast.error(String(e))
   } finally {
@@ -108,6 +113,7 @@ async function runImport() {
     importInfo.value = null
     importPath.value = null
     toast.success(t('settings.backup.import.done'))
+    void autoBackup.value?.refresh()
   } catch (e) {
     toast.error(String(e))
   } finally {
@@ -243,5 +249,9 @@ function cancelImport() {
       <!-- Result -->
       <BackupImportReport v-if="report" :report="report" />
     </section>
+
+    <div class="border-t border-border/60" />
+
+    <AutoBackupSettings ref="autoBackup" />
   </Card>
 </template>
