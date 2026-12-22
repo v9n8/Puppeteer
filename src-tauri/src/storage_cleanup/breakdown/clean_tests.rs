@@ -232,13 +232,6 @@ async fn the_other_engines_row_cleans_nothing() {
     machine.close().await;
 }
 
-#[test]
-fn a_remote_controller_cannot_clean() {
-    use crate::remote::guard::{is_local_only_command, refuses_invoke};
-    assert!(is_local_only_command("clean_storage_selection"));
-    assert!(refuses_invoke(crate::remote::ipc::BRIDGE_LABEL, "clean_storage_selection"));
-}
-
 /// Insert old Claude sessions of `p1` as `(id, pinned, archived, conductor)`.
 async fn insert_tree(machine: &Machine, rows: &[(&str, i64, bool, &str)]) {
     let insert = "INSERT INTO runs (id, project_id, type, created_at, status, engine, last_activity_at, pinned, archived_at, conductor_run_id) \

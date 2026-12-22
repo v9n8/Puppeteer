@@ -5,7 +5,6 @@
 // Pure helpers of LibraryView.vue and components/library/.
 import { haystack, matchesSearch } from './listGroups.ts'
 
-/** Local-only. */
 export const CMD_LIBRARY_CONFIG_SCAN = 'library_config_scan'
 
 export type ConfigItemKind = 'hook' | 'plugin'

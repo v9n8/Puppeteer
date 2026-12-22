@@ -67,12 +67,12 @@ async fn project_codex_account_travels_by_label() {
                 .unwrap()
         }
     };
-    let (outcome, id, _) = import_project(&target, &projects[0], true, None).await.unwrap();
+    let (outcome, id, _) = import_project(&target, &projects[0], true).await.unwrap();
     assert_eq!(outcome, Upsert::Created);
     assert_eq!(linked(id.clone()).await.as_deref(), Some("y9"));
 
     sqlx::query("UPDATE projects SET codex_account_id = NULL").execute(&target).await.unwrap();
-    let (outcome, _, _) = import_project(&target, &projects[0], true, None).await.unwrap();
+    let (outcome, _, _) = import_project(&target, &projects[0], true).await.unwrap();
     assert_eq!(outcome, Upsert::Updated);
     assert_eq!(linked(id).await.as_deref(), Some("y9"));
     let _ = std::fs::remove_dir_all(&home);
@@ -160,9 +160,9 @@ async fn project_session_defaults_round_trip() {
         .await
         .unwrap();
 
-    let (outcome, id, warnings) = import_project(&target, by_name("web"), false, None).await.unwrap();
+    let (outcome, id, warnings) = import_project(&target, by_name("web"), false).await.unwrap();
     assert_eq!((outcome, id.as_str()), (Upsert::Updated, "w"), "{warnings:?}");
-    let (_, _, warnings) = import_project(&target, by_name("api"), false, None).await.unwrap();
+    let (_, _, warnings) = import_project(&target, by_name("api"), false).await.unwrap();
     assert!(warnings.iter().any(|w| w.contains("permission mode left out")), "{warnings:?}");
     for e in &styles {
         import_response_style(&target, e).await.unwrap();
@@ -180,7 +180,7 @@ async fn project_session_defaults_round_trip() {
         ProjectSessionDefaults { permission_mode: o("acceptEdits"), effort: o("low"), style: o("concise"), ..Default::default() }
     );
     // Again: nothing changes.
-    assert!(!import_session_defaults(&target, "a", by_name("api").session_defaults.as_ref().unwrap(), false, &mut Vec::new())
+    assert!(!import_session_defaults(&target, "a", by_name("api").session_defaults.as_ref().unwrap(), &mut Vec::new())
         .await
         .unwrap());
 
@@ -190,7 +190,7 @@ async fn project_session_defaults_round_trip() {
     }))
     .unwrap();
     assert!(old.session_defaults.is_none());
-    import_project(&target, &old, false, None).await.unwrap();
+    import_project(&target, &old, false).await.unwrap();
     assert_eq!(defaults::load(&target, "a").await.effort.as_deref(), Some("low"));
     // A style that is nowhere here: reported, the project keeps its default.
     let gone = StyleRefEntry { key: "gone".into(), name: o("Gone"), project: false };
@@ -228,7 +228,7 @@ async fn project_tool_permissions_round_trip() {
     perms::set(&target, "w", "Edit", Some(ALLOW)).await.unwrap(); // the imported deny wins
     perms::set(&target, "w", "Read", Some(ALLOW)).await.unwrap(); // local only: kept
 
-    let (outcome, id, warnings) = import_project(&target, entry, false, None).await.unwrap();
+    let (outcome, id, warnings) = import_project(&target, entry, false).await.unwrap();
     assert_eq!((outcome, id.as_str()), (Upsert::Updated, "w"));
     assert!(warnings.iter().any(|w| w.contains("'Bash' stays denied")), "{warnings:?}");
     let mut got: Vec<(String, String)> =
@@ -246,7 +246,7 @@ async fn project_tool_permissions_round_trip() {
     .unwrap();
     assert!(old.tool_permissions.is_empty());
     assert!(!serde_json::to_value(&old).unwrap().as_object().unwrap().contains_key("tool_permissions"));
-    import_project(&target, &old, false, None).await.unwrap();
+    import_project(&target, &old, false).await.unwrap();
     assert_eq!(perms::list(&target, Some("w")).await.unwrap().len(), 5);
 }
 
@@ -667,8 +667,8 @@ async fn projects_round_trip_with_links_and_missing_folder() {
     }
     let entry = &projects[0];
     // Missing folder without permission to create it: skipped.
-    assert!(import_project(&target, entry, false, None).await.is_err());
-    let (outcome, id, warnings) = import_project(&target, entry, true, None).await.unwrap();
+    assert!(import_project(&target, entry, false).await.is_err());
+    let (outcome, id, warnings) = import_project(&target, entry, true).await.unwrap();
     assert_eq!(outcome, Upsert::Created);
     assert!(warnings.is_empty(), "{warnings:?}");
     assert!(new_path.is_dir());
@@ -691,7 +691,7 @@ async fn projects_round_trip_with_links_and_missing_folder() {
     assert_eq!(links, (1, 1, 1));
 
     // Second import: matched by path, nothing new.
-    let (outcome, again, _) = import_project(&target, entry, false, None).await.unwrap();
+    let (outcome, again, _) = import_project(&target, entry, false).await.unwrap();
     assert_eq!((outcome, again.as_str()), (Upsert::Unchanged, id.as_str()));
 
     // A backup from before the board link was removed still imports; its board fields are ignored.
@@ -699,7 +699,7 @@ async fn projects_round_trip_with_links_and_missing_folder() {
     old["github_project_board_url"] = "https://github.com/orgs/o/projects/1".into();
     old["github_project_field_mappings"] = r#"{"statusFieldId":"f1"}"#.into();
     let old: ProjectEntry = serde_json::from_value(old).unwrap();
-    let (outcome, again, _) = import_project(&target, &old, false, None).await.unwrap();
+    let (outcome, again, _) = import_project(&target, &old, false).await.unwrap();
     assert_eq!((outcome, again), (Upsert::Unchanged, id));
     let _ = std::fs::remove_dir_all(&home);
 }
@@ -732,10 +732,10 @@ async fn project_colour_icon_and_hidden_survive_a_backup() {
 
     // New project on the target: created with the same look.
     let target = test_db().await;
-    let (outcome, id, _) = import_project(&target, &projects[0], false, None).await.unwrap();
+    let (outcome, id, _) = import_project(&target, &projects[0], false).await.unwrap();
     assert_eq!(outcome, Upsert::Created);
     assert_eq!(look(target.clone(), id.clone()).await, expected);
-    let (outcome, _, _) = import_project(&target, &projects[0], false, None).await.unwrap();
+    let (outcome, _, _) = import_project(&target, &projects[0], false).await.unwrap();
     assert_eq!(outcome, Upsert::Unchanged);
 
     // A project already there with another look: the backup's wins.
@@ -745,7 +745,7 @@ async fn project_colour_icon_and_hidden_survive_a_backup() {
         .execute(&target)
         .await
         .unwrap();
-    let (outcome, _, _) = import_project(&target, &projects[0], false, None).await.unwrap();
+    let (outcome, _, _) = import_project(&target, &projects[0], false).await.unwrap();
     assert_eq!(outcome, Upsert::Updated);
     assert_eq!(look(target.clone(), "local".into()).await, expected);
 
@@ -755,7 +755,7 @@ async fn project_colour_icon_and_hidden_survive_a_backup() {
         old.as_object_mut().unwrap().remove(k);
     }
     let old: ProjectEntry = serde_json::from_value(old).unwrap();
-    let (outcome, _, _) = import_project(&target, &old, false, None).await.unwrap();
+    let (outcome, _, _) = import_project(&target, &old, false).await.unwrap();
     assert_eq!(outcome, Upsert::Unchanged);
     assert_eq!(look(target.clone(), "local".into()).await, expected);
 
@@ -764,7 +764,7 @@ async fn project_colour_icon_and_hidden_survive_a_backup() {
     odd.color = Some("#ff0000".into());
     odd.icon = Some("skull".into());
     let target = test_db().await;
-    let (_, id, warnings) = import_project(&target, &odd, false, None).await.unwrap();
+    let (_, id, warnings) = import_project(&target, &odd, false).await.unwrap();
     assert_eq!(warnings.len(), 2, "{warnings:?}");
     assert_eq!(look(target.clone(), id).await, (None, None, true));
     let _ = std::fs::remove_dir_all(&dir);
@@ -789,7 +789,7 @@ async fn importing_onto_a_project_in_the_trash_restores_it() {
         .execute(&target)
         .await
         .unwrap();
-    let (outcome, id, _) = import_project(&target, &projects[0], false, None).await.unwrap();
+    let (outcome, id, _) = import_project(&target, &projects[0], false).await.unwrap();
     assert_eq!((outcome, id.as_str()), (Upsert::Updated, "local"), "same project, not a second row");
     let deleted_at: Option<String> = sqlx::query_scalar("SELECT deleted_at FROM projects WHERE id = 'local'")
         .fetch_one(&target)
@@ -821,10 +821,10 @@ async fn an_import_out_of_the_trash_moves_the_trashed_project_count() {
         .unwrap();
 
     assert_eq!(trashed_project_count(&target).await, 1);
-    import_project(&target, &projects[0], false, None).await.unwrap();
+    import_project(&target, &projects[0], false).await.unwrap();
     assert_eq!(trashed_project_count(&target).await, 0);
     // A second import of the now live project leaves the Trash alone.
-    import_project(&target, &projects[0], false, None).await.unwrap();
+    import_project(&target, &projects[0], false).await.unwrap();
     assert_eq!(trashed_project_count(&target).await, 0);
     let _ = std::fs::remove_dir_all(&dir);
 
@@ -835,71 +835,6 @@ async fn an_import_out_of_the_trash_moves_the_trashed_project_count() {
     let apply = &apply[..apply.find("\n}\n").unwrap()];
     assert!(apply.contains("trashed_project_count(db).await != trashed_before"));
     assert!(apply.contains("notify_trash_changed(app)"));
-}
-
-/// A project / repo path becomes a writable root of the remote desktop, so a remote import
-/// may only add paths the controller already reads.
-#[tokio::test]
-async fn remote_import_keeps_projects_within_fs_policy() {
-    use crate::remote::fs_policy::Roots;
-    use crate::secret_paths::SecretPaths;
-
-    let base = std::env::temp_dir().join(format!("puppeteer-r31-{}", Uuid::new_v4()));
-    let home = base.join("home");
-    let outside = base.join("outside");
-    for dir in [home.join("shop/api"), outside.clone()] {
-        std::fs::create_dir_all(&dir).unwrap();
-    }
-    let home = home.canonicalize().unwrap();
-    let outside = outside.canonicalize().unwrap();
-    let roots = Roots { writable: vec![home.clone()], ..Roots::default() };
-    let policy = RemoteFs::new(roots, Some(&home), SecretPaths::new(Some(&home), None));
-    let entry = |name: &str, path: &Path, repos: &[&Path]| -> ProjectEntry {
-        let repos: Vec<_> = repos
-            .iter()
-            .map(|p| serde_json::json!({ "name": p.file_name().unwrap().to_string_lossy(), "path": p, "created_at": "c" }))
-            .collect();
-        serde_json::from_value(serde_json::json!({
-            "id": name, "name": name, "path": path, "default_engine": "claude",
-            "created_at": "c", "repos": repos,
-        }))
-        .unwrap()
-    };
-    let db = test_db().await;
-    let count = |sql: &'static str| {
-        let db = db.clone();
-        async move { sqlx::query_scalar::<_, i64>(sql).fetch_one(&db).await.unwrap() }
-    };
-
-    // Outside HOME: refused, nothing added.
-    let err = import_project(&db, &entry("bin", &outside, &[]), false, Some(&policy)).await.unwrap_err();
-    assert!(err.contains("permission denied"), "{err}");
-    assert_eq!(count("SELECT COUNT(*) FROM projects").await, 0);
-
-    // Missing folder: never created for a remote caller.
-    let missing = home.join("new");
-    assert!(import_project(&db, &entry("new", &missing, &[]), true, Some(&policy)).await.is_err());
-    assert!(!missing.exists());
-    assert_eq!(count("SELECT COUNT(*) FROM projects").await, 0);
-
-    // Inside HOME: added, but a repo outside it is left out.
-    let shop = home.join("shop");
-    let (outcome, _, warnings) =
-        import_project(&db, &entry("shop", &shop, &[&shop.join("api"), &outside]), false, Some(&policy))
-            .await
-            .unwrap();
-    assert_eq!(outcome, Upsert::Created);
-    assert_eq!(warnings.len(), 1, "{warnings:?}");
-    assert!(warnings[0].contains("permission denied"), "{warnings:?}");
-    assert_eq!(count("SELECT COUNT(*) FROM repos").await, 1);
-
-    // The local UI keeps its own rules.
-    let (outcome, _, warnings) =
-        import_project(&db, &entry("bin", &outside, &[&outside]), false, None).await.unwrap();
-    assert_eq!(outcome, Upsert::Created);
-    assert!(warnings.is_empty(), "{warnings:?}");
-    assert_eq!(count("SELECT COUNT(*) FROM projects").await, 2);
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// Backup import matches Azure labels like CN-07 (ASCII case-insensitive, exact case first) and

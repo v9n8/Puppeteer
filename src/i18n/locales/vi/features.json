@@ -5,7 +5,6 @@
   },
   "error": {
     "disabled": "{name} đang tắt. Bật lại trong Cài đặt → Tính năng.",
-    "localOnly": "Việc này chỉ làm được ngay trên máy host, không làm được từ remote desktop.",
     "busy": "Cơ sở dữ liệu đang bận, thử lại sau ít giây."
   },
   "reason": {
@@ -107,9 +106,7 @@
     },
     "remote": {
       "remote_control": "Điều khiển từ xa qua relay",
-      "web_push": "Web Push tới điện thoại đã ghép",
-      "remote_desktop": "Remote desktop",
-      "file_transfer": "Truyền file"
+      "web_push": "Web Push tới điện thoại đã ghép"
     },
     "usage": {
       "stats": "Thống kê",

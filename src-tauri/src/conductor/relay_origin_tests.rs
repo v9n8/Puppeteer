@@ -19,7 +19,7 @@ fn worker(run_id: &str, mode: &str) {
 /// `local` mark comes with the write (`turn_sender`).
 async fn desktop_turn(run_id: &str) {
     let written = crate::runs::turn_sender::written(run_id, crate::runs::stdin_writer::SendOutcome::Written);
-    sent(false, run_id, written).await;
+    sent(written).await;
 }
 
 /// A migrated in-memory database with conductors `ro-c` (legacy: no origin
@@ -99,19 +99,22 @@ async fn the_last_turn_giver_wins() {
 
 /// Amendment: the mark is stored. After a restart (empty cache) a stored
 /// remote mark still counts; a legacy row with nothing stored is local; a
-/// Conductor started from the bridge is stored remote before its first turn.
+/// Conductor start is stored local before its first turn.
 #[tokio::test]
 async fn the_mark_survives_a_restart() {
     let db = db().await;
     save(&db, "ro-c-remote", true).await;
     save(&db, "ro-c-local", false).await;
-    started(&db, "ro-c", true).await.unwrap();
+    started(&db, "ro-c").await.unwrap();
     for id in ["ro-c-remote", "ro-c-local", "ro-c"] {
         forget(id); // a fresh process
     }
     assert!(remote_turn(&db, "ro-c-remote").await, "remote survives a restart");
     assert!(!remote_turn(&db, "ro-c-local").await);
-    assert!(remote_turn(&db, "ro-c").await, "a bridge start is stored");
+    assert!(!remote_turn(&db, "ro-c").await, "a start is stored local");
+    let stored: Option<String> =
+        sqlx::query_scalar("SELECT turn_origin FROM conductor_sessions WHERE id = 'ro-c'").fetch_one(&db).await.unwrap();
+    assert_eq!(stored.as_deref(), Some("local"));
     sqlx::query("UPDATE conductor_sessions SET turn_origin = NULL WHERE id = 'ro-c'").execute(&db).await.unwrap();
     forget("ro-c");
     assert!(!remote_turn(&db, "ro-c").await, "legacy NULL counts as local");
@@ -200,10 +203,8 @@ fn every_conductor_worker_launch_and_send_is_origin_aware() {
 
     let commands = fix(include_str!("commands.rs"));
     let start = section(&commands, "pub async fn start_conductor(", "\n}\n");
-    before(start, "launch_token(", "super::relay_origin::started(db.inner(), &run_id, crate::remote::guard::from_remote_bridge(&webview))");
+    before(start, "launch_token(", "super::relay_origin::started(db.inner(), &run_id)");
     before(start, "super::relay_origin::started(", "start_run_inner(");
-    let runs = fix(include_str!("../commands/runs/send.rs"));
-    assert!(section(&runs, "pub async fn steer_run(", "\n}\n").contains("crate::conductor::relay_origin::steered(&webview, db.inner(), &payload.run_id).await;"));
     assert!(fix(include_str!("../db.rs")).contains("crate::conductor::relay_origin::attach(&pool);"));
 }
 

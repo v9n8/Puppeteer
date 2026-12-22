@@ -107,7 +107,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("puppeteer-enc-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("f.txt"), bytes).unwrap();
-        let res = read_within(dir.to_str().unwrap(), "f.txt", None);
+        let res = read_within(dir.to_str().unwrap(), "f.txt");
         let _ = std::fs::remove_dir_all(&dir);
         res
     }
@@ -204,7 +204,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("puppeteer-enc-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("f.csv"), before).unwrap();
-        let res = write_within(dir.to_str().unwrap(), "f.csv", content, None);
+        let res = write_within(dir.to_str().unwrap(), "f.csv", content);
         let after = std::fs::read(dir.join("f.csv"));
         let _ = std::fs::remove_dir_all(&dir);
         res.unwrap();

@@ -12,8 +12,7 @@
 //!
 //! Writes are atomic and refused when the file changed since it was read, as Memory's. A delete
 //! removes a link and never what it points at; a real file or skill folder goes to the OS trash.
-//! `library_scan` and `library_read` may run from a remote desktop; the commands that change files
-//! are local-only (remote/guard.rs): their content goes into every session's prompt.
+//! None is reachable from the phone Controller.
 
 use crate::commands::files::copy_recursive;
 use crate::commands::memory::{hash, project_root, write_atomic};
@@ -806,17 +805,6 @@ mod tests {
 
         // Already gone.
         assert!(delete_at(&fx.locate("home/.claude/commands/fix.md").unwrap(), &fx.roots, &trash).is_err());
-    }
-
-    #[test]
-    fn library_commands_have_their_remote_rule() {
-        use crate::remote::guard::is_local_only_command;
-        for name in ["library_write", "library_delete", "library_duplicate_to_global", "library_config_scan"] {
-            assert!(is_local_only_command(name), "{name}");
-        }
-        for name in ["library_scan", "library_read"] {
-            assert!(!is_local_only_command(name), "{name}");
-        }
     }
 
     #[cfg(unix)]

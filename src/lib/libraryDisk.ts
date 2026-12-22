@@ -12,13 +12,12 @@ import type { ConfigItemKind } from './libraryConfig.ts'
 
 export const CMD_LIBRARY_SCAN = 'library_scan'
 export const CMD_LIBRARY_READ = 'library_read'
-/** Local-only, like the delete and duplicate. */
 export const CMD_LIBRARY_WRITE = 'library_write'
 export const CMD_LIBRARY_DELETE = 'library_delete'
 export const CMD_LIBRARY_DUPLICATE = 'library_duplicate_to_global'
-/** V3-50: a new item from a template. Local-only. */
+/** V3-50: a new item from a template. */
 export const CMD_LIBRARY_CREATE = 'library_create'
-/** UX-58: turning Puppeteer's links into files. Both local-only. */
+/** UX-58: turning Puppeteer's links into files. */
 export const CMD_LIBRARY_MATERIALIZE_PREVIEW = 'library_materialize_preview'
 export const CMD_LIBRARY_MATERIALIZE = 'library_materialize'
 

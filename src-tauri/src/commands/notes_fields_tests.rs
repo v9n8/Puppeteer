@@ -267,14 +267,6 @@ async fn an_unknown_note_is_an_error() {
     assert_eq!(err.unwrap_err(), "note not found: missing");
 }
 
-/// Remote mode: open like `update_note` (a Controller may call it, not audited).
-#[test]
-fn set_note_fields_is_open_to_a_controller_and_not_audited() {
-    use crate::remote::guard::{audited_command, is_local_only_command};
-    assert!(!is_local_only_command("set_note_fields"));
-    assert!(!audited_command("set_note_fields"));
-}
-
 /// A temp-file WAL database (2 connections, 5 s busy timeout) and a second
 /// connection that holds its write lock, like `sidecar-mcp` mid-write.
 /// `runs::busy_db_tests` is private to `runs`, so the few lines are repeated here.

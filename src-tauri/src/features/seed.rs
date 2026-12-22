@@ -68,37 +68,6 @@ pub async fn seed(db: &Db) -> Result<(), sqlx::Error> {
     tx.commit().await
 }
 
-/// Set once the stored Remote Desktop and File Transfer switches were turned off.
-pub const REMOTE_DESKTOP_OFF_KEY: &str = "feature._remote_desktop_off";
-
-/// The upgrade seed stored `"true"` for both on every machine, though no one
-/// chose them, and Remote Desktop runs every command of this machine for the
-/// other window: turn them off once. A user who turns them back on afterwards
-/// keeps that choice. Only existing rows change, so a fresh install keeps the
-/// registry default (off) with nothing stored.
-pub async fn turn_remote_desktop_off_once(db: &Db) -> Result<(), sqlx::Error> {
-    let mut tx = db.begin().await?;
-    let done: Option<String> = sqlx::query_scalar("SELECT value FROM settings WHERE key = ?")
-        .bind(REMOTE_DESKTOP_OFF_KEY)
-        .fetch_optional(&mut *tx)
-        .await?;
-    if done.is_some() {
-        return Ok(());
-    }
-    for id in [crate::remote::DESKTOP_FEATURE, crate::remote::TRANSFER_FEATURE] {
-        let Some((m, Some(p))) = super::entry(id) else { continue };
-        sqlx::query("UPDATE settings SET value = 'false' WHERE key = ?")
-            .bind(p.key(m))
-            .execute(&mut *tx)
-            .await?;
-    }
-    sqlx::query("INSERT INTO settings (key, value) VALUES (?, '1')")
-        .bind(REMOTE_DESKTOP_OFF_KEY)
-        .execute(&mut *tx)
-        .await?;
-    tx.commit().await
-}
-
 /// Whether this database has any user data: a row in [`USER_TABLES`], or the
 /// remote switch, which only the user turning Remote on or off writes.
 /// The Secret vault lives in the Keychain, not here.
@@ -318,52 +287,6 @@ mod tests {
         let r = rows(&db).await;
         for id in [crate::schedules::FEATURE, "orchestration.dev_servers"] {
             assert!(!r.contains_key(&format!("feature.{id}")), "{id}");
-            assert!(!crate::features::is_on(&db, id).await, "{id}");
-        }
-    }
-
-    const REMOTE_DESKTOP_PROPS: [&str; 2] = [crate::remote::DESKTOP_FEATURE, crate::remote::TRANSFER_FEATURE];
-
-    fn prop_key(id: &str) -> String {
-        let (m, p) = crate::features::entry(id).unwrap();
-        p.unwrap().key(m)
-    }
-
-    #[tokio::test]
-    async fn an_upgrade_turns_remote_desktop_off_once() {
-        let db = db().await;
-        add_project(&db).await;
-        seed(&db).await.unwrap();
-        turn_remote_desktop_off_once(&db).await.unwrap();
-        let r = rows(&db).await;
-        assert_eq!(r.get(REMOTE_DESKTOP_OFF_KEY).map(String::as_str), Some("1"));
-        for id in REMOTE_DESKTOP_PROPS {
-            assert_eq!(r.get(&prop_key(id)).map(String::as_str), Some("false"), "{id}");
-            assert!(!crate::features::is_on(&db, id).await, "{id}");
-        }
-        assert!(crate::features::is_on(&db, "remote.web_push").await);
-
-        // Turned back on by the user: the step does not run again.
-        for id in REMOTE_DESKTOP_PROPS {
-            set_setting(&db, &prop_key(id), "true").await.unwrap();
-        }
-        turn_remote_desktop_off_once(&db).await.unwrap();
-        for id in REMOTE_DESKTOP_PROPS {
-            assert!(crate::features::is_on(&db, id).await, "{id}");
-        }
-    }
-
-    #[tokio::test]
-    async fn a_fresh_install_stores_no_remote_desktop_switch() {
-        let db = db().await;
-        seed(&db).await.unwrap();
-        turn_remote_desktop_off_once(&db).await.unwrap();
-        // Even with the module on, both keep the registry default.
-        set_setting(&db, "feature.remote", "true").await.unwrap();
-        let r = rows(&db).await;
-        assert_eq!(r.get(REMOTE_DESKTOP_OFF_KEY).map(String::as_str), Some("1"));
-        for id in REMOTE_DESKTOP_PROPS {
-            assert!(!r.contains_key(&prop_key(id)), "{id}");
             assert!(!crate::features::is_on(&db, id).await, "{id}");
         }
     }

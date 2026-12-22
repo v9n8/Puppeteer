@@ -25,12 +25,11 @@ pub struct SendUserMessagePayload {
 
 #[tauri::command]
 pub async fn send_user_message(
-    webview: tauri::Webview,
     db: State<'_, Db>,
     registry: State<'_, RunRegistry>,
     payload: SendUserMessagePayload,
 ) -> Result<Option<i64>, String> {
-    crate::runs::codex_mode_origin::send(&webview, db.inner(), registry.inner(), payload).await
+    crate::runs::codex_mode_origin::send(db.inner(), registry.inner(), payload).await
 }
 
 /// A run's engine and the account of that engine it is on (`None`: the global
@@ -204,13 +203,11 @@ const STEER_REFUSED: &str = "run does not accept steering";
 /// engine takes it, before its log record names them (`runs::steer_quotes`).
 #[tauri::command]
 pub async fn steer_run(
-    webview: tauri::Webview,
     db: State<'_, Db>,
     registry: State<'_, RunRegistry>,
     payload: SendUserMessagePayload,
     steer_id: Option<String>,
 ) -> Result<SteerAck, String> {
-    crate::conductor::relay_origin::steered(&webview, db.inner(), &payload.run_id).await;
     steer_run_as(db.inner(), registry.inner(), payload, steer_id.as_deref()).await
 }
 

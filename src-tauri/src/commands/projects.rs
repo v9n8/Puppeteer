@@ -254,20 +254,8 @@ pub struct DetectedProjectInfo {
     pub repos: Vec<DetectedRepo>,
 }
 
-/// A remote desktop may only open what it may read ([`crate::remote::fs_policy`]).
 #[tauri::command]
-pub async fn open_in_vscode(
-    webview: tauri::Webview,
-    db: State<'_, Db>,
-    path: String,
-    file: Option<String>,
-) -> Result<(), String> {
-    let policy = crate::remote::fs_policy::RemoteFs::for_caller(&webview, db.inner()).await?;
-    let path = crate::remote::fs_policy::read(policy.as_ref(), Path::new(&path))?.to_string_lossy().into_owned();
-    let file = match file {
-        Some(f) => Some(crate::remote::fs_policy::read(policy.as_ref(), Path::new(&f))?.to_string_lossy().into_owned()),
-        None => None,
-    };
+pub async fn open_in_vscode(path: String, file: Option<String>) -> Result<(), String> {
     open_in_vscode_inner(path, file)
 }
 
@@ -317,15 +305,8 @@ fn windows_vscode_command(path: &str, file: Option<&str>) -> (&'static str, Vec<
     ("code.cmd", args)
 }
 
-/// A remote desktop may only open what it may read ([`crate::remote::fs_policy`]).
 #[tauri::command]
-pub async fn open_in_chrome(
-    webview: tauri::Webview,
-    db: State<'_, Db>,
-    path: String,
-) -> Result<(), String> {
-    let policy = crate::remote::fs_policy::RemoteFs::for_caller(&webview, db.inner()).await?;
-    let path = crate::remote::fs_policy::read(policy.as_ref(), Path::new(&path))?.to_string_lossy().into_owned();
+pub async fn open_in_chrome(path: String) -> Result<(), String> {
     open_in_chrome_inner(path)
 }
 
@@ -365,15 +346,8 @@ fn windows_chrome_launch(path: &str) -> (&'static str, String) {
     ("chrome", format!("\"{path}{}\"", "\\".repeat(trailing)))
 }
 
-/// A remote desktop may only open what it may read ([`crate::remote::fs_policy`]).
 #[tauri::command]
-pub async fn open_in_folder(
-    webview: tauri::Webview,
-    db: State<'_, Db>,
-    path: String,
-) -> Result<(), String> {
-    let policy = crate::remote::fs_policy::RemoteFs::for_caller(&webview, db.inner()).await?;
-    let path = crate::remote::fs_policy::read(policy.as_ref(), Path::new(&path))?.to_string_lossy().into_owned();
+pub async fn open_in_folder(path: String) -> Result<(), String> {
     open_target::ensure_openable_dir(Path::new(&path))?;
     open_in_folder_inner(path)
 }
@@ -410,16 +384,8 @@ fn open_in_folder_inner(path: String) -> Result<(), String> {
     Ok(())
 }
 
-/// A remote desktop may only open what it may read ([`crate::remote::fs_policy`]).
 #[tauri::command]
-pub async fn open_in_terminal(
-    webview: tauri::Webview,
-    db: State<'_, Db>,
-    path: String,
-    terminal_app: String,
-) -> Result<(), String> {
-    let policy = crate::remote::fs_policy::RemoteFs::for_caller(&webview, db.inner()).await?;
-    let path = crate::remote::fs_policy::read(policy.as_ref(), Path::new(&path))?.to_string_lossy().into_owned();
+pub async fn open_in_terminal(path: String, terminal_app: String) -> Result<(), String> {
     open_target::ensure_openable_dir(Path::new(&path))?;
     open_in_terminal_inner(path, terminal_app)
 }
@@ -506,8 +472,8 @@ struct TerminalLaunch {
 /// `x-terminal-emulator` (Debian policy only requires `-e` / `-T`) have none: `cwd` does it.
 #[cfg(any(not(target_os = "macos"), test))]
 fn terminal_launches(os: &str, app: &str, dir: &str) -> Result<Vec<TerminalLaunch>, String> {
-    // A remote caller's path is canonical, `\\?\C:\…` on Windows, which cmd does not take as its
-    // working directory.
+    // A canonical path is `\\?\C:\…` on Windows, which cmd does not take as its working
+    // directory.
     let dir = match dir.strip_prefix(r"\\?\") {
         Some(rest) if os == "windows" && rest.as_bytes().get(1) == Some(&b':') => rest,
         _ => dir,
@@ -737,13 +703,7 @@ end tell
 }
 
 #[tauri::command]
-pub async fn detect_project_info(webview: tauri::Webview, path: String) -> Result<DetectedProjectInfo, String> {
-    // Picking a NEW folder to add: outside every project by definition, so a
-    // remote desktop is only kept out of the credential stores here.
-    if crate::remote::guard::from_remote_bridge(&webview) {
-        use tauri::Manager;
-        crate::secret_paths::SecretPaths::for_app(webview.app_handle()).check(&path)?;
-    }
+pub async fn detect_project_info(path: String) -> Result<DetectedProjectInfo, String> {
     if !Path::new(&path).exists() {
         return Err("Path does not exist".to_string());
     }
@@ -866,14 +826,6 @@ pub(crate) async fn list_projects_inner(db: &Db) -> Result<Vec<Project>, String>
 
 #[tauri::command]
 pub async fn add_project(webview: tauri::Webview, db: State<'_, Db>, payload: AddProjectPayload) -> Result<Project, String> {
-    // A registered project becomes a writable root of the remote desktop: it
-    // may only register folders it already reaches (HOME, volumes, projects).
-    let policy = crate::remote::fs_policy::RemoteFs::for_caller(&webview, db.inner()).await?;
-    if let Some(policy) = &policy {
-        for path in std::iter::once(&payload.path).chain(payload.repos.iter().flatten().map(|r| &r.path)) {
-            policy.read(Path::new(path))?;
-        }
-    }
     if !Path::new(&payload.path).exists() {
         return Err("Project path does not exist".to_string());
     }
@@ -1071,11 +1023,10 @@ pub(crate) async fn restore_project_inner(db: &Db, id: &str) -> Result<(), Strin
 
 /// Delete a project in the Trash for good ([`purge_project_inner`]), and its
 /// AWS config. Returns the transcript paths that could not be removed, so the
-/// UI can warn about them. Local only: a remote desktop may not purge.
+/// UI can warn about them.
 #[tauri::command]
 pub async fn purge_project(
     app: AppHandle,
-    webview: tauri::Webview,
     db: State<'_, Db>,
     registry: State<'_, crate::runs::RunRegistry>,
     id: String,
@@ -1083,7 +1034,7 @@ pub async fn purge_project(
     let conductor = app.try_state::<crate::conductor::ConductorState>();
     let outcome =
         purge_project_inner(db.inner(), registry.inner(), conductor.as_ref().map(|c| c.inner()), &id).await?;
-    crate::commands::runs::prune_run_audit(&webview, db.inner(), &outcome.deleted_ids).await;
+    crate::commands::runs::prune_run_audit(db.inner(), &outcome.deleted_ids).await;
     crate::slack_threads::emit_all_changed(&app);
     crate::item_links::emit_changed(&app, None);
     if let Ok(app_data_dir) = crate::data_root::root_dir() {
@@ -1299,7 +1250,6 @@ pub async fn list_repos(db: State<'_, Db>, project_id: String) -> Result<Vec<Rep
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn add_repo(
-    webview: tauri::Webview,
     db: State<'_, Db>,
     project_id: String,
     name: String,
@@ -1310,9 +1260,6 @@ pub async fn add_repo(
     gitlab_project_path: Option<String>,
     gitlab_project_id: Option<i64>,
 ) -> Result<Repo, String> {
-    // As in `add_project`: a remote desktop registers only what it reaches.
-    let policy = crate::remote::fs_policy::RemoteFs::for_caller(&webview, db.inner()).await?;
-    crate::remote::fs_policy::read(policy.as_ref(), Path::new(&path))?;
     let id = Uuid::new_v4().to_string();
     let now = chrono::Utc::now().to_rfc3339();
     let provider = provider
@@ -1811,7 +1758,7 @@ mod tests {
         assert_eq!(terminal_launches("windows", "wt", dir).unwrap(), vec![launch("wt.exe", &["-d", dir], dir, false)]);
         assert_eq!(terminal_launches("windows", "powershell", dir).unwrap(), vec![launch("powershell.exe", &[], dir, true)]);
         assert_eq!(terminal_launches("windows", "cmd", dir).unwrap(), vec![launch("cmd.exe", &[], dir, true)]);
-        // A remote caller's canonical path loses its `\\?\` prefix; a UNC share keeps it.
+        // A canonical path loses its `\\?\` prefix; a UNC share keeps it.
         assert_eq!(terminal_launches("windows", "wt", r"\\?\C:\p").unwrap(), vec![launch("wt.exe", &["-d", r"C:\p"], r"C:\p", false)]);
         assert_eq!(terminal_launches("windows", "cmd", r"\\?\UNC\srv\share").unwrap()[0].cwd, r"\\?\UNC\srv\share");
         // `wt` would split the path at `;` into two commands.

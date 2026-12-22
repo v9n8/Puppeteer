@@ -34,7 +34,7 @@ use crate::db::Db;
 mod codex;
 
 /// Setting: whether a changed table becomes a version at once. Unset = on;
-/// `"false"` = off (a proposal instead). Portable; Remote may set it.
+/// `"false"` = off (a proposal instead). Portable.
 pub const AUTO_SETTING: &str = "routing.auto_update";
 /// Bookkeeping, not portable: when the table was last recomputed (RFC 3339).
 pub const LAST_SETTING: &str = "routing.last_recompute_at";
@@ -43,10 +43,6 @@ pub const PROPOSAL_SETTING: &str = "routing.proposal";
 /// Bookkeeping: an automatic version the user has not been told about yet.
 pub const NOTICE_SETTING: &str = "routing.pending_notice";
 
-/// The keys only this module writes: never portable, never set remotely.
-pub fn is_bookkeeping(key: &str) -> bool {
-    [LAST_SETTING, PROPOSAL_SETTING, NOTICE_SETTING].contains(&key)
-}
 /// Emitted with `{ version }` when a recompute made a new version.
 pub const UPDATED_EVENT: &str = "routing:policy_updated";
 
@@ -907,21 +903,8 @@ mod tests {
     fn the_auto_switch_is_portable_and_bookkeeping_is_not() {
         use crate::commands::settings::is_portable_setting;
         assert!(is_portable_setting(AUTO_SETTING));
-        assert!(crate::remote::guard::remote_may_set_setting(AUTO_SETTING));
         for key in [LAST_SETTING, PROPOSAL_SETTING, NOTICE_SETTING] {
             assert!(!is_portable_setting(key), "{key}");
-            assert!(!crate::remote::guard::remote_may_set_setting(key), "{key}");
-        }
-    }
-
-    #[test]
-    fn going_back_and_updating_now_are_audited_and_reads_are_not() {
-        use crate::remote::guard::{audited_command, is_local_only_command};
-        for name in ["recompute_routing_policy", "revert_routing_policy"] {
-            assert!(audited_command(name) && !is_local_only_command(name), "{name}");
-        }
-        for name in ["get_routing_report", "list_routing_policies", "take_routing_notice"] {
-            assert!(!audited_command(name) && !is_local_only_command(name), "{name}");
         }
     }
 }

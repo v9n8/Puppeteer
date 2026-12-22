@@ -19,8 +19,7 @@
 //! list) is skipped, not enforced: the turn still runs, its sub-agents use the
 //! session's model, and the run log says why ([`SubagentEnv::note`]).
 //!
-//! Both keys are portable and a Remote Control controller may set them, like
-//! `claude_model` / `default_effort`: they lower cost, they are no safety limit.
+//! Both keys are portable, like `claude_model` / `default_effort`.
 //!
 //! The same turns get [`CEILING_ENV`] while the routing policy is on (QO-06):
 //! the sidecar then lowers an `Agent` call that asks for a model family above
@@ -242,10 +241,9 @@ mod tests {
     }
 
     #[test]
-    fn the_keys_are_portable_and_remote_may_set_them() {
+    fn the_keys_are_portable() {
         for key in [SETTING_MODEL, SETTING_EFFORT] {
             assert!(crate::commands::settings::is_portable_setting(key), "{key}");
-            assert!(crate::remote::guard::remote_may_set_setting(key), "{key}");
         }
     }
 

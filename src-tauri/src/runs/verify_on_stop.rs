@@ -16,8 +16,7 @@
 //! when it does not apply, so a value in the app's own environment (an app
 //! started from a Puppeteer session) never reaches the sidecar.
 //!
-//! The key is portable and a Remote Control controller may set it: it costs at
-//! most one more round per turn that changed files, it is no safety limit.
+//! The key is portable. It costs at most one more round per turn that changed files.
 
 use tokio::process::Command;
 
@@ -132,9 +131,8 @@ mod tests {
     }
 
     #[test]
-    fn the_key_is_portable_and_remote_may_set_it() {
+    fn the_key_is_portable() {
         assert!(crate::commands::settings::is_portable_setting(SETTING));
-        assert!(crate::remote::guard::remote_may_set_setting(SETTING));
     }
 
     fn section<'a>(src: &'a str, from: &str, to: &str) -> &'a str {

@@ -353,12 +353,10 @@ fn every_send_path_and_the_archive_cancel_the_arm() {
     }
     // `steer_run_inner` and the `steer_run` command both go through `steer_run_as`.
     assert!(body(send, "pub(crate) async fn steer_run_inner(").contains("steer_run_as("));
-    // A paired device's arm passes the permission ceiling before anything is stored.
+    // The mode the run ran in is the one pinned with the arm.
     let own = include_str!("limit_resume.rs");
     let arm_cmd = body(own, "pub async fn arm_limit_resume(");
-    assert!(arm_cmd.find("gate_bridge(").unwrap() < arm_cmd.find("arm(db.inner()").unwrap());
-    // The mode the ceiling checked is the one pinned with the arm.
-    assert!(arm_cmd.contains("arm(db.inner(), &run_id, at, checked.as_deref())"));
+    assert!(arm_cmd.contains("arm(db.inner(), &run_id, at, Some(mode.as_str()))"));
     let archive = include_str!("../commands/run_archive.rs");
     assert!(body(archive, "pub(crate) async fn archive_tree(").contains(HOOK));
     // A rewind (once its checks passed) and a fork of the run are the user acting on it too.
@@ -385,10 +383,7 @@ fn the_commands_are_registered_and_the_column_never_travels() {
     let handlers = include_str!("../handlers.rs");
     for name in ["arm_limit_resume", "cancel_limit_resume", "get_limit_resume"] {
         assert!(handlers.contains(&format!("runs::limit_resume::{name},")), "{name}");
-        assert!(!crate::remote::guard::is_local_only_command(name), "{name}");
-        assert!(!crate::remote::guard::audited_command(name), "{name}");
     }
-    assert!(!crate::remote::guard::remote_may_set_setting(SETTING));
     assert!(crate::commands::settings::is_portable_setting(SETTING));
     for src in [include_str!("../commands/run_archive_backup.rs"), include_str!("../commands/settings_backup.rs")] {
         assert!(!src.contains("limit_resume_at") && !src.contains("limit_resume_mode"));

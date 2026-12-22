@@ -397,7 +397,7 @@ pub(crate) fn locate_prompts(path: &Path, offsets: &[u64]) -> std::io::Result<Ve
 }
 
 /// The quotes of a run's prompts, each with where its quoted message sits in
-/// the run log now. Read-only: a remote Controller may call it.
+/// the run log now. Read-only.
 #[tauri::command]
 pub async fn list_run_quotes(db: State<'_, Db>, run_id: String) -> Result<Vec<RunQuote>, String> {
     let mut quotes = of_run(db.inner(), &run_id).await?;

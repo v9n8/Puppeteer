@@ -214,8 +214,8 @@ export function createSettingsForm(): SettingsForm {
     saveTimer = setTimeout(persistChanges, 400)
   }, { deep: true })
 
-  // Follow a setting saved elsewhere: a Remote Control controller or another
-  // window (the shared store re-reads on `settings:changed`), or the backend
+  // Follow a setting saved elsewhere: another window or a backup import (the
+  // shared store re-reads on `settings:changed`), or the backend
   // emptying `default_style` when the default response style is deleted (UX-36).
   // Taken into lastSaved too, so the auto-save above does not write it back.
   watch(() => appSettings.settings, (stored) => {

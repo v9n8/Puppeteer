@@ -9,8 +9,7 @@
 //! turning it off stops a thread added while it was on. The token needs
 //! `im:history` / `mpim:history`; a token known to lack it fails with `missing_scope`.
 //!
-//! Remote: the setting and both commands are local-only (a controller must not open
-//! this machine's DMs to itself); reading the setting is allowed.
+//! Not exposed to the phone Controller: it must not open this machine's DMs to itself.
 
 use tauri::State;
 
@@ -78,13 +77,13 @@ pub fn scope_error(auth: &AuthInfo, mpim: bool) -> Option<CodedError> {
     (auth.has_scope(scope) == Some(false)).then(|| CodedError::new("missing_scope", scope))
 }
 
-/// The setting for every project. Remote: allowed.
+/// The setting for every project.
 #[tauri::command]
 pub async fn get_slack_dm_read(db: State<'_, Db>) -> Result<bool, String> {
     Ok(global_on(db.inner()).await)
 }
 
-/// Turn reading DM threads on or off for every project. Remote: local-only.
+/// Turn reading DM threads on or off for every project.
 #[tauri::command]
 pub async fn set_slack_dm_read(db: State<'_, Db>, on: bool) -> Result<(), String> {
     crate::commands::settings::set_setting(db.inner(), SETTING, if on { "true" } else { "false" }).await
@@ -104,7 +103,7 @@ pub async fn set_project(db: &Db, project_id: &str, on: bool) -> Result<(), Stri
     Ok(())
 }
 
-/// A project's opt-in: on reads DMs while the setting is on, off never. Remote: local-only.
+/// A project's opt-in: on reads DMs while the setting is on, off never.
 #[tauri::command]
 pub async fn set_project_slack_dm_read(db: State<'_, Db>, project_id: String, on: bool) -> Result<Project, String> {
     set_project(db.inner(), &project_id, on).await?;

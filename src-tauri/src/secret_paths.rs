@@ -3,8 +3,7 @@
 //! The file viewer does not check them.
 //!
 //! [`SecretPaths`] matches a canonical path against those stores by name and by identity
-//! ([`FileId`]). Library on disk, Memory, Import and the data root use it, and so does the
-//! remote-desktop file policy (`remote::fs_policy`) for now.
+//! ([`FileId`]). Library on disk, Memory, Import and the data root use it.
 
 use std::path::{Component, Path, PathBuf};
 
@@ -106,7 +105,7 @@ const APP_DATA_BASES: &[&str] = &["Library/Application Support"];
 const APP_DATA_BASES: &[&str] = &["Library/Application Support", ".local/share", "AppData/Roaming", "AppData/Local"];
 
 /// Readable parts of this app's data dir: Slack thread downloads (previews),
-/// the log folder (`remote_fs_log_dir`) and long pastes saved as `.txt` or queued
+/// the log folder (`app_log_dir`) and long pastes saved as `.txt` or queued
 /// images (`commands::paste_as_file`; `save_pasted_image` is allowed). Never credentials.
 pub(crate) const ALLOWED_APP_DIRS: &[&str] = &["slack-threads", "logs", "pastes"];
 
@@ -127,11 +126,6 @@ pub const DATA_VOLUME: &str = "/System/Volumes/Data";
 pub struct FileId(u64, u128);
 
 impl FileId {
-    /// The device (Windows: volume) the file lives on.
-    pub fn dev(&self) -> u64 {
-        self.0
-    }
-
     /// `None` when `path` does not exist (or its file system has no ids).
     pub fn of(path: &Path) -> Option<FileId> {
         #[cfg(unix)]
@@ -203,7 +197,8 @@ pub fn strip_data_volume(path: &Path) -> PathBuf {
     }
 }
 
-/// The paths a remote-desktop read must never return.
+/// The credential stores Library on disk, Memory, Import and the data root refuse;
+/// the file viewer does not check them.
 ///
 /// Matching is on canonical paths, component by component and
 /// case-insensitively (macOS volumes usually are), so `..`, symlinks and case
@@ -381,38 +376,11 @@ impl SecretPaths {
         false
     }
 
-    /// Every credential store this policy knows that exists, Puppeteer's app data
-    /// folders included: what a rename / delete must never take along.
-    pub fn protected(&self) -> Vec<PathBuf> {
-        let mut out: Vec<PathBuf> = self.dirs.iter().chain(&self.files).filter(|p| p.exists()).cloned().collect();
-        for parent in &self.app_parents {
-            let Ok(entries) = std::fs::read_dir(parent) else { continue };
-            out.extend(
-                entries
-                    .flatten()
-                    .filter(|e| e.file_name().to_string_lossy().to_lowercase().starts_with(APP_ID_PREFIX))
-                    .map(|e| e.path()),
-            );
-        }
-        if let Some(home) = &self.home {
-            if let Ok(entries) = std::fs::read_dir(home) {
-                out.extend(
-                    entries
-                        .flatten()
-                        .filter(|e| {
-                            let n = e.file_name().to_string_lossy().to_lowercase();
-                            SECRET_HOME_FILE_PREFIXES.iter().any(|pre| n.starts_with(pre))
-                        })
-                        .map(|e| e.path()),
-                );
-            }
-        }
-        out
-    }
-
     /// Resolve `raw` (symlinks, `..`, relative to the process cwd) and refuse
     /// a credential store. Returns the canonical path: open THAT, not `raw`,
-    /// so a link swapped in after the check is not followed.
+    /// so a link swapped in after the check is not followed. Only the tests
+    /// call it now: the app's readers use [`Self::denies`] on their own paths.
+    #[cfg(test)]
     pub fn check(&self, raw: &str) -> Result<PathBuf, String> {
         let canonical = Path::new(raw).canonicalize().map_err(|e| match e.kind() {
             std::io::ErrorKind::NotFound => format!("not found: {raw}"),
@@ -420,8 +388,7 @@ impl SecretPaths {
             _ => format!("{raw}: {e}"),
         })?;
         if self.denies(&canonical) {
-            // `permission denied` maps to a 403 in the remote file proxy.
-            return Err(format!("permission denied: {raw} (not readable from a remote desktop)"));
+            return Err(format!("permission denied: {raw} (a credential store)"));
         }
         Ok(canonical)
     }

@@ -1,7 +1,5 @@
-//! The import commands, all gated on [`FEATURE`] and local-only (`remote::guard`): a remote
-//! desktop neither reads this machine's tool configs (`~/.claude.json` holds the Claude account)
-//! nor writes files or MCP servers from them. The webview names a source and a destination,
-//! never a path.
+//! The import commands, all gated on [`FEATURE`]. None is reachable from the phone Controller.
+//! The webview names a source and a destination, never a path.
 
 use super::apply::{self, FileDest, Outcome, Pick};
 use super::*;

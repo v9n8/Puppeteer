@@ -231,7 +231,7 @@ pub async fn save(db: &Db, value: &str, dry_run: bool) -> Result<Vec<DefaultChan
     Ok(changes)
 }
 
-/// Settings › Model "Save" (V3-63). Remote: allowed + audited (`remote::guard`).
+/// Settings › Model "Save" (V3-63).
 #[tauri::command]
 pub async fn save_enabled_models(
     app: tauri::AppHandle,

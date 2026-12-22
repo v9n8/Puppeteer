@@ -8,8 +8,7 @@
 //! goes through [`redact`]: a key pasted into a prompt, or echoed by the model,
 //! must not travel with the file.
 //!
-//! The destination is chosen here, never by the caller (a Controller may run
-//! the export): the project's exports folder in the data root's layout,
+//! The destination is chosen here, never by the caller: the project's exports folder in the data root's layout,
 //! `<project>/.puppeteer/exports/` or `<root>/projects/<slug>/exports/`.
 
 use std::io::BufRead;

@@ -7,8 +7,7 @@
 //! only key a tool has is the Conductor's run id, so who last handed that
 //! Conductor a turn is kept per run, in memory and in
 //! `conductor_sessions.turn_origin` (an app restart or an auto-wake keeps it):
-//! * set remote by every paired-device send (`codex_mode_origin::from_remote`),
-//!   a bridge `start_conductor` and a bridge `steer_run`;
+//! * set remote by every paired-device send (`codex_mode_origin::from_remote`);
 //! * set local by a desktop send or start;
 //! * never changed by the app's own turns (auto-wake, worker reports, FAIL
 //!   retry): they carry on the last turn-giver's instruction.
@@ -144,16 +143,8 @@ async fn store(db: &Db, run_id: &str, remote: bool) -> Result<(), String> {
 /// `start_conductor`, after the session row exists: the goal is the first turn.
 /// An error stops the start, so no Conductor runs with nothing stored (a
 /// stored NULL would read as local).
-pub async fn started(db: &Db, run_id: &str, remote: bool) -> Result<(), String> {
-    store(db, run_id, remote).await
-}
-
-/// `steer_run`: a bridge steer makes the turn remote; a desktop steer
-/// extends the current turn and changes nothing.
-pub async fn steered<R: tauri::Runtime>(webview: &tauri::Webview<R>, db: &Db, run_id: &str) {
-    if crate::remote::guard::from_remote_bridge(webview) {
-        save(db, run_id, true).await;
-    }
+pub async fn started(db: &Db, run_id: &str) -> Result<(), String> {
+    store(db, run_id, false).await
 }
 
 /// The run was deleted (its session row goes with it).
@@ -218,8 +209,7 @@ async fn check(db: &Db, remote: bool, worker_id: &str, mode: String, action: &st
     if !remote {
         return Ok(mode);
     }
-    let checked = gate(db, None, true, Scope::Run(worker_id), Some(mode.clone()), action).await?;
-    Ok(checked.unwrap_or(mode))
+    gate(db, Scope::Run(worker_id), Some(mode), action).await
 }
 
 #[cfg(test)]

@@ -143,8 +143,7 @@ pub struct AppSettings {
     pub keymap_config: String,
     /// Desktop OS notification switches per kind, stored under the `desktop_notify` row as JSON
     /// (`{"needs_you":true,"done":true,…}`; "" or a missing field = on). The UI owns the shape
-    /// (`src/lib/desktopNotify.ts`); the backend only round-trips the string. Local-only with
-    /// Remote Control (`remote::guard::remote_may_set_setting`).
+    /// (`src/lib/desktopNotify.ts`); the backend only round-trips the string.
     pub desktop_notify: String,
     /// Models that are on per engine (Settings › Model), the normalized JSON
     /// `{"claude": [id…] | null, "codex": [id…] | null}`; `null` = all on. See
@@ -406,67 +405,19 @@ pub async fn resolve_default_engine(db: &Db) -> String {
         .unwrap_or_else(|| "claude".to_string())
 }
 
-/// The event each window's settings store re-reads on (`src/lib/settingsSync.ts`).
-const SETTINGS_CHANGED: &str = "settings:changed";
-
-/// Its payload, `SettingsChanged` in `src/lib/settingsSync.ts`.
-fn settings_changed_payload(key: &str) -> serde_json::Value {
-    serde_json::json!({ "keys": [key] })
-}
-
-/// The event each window applies theme, palette and language on (`src/lib/appearanceSync.ts`).
-const APPEARANCE_CHANGED: &str = "appearance:changed";
-
-/// Its payload, `AppearanceChange` in `src/lib/appearanceSync.ts`; `None` for any other key.
-fn appearance_changed_payload(key: &str, value: &str) -> Option<serde_json::Value> {
-    let field = match key {
-        "theme" => "theme",
-        "color_theme" => "colorTheme",
-        "language" => "language",
-        _ => return None,
-    };
-    Some(serde_json::json!({ field: value }))
-}
-
 #[tauri::command]
 pub async fn update_setting(
     app: tauri::AppHandle,
-    webview: tauri::Webview,
     db: State<'_, Db>,
     key: String,
     value: String,
 ) -> Result<(), String> {
-    // A remote desktop only changes the user-facing settings.
-    if crate::remote::guard::from_remote_bridge(&webview) && !crate::remote::guard::remote_may_set_setting(&key) {
-        return Err(crate::remote::guard::DENIED.to_string());
-    }
-    // Nor raise the default permission mode past what it may launch with.
-    if key == "default_permission_mode" {
-        let action = "ipc:update_setting:default_permission_mode";
-        use crate::remote::permission_ceiling::{default_gate_bridge, DefaultOf};
-        default_gate_bridge(&app, &webview, db.inner(), DefaultOf::Global, Some(&value), action).await?;
-    }
     // A switch's own key (`inbox_api_enabled`): tell the windows and services.
     if crate::features::owner(&key).is_some() {
         return crate::features::commands::write_legacy(&app, db.inner(), set_setting(db.inner(), &key, &value)).await;
     }
     set_setting(db.inner(), &key, &value).await?;
     crate::runs::precompact::on_setting_changed(&key, &value);
-    // A remote desktop's own `emit` stays among its own windows (`src/lib/ipc/event.ts`), and
-    // the bridge refuses `plugin:event|emit` anyway, so the windows open here would keep the
-    // old value until they reload: tell them from here.
-    if crate::remote::guard::from_remote_bridge(&webview) {
-        use tauri::Emitter;
-        if let Err(e) = app.emit(SETTINGS_CHANGED, settings_changed_payload(&key)) {
-            tracing::warn!(error = %e, "settings:changed emit failed");
-        }
-        // The look is applied once at mount, not from the store, so it needs its own event.
-        if let Some(payload) = appearance_changed_payload(&key, &value) {
-            if let Err(e) = app.emit(APPEARANCE_CHANGED, payload) {
-                tracing::warn!(error = %e, "appearance:changed emit failed");
-            }
-        }
-    }
     // A paired phone gets the models and the default permission mode again (UR-40).
     if key == crate::model_policy::SETTING || key == "default_permission_mode" {
         crate::model_policy::notify_changed(&app);

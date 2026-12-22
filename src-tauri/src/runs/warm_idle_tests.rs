@@ -743,18 +743,14 @@ async fn no_reply_in_time_respawns() {
     assert!(registry.lock().await.is_empty());
 }
 
-/// The mode sent is the resume's resolved mode, checked against the remote
-/// ceiling before the resume runs: a paired device's pick above it is refused
-/// there, never sent here.
+/// The mode sent is the resume's resolved mode. The phone's ceiling refuses
+/// its picks above it before any launch (`remote::permission_ceiling`).
 #[test]
-fn the_mode_sent_is_the_ceiling_checked_one() {
+fn the_mode_sent_is_the_resolved_one() {
     let resume = include_str!("../commands/runs/resume.rs");
     assert!(resume.contains("sdk_mode: sdk_permission_mode(&permission_mode).to_string(),"));
     let warm = &resume[resume.find("let warm_key = ").unwrap()..resume.find("if let Some(lease) = warm").unwrap()];
     assert!(!warm.contains("permission_mode_override"), "{warm}");
-    let runs = include_str!("../commands/runs.rs");
-    let ceiling = runs.find("permission_ceiling::resume_mode(").expect("resume_run checks the ceiling");
-    assert!(runs[ceiling..].contains("resume_run_with("), "the checked mode is what the resume gets");
     for mode in ["bypassPermissions", "dontAsk"] {
         assert!(crate::remote::permission_ceiling::refused(mode), "{mode}");
     }

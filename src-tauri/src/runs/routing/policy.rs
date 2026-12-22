@@ -205,8 +205,7 @@ pub async fn codex_text_of(db: &Db, version: i64) -> Option<String> {
 }
 
 /// Setting: whether a new session gets the policy. Unset = on; `"false"` = off.
-/// Portable, and a Remote Control controller may set it (audited with
-/// `update_setting`): it changes cost, it is no safety limit.
+/// Portable.
 pub const ENABLED_SETTING: &str = "routing.policy_enabled";
 
 pub(crate) async fn enabled(db: &Db) -> bool {
@@ -620,9 +619,8 @@ leave them unset for other kinds:\n- implement: gpt-5.6-sol / medium\n- review: 
     }
 
     #[test]
-    fn the_switch_is_portable_and_remote_may_set_it() {
+    fn the_switch_is_portable() {
         assert!(crate::commands::settings::is_portable_setting(ENABLED_SETTING));
-        assert!(crate::remote::guard::remote_may_set_setting(ENABLED_SETTING));
     }
 
     fn section<'a>(src: &'a str, from: &str, to: &str) -> &'a str {

@@ -208,11 +208,8 @@ fn the_frontend_target_shapes_parse() {
 }
 
 #[test]
-fn a_remote_controller_cannot_list_or_trash_sessions() {
-    use crate::remote::guard::{is_local_only_command, refuses_invoke};
+fn the_phone_cannot_list_or_trash_sessions() {
     for name in ["list_storage_sessions", "trash_storage_sessions"] {
-        assert!(is_local_only_command(name), "{name}");
-        assert!(refuses_invoke(crate::remote::ipc::BRIDGE_LABEL, name), "{name}");
-        assert!(!refuses_invoke("main", name), "{name}");
+        assert!(!crate::remote::command::ALLOW_LIST.contains(&name), "{name}");
     }
 }

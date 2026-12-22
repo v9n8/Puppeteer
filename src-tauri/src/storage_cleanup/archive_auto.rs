@@ -15,8 +15,8 @@
 //! Trash then) is not taken by a later round once it is free again. It stays in
 //! History until the user archives it by hand; the Settings hint says so.
 //!
-//! N and the record are per machine: local-only for Remote Control
-//! (`remote::guard`) and left out of a settings backup, like the cleanup's.
+//! N and the record are per machine: left out of a settings backup, like the
+//! cleanup's.
 
 use std::collections::{HashMap, HashSet};
 
@@ -354,9 +354,8 @@ mod tests {
     }
 
     #[test]
-    fn the_keys_are_local_only_and_left_out_of_a_backup() {
+    fn the_keys_are_left_out_of_a_backup() {
         for key in [DAYS_SETTING, LAST_SETTING] {
-            assert!(!crate::remote::guard::remote_may_set_setting(key), "{key}");
             assert!(!crate::commands::settings::is_portable_setting(key), "{key}");
         }
     }

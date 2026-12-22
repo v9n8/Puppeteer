@@ -4,8 +4,7 @@
 //! their task events, `get_subagent_transcript` reads one sub-agent's own
 //! transcript. The CLI hands out a task's `output_file` as a symlink in its
 //! temp dir, which a /tmp sweep removes; it points at the file read here, next
-//! to the session's transcript. Both only read, like `get_run_log`, so a
-//! Controller may call them (no `LOCAL_ONLY_COMMANDS` entry).
+//! to the session's transcript. Both only read, like `get_run_log`.
 
 use super::{fetch_run_log_row, resolve_log_source, resolve_transcript, truncate_chars};
 use crate::db::Db;

@@ -19,7 +19,7 @@ use crate::commands::stats::{claude_plan_usage_key, codex_plan_usage_key, guard_
 use crate::db::Db;
 use crate::runs::RunRegistry;
 
-/// The opt-in switch. Local-only for Remote Control (`remote::guard`).
+/// The opt-in switch.
 pub const SETTING: &str = "quota_stop_running";
 
 /// `runs.end_reason` of a session stopped here (HD-07): its `run:done` and

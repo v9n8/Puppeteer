@@ -11,9 +11,6 @@
 //! waits until Puppeteer is inactive, so AppKit raises nothing at the close. A user who
 //! moves to another Puppeteer window on purpose keeps today's behaviour
 //! ([`on_window_focused`]). Windows / Linux: no-op.
-//!
-//! Remote: local-only. It acts on this machine's window focus; the frontend calls it
-//! with `localInvoke`.
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
@@ -25,9 +22,9 @@ const NOT_PERMISSION: &str = "not a permission window";
 const WAIT_INACTIVE: Duration = Duration::from_millis(150);
 const POLL: Duration = Duration::from_millis(10);
 
-/// `permission-<hash>`, or `remote-permission-<hash>` in remote mode.
+/// `permission-<hash>`.
 pub fn is_permission_label(label: &str) -> bool {
-    label.strip_prefix("remote-").unwrap_or(label).starts_with("permission-")
+    label.starts_with("permission-")
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -255,17 +252,17 @@ mod tests {
     fn focus_on_another_puppeteer_window_marks_every_capture_moved() {
         let mut c = FocusCaptures::default();
         c.record("permission-a", false, Some(42));
-        c.record("remote-permission-b", false, Some(42));
+        c.record("permission-b", false, Some(42));
         c.on_focused("main");
         assert!(c.take("permission-a").unwrap().moved_in_app);
-        assert!(c.take("remote-permission-b").unwrap().moved_in_app);
+        assert!(c.take("permission-b").unwrap().moved_in_app);
     }
 
     #[test]
     fn focus_moving_between_permission_windows_is_not_a_move() {
         let mut c = FocusCaptures::default();
         c.record("permission-a", false, Some(42));
-        c.on_focused("remote-permission-x");
+        c.on_focused("permission-x");
         c.on_focused("permission-a");
         assert_eq!(c.take("permission-a"), Some(capture(false, Some(42), false)));
     }
@@ -291,11 +288,9 @@ mod tests {
     }
 
     #[test]
-    fn permission_labels_local_and_remote() {
+    fn permission_labels() {
         assert!(is_permission_label("permission-abc"));
-        assert!(is_permission_label("remote-permission-abc"));
         assert!(!is_permission_label("main"));
-        assert!(!is_permission_label("remote-desktop"));
         assert!(!is_permission_label("session-permission-abc"));
     }
 
@@ -308,12 +303,10 @@ mod tests {
     }
 
     #[test]
-    fn the_commands_are_registered_local_only_and_hooked() {
+    fn the_commands_are_registered_and_hooked() {
         let lib = concat!(include_str!("../lib.rs"), include_str!("../handlers.rs"));
         for name in ["permission_focus_capture", "permission_focus_release"] {
             assert!(lib.contains(&format!("permission_focus::{name},")), "{name} is not in generate_handler!");
-            assert!(crate::remote::guard::is_local_only_command(name), "{name}");
-            assert!(!crate::remote::guard::audited_command(name), "{name}");
         }
         assert!(lib.contains("permission_focus::on_window_focused(&label)"), "no focus hook");
         assert!(lib.contains("permission_focus::forget(&label)"), "no destroy hook");

@@ -1,6 +1,4 @@
 //! Tauri commands of Settings › Routing, and the 👍 / 👎 of the result cards.
-//! "Update now", "Go back to this version" and a rating are audited when a
-//! Remote Control controller runs them (`remote::guard`); the reads are not.
 
 use std::collections::HashMap;
 
@@ -152,11 +150,5 @@ mod tests {
         assert_eq!(c.engine, "codex");
         assert_eq!((c.cost_per_accepted, c.rounds_per_accepted), (None, None), "nothing accepted yet");
         assert_eq!(c.coverage_pct, 0);
-    }
-
-    #[test]
-    fn the_cost_read_is_neither_local_only_nor_audited() {
-        use crate::remote::guard::{audited_command, is_local_only_command};
-        assert!(!audited_command("get_routing_costs") && !is_local_only_command("get_routing_costs"));
     }
 }

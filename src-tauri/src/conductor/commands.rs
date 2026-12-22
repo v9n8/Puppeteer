@@ -241,7 +241,6 @@ pub(crate) async fn resume_framing(
 #[allow(clippy::too_many_arguments)]
 pub async fn start_conductor(
     app: AppHandle,
-    webview: tauri::Webview,
     db: State<'_, Db>,
     registry: State<'_, RunRegistry>,
     conductor: State<'_, ConductorState>,
@@ -295,16 +294,7 @@ pub async fn start_conductor(
         }
     };
     let max_workers = defaults::initial_max_workers(db.inner(), max_workers).await;
-    // Checked before the conductor row exists: a refused start leaves nothing behind.
-    let permission_mode_override = crate::remote::permission_ceiling::gate_bridge(
-        &app,
-        &webview,
-        db.inner(),
-        crate::remote::permission_ceiling::Scope::Run(&run_id),
-        permission_mode_override.filter(|m| !m.trim().is_empty()),
-        "ipc:start_conductor",
-    )
-    .await?;
+    let permission_mode_override = permission_mode_override.filter(|m| !m.trim().is_empty());
 
     let conductor_token = launch_token(
         db.inner(),
@@ -334,7 +324,7 @@ pub async fn start_conductor(
     };
 
     // AU-43: the goal is the Conductor's first turn; stored before it can call a tool.
-    let marked = super::relay_origin::started(db.inner(), &run_id, crate::remote::guard::from_remote_bridge(&webview)).await;
+    let marked = super::relay_origin::started(db.inner(), &run_id).await;
     if let Err(e) = match marked {
         Ok(()) => start_run_inner(app, db.inner().clone(), registry.inner().clone(), payload).await,
         Err(e) => Err(e),

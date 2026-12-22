@@ -289,7 +289,7 @@ fn the_remote_replay_reads_the_layouts_log() {
 }
 
 #[test]
-fn the_remote_side_cannot_read_home_run_data() {
+fn secret_paths_deny_home_run_data() {
     let tree = TempTree::new("runs");
     let (home, prod, _) = legacy_fixture(tree.path());
     for name in [RELEASE_ROOT, DEBUG_ROOT] {

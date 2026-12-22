@@ -650,7 +650,7 @@ pub async fn read_sides(db: &Db, kind: ItemKind, conflict_id: &str) -> Result<Sy
     })
 }
 
-// ---- Commands (remote/guard.rs: all three allowed from a remote desktop) ---------------------
+// ---- Commands ---------------------------------------------------------------------------------
 
 /// Compare what is on disk with the library and update the conflict tables. Reads files only.
 #[tauri::command]

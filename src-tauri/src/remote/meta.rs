@@ -123,12 +123,10 @@ impl RunMetaStore {
 /// Desktop-side command: the composer pushes a pick the user made (engine/model/
 /// permission) here so the store stays authoritative and the controller mirrors
 /// it; it returns the run's stored picks. With nothing to change it only reads.
-/// A remote desktop's refused mode is refused whole (`permission_ceiling`).
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn set_run_meta(
     app: AppHandle,
-    webview: tauri::Webview,
     db: State<'_, crate::db::Db>,
     store: State<'_, RunMetaStore>,
     bus: State<'_, RemoteBus>,
@@ -141,10 +139,6 @@ pub async fn set_run_meta(
     // A view opening the run reads the picks other surfaces made; nothing changes.
     if engine.is_none() && model.is_none() && permission_mode.is_none() {
         return Ok(store.get(&run_id).unwrap_or_default());
-    }
-    use crate::remote::permission_ceiling as ceiling;
-    if ceiling::meta_refused(crate::remote::guard::from_remote_bridge(&webview), permission_mode.as_deref()) {
-        return Err(ceiling::refuse_meta(&app, db.inner(), &run_id, permission_mode.as_deref().unwrap_or_default()).await);
     }
     // Nothing is stored or broadcast for a selection the run could not start with.
     crate::commands::runs::session_selection::check_patch(db.inner(), &run_id, engine.as_deref(), model.as_deref()).await?;

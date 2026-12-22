@@ -9,7 +9,7 @@
 //!
 //! Nothing runs by itself: the preview lists every path, and the apply takes back the paths the
 //! user confirmed. It plans again and does only what is both confirmed and still to do, file by
-//! file, logged; the first failure stops it and what was done stays done. Both are local-only.
+//! file, logged; the first failure stops it and what was done stays done.
 
 use super::{in_puppeteer_library, open_entry, open_folder, remove_link, Folder, ItemKind, LibraryScope, FOLDERS};
 use crate::commands::agents_block;
@@ -282,7 +282,7 @@ async fn places(app: &AppHandle, db: &Db) -> Result<Vec<Place>, String> {
     Ok(out)
 }
 
-/// Local-only, read-only: what `library_materialize` would change.
+/// Read-only: what `library_materialize` would change.
 #[tauri::command]
 pub async fn library_materialize_preview(app: AppHandle, db: State<'_, Db>) -> Result<Vec<PlannedPlace>, String> {
     let places = places(&app, db.inner()).await?;
@@ -290,7 +290,7 @@ pub async fn library_materialize_preview(app: AppHandle, db: State<'_, Db>) -> R
     super::blocking(move || Ok(plan(&places, &secret))).await
 }
 
-/// Local-only: turn the confirmed links (their `entry`) into files and unwrap the confirmed
+/// Turn the confirmed links (their `entry`) into files and unwrap the confirmed
 /// `AGENTS.md` files (their `path`), as the preview listed them.
 #[tauri::command]
 pub async fn library_materialize(
@@ -410,14 +410,6 @@ mod tests {
         let outcome = apply(&fx.places, &fx.secret, &[]);
         assert!(outcome.done.is_empty() && outcome.failed.is_none());
         assert_eq!(fs::read_to_string(fx.path("proj/AGENTS.md")).unwrap(), BLOCK);
-    }
-
-    #[test]
-    fn materialize_commands_are_local_only() {
-        use crate::remote::guard::is_local_only_command;
-        for name in ["library_materialize_preview", "library_materialize"] {
-            assert!(is_local_only_command(name), "{name}");
-        }
     }
 
     #[cfg(unix)]

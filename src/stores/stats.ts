@@ -115,7 +115,7 @@ export function previewStorageCleanup(): Promise<CleanupPreview> {
   return invoke<CleanupPreview>('preview_storage_cleanup')
 }
 
-/** Local-only. Rejects with `busy` while another cleanup runs. */
+/** Rejects with `busy` while another cleanup runs. */
 export function runStorageCleanup(): Promise<CleanupOutcome> {
   return invoke<CleanupOutcome>('run_storage_cleanup')
 }
@@ -125,22 +125,22 @@ export function getStorageBreakdown(filter: StorageFilter): Promise<StorageBreak
   return invoke<StorageBreakdown>('get_storage_breakdown', { filter })
 }
 
-/** Local-only. Rejects with `busy`, `no_rows`, `unknown_row:<id>`, `not_cleanable:<id>`, `row_disabled:<id>:<why>`. */
+/** Rejects with `busy`, `no_rows`, `unknown_row:<id>`, `not_cleanable:<id>`, `row_disabled:<id>:<why>`. */
 export function cleanStorageSelection(filter: StorageFilter, rowIds: string[]): Promise<SelectionOutcome> {
   return invoke<SelectionOutcome>('clean_storage_selection', { filter, rowIds })
 }
 
-/** Local-only. One page of the Sessions tab; rejects with `page_size` or a bad filter. */
+/** One page of the Sessions tab; rejects with `page_size` or a bad filter. */
 export function listStorageSessions(filter: SessionListFilter, sort: SessionSort, page: number, pageSize: number): Promise<SessionPage> {
   return invoke<SessionPage>('list_storage_sessions', { filter, sort, page, pageSize })
 }
 
-/** Local-only. Moves sessions to the Trash; rejects with `busy`, `no_sessions` or a bad filter. */
+/** Moves sessions to the Trash; rejects with `busy`, `no_sessions` or a bad filter. */
 export function trashStorageSessions(target: SessionTarget): Promise<SessionTrashOutcome> {
   return invoke<SessionTrashOutcome>('trash_storage_sessions', { target })
 }
 
-/** Local-only. Rejects with `runs_active`, `db_busy`, `busy` or SQLite's message. */
+/** Rejects with `runs_active`, `db_busy`, `busy` or SQLite's message. */
 export function compactDatabase(): Promise<Compacted> {
   return invoke<Compacted>('compact_database')
 }

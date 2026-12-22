@@ -108,15 +108,4 @@ mod context {
         );
         assert!(rx.try_recv().is_err());
     }
-
-    #[test]
-    fn context_settings_remain_permitted_and_audited() {
-        use crate::remote::guard;
-        assert!(guard::audited_command("update_setting"));
-        assert!(!guard::is_local_only_command("update_setting"));
-        for key in ["context_limit_override", "context_warn_percent"] {
-            assert!(guard::remote_may_set_setting(key));
-        }
-        assert!(!guard::remote_may_set_setting("extra_args"));
-    }
 }

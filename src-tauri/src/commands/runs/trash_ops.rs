@@ -287,13 +287,8 @@ pub(crate) fn notify_trash_changed(app: &AppHandle) {
     }
 }
 
-/// Drop the Remote Control audit entries of deleted runs — only when the
-/// person at this machine deleted them: from a remote desktop (the bridge) the
-/// trace of what it did stays.
-pub(crate) async fn prune_run_audit(webview: &tauri::Webview, db: &sqlx::SqlitePool, run_ids: &[String]) {
-    if crate::remote::guard::from_remote_bridge(webview) {
-        return;
-    }
+/// Drop the Remote Control audit entries of deleted runs.
+pub(crate) async fn prune_run_audit(db: &sqlx::SqlitePool, run_ids: &[String]) {
     for id in run_ids {
         let _ = crate::remote::audit::delete_for_run(db, id).await;
     }
@@ -586,11 +581,10 @@ pub async fn restore_run(app: AppHandle, db: State<'_, Db>, run_id: String) -> R
 /// it (see [`delete_single_run`]). A run outside the Trash is refused, so one
 /// stray call cannot wipe a live session. Running runs are refused — cancel
 /// first. Returns the transcript paths that could not be removed, so the UI can
-/// warn about them. Local only: a remote desktop may not purge.
+/// warn about them.
 #[tauri::command]
 pub async fn purge_run(
     app: AppHandle,
-    webview: tauri::Webview,
     db: State<'_, Db>,
     registry: State<'_, RunRegistry>,
     run_id: String,
@@ -606,7 +600,7 @@ pub async fn purge_run(
         &run_id,
     )
     .await?;
-    prune_run_audit(&webview, db.inner(), &outcome.deleted_ids).await;
+    prune_run_audit(db.inner(), &outcome.deleted_ids).await;
     crate::slack_threads::emit_all_changed(&app);
     crate::item_links::emit_changed(&app, None);
     crate::commands::trash::emit_changed(&app);

@@ -2,8 +2,8 @@
 // (migration 0007, src-tauri/src/schedules). It is a PROPOSAL only: written off
 // (`enabled = 0`), marked `proposed = 1`, read-only `plan` mode, so the app
 // never fires it until the user opens it in Schedules, saves it and switches it
-// on (switching on is local-only). A scheduled run has nobody watching it, so an
-// agent never starts one (AWOG schedule-propose-tool.ts).
+// on. A scheduled run has nobody watching it, so an agent never starts one
+// (AWOG schedule-propose-tool.ts).
 //
 // Hidden while `orchestration.schedules` is off (group `schedules`,
 // lib/feature-groups.mjs). `timing` is the JSON `schedules::Timing` reads.

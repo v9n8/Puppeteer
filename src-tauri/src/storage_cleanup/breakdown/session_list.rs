@@ -1,8 +1,7 @@
 //! The Stats page's Sessions tab: sessions in History one by one, with what a
 //! purge of each would remove, filtered, sorted and cut into pages here. The
 //! size is the Sessions rows' own ([`sessions::purge_paths`]) for one run.
-//! Read only, but local-only for Remote Control (`remote::guard`): it walks
-//! every transcript store of this machine.
+//! Read only; it walks every transcript store of this machine.
 
 use super::filter::{Scope, StorageFilter};
 use super::sessions::{self, SessionRun, Sessions, Stores};
@@ -133,7 +132,7 @@ pub(super) fn kept_reason(run: &SessionRun, query: &Query, workers: &HashMap<&st
     outside.then(|| sessions::KEPT_TREE.to_string())
 }
 
-/// One page of the sessions matching `filter`. Local-only for Remote Control.
+/// One page of the sessions matching `filter`.
 #[tauri::command]
 pub async fn list_storage_sessions(
     app: AppHandle,

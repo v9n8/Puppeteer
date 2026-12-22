@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::db::Db;
 
-/// The setting row (portable, Remote: allowed + audited via `update_setting`).
+/// The setting row (portable, written through `update_setting`).
 pub const SETTING: &str = "enabled_models";
 
 /// Engines the list covers.

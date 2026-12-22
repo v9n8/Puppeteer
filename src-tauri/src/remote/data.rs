@@ -573,7 +573,7 @@ async fn toggle_set(ctx: &HandlerCtx, cmd: &CmdPayload) -> DataResult {
 
 /// The phone flips the built-in server for its project only. The app-wide
 /// switch is the `library.builtin_mcp_puppeteer` feature prop, which stays
-/// desktop-only (`set_builtin_mcp_enabled` is local-only).
+/// desktop-only (`set_builtin_mcp_enabled` is no phone action).
 async fn set_builtin_puppeteer(db: &Db, project_id: &str, enabled: bool) -> Result<(), String> {
     mcp::set_project_builtin_mcp(db, project_id, "puppeteer", enabled).await
 }

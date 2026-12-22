@@ -5,7 +5,7 @@
 //! Trash (`trash_run_tree`), Trash entries are purged (`trash::purge`), files
 //! go through `fs_safe`.
 //!
-//! Local-only for Remote Control (`remote::guard`); one cleanup at a time
+//! One cleanup at a time
 //! ([`LOCK`], shared with the auto-clean).
 
 use super::filter::{Scope, StorageFilter};
@@ -72,7 +72,7 @@ pub struct SelectionOutcome {
 }
 
 /// Clean `row_ids` within `filter`. Refused with `busy` while another cleanup
-/// runs. Local-only for Remote Control.
+/// runs.
 #[tauri::command]
 pub async fn clean_storage_selection(app: AppHandle, db: State<'_, Db>, filter: StorageFilter, row_ids: Vec<String>) -> Result<SelectionOutcome, String> {
     let ctx = context(&app, db.inner(), DEFAULT_DAYS)?;

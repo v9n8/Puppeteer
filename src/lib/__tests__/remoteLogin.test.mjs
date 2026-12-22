@@ -7,7 +7,6 @@ import {
   LOGIN_LINK_SECRET,
   loginCodeFor,
   loginSaltOf,
-  relayWsUrl,
   sameOriginRelayUrl,
   stretchPassword,
 } from '../remoteLogin.ts'
@@ -77,13 +76,4 @@ test('DEVICE_ALIAS_RE mirrors login::valid_alias', () => {
   assert.ok(!DEVICE_ALIAS_RE.test('a'.repeat(33)))
   assert.ok(!DEVICE_ALIAS_RE.test('Mac'))
   assert.ok(!DEVICE_ALIAS_RE.test('mac/mini'))
-})
-
-test('relayWsUrl keeps ws(s) URLs and maps http(s) to the /ws endpoint', () => {
-  assert.equal(relayWsUrl('wss://relay.example.com/ws'), 'wss://relay.example.com/ws')
-  assert.equal(relayWsUrl('ws://localhost:8080/ws'), 'ws://localhost:8080/ws')
-  assert.equal(relayWsUrl('https://relay.example.com'), 'wss://relay.example.com/ws')
-  assert.equal(relayWsUrl('http://localhost:8080/'), 'ws://localhost:8080/ws')
-  assert.equal(relayWsUrl(''), null)
-  assert.equal(relayWsUrl('not a url'), null)
 })

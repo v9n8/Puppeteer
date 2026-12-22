@@ -9,7 +9,6 @@
 //!   watched turn makes, after scanning the content again (`lib/skill-scan.mjs`), so
 //!   there is one write path and one scan. Then the projects that use the skill or rule
 //!   are re-linked ([`sync_skill_to_projects`], [`sync_rule_to_projects`]).
-//! - Listing is remote-callable; approve / reject are local-only (`remote/guard.rs`).
 //! - Not in settings backups: a pending change means nothing on another machine.
 
 use crate::commands::rules::sync_rule_to_projects;
@@ -248,7 +247,7 @@ pub async fn skill_proposals_list(db: State<'_, Db>) -> Result<Vec<SkillProposal
     list(db.inner()).await
 }
 
-/// Local-only: apply a pending change to the skill or rule library.
+/// Apply a pending change to the skill or rule library.
 #[tauri::command]
 pub async fn skill_proposal_approve(app: AppHandle, db: State<'_, Db>, id: String) -> Result<Approved, String> {
     use crate::runs::sidecar::{resolve_db_path, resolve_mcp_script, resolve_node_bin};
@@ -270,7 +269,7 @@ pub(crate) async fn reject(db: &Db, id: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Local-only: drop a pending change without applying it.
+/// Drop a pending change without applying it.
 #[tauri::command]
 pub async fn skill_proposal_reject(db: State<'_, Db>, id: String) -> Result<(), String> {
     reject(db.inner(), &id).await

@@ -130,7 +130,7 @@ fn reduce_line(line: &str, truncated: &mut Vec<String>) -> Option<String> {
 }
 
 /// Scan a whole log for the calls that edit files, keeping their text. Read-only,
-/// so a Remote desktop may call it, un-audited (like `get_run_tool_records`).
+/// like `get_run_tool_records`.
 #[tauri::command]
 pub async fn get_run_edit_records(db: State<'_, Db>, run_id: String) -> Result<RunEditRecords, String> {
     let row = fetch_run_log_row(db.inner(), &run_id).await?;

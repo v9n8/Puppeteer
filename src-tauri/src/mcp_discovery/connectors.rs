@@ -393,13 +393,6 @@ mod tests {
         assert!(on_for("p1").await && on_for("p2").await);
     }
 
-    #[test]
-    fn the_connector_switch_is_audited_over_remote() {
-        use crate::remote::{guard::{audited_command, refuses_invoke}, ipc::BRIDGE_LABEL};
-        assert!(audited_command("set_mcp_connector_enabled"));
-        assert!(!refuses_invoke(BRIDGE_LABEL, "set_mcp_connector_enabled"));
-    }
-
     /// The session menu lists only the run's profile's connector rows.
     #[tokio::test]
     async fn the_session_menu_shows_the_runs_profile_only() {

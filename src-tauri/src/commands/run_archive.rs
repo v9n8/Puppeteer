@@ -7,7 +7,6 @@
 //! A new message from the user (desktop or phone) unarchives the session on its
 //! own: [`unarchive_on_activity`] and the `run:unarchived` event the windows toast.
 //!
-//! Remote Control: `set_run_archived` is allowed and not audited, like a pin or a flag.
 //! Every archive change sends the paired phone fresh lists ([`notify_lists_changed`]),
 //! so its Inbox drops or brings back the session at once.
 

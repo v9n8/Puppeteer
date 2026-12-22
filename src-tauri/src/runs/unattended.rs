@@ -16,8 +16,8 @@
 //! turn would get the whole limit again. Dollar budgets are left out: on a
 //! subscription the cost is only an estimate, turns and minutes are not.
 //!
-//! Both settings are local-only for Remote Control (`remote::guard`), so a
-//! controller cannot lift the limits of the runs it starts.
+//! The phone Controller cannot set either, so it cannot lift the limits of
+//! the runs it starts.
 
 use crate::db::Db;
 use crate::runs::generation::RegistryGen;

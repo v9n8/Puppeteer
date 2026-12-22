@@ -1,5 +1,5 @@
 // Import from other AI tools (backend `src-tauri/src/import`, `library.import_external`):
-// the three local-only commands, their shapes (snake_case, as serde sends them), and
+// the three commands, their shapes (snake_case, as serde sends them), and
 // the pure state of the Import dialog — which candidates are ticked, under what name,
 // and what happens when the name is taken. Since UX-56 an import fills one of two
 // places: the Library (rules, skills, agents, commands as files in `.claude/` of

@@ -58,23 +58,3 @@ export function loginSaltOf(offer: unknown): Uint8Array | undefined | null {
 export function sameOriginRelayUrl(loc: { protocol: string; host: string }): string {
   return `${loc.protocol === 'https:' ? 'wss' : 'ws'}://${loc.host}/ws`
 }
-
-/**
- * The relay WebSocket URL for a configured relay address: a `ws(s)://` URL is
- * used as is, an `http(s)://` one becomes `ws(s)://host/ws`. `null` when unset
- * or unparsable.
- */
-export function relayWsUrl(configured: string): string | null {
-  const raw = configured.trim()
-  if (!raw) return null
-  let url: URL
-  try {
-    url = new URL(raw)
-  } catch {
-    return null
-  }
-  if (url.protocol === 'ws:' || url.protocol === 'wss:') return raw
-  if (url.protocol === 'https:') return `wss://${url.host}/ws`
-  if (url.protocol === 'http:') return `ws://${url.host}/ws`
-  return null
-}

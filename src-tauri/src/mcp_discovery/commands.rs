@@ -7,7 +7,7 @@
 //! reload button. The cache keeps rows only: a scanned export (it holds secret VALUEs) is dropped
 //! at once, and import / sync scan again.
 //!
-//! All local-only (`remote::guard`): they read this machine's tool configs.
+//! None is reachable from the phone Controller: they read this machine's tool configs.
 
 use super::claude_sources::GLOBAL_PROFILE;
 use super::probe::{self, ProbedServer, ProfileIdentity};
@@ -310,15 +310,6 @@ mod tests {
             Err("no login".into())
         };
         merge_probes([("global", &result)]).into_report()
-    }
-
-    #[test]
-    fn a_remote_desktop_cannot_run_discovery() {
-        use crate::remote::{guard::refuses_invoke, ipc::BRIDGE_LABEL};
-        for name in ["list_mcp_discovery", "reload_mcp_discovery", "import_discovered_mcp", "sync_discovered_mcp"] {
-            assert!(refuses_invoke(BRIDGE_LABEL, name), "{name}");
-            assert!(!refuses_invoke("main", name), "{name}");
-        }
     }
 
     #[test]

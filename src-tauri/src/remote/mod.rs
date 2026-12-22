@@ -24,13 +24,8 @@ pub mod bus;
 pub mod command;
 pub mod commands;
 pub mod data;
-pub mod file_proxy;
 pub mod forwarder;
-pub mod fs_bridge;
-pub mod fs_policy;
-pub mod guard;
 pub mod handler;
-pub mod ipc;
 pub mod login;
 pub mod login_flow;
 pub mod login_identity;
@@ -48,10 +43,6 @@ pub mod room_gate;
 pub mod room_session;
 pub mod run_account;
 pub mod session;
-pub mod setting_policy;
-pub mod transfer;
-pub mod upload;
-pub mod volumes;
 
 pub use bus::{RemoteBus, RemoteRunEvent};
 pub use meta::{apply_run_meta, RunMetaStore};
@@ -101,12 +92,10 @@ pub fn check_relay_url(url: &str) -> Result<(), String> {
     }
 }
 
-/// Feature switches (`crate::features`): the relay agent, its Web Push
-/// dispatcher, and what a remote desktop may do through the bridge.
+/// Feature switches (`crate::features`): the relay agent and its Web Push
+/// dispatcher.
 pub const FEATURE: &str = "remote.remote_control";
 pub const PUSH_FEATURE: &str = "remote.web_push";
-pub const DESKTOP_FEATURE: &str = "remote.remote_desktop";
-pub const TRANSFER_FEATURE: &str = "remote.file_transfer";
 
 /// How long stopping waits for the agent to leave on its own (see
 /// `RemoteState::stop_locked`).
@@ -142,8 +131,6 @@ pub struct RemoteState {
     pub subscriptions: RunSubscriptions,
     /// The run the Controller is currently viewing.
     pub focus_run_id: FocusRun,
-    /// Remote-desktop IPC routing (another Puppeteer driving this one).
-    pub ipc: ipc::IpcHub,
     /// Web Push to subscribed phones; its dispatcher runs with the agent.
     pub push: push::PushHub,
     agent: Arc<TokioMutex<Option<AgentControl>>>,
@@ -166,7 +153,6 @@ impl RemoteState {
             kick_signal: Arc::new(tokio::sync::Notify::new()),
             subscriptions: Arc::new(TokioMutex::new(HashSet::new())),
             focus_run_id: Arc::new(TokioMutex::new(None)),
-            ipc: ipc::IpcHub::default(),
             push: push::PushHub::default(),
             agent: Arc::new(TokioMutex::new(None)),
         }
@@ -260,7 +246,6 @@ impl RemoteState {
                 kick_signal: self.kick_signal.clone(),
                 subscriptions: self.subscriptions.clone(),
                 focus_run_id: self.focus_run_id.clone(),
-                ipc: self.ipc.clone(),
             };
             let config = agent::AgentConfig {
                 relay_url,
@@ -285,9 +270,8 @@ impl RemoteState {
         if let Some(mut ctrl) = slot.take() {
             let _ = ctrl.stop.send(true);
             // On its way out the agent drops its room (`agent::drop_room`:
-            // clears `authenticated`, detaches a remote desktop, ends the
-            // forwarder) and its socket writer. Aborting at once skipped all of
-            // it. Abort only an agent stuck in a command past the grace period.
+            // clears `authenticated`, ends the forwarder) and its socket
+            // writer. Aborting at once skipped all of it. Abort only an agent stuck in a command past the grace period.
             if tokio::time::timeout(STOP_GRACE, &mut ctrl.handle).await.is_err() {
                 tracing::warn!(event = "remote_agent_stop_timeout", secs = STOP_GRACE.as_secs());
                 ctrl.handle.abort();
@@ -310,7 +294,6 @@ fn wants_agent(enabled: bool, tree: &[ModuleState]) -> bool {
 
 /// `features::apply` hook: start or stop the agent, or its Web Push
 /// dispatcher, as soon as their switch changes, including through the module.
-/// The remote-desktop switches are read per command (`handler`).
 pub fn on_features_changed(app: &AppHandle, change: &Change<'_>) {
     let same = |id| features::effective(change.before, id) == features::effective(change.after, id);
     if same(FEATURE) && same(PUSH_FEATURE) {

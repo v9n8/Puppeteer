@@ -3,7 +3,6 @@
 //! menu / tray click asks for. No Tauri handles here, so every row is testable.
 
 use crate::commands::app_menu_scope::{MenuOs, MAIN_LABEL};
-use crate::remote::ipc::BRIDGE_LABEL;
 
 /// App menu Quit item. A normal item rather than the OS-provided Quit: that one
 /// sends `terminate:` straight to NSApp, which cannot be prevented, so nobody
@@ -35,11 +34,6 @@ pub enum CloseAction {
     Quit,
 }
 
-/// Background windows nobody sees; closing them never means "quit".
-pub fn is_utility_window(label: &str) -> bool {
-    label == BRIDGE_LABEL
-}
-
 /// What a close request on window `label` does. `exiting`: the quit is already
 /// confirmed (teardown in progress). `guarded`: the window answers leave checks.
 ///
@@ -55,7 +49,7 @@ pub fn close_action(
     if exiting {
         return CloseAction::Allow;
     }
-    if os != MenuOs::MacOs && source == CloseSource::Native && !is_utility_window(label) {
+    if os != MenuOs::MacOs && source == CloseSource::Native {
         return CloseAction::Quit;
     }
     if label == MAIN_LABEL {

@@ -325,7 +325,7 @@ function bindGlobalMenuActions() {
       try {
         // Same folder lib.rs points the tracing file appender at (the data
         // root's, so the backend names it).
-        const dir = await invoke<string>('remote_fs_log_dir')
+        const dir = await invoke<string>('app_log_dir')
         await openPath(dir)
       } catch (e) {
         toast.error(String(e))

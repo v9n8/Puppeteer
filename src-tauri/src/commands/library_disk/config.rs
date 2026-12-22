@@ -6,7 +6,7 @@
 //! A settings file can hold tokens (`env`, and `~/.claude/settings.json` is a credential file to
 //! [`SecretPaths`]), so only `hooks`, `disableAllHooks` and `enabledPlugins` leave it, a parse
 //! error says where
-//! and never what, and the command is local-only (remote/guard.rs). A file is read where the CLI
+//! and never what, and the phone Controller cannot reach the command. A file is read where the CLI
 //! reads it; reached through a link, it must stay in the same HOME / project and out of a
 //! credential store, as the Library's folders ([`super::folder_allowed`]).
 
@@ -338,7 +338,7 @@ fn scan_claude_config(home: &Path, claude: Option<&Path>, project: Option<&Path>
     out
 }
 
-/// Local-only: hook commands can carry tokens. `engine`: Claude Code's settings (when none) or
+/// `engine`: Claude Code's settings (when none) or
 /// Codex's config ([`codex`]).
 #[tauri::command]
 pub async fn library_config_scan(

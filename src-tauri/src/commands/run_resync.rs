@@ -7,8 +7,6 @@
 //! the full one found. A running session is refused: its live stream owns the log.
 //! The rebuild replaces the whole log, so lines only the app wrote (stderr, its own notes)
 //! go, and bookmarks / quotes placed by position may move: the UI asks first.
-//!
-//! Remote: allowed + audited.
 
 use std::path::{Path, PathBuf};
 
@@ -104,7 +102,7 @@ pub(crate) async fn resync(db: &Db, registry: &RunRegistry, run_id: &str, stores
     }
 }
 
-/// Rebuild a session's log from its engine transcript. Remote: allowed + audited.
+/// Rebuild a session's log from its engine transcript.
 #[tauri::command]
 pub async fn resync_run(
     db: State<'_, Db>,

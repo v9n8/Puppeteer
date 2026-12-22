@@ -4,8 +4,7 @@
 //! the bulk keep rule (`run_keep`): the list the frontend showed is never
 //! trusted, and "every match of the filter" is resolved here.
 //!
-//! Local-only for Remote Control (`remote::guard`); one cleanup at a time
-//! ([`LOCK`], shared with the auto-clean and the Storage tab).
+//! One cleanup at a time ([`LOCK`], shared with the auto-clean and the Storage tab).
 
 use super::clean::{tree, Member};
 use super::session_list::{kept_reason, workers, Query, SessionListFilter};

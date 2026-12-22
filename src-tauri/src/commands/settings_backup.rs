@@ -31,7 +31,6 @@ use crate::commands::projects::{check_appearance, PROJECT_COLORS, PROJECT_ICONS}
 use crate::commands::settings::is_portable_setting;
 use crate::commands::{mcp, rules, skills, vps_servers};
 use crate::db::Db;
-use crate::remote::fs_policy::RemoteFs;
 use crate::secrets::{self, GoogleClientCreds, McpSecrets};
 use crate::slack_threads::{store as slack_store, SlackThreadsState};
 use base64::engine::general_purpose::STANDARD as B64;
@@ -60,8 +59,8 @@ mod sd_backup;
 #[path = "paste_as_file_backup_tests.rs"]
 mod paste_backup_tests;
 #[cfg(test)]
-#[path = "remote_settings_import_tests.rs"]
-mod remote_settings_import_tests;
+#[path = "settings_import_tests.rs"]
+mod settings_import_tests;
 #[cfg(test)]
 #[path = "run_archive_backup_tests.rs"]
 mod run_archive_backup_tests;
@@ -1715,7 +1714,6 @@ async fn collect_groups(
 #[tauri::command]
 pub async fn export_settings_backup(
     app: AppHandle,
-    webview: tauri::Webview,
     db: State<'_, Db>,
     path: String,
     password: Option<String>,
@@ -1729,57 +1727,35 @@ pub async fn export_settings_backup(
             "The password must be at least {MIN_PASSWORD_LEN} characters"
         ));
     }
-    let (mut bundle, mut payload) = collect(&app, db.inner(), password.is_some()).await?;
-    if from_remote(&webview) {
-        payload.secret_vault = None;
-    }
+    let (mut bundle, payload) = collect(&app, db.inner(), password.is_some()).await?;
     if let Some(password) = password {
         let sealed = tokio::task::spawn_blocking(move || seal(&payload, &password))
             .await
             .map_err(|e| e.to_string())??;
         bundle.secrets = Some(sealed);
     }
-    // A remote desktop writes only where it may (never `~/.puppeteer`, app data…).
-    let policy = crate::remote::fs_policy::RemoteFs::for_caller(&webview, db.inner()).await?;
-    let path = crate::remote::fs_policy::write(policy.as_ref(), std::path::Path::new(&path))?;
     let json = serde_json::to_vec_pretty(&bundle).map_err(|e| e.to_string())?;
-    write_private_file(&path.to_string_lossy(), &json)?;
+    write_private_file(&path, &json)?;
     Ok(bundle.info())
-}
-
-/// Called by a Remote Control controller: the secret notes vault stays out of
-/// it (its sealed data would allow offline guessing of the vault password, and
-/// an import could overwrite notes).
-fn from_remote(webview: &tauri::Webview) -> bool {
-    webview.label() == crate::remote::ipc::BRIDGE_LABEL
 }
 
 // ---- Import ------------------------------------------------------------------
 
 #[tauri::command]
-pub async fn inspect_settings_backup(
-    webview: tauri::Webview,
-    db: State<'_, Db>,
-    path: String,
-) -> Result<gate::Preview, String> {
-    let policy = crate::remote::fs_policy::RemoteFs::for_caller(&webview, db.inner()).await?;
-    let path = crate::remote::fs_policy::read(policy.as_ref(), std::path::Path::new(&path))?;
-    gate::preview(&db, &path, policy).await
+pub async fn inspect_settings_backup(db: State<'_, Db>, path: String) -> Result<gate::Preview, String> {
+    gate::preview(&db, std::path::Path::new(&path)).await
 }
 
 #[tauri::command]
 pub async fn import_settings_backup(
     app: AppHandle,
-    webview: tauri::Webview,
     db: State<'_, Db>,
     path: String,
     password: Option<String>,
     create_missing_dirs: Option<bool>,
     enable_features: Option<Vec<String>>,
 ) -> Result<gate::Report, String> {
-    let policy = crate::remote::fs_policy::RemoteFs::for_caller(&webview, db.inner()).await?;
-    let path = crate::remote::fs_policy::read(policy.as_ref(), std::path::Path::new(&path))?;
-    let bundle = read_bundle(&path.to_string_lossy())?;
+    let bundle = read_bundle(&path)?;
     let password = password.filter(|p| !p.is_empty());
     let mut report = ImportReport::default();
 
@@ -1791,10 +1767,6 @@ pub async fn import_settings_backup(
                 .await
                 .map_err(|e| e.to_string())??;
             report.secrets_imported = true;
-            let mut payload = payload;
-            if from_remote(&webview) {
-                payload.secret_vault = None;
-            }
             Some(payload)
         }
         (Some(_), None) => {
@@ -1812,29 +1784,25 @@ pub async fn import_settings_backup(
         bundle,
         secret.unwrap_or_default(),
         create_missing_dirs.unwrap_or(false),
-        policy.as_ref(),
         report,
         enable_features,
     )
     .await
 }
 
-/// Merge `bundle` into this machine. `policy`: called by a Remote Control controller, so the
-/// settings it may not write are skipped ([`import_settings`]) and projects stay within its reach
-/// ([`import_project`]).
+/// Merge `bundle` into this machine.
 async fn apply_bundle(
     app: &AppHandle,
     db: &Db,
     mut bundle: Bundle,
     secret: SecretPayload,
     create_missing_dirs: bool,
-    policy: Option<&RemoteFs>,
     mut report: ImportReport,
 ) -> ImportReport {
     remap_bundle_paths(&mut bundle, crate::home::home_dir().map(|h| h.to_string_lossy().into_owned()).as_deref());
 
     let features_before = crate::features::commands::load(db).await;
-    import_settings(db, &bundle, policy.is_some(), &mut report).await;
+    import_settings(db, &bundle, &mut report).await;
 
     for entry in &bundle.skills {
         let result = import_skill(&app, db, entry).await;
@@ -1926,7 +1894,7 @@ async fn apply_bundle(
     let trashed_before = trashed_project_count(db).await;
     let mut project_ids: Vec<(usize, String)> = Vec::new();
     for (index, entry) in bundle.projects.iter().enumerate() {
-        match import_project(db, entry, create_missing_dirs, policy).await {
+        match import_project(db, entry, create_missing_dirs).await {
             Ok((outcome, id, warnings)) => {
                 report.tally("projects", outcome);
                 for warning in warnings {
@@ -2090,12 +2058,10 @@ fn record_with_sync(
     }
 }
 
-/// Write the portable settings of `bundle`. From a remote desktop, the keys it may not set
-/// (`remote::guard::remote_may_set_setting`: any key not allowlisted) are skipped with a warning.
-/// `extra_args` (passed to every run) and a `bypassPermissions` default are never imported: a
-/// backup from someone else must not widen what this machine's runs may do. Export keeps them.
-async fn import_settings(db: &Db, bundle: &Bundle, from_remote: bool, report: &mut ImportReport) {
-    let mut refused = Vec::new();
+/// Write the portable settings of `bundle`. `extra_args` (passed to every run) and a
+/// `bypassPermissions` default are never imported: a backup from someone else must not widen
+/// what this machine's runs may do. Export keeps them.
+async fn import_settings(db: &Db, bundle: &Bundle, report: &mut ImportReport) {
     let mut widening = Vec::new();
     for (key, value) in &bundle.settings {
         if !is_portable_setting(key) {
@@ -2112,12 +2078,8 @@ async fn import_settings(db: &Db, bundle: &Bundle, from_remote: bool, report: &m
             report.tally("settings", Upsert::Unchanged);
             continue;
         }
-        if key == "extra_args" || (key == "default_permission_mode" && crate::remote::permission_ceiling::import_refused(from_remote, value)) {
+        if key == "extra_args" || (key == "default_permission_mode" && crate::remote::permission_ceiling::import_refused(value)) {
             widening.push(key.as_str());
-            continue;
-        }
-        if from_remote && !crate::remote::guard::remote_may_set_setting(key) {
-            refused.push(key.as_str());
             continue;
         }
         let result = sqlx::query("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)")
@@ -2134,12 +2096,6 @@ async fn import_settings(db: &Db, bundle: &Bundle, from_remote: bool, report: &m
             })
             .map_err(|e| e.to_string());
         report.record("settings", key, result);
-    }
-    if !refused.is_empty() {
-        report.warnings.push(format!(
-            "Settings only changeable on this machine were skipped: {}",
-            refused.join(", ")
-        ));
     }
     if !widening.is_empty() {
         report.warnings.push(format!(
@@ -3159,14 +3115,10 @@ async fn id_by_label(
 /// `create_missing_dirs` is set, the project is skipped otherwise. Links (skills, rules, groups,
 /// agents / commands, MCP / VPS servers) are added, never removed; agents / commands only while
 /// their prop is on. Returns the local project id and per-link problems.
-///
-/// `policy`: called by a Remote Control controller. A project / repo root becomes writable for it
-/// ([`RemoteFs::for_caller`]), so it may only add one it already reads, and creates no folder.
 async fn import_project(
     db: &Db,
     entry: &ProjectEntry,
     create_missing_dirs: bool,
-    policy: Option<&RemoteFs>,
 ) -> Result<(Upsert, String, Vec<String>), String> {
     let err = |e: sqlx::Error| e.to_string();
     let mut warnings = Vec::new();
@@ -3183,7 +3135,7 @@ async fn import_project(
         None => entry.path.clone(),
     };
     if !Path::new(&path).is_dir() {
-        if !create_missing_dirs || policy.is_some() {
+        if !create_missing_dirs {
             if local.is_none() {
                 return Err(format!(
                     "folder {path} does not exist on this machine (turn on \"create missing project folders\")"
@@ -3193,9 +3145,6 @@ async fn import_project(
         } else {
             std::fs::create_dir_all(&path).map_err(|e| format!("could not create {path}: {e}"))?;
         }
-    }
-    if let (Some(policy), None) = (policy, &local) {
-        policy.read(Path::new(&path))?;
     }
 
     let github = id_by_label(db, "github_accounts", &entry.github_account).await?;
@@ -3336,10 +3285,6 @@ async fn import_project(
         .await
         .map_err(err)?;
         if exists.is_some() {
-            continue;
-        }
-        if let Some(Err(e)) = policy.map(|p| p.read(Path::new(&repo.path))) {
-            warnings.push(format!("repo '{}': {e}", repo.name));
             continue;
         }
         let provider = if repo.provider.is_empty() {
@@ -3575,7 +3520,7 @@ async fn import_project(
     }
 
     if let Some(defaults) = &entry.session_defaults {
-        touched |= import_session_defaults(db, &id, defaults, policy.is_some(), &mut warnings).await?;
+        touched |= import_session_defaults(db, &id, defaults, &mut warnings).await?;
     }
     touched |= import_tool_permissions(db, &id, &entry.tool_permissions, &mut warnings).await?;
     touched |= crate::commands::paste_as_file::import(db, &id, entry.paste_as_file, &mut warnings).await?;
@@ -3595,7 +3540,6 @@ async fn import_session_defaults(
     db: &Db,
     project_id: &str,
     entry: &SessionDefaultsEntry,
-    from_remote: bool,
     warnings: &mut Vec<String>,
 ) -> Result<bool, String> {
     use crate::commands::session_defaults::{self as defaults, ENGINES};
@@ -3618,7 +3562,6 @@ async fn import_session_defaults(
     let model_codex = take("Codex model", &entry.model_codex, &model("codex"));
     let permission_mode = take("permission mode", &entry.permission_mode, &|v: &str| match v {
         "bypassPermissions" => Err("it would let the project's sessions skip every permission prompt".into()),
-        v if crate::remote::permission_ceiling::import_refused(from_remote, v) => Err("a paired device may not set it".into()),
         v if crate::commands::runs::is_valid_permission_mode(v) => Ok(()),
         v => Err(format!("unknown value '{v}'")),
     });

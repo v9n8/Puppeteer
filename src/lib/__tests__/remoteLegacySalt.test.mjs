@@ -5,10 +5,9 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { LEGACY_SALT_SETTING, legacySaltSwitch } from '../remoteLegacySalt.ts'
 
-test('the setting key matches login::LEGACY_SETTING and stays local-only (remote_ prefix)', () => {
+test('the setting key matches login::LEGACY_SETTING', () => {
   const rust = readFileSync(new URL('../../../src-tauri/src/remote/login.rs', import.meta.url), 'utf8')
   assert.match(rust, new RegExp(`pub const LEGACY_SETTING: &str = "${LEGACY_SALT_SETTING}";`))
-  assert.ok(LEGACY_SALT_SETTING.startsWith('remote_'))
 })
 
 test('with a Host salt the switch shows the stored choice and can be flipped', () => {

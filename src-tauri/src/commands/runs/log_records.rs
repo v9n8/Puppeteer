@@ -375,7 +375,7 @@ pub(crate) fn match_snippet(text: &str, start: usize, end: usize) -> String {
 }
 
 /// Find `query` across the WHOLE log of a run, not just the window on screen.
-/// Read-only, like `get_run_log_page`, so a remote Controller may call it too.
+/// Read-only, like `get_run_log_page`.
 #[tauri::command]
 pub async fn search_run_log(
     db: State<'_, Db>,

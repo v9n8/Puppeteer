@@ -4,7 +4,7 @@
 //! signature per platform, and the release notes under `puppeteer_notes`) next to the
 //! packages; the endpoint is in `tauri.conf.json` (`plugins.updater`). The plugin's own JS
 //! commands are not granted to any window (`capabilities/`), so these commands are the only
-//! way in. All of them are local-only (`remote::guard`).
+//! way in. None is reachable from the phone Controller.
 //!
 //! The state lives in [`flow`], one for every window, sent on each change as [`STATE_EVENT`]:
 //!
@@ -188,10 +188,6 @@ fn updater(app: &AppHandle) -> Result<Updater, String> {
     app.updater_builder()
         .version_comparator(|current, release| is_newer(&current, &release.version))
         .timeout(CHECK_TIMEOUT)
-        // Windows: right before the installer takes over, whose `exit(0)` skips
-        // `RunEvent::Exit`. The quit question and the process cleanup already ran in the
-        // handover, before `install`.
-        .on_before_exit(crate::remote::upload::abort_all_writes)
         .build()
         .map_err(|e| e.to_string())
 }

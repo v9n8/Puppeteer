@@ -2,8 +2,8 @@
 //! (⌘⇧V): macOS fires no `paste` event for it, and `navigator.clipboard.readText`
 //! makes WKWebView ask the user to click a native "Paste" bubble first.
 //!
-//! Remote: local-only. A controller must never read this machine's clipboard (the
-//! secret vault copies secrets to it); the frontend calls it with `localInvoke`.
+//! Not exposed to the phone Controller: it must never read this machine's clipboard
+//! (the secret vault copies secrets to it).
 
 /// The clipboard's plain text, or `None` when it holds none.
 #[tauri::command]

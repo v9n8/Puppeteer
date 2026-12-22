@@ -88,7 +88,7 @@ impl Scope {
 
 /// Find `query` (a literal substring, case-insensitive) in every indexed run,
 /// most recently active runs first. `scope` is `live` (default) or `trash`.
-/// Read-only, like `list_runs`, so a remote Controller may call it too.
+/// Read-only, like `list_runs`.
 #[tauri::command]
 pub async fn search_sessions(
     db: State<'_, Db>,

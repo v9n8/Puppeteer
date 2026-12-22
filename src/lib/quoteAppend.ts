@@ -7,9 +7,7 @@
 // open (it shows that run's composer), else the main window. Every window
 // listens (installQuoteAppend, from main.ts); only the named one writes.
 //
-// FE-only: the event goes through `plugin:event|emit`, which the remote bridge
-// refuses (src-tauri/src/remote/handler.rs `ipc_refuses`), so a controller can't
-// post one here.
+// FE-only: the event goes through `plugin:event|emit`.
 import { WebviewWindow, getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { emit, listen } from '@tauri-apps/api/event'
 import { fileQuote, type QuoteSource } from '@/lib/quote'

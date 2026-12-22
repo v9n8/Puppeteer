@@ -37,8 +37,8 @@ test('a tagged answer for another request than the one shown does not count', ()
 
 test('capture calls the local command with the window label', async () => {
   const calls = []
-  await captureFocus(async (cmd, args) => void calls.push([cmd, args]), 'remote-permission-abc')
-  assert.deepEqual(calls, [['permission_focus_capture', { label: 'remote-permission-abc' }]])
+  await captureFocus(async (cmd, args) => void calls.push([cmd, args]), 'permission-abc')
+  assert.deepEqual(calls, [['permission_focus_capture', { label: 'permission-abc' }]])
 })
 
 test(

@@ -9,10 +9,7 @@
 //! ([`DEFAULT_FLAGS`]) are rows too, with their key as id and `builtin_key`,
 //! put back by [`restore_defaults`] when deleted.
 //!
-//! Remote Control: `list_session_flags` is allowed; the commands that change a
-//! flag's definition are allowed and audited; `set_run_flag` is allowed and not
-//! audited, like `set_run_pinned`: it labels a session and changes nothing that
-//! runs, and dragging a board card calls it often.
+//! None of these commands is exposed to the phone Controller.
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
@@ -20,8 +17,7 @@ use tauri::{AppHandle, Emitter, State};
 use crate::commands::projects::{check_appearance, PROJECT_COLORS};
 use crate::db::Db;
 
-/// A flag definition changed: every window (pop-outs, a remote-desktop window
-/// through the bridge) reloads the scope. The payload's `project_id` is `None`
+/// A flag definition changed: every window (pop-outs too) reloads the scope. The payload's `project_id` is `None`
 /// for the shared flags (which every project lists too).
 pub const CHANGED_EVENT: &str = "session-flags:changed";
 

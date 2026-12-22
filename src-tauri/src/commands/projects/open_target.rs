@@ -1,6 +1,6 @@
 //! What "Open in folder" / "Open in terminal" accept. `open` / `explorer` / `xdg-open` run what
 //! they are given like a double-click, so a file (`x.command`) or an app bundle (`x.app`, which
-//! is a directory) would be executed. A remote desktop can upload either into a project folder.
+//! is a directory) would be executed. An agent can write either into a project folder.
 
 use std::path::Path;
 

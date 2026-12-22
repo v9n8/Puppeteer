@@ -35,6 +35,7 @@ pub mod library_disk;
 pub mod library_feature_sync;
 pub mod library_items;
 pub(crate) mod link_fallback;
+pub mod local_paths;
 pub mod lists_sync;
 pub(crate) mod log_carry;
 pub mod mcp;

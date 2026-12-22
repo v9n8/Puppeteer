@@ -31,8 +31,7 @@ use crate::db::Db;
 use crate::runs::pricing::CacheWrites;
 use crate::runs::RunRegistry;
 
-/// "true" | "false" (default). Remote Control may not set it (`remote::guard`):
-/// it starts turns nobody asked for.
+/// "true" | "false" (default). It starts turns nobody asked for.
 pub const SETTING: &str = "claude_precompact_before_expiry";
 /// Smallest context (tokens) worth compacting. Twin of `CACHE_CHIP_MIN_CONTEXT`
 /// in `src/lib/cacheExpiry.ts`: change both together.

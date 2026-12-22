@@ -1,6 +1,6 @@
 //! After a backup import, tell every window what changed, once per area, with the events the
-//! windows already listen to. Emitted from the backend so the other windows (and a Remote
-//! Control import) refresh too, not only the one that imported.
+//! windows already listen to. Emitted from the backend so the other windows refresh too, not
+//! only the one that imported.
 
 use super::super::ImportReport;
 use crate::commands::accounts_sync::{self, AccountKind};
@@ -185,6 +185,22 @@ mod tests {
         ]
         .into();
         assert_eq!(changed_keys(&settings, &before, &after), ["b", "c"]);
+    }
+
+    #[test]
+    fn the_events_match_what_the_windows_listen_for() {
+        // The windows listen in TS; a renamed event or payload field there would silently stop the refresh.
+        let settings = include_str!("../../../../src/lib/settingsSync.ts");
+        assert!(settings.contains(&format!("SETTINGS_CHANGED = '{SETTINGS_CHANGED}'")), "settings event name");
+        assert!(settings.contains("keys: string[]"), "settings payload field");
+        let appearance = include_str!("../../../../src/lib/appearanceSync.ts");
+        assert!(appearance.contains(&format!("APPEARANCE_CHANGED = '{APPEARANCE_CHANGED}'")), "appearance event name");
+        let look = Appearance { theme: Some("dark".into()), color_theme: Some("rose".into()), language: Some("vi".into()) };
+        let serde_json::Value::Object(fields) = serde_json::to_value(look).unwrap() else { panic!("not an object") };
+        assert_eq!(fields.len(), 3);
+        for field in fields.keys() {
+            assert!(appearance.contains(&format!("{field}?: string")), "appearance payload field {field}");
+        }
     }
 
     #[test]

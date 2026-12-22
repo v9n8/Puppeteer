@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capability for the main window and pop-out (file viewer + permission + note capture + Notes (label secret-notes) + Slack threads + PR inbox + calendar + settings + stats) windows, the remote-desktop file transfer window, and their remote-desktop counterparts (remote-desktop + remote-<label>). Never the hidden remote-bridge webview: it has its own capability (remote-bridge.json)",
+  "description": "Capability for the main window and pop-out (file viewer + permission + note capture + Notes (label secret-notes) + Slack threads + PR inbox + calendar + settings + stats) windows",
   "windows": [
     "main",
     "fileviewer-*",
@@ -13,19 +13,7 @@
     "pr-inbox",
     "calendar",
     "settings",
-    "stats",
-    "remote-desktop",
-    "remote-fileviewer-*",
-    "remote-permission-*",
-    "remote-item-create",
-    "remote-secret-notes",
-    "remote-session-*",
-    "remote-slack-threads",
-    "remote-pr-inbox",
-    "remote-calendar",
-    "remote-settings",
-    "remote-stats",
-    "remote-file-transfer"
+    "stats"
   ],
   "permissions": [
     "core:default",

@@ -4,8 +4,8 @@
 //! only orphans that nothing owns are deleted directly, and always through
 //! `fs_safe`.
 //!
-//! N and the last cleanup's record are per machine: local-only for Remote
-//! Control (`remote::guard`) and left out of a settings backup.
+//! N and the last cleanup's record are per machine: left out of a settings
+//! backup.
 
 pub(crate) mod accounts;
 pub mod archive_auto;
@@ -443,14 +443,6 @@ pub(crate) mod tests {
         db.close().await;
         assert!(days(&db).await.is_err());
         let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn a_remote_controller_cannot_set_the_cleanup_keys() {
-        assert!(!crate::remote::guard::remote_may_set_setting(DAYS_SETTING));
-        assert!(!crate::remote::guard::remote_may_set_setting(LAST_SETTING));
-        let (module, prop) = crate::features::entry(FEATURE).unwrap();
-        assert!(!crate::remote::guard::remote_may_set_setting(&prop.unwrap().key(module)));
     }
 
     #[test]

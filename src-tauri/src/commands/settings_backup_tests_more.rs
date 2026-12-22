@@ -52,7 +52,7 @@ async fn project_skill_engines_survive_a_backup_and_old_backups_use_the_target()
         "skills": [{ "name": "lint", "manual": true }, { "name": "review", "manual": false }],
     }))
     .unwrap();
-    let (_, id, warnings) = import_project(&source, &old, true, None).await.unwrap();
+    let (_, id, warnings) = import_project(&source, &old, true).await.unwrap();
     assert!(warnings.is_empty(), "{warnings:?}");
     assert_eq!(
         skill_engines(&source, &id).await,
@@ -73,7 +73,7 @@ async fn project_skill_engines_survive_a_backup_and_old_backups_use_the_target()
 
     let target = test_db().await;
     add_library_skills(&target, &root.join("lib-b"), &library).await;
-    let (_, id, warnings) = import_project(&target, entry, true, None).await.unwrap();
+    let (_, id, warnings) = import_project(&target, entry, true).await.unwrap();
     assert!(warnings.is_empty(), "{warnings:?}");
     let expected = [("lint".to_string(), 0, 1), ("review".to_string(), 1, 0)];
     assert_eq!(skill_engines(&target, &id).await, expected);
@@ -82,7 +82,7 @@ async fn project_skill_engines_survive_a_backup_and_old_backups_use_the_target()
     // Imported again over engines changed locally: the backup's come back.
     let both = SkillEngines { claude: true, codex: true };
     apply_skill_with_engines(&target, &id, "id-review", false, Some(both)).await.unwrap();
-    import_project(&target, entry, false, None).await.unwrap();
+    import_project(&target, entry, false).await.unwrap();
     assert_eq!(skill_engines(&target, &id).await, expected);
     let _ = std::fs::remove_dir_all(&root);
 }
@@ -143,7 +143,7 @@ fn feature_switches_are_portable_but_not_the_seed_flag() {
     }
 }
 
-/// The command palette layout (`palette.*`) travels, also into a remote desktop's import.
+/// The command palette layout (`palette.*`) travels in a backup.
 #[tokio::test]
 async fn palette_keys_travel_in_a_backup() {
     use crate::commands::settings::set_setting;
@@ -161,7 +161,7 @@ async fn palette_keys_travel_in_a_backup() {
 
     let target = test_db().await;
     let mut report = ImportReport::default();
-    import_settings(&target, &settings_bundle(exported), true, &mut report).await;
+    import_settings(&target, &settings_bundle(exported), &mut report).await;
     assert!(report.warnings.is_empty(), "{:?}", report.warnings);
     assert_eq!(setting(&target, "palette.config").await.as_deref(), Some(config));
 }
@@ -184,15 +184,14 @@ async fn keymap_keys_travel_in_a_backup() {
 
     let target = test_db().await;
     let mut report = ImportReport::default();
-    import_settings(&target, &settings_bundle(exported), true, &mut report).await;
+    import_settings(&target, &settings_bundle(exported), &mut report).await;
     assert!(report.warnings.is_empty(), "{:?}", report.warnings);
     assert_eq!(setting(&target, "keymap.config").await.as_deref(), Some(config));
 }
 
-/// The desktop notification switches travel in a backup, but a remote desktop's import
-/// leaves this machine's own alone (the bridge may not write them either).
+/// The desktop notification switches travel in a backup.
 #[tokio::test]
-async fn desktop_notify_travels_but_not_into_a_remote_import() {
+async fn desktop_notify_travels_in_a_backup() {
     use crate::commands::settings::set_setting;
     assert!(is_portable_setting("desktop_notify"));
 
@@ -204,18 +203,9 @@ async fn desktop_notify_travels_but_not_into_a_remote_import() {
 
     let target = test_db().await;
     let mut report = ImportReport::default();
-    import_settings(&target, &settings_bundle(exported.clone()), false, &mut report).await;
+    import_settings(&target, &settings_bundle(exported), &mut report).await;
     assert!(report.warnings.is_empty(), "{:?}", report.warnings);
     assert_eq!(setting(&target, "desktop_notify").await.as_deref(), Some(config));
-
-    let remote = test_db().await;
-    let mut report = ImportReport::default();
-    import_settings(&remote, &settings_bundle(exported), true, &mut report).await;
-    assert_eq!(setting(&remote, "desktop_notify").await, None);
-    assert_eq!(
-        report.warnings,
-        ["Settings only changeable on this machine were skipped: desktop_notify"]
-    );
 }
 
 #[tokio::test]
@@ -239,72 +229,13 @@ async fn feature_switches_round_trip_through_a_backup() {
 
     let target = test_db().await;
     let mut report = ImportReport::default();
-    import_settings(&target, &settings_bundle(exported.clone()), false, &mut report).await;
+    import_settings(&target, &settings_bundle(exported.clone()), &mut report).await;
     assert!(report.warnings.is_empty(), "{:?}", report.warnings);
     for (key, value) in &exported {
         assert_eq!(setting(&target, key).await.as_ref(), Some(value), "{key}");
     }
     assert_eq!(setting(&target, SEEDED_KEY).await, None);
     assert_eq!(load(&target).await.unwrap(), load(&db).await.unwrap());
-}
-
-#[tokio::test]
-async fn an_import_from_a_remote_desktop_keeps_every_feature_switch() {
-    use crate::commands::settings::set_setting;
-    use crate::features::{commands::load, seed::SEEDED_KEY};
-    let db = test_db().await;
-    for (key, value) in [
-        ("feature.remote", "false"),
-        ("inbox_api_enabled", "false"),
-        ("mcp_builtin_google_enabled", "true"),
-        (SEEDED_KEY, "1"),
-    ] {
-        set_setting(&db, key, value).await.unwrap();
-    }
-    let features = load(&db).await.unwrap();
-    let bundle = settings_bundle(
-        [
-            ("feature.remote", "true"),
-            ("feature.integrations.google", "true"),
-            ("inbox_api_enabled", "true"),
-            ("mcp_builtin_puppeteer_enabled", "false"),
-            ("mcp_builtin_google_enabled", "false"),
-            ("animated_background", "true"),
-            (SEEDED_KEY, "0"),
-            ("theme", "light"),
-        ]
-        .into_iter()
-        .map(|(k, v)| (k.to_string(), v.to_string()))
-        .collect(),
-    );
-
-    let mut report = ImportReport::default();
-    import_settings(&db, &bundle, true, &mut report).await;
-    assert_eq!(load(&db).await.unwrap(), features);
-    assert_eq!(setting(&db, "mcp_builtin_google_enabled").await.as_deref(), Some("true"));
-    assert_eq!(setting(&db, "mcp_builtin_puppeteer_enabled").await, None);
-    assert_eq!(setting(&db, SEEDED_KEY).await.as_deref(), Some("1"));
-    // Other settings still go through.
-    assert_eq!(setting(&db, "theme").await.as_deref(), Some("light"));
-    // A key an older backup carries and the app dropped (`animated_background`)
-    // is skipped without a word.
-    assert_eq!(setting(&db, "animated_background").await, None);
-    // One warning naming the switches that would have changed.
-    assert_eq!(
-        report.warnings,
-        ["Settings only changeable on this machine were skipped: feature.integrations.google, \
-          feature.remote, inbox_api_enabled, mcp_builtin_google_enabled, mcp_builtin_puppeteer_enabled"]
-    );
-    let counts = &report.counts["settings"];
-    assert_eq!((counts.created, counts.updated, counts.unchanged), (0, 1, 0));
-
-    // The same file imported locally writes them.
-    let mut report = ImportReport::default();
-    import_settings(&db, &bundle, false, &mut report).await;
-    assert!(report.warnings.is_empty(), "{:?}", report.warnings);
-    assert_eq!(setting(&db, "feature.remote").await.as_deref(), Some("true"));
-    assert_eq!(setting(&db, "inbox_api_enabled").await.as_deref(), Some("true"));
-    assert_eq!(setting(&db, SEEDED_KEY).await.as_deref(), Some("1"));
 }
 
 /// An agent `reviewer` and a command `deploy` in the library at `lib`, both applied to a new
@@ -368,7 +299,7 @@ async fn agents_and_commands_round_trip_with_their_project_links() {
     let report = import_library(&target, &lib_b, &bundle).await;
     assert!(report.warnings.is_empty(), "{:?}", report.warnings);
     assert_eq!((tally_of(&report, "agents"), tally_of(&report, "commands")), ((1, 0, 0), (1, 0, 0)));
-    let (_, id, warnings) = import_project(&target, &bundle.projects[0], true, None).await.unwrap();
+    let (_, id, warnings) = import_project(&target, &bundle.projects[0], true).await.unwrap();
     assert!(warnings.is_empty(), "{warnings:?}");
     for (folder, name) in [("agents", "reviewer"), ("commands", "deploy")] {
         let source = lib_b.join(folder).join(format!("{name}.md"));
@@ -379,7 +310,7 @@ async fn agents_and_commands_round_trip_with_their_project_links() {
     // Imported again: nothing changes.
     let report = import_library(&target, &lib_b, &bundle).await;
     assert_eq!(tally_of(&report, "agents"), (0, 0, 1));
-    let (outcome, _, _) = import_project(&target, &bundle.projects[0], false, None).await.unwrap();
+    let (outcome, _, _) = import_project(&target, &bundle.projects[0], false).await.unwrap();
     assert_eq!(outcome, Upsert::Unchanged);
 
     // Edited here: the backup's version wins (the edit is moved to the legacy backups).
@@ -417,7 +348,7 @@ async fn a_backup_without_agents_or_commands_still_imports() {
     let db = test_db().await;
     let report = import_library(&db, &root.join("lib"), &bundle).await;
     assert!(report.counts.is_empty() && report.warnings.is_empty());
-    let (outcome, id, warnings) = import_project(&db, &bundle.projects[0], true, None).await.unwrap();
+    let (outcome, id, warnings) = import_project(&db, &bundle.projects[0], true).await.unwrap();
     assert_eq!(outcome, Upsert::Created);
     assert!(warnings.is_empty(), "{warnings:?}");
     assert!(library_items::applied_names(&db, LibraryKind::Agent, &id).await.unwrap().is_empty());
@@ -444,7 +375,7 @@ async fn agents_are_saved_but_not_applied_while_their_prop_is_off() {
         library_items::list_items(&target, LibraryKind::Agent).await.unwrap().into_iter().map(|i| i.name).collect();
     assert_eq!(names, ["reviewer"]);
 
-    let (_, id, warnings) = import_project(&target, &bundle.projects[0], true, None).await.unwrap();
+    let (_, id, warnings) = import_project(&target, &bundle.projects[0], true).await.unwrap();
     assert_eq!(warnings, ["agents: 1 not applied, library.agents is off"]);
     assert!(library_items::applied_names(&target, LibraryKind::Agent, &id).await.unwrap().is_empty());
     assert!(std::fs::symlink_metadata(shop_b.join(".claude/agents/reviewer.md")).is_err());
@@ -477,7 +408,7 @@ async fn project_groups_are_not_enabled_while_groups_are_off() {
     // The library still takes the group.
     assert_eq!(import_group(&db, GroupKind::Skill, &bundle.skill_groups[0]).await.unwrap(), Upsert::Created);
 
-    let (_, id, warnings) = import_project(&db, &bundle.projects[0], true, None).await.unwrap();
+    let (_, id, warnings) = import_project(&db, &bundle.projects[0], true).await.unwrap();
     assert_eq!(warnings, ["skill_groups: 1 not enabled, library.groups is off"]);
     let enabled = || {
         sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM project_skill_groups WHERE project_id = ?")
@@ -488,7 +419,7 @@ async fn project_groups_are_not_enabled_while_groups_are_off() {
 
     // Back on: the same import enables it.
     crate::commands::settings::set_setting(&db, "feature.library.groups", "true").await.unwrap();
-    let (_, _, warnings) = import_project(&db, &bundle.projects[0], false, None).await.unwrap();
+    let (_, _, warnings) = import_project(&db, &bundle.projects[0], false).await.unwrap();
     assert!(warnings.is_empty(), "{warnings:?}");
     assert_eq!(enabled().await.unwrap(), 1);
     let _ = std::fs::remove_dir_all(&root);
@@ -632,7 +563,7 @@ async fn an_old_backup_with_saved_prompts_imports_without_it() {
             .collect(),
     );
     let mut report = ImportReport::default();
-    import_settings(&db, &bundle, false, &mut report).await;
+    import_settings(&db, &bundle, &mut report).await;
     assert!(report.warnings.is_empty(), "{:?}", report.warnings);
     assert_eq!(setting(&db, "theme").await.as_deref(), Some("dark"));
     assert_eq!(setting(&db, key).await.as_deref(), Some(r#"[{"id":"a","title":"Mine","body":"Keep"}]"#));
@@ -656,7 +587,7 @@ async fn extra_args_and_bypass_permissions_are_not_imported() {
         .collect(),
     );
     let mut report = ImportReport::default();
-    import_settings(&db, &bundle, false, &mut report).await;
+    import_settings(&db, &bundle, &mut report).await;
     assert_eq!(setting(&db, "extra_args").await.as_deref(), Some(""), "the seeded value stays");
     assert_eq!(setting(&db, "default_permission_mode").await, None);
     assert_eq!(setting(&db, "theme").await.as_deref(), Some("dark"));
@@ -668,37 +599,26 @@ async fn extra_args_and_bypass_permissions_are_not_imported() {
     // Another permission mode still travels.
     let bundle = settings_bundle([("default_permission_mode".to_string(), "acceptEdits".to_string())].into());
     let mut report = ImportReport::default();
-    import_settings(&db, &bundle, false, &mut report).await;
+    import_settings(&db, &bundle, &mut report).await;
     assert!(report.warnings.is_empty(), "{:?}", report.warnings);
     assert_eq!(setting(&db, "default_permission_mode").await.as_deref(), Some("acceptEdits"));
 }
 
-/// From a paired device no default mode it may not launch with comes in either
-/// (`remote::permission_ceiling`); the same backup imported here still applies it.
+/// The phone's launch ceiling (`remote::permission_ceiling`) is not an import rule: a
+/// backup brings a default mode the phone may not launch with, only `bypassPermissions` stays out.
 #[tokio::test]
-async fn a_remote_import_leaves_out_a_refused_default_mode() {
+async fn an_import_applies_a_default_mode_the_phone_may_not_launch_with() {
     let db = test_db().await;
     let bundle = |mode: &str| settings_bundle([("default_permission_mode".to_string(), mode.to_string())].into());
     let mut report = ImportReport::default();
-    import_settings(&db, &bundle("dontAsk"), true, &mut report).await;
-    assert_eq!(setting(&db, "default_permission_mode").await, None);
-    assert_eq!(report.warnings, ["Settings that let a run do more were skipped: default_permission_mode"]);
-    // An allowed mode still travels from a paired device.
-    let mut report = ImportReport::default();
-    import_settings(&db, &bundle("plan"), true, &mut report).await;
-    assert!(report.warnings.is_empty(), "{:?}", report.warnings);
-    assert_eq!(setting(&db, "default_permission_mode").await.as_deref(), Some("plan"));
-    // Imported at this machine, Don't ask applies.
-    let mut report = ImportReport::default();
-    import_settings(&db, &bundle("dontAsk"), false, &mut report).await;
+    import_settings(&db, &bundle("dontAsk"), &mut report).await;
     assert!(report.warnings.is_empty(), "{:?}", report.warnings);
     assert_eq!(setting(&db, "default_permission_mode").await.as_deref(), Some("dontAsk"));
 }
 
-/// A project's default mode from a backup: the same rule, and `import_project` says
-/// whether the caller is a paired device.
+/// A project's default mode from a backup: the same rule.
 #[tokio::test]
-async fn a_remote_import_leaves_out_a_refused_project_default_mode() {
+async fn an_import_applies_a_project_default_mode_the_phone_may_not_launch_with() {
     use crate::commands::session_defaults::load;
     let db = test_db().await;
     sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'shop', '/tmp/puppeteer-backup-ceiling', 'c')")
@@ -707,17 +627,9 @@ async fn a_remote_import_leaves_out_a_refused_project_default_mode() {
         .unwrap();
     let entry = |mode: &str| SessionDefaultsEntry { permission_mode: Some(mode.to_string()), ..Default::default() };
     let mut warnings = Vec::new();
-    assert!(!import_session_defaults(&db, "p1", &entry("dontAsk"), true, &mut warnings).await.unwrap());
-    assert_eq!(warnings, ["default permission mode left out: a paired device may not set it"]);
-    assert_eq!(load(&db, "p1").await.permission_mode, None);
-    let mut warnings = Vec::new();
-    assert!(import_session_defaults(&db, "p1", &entry("plan"), true, &mut warnings).await.unwrap());
-    assert!(warnings.is_empty(), "{warnings:?}");
-    assert!(import_session_defaults(&db, "p1", &entry("dontAsk"), false, &mut warnings).await.unwrap());
+    assert!(import_session_defaults(&db, "p1", &entry("dontAsk"), &mut warnings).await.unwrap());
     assert!(warnings.is_empty(), "{warnings:?}");
     assert_eq!(load(&db, "p1").await.permission_mode.as_deref(), Some("dontAsk"));
-    let src = include_str!("settings_backup.rs");
-    assert!(src.contains("import_session_defaults(db, &id, defaults, policy.is_some(), &mut warnings)"));
 }
 
 /// An agent's proposal waiting for review (`mcp_proposed`) stays out of a backup, with
@@ -744,10 +656,10 @@ async fn unreviewed_mcp_proposals_and_their_assignments_stay_out_of_a_backup() {
     assert!(!json.contains("r1") && !json.contains("Add fs") && !json.contains("t2"), "{json}");
 }
 
-/// TR-06: "continue when the quota resets" travels like the quota stop switch, and
-/// not into a remote import; the run's arm itself (`limit_resume_at`) never does.
+/// TR-06: "continue when the quota resets" travels like the quota stop switch; the
+/// run's arm itself (`limit_resume_at`) never does.
 #[tokio::test]
-async fn quota_auto_resume_travels_but_not_into_a_remote_import() {
+async fn quota_auto_resume_travels_in_a_backup() {
     use crate::commands::settings::set_setting;
     let key = crate::runs::limit_resume::SETTING;
     let db = test_db().await;
@@ -758,19 +670,13 @@ async fn quota_auto_resume_travels_but_not_into_a_remote_import() {
 
     let target = test_db().await;
     let mut report = ImportReport::default();
-    import_settings(&target, &settings_bundle(exported.clone()), false, &mut report).await;
+    import_settings(&target, &settings_bundle(exported), &mut report).await;
     assert_eq!(setting(&target, key).await.as_deref(), Some("true"));
-
-    let remote = test_db().await;
-    let mut report = ImportReport::default();
-    import_settings(&remote, &settings_bundle(exported), true, &mut report).await;
-    assert_eq!(setting(&remote, key).await, None);
 }
 
-/// TR-16: "compact before the cache expires" travels with a backup and not
-/// into a remote import, like the other switches that start turns unasked.
+/// TR-16: "compact before the cache expires" travels with a backup.
 #[tokio::test]
-async fn precompact_setting_travels_but_not_into_a_remote_import() {
+async fn precompact_setting_travels_in_a_backup() {
     use crate::commands::settings::{is_portable_setting, set_setting};
     let key = crate::runs::precompact::SETTING;
     assert!(is_portable_setting(key));
@@ -781,11 +687,6 @@ async fn precompact_setting_travels_but_not_into_a_remote_import() {
 
     let target = test_db().await;
     let mut report = ImportReport::default();
-    import_settings(&target, &settings_bundle(exported.clone()), false, &mut report).await;
+    import_settings(&target, &settings_bundle(exported), &mut report).await;
     assert_eq!(setting(&target, key).await.as_deref(), Some("true"));
-
-    let remote = test_db().await;
-    let mut report = ImportReport::default();
-    import_settings(&remote, &settings_bundle(exported), true, &mut report).await;
-    assert_eq!(setting(&remote, key).await, None);
 }

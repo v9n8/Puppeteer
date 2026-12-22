@@ -3,9 +3,9 @@
 // Library › Skills / Library › Rules until the user approves or rejects them. Pure helpers
 // of components/library/SkillProposals.vue.
 
-/** Remote-callable: the pending changes, oldest first. */
+/** The pending changes, oldest first. */
 export const CMD_SKILL_PROPOSALS_LIST = 'skill_proposals_list'
-/** Both local-only (remote/guard.rs). */
+/** Approve / reject one. */
 export const CMD_SKILL_PROPOSAL_APPROVE = 'skill_proposal_approve'
 export const CMD_SKILL_PROPOSAL_REJECT = 'skill_proposal_reject'
 

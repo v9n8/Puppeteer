@@ -383,28 +383,6 @@ fn only_the_active_roots_logs_slack_files_and_pastes_are_readable() {
     }
 }
 
-#[test]
-fn a_remote_desktop_writes_under_no_puppeteer_root() {
-    use crate::remote::fs_policy::{read_only_data_dirs, RemoteFs, Roots};
-    let fx = RootsFixture::new();
-    for root in fx.layouts() {
-        let policy = SecretPaths::with_data_root(Some(&fx.home), &root);
-        let roots = Roots { writable: vec![fx.home.clone()], read_only: read_only_data_dirs(&root), ..Roots::default() };
-        let fs = RemoteFs::new(roots, Some(&fx.home), policy);
-        let case = format!("{:?} {}", root.layout(), root.root().display());
-        assert!(fs.write(&fx.home.join("proj/new.txt")).is_ok(), "{case}: HOME stays writable");
-        for store in fx.all() {
-            for rel in ["x", "new.txt", "data.db"].into_iter().chain(READABLE_PARTS) {
-                let path = store.join(rel);
-                assert!(fs.write(&path).is_err(), "{case}: {}", path.display());
-            }
-        }
-        for rel in READABLE_PARTS {
-            assert!(fs.read(&root.root().join(rel)).is_ok(), "{case}: {rel}");
-        }
-    }
-}
-
 /// The projects store (JS) refuses a project inside a credential store: its list is a copy of
 /// the Rust one (a store added here must be added there) and holds both home roots.
 #[test]

@@ -1,9 +1,5 @@
-//! Tauri commands of the Schedules screen, behind [`FEATURE`].
-//!
-//! Remote (`remote/guard.rs`): a remote desktop may list, save and delete
-//! schedules (save and delete are audited), but switching one on is
-//! local-only and its saves switch the schedule off: a schedule runs while
-//! nobody is at this machine, so only the person at it starts one.
+//! Tauri commands of the Schedules screen, behind [`FEATURE`]. None is
+//! reachable from the phone Controller.
 
 use super::{Schedule, ScheduleInput, CHANGED_EVENT, FEATURE};
 use crate::db::Db;
@@ -21,15 +17,9 @@ pub async fn list_schedules(db: State<'_, Db>) -> Result<Vec<Schedule>, String> 
 }
 
 #[tauri::command]
-pub async fn save_schedule(
-    app: AppHandle,
-    webview: tauri::Webview,
-    db: State<'_, Db>,
-    input: ScheduleInput,
-) -> Result<Schedule, String> {
+pub async fn save_schedule(app: AppHandle, db: State<'_, Db>, input: ScheduleInput) -> Result<Schedule, String> {
     crate::features::require(db.inner(), FEATURE).await?;
-    let from_remote = crate::remote::guard::from_remote_bridge(&webview);
-    let saved = super::save(db.inner(), input, from_remote, &Local::now()).await?;
+    let saved = super::save(db.inner(), input, &Local::now()).await?;
     changed(&app);
     Ok(saved)
 }
@@ -55,7 +45,7 @@ pub async fn set_schedule_enabled(
     Ok(saved)
 }
 
-/// Local-only (`remote/guard.rs`): it starts an unattended session on this machine.
+/// Starts an unattended session on this machine.
 #[tauri::command]
 pub async fn run_schedule_now(
     app: AppHandle,

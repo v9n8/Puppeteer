@@ -31,24 +31,19 @@
           "data:",
           "asset:",
           "http://asset.localhost",
-          "rdfile:",
-          "http://rdfile.localhost",
           "https://avatars.githubusercontent.com",
           "https://drive-thirdparty.googleusercontent.com"
         ],
-        "media-src": ["'self'", "asset:", "http://asset.localhost", "rdfile:", "http://rdfile.localhost"],
+        "media-src": ["'self'", "asset:", "http://asset.localhost"],
         "font-src": ["'self'", "data:"],
         "connect-src": [
           "'self'",
           "ipc:",
           "http://ipc.localhost",
           "asset:",
-          "http://asset.localhost",
-          "rdfile:",
-          "http://rdfile.localhost",
-          "wss:"
+          "http://asset.localhost"
         ],
-        "frame-src": ["asset:", "http://asset.localhost", "rdfile:", "http://rdfile.localhost"],
+        "frame-src": ["asset:", "http://asset.localhost"],
         "worker-src": ["'self'"],
         "object-src": ["'none'"],
         "base-uri": ["'self'"],

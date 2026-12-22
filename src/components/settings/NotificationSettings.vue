@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Settings → AI › Sessions › Notifications: the desktop OS notification
 // switches, one per kind plus the sound, all kept in the `desktop_notify` JSON
-// setting (lib/desktopNotify.ts). Local-only with Remote Control.
+// setting (lib/desktopNotify.ts).
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ToggleSwitch } from '@/components/ui'

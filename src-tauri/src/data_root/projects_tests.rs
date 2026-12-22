@@ -383,7 +383,7 @@ fn the_fetched_files_row_names_the_layouts_folder() {
 }
 
 #[test]
-fn the_remote_side_reads_no_project_data_in_home() {
+fn secret_paths_deny_project_data_in_home() {
     let tree = TempTree::new("projects");
     let (user_home, legacy_app_data, _) = legacy_fixture(tree.path());
     let project = user_home.join("proj");

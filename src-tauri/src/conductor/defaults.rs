@@ -9,9 +9,7 @@
 //!   in as the run's own pick, so it is stored on the run and a resume
 //!   (`session_send`) keeps it; top-level sessions never read it.
 //!
-//! The keys are portable (`commands::settings::PORTABLE_SETTING_KEYS`) and a
-//! Remote Control controller may set them, like `default_effort`: they lower
-//! cost, they are not a safety limit of an unattended turn.
+//! The keys are portable (`commands::settings::PORTABLE_SETTING_KEYS`).
 
 use crate::commands::runs::EFFORT_LEVELS;
 use crate::db::Db;
@@ -204,10 +202,9 @@ mod tests {
     }
 
     #[test]
-    fn the_keys_are_portable_and_remote_may_set_them() {
+    fn the_keys_are_portable() {
         for key in [MAX_WORKERS_SETTING, WORKER_EFFORT_SETTING] {
             assert!(crate::commands::settings::is_portable_setting(key), "{key}");
-            assert!(crate::remote::guard::remote_may_set_setting(key), "{key}");
         }
     }
 

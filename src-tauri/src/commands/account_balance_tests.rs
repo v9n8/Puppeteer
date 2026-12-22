@@ -246,14 +246,6 @@ fn ties_go_to_the_first_row() {
 }
 
 #[test]
-fn bookkeeping_keys_are_the_two_stamps() {
-    assert!(is_bookkeeping("claude_auto_balance_last_swap_at"));
-    assert!(is_bookkeeping("codex_auto_balance_last_swap_at"));
-    assert!(!is_bookkeeping("codex_auto_balance"));
-    assert!(!is_bookkeeping("claude_auto_balance_swap_threshold_pct"));
-}
-
-#[test]
 fn the_drain_feeds_the_snapshots_engine() {
     // AC-18 (dispatch half).
     assert_eq!(plan_usage_engine(true), BalanceEngine::Codex);

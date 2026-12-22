@@ -90,12 +90,6 @@ impl BalanceEngine {
     }
 }
 
-/// The balancers' own record of their last swap. A Controller writing it
-/// could block or force swaps, so the bridge may not (`remote::guard`).
-pub fn is_bookkeeping(key: &str) -> bool {
-    key == CLAUDE_KEYS.last_swap_at || key == CODEX_KEYS.last_swap_at
-}
-
 /// One account's load reading, as surfaced to the Settings UI.
 #[derive(Debug, Serialize, Clone)]
 pub struct AccountLoad {

@@ -21,8 +21,7 @@
 //!
 //! Not for side tasks (`commands::translate`), the model check
 //! (`commands::models`) or the `/usage` probe (`commands::stats`). The key is
-//! portable and a Remote Control controller may set it: it lowers cost, it is
-//! no safety limit.
+//! portable.
 
 use tokio::process::Command;
 
@@ -210,9 +209,8 @@ mod tests {
     }
 
     #[test]
-    fn the_key_is_portable_and_remote_may_set_it() {
+    fn the_key_is_portable() {
         assert!(crate::commands::settings::is_portable_setting(SETTING));
-        assert!(crate::remote::guard::remote_may_set_setting(SETTING));
     }
 
     fn section<'a>(src: &'a str, from: &str, to: &str) -> &'a str {

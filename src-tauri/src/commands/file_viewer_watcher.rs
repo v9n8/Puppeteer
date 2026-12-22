@@ -22,8 +22,6 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, State};
 
 use super::files::{resolve_readable, worktrees::WorkTrees};
-use crate::db::Db;
-use crate::remote::fs_policy::RemoteFs;
 
 /// Coalesce the burst of events an editor/tool emits while writing a file.
 const DEBOUNCE: Duration = Duration::from_millis(400);
@@ -146,14 +144,11 @@ fn lock<W>(watches: &Mutex<Watches<W>>) -> MutexGuard<'_, Watches<W>> {
 /// back to [`stop_file_viewer_watch`] and matches against the event payload.
 #[tauri::command]
 pub async fn start_file_viewer_watch(
-    webview: tauri::Webview,
-    db: State<'_, Db>,
     project_path: String,
     file_path: String,
     app: AppHandle,
     state: State<'_, FileViewerWatchers>,
 ) -> Result<String, String> {
-    let policy = RemoteFs::for_caller(&webview, db.inner()).await?;
     let watches = state.0.clone();
     let make = {
         let watches = watches.clone();
@@ -161,7 +156,7 @@ pub async fn start_file_viewer_watch(
     };
     // Resolving lists the git worktrees from disk: keep it off the async runtime.
     let file = tokio::task::spawn_blocking(move || {
-        start_watch(&watches, &project_path, &file_path, policy.as_ref(), make)
+        start_watch(&watches, &project_path, &file_path, make)
     })
     .await
     .map_err(|e| format!("join error: {e}"))??;
@@ -177,11 +172,11 @@ pub fn stop_file_viewer_watch(path: String, state: State<'_, FileViewerWatchers>
 
 /// The canonical file `read_project_file` would read for these arguments, or
 /// why it would refuse.
-fn resolve_target(project_path: &str, file_path: &str, policy: Option<&RemoteFs>) -> Result<PathBuf, String> {
+fn resolve_target(project_path: &str, file_path: &str) -> Result<PathBuf, String> {
     let root = Path::new(project_path)
         .canonicalize()
         .map_err(|e| format!("invalid project path: {e}"))?;
-    let file = resolve_readable(&root, file_path, policy, &WorkTrees::new(&root))?;
+    let file = resolve_readable(&root, file_path, &WorkTrees::new(&root))?;
     if file.is_dir() {
         return Err(format!("{file_path} is a directory, not a file"));
     }
@@ -194,10 +189,9 @@ fn start_watch<W: DirWatch>(
     watches: &Mutex<Watches<W>>,
     project_path: &str,
     file_path: &str,
-    policy: Option<&RemoteFs>,
     make: impl FnOnce() -> Result<W, String>,
 ) -> Result<PathBuf, String> {
-    let file = resolve_target(project_path, file_path, policy)?;
+    let file = resolve_target(project_path, file_path)?;
     lock(watches).add(file.clone(), make)?;
     Ok(file)
 }
@@ -356,17 +350,17 @@ mod tests {
     #[test]
     fn a_path_outside_the_allowed_roots_is_refused() {
         let project = env!("CARGO_MANIFEST_DIR");
-        assert!(resolve_target(project, "no-such-file.md", None).is_err());
+        assert!(resolve_target(project, "no-such-file.md").is_err());
         #[cfg(unix)]
         {
             let depth = Path::new(project).components().count();
             let escape = format!("{}etc/hosts", "../".repeat(depth));
             for path in ["/etc/hosts", escape.as_str()] {
-                let err = resolve_target(project, path, None).unwrap_err();
+                let err = resolve_target(project, path).unwrap_err();
                 assert_eq!(err, "Refusing to read a file outside the project", "{path}");
                 let watches = Mutex::new(Watches::<FakeWatch>::default());
                 let calls = Calls::default();
-                assert!(start_watch(&watches, project, path, None, fake(&calls)).is_err());
+                assert!(start_watch(&watches, project, path, fake(&calls)).is_err());
                 assert!(lock(&watches).files.is_empty());
                 assert!(lock(&watches).watcher.is_none());
             }
@@ -377,20 +371,18 @@ mod tests {
     fn a_file_in_the_project_resolves_to_its_canonical_path() {
         let path = std::env::temp_dir().join(format!("puppeteer-viewer-watch-{}.md", uuid::Uuid::new_v4()));
         std::fs::write(&path, "# a\n").unwrap();
-        let res = resolve_target(env!("CARGO_MANIFEST_DIR"), path.to_str().unwrap(), None);
+        let res = resolve_target(env!("CARGO_MANIFEST_DIR"), path.to_str().unwrap());
         let canonical = path.canonicalize();
         let _ = std::fs::remove_file(&path);
         assert_eq!(res.unwrap(), canonical.unwrap());
-        assert!(resolve_target(env!("CARGO_MANIFEST_DIR"), "src", None).is_err(), "a directory is not a file");
+        assert!(resolve_target(env!("CARGO_MANIFEST_DIR"), "src").is_err(), "a directory is not a file");
     }
 
     #[test]
-    fn the_commands_are_registered_and_local_only() {
+    fn the_commands_are_registered() {
         let lib = concat!(include_str!("../lib.rs"), include_str!("../handlers.rs"));
         for name in ["start_file_viewer_watch", "stop_file_viewer_watch"] {
             assert!(lib.contains(&format!("file_viewer_watcher::{name},")), "{name} is not in generate_handler!");
-            assert!(crate::remote::guard::is_local_only_command(name), "{name}");
-            assert!(!crate::remote::guard::audited_command(name), "{name}");
         }
         assert!(lib.contains("FileViewerWatchers::default()"), "the watcher state is not managed");
     }

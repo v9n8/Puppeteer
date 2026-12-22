@@ -11,8 +11,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
 /// Something moved to the Trash, came back from it or was purged. Every window
-/// refetches what it lists (History, Projects, Trash); a remote-desktop window
-/// gets it through the bridge like any app event.
+/// refetches what it lists (History, Projects, Trash).
 pub const TRASH_CHANGED_EVENT: &str = "trash:changed";
 
 pub(crate) fn emit_changed(app: &AppHandle) {
@@ -58,7 +57,7 @@ pub struct TrashListing {
     pub runs: Vec<TrashRun>,
 }
 
-/// Everything in the Trash. Read-only, so a remote desktop may list it too.
+/// Everything in the Trash.
 #[tauri::command]
 pub async fn list_trash(db: State<'_, Db>) -> Result<TrashListing, String> {
     list_trash_inner(db.inner()).await

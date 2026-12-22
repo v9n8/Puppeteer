@@ -503,7 +503,7 @@ function settleWaiter(requestId, accept, { answers, remember, origin } = {}) {
   }
   // A deny made at this desktop is a `decline`: the operation is rejected but
   // the turn goes on, so the agent learns it was refused and can try another
-  // way. Any other deny (a phone or remote desktop, or one we make ourselves
+  // way. Any other deny (a paired phone, or one we make ourselves
   // because no answer can come) fails closed with `cancel`, which also
   // interrupts the turn: a remote answer is slow to arrive, and it has not
   // been checked yet that a `decline` stops a command racing ahead meanwhile.

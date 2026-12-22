@@ -176,7 +176,7 @@ pub static MODULES: &[Module] = &[
         id: "remote",
         default: false,
         locked: false,
-        props: &[off("remote_control"), on("web_push"), off("remote_desktop"), off("file_transfer")],
+        props: &[off("remote_control"), on("web_push")],
     },
     Module {
         id: "usage",
@@ -323,8 +323,8 @@ where
 }
 
 /// The gate of a command whose feature runs nothing in the background:
-/// `Err("feature_disabled: <id>")` while `id` is off, so a remote desktop or a
-/// stale window cannot reach what the UI hides. A switch the database could not
+/// `Err("feature_disabled: <id>")` while `id` is off, so a stale window cannot
+/// reach what the UI hides. A switch the database could not
 /// read gives `Err("database_busy: …")`: the feature may well be on, and
 /// "turned off" would send the user to Settings for nothing.
 pub async fn require(db: &Db, id: &str) -> Result<(), String> {
@@ -453,13 +453,6 @@ mod tests {
         assert!(!module(&tree, "remote").enabled);
         assert!(!prop(&tree, "remote.web_push").effective, "on in a module that is off");
         assert!(prop(&tree, "remote.web_push").default);
-        // Remote Desktop runs every command of this machine for the other window: closed until chosen.
-        for id in ["remote.remote_desktop", "remote.file_transfer"] {
-            assert!(!prop(&tree, id).default, "{id}");
-            let on = resolve(&rows(&[("feature.remote", "true")]));
-            assert!(!prop(&on, id).effective, "{id}");
-            assert!(prop(&on, "remote.web_push").effective);
-        }
         assert!(prop(&tree, "productivity.notes").effective);
         assert!(prop(&tree, "productivity.note_reminders").effective);
         assert_eq!(entry("productivity.note_reminders").unwrap().1.unwrap().depends_on, ["productivity.notes"]);
@@ -685,6 +678,29 @@ mod tests {
         for id in ["nope", "inbox_api_enabled", "text_tools.selection"] {
             assert!(!effective(&tree, id), "{id}");
         }
+    }
+
+    // Rows left by the removed Remote Desktop / File Transfer switches are
+    // read as nothing: no prop of that name, and the rest of the module resolves.
+    #[test]
+    fn stored_rows_of_removed_remote_props_resolve_to_nothing() {
+        let tree = resolve(&rows(&[
+            ("feature.remote", "true"),
+            ("feature.remote.remote_desktop", "true"),
+            ("feature.remote.file_transfer", "true"),
+        ]));
+        let remote = module(&tree, "remote");
+        for name in ["remote_desktop", "file_transfer"] {
+            assert!(remote.props.iter().all(|p| !p.id.ends_with(name)), "{name}");
+            assert!(!effective(&tree, &format!("remote.{name}")), "{name}");
+        }
+        assert!(prop(&tree, "remote.web_push").effective);
+        // No owner in the registry, so a settings backup never carries them.
+        for key in ["feature.remote.remote_desktop", "feature.remote.file_transfer", "feature._remote_desktop_off"] {
+            assert!(owner(key).is_none(), "{key}");
+            assert!(!crate::commands::settings::is_portable_setting(key), "{key}");
+        }
+        assert!(crate::commands::settings::is_portable_setting("feature.remote.web_push"));
     }
 
     #[test]

@@ -493,6 +493,11 @@ mod tests {
             "delete_run", // removed in the single-run redesign
             "RESPOND_PERMISSION", // case-sensitive
             "start_run ",         // trailing space is a different string
+            // The removed remote desktop's commands are unknown actions now.
+            "ipc_hello",
+            "ipc_invoke",
+            "ipc_listen",
+            "ipc_unlisten",
         ] {
             assert!(!is_allowed_action(a), "{a} must be rejected");
         }

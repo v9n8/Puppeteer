@@ -591,10 +591,7 @@ pub fn parse_mcp_setup_text(text: String) -> Result<Vec<crate::import::paste::Pa
 }
 
 #[tauri::command]
-pub async fn export_mcp_server(webview: tauri::Webview, db: State<'_, Db>, id: String, path: String) -> Result<(), String> {
-    // A remote desktop writes only where it may.
-    let policy = crate::remote::fs_policy::RemoteFs::for_caller(&webview, db.inner()).await?;
-    let path = crate::remote::fs_policy::write(policy.as_ref(), std::path::Path::new(&path))?;
+pub async fn export_mcp_server(db: State<'_, Db>, id: String, path: String) -> Result<(), String> {
     let server = get_mcp_server(db, id.clone()).await?;
     // Export INCLUDES secret VALUEs (user-initiated to a chosen file).
     let secret = secrets::get_mcp_secrets(&id);
@@ -615,9 +612,7 @@ pub async fn export_mcp_server(webview: tauri::Webview, db: State<'_, Db>, id: S
 }
 
 #[tauri::command]
-pub async fn import_mcp_server(app: AppHandle, webview: tauri::Webview, db: State<'_, Db>, path: String) -> Result<McpServer, String> {
-    let policy = crate::remote::fs_policy::RemoteFs::for_caller(&webview, db.inner()).await?;
-    let path = crate::remote::fs_policy::read(policy.as_ref(), std::path::Path::new(&path))?;
+pub async fn import_mcp_server(app: AppHandle, db: State<'_, Db>, path: String) -> Result<McpServer, String> {
     let raw = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
     let mut export: McpServerExport =
         serde_json::from_str(&raw).map_err(|e| format!("Invalid MCP export file: {}", e))?;
@@ -849,22 +844,7 @@ pub struct TestMcpConnectionPayload {
 }
 
 #[tauri::command]
-pub async fn test_mcp_connection(
-    webview: tauri::Webview,
-    db: State<'_, Db>,
-    payload: TestMcpConnectionPayload,
-) -> Result<TestConnectionResult, String> {
-    let remote = crate::remote::guard::from_remote_bridge(&webview);
-    let payload = if remote {
-        // Any miss (no id, unknown id) is the same refusal, not a raw sqlx error.
-        let stored = match payload.id.as_deref() {
-            Some(id) => get_mcp_server(db, id.to_string()).await.ok(),
-            None => None,
-        };
-        remote_test::payload(payload, stored)?
-    } else {
-        payload
-    };
+pub async fn test_mcp_connection(payload: TestMcpConnectionPayload) -> Result<TestConnectionResult, String> {
     let prev = match payload.id.as_deref() {
         Some(id) => secrets::get_mcp_secrets(id),
         None => secrets::McpSecrets::default(),
@@ -881,11 +861,8 @@ pub async fn test_mcp_connection(
             message: format!("Unknown transport '{}'", other),
         },
     };
-    Ok(if remote { remote_test::redact(result) } else { result })
+    Ok(result)
 }
-
-#[path = "mcp_remote_test.rs"]
-mod remote_test;
 
 /// stdio: spawn command+args+env, send an `initialize` JSON-RPC over stdin,
 /// read one JSON-RPC response line from stdout. Kill the child afterwards.

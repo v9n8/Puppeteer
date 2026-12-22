@@ -2,8 +2,7 @@
 //! one and every linked `git worktree`. An agent often runs
 //! `git worktree add ../repo-123` and then links files in it; that folder sits
 //! beside the project (often outside HOME) yet holds the same repository's
-//! files, so the local file viewer may open them. A remote desktop never gets
-//! here: it keeps its own allowlist.
+//! files, so the file viewer may open them.
 //!
 //! Read from git's own metadata files rather than a `git` process: `.git` (a
 //! folder, or a `gitdir:` file in a linked tree), `commondir` and
@@ -119,7 +118,6 @@ fn linked_tree(entry: &Path, common: &Path) -> Option<PathBuf> {
 mod tests {
     use super::super::{read_within, stat_within, write_within};
     use super::*;
-    use crate::remote::fs_policy::{RemoteFs, Roots};
     use std::process::Command;
 
     fn sh(dir: &Path, args: &[&str]) {
@@ -302,49 +300,10 @@ mod tests {
         let repo = base.join("repo");
         let repo_s = repo.to_str().unwrap();
         let file = base.join("wt/report.md").to_string_lossy().into_owned();
-        assert_eq!(read_within(repo_s, &file, None).unwrap().content, "report");
-        assert_eq!(stat_within(repo_s, &[file.clone()], None).unwrap(), [true]);
-        write_within(repo_s, &file, "edited", None).unwrap();
+        assert_eq!(read_within(repo_s, &file).unwrap().content, "report");
+        assert_eq!(stat_within(repo_s, &[file.clone()]).unwrap(), [true]);
+        write_within(repo_s, &file, "edited").unwrap();
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "edited");
-        let _ = std::fs::remove_dir_all(&base);
-    }
-
-    /// The probe a Session uses to choose its root, `stat_paths(worktree, [".git"])`:
-    /// yes for the local UI, no for a remote desktop when the worktree sits in
-    /// the app's data folder (where workers' worktrees live), so that caller
-    /// keeps reading from the Project.
-    #[test]
-    fn the_worktree_probe_answers_no_to_a_remote_caller_in_app_data() {
-        let base = fixture();
-        let (repo, app_data) = (base.join("repo"), base.join("app-data"));
-        std::fs::create_dir_all(app_data.join("worktrees")).unwrap();
-        sh(&repo, &["worktree", "add", "-q", "-b", "w1", "../app-data/worktrees/w1"]);
-        let wt = app_data.join("worktrees/w1");
-        let wt_s = wt.to_str().unwrap();
-        let probe = [".git".to_string()];
-        assert_eq!(stat_within(wt_s, &probe, None).unwrap(), [true]);
-        let roots = Roots { writable: vec![base.clone(), repo.clone()], ..Roots::default() };
-        let secrets = crate::secret_paths::SecretPaths::new(Some(&base), Some(&app_data));
-        let policy = RemoteFs::new(roots, Some(&base), secrets);
-        assert_eq!(stat_within(wt_s, &probe, Some(&policy)).unwrap(), [false]);
-        // The Project it falls back to stays readable.
-        assert_eq!(stat_within(repo.to_str().unwrap(), &["a.txt".to_string()], Some(&policy)).unwrap(), [true]);
-        let _ = std::fs::remove_dir_all(&base);
-    }
-
-    /// A remote desktop allowed only the repository can't reach its worktree.
-    #[test]
-    fn a_remote_caller_does_not_reach_the_worktree() {
-        let base = fixture();
-        let repo = base.join("repo");
-        let repo_s = repo.to_str().unwrap();
-        let file = base.join("wt/report.md").to_string_lossy().into_owned();
-        let roots = Roots { writable: vec![repo.clone()], ..Roots::default() };
-        let policy = RemoteFs::new(roots, None, crate::secret_paths::SecretPaths::new(None, None));
-        assert!(read_within(repo_s, &file, Some(&policy)).unwrap_err().contains("remote desktop"));
-        assert_eq!(stat_within(repo_s, &[file.clone()], Some(&policy)).unwrap(), [false]);
-        assert!(write_within(repo_s, &file, "PWNED", Some(&policy)).is_err());
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), "report");
         let _ = std::fs::remove_dir_all(&base);
     }
 }

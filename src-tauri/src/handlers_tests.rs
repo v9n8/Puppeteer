@@ -36,7 +36,7 @@ fn defined_commands() -> BTreeSet<String> {
 fn registered_commands() -> Vec<String> {
     let src = include_str!("handlers.rs");
     let list = &src[src.find("generate_handler![").expect("generate_handler! in handlers.rs")..];
-    let list = &list[..list.find("]))").expect("end of generate_handler!")];
+    let list = &list[..list.find("])").expect("end of generate_handler!")];
     list.lines()
         .skip(1)
         .map(|l| l.trim().trim_end_matches(','))

@@ -30,10 +30,9 @@ export const ACTION_FEATURES: Readonly<Record<SelectionAction, readonly string[]
 /** What a surface offers; a missing entry is off. */
 export type SelectionAllow = Partial<Record<SelectionAction, boolean>>
 
-// Labels of the Notes window, which can show the secret notes vault
-// (lib/secretNotesWindow.ts) and its remote-desktop copy, a label the backend
-// still names. Off in every scope (DEC-5).
-const EXCLUDED_LABELS: readonly string[] = ['secret-notes', 'remote-secret-notes']
+// Label of the Notes window, which can show the secret notes vault
+// (lib/secretNotesWindow.ts). Off in every scope (DEC-5).
+const EXCLUDED_LABELS: readonly string[] = ['secret-notes']
 
 /**
  * Windows that never get the bar: the Secret vault, whose text must not be sent

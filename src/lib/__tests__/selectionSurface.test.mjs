@@ -167,7 +167,6 @@ test('the Secret vault window is excluded, by query flag or label', () => {
   assert.equal(isSelectionExcludedWindow('?secretNotesWindow=1', null), true)
   assert.equal(isSelectionExcludedWindow('?secretNotesWindow=1&projectId=p', 'whatever'), true)
   assert.equal(isSelectionExcludedWindow('', 'secret-notes'), true)
-  assert.equal(isSelectionExcludedWindow('?remote=1', 'remote-secret-notes'), true)
 })
 
 test('the one Notes window (label secret-notes) never gets the bar, whatever its scope', () => {

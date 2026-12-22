@@ -78,7 +78,7 @@ fn the_legacy_root_is_the_app_data_dir_byte_for_byte() {
     let keys = spelled(&app_data, "server-keys");
     assert_eq!(crate::commands::vps_servers::server_key_dir_path("s1").unwrap().into_os_string(), spelled(Path::new(&keys), "s1"));
     assert_eq!(crate::import::commands::context().unwrap().library_root.as_os_str(), app_data.as_os_str());
-    assert_eq!(crate::remote::fs_bridge::remote_fs_log_dir().unwrap(), spelled(&app_data, "logs").to_string_lossy());
+    assert_eq!(crate::commands::local_paths::app_log_dir().unwrap(), spelled(&app_data, "logs").to_string_lossy());
 }
 
 #[test]
@@ -128,7 +128,7 @@ fn init_reads_home_through_crate_home() {
 }
 
 #[test]
-fn the_remote_policy_is_built_from_the_same_app_data_dir() {
+fn secret_paths_use_the_same_app_data_dir() {
     let tree = TempTree::new("data-root");
     let base = tree.path();
     let home = base.join("home");
@@ -157,7 +157,7 @@ fn the_remote_policy_is_built_from_the_same_app_data_dir() {
     assert!(through_root.denies(&probes[0]));
     assert!(!through_root.denies(&probes[2]));
 
-    let logs = crate::remote::fs_bridge::remote_fs_log_dir().unwrap();
+    let logs = crate::commands::local_paths::app_log_dir().unwrap();
     assert_eq!(logs, app_data.join("logs").to_string_lossy());
 }
 
@@ -362,7 +362,7 @@ fn the_logs_folder_is_the_active_roots() {
     let homes = [RELEASE_ROOT, DEBUG_ROOT].map(|n| DataRoot::home(base.join("home").join(n), legacy.clone()));
     for root in [DataRoot::legacy(legacy.clone())].into_iter().chain(homes) {
         let _scope = ScopedRoot::new(root.clone());
-        assert_eq!(crate::remote::fs_bridge::remote_fs_log_dir().unwrap(), spelled(root.root(), "logs").to_string_lossy());
+        assert_eq!(crate::commands::local_paths::app_log_dir().unwrap(), spelled(root.root(), "logs").to_string_lossy());
     }
 }
 

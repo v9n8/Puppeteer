@@ -70,13 +70,11 @@ const URL_FLAG = match(
 const vaultRs = read('../../../src-tauri/src/commands/secret_vault.rs')
 const BACKEND_LABELS = [
   match(vaultRs, /const SECRET_NOTES_WINDOW: &str = "([^"]+)"/, 'SECRET_NOTES_WINDOW'),
-  match(vaultRs, /const REMOTE_SECRET_NOTES_WINDOW: &str = "([^"]+)"/, 'REMOTE_SECRET_NOTES_WINDOW'),
 ]
 
-/** `(search, label)` of the vault window, opened locally and from a remote desktop. */
+/** `(search, label)` of the vault window. */
 const VAULT_WINDOWS = [
   [`?${URL_FLAG}=1`, LOCAL_LABEL],
-  [`?${URL_FLAG}=1&remote=1`, `remote-${LOCAL_LABEL}`],
   // Either half alone is enough: a URL flag lost on reload, a label reused.
   [`?${URL_FLAG}=1&projectId=p&id=n`, null],
   ...BACKEND_LABELS.map((label) => ['', label]),
@@ -84,7 +82,7 @@ const VAULT_WINDOWS = [
 
 test('the vault window labels agree between frontend and backend', () => {
   assert.equal(URL_FLAG, 'secretNotesWindow')
-  assert.deepEqual(BACKEND_LABELS, [LOCAL_LABEL, `remote-${LOCAL_LABEL}`])
+  assert.deepEqual(BACKEND_LABELS, [LOCAL_LABEL])
 })
 
 test('every way the vault window is opened is excluded', () => {

@@ -1,12 +1,8 @@
 //! Tauri commands of the secret notes vault (`crate::secret_vault`).
 //!
 //! Secret notes window and the main window only: every command refuses any other
-//! webview — remote-desktop windows and the windows that render agent output — except the
-//! Remote Control bridge, through which a paired remote desktop drives this
-//! vault like the person at the keyboard (its own Secret notes window calls
-//! here; the bridge cannot tell its windows apart). The other exception is
-//! `secret_note_from_note`, which the Notes window may also call ("Make
-//! secret"): it only writes into the vault, never reads it.
+//! webview, such as the windows that render agent output. None is reachable from
+//! the phone Controller.
 //! Argon2id runs on the blocking pool; password attempts are serialized
 //! so parallel calls cannot slip past the backoff. Changes emit `SECRET_VAULT_EVENT` so
 //! the other windows refresh; it carries no note data.
@@ -26,7 +22,7 @@ pub const SECRET_VAULT_EVENT: &str = "secret-vault://changed";
 /// not: the owner can still see and lock a vault left open.
 pub const FEATURE: &str = "productivity.secret_vault";
 
-/// Setting holding the auto-lock time in minutes (backup-portable, never writable from a remote desktop).
+/// Setting holding the auto-lock time in minutes (backup-portable).
 pub const AUTO_LOCK_SETTING: &str = "secret_vault.auto_lock_minutes";
 /// Menu of the UI: src/lib/secretVaultTimers.ts. The command accepts any value in between.
 const AUTO_LOCK_MIN_MAX: std::ops::RangeInclusive<u32> = 1..=60;
@@ -52,19 +48,15 @@ async fn apply_auto_lock(db: &Db) -> u64 {
     secs
 }
 
-/// The local main window, where the vault can also be a screen (V3-41). Only this
-/// machine's: a remote desktop's own main window is labelled `remote-main`.
+/// The main window, where the vault can also be a screen (V3-41).
 const MAIN_WINDOW: &str = "main";
-/// The local Notes window (`SECRET_NOTES_WINDOW_LABEL` in src/lib/secretNotesWindow.ts): the one
+/// The Notes window (`SECRET_NOTES_WINDOW_LABEL` in src/lib/secretNotesWindow.ts): the one
 /// own window of the Notes screen, regular and secret notes. It kept the Secret notes window's
 /// label, so the allowlist still names one own window (NT-06).
 const SECRET_NOTES_WINDOW: &str = "secret-notes";
-/// The Secret notes window of a remote desktop driving ANOTHER Puppeteer
-/// (`toRemoteLabel` in src/lib/ipc/windows.ts): only [`rd_copy_secret`] here.
-const REMOTE_SECRET_NOTES_WINDOW: &str = "remote-secret-notes";
 
 fn allowed(label: &str) -> bool {
-    label == SECRET_NOTES_WINDOW || label == MAIN_WINDOW || label == crate::remote::ipc::BRIDGE_LABEL
+    label == SECRET_NOTES_WINDOW || label == MAIN_WINDOW
 }
 
 fn local_only(webview: &Webview) -> Result<(), String> {
@@ -134,7 +126,6 @@ pub async fn secret_vault_status(webview: Webview, db: State<'_, Db>) -> Result<
 }
 
 /// Choose how long an unlocked vault may sit idle before it locks (1 to 60 minutes).
-/// Local only (guard::LOCAL_ONLY_COMMANDS): a remote desktop must not lengthen it.
 #[tauri::command]
 pub async fn secret_vault_set_auto_lock(webview: Webview, db: State<'_, Db>, minutes: u32) -> Result<u64, String> {
     local_only(&webview)?;
@@ -345,25 +336,6 @@ pub async fn secret_note_copy(webview: Webview, db: State<'_, Db>, id: String) -
     Ok(vault::CLIPBOARD_CLEAR.as_secs())
 }
 
-/// [`secret_note_copy`] for a remote desktop: its Secret notes window revealed
-/// a note of the controlled Puppeteer and copies it onto THIS machine's clipboard
-/// (the controlled one's is out of reach), concealed and cleared the same way.
-/// Local plumbing of the controlling side, never run over the bridge.
-#[tauri::command]
-pub async fn rd_copy_secret(webview: Webview, content: String) -> Result<u64, String> {
-    if webview.label() != REMOTE_SECRET_NOTES_WINDOW {
-        return Err("remote_denied".into());
-    }
-    let content = zeroize::Zeroizing::new(content);
-    let count = vault::clipboard_put(&content)?;
-    vault::clipboard_remember(count);
-    tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(vault::CLIPBOARD_CLEAR).await;
-        vault::clipboard_clear_if(count);
-    });
-    Ok(vault::CLIPBOARD_CLEAR.as_secs())
-}
-
 #[tauri::command]
 pub async fn secret_note_create(
     app: AppHandle,
@@ -399,8 +371,7 @@ pub async fn secret_note_update(
 }
 
 /// Set a note's deadline, priority or status (`patch`: absent = keep, null =
-/// clear) without revealing it. Same reach as [`secret_note_update`]; audited
-/// over the bridge through the `secret_` prefix.
+/// clear) without revealing it. Same reach as [`secret_note_update`].
 #[tauri::command]
 pub async fn secret_note_set_fields(
     app: AppHandle,
@@ -557,14 +528,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_the_notes_window_main_and_the_bridge_are_allowed() {
+    fn only_the_notes_window_and_main_are_allowed() {
         assert!(allowed(SECRET_NOTES_WINDOW));
-        // A paired remote desktop drives the vault through the bridge.
-        assert!(allowed(crate::remote::ipc::BRIDGE_LABEL));
-        // The main window (V3-41) is this machine's own; a remote desktop's is `remote-main`.
+        // The main window (V3-41).
         assert!(allowed(MAIN_WINDOW));
         // `item-list-note` was the old Notes window (NT-06): gone, and refused like any other.
-        for label in ["item-list-note", "remote-item-list-note", "remote-main", "main-2", "session-main", REMOTE_SECRET_NOTES_WINDOW, "remote-bridge-x", "session-1", "item-create"] {
+        // The `remote-*` labels belonged to the removed remote desktop.
+        for label in ["item-list-note", "remote-item-list-note", "remote-main", "main-2", "session-main", "remote-secret-notes", "session-1", "item-create"] {
             assert!(!allowed(label), "{label} must be refused");
         }
     }
@@ -612,19 +582,15 @@ mod tests {
 
     #[test]
     fn set_fields_has_the_reach_of_update() {
-        // Main, the Secret notes window and the bridge (a paired remote desktop); no other webview.
+        // Main and the Secret notes window; no other webview.
         let body = command_body("secret_note_set_fields");
         assert!(body.contains("local_only(&webview)?;"), "{body}");
-        for label in [MAIN_WINDOW, SECRET_NOTES_WINDOW, crate::remote::ipc::BRIDGE_LABEL] {
+        for label in [MAIN_WINDOW, SECRET_NOTES_WINDOW] {
             assert!(allowed(label), "{label}");
         }
         for label in ["item-list-note", "remote-main", "remote-secret-notes", "session-1", "item-create"] {
             assert!(!allowed(label), "{label} must be refused");
         }
-        use crate::remote::guard::{audited_command, is_local_only_command, refuses_invoke};
-        assert!(audited_command("secret_note_set_fields"));
-        assert!(!is_local_only_command("secret_note_set_fields"));
-        assert!(!refuses_invoke(crate::remote::ipc::BRIDGE_LABEL, "secret_note_set_fields"));
     }
 
     #[test]

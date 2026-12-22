@@ -1,7 +1,7 @@
 // A pasted image on Linux (AU-33). WebKitGTK puts no image in the `paste` event, for
 // Ctrl+V or Ctrl+Shift+V, under X11 or Wayland (QA, WebKitGTK 2.52): the event comes
 // with no data, or an empty text/plain. The composer then asks the native clipboard
-// (`read_clipboard_image`, local-only) for an `image/png`.
+// (`read_clipboard_image`) for an `image/png`.
 //
 // Platform limits, as observed: Ctrl+Shift+V pastes text only on Windows (WebView2
 // gives an empty `paste` for an image or a copied file; plain Ctrl+V attaches them).

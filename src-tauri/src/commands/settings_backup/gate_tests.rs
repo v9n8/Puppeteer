@@ -30,12 +30,12 @@ async fn setting(db: &Db, key: &str) -> Option<String> {
 }
 
 /// What the import does to `settings`: the consent step, then the settings import.
-async fn import(db: &Db, settings: &[(&str, &str)], remote: bool, ticked: &[&str]) -> (ImportReport, Vec<String>) {
+async fn import(db: &Db, settings: &[(&str, &str)], ticked: &[&str]) -> (ImportReport, Vec<String>) {
     let mut bundle = bundle(map(settings));
     let ticked: Vec<String> = ticked.iter().map(|s| s.to_string()).collect();
-    let skipped = hold_back(db, &mut bundle.settings, remote, &ticked).await;
+    let skipped = hold_back(db, &mut bundle.settings, &ticked).await;
     let mut report = ImportReport::default();
-    import_settings(db, &bundle, remote, &mut report).await;
+    import_settings(db, &bundle, &mut report).await;
     (report, skipped)
 }
 
@@ -72,7 +72,6 @@ async fn an_import_without_ticks_skips_gated_keys_and_counts_them() {
             ("feature.orchestration.dev_servers", "true"),
             ("feature.productivity.calendar", "true"),
         ],
-        false,
         &[],
     )
     .await;
@@ -91,7 +90,6 @@ async fn a_ticked_feature_is_written_and_turns_on() {
     let (_, skipped) = import(
         &db,
         &[("feature.orchestration.schedules", "true"), ("feature.orchestration.dev_servers", "true")],
-        false,
         &["orchestration.schedules"],
     )
     .await;
@@ -109,11 +107,11 @@ async fn a_ticked_feature_is_written_and_turns_on() {
 #[tokio::test]
 async fn the_legacy_inbox_key_is_gated_by_its_checkbox() {
     let db = test_db().await;
-    let (_, skipped) = import(&db, &[("inbox_api_enabled", "true")], false, &[]).await;
+    let (_, skipped) = import(&db, &[("inbox_api_enabled", "true")], &[]).await;
     assert_eq!(skipped, ["integrations.inbox_api"]);
     assert_eq!(setting(&db, "inbox_api_enabled").await, None);
 
-    let (_, skipped) = import(&db, &[("inbox_api_enabled", "true")], false, &["integrations.inbox_api"]).await;
+    let (_, skipped) = import(&db, &[("inbox_api_enabled", "true")], &["integrations.inbox_api"]).await;
     assert!(skipped.is_empty());
     assert_eq!(setting(&db, "inbox_api_enabled").await.as_deref(), Some("true"));
 }
@@ -122,7 +120,7 @@ async fn the_legacy_inbox_key_is_gated_by_its_checkbox() {
 async fn a_module_key_on_still_gates_its_props() {
     let db = test_db().await;
     let (_, skipped) =
-        import(&db, &[("feature.orchestration", "true"), ("feature.orchestration.schedules", "true")], false, &[]).await;
+        import(&db, &[("feature.orchestration", "true"), ("feature.orchestration.schedules", "true")], &[]).await;
     assert_eq!(skipped, ["orchestration.schedules"]);
     assert_eq!(setting(&db, "feature.orchestration").await.as_deref(), Some("true"));
     assert_eq!(setting(&db, "feature.orchestration.schedules").await, None);
@@ -132,20 +130,9 @@ async fn a_module_key_on_still_gates_its_props() {
 async fn turning_a_gated_feature_off_needs_no_tick() {
     let db = test_db().await;
     set(&db, "feature.orchestration.schedules", "true").await;
-    let (_, skipped) = import(&db, &[("feature.orchestration.schedules", "false")], false, &[]).await;
+    let (_, skipped) = import(&db, &[("feature.orchestration.schedules", "false")], &[]).await;
     assert!(skipped.is_empty());
     assert_eq!(setting(&db, "feature.orchestration.schedules").await.as_deref(), Some("false"));
-}
-
-#[tokio::test]
-async fn a_remote_import_refuses_feature_keys_even_when_ticked() {
-    let db = test_db().await;
-    let (report, skipped) =
-        import(&db, &[("feature.orchestration.schedules", "true")], true, &["orchestration.schedules"]).await;
-    // The settings import's own refusal applies, with its warning.
-    assert!(skipped.is_empty());
-    assert_eq!(setting(&db, "feature.orchestration.schedules").await, None);
-    assert_eq!(report.warnings, ["Settings only changeable on this machine were skipped: feature.orchestration.schedules"]);
 }
 
 #[tokio::test]

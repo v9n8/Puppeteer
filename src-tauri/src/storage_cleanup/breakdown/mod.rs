@@ -194,7 +194,7 @@ fn need(spec: &Spec, scope: &Scope) -> Need {
     }
 }
 
-/// The Storage tab's table. Read-only, so open to Remote Control.
+/// The Storage tab's table. Read-only.
 #[tauri::command]
 pub async fn get_storage_breakdown(app: AppHandle, db: State<'_, Db>, filter: StorageFilter) -> Result<StorageBreakdown, String> {
     let scope = Scope::parse(&filter)?;

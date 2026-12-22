@@ -32,7 +32,6 @@ use crate::runs::limit_detect::{self, Window};
 use crate::runs::RunRegistry;
 
 /// Continue by itself when the quota resets: "true" | "false" (default).
-/// Remote Control may not set it (`remote::guard`): it starts unattended turns.
 pub const SETTING: &str = "quota_auto_resume";
 /// The message sent, fixed and in English (QĐ-07): it shows in the log as is.
 pub const MESSAGE: &str = "Continue where you left off.";
@@ -460,7 +459,6 @@ pub async fn info(db: &Db, run_id: &str) -> Result<LimitResumeInfo, String> {
 #[tauri::command]
 pub async fn arm_limit_resume(
     app: AppHandle,
-    webview: tauri::Webview,
     db: State<'_, Db>,
     run_id: String,
 ) -> Result<LimitResumeInfo, String> {
@@ -468,16 +466,7 @@ pub async fn arm_limit_resume(
     let mode = crate::runs::auto_send::ran_mode(db.inner(), &run_id)
         .await
         .ok_or_else(|| crate::runs::auto_send::MODE_UNKNOWN.to_string())?;
-    let checked = crate::remote::permission_ceiling::gate_bridge(
-        &app,
-        &webview,
-        db.inner(),
-        crate::remote::permission_ceiling::Scope::Run(&run_id),
-        Some(mode),
-        "ipc:arm_limit_resume",
-    )
-    .await?;
-    arm(db.inner(), &run_id, at, checked.as_deref()).await?;
+    arm(db.inner(), &run_id, at, Some(mode.as_str())).await?;
     emit_changed(Some(&app), &run_id);
     info(db.inner(), &run_id).await
 }

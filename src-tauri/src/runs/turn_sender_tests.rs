@@ -22,7 +22,7 @@ async fn live(run_id: &str, gate: TurnGate) -> (sqlx::SqlitePool, RunRegistry, E
 }
 
 async fn desktop_send(db: &sqlx::SqlitePool, registry: &RunRegistry, run_id: &str, text: &str) -> Result<Option<i64>, String> {
-    sent(false, run_id, send_user_message_inner(db, registry, message(run_id, text), true)).await
+    sent(send_user_message_inner(db, registry, message(run_id, text), true)).await
 }
 
 async fn remote(db: &sqlx::SqlitePool, run_id: &str) -> bool {

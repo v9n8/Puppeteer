@@ -253,14 +253,10 @@ where
 }
 
 /// Resume like the composer does: `resume_run` in the mode the list named
-/// (the conductor's stored one, else the default), then the message. From a
-/// paired device that mode is checked first, like `resume_run` does.
-async fn resume_and_send(app: AppHandle, run_id: String, message: String, from_bridge: bool) -> Result<(), String> {
-    use crate::remote::permission_ceiling as ceiling;
+/// (the conductor's stored one, else the default), then the message.
+async fn resume_and_send(app: AppHandle, run_id: String, message: String) -> Result<(), String> {
     let db = app.state::<Db>().inner().clone();
-    let room = if from_bridge { ceiling::bridge_room(&app) } else { None };
     let mode = last_mode(&db, &run_id).await;
-    let mode = ceiling::gate(&db, room.as_deref(), from_bridge, ceiling::Scope::Run(&run_id), mode, "ipc:resume_interrupted_runs").await?;
     crate::commands::runs::resume_run_with(
         app.clone(),
         app.state::<Db>(),
@@ -274,8 +270,7 @@ async fn resume_and_send(app: AppHandle, run_id: String, message: String, from_b
         true,
     )
     .await?;
-    // From a paired device, the message carries no refused mode the desktop selected.
-    crate::runs::codex_mode_origin::sent(from_bridge, &run_id.clone(), crate::commands::runs::send_user_message_inner(
+    crate::runs::codex_mode_origin::sent(crate::commands::runs::send_user_message_inner(
         app.state::<Db>().inner(),
         app.state::<RunRegistry>().inner(),
         crate::commands::runs::SendUserMessagePayload {
@@ -303,14 +298,9 @@ pub async fn dismiss_interrupted_runs(app: AppHandle, run_ids: Vec<String>) -> R
 }
 
 #[tauri::command]
-pub async fn resume_interrupted_runs(
-    app: AppHandle,
-    webview: tauri::Webview,
-    run_ids: Vec<String>,
-) -> Result<Vec<ResumeOutcome>, String> {
+pub async fn resume_interrupted_runs(app: AppHandle, run_ids: Vec<String>) -> Result<Vec<ResumeOutcome>, String> {
     let db = app.state::<Db>().inner().clone();
-    let from_bridge = crate::remote::guard::from_remote_bridge(&webview);
-    resume_each(&db, &run_ids, |run_id, message| resume_and_send(app.clone(), run_id, message, from_bridge)).await
+    resume_each(&db, &run_ids, |run_id, message| resume_and_send(app.clone(), run_id, message)).await
 }
 
 #[cfg(test)]
@@ -637,12 +627,10 @@ mod tests {
     }
 
     #[test]
-    fn the_commands_are_registered_and_remote_may_call_them() {
+    fn the_commands_are_registered() {
         let lib = include_str!("../handlers.rs");
         for name in ["list_interrupted_runs", "dismiss_interrupted_runs", "resume_interrupted_runs"] {
             assert!(lib.contains(&format!("runs::interrupted::{name},")), "{name} is not in generate_handler!");
-            assert!(!crate::remote::guard::is_local_only_command(name), "{name}");
-            assert!(!crate::remote::guard::audited_command(name), "{name}");
         }
     }
 
@@ -678,19 +666,5 @@ mod tests {
         let code = &own[..own.find("#[cfg(test)]").unwrap()];
         assert_eq!(code.matches("resume_each(&").count(), 1);
         assert_eq!(code.matches("resume_and_send(app.clone()").count(), 1);
-    }
-
-    // From a paired device the stored (or default) mode passes the permission
-    // ceiling before the resume (the command needs a webview: check the source).
-    #[test]
-    fn a_paired_device_resume_is_checked_first() {
-        let own = include_str!("interrupted.rs").replace("\r\n", "\n");
-        let body = &own[own.find("async fn resume_and_send(").unwrap()..];
-        let body = &body[..body.find("\n}\n").unwrap()];
-        let (gate, resume) = (body.find("ceiling::gate(").unwrap(), body.find("resume_run_with(").unwrap());
-        assert!(gate < resume);
-        let cmd = &own[own.find("pub async fn resume_interrupted_runs(").unwrap()..];
-        let cmd = &cmd[..cmd.find("\n}\n").unwrap()];
-        assert!(cmd.contains("from_remote_bridge(&webview)") && cmd.contains("message, from_bridge)"));
     }
 }

@@ -95,17 +95,13 @@ test('src/: no Tauri window close() or onCloseRequested outside windowClose.ts',
   assert.deepEqual(offenders, [])
 })
 
-test('the close contract names match the Rust side, and Rust keeps the commands local-only', () => {
+test('the close contract names match the Rust side', () => {
   const ts = readFileSync(join(SRC, 'lib/windowClose.ts'), 'utf8')
   const rust = (p) => readFileSync(join(SRC, '../src-tauri/src', p), 'utf8')
   const commands = rust('lifecycle/commands.rs')
-  const guard = rust('remote/guard.rs')
-  const start = guard.indexOf('const LOCAL_ONLY_COMMANDS')
-  const localOnly = guard.slice(start, guard.indexOf('];', start))
   for (const name of ['close_window', 'set_close_guard', 'resolve_leave_check']) {
     assert.ok(ts.includes(`'${name}'`), `windowClose.ts: ${name}`)
     assert.match(commands, new RegExp(`pub fn ${name}\\(`), `commands.rs: ${name}`)
-    assert.ok(localOnly.includes(`"${name}"`), `LOCAL_ONLY_COMMANDS: ${name}`)
   }
   assert.ok(ts.includes(`WINDOW_LEAVE_CHECK_EVENT = 'window:leave-check'`))
   assert.ok(rust('lifecycle/mod.rs').includes('LEAVE_CHECK_EVENT: &str = "window:leave-check"'))

@@ -13,10 +13,8 @@
 //! and orphan cleanup (`storage_cleanup/pastes.rs`) take these files too. Pastes are not in
 //! the settings backup.
 //!
-//! Remote: `save_pasted_text` and `save_pasted_image` allowed (the pasted content is the
-//! caller's own); the text one also as the controller action of the same name
-//! (`remote/paste.rs`). The setting is written by `set_project_paste_as_file`, allowed +
-//! audited like the project's other defaults.
+//! The phone Controller saves text pastes through its own action of the same name
+//! (`remote/paste.rs`). The setting is written by `set_project_paste_as_file`.
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -135,7 +133,7 @@ pub(crate) async fn import(
     Ok(true)
 }
 
-/// Replace a project's "long paste as a file" setting. Remote: allowed + audited.
+/// Replace a project's "long paste as a file" setting.
 #[tauri::command]
 pub async fn set_project_paste_as_file(
     db: State<'_, Db>,
@@ -253,7 +251,7 @@ async fn session_root(db: &Db, root: Option<PathBuf>, run_id: &str) -> Result<Pa
 }
 
 /// Save a long paste of session `run_id` as a `.txt` file; its absolute path, for the
-/// composer to attach. Remote: allowed.
+/// composer to attach.
 #[tauri::command]
 pub async fn save_pasted_text(db: State<'_, Db>, run_id: String, text: String) -> Result<String, String> {
     let path = save(db.inner(), &run_id, &text).await?;
@@ -261,7 +259,7 @@ pub async fn save_pasted_text(db: State<'_, Db>, run_id: String, text: String) -
 }
 
 /// Save a pasted image of a message queued in session `run_id`; its absolute path, which the
-/// queue keeps instead of the base64. The session must exist. Remote: allowed.
+/// queue keeps instead of the base64. The session must exist.
 #[tauri::command]
 pub async fn save_pasted_image(
     db: State<'_, Db>,

@@ -2,26 +2,19 @@
 //! allow" / "Always deny" answers of a permission prompt, per project and by
 //! exact tool name (`mcp__<server>__<tool>` for an MCP tool). The desktop UI
 //! (`stores/toolPermissions.ts`) seeds every session of the project with them,
-//! so they apply again without asking.
-//!
-//! Remote Control: `list_` is allowed; `set_` is allowed and audited with the
-//! decision (`remote::handler::ipc_audit`), the same as a paired phone's
-//! `allow_always` / `deny_always` answer, which already stores a standing
-//! choice; `import_` is local only — it copies this machine's own webview
-//! storage, which a remote window does not have.
+//! so they apply again without asking. A paired phone's `allow_always` /
+//! `deny_always` answer stores a standing choice too; these commands are not
+//! exposed to it.
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, State};
 
 use crate::db::Db;
 
-/// A project's standing permissions changed: every window (pop-outs, and a
-/// remote-desktop window through the bridge) reloads them. The payload's
+/// A project's standing permissions changed: every window (pop-outs too)
+/// reloads them. The payload's
 /// `project_id` is `None` when several projects may have changed.
 pub const CHANGED_EVENT: &str = "tool-permissions:changed";
-
-/// The command a remote desktop runs audited, with its decision.
-pub const SET_COMMAND: &str = "set_project_tool_permission";
 
 /// Longest tool name accepted (MCP names are `mcp__<server>__<tool>`; this only stops junk).
 const TOOL_MAX_CHARS: usize = 256;

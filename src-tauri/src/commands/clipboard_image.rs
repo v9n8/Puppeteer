@@ -3,8 +3,8 @@
 //! Wayland (AU-33 QA, WebKitGTK 2.52), so the composer asks here when a paste
 //! carried nothing. WebView2 and WKWebView hand the image to the page themselves.
 //!
-//! Remote: local-only, like `read_clipboard_text`: a controller must never read this
-//! machine's clipboard (the secret vault copies secrets to it).
+//! Not exposed to the phone Controller, like `read_clipboard_text`: it must never read
+//! this machine's clipboard (the secret vault copies secrets to it).
 
 use base64::Engine as _;
 use serde::Serialize;

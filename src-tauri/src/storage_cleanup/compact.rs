@@ -113,9 +113,4 @@ mod tests {
         db.close().await;
         remove_db_dir(&dir);
     }
-
-    #[test]
-    fn compacting_is_local_only() {
-        assert!(crate::remote::guard::is_local_only_command("compact_database"));
-    }
 }

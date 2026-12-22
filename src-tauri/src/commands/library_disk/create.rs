@@ -1,5 +1,5 @@
-//! V3-50: a new Library item from a template, in the folder the engine reads. Local-only
-//! (remote/guard.rs): the file goes into every session's prompt, like `library_write`.
+//! V3-50: a new Library item from a template, in the folder the engine reads. The file goes
+//! into every session's prompt, like `library_write`.
 //!
 //! Each part of the folder is checked before anything is created in it (as `claude_folder`), so a
 //! `.claude` or `.agents` a cloned repo links out of the project gets nothing. An entry that
@@ -126,7 +126,7 @@ pub(super) fn create_at(
     Ok(item(base, scope, folder, name, &HashSet::new(), roots))
 }
 
-/// Local-only. `kind` is `skill` / `rule` / `command` / `agent`; `engine` is `claude` or `codex`.
+/// `kind` is `skill` / `rule` / `command` / `agent`; `engine` is `claude` or `codex`.
 #[tauri::command]
 pub async fn library_create(
     app: AppHandle,

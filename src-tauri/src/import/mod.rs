@@ -4,7 +4,7 @@
 //! commands become files in the `.claude/` folders of HOME or a project (the Library); MCP
 //! servers go into Puppeteer's MCP list.
 //!
-//! The flow is three commands ([`commands`]), all local-only and gated on [`FEATURE`]:
+//! The flow is three commands ([`commands`]), all gated on [`FEATURE`]:
 //! 1. `list_import_sources`: each (adapter, scope) holding something to import into that place —
 //!    HOME (`global`) and every project.
 //! 2. `scan_import_source`: that source's candidates, plus one problem per item that could not be

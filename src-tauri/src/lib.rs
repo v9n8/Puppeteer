@@ -62,10 +62,6 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         // Reached only through commands::updates (no window is granted its commands).
         .plugin(tauri_plugin_updater::Builder::new().build())
-        // Remote desktop: files of the controlled Puppeteer as URLs in a
-        // remote-desktop window (see remote::file_proxy).
-        .register_asynchronous_uri_scheme_protocol(remote::file_proxy::SCHEME, remote::file_proxy::handle)
-        .manage(remote::file_proxy::FileProxy::default())
         // The menu itself is installed by the frontend (see `set_app_menu`), so
         // its labels follow the app language; this only routes clicks back.
         .on_menu_event(commands::app_menu::on_menu_event)
@@ -87,8 +83,6 @@ pub fn run() {
             commands::project_links::set_backup_root(app_data_dir.join("legacy-backups"));
             commands::mcp_packages::set_root(app_data_dir.join("mcp-packages"));
             commands::paste_as_file::set_root(app_data_dir.join("pastes"));
-            // Unfinished file-transfer writes and their temp files (both sides).
-            remote::upload::spawn_sweeper(app.handle().clone());
 
             // Persist logs so the credential broker's audit trail and its
             // "broker unreachable / accept error" warnings are actually recorded.
@@ -426,10 +420,8 @@ pub fn run() {
                 }
                 // Exits that bypass the question (macOS Dock Quit, logout) still
                 // get the cleanup; a second run after a confirmed quit is cheap.
-                // A File Transfer window closed mid-copy: drop its partial files.
                 // A permission window, however it closed: drop its focus capture.
                 tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::Destroyed, .. } => {
-                    remote::transfer::on_webview_destroyed(&label);
                     commands::permission_focus::forget(&label);
                     // A window closed with its file tree open: release its watches.
                     tauri::Manager::state::<FileTreeWatchers>(app_handle).forget_window(&label);
@@ -450,7 +442,6 @@ pub fn run() {
                 }
                 tauri::RunEvent::Exit => {
                     procs::quit::on_exit(app_handle);
-                    remote::upload::abort_all_writes();
                 }
                 _ => {}
             }

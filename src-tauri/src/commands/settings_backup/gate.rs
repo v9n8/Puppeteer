@@ -7,7 +7,6 @@ use super::accounts::{self, AccountToSignIn};
 use super::{apply_bundle, read_bundle, BackupInfo, Bundle, ImportReport, SecretPayload};
 use crate::db::Db;
 use crate::features::{self, Module, Prop};
-use crate::remote::fs_policy::RemoteFs;
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -74,12 +73,7 @@ async fn offered(db: &Db, settings: &BTreeMap<String, String>) -> Vec<(String, S
 }
 
 /// Drops from `settings` the gated features not in `ticked` and returns their full ids.
-/// A Remote Control caller keeps them: `import_settings` refuses every feature key from
-/// it, with its own warning.
-async fn hold_back(db: &Db, settings: &mut BTreeMap<String, String>, remote: bool, ticked: &[String]) -> Vec<String> {
-    if remote {
-        return Vec::new();
-    }
+async fn hold_back(db: &Db, settings: &mut BTreeMap<String, String>, ticked: &[String]) -> Vec<String> {
     let mut skipped = Vec::new();
     for (id, key) in offered(db, settings).await {
         if !ticked.contains(&id) {
@@ -90,36 +84,30 @@ async fn hold_back(db: &Db, settings: &mut BTreeMap<String, String>, remote: boo
     skipped
 }
 
-/// [`super::inspect_settings_backup`]'s answer. A Remote Control caller gets no gated
-/// features: the import would refuse them anyway.
-pub(super) async fn preview(db: &Db, path: &Path, policy: Option<RemoteFs>) -> Result<Preview, String> {
+/// [`super::inspect_settings_backup`]'s answer.
+pub(super) async fn preview(db: &Db, path: &Path) -> Result<Preview, String> {
     let bundle = read_bundle(&path.to_string_lossy())?;
-    let opt_in_features = match policy {
-        Some(_) => Vec::new(),
-        None => offered(db, &bundle.settings).await.into_iter().map(|(id, _)| id).collect(),
-    };
+    let opt_in_features = offered(db, &bundle.settings).await.into_iter().map(|(id, _)| id).collect();
     Ok(Preview { info: bundle.info(), opt_in_features })
 }
 
 /// [`apply_bundle`] with the gated features nobody ticked (`enable_features`) left out,
 /// then one refresh event per area the import changed.
-#[allow(clippy::too_many_arguments)]
 pub(super) async fn apply(
     app: &AppHandle,
     db: &Db,
     mut bundle: Bundle,
     secret: SecretPayload,
     create_missing_dirs: bool,
-    policy: Option<&RemoteFs>,
     report: ImportReport,
     enable_features: Option<Vec<String>>,
 ) -> Result<Report, String> {
     let ticked = enable_features.unwrap_or_default();
-    let skipped_features = hold_back(db, &mut bundle.settings, policy.is_some(), &ticked).await;
+    let skipped_features = hold_back(db, &mut bundle.settings, &ticked).await;
     let settings = bundle.settings.clone();
     let before = refresh::rows(db).await;
     let labels = accounts::Labels::of(&bundle);
-    let mut report = apply_bundle(app, db, bundle, secret, create_missing_dirs, policy, report).await;
+    let mut report = apply_bundle(app, db, bundle, secret, create_missing_dirs, report).await;
     let written = match (before, refresh::rows(db).await) {
         (Ok(before), Ok(after)) => refresh::changed_keys(&settings, &before, &after),
         (Err(e), _) | (_, Err(e)) => {

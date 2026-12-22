@@ -1,8 +1,8 @@
 //! The app's Tauri command registry: every `#[tauri::command]` the webviews
-//! may invoke, wrapped in the remote-desktop gate (`remote::guard::gated`).
+//! may invoke.
 //! Kept out of `lib.rs` so a new command does not grow the entry file.
 
-/// Installs the gated `generate_handler!` dispatcher on a `tauri::Builder`.
+/// Installs the `generate_handler!` dispatcher on a `tauri::Builder`.
 ///
 /// A macro, not a fn: `#[tauri::command]` defines each command's hidden
 /// `__tauri_command_name_*` macro with `#[macro_export]`, and such macro-expanded
@@ -120,7 +120,7 @@ macro_rules! register_commands {
             update_note,
         };
         use crate::commands::secret_vault::{
-            rd_copy_secret, secret_note_copy, secret_note_create, secret_note_delete, secret_note_from_note, secret_note_reveal, secret_note_set_fields,
+            secret_note_copy, secret_note_create, secret_note_delete, secret_note_from_note, secret_note_reveal, secret_note_set_fields,
             secret_note_set_project,
             secret_note_update, secret_notes_list, secret_notes_reorder, secret_vault_change_password, secret_vault_lock,
             secret_vault_merge_old, secret_vault_set_auto_lock, secret_vault_setup, secret_vault_status, secret_vault_touch, secret_vault_unlock, secret_vault_unlock_recovery,
@@ -138,14 +138,8 @@ macro_rules! register_commands {
             remote_set_config, remote_set_device_alias, remote_set_master_password, remote_status,
         };
         use crate::remote::relay_check::remote_check_relay;
-        use crate::remote::file_proxy::{rd_download_append, rd_download_create, rdfile_register, rdfile_respond};
-        use crate::remote::fs_bridge::{
-            remote_client_log, remote_fs_home, remote_fs_list, remote_fs_log_dir, remote_fs_read, remote_fs_stat,
-        };
-        use crate::remote::ipc::{remote_bridge_batch, remote_bridge_ready};
 
-        // Refuse credential / security commands to the remote-desktop bridge.
-        $builder.invoke_handler(remote::guard::gated(tauri::generate_handler![
+        $builder.invoke_handler(tauri::generate_handler![
             set_app_menu,
             set_tray_menu,
             commands::autostart::autostart_get,
@@ -442,7 +436,6 @@ macro_rules! register_commands {
             secret_notes_reorder,
             secret_note_from_note,
             secret_note_set_fields,
-            rd_copy_secret,
             get_inbox_api_info,
             regenerate_inbox_api_token,
             set_inbox_api_enabled,
@@ -493,41 +486,9 @@ macro_rules! register_commands {
             remote::push::commands::remote_push_remove,
             remote::push::commands::remote_push_set_events,
             remote::push::commands::remote_push_test,
-            remote_bridge_ready,
-            remote_bridge_batch,
-            remote_fs_list,
-            remote_fs_stat,
-            remote_fs_read,
-            remote_fs_home,
-            remote_fs_log_dir,
-            remote_client_log,
-            rdfile_register,
-            rdfile_respond,
-            rd_download_create,
-            rd_download_append,
             remote::meta::set_run_meta,
-            remote::upload::remote_upload_begin,
-            remote::upload::remote_upload_chunk,
-            remote::upload::remote_upload_finish,
-            remote::upload::remote_upload_abort,
-            remote::upload::stat_local_files,
-            remote::upload::read_local_file_chunk,
-            remote::fs_bridge::remote_fs_mkdir,
-            remote::fs_bridge::remote_fs_rename,
-            remote::fs_bridge::remote_fs_delete,
-            remote::fs_bridge::remote_fs_walk,
-            remote::fs_bridge::remote_fs_hash,
-            remote::transfer::local_fs_home,
-            remote::transfer::local_fs_list,
-            remote::transfer::local_fs_mkdir,
-            remote::transfer::local_fs_rename,
-            remote::transfer::local_fs_delete,
-            remote::transfer::local_fs_walk,
-            remote::transfer::local_fs_hash,
-            remote::transfer::local_fs_write_begin,
-            remote::transfer::local_fs_write_chunk,
-            remote::transfer::local_fs_write_finish,
-            remote::transfer::local_fs_write_abort,
+            commands::local_paths::stat_local_files,
+            commands::local_paths::app_log_dir,
             schedules::commands::list_schedules,
             schedules::commands::save_schedule,
             schedules::commands::delete_schedule,
@@ -595,7 +556,7 @@ macro_rules! register_commands {
             lifecycle::commands::close_window,
             lifecycle::commands::set_close_guard,
             lifecycle::commands::resolve_leave_check,
-        ]))
+        ])
     }};
 }
 pub(crate) use register_commands;

@@ -6,8 +6,9 @@
 //! other so 17 windows do not pile up work on the main thread.
 use serde::Serialize;
 
-/// Labels that are never shot: the main window, the transient ones and the secret vault.
-const NEVER_SHOT: &[&str] = &["main", "remote-bridge", "secret-notes", "remote-secret-notes"];
+/// Labels that are never shot: the main window and the secret vault (permission prompts,
+/// which are transient, are skipped by prefix).
+const NEVER_SHOT: &[&str] = &["main", "secret-notes"];
 
 #[derive(Serialize)]
 pub struct WindowSnapshot {
@@ -18,8 +19,7 @@ pub struct WindowSnapshot {
 }
 
 fn is_snapshot_allowed(label: &str) -> bool {
-    let own = label.strip_prefix("remote-").unwrap_or(label);
-    !NEVER_SHOT.contains(&label) && !own.starts_with("permission-")
+    !NEVER_SHOT.contains(&label) && !label.starts_with("permission-")
 }
 
 /// The labels to shoot: allowed ones only, each once.
@@ -153,16 +153,14 @@ mod tests {
     #[test]
     fn targets_skip_main_transient_and_the_vault() {
         let got = snapshot_targets(&s(&[
-            "main", "calendar", "secret-notes", "remote-secret-notes", "permission-prompt",
-            "remote-permission-prompt", "remote-bridge", "session-1", "calendar", "remote-desktop",
+            "main", "calendar", "secret-notes", "permission-prompt", "session-1", "calendar", "stats",
         ]));
-        assert_eq!(got, s(&["calendar", "session-1", "remote-desktop"]));
+        assert_eq!(got, s(&["calendar", "session-1", "stats"]));
     }
 
     #[test]
     fn vault_labels_are_never_allowed() {
         assert!(!is_snapshot_allowed("secret-notes"));
-        assert!(!is_snapshot_allowed("remote-secret-notes"));
         assert!(is_snapshot_allowed("settings"));
     }
 }

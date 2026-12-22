@@ -265,13 +265,6 @@ async fn the_table_writes_nothing() {
     machine.close().await;
 }
 
-#[test]
-fn a_remote_controller_may_read_the_table() {
-    use crate::remote::guard::{is_local_only_command, refuses_invoke};
-    assert!(!is_local_only_command("get_storage_breakdown"));
-    assert!(!refuses_invoke(crate::remote::ipc::BRIDGE_LABEL, "get_storage_breakdown"));
-}
-
 /// Home: a run folder with no run is found in the root's runs folder, never in
 /// a project's `.puppeteer/runs` (where the machine also has one).
 #[tokio::test]

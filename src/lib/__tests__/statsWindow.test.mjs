@@ -53,10 +53,9 @@ test('UX-98: Stats has "Open in new window" in the main window and "Move back" i
   assert.match(src, /const mergePath = computed\(\(\) => statsTabPath\(STATS_PATH, tab\.value\)\)/)
 })
 
-test('UX-98: the stats and remote-stats windows get the app permissions', () => {
+test('UX-98: the stats window gets the app permissions', () => {
   const { windows } = JSON.parse(read('../src-tauri/capabilities/default.json'))
   assert.ok(windows.includes('stats'))
-  assert.ok(windows.includes('remote-stats'))
 })
 
 test('UX-98: the menu-bar switcher names the Stats window', () => {

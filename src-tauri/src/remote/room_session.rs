@@ -2,7 +2,7 @@
 //!
 //! The receiver accepts only counters above the last one it took, so the Host
 //! must put frames on the wire in counter order. Frames come from many tasks at
-//! once (forwarder, handlers, push replies, the IPC bridge), but they all funnel
+//! once (forwarder, handlers, push replies), but they all funnel
 //! through one FIFO drained by one writer. So a frame is queued as a plaintext
 //! [`SealJob`] and sealed when the writer dequeues it
 //! ([`crate::remote::outbound::OutboundRx::recv`]): counter order equals socket
@@ -194,12 +194,12 @@ mod tests {
     }
 
     #[test]
-    fn a_replayed_ipc_invoke_is_rejected_before_it_can_be_parsed() {
+    fn a_replayed_command_is_rejected_before_it_can_be_parsed() {
         let (host, ctl) = RoomSession::test_pair();
-        let cmd = br#"{"action":"ipc_invoke"}"#;
+        let cmd = br#"{"action":"send_chat_message"}"#;
         let frame = ctl.seal(cmd).unwrap();
         let first: CmdPayload = serde_json::from_slice(&host.open(&frame).unwrap()).unwrap();
-        assert_eq!(first.action, "ipc_invoke");
+        assert_eq!(first.action, "send_chat_message");
         assert_eq!(host.open(&frame), Err(E2eError::Replay));
         // The room stays usable.
         assert!(host.open(&ctl.seal(b"{}").unwrap()).is_ok());

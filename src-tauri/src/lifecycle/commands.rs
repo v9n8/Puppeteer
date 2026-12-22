@@ -1,6 +1,5 @@
 //! The webviews' side of the close / quit contract (see the module doc of
-//! `lifecycle`). All local-only: a remote Controller must not close or quit
-//! this machine's windows.
+//! `lifecycle`). None is reachable from the phone Controller.
 //!
 //! Sync on purpose: sync commands run on the main thread, and the quit policy
 //! that `resolve_leave_check` may start blocks on the database there, like a
@@ -8,7 +7,6 @@
 
 use tauri::{AppHandle, Manager, WebviewWindow};
 
-use super::intent::is_utility_window;
 use crate::commands::app_menu_scope::MAIN_LABEL;
 
 /// Close window `label` (default: the caller) the way the app closes windows:
@@ -20,9 +18,6 @@ pub fn close_window(
     label: Option<String>,
 ) -> Result<(), String> {
     let label = label.unwrap_or_else(|| window.label().to_string());
-    if is_utility_window(&label) {
-        return Err("not_closable".into());
-    }
     let Some(target) = app.get_webview_window(&label) else {
         return Err("unknown_window".into());
     };

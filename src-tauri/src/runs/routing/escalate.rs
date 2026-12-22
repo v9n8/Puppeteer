@@ -18,8 +18,7 @@ use super::tier::{self, Effort, Model};
 use crate::db::Db;
 
 /// Setting: whether a failed worker is retried. Unset = on; `"false"` = off.
-/// Portable, and a Remote Control controller may set it (audited with
-/// `update_setting`), like `routing.policy_enabled`.
+/// Portable, like `routing.policy_enabled`.
 pub const ENABLED_SETTING: &str = "routing.escalation_enabled";
 /// The message the retried worker gets; fixed, English, never translated.
 pub const RETRY_MESSAGE: &str = "Your previous attempt ended with Verification: FAIL. Fix the failure, then verify again.";

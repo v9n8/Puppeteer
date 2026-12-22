@@ -12,9 +12,7 @@
 //! need every project's unread runs, not only the loaded ones (UX-107):
 //! `list_unread_runs`. History's "Mark all as read" is `mark_project_runs_read`.
 //!
-//! Remote Control: `set_run_unread`, `list_unread_runs` and
-//! `mark_project_runs_read` are allowed and not audited, like a pin, a flag or
-//! the archive. The state stays on this machine: no settings backup. The phone
+//! The state stays on this machine: no settings backup. The phone
 //! app shows the mark in its run browser and reads a run it opens ([`mark_read`],
 //! FX-20) or says it showed a turn's end on screen (`remote::read_mark`, FX-22).
 

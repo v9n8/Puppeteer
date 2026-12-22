@@ -164,7 +164,7 @@ pub fn audit_request(
 pub enum Origin {
     /// Someone at this machine's desktop.
     Local,
-    /// A paired phone, or a remote desktop through the bridge webview.
+    /// A paired phone.
     Remote,
     /// The project's standing Always allow / deny choice, nobody asked.
     AutoRule,

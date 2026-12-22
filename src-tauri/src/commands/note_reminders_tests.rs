@@ -436,12 +436,6 @@ fn nothing_here_is_logged() {
 }
 
 #[test]
-fn remote_reach_of_the_reminders() {
-    use crate::remote::guard::{is_local_only_command, remote_may_set_setting};
-    assert!(is_local_only_command("note_reminders_list"));
-    assert!(is_local_only_command("note_reminder_fire"));
-    assert!(is_local_only_command("note_reminder_locked_fire"));
-    assert!(remote_may_set_setting(LEAD_SETTING));
-    assert!(!remote_may_set_setting("feature.productivity.note_reminders"));
+fn the_lead_setting_is_portable() {
     assert!(crate::commands::settings::is_portable_setting(LEAD_SETTING));
 }

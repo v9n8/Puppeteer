@@ -154,12 +154,10 @@ fn apply_claude_fallback_model(cmd: &mut Command, setting: Option<&str>) {
 #[tauri::command]
 pub async fn start_run(
     app: AppHandle,
-    webview: tauri::Webview,
     db: State<'_, Db>,
     registry: State<'_, RunRegistry>,
     payload: StartRunPayload,
 ) -> Result<(), String> {
-    let payload = crate::remote::permission_ceiling::start_payload(&app, &webview, db.inner(), payload).await?;
     start_run_inner(app, db.inner().clone(), registry.inner().clone(), payload).await
 }
 
@@ -212,17 +210,12 @@ pub struct RespondPermissionPayload {
 #[tauri::command]
 pub async fn respond_permission(
     app: AppHandle,
-    webview: tauri::Webview,
     registry: State<'_, RunRegistry>,
     broker_approvals: State<'_, crate::runs::BrokerApprovals>,
     payload: RespondPermissionPayload,
 ) -> Result<(), String> {
     let (run_id, request_id) = (payload.run_id.clone(), payload.request_id.clone());
-    // The bridge label is the one fact about a caller the backend can trust, so
-    // a remote desktop is audited as remote whatever its payload says.
-    let origin = if crate::remote::guard::from_remote_bridge(&webview) {
-        audit::Origin::Remote
-    } else if payload.auto_rule {
+    let origin = if payload.auto_rule {
         audit::Origin::AutoRule
     } else {
         audit::Origin::Local
@@ -1250,7 +1243,6 @@ pub async fn read_run_input(db: State<'_, Db>, run_id: String) -> Result<String,
 #[tauri::command]
 pub async fn resume_run(
     app: AppHandle,
-    webview: tauri::Webview,
     db: State<'_, Db>,
     registry: State<'_, RunRegistry>,
     run_id: String,
@@ -1260,8 +1252,6 @@ pub async fn resume_run(
     style_override: Option<String>,
     override_budget: Option<bool>,
 ) -> Result<(), String> {
-    let permission_mode_override =
-        crate::remote::permission_ceiling::resume_mode(&app, &webview, db.inner(), &run_id, permission_mode_override).await?;
     resume_run_with(
         app,
         db,

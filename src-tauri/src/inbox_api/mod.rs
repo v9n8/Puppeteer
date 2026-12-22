@@ -176,6 +176,8 @@ mod tests {
         assert!(!state.check_token(&t1));
         assert!(state.check_token(&t2));
         assert!(!state.info().running);
+        // The settings page shows the token it reads here.
+        assert_eq!(state.info().token, t2);
         state.set_port(Some(47821));
         assert_eq!(
             state.info().base_url.as_deref(),

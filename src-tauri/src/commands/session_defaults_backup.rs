@@ -161,7 +161,7 @@ mod tests {
         let api_own = ProjectSessionDefaults { enabled_models: list(r#"{"codex":["gpt-5.5"]}"#), ..Default::default() };
         defaults::set(&target, "a", api_own.clone()).await.unwrap();
         for name in ["web", "api"] {
-            let (outcome, _, warnings) = import_project(&target, by_name(name), false, None).await.unwrap();
+            let (outcome, _, warnings) = import_project(&target, by_name(name), false).await.unwrap();
             assert!(!warnings.iter().any(|w| w.contains("model")), "{warnings:?}");
             assert_ne!(outcome, Upsert::Created, "{name}");
         }
@@ -175,7 +175,7 @@ mod tests {
             "session_defaults": { "effort": "low" },
         }))
         .unwrap();
-        import_project(&target, &old, false, None).await.unwrap();
+        import_project(&target, &old, false).await.unwrap();
         let after = defaults::load(&target, "a").await;
         assert_eq!((after.effort.as_deref(), after.enabled_models), (Some("low"), api_own.enabled_models));
     }
@@ -186,7 +186,7 @@ mod tests {
 
     /// Import `entry` into project `id` of `db` the way `import_bundle` does: the project, then the follow pass.
     async fn import_and_follow(db: &Db, id: &str, entry: &ProjectEntry) -> ProjectSessionDefaults {
-        import_project(db, entry, false, None).await.unwrap();
+        import_project(db, entry, false).await.unwrap();
         follow_globals(db, id, entry.session_defaults.as_ref().unwrap()).await.unwrap();
         defaults::load(db, id).await
     }

@@ -9,7 +9,7 @@
 //! app's data. Writes are atomic (temp file + rename, keeping the file's permissions) and refused
 //! when the file changed on disk since it was read, so a stale buffer can't drop what another
 //! editor — or a Rules / Skills sync, which keeps managed blocks in `AGENTS.md` — wrote meanwhile.
-//! Both commands are local-only (remote/guard.rs): the content goes into every session.
+//! The content goes into every session.
 
 use crate::commands::{agents_block, instruction_checks};
 use crate::db::Db;
@@ -715,12 +715,5 @@ mod tests {
         let p = counterpart(&project("p"));
         assert!(matches!(p, MemoryTarget::ProjectAgents { ref project_id } if project_id == "p"));
         assert!(matches!(counterpart(&p), MemoryTarget::ProjectClaude { .. }));
-    }
-
-    #[test]
-    fn commands_are_local_only() {
-        for name in ["memory_read", "memory_write"] {
-            assert!(crate::remote::guard::is_local_only_command(name), "{name}");
-        }
     }
 }

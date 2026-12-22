@@ -4,10 +4,9 @@ use super::intent::*;
 use super::quit_flow::{Answer, Begin, QuitFlow};
 use super::{CloseMarks, MARK_TTL};
 use crate::commands::app_menu_scope::{MenuOs, MAIN_LABEL};
-use crate::remote::ipc::BRIDGE_LABEL;
 
 const OSES: [MenuOs; 3] = [MenuOs::MacOs, MenuOs::Windows, MenuOs::Linux];
-const DETACHED: [&str; 3] = ["session-x", "settings", "remote-desktop"];
+const DETACHED: [&str; 3] = ["session-x", "settings", "stats"];
 const TTL: Duration = Duration::from_secs(60);
 
 fn labels(names: &[&str]) -> Vec<String> {
@@ -19,7 +18,7 @@ fn labels(names: &[&str]) -> Vec<String> {
 #[test]
 fn a_confirmed_exit_lets_every_close_through() {
     for os in OSES {
-        for label in [MAIN_LABEL, BRIDGE_LABEL].into_iter().chain(DETACHED) {
+        for label in [MAIN_LABEL].into_iter().chain(DETACHED) {
             for source in [CloseSource::Native, CloseSource::App] {
                 for guarded in [false, true] {
                     assert_eq!(
@@ -35,7 +34,7 @@ fn a_confirmed_exit_lets_every_close_through() {
 
 #[test]
 fn macos_closes_never_quit() {
-    for label in [MAIN_LABEL, BRIDGE_LABEL].into_iter().chain(DETACHED) {
+    for label in [MAIN_LABEL].into_iter().chain(DETACHED) {
         for source in [CloseSource::Native, CloseSource::App] {
             for guarded in [false, true] {
                 assert_ne!(
@@ -69,16 +68,6 @@ fn native_close_off_macos_quits_from_main_and_any_detached_window() {
                     "{label} {os:?} guarded={guarded}"
                 );
             }
-        }
-    }
-}
-
-#[test]
-fn the_background_bridge_never_quits() {
-    assert!(is_utility_window(BRIDGE_LABEL));
-    for os in OSES {
-        for source in [CloseSource::Native, CloseSource::App] {
-            assert_eq!(close_action(BRIDGE_LABEL, os, source, false, false), CloseAction::Allow);
         }
     }
 }

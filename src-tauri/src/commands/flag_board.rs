@@ -1,8 +1,6 @@
 //! The flag board (V3-22): every session of one project, or of all of them, with
 //! the flags that make its columns. Dragging a card calls `set_run_flag`
 //! (commands/session_flags.rs), so this file only reads.
-//!
-//! Remote Control: `list_board_runs` is allowed and not audited (a read, QĐ-25).
 
 use std::collections::HashMap;
 

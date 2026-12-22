@@ -425,8 +425,6 @@ test('featureErrorMessage maps the backend refusals to i18n', () => {
     featureErrorMessage('feature_disabled: infra_access.aws, infra_access.azure', t),
     'features.error.disabled{"name":"features.prop.infra_access.aws, features.prop.infra_access.azure"}',
   )
-  assert.equal(featureErrorMessage('remote_denied_local_only', t), 'features.error.localOnly')
-  assert.equal(featureErrorMessage('Error: remote_denied_local_only: set_feature', t), 'features.error.localOnly')
   assert.equal(featureErrorMessage('relay unreachable', t), null)
 })
 
@@ -452,7 +450,6 @@ test('the feature error messages exist in en and vi', () => {
   for (const locale of ['en', 'vi']) {
     const messages = JSON.parse(read(`../../i18n/locales/${locale}/features.json`))
     assert.match(messages.error.disabled, /\{name\}/, `${locale}: disabled names the feature`)
-    assert.equal(typeof messages.error.localOnly, 'string', `${locale}: localOnly`)
     assert.equal(typeof messages.error.busy, 'string', `${locale}: busy`)
   }
 })

@@ -11,8 +11,7 @@
 //! A scheduled run has nobody watching it (AWOG `schedule-propose-tool.ts`),
 //! so only the person at this machine starts one: an agent can only propose
 //! a schedule (MCP tool `schedule_propose`: `proposed = 1`, off, never fires
-//! until saved from the screen), switching one on is local-only, and a save
-//! from a remote desktop switches it off.
+//! until saved from the screen).
 
 pub mod commands;
 pub mod runner;
@@ -242,12 +241,10 @@ fn validate(input: &ScheduleInput) -> Result<(), String> {
 
 /// Create or update a schedule. A save is the review of an agent's proposal
 /// (`proposed` goes back to 0). An enabled schedule stays on, with its next
-/// slot computed again from `now`, unless the save comes `from_remote`: then
-/// it is switched off until someone at this machine switches it back on.
+/// slot computed again from `now`.
 pub async fn save<Tz: TimeZone>(
     db: &Db,
     input: ScheduleInput,
-    from_remote: bool,
     now: &DateTime<Tz>,
 ) -> Result<Schedule, String> {
     validate(&input)?;
@@ -285,7 +282,7 @@ pub async fn save<Tz: TimeZone>(
         }
         Some(id) => {
             let old = get(db, &id).await?;
-            let next = (old.enabled && !from_remote).then(|| next_run(&input.timing, now)).flatten();
+            let next = old.enabled.then(|| next_run(&input.timing, now)).flatten();
             sqlx::query(
                 "UPDATE schedules SET project_id = ?, name = ?, prompt = ?, engine = ?, permission_mode = ?, timing = ?,
                     proposed = 0, enabled = ?, next_run_at = ?, updated_at = ?
@@ -475,7 +472,7 @@ pub(crate) mod tests {
     async fn a_new_schedule_starts_off_and_switching_on_sets_the_next_slot() {
         let db = db().await;
         let now = at("2026-11-08T08:00:00+07:00");
-        let s = save(&db, input(None, daily("08:30")), false, &now).await.unwrap();
+        let s = save(&db, input(None, daily("08:30")), &now).await.unwrap();
         assert_eq!(s.name, "Review PRs");
         assert!(!s.enabled && !s.proposed && s.next_run_at.is_none());
 
@@ -485,7 +482,7 @@ pub(crate) mod tests {
         let s = set_enabled(&db, &s.id, false, &now).await.unwrap();
         assert!(!s.enabled && s.next_run_at.is_none());
 
-        let past = save(&db, input(None, Timing::Once { at: "2026-11-01T08:00".into() }), false, &now).await.unwrap();
+        let past = save(&db, input(None, Timing::Once { at: "2026-11-01T08:00".into() }), &now).await.unwrap();
         assert!(set_enabled(&db, &past.id, true, &now).await.is_err());
         assert!(!get(&db, &past.id).await.unwrap().enabled);
     }
@@ -501,7 +498,7 @@ pub(crate) mod tests {
         cases.push(ScheduleInput { permission_mode: "dontAsk".into(), ..input(None, daily("08:30")) });
         cases.push(ScheduleInput { project_id: "nope".into(), ..input(None, daily("08:30")) });
         for case in cases {
-            assert!(save(&db, case.clone(), false, &now).await.is_err(), "{case:?}");
+            assert!(save(&db, case.clone(), &now).await.is_err(), "{case:?}");
         }
         assert!(list(&db).await.unwrap().is_empty());
     }
@@ -511,7 +508,7 @@ pub(crate) mod tests {
         let db = db().await;
         let now = at("2026-11-08T08:00:00+07:00");
         for mode in PERMISSION_MODES {
-            let saved = save(&db, ScheduleInput { permission_mode: mode.to_string(), ..input(None, daily("08:30")) }, false, &now)
+            let saved = save(&db, ScheduleInput { permission_mode: mode.to_string(), ..input(None, daily("08:30")) }, &now)
                 .await
                 .unwrap();
             assert_eq!(saved.permission_mode, *mode);
@@ -530,31 +527,28 @@ pub(crate) mod tests {
         .await
         .unwrap();
         assert!(set_enabled(&db, "s1", true, &now).await.is_err());
-        let s = save(&db, input(Some("s1"), daily("09:00")), false, &now).await.unwrap();
+        let s = save(&db, input(Some("s1"), daily("09:00")), &now).await.unwrap();
         assert!(!s.proposed && !s.enabled, "saving reviews it, it stays off");
         assert!(set_enabled(&db, "s1", true, &now).await.unwrap().enabled);
     }
 
     #[tokio::test]
-    async fn a_save_keeps_it_on_locally_and_turns_it_off_from_a_remote_desktop() {
+    async fn a_save_keeps_it_on() {
         let db = db().await;
         let now = at("2026-11-08T08:00:00+07:00");
-        let id = save(&db, input(None, daily("08:30")), false, &now).await.unwrap().id;
+        let id = save(&db, input(None, daily("08:30")), &now).await.unwrap().id;
         set_enabled(&db, &id, true, &now).await.unwrap();
 
-        let s = save(&db, input(Some(&id), daily("10:00")), false, &now).await.unwrap();
+        let s = save(&db, input(Some(&id), daily("10:00")), &now).await.unwrap();
         assert!(s.enabled);
         assert_eq!(s.next_run_at.as_deref(), Some("2026-11-08T03:00:00Z"), "slot moved with the time");
-
-        let s = save(&db, input(Some(&id), daily("10:00")), true, &now).await.unwrap();
-        assert!(!s.enabled && s.next_run_at.is_none());
     }
 
     #[tokio::test]
     async fn schedules_of_a_project_in_the_trash_are_hidden() {
         let db = db().await;
         let now = at("2026-11-08T08:00:00+07:00");
-        let s = save(&db, input(None, daily("08:30")), false, &now).await.unwrap();
+        let s = save(&db, input(None, daily("08:30")), &now).await.unwrap();
         set_enabled(&db, &s.id, true, &now).await.unwrap();
         sqlx::query("UPDATE projects SET deleted_at = 'd' WHERE id = 'p1'").execute(&db).await.unwrap();
         assert!(list(&db).await.unwrap().is_empty());
@@ -567,7 +561,7 @@ pub(crate) mod tests {
     async fn schedules_go_with_their_project() {
         let db = db().await;
         let now = at("2026-11-08T08:00:00+07:00");
-        save(&db, input(None, daily("08:30")), false, &now).await.unwrap();
+        save(&db, input(None, daily("08:30")), &now).await.unwrap();
         sqlx::query("DELETE FROM projects WHERE id = 'p1'").execute(&db).await.unwrap();
         assert!(list(&db).await.unwrap().is_empty());
     }

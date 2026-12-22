@@ -1,5 +1,5 @@
-//! The Stats page's cleanup: a preview (read-only, open to Remote Control) and
-//! the cleanup itself (local-only, `remote::guard`). The background runner
+//! The Stats page's cleanup: a preview (read-only) and the cleanup itself.
+//! The background runner
 //! (`runner`) uses the same [`run`]. "Clean now" and its preview have no age
 //! limit (`Ctx::manual`); only the automatic cleanup follows N.
 
@@ -120,8 +120,6 @@ pub(crate) async fn run(app: &AppHandle, db: &Db, days: u32, trigger: &str) -> R
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::remote::guard::{is_local_only_command, refuses_invoke};
-    use crate::remote::ipc::BRIDGE_LABEL;
 
     #[test]
     fn a_cleanup_with_auto_clean_off_uses_the_default_age() {
@@ -135,14 +133,6 @@ mod tests {
         assert!(LOCK.try_lock().is_err());
         drop(held);
         assert!(LOCK.try_lock().is_ok());
-    }
-
-    #[test]
-    fn only_the_preview_is_open_to_a_remote_controller() {
-        assert!(is_local_only_command("run_storage_cleanup"));
-        assert!(refuses_invoke(BRIDGE_LABEL, "run_storage_cleanup"));
-        assert!(!is_local_only_command("preview_storage_cleanup"));
-        assert!(!refuses_invoke(BRIDGE_LABEL, "preview_storage_cleanup"));
     }
 
     #[test]

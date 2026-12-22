@@ -8,7 +8,7 @@
 //! since its last turn. The line is built where the turn starts
 //! (`codex_turn_state::prompt_line`), so who sent the turn travels with it as
 //! a task-local:
-//! * a phone / web Controller or remote-desktop send runs inside
+//! * a phone / web Controller send runs inside
 //!   [`from_remote`]: its line leaves out a refused mode, unless the session
 //!   already runs in that mode (then the mode changes nothing);
 //! * a message that waited for the turn before it is started by the drain
@@ -60,27 +60,15 @@ pub async fn from_remote<F: Future>(run_id: &str, send: F) -> F::Output {
     ORIGIN.scope(Origin::Remote, crate::runs::turn_sender::scope(crate::runs::turn_sender::Sender::Device, send)).await
 }
 
-/// `send` runs as a remote send when `remote`, else as the desktop's: its
-/// `local` mark waits for the prompt's delivery (`turn_sender`).
-pub async fn sent<F: Future>(remote: bool, run_id: &str, send: F) -> F::Output {
-    if remote {
-        from_remote(run_id, send).await
-    } else {
-        crate::runs::turn_sender::scope(crate::runs::turn_sender::Sender::Desktop, send).await
-    }
+/// `send` runs as the desktop's: its `local` mark waits for the prompt's
+/// delivery (`turn_sender`).
+pub async fn sent<F: Future>(send: F) -> F::Output {
+    crate::runs::turn_sender::scope(crate::runs::turn_sender::Sender::Desktop, send).await
 }
 
-/// The `send_user_message` command: a remote send when the remote desktop's
-/// bridge webview calls it.
-pub async fn send<R: tauri::Runtime>(
-    webview: &tauri::Webview<R>,
-    db: &crate::db::Db,
-    registry: &RunRegistry,
-    payload: SendUserMessagePayload,
-) -> Result<Option<i64>, String> {
-    let run_id = payload.run_id.clone();
-    let send = crate::commands::runs::send_user_message_inner(db, registry, payload, true);
-    sent(crate::remote::guard::from_remote_bridge(webview), &run_id, send).await
+/// The `send_user_message` command: the desktop's send.
+pub async fn send(db: &crate::db::Db, registry: &RunRegistry, payload: SendUserMessagePayload) -> Result<Option<i64>, String> {
+    sent(crate::commands::runs::send_user_message_inner(db, registry, payload, true)).await
 }
 
 /// `build` (the drain's line for a message that waited) runs as a queued start.
@@ -166,7 +154,6 @@ mod tests {
             assert!(queued(line(&run)).await.get("mode").is_none(), "queued behind a remote send");
             assert_eq!(line(&run).await["mode"], refused_mode, "the desktop's turn");
             assert_eq!(queued(line(&run)).await["mode"], refused_mode, "queued behind the desktop's turn");
-            assert!(sent(true, &run, line(&run)).await.get("mode").is_none());
         }
     }
 
@@ -176,7 +163,7 @@ mod tests {
         codex_plan_mode::note_selected("cmo-local", Some("bypassPermissions"));
         track("cmo-local", 1, std::env::temp_dir());
         assert_eq!(line("cmo-local").await["mode"], "bypassPermissions");
-        assert_eq!(sent(false, "cmo-local", line("cmo-local")).await["mode"], "bypassPermissions");
+        assert_eq!(sent(line("cmo-local")).await["mode"], "bypassPermissions");
     }
 
     /// Modes a paired device may use pass; a refused mode the session already
@@ -214,15 +201,15 @@ mod tests {
 
         let runs = concat!(include_str!("../commands/runs/start.rs"), include_str!("../commands/runs/cancel.rs"), include_str!("../commands/runs/send.rs"), include_str!("../commands/runs/account.rs"), include_str!("../commands/runs/resume.rs"), include_str!("../commands/runs.rs")).replace("\r\n", "\n");
         let cmd = body(&runs, "pub async fn send_user_message(");
-        assert!(cmd.contains("crate::runs::codex_mode_origin::send(&webview, db.inner(), registry.inner(), payload).await"));
+        assert!(cmd.contains("crate::runs::codex_mode_origin::send(db.inner(), registry.inner(), payload).await"));
         assert!(!cmd.contains("send_user_message_inner("));
 
         // The cut-off-run banner's resume (its own test allows no other file to
-        // name its functions): its one send runs as remote from the bridge.
+        // name its functions): its one send runs as the desktop's.
         let interrupted = include_str!("interrupted.rs").replace("\r\n", "\n");
         let code = &interrupted[..interrupted.find("#[cfg(test)]").unwrap()];
         assert_eq!(code.matches("send_user_message_inner(").count(), 1);
-        assert!(code.contains("crate::runs::codex_mode_origin::sent(from_bridge, &run_id.clone(), crate::commands::runs::send_user_message_inner("));
+        assert!(code.contains("crate::runs::codex_mode_origin::sent(crate::commands::runs::send_user_message_inner("));
 
         let queued_turn = include_str!("queued_turn.rs").replace("\r\n", "\n");
         assert!(body(&queued_turn, "async fn hand_over(").contains("crate::runs::codex_mode_origin::queued(async {\n        crate::runs::codex_turn_state::prompt_line("));

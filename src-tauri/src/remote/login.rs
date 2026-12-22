@@ -71,15 +71,13 @@ pub const LOGIN_LINK_SECRET: &str = "7075707065746565722072656d6f7465206c6f67696
 /// match the controller.
 const LEGACY_SALT: &[u8] = b"puppeteer-remote-login-v1";
 pub const PBKDF2_ROUNDS: u32 = 210_000;
-/// Setting holding this Host's own salt (hex). Local-only: a remote desktop may
-/// not set `remote_*` keys, and it is not a portable setting, so a backup never
-/// copies one machine's salt to another.
+/// Setting holding this Host's own salt (hex). Not a portable setting, so a
+/// backup never copies one machine's salt to another.
 pub const SALT_SETTING: &str = "remote_login_salt";
 const SALT_BYTES: usize = 16;
 /// Setting: `"true"` while the owner still accepts the legacy shared salt (for
 /// an old cached controller page); anything else, no row included, refuses it.
-/// Only the Settings switch writes it. Local-only and not portable, like
-/// [`SALT_SETTING`], so a remote desktop cannot turn it on.
+/// Only the Settings switch writes it. Not portable, like [`SALT_SETTING`].
 pub const LEGACY_SETTING: &str = "remote_login_legacy_salt";
 
 /// Wrong passwords one controller key may try per window before it is refused.
@@ -526,19 +524,15 @@ mod tests {
         assert!(matches!(old, HandshakePayload::HsOffer { login_salt: None, .. }));
     }
 
-    /// The salt is this machine's own: a remote desktop cannot set it and a
-    /// backup does not carry it to another machine.
+    /// The salt is this machine's own: a backup does not carry it to another machine.
     #[test]
-    fn the_salt_setting_is_local_only() {
-        assert!(!crate::remote::guard::remote_may_set_setting(SALT_SETTING));
+    fn the_salt_setting_is_not_portable() {
         assert!(!crate::commands::settings::is_portable_setting(SALT_SETTING));
     }
 
-    /// A remote desktop must not turn the legacy salt back on, and a backup
-    /// must not carry one machine's choice to another.
+    /// A backup must not carry one machine's choice of the legacy salt to another.
     #[test]
-    fn the_legacy_switch_is_local_only() {
-        assert!(!crate::remote::guard::remote_may_set_setting(LEGACY_SETTING));
+    fn the_legacy_switch_is_not_portable() {
         assert!(!crate::commands::settings::is_portable_setting(LEGACY_SETTING));
     }
 

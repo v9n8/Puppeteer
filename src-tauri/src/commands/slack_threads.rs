@@ -233,8 +233,8 @@ pub async fn get_slack_token_status(
 }
 
 /// Whether each Slack token (of a server on app-wide) can read DM threads: asks Slack
-/// afresh, at most `dm_scopes::CHECK_TIMEOUT` per token. Never returns a token.
-/// Remote: allowed (read-only; the token only goes to Slack).
+/// afresh, at most `dm_scopes::CHECK_TIMEOUT` per token. Never returns a token
+/// (it only goes to Slack).
 #[tauri::command]
 pub async fn check_slack_dm_scopes(state: State<'_, SlackThreadsState>) -> CmdResult<Vec<DmScopeResult>> {
     require(&state).await?;

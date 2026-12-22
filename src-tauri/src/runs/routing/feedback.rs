@@ -80,7 +80,6 @@ pub async fn set(db: &Db, run_id: &str, tool_use_id: Option<&str>, worker_run_id
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::remote::guard::{audited_command, is_local_only_command};
     use crate::runs::routing::report::{outcome, DecisionRow, Outcome, ROW_COLUMNS};
     use crate::runs::routing::update;
 
@@ -180,15 +179,5 @@ mod tests {
         assert_eq!(of_run(&db, "c").await.unwrap(), vec![rating("w", "worker", None), rating("a", "subagent", Some(-1))]);
         assert_eq!(of_run(&db, "x").await.unwrap(), vec![rating("a", "subagent", None)]);
         assert_eq!(of_run(&db, "none").await.unwrap(), vec![]);
-    }
-
-    /// The remote mode (roadmap §1): a remote controller may rate (the routing
-    /// policy learns from it, so it is audited, like "Update now"); reading is not.
-    #[test]
-    fn rating_from_a_remote_desktop_is_audited_and_reading_is_not() {
-        assert!(audited_command("set_routing_feedback"));
-        assert!(!audited_command("get_routing_feedback"));
-        assert!(!is_local_only_command("set_routing_feedback"));
-        assert!(!is_local_only_command("get_routing_feedback"));
     }
 }

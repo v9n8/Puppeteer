@@ -7,9 +7,9 @@
 // contain dots (`text_tools.selection.translate`).
 
 export const CMD_GET_FEATURES = 'get_features'
-/** `{ id, enabled }` → the new tree. Local-only. */
+/** `{ id, enabled }` → the new tree. */
 export const CMD_SET_FEATURE = 'set_feature'
-/** `{ dryRun }` → ids it turns off; a dry run writes nothing. Local-only. */
+/** `{ dryRun }` → ids it turns off; a dry run writes nothing. */
 export const CMD_RESET_FEATURES = 'reset_features'
 /** Broadcast after every write; the payload is the whole new tree. */
 export const EVT_FEATURES_CHANGED = 'features:changed'
@@ -261,12 +261,11 @@ export function featureLabelKey(id: string): string {
 
 /**
  * A readable message for the backend's feature refusals — `feature_disabled:
- * <id>[, <id>]`, `database_busy` (the switch could not be read, so the feature
- * may well be on) and `remote_denied_local_only` — or `null` for any other error.
+ * <id>[, <id>]` and `database_busy` (the switch could not be read, so the
+ * feature may well be on) — or `null` for any other error.
  */
 export function featureErrorMessage(err: unknown, t: Translate): string | null {
   const msg = String(err)
-  if (msg.includes('remote_denied_local_only')) return t('features.error.localOnly')
   if (msg.includes('database_busy:')) return t('features.error.busy')
   const ids = msg.match(/feature_disabled: ([\w.]+(?:, [\w.]+)*)/)?.[1].split(', ')
   if (!ids) return null

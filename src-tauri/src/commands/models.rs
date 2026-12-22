@@ -399,8 +399,8 @@ pub async fn validate_claude_models(
 }
 
 /// The ids worth a probe turn: trimmed, deduped in the caller's order, and only
-/// `claude-` ids. The command is remote-allowed, so anything else (a bare alias,
-/// junk) is skipped rather than billed and kept as a permanent `ok:false` verdict.
+/// `claude-` ids. The list is free text, so anything else (a bare alias, junk) is
+/// skipped rather than billed and kept as a permanent `ok:false` verdict.
 fn wanted_ids(models: Vec<String>) -> Vec<String> {
     let mut wanted: Vec<String> = Vec::new();
     for m in models {

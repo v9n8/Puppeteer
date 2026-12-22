@@ -16,7 +16,7 @@ use serde::Deserialize;
 use std::time::Duration;
 use tauri::{AppHandle, State};
 
-/// Settings keys that hold the persisted Claude list (local-only, not backed up).
+/// Settings keys that hold the persisted Claude list (not backed up).
 pub(super) const CLAUDE_CACHE_KEY: &str = "claude_models_cache_by_account";
 /// The script gives up after 45 s; this is the app's own ceiling on top.
 const LIST_TIMEOUT: Duration = Duration::from_secs(60);

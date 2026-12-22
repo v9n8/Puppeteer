@@ -1,7 +1,6 @@
-//! Tauri commands of the feature registry. `get_features` is read-only, so a
-//! remote desktop may call it (it hides the same entries as the local app).
-//! `set_feature` and `reset_features` are local-only (remote/guard.rs): a
-//! Controller must not turn the owner's features on or off.
+//! Tauri commands of the feature registry: `get_features` reads it,
+//! `set_feature` and `reset_features` change it. None is reachable from the
+//! phone Controller.
 
 use super::{apply, default_rows, entry, owner, resolve, turned_off, ModuleState};
 use crate::commands::settings::set_setting;

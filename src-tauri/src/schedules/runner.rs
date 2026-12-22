@@ -443,7 +443,7 @@ mod tests {
 
     /// An enabled every-30-minutes schedule whose slot is `due`.
     async fn due_schedule(db: &Db, due: &str) -> String {
-        let id = save(db, input(None, Timing::Interval { every_minutes: 30 }), false, &Local::now())
+        let id = save(db, input(None, Timing::Interval { every_minutes: 30 }), &Local::now())
             .await
             .unwrap()
             .id;
@@ -809,7 +809,7 @@ mod tests {
         switch(&db, true).await;
         // Set in Hanoi; ticked in Tokyo before the slot, so the tick moves it.
         let set = "2026-11-08T07:00:00+07:00";
-        let daily = save(&db, input(None, Timing::Daily { time: "08:30".into() }), false, &at(set)).await.unwrap().id;
+        let daily = save(&db, input(None, Timing::Daily { time: "08:30".into() }), &at(set)).await.unwrap().id;
         set_enabled(&db, &daily, true, &at(set)).await.unwrap();
         let due = due_schedule(&db, "2020-01-01T00:00:00Z").await;
         sqlx::query(&format!(
@@ -831,7 +831,7 @@ mod tests {
     async fn ticks_after_a_zone_change(timing: Timing, now: &str, ticks: &[(&str, bool)]) {
         let db = db().await;
         switch(&db, true).await;
-        let id = save(&db, input(None, timing), false, &at(now)).await.unwrap().id;
+        let id = save(&db, input(None, timing), &at(now)).await.unwrap().id;
         set_enabled(&db, &id, true, &at(now)).await.unwrap();
         for (i, (moment, fires)) in ticks.iter().enumerate() {
             let (seen, fire) = recorder();
