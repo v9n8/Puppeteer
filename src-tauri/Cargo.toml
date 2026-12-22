@@ -52,6 +52,9 @@ notify = "6"
 notify-rust = "4"
 walkdir = "2"
 ignore = "0.4"
+# Text encoding of a previewed file: decode (already in the tree) and guess when not UTF-8.
+encoding_rs = "0.8"
+chardetng = "0.1"
 # Move files to the OS trash (recoverable delete) for the file-tree context menu.
 trash = "5"
 octocrab = { version = "0.44", default-features = false, features = ["default-client", "rustls", "rustls-ring", "rustls-webpki-tokio", "timeout"] }

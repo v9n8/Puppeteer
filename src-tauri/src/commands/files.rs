@@ -16,6 +16,8 @@ use tauri::State;
 
 #[path = "files_worktrees.rs"]
 pub(crate) mod worktrees;
+#[path = "files_encoding.rs"]
+pub(crate) mod encoding;
 use worktrees::WorkTrees;
 
 /// Hard ceiling so huge repos can't flood the IPC channel or the picker.
@@ -57,6 +59,10 @@ pub struct FileContent {
     pub content: String,
     /// True when the file was longer than MAX_FILE_BYTES and got cut off.
     pub truncated: bool,
+    /// WHATWG name of the encoding it was decoded with (`UTF-8`, `Shift_JIS`, …).
+    pub encoding: String,
+    /// True when the file starts with a byte-order mark (left out of `content`).
+    pub bom: bool,
 }
 
 /// Read a file referenced by the AI (tool call or prose mention) so the UI can
@@ -213,19 +219,7 @@ fn read_within(project_path: &str, file_path: &str, policy: Option<&RemoteFs>) -
         return Err(format!("{file_path} is a directory, not a file"));
     }
 
-    // One byte past the cap tells it was cut, without reading a huge file whole.
-    use std::io::Read;
-    let mut bytes = Vec::new();
-    std::fs::File::open(&canonical)
-        .and_then(|f| f.take(MAX_FILE_BYTES as u64 + 1).read_to_end(&mut bytes))
-        .map_err(|e| format!("read {file_path}: {e}"))?;
-    // Reject binary files (NUL byte heuristic) — the viewer renders text only.
-    if bytes.iter().take(8000).any(|&b| b == 0) {
-        return Err("Binary file — cannot preview".to_string());
-    }
-    let truncated = bytes.len() > MAX_FILE_BYTES;
-    let slice = if truncated { &bytes[..MAX_FILE_BYTES] } else { &bytes[..] };
-    let content = String::from_utf8_lossy(slice).into_owned();
+    let text = encoding::read_preview(&canonical, file_path, MAX_FILE_BYTES)?;
 
     // Display path relative to the root when possible, else the original input.
     let rel = canonical
@@ -233,7 +227,8 @@ fn read_within(project_path: &str, file_path: &str, policy: Option<&RemoteFs>) -
         .map(|p| p.to_string_lossy().replace('\\', "/"))
         .unwrap_or_else(|_| file_path.to_string());
 
-    Ok(FileContent { path: rel, content, truncated })
+    let encoding::Preview { content, truncated, encoding: enc, bom } = text;
+    Ok(FileContent { path: rel, content, truncated, encoding: enc.to_string(), bom })
 }
 
 /// Overwrite a project text file with new contents from the in-app editor.
@@ -292,7 +287,7 @@ fn write_within(
         return Err(format!("{file_path} is a directory, not a file"));
     }
 
-    std::fs::write(&canonical, content).map_err(|e| format!("write {file_path}: {e}"))?;
+    encoding::write_text(&canonical, content).map_err(|e| format!("write {file_path}: {e}"))?;
     Ok(())
 }
 
