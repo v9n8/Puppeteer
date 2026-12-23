@@ -48,7 +48,8 @@ struct Row {
 }
 
 /// Where the last finished turn of `log` starts (the prompt record of the last
-/// turn with a top-level `result`; None before any), and the end of its
+/// turn with a top-level `result`, or with the end mark of a log synced from a
+/// transcript, which has no `result`; None before any), and the end of its
 /// complete lines (a line still being written is left out).
 pub(crate) fn completed_through(mut log: impl BufRead) -> std::io::Result<(Option<u64>, u64)> {
     let mut line = Vec::new();
@@ -69,10 +70,17 @@ pub(crate) fn completed_through(mut log: impl BufRead) -> std::io::Result<(Optio
         };
         if is_prompt(&v) {
             turn = Some(at);
-        } else if kind(&v) == Some("result") && v.get("parent_tool_use_id").is_none_or(Value::is_null) {
+        } else if (kind(&v) == Some("result") && v.get("parent_tool_use_id").is_none_or(Value::is_null)) || synced_turn_end(&v) {
             through = turn.or(through);
         }
     }
+}
+
+/// A synced log's end mark (`runs::turn_marks`): only the sync gives it the
+/// transcript's `duration_ms`. The drain's own mark has none and follows a
+/// `result` that may be a sub-agent's, so it must not close a turn.
+fn synced_turn_end(v: &Value) -> bool {
+    kind(v) == Some(super::turn_marks::TURN_END) && v.get("duration_ms").is_some()
 }
 
 /// The open side chat of `main_run_id`, if any.

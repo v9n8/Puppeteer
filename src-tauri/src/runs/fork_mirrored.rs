@@ -1,0 +1,363 @@
+//! Fork of a session synced from the CLI (`runs.mirrored = 1`, RT-55). The app
+//! never resumes such a card: a fork is how the user goes on from it in the app.
+//! Before the copy ([`ForkMode::Mirrored`]):
+//!
+//! - the card gets the watcher's normal sync, so the fork starts from the latest
+//!   transcript;
+//! - a Claude session the CLI continued in another one (`continued-in`) is
+//!   refused, naming the run that holds the newer session when there is one;
+//! - the copy ends at the last finished turn, as the CLI may be in the middle of
+//!   one (a synced card is never `running`);
+//! - the user's chosen turn is found again by its place among the prompts, since
+//!   the sync rebuilds the whole log;
+//! - the Claude conversation goes along from the transcript entry before the
+//!   first prompt the fork leaves out: a synced log holds no engine record to
+//!   find it in.
+//!
+//! Nothing here writes the CLI's transcript; the sync is the only writer of the
+//! source log.
+
+use std::fs::{File, OpenOptions};
+use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+use serde_json::Value;
+
+use super::fork::{ForkOutcome, ForkStart};
+use super::fork_core::{fork_at, log_path, ForkMode};
+use super::rewind::{is_prompt, open_log};
+use super::RunRegistry;
+use crate::commands::sessions::SyncOutcome;
+use crate::db::Db;
+
+pub const CONTINUED_ELSEWHERE: &str = "continued_elsewhere";
+
+/// Why `fork_run` did not fork, as the frontend receives it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+pub enum ForkRefusal {
+    /// Every refusal fork_run had before, unchanged.
+    Code(String),
+    /// The CLI went on in another session (Claude `continued-in`).
+    ContinuedElsewhere(ContinuedElsewhere),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ContinuedElsewhere {
+    /// Always [`CONTINUED_ELSEWHERE`].
+    pub code: &'static str,
+    /// The session the CLI went on in (`continuedInSessionId`).
+    pub session_id: String,
+    /// The run of the same project that holds that session, if any.
+    pub run_id: Option<String>,
+}
+
+impl From<String> for ForkRefusal {
+    fn from(code: String) -> Self {
+        Self::Code(code)
+    }
+}
+
+fn fork_point_unknown() -> ForkRefusal {
+    ForkRefusal::Code("fork_point_unknown".to_string())
+}
+
+#[derive(sqlx::FromRow)]
+struct Card {
+    mirrored: i64,
+    engine: String,
+    session_id: Option<String>,
+    transcript_path: Option<String>,
+    deleted_at: Option<String>,
+    project_id: String,
+    project_name: String,
+    project_path: String,
+}
+
+/// fork_run's core: a synced source takes the synced path, any other `fork::fork` as today.
+pub(crate) async fn fork_any(db: &Db, registry: &RunRegistry, run_id: &str, at_offset: Option<u64>) -> Result<ForkOutcome, ForkRefusal> {
+    fork_any_in(db, registry, run_id, at_offset, None).await
+}
+
+/// [`fork_any`], syncing a Claude card from the transcript stores `claude_dirs`
+/// (None: the app's, `sessions::claude_sessions_dirs`).
+pub(crate) async fn fork_any_in(
+    db: &Db,
+    registry: &RunRegistry,
+    run_id: &str,
+    at_offset: Option<u64>,
+    claude_dirs: Option<Vec<PathBuf>>,
+) -> Result<ForkOutcome, ForkRefusal> {
+    let card: Option<Card> = sqlx::query_as(
+        "SELECT r.mirrored, r.engine, r.session_id, r.transcript_path, r.deleted_at, r.project_id,
+                p.name AS project_name, p.path AS project_path
+         FROM runs r JOIN projects p ON p.id = r.project_id WHERE r.id = ?",
+    )
+    .bind(run_id)
+    .fetch_optional(db)
+    .await
+    .map_err(|e| e.to_string())?;
+    match card {
+        Some(card) if card.mirrored != 0 && card.deleted_at.is_none() && matches!(card.engine.as_str(), "claude" | "codex") => {
+            fork_synced(db, registry, run_id, at_offset, card, claude_dirs).await
+        }
+        // Any other card, and the refusals of a synced one (Trash, engine), as before.
+        _ => Ok(super::fork::fork(db, registry, run_id, at_offset).await?),
+    }
+}
+
+async fn fork_synced(
+    db: &Db,
+    registry: &RunRegistry,
+    run_id: &str,
+    at_offset: Option<u64>,
+    card: Card,
+    claude_dirs: Option<Vec<PathBuf>>,
+) -> Result<ForkOutcome, ForkRefusal> {
+    let log = log_path(&card.project_path, run_id);
+    let chosen = match at_offset {
+        Some(offset) => Some(read_log(&log, move |f| prompt_ordinal(f, offset)).await?.ok_or_else(fork_point_unknown)?),
+        None => None,
+    };
+    if let Err(e) = sync(db, &card, claude_dirs).await {
+        // The fork copies the log the card shows.
+        tracing::warn!(event = "fork_mirrored_sync_failed", run_id = %run_id, error = %e);
+    }
+    if card.engine == "claude" {
+        if let Some(refusal) = continued_elsewhere(db, run_id, &card.project_id).await? {
+            tracing::info!(event = "fork_refused_continued_elsewhere", run_id = %run_id);
+            return Err(refusal);
+        }
+    }
+    let at_offset = match chosen {
+        Some(chosen) => Some(read_log(&log, move |f| prompt_offset(f, &chosen)).await?.ok_or_else(fork_point_unknown)?),
+        None => None,
+    };
+    Ok(fork_at(db, registry, run_id, at_offset, ForkMode::Mirrored).await?)
+}
+
+/// The card's normal mirror sync, the one the transcript watcher runs.
+async fn sync(db: &Db, card: &Card, claude_dirs: Option<Vec<PathBuf>>) -> Result<SyncOutcome, String> {
+    use crate::commands::{codex_sessions, session_scope, sessions};
+    let Some(session) = card.session_id.as_deref() else {
+        return Ok(SyncOutcome::Skipped);
+    };
+    let (project, name, path) = (card.project_id.as_str(), card.project_name.as_str(), card.project_path.as_str());
+    if card.engine == "codex" {
+        let Some(file) = card.transcript_path.as_deref().map(Path::new).filter(|f| f.is_file()) else {
+            return Ok(SyncOutcome::Skipped);
+        };
+        return codex_sessions::upsert_codex_session_file(db, project, name, path, None, session, file, false).await;
+    }
+    let cwd = session_scope::stored_cwd(db, project, session).await?.unwrap_or_else(|| path.to_string());
+    let dirs = match claude_dirs {
+        Some(dirs) => dirs,
+        None => sessions::claude_sessions_dirs(db, &cwd).await,
+    };
+    sessions::upsert_claude_session_in(db, project, name, path, &cwd, session, &dirs, None, false).await
+}
+
+/// The refusal for a card whose transcript the CLI continued in another session.
+async fn continued_elsewhere(db: &Db, run_id: &str, project_id: &str) -> Result<Option<ForkRefusal>, ForkRefusal> {
+    // Read after the sync, which may have moved the card to a later copy of the session.
+    let path: Option<String> = sqlx::query_scalar("SELECT transcript_path FROM runs WHERE id = ?")
+        .bind(run_id)
+        .fetch_one(db)
+        .await
+        .map_err(|e| e.to_string())?;
+    let Some(path) = path else {
+        return Ok(None);
+    };
+    let next = tokio::task::spawn_blocking(move || super::transcript_continuation::continued_in_file(Path::new(&path)))
+        .await
+        .map_err(|e| e.to_string())?;
+    let session_id = match next {
+        Ok(Some(next)) => next,
+        Ok(None) => return Ok(None),
+        Err(e) => {
+            // Unreadable: nothing shows the CLI went on elsewhere, and the fork cannot carry the conversation.
+            tracing::warn!(event = "fork_mirrored_transcript_unreadable", run_id = %run_id, error = %e);
+            return Ok(None);
+        }
+    };
+    let holder: Option<String> = sqlx::query_scalar(
+        "SELECT id FROM runs WHERE project_id = ? AND session_id = ? AND deleted_at IS NULL ORDER BY created_at LIMIT 1",
+    )
+    .bind(project_id)
+    .bind(&session_id)
+    .fetch_optional(db)
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(Some(ForkRefusal::ContinuedElsewhere(ContinuedElsewhere { code: CONTINUED_ELSEWHERE, session_id, run_id: holder })))
+}
+
+/// `read` over the log at `path`, off the async runtime ('no_log' when it is missing).
+async fn read_log<T: Send + 'static>(
+    path: &Path,
+    read: impl FnOnce(BufReader<File>) -> io::Result<T> + Send + 'static,
+) -> Result<T, ForkRefusal> {
+    let path = path.to_path_buf();
+    let read = tokio::task::spawn_blocking(move || match open_log(&path, OpenOptions::new().read(true)) {
+        Ok(f) => read(BufReader::new(f)).map_err(|e| e.to_string()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Err("no_log".to_string()),
+        Err(e) => Err(e.to_string()),
+    });
+    Ok(read.await.map_err(|e| e.to_string())??)
+}
+
+/// A prompt picked in a synced log, to find again once the sync rebuilt the
+/// log: the transcript only grows and the rebuild is the same each time, so
+/// the prompt keeps its place among the prompts. Its time and text check it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ChosenPrompt {
+    ordinal: usize,
+    at: Option<i64>,
+    text: String,
+}
+
+/// `visit(offset, record)` over the prompt records of `log` until it returns Some.
+fn find_prompt<T>(mut log: impl BufRead, mut visit: impl FnMut(u64, &Value) -> Option<T>) -> io::Result<Option<T>> {
+    let (mut line, mut end) = (Vec::new(), 0u64);
+    loop {
+        line.clear();
+        let n = log.read_until(b'\n', &mut line)?;
+        if n == 0 {
+            return Ok(None);
+        }
+        let at = end;
+        end += n as u64;
+        if line.first() != Some(&b'{') {
+            continue;
+        }
+        let Ok(v) = serde_json::from_slice::<Value>(&line) else {
+            continue;
+        };
+        if is_prompt(&v) {
+            if let Some(found) = visit(at, &v) {
+                return Ok(Some(found));
+            }
+        }
+    }
+}
+
+fn prompt_time(v: &Value) -> Option<i64> {
+    v.get("at").and_then(Value::as_i64)
+}
+
+/// A prompt's text, without its images (the rebuild may store those apart).
+fn prompt_text(v: &Value) -> String {
+    match v.pointer("/message/content") {
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Array(blocks)) => blocks.iter().filter_map(|b| b.get("text").and_then(Value::as_str)).collect::<Vec<_>>().join("\n"),
+        _ => String::new(),
+    }
+}
+
+/// The prompt that starts at byte `offset` of `log`; None when no prompt starts there.
+pub(crate) fn prompt_ordinal(log: impl BufRead, offset: u64) -> io::Result<Option<ChosenPrompt>> {
+    let mut ordinal = 0;
+    let found = find_prompt(log, |at, v| {
+        if at > offset {
+            return Some(None);
+        }
+        if at == offset {
+            return Some(Some(ChosenPrompt { ordinal, at: prompt_time(v), text: prompt_text(v) }));
+        }
+        ordinal += 1;
+        None
+    })?;
+    Ok(found.flatten())
+}
+
+/// Where `chosen` starts in `log`; None when the prompt at its place is another one.
+pub(crate) fn prompt_offset(log: impl BufRead, chosen: &ChosenPrompt) -> io::Result<Option<u64>> {
+    let mut ordinal = 0;
+    let found = find_prompt(log, |at, v| {
+        let hit = (ordinal == chosen.ordinal).then(|| (prompt_time(v) == chosen.at && prompt_text(v) == chosen.text).then_some(at));
+        ordinal += 1;
+        hit
+    })?;
+    Ok(found.flatten())
+}
+
+/// Where a fork of a synced log ends, for [`ForkMode::Mirrored`]: the turn whose
+/// prompt starts at `through` (None: the whole log), and the end of the log's
+/// complete lines. A synced log marks each finished turn, so the fork ends at
+/// the last finished one, or at the chosen turn (`at_offset`) when that one is
+/// finished. A log without any mark (a CLI too old to write one) is taken as it is.
+pub(crate) fn fork_point(log: impl BufRead, at_offset: Option<u64>) -> io::Result<(Option<u64>, u64)> {
+    let (done, end) = super::side_chat::completed_through(log)?;
+    let through = match (done, at_offset) {
+        (Some(done), Some(chosen)) if chosen <= done => Some(chosen),
+        (Some(done), _) => Some(done),
+        (None, chosen) => chosen,
+    };
+    Ok((through, end))
+}
+
+/// The time (`at`) of the prompt record at byte `offset` of the log at `path`.
+fn prompt_time_at(path: &Path, offset: u64) -> Option<i64> {
+    let mut file = open_log(path, OpenOptions::new().read(true)).ok()?;
+    file.seek(SeekFrom::Start(offset)).ok()?;
+    let mut line = Vec::new();
+    BufReader::new(file).read_until(b'\n', &mut line).ok()?;
+    prompt_time(&serde_json::from_slice::<Value>(&line).ok()?)
+}
+
+/// How a fork of the synced Claude log at `log` carries the conversation:
+/// `cut` is where the copy ends (the first prompt left out; None = all of it),
+/// `transcript` the session's file, of which the first `synced` bytes made
+/// the log. No session to carry (default) when the entry cannot be told.
+pub(crate) fn claude_start(log: &Path, cut: Option<u64>, session: Option<&str>, transcript: Option<&str>, synced: Option<i64>) -> ForkStart {
+    let (Some(session), Some(transcript)) = (session, transcript) else {
+        return ForkStart::default();
+    };
+    let before = match cut.map(|at| prompt_time_at(log, at)) {
+        None => None,
+        Some(Some(at)) => Some(at),
+        Some(None) => return ForkStart::default(),
+    };
+    // Lines the CLI wrote after the sync are not in the copied log.
+    let limit = synced.and_then(|n| u64::try_from(n).ok()).unwrap_or(u64::MAX);
+    let mut bytes = Vec::new();
+    // A transcript gone or unreadable: the fork starts a new session, as for any gone session.
+    if File::open(transcript).and_then(|f| f.take(limit).read_to_end(&mut bytes)).is_err() {
+        return ForkStart::default();
+    }
+    match claude_resume_at(&bytes, before) {
+        Some(uuid) => ForkStart { session_id: Some(session.to_string()), resume_at: Some(uuid), ..Default::default() },
+        None => ForkStart::default(),
+    }
+}
+
+/// The entry a fork of a synced Claude log resumes at: the last main-chain
+/// `user` / `assistant` entry of `transcript` before the line of the first
+/// prompt the fork leaves out — `before`, that prompt's `at`, which the sync
+/// took from the line's own `timestamp` — or the last one of all (`before`
+/// None). None when that line is not there or Claude cannot resume at the
+/// entry (`fork::resumable_at`: before its last compact).
+pub(crate) fn claude_resume_at(transcript: &[u8], before: Option<i64>) -> Option<String> {
+    let mut last: Option<String> = None;
+    let mut found = before.is_none();
+    for line in transcript.split(|b| *b == b'\n') {
+        let Ok(v) = serde_json::from_slice::<Value>(line) else {
+            continue;
+        };
+        if before.is_some() && super::turn_marks::timestamp_ms(&v) == before {
+            found = true;
+            break;
+        }
+        let main = matches!(v.get("type").and_then(Value::as_str), Some("user" | "assistant"))
+            && v.get("isSidechain").and_then(Value::as_bool) != Some(true);
+        if let Some(uuid) = v.get("uuid").and_then(Value::as_str).filter(|_| main) {
+            last = Some(uuid.to_string());
+        }
+    }
+    let uuid = last.filter(|_| found)?;
+    super::fork::resumable_at(transcript, &uuid).then_some(uuid)
+}
+
+#[cfg(test)]
+#[path = "fork_mirrored_tests.rs"]
+mod tests;

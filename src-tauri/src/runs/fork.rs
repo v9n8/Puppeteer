@@ -303,8 +303,8 @@ pub async fn fork_run(
     registry: State<'_, RunRegistry>,
     run_id: String,
     at_offset: Option<u64>,
-) -> Result<ForkOutcome, String> {
-    let outcome = fork(db.inner(), registry.inner(), &run_id, at_offset).await?;
+) -> Result<ForkOutcome, super::fork_mirrored::ForkRefusal> {
+    let outcome = super::fork_mirrored::fork_any(db.inner(), registry.inner(), &run_id, at_offset).await?;
     crate::commands::session_search::refresh_run_later(db.inner(), &outcome.run.id);
     Ok(outcome)
 }

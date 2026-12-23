@@ -1,0 +1,471 @@
+//! Fork of a CLI-synced session (RT-55), against a DB, a project folder and a
+//! Claude transcript store in a temp dir — never `~/.claude` or the app's data.
+//! Transcripts follow the shape the Claude CLI writes (anonymised).
+
+use super::*;
+use crate::commands::sessions::{encode_project_dir, upsert_claude_session_in};
+use serde_json::json;
+use sha2::{Digest, Sha256};
+use std::fs;
+use uuid::Uuid;
+
+const SID: &str = "4c00cde2-0000-4000-8000-000000000001";
+const NEXT: &str = "1b8158d0-0000-4000-8000-000000000002";
+
+// ── transcript lines ──
+
+fn ts(turn: u32, sec: u32) -> String {
+    format!("2026-12-23T02:{turn:02}:{sec:02}.000Z")
+}
+
+fn ms(at: &str) -> i64 {
+    chrono::DateTime::parse_from_rfc3339(at).unwrap().timestamp_millis()
+}
+
+fn line(v: Value) -> String {
+    format!("{v}\n")
+}
+
+fn question(n: u32) -> String {
+    format!("question number {n}")
+}
+
+fn prompt(cwd: &str, n: u32) -> String {
+    line(json!({ "type": "user", "cwd": cwd, "sessionId": SID, "uuid": format!("p{n}"), "parentUuid": format!("a{}", n - 1),
+                 "isSidechain": false, "timestamp": ts(n, 0), "message": { "role": "user", "content": question(n) } }))
+}
+
+fn answer(cwd: &str, n: u32) -> String {
+    line(json!({ "type": "assistant", "cwd": cwd, "sessionId": SID, "uuid": format!("a{n}"), "parentUuid": format!("p{n}"),
+                 "isSidechain": false, "timestamp": ts(n, 2),
+                 "message": { "role": "assistant", "model": "claude-x", "content": [{ "type": "text", "text": format!("answer number {n}") }] } }))
+}
+
+/// A whole turn: prompt, answer, a sub-agent's entry, the turn's end.
+fn turn(cwd: &str, n: u32) -> String {
+    let sub = json!({ "type": "assistant", "cwd": cwd, "sessionId": SID, "uuid": format!("s{n}"), "isSidechain": true, "timestamp": ts(n, 3),
+                      "message": { "role": "assistant", "content": [{ "type": "text", "text": "sub" }] } });
+    let end = json!({ "type": "system", "subtype": "turn_duration", "durationMs": 3000, "isSidechain": false, "cwd": cwd,
+                      "uuid": format!("d{n}"), "timestamp": ts(n, 4) });
+    format!("{}{}{}{}", prompt(cwd, n), answer(cwd, n), line(sub), line(end))
+}
+
+fn meta(kind: &str) -> String {
+    line(json!({ "type": kind, "sessionId": SID }))
+}
+
+fn continued_in(next: &str) -> String {
+    line(json!({ "type": "continued-in", "timestamp": ts(9, 0), "sessionId": SID, "continuedInSessionId": next }))
+}
+
+// ── a project with a Claude store ──
+
+struct Fx {
+    root: PathBuf,
+    cwd: String,
+    /// The Claude config dir standing for `~/.claude`.
+    claude: PathBuf,
+    transcript: PathBuf,
+    db: Db,
+    registry: RunRegistry,
+}
+
+impl Drop for Fx {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.root);
+    }
+}
+
+impl Fx {
+    async fn new() -> Self {
+        let root = std::env::temp_dir().join(format!("puppeteer-fork-mirrored-{}", Uuid::new_v4()));
+        let cwd = root.join("proj").to_str().unwrap().to_string();
+        let claude = root.join("claude");
+        let store = claude.join("projects").join(encode_project_dir(&cwd));
+        fs::create_dir_all(&cwd).unwrap();
+        fs::create_dir_all(&store).unwrap();
+        let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+        sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'p', ?, 'c')")
+            .bind(&cwd)
+            .execute(&db)
+            .await
+            .unwrap();
+        let transcript = store.join(format!("{SID}.jsonl"));
+        Fx { root, cwd, claude, transcript, db, registry: RunRegistry::default() }
+    }
+
+    fn dirs(&self) -> Vec<PathBuf> {
+        vec![self.transcript.parent().unwrap().to_path_buf()]
+    }
+
+    fn append(&self, text: &str) {
+        use std::io::Write;
+        let mut f = OpenOptions::new().create(true).append(true).open(&self.transcript).unwrap();
+        f.write_all(text.as_bytes()).unwrap();
+    }
+
+    /// What the transcript watcher does.
+    async fn sync(&self) -> SyncOutcome {
+        upsert_claude_session_in(&self.db, "p1", "p", &self.cwd, &self.cwd, SID, &self.dirs(), Some(&self.transcript), true)
+            .await
+            .unwrap()
+    }
+
+    /// The CLI session with `turns` finished turns, imported as a synced card.
+    async fn card(&self, turns: u32) -> String {
+        self.append(&(1..=turns).map(|n| turn(&self.cwd, n)).collect::<String>());
+        let SyncOutcome::Imported(id) = self.sync().await else { panic!("not imported") };
+        let mirrored: i64 = sqlx::query_scalar("SELECT mirrored FROM runs WHERE id = ?").bind(&id).fetch_one(&self.db).await.unwrap();
+        assert_eq!(mirrored, 1);
+        id
+    }
+
+    async fn fork(&self, id: &str, at: Option<u64>) -> Result<ForkOutcome, ForkRefusal> {
+        fork_any_in(&self.db, &self.registry, id, at, Some(self.dirs())).await
+    }
+
+    fn log(&self, id: &str) -> String {
+        fs::read_to_string(log_path(&self.cwd, id)).unwrap()
+    }
+
+    fn runs_dir(&self) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(crate::data_root::get().runs_dir(&self.cwd))
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    async fn run_count(&self) -> i64 {
+        sqlx::query_scalar("SELECT COUNT(*) FROM runs").fetch_one(&self.db).await.unwrap()
+    }
+}
+
+/// The record a fork's first resume applies.
+fn pending_of(log: &str) -> ForkStart {
+    let lines: Vec<String> = log.lines().map(str::to_string).collect();
+    super::super::fork::pending(&lines).expect("a pending fork record")
+}
+
+/// Byte offset of the prompt record that holds `text` in a log.
+fn prompt_in(log: &str, text: &str) -> u64 {
+    let mut offset = 0;
+    for l in log.split_inclusive('\n') {
+        if l.contains(&format!("\"content\":\"{text}\"")) {
+            return offset;
+        }
+        offset += l.len() as u64;
+    }
+    panic!("no prompt {text}")
+}
+
+/// Size, mtime and SHA-256 of a file.
+fn fingerprint(path: &Path) -> (u64, std::time::SystemTime, Vec<u8>) {
+    let meta = fs::metadata(path).unwrap();
+    (meta.len(), meta.modified().unwrap(), Sha256::digest(fs::read(path).unwrap()).to_vec())
+}
+
+// ── pure helpers ──
+
+fn log_of(records: &[Value]) -> String {
+    records.iter().map(|r| line(r.clone())).collect()
+}
+
+fn log_prompt(text: &str, at: i64) -> Value {
+    json!({ "type": "user", "message": { "role": "user", "content": text }, "at": at })
+}
+
+fn log_answer(text: &str) -> Value {
+    json!({ "type": "assistant", "message": { "role": "assistant", "content": [{ "type": "text", "text": text }] } })
+}
+
+fn synced_end(at: i64) -> Value {
+    crate::runs::turn_marks::turn_end(at, Some(3000))
+}
+
+#[test]
+fn a_synced_end_mark_finishes_a_turn_and_the_drain_mark_alone_does_not() {
+    let log = log_of(&[log_prompt("one", 1), log_answer("a"), synced_end(2), log_prompt("two", 3), log_answer("b")]);
+    let (done, end) = crate::runs::side_chat::completed_through(log.as_bytes()).unwrap();
+    assert_eq!((done, end), (Some(0), log.len() as u64));
+    // The drain writes its mark (no duration) after a `result`: the mark alone closes nothing.
+    let drain = log_of(&[log_prompt("one", 1), log_answer("a"), crate::runs::turn_marks::turn_end(2, None)]);
+    assert_eq!(crate::runs::side_chat::completed_through(drain.as_bytes()).unwrap().0, None);
+}
+
+#[test]
+fn a_synced_fork_ends_at_a_finished_turn() {
+    let log = log_of(&[
+        log_prompt("one", 1),
+        log_answer("a"),
+        synced_end(2),
+        log_prompt("two", 3),
+        log_answer("b"),
+        synced_end(4),
+        log_prompt("three", 5),
+        log_answer("partial"),
+    ]);
+    let at = |t: &str| prompt_in(&log, t);
+    let point = |chosen| fork_point(log.as_bytes(), chosen).unwrap();
+    let end = log.len() as u64;
+    assert_eq!(point(None), (Some(at("two")), end), "the last finished turn");
+    assert_eq!(point(Some(at("one"))), (Some(at("one")), end), "a finished turn picked");
+    assert_eq!(point(Some(at("three"))), (Some(at("two")), end), "an unfinished turn falls back");
+    // No mark at all (a CLI that writes none): as asked.
+    let old = log_of(&[log_prompt("one", 1), log_answer("a"), log_prompt("two", 3)]);
+    assert_eq!(fork_point(old.as_bytes(), None).unwrap().0, None);
+    assert_eq!(fork_point(old.as_bytes(), Some(7)).unwrap().0, Some(7));
+}
+
+#[test]
+fn a_chosen_prompt_is_found_again_in_the_rebuilt_log() {
+    let before = log_of(&[log_prompt("one", 1), log_answer("a"), log_prompt("two", 3), log_answer("b")]);
+    let chosen = prompt_ordinal(before.as_bytes(), prompt_in(&before, "two")).unwrap().unwrap();
+    assert_eq!(prompt_ordinal(before.as_bytes(), 1).unwrap(), None, "no prompt starts there");
+    // Rebuilt: bytes moved, one more turn, a non-JSON line.
+    let after = format!(
+        "[stderr] x\n{}",
+        log_of(&[log_prompt("one", 1), log_answer("a."), log_prompt("two", 3), log_answer("b"), log_prompt("three", 5)])
+    );
+    assert_eq!(prompt_offset(after.as_bytes(), &chosen).unwrap(), Some(prompt_in(&after, "two")));
+    // Another prompt at its place: not the one picked.
+    let other = log_of(&[log_prompt("zero", 0), log_prompt("one", 1), log_prompt("two", 3)]);
+    assert_eq!(prompt_offset(other.as_bytes(), &chosen).unwrap(), None);
+    let retimed = log_of(&[log_prompt("one", 1), log_prompt("two", 4)]);
+    assert_eq!(prompt_offset(retimed.as_bytes(), &chosen).unwrap(), None);
+}
+
+#[test]
+fn the_conversation_resumes_at_the_entry_before_the_first_prompt_left_out() {
+    let cwd = "/proj";
+    let boundary = line(json!({ "type": "system", "subtype": "compact_boundary", "uuid": "b1", "logicalParentUuid": "a1", "timestamp": ts(1, 30) }));
+    // After a compact the chain goes on from the boundary, not from a1.
+    let after = turn(cwd, 2).replace("\"a1\"", "\"b1\"");
+    let t = format!("{}{}{}{}{}", turn(cwd, 1), boundary, after, prompt(cwd, 3), answer(cwd, 3));
+    let t = t.as_bytes();
+    // The sub-agent entry after a2 is not where the main conversation ends.
+    assert_eq!(claude_resume_at(t, Some(ms(&ts(3, 0)))), Some("a2".to_string()));
+    assert_eq!(claude_resume_at(t, None), Some("a3".to_string()), "the whole session");
+    // Before the last compact: Claude cannot resume there.
+    assert_eq!(claude_resume_at(t, Some(ms(&ts(2, 0)))), None);
+    // No transcript line at that time.
+    assert_eq!(claude_resume_at(t, Some(ms(&ts(7, 0)))), None);
+}
+
+#[test]
+fn every_old_refusal_stays_a_bare_string_and_the_new_one_is_an_object() {
+    let json = |r: &ForkRefusal| serde_json::to_string(r).unwrap();
+    assert_eq!(json(&ForkRefusal::from("run_active".to_string())), r#""run_active""#);
+    let elsewhere = |run_id: Option<&str>| {
+        ForkRefusal::ContinuedElsewhere(ContinuedElsewhere {
+            code: CONTINUED_ELSEWHERE,
+            session_id: "B".into(),
+            run_id: run_id.map(str::to_string),
+        })
+    };
+    assert_eq!(json(&elsewhere(None)), r#"{"code":"continued_elsewhere","session_id":"B","run_id":null}"#);
+    assert_eq!(json(&elsewhere(Some("r2"))), r#"{"code":"continued_elsewhere","session_id":"B","run_id":"r2"}"#);
+}
+
+// ── fork_any against a DB, a project and a transcript store ──
+
+#[tokio::test]
+async fn a_fork_has_the_turn_the_cli_finished_after_the_last_sync() {
+    let fx = Fx::new().await;
+    let id = fx.card(1).await;
+    fx.append(&turn(&fx.cwd, 2));
+
+    let out = fx.fork(&id, None).await.unwrap();
+    assert!(out.conversation);
+    assert!(!out.run.mirrored);
+    assert_eq!(out.run.forked_from_run_id.as_deref(), Some(id.as_str()));
+    assert_eq!((out.run.session_id.as_deref(), out.run.status.as_str()), (None, "done"));
+    let (mirrored, from): (i64, Option<String>) = sqlx::query_as("SELECT mirrored, forked_from_run_id FROM runs WHERE id = ?")
+        .bind(&out.run.id)
+        .fetch_one(&fx.db)
+        .await
+        .unwrap();
+    assert_eq!((mirrored, from.as_deref()), (0, Some(id.as_str())));
+
+    // The source was synced first; the fork holds all of it, turn 2 included.
+    let (source, copy) = (fx.log(&id), fx.log(&out.run.id));
+    assert!(source.contains(&question(2)));
+    assert!(copy.starts_with(&source));
+    let start = pending_of(&copy);
+    assert_eq!(start.session_id.as_deref(), Some(SID));
+    assert_eq!(start.transcript_path.as_deref(), fx.transcript.to_str());
+    assert_eq!(start.resume_at.as_deref(), Some("a2"));
+}
+
+#[tokio::test]
+async fn a_turn_the_cli_has_not_finished_stays_out_of_the_fork() {
+    let fx = Fx::new().await;
+    let id = fx.card(1).await;
+    // The CLI is in its second turn: a prompt and part of the answer, no end yet.
+    fx.append(&format!("{}{}", prompt(&fx.cwd, 2), answer(&fx.cwd, 2)));
+
+    let out = fx.fork(&id, None).await.unwrap();
+    let (source, copy) = (fx.log(&id), fx.log(&out.run.id));
+    let cut = prompt_in(&source, &question(2)) as usize;
+    assert!(copy.starts_with(&source[..cut]));
+    assert!(copy.contains(&question(1)) && !copy.contains(&question(2)));
+    assert_eq!(pending_of(&copy).resume_at.as_deref(), Some("a1"));
+
+    // Picking the unfinished turn gives the same cut.
+    let picked = fx.fork(&id, Some(cut as u64)).await.unwrap();
+    let copy = fx.log(&picked.run.id);
+    assert!(copy.contains(&question(1)) && !copy.contains(&question(2)));
+}
+
+#[tokio::test]
+async fn a_session_the_cli_continued_elsewhere_is_refused_and_nothing_is_made() {
+    let fx = Fx::new().await;
+    let id = fx.card(1).await;
+    fx.append(&format!("{}{}{}{}", meta("api-request-route"), meta("cost-state"), continued_in(NEXT), meta("cost-state")));
+    let first = prompt_in(&fx.log(&id), &question(1));
+    let (runs, files) = (fx.run_count().await, fx.runs_dir());
+
+    let refusal = |run_id: Option<&str>| {
+        Err(ForkRefusal::ContinuedElsewhere(ContinuedElsewhere {
+            code: CONTINUED_ELSEWHERE,
+            session_id: NEXT.into(),
+            run_id: run_id.map(str::to_string),
+        }))
+    };
+    assert_eq!(fx.fork(&id, None).await.map(|o| o.run.id), refusal(None));
+    assert_eq!(fx.fork(&id, Some(first)).await.map(|o| o.run.id), refusal(None));
+    assert_eq!((fx.run_count().await, fx.runs_dir()), (runs, files.clone()));
+
+    // The app synced the newer session already: the refusal names its card.
+    sqlx::query(
+        "INSERT INTO runs (id, project_id, type, status, engine, session_id, created_at, mirrored)
+         VALUES ('next', 'p1', 'session', 'done', 'claude', ?, 'c', 1)",
+    )
+    .bind(NEXT)
+    .execute(&fx.db)
+    .await
+    .unwrap();
+    assert_eq!(fx.fork(&id, None).await.map(|o| o.run.id), refusal(Some("next")));
+    assert_eq!(fx.runs_dir(), files);
+}
+
+#[tokio::test]
+async fn the_source_transcript_is_never_written_by_the_fork_or_its_first_resume() {
+    let fx = Fx::new().await;
+    let id = fx.card(1).await;
+    fx.append(&turn(&fx.cwd, 2));
+    let before = fingerprint(&fx.transcript);
+
+    let out = fx.fork(&id, None).await.unwrap();
+    assert_eq!(fingerprint(&fx.transcript), before);
+    let start = pending_of(&fx.log(&out.run.id));
+    let source = start.transcript_path.clone();
+    assert_eq!(source.as_deref(), fx.transcript.to_str(), "the fork names the source transcript");
+
+    // First resume, no account (`~/.claude`, here its stand-in): the source is the file resumed.
+    let prepare = |config: PathBuf| {
+        let (db, cwd, source) = (fx.db.clone(), fx.cwd.clone(), source.clone());
+        async move {
+            crate::commands::runs::mirror_claude_transcript_for_account(&db, &cwd, SID, source.as_deref(), config.to_str())
+                .await
+                .unwrap()
+                .unwrap()
+        }
+    };
+    let global = prepare(fx.claude.clone()).await;
+    assert_eq!(global, fx.transcript);
+    assert_eq!(fingerprint(&fx.transcript), before);
+
+    // With an account: a new copy in its profile, which the fork can resume at.
+    let copy = prepare(fx.root.join("account")).await;
+    assert_ne!(copy, fx.transcript);
+    let copied = fs::read(&copy).unwrap();
+    assert_eq!(copied, fs::read(&fx.transcript).unwrap());
+    assert!(super::super::fork::resume_env("claude", &start, Some(&copied)).is_some());
+    assert_eq!(fingerprint(&fx.transcript), before);
+}
+
+#[tokio::test]
+async fn a_fork_adds_nothing_to_the_source_log() {
+    let (forked, synced) = (Fx::new().await, Fx::new().await);
+    let (a, b) = (forked.card(1).await, synced.card(1).await);
+    forked.append(&turn(&forked.cwd, 2));
+    synced.append(&turn(&synced.cwd, 2));
+
+    forked.fork(&a, None).await.unwrap();
+    assert!(matches!(synced.sync().await, SyncOutcome::Updated(_)));
+    assert_eq!(forked.log(&a), synced.log(&b));
+}
+
+#[tokio::test]
+async fn the_chosen_turn_is_kept_after_the_sync_rewrites_the_log() {
+    let fx = Fx::new().await;
+    let id = fx.card(3).await;
+    let first = prompt_in(&fx.log(&id), &question(1));
+    fx.append(&turn(&fx.cwd, 4));
+
+    let out = fx.fork(&id, Some(first)).await.unwrap();
+    let copy = fx.log(&out.run.id);
+    assert!(copy.contains(&question(1)) && !copy.contains(&question(2)));
+    assert_eq!(pending_of(&copy).resume_at.as_deref(), Some("a1"));
+
+    // The prompt picked is no longer at its place: refused, not forked elsewhere.
+    let extra = line(log_prompt("gone", 1));
+    fs::write(log_path(&fx.cwd, &id), format!("{extra}{}", fx.log(&id))).unwrap();
+    let stale = prompt_in(&fx.log(&id), &question(1));
+    fx.append(&turn(&fx.cwd, 5));
+    assert_eq!(fx.fork(&id, Some(stale)).await.map(|o| o.run.id), Err(ForkRefusal::from("fork_point_unknown".to_string())));
+}
+
+#[tokio::test]
+async fn a_synced_codex_thread_still_forks() {
+    let fx = Fx::new().await;
+    let rollout = fx.root.join("rollout-thread-1.jsonl");
+    let meta = json!({ "type": "session_meta", "payload": { "cwd": fx.cwd, "id": "thread-1", "model": "gpt-x" } });
+    let user = json!({ "type": "event_msg", "payload": { "type": "user_message", "message": "Build me a thing" } });
+    let reply = json!({ "type": "event_msg", "payload": { "type": "agent_message", "message": "Sure" } });
+    fs::write(&rollout, format!("{meta}\n{user}\n{reply}\n")).unwrap();
+    let imported =
+        crate::commands::codex_sessions::upsert_codex_session_file(&fx.db, "p1", "p", &fx.cwd, Some(&fx.cwd), "thread-1", &rollout, true).await;
+    let Ok(SyncOutcome::Imported(id)) = imported else { panic!("not imported") };
+
+    let out = fx.fork(&id, None).await.unwrap();
+    assert!(!out.run.mirrored && !out.conversation);
+    assert_eq!(out.run.forked_from_run_id.as_deref(), Some(id.as_str()));
+    let mirrored: i64 = sqlx::query_scalar("SELECT mirrored FROM runs WHERE id = ?").bind(&out.run.id).fetch_one(&fx.db).await.unwrap();
+    assert_eq!(mirrored, 0);
+    assert!(fx.log(&out.run.id).starts_with(&fx.log(&id)));
+}
+
+#[tokio::test]
+async fn a_card_whose_transcript_is_gone_forks_its_log_without_the_conversation() {
+    let fx = Fx::new().await;
+    let id = fx.card(2).await;
+    fs::remove_file(&fx.transcript).unwrap();
+
+    let out = fx.fork(&id, None).await.unwrap();
+    assert!(!out.conversation);
+    let copy = fx.log(&out.run.id);
+    assert!(copy.starts_with(&fx.log(&id)));
+    assert_eq!(pending_of(&copy), ForkStart::default());
+}
+
+#[tokio::test]
+async fn other_cards_keep_the_refusals_they_had() {
+    let fx = Fx::new().await;
+    sqlx::query(
+        "INSERT INTO runs (id, project_id, type, status, engine, session_id, created_at, mirrored, deleted_at)
+         VALUES ('app', 'p1', 'session', 'done', 'claude', 's-app', 'c', 0, 'd'),
+                ('cli', 'p1', 'session', 'done', 'claude', 's-cli', 'c', 1, 'd'),
+                ('sh', 'p1', 'session', 'done', 'shell', NULL, 'c', 1, NULL)",
+    )
+    .execute(&fx.db)
+    .await
+    .unwrap();
+    let code = |c: &str| Err(ForkRefusal::Code(c.to_string()));
+    assert_eq!(fx.fork("app", None).await.map(|o| o.run.id), code("run_trashed"));
+    assert_eq!(fx.fork("cli", None).await.map(|o| o.run.id), code("run_trashed"));
+    assert_eq!(fx.fork("sh", None).await.map(|o| o.run.id), code("engine"));
+}

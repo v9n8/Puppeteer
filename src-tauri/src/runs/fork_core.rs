@@ -6,6 +6,10 @@
 //! it was: no run claim (the source may be running a turn), its scheduled sends
 //! stay, and the copy ends at the last finished turn, at a length pinned before
 //! the copy so lines the source appends meanwhile stay out.
+//!
+//! A fork of a session synced from the CLI ([`ForkMode::Mirrored`], set up by
+//! `fork_mirrored`) is a Fork that also ends at the last finished turn, and
+//! carries the Claude conversation from the transcript rather than the log.
 
 use std::io::{BufReader, Read};
 use std::path::PathBuf;
@@ -25,6 +29,9 @@ pub(crate) enum ForkMode {
     Regular,
     /// Side chat: hidden, beside a source that goes on (`runs.side_of_run_id`).
     Side,
+    /// Fork of a session synced from the CLI (`runs.mirrored`), just synced:
+    /// the CLI may be in a turn the copy leaves out.
+    Mirrored,
 }
 
 #[derive(sqlx::FromRow)]
@@ -41,6 +48,7 @@ struct Source {
     output_path: Option<String>,
     session_id: Option<String>,
     transcript_path: Option<String>,
+    transcript_synced_size: Option<i64>,
     claude_account_id: Option<String>,
     codex_account_id: Option<String>,
     title: Option<String>,
@@ -77,16 +85,16 @@ pub(crate) async fn fork_at(
     // Held to the end: no resume rewrites the source log while it is copied.
     // A side chat holds a read guard instead, against a Rewind of the source.
     let _claim = match mode {
-        ForkMode::Regular => Some(super::claim::take(registry, run_id).await.map_err(|_| "run_active")?),
+        ForkMode::Mirrored | ForkMode::Regular => Some(super::claim::take(registry, run_id).await.map_err(|_| "run_active")?),
         ForkMode::Side => None,
     };
     let _read = match mode {
-        ForkMode::Regular => None,
+        ForkMode::Mirrored | ForkMode::Regular => None,
         ForkMode::Side => Some(super::log_reads::read(run_id)?),
     };
     let src: Source = sqlx::query_as(
         "SELECT r.project_id, r.repo_id, r.type, r.ref_number, r.status, r.engine, r.model, r.input_path, r.output_path,
-                r.session_id, r.transcript_path, r.claude_account_id, r.codex_account_id, r.title, r.style, r.effort, r.system_instruction,
+                r.session_id, r.transcript_path, r.transcript_synced_size, r.claude_account_id, r.codex_account_id, r.title, r.style, r.effort, r.system_instruction,
                 r.framing_seeded, r.claude_append, r.role, r.conductor_run_id, r.deleted_at, r.side_of_run_id, p.path AS project_path
          FROM runs r JOIN projects p ON p.id = r.project_id WHERE r.id = ?",
     )
@@ -97,7 +105,7 @@ pub(crate) async fn fork_at(
     let running = src.status == "running";
     if running {
         match mode {
-            ForkMode::Regular => return Err("run_active".into()),
+            ForkMode::Mirrored | ForkMode::Regular => return Err("run_active".into()),
             // Codex refuses `thread/fork` while the thread runs a turn: the panel waits for its end.
             ForkMode::Side if src.engine == "codex" => return Err("source_busy".into()),
             ForkMode::Side => {}
@@ -123,6 +131,7 @@ pub(crate) async fn fork_at(
     let source_log = log_path(&src.project_path, run_id);
     let path = source_log.clone();
     let (engine, session, transcript) = (src.engine.clone(), src.session_id.clone(), src.transcript_path.clone());
+    let synced = src.transcript_synced_size;
     type LogCut = Result<(Option<super::fork::ForkCut>, Option<String>, Option<u64>), String>;
     let (cut, transcript, pinned) = tokio::task::spawn_blocking(move || -> LogCut {
         let open = || match open_log(&path, std::fs::OpenOptions::new().read(true)) {
@@ -142,6 +151,10 @@ pub(crate) async fn fork_at(
                     (false, _) => (None, Some(end)),
                 }
             }
+            ForkMode::Mirrored => {
+                let (through, end) = super::fork_mirrored::fork_point(BufReader::new(open()?), at_offset).map_err(|e| e.to_string())?;
+                (through, Some(end))
+            }
         };
         let file = open()?;
         // A fork not started yet has no session of its own: a fork of it copies
@@ -151,7 +164,11 @@ pub(crate) async fn fork_at(
             None => pending_in(&path).map_or((None, None), |f| (f.session_id, f.transcript_path)),
         };
         let log = BufReader::new(file.take(pinned.unwrap_or(u64::MAX)));
-        let cut = analyze(log, &engine, session.as_deref(), through).map_err(|e| e.to_string())?;
+        let mut cut = analyze(log, &engine, session.as_deref(), through).map_err(|e| e.to_string())?;
+        // A synced log holds no engine record to carry the conversation from.
+        if let Some(c) = cut.as_mut().filter(|_| mode == ForkMode::Mirrored && engine == "claude") {
+            c.start = super::fork_mirrored::claude_start(&path, c.len, session.as_deref(), transcript.as_deref(), synced);
+        }
         Ok((cut, transcript, pinned))
     })
     .await
@@ -189,7 +206,7 @@ pub(crate) async fn fork_at(
     super::codex_ran_mode::copy_to_fork(db, run_id, &new_id).await;
     // The user carries on in the fork: the source continuing too would run twice in one folder.
     // A side chat is asked beside the source, whose scheduled sends stay (TU-09).
-    if mode == ForkMode::Regular {
+    if mode != ForkMode::Side {
         crate::runs::auto_send::cancel_pending(db, run_id).await;
     }
     super::image_assets::share_with_fork(&log_path(&src.project_path, run_id), &new_log);
