@@ -112,13 +112,14 @@ pub fn window_k(window: &str, cycles: &[(Cycle, f64)]) -> WindowK {
 
 /// What the runs of one account cost in `(from, to]`: Claude by the usage
 /// row's account, Codex by its run's current account. `None` = the legacy
-/// login (NULL).
+/// login (NULL). `TOTAL`, not `COALESCE(SUM(..), 0)`: an empty span must
+/// still be a REAL, which is all sqlx decodes into `f64`.
 async fn interval_cost(db: &Db, engine: &str, account: Option<&str>, from: &str, to: &str) -> Result<f64, String> {
     let sql = if engine == "codex" {
-        "SELECT COALESCE(SUM(u.cost_usd), 0) FROM run_usage u JOIN runs r ON r.id = u.run_id \
+        "SELECT TOTAL(u.cost_usd) FROM run_usage u JOIN runs r ON r.id = u.run_id \
          WHERE u.engine = 'codex' AND r.codex_account_id IS ? AND u.created_at > ? AND u.created_at <= ?"
     } else {
-        "SELECT COALESCE(SUM(cost_usd), 0) FROM run_usage \
+        "SELECT TOTAL(cost_usd) FROM run_usage \
          WHERE engine = 'claude' AND claude_account_id IS ? AND created_at > ? AND created_at <= ?"
     };
     sqlx::query_scalar(sql).bind(account).bind(from).bind(to).fetch_one(db).await.map_err(|e| e.to_string())
@@ -276,6 +277,101 @@ mod tests {
                 is_default: true,
                 windows: vec![WindowK { window: "five_hour".into(), dollars_per_point: Some(0.2), cycles: 3, uncertain: false }],
             }]
+        );
+    }
+
+    async fn claude_usage(db: &Db, account: Option<&str>, cost: f64, at: &str) {
+        sqlx::query("INSERT INTO run_usage (id, engine, cost_usd, created_at, claude_account_id) VALUES (?, 'claude', ?, ?, ?)")
+            .bind(uuid::Uuid::new_v4().to_string())
+            .bind(cost)
+            .bind(at)
+            .bind(account)
+            .execute(db)
+            .await
+            .unwrap();
+    }
+
+    const FROM: &str = "2026-12-01T05:00:00+00:00";
+    const TO: &str = "2026-12-01T10:00:00+00:00";
+
+    /// A cycle no run used costs 0, not an error: SQLite's empty sum must
+    /// still decode as a float.
+    #[tokio::test]
+    async fn a_claude_cycle_with_no_usage_costs_nothing() {
+        let db = crate::runs::routing::policy::tests::db().await;
+        assert_eq!(interval_cost(&db, "claude", Some("a1"), FROM, TO).await, Ok(0.0));
+        assert_eq!(interval_cost(&db, "claude", None, FROM, TO).await, Ok(0.0));
+    }
+
+    /// Codex prices by the run's account: usage of another account or outside
+    /// the span leaves the cycle at 0.
+    #[tokio::test]
+    async fn a_codex_cycle_with_no_usage_of_its_account_costs_nothing() {
+        let db = crate::commands::response_styles::tests::test_db().await;
+        sqlx::query("INSERT INTO codex_accounts (id, label, home_dir, created_at) VALUES ('c1', 'c', '/c', 'c'), ('c2', 'd', '/d', 'c')")
+            .execute(&db)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO runs (id, project_id, type, engine, codex_account_id, status, created_at) \
+             VALUES ('x', 'p1', 'session', 'codex', 'c1', 'done', 'c'), ('y', 'p1', 'session', 'codex', 'c2', 'done', 'c')",
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        for (run, at) in [("y", "2026-12-01T06:00:00+00:00"), ("x", "2026-12-01T11:00:00+00:00")] {
+            sqlx::query("INSERT INTO run_usage (id, run_id, engine, cost_usd, created_at) VALUES (?, ?, 'codex', 3.0, ?)")
+                .bind(uuid::Uuid::new_v4().to_string())
+                .bind(run)
+                .bind(at)
+                .execute(&db)
+                .await
+                .unwrap();
+        }
+        assert_eq!(interval_cost(&db, "codex", Some("c1"), FROM, TO).await, Ok(0.0));
+    }
+
+    /// Only the account's rows in `(from, to]` add up.
+    #[tokio::test]
+    async fn a_cycle_sums_only_its_accounts_usage_in_its_span() {
+        let db = crate::runs::routing::policy::tests::db().await;
+        claude_usage(&db, Some("a1"), 2.0, "2026-12-01T06:00:00+00:00").await;
+        claude_usage(&db, Some("a1"), 0.5, TO).await;
+        claude_usage(&db, Some("a1"), 7.0, FROM).await;
+        claude_usage(&db, Some("a2"), 5.0, "2026-12-01T06:00:00+00:00").await;
+        assert_eq!(interval_cost(&db, "claude", Some("a1"), FROM, TO).await, Ok(2.5));
+    }
+
+    /// One cycle with no usage does not fail the loader; it is skipped like
+    /// any cycle that cost nothing.
+    #[tokio::test]
+    async fn load_skips_a_cycle_with_no_usage() {
+        let db = crate::runs::routing::policy::tests::db().await;
+        let now = Utc::now();
+        let at = |h: i64| (now - chrono::Duration::hours(h)).to_rfc3339();
+        for day in 0..4i64 {
+            let reset = (now - chrono::Duration::days(day) + chrono::Duration::hours(2)).to_rfc3339();
+            for (u, h) in [(10.0, day * 24 + 4), (20.0, day * 24 + 1)] {
+                sqlx::query(
+                    "INSERT INTO plan_usage_samples (engine, account_id, window, utilization, resets_at, fetched_at, source) \
+                     VALUES ('claude', 'a1', 'five_hour', ?, ?, ?, 'run')",
+                )
+                .bind(u)
+                .bind(&reset)
+                .bind(at(h))
+                .execute(&db)
+                .await
+                .unwrap();
+            }
+            // The oldest cycle had no run at all.
+            if day < 3 {
+                claude_usage(&db, Some("a1"), 2.0, &at(day * 24 + 2)).await;
+            }
+        }
+        let k = load(&db, now).await.unwrap();
+        assert_eq!(
+            k.iter().map(|a| a.windows.clone()).collect::<Vec<_>>(),
+            vec![vec![WindowK { window: "five_hour".into(), dollars_per_point: Some(0.2), cycles: 3, uncertain: false }]]
         );
     }
 }
