@@ -16,6 +16,7 @@ import ServerDetail,{ type ServerPrefill } from '@/components/servers/ServerDeta
 import { useActivatedRefresh } from '@/composables/useActivatedRefresh'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
+import { errorText } from '@/lib/featureGate'
 import {
   allServerTags,
   filterServers,
@@ -209,7 +210,7 @@ async function runTest(id: string): Promise<TestConnectionResult> {
     testResults.set(id, result)
     return result
   } catch (e) {
-    const result = { ok: false, message: String(e) }
+    const result = { ok: false, message: errorText(e, t) }
     testResults.set(id, result)
     throw e
   } finally {

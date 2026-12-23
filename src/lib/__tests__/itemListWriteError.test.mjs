@@ -18,7 +18,7 @@ const fnBody = (head) => {
 
 test('the write-error helper toasts with an item key and clears the store error', () => {
   const body = fnBody(String.raw`function toastWriteError\(key: 'item\.saveFailed' \| 'item\.deleteFailed'\): boolean`)
-  assert.match(body, /toast\.error\(t\(key, \{ error: notes\.error \}\)\)/)
+  assert.match(body, /toastError\(notes\.error, \{ fallback: t\(key, \{ error: notes\.error \}\) \}\)/)
   assert.match(body, /notes\.error = null/)
 })
 

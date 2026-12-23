@@ -14,6 +14,7 @@ import NoteFieldRow from '@/components/notes/NoteFieldRow.vue'
 import NotePanelHeader from '@/components/notes/NotePanelHeader.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useNotesStore } from '@/stores/notes'
 import { ITEM_CHANGED } from '@/lib/itemWindow'
 import { EMPTY_WORK, patchFor, type NoteWorkFields } from '@/lib/noteWork'
@@ -33,6 +34,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const { confirm } = useConfirm()
 const notes = useNotesStore()
 
@@ -55,7 +57,7 @@ async function save() {
     const patch = patchFor(EMPTY_WORK, fields.value)
     // The note is saved either way: a failed field write is reported.
     if (Object.keys(patch).length && !(await notes.setFields(note.id, patch))) {
-      toast.error(t('noteFields.saveFailed', { error: notes.error }))
+      toastError(notes.error, { fallback: t('noteFields.saveFailed', { error: notes.error }) })
     }
     notes.error = null
     toast.success(t('item.noteSaved'))
@@ -63,7 +65,7 @@ async function save() {
     emit('created', note.id)
   } catch (e) {
     // The store rethrows a failed add and keeps `error` set: the form stays, the toast says why.
-    toast.error(t('item.saveFailed', { error: String(e) }))
+    toastError(e, { fallback: t('item.saveFailed', { error: String(e) }) })
     notes.error = null
   } finally {
     saving.value = false

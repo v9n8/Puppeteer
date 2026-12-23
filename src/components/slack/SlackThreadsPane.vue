@@ -288,7 +288,7 @@ async function removeThread() {
   try {
     await store.remove([v.id])
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { fallback: String(e) })
   }
 }
 

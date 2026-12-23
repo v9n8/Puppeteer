@@ -6,6 +6,7 @@ import { ref, computed, onBeforeUnmount, onUnmounted, watch, nextTick } from 'vu
 import type { RunRecord } from '@/stores/runs'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { useSelectionSurface } from '@/composables/useSelectionSurface'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { transcriptMarkdownSources } from '@/lib/selectionSurface'
 import { fileQuote, type DraftQuote, type QuoteSource } from '@/lib/quote'
 import { outgoingPrompt } from '@/lib/outgoingPrompt'
@@ -59,6 +60,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     effectiveEngine, permissionMode, currentRunId, currentRun, currentIsSession, session,
     liveEntries, liveOutputLines, liveHasStream, currentStatus, currentSessionId, runLabel, uiLayout,
   } = core
+  const { toastError } = useFeatureErrorToast()
   const {
     conductorMaxWorkers,
   } = conductor
@@ -275,7 +277,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
         : t('run.handoffSeed', { engine: sourceEngine, path: context_path })
       await launchConductor(run.id, seed, [], override, targetEngine)
     } catch (e) {
-      toast.error(t('run.handoffFailed', { error: String(e) }))
+      toastError(e, { fallback: t('run.handoffFailed', { error: String(e) }) })
     } finally {
       handingOff.value = false
       handoffTarget.value = null
@@ -794,7 +796,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     const runId = currentRunId.value
     if (!runId) return
     linkTargetRun(target, runId, 'picker').catch((e) =>
-      toast.error(t('sessionLink.pickerLinkFailed', { error: String(e) })),
+      toastError(e, { fallback: t('sessionLink.pickerLinkFailed', { error: String(e) }) }),
     )
   }
 
@@ -875,7 +877,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
       await onRewound(outcome, { runId, turn, settle: (ok) => { rewound = ok } })
       return rewound
     } catch (e) {
-      toast.error(rewindErrorMessage(e, t))
+      toastError(e, { fallback: rewindErrorMessage(e, t) })
       return false
     }
   }
@@ -967,7 +969,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
       return await deliver(id, { prompt, images, quotes, override, steer, steerId: message.steerId, running, sent, runEngine, picks })
     } catch (e) {
       live.appendOutput(id, t('run.sendFailed', { error: String(e) }))
-      toast.error(t('run.sendFailed', { error: String(e) }))
+      toastError(e, { fallback: t('run.sendFailed', { error: String(e) }) })
       return 'failed'
     } finally {
       sendingFollowUp.value = false

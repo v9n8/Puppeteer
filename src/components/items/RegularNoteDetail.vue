@@ -21,6 +21,7 @@ import FindBar from '@/components/FindBar.vue'
 import LinkedSessionsMenu from '@/components/sessions/LinkedSessionsMenu.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { usePageFind } from '@/composables/usePageFind'
 import { useFeaturesStore } from '@/stores/features'
 import { useNotesStore, type Note } from '@/stores/notes'
@@ -59,6 +60,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const { confirm } = useConfirm()
 const notes = useNotesStore()
 const features = useFeaturesStore()
@@ -162,7 +164,7 @@ function startRename() {
  */
 function toastWriteError(key: 'item.saveFailed' | 'item.deleteFailed'): boolean {
   if (!notes.error) return false
-  toast.error(t(key, { error: notes.error }))
+  toastError(notes.error, { fallback: t(key, { error: notes.error }) })
   notes.error = null
   return true
 }
@@ -192,7 +194,7 @@ async function setFields(patch: Partial<Pick<Note, 'due_date' | 'due_time' | 'pr
   notes.error = null
   // On failure the store has put the old values back.
   if (!(await notes.setFields(it.id, patch))) {
-    toast.error(t('noteFields.saveFailed', { error: notes.error }))
+    toastError(notes.error, { fallback: t('noteFields.saveFailed', { error: notes.error }) })
     notes.error = null
     return
   }
@@ -245,7 +247,7 @@ async function makeSecret() {
       toast.info(t(`secretNotes.makeSecret.${code === 'vault_locked' ? 'needUnlock' : 'needVault'}`))
       emit('openSecret', null)
     } else {
-      toast.error(code ? t(`secretNotes.errors.${code}`) : String(e))
+      toastError(e, { fallback: code ? t(`secretNotes.errors.${code}`) : String(e) })
     }
   }
 }
@@ -277,7 +279,7 @@ async function unlinkRun(link: SessionLink) {
     await unlinkTargetRun({ kind, id: props.noteId }, link.runId)
   } catch (e) {
     links.value = snapshot
-    toast.error(t('sessionLink.unlinkFailed', { error: errorCode(e).detail }))
+    toastError(e, { fallback: t('sessionLink.unlinkFailed', { error: errorCode(e).detail }) })
   }
 }
 
@@ -286,7 +288,7 @@ async function linkRun(runId: string) {
     await linkTargetRun({ kind, id: props.noteId }, runId, 'manual')
     await loadLinks()
   } catch (e) {
-    toast.error(t('sessionLink.linkFailed', { error: errorCode(e).detail }))
+    toastError(e, { fallback: t('sessionLink.linkFailed', { error: errorCode(e).detail }) })
   }
 }
 

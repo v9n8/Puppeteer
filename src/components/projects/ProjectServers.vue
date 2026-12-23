@@ -7,6 +7,7 @@ import { CheckCircle2, Rocket, ShieldCheck, Trash2, XCircle } from 'lucide-vue-n
 import { Badge, Button, Card, InfoTip, ToggleSwitch } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import type { Project } from '@/stores/projects'
 import { useServersStore, type ProjectServer, type VpsServer } from '@/stores/servers'
 import { useToolPermissionsStore } from '@/stores/toolPermissions'
@@ -19,6 +20,7 @@ const props = defineProps<{ project: Project; section: 'deploy' | 'tools' }>()
 const { t } = useI18n()
 const { confirm } = useConfirm()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const serversStore = useServersStore()
 const toolPerms = useToolPermissionsStore()
 const live = useLiveRunsStore()
@@ -96,7 +98,7 @@ async function handleToggleDeployServer(server: VpsServer) {
     await loadProjectServers()
     toast.success(t('projectDetail.toastSaved'))
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { fallback: String(e) })
   } finally {
     togglingServerId.value = null
   }

@@ -8,7 +8,8 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { KeyRound, Loader2, LockKeyhole, ShieldCheck } from 'lucide-vue-next'
 import { Button, Input, Spinner } from '@/components/ui'
-import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
+import { featureErrorMessage } from '@/lib/featureGate'
 import {
   passwordProblem,
   vaultError,
@@ -34,7 +35,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 
 function errText(e: unknown): string {
   const { code, wait } = vaultError(e)
@@ -56,7 +57,7 @@ async function setup() {
     setupPw2.value = ''
     emit('created', key)
   } catch (e) {
-    toast.error(errText(e))
+    toastError(e, { fallback: errText(e) })
   } finally {
     settingUp.value = false
   }
@@ -82,7 +83,7 @@ async function unlock() {
     useRecovery.value = false
     emit('unlocked', viaRecovery)
   } catch (e) {
-    unlockError.value = errText(e)
+    unlockError.value = featureErrorMessage(e, t) ?? errText(e)
   } finally {
     unlocking.value = false
   }

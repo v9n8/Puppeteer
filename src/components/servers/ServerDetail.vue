@@ -17,6 +17,7 @@ import { Banner, Button, DropdownItem, DropdownMenu, DropdownSeparator, InfoTip,
 import DetailHeader from '@/components/listDetail/DetailHeader.vue'
 import DetailSection from '@/components/listDetail/DetailSection.vue'
 import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { relativeAge } from '@/lib/itemText'
 import ServerProjects from '@/components/servers/ServerProjects.vue'
 import { splitTags } from '@/lib/listGroups'
@@ -55,6 +56,7 @@ const emit = defineEmits<{
 
 const store = useServersStore()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const { t } = useI18n()
 
 const isNew = computed(() => !props.server)
@@ -260,7 +262,7 @@ async function handleSave() {
       emit('saved', created, true)
     }
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { fallback: String(e) })
   } finally {
     saving.value = false
   }

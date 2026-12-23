@@ -8,7 +8,7 @@ import { convertFileSrc } from '@tauri-apps/api/core'
 import { revealItemInDir } from '@tauri-apps/plugin-opener'
 import { ChevronLeft, ChevronRight, ExternalLink, FolderOpen, X } from 'lucide-vue-next'
 import { Button } from '@/components/ui'
-import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { slackFileAction } from '@/lib/slackFileOpen'
 import { formatSize } from '@/lib/formatSize'
 import { openSlackFile, type SlackFile } from '@/stores/slackThreads'
@@ -23,7 +23,7 @@ const props = defineProps<{
 const emit = defineEmits<{ close: []; select: [fileId: string] }>()
 
 const { t } = useI18n()
-const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 
 const index = computed(() => Math.max(0, props.images.findIndex((f) => f.id === props.currentId)))
 const current = computed(() => props.images[index.value] ?? null)
@@ -42,7 +42,7 @@ async function openDefault() {
     if (slackFileAction(f) === 'open') await openSlackFile(f.id)
     else await revealItemInDir(f.filePath)
   } catch (e) {
-    toast.error(t('slackThread.file.openFailed', { error: String(e) }))
+    toastError(e, { fallback: t('slackThread.file.openFailed', { error: String(e) }) })
   }
 }
 

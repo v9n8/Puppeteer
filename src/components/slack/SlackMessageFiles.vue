@@ -20,6 +20,7 @@ import {
   FileAudio,
 } from 'lucide-vue-next'
 import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { slackFileAction } from '@/lib/slackFileOpen'
 import { formatSize } from '@/lib/formatSize'
 import { openSlackFile, type SlackFile } from '@/stores/slackThreads'
@@ -29,6 +30,7 @@ const emit = defineEmits<{ openImage: [fileId: string] }>()
 
 const { t } = useI18n()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 
 const images = computed(() => props.files.filter((f) => f.isImage && f.filePath))
 const others = computed(() => props.files.filter((f) => !(f.isImage && f.filePath)))
@@ -73,7 +75,7 @@ async function openFile(f: SlackFile) {
       if (action === 'open') await openSlackFile(f.id)
       else await revealItemInDir(f.filePath!)
     } catch (e) {
-      toast.error(t('slackThread.file.openFailed', { error: String(e) }))
+      toastError(e, { fallback: t('slackThread.file.openFailed', { error: String(e) }) })
     }
   } else if (action === 'permalink') {
     openUrl(f.permalink!).catch((e) => toast.error(String(e)))

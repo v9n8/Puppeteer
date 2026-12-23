@@ -11,6 +11,7 @@ import { RefreshCw } from 'lucide-vue-next'
 import { Badge, Banner, Button, Card, InfoTip, SegmentedControl, ToggleSwitch, type SegmentedOption } from '@/components/ui'
 import { useConnectionSources } from '@/components/settings/useConnectionSources'
 import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { CONNECTION_TYPES, connectionType, type AccountLike } from '@/lib/connectionTypes'
 import { parentLock, switchView } from '@/lib/configLock'
 import { PROJECT_ACCOUNT_TYPES, type ProjectAccountType } from '@/lib/projectSections'
@@ -24,6 +25,7 @@ const props = defineProps<{ project: Project; type: ProjectAccountType | null }>
 
 const { t } = useI18n()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const projectStore = useProjectsStore()
 const { sources, fetchers, types } = useConnectionSources()
 
@@ -104,7 +106,7 @@ async function run(account: AccountLike, action: () => Promise<void>, successKey
     await action()
     toast.success(t(successKey, { name: account.label }))
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { fallback: String(e) })
   } finally {
     busyId.value = null
   }

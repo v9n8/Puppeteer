@@ -35,6 +35,7 @@ import RegularNoteCreate from '@/components/notes/RegularNoteCreate.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useNoteStatusChange } from '@/composables/useNoteStatusChange'
 import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useRegularNoteRows } from '@/composables/useRegularNoteRows'
 import { useProjectsStore } from '@/stores/projects'
 import { useNotesStore } from '@/stores/notes'
@@ -83,6 +84,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const { confirm } = useConfirm()
 const projects = useProjectsStore()
 const regularNotes = useNotesStore()
@@ -207,7 +209,7 @@ async function reorder(ids: string[]) {
   try {
     await secretNotesReorder(ids)
   } catch (e) {
-    toast.error(errText(e))
+    toastError(e, { fallback: errText(e) })
     await refresh()
   }
 }
@@ -342,7 +344,7 @@ async function reveal() {
       if (hideIn.value === 0) hideContent()
     }, 1000)
   } catch (e) {
-    toast.error(errText(e))
+    toastError(e, { fallback: errText(e) })
     await refresh()
   } finally {
     revealing.value = false
@@ -355,7 +357,7 @@ async function copy() {
     const secs = await secretNoteCopy(selectedId.value)
     toast.success(t('secretNotes.copied', { n: secs }))
   } catch (e) {
-    toast.error(errText(e))
+    toastError(e, { fallback: errText(e) })
     await refresh()
   }
 }
@@ -499,7 +501,7 @@ async function startEdit() {
     editing.value = true
     focusEditor()
   } catch (e) {
-    toast.error(errText(e))
+    toastError(e, { fallback: errText(e) })
     await refresh()
   }
 }
@@ -524,7 +526,7 @@ async function save() {
     clearDraft()
     await refresh()
   } catch (e) {
-    toast.error(errText(e))
+    toastError(e, { fallback: errText(e) })
     if (vaultError(e).code === 'vault_locked') await refresh()
   } finally {
     saving.value = false
@@ -550,7 +552,7 @@ async function setProject(projectId: string | null) {
     await secretNoteSetProject(id, projectId)
     await refresh()
   } catch (e) {
-    toast.error(errText(e))
+    toastError(e, { fallback: errText(e) })
   }
 }
 
@@ -563,7 +565,7 @@ async function setFields(patch: NoteFieldsPatch) {
     // Shown at once; the vault's changed event refreshes the list behind it.
     notes.value = notes.value.map((n) => (n.id === m.id ? m : n))
   } catch (e) {
-    toast.error(t('noteFields.saveFailed', { error: errText(e) }))
+    toastError(e, { fallback: t('noteFields.saveFailed', { error: errText(e) }) })
     if (vaultError(e).code === 'vault_locked') await refresh()
   }
 }
@@ -587,7 +589,7 @@ async function remove() {
     selectKey(next)
     await refresh()
   } catch (e) {
-    toast.error(errText(e))
+    toastError(e, { fallback: errText(e) })
   }
 }
 
@@ -605,7 +607,7 @@ async function merge() {
     toast.success(t('secretNotes.merge.done', { n }))
     await refresh()
   } catch (e) {
-    toast.error(errText(e))
+    toastError(e, { fallback: errText(e) })
   } finally {
     merging.value = false
   }

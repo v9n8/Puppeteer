@@ -7,5 +7,5 @@ const src = readFileSync(new URL('../../components/slack/SlackThreadPane.vue', i
 test('SlackThreadPane never swallows an error', () => {
   assert.doesNotMatch(src, /catch\s*\(\s*\)\s*=>\s*\{\s*(\/\*[^*]*\*\/\s*)?\}/)
   assert.match(src, /openUrl\(href\)\.catch\(\(err\) => toast\.error/)
-  assert.match(src, /opened\.catch\(\(err\) => toast\.error/)
+  assert.match(src, /opened\.catch\(\(err\) => toastError\(err,/)
 })

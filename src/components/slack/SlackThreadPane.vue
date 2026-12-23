@@ -14,6 +14,7 @@ import { useI18n } from 'vue-i18n'
 import { convertFileSrc } from '@tauri-apps/api/core'
 import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener'
 import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useMarkdown } from '@/lib/markdown'
 import type { MrkdwnContext } from '@/lib/slackMrkdwn'
 import { slackFileAction } from '@/lib/slackFileOpen'
@@ -76,6 +77,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const { renderText, loadMarkdown } = useMarkdown()
 loadMarkdown()
 
@@ -146,7 +148,7 @@ function onLegacyClick(e: MouseEvent) {
   if (file?.filePath && (action === 'open' || action === 'reveal')) {
     // An executable is shown in its folder, never run from one click.
     const opened = action === 'open' ? openSlackFile(file.id) : revealItemInDir(file.filePath)
-    opened.catch((err) => toast.error(t('slackThread.file.openFailed', { error: String(err) })))
+    opened.catch((err) => toastError(err, { fallback: t('slackThread.file.openFailed', { error: String(err) }) }))
   } else if (/^(https?:|mailto:)/i.test(href)) {
     openUrl(href).catch((err) => toast.error(String(err)))
   }

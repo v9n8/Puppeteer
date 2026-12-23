@@ -8,6 +8,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Button, Input, Modal } from '@/components/ui'
 import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { passwordProblem, vaultChangePassword, vaultError } from '@/lib/secretVault'
 
 const props = defineProps<{
@@ -26,6 +27,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 
 const currentPw = ref('')
 const newPw = ref('')
@@ -57,7 +59,7 @@ async function save() {
     toast.success(t('secretNotes.password.changed'))
     emit('changed', key)
   } catch (e) {
-    toast.error(errText(e))
+    toastError(e, { fallback: errText(e) })
     emit('failed')
   } finally {
     saving.value = false
