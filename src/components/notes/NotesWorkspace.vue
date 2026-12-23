@@ -7,7 +7,8 @@
 // Hosted by the main window (views/NotesView.vue) and by the one Notes window
 // (views/SecretNotesWindow.vue), which add Detach / Move back. The header holds the
 // scope's note count, "+ New note" (the pane on screen decides where it is written),
-// Lock now while the vault is open and, in the window, the pin.
+// Lock now while the vault is open, the options popover (the reminder lead,
+// NotesOptionsPopover) and, in the window, the pin.
 //
 // The scope switch shows only when both features are on (lib/notesScope): no vault
 // means Regular only, the vault without regular notes means Secret only. Switching
@@ -23,6 +24,7 @@ import { type UnlistenFn } from '@tauri-apps/api/event'
 import { Lock, Plus, TextSelect } from 'lucide-vue-next'
 import { Button, CountPill, PageHeader, SegmentedControl } from '@/components/ui'
 import WindowPinButton from '@/components/WindowPinButton.vue'
+import NotesOptionsPopover from '@/components/notes/NotesOptionsPopover.vue'
 import ItemListPane from '@/components/items/ItemListPane.vue'
 import SecretNotesPane from '@/components/secretNotes/SecretNotesPane.vue'
 import { setVaultOpenHere } from '@/composables/useVaultOpenGuard'
@@ -223,6 +225,7 @@ defineExpose({
           <Lock class="h-4 w-4" aria-hidden="true" />
           <span class="max-[901px]:hidden">{{ t('secretNotes.lockNow') }}</span>
         </Button>
+        <NotesOptionsPopover mode="main" />
         <Button size="sm" :disabled="!canCreate" @click="startCreate">
           <Plus class="h-4 w-4" aria-hidden="true" />
           {{ t('item.newNote') }}
@@ -258,6 +261,7 @@ defineExpose({
         <Plus class="h-3.5 w-3.5" aria-hidden="true" />
         {{ t('item.newNote') }}
       </Button>
+      <NotesOptionsPopover mode="window" />
       <WindowPinButton :pinned="!!pinned" @toggle="emit('togglePin')" />
       <slot name="actions" />
     </header>

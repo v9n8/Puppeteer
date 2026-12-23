@@ -2,7 +2,7 @@
   "noteDue": "Ghi chú đến hạn",
   "secretLockedBody": "Có hạn ghi chú bí mật đang chờ — mở khoá kho để xem",
   "secretNoteDue": "Ghi chú bí mật đến hạn",
-  "section": "Ghi chú",
+  "options": "Tùy chọn",
   "lead": "Nhắc trước hạn",
   "leads": {
     "l0": "Đúng hạn",
@@ -13,5 +13,7 @@
     "l1440": "1 ngày"
   },
   "dateOnlyHint": "Ghi chú chỉ có ngày được nhắc lúc 09:00 ngày đó.",
-  "secretHint": "Ghi chú bí mật được nhắc sau khi bạn mở khoá kho kể từ lúc mở app; khi kho còn khoá, bạn được báo một lần rằng có hạn đang chờ."
+  "secretHint": "Ghi chú bí mật được nhắc sau khi bạn mở khoá kho kể từ lúc mở app; khi kho còn khoá, bạn được báo một lần rằng có hạn đang chờ.",
+  "offNotice": "Nhắc hạn ghi chú đang tắt.",
+  "turnOn": "Bật trong Cài đặt › Tính năng"
 }

@@ -7,6 +7,7 @@ import {
   DEFAULT_LEAD,
   MAX_TIMER_MS,
   REMINDER_LEADS,
+  REMINDER_LEAD_SETTING,
   nextTimerDelay,
   parseLeadMinutes,
   planReminders,
@@ -36,6 +37,11 @@ test('constants', () => {
   assert.equal(DEFAULT_LEAD, 15)
   assert.equal(DATE_ONLY_HOUR, 9)
   assert.equal(MAX_TIMER_MS, 15 * 60 * 1000)
+})
+
+test('the lead is stored under the same key, as the minutes in a decimal string', () => {
+  assert.equal(REMINDER_LEAD_SETTING, 'notes.reminder_lead_minutes')
+  assert.equal(String(parseLeadMinutes('60')), '60')
 })
 
 test('parseLeadMinutes keeps the offered values, else 15 (AC-102)', () => {

@@ -82,10 +82,12 @@ test('a section switched off by its prop gives no result (Shortcuts)', () => {
   assert.ok(!find('phim', off).some((e) => e.section === 'shortcuts'))
 })
 
-test('the reminder lead is found in Notes, only while Notes is on', () => {
-  assert.ok(ids(find('nhac truoc han')).includes('notes-reminderLead'))
-  assert.ok(ids(find('remind before deadline')).includes('notes-reminderLead'))
-  assert.ok(!find('nhac truoc han', treeAll(false)).some((e) => e.section === 'notes'))
+test('the reminder lead is not in Settings search (it lives in the Notes screen)', () => {
+  for (const q of ['nhac truoc han', 'remind before deadline']) {
+    const hit = find(q)
+    assert.ok(!hit.some((e) => e.section === 'notes'), q)
+    assert.ok(!ids(hit).includes('notes-reminderLead'), q)
+  }
 })
 
 test('resultPath: Group › Section, plus the tab of a row inside a tab', () => {

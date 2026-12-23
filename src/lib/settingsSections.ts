@@ -2,7 +2,7 @@ import {
   Cpu, Palette, Sparkles, Plug, Gauge, Radio,
   Inbox, ToggleRight, Keyboard, Languages, Brain, Flag, Info, Boxes, Server, Route, HardDrive,
 } from 'lucide-vue-next'
-import { MessageSquareText, MessagesSquare, StickyNote } from 'lucide-vue-next'
+import { MessageSquareText, MessagesSquare } from 'lucide-vue-next'
 import { CHANNELS_FEATURE, filterByFeature, type FeatureTree } from './featureGate.ts'
 import { isConnectionTypeId, type ConnectionTypeId } from './connectionTypes.ts'
 import { isChannelTypeId, type ChannelTypeId } from './channelTypes.ts'
@@ -30,8 +30,6 @@ export const SETTINGS_SECTIONS = [
   { id: 'features', group: 'general', labelKey: 'settings.sections.features', icon: ToggleRight },
   // The ⌘K palette and the menu's shortcuts: two tabs (`?tab=palette|keymap`).
   { id: 'shortcuts', group: 'general', labelKey: 'settings.sections.shortcuts', icon: Keyboard, feature: 'app.command_palette' },
-  // Note deadline reminders (components/NoteReminder.vue).
-  { id: 'notes', group: 'general', labelKey: 'noteReminders.section', icon: StickyNote, feature: 'productivity.notes' },
   { id: 'engines', group: 'ai', labelKey: 'settings.sections.engines', icon: Cpu },
   // Which models each engine may use (V3-63); every model picker filters by it.
   { id: 'model', group: 'ai', labelKey: 'settings.sections.model', icon: Boxes },
@@ -104,9 +102,10 @@ const DEVICES_TAB_OF: Record<string, 'remote' | 'backup'> = { remote: 'remote', 
 // The command palette and Keyboard shortcuts were sections of their own: now tabs of `shortcuts`.
 const SHORTCUTS_TAB_OF: Record<string, 'palette' | 'keymap'> = { palette: 'palette', keymap: 'keymap' }
 // Claude Accounts and Engine Paths were sections of their own: now the engine cards of `engines`.
-// Usage & Budget, then AI › Sessions, are now AI › Limits.
+// Usage & Budget, then AI › Sessions, are now AI › Limits. Notes' only option moved into the
+// Notes screen: its old links open Features, where the note switches are.
 const MERGED_INTO: Record<string, SettingsSectionId> = {
-  claude: 'engines', engine: 'engines', usage: 'limits', sessions: 'limits',
+  claude: 'engines', engine: 'engines', usage: 'limits', sessions: 'limits', notes: 'features',
 }
 
 /**

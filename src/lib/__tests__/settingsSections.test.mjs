@@ -28,7 +28,7 @@ test('every section belongs to a known group, ids are unique', () => {
 
 test('settingsNav: all features on → four groups in order, every section listed', () => {
   assert.deepEqual(shape(settingsNav(SETTINGS_SECTIONS, treeAll(true))), [
-    ['general', ['general', 'flags', 'features', 'shortcuts', 'notes']],
+    ['general', ['general', 'flags', 'features', 'shortcuts']],
     ['ai', ['engines', 'model', 'ai', 'styles', 'translate', 'memory', 'limits', 'routing']],
     ['connections', ['connections', 'channels', 'mcp', 'inbox']],
     ['system', ['devices', 'storage', 'about']],
@@ -63,7 +63,7 @@ test('settingsNav: groups follow SETTINGS_GROUPS order, not the input order', ()
 
 test('group and section labels exist in en and vi', () => {
   for (const locale of ['en', 'vi']) {
-    // A label key starts with its namespace (`settings.sections.general`, `noteReminders.section`).
+    // A label key starts with its namespace (`settings.sections.general`, `channels.section`).
     const msgs = (ns) => JSON.parse(readFileSync(new URL(`../../i18n/locales/${locale}/${ns}.json`, import.meta.url), 'utf8'))
     const get = (key) => key.split('.').slice(1).reduce((o, k) => o?.[k], msgs(key.split('.')[0]))
     for (const g of SETTINGS_GROUPS) assert.equal(typeof get(groupLabelKey(g.id)), 'string', `${locale} ${g.labelKey}`)
@@ -84,6 +84,14 @@ test('resolveSettingsPlace: current ids, merged old ids, tabs and connection fil
   assert.deepEqual(resolveSettingsPlace('keymap'), { section: 'shortcuts', shortcutsTab: 'keymap' })
   assert.deepEqual(resolveSettingsPlace('shortcuts'), { section: 'shortcuts' })
   assert.deepEqual(resolveSettingsPlace('google'), { section: 'connections', connectionsFilter: 'google' })
+})
+
+test('notes: the old section lands on Features (its one option moved into the Notes screen)', () => {
+  assert.equal(isSettingsSectionId('notes'), false)
+  assert.deepEqual(resolveSettingsPlace('notes'), { section: 'features' })
+  assert.deepEqual(settingsRedirect({ section: 'notes' }), { path: '/settings/features', query: {} })
+  assert.deepEqual(settingsPlaceFromRoute({ section: 'notes' }, {}), { section: 'features' })
+  assert.equal(settingsHref(settingsLocation({ section: 'features' })), '/settings/features')
 })
 
 test('resolveSettingsPlace: no section or an unknown one keeps what is open', () => {

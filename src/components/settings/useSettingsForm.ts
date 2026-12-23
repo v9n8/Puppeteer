@@ -18,9 +18,8 @@ import { WEEK_START_SETTING } from '@/lib/weekStart'
 import { isUnsavedEdit, normalizeFormSetting, settingsToFollow } from '@/lib/settingsFollow'
 import { useWarnBlockedFollowers } from './warnBlockedFollowers'
 
-const NOTE_REMINDER_LEAD_KEY = 'notes.reminder_lead_minutes'
-// Read by other windows (reminder scheduler, Notes / capture calendars); Settings may be another window.
-const NOTIFIED_KEYS = [NOTE_REMINDER_LEAD_KEY, WEEK_START_SETTING]
+// Read by other windows (Notes / capture calendars); Settings may be another window.
+const NOTIFIED_KEYS = [WEEK_START_SETTING]
 
 export interface AppSettings {
   default_engine: string

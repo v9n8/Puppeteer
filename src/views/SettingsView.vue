@@ -24,7 +24,6 @@ import SessionDefaultsSettings from '@/components/settings/SessionDefaultsSettin
 import TranslateSettings from '@/components/settings/TranslateSettings.vue'
 import LimitsSettings, { type LimitsTab } from '@/components/settings/LimitsSettings.vue'
 import StorageSettings from '@/components/settings/StorageSettings.vue'
-import NotesSettings from '@/components/settings/NotesSettings.vue'
 import RoutingSettings from '@/components/settings/RoutingSettings.vue'
 import SettingsSearch from '@/components/settings/SettingsSearch.vue'
 import { revealSettingsRow } from '@/components/settings/revealSettingsRow'
@@ -317,7 +316,6 @@ const mergePath = computed(() => settingsHref(settingsLocation(currentPlace.valu
         <LimitsSettings v-show="activeSection === 'limits'" v-model:tab="limitsTab" />
         <RoutingSettings v-if="activeSection === 'routing'" />
         <StorageSettings v-if="activeSection === 'storage'" />
-        <NotesSettings v-if="activeSection === 'notes'" />
 
         </div>
 

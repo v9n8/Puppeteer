@@ -12,7 +12,9 @@ import {
   type NoteStatus,
 } from './noteWork.ts'
 
-/** The lead times Settings › Notes offers, in minutes. */
+/** The app setting holding the lead, in minutes as a decimal string (read by the backend too). */
+export const REMINDER_LEAD_SETTING = 'notes.reminder_lead_minutes'
+/** The lead times the Notes screen offers, in minutes. */
 export const REMINDER_LEADS = [0, 5, 15, 30, 60, 1440] as const
 export type ReminderLead = (typeof REMINDER_LEADS)[number]
 export const DEFAULT_LEAD: ReminderLead = 15
