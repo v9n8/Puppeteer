@@ -97,8 +97,12 @@ pub fn offline_state(db: &Db, app_data: &Path, tokens: &Tokens) -> SlackThreadsS
 }
 
 pub async fn memory_db() -> Db {
+    // The DB lives only as long as its one connection. With the default `test_before_acquire`,
+    // an acquire cancelled during its liveness ping (a test aborting a task that polls the DB)
+    // drops that connection, and the next query opens a fresh, empty DB ("no such table").
     let db = SqlitePoolOptions::new()
         .max_connections(1)
+        .test_before_acquire(false)
         .connect("sqlite::memory:")
         .await
         .unwrap();
