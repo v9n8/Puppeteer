@@ -44,6 +44,27 @@ export function canSideChat(run: SideChatSource): boolean {
   return sideChatBlockReason(run) === null
 }
 
+/** Why a typed `/btw` cannot use the side chat here (message key); null = it can. */
+export function sideChatAskBlock(run: SideChatSource | null | undefined, isSessionWindow: boolean): string | null {
+  if (isSessionWindow) return 'run.sideChat.errors.popout'
+  const reason = run ? sideChatBlockReason(run) : 'not_started'
+  return reason ? `run.sideChat.errors.${reason}` : null
+}
+
+/**
+ * What `/btw` does with its question once the panel is open or opening: `send`
+ * it, `hold` it for the main turn's end (Codex opens then, and sends it), tell
+ * the user the side chat is `busy` (a side turn, a send or a held message
+ * already), or nothing because the open `failed` (the panel shows why).
+ */
+export function sideChatAskStep(s: {
+  phase: string | null; hasSide: boolean; held: boolean; sending: boolean; sideRunning: boolean
+}): 'send' | 'hold' | 'busy' | 'failed' {
+  if (s.phase === null || s.phase === 'error') return 'failed'
+  if (s.held || s.sending || s.sideRunning || s.phase === 'opening') return 'busy'
+  return s.hasSide ? 'send' : 'hold'
+}
+
 /** Menu action (View ▸ Side Chat): rebindable in the keymap, no default shortcut. */
 export const SIDE_CHAT_ACTION = 'view.sideChat'
 

@@ -8,8 +8,8 @@ import { stripTypeScriptTypes } from 'node:module'
 import { runInNewContext } from 'node:vm'
 import { composerStatus } from '../backgroundTasks.ts'
 import {
-  codexUnsupportedSlash, ownedSlashTarget, puppeteerOwnedSlash, resumeStyleFor, slashCommandAction, slashCommandMessage,
-  typedOwnedSlashWins,
+  SIDE_CHAT_SLASH, codexUnsupportedSlash, ownedSlashTarget, puppeteerOwnedSlash, resumeStyleFor, sideChatSlash, slashCommandAction,
+  slashCommandMessage, typedOwnedSlashWins, withSideChatSlash,
 } from '../slashCommand.ts'
 import { composerEnterAction } from '../composerKeys.ts'
 import { pickSlashCommand } from '../slashPalette.ts'
@@ -291,4 +291,29 @@ test('Run options opened by a command gives focus back to the composer when it c
   // Once per command-opened menu.
   fire(open, false)
   assert.equal(refocused.length, 1)
+})
+
+// `/btw` is Puppeteer's own: the desktop composer hands it to the side chat on either engine.
+test('sideChatSlash: /btw with its question, empty when alone; the exact lower-case word only', () => {
+  assert.equal(SIDE_CHAT_SLASH, 'btw')
+  assert.deepEqual(sideChatSlash('/btw why is CI red?'), { question: 'why is CI red?' })
+  assert.deepEqual(sideChatSlash('/btw line one\nline two'), { question: 'line one\nline two' })
+  assert.deepEqual(sideChatSlash(' /btw x'), { question: 'x' })
+  assert.deepEqual(sideChatSlash('/btw'), { question: '' })
+  assert.deepEqual(sideChatSlash('/btw   '), { question: '' })
+  for (const text of ['/btwx', '/BTW', 'hỏi /btw', '/btw-x', '', '/model']) assert.equal(sideChatSlash(text), null, text)
+  // Not a Run options command.
+  assert.equal(puppeteerOwnedSlash('/btw'), null)
+  assert.equal(typedOwnedSlashWins('/btw', 'btw'), false)
+})
+
+test('withSideChatSlash: btw added once to the palette names', () => {
+  assert.deepEqual(withSideChatSlash(['compact', 'model']), ['compact', 'model', 'btw'])
+  assert.deepEqual(withSideChatSlash(['btw', 'compact']), ['btw', 'compact'])
+  assert.deepEqual(withSideChatSlash([]), ['btw'])
+})
+
+test('withSideChatSlash: not listed in a session pop-out window, where it can only fail', () => {
+  assert.deepEqual(withSideChatSlash(['compact', 'model'], true), ['compact', 'model'])
+  assert.deepEqual(withSideChatSlash([], true), [])
 })

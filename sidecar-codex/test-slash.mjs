@@ -190,7 +190,7 @@ await check('B2 review with text is a custom review', async () => {
   assert.equal(calls(r, 'turn/start').length, 0)
 })
 
-for (const cmd of ['init', 'clear', 'usage', 'model', 'effort']) {
+for (const cmd of ['init', 'clear', 'usage', 'model', 'effort', 'btw']) {
   await check(`C /${cmd} has no Codex call: a notice, no turn`, async () => {
     // /clear also closes stdin at once: a session that ends on a notice ends well.
     const r = await run(`c-${cmd}`, { prompts: [`/${cmd}`], closeEarly: cmd === 'clear' })
@@ -260,7 +260,8 @@ await check('H images sent with a command are dropped with a note', async () => 
 })
 
 await check('U slashCall and shownItem', async () => {
-  const { slashCall, shownItem } = await import(pathToFileURL(join(here, 'slash.mjs')).href)
+  const { slashCall, shownItem, steerNotice } = await import(pathToFileURL(join(here, 'slash.mjs')).href)
+  const caps = { 'thread/compact/start': true }
   const missing = slashCall('/compact', 't', { 'thread/compact/start': false })
   assert.ok(missing.notice && !missing.method && missing.notice.includes('thread/compact/start'), JSON.stringify(missing))
   assert.deepEqual(slashCall('/review', 't', {}), { name: 'review', method: 'review/start', params: { threadId: 't', target: { type: 'uncommittedChanges' } } })
@@ -274,6 +275,12 @@ await check('U slashCall and shownItem', async () => {
   assert.deepEqual(slashCall('/effort high', 't', {}), runOptions('effort'))
   assert.deepEqual(slashCall('/usage', 't', {}), { notice: '⚠ Codex has no /usage: nothing was sent to the model.' })
   for (const text of ['/modelx', 'tell me /model', '/Model', '/usages']) assert.equal(slashCall(text, 't', {}), null, text)
+  // /btw is Puppeteer's side chat, answered in the desktop composer: here (the Controller, a steer) only a notice.
+  const sideChat = { notice: '⚠ /btw opens the Side chat in Puppeteer\'s desktop composer: nothing was sent to the model.' }
+  assert.deepEqual(slashCall('/btw', 't', {}), sideChat)
+  assert.deepEqual(slashCall('/btw why is CI red?', 't', caps), sideChat)
+  assert.equal(steerNotice('/btw why?'), sideChat.notice)
+  for (const text of ['/btwx', '/BTW', 'hỏi /btw']) assert.equal(slashCall(text, 't', {}), null, text)
   assert.ok(slashCall('/review x', 't', {}, true).notice)
   assert.equal(slashCall('/compact', 't', {}, true).method, 'thread/compact/start')
   assert.deepEqual(shownItem({ id: 'v2', type: 'exitedReviewMode', review: 'Fine.' }), { id: 'v2', type: 'agentMessage', text: 'Fine.', phase: 'final_answer' })

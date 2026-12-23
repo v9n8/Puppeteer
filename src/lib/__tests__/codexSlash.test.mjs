@@ -4,7 +4,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { register } from 'node:module'
-import { draftCodexSlashMeta, metaSlashRows, parseSlashMeta, isSlashListEvent, slashCommandsFromEvent } from '../codexSlash.ts'
+import {
+  draftCodexSlashMeta, metaSlashRows, parseSlashMeta, isSlashListEvent, slashCommandsFromEvent, withSideChatMeta,
+} from '../codexSlash.ts'
 import { visibleSlashCommands } from '../cliSlashHidden.ts'
 
 // streamEvents.ts imports siblings without an extension (Vite style).
@@ -118,4 +120,24 @@ test('the Controller palette hides the terminal-only Claude commands of a real i
   const init = { type: 'system', subtype: 'init', slash_commands: ['compact', 'color', 'model', 'config', '__remote-workflow', 'effort', 'g-dev', 'mcp'] }
   const names = visibleSlashCommands(slashCommandsFromEvent(init).map((c) => c.name), 'claude', new Set())
   assert.deepEqual(names, ['compact', 'model', 'effort', 'g-dev'])
+})
+
+// `/btw` is answered by Puppeteer (the side chat), never by a prompt or skill of that name.
+test('a new Codex composer reserves btw: the skill gets its prefix, the prompt is hidden', () => {
+  const files = [{ kind: 'skill', name: 'btw' }, { kind: 'command', name: 'btw' }]
+  assert.deepEqual(draftCodexSlashMeta(files).map(({ name, source }) => `${name}:${source}`),
+    ['compact:builtin', 'review:builtin', 'skill:btw:global'])
+})
+
+test('withSideChatMeta: btw added once as a built-in row (no mark)', () => {
+  const rows = withSideChatMeta(meta)
+  assert.deepEqual(rows.slice(0, meta.length), meta)
+  assert.deepEqual(rows.at(-1), { name: 'btw', source: 'builtin' })
+  assert.equal(metaSlashRows(rows, 'btw')[0].badge, null)
+  const twice = withSideChatMeta(rows)
+  assert.equal(twice.filter((m) => m.name === 'btw').length, 1)
+})
+
+test('withSideChatMeta: no btw row in a session pop-out window', () => {
+  assert.deepEqual(withSideChatMeta(meta, true), meta)
 })

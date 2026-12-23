@@ -646,6 +646,9 @@
     "contextFrom": "Context from «{title}»",
     "contextFromUntitled": "Context from this session",
     "noConversation": "The side chat shows the history, but the agent cannot carry on this conversation (its engine session is gone): it starts afresh.",
+    "slashTip": "Ask on the side in Side chat",
+    "slashNotQueued": "/btw goes to the Side chat and cannot wait in the queue: the message keeps its text.",
+    "busy": "The side chat is still busy: send /btw again when it finishes.",
     "errors": {
       "run_active": "Stop the side chat first.",
       "run_trashed": "This session is in the Trash.",
@@ -656,7 +659,8 @@
       "fork_point_unknown": "The session's log could not be read up to its last answer.",
       "source_busy": "Waiting for the current turn to finish…",
       "side_of_side": "A side chat has no side chat of its own.",
-      "not_side_chat": "This session is not a side chat."
+      "not_side_chat": "This session is not a side chat.",
+      "popout": "The side chat is only in the main window."
     }
   }
 }

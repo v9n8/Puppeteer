@@ -10,8 +10,8 @@ import { CMD_LIBRARY_SCAN, type DiskItem } from '@/lib/libraryDisk'
 import { matchSlashCommands, pickSlashCommand, slashQueryAt } from '@/lib/slashPalette'
 import { mergeDiskSlashNames, slashRows as toSlashRows, slashScopeIndex } from '@/lib/slashScopes'
 import { visibleSlashCommands } from '@/lib/cliSlashHidden'
-import { CMD_REFRESH_CODEX_SLASH, draftCodexSlashMeta, metaSlashRows } from '@/lib/codexSlash'
-import { puppeteerOwnedSlash, typedOwnedSlashWins, type OwnedSlash } from '@/lib/slashCommand'
+import { CMD_REFRESH_CODEX_SLASH, draftCodexSlashMeta, metaSlashRows, withSideChatMeta } from '@/lib/codexSlash'
+import { puppeteerOwnedSlash, typedOwnedSlashWins, withSideChatSlash, type OwnedSlash } from '@/lib/slashCommand'
 import type { RunSessionCore } from './useRunSessionCore'
 
 // Project ids are UUIDs, so this key never clashes with one.
@@ -56,7 +56,7 @@ export interface ComposerSlashDeps {
 }
 
 export function useComposerSlash(core: RunSessionCore, deps: ComposerSlashDeps) {
-  const { t, live, session, project, effectiveEngine, selection } = core
+  const { t, live, session, project, effectiveEngine, selection, isSessionWindow } = core
   const { composerEl, followUpInput, historyEntries, openForSlash, editingMessage } = deps
 
   // Claude advertises commands on system.init. Prefer the live session's list;
@@ -75,7 +75,8 @@ export function useComposerSlash(core: RunSessionCore, deps: ComposerSlashDeps) 
   // in any prior session, topped up with the skills and commands now on disk.
   // Claude's terminal-only built-ins drop out here, before detectSlash and the matcher read the
   // list; the user's own skill of the same name stays (lib/cliSlashHidden).
-  const slashCommands = computed(() => visibleSlashCommands(
+  // `/btw` (the side chat) is Puppeteer's own, on both engines; not listed in a pop-out.
+  const slashCommands = computed(() => withSideChatSlash(visibleSlashCommands(
     cliSlashCommands.value ?? mergeDiskSlashNames(
       live.cachedSlashCommands(effectiveEngine.value),
       scanCache.get(GLOBAL_KEY) ?? [],
@@ -84,7 +85,7 @@ export function useComposerSlash(core: RunSessionCore, deps: ComposerSlashDeps) 
     ),
     effectiveEngine.value,
     slashScope.value,
-  ))
+  ), isSessionWindow))
   // Codex: the sources of the list (skills, plugins, prompts), from the same place as slashCommands.
   const slashMeta = computed(() => {
     if (session.value?.slashCommands.length) return session.value.slashMeta
@@ -116,7 +117,7 @@ export function useComposerSlash(core: RunSessionCore, deps: ComposerSlashDeps) 
   const slashIndex = ref(0)
   const metaRows = computed(() => {
     const meta = slashMeta.value ?? (draftAccount.value ? (draftMeta.value ?? draftCodexSlashMeta([])) : undefined)
-    return meta ? metaSlashRows(meta, slashQuery.value) : null
+    return meta ? metaSlashRows(withSideChatMeta(meta, isSessionWindow), slashQuery.value) : null
   })
   // One item per row, so the keyboard pick (slashItems[slashIndex]) stays on the highlighted row.
   const slashItems = computed(() => metaRows.value?.map((r) => r.name) ?? matchSlashCommands(slashCommands.value, slashQuery.value))

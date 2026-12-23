@@ -646,6 +646,9 @@
     "contextFrom": "Context từ «{title}»",
     "contextFromUntitled": "Context từ Session này",
     "noConversation": "Side chat hiện lịch sử, nhưng agent không tiếp tục được hội thoại này (Session của Engine không còn): nó bắt đầu lại từ đầu.",
+    "slashTip": "Hỏi bên lề trong Side chat",
+    "slashNotQueued": "/btw đi vào Side chat, không xếp hàng được: tin giữ nguyên nội dung cũ.",
+    "busy": "Side chat đang bận: gửi lại /btw khi nó xong.",
     "errors": {
       "run_active": "Dừng Side chat trước đã.",
       "run_trashed": "Session này đang ở Thùng rác.",
@@ -656,7 +659,8 @@
       "fork_point_unknown": "Không đọc được log của Session tới câu trả lời cuối.",
       "source_busy": "Chờ lượt hiện tại xong…",
       "side_of_side": "Side chat không có Side chat của riêng nó.",
-      "not_side_chat": "Session này không phải Side chat."
+      "not_side_chat": "Session này không phải Side chat.",
+      "popout": "Side chat chỉ có ở cửa sổ chính."
     }
   }
 }

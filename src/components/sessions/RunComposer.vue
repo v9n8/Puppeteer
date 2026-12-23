@@ -32,7 +32,7 @@ import { enterUnlessIme, escUnlessIme } from '@/lib/imeKey'
 import { IS_MAC } from '@/lib/appMenu'
 import { formatAccelerator } from '@/lib/keymap'
 import { isMirroredRun } from '@/lib/mirroredSession'
-import { puppeteerOwnedSlash } from '@/lib/slashCommand'
+import { SIDE_CHAT_SLASH, puppeteerOwnedSlash } from '@/lib/slashCommand'
 
 const { t } = useI18n()
 const {
@@ -157,8 +157,11 @@ watchRunSettingsSlash(runSettingsSlash, {
   composer: composerEl,
 })
 // Claude lists model and effort: their row says a pick opens Run options (useRunSettingsSlash).
-const paletteRows = computed(() => slashRows.value.map((row) =>
-  (puppeteerOwnedSlash(`/${row.name}`) ? { ...row, tip: t('run.slashRunSettingsTip') } : row)))
+// `btw` asks in the Side chat (useSideChatSlash), on both engines.
+const paletteRows = computed(() => slashRows.value.map((row) => {
+  if (puppeteerOwnedSlash(`/${row.name}`)) return { ...row, tip: t('run.slashRunSettingsTip') }
+  return row.name === SIDE_CHAT_SLASH ? { ...row, tip: t('run.sideChat.slashTip') } : row
+}))
 
 // A pasted or restored `@path` needs the project file list to show as a chip;
 // the call returns at once when the list is already loaded.

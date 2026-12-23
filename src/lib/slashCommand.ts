@@ -59,6 +59,27 @@ export function puppeteerOwnedSlash(text: string): OwnedSlash | null {
   return m ? (m[1] as OwnedSlash) : null
 }
 
+/** Puppeteer's own `/btw`: a question for the side chat (kept in step with sidecar-codex/slash.mjs and slash-catalog.mjs). */
+export const SIDE_CHAT_SLASH = 'btw'
+
+/**
+ * `/btw` with its question ('' when typed alone), on either engine; null
+ * otherwise. The desktop composer hands it to the side chat, never to the
+ * engine. Same word rule as puppeteerOwnedSlash.
+ */
+export function sideChatSlash(text: string): { question: string } | null {
+  const m = /^\/btw(?:\s+([\s\S]*))?$/.exec(text.trim())
+  return m ? { question: (m[1] ?? '').trim() } : null
+}
+
+/**
+ * The palette's names with `btw` added once (the desktop composer's, never the
+ * Controller's). Not in a session pop-out window: the side chat lives in the main one.
+ */
+export function withSideChatSlash(names: readonly string[], isSessionWindow = false): string[] {
+  return isSessionWindow || names.includes(SIDE_CHAT_SLASH) ? [...names] : [...names, SIDE_CHAT_SLASH]
+}
+
 /**
  * True when the draft is `/model` or `/effort` and the palette's highlighted row
  * is another name. Codex lists neither, so a skill or prompt that fuzzy-matches

@@ -14,7 +14,7 @@ import type { QueuedPicks } from '@/lib/queuedPicks'
 import { composerEmptyBesides, returnedDraft, returnPlace } from '@/lib/steerReturn'
 import { picksLabel, steerFits } from '@/lib/steerPicks'
 import { turnJustEnded } from '@/lib/backgroundTasks'
-import { codexUnsupportedSlash, puppeteerOwnedSlash, type OwnedSlash } from '@/lib/slashCommand'
+import { codexUnsupportedSlash, puppeteerOwnedSlash, sideChatSlash, type OwnedSlash } from '@/lib/slashCommand'
 import type { EditSession } from '@/lib/editResend'
 import { shouldNoticeQuota, type LimitResumeInfo } from '@/lib/limitResume'
 import { useMessageQueueStore } from '@/stores/messageQueue'
@@ -50,6 +50,8 @@ export interface ComposerQueueDeps {
   applyComposerDraft: (draft: ChatDraft) => void
   /** Open Run options for a typed `/model` or `/effort` (useRunSettingsSlash). */
   openForSlash: (cmd: OwnedSlash) => void
+  /** Hand a typed `/btw` to the side chat (useSideChatSlash). */
+  askFromSlash: (text: string) => void
 }
 
 export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) {
@@ -59,6 +61,7 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
   const {
     turnBusy, sendingFollowUp, editingMessage, mentionOpen, slashOpen, followUpInput, pendingImages, pendingFiles,
     draftQuotes, sendMessage, budgetIsOver, showQuotaNotice, focusComposer, applyComposerDraft, queuePicks, openForSlash,
+    askFromSlash,
   } = deps
 
   // ── Message queue (UX-25) ─────────────────────────────────────────────────
@@ -133,9 +136,15 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
   // `/model` and `/effort` open Run options instead (useRunSettingsSlash): only
   // the command text goes, images, files and quotes stay. A typed command Codex
   // cannot run (/init, /clear, /usage) is not sent or queued: a notice says so
-  // and the text stays in the composer. `fromComposer` false: a queued chip's
-  // text, so the composer's draft is not touched.
+  // and the text stays in the composer. `/btw` goes to the side chat at once,
+  // even while a turn runs, and is never queued. `fromComposer` false: a queued
+  // chip's text, so the composer's draft is not touched.
   function refusedSlash(text: string, fromComposer = true): boolean {
+    if (sideChatSlash(text)) {
+      if (fromComposer) askFromSlash(text)
+      else toast.info(t('run.sideChat.slashNotQueued'))
+      return true
+    }
     const owned = puppeteerOwnedSlash(text)
     if (owned) {
       if (fromComposer) followUpInput.value = ''
@@ -252,7 +261,7 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     // The turn end stays marked, so closing it without a refusal sends as this
     // turn end would (drainIfDue); a refused save leaves the chips to the user.
     const edit = editingQueuedId.value ? queuedEditText.value : null
-    if (edit !== null && (puppeteerOwnedSlash(edit) || codexUnsupportedSlash(engine, edit))) {
+    if (edit !== null && (puppeteerOwnedSlash(edit) || sideChatSlash(edit) || codexUnsupportedSlash(engine, edit))) {
       if (!due) queueStore.markTurnEnd(runId, status) // the background-task turn end has no mark of its own
       return
     }

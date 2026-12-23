@@ -10,9 +10,9 @@ import { registerMenuAction } from '@/lib/appMenu'
 import { effortLevelsFor } from '@/lib/engineOptions'
 import { appendDraftQuote } from '@/lib/quoteAppend'
 import {
-  SIDE_CHAT_ACTION, canSideChat, sideChatCanSend, sideChatEntries, sideChatErrorKey, sideChatOpenFailure, sideChatQuote,
-  sideChatContextLost, sideChatRestore, sideChatResumeArgs, sideChatSeed, sideChatStep, sideChatVisibleEntries,
-  type SideChat, type SideChatPicks,
+  SIDE_CHAT_ACTION, canSideChat, sideChatAskBlock, sideChatAskStep, sideChatCanSend, sideChatContextLost, sideChatEntries,
+  sideChatErrorKey, sideChatOpenFailure, sideChatQuote, sideChatRestore, sideChatResumeArgs, sideChatSeed, sideChatStep,
+  sideChatVisibleEntries, type SideChat, type SideChatPicks,
 } from '@/lib/sideChat'
 import type { StreamEntry } from '@/lib/streamEvents'
 import { useSideChatsStore } from '@/stores/sideChats'
@@ -177,6 +177,48 @@ export function provideSideChat(session: RunSession) {
     return deliver(s, text)
   }
 
+  /** Open the panel, or focus it when it is open (a failed open tries again); never hides it. */
+  async function openOrFocus(mainRunId: string) {
+    const st = store.byMain.get(mainRunId)
+    if (!st) {
+      store.begin(mainRunId, null, picksNow())
+      await tryOpen(mainRunId)
+    } else if (!st.side && st.phase === 'error') {
+      await tryOpen(mainRunId)
+    } else {
+      st.focusSeq++
+    }
+  }
+
+  /**
+   * `/btw` from the composer: open (or focus) the panel and send `question`
+   * there. True when it was sent, held for the main turn, or there was nothing
+   * to send; false when it was not (the panel or a toast says why).
+   */
+  async function ask(question: string): Promise<boolean> {
+    const id = currentRunId.value
+    if (!id || !available.value) {
+      toast.error(t(sideChatAskBlock(currentRun.value, isSessionWindow) ?? 'run.sideChat.errors.not_started'))
+      return false
+    }
+    await openOrFocus(id)
+    const text = question.trim()
+    const st = store.byMain.get(id)
+    if (!text) return true
+    if (!st || currentRunId.value !== id) return false
+    const step = sideChatAskStep({
+      phase: st.phase, hasSide: !!st.side, held: st.held !== null, sending: st.sending, sideRunning: sideRunning.value,
+    })
+    if (step === 'send') return send(text)
+    if (step === 'hold') {
+      // The main turn's end opens the side chat, then sends it (the mainRunning watch below).
+      st.held = text
+      return true
+    }
+    if (step === 'busy') toast.info(t('run.sideChat.busy'))
+    return false
+  }
+
   /** The held message of `mainRunId`, now that its main turn ended. */
   async function sendHeld(mainRunId: string) {
     const st = store.byMain.get(mainRunId)
@@ -286,9 +328,12 @@ export function provideSideChat(session: RunSession) {
   })
 
   if (!isSessionWindow) onBeforeUnmount(registerMenuAction(SIDE_CHAT_ACTION, () => void toggle()))
+  // The composer was built before this side chat (RunView): a typed /btw reaches it through this binding.
+  session.bindSideChatAsk(ask)
+  onBeforeUnmount(() => session.bindSideChatAsk(null))
 
   const api = {
-    state, side, available, mainRunning, sideRunning, entries, contextLost, toggle, send, stop, close, keep, bringBack,
+    state, side, available, mainRunning, sideRunning, entries, contextLost, toggle, send, ask, stop, close, keep, bringBack,
   }
   provide(SIDE_CHAT, api)
   return api

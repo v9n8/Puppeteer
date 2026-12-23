@@ -46,6 +46,7 @@ import { useComposerAttachments } from './useComposerAttachments'
 import { useComposerMention } from './useComposerMention'
 import { useComposerSlash } from './useComposerSlash'
 import { useComposerQueue } from './useComposerQueue'
+import { useSideChatSlash } from './useSideChatSlash'
 import { useQuestionAnswer } from './useQuestionAnswer'
 import { useComposerKeys } from './useComposerKeys'
 import { useComposerDelivery, type OutgoingMessage } from './useComposerDelivery'
@@ -1000,6 +1001,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   } })
 
   // ── Message queue (UX-25): useComposerQueue ───────────────────────────────
+  const { askFromSlash, bindSideChatAsk } = useSideChatSlash(core, followUpInput)
   const {
     queueStore, queuedMessages, queueNotice, handleQueue, sendQueuedNow, removeQueuedMessage, editingQueuedId,
     queuedEditText, startQueuedEdit, saveQueuedEdit, cancelQueuedEdit, refusedSlash, returnMessage,
@@ -1007,7 +1009,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   } = useComposerQueue(core, {
     turnBusy, sendingFollowUp, editingMessage, mentionOpen, slashOpen, followUpInput, pendingImages, pendingFiles,
     draftQuotes, sendMessage, budgetIsOver, showQuotaNotice, focusComposer, applyComposerDraft, queuePicks: chips.picksNow,
-    openForSlash,
+    openForSlash, askFromSlash,
   })
   const mirrored = useMirroredSend(core, log, chips, { preflightBudget, returnMessage, draftQuotes, sendingFollowUp, mentionRefs })
   // Codex async question cards (AsyncQuestionCard.vue).
@@ -1088,7 +1090,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     applyChecklist, linkPicked, onComposerKeydown, sendAndNext, handleSendFollowUp, setupMentionBridge,
     handleCancel, stopping, selectionSurface, turnBusy, queuedMessages, composerSteerHeld, queueNotice, handleQueue, sendQueuedNow, answerQuestion,
     removeQueuedMessage, editingQueuedId, queuedEditText, startQueuedEdit, saveQueuedEdit,
-    cancelQueuedEdit, editingMessage, rewindingEdit, cancelEditResend,
+    cancelQueuedEdit, editingMessage, rewindingEdit, cancelEditResend, bindSideChatAsk,
     ...chips,
     ...slash,
   }

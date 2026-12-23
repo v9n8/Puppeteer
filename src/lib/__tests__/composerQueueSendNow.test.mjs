@@ -75,7 +75,7 @@ async function setup({ busy = true, steerOn = true, picks = null, engine = 'clau
     throw new Error(`unexpected ${cmd}`)
   }
   const { useComposerQueue } = await import(`${f(composerFile)}?${n++}`)
-  const sent = [], opened = [], notices = []
+  const sent = [], opened = [], notices = [], asked = []
   const turnBusy = ref(busy)
   const core = {
     t: (k) => k,
@@ -93,12 +93,12 @@ async function setup({ busy = true, steerOn = true, picks = null, engine = 'clau
     draftQuotes: ref([quote]),
     sendMessage: async (id, take, steer = false, sentWith) => { sent.push({ id, steer, message: take(), picks: sentWith }); return 'sent' },
     budgetIsOver: async () => false, showQuotaNotice: async () => false, focusComposer: () => {},
-    queuePicks: () => picks, openForSlash: (cmd) => opened.push(cmd),
+    queuePicks: () => picks, openForSlash: (cmd) => opened.push(cmd), askFromSlash: (text) => asked.push(text),
   }
   const q = useComposerQueue(core, deps)
   q.handleQueue()
   await settle()
-  return { q, sent, opened, notices, deps, turnBusy, core }
+  return { q, sent, opened, notices, asked, deps, turnBusy, core }
 }
 
 async function sendNow(q) {
@@ -224,4 +224,42 @@ test('closing a chip edit left open over a turn end sends as that turn end would
   // The old text the user deleted is not sent: the chip waits, its turn end still marked.
   assert.deepEqual(await close('refused'), { sent: [], chips: ['fix the test'], due: true })
   assert.deepEqual(await close('cancel', { background: true }), { sent: ['fix the test'], chips: [], due: false })
+})
+
+// `/btw` goes to the side chat at once, from Enter / Queue while a turn runs as
+// from Send or Steer (both call refusedSlash first): never parked, never sent.
+test('a typed /btw is handed to the side chat, not queued or sent; the attachments stay', async () => {
+  const { q, sent, asked, deps, opened } = await setup()
+  deps.followUpInput.value = '/btw why is CI red?'
+  deps.pendingFiles.value = [{ name: 'b.ts', path: '/repo/b.ts' }]
+  deps.draftQuotes.value = [quote]
+  assert.equal(q.handleQueue(), undefined)
+  await settle()
+  assert.deepEqual(asked, ['/btw why is CI red?'])
+  assert.deepEqual(q.queuedMessages.value.map((m) => m.text), ['fix the test'])
+  assert.deepEqual([deps.pendingFiles.value.length, deps.draftQuotes.value], [1, [quote]])
+  assert.equal(q.refusedSlash('/btw'), true)
+  assert.deepEqual([asked, sent, opened], [['/btw why is CI red?', '/btw'], [], []])
+})
+
+test('a chip edited to /btw keeps its old text, with a notice', async () => {
+  const { q, asked, notices, deps } = await setup()
+  q.startQueuedEdit(q.queuedMessages.value[0].id)
+  q.queuedEditText.value = '/btw a side question'
+  deps.followUpInput.value = 'next draft'
+  q.saveQueuedEdit()
+  assert.deepEqual(q.queuedMessages.value.map((m) => m.text), ['fix the test'])
+  assert.deepEqual([asked, notices, q.editingQueuedId.value], [[], ['run.sideChat.slashNotQueued'], null])
+  assert.equal(deps.followUpInput.value, 'next draft')
+})
+
+test('a turn end with a chip edit open on /btw sends nothing and keeps the edit', async () => {
+  const r = await setup()
+  r.q.startQueuedEdit(r.q.queuedMessages.value[0].id)
+  r.q.queuedEditText.value = '/btw x'
+  r.q.queueStore.markTurnEnd('run-1', 'done')
+  r.turnBusy.value = false
+  await settle()
+  assert.deepEqual([r.sent, r.asked, r.notices], [[], [], []])
+  assert.deepEqual([r.q.editingQueuedId.value, r.q.queuedEditText.value], [r.q.queuedMessages.value[0].id, '/btw x'])
 })

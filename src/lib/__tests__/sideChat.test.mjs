@@ -18,8 +18,8 @@ register(
 )
 const {
   SIDE_CHAT_DEFAULT_MODE, canSideChat, draftAfterSend, sideChatBlockReason, sideChatCanSend, sideChatEntries,
-  sideChatContextLine, sideChatContextLost, sideChatErrorKey, sideChatOpenFailure, sideChatQuote, sideChatRestore,
-  sideChatResumeArgs, sideChatSeed, sideChatStep, sideChatVisibleEntries, withoutSideChats,
+  sideChatAskBlock, sideChatAskStep, sideChatContextLine, sideChatContextLost, sideChatErrorKey, sideChatOpenFailure,
+  sideChatQuote, sideChatRestore, sideChatResumeArgs, sideChatSeed, sideChatStep, sideChatVisibleEntries, withoutSideChats,
 } = await import('../sideChat.ts')
 const { PERMISSION_MODE_CHOICES } = await import('../engineOptions.ts')
 const { composeWithQuotes, quoteInput } = await import('../quote.ts')
@@ -228,7 +228,7 @@ test('wiring: the side chat panel has its own picker, seeded at open, sent on re
   assert.match(chat, /sideChatResumeArgs\(\s*st,[\s\S]*?sessionDefaults\.value\.effort,\s*text,?\s*\)/)
   assert.doesNotMatch(panel, /onPickerClosed|focusIfLost|@closed/, 'the panel never opens the picker by open()')
   const begins = chat.match(/store\.begin\([^)]*\)/g) ?? []
-  assert.equal(begins.length, 2)
+  assert.equal(begins.length, 3)
   for (const call of begins) assert.match(call, /picksNow\(\)/, call)
   assert.match(chat, /sideChatSeed\(/)
   const picker = src('../../components/sessions/useSideChatPicker.ts')
@@ -307,4 +307,42 @@ test('the panel keeps the account-switch stop mark, so a stopped answer has its 
   const shown = sideChatVisibleEntries(sideChatEntries([stop]))
   assert.deepEqual(shown.map((e) => [e.kind, e.level, e.mark]), [['log', 'warn', true]])
   assert.equal(sideChatContextLost(true, sideChatEntries([stop])), false)
+})
+
+// `/btw` opens or focuses the panel; it never hides an open one (or drops its state).
+test('wiring: ask() opens or focuses the side chat, never toggles, closes or drops it', async () => {
+  const { readFileSync } = await import('node:fs')
+  const chat = readFileSync(new URL('../../components/sessions/useSideChat.ts', import.meta.url), 'utf8')
+  const start = chat.indexOf('async function ask(')
+  const end = chat.indexOf('\n  }\n', start)
+  assert.ok(start > 0 && end > start, 'ask() found')
+  const body = chat.slice(start, end)
+  assert.match(body, /await openOrFocus\(id\)/)
+  assert.doesNotMatch(body, /\b(toggle|close|hide)\(|store\.drop\(/)
+  const open = chat.slice(chat.indexOf('async function openOrFocus('), start)
+  assert.doesNotMatch(open, /\b(toggle|close|hide)\(|store\.drop\(/)
+})
+
+// `/btw` from the composer: refused here (message key) before anything is cleared or sent.
+test('sideChatAskBlock: the pop-out, no run, and every Fork refusal; null when usable', () => {
+  assert.equal(sideChatAskBlock(run(), false), null)
+  assert.equal(sideChatAskBlock(run({ engine: 'codex', status: 'running' }), false), null)
+  assert.equal(sideChatAskBlock(run(), true), 'run.sideChat.errors.popout')
+  assert.equal(sideChatAskBlock(null, false), 'run.sideChat.errors.not_started')
+  assert.equal(sideChatAskBlock(run({ engine: 'shell' }), false), 'run.sideChat.errors.engine')
+  assert.equal(sideChatAskBlock(run({ role: 'worker' }), false), 'run.sideChat.errors.fork_worker')
+  assert.equal(sideChatAskBlock(run({ status: 'fetched' }), false), 'run.sideChat.errors.not_started')
+})
+
+test('sideChatAskStep: send, hold for the main turn, busy, or failed', () => {
+  const s = (over = {}) => ({ phase: 'open', hasSide: true, held: false, sending: false, sideRunning: false, ...over })
+  assert.equal(sideChatAskStep(s()), 'send')
+  assert.equal(sideChatAskStep(s({ phase: 'wait', hasSide: false })), 'hold')
+  assert.equal(sideChatAskStep(s({ phase: 'opening', hasSide: false })), 'busy')
+  assert.equal(sideChatAskStep(s({ held: true })), 'busy')
+  assert.equal(sideChatAskStep(s({ sending: true })), 'busy')
+  assert.equal(sideChatAskStep(s({ sideRunning: true })), 'busy')
+  assert.equal(sideChatAskStep(s({ phase: 'wait', hasSide: false, held: true })), 'busy')
+  assert.equal(sideChatAskStep(s({ phase: 'error', hasSide: false })), 'failed')
+  assert.equal(sideChatAskStep(s({ phase: null, hasSide: false })), 'failed')
 })

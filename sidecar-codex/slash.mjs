@@ -11,6 +11,9 @@ const UNSUPPORTED = new Set(['init', 'clear', 'usage'])
 // in step with puppeteerOwnedSlash in src/lib/slashCommand.ts). Reaches here
 // only from a path that skips the desktop composer (the Controller, a queue).
 const RUN_OPTIONS = new Set(['model', 'effort'])
+// Puppeteer's side chat: the desktop composer sends `/btw <question>` there
+// (kept in step with SIDE_CHAT_SLASH in src/lib/slashCommand.ts).
+const SIDE_CHAT = 'btw'
 
 // A prompt that is exactly `/name [args]`, as the call to make instead of turn/start:
 //   null                              not a command handled here: turn/start as before
@@ -39,6 +42,8 @@ export function slashCall(text, threadId, caps = codexCaps(process.env.PUPPETEER
     call = { method: 'review/start', params: { threadId, target } }
   } else if (RUN_OPTIONS.has(name)) {
     return { notice: `⚠ Change the ${name} in Puppeteer's Run options: /${name} was not sent to the model.` }
+  } else if (name === SIDE_CHAT) {
+    return { notice: '⚠ /btw opens the Side chat in Puppeteer\'s desktop composer: nothing was sent to the model.' }
   } else if (UNSUPPORTED.has(name)) {
     return { notice: `⚠ Codex has no /${name}: nothing was sent to the model.` }
   } else {

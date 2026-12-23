@@ -3,6 +3,7 @@
 // when the list changes (a slow list, a refresh). Turned into palette rows
 // here; the Controller reads the same events for its list (a Claude run's too).
 import { matchSlashCommands } from './slashPalette.ts'
+import { SIDE_CHAT_SLASH } from './slashCommand.ts'
 import type { DiskItem } from './libraryDisk.ts'
 import type { SlashBadge, SlashRow } from './slashScopes.ts'
 
@@ -53,7 +54,7 @@ export function metaSlashRows(meta: readonly SlashMeta[], query: string): SlashR
 /** The managed account's Global files are available before its first app-server event. */
 export function draftCodexSlashMeta(items: readonly DiskItem[]): SlashMeta[] {
   // sidecar-codex/slash-catalog.mjs RESERVED, kept in step.
-  const reserved = new Set(['compact', 'review', 'clear', 'init', 'model', 'effort', 'usage'])
+  const reserved = new Set(['compact', 'review', 'clear', 'init', 'model', 'effort', 'usage', SIDE_CHAT_SLASH])
   const meta: SlashMeta[] = ['compact', 'review'].map((name) => ({ name, source: 'builtin' }))
   const callable = items.filter((item) => !item.error && !item.warning && /^[A-Za-z0-9][\w.:-]*$/.test(item.name))
   const prompts = callable.filter((item) => item.kind === 'command' && !reserved.has(item.name) && !item.name.startsWith('skill:'))
@@ -63,6 +64,12 @@ export function draftCodexSlashMeta(items: readonly DiskItem[]): SlashMeta[] {
     if (!meta.some((entry) => entry.name === name)) meta.push({ name, source: 'global', description: item.description })
   }
   return meta.concat(prompts.map((item) => ({ name: item.name, source: 'prompt', description: item.description })))
+}
+
+/** The desktop composer's Codex rows with `/btw` (the side chat) added once, as a built-in; none in a pop-out. */
+export function withSideChatMeta(meta: readonly SlashMeta[], isSessionWindow = false): SlashMeta[] {
+  if (isSessionWindow || meta.some((m) => m.name === SIDE_CHAT_SLASH)) return [...meta]
+  return [...meta, { name: SIDE_CHAT_SLASH, source: 'builtin' }]
 }
 
 /**
