@@ -24,6 +24,7 @@ import LimitResumeChip from './LimitResumeChip.vue'
 import CacheExpiryChip from './CacheExpiryChip.vue'
 import { useRunSession } from './useRunSession'
 import { useRunSettingsPanel } from './useRunSettingsPanel'
+import { watchRunSettingsSlash } from './useRunSettingsSlash'
 import RunMcpSection from './RunMcpSection.vue'
 import RunMcpBlockedNotice from './RunMcpBlockedNotice.vue'
 import EngineMark from './EngineMark.vue'
@@ -31,10 +32,11 @@ import { enterUnlessIme, escUnlessIme } from '@/lib/imeKey'
 import { IS_MAC } from '@/lib/appMenu'
 import { formatAccelerator } from '@/lib/keymap'
 import { isMirroredRun } from '@/lib/mirroredSession'
+import { puppeteerOwnedSlash } from '@/lib/slashCommand'
 
 const { t } = useI18n()
 const {
-  features, projectId, session, currentStatus, currentRun, runSettingsOpen,
+  features, projectId, session, currentStatus, currentRun, runSettingsOpen, runSettingsSlash,
   runSettingsRoot, engineBadgeLabel, effectiveEngine, toggleRunSettingsMenu,
   closeRunSettingsMenu, modelOptions, selectedPick, onModelSelect, selectionHint, otherEngine, engineNames,
   offerEngineSwitch, composerModelLabel, followUpInput,
@@ -150,6 +152,13 @@ const compactChips = computed(() => hideOptionalChips({
   endNow: endNow.value,
   gap: rowGap.value,
 }))
+watchRunSettingsSlash(runSettingsSlash, {
+  open: runSettingsOpen, compact: compactChips, effortLevels: effortLevelsNow, panel: runSettingsPanel, root: composerRoot,
+  composer: composerEl,
+})
+// Claude lists model and effort: their row says a pick opens Run options (useRunSettingsSlash).
+const paletteRows = computed(() => slashRows.value.map((row) =>
+  (puppeteerOwnedSlash(`/${row.name}`) ? { ...row, tip: t('run.slashRunSettingsTip') } : row)))
 
 // A pasted or restored `@path` needs the project file list to show as a chip;
 // the call returns at once when the list is already loaded.
@@ -189,7 +198,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
       >
         <ul class="py-1 text-xs">
           <li
-            v-for="(row, i) in slashRows"
+            v-for="(row, i) in paletteRows"
             :key="`${i}:${row.name}`"
             :data-slash-row="i"
             class="flex items-center gap-2 px-3 py-1.5 cursor-pointer font-mono"
@@ -566,6 +575,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
                           <span>{{ t('run.modelSetting') }}</span>
                         </div>
                         <AppSelect
+                          data-run-settings-slash="model"
                           :model-value="selectedPick"
                           @update:model-value="onModelSelect"
                           size="sm"
@@ -595,6 +605,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
                           <span>{{ t('run.runOptions.effort') }}</span>
                         </div>
                         <AppSelect
+                          data-run-settings-slash="effort"
                           :model-value="effortValue"
                           size="sm"
                           :options="effortOptions"

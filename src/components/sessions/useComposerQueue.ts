@@ -14,7 +14,7 @@ import type { QueuedPicks } from '@/lib/queuedPicks'
 import { composerEmptyBesides, returnedDraft, returnPlace } from '@/lib/steerReturn'
 import { picksLabel, steerFits } from '@/lib/steerPicks'
 import { turnJustEnded } from '@/lib/backgroundTasks'
-import { codexUnsupportedSlash } from '@/lib/slashCommand'
+import { codexUnsupportedSlash, puppeteerOwnedSlash, type OwnedSlash } from '@/lib/slashCommand'
 import type { EditSession } from '@/lib/editResend'
 import { shouldNoticeQuota, type LimitResumeInfo } from '@/lib/limitResume'
 import { useMessageQueueStore } from '@/stores/messageQueue'
@@ -48,6 +48,8 @@ export interface ComposerQueueDeps {
   queuePicks: (runId: string) => QueuedPicks | null
   /** Put a draft into the composer without saving it as the session's draft. */
   applyComposerDraft: (draft: ChatDraft) => void
+  /** Open Run options for a typed `/model` or `/effort` (useRunSettingsSlash). */
+  openForSlash: (cmd: OwnedSlash) => void
 }
 
 export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) {
@@ -56,7 +58,7 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
   } = core
   const {
     turnBusy, sendingFollowUp, editingMessage, mentionOpen, slashOpen, followUpInput, pendingImages, pendingFiles,
-    draftQuotes, sendMessage, budgetIsOver, showQuotaNotice, focusComposer, applyComposerDraft, queuePicks,
+    draftQuotes, sendMessage, budgetIsOver, showQuotaNotice, focusComposer, applyComposerDraft, queuePicks, openForSlash,
   } = deps
 
   // ── Message queue (UX-25) ─────────────────────────────────────────────────
@@ -128,9 +130,18 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     { immediate: true },
   )
 
-  // A typed command Codex cannot run (/init, /clear) is not sent or queued: a
-  // notice says so and the text stays in the composer.
-  function refusedSlash(text: string): boolean {
+  // `/model` and `/effort` open Run options instead (useRunSettingsSlash): only
+  // the command text goes, images, files and quotes stay. A typed command Codex
+  // cannot run (/init, /clear, /usage) is not sent or queued: a notice says so
+  // and the text stays in the composer. `fromComposer` false: a queued chip's
+  // text, so the composer's draft is not touched.
+  function refusedSlash(text: string, fromComposer = true): boolean {
+    const owned = puppeteerOwnedSlash(text)
+    if (owned) {
+      if (fromComposer) followUpInput.value = ''
+      openForSlash(owned)
+      return true
+    }
     const engine = loadedRunEngine.value || currentRun.value?.engine || effectiveEngine.value
     const cmd = codexUnsupportedSlash(engine, text)
     if (cmd) toast.info(t('run.codexSlashUnsupported', { cmd }))
@@ -227,7 +238,7 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     }
   }
 
-  // `due`: the turn end is the one the main window marked; it is spent here, once.
+  // `due`: the turn end is a stored mark (the main window's, or one kept for an open edit below); it is spent here, once.
   async function drainQueue(runId: string, status: string, due = false) {
     await parking // a message queued just before the turn ended may still be saving its images
     if (!queueStore.get(runId).items.length || !(await ownsQueue(runId))) return
@@ -236,7 +247,16 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     const engineChanged = headPicksCheck(queueStore.get(runId), engine) === 'engine'
     const overBudget = status === 'done' && !engineChanged && (await budgetIsOver(engine))
     if (currentRunId.value !== runId) return // switched away meanwhile: the chips wait
-    if (editingQueuedId.value) saveQueuedEdit() // send what the chip shows, not the old text
+    // An open edit the composer would refuse waits for the user to close it:
+    // no menu or toast from a turn end, and not the old text the user deleted.
+    // The turn end stays marked, so closing it without a refusal sends as this
+    // turn end would (drainIfDue); a refused save leaves the chips to the user.
+    const edit = editingQueuedId.value ? queuedEditText.value : null
+    if (edit !== null && (puppeteerOwnedSlash(edit) || codexUnsupportedSlash(engine, edit))) {
+      if (!due) queueStore.markTurnEnd(runId, status) // the background-task turn end has no mark of its own
+      return
+    }
+    if (edit !== null) saveQueuedEdit() // send what the chip shows, not the old text
     const item = due ? queueStore.takeDue(runId, overBudget) : queueStore.turnEnded(runId, { status, overBudget })
     if (!item) return
     // Queued for another engine (a handoff since): never sent by itself.
@@ -266,6 +286,14 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     if (result === 'sent') tellMissing(missing, false)
     else if (result === 'declined') queueStore.requeue(runId, item, 'budget')
     else if (result === 'failed') queueStore.requeue(runId, item, 'failed')
+  }
+  // The due watcher only fires when its value changes: a chip edit that held
+  // back a turn end calls this once it closes. Called from inside drainQueue
+  // (its save of a plain edit) it takes nothing: the caller spends the mark
+  // right after, before this drain gets past `await parking`.
+  function drainIfDue() {
+    const id = currentRunId.value
+    if (id && isDueToSend(runQueue.value, turnBusy.value || sendingFollowUp.value)) void drainQueue(id, 'done', true)
   }
   watch(
     () => (currentRunId.value && isDueToSend(runQueue.value, turnBusy.value || sendingFollowUp.value) ? currentRunId.value : null),
@@ -345,13 +373,17 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     editingQueuedId.value = itemId
     queuedEditText.value = msg.text
   }
+  // A chip edited to a command the composer refuses keeps its old text.
   function saveQueuedEdit() {
     const itemId = editingQueuedId.value
     editingQueuedId.value = null
-    if (itemId && currentRunId.value) queueStore.edit(currentRunId.value, itemId, queuedEditText.value)
+    if (!itemId || !currentRunId.value || refusedSlash(queuedEditText.value, false)) return
+    queueStore.edit(currentRunId.value, itemId, queuedEditText.value)
+    drainIfDue()
   }
   function cancelQueuedEdit() {
     editingQueuedId.value = null
+    drainIfDue()
   }
   watch(currentRunId, () => { editingQueuedId.value = null })
 

@@ -159,6 +159,7 @@ function pickAccount(value: string) {
   </AppSelect>
   <AppSelect
     v-if="!compact && effortLevelsNow.length"
+    data-run-settings-slash="effort"
     :model-value="effortValue"
     size="xs"
     variant="outline"

@@ -33,14 +33,51 @@ export function resumeStyleFor(prompt: string, pick: string | undefined): string
 }
 
 /**
- * The Claude command Codex cannot run (`init`, `clear`) that `text` is, on a
- * Codex session; null otherwise. Codex has no app-server call for them, and
+ * The Claude command Codex cannot run (`init`, `clear`, `usage`) that `text` is,
+ * on a Codex session; null otherwise. Codex has no app-server call for them, and
  * sent as a message the model would only read the words. Same word rule as the
  * Codex sidecar (sidecar-codex/slash.mjs): the exact lower-case command, with
  * or without text after it.
  */
 export function codexUnsupportedSlash(engine: string | null | undefined, text: string): string | null {
   if (engine !== 'codex') return null
-  const m = /^\/(init|clear)(?:\s|$)/.exec(text.trim())
+  const m = /^\/(init|clear|usage)(?:\s|$)/.exec(text.trim())
   return m ? m[1] : null
+}
+
+export type OwnedSlash = 'model' | 'effort'
+
+/**
+ * `/model` or `/effort` (with or without text after), on either engine; null
+ * otherwise. Puppeteer keeps the session's model and effort and sends them with
+ * every launch and resume, so a change the engine made alone would be undone by
+ * the next resume: the command opens Run options instead. Same word rule as
+ * codexUnsupportedSlash (and RUN_OPTIONS in sidecar-codex/slash.mjs).
+ */
+export function puppeteerOwnedSlash(text: string): OwnedSlash | null {
+  const m = /^\/(model|effort)(?:\s|$)/.exec(text.trim())
+  return m ? (m[1] as OwnedSlash) : null
+}
+
+/**
+ * True when the draft is `/model` or `/effort` and the palette's highlighted row
+ * is another name. Codex lists neither, so a skill or prompt that fuzzy-matches
+ * the word (`skill:effort`, `data-modeling`) is highlighted: Enter must send the
+ * typed command, which opens Run options, not swap it for that row.
+ */
+export function typedOwnedSlashWins(draft: string, picked: string): boolean {
+  const owned = puppeteerOwnedSlash(draft)
+  return !!owned && picked !== owned
+}
+
+/**
+ * The control `/model` or `/effort` lands on. Effort sits in Run options only
+ * while the chips fold (otherwise it is a chip of its own); a model without
+ * effort levels lands on the model select, the only thing that brings them back.
+ */
+export function ownedSlashTarget(
+  cmd: OwnedSlash, compactChips: boolean, hasEffort: boolean,
+): { control: OwnedSlash; inMenu: boolean } {
+  if (cmd === 'effort' && hasEffort) return { control: 'effort', inMenu: compactChips }
+  return { control: 'model', inMenu: true }
 }

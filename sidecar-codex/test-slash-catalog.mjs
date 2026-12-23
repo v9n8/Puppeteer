@@ -438,6 +438,18 @@ await check('Claude arguments and a native skill both reach the first turns of a
   assert.deepEqual(turnTexts(run2).slice(-1), ['Edited staging'])
 })
 
+await check('Names slash.mjs answers with a notice: no prompt listed, a skill gets its prefix, /model starts no turn', async () => {
+  const dir = dirs('notice-names', { userPrompts: { 'model.md': 'my model', 'usage.md': 'my usage', 'a.md': 'a' } })
+  const path = join(dir.home, 'skills', 'effort', 'SKILL.md')
+  const skills = { data: [{ skills: [{ name: 'effort', scope: 'user', enabled: true, path }] }] }
+  const r = await run('notice-names', { dir, env: { PUPPETEER_FIXTURE_LISTS: JSON.stringify({ 'skills/list': skills }) }, prompts: ['/model'] })
+  const names = init(r).slash_commands
+  assert.ok(names.includes('skill:effort') && names.includes('a'), JSON.stringify(names))
+  for (const name of ['model', 'usage', 'effort']) assert.ok(!names.includes(name), JSON.stringify(names))
+  // The notice wins over the prompt of the same name.
+  assert.equal(calls(r, 'turn/start').length, 0)
+})
+
 await check('Old codex (no list methods) and no prompt dirs: built-ins only, no error', async () => {
   const r = await run('caps-off', { env: { PUPPETEER_FIXTURE_UNKNOWN: 'skills/list,plugin/list' } })
   assert.deepEqual(init(r).slash_commands, ['compact', 'review'])

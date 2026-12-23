@@ -62,9 +62,12 @@ export function useComposerKeys(core: RunSessionCore, deps: ComposerKeysDeps) {
         return
       }
       if (e.key === 'Enter' || e.key === 'Tab') {
-        e.preventDefault()
-        selectSlash(slashItems.value[slashIndex.value])
-        return
+        // Not taken (a typed `/model` or `/effort`, see selectSlash): Enter sends it
+        // below, Shift+Enter keeps its newline.
+        if (selectSlash(slashItems.value[slashIndex.value], true) || e.key === 'Tab') {
+          e.preventDefault()
+          return
+        }
       }
       if (e.key === 'Escape') {
         e.preventDefault()

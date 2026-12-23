@@ -3,7 +3,7 @@
 // Matching rules live in lib/slashPalette (shared with the Controller web);
 // the Global / plugin badges come from lib/slashScopes over `library_scan`.
 // Split out of useRunComposer.
-import { ref, computed, nextTick, shallowReactive, shallowRef, watch, type Ref } from 'vue'
+import { ref, computed, nextTick, shallowReactive, shallowRef, watch, type ComputedRef, type Ref } from 'vue'
 import type { StreamEntry } from '@/lib/streamEvents'
 import { invoke } from '@/lib/tauri'
 import { CMD_LIBRARY_SCAN, type DiskItem } from '@/lib/libraryDisk'
@@ -11,6 +11,7 @@ import { matchSlashCommands, pickSlashCommand, slashQueryAt } from '@/lib/slashP
 import { mergeDiskSlashNames, slashRows as toSlashRows, slashScopeIndex } from '@/lib/slashScopes'
 import { visibleSlashCommands } from '@/lib/cliSlashHidden'
 import { CMD_REFRESH_CODEX_SLASH, draftCodexSlashMeta, metaSlashRows } from '@/lib/codexSlash'
+import { puppeteerOwnedSlash, typedOwnedSlashWins, type OwnedSlash } from '@/lib/slashCommand'
 import type { RunSessionCore } from './useRunSessionCore'
 
 // Project ids are UUIDs, so this key never clashes with one.
@@ -49,11 +50,14 @@ export interface ComposerSlashDeps {
   composerEl: Ref<HTMLTextAreaElement | null>
   followUpInput: Ref<string>
   historyEntries: Ref<StreamEntry[]>
+  /** Open Run options for a picked `model` or `effort` (useRunSettingsSlash). */
+  openForSlash: (cmd: OwnedSlash) => void
+  editingMessage: ComputedRef<unknown>
 }
 
 export function useComposerSlash(core: RunSessionCore, deps: ComposerSlashDeps) {
   const { t, live, session, project, effectiveEngine, selection } = core
-  const { composerEl, followUpInput, historyEntries } = deps
+  const { composerEl, followUpInput, historyEntries, openForSlash, editingMessage } = deps
 
   // Claude advertises commands on system.init. Prefer the live session's list;
   // when viewing a finished run from disk the live session is gone, so fall back
@@ -138,16 +142,30 @@ export function useComposerSlash(core: RunSessionCore, deps: ComposerSlashDeps) 
     slashOpen.value = true
   }
 
-  function selectSlash(cmd: string) {
+  // `byKey`: Enter or Tab. False when the key is not taken: the draft is a typed
+  // `/model` or `/effort` and another row is highlighted, so Enter sends it.
+  // Editing a sent message keeps the old rules: the command is text there.
+  function selectSlash(cmd: string, byKey = false): boolean {
     const { text, caret } = textAndCaret()
-    const next = pickSlashCommand(text, caret, slashQuery.value, cmd)
     slashOpen.value = false
-    if (!next) return
+    const editing = !!editingMessage.value
+    if (byKey && !editing && typedOwnedSlashWins(text, cmd)) return false
+    const next = pickSlashCommand(text, caret, slashQuery.value, cmd)
+    // `model` and `effort` open Run options (useRunSettingsSlash): the typed
+    // `/mo` goes, the text after the caret stays; focus goes to the menu.
+    const owned = editing ? null : puppeteerOwnedSlash(`/${cmd}`)
+    if (owned) {
+      if (next) followUpInput.value = text.slice(caret).trimStart()
+      openForSlash(owned)
+      return true
+    }
+    if (!next) return true
     followUpInput.value = next.text
     nextTick(() => {
       const el = composerEl.value
       if (el) { el.focus(); el.setSelectionRange(next.caret, next.caret) }
     })
+    return true
   }
 
   // `detectSlash` sets `slashOpen` on every keystroke; the watch fires only on a

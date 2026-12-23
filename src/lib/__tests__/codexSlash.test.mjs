@@ -41,6 +41,18 @@ test('a new Codex composer uses the chosen Global files and disambiguates a skil
     ['compact:builtin', 'review:builtin', 'skill:ship:global', 'ship:prompt'])
 })
 
+test('a new Codex composer hides prompts named like a command the sidecar answers itself', () => {
+  const files = [
+    { kind: 'command', name: 'model' },
+    { kind: 'command', name: 'usage' },
+    { kind: 'command', name: 'effort' },
+    { kind: 'skill', name: 'effort' },
+    { kind: 'command', name: 'a' },
+  ]
+  assert.deepEqual(draftCodexSlashMeta(files).map(({ name, source }) => `${name}:${source}`),
+    ['compact:builtin', 'review:builtin', 'skill:effort:global', 'a:prompt'])
+})
+
 test('each source gets its mark; built-ins and project items none', () => {
   const rows = metaSlashRows(meta, '')
   assert.deepEqual(rows.map((r) => `${r.name}:${r.badge}`), [

@@ -1,7 +1,7 @@
 // Slash commands on Codex (slash.mjs): `/compact` runs thread/compact/start and
 // `/review` runs review/start instead of reaching the model as text, each shown
-// as a normal finished turn; `/init`, `/clear` and a call this codex does not
-// know end with a notice and no turn. Anything else that only looks like a
+// as a normal finished turn; `/init`, `/clear`, `/usage`, `/model`, `/effort`
+// and a call this codex does not know end with a notice and no turn. Anything else that only looks like a
 // command, and every prompt of a tool-less session, is a plain turn/start.
 import { spawn } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -190,7 +190,7 @@ await check('B2 review with text is a custom review', async () => {
   assert.equal(calls(r, 'turn/start').length, 0)
 })
 
-for (const cmd of ['init', 'clear']) {
+for (const cmd of ['init', 'clear', 'usage', 'model', 'effort']) {
   await check(`C /${cmd} has no Codex call: a notice, no turn`, async () => {
     // /clear also closes stdin at once: a session that ends on a notice ends well.
     const r = await run(`c-${cmd}`, { prompts: [`/${cmd}`], closeEarly: cmd === 'clear' })
@@ -267,6 +267,13 @@ await check('U slashCall and shownItem', async () => {
   assert.deepEqual(slashCall('  /compact  ', 't', {}), { name: 'compact', method: 'thread/compact/start', params: { threadId: 't' } })
   for (const text of ['/compactor', '/review-pr', '/usr/bin/x', 'please /compact', '/Compact', '', null]) assert.equal(slashCall(text, 't', {}), null, String(text))
   assert.ok(slashCall('/init', 't', {}).notice)
+  // Model and effort are Puppeteer's Run options, sent with every turn/start.
+  const runOptions = (name) => ({ notice: `⚠ Change the ${name} in Puppeteer's Run options: /${name} was not sent to the model.` })
+  assert.deepEqual(slashCall('/model', 't', {}), runOptions('model'))
+  assert.deepEqual(slashCall('/model gpt-x', 't', {}), runOptions('model'))
+  assert.deepEqual(slashCall('/effort high', 't', {}), runOptions('effort'))
+  assert.deepEqual(slashCall('/usage', 't', {}), { notice: '⚠ Codex has no /usage: nothing was sent to the model.' })
+  for (const text of ['/modelx', 'tell me /model', '/Model', '/usages']) assert.equal(slashCall(text, 't', {}), null, text)
   assert.ok(slashCall('/review x', 't', {}, true).notice)
   assert.equal(slashCall('/compact', 't', {}, true).method, 'thread/compact/start')
   assert.deepEqual(shownItem({ id: 'v2', type: 'exitedReviewMode', review: 'Fine.' }), { id: 'v2', type: 'agentMessage', text: 'Fine.', phase: 'final_answer' })

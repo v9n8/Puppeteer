@@ -52,6 +52,7 @@ import { useComposerDelivery, type OutgoingMessage } from './useComposerDelivery
 import { useMirroredSend } from './useMirroredSend'
 import { clickLeavesRunSettings } from './useRunSettingsPanel'
 import { useSessionModelPicker } from './useSessionModelPicker'
+import { useRunSettingsSlash } from './useRunSettingsSlash'
 
 export function useRunComposer(core: RunSessionCore, conductor: RunConductor, log: RunLog, header: RunHeaderInfo) {
   const {
@@ -76,6 +77,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   } = header
   // Permission mode / effort / style chips (UX-26); their picks join every launch below.
   const chips = useComposerChips(core)
+  const { runSettingsSlash, openForSlash } = useRunSettingsSlash(core, chips.effortLevelsNow)
 
   const runSettingsOpen = ref(false)
   const runSettingsRoot = ref<HTMLElement | null>(null)
@@ -745,7 +747,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   } = useComposerMention(core, { composerEl, followUpInput, historyEntries })
 
   // ── Slash-command palette: useComposerSlash ──────────────────────────────
-  const slash = useComposerSlash(core, { composerEl, followUpInput, historyEntries })
+  const slash = useComposerSlash(core, { composerEl, followUpInput, historyEntries, openForSlash, editingMessage })
   const { slashOpen, slashIndex, slashItems, selectSlash, detectSlash } = slash
 
   function onComposerInput() {
@@ -1005,6 +1007,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   } = useComposerQueue(core, {
     turnBusy, sendingFollowUp, editingMessage, mentionOpen, slashOpen, followUpInput, pendingImages, pendingFiles,
     draftQuotes, sendMessage, budgetIsOver, showQuotaNotice, focusComposer, applyComposerDraft, queuePicks: chips.picksNow,
+    openForSlash,
   })
   const mirrored = useMirroredSend(core, log, chips, { preflightBudget, returnMessage, draftQuotes, sendingFollowUp, mentionRefs })
   // Codex async question cards (AsyncQuestionCard.vue).
@@ -1068,7 +1071,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   })
 
   return {
-    runSettingsOpen, runSettingsRoot, engineBadgeLabel, effectiveEngine, runSettingsTitle,
+    runSettingsOpen, runSettingsRoot, runSettingsSlash, engineBadgeLabel, effectiveEngine, runSettingsTitle,
     toggleRunSettingsMenu, closeRunSettingsMenu, onRunSettingsPointerDown, ...picker, offerEngineSwitch,
     ...context,
     creatingSession, handleNewSession, handoffTarget, handingOff, startingEngineSession,

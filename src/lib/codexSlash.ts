@@ -52,7 +52,8 @@ export function metaSlashRows(meta: readonly SlashMeta[], query: string): SlashR
 
 /** The managed account's Global files are available before its first app-server event. */
 export function draftCodexSlashMeta(items: readonly DiskItem[]): SlashMeta[] {
-  const reserved = new Set(['compact', 'review', 'clear', 'init'])
+  // sidecar-codex/slash-catalog.mjs RESERVED, kept in step.
+  const reserved = new Set(['compact', 'review', 'clear', 'init', 'model', 'effort', 'usage'])
   const meta: SlashMeta[] = ['compact', 'review'].map((name) => ({ name, source: 'builtin' }))
   const callable = items.filter((item) => !item.error && !item.warning && /^[A-Za-z0-9][\w.:-]*$/.test(item.name))
   const prompts = callable.filter((item) => item.kind === 'command' && !reserved.has(item.name) && !item.name.startsWith('skill:'))

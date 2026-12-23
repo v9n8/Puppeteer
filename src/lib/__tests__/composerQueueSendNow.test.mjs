@@ -30,7 +30,7 @@ const storeFile = write('messageQueue.ts', fs.readFileSync(path.join(root, 'src/
 const tauriStub = write('tauri.mjs', 'export const invoke = (...a) => globalThis.__invoke(...a)')
 const webviewStub = write('webview.mjs', "export function getCurrentWebviewWindow() { throw new Error('no tauri') }")
 const quoteStub = write('quoteAppend.mjs', "export async function composerWindowLabel() { return 'main' }")
-const bgStub = write('backgroundTasks.mjs', 'export function turnJustEnded() { return false }')
+const bgStub = write('backgroundTasks.mjs', 'export function turnJustEnded(prev, next) { return !!prev && !prev.turnDone && !!next?.turnDone }')
 const composerFile = write('useComposerQueue.ts', fs.readFileSync(path.join(root, 'src/components/sessions/useComposerQueue.ts'), 'utf8')
   .replace(/^import type .*$/gm, '')
   .replace("from 'vue'", `from '${vue}'`)
@@ -61,7 +61,7 @@ const settle = () => new Promise((r) => setTimeout(r, 50))
 
 let n = 0
 /** The composer queue of run-1 with one queued message; `busy` = a turn is running. */
-async function setup({ busy = true, steerOn = true, picks = null } = {}) {
+async function setup({ busy = true, steerOn = true, picks = null, engine = 'claude' } = {}) {
   stored.clear()
   setActivePinia(createPinia())
   const files = new Map() // saved image path → base64
@@ -75,15 +75,15 @@ async function setup({ busy = true, steerOn = true, picks = null } = {}) {
     throw new Error(`unexpected ${cmd}`)
   }
   const { useComposerQueue } = await import(`${f(composerFile)}?${n++}`)
-  const sent = []
+  const sent = [], opened = [], notices = []
   const turnBusy = ref(busy)
   const core = {
     t: (k) => k,
-    toast: { error: () => {}, info: () => {} },
+    toast: { error: () => {}, info: (m) => notices.push(m) },
     live: { onAnyDone: () => () => {} },
     features: { isOn: (id) => id === 'sessions.steer' && steerOn },
-    currentRunId: ref('run-1'), currentRun: ref({ engine: 'claude' }), loadedRunEngine: ref(''),
-    effectiveEngine: ref('claude'), session: ref(null),
+    currentRunId: ref('run-1'), currentRun: ref({ engine }), loadedRunEngine: ref(''),
+    effectiveEngine: ref(engine), session: ref(null),
     runsStore: { refreshMeta: async () => {} }, projectId: ref('p1'),
   }
   const deps = {
@@ -93,12 +93,12 @@ async function setup({ busy = true, steerOn = true, picks = null } = {}) {
     draftQuotes: ref([quote]),
     sendMessage: async (id, take, steer = false, sentWith) => { sent.push({ id, steer, message: take(), picks: sentWith }); return 'sent' },
     budgetIsOver: async () => false, showQuotaNotice: async () => false, focusComposer: () => {},
-    queuePicks: () => picks,
+    queuePicks: () => picks, openForSlash: (cmd) => opened.push(cmd),
   }
   const q = useComposerQueue(core, deps)
   q.handleQueue()
   await settle()
-  return { q, sent }
+  return { q, sent, opened, notices, deps, turnBusy, core }
 }
 
 async function sendNow(q) {
@@ -146,4 +146,82 @@ test('the Send now tooltip says it steers a running turn, in en and vi', () => {
     const run = JSON.parse(fs.readFileSync(path.join(root, `src/i18n/locales/${lang}/run.json`), 'utf8'))
     assert.match(run.queuedSendNow, new RegExp(word), `${lang} queuedSendNow`)
   }
+})
+
+// A chip edited to a command the composer refuses keeps its text: /model and
+// /effort open Run options, a command Codex lacks gets the composer's notice.
+test('a queued message edited to /model, /effort or a command Codex lacks keeps its old text', async () => {
+  const edit = async (text, engine) => {
+    const r = await setup({ engine })
+    r.q.startQueuedEdit(r.q.queuedMessages.value[0].id)
+    r.q.queuedEditText.value = text
+    r.deps.followUpInput.value = 'next draft'
+    r.q.saveQueuedEdit()
+    return { ...r, texts: r.q.queuedMessages.value.map((m) => m.text) }
+  }
+  const model = await edit('/model sonnet', 'claude')
+  assert.deepEqual([model.texts, model.opened, model.q.editingQueuedId.value], [['fix the test'], ['model'], null])
+  // The composer draft is not the chip's: it is left alone.
+  assert.equal(model.deps.followUpInput.value, 'next draft')
+  const effort = await edit('/effort high', 'codex')
+  assert.deepEqual([effort.texts, effort.opened], [['fix the test'], ['effort']])
+  const usage = await edit('/usage', 'codex')
+  assert.deepEqual([usage.texts, usage.opened, usage.notices], [['fix the test'], [], ['run.codexSlashUnsupported']])
+  const plain = await edit('fix the other test', 'codex')
+  assert.deepEqual([plain.texts, plain.opened, plain.notices], [['fix the other test'], [], []])
+})
+
+// A turn that ends while a chip's edit box holds a refused command takes
+// nothing and says nothing: the user's own save refuses, as above.
+test('a turn end with a chip edit open on /model or a command Codex lacks sends nothing and keeps the edit', async () => {
+  const turnEnd = async (text, engine) => {
+    const r = await setup({ engine })
+    r.q.startQueuedEdit(r.q.queuedMessages.value[0].id)
+    r.q.queuedEditText.value = text
+    r.q.queueStore.markTurnEnd('run-1', 'done')
+    r.turnBusy.value = false
+    await settle()
+    return { ...r, texts: r.q.queuedMessages.value.map((m) => m.text) }
+  }
+  for (const [text, engine] of [['/model sonnet', 'claude'], ['/effort high', 'codex'], ['/usage', 'codex']]) {
+    const r = await turnEnd(text, engine)
+    assert.deepEqual([r.sent, r.opened, r.notices, r.texts], [[], [], [], ['fix the test']], text)
+    assert.deepEqual([r.q.editingQueuedId.value, r.q.queuedEditText.value], [r.q.queuedMessages.value[0].id, text], text)
+  }
+  const saved = await turnEnd('/model sonnet', 'claude')
+  saved.q.saveQueuedEdit()
+  assert.deepEqual([saved.opened, saved.texts, saved.q.editingQueuedId.value], [['model'], ['fix the test'], null])
+  // Any other text is saved and sent, as before.
+  const plain = await turnEnd('fix the other test', 'codex')
+  assert.deepEqual([plain.sent.map((s) => s.message.text), plain.opened, plain.notices], [['fix the other test'], [], []])
+})
+
+// Closing that edit without a refusal runs the turn end that waited: Esc sends
+// the old text, a save the new one. A refused save keeps the chip for the user.
+test('closing a chip edit left open over a turn end sends as that turn end would, unless the save is refused', async () => {
+  const close = async (how, { background = false } = {}) => {
+    const r = await setup({ engine: 'claude' })
+    r.q.startQueuedEdit(r.q.queuedMessages.value[0].id)
+    r.q.queuedEditText.value = '/model sonnet'
+    if (background) {
+      // A turn end while background tasks keep the session up: no `run:done`, no mark from the main window.
+      r.core.session.value = { background: { turnDone: false } }
+      await settle()
+      r.core.session.value = { background: { turnDone: true } }
+    } else r.q.queueStore.markTurnEnd('run-1', 'done')
+    r.turnBusy.value = false
+    await settle()
+    assert.deepEqual([r.sent, r.opened], [[], []], `${how}: nothing at the turn end`)
+    if (background) assert.equal(r.q.queueStore.get('run-1').due, true, 'the background turn end is kept for the close')
+    if (how === 'cancel') r.q.cancelQueuedEdit()
+    if (how === 'rewrite') { r.q.queuedEditText.value = 'fix the lint'; r.q.saveQueuedEdit() }
+    if (how === 'refused') r.q.saveQueuedEdit()
+    await settle()
+    return { sent: r.sent.map((s) => s.message.text), chips: r.q.queuedMessages.value.map((m) => m.text), due: !!r.q.queueStore.get('run-1').due }
+  }
+  assert.deepEqual(await close('cancel'), { sent: ['fix the test'], chips: [], due: false })
+  assert.deepEqual(await close('rewrite'), { sent: ['fix the lint'], chips: [], due: false })
+  // The old text the user deleted is not sent: the chip waits, its turn end still marked.
+  assert.deepEqual(await close('refused'), { sent: [], chips: ['fix the test'], due: true })
+  assert.deepEqual(await close('cancel', { background: true }), { sent: ['fix the test'], chips: [], due: false })
 })

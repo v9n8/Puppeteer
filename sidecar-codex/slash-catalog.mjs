@@ -14,7 +14,8 @@ import { expandPrompt, matchPromptCall, readPromptDirs } from './codex-prompts.m
 
 // slash.mjs runs these; a prompt of the same name is not listed or expanded.
 const BUILTINS = ['compact', 'review']
-const RESERVED = new Set([...BUILTINS, 'clear', 'init'])
+// Kept in step with draftCodexSlashMeta in src/lib/codexSlash.ts.
+const RESERVED = new Set([...BUILTINS, 'clear', 'init', 'model', 'effort', 'usage'])
 const SKILL_PREFIX = 'skill:'
 
 const str = (v) => (typeof v === 'string' && v ? v : undefined)

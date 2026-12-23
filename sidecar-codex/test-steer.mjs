@@ -83,6 +83,16 @@ const d = await runSidecar('no-id', [noIdSteer])
 const noIdOk = d.methods.join(',') === 'thread/start' &&
   d.warnings.length === 1 && d.steeredAcks.length === 0 && refusedOnce(d, null)
 
-const pass = !!(steeredOk && noTurnOk && refusedOk && noIdOk)
-console.log(JSON.stringify({ steeredOk, noTurnOk, refusedOk, noIdOk, methods: [a.methods, b.methods, c.methods, d.methods], warnings: [a.warnings, b.warnings, c.warnings, d.warnings], acks: [a.steeredAcks.length, b.steeredAcks.length, c.steeredAcks.length], refusals: [a.refusals, b.refusals, c.refusals, d.refusals], pass }))
+// A notice-only command (slash.mjs: /model, /usage…) steered into a turn is
+// answered with its notice and refused, never read by the model; /compact and
+// /review still go as a steer, as before.
+const e = await runSidecar('notice', [prompt, { type: 'steer', id: 'steer-2', text: '/model gpt-5' }, { type: 'steer', id: 'steer-3', text: '/compact' }])
+const noticeSteer = e.rpc.find((r) => r.method === 'turn/steer')
+const noticeOk = e.methods.join(',') === 'thread/start,turn/start,turn/steer' &&
+  noticeSteer.params.input[0].text === '/compact' &&
+  e.warnings.length === 1 && /Run options: \/model was not sent to the model/.test(e.warnings[0]) &&
+  refusedOnce(e, 'steer-2') && e.steeredAcks.map((m) => m.id).join(',') === 'steer-3'
+
+const pass = !!(steeredOk && noTurnOk && refusedOk && noIdOk && noticeOk)
+console.log(JSON.stringify({ steeredOk, noTurnOk, refusedOk, noIdOk, noticeOk, methods: [a.methods, b.methods, c.methods, d.methods, e.methods], warnings: [a.warnings, b.warnings, c.warnings, d.warnings, e.warnings], acks: [a.steeredAcks.length, b.steeredAcks.length, c.steeredAcks.length, e.steeredAcks.length], refusals: [a.refusals, b.refusals, c.refusals, d.refusals, e.refusals], pass }))
 process.exit(pass ? 0 : 1)

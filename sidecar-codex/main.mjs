@@ -33,7 +33,8 @@
 //   stdin (from broker): one JSON command per line
 //     {type:"prompt",text,images?,state?,mode?} → start a turn (after the one in flight, if any),
 //       in permission `mode` from that turn on (mode-switch.mjs)
-//       `/compact`, `/review` → thread/compact/start, review/start; `/init`, `/clear` → a notice (slash.mjs)
+//       `/compact`, `/review` → thread/compact/start, review/start; `/init`, `/clear`, `/usage`,
+//       `/model`, `/effort` → a notice (slash.mjs)
 //     {type:"permission_response",requestId,decision,origin?,answers?,remember?}
 //       decision "allow" | "deny"; origin "local" | "remote" (who answered);
 //       answers: AskUserQuestion answers, question text → answer
@@ -64,7 +65,7 @@ import { elicitationContentFromAnswers, elicitationQuestions, mcpDisplayName, mc
 import { codexErrorCode, createModelFallback } from './model-fallback.mjs'
 import { authCode, bringUpFailure, checkAccount } from './account-check.mjs'
 import { createPlanApproval } from './plan-approval.mjs'
-import { sendSlash, shownItem, slashCall } from './slash.mjs'
+import { sendSlash, shownItem, slashCall, steerNotice } from './slash.mjs'
 import { createSubAgents } from './sub-agents.mjs'
 import { activityResult, activityToolUse, collabResult, collabTaskInput, markForeign } from './collab-input.mjs'
 import { createTurnReply } from './turn-reply.mjs'
@@ -1577,6 +1578,8 @@ async function startTurn(text, images, state, again, mode, started) {
 // it: say so, never replay it as a new turn behind the user's back. Either
 // verdict goes back by id; the broker logs a steer only once codex took it.
 async function steerTurn(text, images, id) {
+  const notice = NO_TOOLS ? null : steerNotice(text)
+  if (notice) { note(notice, 'warn'); ctrl('_puppeteer_steer_refused', { id }); return }
   // Still starting up with the first prompt waiting: steer the turn it starts.
   if (!ready && promptQueue.length) { promptQueue.push({ text, images, id, steer: true }); return }
   const turnId = await currentTurn
