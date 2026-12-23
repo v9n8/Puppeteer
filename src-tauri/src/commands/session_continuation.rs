@@ -53,6 +53,12 @@ pub(crate) async fn hold_walks() -> tokio::sync::RwLockWriteGuard<'static, ()> {
     WALKS.write().await
 }
 
+/// The write side of [`WALKS`], for a purge (`runs::trash_ops`): no Claude sync runs
+/// between a run's delete and the tombstones of its sessions (RT-59).
+pub(crate) async fn purge_guard() -> tokio::sync::RwLockWriteGuard<'static, ()> {
+    WALKS.write().await
+}
+
 /// Answers read from a file, by (file, kind) with the file's length: transcripts only
 /// grow, so a file of the same length is not read again (a reconcile asks for every run).
 static SEEN: LazyLock<Mutex<HashMap<(PathBuf, Read), (u64, Option<String>)>>> = LazyLock::new(Default::default);

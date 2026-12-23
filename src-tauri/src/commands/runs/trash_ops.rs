@@ -317,7 +317,8 @@ pub(crate) async fn delete_run_inner(
 }
 
 /// Core logic for deleting a single run. Removes the DB row and its linked rows,
-/// the per-run log file, every engine transcript of the session, and cached
+/// the per-run log file, every engine transcript of the session (and of every
+/// earlier session of its chain), and cached
 /// input markdown when no sibling run still references it. Empty task folder is
 /// removed. Usage rows are kept for statistics. Refuses to delete runs currently
 /// in the registry. Returns the transcript paths that could not be removed.
@@ -366,6 +367,9 @@ async fn delete_single_run(
     .fetch_one(db)
     .await
     .map_err(|e| e.to_string())?;
+    // No Claude sync between the DELETE below and the tombstones: it would import
+    // a session of the card as a new one.
+    let walks = crate::commands::session_continuation::purge_guard().await;
     // A card the CLI continued in several files stands for all of them; read
     // before the DELETE below drops its chain.
     let cwd = session_cwd.as_deref().unwrap_or(&project_path);
@@ -407,6 +411,7 @@ async fn delete_single_run(
         .await;
     }
     chain.tombstone(db, &project_id).await;
+    drop(walks);
 
     // Usage rows are an independent ledger: keep them, just flag that their
     // originating run no longer exists (so the UI can't link back to it).

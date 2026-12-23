@@ -45,7 +45,13 @@ pub(crate) async fn collect(
     };
     let mut links = transcript_chain::links(db, run_id).await?;
     // Their ids become file names below: never anything but a plain id.
-    links.retain(|l| is_plain_session_id(&l.session_id));
+    links.retain(|l| {
+        let plain = is_plain_session_id(&l.session_id);
+        if !plain {
+            tracing::warn!(event = "chain_purge_link_skipped", run_id, session_id = %l.session_id);
+        }
+        plain
+    });
     let dirs = claude_sessions_dirs(db, cwd).await;
     let mut seen: Vec<String> = links.iter().map(|l| l.session_id.clone()).collect();
     seen.push(head.to_string());

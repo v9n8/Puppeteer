@@ -391,3 +391,22 @@ async fn every_purge_entry_point_tombstones_the_chain() {
         assert!(!env.file(0, &a).exists());
     }
 }
+
+/// A Claude sync in progress holds the purge back (and a purge holds back the syncs that
+/// start after it) until the tombstones are written: no sync sees the card gone while
+/// its sessions are not tombstoned yet.
+#[tokio::test]
+async fn a_purge_waits_for_a_sync_in_progress() {
+    let env = Env::new().await;
+    let (a, b) = chain_run(&env).await;
+    let syncing = crate::commands::session_continuation::sync_guard().await;
+    let mut purge = Box::pin(purge_run_tree(&env.db, &env.registry, None, "r1"));
+    let waited = tokio::time::timeout(std::time::Duration::from_millis(200), &mut purge).await;
+    assert!(waited.is_err(), "the purge ran during a sync");
+    assert_eq!(env.count("SELECT COUNT(*) FROM runs").await, 1);
+    assert!(env.tombstones().await.is_empty());
+
+    drop(syncing);
+    purge.await.unwrap();
+    assert_eq!(env.tombstones().await, tombstones_of(&[&a, &b]));
+}
