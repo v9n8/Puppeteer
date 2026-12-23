@@ -15,6 +15,7 @@
 //! is mostly: filter to those lines, re-emit them into a `.puppeteer/runs/<id>.log`,
 //! and create a run row pointing at the captured `session_id`.
 
+use super::transcript_chain::{parse_off_runtime, parse_run};
 use super::transcript_lines::{MirrorLog, UserLine};
 use crate::db::Db;
 use crate::runs::sidecar::insert_usage_from_result;
@@ -89,8 +90,11 @@ pub(crate) struct ParsedTranscript {
 /// this is the single reader Puppeteer uses to mirror externally-created or
 /// externally-continued sessions back into its own run/log/usage model.
 pub(crate) fn parse_transcript(file: &Path, project_path: &str) -> Option<ParsedTranscript> {
-    let raw = fs::read_to_string(file).ok()?;
+    parse_transcript_text(&fs::read_to_string(file).ok()?, project_path)
+}
 
+/// [`parse_transcript`] on text already read (a run's merged transcript chain).
+pub(crate) fn parse_transcript_text(raw: &str, project_path: &str) -> Option<ParsedTranscript> {
     let mut log = MirrorLog::default();
     let mut ai_title: Option<String> = None;
     let mut first_message: Option<String> = None;
@@ -388,22 +392,6 @@ async fn sync_run_usage(
     .await;
 }
 
-/// Run a transcript parser on the blocking pool. A transcript can be tens of
-/// MB; parsing it on an async worker thread stalled every other task on that
-/// thread, DB queries included (RT-29). A parser that panics counts as
-/// unparsable.
-async fn parse_off_runtime(
-    parse: fn(&Path, &str) -> Option<ParsedTranscript>,
-    file: &Path,
-    project_path: &str,
-) -> Option<ParsedTranscript> {
-    let (file, project_path) = (file.to_path_buf(), project_path.to_string());
-    tokio::task::spawn_blocking(move || parse(&file, &project_path))
-        .await
-        .ok()
-        .flatten()
-}
-
 /// Write a rebuilt run log (it can be several MB) without blocking the async
 /// runtime (RT-29).
 /// A Claude log keeps its tool-result images as files, as the live stream does (CA-24).
@@ -569,11 +557,11 @@ async fn upsert_session_run_once(
             if !super::session_titles::needs_repair(title.as_deref(), title_auto) {
                 return Ok(SyncOutcome::Skipped);
             }
-            let parsed = parse_off_runtime(parse, file, cwd).await;
+            let parsed = parse_run(db, &id, parse, file, cwd).await;
             let renamed = super::session_titles::repair_placeholder(db, &id, parsed.as_ref()).await;
             return Ok(if renamed { SyncOutcome::Updated(id) } else { SyncOutcome::Skipped });
         }
-        let Some(parsed) = parse_off_runtime(parse, file, cwd).await else {
+        let Some(parsed) = parse_run(db, &id, parse, file, cwd).await else {
             return Ok(SyncOutcome::Skipped);
         };
         // What only the app's log held goes into the rebuild (CF-01, RT-53).

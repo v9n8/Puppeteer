@@ -41,12 +41,12 @@ pub(crate) enum Order {
 
 /// The fields of a transcript line this module reads; the rest is skipped unparsed.
 #[derive(Deserialize)]
-struct Head {
-    uuid: Option<String>,
+pub(super) struct Head {
+    pub(super) uuid: Option<String>,
     timestamp: Option<String>,
 }
 
-fn head(line: &[u8]) -> Option<Head> {
+pub(super) fn head(line: &[u8]) -> Option<Head> {
     serde_json::from_slice(line).ok()
 }
 

@@ -87,6 +87,7 @@ pub mod discord_bot;
 pub mod telegram_bots;
 pub mod telegram_import;
 pub(crate) mod transcript_baseline;
+pub(crate) mod transcript_chain;
 pub(crate) mod transcript_copies;
 pub(crate) mod transcript_lines;
 pub mod settings;

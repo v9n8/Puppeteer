@@ -138,6 +138,10 @@ mod run_limit_resume_tests;
 mod run_mirrored_tests;
 
 #[cfg(test)]
+#[path = "db_run_transcript_chain_tests.rs"]
+mod run_transcript_chain_tests;
+
+#[cfg(test)]
 #[path = "db_thread_source_tests.rs"]
 mod thread_source_tests;
 
