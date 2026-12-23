@@ -12,6 +12,7 @@ import {
 } from '@/lib/messageQueue'
 import type { QueuedPicks } from '@/lib/queuedPicks'
 import { composerEmptyBesides, returnedDraft, returnPlace } from '@/lib/steerReturn'
+import { picksLabel, steerFits } from '@/lib/steerPicks'
 import { turnJustEnded } from '@/lib/backgroundTasks'
 import { codexUnsupportedSlash } from '@/lib/slashCommand'
 import type { EditSession } from '@/lib/editResend'
@@ -50,7 +51,9 @@ export interface ComposerQueueDeps {
 }
 
 export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) {
-  const { t, toast, live, features, currentRunId, currentRun, loadedRunEngine, effectiveEngine, session, runLabel } = core
+  const {
+    t, toast, live, features, currentRunId, currentRun, loadedRunEngine, effectiveEngine, session, runLabel, runsStore, projectId,
+  } = core
   const {
     turnBusy, sendingFollowUp, editingMessage, mentionOpen, slashOpen, followUpInput, pendingImages, pendingFiles,
     draftQuotes, sendMessage, budgetIsOver, showQuotaNotice, focusComposer, applyComposerDraft, queuePicks,
@@ -80,6 +83,8 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
       text: item.draft.text,
       label: queuedPreview(item),
       attachments: item.draft.images.length + item.draft.files.length,
+      picksLabel: picksLabel(item.picks, t),
+      sendNowHeld: heldByPicks(item.picks),
     })),
   )
   // Why the chips are still waiting, shown above them once no turn is running.
@@ -92,6 +97,36 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     if (hold === 'steer') return t('run.queueHeldSteer')
     return t('run.queueWaiting')
   })
+
+  // A message keeps the model and effort it was sent or queued with, and a steer
+  // cannot change the running turn's (UX-179): picks that differ wait for the turn
+  // to end. With Steer off, Send now in a busy turn goes into the live process,
+  // which cannot apply them either.
+  function heldByPicks(picks: QueuedPicks | null | undefined): boolean {
+    return turnBusy.value && !steerFits(currentRun.value, picks)
+  }
+  const composerSteerHeld = computed(() => !!currentRunId.value && heldByPicks(queuePicks(currentRunId.value)))
+
+  /** Picks that don't fit the running turn: the draft goes to the Queue instead of steering. */
+  function queueUnfitSteer(): boolean {
+    if (!composerSteerHeld.value) return false
+    if (handleQueue()) toast.info(t('run.steerHeldQueued'))
+    return true
+  }
+
+  // Steer is checked against the turn's model and effort, which the backend writes
+  // on the run's row when the turn starts (resume_run); this list only learns them
+  // from list_runs. Read it again once a turn runs and no send of this composer is
+  // still starting it: after our own resume (the row is written by then), a turn
+  // another surface started, or a busy session shown.
+  watch(
+    () => (turnBusy.value && !sendingFollowUp.value ? currentRunId.value : null),
+    (id) => {
+      if (!id || !projectId.value) return
+      runsStore.refreshMeta(projectId.value).catch((e) => console.warn('[composer] run list refresh failed', e))
+    },
+    { immediate: true },
+  )
 
   // A typed command Codex cannot run (/init, /clear) is not sent or queued: a
   // notice says so and the text stays in the composer.
@@ -269,11 +304,20 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
   async function sendQueuedNow(itemId: string) {
     const runId = currentRunId.value
     if (!runId || sendingFollowUp.value) return
+    // Held, it stays where it is and goes out by itself at the turn end.
+    const queued = queueStore.get(runId).items.find((i) => i.id === itemId)
+    if (queued && heldByPicks(queued.picks)) {
+      toast.info(t('run.queuedHeldPicks'))
+      return
+    }
     const item = queueStore.take(runId, itemId)
     if (!item) return
     const { message, missing } = await outgoingOf(item)
-    if (sendingFollowUp.value || currentRunId.value !== runId) {
+    // A turn may have started while its images were read.
+    const held = heldByPicks(item.picks)
+    if (held || sendingFollowUp.value || currentRunId.value !== runId) {
       queueStore.requeue(runId, item, null)
+      if (held) toast.info(t('run.queuedHeldPicks'))
       return
     }
     if (!message) return tellMissing(missing, true)
@@ -313,5 +357,6 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
   return {
     queueStore, queuedMessages, queueNotice, handleQueue, sendQueuedNow, removeQueuedMessage, editingQueuedId,
     queuedEditText, startQueuedEdit, saveQueuedEdit, cancelQueuedEdit, refusedSlash, returnMessage,
+    composerSteerHeld, queueUnfitSteer,
   }
 }

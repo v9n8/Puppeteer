@@ -40,6 +40,7 @@ const composerFile = write('useComposerQueue.ts', fs.readFileSync(path.join(root
   .replace("from '@/lib/quoteAppend'", `from '${f(quoteStub)}'`)
   .replace("from '@/lib/messageQueue'", `from '${u('src/lib/messageQueue.ts')}'`)
   .replace("from '@/lib/steerReturn'", `from '${u('src/lib/steerReturn.ts')}'`)
+  .replace("from '@/lib/steerPicks'", `from '${u('src/lib/steerPicks.ts')}'`)
   .replace("from '@/lib/backgroundTasks'", `from '${f(bgStub)}'`)
   .replace("from '@/lib/slashCommand'", `from '${u('src/lib/slashCommand.ts')}'`)
   .replace("from '@/lib/limitResume'", `from '${u('src/lib/limitResume.ts')}'`)
@@ -89,6 +90,7 @@ async function setup({ onRead = () => {} } = {}) {
     live: { onAnyDone: (cb) => { done = cb; return () => {} } },
     currentRunId: ref('run-1'), currentRun: ref({ engine: 'claude' }), loadedRunEngine: ref(''),
     effectiveEngine: ref('claude'), session: ref(null),
+    runsStore: { refreshMeta: async () => {} }, projectId: ref('p1'),
   }
   const deps = {
     turnBusy: computed(() => busy.value), sendingFollowUp: ref(false), editingMessage: computed(() => null),

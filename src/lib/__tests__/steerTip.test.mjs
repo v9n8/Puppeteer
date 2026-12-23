@@ -29,12 +29,71 @@ test('InfoTip: a trigger slot wraps the given control, the default is still the 
 
 test('the Steer button sits in an InfoTip trigger, without a native title', () => {
   const src = read('../../components/sessions/RunComposer.vue')
-  const i = src.search(/<InfoTip [^>]*:text="t\('run\.steerTitle'\)"/)
+  const i = src.search(/<InfoTip [^>]*:text="[^"]*t\('run\.steerTitle'\)[^"]*"/)
   assert.ok(i > 0, 'InfoTip with run.steerTitle')
   const block = src.slice(i, src.indexOf('</InfoTip>', i))
   assert.match(block, /<template #trigger>/)
   assert.match(block, /handleSendFollowUp\(true\)/)
   assert.doesNotMatch(block, /:title="t\('run\.steerTitle'\)"/)
+})
+
+// UX-179: Steer cannot change the running turn's model or effort, so it is held
+// when the picks differ. It stays focusable (aria-disabled, not disabled) so its
+// tip still opens on hover and keyboard focus.
+test('a held Steer says why in its tip, stays focusable and does not steer on click', () => {
+  const src = read('../../components/sessions/RunComposer.vue')
+  const i = src.search(/<InfoTip [^>]*:text="[^"]*t\('run\.steerTitle'\)[^"]*"/)
+  const block = src.slice(i, src.indexOf('</InfoTip>', i))
+  assert.match(block, /:text="composerSteerHeld \? t\('run\.steerHeldTitle'\) : t\('run\.steerTitle'\)"/)
+  assert.match(block, /:aria-disabled="composerSteerHeld \|\| undefined"/)
+  // Held: no hover fill and no press squish from Button's outline variant.
+  assert.match(block, /:class="composerSteerHeld \? 'opacity-50 cursor-default hover:bg-card active:scale-100' : undefined"/)
+  assert.match(block, /@click="composerSteerHeld \|\| handleSendFollowUp\(true\)"/)
+  assert.doesNotMatch(block, /\s:disabled=/)
+})
+
+test('the Model select opens during a busy turn, with a hint, and stays locked once the turn is over', () => {
+  const src = read('../../components/sessions/RunComposer.vue')
+  const i = src.indexOf(':model-value="selectedPick"')
+  const select = src.slice(i, src.indexOf('</AppSelect>', i))
+  assert.match(select, /:disabled="currentStatus === 'running' && !turnBusy"/)
+  const after = src.slice(src.indexOf('</AppSelect>', i), src.indexOf('data-selection-hint', i))
+  assert.match(after, /<p v-if="turnBusy"[^>]*>\{\{ t\('run\.modelNextMessageHint'\) \}\}<\/p>/)
+})
+
+test('a queued chip shows its picks, and a held Send now says it waits for the turn end', () => {
+  const src = read('../../components/sessions/RunComposer.vue')
+  assert.match(src, /<span v-if="msg\.picksLabel"[^>]*truncate[^>]*>\{\{ msg\.picksLabel \}\}<\/span>/)
+  const i = src.indexOf('@click="sendQueuedNow(msg.id)"')
+  const button = src.slice(src.lastIndexOf('<button', i), i)
+  // An InfoTip, not a native title: a title never opens on keyboard focus.
+  const tip = src.slice(src.lastIndexOf('<InfoTip', i), i)
+  assert.match(tip, /^<InfoTip :text="msg\.sendNowHeld \? t\('run\.queuedSendNowHeld'\) : t\('run\.queuedSendNow'\)">\s*<template #trigger>\s*<button/)
+  assert.doesNotMatch(button, /:title=/)
+  assert.match(button, /:aria-label="msg\.sendNowHeld \? t\('run\.queuedSendNowHeld'\) : t\('run\.queuedSendNow'\)"/)
+  assert.match(button, /:aria-disabled="msg\.sendNowHeld \|\| undefined"/)
+  assert.match(button, /:disabled="sendingFollowUp"/)
+  // A held button gives no hover feedback, as if it would act.
+  assert.match(button, /:class="msg\.sendNowHeld \? 'opacity-40 cursor-default' : 'cursor-pointer hover:bg-foreground\/10'"/)
+  assert.doesNotMatch(button.match(/\sclass="[^"]*"/)[0], /hover:/)
+})
+
+test('the held-picks texts exist in en and vi, and vi keeps Model, Effort, Steer and Queue', () => {
+  const keys = ['modelNextMessageHint', 'steerHeldTitle', 'steerHeldQueued', 'queuedSendNowHeld', 'queuedHeldPicks']
+  const en = json('../../i18n/locales/en/run.json')
+  const vi = json('../../i18n/locales/vi/run.json')
+  for (const k of keys) {
+    assert.ok(en[k], `en ${k}`)
+    assert.ok(vi[k], `vi ${k}`)
+    assert.match(vi[k], /\bModel\b/, `vi ${k}`)
+    assert.match(vi[k], /\bEffort\b/, `vi ${k}`)
+  }
+  assert.match(vi.steerHeldTitle, /^Steer /)
+  assert.match(vi.steerHeldTitle, /Queue \(Enter\): /)
+  assert.match(en.steerHeldTitle, /Queue \(Enter\): /)
+  // Held is not the sessions.steer setting being off: the wording must not read like it.
+  assert.doesNotMatch(en.steerHeldTitle, /Steer is off/)
+  assert.doesNotMatch(vi.steerHeldTitle, /Steer đang tắt/)
 })
 
 test('run.steerTitle says how Steer differs from Queue (en + vi)', () => {

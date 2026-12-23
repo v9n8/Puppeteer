@@ -43,7 +43,7 @@ const {
   startComposerDrag, resetComposerHeight, composerEl, mentionOpen, mentionIndex, slashOpen,
   slashIndex, slashItems, slashRows, selectSlash, onComposerInput, mentionItems, selectMention, mentionChipResolve, ensureProjectFiles,
   insertCaptureRef, composerChecklist, applyChecklist, linkPicked,
-  onComposerKeydown, sendAndNext, handleSendFollowUp, handleCancel, stopping, turnBusy, queuedMessages, queueNotice, handleQueue,
+  onComposerKeydown, sendAndNext, handleSendFollowUp, handleCancel, stopping, turnBusy, queuedMessages, composerSteerHeld, queueNotice, handleQueue,
   sendQueuedNow, removeQueuedMessage, editingQueuedId, queuedEditText, startQueuedEdit, saveQueuedEdit,
   cancelQueuedEdit, currentRunId, draftQuotes, removeDraftQuote, setDraftQuoteNote,
   shownHasMessage, isViewingHistory, historyHasMore, historyHasMoreBelow, jumpToQuote, openFile,
@@ -322,6 +322,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
             />
             <template v-else>
               <span class="truncate">{{ msg.label || t('run.queuedAttachmentsOnly') }}</span>
+              <span v-if="msg.picksLabel" class="max-w-28 shrink-0 truncate text-2xs opacity-70">{{ msg.picksLabel }}</span>
               <span v-if="msg.attachments" class="flex shrink-0 items-center gap-0.5 opacity-70">
                 <Paperclip class="h-3 w-3" />{{ msg.attachments }}
               </span>
@@ -333,15 +334,21 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
               >
                 <Pencil class="h-3 w-3" />
               </button>
-              <button
-                class="h-5 w-5 shrink-0 rounded flex items-center justify-center hover:bg-foreground/10 cursor-pointer disabled:opacity-40 disabled:cursor-default"
-                :disabled="sendingFollowUp"
-                :title="t('run.queuedSendNow')"
-                :aria-label="t('run.queuedSendNow')"
-                @click="sendQueuedNow(msg.id)"
-              >
-                <Send class="h-3 w-3" />
-              </button>
+              <!-- An InfoTip, not a title: a held Send now must say why on keyboard focus too. -->
+              <InfoTip :text="msg.sendNowHeld ? t('run.queuedSendNowHeld') : t('run.queuedSendNow')">
+                <template #trigger>
+                  <button
+                    class="h-5 w-5 shrink-0 rounded flex items-center justify-center disabled:opacity-40 disabled:cursor-default"
+                    :class="msg.sendNowHeld ? 'opacity-40 cursor-default' : 'cursor-pointer hover:bg-foreground/10'"
+                    :disabled="sendingFollowUp"
+                    :aria-disabled="msg.sendNowHeld || undefined"
+                    :aria-label="msg.sendNowHeld ? t('run.queuedSendNowHeld') : t('run.queuedSendNow')"
+                    @click="sendQueuedNow(msg.id)"
+                  >
+                    <Send class="h-3 w-3" />
+                  </button>
+                </template>
+              </InfoTip>
               <button
                 class="h-5 w-5 shrink-0 rounded flex items-center justify-center hover:bg-foreground/10 cursor-pointer"
                 :title="t('run.queuedRemove')"
@@ -559,7 +566,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
                           @update:model-value="onModelSelect"
                           size="sm"
                           :options="modelOptions"
-                          :disabled="currentStatus === 'running'"
+                          :disabled="currentStatus === 'running' && !turnBusy"
                           class="w-full"
                           :title="t('run.modelTitle')"
                         >
@@ -567,6 +574,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
                             <Sparkles class="h-3 w-3 text-muted-foreground shrink-0" />
                           </template>
                         </AppSelect>
+                        <p v-if="turnBusy" class="text-2xs text-muted-foreground" data-model-next-hint>{{ t('run.modelNextMessageHint') }}</p>
                         <p v-if="selectionHint" class="text-2xs text-warning" data-selection-hint>{{ selectionHint }}</p>
                         <button
                           v-if="otherEngine"
@@ -647,9 +655,14 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
                  (Enter) sends it once the turn ends. -->
             <div v-if="turnBusy && !primaryDisabled && !editingMessage" class="inline-flex shrink-0 gap-1.5">
               <!-- RT-12: an InfoTip opens at once on hover (a title shows late). -->
-              <InfoTip v-if="features.isOn('sessions.steer')" :text="t('run.steerTitle')">
+              <InfoTip v-if="features.isOn('sessions.steer')" :text="composerSteerHeld ? t('run.steerHeldTitle') : t('run.steerTitle')">
                 <template #trigger>
-                  <Button variant="outline" @click="handleSendFollowUp(true)">
+                  <Button
+                    variant="outline"
+                    :aria-disabled="composerSteerHeld || undefined"
+                    :class="composerSteerHeld ? 'opacity-50 cursor-default hover:bg-card active:scale-100' : undefined"
+                    @click="composerSteerHeld || handleSendFollowUp(true)"
+                  >
                     {{ t('run.steer') }}
                   </Button>
                 </template>

@@ -40,6 +40,7 @@ const composerFile = write('useComposerQueue.ts', fs.readFileSync(path.join(root
   .replace("from '@/lib/quoteAppend'", `from '${f(quoteStub)}'`)
   .replace("from '@/lib/messageQueue'", `from '${u('src/lib/messageQueue.ts')}'`)
   .replace("from '@/lib/steerReturn'", `from '${u('src/lib/steerReturn.ts')}'`)
+  .replace("from '@/lib/steerPicks'", `from '${u('src/lib/steerPicks.ts')}'`)
   .replace("from '@/lib/backgroundTasks'", `from '${f(bgStub)}'`)
   .replace("from '@/lib/slashCommand'", `from '${u('src/lib/slashCommand.ts')}'`)
   .replace("from '@/lib/limitResume'", `from '${u('src/lib/limitResume.ts')}'`)
@@ -84,6 +85,7 @@ async function setup({ shown = 'run-1', queued = ['first', 'second'], owner = 'm
     live: { onAnyDone: (cb) => { done = cb; return () => {} } },
     currentRunId, currentRun: ref({ engine }), loadedRunEngine: ref(''),
     effectiveEngine: ref(engine), session: ref(null), runLabel: () => 'Session one',
+    runsStore: { refreshMeta: async () => {} }, projectId: ref('p1'),
   }
   const deps = {
     turnBusy: computed(() => busy.value), sendingFollowUp: ref(false), editingMessage: computed(() => null),

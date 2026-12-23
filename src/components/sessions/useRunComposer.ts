@@ -822,6 +822,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     mentionOpen.value = false
     const text = followUpInput.value.trim()
     if (!hasComposerInput() || !currentRunId.value || sendingFollowUp.value) return
+    if (steer && queueUnfitSteer()) return
     if (refusedSlash(text)) return
     const quotes = draftQuotes.value
     const id = currentRunId.value
@@ -1014,6 +1015,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   const {
     queueStore, queuedMessages, queueNotice, handleQueue, sendQueuedNow, removeQueuedMessage, editingQueuedId,
     queuedEditText, startQueuedEdit, saveQueuedEdit, cancelQueuedEdit, refusedSlash, returnMessage,
+    composerSteerHeld, queueUnfitSteer,
   } = useComposerQueue(core, {
     turnBusy, sendingFollowUp, editingMessage, mentionOpen, slashOpen, followUpInput, pendingImages, pendingFiles,
     draftQuotes, sendMessage, budgetIsOver, showQuotaNotice, focusComposer, applyComposerDraft, queuePicks: chips.picksNow,
@@ -1094,7 +1096,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     onComposerInput, ensureProjectFiles, fileMatcher, mentionChipResolve, fileExists, pathChecker, fileListVersion, openFile, mentionItems,
     selectMention, mentionRefs, insertCaptureRef, composerChecklist,
     applyChecklist, linkPicked, onComposerKeydown, sendAndNext, handleSendFollowUp, setupMentionBridge,
-    handleCancel, stopping, selectionSurface, turnBusy, queuedMessages, queueNotice, handleQueue, sendQueuedNow, answerQuestion,
+    handleCancel, stopping, selectionSurface, turnBusy, queuedMessages, composerSteerHeld, queueNotice, handleQueue, sendQueuedNow, answerQuestion,
     removeQueuedMessage, editingQueuedId, queuedEditText, startQueuedEdit, saveQueuedEdit,
     cancelQueuedEdit, editingMessage, rewindingEdit, cancelEditResend,
     ...chips,
