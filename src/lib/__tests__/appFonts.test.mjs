@@ -31,8 +31,8 @@ test('a code font other than the default sets --font-mono', () => {
   assert.match(fontCssVars({ ...DEFAULT_FONT_PREFS, mono: 'system' })['--font-mono'], /^ui-monospace/)
 })
 
-test('the picker offers seven fonts, Arial and Times New Roman before the system font', () => {
-  assert.deepEqual([...FONT_FAMILIES], ['inter', 'bevietnam', 'plex', 'noto', 'arial', 'times', 'system'])
+test('the picker offers six fonts, Arial and Times New Roman before the system font', () => {
+  assert.deepEqual([...FONT_FAMILIES], ['inter', 'bevietnam', 'noto', 'arial', 'times', 'system'])
 })
 
 test('fontStack: Inter keeps the stylesheet font, every other choice is its preset', () => {
@@ -64,6 +64,7 @@ test('parseFontPrefs: choices of earlier versions map to what replaced them', ()
   assert.equal(parseFontPrefs('{"family":"helvetica"}').family, 'system')
   assert.equal(parseFontPrefs('{"family":"custom"}').family, 'inter')
   assert.deepEqual(parseFontPrefs('{"family":"custom","customFont":"Avenir"}'), DEFAULT_FONT_PREFS)
+  assert.equal(parseFontPrefs('{"family":"plex"}').family, 'inter')
   // 11 and 12 px are gone: they rise to the 13 px floor instead of jumping to the default.
   assert.equal(parseFontPrefs('{"appSize":11,"chatSize":12}').appSize, 13)
   assert.equal(parseFontPrefs('{"appSize":11,"chatSize":12}').chatSize, 13)
@@ -113,7 +114,8 @@ test('every bundled font file is declared and every declared file exists', () =>
   const files = [...css.matchAll(/url\("\.\/fonts\/([^"]+)"\)/g)].map((m) => m[1])
   assert.ok(files.length > 0)
   for (const f of files) assert.ok(readFileSync(new URL(`../../assets/fonts/${f}`, import.meta.url)).length > 0, f)
-  for (const family of ['Be Vietnam Pro', 'IBM Plex Sans', 'Noto Sans', 'JetBrains Mono', 'IBM Plex Mono']) {
+  for (const family of ['Be Vietnam Pro', 'Noto Sans', 'JetBrains Mono', 'IBM Plex Mono']) {
     assert.ok(css.includes(`font-family: "${family}";`), family)
   }
+  assert.ok(!css.includes('"IBM Plex Sans"'), 'IBM Plex Sans is no longer offered, so it is not bundled')
 })

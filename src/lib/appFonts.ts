@@ -7,19 +7,19 @@
  * Every window applies them at boot and again when another window changes them.
  */
 
-export const FONT_FAMILIES = ['inter', 'bevietnam', 'plex', 'noto', 'arial', 'times', 'system'] as const
+export const FONT_FAMILIES = ['inter', 'bevietnam', 'noto', 'arial', 'times', 'system'] as const
 export type FontFamilyId = (typeof FONT_FAMILIES)[number]
 
 // Choices of earlier versions: themes no longer swap the font, Helvetica is the
-// system font on a Mac (Arial on Windows), and the typed font name is gone (an
-// empty or missing name already showed Inter).
-const LEGACY_FAMILIES: Record<string, FontFamilyId> = { theme: 'inter', helvetica: 'system', custom: 'inter' }
+// system font on a Mac (Arial on Windows), the typed font name is gone (an
+// empty or missing name already showed Inter), and IBM Plex Sans was dropped to
+// keep six tiles (it drew much like Inter).
+const LEGACY_FAMILIES: Record<string, FontFamilyId> = { theme: 'inter', helvetica: 'system', custom: 'inter', plex: 'inter' }
 
 const INTER_STACK = '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
 const FONT_STACKS: Record<FontFamilyId, string> = {
   inter: INTER_STACK,
   bevietnam: `"Be Vietnam Pro", ${INTER_STACK}`,
-  plex: `"IBM Plex Sans", ${INTER_STACK}`,
   noto: '"Noto Sans", "Noto Sans JP", "Noto Sans CJK JP", sans-serif',
   // Not bundled (licence); Linux falls back to the metric-compatible Liberation fonts.
   arial: 'Arial, "Liberation Sans", Helvetica, sans-serif',
