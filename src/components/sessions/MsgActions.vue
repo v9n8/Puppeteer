@@ -50,16 +50,15 @@ const props = defineProps<{
    */
   run: (action: TurnAction, from: DOMRect) => Promise<boolean>
   /** The question's time, or the answer's length and finish time (TurnTime). */
-  times?: Pick<TurnFooter, 'sentAt' | 'durationMs' | 'endedAt' | 'timeOnly'>
+  times?: Pick<TurnFooter, 'sentAt' | 'durationMs' | 'endedAt'>
 }>()
 
 const { t } = useI18n()
 
 const bookmarked = computed(() => props.state.bookmarked(props.promptAt, props.side))
 
-// The running turn's question shows its time only: its actions wait for the turn to end.
 const buttons = computed(() =>
-  props.times?.timeOnly ? { primary: [], overflow: [] } : turnActions(props.side, props.state.isOn, {
+  turnActions(props.side, props.state.isOn, {
     hasText: props.hasText,
     hasQuoteTarget: props.state.quoteLabel.value !== null,
     canSaveNote: props.state.canSaveNote.value,

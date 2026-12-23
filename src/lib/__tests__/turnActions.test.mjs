@@ -65,12 +65,30 @@ test('turnFooters: an answer of errors / logs only gets no row', () => {
   assert.deepEqual(rows(entries), [[0, 'question', 0, 0, true]])
 })
 
-test('turnFooters: while running, the last turn has no rows; earlier turns keep theirs', () => {
+test('turnFooters: while running, the open turn has no answer row; its question and earlier turns keep theirs', () => {
   const entries = [user('q1'), text('a1'), user('q2'), text('partial')]
   assert.deepEqual(rows(entries, true), [
     [0, 'question', 0, 0, true],
     [1, 'answer', 1, 1, true],
+    [2, 'question', 2, 2, true],
   ])
+})
+
+test('turnFooters: while running, an image-only prompt keeps a row without text', () => {
+  const entries = [{ kind: 'user', text: '', images: [{}], at: 4 }, text('partial')]
+  const f = turnFooters(entries, true)
+  assert.deepEqual([...f.keys()], [0])
+  assert.deepEqual(f.get(0), turnFooters(entries, false).get(0))
+  assert.equal(f.get(0).hasText, false)
+  assert.equal(f.get(0).sentAt, 4)
+})
+
+test('turnFooters: while running, a background wake-up keeps its question row', () => {
+  const entries = [{ kind: 'user', text: 'q', at: 1 }, text('a'), result(''), { kind: 'injected', source: 'task', text: 'done' }, text('partial')]
+  const f = turnFooters(entries, true)
+  assert.deepEqual([...f.keys()], [0, 2])
+  assert.deepEqual(f.get(0), turnFooters(entries, false).get(0))
+  assert.equal(f.get(2).side, 'answer')
 })
 
 test('turnFooters: the tail of a turn whose prompt is outside the window still gets its answer row', () => {
@@ -166,6 +184,13 @@ const ctx = { hasText: true, hasQuoteTarget: true, canSaveNote: true }
 
 test('turnActions: question offers Copy and Fullscreen, nothing behind ⋯', () => {
   assert.deepEqual(turnActions('question', allOn, ctx), { primary: ['copy', 'fullscreen'], overflow: [] })
+})
+
+test('turnActions: a running question offers Copy, Fullscreen and Bookmark, nothing behind ⋯', () => {
+  const running = { ...ctx, canRewind: false, canEditResend: false, canFork: false, bookmarked: false }
+  assert.deepEqual(turnActions('question', allOn, running), { primary: ['copy', 'fullscreen', 'bookmark'], overflow: [] })
+  // An image-only prompt has nothing to copy or enlarge.
+  assert.deepEqual(turnActions('question', allOn, { ...running, hasText: false }), { primary: ['bookmark'], overflow: [] })
 })
 
 test('turnActions: a question without text has no buttons', () => {
@@ -369,24 +394,26 @@ test('footerMemoKey: changes when a time lands on the row', () => {
   assert.equal(footerMemoKey(undefined), '')
 })
 
-test('turnFooters: while running, the open turn’s question shows its time alone', () => {
+test('turnFooters: while running, the open turn’s question keeps its row and its time', () => {
   const entries = [{ kind: 'user', text: 'q1', at: 1 }, text('a1'), { kind: 'user', text: 'q2', at: 2 }, text('partial')]
   const f = turnFooters(entries, true)
   assert.deepEqual([...f.keys()], [0, 1, 2])
-  assert.ok(!('timeOnly' in f.get(0)))
-  assert.deepEqual(f.get(2), { side: 'question', from: 2, to: 2, promptAt: 2, hasText: true, rewindTurn: null, sentAt: 2, timeOnly: true })
+  assert.deepEqual(f.get(2), { side: 'question', from: 2, to: 2, promptAt: 2, hasText: true, rewindTurn: null, sentAt: 2 })
+  assert.deepEqual(f.get(2), turnFooters(entries, false).get(2))
 })
 
-test('turnFooters: while running, a question without a time still gets no row', () => {
+test('turnFooters: while running, a question without a time keeps its row', () => {
   const f = turnFooters([{ kind: 'user', text: 'q', at: 1 }, text('a'), result(''), user('q2'), text('partial')], true)
-  assert.deepEqual([...f.keys()], [0, 2])
+  assert.deepEqual([...f.keys()], [0, 2, 3])
+  assert.equal(f.get(3).side, 'question')
+  assert.ok(!('sentAt' in f.get(3)))
 })
 
-test('footerMemoKey: the question row redraws with its buttons once the turn ends', () => {
+test('footerMemoKey: the running question’s row keeps its key when the turn ends', () => {
+  // The row reads the run state itself, so its buttons come back without a new key.
   const entries = [{ kind: 'user', text: 'q', at: 5 }, text('partial')]
   const running = turnFooters(entries, true).get(0)
   const done = turnFooters(entries, false).get(0)
-  assert.equal(running.timeOnly, true)
-  assert.ok(!('timeOnly' in done))
-  assert.notEqual(footerMemoKey(running), footerMemoKey(done))
+  assert.deepEqual(running, done)
+  assert.equal(footerMemoKey(running), footerMemoKey(done))
 })

@@ -103,10 +103,10 @@ test('R6: a log without result entries groups by user prompts only, as before', 
   assert.deepEqual(answerRows(entries).map(([at, f]) => [at, f.from, f.to]), [[4, 1, 4], [7, 6, 7]])
 })
 
-test('R6: while running, the open engine turn has no rows and runs; finished ones keep theirs', () => {
+test('R6: while running, the open engine turn has no answer row and runs; finished ones keep theirs', () => {
   const entries = [user('q'), tool('Bash'), text('A1'), result({ duration_ms: 900 }), tool('Read'), text('partial')]
   const rows = [...turnFooters(entries, true)].map(([at, f]) => [at, f.side])
-  assert.deepEqual(rows, [[3, 'answer']], 'the question row hides while its turn runs, as before')
+  assert.deepEqual(rows, [[0, 'question'], [3, 'answer']], 'the question row stays while its turn runs; the open engine turn has no answer row')
   assert.deepEqual(turnActivity(entries, true).blocks.map((b) => [b.members, b.running, b.durationMs]), [
     [[1], false, 900],
     [[4, 5], true, null],
