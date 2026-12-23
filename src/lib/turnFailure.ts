@@ -65,7 +65,7 @@ const HINTS: Readonly<Partial<Record<TurnFailureKind, string>>> = {
   unknown: 'streamLog.failure.hint.retry',
 }
 
-// The stderr line carries err.stack ("Error: …"), the sidecar's error text err.message (no "Error: ").
+// Older run logs hold err.stack ("Error: …" + frames); the sidecar now sends err.message (no "Error: ", no frames).
 const SDK_ERROR_RESULT = /^(?:Error: )?Claude Code returned an error result: ([\s\S]*)$/
 const STACK_FRAME = /^\s+at\s/
 
