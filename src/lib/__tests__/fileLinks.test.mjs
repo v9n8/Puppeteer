@@ -122,7 +122,7 @@ test('findPlainPaths: the forms a sentence names a file in', () => {
 test('findPlainPaths: what must not read as a path', () => {
   for (const text of [
     'array.map(fn)', 'version 1.2.3', 'e.g. this', 'https://example.com/a/b.ts', 'http://x.io/README.md',
-    'www.example.com', 'foo.tsz', 'foo.ts-bar', '~/notes/a.md', 'just words',
+    'www.example.com', 'foo.tsz', 'foo.ts-bar', '~/notes/a.md', 'just words', 'https://x.io/tasks/#1/a.md',
   ]) {
     assert.deepEqual(found(text), [], text)
   }
@@ -162,6 +162,30 @@ test('findPlainPaths: Windows forms that must not link', () => {
     'C:\\Program Files\\a.ts', 'xC:\\a.ts',
   ]) {
     assert.deepEqual(found(text), [], text)
+  }
+})
+
+test('findPlainPaths: a `#` in a folder name is part of the path', () => {
+  const abs = '/Users/WorkSpace/repos/Personal/Puppeteer/tasks/#UX-182/brief.md'
+  const hits = findPlainPaths(abs)
+  assert.equal(hits.length, 1)
+  assert.deepEqual([hits[0].start, hits[0].text, hits[0].path, hits[0].line], [0, abs, abs, null])
+  for (const text of [
+    'tasks/#UX-182/brief.md', 'a#b/x.md', './tasks/#UX-182/x.md', '../tasks/#UX-182/x.md',
+    'C:\\tasks\\#UX-182\\x.md', 'C:/tasks/#UX-182/x.md',
+  ]) {
+    assert.deepEqual(found(text), [[text, text, null]], text)
+    assert.equal(findPlainPaths(text)[0].start, 0, text)
+  }
+  assert.deepEqual(found('xem tasks/#UX-182/prompt.md.'), [['tasks/#UX-182/prompt.md', 'tasks/#UX-182/prompt.md', null]])
+  for (const text of ['tasks/#UX-182/a.ts:12', 'tasks/#UX-182/a.ts#L12']) {
+    assert.deepEqual(found(text), [[text, 'tasks/#UX-182/a.ts', 12]], text)
+  }
+})
+
+test('findPlainPaths: a line reference on the file name still reads as a line', () => {
+  for (const text of ['src/a.ts#L12', 'src/a.ts#L12-L20', 'src/a.ts:12']) {
+    assert.deepEqual(found(text), [[text, 'src/a.ts', 12]], text)
   }
 })
 

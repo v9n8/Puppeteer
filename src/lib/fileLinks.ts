@@ -136,10 +136,13 @@ const PATH_EXTENSIONS = new Set([
 // Windows drive lead (`C:\` or `C:/`) with `dir\` or `dir/` segments, or an
 // optional `/`, `./` or `../` lead with `dir/` segments (a leading dot allowed:
 // `.github/`); then a file name with an extension and an optional line reference
-// (`:12`, `:12:5`, `:12-20`, `#L12`, `#L12-L20`). The directory repeats are capped
-// at 32: unbounded, every start position rescanned a long `a/a/a/…` run (quadratic).
+// (`:12`, `:12:5`, `:12-20`, `#L12`, `#L12-L20`). A folder name may hold a `#`
+// anywhere (artifacts live in `tasks/#<ID>/`; markdown links keep it too, RT-14);
+// the file name may not, so `a.ts#L12` stays a line reference. The directory
+// repeats are capped at 32: unbounded, every start position rescanned a long
+// `a/a/a/…` run (quadratic).
 const PLAIN_PATH_RE =
-  /([a-z][a-z0-9+.-]*:\/\/[^\s<>"'`]+)|((?:[a-z]:[\\/](?:\.?[\w@+-][\w.@+-]*[\\/]){0,32}|(?:\/|(?:\.{1,2}\/)+)?(?:\.?[\w@+-][\w.@+-]*\/){0,32})\.?[\w@+-][\w.@+-]*\.([a-z0-9]+)(?::\d+(?::\d+)?(?:-\d+)?|#L\d+(?:-L?\d+)?)?)/gi
+  /([a-z][a-z0-9+.-]*:\/\/[^\s<>"'`]+)|((?:[a-z]:[\\/](?:\.?[\w#@+-][\w.#@+-]*[\\/]){0,32}|(?:\/|(?:\.{1,2}\/)+)?(?:\.?[\w#@+-][\w.#@+-]*\/){0,32})\.?[\w@+-][\w.@+-]*\.([a-z0-9]+)(?::\d+(?::\d+)?(?:-\d+)?|#L\d+(?:-L?\d+)?)?)/gi
 
 // Longest whitespace-separated token still scanned for a path.
 const MAX_PATH_TOKEN = 4096
