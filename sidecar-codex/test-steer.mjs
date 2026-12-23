@@ -90,7 +90,7 @@ const e = await runSidecar('notice', [prompt, { type: 'steer', id: 'steer-2', te
 const noticeSteer = e.rpc.find((r) => r.method === 'turn/steer')
 const noticeOk = e.methods.join(',') === 'thread/start,turn/start,turn/steer' &&
   noticeSteer.params.input[0].text === '/compact' &&
-  e.warnings.length === 1 && /Run options: \/model was not sent to the model/.test(e.warnings[0]) &&
+  e.warnings.length === 1 && /model picker: \/model was not sent to the model/.test(e.warnings[0]) &&
   refusedOnce(e, 'steer-2') && e.steeredAcks.map((m) => m.id).join(',') === 'steer-3'
 
 const pass = !!(steeredOk && noTurnOk && refusedOk && noIdOk && noticeOk)

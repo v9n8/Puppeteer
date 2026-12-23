@@ -558,7 +558,7 @@
     }
   },
   "model": {
-    "description": "Which models may be used, per connected engine. A model that is not available is left out of the model pickers of New sessions, Translation and Run options.",
+    "description": "Which models may be used, per connected engine. A model that is not available is left out of the model pickers of New sessions, Translation and the Session composer.",
     "loadError": "Could not load the model list.",
     "retry": "Retry",
     "account": "account {name}",

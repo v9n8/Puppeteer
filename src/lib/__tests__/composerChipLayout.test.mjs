@@ -1,4 +1,4 @@
-// Unit tests for lib/composerChipLayout.ts (when Effort / Response style fold into Run options).
+// Unit tests for lib/composerChipLayout.ts (when the composer toolbar's chips drop their labels).
 // Run: node --test src/lib/__tests__/composerChipLayout.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

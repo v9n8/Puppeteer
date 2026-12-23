@@ -72,7 +72,6 @@ export function createRunSession(): RunSession {
   const historyList = useRunHistoryList(core, conductor, guardedLog)
   // The raw loadRunLog: a new session already asked before it was created.
   const composer = useRunComposer(core, conductor, { ...log, forkRun: guardedLog.forkRun }, header)
-  late.closeRunSettingsMenu = composer.closeRunSettingsMenu
   late.dismissSelection = composer.selectionSurface.dismiss
   late.carryPicks = composer.carryPicks
   // A call that will only refuse (busy, no usable fetch input) keeps the Session
@@ -117,7 +116,7 @@ function useRunViewLifecycle(s: RunSession) {
     route, projectStore, runsStore, conductorStore, ghStore, glStore, awsStore, azureStore,
     claudeStore, codexStore, appSettings, modelCatalog, toast, projectId, activeRunId,
     currentRunId, loadMarkdown, scrollMemory, onTurnNavKey, onWindowPointerUp, openRouteSearchHit,
-    loadRunLog, refreshViewedRun, loadProjectServers, repos, onRunSettingsPointerDown, onAccountMenuPointerDown, handleNewSession,
+    loadRunLog, refreshViewedRun, loadProjectServers, repos, handleNewSession,
     isDraggingFile, addDroppedPaths, composerVisible, autoResizeComposer, ensureProjectFiles,
     setupMentionBridge, clearActiveRunState, currentStatus, router,
   } = s
@@ -125,8 +124,6 @@ function useRunViewLifecycle(s: RunSession) {
   onMounted(async () => {
     loadMarkdown()
     nextTick(autoResizeComposer)
-    document.addEventListener('mousedown', onRunSettingsPointerDown)
-    document.addEventListener('mousedown', onAccountMenuPointerDown)
     // File → New Session (⌘N) follows the same defaults as the rail.
     unbindNewSessionMenu = registerMenuAction('file.newSession', () => {
       void handleNewSession()
@@ -269,8 +266,6 @@ function useRunViewLifecycle(s: RunSession) {
     unbindNewSessionMenu = null
     conductorStore.stopPolling()
     window.removeEventListener('focus', onAppFocus)
-    document.removeEventListener('mousedown', onRunSettingsPointerDown)
-    document.removeEventListener('mousedown', onAccountMenuPointerDown)
     window.removeEventListener('pointerup', onWindowPointerUp)
     window.removeEventListener('keydown', onTurnNavKey)
     sessionsChangedUnlisten?.()

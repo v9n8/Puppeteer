@@ -9,14 +9,15 @@ const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
 const json = (p) => JSON.parse(read(p))
 
 test('UR-55: the account menu lists names only — no usage figures, email, "Default" row or Manage accounts', () => {
-  const chips = read('../../components/sessions/RunComposerChips.vue')
-  assert.match(chips, /w-\[240px\][^"]*p-1/)
-  assert.match(chips, /<DropdownLabel class="px-2 pb-1 pt-1">/)
-  assert.match(chips, /flex h-8 w-full items-center gap-2 rounded px-2 text-left/)
-  assert.match(chips, /<Star class="h-3 w-3 fill-primary text-primary"/)
-  assert.match(chips, /t\('run\.accountMenu\.expiredShort'\)/)
-  assert.match(chips, /accountMenuRows\(/)
-  assert.doesNotMatch(chips, /accountUsage|followsProject|run\.accountMenu\.manage|a\.detail/)
+  // The model picker's account menu (its footer's Account button) holds the rows now.
+  const menu = read('../../components/sessions/modelPicker/ModelPickerAccount.vue')
+  assert.match(menu, /w-\[300px\][^"]*p-1/)
+  assert.match(menu, /<div class="px-2 pb-1 pt-1">\s*<DropdownLabel>/)
+  assert.match(menu, /flex h-8 w-full items-center gap-2 rounded px-2 text-left/)
+  assert.match(menu, /<Star class="h-3 w-3 fill-primary text-primary"/)
+  assert.match(menu, /t\('run\.accountMenu\.expiredShort'\)/)
+  assert.doesNotMatch(menu, /accountUsage|followsProject|run\.accountMenu\.manage|a\.detail/)
+  assert.match(read('../../components/sessions/useComposerModelPicker.ts'), /accountMenuRows\(/)
   const composer = read('../../components/sessions/useRunComposer.ts')
   assert.doesNotMatch(composer, /defaultClaudeAccountLabel|claudeAccountDefaultWith/)
   assert.doesNotMatch(read('../../components/sessions/useComposerChips.ts'), /accountUsage/)
@@ -29,9 +30,9 @@ test('UR-55: the account menu lists names only — no usage figures, email, "Def
 })
 
 test('UR-65: the account menu puts ★ before the account name, as AppSelect does', () => {
-  const chips = read('../../components/sessions/RunComposerChips.vue')
-  const star = chips.indexOf('<Star class="h-3 w-3 fill-primary text-primary"')
-  const label = chips.indexOf('{{ a.label }}')
+  const menu = read('../../components/sessions/modelPicker/ModelPickerAccount.vue')
+  const star = menu.indexOf('<Star class="h-3 w-3 fill-primary text-primary"')
+  const label = menu.indexOf('{{ a.label }}')
   assert.ok(star > 0 && label > 0 && star < label, 'Star should come before the label')
 })
 

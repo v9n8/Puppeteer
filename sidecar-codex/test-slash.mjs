@@ -268,8 +268,8 @@ await check('U slashCall and shownItem', async () => {
   assert.deepEqual(slashCall('  /compact  ', 't', {}), { name: 'compact', method: 'thread/compact/start', params: { threadId: 't' } })
   for (const text of ['/compactor', '/review-pr', '/usr/bin/x', 'please /compact', '/Compact', '', null]) assert.equal(slashCall(text, 't', {}), null, String(text))
   assert.ok(slashCall('/init', 't', {}).notice)
-  // Model and effort are Puppeteer's Run options, sent with every turn/start.
-  const runOptions = (name) => ({ notice: `⚠ Change the ${name} in Puppeteer's Run options: /${name} was not sent to the model.` })
+  // Model and effort are set in Puppeteer's model picker, sent with every turn/start.
+  const runOptions = (name) => ({ notice: `⚠ Change the ${name} in Puppeteer's model picker: /${name} was not sent to the model.` })
   assert.deepEqual(slashCall('/model', 't', {}), runOptions('model'))
   assert.deepEqual(slashCall('/model gpt-x', 't', {}), runOptions('model'))
   assert.deepEqual(slashCall('/effort high', 't', {}), runOptions('effort'))

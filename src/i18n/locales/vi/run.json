@@ -35,7 +35,7 @@
   "codexSlashUnsupported": "Codex không có command /{cmd}, nên chưa gửi gì.",
   "slashRunSettings": "Đổi {cmd} ở đây để Puppeteer và agent dùng cùng một {cmd}.",
   "slashNoEffort": "Model này không có mức effort để chọn.",
-  "slashRunSettingsTip": "Mở Tùy chọn run của Puppeteer",
+  "slashRunSettingsTip": "Mở bộ chọn Model của Puppeteer",
   "noLogFileYet": "Session này chưa có file log",
   "logPathCopied": "Đã sao chép đường dẫn log",
   "runRenamed": "Đã đổi tên run",
@@ -196,8 +196,6 @@
     "cannotRewind": "Không sửa và gửi lại được: hội thoại không quay về tin nhắn này được. {reason} Chưa gửi gì."
   },
   "resizeComposer": "Kéo để đổi chiều cao ô soạn thảo · bấm đúp để về theo nội dung",
-  "runSettingsTitle": "Tùy chọn run — đang dùng {engine}",
-  "runSettingsMenu": "Tùy chọn run",
   "globalClaudeAccount": "Global ~/.claude",
   "globalCodexAccount": "Global ~/.codex",
   "missingClaudeAccount": "Tài khoản Claude đã bị xóa",
@@ -218,15 +216,14 @@
     "modelUnavailable": "Tài khoản này không dùng được Model {model} trong Project này.",
     "noModel": "Chưa dùng được khi chưa chọn Model.",
     "modelsUnknown": "Chưa biết các Model của tài khoản này.",
-    "chipTitle": "Tài khoản: {account} — bấm để đổi tài khoản",
     "fiveHour": "5h",
     "week": "Tuần"
   },
   "quotaNotice": {
     "title": "{account} sắp hết gói",
     "used": "{account} đã dùng {percent}% cửa sổ {window}.",
-    "alternative": "{other} còn dùng được ({percent}%) — đổi ở chip tài khoản ({account}) trên hàng nút của ô soạn.",
-    "alternativeNoFigure": "{other} còn dùng được — đổi ở chip tài khoản ({account}) trên hàng nút của ô soạn."
+    "alternative": "{other} còn dùng được ({percent}%) — đổi ở nút Tài khoản ({account}) trong bộ chọn Model của ô soạn.",
+    "alternativeNoFigure": "{other} còn dùng được — đổi ở nút Tài khoản ({account}) trong bộ chọn Model của ô soạn."
   },
   "chipMode": "Chế độ quyền",
   "chipModeShort": {
@@ -238,17 +235,14 @@
     "dontAsk": "Không hỏi"
   },
   "chipEffort": "Effort",
-  "chipEffortEngine": "Mặc định",
   "chipStyle": "Phong cách trả lời",
   "chipStyleProject": "Project này",
   "styleCreateForProject": "+ Phong cách cho Project này",
   "chipTitle": "{name}: {value}",
   "chipTitleDefault": "{name}: {value} (mặc định)",
-  "modelSetting": "Model",
-  "modelTitle": "Model cho run này (để trống = mặc định theo engine/cài đặt)",
   "modelNextMessageHint": "Áp dụng cho tin nhắn kế tiếp. Steer chỉ dùng được khi Model và Effort giống lượt đang chạy.",
-  "switchEngineAction": "Chuyển sang {engine}…",
   "mcpSetting": "MCP",
+  "mcpButton": "MCP server của Session này",
   "mcpEmpty": "Chưa có MCP server nào. Thêm ở màn MCP.",
   "mcpReset": "Đặt lại",
   "mcpResetTitle": "Dùng lại danh sách MCP server của Project",
@@ -517,10 +511,6 @@
     "newBody": "Hội thoại mới, không mang Context của Session này.",
     "continueTitle": "Tiếp tục Session hiện tại",
     "continueBody": "{from} tóm tắt Context rồi {to} làm tiếp trong Session này."
-  },
-  "runOptions": {
-    "effort": "Effort",
-    "style": "Phong cách"
   },
   "errors": {
     "modelDisabled": "Model {model} đang tắt ở Cài đặt › Model. Bật lại hoặc chọn model khác.",

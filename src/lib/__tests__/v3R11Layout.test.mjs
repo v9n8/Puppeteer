@@ -27,6 +27,7 @@ test('V3-28 AC-8/10: translate popover picks the language in one select, close b
 test('V3-34 AC-14: the composer toolbar row does not wrap', () => {
   const vue = read('components/sessions/RunComposer.vue')
   assert.doesNotMatch(vue, /flex flex-wrap items-center gap-1\.5 px-1\.5 pb-1\.5/)
+  assert.match(vue, /<ComposerModelPicker/)
   assert.match(vue, /<RunComposerChips/)
 })
 

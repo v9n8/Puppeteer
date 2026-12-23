@@ -366,7 +366,7 @@ test('UR-22: AppSelect stars isDefault rows; the project page and composer chips
   const chips = read('../../components/sessions/useComposerChips.ts')
   assert.equal((chips.match(/markDefault(<\w+>)?\(/g) ?? []).length, 3)
   // The session menu shows the concrete selection and stars what runs without a pick.
-  assert.match(read('../../components/sessions/RunComposer.vue'), /:model-value="selectedPick"/)
+  assert.match(read('../../components/sessions/useSessionModelPicker.ts'), /pickerModelRows\(modelOptions\.value\)/)
   const lists = { claude: ['c-default', 'c-other'], codex: ['x-default', 'x-picked'] }
   const catalog = {
     defaultModel: (engine) => lists[engine][0],

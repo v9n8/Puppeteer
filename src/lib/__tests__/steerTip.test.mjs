@@ -52,13 +52,15 @@ test('a held Steer says why in its tip, stays focusable and does not steer on cl
   assert.doesNotMatch(block, /\s:disabled=/)
 })
 
-test('the Model select opens during a busy turn, with a hint, and stays locked once the turn is over', () => {
-  const src = read('../../components/sessions/RunComposer.vue')
-  const i = src.indexOf(':model-value="selectedPick"')
-  const select = src.slice(i, src.indexOf('</AppSelect>', i))
-  assert.match(select, /:disabled="currentStatus === 'running' && !turnBusy"/)
-  const after = src.slice(src.indexOf('</AppSelect>', i), src.indexOf('data-selection-hint', i))
-  assert.match(after, /<p v-if="turnBusy"[^>]*>\{\{ t\('run\.modelNextMessageHint'\) \}\}<\/p>/)
+test('the model list opens during a busy turn, with a hint, and stays locked once the turn is over', () => {
+  const host = read('../../components/sessions/useComposerModelPicker.ts')
+  assert.match(host, /modelsDisabled: currentStatus\.value === 'running' && !turnBusy\.value,/)
+  assert.match(host, /nextMessageHint: turnBusy\.value,/)
+  const list = read('../../components/sessions/modelPicker/ModelPickerList.vue')
+  assert.match(list, /:disabled="disabled"/)
+  const hint = list.indexOf('data-model-next-hint')
+  assert.ok(hint > 0 && hint < list.indexOf('data-selection-hint'))
+  assert.match(list, /<p v-if="nextMessageHint"[^>]*>\{\{ t\('run\.modelNextMessageHint'\) \}\}<\/p>/)
 })
 
 test('a queued chip shows its picks, and a held Send now says it waits for the turn end', () => {

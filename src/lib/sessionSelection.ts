@@ -4,6 +4,7 @@ import type { AccountKind } from './engineAccounts'
 import type { CombinedOption, SelectOption } from './engineOptions'
 import { markDefault } from './defaultMark.ts'
 import type { SourceStatus } from './modelCatalog'
+import type { PickerModelRow } from './modelPicker'
 import type { RunRecord } from '@/stores/runs'
 
 export interface SessionPick {
@@ -114,6 +115,26 @@ export function sessionModelGroups(
     out.push(...markDefault(options.map((o) => ({ ...o, value: pickValue(kind, o.value), engine: kind })), fallback ? pickValue(kind, fallback) : ''))
   }
   return out
+}
+
+/** The session menu as the model picker's rows: no group headers, the bare model ID beside its engine. */
+export function pickerModelRows(options: readonly (CombinedOption & { isDefault?: boolean })[]): PickerModelRow[] {
+  const rows: PickerModelRow[] = []
+  for (const o of options) {
+    const pick = o.header ? null : parsePick(o.value)
+    if (pick) rows.push({ engine: pick.engine, id: pick.model, description: o.description, isDefault: !!o.isDefault })
+  }
+  return rows
+}
+
+/**
+ * The engines on the picker's rail: each one this session's account for it has
+ * eligible models for. Unlike the menu, a started session keeps the other
+ * engine: the picker shows it disabled, with the reason.
+ */
+export function sessionPickerEngines(run: SessionRow, accounts: Record<AccountKind, string | null>, catalog: SessionCatalog): AccountKind[] {
+  const engines: AccountKind[] = ['claude', 'codex']
+  return engines.filter((kind) => catalog.offered(kind, null, run.project_id, accountFor(run, accounts, kind)).length > 0)
 }
 
 /** Whether account `accountId` of the session's engine can run its exact model (its current account always can). */

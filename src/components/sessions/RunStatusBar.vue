@@ -18,7 +18,7 @@ const {
   currentRun, effectiveEngine, effectiveProjectClaudeAccountId, effectiveProjectCodexAccountId,
 } = useRunSession()
 
-// The usage block leads with the account the account chip shows (DS-1).
+// The usage block leads with the account the model picker's Account menu shows (DS-1).
 const usageCurrentKey = computed(() =>
   currentUsageKey(currentRun.value, {
     engine: effectiveEngine.value,

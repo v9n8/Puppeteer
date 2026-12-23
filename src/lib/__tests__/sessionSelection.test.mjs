@@ -1,7 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { launchSelection, parsePick, pickValue, sameSelection, sessionModelGroups, sessionSelection } from '../sessionSelection.ts'
+import {
+  launchSelection, parsePick, pickerModelRows, pickValue, sameSelection, sessionModelGroups, sessionPickerEngines, sessionSelection,
+} from '../sessionSelection.ts'
 
 const large = 'claude-opus-5-5[1m]'
 const small = 'claude-opus-5-5'
@@ -105,4 +107,34 @@ test('same display name under two engines stays two distinct choices', () => {
   const menu = sessionModelGroups(sessionSelection(draft, {}, 'claude', accounts, twin), draft, accounts, twin, labels)
   assert.deepEqual(selectable(menu), ['claude:shared', 'codex:shared'])
   assert.deepEqual(parsePick(menu.at(-1).value), { engine: 'codex', model: 'shared' })
+})
+
+// ── The composer's model picker ──────────────────────────────────────────────
+test('picker rows: the session menu without its headers, the pick split into engine and bare ID', () => {
+  const choice = sessionSelection(draft, {}, 'claude', accounts, both)
+  const menu = sessionModelGroups(choice, draft, accounts, both, labels)
+  assert.deepEqual(pickerModelRows(menu), [
+    { engine: 'claude', id: large, description: undefined, isDefault: true },
+    { engine: 'claude', id: small, description: undefined, isDefault: false },
+    { engine: 'codex', id: sol, description: undefined, isDefault: true },
+  ])
+  // The catalog's description goes through as is; the ID keeps its own colons.
+  assert.deepEqual(pickerModelRows([
+    { value: '__group:claude', label: 'Claude', header: true },
+    { value: 'claude:us.anthropic.claude-x-v1:0', label: 'x', description: 'Opus 5.5 (1M)' },
+    { value: 'no-engine', label: 'broken' },
+  ]), [{ engine: 'claude', id: 'us.anthropic.claude-x-v1:0', description: 'Opus 5.5 (1M)', isDefault: false }])
+  assert.deepEqual(pickerModelRows([]), [])
+})
+
+test('picker rail: every engine with an eligible model, started or not', () => {
+  assert.deepEqual(sessionPickerEngines(draft, accounts, both), ['claude', 'codex'])
+  // A started session still lists the other engine: the picker shows it disabled.
+  assert.deepEqual(sessionPickerEngines({ ...draft, engine: 'claude', started_at: 't' }, accounts, both), ['claude', 'codex'])
+  assert.deepEqual(sessionPickerEngines(draft, accounts, menuCatalog({ 'claude:project-claude': [large] })), ['claude'])
+  assert.deepEqual(sessionPickerEngines(draft, accounts, menuCatalog({})), [])
+  // The run's own account wins over the default one.
+  const own = menuCatalog({ 'claude:project-claude': [large], 'codex:mine': [sol] })
+  assert.deepEqual(sessionPickerEngines(draft, accounts, own), ['claude'])
+  assert.deepEqual(sessionPickerEngines({ ...draft, codex_account_id: 'mine' }, accounts, own), ['claude', 'codex'])
 })

@@ -863,65 +863,17 @@
     ]
    }
   },
-  "src/components/sessions/RunComposer.vue": {
-   "font-normal": {
-    "count": 1,
-    "lines": [
-     492
-    ]
-   },
-   "rounded-sm": {
-    "count": 1,
-    "lines": [
-     492
-    ]
-   }
-  },
   "src/components/sessions/RunComposerChips.vue": {
    "[&>button]:pl-2": {
-    "count": 3,
+    "count": 1,
     "lines": [
-     145,
-     165,
-     181
+     21
     ]
    },
    "[&>button]:rounded-sm": {
-    "count": 3,
-    "lines": [
-     145,
-     165,
-     181
-    ]
-   },
-   "font-normal": {
     "count": 1,
     "lines": [
-     64
-    ]
-   },
-   "pb-1": {
-    "count": 1,
-    "lines": [
-     92
-    ]
-   },
-   "pt-1": {
-    "count": 1,
-    "lines": [
-     92
-    ]
-   },
-   "px-2": {
-    "count": 1,
-    "lines": [
-     92
-    ]
-   },
-   "rounded-sm": {
-    "count": 1,
-    "lines": [
-     64
+     21
     ]
    }
   },

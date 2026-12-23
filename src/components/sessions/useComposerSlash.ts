@@ -50,8 +50,8 @@ export interface ComposerSlashDeps {
   composerEl: Ref<HTMLTextAreaElement | null>
   followUpInput: Ref<string>
   historyEntries: Ref<StreamEntry[]>
-  /** Open Run options for a picked `model` or `effort` (useRunSettingsSlash). */
-  openForSlash: (cmd: OwnedSlash) => void
+  /** Open the model picker for a picked `model` or `effort` (useRunSettingsSlash); false: not yet (loading). */
+  openForSlash: (cmd: OwnedSlash) => boolean
   editingMessage: ComputedRef<unknown>
 }
 
@@ -152,12 +152,12 @@ export function useComposerSlash(core: RunSessionCore, deps: ComposerSlashDeps) 
     const editing = !!editingMessage.value
     if (byKey && !editing && typedOwnedSlashWins(text, cmd)) return false
     const next = pickSlashCommand(text, caret, slashQuery.value, cmd)
-    // `model` and `effort` open Run options (useRunSettingsSlash): the typed
-    // `/mo` goes, the text after the caret stays; focus goes to the menu.
+    // `model` and `effort` open the model picker (useRunSettingsSlash): the typed
+    // `/mo` goes, the text after the caret stays; focus goes to the picker. While
+    // the session loads the picker cannot open, and the typed `/mo` stays.
     const owned = editing ? null : puppeteerOwnedSlash(`/${cmd}`)
     if (owned) {
-      if (next) followUpInput.value = text.slice(caret).trimStart()
-      openForSlash(owned)
+      if (openForSlash(owned) && next) followUpInput.value = text.slice(caret).trimStart()
       return true
     }
     if (!next) return true

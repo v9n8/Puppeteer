@@ -558,7 +558,7 @@
     }
   },
   "model": {
-    "description": "Model nào được phép dùng, theo từng engine đã kết nối. Model không khả dụng không hiện trong chỗ chọn model ở Session mới, Dịch và Tùy chọn run.",
+    "description": "Model nào được phép dùng, theo từng engine đã kết nối. Model không khả dụng không hiện trong chỗ chọn model ở Session mới, Dịch và ô soạn của Session.",
     "loadError": "Không tải được danh sách model.",
     "retry": "Thử lại",
     "account": "tài khoản {name}",

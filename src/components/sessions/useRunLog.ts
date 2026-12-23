@@ -34,7 +34,6 @@ import { anchoredScrollTop, captureAnchor, type ScrollAnchor } from '@/lib/scrol
 /** Composer members the log reads before the composer exists. createRunSession
  * fills them in right after; they are only called once setup has finished. */
 export interface RunLogLate {
-  closeRunSettingsMenu: () => void
   dismissSelection: () => void
   /** A launch on another run takes this run's effort / style picks along. */
   carryPicks: (fromRunId: string, toRunId: string) => void
@@ -1147,7 +1146,6 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
     stickToBottom.value = !memo
     if (!memo) scrollOutputToBottom()
     scrollActiveSessionIntoView()
-    late.closeRunSettingsMenu()
     late.dismissSelection()
     // Keep the URL in sync with the selected run. Selecting a run from the History
     // list sets `currentRunId` locally but the route would otherwise stay at

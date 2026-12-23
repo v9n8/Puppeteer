@@ -149,7 +149,7 @@ test('the Send now tooltip says it steers a running turn, in en and vi', () => {
 })
 
 // A chip edited to a command the composer refuses keeps its text: /model and
-// /effort open Run options, a command Codex lacks gets the composer's notice.
+// /effort open the model picker, a command Codex lacks gets the composer's notice.
 test('a queued message edited to /model, /effort or a command Codex lacks keeps its old text', async () => {
   const edit = async (text, engine) => {
     const r = await setup({ engine })

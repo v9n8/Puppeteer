@@ -113,7 +113,7 @@ export function permissionTone(mode: string): PermissionTone {
 /**
  * Where the teleported popover sits: above its button, left edges aligned
  * (`left`) or right edges aligned (`right`, for a button at a panel's right
- * edge), clamped to the window like the Run options panel.
+ * edge), clamped to the window like the MCP popover.
  */
 export function placeModelPicker(
   anchor: { left: number; right: number; top: number },

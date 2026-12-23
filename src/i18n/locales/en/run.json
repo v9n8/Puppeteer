@@ -35,7 +35,7 @@
   "codexSlashUnsupported": "Codex has no /{cmd} command, so nothing was sent.",
   "slashRunSettings": "Change the {cmd} here, so Puppeteer and the agent use the same one.",
   "slashNoEffort": "This model has no effort setting.",
-  "slashRunSettingsTip": "Opens Puppeteer's Run options",
+  "slashRunSettingsTip": "Opens Puppeteer's model picker",
   "noLogFileYet": "No log file for this session yet",
   "logPathCopied": "Log path copied",
   "runRenamed": "Run renamed",
@@ -196,8 +196,6 @@
     "cannotRewind": "Cannot edit and resend: the conversation cannot go back to this message. {reason} Nothing was sent."
   },
   "resizeComposer": "Drag to resize the composer · double-click to fit its text again",
-  "runSettingsTitle": "Run options — using {engine}",
-  "runSettingsMenu": "Run options",
   "globalClaudeAccount": "Global ~/.claude",
   "globalCodexAccount": "Global ~/.codex",
   "missingClaudeAccount": "Deleted Claude account",
@@ -218,15 +216,14 @@
     "modelUnavailable": "Model {model} is unavailable for this account in this project.",
     "noModel": "Unavailable until a model is selected.",
     "modelsUnknown": "This account's models are not known yet.",
-    "chipTitle": "Account: {account} — click to switch account",
     "fiveHour": "5h",
     "week": "Week"
   },
   "quotaNotice": {
     "title": "{account} is running out of plan",
     "used": "{account} has used {percent}% of its {window} window.",
-    "alternative": "{other} is still usable ({percent}%) — switch in the account chip ({account}) on the composer button row.",
-    "alternativeNoFigure": "{other} is still usable — switch in the account chip ({account}) on the composer button row."
+    "alternative": "{other} is still usable ({percent}%) — switch in the Account menu ({account}) of the composer's model picker.",
+    "alternativeNoFigure": "{other} is still usable — switch in the Account menu ({account}) of the composer's model picker."
   },
   "chipMode": "Permission mode",
   "chipModeShort": {
@@ -238,17 +235,14 @@
     "dontAsk": "Don't ask"
   },
   "chipEffort": "Effort",
-  "chipEffortEngine": "Default",
   "chipStyle": "Response style",
   "chipStyleProject": "This project",
   "styleCreateForProject": "+ Style for this project",
   "chipTitle": "{name}: {value}",
   "chipTitleDefault": "{name}: {value} (default)",
-  "modelSetting": "Model",
-  "modelTitle": "Model for this run (empty = engine/settings default)",
   "modelNextMessageHint": "Applies to your next message. Steer works only while the model and effort match the running turn.",
-  "switchEngineAction": "Switch to {engine}…",
   "mcpSetting": "MCP",
+  "mcpButton": "MCP servers of this Session",
   "mcpEmpty": "No MCP servers yet. Add them on the MCP screen.",
   "mcpReset": "Reset",
   "mcpResetTitle": "Follow the Project's MCP servers again",
@@ -517,10 +511,6 @@
     "newBody": "A fresh conversation, without this Session's context.",
     "continueTitle": "Continue this Session",
     "continueBody": "{from} summarizes the Context, then {to} carries on in this Session."
-  },
-  "runOptions": {
-    "effort": "Effort",
-    "style": "Response style"
   },
   "errors": {
     "modelDisabled": "Model {model} is turned off in Settings › Model. Turn it on or pick another model.",

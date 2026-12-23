@@ -5,10 +5,9 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  Play, Square, FileText, Send, FolderClosed, Sparkles, ChevronDown, X,
-  Paperclip, Clock, Pencil, Gauge, MessageSquareText, BookOpen, Server, Globe, Puzzle, GitPullRequest, AlertTriangle,
+  Play, Square, FileText, Send, FolderClosed, X,
+  Paperclip, Clock, Pencil, MessageSquareText, BookOpen, Server, Globe, Puzzle, GitPullRequest, AlertTriangle,
 } from 'lucide-vue-next'
-import AppSelect from '@/components/AppSelect.vue'
 import CapturePicker from '@/components/CapturePicker.vue'
 import TodoChecklistPicker from '@/components/TodoChecklistPicker.vue'
 import RunAttentionBanner from '@/components/RunAttentionBanner.vue'
@@ -19,15 +18,14 @@ import ComposerQuoteBlock from './ComposerQuoteBlock.vue'
 import ComposerMentionOverlay from './ComposerMentionOverlay.vue'
 import ComposerRefList from './ComposerRefList.vue'
 import { COMPOSER_TEXT } from './composerTextStyle'
+import ComposerModelPicker from './modelPicker/ComposerModelPicker.vue'
 import RunComposerChips from './RunComposerChips.vue'
+import RunComposerMcp from './RunComposerMcp.vue'
 import LimitResumeChip from './LimitResumeChip.vue'
 import CacheExpiryChip from './CacheExpiryChip.vue'
 import { useRunSession } from './useRunSession'
-import { useRunSettingsPanel } from './useRunSettingsPanel'
-import { watchRunSettingsSlash } from './useRunSettingsSlash'
-import RunMcpSection from './RunMcpSection.vue'
+import { useComposerModelPicker } from './useComposerModelPicker'
 import RunMcpBlockedNotice from './RunMcpBlockedNotice.vue'
-import EngineMark from './EngineMark.vue'
 import { enterUnlessIme, escUnlessIme } from '@/lib/imeKey'
 import { IS_MAC } from '@/lib/appMenu'
 import { formatAccelerator } from '@/lib/keymap'
@@ -36,10 +34,7 @@ import { SIDE_CHAT_SLASH, puppeteerOwnedSlash } from '@/lib/slashCommand'
 
 const { t } = useI18n()
 const {
-  features, projectId, session, currentStatus, currentRun, runSettingsOpen, runSettingsSlash,
-  runSettingsRoot, engineBadgeLabel, effectiveEngine, toggleRunSettingsMenu,
-  closeRunSettingsMenu, modelOptions, selectedPick, onModelSelect, selectionHint, otherEngine, engineNames,
-  offerEngineSwitch, composerModelLabel, followUpInput,
+  features, projectId, session, currentStatus, currentRun, followUpInput,
   sendingFollowUp, pendingImages, pendingFiles, isDraggingFile,
   removePendingFile, onPickFiles, onComposerPaste, removePendingImage, chatEligible,
   chatPlaceholder, chatSendLabel, primaryDisabled, handlePrimaryAction,
@@ -51,8 +46,8 @@ const {
   cancelQueuedEdit, currentRunId, draftQuotes, removeDraftQuote, setDraftQuoteNote,
   shownHasMessage, isViewingHistory, historyHasMore, historyHasMoreBelow, jumpToQuote, openFile,
   editingMessage, rewindingEdit, cancelEditResend, mentionRefs,
-  effortPick, effortValue, effortLevelsNow, effortOptions, pickStyle, styleValue, styleOptions,
 } = useRunSession()
+const { modelPicker, pickerProps, onSelectModel, onSelectEffort, onSelectAccount, onSelectMode, onPickerClosed } = useComposerModelPicker()
 
 // `#` PR mentions: the popup's state, the chips, and the rows the draft's references get.
 const { popup: mentionPopup, isPrRef, isForeignPr, refRows, openPrInbox } = mentionRefs
@@ -71,8 +66,9 @@ watch(slashIndex, async (i) => {
   slashListEl.value?.querySelector<HTMLElement>(`[data-slash-row="${i}"]`)?.scrollIntoView({ block: 'nearest' })
 })
 
-// Effort and Response style fold into Run options when the Session pane is
-// narrow (V3-34) or the full toolbar row does not fit (lib/composerChipLayout).
+// The model picker and the Response style chip drop their labels when the
+// Session pane is narrow (V3-34) or the full toolbar row does not fit
+// (lib/composerChipLayout).
 // The composer spans the pane, so its own width is the pane's, whatever the
 // sidebar or a split view takes. Before the first measurement assume the floor
 // is met, so the first layout is the full one and gets measured.
@@ -141,10 +137,6 @@ onBeforeUnmount(() => {
   paneObserver?.disconnect()
   cancelAnimationFrame(measureFrame)
 })
-const { panel: runSettingsPanel, pos: runSettingsPos } = useRunSettingsPanel(runSettingsRoot)
-const runSettingsTitle = computed(() =>
-  t('run.runSettingsTitle', { engine: [engineBadgeLabel.value, composerModelLabel.value].filter(Boolean).join(' · ') }),
-)
 const compactChips = computed(() => hideOptionalChips({
   paneWidth: paneWidth.value,
   rowWidth: rowWidth.value,
@@ -152,11 +144,7 @@ const compactChips = computed(() => hideOptionalChips({
   endNow: endNow.value,
   gap: rowGap.value,
 }))
-watchRunSettingsSlash(runSettingsSlash, {
-  open: runSettingsOpen, compact: compactChips, effortLevels: effortLevelsNow, panel: runSettingsPanel, root: composerRoot,
-  composer: composerEl,
-})
-// Claude lists model and effort: their row says a pick opens Run options (useRunSettingsSlash).
+// Claude lists model and effort: their row says a pick opens the model picker (useRunSettingsSlash).
 // `btw` asks in the Side chat (useSideChatSlash), on both engines.
 const paletteRows = computed(() => slashRows.value.map((row) => {
   if (puppeteerOwnedSlash(`/${row.name}`)) return { ...row, tip: t('run.slashRunSettingsTip') }
@@ -495,7 +483,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
         </div>
         <ComposerRefList :rows="draftRefRows" />
 
-        <!-- Footer toolbar: attachments/actions plus compact run settings menu -->
+        <!-- Footer toolbar: attachments, the model picker, style and MCP, then the actions -->
         <div ref="toolbarRow" class="flex items-center gap-1.5 border-t border-border px-2 py-1.5">
           <div
             ref="toolbarStart"
@@ -526,122 +514,18 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
               :disabled="sendingFollowUp"
               @apply="applyChecklist"
             />
-            <div
-              ref="runSettingsRoot"
-              class="relative inline-flex min-w-0"
-              @keydown.esc.stop="closeRunSettingsMenu"
-            >
-              <Button
-                variant="outline"
-                size="xs"
-                class="min-w-0 rounded-sm font-normal"
-                :class="compactChips ? 'gap-0.5 px-1.5' : 'gap-1.5 px-2'"
-                :title="runSettingsTitle"
-                :aria-label="runSettingsTitle"
-                aria-haspopup="dialog"
-                :aria-expanded="runSettingsOpen"
-                @click.stop="toggleRunSettingsMenu"
-              >
-                <EngineMark :engine="effectiveEngine" v-if="effectiveEngine" class="h-3.5 w-3.5 shrink-0" />
-                <span v-if="!compactChips" class="text-xs shrink-0">{{ engineBadgeLabel }}</span>
-                <span
-                  v-if="composerModelLabel && !compactChips"
-                  class="max-w-[9rem] truncate font-mono text-2xs text-muted-foreground"
-                  :title="composerModelLabel"
-                >· {{ composerModelLabel }}</span>
-                <ChevronDown
-                  class="h-3 w-3 shrink-0 text-muted-foreground transition-transform duration-200"
-                  :class="{ 'rotate-180': runSettingsOpen }"
-                />
-              </Button>
-              <Teleport to="body">
-                <transition
-                  enter-active-class="transition duration-150 ease-out"
-                  enter-from-class="opacity-0 translate-y-1"
-                  leave-active-class="transition duration-100 ease-in"
-                  leave-to-class="opacity-0 translate-y-1"
-                >
-                  <div
-                    v-if="runSettingsOpen"
-                    ref="runSettingsPanel"
-                    data-run-settings-panel
-                    role="dialog"
-                    class="fixed z-50 w-72 max-w-[calc(100vw-2rem)] max-h-[calc(100vh-1rem)] overflow-y-auto rounded-md border border-border bg-popover p-3 shadow-lg shadow-black/20"
-                    :style="{ left: `${runSettingsPos.left}px`, top: `${runSettingsPos.top}px` }"
-                    :aria-label="t('run.runSettingsMenu')"
-                    @keydown.esc.stop="closeRunSettingsMenu"
-                  >
-                    <div class="space-y-3">
-                      <div class="space-y-1.5">
-                        <div class="flex items-center gap-1.5 text-2xs font-medium uppercase text-muted-foreground">
-                          <Sparkles class="h-3 w-3 shrink-0" />
-                          <span>{{ t('run.modelSetting') }}</span>
-                        </div>
-                        <AppSelect
-                          data-run-settings-slash="model"
-                          :model-value="selectedPick"
-                          @update:model-value="onModelSelect"
-                          size="sm"
-                          :options="modelOptions"
-                          :disabled="currentStatus === 'running' && !turnBusy"
-                          class="w-full"
-                          :title="t('run.modelTitle')"
-                        >
-                          <template #leading>
-                            <Sparkles class="h-3 w-3 text-muted-foreground shrink-0" />
-                          </template>
-                        </AppSelect>
-                        <p v-if="turnBusy" class="text-2xs text-muted-foreground" data-model-next-hint>{{ t('run.modelNextMessageHint') }}</p>
-                        <p v-if="selectionHint" class="text-2xs text-warning" data-selection-hint>{{ selectionHint }}</p>
-                        <button
-                          v-if="otherEngine"
-                          type="button"
-                          class="text-2xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-                          @click="offerEngineSwitch"
-                        >
-                          {{ t('run.switchEngineAction', { engine: engineNames[otherEngine] }) }}
-                        </button>
-                      </div>
-                      <div v-if="compactChips && effortLevelsNow.length" class="space-y-1.5">
-                        <div class="flex items-center gap-1.5 text-2xs font-medium uppercase text-muted-foreground">
-                          <Gauge class="h-3 w-3 shrink-0" />
-                          <span>{{ t('run.runOptions.effort') }}</span>
-                        </div>
-                        <AppSelect
-                          data-run-settings-slash="effort"
-                          :model-value="effortValue"
-                          size="sm"
-                          :options="effortOptions"
-                          class="w-full"
-                          :aria-label="t('run.runOptions.effort')"
-                          @update:model-value="effortPick = $event"
-                        />
-                      </div>
-                      <div v-if="compactChips" class="space-y-1.5">
-                        <div class="flex items-center gap-1.5 text-2xs font-medium uppercase text-muted-foreground">
-                          <MessageSquareText class="h-3 w-3 shrink-0" />
-                          <span>{{ t('run.runOptions.style') }}</span>
-                        </div>
-                        <AppSelect
-                          :model-value="styleValue"
-                          size="sm"
-                          :options="styleOptions"
-                          class="w-full"
-                          :aria-label="t('run.runOptions.style')"
-                          @update:model-value="pickStyle"
-                        />
-                      </div>
-                      <RunMcpSection
-                        v-if="currentRunId"
-                        :run-id="currentRunId"
-                        :running="currentStatus === 'running'"
-                      />
-                    </div>
-                  </div>
-                </transition>
-              </Teleport>
-            </div>
+            <ComposerModelPicker
+              ref="modelPicker"
+              v-bind="pickerProps"
+              :compact="compactChips"
+              @select-model="onSelectModel"
+              @select-effort="onSelectEffort"
+              @select-account="onSelectAccount"
+              @select-mode="onSelectMode"
+              @closed="onPickerClosed"
+            />
             <RunComposerChips :compact="compactChips" />
+            <RunComposerMcp v-if="currentRunId" :run-id="currentRunId" :running="currentStatus === 'running'" />
             <LimitResumeChip v-if="currentRunId" :run-id="currentRunId" />
             <CacheExpiryChip />
           </div>

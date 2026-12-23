@@ -1,4 +1,4 @@
-// Unit tests for lib/runSettingsPlacement.ts (where the teleported Run options panel sits).
+// Unit tests for lib/runSettingsPlacement.ts (where the teleported MCP popover sits).
 // Run: node --test src/lib/__tests__/runSettingsPlacement.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -36,11 +36,11 @@ test('a panel larger than the window keeps its left and top edges visible', () =
 })
 
 test('the panel is teleported out of the composer and outside clicks recognise it', () => {
-  const composer = read('../../components/sessions/RunComposer.vue')
-  const teleport = composer.indexOf('<Teleport to="body">')
-  const marker = composer.indexOf('data-run-settings-panel')
+  const mcp = read('../../components/sessions/RunComposerMcp.vue')
+  const teleport = mcp.indexOf('<Teleport to="body">')
+  const marker = mcp.indexOf('data-run-settings-panel')
   assert.ok(teleport !== -1 && marker > teleport)
-  assert.match(composer.slice(marker, composer.indexOf('>', marker)), /role="dialog"/)
+  assert.match(mcp.slice(marker, mcp.indexOf('>', marker)), /role="dialog"/)
   const hook = read('../../components/sessions/useRunSettingsPanel.ts')
   assert.match(hook, /\[data-run-settings-panel\]/)
   assert.match(hook, /\[data-app-select-dropdown\]/)

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The MCP part of the run options popover (UX-27): the session's MCP servers,
+// The composer MCP button's popover (UX-27, RunComposerMcp): the session's MCP servers,
 // switched off for this session only. A session may only narrow: a server off
 // for the project or app-wide shows locked. Only what the user changes here is
 // stored, so a server they leave alone keeps following the project. The engines load MCP when their process starts,

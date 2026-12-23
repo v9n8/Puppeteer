@@ -1,6 +1,6 @@
-// Where the Run options panel sits once it is teleported out of the composer.
-// It keeps its old look (centred above the ⚙ button) and is clamped to the
-// window, so a button near a narrow column's edge no longer cuts it off.
+// Where the composer's MCP popover sits once it is teleported out of the
+// composer: centred above its button and clamped to the window, so a button
+// near a narrow column's edge does not cut it off.
 export const PANEL_GAP = 8
 export const EDGE_MARGIN = 8
 

@@ -1,10 +1,12 @@
-// The run-settings model menu of a session and which accounts can run its model,
-// built from the session's own selection (lib/sessionSelection): only engines
-// with eligible models of this session's account, only the recorded engine once
-// it started. Split out of useRunComposer.
+// The model picker's rows and rail for a session and which accounts can run its
+// model, built from the session's own selection (lib/sessionSelection): only
+// engines with eligible models of this session's account, only the recorded
+// engine pickable once it started. Split out of useRunComposer.
 import { computed } from 'vue'
 import type { AccountKind } from '@/lib/engineAccounts'
-import { accountFor, accountLock, parsePick, pickValue, sessionModelGroups, type AccountLock } from '@/lib/sessionSelection'
+import {
+  accountLock, parsePick, pickerModelRows, sessionModelGroups, sessionPickerEngines, type AccountLock,
+} from '@/lib/sessionSelection'
 import type { RunSessionCore } from './useRunSessionCore'
 
 const ENGINE_LABELS: Record<AccountKind, string> = { claude: 'Claude', codex: 'Codex' }
@@ -18,7 +20,10 @@ export function useSessionModelPicker(core: RunSessionCore) {
     // ★ per engine group: lib/sessionSelection sessionModelGroups.
     return choice && run ? sessionModelGroups(choice, run, accountDefaults.value, modelCatalog, ENGINE_LABELS) : []
   })
-  const selectedPick = computed(() => (selection.value?.model ? pickValue(selection.value.engine, selection.value.model) : ''))
+  const pickerModels = computed(() => pickerModelRows(modelOptions.value))
+  // The rail: a started session shows the other engine too, disabled with the reason.
+  const railEngines = computed(() =>
+    (currentRun.value ? sessionPickerEngines(currentRun.value, accountDefaults.value, modelCatalog) : []))
 
   // Before the first start a pick may change the engine; the account and model
   // follow it together. Once started, only the recorded engine is listed.
@@ -40,19 +45,10 @@ export function useSessionModelPicker(core: RunSessionCore) {
       : t('errors.sessionNoModel', { engine: ENGINE_LABELS[choice.engine] })
   })
 
-  // The other engine a started session can hand off to (a new session), if it has models.
-  const otherEngine = computed<AccountKind | ''>(() => {
-    const choice = selection.value
-    const run = currentRun.value
-    if (!choice?.locked || !run || run.run_type !== 'session') return ''
-    const other: AccountKind = choice.engine === 'claude' ? 'codex' : 'claude'
-    return modelCatalog.offered(other, null, run.project_id, accountFor(run, accountDefaults.value, other)).length ? other : ''
-  })
-
   // Why an account of the session's engine cannot run its model; null = it can (or nothing is selected yet).
   function lockOf(accountId: string): AccountLock | null {
     return selection.value ? accountLock(selection.value, modelCatalog, accountId) : null
   }
 
-  return { modelOptions, selectedPick, onModelSelect, selectionHint, otherEngine, engineNames: ENGINE_LABELS, lockOf }
+  return { pickerModels, railEngines, onModelSelect, selectionHint, lockOf }
 }

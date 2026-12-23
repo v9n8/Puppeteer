@@ -1,12 +1,11 @@
-// The composer's permission mode / effort / response style chips (UX-26). A pick
-// belongs to the session on screen and goes out with its next start or resume —
-// the engines take these only when a turn launches — so changing one while a
-// session runs applies from the next turn. Defaults and choices:
-// lib/composerChips. Permission mode keeps its shared, remote-synced selector
-// (useRunSessionCore); effort and style picks live here, per session. The
-// account chip's menu (UX-47) opens here; its rows: useRunComposer.
+// The composer's permission mode / effort / response style picks (UX-26): the
+// model picker shows mode and effort (useComposerModelPicker), the style chip
+// the style. A pick belongs to the session on screen and goes out with its next
+// start or resume — the engines take these only when a turn launches — so
+// changing one while a session runs applies from the next turn. Defaults and
+// choices: lib/composerChips. Permission mode keeps its shared, remote-synced
+// selector (useRunSessionCore); effort and style picks live here, per session.
 import { ref, computed, watch } from 'vue'
-import { ShieldQuestion, ShieldAlert, ListChecks } from 'lucide-vue-next'
 import { invoke } from '@/lib/tauri'
 import {
   parsePercentSetting, planUsageRead, type PlanUsageSnapshot, type UsageThresholds,
@@ -74,16 +73,8 @@ export function useComposerChips(core: RunSessionCore) {
 
   // ── Permission mode ──
   const modeValue = computed(() => resolvePermissionMode(permissionMode.value, defaults.value.permissionMode))
-  const modeChipLabel = computed(() => t(`run.chipModeShort.${modeValue.value}`))
-  const modeChipIcon = computed(() =>
-    modeValue.value === 'bypassPermissions' ? ShieldAlert : modeValue.value === 'plan' ? ListChecks : ShieldQuestion,
-  )
   // ★ marks the project's (else the global) default; the ✓ the value in force.
   const modeOptions = computed(() => markDefault(permissionModeOptions(t), defaults.value.permissionMode))
-  const modeChipTitle = computed(() => {
-    const full = modeOptions.value.find((o) => o.value === modeValue.value)?.label ?? modeChipLabel.value
-    return chipTitle(t('run.chipMode'), full, !permissionMode.value)
-  })
 
   // What a message queued now on `runId` goes out with later (UX-172), on screen
   // or not: the mode as the chip shows it, never empty, so its resume can't fall
@@ -114,10 +105,6 @@ export function useComposerChips(core: RunSessionCore) {
         }),
       defaults.value.effort,
     ),
-  )
-  const effortChipLabel = computed(() => (effortValue.value ? effortLabel(effortValue.value) : t('run.chipEffortEngine')))
-  const effortChipTitle = computed(() =>
-    chipTitle(t('run.chipEffort'), effortValue.value ? effortLabel(effortValue.value) : t('settings.ai.effortEngineDefault'), !effortPick.value),
   )
 
   // ── Response style ──
@@ -169,31 +156,11 @@ export function useComposerChips(core: RunSessionCore) {
   const styleChipLabel = computed(() => styleOptions.value.find((o) => !o.header && o.value === styleValue.value)?.label ?? '')
   const styleChipTitle = computed(() => chipTitle(t('run.chipStyle'), styleChipLabel.value, !stylePick.value))
 
-  // ── Account (UX-47, V3-34) ──
-  // The menu lists accounts only; the model lives in Run options. The
-  // data-account-menu-trigger attribute keeps the outside-click below from
-  // closing it before another trigger's click toggles it.
-  const accountMenuOpen = ref(false)
-  const accountMenuRoot = ref<HTMLElement | null>(null)
-  function toggleAccountMenu() {
-    accountMenuOpen.value = !accountMenuOpen.value
-  }
-  function closeAccountMenu() {
-    accountMenuOpen.value = false
-  }
-  function onAccountMenuPointerDown(e: MouseEvent) {
-    if (!accountMenuOpen.value) return
-    const target = e.target
-    if (!(target instanceof Element)) return
-    if (accountMenuRoot.value?.contains(target)) return
-    if (target.closest('[data-account-menu-trigger]')) return
-    closeAccountMenu()
-  }
-
+  // ── Account (UX-47) ──
   // Plan usage per row key (`claude:<id>`, `claude`, `codex`, `codex:<id>`, as
   // the status bar's usage block keys them), read from the stored snapshots for
-  // the quota notice: local reads, no engine call. The account menu shows names
-  // only (UR-55); the figures live in the status bar's usage panel.
+  // the quota notice: local reads, no engine call. The picker's account menu
+  // shows names only (UR-55); the figures live in the status bar's usage panel.
   const usageSnapshots = ref<Record<string, PlanUsageSnapshot | null>>({})
   async function loadUsage(key: string) {
     try {
@@ -218,10 +185,9 @@ export function useComposerChips(core: RunSessionCore) {
 
   return {
     chipOverrides, carryPicks, picksNow,
-    accountMenuOpen, accountMenuRoot, toggleAccountMenu, closeAccountMenu, onAccountMenuPointerDown,
     accountExpired, usageSnapshots, usageThresholds, loadUsage,
-    modeValue, modeOptions, modeChipLabel, modeChipIcon, modeChipTitle,
-    effortPick, effortValue, effortLevelsNow, effortOptions, effortChipLabel, effortChipTitle,
+    modeValue, modeOptions,
+    effortPick, effortValue, effortLevelsNow, effortOptions,
     stylePick, styleValue, styleOptions, styleChipLabel, styleChipTitle,
     styleDialogOpen, pickStyle, onStyleSaved,
   }

@@ -70,7 +70,6 @@ export function useCodexContext(core: ContextCore, log: ContextLog) {
     contextTokens: computed(() => claudeReading.value.tokens),
     contextStale: computed(() => claudeReading.value.stale),
     contextModel,
-    composerModelLabel: modelOverride,
     contextRateLimit: computed(() => session.value?.rateLimit ?? null),
     cacheTtlMs: computed(() => codexReading.value ? null : pickCacheTtl(session.value, log.historyCacheTtlMs.value)),
   }

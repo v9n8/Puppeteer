@@ -7,7 +7,7 @@ import { codexCaps, unknownMethod } from './codex-caps.mjs'
 // Claude commands Codex has no app-server call for (kept in step with
 // codexUnsupportedSlash in src/lib/slashCommand.ts).
 const UNSUPPORTED = new Set(['init', 'clear', 'usage'])
-// Set in Puppeteer's Run options, which sends them with every turn/start (kept
+// Set in Puppeteer's model picker, which sends them with every turn/start (kept
 // in step with puppeteerOwnedSlash in src/lib/slashCommand.ts). Reaches here
 // only from a path that skips the desktop composer (the Controller, a queue).
 const RUN_OPTIONS = new Set(['model', 'effort'])
@@ -41,7 +41,7 @@ export function slashCall(text, threadId, caps = codexCaps(process.env.PUPPETEER
     const target = arg ? { type: 'custom', instructions: arg } : { type: 'uncommittedChanges' }
     call = { method: 'review/start', params: { threadId, target } }
   } else if (RUN_OPTIONS.has(name)) {
-    return { notice: `⚠ Change the ${name} in Puppeteer's Run options: /${name} was not sent to the model.` }
+    return { notice: `⚠ Change the ${name} in Puppeteer's model picker: /${name} was not sent to the model.` }
   } else if (name === SIDE_CHAT) {
     return { notice: '⚠ /btw opens the Side chat in Puppeteer\'s desktop composer: nothing was sent to the model.' }
   } else if (UNSUPPORTED.has(name)) {

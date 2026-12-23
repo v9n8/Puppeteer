@@ -51,7 +51,7 @@ export type OwnedSlash = 'model' | 'effort'
  * `/model` or `/effort` (with or without text after), on either engine; null
  * otherwise. Puppeteer keeps the session's model and effort and sends them with
  * every launch and resume, so a change the engine made alone would be undone by
- * the next resume: the command opens Run options instead. Same word rule as
+ * the next resume: the command opens the model picker instead. Same word rule as
  * codexUnsupportedSlash (and RUN_OPTIONS in sidecar-codex/slash.mjs).
  */
 export function puppeteerOwnedSlash(text: string): OwnedSlash | null {
@@ -84,7 +84,7 @@ export function withSideChatSlash(names: readonly string[], isSessionWindow = fa
  * True when the draft is `/model` or `/effort` and the palette's highlighted row
  * is another name. Codex lists neither, so a skill or prompt that fuzzy-matches
  * the word (`skill:effort`, `data-modeling`) is highlighted: Enter must send the
- * typed command, which opens Run options, not swap it for that row.
+ * typed command, which opens the model picker, not swap it for that row.
  */
 export function typedOwnedSlashWins(draft: string, picked: string): boolean {
   const owned = puppeteerOwnedSlash(draft)
@@ -92,13 +92,9 @@ export function typedOwnedSlashWins(draft: string, picked: string): boolean {
 }
 
 /**
- * The control `/model` or `/effort` lands on. Effort sits in Run options only
- * while the chips fold (otherwise it is a chip of its own); a model without
- * effort levels lands on the model select, the only thing that brings them back.
+ * The part of the model picker `/model` or `/effort` lands on. A model without
+ * effort levels lands on the model list, the only thing that brings them back.
  */
-export function ownedSlashTarget(
-  cmd: OwnedSlash, compactChips: boolean, hasEffort: boolean,
-): { control: OwnedSlash; inMenu: boolean } {
-  if (cmd === 'effort' && hasEffort) return { control: 'effort', inMenu: compactChips }
-  return { control: 'model', inMenu: true }
+export function ownedSlashTarget(cmd: OwnedSlash, hasEffort: boolean): OwnedSlash {
+  return cmd === 'effort' && hasEffort ? 'effort' : 'model'
 }

@@ -145,7 +145,7 @@ test('codexUnsupportedSlash: /usage on Codex too; Claude still sends it', () => 
 })
 
 // Puppeteer keeps the session's model and effort and sends them with every launch,
-// so /model and /effort open Run options on either engine instead of reaching it.
+// so /model and /effort open the model picker on either engine instead of reaching it.
 test('puppeteerOwnedSlash: /model and /effort, with or without text after', () => {
   assert.equal(puppeteerOwnedSlash('/model'), 'model')
   assert.equal(puppeteerOwnedSlash('/model sonnet'), 'model')
@@ -156,20 +156,20 @@ test('puppeteerOwnedSlash: /model and /effort, with or without text after', () =
   }
 })
 
-test('ownedSlashTarget: effort sits in the menu only when the chips fold; no levels lands on the model', () => {
-  assert.deepEqual(ownedSlashTarget('model', false, true), { control: 'model', inMenu: true })
-  assert.deepEqual(ownedSlashTarget('effort', true, true), { control: 'effort', inMenu: true })
-  assert.deepEqual(ownedSlashTarget('effort', false, true), { control: 'effort', inMenu: false })
-  assert.deepEqual(ownedSlashTarget('effort', false, false), { control: 'model', inMenu: true })
+test('ownedSlashTarget: /effort lands on the effort levels; with none, on the model', () => {
+  assert.equal(ownedSlashTarget('model', true), 'model')
+  assert.equal(ownedSlashTarget('model', false), 'model')
+  assert.equal(ownedSlashTarget('effort', true), 'effort')
+  assert.equal(ownedSlashTarget('effort', false), 'model')
 })
 
-test('/model and /effort open Run options before the Codex check, typed or picked', () => {
+test('/model and /effort open the model picker before the Codex check, typed or picked', () => {
   const queue = readFileSync(new URL('../../components/sessions/useComposerQueue.ts', import.meta.url), 'utf8')
   const refused = queue.slice(queue.indexOf('function refusedSlash('))
   const body = refused.slice(0, refused.indexOf('\n  }\n'))
   const owned = body.indexOf('puppeteerOwnedSlash(text)')
   assert.ok(owned > 0 && owned < body.indexOf('codexUnsupportedSlash(engine, text)'), body)
-  assert.match(body, /openForSlash\(owned\)\n\s*return true/)
+  assert.match(body, /if \(openForSlash\(owned\) && fromComposer\) followUpInput\.value = ''\n\s*return true/)
   // Only the command text goes: images, files and quotes stay with the draft.
   assert.doesNotMatch(body, /pendingImages|pendingFiles|draftQuotes/)
   const palette = readFileSync(new URL('../../components/sessions/useComposerSlash.ts', import.meta.url), 'utf8')
@@ -193,7 +193,7 @@ test('typedOwnedSlashWins: a typed /model or /effort beats another highlighted r
 })
 
 /** The real selectSlash of useComposerSlash, on a composer holding `text` (caret at the end). */
-function paletteFor(text, { editing = false } = {}) {
+function paletteFor(text, { editing = false, opens = true } = {}) {
   const src = readFileSync(new URL('../../components/sessions/useComposerSlash.ts', import.meta.url), 'utf8')
   const pick = src.match(/^  function selectSlash\([\s\S]*?^  \}/m)[0]
   const opened = []
@@ -204,10 +204,42 @@ function paletteFor(text, { editing = false } = {}) {
     pickSlashCommand, puppeteerOwnedSlash, typedOwnedSlashWins,
     slashQuery: { value: text.slice(1) }, slashOpen, followUpInput, composerEl: { value: null },
     editingMessage: { value: editing ? { runId: 'run' } : null },
-    openForSlash: (cmd) => opened.push(cmd), nextTick: (fn) => fn(),
+    openForSlash: (cmd) => { opened.push(cmd); return opens }, nextTick: (fn) => fn(),
   })
   return { selectSlash, opened, followUpInput, slashOpen }
 }
+
+/** The real refusedSlash of useComposerQueue, on a composer holding `draft`; `opens`: what openForSlash answers. */
+function refusedFor(draft, opens) {
+  const src = readFileSync(new URL('../../components/sessions/useComposerQueue.ts', import.meta.url), 'utf8')
+  const fn = src.match(/^  function refusedSlash\([\s\S]*?^  \}/m)[0]
+  const opened = []
+  const followUpInput = { value: draft }
+  const refusedSlash = runInNewContext(`${stripTypeScriptTypes(fn)}\nrefusedSlash`, {
+    puppeteerOwnedSlash, codexUnsupportedSlash, sideChatSlash, followUpInput,
+    openForSlash: (cmd) => { opened.push(cmd); return opens }, askFromSlash: () => {},
+    loadedRunEngine: { value: 'claude' }, currentRun: { value: null }, effectiveEngine: { value: 'claude' },
+    toast: { info: () => {} }, t: (key) => key,
+  })
+  return { refusedSlash, opened, followUpInput }
+}
+
+test('a /model the picker cannot take yet (session loading) stays in the composer and never reaches the engine', () => {
+  const loading = refusedFor('/model sonnet', false)
+  assert.equal(loading.refusedSlash('/model sonnet'), true)
+  assert.deepEqual([loading.followUpInput.value, loading.opened], ['/model sonnet', ['model']])
+  const ready = refusedFor('/model sonnet', true)
+  assert.equal(ready.refusedSlash('/model sonnet'), true)
+  assert.deepEqual([ready.followUpInput.value, ready.opened], ['', ['model']])
+  // A queued chip's text: the composer's draft is never touched.
+  const chip = refusedFor('my draft', true)
+  assert.equal(chip.refusedSlash('/effort', false), true)
+  assert.equal(chip.followUpInput.value, 'my draft')
+  // The palette pick keeps the typed word too while loading.
+  const pick = paletteFor('/mo', { opens: false })
+  assert.equal(pick.selectSlash('model'), true)
+  assert.deepEqual([pick.followUpInput.value, pick.opened], ['/mo', ['model']])
+})
 
 test('the palette: Enter on a typed /effort gives way to the send path; a click still inserts the row', () => {
   const key = paletteFor('/effort')
@@ -216,7 +248,7 @@ test('the palette: Enter on a typed /effort gives way to the send path; a click 
   const click = paletteFor('/effort')
   assert.equal(click.selectSlash('skill:effort'), true)
   assert.deepEqual([click.followUpInput.value, click.opened], ['/skill:effort', []])
-  // Its own row (Claude): the pick opens Run options, as before.
+  // Its own row (Claude): the pick opens the model picker, as before.
   const own = paletteFor('/eff')
   assert.equal(own.selectSlash('effort', true), true)
   assert.deepEqual([own.followUpInput.value, own.opened], ['', ['effort']])
@@ -259,38 +291,61 @@ test('the composer keys: a pick that gives way lets Enter send and Shift+Enter a
   assert.deepEqual(press('Enter', true, true), { picks: [['skill:effort', true]], sent: [], prevented: true })
 })
 
-test('Run options opened by a command gives focus back to the composer when it closes', async () => {
+test('/model and /effort open the model picker on their part; focus comes back to the composer when it closes', () => {
   const src = readFileSync(new URL('../../components/sessions/useRunSettingsSlash.ts', import.meta.url), 'utf8')
   const fn = src.match(/^export function watchRunSettingsSlash\([\s\S]*?^\}/m)[0].replace(/^export /, '')
   const watchers = []
   const refocused = []
   const watchRunSettingsSlash = runInNewContext(`${stripTypeScriptTypes(fn)}\nwatchRunSettingsSlash`, {
-    watch: (source, cb) => watchers.push({ source, cb }), nextTick: async () => {}, setTimeout: (cb) => cb(),
+    watch: (source, cb) => watchers.push({ source, cb }), setTimeout: (cb) => cb(),
     ownedSlashTarget, focusIfLost: (target) => refocused.push(target()),
   })
-  const fire = (source, value) => { for (const w of watchers) if (w.source === source) w.cb(value) }
   const request = { value: null }
-  const open = { value: false }
+  const fire = (value) => { for (const w of watchers) if (w.source === request) w.cb(value) }
+  const opened = []
+  const effortLevels = { value: ['high'] }
   const textarea = { focus: () => {} }
-  const trigger = { focus: () => {}, click: () => {} }
-  watchRunSettingsSlash(request, {
-    open, compact: { value: false }, effortLevels: { value: ['high'] },
-    panel: { value: { querySelector: () => trigger } }, root: { value: null }, composer: { value: textarea },
+  const onPickerClosed = watchRunSettingsSlash(request, {
+    picker: { value: { open: (section) => opened.push(section) } }, effortLevels, composer: { value: textarea },
   })
-  // Opened with the gear: focus stays on the gear, nothing to give back.
-  open.value = true
-  fire(open, true)
-  open.value = false
-  fire(open, false)
+  fire(null)
+  fire({ cmd: 'model' })
+  fire({ cmd: 'effort' })
+  effortLevels.value = []
+  fire({ cmd: 'effort' })
+  assert.deepEqual(opened, ['model', 'effort', 'model'])
+  // Opened by its own button: the picker gives focus back itself.
+  onPickerClosed({ reason: 'esc', via: 'trigger' })
   assert.deepEqual(refocused, [])
-  fire(request, { cmd: 'model' })
-  await new Promise((r) => setImmediate(r))
-  assert.equal(open.value, true)
-  fire(open, false)
+  // Opened by a command: once per close.
+  onPickerClosed({ reason: 'esc', via: 'api' })
   assert.deepEqual(refocused, [textarea])
-  // Once per command-opened menu.
-  fire(open, false)
-  assert.equal(refocused.length, 1)
+  onPickerClosed({ reason: 'effort', via: 'api' })
+  assert.equal(refocused.length, 2)
+})
+
+test('/model or /effort while the session is still loading: no toast, no request', () => {
+  const src = readFileSync(new URL('../../components/sessions/useRunSettingsSlash.ts', import.meta.url), 'utf8')
+  const fn = src.match(/^export function useRunSettingsSlash\([\s\S]*?^\}/m)[0].replace(/^export /, '')
+  const useRunSettingsSlash = runInNewContext(`${stripTypeScriptTypes(fn)}\nuseRunSettingsSlash`, { shallowRef: (value) => ({ value }) })
+  const toasts = []
+  const selection = { value: null }
+  const core = { t: (key) => key, toast: { info: (msg) => toasts.push(msg) }, selection }
+  const levels = { value: ['high'] }
+  const { runSettingsSlash, openForSlash } = useRunSettingsSlash(core, levels)
+  // The picker cannot open before the selection exists, so nothing says it did.
+  assert.equal(openForSlash('model'), false)
+  assert.equal(openForSlash('effort'), false)
+  assert.deepEqual(toasts, [])
+  assert.equal(runSettingsSlash.value, null)
+  selection.value = { engine: 'claude', model: 'm' }
+  assert.equal(openForSlash('model'), true)
+  // The request object comes from the VM's realm: compare its field.
+  assert.equal(runSettingsSlash.value?.cmd, 'model')
+  levels.value = []
+  openForSlash('effort')
+  assert.deepEqual(toasts, ['run.slashRunSettings', 'run.slashNoEffort'])
+  assert.equal(runSettingsSlash.value?.cmd, 'effort')
 })
 
 // `/btw` is Puppeteer's own: the desktop composer hands it to the side chat on either engine.
@@ -302,7 +357,7 @@ test('sideChatSlash: /btw with its question, empty when alone; the exact lower-c
   assert.deepEqual(sideChatSlash('/btw'), { question: '' })
   assert.deepEqual(sideChatSlash('/btw   '), { question: '' })
   for (const text of ['/btwx', '/BTW', 'hỏi /btw', '/btw-x', '', '/model']) assert.equal(sideChatSlash(text), null, text)
-  // Not a Run options command.
+  // Not a model picker command.
   assert.equal(puppeteerOwnedSlash('/btw'), null)
   assert.equal(typedOwnedSlashWins('/btw', 'btw'), false)
 })

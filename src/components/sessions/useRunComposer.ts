@@ -51,14 +51,13 @@ import { useQuestionAnswer } from './useQuestionAnswer'
 import { useComposerKeys } from './useComposerKeys'
 import { useComposerDelivery, type OutgoingMessage } from './useComposerDelivery'
 import { useMirroredSend } from './useMirroredSend'
-import { clickLeavesRunSettings } from './useRunSettingsPanel'
 import { useSessionModelPicker } from './useSessionModelPicker'
 import { useRunSettingsSlash } from './useRunSettingsSlash'
 
 export function useRunComposer(core: RunSessionCore, conductor: RunConductor, log: RunLog, header: RunHeaderInfo) {
   const {
     t, runsStore, live, conductorStore, draftsStore, claudeStore, codexStore, modelCatalog,
-    toast, projectId, project, accountDefaults, selection, modelOverride, loadedRunEngine, selectModel,
+    toast, projectId, project, accountDefaults, selection, loadedRunEngine, selectModel,
     effectiveEngine, permissionMode, currentRunId, currentRun, currentIsSession, session,
     liveEntries, liveOutputLines, liveHasStream, currentStatus, currentSessionId, runLabel, uiLayout,
   } = core
@@ -80,26 +79,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   const chips = useComposerChips(core)
   const { runSettingsSlash, openForSlash } = useRunSettingsSlash(core, chips.effortLevelsNow)
 
-  const runSettingsOpen = ref(false)
-  const runSettingsRoot = ref<HTMLElement | null>(null)
-  const engineBadgeLabel = computed(() => !selection.value ? '…' : effectiveEngine.value === 'codex' ? 'Codex' : 'Claude')
-  const runSettingsTitle = computed(() => t('run.runSettingsTitle', { engine: engineBadgeLabel.value }))
-  function toggleRunSettingsMenu() {
-    runSettingsOpen.value = !runSettingsOpen.value
-  }
-  function closeRunSettingsMenu() {
-    runSettingsOpen.value = false
-  }
-  function onRunSettingsPointerDown(e: MouseEvent) {
-    if (runSettingsOpen.value && clickLeavesRunSettings(e.target, runSettingsRoot.value)) closeRunSettingsMenu()
-  }
   const picker = useSessionModelPicker(core)
-  const { otherEngine } = picker
-  // A started session hands off to the other engine only on request (a new session).
-  function offerEngineSwitch() {
-    closeRunSettingsMenu()
-    handoffTarget.value = otherEngine.value || null
-  }
 
   const context = useCodexContext(core, log)
 
@@ -323,35 +303,11 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     && effectiveEngine.value === 'claude'
     && (claudeStore.accounts.length > 0 || !!currentRun.value.claude_account_id),
   )
-  // The Claude account this session runs on (its own pick, else the
-  // project/global default), for the account · model chip. '' when there is
-  // no account to choose.
-  const activeClaudeAccountLabel = computed(() => {
-    if (!showClaudeAccountSelect.value) return ''
-    const id = selection.value?.accountId
-    return claudeStore.accounts.find((acc) => acc.id === id)?.label ?? ''
-  })
   // Codex works like Claude: no pick follows project → default account.
   const effectiveProjectCodexAccountId = computed(() => accountDefaults.value.codex ?? '')
-  const showCodexAccountSelect = computed(() =>
-    !!currentRun.value
-    && effectiveEngine.value === 'codex'
-    && (codexStore.accounts.length > 0 || !!currentRun.value.codex_account_id),
-  )
-  const activeCodexAccountLabel = computed(() => {
-    if (!showCodexAccountSelect.value) return ''
-    const id = selection.value?.accountId
-    return codexStore.accounts.find((acc) => acc.id === id)?.label ?? ''
-  })
   // The picked row of the Account tab, for either engine.
   const selectedAccountId = computed(() =>
     effectiveEngine.value === 'codex' ? currentRun.value?.codex_account_id || '' : selectedClaudeAccountId.value,
-  )
-  // The account · model chip's label, on the composer and the status bar.
-  const accountModelLabel = computed(() =>
-    [activeClaudeAccountLabel.value || activeCodexAccountLabel.value || engineBadgeLabel.value, modelOverride.value]
-      .filter(Boolean)
-      .join(' · '),
   )
   // The account menu's accounts (UR-55; ✓ / ★ / locked rows: lib/accountMenu).
   // `value` null: the native Claude login, shown but not a choice.
@@ -1073,15 +1029,14 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   })
 
   return {
-    runSettingsOpen, runSettingsRoot, runSettingsSlash, engineBadgeLabel, effectiveEngine, runSettingsTitle,
-    toggleRunSettingsMenu, closeRunSettingsMenu, onRunSettingsPointerDown, ...picker, offerEngineSwitch,
+    runSettingsSlash, effectiveEngine, ...picker,
     ...context,
     creatingSession, handleNewSession, handoffTarget, handingOff, startingEngineSession,
     engineSwitchBusy, closeHandoffDialog, doHandoff, startNewEngineSession, followUpInput,
     sendingFollowUp, draftQuotes, removeDraftQuote, setDraftQuoteNote, selectedAccountId,
-    accountChoices, accountModelLabel, accountSelectDisabled, effectiveProjectClaudeAccountId,
+    accountChoices, accountSelectDisabled, effectiveProjectClaudeAccountId,
     effectiveProjectCodexAccountId,
-    handleAccountChange, pendingImages, pendingFiles, isDraggingFile, addDroppedPaths, removePendingFile, onPickFiles, onComposerPaste,
+    handleAccountChange, switchRunAccount, pendingImages, pendingFiles, isDraggingFile, addDroppedPaths, removePendingFile, onPickFiles, onComposerPaste,
     removePendingImage, chatEligible, chatPlaceholder, chatSendLabel, composerVisible,
     primaryDisabled, handlePrimaryAction, sendSlashCommand, autoResizeComposer,
     startComposerDrag, resetComposerHeight, composerEl, mentionOpen, mentionIndex,

@@ -1,8 +1,9 @@
 // Quota reached (V3-36): the app only tells which window is over and which
-// other account is still usable; the user switches in the account chip. The
-// facts come from the stored plan snapshots (lib/quotaNotice); this file adds
-// the run's accounts and the sentences. TR-06: when the app knows when the
-// quota resets, the notice offers "Continue at HH:MM" (lib/limitResume).
+// other account is still usable; the user switches in the model picker's
+// Account menu. The facts come from the stored plan snapshots
+// (lib/quotaNotice); this file adds the run's accounts and the sentences.
+// TR-06: when the app knows when the quota resets, the notice offers
+// "Continue at HH:MM" (lib/limitResume).
 import { useI18n } from 'vue-i18n'
 import { invoke } from '@/lib/tauri'
 import { usageWindows } from '@/lib/usageRing'
@@ -29,7 +30,7 @@ export function useQuotaNotice(
   const { notify, confirm } = useConfirm()
   const { locale } = useI18n()
 
-  // Only the run's own engine: the account chip refuses another one.
+  // Only the run's own engine: a started run cannot move to another engine's account.
   async function quotaFacts(engine: string): Promise<QuotaFacts | null> {
     if (!currentRun.value || currentRun.value.engine !== engine) return null
     const accounts: QuotaAccount[] = engine === 'codex'

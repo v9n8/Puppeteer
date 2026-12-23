@@ -57,8 +57,8 @@ for (const [file, key, icon, nth] of CASES) {
 }
 
 test('engine icons use EngineMark', () => {
-  const composer = readFileSync(SRC + 'components/sessions/RunComposer.vue', 'utf8')
-  assert.match(composer, /<EngineMark :engine="effectiveEngine"/)
+  const picker = readFileSync(SRC + 'components/sessions/modelPicker/ComposerModelPicker.vue', 'utf8')
+  assert.match(picker, /<EngineMark :engine="engine"/)
   const usage = readFileSync(SRC + 'components/UsagePanel.vue', 'utf8')
   assert.match(usage, /<EngineMark :engine="b.engine"/)
   const addAccount = readFileSync(SRC + 'components/settings/AddAccountDialog.vue', 'utf8')

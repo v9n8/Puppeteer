@@ -48,8 +48,8 @@ export interface ComposerQueueDeps {
   queuePicks: (runId: string) => QueuedPicks | null
   /** Put a draft into the composer without saving it as the session's draft. */
   applyComposerDraft: (draft: ChatDraft) => void
-  /** Open Run options for a typed `/model` or `/effort` (useRunSettingsSlash). */
-  openForSlash: (cmd: OwnedSlash) => void
+  /** Open the model picker for a typed `/model` or `/effort` (useRunSettingsSlash); false: not yet (loading). */
+  openForSlash: (cmd: OwnedSlash) => boolean
   /** Hand a typed `/btw` to the side chat (useSideChatSlash). */
   askFromSlash: (text: string) => void
 }
@@ -133,8 +133,9 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     { immediate: true },
   )
 
-  // `/model` and `/effort` open Run options instead (useRunSettingsSlash): only
-  // the command text goes, images, files and quotes stay. A typed command Codex
+  // `/model` and `/effort` open the model picker instead (useRunSettingsSlash): only
+  // the command text goes, images, files and quotes stay. While the session
+  // loads the picker cannot open: the text stays too, and is still not sent. A typed command Codex
   // cannot run (/init, /clear, /usage) is not sent or queued: a notice says so
   // and the text stays in the composer. `/btw` goes to the side chat at once,
   // even while a turn runs, and is never queued. `fromComposer` false: a queued
@@ -147,8 +148,7 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     }
     const owned = puppeteerOwnedSlash(text)
     if (owned) {
-      if (fromComposer) followUpInput.value = ''
-      openForSlash(owned)
+      if (openForSlash(owned) && fromComposer) followUpInput.value = ''
       return true
     }
     const engine = loadedRunEngine.value || currentRun.value?.engine || effectiveEngine.value

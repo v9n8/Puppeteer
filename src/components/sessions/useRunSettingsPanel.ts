@@ -1,10 +1,11 @@
-// The Run options panel is teleported to <body> and positioned `fixed` next to
-// the ⚙ button: the Session column and split view are `overflow-hidden`, and a
-// narrow column cut the old `absolute` panel off whatever its z-index.
+// The composer's popovers (MCP, the model picker) are teleported to <body> and
+// positioned `fixed` next to their button: the Session column and split view are
+// `overflow-hidden`, and a narrow column cut an `absolute` panel off whatever its
+// z-index.
 import { onBeforeUnmount, ref, watch, type Ref } from 'vue'
 import { placeRunSettingsPanel } from '@/lib/runSettingsPlacement'
 
-/** A mousedown that closes Run options: not on the ⚙ root, the teleported panel, or an AppSelect list. */
+/** A mousedown that closes a composer popover: not on its button's root, a teleported panel, or an AppSelect list. */
 export function clickLeavesRunSettings(target: EventTarget | null, root: HTMLElement | null): boolean {
   if (!(target instanceof Element)) return false
   if (root?.contains(target)) return false
@@ -29,8 +30,7 @@ export function useRunSettingsPanel(anchor: Ref<HTMLElement | null>, placeAt = p
 
   // Keyed on the panel element, which exists exactly while the panel is open.
   // The observer catches content that changes its height after opening (the
-  // MCP list loading, Effort / Response style folding in), so it keeps
-  // growing upward instead of over the button.
+  // MCP list loading), so it keeps growing upward instead of over the button.
   let observer: ResizeObserver | null = null
   function unbind() {
     observer?.disconnect()
