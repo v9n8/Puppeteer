@@ -11,5 +11,7 @@
     "message": "This session ended in the CLI and goes on in a newer session. Continue from there.",
     "messageMissing": "This session ended in the CLI and goes on in a newer session that the app has not synced yet.",
     "open": "Open the latest session"
-  }
+  },
+  "leftDuringFork": "The fork is ready in History. Your message stayed in the synced session's draft.",
+  "commandRefused": "Session commands do not run on a session synced from the CLI. Fork it to continue in the app."
 }

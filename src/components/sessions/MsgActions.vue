@@ -72,12 +72,15 @@ const buttons = computed(() =>
     canFork: props.state.canFork(),
     canEditResend: props.side === 'question' && props.rewindTurn !== null && props.state.canEditResend(props.rewindTurn),
     bookmarked: bookmarked.value,
-    mirrored: props.rewindTurn !== null && !!props.state.surface?.()?.mirrored?.(),
+    // Every row: a turn typed in the CLI carries no `turn`, yet is the CLI's all the same.
+    mirrored: !!props.state.surface?.()?.mirrored?.(),
   }),
 )
 
-// Disabled buttons cannot show a tooltip (no pointer events): a wrapper carries it.
+// Disabled buttons cannot show a tooltip (no pointer events): a wrapper carries
+// it. The reason is in the accessible name too, for keyboard and screen readers.
 const isDisabled = (action: TurnAction) => !!buttons.value.disabled?.includes(action)
+const disabledLabel = (action: TurnAction) => `${title(action)} — ${t('streamLog.turn.syncedUseFork')}`
 
 const hasTime = computed(() =>
   props.side === 'question' ? props.times?.sentAt !== undefined : props.times?.durationMs !== undefined,
@@ -119,7 +122,7 @@ function title(action: TurnAction): string {
     <TurnTime v-if="times && side === 'question'" :side="side" :times="times" />
     <template v-for="action in buttons.primary" :key="action">
       <span v-if="isDisabled(action)" class="inline-flex" :title="t('streamLog.turn.syncedUseFork')">
-        <Button variant="ghost" size="icon-xs" disabled aria-disabled="true" :aria-label="title(action)">
+        <Button variant="ghost" size="icon-xs" disabled aria-disabled="true" :aria-label="disabledLabel(action)">
           <component :is="icon(action)" class="h-3.5 w-3.5" />
         </Button>
       </span>
@@ -152,7 +155,12 @@ function title(action: TurnAction): string {
         <!-- Rewind cuts the session: kept apart from the harmless items. -->
         <DropdownSeparator v-if="action === 'rewind' && n > 0" />
         <span v-if="isDisabled(action)" class="block" :title="t('streamLog.turn.syncedUseFork')">
-          <DropdownItem :variant="action === 'rewind' ? 'destructive' : 'default'" disabled aria-disabled="true">
+          <DropdownItem
+            :variant="action === 'rewind' ? 'destructive' : 'default'"
+            disabled
+            aria-disabled="true"
+            :aria-label="disabledLabel(action)"
+          >
             <component :is="icon(action)" class="h-3.5 w-3.5" />
             {{ title(action) }}
           </DropdownItem>

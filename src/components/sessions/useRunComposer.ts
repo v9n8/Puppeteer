@@ -658,7 +658,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   // composer and nothing of it goes along (RT-02). Running → queued.
   function sendSlashCommand(cmd: string) {
     const id = currentRunId.value
-    if (!id || sendingFollowUp.value) return
+    if (!id || sendingFollowUp.value || mirrored.refusesCommand()) return
     const action = slashCommandAction(composerStatus(currentStatus.value, session.value?.background), !!editingMessage.value)
     if (action === 'blocked') return
     const hint = picker.selectionHint.value
@@ -1004,7 +1004,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     turnBusy, sendingFollowUp, editingMessage, mentionOpen, slashOpen, followUpInput, pendingImages, pendingFiles,
     draftQuotes, sendMessage, budgetIsOver, showQuotaNotice, focusComposer, applyComposerDraft, queuePicks: chips.picksNow,
   })
-  const mirrored = useMirroredSend(core, log, chips, { preflightBudget, returnMessage, draftQuotes, mentionRefs })
+  const mirrored = useMirroredSend(core, log, chips, { preflightBudget, returnMessage, draftQuotes, sendingFollowUp, mentionRefs })
   // Codex async question cards (AsyncQuestionCard.vue).
   const { answerQuestion } = useQuestionAnswer(core, { turnBusy, sendingFollowUp, sendMessage })
 

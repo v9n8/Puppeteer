@@ -2,6 +2,7 @@
 // Run: node --test src/lib/__tests__/turnActions.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { TURN_ACTION_FEATURES, answerAnchorAt, footerMemoKey, turnActionText, turnActions, turnAnswerText, turnFooters, turnPromptAt } from '../turnActions.ts'
 
 const user = (text) => ({ kind: 'user', text })
@@ -309,6 +310,23 @@ test('turnActions: on a synced session Edit and resend, Resend and Rewind show d
   // Each only while its feature is on.
   const rewindOff = (f) => f !== TURN_ACTION_FEATURES.rewind
   assert.deepEqual(turnActions('question', rewindOff, synced), { primary: ['copy', 'fullscreen', 'bookmark'], overflow: [] })
+})
+
+test('turnActions: a turn typed in the CLI (no turn to rewind to, not bookmarkable) still shows them disabled', () => {
+  const cliRow = { ...ctx, mirrored: true }
+  assert.deepEqual(turnActions('question', allOn, cliRow), {
+    primary: ['copy', 'editResend', 'fullscreen'],
+    overflow: ['resend', 'rewind'],
+    disabled: ['editResend', 'resend', 'rewind'],
+  })
+  assert.deepEqual(turnActions('answer', allOn, { ...cliRow, hasText: false }).disabled, ['rewind'])
+})
+
+test('MsgActions marks every row of a synced session, not only rows with a turn to rewind to', () => {
+  const src = readFileSync(new URL('../../components/sessions/MsgActions.vue', import.meta.url), 'utf8')
+  const line = src.match(/^\s*mirrored: .*$/m)?.[0] ?? ''
+  assert.match(line, /props\.state\.surface\?\.\(\)\?\.mirrored\?\.\(\)/)
+  assert.doesNotMatch(line, /rewindTurn/)
 })
 
 test('turnActions: a session of the app gets no disabled list', () => {

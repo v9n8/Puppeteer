@@ -25,6 +25,8 @@ export interface ConfirmOptions {
   variant?: 'destructive' | 'primary'
   /** Focus the Cancel button on open, so Enter takes the safe choice (off by default). */
   focusCancel?: boolean
+  /** Focus the confirm button on open, so Enter confirms (off by default; for a choice that changes nothing). */
+  focusConfirm?: boolean
 }
 
 export interface ChoiceOptions extends ConfirmOptions {
@@ -51,6 +53,7 @@ const state = reactive<ConfirmState>({
   cancelLabel: '',
   variant: 'destructive',
   focusCancel: false,
+  focusConfirm: false,
   altLabel: '',
   single: false,
 })
@@ -67,6 +70,7 @@ function openDialog(opts: ConfirmOptions, altLabel: string, single = false): Pro
   state.cancelLabel = opts.cancelLabel ?? ''
   state.variant = opts.variant ?? 'destructive'
   state.focusCancel = opts.focusCancel ?? false
+  state.focusConfirm = opts.focusConfirm ?? false
   state.altLabel = altLabel
   state.single = single
   state.open = true

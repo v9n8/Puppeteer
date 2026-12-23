@@ -34,3 +34,15 @@ test('focusCancel is kept when asked for and off again on the next plain confirm
   respond(null)
   return second
 })
+
+test('focusConfirm is kept when asked for and off again on the next plain confirm', async () => {
+  const { state, confirm, respond } = useConfirm()
+  const first = confirm({ message: 'x', focusConfirm: true })
+  assert.equal(state.focusConfirm, true)
+  respond(null)
+  await first
+  const second = confirm('y')
+  assert.equal(state.focusConfirm, false)
+  respond(null)
+  return second
+})

@@ -11,5 +11,7 @@
     "message": "Session này đã kết thúc trong CLI và được tiếp tục ở một session mới hơn. Hãy tiếp tục từ đó.",
     "messageMissing": "Session này đã kết thúc trong CLI và được tiếp tục ở một session mới hơn mà app chưa đồng bộ.",
     "open": "Mở session mới nhất"
-  }
+  },
+  "leftDuringFork": "Bản fork đã có trong History. Tin nhắn vẫn nằm trong nháp của session đồng bộ.",
+  "commandRefused": "Lệnh session không chạy trên session đồng bộ từ CLI. Hãy fork để tiếp tục trong app."
 }

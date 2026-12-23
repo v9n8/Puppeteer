@@ -2,6 +2,7 @@
 // Run: node --test src/lib/__tests__/mirroredSession.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { formatTime } from '../dateFormat.ts'
 import {
   CONTINUED_ELSEWHERE, MIRRORED_FORK_REQUIRED, cliLastWrite, continuedDialog, continuedElsewhere, forkSendMessage,
@@ -70,4 +71,19 @@ test('continuedDialog: Open only when a run is named and this window can open it
   assert.deepEqual(continuedDialog(named, false), { message: 'mirroredSession.continued.message', openRunId: null })
   const unnamed = { ...named, run_id: null }
   assert.deepEqual(continuedDialog(unnamed, true), { message: 'mirroredSession.continued.messageMissing', openRunId: null })
+})
+
+const source = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')
+
+test('Fork and send has the focus when its dialog opens, so Enter confirms', () => {
+  const flow = source('components/sessions/useMirroredSend.ts')
+  const dialog = flow.slice(flow.indexOf("title: t('mirroredSession.confirm.title')"))
+  assert.match(dialog.slice(0, 400), /focusConfirm: true/)
+})
+
+test('a session command (Compact) on a synced session is refused before it is sent or queued', () => {
+  const composer = source('components/sessions/useRunComposer.ts')
+  const fn = composer.slice(composer.indexOf('function sendSlashCommand('))
+  const guard = fn.indexOf('mirrored.refusesCommand()')
+  assert.ok(guard > 0 && guard < fn.indexOf('sendMessage(') && guard < fn.indexOf('queueStore.enqueue('))
 })

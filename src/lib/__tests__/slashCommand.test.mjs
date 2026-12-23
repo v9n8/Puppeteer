@@ -57,6 +57,7 @@ test('the cache chip explains an unavailable saved model and sends after a new p
   let selection = resolve({})
   const unavailable = `Pick another model: ${run.model}`
   const errors = [], sent = []
+  let synced = false
   const compact = runInNewContext(`${stripTypeScriptTypes(send)}\n${click}\ncompact`, {
     currentRunId: { value: run.id }, currentStatus: { value: run.status },
     session: { value: undefined }, sendingFollowUp: { value: false }, editingMessage: { value: null },
@@ -64,6 +65,8 @@ test('the cache chip explains an unavailable saved model and sends after a new p
     picker: { selectionHint: { get value() { return selection.ready ? '' : unavailable } } },
     toast: { error: message => errors.push(message) },
     sendMessage: (id, take) => { if (selection.ready) sent.push([id, take()]) },
+    // A session synced from the CLI refuses it (useMirroredSend, with its own notice).
+    mirrored: { refusesCommand: () => synced },
   })
 
   compact()
@@ -74,6 +77,10 @@ test('the cache chip explains an unavailable saved model and sends after a new p
   compact()
   assert.deepEqual(errors, [unavailable])
   assert.deepEqual(sent, [[run.id, slashCommandMessage('/compact')]])
+
+  synced = true
+  compact()
+  assert.equal(sent.length, 1)
 })
 
 // FX-18: a changed style is seeded as text before the next message, and text

@@ -12,15 +12,16 @@ const { t } = useI18n()
 const { state, respond } = useConfirm()
 
 // A notice has one button: focus it so Enter closes the dialog. A caller that
-// asks for `focusCancel` gets Cancel focused, so Enter keeps the safe choice.
+// asks for `focusCancel` gets Cancel focused, so Enter keeps the safe choice;
+// one that asks for `focusConfirm` gets the confirm button, so Enter confirms.
 const confirmBtn = ref<{ $el?: HTMLElement } | null>(null)
 const cancelBtn = ref<{ $el?: HTMLElement } | null>(null)
 watch(
-  () => state.open && (state.single || state.focusCancel),
+  () => state.open && (state.single || state.focusCancel || state.focusConfirm),
   async (focusIt) => {
     if (!focusIt) return
     await nextTick()
-    ;(state.single ? confirmBtn : cancelBtn).value?.$el?.focus()
+    ;(state.focusCancel && !state.single ? cancelBtn : confirmBtn).value?.$el?.focus()
   },
 )
 </script>

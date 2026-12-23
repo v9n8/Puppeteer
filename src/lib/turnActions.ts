@@ -215,8 +215,8 @@ export interface TurnActionContext {
   /** This side of the turn is bookmarked; null / absent = it cannot be bookmarked here. */
   bookmarked?: boolean | null
   /**
-   * The session is synced from the CLI and this row has a turn: the buttons
-   * that write into the session show disabled, pointing to Fork (lib/mirroredSession).
+   * The session is synced from the CLI: the buttons that write into it show
+   * disabled on every row, pointing to Fork (lib/mirroredSession).
    */
   mirrored?: boolean
 }

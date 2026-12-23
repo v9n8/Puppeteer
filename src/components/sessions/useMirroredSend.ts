@@ -5,8 +5,8 @@
 // one session, as for any fork), and gets the prompt through the same send a
 // follow-up takes. The synced card keeps receiving the CLI's turns; its draft
 // is emptied once the prompt left it. Split out of useRunComposer, which calls
-// `intercept` first thing on a send.
-import { ref, type Ref } from 'vue'
+// `intercept` on a send and `refusesCommand` before a session command.
+import type { Ref } from 'vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { continuedDialog, continuedElsewhere, forkSendMessage, isMirroredRun } from '@/lib/mirroredSession'
 import { outgoingPrompt } from '@/lib/outgoingPrompt'
@@ -26,6 +26,8 @@ export interface MirroredSendDeps {
   /** Give a message that was not sent back (useComposerQueue): into the composer, else the run's first chip. */
   returnMessage: (runId: string, message: OutgoingMessage, hold: 'failed') => Promise<void>
   draftQuotes: Ref<DraftQuote[]>
+  /** The composer's busy flag: set for the whole fork-and-send, as for any send. */
+  sendingFollowUp: Ref<boolean>
   mentionRefs: { referenceBlocks: (text: string) => string[] }
 }
 
@@ -37,7 +39,6 @@ export function useMirroredSend(
 ) {
   const { t, toast, runsStore, draftsStore, live, projectId, currentRun, currentRunId, isSessionWindow } = core
   const { confirm, notify } = useConfirm()
-  const sending = ref(false)
 
   // The fork's follow-up, as the background send of a queued message goes:
   // with the picks the synced card's composer showed.
@@ -66,13 +67,22 @@ export function useMirroredSend(
   async function intercept(take: () => OutgoingMessage): Promise<boolean> {
     const run = currentRun.value
     if (!run || !isMirroredRun(run)) return false
-    if (sending.value) return true
-    sending.value = true
+    if (deps.sendingFollowUp.value) return true
+    // Busy as for any send: the composer is locked, so nothing typed or
+    // quoted meanwhile is left behind or sent twice, and Send cannot fork again.
+    deps.sendingFollowUp.value = true
     try {
       await forkAndSend(run, take)
     } finally {
-      sending.value = false
+      deps.sendingFollowUp.value = false
     }
+    return true
+  }
+
+  /** A session command (e.g. Compact) on a synced session: refused with a notice, it never reaches the CLI's session. */
+  function refusesCommand(): boolean {
+    if (!isMirroredRun(currentRun.value)) return false
+    toast.info(t('mirroredSession.commandRefused'))
     return true
   }
 
@@ -87,6 +97,7 @@ export function useMirroredSend(
       confirmLabel: t('mirroredSession.confirm.forkAndSend'),
       cancelLabel: t('common.cancel'),
       variant: 'primary',
+      focusConfirm: true,
     })
     if (!ok) return
     const override = await deps.preflightBudget(picks.engine)
@@ -100,22 +111,37 @@ export function useMirroredSend(
     }
     const fork = outcome.run
     chips.carryPicks(run.id, fork.id)
-    await runsStore.fetchRuns(projectId.value)
     toast.success(t(outcome.conversation ? 'run.fork.done' : 'run.fork.doneWithoutConversation'))
-    // Moved to another session meanwhile: its composer is not the one to take from.
-    if (currentRunId.value !== run.id) return
+    if (currentRunId.value !== run.id) {
+      // Moved to another session meanwhile: its composer is not the one to take from.
+      await refreshRuns()
+      toast.info(t('mirroredSession.leftDuringFork'))
+      return
+    }
     const message = take()
-    deps.draftQuotes.value = []
+    // Only the quotes that went with it (as a follow-up does).
+    const taken = new Set(message.quotes.map((q) => q.id))
+    deps.draftQuotes.value = deps.draftQuotes.value.filter((q) => !taken.has(q.id))
     // Stored too: opening the fork below switches the composer before its draft
     // watcher would save the emptied one under the synced session.
     draftsStore.clear(run.id)
     const prompt = outgoingPrompt(message, t('run.attachFileLabel'), deps.mentionRefs.referenceBlocks(message.text))
-    if (!isSessionWindow) await log.loadRunLog(fork.id)
     await sendToFork(fork.id, message, prompt, override, picks)
+  }
+
+  // The fork is made either way; a failed list refresh only delays it in History.
+  async function refreshRuns() {
+    try {
+      await runsStore.fetchRuns(projectId.value)
+    } catch (e) {
+      toast.error(String(e))
+    }
   }
 
   async function sendToFork(forkId: string, message: OutgoingMessage, prompt: string, override: boolean, picks: QueuedPicks) {
     try {
+      await runsStore.fetchRuns(projectId.value)
+      if (!isSessionWindow) await log.loadRunLog(forkId)
       await live.startListening(forkId, projectId.value)
       // On screen it is echoed at once, as a follow-up is; a pop-out gets the
       // backend's echo when the fork is opened.
@@ -156,8 +182,8 @@ export function useMirroredSend(
       cancelLabel: t('common.close'),
       variant: 'primary',
     })
-    if (open) await log.loadRunLog(openRunId)
+    if (open) await log.loadRunLog(openRunId).catch((err) => toast.error(String(err)))
   }
 
-  return { intercept }
+  return { intercept, refusesCommand }
 }
