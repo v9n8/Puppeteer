@@ -1068,9 +1068,10 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
            RunView walks these to jump between the user's own messages. On the
            wrapper, not the bubble, so the jump lands on the top of the turn.
            Prompts never fold, so the landmarks are always there. A thinking
-           block with no text (only a signature) shows nothing. -->
+           block with no text (only a signature) shows nothing, nor does a failed
+           result its turn's mark stands for, unless it carries the turn's buttons. -->
       <SubagentLateMark v-if="subagents.lateAt.has(i)" :entries="entries" :card="subagents.lateAt.get(i)!" :children="subagents.childrenOf.get(subagents.lateAt.get(i)!)!" @jump="jumpToCard(subagents.lateAt.get(i)!)" :can-open="!!openSubagent" @open="openSubagent?.($event)" />
-      <template v-if="!isFolded(i) && (entry.kind !== 'thinking' || hasThinkingText(entry))">
+      <template v-if="!isFolded(i) && (entry.kind !== 'thinking' || hasThinkingText(entry)) && !(failureRows.cutOf.has(i) && !footers.has(i))">
       <div
         v-entry-size v-show="!zenHidden?.has(i)" :data-entry="i"
         :data-user-turn="entry.kind === 'user' ? i : undefined"

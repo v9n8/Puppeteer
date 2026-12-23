@@ -85,6 +85,16 @@ test('fallbackLastTurnCut stays out when the last turn already has its mark', ()
   assert.notEqual(fallbackLastTurnCut(older, { status: 'cancelled' }), null)
 })
 
+test('fallbackLastTurnCut stays out when the last turn ends on a stopped result (its own grey line)', () => {
+  const ede = { kind: 'result', is_error: true, text: '[ede_diagnostic] result_type=user last_content_type=n/a stop_reason=tool_use' }
+  const cancelled = { status: 'cancelled', end_reason: 'quota', finished_at: today }
+  assert.equal(fallbackLastTurnCut([{ kind: 'user' }, { kind: 'text' }, ede], cancelled), null)
+  // A real failure, or a stopped result of an earlier turn, leaves the fallback in place.
+  const network = { kind: 'result', is_error: true, text: "API Error: Can't reach the API server (ENOTFOUND)" }
+  assert.deepEqual(fallbackLastTurnCut([{ kind: 'user' }, network], cancelled), { reason: 'quota', at: today })
+  assert.deepEqual(fallbackLastTurnCut([{ kind: 'user' }, ede, { kind: 'user' }, { kind: 'text' }], cancelled), { reason: 'quota', at: today })
+})
+
 test('the stream reader turns the record into a turn_cut entry, not a message', () => {
   const log = [
     JSON.stringify({ type: 'user', message: { role: 'user', content: 'go' } }),

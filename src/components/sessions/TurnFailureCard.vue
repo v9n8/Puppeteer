@@ -6,11 +6,12 @@
 // with no mark, the same grey line stands in for it.
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { AlertTriangle, Check, Copy, XCircle } from 'lucide-vue-next'
+import { AlertTriangle, Check, CircleStop, Copy, XCircle } from 'lucide-vue-next'
 import type { StreamEntry } from '@/lib/streamEvents'
 import type { TurnCut, TurnCutReason } from '@/lib/turnCut'
 import { describeTurnFailure, sdkErrorResultText, splitStack } from '@/lib/turnFailure'
 import { formatDuration, formatTokens } from '@/lib/turnFailureRows'
+import { useToast } from '@/composables/useToast'
 import TurnCutMark from './TurnCutMark.vue'
 
 const props = defineProps<{
@@ -19,6 +20,7 @@ const props = defineProps<{
   cut?: TurnCutReason | null
 }>()
 const { t } = useI18n()
+const { toast } = useToast()
 
 const NO_CUT: TurnCut = { reason: '', at: '' }
 
@@ -44,8 +46,8 @@ let copiedTimer: ReturnType<typeof setTimeout> | null = null
 async function copyDetails() {
   try {
     await navigator.clipboard.writeText(details.value)
-  } catch (e) {
-    console.warn('[turn-failure] copy failed', e)
+  } catch {
+    toast.error(t('common.copyFailed'))
     return
   }
   copied.value = true
@@ -73,6 +75,11 @@ onBeforeUnmount(() => {
         <span v-if="result.total_tokens">{{ t('streamLog.tokensSuffix', { tokens: formatTokens(result.total_tokens) }) }}</span>
         <span v-if="result.cost_usd" :title="result.cost_estimated ? t('streamLog.estimatedCost') : undefined">{{ result.cost_estimated ? '~' : '' }}${{ result.cost_usd.toFixed(4) }}</span>
       </div>
+    </div>
+    <!-- A line that only says the turn was stopped is muted, like the mark. -->
+    <div v-else-if="view.tone === 'stopped'" class="flex items-start gap-2 text-xs text-muted-foreground">
+      <CircleStop class="h-3 w-3 mt-0.5 shrink-0" aria-hidden="true" />
+      <span class="min-w-0 whitespace-pre-wrap break-all">{{ errorTitle }}</span>
     </div>
     <div v-else class="flex items-start gap-2 text-xs font-mono text-warning">
       <AlertTriangle class="h-3 w-3 mt-0.5 shrink-0" />
