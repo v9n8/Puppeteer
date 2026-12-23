@@ -12,6 +12,8 @@ export function entriesToPlainText(entries: StreamEntry[]): string {
   for (const e of entries) {
     switch (e.kind) {
       case 'system':
+        // The screen folds a repeated init banner (Claude re-sends it every turn, Codex on restart / resume); so does the copy.
+        if (e.repeat) break
         parts.push(`▸ session started${e.model ? ` (${e.model})` : ''}`)
         break
       case 'text':
@@ -29,8 +31,13 @@ export function entriesToPlainText(entries: StreamEntry[]): string {
         parts.push('— context compacted —')
         break
       case 'command': {
-        const head = `⌘ ${e.name}${e.args ? ` ${e.args}` : ''}`.trimEnd()
-        parts.push(e.stdout ? `${head}\n  → ${e.stdout}` : head)
+        const head = e.name || e.args ? `⌘ ${e.name}${e.args ? ` ${e.args}` : ''}`.trimEnd() : ''
+        // Indent later lines so the output keeps its columns; blank (or whitespace-only) lines stay empty.
+        const out = e.stdout
+          ? e.stdout.split('\n').map((l, i) => (i === 0 ? `  → ${l}` : l.trim() ? `    ${l}` : '')).join('\n')
+          : ''
+        const block = [head, out].filter(Boolean).join('\n')
+        if (block) parts.push(block)
         break
       }
       case 'injected':
