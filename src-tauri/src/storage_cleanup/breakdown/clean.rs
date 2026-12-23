@@ -178,7 +178,8 @@ enum Work {
 /// What a file's owner is checked for again just before it goes.
 enum Check {
     Nothing,
-    /// The folder is named after a run, which must still not exist.
+    /// The folder is named after a run, which must still not exist, and is not a merged
+    /// card's folder handed over to a run that exists.
     NoRun,
     /// A task file no run must point at.
     NoTaskUser,
@@ -326,7 +327,10 @@ async fn act(ctx: &Ctx, scope: &Scope, planned: Plan, tally: &mut Tally) {
             };
             remove(id, items, move |path| match check {
                 Check::Nothing => false,
-                Check::NoRun => path.file_name().and_then(|n| n.to_str()).is_none_or(|run| users.contains(run)),
+                Check::NoRun => {
+                    path.file_name().and_then(|n| n.to_str()).is_none_or(|run| users.contains(run))
+                        || crate::storage_cleanup::pastes::owned(path, &users)
+                }
                 Check::NoTaskUser => users.contains(path.to_string_lossy().as_ref()),
             }, tally)
             .await;

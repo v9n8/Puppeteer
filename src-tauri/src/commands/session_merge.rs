@@ -279,16 +279,20 @@ pub(crate) async fn reanchor(db: &sqlx::SqlitePool, report: &MergeReport, old_lo
 const MERGED_INTO: &str = ".merged-into";
 
 /// Hand card B's pastes folder and run folder over to the kept run `keep`
-/// ([`MERGED_INTO`]) and, once its log was carried (`log_carried`), remove that log. Its
-/// transcripts stay: they are the kept run's chain.
-pub(crate) fn forget_files(project_path: &str, drop: &str, keep: &str, log_carried: bool) {
-    let root = crate::data_root::get();
-    if log_carried {
-        let _ = std::fs::remove_file(root.run_log(project_path, drop));
-    }
-    hand_over(&root.runs_dir(project_path), drop, keep);
+/// ([`MERGED_INTO`]). Done before B's row goes, so a cleanup never sees them unowned; a
+/// marker left by a merge that rolls back is harmless (B's own name still has its run).
+pub(crate) fn hand_over_folders(project_path: &str, drop: &str, keep: &str) {
+    hand_over(&crate::data_root::get().runs_dir(project_path), drop, keep);
     if let Some(pastes) = crate::commands::paste_as_file::root() {
         hand_over(&pastes, drop, keep);
+    }
+}
+
+/// Once card B's row is gone: its skipped-MCP memory and, once its log was carried
+/// (`log_carried`), that log. Its transcripts stay: they are the kept run's chain.
+pub(crate) fn forget_files(project_path: &str, drop: &str, log_carried: bool) {
+    if log_carried {
+        let _ = std::fs::remove_file(crate::data_root::get().run_log(project_path, drop));
     }
     crate::runs::mcp_blocked::forget_skipped(drop);
 }
@@ -350,9 +354,13 @@ fn copies_end(kept: &str, dropped: &str) -> usize {
         }
         at += line.len();
     }
-    let copied = (1..=theirs.len().min(ours.len())).rev().find(|&k| {
-        let (head, tail) = (&ours[..k], &theirs[theirs.len() - k..]);
-        head.iter().all(|(_, key)| key.is_some()) && head.iter().map(|(_, key)| key).eq(tail.iter())
+    // The copies can only start where B's first prompt sits in A's log: those few places
+    // are tried, longest run of copies first, not every length.
+    let first = ours.first().and_then(|(_, key)| key.as_ref());
+    let starts = (0..theirs.len()).filter(|&i| first.is_some() && theirs[i].as_ref() == first);
+    let copied = starts.map(|i| theirs.len() - i).find(|&k| {
+        let (head, tail) = (&ours[..k.min(ours.len())], &theirs[theirs.len() - k..]);
+        head.len() == k && head.iter().all(|(_, key)| key.is_some()) && head.iter().map(|(_, key)| key).eq(tail.iter())
     });
     if let Some(k) = copied {
         return ours.get(k).map_or(dropped.len(), |&(at, _)| at);

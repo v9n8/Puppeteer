@@ -184,6 +184,27 @@ async fn a_file_a_run_uses_by_delete_time_is_kept() {
     machine.close().await;
 }
 
+/// A folder handed over to a live run after the plan (a merge removed its card) is kept.
+#[tokio::test]
+async fn a_folder_handed_over_by_delete_time_is_kept() {
+    use crate::storage_cleanup::fs_safe::tests::{backdate, days_ago};
+    let machine = Machine::new().await;
+    let scope = Scope::parse(&over_30_days()).unwrap();
+    let planned = plan(&machine.ctx, &scope, ROW_ORPHAN_ATTACHMENTS).await.unwrap();
+    let (pasted, run_dir) = (machine.ctx.app_data.join("pastes/gone"), machine.base.join("proj/.puppeteer/runs/gone-run"));
+    for dir in [&pasted, &run_dir] {
+        crate::commands::session_merge::hand_over(dir.parent().unwrap(), dir.file_name().unwrap().to_str().unwrap(), "r1");
+        backdate(&dir.join(".merged-into"), days_ago(90));
+        backdate(dir, days_ago(90));
+    }
+    let mut tally = Tally::default();
+    act(&machine.ctx, &scope, planned, &mut tally).await;
+    let outcome = tally.outcome();
+    assert_eq!(kept(&outcome), [(ROW_ORPHAN_ATTACHMENTS, "in_use", 2)]);
+    assert!(pasted.join("p.txt").exists() && run_dir.join("x.txt").exists());
+    machine.close().await;
+}
+
 #[tokio::test]
 async fn a_second_cleanup_is_busy_and_changes_nothing() {
     let machine = Machine::new().await;

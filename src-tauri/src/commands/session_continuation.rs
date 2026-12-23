@@ -420,6 +420,14 @@ async fn step(s: &Scope<'_>, run_id: &str, apply: bool) -> Result<Step, String> 
         let _ = tx.rollback().await;
         return Ok(Step::Done);
     }
+    if let Some(h) = &holder {
+        // Before B's row goes: a storage cleanup in between must find its folders owned.
+        let (path, dropped, keep) = (s.project_path.to_owned(), h.id.clone(), run_id.to_owned());
+        let mark = move || session_merge::hand_over_folders(&path, &dropped, &keep);
+        if let Err(error) = tokio::task::spawn_blocking(mark).await {
+            tracing::warn!(event = "session_merge_hand_over_failed", dropped_run = %h.id, %error);
+        }
+    }
     tx.commit().await.map_err(|e| e.to_string())?;
     drop(gate);
     tracing::info!(event = "session_continued", run_id, from_session = %head, to_session = %new_head);
@@ -485,7 +493,7 @@ async fn holder_of(s: &Scope<'_>, run_id: &str, next: &str) -> Result<Option<Opt
 
 /// After the moves: fold each merged card's log into the run's, sync the run from its new
 /// head (the whole chain, usage re-tallied once, both logs' app-only lines carried), then
-/// put the moved bookmarks on their records and hand the merged cards' files over.
+/// put the moved bookmarks on their records and remove the merged cards' logs.
 async fn finish(s: &Scope<'_>, run_id: &str, merged: Vec<Merged>) {
     let root = crate::data_root::get();
     let log_path = root.run_log(s.project_path, run_id);
@@ -520,13 +528,13 @@ async fn finish(s: &Scope<'_>, run_id: &str, merged: Vec<Merged>) {
             _ => (None, ""),
         };
         let (reanchored, duplicates) = session_merge::reanchor(s.db, &m.report, old_log, new_log).await;
-        // B's log goes once the run's holds it; its folders are handed over either way.
+        // B's log goes once the run's holds it (its folders were handed over in `step`).
         let carried = old.is_some();
         if !carried {
             tracing::warn!(event = "session_merge_log_kept", kept_run = run_id, dropped_run = %m.dropped_run);
         }
-        let (path, dropped, keep) = (s.project_path.to_owned(), m.dropped_run.clone(), run_id.to_owned());
-        let forget = move || session_merge::forget_files(&path, &dropped, &keep, carried);
+        let (path, dropped) = (s.project_path.to_owned(), m.dropped_run.clone());
+        let forget = move || session_merge::forget_files(&path, &dropped, carried);
         if let Err(error) = tokio::task::spawn_blocking(forget).await {
             tracing::warn!(event = "session_merge_forget_failed", dropped_run = %m.dropped_run, %error);
         }
