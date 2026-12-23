@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { SETTINGS_SECTIONS } from '../settingsSections.ts'
 import { SETTINGS_SEARCH_ROWS } from '../settingsSearchRows.ts'
 import {
-  MAX_SEARCH_RESULTS, TAB_LABEL_KEY, resultPath, searchSettings, settingsSearchIndex,
+  MAX_SEARCH_RESULTS, TAB_LABEL_KEY, isEntryOff, resultPath, searchSettings, searchTarget, settingsSearchIndex,
 } from '../settingsSearch.ts'
 
 const LOCALES = new URL('../../i18n/locales/', import.meta.url)
@@ -76,10 +76,19 @@ test('a row name ranks before a keyword-only match, results are capped', () => {
   if (firstKeywordOnly !== -1) assert.ok(lastNameMatch < firstKeywordOnly)
 })
 
-test('a section switched off by its prop gives no result (Shortcuts)', () => {
+test('a section switched off by its prop stays listed, marked off, in the same order (Shortcuts)', () => {
   const off = treeAll(false)
-  assert.ok(find('phim').some((e) => e.section === 'shortcuts'))
-  assert.ok(!find('phim', off).some((e) => e.section === 'shortcuts'))
+  const on = treeAll(true)
+  const hitOff = find('phim', off)
+  assert.ok(hitOff.some((e) => e.section === 'shortcuts'))
+  for (const e of hitOff.filter((x) => x.section === 'shortcuts')) assert.ok(isEntryOff(e, off), e.id)
+  for (const e of find('phim', on)) assert.ok(!isEntryOff(e, on), e.id)
+  assert.deepEqual(ids(hitOff), ids(find('phim', on)))
+})
+
+test('before the tree loads, sections switched off are left out and nothing reads as off', () => {
+  assert.ok(!find('phim', []).some((e) => e.section === 'shortcuts'))
+  for (const e of find('kenh', [])) assert.ok(!isEntryOff(e, []), e.id)
 })
 
 test('the reminder lead is not in Settings search (it lives in the Notes screen)', () => {
@@ -130,7 +139,7 @@ test('every labelKey / keywordsKey / tab label exists in en and vi', () => {
     if (r.keywordsKey) keys.add(r.keywordsKey)
   }
   for (const tabs of Object.values(TAB_LABEL_KEY)) for (const k of Object.values(tabs)) keys.add(k)
-  for (const k of ['placeholder', 'label', 'count', 'footer', 'none', 'noneHint', 'clear']) keys.add(`settings.search.${k}`)
+  for (const k of ['placeholder', 'label', 'count', 'footer', 'none', 'noneHint', 'clear', 'off']) keys.add(`settings.search.${k}`)
   for (const lang of ['en', 'vi']) {
     for (const k of keys) assert.equal(typeof lookup(lang, k), 'string', `${lang}: missing ${k}`)
   }
@@ -163,4 +172,107 @@ test('every row id is carried by a screen (no ghost rows)', () => {
     const quoted = new RegExp(`['"]${r.id}['"]`)
     assert.ok(sources.some((s) => direct.test(s) || (/data-settings-id/.test(s) && quoted.test(s))), `${r.id}: no data-settings-id / search-id in any .vue`)
   }
+})
+
+// ── Feature switches and entries that are off ───────────────────────────────
+
+/** `app` (palette on), `integrations` (google + 3 chat sources), `library` with its hidden prop. */
+const treeCh = (moduleOn, chatOn) => [
+  { module: 'app', enabled: true, locked: false, props: [prop('app.command_palette', true)] },
+  {
+    module: 'integrations', enabled: moduleOn, locked: false,
+    props: [
+      prop('integrations.google', moduleOn),
+      ...['slack', 'discord', 'telegram'].map((c) => prop(`integrations.${c}`, moduleOn && chatOn)),
+    ],
+  },
+  { module: 'library', enabled: true, locked: false, props: [prop('library.groups', true)] },
+]
+const idxFor = (tree) => settingsSearchIndex(SETTINGS_SECTIONS, SETTINGS_SEARCH_ROWS, t, tEn, tree)
+const entry = (tree, id) => idxFor(tree).find((e) => e.id === id)
+
+test('every module and visible switch is a result, under General › Features › <module>', () => {
+  const tree = treeCh(true, true)
+  const idx = idxFor(tree)
+  const discord = idx.find((e) => e.id === 'feature:integrations.discord')
+  assert.ok(idx.some((e) => e.id === 'feature:integrations'))
+  assert.ok(idx.some((e) => e.id === 'feature:app.command_palette'))
+  assert.ok(!idx.some((e) => e.id === 'feature:library.groups'), 'hidden prop is not searchable')
+  assert.equal(discord.label, t('features.prop.integrations.discord'))
+  assert.equal(discord.section, 'features')
+  const path = `${t('settings.groups.general')} › ${t('settings.sections.features')} › ${t('features.module.integrations')}`
+  assert.equal(resultPath(discord, t), path)
+  assert.equal(resultPath(idx.find((e) => e.id === 'feature:integrations'), t), path)
+  for (const q of ['discord', 'telegram']) {
+    assert.ok(ids(searchSettings(idx, q, tree)).includes(`feature:integrations.${q}`), q)
+  }
+  // The English module name finds it while the app is in Vietnamese.
+  assert.ok(ids(searchSettings(idx, 'integrations', tree)).includes('feature:integrations'))
+  for (const e of idx.filter((x) => x.switchId)) {
+    for (const lang of ['en', 'vi']) {
+      assert.equal(typeof lookup(lang, `features.${e.switchId.includes('.') ? 'prop' : 'module'}.${e.switchId}`), 'string', `${lang}: ${e.id}`)
+    }
+  }
+})
+
+test('the module name lists its switches after the ones named by the query', () => {
+  const tree = treeCh(true, true)
+  const hit = searchSettings(idxFor(tree), t('features.module.integrations'), tree)
+  assert.ok(ids(hit).includes('feature:integrations.discord'))
+})
+
+test('a section or row that is off opens Features on its switches, never itself', () => {
+  const chatOff = treeCh(true, false)
+  const chats = ['integrations.slack', 'integrations.discord', 'integrations.telegram']
+  for (const id of ['section:channels', 'channels-list']) {
+    const e = entry(chatOff, id)
+    assert.ok(e, id)
+    assert.ok(isEntryOff(e, chatOff), id)
+    assert.deepEqual(searchTarget(e, chatOff), { kind: 'features', ids: chats }, id)
+    const moduleOff = treeCh(false, false)
+    assert.deepEqual(searchTarget(e, moduleOff), { kind: 'features', ids: ['integrations'] }, id)
+  }
+  assert.ok(ids(searchSettings(idxFor(chatOff), 'kenh', chatOff)).includes('section:channels'))
+  const paletteOff = treeAll(false)
+  const shortcuts = idxFor(paletteOff).find((e) => e.id === 'section:shortcuts')
+  assert.deepEqual(searchTarget(shortcuts, paletteOff), { kind: 'features', ids: ['app.command_palette'] })
+  const on = treeCh(true, true)
+  assert.deepEqual(searchTarget(entry(on, 'section:channels'), on), { kind: 'place' })
+  assert.deepEqual(searchTarget(entry(on, 'general-font'), on), { kind: 'place' })
+})
+
+test('a switch result opens that switch, its module first when the module is off', () => {
+  const id = 'feature:integrations.discord'
+  const chatOff = treeCh(true, false)
+  assert.ok(isEntryOff(entry(chatOff, id), chatOff))
+  assert.deepEqual(searchTarget(entry(chatOff, id), chatOff), { kind: 'features', ids: ['integrations.discord'] })
+  const moduleOff = treeCh(false, false)
+  assert.deepEqual(searchTarget(entry(moduleOff, id), moduleOff), { kind: 'features', ids: ['integrations', 'integrations.discord'] })
+  assert.deepEqual(searchTarget(entry(moduleOff, 'feature:integrations'), moduleOff), { kind: 'features', ids: ['integrations'] })
+  const on = treeCh(true, true)
+  assert.ok(!isEntryOff(entry(on, id), on))
+  assert.deepEqual(searchTarget(entry(on, id), on), { kind: 'features', ids: ['integrations.discord'] })
+})
+
+test('with every switch on, old queries give the old results plus switch results', () => {
+  const on = treeCh(true, true)
+  const idx = idxFor(on)
+  const words = [
+    'font', 'theme', 'phím', 'shortcut', 'ghim', 'MCP', 'flag', 'model', 'quota', 'giới hạn', 'relay',
+    'xác thực tất cả', 'phiên bản', 'version', 'cập nhật', 'có gì mới', 'sao lưu', 'backup', 'memory', 'dịch',
+    'tính năng', 'features', 'kênh',
+  ]
+  for (const q of words) {
+    const old = searchSettings(index, q, on)
+    const neu = searchSettings(idx, q, on).filter((e) => !e.switchId)
+    assert.deepEqual(ids(neu), ids(old).slice(0, neu.length), q)
+  }
+  for (const q of ['tính năng', 'features']) {
+    assert.deepEqual(ids(searchSettings(idx, q, on)), ids(searchSettings(index, q, on)), q)
+  }
+})
+
+test('the switch index still caps results', () => {
+  const on = treeCh(true, true)
+  assert.ok(searchSettings(idxFor(on), 'a', on).length <= MAX_SEARCH_RESULTS)
 })

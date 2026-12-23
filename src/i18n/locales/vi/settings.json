@@ -743,6 +743,7 @@
     "none": "Không có kết quả phù hợp",
     "noneHint": "Thử từ khác, ví dụ “theme”, “MCP”, “phím”.",
     "clear": "Xoá chữ (Esc)",
+    "off": "Đang tắt",
     "section": "Mục",
     "rows": {
       "modelAllowed": "Model mỗi engine được dùng",

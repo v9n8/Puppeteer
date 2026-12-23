@@ -4,24 +4,30 @@
 // path. It only picks — `pick` goes to SettingsView, which opens the place; then
 // `revealSettingsRow` scrolls to the row and lights it. ⌘F / Ctrl+F focuses the
 // box while Settings is on screen (the listener lives and dies with this
-// component, so no other screen's find is touched).
+// component, so no other screen's find is touched). An entry whose feature is
+// off stays listed with an "Off" badge and opens its switch in Features instead.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Search, X } from 'lucide-vue-next'
-import { Kbd } from '@/components/ui'
+import { Badge, Kbd } from '@/components/ui'
+import { useOpenFeatures } from '@/composables/useOpenFeatures'
 import { useFeaturesStore } from '@/stores/features'
 import { SETTINGS_SECTIONS } from '@/lib/settingsSections'
 import { SETTINGS_SEARCH_ROWS } from '@/lib/settingsSearchRows'
-import { resultPath, searchSettings, settingsSearchIndex, type SearchEntry } from '@/lib/settingsSearch'
+import {
+  isEntryOff, resultPath, searchSettings, searchTarget, settingsSearchIndex, type SearchEntry,
+} from '@/lib/settingsSearch'
 import { isImeKey } from '@/lib/imeKey'
 
 const emit = defineEmits<{ pick: [entry: SearchEntry] }>()
 
 const { t } = useI18n()
 const features = useFeaturesStore()
+const openFeatures = useOpenFeatures()
 
+// Rebuilt when the locale or the feature tree changes (switch entries come from the tree).
 const index = computed(() =>
-  settingsSearchIndex(SETTINGS_SECTIONS, SETTINGS_SEARCH_ROWS, (k) => t(k), (k) => t(k, {}, { locale: 'en' })),
+  settingsSearchIndex(SETTINGS_SECTIONS, SETTINGS_SEARCH_ROWS, (k) => t(k), (k) => t(k, {}, { locale: 'en' }), features.tree),
 )
 const input = ref<HTMLInputElement | null>(null)
 const query = ref('')
@@ -37,7 +43,9 @@ const optionId = (i: number) => `settings-search-opt-${i}`
 
 function pick(entry: SearchEntry) {
   open.value = false
-  emit('pick', entry)
+  const target = searchTarget(entry, features.tree)
+  if (target.kind === 'features') openFeatures(target.ids)
+  else emit('pick', entry)
 }
 
 function onKeydown(e: KeyboardEvent) {
@@ -138,7 +146,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown, tru
             @mousemove="active = i"
             @click="pick(r)"
           >
-            <div class="truncate text-sm text-foreground">{{ r.label }}</div>
+            <div class="flex min-w-0 items-center gap-1.5">
+              <span class="truncate text-sm text-foreground">{{ r.label }}</span>
+              <Badge v-if="isEntryOff(r, features.tree)" tone="warning" size="xs" class="shrink-0">{{ t('settings.search.off') }}</Badge>
+            </div>
             <div class="truncate text-2xs text-muted-foreground">{{ resultPath(r, (k) => t(k)) }}</div>
           </li>
         </ul>

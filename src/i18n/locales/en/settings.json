@@ -743,6 +743,7 @@
     "none": "No matching results",
     "noneHint": "Try another word, for example “theme”, “MCP”, “shortcut”.",
     "clear": "Clear text (Esc)",
+    "off": "Off",
     "section": "Section",
     "rows": {
       "modelAllowed": "Models each engine may use",
