@@ -174,6 +174,34 @@ async fn a_running_main_session_is_copied_up_to_its_last_finished_turn() {
 }
 
 #[tokio::test]
+async fn a_turn_begun_after_the_status_read_stays_out() {
+    // The status still reads "done" (the default), but the pinned log already holds turn 3.
+    let text = format!("{}{}\n{}\n", finished(), prompt("three", 3), assistant("a3", "s1"));
+    let f = fixture(&text).await;
+
+    let side = open(&f.db, &f.registry, "src").await.unwrap();
+    let three = offset_of(&text, &prompt("three", 3));
+    assert_eq!(side.from, three);
+    let copied = f.read(&side.id);
+    assert!(copied.starts_with(&text[..three as usize]));
+    assert!(!copied.contains("\"three\"") && !copied.contains("\"a3\""), "the begun turn stays out");
+    let lines: Vec<String> = copied.lines().map(str::to_string).collect();
+    assert_eq!(pending(&lines).and_then(|s| s.resume_at).as_deref(), Some("a2"));
+    assert_eq!(f.read("src"), text);
+}
+
+#[tokio::test]
+async fn an_unfinished_first_turn_of_an_idle_session_is_copied_whole() {
+    // Stopped before its first `result`: no finished turn to end at, so nothing to wait for.
+    let text = log(&[prompt("one", 1), init("s1"), assistant("a1", "s1")]);
+    let f = fixture(&text).await;
+
+    let side = open(&f.db, &f.registry, "src").await.unwrap();
+    assert_eq!(side.from, text.len() as u64);
+    assert!(f.read(&side.id).starts_with(&text));
+}
+
+#[tokio::test]
 async fn a_claim_on_the_main_session_does_not_block_the_open() {
     let f = fixture(&finished()).await;
     let resuming = crate::runs::claim::take(&f.registry, "src").await.unwrap();
@@ -333,4 +361,22 @@ fn the_last_finished_turn_and_the_complete_lines() {
     let sub = log(&[prompt("one", 1), json!({ "type": "result", "parent_tool_use_id": "t" })]);
     assert_eq!(completed_through(sub.as_bytes()).unwrap().0, None);
     assert_eq!(completed_through(&b""[..]).unwrap(), (None, 0));
+}
+
+#[test]
+fn a_turn_after_the_last_finished_one_is_open() {
+    let open_of = |text: &str| log_turns(text.as_bytes()).unwrap().open;
+    assert!(!open_of(&finished()));
+    assert!(!open_of(""));
+
+    // Claude: turn 3 begun, no result yet.
+    let text = format!("{}{}\n{}\n", finished(), prompt("three", 3), assistant("a3", "s1"));
+    let t = log_turns(text.as_bytes()).unwrap();
+    assert_eq!((t.done, t.end, t.open), (Some(offset_of(&text, &prompt("two", 2))), text.len() as u64, true));
+
+    // Codex: a prompt after the last result; a first turn with none finished.
+    assert!(open_of(&log(&[prompt("one", 1), json!({ "type": "result" }), prompt("two", 2)])));
+    let first = log(&[prompt("one", 1), init("s1")]);
+    let t = log_turns(first.as_bytes()).unwrap();
+    assert_eq!((t.done, t.open), (None, true));
 }

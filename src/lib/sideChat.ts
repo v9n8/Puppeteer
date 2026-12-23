@@ -169,6 +169,11 @@ export function sideChatStep(s: SideChatStepState): 'open' | 'wait' | 'send-held
   return codexBusy && !s.side.session_id ? 'wait' : 'send-held'
 }
 
+/** "Keep as session" waits while a message is held for the main turn: keeping now would drop it unsent. */
+export function sideChatCanKeep(st: { held: unknown } | null | undefined): boolean {
+  return !st || st.held == null
+}
+
 /** Whether the panel sends now (the button and Enter alike): never while a side turn runs or a send is in flight. */
 export function sideChatCanSend(p: { hasSide: boolean; text: string; sending: boolean; sideRunning: boolean }): boolean {
   return p.hasSide && !!p.text.trim() && !p.sending && !p.sideRunning

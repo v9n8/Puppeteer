@@ -119,17 +119,25 @@ check(!/theirs|trashed/.test(text(out.search)), 'sessions_search: no other proje
 check(refused(out['recent-all'], /current project only/), 'sessions_recent: scope="all" is refused');
 check(refused(out['search-all'], /current project only/), 'sessions_search: scope="all" is refused');
 
-// Reading: another project's session, a trashed one and an unknown id all read the same.
+// Reading: another project's session, a trashed one, a side chat and an unknown id all read the same.
 out = await drive([
   call('own', 'session_read', { run_id: 'mine' }),
   call('other', 'session_read', { run_id: 'theirs' }),
   call('trash', 'session_read', { run_id: 'trashed' }),
+  call('aside', 'session_read', { run_id: 'aside' }),
   call('unknown', 'session_read', { run_id: 'nope' }),
 ]);
 check(ok(out.own) && text(out.own).startsWith('# Mine') && text(out.own).includes('needle'), 'session_read: own session reads');
 check(text(out.other) === 'No session theirs in this project.', 'session_read: another project reads as missing');
 check(text(out.trash) === 'No session trashed in this project.', 'session_read: a trashed session reads as missing');
+check(text(out.aside) === 'No session aside in this project.', 'session_read: a side chat reads as missing');
 check(text(out.unknown) === 'No session nope in this project.', 'session_read: unknown id, same message');
+
+// Keeping a side chat clears its mark, and then it reads like any session.
+db.exec("UPDATE runs SET side_of_run_id = NULL WHERE id = 'aside'");
+out = await drive([call('kept', 'session_read', { run_id: 'aside' })]);
+check(ok(out.kept) && text(out.kept).startsWith('# Aside') && text(out.kept).includes('needle'), 'session_read: a kept side chat reads');
+db.exec("UPDATE runs SET side_of_run_id = 'mine' WHERE id = 'aside'");
 
 // Paging: the newest turns first, then the page the result names; out of range is a note.
 out = await drive([

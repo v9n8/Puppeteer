@@ -10,9 +10,9 @@ import { registerMenuAction } from '@/lib/appMenu'
 import { effortLevelsFor } from '@/lib/engineOptions'
 import { appendDraftQuote } from '@/lib/quoteAppend'
 import {
-  SIDE_CHAT_ACTION, canSideChat, sideChatAskBlock, sideChatAskStep, sideChatCanSend, sideChatContextLost, sideChatEntries,
-  sideChatErrorKey, sideChatHideStep, sideChatOpenFailure, sideChatOpenStep, sideChatQuote, sideChatRestore, sideChatResumeArgs,
-  sideChatSeed, sideChatStep, sideChatVisibleEntries, type SideChat, type SideChatPicks,
+  SIDE_CHAT_ACTION, canSideChat, sideChatAskBlock, sideChatAskStep, sideChatCanKeep, sideChatCanSend, sideChatContextLost,
+  sideChatEntries, sideChatErrorKey, sideChatHideStep, sideChatOpenFailure, sideChatOpenStep, sideChatQuote, sideChatRestore,
+  sideChatResumeArgs, sideChatSeed, sideChatStep, sideChatVisibleEntries, type SideChat, type SideChatPicks,
 } from '@/lib/sideChat'
 import type { StreamEntry } from '@/lib/streamEvents'
 import { useSideChatsStore } from '@/stores/sideChats'
@@ -281,6 +281,10 @@ export function provideSideChat(session: RunSession) {
     const id = currentRunId.value
     const s = side.value
     if (!id || !s) return
+    if (!sideChatCanKeep(state.value)) {
+      toast.error(t('run.sideChat.keepHeld'))
+      return
+    }
     try {
       await store.keep(s.id)
     } catch (e) {

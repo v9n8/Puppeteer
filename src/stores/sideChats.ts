@@ -13,7 +13,7 @@ export interface SideChatState extends SideChatPicks {
   phase: 'opening' | 'wait' | 'open' | 'error'
   /** The side chat's permission mode: plan until the user picks another. */
   mode: string
-  /** A message waiting for the main turn to end (a Codex side chat not started yet). */
+  /** A message waiting for the main turn to end (a Codex side chat not started yet). Memory only: an app restart loses it (accepted). */
   held: string | null
   error: string | null
   sending: boolean

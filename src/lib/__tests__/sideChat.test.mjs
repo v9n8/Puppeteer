@@ -17,7 +17,7 @@ register(
       }`),
 )
 const {
-  SIDE_CHAT_DEFAULT_MODE, canSideChat, draftAfterSend, sideChatBlockReason, sideChatCanSend, sideChatEntries,
+  SIDE_CHAT_DEFAULT_MODE, canSideChat, draftAfterSend, sideChatBlockReason, sideChatCanKeep, sideChatCanSend, sideChatEntries,
   sideChatAskBlock, sideChatAskStep, sideChatContextLine, sideChatContextLost, sideChatErrorKey, sideChatHideStep, sideChatIds,
   sideChatOpenFailure, sideChatOpenStep, sideChatQuote, sideChatRestore, sideChatResumeArgs, sideChatSeed, sideChatStep,
   sideChatVisibleEntries, withoutSideChats,
@@ -121,6 +121,14 @@ test('send: refused (Enter too) while a side turn runs or a send is in flight; t
   assert.equal(sideChatCanSend({ ...ok, text: '  ' }), false)
 })
 
+test('keep as session: refused while a message waits for the main turn, so it is not dropped unsent', () => {
+  assert.equal(sideChatCanKeep(undefined), true)
+  assert.equal(sideChatCanKeep(null), true)
+  assert.equal(sideChatCanKeep({ held: null }), true)
+  assert.equal(sideChatCanKeep({ held: 'why?' }), false)
+  assert.equal(sideChatCanKeep({ held: { text: 'why?', prompt: 'why?', images: [] } }), false)
+})
+
 test('draft after a send: gone once it went out, back in front of anything typed meanwhile when it failed', () => {
   assert.equal(draftAfterSend('why?', true, ''), '')
   assert.equal(draftAfterSend('why?', true, 'next'), 'next')
@@ -158,6 +166,7 @@ test('wiring: no "finished" notification for a side chat; the panel and a restor
   assert.match(panel, /draftAfterSend\(text, await send\(text\), draft\.value\)/)
   const chat = src('../../components/sessions/useSideChat.ts')
   assert.match(chat, /sideChatRestore\(known,/)
+  assert.match(chat, /if \(!sideChatCanKeep\(state\.value\)\) \{\s*toast\.error\(t\('run\.sideChat\.keepHeld'\)\)/)
   assert.match(chat, /if \(next === 'send-held'\) await sendHeld\(id\)/)
   assert.match(chat, /sideChatOpenFailure\(e, mainRunning\.value, retried\)/)
   assert.match(chat, /s\.status === 'running' && !live\.isListening\(s\.id\)\) live\.activate\(/)

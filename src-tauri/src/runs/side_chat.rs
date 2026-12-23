@@ -48,18 +48,37 @@ struct Row {
     project_path: String,
 }
 
+/// The turns of a log, read up to the end of its complete lines.
+pub(crate) struct LogTurns {
+    /// Where the last finished turn starts (its prompt record); None before any.
+    pub done: Option<u64>,
+    /// The end of the complete lines (a line still being written is left out).
+    pub end: u64,
+    /// A prompt starts after the last finished turn: a turn begun after the
+    /// session's status was read, one that never finished (stopped or crashed
+    /// without a `result`), or a local command, which never gets a `result`.
+    /// A side chat leaves it out; with no finished turn
+    /// before it, the whole log is copied, or the panel would wait for ever.
+    pub open: bool,
+}
+
 /// Where the last finished turn of `log` starts (the prompt record of the last
 /// turn with a top-level `result`, or with the end mark of a log synced from a
 /// transcript, which has no `result`; None before any), and the end of its
 /// complete lines (a line still being written is left out).
-pub(crate) fn completed_through(mut log: impl BufRead) -> std::io::Result<(Option<u64>, u64)> {
+pub(crate) fn completed_through(log: impl BufRead) -> std::io::Result<(Option<u64>, u64)> {
+    log_turns(log).map(|t| (t.done, t.end))
+}
+
+/// [`completed_through`], and whether a turn is open after the last finished one.
+pub(crate) fn log_turns(mut log: impl BufRead) -> std::io::Result<LogTurns> {
     let mut line = Vec::new();
     let (mut end, mut turn, mut through) = (0u64, None::<u64>, None::<u64>);
     loop {
         line.clear();
         let n = log.read_until(b'\n', &mut line)?;
         if n == 0 || line.last() != Some(&b'\n') {
-            return Ok((through, end));
+            return Ok(LogTurns { done: through, end, open: turn.is_some() && turn != through });
         }
         let at = end;
         end += n as u64;

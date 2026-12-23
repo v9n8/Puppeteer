@@ -418,12 +418,14 @@ export function mergedWallSecs(runs, now = Date.now()) {
 
 export function getRun(runId) {
   if (!runId) throw new Error('run_id is required');
+  // A side chat (TU-09) stays out until it is kept as a session, as in the lists.
   return db()
     .prepare(
       `SELECT r.id, r.title, r.type, r.engine, r.status, r.session_id,
               r.transcript_path, r.created_at, p.name AS project_name, p.path AS project_path
        FROM runs r JOIN projects p ON p.id = r.project_id
-       WHERE r.id = ? AND r.project_id = ? AND r.deleted_at IS NULL AND p.deleted_at IS NULL`,
+       WHERE r.id = ? AND r.project_id = ? AND r.deleted_at IS NULL AND p.deleted_at IS NULL
+         AND r.side_of_run_id IS NULL`,
     )
     .get(runId, requireProject());
 }

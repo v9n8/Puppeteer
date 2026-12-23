@@ -146,15 +146,16 @@ pub(crate) async fn fork_at(
             Err(e) => Err(e.to_string()),
         };
         // A side chat reads complete lines up to a length taken now, ending at
-        // the last finished turn while the source runs one.
+        // the last finished turn while a turn is open in them, whatever the
+        // status read above says: a turn may have begun since.
         let (through, pinned) = match mode {
             ForkMode::Regular => (at_offset, None),
             ForkMode::Side if !synced_log => {
-                let (done, end) = super::side_chat::completed_through(BufReader::new(open()?)).map_err(|e| e.to_string())?;
-                match (running, done) {
+                let t = super::side_chat::log_turns(BufReader::new(open()?)).map_err(|e| e.to_string())?;
+                match (running, t.done) {
                     (true, None) => return Err("source_busy".to_string()),
-                    (true, done) => (done, Some(end)),
-                    (false, _) => (None, Some(end)),
+                    (_, Some(done)) if running || t.open => (Some(done), Some(t.end)),
+                    _ => (None, Some(t.end)),
                 }
             }
             ForkMode::Side | ForkMode::Mirrored => {
