@@ -16,6 +16,7 @@ import { useI18n } from 'vue-i18n'
 import { AlertTriangle, CheckCircle2, MessagesSquare, Plus } from 'lucide-vue-next'
 import { invoke } from '@/lib/tauri'
 import SettingsSectionHead from './SettingsSectionHead.vue'
+import OffChoiceHint from './OffChoiceHint.vue'
 import { Button, Card, DropdownItem, DropdownMenu, Modal, SegmentedControl, Spinner, type SegmentedOption } from '@/components/ui'
 import SlackChannelEditor from '@/components/settings/channels/SlackChannelEditor.vue'
 import SlackChannelAdd from '@/components/settings/channels/SlackChannelAdd.vue'
@@ -31,7 +32,7 @@ import { useSlackText } from '@/components/slack/useSlackText'
 import { botProblem } from '@/lib/telegramBot'
 import type { SettingsPlace } from '@/lib/settingsSections'
 import {
-  buildChannelRows, channelListState, channelType, effectiveChannelFilter, enabledChannelTypes, filterChannelRows, projectsLine, showsTypeFilter,
+  CHANNEL_TYPES, buildChannelRows, channelListState, channelType, effectiveChannelFilter, enabledChannelTypes, filterChannelRows, projectsLine, showsTypeFilter,
   sourceKey, type AnySource, type ChannelFilter, type ChannelRow, type ChannelSources, type ChannelTypeId,
 } from '@/lib/channelTypes'
 
@@ -197,6 +198,7 @@ function onImported() {
             <component :is="def.icon" class="h-3.5 w-3.5 text-muted-foreground" />
             {{ t(def.addLabelKey ?? def.labelKey) }}
           </DropdownItem>
+          <OffChoiceHint :types="CHANNEL_TYPES" />
         </DropdownMenu>
       </template>
 

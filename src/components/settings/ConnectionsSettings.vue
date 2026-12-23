@@ -11,6 +11,7 @@ import { useI18n } from 'vue-i18n'
 import { AlertTriangle, CheckCircle2, KeyRound, LogIn, Plug, Plus, ShieldCheck } from 'lucide-vue-next'
 import { invoke } from '@/lib/tauri'
 import SettingsSectionHead from './SettingsSectionHead.vue'
+import OffChoiceHint from './OffChoiceHint.vue'
 import { Button, Card, DropdownItem, DropdownMenu, Modal, SegmentedControl, type SegmentedOption } from '@/components/ui'
 import GithubAccountsSettings from '@/components/settings/GithubAccountsSettings.vue'
 import GitlabAccountsSettings from '@/components/settings/GitlabAccountsSettings.vue'
@@ -22,7 +23,7 @@ import { useProjectsStore } from '@/stores/projects'
 import { useToast } from '@/composables/useToast'
 import { nextRow, summarizeChecks } from '@/lib/validateAll'
 import {
-  buildConnectionRows, checkResult, connectionType, consumerLabelKey, editorAfterAdd, effectiveFilter, filterConnectionRows,
+  CONNECTION_TYPES, buildConnectionRows, checkResult, connectionType, consumerLabelKey, editorAfterAdd, effectiveFilter, filterConnectionRows,
   type CheckResult, type ConnectionEditor, type ConnectionFilter, type ConnectionRow, type ConnectionTypeId,
 } from '@/lib/connectionTypes'
 
@@ -185,6 +186,7 @@ watch([rows, types], () => {
           <component :is="def.icon" class="h-3.5 w-3.5 text-muted-foreground" />
           {{ t(def.labelKey) }}
         </DropdownItem>
+        <OffChoiceHint :types="CONNECTION_TYPES" />
       </DropdownMenu>
     </template>
 
