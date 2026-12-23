@@ -21,9 +21,10 @@ import { openSessionWindow } from '@/lib/sessionWindow'
 import { showsLiveSession } from '@/lib/liveLogStale'
 import { useMarkdown } from '@/lib/markdown'
 import {
-  entriesToPlainText, parseStreamLogWindow, modelFromPreamble, createStreamState, applyStreamEvent,
+  entriesToPlainText, parseStreamLogWindow, modelFromPreamble,
   type StreamEntry,
 } from '@/lib/streamEvents'
+import { scanSessionTurns, type SessionTurn } from '@/lib/sessionTurnScan'
 import type { RunSessionCore } from './useRunSessionCore'
 import { useLivePaging } from './useLivePaging'
 import { useHistoryPageBack } from './useHistoryPageBack'
@@ -46,8 +47,6 @@ export interface RewindTarget {
   /** Told how it ended: true = the conversation went back and the log reloaded; false = closed. */
   settle?: (rewound: boolean) => void
 }
-
-type SessionTurn = { label: string; offset: number }
 
 export function useRunLog(core: RunSessionCore, late: RunLogLate) {
   const {
@@ -468,7 +467,7 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
   // holds a window (the tail of a history log), so `promptTurns` — derived from
   // what's on screen — under-reports. `sessionTurns` is the whole-session list,
   // scanned from the log in Rust and parsed with the SAME parser (see
-  // `loadSessionTurns`); empty until that resolves, when we fall back to the
+  // `lib/sessionTurnScan`); empty until that resolves, when we fall back to the
   // loaded turns.
   const sessionTurns = shallowRef<SessionTurn[]>([])
 
@@ -476,27 +475,8 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
     try {
       const records = await runsStore.getRunUserRecords(runId)
       if (currentRunId.value !== runId) return
-      // Feed the pruned user records through the SAME parser the main view uses,
-      // one at a time, so compaction summaries / slash-command messages are
-      // filtered identically — and tag each resulting prompt with the byte offset
-      // of the record that produced it (for jump-to-offset). A real user prompt is
-      // always the last entry pushed by its record, so identity-compare the tail.
-      const state = createStreamState()
-      const turns: SessionTurn[] = []
-      let lastUser: StreamEntry | null = null
-      for (const r of records) {
-        try {
-          applyStreamEvent(state, JSON.parse(r.json))
-        } catch {
-          continue
-        }
-        const last = state.entries[state.entries.length - 1]
-        if (last && last.kind === 'user' && last !== lastUser) {
-          lastUser = last
-          turns.push({ label: turnLabel(last.text), offset: r.offset })
-        }
-      }
-      sessionTurns.value = turns
+      // Each prompt keeps the byte offset of its record (for jump-to-offset).
+      sessionTurns.value = scanSessionTurns(records, turnLabel)
     } catch {
       if (currentRunId.value === runId) sessionTurns.value = []
     }

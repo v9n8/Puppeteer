@@ -135,6 +135,12 @@
   "nextPrompt": "Prompt sau (⌘/Ctrl+⌥+↓)",
   "promptList": "Nhảy tới một prompt của bạn",
   "promptNoText": "(không có chữ)",
+  "minimap": {
+    "label": "Dòng thời gian prompt",
+    "jump": "Nhảy tới prompt {n}: {text}",
+    "jumpRange": "Nhảy tới prompt {from}–{to}: {text}",
+    "live": "Đang chạy"
+  },
   "sessionTitle": {
     "renameHint": "bấm để đổi tên",
     "save": "Lưu tên",

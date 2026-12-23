@@ -11,6 +11,7 @@ import {
 import FindBar from '@/components/FindBar.vue'
 import StreamLog from '@/components/StreamLog.vue'
 import TurnCutMark from './TurnCutMark.vue'
+import TurnMinimap from './TurnMinimap.vue'
 import PromptSuggestionChip from './PromptSuggestionChip.vue'
 import InlinePermissionBlock from '@/components/permission/InlinePermissionBlock.vue'
 import { DropdownMenu, DropdownItem, DropdownLabel, Spinner } from '@/components/ui'
@@ -424,8 +425,9 @@ function onOpenUrl(url: string) {
       <RunStatusAnnouncer v-if="currentRunId" />
 
       <!-- Floating column at the bottom right (after AWOG's SessionTranscript):
-           Top, the prompt navigator — previous prompt · n/N (opens the prompt
-           list) · next prompt — then Latest, then Side chat. Top and Latest always keep their
+           the prompt minimap (SE-16), Top, the prompt navigator — previous
+           prompt · n/N (opens the prompt list) · next prompt — then Latest,
+           then Side chat. Top and Latest always keep their
            place, hidden while there is nowhere to go; Top sits above the
            navigator so its empty slot never opens a gap between the navigator
            and Latest. The log keeps a right gutter (pr-14) for it. -->
@@ -433,6 +435,14 @@ function onOpenUrl(url: string) {
         v-if="isViewingHistory ? historyHasStream : hasLiveOutput"
         class="pointer-events-none absolute bottom-4 right-4 z-10 flex flex-col items-center gap-1.5"
       >
+        <TurnMinimap
+          v-if="showTurnNav"
+          :turns="navTurns"
+          :active="currentTurnSeq"
+          :live="!isViewingHistory && currentStatus === 'running' ? navTurns.length - 1 : -1"
+          :scroll-el="isViewingHistory ? historyEl : outputEl"
+          @jump="(seq) => jumpToSessionTurn(seq, true)"
+        />
         <button
           type="button"
           :class="[JUMP_BTN, !canJumpTop && JUMP_OFF]"

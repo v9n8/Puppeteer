@@ -61,18 +61,18 @@ export function windowFirstSeq(turns: readonly { offset?: number }[], loadedCoun
 
 /**
  * The prompt navigator's list: the whole-session scan, then the loaded prompts
- * it predates (label only). A copy loaded from byte `start` holds the scanned
+ * it predates (label and send time). A copy loaded from byte `start` holds the scanned
  * prompts from there on first, so the loaded prompts past those were sent
  * since. Without a start, or before the scan: the scan when it has at least as
  * many prompts as are loaded, else the loaded labels. Nothing to add keeps the
  * scan itself, so a computed over the list sees no change.
  */
 export function navList(
-  scanned: { label: string; offset?: number }[],
-  loaded: readonly { label: string }[],
+  scanned: { label: string; offset?: number; at?: number }[],
+  loaded: readonly { label: string; at?: number }[],
   start: number | null,
-): { label: string; offset?: number }[] {
-  const labels = (from: number) => loaded.slice(from).map(({ label }) => ({ label }))
+): { label: string; offset?: number; at?: number }[] {
+  const labels = (from: number) => loaded.slice(from).map(({ label, at }) => (at === undefined ? { label } : { label, at }))
   if (start === null || !scanned.length) return scanned.length >= loaded.length && scanned.length > 0 ? scanned : labels(0)
   const sent = labels(scanned.length - promptsBefore(scanned.map((t) => t.offset), start))
   return sent.length ? [...scanned, ...sent] : scanned

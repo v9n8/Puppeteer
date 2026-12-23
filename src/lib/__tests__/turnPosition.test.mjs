@@ -201,6 +201,14 @@ test('navList: a live copy appends the prompt sent since the scan', () => {
 })
 
 // A scan of 3; the copy holds the log from prompt 2 (byte 1000); 2 prompts sent since.
+// The minimap's tooltip shows when a prompt was sent, for loaded prompts too.
+test('navList: a loaded prompt keeps its send time', () => {
+  const live = [{ entryIndex: 0, label: 'p7' }, { entryIndex: 3, label: 'p8' }, { entryIndex: 6, label: 'p9' },
+    { entryIndex: 9, label: 'p10', at: 1_700_000_000_000 }]
+  assert.deepEqual(navList(SCANNED, live, 6000), [...SCANNED, { label: 'p10', at: 1_700_000_000_000 }])
+  assert.deepEqual(navList([], [{ entryIndex: 0, label: 'a', at: 5 }], null), [{ label: 'a', at: 5 }])
+})
+
 test('navList: more prompts sent than the scan has before the copy still follow the scan', () => {
   assert.deepEqual(navList(SCANNED.slice(0, 3), loaded('p2', 'p3', 'p4', 'p5'), 1000), [
     ...SCANNED.slice(0, 3), { label: 'p4' }, { label: 'p5' },
