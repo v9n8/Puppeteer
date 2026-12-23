@@ -90,7 +90,6 @@
   "openIssueOnGithub": "Mở issue này trên GitHub",
   "openPrOnGithub": "Mở PR này trên GitHub",
   "refetchIssue": "Lấy lại nội dung issue này từ GitHub (giữ nguyên kết quả AI)",
-  "refetchPr": "Lấy lại nội dung PR này từ GitHub (giữ nguyên kết quả AI)",
   "copySessionId": "Sao chép ID Session",
   "sessionIdCopied": "Đã sao chép ID Session",
   "moreActions": "Thao tác khác",

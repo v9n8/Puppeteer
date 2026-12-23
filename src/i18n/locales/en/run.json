@@ -90,7 +90,6 @@
   "openIssueOnGithub": "Open this issue on GitHub",
   "openPrOnGithub": "Open this PR on GitHub",
   "refetchIssue": "Re-fetch this issue content from GitHub (keeps AI result)",
-  "refetchPr": "Re-fetch this PR content from GitHub (keeps AI result)",
   "copySessionId": "Copy session ID",
   "sessionIdCopied": "Session ID copied",
   "moreActions": "More actions",

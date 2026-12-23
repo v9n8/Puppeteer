@@ -106,12 +106,12 @@ const currentFlagName = computed(() => {
       {{ run.run_type === 'analyze_issue' ? t('run.openIssueOnGithub') : t('run.openPrOnGithub') }}
     </DropdownItem>
     <DropdownItem
-      v-if="run.run_type !== 'session' && run.status !== 'running'"
+      v-if="run.run_type === 'analyze_issue' && run.status !== 'running'"
       :disabled="busy.refetching"
       @click="emit('refetch')"
     >
       <RefreshCw class="h-3.5 w-3.5 shrink-0" :class="{ 'animate-spin': busy.refetching }" />
-      {{ run.run_type === 'analyze_issue' ? t('run.refetchIssue') : t('run.refetchPr') }}
+      {{ t('run.refetchIssue') }}
     </DropdownItem>
     <DropdownSeparator />
     <DropdownItem @click="emit('copyId')">
