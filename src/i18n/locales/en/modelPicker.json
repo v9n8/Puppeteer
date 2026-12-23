@@ -1,0 +1,17 @@
+{
+  "dialog": "Model, effort, account and permission mode",
+  "engines": "Engine",
+  "engineLocked": "This Session already ran on {engine}, so it can't switch to {other}.",
+  "search": "Search models",
+  "searchPlaceholder": "Search models…",
+  "noMatch": "No model matches.",
+  "noModels": "No model available.",
+  "effortPickModel": "Pick a {engine} model to set its effort.",
+  "title": {
+    "account": "Account: {value}",
+    "model": "Model: {value}",
+    "effort": "Effort: {value}",
+    "mode": "Permission mode: {value}",
+    "noEffort": "none"
+  }
+}

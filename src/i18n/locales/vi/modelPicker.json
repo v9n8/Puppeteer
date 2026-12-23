@@ -1,0 +1,17 @@
+{
+  "dialog": "Model, Effort, tài khoản và quyền",
+  "engines": "Engine",
+  "engineLocked": "Session này đã chạy bằng {engine}, nên không đổi sang {other} được.",
+  "search": "Tìm Model",
+  "searchPlaceholder": "Tìm Model…",
+  "noMatch": "Không có Model nào khớp.",
+  "noModels": "Chưa có Model nào dùng được.",
+  "effortPickModel": "Chọn một Model {engine} để đặt Effort.",
+  "title": {
+    "account": "Tài khoản: {value}",
+    "model": "Model: {value}",
+    "effort": "Effort: {value}",
+    "mode": "Quyền: {value}",
+    "noEffort": "không có"
+  }
+}

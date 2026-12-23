@@ -28,6 +28,10 @@ const button = cva(
       },
       size: {
         xs: 'h-7 gap-1.5 rounded-md px-2.5 text-2xs',
+        /** Composer toolbar chips (the model picker's button and footer): xs height, chip radius, normal weight. */
+        chip: 'h-7 gap-1.5 rounded-sm px-2 text-2xs font-normal',
+        /** The same chip in a narrow composer, where only its icon and a short label stay. */
+        'chip-compact': 'h-7 gap-0.5 rounded-sm px-1.5 text-2xs font-normal',
         sm: 'h-8 gap-1.5 rounded-md px-3 text-xs',
         md: 'h-9 gap-1.5 px-3.5 text-md',
         icon: 'h-7 w-7 font-normal',

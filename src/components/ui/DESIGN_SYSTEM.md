@@ -113,6 +113,7 @@ Always `<Button>`; a raw `<button>` is only for non-button-looking hit areas
 | `DetailSection` actions (Add, Test…) | `xs` | `outline` |
 | Inline row actions (remove a row, clear a field) | `icon-sm` | `destructive-ghost` / `ghost` |
 | Dense spots (banner retry, chip ×, folder-header actions, h-8 sub-toolbars) | `icon-xs` | `ghost` / `destructive-ghost` |
+| Composer model picker: its button and its footer buttons | `chip` (`chip-compact` in a narrow composer) | `outline` (permission footer `ghost`) |
 | Card hover toolbars | `icon-sm` | `ghost` / `destructive-ghost` |
 | Modal / Drawer footer | `sm` | Cancel `ghost`, confirm `primary`, delete `destructive` |
 | Empty state CTA | `sm` | `primary` (+ secondary `outline`) |

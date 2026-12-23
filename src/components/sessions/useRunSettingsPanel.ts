@@ -11,7 +11,8 @@ export function clickLeavesRunSettings(target: EventTarget | null, root: HTMLEle
   return !target.closest('[data-run-settings-panel], [data-app-select-dropdown]')
 }
 
-export function useRunSettingsPanel(anchor: Ref<HTMLElement | null>) {
+// `placeAt`: the model picker aligns its popover to an edge of its button instead.
+export function useRunSettingsPanel(anchor: Ref<HTMLElement | null>, placeAt = placeRunSettingsPanel) {
   const panel = ref<HTMLElement | null>(null)
   const pos = ref({ left: 0, top: 0 })
 
@@ -19,7 +20,7 @@ export function useRunSettingsPanel(anchor: Ref<HTMLElement | null>) {
     const a = anchor.value?.getBoundingClientRect()
     const el = panel.value
     if (!a || !el) return
-    pos.value = placeRunSettingsPanel(
+    pos.value = placeAt(
       a,
       { width: el.offsetWidth, height: el.offsetHeight },
       { width: window.innerWidth, height: window.innerHeight },
