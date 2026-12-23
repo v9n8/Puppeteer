@@ -14,7 +14,6 @@ const props = defineProps<{
 
 const { t } = useI18n()
 
-// "Today" is judged when the row is drawn: the label does not tick.
 const label = computed(() =>
   props.side === 'question' ? promptTime(props.times.sentAt) : answerTime(props.times.durationMs, props.times.endedAt),
 )

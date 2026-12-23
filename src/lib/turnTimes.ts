@@ -12,15 +12,12 @@ export interface TurnTimeLabel {
   full?: string
 }
 
-const sameDay = (a: Date, b: Date) =>
-  a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
-
-/** A question's time: `HH:mm` today, `dd/MM/yyyy HH:mm` on another day. Null without a time. */
-export function promptTime(at: number | undefined, now: Date = new Date()): TurnTimeLabel | null {
+/** A question's time: `HH:mm`, with `dd/MM/yyyy HH:mm` on hover. Null without a time. */
+export function promptTime(at: number | undefined): TurnTimeLabel | null {
   if (at === undefined) return null
   const d = new Date(at)
   if (Number.isNaN(d.getTime())) return null
-  return { text: sameDay(d, now) ? formatTime(d) : formatDateTime(d), full: formatDateTimeFull(d) }
+  return { text: formatTime(d), full: formatDateTime(d) }
 }
 
 /**
