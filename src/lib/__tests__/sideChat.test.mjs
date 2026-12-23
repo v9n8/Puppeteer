@@ -18,8 +18,9 @@ register(
 )
 const {
   SIDE_CHAT_DEFAULT_MODE, canSideChat, draftAfterSend, sideChatBlockReason, sideChatCanSend, sideChatEntries,
-  sideChatAskBlock, sideChatAskStep, sideChatContextLine, sideChatContextLost, sideChatErrorKey, sideChatOpenFailure,
-  sideChatQuote, sideChatRestore, sideChatResumeArgs, sideChatSeed, sideChatStep, sideChatVisibleEntries, withoutSideChats,
+  sideChatAskBlock, sideChatAskStep, sideChatContextLine, sideChatContextLost, sideChatErrorKey, sideChatHideStep, sideChatIds,
+  sideChatOpenFailure, sideChatOpenStep, sideChatQuote, sideChatRestore, sideChatResumeArgs, sideChatSeed, sideChatStep,
+  sideChatVisibleEntries, withoutSideChats,
 } = await import('../sideChat.ts')
 const { PERMISSION_MODE_CHOICES } = await import('../engineOptions.ts')
 const { composeWithQuotes, quoteInput } = await import('../quote.ts')
@@ -160,6 +161,13 @@ test('wiring: no "finished" notification for a side chat; the panel and a restor
   assert.match(chat, /if \(next === 'send-held'\) await sendHeld\(id\)/)
   assert.match(chat, /sideChatOpenFailure\(e, mainRunning\.value, retried\)/)
   assert.match(chat, /s\.status === 'running' && !live\.isListening\(s\.id\)\) live\.activate\(/)
+  // X hides: the side chat is never archived from the panel; a restart restores it hidden.
+  assert.doesNotMatch(chat, /store\.close\(/)
+  assert.match(chat, /store\.begin\(id, s, picksNow\(\), false\)/)
+  assert.match(chat, /registerMenuAction\(SIDE_CHAT_ACTION, \(\) => void show\(\)\)/)
+  assert.match(panel, /<aside v-if="state\?\.visible"/)
+  assert.match(panel, /@click="hide"/)
+  assert.match(src('../../stores/sideChats.ts'), /sideChatIds\(/)
 })
 
 const seedFrom = (over = {}) => ({
@@ -317,9 +325,9 @@ test('wiring: ask() opens or focuses the side chat, never toggles, closes or dro
   const end = chat.indexOf('\n  }\n', start)
   assert.ok(start > 0 && end > start, 'ask() found')
   const body = chat.slice(start, end)
-  assert.match(body, /await openOrFocus\(id\)/)
+  assert.match(body, /await show\(\)/)
   assert.doesNotMatch(body, /\b(toggle|close|hide)\(|store\.drop\(/)
-  const open = chat.slice(chat.indexOf('async function openOrFocus('), start)
+  const open = chat.slice(chat.indexOf('async function show('), chat.indexOf('\n  }\n', chat.indexOf('async function show(')))
   assert.doesNotMatch(open, /\b(toggle|close|hide)\(|store\.drop\(/)
 })
 
@@ -345,4 +353,39 @@ test('sideChatAskStep: send, hold for the main turn, busy, or failed', () => {
   assert.equal(sideChatAskStep(s({ phase: 'wait', hasSide: false, held: true })), 'busy')
   assert.equal(sideChatAskStep(s({ phase: 'error', hasSide: false })), 'failed')
   assert.equal(sideChatAskStep(s({ phase: null, hasSide: false })), 'failed')
+})
+
+test('the Side chat button toggles; the menu (and /btw) opens, shows or focuses, and retries a failed open', () => {
+  const side = { id: 's1' }
+  for (const from of ['button', 'menu']) {
+    assert.equal(sideChatOpenStep(undefined, from), 'begin')
+    assert.equal(sideChatOpenStep({ visible: false, side, phase: 'open' }, from), 'show')
+  }
+  assert.equal(sideChatOpenStep({ visible: true, side, phase: 'open' }, 'button'), 'hide')
+  assert.equal(sideChatOpenStep({ visible: true, side, phase: 'open' }, 'menu'), 'focus')
+  assert.equal(sideChatOpenStep({ visible: true, side: null, phase: 'wait' }, 'menu'), 'focus')
+  assert.equal(sideChatOpenStep({ visible: true, side: null, phase: 'error' }, 'menu'), 'retry')
+  assert.equal(sideChatOpenStep({ visible: true, side: null, phase: 'error' }, 'button'), 'hide')
+})
+
+test('X keeps a side chat hidden; with none made yet (waiting, opening, failed) the panel state goes', () => {
+  assert.equal(sideChatHideStep({ side: { id: 's1' } }), 'hide')
+  assert.equal(sideChatHideStep({ side: null }), 'drop')
+})
+
+test('the dock, the tray and notifications skip every side chat, shown or hidden', () => {
+  const states = [
+    { visible: true, side: { id: 's1' } },
+    { visible: false, side: { id: 's2' } },
+    { visible: true, side: null },
+  ]
+  assert.deepEqual([...sideChatIds(states)], ['s1', 's2'])
+  assert.equal(sideChatIds([]).size, 0)
+})
+
+test('coming back to a session with a hidden side chat: its history loads, a held message still goes out', () => {
+  const side = { status: 'done', session_id: null }
+  assert.equal(sideChatRestore({ visible: false, side, phase: 'open', held: null }, 'claude', false), 'history')
+  assert.equal(sideChatRestore({ visible: false, side, phase: 'open', held: 'why?' }, 'codex', false), 'send-held')
+  assert.equal(sideChatRestore({ visible: false, side, phase: 'open', held: 'why?' }, 'codex', true), 'history')
 })

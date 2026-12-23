@@ -512,14 +512,14 @@ function onOpenUrl(url: string) {
           <ChevronsDown class="h-4 w-4" />
         </button>
         <!-- Side chat sits under Latest and stays clickable when Latest is hidden;
-             a second click focuses the open panel. Not in a session window. -->
+             a second click hides it. Not in a session window. -->
         <button
           v-if="sideChat?.available.value"
           type="button"
-          :class="[JUMP_BTN, sideChat?.state.value && JUMP_ON]"
+          :class="[JUMP_BTN, sideChat?.shown.value && JUMP_ON]"
           :title="t('run.sideChat.open')"
           :aria-label="t('run.sideChat.open')"
-          :aria-pressed="!!sideChat?.state.value"
+          :aria-pressed="!!sideChat?.shown.value"
           @click="sideChat?.toggle()"
         >
           <MessagesSquare class="h-4 w-4" />

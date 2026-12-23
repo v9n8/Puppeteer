@@ -19,7 +19,7 @@ import { useSideChatPicker } from './useSideChatPicker'
 
 const { t } = useI18n()
 const { renderText, fileMatcher, fileExists, pathChecker, fileListVersion, openFile, project, currentRun } = useRunSession()
-const { state, side, sideRunning, entries, contextLost, send, stop, close, keep, bringBack } = useSideChat()
+const { state, side, sideRunning, entries, contextLost, send, stop, hide, keep, bringBack } = useSideChat()
 const { pickerProps, onModel, onEffort, onMode, onAccount } = useSideChatPicker()
 
 const logEl = ref<HTMLElement | null>(null)
@@ -59,7 +59,7 @@ function onOpenUrl(url: string) {
   openUrl(url).catch(() => { /* opener unavailable */ })
 }
 
-// A second "Side chat" click, or the panel just opened: type here.
+// The panel just opened or was shown again, or the menu asked for it: type here.
 watch(() => state.value?.focusSeq, () => nextTick(() => inputEl.value?.focus()), { immediate: true })
 
 // Follow the answer while it streams.
@@ -67,7 +67,7 @@ watch(() => entries.value.length, () => nextTick(() => logEl.value?.scrollTo({ t
 </script>
 
 <template>
-  <aside v-if="state" class="flex w-[380px] shrink-0 flex-col border-l border-border bg-card" :aria-label="t('run.sideChat.title')">
+  <aside v-if="state?.visible" class="flex w-[380px] shrink-0 flex-col border-l border-border bg-card" :aria-label="t('run.sideChat.title')">
     <div class="flex h-12 shrink-0 items-center gap-1 border-b border-border px-3">
       <MessagesSquare class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
       <span class="flex-1 truncate text-xs font-semibold">{{ t('run.sideChat.title') }}</span>
@@ -81,7 +81,7 @@ watch(() => entries.value.length, () => nextTick(() => logEl.value?.scrollTo({ t
       >
         <SquarePlus class="h-3.5 w-3.5" />
       </Button>
-      <Button variant="ghost" size="icon-sm" :title="t('run.sideChat.close')" :aria-label="t('run.sideChat.close')" @click="close">
+      <Button variant="ghost" size="icon-sm" :title="t('run.sideChat.close')" :aria-label="t('run.sideChat.close')" @click="hide">
         <X class="h-3.5 w-3.5" />
       </Button>
     </div>

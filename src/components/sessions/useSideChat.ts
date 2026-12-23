@@ -4,15 +4,15 @@
 // RunView creates it once (provideSideChat) and the header button and the panel
 // inject it (useSideChat). The panel's state lives in stores/sideChats per main
 // session, so coming back to a session shows its panel as it was; the side chat
-// itself is a run the backend keeps (`runs::side_chat`).
+// itself is a run the backend keeps (`runs::side_chat`), and X only hides it.
 import { computed, inject, onBeforeUnmount, provide, shallowRef, watch, type InjectionKey } from 'vue'
 import { registerMenuAction } from '@/lib/appMenu'
 import { effortLevelsFor } from '@/lib/engineOptions'
 import { appendDraftQuote } from '@/lib/quoteAppend'
 import {
   SIDE_CHAT_ACTION, canSideChat, sideChatAskBlock, sideChatAskStep, sideChatCanSend, sideChatContextLost, sideChatEntries,
-  sideChatErrorKey, sideChatOpenFailure, sideChatQuote, sideChatRestore, sideChatResumeArgs, sideChatSeed, sideChatStep,
-  sideChatVisibleEntries, type SideChat, type SideChatPicks,
+  sideChatErrorKey, sideChatHideStep, sideChatOpenFailure, sideChatOpenStep, sideChatQuote, sideChatRestore, sideChatResumeArgs,
+  sideChatSeed, sideChatStep, sideChatVisibleEntries, type SideChat, type SideChatPicks,
 } from '@/lib/sideChat'
 import type { StreamEntry } from '@/lib/streamEvents'
 import { useSideChatsStore } from '@/stores/sideChats'
@@ -20,7 +20,7 @@ import type { RunSession } from './useRunSession'
 
 // Pages of the side chat's own log read at a time; a side chat is a few quick turns.
 const MAX_PAGES = 20
-// How long Close waits for a stopped turn to end before it archives.
+// How long X waits for a stopped turn to end before it hides the panel.
 const STOP_WAIT_MS = 5000
 // A Rewind holds the log for a few ms: the one retry of an open it refused waits this long.
 const OPEN_RETRY_MS = 300
@@ -34,6 +34,7 @@ export function provideSideChat(session: RunSession) {
 
   const state = computed(() => (currentRunId.value ? store.byMain.get(currentRunId.value) ?? null : null))
   const side = computed(() => state.value?.side ?? null)
+  const shown = computed(() => !!state.value?.visible)
   // The main window only: a session pop-out has no side chat.
   const available = computed(() => !isSessionWindow && !!currentRun.value && canSideChat(currentRun.value))
   const mainRunning = computed(() => currentStatus.value === 'running')
@@ -123,17 +124,33 @@ export function provideSideChat(session: RunSession) {
     }
   }
 
-  /** The header button and the menu action: open the panel, or focus it when it is open (one per session). */
+  /** The header button: open or show the panel, or hide it when it is shown (one per session). */
   async function toggle() {
     const id = currentRunId.value
     if (!id || !available.value) return
     const st = store.byMain.get(id)
-    if (st) {
+    const step = sideChatOpenStep(st, 'button')
+    if (step === 'hide') return hide()
+    if (step === 'begin') {
+      store.begin(id, null, picksNow())
+      await tryOpen(id)
+    } else if (st) {
+      st.visible = true
       st.focusSeq++
-      return
     }
-    store.begin(id, null, picksNow())
-    await tryOpen(id)
+  }
+
+  /** The menu action (and /btw): open, show or focus the panel, retrying an open that failed; never hides it. */
+  async function show() {
+    const id = currentRunId.value
+    if (!id || !available.value) return
+    const st = store.byMain.get(id)
+    const step = sideChatOpenStep(st, 'menu')
+    if (step === 'begin') store.begin(id, null, picksNow())
+    if (step === 'begin' || step === 'retry') return tryOpen(id)
+    if (!st) return
+    st.visible = true
+    st.focusSeq++
   }
 
   /** True once the message went out. */
@@ -177,18 +194,6 @@ export function provideSideChat(session: RunSession) {
     return deliver(s, text)
   }
 
-  /** Open the panel, or focus it when it is open (a failed open tries again); never hides it. */
-  async function openOrFocus(mainRunId: string) {
-    const st = store.byMain.get(mainRunId)
-    if (!st) {
-      store.begin(mainRunId, null, picksNow())
-      await tryOpen(mainRunId)
-    } else if (!st.side && st.phase === 'error') {
-      await tryOpen(mainRunId)
-    } else {
-      st.focusSeq++
-    }
-  }
 
   /**
    * `/btw` from the composer: open (or focus) the panel and send `question`
@@ -201,7 +206,7 @@ export function provideSideChat(session: RunSession) {
       toast.error(t(sideChatAskBlock(currentRun.value, isSessionWindow) ?? 'run.sideChat.errors.not_started'))
       return false
     }
-    await openOrFocus(id)
+    await show()
     const text = question.trim()
     const st = store.byMain.get(id)
     if (!text) return true
@@ -244,25 +249,31 @@ export function provideSideChat(session: RunSession) {
     }
   }
 
-  /** Close the panel: the side chat is archived (and stays hidden). */
-  async function close() {
+  /**
+   * X: a running side turn stops first, then the panel hides. The side chat, its
+   * held message and its mode stay, so showing it again is instant; with no side
+   * chat made yet there is nothing to keep.
+   */
+  async function hide() {
     const id = currentRunId.value
-    if (!id) return
+    const st = state.value
+    if (!id || !st) return
+    if (sideChatHideStep(st) === 'drop') {
+      store.drop(id)
+      history.value = []
+      return
+    }
     const s = side.value
-    if (s) {
+    if (s && sideRunning.value) {
       try {
-        if (sideRunning.value) {
-          await runsStore.cancelRun(s.id)
-          await untilStopped(s.id)
-        }
-        await store.close(s.id)
+        await runsStore.cancelRun(s.id)
+        await untilStopped(s.id)
       } catch (e) {
         showError(e)
         return
       }
     }
-    store.drop(id)
-    history.value = []
+    st.visible = false
   }
 
   /** "Keep as session": the side chat becomes a session of its own, in History. */
@@ -305,7 +316,8 @@ export function provideSideChat(session: RunSession) {
     if (next !== 'fetch') return
     const s = await store.fetchOpen(id).catch(() => null)
     if (!s || currentRunId.value !== id || store.byMain.has(id)) return
-    store.begin(id, s, picksNow())
+    // Hidden: a restart never shows a panel by itself; the button shows this side chat.
+    store.begin(id, s, picksNow(), false)
     // A side turn still running after a webview reload: nothing re-attaches a
     // hidden run, so listen here or its end is never heard (and the dock and
     // the tray now know it as a side chat).
@@ -327,13 +339,14 @@ export function provideSideChat(session: RunSession) {
     if (!running && was && side.value) void loadHistory(side.value)
   })
 
-  if (!isSessionWindow) onBeforeUnmount(registerMenuAction(SIDE_CHAT_ACTION, () => void toggle()))
+  if (!isSessionWindow) onBeforeUnmount(registerMenuAction(SIDE_CHAT_ACTION, () => void show()))
   // The composer was built before this side chat (RunView): a typed /btw reaches it through this binding.
   session.bindSideChatAsk(ask)
   onBeforeUnmount(() => session.bindSideChatAsk(null))
 
   const api = {
-    state, side, available, mainRunning, sideRunning, entries, contextLost, toggle, send, ask, stop, close, keep, bringBack,
+    state, side, shown, available, mainRunning, sideRunning, entries, contextLost, toggle, show, send, ask, stop, hide, keep,
+    bringBack,
   }
   provide(SIDE_CHAT, api)
   return api

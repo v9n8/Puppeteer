@@ -196,7 +196,7 @@ export function sideChatOpenFailure(error: unknown, mainRunning: boolean, retrie
  * Coming back to a session: `fetch` the side chat the backend keeps (none known
  * here yet), reload the panel's `history`, `send-held` a message whose main turn
  * ended while another session was on screen, `open` one that waited for it, or
- * nothing.
+ * nothing. A side chat shown or hidden alike: this never shows a hidden panel.
  */
 export function sideChatRestore(
   known: { side: Pick<SideChat, 'status' | 'session_id'> | null; phase: string; held: string | null } | undefined,
@@ -209,6 +209,30 @@ export function sideChatRestore(
     return held && sideChatStep({ engine, mainRunning, side: known.side, held }) === 'send-held' ? 'send-held' : 'history'
   }
   return known.phase === 'wait' && !mainRunning ? 'open' : 'none'
+}
+
+/**
+ * What a Side chat request does: the button toggles (`hide` a shown panel), the
+ * menu (and /btw) never hides: it shows, focuses, or `retry`s an open that failed.
+ */
+export function sideChatOpenStep(
+  known: { visible: boolean; side: unknown; phase: string } | undefined,
+  from: 'button' | 'menu',
+): 'begin' | 'show' | 'hide' | 'focus' | 'retry' {
+  if (!known) return 'begin'
+  if (!known.visible) return 'show'
+  if (from === 'button') return 'hide'
+  return !known.side && known.phase === 'error' ? 'retry' : 'focus'
+}
+
+/** X (or the button) on a shown panel: a side chat is kept, hidden; with none made yet there is nothing to keep. */
+export function sideChatHideStep(known: { side: unknown }): 'hide' | 'drop' {
+  return known.side ? 'hide' : 'drop'
+}
+
+/** Side chat run ids of every panel state, shown or hidden: the dock, the tray and notifications skip them. */
+export function sideChatIds(states: Iterable<{ side: Pick<SideChat, 'id'> | null }>): Set<string> {
+  return new Set([...states].flatMap((s) => (s.side ? [s.side.id] : [])))
 }
 
 /** A side chat answer brought back to the main composer: a quote of the side chat's message, marked as such. */
