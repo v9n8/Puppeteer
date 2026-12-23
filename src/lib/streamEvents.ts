@@ -535,7 +535,13 @@ const SESSION_MARK_RE = /^--- .+ ---$/
 // transcript, a fork that cannot continue) or the run was stopped (account
 // switch). Substrings of the texts in src-tauri commands/runs.rs and
 // runs/account_switch.rs.
-const WARN_MARK_RE = /earlier context is not available|--- session stopped /
+const CONTEXT_LOST_RE = /earlier context is not available/
+const WARN_MARK_RE = new RegExp(`${CONTEXT_LOST_RE.source}|--- session stopped `)
+
+/** Whether `e` is a session mark saying the agent lost its earlier context. */
+export function isContextLostMark(e: StreamEntry): boolean {
+  return e.kind === 'log' && e.mark === true && CONTEXT_LOST_RE.test(e.text)
+}
 
 /**
  * The entry for one stderr line (without its `[stderr]` prefix), for the log

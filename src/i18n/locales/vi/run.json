@@ -643,6 +643,8 @@
     "send": "Gửi",
     "stop": "Dừng",
     "kept": "Đã tách thành Session mới: nó có trong Lịch sử.",
+    "contextFrom": "Context từ «{title}»",
+    "contextFromUntitled": "Context từ Session này",
     "noConversation": "Side chat hiện lịch sử, nhưng agent không tiếp tục được hội thoại này (Session của Engine không còn): nó bắt đầu lại từ đầu.",
     "errors": {
       "run_active": "Dừng Side chat trước đã.",

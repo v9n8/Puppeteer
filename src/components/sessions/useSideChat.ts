@@ -11,7 +11,8 @@ import { effortLevelsFor } from '@/lib/engineOptions'
 import { appendDraftQuote } from '@/lib/quoteAppend'
 import {
   SIDE_CHAT_ACTION, canSideChat, sideChatCanSend, sideChatEntries, sideChatErrorKey, sideChatOpenFailure, sideChatQuote,
-  sideChatRestore, sideChatResumeArgs, sideChatSeed, sideChatStep, type SideChat, type SideChatPicks,
+  sideChatContextLost, sideChatRestore, sideChatResumeArgs, sideChatSeed, sideChatStep, sideChatVisibleEntries,
+  type SideChat, type SideChatPicks,
 } from '@/lib/sideChat'
 import type { StreamEntry } from '@/lib/streamEvents'
 import { useSideChatsStore } from '@/stores/sideChats'
@@ -42,7 +43,7 @@ export function provideSideChat(session: RunSession) {
   // The side chat's turns from its log, then what streamed since that read.
   const history = shallowRef<StreamEntry[]>([])
   let liveMark = 0
-  const entries = computed<StreamEntry[]>(() => {
+  const allEntries = computed<StreamEntry[]>(() => {
     const s = side.value
     if (!s) return []
     const streamed = live.sessions.get(s.id)?.entries ?? []
@@ -50,6 +51,9 @@ export function provideSideChat(session: RunSession) {
     const tail = streamed.length >= liveMark ? streamed.slice(liveMark) : streamed
     return tail.length ? [...history.value, ...tail] : history.value
   })
+  // What the panel shows: without the app's internal rows; the main log keeps them.
+  const entries = computed(() => sideChatVisibleEntries(allEntries.value))
+  const contextLost = computed(() => (side.value ? sideChatContextLost(side.value.conversation, allEntries.value) : false))
 
   async function loadHistory(s: SideChat) {
     const records: string[] = []
@@ -100,7 +104,6 @@ export function provideSideChat(session: RunSession) {
       const s = await store.open(mainRunId)
       st.side = s
       st.phase = 'open'
-      if (!s.conversation) toast.info(t('run.sideChat.noConversation'))
       if (currentRunId.value === mainRunId) await loadHistory(s)
     } catch (e) {
       const next = sideChatOpenFailure(e, mainRunning.value, retried)
@@ -285,7 +288,7 @@ export function provideSideChat(session: RunSession) {
   if (!isSessionWindow) onBeforeUnmount(registerMenuAction(SIDE_CHAT_ACTION, () => void toggle()))
 
   const api = {
-    state, side, available, mainRunning, sideRunning, entries, toggle, send, stop, close, keep, bringBack,
+    state, side, available, mainRunning, sideRunning, entries, contextLost, toggle, send, stop, close, keep, bringBack,
   }
   provide(SIDE_CHAT, api)
   return api

@@ -7,7 +7,7 @@ import { effectiveEffort } from './composerChips'
 import type { EffortLevel } from './engineOptions'
 import { entryOrTextQuote, type DraftQuote } from './quote'
 import { resumeStyleFor } from './slashCommand'
-import { parseStreamLogWindow, type StreamEntry } from './streamEvents'
+import { isContextLostMark, parseStreamLogWindow, type StreamEntry } from './streamEvents'
 
 /** The open side chat of a main session (`side_chat_get` / `side_chat_open`). */
 export interface SideChat {
@@ -202,6 +202,38 @@ export function sideChatQuote(
 /** The panel's entries: the side chat's own log records, either engine. */
 export function sideChatEntries(records: string[]): StreamEntry[] {
   return parseStreamLogWindow(records).entries
+}
+
+// Rows of the side chat's log the panel leaves out: the init banner, the info
+// notes and session marks written again at every resume, and the context-lost
+// marks (the panel's fixed warning says that instead). Warnings, errors and
+// the account-switch stop mark stay.
+function isSideChatInternal(e: StreamEntry): boolean {
+  if (e.kind === 'system') return true
+  return e.kind === 'log' && (e.level === 'info' || isContextLostMark(e))
+}
+
+/** The entries the panel shows: its turns, without the internal rows. */
+export function sideChatVisibleEntries(entries: StreamEntry[]): StreamEntry[] {
+  return entries.filter((e) => !isSideChatInternal(e))
+}
+
+/**
+ * Whether the panel shows its fixed no-conversation warning: nothing was
+ * carried over at open, or the log (`entries`, before the panel's filter) says
+ * the context was lost. The log is what survives a restart, where
+ * `conversation` reads true again once a turn saved a session id.
+ */
+export function sideChatContextLost(conversation: boolean, entries: StreamEntry[]): boolean {
+  return !conversation || entries.some(isContextLostMark)
+}
+
+/** The panel's fixed "Context from" line: its message key, with the main session's title when it has one. */
+export function sideChatContextLine(
+  title: string | null | undefined,
+): { key: 'run.sideChat.contextFrom'; params: { title: string } } | { key: 'run.sideChat.contextFromUntitled' } {
+  const name = title?.trim()
+  return name ? { key: 'run.sideChat.contextFrom', params: { title: name } } : { key: 'run.sideChat.contextFromUntitled' }
 }
 
 /** `items` without the side chats (`sideIds`): the dock and the tray list sessions. */

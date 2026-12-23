@@ -4,27 +4,33 @@
 // session's (StreamLog); the Quote button under each answer, and Quote on a
 // selection, is "Bring back": a quote card in the main session's composer.
 // State lives in useSideChat.
-import { nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { openUrl } from '@tauri-apps/plugin-opener'
-import { Hourglass, MessagesSquare, SendHorizontal, Square, SquarePlus, X } from 'lucide-vue-next'
+import { AlertTriangle, Hourglass, MessagesSquare, SendHorizontal, Square, SquarePlus, X } from 'lucide-vue-next'
 import StreamLog from '@/components/StreamLog.vue'
 import { Button, Spinner } from '@/components/ui'
 import { useSelectionSurface } from '@/composables/useSelectionSurface'
-import { draftAfterSend, sideChatCanSend } from '@/lib/sideChat'
+import { draftAfterSend, sideChatCanSend, sideChatContextLine } from '@/lib/sideChat'
 import ComposerModelPicker from './modelPicker/ComposerModelPicker.vue'
 import { useRunSession } from './useRunSession'
 import { useSideChat } from './useSideChat'
 import { useSideChatPicker } from './useSideChatPicker'
 
 const { t } = useI18n()
-const { renderText, fileMatcher, fileExists, pathChecker, fileListVersion, openFile, project } = useRunSession()
-const { state, side, sideRunning, entries, send, stop, close, keep, bringBack } = useSideChat()
+const { renderText, fileMatcher, fileExists, pathChecker, fileListVersion, openFile, project, currentRun } = useRunSession()
+const { state, side, sideRunning, entries, contextLost, send, stop, close, keep, bringBack } = useSideChat()
 const { pickerProps, onModel, onEffort, onMode, onAccount } = useSideChatPicker()
 
 const logEl = ref<HTMLElement | null>(null)
 const inputEl = ref<HTMLTextAreaElement | null>(null)
 const draft = ref('')
+
+// Which session the side chat was forked from; follows a rename of it.
+const contextText = computed(() => {
+  const line = sideChatContextLine(currentRun.value?.title)
+  return 'params' in line ? t(line.key, line.params) : t(line.key)
+})
 
 // Its own selection surface: Quote here brings the text back to the main composer.
 useSelectionSurface({
@@ -78,6 +84,14 @@ watch(() => entries.value.length, () => nextTick(() => logEl.value?.scrollTo({ t
       <Button variant="ghost" size="icon-sm" :title="t('run.sideChat.close')" :aria-label="t('run.sideChat.close')" @click="close">
         <X class="h-3.5 w-3.5" />
       </Button>
+    </div>
+
+    <!-- Fixed above the log, so it stays in view while the turns scroll. -->
+    <div class="shrink-0 border-b border-border px-3 py-1.5 text-xs">
+      <p class="truncate text-muted-foreground" :title="contextText">{{ contextText }}</p>
+      <p v-if="contextLost" role="status" class="mt-1 flex gap-1.5 text-warning">
+        <AlertTriangle class="mt-0.5 h-3.5 w-3.5 shrink-0" />{{ t('run.sideChat.noConversation') }}
+      </p>
     </div>
 
     <div ref="logEl" class="min-h-0 flex-1 overflow-y-auto px-2 py-2">

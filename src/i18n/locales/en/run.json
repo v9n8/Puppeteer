@@ -643,6 +643,8 @@
     "send": "Send",
     "stop": "Stop",
     "kept": "Opened as a new session: it is in History now.",
+    "contextFrom": "Context from «{title}»",
+    "contextFromUntitled": "Context from this session",
     "noConversation": "The side chat shows the history, but the agent cannot carry on this conversation (its engine session is gone): it starts afresh.",
     "errors": {
       "run_active": "Stop the side chat first.",

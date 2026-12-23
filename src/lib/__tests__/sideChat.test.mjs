@@ -18,8 +18,8 @@ register(
 )
 const {
   SIDE_CHAT_DEFAULT_MODE, canSideChat, draftAfterSend, sideChatBlockReason, sideChatCanSend, sideChatEntries,
-  sideChatErrorKey, sideChatOpenFailure, sideChatQuote, sideChatRestore, sideChatResumeArgs, sideChatSeed, sideChatStep,
-  withoutSideChats,
+  sideChatContextLine, sideChatContextLost, sideChatErrorKey, sideChatOpenFailure, sideChatQuote, sideChatRestore,
+  sideChatResumeArgs, sideChatSeed, sideChatStep, sideChatVisibleEntries, withoutSideChats,
 } = await import('../sideChat.ts')
 const { PERMISSION_MODE_CHOICES } = await import('../engineOptions.ts')
 const { composeWithQuotes, quoteInput } = await import('../quote.ts')
@@ -238,4 +238,69 @@ test('wiring: the side chat panel has its own picker, seeded at open, sent on re
   const store = src('../../stores/sideChats.ts')
   const begin = store.slice(store.indexOf('function begin('), store.indexOf('function drop('))
   for (const field of ['model', 'effort', 'account', 'style']) assert.match(begin, new RegExp(`\\b${field}\\b`), field)
+})
+
+test('the panel hides the session marks and the init row (Claude); real errors stay', () => {
+  const records = [
+    '[stderr] --- forked session 80d34de6 into a new session at 2026-12-23T10:00:00Z ---',
+    '[stderr] --- resumed session 80d34de6 at 2026-12-23T10:01:00Z ---',
+    '[stderr] --- the forked conversation cannot be continued; it starts afresh (earlier context is not available to the agent) ---',
+    JSON.stringify({ type: 'system', subtype: 'init', model: 'claude-opus-5-5', tools: ['Read'], session_id: 's1' }),
+    '[stderr] Error: boom',
+    JSON.stringify({ type: 'user', message: { role: 'user', content: 'What does f do?' } }),
+    JSON.stringify({ type: 'assistant', message: { id: 'msg_1', role: 'assistant', content: [{ type: 'text', text: 'It maps.' }] }, parent_tool_use_id: null }),
+    JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'It maps.' }),
+  ]
+  const all = sideChatEntries(records)
+  assert.ok(all.some((e) => e.kind === 'system') && all.some((e) => e.kind === 'log'))
+  const shown = sideChatVisibleEntries(all)
+  assert.equal(shown.some((e) => e.kind === 'system' || e.kind === 'log'), false)
+  assert.deepEqual(shown.filter((e) => e.kind === 'error').map((e) => e.text), ['Error: boom'])
+  assert.deepEqual(shown.filter((e) => e.kind === 'user').map((e) => e.text), ['What does f do?'])
+  assert.deepEqual(shown.filter((e) => e.kind === 'text').map((e) => e.text), ['It maps.'])
+})
+
+test('the panel hides the Codex marks and the info notes; a Codex warning stays', () => {
+  const records = [
+    '[stderr] --- transcript for session t-1 no longer exists; earlier context is not available to the agent ---',
+    '[log:info] [codex] codex-cli 0.80.0 at /x/codex',
+    '[log:warn] [codex] codex-cli 0.1.0 is older than 0.50.0',
+    JSON.stringify({ type: 'system', subtype: 'init', model: 'gpt-5', session_id: 't-2' }),
+    JSON.stringify({ type: 'user', message: { role: 'user', content: 'Why?' } }),
+    JSON.stringify({ type: 'assistant', message: { id: 'codex-1', role: 'assistant', content: [{ type: 'text', text: 'Speed.' }], phase: 'final_answer' } }),
+  ]
+  const shown = sideChatVisibleEntries(sideChatEntries(records))
+  assert.deepEqual(shown.filter((e) => e.kind === 'log').map((e) => e.level), ['warn'])
+  assert.equal(shown.some((e) => e.kind === 'system'), false)
+  assert.deepEqual(shown.filter((e) => e.kind === 'user').map((e) => e.text), ['Why?'])
+  assert.deepEqual(shown.filter((e) => e.kind === 'text').map((e) => e.text), ['Speed.'])
+  // An error-level log that is no mark stays too.
+  assert.equal(sideChatVisibleEntries([{ kind: 'log', level: 'error', text: 'x' }]).length, 1)
+})
+
+test('the context line names the main session, or "this session" when untitled', () => {
+  assert.deepEqual(sideChatContextLine('  Fix sync '), { key: 'run.sideChat.contextFrom', params: { title: 'Fix sync' } })
+  for (const t of [null, undefined, '', '  ']) assert.deepEqual(sideChatContextLine(t), { key: 'run.sideChat.contextFromUntitled' })
+})
+
+test('the fixed warning shows when no conversation came over, or the log says the context was lost', () => {
+  const turn = JSON.stringify({ type: 'user', message: { role: 'user', content: 'Hi' } })
+  const forkLost = '[stderr] --- the forked conversation cannot be continued; it starts afresh (earlier context is not available to the agent) ---'
+  const transcriptGone = '[stderr] --- transcript for session t-1 no longer exists; started a new session at 2026-12-24T01:00:00Z (earlier context is not available to the agent) ---'
+  assert.equal(sideChatContextLost(false, sideChatEntries([turn])), true)
+  assert.equal(sideChatContextLost(true, sideChatEntries([turn])), false)
+  // After a restart `conversation` is true again once a turn saved a session id: the mark still tells.
+  assert.equal(sideChatContextLost(true, sideChatEntries([forkLost, turn])), true)
+  // A later resume whose transcript is gone.
+  assert.equal(sideChatContextLost(true, sideChatEntries([turn, transcriptGone])), true)
+  // The panel hides those marks (the warning says it), and a plain resumed mark does not warn.
+  assert.equal(sideChatVisibleEntries(sideChatEntries([forkLost, transcriptGone])).length, 0)
+  assert.equal(sideChatContextLost(true, sideChatEntries(['[stderr] --- resumed session 80d34de6 at 2026-12-23T10:01:00Z ---'])), false)
+})
+
+test('the panel keeps the account-switch stop mark, so a stopped answer has its reason', () => {
+  const stop = '[stderr] --- session stopped to switch the Claude account (background tasks included); the next message resumes on it ---'
+  const shown = sideChatVisibleEntries(sideChatEntries([stop]))
+  assert.deepEqual(shown.map((e) => [e.kind, e.level, e.mark]), [['log', 'warn', true]])
+  assert.equal(sideChatContextLost(true, sideChatEntries([stop])), false)
 })
