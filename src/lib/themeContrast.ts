@@ -19,6 +19,16 @@ export interface ContrastFailure {
   min: number
 }
 
+// Badge is transparent-fill with tone text (DESIGN_SYSTEM.md, "Badge"), so small
+// 12-13px status text sits directly on whatever surface is below it: the page,
+// a card, a popover/menu or a hovered/selected (accent) row. Small text needs
+// WCAG AA 4.5:1 on every one of them, not the 3:1 large-text floor.
+const STATUS_TONES = ['primary', 'destructive', 'success', 'warning', 'info']
+const STATUS_SURFACES = ['background', 'card', 'popover', 'accent']
+const STATUS_TEXT_PAIRS: [string, string, number][] = STATUS_TONES.flatMap((t) =>
+  STATUS_SURFACES.map((s): [string, string, number] => [t, s, 4.5]),
+)
+
 /** [foreground token, background token, minimum ratio]. */
 export const CONTRAST_PAIRS: [string, string, number][] = [
   ['foreground', 'background', 4.5],
@@ -34,13 +44,7 @@ export const CONTRAST_PAIRS: [string, string, number][] = [
   ['success-foreground', 'success', 4.5],
   ['warning-foreground', 'warning', 4.5],
   ['info-foreground', 'info', 4.5],
-  // Colored text straight on the page (`text-primary` links, `text-success` /
-  // `text-warning` / `text-destructive` status lines): WCAG's 3:1 floor for UI text.
-  ['primary', 'background', 3],
-  ['destructive', 'background', 3],
-  ['success', 'background', 3],
-  ['warning', 'background', 3],
-  ['info', 'background', 3],
+  ...STATUS_TEXT_PAIRS,
 ]
 
 /** Tokens every named-theme block must define itself (the rest may fall back to base). */

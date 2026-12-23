@@ -74,6 +74,29 @@ test('checkTheme reports failing and missing pairs', () => {
   assert.ok(f.some((x) => x.pair === 'info-foreground/info' && x.ratio === 0))
 })
 
+test('checkTheme guards status text on popover at 4.5', () => {
+  const light = '0 0% 100%'
+  const dark = '0 0% 0%'
+  const tokens = { popover: '0 0% 90%' }
+  for (const s of ['background', 'card', 'accent', 'sidebar', 'muted', 'secondary']) tokens[s] = light
+  for (const s of ['foreground', 'card-foreground', 'popover-foreground', 'muted-foreground', 'secondary-foreground', 'accent-foreground']) tokens[s] = dark
+  for (const t of ['primary', 'destructive', 'success', 'warning', 'info']) {
+    tokens[t] = '0 0% 20%'
+    tokens[`${t}-foreground`] = light
+  }
+  // 45% grey: readable on white (>= 4.5) but between 3 and 4.5 on the 90% grey popover.
+  const weak = { ...tokens, success: '0 0% 45%' }
+  const onPopover = contrastRatio(parseHsl(weak.success), parseHsl(weak.popover))
+  assert.ok(onPopover > 3 && onPopover < 4.5, `popover ratio ${onPopover}`)
+  assert.ok(contrastRatio(parseHsl(weak.success), parseHsl(weak.background)) >= 4.5)
+  assert.equal(checkTheme(tokens).length, 0)
+  const f = checkTheme(weak)
+  assert.equal(f.length, 1)
+  assert.equal(f[0].pair, 'success/popover')
+  assert.equal(f[0].min, 4.5)
+  assert.ok(f[0].ratio < 4.5)
+})
+
 // --- Sweep over the real theme files -------------------------------------------
 
 const assets = join(dirname(fileURLToPath(import.meta.url)), '../../assets')
