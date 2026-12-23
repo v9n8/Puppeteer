@@ -27,7 +27,7 @@ function reloadApp() {
     <p class="text-xs font-medium">{{ t('settings.backup.report.title') }}</p>
     <div class="overflow-x-auto">
       <table class="data-table w-full text-xs">
-        <thead class="text-2xs uppercase tracking-wider text-muted-foreground">
+        <thead class="text-muted-foreground">
           <tr>
             <th class="text-left font-medium" />
             <th class="text-right font-medium">{{ t('settings.backup.report.created') }}</th>

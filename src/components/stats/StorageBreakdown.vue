@@ -354,7 +354,7 @@ onUnmounted(() => {
       <table class="data-table w-full text-xs" :class="loading && 'opacity-60'">
         <thead>
           <tr class="text-muted-foreground/70 text-left">
-            <th class="font-normal pb-2">
+            <th class="font-normal">
               <span class="flex items-center gap-1.5">
                 <!-- Lines the select-all box up with the group boxes, which follow a chevron. -->
                 <span class="w-4 shrink-0" />
@@ -368,9 +368,9 @@ onUnmounted(() => {
                 {{ t('stats.storage.category') }}
               </span>
             </th>
-            <th class="font-normal pb-2 text-right">{{ t('stats.storage.files') }}</th>
-            <th class="font-normal pb-2 text-right">{{ t('stats.storage.size') }}</th>
-            <th class="font-normal pb-2 text-right">
+            <th class="font-normal text-right">{{ t('stats.storage.files') }}</th>
+            <th class="font-normal text-right">{{ t('stats.storage.size') }}</th>
+            <th class="font-normal text-right">
               <span class="inline-flex items-center gap-1">
                 {{ t('storageCleanup.selection.freed') }}
                 <InfoTip :text="t('storageCleanup.selection.freedHint')" />

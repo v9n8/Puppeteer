@@ -705,10 +705,10 @@ async function doReset() {
                 <table class="data-table w-full text-xs">
                   <thead>
                     <tr class="text-muted-foreground/70 text-left">
-                      <th class="font-normal pb-2">{{ t('stats.table.project') }}</th>
-                      <th class="font-normal pb-2 text-right">{{ t('stats.table.tokens') }}</th>
-                      <th class="font-normal pb-2 text-right">{{ t('stats.table.cost') }}</th>
-                      <th class="font-normal pb-2 text-right">{{ t('stats.table.percent') }}</th>
+                      <th class="font-normal">{{ t('stats.table.project') }}</th>
+                      <th class="font-normal text-right">{{ t('stats.table.tokens') }}</th>
+                      <th class="font-normal text-right">{{ t('stats.table.cost') }}</th>
+                      <th class="font-normal text-right">{{ t('stats.table.percent') }}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -733,11 +733,11 @@ async function doReset() {
               <table class="data-table w-full text-xs">
                 <thead>
                   <tr class="text-muted-foreground/70 text-left">
-                    <th class="font-normal pb-2">{{ t('stats.table.account') }}</th>
-                    <th class="font-normal pb-2 text-right">{{ t('stats.table.tokens') }}</th>
-                    <th class="font-normal pb-2 text-right">{{ t('stats.table.cost') }}</th>
-                    <th class="font-normal pb-2 text-right">{{ t('stats.table.runs') }}</th>
-                    <th class="font-normal pb-2 text-right">{{ t('stats.table.percent') }}</th>
+                    <th class="font-normal">{{ t('stats.table.account') }}</th>
+                    <th class="font-normal text-right">{{ t('stats.table.tokens') }}</th>
+                    <th class="font-normal text-right">{{ t('stats.table.cost') }}</th>
+                    <th class="font-normal text-right">{{ t('stats.table.runs') }}</th>
+                    <th class="font-normal text-right">{{ t('stats.table.percent') }}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -764,10 +764,10 @@ async function doReset() {
               <table class="data-table w-full text-xs">
                 <thead>
                   <tr class="text-muted-foreground/70 text-left">
-                    <th class="font-normal pb-2">{{ t('stats.table.model') }}</th>
-                    <th class="font-normal pb-2 text-right">{{ t('stats.table.tokens') }}</th>
-                    <th class="font-normal pb-2 text-right">{{ t('stats.table.cost') }}</th>
-                    <th class="font-normal pb-2 text-right">{{ t('stats.table.runs') }}</th>
+                    <th class="font-normal">{{ t('stats.table.model') }}</th>
+                    <th class="font-normal text-right">{{ t('stats.table.tokens') }}</th>
+                    <th class="font-normal text-right">{{ t('stats.table.cost') }}</th>
+                    <th class="font-normal text-right">{{ t('stats.table.runs') }}</th>
                   </tr>
                 </thead>
                 <tbody>

@@ -187,11 +187,11 @@ onUnmounted(() => {
         <table class="data-table w-full text-xs">
           <thead>
             <tr class="text-muted-foreground/70 text-left">
-              <th class="font-normal pb-2">{{ t('stats.storage.category') }}</th>
-              <th class="font-normal pb-2 text-right">{{ t('stats.storage.files') }}</th>
-              <th class="font-normal pb-2 text-right">{{ t('stats.storage.size') }}</th>
-              <th class="font-normal pb-2 text-right">{{ t('storageCleanup.viewOnly.freed') }}</th>
-              <th class="font-normal pb-2 text-right">{{ t('storageCleanup.viewOnly.modified') }}</th>
+              <th class="font-normal">{{ t('stats.storage.category') }}</th>
+              <th class="font-normal text-right">{{ t('stats.storage.files') }}</th>
+              <th class="font-normal text-right">{{ t('stats.storage.size') }}</th>
+              <th class="font-normal text-right">{{ t('storageCleanup.viewOnly.freed') }}</th>
+              <th class="font-normal text-right">{{ t('storageCleanup.viewOnly.modified') }}</th>
             </tr>
           </thead>
           <tbody>

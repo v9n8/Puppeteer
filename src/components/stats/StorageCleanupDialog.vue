@@ -64,9 +64,9 @@ async function clean() {
           <table class="data-table w-full">
             <thead>
               <tr class="text-left text-muted-foreground">
-                <th class="pb-1.5 font-normal">{{ t('storageCleanup.dialog.kind') }}</th>
-                <th class="pb-1.5 text-right font-normal">{{ t('storageCleanup.dialog.files') }}</th>
-                <th class="pb-1.5 text-right font-normal">{{ t('storageCleanup.dialog.size') }}</th>
+                <th class="font-normal">{{ t('storageCleanup.dialog.kind') }}</th>
+                <th class="text-right font-normal">{{ t('storageCleanup.dialog.files') }}</th>
+                <th class="text-right font-normal">{{ t('storageCleanup.dialog.size') }}</th>
               </tr>
             </thead>
             <tbody>

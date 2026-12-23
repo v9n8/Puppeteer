@@ -281,7 +281,7 @@ onUnmounted(() => {
         <table class="data-table w-full text-xs" :class="loading && 'opacity-60'">
           <thead>
             <tr class="text-muted-foreground/70 text-left">
-              <th class="font-normal pb-2 w-6">
+              <th class="font-normal w-6">
                 <Checkbox
                   :model-value="pageState === 'all'"
                   :indeterminate="pageState === 'some'"
@@ -290,13 +290,13 @@ onUnmounted(() => {
                   @update:model-value="selection = togglePage(rows, selection)"
                 />
               </th>
-              <th class="font-normal pb-2">{{ t('stats.sessions.col.title') }}</th>
-              <th class="font-normal pb-2">{{ t('stats.sessions.col.project') }}</th>
-              <th class="font-normal pb-2">{{ t('stats.sessions.col.engine') }}</th>
-              <th class="font-normal pb-2">{{ t('stats.sessions.col.type') }}</th>
-              <th class="font-normal pb-2">{{ t('stats.sessions.col.activity') }}</th>
-              <th class="font-normal pb-2 text-right">{{ t('stats.sessions.col.size') }}</th>
-              <th class="font-normal pb-2">{{ t('stats.sessions.col.kept') }}</th>
+              <th class="font-normal">{{ t('stats.sessions.col.title') }}</th>
+              <th class="font-normal">{{ t('stats.sessions.col.project') }}</th>
+              <th class="font-normal">{{ t('stats.sessions.col.engine') }}</th>
+              <th class="font-normal">{{ t('stats.sessions.col.type') }}</th>
+              <th class="font-normal">{{ t('stats.sessions.col.activity') }}</th>
+              <th class="font-normal text-right">{{ t('stats.sessions.col.size') }}</th>
+              <th class="font-normal">{{ t('stats.sessions.col.kept') }}</th>
             </tr>
           </thead>
           <tbody>

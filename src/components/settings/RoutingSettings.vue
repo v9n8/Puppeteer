@@ -141,12 +141,12 @@ const TEXT_COLUMNS = 4
       <p v-else-if="report && !rows.length" class="text-2xs text-muted-foreground">{{ t('routing.report.empty') }}</p>
       <div v-else-if="rows.length" class="overflow-x-auto">
         <table class="data-table w-full text-xs whitespace-nowrap">
-          <thead class="text-2xs uppercase tracking-wider text-muted-foreground">
+          <thead class="text-muted-foreground">
             <tr>
               <th
                 v-for="(c, i) in COLUMNS"
                 :key="c"
-                class="pb-1 font-medium"
+                class="font-medium"
                 :class="i < TEXT_COLUMNS ? 'text-left' : 'text-right'"
               >{{ columnLabel(c) }}</th>
             </tr>
