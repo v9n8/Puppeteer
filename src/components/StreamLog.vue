@@ -25,6 +25,7 @@ import SubagentLateMark from './sessions/SubagentLateMark.vue'
 import AsyncQuestionCard from './sessions/AsyncQuestionCard.vue'
 import WorkerResultCards from './conductor/WorkerResultCards.vue'
 import TurnCutMark from './sessions/TurnCutMark.vue'
+import TurnFailureCard from './sessions/TurnFailureCard.vue'
 import AutoCompactMark from './sessions/AutoCompactMark.vue'
 import ThinkingBlock from './sessions/ThinkingBlock.vue'
 import LocalCommandMark from './sessions/LocalCommandMark.vue'
@@ -45,6 +46,7 @@ import { agentTierLabel } from '@/lib/subagentModel'
 // A namespace the script uses too: vue-tsc 2.2 skips v-memo on a <template v-for>,
 // so a name used only there reads as unused (TS6133).
 import * as streamEntryMemo from '@/lib/streamEntryMemo'
+import { failureRows as turnFailureRows, formatTokens } from '@/lib/turnFailureRows'
 import { thinkingFindHits } from '@/lib/thinkingFold'
 import { applyStepsCommand } from '@/lib/stepsCommand'
 import { hasThinkingText } from '@/lib/turnModel'
@@ -573,19 +575,6 @@ function logBadgeClass(level: string): string {
   }
 }
 
-function formatDuration(ms?: number): string {
-  if (!ms) return ''
-  if (ms < 1000) return `${ms}ms`
-  return `${(ms / 1000).toFixed(1)}s`
-}
-
-function formatTokens(n?: number): string {
-  if (!n) return '0'
-  if (n < 1000) return String(n)
-  if (n < 1_000_000) return `${(n / 1000).toFixed(1)}k`
-  return `${(n / 1_000_000).toFixed(2)}M`
-}
-
 const lastEntryIsResult = computed(() => {
   const last = props.entries[props.entries.length - 1]
   return last?.kind === 'result'
@@ -832,6 +821,7 @@ const turnActionsOn = computed(() => !!selectionHost.value && !props.noTurnActio
 const footers = computed(() =>
   turnActionsOn.value ? turnFooters(props.entries, !!props.running) : new Map<number, TurnFooter>(),
 )
+const failureRows = computed(() => turnFailureRows(props.entries))
 
 const msgActionsState: MsgActionsState = {
   isOn: (id) => selectionHost.value?.isOn(id) ?? false,
@@ -1032,7 +1022,7 @@ function jumpToCard(card: number) {
 const memoView = computed<streamEntryMemo.EntryMemoView>(() => ({
   entries: props.entries, running: !!props.running, locale: locale.value,
   activity: activity.value, blockOpen: blockOpen.value, subagents: subagents.value,
-  subagentFind: subagentFind.value, thinkingHits: thinkingHits.value, footers: footers.value,
+  subagentFind: subagentFind.value, thinkingHits: thinkingHits.value, footers: footers.value, failureRows: failureRows.value,
   expanded: expanded.value, copiedCmd: copiedCmd.value, expandedCompacts: expandedCompacts.value,
   expandedMessages: expandedMessageIndices.value, streamingTextIndex: streamingTextIndex.value,
   shownLength: shownLength.value, stepsSeq: props.stepsCommand?.seq,
@@ -1179,7 +1169,7 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
       <LocalCommandMark v-else-if="entry.kind === 'command'" :name="entry.name" :args="entry.args" :stdout="entry.stdout" :stdout-more="entry.stdoutMore" />
 
       <component :is="desktop?.WorkerResultCards ?? WorkerResultCards" v-else-if="entry.kind === 'worker_results'" :workers="entry.workers" :nudge="entry.nudge" />
-      <TurnCutMark v-else-if="entry.kind === 'turn_cut'" :cut="entry" />
+      <TurnCutMark v-else-if="entry.kind === 'turn_cut'" :cut="entry" :stats="failureRows.statsOf.get(i)" />
       <AutoCompactMark v-else-if="entry.kind === 'auto_compact'" />
       <!-- Harness-injected message (skill, nudge, meta): a slim marker the user can expand. -->
       <div v-else-if="entry.kind === 'injected'" class="my-1.5 flex flex-col items-start gap-1">
@@ -1640,28 +1630,16 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
         </div>
       </div>
 
-      <!-- Result summary — only shown on failure (or when it carries its own
-           text). A successful turn's final message is already rendered as its
-           own entry, so the "Completed" box would just be empty noise. -->
-      <div
-        v-else-if="entry.kind === 'result' && (entry.is_error || entry.text)"
-        class="mt-2 rounded-md border p-3"
-        :class="entry.is_error
-          ? 'border-destructive/30 bg-destructive/5'
-          : 'border-success/20 bg-success/5'"
-      >
-        <div v-if="entry.is_error" class="flex items-center gap-2 mb-2">
-          <component :is="XCircle" class="h-4 w-4 text-destructive" />
-          <span class="text-xs font-medium text-destructive">{{ t('streamLog.failed') }}</span>
-          <div class="ml-auto flex items-center gap-3 text-2xs font-mono text-foreground/40">
-            <span v-if="entry.duration_ms">{{ formatDuration(entry.duration_ms) }}</span>
-            <span v-if="entry.num_turns">{{ t('streamLog.turns', { count: entry.num_turns }) }}</span>
-            <span v-if="entry.total_tokens">{{ t('streamLog.tokensSuffix', { tokens: formatTokens(entry.total_tokens) }) }}</span>
-            <span v-if="entry.cost_usd" :title="entry.cost_estimated ? t('streamLog.estimatedCost') : undefined">{{ entry.cost_estimated ? '~' : '' }}${{ entry.cost_usd.toFixed(4) }}</span>
-          </div>
-        </div>
+      <!-- A failed turn, or a stderr line: named in plain words (TurnFailureCard). -->
+      <TurnFailureCard
+        v-else-if="entry.kind === 'error' || (entry.kind === 'result' && entry.is_error)"
+        :entry="entry"
+        :cut="failureRows.cutOf.get(i)"
+      />
+      <!-- A successful result only when it carries its own text: the final
+           message is already its own entry, so a "Completed" box would be noise. -->
+      <div v-else-if="entry.kind === 'result' && entry.text" class="mt-2 rounded-md border p-3 border-success/20 bg-success/5">
         <div
-          v-if="entry.text"
           v-file-links
           v-mermaid
           v-copy-code
@@ -1682,15 +1660,6 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
           :class="logBadgeClass(entry.level)"
         >{{ entry.level }}</span>
         <span class="whitespace-pre-wrap break-all">{{ entry.text }}</span>
-      </div>
-
-      <!-- stderr line -->
-      <div
-        v-else-if="entry.kind === 'error'"
-        class="flex items-start gap-2 text-xs font-mono text-warning"
-      >
-        <AlertTriangle class="h-3 w-3 mt-0.5 shrink-0" />
-        <span class="min-w-0 whitespace-pre-wrap break-all">{{ entry.text }}</span>
       </div>
 
       <!-- the turn went on on the fallback model (AC-17) -->

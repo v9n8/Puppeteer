@@ -90,7 +90,7 @@ const parts = computed<{ text: string; detail: string; extra: string; todo: stri
     case 'question':
       return { text: t('run.turnStatus.asking', { engine: engineLabel(currentRun.value?.engine || 'claude') }), detail: s.text, extra: '', todo: '' }
     case 'error':
-      return { text: s.text ? `${t('run.turnStatus.failed')}: ${s.text}` : t('run.turnStatus.failed'), detail: '', extra: '', todo: '' }
+      return { text: s.titleKey ? `${t('run.turnStatus.failed')}: ${t(s.titleKey)}` : t('run.turnStatus.failed'), detail: '', extra: '', todo: '' }
     case 'cancelled': {
       const at = stoppedAt.value ? formatClock(stoppedAt.value) : ''
       return {

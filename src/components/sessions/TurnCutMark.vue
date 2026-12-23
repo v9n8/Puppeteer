@@ -1,15 +1,19 @@
 <script setup lang="ts">
 // The one-line mark at the end of a turn that was cut short (V3-29). Not a
-// message: no buttons, and not part of the ⌘F text (`search-skip`).
+// message: no buttons, and not part of the ⌘F text (`search-skip`). `stats`:
+// the turn's failed result, whose numbers the mark shows in place of a box.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CircleStop } from 'lucide-vue-next'
 import { turnCutLabel, turnCutTooltip, type TurnCut } from '@/lib/turnCut'
+import { resultStatParts, type ResultStatsLike } from '@/lib/turnFailureRows'
 
-const props = defineProps<{ cut: TurnCut }>()
+const props = defineProps<{ cut: TurnCut; stats?: ResultStatsLike | null }>()
 const { t } = useI18n()
 
-const label = computed(() => turnCutLabel(props.cut, new Date(), t))
+const label = computed(() =>
+  [turnCutLabel(props.cut, new Date(), t), ...(props.stats ? resultStatParts(props.stats, t) : [])].join(' · '),
+)
 const tooltip = computed(() => turnCutTooltip(props.cut, t))
 </script>
 

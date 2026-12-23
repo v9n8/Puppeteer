@@ -216,8 +216,9 @@ test('UR-16: long text in the log wraps instead of scrolling the conversation si
   // The @path chip fits the bubble, truncates, and hovers apart from the bubble colour.
   assert.match(log, /inline-flex max-w-full [^"]*hover:bg-primary\/10 hover:border-primary\/40/)
   assert.match(log, /<span class="min-w-0 truncate">\{\{ seg\.text \}\}<\/span>/)
-  // stderr, AskUserQuestion, TodoWrite and the fullscreen question.
-  assert.match(log, /<span class="min-w-0 whitespace-pre-wrap break-all">\{\{ entry\.text \}\}<\/span>\n {6}<\/div>\n\n {6}<!-- the turn went on/)
+  // AskUserQuestion, TodoWrite and the fullscreen question.
+  // stderr lines render in TurnFailureCard (their head, or the failure's name).
+  assert.match(read('../../components/sessions/TurnFailureCard.vue'), /<span class="min-w-0 whitespace-pre-wrap break-all">\{\{ errorTitle \}\}<\/span>/)
   assert.match(log, /text-foreground\/85 \[overflow-wrap:anywhere\]">\{\{ q\.question \}\}/)
   assert.match(log, /<div class="min-w-0 \[overflow-wrap:anywhere\]"><span class="font-medium text-foreground\/80">\{\{ opt\.label \}\}/)
   assert.match(log, /<span class="min-w-0 \[overflow-wrap:anywhere\]" :class="\{\n\s*'line-through/)

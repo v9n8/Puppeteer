@@ -75,14 +75,49 @@ test('question: the agent asks the user', () => {
   assert.deepEqual(status({ entries: [user()], running: true, pending }), { kind: 'question', turn: 1, text: 'Which database?' })
 })
 
-test('error: an error result, a stray error entry, or a failed run', () => {
+test('error: an error result, a stray error entry, or a failed run; raw text never shown', () => {
+  // Unknown failures name no cause: the bar says just "Turn failed".
   assert.deepEqual(status({ entries: [user(), result({ is_error: true, text: 'API 529 Overloaded' })], runStatus: 'failed' }), {
-    kind: 'error', turn: 1, text: 'API 529 Overloaded',
+    kind: 'error', turn: 1, titleKey: '',
   })
   assert.deepEqual(status({ entries: [user(), { kind: 'error', text: 'spawn failed' }], runStatus: 'failed' }), {
-    kind: 'error', turn: 1, text: 'spawn failed',
+    kind: 'error', turn: 1, titleKey: '',
   })
-  assert.deepEqual(status({ entries: [user()], runStatus: 'failed' }), { kind: 'error', turn: 1, text: '' })
+  assert.deepEqual(status({ entries: [user()], runStatus: 'failed' }), { kind: 'error', turn: 1, titleKey: '' })
+})
+
+const EDE = '[ede_diagnostic] result_type=user last_content_type=n/a stop_reason=tool_use'
+const NETWORK = "API Error: Can't reach the API server — check your internet or DNS (ENOTFOUND)"
+const frames = '\n    at Yy.readMessages (file:///x/sdk.mjs:155:125030)\n    at async Query.next (file:///x/sdk.mjs:1:2)'
+
+test('error: a turn that was cut short reads as cancelled, not failed', () => {
+  assert.deepEqual(status({ entries: [user(), result({ is_error: true, text: EDE })], runStatus: 'failed' }), { kind: 'cancelled', turn: 1 })
+  const cut = { kind: 'turn_cut', reason: 'agent', at: '2026-12-23T13:48:00Z' }
+  assert.deepEqual(status({ entries: [user(), result({ is_error: true, text: 'boom' }), cut], runStatus: 'done' }), { kind: 'cancelled', turn: 1 })
+  // A mark of an earlier turn does not count.
+  assert.equal(status({ entries: [user(), cut, user(), result({ is_error: true, text: 'boom' })], runStatus: 'failed' }).kind, 'error')
+})
+
+test('error: a known failure is named by its friendly title key', () => {
+  assert.deepEqual(status({ entries: [user(), result({ is_error: true, text: NETWORK })], runStatus: 'failed' }), {
+    kind: 'error', turn: 1, titleKey: 'streamLog.failure.network',
+  })
+  // Codex: the error code wins over its English reason.
+  const codex = result({ is_error: true, text: 'Usage limit reached. You have hit your usage limit.', error_code: 'usageLimitExceeded' })
+  assert.deepEqual(status({ entries: [user(), codex], runStatus: 'failed' }), { kind: 'error', turn: 1, titleKey: 'streamLog.failure.usage_limit' })
+})
+
+test('error: a stray SDK error line is named, never shown raw', () => {
+  const stray = (text) => status({ entries: [user(), { kind: 'error', text }], runStatus: 'failed' })
+  assert.deepEqual(stray(`Error: Claude Code returned an error result: ${NETWORK}${frames}`), {
+    kind: 'error', turn: 1, titleKey: 'streamLog.failure.network',
+  })
+  assert.deepEqual(stray(`Error: Claude Code process terminated by signal SIGKILL${frames}`), {
+    kind: 'error', turn: 1, titleKey: 'streamLog.failure.process_crashed',
+  })
+  assert.deepEqual(stray(`Error: Claude Code returned an error result: ${EDE}${frames}`), { kind: 'cancelled', turn: 1 })
+  // The sidecar's own form: the message without `Error: ` and without frames.
+  assert.deepEqual(stray(`Claude Code returned an error result: ${NETWORK}`), { kind: 'error', turn: 1, titleKey: 'streamLog.failure.network' })
 })
 
 test('background: the turn ended, only background tasks keep the run live (BG-03)', () => {

@@ -6,6 +6,7 @@ import type { TurnActivityMap } from './turnActivity.ts'
 import type { SubagentGroups } from './subagentGroups.ts'
 import type { QuoteSetView } from './quote.ts'
 import { footerMemoKey, type TurnFooter } from './turnActions.ts'
+import type { FailureRows } from './turnFailureRows.ts'
 import { isTaskCardTool } from './taskToolCard.ts'
 
 /** What StreamLog's entries read: its props and state, as one value per render. */
@@ -19,6 +20,8 @@ export interface EntryMemoView {
   subagentFind: ReadonlyMap<number, number[]>
   thinkingHits: ReadonlySet<number>
   footers: ReadonlyMap<number, TurnFooter>
+  /** A cut turn's failed result and its mark, which read each other (lib/turnFailureRows). */
+  failureRows: FailureRows
   expanded: Readonly<Record<number, boolean>>
   copiedCmd: Readonly<Record<number, boolean>>
   expandedCompacts: ReadonlySet<number>
@@ -120,5 +123,6 @@ export function entryMemo(v: EntryMemoView, entry: StreamEntry, i: number): unkn
     readsOthers ? v.entries : null,
     // A question's card reads the user messages after it, pushed in place.
     question ? v.entries.length : 0,
+    v.failureRows.key(i),
   ]
 }

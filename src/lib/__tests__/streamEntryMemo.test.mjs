@@ -28,6 +28,7 @@ const { subagentFindHits, turnActivity } = await import('../turnActivity.ts')
 const { subagentGroups } = await import('../subagentGroups.ts')
 const { thinkingFindHits } = await import('../thinkingFold.ts')
 const { turnFooters } = await import('../turnActions.ts')
+const { failureRows } = await import('../turnFailureRows.ts')
 
 const se = (event, parent = null) => ({ type: 'stream_event', event, parent_tool_use_id: parent })
 const assistant = (content, parent = null) => ({ type: 'assistant', message: { role: 'assistant', content }, parent_tool_use_id: parent })
@@ -105,6 +106,7 @@ function viewOf(entries, over = {}) {
     subagentFind: subagentFindHits(entries, subagents.childrenOf, '', false),
     thinkingHits: thinkingFindHits(entries, '', false),
     footers: turnFooters(entries, running),
+    failureRows: failureRows(entries),
     expanded: {},
     copiedCmd: {},
     expandedCompacts: new Set(),
@@ -180,6 +182,19 @@ test('Codex: a new entry re-renders it, the previous last entry and the rail nei
   // 6 leaves `turn-step-last` and becomes a non-last `stream-entry`; 7 is new.
   assert.ok(miss.includes(6) && miss.includes(7), `missed ${miss}`)
   for (const i of [1, 3, 4]) assert.ok(!miss.includes(i), `${i} stays cached`)
+})
+
+test('a cut mark landing after a failed result re-renders the result and the mark', () => {
+  const state = createStreamState()
+  for (const e of [
+    userMsg('go'),
+    assistant([{ type: 'text', text: 'Working.' }]),
+    { type: 'result', subtype: 'error_during_execution', is_error: true, errors: ['[ede_diagnostic] result_type=user'], duration_ms: 900 },
+  ]) applyStreamEvent(state, e)
+  const before = memos(viewOf(state.entries, { running: false }))
+  applyStreamEvent(state, { type: '_puppeteer_turn_cut', reason: 'user', at: '2026-12-23T13:48:00Z' })
+  // 2 result: now hidden behind the mark; 3 the mark: now carries the result's numbers.
+  assert.deepEqual(missed(before, viewOf(state.entries, { running: false })), [2, 3])
 })
 
 test('a tool result attached in place re-renders its card', () => {

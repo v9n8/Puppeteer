@@ -6,6 +6,8 @@
 import { normalizeTodos, type TodoItem } from './todoChecklist.ts'
 import { isTaskTool, taskChecklist } from './taskChecklist.ts'
 import { taskLabel, type BackgroundState } from './backgroundTasks.ts'
+import { describeTurnFailure, splitStack } from './turnFailure.ts'
+import type { TurnCutReason } from './turnCut.ts'
 
 export interface TurnEntryLike {
   kind: string
@@ -21,6 +23,10 @@ export interface TurnEntryLike {
   duration_ms?: number
   total_tokens?: number
   is_error?: boolean
+  /** A `turn_cut` mark's reason. */
+  reason?: TurnCutReason
+  /** Codex's code of a failed result (`codex_error_info`). */
+  error_code?: string
 }
 
 export type TurnStatus =
@@ -32,7 +38,8 @@ export type TurnStatus =
   | { kind: 'thinking'; turn: number; retry: { attempt: number; maxRetries: number; delaySecs: number } | null }
   | { kind: 'permission'; turn: number; detail: string }
   | { kind: 'question'; turn: number; text: string }
-  | { kind: 'error'; turn: number; text: string }
+  /** `titleKey`: the i18n key naming the failure (lib/turnFailure); '' when its cause is unknown. */
+  | { kind: 'error'; turn: number; titleKey: string }
   | { kind: 'cancelled'; turn: number }
 
 export interface TurnStatusInput {
@@ -188,9 +195,10 @@ function questionText(input: unknown): string {
 
 const PAUSED_REASONS = new Set(['app_closed', 'quota'])
 
-function lastResult(entries: readonly TurnEntryLike[], from: number): TurnEntryLike | undefined {
+/** The last entry of `kind` since `from`. */
+function lastOf(entries: readonly TurnEntryLike[], from: number, kind: string): TurnEntryLike | undefined {
   for (let i = entries.length - 1; i >= from; i--) {
-    if (entries[i].kind === 'result') return entries[i]
+    if (entries[i].kind === kind) return entries[i]
   }
   return undefined
 }
@@ -215,7 +223,7 @@ export function turnStatus(input: TurnStatusInput): TurnStatus {
     // backend's word plus the turn's own `result`, so a snapshot that lands
     // before the result's entry does not flash "done" over a running turn.
     const bg = input.background
-    const ended = bg?.turnDone && bg.tasks.length ? lastResult(entries, last.from) : undefined
+    const ended = bg?.turnDone && bg.tasks.length ? lastOf(entries, last.from, 'result') : undefined
     if (bg && ended) {
       return {
         kind: 'background',
@@ -254,13 +262,20 @@ export function turnStatus(input: TurnStatusInput): TurnStatus {
   if (input.runStatus === 'cancelled' || (input.endReason && PAUSED_REASONS.has(input.endReason))) {
     return { kind: 'cancelled', turn }
   }
-  const result = lastResult(entries, last.from)
-  if (result?.is_error) return { kind: 'error', turn, text: (result.text || '').replace(/\s+/g, ' ').trim() }
-  if (!result) {
-    for (let i = entries.length - 1; i >= last.from; i--) {
-      if (entries[i].kind === 'error') return { kind: 'error', turn, text: (entries[i].text || '').replace(/\s+/g, ' ').trim() }
-    }
-    if (input.runStatus === 'failed') return { kind: 'error', turn, text: '' }
+  const result = lastOf(entries, last.from, 'result')
+  // Named, never the raw text: that may be an internal diagnostic or a stack.
+  const failed = result ? (result.is_error ? result : undefined) : lastOf(entries, last.from, 'error')
+  if (failed) {
+    const mark = lastOf(entries, last.from, 'turn_cut')
+    const view = describeTurnFailure({
+      text: splitStack(failed.text || '').head,
+      cut: mark ? mark.reason ?? '' : null,
+      errorCode: failed.error_code,
+    })
+    // A turn cut short is no failure, whatever the run's status says.
+    if (view.tone === 'stopped') return { kind: 'cancelled', turn }
+    return { kind: 'error', turn, titleKey: view.kind === 'unknown' ? '' : view.titleKey }
   }
+  if (!result && input.runStatus === 'failed') return { kind: 'error', turn, titleKey: '' }
   return { kind: 'done', turn, durationMs: positive(result?.duration_ms), tokens: positive(result?.total_tokens) }
 }
