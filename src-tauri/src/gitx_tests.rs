@@ -15,6 +15,13 @@ fn sh(dir: &Path, args: &[&str]) {
         .arg("-C")
         .arg(dir)
         .args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.autocrlf=false"])
+        // GIT_AUTHOR_*/GIT_COMMITTER_* beat `-c user.*`, and a Puppeteer session exports them.
+        .envs([
+            ("GIT_AUTHOR_NAME", "t"),
+            ("GIT_AUTHOR_EMAIL", "t@t"),
+            ("GIT_COMMITTER_NAME", "t"),
+            ("GIT_COMMITTER_EMAIL", "t@t"),
+        ])
         .args(args)
         .status()
         .unwrap()
