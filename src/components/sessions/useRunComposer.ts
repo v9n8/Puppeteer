@@ -361,7 +361,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     })
   }
   // `preflightBudget`: the budget dialog every send and launch asks first.
-  const { preflightBudget, showQuotaNotice } = useQuotaNotice(core, chips, runUsageKey)
+  const { preflightBudget, showQuotaNotice } = useQuotaNotice(core, chips, runUsageKey, draftQuotes)
 
   // ── Pasted / attached images and dragged-in files: useComposerAttachments ──
   const {
@@ -781,7 +781,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
       return (taken = { text, images: takePendingImages(), filePaths: takePendingFilePaths(), quotes })
     }
     if (await mirrored.intercept(take)) return
-    const result = await sendMessage(id, take, steer)
+    const result = await sendMessage(id, take, steer, undefined, !steer)
     const back = unsentSteer(result, steer, taken)
     if (currentRunId.value !== id) {
       if (result === 'failed' && taken) await returnMessage(id, taken, 'failed')
@@ -880,7 +880,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     id: string,
     take: () => OutgoingMessage,
     steer = false,
-    picks?: QueuedPicks,
+    picks?: QueuedPicks, schedule = false,
   ): Promise<'sent' | 'declined' | 'failed' | 'returned'> {
     const isFetched = currentStatus.value === 'fetched'
     const choice = selection.value
@@ -890,7 +890,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     try {
       // Always confirm the budget BEFORE echoing anything into the timeline. On
       // decline nothing is pushed and no "thinking" indicator appears.
-      const override = await preflightBudget(runEngine)
+      const override = await preflightBudget(runEngine, schedule && take)
       if (override === null || !sameSelection(choice, selection.value)) return 'declined'
       // Read now, not before the dialog: the turn may have ended while it was open.
       const running = isRunningNow(live.get(id)?.status, runsStore.runs, id)

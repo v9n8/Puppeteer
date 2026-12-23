@@ -21,7 +21,7 @@ test('the input is cleared inside take, before the send finishes', () => {
 
 test('a failed send restores the draft only into an empty input', () => {
   // Read before `take` clears it; a synced session's send (Fork and send) takes it the same way.
-  assert.match(body, /const draft = followUpInput\.value\n\s+const take = \(\) => \{[\s\S]*?\n\s+const result = await sendMessage\(id, take, steer\)/)
+  assert.match(body, /const draft = followUpInput\.value\n\s+const take = \(\) => \{[\s\S]*?\n\s+const result = await sendMessage\(id, take, steer[,)]/)
   assert.match(body, /else if \(result === 'failed' && !followUpInput\.value\) \{[^}]*followUpInput\.value = draft/)
 })
 

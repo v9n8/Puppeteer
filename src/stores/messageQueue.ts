@@ -1,8 +1,9 @@
 import { defineStore } from 'pinia'
 import { reactive } from 'vue'
 import {
-  dropDue, editQueued, emptyQueue, enqueue as enqueueMessage, markTurnEnd as markTurnEndOf, onTurnEnd, removeQueued,
-  requeue as requeueMessage, sendDue, setQueuedImages, takeBackgroundDue as takeBackgroundDueOf, takeQueued,
+  dropDue, dropLateWatch as dropLateWatchOf, editQueued, emptyQueue, enqueue as enqueueMessage, fireWatch as fireWatchOf,
+  markTurnEnd as markTurnEndOf, onTurnEnd, removeQueued, requeue as requeueMessage, scheduleQueued, sendDue,
+  setHeadWatch as setHeadWatchOf, setQueuedImages, takeBackgroundDue as takeBackgroundDueOf, takeQueued, unwatchQueued,
   withdrawLateSteer, type MessageQueue, type QueueHold,
   type QueuedDraft, type QueuedImage, type QueuedMessage, type TurnEnd,
 } from '@/lib/messageQueue'
@@ -164,6 +165,45 @@ export const useMessageQueueStore = defineStore('messageQueue', () => {
     for (const [runId, q] of Object.entries(queues)) if (q.due) write(runId, dropDue(q))
   }
 
+  // ── Sent at the quota reset (SE-15): rules in lib/messageQueue ──────────
+  /** "Send at" in the budget dialog: queued last, held, to go out at `at`. The new chip's id. */
+  function schedule(runId: string, draft: QueuedDraft, picks: QueuedPicks | null, at: string): string {
+    const id = newId()
+    write(runId, scheduleQueued(fresh(runId), id, draft, picks, at))
+    return id
+  }
+
+  function change(runId: string, next: (q: MessageQueue) => MessageQueue): boolean {
+    const q = fresh(runId)
+    const changed = next(q)
+    if (changed !== q) write(runId, changed)
+    return changed !== q
+  }
+
+  function unwatch(runId: string, id: string) {
+    change(runId, (q) => unwatchQueued(q, id))
+  }
+
+  /** The reset worked out for the head `itemId`: `over` when its schedule ended and the user should hear it. */
+  function setHeadWatch(runId: string, itemId: string, kind: 'new' | 'refused', at: string | null): 'over' | null {
+    let tell: 'over' | null = null
+    change(runId, (q) => {
+      const r = setHeadWatchOf(q, itemId, kind, at)
+      tell = r.tell
+      return r.queue
+    })
+    return tell
+  }
+
+  /** The head's time came: marked due, once. True when it fired here. */
+  function fireWatch(runId: string, itemId: string): boolean {
+    return change(runId, (q) => fireWatchOf(q, itemId))
+  }
+
+  function dropLateWatch(runId: string, itemId: string): boolean {
+    return change(runId, (q) => dropLateWatchOf(q, itemId))
+  }
+
   /** The engine took steer `steerId` late: its held chip goes. True when one went. */
   function withdrawSteer(runId: string, steerId: string): boolean {
     const { queue, withdrawn } = withdrawLateSteer(fresh(runId), steerId)
@@ -173,6 +213,6 @@ export const useMessageQueueStore = defineStore('messageQueue', () => {
 
   return {
     queues, get, enqueue, edit, remove, take, requeue, setImages, turnEnded, markTurnEnd, takeDue, takeBackgroundDue,
-    clearDueMarks, withdrawSteer,
+    clearDueMarks, withdrawSteer, schedule, unwatch, setHeadWatch, fireWatch, dropLateWatch,
   }
 })

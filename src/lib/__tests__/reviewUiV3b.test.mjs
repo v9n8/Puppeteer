@@ -219,7 +219,7 @@ test('UR-41: destructive resets and stops ask first; the sort note is an InfoTip
 
 test('UR-39: hover and pinned states differ from the surface behind them', () => {
   const composer = read('../../components/sessions/RunComposer.vue')
-  assert.equal(composer.match(/hover:bg-foreground\/10/g)?.length, 4)
+  assert.equal(composer.match(/hover:bg-foreground\/10/g)?.length, 5)
   assert.doesNotMatch(composer, /rounded-sm flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-background/)
   // DS-1: the usage rings became one block; its button keeps the hover / pinned look.
   const ring = read('../../components/UsageSummary.vue')

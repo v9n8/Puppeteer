@@ -7,8 +7,8 @@ import { invoke } from '@/lib/tauri'
 import type { DraftQuote } from '@/lib/quote'
 import { composerWindowLabel } from '@/lib/quoteAppend'
 import {
-  emptyQueue, headPicksCheck, isDueToSend, queuedOutgoing, queuedPreview, saveQueuedImages, withSteerId, type QueuedDraft,
-  type QueuedImage, type QueuedMessage,
+  emptyQueue, hasLiveWatch, headPicksCheck, isDueToSend, liveWatchAt, queuedOutgoing, queuedPreview, saveQueuedImages,
+  withSteerId, type QueuedDraft, type QueuedImage, type QueuedMessage,
 } from '@/lib/messageQueue'
 import type { QueuedPicks } from '@/lib/queuedPicks'
 import { composerEmptyBesides, returnedDraft, returnPlace } from '@/lib/steerReturn'
@@ -16,7 +16,7 @@ import { picksLabel, steerFits } from '@/lib/steerPicks'
 import { turnJustEnded } from '@/lib/backgroundTasks'
 import { codexUnsupportedSlash, puppeteerOwnedSlash, sideChatSlash, type OwnedSlash } from '@/lib/slashCommand'
 import type { EditSession } from '@/lib/editResend'
-import { shouldNoticeQuota, type LimitResumeInfo } from '@/lib/limitResume'
+import { shouldNoticeQuota, timeLabel, type LimitResumeInfo } from '@/lib/limitResume'
 import { useMessageQueueStore } from '@/stores/messageQueue'
 import type { ChatDraft } from '@/stores/chatDrafts'
 import type { RunSessionCore } from './useRunSessionCore'
@@ -83,22 +83,54 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
   const queueStore = useMessageQueueStore()
   const runQueue = computed(() => (currentRunId.value ? queueStore.get(currentRunId.value) : emptyQueue()))
   const queuedMessages = computed(() =>
-    runQueue.value.items.map((item) => ({
+    runQueue.value.items.map((item, i) => ({
       id: item.id,
       text: item.draft.text,
       label: queuedPreview(item),
       attachments: item.draft.images.length + item.draft.files.length,
       picksLabel: picksLabel(item.picks, t),
       sendNowHeld: heldByPicks(item.picks),
+      watchLabel: watchLabel(item, i),
+      watched: !!shownWatchAt(item),
+      sendNowStrong: !!shownWatchAt(item) && quotaBack.value,
     })),
   )
+
+  // ── Sent at the quota reset (SE-15): the chip says when, or that the reset is unknown ──
+  // Only the head fires: a time behind a head that will not go by itself is never reached.
+  const shownWatchAt = (item: QueuedMessage) => (hasLiveWatch(runQueue.value) ? liveWatchAt(item) : null)
+  function watchLabel(item: QueuedMessage, index: number): string {
+    const at = shownWatchAt(item)
+    if (at) return t('queueWatch.chipAt', { time: timeLabel(at) })
+    const unknown = index === 0 && runQueue.value.hold === 'budget' && item.watch?.off === 'unknown'
+    return unknown ? t('queueWatch.unknown') : ''
+  }
+  // The session moved to an account with quota left (its chip): Send now comes
+  // first on a scheduled chip. Nothing goes out by itself before its time.
+  const quotaBack = ref(false)
+  watch(
+    [currentRunId, () => currentRun.value?.claude_account_id, () => currentRun.value?.codex_account_id, () => hasLiveWatch(runQueue.value)],
+    async () => {
+      quotaBack.value = false
+      const runId = currentRunId.value
+      if (!runId || !hasLiveWatch(runQueue.value)) return
+      const over = await budgetIsOver(loadedRunEngine.value || currentRun.value?.engine || effectiveEngine.value)
+      if (currentRunId.value === runId) quotaBack.value = !over
+    },
+    { immediate: true },
+  )
+  function budgetNotice(): string {
+    const at = liveWatchAt(runQueue.value.items[0])
+    if (!at) return t('run.queueHeldBudget')
+    return quotaBack.value ? t('queueWatch.quotaBack') : t('queueWatch.heldNotice', { time: timeLabel(at) })
+  }
   // Why the chips are still waiting, shown above them once no turn is running.
   const queueNotice = computed(() => {
     if (!runQueue.value.items.length || turnBusy.value || sendingFollowUp.value) return ''
     const hold = runQueue.value.hold
     if (hold === 'failed') return t('run.queueHeldFailed')
     if (hold === 'cancelled') return t('run.queueHeldCancelled')
-    if (hold === 'budget') return t('run.queueHeldBudget')
+    if (hold === 'budget') return budgetNotice()
     if (hold === 'steer') return t('run.queueHeldSteer')
     return t('run.queueWaiting')
   })
@@ -329,7 +361,10 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     if (!(await ownsQueue(runId))) return
     const engine = loadedRunEngine.value || currentRun.value?.engine || effectiveEngine.value
     // The reset the app detected at the sidecar's exit, before this `run:done` (TR-06).
-    const info = await invoke<LimitResumeInfo>('get_limit_resume', { runId }).catch(() => null)
+    // None offered while a message waits for the reset: it goes then instead (SE-15).
+    const info = hasLiveWatch(queueStore.get(runId))
+      ? null
+      : await invoke<LimitResumeInfo>('get_limit_resume', { runId }).catch(() => null)
     const over = status !== 'failed' && (await budgetIsOver(engine))
     if (!shouldNoticeQuota(status, over, info) || currentRunId.value !== runId) return
     if (await showQuotaNotice(engine, runId, info)) focusComposer()

@@ -1,0 +1,14 @@
+{
+  "sendAt": "Gửi lúc {time}",
+  "sendNow": "Gửi ngay",
+  "dialogMessage": "Ngân sách (gói) của chu kỳ này đã vượt.",
+  "dialogHint": "\"Gửi lúc {time}\" giữ tin này và gửi một phút sau khi quota reset.",
+  "chipAt": "Sẽ gửi lúc {time}",
+  "unknown": "Chưa biết giờ quota làm mới",
+  "unwatch": "Bỏ hẹn",
+  "heldNotice": "Đã vượt ngân sách. Tin đầu tiên sẽ tự gửi lúc {time}, một phút sau khi quota reset.",
+  "quotaBack": "Tài khoản này đã còn quota. Bấm Gửi ngay để gửi tin.",
+  "stillOverTitle": "Tin đã hẹn chưa được gửi",
+  "stillOver": "{session}: quota vẫn hết nên tin đã hẹn chưa được gửi. Tin vẫn nằm trong Queue.",
+  "late": "{session}: đã quá 24 giờ kể từ {time} nên tin đã hẹn không được gửi. Tin vẫn nằm trong Queue."
+}

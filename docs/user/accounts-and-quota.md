@@ -14,11 +14,13 @@ Use several Claude (Pro / Max) and Codex (ChatGPT) subscriptions, spread usage a
 2. When the plan quota stops a session and the reset time is known, the quota notice offers **Continue at HH:MM**. Click it and the session sends `Continue where you left off.` a minute after the reset.
 3. **Continue automatically when the quota resets** (Settings → Limits) does that by itself. It is off by default.
 4. A pending continue shows "Will continue at …" with **Cancel**. Sending any message yourself cancels it.
+5. Sending a message while over the budget, with the reset time known, the dialog offers **Send at HH:MM** next to **Send now** and **Cancel**. **Send at** keeps that exact message (text, quotes, images, files) as a queued chip "Sends at HH:MM" and sends it a minute after the reset; **Unschedule** on the chip keeps it without a time. A queued message the budget holds gets the same time by itself. A scheduled message replaces the fixed continue of the session.
 
 ## Limits
 - No known reset time means no offer: the app never guesses one.
 - The continue is skipped, with a notification, when the usage block threshold is still reached, the session cannot be resumed, or the mode it ran in is not known.
 - It resumes in the mode the session last ran in, not the defaults.
+- A scheduled message goes out only from the main window, once, and the budget is checked again then: still over, it moves to a later reset once, then stays queued and you are told. More than 24 hours late (the app was closed), it is not sent.
 - Without plan data (for example API-key sessions) the quota settings do nothing.
 
 ## Related settings

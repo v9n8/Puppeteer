@@ -1,0 +1,14 @@
+{
+  "sendAt": "Send at {time}",
+  "sendNow": "Send now",
+  "dialogMessage": "The budget (plan) for the current cycle has been exceeded.",
+  "dialogHint": "\"Send at {time}\" keeps this message and sends it a minute after the quota resets.",
+  "chipAt": "Sends at {time}",
+  "unknown": "Reset time unknown",
+  "unwatch": "Unschedule",
+  "heldNotice": "The budget is exceeded. The first message goes out by itself at {time}, a minute after the quota resets.",
+  "quotaBack": "This account has quota now. Send now sends the message.",
+  "stillOverTitle": "Scheduled message not sent",
+  "stillOver": "{session}: the quota is still reached, so the scheduled message was not sent. It stays in the queue.",
+  "late": "{session}: more than 24 hours passed since {time}, so the scheduled message was not sent. It stays in the queue."
+}

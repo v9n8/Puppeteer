@@ -76,7 +76,7 @@ test('a queued chip shows its picks, and a held Send now says it waits for the t
   assert.match(button, /:aria-disabled="msg\.sendNowHeld \|\| undefined"/)
   assert.match(button, /:disabled="sendingFollowUp"/)
   // A held button gives no hover feedback, as if it would act.
-  assert.match(button, /:class="msg\.sendNowHeld \? 'opacity-40 cursor-default' : 'cursor-pointer hover:bg-foreground\/10'"/)
+  assert.match(button, /:class="\[\s*msg\.sendNowHeld \? 'opacity-40 cursor-default' : 'cursor-pointer hover:bg-foreground\/10',/)
   assert.doesNotMatch(button.match(/\sclass="[^"]*"/)[0], /hover:/)
 })
 

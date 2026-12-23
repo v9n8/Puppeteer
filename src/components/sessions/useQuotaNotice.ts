@@ -4,6 +4,7 @@
 // (lib/quotaNotice); this file adds the run's accounts and the sentences.
 // TR-06: when the app knows when the quota resets, the notice offers
 // "Continue at HH:MM" (lib/limitResume).
+import type { Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { invoke } from '@/lib/tauri'
 import { usageWindows } from '@/lib/usageRing'
@@ -12,8 +13,11 @@ import { noticeChoice, timeLabel, type LimitResumeInfo } from '@/lib/limitResume
 import { quotaAlternatives, quotaNoticeText, type QuotaAccount, type QuotaNoticeParts } from '@/lib/quotaNotice'
 import { isMirroredRun } from '@/lib/mirroredSession'
 import { useConfirm } from '@/composables/useConfirm'
+import type { DraftQuote } from '@/lib/quote'
 import type { RunSessionCore } from './useRunSessionCore'
 import type { useComposerChips } from './useComposerChips'
+import type { OutgoingMessage } from './useComposerDelivery'
+import { useQueueSchedule } from './useQueueSchedule'
 
 interface QuotaFacts {
   account: string
@@ -25,10 +29,13 @@ export function useQuotaNotice(
   chips: ReturnType<typeof useComposerChips>,
   /** Usage row of the account the session runs `engine` on (the chip's account). */
   runUsageKey: (engine: string) => string,
+  /** The composer's quote cards: a message kept for the quota reset takes its own (SE-15). */
+  draftQuotes: Ref<DraftQuote[]>,
 ) {
   const { t, currentRun, currentRunId, projectId, runsStore, claudeStore, codexStore, toast } = core
   const { notify, confirm } = useConfirm()
   const { locale } = useI18n()
+  const { offerSchedule } = useQueueSchedule(core, chips, draftQuotes)
 
   // Only the run's own engine: a started run cannot move to another engine's account.
   async function quotaFacts(engine: string): Promise<QuotaFacts | null> {
@@ -84,11 +91,16 @@ export function useQuotaNotice(
   // anyway), or `null` when the user declines — in which case the caller must
   // abort without touching the timeline. The dialog says which window is over
   // and which other account is usable; switching is the user's own move (V3-36).
-  async function preflightBudget(engine: string): Promise<boolean | null> {
+  // `take` (a follow-up's message): with a known reset the dialog also offers
+  // to send it then (useQueueSchedule); kept for the reset, it returns null too.
+  async function preflightBudget(engine: string, take?: false | (() => OutgoingMessage)): Promise<boolean | null> {
     if (!(await runBudgetIsOver(engine, currentRunId.value, projectId.value))) return false
+    const over = await budgetOverMessage(engine)
+    const scheduled = take ? await offerSchedule(engine, over, take) : undefined
+    if (scheduled !== undefined) return scheduled
     const proceed = await confirm({
       title: t('run.budgetExceededTitle'),
-      message: (await budgetOverMessage(engine)) ?? t('run.budgetConfirmMessage'),
+      message: over ?? t('run.budgetConfirmMessage'),
       confirmLabel: t('run.continue'),
       variant: 'primary',
     })

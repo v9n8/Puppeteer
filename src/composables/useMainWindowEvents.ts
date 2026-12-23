@@ -39,6 +39,7 @@ import {
 import { useChatDraftsStore } from '@/stores/chatDrafts'
 import { useMessageQueueStore } from '@/stores/messageQueue'
 import { useQueueAutoSend } from '@/composables/useQueueAutoSend'
+import { useQueueWatch } from '@/composables/useQueueWatch'
 import { useToast } from '@/composables/useToast'
 import { useTabDiscard } from '@/composables/useTabDiscard'
 import { runsLeftByRoute } from '@/lib/tabDiscard'
@@ -77,6 +78,8 @@ export function useMainWindowEvents() {
   // before any composer's due watcher.
   if (IS_MAIN_APP_WINDOW && isNewAppLaunch()) queueStore.clearDueMarks()
   const autoSend = useQueueAutoSend()
+  // Messages held by the quota go out at its reset (SE-15): the timer runs here only.
+  const queueWatch = IS_MAIN_APP_WINDOW ? useQueueWatch(autoSend) : null
   // Created up front: it adds the docked file's tab itself (stores/sessionTabs).
   useSessionTabsStore()
   const { toast } = useToast()
@@ -285,6 +288,7 @@ export function useMainWindowEvents() {
       queueStore.markTurnEnd(runId, status)
       if (IS_MAIN_APP_WINDOW) void autoSend.turnEnded(runId, projectId, status)
     })
+    void queueWatch?.start()
     // Attach per-run listeners for any run the backend reports as active — even
     // ones this window never opened (started/resumed from a remote Controller, or
     // still live after a restart). This is what lets a remotely-driven run's

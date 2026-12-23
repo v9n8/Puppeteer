@@ -7,6 +7,7 @@ import { useI18n } from 'vue-i18n'
 import {
   Play, Square, FileText, Send, FolderClosed, X,
   Paperclip, Clock, Pencil, MessageSquareText, BookOpen, Server, Globe, Puzzle, GitPullRequest, AlertTriangle,
+  AlarmClock, AlarmClockOff,
 } from 'lucide-vue-next'
 import CapturePicker from '@/components/CapturePicker.vue'
 import TodoChecklistPicker from '@/components/TodoChecklistPicker.vue'
@@ -25,6 +26,7 @@ import LimitResumeChip from './LimitResumeChip.vue'
 import CacheExpiryChip from './CacheExpiryChip.vue'
 import { useRunSession } from './useRunSession'
 import { useComposerModelPicker } from './useComposerModelPicker'
+import { useMessageQueueStore } from '@/stores/messageQueue'
 import RunMcpBlockedNotice from './RunMcpBlockedNotice.vue'
 import { enterUnlessIme, escUnlessIme } from '@/lib/imeKey'
 import { IS_MAC } from '@/lib/appMenu'
@@ -48,6 +50,12 @@ const {
   editingMessage, rewindingEdit, cancelEditResend, mentionRefs,
 } = useRunSession()
 const { modelPicker, pickerProps, onSelectModel, onSelectEffort, onSelectAccount, onSelectMode, onPickerClosed } = useComposerModelPicker()
+
+// A scheduled chip's Unschedule (SE-15): back to a plain budget hold.
+const queueStore = useMessageQueueStore()
+function unwatchQueued(itemId: string) {
+  if (currentRunId.value) queueStore.unwatch(currentRunId.value, itemId)
+}
 
 // `#` PR mentions: the popup's state, the chips, and the rows the draft's references get.
 const { popup: mentionPopup, isPrRef, isForeignPr, refRows, openPrInbox } = mentionRefs
@@ -324,6 +332,9 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
             <template v-else>
               <span class="truncate">{{ msg.label || t('run.queuedAttachmentsOnly') }}</span>
               <span v-if="msg.picksLabel" class="max-w-28 shrink-0 truncate text-2xs opacity-70">{{ msg.picksLabel }}</span>
+              <span v-if="msg.watchLabel" class="flex shrink-0 items-center gap-0.5 text-2xs opacity-70">
+                <AlarmClock class="h-3 w-3" />{{ msg.watchLabel }}
+              </span>
               <span v-if="msg.attachments" class="flex shrink-0 items-center gap-0.5 opacity-70">
                 <Paperclip class="h-3 w-3" />{{ msg.attachments }}
               </span>
@@ -340,7 +351,10 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
                 <template #trigger>
                   <button
                     class="h-5 w-5 shrink-0 rounded flex items-center justify-center disabled:opacity-40 disabled:cursor-default"
-                    :class="msg.sendNowHeld ? 'opacity-40 cursor-default' : 'cursor-pointer hover:bg-foreground/10'"
+                    :class="[
+                      msg.sendNowHeld ? 'opacity-40 cursor-default' : 'cursor-pointer hover:bg-foreground/10',
+                      msg.sendNowStrong && 'bg-primary text-primary-foreground',
+                    ]"
                     :disabled="sendingFollowUp"
                     :aria-disabled="msg.sendNowHeld || undefined"
                     :aria-label="msg.sendNowHeld ? t('run.queuedSendNowHeld') : t('run.queuedSendNow')"
@@ -350,6 +364,15 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
                   </button>
                 </template>
               </InfoTip>
+              <button
+                v-if="msg.watched"
+                class="h-5 w-5 shrink-0 rounded flex items-center justify-center hover:bg-foreground/10 cursor-pointer"
+                :title="t('queueWatch.unwatch')"
+                :aria-label="t('queueWatch.unwatch')"
+                @click="unwatchQueued(msg.id)"
+              >
+                <AlarmClockOff class="h-3 w-3" />
+              </button>
               <button
                 class="h-5 w-5 shrink-0 rounded flex items-center justify-center hover:bg-foreground/10 cursor-pointer"
                 :title="t('run.queuedRemove')"

@@ -34,6 +34,25 @@ export interface QueuedMessage {
    * every path. None on items queued before them: those wait for the composer.
    */
   picks?: QueuedPicks
+  /** Its schedule for the quota reset (SE-15); none: never looked at yet. */
+  watch?: QueueWatch
+}
+
+/**
+ * A message held for the budget goes out by itself a minute after the quota
+ * resets (SE-15): the user sent it, the app only waits. The main window's
+ * timer (lib/queueWatch) fires it by marking the queue due, so it goes out on
+ * the usual path, which checks the budget again.
+ */
+export interface QueueWatch {
+  /** When it goes out (ISO UTC): the reset + 60 s. Null: no schedule, `off` says why. */
+  at: string | null
+  /** No reset known, the user's Unschedule, more than 24 h late, or still over after its fire. */
+  off?: 'unknown' | 'user' | 'late' | 'over'
+  /** This `at` fired once already: it never fires again. */
+  fired?: true
+  /** Moved to a later reset once after a refused fire, never twice. */
+  rewatched?: true
 }
 
 /**
@@ -69,6 +88,7 @@ function copyDraft(d: QueuedDraft): QueuedDraft {
 }
 
 const picksOf = (picks: QueuedPicks | null | undefined) => (picks ? { picks } : {})
+const watchOf = (watch: QueueWatch | undefined) => (watch ? { watch } : {})
 
 /** Add a draft at the end. An empty draft is not a message, so it is ignored. */
 export function enqueue(q: MessageQueue, id: string, draft: QueuedDraft, picks?: QueuedPicks | null): MessageQueue {
@@ -85,7 +105,7 @@ export function editQueued(q: MessageQueue, id: string, text: string): MessageQu
       continue
     }
     const draft = { ...copyDraft(item.draft), text }
-    if (!draftIsEmpty(draft)) items.push({ id, draft, ...picksOf(item.picks) })
+    if (!draftIsEmpty(draft)) items.push({ id, draft, ...picksOf(item.picks), ...watchOf(item.watch) })
   }
   return afterRemoval(q, items)
 }
@@ -122,7 +142,7 @@ export function withdrawLateSteer(q: MessageQueue, steerId: string): { queue: Me
 
 /** `item` holding a copy of steer `steerId` (none: not a steer's copy any more). */
 export function withSteerId(item: QueuedMessage, steerId: string | undefined): QueuedMessage {
-  return { id: item.id, draft: item.draft, ...(steerId ? { steerId } : {}), ...picksOf(item.picks) }
+  return { id: item.id, draft: item.draft, ...(steerId ? { steerId } : {}), ...picksOf(item.picks), ...watchOf(item.watch) }
 }
 
 /**
@@ -244,6 +264,119 @@ export function dropDue(q: MessageQueue): MessageQueue {
   return q.due ? { items: q.items, hold: q.hold } : q
 }
 
+/** When `item` goes out by itself, if it still will (a schedule not fired yet). */
+export function liveWatchAt(item: QueuedMessage | undefined): string | null {
+  return item?.watch?.at && !item.watch.fired ? item.watch.at : null
+}
+
+/**
+ * The queue goes out by itself: only its head fires, and only while held for
+ * the budget (lib/queueWatch `dueWatches`); a hold for the user stops it.
+ */
+export function hasLiveWatch(q: MessageQueue): boolean {
+  return q.hold === 'budget' && liveWatchAt(q.items[0]) !== null
+}
+
+/** "Send at" is offered: not on a queue already waiting for the user's own decision. */
+export function canSchedule(q: MessageQueue): boolean {
+  return q.hold === null || q.hold === 'budget'
+}
+
+/**
+ * What the main window still has to work out for a queue held for the budget:
+ * `new`, its head was never looked at (a refused head, a message queued while
+ * over); `refused`, its head fired and the budget held it again. Null: nothing.
+ */
+export function pendingWatch(q: MessageQueue): 'new' | 'refused' | null {
+  const head = q.items[0]
+  if (!head || q.hold !== 'budget') return null
+  if (!head.watch) return 'new'
+  return head.watch.at && head.watch.fired ? 'refused' : null
+}
+
+function withHeadWatch(q: MessageQueue, watch: QueueWatch): MessageQueue {
+  const [head, ...rest] = q.items
+  return { ...q, items: [{ ...head, watch }, ...rest] }
+}
+
+/**
+ * "Send at" in the budget dialog: the message goes last, held for the budget,
+ * to go out at `at`. A head with no live schedule gets the same time, even one
+ * the user took off (this is a new request), or this one could never go.
+ */
+export function scheduleQueued(
+  q: MessageQueue, id: string, draft: QueuedDraft, picks: QueuedPicks | null | undefined, at: string,
+): MessageQueue {
+  if (draftIsEmpty(draft)) return q
+  const items = q.items.map((item, i) =>
+    (i === 0 && !liveWatchAt(item) ? { ...item, watch: { at } } : item))
+  return { items: [...items, { id, draft: copyDraft(draft), ...picksOf(picks), watch: { at } }], hold: 'budget' }
+}
+
+/**
+ * The chip's Unschedule: back to a plain budget hold, never scheduled by itself
+ * again. On the head, the ones behind it too: they could only go after it.
+ */
+export function unwatchQueued(q: MessageQueue, id: string): MessageQueue {
+  if (!q.items.some((i) => i.id === id)) return q
+  const all = q.items[0].id === id
+  const off = (i: QueuedMessage) => i.id === id || (all && liveWatchAt(i) !== null)
+  return { ...q, items: q.items.map((i) => (off(i) ? { ...i, watch: { at: null, off: 'user' as const } } : i)) }
+}
+
+/**
+ * The main window worked out the reset for `pendingWatch`'s head `itemId`
+ * (`at`: the reset + 60 s, null when none is known). A refused fire moves to a
+ * later reset once; else the schedule ends and `tell` asks to say so. Nothing
+ * changes when the queue moved on meanwhile.
+ */
+export function setHeadWatch(
+  q: MessageQueue, itemId: string, kind: 'new' | 'refused', at: string | null,
+): { queue: MessageQueue; tell: 'over' | null } {
+  if (q.items[0]?.id !== itemId || pendingWatch(q) !== kind) return { queue: q, tell: null }
+  if (kind === 'new') return { queue: withHeadWatch(q, at ? { at } : { at: null, off: 'unknown' }), tell: null }
+  const old = q.items[0].watch
+  if (at && !old?.rewatched && old?.at && Date.parse(at) > Date.parse(old.at)) {
+    return { queue: withHeadWatch(q, { at, rewatched: true }), tell: null }
+  }
+  return { queue: withHeadWatch(q, { at: null, off: 'over' }), tell: 'over' }
+}
+
+/**
+ * Its time came: the head goes out on the usual due path, once. The schedule
+ * is marked fired, so a second window, a reload or a restart never fires it
+ * again. The ones behind lose their time, now past: they go at the next turn
+ * ends, and one held for the budget again gets the next reset (`pendingWatch`).
+ */
+export function fireWatch(q: MessageQueue, itemId: string): MessageQueue {
+  const head = q.items[0]
+  const at = liveWatchAt(head)
+  if (head?.id !== itemId || q.hold !== 'budget' || !at) return q
+  const rest = q.items.slice(1).map((i) => (liveWatchAt(i) ? { ...i, watch: undefined } : i))
+  return { items: [{ ...head, watch: { ...head.watch, at, fired: true } }, ...rest], hold: null, due: true }
+}
+
+/** More than 24 h late (the app was closed): not sent, still held for the budget. */
+export function dropLateWatch(q: MessageQueue, itemId: string): MessageQueue {
+  if (q.items[0]?.id !== itemId || !liveWatchAt(q.items[0])) return q
+  return withHeadWatch(q, { at: null, off: 'late' })
+}
+
+const WATCH_OFF: readonly string[] = ['unknown', 'user', 'late', 'over']
+
+function sanitizeWatch(raw: unknown): QueueWatch | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const { at, off, fired, rewatched } = raw as Record<string, unknown>
+  const time = typeof at === 'string' && !Number.isNaN(Date.parse(at)) ? at : null
+  if (at != null && !time) return undefined
+  return {
+    at: time,
+    ...(typeof off === 'string' && WATCH_OFF.includes(off) ? { off: off as QueueWatch['off'] } : {}),
+    ...(fired === true ? { fired } : {}),
+    ...(rewatched === true ? { rewatched } : {}),
+  }
+}
+
 const HOLDS: readonly string[] = ['failed', 'cancelled', 'budget', 'steer']
 
 function sanitizeImage(raw: unknown): QueuedImage | null {
@@ -363,7 +496,7 @@ export function sanitizeQueue(raw: unknown): MessageQueue | null {
       const draft = sanitizeDraft(it.draft)
       if (!draft) continue
       const steerId = typeof it.steerId === 'string' && it.steerId ? { steerId: it.steerId } : {}
-      items.push({ id: it.id, draft, ...steerId, ...picksOf(sanitizePicks(it.picks)) })
+      items.push({ id: it.id, draft, ...steerId, ...picksOf(sanitizePicks(it.picks)), ...watchOf(sanitizeWatch(it.watch)) })
     }
   }
   if (!items.length) return null
