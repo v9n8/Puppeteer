@@ -51,9 +51,11 @@ import {
   secretNoteCopy,
   secretNoteCreate,
   secretNoteDelete,
+  secretNoteIdForReminder,
   secretNoteReveal,
   secretNoteSetFields,
   secretNoteSetProject,
+  secretNoteSetPublicReminder,
   secretNoteUpdate,
   secretNotesList,
   secretNotesReorder,
@@ -123,7 +125,7 @@ async function refresh() {
     forgetOpen()
   } else if (heldDraft) restoreDraft()
   else if (selectedKind.value === 'secret' && selectedId.value && !notes.value.some((n) => n.id === selectedId.value)) {
-    dropSelection()
+    void resolveSelection(selectedId.value)
   }
 }
 
@@ -268,11 +270,39 @@ async function select(kind: NoteKind, id: string | null) {
   if (id) browserRef.value?.reveal(`${kind}:${id}`)
 }
 
+/**
+ * The note `asked` names: itself when listed, else the note a public deadline reminder's handle
+ * resolves to once the vault is open (null: none, e.g. deleted). Locked: kept as asked.
+ */
+async function noteIdFor(asked: string): Promise<string | null> {
+  if (notes.value.some((n) => n.id === asked)) return asked
+  if (!status.value?.unlocked) return asked
+  if (!/^[0-9a-f]{64}$/.test(asked)) return null
+  try {
+    return await secretNoteIdForReminder(asked)
+  } catch (e) {
+    console.warn('[SecretNotes] reminder target lookup failed', String(e))
+    return null
+  }
+}
+
 /** The panel opens closed: only the note the screen was opened on is selected. */
 async function selectFirst() {
   // The frame stays mounted behind the gate: it holds the unlocked rows only once it re-renders.
   await nextTick()
-  if (initialId && notes.value.some((n) => n.id === initialId)) setSelection('secret', initialId)
+  if (!initialId) return
+  const before = selectedId.value
+  const id = await noteIdFor(initialId)
+  // A pick made meanwhile wins.
+  if (id && selectedId.value === before && notes.value.some((n) => n.id === id)) setSelection('secret', id)
+}
+
+/** The selected id is not a listed note: a reminder's handle finds its note, anything else closes the panel. */
+async function resolveSelection(asked: string) {
+  const id = await noteIdFor(asked)
+  if (selectedKind.value !== 'secret' || selectedId.value !== asked) return
+  if (id && notes.value.some((n) => n.id === id)) setSelection('secret', id)
+  else dropSelection()
 }
 
 /** The selected note vanished (deleted here or on another synced device): the panel closes. */
@@ -373,6 +403,8 @@ const draftContent = ref('')
 const draftProject = ref<string | null>(null)
 /** Work fields of the new note (the optional section of the create form). */
 const draftFields = ref<NoteWorkFields>({ ...EMPTY_WORK })
+/** The new note's public deadline reminder. */
+const draftPublic = ref(false)
 /** What the editor started from, the yardstick for `dirty`. */
 let storedTitle = ''
 let storedContent = ''
@@ -396,6 +428,7 @@ function clearDraft() {
   draftTitle.value = ''
   draftContent.value = ''
   draftFields.value = { ...EMPTY_WORK }
+  draftPublic.value = false
   storedTitle = ''
   storedContent = ''
 }
@@ -407,8 +440,9 @@ interface HeldDraft {
   title: string
   content: string
   projectId: string | null
-  /** The new note's work fields (an edited note keeps its own). */
+  /** The new note's work fields and public deadline reminder (an edited note keeps its own). */
   fields: NoteWorkFields
+  publicReminder: boolean
   storedTitle: string
   storedContent: string
 }
@@ -422,6 +456,7 @@ function holdDraft() {
     // The note list is already emptied by the lock: an edited note keeps its own project.
     projectId: creatingNew.value ? draftProject.value : null,
     fields: creatingNew.value ? draftFields.value : { ...EMPTY_WORK },
+    publicReminder: creatingNew.value && draftPublic.value,
     storedTitle,
     storedContent,
   }
@@ -443,6 +478,7 @@ function restoreDraft() {
   draftContent.value = d.content
   draftProject.value = d.projectId
   draftFields.value = exists ? { ...EMPTY_WORK } : d.fields
+  draftPublic.value = !exists && d.publicReminder
   editing.value = true
   toast.info(t('secretNotes.draftRestored'))
   focusEditor()
@@ -518,7 +554,9 @@ async function save() {
     if (creatingNew.value) {
       // Only a section with something set seals fields; untouched = none.
       const fields = Object.keys(patchFor(EMPTY_WORK, draftFields.value)).length ? draftFields.value : null
-      const m = await secretNoteCreate(draftTitle.value.trim(), draftContent.value, draftProject.value, fields)
+      // The switch shows only with a deadline: a cleared deadline does not seal a hidden "on".
+      const publicReminder = draftPublic.value && !!draftFields.value.due_date
+      const m = await secretNoteCreate(draftTitle.value.trim(), draftContent.value, draftProject.value, fields, publicReminder)
       setSelection('secret', m.id)
     } else if (selectedId.value) {
       await secretNoteUpdate(selectedId.value, draftTitle.value.trim(), draftContent.value)
@@ -563,6 +601,19 @@ async function setFields(patch: NoteFieldsPatch) {
   try {
     const m = await secretNoteSetFields(id, patch)
     // Shown at once; the vault's changed event refreshes the list behind it.
+    notes.value = notes.value.map((n) => (n.id === m.id ? m : n))
+  } catch (e) {
+    toastError(e, { fallback: t('noteFields.saveFailed', { error: errText(e) }) })
+    if (vaultError(e).code === 'vault_locked') await refresh()
+  }
+}
+
+/** The public deadline reminder of the selected note: saved at once, like its fields. */
+async function setPublicReminder(on: boolean) {
+  const id = selectedId.value
+  if (!id) return
+  try {
+    const m = await secretNoteSetPublicReminder(id, on)
     notes.value = notes.value.map((n) => (n.id === m.id ? m : n))
   } catch (e) {
     toastError(e, { fallback: t('noteFields.saveFailed', { error: errText(e) }) })
@@ -664,7 +715,9 @@ function applySelect(p: Pick<NotesSelect, 'projectId' | 'id'>) {
     contextProjectId.value = p.projectId ?? null
     projectFilter.value = p.projectId ?? ''
   }
-  if (p.id) void refresh().then(() => select('secret', p.id ?? null))
+  const asked = p.id
+  // A public deadline reminder names its note by a handle: resolved once the vault is open.
+  if (asked) void refresh().then(async () => select('secret', await noteIdFor(asked)))
 }
 
 defineExpose({
@@ -792,6 +845,7 @@ onBeforeUnmount(() => {
           v-model:title="draftTitle"
           v-model:body="draftContent"
           v-model:fields="draftFields"
+          v-model:public-reminder="draftPublic"
           :note="creatingNew ? null : selected"
           :editing="editing"
           :project-id="creatingNew ? draftProject : selected?.project_id ?? null"
@@ -806,6 +860,7 @@ onBeforeUnmount(() => {
           @save="save"
           @set-project="setProject"
           @set-fields="setFields"
+          @set-public-reminder="setPublicReminder"
           @reveal="reveal"
           @hide="hideContent"
           @copy="copy"
