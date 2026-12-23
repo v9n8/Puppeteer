@@ -633,7 +633,8 @@
     "open": "Side chat: hỏi bên lề Session này",
     "title": "Side chat",
     "bringBack": "Đem về",
-    "keep": "Giữ thành Session",
+    "keep": "Tách thành Session mới",
+    "keepTip": "Tạo Session mới từ Side chat này; nó sẽ có trong Lịch sử và không còn là Side chat.",
     "close": "Đóng Side chat",
     "waiting": "Chờ lượt hiện tại xong…",
     "opening": "Đang mở Side chat…",
@@ -641,7 +642,7 @@
     "placeholder": "Hỏi bên lề…",
     "send": "Gửi",
     "stop": "Dừng",
-    "kept": "Đã giữ thành Session: giờ nó có trong History.",
+    "kept": "Đã tách thành Session mới: nó có trong Lịch sử.",
     "noConversation": "Side chat hiện lịch sử, nhưng agent không tiếp tục được hội thoại này (Session của Engine không còn): nó bắt đầu lại từ đầu.",
     "errors": {
       "run_active": "Dừng Side chat trước đã.",

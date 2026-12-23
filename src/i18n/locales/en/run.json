@@ -633,7 +633,8 @@
     "open": "Side chat: ask beside this session",
     "title": "Side chat",
     "bringBack": "Bring back",
-    "keep": "Keep as session",
+    "keep": "Open as new session",
+    "keepTip": "Make this side chat a session of its own, listed in History.",
     "close": "Close side chat",
     "waiting": "Waiting for the current turn to finish…",
     "opening": "Opening the side chat…",
@@ -641,7 +642,7 @@
     "placeholder": "Ask beside the session…",
     "send": "Send",
     "stop": "Stop",
-    "kept": "Kept as a session: it is in History now.",
+    "kept": "Opened as a new session: it is in History now.",
     "noConversation": "The side chat shows the history, but the agent cannot carry on this conversation (its engine session is gone): it starts afresh.",
     "errors": {
       "run_active": "Stop the side chat first.",

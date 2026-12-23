@@ -69,7 +69,7 @@ watch(() => entries.value.length, () => nextTick(() => logEl.value?.scrollTo({ t
         v-if="side"
         variant="ghost"
         size="icon-sm"
-        :title="t('run.sideChat.keep')"
+        :title="t('run.sideChat.keepTip')"
         :aria-label="t('run.sideChat.keep')"
         @click="keep"
       >
