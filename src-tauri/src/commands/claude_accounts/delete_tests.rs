@@ -330,6 +330,24 @@ async fn a_folder_that_cannot_go_is_retried_then_left_with_the_row_gone() {
     cleanup(&root);
 }
 
+/// Another writer holds the write lock when the account row goes: the delete waits for it
+/// instead of failing with "database is locked" after the account was already signed out.
+#[tokio::test]
+async fn deleting_the_row_waits_for_a_concurrent_writer() {
+    let app = crate::db::test_support::AppDb::open().await;
+    let root = scratch("concurrent_writer");
+    account(&app.db, &root, "acc").await;
+    app.exec("INSERT INTO projects (id, name, path, created_at, claude_account_id) VALUES ('p1', 'a', '/a', 'c', 'acc')").await;
+    app.exec("INSERT INTO runs (id, project_id, type, created_at, claude_account_id) VALUES ('r1', 'p1', 'session', 'c', 'acc')").await;
+
+    app.under_concurrent_writer(delete_account_row(&app.db, "acc")).await.unwrap();
+    assert!(!exists(&app.db, "acc").await);
+    assert_eq!(account_of(&app.db, "projects", "p1").await, None);
+    assert_eq!(account_of(&app.db, "runs", "r1").await, None);
+    app.close().await;
+    cleanup(&root);
+}
+
 #[cfg(unix)]
 mod unix {
     use super::*;

@@ -586,7 +586,8 @@ pub(crate) async fn default_model_id(
 /// Returns the setting keys it rewrote. Waits while an active source is scanning.
 pub(super) async fn repair_defaults(db: &Db) -> Result<Vec<String>, String> {
     let caches = snapshot(db).await?;
-    let mut tx = db.begin().await.map_err(|e| e.to_string())?;
+    // IMMEDIATE: it reads before it writes, and a deferred BEGIN fails at once when another writer holds the lock.
+    let mut tx = db.begin_with("BEGIN IMMEDIATE").await.map_err(|e| e.to_string())?;
     let settings: HashMap<String, String> = sqlx::query_as::<_, (String, String)>(
         "SELECT key, value FROM settings WHERE key IN ('enabled_models','default_engine','codex_model','claude_model')"
     ).fetch_all(&mut *tx).await.map_err(|e| e.to_string())?.into_iter().collect();

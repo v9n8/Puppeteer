@@ -124,7 +124,8 @@ pub(crate) async fn archive_tree(
         return Ok(Vec::new());
     }
     const TREE: &str = "(id = ?1 OR conductor_run_id = ?1) AND archived_at IS NULL";
-    let mut tx = db.begin().await.map_err(err)?;
+    // IMMEDIATE: it reads before it writes, and a deferred BEGIN fails at once when another writer holds the lock.
+    let mut tx = db.begin_with("BEGIN IMMEDIATE").await.map_err(err)?;
     let ids: Vec<String> = sqlx::query_scalar(&format!("SELECT id FROM runs WHERE {TREE} ORDER BY id"))
         .bind(run_id)
         .fetch_all(&mut *tx)
@@ -159,7 +160,8 @@ pub(crate) async fn unarchive_tree(db: &Db, run_id: &str) -> Result<Vec<String>,
         return Ok(Vec::new());
     };
     const TREE: &str = "(id = ?1 OR (conductor_run_id = ?1 AND archived_at = ?2))";
-    let mut tx = db.begin().await.map_err(err)?;
+    // IMMEDIATE: it reads before it writes, and a deferred BEGIN fails at once when another writer holds the lock.
+    let mut tx = db.begin_with("BEGIN IMMEDIATE").await.map_err(err)?;
     let ids: Vec<String> = sqlx::query_scalar(&format!("SELECT id FROM runs WHERE {TREE} ORDER BY id"))
         .bind(run_id)
         .bind(&at)
@@ -345,5 +347,45 @@ mod tests {
         assert!(activity.contains("notify_lists_changed();\n    true"), "after a real unarchive only");
         let sidecar = concat!(include_str!("../runs/sidecar.rs"), include_str!("../runs/sidecar/drain_tick.rs"), include_str!("../runs/sidecar/drain_line.rs"), include_str!("../runs/sidecar/drain_result.rs"), include_str!("../runs/sidecar/drain_tail.rs"));
         assert!(sidecar.contains("if session_tools.lists_changed(v) {"), "an agent's session tools too");
+    }
+
+    /// The app's database file with a conductor `c` and its worker `w1`, both idle.
+    async fn conductor_with_worker() -> crate::db::test_support::AppDb {
+        let app = crate::db::test_support::AppDb::open().await;
+        app.exec("INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'p', '/p1', 'c')").await;
+        for id in ["c", "w1"] {
+            add_run(&app.db, id, "p1", None).await;
+        }
+        app.exec("UPDATE runs SET status = 'done'").await;
+        app.exec("UPDATE runs SET role = 'conductor' WHERE id = 'c'").await;
+        app.exec("UPDATE runs SET conductor_run_id = 'c', role = 'worker' WHERE id = 'w1'").await;
+        app
+    }
+
+    /// Another writer holds the write lock when the user archives: the archive waits for it
+    /// instead of failing with "database is locked".
+    #[tokio::test]
+    async fn archive_waits_for_a_concurrent_writer() {
+        let app = conductor_with_worker().await;
+        let reg = RunRegistry::default();
+        let ids = app.under_concurrent_writer(archive_tree(&app.db, &reg, "c", "t1")).await.unwrap();
+        assert_eq!(ids, ["c", "w1"]);
+        for id in ["c", "w1"] {
+            assert_eq!(archived_at(&app.db, id).await.as_deref(), Some("t1"), "{id}");
+        }
+        app.close().await;
+    }
+
+    /// The same for unarchiving (a click, or the user's next message to an archived session).
+    #[tokio::test]
+    async fn unarchive_waits_for_a_concurrent_writer() {
+        let app = conductor_with_worker().await;
+        archive_tree(&app.db, &RunRegistry::default(), "c", "t1").await.unwrap();
+        let ids = app.under_concurrent_writer(unarchive_tree(&app.db, "c")).await.unwrap();
+        assert_eq!(ids, ["c", "w1"]);
+        for id in ["c", "w1"] {
+            assert_eq!(archived_at(&app.db, id).await, None, "{id}");
+        }
+        app.close().await;
     }
 }

@@ -346,3 +346,14 @@ fn a_finished_turn_and_a_mark_by_hand_end_a_snooze_first() {
     let hook = by_hand.find("super::snooze::unsnooze_on_activity(").expect("by-hand hook");
     assert!(hook < by_hand.find("set_unread(db.inner()").unwrap());
 }
+
+/// Another writer holds the write lock when the user snoozes: the snooze waits for it
+/// instead of failing with "database is locked".
+#[tokio::test]
+async fn a_snooze_waits_for_a_concurrent_writer() {
+    let app = crate::db::test_support::AppDb::open().await;
+    seed(&app.db).await;
+    app.under_concurrent_writer(set_snooze(&app.db, "s", "2026-12-24T09:00:00Z", now())).await.unwrap();
+    assert_eq!(snoozed(&app.db, "s").await.as_deref(), Some("2026-12-24T09:00:00Z"));
+    app.close().await;
+}

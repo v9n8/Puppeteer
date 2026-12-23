@@ -154,6 +154,10 @@ mod thread_source_tests;
 mod run_pr_link_tests;
 
 #[cfg(test)]
+#[path = "db_test_support.rs"]
+pub(crate) mod test_support;
+
+#[cfg(test)]
 mod tests {
     use sqlx::sqlite::SqlitePoolOptions;
     use sqlx::Row;

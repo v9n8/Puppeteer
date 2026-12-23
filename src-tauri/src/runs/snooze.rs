@@ -94,7 +94,8 @@ pub(crate) async fn set_snooze(db: &Db, run_id: &str, until_raw: &str, now: Date
     if until <= stamp(now) {
         return Err("The snooze time must be in the future".to_string());
     }
-    let mut tx = db.begin().await.map_err(err)?;
+    // IMMEDIATE: it reads before it writes, and a deferred BEGIN fails at once when another writer holds the lock.
+    let mut tx = db.begin_with("BEGIN IMMEDIATE").await.map_err(err)?;
     let row: Option<(String, Option<String>, Option<String>)> = sqlx::query_as(
         "SELECT r.project_id, r.snoozed_until, r.unread_at FROM runs r JOIN projects p ON p.id = r.project_id \
          WHERE r.id = ? AND r.deleted_at IS NULL AND p.deleted_at IS NULL \

@@ -199,7 +199,10 @@ pub async fn save(db: &Db, value: &str, dry_run: bool) -> Result<Vec<DefaultChan
     // Read before the transaction: the catalog reads through the pool.
     let claude = crate::commands::models::replacement(db, "claude", &enabled).await?;
     let codex = crate::commands::models::replacement(db, "codex", &enabled).await?;
-    let mut tx = db.begin().await.map_err(|e| e.to_string())?;
+    // IMMEDIATE when saving: it reads before it writes, and a deferred BEGIN fails at once when another
+    // writer holds the lock. The preview only reads, so it never waits on a writer.
+    let begin = if dry_run { "BEGIN" } else { "BEGIN IMMEDIATE" };
+    let mut tx = db.begin_with(begin).await.map_err(|e| e.to_string())?;
     let slots = read_slots(&mut tx).await?;
     let mut changes = reassign_defaults(&slots, &enabled);
     // An app default moves to the engine's reported default before an arbitrary first ID.
@@ -496,5 +499,15 @@ mod tests {
             assert!(save(&db, bad, false).await.is_err(), "{bad}");
         }
         assert_eq!(setting(&db, SETTING).await, None);
+    }
+
+    /// Another writer holds the write lock when the user saves: the save waits for it
+    /// instead of failing with "database is locked".
+    #[tokio::test]
+    async fn a_save_waits_for_a_concurrent_writer() {
+        let app = crate::db::test_support::AppDb::open().await;
+        app.under_concurrent_writer(save(&app.db, SONNET_HAIKU, false)).await.unwrap();
+        assert_eq!(setting(&app.db, SETTING).await.as_deref(), Some(EnabledModels::parse(Some(SONNET_HAIKU)).to_json().as_str()));
+        app.close().await;
     }
 }

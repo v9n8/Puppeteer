@@ -33,6 +33,8 @@ use crate::db::Db;
 
 mod codex;
 mod schedule;
+#[cfg(test)]
+mod write_lock_tests;
 
 /// Setting: whether a changed table becomes a version at once. Unset = on;
 /// `"false"` = off (a proposal instead). Portable.
@@ -341,7 +343,8 @@ pub(super) async fn current_table(db: &Db) -> Result<(i64, Vec<KindRule>), Strin
 /// Write the next version: its texts (Claude, and Codex when the table has a
 /// Codex section) built from `table`, stored whole.
 pub(super) async fn create_version(db: &Db, source: &str, table: &[KindRule], changes: &[Change]) -> Result<i64, String> {
-    let mut tx = db.begin().await.map_err(|e| e.to_string())?;
+    // IMMEDIATE: it reads before it writes, and a deferred BEGIN fails at once when another writer holds the lock.
+    let mut tx = db.begin_with("BEGIN IMMEDIATE").await.map_err(|e| e.to_string())?;
     let version: i64 = sqlx::query_scalar("SELECT COALESCE(MAX(version), 0) + 1 FROM routing_policies")
         .fetch_one(&mut *tx)
         .await

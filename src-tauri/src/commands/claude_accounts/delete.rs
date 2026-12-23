@@ -98,7 +98,8 @@ async fn mark_signed_out(db: &Db, id: &str) {
 /// was the default, the oldest account left takes over. With no default at all,
 /// projects run on the global login, so none is made up. All or nothing.
 async fn delete_account_row(db: &Db, id: &str) -> Result<(), String> {
-    let mut tx = db.begin().await.map_err(|e| e.to_string())?;
+    // IMMEDIATE: it reads before it writes, and a deferred BEGIN fails at once when another writer holds the lock.
+    let mut tx = db.begin_with("BEGIN IMMEDIATE").await.map_err(|e| e.to_string())?;
     let was_default: bool = sqlx::query_scalar("SELECT is_default FROM claude_accounts WHERE id = ?")
         .bind(id)
         .fetch_optional(&mut *tx)

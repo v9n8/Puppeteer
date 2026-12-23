@@ -242,3 +242,27 @@ async fn clear_all_trashes_under_one_stamp_and_skips_protected_and_running() {
     // A protected session can still be trashed on its own, as it could be deleted before.
     assert_eq!(trash_run_tree(&fx.db, &fx.registry, None, "kept", NOW).await.unwrap().len(), 2);
 }
+
+/// Another writer (a watcher sync, the usage tally) holds the write lock when the user
+/// restores a session: the restore waits for it instead of failing with "database is locked".
+#[tokio::test]
+async fn a_restore_waits_for_a_concurrent_writer() {
+    let app = crate::db::test_support::AppDb::open().await;
+    app.exec("INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'proj', '/p1', 'c')").await;
+    app.exec(
+        "INSERT INTO runs (id, project_id, type, status, engine, created_at, role, conductor_run_id, deleted_at) VALUES \
+         ('s', 'p1', 'session', 'done', 'codex', 'c', 'conductor', NULL, 't'), \
+         ('w1', 'p1', 'session', 'done', 'codex', 'c', 'worker', 's', 't')",
+    )
+    .await;
+
+    let mut outcome = app.under_concurrent_writer(restore_run_inner(&app.db, "s")).await.unwrap();
+    outcome.run_ids.sort();
+    assert_eq!(outcome, RestoreOutcome { run_ids: vec!["s".into(), "w1".into()], project_restored: false });
+    let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM runs WHERE deleted_at IS NOT NULL")
+        .fetch_one(&app.db)
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
+    app.close().await;
+}

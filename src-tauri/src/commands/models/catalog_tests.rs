@@ -443,3 +443,18 @@ async fn an_unsettled_engine_keeps_the_users_default_engine() {
     drop(_guard);
     assert_eq!(setting(&db, "default_engine").await.as_deref(), Some("claude"));
 }
+
+/// Another writer holds the write lock when a validation repairs the defaults: the repair
+/// waits for it instead of failing with "database is locked".
+#[tokio::test]
+async fn a_defaults_repair_waits_for_a_concurrent_writer() {
+    let app = crate::db::test_support::AppDb::open().await;
+    add_account(&app.db, "claude", "a1", true).await;
+    scanned(&app.db, "claude", &["claude-m1", "claude-m2"], Some("claude-m1")).await;
+    set(&app.db, "claude_model", "claude-gone").await;
+
+    let keys = app.under_concurrent_writer(repair_defaults(&app.db)).await.unwrap();
+    assert_eq!(keys, ["claude_model"]);
+    assert_eq!(setting(&app.db, "claude_model").await.as_deref(), Some("claude-m1"));
+    app.close().await;
+}

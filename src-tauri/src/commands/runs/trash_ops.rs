@@ -235,7 +235,8 @@ pub(crate) async fn restore_run_inner(db: &sqlx::SqlitePool, run_id: &str) -> Re
         .ok_or_else(|| "run not found".to_string())?;
     let project_id: String = row.get("project_id");
     let deleted_at: Option<String> = row.get("deleted_at");
-    let mut tx = db.begin().await.map_err(|e| e.to_string())?;
+    // IMMEDIATE: it reads before it writes, and a deferred BEGIN fails at once when another writer holds the lock.
+    let mut tx = db.begin_with("BEGIN IMMEDIATE").await.map_err(|e| e.to_string())?;
     let mut run_ids = Vec::new();
     if let Some(at) = deleted_at {
         const TREE: &str = "(id = ?1 OR (conductor_run_id = ?1 AND deleted_at = ?2))";
