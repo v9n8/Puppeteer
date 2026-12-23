@@ -574,7 +574,11 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
     if (!(await confirm(resyncConfirmOptions(t)))) return
     resyncingRunId.value = run.id
     try {
-      await resyncRun(run.id)
+      const { unchanged } = await resyncRun(run.id)
+      if (unchanged) {
+        toast.info(t('run.resync.unchanged'))
+        return
+      }
       live.discard(run.id)
       if (currentRunId.value === run.id) {
         await loadRunLog(run.id, { force: true })

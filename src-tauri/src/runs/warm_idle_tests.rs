@@ -390,9 +390,18 @@ async fn every_trigger_closes_the_parked_process() {
                 stop_idle(&db, &registry, run_id, Engine::Claude, Some("a2")).await;
             }
             ("wi-resync", _) => {
-                let stores = crate::commands::run_resync::Stores { claude_dirs: Vec::new(), codex_roots: Vec::new() };
-                // No transcript here: the re-sync fails after it closed the process.
-                let _ = crate::commands::run_resync::resync(&db, &registry, run_id, &stores).await;
+                // A re-sync that rebuilds the log closes the process; one that keeps the log
+                // (nothing new in the transcript) or fails before it does not.
+                let cwd: String = sqlx::query_scalar("SELECT path FROM projects WHERE id = 'p1'").fetch_one(&db).await.unwrap();
+                let dir = std::env::temp_dir().join(format!("puppeteer-wi-resync-{}", uuid::Uuid::new_v4()));
+                std::fs::create_dir_all(&dir).unwrap();
+                let user = json!({ "type": "user", "cwd": cwd, "message": { "role": "user", "content": "hi" } });
+                let reply = json!({ "type": "assistant", "cwd": cwd, "message": { "role": "assistant", "content": [{ "type": "text", "text": "hello" }] } });
+                std::fs::write(dir.join("wi-s.jsonl"), format!("{user}\n{reply}\n")).unwrap();
+                sqlx::query("UPDATE runs SET session_id = 'wi-s', engine = 'claude' WHERE id = ?").bind(run_id).execute(&db).await.unwrap();
+                let stores = crate::commands::run_resync::Stores { claude_dirs: vec![dir.clone()], codex_roots: Vec::new() };
+                crate::commands::run_resync::resync(&db, &registry, run_id, &stores).await.unwrap();
+                let _ = std::fs::remove_dir_all(&dir);
             }
             ("wi-project", _) => {
                 crate::commands::projects::trash_project_inner(&db, &registry, "p2").await.unwrap();

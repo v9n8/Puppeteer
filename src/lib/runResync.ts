@@ -2,7 +2,7 @@
 // transcript (`resync_run`). Shared by the History / header menu and the Board card.
 import { invoke } from '@/lib/tauri'
 
-/** The confirm dialog: the rebuild drops lines only the app kept and may move bookmarks / quotes. */
+/** The confirm dialog: says what a rebuild drops (lines only the app's log holds). */
 export function resyncConfirmOptions(t: (key: string) => string) {
   return {
     title: t('run.resync.confirmTitle'),
@@ -11,8 +11,11 @@ export function resyncConfirmOptions(t: (key: string) => string) {
   }
 }
 
-/** Rebuild `runId`'s log; resolves to the transcript it was rebuilt from. */
-export async function resyncRun(runId: string): Promise<string> {
-  const out = await invoke<{ transcript_path: string }>('resync_run', { runId })
-  return out.transcript_path
+/**
+ * Rebuild `runId`'s log. `unchanged`: the transcript had nothing new, so the log was kept
+ * as it was (RT-52).
+ */
+export async function resyncRun(runId: string): Promise<{ unchanged: boolean }> {
+  const out = await invoke<{ transcript_path: string; unchanged: boolean }>('resync_run', { runId })
+  return { unchanged: out.unchanged }
 }

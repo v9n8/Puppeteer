@@ -22,14 +22,34 @@ test('both menus ask first, then call resync_run and drop the live copy', () => 
   for (const src of [history, board]) {
     assert.match(src, /resync: \(\) =>/)
     assert.match(src, /confirm\(resyncConfirmOptions\(t\)\)/)
-    assert.match(src, /await resyncRun\(run\.id\)[\s\S]{0,120}?live\.discard\(run\.id\)/)
+    assert.match(src, /const \{ unchanged \} = await resyncRun\(run\.id\)[\s\S]{0,260}?live\.discard\(run\.id\)/)
   }
-  assert.match(read('../runResync.ts'), /invoke<\{ transcript_path: string \}>\('resync_run', \{ runId \}\)/)
+  assert.match(read('../runResync.ts'), /invoke<\{ transcript_path: string; unchanged: boolean \}>\('resync_run', \{ runId \}\)/)
+})
+
+test('a re-sync that brings nothing new shows an info toast and stops there', () => {
+  for (const src of [history, board]) {
+    const flow = src.slice(src.indexOf('await resyncRun(run.id)'))
+    assert.match(flow, /^await resyncRun\(run\.id\)\s*if \(unchanged\) \{\s*toast\.info\(t\('run\.resync\.unchanged'\)\)\s*return\s*\}/)
+    assert.ok(flow.indexOf("toast.info(t('run.resync.unchanged'))") < flow.indexOf('live.discard(run.id)'))
+    assert.ok(flow.indexOf('return') < flow.indexOf("toast.success(t('run.resync.done'))"))
+  }
 })
 
 test('strings exist in en and vi', () => {
   for (const lang of ['en', 'vi']) {
     const r = JSON.parse(read(`../../i18n/locales/${lang}/run.json`)).resync
-    for (const k of ['action', 'confirmTitle', 'confirmMessage', 'confirm', 'done']) assert.ok(r[k], `${lang} ${k}`)
+    for (const k of ['action', 'confirmTitle', 'confirmMessage', 'confirm', 'done', 'unchanged']) assert.ok(r[k], `${lang} ${k}`)
+  }
+})
+
+test('the confirm dialog names what a rebuild drops', () => {
+  const lost = {
+    en: [/answer durations/, /quote cards/, /error output/, /own notes/],
+    vi: [/thời lượng trả lời/, /thẻ quote/, /kết quả lỗi/, /ghi chú riêng/],
+  }
+  for (const [lang, words] of Object.entries(lost)) {
+    const message = JSON.parse(read(`../../i18n/locales/${lang}/run.json`)).resync.confirmMessage
+    for (const w of words) assert.match(message, w, `${lang} ${w}`)
   }
 })

@@ -180,7 +180,11 @@ export function useBoardRunActions(onChanged: () => void) {
   async function resync(run: BoardRun) {
     if (!(await confirm(resyncConfirmOptions(t)))) return
     await guarded('resyncing', run, async () => {
-      await resyncRun(run.id)
+      const { unchanged } = await resyncRun(run.id)
+      if (unchanged) {
+        toast.info(t('run.resync.unchanged'))
+        return
+      }
       // An open session pane shows the log from disk again, not a stale live copy.
       live.discard(run.id)
       toast.success(t('run.resync.done'))

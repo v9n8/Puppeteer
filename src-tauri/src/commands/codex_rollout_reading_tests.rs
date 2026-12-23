@@ -372,6 +372,8 @@ async fn a_resync_of_a_codex_run_puts_the_reading_back() {
     let user = json!({"type": "event_msg", "payload": {"type": "user_message", "message": "Build me a thing"}});
     let file = fx.rollout("t-resync", &[turn(SOL), user, measured(103_629, 475_000)]);
     fx.run("t-resync", &file, 1, None).await;
+    // Mirrored up to less than the rollout holds: a re-sync of a rollout that did not grow keeps the log.
+    sqlx::query("UPDATE runs SET transcript_synced_size = 1 WHERE id = 't-resync'").execute(&fx.db).await.unwrap();
     fs::write(fx.log("t-resync"), OLD_LOG).unwrap();
     let stores = crate::commands::run_resync::Stores { claude_dirs: Vec::new(), codex_roots: Vec::new() };
     let registry = crate::runs::new_registry();
