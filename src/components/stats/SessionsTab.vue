@@ -277,7 +277,7 @@ onUnmounted(() => {
     <EmptyState v-else-if="result && !result.total" :icon="ListX" :hint="t('stats.sessions.empty')" />
 
     <template v-else-if="result">
-      <div class="overflow-x-auto">
+      <div class="-mx-1 overflow-x-auto px-1">
         <table class="data-table w-full text-xs" :class="loading && 'opacity-60'">
           <thead>
             <tr class="text-muted-foreground/70 text-left">

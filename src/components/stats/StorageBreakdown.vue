@@ -350,7 +350,7 @@ onUnmounted(() => {
       {{ t('stats.storage.scanning') }}
     </div>
 
-    <div v-else-if="breakdown" class="overflow-x-auto">
+    <div v-else-if="breakdown" class="-mx-1 overflow-x-auto px-1">
       <table class="data-table w-full text-xs" :class="loading && 'opacity-60'">
         <thead>
           <tr class="text-muted-foreground/70 text-left">
