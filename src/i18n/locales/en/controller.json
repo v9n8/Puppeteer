@@ -50,7 +50,10 @@
     "modelDefault": "Default (from settings)",
     "globalClaudeAccount": "Global (~/.claude)",
     "globalCodexAccount": "Global (~/.codex)",
-    "settingsLockedRunning": "Settings are locked while the run is executing"
+    "settingsLockedRunning": "Settings are locked while the run is executing",
+    "slashModel": "Change the model here, so Puppeteer and the agent use the same one.",
+    "slashModelRunning": "Change the model here once this turn ends, so Puppeteer and the agent use the same one.",
+    "slashEffort": "Effort can't be changed from here yet: change it in Run options in the desktop app."
   },
   "session": {
     "joining": "Joining…",

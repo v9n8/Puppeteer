@@ -50,7 +50,10 @@
     "modelDefault": "Mặc định (theo cài đặt)",
     "globalClaudeAccount": "Chung (~/.claude)",
     "globalCodexAccount": "Chung (~/.codex)",
-    "settingsLockedRunning": "Không đổi được thiết lập khi run đang chạy"
+    "settingsLockedRunning": "Không đổi được thiết lập khi run đang chạy",
+    "slashModel": "Đổi model ở đây để Puppeteer và agent dùng cùng một model.",
+    "slashModelRunning": "Đổi model ở đây sau khi lượt này xong, để Puppeteer và agent dùng cùng một model.",
+    "slashEffort": "Chưa đổi được effort từ đây: hãy đổi trong Tùy chọn run ở app desktop."
   },
   "session": {
     "joining": "Đang tham gia…",

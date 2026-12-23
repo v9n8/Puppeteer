@@ -27,7 +27,9 @@ import { keepIndexInList } from '@/lib/listCursor'
 import { matchSlashCommands, pickSlashCommand, slashQueryAt } from '@/lib/slashPalette'
 import { visibleSlashCommands } from '@/lib/cliSlashHidden'
 import { pasteFileName, type PasteAsFileSetting } from '@/lib/pasteAsFile'
+import { focusIfLost } from '@/lib/focusReturn'
 import { pasteChoice, pasteErrorKey, type PasteSaveResult } from '../pasteFile'
+import { composerOwnedSlash, paletteKeyAction, type OwnedSlashAction } from '../composerOwnedSlash'
 import { accountPicker } from '../accounts'
 import type { ClaudeAccountChoice } from '../protocol'
 import type { CmdAttachment, SlashCommand } from '../protocol'
@@ -178,6 +180,39 @@ function onModelSelect(value: string): void {
   emit('update:engine', pick.engine)
   emit('update:model', pick.model)
 }
+
+// `/model` and `/effort` are not sent (composerOwnedSlash): a one-line notice,
+// and `/model` opens this popover on its model select.
+const slashHint = ref('')
+let slashHintTimer: ReturnType<typeof setTimeout> | null = null
+let settingsBySlash = false
+onUnmounted(() => {
+  if (slashHintTimer) clearTimeout(slashHintTimer)
+})
+
+function runOwnedSlash(a: OwnedSlashAction): void {
+  slashHint.value = t(a.hintKey)
+  if (slashHintTimer) clearTimeout(slashHintTimer)
+  slashHintTimer = setTimeout(() => (slashHint.value = ''), 8000)
+  if (!a.openSettings) return
+  // Open in a later task: a palette pick is a mousedown that bubbles on to
+  // `document`, where onSettingsPointerDown would close a popover opened now.
+  // A microtask still runs before that listener, and `.stop` on the row would
+  // hide the event from every other `document` listener too.
+  setTimeout(() => {
+    settingsOpen.value = true
+    settingsBySlash = true
+    // AppSelect has no focus API; its trigger is the root's first button. Mid-turn
+    // it is disabled, so focus stays in the composer.
+    void nextTick(() => settingsRoot.value?.querySelector<HTMLButtonElement>('[data-controller-run-settings="model"] > button')?.focus())
+  })
+}
+// Closing with focus inside unmounts the popover and drops focus to <body>.
+watch(settingsOpen, (open) => {
+  if (open || !settingsBySlash) return
+  settingsBySlash = false
+  focusIfLost(() => composerEl.value)
+})
 
 // ── attachments (base64 images) + file references ─────────────────────────
 interface PendingImage {
@@ -406,6 +441,14 @@ function selectSlash(name: string): void {
   const { value, caret } = textAndCaret()
   const next = pickSlashCommand(value, caret, slashQuery.value, name)
   slashOpen.value = false
+  // `model` / `effort` act at once and insert nothing; like the desktop, only the
+  // command token goes, and a stale pick still acts.
+  const owned = composerOwnedSlash(`/${name}`, props.running)
+  if (owned) {
+    if (next) text.value = value.slice(caret).trimStart()
+    runOwnedSlash(owned)
+    return
+  }
   if (!next) return
   text.value = next.text
   nextTick(() => {
@@ -574,6 +617,14 @@ function collectMentions(): string[] {
 }
 
 function submit(): void {
+  // Before the send guards: nothing is sent, and `/model` is the way to the model
+  // select when a selection hint blocks sending. Attachments stay for the next turn.
+  const owned = composerOwnedSlash(text.value, props.running)
+  if (owned) {
+    text.value = ''
+    runOwnedSlash(owned)
+    return
+  }
   if (primaryDisabled.value) return
   const attachments: CmdAttachment[] = [
     ...pendingImages.value.map((img) => ({ name: `${img.id}`, mime: img.mime, data_base64: img.data })),
@@ -590,6 +641,7 @@ function submit(): void {
     pendingFiles.value = []
     pendingFileData.clear()
     pasteError.value = ''
+    slashHint.value = ''
     mentionOpen.value = false
     slashOpen.value = false
     nextTick(autoResize)
@@ -614,9 +666,19 @@ function onKeydown(e: KeyboardEvent): void {
       return
     }
     if (e.key === 'Enter' || e.key === 'Tab') {
-      e.preventDefault()
-      selectSlash(slashItems.value[slashIndex.value])
-      return
+      // A typed `/model` / `/effort` beats another highlighted row: Tab only
+      // closes, Enter falls to the send branch below (Shift+Enter keeps its newline).
+      const act = paletteKeyAction(e.key, textAndCaret().value, slashItems.value[slashIndex.value])
+      if (act === 'pick') {
+        e.preventDefault()
+        selectSlash(slashItems.value[slashIndex.value])
+        return
+      }
+      slashOpen.value = false
+      if (act === 'close') {
+        e.preventDefault()
+        return
+      }
     }
     if (e.key === 'Escape') {
       e.preventDefault()
@@ -742,6 +804,9 @@ function onKeydown(e: KeyboardEvent): void {
         {{ t('controller.composer.pasteSaving') }}
       </p>
       <p v-if="pasteError" class="mb-2 text-2xs text-destructive" role="alert">{{ pasteError }}</p>
+      <!-- The popover opens upward over this line and shows the notice itself; the line only turns
+           sr-only (not unmounted) so it stays the one live region and is announced once. -->
+      <p v-if="slashHint" :class="settingsOpen ? 'sr-only' : 'mb-2 text-2xs text-info'" role="status" data-slash-hint>{{ slashHint }}</p>
       <p v-if="selectionHint" class="mb-2 text-2xs text-warning" role="status" data-selection-hint>{{ selectionHint }}</p>
 
       <input ref="fileInputEl" type="file" multiple class="hidden" @change="onPickFiles" />
@@ -807,6 +872,8 @@ function onKeydown(e: KeyboardEvent): void {
                 class="absolute bottom-full left-0 z-30 mb-2 w-64 max-w-[calc(100vw-2rem)] rounded-md border border-border bg-popover p-3 shadow-lg shadow-black/20 space-y-3"
                 :aria-label="t('controller.composer.runSettings')"
               >
+                <!-- Visual copy only: the composer line stays mounted as the live region. -->
+                <p v-if="slashHint" class="text-2xs text-info" aria-hidden="true" data-slash-hint>{{ slashHint }}</p>
                 <div class="space-y-1.5">
                   <p class="text-2xs font-medium uppercase tracking-wider text-muted-foreground">
                     {{ t('controller.composer.modelSetting') }}
@@ -814,6 +881,7 @@ function onKeydown(e: KeyboardEvent): void {
                   <AppSelect
                     :model-value="shownPick"
                     size="sm"
+                    data-controller-run-settings="model"
                     :options="modelOptions"
                     :disabled="running"
                     class="h-8 w-full"
