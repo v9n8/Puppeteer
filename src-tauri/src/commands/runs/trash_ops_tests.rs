@@ -266,3 +266,84 @@ async fn a_restore_waits_for_a_concurrent_writer() {
     assert_eq!(left, 0);
     app.close().await;
 }
+
+/// Side chats: `side1` (open, Claude) and `side2` (closed, Codex) of `other`,
+/// `side_s` of `s`, each with a log.
+async fn with_side_chats(fx: &Fx) {
+    fx.exec(
+        "INSERT INTO runs (id, project_id, type, status, engine, created_at, forked_from_run_id, side_of_run_id, archived_at) VALUES \
+         ('side1', 'p1', 'session', 'done', 'claude', 'c', 'other', 'other', NULL), \
+         ('side2', 'p1', 'session', 'done', 'codex', 'c', 'other', 'other', '2026-11-01T00:00:00+00:00'), \
+         ('side_s', 'p1', 'session', 'done', 'codex', 'c', 's', 's', NULL)",
+    )
+    .await;
+    for id in ["side1", "side2", "side_s"] {
+        fs::write(fx.log(id), "x").unwrap();
+    }
+}
+
+#[tokio::test]
+async fn trashing_a_session_takes_every_side_chat_along_and_restore_brings_them_back() {
+    let fx = fx().await;
+    with_side_chats(&fx).await;
+
+    let mut ids = trash_run_tree(&fx.db, &fx.registry, None, "other", NOW).await.unwrap();
+    ids.sort();
+    assert_eq!(ids, ["other", "side1", "side2"], "open and closed side chats go with their session");
+    for id in ["other", "side1", "side2"] {
+        assert_eq!(fx.deleted_at("runs", id).await.as_deref(), Some(NOW), "{id}");
+        assert!(fx.log(id).exists(), "{id} log must stay until a purge");
+    }
+    assert_eq!(fx.deleted_at("runs", "side_s").await, None, "a side chat of another session stays");
+
+    let mut outcome = restore_run_inner(&fx.db, "other").await.unwrap();
+    outcome.run_ids.sort();
+    assert_eq!(outcome.run_ids, ["other", "side1", "side2"]);
+    for id in ["other", "side1", "side2"] {
+        assert_eq!(fx.deleted_at("runs", id).await, None, "{id}");
+    }
+    let archived: Option<String> = sqlx::query_scalar("SELECT archived_at FROM runs WHERE id = 'side2'")
+        .fetch_one(&fx.db)
+        .await
+        .unwrap();
+    assert!(archived.is_some(), "a closed side chat stays closed");
+}
+
+#[tokio::test]
+async fn a_running_side_chat_blocks_trash_delete_and_purge() {
+    let fx = fx().await;
+    with_side_chats(&fx).await;
+    fx.exec("UPDATE runs SET status = 'running' WHERE id = 'side2'").await;
+
+    let err = trash_run_tree(&fx.db, &fx.registry, None, "other", NOW).await.unwrap_err();
+    assert!(err.contains("side chat"), "{err}");
+    assert_eq!(fx.count("SELECT COUNT(*) FROM runs WHERE deleted_at IS NOT NULL").await, 0);
+    assert!(delete_run_tree(&fx.db, &fx.registry, None, "other").await.is_err());
+
+    fx.exec("UPDATE runs SET deleted_at = 'd' WHERE id IN ('other', 'side1', 'side2')").await;
+    assert!(purge_run_tree(&fx.db, &fx.registry, None, "other").await.is_err());
+    assert_eq!(fx.count("SELECT COUNT(*) FROM runs WHERE id IN ('other', 'side1', 'side2')").await, 3);
+}
+
+#[tokio::test]
+async fn purging_a_session_deletes_every_side_chat_before_it() {
+    let fx = fx().await;
+    with_side_chats(&fx).await;
+    trash_run_tree(&fx.db, &fx.registry, None, "other", NOW).await.unwrap();
+    // A side chat left out of the Trash (by a trash from before side chats went along).
+    fx.exec(
+        "INSERT INTO runs (id, project_id, type, status, engine, created_at, forked_from_run_id, side_of_run_id, archived_at) \
+         VALUES ('side3', 'p1', 'session', 'done', 'claude', 'c', 'other', 'other', '2026-11-02T00:00:00+00:00')",
+    )
+    .await;
+    fs::write(fx.log("side3"), "x").unwrap();
+
+    let outcome = purge_run_tree(&fx.db, &fx.registry, None, "other").await.unwrap();
+    assert_eq!(outcome.deleted_ids, ["side1", "side2", "side3", "other"]);
+    for id in ["side1", "side2", "side3", "other"] {
+        assert!(!fx.log(id).exists(), "{id} log left behind");
+    }
+    assert_eq!(fx.count("SELECT COUNT(*) FROM runs WHERE side_of_run_id = 'other'").await, 0);
+    assert_eq!(fx.count("SELECT COUNT(*) FROM runs WHERE id = 'side_s'").await, 1);
+    assert!(fx.log("side_s").exists(), "a side chat of another session keeps its log");
+}

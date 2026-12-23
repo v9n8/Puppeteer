@@ -9,11 +9,10 @@
 //! ([`LOCK`], shared with the auto-clean).
 
 use super::filter::{Scope, StorageFilter};
-use super::sessions::{self, active_at_sql, in_row, KEPT_TREE};
+use super::sessions::{self, active_at_sql, in_row, keep_reason_with_sides_sql, KEPT_TREE};
 use super::unlinked::{self, claude_linked, Found, Links, Owner, Rollouts, KEPT_RECENT};
 use super::{need, orphans, Need, Spec, ENGINE_CLAUDE, ENGINE_CODEX, FRESH, GROUP_SHOWN_ONLY, SPECS};
 use super::{ROW_CLAUDE_SESSIONS, ROW_CLAUDE_UNLINKED, ROW_CODEX_SESSIONS, ROW_CODEX_UNLINKED, ROW_ORPHAN_ATTACHMENTS};
-use crate::commands::run_keep::keep_reason_sql;
 use crate::db::Db;
 use crate::storage_cleanup::commands::{context, LastCleanup, BUSY, CLEANED_EVENT};
 use crate::storage_cleanup::fs_safe::{newest_mtime, size_of};
@@ -459,14 +458,17 @@ pub(super) struct Member {
     pub(super) kept_reason: Option<String>,
 }
 
-/// The runs `trash_run_tree(root)` would move, as they are now.
+/// The runs `trash_run_tree(root)` would move, as they are now, less its side
+/// chats: they follow their session and keep none of it, but one running
+/// keeps it as `running`, since `trash_run_tree` refuses it then. A side chat
+/// is no root, so picking one finds nothing.
 pub(super) async fn tree(db: &Db, root: &str) -> Result<Vec<Member>, String> {
     let sql = format!(
         "SELECT r.id, r.engine, r.project_id, p.deleted_at IS NOT NULL, {}, {} \
          FROM runs r JOIN projects p ON p.id = r.project_id \
-         WHERE (r.id = ?1 OR r.conductor_run_id = ?1) AND r.deleted_at IS NULL",
+         WHERE (r.id = ?1 OR r.conductor_run_id = ?1) AND r.side_of_run_id IS NULL AND r.deleted_at IS NULL",
         active_at_sql("r"),
-        keep_reason_sql("r")
+        keep_reason_with_sides_sql("r")
     );
     let rows: Vec<(String, String, String, bool, Option<String>, Option<String>)> =
         sqlx::query_as(&sql).bind(root).fetch_all(db).await.map_err(|e| e.to_string())?;

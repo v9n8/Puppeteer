@@ -159,6 +159,34 @@ async fn a_conductor_with_a_worker_outside_the_filter_stays() {
     machine.close().await;
 }
 
+/// A side chat moved alone would hide from the Trash: the list leaves it out,
+/// a picked one moves nothing, and it goes with its session.
+#[tokio::test]
+async fn a_side_chat_is_not_listed_and_moves_only_with_its_session() {
+    let machine = Machine::new().await;
+    insert(&machine, &[("side", "")]).await;
+    sql(&machine.ctx.db, "UPDATE runs SET side_of_run_id = 'r1' WHERE id = 'side'", &[]).await;
+    let sort = SessionSort { key: SortKey::Activity, desc: true };
+    let listed = list(&machine.ctx, &Default::default(), sort, 1, 50).await.unwrap();
+    assert!(listed.rows.iter().all(|r| r.id != "side"));
+    assert_eq!(counts(&go(&machine, ids(&["side"])).await), (0, 0, 1));
+    assert_eq!(trashed(&machine).await, ["r3"]);
+    assert_eq!(counts(&go(&machine, ids(&["r1"])).await), (2, 0, 0));
+    assert_eq!(trashed(&machine).await, ["r1", "r3", "side"]);
+    machine.close().await;
+}
+
+/// `trash_run_tree` refuses a session while its side chat runs: kept, not failed.
+#[tokio::test]
+async fn a_running_side_chat_keeps_its_session() {
+    let machine = Machine::new().await;
+    insert(&machine, &[("side", "")]).await;
+    sql(&machine.ctx.db, "UPDATE runs SET side_of_run_id = 'r1', status = 'running' WHERE id = 'side'", &[]).await;
+    assert_eq!(counts(&go(&machine, ids(&["r1"])).await), (0, 1, 0));
+    assert_eq!(trashed(&machine).await, ["r3"]);
+    machine.close().await;
+}
+
 /// An id sent twice is one pick, whatever happens to it.
 #[tokio::test]
 async fn an_id_sent_twice_counts_once() {

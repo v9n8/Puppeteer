@@ -47,13 +47,15 @@ pub struct TrashRun {
     pub conductor_run_id: Option<String>,
     /// Workers a purge of this run deletes with it: the ones it spawned that
     /// are in the Trash too (`purge_run_tree`; a live worker is detached).
+    /// Its side chats go too and are not counted (the Trash never shows them).
     pub worker_count: i64,
 }
 
 #[derive(Debug, Serialize, PartialEq)]
 pub struct TrashListing {
     pub projects: Vec<TrashProject>,
-    /// Every run in the Trash, a trashed project's runs included.
+    /// Every run in the Trash, a trashed project's runs included, but side
+    /// chats: they go and come back with their session.
     pub runs: Vec<TrashRun>,
 }
 
@@ -91,7 +93,7 @@ pub(crate) async fn list_trash_inner(db: &Db) -> Result<TrashListing, String> {
                  WHERE w.conductor_run_id = r.id AND w.id != r.id \
                    AND (w.deleted_at IS NOT NULL OR wp.deleted_at IS NOT NULL)) AS worker_count \
          FROM runs r JOIN projects p ON p.id = r.project_id \
-         WHERE r.deleted_at IS NOT NULL OR p.deleted_at IS NOT NULL \
+         WHERE (r.deleted_at IS NOT NULL OR p.deleted_at IS NOT NULL) AND r.side_of_run_id IS NULL \
          ORDER BY r.id",
     )
     .fetch_all(db)
@@ -115,6 +117,37 @@ pub(crate) async fn list_trash_inner(db: &Db) -> Result<TrashListing, String> {
     .collect();
 
     Ok(TrashListing { projects, runs })
+}
+
+/// Side chats whose session is gone for good: a purge from before side chats
+/// went with their session left them hidden from every list, with their log
+/// and transcript. Deleted like a purge of their session deletes them now; one
+/// still running (left so by a crash) waits for the next start. Returns the ids.
+pub(crate) async fn purge_orphan_side_chats(
+    db: &Db,
+    registry: &crate::runs::RunRegistry,
+) -> Result<Vec<String>, String> {
+    let ids: Vec<String> = sqlx::query_scalar(
+        "SELECT s.id FROM runs s WHERE s.side_of_run_id IS NOT NULL \
+           AND NOT EXISTS (SELECT 1 FROM runs m WHERE m.id = s.side_of_run_id) ORDER BY s.id",
+    )
+    .fetch_all(db)
+    .await
+    .map_err(|e| e.to_string())?;
+    let mut purged = Vec::new();
+    for id in ids {
+        match crate::commands::runs::delete_run_tree(db, registry, None, &id).await {
+            Ok(outcome) => {
+                for path in &outcome.leftover_files {
+                    tracing::warn!(event = "orphan_side_chat_transcript_left", run_id = %id, path = %path);
+                }
+                purged.extend(outcome.deleted_ids);
+            }
+            Err(e) => tracing::warn!(event = "orphan_side_chat_purge_failed", run_id = %id, error = %e),
+        }
+    }
+    crate::commands::runs::prune_run_audit(db, &purged).await;
+    Ok(purged)
 }
 
 #[cfg(test)]
@@ -221,5 +254,50 @@ mod tests {
         assert_eq!(listing.projects.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["gone"]);
         // r4 was trashed on its own: it stays when its project comes back.
         assert_eq!(listing.runs.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["r4"]);
+    }
+
+    #[tokio::test]
+    async fn side_chats_stay_out_of_the_trash_listing() {
+        // `c1-side` was trashed with c1; `r3-side` is in the Trash through its project.
+        const SIDE: &str = "INSERT INTO runs (id, project_id, type, status, engine, created_at, side_of_run_id, deleted_at) VALUES \
+             ('c1-side', 'live', 'session', 'done', 'claude', '2026-02-09', 'c1', '2026-03-03'), \
+             ('r3-side', 'gone', 'session', 'done', 'codex', '2026-02-09', 'r3', NULL)";
+        let mut rows = ROWS.to_vec();
+        rows.push(SIDE);
+        let db = db_with(&rows).await;
+        let listing = list_trash_inner(&db).await.unwrap();
+        assert_eq!(
+            listing.runs.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(),
+            ["c1", "r2", "r3", "r4", "w1"],
+            "a side chat is listed through its session only"
+        );
+    }
+
+    #[tokio::test]
+    async fn orphan_side_chats_are_purged_and_the_others_stay() {
+        let db = db_with(ROWS).await;
+        // `orphan-busy` is closed: the open side chat index allows one per session.
+        sqlx::query(
+            "INSERT INTO runs (id, project_id, type, status, engine, created_at, side_of_run_id, archived_at) VALUES \
+             ('orphan', 'live', 'session', 'done', 'claude', 'c', 'purged-main', NULL), \
+             ('orphan-busy', 'live', 'session', 'running', 'codex', 'c', 'purged-main', 'x'), \
+             ('kept-side', 'live', 'session', 'done', 'claude', 'c', 'r1', NULL)",
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+
+        let purged = purge_orphan_side_chats(&db, &crate::runs::new_registry()).await.unwrap();
+        assert_eq!(purged, ["orphan"], "a running orphan waits for the next start");
+        let left: Vec<String> =
+            sqlx::query_scalar("SELECT id FROM runs WHERE side_of_run_id IS NOT NULL ORDER BY id")
+                .fetch_all(&db)
+                .await
+                .unwrap();
+        assert_eq!(left, ["kept-side", "orphan-busy"]);
+        assert!(
+            include_str!("../lib.rs").contains("commands::trash::purge_orphan_side_chats"),
+            "the sweep runs at app start"
+        );
     }
 }

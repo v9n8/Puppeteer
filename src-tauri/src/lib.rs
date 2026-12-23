@@ -313,6 +313,16 @@ pub fn run() {
                 let registry = app.state::<RunRegistry>().inner().clone();
                 tauri::async_runtime::spawn(commands::codex_accounts::reconcile_on_start(db, registry));
             }
+            // Side chats a purge of their session left behind before side chats went with it.
+            {
+                let db = app.state::<db::Db>().inner().clone();
+                let registry = app.state::<RunRegistry>().inner().clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Err(e) = commands::trash::purge_orphan_side_chats(&db, &registry).await {
+                        tracing::warn!(event = "orphan_side_chat_sweep_failed", error = %e);
+                    }
+                });
+            }
             // Scheduled prompts (schedules::runner): a 30 s tick while the app runs;
             // it fires nothing while `orchestration.schedules` is off.
             schedules::runner::start(app.handle().clone(), app.state::<db::Db>().inner().clone());

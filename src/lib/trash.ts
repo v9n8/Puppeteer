@@ -68,7 +68,10 @@ function time(iso: string | null | undefined): number {
   return Number.isNaN(ms) ? 0 : ms
 }
 
-/** Sessions a purge of this row deletes: the run and every worker it spawned. */
+/**
+ * Sessions a purge of this row deletes: the run and every worker it spawned.
+ * Its side chats go too and are not counted (the Trash never shows them).
+ */
 export function sessionsLost(run: TrashRun): number {
   return 1 + run.worker_count
 }

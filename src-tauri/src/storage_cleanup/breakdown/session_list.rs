@@ -1,6 +1,6 @@
 //! The Stats page's Sessions tab: sessions in History one by one, with what a
 //! purge of each would remove, filtered, sorted and cut into pages here. The
-//! size is the Sessions rows' own ([`sessions::purge_paths`]) for one run.
+//! size is the Sessions rows' own ([`sessions::tree_purge_paths`]) for one run.
 //! Read only; it walks every transcript store of this machine.
 
 use super::filter::{Scope, StorageFilter};
@@ -213,7 +213,7 @@ impl Sizer<'_> {
         let stores = Stores { app_data: self.app_data, claude: self.claude, rollouts: self.rollouts.as_ref() };
         for (run, row) in runs.iter().zip(rows.iter_mut()) {
             let id = run.id.as_str();
-            row.size_bytes = sessions::purge_paths(run, self.sessions, &stores, |u| u == id).iter().map(|p| size_of(p).0).sum();
+            row.size_bytes = sessions::tree_purge_paths(run, self.sessions, &stores, |u| u == id).iter().map(|p| size_of(p).0).sum();
         }
     }
 }

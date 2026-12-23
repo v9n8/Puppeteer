@@ -161,6 +161,27 @@ async fn a_session_pinned_after_the_preview_is_kept() {
     machine.close().await;
 }
 
+/// A side chat that starts between the plan and the move keeps its session as
+/// running: `trash_run_tree` would refuse it.
+#[tokio::test]
+async fn a_side_chat_running_at_move_time_keeps_its_session() {
+    let machine = Machine::new().await;
+    let db = &machine.ctx.db;
+    let side = "INSERT INTO runs (id, project_id, type, created_at, status, engine, last_activity_at, side_of_run_id) \
+                VALUES ('side', 'p1', 'session', 'c', 'done', 'claude', ?, 'r1')";
+    sql(db, side, &[ago(40)]).await;
+    let scope = Scope::parse(&over_30_days()).unwrap();
+    let planned = plan(&machine.ctx, &scope, ROW_CLAUDE_SESSIONS).await.unwrap();
+    sql(db, "UPDATE runs SET status = 'running' WHERE id = 'side'", &[]).await;
+    let mut tally = Tally::default();
+    act(&machine.ctx, &scope, planned, &mut tally).await;
+    let outcome = tally.outcome();
+    assert_eq!((outcome.trashed_sessions, kept(&outcome)), (0, vec![(ROW_CLAUDE_SESSIONS, "running", 1)]));
+    assert!(outcome.errors.is_empty());
+    assert_eq!(trashed(&machine).await, ["r3"]);
+    machine.close().await;
+}
+
 /// A run or a link that appears after the plan keeps the file.
 #[tokio::test]
 async fn a_file_a_run_uses_by_delete_time_is_kept() {

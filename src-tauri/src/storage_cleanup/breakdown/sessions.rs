@@ -6,7 +6,9 @@
 //! file no other run uses.
 //! A session the bulk keep rule holds (`run_keep`) is counted as kept,
 //! with its reason, and left out of the size; so is every session of a tree
-//! that stays ([`pick`]).
+//! that stays ([`pick`]). A side chat is no session of its own here: it
+//! moves to the Trash, and is purged, with its session, so its files count
+//! with that session's ([`tree_purge_paths`]).
 
 use super::filter::Scope;
 use super::unlinked::Rollouts;
@@ -40,7 +42,8 @@ pub(super) struct SessionRun {
     pub(super) active_at: Option<String>,
     pub(super) kept_reason: Option<String>,
     /// A fork not started yet copies this session's transcript at its first
-    /// resume, so a purge leaves the transcript.
+    /// resume, so a purge leaves the transcript. Its own side chats don't
+    /// count: they are purged first.
     fork_waiting: bool,
 }
 
@@ -50,26 +53,29 @@ pub(super) struct Sessions {
     task_users: HashMap<String, Vec<String>>,
     /// Every Codex thread a run holds: a delete leaves their rollouts.
     codex_threads: HashSet<String>,
+    /// The side chats in History, by their session.
+    sides: HashMap<String, Vec<SessionRun>>,
 }
 
 pub(super) async fn load(db: &Db) -> Result<Sessions, String> {
     let sql = format!(
         "SELECT r.id, r.project_id, r.engine, p.path, r.session_id, r.transcript_path, r.session_cwd, r.input_path, \
                 {}, {}, \
-                EXISTS(SELECT 1 FROM runs f WHERE f.forked_from_run_id = r.id AND f.session_id IS NULL), r.conductor_run_id, \
-                p.name, r.type, r.title, r.mirrored \
+                EXISTS(SELECT 1 FROM runs f WHERE f.forked_from_run_id = r.id AND f.session_id IS NULL AND f.side_of_run_id IS NOT r.id), r.conductor_run_id, \
+                p.name, r.type, r.title, r.mirrored, r.side_of_run_id \
          FROM runs r JOIN projects p ON p.id = r.project_id \
          WHERE r.deleted_at IS NULL AND p.deleted_at IS NULL",
         active_at_sql("r"),
         // The bulk keep rule: a cleaned row and the Sessions tab keep the same sessions.
-        keep_reason_sql("r")
+        keep_reason_with_sides_sql("r")
     );
     let rows = sqlx::query(&sql).fetch_all(db).await.map_err(|e| e.to_string())?;
     let mut runs = Vec::with_capacity(rows.len());
+    let mut sides: HashMap<String, Vec<SessionRun>> = HashMap::new();
     for row in rows {
         use sqlx::Row as _;
         let get = |i: usize| row.try_get::<Option<String>, _>(i).map_err(|e| e.to_string());
-        runs.push(SessionRun {
+        let run = SessionRun {
             id: row.try_get(0).map_err(|e| e.to_string())?,
             project_id: row.try_get(1).map_err(|e| e.to_string())?,
             engine: row.try_get(2).map_err(|e| e.to_string())?,
@@ -86,7 +92,11 @@ pub(super) async fn load(db: &Db) -> Result<Sessions, String> {
             kind: row.try_get(13).map_err(|e| e.to_string())?,
             title: get(14)?,
             mirrored: row.try_get::<i64, _>(15).map_err(|e| e.to_string())? != 0,
-        });
+        };
+        match get(16)? {
+            Some(session) => sides.entry(session).or_default().push(run),
+            None => runs.push(run),
+        }
     }
     let refs: Vec<(String, String, Option<String>, Option<String>, Option<String>)> =
         sqlx::query_as("SELECT id, engine, session_id, input_path, output_path FROM runs").fetch_all(db).await.map_err(|e| e.to_string())?;
@@ -100,7 +110,17 @@ pub(super) async fn load(db: &Db) -> Result<Sessions, String> {
             task_users.entry(path).or_default().push(id.clone());
         }
     }
-    Ok(Sessions { runs, task_users, codex_threads })
+    Ok(Sessions { runs, task_users, codex_threads, sides })
+}
+
+/// [`keep_reason_sql`], or `running` while a side chat of the run is:
+/// `trash_run_tree` refuses the session then.
+pub(super) fn keep_reason_with_sides_sql(alias: &str) -> String {
+    format!(
+        "COALESCE({}, CASE WHEN EXISTS (SELECT 1 FROM runs {alias}_side \
+           WHERE {alias}_side.side_of_run_id = {alias}.id AND {alias}_side.status = 'running') THEN 'running' END)",
+        keep_reason_sql(alias)
+    )
 }
 
 /// Where the files of a session live.
@@ -169,9 +189,13 @@ pub(super) fn row(id: &'static str, engine: &str, sessions: &Sessions, scope: &S
     for reason in kept {
         row.keep(reason);
     }
+    // The side chats of every session that goes go too, so another session's
+    // side chat is no user of a shared task file that stays.
+    let sides = going.iter().filter_map(|id| sessions.sides.get(*id)).flatten().map(|s| s.id.as_str());
+    let gone: HashSet<&str> = going.iter().copied().chain(sides).collect();
     let mut paths: BTreeSet<PathBuf> = BTreeSet::new();
     for run in sessions.runs.iter().filter(|r| going.contains(r.id.as_str())) {
-        paths.extend(purge_paths(run, sessions, stores, |u| going.contains(u)));
+        paths.extend(tree_purge_paths(run, sessions, stores, |u| gone.contains(u)));
     }
     for path in &paths {
         row.add(size_of(path));
@@ -193,6 +217,18 @@ pub(super) fn purge_paths(run: &SessionRun, sessions: &Sessions, stores: &Stores
         if sessions.task_users.get(input).is_some_and(|users| users.iter().all(|u| goes(u))) {
             paths.insert(PathBuf::from(input));
         }
+    }
+    paths
+}
+
+/// [`purge_paths`] of `run` and of its side chats, which go with it.
+pub(super) fn tree_purge_paths(run: &SessionRun, sessions: &Sessions, stores: &Stores, goes: impl Fn(&str) -> bool) -> BTreeSet<PathBuf> {
+    let sides = sessions.sides.get(&run.id).map(Vec::as_slice).unwrap_or(&[]);
+    // A side chat shares its session's task file: one that goes with it is no user that stays.
+    let goes = |u: &str| goes(u) || sides.iter().any(|s| s.id == u);
+    let mut paths = purge_paths(run, sessions, stores, &goes);
+    for side in sides {
+        paths.extend(purge_paths(side, sessions, stores, &goes));
     }
     paths
 }

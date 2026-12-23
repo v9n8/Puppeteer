@@ -17,6 +17,7 @@ struct TrashedRun {
     project_id: String,
     engine: String,
     conductor_run_id: Option<String>,
+    side_of_run_id: Option<String>,
     deleted_at: Option<String>,
     project_deleted_at: Option<String>,
     protected: bool,
@@ -31,7 +32,7 @@ pub(super) async fn plan(ctx: &Ctx) -> Result<Category, String> {
 /// What is in the Trash for `scope`, aged by when it was trashed.
 pub(super) async fn plan_with(ctx: &Ctx, scope: Scope) -> Result<Category, String> {
     let rows = sqlx::query(
-        "SELECT r.id, r.project_id, r.engine, r.conductor_run_id, r.deleted_at, r.protected, r.transcript_path, \
+        "SELECT r.id, r.project_id, r.engine, r.conductor_run_id, r.side_of_run_id, r.deleted_at, r.protected, r.transcript_path, \
                 p.path AS project_path, p.deleted_at AS project_deleted_at \
          FROM runs r JOIN projects p ON p.id = r.project_id \
          WHERE r.deleted_at IS NOT NULL OR p.deleted_at IS NOT NULL",
@@ -49,6 +50,7 @@ pub(super) async fn plan_with(ctx: &Ctx, scope: Scope) -> Result<Category, Strin
             project_id: row.try_get("project_id").map_err(|e| e.to_string())?,
             engine: row.try_get("engine").map_err(|e| e.to_string())?,
             conductor_run_id: row.try_get("conductor_run_id").map_err(|e| e.to_string())?,
+            side_of_run_id: row.try_get("side_of_run_id").map_err(|e| e.to_string())?,
             deleted_at: row.try_get("deleted_at").map_err(|e| e.to_string())?,
             project_deleted_at: row.try_get("project_deleted_at").map_err(|e| e.to_string())?,
             protected: row.try_get::<i64, _>("protected").map_err(|e| e.to_string())? != 0,
@@ -78,6 +80,11 @@ pub(super) fn run_files(project_path: &str, id: &str, transcript: Option<String>
 
 fn size(run: &TrashedRun) -> (u64, u64) {
     run.files.iter().map(|f| super::fs_safe::size_of(f)).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
+}
+
+/// The session a run goes with: a worker's conductor, a side chat's main session.
+fn parent_of(run: &TrashedRun) -> Option<&str> {
+    run.conductor_run_id.as_deref().filter(|c| *c != run.id).or(run.side_of_run_id.as_deref())
 }
 
 /// What goes for `scope`: trashed within its window (a stamp that does not
@@ -127,10 +134,11 @@ fn pick(runs: &[TrashedRun], empty: &[(String, Option<String>)], running: &HashS
     // none: one worker that is blocked or trashed less than N days ago keeps
     // the whole session. So does a worker in a trashed project that stays: a
     // kept project stays whole. A worker in an old trashed project is counted
-    // with that project, not again with its session.
+    // with that project, not again with its session. A side chat goes the same
+    // way: `purge_run_tree` takes every side chat of its session.
     let mut workers: HashMap<&str, Vec<&TrashedRun>> = HashMap::new();
     for run in runs {
-        if let Some(session) = run.conductor_run_id.as_deref().filter(|c| *c != run.id) {
+        if let Some(session) = parent_of(run) {
             workers.entry(session).or_default().push(run);
         }
     }
@@ -140,7 +148,7 @@ fn pick(runs: &[TrashedRun], empty: &[(String, Option<String>)], running: &HashS
         .collect();
     let sessions: HashSet<&str> = old.iter().map(|r| r.id.as_str()).collect();
     for run in old {
-        if run.conductor_run_id.as_deref().is_some_and(|c| c != run.id && sessions.contains(c)) {
+        if parent_of(run).is_some_and(|c| sessions.contains(c)) {
             continue; // goes or stays with its session
         }
         let tree: Vec<&TrashedRun> = std::iter::once(run).chain(workers.get(run.id.as_str()).into_iter().flatten().copied()).collect();
@@ -266,6 +274,29 @@ mod tests {
         assert_eq!(run_ids(&ctx).await, ["bad-stamp", "in-history", "kept-live", "kept-pending", "kept-protected", "recent"]);
         assert!(!proj.join(".puppeteer/runs/old.log").exists() && !proj.join(".puppeteer/runs/old").exists());
         assert!(proj.join(".puppeteer/runs/recent.log").exists());
+        ctx.db.close().await;
+        remove_db_dir(&base);
+    }
+
+    #[tokio::test]
+    async fn an_old_trashed_session_takes_its_side_chats_in_one_item() {
+        let base = temp_dir("trash-side-chats");
+        let ctx = ctx_with(&base).await;
+        let proj = base.join("proj");
+        insert_project(&ctx, "p1", &proj, None).await;
+        insert_run(&ctx, "old", "p1", Some(ago(40)), "").await;
+        insert_run(&ctx, "old-side", "p1", Some(ago(40)), "UPDATE runs SET side_of_run_id = 'old' WHERE id = 'old-side'").await;
+        write(&proj.join(".puppeteer/runs/old-side.log"));
+
+        let category = plan_all(&ctx).await.categories.into_iter().find(|c| c.id == CAT_TRASH).unwrap();
+        let picked: Vec<_> = category.items.iter().map(|i| i.target.describe()).collect();
+        assert_eq!(picked, ["run old"], "the side chat goes with its session");
+        assert_eq!(category.items[0].files, 1, "the side chat's log is counted with its session");
+
+        let outcome = apply(&ctx, Plan { categories: vec![category] }).await;
+        assert_eq!(outcome.errors, 0);
+        assert!(run_ids(&ctx).await.is_empty());
+        assert!(!proj.join(".puppeteer/runs/old-side.log").exists());
         ctx.db.close().await;
         remove_db_dir(&base);
     }

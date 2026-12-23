@@ -1,11 +1,11 @@
 use super::*;
 
 /// Delete a run and, for a session, every worker it spawned (runs whose
-/// `conductor_run_id` is this run) — each exactly like a normal run delete (DB
-/// row, log, transcript, links). All-or-nothing up front: refuses, deleting
-/// nothing, while the run or any of its workers is still active. When
-/// `conductor` is given, the deleted runs' in-memory sessions and bearer tokens
-/// are revoked too.
+/// `conductor_run_id` is this run) and its side chats — each exactly like a
+/// normal run delete (DB row, log, transcript, links). All-or-nothing up front:
+/// refuses, deleting nothing, while the run or any of its workers and side
+/// chats is still active. When `conductor` is given, the deleted runs'
+/// in-memory sessions and bearer tokens are revoked too.
 pub(crate) async fn delete_run_tree(
     db: &sqlx::SqlitePool,
     registry: &RunRegistry,
@@ -17,15 +17,16 @@ pub(crate) async fn delete_run_tree(
 }
 
 /// Purge a run in the Trash: [`delete_run_tree`], but only with the workers in
-/// the Trash too. A worker restored on its own is live, so it is not deleted
-/// (nor checked for being idle): it is detached and stays as a plain session.
+/// the Trash too, and with its side chats (all of them). A worker restored on
+/// its own is live, so it is not deleted (nor checked for being idle): it is
+/// detached and stays as a plain session.
 pub(crate) async fn purge_run_tree(
     db: &sqlx::SqlitePool,
     registry: &RunRegistry,
     conductor: Option<&crate::conductor::ConductorState>,
     run_id: &str,
 ) -> Result<DeleteOutcome, String> {
-    let worker_ids = ensure_idle(db, registry, run_id, TRASHED_WORKERS).await?;
+    let worker_ids = ensure_idle(db, registry, run_id, PURGED_CHILDREN).await?;
     let outcome = delete_runs(db, registry, conductor, &worker_ids, run_id).await?;
     detach_workers(db, run_id).await?;
     Ok(outcome)
@@ -104,27 +105,31 @@ async fn detach_workers(db: &sqlx::SqlitePool, run_id: &str) -> Result<(), Strin
     Ok(())
 }
 
-/// Every worker of the session `?1` (a conductor's own row may point at itself:
-/// not a worker).
-const ALL_WORKERS: &str =
-    "SELECT id, status FROM runs WHERE conductor_run_id = ?1 AND id != ?1 ORDER BY id";
+/// Every run that goes with the session `?1`: the workers it spawned and every
+/// side chat of it (any number, open or closed). A conductor's own row may point
+/// at itself: not one of them.
+const ALL_CHILDREN: &str = "SELECT id, status FROM runs \
+     WHERE (conductor_run_id = ?1 OR side_of_run_id = ?1) AND id != ?1 ORDER BY id";
 
-/// The workers of the session `?1` that are in the Trash: trashed themselves,
-/// or with their project.
-const TRASHED_WORKERS: &str = "SELECT w.id, w.status FROM runs w JOIN projects p ON p.id = w.project_id \
-     WHERE w.conductor_run_id = ?1 AND w.id != ?1 AND (w.deleted_at IS NOT NULL OR p.deleted_at IS NOT NULL) \
+/// What a purge of the session `?1` deletes with it: its workers in the Trash
+/// (trashed themselves, or with their project) and every side chat of it, in
+/// the Trash or not — a side chat is never restored on its own, so none may
+/// outlive its session.
+const PURGED_CHILDREN: &str = "SELECT w.id, w.status FROM runs w JOIN projects p ON p.id = w.project_id \
+     WHERE w.id != ?1 AND (w.side_of_run_id = ?1 \
+       OR (w.conductor_run_id = ?1 AND (w.deleted_at IS NOT NULL OR p.deleted_at IS NOT NULL))) \
      ORDER BY w.id";
 
-/// Refuse to delete a run (to the Trash or for good) while it or any worker it
-/// spawned is still active. All-or-nothing: the whole tree is checked before
-/// anything is touched, so a refusal never leaves it half deleted. Returns the
-/// worker ids.
+/// Refuse to delete a run (to the Trash or for good) while it, any worker it
+/// spawned or any of its side chats is still active. All-or-nothing: the whole
+/// tree is checked before anything is touched, so a refusal never leaves it
+/// half deleted. Returns the worker and side chat ids.
 async fn ensure_tree_idle(
     db: &sqlx::SqlitePool,
     registry: &RunRegistry,
     run_id: &str,
 ) -> Result<Vec<String>, String> {
-    ensure_idle(db, registry, run_id, ALL_WORKERS).await
+    ensure_idle(db, registry, run_id, ALL_CHILDREN).await
 }
 
 /// [`ensure_tree_idle`] over the workers `workers` selects (`id, status`, bound
@@ -165,19 +170,20 @@ async fn ensure_idle(
     }
     if worker_live || workers.iter().any(|(_, status)| status == "running") {
         return Err(
-            "A worker of this session is still running — cancel it before deleting".to_string(),
+            "A worker or side chat of this session is still running — cancel it before deleting".to_string(),
         );
     }
     Ok(workers.into_iter().map(|(id, _)| id).collect())
 }
 
-/// Move a run to the Trash together with every worker it spawned, all under
-/// one `deleted_at` (`now`), so a restore brings back the same set. Only the
-/// rows are stamped: log, transcripts, links and audit stay until a purge
-/// ([`delete_run_tree`]). Refused like a delete while anything in the tree is
-/// active. The trashed runs leave the in-memory conductor state, so their
-/// tokens stop working (a resume registers them again). Returns the ids newly
-/// trashed: empty when the tree already is in the Trash.
+/// Move a run to the Trash together with every worker it spawned and every
+/// side chat of it, all under one `deleted_at` (`now`), so a restore brings
+/// back the same set. Only the rows are stamped: log, transcripts, links and
+/// audit stay until a purge ([`delete_run_tree`]). Refused like a delete while
+/// anything in the tree is active. The trashed runs leave the in-memory
+/// conductor state, so their tokens stop working (a resume registers them
+/// again). Returns the ids newly trashed: empty when the tree already is in
+/// the Trash.
 pub(crate) async fn trash_run_tree(
     db: &sqlx::SqlitePool,
     registry: &RunRegistry,
@@ -186,21 +192,18 @@ pub(crate) async fn trash_run_tree(
     now: &str,
 ) -> Result<Vec<String>, String> {
     ensure_tree_idle(db, registry, run_id).await?;
-    let ids: Vec<String> = sqlx::query_scalar(
-        "SELECT id FROM runs WHERE (id = ?1 OR conductor_run_id = ?1) AND deleted_at IS NULL",
-    )
-    .bind(run_id)
-    .fetch_all(db)
-    .await
-    .map_err(|e| e.to_string())?;
-    sqlx::query(
-        "UPDATE runs SET deleted_at = ?1 WHERE (id = ?2 OR conductor_run_id = ?2) AND deleted_at IS NULL",
-    )
-    .bind(now)
-    .bind(run_id)
-    .execute(db)
-    .await
-    .map_err(|e| e.to_string())?;
+    const TREE: &str = "(id = ?1 OR conductor_run_id = ?1 OR side_of_run_id = ?1) AND deleted_at IS NULL";
+    let ids: Vec<String> = sqlx::query_scalar(&format!("SELECT id FROM runs WHERE {TREE}"))
+        .bind(run_id)
+        .fetch_all(db)
+        .await
+        .map_err(|e| e.to_string())?;
+    sqlx::query(&format!("UPDATE runs SET deleted_at = ?2 WHERE {TREE}"))
+        .bind(run_id)
+        .bind(now)
+        .execute(db)
+        .await
+        .map_err(|e| e.to_string())?;
     for id in &ids {
         crate::runs::warm_idle::discard(registry, id).await;
     }
@@ -215,16 +218,16 @@ pub(crate) async fn trash_run_tree(
 /// What [`restore_run_inner`] brought back from the Trash.
 #[derive(Debug, Serialize, PartialEq)]
 pub struct RestoreOutcome {
-    /// The run and the workers trashed together with it.
+    /// The run and the workers and side chats trashed together with it.
     pub run_ids: Vec<String>,
     /// The run's project was in the Trash too and is live again.
     pub project_restored: bool,
 }
 
-/// Bring a run back from the Trash with the workers trashed together with it
-/// (same `deleted_at`; a worker trashed on its own earlier stays there), and
-/// its project when that is in the Trash: a session is only live inside a live
-/// project.
+/// Bring a run back from the Trash with the workers and side chats trashed
+/// together with it (same `deleted_at`; a worker trashed on its own earlier
+/// stays there), and its project when that is in the Trash: a session is only
+/// live inside a live project.
 pub(crate) async fn restore_run_inner(db: &sqlx::SqlitePool, run_id: &str) -> Result<RestoreOutcome, String> {
     use sqlx::Row;
     let row = sqlx::query("SELECT project_id, deleted_at FROM runs WHERE id = ?")
@@ -239,7 +242,7 @@ pub(crate) async fn restore_run_inner(db: &sqlx::SqlitePool, run_id: &str) -> Re
     let mut tx = db.begin_with("BEGIN IMMEDIATE").await.map_err(|e| e.to_string())?;
     let mut run_ids = Vec::new();
     if let Some(at) = deleted_at {
-        const TREE: &str = "(id = ?1 OR (conductor_run_id = ?1 AND deleted_at = ?2))";
+        const TREE: &str = "(id = ?1 OR ((conductor_run_id = ?1 OR side_of_run_id = ?1) AND deleted_at = ?2))";
         run_ids = sqlx::query_scalar(&format!("SELECT id FROM runs WHERE {TREE}"))
             .bind(run_id)
             .bind(&at)

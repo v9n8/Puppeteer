@@ -74,6 +74,60 @@ async fn a_sessions_size_is_what_the_storage_rows_count_for_it() {
     machine.close().await;
 }
 
+/// A side chat is no session of its own: its files count with its session's,
+/// in the Storage row and in the list.
+#[tokio::test]
+async fn a_side_chats_files_count_with_its_session() {
+    let machine = Machine::new().await;
+    // A fork of r1, so it uses r1's task file too.
+    let task: String = sqlx::query_scalar("SELECT input_path FROM runs WHERE id = 'r1'").fetch_one(&machine.ctx.db).await.unwrap();
+    let side = "INSERT INTO runs (id, project_id, type, created_at, status, engine, input_path, last_activity_at, side_of_run_id) \
+                VALUES ('side', 'p1', 'session', 'c', 'done', 'claude', ?, ?, 'r1')";
+    sql(&machine.ctx.db, side, &[task, ago(1)]).await;
+    log(&machine, "side", 1000);
+    let p1 = filter(|f| f.storage.project_id = Some("p1".into()));
+    let listed = page(&machine, p1.clone(), BY_SIZE, 1, 50).await;
+    let table = machine.table(p1.storage).await;
+    let claude = row(&table, ROW_CLAUDE_SESSIONS);
+    assert_eq!((claude.file_count, claude.kept_items), (8, 0), "r1's 7 files, its task file among them, and the side chat's log");
+    let r1 = listed.rows.iter().find(|r| r.id == "r1").unwrap();
+    assert!(r1.size_bytes > 1000);
+    assert_eq!(r1.size_bytes, claude.size_bytes);
+    machine.close().await;
+}
+
+/// An unused side chat is a fork of its session with no session id yet. A
+/// purge deletes it first, so the session's transcripts still go and count.
+#[tokio::test]
+async fn an_unused_side_chat_leaves_its_sessions_transcripts_counted() {
+    let machine = Machine::new().await;
+    let side = "INSERT INTO runs (id, project_id, type, created_at, status, engine, last_activity_at, forked_from_run_id, side_of_run_id) \
+                VALUES ('side', 'p1', 'session', 'c', 'done', 'claude', ?, 'r1', 'r1')";
+    sql(&machine.ctx.db, side, &[ago(1)]).await;
+    log(&machine, "side", 1000);
+    let table = machine.table(filter(|f| f.storage.project_id = Some("p1".into())).storage).await;
+    assert_eq!(row(&table, ROW_CLAUDE_SESSIONS).file_count, 8, "r1's 7 files, its transcripts among them, and the side chat's log");
+    machine.close().await;
+}
+
+/// Two sessions that go share a task file, and each has a side chat using it:
+/// the file goes once every one of them goes, so the row counts it.
+#[tokio::test]
+async fn a_task_file_shared_by_going_sessions_and_their_side_chats_counts_once() {
+    let machine = Machine::new().await;
+    let task: String = sqlx::query_scalar("SELECT input_path FROM runs WHERE id = 'r1'").fetch_one(&machine.ctx.db).await.unwrap();
+    let run = "INSERT INTO runs (id, project_id, type, created_at, status, engine, input_path, last_activity_at, side_of_run_id) \
+               VALUES (?, 'p1', 'session', 'c', 'done', 'claude', ?, ?, NULLIF(?, ''))";
+    for (id, side_of) in [("r4", ""), ("side1", "r1"), ("side4", "r4")] {
+        sql(&machine.ctx.db, run, &[id.to_string(), task.clone(), ago(1), side_of.to_string()]).await;
+        log(&machine, id, 1000);
+    }
+    let table = machine.table(filter(|f| f.storage.project_id = Some("p1".into())).storage).await;
+    let claude = row(&table, ROW_CLAUDE_SESSIONS);
+    assert_eq!((claude.file_count, claude.kept_items), (10, 0), "r1's 7 files, its task file among them, and three logs");
+    machine.close().await;
+}
+
 #[tokio::test]
 async fn a_session_with_no_files_is_listed_at_zero_bytes() {
     let machine = Machine::new().await;
