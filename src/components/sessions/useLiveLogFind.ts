@@ -9,7 +9,7 @@
 // while searching do not move older offsets; the newest are on screen, where
 // the bar finds them. The list numbers a hit by the scanned prompts before it,
 // and a prompt sent since the scan has no offset: when a hit may sit in one,
-// the prompts are read again, once per run and prompt count.
+// the prompts are read again, once per run, prompt count and prompts awaiting their echo.
 
 import { nextTick, watch } from 'vue'
 import type { RunLogHit } from '@/stores/runs'
@@ -44,12 +44,16 @@ export function useLiveLogFind(core: RunSessionCore, log: RunLog) {
     else log.runFind.refresh()
   }
 
-  // Once per run and list length: searching again with no prompt sent reads nothing again.
+  // Once per run, list length and prompts awaiting their echo: searching again
+  // with nothing sent or echoed reads nothing again. A sent prompt is listed at
+  // once but may not be in the log until its echo comes, so a read before then
+  // misses it; the echo allows one more.
   let scannedFor = ''
   watch(log.logHits, (hits) => {
     const runId = core.currentRunId.value
     if (log.isViewingHistory.value || !runId) return
-    const key = `${runId}:${log.navTurns.value.length}`
+    const unechoed = core.liveEntries.value.filter((e) => e.kind === 'user' && e.echoPending).length
+    const key = `${runId}:${log.navTurns.value.length}:${unechoed}`
     if (key === scannedFor || !hitsPastScan(log.navTurns.value, hits.map((h) => h.offset))) return
     scannedFor = key
     void log.loadSessionTurns(runId)

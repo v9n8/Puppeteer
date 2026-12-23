@@ -1,7 +1,7 @@
 // Runtime test for the live pane's prompt rescan on ⌘F hits (useLiveLogFind):
 // the real composable, loaded through Vite for the `@/` alias, its core / RunLog
 // inputs as plain refs. A hit list that may hold a prompt sent since the scan
-// reads the prompts again, once per run and prompt count.
+// reads the prompts again, once per run, prompt count and prompts awaiting their echo.
 //
 // Run: node --test src/lib/__tests__/liveLogFindRuntime.test.mjs
 import { test, before, after } from 'node:test'
@@ -24,7 +24,7 @@ const SCANNED = [{ label: 'p1', offset: 0 }, { label: 'p2', offset: 100 }, { lab
 
 function mount({ history = false, runId = 'run-1' } = {}) {
   const reads = []
-  const core = { currentRunId: ref(runId) }
+  const core = { currentRunId: ref(runId), liveEntries: ref([]) }
   const log = {
     logHits: shallowRef([]),
     navTurns: ref([...SCANNED, { label: 'p4' }]),
@@ -71,4 +71,27 @@ test('the history pane and no run read nothing', T, async () => {
     assert.deepEqual(m.reads, [], JSON.stringify(opts))
     m.stop()
   }
+})
+
+test('a prompt awaiting its echo allows one more read once the echo lands', T, async () => {
+  const m = mount()
+  m.core.liveEntries.value = [{ kind: 'user', text: 'p4', echoPending: true }]
+  await m.found(250)
+  assert.deepEqual(m.reads, ['run-1'])
+  await m.found(260)
+  assert.deepEqual(m.reads, ['run-1'], 'still awaiting its echo: nothing new to read')
+  delete m.core.liveEntries.value[0].echoPending
+  await m.found(260)
+  assert.deepEqual(m.reads, ['run-1', 'run-1'], 'the echo landed: one more read')
+  await m.found(270)
+  assert.deepEqual(m.reads, ['run-1', 'run-1'], 'nothing changed since: nothing read')
+  m.stop()
+})
+
+test('a prompt whose echo never lands reads nothing more per search', T, async () => {
+  const m = mount()
+  m.core.liveEntries.value = [{ kind: 'user', text: 'p4', echoPending: true }]
+  for (const at of [250, 260, 270]) await m.found(at)
+  assert.deepEqual(m.reads, ['run-1'])
+  m.stop()
 })
