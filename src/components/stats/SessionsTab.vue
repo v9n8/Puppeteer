@@ -277,49 +277,51 @@ onUnmounted(() => {
     <EmptyState v-else-if="result && !result.total" :icon="ListX" :hint="t('stats.sessions.empty')" />
 
     <template v-else-if="result">
-      <table class="w-full text-xs" :class="loading && 'opacity-60'">
-        <thead>
-          <tr class="text-muted-foreground/70 text-left">
-            <th class="font-normal pb-2 w-6">
-              <Checkbox
-                :model-value="pageState === 'all'"
-                :indeterminate="pageState === 'some'"
-                :disabled="allMode || !pageHasSelectable || loading || acting"
-                :label="t('stats.sessions.selectPage')"
-                @update:model-value="selection = togglePage(rows, selection)"
-              />
-            </th>
-            <th class="font-normal pb-2">{{ t('stats.sessions.col.title') }}</th>
-            <th class="font-normal pb-2">{{ t('stats.sessions.col.project') }}</th>
-            <th class="font-normal pb-2">{{ t('stats.sessions.col.engine') }}</th>
-            <th class="font-normal pb-2">{{ t('stats.sessions.col.type') }}</th>
-            <th class="font-normal pb-2">{{ t('stats.sessions.col.activity') }}</th>
-            <th class="font-normal pb-2 text-right">{{ t('stats.sessions.col.size') }}</th>
-            <th class="font-normal pb-2 pl-3">{{ t('stats.sessions.col.kept') }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="r in rows" :key="r.id" class="border-t border-border/40" :class="r.kept_reason && 'text-muted-foreground'">
-            <td class="py-1.5">
-              <Checkbox
-                :model-value="isPicked(r, selection)"
-                :disabled="!!r.kept_reason || allMode || acting"
-                :label="t('stats.sessions.selectRow', { title: rowTitle(r) })"
-                @update:model-value="setRow(r, $event)"
-              />
-            </td>
-            <td class="py-1.5 pr-2 max-w-[18rem] truncate" :title="rowTitle(r)">{{ rowTitle(r) }}</td>
-            <td class="py-1.5 pr-2 max-w-[10rem] truncate" :title="r.project_name">{{ r.project_name }}</td>
-            <td class="py-1.5 pr-2">{{ r.engine }}</td>
-            <td class="py-1.5 pr-2">{{ r.run_type }}</td>
-            <td class="py-1.5 pr-2 whitespace-nowrap tabular-nums">{{ r.active_at ? formatRunTimestamp(r.active_at) : '—' }}</td>
-            <td class="py-1.5 text-right whitespace-nowrap tabular-nums">{{ formatSize(r.size_bytes) }}</td>
-            <td class="py-1.5 pl-3">
-              <Badge v-if="r.kept_reason" tone="neutral">{{ reasonText(r.kept_reason) }}</Badge>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+      <div class="overflow-x-auto">
+        <table class="data-table w-full text-xs" :class="loading && 'opacity-60'">
+          <thead>
+            <tr class="text-muted-foreground/70 text-left">
+              <th class="font-normal pb-2 w-6">
+                <Checkbox
+                  :model-value="pageState === 'all'"
+                  :indeterminate="pageState === 'some'"
+                  :disabled="allMode || !pageHasSelectable || loading || acting"
+                  :label="t('stats.sessions.selectPage')"
+                  @update:model-value="selection = togglePage(rows, selection)"
+                />
+              </th>
+              <th class="font-normal pb-2">{{ t('stats.sessions.col.title') }}</th>
+              <th class="font-normal pb-2">{{ t('stats.sessions.col.project') }}</th>
+              <th class="font-normal pb-2">{{ t('stats.sessions.col.engine') }}</th>
+              <th class="font-normal pb-2">{{ t('stats.sessions.col.type') }}</th>
+              <th class="font-normal pb-2">{{ t('stats.sessions.col.activity') }}</th>
+              <th class="font-normal pb-2 text-right">{{ t('stats.sessions.col.size') }}</th>
+              <th class="font-normal pb-2">{{ t('stats.sessions.col.kept') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="r in rows" :key="r.id" :class="r.kept_reason && 'text-muted-foreground'">
+              <td class="py-1.5">
+                <Checkbox
+                  :model-value="isPicked(r, selection)"
+                  :disabled="!!r.kept_reason || allMode || acting"
+                  :label="t('stats.sessions.selectRow', { title: rowTitle(r) })"
+                  @update:model-value="setRow(r, $event)"
+                />
+              </td>
+              <td class="py-1.5 max-w-[18rem] truncate" :title="rowTitle(r)">{{ rowTitle(r) }}</td>
+              <td class="py-1.5 max-w-[10rem] truncate" :title="r.project_name">{{ r.project_name }}</td>
+              <td class="py-1.5">{{ r.engine }}</td>
+              <td class="py-1.5">{{ r.run_type }}</td>
+              <td class="py-1.5 whitespace-nowrap tabular-nums">{{ r.active_at ? formatRunTimestamp(r.active_at) : '—' }}</td>
+              <td class="py-1.5 text-right whitespace-nowrap tabular-nums">{{ formatSize(r.size_bytes) }}</td>
+              <td class="py-1.5">
+                <Badge v-if="r.kept_reason" tone="neutral">{{ reasonText(r.kept_reason) }}</Badge>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
 
       <div class="flex items-center justify-end gap-2 mt-3 text-xs text-muted-foreground">
         <span class="tabular-nums">{{ t('stats.sessions.page', { page: result.page, pages, total: result.total }) }}</span>

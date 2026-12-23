@@ -682,96 +682,104 @@ async function doReset() {
               <div class="h-52">
                 <Doughnut :data="engineChartData" :options="doughnutOptions" />
               </div>
-              <table class="w-full mt-3 text-xs">
-                <tbody>
-                  <tr v-for="(e, i) in stats.by_engine" :key="e.engine" class="border-t border-border/40">
-                    <td class="py-1.5">
-                      <span class="inline-block h-2.5 w-2.5 rounded-sm mr-1.5 align-middle"
-                        :style="{ background: PALETTE[i % PALETTE.length] }" />
-                      {{ e.engine }}
-                    </td>
-                    <td class="py-1.5 text-right tabular-nums">{{ fmtNum(e.tokens) }}</td>
-                    <td class="py-1.5 text-right tabular-nums text-muted-foreground">{{ fmtCost(e.cost) }}</td>
-                  </tr>
-                </tbody>
-              </table>
+              <div class="mt-3 overflow-x-auto">
+                <table class="data-table w-full text-xs">
+                  <tbody>
+                    <tr v-for="(e, i) in stats.by_engine" :key="e.engine">
+                      <td class="py-1.5">
+                        <span class="inline-block h-2.5 w-2.5 rounded-sm mr-1.5 align-middle"
+                          :style="{ background: PALETTE[i % PALETTE.length] }" />
+                        {{ e.engine }}
+                      </td>
+                      <td class="py-1.5 text-right tabular-nums">{{ fmtNum(e.tokens) }}</td>
+                      <td class="py-1.5 text-right tabular-nums text-muted-foreground">{{ fmtCost(e.cost) }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
             </Card>
 
             <Card body-class="p-4">
               <h2 class="text-xs font-medium text-muted-foreground mb-3">{{ t('stats.charts.byProject') }}</h2>
-              <table class="w-full text-xs">
-                <thead>
-                  <tr class="text-muted-foreground/70 text-left">
-                    <th class="font-normal pb-2">{{ t('stats.table.project') }}</th>
-                    <th class="font-normal pb-2 text-right">{{ t('stats.table.tokens') }}</th>
-                    <th class="font-normal pb-2 text-right">{{ t('stats.table.cost') }}</th>
-                    <th class="font-normal pb-2 text-right">{{ t('stats.table.percent') }}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="p in stats.by_project" :key="p.project_id ?? 'none'" class="border-t border-border/40">
-                    <td class="py-1.5 truncate max-w-[160px]">{{ p.project_name ?? t('stats.table.deletedProject') }}</td>
-                    <td class="py-1.5 text-right tabular-nums">{{ fmtNum(p.tokens) }}</td>
-                    <td class="py-1.5 text-right tabular-nums text-muted-foreground">{{ fmtCost(p.cost) }}</td>
-                    <td class="py-1.5 text-right tabular-nums text-muted-foreground">
-                      {{ pct(p.tokens, stats.summary.total_tokens) }}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
+              <div class="overflow-x-auto">
+                <table class="data-table w-full text-xs">
+                  <thead>
+                    <tr class="text-muted-foreground/70 text-left">
+                      <th class="font-normal pb-2">{{ t('stats.table.project') }}</th>
+                      <th class="font-normal pb-2 text-right">{{ t('stats.table.tokens') }}</th>
+                      <th class="font-normal pb-2 text-right">{{ t('stats.table.cost') }}</th>
+                      <th class="font-normal pb-2 text-right">{{ t('stats.table.percent') }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="p in stats.by_project" :key="p.project_id ?? 'none'">
+                      <td class="py-1.5 truncate max-w-[160px]">{{ p.project_name ?? t('stats.table.deletedProject') }}</td>
+                      <td class="py-1.5 text-right tabular-nums">{{ fmtNum(p.tokens) }}</td>
+                      <td class="py-1.5 text-right tabular-nums text-muted-foreground">{{ fmtCost(p.cost) }}</td>
+                      <td class="py-1.5 text-right tabular-nums text-muted-foreground">
+                        {{ pct(p.tokens, stats.summary.total_tokens) }}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
             </Card>
           </div>
 
           <!-- By Claude account -->
           <Card v-if="hasAccounts && stats.by_account.length" body-class="p-4">
             <h2 class="text-xs font-medium text-muted-foreground mb-3">{{ t('stats.table.byAccount') }}</h2>
-            <table class="w-full text-xs">
-              <thead>
-                <tr class="text-muted-foreground/70 text-left">
-                  <th class="font-normal pb-2">{{ t('stats.table.account') }}</th>
-                  <th class="font-normal pb-2 text-right">{{ t('stats.table.tokens') }}</th>
-                  <th class="font-normal pb-2 text-right">{{ t('stats.table.cost') }}</th>
-                  <th class="font-normal pb-2 text-right">{{ t('stats.table.runs') }}</th>
-                  <th class="font-normal pb-2 text-right">{{ t('stats.table.percent') }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="a in stats.by_account" :key="`${a.engine}:${a.account_id ?? 'none'}`" class="border-t border-border/40">
-                  <td class="py-1.5 truncate max-w-[200px]">{{ accountName(a) }}
-                    <span v-if="a.engine === 'codex' && a.account_id" class="ml-1 text-muted-foreground/70">{{ t('stats.account.codexTag') }}</span>
-                  </td>
-                  <td class="py-1.5 text-right tabular-nums">{{ fmtNum(a.tokens) }}</td>
-                  <td class="py-1.5 text-right tabular-nums text-muted-foreground">{{ fmtCost(a.cost) }}</td>
-                  <td class="py-1.5 text-right tabular-nums text-muted-foreground">{{ fmtNum(a.runs) }}</td>
-                  <td class="py-1.5 text-right tabular-nums text-muted-foreground">
-                    {{ pct(a.tokens, stats.summary.total_tokens) }}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+            <div class="overflow-x-auto">
+              <table class="data-table w-full text-xs">
+                <thead>
+                  <tr class="text-muted-foreground/70 text-left">
+                    <th class="font-normal pb-2">{{ t('stats.table.account') }}</th>
+                    <th class="font-normal pb-2 text-right">{{ t('stats.table.tokens') }}</th>
+                    <th class="font-normal pb-2 text-right">{{ t('stats.table.cost') }}</th>
+                    <th class="font-normal pb-2 text-right">{{ t('stats.table.runs') }}</th>
+                    <th class="font-normal pb-2 text-right">{{ t('stats.table.percent') }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="a in stats.by_account" :key="`${a.engine}:${a.account_id ?? 'none'}`">
+                    <td class="py-1.5 truncate max-w-[200px]">{{ accountName(a) }}
+                      <span v-if="a.engine === 'codex' && a.account_id" class="ml-1 text-muted-foreground/70">{{ t('stats.account.codexTag') }}</span>
+                    </td>
+                    <td class="py-1.5 text-right tabular-nums">{{ fmtNum(a.tokens) }}</td>
+                    <td class="py-1.5 text-right tabular-nums text-muted-foreground">{{ fmtCost(a.cost) }}</td>
+                    <td class="py-1.5 text-right tabular-nums text-muted-foreground">{{ fmtNum(a.runs) }}</td>
+                    <td class="py-1.5 text-right tabular-nums text-muted-foreground">
+                      {{ pct(a.tokens, stats.summary.total_tokens) }}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </Card>
 
           <!-- By model -->
           <Card body-class="p-4">
             <h2 class="text-xs font-medium text-muted-foreground mb-3">{{ t('stats.table.byModel') }}</h2>
-            <table class="w-full text-xs">
-              <thead>
-                <tr class="text-muted-foreground/70 text-left">
-                  <th class="font-normal pb-2">{{ t('stats.table.model') }}</th>
-                  <th class="font-normal pb-2 text-right">{{ t('stats.table.tokens') }}</th>
-                  <th class="font-normal pb-2 text-right">{{ t('stats.table.cost') }}</th>
-                  <th class="font-normal pb-2 text-right">{{ t('stats.table.runs') }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="m in stats.by_model" :key="m.model ?? 'unknown'" class="border-t border-border/40">
-                  <td class="py-1.5 font-mono">{{ m.model ?? t('stats.table.unknownModel') }}</td>
-                  <td class="py-1.5 text-right tabular-nums">{{ fmtNum(m.tokens) }}</td>
-                  <td class="py-1.5 text-right tabular-nums text-muted-foreground">{{ fmtCost(m.cost) }}</td>
-                  <td class="py-1.5 text-right tabular-nums text-muted-foreground">{{ fmtNum(m.runs) }}</td>
-                </tr>
-              </tbody>
-            </table>
+            <div class="overflow-x-auto">
+              <table class="data-table w-full text-xs">
+                <thead>
+                  <tr class="text-muted-foreground/70 text-left">
+                    <th class="font-normal pb-2">{{ t('stats.table.model') }}</th>
+                    <th class="font-normal pb-2 text-right">{{ t('stats.table.tokens') }}</th>
+                    <th class="font-normal pb-2 text-right">{{ t('stats.table.cost') }}</th>
+                    <th class="font-normal pb-2 text-right">{{ t('stats.table.runs') }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="m in stats.by_model" :key="m.model ?? 'unknown'">
+                    <td class="py-1.5 font-mono">{{ m.model ?? t('stats.table.unknownModel') }}</td>
+                    <td class="py-1.5 text-right tabular-nums">{{ fmtNum(m.tokens) }}</td>
+                    <td class="py-1.5 text-right tabular-nums text-muted-foreground">{{ fmtCost(m.cost) }}</td>
+                    <td class="py-1.5 text-right tabular-nums text-muted-foreground">{{ fmtNum(m.runs) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </Card>
         </template>
       </template>

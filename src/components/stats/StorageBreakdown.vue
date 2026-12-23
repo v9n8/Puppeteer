@@ -350,102 +350,103 @@ onUnmounted(() => {
       {{ t('stats.storage.scanning') }}
     </div>
 
-    <table v-else-if="breakdown" class="w-full text-xs" :class="loading && 'opacity-60'">
-      <thead>
-        <tr class="text-muted-foreground/70 text-left">
-          <th class="font-normal pb-2">
-            <span class="flex items-center gap-1.5">
-              <!-- Lines the select-all box up with the group boxes, which follow a chevron. -->
-              <span class="w-4 shrink-0" />
-              <Checkbox
-                :model-value="allState === 'all'"
-                :indeterminate="allState === 'some'"
-                :disabled="!selectable.length || !tableCurrent"
-                :label="t('storageCleanup.selection.selectAll')"
-                @update:model-value="onSelectAll"
-              />
-              {{ t('stats.storage.category') }}
-            </span>
-          </th>
-          <th class="font-normal pb-2 text-right">{{ t('stats.storage.files') }}</th>
-          <th class="font-normal pb-2 text-right">{{ t('stats.storage.size') }}</th>
-          <th class="font-normal pb-2 text-right">
-            <span class="inline-flex items-center gap-1">
-              {{ t('storageCleanup.selection.freed') }}
-              <InfoTip :text="t('storageCleanup.selection.freedHint')" />
-            </span>
-          </th>
-        </tr>
-      </thead>
-      <tbody v-for="g in groups" :key="g.id">
-        <tr class="border-t border-border">
-          <td class="pt-3 pb-1 font-medium text-muted-foreground">
-            <span class="flex items-center gap-1.5">
-              <button
-                type="button"
-                class="flex h-4 w-4 shrink-0 items-center justify-center rounded hover:bg-accent"
-                :aria-expanded="!collapsed.includes(g.id)"
-                :aria-label="t(`storageCleanup.selection.groupToggle.${collapsed.includes(g.id) ? 'expand' : 'collapse'}`, { group: groupLabel(g.id) })"
-                @click="toggleCollapsed(g.id)"
-              >
-                <ChevronRight v-if="collapsed.includes(g.id)" class="h-3.5 w-3.5" />
-                <ChevronDown v-else class="h-3.5 w-3.5" />
-              </button>
-              <Checkbox
-                :model-value="groupState(g) === 'all'"
-                :indeterminate="groupState(g) === 'some'"
-                :disabled="!selectableIds([g]).length || !tableCurrent"
-                :label="t('storageCleanup.selection.groupToggle.selectGroup', { group: groupLabel(g.id) })"
-                @update:model-value="onSelectGroup(g)"
-              />
-              {{ groupLabel(g.id) }}
-              <InfoTip :text="t(`storageCleanup.selection.group.${g.id}.description`)" />
-            </span>
-          </td>
-          <td />
-          <td class="pt-3 pb-1 text-right tabular-nums text-muted-foreground">{{ fmtBytes(groupBytes(g.rows)) }}</td>
-          <td class="pt-3 pb-1 text-right tabular-nums text-muted-foreground">{{ fmtBytes(groupFreedBytes(g)) }}</td>
-        </tr>
-        <template v-if="!collapsed.includes(g.id)">
-          <tr
-            v-for="r in g.rows"
-            :key="r.id"
-            class="border-t border-border/40"
-            :class="!r.enabled && 'opacity-50'"
-            :title="r.disabled_reason ? t(`storageCleanup.selection.disabled.${r.disabled_reason}`) : undefined"
-          >
-            <td class="py-2 pl-[2.75rem]">
-              <div class="flex items-start gap-1.5">
-                <!-- A disabled row keeps the box's room so its label lines up. -->
-                <span class="w-4 shrink-0">
-                  <Checkbox
-                    v-if="r.enabled"
-                    :model-value="selected.includes(r.id)"
-                    :disabled="!tableCurrent"
-                    :label="rowText(r.id, 'label')"
-                    @update:model-value="(v: boolean) => setRow(r.id, v)"
-                  />
-                </span>
-                <div class="min-w-0">
-                  <div class="flex items-center gap-1.5">
-                    <span>{{ rowText(r.id, 'label') }}</span>
-                    <InfoTip v-if="rowText(r.id, 'description')" :text="rowText(r.id, 'description')" />
-                  </div>
-                  <p v-if="paths[r.id]" class="font-mono text-2xs text-muted-foreground/60 mt-0.5">{{ paths[r.id] }}</p>
-                  <p v-if="r.enabled && RESUME_WARNING_ROWS.has(r.id)" class="flex items-start gap-1 text-2xs text-warning mt-0.5">
-                    <TriangleAlert class="h-3 w-3 shrink-0 mt-px" />
-                    {{ t('storageCleanup.selection.resumeWarning') }}
-                  </p>
-                  <p v-if="r.enabled && r.kept_items" class="text-2xs text-warning mt-0.5">{{ keptNote(r) }}</p>
-                </div>
-              </div>
-            </td>
-            <td class="py-2 text-right tabular-nums text-muted-foreground align-top">{{ r.enabled ? fmtNum(r.file_count) : '—' }}</td>
-            <td class="py-2 text-right tabular-nums align-top">{{ sizeText(r) }}</td>
-            <td class="py-2 text-right tabular-nums text-muted-foreground align-top">{{ freedText(g.id, r) }}</td>
+    <div v-else-if="breakdown" class="overflow-x-auto">
+      <table class="data-table w-full text-xs" :class="loading && 'opacity-60'">
+        <thead>
+          <tr class="text-muted-foreground/70 text-left">
+            <th class="font-normal pb-2">
+              <span class="flex items-center gap-1.5">
+                <!-- Lines the select-all box up with the group boxes, which follow a chevron. -->
+                <span class="w-4 shrink-0" />
+                <Checkbox
+                  :model-value="allState === 'all'"
+                  :indeterminate="allState === 'some'"
+                  :disabled="!selectable.length || !tableCurrent"
+                  :label="t('storageCleanup.selection.selectAll')"
+                  @update:model-value="onSelectAll"
+                />
+                {{ t('stats.storage.category') }}
+              </span>
+            </th>
+            <th class="font-normal pb-2 text-right">{{ t('stats.storage.files') }}</th>
+            <th class="font-normal pb-2 text-right">{{ t('stats.storage.size') }}</th>
+            <th class="font-normal pb-2 text-right">
+              <span class="inline-flex items-center gap-1">
+                {{ t('storageCleanup.selection.freed') }}
+                <InfoTip :text="t('storageCleanup.selection.freedHint')" />
+              </span>
+            </th>
           </tr>
-        </template>
-      </tbody>
-    </table>
+        </thead>
+        <tbody v-for="g in groups" :key="g.id">
+          <tr class="border-t border-border">
+            <td class="pt-3 pb-1 font-medium text-muted-foreground">
+              <span class="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  class="flex h-4 w-4 shrink-0 items-center justify-center rounded hover:bg-accent"
+                  :aria-expanded="!collapsed.includes(g.id)"
+                  :aria-label="t(`storageCleanup.selection.groupToggle.${collapsed.includes(g.id) ? 'expand' : 'collapse'}`, { group: groupLabel(g.id) })"
+                  @click="toggleCollapsed(g.id)"
+                >
+                  <ChevronRight v-if="collapsed.includes(g.id)" class="h-3.5 w-3.5" />
+                  <ChevronDown v-else class="h-3.5 w-3.5" />
+                </button>
+                <Checkbox
+                  :model-value="groupState(g) === 'all'"
+                  :indeterminate="groupState(g) === 'some'"
+                  :disabled="!selectableIds([g]).length || !tableCurrent"
+                  :label="t('storageCleanup.selection.groupToggle.selectGroup', { group: groupLabel(g.id) })"
+                  @update:model-value="onSelectGroup(g)"
+                />
+                {{ groupLabel(g.id) }}
+                <InfoTip :text="t(`storageCleanup.selection.group.${g.id}.description`)" />
+              </span>
+            </td>
+            <td />
+            <td class="pt-3 pb-1 text-right tabular-nums text-muted-foreground">{{ fmtBytes(groupBytes(g.rows)) }}</td>
+            <td class="pt-3 pb-1 text-right tabular-nums text-muted-foreground">{{ fmtBytes(groupFreedBytes(g)) }}</td>
+          </tr>
+          <template v-if="!collapsed.includes(g.id)">
+            <tr
+              v-for="r in g.rows"
+              :key="r.id"
+              :class="!r.enabled && 'opacity-50'"
+              :title="r.disabled_reason ? t(`storageCleanup.selection.disabled.${r.disabled_reason}`) : undefined"
+            >
+              <td class="py-2 pl-[2.75rem]">
+                <div class="flex items-start gap-1.5">
+                  <!-- A disabled row keeps the box's room so its label lines up. -->
+                  <span class="w-4 shrink-0">
+                    <Checkbox
+                      v-if="r.enabled"
+                      :model-value="selected.includes(r.id)"
+                      :disabled="!tableCurrent"
+                      :label="rowText(r.id, 'label')"
+                      @update:model-value="(v: boolean) => setRow(r.id, v)"
+                    />
+                  </span>
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-1.5">
+                      <span>{{ rowText(r.id, 'label') }}</span>
+                      <InfoTip v-if="rowText(r.id, 'description')" :text="rowText(r.id, 'description')" />
+                    </div>
+                    <p v-if="paths[r.id]" class="font-mono text-2xs text-muted-foreground/60 mt-0.5">{{ paths[r.id] }}</p>
+                    <p v-if="r.enabled && RESUME_WARNING_ROWS.has(r.id)" class="flex items-start gap-1 text-2xs text-warning mt-0.5">
+                      <TriangleAlert class="h-3 w-3 shrink-0 mt-px" />
+                      {{ t('storageCleanup.selection.resumeWarning') }}
+                    </p>
+                    <p v-if="r.enabled && r.kept_items" class="text-2xs text-warning mt-0.5">{{ keptNote(r) }}</p>
+                  </div>
+                </div>
+              </td>
+              <td class="py-2 text-right tabular-nums text-muted-foreground align-top">{{ r.enabled ? fmtNum(r.file_count) : '—' }}</td>
+              <td class="py-2 text-right tabular-nums align-top">{{ sizeText(r) }}</td>
+              <td class="py-2 text-right tabular-nums text-muted-foreground align-top">{{ freedText(g.id, r) }}</td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
   </Card>
 </template>

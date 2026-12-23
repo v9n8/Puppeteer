@@ -140,7 +140,7 @@ const TEXT_COLUMNS = 4
       <p v-if="loadError" class="text-2xs text-destructive">{{ loadError }}</p>
       <p v-else-if="report && !rows.length" class="text-2xs text-muted-foreground">{{ t('routing.report.empty') }}</p>
       <div v-else-if="rows.length" class="overflow-x-auto">
-        <table class="w-full text-xs">
+        <table class="data-table w-full text-xs whitespace-nowrap">
           <thead class="text-2xs uppercase tracking-wider text-muted-foreground">
             <tr>
               <th
@@ -152,7 +152,7 @@ const TEXT_COLUMNS = 4
             </tr>
           </thead>
           <tbody>
-            <tr v-for="r in rows" :key="r.key" class="border-t border-border/40">
+            <tr v-for="r in rows" :key="r.key">
               <td class="py-1 font-mono">{{ r.engine }}</td>
               <td class="py-1 font-mono">{{ r.kind }}</td>
               <td class="py-1 font-mono">{{ r.model }}</td>

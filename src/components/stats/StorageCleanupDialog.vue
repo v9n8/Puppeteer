@@ -60,29 +60,31 @@ async function clean() {
         <p class="text-muted-foreground">{{ t('storageCleanup.dialog.intro') }}</p>
         <p class="text-2xs text-muted-foreground">{{ t('storageCleanup.dialog.keepNote') }}</p>
         <p v-if="!toClean.length" class="py-2 text-muted-foreground">{{ t('storageCleanup.dialog.empty') }}</p>
-        <table v-else class="w-full">
-          <thead>
-            <tr class="text-left text-muted-foreground">
-              <th class="pb-1.5 font-normal">{{ t('storageCleanup.dialog.kind') }}</th>
-              <th class="pb-1.5 text-right font-normal">{{ t('storageCleanup.dialog.files') }}</th>
-              <th class="pb-1.5 text-right font-normal">{{ t('storageCleanup.dialog.size') }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="c in toClean" :key="c.id" class="border-t border-border/40">
-              <td class="py-1.5">{{ label(c.id) }}</td>
-              <td class="py-1.5 text-right tabular-nums text-muted-foreground">{{ c.files.toLocaleString() }}</td>
-              <td class="py-1.5 text-right tabular-nums">
-                {{ ESTIMATED.has(c.id) ? t('storageCleanup.about', { size: formatSize(c.bytes) }) : formatSize(c.bytes) }}
-              </td>
-            </tr>
-            <tr class="border-t border-border font-medium">
-              <td class="py-1.5">{{ t('storageCleanup.dialog.total') }}</td>
-              <td class="py-1.5 text-right tabular-nums">{{ summary.files.toLocaleString() }}</td>
-              <td class="py-1.5 text-right tabular-nums">{{ formatSize(summary.bytes) }}</td>
-            </tr>
-          </tbody>
-        </table>
+        <div v-else class="overflow-x-auto">
+          <table class="data-table w-full">
+            <thead>
+              <tr class="text-left text-muted-foreground">
+                <th class="pb-1.5 font-normal">{{ t('storageCleanup.dialog.kind') }}</th>
+                <th class="pb-1.5 text-right font-normal">{{ t('storageCleanup.dialog.files') }}</th>
+                <th class="pb-1.5 text-right font-normal">{{ t('storageCleanup.dialog.size') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="c in toClean" :key="c.id">
+                <td class="py-1.5">{{ label(c.id) }}</td>
+                <td class="py-1.5 text-right tabular-nums text-muted-foreground">{{ c.files.toLocaleString() }}</td>
+                <td class="py-1.5 text-right tabular-nums">
+                  {{ ESTIMATED.has(c.id) ? t('storageCleanup.about', { size: formatSize(c.bytes) }) : formatSize(c.bytes) }}
+                </td>
+              </tr>
+              <tr class="border-t border-border font-medium">
+                <td class="py-1.5">{{ t('storageCleanup.dialog.total') }}</td>
+                <td class="py-1.5 text-right tabular-nums">{{ summary.files.toLocaleString() }}</td>
+                <td class="py-1.5 text-right tabular-nums">{{ formatSize(summary.bytes) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
         <p v-if="hasEstimate" class="text-2xs text-muted-foreground">{{ t('storageCleanup.dialog.estimate') }}</p>
         <p v-if="worktrees && worktrees.kept_items > 0" class="text-2xs text-muted-foreground">
           {{ t('storageCleanup.dialog.keptWorktrees', { n: worktrees.kept_items, size: formatSize(worktrees.kept_bytes) }) }}

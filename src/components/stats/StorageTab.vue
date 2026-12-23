@@ -183,32 +183,34 @@ onUnmounted(() => {
         {{ t('stats.storage.scanning') }}
       </div>
 
-      <table v-else-if="storage" class="w-full text-xs">
-        <thead>
-          <tr class="text-muted-foreground/70 text-left">
-            <th class="font-normal pb-2">{{ t('stats.storage.category') }}</th>
-            <th class="font-normal pb-2 text-right">{{ t('stats.storage.files') }}</th>
-            <th class="font-normal pb-2 text-right">{{ t('stats.storage.size') }}</th>
-            <th class="font-normal pb-2 text-right">{{ t('storageCleanup.viewOnly.freed') }}</th>
-            <th class="font-normal pb-2 text-right">{{ t('storageCleanup.viewOnly.modified') }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="c in viewRows" :key="c.id" class="border-t border-border/40">
-            <td class="py-2">
-              <div class="flex items-center gap-1.5">
-                <span>{{ rowText(c, 'label') }}</span>
-                <InfoTip v-if="rowText(c, 'description')" :text="rowText(c, 'description')" />
-              </div>
-              <p class="font-mono text-2xs text-muted-foreground/60 mt-0.5">{{ paths[c.id] ?? c.path }}</p>
-            </td>
-            <td class="py-2 text-right tabular-nums text-muted-foreground align-top">{{ fmtNum(c.file_count) }}</td>
-            <td class="py-2 text-right tabular-nums align-top">{{ fmtBytes(c.size_bytes) }}</td>
-            <td class="py-2 text-right tabular-nums text-muted-foreground align-top">{{ fmtFreed(c) }}</td>
-            <td class="py-2 text-right tabular-nums text-muted-foreground align-top">{{ formatModified(c.modified_at) }}</td>
-          </tr>
-        </tbody>
-      </table>
+      <div v-else-if="storage" class="overflow-x-auto">
+        <table class="data-table w-full text-xs">
+          <thead>
+            <tr class="text-muted-foreground/70 text-left">
+              <th class="font-normal pb-2">{{ t('stats.storage.category') }}</th>
+              <th class="font-normal pb-2 text-right">{{ t('stats.storage.files') }}</th>
+              <th class="font-normal pb-2 text-right">{{ t('stats.storage.size') }}</th>
+              <th class="font-normal pb-2 text-right">{{ t('storageCleanup.viewOnly.freed') }}</th>
+              <th class="font-normal pb-2 text-right">{{ t('storageCleanup.viewOnly.modified') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="c in viewRows" :key="c.id">
+              <td class="py-2">
+                <div class="flex items-center gap-1.5">
+                  <span>{{ rowText(c, 'label') }}</span>
+                  <InfoTip v-if="rowText(c, 'description')" :text="rowText(c, 'description')" />
+                </div>
+                <p class="font-mono text-2xs text-muted-foreground/60 mt-0.5">{{ paths[c.id] ?? c.path }}</p>
+              </td>
+              <td class="py-2 text-right tabular-nums text-muted-foreground align-top">{{ fmtNum(c.file_count) }}</td>
+              <td class="py-2 text-right tabular-nums align-top">{{ fmtBytes(c.size_bytes) }}</td>
+              <td class="py-2 text-right tabular-nums text-muted-foreground align-top">{{ fmtFreed(c) }}</td>
+              <td class="py-2 text-right tabular-nums text-muted-foreground align-top">{{ formatModified(c.modified_at) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
       <p v-if="storage && outsideBytes > 0" class="mt-2 text-2xs text-muted-foreground">
         {{ t('storageCleanup.viewOnly.outside', { size: fmtBytes(outsideBytes) }) }}
       </p>

@@ -25,24 +25,26 @@ function reloadApp() {
 <template>
   <div class="space-y-2 rounded-lg border border-border/60 p-3">
     <p class="text-xs font-medium">{{ t('settings.backup.report.title') }}</p>
-    <table class="w-full text-xs">
-      <thead class="text-2xs uppercase tracking-wider text-muted-foreground">
-        <tr>
-          <th class="text-left font-medium" />
-          <th class="text-right font-medium">{{ t('settings.backup.report.created') }}</th>
-          <th class="text-right font-medium">{{ t('settings.backup.report.updated') }}</th>
-          <th class="text-right font-medium">{{ t('settings.backup.report.unchanged') }}</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="row in rows" :key="row.key">
-          <td class="text-muted-foreground">{{ t(`settings.backup.sections.${row.key}`) }}</td>
-          <td class="text-right tabular-nums">{{ row.c.created }}</td>
-          <td class="text-right tabular-nums">{{ row.c.updated }}</td>
-          <td class="text-right tabular-nums text-muted-foreground">{{ row.c.unchanged }}</td>
-        </tr>
-      </tbody>
-    </table>
+    <div class="overflow-x-auto">
+      <table class="data-table w-full text-xs">
+        <thead class="text-2xs uppercase tracking-wider text-muted-foreground">
+          <tr>
+            <th class="text-left font-medium" />
+            <th class="text-right font-medium">{{ t('settings.backup.report.created') }}</th>
+            <th class="text-right font-medium">{{ t('settings.backup.report.updated') }}</th>
+            <th class="text-right font-medium">{{ t('settings.backup.report.unchanged') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="row in rows" :key="row.key">
+            <td class="text-muted-foreground">{{ t(`settings.backup.sections.${row.key}`) }}</td>
+            <td class="text-right tabular-nums">{{ row.c.created }}</td>
+            <td class="text-right tabular-nums">{{ row.c.updated }}</td>
+            <td class="text-right tabular-nums text-muted-foreground">{{ row.c.unchanged }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
     <p class="text-2xs text-muted-foreground">
       {{ report.secretsImported ? t('settings.backup.report.secretsImported') : t('settings.backup.report.secretsNotImported') }}
     </p>
