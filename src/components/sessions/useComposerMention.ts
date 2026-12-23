@@ -53,7 +53,7 @@ export function useComposerMention(core: RunSessionCore, deps: ComposerMentionDe
   const mentionMode = ref<'at' | 'pr'>('at')
   const MENTION_LIMIT = 50
   const prMention = useComposerPrMention(core, mentionOpen, mentionMode)
-  const sessionMention = useComposerSessionMention(core)
+  const sessionMention = useComposerSessionMention(core, { composerEl, followUpInput })
 
   async function ensureProjectFiles(force = false) {
     // `force` is passed when a new @-mention session starts or a turn ends, so
@@ -266,6 +266,7 @@ export function useComposerMention(core: RunSessionCore, deps: ComposerMentionDe
     refRows: (text: string) => [...prMention.refRows(text), ...sessionMention.refRows(text)],
     referenceBlocks: (text: string) => [...prMention.referenceBlocks(text), ...sessionMention.referenceBlocks(text)],
     openPrInbox: prMention.openPrInbox,
+    sessionDropZone: sessionMention.sessionDrop.zone, sessionDropActive: sessionMention.sessionDrop.active,
   }
 
   return {

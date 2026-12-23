@@ -142,6 +142,9 @@ export function isBlankNote(note?: string | null): boolean {
   return !note?.trim()
 }
 
+/** Longest excerpt a quote card keeps: the backend clips longer ones (`EXCERPT_MAX_CHARS`, runs/quotes.rs). */
+export const QUOTE_EXCERPT_MAX_CHARS = 20_000
+
 // A blank note is no note: the card's note field stays empty.
 const noteField = (note: string | undefined) => (isBlankNote(note) ? {} : { note })
 

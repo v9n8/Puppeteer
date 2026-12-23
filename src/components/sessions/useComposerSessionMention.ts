@@ -3,12 +3,13 @@
 // prompt's reference block. Same shape as useComposerPrMention.
 // The list is `runMeta`, the app-wide run cache, not the init a session reports,
 // so a Codex session offers the same sessions as a Claude one.
-import { computed } from 'vue'
+import { computed, type Ref } from 'vue'
 import {
   matchSessionMentions, projectSessions, sessionOf, sessionReadBlocked, sessionReferenceBlocks, sessionToken,
   findSessionRefs, type SessionMention,
 } from '@/lib/sessionMentions'
 import type { ComposerRefRow } from './useComposerPrMention'
+import { useComposerSessionDrop } from './useComposerSessionDrop'
 import type { RunSessionCore } from './useRunSessionCore'
 
 const BLOCKING_FEATURE = {
@@ -16,7 +17,10 @@ const BLOCKING_FEATURE = {
   builtin_mcp: 'library.builtin_mcp_puppeteer',
 } as const
 
-export function useComposerSessionMention(core: RunSessionCore) {
+export function useComposerSessionMention(
+  core: RunSessionCore,
+  deps: { composerEl: Ref<HTMLTextAreaElement | null>; followUpInput: Ref<string> },
+) {
   const { t, runsStore, projectId, currentRunId, features } = core
 
   const sessions = computed<SessionMention[]>(() =>
@@ -43,6 +47,7 @@ export function useComposerSessionMention(core: RunSessionCore) {
       section: t('settings.sections.features'),
     })
   })
+  const drop = useComposerSessionDrop(core, { ...deps, sessions, blocked: computed(() => !!blockedWarning.value) })
 
   function refRows(text: string): ComposerRefRow[] {
     return findSessionRefs(text, sessions.value).map((s) => ({
@@ -50,6 +55,9 @@ export function useComposerSessionMention(core: RunSessionCore) {
       label: sessionToken(s),
       title: s.title || t('palette.untitledSession'),
       warning: blockedWarning.value,
+      action: blockedWarning.value
+        ? { label: t('run.sessionDrop.attachSummary'), run: () => void drop.attachSummary([s.id]) }
+        : undefined,
     }))
   }
 
@@ -57,5 +65,5 @@ export function useComposerSessionMention(core: RunSessionCore) {
     return sessionReferenceBlocks(text, sessions.value)
   }
 
-  return { sessionItems, sessionChipResolve, refRows, referenceBlocks }
+  return { sessionItems, sessionChipResolve, refRows, referenceBlocks, sessionDrop: { zone: drop.zone, active: drop.active } }
 }

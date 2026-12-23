@@ -610,6 +610,31 @@
     "archived": "Archived",
     "blocked": "The agent cannot read this session: turn on \"{feature}\" in Settings › {section}"
   },
+  "sessionDrop": {
+    "hint": "Drop to add as context",
+    "more": "+{n}",
+    "skipped": "Not added: {reasons}",
+    "reason": {
+      "referenced": "already in the draft",
+      "self": "this session itself",
+      "unavailable": "no longer in the list",
+      "otherProject": "from another project",
+      "worker": "a Conductor worker",
+      "sideChat": "a side chat"
+    },
+    "blocked": "The agent cannot read other sessions now: attach a summary instead.",
+    "attachSummary": "Attach summary",
+    "digestHead": "Summary of session «{title}» (questions and final answers)",
+    "digestCut": "… (shortened, see session «{title}»)",
+    "digestEmpty": "Session «{title}» has no finished turn to summarize",
+    "digestRefused": "Only a session of this project can be attached",
+    "digestRefusedSideChat": "A side chat cannot be attached as a summary",
+    "digestAdded": "Summary attached"
+  },
+  "digest": {
+    "question": "Question",
+    "answer": "Answer"
+  },
   "slashScopeGlobal": "Global (~/.claude) — available in every project",
   "slashScopePlugin": "Plugin — available in every project",
   "slashScopePrompt": "Custom prompt (~/.codex/prompts or .codex/prompts)",

@@ -28,6 +28,8 @@ import { WORKTREE_FEATURE } from '@/lib/worktreeScripts'
 import { useFeaturesStore } from '@/stores/features'
 import { useRunSession } from './useRunSession'
 import { useSessionSync } from './useSessionSync'
+import { useSessionRowDrag } from './useSessionRowDrag'
+import SessionDragGhost from './SessionDragGhost.vue'
 
 const { t } = useI18n()
 const session = useRunSession()
@@ -40,8 +42,9 @@ const {
   actionsMenuRunId, contextMenu, contextMenuRun, openRowMenu, closeRowMenu, renamingRunId, renameDraft,
   setRenameInputRef, cancelRename, commitRename, runActionProps, runActionHandlers,
   creatingSession, handleNewSession, openFile, sessionRoot,
-  selectedCount, isSelected, onRowClick,
+  selectedCount, selectedRuns, isSelected, onRowClick,
 } = session
+const { onRowPointerDown, onRowClick: onRowClickUnlessDragged } = useSessionRowDrag({ selectedRuns, label: runLabel, onRowClick })
 const { syncingSessions, canSyncSessions, syncTitle, syncSessions } = useSessionSync(session)
 const unseenIds = useUnseenRunIds()
 
@@ -205,7 +208,8 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
             ]"
             :title="historyDensity === 'dense' ? runDenseTooltip(run) : undefined"
             :aria-pressed="selectedCount > 0 ? isSelected(run.id) : undefined"
-            @click="onRowClick($event, run.id)"
+            @pointerdown="onRowPointerDown($event, run)"
+            @click="onRowClickUnlessDragged($event, run.id)"
             @keydown="onRowKeydown($event, run.id)"
           >
             <!-- Status icon sits beside the text block, as the mockup's row does. -->
@@ -499,5 +503,6 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
     />
 
     <CompareStartDialog v-if="project" :open="compareOpen" :project-id="project.id" @close="compareOpen = false" />
+    <SessionDragGhost />
   </div>
 </template>

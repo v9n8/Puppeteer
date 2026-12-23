@@ -21,6 +21,9 @@ defineProps<{ rows: ComposerRefRow[] }>()
           </template>
         </InfoTip>
       </span>
+      <button v-if="row.action" type="button" class="shrink-0 cursor-pointer text-primary hover:underline" @click="row.action?.run()">
+        {{ row.action.label }}
+      </button>
     </li>
   </ul>
 </template>

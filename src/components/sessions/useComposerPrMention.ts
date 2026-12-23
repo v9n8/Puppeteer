@@ -20,6 +20,8 @@ export interface ComposerRefRow {
   title: string
   /** Shown as a warning icon's tooltip when set. */
   warning?: string
+  /** A button after the row (a blocked session's "Attach summary"). */
+  action?: { label: string; run: () => void }
 }
 
 export function useComposerPrMention(core: RunSessionCore, open: Ref<boolean>, mode: Ref<'at' | 'pr'>) {

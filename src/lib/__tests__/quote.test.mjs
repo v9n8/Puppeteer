@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  appendQuote, composeWithQuotes, draftFromSentPrompt, draftQuoteLink, draftQuoteOf, entryOrTextQuote, fileQuote,
+  QUOTE_EXCERPT_MAX_CHARS, appendQuote, composeWithQuotes, draftFromSentPrompt, draftQuoteLink, draftQuoteOf, entryOrTextQuote, fileQuote,
   pendingRunQuotes, pickQuoteRun, promptQuote, quoteInput, quoteSetViews, quoteSourceLabel, sanitizeDraftQuotes,
   sentBubbleView, serializeQuotes, stripQuotePrefix,
 } from '../quote.ts'
@@ -359,4 +359,8 @@ test('sanitizeDraftQuotes: keeps side "old", drops anything else', () => {
 
 test('draftQuoteLink: an old-side quote opens the file at the top', () => {
   assert.deepEqual(draftQuoteLink(oldQ, () => false, false), { to: 'file', path: 'src/a.ts', line: null })
+})
+
+test('QUOTE_EXCERPT_MAX_CHARS mirrors the backend clip (EXCERPT_MAX_CHARS in runs/quotes.rs)', () => {
+  assert.equal(QUOTE_EXCERPT_MAX_CHARS, 20000)
 })

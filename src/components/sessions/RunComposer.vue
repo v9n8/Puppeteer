@@ -58,7 +58,7 @@ function unwatchQueued(itemId: string) {
 }
 
 // `#` PR mentions: the popup's state, the chips, and the rows the draft's references get.
-const { popup: mentionPopup, isPrRef, isForeignPr, refRows, openPrInbox } = mentionRefs
+const { popup: mentionPopup, isPrRef, isForeignPr, refRows, openPrInbox, sessionDropZone, sessionDropActive } = mentionRefs
 const draftRefRows = computed(() => refRows(followUpInput.value))
 // The `@` popup's "Sessions" header goes above its first session row.
 const firstSessionRow = computed(() => mentionItems.value.findIndex((item) => item.kind === 'session'))
@@ -467,7 +467,11 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
       <p v-if="isMirroredRun(currentRun)" class="mb-1 px-1 text-xs text-muted-foreground">{{ t('mirroredSession.hint') }}</p>
 
       <!-- Prompt input card: textarea on top, controls toolbar below -->
-      <div class="relative rounded-lg border border-input bg-card focus-within:ring-1 focus-within:ring-ring transition-colors">
+      <div
+        ref="sessionDropZone"
+        class="relative rounded-lg border border-input bg-card focus-within:ring-1 focus-within:ring-ring transition-colors"
+        :data-session-drop="sendingFollowUp ? undefined : ''"
+      >
         <!-- Top-edge handle (UX-65): drag up to make the composer taller, double-click
              to let it follow its text again. -->
         <div
@@ -485,6 +489,14 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
         >
           <Paperclip class="h-4 w-4" />
           {{ t('run.dropFileToAttach') }}
+        </div>
+        <!-- History sessions dragged over the composer (useComposerSessionDrop) -->
+        <div
+          v-else-if="sessionDropActive"
+          class="absolute inset-0 z-10 flex items-center justify-center gap-2 rounded-lg border-2 border-dashed border-primary bg-primary/10 text-xs font-medium text-primary pointer-events-none"
+        >
+          <MessageSquareText class="h-4 w-4" />
+          {{ t('run.sessionDrop.hint') }}
         </div>
         <!-- `@path` chips are drawn by a layer under the textarea (VF-13) -->
         <div class="chat-text relative">

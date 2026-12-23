@@ -610,6 +610,31 @@
     "archived": "Đã lưu trữ",
     "blocked": "Agent không đọc được session này: bật \"{feature}\" trong Cài đặt › {section}"
   },
+  "sessionDrop": {
+    "hint": "Thả để thêm làm context",
+    "more": "+{n}",
+    "skipped": "Không thêm: {reasons}",
+    "reason": {
+      "referenced": "đã có trong bản nháp",
+      "self": "chính session này",
+      "unavailable": "không còn trong danh sách",
+      "otherProject": "thuộc project khác",
+      "worker": "worker của Conductor",
+      "sideChat": "side chat"
+    },
+    "blocked": "Agent hiện không đọc được session khác: hãy đính kèm tóm tắt.",
+    "attachSummary": "Đính kèm tóm tắt",
+    "digestHead": "Tóm tắt session «{title}» (câu hỏi và câu trả lời cuối)",
+    "digestCut": "… (đã rút gọn, xem session «{title}»)",
+    "digestEmpty": "Session «{title}» chưa có lượt nào xong để tóm tắt",
+    "digestRefused": "Chỉ đính kèm được session của project này",
+    "digestRefusedSideChat": "Không đính kèm được tóm tắt của side chat",
+    "digestAdded": "Đã đính kèm tóm tắt"
+  },
+  "digest": {
+    "question": "Hỏi",
+    "answer": "Đáp"
+  },
   "slashScopeGlobal": "Global (~/.claude) — dùng được ở mọi project",
   "slashScopePlugin": "Plugin — dùng được ở mọi project",
   "slashScopePrompt": "Prompt tùy chỉnh (~/.codex/prompts hoặc .codex/prompts)",
