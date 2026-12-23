@@ -7,6 +7,7 @@
 // by the label on screen, so renaming a project or switching the language
 // keeps them.
 import { allowsFeature, type FeatureTree } from './featureGate.ts'
+import { switchesToFlip } from './featureHint.ts'
 import { SESSION_SEARCH_FEATURE } from './sessionSearch.ts'
 
 export const PALETTE_FEATURE = 'app.command_palette'
@@ -135,7 +136,10 @@ export interface PaletteItem {
   label: string
   /** Shown dimmed after the label and searched too: a project name, a body preview. */
   detail?: string
-  /** Module or prop id (lib/featureGate) the item belongs to: while it is off the item is gone. */
+  /**
+   * Module or prop id (lib/featureGate) the item belongs to: while it is off
+   * the item is listed only when searching, marked off (isPaletteItemOff).
+   */
   feature?: string
 }
 
@@ -145,11 +149,34 @@ export interface PaletteSection<T extends PaletteItem> {
   items: T[]
 }
 
-/** Items the palette may list: feature on, group on, not hidden. A pin never overrides any of these. */
-export function visibleItems<T extends PaletteItem>(items: readonly T[], config: PaletteConfig, tree: FeatureTree): T[] {
+/** Items whose group is on and that the user has not hidden: the user's own layout, features aside. */
+function configuredItems<T extends PaletteItem>(items: readonly T[], config: PaletteConfig): T[] {
   const groupOn = new Set(config.groups.filter((g) => g.enabled).map((g) => g.id))
   const hidden = new Set(config.hidden)
-  return items.filter((item) => groupOn.has(item.group) && !hidden.has(item.id) && allowsFeature(tree, item.feature))
+  return items.filter((item) => groupOn.has(item.group) && !hidden.has(item.id))
+}
+
+/** Items the palette lists with an empty box: feature on, group on, not hidden. A pin never overrides any of these. */
+export function visibleItems<T extends PaletteItem>(items: readonly T[], config: PaletteConfig, tree: FeatureTree): T[] {
+  return configuredItems(items, config).filter((item) => allowsFeature(tree, item.feature))
+}
+
+/**
+ * True when the item's feature is off in a loaded tree. An empty tree (not
+ * loaded yet, or the fetch failed) marks nothing: gated items stay hidden then,
+ * as before, instead of every gated item showing up as off.
+ */
+export function isPaletteItemOff(item: PaletteItem, tree: FeatureTree): boolean {
+  return tree.length > 0 && !allowsFeature(tree, item.feature)
+}
+
+/**
+ * What running an item does: null = run it; an array = open Settings › Features
+ * on these switch ids instead, since its own screen would turn the user away.
+ * May be empty (a hidden prop): Features still opens, with nothing lit.
+ */
+export function paletteTarget(item: PaletteItem, tree: FeatureTree): string[] | null {
+  return isPaletteItemOff(item, tree) ? switchesToFlip(tree, [item.feature ?? '']) : null
 }
 
 /** Best of a match on the label and one on label + detail (worth less). */
@@ -164,8 +191,10 @@ function itemScore(query: string, item: PaletteItem): number | null {
 /**
  * What the palette lists for `query`: the pinned items first (pin order), then
  * each group that is on, in the configured order; a pinned item is not listed
- * twice. With a query only matches are kept, best first within each section.
- * Empty sections are left out.
+ * twice. With a query only matches are kept, best first within each section,
+ * and items whose feature is off are searched too (marked by isPaletteItemOff,
+ * after the items that are on when the score ties), so typing a turned-off
+ * screen's name still finds it. Empty sections are left out.
  */
 export function paletteSections<T extends PaletteItem>(
   items: readonly T[],
@@ -173,7 +202,10 @@ export function paletteSections<T extends PaletteItem>(
   tree: FeatureTree,
   query: string,
 ): PaletteSection<T>[] {
-  const shown = visibleItems(items, config, tree)
+  const q = query.trim()
+  const shown = q
+    ? configuredItems(items, config).filter((item) => allowsFeature(tree, item.feature) || isPaletteItemOff(item, tree))
+    : visibleItems(items, config, tree)
   const byId = new Map(shown.map((item) => [item.id, item]))
   const pinned = config.pinned.flatMap((id) => byId.get(id) ?? [])
   const pinnedIds = new Set(pinned.map((item) => item.id))
@@ -183,16 +215,15 @@ export function paletteSections<T extends PaletteItem>(
       .filter((g) => g.enabled)
       .map((g) => ({ id: g.id, items: shown.filter((item) => item.group === g.id && !pinnedIds.has(item.id)) })),
   ]
-  const q = query.trim()
   return sections
     .map((section) => {
       if (!q) return section
       const scored = section.items.flatMap((item) => {
         const score = itemScore(q, item)
-        return score === null ? [] : [{ item, score }]
+        return score === null ? [] : [{ item, score, off: isPaletteItemOff(item, tree) }]
       })
       // Array.prototype.sort is stable: equal scores keep the section's order.
-      scored.sort((a, b) => b.score - a.score)
+      scored.sort((a, b) => b.score - a.score || Number(a.off) - Number(b.off))
       return { ...section, items: scored.map((s) => s.item) }
     })
     .filter((section) => section.items.length > 0)

@@ -14,16 +14,20 @@ import { MENU_ACTION_FEATURES } from '@/lib/featureGate'
 import { isMenuActionBound, runMenuAction } from '@/lib/appMenu'
 import { OPEN_WINDOWS_ACTION } from '@/lib/keymap'
 import { SETTINGS_SECTIONS, groupLabelKey } from '@/lib/settingsSections'
-import type { PaletteItem } from '@/lib/commandPalette'
+import { paletteTarget, type PaletteItem } from '@/lib/commandPalette'
+import { useFeaturesStore } from '@/stores/features'
 import { useProjectsStore } from '@/stores/projects'
 import { runActivityAt, useRunsStore } from '@/stores/runs'
 import { useNextUnread } from '@/composables/useNextUnread'
+import { useOpenFeatures } from '@/composables/useOpenFeatures'
 import { useToast } from '@/composables/useToast'
 
 export interface PaletteCommand extends PaletteItem {
   icon: Component
-  /** A small chip after the label (an archived session's "Archived"). */
+  /** A small chip after the label (an archived session's "Archived", an off screen's "Off"). */
   badge?: string
+  /** Its feature is off: Enter opens the switch, so its keyboard shortcut (dead while off) is not shown. */
+  off?: boolean
   run: () => unknown
 }
 
@@ -43,6 +47,8 @@ export function usePaletteItems() {
   const router = useRouter()
   const projects = useProjectsStore()
   const runs = useRunsStore()
+  const features = useFeaturesStore()
+  const openFeatures = useOpenFeatures()
   const { toast } = useToast()
   const { openSession, nextUnread } = useNextUnread()
 
@@ -123,7 +129,13 @@ export function usePaletteItems() {
       run: () => router.push(`/settings/${s.id}`).catch(() => {}),
     }))
 
-    return [...nav, ...newSession, nextUnread, ...sessions, ...projectItems, ...settings]
+    // An item whose feature is off is only listed while searching
+    // (lib/commandPalette): marked, and it opens its switch in Settings ›
+    // Features instead of the screen that would turn the user away.
+    return [...nav, ...newSession, nextUnread, ...sessions, ...projectItems, ...settings].map((item) => {
+      const flip = paletteTarget(item, features.tree)
+      return flip === null ? item : { ...item, badge: t('palette.off'), off: true, run: () => openFeatures(flip) }
+    })
   })
 
   return { items }

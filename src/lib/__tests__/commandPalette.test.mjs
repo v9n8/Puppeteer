@@ -8,7 +8,9 @@ import {
   foldText,
   fuzzyScore,
   hideItem,
+  isPaletteItemOff,
   moveGroup,
+  paletteTarget,
   paletteSections,
   searchAllSection,
   parsePaletteConfig,
@@ -203,6 +205,76 @@ test('paletteSections: a query keeps the matches, best first, in every section',
   assert.deepEqual(ids(paletteSections(items, config, tree, 'dang nhap sua')), [['session', ['session:r1']]])
   assert.deepEqual(ids(paletteSections(items, config, tree, 'cai dat')), [['settings', ['settings.general']]])
   assert.deepEqual(paletteSections(items, config, tree, 'zzzz'), [])
+})
+
+test('paletteSections: while searching an off item is listed and marked; the empty box leaves it out', () => {
+  const config = togglePinned(defaultPaletteConfig(), 'go./calendar')
+  assert.deepEqual(ids(paletteSections(items, config, tree, 'cal')), [['pinned', ['go./calendar']]])
+  assert.deepEqual(ids(paletteSections(items, defaultPaletteConfig(), tree, 'cal')), [['nav', ['go./calendar']]])
+  assert.equal(isPaletteItemOff(items[1], tree), true)
+  assert.equal(isPaletteItemOff(items[2], tree), false)
+  assert.equal(isPaletteItemOff(items[0], tree), false)
+  // Empty box, even pinned: gone as before.
+  assert.equal(paletteSections(items, config, tree, '').flatMap((s) => s.items).some((i) => i.id === 'go./calendar'), false)
+})
+
+test('paletteSections: on an equal score the item that is on comes first; a better off match still wins', () => {
+  const local = [
+    { id: 'a', group: 'nav', label: 'Lịch chạy', feature: 'productivity.calendar' },
+    { id: 'b', group: 'nav', label: 'Lịch chạy' },
+    { id: 'c', group: 'nav', label: 'Lần in chạy chậm' },
+  ]
+  assert.deepEqual(ids(paletteSections(local, defaultPaletteConfig(), tree, 'lich chay')), [['nav', ['b', 'a', 'c']]])
+})
+
+test('paletteSections: hidden items and off groups stay out while searching, feature off or not', () => {
+  const hidden = hideItem(defaultPaletteConfig(), 'go./calendar')
+  assert.deepEqual(paletteSections(items, hidden, tree, 'cal'), [])
+  const navOff = setGroupEnabled(defaultPaletteConfig(), 'nav', false)
+  assert.deepEqual(paletteSections(items, navOff, tree, 'cal'), [])
+})
+
+test('paletteSections: an empty tree (not loaded) adds no gated item while searching', () => {
+  assert.deepEqual(paletteSections(items, defaultPaletteConfig(), [], 'search'), [])
+  assert.equal(isPaletteItemOff(items[1], []), false)
+})
+
+test('paletteSections: with every switch on, a query lists what visibleItems allows', () => {
+  const allOn = [
+    { module: 'productivity', enabled: true, locked: false, props: [prop('productivity.calendar', true)] },
+    { module: 'sessions', enabled: true, locked: false, props: [prop('sessions.cross_session_search', true)] },
+  ]
+  // The ids paletteSections gave for these queries before off items were searched.
+  const before = {
+    cal: [['nav', ['go./calendar']]],
+    search: [['nav', ['go./search']]],
+    puppeteer: [['session', ['session:r1']], ['project', ['project:p1']]],
+    'cai dat': [['settings', ['settings.general']]],
+    e: [['nav', ['go./search', 'go./calendar', 'go./projects']], ['session', ['session:r1']], ['project', ['project:p1']]],
+  }
+  for (const [q, expected] of Object.entries(before)) {
+    const sections = paletteSections(items, defaultPaletteConfig(), allOn, q)
+    assert.deepEqual(ids(sections), expected, q)
+    assert.ok(sections.flatMap((s) => s.items).every((i) => !isPaletteItemOff(i, allOn)), q)
+  }
+})
+
+test('paletteTarget: null runs the item; an off item names the switches to open instead', () => {
+  assert.equal(paletteTarget(items[0], tree), null)
+  assert.equal(paletteTarget(items[2], tree), null)
+  assert.deepEqual(paletteTarget(items[1], tree), ['productivity.calendar'])
+  assert.equal(paletteTarget(items[1], []), null)
+  const moduleOff = [
+    { module: 'orchestration', enabled: false, locked: false, props: [prop('orchestration.schedules', false)] },
+  ]
+  assert.deepEqual(paletteTarget({ id: 'go./schedules', group: 'nav', label: 'Lịch chạy', feature: 'orchestration.schedules' }, moduleOff), ['orchestration'])
+  const slackOff = [
+    { module: 'integrations', enabled: true, locked: false, props: [prop('integrations.a', false), prop('integrations.b', false)] },
+  ]
+  assert.deepEqual(
+    paletteTarget({ id: 'x', group: 'nav', label: 'Slack', feature: 'integrations.b|integrations.a' }, slackOff),
+    ['integrations.a', 'integrations.b'],
+  )
 })
 
 test('foldText drops Vietnamese accents, đ included', () => {

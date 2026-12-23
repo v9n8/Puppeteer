@@ -10,6 +10,7 @@
   "untitledSession": "Untitled session",
   "nextUnread": "Go to next unread Session",
   "noUnread": "No unread Sessions left",
+  "off": "Off",
   "group": {
     "pinned": "Pinned",
     "nav": "Navigation",
