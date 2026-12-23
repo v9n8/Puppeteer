@@ -32,6 +32,7 @@ use super::tier::{Effort, Model, Tier};
 use crate::db::Db;
 
 mod codex;
+mod schedule;
 
 /// Setting: whether a changed table becomes a version at once. Unset = on;
 /// `"false"` = off (a proposal instead). Portable.
@@ -60,6 +61,8 @@ pub const WINDOW_DAYS: i64 = 30;
 pub const MIN_HOURS_BETWEEN: i64 = 24;
 /// … and for this many counted results finished since.
 pub const MIN_NEW_RESULTS: usize = 20;
+/// The background check looks at both gates this often while the app is open.
+pub const CHECK_EVERY_HOURS: u64 = 6;
 
 const MODELS: [Model; 3] = [Model::Haiku, Model::Sonnet, Model::Opus];
 
@@ -374,10 +377,7 @@ async fn codex_list(db: &Db, table: &[KindRule]) -> Vec<Rung> {
 /// it (QO-AC61, QO-AC63, QO-AC64).
 pub async fn run(db: &Db, forced: bool, now: DateTime<Utc>) -> Result<Recomputed, String> {
     let _one_at_a_time = LOCK.lock().await;
-    let last_raw = setting(db, LAST_SETTING).await.unwrap_or_default();
-    let last = DateTime::parse_from_rfc3339(last_raw.trim()).ok().map(|t| t.with_timezone(&Utc));
-    let since = last.map(|t| t.to_rfc3339()).unwrap_or_default();
-    let new_results = finished_since(db, &since).await?.iter().filter(|r| report::outcome(r) != Outcome::NotCounted).count();
+    let (last, new_results) = schedule::gate_inputs(db).await?;
     if !should_recompute(last, new_results, now, forced) {
         return Ok(Recomputed::Skipped);
     }
@@ -455,6 +455,7 @@ pub struct Policies {
     /// Newest first; the first is the current one.
     pub versions: Vec<PolicyVersion>,
     pub proposal: Option<Proposal>,
+    pub schedule: schedule::Schedule,
 }
 
 pub async fn list(db: &Db) -> Result<Policies, String> {
@@ -476,7 +477,7 @@ pub async fn list(db: &Db) -> Result<Policies, String> {
         })
         .collect();
     let proposal = setting(db, PROPOSAL_SETTING).await.and_then(|json| serde_json::from_str(&json).ok());
-    Ok(Policies { versions, proposal })
+    Ok(Policies { versions, proposal, schedule: schedule::status(db, Utc::now()).await? })
 }
 
 /// An automatic version to tell the user about once (QO-FR48).
@@ -520,7 +521,7 @@ pub fn start(app: tauri::AppHandle) {
             if let Err(e) = recompute_and_notify(&app, false).await {
                 tracing::warn!(event = "routing_recompute_failed", error = %e);
             }
-            tokio::time::sleep(std::time::Duration::from_secs(6 * 3600)).await;
+            tokio::time::sleep(std::time::Duration::from_secs(CHECK_EVERY_HOURS * 3600)).await;
         }
     });
 }
@@ -736,7 +737,7 @@ mod tests {
         assert!(should_recompute(ten_hours, 0, now, true), "Update now");
     }
 
-    async fn db() -> Db {
+    pub(super) async fn db() -> Db {
         let db = crate::runs::routing::policy::tests::db().await;
         policy::ensure_seeded(&db).await.unwrap();
         db
@@ -744,7 +745,7 @@ mod tests {
 
     /// `n` workers of `kind` on `tier` finished at `at`, the first `ok` with a
     /// passed check, the rest failed (strong, self-graded results).
-    async fn results_at(db: &Db, kind: &str, tier: Tier, n: usize, ok: usize, at: DateTime<Utc>) {
+    pub(super) async fn results_at(db: &Db, kind: &str, tier: Tier, n: usize, ok: usize, at: DateTime<Utc>) {
         let at = at.to_rfc3339();
         for i in 0..n {
             sqlx::query(

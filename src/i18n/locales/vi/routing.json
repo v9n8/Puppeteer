@@ -66,6 +66,16 @@
     "proposed": "Có thay đổi. Tự cập nhật đang tắt nên thay đổi được ghi thành đề xuất.",
     "unproven": "Có thể hạ bậc nhưng chưa áp dụng: chưa có kết quả nào ở bậc thấp hơn được một bước kiểm sau đó hoặc bạn xác nhận."
   },
+  "schedule": {
+    "every": "Tự kiểm tra mỗi {hours} giờ khi app đang mở.",
+    "last": "Lần tính gần nhất: {at}.",
+    "never": "Chưa tính lần nào.",
+    "waiting": "Lần tính sau: khi đã qua {hours} giờ và có thêm {need} kết quả được tính (hiện {n}/{need}).",
+    "waitingFirst": "Lần tính sau: khi có {need} kết quả được tính (hiện {n}/{need}).",
+    "due": "Đã đủ điều kiện: lần kiểm tra tới sẽ tính lại.",
+    "proposalOnly": "Tự cập nhật đang tắt nên lần tính chỉ tạo đề xuất.",
+    "skip": "\"{button}\" bỏ qua các điều kiện này."
+  },
   "proposal": {
     "title": "Đề xuất thay đổi cho v{n}",
     "hint": "Tự cập nhật đang tắt. Bật \"Tự cập nhật chính sách\" rồi bấm Cập nhật ngay để áp dụng các thay đổi kiểu này.",

@@ -66,6 +66,16 @@
     "proposed": "Changes found. Automatic updates are off, so they are listed as a proposal.",
     "unproven": "A step down was found but not applied: no result on the lower tier was confirmed by a later check or by you."
   },
+  "schedule": {
+    "every": "Checks every {hours} hours while the app is open.",
+    "last": "Last recompute: {at}.",
+    "never": "Not recomputed yet.",
+    "waiting": "Next: once {hours} hours have passed since then and {need} more counted results came in (now {n}/{need}).",
+    "waitingFirst": "Next: once there are {need} counted results (now {n}/{need}).",
+    "due": "Conditions met: the next check recomputes.",
+    "proposalOnly": "Automatic updates are off, so a recompute only makes a proposal.",
+    "skip": "\"{button}\" skips these conditions."
+  },
   "proposal": {
     "title": "Proposed changes to v{n}",
     "hint": "Automatic updates are off. Turn on \"Update the policy automatically\" and press Update now to apply changes like these.",

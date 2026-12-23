@@ -4,6 +4,7 @@
 // with `node --test`.
 
 import { formatTokensShort } from './contextLimits.ts'
+import { formatDateTime } from './dateFormat.ts'
 
 /** The switches of the section; unset = on, only `"false"` is off. */
 export const ROUTING_SWITCHES = ['routing.policy_enabled', 'routing.escalation_enabled', 'routing.auto_update'] as const
@@ -165,6 +166,40 @@ export interface RoutingPolicies {
   /** Newest first: the first is the current one. */
   versions: RoutingPolicyVersion[]
   proposal: RoutingProposal | null
+  schedule: RoutingSchedule
+}
+
+/** When the policy recomputes on its own; the numbers are the backend's gates. */
+export interface RoutingSchedule {
+  /** null: never recomputed (or the stored time is unreadable). */
+  last_recompute_at: string | null
+  /** Counted results finished since the last recompute, as the gate counts them. */
+  counted_since: number
+  /** Both gates are met: the next check recomputes. */
+  due: boolean
+  check_every_hours: number
+  min_hours_between: number
+  min_new_results: number
+}
+
+export interface I18nPart {
+  key: string
+  params: Record<string, string | number>
+}
+
+/** The schedule line of the policy versions card, as i18n parts joined by a
+ *  space. `button` is the translated "Update now" label, so the line and the
+ *  button never name it differently. */
+export function scheduleParts(s: RoutingSchedule, autoUpdate: boolean, button: string): I18nPart[] {
+  const part = (key: string, params: I18nPart['params'] = {}): I18nPart => ({ key: `routing.schedule.${key}`, params })
+  const parts = [part('every', { hours: s.check_every_hours })]
+  parts.push(s.last_recompute_at ? part('last', { at: formatDateTime(s.last_recompute_at) }) : part('never'))
+  if (s.due) parts.push(part('due'))
+  else if (s.last_recompute_at) parts.push(part('waiting', { hours: s.min_hours_between, need: s.min_new_results, n: s.counted_since }))
+  else parts.push(part('waitingFirst', { need: s.min_new_results, n: s.counted_since }))
+  if (!autoUpdate) parts.push(part('proposalOnly'))
+  parts.push(part('skip', { button }))
+  return parts
 }
 
 /** An automatic version the user has not been told about (`take_routing_notice`). */

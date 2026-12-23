@@ -266,3 +266,49 @@ test('QO-AC98: a held step down names its reason; a step that passed shows both 
   assert.deepEqual(costStepParams({ ...cost, from_cpa_micros: null }), { from: '—', to: '$0.57' })
   assert.equal(usdText(undefined), '—')
 })
+
+const { scheduleParts } = await import('../routing.ts')
+const { formatDateTime } = await import('../dateFormat.ts')
+
+const schedule = (over = {}) => ({
+  last_recompute_at: '2026-12-23T01:56:23+00:00',
+  counted_since: 3,
+  due: false,
+  check_every_hours: 6,
+  min_hours_between: 24,
+  min_new_results: 20,
+  ...over,
+})
+const keys = (parts) => parts.map((p) => p.key.replace('routing.schedule.', ''))
+
+test('the schedule line waits for the hours and the results after a recompute', () => {
+  const parts = scheduleParts(schedule(), true, 'Update now')
+  assert.deepEqual(keys(parts), ['every', 'last', 'waiting', 'skip'])
+  assert.deepEqual(parts[0].params, { hours: 6 })
+  assert.deepEqual(parts[1].params, { at: formatDateTime('2026-12-23T01:56:23+00:00') })
+  assert.deepEqual(parts[2].params, { hours: 24, need: 20, n: 3 })
+  assert.deepEqual(parts[3].params, { button: 'Update now' })
+})
+
+test('never recomputed: only the results condition, no hours', () => {
+  const parts = scheduleParts(schedule({ last_recompute_at: null, counted_since: 5 }), true, 'Update now')
+  assert.deepEqual(keys(parts), ['every', 'never', 'waitingFirst', 'skip'])
+  assert.deepEqual(parts[2].params, { need: 20, n: 5 })
+})
+
+test('both conditions met: the next check recomputes, no count shown as waiting', () => {
+  assert.deepEqual(keys(scheduleParts(schedule({ counted_since: 25, due: true }), true, 'b')), ['every', 'last', 'due', 'skip'])
+  const early = scheduleParts(schedule({ counted_since: 25, due: false }), true, 'b')
+  assert.deepEqual(early[2], { key: 'routing.schedule.waiting', params: { hours: 24, need: 20, n: 25 } }, 'the hours are not up yet')
+})
+
+test('with automatic updates off a recompute only makes a proposal', () => {
+  assert.deepEqual(keys(scheduleParts(schedule(), false, 'b')), ['every', 'last', 'waiting', 'proposalOnly', 'skip'])
+  assert.ok(!keys(scheduleParts(schedule(), true, 'b')).includes('proposalOnly'))
+})
+
+test('the numbers come from the status, none are fixed in the line', () => {
+  const parts = scheduleParts(schedule({ check_every_hours: 4, min_hours_between: 12, min_new_results: 7, counted_since: 1 }), true, 'b')
+  assert.deepEqual(parts[0].params, { hours: 4 })
+  assert.deepEqual(parts[2].params, { hours: 12, need: 7, n: 1 })
+})

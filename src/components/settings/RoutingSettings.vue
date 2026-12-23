@@ -179,6 +179,6 @@ const TEXT_COLUMNS = 4
     <RoutingCostCalibration :calibration="costs?.calibration ?? []" />
 
     <!-- Going back switched automatic updates off in the backend: read the form again. -->
-    <RoutingPolicyVersions @reverted="reloadSettings" />
+    <RoutingPolicyVersions :auto-update="switchOn(settings['routing.auto_update'])" @reverted="reloadSettings" />
   </div>
 </template>

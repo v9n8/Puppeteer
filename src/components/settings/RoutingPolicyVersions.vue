@@ -3,9 +3,11 @@
 // proposal a recompute left while automatic updates are off, and the version
 // log — each version's moves with the counts and costs behind them, its full
 // text, and "Go back to this version" (asks first; switches automatic updates
-// off). Step downs the cost test held back are listed with the proposal.
+// off). Step downs the cost test held back are listed with the proposal. A
+// line under the header says when the app recomputes on its own.
 import { formatDateTime } from '@/lib/dateFormat'
-import { onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { useI18n } from 'vue-i18n'
 import { History, RefreshCw } from 'lucide-vue-next'
 import { Badge, Button, Card, InfoTip, Modal } from '@/components/ui'
@@ -14,10 +16,12 @@ import { errorText } from '@/lib/featureGate'
 import { useToast } from '@/composables/useToast'
 import { useConfirm } from '@/composables/useConfirm'
 import {
-  changeText, costStepParams, heldReasonKey, proposalHintKey, recomputedToastKey, sourceLabelKey,
-  type RoutingChange, type RoutingPolicies, type RoutingPolicyVersion, type RoutingRecomputed,
+  ROUTING_UPDATED_EVENT, changeText, costStepParams, heldReasonKey, proposalHintKey, recomputedToastKey, scheduleParts,
+  sourceLabelKey, type RoutingChange, type RoutingPolicies, type RoutingPolicyVersion, type RoutingRecomputed,
 } from '@/lib/routing'
 
+// `autoUpdate`: the settings form's switch, so the line follows a flip at once.
+const props = defineProps<{ autoUpdate: boolean }>()
 // The parent reloads the settings form: going back switched automatic updates off.
 const emit = defineEmits<{ reverted: [] }>()
 
@@ -37,6 +41,29 @@ async function load() {
   }
 }
 onMounted(load)
+
+// A background recompute that made a version moves the last time and the count.
+let unlisten: UnlistenFn | null = null
+let unmounted = false
+onMounted(async () => {
+  try {
+    const off = await listen(ROUTING_UPDATED_EVENT, () => void load())
+    if (unmounted) off()
+    else unlisten = off
+  } catch {
+    // Outside the Tauri shell (browser dev): no background recompute to hear.
+  }
+})
+onBeforeUnmount(() => {
+  unmounted = true
+  unlisten?.()
+})
+
+const scheduleLine = computed(() =>
+  policies.value
+    ? scheduleParts(policies.value.schedule, props.autoUpdate, t('routing.update.now')).map((p) => t(p.key, p.params)).join(' ')
+    : '',
+)
 
 async function updateNow() {
   busy.value = true
@@ -103,6 +130,8 @@ function heldText(c: RoutingChange): string {
         {{ t('routing.update.now') }}
       </Button>
     </template>
+
+    <p v-if="scheduleLine" class="text-2xs text-muted-foreground leading-relaxed">{{ scheduleLine }}</p>
 
     <div
       v-if="policies?.proposal && (policies.proposal.changes.length || policies.proposal.held?.length)"
