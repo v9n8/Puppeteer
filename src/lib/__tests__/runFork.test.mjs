@@ -24,6 +24,14 @@ test('forkErrorKey: each refusal of fork_run has a message, other errors show as
   assert.equal(forkErrorKey(new Error('run_active')), null)
 })
 
+test('forkErrorKey: a synced session the CLI continued elsewhere names that, whether or not a run holds it', () => {
+  for (const run_id of ['r2', null]) {
+    assert.equal(forkErrorKey({ code: 'continued_elsewhere', session_id: 's2', run_id }), 'mirroredSession.continued.title')
+  }
+  assert.equal(forkErrorKey({ code: 'run_active' }), null)
+  assert.equal(forkErrorKey('continued_elsewhere'), null)
+})
+
 test('forkSource: the source while listed, gone when not, null for no fork', () => {
   const src = run({ id: 'src', title: 'Refactor' })
   const fork = run({ id: 'f', forked_from_run_id: 'src' })

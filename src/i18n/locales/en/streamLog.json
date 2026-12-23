@@ -110,6 +110,7 @@
     "answerTitle": "Answer",
     "turnTitle": "Whole turn",
     "fork": "Fork from here",
+    "syncedUseFork": "Not available on a session synced from the CLI. Use \"Fork from here\".",
     "sentAt": "Sent {time}",
     "finishedAt": "Finished {time}"
   },

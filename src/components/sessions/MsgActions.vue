@@ -11,6 +11,7 @@ import {
 } from 'lucide-vue-next'
 import { Button, DropdownItem, DropdownMenu, DropdownSeparator } from '@/components/ui'
 import { turnActions, type TurnAction, type TurnFooter, type TurnSide } from '@/lib/turnActions'
+import type { SelectionSurface } from '@/composables/useSelectionSurface'
 import TurnTime from './TurnTime.vue'
 
 /**
@@ -34,6 +35,11 @@ export interface MsgActionsState {
    * null = it cannot be bookmarked here (reads its state reactively).
    */
   bookmarked: (promptAt: number, side: TurnSide) => boolean | null
+  /**
+   * The surface the log is shown on, for what only it knows: whether the
+   * session is synced from the CLI (what writes into it shows disabled).
+   */
+  surface?: () => SelectionSurface | null
 }
 
 const props = defineProps<{
@@ -66,8 +72,12 @@ const buttons = computed(() =>
     canFork: props.state.canFork(),
     canEditResend: props.side === 'question' && props.rewindTurn !== null && props.state.canEditResend(props.rewindTurn),
     bookmarked: bookmarked.value,
+    mirrored: props.rewindTurn !== null && !!props.state.surface?.()?.mirrored?.(),
   }),
 )
+
+// Disabled buttons cannot show a tooltip (no pointer events): a wrapper carries it.
+const isDisabled = (action: TurnAction) => !!buttons.value.disabled?.includes(action)
 
 const hasTime = computed(() =>
   props.side === 'question' ? props.times?.sentAt !== undefined : props.times?.durationMs !== undefined,
@@ -107,19 +117,25 @@ function title(action: TurnAction): string {
   <div v-if="buttons.primary.length || buttons.overflow.length || hasTime" class="flex items-center gap-0.5">
     <!-- The question's row is right-aligned: its time leads; the answer's follows the buttons. -->
     <TurnTime v-if="times && side === 'question'" :side="side" :times="times" />
-    <Button
-      v-for="action in buttons.primary"
-      :key="action"
-      variant="ghost"
-      size="icon-xs"
-      class="text-muted-foreground"
-      :class="{ 'text-primary': (action === 'copy' && copied) || (action === 'bookmark' && bookmarked) }"
-      :title="title(action)"
-      :aria-label="title(action)"
-      @click="click(action, $event)"
-    >
-      <component :is="icon(action)" class="h-3.5 w-3.5" />
-    </Button>
+    <template v-for="action in buttons.primary" :key="action">
+      <span v-if="isDisabled(action)" class="inline-flex" :title="t('streamLog.turn.syncedUseFork')">
+        <Button variant="ghost" size="icon-xs" disabled aria-disabled="true" :aria-label="title(action)">
+          <component :is="icon(action)" class="h-3.5 w-3.5" />
+        </Button>
+      </span>
+      <Button
+        v-else
+        variant="ghost"
+        size="icon-xs"
+        class="text-muted-foreground"
+        :class="{ 'text-primary': (action === 'copy' && copied) || (action === 'bookmark' && bookmarked) }"
+        :title="title(action)"
+        :aria-label="title(action)"
+        @click="click(action, $event)"
+      >
+        <component :is="icon(action)" class="h-3.5 w-3.5" />
+      </Button>
+    </template>
     <DropdownMenu v-if="buttons.overflow.length" align="left" prefer="above">
       <template #trigger>
         <Button
@@ -135,7 +151,13 @@ function title(action: TurnAction): string {
       <template v-for="(action, n) in buttons.overflow" :key="action">
         <!-- Rewind cuts the session: kept apart from the harmless items. -->
         <DropdownSeparator v-if="action === 'rewind' && n > 0" />
-        <DropdownItem :variant="action === 'rewind' ? 'destructive' : 'default'" @click="click(action, $event)">
+        <span v-if="isDisabled(action)" class="block" :title="t('streamLog.turn.syncedUseFork')">
+          <DropdownItem :variant="action === 'rewind' ? 'destructive' : 'default'" disabled aria-disabled="true">
+            <component :is="icon(action)" class="h-3.5 w-3.5" />
+            {{ title(action) }}
+          </DropdownItem>
+        </span>
+        <DropdownItem v-else :variant="action === 'rewind' ? 'destructive' : 'default'" @click="click(action, $event)">
           <component :is="icon(action)" class="h-3.5 w-3.5" />
           {{ title(action) }}
         </DropdownItem>

@@ -79,6 +79,8 @@ export interface SelectionSurface {
   fork?: () => TurnFork | null
   /** Bookmark in the turn rows of a log shown here; null = not now. */
   bookmarks?: () => TurnBookmarks | null
+  /** The session shown here is synced from the CLI: its turn rows offer Fork, not Rewind / Edit and resend. */
+  mirrored?: () => boolean
   /** The run whose engine and account translate a selection here; null = the translate settings. */
   runId?: () => string | null
 }

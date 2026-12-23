@@ -27,5 +27,6 @@
   "mentionDiscussionNoAi": "AI check is not available for discussions.",
   "mentionCheckInProgress": "An AI check of this mention is already starting.",
   "mentionNotFound": "This mention is no longer listed. Refresh the list.",
-  "mentionInvalidKey": "This is not a thread or repo of the Mentions list."
+  "mentionInvalidKey": "This is not a thread or repo of the Mentions list.",
+  "mirroredForkRequired": "This session is synced from the CLI, so the app does not write to it. Fork it to continue here."
 }

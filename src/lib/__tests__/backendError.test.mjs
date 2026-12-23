@@ -2,7 +2,7 @@
 // Run: node --test src/lib/__tests__/backendError.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { BACKEND_ERRORS, backendErrorMessage, backendErrorText } from '../backendError.ts'
 
 const read = (path) => readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8')
@@ -56,6 +56,16 @@ test('a mode a paired device may not use gives its message key, without the quot
   )
 })
 
+test('a refused resume of a session synced from the CLI gives its message key, in both languages', () => {
+  assert.equal(
+    backendErrorText('mirrored_fork_required: this session is synced from the CLI; fork it to continue in the app', t),
+    'errors.mirroredForkRequired',
+  )
+  // The code alone decides: the English detail may be reworded.
+  assert.equal(backendErrorMessage('mirrored_fork_required: anything', t), 'errors.mirroredForkRequired')
+  for (const lang of ['en', 'vi']) assert.ok(messages(lang).mirroredForkRequired, lang)
+})
+
 test('the value the detail quotes goes to the message', () => {
   assert.equal(
     backendErrorMessage("run_type_not_startable: Run type 'rerun' cannot be started as a session.", t),
@@ -105,9 +115,19 @@ test('every code is one the backend sends', () => {
     'src-tauri/src/github_mentions/mod.rs',
   ].map(read).join('\n')
   for (const code of Object.keys(BACKEND_ERRORS)) {
+    if (code === 'mirrored_fork_required') continue // its own test below
     assert.ok(rust.includes(`"${code}: `), code)
   }
   assert.match(read('src-tauri/src/commands/runs/start.rs'), /\.ok_or\(crate::conductor::commands::SESSION_PROMPT_REQUIRED\)\?/)
+})
+
+// The resume / start guard for synced sessions comes in its own change; until
+// it is on this branch there is no file to read.
+const MIRRORED_GUARD = 'src-tauri/src/runs/mirrored_guard.rs'
+test('mirrored_fork_required is the code the synced-session guard sends', {
+  skip: !existsSync(new URL(`../../../${MIRRORED_GUARD}`, import.meta.url)) && 'guard not on this branch yet',
+}, () => {
+  assert.ok(read(MIRRORED_GUARD).includes('"mirrored_fork_required: '))
 })
 
 test('the three places that reached the UI no longer answer in Vietnamese', () => {

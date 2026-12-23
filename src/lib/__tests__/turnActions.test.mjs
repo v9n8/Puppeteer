@@ -294,6 +294,28 @@ test('turnActions: Edit and resend sits inline on the question only, with Rewind
   assert.equal(TURN_ACTION_FEATURES.editResend, 'sessions.rewind')
 })
 
+test('turnActions: on a synced session Edit and resend, Resend and Rewind show disabled; Fork stays', () => {
+  const synced = { ...ctx, mirrored: true, canRewind: false, canEditResend: false, canFork: true, bookmarked: false }
+  assert.deepEqual(turnActions('question', allOn, synced), {
+    primary: ['copy', 'editResend', 'fullscreen', 'bookmark'],
+    overflow: ['resend', 'rewind'],
+    disabled: ['editResend', 'resend', 'rewind'],
+  })
+  assert.deepEqual(turnActions('answer', allOn, synced), {
+    primary: ['copy', 'quote', 'bookmark', 'fullscreen', 'fullscreenTurn'],
+    overflow: ['saveNote', 'fork', 'rewind'],
+    disabled: ['rewind'],
+  })
+  // Each only while its feature is on.
+  const rewindOff = (f) => f !== TURN_ACTION_FEATURES.rewind
+  assert.deepEqual(turnActions('question', rewindOff, synced), { primary: ['copy', 'fullscreen', 'bookmark'], overflow: [] })
+})
+
+test('turnActions: a session of the app gets no disabled list', () => {
+  const can = { ...ctx, canEditResend: true, canRewind: true, mirrored: false }
+  assert.deepEqual(turnActions('question', allOn, can), { primary: ['copy', 'editResend', 'fullscreen'], overflow: ['resend', 'rewind'] })
+})
+
 test('turnActions: Resend is behind ⋯ of the question, above Rewind, on the same conditions as the pencil', () => {
   const can = { ...ctx, canEditResend: true, canRewind: true }
   assert.deepEqual(turnActions('question', allOn, can).overflow, ['resend', 'rewind'])

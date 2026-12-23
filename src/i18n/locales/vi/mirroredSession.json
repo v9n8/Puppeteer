@@ -1,0 +1,15 @@
+{
+  "hint": "Session này đồng bộ từ CLI. Gửi sẽ tạo session mới, session này giữ nguyên.",
+  "confirm": {
+    "title": "Gửi ở session mới?",
+    "message": "Tin nhắn sẽ được gửi ở một bản fork có hội thoại của session này tới lượt đã xong cuối cùng. Session này giữ nguyên và vẫn nhận các lượt mới từ CLI.",
+    "lastWrite": "CLI ghi lần cuối lúc {time}.",
+    "forkAndSend": "Fork và gửi"
+  },
+  "continued": {
+    "title": "CLI đã tiếp tục ở session khác",
+    "message": "Session này đã kết thúc trong CLI và được tiếp tục ở một session mới hơn. Hãy tiếp tục từ đó.",
+    "messageMissing": "Session này đã kết thúc trong CLI và được tiếp tục ở một session mới hơn mà app chưa đồng bộ.",
+    "open": "Mở session mới nhất"
+  }
+}

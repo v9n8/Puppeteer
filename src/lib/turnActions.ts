@@ -214,6 +214,21 @@ export interface TurnActionContext {
   canEditResend?: boolean
   /** This side of the turn is bookmarked; null / absent = it cannot be bookmarked here. */
   bookmarked?: boolean | null
+  /**
+   * The session is synced from the CLI and this row has a turn: the buttons
+   * that write into the session show disabled, pointing to Fork (lib/mirroredSession).
+   */
+  mirrored?: boolean
+}
+
+/** What a synced session offers disabled instead of leaving out. */
+const SYNCED_DISABLED: readonly TurnAction[] = ['editResend', 'resend', 'rewind']
+
+interface TurnButtons {
+  primary: TurnAction[]
+  overflow: TurnAction[]
+  /** Shown but not clickable; absent when none. */
+  disabled?: TurnAction[]
 }
 
 /**
@@ -223,20 +238,30 @@ export interface TurnActionContext {
  * is on the answer only: the fork keeps the whole turn. Edit and resend sits
  * inline on the question: clicking only fills the composer, the rewind waits
  * for its Send. Resend sits behind `⋯` of the question, above Rewind: same
- * conditions, but it rewinds and sends the old text at once.
+ * conditions, but it rewinds and sends the old text at once. On a session
+ * synced from the CLI those three show disabled (`disabled`), Fork stays.
  */
 export function turnActions(
   side: TurnSide,
   isOn: (featureId: string) => boolean,
   ctx: TurnActionContext,
-): { primary: TurnAction[]; overflow: TurnAction[] } {
-  const rewind: TurnAction[] = ctx.canRewind && isOn(TURN_ACTION_FEATURES.rewind) ? ['rewind'] : []
+): TurnButtons {
+  const buttons = turnButtons(side, isOn, ctx)
+  if (!ctx.mirrored) return buttons
+  const disabled = [...buttons.primary, ...buttons.overflow].filter((a) => SYNCED_DISABLED.includes(a))
+  return disabled.length ? { ...buttons, disabled } : buttons
+}
+
+function turnButtons(side: TurnSide, isOn: (featureId: string) => boolean, ctx: TurnActionContext): TurnButtons {
+  const synced = !!ctx.mirrored
+  const rewind: TurnAction[] = (ctx.canRewind || synced) && isOn(TURN_ACTION_FEATURES.rewind) ? ['rewind'] : []
   const bookmark: TurnAction[] = typeof ctx.bookmarked === 'boolean' ? ['bookmark'] : []
   if (side === 'question') {
+    const canEdit = ctx.canEditResend || synced
     const primary: TurnAction[] = ctx.hasText ? ['copy'] : []
-    if (ctx.canEditResend && isOn(TURN_ACTION_FEATURES.editResend)) primary.push('editResend')
+    if (canEdit && isOn(TURN_ACTION_FEATURES.editResend)) primary.push('editResend')
     if (ctx.hasText) primary.push('fullscreen')
-    const resend: TurnAction[] = ctx.canEditResend && isOn(TURN_ACTION_FEATURES.resend) ? ['resend'] : []
+    const resend: TurnAction[] = canEdit && isOn(TURN_ACTION_FEATURES.resend) ? ['resend'] : []
     return { primary: [...primary, ...bookmark], overflow: [...resend, ...rewind] }
   }
   const primary: TurnAction[] = []

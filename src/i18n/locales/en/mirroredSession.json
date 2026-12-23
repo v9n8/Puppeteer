@@ -1,0 +1,15 @@
+{
+  "hint": "This session is synced from the CLI. Sending starts a new session; this one stays as it is.",
+  "confirm": {
+    "title": "Send in a new session?",
+    "message": "Your message goes to a fork with this session's conversation up to its last finished turn. This session stays as it is and keeps receiving the CLI's turns.",
+    "lastWrite": "The CLI last wrote at {time}.",
+    "forkAndSend": "Fork and send"
+  },
+  "continued": {
+    "title": "The CLI continued in another session",
+    "message": "This session ended in the CLI and goes on in a newer session. Continue from there.",
+    "messageMissing": "This session ended in the CLI and goes on in a newer session that the app has not synced yet.",
+    "open": "Open the latest session"
+  }
+}

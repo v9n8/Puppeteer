@@ -6,8 +6,10 @@
 import { useI18n } from 'vue-i18n'
 import { invoke } from '@/lib/tauri'
 import { usageWindows } from '@/lib/usageRing'
+import { runBudgetIsOver } from '@/lib/runBudget'
 import { noticeChoice, timeLabel, type LimitResumeInfo } from '@/lib/limitResume'
 import { quotaAlternatives, quotaNoticeText, type QuotaAccount, type QuotaNoticeParts } from '@/lib/quotaNotice'
+import { isMirroredRun } from '@/lib/mirroredSession'
 import { useConfirm } from '@/composables/useConfirm'
 import type { RunSessionCore } from './useRunSessionCore'
 import type { useComposerChips } from './useComposerChips'
@@ -23,7 +25,7 @@ export function useQuotaNotice(
   /** Usage row of the account the session runs `engine` on (the chip's account). */
   runUsageKey: (engine: string) => string,
 ) {
-  const { t, currentRun, claudeStore, codexStore, toast } = core
+  const { t, currentRun, currentRunId, projectId, runsStore, claudeStore, codexStore, toast } = core
   const { notify, confirm } = useConfirm()
   const { locale } = useI18n()
 
@@ -75,12 +77,31 @@ export function useQuotaNotice(
     })
   }
 
+  // Preflight the run-blocking guardrail for `engine` BEFORE the UI echoes the
+  // user's message or flips a run into "running". Returns the override flag to
+  // pass to the backend (false = under budget, true = user chose to proceed
+  // anyway), or `null` when the user declines — in which case the caller must
+  // abort without touching the timeline. The dialog says which window is over
+  // and which other account is usable; switching is the user's own move (V3-36).
+  async function preflightBudget(engine: string): Promise<boolean | null> {
+    if (!(await runBudgetIsOver(engine, currentRunId.value, projectId.value))) return false
+    const proceed = await confirm({
+      title: t('run.budgetExceededTitle'),
+      message: (await budgetOverMessage(engine)) ?? t('run.budgetConfirmMessage'),
+      confirmLabel: t('run.continue'),
+      variant: 'primary',
+    })
+    return proceed ? true : null
+  }
+
   // After a turn tipped the account over, or the plan quota blocked it: tell,
   // with a single Close, or with "Continue at HH:MM" when the reset is known
   // and not armed yet. Resolves once closed; false when nothing was shown.
   async function showQuotaNotice(engine: string, runId?: string, info?: LimitResumeInfo | null): Promise<boolean> {
     const facts = await quotaFacts(engine)
-    const choice = runId ? noticeChoice(info) : 'none'
+    // A synced session never continues in the app (its prompts go to a fork): nothing to arm.
+    const resumable = runId && !isMirroredRun(runsStore.runs.find((r) => r.id === runId))
+    const choice = resumable ? noticeChoice(info) : 'none'
     if (!facts && choice === 'none') return false
     const time = timeLabel(info?.resume_at ?? info?.reset_at, locale.value)
     const title = facts ? t('run.quotaNotice.title', { account: facts.account }) : t('limitResume.blockedTitle')
@@ -107,5 +128,5 @@ export function useQuotaNotice(
     return true
   }
 
-  return { budgetOverMessage, showQuotaNotice }
+  return { budgetOverMessage, preflightBudget, showQuotaNotice }
 }

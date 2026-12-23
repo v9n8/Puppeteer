@@ -11,6 +11,8 @@ interface EditableRun {
   engine: string
   role?: string | null
   conductor_run_id?: string | null
+  /** Synced from the CLI: the app never writes into it (lib/mirroredSession). */
+  mirrored?: boolean
 }
 
 type Translate = (key: string, params?: Record<string, unknown>) => string
@@ -18,10 +20,11 @@ type Translate = (key: string, params?: Record<string, unknown>) => string
 /**
  * Whether a session offers "Rewind to here" now: only where Rewind takes the
  * conversation back, a stopped Claude / Codex session that has run. Any
- * message carrying a turn can be rewound to (the turn row checks).
+ * message carrying a turn can be rewound to (the turn row checks). Never a
+ * session synced from the CLI: the app does not write into it, it forks it.
  */
 export function canRewind(run: EditableRun | null | undefined, busy: { running: boolean; sending: boolean }): boolean {
-  if (!run || busy.running || busy.sending) return false
+  if (!run || run.mirrored || busy.running || busy.sending) return false
   return (
     (run.engine === 'claude' || run.engine === 'codex') &&
     run.status !== 'running' &&

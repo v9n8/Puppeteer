@@ -63,7 +63,7 @@ let n = 0
  * `queued`. `stored` is left as is when `keepStorage` (a reload: the queue was
  * written before this window started); `newLaunch` is an app restart instead.
  */
-async function setup({ shown = 'run-1', queued = ['first', 'second'], owner = 'main', budgetOver = false, keepStorage = false, newLaunch = false, engine = 'claude', picks = null, nowPicks = null } = {}) {
+async function setup({ shown = 'run-1', queued = ['first', 'second'], owner = 'main', budgetOver = false, keepStorage = false, newLaunch = false, engine = 'claude', picks = null, nowPicks = null, mirrored = false } = {}) {
   if (!keepStorage) stored.clear()
   globalThis.__owner = owner
   setActivePinia(createPinia())
@@ -83,7 +83,7 @@ async function setup({ shown = 'run-1', queued = ['first', 'second'], owner = 'm
     t: (k) => k,
     toast: { error: (text) => { errors.push(text) }, info: (text) => { toasts.push(text) } },
     live: { onAnyDone: (cb) => { done = cb; return () => {} } },
-    currentRunId, currentRun: ref({ engine }), loadedRunEngine: ref(''),
+    currentRunId, currentRun: ref({ engine, mirrored }), loadedRunEngine: ref(''),
     effectiveEngine: ref(engine), session: ref(null), runLabel: () => 'Session one',
     runsStore: { refreshMeta: async () => {} }, projectId: ref('p1'),
   }
@@ -119,6 +119,16 @@ test('a /init queued on a Codex run is refused with a notice and stays in the co
   q.handleQueue()
   await settle()
   assert.deepEqual(store.get('run-1').items.map((i) => i.draft.text), ['/compact'])
+})
+
+// A session synced from the CLI is never written to: a prompt there goes to a fork.
+test('nothing is queued on a session synced from the CLI; the draft stays', async () => {
+  const { q, store, deps } = await setup({ mirrored: true, queued: [] })
+  deps.followUpInput.value = 'later'
+  assert.equal(q.handleQueue(), undefined)
+  await settle()
+  assert.deepEqual(store.get('run-1').items, [])
+  assert.equal(deps.followUpInput.value, 'later')
 })
 
 test('a /init queued on a Claude run is queued as before', async () => {

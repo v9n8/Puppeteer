@@ -48,12 +48,13 @@ import { useComposerQueue } from './useComposerQueue'
 import { useQuestionAnswer } from './useQuestionAnswer'
 import { useComposerKeys } from './useComposerKeys'
 import { useComposerDelivery, type OutgoingMessage } from './useComposerDelivery'
+import { useMirroredSend } from './useMirroredSend'
 import { clickLeavesRunSettings } from './useRunSettingsPanel'
 import { useSessionModelPicker } from './useSessionModelPicker'
 
 export function useRunComposer(core: RunSessionCore, conductor: RunConductor, log: RunLog, header: RunHeaderInfo) {
   const {
-    t, runsStore, live, conductorStore, draftsStore, claudeStore, codexStore, modelCatalog, confirm,
+    t, runsStore, live, conductorStore, draftsStore, claudeStore, codexStore, modelCatalog,
     toast, projectId, project, accountDefaults, selection, modelOverride, loadedRunEngine, selectModel,
     effectiveEngine, permissionMode, currentRunId, currentRun, currentIsSession, session,
     liveEntries, liveOutputLines, liveHasStream, currentStatus, currentSessionId, runLabel, uiLayout,
@@ -106,23 +107,6 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   }
 
   const budgetIsOver = (engine: string) => runBudgetIsOver(engine, currentRunId.value, projectId.value)
-
-  // Preflight the run-blocking guardrail for `engine` BEFORE the UI echoes the
-  // user's message or flips a run into "running". Returns the override flag to
-  // pass to the backend (false = under budget, true = user chose to proceed
-  // anyway), or `null` when the user declines — in which case the caller must
-  // abort without touching the timeline. The dialog says which window is over
-  // and which other account is usable; switching is the user's own move (V3-36).
-  async function preflightBudget(engine: string): Promise<boolean | null> {
-    if (!(await budgetIsOver(engine))) return false
-    const proceed = await confirm({
-      title: t('run.budgetExceededTitle'),
-      message: (await budgetOverMessage(engine)) ?? t('run.budgetConfirmMessage'),
-      confirmLabel: t('run.continue'),
-      variant: 'primary',
-    })
-    return proceed ? true : null
-  }
 
   async function handleStartRun() {
     if (!currentRunId.value) return
@@ -415,7 +399,8 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
       engine, claudeAccountId: effectiveProjectClaudeAccountId.value, codexAccountId: effectiveProjectCodexAccountId.value,
     })
   }
-  const { budgetOverMessage, showQuotaNotice } = useQuotaNotice(core, chips, runUsageKey)
+  // `preflightBudget`: the budget dialog every send and launch asks first.
+  const { preflightBudget, showQuotaNotice } = useQuotaNotice(core, chips, runUsageKey)
 
   // ── Pasted / attached images and dragged-in files: useComposerAttachments ──
   const {
@@ -553,6 +538,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
         toggle: (promptAt: number, side: TurnSide) => void toggleBookmark(run.id, promptAt, side),
       }
     },
+    mirrored: () => !!currentRun.value?.mirrored,
   })
 
   // A quote sent from a file window (lib/quoteAppend) for the run on screen goes
@@ -828,15 +814,13 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     const id = currentRunId.value
     let taken: OutgoingMessage | undefined
     const draft = followUpInput.value
-    const result = await sendMessage(
-      id,
-      () => {
-        // Cleared once taken, not after the resume and send: those can take a while.
-        followUpInput.value = ''
-        return (taken = { text, images: takePendingImages(), filePaths: takePendingFilePaths(), quotes })
-      },
-      steer,
-    )
+    const take = () => {
+      // Cleared once taken, not after the resume and send: those can take a while.
+      followUpInput.value = ''
+      return (taken = { text, images: takePendingImages(), filePaths: takePendingFilePaths(), quotes })
+    }
+    if (await mirrored.intercept(take)) return
+    const result = await sendMessage(id, take, steer)
     const back = unsentSteer(result, steer, taken)
     if (currentRunId.value !== id) {
       if (result === 'failed' && taken) await returnMessage(id, taken, 'failed')
@@ -1020,6 +1004,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     turnBusy, sendingFollowUp, editingMessage, mentionOpen, slashOpen, followUpInput, pendingImages, pendingFiles,
     draftQuotes, sendMessage, budgetIsOver, showQuotaNotice, focusComposer, applyComposerDraft, queuePicks: chips.picksNow,
   })
+  const mirrored = useMirroredSend(core, log, chips, { preflightBudget, returnMessage, draftQuotes, mentionRefs })
   // Codex async question cards (AsyncQuestionCard.vue).
   const { answerQuestion } = useQuestionAnswer(core, { turnBusy, sendingFollowUp, sendMessage })
 

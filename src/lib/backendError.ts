@@ -43,6 +43,7 @@ export const BACKEND_ERRORS: Readonly<Record<string, CodedError>> = {
   check_in_progress: { key: 'errors.mentionCheckInProgress' },
   mention_not_found: { key: 'errors.mentionNotFound' },
   invalid_mention_key: { key: 'errors.mentionInvalidKey' },
+  mirrored_fork_required: { key: 'errors.mirroredForkRequired' },
 }
 
 /** The UI-language message of a coded backend error, or `null` for any other error. */

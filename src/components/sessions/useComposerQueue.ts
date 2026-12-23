@@ -142,7 +142,8 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     slashOpen.value = false
     const id = currentRunId.value
     // An edit is sent by rewinding first, never queued behind a running turn.
-    if (!id || sendingFollowUp.value || editingMessage.value) return
+    // A synced session is never written to: its prompts go to a fork (useMirroredSend).
+    if (!id || sendingFollowUp.value || editingMessage.value || currentRun.value?.mirrored) return
     const draft = {
       text: followUpInput.value,
       images: pendingImages.value.map(({ media_type, data }) => ({ media_type, data })),

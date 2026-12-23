@@ -841,6 +841,7 @@ const msgActionsState: MsgActionsState = {
   canFork: () => !!owner.value?.fork?.(),
   canEditResend: (turn) => owner.value?.editResend?.()?.available(turn) ?? false,
   bookmarked: (promptAt, side) => owner.value?.bookmarks?.()?.marked(promptAt, side) ?? null,
+  surface: () => owner.value,
 }
 
 interface Fullscreen {

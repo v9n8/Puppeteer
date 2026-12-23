@@ -2,6 +2,8 @@
 // from `fork_run` (runs::fork) means, and the "Forked from …" line of a fork.
 // Kept free of Vue / Tauri / `@/` imports so it can be unit-tested with `node --test`.
 
+import { continuedElsewhere } from './mirroredSession.ts'
+
 interface ForkableRun {
   id: string
   status: string
@@ -37,8 +39,13 @@ export const FORK_ERRORS = [
   'fork_point_unknown',
 ] as const
 
-/** The message key of a `fork_run` refusal; null for any other error (shown as is). */
+/**
+ * The message key of a `fork_run` refusal; null for any other error (shown as
+ * is). A synced session the CLI continued elsewhere is refused with an object
+ * (lib/mirroredSession), every other refusal with its code.
+ */
 export function forkErrorKey(error: unknown): string | null {
+  if (continuedElsewhere(error)) return 'mirroredSession.continued.title'
   const code = String(error)
   return (FORK_ERRORS as readonly string[]).includes(code) ? `run.fork.errors.${code}` : null
 }

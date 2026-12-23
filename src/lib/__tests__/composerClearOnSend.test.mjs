@@ -11,7 +11,7 @@ const start = src.indexOf('async function handleSendFollowUp(')
 const body = src.slice(start, src.indexOf('\n  }\n', start))
 
 test('the input is cleared inside take, before the send finishes', () => {
-  const take = body.slice(body.indexOf('() => {'), body.indexOf('steer,\n'))
+  const take = body.slice(body.indexOf('const take = () => {'), body.indexOf('const result = await sendMessage('))
   assert.match(take, /followUpInput\.value = ''/)
   // Kept as `taken` too: a steer that comes back unsent is given back whole.
   assert.match(take, /return \(taken = \{ text, images: takePendingImages\(\)/)
@@ -20,7 +20,8 @@ test('the input is cleared inside take, before the send finishes', () => {
 })
 
 test('a failed send restores the draft only into an empty input', () => {
-  assert.match(body, /const draft = followUpInput\.value\n\s+const result = await sendMessage\(/)
+  // Read before `take` clears it; a synced session's send (Fork and send) takes it the same way.
+  assert.match(body, /const draft = followUpInput\.value\n\s+const take = \(\) => \{[\s\S]*?\n\s+const result = await sendMessage\(id, take, steer\)/)
   assert.match(body, /else if \(result === 'failed' && !followUpInput\.value\) \{[^}]*followUpInput\.value = draft/)
 })
 

@@ -106,6 +106,12 @@ test('canRewind: a stopped Claude / Codex session, whatever its snapshots; not w
   assert.equal(canEditResend(run({ role: 'worker', conductor_run_id: 'c1' }), idle), false)
 })
 
+test('canRewind / canEditResend: never on a session synced from the CLI (it is forked instead)', () => {
+  assert.equal(canRewind(run({ mirrored: true }), idle), false)
+  assert.equal(canEditResend(run({ mirrored: true }), idle), false)
+  assert.equal(canRewind(run({ mirrored: false }), idle), true)
+})
+
 const t = (key, params) => (params ? `${key}${JSON.stringify(params)}` : key)
 
 test('editResendRefusal: only a conversation that cannot go back refuses', () => {

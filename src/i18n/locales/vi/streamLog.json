@@ -110,6 +110,7 @@
     "answerTitle": "Câu trả lời",
     "turnTitle": "Cả lượt",
     "fork": "Fork từ đây",
+    "syncedUseFork": "Không dùng được trên session đồng bộ từ CLI. Dùng \"Fork từ đây\".",
     "sentAt": "Gửi lúc {time}",
     "finishedAt": "Xong lúc {time}"
   },

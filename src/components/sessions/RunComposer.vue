@@ -30,10 +30,11 @@ import EngineMark from './EngineMark.vue'
 import { enterUnlessIme, escUnlessIme } from '@/lib/imeKey'
 import { IS_MAC } from '@/lib/appMenu'
 import { formatAccelerator } from '@/lib/keymap'
+import { isMirroredRun } from '@/lib/mirroredSession'
 
 const { t } = useI18n()
 const {
-  features, projectId, session, currentStatus, runSettingsOpen,
+  features, projectId, session, currentStatus, currentRun, runSettingsOpen,
   runSettingsRoot, engineBadgeLabel, effectiveEngine, toggleRunSettingsMenu,
   closeRunSettingsMenu, modelOptions, selectedPick, onModelSelect, selectionHint, otherEngine, engineNames,
   offerEngineSwitch, composerModelLabel, followUpInput,
@@ -438,6 +439,9 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
           </button>
         </div>
       </div>
+
+      <!-- A synced session is the CLI's: Send forks it first (useMirroredSend) -->
+      <p v-if="isMirroredRun(currentRun)" class="mb-1 px-1 text-xs text-muted-foreground">{{ t('mirroredSession.hint') }}</p>
 
       <!-- Prompt input card: textarea on top, controls toolbar below -->
       <div class="relative rounded-lg border border-input bg-card focus-within:ring-1 focus-within:ring-ring transition-colors">
