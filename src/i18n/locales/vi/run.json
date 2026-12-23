@@ -445,7 +445,7 @@
   "resync": {
     "action": "Đồng bộ lại từ transcript",
     "confirmTitle": "Đồng bộ lại session này?",
-    "confirmMessage": "Log của session được dựng lại từ transcript của engine trên máy này, để các lượt làm ngoài app (trong CLI) hiện ra. Nếu transcript không có lượt mới thì không có gì thay đổi.\n\nKết quả lỗi và ghi chú riêng của app sẽ mất. Thẻ quote và thời lượng trả lời của các lượt làm trong app được giữ khi khớp được lượt; bookmark có thể lệch vị trí một chút.",
+    "confirmMessage": "Log của session được dựng lại từ transcript của engine trên máy này, để các lượt làm ngoài app (trong CLI) hiện ra. Thường thì không có gì thay đổi nếu transcript không có lượt mới.\n\nKết quả lỗi, ghi chú riêng của app và Rewind ở các lượt làm trong app sẽ mất. Thẻ quote và thời lượng trả lời của các lượt làm trong app được giữ khi khớp được lượt; bookmark có thể lệch vị trí một chút.",
     "confirm": "Đồng bộ lại",
     "done": "Đã đồng bộ lại từ transcript.",
     "unchanged": "Không có lượt mới ngoài app, log giữ nguyên."

@@ -109,6 +109,31 @@ fn an_end_mark_duration_is_carried_and_a_missing_time_comes_from_the_prompt() {
     );
 }
 
+/// A prompt as the app logged it before UX-175: no `at`, no `turn`, and no drain mark after
+/// the `result`.
+fn pre_ux175_prompt(text: &str) -> String {
+    json!({"type": "user", "message": {"role": "user", "content": text}}).to_string()
+}
+
+#[test]
+fn a_log_from_before_prompt_times_takes_the_time_from_the_mirror_prompt() {
+    let old = [pre_ux175_prompt("old turn"), reply("a"), result(4_200)];
+    let rebuilt = [mirror_prompt("old turn", 10_000), reply("a")];
+    let c = carried(&old, &rebuilt);
+    assert_eq!((c.quotes, c.durations, c.unmatched), (0, 1, 0));
+    assert_eq!(c.log.unwrap(), lines(&[rebuilt[0].clone(), rebuilt[1].clone(), mirror_mark(14_200, 4_200)]));
+}
+
+#[test]
+fn with_no_prompt_time_on_either_side_no_mark_is_made() {
+    // A Codex mirror prompt has no `at`: the mark would need a time, and none is guessed.
+    let old = [pre_ux175_prompt("old turn"), reply("a"), result(4_200)];
+    let rebuilt = [pre_ux175_prompt("old turn"), reply("a")];
+    let c = carried(&old, &rebuilt);
+    assert!(c.log.is_none());
+    assert_eq!(c.durations, 0);
+}
+
 #[test]
 fn the_engines_own_end_mark_wins() {
     let old = [app_prompt("go", 1_000, 1, None), reply("ok"), result(5_000), drain_mark(6_000)];
@@ -251,11 +276,22 @@ async fn keep_returns_none_with_no_old_log_or_an_unreadable_one() {
     let dir = temp_dir();
     let rebuilt = lines(&[mirror_prompt("go", 1_000), reply("a")]);
     assert_eq!(keep(&dir.join("missing.log"), "r", &rebuilt).await, None);
-    // A directory where the log should be, then bytes that are not UTF-8.
+    // A directory where the log should be.
     assert_eq!(keep(&dir, "r", &rebuilt).await, None);
-    let bad = dir.join("bad.log");
-    fs::write(&bad, [0xff, 0xfe, b'\n']).unwrap();
-    assert_eq!(keep(&bad, "r", &rebuilt).await, None);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn bytes_that_are_not_utf8_only_lose_their_line() {
+    let dir = temp_dir();
+    let old = dir.join("torn.log");
+    let mut bytes = lines(&[app_prompt("go", 1_000, 1, Some("q")), reply("a")]).into_bytes();
+    bytes.extend_from_slice(b"{\"type\":\"assistant\",\"x\":\"\xe2\x82\"\n");
+    bytes.extend_from_slice(lines(&[result(2_000)]).as_bytes());
+    fs::write(&old, bytes).unwrap();
+    let log = keep(&old, "r", &lines(&[mirror_prompt("go", 1_000), reply("a")])).await.unwrap();
+    assert_eq!(parsed(&log)[0]["quote_set"], "q");
+    assert_eq!(marks(&log), [serde_json::from_str::<Value>(&mirror_mark(3_000, 2_000)).unwrap()]);
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -380,6 +416,21 @@ async fn the_watcher_rebuild_of_a_grown_transcript_keeps_quotes_and_durations() 
         .unwrap();
     assert!(matches!(out, SyncOutcome::Updated(_)));
     f.assert_carried();
+}
+
+#[tokio::test]
+async fn a_log_from_before_prompt_times_keeps_its_durations_through_the_claude_mirror() {
+    let f = fixture(true).await;
+    let old = [pre_ux175_prompt("plan it"), reply("two options"), result(30_000), pre_ux175_prompt(QUOTED), reply("going with B"), result(60_000)];
+    fs::write(&f.log, lines(&old)).unwrap();
+    f.grow();
+    upsert_session_run_core(&f.db, "p1", "p", &f.cwd, &f.cwd, "s1", "claude", &f.transcript, parse_transcript, false, false)
+        .await
+        .unwrap();
+    let out = parsed(&fs::read_to_string(&f.log).unwrap());
+    let durations: Vec<_> = out.iter().filter(|v| v["type"] == TURN_END).map(|v| (v["at"].clone(), v["duration_ms"].clone())).collect();
+    // The mirror's prompt times (10:00:00 and 10:05:00) plus the carried durations.
+    assert_eq!(durations, [(json!(1_797_933_630_000i64), json!(30_000)), (json!(1_797_933_960_000i64), json!(60_000))]);
 }
 
 #[tokio::test]

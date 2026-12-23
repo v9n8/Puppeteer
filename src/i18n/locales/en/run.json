@@ -445,7 +445,7 @@
   "resync": {
     "action": "Re-sync from transcript",
     "confirmTitle": "Re-sync this session?",
-    "confirmMessage": "The session's log is rebuilt from the engine's transcript on this machine, so turns made outside the app (in the CLI) show up. Nothing changes when the transcript has no new turns.\n\nError output and the app's own notes are lost. Quote cards and answer durations of turns made in the app are kept when the turn can be matched; bookmarks may point at a slightly different place.",
+    "confirmMessage": "The session's log is rebuilt from the engine's transcript on this machine, so turns made outside the app (in the CLI) show up. Usually nothing changes when the transcript has no new turns.\n\nError output, the app's own notes and Rewind on turns made in the app are lost. Quote cards and answer durations of turns made in the app are kept when the turn can be matched; bookmarks may point at a slightly different place.",
     "confirm": "Re-sync",
     "done": "Re-synced from the transcript.",
     "unchanged": "No new turns outside the app; the log was kept as is."

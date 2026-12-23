@@ -13,14 +13,18 @@
 //!
 //! - Matching: a prompt's key is its text (trimmed string content, or its non-empty text
 //!   blocks joined). The k-th old prompt with a key pairs with the k-th new one only when
-//!   both logs hold that key the same number of times; pairs out of order on either side
-//!   are dropped. When unsure, nothing is attached: a guess would put a quote or a
-//!   duration on the wrong turn.
+//!   both logs hold that key the same number of times. The pairs are then taken in old
+//!   order, and one whose new prompt is not after the last kept pair's is dropped, so what
+//!   is kept runs in the same order on both sides. When unsure, nothing is attached: a
+//!   guess would put a quote or a duration on the wrong turn.
 //! - Duration: the turn's last `result.duration_ms`, else its last end mark's. It goes in
 //!   as an end mark at the end of the new turn (before the next prompt), with the old
-//!   mark's `at`, or the prompt's `at` plus the duration. A new turn that already has an
-//!   end mark (the engine's own) keeps it alone. No duration is ever worked out from two
-//!   timestamps.
+//!   mark's `at`, or the prompt's `at` plus the duration. The prompt's `at` is the old
+//!   one, else the new one: logs written before UX-175 have no `at` anywhere, and the
+//!   Claude mirror stamps its prompts with the transcript's time. A Codex mirror prompt
+//!   has no `at`, so such a turn gets no mark (the end mark needs a time). A new turn
+//!   that already has an end mark (the engine's own) keeps it alone. No duration is ever
+//!   worked out from two timestamps.
 //! - A prompt's Rewind `turn` is not carried: the mirror has no `system/init` and no
 //!   entry `uuid`s, so a Rewind cut on it would start a new Claude session, and a Codex
 //!   cut would count the CLI's prompts too.
@@ -29,8 +33,9 @@
 //! mark lands before that steer; a command sent from the app (`/name args`) is mirrored
 //! as its wrapper text and never matches.
 //!
-//! Carrying is best effort: a log it cannot read, or lines it cannot parse, leave the
-//! rebuild as it was (with a warning), never fail it.
+//! Carrying is best effort: a log it cannot read leaves the rebuild as it was (with a
+//! warning), lines it cannot parse are skipped (counted in the warning); it never fails
+//! the rebuild.
 
 use std::collections::HashMap;
 use std::io;
@@ -69,13 +74,14 @@ pub(crate) async fn keep(old_log: &Path, run_id: &str, rebuilt: &str) -> Option<
     Some(log)
 }
 
-/// The old log's text; None when there is none yet.
+/// The old log's text; None when there is none yet. Bytes that are not UTF-8 (a write
+/// torn by a crash) become U+FFFD, so only their line fails to parse or to match.
 fn read_old(path: &Path) -> io::Result<Option<String>> {
     let bytes = match std::fs::read(path) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         read => read?,
     };
-    String::from_utf8(bytes).map(Some).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
+    Ok(Some(String::from_utf8_lossy(&bytes).into_owned()))
 }
 
 fn read_failed(path: &Path, run_id: &str, error: &dyn std::fmt::Display, cards: Option<String>) -> Option<String> {
@@ -111,9 +117,10 @@ impl OldTurn {
         self.result_ms.or(self.mark_ms)
     }
 
-    /// When the answer ended: the end mark's time, else the prompt's time plus the duration.
-    fn end_at(&self) -> Option<i64> {
-        self.mark_at.or_else(|| Some(self.prompt_at? + self.duration_ms()?))
+    /// When the answer ended: the end mark's time, else the prompt's time plus the
+    /// duration, the prompt's time being the old prompt's or else `new_prompt_at`.
+    fn end_at(&self, new_prompt_at: Option<i64>) -> Option<i64> {
+        self.mark_at.or_else(|| Some(self.prompt_at.or(new_prompt_at)? + self.duration_ms()?))
     }
 
     fn has_carry(&self) -> bool {
@@ -196,7 +203,9 @@ fn old_turns(old: &str, bad: &mut usize) -> Vec<OldTurn> {
 }
 
 /// Pair old and new prompts by key (see the module docs): `(old index, new index)`,
-/// increasing on both sides.
+/// increasing on both sides. The order filter is greedy: it keeps the first pair in old
+/// order and drops any later pair that would cross a kept one (old `[A, B, C]`, new
+/// `[B, C, A]` keeps only A).
 fn pair(old: &[Option<String>], new: &[Option<String>]) -> Vec<(usize, usize)> {
     fn positions(keys: &[Option<String>]) -> HashMap<&str, Vec<usize>> {
         let mut at: HashMap<&str, Vec<usize>> = HashMap::new();
@@ -263,7 +272,8 @@ pub(super) fn carry_turns(old: &str, rebuilt: &str) -> TurnCarry {
             rewritten.insert(prompt.line, v.to_string());
             quotes += 1;
         }
-        let (Some(duration), Some(at)) = (turn.duration_ms(), turn.end_at()) else { continue };
+        let new_at = prompt.value.get("at").and_then(Value::as_i64);
+        let (Some(duration), Some(at)) = (turn.duration_ms(), turn.end_at(new_at)) else { continue };
         let end = prompts.get(n + 1).map_or(lines.len(), |next| next.line);
         let has_mark = marks.iter().any(|&m| m > prompt.line && m < end);
         if !has_mark && end > prompt.line + 1 {
