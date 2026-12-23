@@ -72,10 +72,11 @@ async function updateNow() {
     // A new version is announced by the app-wide notice (useRoutingNotice).
     const key = recomputedToastKey(done)
     if (key) toast.info(t(key))
-    await load()
   } catch (e) {
     toast.error(errorText(e, t))
   } finally {
+    // Reload on failure too: the backend stores the recompute time before steps that can still fail.
+    await load()
     busy.value = false
   }
 }
