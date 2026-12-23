@@ -27,7 +27,7 @@ export function turnIndexAt(count: number, topAt: (i: number) => number, anchor:
 
 /** Navigator counter: `n/N` (1-based), or `–/N` above the first prompt. */
 export function turnCounterLabel(seq: number, total: number): string {
-  return `${seq < 0 ? '–' : seq + 1}/${total}`
+  return `${seq < 0 ? '–' : seq + 1}/${Math.max(total, seq + 1)}`
 }
 
 /**
@@ -47,6 +47,16 @@ export function isAwayFromTop(windowStartsLater: boolean, firstTurnTop: number |
  */
 export function promptsBefore(promptOffsets: readonly (number | undefined)[], offset: number): number {
   return promptOffsets.filter((o) => typeof o === 'number' && o < offset).length
+}
+
+/**
+ * Session-prompt index of the first loaded prompt of a window that reaches the
+ * log's end. With the byte `start` it was loaded from: the prompts starting
+ * before it, so prompts written after `turns` was scanned do not shift it.
+ * Without (`null`): the loaded prompts are taken as the tail of `turns`.
+ */
+export function windowFirstSeq(turns: readonly { offset?: number }[], loadedCount: number, start: number | null): number {
+  return start === null ? Math.max(0, turns.length - loadedCount) : promptsBefore(turns.map((t) => t.offset), start)
 }
 
 /**

@@ -10,7 +10,7 @@ import { forkErrorKey } from '@/lib/runFork'
 import { usePageFind } from '@/composables/usePageFind'
 import type { RouteHit } from '@/lib/sessionSearch'
 import { useTurnNavigator, turnLabel } from '@/composables/useTurnNavigator'
-import { isAwayFromTop, promptsBefore } from '@/lib/turnPosition'
+import { isAwayFromTop, promptsBefore, windowFirstSeq } from '@/lib/turnPosition'
 import { useScrollMemory } from '@/composables/useScrollMemory'
 import { bookmarkKey, placeBookmarks, type RunBookmark } from '@/lib/bookmarks'
 import { pendingRunQuotes, quoteSetViews, type DraftQuote, type RunQuote } from '@/lib/quote'
@@ -525,13 +525,13 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
 
   // Session-prompt index of the loaded window's first turn. While more content
   // remains BELOW (a mid-file window, i.e. after a jump), that index is tracked
-  // explicitly in `firstLoadedSeq`. Otherwise the window reaches the end, so the
-  // loaded turns are the tail — a plain suffix of the full list — which also stays
-  // correct for the live pane.
+  // explicitly in `firstLoadedSeq`. A live copy placed mid-log counts the scanned
+  // prompts before its start: a scan lacks only prompts sent since. Else (history
+  // tail; live cursor 0: log start or not lined up) the loaded turns are a suffix.
   const loadedTurnOffset = computed(() =>
     historyHasMoreBelow.value
       ? firstLoadedSeq.value
-      : Math.max(0, navTurns.value.length - promptTurns.value.length),
+      : windowFirstSeq(navTurns.value, promptTurns.value.length, isViewingHistory.value ? null : livePaging.liveCursor.value || null),
   )
 
   // Remember where the reader was in each session (anchored on these same prompt
@@ -657,14 +657,14 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
   // landing — used for an explicit pick from the list; prev/next step instantly so
   // rapid presses stay snappy.
   async function jumpToSessionTurn(seq: number, smooth = false) {
-    if (seq < 0 || seq >= navTurns.value.length) return
-
-    // Already in the loaded window → just scroll, no reload.
+    // Already in the loaded window → just scroll, no reload. Before the bound: a
+    // live prompt sent since the scan is loaded but not listed yet.
     const localIfLoaded = seq - loadedTurnOffset.value
     if (localIfLoaded >= 0 && localIfLoaded < promptTurns.value.length) {
       goToTurn(promptTurns.value[localIfLoaded].entryIndex, smooth)
       return
     }
+    if (seq < 0 || seq >= navTurns.value.length) return
 
     // History + we know the prompt's byte offset → page back to it, then land on it.
     const offset = navTurns.value[seq]?.offset
@@ -715,7 +715,7 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
   function nextTurn() {
     const cur = activeSessionSeq()
     const target = cur < 0 ? loadedTurnOffset.value : cur + 1
-    if (target < navTurns.value.length) void jumpToSessionTurn(target)
+    void jumpToSessionTurn(target)
   }
 
   // ⌘/Ctrl+⌥+↑/↓. The bare arrows — and their plain ⌘ or ⌥ variants — all move the

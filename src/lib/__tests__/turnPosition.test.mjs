@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   hasPromptAfter, isAwayFromTop, loadedTurnAtOffset, promptsBefore, turnAtOffset, turnCounterLabel, turnIndexAt,
+  windowFirstSeq,
 } from '../turnPosition.ts'
 
 // Tops relative to the container's visible top: scrollTop shifts every turn up.
@@ -62,6 +63,12 @@ test('turnCounterLabel: n/N, 1-based', () => {
 
 test('turnCounterLabel: above the first prompt shows –/N', () => {
   assert.equal(turnCounterLabel(-1, 12), '–/12')
+})
+
+test('turnCounterLabel: a prompt past the list counts itself in N', () => {
+  assert.equal(turnCounterLabel(9, 9), '10/10')
+  assert.equal(turnCounterLabel(10, 9), '11/11')
+  assert.equal(turnCounterLabel(-1, 9), '–/9')
 })
 
 test('isAwayFromTop: window that starts later is always away', () => {
@@ -129,4 +136,38 @@ test('hasPromptAfter: a scanned prompt after the hit means every prompt before i
   assert.equal(hasPromptAfter(SCAN, 950), false, 'a hit in the last scanned turn may follow an unscanned prompt')
   assert.equal(hasPromptAfter([], 0), false)
   assert.equal(hasPromptAfter([undefined], 0), false)
+})
+
+// A scan of 9 prompts, 1000 B apart; a 10th was sent since (not scanned).
+// The live copy holds the log from prompt 7 (byte 6000): 4 prompts loaded.
+const SCANNED = Array.from({ length: 9 }, (_, i) => ({ label: `p${i + 1}`, offset: i * 1000 }))
+
+test('windowFirstSeq: a scan missing the latest prompts does not shift the window', () => {
+  assert.equal(windowFirstSeq(SCANNED, 4, 6000), 6, 'the tail rule would give 5')
+})
+
+test('windowFirstSeq: without a start the loaded prompts are the tail', () => {
+  assert.equal(windowFirstSeq(SCANNED, 4, null), 5)
+  assert.equal(windowFirstSeq(SCANNED, 9, null), 0)
+  assert.equal(windowFirstSeq(SCANNED, 12, null), 0)
+  assert.equal(windowFirstSeq([], 3, null), 0)
+})
+
+test('windowFirstSeq: prompts without a known offset are not counted', () => {
+  assert.equal(windowFirstSeq([{ label: 'a' }, { label: 'b' }, { label: 'c' }], 3, 6000), 0)
+})
+
+test('windowFirstSeq: a start past every scanned prompt counts them all', () => {
+  assert.equal(windowFirstSeq(SCANNED, 4, 8500), 9)
+  assert.equal(windowFirstSeq(SCANNED, 1, 99999), 9)
+})
+
+test('windowFirstSeq: a window from byte 0 starts at the first prompt', () => {
+  assert.equal(windowFirstSeq(SCANNED, 4, 0), 0)
+  assert.equal(windowFirstSeq(SCANNED, 9, 0), 0)
+})
+
+test('windowFirstSeq: the prompt at the start byte is the first loaded one', () => {
+  assert.equal(windowFirstSeq(SCANNED, 4, 6000), 6, 'the prompt at byte 6000 is not counted')
+  assert.equal(windowFirstSeq(SCANNED, 3, 6001), 7, 'a window starting mid-turn begins with the next prompt')
 })
