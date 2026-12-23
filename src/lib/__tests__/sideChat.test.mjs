@@ -49,6 +49,10 @@ test('refusals map to their own messages; anything else is shown as is', () => {
   assert.equal(sideChatErrorKey('disk full'), null)
 })
 
+test('a synced session the CLI went on with elsewhere shows Fork\'s message', () => {
+  assert.equal(sideChatErrorKey('continued_elsewhere'), 'mirroredSession.continued.message')
+})
+
 test('step: Codex waits for the main turn, Claude opens at once, a second click opens nothing', () => {
   const side = (over = {}) => ({ status: 'done', session_id: null, ...over })
   // Codex refuses thread/fork while the main thread runs a turn.

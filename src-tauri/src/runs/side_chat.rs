@@ -9,12 +9,13 @@
 //! shows in History as "<main title> (side chat)".
 
 use std::io::BufRead;
+use std::path::PathBuf;
 
 use serde::Serialize;
 use serde_json::Value;
 use tauri::State;
 
-use super::fork_core::{fork_at, log_path, ForkMode};
+use super::fork_core::log_path;
 use super::rewind::{is_prompt, kind};
 use super::RunRegistry;
 use crate::db::Db;
@@ -115,10 +116,21 @@ pub(crate) async fn get(db: &Db, main_run_id: &str) -> Result<Option<SideChat>, 
 
 /// The open side chat of `main_run_id`, made first when there is none.
 pub(crate) async fn open(db: &Db, registry: &RunRegistry, main_run_id: &str) -> Result<SideChat, String> {
+    open_in(db, registry, main_run_id, None).await
+}
+
+/// [`open`], with a card synced from the CLI synced first; `claude_dirs` are
+/// the Claude transcript stores (None: the app's, as Fork).
+pub(crate) async fn open_in(
+    db: &Db,
+    registry: &RunRegistry,
+    main_run_id: &str,
+    claude_dirs: Option<Vec<PathBuf>>,
+) -> Result<SideChat, String> {
     if let Some(side) = get(db, main_run_id).await? {
         return Ok(side);
     }
-    match fork_at(db, registry, main_run_id, None, ForkMode::Side).await {
+    match super::fork_mirrored::side_fork_in(db, registry, main_run_id, claude_dirs).await {
         Ok(out) => {
             let mut side = get(db, main_run_id).await?.ok_or("side chat not found")?;
             side.conversation = out.conversation;

@@ -5,6 +5,7 @@
 // with `node --test`.
 import { effectiveEffort } from './composerChips'
 import type { EffortLevel } from './engineOptions'
+import { CONTINUED_ELSEWHERE } from './mirroredSession'
 import { entryOrTextQuote, type DraftQuote } from './quote'
 import { resumeStyleFor } from './slashCommand'
 import { isContextLostMark, parseStreamLogWindow, type StreamEntry } from './streamEvents'
@@ -120,6 +121,8 @@ export const SIDE_CHAT_ERRORS = [
 /** The message key of a refusal; null for any other error (shown as is). */
 export function sideChatErrorKey(error: unknown): string | null {
   const code = String(error)
+  // A synced session the CLI went on with elsewhere: Fork's own message.
+  if (code === CONTINUED_ELSEWHERE) return 'mirroredSession.continued.message'
   return (SIDE_CHAT_ERRORS as readonly string[]).includes(code) ? `run.sideChat.errors.${code}` : null
 }
 

@@ -9,7 +9,9 @@
 //!
 //! A fork of a session synced from the CLI ([`ForkMode::Mirrored`], set up by
 //! `fork_mirrored`) is a Fork that also ends at the last finished turn, and
-//! carries the Claude conversation from the transcript rather than the log.
+//! carries the Claude conversation from the transcript rather than the log. A
+//! side chat of such a session takes the same cut, and the same conversation
+//! unless the app continued the session: the log's own records carry it then.
 
 use std::io::{BufReader, Read};
 use std::path::PathBuf;
@@ -61,6 +63,7 @@ struct Source {
     conductor_run_id: Option<String>,
     deleted_at: Option<String>,
     side_of_run_id: Option<String>,
+    mirrored: i64,
     project_path: String,
 }
 
@@ -95,7 +98,7 @@ pub(crate) async fn fork_at(
     let src: Source = sqlx::query_as(
         "SELECT r.project_id, r.repo_id, r.type, r.ref_number, r.status, r.engine, r.model, r.input_path, r.output_path,
                 r.session_id, r.transcript_path, r.transcript_synced_size, r.claude_account_id, r.codex_account_id, r.title, r.style, r.effort, r.system_instruction,
-                r.framing_seeded, r.claude_append, r.role, r.conductor_run_id, r.deleted_at, r.side_of_run_id, p.path AS project_path
+                r.framing_seeded, r.claude_append, r.role, r.conductor_run_id, r.deleted_at, r.side_of_run_id, r.mirrored, p.path AS project_path
          FROM runs r JOIN projects p ON p.id = r.project_id WHERE r.id = ?",
     )
     .bind(run_id)
@@ -127,6 +130,9 @@ pub(crate) async fn fork_at(
     if side && src.side_of_run_id.is_some() {
         return Err("side_of_side".into());
     }
+    // A log synced from the CLI (Fork of a synced card, or its side chat): it ends at
+    // its last finished turn and carries the conversation from the transcript.
+    let synced_log = mode == ForkMode::Mirrored || (side && src.mirrored != 0);
 
     let source_log = log_path(&src.project_path, run_id);
     let path = source_log.clone();
@@ -143,7 +149,7 @@ pub(crate) async fn fork_at(
         // the last finished turn while the source runs one.
         let (through, pinned) = match mode {
             ForkMode::Regular => (at_offset, None),
-            ForkMode::Side => {
+            ForkMode::Side if !synced_log => {
                 let (done, end) = super::side_chat::completed_through(BufReader::new(open()?)).map_err(|e| e.to_string())?;
                 match (running, done) {
                     (true, None) => return Err("source_busy".to_string()),
@@ -151,7 +157,7 @@ pub(crate) async fn fork_at(
                     (false, _) => (None, Some(end)),
                 }
             }
-            ForkMode::Mirrored => {
+            ForkMode::Side | ForkMode::Mirrored => {
                 let from = super::fork_mirrored::SyncedFrom::of(&engine, transcript.as_deref());
                 let (through, end) = super::fork_mirrored::fork_point(BufReader::new(open()?), at_offset, from)?;
                 (through, Some(end))
@@ -166,8 +172,11 @@ pub(crate) async fn fork_at(
         };
         let log = BufReader::new(file.take(pinned.unwrap_or(u64::MAX)));
         let mut cut = analyze(log, &engine, session.as_deref(), through).map_err(|e| e.to_string())?;
-        // A synced log holds no engine record to carry the conversation from.
-        if let Some(c) = cut.as_mut().filter(|_| mode == ForkMode::Mirrored && engine == "claude") {
+        // A synced log holds no engine record to carry the conversation from. A synced
+        // card continued in the app keeps its log, whose own records then carry the
+        // app's later turns: its side chat resumes from them, as any side chat.
+        let from_transcript = mode == ForkMode::Mirrored || cut.as_ref().is_some_and(|c| c.start.session_id.is_none());
+        if let Some(c) = cut.as_mut().filter(|_| synced_log && engine == "claude" && from_transcript) {
             c.start = super::fork_mirrored::claude_start(&path, c.len, session.as_deref(), transcript.as_deref(), synced);
         }
         Ok((cut, transcript, pinned))

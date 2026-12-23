@@ -561,3 +561,130 @@ async fn other_cards_keep_the_refusals_they_had() {
     assert_eq!(fx.fork("cli", None).await.map(|o| o.run.id), code("run_trashed"));
     assert_eq!(fx.fork("sh", None).await.map(|o| o.run.id), code("engine"));
 }
+
+// ── side chat of a synced card ──
+
+impl Fx {
+    async fn side(&self, id: &str) -> Result<crate::runs::side_chat::SideChat, String> {
+        crate::runs::side_chat::open_in(&self.db, &self.registry, id, Some(self.dirs())).await
+    }
+}
+
+#[tokio::test]
+async fn a_side_chat_of_a_synced_claude_card_carries_the_conversation() {
+    let fx = Fx::new().await;
+    let id = fx.card(1).await;
+    fx.append(&turn(&fx.cwd, 2));
+
+    let side = fx.side(&id).await.unwrap();
+    assert!(side.conversation);
+    // The card was synced first; the copy holds all of it, turn 2 included.
+    let (source, copy) = (fx.log(&id), fx.log(&side.id));
+    assert!(source.contains(&question(2)));
+    assert!(copy.starts_with(&source));
+    let start = pending_of(&copy);
+    assert_eq!(start.session_id.as_deref(), Some(SID));
+    assert_eq!(start.transcript_path.as_deref(), fx.transcript.to_str());
+    assert_eq!(start.resume_at.as_deref(), Some("a2"));
+
+    let again = crate::runs::side_chat::get(&fx.db, &id).await.unwrap().expect("the open side chat");
+    assert_eq!(again.id, side.id);
+    assert!(again.conversation);
+    let side_of: Option<String> =
+        sqlx::query_scalar("SELECT side_of_run_id FROM runs WHERE id = ?").bind(&side.id).fetch_one(&fx.db).await.unwrap();
+    assert_eq!(side_of.as_deref(), Some(id.as_str()));
+}
+
+#[tokio::test]
+async fn a_side_chat_leaves_out_the_turn_the_cli_has_not_finished() {
+    let fx = Fx::new().await;
+    let id = fx.card(1).await;
+    // The CLI is in its second turn: a prompt and part of the answer, no end yet.
+    fx.append(&format!("{}{}", prompt(&fx.cwd, 2), answer(&fx.cwd, 2)));
+
+    let side = fx.side(&id).await.unwrap();
+    let (source, copy) = (fx.log(&id), fx.log(&side.id));
+    let cut = prompt_in(&source, &question(2));
+    assert!(copy.starts_with(&source[..cut as usize]));
+    assert!(copy.contains(&question(1)) && !copy.contains(&question(2)));
+    assert_eq!(pending_of(&copy).resume_at.as_deref(), Some("a1"));
+    assert_eq!(side.from, cut);
+}
+
+#[tokio::test]
+async fn a_side_chat_of_a_synced_log_without_end_marks_carries_the_conversation() {
+    let fx = Fx::new().await;
+    fx.append(&format!("{}{}", unmarked(&fx.cwd, 1, "end_turn"), unmarked(&fx.cwd, 2, "end_turn")));
+    let SyncOutcome::Imported(id) = fx.sync().await else { panic!("not imported") };
+
+    let side = fx.side(&id).await.unwrap();
+    assert!(side.conversation);
+    let copy = fx.log(&side.id);
+    assert!(copy.starts_with(&fx.log(&id)));
+    assert_eq!(pending_of(&copy).resume_at.as_deref(), Some("a2"));
+}
+
+#[tokio::test]
+async fn a_side_chat_of_a_synced_card_continued_in_the_app_resumes_at_the_app_turn() {
+    let fx = Fx::new().await;
+    let id = fx.card(1).await;
+    // The app ran turn 2 and recorded the transcript baseline, so the sync keeps the
+    // log: the synced CLI turn, then the app's own engine records.
+    let app = log_of(&[
+        log_prompt("app question", ms(&ts(2, 0))),
+        json!({ "type": "system", "subtype": "init", "session_id": SID }),
+        json!({ "type": "assistant", "uuid": "app2", "session_id": SID,
+                "message": { "role": "assistant", "content": [{ "type": "text", "text": "app answer" }] } }),
+        json!({ "type": "result", "subtype": "success", "session_id": SID }),
+    ]);
+    let mut f = OpenOptions::new().append(true).open(log_path(&fx.cwd, &id)).unwrap();
+    std::io::Write::write_all(&mut f, app.as_bytes()).unwrap();
+    drop(f);
+
+    let side = fx.side(&id).await.unwrap();
+    assert!(side.conversation);
+    let (source, copy) = (fx.log(&id), fx.log(&side.id));
+    assert!(source.contains("app question"), "the sync kept the log");
+    assert!(copy.starts_with(&source));
+    let start = pending_of(&copy);
+    assert_eq!(start.session_id.as_deref(), Some(SID));
+    assert_eq!(start.resume_at.as_deref(), Some("app2"));
+}
+
+#[tokio::test]
+async fn a_side_chat_of_a_session_the_cli_continued_elsewhere_is_refused() {
+    let fx = Fx::new().await;
+    let id = fx.card(1).await;
+    fx.append(&format!("{}{}", meta("api-request-route"), continued_in(NEXT)));
+    let (runs, files) = (fx.run_count().await, fx.runs_dir());
+
+    assert_eq!(fx.side(&id).await.map(|s| s.id), Err(CONTINUED_ELSEWHERE.to_string()));
+    assert_eq!((fx.run_count().await, fx.runs_dir()), (runs, files));
+    assert_eq!(crate::runs::side_chat::get(&fx.db, &id).await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn a_side_chat_of_a_synced_codex_thread_is_synced_and_starts_a_new_thread() {
+    let fx = Fx::new().await;
+    let rollout = fx.root.join("rollout-thread-1.jsonl");
+    let meta = json!({ "type": "session_meta", "payload": { "cwd": fx.cwd, "id": "thread-1", "model": "gpt-x" } });
+    let user = json!({ "type": "event_msg", "payload": { "type": "user_message", "message": "Build me a thing" } });
+    let reply = json!({ "type": "event_msg", "payload": { "type": "agent_message", "message": "Sure" } });
+    fs::write(&rollout, format!("{meta}\n{user}\n{reply}\n")).unwrap();
+    let imported =
+        crate::commands::codex_sessions::upsert_codex_session_file(&fx.db, "p1", "p", &fx.cwd, Some(&fx.cwd), "thread-1", &rollout, true).await;
+    let Ok(SyncOutcome::Imported(id)) = imported else { panic!("not imported") };
+    // The CLI went on after the import.
+    let more = json!({ "type": "event_msg", "payload": { "type": "user_message", "message": "And one more" } });
+    let done = json!({ "type": "event_msg", "payload": { "type": "agent_message", "message": "Done" } });
+    let mut f = OpenOptions::new().append(true).open(&rollout).unwrap();
+    std::io::Write::write_all(&mut f, format!("{more}\n{done}\n").as_bytes()).unwrap();
+    drop(f);
+
+    let side = fx.side(&id).await.unwrap();
+    // As Fork of a synced Codex card: the history comes along, the thread does not.
+    assert!(!side.conversation);
+    let source = fx.log(&id);
+    assert!(source.contains("And one more"), "synced before the copy");
+    assert!(fx.log(&side.id).starts_with(&source));
+}

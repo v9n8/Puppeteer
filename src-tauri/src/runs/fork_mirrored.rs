@@ -14,6 +14,9 @@
 //!   first prompt the fork leaves out: a synced log holds no engine record to
 //!   find it in.
 //!
+//! A side chat of a synced card ([`side_fork_in`]) takes the same sync,
+//! `continued-in` refusal and transcript resume point.
+//!
 //! Nothing here writes the CLI's transcript; the sync is the only writer of the
 //! source log.
 
@@ -59,6 +62,16 @@ impl From<String> for ForkRefusal {
     }
 }
 
+impl ForkRefusal {
+    /// The refusal as a bare code, for callers that answer with one (side chats).
+    pub(crate) fn code(&self) -> &str {
+        match self {
+            Self::Code(c) => c.as_str(),
+            Self::ContinuedElsewhere(c) => c.code,
+        }
+    }
+}
+
 fn fork_point_unknown() -> ForkRefusal {
     ForkRefusal::Code("fork_point_unknown".to_string())
 }
@@ -75,6 +88,26 @@ struct Card {
     project_path: String,
 }
 
+impl Card {
+    /// A card synced from the CLI that the synced path handles (not in the Trash, Claude or Codex).
+    fn synced(&self) -> bool {
+        self.mirrored != 0 && self.deleted_at.is_none() && matches!(self.engine.as_str(), "claude" | "codex")
+    }
+}
+
+/// The card `run_id` with its project; None when there is no such run.
+async fn card(db: &Db, run_id: &str) -> Result<Option<Card>, String> {
+    sqlx::query_as(
+        "SELECT r.mirrored, r.engine, r.session_id, r.transcript_path, r.deleted_at, r.project_id,
+                p.name AS project_name, p.path AS project_path
+         FROM runs r JOIN projects p ON p.id = r.project_id WHERE r.id = ?",
+    )
+    .bind(run_id)
+    .fetch_optional(db)
+    .await
+    .map_err(|e| e.to_string())
+}
+
 /// fork_run's core: a synced source takes the synced path, any other `fork::fork` as today.
 pub(crate) async fn fork_any(db: &Db, registry: &RunRegistry, run_id: &str, at_offset: Option<u64>) -> Result<ForkOutcome, ForkRefusal> {
     fork_any_in(db, registry, run_id, at_offset, None).await
@@ -89,19 +122,8 @@ pub(crate) async fn fork_any_in(
     at_offset: Option<u64>,
     claude_dirs: Option<Vec<PathBuf>>,
 ) -> Result<ForkOutcome, ForkRefusal> {
-    let card: Option<Card> = sqlx::query_as(
-        "SELECT r.mirrored, r.engine, r.session_id, r.transcript_path, r.deleted_at, r.project_id,
-                p.name AS project_name, p.path AS project_path
-         FROM runs r JOIN projects p ON p.id = r.project_id WHERE r.id = ?",
-    )
-    .bind(run_id)
-    .fetch_optional(db)
-    .await
-    .map_err(|e| e.to_string())?;
-    match card {
-        Some(card) if card.mirrored != 0 && card.deleted_at.is_none() && matches!(card.engine.as_str(), "claude" | "codex") => {
-            fork_synced(db, registry, run_id, at_offset, card, claude_dirs).await
-        }
+    match card(db, run_id).await? {
+        Some(card) if card.synced() => fork_synced(db, registry, run_id, at_offset, card, claude_dirs).await,
         // Any other card, and the refusals of a synced one (Trash, engine), as before.
         _ => Ok(super::fork::fork(db, registry, run_id, at_offset).await?),
     }
@@ -140,6 +162,33 @@ async fn fork_synced(
         None => None,
     };
     Ok(fork_at(db, registry, run_id, at_offset, ForkMode::Mirrored).await?)
+}
+
+/// The copy behind a side chat of `run_id` ([`ForkMode::Side`]). A card synced
+/// from the CLI is synced first, as for Fork, and a Claude one the CLI continued
+/// in another session is refused ([`CONTINUED_ELSEWHERE`]); `fork_core` then
+/// carries its conversation from the transcript. `claude_dirs` as in [`fork_any_in`].
+/// Errors are bare codes, as every side chat refusal.
+pub(crate) async fn side_fork_in(
+    db: &Db,
+    registry: &RunRegistry,
+    run_id: &str,
+    claude_dirs: Option<Vec<PathBuf>>,
+) -> Result<ForkOutcome, String> {
+    if let Some(card) = card(db, run_id).await?.filter(Card::synced) {
+        if let Err(e) = sync(db, &card, claude_dirs).await {
+            // The side chat copies the log the card shows.
+            tracing::warn!(event = "side_chat_mirrored_sync_failed", run_id = %run_id, error = %e);
+        }
+        if card.engine == "claude" {
+            let refused = continued_elsewhere(db, run_id, &card.project_id).await.map_err(|r| r.code().to_string())?;
+            if let Some(refusal) = refused {
+                tracing::info!(event = "side_chat_refused_continued_elsewhere", run_id = %run_id);
+                return Err(refusal.code().to_string());
+            }
+        }
+    }
+    fork_at(db, registry, run_id, None, ForkMode::Side).await
 }
 
 /// The card's normal mirror sync, the one the transcript watcher runs.
