@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  hasPromptAfter, isAwayFromTop, loadedTurnAtOffset, promptsBefore, turnAtOffset, turnCounterLabel, turnIndexAt,
+  hasPromptAfter, isAwayFromTop, loadedTurnAtOffset, navList, promptsBefore, turnAtOffset, turnCounterLabel, turnIndexAt,
   windowFirstSeq,
 } from '../turnPosition.ts'
 
@@ -170,4 +170,57 @@ test('windowFirstSeq: a window from byte 0 starts at the first prompt', () => {
 test('windowFirstSeq: the prompt at the start byte is the first loaded one', () => {
   assert.equal(windowFirstSeq(SCANNED, 4, 6000), 6, 'the prompt at byte 6000 is not counted')
   assert.equal(windowFirstSeq(SCANNED, 3, 6001), 7, 'a window starting mid-turn begins with the next prompt')
+})
+
+// Loaded prompts as the live pane holds them (`entryIndex` + label, no offset).
+const loaded = (...labels) => labels.map((label, i) => ({ entryIndex: i * 3, label }))
+
+test('navList: without a start the scan is used when it has every loaded prompt', () => {
+  assert.equal(navList(SCANNED, loaded('p6', 'p7', 'p8', 'p9'), null), SCANNED)
+  assert.equal(navList(SCANNED, loaded(...SCANNED.map((t) => t.label)), null), SCANNED)
+})
+
+test('navList: without a start a shorter scan gives way to the loaded labels', () => {
+  assert.deepEqual(navList(SCANNED.slice(0, 3), loaded('a', 'b', 'c', 'd'), null), [
+    { label: 'a' }, { label: 'b' }, { label: 'c' }, { label: 'd' },
+  ])
+})
+
+test('navList: before the scan the loaded labels are listed', () => {
+  assert.deepEqual(navList([], loaded('a', 'b'), null), [{ label: 'a' }, { label: 'b' }])
+  assert.deepEqual(navList([], [], null), [])
+})
+
+test('navList: before the scan a live copy lists its loaded labels', () => {
+  assert.deepEqual(navList([], loaded('p7', 'p8'), 6000), [{ label: 'p7' }, { label: 'p8' }])
+})
+
+// The live copy holds the log from prompt 7 (byte 6000): p7–p9 scanned, p10 sent since.
+test('navList: a live copy appends the prompt sent since the scan', () => {
+  assert.deepEqual(navList(SCANNED, loaded('p7', 'p8', 'p9', 'p10'), 6000), [...SCANNED, { label: 'p10' }])
+})
+
+// A scan of 3; the copy holds the log from prompt 2 (byte 1000); 2 prompts sent since.
+test('navList: more prompts sent than the scan has before the copy still follow the scan', () => {
+  assert.deepEqual(navList(SCANNED.slice(0, 3), loaded('p2', 'p3', 'p4', 'p5'), 1000), [
+    ...SCANNED.slice(0, 3), { label: 'p4' }, { label: 'p5' },
+  ])
+})
+
+test('navList: a scan with more prompts than the copy loaded is kept as is', () => {
+  assert.equal(navList(SCANNED, loaded('p7', 'p8'), 6000), SCANNED, 'e.g. right after a rewind, before the rescan')
+  assert.equal(navList(SCANNED, loaded('p7', 'p8', 'p9'), 6000), SCANNED, 'nothing sent since the scan')
+})
+
+test('navList: a start past every scanned prompt appends every loaded prompt', () => {
+  assert.deepEqual(navList(SCANNED, loaded('p10'), 8500), [...SCANNED, { label: 'p10' }])
+})
+
+test('navList: paging older prompts into the copy keeps the list', () => {
+  assert.deepEqual(navList(SCANNED, loaded('p4', 'p5', 'p6', 'p7', 'p8', 'p9', 'p10'), 3000), [...SCANNED, { label: 'p10' }])
+})
+
+test('windowFirstSeq: the prompts sent since the scan do not move the window', () => {
+  assert.equal(windowFirstSeq(navList(SCANNED.slice(0, 3), loaded('p2', 'p3', 'p4', 'p5'), 1000), 4, 1000), 1, 'the scan or the loaded labels alone gave 0')
+  assert.equal(windowFirstSeq(navList(SCANNED, loaded('p7', 'p8', 'p9', 'p10'), 6000), 4, 6000), 6)
 })

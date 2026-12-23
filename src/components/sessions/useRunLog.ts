@@ -10,7 +10,7 @@ import { forkErrorKey } from '@/lib/runFork'
 import { usePageFind } from '@/composables/usePageFind'
 import type { RouteHit } from '@/lib/sessionSearch'
 import { useTurnNavigator, turnLabel } from '@/composables/useTurnNavigator'
-import { isAwayFromTop, promptsBefore, windowFirstSeq } from '@/lib/turnPosition'
+import { isAwayFromTop, navList, promptsBefore, windowFirstSeq } from '@/lib/turnPosition'
 import { useScrollMemory } from '@/composables/useScrollMemory'
 import { bookmarkKey, placeBookmarks, type RunBookmark } from '@/lib/bookmarks'
 import { pendingRunQuotes, quoteSetViews, type DraftQuote, type RunQuote } from '@/lib/quote'
@@ -514,14 +514,11 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
     { immediate: true },
   )
 
-  // The list that actually drives the navigator: the whole-session scan when it's
-  // at least as complete as what's loaded, otherwise the loaded turns (covers a
-  // live run that just produced a prompt the scan predates, and the pre-scan gap).
-  const navTurns = computed<{ label: string; offset?: number }[]>(() =>
-    sessionTurns.value.length >= promptTurns.value.length && sessionTurns.value.length > 0
-      ? sessionTurns.value
-      : promptTurns.value.map((t) => ({ label: t.label })),
-  )
+  // The list that drives the navigator: the whole-session scan, which lacks only
+  // the prompts sent since. In a live copy placed mid-log the scan's part from
+  // its start heads the loaded prompts, so the rest are those and follow it.
+  const liveStart = computed(() => (isViewingHistory.value ? null : livePaging.liveCursor.value || null))
+  const navTurns = computed(() => navList(sessionTurns.value, promptTurns.value, liveStart.value))
 
   // Session-prompt index of the loaded window's first turn. While more content
   // remains BELOW (a mid-file window, i.e. after a jump), that index is tracked
@@ -531,7 +528,7 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
   const loadedTurnOffset = computed(() =>
     historyHasMoreBelow.value
       ? firstLoadedSeq.value
-      : windowFirstSeq(navTurns.value, promptTurns.value.length, isViewingHistory.value ? null : livePaging.liveCursor.value || null),
+      : windowFirstSeq(navTurns.value, promptTurns.value.length, liveStart.value),
   )
 
   // Remember where the reader was in each session (anchored on these same prompt
@@ -657,8 +654,7 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
   // landing — used for an explicit pick from the list; prev/next step instantly so
   // rapid presses stay snappy.
   async function jumpToSessionTurn(seq: number, smooth = false) {
-    // Already in the loaded window → just scroll, no reload. Before the bound: a
-    // live prompt sent since the scan is loaded but not listed yet.
+    // Already in the loaded window → just scroll, no reload.
     const localIfLoaded = seq - loadedTurnOffset.value
     if (localIfLoaded >= 0 && localIfLoaded < promptTurns.value.length) {
       goToTurn(promptTurns.value[localIfLoaded].entryIndex, smooth)
