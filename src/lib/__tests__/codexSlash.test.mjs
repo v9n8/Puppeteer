@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { register } from 'node:module'
 import { draftCodexSlashMeta, metaSlashRows, parseSlashMeta, isSlashListEvent, slashCommandsFromEvent } from '../codexSlash.ts'
+import { visibleSlashCommands } from '../cliSlashHidden.ts'
 
 // streamEvents.ts imports siblings without an extension (Vite style).
 register(
@@ -97,8 +98,24 @@ test('the Controller list of a Codex run is the desktop list, with descriptions'
   assert.deepEqual(list.map((c) => c.name).sort(), metaSlashRows(meta, '').map((r) => r.name).sort())
   assert.deepEqual(list.map((c) => c.name), codexInit.slash_commands)
   assert.equal(list.find((c) => c.name === 'fix').description, 'Fix a bug')
-  // A Claude init (no sources): the Controller keeps the Host's baseline list.
-  assert.equal(slashCommandsFromEvent({ type: 'system', subtype: 'init', slash_commands: ['compact'] }), undefined)
+  // A Claude init (no sources): its own names, so the Controller drops the Host's baseline list.
+  assert.deepEqual(slashCommandsFromEvent({ type: 'system', subtype: 'init', slash_commands: ['compact'] }), [{ name: 'compact', description: null }])
   assert.equal(slashCommandsFromEvent({ type: 'system', subtype: 'init' }), undefined)
   assert.equal(slashCommandsFromEvent({ type: 'assistant' }), undefined)
+})
+
+test('the Controller list of a Claude run is its init names: order kept, repeats, blanks and non-strings dropped', () => {
+  const init = { type: 'system', subtype: 'init', slash_commands: ['compact', 'g-dev', 'compact', '', 7] }
+  assert.deepEqual(slashCommandsFromEvent(init), [{ name: 'compact', description: null }, { name: 'g-dev', description: null }])
+  // A later list refresh without sources is read the same way.
+  assert.deepEqual(slashCommandsFromEvent({ type: 'system', subtype: 'slash_commands', slash_commands: ['usage', 'g-dev'] }),
+    [{ name: 'usage', description: null }, { name: 'g-dev', description: null }])
+  // A list that is not an array is no list: the run keeps the one it had.
+  assert.equal(slashCommandsFromEvent({ type: 'system', subtype: 'init', slash_commands: 'compact' }), undefined)
+})
+
+test('the Controller palette hides the terminal-only Claude commands of a real init list', () => {
+  const init = { type: 'system', subtype: 'init', slash_commands: ['compact', 'color', 'model', 'config', '__remote-workflow', 'effort', 'g-dev', 'mcp'] }
+  const names = visibleSlashCommands(slashCommandsFromEvent(init).map((c) => c.name), 'claude', new Set())
+  assert.deepEqual(names, ['compact', 'model', 'effort', 'g-dev'])
 })

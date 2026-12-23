@@ -1,7 +1,7 @@
 // The Codex `/` list with its sources: the sidecar sends `slash_command_meta`
 // next to `slash_commands` on system.init, and again as `system/slash_commands`
 // when the list changes (a slow list, a refresh). Turned into palette rows
-// here; the Controller reads the same events for its list.
+// here; the Controller reads the same events for its list (a Claude run's too).
 import { matchSlashCommands } from './slashPalette.ts'
 import type { DiskItem } from './libraryDisk.ts'
 import type { SlashBadge, SlashRow } from './slashScopes.ts'
@@ -66,10 +66,17 @@ export function draftCodexSlashMeta(items: readonly DiskItem[]): SlashMeta[] {
 }
 
 /**
- * The Controller's list for a Codex run, from an event that carries one with its
- * sources; undefined otherwise, so a Claude run keeps the Host's baseline list.
+ * The Controller's list for a run, from an event that carries one. Codex: the
+ * entries with their sources, as sent. Claude (names only): the init's names,
+ * deduped in order, so the run shows the CLI's real commands and skills instead
+ * of the Host's baseline. Undefined when the event has no list: the run keeps
+ * the list it had, else the Host's baseline (before the first init).
  */
 export function slashCommandsFromEvent(p: Record<string, unknown> | null | undefined): { name: string; description: string | null }[] | undefined {
   if (!isSlashListEvent(p)) return undefined
-  return parseSlashMeta(p)?.map((m) => ({ name: m.name, description: m.description ?? null }))
+  const meta = parseSlashMeta(p)
+  if (meta) return meta.map((m) => ({ name: m.name, description: m.description ?? null }))
+  if (!Array.isArray(p.slash_commands)) return undefined
+  const names = (p.slash_commands as unknown[]).filter((n): n is string => typeof n === 'string' && n !== '')
+  return [...new Set(names)].map((name) => ({ name, description: null }))
 }
