@@ -1,4 +1,5 @@
 use super::*;
+use serde_json::json;
 use sqlx::SqlitePool;
 
 async fn db() -> SqlitePool {
@@ -179,14 +180,14 @@ fn a_record_is_found_again_in_the_merged_log() {
     let old = "copy\nB prompt\nB answer\n";
     let new = "A prompt\nA answer\ncopy\nB prompt\nB answer\nC prompt\n";
     // B's log sits in the middle of the merged one (a chain of three): matched by line.
-    assert_eq!(reanchored(old, new, 5), new.find("B prompt").unwrap() as u64);
+    assert_eq!(reanchored(old, new, 5), (new.find("B prompt").unwrap() as u64, true));
     // The same line twice: the one nearest the shifted place.
     let new = "B prompt\nA answer\ncopy\nB prompt\nB answer\n";
-    assert_eq!(reanchored(old, new, 5), new.rfind("B prompt").unwrap() as u64);
-    // Not a line start, or a line the new log lacks: the shifted place.
+    assert_eq!(reanchored(old, new, 5), (new.rfind("B prompt").unwrap() as u64, true));
+    // Not a line start, or a line the new log lacks: the shifted place, not found.
     let long = format!("{}\n", "x".repeat(39));
-    assert_eq!(reanchored(old, &long, 6), 6 + 40 - 23);
-    assert_eq!(reanchored(old, "something else entirely\n", 5), 5 + 24 - 23);
+    assert_eq!(reanchored(old, &long, 6), (6 + 40 - 23, false));
+    assert_eq!(reanchored(old, "something else entirely\n", 5), (5 + 24 - 23, false));
     assert_eq!(offset_shift(10, 4), -6);
 }
 
@@ -236,6 +237,24 @@ async fn without_card_b_log_bookmarks_keep_their_offsets() {
     assert_eq!(one::<i64>(&db, "SELECT log_offset FROM run_bookmarks WHERE id = 'bb'").await, 40);
 }
 
+/// A clash on a place no record match gave (here: B's log unreadable) is not the same
+/// turn bookmarked twice: B's bookmark stays, past the kept run's offsets.
+#[tokio::test]
+async fn a_clash_without_a_record_match_keeps_both_bookmarks() {
+    let db = db().await;
+    run(
+        &db,
+        "INSERT INTO run_bookmarks (id, run_id, log_offset, side, label, created_at) VALUES \
+         ('ba', 'ra', 40, 'question', 'A turn', 'c'), ('bb', 'rb', 40, 'question', 'B turn', 'c')",
+    )
+    .await;
+    let report = merge(&db).await;
+    assert_eq!(session_merge_reanchor(&db, &report, None, "").await, (0, 0));
+    let bookmarks: Vec<(String, i64)> =
+        sqlx::query_as("SELECT id, log_offset FROM run_bookmarks WHERE run_id = 'ra' ORDER BY id").fetch_all(&db).await.unwrap();
+    assert_eq!(bookmarks, vec![("ba".into(), 40), ("bb".into(), 81)]);
+}
+
 async fn session_merge_reanchor(db: &SqlitePool, report: &MergeReport, old: Option<&str>, new: &str) -> (u64, u64) {
     reanchor(db, report, old, new).await
 }
@@ -248,4 +267,49 @@ fn card_b_log_is_folded_after_the_kept_one_without_its_copies() {
     assert_eq!(folded(kept, "B1\nA1\n"), "A1\nA2\nB1\nA1\n");
     assert_eq!(folded("", "B1\n"), "B1\n");
     assert_eq!(folded("A1", "B1"), "A1\nB1");
+}
+
+fn prompt(text: &str, extra: serde_json::Value) -> String {
+    let mut v = serde_json::json!({"type": "user", "message": {"role": "user", "content": text}, "at": 2});
+    v.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+    format!("{v}\n")
+}
+
+fn answer(text: &str) -> String {
+    format!("{}\n", serde_json::json!({"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": text}]}}))
+}
+
+/// A's copy of a prompt sent from the app holds its quote set and the app's time, B's
+/// copy the transcript's: B's copies still go, matched by their prompts.
+#[test]
+fn copies_of_app_sent_prompts_are_found_by_their_text() {
+    let mark = "{\"type\":\"_puppeteer_turn_end\",\"at\":9,\"duration_ms\":4200}\n";
+    let kept = [prompt("one", json!({})), answer("r1"), prompt("two", json!({"quote_set": "qa", "at": 1})), answer("r2"), mark.into()].concat();
+    let own = [prompt("three", json!({})), answer("r3")].concat();
+    let dropped = [prompt("two", json!({})), answer("r2"), own.clone()].concat();
+    assert_eq!(folded(&kept, &dropped), format!("{kept}{own}"));
+    // B's own first prompt says what an earlier prompt of A said, at another time: not a copy.
+    let dropped = [prompt("one", json!({"at": 5})), answer("r1b")].concat();
+    assert_eq!(folded(&kept, &dropped), format!("{kept}{dropped}"));
+    // Only copies: nothing of B is added.
+    let dropped = [prompt("two", json!({})), answer("r2")].concat();
+    assert_eq!(folded(&kept, &dropped), kept);
+}
+
+/// A merged card's folder stays, marked as the kept run's, and so does one already
+/// handed over to it; other folders are left alone.
+#[test]
+fn a_merged_card_folders_are_handed_over() {
+    let parent = std::env::temp_dir().join(format!("puppeteer-merge-{}", uuid::Uuid::new_v4()));
+    for dir in ["rb/mcp-results", "rc", "rx"] {
+        std::fs::create_dir_all(parent.join(dir)).unwrap();
+    }
+    std::fs::write(parent.join("rb/mcp-results/r.txt"), "x").unwrap();
+    std::fs::write(parent.join("rc/.merged-into"), "rb").unwrap();
+    std::fs::write(parent.join("rb.log"), "log").unwrap();
+    hand_over(&parent, "rb", "ra");
+    assert!(parent.join("rb/mcp-results/r.txt").is_file());
+    let owners: Vec<_> = ["rb", "rc", "rx"].iter().map(|d| merged_owner(&parent.join(d))).collect();
+    assert_eq!(owners, [Some("ra".to_string()), Some("ra".to_string()), None]);
+    std::fs::remove_dir_all(&parent).unwrap();
 }

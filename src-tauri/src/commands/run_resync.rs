@@ -41,6 +41,9 @@ pub(crate) struct Stores {
 
 /// Rebuild `run_id`'s log from its transcript (see the module docs).
 pub(crate) async fn resync(db: &Db, registry: &RunRegistry, run_id: &str, stores: &Stores) -> Result<ResyncOutcome, String> {
+    // Not while a merge removes this card (RT-58): it would write a log and a usage row
+    // for a run that is gone. Taken before the row is read, held until the rebuild ends.
+    let walks = crate::commands::session_continuation::sync_guard().await;
     let row = sqlx::query(
         "SELECT r.status, r.session_id, r.engine, r.transcript_path, r.transcript_synced_size, r.project_id, p.name AS project_name, \
                 p.path AS project_path, r.session_cwd \
@@ -106,6 +109,7 @@ pub(crate) async fn resync(db: &Db, registry: &RunRegistry, run_id: &str, stores
         true,
     )
     .await?;
+    drop(walks);
     match outcome {
         SyncOutcome::Updated(id) if id == run_id => {
             // The rebuilt log has no context reading: the rollout's last one goes back in.
@@ -251,6 +255,22 @@ mod tests {
         let out = resync(&f.db, &registry, "r1", &f.stores()).await.unwrap();
         assert!(!out.unchanged);
         assert!(fs::read_to_string(&f.log).unwrap().contains("ok one"));
+    }
+
+    /// A merge in progress may be removing this card: the Re-sync waits until it ends.
+    #[tokio::test]
+    async fn a_resync_waits_for_a_merge_in_progress() {
+        let f = fixture().await;
+        let tracked = f.account.join("s1.jsonl");
+        fs::write(&tracked, exchange(&f.cwd, "turn one", "ok one")).unwrap();
+        f.add_run("claude", &tracked, None).await;
+        let registry = crate::runs::new_registry();
+        let merge = crate::commands::session_continuation::hold_walks().await;
+        let wait = std::time::Duration::from_millis(300);
+        assert!(tokio::time::timeout(wait, resync(&f.db, &registry, "r1", &f.stores())).await.is_err());
+        assert_eq!(fs::read_to_string(&f.log).unwrap(), APP_LOG);
+        drop(merge);
+        assert!(!resync(&f.db, &registry, "r1", &f.stores()).await.unwrap().unchanged);
     }
 
     #[tokio::test]

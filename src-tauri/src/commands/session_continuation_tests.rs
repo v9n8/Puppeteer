@@ -504,3 +504,51 @@ async fn card_b_log_is_carried_even_when_the_rebuild_comes_later() {
     let line = log.lines().find(|l| l.contains("prompt 2") && l.contains("\"user\"")).unwrap();
     assert!(line.contains("\"quote_set\":\"qb\""), "{line}");
 }
+
+/// Card A's last turn was sent from the app with a quote, and B's file starts with its
+/// copy. After the merge that turn keeps its quote card and its duration, once; card B's
+/// run folder stays, handed over, and its images are reachable from the merged log.
+#[tokio::test]
+async fn a_quoted_turn_copied_into_card_b_keeps_its_card_and_duration() {
+    let env = Env::new().await;
+    let a = session(&env.cwd, 1, None);
+    let b = session(&env.cwd, 2, Some(&a));
+    env.write(&a.id, &a.open);
+    env.insert_run("r1", "p1", &a.id).await;
+    assert!(updated(env.sync(&a.id).await, "r1"));
+    // The app's line of the prompt: its quote set and the app's time; then its duration.
+    let mut carried: String = env
+        .log("r1")
+        .lines()
+        .map(|l| {
+            let mut v: Value = serde_json::from_str(l).unwrap();
+            if v["type"] == "user" && v["message"]["content"] == "prompt 1" {
+                v["quote_set"] = json!("qa");
+                v["at"] = json!(1_000);
+            }
+            format!("{v}\n")
+        })
+        .collect();
+    carried.push_str(&format!("{}\n", crate::runs::turn_marks::turn_end(5_200, Some(4_200))));
+    fs::write(env.log_path("r1"), &carried).unwrap();
+    env.write(&b.id, &b.open);
+    let SyncOutcome::Imported(rb) = env.sync(&b.id).await else { panic!("B is a card of its own") };
+    let root = crate::data_root::get();
+    let b_dir = root.run_dir(&env.cwd, &rb);
+    for file in ["mcp-results/r.txt", "images/0123456789abcdef.png"] {
+        fs::create_dir_all(b_dir.join(file).parent().unwrap()).unwrap();
+        fs::write(b_dir.join(file), "x").unwrap();
+    }
+
+    env.write(&a.id, &closed(&a, &b));
+    assert!(updated(env.sync(&a.id).await, "r1"));
+    assert_eq!(env.runs().await, vec![("r1".to_string(), Some(b.id.clone()))]);
+    let log = env.log("r1");
+    once_in_order(&log, &["prompt 1", "answer 1", "prompt 2", "answer 2"]);
+    let line = log.lines().find(|l| l.contains("prompt 1")).unwrap();
+    assert!(line.contains("\"quote_set\":\"qa\""), "{line}");
+    assert_eq!(log.matches("\"duration_ms\":4200").count(), 1, "{log}");
+    assert!(b_dir.join("mcp-results/r.txt").is_file());
+    assert_eq!(session_merge::merged_owner(&b_dir).as_deref(), Some("r1"));
+    assert!(root.run_dir(&env.cwd, "r1").join("images/0123456789abcdef.png").is_file());
+}

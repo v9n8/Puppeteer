@@ -40,6 +40,18 @@ const MAX_STEPS: usize = 16;
 /// sync is still writing its log and usage rows (they would outlive the card).
 static WALKS: LazyLock<tokio::sync::RwLock<()>> = LazyLock::new(|| tokio::sync::RwLock::new(()));
 
+/// The read side of [`WALKS`], for a sync that calls `upsert_session_run_core` itself
+/// (a Re-sync, `run_resync`) instead of going through [`follow`].
+pub(crate) async fn sync_guard() -> tokio::sync::RwLockReadGuard<'static, ()> {
+    WALKS.read().await
+}
+
+/// A merge in progress, for a test of a sync that must wait for it.
+#[cfg(test)]
+pub(crate) async fn hold_walks() -> tokio::sync::RwLockWriteGuard<'static, ()> {
+    WALKS.write().await
+}
+
 /// Answers read from a file, by (file, kind) with the file's length: transcripts only
 /// grow, so a file of the same length is not read again (a reconcile asks for every run).
 static SEEN: LazyLock<Mutex<HashMap<(PathBuf, Read), (u64, Option<String>)>>> = LazyLock::new(Default::default);
@@ -94,7 +106,7 @@ pub(crate) async fn follow(
     Ok(match follow_in(&s, session_id, changed).await? {
         Some(done) => Followed { done: Some(done), _walks: None },
         // Taken after any walk of this sync ended: a walk holds the write side.
-        None => Followed { done: None, _walks: Some(WALKS.read().await) },
+        None => Followed { done: None, _walks: Some(sync_guard().await) },
     })
 }
 
@@ -473,7 +485,7 @@ async fn holder_of(s: &Scope<'_>, run_id: &str, next: &str) -> Result<Option<Opt
 
 /// After the moves: fold each merged card's log into the run's, sync the run from its new
 /// head (the whole chain, usage re-tallied once, both logs' app-only lines carried), then
-/// put the moved bookmarks on their records and remove the merged cards' files.
+/// put the moved bookmarks on their records and hand the merged cards' files over.
 async fn finish(s: &Scope<'_>, run_id: &str, merged: Vec<Merged>) {
     let root = crate::data_root::get();
     let log_path = root.run_log(s.project_path, run_id);
@@ -495,8 +507,7 @@ async fn finish(s: &Scope<'_>, run_id: &str, merged: Vec<Merged>) {
         Ok(_) => Err("the run has no session file".to_string()),
         Err(e) => Err(e.to_string()),
     };
-    let rebuilt = matches!(synced, Ok(SyncOutcome::Updated(_)));
-    if !rebuilt {
+    if !matches!(synced, Ok(SyncOutcome::Updated(_))) {
         // Its synced size is 0, so the next sync rebuilds it, carrying from the folded log.
         tracing::warn!(event = "session_continuation_sync_pending", run_id, outcome = ?synced.as_ref().err());
     }
@@ -509,10 +520,15 @@ async fn finish(s: &Scope<'_>, run_id: &str, merged: Vec<Merged>) {
             _ => (None, ""),
         };
         let (reanchored, duplicates) = session_merge::reanchor(s.db, &m.report, old_log, new_log).await;
-        match old {
-            // The run's log holds B's now; B's images stay until a rebuild no longer needs them.
-            Some(_) => session_merge::forget_files(s.project_path, &m.dropped_run, rebuilt),
-            None => tracing::warn!(event = "session_merge_log_kept", kept_run = run_id, dropped_run = %m.dropped_run),
+        // B's log goes once the run's holds it; its folders are handed over either way.
+        let carried = old.is_some();
+        if !carried {
+            tracing::warn!(event = "session_merge_log_kept", kept_run = run_id, dropped_run = %m.dropped_run);
+        }
+        let (path, dropped, keep) = (s.project_path.to_owned(), m.dropped_run.clone(), run_id.to_owned());
+        let forget = move || session_merge::forget_files(&path, &dropped, &keep, carried);
+        if let Err(error) = tokio::task::spawn_blocking(forget).await {
+            tracing::warn!(event = "session_merge_forget_failed", dropped_run = %m.dropped_run, %error);
         }
         tracing::info!(
             event = "session_cards_merged",
@@ -529,9 +545,10 @@ async fn finish(s: &Scope<'_>, run_id: &str, merged: Vec<Merged>) {
     }
 }
 
-/// Fold card B's log (`old`) into the kept run's (`log`, [`session_merge::folded`]).
-/// `Some(B's log, None when it has none)` once done; None when a log could not be read or
-/// written: B's log then stays where it is, the kept run's untouched.
+/// Fold card B's log (`old`) into the kept run's (`log`, [`session_merge::folded`]), with
+/// B's images: a log line names its image by a path in its own run's folder
+/// (`image_assets`). `Some(B's log, None when it has none)` once done; None when a log
+/// could not be read or written: B's log then stays where it is, the kept run's untouched.
 async fn fold(log: &Path, old: &Path, run_id: &str) -> Option<Option<String>> {
     let read = |path: &Path| {
         let path = path.to_path_buf();
@@ -544,10 +561,19 @@ async fn fold(log: &Path, old: &Path, run_id: &str) -> Option<Option<String>> {
         }
     };
     let done = async {
-        let Some(old) = read(old).await? else { return Ok(None) };
+        let Some(text) = read(old).await? else { return Ok(None) };
         let kept = read(log).await?.unwrap_or_default();
-        super::log_carry::write_atomic(log, &session_merge::folded(&kept, &old)).await?;
-        Ok::<_, std::io::Error>(Some(old))
+        // Logs run to megabytes: scanned off the async runtime (RT-29).
+        let (from, to) = (old.to_path_buf(), log.to_path_buf());
+        let (text, merged) = tokio::task::spawn_blocking(move || {
+            crate::runs::image_assets::share_with_fork(&from, &to);
+            let merged = session_merge::folded(&kept, &text);
+            (text, merged)
+        })
+        .await
+        .map_err(std::io::Error::other)?;
+        super::log_carry::write_atomic(log, &merged).await?;
+        Ok::<_, std::io::Error>(Some(text))
     };
     match done.await {
         Ok(old) => Some(old),

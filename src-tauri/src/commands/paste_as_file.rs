@@ -6,6 +6,8 @@
 //! The file goes to `<app data>/pastes/<run id>/paste-<time>.txt`: outside the project, so the
 //! repository stays clean, and under HOME, so the file viewer opens it. The folder of a session
 //! goes when the session is deleted for good ([`remove_for_run`], called by the run purge).
+//! A card merged into the one it continues keeps its folder, marked as the kept run's
+//! (`session_merge::hand_over`): its transcript names the files by path.
 //!
 //! A message queued while a turn runs keeps its pasted images in the same folder
 //! (`save_pasted_image`, `image-<uuid>.<ext>`), so the queue in `localStorage` holds a path
@@ -47,7 +49,8 @@ pub fn set_root(dir: PathBuf) {
     let _ = ROOT.set(dir);
 }
 
-fn root() -> Option<PathBuf> {
+/// `<app data>/pastes`, once set.
+pub(crate) fn root() -> Option<PathBuf> {
     ROOT.get().cloned()
 }
 

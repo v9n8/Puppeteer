@@ -1,7 +1,7 @@
 //! Pastes saved as files: `<app data>/pastes/<run_id>/` (`commands::paste_as_file`).
 //! A run's folder goes with the run when it is purged; this only takes a folder
-//! whose run no longer exists. The age guard matters too: a paste is saved
-//! before its run row exists.
+//! whose run no longer exists (a merged card's folder: whose kept run no longer
+//! exists). The age guard matters too: a paste is saved before its run row exists.
 
 use super::breakdown::Window;
 use super::{fs_safe, Category, Ctx, Item, CAT_PASTES};
@@ -33,10 +33,10 @@ fn plan_in(root: &Path, runs: &HashSet<String>, window: &Window, fresh: Option<S
         if !entry.file_type().is_ok_and(|t| t.is_dir()) {
             continue;
         }
-        if entry.file_name().to_str().is_none_or(|run_id| runs.contains(run_id)) {
+        let path = entry.path();
+        if entry.file_name().to_str().is_none_or(|run_id| runs.contains(run_id)) || owned(&path, runs) {
             continue;
         }
-        let path = entry.path();
         let Some(changed) = fs_safe::newest_mtime(&path).filter(|t| window.contains_time(*t)) else { continue };
         let size = fs_safe::size_of(&path);
         if fresh.is_some_and(|fresh| changed >= fresh) {
@@ -47,6 +47,11 @@ fn plan_in(root: &Path, runs: &HashSet<String>, window: &Window, fresh: Option<S
         category.items.push(Item::path(root, path, size));
     }
     category
+}
+
+/// A merged card's folder, handed over to a run that still exists.
+pub(super) fn owned(dir: &Path, runs: &HashSet<String>) -> bool {
+    crate::commands::session_merge::merged_owner(dir).is_some_and(|id| runs.contains(&id))
 }
 
 #[cfg(test)]
@@ -106,6 +111,23 @@ mod tests {
         write(&root.join("orphan/new.txt"));
         backdate(&root.join("orphan"), days_ago(90));
         assert!(plan_in(&root, &HashSet::new(), &before(30), None).items.is_empty());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// A merged card's pastes stay while the run it was merged into lives.
+    #[test]
+    fn a_merged_card_folder_goes_only_with_its_kept_run() {
+        let root = temp_dir("pastes-merged");
+        let file = root.join("merged/paste-1.txt");
+        write(&file);
+        crate::commands::session_merge::hand_over(&root, "merged", "kept");
+        backdate(&file, days_ago(90));
+        backdate(&root.join("merged/.merged-into"), days_ago(90));
+        backdate(&root.join("merged"), days_ago(90));
+        let live: HashSet<String> = ["kept".to_string()].into();
+        assert!(plan_in(&root, &live, &before(30), None).items.is_empty());
+        let picked: Vec<_> = plan_in(&root, &HashSet::new(), &before(30), None).items.iter().map(picked_path).collect();
+        assert_eq!(picked, [root.join("merged")]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

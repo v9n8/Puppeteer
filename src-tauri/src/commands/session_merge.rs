@@ -192,13 +192,14 @@ pub(crate) fn offset_shift(old_len: u64, new_len: u64) -> i64 {
     new_len as i64 - old_len as i64
 }
 
-/// The offset in `new_log` of the record that started at `offset` in `old_log`: the same
-/// whole line nearest to where [`offset_shift`] puts it (in a chain of three, B's log is
-/// the middle of the merged one, not its end), else that shifted place. The viewer still
-/// matches a bookmark by its label near the offset (`src/lib/bookmarks.ts`).
-pub(crate) fn reanchored(old_log: &str, new_log: &str, offset: u64) -> u64 {
+/// The offset in `new_log` of the record that started at `offset` in `old_log`, and
+/// whether the same whole line was found there: the one nearest to where
+/// [`offset_shift`] puts it (in a chain of three, B's log is the middle of the merged
+/// one, not its end), else that shifted place. The viewer still matches a bookmark by
+/// its label near the offset (`src/lib/bookmarks.ts`).
+pub(crate) fn reanchored(old_log: &str, new_log: &str, offset: u64) -> (u64, bool) {
     let guess = (offset as i64 + offset_shift(old_log.len() as u64, new_log.len() as u64)).max(0) as u64;
-    let Some(line) = line_at(old_log, offset) else { return guess };
+    let Some(line) = line_at(old_log, offset) else { return (guess, false) };
     let bytes = new_log.as_bytes();
     new_log
         .match_indices(line)
@@ -206,7 +207,7 @@ pub(crate) fn reanchored(old_log: &str, new_log: &str, offset: u64) -> u64 {
         .filter(|&at| at == 0 || bytes[at - 1] == b'\n')
         .filter(|&at| bytes.get(at + line.len()).is_none_or(|b| *b == b'\n'))
         .min_by_key(|&at| (at as i64 - guess as i64).unsigned_abs())
-        .map_or(guess, |at| at as u64)
+        .map_or((guess, false), |at| (at as u64, true))
 }
 
 /// The whole line starting at byte `offset`, when a non-empty one starts there.
@@ -220,16 +221,22 @@ fn line_at(text: &str, offset: u64) -> Option<&str> {
 
 /// Put the moved bookmarks and prompt quotes on their records in the kept run's log
 /// (`new_log`), from where they were in card B's (`old_log`; None when B had no readable
-/// log: a bookmark then gets its old offset back). A bookmark whose place already holds
-/// one of the kept run's (the same turn bookmarked on both cards) goes. Returns
-/// (rows re-anchored, bookmarks dropped).
+/// log: a bookmark then gets its old offset back). A bookmark whose record, found again,
+/// already holds one of the kept run's (the same turn bookmarked on both cards) goes; one
+/// that clashes on a place not found by its record keeps its place past the kept run's
+/// offsets (the viewer finds it by its label). Returns (rows re-anchored, bookmarks dropped).
 pub(crate) async fn reanchor(db: &sqlx::SqlitePool, report: &MergeReport, old_log: Option<&str>, new_log: &str) -> (u64, u64) {
     let (mut moved, mut dropped) = (0, 0);
-    let place = |offset: i64| old_log.map_or(offset, |old| reanchored(old, new_log, offset.max(0) as u64) as i64);
+    let place = |offset: i64| old_log.map_or((offset, false), |old| {
+        let (at, found) = reanchored(old, new_log, offset.max(0) as u64);
+        (at as i64, found)
+    });
     for (id, offset) in &report.bookmarks {
-        let set = sqlx::query("UPDATE OR IGNORE run_bookmarks SET log_offset = ? WHERE id = ?").bind(place(*offset)).bind(id);
+        let (to, found) = place(*offset);
+        let set = sqlx::query("UPDATE OR IGNORE run_bookmarks SET log_offset = ? WHERE id = ?").bind(to).bind(id);
         match set.execute(db).await {
             Ok(r) if r.rows_affected() > 0 => moved += 1,
+            Ok(_) if !found => tracing::info!(event = "session_merge_bookmark_kept_apart", id = %id),
             Ok(_) => match sqlx::query("DELETE FROM run_bookmarks WHERE id = ?").bind(id).execute(db).await {
                 Ok(r) => {
                     dropped += r.rows_affected();
@@ -252,7 +259,7 @@ pub(crate) async fn reanchor(db: &sqlx::SqlitePool, report: &MergeReport, old_lo
                 continue;
             }
         };
-        let to = place(offset);
+        let (to, _) = place(offset);
         if to == offset {
             continue;
         }
@@ -264,40 +271,111 @@ pub(crate) async fn reanchor(db: &sqlx::SqlitePool, report: &MergeReport, old_lo
     (moved, dropped)
 }
 
-/// Remove card B's own files once its log was carried: its log, saved pastes, the
-/// skipped-MCP memory and, with `with_dir`, its run folder (images its log pointed at;
-/// kept while the kept run's log is not yet rebuilt from the transcripts). As deleting a
-/// run does (`trash_ops`). Its transcripts stay: they are the kept run's chain.
-pub(crate) fn forget_files(project_path: &str, drop: &str, with_dir: bool) {
+/// File left in a merged card's pastes folder and run folder, naming the run its
+/// conversation now lives in. Their files stay where they are: B's transcript, now part of
+/// the kept run's chain, names them by path (a paste the CLI read, a large MCP result it
+/// was pointed at). Storage cleanup counts such a folder as that run's ([`merged_owner`]);
+/// once that run is gone too, the folder is an orphan the cleanup takes.
+const MERGED_INTO: &str = ".merged-into";
+
+/// Hand card B's pastes folder and run folder over to the kept run `keep`
+/// ([`MERGED_INTO`]) and, once its log was carried (`log_carried`), remove that log. Its
+/// transcripts stay: they are the kept run's chain.
+pub(crate) fn forget_files(project_path: &str, drop: &str, keep: &str, log_carried: bool) {
     let root = crate::data_root::get();
-    let _ = std::fs::remove_file(root.run_log(project_path, drop));
-    if with_dir {
-        let _ = std::fs::remove_dir_all(root.run_dir(project_path, drop));
+    if log_carried {
+        let _ = std::fs::remove_file(root.run_log(project_path, drop));
     }
-    crate::commands::paste_as_file::remove_for_run(drop);
+    hand_over(&root.runs_dir(project_path), drop, keep);
+    if let Some(pastes) = crate::commands::paste_as_file::root() {
+        hand_over(&pastes, drop, keep);
+    }
     crate::runs::mcp_blocked::forget_skipped(drop);
 }
 
-/// The kept run's log with card B's appended, before the sync rebuilds it: B's leading
-/// lines that A's log already has (the copies of A's last records) are left out, so each
-/// prompt appears once and RT-53's carry (`app_carry`), matching prompts by their text,
-/// brings both cards' quote cards and durations into the rebuilt log. Until a rebuild
-/// succeeds, it is also the log the card shows.
-pub(crate) fn folded(kept: &str, dropped: &str) -> String {
-    let have: HashSet<&str> = kept.lines().collect();
-    let mut out = String::with_capacity(kept.len() + dropped.len());
-    out.push_str(kept);
-    if !out.is_empty() && !out.ends_with('\n') {
-        out.push('\n');
-    }
-    let mut lines = dropped.lines().skip_while(|l| have.contains(l)).peekable();
-    while let Some(line) = lines.next() {
-        out.push_str(line);
-        if lines.peek().is_some() || dropped.ends_with('\n') {
-            out.push('\n');
+/// Mark folder `drop` in `parent`, and every folder there already handed over to `drop`
+/// (a card merged into B before B was), as run `keep`'s.
+pub(crate) fn hand_over(parent: &std::path::Path, drop: &str, keep: &str) {
+    let Ok(entries) = std::fs::read_dir(parent) else { return };
+    for entry in entries.flatten() {
+        if !entry.file_type().is_ok_and(|t| t.is_dir()) {
+            continue;
+        }
+        let dir = entry.path();
+        if entry.file_name().to_str() != Some(drop) && merged_owner(&dir).as_deref() != Some(drop) {
+            continue;
+        }
+        if let Err(error) = std::fs::write(dir.join(MERGED_INTO), keep) {
+            tracing::warn!(event = "session_merge_hand_over_failed", path = %dir.display(), %error);
         }
     }
+}
+
+/// The run a merged card's folder was handed over to, if it was.
+pub(crate) fn merged_owner(dir: &std::path::Path) -> Option<String> {
+    let id = std::fs::read_to_string(dir.join(MERGED_INTO)).ok()?;
+    let id = id.trim();
+    let ok = !id.is_empty() && id.len() <= 100 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+    ok.then(|| id.to_owned())
+}
+
+/// The kept run's log with card B's appended, before the sync rebuilds it, without B's
+/// leading copies of A's last records ([`copies_end`]), so each prompt appears once and
+/// RT-53's carry (`app_carry`), matching prompts by their text, brings both cards' quote
+/// cards and durations into the rebuilt log. Until a rebuild succeeds, it is also the log
+/// the card shows.
+pub(crate) fn folded(kept: &str, dropped: &str) -> String {
+    let own = &dropped[copies_end(kept, dropped)..];
+    let mut out = String::with_capacity(kept.len() + own.len() + 1);
+    out.push_str(kept);
+    if !out.is_empty() && !out.ends_with('\n') && !own.is_empty() {
+        out.push('\n');
+    }
+    out.push_str(own);
     out
+}
+
+/// Where card B's own part of `dropped` starts. B's first prompts are copies when they
+/// are, in order, the kept log's last ones, by their text as `app_carry` keys them: the
+/// kept log's line of a prompt sent from the app also holds its quote set and the app's
+/// time, so the lines differ. The copies end at B's next prompt. With no such prompts,
+/// B's leading lines that the kept log has byte for byte are the copies.
+fn copies_end(kept: &str, dropped: &str) -> usize {
+    let theirs: Vec<Option<String>> = kept.lines().filter_map(prompt_of).collect();
+    let mut at = 0;
+    let mut ours: Vec<(usize, Option<String>)> = Vec::new();
+    for line in dropped.split_inclusive('\n') {
+        if let Some(key) = prompt_of(line) {
+            ours.push((at, key));
+        }
+        at += line.len();
+    }
+    let copied = (1..=theirs.len().min(ours.len())).rev().find(|&k| {
+        let (head, tail) = (&ours[..k], &theirs[theirs.len() - k..]);
+        head.iter().all(|(_, key)| key.is_some()) && head.iter().map(|(_, key)| key).eq(tail.iter())
+    });
+    if let Some(k) = copied {
+        return ours.get(k).map_or(dropped.len(), |&(at, _)| at);
+    }
+    let have: HashSet<&str> = kept.lines().collect();
+    let mut at = 0;
+    for line in dropped.split_inclusive('\n') {
+        if !have.contains(line.trim_end_matches('\n').trim_end_matches('\r')) {
+            break;
+        }
+        at += line.len();
+    }
+    at
+}
+
+/// `Some(its key)` when `line` is a prompt the user sent ([`super::app_carry::is_prompt`]).
+fn prompt_of(line: &str) -> Option<Option<String>> {
+    let line = line.trim();
+    if !line.starts_with('{') || !line.contains("\"user\"") {
+        return None;
+    }
+    let v: serde_json::Value = serde_json::from_str(line).ok()?;
+    super::app_carry::is_prompt(&v).then(|| super::app_carry::prompt_key(&v))
 }
 
 #[cfg(test)]

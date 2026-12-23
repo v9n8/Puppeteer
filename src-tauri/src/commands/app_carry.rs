@@ -130,7 +130,7 @@ impl OldTurn {
 
 /// A `user` record the user sent as a turn: not a steer, an app note, an engine echo
 /// (`uuid`), a meta / compact-summary line, or a tool result.
-fn is_prompt(v: &Value) -> bool {
+pub(super) fn is_prompt(v: &Value) -> bool {
     if v.get("type").and_then(Value::as_str) != Some("user") {
         return false;
     }
@@ -149,7 +149,7 @@ fn is_prompt(v: &Value) -> bool {
 }
 
 /// A prompt's text as the renderer reads it; None when it has none (never matched).
-fn prompt_key(v: &Value) -> Option<String> {
+pub(super) fn prompt_key(v: &Value) -> Option<String> {
     let text = match v.pointer("/message/content")? {
         Value::String(s) => s.trim().to_string(),
         Value::Array(blocks) => blocks

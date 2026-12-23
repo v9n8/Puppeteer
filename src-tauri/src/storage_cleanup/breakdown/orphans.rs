@@ -39,10 +39,13 @@ pub(super) async fn attachments(ctx: &Ctx, window: Window, fresh: SystemTime) ->
         let mut found = Category::new(ROW_ORPHAN_ATTACHMENTS);
         for dir in &dirs {
             for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-                if !entry.file_type().is_ok_and(|t| t.is_dir()) || entry.file_name().to_str().is_none_or(|id| runs.contains(id)) {
+                let path = entry.path();
+                if !entry.file_type().is_ok_and(|t| t.is_dir())
+                    || entry.file_name().to_str().is_none_or(|id| runs.contains(id))
+                    || pastes::owned(&path, &runs)
+                {
                     continue;
                 }
-                let path = entry.path();
                 let Some(changed) = newest_mtime(&path).filter(|t| window.contains_time(*t)) else { continue };
                 let size = size_of(&path);
                 if changed >= fresh {
