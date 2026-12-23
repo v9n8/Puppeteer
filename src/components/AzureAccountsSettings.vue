@@ -96,8 +96,8 @@ async function handleLogin(id: string) {
 async function handleDelete(id: string) {
   if (busy.value[id]) return
   if (!(await confirm({
-    title: t('settings.azure.deleteTitle'),
-    message: t('settings.azure.deleteMessage'),
+    title: t('cloudAccounts.azure.deleteTitle'),
+    message: t('cloudAccounts.azure.deleteMessage'),
     confirmLabel: t('common.delete'),
   }))) return
   busy.value[id] = true
@@ -199,10 +199,10 @@ async function handleAdd() {
     newTenant.value = ''
     newSubscription.value = ''
     newTags.value = ''
-    toast.success(t('settings.azure.accountAdded'))
+    toast.success(t('cloudAccounts.azure.accountAdded'))
     emit('added', account.id)
   } catch (e) {
-    addError.value = isAzureLoginRequired(e) ? t('settings.azure.addLoginFailed') : String(e)
+    addError.value = isAzureLoginRequired(e) ? t('cloudAccounts.azure.addLoginFailed') : String(e)
   } finally {
     adding.value = false
   }
@@ -217,14 +217,14 @@ onMounted(() => {
   <Card body-class="p-4 space-y-4">
     <template #header>
       <CloudCog class="h-3.5 w-3.5 text-muted-foreground" />
-      <span class="text-xs font-semibold">{{ t('settings.azure.title') }}</span>
-      <InfoTip v-if="!accountId" :text="t('settings.azure.intro')" />
+      <span class="text-xs font-semibold">{{ t('cloudAccounts.azure.title') }}</span>
+      <InfoTip v-if="!accountId" :text="t('cloudAccounts.azure.intro')" />
     </template>
     <template v-if="!accountId">
       <Banner :icon="ShieldAlert" class="leading-relaxed">
         <span class="inline-flex items-center gap-1.5 text-muted-foreground">
-          {{ t('settings.azure.isolationShort') }}
-          <InfoTip :text="t('settings.azure.isolationWarning')" />
+          {{ t('cloudAccounts.azure.isolationShort') }}
+          <InfoTip :text="t('cloudAccounts.azure.isolationWarning')" />
         </span>
       </Banner>
     </template>
@@ -245,14 +245,14 @@ onMounted(() => {
               <div class="text-2xs text-muted-foreground truncate">
                 <span v-if="acc.subscription_name">{{ acc.subscription_name }}</span>
                 <span v-else-if="acc.subscription_id" class="font-mono">{{ acc.subscription_id }}</span>
-                <span v-else>{{ t('settings.azure.noSubscription') }}</span>
+                <span v-else>{{ t('cloudAccounts.azure.noSubscription') }}</span>
                 <span v-if="acc.tenant_id || acc.tenant"> · <span class="font-mono">{{ acc.tenant_id ?? acc.tenant }}</span></span>
               </div>
               <div class="text-2xs text-muted-foreground truncate">
                 <span v-if="acc.user_name">{{ acc.user_name }} · </span>
                 <span>{{ acc.last_validated_at
-                  ? t('settings.azure.lastValidated', { time: fmtTime(acc.last_validated_at) })
-                  : t('settings.azure.neverValidated') }}</span>
+                  ? t('cloudAccounts.azure.lastValidated', { time: fmtTime(acc.last_validated_at) })
+                  : t('cloudAccounts.azure.neverValidated') }}</span>
               </div>
             </div>
             <div class="flex items-center gap-1 shrink-0">
@@ -262,7 +262,7 @@ onMounted(() => {
                 :disabled="busy[acc.id]"
                 @click="handleValidate(acc.id)"
               >
-                {{ busy[acc.id] && !loggingIn[acc.id] ? '…' : t('settings.azure.validate') }}
+                {{ busy[acc.id] && !loggingIn[acc.id] ? '…' : t('cloudAccounts.azure.validate') }}
               </Button>
               <Button
                 v-if="loggingIn[acc.id] || needsLogin(acc)"
@@ -273,7 +273,7 @@ onMounted(() => {
               >
                 <Spinner v-if="loggingIn[acc.id]" size="xs" />
                 <LogIn v-else class="h-3 w-3" />
-                {{ t('settings.azure.login') }}
+                {{ t('cloudAccounts.azure.login') }}
               </Button>
               <Button
                 variant="ghost"
@@ -301,7 +301,7 @@ onMounted(() => {
             v-if="validations[acc.id]"
             tone="success"
           >
-            <div class="font-medium text-success">{{ t('settings.azure.valid') }}</div>
+            <div class="font-medium text-success">{{ t('cloudAccounts.azure.valid') }}</div>
             <p class="text-muted-foreground mt-1 truncate">
               {{ validations[acc.id].subscription_name }}
               <span class="font-mono"> · {{ validations[acc.id].subscription_id }}</span>
@@ -316,20 +316,20 @@ onMounted(() => {
             tone="warning"
             :loading="loggingIn[acc.id]"
           >
-            {{ loggingIn[acc.id] ? t('settings.azure.loggingIn') : t('settings.azure.loginExpired') }}
+            {{ loggingIn[acc.id] ? t('cloudAccounts.azure.loggingIn') : t('cloudAccounts.azure.loginExpired') }}
           </Banner>
         </template>
 
         <template v-else>
-          <Input v-model="editLabel[acc.id]" size="sm" :placeholder="t('settings.azure.labelPlaceholder')" />
+          <Input v-model="editLabel[acc.id]" size="sm" :placeholder="t('cloudAccounts.azure.labelPlaceholder')" />
           <div class="space-y-1.5">
-            <label class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">{{ t('settings.azure.subscriptionLabel') }}</label>
-            <p v-if="subscriptionsLoading === acc.id" class="text-2xs text-muted-foreground">{{ t('settings.azure.subscriptionsLoading') }}</p>
+            <label class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">{{ t('cloudAccounts.azure.subscriptionLabel') }}</label>
+            <p v-if="subscriptionsLoading === acc.id" class="text-2xs text-muted-foreground">{{ t('cloudAccounts.azure.subscriptionsLoading') }}</p>
             <Input
               v-else-if="subscriptionsFailed[acc.id]"
               v-model="editSubscription[acc.id]"
               size="sm"
-              :placeholder="t('settings.azure.subscriptionPlaceholder')"
+              :placeholder="t('cloudAccounts.azure.subscriptionPlaceholder')"
               class="font-mono"
             />
             <AppSelect
@@ -337,16 +337,16 @@ onMounted(() => {
               v-model="editSubscription[acc.id]"
               size="sm"
               :options="subscriptionOptions(acc.id)"
-              :placeholder="t('settings.azure.subscriptionSelectPlaceholder')"
+              :placeholder="t('cloudAccounts.azure.subscriptionSelectPlaceholder')"
             />
           </div>
-          <Input v-model="editTags[acc.id]" size="sm" :placeholder="t('settings.azure.tagsPlaceholder')" />
+          <Input v-model="editTags[acc.id]" size="sm" :placeholder="t('cloudAccounts.azure.tagsPlaceholder')" />
           <div class="flex items-center gap-2">
             <Button
               :disabled="!editLabel[acc.id]?.trim() || busy[acc.id]"
               @click="handleSaveEdit(acc.id)"
             >
-              {{ busy[acc.id] ? t('settings.azure.saving') : t('common.save') }}
+              {{ busy[acc.id] ? t('cloudAccounts.azure.saving') : t('common.save') }}
             </Button>
             <Button variant="outline" @click="editing = null">{{ t('common.cancel') }}</Button>
           </div>
@@ -359,27 +359,27 @@ onMounted(() => {
     <!-- Add account: browser az login into an isolated config dir -->
     <div v-if="!accountId" class="border-t border-border/60 pt-3 space-y-2">
       <div class="flex items-center gap-1.5">
-        <div class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">{{ t('settings.azure.addAccount') }}</div>
-        <InfoTip :text="t('settings.azure.addHint')" />
+        <div class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">{{ t('cloudAccounts.azure.addAccount') }}</div>
+        <InfoTip :text="t('cloudAccounts.azure.addHint')" />
       </div>
       <Input
         v-model="newLabel"
         size="sm"
         :disabled="adding"
-        :placeholder="t('settings.azure.addLabelPlaceholder')"
+        :placeholder="t('cloudAccounts.azure.addLabelPlaceholder')"
         @keydown.enter="enterUnlessIme($event, handleAdd)"
       />
-      <Input v-model="newTenant" size="sm" :disabled="adding" :placeholder="t('settings.azure.tenantPlaceholder')" class="font-mono" />
-      <Input v-model="newSubscription" size="sm" :disabled="adding" :placeholder="t('settings.azure.subscriptionPlaceholder')" class="font-mono" />
-      <Input v-model="newTags" size="sm" :disabled="adding" :placeholder="t('settings.azure.tagsPlaceholder')" />
+      <Input v-model="newTenant" size="sm" :disabled="adding" :placeholder="t('cloudAccounts.azure.tenantPlaceholder')" class="font-mono" />
+      <Input v-model="newSubscription" size="sm" :disabled="adding" :placeholder="t('cloudAccounts.azure.subscriptionPlaceholder')" class="font-mono" />
+      <Input v-model="newTags" size="sm" :disabled="adding" :placeholder="t('cloudAccounts.azure.tagsPlaceholder')" />
       <Banner v-if="adding" tone="warning" loading>
-        {{ t('settings.azure.addWaiting') }}
+        {{ t('cloudAccounts.azure.addWaiting') }}
       </Banner>
       <div class="flex justify-end">
         <Button :disabled="!newLabel.trim() || adding" @click="handleAdd">
           <Spinner v-if="adding" size="sm" />
           <Plus v-else class="h-3.5 w-3.5" />
-          {{ adding ? t('settings.azure.loggingIn') : t('common.add') }}
+          {{ adding ? t('cloudAccounts.azure.loggingIn') : t('common.add') }}
         </Button>
       </div>
       <p v-if="addError" class="text-2xs text-destructive">{{ addError }}</p>

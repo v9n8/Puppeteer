@@ -579,7 +579,7 @@ test('UR-40: the other selects star the default instead of a default row or a "(
   for (const lang of ['en', 'vi']) {
     const settings = json(`../../i18n/locales/${lang}/settings.json`)
     for (const key of ['terminalMacos', 'terminalPowershell']) assert.doesNotMatch(settings.general[key], /default|mặc định/i, `${lang} ${key}`)
-    assert.equal(settings.azure.subscriptionDefault, undefined, lang)
+    assert.equal(json(`../../i18n/locales/${lang}/cloudAccounts.json`).azure.subscriptionDefault, undefined, lang)
     assert.equal(json(`../../i18n/locales/${lang}/schedules.json`).engineDefault, undefined, lang)
     const controller = json(`../../i18n/locales/${lang}/controller.json`)
     assert.equal(controller.theme.followHostValue, undefined, lang)

@@ -66,7 +66,7 @@ function awsProfileCaption(p: AwsProfileInfo): string {
     parts.push(p.ssoRoleName ?? 'SSO')
     if (p.ssoAccountId) parts.push(p.ssoAccountId)
   } else {
-    parts.push(t('settings.aws.profileNonSso'))
+    parts.push(t('cloudAccounts.aws.profileNonSso'))
   }
   if (p.region) parts.push(p.region)
   return parts.join(' · ')
@@ -177,8 +177,8 @@ async function handleAwsSsoLogin(id: string) {
 
 async function handleDeleteAwsAccount(id: string) {
   if (!(await confirm({
-    title: t('settings.aws.deleteTitle'),
-    message: t('settings.aws.deleteMessage'),
+    title: t('cloudAccounts.aws.deleteTitle'),
+    message: t('cloudAccounts.aws.deleteMessage'),
     confirmLabel: t('common.delete'),
   }))) return
   try {
@@ -198,14 +198,14 @@ onMounted(() => {
   <Card body-class="p-4 space-y-4">
     <template #header>
       <Cloud class="h-3.5 w-3.5 text-muted-foreground" />
-      <span class="text-xs font-semibold">{{ t('settings.aws.title') }}</span>
-      <InfoTip v-if="!accountId" :text="t('settings.aws.intro')" />
+      <span class="text-xs font-semibold">{{ t('cloudAccounts.aws.title') }}</span>
+      <InfoTip v-if="!accountId" :text="t('cloudAccounts.aws.intro')" />
     </template>
     <template v-if="!accountId">
       <Banner :icon="ShieldAlert" class="leading-relaxed">
         <span class="inline-flex items-center gap-1.5 text-muted-foreground">
-          {{ t('settings.aws.isolationShort') }}
-          <InfoTip :text="t('settings.aws.isolationWarning')" />
+          {{ t('cloudAccounts.aws.isolationShort') }}
+          <InfoTip :text="t('cloudAccounts.aws.isolationWarning')" />
         </span>
       </Banner>
     </template>
@@ -234,7 +234,7 @@ onMounted(() => {
                   :disabled="awsBusyAccount === acc.id"
                   @click="handleValidateAws(acc.id)"
                 >
-                  {{ awsBusyAccount === acc.id ? '…' : t('settings.aws.validate') }}
+                  {{ awsBusyAccount === acc.id ? '…' : t('cloudAccounts.aws.validate') }}
                 </Button>
                 <Button
                   v-if="awsSsoLoginNeeded[acc.id]"
@@ -244,7 +244,7 @@ onMounted(() => {
                   @click="handleAwsSsoLogin(acc.id)"
                 >
                   <LogIn class="h-3 w-3" />
-                  {{ t('settings.aws.ssoLogin') }}
+                  {{ t('cloudAccounts.aws.ssoLogin') }}
                 </Button>
                 <Button
                   variant="ghost"
@@ -270,7 +270,7 @@ onMounted(() => {
               v-if="awsValidations[acc.id]"
               tone="success"
             >
-              <div class="font-medium text-success">{{ t('settings.aws.valid') }}</div>
+              <div class="font-medium text-success">{{ t('cloudAccounts.aws.valid') }}</div>
               <p v-if="awsValidations[acc.id].account_id" class="text-muted-foreground mt-1 truncate">{{ awsValidations[acc.id].account_id }}</p>
               <p class="text-muted-foreground mt-1 truncate">{{ awsValidations[acc.id].arn }}</p>
             </Banner>
@@ -278,7 +278,7 @@ onMounted(() => {
               v-if="awsSsoLoginNeeded[acc.id]"
               tone="warning"
             >
-              <span>{{ awsBusyAccount === acc.id ? t('settings.aws.ssoLoggingIn') : t('settings.aws.ssoExpired') }}</span>
+              <span>{{ awsBusyAccount === acc.id ? t('cloudAccounts.aws.ssoLoggingIn') : t('cloudAccounts.aws.ssoExpired') }}</span>
             </Banner>
           </template>
 
@@ -287,15 +287,15 @@ onMounted(() => {
               v-model="awsEditProfileName[acc.id]"
               @picked="onAwsEditProfilePicked(acc.id, $event)"
             />
-            <Input v-model="awsEditLabel[acc.id]" size="sm" :placeholder="t('settings.aws.labelPlaceholder')" />
-            <Input v-model="awsEditRegion[acc.id]" size="sm" :placeholder="t('settings.aws.regionPlaceholder')" class="font-mono" />
-            <Input v-model="awsEditTags[acc.id]" size="sm" :placeholder="t('settings.aws.tagsPlaceholder')" />
+            <Input v-model="awsEditLabel[acc.id]" size="sm" :placeholder="t('cloudAccounts.aws.labelPlaceholder')" />
+            <Input v-model="awsEditRegion[acc.id]" size="sm" :placeholder="t('cloudAccounts.aws.regionPlaceholder')" class="font-mono" />
+            <Input v-model="awsEditTags[acc.id]" size="sm" :placeholder="t('cloudAccounts.aws.tagsPlaceholder')" />
             <div class="flex items-center gap-2">
               <Button
                 :disabled="!awsEditLabel[acc.id]?.trim() || awsBusyAccount === acc.id"
                 @click="handleSaveAwsEdit(acc.id)"
               >
-                {{ awsBusyAccount === acc.id ? t('settings.aws.saving') : t('common.save') }}
+                {{ awsBusyAccount === acc.id ? t('cloudAccounts.aws.saving') : t('common.save') }}
               </Button>
               <Button variant="outline" @click="awsEditing = null">{{ t('common.cancel') }}</Button>
             </div>
@@ -308,13 +308,13 @@ onMounted(() => {
       <!-- Add account: one-click from the local ~/.aws profiles -->
       <div v-if="!accountId" class="border-t border-border/60 pt-3 space-y-2">
         <div class="flex items-center justify-between">
-          <div class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">{{ t('settings.aws.addFromProfile') }}</div>
+          <div class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">{{ t('cloudAccounts.aws.addFromProfile') }}</div>
           <Button variant="ghost" size="icon-sm" :title="t('common.refresh')" :aria-label="t('common.refresh')" :disabled="awsProfilesLoading" @click="loadAwsProfiles">
             <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': awsProfilesLoading }" />
           </Button>
         </div>
         <p v-if="awsProfilesLoading" class="text-2xs text-muted-foreground">{{ t('common.loading') }}</p>
-        <p v-else-if="!addableAwsProfiles.length" class="text-2xs text-muted-foreground">{{ t('settings.aws.profileAllAdded') }}</p>
+        <p v-else-if="!addableAwsProfiles.length" class="text-2xs text-muted-foreground">{{ t('cloudAccounts.aws.profileAllAdded') }}</p>
         <div
           v-for="p in addableAwsProfiles"
           :key="p.name"
@@ -332,7 +332,7 @@ onMounted(() => {
             @click="handleQuickAddSsoLogin(p)"
           >
             <LogIn class="h-3 w-3" />
-            {{ awsAddingProfile === p.name ? t('settings.aws.ssoLoggingIn') : t('settings.aws.ssoLogin') }}
+            {{ awsAddingProfile === p.name ? t('cloudAccounts.aws.ssoLoggingIn') : t('cloudAccounts.aws.ssoLogin') }}
           </Button>
           <Button
             v-else
@@ -341,7 +341,7 @@ onMounted(() => {
             @click="handleQuickAddProfile(p)"
           >
             <Plus class="h-3 w-3" />
-            {{ awsAddingProfile === p.name ? t('settings.aws.adding') : t('common.add') }}
+            {{ awsAddingProfile === p.name ? t('cloudAccounts.aws.adding') : t('common.add') }}
           </Button>
         </div>
         <p v-if="awsAddError" class="text-2xs text-destructive">{{ awsAddError }}</p>

@@ -12,7 +12,7 @@ const GLOSSARY = {
     { term: 'Fork', banned: ['phân nhánh'] },
     { term: 'Branch', banned: ['nhánh'] },
   ],
-  allow: [{ key: 'settings.azure.intro', phrase: 'phiên az login', reason: 'az CLI login' }],
+  allow: [{ key: 'cloudAccounts.azure.intro', phrase: 'phiên az login', reason: 'az CLI login' }],
 }
 
 const find = (message, key = 'run.title') => findBannedTerms(message, GLOSSARY, key)
@@ -61,8 +61,8 @@ test('the longer banned phrase wins, so it is reported once', () => {
 
 test('an allow entry exempts its phrase only in its own key', () => {
   const message = 'Mỗi tài khoản là một phiên az login riêng, dùng trong phiên'
-  assert.deepEqual(find(message, 'settings.azure.intro'), [{ word: 'phiên', term: 'Session' }])
-  assert.deepEqual(find(message, 'settings.aws.intro'), [
+  assert.deepEqual(find(message, 'cloudAccounts.azure.intro'), [{ word: 'phiên', term: 'Session' }])
+  assert.deepEqual(find(message, 'cloudAccounts.aws.intro'), [
     { word: 'phiên', term: 'Session' },
     { word: 'phiên', term: 'Session' },
   ])
@@ -100,7 +100,7 @@ const ENGLISH = {
     { word: 'Login', use: 'Đăng nhập' },
     { word: 'Calendar', use: 'Lịch', ignore: ['Google Calendar'] },
   ],
-  allow: [{ key: 'settings.azure.intro', phrase: 'az login', reason: 'CLI command' }],
+  allow: [{ key: 'cloudAccounts.azure.intro', phrase: 'az login', reason: 'CLI command' }],
 }
 
 const findEn = (message, key = 'run.title') => findEnglishWords(message, ENGLISH, key)
@@ -124,8 +124,8 @@ test('an ignore phrase keeps a product name as it is', () => {
 
 test('an allow entry exempts its phrase only in its own key', () => {
   const message = 'Chạy az login, rồi Login lại'
-  assert.deepEqual(findEn(message, 'settings.azure.intro'), [{ word: 'Login', use: 'Đăng nhập' }])
-  assert.deepEqual(findEn(message, 'settings.aws.intro'), [
+  assert.deepEqual(findEn(message, 'cloudAccounts.azure.intro'), [{ word: 'Login', use: 'Đăng nhập' }])
+  assert.deepEqual(findEn(message, 'cloudAccounts.aws.intro'), [
     { word: 'login', use: 'Đăng nhập' },
     { word: 'Login', use: 'Đăng nhập' },
   ])

@@ -61,5 +61,5 @@ export function googleSignInErrorText(err: unknown, t: (key: string, params: Rec
   if (at < 0) return text
   // The hint adds its own ". " after the reason, so Google's trailing period would show "..".
   const reason = text.slice(at + prefix.length).trim().replace(/\.+$/, '')
-  return t('settings.google.invalidClient', { reason })
+  return t('cloudAccounts.google.invalidClient', { reason })
 }

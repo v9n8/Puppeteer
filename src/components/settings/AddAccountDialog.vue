@@ -191,7 +191,7 @@ async function close() {
       <template v-else-if="step === 2">
         <Button variant="outline" :disabled="creating" @click="step = 1">{{ t('common.back') }}</Button>
         <Button :disabled="!label.trim() || creating" @click="createAndSignIn">
-          {{ creating ? t('settings.aws.adding') : t('settings.accounts.add.signIn') }}
+          {{ creating ? t('cloudAccounts.aws.adding') : t('settings.accounts.add.signIn') }}
         </Button>
       </template>
       <template v-else>

@@ -179,7 +179,7 @@ async function handleDeleteAccount(id: string) {
             <Input
               v-model="editLabel[acc.id]"
               size="sm"
-              :placeholder="t('settings.aws.labelPlaceholder')"
+              :placeholder="t('cloudAccounts.aws.labelPlaceholder')"
             />
             <Input
               v-model="editPat[acc.id]"

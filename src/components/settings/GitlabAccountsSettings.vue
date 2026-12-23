@@ -197,7 +197,7 @@ async function handleDeleteGitlabAccount(id: string) {
             <Input
               v-model="glEditLabel[acc.id]"
               size="sm"
-              :placeholder="t('settings.aws.labelPlaceholder')"
+              :placeholder="t('cloudAccounts.aws.labelPlaceholder')"
             />
             <Input
               v-model="glEditHost[acc.id]"

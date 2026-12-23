@@ -27,7 +27,7 @@ function caption(p: AwsProfileInfo): string {
     if (p.ssoAccountId) parts.push(p.ssoAccountId)
     return parts.join(' · ')
   }
-  return t('settings.aws.profileNonSso')
+  return t('cloudAccounts.aws.profileNonSso')
 }
 
 const options = computed(() =>
@@ -58,25 +58,25 @@ onMounted(load)
 
 <template>
   <div class="space-y-1">
-    <label class="text-2xs font-medium text-muted-foreground">{{ t('settings.aws.profileLabel') }}</label>
+    <label class="text-2xs font-medium text-muted-foreground">{{ t('cloudAccounts.aws.profileLabel') }}</label>
     <AppSelect
       size="sm"
       :model-value="modelValue"
       :options="options"
-      :placeholder="loading ? t('common.loading') : t('settings.aws.profileSelectPlaceholder')"
+      :placeholder="loading ? t('common.loading') : t('cloudAccounts.aws.profileSelectPlaceholder')"
       :disabled="loading"
       @update:model-value="onSelect"
     />
     <p v-if="selected" class="text-2xs text-muted-foreground">
       <span v-if="selected.isSso">
-        {{ t('settings.aws.ssoRoleLabel') }}:
+        {{ t('cloudAccounts.aws.ssoRoleLabel') }}:
         <span class="text-foreground">{{ selected.ssoRoleName ?? '—' }}</span>
         <template v-if="selected.ssoAccountId"> · {{ selected.ssoAccountId }}</template>
       </span>
       <template v-if="selected.region"> · {{ selected.region }}</template>
     </p>
     <p v-else-if="!loading && !profiles.length" class="text-2xs text-muted-foreground">
-      {{ t('settings.aws.profileNoneFound') }}
+      {{ t('cloudAccounts.aws.profileNoneFound') }}
     </p>
     <p v-if="error" class="text-2xs text-destructive">{{ error }}</p>
   </div>

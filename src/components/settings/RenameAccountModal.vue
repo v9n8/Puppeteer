@@ -51,7 +51,7 @@ function submit() {
     <template #footer>
       <Button variant="outline" :disabled="busy" @click="emit('update:open', false)">{{ t('common.cancel') }}</Button>
       <Button :disabled="!draft.trim() || busy" @click="submit">
-        {{ busy ? t('settings.aws.saving') : t('common.save') }}
+        {{ busy ? t('cloudAccounts.aws.saving') : t('common.save') }}
       </Button>
     </template>
   </Modal>

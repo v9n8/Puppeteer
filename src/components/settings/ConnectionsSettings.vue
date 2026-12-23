@@ -208,7 +208,7 @@ watch([rows, types], () => {
         <div class="min-w-0 flex-1">
           <div class="text-sm font-medium flex items-center gap-1.5">
             <span class="min-w-0 truncate">{{ row.label }}</span>
-            <span v-if="row.isDefault" class="shrink-0 text-2xs font-medium text-primary border border-primary/40 rounded px-1">{{ t('settings.google.default') }}</span>
+            <span v-if="row.isDefault" class="shrink-0 text-2xs font-medium text-primary border border-primary/40 rounded px-1">{{ t('cloudAccounts.google.default') }}</span>
           </div>
           <div class="text-2xs text-muted-foreground truncate">
             <span>{{ t(connectionType(row.type).labelKey) }}</span>

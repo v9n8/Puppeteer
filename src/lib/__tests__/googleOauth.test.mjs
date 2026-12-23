@@ -53,7 +53,7 @@ test('a waiting re-auth locks Login and Validate on every row', () => {
 test('a refused Client ID / Secret pair becomes its hint with Google\'s reason', () => {
   const t = (key, params) => `${key}|${params.reason}`
   const sentinel = `${GOOGLE_OAUTH_INVALID_CLIENT}: Google rejected the sign-in (invalid_client): Unauthorized`
-  const hint = 'settings.google.invalidClient|Google rejected the sign-in (invalid_client): Unauthorized'
+  const hint = 'cloudAccounts.google.invalidClient|Google rejected the sign-in (invalid_client): Unauthorized'
   assert.equal(googleSignInErrorText(sentinel, t), hint)
   assert.equal(googleSignInErrorText(new Error(sentinel), t), hint)
   assert.equal(
@@ -63,12 +63,12 @@ test('a refused Client ID / Secret pair becomes its hint with Google\'s reason',
   assert.equal(googleSignInErrorText(undefined, t), 'undefined')
   assert.equal(
     googleSignInErrorText(`${GOOGLE_OAUTH_INVALID_CLIENT}: Google rejected the sign-in (invalid_client): The OAuth client was not found.`, t),
-    'settings.google.invalidClient|Google rejected the sign-in (invalid_client): The OAuth client was not found',
+    'cloudAccounts.google.invalidClient|Google rejected the sign-in (invalid_client): The OAuth client was not found',
   )
   // Validate (token refresh) reuses the same sentinel, so it gets the same hint.
   assert.equal(
     googleSignInErrorText(`${GOOGLE_OAUTH_INVALID_CLIENT}: Google rejected the token refresh (invalid_client): Unauthorized`, t),
-    'settings.google.invalidClient|Google rejected the token refresh (invalid_client): Unauthorized',
+    'cloudAccounts.google.invalidClient|Google rejected the token refresh (invalid_client): Unauthorized',
   )
 })
 
@@ -86,7 +86,7 @@ test('the sign-in error path is wired from the token exchange to both catch site
   const vue = repoFile('src/components/settings/GoogleAccountsSettings.vue')
   assert.ok((vue.match(/googleSignInErrorText\(/g) ?? []).length >= 2)
   for (const lang of ['en', 'vi']) {
-    const hint = JSON.parse(repoFile(`src/i18n/locales/${lang}/settings.json`)).google.invalidClient
+    const hint = JSON.parse(repoFile(`src/i18n/locales/${lang}/cloudAccounts.json`)).google.invalidClient
     assert.ok(hint?.includes('{reason}'), lang)
   }
 })

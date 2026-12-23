@@ -101,13 +101,15 @@ test('UR-35: Settings pages keep no explanation paragraph; kept text sits in an 
     gitlab: `${s}GitlabAccountsSettings.vue`,
     azure: '../../components/AzureAccountsSettings.vue',
   }
+  const ns = { aws: 'cloudAccounts', github: 'settings', gitlab: 'settings', azure: 'cloudAccounts' }
   for (const [k, file] of Object.entries(files)) {
     const src = read(file)
-    assert.match(src, new RegExp(`settings\\.${k}\\.isolationShort`))
-    assert.match(src, new RegExp(`<InfoTip :text="t\\('settings\\.${k}\\.isolationWarning'\\)" />`))
+    assert.match(src, new RegExp(`${ns[k]}\\.${k}\\.isolationShort`))
+    assert.match(src, new RegExp(`<InfoTip :text="t\\('${ns[k]}\\.${k}\\.isolationWarning'\\)" />`))
   }
   for (const lang of ['en', 'vi']) {
     const d = json(`../../i18n/locales/${lang}/settings.json`)
+    const ca = json(`../../i18n/locales/${lang}/cloudAccounts.json`)
     assert.equal(d.general.intro, undefined, lang)
     assert.equal(d.general.colorThemeHint, undefined, lang)
     assert.equal(d.general.terminalAppDesc, undefined, lang)
@@ -117,7 +119,7 @@ test('UR-35: Settings pages keep no explanation paragraph; kept text sits in an 
     assert.equal(d.sessions.intro, undefined, lang)
     assert.equal(d.sessions.notifyDescriptions.done, undefined, lang)
     assert.equal(d.sessions.notifyDescriptions.sound, undefined, lang)
-    for (const k of Object.keys(files)) assert.ok(d[k].isolationShort, `${lang} ${k}`)
+    for (const k of Object.keys(files)) assert.ok((ns[k] === 'settings' ? d : ca)[k].isolationShort, `${lang} ${k}`)
   }
 })
 

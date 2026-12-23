@@ -52,10 +52,10 @@ async function loadGoogleStatus() {
 async function addGoogleAccount() {
   googleError.value = null
   const label = googleNewLabel.value.trim()
-  if (!label) { googleError.value = t('settings.google.enterLabel'); return }
+  if (!label) { googleError.value = t('cloudAccounts.google.enterLabel'); return }
   const needCreds = !googleHasClient.value || showGoogleClientForm.value
   if (needCreds && (!googleClientId.value.trim() || !googleClientSecret.value.trim())) {
-    googleError.value = t('settings.google.enterBothCreds')
+    googleError.value = t('cloudAccounts.google.enterBothCreds')
     return
   }
   googleAdding.value = true
@@ -70,7 +70,7 @@ async function addGoogleAccount() {
     googleClientSecret.value = ''
     showGoogleClientForm.value = false
     await loadGoogleStatus()
-    toast.success(t('settings.google.accountAdded'))
+    toast.success(t('cloudAccounts.google.accountAdded'))
     emit('added', account.id)
   } catch (e) {
     if (!isGoogleOauthCancelled(e)) googleError.value = googleSignInErrorText(e, (k, p) => t(k, p))
@@ -80,12 +80,12 @@ async function addGoogleAccount() {
   }
 }
 async function removeGoogleAccount(acc: GoogleAccount) {
-  if (!(await confirm({ title: t('settings.google.removeTitle', { label: acc.label }), message: t('settings.google.removeMessage') }))) return
+  if (!(await confirm({ title: t('cloudAccounts.google.removeTitle', { label: acc.label }), message: t('cloudAccounts.google.removeMessage') }))) return
   googleAccountError.value[acc.id] = ''
   try {
     await invoke('delete_google_account', { id: acc.id })
     await loadGoogleStatus()
-    toast.success(t('settings.google.accountRemoved'))
+    toast.success(t('cloudAccounts.google.accountRemoved'))
   } catch (e) { googleAccountError.value[acc.id] = String(e) }
 }
 async function saveGoogleRename(acc: GoogleAccount) {
@@ -106,14 +106,14 @@ async function makeGoogleDefault(acc: GoogleAccount) {
   } catch (e) { googleAccountError.value[acc.id] = String(e) }
 }
 async function forgetGoogleClient() {
-  if (!(await confirm({ title: t('settings.google.forgetTitle'), message: t('settings.google.forgetMessage') }))) return
+  if (!(await confirm({ title: t('cloudAccounts.google.forgetTitle'), message: t('cloudAccounts.google.forgetMessage') }))) return
   try {
     await invoke('google_forget_client')
     googleClientId.value = ''
     googleClientSecret.value = ''
     showGoogleClientForm.value = false
     await loadGoogleStatus()
-    toast.success(t('settings.google.credsRemoved'))
+    toast.success(t('cloudAccounts.google.credsRemoved'))
   } catch (e) { googleError.value = String(e) }
 }
 
@@ -176,14 +176,14 @@ onMounted(loadGoogleStatus)
   <Card body-class="p-4 space-y-4">
     <template #header>
       <HardDrive class="h-3.5 w-3.5 text-muted-foreground" />
-      <span class="text-xs font-semibold">{{ t('settings.google.title') }}</span>
-      <InfoTip v-if="!accountId" :text="t('settings.google.intro')" />
+      <span class="text-xs font-semibold">{{ t('cloudAccounts.google.title') }}</span>
+      <InfoTip v-if="!accountId" :text="t('cloudAccounts.google.intro')" />
     </template>
 
     <template v-if="!accountId">
       <Banner :icon="ShieldAlert" class="leading-relaxed">
         <span class="text-muted-foreground">
-          {{ t('settings.google.credsWarning') }}
+          {{ t('cloudAccounts.google.credsWarning') }}
         </span>
       </Banner>
     </template>
@@ -201,9 +201,9 @@ onMounted(loadGoogleStatus)
               <div class="text-sm font-medium flex items-center gap-1.5">
                 <CheckCircle2 class="h-3.5 w-3.5 shrink-0 text-success" />
                 <span class="min-w-0 truncate">{{ acc.label }}</span>
-                <span v-if="acc.is_default" class="shrink-0 text-2xs font-medium text-primary border border-primary/40 rounded px-1">{{ t('settings.google.default') }}</span>
+                <span v-if="acc.is_default" class="shrink-0 text-2xs font-medium text-primary border border-primary/40 rounded px-1">{{ t('cloudAccounts.google.default') }}</span>
               </div>
-              <div class="text-2xs text-muted-foreground truncate">{{ acc.email || t('settings.google.driveGmail') }}</div>
+              <div class="text-2xs text-muted-foreground truncate">{{ acc.email || t('cloudAccounts.google.driveGmail') }}</div>
             </div>
             <div class="flex items-center gap-1 shrink-0">
               <Button
@@ -212,7 +212,7 @@ onMounted(loadGoogleStatus)
                 :disabled="googleRowLocked(googleBusyAccount, acc.id, !!reauthOauth.state.attempt)"
                 @click="handleValidateGoogle(acc.id)"
               >
-                {{ googleBusyAccount === acc.id ? '…' : t('settings.google.validate') }}
+                {{ googleBusyAccount === acc.id ? '…' : t('cloudAccounts.google.validate') }}
               </Button>
               <Button
                 v-if="googleLoginNeeded[acc.id] || googleValidations[acc.id]?.missing_scopes?.length"
@@ -222,12 +222,12 @@ onMounted(loadGoogleStatus)
                 @click="handleGoogleReauth(acc.id)"
               >
                 <LogIn class="h-3 w-3" />
-                {{ t('settings.google.login') }}
+                {{ t('cloudAccounts.google.login') }}
               </Button>
-              <Button v-if="!acc.is_default" size="icon-sm" variant="ghost" :title="t('settings.google.setAsDefault')" :aria-label="t('settings.google.setAsDefault')" @click="makeGoogleDefault(acc)">
+              <Button v-if="!acc.is_default" size="icon-sm" variant="ghost" :title="t('cloudAccounts.google.setAsDefault')" :aria-label="t('cloudAccounts.google.setAsDefault')" @click="makeGoogleDefault(acc)">
                 <Star class="h-3.5 w-3.5" />
               </Button>
-              <Button size="icon-sm" variant="ghost" :title="t('settings.google.rename')" :aria-label="t('settings.google.rename')" @click="googleEditing = acc.id; googleEditLabel = acc.label">
+              <Button size="icon-sm" variant="ghost" :title="t('cloudAccounts.google.rename')" :aria-label="t('cloudAccounts.google.rename')" @click="googleEditing = acc.id; googleEditLabel = acc.label">
                 <Pencil class="h-3.5 w-3.5" />
               </Button>
               <Button size="icon-sm" variant="destructive-ghost" :title="t('common.remove')" :aria-label="t('common.remove')" @click="removeGoogleAccount(acc)">
@@ -239,7 +239,7 @@ onMounted(loadGoogleStatus)
             v-if="googleValidations[acc.id] && !googleValidations[acc.id].missing_scopes?.length"
             tone="success"
           >
-            <div class="font-medium text-success">{{ t('settings.google.valid') }}</div>
+            <div class="font-medium text-success">{{ t('cloudAccounts.google.valid') }}</div>
             <p v-if="googleValidations[acc.id].email" class="text-muted-foreground mt-1 truncate">
               {{ googleValidations[acc.id].email }}
             </p>
@@ -248,13 +248,13 @@ onMounted(loadGoogleStatus)
             v-else-if="googleValidations[acc.id]?.missing_scopes?.length"
             tone="warning"
           >
-            <span>{{ t('settings.google.missingScopes', { scopes: googleValidations[acc.id].missing_scopes.map(scopeLabel).join(', ') }) }}</span>
+            <span>{{ t('cloudAccounts.google.missingScopes', { scopes: googleValidations[acc.id].missing_scopes.map(scopeLabel).join(', ') }) }}</span>
           </Banner>
           <Banner
             v-if="googleLoginNeeded[acc.id]"
             tone="warning"
           >
-            <span>{{ googleBusyAccount === acc.id ? t('settings.google.loggingIn') : t('settings.google.loginExpired') }}</span>
+            <span>{{ googleBusyAccount === acc.id ? t('cloudAccounts.google.loggingIn') : t('cloudAccounts.google.loginExpired') }}</span>
           </Banner>
           <GoogleOauthPanel v-if="googleBusyAccount === acc.id && reauthOauth.state.attempt" :oauth="reauthOauth" />
         </template>
@@ -272,29 +272,29 @@ onMounted(loadGoogleStatus)
     <!-- Add account -->
     <div v-if="!accountId" class="border border-border/60 rounded-md p-3 space-y-2.5">
       <div class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">
-        {{ googleStore.accounts.length ? t('settings.google.addAnother') : t('settings.google.connectAccount') }}
+        {{ googleStore.accounts.length ? t('cloudAccounts.google.addAnother') : t('cloudAccounts.google.connectAccount') }}
       </div>
 
       <div v-if="googleHasClient && !showGoogleClientForm" class="text-2xs text-muted-foreground flex items-center gap-1.5">
         <CheckCircle2 class="h-3.5 w-3.5 text-success" />
-        {{ t('settings.google.credsSaved') }}
+        {{ t('cloudAccounts.google.credsSaved') }}
       </div>
 
       <!-- Credential form (first time, or when changing creds) -->
       <template v-if="!googleHasClient || showGoogleClientForm">
         <div class="space-y-1.5">
-          <label class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">{{ t('settings.google.clientId') }}</label>
+          <label class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">{{ t('cloudAccounts.google.clientId') }}</label>
           <Input v-model="googleClientId" size="sm" placeholder="xxxxx.apps.googleusercontent.com" />
         </div>
         <div class="space-y-1.5">
-          <label class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">{{ t('settings.google.clientSecret') }}</label>
+          <label class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">{{ t('cloudAccounts.google.clientSecret') }}</label>
           <Input v-model="googleClientSecret" type="password" size="sm" placeholder="GOCSPX-…" />
         </div>
       </template>
 
       <div class="space-y-1.5">
-        <label class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">{{ t('settings.google.accountLabel') }}</label>
-        <Input v-model="googleNewLabel" size="sm" :placeholder="t('settings.google.labelPlaceholder')" @keydown.enter="enterUnlessIme($event, addGoogleAccount)" />
+        <label class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">{{ t('cloudAccounts.google.accountLabel') }}</label>
+        <Input v-model="googleNewLabel" size="sm" :placeholder="t('cloudAccounts.google.labelPlaceholder')" @keydown.enter="enterUnlessIme($event, addGoogleAccount)" />
       </div>
 
       <div v-if="googleError" class="text-2xs text-destructive flex items-start gap-1.5">
@@ -306,23 +306,23 @@ onMounted(loadGoogleStatus)
         <Button size="sm" :disabled="googleAdding" @click="addGoogleAccount">
           <Spinner v-if="googleAdding" size="sm" />
           <Plus v-else class="h-3.5 w-3.5" />
-          {{ googleAdding ? t('settings.google.waitingForGoogle') : t('settings.google.addAccount') }}
+          {{ googleAdding ? t('cloudAccounts.google.waitingForGoogle') : t('cloudAccounts.google.addAccount') }}
         </Button>
         <Button v-if="googleHasClient && !showGoogleClientForm" size="sm" variant="ghost" :disabled="googleAdding" @click="showGoogleClientForm = true">
-          <Pencil class="h-3.5 w-3.5" /> {{ t('settings.google.changeCredentials') }}
+          <Pencil class="h-3.5 w-3.5" /> {{ t('cloudAccounts.google.changeCredentials') }}
         </Button>
         <Button v-if="googleHasClient && showGoogleClientForm" size="sm" variant="ghost" :disabled="googleAdding" @click="showGoogleClientForm = false">
           {{ t('common.cancel') }}
         </Button>
         <Button v-if="googleHasClient" size="sm" variant="ghost" :disabled="googleAdding" @click="forgetGoogleClient">
-          <Trash2 class="h-3.5 w-3.5" /> {{ t('settings.google.forgetSaved') }}
+          <Trash2 class="h-3.5 w-3.5" /> {{ t('cloudAccounts.google.forgetSaved') }}
         </Button>
       </div>
       <GoogleOauthPanel v-if="googleAdding" :oauth="addOauth" />
     </div>
 
     <div v-if="!accountId" class="rounded-md border border-border/60 bg-muted/30 p-3 space-y-2">
-      <div class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">{{ t('settings.google.availableTools') }}</div>
+      <div class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">{{ t('cloudAccounts.google.availableTools') }}</div>
       <div class="grid grid-cols-2 gap-x-4 gap-y-1 text-2xs text-muted-foreground">
         <span>📁 drive_list / search / read / download</span>
         <span>✏️ drive_create / upload / update / rename / move</span>
