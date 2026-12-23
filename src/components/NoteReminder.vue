@@ -83,6 +83,11 @@ async function refresh() {
   }
 }
 
+/** Off or unmount may land during any await of a pass; checked again before each fire. */
+function stopped(): boolean {
+  return unmounted || parseLeadSetting(appSettings.settings?.[LEAD_KEY]) === REMINDER_OFF
+}
+
 async function plan() {
   clearTimer()
   if (unmounted) return
@@ -102,6 +107,7 @@ async function plan() {
   // Read before every batch: without permission nothing is fired, so nothing is marked, and a
   // grant or revoke made after mount (System Settings) counts from the next pass, no restart.
   permissionGranted = await permissionNow()
+  if (stopped()) return
   if (permissionGranted) {
     if (features.isOn('productivity.secret_vault')) {
       try {
@@ -112,6 +118,7 @@ async function plan() {
       }
     }
     for (const s of due.fireNow) {
+      if (stopped()) return
       const { heading, deadline } = reminderText(s, words(), now)
       try {
         await noteReminderFire(s, heading, deadline)
