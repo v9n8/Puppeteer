@@ -9,21 +9,22 @@ import { useI18n } from 'vue-i18n'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { Hourglass, MessagesSquare, SendHorizontal, Square, SquarePlus, X } from 'lucide-vue-next'
 import StreamLog from '@/components/StreamLog.vue'
-import { AppSelect, Button, Spinner } from '@/components/ui'
+import { Button, Spinner } from '@/components/ui'
 import { useSelectionSurface } from '@/composables/useSelectionSurface'
-import { permissionModeOptions } from '@/lib/engineOptions'
 import { draftAfterSend, sideChatCanSend } from '@/lib/sideChat'
+import ComposerModelPicker from './modelPicker/ComposerModelPicker.vue'
 import { useRunSession } from './useRunSession'
 import { useSideChat } from './useSideChat'
+import { useSideChatPicker } from './useSideChatPicker'
 
 const { t } = useI18n()
 const { renderText, fileMatcher, fileExists, pathChecker, fileListVersion, openFile, project } = useRunSession()
 const { state, side, sideRunning, entries, send, stop, close, keep, bringBack } = useSideChat()
+const { pickerProps, onModel, onEffort, onMode, onAccount } = useSideChatPicker()
 
 const logEl = ref<HTMLElement | null>(null)
 const inputEl = ref<HTMLTextAreaElement | null>(null)
 const draft = ref('')
-const modeOptions = permissionModeOptions(t)
 
 // Its own selection surface: Quote here brings the text back to the main composer.
 useSelectionSurface({
@@ -116,12 +117,14 @@ watch(() => entries.value.length, () => nextTick(() => logEl.value?.scrollTo({ t
         @keydown="onKeydown"
       />
       <div class="mt-1.5 flex items-center gap-1.5">
-        <AppSelect
-          v-model="state.mode"
-          size="xs"
-          :options="modeOptions"
-          :title="t('run.sideChat.mode')"
-          :aria-label="t('run.sideChat.mode')"
+        <ComposerModelPicker
+          v-bind="pickerProps"
+          side-chat
+          align="right"
+          @select-model="onModel"
+          @select-effort="onEffort"
+          @select-account="onAccount"
+          @select-mode="onMode"
         />
         <span class="flex-1" />
         <Button v-if="sideRunning" variant="outline" size="sm" @click="stop">

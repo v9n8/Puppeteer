@@ -7,10 +7,11 @@
 // itself is a run the backend keeps (`runs::side_chat`).
 import { computed, inject, onBeforeUnmount, provide, shallowRef, watch, type InjectionKey } from 'vue'
 import { registerMenuAction } from '@/lib/appMenu'
+import { effortLevelsFor } from '@/lib/engineOptions'
 import { appendDraftQuote } from '@/lib/quoteAppend'
 import {
   SIDE_CHAT_ACTION, canSideChat, sideChatCanSend, sideChatEntries, sideChatErrorKey, sideChatOpenFailure, sideChatQuote,
-  sideChatRestore, sideChatStep, type SideChat,
+  sideChatRestore, sideChatResumeArgs, sideChatSeed, sideChatStep, type SideChat, type SideChatPicks,
 } from '@/lib/sideChat'
 import type { StreamEntry } from '@/lib/streamEvents'
 import { useSideChatsStore } from '@/stores/sideChats'
@@ -27,6 +28,7 @@ const SIDE_CHAT: InjectionKey<SideChatApi> = Symbol('sideChat')
 
 export function provideSideChat(session: RunSession) {
   const { t, toast, live, runsStore, currentRunId, currentRun, currentStatus, isSessionWindow } = session
+  const { selection, effortValue, stylePick, modelCatalog, sessionDefaults } = session
   const store = useSideChatsStore()
 
   const state = computed(() => (currentRunId.value ? store.byMain.get(currentRunId.value) ?? null : null))
@@ -61,6 +63,22 @@ export function provideSideChat(session: RunSession) {
     if (side.value?.id !== s.id) return
     liveMark = live.sessions.get(s.id)?.entries.length ?? 0
     history.value = sideChatEntries(records)
+  }
+
+  // What the main composer shows now, unsent picks included: a new side chat starts on it.
+  // The fork runs on the run's engine, so a pick on the other engine is not carried.
+  function picksNow(): SideChatPicks {
+    const run = currentRun.value
+    const choice = selection.value && selection.value.engine === run?.engine ? selection.value : null
+    return sideChatSeed({
+      engine: run?.engine ?? '',
+      model: choice?.model ?? '',
+      runModel: run?.model,
+      effort: effortValue.value,
+      claudeAccountId: run?.claude_account_id,
+      codexAccountId: run?.codex_account_id,
+      stylePick: stylePick.value,
+    })
   }
 
   function showError(e: unknown) {
@@ -111,7 +129,7 @@ export function provideSideChat(session: RunSession) {
       st.focusSeq++
       return
     }
-    store.begin(id)
+    store.begin(id, null, picksNow())
     await tryOpen(id)
   }
 
@@ -126,7 +144,9 @@ export function provideSideChat(session: RunSession) {
       live.pushUser(s.id, s.project_id, text)
       if (before !== 'running') {
         live.setStatus(s.id, 'running')
-        await runsStore.resumeRun(s.id, st.mode)
+        const levels = effortLevelsFor(s.engine, st.model, { codex: modelCatalog.codexModels })
+        const a = sideChatResumeArgs(st, levels, sessionDefaults.value.effort, text)
+        await runsStore.resumeRun(s.id, a.permissionMode, a.model, false, a.effort, a.style)
       }
       await runsStore.sendUserMessage(s.id, text)
       return true
@@ -240,7 +260,7 @@ export function provideSideChat(session: RunSession) {
     if (next !== 'fetch') return
     const s = await store.fetchOpen(id).catch(() => null)
     if (!s || currentRunId.value !== id || store.byMain.has(id)) return
-    store.begin(id, s)
+    store.begin(id, s, picksNow())
     // A side turn still running after a webview reload: nothing re-attaches a
     // hidden run, so listen here or its end is never heard (and the dock and
     // the tray now know it as a side chat).

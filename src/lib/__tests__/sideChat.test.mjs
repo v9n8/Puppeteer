@@ -18,7 +18,8 @@ register(
 )
 const {
   SIDE_CHAT_DEFAULT_MODE, canSideChat, draftAfterSend, sideChatBlockReason, sideChatCanSend, sideChatEntries,
-  sideChatErrorKey, sideChatOpenFailure, sideChatQuote, sideChatRestore, sideChatStep, withoutSideChats,
+  sideChatErrorKey, sideChatOpenFailure, sideChatQuote, sideChatRestore, sideChatResumeArgs, sideChatSeed, sideChatStep,
+  withoutSideChats,
 } = await import('../sideChat.ts')
 const { PERMISSION_MODE_CHOICES } = await import('../engineOptions.ts')
 const { composeWithQuotes, quoteInput } = await import('../quote.ts')
@@ -155,4 +156,86 @@ test('wiring: no "finished" notification for a side chat; the panel and a restor
   assert.match(chat, /if \(next === 'send-held'\) await sendHeld\(id\)/)
   assert.match(chat, /sideChatOpenFailure\(e, mainRunning\.value, retried\)/)
   assert.match(chat, /s\.status === 'running' && !live\.isListening\(s\.id\)\) live\.activate\(/)
+})
+
+const seedFrom = (over = {}) => ({
+  engine: 'claude', model: 'claude-opus-5-5', runModel: 'claude-sonnet-5', effort: 'high',
+  claudeAccountId: 'acc-c', codexAccountId: 'acc-x', stylePick: 'terse', ...over,
+})
+
+test('a new side chat copies what the main composer shows: model, effort, account of its engine, style pick', () => {
+  assert.deepEqual(sideChatSeed(seedFrom()), { model: 'claude-opus-5-5', effort: 'high', account: 'acc-c', style: 'terse' })
+  assert.equal(sideChatSeed(seedFrom({ engine: 'codex' })).account, 'acc-x')
+  // A cold restore has no selection yet: the run's own model.
+  assert.equal(sideChatSeed(seedFrom({ model: '' })).model, 'claude-sonnet-5')
+  assert.equal(sideChatSeed(seedFrom({ model: '', runModel: null })).model, '')
+  // No account pick (null / blank) follows the default; no style pick keeps the row's style.
+  assert.equal(sideChatSeed(seedFrom({ claudeAccountId: null })).account, '')
+  assert.equal(sideChatSeed(seedFrom({ engine: 'codex', codexAccountId: '  ' })).account, '')
+  assert.equal(sideChatSeed(seedFrom({ stylePick: '' })).style, '')
+  assert.equal(sideChatSeed(seedFrom({ effort: '' })).effort, '')
+  // The permission mode is not the main session's: the store starts it at plan.
+  assert.equal('mode' in sideChatSeed(seedFrom()), false)
+})
+
+const CLAUDE_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max']
+const CODEX_LEVELS = ['low', 'medium', 'high', 'xhigh']
+const sidePicks = (over = {}) => ({ mode: 'plan', model: 'claude-haiku-5', effort: 'low', account: '', style: 'terse', ...over })
+
+test('a side turn resumes with the side chat picks; an empty model or style leaves the side run as it is', () => {
+  assert.deepEqual(sideChatResumeArgs(sidePicks(), CLAUDE_LEVELS, '', 'why?'), {
+    permissionMode: 'plan', model: 'claude-haiku-5', effort: 'low', style: 'terse',
+  })
+  assert.equal(sideChatResumeArgs(sidePicks({ mode: 'acceptEdits' }), CLAUDE_LEVELS, '', 'x').permissionMode, 'acceptEdits')
+  assert.equal(sideChatResumeArgs(sidePicks({ model: '' }), CLAUDE_LEVELS, '', 'x').model, undefined)
+  assert.equal(sideChatResumeArgs(sidePicks({ effort: '' }), CLAUDE_LEVELS, '', 'x').effort, undefined)
+  assert.equal(sideChatResumeArgs(sidePicks({ effort: 'max' }), CLAUDE_LEVELS, 'high', 'x').effort, 'max')
+  assert.equal(sideChatResumeArgs(sidePicks({ effort: 'xhigh' }), CODEX_LEVELS, 'high', 'x').effort, 'xhigh')
+  assert.equal(sideChatResumeArgs(sidePicks({ style: '' }), CLAUDE_LEVELS, '', 'x').style, undefined)
+  // A slash command takes no style.
+  assert.equal(sideChatResumeArgs(sidePicks(), CLAUDE_LEVELS, '', '/compact').style, undefined)
+})
+
+test('a side turn sends the effort level its picker shows: the default when the model does not take the pick', () => {
+  const OPUS_4_5_LEVELS = ['low', 'medium', 'high', 'xhigh']
+  // Codex and a Claude model without `max`: the default level, not the side row's old one.
+  assert.equal(sideChatResumeArgs(sidePicks({ effort: 'max' }), CODEX_LEVELS, 'high', 'x').effort, 'high')
+  assert.equal(sideChatResumeArgs(sidePicks({ effort: 'max' }), OPUS_4_5_LEVELS, 'high', 'x').effort, 'high')
+  // No pick: the default when the model takes it.
+  assert.equal(sideChatResumeArgs(sidePicks({ effort: '' }), CLAUDE_LEVELS, 'medium', 'x').effort, 'medium')
+  // Neither the pick nor the default is taken, or the model has no effort: the engine decides.
+  assert.equal(sideChatResumeArgs(sidePicks({ effort: '' }), CODEX_LEVELS, 'max', 'x').effort, undefined)
+  assert.equal(sideChatResumeArgs(sidePicks({ effort: 'max' }), CODEX_LEVELS, 'max', 'x').effort, undefined)
+  assert.equal(sideChatResumeArgs(sidePicks({ effort: 'high' }), [], 'high', 'x').effort, undefined)
+})
+
+test('wiring: the side chat panel has its own picker, seeded at open, sent on resume, never writing the main session', async () => {
+  const { readFileSync } = await import('node:fs')
+  const src = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8')
+  const panel = src('../../components/sessions/SideChatPanel.vue')
+  assert.match(panel, /<ComposerModelPicker\b/)
+  assert.match(panel, /align="right"/)
+  assert.match(panel, /\bside-chat\b/)
+  assert.doesNotMatch(panel, /<AppSelect\b/)
+  assert.doesNotMatch(panel, /run\.sideChat\.mode/)
+  const chat = src('../../components/sessions/useSideChat.ts')
+  assert.match(chat, /sideChatResumeArgs\(/)
+  assert.match(chat, /resumeRun\(s\.id, a\.permissionMode, a\.model, false, a\.effort, a\.style\)/)
+  assert.match(chat, /sideChatResumeArgs\(\s*st,[\s\S]*?sessionDefaults\.value\.effort,\s*text,?\s*\)/)
+  assert.doesNotMatch(panel, /onPickerClosed|focusIfLost|@closed/, 'the panel never opens the picker by open()')
+  const begins = chat.match(/store\.begin\([^)]*\)/g) ?? []
+  assert.equal(begins.length, 2)
+  for (const call of begins) assert.match(call, /picksNow\(\)/, call)
+  assert.match(chat, /sideChatSeed\(/)
+  const picker = src('../../components/sessions/useSideChatPicker.ts')
+  assert.match(picker, /setRunClaudeAccount\(s\.id,/)
+  assert.match(picker, /setRunCodexAccount\(s\.id,/)
+  assert.match(picker, /accountMenuRows\(/)
+  assert.match(picker, /accountLock\(/)
+  for (const main of [/pickModel\(/, /\beffortPick\b/, /\bstylePick\b/, /\bpermissionMode\b/, /handleAccountChange\(/, /\bselectModel\(/]) {
+    assert.doesNotMatch(picker, main, String(main))
+  }
+  const store = src('../../stores/sideChats.ts')
+  const begin = store.slice(store.indexOf('function begin('), store.indexOf('function drop('))
+  for (const field of ['model', 'effort', 'account', 'style']) assert.match(begin, new RegExp(`\\b${field}\\b`), field)
 })

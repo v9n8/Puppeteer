@@ -1,10 +1,13 @@
 import { defineStore } from 'pinia'
 import { computed, reactive } from 'vue'
 import { invoke } from '@/lib/tauri'
-import { SIDE_CHAT_DEFAULT_MODE, type SideChat } from '@/lib/sideChat'
+import { SIDE_CHAT_DEFAULT_MODE, type SideChat, type SideChatPicks } from '@/lib/sideChat'
 
-/** One main session's side chat panel (TU-09). */
-export interface SideChatState {
+/**
+ * One main session's side chat panel (TU-09). Its picks (`SideChatPicks`: model,
+ * effort, account, style) are its own, seeded from the main composer at open.
+ */
+export interface SideChatState extends SideChatPicks {
   side: SideChat | null
   /** `opening`: the fork is being made; `wait`: until the main turn ends; `error`: `error` says why. */
   phase: 'opening' | 'wait' | 'open' | 'error'
@@ -29,9 +32,11 @@ export const useSideChatsStore = defineStore('sideChats', () => {
 
   const ids = computed(() => new Set([...byMain.values()].flatMap((s) => (s.side ? [s.side.id] : []))))
 
-  function begin(mainRunId: string, side: SideChat | null = null): SideChatState {
+  function begin(mainRunId: string, side: SideChat | null, picks: SideChatPicks): SideChatState {
+    const { model, effort, account, style } = picks
     byMain.set(mainRunId, {
-      side, phase: side ? 'open' : 'opening', mode: SIDE_CHAT_DEFAULT_MODE, held: null, error: null, sending: false, focusSeq: 0,
+      side, phase: side ? 'open' : 'opening', mode: SIDE_CHAT_DEFAULT_MODE, model, effort, account, style,
+      held: null, error: null, sending: false, focusSeq: 0,
     })
     return byMain.get(mainRunId)!
   }

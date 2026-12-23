@@ -3,7 +3,10 @@
 // what the panel does next, and the "Bring back" quote it hands the main
 // composer. Kept free of Vue / Tauri / `@/` imports so it can be unit-tested
 // with `node --test`.
+import { effectiveEffort } from './composerChips'
+import type { EffortLevel } from './engineOptions'
 import { entryOrTextQuote, type DraftQuote } from './quote'
+import { resumeStyleFor } from './slashCommand'
 import { parseStreamLogWindow, type StreamEntry } from './streamEvents'
 
 /** The open side chat of a main session (`side_chat_get` / `side_chat_open`). */
@@ -45,6 +48,60 @@ export const SIDE_CHAT_ACTION = 'view.sideChat'
 
 /** A side chat only reads until the user picks another mode in its panel. */
 export const SIDE_CHAT_DEFAULT_MODE = 'plan'
+
+/** The side chat's own picks (its panel's picker); '' = none, the side run keeps its own. */
+export interface SideChatPicks {
+  model: string
+  effort: string
+  /** The account pick as a run row stores it: '' = the project / global default. */
+  account: string
+  style: string
+}
+
+/**
+ * A new side chat starts on what the main composer shows when it opens, unsent
+ * picks included: its model (the run's own while the selection is not ready),
+ * the effort level its chip shows, the account of its engine and its style
+ * pick. Never the permission mode: a side chat starts in plan.
+ */
+export function sideChatSeed(main: {
+  engine: string
+  model: string
+  runModel?: string | null
+  effort: string
+  claudeAccountId?: string | null
+  codexAccountId?: string | null
+  stylePick: string
+}): SideChatPicks {
+  const account = main.engine === 'codex' ? main.codexAccountId : main.claudeAccountId
+  return {
+    model: main.model || main.runModel?.trim() || '',
+    effort: main.effort,
+    account: account?.trim() || '',
+    style: main.stylePick.trim(),
+  }
+}
+
+/**
+ * What a side turn resumes with. The side run is hidden from every run list, so
+ * the panel cannot read what it stored: it sends what its picker shows, the
+ * effort level included (a pick the model does not take falls back to
+ * `defaultEffort`, as the picker shows it). No level at all, and a style on a
+ * slash command, are left out.
+ */
+export function sideChatResumeArgs(
+  st: SideChatPicks & { mode: string },
+  levels: readonly EffortLevel[],
+  defaultEffort: string,
+  prompt: string,
+): { permissionMode: string; model?: string; effort?: string; style?: string } {
+  return {
+    permissionMode: st.mode,
+    model: st.model || undefined,
+    effort: effectiveEffort(st.effort, levels, defaultEffort) || undefined,
+    style: resumeStyleFor(prompt, st.style || undefined),
+  }
+}
 
 /** Refusals of the side chat commands, each with its own message (`run.sideChat.errors.*`). */
 export const SIDE_CHAT_ERRORS = [

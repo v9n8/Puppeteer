@@ -639,7 +639,6 @@
     "opening": "Opening the side chat…",
     "empty": "Ask something beside this session. Nothing here is added to it; Bring back puts an answer in its composer.",
     "placeholder": "Ask beside the session…",
-    "mode": "Permission mode of the side chat",
     "send": "Send",
     "stop": "Stop",
     "kept": "Kept as a session: it is in History now.",
