@@ -87,7 +87,7 @@ export interface AppSettings {
   storage_cleanup_days: string
   /** Archive finished sessions idle for N days ('0' = off, the default, else 7–3650). */
   archive_auto_days: string
-  /** Minutes a timed note deadline is reminded before it (default '15'); read with `parseLeadMinutes` (lib/noteReminders.ts). */
+  /** Minutes a timed note deadline is reminded before it (default '15'), or 'off' for no note reminder; read with `parseLeadSetting` (lib/noteReminders.ts). */
   'notes.reminder_lead_minutes': string
   /** PR Inbox background check period in minutes ('0' = off, default '5'); read with `parsePollMinutes` (lib/prInboxPoll.ts). */
   'pr_inbox.poll_minutes': string

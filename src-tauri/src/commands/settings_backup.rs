@@ -60,6 +60,7 @@ pub(crate) mod aws_profiles;
 mod gate;
 mod home_remap;
 mod items;
+mod retired_settings;
 #[path = "session_defaults_backup.rs"]
 mod sd_backup;
 #[cfg(test)]
@@ -944,9 +945,10 @@ fn write_private_file(path: &str, data: &[u8]) -> Result<(), String> {
 
 fn read_bundle(path: &str) -> Result<Bundle, String> {
     let raw = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
-    let bundle: Bundle =
+    let mut bundle: Bundle =
         serde_json::from_slice(&raw).map_err(|_| "Not a Puppeteer settings backup file".to_string())?;
     check_bundle(&bundle)?;
+    retired_settings::upgrade(&mut bundle.settings);
     Ok(bundle)
 }
 

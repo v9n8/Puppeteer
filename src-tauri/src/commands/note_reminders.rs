@@ -13,7 +13,8 @@
 //! hashes in SQLite (`note_reminder_marks`), so they survive a restart; while
 //! the vault stays locked after a start, [`note_reminder_locked_fire`] says
 //! once that secret deadlines are waiting. Nothing here is logged: no title,
-//! no secret entry.
+//! no secret entry. Reminders Off (lead [`LEAD_OFF`]) is the frontend not
+//! scheduling at all; nothing here reads the lead.
 
 use super::note_reminder_marks as marks;
 use crate::db::Db;
@@ -25,9 +26,11 @@ use std::future::Future;
 use std::sync::{LazyLock, Mutex, MutexGuard};
 use tauri::{AppHandle, Emitter, State};
 
-pub const FEATURE: &str = "productivity.note_reminders";
-/// Minutes before a timed deadline; parsed by the frontend only (`parseLeadMinutes`).
+/// Minutes before a timed deadline, or [`LEAD_OFF`]; parsed by the frontend only (`parseLeadSetting`).
 pub const LEAD_SETTING: &str = "notes.reminder_lead_minutes";
+/// The lead value that means no note reminder at all (`REMINDER_OFF` in src/lib/noteReminders.ts);
+/// the scheduler is then not mounted.
+pub const LEAD_OFF: &str = "off";
 /// Emitted when a reminder is clicked; payload `{ kind: "note" | "secret", id }`.
 pub const CLICKED_EVENT: &str = "note-reminder-clicked";
 
@@ -216,7 +219,6 @@ pub async fn note_reminders_list_inner(db: &Db) -> Result<Vec<ReminderSource>, S
 }
 
 async fn list_with(db: &Db, state: &Mutex<ReminderState>, today: &str) -> Result<Vec<ReminderSource>, String> {
-    crate::features::require(db, FEATURE).await?;
     let mut out = Vec::new();
     if crate::features::is_on(db, super::notes::FEATURE).await {
         out = regular_sources(db).await?;
@@ -331,7 +333,6 @@ where
     F: FnOnce(String, String) -> Fut,
     Fut: Future<Output = Result<(), String>>,
 {
-    crate::features::require(db, FEATURE).await?;
     let kind = match planned.kind {
         "note" => {
             crate::features::require(db, super::notes::FEATURE).await?;
@@ -419,7 +420,6 @@ where
     F: FnOnce(String, String) -> Fut,
     Fut: Future<Output = Result<(), String>>,
 {
-    crate::features::require(db, FEATURE).await?;
     crate::features::require(db, super::secret_vault::FEATURE).await?;
     let may_show = |st: &ReminderState| !st.secret.loaded && !st.locked_shown;
     let allowed = may_show(&lock(state));

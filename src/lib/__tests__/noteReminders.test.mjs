@@ -2,17 +2,22 @@
 // Run: node --test src/lib/__tests__/noteReminders.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import {
   DATE_ONLY_HOUR,
   DEFAULT_LEAD,
   MAX_TIMER_MS,
   REMINDER_LEADS,
+  REMINDER_LEAD_CHOICES,
   REMINDER_LEAD_SETTING,
+  REMINDER_OFF,
+  leadLabelKeys,
   nextTimerDelay,
-  parseLeadMinutes,
+  parseLeadSetting,
   planReminders,
   reminderFireAt,
   reminderText,
+  shouldRunReminders,
 } from '../noteReminders.ts'
 
 // Fixed "now": Tuesday 2026-12-08 10:00 local time.
@@ -39,20 +44,83 @@ test('constants', () => {
   assert.equal(MAX_TIMER_MS, 15 * 60 * 1000)
 })
 
-test('the lead is stored under the same key, as the minutes in a decimal string', () => {
+test('the lead is stored under the same key, as the minutes in a decimal string or off', () => {
   assert.equal(REMINDER_LEAD_SETTING, 'notes.reminder_lead_minutes')
-  assert.equal(String(parseLeadMinutes('60')), '60')
+  assert.equal(String(parseLeadSetting('60')), '60')
+  assert.equal(REMINDER_OFF, 'off')
 })
 
-test('parseLeadMinutes keeps the offered values, else 15 (AC-102)', () => {
+test('parseLeadSetting keeps the offered values and off, else 15', () => {
   for (const lead of [0, 5, 15, 30, 60, 1440]) {
-    assert.equal(parseLeadMinutes(lead), lead)
-    assert.equal(parseLeadMinutes(String(lead)), lead)
+    assert.equal(parseLeadSetting(lead), lead)
+    assert.equal(parseLeadSetting(String(lead)), lead)
   }
-  assert.equal(parseLeadMinutes(' 60 '), 60)
-  for (const bad of [undefined, null, '', ' ', '7', 'abc', '15abc', '-5', '1.5', '60.0', 7, -15, NaN, true, {}, []]) {
-    assert.equal(parseLeadMinutes(bad), 15, JSON.stringify(bad))
+  assert.equal(parseLeadSetting(' 60 '), 60)
+  for (const off of ['off', ' off ', '\toff\n']) assert.equal(parseLeadSetting(off), REMINDER_OFF, JSON.stringify(off))
+  const bad = [undefined, null, '', ' ', '7', 'abc', '15abc', '-5', '1.5', '60.0', 7, -15, NaN, true, {}, []]
+  for (const raw of [...bad, 'OFF', 'Off', 'OFF?', 'of f', 'offf']) {
+    assert.equal(parseLeadSetting(raw), 15, JSON.stringify(raw))
   }
+})
+
+test('a lead read for planning is always an offered number; only off is a string', () => {
+  for (const raw of [undefined, '', 'abc', 'OFF', '0', '5', 15, ' 30 ', '60', '1440']) {
+    const lead = parseLeadSetting(raw)
+    assert.equal(typeof lead, 'number', JSON.stringify(raw))
+    assert.ok(REMINDER_LEADS.includes(lead), JSON.stringify(raw))
+  }
+  assert.equal(typeof parseLeadSetting('off'), 'string')
+})
+
+test('the popover offers Off first, then the leads', () => {
+  assert.deepEqual([...REMINDER_LEAD_CHOICES], ['off', 0, 5, 15, 30, 60, 1440])
+})
+
+const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
+const locales = {
+  en: JSON.parse(read('../../i18n/locales/en/noteReminders.json')),
+  vi: JSON.parse(read('../../i18n/locales/vi/noteReminders.json')),
+}
+/** Resolves a `noteReminders.*` key in a locale file. */
+const text = (lang, key) => key.split('.').slice(1).reduce((node, part) => node?.[part], locales[lang])
+const labels = (lang, raw) => {
+  const keys = leadLabelKeys(parseLeadSetting(raw))
+  return [text(lang, keys.full), text(lang, keys.short)]
+}
+
+test('button labels: full and short text of every stored value, en and vi', () => {
+  const table = {
+    off: [['Reminders: Off', 'Off'], ['Nhắc hạn: Tắt', 'Tắt']],
+    0: [['Remind at the deadline', 'At the deadline'], ['Nhắc đúng hạn', 'Đúng hạn']],
+    5: [['Remind 5 minutes before', '5 minutes'], ['Nhắc trước 5 phút', '5 phút']],
+    15: [['Remind 15 minutes before', '15 minutes'], ['Nhắc trước 15 phút', '15 phút']],
+    30: [['Remind 30 minutes before', '30 minutes'], ['Nhắc trước 30 phút', '30 phút']],
+    60: [['Remind 1 hour before', '1 hour'], ['Nhắc trước 1 giờ', '1 giờ']],
+    1440: [['Remind 1 day before', '1 day'], ['Nhắc trước 1 ngày', '1 ngày']],
+  }
+  for (const [stored, [en, vi]] of Object.entries(table)) {
+    assert.deepEqual(labels('en', stored), en, stored)
+    assert.deepEqual(labels('vi', stored), vi, stored)
+  }
+  // Nothing stored, or a value not offered: the 15-minute label, the lead the scheduler uses.
+  for (const raw of [undefined, '', '7', 'abc', 'OFF?']) {
+    assert.deepEqual(labels('en', raw), table[15][0], JSON.stringify(raw))
+    assert.deepEqual(labels('vi', raw), table[15][1], JSON.stringify(raw))
+  }
+})
+
+test('both locales have the same keys and no switch notice', () => {
+  const keys = (node, prefix = '') =>
+    Object.entries(node).flatMap(([k, v]) => (typeof v === 'object' ? keys(v, `${prefix}${k}.`) : [`${prefix}${k}`]))
+  assert.deepEqual(keys(locales.en).sort(), keys(locales.vi).sort())
+  for (const gone of ['options', 'offNotice', 'turnOn']) assert.ok(!(gone in locales.en) && !(gone in locales.vi), gone)
+})
+
+test('the scheduler runs only once the settings are read and the lead is not off', () => {
+  for (const [loaded, raw] of [[false, '15'], [false, undefined], [true, 'off'], [true, ' off ']]) {
+    assert.equal(shouldRunReminders(loaded, raw), false, JSON.stringify([loaded, raw]))
+  }
+  for (const raw of [undefined, '0', 'abc']) assert.equal(shouldRunReminders(true, raw), true, JSON.stringify(raw))
 })
 
 test('fire time: deadline today 17:00, lead 15 → 16:45 (AC-095)', () => {

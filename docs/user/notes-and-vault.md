@@ -6,7 +6,7 @@ Notes can be plain text or tasks, with **Status** (To do, In progress, Done), **
 ## How to use
 **Notes and reminders**
 1. Open **Notes**, create a note and set its fields. Filter by deadline (Overdue, Today, Next 7 days, none, range), sort and group the list.
-2. In **Settings → Notes**, choose how long before the deadline you get a system notification ("Remind before deadline").
+2. The bell button in the Notes header shows when you are reminded (for example "Remind 15 minutes before"). Click it to choose how long before the deadline you get a system notification, or **Off** for no note reminders at all.
 
 **Secret notes**
 1. First use: create the vault with a password or PIN of at least 6 characters, then copy the recovery key. It is shown once.
@@ -20,7 +20,7 @@ Notes can be plain text or tasks, with **Status** (To do, In progress, Done), **
 - Deadlines of secret notes notify only that some are waiting; unlock to see which.
 
 ## Related settings
-**Settings → Features → Productivity**: Notes, Note deadline reminders, Calendar, Secret notes (vault).
+**Settings → Features → Productivity**: Notes, Calendar, Secret notes (vault).
 
 ## Claude and Codex, and OS
 Agents see regular notes through the built-in Puppeteer MCP, for both engines. The vault key is kept in the OS credential store: Keychain (macOS), Credential Manager (Windows), Secret Service (Linux). The UI text says "Keychain" on all three.

@@ -2,9 +2,9 @@
   "noteDue": "Note due",
   "secretLockedBody": "Secret note deadlines are waiting — unlock the vault to see them",
   "secretNoteDue": "Secret note due",
-  "options": "Options",
   "lead": "Remind before deadline",
   "leads": {
+    "off": "Off",
     "l0": "At the deadline",
     "l5": "5 minutes",
     "l15": "15 minutes",
@@ -14,6 +14,13 @@
   },
   "dateOnlyHint": "Notes with a date but no time are reminded at 09:00 that day.",
   "secretHint": "Secret notes are reminded once you unlock the vault since the app started; while it stays locked you get one reminder that deadlines are waiting.",
-  "offNotice": "Note deadline reminders are off.",
-  "turnOn": "Turn on in Settings › Features"
+  "button": {
+    "off": "Reminders: Off",
+    "l0": "Remind at the deadline",
+    "l5": "Remind 5 minutes before",
+    "l15": "Remind 15 minutes before",
+    "l30": "Remind 30 minutes before",
+    "l60": "Remind 1 hour before",
+    "l1440": "Remind 1 day before"
+  }
 }

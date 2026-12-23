@@ -53,6 +53,7 @@ import { openPath, openUrl } from '@tauri-apps/plugin-opener'
 import { invoke } from '@tauri-apps/api/core'
 import { NAV_ROUTES } from '@/lib/navigation'
 import { fallbackPath } from '@/lib/featureGate'
+import { REMINDER_LEAD_SETTING, shouldRunReminders } from '@/lib/noteReminders'
 import {
   IS_POPOUT_WINDOW,
   IS_SECRET_NOTES_WINDOW,
@@ -96,6 +97,11 @@ const live = useLiveRunsStore()
 const runsStore = useRunsStore()
 const bgProcs = useBackgroundProcessesStore()
 const features = useFeaturesStore()
+// Off is a reminder lead chosen in the Notes header; nothing is scheduled before the settings are read,
+// or a stored Off would fire as the default lead while they load.
+const noteRemindersOn = computed(() =>
+  shouldRunReminders(appSettings.loaded, appSettings.settings?.[REMINDER_LEAD_SETTING]),
+)
 const { toast } = useToast()
 const { t, locale } = useI18n()
 
@@ -553,8 +559,9 @@ onMounted(async () => {
          clicking opens the event's detail drawer on the Calendar screen.
          Unmounted (timers cleared) while the Calendar or Google is off. -->
     <CalendarReminder v-if="features.isOn('productivity.calendar') && features.isOn('integrations.google')" />
-    <!-- Headless: note deadline reminders; here only, so a detached Notes window never doubles one. -->
-    <NoteReminder v-if="features.isOn('productivity.notes') && features.isOn('productivity.note_reminders')" />
+    <!-- Headless: note deadline reminders; here only, so a detached Notes window never doubles one.
+         Unmounted (timers cleared) while Notes is off or the reminder lead is Off. -->
+    <NoteReminder v-if="features.isOn('productivity.notes') && noteRemindersOn" />
 
     <!-- Offers a newer release of THIS app, in the main window only. -->
     <UpdateDialog v-if="features.isOn('app.auto_update')" />

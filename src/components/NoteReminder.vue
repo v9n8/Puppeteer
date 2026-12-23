@@ -11,7 +11,7 @@ import { ITEM_CHANGED } from '@/lib/itemWindow'
 import { SECRET_VAULT_EVENT } from '@/lib/secretVault'
 import { openNotes } from '@/lib/secretNotesWindow'
 import {
-  MAX_TIMER_MS, nextTimerDelay, parseLeadMinutes, planReminders, reminderText, type ReminderWords,
+  MAX_TIMER_MS, REMINDER_OFF, nextTimerDelay, parseLeadSetting, planReminders, reminderText, type ReminderWords,
 } from '@/lib/noteReminders'
 import {
   NOTE_REMINDER_CLICKED, noteReminderFire, noteReminderLockedFire, noteRemindersList, type NoteReminderClicked,
@@ -25,7 +25,8 @@ import {
  * next reminder time, at most MAX_TIMER_MS. It plans again when a note changes,
  * the vault changes, the window gains focus (an agent may have edited a note
  * through MCP, which sends no event) or the lead time changes. Mounted only while
- * Notes and its reminders are on (App.vue).
+ * Notes is on and the reminder lead is not Off (App.vue), so Off stops every
+ * reminder, the locked-vault notice included.
  */
 
 const LEAD_KEY = 'notes.reminder_lead_minutes'
@@ -93,8 +94,10 @@ async function plan() {
     timer = setTimeout(() => void refresh(), MAX_TIMER_MS)
     return
   }
+  const lead = parseLeadSetting(appSettings.settings?.[LEAD_KEY])
+  // Off unmounts this component (App.vue); a pass that was already waiting on the list must not fire either.
+  if (unmounted || lead === REMINDER_OFF) return
   const now = new Date()
-  const lead = parseLeadMinutes(appSettings.settings?.[LEAD_KEY])
   const due = planReminders(sources, lead, now, true)
   // Read before every batch: without permission nothing is fired, so nothing is marked, and a
   // grant or revoke made after mount (System Settings) counts from the next pass, no restart.

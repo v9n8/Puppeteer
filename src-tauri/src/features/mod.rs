@@ -149,7 +149,6 @@ pub static MODULES: &[Module] = &[
         locked: false,
         props: &[
             on("notes"),
-            Prop { depends_on: &["productivity.notes"], ..on("note_reminders") },
             Prop { depends_on: &["integrations.google"], ..off("calendar") },
             // Moved here from the old `security` module: the legacy key keeps
             // the value users already saved.
@@ -468,8 +467,6 @@ mod tests {
         assert!(!prop(&tree, "remote.web_push").effective, "on in a module that is off");
         assert!(prop(&tree, "remote.web_push").default);
         assert!(prop(&tree, "productivity.notes").effective);
-        assert!(prop(&tree, "productivity.note_reminders").effective);
-        assert_eq!(entry("productivity.note_reminders").unwrap().1.unwrap().depends_on, ["productivity.notes"]);
         assert!(!prop(&tree, "productivity.calendar").effective);
         assert!(!prop(&tree, "integrations.inbox_api").effective);
         assert!(prop(&tree, "library.builtin_mcp_puppeteer").effective);
@@ -481,6 +478,19 @@ mod tests {
         assert!(prop(&tree, "files.quicklook").effective);
         assert!(prop(&tree, "files.quicklook").default);
         assert!(tree.iter().flat_map(|m| &m.props).all(|p| p.stored.is_none()));
+    }
+
+    /// Off is now the reminder lead `off`, so the old switch is gone: an old row is not portable
+    /// and resolving it yields no prop, while Notes stays on.
+    #[test]
+    fn the_note_reminders_switch_is_retired() {
+        assert!(entry("productivity.note_reminders").is_none());
+        assert!(owner("feature.productivity.note_reminders").is_none());
+        let tree = resolve(&rows(&[("feature.productivity.note_reminders", "false")]));
+        assert!(tree.iter().flat_map(|m| &m.props).all(|p| p.id != "productivity.note_reminders"));
+        assert!(prop(&tree, "productivity.notes").effective);
+        let ids: Vec<&str> = module(&tree, "productivity").props.iter().map(|p| p.id.as_str()).collect();
+        assert_eq!(ids, ["productivity.notes", "productivity.calendar", "productivity.secret_vault"]);
     }
 
     // The three examples of report §4.2.
@@ -782,7 +792,6 @@ mod tests {
             github::PR_INBOX_FEATURE,
             crate::github_mentions::MENTIONS_FEATURE,
             notes::FEATURE,
-            crate::commands::note_reminders::FEATURE,
             secret_vault::FEATURE,
             instruction_checks::FEATURE,
             groups::FEATURE,

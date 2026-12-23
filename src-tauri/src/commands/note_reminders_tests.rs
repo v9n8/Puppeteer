@@ -222,21 +222,53 @@ async fn a_note_that_changed_since_the_plan_is_stale_and_not_shown() {
     fire(&db, &st, "note", &date_only, "2026-12-10").await.unwrap();
 }
 
+async fn locked_fire_now(db: &Db) -> Result<(), String> {
+    locked_fire_inner(db, &state(&[]), TODAY, "Secret note due", "Deadlines are waiting", |_, _| async { Ok(()) }).await
+}
+
 #[tokio::test]
-async fn the_switches_gate_the_list_and_the_fire() {
+async fn notes_and_the_vault_gate_the_list_and_the_fire() {
     let db = db().await;
     let st = state(&[]);
     let id = note(&db, "A", "", r#"{"due_date": "2026-12-10"}"#).await;
 
     set(&db, "feature.productivity.notes", "false").await;
     assert!(list_with(&db, &st, TODAY).await.unwrap().is_empty(), "no regular rows while Notes is off");
-    assert!(fire(&db, &st, "note", &id, "2026-12-10").await.is_err());
+    let notes_off = format!("feature_disabled: {}", crate::commands::notes::FEATURE);
+    assert_eq!(fire(&db, &st, "note", &id, "2026-12-10").await, Err(notes_off));
 
     set(&db, "feature.productivity.notes", "true").await;
+    assert!(find(&list_with(&db, &st, TODAY).await.unwrap(), &id).is_some());
+    assert_eq!(fire(&db, &st, "note", &id, "2026-12-10").await, Ok("note"));
+
+    let secret = state(&[meta("s1", "t", work(Some("2026-12-10"), Some("17:00"), None))]);
+    marks::set_waiting_until(&db, Some(TODAY)).await.unwrap();
+    set(&db, "feature.security.secret_vault", "false").await;
+    let vault_off = format!("feature_disabled: {}", crate::commands::secret_vault::FEATURE);
+    assert_eq!(fire(&db, &secret, "secret", "s1", "2026-12-10 17:00").await, Err(vault_off.clone()));
+    assert_eq!(locked_fire_now(&db).await, Err(vault_off));
+
+    vault_on(&db).await;
+    // The locked notice first: the secret fire marks the only waiting deadline.
+    assert_eq!(locked_fire_now(&db).await, Ok(()));
+    assert_eq!(fire(&db, &secret, "secret", "s1", "2026-12-10 17:00").await, Ok("secret"));
+}
+
+/// Off is the lead now; a switch row left by an older version gates nothing.
+#[tokio::test]
+async fn a_stale_note_reminders_switch_changes_nothing() {
+    let db = db().await;
+    let st = state(&[]);
+    let id = note(&db, "A", "", r#"{"due_date": "2026-12-10"}"#).await;
     set(&db, "feature.productivity.note_reminders", "false").await;
-    let off = format!("feature_disabled: {FEATURE}");
-    assert_eq!(list_with(&db, &st, TODAY).await, Err(off.clone()));
-    assert_eq!(fire(&db, &st, "note", &id, "2026-12-10").await, Err(off));
+    assert!(find(&list_with(&db, &st, TODAY).await.unwrap(), &id).is_some());
+    assert_eq!(fire(&db, &st, "note", &id, "2026-12-10").await, Ok("note"));
+}
+
+#[test]
+fn the_off_value_matches_the_frontend() {
+    let src = include_str!("../../../src/lib/noteReminders.ts");
+    assert!(src.contains(&format!("export const REMINDER_OFF = '{LEAD_OFF}'")));
 }
 
 #[tokio::test]

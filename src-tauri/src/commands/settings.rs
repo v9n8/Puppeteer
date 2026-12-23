@@ -160,7 +160,8 @@ pub struct AppSettings {
     /// 7–3650. Per machine; see `storage_cleanup::archive_auto`.
     pub archive_auto_days: String,
     /// Minutes a note's timed deadline is reminded before it: "0" | "5" | "15" | "30" | "60" |
-    /// "1440"; anything else reads as 15 (`parseLeadMinutes`, src/lib/noteReminders.ts).
+    /// "1440", or "off" (no note reminder); anything else reads as 15 (`parseLeadSetting`,
+    /// src/lib/noteReminders.ts).
     #[serde(rename = "notes.reminder_lead_minutes")]
     pub notes_reminder_lead_minutes: String,
     /// PR Inbox poll period in minutes: "0" (off) | "2" | "5" | "15" | "30"; anything else

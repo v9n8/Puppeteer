@@ -12,7 +12,7 @@ import {
   type NoteStatus,
 } from './noteWork.ts'
 
-/** The app setting holding the lead, in minutes as a decimal string (read by the backend too). */
+/** The app setting holding the lead: the minutes as a decimal string, or `off`. */
 export const REMINDER_LEAD_SETTING = 'notes.reminder_lead_minutes'
 /** The lead times the Notes screen offers, in minutes. */
 export const REMINDER_LEADS = [0, 5, 15, 30, 60, 1440] as const
@@ -36,10 +36,32 @@ export interface ReminderSource {
   reminded: boolean
 }
 
-/** The stored setting (`notes.reminder_lead_minutes`, a string) as a lead; anything else → 15. */
-export function parseLeadMinutes(raw: unknown): ReminderLead {
+/** The stored value meaning "no note reminder at all" (also written by the upgrade migration and a backup import). */
+export const REMINDER_OFF = 'off'
+export type ReminderLeadSetting = ReminderLead | typeof REMINDER_OFF
+/** The popover's choices in order: Off first, then the leads. */
+export const REMINDER_LEAD_CHOICES = [REMINDER_OFF, ...REMINDER_LEADS] as const
+
+/**
+ * The stored setting (`notes.reminder_lead_minutes`, a string) as a lead or Off: `off` (trimmed,
+ * exact case) is Off, an offered lead is itself, anything else 15. The only reader of the setting,
+ * so code that plans with minutes never takes Off for a number.
+ */
+export function parseLeadSetting(raw: unknown): ReminderLead | typeof REMINDER_OFF {
+  if (typeof raw === 'string' && raw.trim() === REMINDER_OFF) return REMINDER_OFF
   const n = typeof raw === 'number' ? raw : typeof raw === 'string' && /^\d+$/.test(raw.trim()) ? Number(raw) : NaN
   return REMINDER_LEADS.find((lead) => lead === n) ?? DEFAULT_LEAD
+}
+
+/** i18n keys of a choice: `full` for the button's text / aria-label / title, `short` for a radio and the narrow button. */
+export function leadLabelKeys(setting: ReminderLeadSetting): { full: string; short: string } {
+  const id = setting === REMINDER_OFF ? 'off' : `l${setting}`
+  return { full: `noteReminders.button.${id}`, short: `noteReminders.leads.${id}` }
+}
+
+/** Whether the scheduler runs: the settings were read (a stored Off must not fire while they load) and the lead is not Off. */
+export function shouldRunReminders(loaded: boolean, raw: unknown): boolean {
+  return loaded && parseLeadSetting(raw) !== REMINDER_OFF
 }
 
 /** Timed: the deadline minus `lead` minutes (wall clock). Date-only: 09:00 that day. */

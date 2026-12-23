@@ -1,41 +1,41 @@
 <script setup lang="ts">
-// "Options" button + popover of the Notes screen header (main window and the Notes
-// window): how long before a note's deadline it is reminded (`notes.reminder_lead_minutes`,
-// read by components/NoteReminder.vue and the backend; travels with a backup). Built like
+// Reminder button + popover of the Notes screen header (main window and the Notes
+// window): how long before a note's deadline it is reminded, or Off
+// (`notes.reminder_lead_minutes`, read by components/NoteReminder.vue; travels with a backup).
+// The button shows the lead in effect so it can be read without opening it: the full label
+// in a wide main header, the short one below 901 px and in the Notes window; its aria-label
+// and title are always the full label. Off is stored as `off` in the same setting and stops
+// every note reminder (App.vue does not mount the scheduler then). Built like
 // PrInboxDisplayPopover so view options look the same on every screen. The choices are a
 // radio list rather than an AppSelect: the select's teleported menu sits outside the panel,
 // so picking an option would count as an outside click and close the popover.
-//
-// The reminders themselves are switched in Settings › Features (`productivity.note_reminders`);
-// while they are off the choices are disabled and a link goes there. The Notes window has no
-// router of this app, so it asks the main window to open Settings (SCREEN_OPEN_ROUTE).
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
-import { emit as emitEvent } from '@tauri-apps/api/event'
 import { onClickOutside } from '@vueuse/core'
-import { Check, SlidersHorizontal } from 'lucide-vue-next'
+import { Bell, BellOff, Check } from 'lucide-vue-next'
 import { Button, DropdownLabel } from '@/components/ui'
 import { useEscapeClose } from '@/composables/useEscapeClose'
 import { usePopoverFocus } from '@/composables/usePopoverFocus'
 import { useToast } from '@/composables/useToast'
 import { useAppSettingsStore } from '@/stores/appSettings'
-import { useFeaturesStore } from '@/stores/features'
 import { invoke } from '@/lib/tauri'
 import { errorText } from '@/lib/featureGate'
-import { SCREEN_OPEN_ROUTE, type ScreenOpenRoute } from '@/lib/detachedScreens'
-import { settingsHref, settingsLocation } from '@/lib/settingsSections'
-import { REMINDER_LEADS, REMINDER_LEAD_SETTING, parseLeadMinutes, type ReminderLead } from '@/lib/noteReminders'
+import {
+  REMINDER_LEAD_CHOICES,
+  REMINDER_LEAD_SETTING,
+  REMINDER_OFF,
+  leadLabelKeys,
+  parseLeadSetting,
+  type ReminderLeadSetting,
+} from '@/lib/noteReminders'
 
-const props = defineProps<{
-  /** Same values as NotesWorkspace: picks the trigger size and how the Settings link opens. */
+defineProps<{
+  /** Same values as NotesWorkspace: picks the trigger size and which label it shows. */
   mode: 'main' | 'window'
 }>()
 
 const { t } = useI18n()
-const router = useRouter()
 const appSettings = useAppSettingsStore()
-const features = useFeaturesStore()
 const { toast } = useToast()
 
 const open = ref(false)
@@ -71,12 +71,12 @@ function onRadioKey<T>(
 
 watch(open, (isOpen) => { if (isOpen) void appSettings.ensureLoaded().catch(() => {}) })
 // A missing or unknown stored value shows as what the reminders use (15).
-const lead = computed(() => parseLeadMinutes(appSettings.settings?.[REMINDER_LEAD_SETTING]))
-const remindersOn = computed(() => features.isOn('productivity.note_reminders'))
+const setting = computed(() => parseLeadSetting(appSettings.settings?.[REMINDER_LEAD_SETTING]))
+const labels = computed(() => leadLabelKeys(setting.value))
 
 // An app setting shared by every window: shown at once, reloaded if the write fails.
-async function setLead(m: ReminderLead) {
-  if (!remindersOn.value || m === lead.value) return
+async function setLead(m: ReminderLeadSetting) {
+  if (m === setting.value) return
   const value = String(m)
   if (appSettings.settings) appSettings.settings[REMINDER_LEAD_SETTING] = value
   try {
@@ -86,13 +86,6 @@ async function setLead(m: ReminderLead) {
     await appSettings.refresh().catch(() => {})
     toast.error(errorText(e, t))
   }
-}
-
-function openFeatures() {
-  open.value = false
-  const path = settingsHref(settingsLocation({ section: 'features' }))
-  if (props.mode === 'window') void emitEvent(SCREEN_OPEN_ROUTE, { path } satisfies ScreenOpenRoute)
-  else router.push(path).catch(() => {})
 }
 </script>
 
@@ -105,66 +98,54 @@ function openFeatures() {
       :class="open ? 'bg-accent text-foreground' : ''"
       aria-haspopup="dialog"
       :aria-expanded="open"
-      :title="t('noteReminders.options')"
-      :aria-label="t('noteReminders.options')"
+      :title="t(labels.full)"
+      :aria-label="t(labels.full)"
       @click="open = !open"
     >
-      <SlidersHorizontal class="h-4 w-4" aria-hidden="true" />
-      <span class="max-[901px]:hidden">{{ t('noteReminders.options') }}</span>
+      <BellOff v-if="setting === REMINDER_OFF" class="h-4 w-4" aria-hidden="true" />
+      <Bell v-else class="h-4 w-4" aria-hidden="true" />
+      <span class="max-[901px]:hidden">{{ t(labels.full) }}</span>
+      <span class="hidden max-[901px]:inline">{{ t(labels.short) }}</span>
     </Button>
     <Button
       v-else
       variant="ghost"
-      size="icon-sm"
+      size="xs"
       :class="open ? 'bg-accent text-foreground' : ''"
       aria-haspopup="dialog"
       :aria-expanded="open"
-      :title="t('noteReminders.options')"
-      :aria-label="t('noteReminders.options')"
+      :title="t(labels.full)"
+      :aria-label="t(labels.full)"
       @click="open = !open"
     >
-      <SlidersHorizontal class="h-3.5 w-3.5" aria-hidden="true" />
+      <BellOff v-if="setting === REMINDER_OFF" class="h-3.5 w-3.5" aria-hidden="true" />
+      <Bell v-else class="h-3.5 w-3.5" aria-hidden="true" />
+      {{ t(labels.short) }}
     </Button>
 
     <div
       v-if="open"
       ref="panel"
       role="dialog"
-      :aria-label="t('noteReminders.options')"
+      :aria-label="t('noteReminders.lead')"
       class="absolute right-0 top-full z-50 mt-2 max-h-[70vh] w-64 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-lg border border-border/60 bg-popover p-3 shadow-xl shadow-black/30"
     >
       <DropdownLabel class="mb-1.5">{{ t('noteReminders.lead') }}</DropdownLabel>
       <div ref="leadGroup" role="radiogroup" :aria-label="t('noteReminders.lead')">
         <button
-          v-for="m in REMINDER_LEADS"
+          v-for="m in REMINDER_LEAD_CHOICES"
           :key="m"
           type="button"
           role="radio"
-          :aria-checked="lead === m"
-          :tabindex="lead === m ? 0 : -1"
-          :disabled="!remindersOn"
-          :aria-disabled="!remindersOn || undefined"
-          class="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          :class="[
-            lead === m ? 'text-foreground font-medium' : 'text-muted-foreground',
-            remindersOn ? 'cursor-pointer hover:bg-accent/60' : 'cursor-not-allowed opacity-50',
-          ]"
+          :aria-checked="setting === m"
+          :tabindex="setting === m ? 0 : -1"
+          class="flex w-full cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-left text-xs transition-colors hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          :class="setting === m ? 'text-foreground font-medium' : 'text-muted-foreground'"
           @click="setLead(m)"
-          @keydown="onRadioKey($event, REMINDER_LEADS, m, setLead, leadGroup)"
+          @keydown="onRadioKey($event, REMINDER_LEAD_CHOICES, m, setLead, leadGroup)"
         >
-          <span class="min-w-0 flex-1 truncate">{{ t(`noteReminders.leads.l${m}`) }}</span>
-          <Check v-if="lead === m" class="h-4 w-4 shrink-0 text-primary" />
-        </button>
-      </div>
-
-      <div v-if="!remindersOn" class="mt-2 space-y-1">
-        <p class="text-xs text-muted-foreground">{{ t('noteReminders.offNotice') }}</p>
-        <button
-          type="button"
-          class="cursor-pointer rounded-sm text-xs text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          @click="openFeatures"
-        >
-          {{ t('noteReminders.turnOn') }}
+          <span class="min-w-0 flex-1 truncate">{{ t(leadLabelKeys(m).short) }}</span>
+          <Check v-if="setting === m" class="h-4 w-4 shrink-0 text-primary" />
         </button>
       </div>
 

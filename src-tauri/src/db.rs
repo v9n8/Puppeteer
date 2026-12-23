@@ -142,6 +142,10 @@ mod run_mirrored_tests;
 mod run_transcript_chain_tests;
 
 #[cfg(test)]
+#[path = "db_note_reminder_switch_tests.rs"]
+mod note_reminder_switch_tests;
+
+#[cfg(test)]
 #[path = "db_thread_source_tests.rs"]
 mod thread_source_tests;
 
