@@ -225,7 +225,10 @@ async fn a_resync_rebuilds_a_held_run() {
     .await
     .unwrap();
     assert!(matches!(outcome, SyncOutcome::Updated(_)));
-    assert!(!f.log_text().contains("quote_set"));
+    // Rebuilt from the transcript: the Rewind marker and the result line are gone (a
+    // matched prompt keeps its quote set since RT-53, so that no longer tells).
+    let log = f.log_text();
+    assert!(!log.contains("\"turn\":1") && !log.contains("total_cost_usd"), "{log}");
 }
 
 #[tokio::test]

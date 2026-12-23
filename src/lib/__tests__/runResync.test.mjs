@@ -43,13 +43,15 @@ test('strings exist in en and vi', () => {
   }
 })
 
-test('the confirm dialog names what a rebuild drops', () => {
-  const lost = {
-    en: [/answer durations/, /quote cards/, /error output/, /own notes/],
-    vi: [/thời lượng trả lời/, /thẻ quote/, /kết quả lỗi/, /ghi chú riêng/],
+test('the confirm dialog names what a rebuild still drops and what it keeps', () => {
+  const words = {
+    en: { lost: /Error output and the app's own notes are lost/, kept: /Quote cards and answer durations of turns made in the app are kept/ },
+    vi: { lost: /Kết quả lỗi và ghi chú riêng của app sẽ mất/, kept: /Thẻ quote và thời lượng trả lời của các lượt làm trong app được giữ/ },
   }
-  for (const [lang, words] of Object.entries(lost)) {
+  for (const [lang, { lost, kept }] of Object.entries(words)) {
     const message = JSON.parse(read(`../../i18n/locales/${lang}/run.json`)).resync.confirmMessage
-    for (const w of words) assert.match(message, w, `${lang} ${w}`)
+    assert.match(message, lost, lang)
+    assert.match(message, kept, lang)
   }
+  assert.doesNotMatch(JSON.parse(read('../../i18n/locales/en/run.json')).resync.confirmMessage, /lost: answer durations|quote cards on prompts/)
 })

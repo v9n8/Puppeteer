@@ -6,9 +6,10 @@
 //! `transcript_path`, or a copy whose last entry is later); a Codex thread's tracked rollout, else
 //! the full one found. A running session is refused: its live stream owns the log.
 //! When the copy the run follows has not grown past what was last mirrored (RT-52), nothing
-//! is rebuilt and the outcome says `unchanged`. Otherwise the rebuild replaces the whole log,
-//! so lines only the app wrote (result lines and end marks with the answer durations, quote
-//! sets, stderr, its own notes) go, and bookmarks placed by position may move: the UI asks first.
+//! is rebuilt and the outcome says `unchanged`. Otherwise the rebuild replaces the whole log:
+//! quote sets and answer durations of matched turns are carried over (`app_carry`, RT-53),
+//! other lines only the app wrote (stderr, its own notes) go, and bookmarks placed by
+//! position may move: the UI asks first.
 
 use std::path::{Path, PathBuf};
 

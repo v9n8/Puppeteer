@@ -576,8 +576,8 @@ async fn upsert_session_run_once(
         let Some(parsed) = parse_off_runtime(parse, file, cwd).await else {
             return Ok(SyncOutcome::Skipped);
         };
-        // The transcript lacks the app's result cards: keep the old log's (CF-01).
-        let carried = super::log_carry::with_cards(&conv_path, &id, &parsed.log).await;
+        // What only the app's log held goes into the rebuild (CF-01, RT-53).
+        let carried = super::app_carry::keep(&conv_path, &id, &parsed.log).await;
         write_log(&runs_dir, &conv_path, carried.as_deref().unwrap_or(&parsed.log), engine).await?;
         // Re-tally usage from the now-larger transcript so stats track the turns
         // added outside Puppeteer. created_at = the last message's time.

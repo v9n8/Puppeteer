@@ -2,6 +2,7 @@ pub mod account_balance;
 pub(crate) mod account_delete;
 pub mod accounts_sync;
 pub mod agents_block;
+pub(crate) mod app_carry;
 pub mod app_menu;
 pub mod app_menu_scope;
 pub mod autostart;

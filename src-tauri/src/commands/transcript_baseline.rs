@@ -4,7 +4,8 @@
 //! closed, the CLI appends bookkeeping lines (`last-prompt`, `ai-title`, `cost-state`, …)
 //! to the transcript. The session sync took that tail for work done outside Puppeteer
 //! and rebuilt the run's log from the transcript, dropping what only the app's log has
-//! (`quote_set`, `turn`, result and stderr lines).
+//! (`turn`, result and stderr lines; `quote_set` and answer durations are carried over
+//! by `app_carry` since RT-53).
 //!
 //! So the run's transcript size (the baseline) is recorded whenever Puppeteer knows its
 //! process is the writer: at a park, and at every drain end (the process has exited, its
