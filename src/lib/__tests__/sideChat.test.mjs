@@ -20,7 +20,7 @@ const {
   SIDE_CHAT_DEFAULT_MODE, canSideChat, draftAfterSend, sideChatBlockReason, sideChatCanKeep, sideChatCanSend, sideChatEntries,
   sideChatAskBlock, sideChatAskStep, sideChatContextLine, sideChatContextLost, sideChatErrorKey, sideChatIds,
   sideChatOpenFailure, sideChatOpenStep, sideChatQuote, sideChatRestore, sideChatResumeArgs, sideChatSeed, sideChatStep,
-  sideChatVisibleEntries, withoutSideChats,
+  sideChatVisibleEntries,
 } = await import('../sideChat.ts')
 const { PERMISSION_MODE_CHOICES } = await import('../engineOptions.ts')
 const { composeWithQuotes, quoteInput } = await import('../quote.ts')
@@ -104,12 +104,6 @@ test('the panel renders both engines: Claude SDK messages and Codex items', () =
   assert.deepEqual(texts(claude), ['It maps.'])
   assert.deepEqual(texts(codex), ['Speed.'])
   assert.deepEqual(sideChatEntries(codex).filter((e) => e.kind === 'user').map((e) => e.text), ['Why?'])
-})
-
-test('the dock and the tray leave side chats out', () => {
-  const rows = [{ runId: 'm1' }, { runId: 'side-1' }, { runId: 'm2' }]
-  assert.deepEqual(withoutSideChats(rows, new Set(['side-1'])).map((r) => r.runId), ['m1', 'm2'])
-  assert.deepEqual(withoutSideChats(new Map(rows.map((r) => [r.runId, r])).values(), new Set()).length, 3)
 })
 
 test('send: refused (Enter too) while a side turn runs, a send is in flight or a message is held; the text stays in the box', () => {
@@ -404,7 +398,8 @@ test('wiring: a failed list keeps no empty panel; a request lists again, and a h
   // newTab says why it made no tab (SE-14): the failed list was reported, a switch is no failure.
   assert.match(bodyOf(chat, 'async function newTab('), /if \(!\(await loadedOrToast\(id\)\)\) return 'reported'\s*\n\s*if \(currentRunId\.value !== id\) return 'skipped'\s*\n\s*return startTab\(id\)\.tab/)
   assert.match(bodyOf(chat, 'async function ask('), /if \(!\(await loadedOrToast\(id\)\) \|\| currentRunId\.value !== id\) return false/)
-  assert.match(bodyOf(chat, 'async function relist('), /sideChatMissingTabs\(st\.tabs, await store\.list\(mainRunId\), picks\)/)
+  // The tabs are compared after the list returns, so two overlapping relists cannot both add one side chat.
+  assert.match(bodyOf(chat, 'async function relist('), /const sides = await store\.list\(mainRunId\)\s+const added = sideChatMissingTabs\(st\.tabs, sides, picks\)/)
 })
 
 test('wiring: a side chat is archived only by X, the trash, or a fork whose tab is gone', async () => {

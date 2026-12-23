@@ -28,6 +28,10 @@ pub(crate) use waiting::withdraw_all;
 struct NotificationClick {
     project_id: String,
     run_id: String,
+    /// A side chat's prompt opens its main session (`run_id`) with this side
+    /// chat shown. Absent for every other banner.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    side_run_id: Option<String>,
 }
 
 /// Name of the event the frontend listens on.
@@ -263,7 +267,9 @@ fn windows_app_id(app: &AppHandle) -> Option<&'static str> {
 /// Show a native notification for a pending permission/question on a run the
 /// user isn't currently viewing. A click emits `NOTIFICATION_CLICKED_EVENT`
 /// with the originating project/run. `open_label`: the translated "Open";
-/// `sound`: the sound kind (`sound_for`).
+/// `sound`: the sound kind (`sound_for`). `side_run_id`: set when the prompt
+/// is a side chat's; `run_id` is then its main session.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn show_permission_notification(
     app: AppHandle,
@@ -273,17 +279,10 @@ pub async fn show_permission_notification(
     run_id: String,
     open_label: Option<String>,
     sound: Option<String>,
+    side_run_id: Option<String>,
 ) -> Result<(), String> {
-    show_run_notification(
-        app,
-        title,
-        body,
-        RunNotice::Permission,
-        open_label,
-        sound,
-        project_id,
-        run_id,
-    );
+    let click = NotificationClick { project_id, run_id, side_run_id };
+    show_run_notification(app, title, body, RunNotice::Permission, open_label, sound, click);
     Ok(())
 }
 
@@ -301,16 +300,8 @@ pub async fn show_run_finished_notification(
     open_label: Option<String>,
     sound: Option<String>,
 ) -> Result<(), String> {
-    show_run_notification(
-        app,
-        title,
-        body,
-        RunNotice::Finished,
-        open_label,
-        sound,
-        project_id,
-        run_id,
-    );
+    let click = NotificationClick { project_id, run_id, side_run_id: None };
+    show_run_notification(app, title, body, RunNotice::Finished, open_label, sound, click);
     Ok(())
 }
 
@@ -338,8 +329,7 @@ fn show_run_notification(
     notice: RunNotice,
     open_label: Option<String>,
     sound: Option<String>,
-    project_id: String,
-    run_id: String,
+    click: NotificationClick,
 ) {
     let (label, policy) = run_notice_label_policy(notice);
     show_notification(
@@ -351,10 +341,7 @@ fn show_run_notification(
         sound_for(sound.as_deref().unwrap_or_default()),
         policy,
         move |app| {
-            let _ = app.emit(
-                NOTIFICATION_CLICKED_EVENT,
-                NotificationClick { project_id, run_id },
-            );
+            let _ = app.emit(NOTIFICATION_CLICKED_EVENT, click);
         },
     );
 }
@@ -405,7 +392,21 @@ pub async fn show_schedule_failed_notification(
 
 #[cfg(test)]
 mod tests {
-    use super::{open_button_label, platform, run_notice_label_policy, sound_for, PausePolicy, RunNotice};
+    use super::{open_button_label, platform, run_notice_label_policy, sound_for, NotificationClick, PausePolicy, RunNotice};
+
+    #[test]
+    fn a_side_chat_click_names_the_main_session_and_the_side_chat() {
+        let click = |side: Option<&str>| NotificationClick {
+            project_id: "p".into(),
+            run_id: "main".into(),
+            side_run_id: side.map(str::to_string),
+        };
+        assert_eq!(
+            serde_json::to_value(click(Some("side"))).unwrap(),
+            serde_json::json!({ "projectId": "p", "runId": "main", "sideRunId": "side" })
+        );
+        assert_eq!(serde_json::to_value(click(None)).unwrap(), serde_json::json!({ "projectId": "p", "runId": "main" }));
+    }
 
     #[test]
     fn permission_notices_are_never_paused() {

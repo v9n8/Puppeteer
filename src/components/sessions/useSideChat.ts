@@ -19,6 +19,7 @@ import type { AskSideResult } from '@/lib/selectionSurface'
 import {
   sideChatDraftIds, sideChatDraftMove, sideChatHeldAfter, sideChatOrphanDraftKeys, sideChatTabDraftKey, type SideChatOutgoing,
 } from '@/lib/sideChatComposer'
+import { sideChatRevealStep } from '@/lib/sideChatNotify'
 import {
   SIDE_CHAT_ACTION, addSideChatTab, canSideChat, newSideChatTab, removeSideChatTab, selectSideChatTab, sideChatActiveTab,
   sideChatAskBlock, sideChatAskStep, sideChatCanAddTab, sideChatCanKeep, sideChatCanRelist, sideChatCanSend, sideChatContextLost,
@@ -156,17 +157,60 @@ export function provideSideChat(session: RunSession) {
     return st
   }
 
-  /** `st` with a tab for each open side chat of `mainRunId` it lacks (moved here by a session merge). */
-  async function relist(mainRunId: string, st: SideChatState) {
+  /** `st` with a tab for each open side chat of `mainRunId` it lacks (moved here by a session merge); false when the list failed. */
+  async function relist(mainRunId: string, st: SideChatState): Promise<boolean> {
     const picks = picksNow()
     try {
-      const added = sideChatMissingTabs(st.tabs, await store.list(mainRunId), picks)
-      if (!added.length) return
+      // Tabs read after the list: an overlapping relist may have added the same side chat meanwhile.
+      const sides = await store.list(mainRunId)
+      const added = sideChatMissingTabs(st.tabs, sides, picks)
+      if (!added.length) return true
       st.tabs = [...st.tabs, ...added]
       st.activeKey ??= added[added.length - 1].key
+      return true
     } catch (e) {
       // The tabs known here stay; the next show lists again.
       console.warn('side chat: listing the open side chats again failed', mainRunId, e)
+      return false
+    }
+  }
+
+  // Main sessions whose parked notification click is being worked on: one list at a time.
+  const revealing = new Set<string>()
+
+  /**
+   * A notification click the store could not apply at once (`store.reveal`):
+   * list the tabs (first load, or again after a session merge), then select its
+   * tab. A list that failed keeps the click for the next try.
+   */
+  async function settleReveal(mainRunId: string) {
+    if (revealing.has(mainRunId)) return
+    revealing.add(mainRunId)
+    try {
+      let listed = false
+      for (;;) {
+        const sideRunId = store.reveals.get(mainRunId)
+        if (!sideRunId || currentRunId.value !== mainRunId) return
+        const st = store.byMain.get(mainRunId)
+        const step = sideChatRevealStep({
+          loaded: !!st, hasTab: !!st?.tabs.some((x) => x.side?.id === sideRunId), listed,
+          canRelist: !!st && sideChatCanRelist(st.tabs),
+        })
+        if (step === 'select') {
+          store.reveal(mainRunId, sideRunId)
+          return
+        }
+        if (step === 'drop') {
+          store.dropReveal(mainRunId)
+          return
+        }
+        // A fork is being made: the watch below comes back once it is.
+        if (step === 'wait') return
+        if (step === 'load' ? !(await loaded(mainRunId)) : !(await relist(mainRunId, st!))) return
+        listed = true
+      }
+    } finally {
+      revealing.delete(mainRunId)
     }
   }
 
@@ -565,6 +609,16 @@ export function provideSideChat(session: RunSession) {
       if (next === 'send-held') held = true
     }
     if (held) await sendHeld(id)
+  }, { immediate: true })
+
+  // A notification click parked for the session on screen (also one parked on an
+  // earlier visit whose list failed), and again once a fork being made is done.
+  watch(() => {
+    const id = currentRunId.value
+    const st = id ? store.byMain.get(id) : undefined
+    return id && !isSessionWindow && store.reveals.has(id) ? ([id, store.reveals.get(id), !st || sideChatCanRelist(st.tabs)] as const) : null
+  }, (now) => {
+    if (now) void settleReveal(now[0])
   }, { immediate: true })
 
   // The main turn ended: the waiting opens go ahead, then the held messages.

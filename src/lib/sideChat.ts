@@ -475,8 +475,3 @@ export function sideChatContextLine(
   const name = title?.trim()
   return name ? { key: 'run.sideChat.contextFrom', params: { title: name } } : { key: 'run.sideChat.contextFromUntitled' }
 }
-
-/** `items` without the side chats (`sideIds`): the dock and the tray list sessions. */
-export function withoutSideChats<T extends { runId: string }>(items: Iterable<T>, sideIds: ReadonlySet<string>): T[] {
-  return [...items].filter((i) => !sideIds.has(i.runId))
-}

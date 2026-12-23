@@ -46,6 +46,7 @@ pub mod room_gate;
 pub mod room_session;
 pub mod run_account;
 pub mod session;
+pub mod side_scope;
 
 pub use bus::{RemoteBus, RemoteRunEvent};
 pub use meta::{apply_run_meta, RunMetaStore};

@@ -25,6 +25,7 @@ import {
   type RunNotificationKind,
 } from '@/lib/runNotificationText'
 import { newStuckAlerts, type RunAttentionState, type StuckAlert } from '@/lib/stuckNotify'
+import { notifyTargetFor, sideChatMainBySide, type NotifyTarget } from '@/lib/sideChatNotify'
 import { EVT_SCHEDULE_FAILED } from '@/lib/schedules'
 
 /**
@@ -33,7 +34,9 @@ import { EVT_SCHEDULE_FAILED } from '@/lib/schedules'
  * list shows an animated attention icon on the waiting run (see RunView), so the
  * only job here is firing a native OS notification when the app is in the
  * background. Clicking it focuses the window and routes to the waiting run, where
- * the in-place permission / question modal is shown.
+ * the in-place permission / question modal is shown. A side chat's prompt
+ * notifies as its main session and opens it with the side chat shown
+ * (lib/sideChatNotify); its answer stays in the permission window.
  *
  * It also fires a native "session finished" notification when a main run (not a
  * conductor worker) completes a turn while the app window is unfocused; clicking
@@ -55,8 +58,7 @@ import { EVT_SCHEDULE_FAILED } from '@/lib/schedules'
  * other kinds; the "Sound" switch off silences them all.
  */
 
-interface PendingRun {
-  runId: string
+interface PendingRun extends NotifyTarget {
   projectId: string
   request: PermissionRequest
 }
@@ -77,13 +79,30 @@ const activeRunId = computed(() =>
   typeof route.params.runId === 'string' ? route.params.runId : null,
 )
 
+// Side run id → main run id, from the prompts' backend flag and the panels open in this app run.
+function mainBySide(): Map<string, string> {
+  return sideChatMainBySide(live.sessions.values(), sideChats.panels)
+}
+
+// The main session of side chat `runId`: the backend marks its prompts (known
+// after a restart too), else the panels say so (`bySide`, built once per pass).
+function sideOf(runId: string, req: PermissionRequest, bySide = mainBySide()): string | null {
+  return req.side_of_run_id ?? bySide.get(runId) ?? null
+}
+
+// A side chat's prompt is skipped only while its panel is shown beside its main
+// session in the focused window. Focus is read when the list recomputes.
 const pending = computed<PendingRun[]>(() => {
   const out: PendingRun[] = []
+  const focused = document.hasFocus()
+  const bySide = mainBySide()
   live.sessions.forEach((s) => {
     const req = s.permissionQueue[0]
     if (!req) return
-    if (s.runId === activeRunId.value) return
-    out.push({ runId: s.runId, projectId: s.projectId, request: req })
+    const main = sideOf(s.runId, req, bySide)
+    const sideShown = !!main && sideChats.showing(main, s.runId)
+    const target = notifyTargetFor({ runId: s.runId, sideOf: main, activeRunId: activeRunId.value, sideShown, focused })
+    if (target) out.push({ ...target, projectId: s.projectId, request: req })
   })
   return out
 })
@@ -113,17 +132,24 @@ async function runMetaFor(runId: string, projectId: string) {
   return meta
 }
 
-async function navigateToRun(projectId: string, runId: string) {
+/** False when the user kept the screen (Cancel on unsaved edits). */
+async function navigateToRun(projectId: string, runId: string): Promise<boolean> {
   const to = { name: 'project-run-detail', params: { projectId, runId } }
   // Unsaved file edits on screen: ask before the tab moves, so Cancel leaves it be.
   const drop = await confirmLeaveFirst(runsLeftByRoute(router.currentRoute.value, to))
-  if (!drop) return
+  if (!drop) return false
   // Register/open the project's workspace tab BEFORE routing — the run
   // workspace is keyed by projectId and driven by the tabs store, so a bare
   // router.push lands on an empty view when the tab isn't open yet.
   tabsStore.open(projectId, runId)
   drop()
   router.push(to).catch(() => {})
+  return true
+}
+
+// A side chat's prompt opens its main session, then shows the side chat there.
+async function openFromNotification(projectId: string, runId: string, sideRunId?: string) {
+  if ((await navigateToRun(projectId, runId)) && sideRunId) sideChats.reveal(runId, sideRunId)
 }
 
 // --- Native OS notifications ---------------------------------------------
@@ -184,15 +210,18 @@ async function notifyRunFinished(
 }
 
 // "Needs you" notification for a waiting permission / question. The approval
-// window and the phone push do not depend on it.
-async function notifyNeedsYou(projectId: string, runId: string, req: PermissionRequest, reminder: boolean) {
-  const meta = await runMetaFor(runId, projectId)
+// window and the phone push do not depend on it. A side chat's names its main
+// session (`target.runId`), whose metadata it reads.
+async function notifyNeedsYou(projectId: string, target: NotifyTarget, req: PermissionRequest, reminder: boolean) {
+  const meta = await runMetaFor(target.runId, projectId)
+  const sideChat = target.sideRunId ? { session: meta?.title?.trim() || projectName(projectId) } : null
   const text = runNotificationText({
     kind: 'needs_you',
     engine: meta?.engine,
     project: projectName(projectId),
     request: req,
     reminder,
+    sideChat,
     t,
   })
   // Fire via the native Rust command so notification clicks route back to
@@ -200,7 +229,8 @@ async function notifyNeedsYou(projectId: string, runId: string, req: PermissionR
   invoke('show_permission_notification', {
     ...text,
     projectId,
-    runId,
+    runId: target.runId,
+    sideRunId: target.sideRunId,
     openLabel: t('runNotify.open'),
     sound: soundFor('needs_you'),
   }).catch(() => {
@@ -220,7 +250,9 @@ async function remindPermission(projectId: string, runId: string, req: Permissio
   } catch {
     // Can't tell — fall through and notify.
   }
-  await notifyNeedsYou(projectId, runId, req, true)
+  // No run is "on screen" here: the focus check above already decided.
+  const target = notifyTargetFor({ runId, sideOf: sideOf(runId, req), activeRunId: null, sideShown: false, focused: false })
+  if (target) await notifyNeedsYou(projectId, target, req, true)
 }
 
 // "Session may be stuck" notification for one watchdog alert. Unlike a finished
@@ -310,15 +342,15 @@ onMounted(async () => {
   // `onAction` never fires on desktop, so the Rust side emits this event carrying
   // the run identity when the user clicks the notification.
   try {
-    unlistenClick = await listen<{ projectId?: string; runId?: string }>(
+    unlistenClick = await listen<{ projectId?: string; runId?: string; sideRunId?: string }>(
       'permission-notification-clicked',
       (e) => {
-        const { projectId, runId } = e.payload ?? {}
+        const { projectId, runId, sideRunId } = e.payload ?? {}
         getCurrentWindow()
           .setFocus()
           .catch(() => {})
         if (projectId && runId) {
-          void navigateToRun(projectId, runId)
+          void openFromNotification(projectId, runId, sideRunId)
         }
       },
     )
@@ -379,7 +411,7 @@ watch(
       const id = p.request.request_id
       if (notified.has(id)) continue
       notified.add(id)
-      if (on) void notifyNeedsYou(p.projectId, p.runId, p.request, false)
+      if (on) void notifyNeedsYou(p.projectId, p, p.request, false)
     }
   },
   { deep: true },

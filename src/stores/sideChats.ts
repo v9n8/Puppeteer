@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, reactive } from 'vue'
 import { invoke } from '@/lib/tauri'
 import { sideChatIds, sideChatRestoredTabs, type SideChat, type SideChatPicks, type SideChatTab } from '@/lib/sideChat'
+import { revealSideChatTab, sideChatPanels, sideChatShowing } from '@/lib/sideChatNotify'
 
 /**
  * One main session's side chat panel (TU-09): its tabs (SE-08), one side chat
@@ -22,13 +23,17 @@ export interface SideChatState {
  * Side chat panels per main session, kept while the app runs so leaving a
  * session and coming back shows its panel as it was (the backend keeps the
  * side chats themselves: `side_chat_list` restores the tabs, hidden, after a
- * restart). X only hides a panel. The dock and the tray leave these side chats
- * out (`ids`), every tab, shown or hidden.
+ * restart). X only hides a panel. The dock and the tray count these side chats
+ * on their main session's row (`panels`), every tab, shown or hidden.
  */
 export const useSideChatsStore = defineStore('sideChats', () => {
   const byMain = reactive(new Map<string, SideChatState>())
 
   const ids = computed(() => sideChatIds(byMain.values()))
+  /** [main run id, the side chat ids of its tabs], for `sideChatMainBySide`. */
+  const panels = computed(() => sideChatPanels(byMain))
+  /** main run id → side chat a notification click asked to show, until its tab is listed (`useSideChat`). */
+  const reveals = reactive(new Map<string, string>())
 
   /** The panel of `mainRunId`, made hidden and empty when it has none yet. */
   function ensure(mainRunId: string): SideChatState {
@@ -73,5 +78,26 @@ export const useSideChatsStore = defineStore('sideChats', () => {
     return invoke<string[]>('side_chat_existing', { ids })
   }
 
-  return { byMain, ids, ensure, restore, findTab, list, create, close, keep, existing }
+  /** The panel of `mainRunId` is shown with side chat `sideRunId` as its active tab. */
+  function showing(mainRunId: string, sideRunId: string): boolean {
+    return sideChatShowing(byMain.get(mainRunId), sideRunId)
+  }
+
+  /**
+   * Show side chat `sideRunId` in its main session's panel, its tab selected.
+   * Tabs not loaded yet, or none with it yet (a session merge moved it here):
+   * parked in `reveals`, the panel lists them and selects it (`useSideChat`).
+   */
+  function reveal(mainRunId: string, sideRunId: string) {
+    const st = byMain.get(mainRunId)
+    if (st && revealSideChatTab(st, sideRunId)) reveals.delete(mainRunId)
+    else reveals.set(mainRunId, sideRunId)
+  }
+
+  /** Forget the click parked for `mainRunId`: its side chat is no longer open. */
+  function dropReveal(mainRunId: string) {
+    reveals.delete(mainRunId)
+  }
+
+  return { byMain, ids, panels, reveals, ensure, restore, findTab, list, create, close, keep, existing, showing, reveal, dropReveal }
 })

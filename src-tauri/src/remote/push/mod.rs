@@ -345,10 +345,10 @@ async fn flush(hub: &PushHub, db: &Db, counts: BurstCounts) {
         _ => return,
     };
     let global = store::events(db).await;
-    let open_pending = crate::runs::permission::all_pending().len() as u32;
+    let (open_pending, open_desk) = crate::remote::side_scope::open_prompt_counts(&crate::runs::permission::all_pending());
     let subject = subject(db).await;
     let sends = subs.iter().filter_map(|sub| {
-        let msg = compose(counts, open_pending, sub.events.and(global))?;
+        let msg = compose(counts, open_pending, open_desk, sub.events.and(global))?;
         let (vapid, subject) = (&vapid, &subject);
         Some(async move { send::deliver(db, hub.client(), vapid, subject, sub, &msg).await })
     });

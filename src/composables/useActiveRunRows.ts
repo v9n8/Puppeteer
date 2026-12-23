@@ -12,7 +12,7 @@ import { useTabDiscard } from '@/composables/useTabDiscard'
 import { runsLeftByRoute } from '@/lib/tabDiscard'
 import { QUOTA_END_REASON } from '@/lib/runNotificationText'
 import { hasStuckAlert } from '@/lib/stuckNotify'
-import { withoutSideChats } from '@/lib/sideChat'
+import { foldSideChatPending, sideChatMainBySide } from '@/lib/sideChatNotify'
 import { useSideChatsStore } from '@/stores/sideChats'
 
 export interface DockRow {
@@ -53,8 +53,7 @@ export function useActiveRunRows() {
 
   const rows = computed<DockRow[]>(() => {
     const out: DockRow[] = []
-    // A side chat (TU-09) is asked in its session's panel, never opened from the dock.
-    for (const s of withoutSideChats(live.sessions.values(), sideChats.ids)) {
+    for (const s of live.sessions.values()) {
       const pending = s.permissionQueue.length
       // Keep a row while running, while blocked on a permission, OR while a
       // finished run still has an unseen "done" notification.
@@ -75,8 +74,15 @@ export function useActiveRunRows() {
         })
       }
     }
+    // A side chat (TU-09) is asked in its session's panel, never opened from the
+    // dock: its prompts wait on its main session's row.
+    const mainBySide = sideChatMainBySide(live.sessions.values(), sideChats.panels)
+    const folded = foldSideChatPending(out, mainBySide, (runId, projectId) => ({
+      runId, projectId, status: live.sessions.get(runId)?.status ?? 'done', pending: 0, done: false,
+      role: null, conductorRunId: null, endReason: null, stuck: false,
+    }))
     // Order: awaiting permission first, then finished notifications, then running.
-    return out.sort(
+    return folded.sort(
       (a, b) => Number(b.pending > 0) - Number(a.pending > 0) || Number(b.done) - Number(a.done),
     )
   })

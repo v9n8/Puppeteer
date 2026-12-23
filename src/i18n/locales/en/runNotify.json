@@ -5,6 +5,8 @@
   "title": {
     "needsYou": "{project} needs permission",
     "stillWaiting": "{project} is still waiting for permission",
+    "sideChatNeedsYou": "Side chat in {session} needs permission",
+    "sideChatStillWaiting": "Side chat in {session} is still waiting for permission",
     "done": "{project} — session finished",
     "failed": "{project} — session failed",
     "stopped": "{project} — session stopped",

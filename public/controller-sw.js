@@ -28,6 +28,9 @@ const TEXT = {
     failed: (n) =>
       n === 1 ? '1 run ended with an error or was stopped' : `${n} runs ended with an error or were stopped`,
     stuck: (n) => (n === 1 ? '1 session may be stuck' : `${n} sessions may be stuck`),
+    // Side chats never reach the phone: only the computer can answer these.
+    desk: (n) =>
+      n === 1 ? '1 side chat request — answer on the computer' : `${n} side chat requests — answer on the computer`,
     test: 'Test notification — notifications are working.',
     generic: 'Something needs your attention.',
   },
@@ -37,6 +40,7 @@ const TEXT = {
     done: (n) => `${n} phiên đã xong`,
     failed: (n) => `${n} phiên lỗi hoặc bị dừng`,
     stuck: (n) => `${n} phiên có thể bị treo`,
+    desk: (n) => `${n} yêu cầu Side chat — trả lời trên máy tính`,
     test: 'Thông báo thử — thông báo đã hoạt động.',
     generic: 'Có việc cần bạn xem.',
   },
@@ -59,8 +63,10 @@ function composeNotification(data, language) {
   const done = count(data && data.done)
   const failed = count(data && data.failed)
   const stuck = count(data && data.stuck)
+  const desk = count(data && data.desk)
   const parts = []
   if (pending) parts.push(t.pending(pending))
+  if (desk) parts.push(t.desk(desk))
   if (stuck) parts.push(t.stuck(stuck))
   if (failed) parts.push(t.failed(failed))
   if (done) parts.push(t.done(done))

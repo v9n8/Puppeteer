@@ -446,6 +446,11 @@ async fn handle_respond_permission(ctx: &HandlerCtx, cmd: &CmdPayload) {
         reject(ctx, action, cmd.run_id.as_deref(), RejectReason::Malformed).await;
         return;
     };
+    // A side chat's prompt is answered on the computer only.
+    if crate::remote::side_scope::is_side_chat(&ctx.db, &run_id).await {
+        reject(ctx, action, Some(&run_id), RejectReason::NotAllowed).await;
+        return;
+    }
     let decision = cmd.decision.as_deref().unwrap_or("");
 
     // BR-016/SEC-011/AC-17: the scope must be explicit (once / always); map to
@@ -953,7 +958,7 @@ async fn handle_list_runs(ctx: &HandlerCtx) {
 async fn handle_list_pending(ctx: &HandlerCtx, cmd: &CmdPayload) {
     let action = "list_pending";
     let only = ctx.list_filter();
-    for p in crate::runs::permission::all_pending() {
+    for p in crate::remote::side_scope::for_phone(crate::runs::permission::all_pending()) {
         let ev = p.event;
         if only.is_some_and(|rid| rid != ev.run_id) {
             continue;

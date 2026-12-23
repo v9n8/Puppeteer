@@ -39,7 +39,7 @@ import { useRunsStore } from '@/stores/runs'
 import { useProjectsStore } from '@/stores/projects'
 import { useBackgroundProcessesStore } from '@/stores/backgroundProcesses'
 import { useSideChatsStore } from '@/stores/sideChats'
-import { withoutSideChats } from '@/lib/sideChat'
+import { foldSideChatPending, sideChatMainBySide } from '@/lib/sideChatNotify'
 import { TRAY_PROCS_ID, trayCount } from '@/lib/backgroundProcesses'
 import { useFeaturesStore } from '@/stores/features'
 import { trayQuickActions } from '@/lib/featureGate'
@@ -170,14 +170,16 @@ function buildRunItems(): TrayItem[] {
   const live = useLiveRunsStore()
   const runs = useRunsStore()
 
-  const active: ActiveRun[] = []
-  // Side chats (TU-09) live in their session's panel.
-  for (const s of withoutSideChats(live.sessions.values(), useSideChatsStore().ids)) {
+  const rows: ActiveRun[] = []
+  for (const s of live.sessions.values()) {
     const pending = s.permissionQueue.length
     if (s.status === 'running' || pending > 0) {
-      active.push({ runId: s.runId, projectId: s.projectId, pending })
+      rows.push({ runId: s.runId, projectId: s.projectId, pending })
     }
   }
+  // Side chats (TU-09) live in their session's panel: their prompts wait on the main session's item.
+  const mainBySide = sideChatMainBySide(live.sessions.values(), useSideChatsStore().panels)
+  const active = foldSideChatPending(rows, mainBySide, (runId, projectId) => ({ runId, projectId, pending: 0 }))
 
   const header: TrayItem = {
     kind: 'header',

@@ -103,11 +103,23 @@ impl Approver for ModalApprover {
     async fn approve(&self, req: &BrokerRequest, reason: &str) -> bool {
         let request_id = uuid::Uuid::new_v4().to_string();
         let key = run_memory::key_for(&req.tool, &req.argv, reason);
-        let evt = prompt_event(&self.run_id, &request_id, self.cwd.clone(), req, reason, key.is_some());
+        let mut evt = prompt_event(&self.run_id, &request_id, self.cwd.clone(), req, reason, key.is_some());
         // Same shape already allowed for this run: no prompt, but still audited.
         if key.as_ref().is_some_and(|k| run_memory::contains(&self.run_id, k)) {
             super::audit::tool_decision(&evt, "allow", super::audit::Origin::RunMemory);
             return true;
+        }
+        // Every lookup that awaits runs here, before step 1: once the approval
+        // is registered, nothing awaits until `_guard` owns its cleanup, so a
+        // dropped future cannot leave it behind.
+        use tauri::Manager;
+        let generation = match self.app.try_state::<crate::runs::RunRegistry>() {
+            Some(reg) => reg.lock().await.generation_of(&self.run_id),
+            None => None,
+        };
+        // A side chat's prompt notifies as its main session (and stays off the phone).
+        if let Some(db) = self.app.try_state::<crate::db::Db>() {
+            evt.side_of_run_id = crate::runs::side_of::main_of_side(&db, &self.run_id).await;
         }
         let (tx, rx) = tokio::sync::oneshot::channel::<run_memory::BrokerAnswer>();
 
@@ -124,13 +136,8 @@ impl Approver for ModalApprover {
         // listener is attached yet, and a (re)attached listener recovers it from
         // the pending store instead of the prompt never showing up. It also puts
         // the prompt under the run watchdog's "still waiting" reminders.
-        // Stamped with the run's live sidecar, so an older one's drain ending
-        // does not withdraw it.
-        use tauri::Manager;
-        let generation = match self.app.try_state::<crate::runs::RunRegistry>() {
-            Some(reg) => reg.lock().await.generation_of(&self.run_id),
-            None => None,
-        };
+        // Stamped with the run's live sidecar (read before step 1), so an older
+        // one's drain ending does not withdraw it.
         crate::runs::permission::track_pending(evt.clone(), generation);
         // From here on, however this future ends — answered, expired, or DROPPED
         // because the shim hung up (e.g. its Bash call timed out) — the prompt is

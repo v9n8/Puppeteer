@@ -5,6 +5,8 @@
   "title": {
     "needsYou": "{project} cần bạn cấp quyền",
     "stillWaiting": "{project} vẫn đang chờ bạn cấp quyền",
+    "sideChatNeedsYou": "Side chat của {session} cần bạn cấp quyền",
+    "sideChatStillWaiting": "Side chat của {session} vẫn đang chờ bạn cấp quyền",
     "done": "{project} — Session đã xong",
     "failed": "{project} — Session bị lỗi",
     "stopped": "{project} — Session bị dừng",

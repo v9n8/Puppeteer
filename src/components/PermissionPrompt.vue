@@ -42,6 +42,8 @@ export interface PermissionRequest {
   requested_at?: string | null
   /** A broker prompt's argv and reason codes, for its action title. */
   broker?: BrokerPromptInfo | null
+  /** The main session when the run is a side chat: notifications follow the main session. */
+  side_of_run_id?: string | null
 }
 
 const props = withDefaults(defineProps<{

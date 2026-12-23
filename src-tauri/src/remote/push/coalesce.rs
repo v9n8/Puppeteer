@@ -283,23 +283,29 @@ pub struct PushMessage {
     /// the field, and shows its generic line when nothing else is counted.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stuck: Option<u32>,
+    /// Open side chat prompts: only the computer can answer them (the phone
+    /// never sees a side chat). Absent when none, like `stuck`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub desk: Option<u32>,
 }
 
 impl PushMessage {
     pub fn test() -> Self {
-        PushMessage { v: 1, t: "test", pending: None, done: None, failed: None, stuck: None }
+        PushMessage { v: 1, t: "test", pending: None, done: None, failed: None, stuck: None, desk: None }
     }
 }
 
 /// The message one device gets for a burst, or `None` when nothing it opted
 /// into happened. `open_pending` is how many prompts are open NOW: a burst of
-/// prompts all answered before the window closed sends nothing.
-pub fn compose(counts: BurstCounts, open_pending: u32, events: PushEvents) -> Option<PushMessage> {
+/// prompts all answered before the window closed sends nothing. `open_desk` is
+/// the side chats' share, apart: the phone cannot answer those.
+pub fn compose(counts: BurstCounts, open_pending: u32, open_desk: u32, events: PushEvents) -> Option<PushMessage> {
     let pending = if events.pending { open_pending } else { 0 };
+    let desk = if events.pending { open_desk } else { 0 };
     let done = if events.done { counts.done } else { 0 };
     let failed = if events.failed { counts.failed } else { 0 };
     let stuck = if events.stuck { counts.stuck } else { 0 };
-    let triggered = (counts.new_pending > 0 && pending > 0) || done > 0 || failed > 0 || stuck > 0;
+    let triggered = (counts.new_pending > 0 && pending + desk > 0) || done > 0 || failed > 0 || stuck > 0;
     if !triggered {
         return None;
     }
@@ -310,6 +316,7 @@ pub fn compose(counts: BurstCounts, open_pending: u32, events: PushEvents) -> Op
         done: Some(done),
         failed: Some(failed),
         stuck: (stuck > 0).then_some(stuck),
+        desk: (desk > 0).then_some(desk),
     })
 }
 
@@ -389,23 +396,23 @@ mod tests {
 
     #[test]
     fn compose_mentions_stuck_only_when_some_are() {
-        let m = compose(BurstCounts { stuck: 2, ..Default::default() }, 0, ALL).unwrap();
+        let m = compose(BurstCounts { stuck: 2, ..Default::default() }, 0, 0, ALL).unwrap();
         assert_eq!(
             serde_json::to_value(&m).unwrap(),
             serde_json::json!({ "v": 1, "t": "summary", "pending": 0, "done": 0, "failed": 0, "stuck": 2 })
         );
-        let m = compose(BurstCounts { done: 1, ..Default::default() }, 0, ALL).unwrap();
+        let m = compose(BurstCounts { done: 1, ..Default::default() }, 0, 0, ALL).unwrap();
         assert!(serde_json::to_value(&m).unwrap().get("stuck").is_none());
         // Switched off on the desktop or the device: neither sent nor shown.
         let no_stuck = PushEvents { stuck: false, ..ALL };
-        assert_eq!(compose(BurstCounts { stuck: 1, ..Default::default() }, 0, no_stuck), None);
-        let m = compose(BurstCounts { failed: 1, stuck: 1, ..Default::default() }, 0, no_stuck).unwrap();
+        assert_eq!(compose(BurstCounts { stuck: 1, ..Default::default() }, 0, 0, no_stuck), None);
+        let m = compose(BurstCounts { failed: 1, stuck: 1, ..Default::default() }, 0, 0, no_stuck).unwrap();
         assert_eq!(m.stuck, None);
     }
 
     #[test]
     fn compose_reports_counts_only() {
-        let m = compose(BurstCounts { new_pending: 1, done: 2, failed: 0, stuck: 0 }, 3, ALL).unwrap();
+        let m = compose(BurstCounts { new_pending: 1, done: 2, failed: 0, stuck: 0 }, 3, 0, ALL).unwrap();
         assert_eq!(
             serde_json::to_value(&m).unwrap(),
             serde_json::json!({ "v": 1, "t": "summary", "pending": 3, "done": 2, "failed": 0 })
@@ -413,21 +420,37 @@ mod tests {
     }
 
     #[test]
+    fn side_chat_prompts_count_apart_and_carry_no_ids() {
+        let only_side = BurstCounts { new_pending: 1, ..Default::default() };
+        let m = compose(only_side, 0, 1, ALL).expect("a side chat prompt alone still sends");
+        let json = serde_json::to_value(&m).unwrap();
+        assert_eq!(json, serde_json::json!({ "v": 1, "t": "summary", "pending": 0, "done": 0, "failed": 0, "desk": 1 }));
+        let keys: Vec<&String> = json.as_object().unwrap().keys().collect();
+        assert!(keys.iter().all(|k| ["v", "t", "pending", "done", "failed", "stuck", "desk"].contains(&k.as_str())));
+        let m = compose(only_side, 2, 1, ALL).unwrap();
+        assert_eq!((m.pending, m.desk), (Some(2), Some(1)));
+        // Prompts switched off: side chat prompts go with them.
+        let no_prompts = PushEvents { pending: false, ..ALL };
+        assert_eq!(compose(only_side, 0, 1, no_prompts), None);
+        assert_eq!(compose(BurstCounts { done: 1, ..Default::default() }, 0, 1, no_prompts).unwrap().desk, None);
+    }
+
+    #[test]
     fn prompts_answered_before_the_window_closed_send_nothing() {
-        assert_eq!(compose(BurstCounts { new_pending: 2, done: 0, failed: 0, stuck: 0 }, 0, ALL), None);
+        assert_eq!(compose(BurstCounts { new_pending: 2, done: 0, failed: 0, stuck: 0 }, 0, 0, ALL), None);
     }
 
     #[test]
     fn a_done_burst_still_mentions_open_prompts() {
-        let m = compose(BurstCounts { new_pending: 0, done: 1, failed: 0, stuck: 0 }, 2, ALL).unwrap();
+        let m = compose(BurstCounts { new_pending: 0, done: 1, failed: 0, stuck: 0 }, 2, 0, ALL).unwrap();
         assert_eq!((m.pending, m.done), (Some(2), Some(1)));
     }
 
     #[test]
     fn switched_off_kinds_neither_trigger_nor_show() {
         let only_failed = PushEvents { pending: false, done: false, failed: true, stuck: false };
-        assert_eq!(compose(BurstCounts { new_pending: 1, done: 3, failed: 0, stuck: 0 }, 1, only_failed), None);
-        let m = compose(BurstCounts { new_pending: 1, done: 3, failed: 1, stuck: 0 }, 1, only_failed).unwrap();
+        assert_eq!(compose(BurstCounts { new_pending: 1, done: 3, failed: 0, stuck: 0 }, 1, 0, only_failed), None);
+        let m = compose(BurstCounts { new_pending: 1, done: 3, failed: 1, stuck: 0 }, 1, 0, only_failed).unwrap();
         assert_eq!((m.pending, m.done, m.failed), (Some(0), Some(0), Some(1)));
     }
 
@@ -517,8 +540,8 @@ mod tests {
         assert_eq!(g.release(false, &[]), None);
         assert!(!g.is_waiting());
         // Even if it went out, no prompt open at send time means no message.
-        assert_eq!(compose(PROMPT, 0, ALL), None);
-        assert!(compose(PROMPT, 1, ALL).is_some());
+        assert_eq!(compose(PROMPT, 0, 0, ALL), None);
+        assert!(compose(PROMPT, 1, 0, ALL).is_some());
     }
 
     #[test]

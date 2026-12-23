@@ -72,6 +72,8 @@ export interface RunNotificationInput {
   request?: NotificationRequest | null
   /** needs_you: a reminder for a request that has waited a long time. */
   reminder?: boolean
+  /** needs_you: the request is a side chat's; `session` names its main session. */
+  sideChat?: { session: string } | null
   /** stuck: the watchdog notice kind ('unresponsive' | 'not_started'). */
   alert?: string | null
   /** schedule: the schedule's name (the title has no project); `reason` is why it did not start (`last_message`). */
@@ -99,11 +101,15 @@ export function runNotificationText(input: RunNotificationInput): { title: strin
   const engine = engineName(input.engine, t)
   const sessionTitle = input.title?.trim() || ''
   switch (kind) {
-    case 'needs_you':
-      return {
-        title: t(input.reminder ? 'runNotify.title.stillWaiting' : 'runNotify.title.needsYou', { project }),
-        body: requestText(input.request, engine, t),
+    case 'needs_you': {
+      const body = requestText(input.request, engine, t)
+      const side = input.sideChat
+      if (side) {
+        const key = input.reminder ? 'runNotify.title.sideChatStillWaiting' : 'runNotify.title.sideChatNeedsYou'
+        return { title: t(key, { session: side.session }), body }
       }
+      return { title: t(input.reminder ? 'runNotify.title.stillWaiting' : 'runNotify.title.needsYou', { project }), body }
+    }
     case 'stuck':
       return {
         title: t('runNotify.title.stuck', { project }),

@@ -53,6 +53,10 @@ pub struct PermissionRequestEvent {
     /// explain the reason in the app's language. None for a sidecar prompt.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub broker: Option<BrokerPrompt>,
+    /// The main session when this run is a side chat: notifications and the
+    /// phone follow the main session, never the side chat.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side_of_run_id: Option<String>,
 }
 
 #[derive(Debug, Serialize, Clone, Default, PartialEq)]
@@ -242,6 +246,7 @@ mod tests {
             agent: None,
             requested_at: None,
             broker: None,
+            side_of_run_id: None,
         }
     }
 
@@ -256,6 +261,7 @@ mod tests {
             model: Some("claude-opus-4-5".to_string()),
             agent: Some(PermissionAgent::Main),
             requested_at: Some(at()),
+            side_of_run_id: Some("main".to_string()),
             ..evt("r", "a")
         };
         let json = serde_json::to_value(&full).unwrap();
@@ -263,12 +269,13 @@ mod tests {
         assert_eq!(json["model"], "claude-opus-4-5");
         assert_eq!(json["agent"], serde_json::json!({ "kind": "main" }));
         assert_eq!(json["requested_at"], "2026-11-18T10:51:00Z");
+        assert_eq!(json["side_of_run_id"], "main");
 
         let sub = PermissionAgent::Sub { id: Some("ag-1".to_string()), name: None };
         assert_eq!(serde_json::to_value(&sub).unwrap(), serde_json::json!({ "kind": "sub", "id": "ag-1" }));
 
         let bare = serde_json::to_value(evt("r", "a")).unwrap();
-        for key in ["engine", "model", "agent", "requested_at"] {
+        for key in ["engine", "model", "agent", "requested_at", "side_of_run_id"] {
             assert!(bare.get(key).is_none(), "{key} must be absent when None");
         }
     }

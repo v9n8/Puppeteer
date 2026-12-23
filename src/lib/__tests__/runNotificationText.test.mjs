@@ -118,6 +118,16 @@ test('a request shows the bridge sentence, else its name, else the tool', () => 
   assert.equal(runNotificationText({ kind: 'needs_you', engine: 'codex', project: 'P', request: { tool_name: 'Bash' }, t: translator('vi') }).body, 'Muốn chạy Bash')
 })
 
+test('a side chat prompt names its main session and the side chat; the body is the request', () => {
+  const side = (lang, extra = {}) =>
+    text(lang, 'needs_you', 'claude', { request: { tool_name: 'Bash' }, sideChat: { session: 'Fix login' }, ...extra })
+  assert.deepEqual(side('en'), { title: 'Side chat in Fix login needs permission', body: 'Wants to run Bash' })
+  assert.equal(side('en', { reminder: true }).title, 'Side chat in Fix login is still waiting for permission')
+  assert.equal(side('vi').title, 'Side chat của Fix login cần bạn cấp quyền')
+  assert.equal(side('vi', { reminder: true }).title, 'Side chat của Fix login vẫn đang chờ bạn cấp quyền')
+  assert.equal(text('en', 'needs_you', 'codex', { sideChat: null }).title, 'Shop needs permission')
+})
+
 test('a broker request shows its action, not the command', () => {
   const request = {
     tool_name: 'gh',

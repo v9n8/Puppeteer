@@ -240,6 +240,10 @@ pub async fn forward_loop(
                 if !is_transcript && !scope.signals(&run_id) {
                     continue;
                 }
+                // A side chat stays on the computer (the phone cannot list it).
+                if !is_transcript && crate::remote::side_scope::is_side_chat(&db, &run_id).await {
+                    continue;
+                }
 
                 // Accumulate output lines instead of sealing one frame per line.
                 if scope.batch_output {

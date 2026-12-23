@@ -134,6 +134,23 @@ test('the service worker words stuck sessions and stopped runs', () => {
   assert.equal(compose(summary({ later: 4 }), 'vi').body, 'Có việc cần bạn xem.')
 })
 
+test('the service worker says side chat requests are answered on the computer', () => {
+  const { compose } = loadServiceWorker()
+  const summary = (c) => ({ v: 1, t: 'summary', pending: 0, done: 0, failed: 0, ...c })
+  assert.deepEqual(compose(summary({ desk: 1 }), 'en'), {
+    title: 'Puppeteer',
+    body: '1 side chat request — answer on the computer',
+    badge: 0,
+  })
+  assert.equal(compose(summary({ desk: 2 }), 'en-US').body, '2 side chat requests — answer on the computer')
+  assert.equal(compose(summary({ desk: 2 }), 'vi').body, '2 yêu cầu Side chat — trả lời trên máy tính')
+  assert.deepEqual(compose(summary({ pending: 1, desk: 1, done: 2 }), 'en'), {
+    title: 'Puppeteer',
+    body: '1 request waiting for you · 1 side chat request — answer on the computer · 2 runs finished',
+    badge: 1,
+  })
+})
+
 test('the service worker caches nothing', () => {
   const { listeners } = loadServiceWorker()
   assert.deepEqual(Object.keys(listeners).sort(), [

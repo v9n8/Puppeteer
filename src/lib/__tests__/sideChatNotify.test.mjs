@@ -1,0 +1,155 @@
+// Unit tests for lib/sideChatNotify.ts (SE-12: a side chat's permission prompt
+// notifies as its main session; the dock and the tray fold it into that row).
+// Run: node --test src/lib/__tests__/sideChatNotify.test.mjs
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  foldSideChatPending, notifyTargetFor, revealSideChatTab, sideChatMainBySide, sideChatPanels, sideChatRevealStep,
+  sideChatShowing,
+} from '../sideChatNotify.ts'
+
+const at = (over) => ({ runId: 'r', sideOf: null, activeRunId: null, sideShown: false, focused: true, ...over })
+
+test('a normal session: notified unless it is the one on screen', () => {
+  assert.deepEqual(notifyTargetFor(at({ activeRunId: 'other' })), { runId: 'r', sideRunId: null })
+  assert.equal(notifyTargetFor(at({ activeRunId: 'r' })), null)
+  // The window being unfocused does not change the old rule.
+  assert.equal(notifyTargetFor(at({ activeRunId: 'r', focused: false })), null)
+})
+
+test('a side chat: quiet only while its main session, its panel and the window are all in view', () => {
+  const side = (over) => notifyTargetFor(at({ runId: 'side', sideOf: 'main', activeRunId: 'main', sideShown: true, ...over }))
+  assert.equal(side({}), null)
+  const toMain = { runId: 'main', sideRunId: 'side' }
+  assert.deepEqual(side({ focused: false }), toMain)
+  assert.deepEqual(side({ sideShown: false }), toMain)
+  assert.deepEqual(side({ activeRunId: 'other' }), toMain)
+  assert.deepEqual(side({ activeRunId: null }), toMain)
+  // Never the hidden side run itself, even when it were the route's run.
+  assert.deepEqual(side({ activeRunId: 'side', sideShown: false }), toMain)
+})
+
+test('side chats are known from the backend flag, then from the open panels', () => {
+  const sessions = [
+    { runId: 'main', permissionQueue: [] },
+    // After a restart the store has no panel for it: the prompt still says whose it is.
+    { runId: 'side-a', permissionQueue: [{ side_of_run_id: 'main' }] },
+    { runId: 'plain', permissionQueue: [{ side_of_run_id: null }, {}] },
+  ]
+  const panels = [['m2', ['side-b']], ['m3', []]]
+  const by = sideChatMainBySide(sessions, panels)
+  assert.deepEqual([...by].sort(), [['side-a', 'main'], ['side-b', 'm2']])
+  assert.equal(by.has('plain'), false)
+  assert.equal(by.has('main'), false)
+})
+
+// A panel with two side chat tabs (SE-08): `a` shown, `b` in the background, `c` still forking.
+const panel = (over = {}) => ({
+  tabs: [{ key: 'a', side: { id: 'side-a' } }, { key: 'b', side: { id: 'side-b' } }, { key: 'c', side: null }],
+  activeKey: 'a', visible: true, focusSeq: 0, ...over,
+})
+
+test('a side chat is shown only while the panel is visible and its tab is the active one', () => {
+  assert.equal(sideChatShowing(panel(), 'side-a'), true)
+  // A background tab is not looked at: its prompt notifies.
+  assert.equal(sideChatShowing(panel(), 'side-b'), false)
+  assert.equal(sideChatShowing(panel({ visible: false }), 'side-a'), false)
+  assert.equal(sideChatShowing(panel({ activeKey: null }), 'side-a'), false)
+  assert.equal(sideChatShowing(undefined, 'side-a'), false)
+})
+
+test('notification of a background tab selects that tab and shows the panel', () => {
+  const st = panel({ visible: false })
+  assert.equal(revealSideChatTab(st, 'side-b'), true)
+  assert.deepEqual([st.activeKey, st.visible, st.focusSeq], ['b', true, 1])
+  assert.equal(sideChatShowing(st, 'side-b'), true)
+  // A side chat no tab has (archived meanwhile): the panel stays as it was.
+  const other = panel({ visible: false })
+  assert.equal(revealSideChatTab(other, 'gone'), false)
+  assert.deepEqual([other.activeKey, other.visible, other.focusSeq], ['a', false, 0])
+})
+
+test('a click on a side chat a session merge moved onto loaded tabs: list again, then select its tab', () => {
+  const step = (over) => sideChatRevealStep({ loaded: true, hasTab: false, listed: false, canRelist: true, ...over })
+  // Loaded tabs without it: list again (not drop).
+  assert.equal(step({}), 'relist')
+  // The list added its tab: select it.
+  assert.equal(step({ hasTab: true, listed: true }), 'select')
+  assert.equal(step({ hasTab: true }), 'select')
+  // A fork being made: its side chat would show twice; wait until it is made.
+  assert.equal(step({ canRelist: false }), 'wait')
+  // A fresh list lacks it too (archived meanwhile): the click is forgotten.
+  assert.equal(step({ listed: true }), 'drop')
+})
+
+test('a click whose tabs could not be listed waits for a list that works (never dropped)', () => {
+  const step = (over) => sideChatRevealStep({ loaded: false, hasTab: false, listed: false, canRelist: true, ...over })
+  assert.equal(step({}), 'load')
+  // A failed list leaves the tabs unloaded: still `load`, even after a list was tried.
+  assert.equal(step({ listed: true }), 'load')
+  // The next list that works: the tab is selected.
+  assert.equal(step({ loaded: true, hasTab: true, listed: true }), 'select')
+})
+
+test('the panels name the side chat of every tab, a forking tab none', () => {
+  const byMain = new Map([['main', panel()], ['m2', panel({ tabs: [] })]])
+  assert.deepEqual(sideChatPanels(byMain), [['main', ['side-a', 'side-b']], ['m2', []]])
+  const by = sideChatMainBySide([], sideChatPanels(byMain))
+  assert.deepEqual([...by].sort(), [['side-a', 'main'], ['side-b', 'main']])
+})
+
+test('dock and tray: a side chat has no row; its prompts count on its main session', () => {
+  const row = (runId, pending, extra = {}) => ({ runId, projectId: 'p', pending, ...extra })
+  const fallback = (runId, projectId) => row(runId, 0, { projectId, made: true })
+  const by = new Map([['side-a', 'main'], ['side-b', 'idle'], ['side-c', 'main']])
+  const out = foldSideChatPending(
+    [row('main', 1, { status: 'running' }), row('side-a', 2), row('other', 0), row('side-b', 1), row('side-c', 0)],
+    by,
+    fallback,
+  )
+  assert.deepEqual(out, [
+    row('main', 3, { status: 'running' }),
+    row('other', 0),
+    // A main session with no row of its own gets one for its side chat's prompt.
+    row('idle', 1, { made: true }),
+  ])
+  // A side chat only running (no prompt) adds nothing.
+  assert.deepEqual(foldSideChatPending([row('side-c', 0)], by, fallback), [])
+  assert.deepEqual(foldSideChatPending([row('x', 0)], new Map(), fallback), [row('x', 0)])
+})
+
+test('wiring: the notifier, the dock and the tray use these rules', async () => {
+  const { readFileSync } = await import('node:fs')
+  const src = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8')
+  const notifier = src('../../components/PermissionNotifier.vue')
+  assert.equal(notifier.match(/notifyTargetFor\(\{/g)?.length, 2, 'first alert and reminder')
+  assert.match(notifier, /req\.side_of_run_id \?\? bySide\.get\(runId\)/)
+  // The side → main map is built once per recompute of the pending list, not per session.
+  const pending = notifier.slice(notifier.indexOf('const pending = computed'), notifier.indexOf('function projectName('))
+  assert.match(pending, /const bySide = mainBySide\(\)[\s\S]*live\.sessions\.forEach/)
+  assert.match(pending, /sideOf\(s\.runId, req, bySide\)/)
+  assert.match(notifier, /sideRunId: target\.sideRunId/)
+  assert.match(notifier, /\(await navigateToRun\(projectId, runId\)\) && sideRunId\) sideChats\.reveal\(runId, sideRunId\)/)
+  for (const rel of ['../../composables/useActiveRunRows.ts', '../tray.ts']) {
+    assert.match(src(rel), /foldSideChatPending\(/, rel)
+    assert.doesNotMatch(src(rel), /withoutSideChats\(/, rel)
+  }
+  // A click the store could not apply: listed (first load, or again after a merge) then selected; a failed list keeps it.
+  const hook = src('../../components/sessions/useSideChat.ts')
+  const settle = hook.slice(hook.indexOf('async function settleReveal('), hook.indexOf('async function tryOpen('))
+  assert.match(settle, /sideChatRevealStep\(\{/)
+  assert.match(settle, /canRelist: !!st && sideChatCanRelist\(st\.tabs\)/)
+  assert.match(settle, /if \(step === 'select'\) \{\s*store\.reveal\(mainRunId, sideRunId\)/)
+  assert.match(settle, /if \(step === 'drop'\) \{\s*store\.dropReveal\(mainRunId\)/)
+  assert.match(settle, /step === 'load' \? !\(await loaded\(mainRunId\)\) : !\(await relist\(mainRunId, st!\)\)\) return/)
+  assert.match(hook, /async function relist\(mainRunId: string, st: SideChatState\): Promise<boolean>/)
+  assert.match(hook, /store\.reveals\.has\(id\) \? \(\[id, store\.reveals\.get\(id\), !st \|\| sideChatCanRelist\(st\.tabs\)\] as const\)/)
+  // The store: every tab's side chat, the active tab only for "shown", a click selects the tab.
+  const store = src('../../stores/sideChats.ts')
+  assert.match(store, /const panels = computed\(\(\) => sideChatPanels\(byMain\)\)/)
+  assert.match(store, /return sideChatShowing\(byMain\.get\(mainRunId\), sideRunId\)/)
+  // A click selects its tab when one has it, else it is parked (tabs not loaded, or not listed yet).
+  const reveal = store.slice(store.indexOf('function reveal('), store.indexOf('function dropReveal('))
+  assert.match(reveal, /if \(st && revealSideChatTab\(st, sideRunId\)\) reveals\.delete\(mainRunId\)\s*else reveals\.set\(mainRunId, sideRunId\)/)
+  assert.match(store, /const reveals = reactive\(new Map<string, string>\(\)\)/)
+})
