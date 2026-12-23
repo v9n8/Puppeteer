@@ -14,6 +14,7 @@ import { subagentFlags } from './subagentGroups'
 import { PROMPT_SUGGESTION_TYPE, applyPromptSuggestion } from './promptSuggestion'
 import { parseSlashMeta, type SlashMeta } from './codexSlash'
 import { asyncQuestionOf, type AsyncQuestion } from './asyncQuestion'
+import { localCommandOutput } from './localCommandOutput'
 
 /** The record the app writes after its own `/compact` before the cache expired (TR-16, `runs/precompact.rs`). */
 export const AUTO_COMPACT_TYPE = '_puppeteer_auto_compact'
@@ -45,6 +46,8 @@ export type StreamEntry = (
       /** Skill names and MCP server names the engine lists, for the composer's `@` popup (lib/mentionSources). */
       skills?: string[]
       mcpServers?: string[]
+      /** Same model, tool count and cwd as the system entry before it: no banner (the entry stays for the palette). */
+      repeat?: boolean
     }
   /**
    * `streaming`: still being assembled from partial deltas (live only).
@@ -284,6 +287,17 @@ export function nextLiveStatus(prev: LiveStatus | null, evt: unknown): LiveStatu
   return prev
 }
 
+// Claude re-sends its init every turn and Codex on every restart: the banner
+// only says something when the model, tools or cwd changed since the last one.
+function repeatsLastInit(entries: StreamEntry[], next: Extract<StreamEntry, { kind: 'system' }>): boolean {
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const prev = entries[i]
+    if (prev.kind !== 'system') continue
+    return prev.model === next.model && prev.cwd === next.cwd && (prev.tools?.length ?? 0) === (next.tools?.length ?? 0)
+  }
+  return false
+}
+
 // `mcp_servers` is `{ name, status, source? }[]`; only the names are kept.
 function initServerNames(list: unknown[]): string[] {
   const names: string[] = []
@@ -303,7 +317,7 @@ export function applyStreamEvent(
   const type = e.type
 
   if (type === 'system' && e.subtype === 'init') {
-    state.entries.push({
+    const entry: Extract<StreamEntry, { kind: 'system' }> = {
       kind: 'system',
       model: typeof e.model === 'string' ? e.model : undefined,
       tools: Array.isArray(e.tools) ? (e.tools as string[]) : undefined,
@@ -314,7 +328,9 @@ export function applyStreamEvent(
       cliVersion: typeof e.claude_code_version === 'string' ? e.claude_code_version : undefined,
       skills: Array.isArray(e.skills) ? e.skills.filter((s): s is string => typeof s === 'string') : undefined,
       mcpServers: Array.isArray(e.mcp_servers) ? initServerNames(e.mcp_servers) : undefined,
-    })
+    }
+    if (repeatsLastInit(state.entries, entry)) entry.repeat = true
+    state.entries.push(entry)
     return
   }
 
@@ -405,6 +421,17 @@ export function applyStreamEvent(
   }
 
   if (type === 'assistant') {
+    // A sub-agent never runs the user's slash command: only the main thread is checked.
+    const local = e.parent_tool_use_id == null ? localCommandOutput(e) : null
+    if (local !== null) {
+      if (!local) return
+      const entry: StreamEntry = { kind: 'command', name: '', stdout: local }
+      // Replaces the text its deltas built, should the CLI ever stream it.
+      const slot = partialSlot(state.entries, 'text')
+      if (slot >= 0) state.entries[slot] = entry
+      else state.entries.push(entry)
+      return
+    }
     const message = e.message as Record<string, unknown> | undefined
     const content = (message?.content ?? []) as unknown[]
     const metaById = new Map<string, { displayName?: string; serverDisplayName?: string }>()

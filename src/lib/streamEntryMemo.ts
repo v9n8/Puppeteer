@@ -47,9 +47,14 @@ export interface EntryMemoView {
   zenHidden: ReadonlySet<number> | undefined
 }
 
-/** A sub-agent's entry (shown in its Agent card) or a step of a closed block: not rendered in the list. */
+/**
+ * A sub-agent's entry (shown in its Agent card), a step of a closed block, or a
+ * session banner repeating the one before it (`repeat`): not rendered in the list.
+ */
 export function entryFolded(v: EntryMemoView, i: number): boolean {
   if (v.subagents.grouped.has(i)) return true
+  const entry = v.entries[i]
+  if (entry?.kind === 'system' && entry.repeat) return true
   const bi = v.activity.memberOf.get(i)
   return bi !== undefined && !v.blockOpen[bi]
 }

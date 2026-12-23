@@ -15,9 +15,12 @@ export function applyResultEvent(state: Pick<StreamState, 'entries' | 'toolIndex
   // Claude's SDK echoes the final assistant message in `result`, which we
   // already rendered as a `text` entry — drop it here so the "Completed"
   // summary doesn't duplicate that content. (Codex sends no result text.)
+  // A local command's output (`local_command`: `/usage`, `/model`) already
+  // shows as its command mark.
   const resultText = String(e.result ?? '')
   const lastText = [...state.entries].reverse().find((x) => x.kind === 'text')
-  const isDuplicate = !!resultText && lastText?.kind === 'text' && lastText.text.trim() === resultText.trim()
+  const localCommand = typeof e.local_command === 'string' && e.local_command !== ''
+  const isDuplicate = !!resultText && (localCommand || (lastText?.kind === 'text' && lastText.text.trim() === resultText.trim()))
 
   // Token totals + cost. Both engines carry `usage`; Claude also reports
   // `total_cost_usd` directly, while Codex's dollar figure must be estimated
