@@ -124,6 +124,23 @@ test('sdkErrorResultText gives the inner text of the SDK wrapper, else null', ()
   assert.equal(sdkErrorResultText(''), null)
 })
 
+test('sdkErrorResultText also unwraps the message without "Error: " (err.message from the sidecar)', () => {
+  assert.equal(sdkErrorResultText(`Claude Code returned an error result: ${EDE}`), EDE)
+  assert.equal(sdkErrorResultText(`Claude Code returned an error result: ${NETWORK}\n${FRAMES}`), NETWORK)
+  const view = describeTurnFailure({ text: `Claude Code returned an error result: ${EDE}` })
+  assert.equal(view.kind, 'interrupted')
+  assert.equal(view.tone, 'stopped')
+  assert.equal(kindOf(`Claude Code returned an error result: ${NETWORK}`), 'network')
+})
+
+test('sdkErrorResultText keeps every line of a multi-line inner text, without the stack', () => {
+  assert.equal(sdkErrorResultText('Error: Claude Code returned an error result: line one\nline two'), 'line one\nline two')
+  assert.equal(
+    sdkErrorResultText(`Claude Code returned an error result: line one\nline two\n${FRAMES}`),
+    'line one\nline two',
+  )
+})
+
 test('splitStack separates the message from the stack frames', () => {
   assert.deepEqual(splitStack(`Error: Claude Code process exited with code 1\n${FRAMES}`), {
     head: 'Error: Claude Code process exited with code 1',

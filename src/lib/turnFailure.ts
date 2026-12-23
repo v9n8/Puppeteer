@@ -65,12 +65,16 @@ const HINTS: Readonly<Partial<Record<TurnFailureKind, string>>> = {
   unknown: 'streamLog.failure.hint.retry',
 }
 
-const SDK_ERROR_RESULT = /^Error: Claude Code returned an error result: (.*)$/
+// The stderr line carries err.stack ("Error: …"), the sidecar's error text err.message (no "Error: ").
+const SDK_ERROR_RESULT = /^(?:Error: )?Claude Code returned an error result: ([\s\S]*)$/
 const STACK_FRAME = /^\s+at\s/
 
-/** The SDK wrapper text without its prefix: "Error: Claude Code returned an error result: X" → "X", else null. */
+/**
+ * The SDK wrapper text without its prefix: "[Error: ]Claude Code returned an error result: X" → "X"
+ * (every line of X, stack frames dropped), else null.
+ */
 export function sdkErrorResultText(text: string): string | null {
-  const m = SDK_ERROR_RESULT.exec(text.split('\n', 1)[0])
+  const m = SDK_ERROR_RESULT.exec(splitStack(text).head)
   return m ? m[1] : null
 }
 
