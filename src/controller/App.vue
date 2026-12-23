@@ -747,6 +747,7 @@ function warnNotSent(): void {
 function hostRejectedNotice(reason: string | null | undefined): string {
   if (reason === 'connection_lost' || reason === 'disconnected') return t('controller.app.connectionLost')
   if (reason === IN_FLIGHT_REASON) return t('controller.app.inFlight')
+  if (reason === 'mirrored_fork_required') return t('controller.app.mirroredForkRequired')
   return reason === 'permission_mode_not_allowed'
     ? t('controller.app.permissionModeRefused')
     : reason

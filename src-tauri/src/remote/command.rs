@@ -233,6 +233,9 @@ pub enum RejectReason {
     /// The same `client_msg_id` is still being delivered; retry later
     /// ([`crate::remote::msg_claims`]).
     InFlight,
+    /// A prompt for a session synced from the CLI: the app never writes into
+    /// it, the user forks it on the desktop ([`crate::runs::mirrored_guard`]).
+    MirroredForkRequired,
 }
 
 impl RejectReason {
@@ -251,6 +254,7 @@ impl RejectReason {
             RejectReason::TooLarge => "too_large",
             RejectReason::PermissionModeNotAllowed => "permission_mode_not_allowed",
             RejectReason::InFlight => "in_flight",
+            RejectReason::MirroredForkRequired => crate::runs::mirrored_guard::MIRRORED_FORK_REQUIRED_CODE,
         }
     }
 }

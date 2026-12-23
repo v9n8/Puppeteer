@@ -30,6 +30,7 @@ pub mod login;
 pub mod login_flow;
 pub mod login_identity;
 pub mod meta;
+pub mod mirrored_refusal;
 pub mod model_options;
 pub mod msg_claims;
 pub mod outbound;

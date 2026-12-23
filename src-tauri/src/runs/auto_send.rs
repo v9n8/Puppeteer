@@ -110,6 +110,7 @@ pub async fn turn_in_flight(db: &Db, registry: &RunRegistry, run_id: &str) -> bo
 /// may be wider than that session.
 pub async fn send(app: &AppHandle, run_id: &str, text: &str, mode: Option<String>) -> Result<(), String> {
     let db = app.state::<Db>();
+    crate::runs::mirrored_guard::skip_auto_send(db.inner(), run_id).await?;
     let engine = engine_of(db.inner(), run_id).await.unwrap_or_default();
     let mode = mode.map(|m| narrowed(run_id, &engine, m));
     let registry = app.state::<RunRegistry>();

@@ -24,6 +24,7 @@ pub(crate) async fn resume_run_with(
     // Before the claim, which would close it. Dropped on any error: closed.
     let warm = crate::runs::warm_idle::lease(&registry, &run_id).await;
     let claim = crate::runs::claim::take(&registry, &run_id).await?;
+    crate::runs::mirrored_guard::refuse(db.inner(), &run_id).await?;
 
     let row = sqlx::query(
         "SELECT r.engine, r.status, r.session_id, r.transcript_path, r.project_id, r.claude_account_id, r.codex_account_id,

@@ -16,6 +16,7 @@ pub(crate) async fn start_run_inner(
     let db = &db;
     let registry = &registry;
     let claim = crate::runs::claim::take(registry, &payload.run_id).await?;
+    crate::runs::mirrored_guard::refuse(db, &payload.run_id).await?;
     // Under the claim and before any write: a started session keeps its engine,
     // and (below) its model is one its account discovered.
     let selection = super::session_selection::load(db, &payload.run_id).await?;

@@ -631,6 +631,7 @@ async fn handle_start_run(ctx: &HandlerCtx, cmd: &CmdPayload) {
             return;
         }
     };
+    if super::mirrored_refusal::refused(ctx, cmd, action, &run_id).await { return; }
 
     // The controller's hints; a launch takes the mode permission_ceiling checked.
     let permission_mode = cmd.permission_mode.clone().filter(|s| !s.trim().is_empty());
@@ -876,6 +877,7 @@ async fn handle_send_chat(ctx: &HandlerCtx, cmd: &CmdPayload) {
         reject(ctx, action, None, RejectReason::Malformed).await;
         return;
     };
+    if super::mirrored_refusal::refused(ctx, cmd, action, &run_id).await { return; }
     // A turn must carry text/mentions or at least one attachment.
     let content = inline_mentions(cmd.text.as_deref(), &cmd.mentions).unwrap_or_default();
     let images = attachments::convert(&cmd.attachments);

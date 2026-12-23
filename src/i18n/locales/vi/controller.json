@@ -5,7 +5,8 @@
     "hostRejected": "Host từ chối lệnh.",
     "hostRejectedReason": "Host từ chối lệnh: {reason}",
     "permissionModeRefused": "Chỉ dùng được Bỏ qua quyền và Không hỏi ngay tại máy host. Hãy chọn chế độ quyền khác.",
-    "inFlight": "Tin trước vẫn đang được gửi. Đợi một chút rồi thử lại."
+    "inFlight": "Tin trước vẫn đang được gửi. Đợi một chút rồi thử lại.",
+    "mirroredForkRequired": "Session này đồng bộ từ CLI. Mở Puppeteer trên máy tính và fork để tiếp tục."
   },
   "planBar": {
     "noPlanData": "chưa có dữ liệu gói",

@@ -5,7 +5,8 @@
     "hostRejected": "Host rejected the command.",
     "hostRejectedReason": "Host rejected the command: {reason}",
     "permissionModeRefused": "Bypass and Don't ask can only be used at the host computer. Pick another permission mode.",
-    "inFlight": "The previous message is still being sent. Wait a moment, then try again."
+    "inFlight": "The previous message is still being sent. Wait a moment, then try again.",
+    "mirroredForkRequired": "This session is synced from the CLI. Open Puppeteer on the desktop and fork it to continue."
   },
   "planBar": {
     "noPlanData": "no plan data",
