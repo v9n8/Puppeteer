@@ -78,14 +78,25 @@ struct Env {
 
 impl Env {
     async fn new() -> Env {
+        Env::open(false).await
+    }
+
+    /// `app_db`: on the app's own database file (`db::init_db`: WAL, busy timeout, a pool of
+    /// connections), as concurrent writers see it; else one in-memory connection.
+    async fn open(app_db: bool) -> Env {
         let root = std::env::temp_dir().canonicalize().unwrap().join(format!("puppeteer-cont-{}", uuid::Uuid::new_v4()));
         let cwd = root.join("proj").to_str().unwrap().to_string();
         fs::create_dir_all(&cwd).unwrap();
         let stores = root.join("store");
         let dir = stores.join(encode_project_dir(&cwd));
         fs::create_dir_all(&dir).unwrap();
-        let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
-        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+        let db = if app_db {
+            crate::db::init_db(&root.join("data.db")).await.unwrap()
+        } else {
+            let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+            sqlx::migrate!("./migrations").run(&db).await.unwrap();
+            db
+        };
         for (id, path) in [("p1", cwd.clone()), ("p2", root.join("other").to_str().unwrap().to_string())] {
             sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES (?, ?, ?, 'c')")
                 .bind(id)
@@ -551,4 +562,36 @@ async fn a_quoted_turn_copied_into_card_b_keeps_its_card_and_duration() {
     assert!(b_dir.join("mcp-results/r.txt").is_file());
     assert_eq!(session_merge::merged_owner(&b_dir).as_deref(), Some("r1"));
     assert!(root.run_dir(&env.cwd, "r1").join("images/0123456789abcdef.png").is_file());
+}
+
+/// Another writer (a watcher sync, the usage tally) commits while the merge's transaction
+/// waits to write: the merge waits for it and still happens in this pass, instead of
+/// failing on a stale read ("database is locked") until the next app start.
+#[tokio::test]
+async fn a_write_committed_during_the_merge_does_not_stop_it() {
+    use sqlx::Connection;
+    let env = Env::open(true).await;
+    let a = session(&env.cwd, 1, None);
+    let b = session(&env.cwd, 2, Some(&a));
+    let rb = two_cards(&env, &a, &b).await;
+    env.write(&a.id, &closed(&a, &b));
+
+    let file = sqlx::sqlite::SqliteConnectOptions::new().filename(env.root.join("data.db"));
+    let mut other = sqlx::SqliteConnection::connect_with(&file).await.unwrap();
+    sqlx::query("BEGIN IMMEDIATE").execute(&mut other).await.unwrap();
+    sqlx::query("INSERT INTO deleted_sessions (project_id, session_id, engine, deleted_at) VALUES ('p2', 'x', 'claude', 'c')")
+        .execute(&mut other)
+        .await
+        .unwrap();
+    let commit = async {
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        sqlx::query("COMMIT").execute(&mut other).await.unwrap();
+    };
+    let (outcome, ()) = tokio::join!(env.sync(&a.id), commit);
+    other.close().await.unwrap();
+
+    assert_eq!(env.runs().await, vec![("r1".to_string(), Some(b.id.clone()))], "card {rb} merged in this pass");
+    assert!(updated(outcome, "r1"));
+    once_in_order(&env.log("r1"), &["prompt 1", "answer 1", "prompt 2", "answer 2"]);
+    env.db.close().await;
 }

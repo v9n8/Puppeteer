@@ -419,7 +419,9 @@ async fn step(s: &Scope<'_>, run_id: &str, apply: bool) -> Result<Step, String> 
     if held(run_id) || holder.as_ref().is_some_and(|h| held(&h.id)) {
         return Ok(Step::Done);
     }
-    let mut tx = s.db.begin().await.map_err(|e| e.to_string())?;
+    // IMMEDIATE: it reads before it writes, and a deferred BEGIN would fail at once (stale
+    // snapshot, no busy wait) when another writer commits in between.
+    let mut tx = s.db.begin_with("BEGIN IMMEDIATE").await.map_err(|e| e.to_string())?;
     let mut merge = None;
     let mut taken_links: Vec<(String, Option<String>)> = Vec::new();
     if let Some(h) = &holder {
