@@ -670,6 +670,8 @@
     "placeholder": "Hỏi bên lề…",
     "send": "Gửi",
     "stop": "Dừng",
+    "keysHint": "Enter để gửi · Shift+Enter để xuống dòng",
+    "ownedSlash": "Model và effort của Side chat chọn ở bộ chọn của nó nên /{cmd} không được gửi.",
     "kept": "Đã tách thành Session mới: nó có trong Lịch sử.",
     "contextFrom": "Context từ «{title}»",
     "contextFromUntitled": "Context từ Session này",

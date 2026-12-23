@@ -265,6 +265,31 @@ pub(crate) async fn keep(db: &Db, run_id: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Which of `ids` are side chats that can still show again: open, or trashed
+/// with their session (a restore brings them back). The panel keeps a draft per
+/// side chat in the webview's storage and drops those whose id is not here:
+/// purged with its session (Trash, storage cleanup), closed (never reopened),
+/// or kept as a session (its composer has its own draft).
+pub(crate) async fn existing(db: &Db, ids: &[String]) -> Result<Vec<String>, String> {
+    let mut found = Vec::new();
+    for id in ids {
+        let row: Option<String> = sqlx::query_scalar(
+            "SELECT id FROM runs WHERE id = ? AND side_of_run_id IS NOT NULL AND archived_at IS NULL",
+        )
+            .bind(id)
+            .fetch_optional(db)
+            .await
+            .map_err(|e| e.to_string())?;
+        found.extend(row);
+    }
+    Ok(found)
+}
+
+#[tauri::command]
+pub async fn side_chat_existing(db: State<'_, Db>, ids: Vec<String>) -> Result<Vec<String>, String> {
+    existing(db.inner(), &ids).await
+}
+
 #[tauri::command]
 pub async fn side_chat_list(db: State<'_, Db>, main_run_id: String) -> Result<Vec<SideChat>, String> {
     list(db.inner(), &main_run_id).await

@@ -68,5 +68,10 @@ export const useSideChatsStore = defineStore('sideChats', () => {
     return invoke<void>('side_chat_keep', { runId: sideRunId })
   }
 
-  return { byMain, ids, ensure, restore, findTab, list, create, close, keep }
+  /** Which of `ids` are side chats that can show again (open, or trashed with their session). */
+  function existing(ids: string[]): Promise<string[]> {
+    return invoke<string[]>('side_chat_existing', { ids })
+  }
+
+  return { byMain, ids, ensure, restore, findTab, list, create, close, keep, existing }
 })

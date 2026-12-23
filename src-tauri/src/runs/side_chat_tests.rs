@@ -416,3 +416,19 @@ fn first_prompt_skips_steers_notes_and_reads_blocks() {
     let long = "x".repeat(3000);
     assert_eq!(first_prompt(log(&[prompt(&long, 1)]).as_bytes()).unwrap().map(|p| p.chars().count()), Some(2000));
 }
+
+#[tokio::test]
+async fn existing_names_the_side_chats_that_can_show_again() {
+    let f = fixture(&finished()).await;
+    let open = create(&f.db, &f.registry, "src").await.unwrap();
+    let closed = create(&f.db, &f.registry, "src").await.unwrap();
+    let kept = create(&f.db, &f.registry, "src").await.unwrap();
+    close(&f.db, &f.registry, &closed.id).await.unwrap();
+    keep(&f.db, &kept.id).await.unwrap();
+    // Trashed with its session: a restore shows it again, so its draft stays.
+    set(&f.db, "UPDATE runs SET deleted_at = 'd'").await;
+    // Purged ("gone"), closed, kept as a session, or not a side chat ("src"): their drafts go.
+    let ids = ["gone".to_string(), closed.id.clone(), open.id.clone(), kept.id.clone(), "src".to_string()];
+    assert_eq!(existing(&f.db, &ids).await.unwrap(), vec![open.id.clone()]);
+    assert!(existing(&f.db, &[]).await.unwrap().is_empty());
+}

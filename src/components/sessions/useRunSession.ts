@@ -14,6 +14,7 @@ import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { hitFromRouteQuery } from '@/lib/sessionSearch'
 import { EVT_TRASH_CHANGED } from '@/lib/trash'
 import { nativeDropPoint, treeDropTargetAt } from '@/lib/fileTreeDnd'
+import { overSideChat } from '@/lib/sideChatComposer'
 import { useRunSessionCore, type RunSessionCore } from './useRunSessionCore'
 import { useRunConductor, type RunConductor } from './useRunConductor'
 import { useRunSubagents, type RunSubagents } from './useRunSubagents'
@@ -178,21 +179,22 @@ function useRunViewLifecycle(s: RunSession) {
     // native layer (dragDropEnabled defaults on), so the webview's HTML5 `drop`
     // carries no paths — we must use the native event, which gives absolute paths.
     // Drops landing on the file explorer belong to it (copied into the folder
-    // under the cursor), so the composer ignores those positions.
+    // under the cursor), and drops on the side chat panel to its own composer,
+    // so the composer ignores those positions.
     dragDropUnlisten = await getCurrentWebview().onDragDropEvent((event) => {
       if (!composerVisible.value) return
       const p = event.payload
-      const overTree = p.type !== 'leave' && (() => {
+      const elsewhere = p.type !== 'leave' && (() => {
         const { x, y } = nativeDropPoint(p.position)
-        return treeDropTargetAt(x, y) !== null
+        return treeDropTargetAt(x, y) !== null || overSideChat(x, y)
       })()
       if (p.type === 'enter' || p.type === 'over') {
-        isDraggingFile.value = !overTree
+        isDraggingFile.value = !elsewhere
       } else if (p.type === 'leave') {
         isDraggingFile.value = false
       } else if (p.type === 'drop') {
         isDraggingFile.value = false
-        if (!overTree) void addDroppedPaths(p.paths).catch((e) => toast.error(String(e)))
+        if (!elsewhere) void addDroppedPaths(p.paths).catch((e) => toast.error(String(e)))
       }
     })
 

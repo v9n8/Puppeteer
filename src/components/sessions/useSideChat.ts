@@ -8,10 +8,14 @@
 // chat itself is a run the backend keeps (`runs::side_chat`). X only hides the
 // panel (a tab that never ran a turn is archived then); a tab's trash archives it.
 import { computed, inject, onBeforeUnmount, provide, shallowRef, watch, type InjectionKey } from 'vue'
+import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { registerMenuAction } from '@/lib/appMenu'
 import { conversationTurns } from '@/lib/conversationDigest'
 import { effortLevelsFor } from '@/lib/engineOptions'
 import { appendDraftQuote } from '@/lib/quoteAppend'
+import {
+  sideChatDraftIds, sideChatDraftMove, sideChatHeldAfter, sideChatOrphanDraftKeys, sideChatTabDraftKey, type SideChatOutgoing,
+} from '@/lib/sideChatComposer'
 import {
   SIDE_CHAT_ACTION, addSideChatTab, canSideChat, newSideChatTab, removeSideChatTab, selectSideChatTab, sideChatActiveTab,
   sideChatAskBlock, sideChatAskStep, sideChatCanAddTab, sideChatCanKeep, sideChatCanRelist, sideChatCanSend, sideChatContextLost,
@@ -21,6 +25,8 @@ import {
   type SideChat, type SideChatPicks, type SideChatTab,
 } from '@/lib/sideChat'
 import type { StreamEntry } from '@/lib/streamEvents'
+import { EVT_TRASH_CHANGED } from '@/lib/trash'
+import { useChatDraftsStore } from '@/stores/chatDrafts'
 import { useSideChatsStore, type SideChatState } from '@/stores/sideChats'
 import type { RunSession } from './useRunSession'
 
@@ -37,6 +43,7 @@ export function provideSideChat(session: RunSession) {
   const { t, toast, live, runsStore, currentRunId, currentRun, currentStatus, isSessionWindow } = session
   const { selection, effortValue, stylePick, modelCatalog, sessionDefaults } = session
   const store = useSideChatsStore()
+  const drafts = useChatDraftsStore()
 
   const state = computed(() => (currentRunId.value ? store.byMain.get(currentRunId.value) ?? null : null))
   const tabs = computed(() => state.value?.tabs ?? [])
@@ -178,6 +185,12 @@ export function provideSideChat(session: RunSession) {
         await store.close(s.id).catch((e) => console.warn('side chat: archiving a fork without a tab failed', s.id, e))
         return
       }
+      // Its draft, typed while the fork was made, follows it under the side chat's id (kept across a restart).
+      const move = sideChatDraftMove(now.key, s.id)
+      if (move) {
+        drafts.set(move.to, drafts.get(move.from))
+        drafts.clear(move.from)
+      }
       now.side = s
       now.phase = 'open'
       // A message held for the main turn, which ended while this fork was made
@@ -273,24 +286,25 @@ export function provideSideChat(session: RunSession) {
   }
 
   /** True once the message went out. */
-  async function deliver(tab: SideChatTab, text: string): Promise<boolean> {
+  async function deliver(tab: SideChatTab, msg: SideChatOutgoing): Promise<boolean> {
     const s = tab.side
     if (!s) return false
+    const text = msg.prompt
     tab.sending = true
     const before = live.sessions.get(s.id)?.status ?? s.status
     // Its first prompt names the tab at once.
     const named = s.prompt === null
-    if (named) s.prompt = text
+    if (named) s.prompt = msg.text
     try {
       await live.startListening(s.id, s.project_id)
-      live.pushUser(s.id, s.project_id, text)
+      live.pushUser(s.id, s.project_id, text, msg.images)
       if (before !== 'running') {
         live.setStatus(s.id, 'running')
         const levels = effortLevelsFor(s.engine, tab.model, { codex: modelCatalog.codexModels })
         const a = sideChatResumeArgs(tab, levels, sessionDefaults.value.effort, text)
         await runsStore.resumeRun(s.id, a.permissionMode, a.model, false, a.effort, a.style)
       }
-      await runsStore.sendUserMessage(s.id, text)
+      await runsStore.sendUserMessage(s.id, text, msg.images, undefined, msg.quotes)
       return true
     } catch (e) {
       live.setStatus(s.id, before)
@@ -302,21 +316,25 @@ export function provideSideChat(session: RunSession) {
     }
   }
 
-  /** True when the message went out or waits for the main turn (held); false: the panel keeps the text. */
-  async function sendTo(tab: SideChatTab, text: string): Promise<boolean> {
+  /** True when the message went out or waits for the main turn (held); false: the composer keeps the draft. */
+  async function sendTo(tab: SideChatTab, msg: SideChatOutgoing): Promise<boolean> {
     const s = tab.side
     const run = currentRun.value
-    if (!s || !run || !sideChatCanSend({ hasSide: true, text, sending: tab.sending, sideRunning: tabRunning(tab) })) return false
+    const can = sideChatCanSend({
+      hasSide: true, text: msg.prompt, attachments: msg.images.length, sending: tab.sending, sideRunning: tabRunning(tab),
+      held: tab.held !== null,
+    })
+    if (!s || !run || !can) return false
     if (sideChatStep({ engine: run.engine, mainRunning: mainRunning.value, side: s, held: true }) === 'wait') {
-      tab.held = text
+      tab.held = msg
       return true
     }
-    return deliver(tab, text)
+    return deliver(tab, msg)
   }
 
-  /** The panel's send: to the active tab. */
-  function send(text: string): Promise<boolean> {
-    return tab.value ? sendTo(tab.value, text) : Promise.resolve(false)
+  /** The composer's send: to the active tab. */
+  function send(msg: SideChatOutgoing): Promise<boolean> {
+    return tab.value ? sendTo(tab.value, msg) : Promise.resolve(false)
   }
 
   /**
@@ -344,10 +362,11 @@ export function provideSideChat(session: RunSession) {
     const step = sideChatAskStep({
       phase: now.phase, hasSide: !!now.side, held: now.held !== null, sending: now.sending, sideRunning: tabRunning(now),
     })
-    if (step === 'send') return sendTo(now, text)
+    const msg = { text, prompt: text, images: [] }
+    if (step === 'send') return sendTo(now, msg)
     if (step === 'hold') {
       // The main turn's end opens the side chat, then sends it (the mainRunning watch below).
-      now.held = text
+      now.held = msg
       return true
     }
     if (step === 'busy') toast.info(t('run.sideChat.busy'))
@@ -363,10 +382,10 @@ export function provideSideChat(session: RunSession) {
       const s = at.side
       if (!s || at.held === null) continue
       if (sideChatStep({ engine: run.engine, mainRunning: mainRunning.value, side: s, held: true }) !== 'send-held') continue
-      const text = at.held
+      const msg = at.held
       at.held = null
-      // Not sent: it goes back to the "waiting" line rather than being lost.
-      if (!(await deliver(at, text)) && at.held === null) at.held = text
+      // Not sent: it goes back to the "waiting" line, images and all, rather than being lost.
+      at.held = sideChatHeldAfter(msg, await deliver(at, msg), at.held)
     }
   }
 
@@ -402,22 +421,33 @@ export function provideSideChat(session: RunSession) {
       return
     }
     const order = st.tabs
-    const next = sideChatTabsOnHide(st.tabs, st.activeKey, tabRunning)
+    const next = sideChatTabsOnHide(st.tabs, st.activeKey, tabRunning, hasDraft)
     st.tabs = next.tabs
     st.activeKey = next.activeKey
     st.visible = false
+    // A tab gone without a side chat (still opening, waiting or failed) takes its draft along.
+    for (const gone of order) if (!gone.side && !next.tabs.includes(gone)) drafts.clear(sideChatTabDraftKey(gone))
     for (const gone of next.archive) {
-      await store.close(gone.side!.id).catch((e) => {
+      const archived = await store.close(gone.side!.id).then(() => true, (e) => {
         // Still open in the backend: keep its tab rather than lose it.
         showError(e)
         st.tabs = sideChatTabBack(st.tabs, gone, order)
         if (!st.activeKey) st.activeKey = gone.key
+        return false
       })
+      if (archived) drafts.clear(sideChatTabDraftKey(gone))
     }
   }
 
-  /** Tab `key` goes; none left hides the panel (the next open makes a first one). */
+  // A typed draft keeps a tab that never ran a turn when the panel hides.
+  function hasDraft(at: SideChatTab): boolean {
+    return sideChatTabDraftKey(at) in drafts.drafts
+  }
+
+  /** Tab `key` goes, with its draft; none left hides the panel (the next open makes a first one). */
   function dropTab(st: SideChatState, key: string) {
+    const gone = st.tabs.find((x) => x.key === key)
+    if (gone) drafts.clear(sideChatTabDraftKey(gone))
     const next = removeSideChatTab(st.tabs, key, st.activeKey)
     st.tabs = next.tabs
     st.activeKey = next.activeKey
@@ -534,7 +564,39 @@ export function provideSideChat(session: RunSession) {
     if (!running && was && side.value) void loadHistory(side.value)
   })
 
-  if (!isSessionWindow) onBeforeUnmount(registerMenuAction(SIDE_CHAT_ACTION, () => void show()))
+  /**
+   * Drafts of side chats purged with their session (Trash, storage cleanup):
+   * nothing else drops them from storage. A tab here now keeps its draft,
+   * whatever the backend says (one still forking has no run yet).
+   */
+  async function sweepDrafts() {
+    const keys = Object.keys(drafts.drafts)
+    const ids = sideChatDraftIds(keys)
+    if (!ids.length) return
+    try {
+      const existing = await store.existing(ids)
+      const live = new Set([...store.byMain.values()].flatMap((st) => st.tabs.flatMap((at) => [at.key, at.side?.id ?? at.key])))
+      for (const key of sideChatOrphanDraftKeys(keys, existing, live)) drafts.clear(key)
+    } catch (e) {
+      console.warn('side chat: sweeping the drafts of purged side chats failed', e)
+    }
+  }
+
+  if (!isSessionWindow) {
+    onBeforeUnmount(registerMenuAction(SIDE_CHAT_ACTION, () => void show()))
+    // At start, and whenever something left the Trash or was purged.
+    void sweepDrafts()
+    let unlistenTrash: UnlistenFn | null = null
+    let unmounted = false
+    listen(EVT_TRASH_CHANGED, () => void sweepDrafts()).then((un) => {
+      if (unmounted) un()
+      else unlistenTrash = un
+    }, (e) => console.warn('side chat: listening for Trash changes failed', e))
+    onBeforeUnmount(() => {
+      unmounted = true
+      unlistenTrash?.()
+    })
+  }
   // The composer was built before this side chat (RunView): a typed /btw reaches it through this binding.
   session.bindSideChatAsk(ask)
   onBeforeUnmount(() => session.bindSideChatAsk(null))

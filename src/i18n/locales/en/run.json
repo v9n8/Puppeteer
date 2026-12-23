@@ -670,6 +670,8 @@
     "placeholder": "Ask beside the session…",
     "send": "Send",
     "stop": "Stop",
+    "keysHint": "Enter sends · Shift+Enter adds a line",
+    "ownedSlash": "The side chat's model and effort are set in its picker, so /{cmd} was not sent.",
     "kept": "Opened as a new session: it is in History now.",
     "contextFrom": "Context from «{title}»",
     "contextFromUntitled": "Context from this session",

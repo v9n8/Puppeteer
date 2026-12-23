@@ -4,29 +4,29 @@
 // session's (StreamLog); the Quote button under each answer, and Quote on a
 // selection, is "Bring back": a quote card in the main session's composer.
 // One side chat per tab (SideChatTabs); this shows the active one. State lives
-// in useSideChat.
+// in useSideChat; the composer at the bottom is SideChatComposer.
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { openUrl } from '@tauri-apps/plugin-opener'
-import { AlertTriangle, Hourglass, SendHorizontal, Square } from 'lucide-vue-next'
+import { AlertTriangle, Hourglass } from 'lucide-vue-next'
 import StreamLog from '@/components/StreamLog.vue'
-import { Button, Spinner } from '@/components/ui'
+import { Spinner } from '@/components/ui'
 import { useSelectionSurface } from '@/composables/useSelectionSurface'
-import { SIDE_CHAT_TAB_PANEL_ID, draftAfterSend, sideChatTabId, sideChatCanSend, sideChatContextLine } from '@/lib/sideChat'
-import ComposerModelPicker from './modelPicker/ComposerModelPicker.vue'
+import { SIDE_CHAT_TAB_PANEL_ID, sideChatTabId, sideChatContextLine } from '@/lib/sideChat'
+import { sideChatTabDraftKey } from '@/lib/sideChatComposer'
+import SideChatComposer from './SideChatComposer.vue'
 import SideChatTabs from './SideChatTabs.vue'
 import { useRunSession } from './useRunSession'
 import { useSideChat } from './useSideChat'
-import { useSideChatPicker } from './useSideChatPicker'
 
 const { t } = useI18n()
 const { renderText, fileMatcher, fileExists, pathChecker, fileListVersion, openFile, project, currentRun } = useRunSession()
-const { state, tab, side, sideRunning, entries, contextLost, send, stop, bringBack } = useSideChat()
-const { pickerProps, onModel, onEffort, onMode, onAccount } = useSideChatPicker()
+const { state, tab, side, sideRunning, entries, contextLost, bringBack } = useSideChat()
 
 const logEl = ref<HTMLElement | null>(null)
-const inputEl = ref<HTMLTextAreaElement | null>(null)
-const draft = ref('')
+// The active tab's draft: one composer per tab (keyed by the tab), so switching
+// tabs remounts it on that tab's draft; its key follows the tab's side chat once made.
+const draftKey = computed(() => (tab.value ? sideChatTabDraftKey(tab.value) : ''))
 
 // Which session the side chat was forked from; follows a rename of it.
 const contextText = computed(() => {
@@ -42,34 +42,16 @@ useSelectionSurface({
   quoteTarget: () => (side.value ? { label: t('run.sideChat.bringBack'), append: bringBack } : null),
 })
 
-// Enter and the button alike: nothing while a side turn runs or a send is in
-// flight, and a message that did not go out comes back to the box.
-async function submit() {
-  const text = draft.value
-  if (!sideChatCanSend({ hasSide: !!side.value, text, sending: !!tab.value?.sending, sideRunning: sideRunning.value })) return
-  draft.value = ''
-  draft.value = draftAfterSend(text, await send(text), draft.value)
-}
-
-function onKeydown(e: KeyboardEvent) {
-  if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return
-  e.preventDefault()
-  void submit()
-}
-
 function onOpenUrl(url: string) {
   openUrl(url).catch(() => { /* opener unavailable */ })
 }
-
-// The panel just opened or was shown again, or the menu asked for it: type here.
-watch(() => state.value?.focusSeq, () => nextTick(() => inputEl.value?.focus()), { immediate: true })
 
 // Follow the answer while it streams.
 watch(() => entries.value.length, () => nextTick(() => logEl.value?.scrollTo({ top: logEl.value.scrollHeight })))
 </script>
 
 <template>
-  <aside v-if="state?.visible" class="flex w-[380px] shrink-0 flex-col border-l border-border bg-card" :aria-label="t('run.sideChat.title')">
+  <aside v-if="state?.visible" class="flex w-[380px] shrink-0 flex-col border-l border-border bg-card" :aria-label="t('run.sideChat.title')" data-side-chat-drop>
     <SideChatTabs />
 
     <!-- Fixed above the log, so it stays in view while the turns scroll. -->
@@ -112,34 +94,6 @@ watch(() => entries.value.length, () => nextTick(() => logEl.value?.scrollTo({ t
       />
     </div>
 
-    <div class="shrink-0 border-t border-border p-2">
-      <textarea
-        ref="inputEl"
-        v-model="draft"
-        rows="3"
-        class="w-full resize-none rounded-md border border-input bg-background px-2 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        :placeholder="t('run.sideChat.placeholder')"
-        :disabled="!side"
-        @keydown="onKeydown"
-      />
-      <div class="mt-1.5 flex items-center gap-1.5">
-        <ComposerModelPicker
-          v-bind="pickerProps"
-          side-chat
-          align="right"
-          @select-model="onModel"
-          @select-effort="onEffort"
-          @select-account="onAccount"
-          @select-mode="onMode"
-        />
-        <span class="flex-1" />
-        <Button v-if="sideRunning" variant="outline" size="sm" @click="stop">
-          <Square class="h-3.5 w-3.5" />{{ t('run.sideChat.stop') }}
-        </Button>
-        <Button v-else size="sm" :disabled="!side || tab?.sending || !draft.trim()" @click="submit">
-          <SendHorizontal class="h-3.5 w-3.5" />{{ t('run.sideChat.send') }}
-        </Button>
-      </div>
-    </div>
+    <SideChatComposer v-if="tab" :key="tab.key" :draft-key="draftKey" />
   </aside>
 </template>

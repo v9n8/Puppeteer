@@ -11,6 +11,7 @@ import { CONTINUED_ELSEWHERE } from './mirroredSession'
 import { QUOTE_EXCERPT_MAX_CHARS, entryOrTextQuote, type DraftQuote } from './quote'
 import { resumeStyleFor } from './slashCommand'
 import { isContextLostMark, parseStreamLogWindow, type StreamEntry } from './streamEvents'
+import type { SideChatOutgoing } from './sideChatComposer'
 
 /** An open side chat of a main session, one tab of its panel (`side_chat_list` / `side_chat_new`). */
 export interface SideChat {
@@ -178,9 +179,15 @@ export function sideChatCanKeep(st: { held: unknown } | null | undefined): boole
   return !st || st.held == null
 }
 
-/** Whether the panel sends now (the button and Enter alike): never while a side turn runs or a send is in flight. */
-export function sideChatCanSend(p: { hasSide: boolean; text: string; sending: boolean; sideRunning: boolean }): boolean {
-  return p.hasSide && !!p.text.trim() && !p.sending && !p.sideRunning
+/**
+ * Whether the panel sends now (the button and Enter alike): never while a side
+ * turn runs, a send is in flight, or a message waits for the main turn (`held`:
+ * a second one would replace it). Attachments alone (images, files, quotes) are a message.
+ */
+export function sideChatCanSend(p: {
+  hasSide: boolean; text: string; attachments?: number; sending: boolean; sideRunning: boolean; held: boolean
+}): boolean {
+  return p.hasSide && (!!p.text.trim() || (p.attachments ?? 0) > 0) && !p.sending && !p.sideRunning && !p.held
 }
 
 /** The draft once a send settled: what was typed meanwhile, with the message back in front when it did not go out. */
@@ -208,7 +215,7 @@ export function sideChatOpenFailure(error: unknown, mainRunning: boolean, retrie
  * nothing. A side chat shown or hidden alike: this never shows a hidden panel.
  */
 export function sideChatRestore(
-  known: { side: Pick<SideChat, 'status' | 'session_id'> | null; phase: string; held: string | null } | undefined,
+  known: { side: Pick<SideChat, 'status' | 'session_id'> | null; phase: string; held: SideChatOutgoing | null } | undefined,
   engine: string,
   mainRunning: boolean,
 ): 'fetch' | 'history' | 'send-held' | 'open' | 'none' {
@@ -258,8 +265,11 @@ export interface SideChatTab extends SideChatPicks {
   phase: SideChatPhase
   /** The side chat's permission mode: plan until the user picks another. */
   mode: string
-  /** A message waiting for the main turn to end (a Codex side chat not started yet). Memory only: an app restart loses it (accepted). */
-  held: string | null
+  /**
+   * A message (text, images, quotes) waiting for the main turn to end (a Codex
+   * side chat not started yet). Memory only: an app restart loses it (accepted).
+   */
+  held: SideChatOutgoing | null
   error: string | null
   sending: boolean
 }
@@ -312,30 +322,31 @@ export function sideChatTabNeighbour(tabs: readonly Keyed[], key: string, step: 
 }
 
 /** The tab's title: its first prompt (or the message it holds), on one line; null before any ("New side chat"). */
-export function sideChatTabTitle(tab: { side: { prompt: string | null } | null; held: string | null }): string | null {
-  const text = (tab.side?.prompt || tab.held || '').replace(/\s+/g, ' ').trim()
+export function sideChatTabTitle(tab: { side: { prompt: string | null } | null; held: { text: string } | null }): string | null {
+  const text = (tab.side?.prompt || tab.held?.text || '').replace(/\s+/g, ' ').trim()
   return text || null
 }
 
 /** Whether the tab ran a turn, runs one, or holds a message for one: hiding the panel keeps it. */
 export function sideChatTabHasTurn(
-  tab: { side: { prompt: string | null } | null; held: string | null; sending: boolean },
+  tab: { side: { prompt: string | null } | null; held: SideChatOutgoing | null; sending: boolean },
   running: boolean,
 ): boolean {
   return running || tab.sending || tab.held !== null || (tab.side?.prompt ?? null) !== null
 }
 
 /**
- * X on the panel: the tabs with a turn stay; the others go. `archive` are those
+ * X on the panel: the tabs with a turn stay, and so do those holding a typed
+ * draft (`hasDraft`: hiding never throws text away); the others go. `archive` are those
  * gone with a side chat (it is archived, nobody would see it again); a tab
  * still opening, waiting or failed just goes (an open that returns later finds
  * no tab and archives its fork). The selection stays when its tab does, else
  * the last tab left.
  */
 export function sideChatTabsOnHide<T extends SideChatTab>(
-  tabs: readonly T[], activeKey: string | null, running: (tab: T) => boolean,
+  tabs: readonly T[], activeKey: string | null, running: (tab: T) => boolean, hasDraft: (tab: T) => boolean,
 ): { tabs: T[]; activeKey: string | null; archive: T[] } {
-  const kept = tabs.filter((tab) => sideChatTabHasTurn(tab, running(tab)))
+  const kept = tabs.filter((tab) => sideChatTabHasTurn(tab, running(tab)) || hasDraft(tab))
   const archive = tabs.filter((tab) => tab.side && !kept.includes(tab))
   const active = kept.some((tab) => tab.key === activeKey) ? activeKey : kept[kept.length - 1]?.key ?? null
   return { tabs: kept, activeKey: active, archive }
@@ -387,7 +398,7 @@ export function sideChatMissingTabs(
  * empty tab waits for the main turn (a fast second click would fork twice, as
  * nothing else stops it).
  */
-export function sideChatCanAddTab(tabs: readonly { phase: SideChatPhase; held: string | null }[]): boolean {
+export function sideChatCanAddTab(tabs: readonly { phase: SideChatPhase; held: unknown }[]): boolean {
   return !tabs.some((tab) => tab.phase === 'opening' || (tab.phase === 'wait' && tab.held === null))
 }
 

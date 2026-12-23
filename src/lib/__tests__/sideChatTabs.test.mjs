@@ -85,8 +85,8 @@ test('select: a tab that is there; an unknown key keeps the selection', () => {
 
 test('title: the first prompt on one line, else the held message; none before either', () => {
   assert.equal(sideChatTabTitle({ side: side('s', '  why is\n\nit   slow? '), held: null }), 'why is it slow?')
-  assert.equal(sideChatTabTitle({ side: null, held: 'held one' }), 'held one')
-  assert.equal(sideChatTabTitle({ side: side('s', null), held: 'held one' }), 'held one')
+  assert.equal(sideChatTabTitle({ side: null, held: { text: 'held one' } }), 'held one')
+  assert.equal(sideChatTabTitle({ side: side('s', null), held: { text: 'held one' } }), 'held one')
   assert.equal(sideChatTabTitle({ side: side('s', null), held: null }), null)
   // A prompt of images only has no text to show.
   assert.equal(sideChatTabTitle({ side: side('s', ''), held: null }), null)
@@ -102,14 +102,14 @@ test('a tab has a turn once a prompt went out (even an image only), while it run
   assert.equal(sideChatTabHasTurn(t({ side: side('s') }), true), true)
   assert.equal(sideChatTabHasTurn(t({ side: side('s'), sending: true }), false), true)
   // A Codex tab whose first message waits for the main turn: the user typed it.
-  assert.equal(sideChatTabHasTurn(t({ side: null, phase: 'wait', held: 'q' }), false), true)
+  assert.equal(sideChatTabHasTurn(t({ side: null, phase: 'wait', held: { text: 'q', prompt: 'q', images: [] } }), false), true)
 })
 
 test('hiding the panel keeps the tabs with a turn and archives the empty ones', () => {
   const tabs = [
     tab('asked', { side: side('s1', 'q') }),
     tab('empty', { side: side('s2') }),
-    tab('held', { side: null, phase: 'wait', held: 'q' }),
+    tab('held', { side: null, phase: 'wait', held: { text: 'q', prompt: 'q', images: [] } }),
     tab('running', { side: side('s4') }),
     tab('sending', { side: side('s5'), sending: true }),
     tab('opening', { side: null, phase: 'opening' }),
@@ -119,18 +119,25 @@ test('hiding the panel keeps the tabs with a turn and archives the empty ones', 
     tab('asked2', { side: side('s10', 'and?') }),
   ]
   const running = (t) => t.key === 'running'
-  const out = sideChatTabsOnHide(tabs, 'asked2', running)
+  const noDraft = () => false
+  const out = sideChatTabsOnHide(tabs, 'asked2', running, noDraft)
   assert.deepEqual(keys(out.tabs), ['asked', 'held', 'running', 'sending', 'asked2'])
   assert.deepEqual(out.archive.map((t) => t.side.id), ['s2', 's9'])
   assert.equal(out.activeKey, 'asked2')
   // The active tab goes: the last one left is selected.
-  assert.equal(sideChatTabsOnHide(tabs, 'empty', running).activeKey, 'asked2')
+  assert.equal(sideChatTabsOnHide(tabs, 'empty', running, noDraft).activeKey, 'asked2')
   // Nothing has a turn: nothing left, every made fork archived.
-  const none = sideChatTabsOnHide([tab('a', { side: side('s1') }), tab('b', { side: null, phase: 'opening' })], 'a', () => false)
+  const none = sideChatTabsOnHide([tab('a', { side: side('s1') }), tab('b', { side: null, phase: 'opening' })], 'a', () => false, noDraft)
   assert.deepEqual([none.tabs, none.activeKey, none.archive.map((t) => t.key)], [[], null, ['a']])
-  assert.deepEqual(sideChatTabsOnHide([], null, () => false), { tabs: [], activeKey: null, archive: [] })
+  assert.deepEqual(sideChatTabsOnHide([], null, () => false, noDraft), { tabs: [], activeKey: null, archive: [] })
   const tenEmpty = ten.map((t, i) => ({ ...t, side: side(`s${i}`) }))
-  assert.equal(sideChatTabsOnHide(tenEmpty, 't0', () => false).archive.length, 10)
+  assert.equal(sideChatTabsOnHide(tenEmpty, 't0', () => false, noDraft).archive.length, 10)
+  // A tab that never ran a turn but holds a typed draft stays (with a fork or still making it); one without goes.
+  const typed = [tab('drafted', { side: side('s1') }), tab('forking', { side: null, phase: 'opening' }), tab('blank', { side: side('s2') })]
+  const withDraft = sideChatTabsOnHide(typed, 'blank', () => false, (t) => t.key !== 'blank')
+  assert.deepEqual(keys(withDraft.tabs), ['drafted', 'forking'])
+  assert.deepEqual(withDraft.archive.map((t) => t.key), ['blank'])
+  assert.equal(withDraft.activeKey, 'forking')
 })
 
 test('"+" waits while a fork is being made or an empty tab waits for the main turn', () => {
@@ -138,7 +145,7 @@ test('"+" waits while a fork is being made or an empty tab waits for the main tu
   assert.equal(sideChatCanAddTab(ten), true)
   assert.equal(sideChatCanAddTab([tab('a'), tab('b', { phase: 'opening' })]), false)
   assert.equal(sideChatCanAddTab([tab('a', { phase: 'wait' })]), false)
-  assert.equal(sideChatCanAddTab([tab('a', { phase: 'wait', held: 'q' })]), true)
+  assert.equal(sideChatCanAddTab([tab('a', { phase: 'wait', held: { text: 'q', prompt: 'q', images: [] } })]), true)
   assert.equal(sideChatCanAddTab([tab('a', { phase: 'error' })]), true)
 })
 
@@ -167,7 +174,7 @@ test('a tab without a side chat (opening, waiting, failed) closes without asking
   assert.equal(sideChatTrashStep(tab('a', { side: side('s1') })), 'confirm')
   assert.equal(sideChatTrashStep(tab('a', { side: side('s1', 'q') })), 'confirm')
   assert.equal(sideChatTrashStep(tab('b', { side: null, phase: 'opening' })), 'drop')
-  assert.equal(sideChatTrashStep(tab('c', { side: null, phase: 'wait', held: 'q' })), 'drop')
+  assert.equal(sideChatTrashStep(tab('c', { side: null, phase: 'wait', held: { text: 'q', prompt: 'q', images: [] } })), 'drop')
   assert.equal(sideChatTrashStep(tab('d', { side: null, phase: 'error', error: 'no_log' })), 'drop')
 })
 

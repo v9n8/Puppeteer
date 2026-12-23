@@ -112,13 +112,20 @@ test('the dock and the tray leave side chats out', () => {
   assert.deepEqual(withoutSideChats(new Map(rows.map((r) => [r.runId, r])).values(), new Set()).length, 3)
 })
 
-test('send: refused (Enter too) while a side turn runs or a send is in flight; the text stays in the box', () => {
-  const ok = { hasSide: true, text: 'why?', sending: false, sideRunning: false }
+test('send: refused (Enter too) while a side turn runs, a send is in flight or a message is held; the text stays in the box', () => {
+  const ok = { hasSide: true, text: 'why?', sending: false, sideRunning: false, held: false }
   assert.equal(sideChatCanSend(ok), true)
   assert.equal(sideChatCanSend({ ...ok, sideRunning: true }), false)
   assert.equal(sideChatCanSend({ ...ok, sending: true }), false)
+  // A second message would replace the held one (and its images): Send waits for the main turn's end.
+  assert.equal(sideChatCanSend({ ...ok, held: true }), false)
+  assert.equal(sideChatCanSend({ ...ok, text: '', attachments: 1, held: true }), false)
   assert.equal(sideChatCanSend({ ...ok, hasSide: false }), false)
   assert.equal(sideChatCanSend({ ...ok, text: '  ' }), false)
+  // Attachments alone (images, files, quotes) are a message; still not while busy.
+  assert.equal(sideChatCanSend({ ...ok, text: '', attachments: 1 }), true)
+  assert.equal(sideChatCanSend({ ...ok, text: '', attachments: 0 }), false)
+  assert.equal(sideChatCanSend({ ...ok, text: '', attachments: 2, sideRunning: true }), false)
 })
 
 test('keep as session: refused while a message waits for the main turn, so it is not dropped unsent', () => {
@@ -162,8 +169,13 @@ test('wiring: no "finished" notification for a side chat; the panel and a restor
   const at = notifier.indexOf('async function notifyRunFinished')
   assert.ok(at > 0 && notifier.indexOf('sideChats.ids.has(runId)', at) > at, 'notifyRunFinished skips side chats')
   const panel = src('../../components/sessions/SideChatPanel.vue')
-  assert.match(panel, /if \(!sideChatCanSend\(/)
-  assert.match(panel, /draftAfterSend\(text, await send\(text\), draft\.value\)/)
+  const composer = src('../../components/sessions/SideChatComposer.vue')
+  assert.match(composer, /sideRunning: sideRunning\.value, held: tab\.value\?\.held != null,/)
+  assert.match(composer, /if \(!canSendWith\(text\)\) return false/)
+  assert.match(composer, /draft\.value = draftAfterSend\(sent\.text, false, draft\.value\)/)
+  // Only its own send locks the box: a held message going out in the background does not.
+  assert.doesNotMatch(composer, /:disabled="!!tab\?\.sending"/)
+  assert.match(composer, /<textarea[^>]*:disabled="submitting"/)
   const chat = src('../../components/sessions/useSideChat.ts')
   // Every tab of a session coming back on screen: a held message goes out, a waiting open goes ahead.
   assert.match(chat, /for \(const at of \[\.\.\.st\.tabs\]\) \{\s*const next = sideChatRestore\(at,/)
@@ -175,7 +187,7 @@ test('wiring: no "finished" notification for a side chat; the panel and a restor
   assert.match(chat, /for \(const s of sides\) if \(s\.status === 'running' && !live\.isListening\(s\.id\)\) live\.activate\(/)
   // X hides: only side chats of tabs without a turn are archived (SE-08); a restart restores the rest hidden.
   const hide = chat.slice(chat.indexOf('async function hide('), chat.indexOf('\n  }\n', chat.indexOf('async function hide(')))
-  assert.match(hide, /sideChatTabsOnHide\(st\.tabs, st\.activeKey, tabRunning\)/)
+  assert.match(hide, /sideChatTabsOnHide\(st\.tabs, st\.activeKey, tabRunning, hasDraft\)/)
   assert.match(hide, /for \(const gone of next\.archive\)/)
   assert.match(hide, /st\.visible = false/)
   assert.match(chat, /store\.restore\(mainRunId, sides, picks\)/)
@@ -242,18 +254,25 @@ test('wiring: the side chat panel has its own picker, seeded at open, sent on re
   const { readFileSync } = await import('node:fs')
   const src = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8')
   const panel = src('../../components/sessions/SideChatPanel.vue')
-  assert.match(panel, /<ComposerModelPicker\b/)
-  assert.match(panel, /align="right"/)
-  assert.match(panel, /\bside-chat\b/)
-  assert.doesNotMatch(panel, /<AppSelect\b/)
-  assert.doesNotMatch(panel, /run\.sideChat\.mode/)
+  // The picker sits in the side chat's composer (SE-10), the panel's bottom, on the active tab's picks.
+  const composer = src('../../components/sessions/SideChatComposer.vue')
+  assert.match(composer, /<ComposerModelPicker\b/)
+  assert.match(composer, /align="right"/)
+  assert.match(composer, /\bside-chat\b/)
+  assert.match(composer, /useSideChatPicker\(\)/)
+  for (const file of [panel, composer]) {
+    assert.doesNotMatch(file, /<AppSelect\b/)
+    assert.doesNotMatch(file, /run\.sideChat\.mode/)
+    assert.doesNotMatch(file, /onPickerClosed|focusIfLost|@closed/, 'the panel never opens the picker by open()')
+  }
+  // One source for the footer picker and the turn: the active tab.
+  assert.match(src('../../components/sessions/useSideChatPicker.ts'), /const model = computed\(\(\) => tab\.value\?\.model/)
   const chat = src('../../components/sessions/useSideChat.ts')
   assert.match(chat, /sideChatResumeArgs\(/)
   assert.match(chat, /resumeRun\(s\.id, a\.permissionMode, a\.model, false, a\.effort, a\.style\)/)
   // The tab's own picks and mode go with its turn.
   assert.match(chat, /sideChatResumeArgs\(\s*tab,[\s\S]*?sessionDefaults\.value\.effort,\s*text,?\s*\)/)
   assert.match(chat, /effortLevelsFor\(s\.engine, tab\.model,/)
-  assert.doesNotMatch(panel, /onPickerClosed|focusIfLost|@closed/, 'the panel never opens the picker by open()')
   // Every tab starts on the main composer's picks: a new one, and those restored after a restart.
   const made = chat.match(/newSideChatTab\([^\n]*/g) ?? []
   assert.equal(made.length, 1)
@@ -428,7 +447,7 @@ test('wiring: ask() makes a new tab or shows the side chat, never toggles, close
   const body = chat.slice(start, end)
   assert.match(body, /if \(!text\) \{\s*await show\(\)/)
   assert.match(body, /startTab\(id\)/)
-  assert.match(body, /return sendTo\(now, text\)/)
+  assert.match(body, /return sendTo\(now, msg\)/)
   assert.doesNotMatch(body, /\b(toggle|close|hide|trash)\(|store\.drop\(/)
   const open = chat.slice(chat.indexOf('function show('), chat.indexOf('\n  }\n', chat.indexOf('function show(')))
   assert.match(open, /openPanel\('menu'\)/)
