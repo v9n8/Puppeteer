@@ -366,6 +366,13 @@ async fn delete_single_run(
     .fetch_one(db)
     .await
     .map_err(|e| e.to_string())?;
+    // A card the CLI continued in several files stands for all of them; read
+    // before the DELETE below drops its chain.
+    let cwd = session_cwd.as_deref().unwrap_or(&project_path);
+    let chain = crate::commands::chain_purge::collect(
+        db, run_id, &project_id, &engine, session_id.as_deref(), transcript_path.as_deref(), cwd,
+    )
+    .await?;
 
     sqlx::query("DELETE FROM runs WHERE id = ?")
         .bind(run_id)
@@ -399,6 +406,7 @@ async fn delete_single_run(
         .execute(db)
         .await;
     }
+    chain.tombstone(db, &project_id).await;
 
     // Usage rows are an independent ledger: keep them, just flag that their
     // originating run no longer exists (so the UI can't link back to it).
@@ -423,7 +431,7 @@ async fn delete_single_run(
     let mut leftover = Vec::new();
     if let Some(sid) = session_id.as_deref().filter(|_| !fork_waiting) {
         let claude_dirs = if engine == "claude" {
-            crate::commands::sessions::claude_sessions_dirs(db, session_cwd.as_deref().unwrap_or(&project_path)).await
+            crate::commands::sessions::claude_sessions_dirs(db, cwd).await
         } else {
             Vec::new()
         };
@@ -443,7 +451,7 @@ async fn delete_single_run(
         } else {
             Default::default()
         };
-        let targets = engine_transcript_targets(
+        let mut targets = engine_transcript_targets(
             &engine,
             sid,
             transcript_path.as_deref(),
@@ -451,6 +459,9 @@ async fn delete_single_run(
             &codex_roots,
             &other_threads,
         );
+        for (link, path) in chain.links() {
+            targets.extend(engine_transcript_targets(&engine, link, path, &claude_dirs, &codex_roots, &other_threads));
+        }
         leftover = remove_paths(&targets);
     }
 

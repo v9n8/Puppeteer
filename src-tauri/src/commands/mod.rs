@@ -10,6 +10,7 @@ pub mod aws_accounts;
 pub mod aws_profile_import;
 pub mod aws_sso;
 pub mod azure_accounts;
+pub(crate) mod chain_purge;
 pub mod claude_accounts;
 pub mod claude_model_list;
 pub mod cli_login;

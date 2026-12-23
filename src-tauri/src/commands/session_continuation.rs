@@ -11,7 +11,8 @@
 //!   is merged into A's (`session_merge`). Repeated to the end of a longer chain.
 //! - B first: a `requestSessionId` of another session inside B is only a hint; the
 //!   run of that session follows B when its file holds the record naming B. No
-//!   record, no merge: B is imported as before.
+//!   record, no merge: B is imported as before. Confirmed from a session the user
+//!   purged (tombstoned): B is tombstoned too, never a card.
 //! - A session that is an earlier file of a run's chain never becomes a card again.
 //!
 //! The end state is the same in every order, and a second pass changes nothing.
@@ -149,8 +150,15 @@ async fn follow_in(s: &Scope<'_>, session_id: &str, changed: Option<&Path>) -> R
     if tombstoned {
         return Ok(None);
     }
-    let Some(run_id) = predecessor_run(s, session_id, changed).await? else {
-        return Ok(None);
+    let run_id = match predecessor(s, session_id, changed).await? {
+        None => return Ok(None),
+        // Continued from a session the user deleted: it goes with it (RT-59).
+        Some(Predecessor::Deleted(previous)) => {
+            super::chain_purge::tombstone(db, project_id, session_id).await?;
+            tracing::info!(event = "session_continuation_tombstoned", session_id, predecessor = %previous);
+            return Ok(Some(SyncOutcome::Skipped));
+        }
+        Some(Predecessor::Run(run_id)) => run_id,
     };
     Ok(match walk(s, &run_id).await? {
         Walk::Moved(outcome) => Some(outcome),
@@ -160,10 +168,18 @@ async fn follow_in(s: &Scope<'_>, session_id: &str, changed: Option<&Path>) -> R
     })
 }
 
-/// The run of this project holding the session that new session `session_id` was
-/// continued from: hinted by a `requestSessionId` in its file, confirmed by that
-/// session's `continued-in` record naming `session_id`.
-async fn predecessor_run(s: &Scope<'_>, session_id: &str, changed: Option<&Path>) -> Result<Option<String>, String> {
+/// The session that new session `session_id` was continued from.
+enum Predecessor {
+    /// A run of this project holds it.
+    Run(String),
+    /// No run holds it and it was deleted in this project.
+    Deleted(String),
+}
+
+/// The session that new session `session_id` was continued from, when a run of this
+/// project holds it or it was deleted: hinted by a `requestSessionId` in its file,
+/// confirmed by that session's `continued-in` record naming `session_id`.
+async fn predecessor(s: &Scope<'_>, session_id: &str, changed: Option<&Path>) -> Result<Option<Predecessor>, String> {
     let (dirs, sid, changed) = (s.dirs.to_vec(), session_id.to_string(), changed.map(Path::to_path_buf));
     let hint = tokio::task::spawn_blocking(move || {
         let file = pick_claude_transcript(&dirs, &sid, None, changed.as_deref())?;
@@ -181,7 +197,14 @@ async fn predecessor_run(s: &Scope<'_>, session_id: &str, changed: Option<&Path>
     .fetch_optional(s.db)
     .await
     .map_err(|e| e.to_string())?;
-    let Some((run_id, tracked)) = run else { return Ok(None) };
+    let (found, tracked) = match run {
+        Some((run_id, tracked)) => (Predecessor::Run(run_id), tracked),
+        // Its file may still be on disk (a purge leftover): the record there names `session_id`.
+        None if super::chain_purge::is_tombstoned(s.db, s.project_id, &previous).await? => {
+            (Predecessor::Deleted(previous.clone()), None)
+        }
+        None => return Ok(None),
+    };
     let dirs = s.dirs.to_vec();
     let next = tokio::task::spawn_blocking(move || {
         let file = pick_claude_transcript(&dirs, &previous, tracked.as_deref().map(Path::new), None)?;
@@ -190,7 +213,7 @@ async fn predecessor_run(s: &Scope<'_>, session_id: &str, changed: Option<&Path>
     .await
     .ok()
     .flatten();
-    Ok((next.as_deref() == Some(session_id)).then_some(run_id))
+    Ok((next.as_deref() == Some(session_id)).then_some(found))
 }
 
 /// The first `requestSessionId` naming another session in `file`, read from the start:
