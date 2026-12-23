@@ -557,11 +557,11 @@ async fn upsert_session_run_once(
             if !super::session_titles::needs_repair(title.as_deref(), title_auto) {
                 return Ok(SyncOutcome::Skipped);
             }
-            let parsed = parse_run(db, &id, parse, file, cwd).await;
+            let parsed = parse_run(db, &id, parse, file, cwd).await?;
             let renamed = super::session_titles::repair_placeholder(db, &id, parsed.as_ref()).await;
             return Ok(if renamed { SyncOutcome::Updated(id) } else { SyncOutcome::Skipped });
         }
-        let Some(parsed) = parse_run(db, &id, parse, file, cwd).await else {
+        let Some(parsed) = parse_run(db, &id, parse, file, cwd).await? else {
             return Ok(SyncOutcome::Skipped);
         };
         // What only the app's log held goes into the rebuild (CF-01, RT-53).

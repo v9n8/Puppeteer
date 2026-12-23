@@ -143,6 +143,11 @@ fn chain(cwd: &str, to_c: bool) -> Chain {
     Chain { a: (sa, text(&a)), b: (sb, text(&b)), c: (sc, text(&c)) }
 }
 
+/// What `read_earlier` keeps of an earlier file: its [`kept_part`], else all of it.
+fn kept(text: &str, next: &str) -> String {
+    kept_part(text, next).unwrap_or(text).to_string()
+}
+
 /// Each text appears once in `log`, in this order.
 fn once_in_order(log: &str, texts: &[&str]) {
     let mut last = 0;
@@ -160,7 +165,7 @@ const A_TO_B: [&str; 6] = ["first prompt", "answer one", "second prompt", "answe
 fn a_continued_session_reads_as_one_transcript() {
     let cwd = "/w/shop";
     let ch = chain(cwd, false);
-    let merged = merge_texts(&[(ch.a.1.clone(), ch.b.0.clone())], &ch.b.1);
+    let merged = merge_texts(&[kept(&ch.a.1, &ch.b.0)], &ch.b.1);
     let parsed = parse_transcript_text(&merged, cwd).unwrap();
 
     once_in_order(&parsed.log, &A_TO_B);
@@ -179,7 +184,7 @@ fn a_continued_session_reads_as_one_transcript() {
 fn each_turn_of_a_three_file_chain_shows_once() {
     let cwd = "/w/shop";
     let ch = chain(cwd, true);
-    let earlier = [(ch.a.1.clone(), ch.b.0.clone()), (ch.b.1.clone(), ch.c.0.clone())];
+    let earlier = [kept(&ch.a.1, &ch.b.0), kept(&ch.b.1, &ch.c.0)];
     let parsed = parse_transcript_text(&merge_texts(&earlier, &ch.c.1), cwd).unwrap();
     let mut all = A_TO_B.to_vec();
     all.extend(["fourth prompt", "answer four"]);
@@ -194,7 +199,7 @@ fn an_old_file_without_its_record_is_kept_whole_and_copies_still_count_once() {
     // The record names another session: not this move, nothing is cut.
     assert_eq!(kept_part(&ch.a.1, "other"), None);
     assert!(kept_part(&ch.a.1, &ch.b.0).is_some_and(|k| k.ends_with('\n') && !k.contains("continued-in")));
-    let parsed = parse_transcript_text(&merge_texts(&[(ch.a.1.clone(), "other".into())], &ch.b.1), cwd).unwrap();
+    let parsed = parse_transcript_text(&merge_texts(&[kept(&ch.a.1, "other")], &ch.b.1), cwd).unwrap();
     once_in_order(&parsed.log, &A_TO_B);
     assert_eq!((parsed.usage.input, parsed.usage.output, parsed.turn_count), (60, 21, 3));
 }
@@ -425,4 +430,27 @@ async fn a_missing_earlier_file_keeps_the_log_and_resync_fails() {
         assert_eq!(f.resync().await, Err("The transcript could not be read for this session".into()));
         assert_eq!(f.log(), "OLD\n");
     }
+}
+
+/// A DB error while reading the chain fails the sync like the core's own queries, instead
+/// of passing for "nothing to do".
+#[tokio::test]
+async fn a_db_error_reading_the_chain_is_passed_up() {
+    let f = Fixture::new(false).await;
+    sqlx::query("DROP TABLE run_transcript_chain").execute(&f.db).await.unwrap();
+    let (cwd, sid) = (f.cwd.as_str(), f.ch.b.0.as_str());
+    let out = upsert_session_run_core(&f.db, "p1", "p", cwd, cwd, sid, "claude", &f.b, parse_transcript, false, false).await;
+    assert!(out.is_err_and(|e| e.contains("run_transcript_chain")));
+}
+
+/// Only the Claude CLI continues a session in a new file: a chain on another engine's run
+/// is not read with the Claude parser, the log stays as it is.
+#[tokio::test]
+async fn a_chained_run_of_another_engine_keeps_its_log() {
+    let f = Fixture::new(true).await;
+    sqlx::query("UPDATE runs SET engine = 'codex', transcript_synced_size = 0").execute(&f.db).await.unwrap();
+    fs::write(&f.log, "OLD\n").unwrap();
+    assert!(matches!(f.sync().await, SyncOutcome::Skipped));
+    assert_eq!(f.log(), "OLD\n");
+    assert_eq!(f.run().await.1, Some(0));
 }

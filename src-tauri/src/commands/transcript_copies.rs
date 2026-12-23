@@ -39,7 +39,8 @@ pub(crate) enum Order {
     Diverged { a_only: usize, b_only: usize },
 }
 
-/// The fields of a transcript line this module reads; the rest is skipped unparsed.
+/// The fields of a transcript line the transcript modules read (here and
+/// `transcript_chain`); the rest is skipped unparsed.
 #[derive(Deserialize)]
 pub(super) struct Head {
     pub(super) uuid: Option<String>,
