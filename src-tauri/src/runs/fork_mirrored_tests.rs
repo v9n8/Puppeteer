@@ -50,6 +50,13 @@ fn turn(cwd: &str, n: u32) -> String {
     format!("{}{}{}{}", prompt(cwd, n), answer(cwd, n), line(sub), line(end))
 }
 
+/// A turn as a CLI that writes no `turn_duration` leaves it: the answer's `stop_reason` tells it ended.
+fn unmarked(cwd: &str, n: u32, stop: &str) -> String {
+    let mut a: Value = serde_json::from_str(&answer(cwd, n)).unwrap();
+    a["message"]["stop_reason"] = json!(stop);
+    format!("{}{}", prompt(cwd, n), line(a))
+}
+
 fn meta(kind: &str) -> String {
     line(json!({ "type": kind, "sessionId": SID }))
 }
@@ -208,15 +215,53 @@ fn a_synced_fork_ends_at_a_finished_turn() {
         log_answer("partial"),
     ]);
     let at = |t: &str| prompt_in(&log, t);
-    let point = |chosen| fork_point(log.as_bytes(), chosen).unwrap();
+    let point = |log: &str, chosen, from| fork_point(std::io::Cursor::new(log.as_bytes()), chosen, from);
     let end = log.len() as u64;
-    assert_eq!(point(None), (Some(at("two")), end), "the last finished turn");
-    assert_eq!(point(Some(at("one"))), (Some(at("one")), end), "a finished turn picked");
-    assert_eq!(point(Some(at("three"))), (Some(at("two")), end), "an unfinished turn falls back");
-    // No mark at all (a CLI that writes none): as asked.
-    let old = log_of(&[log_prompt("one", 1), log_answer("a"), log_prompt("two", 3)]);
-    assert_eq!(fork_point(old.as_bytes(), None).unwrap().0, None);
-    assert_eq!(fork_point(old.as_bytes(), Some(7)).unwrap().0, Some(7));
+    assert_eq!(point(&log, None, SyncedFrom::Claude), Ok((Some(at("two")), end)), "the last finished turn");
+    assert_eq!(point(&log, Some(at("one")), SyncedFrom::Claude), Ok((Some(at("one")), end)), "a finished turn picked");
+    assert_eq!(point(&log, Some(at("three")), SyncedFrom::Claude), Ok((Some(at("two")), end)), "an unfinished turn falls back");
+    assert_eq!(point(&log, None, SyncedFrom::Other), Ok((Some(at("two")), end)));
+    // The transcript is gone, so no CLI is in a turn: the whole log, as any fork.
+    assert_eq!(point(&log, None, SyncedFrom::Gone), Ok((None, end)));
+    assert_eq!(point(&log, Some(at("three")), SyncedFrom::Gone), Ok((Some(at("three")), end)));
+
+    // No mark at all (a CLI that writes none): a Claude turn ended when its last answer stopped.
+    let stopped = |reason: &str| json!({ "type": "assistant", "message": { "role": "assistant", "content": [], "stop_reason": reason } });
+    let old = log_of(&[log_prompt("one", 1), stopped("tool_use"), stopped("end_turn"), log_prompt("two", 3), stopped("tool_use")]);
+    let two = prompt_in(&old, "two");
+    assert_eq!(point(&old, None, SyncedFrom::Claude), Ok((Some(0), old.len() as u64)), "the turn before the open one");
+    assert_eq!(point(&old, Some(two), SyncedFrom::Claude).unwrap().0, Some(0));
+    let done = format!("{old}{}", line(stopped("end_turn")));
+    assert_eq!(point(&done, None, SyncedFrom::Claude).unwrap().0, None, "all of it");
+    assert_eq!(point(&done, Some(two), SyncedFrom::Claude).unwrap().0, Some(two));
+    let first = log_of(&[log_prompt("one", 1), stopped("tool_use")]);
+    assert_eq!(point(&first, None, SyncedFrom::Claude), Err("not_started".to_string()), "nothing finished yet");
+    // Another engine's log without a mark: as asked.
+    assert_eq!(point(&old, None, SyncedFrom::Other).unwrap().0, None);
+    assert_eq!(point(&old, Some(7), SyncedFrom::Other).unwrap().0, Some(7));
+}
+
+#[test]
+fn a_whole_copy_carries_the_conversation_to_the_turn_its_log_ends_with() {
+    let dir = std::env::temp_dir().join(format!("puppeteer-claude-start-{}", Uuid::new_v4()));
+    fs::create_dir_all(&dir).unwrap();
+    let (cwd, log, transcript) = ("/proj", dir.join("run.jsonl"), dir.join("t.jsonl"));
+    let t1 = turn(cwd, 1);
+    // The CLI is in turn 3 now.
+    fs::write(&transcript, format!("{t1}{}{}{}", turn(cwd, 2), prompt(cwd, 3), answer(cwd, 3))).unwrap();
+    // The sync measured the file with turn 1 only, then read it with turn 2 finished.
+    let synced = Some(t1.len() as i64);
+    let turn_of = |n: u32| [log_prompt(&question(n), ms(&ts(n, 0))), log_answer("a"), synced_end(ms(&ts(n, 4)))];
+    fs::write(&log, log_of(&[turn_of(1), turn_of(2)].concat())).unwrap();
+    let start = |transcript: &Path| claude_start(&log, None, Some(SID), transcript.to_str(), synced);
+    assert_eq!(start(&transcript).resume_at.as_deref(), Some("a2"), "the line the last end mark was made from");
+
+    // No end mark to go by: the measured size.
+    fs::write(&log, log_of(&[log_prompt(&question(1), ms(&ts(1, 0))), log_answer("a")])).unwrap();
+    assert_eq!(start(&transcript).resume_at.as_deref(), Some("a1"));
+    // A transcript that cannot be read (here a folder): no conversation.
+    assert_eq!(start(&dir), ForkStart::default());
+    let _ = fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -349,17 +394,37 @@ async fn a_session_the_cli_continued_elsewhere_is_refused_and_nothing_is_made() 
     .unwrap();
     assert_eq!(fx.fork(&id, None).await.map(|o| o.run.id), refusal(Some("next")));
     assert_eq!(fx.runs_dir(), files);
+
+    // A pick the log no longer has, or no log at all: still told where the conversation went.
+    assert_eq!(fx.fork(&id, Some(first + 1)).await.map(|o| o.run.id), refusal(Some("next")));
+    fs::remove_file(log_path(&fx.cwd, &id)).unwrap();
+    assert_eq!(fx.fork(&id, Some(first)).await.map(|o| o.run.id), refusal(Some("next")));
+    assert_eq!(fx.run_count().await, runs + 1, "only the newer session's card");
 }
 
 #[tokio::test]
 async fn the_source_transcript_is_never_written_by_the_fork_or_its_first_resume() {
     let fx = Fx::new().await;
     let id = fx.card(1).await;
+    let account = fx.root.join("account");
+    sqlx::query("INSERT INTO claude_accounts (id, label, config_dir, created_at) VALUES ('acc', 'work', ?, 'c')")
+        .bind(account.to_str())
+        .execute(&fx.db)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE runs SET claude_account_id = 'acc' WHERE id = ?").bind(&id).execute(&fx.db).await.unwrap();
     fx.append(&turn(&fx.cwd, 2));
     let before = fingerprint(&fx.transcript);
 
     let out = fx.fork(&id, None).await.unwrap();
     assert_eq!(fingerprint(&fx.transcript), before);
+    let config: String =
+        sqlx::query_scalar("SELECT a.config_dir FROM runs r JOIN claude_accounts a ON a.id = r.claude_account_id WHERE r.id = ?")
+            .bind(&out.run.id)
+            .fetch_one(&fx.db)
+            .await
+            .unwrap();
+    assert_eq!(config, account.to_str().unwrap(), "the fork runs on the card's account");
     let start = pending_of(&fx.log(&out.run.id));
     let source = start.transcript_path.clone();
     assert_eq!(source.as_deref(), fx.transcript.to_str(), "the fork names the source transcript");
@@ -378,8 +443,8 @@ async fn the_source_transcript_is_never_written_by_the_fork_or_its_first_resume(
     assert_eq!(global, fx.transcript);
     assert_eq!(fingerprint(&fx.transcript), before);
 
-    // With an account: a new copy in its profile, which the fork can resume at.
-    let copy = prepare(fx.root.join("account")).await;
+    // On its account: a new copy in that profile, which the fork can resume at.
+    let copy = prepare(PathBuf::from(config)).await;
     assert_ne!(copy, fx.transcript);
     let copied = fs::read(&copy).unwrap();
     assert_eq!(copied, fs::read(&fx.transcript).unwrap());
@@ -443,13 +508,40 @@ async fn a_synced_codex_thread_still_forks() {
 async fn a_card_whose_transcript_is_gone_forks_its_log_without_the_conversation() {
     let fx = Fx::new().await;
     let id = fx.card(2).await;
+    // The CLI stopped in a third turn, then the session was removed.
+    fx.append(&format!("{}{}", prompt(&fx.cwd, 3), answer(&fx.cwd, 3)));
+    assert!(matches!(fx.sync().await, SyncOutcome::Updated(_)));
     fs::remove_file(&fx.transcript).unwrap();
 
     let out = fx.fork(&id, None).await.unwrap();
     assert!(!out.conversation);
     let copy = fx.log(&out.run.id);
-    assert!(copy.starts_with(&fx.log(&id)));
+    assert!(copy.starts_with(&fx.log(&id)) && copy.contains(&question(3)), "the whole log, as any fork");
     assert_eq!(pending_of(&copy), ForkStart::default());
+}
+
+#[tokio::test]
+async fn without_end_marks_a_claude_turn_ends_when_its_answer_stopped() {
+    // The first turn is still being answered: nothing finished to fork, and nothing is made.
+    let running = Fx::new().await;
+    running.append(&unmarked(&running.cwd, 1, "tool_use"));
+    let SyncOutcome::Imported(first) = running.sync().await else { panic!("not imported") };
+    let (runs, files) = (running.run_count().await, running.runs_dir());
+    assert_eq!(running.fork(&first, None).await.map(|o| o.run.id), Err(ForkRefusal::from("not_started".to_string())));
+    assert_eq!((running.run_count().await, running.runs_dir()), (runs, files));
+
+    let fx = Fx::new().await;
+    fx.append(&unmarked(&fx.cwd, 1, "end_turn"));
+    let SyncOutcome::Imported(id) = fx.sync().await else { panic!("not imported") };
+    let whole = fx.fork(&id, None).await.unwrap();
+    assert!(fx.log(&whole.run.id).starts_with(&fx.log(&id)));
+    assert_eq!(pending_of(&fx.log(&whole.run.id)).resume_at.as_deref(), Some("a1"));
+
+    fx.append(&unmarked(&fx.cwd, 2, "tool_use"));
+    let out = fx.fork(&id, None).await.unwrap();
+    let copy = fx.log(&out.run.id);
+    assert!(copy.contains(&question(1)) && !copy.contains(&question(2)));
+    assert_eq!(pending_of(&copy).resume_at.as_deref(), Some("a1"));
 }
 
 #[tokio::test]

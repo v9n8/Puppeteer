@@ -18,7 +18,8 @@ pub const TAIL_BYTES: u64 = 256 << 10;
 
 /// The session the CLI continued this transcript in: scanning `transcript` (a whole Claude
 /// transcript or its tail) backwards, the `continuedInSessionId` of a `continued-in` record met
-/// before any `user` / `assistant` record. None otherwise.
+/// before any `user` / `assistant` record. None otherwise, and when that id is not a plain one:
+/// callers join it into paths.
 pub fn continued_in(transcript: &[u8]) -> Option<String> {
     for line in transcript.split(|b| *b == b'\n').rev() {
         // Blank, or not a whole record: the tail window's cut first line, a line still being written.
@@ -28,7 +29,11 @@ pub fn continued_in(transcript: &[u8]) -> Option<String> {
         match v.get("type").and_then(Value::as_str) {
             Some("user" | "assistant") => return None,
             Some(CONTINUED_IN) => {
-                return v.get("continuedInSessionId").and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string)
+                return v
+                    .get("continuedInSessionId")
+                    .and_then(Value::as_str)
+                    .filter(|s| crate::commands::runs::is_plain_session_id(s))
+                    .map(str::to_string)
             }
             _ => {}
         }
@@ -88,6 +93,12 @@ mod tests {
         // A record without a usable id names no session.
         assert_eq!(continued_in(&lines(&[assistant(), continued("")])), None);
         assert_eq!(continued_in(&lines(&[assistant(), json!({ "type": CONTINUED_IN })])), None);
+        assert_eq!(continued_in(&lines(&[assistant(), json!({ "type": CONTINUED_IN, "continuedInSessionId": 5 })])), None);
+        // Nor does one that would name a path outside the transcript store.
+        for id in ["../x", "a/b", "B.jsonl", "B C"] {
+            assert_eq!(continued_in(&lines(&[assistant(), continued(id)])), None, "{id}");
+        }
+        assert_eq!(continued_in(&lines(&[assistant(), continued("0b5c-08_x")])), Some("0b5c-08_x".to_string()));
     }
 
     #[test]

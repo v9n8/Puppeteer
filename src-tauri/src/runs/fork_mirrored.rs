@@ -116,8 +116,10 @@ async fn fork_synced(
     claude_dirs: Option<Vec<PathBuf>>,
 ) -> Result<ForkOutcome, ForkRefusal> {
     let log = log_path(&card.project_path, run_id);
+    // Read before the sync rebuilds the log; a stale pick or a missing log is refused only after
+    // the `continued-in` check, which names where the conversation went.
     let chosen = match at_offset {
-        Some(offset) => Some(read_log(&log, move |f| prompt_ordinal(f, offset)).await?.ok_or_else(fork_point_unknown)?),
+        Some(offset) => Some(read_log(&log, move |f| prompt_ordinal(f, offset)).await),
         None => None,
     };
     if let Err(e) = sync(db, &card, claude_dirs).await {
@@ -131,7 +133,10 @@ async fn fork_synced(
         }
     }
     let at_offset = match chosen {
-        Some(chosen) => Some(read_log(&log, move |f| prompt_offset(f, &chosen)).await?.ok_or_else(fork_point_unknown)?),
+        Some(chosen) => {
+            let chosen = chosen?.ok_or_else(fork_point_unknown)?;
+            Some(read_log(&log, move |f| prompt_offset(f, &chosen)).await?.ok_or_else(fork_point_unknown)?)
+        }
         None => None,
     };
     Ok(fork_at(db, registry, run_id, at_offset, ForkMode::Mirrored).await?)
@@ -217,7 +222,12 @@ pub(crate) struct ChosenPrompt {
 }
 
 /// `visit(offset, record)` over the prompt records of `log` until it returns Some.
-fn find_prompt<T>(mut log: impl BufRead, mut visit: impl FnMut(u64, &Value) -> Option<T>) -> io::Result<Option<T>> {
+fn find_prompt<T>(log: impl BufRead, mut visit: impl FnMut(u64, &Value) -> Option<T>) -> io::Result<Option<T>> {
+    each_record(log, |at, v| if is_prompt(v) { visit(at, v) } else { None })
+}
+
+/// `visit(offset, record)` over the JSON records of `log` until it returns Some.
+fn each_record<T>(mut log: impl BufRead, mut visit: impl FnMut(u64, &Value) -> Option<T>) -> io::Result<Option<T>> {
     let (mut line, mut end) = (Vec::new(), 0u64);
     loop {
         line.clear();
@@ -233,10 +243,8 @@ fn find_prompt<T>(mut log: impl BufRead, mut visit: impl FnMut(u64, &Value) -> O
         let Ok(v) = serde_json::from_slice::<Value>(&line) else {
             continue;
         };
-        if is_prompt(&v) {
-            if let Some(found) = visit(at, &v) {
-                return Ok(Some(found));
-            }
+        if let Some(found) = visit(at, &v) {
+            return Ok(Some(found));
         }
     }
 }
@@ -281,49 +289,153 @@ pub(crate) fn prompt_offset(log: impl BufRead, chosen: &ChosenPrompt) -> io::Res
     Ok(found.flatten())
 }
 
+/// What decides where a synced log's last finished turn is, besides its end marks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SyncedFrom {
+    /// The transcript is no longer on disk: no CLI is writing it.
+    Gone,
+    /// A Claude transcript: an answer's `stop_reason` tells a turn ended.
+    Claude,
+    /// Any other engine's transcript.
+    Other,
+}
+
+impl SyncedFrom {
+    /// For a card of `engine` whose transcript is at `transcript`.
+    pub(crate) fn of(engine: &str, transcript: Option<&str>) -> Self {
+        let gone = transcript.is_some_and(|t| matches!(Path::new(t).try_exists(), Ok(false)));
+        match (gone, engine) {
+            (true, _) => Self::Gone,
+            (false, "claude") => Self::Claude,
+            (false, _) => Self::Other,
+        }
+    }
+}
+
 /// Where a fork of a synced log ends, for [`ForkMode::Mirrored`]: the turn whose
 /// prompt starts at `through` (None: the whole log), and the end of the log's
 /// complete lines. A synced log marks each finished turn, so the fork ends at
 /// the last finished one, or at the chosen turn (`at_offset`) when that one is
-/// finished. A log without any mark (a CLI too old to write one) is taken as it is.
-pub(crate) fn fork_point(log: impl BufRead, at_offset: Option<u64>) -> io::Result<(Option<u64>, u64)> {
-    let (done, end) = super::side_chat::completed_through(log)?;
-    let through = match (done, at_offset) {
-        (Some(done), Some(chosen)) if chosen <= done => Some(chosen),
-        (Some(done), _) => Some(done),
-        (None, chosen) => chosen,
+/// finished. Without any mark (a CLI that writes none), a Claude log's last turn
+/// is finished when its last answer stopped; another engine's log is taken as it
+/// is. A log whose transcript is gone is taken as it is too, as any fork: no CLI
+/// can still be in a turn. `not_started` when the only turn is still running.
+pub(crate) fn fork_point(mut log: impl BufRead + Seek, at_offset: Option<u64>, from: SyncedFrom) -> Result<(Option<u64>, u64), String> {
+    let (done, end) = super::side_chat::completed_through(&mut log).map_err(|e| e.to_string())?;
+    let through = match (from, done, at_offset) {
+        (SyncedFrom::Gone, _, chosen) => chosen,
+        (_, Some(done), Some(chosen)) if chosen <= done => Some(chosen),
+        (_, Some(done), _) => Some(done),
+        (SyncedFrom::Other, None, chosen) => chosen,
+        (SyncedFrom::Claude, None, chosen) => {
+            log.rewind().map_err(|e| e.to_string())?;
+            match open_turn((&mut log).take(end)).map_err(|e| e.to_string())? {
+                None => chosen,
+                Some((open, _)) if chosen.is_some_and(|c| c < open) => chosen,
+                Some((_, Some(before))) => Some(before),
+                Some((_, None)) => return Err("not_started".to_string()),
+            }
+        }
     };
     Ok((through, end))
 }
 
+/// Where the last turn of a Claude `log` starts when its last answer has not
+/// stopped (no `stop_reason` `end_turn` / `stop_sequence`: the CLI may still be
+/// in it), and where the turn before it starts. None when it stopped.
+fn open_turn(log: impl BufRead) -> io::Result<Option<(u64, Option<u64>)>> {
+    let (mut before, mut last, mut stopped) = (None, None, false);
+    each_record(log, |at, v| {
+        if is_prompt(v) {
+            (before, last, stopped) = (last, Some(at), false);
+        } else if v.get("type").and_then(Value::as_str) == Some("assistant") {
+            stopped = matches!(v.pointer("/message/stop_reason").and_then(Value::as_str), Some("end_turn" | "stop_sequence"));
+        }
+        None::<()>
+    })?;
+    Ok(last.filter(|_| !stopped).map(|open| (open, before)))
+}
+
 /// The time (`at`) of the prompt record at byte `offset` of the log at `path`.
-fn prompt_time_at(path: &Path, offset: u64) -> Option<i64> {
-    let mut file = open_log(path, OpenOptions::new().read(true)).ok()?;
-    file.seek(SeekFrom::Start(offset)).ok()?;
+fn prompt_time_at(path: &Path, offset: u64) -> io::Result<Option<i64>> {
+    let mut file = open_log(path, OpenOptions::new().read(true))?;
+    file.seek(SeekFrom::Start(offset))?;
     let mut line = Vec::new();
-    BufReader::new(file).read_until(b'\n', &mut line).ok()?;
-    prompt_time(&serde_json::from_slice::<Value>(&line).ok()?)
+    BufReader::new(file).read_until(b'\n', &mut line)?;
+    Ok(serde_json::from_slice::<Value>(&line).ok().as_ref().and_then(prompt_time))
+}
+
+/// The time (`at`) of the last end mark the sync wrote into the log at `path`.
+fn last_synced_end(path: &Path) -> io::Result<Option<i64>> {
+    let mut last = None;
+    each_record(BufReader::new(open_log(path, OpenOptions::new().read(true))?), |_, v| {
+        if v.get("type").and_then(Value::as_str) == Some(super::turn_marks::TURN_END) && v.get("duration_ms").is_some() {
+            last = v.get("at").and_then(Value::as_i64).or(last);
+        }
+        None::<()>
+    })?;
+    Ok(last)
+}
+
+/// The end of the main-thread `turn_duration` line of `transcript` stamped `at`:
+/// the line a synced end mark was made from.
+fn turn_end_line(transcript: &[u8], at: i64) -> Option<usize> {
+    let mut end = 0;
+    for line in transcript.split_inclusive(|b| *b == b'\n') {
+        end += line.len();
+        let Ok(v) = serde_json::from_slice::<Value>(line) else {
+            continue;
+        };
+        if v.get("subtype").and_then(Value::as_str) == Some("turn_duration")
+            && v.get("isSidechain").and_then(Value::as_bool) != Some(true)
+            && super::turn_marks::timestamp_ms(&v) == Some(at)
+        {
+            return Some(end);
+        }
+    }
+    None
+}
+
+/// `read`'s value; None, logged unless the file is just missing, when it failed.
+fn readable<T>(file: &'static str, read: io::Result<T>) -> Option<T> {
+    match read {
+        Ok(v) => Some(v),
+        Err(e) => {
+            if e.kind() != io::ErrorKind::NotFound {
+                tracing::warn!(event = "fork_mirrored_start_unreadable", file, error = %e);
+            }
+            None
+        }
+    }
 }
 
 /// How a fork of the synced Claude log at `log` carries the conversation:
 /// `cut` is where the copy ends (the first prompt left out; None = all of it),
-/// `transcript` the session's file, of which the first `synced` bytes made
-/// the log. No session to carry (default) when the entry cannot be told.
+/// `transcript` the session's file, of which the sync measured `synced` bytes.
+/// No session to carry (default) when the entry cannot be told.
 pub(crate) fn claude_start(log: &Path, cut: Option<u64>, session: Option<&str>, transcript: Option<&str>, synced: Option<i64>) -> ForkStart {
     let (Some(session), Some(transcript)) = (session, transcript) else {
         return ForkStart::default();
     };
-    let before = match cut.map(|at| prompt_time_at(log, at)) {
+    let before = match cut.map(|at| readable("log", prompt_time_at(log, at))) {
         None => None,
-        Some(Some(at)) => Some(at),
-        Some(None) => return ForkStart::default(),
+        Some(Some(Some(at))) => Some(at),
+        Some(_) => return ForkStart::default(),
     };
-    // Lines the CLI wrote after the sync are not in the copied log.
-    let limit = synced.and_then(|n| u64::try_from(n).ok()).unwrap_or(u64::MAX);
-    let mut bytes = Vec::new();
     // A transcript gone or unreadable: the fork starts a new session, as for any gone session.
-    if File::open(transcript).and_then(|f| f.take(limit).read_to_end(&mut bytes)).is_err() {
+    let Some(mut bytes) = readable("transcript", std::fs::read(transcript)) else {
         return ForkStart::default();
+    };
+    if before.is_none() {
+        // The copy keeps the whole log; the CLI may have written past it since.
+        // The log's last end mark names the transcript line its last turn ended
+        // at. The size the sync measured is the bound without one, but it is
+        // taken before the sync reads the file, which may then hold more.
+        let marked = readable("log", last_synced_end(log)).flatten().and_then(|at| turn_end_line(&bytes, at));
+        let measured = || synced.and_then(|n| usize::try_from(n).ok());
+        if let Some(limit) = marked.or_else(measured) {
+            bytes.truncate(limit);
+        }
     }
     match claude_resume_at(&bytes, before) {
         Some(uuid) => ForkStart { session_id: Some(session.to_string()), resume_at: Some(uuid), ..Default::default() },

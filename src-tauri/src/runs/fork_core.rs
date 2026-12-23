@@ -152,7 +152,8 @@ pub(crate) async fn fork_at(
                 }
             }
             ForkMode::Mirrored => {
-                let (through, end) = super::fork_mirrored::fork_point(BufReader::new(open()?), at_offset).map_err(|e| e.to_string())?;
+                let from = super::fork_mirrored::SyncedFrom::of(&engine, transcript.as_deref());
+                let (through, end) = super::fork_mirrored::fork_point(BufReader::new(open()?), at_offset, from)?;
                 (through, Some(end))
             }
         };
