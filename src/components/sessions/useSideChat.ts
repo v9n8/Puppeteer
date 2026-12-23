@@ -301,3 +301,9 @@ export function useSideChat(): SideChatApi {
   if (!api) throw new Error('useSideChat() outside RunView')
   return api
 }
+
+// For parts that also render without RunView around them (the log pane's runtime test host):
+// no Side chat there, so no button.
+export function useSideChatIfProvided(): SideChatApi | null {
+  return inject(SIDE_CHAT, null)
+}

@@ -6,7 +6,7 @@ import { useI18n } from 'vue-i18n'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import {
   Terminal, FileText, MessageSquare, ChevronDown, ChevronUp,
-  ChevronsUp, ChevronsDown,
+  ChevronsUp, ChevronsDown, MessagesSquare,
 } from 'lucide-vue-next'
 import FindBar from '@/components/FindBar.vue'
 import StreamLog from '@/components/StreamLog.vue'
@@ -23,6 +23,7 @@ import { hrefFileRef, parseLineRef, decorateFileLinks } from '@/lib/fileLinks'
 import { turnAtOffset } from '@/lib/turnPosition'
 import { useRunSession } from './useRunSession'
 import { useZenMode } from './useZenMode'
+import { useSideChatIfProvided } from './useSideChat'
 import RunStatusAnnouncer from './RunStatusAnnouncer.vue'
 import { useUILayoutStore } from '@/stores/uiLayout'
 
@@ -42,6 +43,7 @@ const {
   jumpToLogHit, jumpToLiveHit, fileMatcher, fileExists, pathChecker, fileListVersion, openFile, quoteSets, quoteReveal, agentCardJump, showSubagent, agentsDetached,
   jumpToQuote, session, project, liveHasMore, liveLoadingMore, showEarlierLive, insertCaptureRef,
 } = useRunSession()
+const sideChat = useSideChatIfProvided()
 // Which prompt (Lượt n) each hit of the whole log sits in.
 const logHitTurns = computed(() => {
   const offsets = navTurns.value.map((turn) => turn.offset)
@@ -64,6 +66,8 @@ const NAV_BTN =
 const JUMP_BTN =
   'pointer-events-auto flex h-8 w-8 items-center justify-center rounded-full border border-border bg-card text-foreground/80 shadow-md transition-[opacity,color] hover:text-foreground cursor-pointer'
 const JUMP_OFF = 'pointer-events-none opacity-0'
+// Open look of the Side chat button; bg-card stays so the log never shows through it.
+const JUMP_ON = '!border-primary/50 !text-primary'
 // "Top" once the reader has left the start of the log; "Latest" once they have
 // scrolled up away from the bottom (live), or the history window is not at its end.
 const canJumpTop = computed(() => turnPositionTracked.value && turnAwayFromTop.value)
@@ -421,7 +425,7 @@ function onOpenUrl(url: string) {
 
       <!-- Floating column at the bottom right (after AWOG's SessionTranscript):
            Top, the prompt navigator — previous prompt · n/N (opens the prompt
-           list) · next prompt — then Latest. Top and Latest always keep their
+           list) · next prompt — then Latest, then Side chat. Top and Latest always keep their
            place, hidden while there is nowhere to go; Top sits above the
            navigator so its empty slot never opens a gap between the navigator
            and Latest. The log keeps a right gutter (pr-14) for it. -->
@@ -506,6 +510,19 @@ function onOpenUrl(url: string) {
           @click="jumpToLatest"
         >
           <ChevronsDown class="h-4 w-4" />
+        </button>
+        <!-- Side chat sits under Latest and stays clickable when Latest is hidden;
+             a second click focuses the open panel. Not in a session window. -->
+        <button
+          v-if="sideChat?.available.value"
+          type="button"
+          :class="[JUMP_BTN, sideChat?.state.value && JUMP_ON]"
+          :title="t('run.sideChat.open')"
+          :aria-label="t('run.sideChat.open')"
+          :aria-pressed="!!sideChat?.state.value"
+          @click="sideChat?.toggle()"
+        >
+          <MessagesSquare class="h-4 w-4" />
         </button>
       </div>
       </div>
