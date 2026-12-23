@@ -11,7 +11,7 @@
 // this window and the main window, and its text never gets the selection bar
 // (lib/selectionSurface) nor a snapshot (lib/windowThumbs).
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
-import { emit } from '@tauri-apps/api/event'
+import { emit, emitTo } from '@tauri-apps/api/event'
 import { trackWindowForTray } from '@/lib/tray'
 import { placementOptions, trackWindowBounds } from '@/lib/windowBounds'
 import { SCREEN_OPEN_ROUTE, type ScreenOpenRoute, type ScreenTarget } from '@/lib/detachedScreens'
@@ -72,7 +72,8 @@ export async function openNotesWindow(opts: OpenNotesOptions = {}): Promise<Webv
       await existing.setFocus()
       // Each open starts on the scope it names (Regular when none). Selecting a
       // note leaves the project scope alone (the list widens its filter if it must).
-      await emit(SECRET_NOTES_WINDOW_SELECT, {
+      // Sent to this window only: the id may be a secret note's id or its reminder handle.
+      await emitTo(label, SECRET_NOTES_WINDOW_SELECT, {
         scope,
         projectId: opts.id ? undefined : projectId,
         id: opts.id ?? null,

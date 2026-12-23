@@ -3,10 +3,11 @@
 //!
 //! SQLite on this device holds nothing readable about them (`sidecar-mcp` and
 //! any agent reading `data.db` see no title, content or project) except, by
-//! design, opaque "already reminded" marks (`commands::note_reminder_marks`)
-//! and, for a note whose owner turned on its public deadline reminder, an
-//! opaque handle and that deadline in clear (`commands::note_reminder_public`),
-//! so it is reminded while the vault is locked. Neither is backed up or synced.
+//! design, opaque "already reminded" marks and the last date a secret deadline
+//! is still waiting, in clear (`commands::note_reminder_marks`), and, for a note
+//! whose owner turned on its public deadline reminder, an opaque handle and that
+//! deadline in clear (`commands::note_reminder_public`), so it is reminded while
+//! the vault is locked. None of these is backed up or synced.
 //! The consolidated Keychain item (`crate::secrets`) holds only sealed data:
 //! - the vault header: a random data key (DEK) wrapped under an Argon2id key
 //!   derived from the vault password, and again under a recovery key shown
