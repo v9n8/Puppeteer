@@ -106,3 +106,16 @@ export function loadedTurnAtOffset(promptOffsets: readonly (number | undefined)[
 export function hasPromptAfter(promptOffsets: readonly (number | undefined)[], offset: number): boolean {
   return promptOffsets.some((o) => typeof o === 'number' && o > offset)
 }
+
+/**
+ * Whether the prompt scan may number one of the hits at byte `hitOffsets`
+ * wrong, so it is worth reading again. Prompts sent since the scan are listed
+ * without an offset (`navList`), so a hit with no scanned prompt after it may
+ * sit in one of them and would get the last scanned prompt's number. False
+ * when every listed prompt is scanned, or before the scan (no offset known).
+ */
+export function hitsPastScan(turns: readonly { offset?: number }[], hitOffsets: readonly number[]): boolean {
+  const offsets = turns.map((t) => t.offset)
+  return offsets.some((o) => o === undefined) && offsets.some((o) => typeof o === 'number') &&
+    hitOffsets.some((h) => !hasPromptAfter(offsets, h))
+}

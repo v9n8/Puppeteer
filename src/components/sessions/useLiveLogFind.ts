@@ -7,11 +7,13 @@
 // copy's start, not back from the scan's end: a resumed session gets prompts
 // the scan (taken when the session was opened) does not have. Records appended
 // while searching do not move older offsets; the newest are on screen, where
-// the bar finds them.
+// the bar finds them. The list numbers a hit by the scanned prompts before it,
+// and a prompt sent since the scan has no offset: when a hit may sit in one,
+// the prompts are read again, once per run and prompt count.
 
-import { nextTick } from 'vue'
+import { nextTick, watch } from 'vue'
 import type { RunLogHit } from '@/stores/runs'
-import { hasPromptAfter, loadedTurnAtOffset } from '@/lib/turnPosition'
+import { hasPromptAfter, hitsPastScan, loadedTurnAtOffset } from '@/lib/turnPosition'
 import type { RunSessionCore } from './useRunSessionCore'
 import type { RunLog } from './useRunLog'
 
@@ -41,6 +43,17 @@ export function useLiveLogFind(core: RunSessionCore, log: RunLog) {
     if (prompt) log.runFind.refreshFrom(prompt)
     else log.runFind.refresh()
   }
+
+  // Once per run and list length: searching again with no prompt sent reads nothing again.
+  let scannedFor = ''
+  watch(log.logHits, (hits) => {
+    const runId = core.currentRunId.value
+    if (log.isViewingHistory.value || !runId) return
+    const key = `${runId}:${log.navTurns.value.length}`
+    if (key === scannedFor || !hitsPastScan(log.navTurns.value, hits.map((h) => h.offset))) return
+    scannedFor = key
+    void log.loadSessionTurns(runId)
+  })
 
   return { jumpToLiveHit }
 }

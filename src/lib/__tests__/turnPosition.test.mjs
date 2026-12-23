@@ -3,8 +3,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  hasPromptAfter, isAwayFromTop, loadedTurnAtOffset, navList, promptsBefore, turnAtOffset, turnCounterLabel, turnIndexAt,
-  windowFirstSeq,
+  hasPromptAfter, hitsPastScan, isAwayFromTop, loadedTurnAtOffset, navList, promptsBefore, turnAtOffset,
+  turnCounterLabel, turnIndexAt, windowFirstSeq,
 } from '../turnPosition.ts'
 
 // Tops relative to the container's visible top: scrollTop shifts every turn up.
@@ -223,4 +223,32 @@ test('navList: paging older prompts into the copy keeps the list', () => {
 test('windowFirstSeq: the prompts sent since the scan do not move the window', () => {
   assert.equal(windowFirstSeq(navList(SCANNED.slice(0, 3), loaded('p2', 'p3', 'p4', 'p5'), 1000), 4, 1000), 1, 'the scan or the loaded labels alone gave 0')
   assert.equal(windowFirstSeq(navList(SCANNED, loaded('p7', 'p8', 'p9', 'p10'), 6000), 4, 6000), 6)
+})
+
+// A scan of 3 prompts (bytes 0, 100, 200); 2 sent since, listed by label only.
+const NAV = [{ label: 'p1', offset: 0 }, { label: 'p2', offset: 100 }, { label: 'p3', offset: 200 }, { label: 'p4' }, { label: 'p5' }]
+
+test('hitsPastScan: a hit after the last scanned prompt may sit in one sent since', () => {
+  assert.equal(hitsPastScan(NAV, [50, 450]), true)
+})
+
+test('hitsPastScan: hits before the last scanned prompt are numbered right', () => {
+  assert.equal(hitsPastScan(NAV, [0, 50, 199]), false)
+})
+
+test('hitsPastScan: nothing to read again when every prompt is scanned', () => {
+  assert.equal(hitsPastScan(NAV.slice(0, 3), [450]), false)
+})
+
+test('hitsPastScan: before the scan no offset is known', () => {
+  assert.equal(hitsPastScan(NAV.map(({ label }) => ({ label })), [450]), false)
+  assert.equal(hitsPastScan([], [450]), false)
+})
+
+test('hitsPastScan: no hits', () => {
+  assert.equal(hitsPastScan(NAV, []), false)
+})
+
+test("hitsPastScan: a hit at the last scanned prompt's own record may precede a prompt sent since", () => {
+  assert.equal(hitsPastScan(NAV, [200]), true)
 })
