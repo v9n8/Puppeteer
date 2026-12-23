@@ -10,6 +10,7 @@ import type { LiveStatus, StreamEntry, TaskProgress } from '@/lib/streamEvents'
 import { taskDoing } from '@/lib/taskActivity'
 import { vMermaid } from '@/lib/mermaid'
 import { vCopyCode } from '@/lib/copyCode'
+import { vLiveHtml } from '@/lib/liveHtml'
 import { editParts, editStats } from '@/lib/editStats'
 import { toolFileTarget, toolFileTargets } from '@/lib/toolFiles'
 import { toolStyle as toolLook, type ToolIconName } from '@/lib/toolStyle'
@@ -1215,7 +1216,7 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
           v-copy-code
           v-inline-html="{ runId, live: (running && i === entries.length - 1) || !!entry.streaming }"
           v-bind="entry.mid ? { [QUOTE_SRC_ATTR]: entry.mid, [QUOTE_BLOCK_ATTR]: entry.block ?? 0 } : {}"
-          v-html="renderText(displayText(entry, i), (running && i === entries.length - 1) || !!entry.streaming)"
+          v-live-html="renderText(displayText(entry, i), (running && i === entries.length - 1) || !!entry.streaming)"
           class="markdown-output text-sm leading-relaxed text-foreground"
           @click="onProseClick"
         />

@@ -6,6 +6,11 @@
 const listenersOf = new WeakMap()
 
 class FakeNode {
+  // The DOM's type constants (code compares `nodeType` against them).
+  static ELEMENT_NODE = 1
+  static TEXT_NODE = 3
+  static COMMENT_NODE = 8
+
   constructor(tag, text = null) {
     this.tagName = tag ? tag.toUpperCase() : null
     this.nodeType = tag === '#comment' ? 8 : tag ? 1 : 3
@@ -36,6 +41,8 @@ class FakeNode {
   set textContent(value) {
     this.children = value ? [Object.assign(new FakeNode(null, String(value)), { parentNode: this })] : []
   }
+  get childNodes() { return this.children }
+  get nodeValue() { return this.nodeType === 1 ? null : this.text }
   get firstChild() { return this.children[0] ?? null }
   get nextSibling() {
     if (!this.parentNode) return null
@@ -60,6 +67,12 @@ class FakeNode {
   }
   querySelectorAll() { return [] }
   closest() { return null }
+  append(...nodes) { for (const n of nodes) insert(n, this) }
+  removeChild(node) { remove(node); return node }
+  replaceChildren(...nodes) {
+    for (const c of [...this.children]) remove(c)
+    this.append(...nodes)
+  }
   focus() {}
   blur() {}
 }
@@ -97,6 +110,23 @@ function patchProp(el, key, _prev, next) {
   else if (key === 'style') el.style = typeof next === 'object' && next ? { ...next } : {}
   else if (next === null || next === undefined || next === false) delete el.attrs[key]
   else el.attrs[key] = next === true ? '' : next
+}
+
+// v-live-html parses through a template. HTML is not parsed here: the whole
+// string becomes one block that keeps it as an attribute, as the v-html prop
+// does, so the host shows the newest string after every update.
+function createTemplate() {
+  const tpl = new FakeNode('template')
+  tpl.content = { childNodes: [] }
+  Object.defineProperty(tpl, 'innerHTML', {
+    set(html) {
+      const block = new FakeNode('div')
+      block.attrs.innerHTML = html
+      block.outerHTML = html
+      tpl.content.childNodes = html ? [block] : []
+    },
+  })
+  return tpl
 }
 
 export const body = new FakeNode('body')
@@ -184,7 +214,7 @@ export function installGlobals({ search = '' } = {}) {
   const document = eventHost({
     body, documentElement, hidden: false, visibilityState: 'visible', activeElement: null,
     hasFocus: () => true,
-    createElement: (tag) => new FakeNode(tag),
+    createElement: (tag) => (tag === 'template' ? createTemplate() : new FakeNode(tag)),
     getElementById: () => null,
     querySelector: () => null,
     querySelectorAll: () => [],

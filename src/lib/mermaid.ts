@@ -6,18 +6,20 @@
 //      a data attribute, plus a `<pre>` fallback) instead of a normal code
 //      block for ```mermaid fences.
 //   2. `vMermaid` — a Vue directive applied to the element that holds the
-//      rendered markdown. After each v-html update it scans for placeholders
-//      and swaps in the rendered SVG.
+//      rendered markdown. After each v-html or v-live-html update it scans
+//      for placeholders and swaps in the rendered SVG.
 //
 // Kept framework-agnostic on the render side so the same logic serves the
 // stream view (StreamLog), RunView's legacy columns, and the rule/skill
-// editor previews — all of which render markdown via v-html.
+// editor previews — all of which render markdown via v-html (StreamLog's
+// answer: v-live-html).
 
 import type { Directive } from 'vue'
 import type MarkdownIt from 'markdown-it'
 import { i18n } from '@/i18n/core'
 import { enableMermaidZoom, type ZoomOptions } from './mermaidZoom'
 import { openMermaidExpand } from './mermaidExpand'
+import { keyedSingleFlight } from './singleFlight'
 
 /** Register a custom fence renderer so ```mermaid blocks become diagram placeholders. */
 export function applyMermaidFence(md: MarkdownIt): void {
@@ -58,6 +60,10 @@ const expandOption = (): ZoomOptions => ({
 // Cache rendered SVG by `${theme}\n${source}` so re-renders (frequent during
 // streaming) don't re-run the layout engine or flicker.
 const svgCache = new Map<string, string>()
+// One parse + render per diagram at a time: a kept block gets `updated` on every
+// streaming frame, and a second render started before the first ends would redo
+// the layout and write the SVG again.
+const renderFlight = keyedSingleFlight<string | null>()
 
 function currentTheme(): 'dark' | 'default' {
   return document.documentElement.classList.contains('dark') ? 'dark' : 'default'
@@ -112,32 +118,38 @@ export async function renderMermaidIn(el: HTMLElement): Promise<void> {
       continue
     }
 
-    // During streaming the source may be incomplete; only render once it parses
-    // cleanly, otherwise keep the raw-source fallback and retry on the next update.
-    let valid = false
-    try {
-      valid = !!(await mermaid.parse(src, { suppressErrors: true }))
-    } catch {
-      valid = false
-    }
-    if (!valid) continue
-
-    try {
-      const { svg } = await mermaid.render(`mermaid-${idCounter++}`, src)
-      svgCache.set(cacheKey, svg)
+    const svg = await renderFlight(cacheKey, async () => {
+      // During streaming the source may be incomplete; only render once it parses
+      // cleanly, otherwise keep the raw-source fallback and retry on the next update.
+      let valid = false
+      try {
+        valid = !!(await mermaid.parse(src, { suppressErrors: true }))
+      } catch {
+        valid = false
+      }
+      if (!valid) return null
+      try {
+        const { svg: drawn } = await mermaid.render(`mermaid-${idCounter++}`, src)
+        svgCache.set(cacheKey, drawn)
+        return drawn
+      } catch {
+        return null // Unexpected render failure: leave the raw-source fallback visible.
+      }
+    })
+    // Skip a block that left the DOM meanwhile, or that a concurrent update has
+    // already drawn: writing again would drop the zoom that update set up.
+    if (svg && block.isConnected && block.dataset.rendered !== cacheKey) {
       target.innerHTML = svg
       block.dataset.rendered = cacheKey
       enableMermaidZoom(block, expandOption())
-    } catch {
-      // Unexpected render failure: leave the raw-source fallback visible.
     }
   }
 }
 
 /**
  * Directive for the markdown host element. Re-renders diagrams whenever the
- * v-html content mounts or updates. Fire-and-forget (async) so it never blocks
- * Vue's patch cycle.
+ * v-html / v-live-html content mounts or updates. Fire-and-forget (async) so
+ * it never blocks Vue's patch cycle.
  */
 export const vMermaid: Directive<HTMLElement> = {
   mounted: (el) => {

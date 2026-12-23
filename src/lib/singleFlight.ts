@@ -13,3 +13,18 @@ export function singleFlight<T>(run: () => Promise<T>): () => Promise<T> {
     return inFlight
   }
 }
+
+/** Like `singleFlight`, per key: calls for a key whose run is pending share its promise. */
+export function keyedSingleFlight<T>(): (key: string, run: () => Promise<T>) => Promise<T> {
+  const inFlight = new Map<string, Promise<T>>()
+  return (key, run) => {
+    let pending = inFlight.get(key)
+    if (!pending) {
+      pending = run().finally(() => {
+        inFlight.delete(key)
+      })
+      inFlight.set(key, pending)
+    }
+    return pending
+  }
+}
