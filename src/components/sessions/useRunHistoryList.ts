@@ -384,28 +384,7 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
     await handleFetch(n)
   }
 
-  // Re-fetch fresh PR/issue content from GitHub and overwrite this run's input
-  // markdown IN PLACE. The existing AI result (output/session) is preserved so
-  // the user can keep working on it with the refreshed context.
-  async function handleRefetch(sourceRunId: string) {
-    fetchError.value = null
-    refetchingRunId.value = sourceRunId
-    try {
-      await runsStore.refetchRun(sourceRunId)
-      // Force-refresh the input markdown shown in the view (output untouched).
-      if (inputContentRunId.value === sourceRunId) {
-        inputContentRunId.value = null
-        await loadInputContent(sourceRunId)
-      }
-    } catch (e) {
-      fetchError.value = String(e)
-    } finally {
-      refetchingRunId.value = null
-    }
-  }
-
   const deletingRunId = ref<string | null>(null)
-  const refetchingRunId = ref<string | null>(null)
   const pinningRunId = ref<string | null>(null)
   const protectingRunId = ref<string | null>(null)
   const resyncingRunId = ref<string | null>(null)
@@ -530,7 +509,6 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
       isSessionWindow,
       githubUrl: runGithubUrl(run),
       busy: {
-        refetching: refetchingRunId.value === run.id,
         pinning: pinningRunId.value === run.id,
         protecting: protectingRunId.value === run.id,
         deleting: deletingRunId.value === run.id,
@@ -549,7 +527,6 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
       copyLogPath: () => copyLogPath(run),
       revealLog: () => revealLogFile(run),
       openGithub: () => openRunInBrowser(run),
-      refetch: () => handleRefetch(run.id),
       copyId: () => copySessionId(run),
       resync: () => handleResync(run),
       fork: () => forkRun(run),

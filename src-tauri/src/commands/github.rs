@@ -700,11 +700,12 @@ pub async fn fetch_pr(
     })
 }
 
-/// Re-fetch fresh PR/issue content from GitHub for an EXISTING run and overwrite
-/// its input markdown file in place. The run record, its AI output, and session
-/// are left untouched — so the user keeps the existing result and can continue
-/// working with the refreshed context. Returns the run record, whose
-/// `input_path` may have moved if the run still used the pre-canonical layout.
+/// Re-fetch fresh PR (GitHub) / MR (GitLab) content for an EXISTING run and
+/// overwrite its input markdown file in place. Only `review_pr` runs (PR Inbox
+/// re-review). The run record, its AI output, and session are left untouched —
+/// so the user keeps the existing result and can continue working with the
+/// refreshed context. Returns the run record, whose `input_path` may have moved
+/// if the run still used the pre-canonical layout.
 #[tauri::command]
 pub async fn refetch_run(db: State<'_, Db>, run_id: String) -> Result<RunRecord, String> {
     use sqlx::Row;
@@ -727,7 +728,7 @@ pub async fn refetch_run(db: State<'_, Db>, run_id: String) -> Result<RunRecord,
     let ref_num = ref_number.ok_or("Run has no issue/PR number")? as u64;
     let input_path_val = input_path.clone().ok_or("Run has no input file to refresh")?;
 
-    if !matches!(run_type.as_str(), "analyze_issue" | "review_pr") {
+    if run_type != "review_pr" {
         return Err(format!("Cannot re-fetch a run of type '{}'", run_type));
     }
 
@@ -784,10 +785,7 @@ pub async fn refetch_run(db: State<'_, Db>, run_id: String) -> Result<RunRecord,
     let md = match repo.provider.as_str() {
         "gitlab" => {
             let client = gitlab_client_for(db.inner(), &project_id, &repo).await?;
-            match run_type.as_str() {
-                "analyze_issue" => client.build_issue_markdown(ref_num).await?,
-                _ => client.build_mr_markdown(ref_num, linked, true, loc).await?,
-            }
+            client.build_mr_markdown(ref_num, linked, true, loc).await?
         }
         _ => {
             let owner = repo
@@ -801,12 +799,7 @@ pub async fn refetch_run(db: State<'_, Db>, run_id: String) -> Result<RunRecord,
             let client = github::client_for_project(db.inner(), &project_id)
                 .await
                 .map_err(|e| e.to_string())?;
-            match run_type.as_str() {
-                "analyze_issue" => build_issue_markdown(&client, &owner, &gh_repo, ref_num).await?,
-                _ => {
-                    build_pr_markdown(&client, &owner, &gh_repo, ref_num, linked, true, loc).await?
-                }
-            }
+            build_pr_markdown(&client, &owner, &gh_repo, ref_num, linked, true, loc).await?
         }
     };
 

@@ -5,8 +5,8 @@
 use super::github::is_bot_user;
 
 /// Fetch an issue + its human comments from GitHub and render the task markdown.
-/// Shared by `fetch_issue` (new run), `refetch_run` (overwrite in place) and
-/// GitHub Mentions' Check with AI (`github_mentions::launch`).
+/// Shared by `fetch_issue` (new run) and GitHub Mentions' Check with AI
+/// (`github_mentions::launch`).
 pub(crate) async fn build_issue_markdown(
     client: &octocrab::Octocrab,
     owner: &str,

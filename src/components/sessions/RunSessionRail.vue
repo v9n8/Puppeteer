@@ -393,7 +393,7 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
           <!-- Actions: a single overflow (⋯) menu revealed on hover/focus, so
                the row's meta info stays fully visible. The trigger also stays
                put while its menu is open (actionsMenuRunId). Running sessions
-               get a safe subset — delete/refetch are hidden while live. -->
+               get a safe subset — delete is hidden while live. -->
           <div
             class="absolute flex items-center rounded-sm bg-accent opacity-0 pointer-events-none transition-opacity group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto"
             :class="[

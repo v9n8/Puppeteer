@@ -543,8 +543,8 @@ export const useRunsStore = defineStore('runs', () => {
     return invoke<RunRecord>('rerun_run', { runId: run_id })
   }
 
-  // Re-fetch fresh PR/issue content from GitHub and overwrite the run's input
-  // markdown in place. The AI output/session are preserved. Returns the run.
+  // Re-fetch fresh PR content and overwrite the run's input markdown in place.
+  // The AI output/session are preserved. Used by PR Inbox re-review. Returns the run.
   async function refetchRun(run_id: string): Promise<RunRecord> {
     return invoke<RunRecord>('refetch_run', { runId: run_id }).catch((e) => {
       throw localizedError(e)

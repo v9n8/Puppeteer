@@ -23,7 +23,7 @@ import { openSessionWindow } from '@/lib/sessionWindow'
 import { resyncConfirmOptions, resyncRun } from '@/lib/runResync'
 import { IS_SESSION_WINDOW } from '@/lib/windowMode'
 
-type Busy = { kind: 'refetching' | 'pinning' | 'protecting' | 'deleting' | 'forking' | 'resyncing'; id: string } | null
+type Busy = { kind: 'pinning' | 'protecting' | 'deleting' | 'forking' | 'resyncing'; id: string } | null
 
 /** `onChanged`: reload the board after something that changes a card or removes it. */
 export function useBoardRunActions(onChanged: () => void) {
@@ -74,7 +74,6 @@ export function useBoardRunActions(onChanged: () => void) {
       canPopout: true,
       githubUrl: githubUrl(run),
       busy: {
-        refetching: is('refetching'),
         pinning: is('pinning'),
         protecting: is('protecting'),
         deleting: is('deleting'),
@@ -201,10 +200,6 @@ export function useBoardRunActions(onChanged: () => void) {
         const url = githubUrl(run)
         if (url) void openUrl(url)
       },
-      refetch: () => guarded('refetching', run, async () => {
-        await runs.refetchRun(run.id)
-        onChanged()
-      }),
       copyId: () => copyText(run.id, 'run.sessionIdCopied'),
       resync: () => resync(run),
       fork: () => fork(run),

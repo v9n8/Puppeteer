@@ -4,7 +4,7 @@
 // the same rules. RunView owns the handlers (and their busy state); this only
 // renders and emits.
 //
-//   section 'actions'  Pop out (Board only) · Copy path · Reveal in Finder · Open on GitHub · Refetch |
+//   section 'actions'  Pop out (Board only) · Copy path · Reveal in Finder · Open on GitHub |
 //                      Copy session ID · Re-sync (a session with a transcript, not running) |
 //                      Flag ▸ · Fork · Rename · Pin · Protect · Archive · Mark as read / unread
 //                      (when the menu offers it)
@@ -50,7 +50,7 @@ const props = defineProps<{
   /** The run's issue / PR on GitHub, when any. */
   githubUrl: string | null
   /** An action for this run is in flight (its item is disabled meanwhile). */
-  busy: { refetching: boolean; pinning: boolean; protecting: boolean; deleting: boolean; forking: boolean; resyncing?: boolean; archiving?: boolean }
+  busy: { pinning: boolean; protecting: boolean; deleting: boolean; forking: boolean; resyncing?: boolean; archiving?: boolean }
   /** The run's unread mark (UX-107); undefined leaves "Mark as read / unread" out. */
   unread?: boolean
   /** A prop, not an emit: it must still run after the menu (and this component) is gone. */
@@ -62,7 +62,6 @@ const emit = defineEmits<{
   copyLogPath: []
   revealLog: []
   openGithub: []
-  refetch: []
   copyId: []
   resync: []
   fork: []
@@ -104,14 +103,6 @@ const currentFlagName = computed(() => {
     <DropdownItem v-if="githubUrl" @click="emit('openGithub')">
       <ExternalLink class="h-3.5 w-3.5 shrink-0" />
       {{ run.run_type === 'analyze_issue' ? t('run.openIssueOnGithub') : t('run.openPrOnGithub') }}
-    </DropdownItem>
-    <DropdownItem
-      v-if="run.run_type === 'analyze_issue' && run.status !== 'running'"
-      :disabled="busy.refetching"
-      @click="emit('refetch')"
-    >
-      <RefreshCw class="h-3.5 w-3.5 shrink-0" :class="{ 'animate-spin': busy.refetching }" />
-      {{ t('run.refetchIssue') }}
     </DropdownItem>
     <DropdownSeparator />
     <DropdownItem @click="emit('copyId')">
