@@ -279,8 +279,9 @@ pub(crate) async fn reanchor(db: &sqlx::SqlitePool, report: &MergeReport, old_lo
 const MERGED_INTO: &str = ".merged-into";
 
 /// Hand card B's pastes folder and run folder over to the kept run `keep`
-/// ([`MERGED_INTO`]). Done before B's row goes, so a cleanup never sees them unowned; a
-/// marker left by a merge that rolls back is harmless (B's own name still has its run).
+/// ([`MERGED_INTO`]). Done before the merge's transaction, so a cleanup never sees them
+/// unowned once B's row goes; a marker left by a merge that does not happen is harmless
+/// (B's own name still has its run).
 pub(crate) fn hand_over_folders(project_path: &str, drop: &str, keep: &str) {
     hand_over(&crate::data_root::get().runs_dir(project_path), drop, keep);
     if let Some(pastes) = crate::commands::paste_as_file::root() {

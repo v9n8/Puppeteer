@@ -401,6 +401,17 @@ async fn step(s: &Scope<'_>, run_id: &str, apply: bool) -> Result<Step, String> 
     if !apply {
         return Ok(Step::Ready);
     }
+    if let Some(h) = &holder {
+        // Before B's row goes, so a storage cleanup never finds its folders unowned; and
+        // before the gate and the transaction, so the folder scan holds up no sync or
+        // writer. A marker left when the merge does not happen is harmless: B's own name
+        // still has its run.
+        let (path, dropped, keep) = (s.project_path.to_owned(), h.id.clone(), run_id.to_owned());
+        let mark = move || session_merge::hand_over_folders(&path, &dropped, &keep);
+        if let Err(error) = tokio::task::spawn_blocking(mark).await {
+            tracing::warn!(event = "session_merge_hand_over_failed", dropped_run = %h.id, %error);
+        }
+    }
 
     // Checked again under the sync's gate: a process may have parked or started since.
     let gate = super::transcript_baseline::gate().await;
@@ -448,14 +459,6 @@ async fn step(s: &Scope<'_>, run_id: &str, apply: bool) -> Result<Step, String> 
         // Another pass moved it first, or it started running.
         let _ = tx.rollback().await;
         return Ok(Step::Done);
-    }
-    if let Some(h) = &holder {
-        // Before B's row goes: a storage cleanup in between must find its folders owned.
-        let (path, dropped, keep) = (s.project_path.to_owned(), h.id.clone(), run_id.to_owned());
-        let mark = move || session_merge::hand_over_folders(&path, &dropped, &keep);
-        if let Err(error) = tokio::task::spawn_blocking(mark).await {
-            tracing::warn!(event = "session_merge_hand_over_failed", dropped_run = %h.id, %error);
-        }
     }
     tx.commit().await.map_err(|e| e.to_string())?;
     drop(gate);
