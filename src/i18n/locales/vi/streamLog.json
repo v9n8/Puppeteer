@@ -153,6 +153,29 @@
     "app_closed": "· app tắt lúc {time}",
     "appClosedHint": "Thời điểm phát hiện khi mở lại app: {time}"
   },
+  "failure": {
+    "stopped": "Đã dừng giữa chừng",
+    "interrupted": "Lượt này đã bị dừng trước khi xong",
+    "usage_limit": "Đã chạm giới hạn sử dụng",
+    "network": "Không kết nối được tới máy chủ AI",
+    "resume_point_missing": "Không tìm thấy tin nhắn để tiếp tục",
+    "process_crashed": "Tiến trình agent bị tắt đột ngột",
+    "process_exited": "Tiến trình agent đã thoát bất thường",
+    "context_window": "Hội thoại đã quá dài so với giới hạn của model",
+    "not_signed_in": "Chưa đăng nhập hoặc lần đăng nhập đã hết hạn",
+    "overloaded": "Máy chủ đang quá tải",
+    "unknown": "Lượt này bị lỗi",
+    "details": "Chi tiết kỹ thuật",
+    "copyDetails": "Sao chép chi tiết",
+    "hint": {
+      "retry": "Gửi tin nhắn tiếp để chạy lại.",
+      "network": "Kiểm tra mạng rồi gửi lại.",
+      "usage_limit": "Chờ tới giờ quota làm mới hoặc đổi tài khoản.",
+      "resume_point_missing": "Lịch sử đã đổi. Thử “Fork từ đây” ở một tin khác.",
+      "context_window": "Nén hội thoại (/compact) hoặc mở Session mới.",
+      "not_signed_in": "Đăng nhập lại tài khoản trong Cài đặt."
+    }
+  },
   "zen": {
     "on": "Chế độ Zen: ẩn tool call",
     "off": "Hiện tool call",

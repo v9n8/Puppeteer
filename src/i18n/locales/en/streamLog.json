@@ -153,6 +153,29 @@
     "app_closed": "· the app was closed at {time}",
     "appClosedHint": "Time the app noticed on reopening: {time}"
   },
+  "failure": {
+    "stopped": "Stopped mid-turn",
+    "interrupted": "This turn was stopped before it finished",
+    "usage_limit": "Usage limit reached",
+    "network": "Couldn't reach the AI server",
+    "resume_point_missing": "The message to continue from was not found",
+    "process_crashed": "The agent process was killed",
+    "process_exited": "The agent process exited unexpectedly",
+    "context_window": "The conversation no longer fits the model's context window",
+    "not_signed_in": "Not signed in, or the login expired",
+    "overloaded": "The servers are overloaded",
+    "unknown": "This turn failed",
+    "details": "Technical details",
+    "copyDetails": "Copy details",
+    "hint": {
+      "retry": "Send another message to try again.",
+      "network": "Check your connection, then send again.",
+      "usage_limit": "Wait for the reset or switch accounts.",
+      "resume_point_missing": "The history changed. Try “Fork from here” on another message.",
+      "context_window": "Compact the conversation (/compact) or start a new session.",
+      "not_signed_in": "Sign in again in Settings."
+    }
+  },
   "zen": {
     "on": "Zen mode: hide tool calls",
     "off": "Show tool calls",
