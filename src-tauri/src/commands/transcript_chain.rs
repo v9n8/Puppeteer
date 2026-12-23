@@ -38,8 +38,6 @@ pub(crate) async fn links(db: &SqlitePool, run_id: &str) -> Result<Vec<ChainLink
 /// Append `session_id` as the run's newest earlier session. Takes a connection so the
 /// caller can do it in the transaction that moves the run to the next file; a session
 /// already in the run's chain is refused (UNIQUE), so a racing second append fails.
-// Written by the `continued-in` detection, which lands after this module.
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) async fn append(
     conn: &mut SqliteConnection,
     run_id: &str,

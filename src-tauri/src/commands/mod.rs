@@ -79,6 +79,8 @@ pub mod side_task_env;
 pub mod flag_board;
 pub mod session_flags;
 pub mod session_flags_backup;
+pub(crate) mod session_continuation;
+pub(crate) mod session_merge;
 pub mod session_scope;
 pub mod session_search;
 pub mod session_titles;

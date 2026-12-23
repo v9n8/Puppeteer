@@ -721,6 +721,11 @@ pub(crate) async fn upsert_claude_session_in(
     changed: Option<&Path>,
     defer_when_busy: bool,
 ) -> Result<SyncOutcome, String> {
+    // The CLI continued the session in a new file: one card follows it (RT-58).
+    let follow = super::session_continuation::follow(db, project_id, project_name, project_path, cwd, session_id, dirs, changed);
+    if let Some(done) = follow.await? {
+        return Ok(done);
+    }
     let tracked: Option<String> =
         sqlx::query_scalar("SELECT transcript_path FROM runs WHERE project_id = ? AND session_id = ?")
             .bind(project_id)
