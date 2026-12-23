@@ -5,6 +5,7 @@
 // with `node --test`.
 import { effectiveEffort } from './composerChips'
 import type { EffortLevel } from './engineOptions'
+import { isHooksOffLog } from './hooksOffNotice'
 import { CONTINUED_ELSEWHERE } from './mirroredSession'
 import { entryOrTextQuote, type DraftQuote } from './quote'
 import { resumeStyleFor } from './slashCommand'
@@ -259,11 +260,12 @@ export function sideChatEntries(records: string[]): StreamEntry[] {
 
 // Rows of the side chat's log the panel leaves out: the init banner, the info
 // notes and session marks written again at every resume, and the context-lost
-// marks (the panel's fixed warning says that instead). Warnings, errors and
-// the account-switch stop mark stay.
+// marks (the panel's fixed warning says that instead), and the hooks-off
+// notice (the session bar's chip says that). Other warnings, errors and the
+// account-switch stop mark stay.
 function isSideChatInternal(e: StreamEntry): boolean {
   if (e.kind === 'system') return true
-  return e.kind === 'log' && (e.level === 'info' || isContextLostMark(e))
+  return e.kind === 'log' && (e.level === 'info' || isContextLostMark(e) || isHooksOffLog(e))
 }
 
 /** The entries the panel shows: its turns, without the internal rows. */

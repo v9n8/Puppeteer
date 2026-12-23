@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The session info bar under the composer (V3-16), in the session column: plan
-// usage on the left; on the right the context, then Connections and Links. A
+// usage on the left; on the right Hooks off (when so), the context, then Connections and Links. A
 // session not yet started (nothing sent) shows only the usage block.
 // RunView shows it with the composer. State lives in useRunSession.
 import { computed } from 'vue'
@@ -9,6 +9,7 @@ import UsageRings from '@/components/UsageRings.vue'
 import { currentUsageKey } from '@/lib/usageRing'
 import SessionConnectionsMenu from './SessionConnectionsMenu.vue'
 import SessionContextChip from './SessionContextChip.vue'
+import SessionHooksOffChip from './SessionHooksOffChip.vue'
 import SessionLinksMenu from './SessionLinksMenu.vue'
 import { useRunSession } from './useRunSession'
 
@@ -50,6 +51,7 @@ const hasMenus = computed(
       <UsageRings v-if="features.isOn('usage.context_meter')" :current-key="usageCurrentKey" :default-keys="usageDefaultKeys" />
     </div>
 
+    <SessionHooksOffChip />
     <SessionContextChip v-if="started || codexReading" />
     <template v-if="started">
       <span v-if="(contextTokens > 0 || codexReading) && hasMenus" class="h-3 w-px shrink-0 bg-border" />

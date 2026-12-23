@@ -299,6 +299,19 @@ test('the panel hides the Codex marks and the info notes; a Codex warning stays'
   assert.equal(sideChatVisibleEntries([{ kind: 'log', level: 'error', text: 'x' }]).length, 1)
 })
 
+test('the panel never shows the hooks-off notice (the session bar has a chip); other warnings stay', async () => {
+  const { HOOKS_OFF_TEXT } = await import('../../../sidecar/run-settings.mjs')
+  const records = [
+    `[log:warn] ${HOOKS_OFF_TEXT}`,
+    JSON.stringify({ type: 'user', message: { role: 'user', content: 'Why?' } }),
+    '[log:warn] [codex] codex-cli 0.1.0 is older than 0.50.0',
+    `[log:warn] ${HOOKS_OFF_TEXT}`,
+  ]
+  const shown = sideChatVisibleEntries(sideChatEntries(records))
+  assert.deepEqual(shown.filter((e) => e.kind === 'log').map((e) => e.text), ['[codex] codex-cli 0.1.0 is older than 0.50.0'])
+  assert.deepEqual(shown.filter((e) => e.kind === 'user').map((e) => e.text), ['Why?'])
+})
+
 test('the context line names the main session, or "this session" when untitled', () => {
   assert.deepEqual(sideChatContextLine('  Fix sync '), { key: 'run.sideChat.contextFrom', params: { title: 'Fix sync' } })
   for (const t of [null, undefined, '', '  ']) assert.deepEqual(sideChatContextLine(t), { key: 'run.sideChat.contextFromUntitled' })

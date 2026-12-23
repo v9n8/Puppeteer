@@ -31,6 +31,7 @@ export const NO_ATTRIBUTION_SETTINGS = {
   includeCoAuthoredBy: false, // the key older CLIs read
 }
 export const MIN_INITIALIZE_CLI = [2, 1, 327]
+// The app knows this notice by its opening words (src/lib/hooksOffNotice.ts): keep them, or change both.
 export const HOOKS_OFF_TEXT = "Your Claude Code hooks are off in this Puppeteer session: hooks from settings, plugins, skills or agents are not run, as they could call an MCP tool past Puppeteer's guard."
 
 function readSettings(file) {

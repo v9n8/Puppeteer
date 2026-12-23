@@ -394,6 +394,10 @@
     }
   },
   "infoBar": {
+    "hooksOff": {
+      "label": "Hook tắt",
+      "title": "Hook của bạn (Cài đặt, plugin, skill, agent) không chạy trong session Puppeteer vì có thể gọi MCP tool vượt qua guard của Puppeteer. Hook riêng của Puppeteer vẫn chạy."
+    },
     "context": {
       "title": "Context {used} / {limit} ({pct}%) — bấm để nén",
       "titleStale": "Context khoảng {used} / {limit} — đang đo lại sau /compact",

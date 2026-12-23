@@ -14,6 +14,7 @@ import {
 } from 'lucide-vue-next'
 import StreamLog from '@/components/StreamLog.vue'
 import PromptSuggestionChip from '@/components/sessions/PromptSuggestionChip.vue'
+import { hooksOffRepeats } from '@/lib/hooksOffNotice'
 import { shownSuggestion } from '@/lib/promptSuggestion'
 import type { StreamEntry } from '@/lib/streamEvents'
 import type { CodexReading } from '@/lib/codexContext'
@@ -123,6 +124,8 @@ const isActive = computed(() => props.status === 'connected')
 
 // The SDK's suggested next prompt under the last turn, as on the desktop (FX-20).
 const suggestion = computed(() => shownSuggestion(props.entries))
+// The hooks-off notice once per log, as on the desktop (repeats hidden by index).
+const hooksOffHidden = computed(() => hooksOffRepeats(props.entries))
 const composerEl = ref<InstanceType<typeof SessionComposer> | null>(null)
 
 const statusLabel = computed(() => {
@@ -323,7 +326,7 @@ onUnmounted(() => {
         @pointerdown="onStreamPointerDown"
       >
         <div ref="contentEl">
-          <StreamLog :entries="entries" :running="running" :render-text="renderText" />
+          <StreamLog :entries="entries" :zen-hidden="hooksOffHidden" :running="running" :render-text="renderText" />
           <PromptSuggestionChip
             v-if="suggestion && runId"
             :run-id="runId"

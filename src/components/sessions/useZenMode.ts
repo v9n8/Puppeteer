@@ -1,4 +1,5 @@
-// Zen mode wiring for RunLogPane: which entries each log hides (lib/zenEntries),
+// Zen mode wiring for RunLogPane: which entries each log hides (lib/zenEntries,
+// plus the repeats of the hooks-off notice, lib/hooksOffNotice),
 // the ⌘F notice for matches in hidden steps, the reading position kept across
 // a flip, and the shortcut (lib/keymap ZEN_ACTION).
 //
@@ -8,6 +9,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, watch } from 'vue'
 import { IS_MAC, effectiveKeymap } from '@/lib/appMenu'
 import { isImeKey } from '@/lib/imeKey'
+import { withHooksOffRepeats } from '@/lib/hooksOffNotice'
 import { ZEN_ACTION, matchesAccelerator } from '@/lib/keymap'
 import type { StreamEntry } from '@/lib/streamEvents'
 import { pickZenAnchor, sameIndexSet, zenFindReveal, zenHiddenSet, zenVisible, type ZenAnchorItem } from '@/lib/zenEntries'
@@ -38,8 +40,9 @@ export function useZenMode() {
   const live = zenFor(() => liveEntries.value, () => currentStatus.value === 'running')
   const pane = () => (isViewingHistory.value ? history : live)
 
-  const historyZenHidden = history.shown
-  const liveZenHidden = live.shown
+  // Repeats of the hooks-off notice hide whatever the Zen state, and ⌘F never reveals them.
+  const historyZenHidden = computed(() => withHooksOffRepeats(history.shown.value, historyEntries.value))
+  const liveZenHidden = computed(() => withHooksOffRepeats(live.shown.value, liveEntries.value))
   /** Hidden steps of the pane on screen that hold the ⌘F query (they are shown meanwhile). */
   const zenFindCount = computed(() => (uiLayout.zen ? pane().reveal.value.size : 0))
 

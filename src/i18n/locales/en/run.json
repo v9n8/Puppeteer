@@ -394,6 +394,10 @@
     }
   },
   "infoBar": {
+    "hooksOff": {
+      "label": "Hooks off",
+      "title": "Your hooks (settings, plugins, skills, agents) don't run in Puppeteer sessions: they could call an MCP tool past Puppeteer's guard. Puppeteer's own hooks still run."
+    },
     "context": {
       "title": "Context {used} / {limit} ({pct}%) — click to compact",
       "titleStale": "Context about {used} / {limit} — re-measuring after /compact",
