@@ -93,10 +93,6 @@ pub struct RunRecord {
     pub archived_at: Option<String>,
     /// `runs.unread_at` (UX-106): when the turn ended unread; None = read.
     pub unread_at: Option<String>,
-    /// `runs.snoozed_until` (TU-11): when a snoozed session comes back (RFC 3339
-    /// UTC); None = not snoozed. Only `list_runs` fills it.
-    #[serde(default)]
-    pub snoozed_until: Option<String>,
     /// `runs.mirrored` (UX-174): synced in from outside the app.
     pub mirrored: bool,
     /// `runs.compare_group_id` (TU-04): the compare group this session was
@@ -348,7 +344,6 @@ pub async fn fetch_issue(
         forked_from_run_id: None,
         end_reason: None,
         flag_id: None, worktree_path: None, archived_at: None, unread_at: None, mirrored: false, compare_group_id: None,
-        snoozed_until: None,
     })
 }
 
@@ -705,7 +700,6 @@ pub async fn fetch_pr(
         forked_from_run_id: None,
         end_reason: None,
         flag_id: None, worktree_path: None, archived_at: None, unread_at: None, mirrored: false, compare_group_id: None,
-        snoozed_until: None,
     })
 }
 
@@ -859,7 +853,6 @@ pub async fn refetch_run(db: State<'_, Db>, run_id: String) -> Result<RunRecord,
         forked_from_run_id: None,
         end_reason: None,
         flag_id: None, worktree_path: None, archived_at: row.get("archived_at"), unread_at: None, mirrored: false, compare_group_id: None,
-        snoozed_until: None,
     })
 }
 
@@ -890,7 +883,6 @@ pub(crate) async fn list_runs_inner(db: &Db, project_id: &str) -> Result<Vec<Run
     // would hide a project's oldest sessions without a word.
     let rows = sqlx::query(
         "SELECT id, project_id, repo_id, type, ref_number, status, engine, model, input_path, output_path, session_id, claude_account_id, codex_account_id, started_at, finished_at, created_at, title, pinned, protected, role, conductor_run_id, style, effort, forked_from_run_id, end_reason, flag_id, worktree_path, archived_at, unread_at, mirrored, compare_group_id,
-                snoozed_until,
                 COALESCE(last_activity_at, finished_at, started_at, created_at) AS last_activity_at
          FROM runs WHERE project_id = ? AND deleted_at IS NULL AND side_of_run_id IS NULL
          ORDER BY pinned DESC, COALESCE(last_activity_at, finished_at, started_at, created_at) DESC"
@@ -931,7 +923,6 @@ pub(crate) async fn list_runs_inner(db: &Db, project_id: &str) -> Result<Vec<Run
         worktree_path: row.get("worktree_path"),
         archived_at: row.get("archived_at"),
         unread_at: row.get("unread_at"),
-        snoozed_until: row.get("snoozed_until"),
         mirrored: row.get::<i64, _>("mirrored") != 0,
         compare_group_id: row.get("compare_group_id"),
     }).collect())

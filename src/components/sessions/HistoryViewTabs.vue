@@ -1,11 +1,11 @@
 <script setup lang="ts">
-// History, Archive and Snoozed (TU-11) as tabs at the top of the History column (UX-170). A tab
+// History and Archive as two tabs at the top of the History column (UX-170). A tab
 // shows only while the project has sessions on its side; its number is what it
 // lists under the search and the shared flag filter. State lives in
 // useRunArchiveFilter (per project).
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { AlarmClock, Archive, History } from 'lucide-vue-next'
+import { Archive, History } from 'lucide-vue-next'
 import { useRunSession } from './useRunSession'
 
 const { t } = useI18n()
@@ -14,7 +14,6 @@ const { archiveView, archiveSides, archiveTabCounts } = useRunSession()
 const tabs = computed(() => ([
   { view: 'live', icon: History, label: t('run.archive.tabHistory', { n: archiveTabCounts.value.live }) },
   { view: 'archived', icon: Archive, label: t('run.archive.tabArchived', { n: archiveTabCounts.value.archived }) },
-  { view: 'snoozed', icon: AlarmClock, label: t('snooze.tab', { n: archiveTabCounts.value.snoozed }) },
 ] as const).filter((tab) => archiveSides.value[tab.view] > 0))
 </script>
 

@@ -7,13 +7,12 @@
 //   section 'actions'  Pop out (Board only) · Copy path · Reveal in Finder · Commit… (git) · Open on GitHub · Refetch |
 //                      Copy session ID · Re-sync (a session with a transcript, not running) |
 //                      Flag ▸ · Fork · Rename · Pin · Protect · Archive · Mark as read / unread
-//                      (when the menu offers it) · Snooze ▸ (not while running, not a worker)
+//                      (when the menu offers it)
 // Copy path / Reveal point at the session's own file (its log, RT-17).
 //   section 'delete'   | Delete (hidden while the run is running)
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  AlarmClock,
   AppWindow,
   Archive,
   ArchiveRestore,
@@ -36,11 +35,8 @@ import {
 } from 'lucide-vue-next'
 import { DropdownItem, DropdownSeparator, DropdownSubmenu, InfoTip } from '@/components/ui'
 import FlagMenuItems from '@/components/sessions/FlagMenuItems.vue'
-import SnoozeMenuItems from '@/components/sessions/SnoozeMenuItems.vue'
 import type { RunRecord } from '@/stores/runs'
 import { useSessionFlagsStore } from '@/stores/sessionFlags'
-import { useSnoozedRunsStore } from '@/stores/snoozedRuns'
-import { snoozeDueLabel } from '@/lib/snooze'
 import { flagById, flagLabel } from '@/lib/sessionFlags'
 import { canForkRun } from '@/lib/runFork'
 import { platformOf, revealLabelKey } from '@/lib/sessionPaths'
@@ -88,13 +84,6 @@ const flagsStore = useSessionFlagsStore()
 const currentFlagName = computed(() => {
   const flag = flagById(flagsStore.flagsOf(props.run.project_id), props.run.flag_id)
   return flag ? flagLabel(flag) : ''
-})
-const snoozedRuns = useSnoozedRunsStore()
-// A running turn would end the snooze when it ends; a worker reports through its conductor.
-const canSnooze = computed(() => props.run.status !== 'running' && !props.run.conductor_run_id && !props.run.archived_at)
-const snoozeHint = computed(() => {
-  const until = snoozedRuns.until(props.run.id)
-  return until ? snoozeDueLabel(until) : ''
 })
 </script>
 
@@ -191,15 +180,6 @@ const snoozeHint = computed(() => {
       <component :is="unread ? MailOpen : Mail" class="h-3.5 w-3.5 shrink-0" />
       {{ unread ? t('run.unread.markRead') : t('run.unread.markUnread') }}
     </DropdownItem>
-    <!-- Snooze ▸ (TU-11): out of History until a chosen time, then back unread. -->
-    <DropdownSubmenu v-if="canSnooze">
-      <template #label>
-        <AlarmClock class="h-3.5 w-3.5 shrink-0" />
-        {{ t('snooze.menu.snooze') }}
-      </template>
-      <template #hint>{{ snoozeHint }}</template>
-      <SnoozeMenuItems :run-id="run.id" />
-    </DropdownSubmenu>
   </template>
 
   <template v-else-if="run.status !== 'running'">

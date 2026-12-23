@@ -68,10 +68,8 @@ pub(crate) async fn stamp_finished(db: &Db, run_id: &str) -> Option<UnreadPayloa
 }
 
 /// The turn of `run_id` ended: stamp it unread and tell the windows. A window
-/// showing it to the user clears it again at once. A snoozed session is back
-/// first (TU-11): a snoozed run is never unread.
+/// showing it to the user clears it again at once.
 pub(crate) async fn mark_finished_unread(app: &AppHandle, db: &Db, run_id: &str) {
-    super::snooze::unsnooze_on_activity(db, run_id).await;
     if let Some(payload) = stamp_finished(db, run_id).await {
         emit(app, payload);
     }
@@ -99,22 +97,6 @@ pub(crate) async fn set_unread(db: &Db, run_id: &str, unread: bool) -> Result<Op
     }
     .map_err(|e| e.to_string())?;
     Ok(changed.map(|(unread_at, project_id)| UnreadPayload { run_id: run_id.to_string(), project_id, unread, unread_at, held: unread }))
-}
-
-/// A snooze came due (TU-11): the run is unread again like a finished turn, not
-/// held like a mark by hand. Returns the payload to announce, None when it was
-/// already unread.
-pub(crate) async fn due_unread(db: &Db, run_id: &str) -> Result<Option<UnreadPayload>, String> {
-    Ok(set_unread(db, run_id, true).await?.map(|payload| UnreadPayload { held: false, ..payload }))
-}
-
-/// [`due_unread`], told to the windows.
-pub(crate) async fn mark_due_unread(app: &AppHandle, db: &Db, run_id: &str) {
-    match due_unread(db, run_id).await {
-        Ok(Some(payload)) => emit(app, payload),
-        Ok(None) => {}
-        Err(e) => tracing::warn!(event = "run_unread_due_failed", run_id = %run_id, error = %e),
-    }
 }
 
 /// The app, so a path holding only the database (the phone's) can tell the
@@ -145,14 +127,13 @@ pub(crate) async fn mark_read(db: &Db, run_id: &str) -> bool {
 
 /// Every unread run the user can open: not a worker, not in the Trash (itself
 /// or through its project), not archived (put away: its mark stays, and comes
-/// back with it, FX-19), not snoozed (TU-11). Oldest unread first.
+/// back with it, FX-19). Oldest unread first.
 pub(crate) async fn list_unread(db: &Db) -> Result<Vec<UnreadRun>, String> {
     sqlx::query_as(
         "SELECT r.id AS run_id, r.project_id, r.unread_at, r.status FROM runs r \
          JOIN projects p ON p.id = r.project_id \
          WHERE r.unread_at IS NOT NULL AND r.conductor_run_id IS NULL AND r.archived_at IS NULL \
            AND r.deleted_at IS NULL AND p.deleted_at IS NULL AND r.side_of_run_id IS NULL \
-           AND r.snoozed_until IS NULL \
          ORDER BY r.unread_at, r.id",
     )
     .fetch_all(db)
@@ -177,7 +158,7 @@ pub(crate) async fn mark_project_read(db: &Db, project_id: &str) -> Result<Vec<U
         .collect())
 }
 
-pub(super) fn emit(app: &AppHandle, payload: UnreadPayload) {
+fn emit(app: &AppHandle, payload: UnreadPayload) {
     if let Err(e) = app.emit(UNREAD_EVENT, payload) {
         tracing::warn!(event = "run_unread_emit_failed", error = %e);
     }
@@ -185,10 +166,6 @@ pub(super) fn emit(app: &AppHandle, payload: UnreadPayload) {
 
 #[tauri::command]
 pub async fn set_run_unread(app: AppHandle, db: State<'_, Db>, run_id: String, unread: bool) -> Result<(), String> {
-    // Marked unread by hand: it must be in sight, so a snooze ends (TU-11).
-    if unread {
-        super::snooze::unsnooze_on_activity(db.inner(), &run_id).await;
-    }
     if let Some(payload) = set_unread(db.inner(), &run_id, unread).await? {
         emit(&app, payload);
     }

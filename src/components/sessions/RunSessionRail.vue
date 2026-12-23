@@ -14,9 +14,7 @@ import RunActionItems from '@/components/RunActionItems.vue'
 import HistoryFlagFilter from '@/components/sessions/HistoryFlagFilter.vue'
 import HistoryViewTabs from '@/components/sessions/HistoryViewTabs.vue'
 import HistoryUnseenDot from '@/components/sessions/HistoryUnseenDot.vue'
-import SnoozeDueMark from '@/components/sessions/SnoozeDueMark.vue'
 import { useUnseenRunIds } from '@/composables/useUnseenRuns'
-import { useSnoozedRunsStore } from '@/stores/snoozedRuns'
 import MultiSelectBar from '@/components/sessions/MultiSelectBar.vue'
 import FileTree from '@/components/FileTree.vue'
 import CompareStartDialog from '@/components/compare/CompareStartDialog.vue'
@@ -46,7 +44,6 @@ const {
 } = session
 const { syncingSessions, canSyncSessions, syncTitle, syncSessions } = useSessionSync(session)
 const unseenIds = useUnseenRunIds()
-const snoozedRuns = useSnoozedRunsStore()
 
 // Compare across models: shown while worktrees are on; the form says why a
 // project cannot branch. History rows of a group open its Compare screen.
@@ -223,7 +220,7 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
               ]"
               :title="runStatusTitle(run)"
             />
-            <div class="min-w-0 flex-1" :class="{ 'opacity-60': snoozedRuns.isSnoozed(run.id) }">
+            <div class="min-w-0 flex-1">
             <!-- Title line: badges · title · workers · markers · time -->
             <div class="flex items-center" :class="historyDensity === 'comfortable' ? 'gap-2' : 'gap-1.5'">
               <!-- Pin / protect badges grouped so they stay tightly aligned
@@ -319,8 +316,6 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
               </span>
               <!-- Finished while the user looked elsewhere (all densities). -->
               <HistoryUnseenDot v-if="unseenIds.has(run.id)" />
-              <!-- Snoozed (TU-11): when it comes back. -->
-              <SnoozeDueMark :run-id="run.id" />
               <!-- Relative age (compact/dense). The ⋯ trigger takes the row's
                    end on hover, so the time steps aside. -->
               <span

@@ -73,7 +73,6 @@ import { useBackgroundProcessesStore } from '@/stores/backgroundProcesses'
 import { useNotificationPauseStore } from '@/stores/notificationPause'
 import OrphanProcessesPrompt from '@/components/processes/OrphanProcessesPrompt.vue'
 import QuitProcessesDialog from '@/components/processes/QuitProcessesDialog.vue'
-import SnoozePickerDialog from '@/components/sessions/SnoozePickerDialog.vue'
 
 // Pop-out windows (flags read once in lib/windowMode) render a bare,
 // chrome-less host (no sidebar / nav / background work): AppPopoutHost.
@@ -584,9 +583,6 @@ onMounted(async () => {
 
     <!-- The commit dialog (TU-05), opened from a Session's Changed files tab or menu -->
     <ShipDialog />
-
-    <!-- "Snooze ▸ Pick date & time…" of any session menu in this window (TU-11) -->
-    <SnoozePickerDialog />
 
     <!-- App-wide confirm dialog host (see useConfirm) -->
     <ConfirmModal />

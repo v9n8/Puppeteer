@@ -13,7 +13,6 @@ import { runActivityAt } from '@/stores/runs'
 import { runStatusKey } from '@/lib/interruptedRuns'
 import { cardStatus, cardTitle, type CardStatus } from '@/lib/flagBoard'
 import type { BoardRun } from '@/stores/flagBoard'
-import SnoozeDueMark from '@/components/sessions/SnoozeDueMark.vue'
 
 const props = defineProps<{
   run: BoardRun
@@ -107,7 +106,6 @@ function onKeydown(ev: KeyboardEvent) {
       <span class="flex items-center gap-1" :title="t('board.card.updated', { age })">
         <Clock class="h-3 w-3" />{{ age }}
       </span>
-      <SnoozeDueMark :run-id="run.id" />
       <!-- Mouse-only shortcut inside the card's button (no nested control): keyboard and
            screen-reader users open the PR from the card menu's "Open on GitHub". The press
            is stopped so a click opens the PR, not the Session or a drag. -->

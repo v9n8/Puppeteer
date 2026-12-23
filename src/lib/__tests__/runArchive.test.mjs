@@ -21,8 +21,8 @@ test('the archived view lists only archived sessions, in the given order', () =>
 })
 
 test('the count of each side leaves workers out, like the History rows', () => {
-  assert.deepEqual(archiveSideCounts(runs), { live: 2, archived: 2, snoozed: 0 })
-  assert.deepEqual(archiveSideCounts([]), { live: 0, archived: 0, snoozed: 0 })
+  assert.deepEqual(archiveSideCounts(runs), { live: 2, archived: 2 })
+  assert.deepEqual(archiveSideCounts([]), { live: 0, archived: 0 })
 })
 
 test('a tab that lost its last session gives way to the other one, if it has some', () => {
@@ -45,27 +45,4 @@ test('applyArchived stamps or clears only the named records', () => {
   assert.deepEqual(list.map((r) => r.archived_at ?? null), ['t2', '2026-11-27T10:00:00Z', null, 't1', 't2'])
   applyArchived(list.values(), ['a', 'b'], null)
   assert.deepEqual(filterByArchive(list, 'archived').map((r) => r.id), ['cond', 'w'])
-})
-
-// TU-11: a snoozed session leaves History for the Snoozed tab until it comes back.
-const snoozedIds = new Set(['c', 'b'])
-const isSnoozed = (r) => snoozedIds.has(r.id)
-
-test('History leaves snoozed sessions out; the Snoozed tab lists only those not archived', () => {
-  assert.deepEqual(filterByArchive(runs, 'live', isSnoozed).map((r) => r.id), ['a'])
-  assert.deepEqual(filterByArchive(runs, 'snoozed', isSnoozed).map((r) => r.id), ['c'])
-  assert.deepEqual(filterByArchive(runs, 'archived', isSnoozed).map((r) => r.id), ['b', 'cond', 'w'])
-  assert.deepEqual(archiveSideCounts(runs, isSnoozed), { live: 1, archived: 2, snoozed: 1 })
-})
-
-test('without a snooze rule nothing counts as snoozed', () => {
-  assert.deepEqual(filterByArchive(runs, 'snoozed').map((r) => r.id), [])
-  assert.deepEqual(filterByArchive(runs, 'live').map((r) => r.id), ['a', 'c'])
-})
-
-test('an empty tab gives way to History first, then to any tab with sessions', () => {
-  assert.equal(fallbackArchiveView('snoozed', { live: 2, archived: 1, snoozed: 0 }), 'live')
-  assert.equal(fallbackArchiveView('live', { live: 0, archived: 0, snoozed: 1 }), 'snoozed')
-  assert.equal(fallbackArchiveView('archived', { live: 0, archived: 0, snoozed: 2 }), 'snoozed')
-  assert.equal(fallbackArchiveView('snoozed', { live: 0, archived: 0, snoozed: 0 }), 'snoozed')
 })

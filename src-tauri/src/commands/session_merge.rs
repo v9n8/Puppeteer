@@ -8,7 +8,7 @@
 //!
 //! - Run columns: the kept run's value stands; card B's fills what it lacks (a
 //!   user-set title over an app-set one, a flag, a PR) and pins / keep marks are
-//!   OR-ed. Its visibility (archived, snoozed) stays the kept run's own.
+//!   OR-ed. Whether it is archived stays the kept run's own.
 //! - Rows keyed by run id move (`UPDATE OR IGNORE`: on a clash the kept run's row
 //!   wins and B's goes with B). B's usage rows are deleted: the kept run's re-tally
 //!   counts the whole chain once.

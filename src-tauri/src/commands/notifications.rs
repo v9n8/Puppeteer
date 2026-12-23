@@ -314,27 +314,12 @@ pub async fn show_run_finished_notification(
     Ok(())
 }
 
-/// A session back from a snooze (TU-11): shown by the due check in
-/// `runs::snooze`, which has no webview, so the text comes translated from Rust.
-/// A click opens the session like a finished-run banner; the pause drops it.
-pub(crate) fn show_snooze_notification(
-    app: AppHandle,
-    title: String,
-    body: String,
-    open_label: String,
-    project_id: String,
-    run_id: String,
-) {
-    show_run_notification(app, title, body, RunNotice::SnoozeDue, Some(open_label), None, project_id, run_id);
-}
-
-/// The run banners: a permission / question waits for the user, a finished
-/// (failed, stopped, may be stuck) run or a session back from a snooze does not.
+/// The two run banners: a permission / question waits for the user, a finished
+/// (failed, stopped, may be stuck) run does not.
 #[derive(Clone, Copy, Debug)]
 enum RunNotice {
     Permission,
     Finished,
-    SnoozeDue,
 }
 
 /// A run banner's name in the failure log, and whether a pause drops it: only the
@@ -343,7 +328,6 @@ fn run_notice_label_policy(notice: RunNotice) -> (&'static str, PausePolicy) {
     match notice {
         RunNotice::Permission => ("permission notification", PausePolicy::NeverPaused),
         RunNotice::Finished => ("run finished notification", PausePolicy::Pausable),
-        RunNotice::SnoozeDue => ("snooze notification", PausePolicy::Pausable),
     }
 }
 
@@ -427,15 +411,6 @@ mod tests {
     fn permission_notices_are_never_paused() {
         assert_eq!(run_notice_label_policy(RunNotice::Permission).1, PausePolicy::NeverPaused);
         assert_eq!(run_notice_label_policy(RunNotice::Finished).1, PausePolicy::Pausable);
-    }
-
-    /// TU-11: a session back from a snooze is a banner the pause drops; the run
-    /// still turns unread (the due check does that before the banner).
-    #[test]
-    fn a_snooze_banner_is_dropped_by_the_pause() {
-        assert_eq!(run_notice_label_policy(RunNotice::SnoozeDue).1, PausePolicy::Pausable);
-        assert!(super::pause::suppressed_at(PausePolicy::Pausable, 2_000, 1_000));
-        assert!(!super::pause::suppressed_at(PausePolicy::Pausable, 1_000, 2_000));
     }
 
     #[test]

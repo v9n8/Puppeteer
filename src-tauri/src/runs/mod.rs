@@ -85,7 +85,6 @@ pub mod slash_title;
 #[cfg(test)]
 pub(crate) mod stand_in;
 pub mod slow_ops;
-pub mod snooze;
 pub mod ssh_access;
 pub mod stale_running;
 pub mod standing_prompt;
