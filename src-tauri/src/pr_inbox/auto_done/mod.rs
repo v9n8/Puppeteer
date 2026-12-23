@@ -4,9 +4,8 @@
 //! The user's own flag choice is never overridden (`decide`), and the round
 //! tells every window what it changed ([`AUTO_DONE_EVENT`]) so one can offer Undo.
 //!
-//! A session's PR is the one created from the app's commit dialog
-//! ([`link_created_pr`]), else the one GitHub lists for the branch its last
-//! turn ended on (`branch`). GitHub only; GitLab is not supported yet.
+//! A session's PR is the one GitHub lists for the branch its last turn ended
+//! on (`branch`). GitHub only; GitLab is not supported yet.
 //!
 //! Not exposed to the phone controller: no remote path writes [`AUTO_DONE_KEY`].
 
@@ -222,24 +221,5 @@ pub(crate) async fn after_round(app: &AppHandle, db: &Db, state: &AutoDoneState)
         }
         Ok(_) => {}
         Err(error) => tracing::warn!(event = "auto_done_failed", %error),
-    }
-}
-
-/// The PR the commit dialog just created for session `run_id`: its exact link,
-/// stored whatever the setting (the Board shows it). Never fails the command.
-pub(crate) async fn link_created_pr(db: &Db, run_id: &str, repo: &str, number: u64, url: &str, branch: &str) {
-    let Ok(number) = i64::try_from(number) else { return };
-    let stored = sqlx::query(
-        "UPDATE runs SET pr_repo = ?, pr_number = ?, pr_url = ?, git_branch = ? WHERE id = ? AND type = 'session'",
-    )
-    .bind(repo)
-    .bind(number)
-    .bind(url)
-    .bind(branch)
-    .bind(run_id)
-    .execute(db)
-    .await;
-    if let Err(error) = stored {
-        tracing::warn!(event = "auto_done_link_created_failed", run_id = %run_id, %error);
     }
 }

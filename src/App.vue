@@ -22,7 +22,6 @@ import CommandPalette from '@/components/CommandPalette.vue'
 import { useProjectSwitcher } from '@/composables/useProjectSwitcher'
 import { ConfirmModal, PromptModal, ToastHost } from '@/components/ui'
 import ImageCompareHost from '@/components/ImageCompareHost.vue'
-import ShipDialog from '@/components/git/ShipDialog.vue'
 import SelectionToolbar from '@/components/SelectionToolbar.vue'
 import AppPopoutHost from '@/components/app/AppPopoutHost.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
@@ -580,9 +579,6 @@ onMounted(async () => {
 
     <!-- Answers the backend's quit prompt when background processes are running -->
     <QuitProcessesDialog />
-
-    <!-- The commit dialog (TU-05), opened from a Session's Changed files tab or menu -->
-    <ShipDialog />
 
     <!-- App-wide confirm dialog host (see useConfirm) -->
     <ConfirmModal />

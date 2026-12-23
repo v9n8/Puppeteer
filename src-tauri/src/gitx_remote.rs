@@ -1,12 +1,11 @@
-//! Pure: a git remote URL read into what the commit dialog needs — the host
-//! the account must match, how git reaches it (HTTPS through the app's proxy,
-//! SSH with the user's agent), whether a PR can be created there, and a URL
-//! safe to show (no credentials).
+//! Pure reading of a git remote URL — host, how git reaches it (HTTPS or SSH),
+//! owner / repo, GitHub or GitLab — and a repository's remotes. Read by
+//! Auto-set Done (`pr_inbox::auto_done::branch`) to match a session's folder
+//! to a tracked GitHub repo.
 
-use serde::Serialize;
+use std::path::Path;
 
-#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Transport {
     Https,
     Ssh,
@@ -14,23 +13,11 @@ pub enum Transport {
     Other,
 }
 
-#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Provider {
     Github,
     Gitlab,
     Other,
-}
-
-impl Provider {
-    /// The token tool name of `runs::broker::token` (`github` / `gitlab`).
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Provider::Github => "github",
-            Provider::Gitlab => "gitlab",
-            Provider::Other => "other",
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -135,34 +122,70 @@ pub fn provider(host: &str, gitlab_hosts: &[String]) -> Provider {
     Provider::Other
 }
 
-/// The bare host of an account's stored host (`https://gitlab.corp.io:8443/`
-/// → `gitlab.corp.io`).
-pub fn bare_host(stored: &str) -> String {
-    let s = stored.trim();
-    let rest = s.split_once("://").map_or(s, |(_, r)| r);
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    let authority = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
-    let host = match authority.rsplit_once(':') {
-        Some((h, port)) if port.chars().all(|c| c.is_ascii_digit()) => h,
-        _ => authority,
-    };
-    host.to_ascii_lowercase()
+/// The repo's remote names, as `git remote` lists them.
+pub fn remote_names(top: &Path) -> Result<Vec<String>, String> {
+    Ok(super::run(top, None, ["remote"])?.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect())
 }
 
-/// The URL to show: an `https://` / `ssh://` URL without its user and
-/// password; anything else as is (an scp-like URL has no password).
-pub fn display_url(url: &str) -> String {
-    let url = url.trim();
-    if !url.contains("://") {
-        return url.to_string();
+/// The one push URL of `name` (git's rewrites applied). Several push URLs
+/// would push to all of them: refused.
+pub fn push_url(top: &Path, name: &str) -> Result<String, String> {
+    if name.is_empty() || name.starts_with('-') {
+        return Err(format!("Not a remote: {name}"));
     }
-    match reqwest::Url::parse(url) {
-        Ok(mut u) => {
-            let _ = u.set_password(None);
-            let _ = u.set_username("");
-            u.to_string()
+    let out = super::run(top, None, ["remote", "get-url", "--push", "--all", name])?;
+    let urls: Vec<&str> = out.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    match urls.as_slice() {
+        [one] => Ok(one.to_string()),
+        [] => Err(format!("Remote {name} has no URL.")),
+        _ => Err(format!("Remote {name} pushes to several URLs.")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn remote(host: &str, authority: &str, transport: Transport, owner: &str, repo: &str, user: Option<&str>, has_password: bool) -> Remote {
+        Remote {
+            host: host.into(),
+            authority: authority.into(),
+            transport,
+            owner: owner.into(),
+            repo: repo.into(),
+            user: user.map(str::to_string),
+            has_password,
         }
-        // Unreadable: show nothing that could hold a credential.
-        Err(_) => url.split_once("://").map(|(s, _)| format!("{s}://…")).unwrap_or_default(),
+    }
+
+    #[test]
+    fn github_and_gitlab_remotes_parse_in_every_form() {
+        use Transport::{Https, Ssh};
+        assert_eq!(parse_remote("https://github.com/o/r.git"), remote("github.com", "github.com", Https, "o", "r", None, false));
+        assert_eq!(parse_remote("https://github.com/o/r/"), remote("github.com", "github.com", Https, "o", "r", None, false));
+        assert_eq!(parse_remote("ssh://git@github.com/o/r.git"), remote("github.com", "github.com", Ssh, "o", "r", Some("git"), false));
+        assert_eq!(parse_remote("git@github.com:o/r.git"), remote("github.com", "github.com", Ssh, "o", "r", Some("git"), false));
+        assert_eq!(
+            parse_remote("https://GitLab.Corp.io:8443/group/sub/r.git"),
+            remote("gitlab.corp.io", "gitlab.corp.io:8443", Https, "group/sub", "r", None, false)
+        );
+        assert_eq!(parse_remote("git@gitlab.com:g/r.git"), remote("gitlab.com", "gitlab.com", Ssh, "g", "r", Some("git"), false));
+        assert!(parse_remote("https://u:p@github.com/o/r").has_password);
+        assert_eq!(parse_remote("https://me@github.com/o/r").user.as_deref(), Some("me"));
+        for other in ["http://github.com/o/r", "git://github.com/o/r", "/srv/repo.git", "C:\\repos\\r", "./r", "file:///srv/r", ""] {
+            assert_eq!(parse_remote(other).transport, Transport::Other, "{other}");
+        }
+    }
+
+    #[test]
+    fn only_the_real_hosts_are_github_or_gitlab() {
+        let gl = vec!["gitlab.corp.io".to_string()];
+        assert_eq!(provider("github.com", &gl), Provider::Github);
+        assert_eq!(provider("ssh.github.com", &gl), Provider::Github);
+        assert_eq!(provider("gitlab.com", &gl), Provider::Gitlab);
+        assert_eq!(provider("gitlab.corp.io", &gl), Provider::Gitlab);
+        for spoof in ["github.com.evil.io", "notgithub.com", "evilgithub.com", "gitlab.corp.io.evil.io", "bitbucket.org"] {
+            assert_eq!(provider(spoof, &gl), Provider::Other, "{spoof}");
+        }
     }
 }

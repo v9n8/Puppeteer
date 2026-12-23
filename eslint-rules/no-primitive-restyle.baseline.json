@@ -220,24 +220,6 @@
     ]
    }
   },
-  "src/components/git/ShipDialog.vue": {
-   "font-mono": {
-    "count": 4,
-    "lines": [
-     306,
-     330,
-     342,
-     346
-    ]
-   },
-   "text-xs": {
-    "count": 2,
-    "lines": [
-     306,
-     342
-    ]
-   }
-  },
   "src/components/library/LibraryConfigDetail.vue": {
    "font-mono": {
     "count": 1,

@@ -4,10 +4,10 @@
 //! while auto-Done is on: nothing else reads it, so no git runs otherwise.
 
 use crate::commands::git_diff;
-use crate::commands::git_ship::remote::{self, Provider, Transport};
 use crate::commands::github::PR_INBOX_FEATURE;
 use crate::db::Db;
 use crate::gitx;
+use crate::gitx::remote::{self, Provider, Transport};
 
 /// Record the branch of `run_id`'s folder without holding up the turn's end.
 pub(crate) fn note_turn_end(db: &Db, run_id: &str) {
@@ -45,9 +45,9 @@ async fn record_branch(db: &Db, run_id: &str) -> Result<(), String> {
     let dir = git_diff::git_dir(db, run_id).await?;
     let (branch, urls) = git_diff::blocking(move || {
         let top = gitx::repo_top(&dir)?.ok_or("not a git repository")?;
-        let urls: Vec<String> = crate::commands::git_ship::remote_names(&top)?
+        let urls: Vec<String> = remote::remote_names(&top)?
             .iter()
-            .filter_map(|name| crate::commands::git_ship::push_url(&top, name).ok())
+            .filter_map(|name| remote::push_url(&top, name).ok())
             .collect();
         Ok((gitx::current_branch(&top)?, urls))
     })

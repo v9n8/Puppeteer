@@ -20,7 +20,6 @@
     "handoff_summary": "Handoff summary",
     "mcp_setup": "Add MCP with AI",
     "session_title": "Session naming",
-    "commit_message": "Commit message",
     "probe": "Model probe",
     "mcp_test": "MCP test",
     "ssh_agent": "ssh-agent",

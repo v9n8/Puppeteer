@@ -62,19 +62,10 @@ where
     T: Send + 'static,
     F: FnOnce() -> Result<T, String> + Send + 'static,
 {
-    blocking_for(GIT_TIMEOUT, f).await
-}
-
-/// [`blocking`] with its own `timeout` (a commit with hooks, a push).
-pub(crate) async fn blocking_for<T, F>(timeout: Duration, f: F) -> Result<T, String>
-where
-    T: Send + 'static,
-    F: FnOnce() -> Result<T, String> + Send + 'static,
-{
-    let timed_out = || format!("git did not answer within {} s", timeout.as_secs());
-    let deadline = Instant::now() + timeout;
+    let timed_out = || format!("git did not answer within {} s", GIT_TIMEOUT.as_secs());
+    let deadline = Instant::now() + GIT_TIMEOUT;
     let job = tokio::task::spawn_blocking(move || gitx::with_deadline(deadline, f));
-    match tokio::time::timeout(timeout + BACKSTOP, job).await {
+    match tokio::time::timeout(GIT_TIMEOUT + BACKSTOP, job).await {
         Ok(Ok(Err(e))) if e == gitx::TIMED_OUT => Err(timed_out()),
         Ok(joined) => joined.map_err(|e| e.to_string())?,
         Err(_) => Err(timed_out()),

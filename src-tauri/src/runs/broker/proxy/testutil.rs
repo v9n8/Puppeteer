@@ -209,8 +209,6 @@ pub struct Harness {
     pub proxy: ProxyHandle,
     pub credential: String,
     pub guard: Option<BrokerRunGuard>,
-    /// The ship dialog's push credentials this proxy accepts.
-    pub app_pushes: super::app_push::AppPushes,
 }
 
 impl Harness {
@@ -236,9 +234,6 @@ pub async fn harness(db: crate::db::Db, approver: Arc<dyn Approver>, ca: &TestCa
         google_token: None,
     };
     let resolver = Arc::new(OneApprover { approver, runs: runs.clone() });
-    let app_pushes = super::app_push::AppPushes::default();
-    let proxy = start_proxy(ProxyConfig { db, resolver, runs: runs.clone(), upstream, conductor: None, app_pushes: app_pushes.clone() })
-        .await
-        .unwrap();
-    Harness { proxy, credential: minted.credential, guard: Some(guard), app_pushes }
+    let proxy = start_proxy(ProxyConfig { db, resolver, runs: runs.clone(), upstream, conductor: None }).await.unwrap();
+    Harness { proxy, credential: minted.credential, guard: Some(guard) }
 }

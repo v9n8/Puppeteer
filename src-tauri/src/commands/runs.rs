@@ -35,7 +35,7 @@ mod start;
 pub(crate) mod start_mark;
 mod start_payload;
 pub use start_payload::StartRunPayload;
-pub(crate) mod start_wiring;
+mod start_wiring;
 mod trash_ops;
 use super::{sessions, skill_proposals, transcript_lines};
 pub use account::{set_run_claude_account, set_run_claude_account_inner, set_run_codex_account};

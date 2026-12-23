@@ -55,8 +55,6 @@ pub enum ProcKind {
     McpSetup,
     /// One-shot naming engine of slash-command sessions (`runs::slash_title`).
     SessionTitle,
-    /// One-shot draft engine of the commit dialog (`runs::commit_message`).
-    CommitMessage,
     Probe,
     McpTest,
     SshAgent,

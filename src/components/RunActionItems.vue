@@ -4,7 +4,7 @@
 // the same rules. RunView owns the handlers (and their busy state); this only
 // renders and emits.
 //
-//   section 'actions'  Pop out (Board only) · Copy path · Reveal in Finder · Commit… (git) · Open on GitHub · Refetch |
+//   section 'actions'  Pop out (Board only) · Copy path · Reveal in Finder · Open on GitHub · Refetch |
 //                      Copy session ID · Re-sync (a session with a transcript, not running) |
 //                      Flag ▸ · Fork · Rename · Pin · Protect · Archive · Mark as read / unread
 //                      (when the menu offers it)
@@ -20,7 +20,6 @@ import {
   ExternalLink,
   FolderOpen,
   Flag,
-  GitCommitHorizontal,
   GitFork,
   Hash,
   Mail,
@@ -50,8 +49,6 @@ const props = defineProps<{
   canPopout?: boolean
   /** The run's issue / PR on GitHub, when any. */
   githubUrl: string | null
-  /** The Session's folder is a git repository: offer the commit dialog. */
-  canCommit?: boolean
   /** An action for this run is in flight (its item is disabled meanwhile). */
   busy: { refetching: boolean; pinning: boolean; protecting: boolean; deleting: boolean; forking: boolean; resyncing?: boolean; archiving?: boolean }
   /** The run's unread mark (UX-107); undefined leaves "Mark as read / unread" out. */
@@ -65,7 +62,6 @@ const emit = defineEmits<{
   copyLogPath: []
   revealLog: []
   openGithub: []
-  commit: []
   refetch: []
   copyId: []
   resync: []
@@ -104,10 +100,6 @@ const currentFlagName = computed(() => {
     <DropdownItem @click="emit('revealLog')">
       <FolderOpen class="h-3.5 w-3.5 shrink-0" />
       {{ t(revealKey) }}
-    </DropdownItem>
-    <DropdownItem v-if="canCommit" @click="emit('commit')">
-      <GitCommitHorizontal class="h-3.5 w-3.5 shrink-0" />
-      {{ t('gitShip.open') }}
     </DropdownItem>
     <DropdownItem v-if="githubUrl" @click="emit('openGithub')">
       <ExternalLink class="h-3.5 w-3.5 shrink-0" />

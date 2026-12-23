@@ -1,8 +1,8 @@
 //! Which GitHub account asks about a PR. A session's PR may be made with any of
-//! its project's enabled accounts (the commit dialog lets the user pick), and a
-//! private repo may be readable by only one of them, so each question is asked
-//! with the run's own account, then the project default, then the project's
-//! other enabled GitHub accounts, until one gets an answer.
+//! its project's enabled accounts, and a private repo may be readable by only
+//! one of them, so each question is asked with the run's own account, then the
+//! project default, then the project's other enabled GitHub accounts, until
+//! one gets an answer.
 
 use super::github::{self, Answer, Ask};
 use serde_json::Value;

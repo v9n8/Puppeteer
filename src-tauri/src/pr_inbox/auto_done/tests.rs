@@ -408,27 +408,3 @@ async fn an_old_unlinked_session_is_not_looked_up() {
     assert!(round(&db, &AutoDoneState::default(), &gh).await.is_empty());
     assert_eq!(gh.call_count(), 0);
 }
-
-#[tokio::test]
-async fn a_pr_created_in_the_app_links_its_session() {
-    let db = setup().await;
-    add_run(&db, "s", "p1", None).await;
-    add_review(&db, "rev", "p1", "shop", 1, None).await;
-    for id in ["s", "rev"] {
-        link_created_pr(&db, id, "octo/shop", 42, "https://github.com/octo/shop/pull/42", "feat/y").await;
-    }
-    let row = |id: &'static str| {
-        let db = db.clone();
-        async move {
-            sqlx::query_as::<_, (Option<String>, Option<i64>, Option<String>)>(
-                "SELECT pr_repo, pr_number, git_branch FROM runs WHERE id = ?",
-            )
-            .bind(id)
-            .fetch_one(&db)
-            .await
-            .unwrap()
-        }
-    };
-    assert_eq!(row("s").await, (Some("octo/shop".into()), Some(42), Some("feat/y".into())));
-    assert_eq!(row("rev").await, (None, None, None), "sessions only");
-}

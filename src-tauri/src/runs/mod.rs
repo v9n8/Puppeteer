@@ -40,7 +40,6 @@ pub mod fork_mirrored;
 pub mod generation;
 pub mod git_bash;
 pub mod handoff;
-pub mod commit_message;
 pub mod host_session_env;
 pub mod image_assets;
 pub mod interrupted;
