@@ -69,6 +69,7 @@ import { additionalDirectoriesFrom } from './run-dirs.mjs'
 import { onElicitation } from './elicitation.mjs'
 import { applyThinking } from './thinking-options.mjs'
 import { exitDrained } from './fatal-exit.mjs'
+import { errorText } from './error-text.mjs'
 import { applyRunSettings, applySettingsDelivery } from './run-settings.mjs'
 import { canonicalClaudeModel, claudeEffortLevels } from './effort-levels.mjs'
 import { liveMode, liveModel, noteSession, reconfigure, switchEcho } from './reconfigure.mjs'
@@ -718,7 +719,7 @@ function startQuery(firstText, opts = {}, firstImages) {
       send({ type: '_puppeteer_done' })
     } catch (err) {
       failed = true
-      send({ type: '_puppeteer_error', error: String(err && err.stack ? err.stack : err) })
+      send({ type: '_puppeteer_error', error: errorText(err) })
     } finally {
       stopUsagePolling()
       await flushUsageCaptures()

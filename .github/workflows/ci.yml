@@ -203,6 +203,7 @@ jobs:
           run sidecar test-guard-cli.mjs
           run sidecar test-reconfigure.mjs
           run sidecar test-fatal-exit.mjs
+          run sidecar test-error-text.mjs
           run sidecar test-compile-cache.mjs
           # Pure (no codex binary): how the sidecar picks the command that starts codex.
           run sidecar-codex test-codex-launch.mjs
