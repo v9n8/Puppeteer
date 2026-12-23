@@ -8,6 +8,7 @@ import type { ToolResultImage } from './toolResultImages'
 import { applyPartialEvent, countMainTextBlocks, partialSlot, priorTextBlocks } from './streamPartials'
 import { applyUserEvent, type IdeContextItem, type ImageAttachment } from './streamUserMessage'
 import { applyResultEvent } from './streamResult'
+import { dropEchoedErrors, echoesTurnResult } from './streamErrorDedupe'
 import { applyContextUsage, type ContextMeter } from './contextMeter'
 import { subagentFlags } from './subagentGroups'
 import { PROMPT_SUGGESTION_TYPE, applyPromptSuggestion } from './promptSuggestion'
@@ -134,6 +135,8 @@ export type StreamEntry = (
       duration_ms?: number
       num_turns?: number
       is_error: boolean
+      /** Codex: the failure's `codexErrorInfo` code, e.g. 'usageLimitExceeded' (lib/streamResult). */
+      error_code?: string
       /** The SDK's suggested next prompt, sent after this result (UX-104, lib/promptSuggestion). */
       suggestion?: string
     }
@@ -466,6 +469,7 @@ export function applyStreamEvent(
 
   if (type === 'result') {
     applyResultEvent(state, e)
+    dropEchoedErrors(state)
     return
   }
 
@@ -518,6 +522,13 @@ export function stderrEntry(text: string): StreamEntry {
   return { kind: 'log', level: WARN_MARK_RE.test(line) ? 'warn' : 'info', text, mark: true }
 }
 
+/** Push a stderr line's entry, unless it is an error repeating a failed result of this turn (lib/streamErrorDedupe). */
+export function pushStderrLine(entries: StreamEntry[], text: string): void {
+  const entry = stderrEntry(text)
+  if (entry.kind === 'error' && echoesTurnResult(entries, entry.text)) return
+  entries.push(entry)
+}
+
 interface LogWindowOptions {
   seedModel?: string | null
   contextSelection?: Parameters<typeof createCodexContext>[0]
@@ -559,7 +570,7 @@ export function parseStreamLogWindow(
       continue
     }
     if (line.startsWith('[stderr]')) {
-      state.entries.push(stderrEntry(line.slice('[stderr]'.length).trim()))
+      pushStderrLine(state.entries, line.slice('[stderr]'.length).trim())
       continue
     }
     try {

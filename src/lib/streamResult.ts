@@ -62,6 +62,7 @@ export function applyResultEvent(state: Pick<StreamState, 'entries' | 'toolIndex
     costEstimated = true
   }
 
+  const code = codexErrorCode(e.codex_error_info)
   state.entries.push({
     kind: 'result',
     text: isDuplicate ? '' : resultText || failedResultReasons(e),
@@ -73,8 +74,18 @@ export function applyResultEvent(state: Pick<StreamState, 'entries' | 'toolIndex
     duration_ms: typeof e.duration_ms === 'number' ? e.duration_ms : undefined,
     num_turns: typeof e.num_turns === 'number' ? e.num_turns : undefined,
     is_error: !!e.is_error,
+    ...(code ? { error_code: code } : {}),
   })
   moveLateSteers(state)
+}
+
+// Copied from sidecar-codex/model-fallback.mjs (the frontend does not import
+// sidecar code): `codexErrorInfo` is a bare code ("usageLimitExceeded") or a
+// one-key object ({ httpConnectionFailed: { httpStatusCode } }).
+function codexErrorCode(info: unknown): string | null {
+  if (typeof info === 'string') return info
+  if (info && typeof info === 'object') return Object.keys(info)[0] ?? null
+  return null
 }
 
 /**

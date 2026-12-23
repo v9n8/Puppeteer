@@ -25,7 +25,7 @@ import {
   extractTurnTotalTokens,
   isCompactBoundary,
   parseStreamLog,
-  stderrEntry,
+  pushStderrLine,
   type ImageAttachment,
   type StreamEntry,
   type StreamState,
@@ -600,7 +600,8 @@ export function createRunStore() {
         // not JSON — fall through to a plain line
       }
     }
-    run.entries.push(isStderr ? stderrEntry(line) : { kind: 'log', level: 'info', text: line })
+    if (isStderr) pushStderrLine(run.entries, line)
+    else run.entries.push({ kind: 'log', level: 'info', text: line })
   }
 
   /** Open a run (from the browse list or the seen set). Creates its view if the

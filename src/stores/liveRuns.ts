@@ -5,8 +5,8 @@ import { emit, listen, type UnlistenFn } from '@tauri-apps/api/event'
 import {
   applyContextUsage,
   nextLiveStatus,
+  pushStderrLine,
   settlePartials,
-  stderrEntry,
   type LiveStatus,
   type StreamEntry,
   type ImageAttachment,
@@ -458,7 +458,7 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
           pushOutputLine(s, line, is_stderr)
           if (s.hasStreamEvents) {
             if (level && level !== 'error') s.entries.push({ kind: 'log', level, text: line })
-            else if (is_stderr) s.entries.push(stderrEntry(line))
+            else if (is_stderr) pushStderrLine(s.entries, line)
           }
         },
       ),
