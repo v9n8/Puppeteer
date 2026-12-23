@@ -65,3 +65,17 @@ fn nothing_here_is_logged() {
         assert!(!src.contains(word), "{word}");
     }
 }
+
+/// A vault read prunes the marks while another connection holds the write lock: it waits
+/// for that writer instead of failing the whole reminder list.
+#[tokio::test]
+async fn pruning_the_marks_waits_for_a_concurrent_writer() {
+    let app = crate::db::test_support::AppDb::open().await;
+    let (a, b) = (mark_key("s1", "2026-12-10"), mark_key("s2", "2026-12-11"));
+    insert_mark(&app.db, &a).await.unwrap();
+    insert_mark(&app.db, &b).await.unwrap();
+    // One stale key, so the prune has a row to delete.
+    app.under_concurrent_writer(prune(&app.db, &HashSet::from([b.clone()]))).await.unwrap();
+    assert_eq!(marked_keys(&app.db).await.unwrap(), HashSet::from([b]));
+    app.close().await;
+}

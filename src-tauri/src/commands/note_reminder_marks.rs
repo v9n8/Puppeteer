@@ -42,7 +42,8 @@ pub(crate) async fn insert_mark(db: &Db, key: &str) -> Result<(), String> {
 /// Drop every mark not in `keep` (the keys of the open secret deadlines): a
 /// done, deleted or re-dated note no longer needs its mark, so the table stays small.
 pub(crate) async fn prune(db: &Db, keep: &HashSet<String>) -> Result<(), String> {
-    let mut tx = db.begin().await.map_err(|e| e.to_string())?;
+    // IMMEDIATE: it reads before it writes, and a deferred BEGIN fails at once when another writer holds the lock.
+    let mut tx = db.begin_with("BEGIN IMMEDIATE").await.map_err(|e| e.to_string())?;
     let keys: Vec<String> = sqlx::query_scalar("SELECT mark_key FROM secret_note_reminder_marks")
         .fetch_all(&mut *tx)
         .await

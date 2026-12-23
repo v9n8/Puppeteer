@@ -100,7 +100,8 @@ pub async fn reworked(db: &Db, worker_run_id: &str) {
 /// round keeps the work's labels and who decided its tier (like
 /// `escalate::record_retry`); the model and effort are the run's own now.
 async fn open_round(db: &Db, worker_run_id: &str) -> Result<(), sqlx::Error> {
-    let mut tx = db.begin().await?;
+    // IMMEDIATE: it reads before it writes, and a deferred BEGIN fails at once when another writer holds the lock.
+    let mut tx = db.begin_with("BEGIN IMMEDIATE").await?;
     let marked: Option<String> = sqlx::query_scalar(
         "SELECT id FROM routing_decisions WHERE kind = 'worker' AND worker_run_id = ? AND status IS NOT NULL \
          ORDER BY rowid DESC LIMIT 1",
@@ -163,6 +164,9 @@ pub async fn finished(db: &Db, run_id: &str) {
         tracing::warn!(event = "routing_record_failed", run_id = %run_id, error = %e);
     }
 }
+
+#[cfg(test)]
+mod write_lock_tests;
 
 #[cfg(test)]
 mod tests {

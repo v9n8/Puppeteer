@@ -610,6 +610,7 @@ mod optional_translate;
 mod telegram_import;
 mod telegram_bot;
 mod telegram_bot_more;
+mod write_lock;
 
 #[path = "../dm_tests.rs"]
 mod dm_tests;

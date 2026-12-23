@@ -41,7 +41,8 @@ impl Job<'_> {
     ) -> Result<Vec<RemoteFile>, Fail> {
         let (msgs, link) = (&fetched.messages, &fetched.link);
         let now = chrono::Utc::now().to_rfc3339();
-        let mut tx = self.db().begin().await?;
+        // IMMEDIATE: it reads before it writes, and a deferred BEGIN fails at once when another writer holds the lock.
+        let mut tx = self.db().begin_with("BEGIN IMMEDIATE").await?;
 
         // Files first: messages reference slack_files.id.
         let remote_files = fetched.unique_files();
