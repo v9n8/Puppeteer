@@ -24,6 +24,10 @@
     "resetNothingOff": "Mọi công tắc trở về giá trị của bản cài mới. Không mục nào đang bật bị tắt.",
     "resetDone": "Đã khôi phục tính năng mặc định"
   },
+  "hint": {
+    "turnOn": "Bật trong Tính năng",
+    "location": "Công tắc nằm ở"
+  },
   "confirmOn": {
     "skills_global": {
       "title": "Bật Skill global?",

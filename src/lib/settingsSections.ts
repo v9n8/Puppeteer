@@ -95,6 +95,13 @@ export interface SettingsPlace {
   mcpNew?: boolean
   /** About: the release (`?release=`) to open and scroll to. */
   release?: string
+  /** Features: switch ids (`integrations`, `integrations.discord`) whose groups open and rows light up (`?feature=a,b`). */
+  features?: string[]
+}
+
+/** Settings › Features opened on `ids`: the target of every "Turn on in Features" link. */
+export function featuresPlace(ids: string[]): SettingsPlace {
+  return ids.length ? { section: 'features', features: [...ids] } : { section: 'features' }
 }
 
 // Remote Control and Backup (once Sync) were sections of their own: now tabs of `devices`.
@@ -143,6 +150,7 @@ export function settingsLocation(place: SettingsPlace, extra: Record<string, str
   if (place.mcpServerId) query.id = place.mcpServerId
   else if (place.mcpNew) query.new = '1'
   if (place.release) query.release = place.release
+  if (place.features?.length) query.feature = place.features.join(',')
   return { path: `/settings/${place.section}`, query }
 }
 
@@ -177,10 +185,24 @@ export function settingsRedirect(query: Record<string, unknown>): SettingsLocati
   return settingsLocation(resolveSettingsPlace(section) ?? { section: 'general' }, extra)
 }
 
+// A `?feature=` id is one registry id (`[\w.]`, like featureErrorMessage reads them): the
+// value crosses windows and ends up in a `[data-settings-id="…"]` selector.
+const FEATURE_ID = /^[\w.]+$/
+// Far above any hint (a few ids); bounds what a pasted link can make the screen look for.
+const MAX_FEATURE_IDS = 20
+
+/** The switch ids of a `?feature=a,b` value: well-formed, once each, at most MAX_FEATURE_IDS. */
+function featureIdsFromQuery(value: unknown): string[] {
+  if (typeof value !== 'string') return []
+  const ids = value.split(',').map((id) => id.trim()).filter((id) => FEATURE_ID.test(id))
+  return [...new Set(ids)].slice(0, MAX_FEATURE_IDS)
+}
+
 /**
  * The place `/settings/:section` shows. An old id in the path resolves like a
  * deep link; an unknown one shows General. `?tab=` / `?type=` pick the Devices or
- * Shortcuts tab, or the Connections / Channels filter; `?id=` / `?new=1` the MCP selection.
+ * Shortcuts tab, or the Connections / Channels filter; `?id=` / `?new=1` the MCP selection;
+ * `?feature=` the Features switches to open and light.
  */
 export function settingsPlaceFromRoute(params: Record<string, unknown>, query: Record<string, unknown>): SettingsPlace {
   const place: SettingsPlace = { ...(resolveSettingsPlace(params.section) ?? { section: 'general' }) }
@@ -191,5 +213,9 @@ export function settingsPlaceFromRoute(params: Record<string, unknown>, query: R
   if (place.section === 'mcp' && typeof query.id === 'string' && query.id) place.mcpServerId = query.id
   else if (place.section === 'mcp' && query.new === '1') place.mcpNew = true
   if (place.section === 'about' && typeof query.release === 'string' && query.release) place.release = query.release
+  if (place.section === 'features') {
+    const features = featureIdsFromQuery(query.feature)
+    if (features.length) place.features = features
+  }
   return place
 }

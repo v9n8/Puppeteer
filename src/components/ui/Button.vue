@@ -23,6 +23,8 @@ const button = cva(
         'destructive-solid': 'bg-destructive text-destructive-foreground hover:opacity-90 active:scale-[.97]',
         'destructive-ghost': 'text-muted-foreground/60 hover:text-destructive hover:bg-destructive/10',
         subtle: 'bg-muted text-muted-foreground border border-border/60',
+        // Primary-tinted and bold: a way back to something switched off ("Turn on in Features").
+        tinted: 'border-primary/40 bg-primary/10 font-semibold text-primary hover:bg-primary/15 active:scale-[.97]',
       },
       size: {
         xs: 'h-7 gap-1.5 rounded-md px-2.5 text-2xs',

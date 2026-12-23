@@ -6,7 +6,7 @@
 // window, the `place` model. Each section lives in components/settings/ (or
 // components/ for the older ones); the `settings` table form they share is
 // created here (useSettingsForm) so its auto-save stops when the screen goes.
-import { ref, nextTick, onMounted, onUnmounted, computed, watch } from 'vue'
+import { ref, nextTick, onMounted, onUnmounted, computed, provide, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { useI18n } from 'vue-i18n'
@@ -35,6 +35,7 @@ import ModelSettings from '@/components/settings/ModelSettings.vue'
 import McpSettings from '@/components/settings/McpSettings.vue'
 import ShortcutsSettings, { type ShortcutsTab } from '@/components/settings/ShortcutsSettings.vue'
 import { createSettingsForm } from '@/components/settings/useSettingsForm'
+import { SETTINGS_OPEN_PLACE } from '@/composables/useOpenFeatures'
 import { useConnectionSources } from '@/components/settings/useConnectionSources'
 import { useGithubAccountsStore } from '@/stores/githubAccounts'
 import { useGitlabAccountsStore } from '@/stores/gitlabAccounts'
@@ -200,6 +201,8 @@ async function openPlace(next: SettingsPlace, replace = false): Promise<void> {
   await (replace ? router.replace(loc) : router.push(loc)).catch(() => {})
 }
 defineExpose({ openPlace, mayLeave, hasUnsaved })
+// A "Turn on in Features" link inside a section opens here, not through the router (useOpenFeatures).
+provide(SETTINGS_OPEN_PLACE, (next) => openPlace(next))
 
 /** A search result: open its section (and tab), then scroll to and light the row. */
 async function openSearchResult(entry: SearchEntry): Promise<void> {
@@ -357,7 +360,7 @@ const mergePath = computed(() => settingsHref(settingsLocation(currentPlace.valu
 
         <!-- Module → prop switches. Mounted only while shown: it re-reads the tree on open. -->
         <div v-if="!loading && activeSection === 'features'" class="max-w-4xl">
-          <FeaturesSettings />
+          <FeaturesSettings :reveal="place.features" />
         </div>
 
         <!-- Which models each engine may use. Kept mounted (v-show) so unsaved switches survive

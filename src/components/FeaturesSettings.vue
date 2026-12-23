@@ -4,11 +4,13 @@
 // whose tooltip gives the reason (a prop missing a dependency says what it
 // lacks), and "Restore defaults" first lists what it would turn off
 // (a `reset_features` dry run). A switch listed in `CONFIRM_ON` asks before it
-// goes on.
-import { computed, ref, type Component } from 'vue'
+// goes on. A `?feature=` link (`reveal`) opens the groups of the switches it
+// names and lights their rows.
+import { computed, nextTick, ref, watch, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronRight, Lock, PowerOff, RotateCcw, ToggleRight, TriangleAlert } from 'lucide-vue-next'
 import SettingsSectionHead from '@/components/settings/SettingsSectionHead.vue'
+import { revealSettingsRows } from '@/components/settings/revealSettingsRow'
 import { Badge, Button, Card, InfoTip, Spinner, ToggleSwitch } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
@@ -22,7 +24,13 @@ import {
   type FeatureTree,
   type PropRow,
 } from '@/lib/featureGate'
+import { featureRowId, featuresToReveal } from '@/lib/featureHint'
 import { useFeaturesStore } from '@/stores/features'
+
+const props = defineProps<{
+  /** Switch ids of the link (`place.features`); named `reveal`, `features` is the store below. */
+  reveal?: string[]
+}>()
 
 const { t } = useI18n()
 const { confirm } = useConfirm()
@@ -33,6 +41,21 @@ const rows = computed(() => featureRows(features.tree))
 const expanded = ref(new Set<string>())
 /** Id being written, or `reset`. */
 const busy = ref<string | null>(null)
+
+// Waits for the tree (a fresh window may not have it yet). Groups are only ever
+// added, so a second link keeps what the first one opened.
+watch(
+  [() => props.reveal?.join(',') ?? '', () => features.loaded],
+  async ([key, loaded]) => {
+    if (!key || !loaded) return
+    const { expand, rows: hits } = featuresToReveal(features.tree, props.reveal ?? [])
+    if (!hits.length) return
+    expanded.value = new Set([...expanded.value, ...expand])
+    await nextTick()
+    revealSettingsRows(hits)
+  },
+  { immediate: true },
+)
 
 function toggleExpanded(module: string) {
   const next = new Set(expanded.value)
@@ -128,7 +151,11 @@ async function resetDefaults() {
 
     <div v-else class="divide-y divide-border/60 overflow-hidden rounded-lg border border-border/60">
       <div v-for="m in rows" :key="m.module">
-        <div class="flex items-center gap-3 px-3.5 py-2.5" :class="expanded.has(m.module) && 'bg-muted/40'">
+        <div
+          class="flex items-center gap-3 px-3.5 py-2.5"
+          :class="expanded.has(m.module) && 'bg-muted/40'"
+          :data-settings-id="featureRowId(m.module)"
+        >
           <button
             type="button"
             class="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
@@ -172,6 +199,7 @@ async function resetDefaults() {
           <li
             v-for="p in m.props"
             :key="p.id"
+            :data-settings-id="featureRowId(p.id)"
             class="relative flex items-center gap-3 py-2 pl-9 pr-3.5 transition-colors hover:bg-accent/50 before:absolute before:inset-y-0 before:left-[21px] before:w-px before:bg-muted-foreground/40 last:before:bottom-1/2 after:absolute after:left-[21px] after:top-1/2 after:h-px after:w-2.5 after:bg-muted-foreground/40"
           >
             <div class="flex min-w-0 flex-1 items-center gap-1.5" :class="p.muted && 'opacity-60'">

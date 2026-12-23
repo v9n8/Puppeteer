@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
   SETTINGS_GROUPS, SETTINGS_SECTIONS, groupLabelKey, isSettingsSectionId, resolveSettingsPlace, settingsCrumbKeys,
-  settingsHref, settingsLocation, mcpLegacyLocation, settingsNav, settingsPlaceFromRoute, settingsRedirect,
+  featuresPlace, settingsHref, settingsLocation, mcpLegacyLocation, settingsNav, settingsPlaceFromRoute, settingsRedirect,
 } from '../settingsSections.ts'
 
 const prop = (id, effective) => ({
@@ -263,4 +263,34 @@ test('Command palette tab: named like the menu item and opens the real palette f
     // "Bảng lệnh nhanh…" in the menu, "Bảng lệnh nhanh" on the tab (the English menu is Title Case).
     assert.equal(`${settings.shortcuts.tabs.palette}…`.toLowerCase(), menu.commandPalette.toLowerCase(), locale)
   }
+})
+
+test('features: a link names the switches to open, ?feature=a,b both ways', () => {
+  assert.deepEqual(featuresPlace([]), { section: 'features' })
+  const place = featuresPlace(['integrations.discord', 'remote'])
+  assert.deepEqual(place, { section: 'features', features: ['integrations.discord', 'remote'] })
+  assert.deepEqual(settingsLocation(place), { path: '/settings/features', query: { feature: 'integrations.discord,remote' } })
+  assert.equal(settingsHref(settingsLocation(place)), '/settings/features?feature=integrations.discord%2Cremote')
+  // The router hands the decoded value back.
+  assert.deepEqual(settingsPlaceFromRoute({ section: 'features' }, { feature: 'integrations.discord,remote' }), place)
+  // An old id that now opens Features keeps the link's switches.
+  assert.deepEqual(settingsPlaceFromRoute({ section: 'notes' }, { feature: 'productivity.notes' }), {
+    section: 'features', features: ['productivity.notes'],
+  })
+})
+
+test('features: ?feature= drops empty, malformed and repeated ids, and caps the list', () => {
+  const read = (feature) => settingsPlaceFromRoute({ section: 'features' }, { feature })
+  for (const bad of ['', ',,', ' , ', 'a b', 'x"]', 'a|b']) assert.deepEqual(read(bad), { section: 'features' }, bad)
+  assert.deepEqual(read(' infra_access.aws , ,infra_access.aws,nope"'), { section: 'features', features: ['infra_access.aws'] })
+  const many = Array.from({ length: 25 }, (_, i) => `m${i}`)
+  assert.deepEqual(read(many.join(',')).features, many.slice(0, 20))
+  assert.deepEqual(settingsPlaceFromRoute({ section: 'features' }, { feature: ['a', 'b'] }), { section: 'features' })
+})
+
+test('features: ?feature= belongs to Features only, other places keep their shape', () => {
+  assert.deepEqual(settingsPlaceFromRoute({ section: 'general' }, { feature: 'remote' }), { section: 'general' })
+  assert.deepEqual(settingsPlaceFromRoute({ section: 'devices' }, { tab: 'backup', feature: 'remote' }), { section: 'devices', devicesTab: 'backup' })
+  assert.deepEqual(settingsLocation({ section: 'features', features: [] }), { path: '/settings/features', query: {} })
+  assert.deepEqual(settingsLocation({ section: 'connections', connectionsFilter: 'aws' }), { path: '/settings/connections', query: { type: 'aws' } })
 })

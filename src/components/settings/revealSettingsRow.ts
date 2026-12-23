@@ -1,7 +1,8 @@
-// After the Settings search opens a place: waits for the row (a section may mount
-// on demand or still be loading), scrolls to it, lights it for two seconds and
-// puts the focus on its first control. The row is the visible element carrying
-// `data-settings-id="<id>"` (SettingsRow `search-id`, or a Card / button).
+// After the Settings search or a `?feature=` link opens a place: waits for the
+// rows (a section may mount on demand or still be loading), scrolls to the
+// first, lights them for two seconds and puts the focus on the first one's
+// control. A row is the visible element carrying `data-settings-id="<id>"`
+// (SettingsRow `search-id`, or a Card / button).
 const HIT_CLASSES = ['ring-2', 'ring-primary', 'rounded-md', 'bg-primary/10']
 const HIT_MS = 2000
 const MAX_FRAMES = 40
@@ -18,29 +19,40 @@ function findRow(id: string): HTMLElement | null {
 }
 
 let clearTimer: ReturnType<typeof setTimeout> | null = null
-let lit: HTMLElement | null = null
+let lit: HTMLElement[] = []
 
 function unlight() {
   if (clearTimer) clearTimeout(clearTimer)
   clearTimer = null
-  lit?.classList.remove(...HIT_CLASSES)
-  lit = null
+  for (const el of lit) el.classList.remove(...HIT_CLASSES)
+  lit = []
 }
 
 export function revealSettingsRow(id: string): void {
+  revealSettingsRows([id])
+}
+
+/**
+ * Lights every row of `ids` (the Features link may name switches in several
+ * groups). Waits until all are there or time runs out, then shows the ones found.
+ */
+export function revealSettingsRows(ids: readonly string[]): void {
   let frames = 0
   const attempt = () => {
-    const el = findRow(id)
-    if (!el) {
-      if (++frames < MAX_FRAMES) requestAnimationFrame(attempt)
+    const found = ids.map(findRow)
+    if (found.includes(null) && ++frames < MAX_FRAMES) {
+      requestAnimationFrame(attempt)
       return
     }
-    el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    const rows = found.filter((el): el is HTMLElement => el !== null)
+    const first = rows[0]
+    if (!first) return
+    first.scrollIntoView({ block: 'center', behavior: 'smooth' })
     unlight()
-    el.classList.add(...HIT_CLASSES)
-    lit = el
+    for (const el of rows) el.classList.add(...HIT_CLASSES)
+    lit = rows
     clearTimer = setTimeout(unlight, HIT_MS)
-    const control = el.matches('button, input, select, textarea') ? el : el.querySelector<HTMLElement>(FIRST_CONTROL) ?? el.querySelector<HTMLElement>(FALLBACK_CONTROL)
+    const control = first.matches('button, input, select, textarea') ? first : first.querySelector<HTMLElement>(FIRST_CONTROL) ?? first.querySelector<HTMLElement>(FALLBACK_CONTROL)
     control?.focus({ preventScroll: true })
   }
   requestAnimationFrame(attempt)

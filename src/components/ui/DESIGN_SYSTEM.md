@@ -120,6 +120,7 @@ Always `<Button>`; a raw `<button>` is only for non-button-looking hit areas
 Toggled icon buttons: `:variant="on ? 'primary' : 'outline'"` + `:aria-pressed` (window Pin: `'primary' : 'ghost'`).
 Icon sizes are 28px with a 6px radius; every variant has a 1px transparent border, so heights match across variants.
 `ghost` text is `--foreground`. `destructive` stays tinted; `destructive-solid` (solid red) is only for emptying the Trash.
+`tinted` (primary tint, bold) is only for the "Turn on in Features" button (`FeatureOffHint`).
 Every icon-only button needs `:title` and `:aria-label`.
 
 ## 4. Layout patterns

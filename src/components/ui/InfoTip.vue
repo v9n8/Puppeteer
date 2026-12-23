@@ -8,6 +8,8 @@
 //    clipped by a scroll container and never runs off the window.
 // The `trigger` slot puts the tip on another control (e.g. the Steer button,
 // RT-12): it opens on hover / focus inside it, and a click stays the control's.
+// The optional `content` slot replaces `text` when the tip needs more than one
+// plain style (e.g. a small caption line above a path).
 import { nextTick, onBeforeUnmount, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Info } from 'lucide-vue-next'
@@ -126,7 +128,7 @@ onBeforeUnmount(() => bind(false))
       class="ui-popover pointer-events-none fixed z-[100] w-max max-w-[min(20rem,calc(100vw-1rem))] whitespace-pre-line rounded-md border border-popover-border bg-popover px-2.5 py-1.5 text-xs leading-relaxed text-popover-foreground shadow-lg shadow-black/20"
       :style="pos ? { left: `${pos.left}px`, top: `${pos.top}px` } : { left: '0px', top: '0px', visibility: 'hidden' }"
     >
-      {{ text }}
+      <slot name="content">{{ text }}</slot>
     </div>
   </Teleport>
 </template>

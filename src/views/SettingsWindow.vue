@@ -59,6 +59,7 @@ onMounted(async () => {
           release: p.release,
           id: p.mcpServerId,
           new: p.mcpNew ? '1' : undefined,
+          feature: Array.isArray(p.features) ? p.features.join(',') : undefined,
         }))
       }),
     )

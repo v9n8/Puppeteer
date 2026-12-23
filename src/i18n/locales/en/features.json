@@ -24,6 +24,10 @@
     "resetNothingOff": "Every switch goes back to its fresh-install value. Nothing that is on now will be turned off.",
     "resetDone": "Default features restored"
   },
+  "hint": {
+    "turnOn": "Turn on in Features",
+    "location": "Switch location"
+  },
   "confirmOn": {
     "skills_global": {
       "title": "Turn on global skills?",

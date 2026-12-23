@@ -59,4 +59,10 @@ export default defineConfigWithVueTs(
     plugins: { puppeteer: localPlugin },
     rules: { 'puppeteer/no-primitive-restyle': 'error' },
   },
+  // UI primitives are one-word tags on purpose (`<Button>`, `<Card>`; DESIGN_SYSTEM.md),
+  // so adding a variant to one does not trip lint-changed on its name.
+  {
+    files: ['src/components/ui/**/*.vue'],
+    rules: { 'vue/multi-word-component-names': 'off' },
+  },
 )
