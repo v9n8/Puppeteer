@@ -12,6 +12,9 @@
     "move": "Kéo để di chuyển",
     "resize": "Kéo để đổi kích thước"
   },
+  "askSide": "Hỏi bên lề",
+  "askSideTitle": "Hỏi về đoạn đã chọn trong một Side chat mới",
+  "askSideFailed": "Không mở được Side chat cho đoạn này",
   "translate": "Dịch",
   "translateTitle": "Dịch đoạn đã chọn",
   "copyMd": "Sao chép MD",

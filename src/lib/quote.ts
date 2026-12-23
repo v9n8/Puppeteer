@@ -165,6 +165,12 @@ export function entryOrTextQuote(
   return { id, kind: 'text', excerpt, ...noteField(note) }
 }
 
+/** `draft` with `q` as its last quote card (a new copy); a blank excerpt leaves it as it was. */
+export function draftWithQuote<D extends { quotes?: DraftQuote[] }>(draft: D, q: DraftQuote): D {
+  if (!q.excerpt.trim()) return draft
+  return { ...draft, quotes: [...(draft.quotes ?? []), q] }
+}
+
 /** A new quote of a prompt of `runId` whose log record starts at byte `promptOffset`. */
 export function promptQuote(
   id: string,

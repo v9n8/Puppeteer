@@ -94,7 +94,7 @@ test('every way the vault window is opened is excluded', () => {
 test('the vault window gets no bar, whatever the tree and surface', () => {
   for (const [search, label] of VAULT_WINDOWS) {
     const excludedWindow = isSelectionExcludedWindow(search, label)
-    assert.deepEqual(selectionActions(tree(), ALLOW_ALL, { excludedWindow, hasQuoteTarget: true }), [], label)
+    assert.deepEqual(selectionActions(tree(), ALLOW_ALL, { excludedWindow, hasQuoteTarget: true, canAskSide: true }), [], label)
     assert.equal(canTranslate(tree(), ALLOW_ALL, excludedWindow), false, label)
   }
 })
@@ -138,7 +138,7 @@ test('canTranslate agrees with the bar on every switch combination', () => {
   for (let mask = 0; mask < 1 << SELECTION_PROPS.length; mask++) {
     const off = SELECTION_PROPS.filter((_, i) => mask & (1 << i))
     for (const quote of [true, false]) {
-      const shown = selectionActions(tree({ off }), ALLOW_ALL, { excludedWindow: false, hasQuoteTarget: quote })
+      const shown = selectionActions(tree({ off }), ALLOW_ALL, { excludedWindow: false, hasQuoteTarget: quote, canAskSide: quote })
       assert.equal(canTranslate(tree({ off }), ALLOW_ALL, false), shown.includes('translate'), off.join())
     }
   }

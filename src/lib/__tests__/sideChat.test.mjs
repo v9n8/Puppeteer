@@ -401,7 +401,8 @@ test('wiring: a failed list keeps no empty panel; a request lists again, and a h
   const panel = bodyOf(chat, 'async function openPanel(')
   assert.match(panel, /const st = await loadedOrToast\(id\)\s*\n\s*if \(!st \|\| currentRunId\.value !== id\) return/)
   assert.match(panel, /if \(known && !st\.visible && sideChatCanRelist\(st\.tabs\)\) await relist\(id, st\)/)
-  assert.match(bodyOf(chat, 'async function newTab('), /if \(!\(await loadedOrToast\(id\)\) \|\| currentRunId\.value !== id\) return null/)
+  // newTab says why it made no tab (SE-14): the failed list was reported, a switch is no failure.
+  assert.match(bodyOf(chat, 'async function newTab('), /if \(!\(await loadedOrToast\(id\)\)\) return 'reported'\s*\n\s*if \(currentRunId\.value !== id\) return 'skipped'\s*\n\s*return startTab\(id\)\.tab/)
   assert.match(bodyOf(chat, 'async function ask('), /if \(!\(await loadedOrToast\(id\)\) \|\| currentRunId\.value !== id\) return false/)
   assert.match(bodyOf(chat, 'async function relist('), /sideChatMissingTabs\(st\.tabs, await store\.list\(mainRunId\), picks\)/)
 })

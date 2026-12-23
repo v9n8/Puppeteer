@@ -5,11 +5,12 @@
 import { isFeatureOn, type FeatureTree } from './featureGate.ts'
 import { rawMarkdownForSelection } from './selectionMarkdown.ts'
 
-export type SelectionAction = 'quote' | 'translate' | 'copyMd' | 'saveNote'
+export type SelectionAction = 'quote' | 'askSide' | 'translate' | 'copyMd' | 'saveNote'
 
 /** Button order on the bar. */
 export const SELECTION_ACTIONS: readonly SelectionAction[] = [
   'quote',
+  'askSide',
   'translate',
   'copyMd',
   'saveNote',
@@ -22,13 +23,19 @@ export const SELECTION_ACTIONS: readonly SelectionAction[] = [
  */
 export const ACTION_FEATURES: Readonly<Record<SelectionAction, readonly string[]>> = {
   quote: ['text_tools.selection.quote'],
+  // A quote of the selection into a (side) chat: Quote's switch. The side chat
+  // has no prop of its own; whether it can take the selection is ActionContext.canAskSide.
+  askSide: ['text_tools.selection.quote'],
   translate: ['text_tools.selection.translate'],
   copyMd: ['text_tools.selection.copy_md'],
   saveNote: ['text_tools.selection.save_note', 'productivity.notes'],
 }
 
-/** What a surface offers; a missing entry is off. */
-export type SelectionAllow = Partial<Record<SelectionAction, boolean>>
+/**
+ * What a surface offers; a missing entry is off. "Ask on the side" is not
+ * offered by a surface but by the side chat of the log it belongs to (canAskSideOn).
+ */
+export type SelectionAllow = Partial<Record<Exclude<SelectionAction, 'askSide'>, boolean>>
 
 // Label of the Notes window, which can show the secret notes vault
 // (lib/secretNotesWindow.ts). Off in every scope (DEC-5).
@@ -48,6 +55,8 @@ export interface ActionContext {
   excludedWindow: boolean
   /** The surface has somewhere to send a quote right now. */
   hasQuoteTarget: boolean
+  /** A side chat can take a question about the selection now (canAskSideOn). */
+  canAskSide: boolean
 }
 
 /** Buttons to show, in bar order. Empty = no bar. */
@@ -59,10 +68,39 @@ export function selectionActions(
   if (ctx.excludedWindow) return []
   return SELECTION_ACTIONS.filter(
     (action) =>
-      allow[action] === true &&
-      (action !== 'quote' || ctx.hasQuoteTarget) &&
+      (action === 'askSide' ? ctx.canAskSide : allow[action] === true && (action !== 'quote' || ctx.hasQuoteTarget)) &&
       ACTION_FEATURES[action].every((id) => isFeatureOn(tree, id)),
   )
+}
+
+/** The side chat of a window, as the bar sees it (composables/useSelectionSurface `SelectionAskSide`). */
+export interface AskSideOwner<S> {
+  /** The log it takes selections from: the main session's. */
+  surface: S
+  available: () => boolean
+}
+
+/**
+ * How "Ask on the side" ended: a tab was `made`; no tab, and the side chat
+ * already said why (`reported`: its list failed); `skipped`: another session
+ * came on screen meanwhile, nothing failed; `failed`: no tab, nobody said so.
+ */
+export type AskSideResult = 'made' | 'reported' | 'skipped' | 'failed'
+
+/** Whether the bar toasts "could not open a side chat": only for a failure nobody reported. */
+export function askSideFailedToast(result: AskSideResult): boolean {
+  return result === 'failed'
+}
+
+/**
+ * Whether a selection on `surface` gets "Ask on the side" (SE-14): only in the
+ * log of the session the side chat sits beside, while it can fork that session.
+ * Its own panel, the message fullscreen view and every other surface are
+ * surfaces of their own; a window without a side chat (pop-outs, the vault) has
+ * no owner.
+ */
+export function canAskSideOn<S>(owner: AskSideOwner<S> | null, surface: S): boolean {
+  return !!owner && owner.surface === surface && owner.available()
 }
 
 /**
@@ -72,7 +110,7 @@ export function selectionActions(
  * so the vault and a switched-off `selection.translate` never get there.
  */
 export function canTranslate(tree: FeatureTree, allow: SelectionAllow, excludedWindow: boolean): boolean {
-  return selectionActions(tree, allow, { excludedWindow, hasQuoteTarget: false }).includes('translate')
+  return selectionActions(tree, allow, { excludedWindow, hasQuoteTarget: false, canAskSide: false }).includes('translate')
 }
 
 /**

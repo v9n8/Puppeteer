@@ -7,7 +7,7 @@
 // from here or from the row under a turn (StreamLog).
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Languages, ClipboardCopy, Quote, StickyNote } from 'lucide-vue-next'
+import { Languages, ClipboardCopy, MessagesSquare, Quote, StickyNote } from 'lucide-vue-next'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import TranslatePopover from '@/components/TranslatePopover.vue'
 import QuoteNotePopover from '@/components/QuoteNotePopover.vue'
@@ -16,6 +16,8 @@ import { useToast } from '@/composables/useToast'
 import { openItemCreateWindow } from '@/lib/itemWindow'
 import { anchorFromRange } from '@/lib/quoteAnchor'
 import {
+  askSideFailedToast,
+  canAskSideOn,
   canTranslate,
   copyMdText,
   isSelectionExcludedWindow,
@@ -27,6 +29,7 @@ import {
   type SelectionAction,
 } from '@/lib/selectionSurface'
 import {
+  selectionAskSide,
   selectionBar as bar,
   selectionHost,
   selectionQuoteNote as quoteNote,
@@ -60,11 +63,13 @@ const actions = computed<SelectionAction[]>(() => {
   return selectionActions(features.tree, b.surface.allow, {
     excludedWindow,
     hasQuoteTarget: b.quoteTarget !== null,
+    canAskSide: b.askSide !== null,
   })
 })
 
 const ICONS = {
   quote: Quote,
+  askSide: MessagesSquare,
   translate: Languages,
   copyMd: ClipboardCopy,
   saveNote: StickyNote,
@@ -130,6 +135,7 @@ function onSelectionEnd(point: { x: number; y: number } | null) {
     rect: { left: rect.left, top: rect.top, bottom: rect.bottom },
     point,
     quoteTarget: surface.quoteTarget?.() ?? null,
+    askSide: canAskSideOn(selectionAskSide.value, surface) ? selectionAskSide.value : null,
     runId: surface.runId?.() ?? null,
   }
   // Warm the translation sidecar now, while the user reaches for the button, so
@@ -182,6 +188,11 @@ async function run(action: SelectionAction) {
           at: { left: at.x, top: at.y, bottom: at.y },
         }
       }
+      break
+    case 'askSide':
+      // The anchor is read off the selection now, before the new tab's composer takes the focus.
+      // No tab made: the selection is still on screen, so nothing else is kept for it.
+      if (b.askSide && askSideFailedToast(await b.askSide.ask(b.text, anchorFromRange(b.range)))) toast.error(t('selection.askSideFailed'))
       break
     case 'translate':
       translation.value = { surface: b.surface, text: b.text, runId: b.runId, ...at }

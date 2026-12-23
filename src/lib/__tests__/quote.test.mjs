@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  QUOTE_EXCERPT_MAX_CHARS, appendQuote, composeWithQuotes, draftFromSentPrompt, draftQuoteLink, draftQuoteOf, entryOrTextQuote, fileQuote,
+  QUOTE_EXCERPT_MAX_CHARS, appendQuote, composeWithQuotes, draftWithQuote, draftFromSentPrompt, draftQuoteLink, draftQuoteOf, entryOrTextQuote, fileQuote,
   pendingRunQuotes, pickQuoteRun, promptQuote, quoteInput, quoteSetViews, quoteSourceLabel, sanitizeDraftQuotes,
   sentBubbleView, serializeQuotes, stripQuotePrefix,
 } from '../quote.ts'
@@ -363,4 +363,40 @@ test('draftQuoteLink: an old-side quote opens the file at the top', () => {
 
 test('QUOTE_EXCERPT_MAX_CHARS mirrors the backend clip (EXCERPT_MAX_CHARS in runs/quotes.rs)', () => {
   assert.equal(QUOTE_EXCERPT_MAX_CHARS, 20000)
+})
+
+// ── draftWithQuote (a side chat tab's draft from "Ask on the side", SE-14) ─────
+
+test('draftWithQuote: an empty draft gets the one card, no text typed for the user', () => {
+  const q = entryOrTextQuote('q1', 'the answer', 'main-1', { entryId: 'msg_01', block: 0, start: 4, end: 14 })
+  const d = draftWithQuote({}, q)
+  assert.deepEqual(d.quotes, [q])
+  assert.equal(d.text ?? '', '')
+})
+
+test('draftWithQuote: what the draft had stays, the card goes last', () => {
+  const old = entryOrTextQuote('q0', 'before', null, null)
+  const q = entryOrTextQuote('q1', 'x', null, null)
+  const draft = { text: 'typed', images: [{ name: 'a.png' }], quotes: [old] }
+  const d = draftWithQuote(draft, q)
+  assert.deepEqual(d, { text: 'typed', images: [{ name: 'a.png' }], quotes: [old, q] })
+  assert.deepEqual(draft.quotes, [old], 'the stored draft is not changed in place')
+})
+
+test('draftWithQuote: a blank excerpt leaves the draft as it was', () => {
+  const draft = { text: 't' }
+  assert.equal(draftWithQuote(draft, entryOrTextQuote('q1', '  \n', null, null)), draft)
+})
+
+test('draftWithQuote: the card keeps the main session as its source, Claude and Codex logs alike', () => {
+  // Claude: an assistant message id from the SDK; Codex: an item id. Both anchor the same way.
+  for (const entryId of ['msg_01AbCd', 'item_7']) {
+    const q = entryOrTextQuote('q1', 'sel', 'main-1', { entryId, block: 1, start: 2, end: 5 })
+    const [card] = draftWithQuote({}, q).quotes
+    assert.deepEqual(card, { id: 'q1', kind: 'entry', excerpt: 'sel', run_id: 'main-1', source_entry_id: entryId, block_index: 1, start: 2, end: 5 })
+  }
+  const prompt = promptQuote('q2', 'asked', 'main-1', 4096, { start: 0, end: 5 })
+  assert.deepEqual(draftWithQuote({}, prompt).quotes, [prompt])
+  // No anchor (a question bubble, a message without an id): a plain text card, no note asked for.
+  assert.deepEqual(draftWithQuote({}, entryOrTextQuote('q3', 'plain', 'main-1', null)).quotes, [{ id: 'q3', kind: 'text', excerpt: 'plain' }])
 })

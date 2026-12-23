@@ -12,6 +12,9 @@
     "move": "Drag to move",
     "resize": "Drag to resize"
   },
+  "askSide": "Ask on the side",
+  "askSideTitle": "Ask about the selection in a new side chat",
+  "askSideFailed": "Could not open a side chat for this selection",
   "translate": "Translate",
   "translateTitle": "Translate the selection",
   "copyMd": "Copy MD",

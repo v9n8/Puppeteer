@@ -10,7 +10,7 @@
 // FE-only: the event goes through `plugin:event|emit`.
 import { WebviewWindow, getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { emit, listen } from '@tauri-apps/api/event'
-import { fileQuote, type DraftQuote, type QuoteSource } from '@/lib/quote'
+import { draftWithQuote, fileQuote, type DraftQuote, type QuoteSource } from '@/lib/quote'
 import { sessionWindowLabel } from '@/lib/sessionWindow'
 import { useChatDraftsStore } from '@/stores/chatDrafts'
 
@@ -57,8 +57,7 @@ export function composerShowsRun(runId: string): boolean {
 export function appendQuoteToDraft(runId: string, text: string, source: QuoteSource, note?: string) {
   if (!text.trim()) return
   const drafts = useChatDraftsStore()
-  const draft = drafts.get(runId)
-  drafts.set(runId, { ...draft, quotes: [...(draft.quotes ?? []), fileQuote(crypto.randomUUID(), text, source, note)] })
+  drafts.set(runId, draftWithQuote(drafts.get(runId), fileQuote(crypto.randomUUID(), text, source, note)))
 }
 
 /**
@@ -75,8 +74,7 @@ export function appendDraftQuote(runId: string, q: DraftQuote, focus = false) {
   }
   if (!q.excerpt.trim()) return
   const drafts = useChatDraftsStore()
-  const draft = drafts.get(runId)
-  drafts.set(runId, { ...draft, quotes: [...(draft.quotes ?? []), q] })
+  drafts.set(runId, draftWithQuote(drafts.get(runId), q))
 }
 
 /**

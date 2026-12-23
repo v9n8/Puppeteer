@@ -5,6 +5,9 @@ import assert from 'node:assert/strict'
 import {
   ACTION_FEATURES,
   SELECTION_ACTIONS,
+  askSideFailedToast,
+  canAskSideOn,
+  canTranslate,
   copyMdText,
   isSelectionExcludedWindow,
   pickSurface,
@@ -58,7 +61,7 @@ const ALL_ON = treeWith([
   'productivity.notes',
 ])
 const ALLOW_ALL = { quote: true, translate: true, copyMd: true, saveNote: true }
-const CTX = { excludedWindow: false, hasQuoteTarget: true }
+const CTX = { excludedWindow: false, hasQuoteTarget: true, canAskSide: false }
 
 // ── Buttons ─────────────────────────────────────────────────────────────────
 
@@ -67,6 +70,8 @@ test('every action maps to its registry prop', () => {
   for (const ids of Object.values(ACTION_FEATURES)) {
     assert.ok(ids[0].startsWith('text_tools.selection.'))
   }
+  // "Ask on the side" quotes the selection into a chat: it follows Quote's switch.
+  assert.deepEqual(ACTION_FEATURES.askSide, ['text_tools.selection.quote'])
 })
 
 test('all on and allowed: every button, in bar order', () => {
@@ -120,6 +125,68 @@ test('text_tools module off: no button at all', () => {
 
 test('a tree not loaded yet (empty) shows nothing', () => {
   assert.deepEqual(selectionActions([], ALLOW_ALL, CTX), [])
+})
+
+// ── Ask on the side (SE-14) ─────────────────────────────────────────────────
+
+test('Ask on the side: right after Quote when the side chat can take the selection', () => {
+  assert.deepEqual(selectionActions(ALL_ON, ALLOW_ALL, { ...CTX, canAskSide: true }), [
+    'quote',
+    'askSide',
+    'translate',
+    'copyMd',
+    'saveNote',
+  ])
+})
+
+test('Ask on the side: hidden without the side chat, whatever the surface allows', () => {
+  assert.ok(!selectionActions(ALL_ON, ALLOW_ALL, CTX).includes('askSide'))
+  for (const screen of Object.keys(SCREEN_SELECTION)) {
+    assert.ok(!selectionActions(ALL_ON, SCREEN_SELECTION[screen], CTX).includes('askSide'), screen)
+  }
+})
+
+test('Ask on the side: offered by the side chat, not by the surface allow', () => {
+  assert.deepEqual(selectionActions(ALL_ON, {}, { ...CTX, canAskSide: true }), ['askSide'])
+})
+
+test('Ask on the side: follows the Quote switch and the Text tools module', () => {
+  const quoteOff = treeWith(['text_tools.selection.translate', 'text_tools.selection.copy_md'])
+  assert.deepEqual(selectionActions(quoteOff, ALLOW_ALL, { ...CTX, canAskSide: true }), ['translate', 'copyMd'])
+  // Module off, or a tree not loaded yet: no bar at all (a right-click keeps the system menu).
+  const moduleOff = treeWith(['productivity.notes'], { textToolsOn: false })
+  assert.deepEqual(selectionActions(moduleOff, ALLOW_ALL, { ...CTX, canAskSide: true }), [])
+  assert.deepEqual(selectionActions([], ALLOW_ALL, { ...CTX, canAskSide: true }), [])
+})
+
+test('Ask on the side: never in an excluded window (the vault)', () => {
+  assert.deepEqual(selectionActions(ALL_ON, ALLOW_ALL, { ...CTX, canAskSide: true, excludedWindow: true }), [])
+})
+
+test('Ask on the side: Translate warming does not depend on it', () => {
+  assert.equal(canTranslate(ALL_ON, ALLOW_ALL, false), true)
+  assert.equal(canTranslate(ALL_ON, { quote: true }, false), false)
+})
+
+test('canAskSideOn: only the log of the session the side chat belongs to, while it is usable', () => {
+  const mainLog = { allow: ALLOW_ALL }
+  const sidePanel = { allow: { quote: true, translate: true, copyMd: true } }
+  const fullscreen = { allow: ALLOW_ALL }
+  const owner = (available) => ({ surface: mainLog, available: () => available })
+  assert.equal(canAskSideOn(owner(true), mainLog), true)
+  // The side chat panel's own log and the message fullscreen view are surfaces of their own.
+  assert.equal(canAskSideOn(owner(true), sidePanel), false)
+  assert.equal(canAskSideOn(owner(true), fullscreen), false)
+  // A session not started, or one the side chat cannot fork.
+  assert.equal(canAskSideOn(owner(false), mainLog), false)
+  // No side chat in this window: a session pop-out, another pop-out, the vault, the phone.
+  assert.equal(canAskSideOn(null, mainLog), false)
+})
+
+test('askSideFailedToast: only a failure nobody reported gets the bar\'s toast', () => {
+  assert.equal(askSideFailedToast('failed'), true)
+  // The side chat already said why (its list failed), a tab was made, or another session came on screen.
+  for (const result of ['reported', 'made', 'skipped']) assert.equal(askSideFailedToast(result), false, result)
 })
 
 test('Quote needs a target', () => {

@@ -9,10 +9,13 @@
 // panel (a tab that never ran a turn is archived then); a tab's trash archives it.
 import { computed, inject, onBeforeUnmount, provide, shallowRef, watch, type InjectionKey } from 'vue'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
+import { selectionAskSide, type SelectionAskSide } from '@/composables/useSelectionSurface'
 import { registerMenuAction } from '@/lib/appMenu'
 import { conversationTurns } from '@/lib/conversationDigest'
 import { effortLevelsFor } from '@/lib/engineOptions'
+import type { DraftQuote } from '@/lib/quote'
 import { appendDraftQuote } from '@/lib/quoteAppend'
+import type { AskSideResult } from '@/lib/selectionSurface'
 import {
   sideChatDraftIds, sideChatDraftMove, sideChatHeldAfter, sideChatOrphanDraftKeys, sideChatTabDraftKey, type SideChatOutgoing,
 } from '@/lib/sideChatComposer'
@@ -41,7 +44,7 @@ const SIDE_CHAT: InjectionKey<SideChatApi> = Symbol('sideChat')
 
 export function provideSideChat(session: RunSession) {
   const { t, toast, live, runsStore, currentRunId, currentRun, currentStatus, isSessionWindow } = session
-  const { selection, effortValue, stylePick, modelCatalog, sessionDefaults } = session
+  const { selection, effortValue, stylePick, modelCatalog, sessionDefaults, selectionQuote, selectionSurface } = session
   const store = useSideChatsStore()
   const drafts = useChatDraftsStore()
 
@@ -231,13 +234,27 @@ export function provideSideChat(session: RunSession) {
   /**
    * A new tab beside the session on screen, selected, the panel shown; its fork
    * is still being made. For callers outside the panel (`ask`, a selection's
-   * "ask in side chat"): no "+" guard, every ask is a tab of its own.
+   * "ask in side chat"): no "+" guard, every ask is a tab of its own. No tab:
+   * why (AskSideResult), so a caller toasts only what was not said yet.
    */
-  async function newTab(): Promise<SideChatTab | null> {
+  async function newTab(): Promise<SideChatTab | Exclude<AskSideResult, 'made'>> {
     const id = currentRunId.value
-    if (!id || !available.value) return null
-    if (!(await loadedOrToast(id)) || currentRunId.value !== id) return null
+    if (!id || !available.value) return 'failed'
+    if (!(await loadedOrToast(id))) return 'reported'
+    if (currentRunId.value !== id) return 'skipped'
     return startTab(id).tab
+  }
+
+  /**
+   * "Ask on the side" (SE-14): a new tab whose composer starts with `q` as a
+   * quote card, the question left for the user to type. Never sends.
+   */
+  async function openDraft(q: DraftQuote): Promise<AskSideResult> {
+    const made = await newTab()
+    if (typeof made === 'string') return made
+    // The key its composer reads: the tab's own while the fork is made (the draft moves with it), else the side chat's.
+    appendDraftQuote(sideChatTabDraftKey(made), q)
+    return 'made'
   }
 
   /** "+": a new tab, unless a fork is being made (a fast second click makes none). */
@@ -596,6 +613,23 @@ export function provideSideChat(session: RunSession) {
       unmounted = true
       unlistenTrash?.()
     })
+    // "Ask on the side" on a selection in the session's log: quoted as the main composer's Quote would.
+    const askSide: SelectionAskSide = {
+      surface: selectionSurface.surface,
+      available: () => available.value,
+      ask: async (text, anchor) => {
+        const id = currentRunId.value
+        if (!id || !available.value) return 'failed'
+        const q = await selectionQuote(id, text, anchor)
+        // A prompt's scan can outlast a switch: the side chat on screen is another session's then.
+        if (currentRunId.value !== id) return 'skipped'
+        return openDraft(q)
+      },
+    }
+    selectionAskSide.value = askSide
+    onBeforeUnmount(() => {
+      if (selectionAskSide.value === askSide) selectionAskSide.value = null
+    })
   }
   // The composer was built before this side chat (RunView): a typed /btw reaches it through this binding.
   session.bindSideChatAsk(ask)
@@ -603,7 +637,7 @@ export function provideSideChat(session: RunSession) {
 
   const api = {
     state, tabs, tab, side, shown, available, canAddTab, canAddToSession, mainRunning, sideRunning, entries, contextLost, tabRunning,
-    toggle, show, newTab, addTab, selectTab, send, ask, stop, hide, trash, keep, bringBack, addToSession,
+    toggle, show, newTab, openDraft, addTab, selectTab, send, ask, stop, hide, trash, keep, bringBack, addToSession,
   }
   provide(SIDE_CHAT, api)
   return api

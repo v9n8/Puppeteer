@@ -8,7 +8,7 @@
 // ever meets the toolbar of its own window.
 import { onBeforeUnmount, onDeactivated, shallowRef, type Ref } from 'vue'
 import type { ItemContext } from '@/lib/itemWindow'
-import type { SelectionAllow } from '@/lib/selectionSurface'
+import type { AskSideResult, SelectionAllow } from '@/lib/selectionSurface'
 import type { TurnSide } from '@/lib/turnActions'
 import type { PromptAnchor, QuoteAnchor } from '@/lib/quoteAnchor'
 import type { SentMessage } from '@/lib/editResend'
@@ -95,6 +95,8 @@ export interface SelectionBar {
   /** Where the selection was right-clicked: the bar sits there, not under `rect`. */
   point: { x: number; y: number } | null
   quoteTarget: QuoteTarget | null
+  /** The side chat taking this selection ("Ask on the side"), taken when the bar was shown; null = no button. */
+  askSide: SelectionAskSide | null
   /** Taken when the bar was shown, so the prewarm and the translation name the same run. */
   runId: string | null
 }
@@ -131,12 +133,27 @@ export interface SelectionHost {
   saveNote: (surface: SelectionSurface, text: string) => void
 }
 
+/**
+ * "Ask on the side" (SE-14): the side chat beside the session on screen, which
+ * takes a selection in that session's log as a quote card in a new tab. Set by
+ * provideSideChat in the main window; null where there is none (pop-outs, the vault).
+ */
+export interface SelectionAskSide {
+  /** The main session's log surface (useRunComposer): the only one offering it. */
+  surface: SelectionSurface
+  /** The session on screen can take a side chat now. */
+  available: () => boolean
+  /** A new side chat tab with the text as a quote card in its composer; never sends. */
+  ask: (text: string, anchor: QuoteAnchor | PromptAnchor | null) => Promise<AskSideResult>
+}
+
 /** Surfaces declared in this window, in mount order. */
 export const selectionSurfaces: SelectionSurface[] = []
 export const selectionHost = shallowRef<SelectionHost | null>(null)
 export const selectionBar = shallowRef<SelectionBar | null>(null)
 export const selectionTranslation = shallowRef<SelectionTranslation | null>(null)
 export const selectionQuoteNote = shallowRef<SelectionQuoteNote | null>(null)
+export const selectionAskSide = shallowRef<SelectionAskSide | null>(null)
 
 export function surfaceEls(surface: SelectionSurface): (HTMLElement | null)[] {
   return (Array.isArray(surface.el) ? surface.el : [surface.el]).map((r) => r.value)
@@ -147,7 +164,7 @@ export function surfaceEls(surface: SelectionSurface): (HTMLElement | null)[] {
  * bar and closes the translation and the Quote popover if they belong to it —
  * for when its content is replaced (another run, another file).
  */
-export function useSelectionSurface(surface: SelectionSurface): { dismiss: () => void } {
+export function useSelectionSurface(surface: SelectionSurface): { dismiss: () => void; surface: SelectionSurface } {
   selectionSurfaces.push(surface)
 
   function dismiss() {
@@ -164,5 +181,5 @@ export function useSelectionSurface(surface: SelectionSurface): { dismiss: () =>
     if (i !== -1) selectionSurfaces.splice(i, 1)
   })
 
-  return { dismiss }
+  return { dismiss, surface }
 }
