@@ -12,6 +12,9 @@
 //! RT-31: within one window the % only grows, yet `/usage` can answer with a %
 //! hours old. So per window, a stored % is kept over a lower one for the same
 //! reset, and over any from an earlier reset (an older window).
+//!
+//! RT-62: a `rate_limit_event`'s `unifiedWindows` is the server's live % and
+//! skips this: Anthropic can reset a quota without moving the reset.
 
 use chrono::{DateTime, Utc};
 use serde_json::Value;
@@ -107,9 +110,33 @@ fn keep_stored_percent(snapshot: &mut Value, prior: Option<&Value>) -> Vec<Strin
 pub async fn write(
     db: &sqlx::SqlitePool,
     key: &str,
+    snapshot: Value,
+    prior: Option<&Value>,
+    origin: &Origin<'_>,
+) -> bool {
+    store(db, key, snapshot, prior, origin, true).await
+}
+
+/// `write` for a `rate_limit_event`'s `unifiedWindows`: the server's live %
+/// for the request just made, so it is never stale and a lower one is stored —
+/// a quota reset can keep the window's reset time.
+pub async fn write_live(
+    db: &sqlx::SqlitePool,
+    key: &str,
+    snapshot: Value,
+    prior: Option<&Value>,
+    origin: &Origin<'_>,
+) -> bool {
+    store(db, key, snapshot, prior, origin, false).await
+}
+
+async fn store(
+    db: &sqlx::SqlitePool,
+    key: &str,
     mut snapshot: Value,
     prior: Option<&Value>,
     origin: &Origin<'_>,
+    keep_stored: bool,
 ) -> bool {
     if superseded(prior, origin) {
         tracing::debug!(
@@ -123,7 +150,7 @@ pub async fn write(
         );
         return false;
     }
-    let kept = keep_stored_percent(&mut snapshot, prior);
+    let kept = if keep_stored { keep_stored_percent(&mut snapshot, prior) } else { Vec::new() };
     if !kept.is_empty() {
         tracing::debug!(
             event = "plan_usage_kept_stored_percent",
@@ -324,5 +351,82 @@ mod tests {
         assert!(superseded(Some(&old), &origin));
         assert!(!superseded(Some(&json!({})), &origin));
         assert!(!superseded(None, &origin));
+    }
+
+    // The week ending 2026-12-29T00:00:00Z, as events and `/usage` write it.
+    const WEEK_RESET_EPOCH: i64 = 1_798_502_400;
+    const WEEK_RESET_USAGE: &str = "2026-12-29T00:00:00+00:00";
+
+    fn week_usage(seven_day: f64) -> Value {
+        json!({
+            "rate_limits_available": true,
+            "rate_limits": { "seven_day": { "utilization": seven_day, "resets_at": WEEK_RESET_USAGE } },
+        })
+    }
+
+    fn week_event(seven_day: f64) -> Value {
+        event(Some(json!({
+            "seven_day": { "utilization": seven_day, "resetsAt": WEEK_RESET_EPOCH, "status": "allowed" },
+        })))
+    }
+
+    #[tokio::test]
+    async fn a_live_event_after_a_quota_reset_lowers_the_stored_percent() {
+        let db = db().await;
+        assert!(persist_plan_usage(&db, "plan_usage", &week_usage(99.0), &Origin::now("probe", None)).await);
+        // 2026-12-23: Anthropic reset the weekly quota; the reset time did not move.
+        assert!(persist_plan_rate_limit_event(&db, "plan_usage", &week_event(0.0), &Origin::now("run_event", Some("r1"))).await);
+        let s = snapshot(&db).await;
+        assert_eq!(s.pointer("/windows/seven_day/utilization"), Some(&json!(0.0)));
+        assert_eq!(s.pointer("/windows/seven_day/resets_at"), Some(&reset(WEEK_RESET_EPOCH)));
+    }
+
+    #[tokio::test]
+    async fn a_live_event_lowers_every_window_it_lists() {
+        let db = db().await;
+        assert!(persist_plan_rate_limit_event(&db, "plan_usage", &live_event(0.62), &Origin::now("run_event", Some("r1"))).await);
+        let lower = event(Some(json!({
+            "five_hour": { "utilization": 0.05, "resetsAt": RESET_EPOCH, "status": "allowed" },
+            "seven_day": { "utilization": 0.1, "resetsAt": 1_795_435_200, "status": "allowed" },
+        })));
+        assert!(persist_plan_rate_limit_event(&db, "plan_usage", &lower, &Origin::now("run_event", Some("r1"))).await);
+        let s = snapshot(&db).await;
+        assert_eq!(s.pointer("/windows/five_hour/utilization"), Some(&json!(5.0)));
+        assert_eq!(s.pointer("/windows/five_hour/resets_at"), Some(&reset(RESET_EPOCH)));
+        assert_eq!(s.pointer("/windows/seven_day/utilization"), Some(&json!(10.0)));
+        assert_eq!(s.pointer("/windows/seven_day/resets_at"), Some(&reset(1_795_435_200)));
+        // The idle probe forwards the same events; they are as live.
+        let zero = event(Some(json!({ "five_hour": { "utilization": 0.0, "resetsAt": RESET_EPOCH } })));
+        assert!(persist_plan_rate_limit_event(&db, "plan_usage", &zero, &Origin::now("probe", Some("a1"))).await);
+        assert_eq!(stored(&db).await, Some(0.0));
+    }
+
+    #[tokio::test]
+    async fn an_init_read_still_keeps_the_stored_percent() {
+        let db = db().await;
+        assert!(persist_plan_rate_limit_event(&db, "plan_usage", &live_event(0.62), &Origin::now("run_event", Some("r1"))).await);
+        let init_at = |five_hour: f64| {
+            json!({
+                "type": "system", "subtype": "init",
+                "rate_limits": { "five_hour": { "utilization": five_hour, "resets_at": RESET_USAGE } },
+            })
+        };
+        assert!(persist_plan_init_rate_limits(&db, "plan_usage", &init_at(11.0), &Origin::now("run_init", Some("r2"))).await);
+        assert_eq!(stored(&db).await, Some(62.0));
+        assert!(persist_plan_init_rate_limits(&db, "plan_usage", &init_at(64.0), &Origin::now("run_init", Some("r2"))).await);
+        assert_eq!(stored(&db).await, Some(64.0));
+    }
+
+    #[tokio::test]
+    async fn an_event_asked_for_before_the_stored_read_is_dropped_even_when_lower() {
+        let db = db().await;
+        let t1 = Utc::now();
+        let probe = Origin { source: "probe", id: None, fetched_at: t1 };
+        assert!(persist_plan_usage(&db, "plan_usage", &week_usage(99.0), &probe).await);
+        let earlier = Origin { source: "run_event", id: Some("r1"), fetched_at: t1 - chrono::Duration::seconds(5) };
+        assert!(!persist_plan_rate_limit_event(&db, "plan_usage", &week_event(0.0), &earlier).await);
+        let s = snapshot(&db).await;
+        assert_eq!(s.pointer("/windows/seven_day/utilization"), Some(&json!(99.0)));
+        assert_eq!(s["fetched_at"], json!(t1.to_rfc3339()));
     }
 }

@@ -1048,7 +1048,7 @@ pub(crate) async fn persist_plan_rate_limit_event(
     let mut snapshot = prior.clone().unwrap_or_else(empty_plan_usage_snapshot);
     // RT-31: a newer CLI lists every window's live % under `unifiedWindows`.
     if crate::runs::plan_usage_live::apply_unified_windows(&mut snapshot, info) {
-        return crate::runs::plan_usage_order::write(db_pool, key, snapshot, prior.as_ref(), origin).await;
+        return crate::runs::plan_usage_order::write_live(db_pool, key, snapshot, prior.as_ref(), origin).await;
     }
     let Some(window_key) = info
         .get("rateLimitType")
