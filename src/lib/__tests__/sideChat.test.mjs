@@ -18,7 +18,7 @@ register(
 )
 const {
   SIDE_CHAT_DEFAULT_MODE, canSideChat, draftAfterSend, sideChatBlockReason, sideChatCanKeep, sideChatCanSend, sideChatEntries,
-  sideChatAskBlock, sideChatAskStep, sideChatContextLine, sideChatContextLost, sideChatErrorKey, sideChatHideStep, sideChatIds,
+  sideChatAskBlock, sideChatAskStep, sideChatContextLine, sideChatContextLost, sideChatErrorKey, sideChatIds,
   sideChatOpenFailure, sideChatOpenStep, sideChatQuote, sideChatRestore, sideChatResumeArgs, sideChatSeed, sideChatStep,
   sideChatVisibleEntries, withoutSideChats,
 } = await import('../sideChat.ts')
@@ -165,17 +165,25 @@ test('wiring: no "finished" notification for a side chat; the panel and a restor
   assert.match(panel, /if \(!sideChatCanSend\(/)
   assert.match(panel, /draftAfterSend\(text, await send\(text\), draft\.value\)/)
   const chat = src('../../components/sessions/useSideChat.ts')
-  assert.match(chat, /sideChatRestore\(known,/)
-  assert.match(chat, /if \(!sideChatCanKeep\(state\.value\)\) \{\s*toast\.error\(t\('run\.sideChat\.keepHeld'\)\)/)
-  assert.match(chat, /if \(next === 'send-held'\) await sendHeld\(id\)/)
+  // Every tab of a session coming back on screen: a held message goes out, a waiting open goes ahead.
+  assert.match(chat, /for \(const at of \[\.\.\.st\.tabs\]\) \{\s*const next = sideChatRestore\(at,/)
+  assert.match(chat, /if \(held\) await sendHeld\(id\)/)
+  // Keep as session waits while the active tab holds a message for the main turn (SE-13, per tab since SE-08).
+  assert.match(chat, /if \(!sideChatCanKeep\(at\)\) \{\s*toast\.error\(t\('run\.sideChat\.keepHeld'\)\)/)
   assert.match(chat, /sideChatOpenFailure\(e, mainRunning\.value, retried\)/)
-  assert.match(chat, /s\.status === 'running' && !live\.isListening\(s\.id\)\) live\.activate\(/)
-  // X hides: the side chat is never archived from the panel; a restart restores it hidden.
-  assert.doesNotMatch(chat, /store\.close\(/)
-  assert.match(chat, /store\.begin\(id, s, picksNow\(\), false\)/)
+  // After a webview reload every listed side chat that still runs is listened to again.
+  assert.match(chat, /for \(const s of sides\) if \(s\.status === 'running' && !live\.isListening\(s\.id\)\) live\.activate\(/)
+  // X hides: only side chats of tabs without a turn are archived (SE-08); a restart restores the rest hidden.
+  const hide = chat.slice(chat.indexOf('async function hide('), chat.indexOf('\n  }\n', chat.indexOf('async function hide(')))
+  assert.match(hide, /sideChatTabsOnHide\(st\.tabs, st\.activeKey, tabRunning\)/)
+  assert.match(hide, /for \(const gone of next\.archive\)/)
+  assert.match(hide, /st\.visible = false/)
+  assert.match(chat, /store\.restore\(mainRunId, sides, picks\)/)
+  const sideStore = src('../../stores/sideChats.ts')
+  assert.doesNotMatch(sideStore.slice(sideStore.indexOf('function restore('), sideStore.indexOf('function findTab(')), /visible/)
   assert.match(chat, /registerMenuAction\(SIDE_CHAT_ACTION, \(\) => void show\(\)\)/)
   assert.match(panel, /<aside v-if="state\?\.visible"/)
-  assert.match(panel, /@click="hide"/)
+  assert.match(src('../../components/sessions/SideChatTabs.vue'), /@click="hide"/)
   assert.match(src('../../stores/sideChats.ts'), /sideChatIds\(/)
 })
 
@@ -242,11 +250,16 @@ test('wiring: the side chat panel has its own picker, seeded at open, sent on re
   const chat = src('../../components/sessions/useSideChat.ts')
   assert.match(chat, /sideChatResumeArgs\(/)
   assert.match(chat, /resumeRun\(s\.id, a\.permissionMode, a\.model, false, a\.effort, a\.style\)/)
-  assert.match(chat, /sideChatResumeArgs\(\s*st,[\s\S]*?sessionDefaults\.value\.effort,\s*text,?\s*\)/)
+  // The tab's own picks and mode go with its turn.
+  assert.match(chat, /sideChatResumeArgs\(\s*tab,[\s\S]*?sessionDefaults\.value\.effort,\s*text,?\s*\)/)
+  assert.match(chat, /effortLevelsFor\(s\.engine, tab\.model,/)
   assert.doesNotMatch(panel, /onPickerClosed|focusIfLost|@closed/, 'the panel never opens the picker by open()')
-  const begins = chat.match(/store\.begin\([^)]*\)/g) ?? []
-  assert.equal(begins.length, 3)
-  for (const call of begins) assert.match(call, /picksNow\(\)/, call)
+  // Every tab starts on the main composer's picks: a new one, and those restored after a restart.
+  const made = chat.match(/newSideChatTab\([^\n]*/g) ?? []
+  assert.equal(made.length, 1)
+  for (const call of made) assert.match(call, /picksNow\(\)/, call)
+  assert.match(chat, /const picks = picksNow\(\)\s*\n\s*pending = store\.list\(mainRunId\)/)
+  assert.doesNotMatch(chat, /store\.begin\(/)
   assert.match(chat, /sideChatSeed\(/)
   const picker = src('../../components/sessions/useSideChatPicker.ts')
   assert.match(picker, /setRunClaudeAccount\(s\.id,/)
@@ -256,9 +269,11 @@ test('wiring: the side chat panel has its own picker, seeded at open, sent on re
   for (const main of [/pickModel\(/, /\beffortPick\b/, /\bstylePick\b/, /\bpermissionMode\b/, /handleAccountChange\(/, /\bselectModel\(/]) {
     assert.doesNotMatch(picker, main, String(main))
   }
+  // The picker reads and writes the active tab only.
+  assert.match(picker, /const \{ tab, side, sideRunning \} = useSideChat\(\)/)
+  assert.doesNotMatch(picker, /\bstate\.value\b/)
   const store = src('../../stores/sideChats.ts')
-  const begin = store.slice(store.indexOf('function begin('), store.indexOf('function drop('))
-  for (const field of ['model', 'effort', 'account', 'style']) assert.match(begin, new RegExp(`\\b${field}\\b`), field)
+  assert.match(store, /sideChatRestoredTabs\(sides, picks\)/)
 })
 
 test('the panel hides the session marks and the init row (Claude); real errors stay', () => {
@@ -339,17 +354,84 @@ test('the panel keeps the account-switch stop mark, so a stopped answer has its 
   assert.equal(sideChatContextLost(true, sideChatEntries([stop])), false)
 })
 
-// `/btw` opens or focuses the panel; it never hides an open one (or drops its state).
-test('wiring: ask() opens or focuses the side chat, never toggles, closes or drops it', async () => {
+// The body of `function name(` in useSideChat.ts, up to its closing brace at two spaces.
+function bodyOf(chat, head) {
+  const start = chat.indexOf(head)
+  const end = chat.indexOf('\n  }\n', start)
+  assert.ok(start > 0 && end > start, `${head} found`)
+  return chat.slice(start, end)
+}
+
+test('wiring: a held message goes out once its tab\'s fork returns (back from another session too)', async () => {
+  const { readFileSync } = await import('node:fs')
+  const chat = readFileSync(new URL('../../components/sessions/useSideChat.ts', import.meta.url), 'utf8')
+  const open = bodyOf(chat, 'async function tryOpen(')
+  // Only for the session on screen: sendHeld reads its state (coming back sends it otherwise).
+  assert.match(open, /now\.phase = 'open'\s*\n(\s*\/\/[^\n]*\n)*\s*if \(now\.held !== null && currentRunId\.value === mainRunId\) await sendHeld\(mainRunId\)/)
+})
+
+test('wiring: a failed list keeps no empty panel; a request lists again, and a hidden panel picks up merged side chats', async () => {
+  const { readFileSync } = await import('node:fs')
+  const chat = readFileSync(new URL('../../components/sessions/useSideChat.ts', import.meta.url), 'utf8')
+  // Only a new tab makes a panel; it is reached once the list worked (or from "+" on a shown panel).
+  assert.equal(chat.match(/store\.ensure\(/g)?.length, 1)
+  assert.match(bodyOf(chat, 'function startTab('), /store\.ensure\(mainRunId\)/)
+  const loaded = bodyOf(chat, 'function loaded(')
+  assert.match(loaded, /console\.warn\('side chat: listing the open side chats failed', mainRunId, e\)\s*\n\s*return null/)
+  assert.match(bodyOf(chat, 'async function loadedOrToast('), /if \(!st\) toast\.error\(t\('run\.sideChat\.errors\.list'\)\)/)
+  const panel = bodyOf(chat, 'async function openPanel(')
+  assert.match(panel, /const st = await loadedOrToast\(id\)\s*\n\s*if \(!st \|\| currentRunId\.value !== id\) return/)
+  assert.match(panel, /if \(known && !st\.visible && sideChatCanRelist\(st\.tabs\)\) await relist\(id, st\)/)
+  assert.match(bodyOf(chat, 'async function newTab('), /if \(!\(await loadedOrToast\(id\)\) \|\| currentRunId\.value !== id\) return null/)
+  assert.match(bodyOf(chat, 'async function ask('), /if \(!\(await loadedOrToast\(id\)\) \|\| currentRunId\.value !== id\) return false/)
+  assert.match(bodyOf(chat, 'async function relist('), /sideChatMissingTabs\(st\.tabs, await store\.list\(mainRunId\), picks\)/)
+})
+
+test('wiring: a side chat is archived only by X, the trash, or a fork whose tab is gone', async () => {
+  const { readFileSync } = await import('node:fs')
+  const chat = readFileSync(new URL('../../components/sessions/useSideChat.ts', import.meta.url), 'utf8')
+  const fns = [...chat.matchAll(/^ {2}(?:async )?function (\w+)\(/gm)].map((m) => [m.index, m[1]])
+  const owners = [...chat.matchAll(/store\.close\(/g)].map((m) => fns.filter(([at]) => at < m.index).at(-1)?.[1])
+  assert.deepEqual([...new Set(owners)].sort(), ['hide', 'trash', 'tryOpen'])
+  // A failed archive keeps the tab at its place; a tab without a side chat just goes.
+  assert.match(bodyOf(chat, 'async function hide('), /st\.tabs = sideChatTabBack\(st\.tabs, gone, order\)/)
+  assert.match(bodyOf(chat, 'async function trash('), /if \(!s\) \{\s*dropTab\(st, key\)\s*\n\s*return true/)
+  // The running test's tab is not the i18n `t` of the session.
+  assert.doesNotMatch(chat, /function tabRunning\(t\b/)
+})
+
+test('wiring: the tab strip is a roving tab list; a tab being made says so, not "Running"', async () => {
+  const { readFileSync } = await import('node:fs')
+  const tabs = readFileSync(new URL('../../components/sessions/SideChatTabs.vue', import.meta.url), 'utf8')
+  assert.match(tabs, /:tabindex="at\.key === tabStop \? 0 : -1"/)
+  assert.match(tabs, /@keydown="onKeydown\(\$event, at\.key\)"/)
+  assert.match(tabs, /sideChatTabNeighbour\(tabs\.value, key, e\.key === 'ArrowRight' \? 1 : -1\)/)
+  assert.match(tabs, /:aria-controls="at\.key === state\?\.activeKey \? SIDE_CHAT_TAB_PANEL_ID : undefined"/)
+  assert.match(tabs, /<Spinner v-if="at\.phase === 'opening'"[^>]*t\('run\.sideChat\.opening'\)/)
+  assert.match(tabs, /<Spinner v-else-if="tabRunning\(at\)"[^>]*t\('run\.sideChat\.running'\)/)
+  // Every tab has a trash: with a side chat it asks; without one it just closes the tab.
+  assert.match(tabs, /v-if="trashStep === 'confirm'"/)
+  assert.match(tabs, /v-else-if="trashStep === 'drop'"[\s\S]*?run\.sideChat\.closeTab/)
+  assert.match(tabs, /sideChatTrashStep\(at\) === 'drop' \|\| await confirm\(/)
+  const panel = readFileSync(new URL('../../components/sessions/SideChatPanel.vue', import.meta.url), 'utf8')
+  assert.match(panel, /:id="SIDE_CHAT_TAB_PANEL_ID"[^>]*role="tabpanel"[^>]*:aria-labelledby="state\?\.activeKey \? sideChatTabId\(state\.activeKey\) : undefined"/)
+  assert.match(tabs, /:id="sideChatTabId\(at\.key\)"/)
+})
+
+// `/btw` opens a new tab (SE-08), or shows the panel when empty; it never hides an open one.
+test('wiring: ask() makes a new tab or shows the side chat, never toggles, closes or drops it', async () => {
   const { readFileSync } = await import('node:fs')
   const chat = readFileSync(new URL('../../components/sessions/useSideChat.ts', import.meta.url), 'utf8')
   const start = chat.indexOf('async function ask(')
   const end = chat.indexOf('\n  }\n', start)
   assert.ok(start > 0 && end > start, 'ask() found')
   const body = chat.slice(start, end)
-  assert.match(body, /await show\(\)/)
-  assert.doesNotMatch(body, /\b(toggle|close|hide)\(|store\.drop\(/)
-  const open = chat.slice(chat.indexOf('async function show('), chat.indexOf('\n  }\n', chat.indexOf('async function show(')))
+  assert.match(body, /if \(!text\) \{\s*await show\(\)/)
+  assert.match(body, /startTab\(id\)/)
+  assert.match(body, /return sendTo\(now, text\)/)
+  assert.doesNotMatch(body, /\b(toggle|close|hide|trash)\(|store\.drop\(/)
+  const open = chat.slice(chat.indexOf('function show('), chat.indexOf('\n  }\n', chat.indexOf('function show(')))
+  assert.match(open, /openPanel\('menu'\)/)
   assert.doesNotMatch(open, /\b(toggle|close|hide)\(|store\.drop\(/)
 })
 
@@ -390,16 +472,12 @@ test('the Side chat button toggles; the menu (and /btw) opens, shows or focuses,
   assert.equal(sideChatOpenStep({ visible: true, side: null, phase: 'error' }, 'button'), 'hide')
 })
 
-test('X keeps a side chat hidden; with none made yet (waiting, opening, failed) the panel state goes', () => {
-  assert.equal(sideChatHideStep({ side: { id: 's1' } }), 'hide')
-  assert.equal(sideChatHideStep({ side: null }), 'drop')
-})
-
+// X on the panel and the tabs: sideChatTabs.test.mjs (SE-08).
 test('the dock, the tray and notifications skip every side chat, shown or hidden', () => {
   const states = [
-    { visible: true, side: { id: 's1' } },
-    { visible: false, side: { id: 's2' } },
-    { visible: true, side: null },
+    { visible: true, tabs: [{ side: { id: 's1' } }] },
+    { visible: false, tabs: [{ side: { id: 's2' } }] },
+    { visible: true, tabs: [{ side: null }] },
   ]
   assert.deepEqual([...sideChatIds(states)], ['s1', 's2'])
   assert.equal(sideChatIds([]).size, 0)

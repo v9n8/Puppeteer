@@ -136,23 +136,11 @@ async fn merge_columns(conn: &mut SqliteConnection, keep: &str, drop: &str) -> R
 
 /// Point everything that names `drop` at `keep`; returns how many rows changed.
 async fn repoint(conn: &mut SqliteConnection, keep: &str, drop: &str) -> Result<u64, String> {
-    // One open side chat per main run (0064): B's goes to the archive when the kept run has one.
-    let archived = exec(
-        conn,
-        "UPDATE runs SET archived_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') \
-         WHERE side_of_run_id = ?2 AND archived_at IS NULL AND deleted_at IS NULL \
-           AND EXISTS (SELECT 1 FROM runs WHERE side_of_run_id = ?1 AND archived_at IS NULL AND deleted_at IS NULL)",
-        keep,
-        drop,
-    )
-    .await?;
-    if archived > 0 {
-        tracing::info!(event = "session_merge_side_chat_archived", kept_run = keep, dropped_run = drop);
-    }
     let mut n = 0;
     for sql in [
         // Before B's row goes: its unlink trigger (0014) would clear the fork's source.
         "UPDATE runs SET forked_from_run_id = ?1 WHERE forked_from_run_id = ?2 AND id <> ?1",
+        // B's side chats become more tabs of the kept run's panel, still open.
         "UPDATE runs SET side_of_run_id = ?1 WHERE side_of_run_id = ?2 AND id <> ?1",
         "UPDATE runs SET conductor_run_id = ?1 WHERE conductor_run_id = ?2 AND id <> ?1",
         "UPDATE notes SET run_id = ?1 WHERE run_id = ?2",

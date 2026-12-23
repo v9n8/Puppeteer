@@ -674,6 +674,15 @@
     "slashTip": "Hỏi bên lề trong Side chat",
     "slashNotQueued": "/btw đi vào Side chat, không xếp hàng được: tin giữ nguyên nội dung cũ.",
     "busy": "Side chat đang bận: gửi lại /btw khi nó xong.",
+    "tabs": "Các Side chat",
+    "untitled": "Side chat mới",
+    "newTab": "Mở tab Side chat mới",
+    "running": "Đang chạy",
+    "trash": "Đóng và lưu trữ Side chat này",
+    "trashTitle": "Đóng Side chat này?",
+    "trashMessage": "Tab sẽ đóng và hội thoại được lưu trữ (vẫn ẩn). Câu trả lời đang chạy sẽ bị dừng trước.",
+    "trashConfirm": "Đóng Side chat",
+    "closeTab": "Đóng tab này",
     "errors": {
       "run_active": "Dừng Side chat trước đã.",
       "run_trashed": "Session này đang ở Thùng rác.",
@@ -685,7 +694,8 @@
       "source_busy": "Chờ lượt hiện tại xong…",
       "side_of_side": "Side chat không có Side chat của riêng nó.",
       "not_side_chat": "Session này không phải Side chat.",
-      "popout": "Side chat chỉ có ở cửa sổ chính."
+      "popout": "Side chat chỉ có ở cửa sổ chính.",
+      "list": "Không đọc được các Side chat của Session này. Hãy thử lại."
     }
   }
 }

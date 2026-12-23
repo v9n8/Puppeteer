@@ -11,7 +11,7 @@ import { entryOrTextQuote, type DraftQuote } from './quote'
 import { resumeStyleFor } from './slashCommand'
 import { isContextLostMark, parseStreamLogWindow, type StreamEntry } from './streamEvents'
 
-/** The open side chat of a main session (`side_chat_get` / `side_chat_open`). */
+/** An open side chat of a main session, one tab of its panel (`side_chat_list` / `side_chat_new`). */
 export interface SideChat {
   id: string
   main_run_id: string
@@ -24,6 +24,8 @@ export interface SideChat {
   from: number
   /** False: the history is shown, but the model starts afresh. */
   conversation: boolean
+  /** First prompt of its own turns ('' without text): its tab's title; null before any. */
+  prompt: string | null
 }
 
 interface SideChatSource {
@@ -231,14 +233,169 @@ export function sideChatOpenStep(
   return !known.side && known.phase === 'error' ? 'retry' : 'focus'
 }
 
-/** X (or the button) on a shown panel: a side chat is kept, hidden; with none made yet there is nothing to keep. */
-export function sideChatHideStep(known: { side: unknown }): 'hide' | 'drop' {
-  return known.side ? 'hide' : 'drop'
+/** Side chat run ids of every tab of every panel, shown or hidden: the dock, the tray and notifications skip them. */
+export function sideChatIds(states: Iterable<{ tabs: readonly { side: Pick<SideChat, 'id'> | null }[] }>): Set<string> {
+  return new Set([...states].flatMap((s) => s.tabs.flatMap((tab) => (tab.side ? [tab.side.id] : []))))
 }
 
-/** Side chat run ids of every panel state, shown or hidden: the dock, the tray and notifications skip them. */
-export function sideChatIds(states: Iterable<{ side: Pick<SideChat, 'id'> | null }>): Set<string> {
-  return new Set([...states].flatMap((s) => (s.side ? [s.side.id] : [])))
+export type SideChatPhase = 'opening' | 'wait' | 'open' | 'error'
+
+/** The element id of the active tab's log: the tab strip's `aria-controls`. */
+export const SIDE_CHAT_TAB_PANEL_ID = 'side-chat-tab-panel'
+
+/** The element id of tab `key` in the strip: the tab panel's `aria-labelledby`. */
+export function sideChatTabId(key: string): string {
+  return `side-chat-tab-${key}`
+}
+
+/** One tab of a main session's side chat panel: its side chat, with its own picks and mode. */
+export interface SideChatTab extends SideChatPicks {
+  /** Stable for the tab's life: the side chat id when restored, a fresh uuid while its fork is made. */
+  key: string
+  side: SideChat | null
+  /** `opening`: the fork is being made; `wait`: until the main turn ends; `error`: `error` says why. */
+  phase: SideChatPhase
+  /** The side chat's permission mode: plan until the user picks another. */
+  mode: string
+  /** A message waiting for the main turn to end (a Codex side chat not started yet). Memory only: an app restart loses it (accepted). */
+  held: string | null
+  error: string | null
+  sending: boolean
+}
+
+export function newSideChatTab(key: string, picks: SideChatPicks, side: SideChat | null = null): SideChatTab {
+  const { model, effort, account, style } = picks
+  return {
+    key, side, phase: side ? 'open' : 'opening', mode: SIDE_CHAT_DEFAULT_MODE, model, effort, account, style,
+    held: null, error: null, sending: false,
+  }
+}
+
+type Keyed = { key: string }
+
+/** The tab `activeKey` names; null when none does. */
+export function sideChatActiveTab<T extends Keyed>(tabs: readonly T[], activeKey: string | null): T | null {
+  return tabs.find((tab) => tab.key === activeKey) ?? null
+}
+
+/** A new tab goes last and becomes the active one. */
+export function addSideChatTab<T extends Keyed>(tabs: readonly T[], tab: T): { tabs: T[]; activeKey: string } {
+  return { tabs: [...tabs, tab], activeKey: tab.key }
+}
+
+/**
+ * Without tab `key`. Removing the active tab selects its right neighbour, or
+ * its left one when it was last; none left gives null. Another tab's removal
+ * keeps the selection.
+ */
+export function removeSideChatTab<T extends Keyed>(
+  tabs: readonly T[], key: string, activeKey: string | null,
+): { tabs: T[]; activeKey: string | null } {
+  const at = tabs.findIndex((tab) => tab.key === key)
+  if (at < 0) return { tabs: [...tabs], activeKey }
+  const rest = tabs.filter((tab) => tab.key !== key)
+  if (key !== activeKey) return { tabs: rest, activeKey }
+  return { tabs: rest, activeKey: (rest[at] ?? rest[at - 1])?.key ?? null }
+}
+
+/** The selection once tab `key` is clicked: it, when it is still there. */
+export function selectSideChatTab(tabs: readonly Keyed[], key: string, activeKey: string | null): string | null {
+  return tabs.some((tab) => tab.key === key) ? key : activeKey
+}
+
+/** The tab ← (`-1`) or → (`1`) of tab `key`, wrapping around; null when `key` is not there. */
+export function sideChatTabNeighbour(tabs: readonly Keyed[], key: string, step: 1 | -1): string | null {
+  const at = tabs.findIndex((tab) => tab.key === key)
+  if (at < 0) return null
+  return tabs[(at + step + tabs.length) % tabs.length].key
+}
+
+/** The tab's title: its first prompt (or the message it holds), on one line; null before any ("New side chat"). */
+export function sideChatTabTitle(tab: { side: { prompt: string | null } | null; held: string | null }): string | null {
+  const text = (tab.side?.prompt || tab.held || '').replace(/\s+/g, ' ').trim()
+  return text || null
+}
+
+/** Whether the tab ran a turn, runs one, or holds a message for one: hiding the panel keeps it. */
+export function sideChatTabHasTurn(
+  tab: { side: { prompt: string | null } | null; held: string | null; sending: boolean },
+  running: boolean,
+): boolean {
+  return running || tab.sending || tab.held !== null || (tab.side?.prompt ?? null) !== null
+}
+
+/**
+ * X on the panel: the tabs with a turn stay; the others go. `archive` are those
+ * gone with a side chat (it is archived, nobody would see it again); a tab
+ * still opening, waiting or failed just goes (an open that returns later finds
+ * no tab and archives its fork). The selection stays when its tab does, else
+ * the last tab left.
+ */
+export function sideChatTabsOnHide<T extends SideChatTab>(
+  tabs: readonly T[], activeKey: string | null, running: (tab: T) => boolean,
+): { tabs: T[]; activeKey: string | null; archive: T[] } {
+  const kept = tabs.filter((tab) => sideChatTabHasTurn(tab, running(tab)))
+  const archive = tabs.filter((tab) => tab.side && !kept.includes(tab))
+  const active = kept.some((tab) => tab.key === activeKey) ? activeKey : kept[kept.length - 1]?.key ?? null
+  return { tabs: kept, activeKey: active, archive }
+}
+
+/**
+ * `tabs` with `gone` back where it stood in `order` (the tabs before a hide
+ * whose archive of it failed): before the first tab that came after it there.
+ * A tab made since sorts after every old one.
+ */
+export function sideChatTabBack<T extends Keyed>(tabs: readonly T[], gone: T, order: readonly Keyed[]): T[] {
+  const rank = (key: string) => {
+    const i = order.findIndex((tab) => tab.key === key)
+    return i < 0 ? Infinity : i
+  }
+  const at = rank(gone.key)
+  const next = tabs.findIndex((tab) => rank(tab.key) > at)
+  return next < 0 ? [...tabs, gone] : [...tabs.slice(0, next), gone, ...tabs.slice(next)]
+}
+
+/**
+ * What a tab's trash does: `confirm` (asks, then archives its side chat), or
+ * `drop` for a tab without one (still opening, waiting, or failed): it just
+ * goes, nothing to archive.
+ */
+export function sideChatTrashStep(tab: { side: unknown }): 'confirm' | 'drop' {
+  return tab.side ? 'confirm' : 'drop'
+}
+
+/**
+ * Whether a list of the open side chats may add tabs now: not while a tab's
+ * fork is being made, as its side chat is listed before the tab knows its id
+ * (it would show twice).
+ */
+export function sideChatCanRelist(tabs: readonly { phase: SideChatPhase }[]): boolean {
+  return !tabs.some((tab) => tab.phase === 'opening')
+}
+
+/** New tabs, oldest first, for the listed side chats (`sides`) no tab shows: moved here by a session merge. */
+export function sideChatMissingTabs(
+  tabs: readonly { side: Pick<SideChat, 'id'> | null }[], sides: readonly SideChat[], picks: SideChatPicks,
+): SideChatTab[] {
+  const shown = new Set(tabs.flatMap((tab) => (tab.side ? [tab.side.id] : [])))
+  return sides.filter((s) => !shown.has(s.id)).map((s) => newSideChatTab(s.id, picks, s))
+}
+
+/**
+ * Whether "+" makes a tab now: not while a fork is being made, nor while an
+ * empty tab waits for the main turn (a fast second click would fork twice, as
+ * nothing else stops it).
+ */
+export function sideChatCanAddTab(tabs: readonly { phase: SideChatPhase; held: string | null }[]): boolean {
+  return !tabs.some((tab) => tab.phase === 'opening' || (tab.phase === 'wait' && tab.held === null))
+}
+
+/** The tabs of a panel restored from the backend (oldest first), the newest one active. */
+export function sideChatRestoredTabs(
+  sides: readonly SideChat[], picks: SideChatPicks,
+): { tabs: SideChatTab[]; activeKey: string | null } {
+  const tabs = sides.map((s) => newSideChatTab(s.id, picks, s))
+  return { tabs, activeKey: tabs[tabs.length - 1]?.key ?? null }
 }
 
 /** A side chat answer brought back to the main composer: a quote of the side chat's message, marked as such. */

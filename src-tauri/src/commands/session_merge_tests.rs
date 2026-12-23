@@ -120,11 +120,12 @@ async fn bookmarks_quotes_and_links_move_and_references_point_at_the_kept_card()
          ('fork', 'p1', 'session', 'done', 'claude', 'c', 'rb')",
     )
     .await;
-    // Both cards have an open side chat: only one may stay open on the kept card.
+    // Both cards have open side chats: all of them stay open on the kept card.
     run(
         &db,
         "INSERT INTO runs (id, project_id, type, status, engine, created_at, side_of_run_id) VALUES \
-         ('side_a', 'p1', 'session', 'done', 'claude', 'c', 'ra'), ('side_b', 'p1', 'session', 'done', 'claude', 'c', 'rb')",
+         ('side_a', 'p1', 'session', 'done', 'claude', 'c', 'ra'), ('side_b', 'p1', 'session', 'done', 'claude', 'c', 'rb'), \
+         ('side_b2', 'p1', 'session', 'done', 'claude', 'c', 'rb')",
     )
     .await;
     run(&db, "INSERT INTO remote_audit (id, ts, run_id, action, result) VALUES ('au', 'c', 'rb', 'start_run', 'accepted')").await;
@@ -147,8 +148,8 @@ async fn bookmarks_quotes_and_links_move_and_references_point_at_the_kept_card()
     assert_eq!(one::<String>(&db, "SELECT run_id FROM run_mcp_overrides").await, "ra");
     assert_eq!(one::<String>(&db, "SELECT forked_from_run_id FROM runs WHERE id = 'fork'").await, "ra");
     assert_eq!(one::<String>(&db, "SELECT side_of_run_id FROM runs WHERE id = 'side_b'").await, "ra");
-    assert!(one::<Option<String>>(&db, "SELECT archived_at FROM runs WHERE id = 'side_b'").await.is_some());
-    assert!(one::<Option<String>>(&db, "SELECT archived_at FROM runs WHERE id = 'side_a'").await.is_none());
+    assert_eq!(one::<String>(&db, "SELECT side_of_run_id FROM runs WHERE id = 'side_b2'").await, "ra");
+    assert_eq!(one::<i64>(&db, "SELECT COUNT(*) FROM runs WHERE side_of_run_id = 'ra' AND archived_at IS NULL").await, 3);
     assert_eq!(one::<String>(&db, "SELECT run_id FROM remote_audit").await, "ra");
 }
 

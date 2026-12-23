@@ -148,8 +148,8 @@ pub(crate) async fn archive_tree(
 /// Clear the session's stamp and that of the workers archived with it (same
 /// stamp); a worker archived on its own earlier stays archived. Returns the ids.
 pub(crate) async fn unarchive_tree(db: &Db, run_id: &str) -> Result<Vec<String>, String> {
-    // A side chat (TU-09) reads as not archived: closed is closed, and reopening
-    // one would be a second open side chat of its main session.
+    // A side chat (TU-09) reads as not archived: closed is closed (its tab was
+    // trashed, or hidden before any turn).
     let at: Option<Option<String>> =
         sqlx::query_scalar("SELECT CASE WHEN side_of_run_id IS NULL THEN archived_at END FROM runs WHERE id = ?")
             .bind(run_id)

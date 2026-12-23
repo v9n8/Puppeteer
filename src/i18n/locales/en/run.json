@@ -674,6 +674,15 @@
     "slashTip": "Ask on the side in Side chat",
     "slashNotQueued": "/btw goes to the Side chat and cannot wait in the queue: the message keeps its text.",
     "busy": "The side chat is still busy: send /btw again when it finishes.",
+    "tabs": "Side chats",
+    "untitled": "New side chat",
+    "newTab": "New side chat tab",
+    "running": "Running",
+    "trash": "Close and archive this side chat",
+    "trashTitle": "Close this side chat?",
+    "trashMessage": "Its tab closes and the conversation is archived (it stays hidden). A running answer is stopped first.",
+    "trashConfirm": "Close side chat",
+    "closeTab": "Close this tab",
     "errors": {
       "run_active": "Stop the side chat first.",
       "run_trashed": "This session is in the Trash.",
@@ -685,7 +694,8 @@
       "source_busy": "Waiting for the current turn to finish…",
       "side_of_side": "A side chat has no side chat of its own.",
       "not_side_chat": "This session is not a side chat.",
-      "popout": "The side chat is only in the main window."
+      "popout": "The side chat is only in the main window.",
+      "list": "The side chats of this session could not be read. Try again."
     }
   }
 }

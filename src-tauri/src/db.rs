@@ -158,6 +158,10 @@ mod thread_source_tests;
 mod run_pr_link_tests;
 
 #[cfg(test)]
+#[path = "db_run_side_chat_tabs_tests.rs"]
+mod run_side_chat_tabs_tests;
+
+#[cfg(test)]
 #[path = "db_test_support.rs"]
 pub(crate) mod test_support;
 

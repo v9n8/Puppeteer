@@ -53,6 +53,9 @@ addRun('theirs', 'p2', 'Theirs');
 // A side chat of `mine` (TU-09): hidden until it is kept as a session.
 addRun('aside', 'p1', 'Aside');
 db.exec("UPDATE runs SET side_of_run_id = 'mine' WHERE id = 'aside'");
+// A second open side chat of the same session (SE-08: one per panel tab).
+addRun('aside2', 'p1', 'Aside two');
+db.exec("UPDATE runs SET side_of_run_id = 'mine' WHERE id = 'aside2'");
 // A long session for `tail` / `from_turn`: 40 turns of ~300 chars, far over a 500-char page.
 writeFileSync(
   join(appData, 'long.jsonl'),

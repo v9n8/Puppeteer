@@ -1,22 +1,17 @@
 import { defineStore } from 'pinia'
 import { computed, reactive } from 'vue'
 import { invoke } from '@/lib/tauri'
-import { SIDE_CHAT_DEFAULT_MODE, sideChatIds, type SideChat, type SideChatPicks } from '@/lib/sideChat'
+import { sideChatIds, sideChatRestoredTabs, type SideChat, type SideChatPicks, type SideChatTab } from '@/lib/sideChat'
 
 /**
- * One main session's side chat panel (TU-09). Its picks (`SideChatPicks`: model,
- * effort, account, style) are its own, seeded from the main composer at open.
+ * One main session's side chat panel (TU-09): its tabs (SE-08), one side chat
+ * each. A tab's picks (`SideChatPicks`: model, effort, account, style) and mode
+ * are its own, seeded from the main composer when the tab is made.
  */
-export interface SideChatState extends SideChatPicks {
-  side: SideChat | null
-  /** `opening`: the fork is being made; `wait`: until the main turn ends; `error`: `error` says why. */
-  phase: 'opening' | 'wait' | 'open' | 'error'
-  /** The side chat's permission mode: plan until the user picks another. */
-  mode: string
-  /** A message waiting for the main turn to end (a Codex side chat not started yet). Memory only: an app restart loses it (accepted). */
-  held: string | null
-  error: string | null
-  sending: boolean
+export interface SideChatState {
+  tabs: SideChatTab[]
+  /** The tab the panel shows; null with no tab. */
+  activeKey: string | null
   /** Bumped when the panel is shown again or asked for while shown: it takes the focus. */
   focusSeq: number
   /** The panel shows this state; false: hidden by X, or restored after a restart (never persisted). */
@@ -26,36 +21,43 @@ export interface SideChatState extends SideChatPicks {
 /**
  * Side chat panels per main session, kept while the app runs so leaving a
  * session and coming back shows its panel as it was (the backend keeps the
- * side chat itself: `side_chat_get` restores it, hidden, after a restart). X
- * only hides a panel. The dock and the tray leave these side chats out (`ids`),
- * shown or hidden.
+ * side chats themselves: `side_chat_list` restores the tabs, hidden, after a
+ * restart). X only hides a panel. The dock and the tray leave these side chats
+ * out (`ids`), every tab, shown or hidden.
  */
 export const useSideChatsStore = defineStore('sideChats', () => {
   const byMain = reactive(new Map<string, SideChatState>())
 
   const ids = computed(() => sideChatIds(byMain.values()))
 
-  function begin(mainRunId: string, side: SideChat | null, picks: SideChatPicks, visible = true): SideChatState {
-    const { model, effort, account, style } = picks
-    byMain.set(mainRunId, {
-      side, phase: side ? 'open' : 'opening', mode: SIDE_CHAT_DEFAULT_MODE, model, effort, account, style,
-      held: null, error: null, sending: false, focusSeq: 0, visible,
-    })
+  /** The panel of `mainRunId`, made hidden and empty when it has none yet. */
+  function ensure(mainRunId: string): SideChatState {
+    if (!byMain.has(mainRunId)) byMain.set(mainRunId, { tabs: [], activeKey: null, focusSeq: 0, visible: false })
     return byMain.get(mainRunId)!
   }
 
-  function drop(mainRunId: string) {
-    byMain.delete(mainRunId)
+  /** The panel of `mainRunId` with the tabs of its open side chats (`list`): hidden, the newest active. */
+  function restore(mainRunId: string, sides: SideChat[], picks: SideChatPicks): SideChatState {
+    const st = ensure(mainRunId)
+    const { tabs, activeKey } = sideChatRestoredTabs(sides, picks)
+    st.tabs = tabs
+    st.activeKey = activeKey
+    return st
   }
 
-  /** The open side chat the backend has for `mainRunId` (none after a keep or an archive). */
-  function fetchOpen(mainRunId: string): Promise<SideChat | null> {
-    return invoke<SideChat | null>('side_chat_get', { mainRunId })
+  /** Tab `key` of `mainRunId`'s panel (reactive); undefined once it is gone. */
+  function findTab(mainRunId: string, key: string): SideChatTab | undefined {
+    return byMain.get(mainRunId)?.tabs.find((tab) => tab.key === key)
   }
 
-  /** The open side chat of `mainRunId`, made now when there is none. */
-  function open(mainRunId: string): Promise<SideChat> {
-    return invoke<SideChat>('side_chat_open', { mainRunId })
+  /** The open side chats of `mainRunId`, oldest first (none after a keep or an archive). */
+  function list(mainRunId: string): Promise<SideChat[]> {
+    return invoke<SideChat[]>('side_chat_list', { mainRunId })
+  }
+
+  /** A new side chat of `mainRunId`, whatever others are open: a new tab's. */
+  function create(mainRunId: string): Promise<SideChat> {
+    return invoke<SideChat>('side_chat_new', { mainRunId })
   }
 
   function close(sideRunId: string): Promise<void> {
@@ -66,5 +68,5 @@ export const useSideChatsStore = defineStore('sideChats', () => {
     return invoke<void>('side_chat_keep', { runId: sideRunId })
   }
 
-  return { byMain, ids, begin, drop, fetchOpen, open, close, keep }
+  return { byMain, ids, ensure, restore, findTab, list, create, close, keep }
 })

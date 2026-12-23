@@ -1,0 +1,217 @@
+// Unit tests for the side chat tabs of lib/sideChat.ts (many side chats per session, SE-08).
+// Run: node --test src/lib/__tests__/sideChatTabs.test.mjs
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { register } from 'node:module'
+
+// sideChat.ts imports siblings without an extension (Vite style); resolve
+// those to `.ts` so Node's type stripping can load the module graph.
+register(
+  'data:text/javascript,' +
+    encodeURIComponent(`
+      export async function resolve(spec, ctx, next) {
+        try { return await next(spec, ctx) } catch (e) {
+          if (spec.startsWith('.') && !/\\.[cm]?[jt]s$/.test(spec)) return next(spec + '.ts', ctx)
+          throw e
+        }
+      }`),
+)
+const {
+  SIDE_CHAT_DEFAULT_MODE, addSideChatTab, newSideChatTab, removeSideChatTab, selectSideChatTab, sideChatActiveTab,
+  sideChatCanAddTab, sideChatCanRelist, sideChatIds, sideChatMissingTabs, sideChatRestoredTabs, sideChatTabBack, sideChatTabHasTurn,
+  sideChatTabId, sideChatTabNeighbour, sideChatTabTitle, sideChatTabsOnHide, sideChatTrashStep,
+} = await import('../sideChat.ts')
+
+const picks = { model: 'claude-haiku-5', effort: 'low', account: 'acc-c', style: 'terse' }
+const side = (id, prompt = null, over = {}) => ({
+  id, main_run_id: 'm1', project_id: 'p1', engine: 'claude', status: 'done', session_id: null, title: 'Main (side chat)',
+  from: 10, conversation: true, prompt, ...over,
+})
+const tab = (key, over = {}) => ({ ...newSideChatTab(key, picks, null), phase: 'open', ...over })
+const keys = (tabs) => tabs.map((t) => t.key)
+const ten = Array.from({ length: 10 }, (_, i) => tab(`t${i}`))
+
+test('a new tab: plan mode, the picks it was given, opening until its fork returns', () => {
+  const t = newSideChatTab('k1', picks)
+  assert.deepEqual(t, {
+    key: 'k1', side: null, phase: 'opening', mode: SIDE_CHAT_DEFAULT_MODE, model: 'claude-haiku-5', effort: 'low',
+    account: 'acc-c', style: 'terse', held: null, error: null, sending: false,
+  })
+  assert.equal(SIDE_CHAT_DEFAULT_MODE, 'plan')
+  assert.equal(newSideChatTab('s1', picks, side('s1')).phase, 'open')
+})
+
+test('each tab has its own mode and picks', () => {
+  const a = newSideChatTab('a', picks)
+  const b = newSideChatTab('b', picks)
+  a.mode = 'acceptEdits'
+  a.model = 'claude-opus-5-5'
+  assert.equal(b.mode, 'plan')
+  assert.equal(b.model, 'claude-haiku-5')
+})
+
+test('add: appended last and selected, with 0, 1 and 10 tabs', () => {
+  assert.deepEqual(addSideChatTab([], tab('n')), { tabs: [tab('n')], activeKey: 'n' })
+  const one = addSideChatTab([tab('a')], tab('n'))
+  assert.deepEqual([keys(one.tabs), one.activeKey], [['a', 'n'], 'n'])
+  const many = addSideChatTab(ten, tab('n'))
+  assert.equal(many.tabs.length, 11)
+  assert.deepEqual([many.tabs[10].key, many.activeKey], ['n', 'n'])
+  assert.equal(ten.length, 10, 'the given list is left as it is')
+})
+
+test('remove: the active tab hands the selection right, else left; the last one leaves none', () => {
+  const abc = [tab('a'), tab('b'), tab('c')]
+  assert.deepEqual(removeSideChatTab(abc, 'b', 'b'), { tabs: [tab('a'), tab('c')], activeKey: 'c' })
+  assert.deepEqual(removeSideChatTab(abc, 'c', 'c').activeKey, 'b')
+  assert.deepEqual(removeSideChatTab(abc, 'a', 'a').activeKey, 'b')
+  // Another tab goes: the selection stays.
+  assert.deepEqual(removeSideChatTab(abc, 'a', 'c'), { tabs: [tab('b'), tab('c')], activeKey: 'c' })
+  assert.deepEqual(removeSideChatTab([tab('a')], 'a', 'a'), { tabs: [], activeKey: null })
+  assert.deepEqual(removeSideChatTab(abc, 'zz', 'b'), { tabs: abc, activeKey: 'b' })
+  assert.deepEqual(removeSideChatTab([], 'a', null), { tabs: [], activeKey: null })
+  const nine = removeSideChatTab(ten, 't9', 't9')
+  assert.deepEqual([nine.tabs.length, nine.activeKey], [9, 't8'])
+})
+
+test('select: a tab that is there; an unknown key keeps the selection', () => {
+  assert.equal(selectSideChatTab(ten, 't3', 't0'), 't3')
+  assert.equal(selectSideChatTab(ten, 'gone', 't0'), 't0')
+  assert.equal(selectSideChatTab([], 'gone', null), null)
+  assert.equal(sideChatActiveTab(ten, 't4'), ten[4])
+  assert.equal(sideChatActiveTab(ten, null), null)
+  assert.equal(sideChatActiveTab([], 't4'), null)
+})
+
+test('title: the first prompt on one line, else the held message; none before either', () => {
+  assert.equal(sideChatTabTitle({ side: side('s', '  why is\n\nit   slow? '), held: null }), 'why is it slow?')
+  assert.equal(sideChatTabTitle({ side: null, held: 'held one' }), 'held one')
+  assert.equal(sideChatTabTitle({ side: side('s', null), held: 'held one' }), 'held one')
+  assert.equal(sideChatTabTitle({ side: side('s', null), held: null }), null)
+  // A prompt of images only has no text to show.
+  assert.equal(sideChatTabTitle({ side: side('s', ''), held: null }), null)
+  // Never the fork's own title.
+  assert.equal(sideChatTabTitle({ side: side('s', null, { title: 'Main (side chat)' }), held: null }), null)
+})
+
+test('a tab has a turn once a prompt went out (even an image only), while it runs, sends or holds one', () => {
+  const t = (over) => tab('x', over)
+  assert.equal(sideChatTabHasTurn(t({ side: side('s') }), false), false)
+  assert.equal(sideChatTabHasTurn(t({ side: side('s', 'q') }), false), true)
+  assert.equal(sideChatTabHasTurn(t({ side: side('s', '') }), false), true)
+  assert.equal(sideChatTabHasTurn(t({ side: side('s') }), true), true)
+  assert.equal(sideChatTabHasTurn(t({ side: side('s'), sending: true }), false), true)
+  // A Codex tab whose first message waits for the main turn: the user typed it.
+  assert.equal(sideChatTabHasTurn(t({ side: null, phase: 'wait', held: 'q' }), false), true)
+})
+
+test('hiding the panel keeps the tabs with a turn and archives the empty ones', () => {
+  const tabs = [
+    tab('asked', { side: side('s1', 'q') }),
+    tab('empty', { side: side('s2') }),
+    tab('held', { side: null, phase: 'wait', held: 'q' }),
+    tab('running', { side: side('s4') }),
+    tab('sending', { side: side('s5'), sending: true }),
+    tab('opening', { side: null, phase: 'opening' }),
+    tab('waiting', { side: null, phase: 'wait' }),
+    tab('failed', { side: null, phase: 'error', error: 'x' }),
+    tab('empty2', { side: side('s9') }),
+    tab('asked2', { side: side('s10', 'and?') }),
+  ]
+  const running = (t) => t.key === 'running'
+  const out = sideChatTabsOnHide(tabs, 'asked2', running)
+  assert.deepEqual(keys(out.tabs), ['asked', 'held', 'running', 'sending', 'asked2'])
+  assert.deepEqual(out.archive.map((t) => t.side.id), ['s2', 's9'])
+  assert.equal(out.activeKey, 'asked2')
+  // The active tab goes: the last one left is selected.
+  assert.equal(sideChatTabsOnHide(tabs, 'empty', running).activeKey, 'asked2')
+  // Nothing has a turn: nothing left, every made fork archived.
+  const none = sideChatTabsOnHide([tab('a', { side: side('s1') }), tab('b', { side: null, phase: 'opening' })], 'a', () => false)
+  assert.deepEqual([none.tabs, none.activeKey, none.archive.map((t) => t.key)], [[], null, ['a']])
+  assert.deepEqual(sideChatTabsOnHide([], null, () => false), { tabs: [], activeKey: null, archive: [] })
+  const tenEmpty = ten.map((t, i) => ({ ...t, side: side(`s${i}`) }))
+  assert.equal(sideChatTabsOnHide(tenEmpty, 't0', () => false).archive.length, 10)
+})
+
+test('"+" waits while a fork is being made or an empty tab waits for the main turn', () => {
+  assert.equal(sideChatCanAddTab([]), true)
+  assert.equal(sideChatCanAddTab(ten), true)
+  assert.equal(sideChatCanAddTab([tab('a'), tab('b', { phase: 'opening' })]), false)
+  assert.equal(sideChatCanAddTab([tab('a', { phase: 'wait' })]), false)
+  assert.equal(sideChatCanAddTab([tab('a', { phase: 'wait', held: 'q' })]), true)
+  assert.equal(sideChatCanAddTab([tab('a', { phase: 'error' })]), true)
+})
+
+test('restored after a restart: one tab per open side chat, oldest first, the newest active', () => {
+  assert.deepEqual(sideChatRestoredTabs([], picks), { tabs: [], activeKey: null })
+  const one = sideChatRestoredTabs([side('s1', 'q')], picks)
+  assert.deepEqual([keys(one.tabs), one.activeKey, one.tabs[0].phase, one.tabs[0].mode], [['s1'], 's1', 'open', 'plan'])
+  assert.equal(one.tabs[0].model, 'claude-haiku-5')
+  const sides = Array.from({ length: 10 }, (_, i) => side(`s${i}`))
+  const many = sideChatRestoredTabs(sides, picks)
+  assert.deepEqual(keys(many.tabs), sides.map((s) => s.id))
+  assert.equal(many.activeKey, 's9')
+})
+
+test('the dock, the tray and notifications skip the side chat of every tab of every session', () => {
+  const states = [
+    { visible: true, tabs: [tab('a', { side: side('s1') }), tab('b', { side: null, phase: 'opening' }), tab('c', { side: side('s3') })] },
+    { visible: false, tabs: [tab('d', { side: side('s4') })] },
+    { visible: false, tabs: [] },
+  ]
+  assert.deepEqual([...sideChatIds(states)], ['s1', 's3', 's4'])
+  assert.equal(sideChatIds([]).size, 0)
+})
+
+test('a tab without a side chat (opening, waiting, failed) closes without asking; one with a side chat asks, then archives', () => {
+  assert.equal(sideChatTrashStep(tab('a', { side: side('s1') })), 'confirm')
+  assert.equal(sideChatTrashStep(tab('a', { side: side('s1', 'q') })), 'confirm')
+  assert.equal(sideChatTrashStep(tab('b', { side: null, phase: 'opening' })), 'drop')
+  assert.equal(sideChatTrashStep(tab('c', { side: null, phase: 'wait', held: 'q' })), 'drop')
+  assert.equal(sideChatTrashStep(tab('d', { side: null, phase: 'error', error: 'no_log' })), 'drop')
+})
+
+test('a tab whose archive failed on hide goes back to its old place, not to the end', () => {
+  const order = ['a', 'b', 'c', 'd'].map((k) => tab(k))
+  const [a, b, c, d] = order
+  assert.deepEqual(keys(sideChatTabBack([a, c, d], b, order)), ['a', 'b', 'c', 'd'])
+  assert.deepEqual(keys(sideChatTabBack([b, c, d], a, order)), ['a', 'b', 'c', 'd'])
+  assert.deepEqual(keys(sideChatTabBack([a, b, c], d, order)), ['a', 'b', 'c', 'd'])
+  assert.deepEqual(keys(sideChatTabBack([], b, order)), ['b'])
+  // Two failed: each back in turn.
+  assert.deepEqual(keys(sideChatTabBack(sideChatTabBack([a, d], b, order), c, order)), ['a', 'b', 'c', 'd'])
+  // A tab made meanwhile stays after the old ones.
+  assert.deepEqual(keys(sideChatTabBack([a, c, tab('new')], b, order)), ['a', 'b', 'c', 'new'])
+})
+
+test('a session merge: the listed side chats no tab shows become new tabs, oldest first', () => {
+  const tabs = [tab('s1', { side: side('s1', 'q') }), tab('k', { side: null, phase: 'opening' })]
+  const added = sideChatMissingTabs(tabs, [side('s1', 'q'), side('s7', 'moved'), side('s8')], picks)
+  assert.deepEqual(keys(added), ['s7', 's8'])
+  assert.deepEqual(added.map((t) => [t.side.id, t.phase, t.mode, t.model]), [
+    ['s7', 'open', SIDE_CHAT_DEFAULT_MODE, 'claude-haiku-5'], ['s8', 'open', SIDE_CHAT_DEFAULT_MODE, 'claude-haiku-5'],
+  ])
+  assert.deepEqual(sideChatMissingTabs(tabs, [side('s1')], picks), [])
+  assert.deepEqual(sideChatMissingTabs([], [], picks), [])
+})
+
+test('arrow keys move between tabs and wrap around', () => {
+  const tabs = ['a', 'b', 'c'].map((k) => tab(k))
+  assert.equal(sideChatTabNeighbour(tabs, 'a', 1), 'b')
+  assert.equal(sideChatTabNeighbour(tabs, 'c', 1), 'a')
+  assert.equal(sideChatTabNeighbour(tabs, 'a', -1), 'c')
+  assert.equal(sideChatTabNeighbour(tabs, 'b', -1), 'a')
+  assert.equal(sideChatTabNeighbour([tab('a')], 'a', 1), 'a')
+  assert.equal(sideChatTabNeighbour(tabs, 'gone', 1), null)
+})
+
+test('a hidden panel lists its side chats again only when no fork is being made (it would show twice)', () => {
+  assert.equal(sideChatCanRelist([]), true)
+  assert.equal(sideChatCanRelist([tab('a'), tab('b', { phase: 'wait', held: 'q' }), tab('c', { phase: 'error' })]), true)
+  assert.equal(sideChatCanRelist([tab('a'), tab('b', { phase: 'opening' })]), false)
+})
+
+test('each tab has an element id, distinct per key, for the tab panel to name it', () => {
+  assert.equal(sideChatTabId('s1'), 'side-chat-tab-s1')
+  assert.notEqual(sideChatTabId('s1'), sideChatTabId('s2'))
+})

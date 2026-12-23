@@ -3,23 +3,25 @@
 // something quick without adding to the session. Its turns render like the
 // session's (StreamLog); the Quote button under each answer, and Quote on a
 // selection, is "Bring back": a quote card in the main session's composer.
-// State lives in useSideChat.
+// One side chat per tab (SideChatTabs); this shows the active one. State lives
+// in useSideChat.
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { openUrl } from '@tauri-apps/plugin-opener'
-import { AlertTriangle, Hourglass, MessagesSquare, SendHorizontal, Square, SquarePlus, X } from 'lucide-vue-next'
+import { AlertTriangle, Hourglass, SendHorizontal, Square } from 'lucide-vue-next'
 import StreamLog from '@/components/StreamLog.vue'
 import { Button, Spinner } from '@/components/ui'
 import { useSelectionSurface } from '@/composables/useSelectionSurface'
-import { draftAfterSend, sideChatCanSend, sideChatContextLine } from '@/lib/sideChat'
+import { SIDE_CHAT_TAB_PANEL_ID, draftAfterSend, sideChatTabId, sideChatCanSend, sideChatContextLine } from '@/lib/sideChat'
 import ComposerModelPicker from './modelPicker/ComposerModelPicker.vue'
+import SideChatTabs from './SideChatTabs.vue'
 import { useRunSession } from './useRunSession'
 import { useSideChat } from './useSideChat'
 import { useSideChatPicker } from './useSideChatPicker'
 
 const { t } = useI18n()
 const { renderText, fileMatcher, fileExists, pathChecker, fileListVersion, openFile, project, currentRun } = useRunSession()
-const { state, side, sideRunning, entries, contextLost, send, stop, hide, keep, bringBack } = useSideChat()
+const { state, tab, side, sideRunning, entries, contextLost, send, stop, bringBack } = useSideChat()
 const { pickerProps, onModel, onEffort, onMode, onAccount } = useSideChatPicker()
 
 const logEl = ref<HTMLElement | null>(null)
@@ -44,7 +46,7 @@ useSelectionSurface({
 // flight, and a message that did not go out comes back to the box.
 async function submit() {
   const text = draft.value
-  if (!sideChatCanSend({ hasSide: !!side.value, text, sending: !!state.value?.sending, sideRunning: sideRunning.value })) return
+  if (!sideChatCanSend({ hasSide: !!side.value, text, sending: !!tab.value?.sending, sideRunning: sideRunning.value })) return
   draft.value = ''
   draft.value = draftAfterSend(text, await send(text), draft.value)
 }
@@ -68,23 +70,7 @@ watch(() => entries.value.length, () => nextTick(() => logEl.value?.scrollTo({ t
 
 <template>
   <aside v-if="state?.visible" class="flex w-[380px] shrink-0 flex-col border-l border-border bg-card" :aria-label="t('run.sideChat.title')">
-    <div class="flex h-12 shrink-0 items-center gap-1 border-b border-border px-3">
-      <MessagesSquare class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-      <span class="flex-1 truncate text-xs font-semibold">{{ t('run.sideChat.title') }}</span>
-      <Button
-        v-if="side"
-        variant="ghost"
-        size="icon-sm"
-        :title="t('run.sideChat.keepTip')"
-        :aria-label="t('run.sideChat.keep')"
-        @click="keep"
-      >
-        <SquarePlus class="h-3.5 w-3.5" />
-      </Button>
-      <Button variant="ghost" size="icon-sm" :title="t('run.sideChat.close')" :aria-label="t('run.sideChat.close')" @click="hide">
-        <X class="h-3.5 w-3.5" />
-      </Button>
-    </div>
+    <SideChatTabs />
 
     <!-- Fixed above the log, so it stays in view while the turns scroll. -->
     <div class="shrink-0 border-b border-border px-3 py-1.5 text-xs">
@@ -94,14 +80,20 @@ watch(() => entries.value.length, () => nextTick(() => logEl.value?.scrollTo({ t
       </p>
     </div>
 
-    <div ref="logEl" class="min-h-0 flex-1 overflow-y-auto px-2 py-2">
-      <p v-if="state.phase === 'wait' || state.held" class="flex items-center gap-1.5 px-1 py-2 text-xs text-muted-foreground">
+    <div
+      :id="SIDE_CHAT_TAB_PANEL_ID"
+      ref="logEl"
+      role="tabpanel"
+      :aria-labelledby="state?.activeKey ? sideChatTabId(state.activeKey) : undefined"
+      class="min-h-0 flex-1 overflow-y-auto px-2 py-2"
+    >
+      <p v-if="tab?.phase === 'wait' || tab?.held" class="flex items-center gap-1.5 px-1 py-2 text-xs text-muted-foreground">
         <Hourglass class="h-3.5 w-3.5 shrink-0" />{{ t('run.sideChat.waiting') }}
       </p>
-      <p v-else-if="state.phase === 'opening'" class="flex items-center gap-1.5 px-1 py-2 text-xs text-muted-foreground">
+      <p v-else-if="tab?.phase === 'opening'" class="flex items-center gap-1.5 px-1 py-2 text-xs text-muted-foreground">
         <Spinner size="xs" class="shrink-0" />{{ t('run.sideChat.opening') }}
       </p>
-      <p v-else-if="state.phase === 'error'" class="px-1 py-2 text-xs text-destructive">{{ state.error }}</p>
+      <p v-else-if="tab?.phase === 'error'" class="px-1 py-2 text-xs text-destructive">{{ tab.error }}</p>
       <p v-else-if="!entries.length" class="px-1 py-2 text-xs text-muted-foreground">{{ t('run.sideChat.empty') }}</p>
       <StreamLog
         v-if="side && entries.length"
@@ -144,7 +136,7 @@ watch(() => entries.value.length, () => nextTick(() => logEl.value?.scrollTo({ t
         <Button v-if="sideRunning" variant="outline" size="sm" @click="stop">
           <Square class="h-3.5 w-3.5" />{{ t('run.sideChat.stop') }}
         </Button>
-        <Button v-else size="sm" :disabled="!side || state.sending || !draft.trim()" @click="submit">
+        <Button v-else size="sm" :disabled="!side || tab?.sending || !draft.trim()" @click="submit">
           <SendHorizontal class="h-3.5 w-3.5" />{{ t('run.sideChat.send') }}
         </Button>
       </div>

@@ -303,7 +303,7 @@ fn prompt_time(v: &Value) -> Option<i64> {
 }
 
 /// A prompt's text, without its images (the rebuild may store those apart).
-fn prompt_text(v: &Value) -> String {
+pub(super) fn prompt_text(v: &Value) -> String {
     match v.pointer("/message/content") {
         Some(Value::String(s)) => s.clone(),
         Some(Value::Array(blocks)) => blocks.iter().filter_map(|b| b.get("text").and_then(Value::as_str)).collect::<Vec<_>>().join("\n"),

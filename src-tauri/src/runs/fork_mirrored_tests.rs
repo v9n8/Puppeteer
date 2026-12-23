@@ -566,7 +566,7 @@ async fn other_cards_keep_the_refusals_they_had() {
 
 impl Fx {
     async fn side(&self, id: &str) -> Result<crate::runs::side_chat::SideChat, String> {
-        crate::runs::side_chat::open_in(&self.db, &self.registry, id, Some(self.dirs())).await
+        crate::runs::side_chat::create_in(&self.db, &self.registry, id, Some(self.dirs())).await
     }
 }
 
@@ -587,7 +587,7 @@ async fn a_side_chat_of_a_synced_claude_card_carries_the_conversation() {
     assert_eq!(start.transcript_path.as_deref(), fx.transcript.to_str());
     assert_eq!(start.resume_at.as_deref(), Some("a2"));
 
-    let again = crate::runs::side_chat::get(&fx.db, &id).await.unwrap().expect("the open side chat");
+    let again = crate::runs::side_chat::list(&fx.db, &id).await.unwrap().pop().expect("the open side chat");
     assert_eq!(again.id, side.id);
     assert!(again.conversation);
     let side_of: Option<String> =
@@ -660,7 +660,7 @@ async fn a_side_chat_of_a_session_the_cli_continued_elsewhere_is_refused() {
 
     assert_eq!(fx.side(&id).await.map(|s| s.id), Err(CONTINUED_ELSEWHERE.to_string()));
     assert_eq!((fx.run_count().await, fx.runs_dir()), (runs, files));
-    assert_eq!(crate::runs::side_chat::get(&fx.db, &id).await.unwrap(), None);
+    assert!(crate::runs::side_chat::list(&fx.db, &id).await.unwrap().is_empty());
 }
 
 #[tokio::test]

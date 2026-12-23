@@ -1,0 +1,142 @@
+<script setup lang="ts">
+// The side chat panel's header (SE-08): a strip of tabs, one side chat each,
+// with "+" (a new one) and X (hide the panel); under it the active tab's title
+// and its actions. State lives in useSideChat.
+import { computed, nextTick, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { Hourglass, Plus, SquarePlus, Trash2, X } from 'lucide-vue-next'
+import { Button, Spinner } from '@/components/ui'
+import { useConfirm } from '@/composables/useConfirm'
+import { SIDE_CHAT_TAB_PANEL_ID, sideChatTabId, sideChatTabNeighbour, sideChatTabTitle, sideChatTrashStep, type SideChatTab } from '@/lib/sideChat'
+import { useSideChat } from './useSideChat'
+
+const { t } = useI18n()
+const { confirm } = useConfirm()
+const { state, tabs, tab, side, canAddTab, tabRunning, addTab, selectTab, hide, trash, keep } = useSideChat()
+
+const tabEls = new Map<string, HTMLElement>()
+
+function setTabEl(key: string, el: unknown) {
+  if (el instanceof HTMLElement) tabEls.set(key, el)
+  else tabEls.delete(key)
+}
+
+function titleOf(at: SideChatTab): string {
+  return sideChatTabTitle(at) ?? t('run.sideChat.untitled')
+}
+
+// A tab whose fork failed, is still made or waits has no side chat: it closes without asking.
+const trashStep = computed(() => (tab.value ? sideChatTrashStep(tab.value) : null))
+
+async function onTrash() {
+  const at = tab.value
+  if (!at) return
+  const ok = sideChatTrashStep(at) === 'drop' || await confirm({
+    title: t('run.sideChat.trashTitle'),
+    message: t('run.sideChat.trashMessage'),
+    confirmLabel: t('run.sideChat.trashConfirm'),
+  })
+  if (ok) await trash(at.key)
+}
+
+// Keyboard: one tab in the Tab order (the focused one, else the active one); ← → move
+// the focus between tabs, Enter or Space selects (as in the session tab bar).
+const focusedKey = ref<string | null>(null)
+const tabStop = computed(() =>
+  focusedKey.value && tabs.value.some((at) => at.key === focusedKey.value) ? focusedKey.value : state.value?.activeKey ?? null,
+)
+
+function onKeydown(e: KeyboardEvent, key: string) {
+  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
+  e.preventDefault()
+  const next = sideChatTabNeighbour(tabs.value, key, e.key === 'ArrowRight' ? 1 : -1)
+  if (!next) return
+  focusedKey.value = next
+  nextTick(() => tabEls.get(next)?.focus())
+}
+
+// Many tabs scroll sideways: the selected one stays in view.
+// A selection (click, Enter, a new tab) puts the Tab stop back on the active tab.
+watch(() => state.value?.activeKey, (key) => {
+  focusedKey.value = null
+  nextTick(() => {
+    if (key) tabEls.get(key)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  })
+}, { immediate: true })
+</script>
+
+<template>
+  <div class="flex h-9 shrink-0 items-center gap-1 border-b border-border px-2">
+    <div role="tablist" :aria-label="t('run.sideChat.tabs')" class="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
+      <button
+        v-for="at in tabs"
+        :key="at.key"
+        :id="sideChatTabId(at.key)"
+        :ref="(el) => setTabEl(at.key, el)"
+        type="button"
+        role="tab"
+        :aria-selected="at.key === state?.activeKey"
+        :aria-controls="at.key === state?.activeKey ? SIDE_CHAT_TAB_PANEL_ID : undefined"
+        :tabindex="at.key === tabStop ? 0 : -1"
+        :title="titleOf(at)"
+        class="flex max-w-[9rem] shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded px-2 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        :class="at.key === state?.activeKey ? 'bg-primary/15 font-semibold text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground'"
+        @click="selectTab(at.key)"
+        @keydown="onKeydown($event, at.key)"
+      >
+        <Spinner v-if="at.phase === 'opening'" size="xs" class="shrink-0" :aria-label="t('run.sideChat.opening')" />
+        <Spinner v-else-if="tabRunning(at)" size="xs" class="shrink-0" :aria-label="t('run.sideChat.running')" />
+        <Hourglass v-else-if="at.phase === 'wait' || at.held !== null" class="h-3 w-3 shrink-0" />
+        <span class="truncate">{{ titleOf(at) }}</span>
+      </button>
+    </div>
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      :disabled="!canAddTab"
+      :title="t('run.sideChat.newTab')"
+      :aria-label="t('run.sideChat.newTab')"
+      @click="addTab"
+    >
+      <Plus class="h-3.5 w-3.5" />
+    </Button>
+    <Button variant="ghost" size="icon-sm" :title="t('run.sideChat.close')" :aria-label="t('run.sideChat.close')" @click="hide">
+      <X class="h-3.5 w-3.5" />
+    </Button>
+  </div>
+
+  <div v-if="tab" class="flex h-8 shrink-0 items-center gap-1 border-b border-border px-3">
+    <span class="min-w-0 flex-1 truncate text-xs font-semibold" :title="titleOf(tab)">{{ titleOf(tab) }}</span>
+    <!-- SE-09: "Add to session" goes here, right after the title. -->
+    <Button
+      v-if="side"
+      variant="ghost"
+      size="icon-sm"
+      :title="t('run.sideChat.keepTip')"
+      :aria-label="t('run.sideChat.keep')"
+      @click="keep"
+    >
+      <SquarePlus class="h-3.5 w-3.5" />
+    </Button>
+    <Button
+      v-if="trashStep === 'confirm'"
+      variant="ghost"
+      size="icon-sm"
+      :title="t('run.sideChat.trash')"
+      :aria-label="t('run.sideChat.trash')"
+      @click="onTrash"
+    >
+      <Trash2 class="h-3.5 w-3.5" />
+    </Button>
+    <Button
+      v-else-if="trashStep === 'drop'"
+      variant="ghost"
+      size="icon-sm"
+      :title="t('run.sideChat.closeTab')"
+      :aria-label="t('run.sideChat.closeTab')"
+      @click="onTrash"
+    >
+      <X class="h-3.5 w-3.5" />
+    </Button>
+  </div>
+</template>

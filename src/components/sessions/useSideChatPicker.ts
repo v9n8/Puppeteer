@@ -1,5 +1,5 @@
 // The Side chat's model picker (ComposerModelPicker): its own model, effort,
-// account and permission mode, kept in its SideChatState and sent with its next
+// account and permission mode, kept in its tab (SideChatTab) and sent with its next
 // turn (useSideChat `deliver`). Rows follow the main composer's rules (★ default,
 // locked and expired accounts, unsupported effort) but are built on the side
 // chat's picks, so nothing here writes the main session: its selection, chips
@@ -24,14 +24,14 @@ export function useSideChatPicker() {
     t, toast, runsStore, modelCatalog, claudeStore, codexStore, projectId, currentRun, accountDefaults, sessionDefaults,
     accountExpired,
   } = useRunSession()
-  const { state, side, sideRunning } = useSideChat()
+  const { tab, side, sideRunning } = useSideChat()
   const savingAccount = ref(false)
 
   // A side chat runs on its main session's engine; the other one is not offered.
   const engine = computed<PickerEngine>(() => ((side.value?.engine ?? currentRun.value?.engine) === 'codex' ? 'codex' : 'claude'))
-  const model = computed(() => state.value?.model ?? '')
+  const model = computed(() => tab.value?.model ?? '')
   // Its own account pick, else the project / global default (as the main chip).
-  const accountId = computed(() => state.value?.account || accountDefaults.value[engine.value])
+  const accountId = computed(() => tab.value?.account || accountDefaults.value[engine.value])
 
   // ── Model ──
   const offered = computed(() => modelCatalog.offered(engine.value, null, projectId.value, accountId.value))
@@ -53,7 +53,7 @@ export function useSideChatPicker() {
     (EFFORT_LEVELS as readonly string[]).includes(level) ? t(`settings.ai.effort.${level}`) : level
   const efforts = computed<PickerEffortRow[]>(() =>
     markDefault(
-      defaultEffortChoices(levels.value, state.value?.effort)
+      defaultEffortChoices(levels.value, tab.value?.effort)
         .filter((c) => c.value)
         .map((c) => {
           const label = effortLabel(c.value)
@@ -61,7 +61,7 @@ export function useSideChatPicker() {
         }),
       sessionDefaults.value.effort,
     ))
-  const effort = computed(() => effectiveEffort(state.value?.effort ?? '', levels.value, sessionDefaults.value.effort))
+  const effort = computed(() => effectiveEffort(tab.value?.effort ?? '', levels.value, sessionDefaults.value.effort))
 
   // ── Account: locked when it cannot run the side chat's model ──
   const sideSelection = computed<SessionSelection>(() => ({
@@ -71,7 +71,7 @@ export function useSideChatPicker() {
   const lockOf = (id: string) => accountLock(sideSelection.value, modelCatalog, id)
   const accounts = computed<Partial<Record<PickerEngine, PickerAccountRow[]>>>(() => {
     const kind = engine.value
-    const pick = state.value?.account ?? ''
+    const pick = tab.value?.account ?? ''
     const list = (kind === 'codex' ? codexStore : claudeStore).accounts
     // No Claude account set up: the native login, shown but not a choice.
     const choices: AccountChoice[] = kind === 'claude' && !list.length && !pick
@@ -94,35 +94,35 @@ export function useSideChatPicker() {
     effort: effort.value,
     accounts: accounts.value,
     // The switch is saved on the side run, so it waits until there is one.
-    accountsDisabled: !side.value || savingAccount.value || !!state.value?.sending,
+    accountsDisabled: !side.value || savingAccount.value || !!tab.value?.sending,
     modes: modes.value,
-    mode: state.value?.mode ?? SIDE_CHAT_DEFAULT_MODE,
+    mode: tab.value?.mode ?? SIDE_CHAT_DEFAULT_MODE,
   }))
 
   function onModel(pick: { model: string }) {
-    if (state.value) state.value.model = pick.model
+    if (tab.value) tab.value.model = pick.model
   }
 
   function onEffort(level: string) {
-    if (state.value) state.value.effort = level
+    if (tab.value) tab.value.effort = level
   }
 
   function onMode(mode: string) {
-    if (state.value) state.value.mode = mode
+    if (tab.value) tab.value.mode = mode
   }
 
   // Saved on the side run right away, like the main composer's switch; the
   // backend carries the conversation over to the new account.
   async function onAccount(pick: { engine: PickerEngine; pick: string }) {
     const s = side.value
-    const st = state.value
-    if (!s || !st || savingAccount.value) return
+    const at = tab.value
+    if (!s || !at || savingAccount.value) return
     savingAccount.value = true
     try {
       const outcome = pick.engine === 'codex'
         ? await runsStore.setRunCodexAccount(s.id, pick.pick || null)
         : await runsStore.setRunClaudeAccount(s.id, pick.pick || null)
-      st.account = pick.pick
+      at.account = pick.pick
       toast.success(t(accountSwitchToastKey(pick.engine, outcome)))
     } catch (e) {
       toast.error(t(pick.engine === 'codex' ? 'run.codexAccountUpdateFailed' : 'run.claudeAccountUpdateFailed', { error: String(e) }))

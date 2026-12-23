@@ -1,6 +1,6 @@
 //! Side chats (TU-09) against a DB and a project folder: the main session is
-//! never touched, the copy ends at the last finished turn, one open side chat
-//! per main session, and a side chat stays out of every run list.
+//! never touched, the copy ends at the last finished turn, many open side chats
+//! per main session (one per panel tab), and a side chat stays out of every run list.
 
 use super::*;
 use crate::runs::fork::pending;
@@ -135,7 +135,7 @@ async fn an_idle_main_session_is_copied_and_left_alone() {
     let f = fixture(&text).await;
     let before = main_row(&f.db).await;
 
-    let side = open(&f.db, &f.registry, "src").await.unwrap();
+    let side = create(&f.db, &f.registry, "src").await.unwrap();
     assert_eq!(
         (side.main_run_id.as_str(), side.title.as_deref(), side.from, side.status.as_str()),
         ("src", Some("Refactor (side chat)"), text.len() as u64, "done")
@@ -159,7 +159,7 @@ async fn a_running_main_session_is_copied_up_to_its_last_finished_turn() {
     let f = fixture(&text).await;
     set(&f.db, "UPDATE runs SET status = 'running' WHERE id = 'src'").await;
 
-    let side = open(&f.db, &f.registry, "src").await.unwrap();
+    let side = create(&f.db, &f.registry, "src").await.unwrap();
     let three = offset_of(&text, &prompt("three", 3));
     assert_eq!(side.from, three, "the side chat's own turns start where the running one did");
     let copied = f.read(&side.id);
@@ -179,7 +179,7 @@ async fn a_turn_begun_after_the_status_read_stays_out() {
     let text = format!("{}{}\n{}\n", finished(), prompt("three", 3), assistant("a3", "s1"));
     let f = fixture(&text).await;
 
-    let side = open(&f.db, &f.registry, "src").await.unwrap();
+    let side = create(&f.db, &f.registry, "src").await.unwrap();
     let three = offset_of(&text, &prompt("three", 3));
     assert_eq!(side.from, three);
     let copied = f.read(&side.id);
@@ -196,7 +196,7 @@ async fn an_unfinished_first_turn_of_an_idle_session_is_copied_whole() {
     let text = log(&[prompt("one", 1), init("s1"), assistant("a1", "s1")]);
     let f = fixture(&text).await;
 
-    let side = open(&f.db, &f.registry, "src").await.unwrap();
+    let side = create(&f.db, &f.registry, "src").await.unwrap();
     assert_eq!(side.from, text.len() as u64);
     assert!(f.read(&side.id).starts_with(&text));
 }
@@ -205,7 +205,7 @@ async fn an_unfinished_first_turn_of_an_idle_session_is_copied_whole() {
 async fn a_claim_on_the_main_session_does_not_block_the_open() {
     let f = fixture(&finished()).await;
     let resuming = crate::runs::claim::take(&f.registry, "src").await.unwrap();
-    assert!(open(&f.db, &f.registry, "src").await.is_ok());
+    assert!(create(&f.db, &f.registry, "src").await.is_ok());
     assert!(!resuming.cancelled());
     // A plain fork still needs the run to itself.
     assert_eq!(crate::runs::fork::fork(&f.db, &f.registry, "src", None).await.unwrap_err(), "run_active");
@@ -218,9 +218,9 @@ async fn the_main_session_keeps_its_scheduled_send() {
     let armed = main_row(&f.db).await.4;
     assert!(armed.is_some());
 
-    let first = open(&f.db, &f.registry, "src").await.unwrap();
+    let first = create(&f.db, &f.registry, "src").await.unwrap();
     close(&f.db, &f.registry, &first.id).await.unwrap();
-    let second = open(&f.db, &f.registry, "src").await.unwrap();
+    let second = create(&f.db, &f.registry, "src").await.unwrap();
     keep(&f.db, &second.id).await.unwrap();
     assert_eq!(main_row(&f.db).await.4, armed, "open, close and keep leave it");
 
@@ -230,22 +230,26 @@ async fn the_main_session_keeps_its_scheduled_send() {
 }
 
 #[tokio::test]
-async fn one_open_side_chat_per_main_session() {
+async fn many_open_side_chats_listed_oldest_first() {
     let f = fixture(&finished()).await;
-    let first = open(&f.db, &f.registry, "src").await.unwrap();
-    let again = open(&f.db, &f.registry, "src").await.unwrap();
-    assert_eq!(again.id, first.id);
-    assert_eq!(get(&f.db, "src").await.unwrap(), Some(first.clone()));
-    assert_eq!(count_runs(&f.db).await, 2);
-    let dup = sqlx::query(
+    assert!(list(&f.db, "src").await.unwrap().is_empty());
+    let a = create(&f.db, &f.registry, "src").await.unwrap();
+    let b = create(&f.db, &f.registry, "src").await.unwrap();
+    assert_ne!(a.id, b.id, "each call forks a new one");
+    let ids = |l: Vec<SideChat>| l.into_iter().map(|s| s.id).collect::<Vec<_>>();
+    assert_eq!(ids(list(&f.db, "src").await.unwrap()), vec![a.id.clone(), b.id.clone()]);
+    assert_eq!(list(&f.db, "src").await.unwrap()[0], a);
+    assert_eq!(count_runs(&f.db).await, 3);
+    // No unique index any more: a third open one of the same main is fine, listed last.
+    set(
+        &f.db,
         "INSERT INTO runs (id, project_id, type, status, engine, created_at, side_of_run_id)
-         VALUES ('dup', 'p1', 'session', 'done', 'claude', 'c', 'src')",
+         VALUES ('dup', 'p1', 'session', 'done', 'claude', '9999-12-31T00:00:00Z', 'src')",
     )
-    .execute(&f.db)
     .await;
-    assert!(dup.unwrap_err().to_string().contains("UNIQUE"));
+    assert_eq!(ids(list(&f.db, "src").await.unwrap()), vec![a.id.clone(), b.id.clone(), "dup".to_string()]);
     // No side chat of a side chat.
-    assert_eq!(open(&f.db, &f.registry, &first.id).await.unwrap_err(), "side_of_side");
+    assert_eq!(create(&f.db, &f.registry, &a.id).await.unwrap_err(), "side_of_side");
 }
 
 #[tokio::test]
@@ -253,11 +257,11 @@ async fn nothing_finished_to_copy_yet_waits() {
     let f = fixture(&finished()).await;
     // Codex refuses thread/fork while the thread runs a turn.
     set(&f.db, "UPDATE runs SET engine = 'codex', status = 'running' WHERE id = 'src'").await;
-    assert_eq!(open(&f.db, &f.registry, "src").await.unwrap_err(), "source_busy");
+    assert_eq!(create(&f.db, &f.registry, "src").await.unwrap_err(), "source_busy");
     // Claude running its first turn: nothing finished yet.
     std::fs::write(f.log("src"), log(&[prompt("one", 1), init("s1"), assistant("a1", "s1")])).unwrap();
     set(&f.db, "UPDATE runs SET engine = 'claude' WHERE id = 'src'").await;
-    assert_eq!(open(&f.db, &f.registry, "src").await.unwrap_err(), "source_busy");
+    assert_eq!(create(&f.db, &f.registry, "src").await.unwrap_err(), "source_busy");
     assert_eq!(count_runs(&f.db).await, 1, "refusals leave nothing behind");
 }
 
@@ -265,24 +269,26 @@ async fn nothing_finished_to_copy_yet_waits() {
 async fn a_rewind_cutting_the_log_holds_the_open_back() {
     let f = fixture_named(&finished(), "src-cut").await;
     let cutting = crate::runs::log_reads::try_cut("src-cut").unwrap();
-    assert_eq!(open(&f.db, &f.registry, "src-cut").await.unwrap_err(), "source_busy");
+    assert_eq!(create(&f.db, &f.registry, "src-cut").await.unwrap_err(), "source_busy");
     drop(cutting);
-    assert!(open(&f.db, &f.registry, "src-cut").await.is_ok());
+    assert!(create(&f.db, &f.registry, "src-cut").await.is_ok());
     // The guard is released once the copy is made: a Rewind gets its cut.
     assert!(crate::runs::log_reads::try_cut("src-cut").is_some());
 }
 
 #[tokio::test]
-async fn closing_archives_and_the_next_open_starts_afresh() {
+async fn closing_archives_only_that_side_chat() {
     let f = fixture(&finished()).await;
-    let side = open(&f.db, &f.registry, "src").await.unwrap();
+    let side = create(&f.db, &f.registry, "src").await.unwrap();
+    let other = create(&f.db, &f.registry, "src").await.unwrap();
     close(&f.db, &f.registry, &side.id).await.unwrap();
     let (side_of, _, _, archived) = side_cols(&f.db, &side.id).await;
     assert_eq!(side_of.as_deref(), Some("src"), "still hidden");
     assert!(archived.is_some());
-    assert_eq!(get(&f.db, "src").await.unwrap(), None);
+    assert_eq!(side_cols(&f.db, &other.id).await.3, None, "the other tab stays open");
+    assert_eq!(list(&f.db, "src").await.unwrap(), vec![other.clone()]);
 
-    let next = open(&f.db, &f.registry, "src").await.unwrap();
+    let next = create(&f.db, &f.registry, "src").await.unwrap();
     assert_ne!(next.id, side.id);
     set(&f.db, &format!("UPDATE runs SET status = 'running' WHERE id = '{}'", next.id)).await;
     assert_eq!(close(&f.db, &f.registry, &next.id).await.unwrap_err(), "run_active");
@@ -294,18 +300,18 @@ async fn closing_archives_and_the_next_open_starts_afresh() {
 async fn kept_it_is_a_session_in_history() {
     let f = fixture(&finished()).await;
     set(&f.db, "UPDATE runs SET title = 'Refactor login' WHERE id = 'src'").await;
-    let side = open(&f.db, &f.registry, "src").await.unwrap();
+    let side = create(&f.db, &f.registry, "src").await.unwrap();
     keep(&f.db, &side.id).await.unwrap();
     assert_eq!(side_cols(&f.db, &side.id).await, (None, None, Some("Refactor login (side chat)".into()), None));
     let listed = crate::commands::github::list_runs_inner(&f.db, "p1").await.unwrap();
     assert!(listed.iter().any(|r| r.id == side.id));
-    assert_eq!(get(&f.db, "src").await.unwrap(), None, "no open side chat any more");
+    assert!(list(&f.db, "src").await.unwrap().is_empty(), "no open side chat any more");
 }
 
 #[tokio::test]
 async fn a_side_chat_is_in_no_run_list() {
     let f = fixture(&finished()).await;
-    let side = open(&f.db, &f.registry, "src").await.unwrap();
+    let side = create(&f.db, &f.registry, "src").await.unwrap();
     let only_main = vec!["src".to_string()];
 
     let history: Vec<String> =
@@ -332,15 +338,15 @@ async fn a_side_chat_is_in_no_run_list() {
 #[tokio::test]
 async fn activity_never_unarchives_a_closed_side_chat() {
     let f = fixture(&finished()).await;
-    let side = open(&f.db, &f.registry, "src").await.unwrap();
+    let side = create(&f.db, &f.registry, "src").await.unwrap();
     close(&f.db, &f.registry, &side.id).await.unwrap();
     let closed = side_cols(&f.db, &side.id).await;
-    let reopened = open(&f.db, &f.registry, "src").await.unwrap();
+    let reopened = create(&f.db, &f.registry, "src").await.unwrap();
 
     assert!(crate::commands::run_archive::unarchive_tree(&f.db, &side.id).await.unwrap().is_empty());
     assert!(!crate::commands::run_archive::unarchive_on_activity(&f.db, &side.id).await);
     assert_eq!(side_cols(&f.db, &side.id).await, closed);
-    assert_eq!(get(&f.db, "src").await.unwrap().map(|s| s.id), Some(reopened.id));
+    assert_eq!(list(&f.db, "src").await.unwrap().into_iter().map(|s| s.id).collect::<Vec<_>>(), vec![reopened.id]);
 }
 
 #[test]
@@ -379,4 +385,34 @@ fn a_turn_after_the_last_finished_one_is_open() {
     let first = log(&[prompt("one", 1), init("s1")]);
     let t = log_turns(first.as_bytes()).unwrap();
     assert_eq!((t.done, t.open), (None, true));
+}
+
+#[tokio::test]
+async fn the_tab_title_is_the_first_prompt_of_its_own_turns() {
+    use std::io::Write;
+    let f = fixture(&finished()).await;
+    let side = create(&f.db, &f.registry, "src").await.unwrap();
+    // The main session's prompts ("one", "two") sit before `from`: not its own.
+    assert_eq!(side.prompt, None);
+    let mut log = std::fs::OpenOptions::new().append(true).open(f.log(&side.id)).unwrap();
+    for r in [prompt("why so slow?", 3), result(), prompt("and now?", 4)] {
+        writeln!(log, "{r}").unwrap();
+    }
+    assert_eq!(list(&f.db, "src").await.unwrap()[0].prompt.as_deref(), Some("why so slow?"));
+}
+
+#[test]
+fn first_prompt_skips_steers_notes_and_reads_blocks() {
+    let steer = json!({ "type": "user", "message": { "role": "user", "content": "use tabs" }, "steer": true });
+    let note = json!({ "type": "user", "message": { "role": "user", "content": "a note" }, "note": "x" });
+    let blocks = json!({ "type": "user", "message": { "role": "user", "content": [
+        { "type": "text", "text": "a" }, { "type": "image" }, { "type": "text", "text": "b" }
+    ] } });
+    assert_eq!(first_prompt(log(&[steer, note, blocks, prompt("later", 2)]).as_bytes()).unwrap().as_deref(), Some("a\nb"));
+    let image = json!({ "type": "user", "message": { "role": "user", "content": [{ "type": "image" }] } });
+    assert_eq!(first_prompt(log(&[image]).as_bytes()).unwrap().as_deref(), Some(""));
+    assert_eq!(first_prompt(log(&[init("s1"), result()]).as_bytes()).unwrap(), None);
+    assert_eq!(first_prompt(&b""[..]).unwrap(), None);
+    let long = "x".repeat(3000);
+    assert_eq!(first_prompt(log(&[prompt(&long, 1)]).as_bytes()).unwrap().map(|p| p.chars().count()), Some(2000));
 }

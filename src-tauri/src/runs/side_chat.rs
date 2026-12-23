@@ -4,12 +4,13 @@
 //! touched; an answer only reaches it through the user's "Bring back" quote.
 //!
 //! The fork's `runs.side_of_run_id` names the main session and keeps the fork out
-//! of every run list. A main session has at most one open side chat (a partial
-//! unique index). Closing archives it; "Keep as session" clears the mark, so it
-//! shows in History as "<main title> (side chat)".
+//! of every run list. A main session may have many open side chats, one per tab
+//! of its panel. Closing one (its tab's trash, or hiding a tab that never ran a
+//! turn) archives it; "Keep as session" clears the mark, so it shows in History
+//! as "<main title> (side chat)".
 
-use std::io::BufRead;
-use std::path::PathBuf;
+use std::io::{BufRead, BufReader, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use serde_json::Value;
@@ -20,7 +21,7 @@ use super::rewind::{is_prompt, kind};
 use super::RunRegistry;
 use crate::db::Db;
 
-/// The open side chat of a main session, for its panel.
+/// An open side chat of a main session: one tab of its panel.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SideChat {
     pub id: String,
@@ -34,6 +35,9 @@ pub struct SideChat {
     pub from: u64,
     /// The engine conversation came along; false = the history is shown, the model starts afresh.
     pub conversation: bool,
+    /// Text of the first prompt of its own turns: its tab's title. "" for one
+    /// with no text (or a log that cannot be read); None before any.
+    pub prompt: Option<String>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -60,6 +64,72 @@ pub(crate) struct LogTurns {
     /// A side chat leaves it out; with no finished turn
     /// before it, the whole log is copied, or the panel would wait for ever.
     pub open: bool,
+}
+
+const COLUMNS: &str = "SELECT r.id, r.project_id, r.engine, r.status, r.session_id, r.title, r.side_from, p.path AS project_path
+     FROM runs r JOIN projects p ON p.id = r.project_id";
+
+/// The longest tab title kept from a prompt; the tab shows one line of it.
+const TITLE_MAX_CHARS: usize = 2000;
+
+fn side_chat(main_run_id: &str, row: Row) -> SideChat {
+    let log = log_path(&row.project_path, &row.id);
+    let from = row.side_from.unwrap_or(0).max(0) as u64;
+    // Not started yet: its pending fork record says whether the conversation comes along.
+    let conversation = row.session_id.is_some() || super::fork::pending_in(&log).is_some_and(|f| f.session_id.is_some());
+    let prompt = first_prompt_at(&log, from);
+    SideChat {
+        id: row.id,
+        main_run_id: main_run_id.to_string(),
+        project_id: row.project_id,
+        engine: row.engine,
+        status: row.status,
+        session_id: row.session_id,
+        title: row.title,
+        from,
+        conversation,
+        prompt,
+    }
+}
+
+/// The first prompt of `log` (read from a side chat's `side_from`): its text,
+/// capped at [`TITLE_MAX_CHARS`] chars; "" when it has none. None before any.
+pub(crate) fn first_prompt(mut log: impl BufRead) -> std::io::Result<Option<String>> {
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        if log.read_until(b'\n', &mut line)? == 0 {
+            return Ok(None);
+        }
+        if line.first() != Some(&b'{') {
+            continue;
+        }
+        let Ok(v) = serde_json::from_slice::<Value>(&line) else {
+            continue;
+        };
+        if is_prompt(&v) {
+            return Ok(Some(super::fork_mirrored::prompt_text(&v).trim().chars().take(TITLE_MAX_CHARS).collect()));
+        }
+    }
+}
+
+/// [`first_prompt`] of the side chat log at `log`, from byte `from`. A log that
+/// is there but cannot be read counts as one with a prompt: hiding the panel
+/// archives only tabs that never ran a turn, so it must not take this one.
+fn first_prompt_at(log: &Path, from: u64) -> Option<String> {
+    let read = || -> std::io::Result<Option<String>> {
+        let mut file = super::rewind::open_log(log, std::fs::OpenOptions::new().read(true))?;
+        file.seek(SeekFrom::Start(from))?;
+        first_prompt(BufReader::new(file))
+    };
+    match read() {
+        Ok(prompt) => prompt,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => {
+            tracing::warn!(event = "side_chat_prompt_unreadable", log = %log.display(), error = %e);
+            Some(String::new())
+        }
+    }
 }
 
 /// Where the last finished turn of `log` starts (the prompt record of the last
@@ -103,62 +173,40 @@ fn synced_turn_end(v: &Value) -> bool {
     kind(v) == Some(super::turn_marks::TURN_END) && v.get("duration_ms").is_some()
 }
 
-/// The open side chat of `main_run_id`, if any.
-pub(crate) async fn get(db: &Db, main_run_id: &str) -> Result<Option<SideChat>, String> {
-    let row: Option<Row> = sqlx::query_as(
-        "SELECT r.id, r.project_id, r.engine, r.status, r.session_id, r.title, r.side_from, p.path AS project_path
-         FROM runs r JOIN projects p ON p.id = r.project_id
-         WHERE r.side_of_run_id = ? AND r.archived_at IS NULL AND r.deleted_at IS NULL",
-    )
+/// The open side chats of `main_run_id`, oldest first: its panel's tabs.
+pub(crate) async fn list(db: &Db, main_run_id: &str) -> Result<Vec<SideChat>, String> {
+    let rows: Vec<Row> = sqlx::query_as(&format!(
+        "{COLUMNS} WHERE r.side_of_run_id = ? AND r.archived_at IS NULL AND r.deleted_at IS NULL ORDER BY r.created_at, r.rowid"
+    ))
     .bind(main_run_id)
-    .fetch_optional(db)
+    .fetch_all(db)
     .await
     .map_err(|e| e.to_string())?;
-    let Some(row) = row else {
-        return Ok(None);
-    };
-    // Not started yet: its pending fork record says whether the conversation comes along.
-    let conversation = row.session_id.is_some()
-        || super::fork::pending_in(&log_path(&row.project_path, &row.id)).is_some_and(|f| f.session_id.is_some());
-    Ok(Some(SideChat {
-        id: row.id,
-        main_run_id: main_run_id.to_string(),
-        project_id: row.project_id,
-        engine: row.engine,
-        status: row.status,
-        session_id: row.session_id,
-        title: row.title,
-        from: row.side_from.unwrap_or(0).max(0) as u64,
-        conversation,
-    }))
+    Ok(rows.into_iter().map(|row| side_chat(main_run_id, row)).collect())
 }
 
-/// The open side chat of `main_run_id`, made first when there is none.
-pub(crate) async fn open(db: &Db, registry: &RunRegistry, main_run_id: &str) -> Result<SideChat, String> {
-    open_in(db, registry, main_run_id, None).await
+/// A new side chat of `main_run_id`, whatever others are open: a new tab.
+pub(crate) async fn create(db: &Db, registry: &RunRegistry, main_run_id: &str) -> Result<SideChat, String> {
+    create_in(db, registry, main_run_id, None).await
 }
 
-/// [`open`], with a card synced from the CLI synced first; `claude_dirs` are
+/// [`create`], with a card synced from the CLI synced first; `claude_dirs` are
 /// the Claude transcript stores (None: the app's, as Fork).
-pub(crate) async fn open_in(
+pub(crate) async fn create_in(
     db: &Db,
     registry: &RunRegistry,
     main_run_id: &str,
     claude_dirs: Option<Vec<PathBuf>>,
 ) -> Result<SideChat, String> {
-    if let Some(side) = get(db, main_run_id).await? {
-        return Ok(side);
-    }
-    match super::fork_mirrored::side_fork_in(db, registry, main_run_id, claude_dirs).await {
-        Ok(out) => {
-            let mut side = get(db, main_run_id).await?.ok_or("side chat not found")?;
-            side.conversation = out.conversation;
-            Ok(side)
-        }
-        // Two opens raced and the unique index let one through: that one is the side chat.
-        Err(e) if e.contains("UNIQUE constraint failed") => get(db, main_run_id).await?.ok_or(e),
-        Err(e) => Err(e),
-    }
+    let out = super::fork_mirrored::side_fork_in(db, registry, main_run_id, claude_dirs).await?;
+    let row: Row = sqlx::query_as(&format!("{COLUMNS} WHERE r.id = ?"))
+        .bind(&out.run.id)
+        .fetch_one(db)
+        .await
+        .map_err(|e| e.to_string())?;
+    let mut side = side_chat(main_run_id, row);
+    side.conversation = out.conversation;
+    Ok(side)
 }
 
 /// The main session of side chat `run_id`; 'not_side_chat' for any other run.
@@ -218,17 +266,17 @@ pub(crate) async fn keep(db: &Db, run_id: &str) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn side_chat_get(db: State<'_, Db>, main_run_id: String) -> Result<Option<SideChat>, String> {
-    get(db.inner(), &main_run_id).await
+pub async fn side_chat_list(db: State<'_, Db>, main_run_id: String) -> Result<Vec<SideChat>, String> {
+    list(db.inner(), &main_run_id).await
 }
 
 #[tauri::command]
-pub async fn side_chat_open(
+pub async fn side_chat_new(
     db: State<'_, Db>,
     registry: State<'_, RunRegistry>,
     main_run_id: String,
 ) -> Result<SideChat, String> {
-    open(db.inner(), registry.inner(), &main_run_id).await
+    create(db.inner(), registry.inner(), &main_run_id).await
 }
 
 #[tauri::command]

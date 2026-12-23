@@ -1,26 +1,30 @@
-// The side chat beside the session on screen (TU-09): a hidden fork of it in a
-// right-side panel, to ask something without adding to the session itself.
+// The side chat beside the session on screen (TU-09): hidden forks of it in a
+// right-side panel, one per tab (SE-08), to ask something without adding to the
+// session itself.
 //
 // RunView creates it once (provideSideChat) and the header button and the panel
 // inject it (useSideChat). The panel's state lives in stores/sideChats per main
-// session, so coming back to a session shows its panel as it was; the side chat
-// itself is a run the backend keeps (`runs::side_chat`), and X only hides it.
+// session, so coming back to a session shows its panel as it was; each side
+// chat itself is a run the backend keeps (`runs::side_chat`). X only hides the
+// panel (a tab that never ran a turn is archived then); a tab's trash archives it.
 import { computed, inject, onBeforeUnmount, provide, shallowRef, watch, type InjectionKey } from 'vue'
 import { registerMenuAction } from '@/lib/appMenu'
 import { effortLevelsFor } from '@/lib/engineOptions'
 import { appendDraftQuote } from '@/lib/quoteAppend'
 import {
-  SIDE_CHAT_ACTION, canSideChat, sideChatAskBlock, sideChatAskStep, sideChatCanKeep, sideChatCanSend, sideChatContextLost,
-  sideChatEntries, sideChatErrorKey, sideChatHideStep, sideChatOpenFailure, sideChatOpenStep, sideChatQuote, sideChatRestore,
-  sideChatResumeArgs, sideChatSeed, sideChatStep, sideChatVisibleEntries, type SideChat, type SideChatPicks,
+  SIDE_CHAT_ACTION, addSideChatTab, canSideChat, newSideChatTab, removeSideChatTab, selectSideChatTab, sideChatActiveTab,
+  sideChatAskBlock, sideChatAskStep, sideChatCanAddTab, sideChatCanKeep, sideChatCanRelist, sideChatCanSend, sideChatContextLost, sideChatEntries,
+  sideChatErrorKey, sideChatOpenFailure, sideChatOpenStep, sideChatQuote, sideChatRestore, sideChatResumeArgs, sideChatSeed,
+  sideChatStep, sideChatMissingTabs, sideChatTabBack, sideChatTabsOnHide, sideChatVisibleEntries,
+  type SideChat, type SideChatPicks, type SideChatTab,
 } from '@/lib/sideChat'
 import type { StreamEntry } from '@/lib/streamEvents'
-import { useSideChatsStore } from '@/stores/sideChats'
+import { useSideChatsStore, type SideChatState } from '@/stores/sideChats'
 import type { RunSession } from './useRunSession'
 
 // Pages of the side chat's own log read at a time; a side chat is a few quick turns.
 const MAX_PAGES = 20
-// How long X waits for a stopped turn to end before it hides the panel.
+// How long X (or the trash) waits for a stopped turn to end.
 const STOP_WAIT_MS = 5000
 // A Rewind holds the log for a few ms: the one retry of an open it refused waits this long.
 const OPEN_RETRY_MS = 300
@@ -33,15 +37,22 @@ export function provideSideChat(session: RunSession) {
   const store = useSideChatsStore()
 
   const state = computed(() => (currentRunId.value ? store.byMain.get(currentRunId.value) ?? null : null))
-  const side = computed(() => state.value?.side ?? null)
+  const tabs = computed(() => state.value?.tabs ?? [])
+  // The tab the panel shows.
+  const tab = computed(() => (state.value ? sideChatActiveTab(state.value.tabs, state.value.activeKey) : null))
+  const side = computed(() => tab.value?.side ?? null)
   const shown = computed(() => !!state.value?.visible)
+  const canAddTab = computed(() => sideChatCanAddTab(tabs.value))
   // The main window only: a session pop-out has no side chat.
   const available = computed(() => !isSessionWindow && !!currentRun.value && canSideChat(currentRun.value))
   const mainRunning = computed(() => currentStatus.value === 'running')
-  const sideStatus = computed(() => (side.value ? live.sessions.get(side.value.id)?.status ?? side.value.status : null))
-  const sideRunning = computed(() => sideStatus.value === 'running')
 
-  // The side chat's turns from its log, then what streamed since that read.
+  function tabRunning(at: SideChatTab): boolean {
+    return !!at.side && (live.sessions.get(at.side.id)?.status ?? at.side.status) === 'running'
+  }
+  const sideRunning = computed(() => !!tab.value && tabRunning(tab.value))
+
+  // The active tab's turns from its log, then what streamed since that read.
   const history = shallowRef<StreamEntry[]>([])
   let liveMark = 0
   const allEntries = computed<StreamEntry[]>(() => {
@@ -91,114 +102,224 @@ export function provideSideChat(session: RunSession) {
     toast.error(key ? t(key) : String(e))
   }
 
-  async function tryOpen(mainRunId: string, retried = false): Promise<void> {
-    const st = store.byMain.get(mainRunId)
+  // One read of the backend's open side chats per main session, however many ask meanwhile.
+  const loading = new Map<string, Promise<SideChatState | null>>()
+
+  /**
+   * The panel of `mainRunId`: as known here, else its open side chats as tabs,
+   * hidden (a restart never shows a panel by itself). Null when they could not
+   * be read.
+   */
+  function loaded(mainRunId: string): Promise<SideChatState | null> {
+    const known = store.byMain.get(mainRunId)
+    if (known) return Promise.resolve(known)
+    let pending = loading.get(mainRunId)
+    if (!pending) {
+      const picks = picksNow()
+      pending = store.list(mainRunId).then((sides) => {
+        // A side turn still running after a webview reload: nothing re-attaches a
+        // hidden run, so listen here or its end is never heard (and the dock and
+        // the tray now know it as a side chat).
+        for (const s of sides) if (s.status === 'running' && !live.isListening(s.id)) live.activate(s.id, s.project_id).catch(() => {})
+        return store.byMain.get(mainRunId) ?? store.restore(mainRunId, sides, picks)
+      }, (e) => {
+        console.warn('side chat: listing the open side chats failed', mainRunId, e)
+        return null
+      }).finally(() => loading.delete(mainRunId))
+      loading.set(mainRunId, pending)
+    }
+    return pending
+  }
+
+  /**
+   * `loaded` for a user's request: a list that failed says so, and nothing is
+   * kept for `mainRunId` (an empty panel would hide its open side chats until a
+   * restart): the next request lists again.
+   */
+  async function loadedOrToast(mainRunId: string): Promise<SideChatState | null> {
+    const st = await loaded(mainRunId)
+    if (!st) toast.error(t('run.sideChat.errors.list'))
+    return st
+  }
+
+  /** `st` with a tab for each open side chat of `mainRunId` it lacks (moved here by a session merge). */
+  async function relist(mainRunId: string, st: SideChatState) {
+    const picks = picksNow()
+    try {
+      const added = sideChatMissingTabs(st.tabs, await store.list(mainRunId), picks)
+      if (!added.length) return
+      st.tabs = [...st.tabs, ...added]
+      st.activeKey ??= added[added.length - 1].key
+    } catch (e) {
+      // The tabs known here stay; the next show lists again.
+      console.warn('side chat: listing the open side chats again failed', mainRunId, e)
+    }
+  }
+
+  async function tryOpen(mainRunId: string, key: string, retried = false): Promise<void> {
     const run = currentRun.value
-    if (!st || !run || run.id !== mainRunId) return
+    const at = store.findTab(mainRunId, key)
+    if (!at || !run || run.id !== mainRunId) return
     if (sideChatStep({ engine: run.engine, mainRunning: mainRunning.value, side: null, held: false }) === 'wait') {
-      st.phase = 'wait'
+      at.phase = 'wait'
       return
     }
-    st.phase = 'opening'
-    st.error = null
+    at.phase = 'opening'
+    at.error = null
     try {
-      const s = await store.open(mainRunId)
-      st.side = s
-      st.phase = 'open'
-      if (currentRunId.value === mainRunId) await loadHistory(s)
+      const s = await store.create(mainRunId)
+      const now = store.findTab(mainRunId, key)
+      if (!now) {
+        // Its tab was hidden or trashed meanwhile: nobody would see this fork again.
+        await store.close(s.id).catch((e) => console.warn('side chat: archiving a fork without a tab failed', s.id, e))
+        return
+      }
+      now.side = s
+      now.phase = 'open'
+      // A message held for the main turn, which ended while this fork was made
+      // (or while another session was on screen): it goes out now. Not while
+      // another session is on screen: the send reads its state; coming back sends it.
+      if (now.held !== null && currentRunId.value === mainRunId) await sendHeld(mainRunId)
     } catch (e) {
+      const now = store.findTab(mainRunId, key)
+      if (!now) return
       const next = sideChatOpenFailure(e, mainRunning.value, retried)
       // Nothing finished to copy yet: the main turn's end opens it.
       if (next === 'wait') {
-        st.phase = 'wait'
+        now.phase = 'wait'
         return
       }
       if (next === 'retry') {
         await new Promise((r) => setTimeout(r, OPEN_RETRY_MS))
-        if (store.byMain.get(mainRunId) === st) await tryOpen(mainRunId, true)
+        if (store.findTab(mainRunId, key) === now) await tryOpen(mainRunId, key, true)
         return
       }
-      st.phase = 'error'
-      const key = sideChatErrorKey(e)
-      st.error = key ? t(key) : String(e)
+      now.phase = 'error'
+      const msg = sideChatErrorKey(e)
+      now.error = msg ? t(msg) : String(e)
     }
   }
 
-  /** The header button: open or show the panel, or hide it when it is shown (one per session). */
-  async function toggle() {
-    const id = currentRunId.value
-    if (!id || !available.value) return
-    const st = store.byMain.get(id)
-    const step = sideChatOpenStep(st, 'button')
-    if (step === 'hide') return hide()
-    if (step === 'begin') {
-      store.begin(id, null, picksNow())
-      await tryOpen(id)
-    } else if (st) {
-      st.visible = true
-      st.focusSeq++
-    }
+  /** A new tab of `mainRunId`, last and selected, its fork made now (`opened` settles once it is). */
+  function startTab(mainRunId: string): { tab: SideChatTab; opened: Promise<void> } {
+    const st = store.ensure(mainRunId)
+    const added = addSideChatTab(st.tabs, newSideChatTab(crypto.randomUUID(), picksNow()))
+    st.tabs = added.tabs
+    st.activeKey = added.activeKey
+    st.visible = true
+    st.focusSeq++
+    return { tab: store.findTab(mainRunId, added.activeKey)!, opened: tryOpen(mainRunId, added.activeKey) }
   }
 
-  /** The menu action (and /btw): open, show or focus the panel, retrying an open that failed; never hides it. */
-  async function show() {
+  /**
+   * A new tab beside the session on screen, selected, the panel shown; its fork
+   * is still being made. For callers outside the panel (`ask`, a selection's
+   * "ask in side chat"): no "+" guard, every ask is a tab of its own.
+   */
+  async function newTab(): Promise<SideChatTab | null> {
     const id = currentRunId.value
-    if (!id || !available.value) return
-    const st = store.byMain.get(id)
-    const step = sideChatOpenStep(st, 'menu')
-    if (step === 'begin') store.begin(id, null, picksNow())
-    if (step === 'begin' || step === 'retry') return tryOpen(id)
+    if (!id || !available.value) return null
+    if (!(await loadedOrToast(id)) || currentRunId.value !== id) return null
+    return startTab(id).tab
+  }
+
+  /** "+": a new tab, unless a fork is being made (a fast second click makes none). */
+  function addTab() {
+    const id = currentRunId.value
+    if (!id || !state.value || !available.value || !canAddTab.value) return
+    startTab(id)
+  }
+
+  function selectTab(key: string) {
+    const st = state.value
     if (!st) return
+    st.activeKey = selectSideChatTab(st.tabs, key, st.activeKey)
+    st.focusSeq++
+  }
+
+  /** The button toggles the panel; the menu (and /btw) opens, shows or focuses it, retrying an open that failed. */
+  async function openPanel(from: 'button' | 'menu') {
+    const id = currentRunId.value
+    if (!id || !available.value) return
+    const known = store.byMain.has(id)
+    const st = await loadedOrToast(id)
+    if (!st || currentRunId.value !== id) return
+    // A hidden panel listed earlier in this app run: a session merge may have moved side chats here since.
+    // Not while a fork is being made: its side chat is listed before its tab knows it.
+    if (known && !st.visible && sideChatCanRelist(st.tabs)) await relist(id, st)
+    if (currentRunId.value !== id) return
+    const at = sideChatActiveTab(st.tabs, st.activeKey)
+    const step = sideChatOpenStep(at ? { visible: st.visible, side: at.side, phase: at.phase } : undefined, from)
+    if (step === 'hide') return hide()
+    // No tab (first open, or all of them archived): a first one.
+    if (step === 'begin') return startTab(id).opened
+    if (step === 'retry' && at) return tryOpen(id, at.key)
     st.visible = true
     st.focusSeq++
   }
 
+  /** The header button: open or show the panel, or hide it when it is shown. */
+  function toggle() {
+    return openPanel('button')
+  }
+
+  /** The menu action (and an empty /btw): open, show or focus the panel; never hides it. */
+  function show() {
+    return openPanel('menu')
+  }
+
   /** True once the message went out. */
-  async function deliver(s: SideChat, text: string): Promise<boolean> {
-    const st = store.byMain.get(s.main_run_id)
-    if (!st) return false
-    st.sending = true
-    const before = sideStatus.value ?? 'done'
+  async function deliver(tab: SideChatTab, text: string): Promise<boolean> {
+    const s = tab.side
+    if (!s) return false
+    tab.sending = true
+    const before = live.sessions.get(s.id)?.status ?? s.status
+    // Its first prompt names the tab at once.
+    const named = s.prompt === null
+    if (named) s.prompt = text
     try {
       await live.startListening(s.id, s.project_id)
       live.pushUser(s.id, s.project_id, text)
       if (before !== 'running') {
         live.setStatus(s.id, 'running')
-        const levels = effortLevelsFor(s.engine, st.model, { codex: modelCatalog.codexModels })
-        const a = sideChatResumeArgs(st, levels, sessionDefaults.value.effort, text)
+        const levels = effortLevelsFor(s.engine, tab.model, { codex: modelCatalog.codexModels })
+        const a = sideChatResumeArgs(tab, levels, sessionDefaults.value.effort, text)
         await runsStore.resumeRun(s.id, a.permissionMode, a.model, false, a.effort, a.style)
       }
       await runsStore.sendUserMessage(s.id, text)
       return true
     } catch (e) {
       live.setStatus(s.id, before)
+      if (named) s.prompt = null
       showError(e)
       return false
     } finally {
-      st.sending = false
+      tab.sending = false
     }
   }
 
   /** True when the message went out or waits for the main turn (held); false: the panel keeps the text. */
-  async function send(text: string): Promise<boolean> {
-    const s = side.value
-    const st = state.value
+  async function sendTo(tab: SideChatTab, text: string): Promise<boolean> {
+    const s = tab.side
     const run = currentRun.value
-    if (!s || !st || !run || !sideChatCanSend({ hasSide: true, text, sending: st.sending, sideRunning: sideRunning.value })) {
-      return false
-    }
+    if (!s || !run || !sideChatCanSend({ hasSide: true, text, sending: tab.sending, sideRunning: tabRunning(tab) })) return false
     if (sideChatStep({ engine: run.engine, mainRunning: mainRunning.value, side: s, held: true }) === 'wait') {
-      st.held = text
+      tab.held = text
       return true
     }
-    return deliver(s, text)
+    return deliver(tab, text)
   }
 
+  /** The panel's send: to the active tab. */
+  function send(text: string): Promise<boolean> {
+    return tab.value ? sendTo(tab.value, text) : Promise.resolve(false)
+  }
 
   /**
-   * `/btw` from the composer: open (or focus) the panel and send `question`
-   * there. True when it was sent, held for the main turn, or there was nothing
-   * to send; false when it was not (the panel or a toast says why).
+   * `/btw` from the composer: a new tab for `question`, sent there (held for the
+   * main turn on Codex). Empty: the panel as it is, or a first tab. True when it
+   * was sent, held, or there was nothing to send; false when it was not (the
+   * tab or a toast says why).
    */
   async function ask(question: string): Promise<boolean> {
     const id = currentRunId.value
@@ -206,35 +327,43 @@ export function provideSideChat(session: RunSession) {
       toast.error(t(sideChatAskBlock(currentRun.value, isSessionWindow) ?? 'run.sideChat.errors.not_started'))
       return false
     }
-    await show()
     const text = question.trim()
-    const st = store.byMain.get(id)
-    if (!text) return true
-    if (!st || currentRunId.value !== id) return false
+    if (!text) {
+      await show()
+      return true
+    }
+    if (!(await loadedOrToast(id)) || currentRunId.value !== id) return false
+    const { tab: made, opened } = startTab(id)
+    await opened
+    const now = store.findTab(id, made.key)
+    if (!now || currentRunId.value !== id) return false
     const step = sideChatAskStep({
-      phase: st.phase, hasSide: !!st.side, held: st.held !== null, sending: st.sending, sideRunning: sideRunning.value,
+      phase: now.phase, hasSide: !!now.side, held: now.held !== null, sending: now.sending, sideRunning: tabRunning(now),
     })
-    if (step === 'send') return send(text)
+    if (step === 'send') return sendTo(now, text)
     if (step === 'hold') {
       // The main turn's end opens the side chat, then sends it (the mainRunning watch below).
-      st.held = text
+      now.held = text
       return true
     }
     if (step === 'busy') toast.info(t('run.sideChat.busy'))
     return false
   }
 
-  /** The held message of `mainRunId`, now that its main turn ended. */
+  /** The held messages of `mainRunId`'s tabs, now that its main turn ended. */
   async function sendHeld(mainRunId: string) {
     const st = store.byMain.get(mainRunId)
     const run = currentRun.value
-    const s = st?.side
-    if (!st || !s || !run || st.held === null) return
-    if (sideChatStep({ engine: run.engine, mainRunning: mainRunning.value, side: s, held: true }) !== 'send-held') return
-    const text = st.held
-    st.held = null
-    // Not sent: it goes back to the "waiting" line rather than being lost.
-    if (!(await deliver(s, text)) && st.held === null) st.held = text
+    if (!st || !run) return
+    for (const at of [...st.tabs]) {
+      const s = at.side
+      if (!s || at.held === null) continue
+      if (sideChatStep({ engine: run.engine, mainRunning: mainRunning.value, side: s, held: true }) !== 'send-held') continue
+      const text = at.held
+      at.held = null
+      // Not sent: it goes back to the "waiting" line rather than being lost.
+      if (!(await deliver(at, text)) && at.held === null) at.held = text
+    }
   }
 
   async function stop() {
@@ -249,39 +378,81 @@ export function provideSideChat(session: RunSession) {
     }
   }
 
-  /**
-   * X: a running side turn stops first, then the panel hides. The side chat, its
-   * held message and its mode stay, so showing it again is instant; with no side
-   * chat made yet there is nothing to keep.
-   */
-  async function hide() {
-    const id = currentRunId.value
-    const st = state.value
-    if (!id || !st) return
-    if (sideChatHideStep(st) === 'drop') {
-      store.drop(id)
-      history.value = []
-      return
-    }
-    const s = side.value
-    if (s && sideRunning.value) {
-      try {
-        await runsStore.cancelRun(s.id)
-        await untilStopped(s.id)
-      } catch (e) {
-        showError(e)
-        return
-      }
-    }
-    st.visible = false
+  async function stopTurn(s: SideChat) {
+    await runsStore.cancelRun(s.id)
+    await untilStopped(s.id)
   }
 
-  /** "Keep as session": the side chat becomes a session of its own, in History. */
+  /**
+   * X: running side turns stop first (in every tab), then the panel hides. The
+   * tabs with a turn stay, with their held message and mode, so showing it
+   * again is instant; a tab that never ran one is archived.
+   */
+  async function hide() {
+    const st = state.value
+    if (!st) return
+    try {
+      for (const at of st.tabs.filter(tabRunning)) await stopTurn(at.side!)
+    } catch (e) {
+      showError(e)
+      return
+    }
+    const order = st.tabs
+    const next = sideChatTabsOnHide(st.tabs, st.activeKey, tabRunning)
+    st.tabs = next.tabs
+    st.activeKey = next.activeKey
+    st.visible = false
+    for (const gone of next.archive) {
+      await store.close(gone.side!.id).catch((e) => {
+        // Still open in the backend: keep its tab rather than lose it.
+        showError(e)
+        st.tabs = sideChatTabBack(st.tabs, gone, order)
+        if (!st.activeKey) st.activeKey = gone.key
+      })
+    }
+  }
+
+  /** Tab `key` goes; none left hides the panel (the next open makes a first one). */
+  function dropTab(st: SideChatState, key: string) {
+    const next = removeSideChatTab(st.tabs, key, st.activeKey)
+    st.tabs = next.tabs
+    st.activeKey = next.activeKey
+    if (!next.tabs.length) st.visible = false
+  }
+
+  /**
+   * The trash of tab `key` (the panel asks first when it has a side chat): its
+   * turn stops, then its side chat is archived. A tab without one (still
+   * opening, waiting, or failed) just goes: a fork that returns later finds no
+   * tab and archives itself (`tryOpen`).
+   */
+  async function trash(key: string): Promise<boolean> {
+    const st = state.value
+    const at = st?.tabs.find((x) => x.key === key)
+    if (!st || !at) return false
+    const s = at.side
+    if (!s) {
+      dropTab(st, key)
+      return true
+    }
+    try {
+      if (tabRunning(at)) await stopTurn(s)
+      await store.close(s.id)
+    } catch (e) {
+      showError(e)
+      return false
+    }
+    dropTab(st, key)
+    return true
+  }
+
+  /** "Open as new session": the active tab's side chat becomes a session of its own, in History. */
   async function keep() {
-    const id = currentRunId.value
-    const s = side.value
-    if (!id || !s) return
-    if (!sideChatCanKeep(state.value)) {
+    const st = state.value
+    const at = tab.value
+    const s = at?.side
+    if (!st || !at || !s) return
+    if (!sideChatCanKeep(at)) {
       toast.error(t('run.sideChat.keepHeld'))
       return
     }
@@ -291,8 +462,7 @@ export function provideSideChat(session: RunSession) {
       showError(e)
       return
     }
-    store.drop(id)
-    history.value = []
+    dropTab(st, at.key)
     await runsStore.fetchRuns(s.project_id).catch(() => {})
     toast.success(t('run.sideChat.kept'))
   }
@@ -305,36 +475,40 @@ export function provideSideChat(session: RunSession) {
     appendDraftQuote(id, sideChatQuote(crypto.randomUUID(), text, s.id, anchor, note))
   }
 
-  // Coming back to a session: its panel as it was, or the side chat the backend
-  // still has open (after a restart).
-  watch(currentRunId, async (id) => {
+  // The panel shows the active tab's log: another tab, another session, a fork
+  // that returned, or a tab gone all read it afresh. Coming back to a tab that
+  // ran meanwhile shows what it streamed.
+  watch(() => side.value?.id, () => {
     history.value = []
     liveMark = 0
-    if (!id || isSessionWindow) return
-    const known = store.byMain.get(id)
-    const next = sideChatRestore(known, currentRun.value?.engine ?? '', mainRunning.value)
-    // Its main turn ended while another session was on screen: what waited for it goes ahead.
-    if (next === 'open') await tryOpen(id)
-    if ((next === 'history' || next === 'send-held') && known?.side) await loadHistory(known.side)
-    if (next === 'send-held') await sendHeld(id)
-    if (next !== 'fetch') return
-    const s = await store.fetchOpen(id).catch(() => null)
-    if (!s || currentRunId.value !== id || store.byMain.has(id)) return
-    // Hidden: a restart never shows a panel by itself; the button shows this side chat.
-    store.begin(id, s, picksNow(), false)
-    // A side turn still running after a webview reload: nothing re-attaches a
-    // hidden run, so listen here or its end is never heard (and the dock and
-    // the tray now know it as a side chat).
-    if (s.status === 'running' && !live.isListening(s.id)) live.activate(s.id, s.project_id).catch(() => {})
-    await loadHistory(s)
+    if (side.value) void loadHistory(side.value)
   }, { immediate: true })
 
-  // The main turn ended: a waiting open goes ahead, then a held message.
+  // Coming back to a session: its panel as it was, or the side chats the backend
+  // still has open (after a restart).
+  watch(currentRunId, async (id) => {
+    if (!id || isSessionWindow) return
+    const st = store.byMain.get(id)
+    if (!st) {
+      await loaded(id)
+      return
+    }
+    // A main turn that ended while another session was on screen: what waited for it goes ahead.
+    let held = false
+    for (const at of [...st.tabs]) {
+      const next = sideChatRestore(at, currentRun.value?.engine ?? '', mainRunning.value)
+      if (next === 'open') await tryOpen(id, at.key)
+      if (next === 'send-held') held = true
+    }
+    if (held) await sendHeld(id)
+  }, { immediate: true })
+
+  // The main turn ended: the waiting opens go ahead, then the held messages.
   watch(mainRunning, async (running) => {
     const id = currentRunId.value
     const st = state.value
     if (running || !id || !st) return
-    if (st.phase === 'wait') await tryOpen(id)
+    for (const at of st.tabs.filter((x) => x.phase === 'wait')) await tryOpen(id, at.key)
     await sendHeld(id)
   })
 
@@ -349,8 +523,8 @@ export function provideSideChat(session: RunSession) {
   onBeforeUnmount(() => session.bindSideChatAsk(null))
 
   const api = {
-    state, side, shown, available, mainRunning, sideRunning, entries, contextLost, toggle, show, send, ask, stop, hide, keep,
-    bringBack,
+    state, tabs, tab, side, shown, available, canAddTab, mainRunning, sideRunning, entries, contextLost, tabRunning, toggle,
+    show, newTab, addTab, selectTab, send, ask, stop, hide, trash, keep, bringBack,
   }
   provide(SIDE_CHAT, api)
   return api
