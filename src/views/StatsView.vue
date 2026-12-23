@@ -58,6 +58,9 @@ ChartJS.register(
 
 // windowed: rendered by StatsWindow, the screen's own window (lib/statsWindow).
 const props = defineProps<{ windowed?: boolean }>()
+// Chart.js draws on a canvas, which cannot read var(--font-ui): give it the resolved
+// stack on every mount so labels follow Settings › General (KeyboardChart shares it).
+ChartJS.defaults.font.family = getComputedStyle(document.body).fontFamily
 
 const { t } = useI18n()
 const projectsStore = useProjectsStore()

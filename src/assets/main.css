@@ -71,6 +71,9 @@
   --radius-lg: calc(var(--radius) + 4px);
   /* Board columns, trash groups, schedule blocks: between the 8px controls and the 12px modals. */
   --radius-card: 0.625rem;
+  /* `font-sans` steps out of `font-mono` back to the UI font; without this it
+   * falls to Tailwind's system stack and ignores Settings › General. */
+  --font-sans: var(--font-ui);
 }
 
 /* `dark:` follows the app's `.dark` class (App.vue / controller appearance), not
