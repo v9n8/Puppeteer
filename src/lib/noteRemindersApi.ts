@@ -10,7 +10,10 @@ export interface NoteReminderClicked {
   id: string
 }
 
-/** The notes with a deadline that is not done (secret ones only once the vault was unlocked). */
+/**
+ * The notes with a deadline that is not done: secret ones once the vault was unlocked since the
+ * start, those with a public deadline reminder always (`secret_public`, by handle).
+ */
 export const noteRemindersList = () => invoke<ReminderSource[]>('note_reminders_list')
 
 /**

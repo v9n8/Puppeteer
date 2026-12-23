@@ -151,7 +151,6 @@ async function setLead(m: ReminderLeadSetting) {
 
       <div class="mt-3 space-y-1.5 border-t border-border/60 pt-3">
         <p class="text-2xs leading-relaxed text-muted-foreground">{{ t('noteReminders.dateOnlyHint') }}</p>
-        <p class="text-2xs leading-relaxed text-muted-foreground">{{ t('noteReminders.secretHint') }}</p>
       </div>
     </div>
   </div>

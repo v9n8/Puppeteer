@@ -5,7 +5,8 @@
 //! the phone Controller.
 //! Argon2id runs on the blocking pool; password attempts are serialized
 //! so parallel calls cannot slip past the backoff. Changes emit `SECRET_VAULT_EVENT` so
-//! the other windows refresh; it carries no note data.
+//! the other windows refresh; it carries no note data. Every read or change of the
+//! notes also brings the public deadline reminders in line (`note_reminder_public`).
 
 use crate::db::Db;
 use crate::note_work::{NoteWork, NoteWorkPatch};
@@ -59,7 +60,7 @@ fn allowed(label: &str) -> bool {
     label == SECRET_NOTES_WINDOW || label == MAIN_WINDOW
 }
 
-fn local_only(webview: &Webview) -> Result<(), String> {
+pub(super) fn local_only(webview: &Webview) -> Result<(), String> {
     if !allowed(webview.label()) {
         return Err("remote_denied".into());
     }
@@ -69,10 +70,27 @@ fn local_only(webview: &Webview) -> Result<(), String> {
 /// One password check at a time (unlock, merge, change password).
 static PASSWORD_GATE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-fn changed(app: &AppHandle) {
-    // Deadline reminders keep the secret notes' ids and work fields; a locked vault keeps the last copy.
+/// Deadline reminders keep the secret notes' ids and work fields; a locked vault keeps
+/// the last copy (`None`).
+fn refresh_reminders() -> Option<Vec<SecretNoteMeta>> {
     if let Ok(metas) = unlocked(false, |d, dek| vault::list(d, dek)) {
         super::note_reminders::refresh_secret(&metas);
+        return Some(metas);
+    }
+    None
+}
+
+/// The vault locked or changed without a note change: refresh the reminders and the windows.
+fn changed(app: &AppHandle) {
+    refresh_reminders();
+    let _ = app.emit(SECRET_VAULT_EVENT, ());
+}
+
+/// [`changed`] after the notes may have changed: the public deadline reminders are
+/// brought in line first, so the windows refresh after the table.
+pub(super) async fn changed_synced(app: &AppHandle, db: &Db) {
+    if let Some(metas) = refresh_reminders() {
+        super::note_reminder_public::sync(db, &metas).await;
     }
     let _ = app.emit(SECRET_VAULT_EVENT, ());
 }
@@ -82,7 +100,7 @@ fn current_id(data: &VaultData) -> Option<String> {
 }
 
 /// Read the vault, and the DEK of its current header (else `vault_locked`).
-fn unlocked<R>(write: bool, f: impl FnOnce(&mut VaultData, &[u8; 32]) -> Result<R, String>) -> Result<R, String> {
+pub(super) fn unlocked<R>(write: bool, f: impl FnOnce(&mut VaultData, &[u8; 32]) -> Result<R, String>) -> Result<R, String> {
     with_vault(write, |data| {
         let dek = vault::session_dek(current_id(data).as_deref())?;
         f(data, &dek)
@@ -111,7 +129,7 @@ pub struct VaultStatus {
 pub async fn secret_vault_status(webview: Webview, db: State<'_, Db>) -> Result<VaultStatus, String> {
     local_only(&webview)?;
     let auto_lock_secs = apply_auto_lock(db.inner()).await;
-    with_vault(false, |data| {
+    let status = with_vault(false, |data| {
         let id = current_id(data);
         Ok(VaultStatus {
             exists: id.is_some(),
@@ -122,7 +140,10 @@ pub async fn secret_vault_status(webview: Webview, db: State<'_, Db>) -> Result<
             has_recovery: data.header.as_ref().is_some_and(|h| h.recovery_wrapped.is_some()),
             auto_lock_secs,
         })
-    })
+    })?;
+    // No vault on this device: no public deadline reminder is left behind.
+    super::note_reminder_public::forget_without_vault(db.inner(), Some(status.exists)).await;
+    Ok(status)
 }
 
 /// Choose how long an unlocked vault may sit idle before it locks (1 to 60 minutes).
@@ -161,12 +182,13 @@ pub async fn secret_vault_setup(
         Ok(())
     })?;
     vault::set_unlocked(&id, dek, false);
-    changed(&app);
+    changed_synced(&app, db.inner()).await;
     Ok(recovery)
 }
 
 async fn unlock_with(
     app: &AppHandle,
+    db: &Db,
     secret: String,
     via_recovery: bool,
     open: fn(&vault::VaultHeader, &str) -> Result<zeroize::Zeroizing<[u8; 32]>, String>,
@@ -178,7 +200,7 @@ async fn unlock_with(
     let result = blocking(move || open(&header, &secret)).await;
     vault::record_attempt(result.is_ok());
     vault::set_unlocked(&id, result?, via_recovery);
-    changed(app);
+    changed_synced(app, db).await;
     Ok(())
 }
 
@@ -191,7 +213,7 @@ pub async fn secret_vault_unlock(
 ) -> Result<(), String> {
     local_only(&webview)?;
     crate::features::require(db.inner(), FEATURE).await?;
-    unlock_with(&app, password, false, vault::unwrap_password).await
+    unlock_with(&app, db.inner(), password, false, vault::unwrap_password).await
 }
 
 /// Unlock with the recovery key (then set a new password).
@@ -204,7 +226,7 @@ pub async fn secret_vault_unlock_recovery(
 ) -> Result<(), String> {
     local_only(&webview)?;
     crate::features::require(db.inner(), FEATURE).await?;
-    unlock_with(&app, recovery_key, true, vault::unwrap_recovery).await
+    unlock_with(&app, db.inner(), recovery_key, true, vault::unwrap_recovery).await
 }
 
 #[tauri::command]
@@ -262,7 +284,7 @@ pub async fn secret_vault_change_password(
     })
     .await?;
     vault::set_unlocked(&new_id, dek, false);
-    changed(&app);
+    changed_synced(&app, db.inner()).await;
     Ok(recovery)
 }
 
@@ -299,7 +321,7 @@ pub async fn secret_vault_merge_old(
         d.drop_unused_old_headers();
         Ok(())
     })?;
-    changed(&app);
+    changed_synced(&app, db.inner()).await;
     Ok(merged)
 }
 
@@ -309,6 +331,7 @@ pub async fn secret_notes_list(webview: Webview, db: State<'_, Db>) -> Result<Ve
     crate::features::require(db.inner(), FEATURE).await?;
     let metas = unlocked(false, |d, dek| vault::list(d, dek))?;
     super::note_reminders::refresh_secret(&metas);
+    super::note_reminder_public::sync(db.inner(), &metas).await;
     Ok(metas)
 }
 
@@ -345,12 +368,17 @@ pub async fn secret_note_create(
     content: String,
     project_id: Option<String>,
     fields: Option<NoteWork>,
+    public_reminder: Option<bool>,
 ) -> Result<SecretNoteMeta, String> {
     local_only(&webview)?;
     crate::features::require(db.inner(), FEATURE).await?;
     let work = fields.unwrap_or_default();
-    let m = unlocked(true, |d, dek| vault::create(d, dek, &title, &content, project_id, work))?;
-    changed(&app);
+    // One Keychain write: the flag is set in the same pass that creates the note.
+    let m = unlocked(true, |d, dek| {
+        let m = vault::create(d, dek, &title, &content, project_id, work)?;
+        if public_reminder == Some(true) { vault::set_public_reminder(d, dek, &m.id, true) } else { Ok(m) }
+    })?;
+    changed_synced(&app, db.inner()).await;
     Ok(m)
 }
 
@@ -366,7 +394,7 @@ pub async fn secret_note_update(
     local_only(&webview)?;
     crate::features::require(db.inner(), FEATURE).await?;
     let m = unlocked(true, |d, dek| vault::update(d, dek, &id, &title, &content))?;
-    changed(&app);
+    changed_synced(&app, db.inner()).await;
     Ok(m)
 }
 
@@ -383,7 +411,7 @@ pub async fn secret_note_set_fields(
     local_only(&webview)?;
     crate::features::require(db.inner(), FEATURE).await?;
     let m = unlocked(true, |d, dek| vault::set_fields(d, dek, &id, &patch))?;
-    changed(&app);
+    changed_synced(&app, db.inner()).await;
     Ok(m)
 }
 
@@ -398,7 +426,7 @@ pub async fn secret_note_set_project(
     local_only(&webview)?;
     crate::features::require(db.inner(), FEATURE).await?;
     unlocked(true, |d, _| vault::set_project(d, &id, project_id))?;
-    changed(&app);
+    changed_synced(&app, db.inner()).await;
     Ok(())
 }
 
@@ -407,7 +435,7 @@ pub async fn secret_note_delete(app: AppHandle, webview: Webview, db: State<'_, 
     local_only(&webview)?;
     crate::features::require(db.inner(), FEATURE).await?;
     unlocked(true, |d, _| vault::delete(d, &id))?;
-    changed(&app);
+    changed_synced(&app, db.inner()).await;
     Ok(())
 }
 
@@ -421,7 +449,7 @@ pub async fn secret_notes_reorder(
     local_only(&webview)?;
     crate::features::require(db.inner(), FEATURE).await?;
     unlocked(true, |d, _| vault::reorder(d, &ids))?;
-    changed(&app);
+    changed_synced(&app, db.inner()).await;
     Ok(())
 }
 
@@ -443,7 +471,7 @@ pub async fn secret_note_from_note(
         unlocked(true, |d, dek| vault::create(d, dek, title, content, project_id, work))
     })
     .await?;
-    changed(&app);
+    changed_synced(&app, db.inner()).await;
     let _ = app.emit("item:changed", serde_json::json!({ "kind": "note" }));
     Ok(m)
 }
@@ -600,7 +628,7 @@ mod tests {
         let feature = body.find("features::require(db.inner(), FEATURE)").expect("feature check");
         let open = body.find("unlocked(true,").expect("unlocked write");
         assert!(feature < open, "{body}");
-        assert!(body.contains("vault::set_fields(") && body.contains("changed(&app)"), "{body}");
+        assert!(body.contains("vault::set_fields(") && body.contains("changed_synced(&app, db.inner())"), "{body}");
     }
 
     #[tokio::test]
@@ -629,6 +657,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(m.work, note.work);
+        assert!(!m.public_reminder, "a note made secret has no public deadline reminder");
         assert_eq!(m.work.due_date.as_deref(), Some("2026-12-10"));
         assert_eq!(m.work.due_time.as_deref(), Some("17:30"));
         assert_eq!(m.work.priority, Some(1));

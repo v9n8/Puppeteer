@@ -13,11 +13,13 @@ Notes can be plain text or tasks, with **Status** (To do, In progress, Done), **
 2. Create a secret note, or turn a regular note into one with **Make secret**.
 3. The vault locks after a chosen idle time, on screen lock and on sleep. Unlock with the password or the recovery key.
 4. Vault settings: change the password (this makes a new recovery key and invalidates the old ones) and merge notes that came from another vault (another device or a backup).
+5. To be reminded of a secret note's deadline even while the vault is locked, turn on **Public deadline reminder** under its **Deadline**. The switch shows once the note has a deadline and is off by default.
 
 ## Limits
 - Lose the password and the recovery key, lose the notes.
-- Secret notes are never in the database and are not reachable by AI sessions, MCP tools or Remote Control.
-- Deadlines of secret notes notify only that some are waiting; unlock to see which.
+- Titles and contents of secret notes are never in the database and are not reachable by AI sessions, MCP tools or Remote Control.
+- By default a secret note's deadline is reminded once the vault was unlocked since the app started; while it stays locked, one notice says that some are waiting.
+- With **Public deadline reminder** on, that note is reminded on time even while the vault is locked or right after a restart. The notification shows only the deadline, never the title. Its deadline (with an opaque id) is kept outside the encryption, on this device only: not in backups, not synced, rebuilt when you unlock the vault on another device.
 
 ## Related settings
 **Settings → Features → Productivity**: Notes, Calendar, Secret notes (vault).

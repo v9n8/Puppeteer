@@ -285,3 +285,38 @@ test('nextTimerDelay waits until the next reminder, at most 15 minutes, never ne
   assert.equal(nextTimerDelay({ fireNow: [], nextAt: at(2026, 12, 8, 16, 45) }, NOW), MAX_TIMER_MS)
   assert.equal(nextTimerDelay({ fireNow: [], nextAt: at(2026, 12, 8, 9, 0) }, NOW), 0)
 })
+
+test('a public deadline reminder of a secret note: the secret heading and the deadline only', () => {
+  const s = source({ kind: 'secret_public', id: 'a'.repeat(64), title: null, status: null })
+  assert.deepEqual(reminderText(s, WORDS, NOW), { heading: 'Secret note due', deadline: 'Today 17:00' })
+  assert.deepEqual(
+    reminderText({ ...s, due_date: '2026-12-09', due_time: null }, WORDS, NOW),
+    { heading: 'Secret note due', deadline: 'Tomorrow' },
+  )
+})
+
+test('a public deadline reminder is planned like any note: lead, 09:00 date-only, missed while closed', () => {
+  const pub = (over) => source({ kind: 'secret_public', title: null, ...over })
+  const timed = pub({ id: 'timed', due_time: '10:01' })
+  const dateOnly = pub({ id: 'dateOnly', due_time: null })
+  const later = pub({ id: 'later', due_time: '17:00' })
+  const passed = pub({ id: 'passed', due_time: '09:58' })
+  const reminded = pub({ id: 'reminded', due_time: '10:05', reminded: true })
+  const plan = planReminders([timed, dateOnly, later, passed, reminded], 15, NOW, true)
+  assert.deepEqual(ids(plan.fireNow), ['timed', 'dateOnly'])
+  assert.equal(plan.nextAt.getTime(), at(2026, 12, 8, 16, 45).getTime())
+  assert.equal(reminderFireAt('2026-12-09', null, 60).getTime(), at(2026, 12, 9, DATE_ONLY_HOUR).getTime())
+})
+
+test('the popover hint about secret notes is gone; the public reminder strings exist in en and vi', () => {
+  assert.ok(!('secretHint' in locales.en) && !('secretHint' in locales.vi))
+  for (const lang of ['en', 'vi']) {
+    const secret = JSON.parse(read(`../../i18n/locales/${lang}/secretNotes.json`))
+    for (const key of ['publicReminder', 'publicReminderHint']) {
+      assert.equal(typeof secret[key], 'string', `${lang} ${key}`)
+      assert.ok(secret[key].trim(), `${lang} ${key}`)
+    }
+  }
+  const vi = JSON.parse(read('../../i18n/locales/vi/secretNotes.json'))
+  assert.equal(vi.publicReminder, 'Nhắc hạn công khai')
+})

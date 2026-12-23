@@ -1,14 +1,18 @@
 //! Secret notes: notes no AI engine, MCP tool, log, backup reader or remote
 //! controller can read.
 //!
-//! Nothing about them is in SQLite (`sidecar-mcp` and any agent reading
-//! `data.db` see nothing). The consolidated Keychain item (`crate::secrets`)
-//! holds only sealed data:
+//! SQLite on this device holds nothing readable about them (`sidecar-mcp` and
+//! any agent reading `data.db` see no title, content or project) except, by
+//! design, opaque "already reminded" marks (`commands::note_reminder_marks`)
+//! and, for a note whose owner turned on its public deadline reminder, an
+//! opaque handle and that deadline in clear (`commands::note_reminder_public`),
+//! so it is reminded while the vault is locked. Neither is backed up or synced.
+//! The consolidated Keychain item (`crate::secrets`) holds only sealed data:
 //! - the vault header: a random data key (DEK) wrapped under an Argon2id key
 //!   derived from the vault password, and again under a recovery key shown
 //!   once at setup;
-//! - each note's title + content (+ work fields, `crate::note_work`) sealed with
-//!   the DEK (XChaCha20-Poly1305, the AAD binds vault id + note id). Project,
+//! - each note's title + content (+ work fields, `crate::note_work`, and the
+//!   public deadline reminder flag) sealed with the DEK (XChaCha20-Poly1305, the AAD binds vault id + note id). Project,
 //!   position and dates stay in clear.
 //!
 //! So reading the Keychain (an agent running `security`, a backup
@@ -139,6 +143,11 @@ struct NotePlain {
     content: String,
     #[serde(flatten)]
     work: NoteWork,
+    /// The owner's opt-in to a reminder that fires while the vault is locked
+    /// (`commands::note_reminder_public`). Always written, so the sealed length
+    /// does not tell whether a note was ever set; older data reads it as off.
+    #[serde(default)]
+    public_reminder: bool,
 }
 
 /// What the note list shows (no content).
@@ -152,6 +161,7 @@ pub struct SecretNoteMeta {
     pub updated_at: String,
     #[serde(flatten)]
     pub work: NoteWork,
+    pub public_reminder: bool,
 }
 
 impl VaultData {
@@ -369,6 +379,7 @@ fn meta(id: &str, n: &SealedNote, plain: &NotePlain) -> SecretNoteMeta {
         created_at: n.created_at.clone(),
         updated_at: n.updated_at.clone(),
         work: plain.work.clone(),
+        public_reminder: plain.public_reminder,
     }
 }
 
@@ -411,7 +422,7 @@ pub fn create(
     check_sizes(title, content)?;
     let vault_id = data.current_id().ok_or_else(|| E_MISSING.to_string())?.to_string();
     let id = uuid::Uuid::new_v4().to_string();
-    let plain = NotePlain { title: title.into(), content: content.into(), work };
+    let plain = NotePlain { title: title.into(), content: content.into(), work, public_reminder: false };
     let (nonce, ciphertext) = seal_note(dek, &vault_id, &id, &plain)?;
     let position = data.notes.values().map(|n| n.position).min().map_or(0, |p| p - 1);
     let ts = now();
@@ -424,9 +435,8 @@ pub fn create(
 pub fn update(data: &mut VaultData, dek: &Key, id: &str, title: &str, content: &str) -> Result<SecretNoteMeta, String> {
     check_sizes(title, content)?;
     let mut note = current_note(data, id)?.clone();
-    // The work fields are only in the sealed part: keep the old ones.
-    let work = open_note(dek, id, &note)?.work;
-    let plain = NotePlain { title: title.into(), content: content.into(), work };
+    // The work fields and the public reminder flag are only in the sealed part: keep the old ones.
+    let plain = NotePlain { title: title.into(), content: content.into(), ..open_note(dek, id, &note)? };
     let (nonce, ciphertext) = seal_note(dek, &note.vault_id, id, &plain)?;
     note.nonce = nonce;
     note.ciphertext = ciphertext;
@@ -724,7 +734,7 @@ pub fn screen_locked() -> bool {
 mod fields;
 #[cfg(test)]
 mod fields_tests;
-pub use fields::set_fields;
+pub use fields::{set_fields, set_public_reminder};
 mod os_core;
 #[cfg(windows)]
 mod win;

@@ -125,9 +125,12 @@ async function plan() {
   if (!unmounted) timer = setTimeout(() => void refresh(), nextTimerDelay(due, now))
 }
 
-/** Where a clicked reminder lands: the note on the Notes screen; a secret one in scope Secret (behind the gate). */
+/**
+ * Where a clicked reminder lands: the note on the Notes screen; a secret one in scope Secret (behind
+ * the gate). A public deadline reminder's id is its handle: the vault pane resolves it after unlock.
+ */
 async function openRemindedNote({ kind, id }: NoteReminderClicked) {
-  await openNotes(router, kind === 'secret' ? { scope: 'secret', id } : { id })
+  await openNotes(router, kind === 'note' ? { id } : { scope: 'secret', id })
 }
 
 async function listenTo(event: string, handler: (payload: unknown) => void) {

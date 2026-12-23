@@ -35,13 +35,14 @@ export const secretNotesList = () => invoke<SecretNoteMeta[]>('secret_notes_list
 export const secretNoteReveal = (id: string) => invoke<string>('secret_note_reveal', { id })
 /** Copies in the backend (content never reaches here); resolves to the seconds until it is cleared. */
 export const secretNoteCopy = (id: string) => invoke<number>('secret_note_copy', { id })
-/** `fields`: the work fields sealed with the new note (null = none). */
+/** `fields`: the work fields sealed with the new note (null = none); `publicReminder`: its public deadline reminder. */
 export const secretNoteCreate = (
   title: string,
   content: string,
   projectId: string | null,
   fields: NoteWorkFields | null = null,
-) => invoke<SecretNoteMeta>('secret_note_create', { title, content, projectId, fields })
+  publicReminder = false,
+) => invoke<SecretNoteMeta>('secret_note_create', { title, content, projectId, fields, publicReminder })
 export const secretNoteUpdate = (id: string, title: string, content: string) =>
   invoke<SecretNoteMeta>('secret_note_update', { id, title, content })
 export const secretNoteSetProject = (id: string, projectId: string | null) =>
@@ -49,6 +50,12 @@ export const secretNoteSetProject = (id: string, projectId: string | null) =>
 /** Status / priority / deadline without Reveal: the content never comes back. `patch`: absent = keep, null = clear. */
 export const secretNoteSetFields = (id: string, patch: NoteFieldsPatch) =>
   invoke<SecretNoteMeta>('secret_note_set_fields', { id, patch })
+/** Turn the public deadline reminder on or off: reminded while the vault is locked, the deadline kept outside the encryption. */
+export const secretNoteSetPublicReminder = (id: string, on: boolean) =>
+  invoke<SecretNoteMeta>('secret_note_set_public_reminder', { id, on })
+/** The id of the note a clicked public reminder names by its handle (vault unlocked); null when none matches. */
+export const secretNoteIdForReminder = (handle: string) =>
+  invoke<string | null>('secret_note_reminder_target', { handle })
 export const secretNoteDelete = (id: string) => invoke<void>('secret_note_delete', { id })
 export const secretNotesReorder = (ids: string[]) => invoke<void>('secret_notes_reorder', { ids })
 /** Moves a regular note into the vault (the note row and its session links are deleted). */

@@ -175,10 +175,13 @@ check(out['list-bad'].isError && out['list-bad'].text.includes('invalid_status')
 // the notes tools read nothing but SQLite.
 const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((r) => r.name);
 // RV-24 keeps reminder bookkeeping for secret notes in two tables that hold only a sha256 key and
-// dates, never note content. Each is exempt from the name check only while its columns stay exactly these.
+// dates, never note content. The opt-in public deadline reminder adds a third: an opaque handle
+// (sha256) and the deadline of each note whose owner turned it on. Each is exempt from the name
+// check only while its columns stay exactly these.
 const reminderTables = {
   secret_note_reminder_marks: ['created_at', 'mark_key'],
   secret_note_reminder_state: ['id', 'waiting_until'],
+  secret_note_public_reminders: ['due_date', 'due_time', 'handle'],
 };
 for (const [table, expected] of Object.entries(reminderTables)) {
   const columns = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name).sort();
@@ -190,8 +193,8 @@ check(
 );
 const sources = ['lib/note-tools.mjs', 'lib/note-fields.mjs', 'lib/store.mjs'].map((f) => readFileSync(join(HERE, f), 'utf8'));
 check(
-  sources.every((s) => !/child_process|keychain|secret_vault|security find/i.test(s.replace(/^\s*(\/\/|\*).*$/gm, ''))),
-  'the notes tools never spawn a process or touch the Keychain',
+  sources.every((s) => !/child_process|keychain|secret_vault|secret_note_|security find/i.test(s.replace(/^\s*(\/\/|\*).*$/gm, ''))),
+  'the notes tools never spawn a process, touch the Keychain or read a secret note table',
 );
 check(ids(out.list.text).length === 7, 'notes_list: exactly the regular notes');
 

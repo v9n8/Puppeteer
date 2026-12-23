@@ -23,9 +23,13 @@ export const DATE_ONLY_HOUR = 9
 /** The longest single wait, so a missed change is caught within 15 minutes (NFR-4). */
 export const MAX_TIMER_MS: number = 15 * 60 * 1000
 
+/** What a reminder is of: a note, or a secret note's public deadline reminder (listed while the vault is locked). */
+export type ReminderKind = NoteKind | 'secret_public'
+
 /** A note with a deadline as the backend lists it (`note_reminders_list`). */
 export interface ReminderSource {
-  kind: NoteKind
+  kind: ReminderKind
+  /** The note's id; for `secret_public` an opaque handle (the vault resolves it after unlock). */
   id: string
   /** Regular note: its title or first line. Secret note: always null. */
   title: string | null
@@ -114,12 +118,12 @@ export interface ReminderWords extends DeadlineWords {
 }
 
 /**
- * The labels of a reminder: the fixed title of its kind ("Note due" / "Secret note due") and the
- * deadline label. Never note text: the backend builds the body from the stored note (its title and
- * this deadline for a regular note, the deadline alone for a secret one).
+ * The labels of a reminder: the fixed title of its kind ("Note due" / "Secret note due", also for a
+ * public deadline reminder) and the deadline label. Never note text: the backend builds the body from
+ * the stored note (its title and this deadline for a regular note, the deadline alone for a secret one).
  */
 export function reminderText(s: ReminderSource, words: ReminderWords, now: Date): { heading: string; deadline: string } {
-  const heading = s.kind === 'secret' ? words.secretNoteDue : words.noteDue
+  const heading = s.kind === 'note' ? words.noteDue : words.secretNoteDue
   return { heading, deadline: deadlineLabel(s.due_date, s.due_time, now, words) }
 }
 

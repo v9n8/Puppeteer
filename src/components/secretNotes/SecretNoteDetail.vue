@@ -5,13 +5,15 @@
 // creating, else the note as it reads — title (click → edit), its fields, then the
 // content: hidden until revealed, then rendered markdown with the countdown to
 // hiding it again. The fields of a saved note save at once (no Reveal needed); a
-// new note's are a draft sealed with it.
+// new note's are a draft sealed with it. So does the Public deadline reminder under
+// the Deadline (PublicReminderToggle), shown only while the note has a deadline.
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Eye, Timer } from 'lucide-vue-next'
 import ProjectSelect from '@/components/ProjectSelect.vue'
 import NoteEditorForm from '@/components/notes/NoteEditorForm.vue'
 import NoteFieldRow from '@/components/notes/NoteFieldRow.vue'
+import PublicReminderToggle from '@/components/secretNotes/PublicReminderToggle.vue'
 import SecretNoteHeader from '@/components/secretNotes/SecretNoteHeader.vue'
 import { useMarkdown } from '@/lib/markdown'
 import { useNoteLinks } from '@/composables/useNoteLinks'
@@ -38,6 +40,8 @@ const title = defineModel<string>('title', { required: true })
 const body = defineModel<string>('body', { required: true })
 /** Work fields of a new note. */
 const fields = defineModel<NoteWorkFields>('fields', { required: true })
+/** A new note's public deadline reminder. */
+const publicReminder = defineModel<boolean>('publicReminder', { default: false })
 
 const emit = defineEmits<{
   edit: []
@@ -45,6 +49,7 @@ const emit = defineEmits<{
   save: []
   setProject: [projectId: string | null]
   setFields: [patch: NoteFieldsPatch]
+  setPublicReminder: [on: boolean]
   reveal: []
   hide: []
   copy: []
@@ -66,6 +71,14 @@ const shownFields = computed(() => (props.note ? workFields(props.note) : fields
 function patchFields(patch: NoteFieldsPatch) {
   if (props.note) emit('setFields', patch)
   else fields.value = { ...fields.value, ...patch }
+}
+
+/** A saved note's flag, else the new note's draft. */
+const shownPublic = computed(() => (props.note ? props.note.public_reminder : publicReminder.value))
+
+function togglePublic() {
+  if (props.note) emit('setPublicReminder', !props.note.public_reminder)
+  else publicReminder.value = !publicReminder.value
 }
 
 defineExpose({
@@ -111,6 +124,9 @@ defineExpose({
               <label class="block text-2xs font-medium text-muted-foreground">{{ t('item.fieldProject') }}</label>
               <ProjectSelect :model-value="projectId" @update:model-value="emit('setProject', $event)" />
             </template>
+            <template #deadline-extra>
+              <PublicReminderToggle v-if="shownFields.due_date" :checked="shownPublic" @toggle="togglePublic" />
+            </template>
           </NoteFieldRow>
         </div>
       </template>
@@ -131,6 +147,9 @@ defineExpose({
           <template #project>
             <label class="block text-2xs font-medium text-muted-foreground">{{ t('item.fieldProject') }}</label>
             <ProjectSelect :model-value="projectId" @update:model-value="emit('setProject', $event)" />
+          </template>
+          <template #deadline-extra>
+            <PublicReminderToggle v-if="shownFields.due_date" :checked="shownPublic" @toggle="togglePublic" />
           </template>
         </NoteFieldRow>
       </div>

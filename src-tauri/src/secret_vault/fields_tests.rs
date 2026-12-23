@@ -156,3 +156,75 @@ fn merging_old_notes_keeps_the_fields() {
     assert_eq!(merge_old(&mut mine, &my_dek, "old password").unwrap(), 1);
     assert_eq!(listed(&mine, &my_dek, &id).work, work());
 }
+
+#[test]
+fn notes_sealed_before_the_public_flag_read_it_as_off() {
+    let (mut data, dek, _) = vault("correct horse");
+    let vault_id = data.header.clone().unwrap().vault_id;
+    let plain = br#"{"title":"old","content":"body","due_date":"2031-07-19"}"#;
+    let (nonce, ciphertext) = seal(&dek, plain, &note_aad(&vault_id, "n1")).unwrap();
+    let ts = now();
+    let note = SealedNote { vault_id, nonce, ciphertext, project_id: None, position: 0, created_at: ts.clone(), updated_at: ts };
+    data.notes.insert("n1".into(), note);
+    let m = listed(&data, &dek, "n1");
+    assert!(!m.public_reminder);
+    assert_eq!(m.work.due_date.as_deref(), Some("2031-07-19"));
+    assert!(set_public_reminder(&mut data, &dek, "n1", true).unwrap().public_reminder);
+    assert_eq!(reveal(&data, &dek, "n1").unwrap(), "body");
+}
+
+#[test]
+fn the_public_flag_is_sealed_and_never_in_clear() {
+    let (mut data, dek, _) = vault("correct horse");
+    let id = create(&mut data, &dek, "t", "c", None, work()).unwrap().id;
+    assert!(!listed(&data, &dek, &id).public_reminder, "off by default");
+    let m = set_public_reminder(&mut data, &dek, &id, true).unwrap();
+    assert!(m.public_reminder && listed(&data, &dek, &id).public_reminder);
+    let stored = serde_json::to_string(&data).unwrap();
+    assert!(!stored.contains("public_reminder"), "{stored}");
+    // The sealed part always carries the key, so its length does not say whether it was set.
+    let off = create(&mut data, &dek, "t", "c", None, work()).unwrap().id;
+    let len = |id: &str| data.notes[id].ciphertext.len();
+    assert!(len(&id).abs_diff(len(&off)) <= 4, "{} vs {}", len(&id), len(&off));
+}
+
+#[test]
+fn setting_the_same_public_flag_changes_nothing() {
+    let (mut data, dek, _) = vault("correct horse");
+    let id = create(&mut data, &dek, "t", "c", None, work()).unwrap().id;
+    data.notes.get_mut(&id).unwrap().updated_at = OLD.into();
+    let before = data.notes[&id].clone();
+    let m = set_public_reminder(&mut data, &dek, &id, false).unwrap();
+    assert_eq!((m.public_reminder, m.updated_at.as_str()), (false, OLD));
+    assert!(data.notes[&id] == before);
+    let m = set_public_reminder(&mut data, &dek, &id, true).unwrap();
+    assert_ne!(m.updated_at, OLD, "a change counts as an edit");
+    assert_eq!(set_public_reminder(&mut data, &dek, "missing", true).err().as_deref(), Some(E_NOT_FOUND));
+}
+
+#[test]
+fn every_re_seal_keeps_the_public_flag() {
+    let (mut data, dek, _) = vault("correct horse");
+    let id = create(&mut data, &dek, "t", "c", None, work()).unwrap().id;
+    set_public_reminder(&mut data, &dek, &id, true).unwrap();
+    assert!(update(&mut data, &dek, &id, "new title", "new body").unwrap().public_reminder);
+    assert!(set_fields(&mut data, &dek, &id, &patch(r#"{"priority": 1}"#)).unwrap().public_reminder);
+    set_project(&mut data, &id, Some("p1".into())).unwrap();
+    assert!(listed(&data, &dek, &id).public_reminder);
+    let (new_dek, _) = rotate(&mut data, &dek, "battery staple", CHEAP).unwrap();
+    assert!(listed(&data, &new_dek, &id).public_reminder);
+    assert_eq!(reveal(&data, &new_dek, &id).unwrap(), "new body");
+
+    let (mut mine, my_dek, _) = vault("mine password");
+    import(&mut mine, data);
+    assert_eq!(merge_old(&mut mine, &my_dek, "battery staple").unwrap(), 1);
+    assert!(listed(&mine, &my_dek, &id).public_reminder);
+}
+
+#[test]
+fn regular_note_fields_have_no_public_flag() {
+    // The flag is a secret note's own: the work fields shared with regular notes stay as they were.
+    let json = serde_json::to_value(work()).unwrap();
+    let keys: Vec<&String> = json.as_object().unwrap().keys().collect();
+    assert_eq!(keys, ["due_date", "due_time", "priority", "status"]);
+}

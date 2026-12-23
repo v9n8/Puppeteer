@@ -5,7 +5,8 @@
 // note forms (QuickCaptureForm, RegularNoteCreate). Every pick emits a patch of the
 // keys that changed, so the host saves at once — there is no edit mode. "None" on
 // Status / Priority clears the field (null); the deadline's × buttons clear the date
-// (and with it the time) or the time alone.
+// (and with it the time) or the time alone. The optional `deadline-extra` slot sits
+// under the deadline (a secret note's public deadline reminder).
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AppSelect } from '@/components/ui'
@@ -107,6 +108,7 @@ function setPriority(value: string) {
         :disabled="disabled"
         @change="change"
       />
+      <slot name="deadline-extra" />
     </div>
   </div>
 </template>

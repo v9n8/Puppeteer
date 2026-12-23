@@ -4,13 +4,13 @@ use crate::note_work::NoteWorkPatch;
 use crate::secret_vault::SecretNoteMeta;
 
 /// "Today" of every test here: the secret deadlines below are on or after it.
-const TODAY: &str = "2026-12-10";
-const HEADING: &str = "Note deadline";
-const DEADLINE: &str = "Today 17:00";
+pub(super) const TODAY: &str = "2026-12-10";
+pub(super) const HEADING: &str = "Note deadline";
+pub(super) const DEADLINE: &str = "Today 17:00";
 
-type Shown = Vec<(String, String)>;
+pub(super) type Shown = Vec<(String, String)>;
 
-async fn db() -> Db {
+pub(super) async fn db() -> Db {
     let db = sqlx::sqlite::SqlitePoolOptions::new()
         .max_connections(1)
         .connect("sqlite::memory:")
@@ -20,11 +20,11 @@ async fn db() -> Db {
     db
 }
 
-async fn set(db: &Db, key: &str, value: &str) {
+pub(super) async fn set(db: &Db, key: &str, value: &str) {
     crate::commands::settings::set_setting(db, key, value).await.unwrap();
 }
 
-async fn vault_on(db: &Db) {
+pub(super) async fn vault_on(db: &Db) {
     set(db, "feature.security.secret_vault", "true").await;
 }
 
@@ -36,7 +36,7 @@ async fn note(db: &Db, title: &str, content: &str, patch: &str) -> String {
     id
 }
 
-fn work(date: Option<&str>, time: Option<&str>, status: Option<&str>) -> NoteWork {
+pub(super) fn work(date: Option<&str>, time: Option<&str>, status: Option<&str>) -> NoteWork {
     NoteWork {
         due_date: date.map(Into::into),
         due_time: time.map(Into::into),
@@ -45,7 +45,7 @@ fn work(date: Option<&str>, time: Option<&str>, status: Option<&str>) -> NoteWor
     }
 }
 
-fn meta(id: &str, title: &str, work: NoteWork) -> SecretNoteMeta {
+pub(super) fn meta(id: &str, title: &str, work: NoteWork) -> SecretNoteMeta {
     SecretNoteMeta {
         id: id.into(),
         title: title.into(),
@@ -54,11 +54,12 @@ fn meta(id: &str, title: &str, work: NoteWork) -> SecretNoteMeta {
         created_at: String::new(),
         updated_at: String::new(),
         work,
+        public_reminder: false,
     }
 }
 
 /// A fresh app start whose vault was read once with `metas` (none: still locked).
-fn state(metas: &[SecretNoteMeta]) -> Mutex<ReminderState> {
+pub(super) fn state(metas: &[SecretNoteMeta]) -> Mutex<ReminderState> {
     let state = Mutex::new(ReminderState::default());
     if !metas.is_empty() {
         lock(&state).secret.refresh(metas);
@@ -66,7 +67,7 @@ fn state(metas: &[SecretNoteMeta]) -> Mutex<ReminderState> {
     state
 }
 
-fn find<'a>(list: &'a [ReminderSource], id: &str) -> Option<&'a ReminderSource> {
+pub(super) fn find<'a>(list: &'a [ReminderSource], id: &str) -> Option<&'a ReminderSource> {
     list.iter().find(|s| s.id == id)
 }
 
@@ -75,7 +76,7 @@ async fn reminded(db: &Db, st: &Mutex<ReminderState>, id: &str) -> bool {
 }
 
 /// Fire with labels `heading` / [`DEADLINE`]; the OS accepts the notification when `ok`.
-async fn fire_as(
+pub(super) async fn fire_as(
     db: &Db,
     st: &Mutex<ReminderState>,
     kind: &str,
@@ -94,7 +95,7 @@ async fn fire_as(
     (result, shown.into_inner().unwrap())
 }
 
-async fn fire(db: &Db, st: &Mutex<ReminderState>, kind: &str, id: &str, due: &str) -> Result<&'static str, String> {
+pub(super) async fn fire(db: &Db, st: &Mutex<ReminderState>, kind: &str, id: &str, due: &str) -> Result<&'static str, String> {
     fire_as(db, st, kind, id, due, HEADING, true).await.0
 }
 
@@ -102,7 +103,7 @@ async fn reminded_for(db: &Db, id: &str) -> Option<String> {
     sqlx::query_scalar("SELECT reminded_for FROM notes WHERE id = ?").bind(id).fetch_one(db).await.unwrap()
 }
 
-async fn mark_rows(db: &Db) -> i64 {
+pub(super) async fn mark_rows(db: &Db) -> i64 {
     sqlx::query_scalar("SELECT COUNT(*) FROM secret_note_reminder_marks").fetch_one(db).await.unwrap()
 }
 
@@ -447,13 +448,19 @@ async fn secret_rows_are_listed_only_while_the_vault_is_on() {
 fn the_vault_refreshes_the_cache_only_while_it_is_open() {
     // A Windows checkout has CRLF endings; the "\n}\n" end marker needs LF.
     let src = include_str!("secret_vault.rs").replace("\r\n", "\n");
-    let changed = &src[src.find("fn changed(").unwrap()..];
-    let changed = &changed[..changed.find("\n}\n").unwrap()];
+    let body = |name: &str| {
+        let f = &src[src.find(name).unwrap()..];
+        f[..f.find("\n}\n").unwrap()].to_string()
+    };
+    let refresh = body("fn refresh_reminders(");
     // A locked vault fails `unlocked` and leaves the cache as it was.
     assert!(
-        changed.contains("if let Ok(") && changed.contains("unlocked(false,") && changed.contains("note_reminders::refresh_secret("),
-        "{changed}"
+        refresh.contains("if let Ok(") && refresh.contains("unlocked(false,") && refresh.contains("note_reminders::refresh_secret("),
+        "{refresh}"
     );
+    for changed in [body("fn changed("), body("async fn changed_synced(")] {
+        assert!(changed.contains("refresh_reminders()"), "{changed}");
+    }
     let list = &src[src.find("pub async fn secret_notes_list(").unwrap()..];
     let list = &list[..list.find("\n}\n").unwrap()];
     assert!(list.contains("note_reminders::refresh_secret("), "{list}");

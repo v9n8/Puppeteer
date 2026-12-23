@@ -10,13 +10,19 @@
 //! sealed, so the vault commands copy only their id and work fields into an
 //! in-memory cache ([`refresh_secret`]) each time the vault is open; it holds
 //! no title, outlives a lock and is lost on exit. Their marks are opaque
-//! hashes in SQLite (`note_reminder_marks`), so they survive a restart; while
-//! the vault stays locked after a start, [`note_reminder_locked_fire`] says
-//! once that secret deadlines are waiting. Nothing here is logged: no title,
-//! no secret entry. Reminders Off (lead [`LEAD_OFF`]) is the frontend not
-//! scheduling at all; nothing here reads the lead.
+//! hashes in SQLite (`note_reminder_marks`), so they survive a restart. The
+//! deliberate exception: a note whose owner turned on its public deadline
+//! reminder also has an opaque handle and its deadline in SQLite on this
+//! device (`note_reminder_public`), listed as kind `secret_public` so it fires
+//! while the vault is locked; once the vault was read the cache reminds it
+//! instead. While the vault stays locked after a start,
+//! [`note_reminder_locked_fire`] says once that the other secret deadlines are
+//! waiting. Nothing here is logged: no title, no secret entry. Reminders Off
+//! (lead [`LEAD_OFF`]) is the frontend not scheduling at all; nothing here
+//! reads the lead. List and fire answer the vault's own windows only.
 
 use super::note_reminder_marks as marks;
+use super::note_reminder_public::{self as public, handle, public_mark};
 use crate::db::Db;
 use crate::note_work::NoteWork;
 use serde::Serialize;
@@ -24,14 +30,15 @@ use sqlx::Row;
 use std::collections::HashSet;
 use std::future::Future;
 use std::sync::{LazyLock, Mutex, MutexGuard};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, State, Webview};
 
 /// Minutes before a timed deadline, or [`LEAD_OFF`]; parsed by the frontend only (`parseLeadSetting`).
 pub const LEAD_SETTING: &str = "notes.reminder_lead_minutes";
 /// The lead value that means no note reminder at all (`REMINDER_OFF` in src/lib/noteReminders.ts);
 /// the scheduler is then not mounted.
 pub const LEAD_OFF: &str = "off";
-/// Emitted when a reminder is clicked; payload `{ kind: "note" | "secret", id }`.
+/// Emitted to the main window when a reminder is clicked; payload
+/// `{ kind: "note" | "secret" | "secret_public", id }` (a handle for `secret_public`).
 pub const CLICKED_EVENT: &str = "note-reminder-clicked";
 
 /// The answer of [`note_reminder_fire`] when the note no longer matches what was planned.
@@ -47,7 +54,7 @@ const LOCKED_BODY_MAX_CHARS: usize = 200;
 /// A note with a deadline that is not done, as the scheduler plans it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ReminderSource {
-    /// "note" | "secret"
+    /// "note" | "secret" | "secret_public" (a public deadline reminder: `id` is its opaque handle)
     pub kind: &'static str,
     pub id: String,
     /// Regular note: its title, else its first non-blank line. Secret note: always `None`.
@@ -70,6 +77,8 @@ struct Clicked {
 struct SecretDue {
     id: String,
     work: NoteWork,
+    /// Its public deadline reminder is on.
+    public: bool,
 }
 
 /// The secret notes seen at the last vault read. `loaded`: the vault was read
@@ -83,7 +92,10 @@ struct SecretCache {
 
 impl SecretCache {
     fn refresh(&mut self, metas: &[crate::secret_vault::SecretNoteMeta]) {
-        self.dues = metas.iter().map(|m| SecretDue { id: m.id.clone(), work: m.work.clone() }).collect();
+        self.dues = metas
+            .iter()
+            .map(|m| SecretDue { id: m.id.clone(), work: m.work.clone(), public: m.public_reminder })
+            .collect();
         self.loaded = true;
         self.dirty = true;
     }
@@ -103,7 +115,7 @@ impl SecretCache {
                     due_date: d.work.due_date.clone()?,
                     due_time: d.work.due_time.clone(),
                     status: d.work.status.clone(),
-                    reminded: marked.contains(&marks::mark_key(&d.id, &due)),
+                    reminded: reminded(marked, &d.id, &due),
                 })
             })
             .collect()
@@ -114,15 +126,33 @@ impl SecretCache {
         self.open().any(|(d, k)| d.id == id && k == due)
     }
 
+    /// Both marks of every open deadline (a public reminder writes the handle's).
     fn open_marks(&self) -> HashSet<String> {
-        self.open().map(|(d, due)| marks::mark_key(&d.id, &due)).collect()
+        self.open().flat_map(|(d, due)| [marks::mark_key(&d.id, &due), public_mark(&handle(&d.id), &due)]).collect()
     }
 
+    /// What the locked-vault notice waits for: notes with a public reminder fire on their own.
     fn waiting(&self, marked: &HashSet<String>, today: &str) -> Option<String> {
-        let dues =
-            self.open().filter_map(|(d, due)| Some((marks::mark_key(&d.id, &due), d.work.due_date.as_deref()?)));
+        let dues = self
+            .open()
+            .filter(|(d, due)| !d.public && !marked.contains(&public_mark(&handle(&d.id), due)))
+            .filter_map(|(d, due)| Some((marks::mark_key(&d.id, &due), d.work.due_date.as_deref()?)));
         marks::latest_waiting(dues, marked, today)
     }
+
+    /// The handles of every cached note: their public rows are reminded from here.
+    fn handles(&self) -> HashSet<String> {
+        self.dues.iter().map(|d| handle(&d.id)).collect()
+    }
+
+    fn is_public(&self, id: &str) -> bool {
+        self.dues.iter().any(|d| d.id == id && d.public)
+    }
+}
+
+/// A secret deadline counts as reminded whichever path showed it: the note's mark or its handle's.
+fn reminded(marked: &HashSet<String>, id: &str, due: &str) -> bool {
+    marked.contains(&marks::mark_key(id, due)) || marked.contains(&public_mark(&handle(id), due))
 }
 
 /// What the reminders keep in memory: the secret cache, the deadlines being
@@ -153,7 +183,7 @@ fn local_today() -> String {
 }
 
 /// A deadline that is still to be reminded: set, and not done.
-fn is_open(work: &NoteWork) -> bool {
+pub(super) fn is_open(work: &NoteWork) -> bool {
     work.due_date.is_some() && work.status.as_deref() != Some("done")
 }
 
@@ -208,13 +238,16 @@ async fn regular_sources(db: &Db) -> Result<Vec<ReminderSource>, String> {
 }
 
 /// Notes with a deadline that is not done: regular ones while Notes is on, the
-/// cached secret ones while the vault is on.
+/// cached secret ones and the public deadline reminders while the vault is on.
 #[tauri::command]
-pub async fn note_reminders_list(db: State<'_, Db>) -> Result<Vec<ReminderSource>, String> {
+pub async fn note_reminders_list(webview: Webview, db: State<'_, Db>) -> Result<Vec<ReminderSource>, String> {
+    super::secret_vault::local_only(&webview)?;
     note_reminders_list_inner(db.inner()).await
 }
 
 pub async fn note_reminders_list_inner(db: &Db) -> Result<Vec<ReminderSource>, String> {
+    // The store in memory only: the scheduler is no user action and must not prompt for the Keychain.
+    public::forget_without_vault(db, crate::secrets::vault_header_loaded()).await;
     list_with(db, &STATE, &local_today()).await
 }
 
@@ -225,11 +258,11 @@ async fn list_with(db: &Db, state: &Mutex<ReminderState>, today: &str) -> Result
     }
     if crate::features::is_on(db, super::secret_vault::FEATURE).await {
         let marked = marks::marked_keys(db).await?;
-        let (sources, prune) = {
+        let (sources, prune, cached) = {
             let mut st = lock(state);
             let prune = std::mem::take(&mut st.secret.dirty)
                 .then(|| (st.secret.open_marks(), st.secret.waiting(&marked, today)));
-            (st.secret.sources(&marked), prune)
+            (st.secret.sources(&marked), prune, st.secret.handles())
         };
         // A new vault read: forget the marks of deadlines gone since, store what is waiting.
         if let Some((keep, waiting)) = prune {
@@ -243,6 +276,7 @@ async fn list_with(db: &Db, state: &Mutex<ReminderState>, today: &str) -> Result
             }
         }
         out.extend(sources);
+        out.extend(public::sources(db, &cached, &marked).await?);
     }
     Ok(out)
 }
@@ -342,11 +376,22 @@ where
             crate::features::require(db, super::secret_vault::FEATURE).await?;
             "secret"
         }
+        "secret_public" => {
+            crate::features::require(db, super::secret_vault::FEATURE).await?;
+            "secret_public"
+        }
         other => return Err(format!("unknown note kind: {other}")),
     };
     let (id, due) = (planned.id, planned.due);
-    let _in_flight = InFlight::enter(state, kind, id, due).ok_or(STALE)?;
+    // Both secret kinds hold the handle, so a cached and a public pass never show one deadline twice.
+    let (flight_kind, flight_id) = match kind {
+        "note" => ("note", id.to_string()),
+        "secret" => ("secret", handle(id)),
+        _ => ("secret", id.to_string()),
+    };
+    let _in_flight = InFlight::enter(state, flight_kind, &flight_id, due).ok_or(STALE)?;
     let deadline = clean_line(planned.deadline, LABEL_MAX_CHARS);
+    let public_key = public_mark(&flight_id, due);
     let body = if kind == "note" {
         let title = due_regular_title(db, id, due).await?.map(|t| clean_line(&t, TITLE_MAX_CHARS));
         match title {
@@ -354,8 +399,13 @@ where
             _ => deadline,
         }
     } else {
-        let is_due = lock(state).secret.is_due(id, due);
-        if !is_due || marks::is_marked(db, &marks::mark_key(id, due)).await? {
+        let listed = if kind == "secret" {
+            let is_due = lock(state).secret.is_due(id, due);
+            is_due && !marks::is_marked(db, &marks::mark_key(id, due)).await?
+        } else {
+            public::is_listed(db, id, due).await?
+        };
+        if !listed || marks::is_marked(db, &public_key).await? {
             return Err(STALE.into());
         }
         // The vault title never leaves the vault: the deadline only.
@@ -364,27 +414,47 @@ where
     if show(clean_line(planned.heading, LABEL_MAX_CHARS), body).await.is_err() {
         return Err(NOTIFY_FAILED.into());
     }
-    if kind == "note" {
-        // No match now = the note changed while it was shown; it was shown all the same.
-        claim_regular(db, id, due).await?;
-    } else {
-        marks::insert_mark(db, &marks::mark_key(id, due)).await?;
-        let marked = marks::marked_keys(db).await?;
-        let waiting = lock(state).secret.waiting(&marked, today);
-        marks::set_waiting_until(db, waiting.as_deref()).await?;
+    match kind {
+        "note" => {
+            // No match now = the note changed while it was shown; it was shown all the same.
+            claim_regular(db, id, due).await?;
+        }
+        "secret" => {
+            marks::insert_mark(db, &marks::mark_key(id, due)).await?;
+            let is_public = lock(state).secret.is_public(id);
+            if is_public {
+                marks::insert_mark(db, &public_key).await?;
+            }
+            let marked = marks::marked_keys(db).await?;
+            let waiting = lock(state).secret.waiting(&marked, today);
+            marks::set_waiting_until(db, waiting.as_deref()).await?;
+        }
+        // Only the handle is known: the notice of the other secret deadlines stays as stored.
+        _ => marks::insert_mark(db, &public_key).await?,
     }
     Ok(kind)
+}
+
+/// The click payload: the kind and the id the reminder was planned with (never a title or deadline).
+fn clicked(kind: &str, id: String) -> Clicked {
+    let kind = match kind {
+        "secret" => "secret",
+        "secret_public" => "secret_public",
+        _ => "note",
+    };
+    Clicked { kind, id }
 }
 
 /// Show the reminder of a note whose deadline came due. `heading` is the
 /// kind's fixed, translated title; `deadline` the translated deadline label.
 /// The body is the note's stored name (cleaned, capped) and `deadline`; a
 /// secret note's is `deadline` only. The click raises the main window and
-/// emits [`CLICKED_EVENT`].
+/// emits [`CLICKED_EVENT`] to it.
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn note_reminder_fire(
     app: AppHandle,
+    webview: Webview,
     db: State<'_, Db>,
     kind: String,
     id: String,
@@ -393,12 +463,13 @@ pub async fn note_reminder_fire(
     heading: String,
     deadline: String,
 ) -> Result<(), String> {
+    super::secret_vault::local_only(&webview)?;
     let due = NoteWork { due_date: Some(due_date), due_time, ..NoteWork::default() }.due_key().unwrap_or_default();
-    let clicked = Clicked { kind: if kind == "secret" { "secret" } else { "note" }, id: id.clone() };
+    let clicked = clicked(&kind, id.clone());
     let planned = Planned { kind: &kind, id: &id, due: &due, heading: &heading, deadline: &deadline };
     fire_inner(db.inner(), &STATE, &local_today(), planned, |title, body| {
         super::notifications::show_clickable_checked(app, title, body, "note reminder", move |app| {
-            let _ = app.emit(CLICKED_EVENT, clicked);
+            let _ = app.emit_to("main", CLICKED_EVENT, clicked);
         })
     })
     .await
@@ -459,3 +530,7 @@ pub async fn note_reminder_locked_fire(
 #[cfg(test)]
 #[path = "note_reminders_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "note_reminders_public_kind_tests.rs"]
+mod public_kind_tests;

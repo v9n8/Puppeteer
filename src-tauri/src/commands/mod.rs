@@ -55,6 +55,7 @@ pub mod mcp_tool_groups;
 pub mod memory;
 pub mod models;
 pub mod note_reminder_marks;
+pub mod note_reminder_public;
 pub mod note_reminders;
 pub mod notes;
 pub mod notifications;

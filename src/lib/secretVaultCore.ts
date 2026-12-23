@@ -25,6 +25,8 @@ export interface SecretNoteMeta extends NoteWorkFields {
   position: number
   created_at: string
   updated_at: string
+  /** Reminded on time even while the vault is locked (its deadline is then kept outside the encryption). */
+  public_reminder: boolean
 }
 
 /** Same minimum as the backend (`MIN_PASSWORD_LEN`). */

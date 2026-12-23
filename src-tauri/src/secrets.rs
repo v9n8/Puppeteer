@@ -924,6 +924,14 @@ pub fn with_vault<R>(
     Ok(out)
 }
 
+/// Whether the vault has a header, from the store already in memory: never a
+/// Keychain read (no prompt). `None` when not read yet or unreadable.
+pub fn vault_header_loaded() -> Option<bool> {
+    let guard = CACHE.lock().ok()?;
+    let store = guard.as_ref().filter(|s| s.unreadable.is_none())?;
+    Some(store.secret_vault.header.is_some())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -133,6 +133,7 @@ macro_rules! register_commands {
             add_note, delete_note, delete_notes, list_notes, reorder_notes, set_note_fields, set_note_project,
             update_note,
         };
+        use crate::commands::note_reminder_public::{secret_note_reminder_target, secret_note_set_public_reminder};
         use crate::commands::secret_vault::{
             secret_note_copy, secret_note_create, secret_note_delete, secret_note_from_note, secret_note_reveal, secret_note_set_fields,
             secret_note_set_project,
@@ -487,6 +488,8 @@ macro_rules! register_commands {
             secret_notes_reorder,
             secret_note_from_note,
             secret_note_set_fields,
+            secret_note_set_public_reminder,
+            secret_note_reminder_target,
             get_inbox_api_info,
             regenerate_inbox_api_token,
             set_inbox_api_enabled,
