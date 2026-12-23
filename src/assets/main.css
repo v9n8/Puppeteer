@@ -718,6 +718,33 @@
   opacity: 1;
 }
 
+/* Render button under an ```html block of an answer, and its "too large" note
+   (src/components/inlineHtml/vInlineHtml.ts). */
+.html-fence-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: -0.25rem 0 0.5rem;
+  font-size: 0.75rem;
+}
+.html-fence-render-btn {
+  padding: 0.125rem 0.625rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 0.35rem;
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+  cursor: pointer;
+}
+.html-fence-render-btn:hover {
+  background: hsl(var(--muted));
+}
+.html-fence-note {
+  color: hsl(var(--destructive));
+}
+.html-fence-preview {
+  margin-bottom: 0.5rem;
+}
+
 /* Inline code that resolves to a real project file — clickable to preview. */
 .markdown-output code.file-link {
   cursor: pointer;

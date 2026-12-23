@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, shallowRef, computed, watch, nextTick, onMounted, onBeforeUnmount, toRaw, type Component } from 'vue'
+import { ref, shallowRef, computed, watch, nextTick, onMounted, onBeforeUnmount, toRaw, type Component, type Directive } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   ChevronRight, Wrench, Sparkles, CheckCircle2, XCircle, Cpu, AlertTriangle, Info,
@@ -55,6 +55,7 @@ import { useStreamLogDesktop } from './streamLogDesktop'
 
 const { t, locale } = useI18n()
 const desktop = useStreamLogDesktop()
+const vInlineHtml: Directive = desktop?.inlineHtml ?? {}
 
 const props = defineProps<{
   entries: StreamEntry[]
@@ -1212,6 +1213,7 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
           v-file-links
           v-mermaid
           v-copy-code
+          v-inline-html="{ runId, live: (running && i === entries.length - 1) || !!entry.streaming }"
           v-bind="entry.mid ? { [QUOTE_SRC_ATTR]: entry.mid, [QUOTE_BLOCK_ATTR]: entry.block ?? 0 } : {}"
           v-html="renderText(displayText(entry, i), (running && i === entries.length - 1) || !!entry.streaming)"
           class="markdown-output text-sm leading-relaxed text-foreground"

@@ -8,10 +8,12 @@
 // allowed) re-parses the whole conversation's markdown synchronously, freezing
 // the main thread. Each caller gets its own cache via a fresh useMarkdown().
 // `taskLists` renders `- [ ]` / `- [x]` as read-only checkboxes (notes); off by
-// default, so the run view keeps them as text.
+// default, so the run view keeps them as text. `htmlFence` marks ```html blocks
+// the desktop run log can render on click (lib/htmlFence).
 import { ref } from 'vue'
 import type MarkdownIt from 'markdown-it'
 import { applyMermaidFence } from '@/lib/mermaid'
+import { applyHtmlFence } from '@/lib/htmlFence'
 import { guardMarkdownImages } from '@/lib/markdownImages'
 import { applyTaskCheckboxes } from '@/lib/markdownTasks'
 
@@ -19,7 +21,7 @@ function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
 
-export function useMarkdown(opts: { taskLists?: boolean } = {}) {
+export function useMarkdown(opts: { taskLists?: boolean; htmlFence?: boolean } = {}) {
   const mdReady = ref(false)
   /** True when the markdown renderer failed to load (e.g. its lazy chunk 404'd).
    * Surfaced so a caller can warn + offer a retry instead of silently falling
@@ -67,6 +69,7 @@ export function useMarkdown(opts: { taskLists?: boolean } = {}) {
       // `main.rs` as domains (.md, .rs are country codes) and opened the browser.
       _md.linkify.set({ fuzzyLink: false })
       applyMermaidFence(_md)
+      if (opts.htmlFence) applyHtmlFence(_md)
       guardMarkdownImages(_md)
       if (opts.taskLists) applyTaskCheckboxes(_md)
       mdReady.value = true

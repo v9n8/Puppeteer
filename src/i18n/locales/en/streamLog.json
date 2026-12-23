@@ -173,5 +173,21 @@
     "send": "Send",
     "answered": "Answered",
     "expired": "Question expired"
+  },
+  "inlineHtml": {
+    "render": "Render",
+    "hide": "Hide",
+    "openInViewer": "Open in file viewer",
+    "label": "HTML from the answer — sandboxed, no network",
+    "frameTitle": "HTML from the answer",
+    "rendering": "Rendering…",
+    "tooLarge": "This HTML is over 2 MB, too large to render.",
+    "errors": {
+      "invalid_run": "This run cannot hold a rendered page.",
+      "unknown_run": "The run of this answer no longer exists.",
+      "refused": "The run folder is not a safe place for this page, so it was not rendered.",
+      "write_failed": "Could not write the page to the run folder.",
+      "generic": "Could not render this HTML."
+    }
   }
 }

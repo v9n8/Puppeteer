@@ -51,7 +51,7 @@ pub(crate) fn asset_dirs(
 
 /// A run id as the app names run folders (a UUID): hex digits and dashes
 /// only, so never `..`, a dotfile or a glob.
-fn is_run_id(name: &str) -> bool {
+pub(crate) fn is_run_id(name: &str) -> bool {
     (8..=64).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')
 }
 
@@ -65,16 +65,33 @@ pub(crate) fn run_images_dir(dir: &Path) -> Option<PathBuf> {
 }
 
 fn run_images_dir_in(root: &DataRoot, dir: &Path) -> Option<PathBuf> {
+    run_subdir_in(root, dir, "images")
+}
+
+/// `dir`, canonical, when it is the existing folder `sub` of a run, under the
+/// same rule as [`run_images_dir`].
+fn run_subdir_in(root: &DataRoot, dir: &Path, sub: &str) -> Option<PathBuf> {
     let run = dir.parent()?;
     let id = run.file_name()?.to_str()?;
     // Legacy: the project, three folders above the run folder; Home ignores it.
     let project = run.parent()?.parent()?.parent()?;
-    if !is_run_id(id) || dir != root.run_dir(project, id).join("images") {
+    if !is_run_id(id) || dir != root.run_dir(project, id).join(sub) {
         return None;
     }
     let real = dir.canonicalize().ok()?;
-    let expected = root.real_run_dir(project, id)?.join("images");
+    let expected = root.real_run_dir(project, id)?.join(sub);
     (real == expected && real.is_dir()).then_some(real)
+}
+
+/// `dir`, canonical, when it is the existing folder of a run that holds the
+/// HTML pages rendered from its answers (`<runs>/<run id>/inline-html`), under
+/// the same rule as [`run_images_dir`]. Never the run folder around it.
+pub(crate) fn run_inline_html_dir(dir: &Path) -> Option<PathBuf> {
+    run_inline_html_dir_in(&crate::data_root::get(), dir)
+}
+
+pub(crate) fn run_inline_html_dir_in(root: &DataRoot, dir: &Path) -> Option<PathBuf> {
+    run_subdir_in(root, dir, crate::commands::inline_html::INLINE_HTML_DIR)
 }
 
 /// The image folder of every run in the runs folder `runs` (see [`run_images_dir`]).
@@ -191,14 +208,33 @@ pub(crate) async fn refresh<R: Runtime>(app: &AppHandle<R>, db: &Db) {
 /// command): the caller names the folder of its own run.
 pub(crate) fn allow_run_images<R: Runtime>(app: &AppHandle<R>, dir: &Path) {
     match run_images_dir(dir) {
-        Some(dir) => allow(app, &dir),
+        Some(dir) => {
+            allow(app, &dir);
+        }
         None => tracing::warn!(event = "asset_scope_run_images_refused", path = %dir.display()),
     }
 }
 
-fn allow<R: Runtime>(app: &AppHandle<R>, dir: &Path) {
-    if let Err(error) = app.asset_protocol_scope().allow_directory(dir, true) {
-        tracing::warn!(event = "asset_scope_allow_failed", path = %dir.display(), %error);
+/// Serve one run's rendered HTML pages (see [`run_inline_html_dir`]). False
+/// when `dir` is not that folder (logged) or the scope refused it: the caller
+/// then shows an error instead of a frame that cannot load.
+pub(crate) fn allow_run_inline_html<R: Runtime>(app: &AppHandle<R>, dir: &Path) -> bool {
+    match run_inline_html_dir(dir) {
+        Some(dir) => allow(app, &dir),
+        None => {
+            tracing::warn!(event = "asset_scope_inline_html_refused", path = %dir.display());
+            false
+        }
+    }
+}
+
+fn allow<R: Runtime>(app: &AppHandle<R>, dir: &Path) -> bool {
+    match app.asset_protocol_scope().allow_directory(dir, true) {
+        Ok(()) => true,
+        Err(error) => {
+            tracing::warn!(event = "asset_scope_allow_failed", path = %dir.display(), %error);
+            false
+        }
     }
 }
 
@@ -374,6 +410,75 @@ mod tests {
         let tmp2 = Tmp::new("p2");
         symlink(other.root.join(".puppeteer"), tmp2.root.join(".puppeteer")).unwrap();
         assert_eq!(run_image_dirs(&tmp2.root), Vec::<PathBuf>::new());
+    }
+
+    #[test]
+    fn only_a_run_s_inline_html_folder_is_accepted_and_served() {
+        let tmp = Tmp::new("p");
+        fill_runs(&tmp.root);
+        let runs = runs(&tmp.root);
+        let run = runs.join(RUN);
+        let html = run.join("inline-html");
+        // Not made yet: nothing to serve.
+        assert_eq!(run_inline_html_dir(&html), None);
+        std::fs::create_dir_all(&html).unwrap();
+        assert_eq!(run_inline_html_dir(&html), Some(html.clone()));
+        // Never the run folder, its other folders or the runs folder.
+        assert_eq!(run_inline_html_dir(&run), None);
+        assert_eq!(run_inline_html_dir(&run.join("mcp-results")), None);
+        assert_eq!(run_inline_html_dir(&run.join("images")), None);
+        assert_eq!(run_inline_html_dir(&runs), None);
+        assert_eq!(run_inline_html_dir(&html.join("..")), None);
+        // And the pages folder is no images folder.
+        assert_eq!(run_images_dir(&html), None);
+        let bad_id = runs.join("..x").join("inline-html");
+        std::fs::create_dir_all(&bad_id).unwrap();
+        assert_eq!(run_inline_html_dir(&bad_id), None);
+        let elsewhere = tmp.root.join("x").join("runs").join(RUN).join("inline-html");
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        assert_eq!(run_inline_html_dir(&elsewhere), None);
+        // Served: the run's pages only, not its log, MCP results or another run's pages.
+        let mut dirs = asset_dirs(&[tmp.root.clone()], None, no_trees);
+        dirs.push(html.clone());
+        assert!(served(&dirs, &html.join("0123456789abcdef.html")));
+        assert!(!served(&dirs, &runs.join(format!("{RUN}.log"))));
+        assert!(!served(&dirs, &run.join("mcp-results").join("r1.json")));
+        let sibling = runs.join("9a8b7c6d-0000-4000-8000-000000000000").join("inline-html");
+        assert!(!served(&dirs, &sibling.join("0123456789abcdef.html")));
+    }
+
+    #[test]
+    fn home_accepts_inline_html_only_in_the_root_s_runs_folder() {
+        for name in [RELEASE_ROOT, DEBUG_ROOT] {
+            let tree = TempTree::new("asset-home-html");
+            let (data_root, home_runs, project) = home_root(&tree, name);
+            let html = home_runs.join(RUN).join("inline-html");
+            let in_project = runs(&project).join(RUN).join("inline-html");
+            std::fs::create_dir_all(&html).unwrap();
+            std::fs::create_dir_all(&in_project).unwrap();
+            let _scope = ScopedRoot::new(data_root);
+            assert_eq!(run_inline_html_dir(&html), Some(html.canonicalize().unwrap()), "{name}");
+            assert_eq!(run_inline_html_dir(&in_project), None, "{name}: not the project's");
+            assert_eq!(run_inline_html_dir(&home_runs.join(RUN)), None, "{name}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlink_cannot_point_inline_html_out_of_the_project() {
+        use std::os::unix::fs::symlink;
+        let tmp = Tmp::new("p");
+        let out = tmp.base.join("out");
+        std::fs::create_dir_all(out.join("inline-html")).unwrap();
+        // The pages folder is a link.
+        let linked = runs(&tmp.root).join(RUN).join("inline-html");
+        std::fs::create_dir_all(linked.parent().unwrap()).unwrap();
+        symlink(out.join("inline-html"), &linked).unwrap();
+        assert_eq!(run_inline_html_dir(&linked), None);
+        // The run folder is a link to a folder holding `inline-html`.
+        let linked_run = runs(&tmp.root).join("9a8b7c6d-0000-4000-8000-000000000000");
+        symlink(&out, &linked_run).unwrap();
+        assert_eq!(run_inline_html_dir(&linked_run.join("inline-html")), None);
     }
 
     #[test]

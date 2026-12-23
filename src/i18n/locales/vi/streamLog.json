@@ -173,5 +173,21 @@
     "send": "Gửi",
     "answered": "Đã trả lời",
     "expired": "Câu hỏi đã qua"
+  },
+  "inlineHtml": {
+    "render": "Hiển thị",
+    "hide": "Ẩn",
+    "openInViewer": "Mở trong trình xem file",
+    "label": "HTML từ câu trả lời — chạy cách ly, không có mạng",
+    "frameTitle": "HTML từ câu trả lời",
+    "rendering": "Đang hiển thị…",
+    "tooLarge": "HTML này quá 2 MB, quá lớn để hiển thị.",
+    "errors": {
+      "invalid_run": "Run này không thể chứa trang đã hiển thị.",
+      "unknown_run": "Run của câu trả lời này không còn nữa.",
+      "refused": "Thư mục của run không an toàn cho trang này nên trang không được hiển thị.",
+      "write_failed": "Không ghi được trang vào thư mục của run.",
+      "generic": "Không hiển thị được HTML này."
+    }
   }
 }

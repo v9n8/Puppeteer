@@ -6,6 +6,7 @@ import { useRunsStore } from '@/stores/runs'
 import FileLinkMenu from './FileLinkMenu.vue'
 import BashLiveOutput from './sessions/BashLiveOutput.vue'
 import WorkerResultCardsDesktop from './conductor/WorkerResultCardsDesktop.vue'
+import { vInlineHtml } from './inlineHtml/vInlineHtml'
 import type { StreamLogDesktop } from './streamLogDesktop'
 
 export const streamLogDesktop: StreamLogDesktop = {
@@ -15,4 +16,5 @@ export const streamLogDesktop: StreamLogDesktop = {
   // The store is looked up per call: Pinia is installed after this module loads.
   runLogPath: (runId) => cachedLogPath(runId, useRunsStore().getRunLogPath),
   fileSrc: (path) => convertFileSrc(path),
+  inlineHtml: vInlineHtml,
 }

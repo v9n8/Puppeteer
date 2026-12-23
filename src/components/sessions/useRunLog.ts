@@ -269,7 +269,7 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
   const inputContentError = ref<string | null>(null)
   const inputContentLoading = ref(false)
 
-  const { renderText, loadMarkdown } = useMarkdown()
+  const { renderText, loadMarkdown } = useMarkdown({ htmlFence: true })
 
   // `viewingLogRunId` is set only while showing an on-disk log (it's cleared the
   // moment a run goes live), so its presence alone means we're in history view.

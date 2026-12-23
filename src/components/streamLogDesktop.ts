@@ -3,7 +3,14 @@
 // in the phone controller (a plain web page without Tauri or Pinia), so they
 // take these parts from the app instead of importing them: src/main.ts provides
 // them (streamLogDesktopParts.ts), the controller provides nothing.
-import { inject, type Component, type InjectionKey } from 'vue'
+import { inject, type Component, type Directive, type InjectionKey } from 'vue'
+
+/** What the run log tells the Render buttons of an answer's ```html blocks. */
+export interface InlineHtmlBinding {
+  runId?: string | null
+  /** The answer still grows: no button yet. */
+  live?: boolean
+}
 
 export interface StreamLogDesktop {
   /** Right-click menu on file links (props `projectPath`, `target`). */
@@ -16,6 +23,8 @@ export interface StreamLogDesktop {
   runLogPath(runId: string): Promise<string | null>
   /** A local file as a URL the webview can load. */
   fileSrc(path: string): string
+  /** Render buttons for an answer's ```html blocks (components/inlineHtml). */
+  inlineHtml: Directive<HTMLElement, InlineHtmlBinding>
 }
 
 export const STREAM_LOG_DESKTOP: InjectionKey<StreamLogDesktop> = Symbol('streamLogDesktop')

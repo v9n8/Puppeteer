@@ -402,6 +402,7 @@ macro_rules! register_commands {
             commands::files::sqlite::sqlite_sniff,
             commands::files::sqlite::sqlite_schema,
             commands::files::sqlite::sqlite_rows,
+            commands::inline_html::write_inline_html,
             stat_paths,
             write_project_file,
             read_file_base64,
