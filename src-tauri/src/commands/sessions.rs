@@ -721,9 +721,10 @@ pub(crate) async fn upsert_claude_session_in(
     changed: Option<&Path>,
     defer_when_busy: bool,
 ) -> Result<SyncOutcome, String> {
-    // The CLI continued the session in a new file: one card follows it (RT-58).
-    let follow = super::session_continuation::follow(db, project_id, project_name, project_path, cwd, session_id, dirs, changed);
-    if let Some(done) = follow.await? {
+    // The CLI continued the session in a new file: one card follows it (RT-58). Held
+    // over this sync: no merge meanwhile.
+    let follow = super::session_continuation::follow(db, project_id, project_name, project_path, cwd, session_id, dirs, changed).await?;
+    if let Some(done) = follow.done {
         return Ok(done);
     }
     let tracked: Option<String> =

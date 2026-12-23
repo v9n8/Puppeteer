@@ -16,7 +16,7 @@
 //!
 //! The end state is the same in every order, and a second pass changes nothing.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
@@ -33,12 +33,38 @@ use crate::runs::transcript_continuation::continued_in_file;
 /// More moves than any real chain has: a guard against a loop the checks missed.
 const MAX_STEPS: usize = 16;
 
-/// One walk at a time: the watcher and a reconcile can see the same move together.
-static WALK: LazyLock<tokio::sync::Mutex<()>> = LazyLock::new(|| tokio::sync::Mutex::new(()));
+/// A walk that moves a run holds it for writing: one walk at a time (the watcher and a
+/// reconcile can see the same move together), and none while another sync runs. Every
+/// other Claude sync holds it for reading until it ends ([`Followed`]): the watcher syncs
+/// each changed file in its own task, and a merge must not delete card B while B's own
+/// sync is still writing its log and usage rows (they would outlive the card).
+static WALKS: LazyLock<tokio::sync::RwLock<()>> = LazyLock::new(|| tokio::sync::RwLock::new(()));
 
-/// The last answer of [`continued_in_file`] per file and its length: transcripts only
+/// Answers read from a file, by (file, kind) with the file's length: transcripts only
 /// grow, so a file of the same length is not read again (a reconcile asks for every run).
-static SEEN: LazyLock<Mutex<HashMap<PathBuf, (u64, Option<String>)>>> = LazyLock::new(Default::default);
+static SEEN: LazyLock<Mutex<HashMap<(PathBuf, Read), (u64, Option<String>)>>> = LazyLock::new(Default::default);
+
+/// Pairs kept apart (trashed, other project) already logged, so each is logged once.
+static SKIPS_LOGGED: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Default::default);
+
+/// Entries a memo keeps before it starts over (one per transcript; bounded for a long run).
+const MEMO_CAP: usize = 4096;
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Read {
+    /// [`continued_in_file`]: the session the file was continued in.
+    Next,
+    /// [`predecessor_hint`]: the session the file says it was continued from.
+    Hint,
+}
+
+/// What [`follow`] decided.
+pub(crate) struct Followed {
+    /// The sync was handled here: the caller returns this.
+    pub done: Option<SyncOutcome>,
+    /// Otherwise held while the caller syncs as usual (see [`WALKS`]).
+    _walks: Option<tokio::sync::RwLockReadGuard<'static, ()>>,
+}
 
 /// Where the sync runs: the project and the stores its sessions are looked up in.
 struct Scope<'a> {
@@ -51,7 +77,8 @@ struct Scope<'a> {
 }
 
 /// Handle the sync of Claude session `session_id` when it is part of a continuation:
-/// `Some(outcome)` when it did (the caller returns it), `None` to sync as usual.
+/// `done` set when it did (the caller returns it), else the caller syncs as usual while
+/// it keeps the returned value.
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn follow(
     db: &SqlitePool,
@@ -62,15 +89,25 @@ pub(crate) async fn follow(
     session_id: &str,
     dirs: &[PathBuf],
     changed: Option<&Path>,
-) -> Result<Option<SyncOutcome>, String> {
+) -> Result<Followed, String> {
     let s = Scope { db, project_id, project_name, project_path, cwd, dirs };
+    Ok(match follow_in(&s, session_id, changed).await? {
+        Some(done) => Followed { done: Some(done), _walks: None },
+        // Taken after any walk of this sync ended: a walk holds the write side.
+        None => Followed { done: None, _walks: Some(WALKS.read().await) },
+    })
+}
+
+async fn follow_in(s: &Scope<'_>, session_id: &str, changed: Option<&Path>) -> Result<Option<SyncOutcome>, String> {
+    let (db, project_id) = (s.db, s.project_id);
     // An earlier file of a chain: the run reads it with the rest, never on its own,
     // even when the CLI appends bookkeeping lines to it after the move.
     let earlier: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM run_transcript_chain c JOIN runs r ON r.id = c.run_id \
-         WHERE c.session_id = ? AND r.engine = 'claude')",
+         WHERE c.session_id = ? AND r.project_id = ? AND r.engine = 'claude')",
     )
     .bind(session_id)
+    .bind(project_id)
     .fetch_one(db)
     .await
     .map_err(|e| e.to_string())?;
@@ -85,7 +122,7 @@ pub(crate) async fn follow(
             .await
             .map_err(|e| e.to_string())?;
     if let Some(run_id) = held {
-        return Ok(match walk(&s, &run_id).await? {
+        return Ok(match walk(s, &run_id).await? {
             Walk::Moved(outcome) => Some(outcome),
             Walk::Busy | Walk::Stayed => None,
         });
@@ -100,10 +137,10 @@ pub(crate) async fn follow(
     if tombstoned {
         return Ok(None);
     }
-    let Some(run_id) = predecessor_run(&s, session_id, changed).await? else {
+    let Some(run_id) = predecessor_run(s, session_id, changed).await? else {
         return Ok(None);
     };
-    Ok(match walk(&s, &run_id).await? {
+    Ok(match walk(s, &run_id).await? {
         Walk::Moved(outcome) => Some(outcome),
         // The run of its predecessor takes it once that run is free: no card meanwhile.
         Walk::Busy => Some(SyncOutcome::Skipped),
@@ -118,7 +155,7 @@ async fn predecessor_run(s: &Scope<'_>, session_id: &str, changed: Option<&Path>
     let (dirs, sid, changed) = (s.dirs.to_vec(), session_id.to_string(), changed.map(Path::to_path_buf));
     let hint = tokio::task::spawn_blocking(move || {
         let file = pick_claude_transcript(&dirs, &sid, None, changed.as_deref())?;
-        predecessor_hint(&file, &sid)
+        memo(&file, Read::Hint, |f| Ok(predecessor_hint(f, &sid)))
     })
     .await
     .ok()
@@ -168,22 +205,41 @@ fn predecessor_hint(file: &Path, own: &str) -> Option<String> {
 
 /// The session `file` was continued in, when it is a plain id (it becomes a file name).
 fn next_session(file: &Path) -> Option<String> {
+    memo(file, Read::Next, |f| Ok(continued_in_file(f)?.filter(|id| is_plain_session_id(id))))
+}
+
+/// `read(file)`, remembered while the file keeps its length ([`SEEN`]).
+fn memo(file: &Path, kind: Read, read: impl FnOnce(&Path) -> std::io::Result<Option<String>>) -> Option<String> {
     let len = std::fs::metadata(file).ok()?.len();
+    let key = (file.to_path_buf(), kind);
     let seen = || SEEN.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some((at, next)) = seen().get(file) {
+    if let Some((at, answer)) = seen().get(&key) {
         if *at == len {
-            return next.clone();
+            return answer.clone();
         }
     }
-    let next = match continued_in_file(file) {
-        Ok(next) => next.filter(|id| is_plain_session_id(id)),
+    let answer = match read(file) {
+        Ok(answer) => answer,
         Err(error) => {
             tracing::warn!(event = "session_continuation_unreadable", path = %file.display(), %error);
             return None;
         }
     };
-    seen().insert(file.to_path_buf(), (len, next.clone()));
-    next
+    let mut seen = seen();
+    if seen.len() >= MEMO_CAP {
+        seen.clear();
+    }
+    seen.insert(key, (len, answer.clone()));
+    answer
+}
+
+/// Whether this pair kept apart is logged for the first time.
+fn first_skip(key: String) -> bool {
+    let mut logged = SKIPS_LOGGED.lock().unwrap_or_else(|e| e.into_inner());
+    if logged.len() >= MEMO_CAP {
+        logged.clear();
+    }
+    logged.insert(key)
 }
 
 enum Walk {
@@ -211,7 +267,7 @@ async fn walk(s: &Scope<'_>, run_id: &str) -> Result<Walk, String> {
         Step::Done => return Ok(Walk::Stayed),
         Step::Ready | Step::Moved(_) => {}
     }
-    let _one = WALK.lock().await;
+    let _one = WALKS.write().await;
     let (mut moved, mut merged) = (false, Vec::new());
     for _ in 0..MAX_STEPS {
         match step(s, run_id, true).await {
@@ -305,6 +361,12 @@ async fn step(s: &Scope<'_>, run_id: &str, apply: bool) -> Result<Step, String> 
         return Ok(Step::Ready);
     }
 
+    // Checked again under the sync's gate: a process may have parked or started since.
+    let gate = super::transcript_baseline::gate().await;
+    let held = |id: &str| super::transcript_baseline::is_held(id);
+    if held(run_id) || holder.as_ref().is_some_and(|h| held(&h.id)) {
+        return Ok(Step::Done);
+    }
     let mut tx = s.db.begin().await.map_err(|e| e.to_string())?;
     let mut merge = None;
     let mut taken_links: Vec<(String, Option<String>)> = Vec::new();
@@ -315,30 +377,39 @@ async fn step(s: &Scope<'_>, run_id: &str, apply: bool) -> Result<Step, String> 
             .await
             .map_err(|e| e.to_string())?;
         // Before the run takes `next`: the unique (project, engine, session) index.
-        merge = Some(session_merge::merge_into(&mut *tx, run_id, &h.id).await?);
+        let Some(report) = session_merge::merge_into(&mut *tx, run_id, &h.id).await? else {
+            let _ = tx.rollback().await;
+            tracing::info!(event = "session_continuation_skipped", run_id, holder = %h.id, reason = "holder_changed");
+            return Ok(Step::Done);
+        };
+        merge = Some(report);
     }
     transcript_chain::append(&mut *tx, run_id, &head, head_file.to_str()).await?;
     for (sid, path) in &taken_links {
         transcript_chain::append(&mut *tx, run_id, sid, path.as_deref()).await?;
     }
-    // A size of 0 makes the sync rebuild the log even when this pass stops before it.
+    // A size of 0 makes the sync rebuild the log even when this pass stops before it. The
+    // run's state is checked again in the transaction; a trashed run takes no card in.
     let moved = sqlx::query(
-        "UPDATE runs SET session_id = ?, transcript_path = ?, transcript_synced_size = 0 WHERE id = ? AND session_id = ?",
+        "UPDATE runs SET session_id = ?, transcript_path = ?, transcript_synced_size = 0 \
+         WHERE id = ? AND session_id = ? AND status <> 'running' AND (? = 0 OR deleted_at IS NULL)",
     )
     .bind(&new_head)
     .bind(new_file.to_string_lossy().as_ref())
     .bind(run_id)
     .bind(&head)
+    .bind(holder.is_some())
     .execute(&mut *tx)
     .await
     .map_err(|e| e.to_string())?
     .rows_affected();
     if moved == 0 {
-        // Another pass moved it first.
+        // Another pass moved it first, or it started running.
         let _ = tx.rollback().await;
         return Ok(Step::Done);
     }
     tx.commit().await.map_err(|e| e.to_string())?;
+    drop(gate);
     tracing::info!(event = "session_continued", run_id, from_session = %head, to_session = %new_head);
     Ok(Step::Moved(holder.zip(merge).map(|(h, report)| Merged {
         kept_session: head,
@@ -380,7 +451,10 @@ async fn holder_of(s: &Scope<'_>, run_id: &str, next: &str) -> Result<Option<Opt
         return Ok(Some(None));
     };
     let skip = |reason: &str| {
-        tracing::info!(event = "session_continuation_skipped", run_id, holder = %id, session_id = next, reason);
+        // Every sync of the run asks again: say it once.
+        if first_skip(format!("{run_id} {id} {reason}")) {
+            tracing::info!(event = "session_continuation_skipped", run_id, holder = %id, session_id = next, reason);
+        }
     };
     if project_id != s.project_id {
         skip("other_project");
@@ -397,9 +471,16 @@ async fn holder_of(s: &Scope<'_>, run_id: &str, next: &str) -> Result<Option<Opt
     Ok(Some(Some(Holder { id, session_id, transcript_path })))
 }
 
-/// After the moves: sync the run from its new head (the whole chain, usage re-tallied
-/// once), then carry each merged card's log-only lines and re-anchor its bookmarks.
+/// After the moves: fold each merged card's log into the run's, sync the run from its new
+/// head (the whole chain, usage re-tallied once, both logs' app-only lines carried), then
+/// put the moved bookmarks on their records and remove the merged cards' files.
 async fn finish(s: &Scope<'_>, run_id: &str, merged: Vec<Merged>) {
+    let root = crate::data_root::get();
+    let log_path = root.run_log(s.project_path, run_id);
+    let mut olds = Vec::with_capacity(merged.len());
+    for m in &merged {
+        olds.push(fold(&log_path, &root.run_log(s.project_path, &m.dropped_run), run_id).await);
+    }
     let row: Result<Option<(Option<String>, Option<String>)>, _> =
         sqlx::query_as("SELECT session_id, transcript_path FROM runs WHERE id = ?").bind(run_id).fetch_optional(s.db).await;
     let synced = match row {
@@ -415,18 +496,24 @@ async fn finish(s: &Scope<'_>, run_id: &str, merged: Vec<Merged>) {
         Err(e) => Err(e.to_string()),
     };
     let rebuilt = matches!(synced, Ok(SyncOutcome::Updated(_)));
-    if let Err(error) = &synced {
-        tracing::warn!(event = "session_continuation_sync_failed", run_id, %error);
+    if !rebuilt {
+        // Its synced size is 0, so the next sync rebuilds it, carrying from the folded log.
+        tracing::warn!(event = "session_continuation_sync_pending", run_id, outcome = ?synced.as_ref().err());
     }
-    for m in merged {
-        let reanchored = if rebuilt {
-            carry(s, run_id, &m).await
-        } else {
-            // The run's log is rebuilt by a later sync (its synced size is 0); B's log stays
-            // on disk until storage cleanup, its bookmarks at their old offsets (label match).
-            tracing::warn!(event = "session_merge_log_pending", kept_run = run_id, dropped_run = %m.dropped_run);
-            0
+    let log = tokio::fs::read_to_string(&log_path).await.ok();
+    for (m, old) in merged.iter().zip(olds) {
+        // Without both logs a bookmark gets its offset from B's log back (the viewer then
+        // matches it by its label).
+        let (old_log, new_log) = match (&old, &log) {
+            (Some(Some(old)), Some(log)) => (Some(old.as_str()), log.as_str()),
+            _ => (None, ""),
         };
+        let (reanchored, duplicates) = session_merge::reanchor(s.db, &m.report, old_log, new_log).await;
+        match old {
+            // The run's log holds B's now; B's images stay until a rebuild no longer needs them.
+            Some(_) => session_merge::forget_files(s.project_path, &m.dropped_run, rebuilt),
+            None => tracing::warn!(event = "session_merge_log_kept", kept_run = run_id, dropped_run = %m.dropped_run),
+        }
         tracing::info!(
             event = "session_cards_merged",
             kept_run = run_id,
@@ -434,7 +521,7 @@ async fn finish(s: &Scope<'_>, run_id: &str, merged: Vec<Merged>) {
             kept_session = %m.kept_session,
             dropped_session = %m.dropped_session,
             bookmarks_moved = m.report.bookmarks.len(),
-            bookmarks_dropped = m.report.bookmarks_dropped,
+            bookmarks_duplicate = duplicates,
             quotes_moved = m.report.quotes_moved,
             links_repointed = m.report.links_repointed,
             reanchored,
@@ -442,33 +529,33 @@ async fn finish(s: &Scope<'_>, run_id: &str, merged: Vec<Merged>) {
     }
 }
 
-/// Card B's log into the kept run's rebuilt one: B's app-sent prompts get their quote
-/// cards and durations back (RT-53's carry), its bookmarks their records. Then B's files
-/// go. Returns how many bookmarks / quotes were re-anchored.
-async fn carry(s: &Scope<'_>, run_id: &str, m: &Merged) -> u64 {
-    let root = crate::data_root::get();
-    let (old, new) = (root.run_log(s.project_path, &m.dropped_run), root.run_log(s.project_path, run_id));
-    let mut log = match tokio::fs::read_to_string(&new).await {
-        Ok(log) => log,
+/// Fold card B's log (`old`) into the kept run's (`log`, [`session_merge::folded`]).
+/// `Some(B's log, None when it has none)` once done; None when a log could not be read or
+/// written: B's log then stays where it is, the kept run's untouched.
+async fn fold(log: &Path, old: &Path, run_id: &str) -> Option<Option<String>> {
+    let read = |path: &Path| {
+        let path = path.to_path_buf();
+        async move {
+            match tokio::fs::read_to_string(&path).await {
+                Ok(text) => Ok(Some(text)),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+                Err(e) => Err(e),
+            }
+        }
+    };
+    let done = async {
+        let Some(old) = read(old).await? else { return Ok(None) };
+        let kept = read(log).await?.unwrap_or_default();
+        super::log_carry::write_atomic(log, &session_merge::folded(&kept, &old)).await?;
+        Ok::<_, std::io::Error>(Some(old))
+    };
+    match done.await {
+        Ok(old) => Some(old),
         Err(error) => {
-            tracing::warn!(event = "session_merge_carry_failed", run_id, path = %new.display(), %error);
-            return 0;
+            tracing::warn!(event = "session_merge_fold_failed", run_id, %error);
+            None
         }
-    };
-    if let Some(carried) = super::app_carry::keep(&old, run_id, &log).await {
-        if let Err(error) = super::log_carry::write_atomic(&new, &carried).await {
-            tracing::warn!(event = "session_merge_carry_failed", run_id, path = %new.display(), %error);
-            return 0;
-        }
-        log = carried;
     }
-    // No log (never opened, or not UTF-8): the bookmarks keep their offsets (label match).
-    let reanchored = match tokio::fs::read_to_string(&old).await {
-        Ok(old_log) => session_merge::reanchor(s.db, &m.report, &old_log, &log).await,
-        Err(_) => 0,
-    };
-    session_merge::forget_files(s.project_path, &m.dropped_run);
-    reanchored
 }
 
 #[cfg(test)]

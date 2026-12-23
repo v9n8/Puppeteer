@@ -29,7 +29,7 @@ async fn run(db: &SqlitePool, sql: &str) {
 
 async fn merge(db: &SqlitePool) -> MergeReport {
     let mut tx = db.begin().await.unwrap();
-    let report = merge_into(&mut *tx, "ra", "rb").await.unwrap();
+    let report = merge_into(&mut *tx, "ra", "rb").await.unwrap().expect("card B merged");
     tx.commit().await.unwrap();
     report
 }
@@ -130,13 +130,15 @@ async fn bookmarks_quotes_and_links_move_and_references_point_at_the_kept_card()
 
     let report = merge(&db).await;
 
-    assert_eq!(report.bookmarks, vec!["b2".to_string()]);
-    assert_eq!(report.bookmarks_dropped, 1);
+    // Equal offsets in two different logs are not a clash: every bookmark moves, B's
+    // waiting above A's offsets (11 = A's highest + 1) for `reanchor`.
+    assert_eq!(report.bookmarks, vec![("b1".to_string(), 10), ("b2".to_string(), 50)]);
     assert_eq!(report.quotes_moved, 2);
     assert_eq!(report.prompt_quotes, vec!["q1".to_string()]);
-    let bookmarks: Vec<(String, String)> =
-        sqlx::query_as("SELECT id, run_id FROM run_bookmarks ORDER BY id").fetch_all(&db).await.unwrap();
-    assert_eq!(bookmarks, vec![("b2".into(), "ra".into()), ("ba".into(), "ra".into())]);
+    let bookmarks: Vec<(String, String, i64)> =
+        sqlx::query_as("SELECT id, run_id, log_offset FROM run_bookmarks ORDER BY id").fetch_all(&db).await.unwrap();
+    let at = |id: &str, offset: i64| (id.to_string(), "ra".to_string(), offset);
+    assert_eq!(bookmarks, vec![at("b1", 21), at("b2", 61), at("ba", 10)]);
     assert_eq!(one::<i64>(&db, "SELECT COUNT(*) FROM run_quotes WHERE run_id = 'ra'").await, 3);
     assert_eq!(one::<String>(&db, "SELECT source_run_id FROM run_quotes WHERE id = 'q3'").await, "ra");
     assert_eq!(one::<String>(&db, "SELECT run_id FROM notes WHERE id = 'n1'").await, "ra");
@@ -186,4 +188,64 @@ fn a_record_is_found_again_in_the_merged_log() {
     assert_eq!(reanchored(old, &long, 6), 6 + 40 - 23);
     assert_eq!(reanchored(old, "something else entirely\n", 5), 5 + 24 - 23);
     assert_eq!(offset_shift(10, 4), -6);
+}
+
+/// Card B was resumed (or trashed) after the walk looked at it: nothing is merged.
+#[tokio::test]
+async fn a_card_that_started_running_is_not_merged() {
+    for change in ["status = 'running'", "deleted_at = 'c'"] {
+        let db = db().await;
+        run(&db, "INSERT INTO run_bookmarks (id, run_id, log_offset, side, label, created_at) VALUES ('b1', 'rb', 0, 'question', 'x', 'c')").await;
+        run(&db, &format!("UPDATE runs SET {change} WHERE id = 'rb'")).await;
+        let mut tx = db.begin().await.unwrap();
+        assert!(merge_into(&mut *tx, "ra", "rb").await.unwrap().is_none(), "{change}");
+        tx.rollback().await.unwrap();
+        assert_eq!(one::<i64>(&db, "SELECT COUNT(*) FROM runs WHERE id IN ('ra', 'rb')").await, 2);
+        assert_eq!(one::<String>(&db, "SELECT run_id FROM run_bookmarks WHERE id = 'b1'").await, "rb");
+    }
+}
+
+/// Both first prompts bookmarked (both at offset 0): both bookmarks survive, B's on B's
+/// prompt in the merged log. A turn bookmarked on both cards keeps one bookmark.
+#[tokio::test]
+async fn bookmarks_at_the_same_offset_of_two_logs_both_survive() {
+    let db = db().await;
+    let old = "B first\nB second\n";
+    let new = "A first\nA second\nB first\nB second\n";
+    run(
+        &db,
+        "INSERT INTO run_bookmarks (id, run_id, log_offset, side, label, created_at) VALUES \
+         ('ba', 'ra', 0, 'question', 'A first', 'c'), ('ba2', 'ra', 25, 'question', 'B second', 'c'), \
+         ('bb', 'rb', 0, 'question', 'B first', 'c'), ('bb2', 'rb', 8, 'question', 'B second', 'c')",
+    )
+    .await;
+    let report = merge(&db).await;
+    assert_eq!(session_merge_reanchor(&db, &report, Some(old), new).await, (1, 1));
+    let bookmarks: Vec<(String, i64)> =
+        sqlx::query_as("SELECT id, log_offset FROM run_bookmarks WHERE run_id = 'ra' ORDER BY id").fetch_all(&db).await.unwrap();
+    assert_eq!(bookmarks, vec![("ba".into(), 0), ("ba2".into(), 25), ("bb".into(), 17)]);
+}
+
+/// No log of card B to read: its bookmarks get their own offsets back.
+#[tokio::test]
+async fn without_card_b_log_bookmarks_keep_their_offsets() {
+    let db = db().await;
+    run(&db, "INSERT INTO run_bookmarks (id, run_id, log_offset, side, label, created_at) VALUES ('bb', 'rb', 40, 'question', 'x', 'c')").await;
+    let report = merge(&db).await;
+    assert_eq!(session_merge_reanchor(&db, &report, None, "").await, (1, 0));
+    assert_eq!(one::<i64>(&db, "SELECT log_offset FROM run_bookmarks WHERE id = 'bb'").await, 40);
+}
+
+async fn session_merge_reanchor(db: &SqlitePool, report: &MergeReport, old: Option<&str>, new: &str) -> (u64, u64) {
+    reanchor(db, report, old, new).await
+}
+
+#[test]
+fn card_b_log_is_folded_after_the_kept_one_without_its_copies() {
+    let kept = "A1\nA2\n";
+    assert_eq!(folded(kept, "A2\nB1\nB2\n"), "A1\nA2\nB1\nB2\n");
+    // A line A also has, after B's own start, stays: only the leading copies go.
+    assert_eq!(folded(kept, "B1\nA1\n"), "A1\nA2\nB1\nA1\n");
+    assert_eq!(folded("", "B1\n"), "B1\n");
+    assert_eq!(folded("A1", "B1"), "A1\nB1");
 }

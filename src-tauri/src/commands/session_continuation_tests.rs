@@ -425,3 +425,82 @@ async fn the_project_open_reconcile_merges_existing_pairs() {
     assert_eq!(reconcile(&env.db, &project, &stores).await, Ok(0));
     assert_eq!(env.snapshot().await, before);
 }
+
+/// Two cards, A not yet continued: r1 holds A, card B imported on its own. Returns B's run.
+async fn two_cards(env: &Env, a: &Session, b: &Session) -> String {
+    env.write(&a.id, &a.open);
+    env.write(&b.id, &b.open);
+    env.insert_run("r1", "p1", &a.id).await;
+    let SyncOutcome::Imported(rb) = env.sync(&b.id).await else { panic!("B is a card of its own") };
+    rb
+}
+
+/// The watcher syncs A and B in two tasks at once: the merge waits until card B's own
+/// sync ended, so no usage row or log is written for a card that is already gone.
+#[tokio::test]
+async fn a_merge_waits_for_the_sync_of_the_card_it_removes() {
+    let env = Env::new().await;
+    let a = session(&env.cwd, 1, None);
+    let b = session(&env.cwd, 2, Some(&a));
+    let rb = two_cards(&env, &a, &b).await;
+    env.write(&a.id, &closed(&a, &b));
+
+    let dirs = vec![env.dir.clone()];
+    let in_flight = follow(&env.db, "p1", "p", &env.cwd, &env.cwd, &b.id, &dirs, None).await.unwrap();
+    assert!(in_flight.done.is_none());
+    let (db, cwd, sid) = (env.db.clone(), env.cwd.clone(), a.id.clone());
+    let merge = tokio::spawn(async move {
+        upsert_claude_session_in(&db, "p1", "p", &cwd, &cwd, &sid, &dirs, None, true).await.unwrap()
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert!(!merge.is_finished());
+    // Card B's sync writes its usage meanwhile; the merge then removes it with the card.
+    sqlx::query("INSERT INTO run_usage (id, run_id, project_id, engine, input_tokens, output_tokens, total_tokens, created_at) VALUES ('late', ?, 'p1', 'claude', 20, 2, 22, 'c')")
+        .bind(&rb)
+        .execute(&env.db)
+        .await
+        .unwrap();
+    assert_eq!(env.runs().await.len(), 2);
+
+    drop(in_flight);
+    assert!(updated(merge.await.unwrap(), "r1"));
+    assert_eq!(env.runs().await, vec![("r1".to_string(), Some(b.id.clone()))]);
+    assert_eq!(env.usage().await, (30, 3));
+}
+
+/// The sync after a merge did not rebuild the log: card B's log is already in the kept
+/// run's, so the next rebuild still carries B's quote card.
+#[tokio::test]
+async fn card_b_log_is_carried_even_when_the_rebuild_comes_later() {
+    let env = Env::new().await;
+    let a = session(&env.cwd, 1, None);
+    let b = session(&env.cwd, 2, Some(&a));
+    let rb = two_cards(&env, &a, &b).await;
+    // Card B's prompt was sent from the app with a quote.
+    let quoted: String = env
+        .log(&rb)
+        .lines()
+        .map(|l| {
+            let mut v: Value = serde_json::from_str(l).unwrap();
+            if v["type"] == "user" && v["message"]["content"] == "prompt 2" {
+                v["quote_set"] = json!("qb");
+            }
+            format!("{v}\n")
+        })
+        .collect();
+    fs::write(env.log_path(&rb), &quoted).unwrap();
+    // The follow-up sync is skipped (here: B's session tombstoned, a state the sync skips on).
+    env.exec(&format!("INSERT INTO deleted_sessions (project_id, session_id, engine, deleted_at) VALUES ('p1', '{}', 'claude', 'c')", b.id)).await;
+    env.write(&a.id, &closed(&a, &b));
+    assert!(updated(env.sync(&a.id).await, "r1"));
+    assert_eq!(env.runs().await, vec![("r1".to_string(), Some(b.id.clone()))]);
+    assert!(env.log("r1").contains("\"quote_set\":\"qb\""));
+    assert!(!env.log_path(&rb).exists());
+
+    env.exec("DELETE FROM deleted_sessions").await;
+    assert!(updated(env.sync(&b.id).await, "r1"));
+    let log = env.log("r1");
+    once_in_order(&log, &["prompt 1", "answer 1", "prompt 2", "answer 2"]);
+    let line = log.lines().find(|l| l.contains("prompt 2") && l.contains("\"user\"")).unwrap();
+    assert!(line.contains("\"quote_set\":\"qb\""), "{line}");
+}

@@ -22,10 +22,9 @@ use sqlx::SqliteConnection;
 /// What a merge moved, for its log line and the re-anchoring after the rebuild.
 #[derive(Debug, Default)]
 pub(crate) struct MergeReport {
-    /// Bookmarks moved to the kept run, still at their offsets in card B's log.
-    pub bookmarks: Vec<String>,
-    /// Bookmarks that clashed with one of the kept run's and went with card B.
-    pub bookmarks_dropped: u64,
+    /// Bookmarks moved to the kept run (id, offset in card B's log). They wait past the
+    /// kept run's own offsets until [`reanchor`] puts them on their records.
+    pub bookmarks: Vec<(String, i64)>,
     pub quotes_moved: u64,
     /// Moved quotes of a prompt (`prompt_offset` set), at their offsets in card B's log.
     pub prompt_quotes: Vec<String>,
@@ -34,16 +33,33 @@ pub(crate) struct MergeReport {
 }
 
 /// Move card `drop`'s app-only data to run `keep`, repoint what names `drop`, then
-/// delete `drop`'s row. Runs in the caller's transaction, so a failure keeps both cards.
-pub(crate) async fn merge_into(conn: &mut SqliteConnection, keep: &str, drop: &str) -> Result<MergeReport, String> {
+/// delete `drop`'s row. Runs in the caller's transaction: on an error, or `Ok(None)` when
+/// card `drop` started running or went to the Trash meanwhile, the caller rolls back and
+/// both cards stay as they were.
+pub(crate) async fn merge_into(conn: &mut SqliteConnection, keep: &str, drop: &str) -> Result<Option<MergeReport>, String> {
     let mut report = MergeReport::default();
     merge_columns(conn, keep, drop).await?;
 
-    let before = ids(conn, "SELECT id FROM run_bookmarks WHERE run_id = ?", drop).await?;
-    exec(conn, "UPDATE OR IGNORE run_bookmarks SET run_id = ?1 WHERE run_id = ?2", keep, drop).await?;
-    let left: HashSet<String> = ids(conn, "SELECT id FROM run_bookmarks WHERE run_id = ?", drop).await?.into_iter().collect();
-    report.bookmarks_dropped = left.len() as u64;
-    report.bookmarks = before.into_iter().filter(|id| !left.contains(id)).collect();
+    // Offsets of B's bookmarks are in B's log, A's in A's: equal numbers are not the same
+    // turn (both first prompts sit at 0). Each moves above every offset the kept run has,
+    // so none is lost to `UNIQUE(run_id, log_offset, side)`; `reanchor` places it after.
+    report.bookmarks = sqlx::query_as("SELECT id, log_offset FROM run_bookmarks WHERE run_id = ? ORDER BY id")
+        .bind(drop)
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(|e| e.to_string())?;
+    let above: i64 = sqlx::query_scalar("SELECT COALESCE(MAX(log_offset), -1) + 1 FROM run_bookmarks WHERE run_id = ?")
+        .bind(keep)
+        .fetch_one(&mut *conn)
+        .await
+        .map_err(|e| e.to_string())?;
+    sqlx::query("UPDATE run_bookmarks SET run_id = ?, log_offset = log_offset + ? WHERE run_id = ?")
+        .bind(keep)
+        .bind(above)
+        .bind(drop)
+        .execute(&mut *conn)
+        .await
+        .map_err(|e| e.to_string())?;
 
     let quotes = ids(
         conn,
@@ -68,8 +84,10 @@ pub(crate) async fn merge_into(conn: &mut SqliteConnection, keep: &str, drop: &s
     exec(conn, "DELETE FROM run_usage WHERE run_id = ?2", keep, drop).await?;
     exec(conn, "DELETE FROM run_usage_baseline WHERE run_id = ?2", keep, drop).await?;
     exec(conn, "DELETE FROM conductor_sessions WHERE id = ?2", keep, drop).await?;
-    exec(conn, "DELETE FROM runs WHERE id = ?2", keep, drop).await?;
-    Ok(report)
+    // Checked again here, in the transaction: the user may have resumed or trashed card B
+    // since the walk looked at it.
+    let gone = exec(conn, "DELETE FROM runs WHERE id = ?2 AND status <> 'running' AND deleted_at IS NULL", keep, drop).await?;
+    Ok((gone == 1).then_some(report))
 }
 
 /// The kept run's columns, filled from card B as the module doc says.
@@ -200,54 +218,86 @@ fn line_at(text: &str, offset: u64) -> Option<&str> {
     text[at..].split('\n').next().filter(|l| !l.is_empty())
 }
 
-/// Put the moved bookmarks and prompt quotes on their records in the kept run's rebuilt
-/// log. A bookmark whose new place is taken keeps its old offset (label match). Returns
-/// how many rows moved.
-pub(crate) async fn reanchor(db: &sqlx::SqlitePool, report: &MergeReport, old_log: &str, new_log: &str) -> u64 {
-    let mut moved = 0;
-    for (ids, get, set) in [
-        (
-            &report.bookmarks,
-            "SELECT log_offset FROM run_bookmarks WHERE id = ?",
-            "UPDATE OR IGNORE run_bookmarks SET log_offset = ? WHERE id = ?",
-        ),
-        (
-            &report.prompt_quotes,
-            "SELECT prompt_offset FROM run_quotes WHERE id = ?",
-            "UPDATE run_quotes SET prompt_offset = ? WHERE id = ?",
-        ),
-    ] {
-        for id in ids {
-            let offset = match sqlx::query_scalar::<_, i64>(get).bind(id).fetch_optional(db).await {
-                Ok(Some(offset)) => offset,
-                Ok(None) => continue,
-                Err(error) => {
-                    tracing::warn!(event = "session_merge_reanchor_failed", id = %id, %error);
-                    continue;
+/// Put the moved bookmarks and prompt quotes on their records in the kept run's log
+/// (`new_log`), from where they were in card B's (`old_log`; None when B had no readable
+/// log: a bookmark then gets its old offset back). A bookmark whose place already holds
+/// one of the kept run's (the same turn bookmarked on both cards) goes. Returns
+/// (rows re-anchored, bookmarks dropped).
+pub(crate) async fn reanchor(db: &sqlx::SqlitePool, report: &MergeReport, old_log: Option<&str>, new_log: &str) -> (u64, u64) {
+    let (mut moved, mut dropped) = (0, 0);
+    let place = |offset: i64| old_log.map_or(offset, |old| reanchored(old, new_log, offset.max(0) as u64) as i64);
+    for (id, offset) in &report.bookmarks {
+        let set = sqlx::query("UPDATE OR IGNORE run_bookmarks SET log_offset = ? WHERE id = ?").bind(place(*offset)).bind(id);
+        match set.execute(db).await {
+            Ok(r) if r.rows_affected() > 0 => moved += 1,
+            Ok(_) => match sqlx::query("DELETE FROM run_bookmarks WHERE id = ?").bind(id).execute(db).await {
+                Ok(r) => {
+                    dropped += r.rows_affected();
+                    tracing::info!(event = "session_merge_bookmark_duplicate", id = %id);
                 }
-            };
-            let to = reanchored(old_log, new_log, offset.max(0) as u64) as i64;
-            if to == offset {
-                continue;
-            }
-            match sqlx::query(set).bind(to).bind(id).execute(db).await {
-                Ok(r) => moved += r.rows_affected(),
                 Err(error) => tracing::warn!(event = "session_merge_reanchor_failed", id = %id, %error),
-            }
+            },
+            Err(error) => tracing::warn!(event = "session_merge_reanchor_failed", id = %id, %error),
         }
     }
-    moved
+    if old_log.is_none() {
+        return (moved, dropped);
+    }
+    for id in &report.prompt_quotes {
+        let offset = match sqlx::query_scalar::<_, i64>("SELECT prompt_offset FROM run_quotes WHERE id = ?").bind(id).fetch_optional(db).await {
+            Ok(Some(offset)) => offset,
+            Ok(None) => continue,
+            Err(error) => {
+                tracing::warn!(event = "session_merge_reanchor_failed", id = %id, %error);
+                continue;
+            }
+        };
+        let to = place(offset);
+        if to == offset {
+            continue;
+        }
+        match sqlx::query("UPDATE run_quotes SET prompt_offset = ? WHERE id = ?").bind(to).bind(id).execute(db).await {
+            Ok(r) => moved += r.rows_affected(),
+            Err(error) => tracing::warn!(event = "session_merge_reanchor_failed", id = %id, %error),
+        }
+    }
+    (moved, dropped)
 }
 
-/// Remove card B's own files once its log was carried: its log, run folder, saved pastes
-/// and the skipped-MCP memory (as deleting a run does, `trash_ops`). Its transcripts stay:
-/// they are the kept run's chain.
-pub(crate) fn forget_files(project_path: &str, drop: &str) {
+/// Remove card B's own files once its log was carried: its log, saved pastes, the
+/// skipped-MCP memory and, with `with_dir`, its run folder (images its log pointed at;
+/// kept while the kept run's log is not yet rebuilt from the transcripts). As deleting a
+/// run does (`trash_ops`). Its transcripts stay: they are the kept run's chain.
+pub(crate) fn forget_files(project_path: &str, drop: &str, with_dir: bool) {
     let root = crate::data_root::get();
     let _ = std::fs::remove_file(root.run_log(project_path, drop));
-    let _ = std::fs::remove_dir_all(root.run_dir(project_path, drop));
+    if with_dir {
+        let _ = std::fs::remove_dir_all(root.run_dir(project_path, drop));
+    }
     crate::commands::paste_as_file::remove_for_run(drop);
     crate::runs::mcp_blocked::forget_skipped(drop);
+}
+
+/// The kept run's log with card B's appended, before the sync rebuilds it: B's leading
+/// lines that A's log already has (the copies of A's last records) are left out, so each
+/// prompt appears once and RT-53's carry (`app_carry`), matching prompts by their text,
+/// brings both cards' quote cards and durations into the rebuilt log. Until a rebuild
+/// succeeds, it is also the log the card shows.
+pub(crate) fn folded(kept: &str, dropped: &str) -> String {
+    let have: HashSet<&str> = kept.lines().collect();
+    let mut out = String::with_capacity(kept.len() + dropped.len());
+    out.push_str(kept);
+    if !out.is_empty() && !out.ends_with('\n') {
+        out.push('\n');
+    }
+    let mut lines = dropped.lines().skip_while(|l| have.contains(l)).peekable();
+    while let Some(line) = lines.next() {
+        out.push_str(line);
+        if lines.peek().is_some() || dropped.ends_with('\n') {
+            out.push('\n');
+        }
+    }
+    out
 }
 
 #[cfg(test)]
