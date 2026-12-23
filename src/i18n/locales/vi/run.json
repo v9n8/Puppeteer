@@ -505,7 +505,7 @@
       "run_trashed": "Session này đang ở Thùng rác.",
       "engine": "Chỉ Fork được Session của Claude và Codex.",
       "fork_worker": "Không Fork được worker của Conductor: nó chạy trong Worktree của Conductor.",
-      "not_started": "Session này chưa chạy: chưa có gì để Fork.",
+      "not_started": "Session này chưa có lượt nào xong: chưa có gì để Fork.",
       "no_log": "Session này không có log để Fork.",
       "fork_point_unknown": "Không tìm thấy lượt này trong log của Session. Hãy Fork cả Session."
     }

@@ -505,7 +505,7 @@
       "run_trashed": "This session is in the Trash.",
       "engine": "Only Claude and Codex sessions can be forked.",
       "fork_worker": "A Conductor worker cannot be forked: it runs in its conductor's worktree.",
-      "not_started": "This session has not run yet: there is nothing to fork.",
+      "not_started": "This session has no finished turn yet: there is nothing to fork.",
       "no_log": "This session has no log to fork.",
       "fork_point_unknown": "This turn was not found in the session log. Fork the whole session instead."
     }
