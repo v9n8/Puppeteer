@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
   APP_FONT_SIZES, CHAT_FONT_SIZES, DEFAULT_FONT_PREFS, FONT_FAMILIES, MONO_FONTS,
-  fontCssVars, fontStack, parseFontPrefs, pickSize, resolveSmoothing, supportsWeight,
+  familyStack, fontCssVars, fontStack, parseFontPrefs, pickSize, resolveSmoothing, supportsWeight,
 } from '../appFonts.ts'
 
 test('the defaults change nothing: stylesheet fonts, no weight or scale variables', () => {
@@ -31,13 +31,22 @@ test('a code font other than the default sets --font-mono', () => {
   assert.match(fontCssVars({ ...DEFAULT_FONT_PREFS, mono: 'system' })['--font-mono'], /^ui-monospace/)
 })
 
-test('fontStack: presets, and a custom name quoted and cleaned with Inter behind it', () => {
-  assert.equal(fontStack('inter', ''), null)
-  assert.match(fontStack('system', ''), /^system-ui/)
-  assert.match(fontStack('bevietnam', ''), /^"Be Vietnam Pro", "Inter"/)
-  assert.match(fontStack('custom', 'Avenir Next'), /^"Avenir Next", "Inter"/)
-  assert.match(fontStack('custom', 'x"; color: red; {'), /^"x color: red", "Inter"/)
-  assert.equal(fontStack('custom', '  '), null)
+test('the picker offers seven fonts, Arial and Times New Roman before the system font', () => {
+  assert.deepEqual([...FONT_FAMILIES], ['inter', 'bevietnam', 'plex', 'noto', 'arial', 'times', 'system'])
+})
+
+test('fontStack: Inter keeps the stylesheet font, every other choice is its preset', () => {
+  assert.equal(fontStack('inter'), null)
+  assert.match(fontStack('system'), /^system-ui/)
+  assert.match(fontStack('bevietnam'), /^"Be Vietnam Pro", "Inter"/)
+  const times = '"Times New Roman", Times, "Liberation Serif", serif'
+  assert.equal(fontStack('arial'), 'Arial, "Liberation Sans", Helvetica, sans-serif')
+  assert.equal(fontStack('times'), times)
+  assert.equal(fontCssVars({ ...DEFAULT_FONT_PREFS, family: 'times' })['--font-ui'], times)
+})
+
+test('every font tile has a sample stack', () => {
+  for (const f of FONT_FAMILIES) assert.equal(typeof familyStack(f), 'string', f)
 })
 
 test('parseFontPrefs: missing, corrupt or unknown values take their defaults', () => {
@@ -46,14 +55,15 @@ test('parseFontPrefs: missing, corrupt or unknown values take their defaults', (
   assert.deepEqual(parseFontPrefs('{"family":"comic","appSize":99,"chatSize":"16","customFont":3,"weight":300,"smoothing":"x","mono":"y"}'), {
     ...DEFAULT_FONT_PREFS, chatSize: 16,
   })
-  assert.deepEqual(parseFontPrefs('{"family":"custom","customFont":"Avenir"}'), {
-    ...DEFAULT_FONT_PREFS, family: 'custom', customFont: 'Avenir',
-  })
+  assert.ok(!('customFont' in DEFAULT_FONT_PREFS))
+  assert.ok(!('customFont' in parseFontPrefs('{"customFont":"Avenir"}')))
 })
 
 test('parseFontPrefs: choices of earlier versions map to what replaced them', () => {
   assert.equal(parseFontPrefs('{"family":"theme"}').family, 'inter')
   assert.equal(parseFontPrefs('{"family":"helvetica"}').family, 'system')
+  assert.equal(parseFontPrefs('{"family":"custom"}').family, 'inter')
+  assert.deepEqual(parseFontPrefs('{"family":"custom","customFont":"Avenir"}'), DEFAULT_FONT_PREFS)
   // 11 and 12 px are gone: they rise to the 13 px floor instead of jumping to the default.
   assert.equal(parseFontPrefs('{"appSize":11,"chatSize":12}').appSize, 13)
   assert.equal(parseFontPrefs('{"appSize":11,"chatSize":12}').chatSize, 13)
@@ -64,6 +74,10 @@ test('a font with fixed weights never keeps the in-between weight', () => {
   assert.equal(supportsWeight('bevietnam', 500), true)
   assert.equal(supportsWeight('inter', 450), true)
   assert.equal(parseFontPrefs('{"family":"bevietnam","weight":450}').weight, 400)
+  assert.equal(supportsWeight('arial', 450), false)
+  assert.equal(supportsWeight('times', 450), false)
+  assert.equal(supportsWeight('times', 500), true)
+  assert.deepEqual(parseFontPrefs('{"family":"times","weight":450}'), { ...DEFAULT_FONT_PREFS, family: 'times' })
 })
 
 test('pickSize: listed sizes, below the list the smallest, otherwise the fallback', () => {

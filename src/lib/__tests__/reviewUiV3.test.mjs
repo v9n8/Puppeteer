@@ -639,7 +639,7 @@ test('UR-46: duplicate buttons are gone (empty project log, PR inbox clear-all)'
 test('UR-27: action labels have no trailing ellipsis, menu bar and loading text keep it', () => {
   const dropped = [
     'projectSwitcher.addProject', 'run.accountMenu.manage', 'files.tree.compareWith',
-    'interruptedRuns.choose', 'settings.general.fontCustom',
+    'interruptedRuns.choose',
     'settings.backup.export.button', 'settings.backup.import.choose', 'projects.chooseFolder',
     'windows.openWindows', 'misc.remoteIndicator.pair',
   ]

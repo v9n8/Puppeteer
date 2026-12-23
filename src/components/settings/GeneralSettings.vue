@@ -9,7 +9,7 @@ import { useI18n } from 'vue-i18n'
 import { AppWindow, Monitor, Moon, Palette, RotateCcw, Rows2, Rows3, Rows4, Sun, Type } from 'lucide-vue-next'
 import { invoke } from '@/lib/tauri'
 import { setLocale, SUPPORTED_LOCALES } from '@/i18n'
-import { AppSelect, Button, Card, Input, SegmentedControl, type SegmentedOption } from '@/components/ui'
+import { AppSelect, Button, Card, SegmentedControl, type SegmentedOption } from '@/components/ui'
 import ColorThemePicker from '@/components/ColorThemePicker.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
@@ -87,7 +87,6 @@ function setFamily(family: FontFamilyId) {
   uiLayout.setFontPrefs({ family, weight })
 }
 
-// The custom font name survives a reset, so picking "Custom" again restores it.
 const RESET_KEYS = ['family', 'weight', 'smoothing', 'mono', 'appSize', 'chatSize'] as const
 const textIsDefault = computed(() => RESET_KEYS.every((k) => fonts.value[k] === DEFAULT_FONT_PREFS[k]))
 async function resetText() {
@@ -98,16 +97,13 @@ async function resetText() {
     variant: 'primary',
   })
   if (!ok) return
-  uiLayout.setFontPrefs({ ...DEFAULT_FONT_PREFS, customFont: fonts.value.customFont })
+  uiLayout.setFontPrefs({ ...DEFAULT_FONT_PREFS })
 }
 
 const previewSummary = computed(() => {
   const f = fonts.value
-  const family = f.family === 'custom' && f.customFont.trim()
-    ? f.customFont.trim()
-    : t(`settings.general.font${f.family.charAt(0).toUpperCase()}${f.family.slice(1)}`)
   return [
-    family,
+    t(`settings.general.font${f.family.charAt(0).toUpperCase()}${f.family.slice(1)}`),
     `${t(`settings.general.${WEIGHT_LABEL_KEYS[f.weight]}`)} ${f.weight}`,
     smoothingOptions.value.find((o) => o.value === f.smoothing)?.label,
     `${f.appSize} / ${f.chatSize} px`,
@@ -222,16 +218,6 @@ watch(() => settings.value.language, (v) => {
       </div>
       <SettingsRow class="px-4 py-3" search-id="general-font" :label="t('settings.general.font')" :description="t('settings.general.fontDesc')" stacked>
         <FontFamilyPicker :model-value="fonts.family" class="mt-1.5" @update:model-value="setFamily" />
-        <div v-if="fonts.family === 'custom'" class="mt-3 flex flex-wrap items-center gap-2">
-          <Input
-            size="sm"
-            class="w-72"
-            :model-value="fonts.customFont"
-            :placeholder="t('settings.general.fontCustomPlaceholder')"
-            @change="uiLayout.setFontPrefs({ customFont: ($event.target as HTMLInputElement).value })"
-          />
-          <span class="text-xs text-muted-foreground">{{ t('settings.general.fontCustomFallback') }}</span>
-        </div>
       </SettingsRow>
       <SettingsRow
         class="px-4 py-3"

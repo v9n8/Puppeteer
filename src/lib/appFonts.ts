@@ -7,28 +7,31 @@
  * Every window applies them at boot and again when another window changes them.
  */
 
-/** `custom` uses `customFont`. */
-export const FONT_FAMILIES = ['inter', 'bevietnam', 'plex', 'noto', 'system', 'custom'] as const
+export const FONT_FAMILIES = ['inter', 'bevietnam', 'plex', 'noto', 'arial', 'times', 'system'] as const
 export type FontFamilyId = (typeof FONT_FAMILIES)[number]
 
-// Choices of earlier versions: themes no longer swap the font, and Helvetica is
-// the system font on a Mac (Arial on Windows).
-const LEGACY_FAMILIES: Record<string, FontFamilyId> = { theme: 'inter', helvetica: 'system' }
+// Choices of earlier versions: themes no longer swap the font, Helvetica is the
+// system font on a Mac (Arial on Windows), and the typed font name is gone (an
+// empty or missing name already showed Inter).
+const LEGACY_FAMILIES: Record<string, FontFamilyId> = { theme: 'inter', helvetica: 'system', custom: 'inter' }
 
 const INTER_STACK = '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
-const FONT_STACKS: Record<Exclude<FontFamilyId, 'custom'>, string> = {
+const FONT_STACKS: Record<FontFamilyId, string> = {
   inter: INTER_STACK,
   bevietnam: `"Be Vietnam Pro", ${INTER_STACK}`,
   plex: `"IBM Plex Sans", ${INTER_STACK}`,
   noto: '"Noto Sans", "Noto Sans JP", "Noto Sans CJK JP", sans-serif',
+  // Not bundled (licence); Linux falls back to the metric-compatible Liberation fonts.
+  arial: 'Arial, "Liberation Sans", Helvetica, sans-serif',
+  times: '"Times New Roman", Times, "Liberation Serif", serif',
   system: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
 }
 
 /** Weight of plain text; medium, semibold and bold move by the same step. */
 export const FONT_WEIGHTS = [400, 450, 500] as const
 export type FontWeight = (typeof FONT_WEIGHTS)[number]
-/** Bundled with fixed weights only (400, 500…), so 450 would just round down. */
-export const STATIC_WEIGHT_FAMILIES: readonly FontFamilyId[] = ['bevietnam']
+/** Fixed weights only (bundled 400, 500…, or a system font's Regular / Bold), so 450 would just round down. */
+export const STATIC_WEIGHT_FAMILIES: readonly FontFamilyId[] = ['bevietnam', 'arial', 'times']
 
 /**
  * `crisp` keeps the stem thickness macOS draws (best on a 1x panel), `thin` is
@@ -55,7 +58,6 @@ export const DEFAULT_CHAT_FONT_SIZE = 14
 
 export interface FontPrefs {
   family: FontFamilyId
-  customFont: string
   weight: FontWeight
   smoothing: FontSmoothing
   mono: MonoFontId
@@ -65,7 +67,6 @@ export interface FontPrefs {
 
 export const DEFAULT_FONT_PREFS: FontPrefs = {
   family: 'inter',
-  customFont: '',
   weight: 400,
   smoothing: 'auto',
   mono: 'jetbrains',
@@ -75,18 +76,14 @@ export const DEFAULT_FONT_PREFS: FontPrefs = {
 
 const STORAGE_KEY = 'puppeteer.fonts'
 
-/** The `font-family` for a choice, or `null` to keep the stylesheet's (Inter). A custom name falls back to Inter. */
-export function fontStack(family: FontFamilyId, customFont: string): string | null {
-  if (family === 'inter') return null
-  if (family !== 'custom') return FONT_STACKS[family]
-  // Quoted as one family name; characters that could end the declaration are dropped.
-  const name = customFont.replace(/["\\;{}]/g, '').trim()
-  return name ? `"${name}", ${INTER_STACK}` : null
+/** The `font-family` for a choice, or `null` to keep the stylesheet's (Inter). */
+export function fontStack(family: FontFamilyId): string | null {
+  return family === 'inter' ? null : FONT_STACKS[family]
 }
 
-/** The stack a family's sample is drawn in (the picker); `custom` has none. */
-export function familyStack(family: FontFamilyId): string | null {
-  return family === 'custom' ? null : FONT_STACKS[family]
+/** The stack a family's sample is drawn in (the picker). */
+export function familyStack(family: FontFamilyId): string {
+  return FONT_STACKS[family]
 }
 
 /** Whether the family can draw `weight` (the in-between 450 needs a weight axis). */
@@ -120,7 +117,6 @@ export function parseFontPrefs(raw: string | null): FontPrefs {
   const weight = pick(v.weight, FONT_WEIGHTS, DEFAULT_FONT_PREFS.weight)
   return {
     family,
-    customFont: typeof v.customFont === 'string' ? v.customFont : '',
     weight: supportsWeight(family, weight) ? weight : 400,
     smoothing: pick(v.smoothing, FONT_SMOOTHINGS, DEFAULT_FONT_PREFS.smoothing),
     mono: pick(v.mono, MONO_FONTS, DEFAULT_FONT_PREFS.mono),
@@ -135,7 +131,7 @@ export function fontCssVars(prefs: FontPrefs): Record<string, string | null> {
   const step = prefs.weight - 400
   const weight = (base: number) => (step ? String(base + step) : null)
   return {
-    '--font-ui': fontStack(prefs.family, prefs.customFont),
+    '--font-ui': fontStack(prefs.family),
     '--font-mono': prefs.mono === DEFAULT_FONT_PREFS.mono ? null : MONO_STACKS[prefs.mono],
     '--font-weight-normal': weight(400),
     '--font-weight-medium': weight(500),

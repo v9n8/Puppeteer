@@ -2,7 +2,7 @@
 // Settings › General › Interface font: one tile per family, each with a sample
 // drawn in that font, so the choice is made by looking rather than by name.
 import { useI18n } from 'vue-i18n'
-import { Check, Pencil } from 'lucide-vue-next'
+import { Check } from 'lucide-vue-next'
 import { FONT_FAMILIES, familyStack, type FontFamilyId } from '@/lib/appFonts'
 
 const model = defineModel<FontFamilyId>({ required: true })
@@ -24,8 +24,7 @@ const labelKey = (f: FontFamilyId) => `settings.general.font${f.charAt(0).toUppe
       @click="model = f"
     >
       <span class="flex h-8 items-center justify-between gap-2 text-xl text-foreground" aria-hidden="true">
-        <span v-if="familyStack(f)" :style="{ fontFamily: familyStack(f)! }">Aa Ăn</span>
-        <Pencil v-else class="h-5 w-5 text-muted-foreground" />
+        <span :style="{ fontFamily: familyStack(f) }">Aa Ăn</span>
         <Check v-if="model === f" class="h-4 w-4 shrink-0 text-primary" />
       </span>
       <span class="text-xs font-medium">{{ t(labelKey(f)) }}</span>
