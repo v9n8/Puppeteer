@@ -11,6 +11,7 @@ import { Button, Card, InfoTip, Spinner, ToggleSwitch } from '@/components/ui'
 import SettingsRow from '@/components/settings/SettingsRow.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { invoke } from '@/lib/tauri'
 import { errorText } from '@/lib/featureGate'
 import { visibleInterval } from '@/lib/visibleInterval'
@@ -39,6 +40,7 @@ const KINDS = ['pending', 'done', 'failed', 'stuck'] as const
 const { t } = useI18n()
 const { confirm } = useConfirm()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 
 const devices = ref<PushDevice[]>([])
 const events = ref<PushEvents>({ pending: true, done: true, failed: true, stuck: true })
@@ -98,11 +100,11 @@ async function test(d: PushDevice) {
     toast.success(t('remote.push.toast.testSent', { label: d.label || t('remote.push.unnamed') }))
   } catch (e) {
     const reason = String(e)
-    toast.error(
-      reason === 'not_found'
+    toastError(e, {
+      fallback: reason === 'not_found'
         ? t('remote.push.toast.gone')
         : t('remote.push.toast.testFailed', { reason: errorText(reason, t) }),
-    )
+    })
   } finally {
     busyId.value = null
     load()

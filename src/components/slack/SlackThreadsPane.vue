@@ -43,6 +43,7 @@ import TelegramBotThreadAdd from '@/components/slack/TelegramBotThreadAdd.vue'
 import { useSlackText } from '@/components/slack/useSlackText'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useFloatingWindow } from '@/composables/useFloatingWindow'
 import { createSeenGuard } from '@/lib/slackThreadUtils'
 import {
@@ -78,6 +79,7 @@ import {
 
 const { t } = useI18n()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const { confirm } = useConfirm()
 const { errorText } = useSlackText()
 const store = useSlackThreadsStore()
@@ -213,7 +215,7 @@ async function setTranslate(on: boolean) {
     await store.setTranslate(id, on)
   } catch (e) {
     const { code, detail } = errorCode(e)
-    toast.error(errorText(code, detail))
+    toastError(e, { fallback: errorText(code, detail) })
   }
 }
 
@@ -224,7 +226,7 @@ async function retryFailed() {
     await store.retryFailed(id)
   } catch (e) {
     const { code, detail } = errorCode(e)
-    toast.error(errorText(code, detail))
+    toastError(e, { fallback: errorText(code, detail) })
   }
 }
 
@@ -239,7 +241,7 @@ async function refreshThread(retranslate = false) {
     const { code, detail } = errorCode(e)
     // An imported thread updates only from a newer file: open the import on its chat.
     if (code === 'reimport_required') openTelegram(peerOfChannelId(view.value?.channelId))
-    else toast.error(errorText(code, detail))
+    else toastError(e, { fallback: errorText(code, detail) })
   } finally {
     refreshing.value = false
   }
@@ -254,7 +256,7 @@ async function commitRename(title: string) {
     await store.rename(v.id, title)
   } catch (e) {
     const { code, detail } = errorCode(e)
-    toast.error(t('slackThread.renameFailed', { error: errorText(code, detail) }))
+    toastError(e, { fallback: t('slackThread.renameFailed', { error: errorText(code, detail) }) })
   }
 }
 
@@ -270,7 +272,7 @@ async function onProjectChange(next: string | null) {
     await store.setProject(v.id, next)
   } catch (e) {
     const { code, detail } = errorCode(e)
-    toast.error(errorText(code, detail))
+    toastError(e, { fallback: errorText(code, detail) })
   }
 }
 
@@ -327,7 +329,7 @@ async function unlinkRun(link: SessionLink) {
     await store.unlinkRun(v.id, link.runId)
   } catch (e) {
     const { code, detail } = errorCode(e)
-    toast.error(t('sessionLink.unlinkFailed', { error: errorText(code, detail) }))
+    toastError(e, { fallback: t('sessionLink.unlinkFailed', { error: errorText(code, detail) }) })
   }
 }
 
@@ -338,7 +340,7 @@ async function linkSession(runId: string) {
     await store.linkRun(v.id, runId, 'manual')
   } catch (e) {
     const { code, detail } = errorCode(e)
-    toast.error(t('sessionLink.linkFailed', { error: errorText(code, detail) }))
+    toastError(e, { fallback: t('sessionLink.linkFailed', { error: errorText(code, detail) }) })
   }
 }
 

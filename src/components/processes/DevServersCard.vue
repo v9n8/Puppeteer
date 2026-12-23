@@ -11,6 +11,7 @@ import { invoke } from '@/lib/tauri'
 import { errorText } from '@/lib/featureGate'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useProjectsStore } from '@/stores/projects'
 import { useBackgroundProcessesStore } from '@/stores/backgroundProcesses'
 import {
@@ -31,6 +32,7 @@ import {
 const { t } = useI18n()
 const { confirm } = useConfirm()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const projects = useProjectsStore()
 const procs = useBackgroundProcessesStore()
 
@@ -97,7 +99,7 @@ async function act(s: DevServerView, work: () => Promise<void>) {
   try {
     await work()
   } catch (e) {
-    toast.error(t('processes.devServers.failed', { error: errorText(e, t) }))
+    toastError(e, { fallback: t('processes.devServers.failed', { error: errorText(e, t) }) })
   } finally {
     busy.delete(s.name)
     await load()

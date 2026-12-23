@@ -254,7 +254,7 @@
   },
   "worktreeScripts": {
     "intro": "Commands that prepare a Conductor worker's own worktree before the worker starts, and clean it before it is removed. They are stored in Puppeteer, never read from the repository.",
-    "featureOff": "Worktree scripts only run while Conductor workers get their own git worktree (Settings › Features). You can set them up now.",
+    "featureOff": "Worktree scripts only run while Conductor workers get their own git worktree. You can set them up now.",
     "setup": "Setup",
     "setupHint": "Runs in order in the new worktree, after it is created or restored and before the worker starts. A failure stops setup and the worker does not start, unless “Ignore errors” is on. A relative path such as ./scripts/setup.sh runs the worktree's copy of that file.",
     "cleanup": "Cleanup",

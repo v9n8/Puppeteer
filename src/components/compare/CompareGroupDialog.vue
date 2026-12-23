@@ -22,12 +22,12 @@ import {
   type CompareMember, type CompareRow,
 } from '@/lib/compareGroup'
 import { useRunsStore } from '@/stores/runs'
-import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useCompareDialog } from './useCompareDialog'
 
 const { t } = useI18n()
 const runsStore = useRunsStore()
-const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const { openGroupId, closeCompare } = useCompareDialog()
 const { busyId, loadDiff, confirmAndMerge } = useWorkerMerge()
 
@@ -144,7 +144,7 @@ async function pick(row: CompareRow) {
   try {
     diff = await loadDiff(row.id)
   } catch (e) {
-    toast.error(errorText(e, t), 8000)
+    toastError(e, { duration: 8000 })
     return
   } finally {
     busyId.value = null

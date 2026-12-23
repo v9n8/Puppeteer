@@ -461,8 +461,11 @@ test('featureErrorMessage: a switch the database could not read is "busy", not "
 test('the Inbox API switch shows a busy database as busy, not as the module off', () => {
   const src = read('../../components/InboxApiSettings.vue')
   const toggle = src.slice(src.indexOf('async function toggleEnabled'), src.indexOf('async function copy'))
-  assert.match(toggle, /toast\.error\(errorText\(e, t\)\)/, 'other refusals, database_busy included, go through errorText')
+  assert.match(toggle, /toastError\(e\)/, 'refusals go through the feature error toast')
   assert.doesNotMatch(toggle, /toast\.error\(msg\)/, 'no raw error text')
+  // database_busy is not a refusal (featureErrorToast test), so it falls back to errorText → "busy".
+  const composable = read('../../composables/useFeatureErrorToast.ts')
+  assert.match(composable, /opts\.fallback \?\? errorText\(err, t\)/, 'other errors, database_busy included, go through errorText')
 })
 
 test('errorText keeps any other error as it came', () => {

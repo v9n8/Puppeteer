@@ -9,6 +9,7 @@ import { useConductorStore } from '@/stores/conductor'
 import { errorText } from '@/lib/featureGate'
 import { canStartGuide, startGuideRun } from '@/lib/prInboxGuide'
 import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 
 export function usePrInboxGuide() {
   const { t } = useI18n()
@@ -16,6 +17,7 @@ export function usePrInboxGuide() {
   const runsStore = useRunsStore()
   const conductorStore = useConductorStore()
   const { toast } = useToast()
+  const { toastError } = useFeatureErrorToast()
 
   async function startGuide(item: PrInboxItem) {
     const key = prKey(item)
@@ -32,7 +34,7 @@ export function usePrInboxGuide() {
       })
       toast.success(t('prInbox.guide.started', { repo: item.repo, number: item.number }))
     } catch (e) {
-      toast.error(t('prInbox.guide.failed', { error: errorText(e, t) }))
+      toastError(e, { fallback: t('prInbox.guide.failed', { error: errorText(e, t) }) })
     } finally {
       store.setGuiding(key, false)
     }

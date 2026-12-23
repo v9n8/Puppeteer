@@ -22,7 +22,8 @@
   },
   "gate": {
     "notGit": "So sánh giữa các model cần một Project git có ít nhất một commit: mỗi model làm việc trong worktree riêng.",
-    "featureOff": "Worktree đang tắt: so sánh cần mỗi lượt chạy có git worktree riêng (Cài đặt › Tính năng)."
+    "featureOff": "Worktree đang tắt: so sánh cần mỗi lượt chạy có git worktree riêng (Cài đặt › Tính năng).",
+    "worktreeOff": "Worktree đang tắt: so sánh cần mỗi lượt chạy có git worktree riêng."
   },
   "screen": {
     "title": "So sánh giữa các model",

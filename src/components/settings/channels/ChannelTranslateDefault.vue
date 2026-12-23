@@ -5,7 +5,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ToggleSwitch } from '@/components/ui'
-import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useSlackText } from '@/components/slack/useSlackText'
 import { errorCode, useSlackThreadsStore } from '@/stores/slackThreads'
 import type { ChannelType } from '@/lib/channelTypes'
@@ -16,7 +16,7 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
-const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const { errorText } = useSlackText()
 const store = useSlackThreadsStore()
 
@@ -37,7 +37,7 @@ async function load() {
     defaults.value = Object.fromEntries((await store.loadTranslateDefaults()).map((d) => [d.source, d.on]))
   } catch (e) {
     const { code, detail } = errorCode(e)
-    toast.error(errorText(code, detail))
+    toastError(e, { fallback: errorText(code, detail) })
   }
 }
 watch(() => sources.value.map((d) => d.source).join('|'), load, { immediate: true })
@@ -50,7 +50,7 @@ async function toggle(source: string) {
     defaults.value = { ...defaults.value, [source]: on }
   } catch (e) {
     const { code, detail } = errorCode(e)
-    toast.error(errorText(code, detail))
+    toastError(e, { fallback: errorText(code, detail) })
   } finally {
     saving.value = { ...saving.value, [source]: false }
   }

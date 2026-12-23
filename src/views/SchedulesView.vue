@@ -14,6 +14,7 @@ import { invoke } from '@/lib/tauri'
 import { errorText } from '@/lib/featureGate'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useProjectsStore } from '@/stores/projects'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { composerDefaults } from '@/lib/composerChips'
@@ -48,6 +49,7 @@ const projects = useProjectsStore()
 const appSettings = useAppSettingsStore()
 const { confirm } = useConfirm()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 
 const schedules = shallowRef<Schedule[]>([])
 const loading = ref(false)
@@ -169,7 +171,7 @@ async function runNow(s: Schedule) {
     if (variant === 'success') toast.success(message, 6000, action)
     else toast.error(message, 6000, action)
   } catch (e) {
-    toast.error(errorText(e, t))
+    toastError(e)
   } finally {
     const next = new Set(running.value)
     next.delete(s.id)

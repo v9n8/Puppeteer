@@ -28,5 +28,6 @@
   "mentionCheckInProgress": "Đang bắt đầu kiểm tra mention này bằng AI.",
   "mentionNotFound": "Mention này không còn trong danh sách. Hãy làm mới danh sách.",
   "mentionInvalidKey": "Đây không phải thread hay repo trong danh sách Mentions.",
-  "mirroredForkRequired": "Session này đồng bộ từ CLI nên app không ghi vào nó. Hãy fork để tiếp tục ở đây."
+  "mirroredForkRequired": "Session này đồng bộ từ CLI nên app không ghi vào nó. Hãy fork để tiếp tục ở đây.",
+  "featureDisabled": "{name} đang tắt."
 }

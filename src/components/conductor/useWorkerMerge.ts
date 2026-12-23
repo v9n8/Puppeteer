@@ -7,11 +7,11 @@
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { invoke } from '@/lib/tauri'
-import { errorText } from '@/lib/featureGate'
 import { CMD_PICK_COMPARE } from '@/lib/compareGroup'
 import { mergeConfirmMessage, mergeOutcomeMessage, type MergeOutcome, type WorkerDiff } from '@/lib/workerMerge'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 
 /** The command that merges: a worker's branch, or a compare member's pick. */
 export type MergeCommand = 'conductor_worker_merge' | typeof CMD_PICK_COMPARE
@@ -27,6 +27,7 @@ export function useWorkerMerge() {
   const { t } = useI18n()
   const { confirm } = useConfirm()
   const { toast } = useToast()
+  const { toastError } = useFeatureErrorToast()
   /** The worker whose diff is loading or whose branch is merging; null when idle. */
   const busyId = ref<string | null>(null)
 
@@ -62,7 +63,7 @@ export function useWorkerMerge() {
       else toast.error(msg.text, 10000)
       return outcome.status === 'merged'
     } catch (e) {
-      toast.error(errorText(e, t), 8000)
+      toastError(e, { duration: 8000 })
       return false
     } finally {
       busyId.value = null
@@ -76,7 +77,7 @@ export function useWorkerMerge() {
     try {
       diff = await loadDiff(workerId)
     } catch (e) {
-      toast.error(errorText(e, t), 8000)
+      toastError(e, { duration: 8000 })
       return
     } finally {
       busyId.value = null

@@ -109,7 +109,11 @@
     "failed": "Dev server: {error}",
     "log": "Xem log",
     "logEmpty": "(chưa có kết quả)",
-    "logTruncated": "Chỉ hiện phần cuối của log."
+    "logTruncated": "Chỉ hiện phần cuối của log.",
+    "off": {
+      "title": "Dev server của Project đang tắt",
+      "body": "Bật lên để khởi động và dừng các server mà Project khai báo trong .puppeteer/dev-servers.json."
+    }
   },
   "running": {
     "title": "Đang chạy",

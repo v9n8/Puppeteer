@@ -22,7 +22,8 @@
   },
   "gate": {
     "notGit": "Compare across models needs a git Project with at least one commit: each model works in its own worktree.",
-    "featureOff": "Worktrees are turned off: compare needs each run in its own git worktree (Settings › Features)."
+    "featureOff": "Worktrees are turned off: compare needs each run in its own git worktree (Settings › Features).",
+    "worktreeOff": "Worktrees are turned off: compare needs each run in its own git worktree."
   },
   "screen": {
     "title": "Compare across models",

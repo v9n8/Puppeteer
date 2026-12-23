@@ -13,6 +13,7 @@ import { errorText } from '@/lib/featureGate'
 import { canRereview } from '@/lib/prInboxFilters'
 import { rereviewRun } from '@/lib/prInboxRereview'
 import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 
 /**
  * `runStatus`: the linked run's effective status (live wins over the DB
@@ -29,6 +30,7 @@ export function usePrInboxRereview(
   const projectsStore = useProjectsStore()
   const appSettings = useAppSettingsStore()
   const { toast } = useToast()
+  const { toastError } = useFeatureErrorToast()
 
   // The mode the first review ran with (PrInboxView's startReview): a resume
   // without one falls back to a default that may be looser.
@@ -59,7 +61,7 @@ export function usePrInboxRereview(
       toast.success(t('prInbox.rereviewStarted', { repo: item.repo, number: item.number }))
     } catch (e) {
       // The flag stays: the user can retry or open the run.
-      toast.error(t('prInbox.rereviewFailed', { error: errorText(e, t) }))
+      toastError(e, { fallback: t('prInbox.rereviewFailed', { error: errorText(e, t) }) })
     } finally {
       store.setReviewing(key, false)
     }

@@ -11,12 +11,13 @@ import { Button, Card, InfoTip, ToggleSwitch } from '@/components/ui'
 import SettingsRow from '@/components/settings/SettingsRow.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
-import { errorText } from '@/lib/featureGate'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useInboxApiStore, type InboxApiInfo } from '@/stores/inboxApi'
 
 const { t } = useI18n()
 const { confirm } = useConfirm()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const store = useInboxApiStore()
 
 const info = ref<InboxApiInfo | null>(null)
@@ -58,10 +59,9 @@ async function toggleEnabled() {
     info.value = await store.setInboxApiEnabled(!info.value.enabled)
   } catch (e) {
     // Turning it on is refused as `feature_disabled` while the Integrations
-    // module is off, and as `database_busy` when its switch could not be read.
-    const msg = String(e)
-    if (msg.includes('feature_disabled')) toast.error(t('settings.inboxApi.moduleOff'))
-    else toast.error(errorText(e, t))
+    // module is off (the toast offers its switch), and as `database_busy` when
+    // its switch could not be read.
+    toastError(e)
   } finally {
     toggling.value = false
   }

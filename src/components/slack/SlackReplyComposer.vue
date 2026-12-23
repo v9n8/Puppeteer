@@ -26,6 +26,7 @@ import { modKey } from '@/lib/platformLabels'
 import { Languages, SendHorizontal } from 'lucide-vue-next'
 import { Button, Spinner, Textarea, ToggleSwitch } from '@/components/ui'
 import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { errorCode, useSlackThreadsStore } from '@/stores/slackThreads'
 import { useSlackText } from './useSlackText'
 
@@ -38,6 +39,7 @@ const AUTO_TRANSLATE_KEY = 'puppeteer.slackReply.autoTranslate'
 const { t } = useI18n()
 const mod = modKey()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const { errorText } = useSlackText()
 const store = useSlackThreadsStore()
 
@@ -157,7 +159,7 @@ async function send() {
     if (id === props.threadId) load(id)
   } catch (e) {
     const { code, detail } = errorCode(e)
-    toast.error(t('slackThread.reply.sendFailed', { error: errorText(code, detail) }))
+    toastError(e, { fallback: t('slackThread.reply.sendFailed', { error: errorText(code, detail) }) })
   } finally {
     sending.value = false
   }

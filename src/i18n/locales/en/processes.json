@@ -109,7 +109,11 @@
     "failed": "Dev server: {error}",
     "log": "Show log",
     "logEmpty": "(no output yet)",
-    "logTruncated": "Only the end of the log is shown."
+    "logTruncated": "Only the end of the log is shown.",
+    "off": {
+      "title": "Project dev servers are turned off",
+      "body": "Turn them on to start and stop the servers a project declares in .puppeteer/dev-servers.json."
+    }
   },
   "running": {
     "title": "Running",

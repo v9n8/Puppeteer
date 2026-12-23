@@ -6,6 +6,7 @@ import { onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { FolderGit2, Plus } from 'lucide-vue-next'
 import { Banner, Button, Card, InfoTip } from '@/components/ui'
+import FeatureOffHint from '@/components/FeatureOffHint.vue'
 import WorktreeScriptRow from '@/components/projects/WorktreeScriptRow.vue'
 import { useToast } from '@/composables/useToast'
 import { invoke } from '@/lib/tauri'
@@ -110,6 +111,9 @@ async function save(phase: ScriptPhase) {
 
     <Banner v-if="features.loaded && !features.isOn(WORKTREE_FEATURE)" tone="info">
       {{ t('projectDetail.worktreeScripts.featureOff') }}
+      <template #actions>
+        <FeatureOffHint :features="[WORKTREE_FEATURE]" />
+      </template>
     </Banner>
 
     <div v-if="!view && !loadError" class="h-28 animate-pulse rounded-lg border border-border bg-card" />

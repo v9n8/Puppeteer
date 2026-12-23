@@ -254,7 +254,7 @@
   },
   "worktreeScripts": {
     "intro": "Các lệnh chuẩn bị worktree riêng của worker Conductor trước khi worker chạy, và dọn worktree trước khi xoá. Lệnh được lưu trong Puppeteer, không bao giờ đọc từ repository.",
-    "featureOff": "Script worktree chỉ chạy khi mỗi worker của Conductor có git worktree riêng (Cài đặt › Tính năng). Bạn vẫn có thể thiết lập trước.",
+    "featureOff": "Script worktree chỉ chạy khi mỗi worker của Conductor có git worktree riêng. Bạn vẫn có thể thiết lập trước.",
     "setup": "Chuẩn bị",
     "setupHint": "Chạy lần lượt trong worktree mới, sau khi tạo hoặc khôi phục và trước khi worker chạy. Một lệnh lỗi sẽ dừng phần chuẩn bị và worker không chạy, trừ khi bật “Bỏ qua lỗi”. Đường dẫn tương đối như ./scripts/setup.sh chạy bản file đó trong worktree.",
     "cleanup": "Dọn dẹp",

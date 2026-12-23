@@ -7,16 +7,19 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Plus, X } from 'lucide-vue-next'
 import { AppSelect, Banner, Button, Modal, Spinner, Textarea } from '@/components/ui'
+import FeatureOffHint from '@/components/FeatureOffHint.vue'
 import { invoke } from '@/lib/tauri'
 import { errorText } from '@/lib/featureGate'
 import { effortLevelsFor } from '@/lib/engineOptions'
 import { parsePick, pickValue } from '@/lib/sessionSelection'
+import { WORKTREE_FEATURE } from '@/lib/worktreeScripts'
 import {
   CMD_PREPARE_COMPARE, CMD_START_COMPARE, MAX_MEMBERS, compareGate, costWarning, engineName, memberSpecs,
   validateCompareForm, type CompareMemberDraft, type ComparePrep,
 } from '@/lib/compareGroup'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
 import { useRunsStore } from '@/stores/runs'
+import { useFeaturesStore } from '@/stores/features'
 import { useCompareDialog } from './useCompareDialog'
 
 const props = defineProps<{ open: boolean; projectId: string }>()
@@ -25,6 +28,7 @@ const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n()
 const catalog = useModelCatalogStore()
 const runsStore = useRunsStore()
+const features = useFeaturesStore()
 const { openCompare } = useCompareDialog()
 
 const ENGINES = ['claude', 'codex'] as const
@@ -51,6 +55,9 @@ watch(() => [props.open, props.projectId] as const, async ([open, projectId]) =>
   void catalog.ensureLoaded()
   try {
     prep.value = await invoke<ComparePrep>(CMD_PREPARE_COMPARE, { projectId })
+    // The backend saw the switch off; this window's store may not have yet, and
+    // the banner's button only shows once the store agrees.
+    if (prep.value.unavailable === 'feature_off') void features.refresh()
   } catch (e) {
     error.value = errorText(e, t)
   }
@@ -134,7 +141,12 @@ async function start() {
   <Modal :open="open" size="lg" :title="t('compare.start.title')" :dismiss-on-overlay="false" @close="emit('close')">
     <div class="flex flex-col gap-3 px-4 py-3 text-[13px]">
       <Banner v-if="gate.disabledReasonKey" tone="info">{{ t(gate.disabledReasonKey) }}</Banner>
-      <Banner v-else-if="prep?.unavailable === 'feature_off'" tone="info">{{ t('compare.gate.featureOff') }}</Banner>
+      <Banner v-else-if="prep?.unavailable === 'feature_off'" tone="info">
+        {{ t('compare.gate.worktreeOff') }}
+        <template #actions>
+          <FeatureOffHint :features="[WORKTREE_FEATURE]" @navigate="emit('close')" />
+        </template>
+      </Banner>
       <p class="text-muted-foreground">{{ t('compare.start.intro') }}</p>
       <ul class="flex flex-col gap-2">
         <li v-for="(m, i) in members" :key="i" class="flex items-center gap-2">

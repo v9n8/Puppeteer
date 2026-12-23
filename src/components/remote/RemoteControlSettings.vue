@@ -9,6 +9,7 @@ import { useI18n } from 'vue-i18n'
 import { Button, Card, Badge, InfoTip, ToggleSwitch, Spinner } from '@/components/ui'
 import SettingsRow from '@/components/settings/SettingsRow.vue'
 import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useConfirm } from '@/composables/useConfirm'
 import { useRemoteControlStore } from '@/stores/remoteControl'
 import { errorText } from '@/lib/featureGate'
@@ -19,6 +20,7 @@ import { Radio, Wifi, WifiOff, ShieldCheck, RefreshCw, Trash2 } from 'lucide-vue
 const store = useRemoteControlStore()
 const { t } = useI18n()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const { confirm } = useConfirm()
 const clearingAudit = ref(false)
 
@@ -84,7 +86,7 @@ async function toggleEnabled() {
       toast.success(t('remote.settings.toast.enabled'))
     }
   } catch (e) {
-    toast.error(errorText(e, t))
+    toastError(e)
   } finally {
     togglingEnabled.value = false
   }
