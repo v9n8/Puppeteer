@@ -1,7 +1,8 @@
 // One failure of a turn, shown once. Claude's SDK re-throws a failed result
-// after it (the sidecar's `_puppeteer_error` carries `err.stack`), and Codex
-// sends `_puppeteer_error` before its failed result: either way the app
-// writes the same reason as a stderr `error` line next to the red result.
+// after it (the sidecar's `_puppeteer_error`; older logs also carry the
+// stack), and Codex sends `_puppeteer_error` before its failed result: either
+// way the app writes the same reason as a stderr `error` line next to the red
+// result.
 // Only lines whose content repeats a failed result of the same turn go; any
 // other error stays. Kept free of Vue / DOM / `@/` imports so it can be
 // unit-tested with `node --test`.
@@ -25,19 +26,29 @@ function turnStart(entries: readonly StreamEntry[], end: number): number {
 }
 
 /**
- * Key of the failed result at `at`, '' when it did not fail. A result whose
+ * Reason of the failed result at `at`, '' when it did not fail. A result whose
  * text equals the turn's last assistant text is stored blank (lib/streamResult):
  * that text is then its reason (Claude's synthetic "API Error: …" message).
  */
-function failedResultKey(entries: readonly StreamEntry[], start: number, at: number): string {
+function failedResultReason(entries: readonly StreamEntry[], start: number, at: number): string {
   const result = entries[at]
   if (result.kind !== 'result' || !result.is_error) return ''
-  if (result.text) return errorKey(result.text)
+  if (result.text) return result.text
   for (let i = at - 1; i >= start; i--) {
     const e = entries[i]
-    if (e.kind === 'text') return errorKey(e.text)
+    if (e.kind === 'text') return e.text
   }
   return ''
+}
+
+/**
+ * True when an error with key `key` repeats `reason`, whole or its first line:
+ * the app writes a multi-line reason raw after `[stderr]`, so a saved log
+ * keeps only its first line as the error entry.
+ */
+function repeats(key: string, reason: string): boolean {
+  if (!key || !reason) return false
+  return key === errorKey(reason) || key === errorKey(reason.split('\n', 1)[0])
 }
 
 /** True when `text` repeats a failed result of the turn the entries end in. */
@@ -46,7 +57,7 @@ export function echoesTurnResult(entries: readonly StreamEntry[], text: string):
   if (!key) return false
   const start = turnStart(entries, entries.length - 1)
   for (let i = entries.length - 1; i >= start; i--) {
-    if (failedResultKey(entries, start, i) === key) return true
+    if (repeats(key, failedResultReason(entries, start, i))) return true
   }
   return false
 }
@@ -59,11 +70,11 @@ export function dropEchoedErrors(state: Pick<StreamState, 'entries' | 'toolIndex
   const { entries } = state
   const at = entries.length - 1
   const start = turnStart(entries, at)
-  const key = at >= 0 ? failedResultKey(entries, start, at) : ''
-  if (!key) return
+  const reason = at >= 0 ? failedResultReason(entries, start, at) : ''
+  if (!reason) return
   for (let i = at - 1; i >= start; i--) {
     const e = entries[i]
-    if (e.kind !== 'error' || errorKey(e.text) !== key) continue
+    if (e.kind !== 'error' || !repeats(errorKey(e.text), reason)) continue
     entries.splice(i, 1)
     for (const [id, idx] of state.toolIndex) if (idx > i) state.toolIndex.set(id, idx - 1)
   }

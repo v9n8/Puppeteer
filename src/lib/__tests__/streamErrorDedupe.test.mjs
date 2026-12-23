@@ -116,6 +116,26 @@ test('a multi-line failed result matches its SDK line on every line, not just th
   assert.deepEqual(kinds(other.entries), ['user', 'result', 'error'])
 })
 
+// A saved log holds a multi-line reason as `[stderr] <first line>` plus bare
+// lines the parser skips, so its error entry has the first line only.
+test('a saved log keeps no repeat of a multi-line reason split over log lines, in either order', () => {
+  const reason = 'stream error: unexpected status 500\nInternal server error'
+  const codex = parseStreamLogWindow([userLine('go'), ...`[stderr] ${reason}`.split('\n'), line(codexFailed([reason]))])
+  assert.deepEqual(kinds(codex.entries), ['user', 'result'])
+  const claude = parseStreamLogWindow([
+    userLine('go'),
+    line({ type: 'result', subtype: 'success', is_error: true, result: reason }),
+    ...`[stderr] ${SDK}${reason}${FRAMES}`.split('\n'),
+  ])
+  assert.deepEqual(kinds(claude.entries), ['user', 'result'])
+})
+
+test('a first line that differs from the failed result\'s first line is kept', () => {
+  const reason = 'stream error: unexpected status 500\nInternal server error'
+  const { entries } = parseStreamLogWindow([userLine('go'), '[stderr] Internal server error', line(codexFailed([reason]))])
+  assert.deepEqual(kinds(entries), ['user', 'error', 'result'])
+})
+
 test('an empty error never matches an empty failed result', () => {
   const { entries } = parseStreamLogWindow([userLine('go'), line(codexFailed([])), '[stderr]  '])
   assert.deepEqual(kinds(entries), ['user', 'result', 'error'])
