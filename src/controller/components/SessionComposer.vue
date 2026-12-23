@@ -25,6 +25,7 @@ import { remotePermissionChoices } from '@/lib/remotePermissionModes'
 import { isImeKey } from '@/lib/imeKey'
 import { keepIndexInList } from '@/lib/listCursor'
 import { matchSlashCommands, pickSlashCommand, slashQueryAt } from '@/lib/slashPalette'
+import { visibleSlashCommands } from '@/lib/cliSlashHidden'
 import { pasteFileName, type PasteAsFileSetting } from '@/lib/pasteAsFile'
 import { pasteChoice, pasteErrorKey, type PasteSaveResult } from '../pasteFile'
 import { accountPicker } from '../accounts'
@@ -378,7 +379,9 @@ defineExpose({ useSuggestion })
 const slashOpen = ref(false)
 const slashQuery = ref('')
 const slashIndex = ref(0)
-const slashItems = computed(() => matchSlashCommands(props.slashCommands.map((c) => c.name), slashQuery.value))
+// Same rule as the desktop palette; the controller has no disk scan, so no name is exempt.
+const slashNames = computed(() => visibleSlashCommands(props.slashCommands.map((c) => c.name), props.engine, new Set()))
+const slashItems = computed(() => matchSlashCommands(slashNames.value, slashQuery.value))
 
 // The element's value and caret, not `text`: an IME defers the v-model update.
 function textAndCaret(): { value: string; caret: number } {
@@ -390,7 +393,7 @@ function textAndCaret(): { value: string; caret: number } {
 function detectSlash(): void {
   const { value, caret } = textAndCaret()
   const q = slashQueryAt(value, caret)
-  if (q === null || !props.slashCommands.length) {
+  if (q === null || !slashNames.value.length) {
     slashOpen.value = false
     return
   }

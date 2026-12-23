@@ -9,6 +9,7 @@ import { invoke } from '@/lib/tauri'
 import { CMD_LIBRARY_SCAN, type DiskItem } from '@/lib/libraryDisk'
 import { matchSlashCommands, pickSlashCommand, slashQueryAt } from '@/lib/slashPalette'
 import { mergeDiskSlashNames, slashRows as toSlashRows, slashScopeIndex } from '@/lib/slashScopes'
+import { visibleSlashCommands } from '@/lib/cliSlashHidden'
 import { CMD_REFRESH_CODEX_SLASH, draftCodexSlashMeta, metaSlashRows } from '@/lib/codexSlash'
 import type { RunSessionCore } from './useRunSessionCore'
 
@@ -68,11 +69,17 @@ export function useComposerSlash(core: RunSessionCore, deps: ComposerSlashDeps) 
   })
   // Brand-new session (no init event yet): the last commands this engine advertised
   // in any prior session, topped up with the skills and commands now on disk.
-  const slashCommands = computed(() => cliSlashCommands.value ?? mergeDiskSlashNames(
-    live.cachedSlashCommands(effectiveEngine.value),
-    scanCache.get(GLOBAL_KEY) ?? [],
-    project.value ? scanCache.get(project.value.id) ?? [] : [],
+  // Claude's terminal-only built-ins drop out here, before detectSlash and the matcher read the
+  // list; the user's own skill of the same name stays (lib/cliSlashHidden).
+  const slashCommands = computed(() => visibleSlashCommands(
+    cliSlashCommands.value ?? mergeDiskSlashNames(
+      live.cachedSlashCommands(effectiveEngine.value),
+      scanCache.get(GLOBAL_KEY) ?? [],
+      project.value ? scanCache.get(project.value.id) ?? [] : [],
+      effectiveEngine.value,
+    ),
     effectiveEngine.value,
+    slashScope.value,
   ))
   // Codex: the sources of the list (skills, plugins, prompts), from the same place as slashCommands.
   const slashMeta = computed(() => {
