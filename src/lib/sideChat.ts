@@ -5,9 +5,10 @@
 // with `node --test`.
 import { effectiveEffort } from './composerChips'
 import type { EffortLevel } from './engineOptions'
+import { conversationDigest, type DigestLabels } from './conversationDigest'
 import { isHooksOffLog } from './hooksOffNotice'
 import { CONTINUED_ELSEWHERE } from './mirroredSession'
-import { entryOrTextQuote, type DraftQuote } from './quote'
+import { QUOTE_EXCERPT_MAX_CHARS, entryOrTextQuote, type DraftQuote } from './quote'
 import { resumeStyleFor } from './slashCommand'
 import { isContextLostMark, parseStreamLogWindow, type StreamEntry } from './streamEvents'
 
@@ -408,6 +409,22 @@ export function sideChatQuote(
 ): DraftQuote {
   const ref = anchor?.entryId ? { entryId: anchor.entryId, block: anchor.block ?? 0, start: anchor.start, end: anchor.end } : null
   return { ...entryOrTextQuote(id, excerpt, sideRunId, ref, note), origin: 'side_chat' }
+}
+
+/**
+ * "Add to session" (SE-09): a tab's finished turns as one Bring back card text,
+ * ≤ `limit` with `cutNote` at the end when cut; null when no turn finished.
+ */
+export function sideChatDigestText(
+  entries: readonly StreamEntry[],
+  labels: DigestLabels,
+  cutNote: string,
+  limit = QUOTE_EXCERPT_MAX_CHARS,
+): string | null {
+  const note = `\n\n${cutNote}`
+  const d = conversationDigest(entries, limit - note.length, labels)
+  if (!d.turns) return null
+  return d.truncated ? d.text + note : d.text
 }
 
 /** The panel's entries: the side chat's own log records, either engine. */

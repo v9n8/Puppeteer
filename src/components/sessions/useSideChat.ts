@@ -9,11 +9,13 @@
 // panel (a tab that never ran a turn is archived then); a tab's trash archives it.
 import { computed, inject, onBeforeUnmount, provide, shallowRef, watch, type InjectionKey } from 'vue'
 import { registerMenuAction } from '@/lib/appMenu'
+import { conversationTurns } from '@/lib/conversationDigest'
 import { effortLevelsFor } from '@/lib/engineOptions'
 import { appendDraftQuote } from '@/lib/quoteAppend'
 import {
   SIDE_CHAT_ACTION, addSideChatTab, canSideChat, newSideChatTab, removeSideChatTab, selectSideChatTab, sideChatActiveTab,
-  sideChatAskBlock, sideChatAskStep, sideChatCanAddTab, sideChatCanKeep, sideChatCanRelist, sideChatCanSend, sideChatContextLost, sideChatEntries,
+  sideChatAskBlock, sideChatAskStep, sideChatCanAddTab, sideChatCanKeep, sideChatCanRelist, sideChatCanSend, sideChatContextLost,
+  sideChatDigestText, sideChatEntries,
   sideChatErrorKey, sideChatOpenFailure, sideChatOpenStep, sideChatQuote, sideChatRestore, sideChatResumeArgs, sideChatSeed,
   sideChatStep, sideChatMissingTabs, sideChatTabBack, sideChatTabsOnHide, sideChatVisibleEntries,
   type SideChat, type SideChatPicks, type SideChatTab,
@@ -66,6 +68,8 @@ export function provideSideChat(session: RunSession) {
   // What the panel shows: without the app's internal rows; the main log keeps them.
   const entries = computed(() => sideChatVisibleEntries(allEntries.value))
   const contextLost = computed(() => (side.value ? sideChatContextLost(side.value.conversation, allEntries.value) : false))
+  // A turn scan, not the card text: `entries` changes on every streamed delta.
+  const canAddToSession = computed(() => !!side.value && conversationTurns(entries.value).length > 0)
 
   async function loadHistory(s: SideChat) {
     const records: string[] = []
@@ -475,6 +479,19 @@ export function provideSideChat(session: RunSession) {
     appendDraftQuote(id, sideChatQuote(crypto.randomUUID(), text, s.id, anchor, note))
   }
 
+  /** "Add to session": the tab's finished turns as one quote card in the main composer, not sent. */
+  function addToSession(): boolean {
+    const id = currentRunId.value
+    const s = side.value
+    if (!id || !s) return false
+    const labels = { question: t('run.digest.question'), answer: t('run.digest.answer') }
+    const text = sideChatDigestText(entries.value, labels, t('run.sideChat.addToSessionCut'))
+    if (!text) return false
+    appendDraftQuote(id, sideChatQuote(crypto.randomUUID(), text, s.id, null), true)
+    toast.success(t('run.sideChat.addedToSession'))
+    return true
+  }
+
   // The panel shows the active tab's log: another tab, another session, a fork
   // that returned, or a tab gone all read it afresh. Coming back to a tab that
   // ran meanwhile shows what it streamed.
@@ -523,8 +540,8 @@ export function provideSideChat(session: RunSession) {
   onBeforeUnmount(() => session.bindSideChatAsk(null))
 
   const api = {
-    state, tabs, tab, side, shown, available, canAddTab, mainRunning, sideRunning, entries, contextLost, tabRunning, toggle,
-    show, newTab, addTab, selectTab, send, ask, stop, hide, trash, keep, bringBack,
+    state, tabs, tab, side, shown, available, canAddTab, canAddToSession, mainRunning, sideRunning, entries, contextLost, tabRunning,
+    toggle, show, newTab, addTab, selectTab, send, ask, stop, hide, trash, keep, bringBack, addToSession,
   }
   provide(SIDE_CHAT, api)
   return api

@@ -489,3 +489,81 @@ test('coming back to a session with a hidden side chat: its history loads, a hel
   assert.equal(sideChatRestore({ visible: false, side, phase: 'open', held: 'why?' }, 'codex', false), 'send-held')
   assert.equal(sideChatRestore({ visible: false, side, phase: 'open', held: 'why?' }, 'codex', true), 'history')
 })
+
+test('Add to session: the tab\'s finished turns as one card text, both engines; none finished → null', async () => {
+  const { sideChatDigestText } = await import('../sideChat.ts')
+  const labels = { question: 'Hỏi', answer: 'Đáp' }
+  const rec = (r) => JSON.stringify(r)
+  const ask = (text) => rec({ type: 'user', message: { role: 'user', content: text } })
+  const claude = [
+    rec({ type: 'system', subtype: 'init', session_id: 's', model: 'm', cwd: '/w', tools: ['Read'] }),
+    ask('What does f do?'),
+    rec({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'thinking', thinking: 'Let me read.' }] }, parent_tool_use_id: null }),
+    rec({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: 't1', name: 'Read', input: { file_path: 'f.ts' } }] }, parent_tool_use_id: null }),
+    rec({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: 'code', is_error: false }] } }),
+    rec({ type: 'assistant', message: { id: 'msg_1', role: 'assistant', content: [{ type: 'text', text: 'It maps.' }] }, parent_tool_use_id: null }),
+    rec({ type: 'result', subtype: 'success', is_error: false, result: 'It maps.' }),
+    ask('And g?'),
+    rec({ type: 'assistant', message: { id: 'msg_2', role: 'assistant', content: [{ type: 'text', text: 'It filters.' }] }, parent_tool_use_id: null }),
+    rec({ type: 'result', subtype: 'success', is_error: false, result: 'It filters.' }),
+    ask('And h?'),
+    rec({ type: 'assistant', message: { id: 'msg_3', role: 'assistant', content: [{ type: 'text', text: 'Reading' }] }, parent_tool_use_id: null }),
+  ]
+  const panel = (records) => sideChatVisibleEntries(sideChatEntries(records))
+  assert.equal(
+    sideChatDigestText(panel(claude), labels, '… cut'),
+    '**Hỏi:** What does f do?\n\n**Đáp:** It maps.\n\n**Hỏi:** And g?\n\n**Đáp:** It filters.',
+  )
+  const codex = [
+    ask('Why?'),
+    rec({ type: 'assistant', message: { id: 'c-0', role: 'assistant', content: [{ type: 'text', text: 'Checking.' }], phase: 'commentary' } }),
+    rec({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'c1', name: 'Bash', input: { command: 'ls' } }] } }),
+    rec({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'c1', content: 'a', is_error: false }] } }),
+    rec({ type: 'assistant', message: { id: 'c-1', role: 'assistant', content: [{ type: 'text', text: 'Speed.' }], phase: 'final_answer' } }),
+    rec({ type: 'result' }),
+  ]
+  assert.equal(sideChatDigestText(panel(codex), labels, '… cut'), '**Hỏi:** Why?\n\n**Đáp:** Speed.')
+  // Only a running turn, or nothing yet: nothing to add.
+  assert.equal(sideChatDigestText(panel(claude.slice(0, 3)), labels, '… cut'), null)
+  assert.equal(sideChatDigestText([], labels, '… cut'), null)
+})
+
+test('Add to session: a card over the limit keeps the beginning and ends with the cut note', async () => {
+  const { sideChatDigestText } = await import('../sideChat.ts')
+  const { QUOTE_EXCERPT_MAX_CHARS } = await import('../quote.ts')
+  assert.equal(QUOTE_EXCERPT_MAX_CHARS, 20000)
+  const rec = (r) => JSON.stringify(r)
+  const records = []
+  for (let i = 0; i < 5; i++) {
+    records.push(rec({ type: 'user', message: { role: 'user', content: `Q${i}` } }))
+    records.push(rec({ type: 'assistant', message: { id: `m${i}`, role: 'assistant', content: [{ type: 'text', text: 'x'.repeat(40) }] }, parent_tool_use_id: null }))
+    records.push(rec({ type: 'result', subtype: 'success', is_error: false, result: '' }))
+  }
+  const note = '… (shortened, see the side chat)'
+  const text = sideChatDigestText(sideChatEntries(records), { question: 'Question', answer: 'Answer' }, note, 120)
+  assert.ok(text.length <= 120, `${text.length} ≤ 120`)
+  assert.ok(text.startsWith('**Question:** Q0'))
+  assert.ok(text.endsWith(`\n\n${note}`))
+  // Fits → no note.
+  const whole = sideChatDigestText(sideChatEntries(records.slice(0, 3)), { question: 'Question', answer: 'Answer' }, note, 120)
+  assert.ok(!whole.includes(note))
+})
+
+test('wiring: "Add to session" puts one side chat card in the main composer, focuses it, toasts; off with no finished turn', async () => {
+  const { readFileSync } = await import('node:fs')
+  const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
+  const chat = read('../../components/sessions/useSideChat.ts')
+  assert.match(chat, /const canAddToSession = computed\(\(\) => !!side\.value && conversationTurns\(entries\.value\)\.length > 0\)/)
+  const add = bodyOf(chat, 'function addToSession(')
+  assert.match(add, /appendDraftQuote\(id, sideChatQuote\(crypto\.randomUUID\(\), text, s\.id, null\), true\)/)
+  assert.match(add, /toast\.success\(t\('run\.sideChat\.addedToSession'\)\)/)
+  assert.match(add, /t\('run\.digest\.question'\)[\s\S]*t\('run\.digest\.answer'\)[\s\S]*t\('run\.sideChat\.addToSessionCut'\)/)
+  const tabs = read('../../components/sessions/SideChatTabs.vue')
+  assert.match(tabs, /:disabled="!canAddToSession"[\s\S]*?:title="t\('run\.sideChat\.addToSessionHint'\)"[\s\S]*?@click="addToSession"/)
+  // Right after the active tab's title, before keep and trash.
+  assert.ok(tabs.indexOf('addToSession"') < tabs.indexOf('@click="keep"'))
+  const append = read('../quoteAppend.ts')
+  assert.match(append, /export function appendDraftQuote\(runId: string, q: DraftQuote, focus = false\)/)
+  assert.match(append, /composer\.add\(q\)\s*\n\s*if \(focus\) composer\.focus\?\.\(\)/)
+  assert.match(read('../../components/sessions/useRunComposer.ts'), /registerQuoteComposer\(\{ [^}]*add: takeDraftQuote, focus: focusComposer \}\)/)
+})

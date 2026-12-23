@@ -34,6 +34,8 @@ export interface QuoteComposer {
   append: (text: string, source: QuoteSource, note?: string, focus?: boolean) => void
   /** A quote built elsewhere in this window (a side chat's "Bring back", TU-09). */
   add?: (q: DraftQuote) => void
+  /** Focus its textarea (a side chat tab added to the composer, SE-09). */
+  focus?: () => void
 }
 
 const composers = new Set<QuoteComposer>()
@@ -62,11 +64,13 @@ export function appendQuoteToDraft(runId: string, text: string, source: QuoteSou
 /**
  * Add `q` to `runId`'s composer when this window shows it, else to its stored
  * draft. Same window only: the side chat panel sits beside its main composer.
+ * `focus` puts the caret in that composer (a stored draft has none to focus).
  */
-export function appendDraftQuote(runId: string, q: DraftQuote) {
+export function appendDraftQuote(runId: string, q: DraftQuote, focus = false) {
   const composer = [...composers].find((c) => c.runId() === runId && c.add)
   if (composer?.add) {
     composer.add(q)
+    if (focus) composer.focus?.()
     return
   }
   if (!q.excerpt.trim()) return

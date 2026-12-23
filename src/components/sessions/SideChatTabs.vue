@@ -12,7 +12,7 @@ import { useSideChat } from './useSideChat'
 
 const { t } = useI18n()
 const { confirm } = useConfirm()
-const { state, tabs, tab, side, canAddTab, tabRunning, addTab, selectTab, hide, trash, keep } = useSideChat()
+const { state, tabs, tab, side, canAddTab, canAddToSession, tabRunning, addTab, selectTab, hide, trash, keep, addToSession } = useSideChat()
 
 const tabEls = new Map<string, HTMLElement>()
 
@@ -107,7 +107,16 @@ watch(() => state.value?.activeKey, (key) => {
 
   <div v-if="tab" class="flex h-8 shrink-0 items-center gap-1 border-b border-border px-3">
     <span class="min-w-0 flex-1 truncate text-xs font-semibold" :title="titleOf(tab)">{{ titleOf(tab) }}</span>
-    <!-- SE-09: "Add to session" goes here, right after the title. -->
+    <Button
+      variant="ghost"
+      size="xs"
+      class="shrink-0"
+      :disabled="!canAddToSession"
+      :title="t('run.sideChat.addToSessionHint')"
+      @click="addToSession"
+    >
+      {{ t('run.sideChat.addToSession') }}
+    </Button>
     <Button
       v-if="side"
       variant="ghost"

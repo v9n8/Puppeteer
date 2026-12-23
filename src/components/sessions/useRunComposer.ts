@@ -535,7 +535,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   function setDraftQuoteNote(id: string, note: string) {
     draftQuotes.value = draftQuotes.value.map((q) => (q.id === id ? { ...q, note } : q))
   }
-  onBeforeUnmount(registerQuoteComposer({ runId: () => currentRunId.value, append: takeQuote, add: takeDraftQuote }))
+  onBeforeUnmount(registerQuoteComposer({ runId: () => currentRunId.value, append: takeQuote, add: takeDraftQuote, focus: focusComposer }))
 
   const chatEligible = computed(() => {
     if (!currentRunId.value) return false
