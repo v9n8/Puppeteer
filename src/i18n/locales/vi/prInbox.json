@@ -116,22 +116,11 @@
     "edit": "Sửa prompt",
     "hint": "Để trống thì dùng prompt mặc định."
   },
-  "guide": {
-    "action": "Hướng dẫn đọc",
-    "open": "Mở hướng dẫn",
-    "started": "Đang viết hướng dẫn đọc cho {repo}#{number}",
-    "failed": "Không bắt đầu được hướng dẫn đọc: {error}"
-  },
   "autoDone": {
     "label": "Tự gắn Done khi PR đã merge",
     "hint": "Sau mỗi lần kiểm tra nền, session có PR đã merge (và review có PR đã merge hoặc đóng) chuyển sang Done, trừ khi bạn đổi flag sau khi PR được mở. Chỉ GitHub; GitLab chưa hỗ trợ.",
     "applied": "Đã gắn Done cho {n} session (PR đã merge)",
     "undoFailed": "Không khôi phục được flag của {n} session."
-  },
-  "guidePrompt": {
-    "title": "Prompt hướng dẫn đọc",
-    "edit": "Sửa prompt",
-    "hint": "Để trống để dùng prompt mặc định. Hướng dẫn chạy ở chế độ plan và không bao giờ sửa file."
   },
   "size": "+{add} −{del} · {count} file",
   "ci": {

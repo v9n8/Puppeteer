@@ -1,6 +1,6 @@
 //! Auto-set Done (TU-12): after each poller round, when [`AUTO_DONE_KEY`] is
-//! "true", runs whose GitHub PR ended get the Done flag — a review (or reading
-//! guide) when its PR is merged or closed, a session when its PR is merged.
+//! "true", runs whose GitHub PR ended get the Done flag — a review when its PR
+//! is merged or closed, a session when its PR is merged.
 //! The user's own flag choice is never overridden (`decide`), and the round
 //! tells every window what it changed ([`AUTO_DONE_EVENT`]) so one can offer Undo.
 //!

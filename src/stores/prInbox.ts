@@ -30,8 +30,6 @@ export interface PrInboxItem {
   project_name: string | null
   existing_run_id: string | null
   existing_run_status: string | null
-  /** Newest reading-guide run of the PR (lib/prInboxGuide); never the review above. */
-  guide_run_id: string | null
   /** All of the user's accounts asked to review this PR (first = `account_id`,
    * the account the Review action runs as). */
   reviewer_accounts: PrInboxReviewerAccount[]
@@ -204,8 +202,6 @@ export const usePrInboxStore = defineStore('prInbox', () => {
   const lastAttemptAt = ref(0)
   // Keys of PRs currently being turned into a review run (button disabled state).
   const reviewingKeys = ref<Set<string>>(new Set())
-  // Keys of PRs whose reading guide is being started (apart from the review button).
-  const guidingKeys = ref<Set<string>>(new Set())
   const groupBy = ref<PrGroupBy>(loadGroupBy())
   const hideBots = ref(loadHideBots())
   const showReviewedElsewhere = ref(loadShowReviewedElsewhere())
@@ -289,24 +285,6 @@ export const usePrInboxStore = defineStore('prInbox', () => {
       item.existing_run_id = runId
       item.existing_run_status = status
     }
-  }
-
-  function setGuiding(key: string, on: boolean) {
-    const next = new Set(guidingKeys.value)
-    if (on) next.add(key)
-    else next.delete(key)
-    guidingKeys.value = next
-  }
-
-  /** Attach a just-created guide run to its PR so "Open guide" shows at once. */
-  function linkGuide(key: string, runId: string) {
-    const item = items.value.find(i => prKey(i) === key)
-    if (item) item.guide_run_id = runId
-  }
-
-  /** The prompt the next reading guide starts with (the user's own, or the default). */
-  function loadGuidePrompt(): Promise<string> {
-    return invoke<string>('get_pr_inbox_guide_prompt')
   }
 
   /** The prompt the next re-review sends (the user's own, or the default). */
@@ -397,9 +375,9 @@ export const usePrInboxStore = defineStore('prInbox', () => {
   }
 
   return {
-    items, loading, error, warnings, lastRefreshedAt, lastAttemptAt, reviewingKeys, guidingKeys,
+    items, loading, error, warnings, lastRefreshedAt, lastAttemptAt, reviewingKeys,
     groupBy, hideBots, showReviewedElsewhere, tab, collapsedGroups, filters, density, botLogins,
-    refresh, startSync, setReviewing, linkRun, setGuiding, linkGuide, loadGuidePrompt, loadRereviewPrompt, restoreReviewedHead, markRereviewStarted, setGroupBy, setHideBots,
+    refresh, startSync, setReviewing, linkRun, loadRereviewPrompt, restoreReviewedHead, markRereviewStarted, setGroupBy, setHideBots,
     setShowReviewedElsewhere, setTab, setGroupCollapsed,
     setFilters, clearFilters, setDensity, setBotLogins, addBotLogin, removeBotLogin,
   }

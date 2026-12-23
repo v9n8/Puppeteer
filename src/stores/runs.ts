@@ -371,8 +371,6 @@ export const useRunsStore = defineStore('runs', () => {
     allow_missing_issue?: boolean,
     title?: string,
     github_account_id?: string,
-    /** `'guide'` = a reading guide (lib/prInboxGuide); none = a review. */
-    purpose?: string,
   ): Promise<RunRecord> {
     return invoke<RunRecord>('fetch_pr', {
       projectId: project_id,
@@ -382,7 +380,6 @@ export const useRunsStore = defineStore('runs', () => {
       allowMissingIssue: allow_missing_issue ?? false,
       title: title ?? null,
       githubAccountId: github_account_id ?? null,
-      purpose: purpose ?? null,
     }).catch((e) => {
       throw localizedError(e)
     })

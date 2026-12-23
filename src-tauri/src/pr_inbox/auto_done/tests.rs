@@ -157,18 +157,16 @@ async fn off_asks_github_nothing_and_changes_nothing() {
 }
 
 #[tokio::test]
-async fn reviews_and_guides_end_with_a_merged_or_closed_pr_not_an_open_one() {
+async fn reviews_end_with_a_merged_or_closed_pr_not_an_open_one() {
     let db = setup().await;
     add_review(&db, "merged", "p1", "shop", 1, Some("in_review")).await;
     add_review(&db, "closed", "p1", "shop", 2, None).await;
     add_review(&db, "open", "p1", "shop", 3, Some("in_review")).await;
-    add_review(&db, "guide", "p1", "shop", 1, None).await;
-    exec(&db, "UPDATE runs SET pr_purpose = 'guide' WHERE id = 'guide'").await;
     let gh = FakeGithub::default().pr("octo/shop", 1, "MERGED").pr("octo/shop", 2, "CLOSED").pr("octo/shop", 3, "OPEN");
     let state = AutoDoneState::default();
 
     let applied = round(&db, &state, &gh).await;
-    assert_eq!(ids(&applied), ["closed", "guide", "merged"]);
+    assert_eq!(ids(&applied), ["closed", "merged"]);
     let merged = applied.iter().find(|a| a.run_id == "merged").unwrap();
     assert_eq!((merged.project_id.as_str(), merged.previous_flag_id.as_deref()), ("p1", Some("in_review")));
     assert_eq!(applied.iter().find(|a| a.run_id == "closed").unwrap().previous_flag_id, None);

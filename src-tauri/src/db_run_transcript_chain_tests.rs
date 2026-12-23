@@ -4,20 +4,25 @@
 use sqlx::sqlite::SqlitePoolOptions;
 use std::path::Path;
 
-/// A database a user had right before 0073: every migration up to 0072 applied.
-async fn db_before_0073() -> super::Db {
+/// Applies to `db` every migration whose file name sorts before `cutoff`.
+async fn migrate_before(db: &super::Db, cutoff: &str) {
     let dir = std::env::temp_dir().join(format!("puppeteer-mig-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
     let all = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
     for entry in std::fs::read_dir(&all).unwrap() {
         let name = entry.unwrap().file_name().into_string().unwrap();
-        if name.as_str() < "0073" {
+        if name.as_str() < cutoff {
             std::fs::copy(all.join(&name), dir.join(&name)).unwrap();
         }
     }
-    let pool = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
-    sqlx::migrate::Migrator::new(dir.as_path()).await.unwrap().run(&pool).await.unwrap();
+    sqlx::migrate::Migrator::new(dir.as_path()).await.unwrap().run(db).await.unwrap();
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A database a user had right before 0073: every migration up to 0072 applied.
+async fn db_before_0073() -> super::Db {
+    let pool = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+    migrate_before(&pool, "0073").await;
     pool
 }
 
@@ -75,7 +80,9 @@ async fn existing_runs_are_unchanged_and_start_with_an_empty_chain() {
     }
     let before = run_row(&db, "r1").await;
 
-    sqlx::migrate!("./migrations").run(&db).await.unwrap();
+    // Up to 0073 only: a later migration (0076) drops a `runs` column, which would change
+    // the whole-row comparison below for a reason that is not 0073's.
+    migrate_before(&db, "0074").await;
 
     assert_eq!(run_row(&db, "r1").await, before);
     let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM run_transcript_chain").fetch_one(&db).await.unwrap();

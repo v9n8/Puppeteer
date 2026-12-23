@@ -220,25 +220,3 @@ async fn both_tools_see_a_review_run_on_a_second_clone_of_the_same_repo() {
     assert_eq!(inbox.items[0].existing_run_id.as_deref(), Some("new"));
     assert_eq!(history[0].session_id, "new");
 }
-
-/// A reading guide is never the PR's review: alone it leaves the PR not
-/// reviewed, and the review history leaves it out.
-#[tokio::test]
-async fn a_guide_run_is_never_the_prs_review() {
-    let db = db().await;
-    run(&db, "guide", ("p1", "w1"), 9, "done", "2026-01-02", None).await;
-    run(&db, "review", ("p1", "w1"), 10, "done", "2026-01-01", None).await;
-    run(&db, "newer-guide", ("p1", "w1"), 10, "done", "2026-01-03", None).await;
-    sqlx::query("UPDATE runs SET pr_purpose = 'guide' WHERE id IN ('guide', 'newer-guide')").execute(&db).await.unwrap();
-    let items = inbox_for_project(&db, "p1", vec![pr("acme", "web", 9, &["A"]), pr("acme", "web", 10, &["A"])], false)
-        .await
-        .unwrap()
-        .items;
-    assert_eq!((items[0].existing_run_id.as_deref(), review_status(&items[0])), (None, "not_reviewed"));
-    assert_eq!(items[0].guide_run_id.as_deref(), Some("guide"));
-    assert_eq!((items[1].existing_run_id.as_deref(), review_status(&items[1])), (Some("review"), "reviewed"));
-    assert_eq!(items[1].guide_run_id.as_deref(), Some("newer-guide"));
-    assert!(review_history(&db, "p1", "acme", "web", 9).await.unwrap().is_empty());
-    let ids: Vec<String> = review_history(&db, "p1", "acme", "web", 10).await.unwrap().into_iter().map(|s| s.session_id).collect();
-    assert_eq!(ids, ["review"]);
-}

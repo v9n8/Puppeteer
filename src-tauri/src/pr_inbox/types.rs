@@ -34,9 +34,6 @@ pub struct PrInboxItem {
     /// (if any) — lets the UI link to it and avoid spawning a duplicate session.
     pub existing_run_id: Option<String>,
     pub existing_run_status: Option<String>,
-    /// Newest reading-guide run of the PR (`guide`), which never fills the
-    /// review fields above.
-    pub guide_run_id: Option<String>,
     /// Every one of the user's accounts that was asked to review this PR, in
     /// account order. `account_id`/`account_label` above stay the first hit —
     /// that is the account the Review action runs as.

@@ -93,7 +93,7 @@ pub(crate) async fn merge_into(conn: &mut SqliteConnection, keep: &str, drop: &s
 /// The kept run's columns, filled from card B as the module doc says.
 async fn merge_columns(conn: &mut SqliteConnection, keep: &str, drop: &str) -> Result<(), String> {
     // Every right-hand side reads the row as it was before this UPDATE. A PR is taken
-    // as a whole (repo, number, URL, purpose, branch), never mixed from two cards.
+    // as a whole (repo, number, URL, branch), never mixed from two cards.
     exec(
         conn,
         "UPDATE runs SET \
@@ -107,7 +107,6 @@ async fn merge_columns(conn: &mut SqliteConnection, keep: &str, drop: &str) -> R
            pr_repo = CASE WHEN b.takes_pr THEN b.pr_repo ELSE runs.pr_repo END, \
            pr_number = CASE WHEN b.takes_pr THEN b.pr_number ELSE runs.pr_number END, \
            pr_url = CASE WHEN b.takes_pr THEN b.pr_url ELSE runs.pr_url END, \
-           pr_purpose = CASE WHEN b.takes_pr THEN b.pr_purpose ELSE runs.pr_purpose END, \
            git_branch = CASE WHEN b.takes_pr THEN b.git_branch ELSE COALESCE(runs.git_branch, b.git_branch) END \
          FROM (SELECT d.*, \
                  (k.title_auto = 1 AND d.title_auto = 0 AND d.title IS NOT NULL) AS takes_title, \

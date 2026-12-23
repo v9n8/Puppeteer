@@ -6,7 +6,7 @@ use chrono::{DateTime, Duration, Utc};
 
 /// A branch PR opened this long after the session's last activity is not its PR.
 pub(crate) const LINK_GRACE_DAYS: i64 = 3;
-/// `runs.type` of a PR review (or reading guide) run.
+/// `runs.type` of a PR review run.
 pub(crate) const REVIEW_KIND: &str = "review_pr";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -143,7 +143,6 @@ pub(super) async fn create_run(app: &AppHandle, db: &Db, plan: RunPlan) -> Resul
                 Some(true),
                 Some(title),
                 Some(account_id),
-                None,
             );
             pr.await.map(|run| run.id)
         }

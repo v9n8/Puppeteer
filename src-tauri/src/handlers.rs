@@ -338,7 +338,6 @@ macro_rules! register_commands {
             pr_inbox::refresh_pr_inbox,
             pr_inbox::rereview::get_pr_inbox_rereview_prompt,
             pr_inbox::rereview::restore_pr_task_head_sha,
-            pr_inbox::guide::get_pr_inbox_guide_prompt,
             github_mentions::get_cached_github_mentions,
             github_mentions::refresh_github_mentions,
             github_mentions::mute_github_mention,

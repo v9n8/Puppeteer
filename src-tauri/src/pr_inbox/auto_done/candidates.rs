@@ -9,8 +9,7 @@ use chrono::{DateTime, Duration, Utc};
 /// activity is this recent.
 pub(crate) const LINK_WINDOW_DAYS: i64 = 30;
 
-/// A `review_pr` run (review or reading guide alike) or a session with a known
-/// GitHub repo, not on Done yet.
+/// A `review_pr` run or a session with a known GitHub repo, not on Done yet.
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub(crate) struct Candidate {
     pub id: String,

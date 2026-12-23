@@ -126,6 +126,10 @@ mod remove_tasks_tests;
 mod drop_project_board_tests;
 
 #[cfg(test)]
+#[path = "db_drop_run_pr_purpose_tests.rs"]
+mod drop_run_pr_purpose_tests;
+
+#[cfg(test)]
 #[path = "db_run_codex_ran_mode_tests.rs"]
 mod run_codex_ran_mode_tests;
 

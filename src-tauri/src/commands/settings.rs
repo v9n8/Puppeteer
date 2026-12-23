@@ -175,10 +175,6 @@ pub struct AppSettings {
     /// The user's own re-review prompt; blank = the default prompt.
     #[serde(rename = "pr_inbox.rereview_prompt")]
     pub pr_inbox_rereview_prompt: String,
-    /// The user's own reading-guide prompt; blank = the default prompt
-    /// (`pr_inbox::guide::guide_prompt`).
-    #[serde(rename = "pr_inbox.guide_prompt")]
-    pub pr_inbox_guide_prompt: String,
     /// "true": set Done on runs whose GitHub PR ended (`pr_inbox::auto_done`); default "false".
     #[serde(rename = "pr_inbox.auto_done")]
     pub pr_inbox_auto_done: String,
@@ -256,8 +252,6 @@ pub const PORTABLE_SETTING_KEYS: &[&str] = &[
     // PR Inbox re-review prompt choice and text (DV-61).
     crate::pr_inbox::rereview::REREVIEW_PROMPT_MODE_KEY,
     crate::pr_inbox::rereview::REREVIEW_PROMPT_KEY,
-    // PR Inbox reading-guide prompt (TU-13).
-    crate::pr_inbox::guide::GUIDE_PROMPT_KEY,
     // PR Inbox auto-Done switch (TU-12); the runs' PR links are machine state and stay.
     crate::pr_inbox::auto_done::AUTO_DONE_KEY,
     // GitHub Mentions mutes (DV-64); its run links and opened marks are machine state and stay.
@@ -350,7 +344,6 @@ pub(crate) async fn read_settings(db: &Db) -> Result<AppSettings, String> {
         pr_inbox_poll_minutes: "5".to_string(),
         pr_inbox_rereview_prompt_mode: "default".to_string(),
         pr_inbox_rereview_prompt: String::new(),
-        pr_inbox_guide_prompt: String::new(),
         pr_inbox_auto_done: "false".to_string(),
     };
 
@@ -423,7 +416,6 @@ pub(crate) async fn read_settings(db: &Db) -> Result<AppSettings, String> {
             crate::pr_inbox::POLL_MINUTES_KEY => settings.pr_inbox_poll_minutes = value,
             crate::pr_inbox::rereview::REREVIEW_PROMPT_MODE_KEY => settings.pr_inbox_rereview_prompt_mode = value,
             crate::pr_inbox::rereview::REREVIEW_PROMPT_KEY => settings.pr_inbox_rereview_prompt = value,
-            crate::pr_inbox::guide::GUIDE_PROMPT_KEY => settings.pr_inbox_guide_prompt = value,
             crate::pr_inbox::auto_done::AUTO_DONE_KEY => settings.pr_inbox_auto_done = value,
             _ => {}
         }

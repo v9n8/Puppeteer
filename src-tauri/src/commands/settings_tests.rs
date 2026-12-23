@@ -59,17 +59,6 @@ async fn pr_inbox_rereview_prompt_is_default_until_set_and_portable() {
     assert!(is_portable_setting(REREVIEW_PROMPT_KEY));
 }
 
-/// The reading-guide prompt is blank (the default) until set, and follows a backup (TU-13).
-#[tokio::test]
-async fn pr_inbox_guide_prompt_is_default_until_set_and_portable() {
-    use crate::pr_inbox::guide::GUIDE_PROMPT_KEY;
-    let db = db().await;
-    assert_eq!(read_settings(&db).await.unwrap().pr_inbox_guide_prompt, "");
-    set_setting(&db, GUIDE_PROMPT_KEY, "Guide me").await.unwrap();
-    assert_eq!(read_settings(&db).await.unwrap().pr_inbox_guide_prompt, "Guide me");
-    assert!(is_portable_setting(GUIDE_PROMPT_KEY));
-}
-
 /// Auto-Done is off until switched on, and follows a backup (TU-12).
 #[tokio::test]
 async fn pr_inbox_auto_done_is_off_until_set_and_portable() {

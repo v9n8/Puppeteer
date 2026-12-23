@@ -97,7 +97,6 @@ pub(crate) async fn inbox_for_project(
     for item in &mut items {
         item.existing_run_id = None;
         item.existing_run_status = None;
-        item.guide_run_id = None;
         item.reviewed_head_sha = None;
         item.needs_rereview = false;
     }
@@ -175,14 +174,12 @@ pub(crate) async fn review_history(
         return Err(NOT_A_PROJECT_REPO.to_string());
     }
     // Same filters as `link::load_review_runs`: a side chat copies its main
-    // session's PR fields but is not a review of its own. A reading guide is
-    // not a review either.
+    // session's PR fields but is not a review of its own.
     let placeholders = vec!["?"; repo_ids.len()].join(", ");
     let sql = format!(
         "SELECT id, status, engine, created_at, started_at, finished_at, input_path FROM runs
          WHERE type = 'review_pr' AND project_id = ? AND ref_number = ?
-           AND deleted_at IS NULL AND side_of_run_id IS NULL AND pr_purpose IS NULL
-           AND repo_id IN ({placeholders})
+           AND deleted_at IS NULL AND side_of_run_id IS NULL AND repo_id IN ({placeholders})
          ORDER BY created_at DESC, id DESC"
     );
     let mut query = sqlx::query_as::<_, SessionRow>(&sql).bind(project_id).bind(number as i64);

@@ -73,3 +73,12 @@ async fn the_lead_off_travels_through_a_backup() {
     import_settings(&target, &bundle_file(&exported), &mut ImportReport::default()).await;
     assert_eq!(setting(&target, LEAD_SETTING).await.as_deref(), Some(LEAD_OFF));
 }
+
+/// `pr_inbox.guide_prompt` left the app with its feature: an old backup still
+/// imports, the key is skipped and the rest is written.
+#[tokio::test]
+async fn importing_an_old_backup_skips_the_removed_guide_prompt() {
+    let db = imported(&[("pr_inbox.guide_prompt", "Guide me"), ("pr_inbox.rereview_prompt", "Again")]).await;
+    assert_eq!(setting(&db, "pr_inbox.guide_prompt").await, None);
+    assert_eq!(setting(&db, "pr_inbox.rereview_prompt").await.as_deref(), Some("Again"));
+}

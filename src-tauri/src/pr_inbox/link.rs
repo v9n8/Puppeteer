@@ -1,10 +1,8 @@
 //! Map inbox PRs to puppeteer projects and their latest review run with two
 //! queries per round (every tracked repo, then the review runs of the matched
 //! repos), joined in memory — not two queries per PR. Also hands back the task
-//! files of the linked runs, for the re-review flag (`rereview`). A reading
-//! guide (`guide`) comes back in the same query but only fills `guide_run_id`.
+//! files of the linked runs, for the re-review flag (`rereview`).
 
-use super::guide;
 use super::types::PrInboxItem;
 use crate::db::Db;
 use std::collections::{BTreeSet, HashMap};
@@ -21,7 +19,7 @@ pub(crate) struct RepoRow {
     pub github_repo: String,
 }
 
-/// A live `review_pr` run of a tracked repo: a review or a reading guide.
+/// A live `review_pr` run of a tracked repo.
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub(crate) struct RunRow {
     pub id: String,
@@ -31,8 +29,6 @@ pub(crate) struct RunRow {
     pub ref_number: Option<i64>,
     /// The run's task file (`head_sha` in its frontmatter).
     pub input_path: Option<String>,
-    /// NULL = a review; `guide::GUIDE_PURPOSE` = a reading guide.
-    pub pr_purpose: Option<String>,
 }
 
 pub(crate) async fn load_repos(db: &Db) -> Result<Vec<RepoRow>, String> {
@@ -48,13 +44,12 @@ pub(crate) async fn load_repos(db: &Db) -> Result<Vec<RepoRow>, String> {
     .map_err(|e| e.to_string())
 }
 
-/// Review and guide runs, newest first. `repo_id IN (…)` never matches a run
-/// whose repo was removed (NULL). A side chat copies its main session's PR
-/// fields but is hidden, so it never links.
+/// Newest first. `repo_id IN (…)` never matches a run whose repo was removed (NULL).
+/// A side chat copies its main session's PR fields but is hidden, so it never links.
 pub(crate) async fn load_review_runs(db: &Db, repo_ids: Vec<String>) -> Result<Vec<RunRow>, String> {
     let placeholders = vec!["?"; repo_ids.len()].join(", ");
     let sql = format!(
-        "SELECT id, status, project_id, repo_id, ref_number, input_path, pr_purpose FROM runs
+        "SELECT id, status, project_id, repo_id, ref_number, input_path FROM runs
          WHERE type = 'review_pr' AND deleted_at IS NULL AND side_of_run_id IS NULL
            AND repo_id IN ({placeholders})
          ORDER BY created_at DESC"
@@ -109,23 +104,15 @@ where
     }
     // (project, repo, PR number) -> the newest run: PR numbers are only unique
     // within a repo, so a project tracking several repos matches on the repo too.
-    // Guides are filed apart: a newer guide never reads as the PR's review.
     let mut latest: HashMap<(String, String, i64), RunRow> = HashMap::new();
-    let mut latest_guide: HashMap<(String, String, i64), String> = HashMap::new();
     for run in runs(matched.into_iter().collect()).await? {
         let Some(number) = run.ref_number else { continue };
-        let key = (run.project_id.clone(), run.repo_id.clone(), number);
-        if guide::is_review(run.pr_purpose.as_deref()) {
-            latest.entry(key).or_insert(run);
-        } else if guide::is_guide(run.pr_purpose.as_deref()) {
-            latest_guide.entry(key).or_insert(run.id);
-        }
+        latest.entry((run.project_id.clone(), run.repo_id.clone(), number)).or_insert(run);
     }
     let mut task_files = Vec::new();
     for (index, item) in items.iter_mut().enumerate() {
         let (Some(project_id), Some(repo_id)) = (&item.project_id, &item.repo_id) else { continue };
         let key = (project_id.clone(), repo_id.clone(), item.number as i64);
-        item.guide_run_id = latest_guide.get(&key).cloned();
         if let Some(run) = latest.get(&key) {
             item.existing_run_id = Some(run.id.clone());
             item.existing_run_status = Some(run.status.clone());
@@ -164,7 +151,6 @@ mod tests {
             project_name: None,
             existing_run_id: None,
             existing_run_status: None,
-            guide_run_id: None,
             reviewer_accounts: vec![PrInboxReviewerAccount { account_id: "a".into(), account_label: "a".into() }],
             requested_reviewers: Vec::new(),
             head_sha: None,
@@ -314,30 +300,6 @@ mod tests {
         let files = link(&db, &mut items).await.unwrap();
         assert_eq!(files, vec![(1, PathBuf::from("new.md"))]);
         assert_eq!(items[0].existing_run_id.as_deref(), Some("bare"));
-    }
-
-    /// A guide newer than the review never takes its place, nor hands back its task file.
-    #[tokio::test]
-    async fn a_guide_run_links_apart_from_the_review() {
-        let db = review_db(&[]).await;
-        sqlx::query(
-            "INSERT INTO runs (id, project_id, repo_id, type, ref_number, status, input_path, pr_purpose, created_at) VALUES \
-             ('review', 'p', 'fe', 'review_pr', 44, 'done', 'pr.md', NULL, '2026-01-01'), \
-             ('old-guide', 'p', 'fe', 'review_pr', 44, 'done', 'guide.md', 'guide', '2026-01-02'), \
-             ('guide', 'p', 'fe', 'review_pr', 44, 'running', 'guide.md', 'guide', '2026-01-03'), \
-             ('only-guide', 'p', 'be', 'review_pr', 44, 'done', 'guide.md', 'guide', '2026-01-03')",
-        )
-        .execute(&db)
-        .await
-        .unwrap();
-        let mut items = vec![item("o", "fe", 44), item("o", "be", 44)];
-        let files = link(&db, &mut items).await.unwrap();
-        assert_eq!(files, vec![(0, PathBuf::from("pr.md"))]);
-        assert_eq!(items[0].existing_run_id.as_deref(), Some("review"));
-        assert_eq!(items[0].existing_run_status.as_deref(), Some("done"));
-        assert_eq!(items[0].guide_run_id.as_deref(), Some("guide"));
-        assert_eq!(items[1].existing_run_id, None);
-        assert_eq!(items[1].guide_run_id.as_deref(), Some("only-guide"));
     }
 
     #[tokio::test]

@@ -481,7 +481,6 @@ pub(super) fn merge(outcomes: Vec<AccountOutcome>) -> PrInboxResult {
                 project_name: None,
                 existing_run_id: None,
                 existing_run_status: None,
-                guide_run_id: None,
                 reviewer_accounts: vec![PrInboxReviewerAccount {
                     account_id: account_id.clone(),
                     account_label: account_label.clone(),
