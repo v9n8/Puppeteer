@@ -19,6 +19,7 @@ import { useRunConductor, type RunConductor } from './useRunConductor'
 import { useRunSubagents, type RunSubagents } from './useRunSubagents'
 import { useRunLog, type RunLog, type RunLogLate } from './useRunLog'
 import { useLiveLogFind, type LiveLogFind } from './useLiveLogFind'
+import { useViewedRunRefresh, type ViewedRunRefresh } from './useViewedRunRefresh'
 import { useRunHeaderInfo, type RunHeaderInfo } from './useRunHeaderInfo'
 import { useRunHistoryList, type RunHistoryList } from './useRunHistoryList'
 import { useRunComposer, type RunComposer } from './useRunComposer'
@@ -30,7 +31,7 @@ import { RUN_SESSION } from './runSessionContext'
 export { useRunSessionOptional } from './runSessionContext'
 
 export type RunSession = RunSessionCore & RunConductor & RunLog & LiveLogFind & RunHeaderInfo & RunHistoryList & RunComposer
-  & RunSubagents
+  & RunSubagents & ViewedRunRefresh
 
 export function createRunSession(): RunSession {
   const core = useRunSessionCore()
@@ -66,6 +67,8 @@ export function createRunSession(): RunSession {
     openSession: leave.guard(log.openSession, (runId) => runId),
     forkRun: leave.guard(log.forkRun, () => (core.isSessionWindow ? core.currentRunId.value : null)),
   }
+  // The guarded loadRunLog, as the focus / sessions:changed / Sync reloads called it.
+  const viewedRefresh = useViewedRunRefresh(core, guardedLog)
   const historyList = useRunHistoryList(core, conductor, guardedLog)
   // The raw loadRunLog: a new session already asked before it was created.
   const composer = useRunComposer(core, conductor, { ...log, forkRun: guardedLog.forkRun }, header)
@@ -81,7 +84,7 @@ export function createRunSession(): RunSession {
     historyList.handleFetch, () => (historyList.detectedRef.value ? null : onScreen()), fetchAnswered,
   )
   const session: RunSession = {
-    ...core, ...conductor, ...guardedLog, ...liveFind, ...header, ...historyList, ...composer, ...subagents,
+    ...core, ...conductor, ...guardedLog, ...liveFind, ...header, ...historyList, ...composer, ...subagents, ...viewedRefresh,
     handleNewSession: leave.guard(composer.handleNewSession, () => null),
     startNewEngineSession: leave.guard(composer.startNewEngineSession, () => (composer.engineSwitchBusy.value ? onScreen() : null)),
     doHandoff: leave.guard(composer.doHandoff, () => (composer.engineSwitchBusy.value ? onScreen() : null)),
@@ -111,10 +114,10 @@ export function useRunSession(): RunSession {
 
 function useRunViewLifecycle(s: RunSession) {
   const {
-    route, projectStore, runsStore, live, conductorStore, ghStore, glStore, awsStore, azureStore,
+    route, projectStore, runsStore, conductorStore, ghStore, glStore, awsStore, azureStore,
     claudeStore, codexStore, appSettings, modelCatalog, toast, projectId, activeRunId,
     currentRunId, loadMarkdown, scrollMemory, onTurnNavKey, onWindowPointerUp, openRouteSearchHit,
-    loadRunLog, loadProjectServers, repos, onRunSettingsPointerDown, onAccountMenuPointerDown, handleNewSession,
+    loadRunLog, refreshViewedRun, loadProjectServers, repos, onRunSettingsPointerDown, onAccountMenuPointerDown, handleNewSession,
     isDraggingFile, addDroppedPaths, composerVisible, autoResizeComposer, ensureProjectFiles,
     setupMentionBridge, clearActiveRunState, currentStatus, router,
   } = s
@@ -216,7 +219,7 @@ function useRunViewLifecycle(s: RunSession) {
         // is read from its file when next opened (lib/liveLogStale, CO-27).
         runsStore.fetchRuns(projectId.value)
         if (event.payload.run_id && event.payload.run_id === currentRunId.value) {
-          refreshViewedRunOnFocus(true)
+          refreshViewedRun(true)
         }
       },
     )
@@ -245,24 +248,10 @@ function useRunViewLifecycle(s: RunSession) {
   // Unbound on unmount so the menu item stops firing into a dead screen.
   let unbindNewSessionMenu: (() => void) | null = null
 
-  // `force` = the on-disk transcript actually changed (the sessions:changed file
-  // watcher fired), so we must re-read even a run we hold live in memory. A plain
-  // window refocus passes force=false: it must NOT blank + re-render the viewed
-  // run (that was the visible "flash" on every refocus). loadRunLog then keeps a
-  // live session on screen as-is, and for a history view re-reads but no-ops when
-  // the content is byte-identical.
-  async function refreshViewedRunOnFocus(force = false) {
-    const id = currentRunId.value
-    if (!id) return
-    const ls = live.get(id)
-    if (ls && ls.status === 'running') return
-    await loadRunLog(id, { preferDisk: true, force })
-  }
-
   // Wrapper for the window 'focus' event: the DOM passes an Event as the first
   // arg, which must not be read as `force` (it's truthy).
   function onAppFocus() {
-    void refreshViewedRunOnFocus(false)
+    void refreshViewedRun(false)
     // Safety-net for the event-driven conductor panel: catch any `conductor:changed`
     // event that may have been missed while the window was in the background.
     if (conductorStore.selectedId) void conductorStore.refreshDetail()

@@ -7,13 +7,13 @@
 // mirrors off that is all it does.
 import { computed, ref } from 'vue'
 import type { RunSessionCore } from './useRunSessionCore'
-import type { RunLog } from './useRunLog'
+import type { ViewedRunRefresh } from './useViewedRunRefresh'
 
 const CLAUDE_MIRROR = 'sessions.mirror_claude'
 const CODEX_MIRROR = 'sessions.mirror_codex'
 
-type Deps = Pick<RunSessionCore, 't' | 'runsStore' | 'live' | 'features' | 'toast' | 'projectId' | 'currentRunId'>
-  & Pick<RunLog, 'loadRunLog'>
+type Deps = Pick<RunSessionCore, 't' | 'runsStore' | 'features' | 'toast' | 'projectId'>
+  & Pick<ViewedRunRefresh, 'refreshViewedRun'>
 
 export function useSessionSync(s: Deps) {
   const syncingSessions = ref(false)
@@ -42,12 +42,8 @@ export function useSessionSync(s: Deps) {
       }
       if (changed > 0) {
         await s.runsStore.fetchRuns(projectId)
-        // The command path emits no `sessions:changed`, so reload the viewed
-        // log here; a running session's live stream owns its log.
-        const id = s.currentRunId.value
-        if (id && s.live.get(id)?.status !== 'running') {
-          await s.loadRunLog(id, { preferDisk: true, force: true })
-        }
+        // The command path emits no `sessions:changed`, so reload the viewed log here.
+        await s.refreshViewedRun(true)
       }
       if (errors.length) s.toast.error(s.t('run.syncSessionsFailed', { error: errors.join('\n') }))
       else if (changed > 0) s.toast.success(s.t('run.syncSessionsDone', { n: changed }, changed))
