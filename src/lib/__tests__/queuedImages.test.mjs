@@ -111,7 +111,11 @@ test('saveDrafts: a draft too large with its images is saved without them', () =
 
 test('the drafts store goes through saveDrafts and tells once', () => {
   const src = readFileSync(new URL('../../stores/chatDrafts.ts', import.meta.url), 'utf8')
-  assert.match(src, /saveDrafts\(localStorage, STORAGE_KEY/)
+  assert.match(src, /createDraftStorage\(/)
+  assert.match(src, /\.write\(/)
+  // The draft storage's write goes through saveDrafts (a call, not its definition).
+  const lib = readFileSync(new URL('../chatDraftStorage.ts', import.meta.url), 'utf8')
+  assert.match(lib, /=\s*saveDrafts\(/)
   assert.match(src, /told\.has\(result\)/)
   assert.match(src, /'run\.draftImagesNotSaved'/)
 })
