@@ -274,7 +274,7 @@ test('RunView renders only the side chat panel in its window, before the agents 
   assert.ok(own < view.indexOf(`v-else-if="agentsPlace === 'window'"`))
   // A session pop-out still has none.
   assert.match(view, /<SideChatPanel v-if="!isSessionWindow" \/>/)
-  assert.match(read('components/sessions/SideChatPanel.vue'), /fill \? 'w-full flex-1' : 'w-\[380px\] shrink-0 border-l'/)
+  assert.match(read('components/sessions/SideChatPanel.vue'), /fill \? 'w-full flex-1' : 'relative shrink-0 border-l'/)
 })
 
 test('the header moves the panel out and back, disabled while a tab opens or sends', () => {

@@ -11,6 +11,7 @@ import { openUrl } from '@tauri-apps/plugin-opener'
 import { AlertTriangle, Hourglass } from 'lucide-vue-next'
 import StreamLog from '@/components/StreamLog.vue'
 import { Spinner } from '@/components/ui'
+import ListPaneResizer from '@/components/listDetail/ListPaneResizer.vue'
 import { useSelectionSurface } from '@/composables/useSelectionSurface'
 import { focusIfLost } from '@/lib/focusReturn'
 import { SIDE_CHAT_TAB_PANEL_ID, sideChatHideReturnsFocus, sideChatTabId } from '@/lib/sideChat'
@@ -18,6 +19,7 @@ import { sideChatTabDraftKey } from '@/lib/sideChatComposer'
 import { IS_SIDE_CHAT_WINDOW } from '@/lib/windowMode'
 import SideChatComposer from './SideChatComposer.vue'
 import SideChatTabs from './SideChatTabs.vue'
+import { useRunPanes } from './useRunPanes'
 import { useRunSession } from './useRunSession'
 import { useSideChat } from './useSideChat'
 import { useSideChatFollow } from './useSideChatFollow'
@@ -27,6 +29,8 @@ const { t } = useI18n()
 const props = defineProps<{ fill?: boolean }>()
 const { renderText, fileMatcher, fileExists, pathChecker, fileListVersion, openFile, project, composerEl } = useRunSession()
 const { state, tab, side, sideRunning, entries, contextLost, bringBack, quoteReveal } = useSideChat()
+// Beside the session its width is the user's, dragged on its left edge.
+const panes = useRunPanes()
 
 const panelEl = ref<HTMLElement | null>(null)
 const logEl = ref<HTMLElement | null>(null)
@@ -60,7 +64,7 @@ const { onLogScroll } = useSideChatFollow(logEl, () => tab.value?.key, () => ent
 </script>
 
 <template>
-  <aside v-if="state?.visible" ref="panelEl" class="flex flex-col border-border bg-card" :class="props.fill ? 'w-full flex-1' : 'w-[380px] shrink-0 border-l'" :aria-label="t('run.sideChat.title')" data-side-chat-drop>
+  <aside v-if="state?.visible" ref="panelEl" class="flex flex-col border-border bg-card" :class="props.fill ? 'w-full flex-1' : 'relative shrink-0 border-l'" :style="props.fill ? undefined : { width: `${panes.chat.width.value}px` }" :aria-label="t('run.sideChat.title')" data-side-chat-drop>
     <SideChatTabs />
 
     <!-- Fixed above the log, so it stays in view while the turns scroll. -->
@@ -103,5 +107,16 @@ const { onLogScroll } = useSideChatFollow(logEl, () => tab.value?.key, () => ent
     </div>
 
     <SideChatComposer v-if="tab" :key="tab.key" :draft-key="draftKey" />
+    <ListPaneResizer
+      v-if="!props.fill"
+      edge="left"
+      :label="t('run.sideChat.resize')"
+      :width="panes.chat.width.value"
+      :min="panes.chat.min"
+      :max="panes.chat.max.value"
+      @drag="panes.chat.drag"
+      @commit="panes.chat.commit"
+      @reset="panes.chat.reset"
+    />
   </aside>
 </template>

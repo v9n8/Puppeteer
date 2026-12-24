@@ -17,8 +17,11 @@ import RunWorkerSidebar from '@/components/sessions/RunWorkerSidebar.vue'
 import SideChatPanel from '@/components/sessions/SideChatPanel.vue'
 import RunStatusBar from '@/components/sessions/RunStatusBar.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
-import { computed } from 'vue'
+import ListPaneResizer from '@/components/listDetail/ListPaneResizer.vue'
+import { computed, ref, type ComponentPublicInstance } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { createRunSession } from '@/components/sessions/useRunSession'
+import { provideRunPanes } from '@/components/sessions/useRunPanes'
 import { provideSideChat } from '@/components/sessions/useSideChat'
 import { IS_SIDE_CHAT_WINDOW } from '@/lib/windowMode'
 import { effectiveLayout, fileAreaTab, SPLIT_MIN_WINDOW } from '@/lib/sessionTabs'
@@ -29,7 +32,21 @@ const {
   uiLayout, isSessionWindow, composerVisible, agentsPlace, rewindTarget, onRewound, closeRewind, currentRunId,
 } = session
 // The side chat beside the session (TU-09): its panel and the header's button.
-provideSideChat(session)
+const sideChat = provideSideChat(session)
+
+const { t } = useI18n()
+// The session list and the side chat are dragged wider or narrower; both give way
+// so the conversation keeps its minimum. The row is measured without the nav
+// sidebar; the agents panel takes its own width out of it.
+const rowEl = ref<HTMLElement | null>(null)
+const workerEl = ref<ComponentPublicInstance | null>(null)
+const panes = provideRunPanes({
+  rowEl,
+  workerEl,
+  listShown: () => !isSessionWindow,
+  // What SideChatPanel draws here: not `shown`, which also covers its own window.
+  chatShown: () => !isSessionWindow && !!sideChat.state.value?.visible,
+})
 
 // A file tab (V3-24) or the Changed files tab (V3-26) of this Session is selected:
 // it takes the conversation's place; in the split view (V3-27) it is the right
@@ -60,10 +77,22 @@ const hasChangedTab = computed(() => !!currentRunId.value && sessionTabs.stateFo
     <RunWorkerSidebar detached />
   </div>
   <div v-else class="flex flex-col h-full">
-    <div class="flex flex-1 overflow-hidden">
-      <!-- Left panel: controls + history (hidden in focus mode, and in a session
-           pop-out — that window is locked to its one run, no switcher). -->
-      <RunSessionRail v-if="!isSessionWindow" />
+    <div ref="rowEl" class="flex flex-1 overflow-hidden">
+      <!-- Left panel: controls + history (hidden in a session pop-out — that
+           window is locked to its one run, no switcher). The handle
+           sits in a wrapper: the rail clips its overflow, which would cut it in half. -->
+      <div v-if="!isSessionWindow" class="relative flex shrink-0">
+        <RunSessionRail />
+        <ListPaneResizer
+          :label="t('run.resizeSessionList')"
+          :width="panes.list.width.value"
+          :min="panes.list.min"
+          :max="panes.list.max.value"
+          @drag="panes.list.drag"
+          @commit="panes.list.commit"
+          @reset="panes.list.reset"
+        />
+      </div>
 
       <!-- Terminal panel (split-pane: Content | AI Result) -->
       <div class="flex-1 flex flex-col overflow-hidden bg-background">
@@ -111,7 +140,7 @@ const hasChangedTab = computed(() => !!currentRunId.value && sessionTabs.stateFo
            the workers (tree + control-plane timeline) and the sub-agents,
            collapsible to a thin rail; while it has its own window, a stand-in
            that brings that window forward (UX-120). -->
-      <RunWorkerSidebar v-if="agentsPlace === 'side' || agentsPlace === 'away'" :away="agentsPlace === 'away'" />
+      <RunWorkerSidebar v-if="agentsPlace === 'side' || agentsPlace === 'away'" ref="workerEl" :away="agentsPlace === 'away'" />
       <!-- Side chat (TU-09): only while the session has one open. -->
       <SideChatPanel v-if="!isSessionWindow" />
     </div>

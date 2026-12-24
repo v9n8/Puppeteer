@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Left rail of the run screen: Session tab (new session, sync sessions,
-// History list) and Files tab. RunView hides it in focus mode and in a
-// session pop-out. State lives in useRunSession.
+// History list) and Files tab. RunView hides it in a session pop-out.
+// State lives in useRunSession.
 import { useI18n } from 'vue-i18n'
 import { runActivityAt } from '@/stores/runs'
 import {
@@ -20,6 +20,7 @@ import { Button, Input, DropdownMenu, ContextMenu } from '@/components/ui'
 import { projectTileClass, swatchClass } from '@/lib/projectAppearance'
 import { treePathIn } from '@/lib/sessionPaths'
 import { enterUnlessIme, isImeKey } from '@/lib/imeKey'
+import { useRunPanes } from './useRunPanes'
 import { useRunSession } from './useRunSession'
 import { useSessionSync } from './useSessionSync'
 import { useSessionRowDrag } from './useSessionRowDrag'
@@ -27,6 +28,8 @@ import SessionDragGhost from './SessionDragGhost.vue'
 
 const { t } = useI18n()
 const session = useRunSession()
+// The user's width (RunView draws the handle beside the rail).
+const panes = useRunPanes()
 const {
   runsStore, project, currentRunId, runLabel, sessionListEl, historyDensity,
   leftTab, runIsRunning,
@@ -59,7 +62,7 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
 </script>
 
 <template>
-  <div class="w-[272px] max-[1099px]:w-60 shrink-0 border-r border-border flex flex-col overflow-hidden bg-card">
+  <div class="shrink-0 border-r border-border flex flex-col overflow-hidden bg-card" :style="{ width: `${panes.list.width.value}px` }">
 
     <!-- Rail tab switcher: Session (controls + history) vs Files (tree). -->
     <div class="flex h-10 shrink-0 border-b border-border text-xs">
