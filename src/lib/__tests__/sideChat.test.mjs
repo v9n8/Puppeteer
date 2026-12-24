@@ -317,7 +317,9 @@ test('wiring: the side chat panel has its own picker, seeded at open, sent on re
   // A new tab starts on the main composer's picks; restored / merged tabs too, but keep their side chat's account.
   const made = chat.match(/newSideChatTab\([^\n]*/g) ?? []
   assert.equal(made.length, 1)
-  for (const call of made) assert.match(call, /picksNow\(\)/, call)
+  for (const call of made) assert.match(call, /\bpicks\)/, call)
+  // Seeded from the main composer unless the caller brings the picks (a /btw forwarded to the side chat window, SE-41).
+  assert.match(chat, /function startTab\(mainRunId: string, picks = picksNow\(\)\)/)
   assert.match(chat, /const picks = picksNow\(\)\s*\n\s*pending = store\.list\(mainRunId\)/)
   assert.doesNotMatch(chat, /store\.begin\(/)
   assert.match(chat, /sideChatSeed\(/)
@@ -445,7 +447,7 @@ test('wiring: a failed list keeps no empty panel; a request lists again, and a h
   assert.match(panel, /const st = await loadedOrToast\(id\)\s*\n\s*if \(!st \|\| currentRunId\.value !== id\) return/)
   assert.match(panel, /if \(known && !st\.visible && sideChatCanRelist\(st\.tabs\)\) await relist\(id, st\)/)
   // newTab says why it made no tab (SE-14): the failed list was reported, a switch is no failure.
-  assert.match(bodyOf(chat, 'async function newTab('), /if \(!\(await loadedOrToast\(id\)\)\) return 'reported'\s*\n\s*if \(currentRunId\.value !== id\) return 'skipped'\s*\n\s*return startTab\(id\)\.tab/)
+  assert.match(bodyOf(chat, 'async function newTab('), /if \(!\(await loadedOrToast\(id\)\)\) return 'reported'\s*\n\s*if \(currentRunId\.value !== id\) return 'skipped'\s*\n\s*return startTab\(id, picks\)\.tab/)
   assert.match(bodyOf(chat, 'async function ask('), /if \(!\(await loadedOrToast\(id\)\) \|\| currentRunId\.value !== id\) return false/)
   // The tabs are compared after the list returns, so two overlapping relists cannot both add one side chat.
   assert.match(bodyOf(chat, 'async function relist('), /const sides = await store\.list\(mainRunId\)\s+const added = sideChatMissingTabs\(st\.tabs, sides, picks\)/)
@@ -491,7 +493,7 @@ test('wiring: ask() makes a new tab or shows the side chat, never toggles, close
   assert.ok(start > 0 && end > start, 'ask() found')
   const body = chat.slice(start, end)
   assert.match(body, /if \(!text\) \{\s*await show\(\)/)
-  assert.match(body, /startTab\(id\)/)
+  assert.match(body, /startTab\(id, picks\)/)
   assert.match(body, /return sendTo\(now, msg\)/)
   assert.doesNotMatch(body, /\b(toggle|close|hide|trash)\(|store\.drop\(/)
   const open = chat.slice(chat.indexOf('function show('), chat.indexOf('\n  }\n', chat.indexOf('function show(')))
@@ -619,7 +621,8 @@ test('wiring: "Add to session" puts a reference to the side chat in the main com
   const chat = read('../../components/sessions/useSideChat.ts')
   assert.match(chat, /const canAddToSession = computed\(\(\) => canReferenceSideChat\(side\.value\)\)/)
   const add = bodyOf(chat, 'function addToSession(')
-  assert.match(add, /if \(appendSideChatRef\(id, s\.id\) === 'already'\) \{\s*toast\.info\(t\('run\.sideChat\.alreadyInComposer'\)\)/)
+  // In whichever window writes the main composer (SE-41); a window that did not answer was toasted.
+  assert.match(add, /const added = await win\.referenceToMain\(id, s\.id\)\s*if \(added === 'failed'\) return false\s*if \(added === 'already'\) \{\s*toast\.info\(t\('run\.sideChat\.alreadyInComposer'\)\)/)
   assert.match(add, /toast\.success\(t\('run\.sideChat\.addedToSession'\)\)/)
   // The transcript no longer goes in: no quote card, no digest.
   assert.ok(!/appendDraftQuote|sideChatDigestText/.test(add))

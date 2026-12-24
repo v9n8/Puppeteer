@@ -20,7 +20,6 @@ import {
 } from '@/lib/sideChatComposer'
 import { readLogFrom, SIDE_CHAT_PAGE_LIMIT } from '@/lib/sideChatHistory'
 import { clearSideOfPrompts, sideChatRevealStep } from '@/lib/sideChatNotify'
-import { appendSideChatRef } from '@/lib/sideChatRefActions'
 import { canReferenceSideChat } from '@/lib/sideChatRefs'
 import {
   SIDE_CHAT_ACTION, addSideChatTab, canSideChat, newSideChatTab, removeSideChatTab, selectSideChatTab, sideChatActiveTab,
@@ -36,6 +35,7 @@ import { useChatDraftsStore } from '@/stores/chatDrafts'
 import { useSideChatsStore, type SideChatState } from '@/stores/sideChats'
 import type { RunSession } from './useRunSession'
 import { useSideChatQuoteJump } from './useSideChatQuoteJump'
+import { useSideChatWindow } from './useSideChatWindow'
 
 // How long X (or the trash) waits for a stopped turn to end.
 const STOP_WAIT_MS = 5000
@@ -50,16 +50,19 @@ export function provideSideChat(session: RunSession) {
   const { accountDefaults } = session
   const store = useSideChatsStore()
   const drafts = useChatDraftsStore()
+  // Its own window (SE-41) holds the panel there; the main window routes to it meanwhile.
+  const win = useSideChatWindow(session)
+  const panelHere = !isSessionWindow || win.inWindow
 
   const state = computed(() => (currentRunId.value ? store.byMain.get(currentRunId.value) ?? null : null))
   const tabs = computed(() => state.value?.tabs ?? [])
   // The tab the panel shows.
   const tab = computed(() => (state.value ? sideChatActiveTab(state.value.tabs, state.value.activeKey) : null))
   const side = computed(() => tab.value?.side ?? null)
-  const shown = computed(() => !!state.value?.visible)
+  const shown = computed(() => !!state.value?.visible || win.isAway(currentRunId.value))
   const canAddTab = computed(() => sideChatCanAddTab(tabs.value))
-  // The main window only: a session pop-out has no side chat.
-  const available = computed(() => !isSessionWindow && !!currentRun.value && canSideChat(currentRun.value))
+  // The main window and the side chat window only: a session pop-out has no side chat.
+  const available = computed(() => panelHere && !!currentRun.value && canSideChat(currentRun.value))
   const mainRunning = computed(() => currentStatus.value === 'running')
 
   function tabRunning(at: SideChatTab): boolean {
@@ -269,9 +272,9 @@ export function provideSideChat(session: RunSession) {
   }
 
   /** A new tab of `mainRunId`, last and selected, its fork made now (`opened` settles once it is). */
-  function startTab(mainRunId: string): { tab: SideChatTab; opened: Promise<void> } {
+  function startTab(mainRunId: string, picks = picksNow()): { tab: SideChatTab; opened: Promise<void> } {
     const st = store.ensure(mainRunId)
-    const added = addSideChatTab(st.tabs, newSideChatTab(crypto.randomUUID(), picksNow()))
+    const added = addSideChatTab(st.tabs, newSideChatTab(crypto.randomUUID(), picks))
     st.tabs = added.tabs
     st.activeKey = added.activeKey
     st.visible = true
@@ -285,20 +288,20 @@ export function provideSideChat(session: RunSession) {
    * "ask in side chat"): no "+" guard, every ask is a tab of its own. No tab:
    * why (AskSideResult), so a caller toasts only what was not said yet.
    */
-  async function newTab(): Promise<SideChatTab | Exclude<AskSideResult, 'made'>> {
+  async function newTab(picks?: SideChatPicks): Promise<SideChatTab | Exclude<AskSideResult, 'made'>> {
     const id = currentRunId.value
     if (!id || !available.value) return 'failed'
     if (!(await loadedOrToast(id))) return 'reported'
     if (currentRunId.value !== id) return 'skipped'
-    return startTab(id).tab
+    return startTab(id, picks).tab
   }
 
   /**
    * "Ask on the side" (SE-14): a new tab whose composer starts with `q` as a
    * quote card, the question left for the user to type. Never sends.
    */
-  async function openDraft(q: DraftQuote): Promise<AskSideResult> {
-    const made = await newTab()
+  async function openDraft(q: DraftQuote, picks?: SideChatPicks): Promise<AskSideResult> {
+    const made = await newTab(picks)
     if (typeof made === 'string') return made
     // The key its composer reads: the tab's own while the fork is made (the draft moves with it), else the side chat's.
     appendDraftQuote(sideChatTabDraftKey(made), q)
@@ -323,6 +326,7 @@ export function provideSideChat(session: RunSession) {
   async function openPanel(from: 'button' | 'menu') {
     const id = currentRunId.value
     if (!id || !available.value) return
+    if (win.isAway(id)) return win.forward(id, null)
     const known = store.byMain.has(id)
     const st = await loadedOrToast(id)
     if (!st || currentRunId.value !== id) return
@@ -408,19 +412,20 @@ export function provideSideChat(session: RunSession) {
    * was sent, held, or there was nothing to send; false when it was not (the
    * tab or a toast says why).
    */
-  async function ask(question: string): Promise<boolean> {
+  async function ask(question: string, picks?: SideChatPicks): Promise<boolean> {
     const id = currentRunId.value
     if (!id || !available.value) {
-      toast.error(t(sideChatAskBlock(currentRun.value, isSessionWindow) ?? 'run.sideChat.errors.not_started'))
+      toast.error(t(sideChatAskBlock(currentRun.value, isSessionWindow && !win.inWindow) ?? 'run.sideChat.errors.not_started'))
       return false
     }
     const text = question.trim()
+    if (win.isAway(id)) return win.forward(id, text ? { kind: 'ask', text, picks: picksNow() } : null).then(() => true)
     if (!text) {
       await show()
       return true
     }
     if (!(await loadedOrToast(id)) || currentRunId.value !== id) return false
-    const { tab: made, opened } = startTab(id)
+    const { tab: made, opened } = startTab(id, picks)
     await opened
     const now = store.findTab(id, made.key)
     if (!now || currentRunId.value !== id) return false
@@ -563,6 +568,7 @@ export function provideSideChat(session: RunSession) {
     }
     // Its open prompts were raised as a side chat's: they now notify and count as this session.
     clearSideOfPrompts(live.sessions.get(s.id)?.permissionQueue ?? [])
+    win.kept(currentRunId.value ?? '', s.id, s.project_id)
     dropTab(st, at.key)
     await runsStore.fetchRuns(s.project_id).catch(() => {})
     toast.success(t('run.sideChat.kept'))
@@ -573,15 +579,17 @@ export function provideSideChat(session: RunSession) {
     const id = currentRunId.value
     const s = side.value
     if (!id || !s || !text.trim()) return
-    appendDraftQuote(id, sideChatQuote(crypto.randomUUID(), text, s.id, anchor, note))
+    win.quoteToMain(id, sideChatQuote(crypto.randomUUID(), text, s.id, anchor, note))
   }
 
   /** "Add to session" (SE-40): a reference to this side chat in the main composer, not sent; the agent reads it. */
-  function addToSession(): boolean {
+  async function addToSession(): Promise<boolean> {
     const id = currentRunId.value
     const s = side.value
     if (!id || !s || !canReferenceSideChat(s)) return false
-    if (appendSideChatRef(id, s.id) === 'already') {
+    const added = await win.referenceToMain(id, s.id)
+    if (added === 'failed') return false
+    if (added === 'already') {
       toast.info(t('run.sideChat.alreadyInComposer'))
       return false
     }
@@ -599,14 +607,19 @@ export function provideSideChat(session: RunSession) {
   }, { immediate: true })
 
   // Coming back to a session: its panel as it was, or the side chats the backend
-  // still has open (after a restart).
-  watch(currentRunId, async (id) => {
-    if (!id || isSessionWindow) return
+  // still has open (after a restart); also once it came back from its window (SE-41).
+  async function settle(id: string | null) {
+    if (!id || !panelHere || win.waiting.value || await win.recheck(id) || currentRunId.value !== id) return
+    const back = store.returned.get(id)
+    const show = win.inWindow || !!back?.show
+    if (back) back.show = false
     const st = store.byMain.get(id)
     if (!st) {
-      await loaded(id)
+      const got = await loaded(id)
+      if (got && show) got.visible = true
       return
     }
+    if (show) st.visible = true
     // A main turn that ended while another session was on screen: what waited for it goes ahead.
     let held = false
     for (const at of [...st.tabs]) {
@@ -615,14 +628,15 @@ export function provideSideChat(session: RunSession) {
       if (next === 'send-held') held = true
     }
     if (held) await sendHeld(id)
-  }, { immediate: true })
+  }
+  watch([currentRunId, () => store.returned.get(currentRunId.value ?? '')?.seq], ([id]) => settle(id), { immediate: true })
 
   // A notification click parked for the session on screen (also one parked on an
   // earlier visit whose list failed), and again once a fork being made is done.
   watch(() => {
     const id = currentRunId.value
     const st = id ? store.byMain.get(id) : undefined
-    return id && !isSessionWindow && store.reveals.has(id) ? ([id, store.reveals.get(id), !st || sideChatCanRelist(st.tabs)] as const) : null
+    return id && panelHere && !win.waiting.value && !store.away.has(id) && store.reveals.has(id) ? ([id, store.reveals.get(id), !st || sideChatCanRelist(st.tabs)] as const) : null
   }, (now) => {
     if (now) void settleReveal(now[0])
   }, { immediate: true })
@@ -652,7 +666,7 @@ export function provideSideChat(session: RunSession) {
     if (!ids.length) return
     try {
       const existing = await store.existing(ids)
-      const live = new Set([...store.byMain.values()].flatMap((st) => st.tabs.flatMap((at) => [at.key, at.side?.id ?? at.key])))
+      const live = new Set([...store.byMain.values(), ...store.away.values()].flatMap((st) => st.tabs.flatMap((at) => [at.key, at.side?.id ?? at.key])))
       for (const key of sideChatOrphanDraftKeys(keys, existing, live)) drafts.clear(key)
     } catch (e) {
       console.warn('side chat: sweeping the drafts of purged side chats failed', e)
@@ -683,6 +697,7 @@ export function provideSideChat(session: RunSession) {
         const q = await selectionQuote(id, text, anchor)
         // A prompt's scan can outlast a switch: the side chat on screen is another session's then.
         if (currentRunId.value !== id) return 'skipped'
+        if (win.isAway(id)) return win.forward(id, { kind: 'draft', quote: q, picks: picksNow() }).then(() => 'made' as const)
         return openDraft(q)
       },
     }
@@ -694,6 +709,7 @@ export function provideSideChat(session: RunSession) {
   // The composer was built before this side chat (RunView): a typed /btw reaches it through this binding.
   session.bindSideChatAsk(ask)
   onBeforeUnmount(() => session.bindSideChatAsk(null))
+  win.bind({ settle, ask, openDraft })
 
   const quoteJump = useSideChatQuoteJump(session, { state, side, loadedOrToast, historyRead: () => historyRead })
 
@@ -701,6 +717,7 @@ export function provideSideChat(session: RunSession) {
     ...quoteJump,
     state, tabs, tab, side, shown, available, canAddTab, canAddToSession, mainRunning, sideRunning, entries, contextLost, tabRunning,
     toggle, show, newTab, openDraft, addTab, selectTab, send, ask, stop, hide, trash, keep, bringBack, addToSession,
+    inWindow: win.inWindow, canMove: win.canMove, detach: win.detach, dock: win.dock,
   }
   provide(SIDE_CHAT, api)
   return api

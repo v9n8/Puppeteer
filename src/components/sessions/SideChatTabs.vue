@@ -1,10 +1,13 @@
 <script setup lang="ts">
 // The side chat panel's header (SE-08): a strip of tabs, one side chat each,
-// with "+" (a new one) and X (hide the panel); under it the active tab's title
+// with "+" (a new one), its own window (SE-41: out, or back to the main window)
+// and X (hide the panel); under it the active tab's title
 // and a ⋯ menu of its actions (a tab with no side chat yet: just X). State lives in useSideChat.
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ArrowLeftToLine, Hourglass, MoreHorizontal, Plus, SquarePlus, Trash2, X } from 'lucide-vue-next'
+import {
+  ArrowLeftToLine, Hourglass, MoreHorizontal, Plus, SquareArrowDownLeft, SquareArrowOutUpRight, SquarePlus, Trash2, X,
+} from 'lucide-vue-next'
 import { Button, DropdownItem, DropdownMenu, DropdownSeparator, Spinner } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { SIDE_CHAT_TAB_PANEL_ID, sideChatTabId, sideChatTabNeighbour, sideChatTabTitle, sideChatTrashStep, type SideChatTab } from '@/lib/sideChat'
@@ -12,7 +15,14 @@ import { useSideChat } from './useSideChat'
 
 const { t } = useI18n()
 const { confirm } = useConfirm()
-const { state, tabs, tab, side, canAddTab, canAddToSession, tabRunning, addTab, selectTab, hide, trash, keep, addToSession } = useSideChat()
+const {
+  state, tabs, tab, side, canAddTab, canAddToSession, tabRunning, addTab, selectTab, hide, trash, keep, addToSession,
+  inWindow, canMove, detach, dock,
+} = useSideChat()
+// The move waits for a tab being opened or sent (its fork or message would land in the other window).
+const moveTitle = computed(() =>
+  !canMove.value ? t('run.sideChat.openWindowWait') : inWindow ? t('run.dockToMain') : t('run.sideChat.openWindow'),
+)
 
 const tabEls = new Map<string, HTMLElement>()
 
@@ -99,6 +109,17 @@ watch(() => state.value?.activeKey, (key) => {
       @click="addTab"
     >
       <Plus class="h-3.5 w-3.5" />
+    </Button>
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      :disabled="!canMove"
+      :title="moveTitle"
+      :aria-label="inWindow ? t('run.dockToMain') : t('run.sideChat.openWindow')"
+      @click="inWindow ? dock() : detach()"
+    >
+      <SquareArrowDownLeft v-if="inWindow" class="h-3.5 w-3.5" />
+      <SquareArrowOutUpRight v-else class="h-3.5 w-3.5" />
     </Button>
     <Button variant="ghost" size="icon-sm" :title="t('run.sideChat.close')" :aria-label="t('run.sideChat.close')" @click="hide">
       <X class="h-3.5 w-3.5" />

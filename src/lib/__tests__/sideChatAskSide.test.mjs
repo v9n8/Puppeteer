@@ -19,7 +19,7 @@ function body(src, name) {
 test('openDraft: a new tab whose draft gets the quote under the key its composer reads; nothing is sent', () => {
   const src = read('../../components/sessions/useSideChat.ts')
   const fn = body(src, 'openDraft')
-  assert.match(fn, /await newTab\(\)/)
+  assert.match(fn, /await newTab\(picks\)/)
   assert.match(fn, /if \(typeof made === 'string'\) return made/)
   assert.match(fn, /return 'made'/)
   assert.match(fn, /appendDraftQuote\(sideChatTabDraftKey\(/)

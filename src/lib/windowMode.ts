@@ -15,6 +15,8 @@ export const SESSION_WINDOW_PROJECT_ID = params.get('projectId')
 export const SESSION_WINDOW_RUN_ID = params.get('runId')
 /** The session window shows only that run's agents panel (UX-119, lib/sessionWindow `openAgentsWindow`). */
 export const IS_AGENTS_WINDOW = IS_SESSION_WINDOW && params.get('agentsWindow') === '1'
+/** The session window shows only that run's side chat panel (SE-41, lib/sessionWindow `openSideChatWindow`). */
+export const IS_SIDE_CHAT_WINDOW = IS_SESSION_WINDOW && params.get('sideChatWindow') === '1'
 
 // Pop-out windows load the same SPA with a query flag; render a bare,
 // chrome-less host (no sidebar / nav / background work) in those cases.

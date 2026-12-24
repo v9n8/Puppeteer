@@ -45,6 +45,11 @@ export function agentsWindowLabel(runId: string): string {
   return hashLabel(runId, 'session-agents-')
 }
 
+/** The window label of a run's side chat window (SE-41), open or not. */
+export function sideChatWindowLabel(runId: string): string {
+  return hashLabel(runId, 'session-sidechat-')
+}
+
 /** Bring an existing window to the front. Returns false if it's mid-teardown. */
 async function focusWindow(win: WebviewWindow): Promise<boolean> {
   try {
@@ -66,6 +71,15 @@ export async function focusSessionWindow(runId: string): Promise<boolean> {
   // A failed lookup must not leave the click doing nothing: the caller falls back.
   const existing = await WebviewWindow.getByLabel(hashLabel(runId)).catch((e) => {
     console.warn('[sessionWindow] cannot look up the window of run', runId, e)
+    return null
+  })
+  return existing ? focusWindow(existing) : false
+}
+
+/** Bring a run's side chat window (SE-41) to the front; false when it has none. */
+export async function focusSideChatWindow(runId: string): Promise<boolean> {
+  const existing = await WebviewWindow.getByLabel(sideChatWindowLabel(runId)).catch((e) => {
+    console.warn('[sessionWindow] cannot look up the side chat window of run', runId, e)
     return null
   })
   return existing ? focusWindow(existing) : false
@@ -94,6 +108,18 @@ export async function openAgentsWindow(projectId: string, runId: string): Promis
   if (!projectId || !runId) return null
   return openRunWindow(agentsWindowLabel(runId), { sessionWindow: '1', agentsWindow: '1', projectId, runId }, {
     title: 'Agents — Puppeteer', width: 380, height: 720, minWidth: 300, minHeight: 320,
+  })
+}
+
+/**
+ * Open (or focus) the window that shows only one run's side chat panel (SE-41):
+ * the session window with `sideChatWindow=1`. While it is open the run's own
+ * screen leaves the panel out (lib/sideChatWindowHost).
+ */
+export async function openSideChatWindow(projectId: string, runId: string): Promise<WebviewWindow | null> {
+  if (!projectId || !runId) return null
+  return openRunWindow(sideChatWindowLabel(runId), { sessionWindow: '1', sideChatWindow: '1', projectId, runId }, {
+    title: 'Side chat — Puppeteer', width: 420, height: 720, minWidth: 320, minHeight: 400,
   })
 }
 

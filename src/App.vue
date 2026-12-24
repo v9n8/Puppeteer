@@ -60,6 +60,7 @@ import {
   SESSION_WINDOW_PROJECT_ID,
   SESSION_WINDOW_RUN_ID,
   IS_AGENTS_WINDOW,
+  IS_SIDE_CHAT_WINDOW,
 } from '@/lib/windowMode'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { useRunsStore } from '@/stores/runs'
@@ -128,7 +129,8 @@ if (isSessionWindow && SESSION_WINDOW_RUN_ID) {
     async (title) => {
       const name = (title && title.trim()) || t('tray.untitledSession')
       try {
-        await getCurrentWebviewWindow().setTitle(IS_AGENTS_WINDOW ? t('agents.windowTitle', { name }) : name)
+        const title = IS_SIDE_CHAT_WINDOW ? t('run.sideChat.windowTitle', { name }) : IS_AGENTS_WINDOW ? t('agents.windowTitle', { name }) : name
+        await getCurrentWebviewWindow().setTitle(title)
       } catch {
         /* outside the Tauri shell */
       }

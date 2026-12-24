@@ -47,11 +47,12 @@ export function installCloseWindowKey(): void {
  * may go (nothing unsaved, or the user agreed to discard), and calls `raise`
  * right before it opens a prompt (Rust does not bring the window forward). A
  * close then destroys the window; a quit reports the answer to Rust, which
- * cancels the whole quit on a refusal. Returns the undo, for unmount. Outside
- * the Tauri shell it throws; callers catch.
+ * cancels the whole quit on a refusal. `purpose` says which one asks (the
+ * side chat window hands its panel back on a close only). Returns the undo,
+ * for unmount. Outside the Tauri shell it throws; callers catch.
  */
 export async function installCloseGuard(
-  guard: (raise: () => Promise<void>) => Promise<boolean>,
+  guard: (raise: () => Promise<void>, purpose: LeavePurpose) => Promise<boolean>,
 ): Promise<() => void> {
   const win = getCurrentWebviewWindow()
   const raise = async () => {
@@ -67,15 +68,18 @@ export async function installCloseGuard(
   // second ⌘W, ⌘Q after ⌘W, a quit re-asked after its timeout) shares that
   // prompt's answer. A second prompt would replace the first, which then
   // settles as "no" and cancels what the user is still answering.
+  // The purpose of the check that started the flight: a later one shares its answer.
+  let asked: LeavePurpose = 'close'
   const answer = singleFlight(async () => {
     try {
-      return await guard(raise)
+      return await guard(raise, asked)
     } catch (e) {
       console.warn('[window] leave check failed', e)
       return false
     }
   })
   const ask = async (purpose: LeavePurpose) => {
+    asked = purpose
     const ok = await answer()
     if (purpose === 'quit') await invoke(RESOLVE_LEAVE_CHECK_COMMAND, { ok })
     else if (ok) await win.destroy()

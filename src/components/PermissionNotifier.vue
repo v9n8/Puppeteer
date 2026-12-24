@@ -101,7 +101,10 @@ const pending = computed<PendingRun[]>(() => {
     if (!req) return
     const main = sideOf(s.runId, req, bySide)
     const sideShown = !!main && sideChats.showing(main, s.runId)
-    const target = notifyTargetFor({ runId: s.runId, sideOf: main, activeRunId: activeRunId.value, sideShown, focused })
+    const target = notifyTargetFor({
+      runId: s.runId, sideOf: main, activeRunId: activeRunId.value, sideShown, focused,
+      shownElsewhere: !!main && sideChats.showingAway(main, s.runId),
+    })
     if (target) out.push({ ...target, projectId: s.projectId, request: req })
   })
   return out

@@ -21,6 +21,8 @@ import { useSideChat } from './useSideChat'
 import { useSideChatFollow } from './useSideChatFollow'
 
 const { t } = useI18n()
+// `fill`: its own window (SE-41), the panel takes the whole width.
+const props = defineProps<{ fill?: boolean }>()
 const { renderText, fileMatcher, fileExists, pathChecker, fileListVersion, openFile, project } = useRunSession()
 const { state, tab, side, sideRunning, entries, contextLost, bringBack, quoteReveal } = useSideChat()
 
@@ -46,7 +48,7 @@ const { onLogScroll } = useSideChatFollow(logEl, () => tab.value?.key, () => ent
 </script>
 
 <template>
-  <aside v-if="state?.visible" class="flex w-[380px] shrink-0 flex-col border-l border-border bg-card" :aria-label="t('run.sideChat.title')" data-side-chat-drop>
+  <aside v-if="state?.visible" class="flex flex-col border-border bg-card" :class="props.fill ? 'w-full flex-1' : 'w-[380px] shrink-0 border-l'" :aria-label="t('run.sideChat.title')" data-side-chat-drop>
     <SideChatTabs />
 
     <!-- Fixed above the log, so it stays in view while the turns scroll. -->

@@ -11,7 +11,8 @@ import {
   matchSessionMentions, projectSessions, sessionOf, sessionReadBlocked, sessionReferenceBlocks, sessionToken,
   findSessionRefs, type SessionMention,
 } from '@/lib/sessionMentions'
-import { openSideChatRef, registerSideChatRefComposer } from '@/lib/sideChatRefActions'
+import { registerSideChatRefComposer } from '@/lib/sideChatRefActions'
+import { openSideChatRefAnywhere } from '@/lib/sideChatWindowHost'
 import { appendRefToken, sessionBlocksFor, sideChatRefCount, sideChatRefRowText, withSideChats } from '@/lib/sideChatRefs'
 import type { ComposerRefRow } from './useComposerPrMention'
 import { useComposerSessionDrop } from './useComposerSessionDrop'
@@ -27,7 +28,7 @@ export function useComposerSessionMention(
   core: RunSessionCore,
   deps: { composerEl: Ref<HTMLTextAreaElement | null>; followUpInput: Ref<string>; ownSideChats: boolean },
 ) {
-  const { t, toast, runsStore, projectId, currentRunId, features, isSessionWindow } = core
+  const { t, toast, runsStore, projectId, currentRunId, features } = core
 
   const sessions = computed<SessionMention[]>(() =>
     projectSessions(runsStore.runMeta.values(), projectId.value, currentRunId.value))
@@ -77,10 +78,10 @@ export function useComposerSessionMention(
       action: blockedWarning.value
         ? { label: t('run.sessionDrop.attachSummary'), run: () => void digest.attach(m, fromOf(m.id)) }
         : undefined,
-      // A session pop-out has no side chat panel.
-      open: isSessionWindow ? undefined : {
+      // Shown where the side chat lives: beside this composer, or in its own window (SE-41, from a pop-out too).
+      open: {
         label: t('run.sideChat.refOpen'),
-        run: () => (m.archived ? toast.info(t('run.sideChat.refClosedToast')) : openSideChatRef(mainRunId, m.id)),
+        run: () => (m.archived ? toast.info(t('run.sideChat.refClosedToast')) : openSideChatRefAnywhere(mainRunId, m.id, projectId.value)),
       },
     }
   }

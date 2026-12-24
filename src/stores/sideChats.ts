@@ -4,6 +4,7 @@ import { invoke } from '@/lib/tauri'
 import { sideChatIds, sideChatRestoredTabs, type SideChat, type SideChatPicks, type SideChatTab } from '@/lib/sideChat'
 import { revealSideChatTab, sideChatPanels, sideChatPanelsWith, sideChatShowing } from '@/lib/sideChatNotify'
 import type { SideChatRef } from '@/lib/sideChatRefs'
+import type { SideChatAwayPanel, SideChatWindowAction } from '@/lib/sideChatWindow'
 
 /**
  * One main session's side chat panel (TU-09): its tabs (SE-08), one side chat
@@ -26,16 +27,25 @@ export interface SideChatState {
  * session and coming back shows its panel as it was (the backend keeps the
  * side chats themselves: `side_chat_list` restores the tabs, hidden, after a
  * restart). X only hides a panel. The dock and the tray count these side chats
- * on their main session's row (`panels`), every tab, shown or hidden.
+ * on their main session's row (`panels`), every tab, shown or hidden. A panel
+ * in its own window (SE-41) is not in `byMain` here: `away` mirrors it.
  */
 export const useSideChatsStore = defineStore('sideChats', () => {
   const byMain = reactive(new Map<string, SideChatState>())
   /** Side chat id → main run id of a live side chat attached before its panel was loaded (a webview reload). */
   const detached = reactive(new Map<string, string>())
 
-  const ids = computed(() => new Set([...sideChatIds(byMain.values()), ...detached.keys()]))
+  /** main run id → its panel as its own window reports it (lib/sideChatWindowHost), read-only. */
+  const away = reactive(new Map<string, SideChatAwayPanel>())
+  /**
+   * main run id → its panel came back from its window (`show`: list it and show it, the window gave nothing;
+   * `actions`: entry points the window never ran, done here).
+   */
+  const returned = reactive(new Map<string, { seq: number; show: boolean; actions: SideChatWindowAction[] }>())
+
+  const ids = computed(() => new Set([...sideChatIds(byMain.values()), ...sideChatIds(away.values()), ...detached.keys()]))
   /** [main run id, the side chat ids of its tabs], for `sideChatMainBySide`. */
-  const panels = computed(() => sideChatPanelsWith(sideChatPanels(byMain), detached))
+  const panels = computed(() => sideChatPanelsWith([...sideChatPanels(byMain), ...sideChatPanels(away)], detached))
   /** main run id → side chat a notification click asked to show, until its tab is listed (`useSideChat`). */
   const reveals = reactive(new Map<string, string>())
 
@@ -104,6 +114,12 @@ export const useSideChatsStore = defineStore('sideChats', () => {
     return sideChatShowing(byMain.get(mainRunId), sideRunId)
   }
 
+  /** The panel of `mainRunId` in its own focused window shows side chat `sideRunId`. */
+  function showingAway(mainRunId: string, sideRunId: string): boolean {
+    const st = away.get(mainRunId)
+    return !!st?.focused && sideChatShowing(st, sideRunId)
+  }
+
   /**
    * Show side chat `sideRunId` in its main session's panel, its tab selected.
    * Tabs not loaded yet, or none with it yet (a session merge moved it here):
@@ -121,7 +137,7 @@ export const useSideChatsStore = defineStore('sideChats', () => {
   }
 
   return {
-    byMain, ids, panels, reveals, ensure, restore, findTab, list, refs, create, close, keep, noteDetached, byIds, existing, showing,
-    reveal, dropReveal,
+    byMain, away, returned, ids, panels, reveals, ensure, restore, findTab, list, refs, create, close, keep, noteDetached, byIds, existing, showing,
+    showingAway, reveal, dropReveal,
   }
 })

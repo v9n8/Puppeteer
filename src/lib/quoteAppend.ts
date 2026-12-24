@@ -5,7 +5,9 @@
 // windows taking the same quote would double it or clobber each other's copy.
 // The sender therefore names ONE writer: the run's session pop-out when it is
 // open (it shows that run's composer), else the main window. Every window
-// listens (installQuoteAppend, from main.ts); only the named one writes.
+// listens (installQuoteAppend, from main.ts); only the named one writes. The
+// side chat window (SE-41) sends its "Bring back" cards the same way, as
+// `quote:append-draft` with the card already built.
 //
 // FE-only: the event goes through `plugin:event|emit`.
 import { WebviewWindow, getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
@@ -23,6 +25,17 @@ export interface QuoteAppend {
   /** Typed in the file window's Quote popover (UX-46). */
   note?: string
   /** Focus the composer: the quote was taken in the composer's own window (a file tab, RT-19). */
+  focus?: boolean
+  /** Label of the one window that writes it. */
+  writer: string
+}
+
+/** A card built in another window (the side chat window's "Bring back", SE-41), for one writer. */
+export const DRAFT_QUOTE_APPEND = 'quote:append-draft'
+
+export interface DraftQuoteAppend {
+  runId: string
+  quote: DraftQuote
   focus?: boolean
   /** Label of the one window that writes it. */
   writer: string
@@ -91,6 +104,12 @@ export async function sendQuote(runId: string, text: string, source: QuoteSource
   await emit(QUOTE_APPEND, { runId, text, source, note, focus, writer } satisfies QuoteAppend)
 }
 
+/** `appendDraftQuote` in the window that writes `runId`'s composer (`composerWindowLabel`). */
+export async function sendDraftQuote(runId: string, quote: DraftQuote, focus = false): Promise<void> {
+  const writer = await composerWindowLabel(runId)
+  await emit(DRAFT_QUOTE_APPEND, { runId, quote, focus, writer } satisfies DraftQuoteAppend)
+}
+
 /** Listen for quotes this window is the writer of. Once per webview, after Pinia. */
 export async function installQuoteAppend(): Promise<void> {
   try {
@@ -100,6 +119,10 @@ export async function installQuoteAppend(): Promise<void> {
       const composer = [...composers].find((c) => c.runId() === q.runId)
       if (composer) composer.append(q.text, q.source, q.note, q.focus)
       else appendQuoteToDraft(q.runId, q.text, q.source, q.note)
+    })
+    await listen<DraftQuoteAppend>(DRAFT_QUOTE_APPEND, ({ payload: q }) => {
+      if (q?.writer !== me || !q.runId || !q.quote) return
+      appendDraftQuote(q.runId, q.quote, q.focus)
     })
   } catch {
     /* running outside the Tauri shell */

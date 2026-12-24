@@ -185,7 +185,7 @@ test('wiring: only the session composer lists its side chats', () => {
   assert.match(read('../../components/sessions/useComposerMention.ts'), /useComposerSessionMention\(core, \{ composerEl, followUpInput, ownSideChats: !!deps\.ownSideChats \}\)/)
 })
 
-test('wiring: the session mention resolves side chats, drag and drop keeps sessions only, no open in a pop-out', () => {
+test('wiring: the session mention resolves side chats, drag and drop keeps sessions only, open where the side chat lives', () => {
   const m = read('../../components/sessions/useComposerSessionMention.ts')
   assert.match(m, /const sides = useSideChatRefs\(core, deps\.ownSideChats\)/)
   assert.match(m, /withSideChats\(sessions\.value, sides\.sources\.value, currentRunId\.value \?\? ''\)/)
@@ -194,8 +194,9 @@ test('wiring: the session mention resolves side chats, drag and drop keeps sessi
   assert.match(m, /matchSessionMentions\(sessionList\.value, query\)/)
   assert.match(m, /sessionOf\(raw, merged\.value\.list\)/)
   assert.match(m, /findSessionRefs\(text, merged\.value\.list\)/)
-  assert.match(m, /open: isSessionWindow \? undefined : \{/)
-  assert.match(m, /m\.archived \? toast\.info\(t\('run\.sideChat\.refClosedToast'\)\) : openSideChatRef\(mainRunId, m\.id\)/)
+  // A pop-out asks the main window, which shows it in the side chat's own window (SE-41).
+  assert.match(m, /open: \{/)
+  assert.match(m, /m\.archived \? toast\.info\(t\('run\.sideChat\.refClosedToast'\)\) : openSideChatRefAnywhere\(mainRunId, m\.id, projectId\.value\)/)
   assert.match(m, /warning: blockedWarning\.value,\s*action: blockedWarning\.value\s*\? \{ label: t\('run\.sessionDrop\.attachSummary'\), run: \(\) => void digest\.attach\(m, fromOf\(m\.id\)\) \}/)
   assert.match(m, /opts\?\.sideChats === false \? merged\.value\.list\.filter\(\(m\) => !m\.sideOf\) : merged\.value\.list/)
   assert.match(m, /if \(deps\.ownSideChats\) onBeforeUnmount\(registerSideChatRefComposer\(\{ runId: \(\) => currentRunId\.value, add: addSideChatRef \}\)\)/)

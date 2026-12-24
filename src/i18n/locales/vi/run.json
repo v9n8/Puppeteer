@@ -654,6 +654,10 @@
     "hint": "{keys} gửi rồi mở Session chưa đọc kế tiếp"
   },
   "sideChat": {
+    "openWindow": "Mở trong cửa sổ riêng",
+    "openWindowWait": "Chờ Side chat mở hoặc gửi xong",
+    "windowTitle": "Side chat — {name}",
+    "windowUnreachable": "Cửa sổ chứa ô soạn tin của Session không phản hồi. Thử lại.",
     "open": "Side chat: hỏi bên lề Session này",
     "title": "Side chat",
     "bringBack": "Đem về",

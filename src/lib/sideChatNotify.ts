@@ -20,15 +20,18 @@ export interface NotifyTargetInput {
   sideShown: boolean
   /** The main window has the focus. */
   focused: boolean
+  /** Its side chat window (SE-41) has the focus and shows this side chat. */
+  shownElsewhere?: boolean
 }
 
 /**
  * Where a prompt of `runId` notifies, or null when the user is already looking
  * at it: a session on screen, or a side chat shown beside its main session in
- * the focused window.
+ * the focused window, or in its own focused window.
  */
 export function notifyTargetFor(i: NotifyTargetInput): NotifyTarget | null {
   if (!i.sideOf) return i.runId === i.activeRunId ? null : { runId: i.runId, sideRunId: null }
+  if (i.shownElsewhere) return null
   if (i.sideOf === i.activeRunId && i.sideShown && i.focused) return null
   return { runId: i.sideOf, sideRunId: i.runId }
 }

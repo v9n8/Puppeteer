@@ -16,11 +16,13 @@ import type { RunSessionCore } from './useRunSessionCore'
 export function useSideChatRefs(core: RunSessionCore, enabled: boolean): { sources: ComputedRef<SideChatRef[]> } {
   const { currentRunId } = core
   const store = useSideChatsStore()
+  // A panel in its own window (SE-41): its mirror here still names its side chats.
+  const tabsOf = (id: string) => store.byMain.get(id)?.tabs ?? store.away.get(id)?.tabs ?? []
   const listed = ref<{ mainRunId: string; refs: SideChatRef[] } | null>(null)
   // A tab made, closed or kept changes what the backend lists.
   const tabIds = computed(() => {
     const id = currentRunId.value
-    return id ? (store.byMain.get(id)?.tabs ?? []).map((tab) => tab.side?.id ?? '').join(',') : ''
+    return id ? tabsOf(id).map((tab) => tab.side?.id ?? '').join(',') : ''
   })
 
   // A failed read leaves the live tabs resolving; a closed side chat waits for the next read.
@@ -39,7 +41,7 @@ export function useSideChatRefs(core: RunSessionCore, enabled: boolean): { sourc
     const id = currentRunId.value
     if (!enabled || !id) return []
     const refs = listed.value?.mainRunId === id ? listed.value.refs : []
-    return sideChatRefSources(store.byMain.get(id)?.tabs ?? [], refs)
+    return sideChatRefSources(tabsOf(id), refs)
   })
   return { sources }
 }
@@ -58,7 +60,8 @@ export async function sessionsWithSideChats(sessions: SessionMention[], mainRunI
   } catch (e) {
     console.warn('side chat refs: could not list for a queued send', e)
   }
-  return withSideChats(sessions, sideChatRefSources(store.byMain.get(mainRunId)?.tabs ?? [], listed), mainRunId).list
+  const tabs = store.byMain.get(mainRunId)?.tabs ?? store.away.get(mainRunId)?.tabs ?? []
+  return withSideChats(sessions, sideChatRefSources(tabs, listed), mainRunId).list
 }
 
 /** "Attach summary" for a referenced side chat the agent cannot read. */

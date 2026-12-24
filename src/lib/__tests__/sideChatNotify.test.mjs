@@ -146,7 +146,8 @@ test('wiring: the notifier, the dock and the tray use these rules', async () => 
   assert.match(hook, /store\.reveals\.has\(id\) \? \(\[id, store\.reveals\.get\(id\), !st \|\| sideChatCanRelist\(st\.tabs\)\] as const\)/)
   // The store: every tab's side chat, the active tab only for "shown", a click selects the tab.
   const store = src('../../stores/sideChats.ts')
-  assert.match(store, /const panels = computed\(\(\) => sideChatPanelsWith\(sideChatPanels\(byMain\), detached\)\)/)
+  // A panel in its own window (SE-41) counts through its mirror, `away`.
+  assert.match(store, /const panels = computed\(\(\) => sideChatPanelsWith\(\[\.\.\.sideChatPanels\(byMain\), \.\.\.sideChatPanels\(away\)\], detached\)\)/)
   assert.match(store, /return sideChatShowing\(byMain\.get\(mainRunId\), sideRunId\)/)
   // A click selects its tab when one has it, else it is parked (tabs not loaded, or not listed yet).
   const reveal = store.slice(store.indexOf('function reveal('), store.indexOf('function dropReveal('))
@@ -191,7 +192,7 @@ test('reload and keep wiring: detached side chats, the lookup before the attach,
   const src = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8')
   const store = src('../../stores/sideChats.ts')
   assert.match(store, /const detached = reactive\(new Map<string, string>\(\)\)/)
-  assert.match(store, /const ids = computed\(\(\) => new Set\(\[\.\.\.sideChatIds\(byMain\.values\(\)\), \.\.\.detached\.keys\(\)\]\)\)/)
+  assert.match(store, /const ids = computed\(\(\) => new Set\(\[\.\.\.sideChatIds\(byMain\.values\(\)\), \.\.\.sideChatIds\(away\.values\(\)\), \.\.\.detached\.keys\(\)\]\)\)/)
   assert.match(store, /invoke<SideChat\[\]>\('side_chat_by_ids', \{ ids: runIds \}\)/)
   assert.match(store, /await invoke<void>\('side_chat_keep', \{ runId: sideRunId \}\)[^}]*detached\.delete\(sideRunId\)/)
   const events = src('../../composables/useMainWindowEvents.ts')
@@ -204,4 +205,13 @@ test('reload and keep wiring: detached side chats, the lookup before the attach,
   const keep = hook.slice(hook.indexOf('async function keep('), hook.indexOf('function bringBack('))
   assert.ok(keep.indexOf('clearSideOfPrompts(live.sessions.get(s.id)?.permissionQueue ?? [])') > keep.indexOf('await store.keep(s.id)'))
   assert.ok(keep.indexOf('clearSideOfPrompts(') > keep.indexOf('showError(e)'), 'a failed keep clears nothing')
+})
+
+test('a side chat shown in its own focused window does not notify; elsewhere it does', () => {
+  const side = (over) => notifyTargetFor(at({ runId: 'side', sideOf: 'main', activeRunId: 'other', sideShown: false, ...over }))
+  assert.equal(side({ shownElsewhere: true }), null)
+  // The main window focused on the main session, its panel in the window: still one notice.
+  assert.deepEqual(side({ activeRunId: 'main', shownElsewhere: false }), { runId: 'main', sideRunId: 'side' })
+  // Not a side chat: the flag changes nothing.
+  assert.deepEqual(notifyTargetFor(at({ activeRunId: 'other', shownElsewhere: true })), { runId: 'r', sideRunId: null })
 })

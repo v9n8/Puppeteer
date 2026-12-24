@@ -654,6 +654,10 @@
     "hint": "{keys} sends and opens the next unread Session"
   },
   "sideChat": {
+    "openWindow": "Open in its own window",
+    "openWindowWait": "Wait until the side chat has opened or sent",
+    "windowTitle": "Side chat — {name}",
+    "windowUnreachable": "The window holding this session's composer did not answer. Try again.",
     "open": "Side chat: ask beside this session",
     "title": "Side chat",
     "bringBack": "Bring back",

@@ -29,7 +29,7 @@ import { useConductorStore } from '@/stores/conductor'
 import { useConfirm } from '@/composables/useConfirm'
 import { usePrompt } from '@/composables/usePrompt'
 import { useToast } from '@/composables/useToast'
-import { IS_AGENTS_WINDOW, IS_SESSION_WINDOW } from '@/lib/windowMode'
+import { IS_AGENTS_WINDOW, IS_SESSION_WINDOW, IS_SIDE_CHAT_WINDOW } from '@/lib/windowMode'
 import { sessionSelection, type SessionPick } from '@/lib/sessionSelection'
 import { composerDefaults } from '@/lib/composerChips'
 import { applyModeApplied, type ModeApplied } from '@/lib/appliedPermissionMode'
@@ -188,8 +188,8 @@ export function useRunSessionCore() {
   // survives navigation and lets multiple runs stream at once.
   const session = computed(() => currentRunId.value ? live.get(currentRunId.value) : undefined)
   // Viewing a run reads it (UX-106): only while this window is shown and focused.
-  // The agents window (UX-119) shows none of the run's replies, so it reads nothing.
-  useSeenWhileViewing(IS_AGENTS_WINDOW ? ref(null) : currentRunId)
+  // The agents (UX-119) and side chat (SE-41) windows show none of the run's replies, so they read nothing.
+  useSeenWhileViewing(IS_AGENTS_WINDOW || IS_SIDE_CHAT_WINDOW ? ref(null) : currentRunId)
   const liveEntries = computed(() => session.value?.entries ?? [])
   const liveOutputLines = computed(() => session.value?.outputLines ?? [])
   const liveHasStream = computed(() => session.value?.hasStreamEvents ?? false)

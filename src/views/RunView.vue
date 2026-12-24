@@ -21,6 +21,7 @@ import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import { computed } from 'vue'
 import { createRunSession } from '@/components/sessions/useRunSession'
 import { provideSideChat } from '@/components/sessions/useSideChat'
+import { IS_SIDE_CHAT_WINDOW } from '@/lib/windowMode'
 import { effectiveLayout, fileAreaTab, SPLIT_MIN_WINDOW } from '@/lib/sessionTabs'
 import { useSessionTabsStore } from '@/stores/sessionTabs'
 
@@ -54,8 +55,9 @@ const hasChangedTab = computed(() => !!currentRunId.value && sessionTabs.stateFo
 </script>
 
 <template>
-  <!-- The run's agents window (UX-119): its agents panel and nothing else. -->
-  <div v-if="agentsPlace === 'window'" class="flex h-full overflow-hidden">
+  <!-- The run's side chat window (SE-41) / agents window (UX-119): that panel and nothing else. -->
+  <div v-if="IS_SIDE_CHAT_WINDOW" class="flex h-full overflow-hidden"><SideChatPanel fill /></div>
+  <div v-else-if="agentsPlace === 'window'" class="flex h-full overflow-hidden">
     <RunWorkerSidebar detached />
   </div>
   <div v-else class="flex flex-col h-full">
