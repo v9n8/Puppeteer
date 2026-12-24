@@ -256,11 +256,11 @@ defineExpose({ open, close })
           data-model-picker-panel
           role="dialog"
           :aria-label="t('modelPicker.dialog')"
-          class="fixed z-50 grid h-[340px] max-h-[calc(100vh-1rem)] w-[560px] max-w-[calc(100vw-1rem)] grid-rows-[minmax(0,1fr)_auto] rounded-md border border-border bg-popover text-xs text-popover-foreground shadow-lg shadow-black/20"
+          class="fixed z-50 grid h-[340px] max-h-[calc(100vh-1rem)] w-[400px] max-w-[calc(100vw-1rem)] grid-rows-[minmax(0,1fr)_auto] rounded-md border border-border bg-popover text-xs text-popover-foreground shadow-lg shadow-black/20"
           :style="{ left: `${pos.left}px`, top: `${pos.top}px` }"
           @keydown.esc.stop="onEsc"
         >
-          <div class="grid min-h-0 grid-cols-[44px_minmax(0,1fr)_168px]">
+          <div class="grid min-h-0 grid-cols-[44px_minmax(0,1fr)_136px]">
             <ModelPickerRail :tabs="tabs" :view="view" :engine="engine" @view="setView" />
             <ModelPickerList
               v-model:query="query"

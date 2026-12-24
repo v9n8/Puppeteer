@@ -154,3 +154,10 @@ test('the picker strings exist in en and vi with the same keys', () => {
   assert.ok(keys(en).length > 0)
   assert.deepEqual(keys(vi).sort(), keys(en).sort())
 })
+
+test('the panel keeps one narrow fixed width, so switching the engine tab never resizes it', () => {
+  const vue = read(DIR + 'ComposerModelPicker.vue')
+  assert.match(vue, /data-model-picker-panel[\s\S]*?class="[^"]*\bw-\[400px\] max-w-\[calc\(100vw-1rem\)\]/)
+  assert.doesNotMatch(vue, /\bw-max\b|\bw-\[560px\]/)
+  assert.match(vue, /grid-cols-\[44px_minmax\(0,1fr\)_136px\]/)
+})
