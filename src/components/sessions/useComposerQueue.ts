@@ -6,6 +6,7 @@ import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { invoke } from '@/lib/tauri'
 import type { DraftQuote } from '@/lib/quote'
 import { composerWindowLabel } from '@/lib/quoteAppend'
+import { useQueueSender } from './useQueueSender'
 import {
   emptyQueue, hasLiveWatch, headPicksCheck, isDueToSend, liveWatchAt, queuedOutgoing, queuedPreview, saveQueuedImages,
   withSteerId, type QueuedDraft, type QueuedImage, type QueuedMessage,
@@ -434,12 +435,15 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     if (currentRunId.value) queueStore.remove(currentRunId.value, itemId)
   }
 
-  // Inline edit of one chip's text (its attachments stay).
+  // Inline edit of one chip's text (its attachments stay), only in the window that
+  // sends this run's Queue (UX-210): in another one (main while the run's pop-out is
+  // open) the sending window's turn end would send the old text over the edit.
+  const chipsEditable = useQueueSender(currentRunId)
   const editingQueuedId = ref<string | null>(null)
   const queuedEditText = ref('')
   function startQueuedEdit(itemId: string) {
     const msg = queuedMessages.value.find((m) => m.id === itemId)
-    if (!msg) return
+    if (!msg || !chipsEditable.value) return
     editingQueuedId.value = itemId
     queuedEditText.value = msg.text
   }
@@ -464,10 +468,13 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     drainIfDue()
   }
   watch(currentRunId, () => { editingQueuedId.value = null; editHeldTurnEnd.value = null })
+  // The role moved to another window (the run popped out) with an edit open: it
+  // closes as a blur would, saved or the old text kept for a refused command.
+  watch(chipsEditable, (editable) => { if (!editable && editingQueuedId.value) saveQueuedEdit() })
 
   return {
-    queueStore, queuedMessages, queueNotice, handleQueue, sendQueuedNow, removeQueuedMessage, editingQueuedId,
-    queuedEditText, startQueuedEdit, saveQueuedEdit, cancelQueuedEdit, refusedSlash, returnMessage,
+    queueStore, queuedMessages, queueNotice, handleQueue, sendQueuedNow, removeQueuedMessage, chipsEditable,
+    editingQueuedId, queuedEditText, startQueuedEdit, saveQueuedEdit, cancelQueuedEdit, refusedSlash, returnMessage,
     composerSteerHeld, queueUnfitSteer,
   }
 }

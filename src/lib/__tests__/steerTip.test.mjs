@@ -80,6 +80,32 @@ test('a queued chip shows its picks, and a held Send now says it waits for the t
   assert.doesNotMatch(button.match(/\sclass="[^"]*"/)[0], /hover:/)
 })
 
+// UX-210: only the window that sends the Queue edits a chip; a disabled button could not
+// take focus, so aria-disabled keeps the tip reachable from the keyboard.
+test('a chip\'s pencil in a window that does not send the Queue is aria-disabled, keeps its name and says where to edit', () => {
+  const src = read('../../components/sessions/RunComposer.vue')
+  const i = src.indexOf('@click="startQueuedEdit(msg.id)"')
+  const tip = src.slice(src.lastIndexOf('<InfoTip', i), i)
+  const button = src.slice(src.lastIndexOf('<button', i), i)
+  assert.match(tip, /^<InfoTip :text="chipsEditable \? t\('run\.queuedEdit'\) : t\('run\.queuedEditOtherWindow'\)">\s*<template #trigger>\s*<button/)
+  assert.match(button, /:aria-disabled="!chipsEditable \|\| undefined"/)
+  assert.match(button, /:aria-label="t\('run\.queuedEdit'\)"/)
+  assert.doesNotMatch(button, /\s:disabled=|:title=/)
+  // InfoTip describes its wrapper span, not the button: the button names its own description.
+  assert.match(button, /:aria-describedby="chipsEditable \? undefined : editOtherWindowId"/)
+  assert.match(src, /const editOtherWindowId = useId\(\)/)
+  // One description, after the chip loop and still inside the queue block; only while read-only, and
+  // hidden as loose text (aria-describedby still reads it).
+  const block = src.slice(src.indexOf('<div v-if="queuedMessages.length"'), src.indexOf('<!-- Editing a sent message'))
+  assert.match(block, /<\/div>\n\s*<\/div>\n(\s*<!--[^\n]*-->\n)?\s*<span v-if="!chipsEditable" :id="editOtherWindowId" class="sr-only" aria-hidden="true">\{\{ t\('run\.queuedEditOtherWindow'\) \}\}<\/span>\n\s*<\/div>\n\s*$/)
+  const send = src.indexOf('@click="sendQueuedNow(msg.id)"')
+  assert.doesNotMatch(src.slice(src.lastIndexOf('<InfoTip', send), src.indexOf('</InfoTip>', send)), /chipsEditable/)
+  const remove = src.indexOf('@click="removeQueuedMessage(msg.id)"')
+  assert.doesNotMatch(src.slice(src.lastIndexOf('<button', remove), remove), /chipsEditable/)
+  assert.match(src.match(/const \{[^}]*\} = useRunSession\(\)/)[0], /\bchipsEditable\b/)
+  assert.equal(read('../../components/sessions/useRunComposer.ts').match(/chipsEditable/g)?.length, 2)
+})
+
 test('the held-picks texts exist in en and vi, and vi keeps Model, Effort, Steer and Queue', () => {
   const keys = ['modelNextMessageHint', 'steerHeldTitle', 'steerHeldQueued', 'queuedSendNowHeld', 'queuedHeldPicks']
   const en = json('../../i18n/locales/en/run.json')

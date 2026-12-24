@@ -294,6 +294,7 @@
   "queue": "Queue",
   "queueTitle": "Gửi tin này khi lượt đang chạy kết thúc (Enter). Tin chờ nằm phía trên ô soạn, sửa hoặc xoá được",
   "queuedEdit": "Sửa tin trong Queue",
+  "queuedEditOtherWindow": "Sửa trong cửa sổ riêng của Session này: Queue được gửi từ đó",
   "queuedSendNow": "Gửi ngay — nếu đang có lượt chạy, tin được chèn vào lượt đó (Steer); khi Steer tắt, tin bắt đầu ngay sau lượt đó",
   "queuedSendNowHeld": "Sẽ gửi khi lượt này kết thúc: Model hoặc Effort khác lượt đang chạy",
   "queuedHeldPicks": "Tin trong Queue này dùng Model hoặc Effort khác, nên chờ lượt đang chạy kết thúc.",

@@ -294,6 +294,7 @@
   "queue": "Queue",
   "queueTitle": "Send this once the running turn ends (Enter). It waits above the composer, where you can edit or remove it",
   "queuedEdit": "Edit queued message",
+  "queuedEditOtherWindow": "Edit in this Session's own window: its Queue is sent from there",
   "queuedSendNow": "Send now — while a turn runs, it goes into that turn (Steer); with Steer off, it starts right after that turn",
   "queuedSendNowHeld": "Sends when this turn ends: its model or effort differs from the running turn",
   "queuedHeldPicks": "This queued message uses another model or effort, so it waits for the running turn to end.",

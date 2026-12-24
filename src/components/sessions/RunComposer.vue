@@ -45,7 +45,7 @@ const {
   slashIndex, slashItems, slashRows, selectSlash, onComposerInput, mentionItems, selectMention, mentionChipResolve, ensureProjectFiles,
   insertCaptureRef, composerChecklist, applyChecklist, linkPicked,
   onComposerKeydown, sendAndNext, handleSendFollowUp, handleCancel, stopping, turnBusy, queuedMessages, composerSteerHeld, queueNotice, handleQueue,
-  sendQueuedNow, removeQueuedMessage, editingQueuedId, queuedEditText, startQueuedEdit, saveQueuedEdit,
+  sendQueuedNow, removeQueuedMessage, chipsEditable, editingQueuedId, queuedEditText, startQueuedEdit, saveQueuedEdit,
   cancelQueuedEdit, currentRunId, draftQuotes, removeDraftQuote, setDraftQuoteNote,
   shownHasMessage, isViewingHistory, historyHasMore, historyHasMoreBelow, jumpToQuote, openFile,
   editingMessage, rewindingEdit, cancelEditResend, mentionRefs,
@@ -57,6 +57,8 @@ const queueStore = useMessageQueueStore()
 function unwatchQueued(itemId: string) {
   if (currentRunId.value) queueStore.unwatch(currentRunId.value, itemId)
 }
+// A read-only chip pencil's description: InfoTip describes its wrapper, not the button (UX-210).
+const editOtherWindowId = useId()
 
 // `#` PR mentions: the popup's state, the chips, and the rows the draft's references get.
 const { popup: mentionPopup, isPrRef, isForeignPr, refRows, openPrInbox, sessionDropZone, sessionDropActive } = mentionRefs
@@ -385,14 +387,21 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
               <span v-if="msg.attachments" class="flex shrink-0 items-center gap-0.5 opacity-70">
                 <Paperclip class="h-3 w-3" />{{ msg.attachments }}
               </span>
-              <button
-                class="h-5 w-5 shrink-0 rounded flex items-center justify-center hover:bg-foreground/10 cursor-pointer"
-                :title="t('run.queuedEdit')"
-                :aria-label="t('run.queuedEdit')"
-                @click="startQueuedEdit(msg.id)"
-              >
-                <Pencil class="h-3 w-3" />
-              </button>
+              <!-- Only the window that sends the Queue edits a chip; elsewhere the tip says where (also on keyboard focus). -->
+              <InfoTip :text="chipsEditable ? t('run.queuedEdit') : t('run.queuedEditOtherWindow')">
+                <template #trigger>
+                  <button
+                    class="h-5 w-5 shrink-0 rounded flex items-center justify-center"
+                    :class="chipsEditable ? 'cursor-pointer hover:bg-foreground/10' : 'opacity-40 cursor-default'"
+                    :aria-disabled="!chipsEditable || undefined"
+                    :aria-label="t('run.queuedEdit')"
+                    :aria-describedby="chipsEditable ? undefined : editOtherWindowId"
+                    @click="startQueuedEdit(msg.id)"
+                  >
+                    <Pencil class="h-3 w-3" />
+                  </button>
+                </template>
+              </InfoTip>
               <!-- An InfoTip, not a title: a held Send now must say why on keyboard focus too. -->
               <InfoTip :text="msg.sendNowHeld ? t('run.queuedSendNowHeld') : t('run.queuedSendNow')">
                 <template #trigger>
@@ -431,6 +440,8 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
             </template>
           </div>
         </div>
+        <!-- Last, so the chips' spacing stays as it was; one description for every read-only pencil, hidden as loose text. -->
+        <span v-if="!chipsEditable" :id="editOtherWindowId" class="sr-only" aria-hidden="true">{{ t('run.queuedEditOtherWindow') }}</span>
       </div>
 
       <!-- Editing a sent message (UX-30): Send rewinds to just before it, Cancel brings the old draft back -->

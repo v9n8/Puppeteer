@@ -2,6 +2,7 @@
 // the queue due, and the composer that owns the queue sends the first message
 // once, when it shows the run again. A failed turn end sends nothing and holds;
 // a run not shown, a turn running or another window owning the queue waits.
+// The window that does not send the queue also cannot edit a chip (UX-210).
 // Loads the real useComposerQueue and queue store, imports rewritten to
 // absolute paths or stubs, Tauri's invoke stubbed.
 // Run: node --test src/lib/__tests__/composerQueueDue.test.mjs
@@ -28,16 +29,32 @@ const storeFile = write('messageQueue.ts', fs.readFileSync(path.join(root, 'src/
   .replace("from 'pinia'", `from '${pinia}'`)
   .replace("from 'vue'", `from '${vue}'`))
 const tauriStub = write('tauri.mjs', 'export const invoke = (...a) => globalThis.__invoke(...a)')
-// This window is `main`; `__owner` names the window that takes the run's composer state.
-const webviewStub = write('webview.mjs', "export function getCurrentWebviewWindow() { return { label: 'main' } }")
-const quoteStub = write('quoteAppend.mjs', "export async function composerWindowLabel() { return globalThis.__owner }")
+// This window is `main`; `__owner` names the window that takes the run's composer state
+// (an Error: the lookup throws; a function: asked each time). A found window keeps its
+// `tauri://destroyed` handler in `__destroyed`; `listen` keeps handlers in `__listeners`.
+const webviewStub = write('webview.mjs', `export function getCurrentWebviewWindow() { return { label: 'main' } }
+export const WebviewWindow = { getByLabel: async (label) => ({ label, once: async (ev, cb) => { if (ev === 'tauri://destroyed') globalThis.__destroyed.set(label, cb); return () => {} } }) }`)
+const quoteStub = write('quoteAppend.mjs', `export async function composerWindowLabel() {
+  const o = globalThis.__owner
+  if (o instanceof Error) throw o
+  return typeof o === 'function' ? o() : o
+}`)
+const eventStub = write('event.mjs', 'export async function listen(name, cb) { (globalThis.__listeners[name] ??= []).push(cb); return () => {} }')
 const bgStub = write('backgroundTasks.mjs', 'export function turnJustEnded() { return false }')
+const senderFile = write('useQueueSender.ts', fs.readFileSync(path.join(root, 'src/components/sessions/useQueueSender.ts'), 'utf8')
+  .replace(/^import type .*$/gm, '')
+  .replace("from 'vue'", `from '${vue}'`)
+  .replace("from '@tauri-apps/api/event'", `from '${f(eventStub)}'`)
+  .replace("from '@tauri-apps/api/webviewWindow'", `from '${f(webviewStub)}'`)
+  .replace("from '@/lib/quoteAppend'", `from '${f(quoteStub)}'`)
+  .replace("from '@/lib/windowsOverlay'", `from '${u('src/lib/windowsOverlay.ts')}'`))
 const composerFile = write('useComposerQueue.ts', fs.readFileSync(path.join(root, 'src/components/sessions/useComposerQueue.ts'), 'utf8')
   .replace(/^import type .*$/gm, '')
   .replace("from 'vue'", `from '${vue}'`)
   .replace("from '@tauri-apps/api/webviewWindow'", `from '${f(webviewStub)}'`)
   .replace("from '@/lib/tauri'", `from '${f(tauriStub)}'`)
   .replace("from '@/lib/quoteAppend'", `from '${f(quoteStub)}'`)
+  .replace("from './useQueueSender'", `from '${f(senderFile)}'`)
   .replace("from '@/lib/messageQueue'", `from '${u('src/lib/messageQueue.ts')}'`)
   .replace("from '@/lib/steerReturn'", `from '${u('src/lib/steerReturn.ts')}'`)
   .replace("from '@/lib/steerPicks'", `from '${u('src/lib/steerPicks.ts')}'`)
@@ -56,6 +73,9 @@ const { ref, computed } = await import(vue)
 const { useMessageQueueStore } = await import(f(storeFile))
 
 const settle = () => new Promise((r) => setTimeout(r, 30))
+// A tracked window opened or closed (lib/tray WINDOWS_CHANGED), or the found sending window closed.
+const windowsChanged = async () => { for (const cb of globalThis.__listeners['windows:changed'] ?? []) cb(); await settle() }
+const closeWindow = async (label) => { globalThis.__destroyed.get(label)(); await settle() }
 
 let n = 0
 /**
@@ -66,6 +86,9 @@ let n = 0
 async function setup({ shown = 'run-1', queued = ['first', 'second'], owner = 'main', budgetOver = false, keepStorage = false, newLaunch = false, engine = 'claude', picks = null, nowPicks = null, mirrored = false } = {}) {
   if (!keepStorage) stored.clear()
   globalThis.__owner = owner
+  // Earlier composers stay alive here: they must not hear this one's window events.
+  globalThis.__listeners = {}
+  globalThis.__destroyed = new Map()
   setActivePinia(createPinia())
   const store = useMessageQueueStore()
   // The main window's setup, before any composer mounts (useMainWindowEvents).
@@ -222,7 +245,7 @@ test('after an app restart the restored session sends nothing by itself and keep
 })
 
 // run.queueWaitingEdit is only for a turn end this window's chip edit held back:
-// an open edit alone, or one in a window that does not drain the queue, keeps the usual notice.
+// an open edit alone keeps the usual notice.
 test('chips waiting after a restart keep the usual notice, also with a chip edit open', async () => {
   const before = await setup({ shown: 'run-2' })
   await before.turnEnd()
@@ -234,12 +257,69 @@ test('chips waiting after a restart keep the usual notice, also with a chip edit
   assert.equal(q.queueNotice.value, 'run.queueWaiting')
 })
 
-test('a chip edit open in a window that does not own the queue keeps the usual notice at a turn end', async () => {
+// UX-210: the sending window's turn end would send the old text over an edit open in another window.
+test('a window that does not send the queue opens no chip edit, and its turn end sends nothing', async () => {
   const { q, sent, turnEnd } = await setup({ owner: 'session-run-1' })
+  assert.equal(q.chipsEditable.value, false)
   q.startQueuedEdit(q.queuedMessages.value[0].id)
-  q.queuedEditText.value = '/model sonnet'
+  assert.equal(q.editingQueuedId.value, null)
   await turnEnd()
   assert.deepEqual([q.queueNotice.value, sent], ['run.queueWaiting', []])
+})
+
+test('chips are editable only in the window that sends the queue; a failed lookup leaves them editable', async () => {
+  for (const [owner, editable] of [['session-run-1', false], ['main', true], [new Error('lookup failed'), true]]) {
+    const { q } = await setup({ owner })
+    assert.equal(q.chipsEditable.value, editable, String(owner))
+  }
+})
+
+test('losing the sending role closes an open chip edit like a blur: saved, or the old text kept on a refused command; nothing sent', async () => {
+  for (const [text, chips] of [
+    ['fix the test, but keep the old fixture', ['fix the test, but keep the old fixture', 'second']],
+    ['/model sonnet', ['first', 'second']],
+  ]) {
+    const { q, store, sent } = await setup()
+    q.startQueuedEdit(q.queuedMessages.value[0].id)
+    q.queuedEditText.value = text
+    globalThis.__owner = 'session-run-1'
+    await windowsChanged()
+    assert.equal(q.editingQueuedId.value, null, text)
+    assert.equal(q.chipsEditable.value, false, text)
+    assert.deepEqual(store.get('run-1').items.map((i) => i.draft.text), chips, text)
+    assert.deepEqual(sent, [], text)
+    assert.equal(!!store.get('run-1').due, false, text)
+  }
+})
+
+test('the sending role coming back makes chips editable again without a session switch', async () => {
+  const { q } = await setup({ owner: 'session-run-1' })
+  const firstId = q.queuedMessages.value[0].id
+  q.startQueuedEdit(firstId)
+  assert.equal(q.editingQueuedId.value, null)
+  globalThis.__owner = 'main'
+  await windowsChanged()
+  assert.equal(q.chipsEditable.value, true)
+  q.startQueuedEdit(firstId)
+  assert.deepEqual([q.editingQueuedId.value, q.queuedEditText.value], [firstId, 'first'])
+})
+
+test('a closed pop-out gives the role back even when nobody announces it', async () => {
+  const { q } = await setup({ owner: 'session-run-1' })
+  assert.ok(globalThis.__destroyed.has('session-run-1'))
+  globalThis.__owner = 'main'
+  await closeWindow('session-run-1')
+  assert.equal(q.chipsEditable.value, true)
+})
+
+test('an older, slower sender lookup does not overwrite a newer one', async () => {
+  const { q } = await setup()
+  let calls = 0
+  globalThis.__owner = () => (calls++ === 0 ? new Promise((r) => setTimeout(() => r('session-run-1'), 60)) : 'main')
+  void windowsChanged()
+  await windowsChanged()
+  await new Promise((r) => setTimeout(r, 100))
+  assert.equal(q.chipsEditable.value, true)
 })
 
 // UX-172: a queued message keeps the composer's picks of the moment it was queued.

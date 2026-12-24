@@ -960,7 +960,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   // ── Message queue (UX-25): useComposerQueue ───────────────────────────────
   const { askFromSlash, bindSideChatAsk } = useSideChatSlash(core, followUpInput)
   const {
-    queueStore, queuedMessages, queueNotice, handleQueue, sendQueuedNow, removeQueuedMessage, editingQueuedId,
+    queueStore, queuedMessages, queueNotice, handleQueue, sendQueuedNow, removeQueuedMessage, chipsEditable, editingQueuedId,
     queuedEditText, startQueuedEdit, saveQueuedEdit, cancelQueuedEdit, refusedSlash, returnMessage,
     composerSteerHeld, queueUnfitSteer,
   } = useComposerQueue(core, {
@@ -1045,7 +1045,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     selectMention, mentionRefs, insertCaptureRef, composerChecklist,
     applyChecklist, linkPicked, onComposerKeydown, sendAndNext, handleSendFollowUp, setupMentionBridge,
     handleCancel, stopping, selectionSurface, turnBusy, queuedMessages, composerSteerHeld, queueNotice, handleQueue, sendQueuedNow, answerQuestion,
-    removeQueuedMessage, editingQueuedId, queuedEditText, startQueuedEdit, saveQueuedEdit,
+    removeQueuedMessage, chipsEditable, editingQueuedId, queuedEditText, startQueuedEdit, saveQueuedEdit,
     cancelQueuedEdit, editingMessage, rewindingEdit, cancelEditResend, bindSideChatAsk,
     ...chips,
     ...slash,

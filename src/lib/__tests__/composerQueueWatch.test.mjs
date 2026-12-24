@@ -35,12 +35,15 @@ const confirmStub = write('confirm.mjs', 'export const useConfirm = () => ({ cho
 const budgetStub = write('runBudget.mjs', 'export const runBudgetStatus = async (...a) => globalThis.__budget(...a)')
 const selectionStub = write('sessionSelection.mjs', 'export const sameSelection = (a, b) => a === b')
 
+// This window sends the queue (UX-210: only that window edits a chip).
+const senderStub = write('useQueueSender.mjs', `import { ref } from '${vue}'\nexport const useQueueSender = () => ref(true)`)
 const composerFile = write('useComposerQueue.ts', read('src/components/sessions/useComposerQueue.ts')
   .replace(/^import type .*$/gm, '')
   .replace("from 'vue'", `from '${vue}'`)
   .replace("from '@tauri-apps/api/webviewWindow'", `from '${f(webviewStub)}'`)
   .replace("from '@/lib/tauri'", `from '${f(tauriStub)}'`)
   .replace("from '@/lib/quoteAppend'", `from '${f(quoteStub)}'`)
+  .replace("from './useQueueSender'", `from '${f(senderStub)}'`)
   .replace("from '@/lib/messageQueue'", `from '${u('src/lib/messageQueue.ts')}'`)
   .replace("from '@/lib/steerReturn'", `from '${u('src/lib/steerReturn.ts')}'`)
   .replace("from '@/lib/steerPicks'", `from '${u('src/lib/steerPicks.ts')}'`)
