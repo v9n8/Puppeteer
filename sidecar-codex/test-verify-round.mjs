@@ -67,7 +67,7 @@ function harness(env = { PUPPETEER_VERIFY_ON_STOP: '1' }, noTools = false) {
   const v = verifyRound(env, noTools, (text, level = 'info') => notes.push({ text, level }), (text) => starts.push(text))
   return { v, notes, starts }
 }
-const ok = (usage) => ({ type: 'result', subtype: 'success', usage })
+const ok = (usage) => ({ type: 'result', subtype: 'success', usage });
 
 { // edit, no check → held, one info line, the round starts; its end merges the usage.
   const { v, notes, starts } = harness()

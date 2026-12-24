@@ -63,7 +63,7 @@ async function main() {
   try {
     const q = query({ prompt: never(), options })
     // Drain in the background so control responses flow.
-    ;(async () => { try { for await (const _ of q) { /* nothing to read */ } } catch { /* ended by the abort */ } })()
+    ;(async () => { try { for await (const m of q) void m /* nothing to read */ } catch { /* ended by the abort */ } })()
     const rows = await q.supportedModels()
     if (!Array.isArray(rows)) throw new Error('supportedModels() did not return a list')
     const lines = rows.map(modelLine).filter((l) => l.value)

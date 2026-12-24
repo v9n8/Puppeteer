@@ -230,7 +230,7 @@ async function session(cli, api, mode, fn, { git = false } = {}) {
     const rpc = (method, params) => new Promise((res, rej) => {
       const id = nextId++
       const timer = setTimeout(() => { pending.delete(id); rej(new Inconclusive(`${method}: no reply in 20 s; stderr: ${stderr.slice(-400)}`)) }, 20_000)
-      pending.set(id, (m) => { clearTimeout(timer); m.error ? rej(new Error(`${method}: ${JSON.stringify(m.error)}`)) : res(m.result) })
+      pending.set(id, (m) => { clearTimeout(timer); if (m.error) rej(new Error(`${method}: ${JSON.stringify(m.error)}`)); else res(m.result) })
       child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n')
     })
     let buf = ''

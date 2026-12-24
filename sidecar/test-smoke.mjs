@@ -45,10 +45,10 @@ let buffer = ''
 const HARD_TIMEOUT = setTimeout(() => {
   console.error('\n[TIMEOUT] no result within 150s — killing sidecar')
   child.kill('SIGKILL')
-  finish(2)
+  finish()
 }, 150_000)
 
-function finish(code) {
+function finish() {
   clearTimeout(HARD_TIMEOUT)
   const fileOk = fs.existsSync(outFile)
   const content = fileOk ? fs.readFileSync(outFile, 'utf8').trim() : '(missing)'
@@ -104,7 +104,7 @@ function handle(msg) {
       break
     case '_puppeteer_closed':
       console.log('[closed]')
-      finish(0)
+      finish()
       break
     default: {
       // Raw stream-json SDK message.
@@ -130,6 +130,6 @@ function handle(msg) {
 child.on('exit', (code) => {
   if (!sawResult) {
     console.error(`[child exited early code=${code}]`)
-    finish(1)
+    finish()
   }
 })

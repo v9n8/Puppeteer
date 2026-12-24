@@ -108,7 +108,7 @@ async function main() {
   try {
     const q = query({ prompt: never(), options })
     // Drain in the background so control responses flow.
-    ;(async () => { try { for await (const _ of q) { /* nothing to read */ } } catch { /* ended by the abort */ } })()
+    ;(async () => { try { for await (const m of q) void m /* nothing to read */ } catch { /* ended by the abort */ } })()
     await new Promise((resolve) => setTimeout(resolve, SETTLE_MS))
     const status = await q.mcpServerStatus()
     if (!Array.isArray(status)) throw new Error('mcpServerStatus() did not return a list')

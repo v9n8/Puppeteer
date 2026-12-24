@@ -166,7 +166,7 @@ async function session(cli, api, fn, { sandbox = 'read-only' } = {}) {
     s.rpc = (method, params) => new Promise((resolve, reject) => {
       const id = nextId++
       const timer = setTimeout(() => { pending.delete(id); reject(new Inconclusive(`${method}: no reply in 20 s; stderr: ${stderr.slice(-400)}`)) }, 20_000)
-      pending.set(id, (m) => { clearTimeout(timer); m.error ? reject(new Error(`${method}: ${JSON.stringify(m.error)}`)) : resolve(m.result) })
+      pending.set(id, (m) => { clearTimeout(timer); if (m.error) reject(new Error(`${method}: ${JSON.stringify(m.error)}`)); else resolve(m.result) })
       child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n')
     })
     const guard = mcpCallGuard(lock.allowed, {

@@ -63,7 +63,10 @@ export function createContextUsage(out) {
     emit('scope')
     // A reading named this turn before anything bound it. A compaction's
     // reading counts after its boundary.
-    if (early?.[0] === turnId) compacting ? held.push(early[1]) : emit('sample', ...early[1])
+    if (early?.[0] === turnId) {
+      if (compacting) held.push(early[1])
+      else emit('sample', ...early[1])
+    }
     early = null
     return true
   }

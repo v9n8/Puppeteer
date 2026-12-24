@@ -145,7 +145,7 @@ async function cliArgs(options) {
   })
   setTimeout(() => q.close(), 50)
   try {
-    for await (const _ of q) break
+    for await (const m of q) { void m; break }
   } catch { /* closed on purpose; only the arguments matter */ }
   assert.ok(Array.isArray(args), 'the SDK never spawned')
   return args

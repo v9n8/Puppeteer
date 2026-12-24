@@ -1401,7 +1401,10 @@ async function bringUp() {
     .catch(() => {})
 
   ready = true
-  for (const t of promptQueue.splice(0)) t.steer ? steerTurn(t.text, t.images, t.id) : runPrompt(t.text, t.images, t.state, t.mode)
+  for (const t of promptQueue.splice(0)) {
+    if (t.steer) steerTurn(t.text, t.images, t.id)
+    else runPrompt(t.text, t.images, t.state, t.mode)
+  }
 }
 
 // Lightweight usage probe: initialize the app-server, read the account's plan

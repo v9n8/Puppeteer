@@ -78,7 +78,8 @@ const refusedOk = c.methods.join(',') === 'thread/start,turn/start,turn/steer' &
   c.steeredAcks.length === 0 && refusedOnce(c, 'steer-1')
 
 // A steer with no id (the unattended wrap-up) still gets its warning and a refusal line.
-const { id: _, ...noIdSteer } = steer
+const noIdSteer = { ...steer }
+delete noIdSteer.id
 const d = await runSidecar('no-id', [noIdSteer])
 const noIdOk = d.methods.join(',') === 'thread/start' &&
   d.warnings.length === 1 && d.steeredAcks.length === 0 && refusedOnce(d, null)
