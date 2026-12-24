@@ -12,7 +12,7 @@ import { AlertTriangle, Hourglass } from 'lucide-vue-next'
 import StreamLog from '@/components/StreamLog.vue'
 import { Spinner } from '@/components/ui'
 import { useSelectionSurface } from '@/composables/useSelectionSurface'
-import { SIDE_CHAT_TAB_PANEL_ID, sideChatTabId, sideChatContextLine } from '@/lib/sideChat'
+import { SIDE_CHAT_TAB_PANEL_ID, sideChatTabId } from '@/lib/sideChat'
 import { sideChatTabDraftKey } from '@/lib/sideChatComposer'
 import SideChatComposer from './SideChatComposer.vue'
 import SideChatTabs from './SideChatTabs.vue'
@@ -20,19 +20,13 @@ import { useRunSession } from './useRunSession'
 import { useSideChat } from './useSideChat'
 
 const { t } = useI18n()
-const { renderText, fileMatcher, fileExists, pathChecker, fileListVersion, openFile, project, currentRun } = useRunSession()
+const { renderText, fileMatcher, fileExists, pathChecker, fileListVersion, openFile, project } = useRunSession()
 const { state, tab, side, sideRunning, entries, contextLost, bringBack } = useSideChat()
 
 const logEl = ref<HTMLElement | null>(null)
 // The active tab's draft: one composer per tab (keyed by the tab), so switching
 // tabs remounts it on that tab's draft; its key follows the tab's side chat once made.
 const draftKey = computed(() => (tab.value ? sideChatTabDraftKey(tab.value) : ''))
-
-// Which session the side chat was forked from; follows a rename of it.
-const contextText = computed(() => {
-  const line = sideChatContextLine(currentRun.value?.title)
-  return 'params' in line ? t(line.key, line.params) : t(line.key)
-})
 
 // Its own selection surface: Quote here brings the text back to the main composer.
 useSelectionSurface({
@@ -55,12 +49,9 @@ watch(() => entries.value.length, () => nextTick(() => logEl.value?.scrollTo({ t
     <SideChatTabs />
 
     <!-- Fixed above the log, so it stays in view while the turns scroll. -->
-    <div class="shrink-0 border-b border-border px-3 py-1.5 text-xs">
-      <p class="truncate text-muted-foreground" :title="contextText">{{ contextText }}</p>
-      <p v-if="contextLost" role="status" class="mt-1 flex gap-1.5 text-warning">
-        <AlertTriangle class="mt-0.5 h-3.5 w-3.5 shrink-0" />{{ t('run.sideChat.noConversation') }}
-      </p>
-    </div>
+    <p v-if="contextLost" role="status" class="flex shrink-0 gap-1.5 border-b border-border px-3 py-1.5 text-xs text-warning">
+      <AlertTriangle class="mt-0.5 h-3.5 w-3.5 shrink-0" />{{ t('run.sideChat.noConversation') }}
+    </p>
 
     <div
       :id="SIDE_CHAT_TAB_PANEL_ID"

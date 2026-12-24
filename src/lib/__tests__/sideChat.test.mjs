@@ -18,7 +18,7 @@ register(
 )
 const {
   canSideChat, draftAfterSend, sideChatBlockReason, sideChatCanKeep, sideChatCanSend, sideChatEntries,
-  sideChatAskBlock, sideChatAskStep, sideChatContextLine, sideChatContextLost, sideChatErrorKey, sideChatIds,
+  sideChatAskBlock, sideChatAskStep, sideChatContextLost, sideChatErrorKey, sideChatIds,
   sideChatOpenFailure, sideChatOpenStep, sideChatQuote, sideChatRestore, sideChatResumeArgs, sideChatSeed, sideChatStep,
   sideChatVisibleEntries,
 } = await import('../sideChat.ts')
@@ -343,11 +343,6 @@ test('the panel never shows the hooks-off notice (the session bar has a chip); o
   const shown = sideChatVisibleEntries(sideChatEntries(records))
   assert.deepEqual(shown.filter((e) => e.kind === 'log').map((e) => e.text), ['[codex] codex-cli 0.1.0 is older than 0.50.0'])
   assert.deepEqual(shown.filter((e) => e.kind === 'user').map((e) => e.text), ['Why?'])
-})
-
-test('the context line names the main session, or "this session" when untitled', () => {
-  assert.deepEqual(sideChatContextLine('  Fix sync '), { key: 'run.sideChat.contextFrom', params: { title: 'Fix sync' } })
-  for (const t of [null, undefined, '', '  ']) assert.deepEqual(sideChatContextLine(t), { key: 'run.sideChat.contextFromUntitled' })
 })
 
 test('the fixed warning shows when no conversation came over, or the log says the context was lost', () => {

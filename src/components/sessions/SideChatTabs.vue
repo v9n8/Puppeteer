@@ -1,11 +1,11 @@
 <script setup lang="ts">
 // The side chat panel's header (SE-08): a strip of tabs, one side chat each,
 // with "+" (a new one) and X (hide the panel); under it the active tab's title
-// and its actions. State lives in useSideChat.
+// and a ⋯ menu of its actions (a tab with no side chat yet: just X). State lives in useSideChat.
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Hourglass, Plus, SquarePlus, Trash2, X } from 'lucide-vue-next'
-import { Button, Spinner } from '@/components/ui'
+import { ArrowLeftToLine, Hourglass, MoreHorizontal, Plus, SquarePlus, Trash2, X } from 'lucide-vue-next'
+import { Button, DropdownItem, DropdownMenu, DropdownSeparator, Spinner } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { SIDE_CHAT_TAB_PANEL_ID, sideChatTabId, sideChatTabNeighbour, sideChatTabTitle, sideChatTrashStep, type SideChatTab } from '@/lib/sideChat'
 import { useSideChat } from './useSideChat'
@@ -107,36 +107,23 @@ watch(() => state.value?.activeKey, (key) => {
 
   <div v-if="tab" class="flex h-8 shrink-0 items-center gap-1 border-b border-border px-3">
     <span class="min-w-0 flex-1 truncate text-xs font-semibold" :title="titleOf(tab)">{{ titleOf(tab) }}</span>
-    <Button
-      variant="ghost"
-      size="xs"
-      class="shrink-0"
-      :disabled="!canAddToSession"
-      :title="t('run.sideChat.addToSessionHint')"
-      @click="addToSession"
-    >
-      {{ t('run.sideChat.addToSession') }}
-    </Button>
-    <Button
-      v-if="side"
-      variant="ghost"
-      size="icon-sm"
-      :title="t('run.sideChat.keepTip')"
-      :aria-label="t('run.sideChat.keep')"
-      @click="keep"
-    >
-      <SquarePlus class="h-3.5 w-3.5" />
-    </Button>
-    <Button
-      v-if="trashStep === 'confirm'"
-      variant="ghost"
-      size="icon-sm"
-      :title="t('run.sideChat.trash')"
-      :aria-label="t('run.sideChat.trash')"
-      @click="onTrash"
-    >
-      <Trash2 class="h-3.5 w-3.5" />
-    </Button>
+    <DropdownMenu v-if="trashStep === 'confirm'" align="right" class="shrink-0">
+      <template #trigger>
+        <Button variant="ghost" size="icon-sm" :title="t('run.sideChat.actions')" :aria-label="t('run.sideChat.actions')">
+          <MoreHorizontal class="h-3.5 w-3.5" />
+        </Button>
+      </template>
+      <DropdownItem :disabled="!canAddToSession" :title="t('run.sideChat.addToSessionHint')" @click="addToSession">
+        <ArrowLeftToLine class="h-3.5 w-3.5" />{{ t('run.sideChat.addToSession') }}
+      </DropdownItem>
+      <DropdownItem :disabled="!side" :title="t('run.sideChat.keepTip')" @click="keep">
+        <SquarePlus class="h-3.5 w-3.5" />{{ t('run.sideChat.keep') }}
+      </DropdownItem>
+      <DropdownSeparator />
+      <DropdownItem variant="destructive" @click="onTrash">
+        <Trash2 class="h-3.5 w-3.5" />{{ t('run.sideChat.trash') }}
+      </DropdownItem>
+    </DropdownMenu>
     <Button
       v-else-if="trashStep === 'drop'"
       variant="ghost"

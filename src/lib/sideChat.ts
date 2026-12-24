@@ -483,11 +483,3 @@ export function sideChatVisibleEntries(entries: StreamEntry[]): StreamEntry[] {
 export function sideChatContextLost(conversation: boolean, entries: StreamEntry[]): boolean {
   return !conversation || entries.some(isContextLostMark)
 }
-
-/** The panel's fixed "Context from" line: its message key, with the main session's title when it has one. */
-export function sideChatContextLine(
-  title: string | null | undefined,
-): { key: 'run.sideChat.contextFrom'; params: { title: string } } | { key: 'run.sideChat.contextFromUntitled' } {
-  const name = title?.trim()
-  return name ? { key: 'run.sideChat.contextFrom', params: { title: name } } : { key: 'run.sideChat.contextFromUntitled' }
-}
