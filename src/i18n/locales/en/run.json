@@ -519,7 +519,8 @@
     "newTitle": "Start a new Session with {engine}",
     "newBody": "A fresh conversation, without this Session's context.",
     "continueTitle": "Continue this Session",
-    "continueBody": "{from} summarizes the Context, then {to} carries on in this Session."
+    "continueBody": "A new {to} Session that starts from this Session's Context. This one stops and stays in History.",
+    "switchButton": "Switch to {engine}…"
   },
   "errors": {
     "modelDisabled": "Model {model} is turned off in Settings › Model. Turn it on or pick another model.",

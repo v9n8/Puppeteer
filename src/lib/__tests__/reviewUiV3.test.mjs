@@ -152,7 +152,7 @@ test('UR-03: the shared flags card drops the long note and opens Settings › Fl
   }
 })
 
-test('UR-06 / RT-18: header order is flag chip, title, bookmarks, find, pop-out; ⋯ only in a session window', () => {
+test('UR-06 / RT-18: header order is flag chip, title, bookmarks, find, engine switch, pop-out; ⋯ only in a session window', () => {
   const src = read('../../components/sessions/RunHeader.vue')
   const t = src.slice(src.indexOf('<template>'))
   const at = (s) => t.indexOf(s)
@@ -160,7 +160,7 @@ test('UR-06 / RT-18: header order is flag chip, title, bookmarks, find, pop-out;
   assert.ok(at('<SessionFlagChip') >= 0 && at('<SessionFlagChip') < at('<SessionTitle'))
   assert.equal(t.split('<SessionFlagChip').length, 2)
   assert.ok(at('<SessionTitle') < at('<SessionBookmarksMenu') && at('<SessionBookmarksMenu') < at('run.findInSession'))
-  assert.ok(at('run.findInSession') < at('run.dockToMain'))
+  assert.ok(at('run.findInSession') < at('aria-label="switchLabel"') && at('aria-label="switchLabel"') < at('run.dockToMain'))
   assert.ok(at('run.dockToMain') < at('<DropdownMenu'))
   // The ⋯ menu only renders when the window has blocks (the main window has none).
   assert.match(t, /<DropdownMenu v-if="menuBlocks\.length"/)

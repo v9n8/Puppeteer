@@ -519,7 +519,8 @@
     "newTitle": "Bắt đầu Session mới với {engine}",
     "newBody": "Hội thoại mới, không mang Context của Session này.",
     "continueTitle": "Tiếp tục Session hiện tại",
-    "continueBody": "{from} tóm tắt Context rồi {to} làm tiếp trong Session này."
+    "continueBody": "Một Session {to} mới, bắt đầu từ Context của Session này. Session này dừng lại và vẫn nằm trong Lịch sử.",
+    "switchButton": "Chuyển sang {engine}…"
   },
   "errors": {
     "modelDisabled": "Model {model} đang tắt ở Cài đặt › Model. Bật lại hoặc chọn model khác.",

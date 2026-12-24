@@ -142,6 +142,25 @@ export function sessionPickerEngines(run: SessionRow, accounts: Record<AccountKi
   return engines.filter((kind) => catalog.offered(kind, null, run.project_id, accountFor(run, accounts, kind)).length > 0)
 }
 
+/**
+ * The engine a started Session's header offers to switch to (the engine switch dialog), or null for no button.
+ * Only a started session run with the hand-off on, whose other engine has models for this run's account
+ * (`enginesWithModels` = the picker rail's engines), and never in a session window: that window is bound to
+ * its one run, and both dialog choices load another run.
+ */
+export function engineSwitchTarget(input: {
+  selection: Pick<SessionSelection, 'engine' | 'locked'> | null
+  isSession: boolean
+  enginesWithModels: readonly AccountKind[]
+  handoffOn: boolean
+  sessionWindow: boolean
+}): AccountKind | null {
+  const { selection, isSession, enginesWithModels, handoffOn, sessionWindow } = input
+  if (!selection?.locked || !isSession || !handoffOn || sessionWindow) return null
+  const other: AccountKind = selection.engine === 'claude' ? 'codex' : 'claude'
+  return enginesWithModels.includes(other) ? other : null
+}
+
 /** Whether account `accountId` of the session's engine can run its exact model (its current account always can). */
 export function accountRunsModel(selection: SessionSelection, catalog: SessionCatalog, accountId: string): boolean {
   return accountId === selection.accountId

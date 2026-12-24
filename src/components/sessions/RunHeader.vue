@@ -1,29 +1,47 @@
 <script setup lang="ts">
-// The run screen's header: the flag chip, the session's name (click to rename), then Bookmarks, Find and pop-out.
+// The run screen's header: the flag chip, the session's name (click to rename), then Bookmarks, Find, the engine
+// switch (a started Session in the main window) and pop-out.
 // A session's own window adds a ⋯ menu with the session's actions. Connections and links live in the info bar
 // under the composer. State lives in useRunSession.
 import { useI18n } from 'vue-i18n'
 import { modKey } from '@/lib/platformLabels'
-import { MoreHorizontal, Search, SquareArrowOutUpRight, SquareArrowDownLeft } from 'lucide-vue-next'
+import { ArrowRightLeft, MoreHorizontal, Search, SquareArrowOutUpRight, SquareArrowDownLeft } from 'lucide-vue-next'
 import RunActionItems from '@/components/RunActionItems.vue'
 import { Button, DropdownMenu, DropdownSeparator } from '@/components/ui'
 import SessionTitle from '@/components/sessions/SessionTitle.vue'
 import SessionFlagChip from '@/components/sessions/SessionFlagChip.vue'
 import SessionBookmarksMenu from '@/components/sessions/SessionBookmarksMenu.vue'
 import { useRunSession } from './useRunSession'
-import { onBeforeUnmount } from 'vue'
+import { computed, onBeforeUnmount } from 'vue'
 import { sessionHeaderMenu } from '@/lib/sessionHeaderMenu'
 import { dockSessionToMain } from '@/lib/sessionWindow'
 import { registerMergeBack } from '@/lib/windowsOverlay'
 import { titleEditRequest } from './titleEditRequest'
+import { engineSwitchTarget } from '@/lib/sessionSelection'
+import { engineName } from '@/lib/permissionOrigin'
 
 const { t } = useI18n()
 const mod = modKey()
 const {
   projectId, isSessionWindow, currentRun, popoutSession, runActionProps, runActionHandlers, runFind,
+  selection, currentIsSession, railEngines, features, handoffTarget, engineSwitchBusy,
 } = useRunSession()
 
 const menuBlocks = sessionHeaderMenu({ isSessionWindow })
+
+// The composer has no engine switch (the picker shows the other engine disabled); a started Session switches here.
+const switchTarget = computed(() => engineSwitchTarget({
+  selection: selection.value,
+  isSession: currentIsSession.value,
+  enginesWithModels: railEngines.value,
+  handoffOn: features.allows('run.handoff'),
+  sessionWindow: isSessionWindow,
+}))
+const switchLabel = computed(() => t('run.handoff.switchButton', { engine: engineName(switchTarget.value) ?? '' }))
+
+function openEngineSwitch() {
+  handoffTarget.value = switchTarget.value
+}
 
 function dock() {
   if (currentRun.value) void dockSessionToMain(currentRun.value.id, projectId.value)
@@ -63,6 +81,18 @@ if (isSessionWindow) {
         @click="runFind.open.value ? runFind.closeFind() : runFind.openFind()"
       >
         <Search class="h-3.5 w-3.5" />
+      </Button>
+      <!-- Opens the engine switch dialog; hidden in a session's own window (see engineSwitchTarget). -->
+      <Button
+        v-if="switchTarget"
+        variant="ghost"
+        size="icon-sm"
+        :title="switchLabel"
+        :aria-label="switchLabel"
+        :disabled="engineSwitchBusy"
+        @click="openEngineSwitch"
+      >
+        <ArrowRightLeft class="h-3.5 w-3.5" />
       </Button>
       <!-- Pop out here; "back to main window" in the session's own window (QĐ-08). -->
       <Button
