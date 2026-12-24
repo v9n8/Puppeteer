@@ -212,3 +212,11 @@ test('wiring: the panel holds only the composer; sends carry images and quotes; 
   assert.match(chat, /const msg = \{ text, prompt: text, images: \[\] \}/)
   assert.match(src('../../components/sessions/useRunSession.ts'), /treeDropTargetAt\(x, y\) !== null \|\| overSideChat\(x, y\)/)
 })
+
+test('no key hint beside Send: the keys are in the Send button\'s hover text', async () => {
+  const { readFileSync } = await import('node:fs')
+  const composer = readFileSync(new URL('../../components/sessions/SideChatComposer.vue', import.meta.url), 'utf8')
+  assert.doesNotMatch(composer, /⏎/)
+  assert.equal(composer.match(/t\('run\.sideChat\.keysHint'\)/g)?.length, 1)
+  assert.match(composer, /<Button v-else class="shrink-0" :title="t\('run\.sideChat\.keysHint'\)" :disabled="!canSend" @click="submit">/)
+})

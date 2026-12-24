@@ -501,14 +501,10 @@ onBeforeUnmount(() => {
             @select-mode="onMode"
           />
           <span class="flex-1" />
-          <span class="shrink-0 font-mono text-2xs text-muted-foreground" :title="t('run.sideChat.keysHint')">
-            <span aria-hidden="true">⏎</span>
-            <span class="sr-only">{{ t('run.sideChat.keysHint') }}</span>
-          </span>
           <Button v-if="sideRunning" variant="outline" class="shrink-0" @click="stop">
             <Square class="h-4 w-4" fill="currentColor" />{{ t('run.sideChat.stop') }}
           </Button>
-          <Button v-else class="shrink-0" :disabled="!canSend" @click="submit">
+          <Button v-else class="shrink-0" :title="t('run.sideChat.keysHint')" :disabled="!canSend" @click="submit">
             <Send class="h-3.5 w-3.5" />{{ t('run.sideChat.send') }}
           </Button>
         </div>

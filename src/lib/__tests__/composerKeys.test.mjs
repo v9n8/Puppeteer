@@ -107,3 +107,13 @@ test('the setting is stored with a default of on and has en + vi texts', () => {
     assert.ok(km.sendAndNext && km.sendAndNextHelp, `${lang}/keymap.sendAndNext*`)
   }
 })
+
+test('no key hint beside the send buttons: Send and next adds its keys to the primary and Queue hover text', () => {
+  const vue = read('components/sessions/RunComposer.vue')
+  assert.doesNotMatch(vue, /data-send-next-hint/)
+  assert.match(vue, /const withSendNext = \(title: string\) => \(sendAndNext\.value \? `\$\{title\}\\n\$\{t\('run\.sendNext\.hint', \{ keys: sendNextKeys \}\)\}` : title\)/)
+  assert.match(vue, /return withSendNext\(base\)/)
+  assert.match(vue, /v-if="!turnBusy"[\s\S]*?:title="primaryTitle"/)
+  // While a turn runs the same keys queue the message, then move on: Queue says so too.
+  assert.match(vue, /:title="withSendNext\(t\('run\.queueTitle'\)\)"/)
+})

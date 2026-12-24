@@ -71,6 +71,16 @@ const firstSessionRow = computed(() => mentionItems.value.findIndex((item) => it
 
 // Cmd/Ctrl+Enter sends, then opens the next unread session (off in a pop-out).
 const sendNextKeys = formatAccelerator('CmdOrCtrl+Enter', IS_MAC)
+// Its keys sit in the hover text of the buttons it acts like (send, queue), not beside them, to keep the toolbar quiet.
+const withSendNext = (title: string) => (sendAndNext.value ? `${title}\n${t('run.sendNext.hint', { keys: sendNextKeys })}` : title)
+const primaryTitle = computed(() => {
+  const base = currentStatus.value === 'fetched'
+    ? t('run.startRunEnter')
+    : currentStatus.value === 'running'
+      ? t('run.sendNowTitle')
+      : chatEligible.value ? t('run.resumeAndSend') : t('run.rerunWithDefault')
+  return withSendNext(base)
+})
 
 // The palette shows about nine of up to ~100 rows: keep the keyboard row in
 // view, also when ↑ wraps from the first row to the last.
@@ -663,16 +673,6 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
           </div>
 
           <div ref="toolbarEnd" class="ml-auto flex items-center gap-1.5 shrink-0">
-            <!-- Only the keys, to keep the toolbar narrow; the hover text says what they do. -->
-            <span
-              v-if="sendAndNext"
-              data-send-next-hint
-              class="shrink-0 font-mono text-2xs text-muted-foreground"
-              :title="t('run.sendNext.hint', { keys: sendNextKeys })"
-            >
-              <span aria-hidden="true">{{ sendNextKeys }}</span>
-              <span class="sr-only">{{ t('run.sendNext.hint', { keys: sendNextKeys }) }}</span>
-            </span>
             <Button
               v-if="currentStatus === 'running'"
               variant="outline"
@@ -703,7 +703,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
                 </template>
               </InfoTip>
               <Button
-                                :title="t('run.queueTitle')"
+                :title="withSendNext(t('run.queueTitle'))"
                 @click="handleQueue"
               >
                 {{ t('run.queue') }}
@@ -714,13 +714,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
               class="shrink-0"
               :disabled="primaryDisabled"
               @click="handlePrimaryAction"
-              :title="currentStatus === 'fetched'
-                ? t('run.startRunEnter')
-                : currentStatus === 'running'
-                  ? t('run.sendNowTitle')
-                  : chatEligible
-                    ? t('run.resumeAndSend')
-                    : t('run.rerunWithDefault')"
+              :title="primaryTitle"
             >
               <component :is="chatSendLabel === t('run.sendLabelRun') ? Play : Send" class="h-3.5 w-3.5" />
               {{ chatSendLabel }}
