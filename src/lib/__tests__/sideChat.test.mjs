@@ -304,8 +304,11 @@ test('wiring: the side chat panel has its own picker, seeded at open, sent on re
   for (const file of [panel, composer]) {
     assert.doesNotMatch(file, /<AppSelect\b/)
     assert.doesNotMatch(file, /run\.sideChat\.mode/)
-    assert.doesNotMatch(file, /onPickerClosed|focusIfLost|@closed/, 'the panel never opens the picker by open()')
+    assert.doesNotMatch(file, /onPickerClosed|@closed/, 'the panel never opens the picker by open()')
   }
+  assert.doesNotMatch(composer, /focusIfLost/, 'the panel never opens the picker by open()')
+  // The panel's one focus return hands focus to the main composer when it hides (SE-44), not to a picker.
+  assert.deepEqual(panel.match(/focusIfLost\([^\n]*/g), ['focusIfLost(() => composerEl.value)'])
   // One source for the footer picker and the turn: the active tab.
   assert.match(src('../../components/sessions/useSideChatPicker.ts'), /const model = computed\(\(\) => tab\.value\?\.model/)
   const chat = src('../../components/sessions/useSideChat.ts')

@@ -508,3 +508,20 @@ export function sideChatVisibleEntries(entries: StreamEntry[]): StreamEntry[] {
 export function sideChatContextLost(conversation: boolean, entries: StreamEntry[]): boolean {
   return !conversation || entries.some(isContextLostMark)
 }
+
+/**
+ * Whether hiding the panel (X, or its last tab closed or kept) hands focus to the
+ * main composer (SE-44): the control that had it unmounts, so focus would drop to
+ * <body>. Focus the user already moved elsewhere stays; the side chat window has
+ * no main composer.
+ */
+export function sideChatHideReturnsFocus(
+  active: Element | null,
+  body: HTMLElement,
+  panel: Pick<Node, 'contains'> | null,
+  ownWindow: boolean,
+): boolean {
+  if (ownWindow) return false
+  if (!active || active === body) return true
+  return !!panel?.contains(active)
+}

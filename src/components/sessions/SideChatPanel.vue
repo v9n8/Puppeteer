@@ -5,15 +5,17 @@
 // selection, is "Bring back": a quote card in the main session's composer.
 // One side chat per tab (SideChatTabs); this shows the active one. State lives
 // in useSideChat; the composer at the bottom is SideChatComposer.
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { AlertTriangle, Hourglass } from 'lucide-vue-next'
 import StreamLog from '@/components/StreamLog.vue'
 import { Spinner } from '@/components/ui'
 import { useSelectionSurface } from '@/composables/useSelectionSurface'
-import { SIDE_CHAT_TAB_PANEL_ID, sideChatTabId } from '@/lib/sideChat'
+import { focusIfLost } from '@/lib/focusReturn'
+import { SIDE_CHAT_TAB_PANEL_ID, sideChatHideReturnsFocus, sideChatTabId } from '@/lib/sideChat'
 import { sideChatTabDraftKey } from '@/lib/sideChatComposer'
+import { IS_SIDE_CHAT_WINDOW } from '@/lib/windowMode'
 import SideChatComposer from './SideChatComposer.vue'
 import SideChatTabs from './SideChatTabs.vue'
 import { useRunSession } from './useRunSession'
@@ -23,9 +25,10 @@ import { useSideChatFollow } from './useSideChatFollow'
 const { t } = useI18n()
 // `fill`: its own window (SE-41), the panel takes the whole width.
 const props = defineProps<{ fill?: boolean }>()
-const { renderText, fileMatcher, fileExists, pathChecker, fileListVersion, openFile, project } = useRunSession()
+const { renderText, fileMatcher, fileExists, pathChecker, fileListVersion, openFile, project, composerEl } = useRunSession()
 const { state, tab, side, sideRunning, entries, contextLost, bringBack, quoteReveal } = useSideChat()
 
+const panelEl = ref<HTMLElement | null>(null)
 const logEl = ref<HTMLElement | null>(null)
 // The active tab's draft: one composer per tab (keyed by the tab), so switching
 // tabs remounts it on that tab's draft; its key follows the tab's side chat once made.
@@ -43,12 +46,21 @@ function onOpenUrl(url: string) {
   openUrl(url).catch(() => { /* opener unavailable */ })
 }
 
+// Hiding the panel (X, or its last tab closed or kept) unmounts the control that
+// had focus, dropping it to <body>: hand it to the main composer (SE-44). Checked
+// before the render that removes the panel. A session change swaps the state: left alone.
+watch(() => [state.value, state.value?.visible] as const, ([st, visible], [prev, was]) => {
+  if (st !== prev || !was || visible) return
+  if (!sideChatHideReturnsFocus(document.activeElement, document.body, panelEl.value, IS_SIDE_CHAT_WINDOW)) return
+  focusIfLost(() => composerEl.value)
+}, { flush: 'pre' })
+
 // Follow the answer while it streams, unless the reader left the bottom.
 const { onLogScroll } = useSideChatFollow(logEl, () => tab.value?.key, () => entries.value, quoteReveal)
 </script>
 
 <template>
-  <aside v-if="state?.visible" class="flex flex-col border-border bg-card" :class="props.fill ? 'w-full flex-1' : 'w-[380px] shrink-0 border-l'" :aria-label="t('run.sideChat.title')" data-side-chat-drop>
+  <aside v-if="state?.visible" ref="panelEl" class="flex flex-col border-border bg-card" :class="props.fill ? 'w-full flex-1' : 'w-[380px] shrink-0 border-l'" :aria-label="t('run.sideChat.title')" data-side-chat-drop>
     <SideChatTabs />
 
     <!-- Fixed above the log, so it stays in view while the turns scroll. -->
