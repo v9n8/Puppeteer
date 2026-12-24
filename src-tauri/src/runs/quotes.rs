@@ -412,11 +412,11 @@ pub(crate) fn locate_prompts(path: &Path, offsets: &[u64]) -> std::io::Result<Ve
 #[tauri::command]
 pub async fn list_run_quotes(db: State<'_, Db>, run_id: String) -> Result<Vec<RunQuote>, String> {
     let mut quotes = of_run(db.inner(), &run_id).await?;
-    let ids: Vec<&str> = {
-        let mut ids: Vec<&str> = quotes
+    let ids: Vec<String> = {
+        let mut ids: Vec<String> = quotes
             .iter()
             .filter(|q| q.kind == "entry")
-            .filter_map(|q| q.source_entry_id.as_deref())
+            .filter_map(|q| q.source_entry_id.clone())
             .collect();
         ids.sort_unstable();
         ids.dedup();
@@ -436,13 +436,19 @@ pub async fn list_run_quotes(db: State<'_, Db>, run_id: String) -> Result<Vec<Ru
         return Ok(quotes);
     }
     let row = crate::commands::runs::fetch_run_log_row(db.inner(), &run_id).await?;
-    let (found, prompts_found) = match crate::commands::runs::resolve_log_source(&row, &run_id) {
-        Some((_, path)) => (
+    // The scans may read the whole log (tens of MB): keep them off the async runtime.
+    let (found, prompts_found) = tokio::task::spawn_blocking(move || -> Result<(HashMap<String, u64>, Vec<u64>), String> {
+        let Some((_, path)) = crate::commands::runs::resolve_log_source(&row, &run_id) else {
+            return Ok((HashMap::new(), Vec::new()));
+        };
+        let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+        Ok((
             locate_messages(&path, &ids).map_err(|e| format!("read log: {e}"))?,
             locate_prompts(&path, &prompts).map_err(|e| format!("read log: {e}"))?,
-        ),
-        None => (HashMap::new(), Vec::new()),
-    };
+        ))
+    })
+    .await
+    .map_err(|e| e.to_string())??;
     for q in &mut quotes {
         q.source_offset = if q.kind == "prompt" {
             q.prompt_offset.and_then(|o| u64::try_from(o).ok()).filter(|o| prompts_found.contains(o))
