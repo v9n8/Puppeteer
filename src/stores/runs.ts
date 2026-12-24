@@ -171,9 +171,6 @@ export interface RunRecord {
   /** The worker's own git worktree (`runs.worktree_path`, V3-23); null / absent =
    *  it ran in the Project directory. `list_runs` fills it. */
   worktree_path?: string | null
-  /** The compare group this session was started in (`runs.compare_group_id`, TU-04);
-   *  null / absent = not a comparison. `list_runs` fills it. */
-  compare_group_id?: string | null
   /** When the session was archived (`runs.archived_at`, CA-08); null / absent = not archived.
    * History and the Board leave an archived session out (lib/runArchive). */
   archived_at?: string | null

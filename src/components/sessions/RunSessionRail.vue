@@ -2,13 +2,12 @@
 // Left rail of the run screen: Session tab (new session, sync sessions,
 // History list) and Files tab. RunView hides it in focus mode and in a
 // session pop-out. State lives in useRunSession.
-import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { runActivityAt } from '@/stores/runs'
 import {
   Clock, MessageSquare, X, ShieldQuestion, MessageCircleQuestion, Pin,
   Shield, Pencil, Check, FolderTree, MoreHorizontal, Search, Network, Plus,
-  ChevronLeft, ChevronRight, RefreshCw, GitCompareArrows,
+  ChevronLeft, ChevronRight, RefreshCw,
 } from 'lucide-vue-next'
 import RunActionItems from '@/components/RunActionItems.vue'
 import HistoryFlagFilter from '@/components/sessions/HistoryFlagFilter.vue'
@@ -17,15 +16,10 @@ import HistoryUnseenDot from '@/components/sessions/HistoryUnseenDot.vue'
 import { useUnseenRunIds } from '@/composables/useUnseenRuns'
 import MultiSelectBar from '@/components/sessions/MultiSelectBar.vue'
 import FileTree from '@/components/FileTree.vue'
-import CompareStartDialog from '@/components/compare/CompareStartDialog.vue'
-import { useCompareDialog } from '@/components/compare/useCompareDialog'
 import { Button, Input, DropdownMenu, ContextMenu } from '@/components/ui'
 import { projectTileClass, swatchClass } from '@/lib/projectAppearance'
 import { treePathIn } from '@/lib/sessionPaths'
 import { enterUnlessIme, isImeKey } from '@/lib/imeKey'
-import { compareGate, compareGroupsOf } from '@/lib/compareGroup'
-import { WORKTREE_FEATURE } from '@/lib/worktreeScripts'
-import { useFeaturesStore } from '@/stores/features'
 import { useRunSession } from './useRunSession'
 import { useSessionSync } from './useSessionSync'
 import { useSessionRowDrag } from './useSessionRowDrag'
@@ -47,14 +41,6 @@ const {
 const { onRowPointerDown, onRowClick: onRowClickUnlessDragged } = useSessionRowDrag({ selectedRuns, label: runLabel, onRowClick })
 const { syncingSessions, canSyncSessions, syncTitle, syncSessions } = useSessionSync(session)
 const unseenIds = useUnseenRunIds()
-
-// Compare across models: shown while worktrees are on; the form says why a
-// project cannot branch. History rows of a group open its Compare screen.
-const features = useFeaturesStore()
-const { openCompare } = useCompareDialog()
-const compareOpen = ref(false)
-const compareVisible = computed(() => compareGate(features.isOn(WORKTREE_FEATURE), null).visible)
-const compareGroups = computed(() => compareGroupsOf(runsStore.runs))
 
 // The tree lists the Project: a click shows that file, even for a worker whose
 // tabs read from its worktree.
@@ -106,17 +92,6 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
         <Button class="flex-1" :disabled="creatingSession" @click="handleNewSession">
           <Plus class="h-3.5 w-3.5" />
           {{ creatingSession ? t('run.creating') : t('run.newSession') }}
-        </Button>
-        <Button
-          v-if="compareVisible && project"
-          variant="outline"
-          size="icon"
-          class="h-8 w-8 rounded-sm font-normal text-muted-foreground"
-          :title="t('compare.start.button')"
-          :aria-label="t('compare.start.button')"
-          @click="compareOpen = true"
-        >
-          <GitCompareArrows class="h-3.5 w-3.5" />
         </Button>
         <Button
           v-if="canSyncSessions || runsStore.orderStale"
@@ -290,17 +265,6 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
               >
                 <Network class="h-3 w-3" />{{ runWorkerCount(run) }}
               </span>
-              <!-- A member of a compare group: opens the group's Compare screen. -->
-              <button
-                v-if="run.compare_group_id"
-                type="button"
-                class="flex shrink-0 cursor-pointer items-center gap-0.5 font-mono text-2xs text-muted-foreground hover:text-foreground"
-                :title="t('compare.screen.open')"
-                :aria-label="t('compare.screen.chip', { n: compareGroups.get(run.compare_group_id)?.size ?? 1 })"
-                @click.stop="openCompare(run.compare_group_id)"
-              >
-                <GitCompareArrows class="h-3 w-3" />{{ compareGroups.get(run.compare_group_id)?.size ?? 1 }}
-              </button>
               <!-- Animated attention marker: this run is waiting for a
                    permission / question answer (replaces the floating toast). -->
               <span
@@ -502,7 +466,6 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
       @open-file="openTreeFile"
     />
 
-    <CompareStartDialog v-if="project" :open="compareOpen" :project-id="project.id" @close="compareOpen = false" />
     <SessionDragGhost />
   </div>
 </template>

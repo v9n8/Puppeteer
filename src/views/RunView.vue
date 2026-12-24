@@ -16,7 +16,6 @@ import TurnStatusBar from '@/components/sessions/TurnStatusBar.vue'
 import RunWorkerSidebar from '@/components/sessions/RunWorkerSidebar.vue'
 import SideChatPanel from '@/components/sessions/SideChatPanel.vue'
 import RunEngineSwitchDialog from '@/components/sessions/RunEngineSwitchDialog.vue'
-import CompareGroupDialog from '@/components/compare/CompareGroupDialog.vue'
 import RunStatusBar from '@/components/sessions/RunStatusBar.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import { computed } from 'vue'
@@ -125,7 +124,6 @@ const hasChangedTab = computed(() => !!currentRunId.value && sessionTabs.stateFo
 
     <!-- Engine-switch dialog: new session vs. continue (carry context) -->
     <RunEngineSwitchDialog />
-    <CompareGroupDialog />
   </div>
 </template>
 

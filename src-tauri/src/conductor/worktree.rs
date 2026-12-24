@@ -48,10 +48,9 @@ pub fn root() -> PathBuf {
 }
 
 /// Runs whose worktree the startup sweep keeps: not cancelled (or cut off by the
-/// app and not dismissed yet), except a compare member that was archived. The
-/// orphan re-check after cleanup (`worktree_scripts`) uses it too: change both.
-pub(crate) const KEEPS_WORKTREE: &str =
-    "(status != 'cancelled' OR interrupted_pending = 1) AND (compare_group_id IS NULL OR archived_at IS NULL)";
+/// app and not dismissed yet). The orphan re-check after cleanup
+/// (`worktree_scripts`) uses it too: change both.
+pub(crate) const KEEPS_WORKTREE: &str = "(status != 'cancelled' OR interrupted_pending = 1)";
 
 pub fn branch_for(worker_id: &str) -> String {
     format!("puppeteer/worker-{worker_id}")
@@ -116,11 +115,6 @@ pub fn create(project: &Path, root: &Path, worker_id: &str) -> Result<Option<Pat
         ["worktree".as_ref(), "add".as_ref(), "-b".as_ref(), branch.as_ref(), path.as_ref(), "HEAD".as_ref()];
     git(&top, args).map_err(|e| format!("Could not create the worker's worktree: {e}"))?;
     Ok(Some(path))
-}
-
-/// Whether [`create`] would give the project a worktree: a git project with a commit.
-pub(crate) fn can_branch(project: &Path) -> bool {
-    repo_of(project).is_some_and(|(top, _)| git(&top, ["rev-parse", "--verify", "--quiet", "HEAD"]).is_ok())
 }
 
 /// The folder a worker with worktree `worktree` runs in: the project's folder
@@ -422,12 +416,12 @@ pub fn merge(project: &Path, worktree: &Path, worker_id: &str) -> Result<MergeOu
     Ok(MergeOutcome::Conflict { files })
 }
 
-/// A worker's (or compare member's) project folder, its worktree, and whether a turn is running.
+/// A worker's project folder, its worktree, and whether a turn is running.
 async fn locate(db: &Db, worker_id: &str) -> Result<(PathBuf, PathBuf, bool), String> {
     crate::features::require(db, FEATURE).await?;
     let row: Option<(String, Option<String>, String)> = sqlx::query_as(
         "SELECT p.path, r.worktree_path, r.status FROM runs r JOIN projects p ON p.id = r.project_id
-         WHERE r.id = ? AND (r.role = 'worker' OR r.compare_group_id IS NOT NULL)",
+         WHERE r.id = ? AND r.role = 'worker'",
     )
     .bind(worker_id)
     .fetch_optional(db)
@@ -458,13 +452,13 @@ pub async fn worker_merge(db: &Db, worker_id: &str) -> Result<MergeOutcome, Stri
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+mod tests {
     use super::*;
 
-    pub(crate) struct Fixture {
-        pub(crate) dir: PathBuf,
-        pub(crate) project: PathBuf,
-        pub(crate) root: PathBuf,
+    struct Fixture {
+        dir: PathBuf,
+        project: PathBuf,
+        root: PathBuf,
     }
 
     impl Drop for Fixture {
@@ -473,7 +467,7 @@ pub(crate) mod tests {
         }
     }
 
-    pub(crate) fn sh(dir: &Path, args: &[&str]) {
+    fn sh(dir: &Path, args: &[&str]) {
         let ok = Command::new("git")
             .arg("-C")
             .arg(dir)
@@ -486,7 +480,7 @@ pub(crate) mod tests {
     }
 
     /// A git repo with one commit and an empty worktree root.
-    pub(crate) fn fixture() -> Fixture {
+    fn fixture() -> Fixture {
         let dir = std::env::temp_dir().join(format!("puppeteer-wt-{}", uuid::Uuid::new_v4()));
         let project = dir.join("repo");
         std::fs::create_dir_all(project.join("app")).unwrap();
@@ -504,7 +498,7 @@ pub(crate) mod tests {
         git(project, ["branch", "--list", "puppeteer/*"]).unwrap()
     }
 
-    pub(crate) async fn db_with_workers(rows: &[(&str, &str, &Path)]) -> Db {
+    async fn db_with_workers(rows: &[(&str, &str, &Path)]) -> Db {
         let db = sqlx::sqlite::SqlitePoolOptions::new()
             .max_connections(1)
             .connect("sqlite::memory:")
