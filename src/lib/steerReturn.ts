@@ -90,3 +90,12 @@ export function unsentSteer<M>(result: string, steer: boolean, taken: M | undefi
   if (result === 'returned') return { message: taken, hold: 'steer' }
   return result === 'failed' ? { message: taken, hold: 'failed' } : null
 }
+
+/**
+ * A follow-up the budget dialog queued with a time ("Send at"): `sendMessage`
+ * answers `declined` as for Cancel, but only "Send at" took the message
+ * (every other decline comes before `take`). Handled, so "Send and next" moves on.
+ */
+export function wasScheduled(result: string, taken: unknown): boolean {
+  return result === 'declined' && taken !== undefined
+}

@@ -79,6 +79,16 @@ test('the composer keydown decides through composerEnterAction after the repeat 
   assert.match(read('components/sessions/useRunComposer.ts'), /useComposerKeys\(/)
 })
 
+test('Send and next moves on when the budget dialog scheduled the message ("Send at")', () => {
+  const src = read('components/sessions/useRunComposer.ts')
+  const start = src.indexOf('async function handleSendFollowUp(')
+  const body = src.slice(start, src.indexOf('\n  }\n', start))
+  const sent = body.indexOf("result === 'sent'")
+  const scheduled = body.search(/return wasScheduled\(result, taken\)/)
+  assert.ok(sent !== -1 && scheduled !== -1, 'handleSendFollowUp must return wasScheduled(result, taken)')
+  assert.ok(sent < scheduled, 'the scheduled check comes after the sent branch')
+})
+
 test('the palette and the composer share the next-unread helper', () => {
   assert.match(read('composables/usePaletteItems.ts'), /useNextUnread\(\)/)
   assert.match(read('components/sessions/useComposerKeys.ts'), /useNextUnread\(\)/)

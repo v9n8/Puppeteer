@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  composerEmptyBesides, isRunningNow, parseSteerAck, parseSteerOutcome, returnedDraft, returnPlace, unsentSteer,
+  composerEmptyBesides, isRunningNow, parseSteerAck, parseSteerOutcome, returnedDraft, returnPlace, unsentSteer, wasScheduled,
 } from '../steerReturn.ts'
 
 test('parseSteerOutcome accepts the four answers of steer_run', () => {
@@ -76,4 +76,16 @@ test('unsentSteer: a taken steer that was refused or failed comes back, held; no
   for (const result of ['sent', 'declined']) assert.equal(unsentSteer(result, true, msg), null, result)
   assert.equal(unsentSteer('failed', true, undefined), null, 'failed before it was taken: the draft stays')
   assert.equal(unsentSteer('failed', false, msg), null, 'a typed message goes back into the composer')
+})
+
+test('wasScheduled: a decline that took the message is a "Send at" that queued it', () => {
+  assert.equal(wasScheduled('declined', { text: 'hi' }), true)
+})
+
+test('wasScheduled: a decline that took nothing (Cancel, closed, refused late) was not handled', () => {
+  assert.equal(wasScheduled('declined', undefined), false)
+})
+
+test('wasScheduled answers only for a decline', () => {
+  for (const r of ['sent', 'failed', 'returned']) assert.equal(wasScheduled(r, { text: 'hi' }), false)
 })

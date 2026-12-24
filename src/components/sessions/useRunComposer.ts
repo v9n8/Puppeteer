@@ -30,7 +30,7 @@ import {
   beginEdit, canEditResend, canRewind, editDraftOf, editResendRefusal, endEdit, rewindErrorMessage,
   type EditSession, type SentMessage,
 } from '@/lib/editResend'
-import { isRunningNow, unsentSteer } from '@/lib/steerReturn'
+import { isRunningNow, unsentSteer, wasScheduled } from '@/lib/steerReturn'
 import type { ChatDraft } from '@/stores/chatDrafts'
 import { FILE_MENTION_EVENT } from '@/lib/fileEvents'
 import type { ImageAttachment } from '@/lib/streamEvents'
@@ -798,6 +798,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
       // Back for another try, unless a new message was started meanwhile.
       followUpInput.value = draft
     }
+    return wasScheduled(result, taken) // "Send at" queued it: handled
   }
 
   // ── Edit and resend (UX-30) ───────────────────────────────────────────────
