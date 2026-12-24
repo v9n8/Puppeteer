@@ -142,7 +142,7 @@ export interface RoutingChange {
 export interface RoutingPolicyVersion {
   version: number
   created_at: string
-  /** `default` | `auto` | `revert` | `app`. */
+  /** `default` | `auto` | `revert` | `app` | `manual` | `reset` | `model_off`. */
   source: string
   changes: RoutingChange[]
   /** The full policy text new sessions of this version read. */
@@ -226,6 +226,8 @@ export function tierText(tier: RoutingTier | null): string {
 function claudeChangeText(c: RoutingChange): string | null {
   const moved = tierText(c.from) !== tierText(c.to)
   if (c.codex && !moved && !c.floor) return null
+  // `diff` stores a removed floor as no move and no floor (only a saved table removes one).
+  if (!moved && !c.floor) return `${c.kind} ≥ —`
   const move = `${c.kind}: ${tierText(c.from)} → ${tierText(c.to)}`
   if (!c.floor) return move
   const floor = `≥ ${tierText(c.floor)}`
@@ -234,7 +236,7 @@ function claudeChangeText(c: RoutingChange): string | null {
 
 /**
  * `test: sonnet/medium → sonnet/low`; a new floor reads `implement ≥ opus/medium`,
- * after the move when the tier moved too; a Codex move reads
+ * after the move when the tier moved too, and a removed one `docs ≥ —`; a Codex move reads
  * `implement (codex): gpt-5/medium → gpt-5/high`, after the Claude part when both moved.
  */
 export function changeText(c: RoutingChange): string {
@@ -271,7 +273,9 @@ export function proposalHintKey(p: RoutingProposal): string {
 
 /** i18n key of a version's source; null for one this build does not know (shown as stored). */
 export function sourceLabelKey(source: string): string | null {
-  return ['default', 'auto', 'revert', 'app'].includes(source) ? `routing.versions.sources.${source}` : null
+  return ['default', 'auto', 'revert', 'app', 'manual', 'reset', 'model_off'].includes(source)
+    ? `routing.versions.sources.${source}`
+    : null
 }
 
 /**
@@ -281,6 +285,211 @@ export function sourceLabelKey(source: string): string | null {
  */
 export function isNewNotice(notice: RoutingNotice | null | undefined, lastShown: number): notice is RoutingNotice {
   return !!notice && Number.isFinite(notice.version) && notice.version > lastShown
+}
+
+// ---- Current routing table (QO-T43; src-tauri/src/runs/routing/update/manual.rs) ----
+
+/** One task kind's row (policy.rs `KindRule`); `codex` absent or null = none. */
+export interface RoutingKindRule {
+  kind: string
+  tier: RoutingTier | null
+  floor: RoutingTier | null
+  codex?: RoutingTier | null
+}
+
+/** A Codex slug that is on, with the efforts it takes (codex_ladder.rs `Rung`). */
+export interface RoutingCodexRung {
+  slug: string
+  efforts: string[]
+}
+
+/** The choices an edit may pick now: only models that are on. */
+export interface RoutingTableOptions {
+  /** Claude families on, ladder order. */
+  claude: string[]
+  claude_efforts: string[]
+  /** Empty when Codex never listed its models or every slug is off: the payload cannot tell. */
+  codex: RoutingCodexRung[]
+}
+
+/** `get_routing_table`: the current version's table and what editing it needs. */
+export interface RoutingTableState {
+  version: number
+  source: string
+  created_at: string
+  /** Stored row order. */
+  table: RoutingKindRule[]
+  auto_update: boolean
+  options: RoutingTableOptions
+  /** The app's floor per kind as the app means it (even with Opus off): a warning, not a rule. */
+  app_floor: Record<string, RoutingTier>
+  codex_floor: RoutingTier | null
+  /** The newest version the app made: what "Reset to app" starts from; null = none. */
+  base: number | null
+}
+
+/** `save_routing_table`; not created = the table was unchanged, `version` is the current one. */
+export interface RoutingTableSaved {
+  version: number
+  created: boolean
+}
+
+/** `reset_routing_table`; `adjusted` = what moved the app's table off models that are off. */
+export interface RoutingTableReset {
+  version: number
+  created: boolean
+  adjusted: RoutingChange[]
+}
+
+/** Why a row cannot be saved, mirroring the backend's checks (it still decides). */
+export type RoutingRowProblem = 'model_off' | 'below_floor' | 'codex_off' | 'codex_effort'
+
+/** A row below the app's (Claude) or the Codex floor: allowed, the save asks first. */
+export interface RoutingFloorWarning {
+  kind: string
+  engine: 'claude' | 'codex'
+  floor: RoutingTier
+}
+
+const CLAUDE_FAMILIES = ['haiku', 'sonnet', 'opus']
+const CLAUDE_EFFORTS = ['low', 'medium', 'high']
+/** codex_ladder.rs `LEVELS`. */
+const CODEX_LEVELS = ['low', 'medium', 'high', 'xhigh']
+
+/** Each kind's source: the newest version whose changes name it; never changed = `default`. */
+export function rowSources(kinds: string[], versions: RoutingPolicyVersion[]): Record<string, string> {
+  return Object.fromEntries(
+    kinds.map((kind) => [kind, versions.find((v) => v.changes.some((c) => c.kind === kind))?.source ?? 'default']),
+  )
+}
+
+/** A tier as a select value: `sonnet/low`; none = `''`. */
+export function tierValue(t: RoutingTier | null | undefined): string {
+  return t ? `${t.model}/${t.effort}` : ''
+}
+
+export function parseTierValue(v: string): RoutingTier | null {
+  const [model, effort] = v.split('/')
+  return model && effort ? { model, effort } : null
+}
+
+/** A Claude tier's step on the 9-step ladder (update.rs `rung`); -1 for a name it lacks. */
+export function tierRank(t: RoutingTier): number {
+  const family = CLAUDE_FAMILIES.indexOf(t.model)
+  const effort = CLAUDE_EFFORTS.indexOf(t.effort)
+  return family < 0 || effort < 0 ? -1 : family * 3 + effort
+}
+
+/** Every family on × every effort, low to high. */
+export function claudeTierChoices(o: RoutingTableOptions): string[] {
+  return o.claude
+    .flatMap((model) => o.claude_efforts.map((effort) => ({ model, effort })))
+    .sort((a, b) => tierRank(a) - tierRank(b))
+    .map(tierValue)
+}
+
+export function codexSlugChoices(o: RoutingTableOptions): string[] {
+  return o.codex.map((r) => r.slug)
+}
+
+/** The efforts `slug` takes; none for a slug that is not on. */
+export function codexEffortChoices(o: RoutingTableOptions, slug: string): string[] {
+  return o.codex.find((r) => r.slug === slug)?.efforts ?? []
+}
+
+/**
+ * With no Codex slug on (or none listed), what a Codex cell may pick besides
+ * "No Codex": only the cell it had. A kept cell is refused once every listed
+ * slug is off, while clearing it is always accepted.
+ */
+export function codexKeepOrClear(original: RoutingTier | null | undefined): string[] {
+  return original ? [tierValue(original)] : []
+}
+
+/** A Codex level's rank; one outside the known levels ranks as `medium` (active.rs `level_rank`). */
+function codexLevelRank(level: string): number {
+  const i = CODEX_LEVELS.indexOf(level)
+  return i < 0 ? 1 : i
+}
+
+/**
+ * The effort after picking a slug: the one before if the slug takes it, else
+ * its nearest level, tie → higher (active.rs `nearest_effort`); with none
+ * before, as if it were `medium`.
+ */
+export function codexEffortFor(efforts: string[], prev: string | null): string | null {
+  const want = prev ?? 'medium'
+  if (efforts.includes(want)) return want
+  const rank = codexLevelRank(want)
+  const dist = (l: string) => Math.abs(codexLevelRank(l) - rank)
+  return efforts.reduce<string | null>((best, l) => {
+    if (best === null || dist(l) < dist(best) || (dist(l) === dist(best) && codexLevelRank(l) > codexLevelRank(best))) return l
+    return best
+  }, null)
+}
+
+/**
+ * The first problem of each row that blocks the save, in the backend's order
+ * (manual.rs `check_row`). An empty Codex list is not checked: it may only
+ * mean Codex never listed its models, where the backend keeps an unchanged cell.
+ */
+export function rowProblems(table: RoutingKindRule[], o: RoutingTableOptions): Record<string, RoutingRowProblem> {
+  const out: Record<string, RoutingRowProblem> = {}
+  for (const r of table) {
+    const problem = rowProblem(r, o)
+    if (problem) out[r.kind] = problem
+  }
+  return out
+}
+
+function rowProblem(r: RoutingKindRule, o: RoutingTableOptions): RoutingRowProblem | null {
+  if ([r.tier, r.floor].some((t) => t && !o.claude.includes(t.model))) return 'model_off'
+  if (r.tier && r.floor && tierRank(r.tier) < tierRank(r.floor)) return 'below_floor'
+  if (!r.codex || !o.codex.length) return null
+  const rung = o.codex.find((c) => c.slug === r.codex?.model)
+  if (!rung) return 'codex_off'
+  return rung.efforts.includes(r.codex.effort) ? null : 'codex_effort'
+}
+
+/**
+ * Rows below the app's floor (tier or floor missing or lower: the floor is what
+ * keeps a recompute from going below it) or below the Codex floor (another slug
+ * than its head, or a lower effort; the next automatic update raises those).
+ */
+export function floorWarnings(
+  table: RoutingKindRule[],
+  appFloor: Record<string, RoutingTier>,
+  codexFloor: RoutingTier | null,
+): RoutingFloorWarning[] {
+  const out: RoutingFloorWarning[] = []
+  for (const r of table) {
+    const floor = appFloor[r.kind]
+    const below = (t: RoutingTier | null) => !t || tierRank(t) < tierRank(floor)
+    if (floor && (below(r.tier) || below(r.floor))) out.push({ kind: r.kind, engine: 'claude', floor })
+    const c = r.codex
+    if (codexFloor && c && (c.model !== codexFloor.model || codexLevelRank(c.effort) < codexLevelRank(codexFloor.effort))) {
+      out.push({ kind: r.kind, engine: 'codex', floor: codexFloor })
+    }
+  }
+  return out
+}
+
+/** Row by row; a Codex cell absent equals none. */
+export function sameTable(a: RoutingKindRule[], b: RoutingKindRule[]): boolean {
+  const key = (r: RoutingKindRule) => [r.kind, tierValue(r.tier), tierValue(r.floor), tierValue(r.codex)].join('|')
+  return a.length === b.length && a.every((r, i) => key(r) === key(b[i]))
+}
+
+const TABLE_ERROR_CODES = [
+  'routing_table_invalid', 'routing_kind_unknown', 'routing_kind_duplicate', 'routing_kind_missing', 'routing_model_off',
+  'routing_below_floor', 'routing_codex_off', 'routing_codex_effort', 'routing_base_missing',
+]
+
+/** The backend's `"<code>:<kind>: …"` (or `"<code>: …"`) of a refused save / reset, as an i18n key; else null. */
+export function routingTableErrorKey(err: unknown): { key: string; kind: string } | null {
+  const m = /^(routing_[a-z_]+)(?::([^:\s]+))?: /.exec(String(err instanceof Error ? err.message : err))
+  if (!m || !TABLE_ERROR_CODES.includes(m[1])) return null
+  return { key: `routing.table.errors.${m[1]}`, kind: m[2] ?? '' }
 }
 
 // ---- Cost per accepted result (QO-T35; src-tauri/src/runs/routing/cost.rs, calibration.rs) ----

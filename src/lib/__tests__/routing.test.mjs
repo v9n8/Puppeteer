@@ -121,7 +121,11 @@ test('a new floor reads as the kind at or above it', () => {
     changeText({ ...change('implement', tier('sonnet', 'low'), opus), floor: opus }),
     'implement: sonnet/low → opus/medium, ≥ opus/medium',
   )
-  assert.equal(changeText({ ...change('test', opus, opus), floor: null }), 'test: opus/medium → opus/medium', 'no floor: the move only')
+  assert.equal(
+    changeText({ ...change('test', tier('sonnet', 'medium'), opus), floor: null }),
+    'test: sonnet/medium → opus/medium',
+    'no floor: the move only',
+  )
 })
 
 test('a notice is shown once, even when the start-up read and the event race', () => {
@@ -142,7 +146,7 @@ test('version sources have labels; an unknown one is shown as stored', () => {
   assert.equal(sourceLabelKey('auto'), 'routing.versions.sources.auto')
   assert.equal(sourceLabelKey('revert'), 'routing.versions.sources.revert')
   assert.equal(sourceLabelKey('app'), 'routing.versions.sources.app')
-  assert.equal(sourceLabelKey('manual'), null)
+  assert.equal(sourceLabelKey('bogus'), null)
 })
 
 test('an unproven step down says why it was not applied', () => {
@@ -173,7 +177,7 @@ test('a Codex move reads with its engine, after the Claude part when both moved'
     'plan ≥ sonnet/medium, codex gpt-5/medium → —',
     'going back to a version without a Codex section',
   )
-  assert.equal(changeText({ ...change('test', opus, opus), codex: null }), 'test: opus/medium → opus/medium', 'no Codex move')
+  assert.equal(changeText({ ...change('test', tier('sonnet', 'medium'), opus), codex: null }), 'test: sonnet/medium → opus/medium', 'no Codex move')
 })
 
 const {
@@ -311,4 +315,153 @@ test('the numbers come from the status, none are fixed in the line', () => {
   const parts = scheduleParts(schedule({ check_every_hours: 4, min_hours_between: 12, min_new_results: 7, counted_since: 1 }), true, 'b')
   assert.deepEqual(parts[0].params, { hours: 4 })
   assert.deepEqual(parts[2].params, { hours: 12, need: 7, n: 1 })
+})
+
+// ---- Current routing table (Settings › Routing card) ----
+
+const {
+  claudeTierChoices, codexEffortChoices, codexKeepOrClear, codexEffortFor, codexSlugChoices, floorWarnings, parseTierValue, routingTableErrorKey,
+  rowProblems, rowSources, sameTable, tierValue,
+} = await import('../routing.ts')
+
+const KINDS = ['search', 'docs', 'test', 'implement', 'review', 'plan', 'other']
+const version = (n, source, kinds) => ({ version: n, created_at: '', source, text: '', changes: kinds.map((k) => change(k, null, null)) })
+const options = (over = {}) => ({
+  claude: ['haiku', 'sonnet', 'opus'],
+  claude_efforts: ['low', 'medium', 'high'],
+  codex: [{ slug: 'gpt-a', efforts: ['medium', 'high'] }, { slug: 'gpt-b', efforts: ['low', 'medium', 'high', 'xhigh'] }],
+  ...over,
+})
+const row = (kind, t, floor = null, codex) => ({ kind, tier: t, floor, ...(codex !== undefined && { codex }) })
+
+test('each row takes the source of the newest version that changed its kind', () => {
+  const versions = [version(4, 'manual', ['plan']), version(3, 'auto', ['test', 'plan']), version(2, 'app', ['implement']), version(1, 'default', [])]
+  const sources = rowSources(KINDS, versions)
+  assert.equal(sources.plan, 'manual')
+  assert.equal(sources.test, 'auto')
+  assert.equal(sources.implement, 'app')
+  assert.equal(sources.search, 'default', 'never changed')
+  assert.deepEqual(Object.keys(sources), KINDS)
+  assert.ok(Object.values(rowSources(KINDS, [version(1, 'default', [])])).every((s) => s === 'default'))
+})
+
+test('the new sources have labels', () => {
+  assert.equal(sourceLabelKey('manual'), 'routing.versions.sources.manual')
+  assert.equal(sourceLabelKey('reset'), 'routing.versions.sources.reset')
+  assert.equal(sourceLabelKey('model_off'), 'routing.versions.sources.model_off')
+})
+
+test('the Claude choices are the families on, in ladder order', () => {
+  assert.deepEqual(claudeTierChoices(options()), [
+    'haiku/low', 'haiku/medium', 'haiku/high', 'sonnet/low', 'sonnet/medium', 'sonnet/high', 'opus/low', 'opus/medium', 'opus/high',
+  ])
+  assert.deepEqual(claudeTierChoices(options({ claude: ['sonnet'] })), ['sonnet/low', 'sonnet/medium', 'sonnet/high'])
+  assert.deepEqual(claudeTierChoices(options({ claude: ['opus', 'haiku'] }))[0], 'haiku/low', 'ladder order whatever the list order')
+  assert.deepEqual(claudeTierChoices(options({ claude: [] })), [])
+})
+
+test('the Codex efforts follow the slug', () => {
+  assert.deepEqual(codexSlugChoices(options()), ['gpt-a', 'gpt-b'])
+  assert.deepEqual(codexEffortChoices(options(), 'gpt-a'), ['medium', 'high'])
+  assert.deepEqual(codexEffortChoices(options(), 'gpt-b'), ['low', 'medium', 'high', 'xhigh'])
+  assert.deepEqual(codexEffortChoices(options(), 'gpt-off'), [], 'a slug that is not on')
+  assert.deepEqual(codexSlugChoices(options({ codex: [] })), [])
+})
+
+test('a new slug keeps the effort or takes the nearest, tie up', () => {
+  assert.equal(codexEffortFor(['medium', 'high'], 'high'), 'high')
+  assert.equal(codexEffortFor(['low', 'high'], 'medium'), 'high')
+  assert.equal(codexEffortFor(['low', 'medium'], 'xhigh'), 'medium')
+  assert.equal(codexEffortFor(['low', 'medium'], null), 'medium')
+  assert.equal(codexEffortFor(['high'], null), 'high')
+  assert.equal(codexEffortFor([], 'medium'), null)
+})
+
+test('a tier value round-trips', () => {
+  assert.equal(tierValue(null), '')
+  assert.equal(tierValue(undefined), '')
+  assert.equal(tierValue(tier('opus', 'high')), 'opus/high')
+  assert.equal(parseTierValue(''), null)
+  assert.deepEqual(parseTierValue('opus/high'), tier('opus', 'high'))
+})
+
+test('a tier below its floor blocks the save', () => {
+  assert.deepEqual(rowProblems([row('docs', tier('sonnet', 'low'), tier('sonnet', 'medium'))], options()), { docs: 'below_floor' })
+  assert.deepEqual(rowProblems([row('docs', tier('haiku', 'high'), tier('sonnet', 'low'))], options()), { docs: 'below_floor' })
+  assert.deepEqual(rowProblems([row('docs', tier('sonnet', 'medium'), tier('sonnet', 'medium'))], options()), {})
+  assert.deepEqual(rowProblems([row('docs', null, tier('sonnet', 'medium'))], options()), {}, 'the agent picks: no tier to compare')
+})
+
+test('a model that is off blocks the save', () => {
+  const o = options({ claude: ['sonnet', 'opus'] })
+  assert.deepEqual(rowProblems([row('search', tier('haiku', 'low'))], o), { search: 'model_off' })
+  assert.deepEqual(rowProblems([row('search', tier('sonnet', 'low'), tier('haiku', 'low'))], o), { search: 'model_off' }, 'the floor too')
+  assert.deepEqual(rowProblems([row('plan', tier('opus', 'medium'), null, tier('gpt-off', 'medium'))], o), { plan: 'codex_off' })
+  assert.deepEqual(rowProblems([row('plan', tier('opus', 'medium'), null, tier('gpt-a', 'low'))], o), { plan: 'codex_effort' })
+  assert.deepEqual(rowProblems([row('plan', tier('opus', 'medium'), null, tier('gpt-a', 'high'))], o), {})
+  assert.deepEqual(rowProblems([row('plan', tier('opus', 'medium'), null, null)], o), {}, 'no Codex cell')
+  assert.deepEqual(
+    rowProblems([row('plan', tier('opus', 'medium'), null, tier('gpt-off', 'medium'))], options({ codex: [] })),
+    {},
+    'an empty Codex list may be unknown: the backend decides',
+  )
+})
+
+test('below the app or Codex floor only warns', () => {
+  const opus = tier('opus', 'medium')
+  const appFloor = { implement: opus, review: opus, plan: opus }
+  const codexFloor = tier('gpt-a', 'medium')
+  const warn = (rows, cf = codexFloor) => floorWarnings(rows, appFloor, cf)
+  assert.deepEqual(warn([row('implement', tier('sonnet', 'high'), null)]), [{ kind: 'implement', engine: 'claude', floor: opus }])
+  assert.deepEqual(warn([row('implement', opus, tier('sonnet', 'medium'))]), [{ kind: 'implement', engine: 'claude', floor: opus }], 'a lower floor')
+  assert.deepEqual(warn([row('implement', opus, null)]), [{ kind: 'implement', engine: 'claude', floor: opus }], 'no floor')
+  assert.deepEqual(warn([row('implement', null, null)]), [{ kind: 'implement', engine: 'claude', floor: opus }], 'the agent picks')
+  assert.deepEqual(warn([row('implement', tier('opus', 'high'), opus)]), [])
+  assert.deepEqual(warn([row('other', null, null), row('search', tier('haiku', 'low'))]), [], 'no app floor on these kinds')
+  assert.deepEqual(warn([row('test', tier('sonnet', 'low'), null, tier('gpt-b', 'high'))]), [{ kind: 'test', engine: 'codex', floor: codexFloor }])
+  assert.deepEqual(warn([row('test', tier('sonnet', 'low'), null, tier('gpt-a', 'low'))]), [{ kind: 'test', engine: 'codex', floor: codexFloor }])
+  assert.deepEqual(warn([row('test', tier('sonnet', 'low'), null, tier('gpt-a', 'xhigh'))]), [])
+  assert.deepEqual(warn([row('test', tier('sonnet', 'low'), null, tier('gpt-b', 'low'))], null), [], 'no Codex floor')
+})
+
+test('an unchanged draft is the same table', () => {
+  const a = [row('search', tier('sonnet', 'low'), tier('haiku', 'low')), row('plan', tier('opus', 'medium'), null, tier('gpt-a', 'medium'))]
+  const b = JSON.parse(JSON.stringify(a))
+  assert.equal(sameTable(a, b), true)
+  assert.equal(sameTable([row('other', null, null)], [row('other', null, null, null)]), true, 'Codex absent is none')
+  b[0].tier = tier('haiku', 'low')
+  assert.equal(sameTable(a, b), false)
+  assert.equal(sameTable(a, a.slice(0, 1)), false)
+})
+
+test('a refused save reads in the UI language', () => {
+  assert.deepEqual(routingTableErrorKey('routing_below_floor:plan: The plan row’s tier sonnet/low is below its floor opus/medium.'), {
+    key: 'routing.table.errors.routing_below_floor',
+    kind: 'plan',
+  })
+  assert.deepEqual(routingTableErrorKey(new Error('routing_codex_off:test: The test row…')), { key: 'routing.table.errors.routing_codex_off', kind: 'test' })
+  assert.deepEqual(routingTableErrorKey('routing_table_invalid: The table is not a list of task kind rows: x'), {
+    key: 'routing.table.errors.routing_table_invalid',
+    kind: '',
+  })
+  assert.equal(routingTableErrorKey('routing_unknown_code:plan: …'), null)
+  assert.equal(routingTableErrorKey('model_disabled:claude-x: …'), null)
+  assert.equal(routingTableErrorKey('database is locked'), null)
+})
+
+test('a removed floor reads as the kind at no floor', () => {
+  const opus = tier('opus', 'medium')
+  assert.equal(changeText(change('test', opus, opus)), 'test ≥ —')
+  assert.equal(changeText(change('other', null, null)), 'other ≥ —', 'a kind with no tier')
+  assert.equal(
+    changeText({ ...change('implement', opus, opus), codex: { from: tier('gpt-a', 'medium'), to: tier('gpt-a', 'high') } }),
+    'implement (codex): gpt-a/medium → gpt-a/high',
+    'a Codex move keeps its form: the stored change cannot tell a removed floor beside it',
+  )
+})
+
+test('with no Codex model on, a Codex cell can only be kept or cleared', () => {
+  assert.deepEqual(codexKeepOrClear(tier('gpt-a', 'medium')), ['gpt-a/medium'])
+  assert.deepEqual(codexKeepOrClear(null), [], 'no cell: nothing to keep')
+  assert.deepEqual(codexKeepOrClear(undefined), [])
 })

@@ -9,6 +9,57 @@
     "autoUpdate": "Update the policy automatically",
     "autoUpdateHint": "At most once a day, the app moves a task kind one step up or down from the recorded results, for new sessions only. Off: changes are shown here as a proposal."
   },
+  "table": {
+    "name": "Routing table",
+    "hint": "The task kinds and tiers new sessions read. Edit it with the models that are on in Settings › Model, or reset it to the app's own table.",
+    "appliesNew": "Applies to new sessions; open sessions keep their version.",
+    "columns": {
+      "kind": "Task kind",
+      "claude": "Claude",
+      "floor": "Floor",
+      "codex": "Codex",
+      "source": "Source"
+    },
+    "codexEffort": "Codex effort",
+    "agentPicks": "Agent picks",
+    "noFloor": "No floor",
+    "noCodex": "No Codex",
+    "off": "{value} (off)",
+    "codexUnknown": "No Codex model is on, or Codex has not listed its models yet (Settings › Model): a Codex cell can only be kept or cleared to “No Codex”. If every Codex model is off, a kept cell makes Save fail.",
+    "edit": "Edit",
+    "save": "Save",
+    "cancel": "Cancel",
+    "reset": "Reset to app",
+    "problems": {
+      "model_off": "Uses a model that is turned off. Pick one that is on.",
+      "below_floor": "The tier is below the floor. Raise the tier or lower the floor.",
+      "codex_off": "This Codex model is turned off or not listed.",
+      "codex_effort": "This Codex model does not take this effort."
+    },
+    "saveTitle": "Save the routing table?",
+    "saveMessage": "A new version is made with this table, for new sessions.\nAutomatic updates are switched off, so the next update does not undo your edit.",
+    "warnApp": "{kind}: below the app's floor {floor}.",
+    "warnCodex": "{kind}: Codex below its floor {floor}. Once automatic updates are back on, the next one raises it.",
+    "saved": "Created v{n}. Automatic updates are off.",
+    "unchanged": "Nothing changed: v{n} stays in use.",
+    "resetTitle": "Reset to the app's table?",
+    "resetMessage": "If it differs from the current table, a new version is made from the app's table of v{n}, for new sessions. Models turned off in Settings › Model move to the nearest one that is on, so it can differ from v{n}.\nAutomatic updates are switched back on.",
+    "resetDone": "Created v{n} from the app's table. Automatic updates are on.",
+    "resetMoved": "Created v{n} from the app's table, moved off models that are off: {summary}. Automatic updates are on.",
+    "resetSame": "The table already is the app's (v{n}). Automatic updates are on.",
+    "changedWhileEditing": "v{n} was made while you were editing. Saving replaces it with your table.",
+    "errors": {
+      "routing_table_invalid": "The table could not be read. Reload the page and try again.",
+      "routing_kind_unknown": "Task kind {kind} is not one routing knows.",
+      "routing_kind_duplicate": "Task kind {kind} has more than one row.",
+      "routing_kind_missing": "Task kind {kind} has no row.",
+      "routing_model_off": "The {kind} row uses a Claude model that is turned off in Settings › Model.",
+      "routing_below_floor": "The {kind} row's tier is below its floor.",
+      "routing_codex_off": "The {kind} row's Codex model is turned off in Settings › Model or not listed.",
+      "routing_codex_effort": "The {kind} row's Codex model does not take that effort.",
+      "routing_base_missing": "There is no table made by the app to go back to."
+    }
+  },
   "report": {
     "title": "Routing report",
     "hint": "Delegated work per task kind and tier. Strong signal counts the runs with a clear result: a worker's own check, a later check's verdict, work sent back for a rework, a retry one tier up, or your 👍 / 👎. Success is over those runs only; a sub-agent that just finished is not counted.",
@@ -97,7 +148,10 @@
       "default": "Built-in",
       "auto": "Automatic",
       "revert": "Reverted",
-      "app": "Set by the app"
+      "app": "Set by the app",
+      "manual": "Edited by you",
+      "reset": "Reset to app",
+      "model_off": "Model turned off"
     }
   },
   "notice": {

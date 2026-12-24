@@ -9,6 +9,57 @@
     "autoUpdate": "Tự cập nhật chính sách",
     "autoUpdateHint": "Tối đa mỗi ngày một lần, app nâng hoặc hạ một loại việc một nấc theo kết quả đã ghi, chỉ cho session mới. Tắt: thay đổi hiện ở đây dưới dạng đề xuất."
   },
+  "table": {
+    "name": "Bảng định tuyến",
+    "hint": "Loại việc và bậc mà session mới đọc. Sửa bảng bằng các model đang bật ở Cài đặt › Model, hoặc khôi phục bảng của app.",
+    "appliesNew": "Áp dụng cho session mới; session đang mở giữ phiên bản của nó.",
+    "columns": {
+      "kind": "Loại việc",
+      "claude": "Claude",
+      "floor": "Sàn",
+      "codex": "Codex",
+      "source": "Nguồn"
+    },
+    "codexEffort": "Effort Codex",
+    "agentPicks": "Agent tự chọn",
+    "noFloor": "Không có sàn",
+    "noCodex": "Không dùng Codex",
+    "off": "{value} (đang tắt)",
+    "codexUnknown": "Không có model Codex nào đang bật, hoặc Codex chưa liệt kê model (Cài đặt › Model): ô Codex chỉ giữ nguyên hoặc xoá về “Không dùng Codex”. Nếu mọi model Codex đều tắt, giữ ô Codex sẽ khiến Lưu bị từ chối.",
+    "edit": "Sửa",
+    "save": "Lưu",
+    "cancel": "Hủy",
+    "reset": "Khôi phục theo app",
+    "problems": {
+      "model_off": "Dùng model đang tắt. Hãy chọn model đang bật.",
+      "below_floor": "Bậc thấp hơn sàn. Nâng bậc hoặc hạ sàn.",
+      "codex_off": "Model Codex này đang tắt hoặc không có trong danh sách.",
+      "codex_effort": "Model Codex này không nhận effort này."
+    },
+    "saveTitle": "Lưu bảng định tuyến?",
+    "saveMessage": "App tạo một phiên bản mới với bảng này, cho session mới.\nTự cập nhật sẽ tắt để lần cập nhật sau không xoá thay đổi của bạn.",
+    "warnApp": "{kind}: thấp hơn sàn của app {floor}.",
+    "warnCodex": "{kind}: Codex thấp hơn sàn {floor}. Khi bật lại tự cập nhật, lần cập nhật kế tiếp sẽ nâng nó lên.",
+    "saved": "Đã tạo v{n}. Tự cập nhật đã tắt.",
+    "unchanged": "Không có gì thay đổi: vẫn dùng v{n}.",
+    "resetTitle": "Khôi phục bảng của app?",
+    "resetMessage": "Nếu khác bảng hiện tại, app tạo một phiên bản mới từ bảng của app ở v{n}, cho session mới. Model đang tắt ở Cài đặt › Model được dời sang model đang bật gần nhất, nên bảng có thể khác v{n}.\nTự cập nhật sẽ bật lại.",
+    "resetDone": "Đã tạo v{n} từ bảng của app. Tự cập nhật đã bật.",
+    "resetMoved": "Đã tạo v{n} từ bảng của app, dời khỏi model đang tắt: {summary}. Tự cập nhật đã bật.",
+    "resetSame": "Bảng đã là bảng của app (v{n}). Tự cập nhật đã bật.",
+    "changedWhileEditing": "v{n} vừa được tạo trong lúc bạn sửa. Lưu sẽ thay nó bằng bảng của bạn.",
+    "errors": {
+      "routing_table_invalid": "Không đọc được bảng. Hãy tải lại trang rồi thử lại.",
+      "routing_kind_unknown": "Định tuyến không biết loại việc {kind}.",
+      "routing_kind_duplicate": "Loại việc {kind} có nhiều hơn một dòng.",
+      "routing_kind_missing": "Loại việc {kind} không có dòng nào.",
+      "routing_model_off": "Dòng {kind} dùng model Claude đang tắt ở Cài đặt › Model.",
+      "routing_below_floor": "Bậc của dòng {kind} thấp hơn sàn của nó.",
+      "routing_codex_off": "Model Codex của dòng {kind} đang tắt ở Cài đặt › Model hoặc không có trong danh sách.",
+      "routing_codex_effort": "Model Codex của dòng {kind} không nhận effort đó.",
+      "routing_base_missing": "Không có bảng nào do app tạo để quay về."
+    }
+  },
   "report": {
     "title": "Báo cáo định tuyến",
     "hint": "Việc đã giao theo loại việc và bậc. Tín hiệu mạnh đếm các lượt có kết quả rõ: kiểm của chính worker, kết luận của một bước kiểm sau đó, việc bị giao làm lại, lượt bị chạy lại ở bậc cao hơn, hoặc 👍 / 👎 của bạn. Thành công chỉ tính trên các lượt này; sub-agent chỉ chạy xong thì không được tính.",
@@ -97,7 +148,10 @@
       "default": "Có sẵn",
       "auto": "Tự động",
       "revert": "Quay lại",
-      "app": "Do app đặt"
+      "app": "Do app đặt",
+      "manual": "Bạn sửa",
+      "reset": "Khôi phục theo app",
+      "model_off": "Model bị tắt"
     }
   },
   "notice": {

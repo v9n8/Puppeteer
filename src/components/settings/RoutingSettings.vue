@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Settings → "Routing" (QO-06): the three routing switches (`routing.*` keys of
-// the settings form) and the routing report of the last 7 / 30 days
+// the settings form), the routing table in force (RoutingPolicyTable), the
+// routing report of the last 7 / 30 days
 // (`get_routing_report`, src-tauri/src/runs/routing/report.rs) with each line's
 // cost per accepted result (`get_routing_costs`, routing/cost.rs), the plan
 // window calibration (RoutingCostCalibration), then the policy versions
@@ -18,10 +19,18 @@ import {
 import { useSettingsForm } from './useSettingsForm'
 import SettingsRow from './SettingsRow.vue'
 import RoutingPolicyVersions from './RoutingPolicyVersions.vue'
+import RoutingPolicyTable from './RoutingPolicyTable.vue'
 import RoutingCostCalibration from './RoutingCostCalibration.vue'
 
 const { t, te } = useI18n()
 const { settings, load: reloadSettings } = useSettingsForm()
+const tableCard = ref<InstanceType<typeof RoutingPolicyTable> | null>(null)
+
+// Going back made a version (no event for it) and switched automatic updates off.
+function onReverted() {
+  void reloadSettings()
+  void tableCard.value?.load()
+}
 
 const SWITCHES: { key: RoutingSwitch; id: string; label: string; hint: string }[] = [
   { key: 'routing.policy_enabled', id: 'routing-policy', label: 'routing.switches.policy', hint: 'routing.switches.policyHint' },
@@ -122,6 +131,9 @@ const TEXT_COLUMNS = 4
       </SettingsRow>
     </Card>
 
+    <!-- Save / reset change automatic updates in the backend: read the form again. -->
+    <RoutingPolicyTable ref="tableCard" @changed="reloadSettings" />
+
     <Card body-class="p-4 space-y-3">
       <template #header>
         <ChartBar class="h-3.5 w-3.5 text-muted-foreground" />
@@ -178,7 +190,6 @@ const TEXT_COLUMNS = 4
 
     <RoutingCostCalibration :calibration="costs?.calibration ?? []" />
 
-    <!-- Going back switched automatic updates off in the backend: read the form again. -->
-    <RoutingPolicyVersions :auto-update="switchOn(settings['routing.auto_update'])" @reverted="reloadSettings" />
+    <RoutingPolicyVersions :auto-update="switchOn(settings['routing.auto_update'])" @reverted="onReverted" />
   </div>
 </template>

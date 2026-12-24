@@ -102,6 +102,7 @@ export const SETTINGS_SEARCH_ROWS: Record<SettingsSectionId, SearchRow[]> = {
     { id: 'routing-policy', labelKey: 'routing.switches.policy', keywordsKey: kw('routing') },
     { id: 'routing-escalation', labelKey: 'routing.switches.escalation', keywordsKey: kw('routing') },
     { id: 'routing-autoUpdate', labelKey: 'routing.switches.autoUpdate', keywordsKey: kw('routing') },
+    { id: 'routing-table', labelKey: 'routing.table.name', keywordsKey: kw('routing') },
     { id: 'routing-report', labelKey: 'routing.report.title', keywordsKey: kw('routing') },
     { id: 'routing-updateNow', labelKey: 'routing.update.now', keywordsKey: kw('routing') },
   ],
