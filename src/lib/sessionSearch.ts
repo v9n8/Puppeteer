@@ -1,7 +1,9 @@
 // Search across sessions (SessionSearchView): the backend contract of
 // `search_sessions` (src-tauri/src/commands/session_search.rs), grouping its hits
-// per run, and the route query that opens a run at a hit (read back by RunView).
+// per run, the keyboard order of runs found by a pasted id and of text hits, and
+// the route query that opens a run at a hit (read back by RunView).
 // Kept free of Vue / Tauri / `@/` imports so it can be unit-tested with `node --test`.
+import { flatHits } from './listCursor.ts'
 import { findMatches } from './pageFind.ts'
 
 /** Prop gating the index, `search_sessions` and the Search screen. */
@@ -25,10 +27,30 @@ export interface SessionSearchHit {
   snippet: string
 }
 
+/** A run whose id, session id or earlier session id starts with an id-shaped query. */
+export interface SessionIdMatch {
+  run_id: string
+  project_id: string
+  project_name: string
+  title: string | null
+  engine: string
+  run_type: string
+  /** The run's History sort key: last worked on, else created. */
+  activity_at: string
+  /** The id that matched, as stored. */
+  matched_id: string
+  /** How many leading characters of `matched_id` the query matched. */
+  prefix_len: number
+  /** Matched only through one of the run's side chats (the run shown is the main session). */
+  via_side_chat: boolean
+}
+
 export interface SessionSearch {
   hits: SessionSearchHit[]
   /** More records matched than were returned. */
   truncated: boolean
+  /** Runs found by id, most recently active first; empty for the Trash scope and non-id queries. */
+  id_matches: SessionIdMatch[]
 }
 
 /** The hits of one run. */
@@ -67,6 +89,24 @@ export function groupSessionHits(hits: readonly SessionSearchHit[]): SessionHitG
     g.hits.push({ offset: h.offset, snippet: h.snippet })
   }
   return [...groups.values()]
+}
+
+/** One keyboard-reachable result row: an id match, or a text hit of a group. */
+export type SearchRow = { kind: 'id'; index: number } | { kind: 'hit'; groupIndex: number; offset: number }
+
+/** Every result row in on-screen order: id matches first, then each group's text hits. */
+export function searchRows(
+  idMatches: readonly SessionIdMatch[],
+  groups: { hits: { offset: number }[] }[],
+): SearchRow[] {
+  const ids: SearchRow[] = idMatches.map((_, index) => ({ kind: 'id', index }))
+  const hits: SearchRow[] = flatHits(groups).map((h) => ({ kind: 'hit', ...h }))
+  return [...ids, ...hits]
+}
+
+/** How many runs are on screen: a run found by id that also has text hits counts once. */
+export function distinctRunCount(idMatches: readonly SessionIdMatch[], groups: readonly SessionHitGroup[]): number {
+  return new Set([...idMatches.map((m) => m.run_id), ...groups.map((g) => g.runId)]).size
 }
 
 /** `snippet` cut into plain and matching parts, to highlight `query` (case-insensitive, like the search). */

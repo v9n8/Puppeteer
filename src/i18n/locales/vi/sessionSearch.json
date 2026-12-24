@@ -2,10 +2,13 @@
   "title": "Tìm Session",
   "placeholder": "Tìm trong mọi Session…",
   "allProjects": "Mọi Project",
-  "hint": "Tìm một từ trong prompt và câu trả lời của mọi Session, kể cả Session mirror từ CLI.",
+  "hint": "Tìm một từ trong prompt và câu trả lời của mọi Session, kể cả Session mirror từ CLI. Dán ID Session hoặc ID run để tìm Session đó.",
   "searching": "Đang tìm…",
   "noMatches": "Không Session nào chứa “{query}”",
   "truncated": "Đang hiện {count} tin nhắn khớp đầu tiên. Thu hẹp từ khoá để xem phần còn lại.",
   "openHit": "Mở Session tại tin nhắn này",
+  "openSession": "Mở Session này",
+  "idMatches": "Khớp ID Session",
+  "viaSideChat": "qua Side chat",
   "keysHint": "↑ ↓ đi qua kết quả · Enter mở"
 }

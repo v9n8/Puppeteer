@@ -3,6 +3,8 @@
 // every project (mirrored CLI sessions included), from the index `search_sessions`
 // keeps (sessions.cross_session_search). Hits are listed per run; picking one opens
 // the run at that message, with the query highlighted (RunView reads it back).
+// A pasted session id or run id (or a prefix of one) also lists the runs it names
+// above the text hits; picking one opens the run (a side chat's main session).
 //
 // `?q=` (from the command palette's "Search in all sessions" row, or ⌘⇧F with
 // text typed) fills the box and searches at once.
@@ -21,13 +23,16 @@ import { errorText } from '@/lib/featureGate'
 import { formatRunTimestamp, relativeAge } from '@/lib/runDisplay'
 import {
   CMD_SEARCH_SESSIONS,
+  distinctRunCount,
   groupSessionHits,
   hitRouteQuery,
+  searchRows,
   snippetParts,
   type SessionHitGroup,
+  type SessionIdMatch,
   type SessionSearch,
 } from '@/lib/sessionSearch'
-import { flatHits, moveCursor, type CursorKey } from '@/lib/listCursor'
+import { moveCursor, type CursorKey } from '@/lib/listCursor'
 import { isImeKey } from '@/lib/imeKey'
 
 defineOptions({ name: 'SessionSearchView' })
@@ -48,6 +53,7 @@ const projectOptions = computed(() => [
 ])
 
 const groups = shallowRef<SessionHitGroup[]>([])
+const idMatches = shallowRef<SessionIdMatch[]>([])
 const hitCount = ref(0)
 const truncated = ref(false)
 const searching = ref(false)
@@ -55,19 +61,19 @@ const error = ref<string | null>(null)
 /** The query the results on screen answer, for the highlight and the links. */
 const searched = ref('')
 
-// Keyboard cursor over every hit in on-screen order (-1 = none, focus in the box).
+// Keyboard cursor over every row in on-screen order, id matches first (-1 = none, focus in the box).
 const cursor = ref(-1)
-const flat = computed(() => flatHits(groups.value))
+const flat = computed(() => searchRows(idMatches.value, groups.value))
 // Flat index of each group's first hit, so a hit's cursor index is start + its position.
 const groupStarts = computed(() => {
-  let n = 0
+  let n = idMatches.value.length
   return groups.value.map((g) => {
     const start = n
     n += g.hits.length
     return start
   })
 })
-watch(groups, () => {
+watch([groups, idMatches], () => {
   cursor.value = -1
 })
 
@@ -82,6 +88,7 @@ async function runSearch() {
   const mine = ++seq
   if (!q) {
     groups.value = []
+    idMatches.value = []
     hitCount.value = 0
     truncated.value = false
     searching.value = false
@@ -97,12 +104,14 @@ async function runSearch() {
     })
     if (mine !== seq) return
     groups.value = groupSessionHits(r.hits)
+    idMatches.value = r.id_matches
     hitCount.value = r.hits.length
     truncated.value = r.truncated
     error.value = null
   } catch (e) {
     if (mine !== seq) return
     groups.value = []
+    idMatches.value = []
     hitCount.value = 0
     truncated.value = false
     error.value = errorText(e, t)
@@ -164,17 +173,22 @@ function onResultKey(e: KeyboardEvent) {
       if (e.target instanceof HTMLButtonElement) el?.focus()
     })
   } else if (e.key === 'Enter' && cursor.value >= 0 && !(e.target instanceof HTMLButtonElement)) {
-    const h = flat.value[cursor.value]
-    if (!h) return
+    const row = flat.value[cursor.value]
+    if (!row) return
     e.preventDefault()
-    openHit(groups.value[h.groupIndex], h.offset)
+    if (row.kind === 'id') openRun(idMatches.value[row.index])
+    else openHit(groups.value[row.groupIndex], row.offset)
   }
 }
 
-function runLabel(g: SessionHitGroup): string {
-  if (g.title?.trim()) return g.title.trim()
-  if (g.runType === 'session') return t('run.labelSession')
-  return g.runType === 'analyze_issue' ? t('run.labelIssue') : t('run.labelPr')
+function runLabel(title: string | null, runType: string): string {
+  if (title?.trim()) return title.trim()
+  if (runType === 'session') return t('run.labelSession')
+  return runType === 'analyze_issue' ? t('run.labelIssue') : t('run.labelPr')
+}
+
+function openRun(m: SessionIdMatch) {
+  router.push({ name: 'project-run-detail', params: { projectId: m.project_id, runId: m.run_id } }).catch(() => {})
 }
 
 function openHit(g: SessionHitGroup, offset: number) {
@@ -190,7 +204,7 @@ function openHit(g: SessionHitGroup, offset: number) {
 
 <template>
   <div class="flex flex-col h-full">
-    <PageHeader :title="t('sessionSearch.title')" :count="searched ? groups.length : null" />
+    <PageHeader :title="t('sessionSearch.title')" :count="searched ? distinctRunCount(idMatches, groups) : null" />
 
     <div class="flex-1 overflow-auto p-6">
       <div class="max-w-4xl space-y-4">
@@ -228,11 +242,41 @@ function openHit(g: SessionHitGroup, offset: number) {
           {{ searching ? t('sessionSearch.searching') : t('sessionSearch.hint') }}
         </p>
 
-        <p v-else-if="groups.length === 0" class="text-xs text-muted-foreground">
+        <p v-else-if="groups.length === 0 && idMatches.length === 0" class="text-xs text-muted-foreground">
           {{ searching ? t('sessionSearch.searching') : t('sessionSearch.noMatches', { query: searched }) }}
         </p>
 
         <div v-else ref="resultsEl" class="space-y-4" @keydown="onResultKey">
+          <div v-if="idMatches.length > 0" class="rounded-card border border-border bg-card" :class="searching && 'opacity-60'">
+            <div class="flex items-center h-10 border-b border-border px-3 py-1.5 text-xs font-semibold">
+              {{ t('sessionSearch.idMatches') }}
+            </div>
+            <div class="px-1.5 py-1">
+              <button
+                v-for="(m, mi) in idMatches"
+                :key="m.run_id"
+                type="button"
+                :data-hit="mi"
+                class="w-full rounded-sm px-2 py-1.5 text-left text-xs text-foreground transition-colors hover:bg-accent/60 hover:text-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                :class="mi === cursor && 'ring-2 ring-ring ring-inset bg-accent/60 text-foreground'"
+                :title="t('sessionSearch.openSession')"
+                @click="openRun(m)"
+              >
+                <span class="flex items-center gap-2">
+                  <span class="min-w-0 truncate font-semibold">{{ runLabel(m.title, m.run_type) }}</span>
+                  <span class="ml-auto shrink-0 truncate text-2xs text-muted-foreground">{{ m.project_name }}</span>
+                  <span class="shrink-0 rounded bg-muted px-1.5 py-0.5 text-2xs capitalize text-muted-foreground">{{ m.engine }}</span>
+                  <span class="shrink-0 text-2xs tabular-nums text-muted-foreground" :title="formatRunTimestamp(m.activity_at)">
+                    {{ relativeAge(m.activity_at, t('run.relNow')) }}
+                  </span>
+                </span>
+                <span class="mt-0.5 flex items-center gap-2 text-2xs text-muted-foreground">
+                  <span class="min-w-0 truncate font-mono"><mark class="rounded-sm bg-primary/25 text-foreground">{{ m.matched_id.slice(0, m.prefix_len) }}</mark>{{ m.matched_id.slice(m.prefix_len) }}</span>
+                  <span v-if="m.via_side_chat" class="shrink-0 rounded bg-muted px-1.5 py-0.5">{{ t('sessionSearch.viaSideChat') }}</span>
+                </span>
+              </button>
+            </div>
+          </div>
           <p v-if="truncated" class="text-xs text-muted-foreground">
             {{ t('sessionSearch.truncated', { count: hitCount }) }}
           </p>
@@ -243,7 +287,7 @@ function openHit(g: SessionHitGroup, offset: number) {
             :class="searching && 'opacity-60'"
           >
             <div class="flex items-center gap-2 h-10 border-b border-border px-3 py-1.5 text-xs">
-              <span class="min-w-0 truncate font-semibold" :title="runLabel(g)">{{ runLabel(g) }}</span>
+              <span class="min-w-0 truncate font-semibold" :title="runLabel(g.title, g.runType)">{{ runLabel(g.title, g.runType) }}</span>
               <span class="shrink-0 text-2xs text-muted-foreground">({{ g.hits.length }})</span>
               <span class="ml-auto shrink-0 truncate text-2xs text-muted-foreground">{{ g.projectName }}</span>
               <span class="shrink-0 rounded bg-muted px-1.5 py-0.5 text-2xs capitalize text-muted-foreground">{{ g.engine }}</span>

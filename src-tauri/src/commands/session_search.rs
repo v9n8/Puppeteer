@@ -27,6 +27,10 @@ use serde::Serialize;
 use std::path::Path;
 use tauri::{AppHandle, Manager, State};
 
+#[path = "session_search_ids.rs"]
+mod ids;
+pub use ids::SessionIdMatch;
+
 /// Prop gating the index and `search_sessions`.
 pub const FEATURE: &str = "sessions.cross_session_search";
 
@@ -56,6 +60,9 @@ pub struct SessionSearch {
     pub hits: Vec<SessionSearchHit>,
     /// More records matched than were returned.
     pub truncated: bool,
+    /// Runs found by an id-shaped query: their own id, session id or an earlier session id,
+    /// or one of their side chats' (Search screen only).
+    pub id_matches: Vec<SessionIdMatch>,
 }
 
 /// Which runs a search looks in. The index keeps runs in the Trash, so the
@@ -89,6 +96,7 @@ impl Scope {
 
 /// Find `query` (a literal substring, case-insensitive) in every indexed run,
 /// most recently active runs first. `scope` is `live` (default) or `trash`.
+/// In `live`, an id-shaped query also finds runs by id ([`ids::find`]).
 /// Read-only, like `list_runs`.
 #[tauri::command]
 pub async fn search_sessions(
@@ -114,7 +122,7 @@ async fn search(
     use sqlx::Row;
 
     if query.is_empty() {
-        return Ok(SessionSearch { hits: Vec::new(), truncated: false });
+        return Ok(SessionSearch { hits: Vec::new(), truncated: false, id_matches: Vec::new() });
     }
     // A quoted trigram phrase is a substring match. Shorter queries have no
     // trigram, so they scan the records (LIKE folds ASCII case only).
@@ -127,6 +135,7 @@ async fn search(
         let escaped = query.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_");
         ("s.body LIKE ?1 ESCAPE '\\'", format!("%{escaped}%"))
     };
+    let id_matches = if scope == Scope::Live { ids::find(db, query, project_id).await? } else { Vec::new() };
     let scope_cond = scope.condition();
     let sql = format!(
         "SELECT s.run_id, s.log_offset, s.body, r.project_id, p.name AS project_name, r.title,
@@ -169,7 +178,7 @@ async fn search(
             }
         })
         .collect();
-    Ok(SessionSearch { hits, truncated })
+    Ok(SessionSearch { hits, truncated, id_matches })
 }
 
 /// A log read line by line from a line start, counting byte offsets the way

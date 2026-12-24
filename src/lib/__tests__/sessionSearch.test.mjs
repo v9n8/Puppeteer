@@ -1,12 +1,15 @@
 // Unit tests for lib/sessionSearch.ts (search across sessions: grouping, snippet
-// highlight, the route query that opens a run at a hit).
+// highlight, keyboard order and run count with id matches, the route query that
+// opens a run at a hit).
 // Run: node --test src/lib/__tests__/sessionSearch.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  distinctRunCount,
   groupSessionHits,
   hitFromRouteQuery,
   hitRouteQuery,
+  searchRows,
   snippetParts,
 } from '../sessionSearch.ts'
 
@@ -97,4 +100,43 @@ test('hitFromRouteQuery rejects anything that is not a hit', () => {
   // vue-router gives repeated keys as arrays.
   assert.equal(hitFromRouteQuery({ offset: ['1', '2'], find: 'x' }), null)
   assert.equal(hitFromRouteQuery({ offset: '1', find: null }), null)
+})
+
+const idMatch = (run_id) => ({
+  run_id,
+  project_id: 'p1',
+  project_name: 'Alpha',
+  title: null,
+  engine: 'claude',
+  run_type: 'session',
+  activity_at: '2026-11-08T10:00:00Z',
+  matched_id: `${run_id}-0000`,
+  prefix_len: 8,
+  via_side_chat: false,
+})
+
+test('searchRows lists id matches before every text hit, text hits in group order', () => {
+  const groups = groupSessionHits([hit('r2', 0), hit('r2', 512), hit('r3', 40)])
+  assert.deepEqual(searchRows([idMatch('r1'), idMatch('r2')], groups), [
+    { kind: 'id', index: 0 },
+    { kind: 'id', index: 1 },
+    { kind: 'hit', groupIndex: 0, offset: 0 },
+    { kind: 'hit', groupIndex: 0, offset: 512 },
+    { kind: 'hit', groupIndex: 1, offset: 40 },
+  ])
+  // No id matches: the text hits alone, as before.
+  assert.deepEqual(searchRows([], groups), [
+    { kind: 'hit', groupIndex: 0, offset: 0 },
+    { kind: 'hit', groupIndex: 0, offset: 512 },
+    { kind: 'hit', groupIndex: 1, offset: 40 },
+  ])
+  assert.deepEqual(searchRows([], []), [])
+})
+
+test('distinctRunCount counts a run found by id and by text once', () => {
+  const groups = groupSessionHits([hit('r2', 0), hit('r3', 40)])
+  assert.equal(distinctRunCount([idMatch('r1'), idMatch('r2')], groups), 3)
+  assert.equal(distinctRunCount([], groups), 2)
+  assert.equal(distinctRunCount([idMatch('r1')], []), 1)
+  assert.equal(distinctRunCount([], []), 0)
 })
