@@ -3,7 +3,8 @@
 // a dialog's watcher records the opener and schedules the return before the
 // render that removes its panel; the return runs once that render has run.
 // The last tests read the source of ui/Modal, ui/DropdownMenu and SyncDiffModal;
-// dialogFocusRuntime.test.mjs mounts the real Modal and DropdownMenu.
+// dialogFocusRuntime.test.mjs mounts the real Modal and DropdownMenu,
+// overlayFocusRuntime.test.mjs the Drawer, ContextMenu and image viewer.
 // Run: node --test src/lib/__tests__/dialogFocus.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -117,9 +118,29 @@ function scene() {
     live.push({ close: () => m.close(), get isOpen() { return !!unregister } })
     return m
   }
+  // Mirrors ui/Drawer: tracked but not on lib/modalStack. While open its aria-modal
+  // panel is the top layer; after `close()` the panel stays in the page (the leave
+  // transition) until `leaveEnd()`.
+  function drawer(name) {
+    const panel = node(`${name} panel`, doc.body, { attached: false })
+    const f = trackDialogFocus(Symbol(name), () => (panel.detached ? null : panel), doc)
+    const d = {
+      panel,
+      button: node(`${name} button`, panel),
+      isOpen: false,
+      open() { f.opened(); d.isOpen = true; panel.detached = false; doc.lightbox = panel },
+      close() { f.closed(); d.isOpen = false },
+      leaveEnd() {
+        detach(panel)
+        if (doc.lightbox === panel) doc.lightbox = null
+      },
+    }
+    live.push({ close: () => { d.close(); d.leaveEnd() }, get isOpen() { return d.isOpen } })
+    return d
+  }
   const extraIds = []
   return {
-    doc, node, detach, dialog, menu,
+    doc, node, detach, dialog, menu, drawer,
     pushUntracked() { const id = Symbol('overlay'); extraIds.push(id); pushModal(id) },
     async cleanup() {
       for (const d of live) if (d.isOpen) d.close()
@@ -469,6 +490,179 @@ test('menu item opens a dialog, scripted order: the menu closes first', () => pl
   assert.equal(s.doc.activeElement, m.trigger)
   const d = s.dialog('D')
   d.open()
+  d.close()
+  await settle()
+  assert.equal(s.doc.activeElement, m.trigger)
+}))
+
+test('drawer: its own panel, still leaving, does not block the return to its opener', () => play(async (s) => {
+  const x = s.node('X', s.doc.body)
+  x.focus()
+  const d = s.drawer('D')
+  d.open()
+  d.button.focus()
+  d.close()
+  await settle()
+  assert.equal(s.doc.lightbox, d.panel, 'the panel is still in the page')
+  assert.equal(s.doc.activeElement, x)
+
+  d.leaveEnd()
+  d.open()
+  s.doc.activeElement = s.doc.body // a WebKit click inside the drawer
+  d.close()
+  await settle()
+  assert.equal(s.doc.activeElement, x)
+}))
+
+test('drawer: a dialog opened from inside the open drawer returns into it', () => play(async (s) => {
+  const e = s.node('E', s.doc.body)
+  e.focus()
+  const d = s.drawer('D')
+  d.open()
+  d.button.focus()
+  const a = s.dialog('A')
+  a.open()
+  a.button.focus()
+  a.close()
+  await settle()
+  assert.equal(s.doc.activeElement, d.button)
+  assert.equal(d.isOpen, true)
+}))
+
+test('drawer: a dialog opened from behind the open drawer does not return there', () => play(async (s) => {
+  const d = s.drawer('D')
+  d.open()
+  const x = s.node('X', s.doc.body)
+  x.focus() // a control behind D, focused by script
+  const a = s.dialog('A')
+  a.open()
+  a.button.focus()
+  a.close()
+  await settle()
+  assert.notEqual(s.doc.activeElement, x)
+}))
+
+test('drawer: a dialog opened as the drawer closes takes over the drawer\'s opener', () => play(async (s) => {
+  const e = s.node('E', s.doc.body)
+  e.focus()
+  const d = s.drawer('D')
+  d.open()
+  d.button.focus()
+  // One handler closes the drawer and opens the editor (Calendar's Edit).
+  const b = s.dialog('B')
+  d.close()
+  b.open()
+  await settle()
+  assert.notEqual(s.doc.activeElement, e, 'no focus behind B')
+  d.leaveEnd()
+  b.close()
+  await settle()
+  assert.equal(s.doc.activeElement, e)
+}))
+
+test('drawer: a menu in a confirm over the drawer returns into the confirm; the confirm returns into the drawer', () => play(async (s) => {
+  const d = s.drawer('D')
+  d.open()
+  d.button.focus()
+  const a = s.dialog('A')
+  a.open()
+  const r = s.node('R', a.panel)
+  r.focus()
+  const m = s.menu()
+  m.open()
+  m.row.focus()
+  returnFocusFrom(m.panel, r, s.doc, { lostToBody: true })
+  assert.equal(s.doc.activeElement, r, 'the confirm, not the drawer, is the top layer')
+  m.close()
+  a.close()
+  await settle()
+  assert.equal(s.doc.activeElement, d.button)
+}))
+
+test('returnFocusFrom lostToBody: focus in the menu, or lost to <body>, goes to the return target', () => play(async (s) => {
+  const m = s.menu()
+  m.open()
+  const r = s.node('R', s.doc.body)
+  m.row.focus()
+  returnFocusFrom(m.panel, r, s.doc, { lostToBody: true })
+  assert.equal(s.doc.activeElement, r)
+  m.subRow.focus()
+  returnFocusFrom(m.panel, r, s.doc, { lostToBody: true })
+  assert.equal(s.doc.activeElement, r)
+
+  s.doc.activeElement = s.doc.body
+  returnFocusFrom(m.panel, r, s.doc)
+  assert.equal(s.doc.activeElement, s.doc.body, 'not without the option (DropdownMenu)')
+  returnFocusFrom(m.panel, r, s.doc, { lostToBody: true })
+  assert.equal(s.doc.activeElement, r)
+  s.doc.activeElement = null
+  returnFocusFrom(m.panel, r, s.doc, { lostToBody: true })
+  assert.equal(s.doc.activeElement, r)
+}))
+
+test('returnFocusFrom lostToBody: focus the action put outside the menu stays there', () => play(async (s) => {
+  const m = s.menu()
+  m.open()
+  const r = s.node('R', s.doc.body)
+  const y = s.node('Y', s.doc.body)
+  y.focus()
+  returnFocusFrom(m.panel, r, s.doc, { lostToBody: true })
+  assert.equal(s.doc.activeElement, y)
+}))
+
+test('returnFocusFrom lostToBody: no return target (opened from <body> or nothing) moves nothing', () => play(async (s) => {
+  const m = s.menu()
+  m.open()
+  for (const active of [s.doc.body, null]) {
+    const target = openerFor(active, s.doc.body, [])
+    assert.equal(target, null)
+    m.row.focus()
+    returnFocusFrom(m.panel, target, s.doc, { lostToBody: true })
+    assert.equal(s.doc.activeElement, m.row)
+    s.doc.activeElement = s.doc.body
+    returnFocusFrom(m.panel, target, s.doc, { lostToBody: true })
+    assert.equal(s.doc.activeElement, s.doc.body)
+  }
+}))
+
+test('returnFocusFrom lostToBody: a removed or disabled return target is skipped without an error', () => play(async (s) => {
+  const m = s.menu()
+  m.open()
+  const gone = s.node('gone', s.doc.body)
+  s.detach(gone)
+  const off = s.node('off', s.doc.body)
+  off.disabled = true
+  for (const target of [gone, off]) {
+    m.row.focus()
+    returnFocusFrom(m.panel, target, s.doc, { lostToBody: true })
+    assert.equal(s.doc.activeElement, m.row)
+    s.doc.activeElement = s.doc.body
+    returnFocusFrom(m.panel, target, s.doc, { lostToBody: true })
+    assert.equal(s.doc.activeElement, s.doc.body)
+  }
+}))
+
+test('returnFocusFrom lostToBody: never behind a dialog on top', () => play(async (s) => {
+  const m = s.menu()
+  m.open()
+  const r = s.node('R', s.doc.body)
+  const d = s.dialog('D')
+  d.open()
+  s.doc.activeElement = s.doc.body
+  returnFocusFrom(m.panel, r, s.doc, { lostToBody: true })
+  assert.equal(s.doc.activeElement, s.doc.body)
+}))
+
+test('point menu → dialog: a dialog opening while focus is in the closing menu records its return target', () => play(async (s) => {
+  const m = s.menu()
+  m.open() // registered with its return target (the fixture's trigger stands for it)
+  m.row.focus()
+  const d = s.dialog('D')
+  d.watchOpen() // the item asked the menu to close; it is still registered
+  returnFocusFrom(m.panel, m.trigger, s.doc, { lostToBody: true })
+  assert.equal(s.doc.activeElement, m.row, 'blocked: the dialog is on top')
+  d.render()
+  m.close()
   d.close()
   await settle()
   assert.equal(s.doc.activeElement, m.trigger)

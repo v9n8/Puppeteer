@@ -2,12 +2,13 @@
 // Side drawer: dimmed overlay + panel that slides in from the left or right.
 // Esc / overlay-click to close (when closable). Mirrors Modal's API but anchors
 // to an edge and animates with a slide instead of a centered fade.
-import { computed, watch, onBeforeUnmount, useSlots } from 'vue'
+import { computed, ref, watch, onBeforeUnmount, useId, useSlots } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { X } from 'lucide-vue-next'
 import { cn } from '@/lib/utils'
 import { hasOpenModal } from '@/lib/modalStack'
 import { isImeKey } from '@/lib/imeKey'
+import { trackDialogFocus } from '@/lib/dialogFocus'
 
 const props = withDefaults(defineProps<{
   open: boolean
@@ -18,6 +19,8 @@ const props = withDefaults(defineProps<{
   closable?: boolean
   /** When false, clicking the dimmed overlay won't close the drawer (X / Esc still work). */
   dismissOnOverlay?: boolean
+  /** Accessible name when there is no title (a #header slot). */
+  ariaLabel?: string
 }>(), {
   side: 'right',
   size: 'md',
@@ -28,6 +31,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{ close: []; 'update:open': [value: boolean] }>()
 const slots = useSlots()
 const { t } = useI18n()
+const titleId = useId()
 
 const SIZES = { sm: 'max-w-sm', md: 'max-w-md', lg: 'max-w-xl', xl: 'max-w-3xl' }
 const panelClass = computed(() =>
@@ -56,14 +60,29 @@ function onKey(e: KeyboardEvent) {
   if (e.key === 'Escape' && !hasOpenModal()) close()
 }
 
+const panel = ref<HTMLElement | null>(null)
+// Focus goes back to whatever had it when the drawer opened (lib/dialogFocus). Not on
+// lib/modalStack: while open, its aria-modal panel is the top layer.
+const dialogFocus = trackDialogFocus(Symbol('drawer'), () => panel.value)
+
 watch(
   () => props.open,
   (open) => {
-    if (open) window.addEventListener('keydown', onKey)
-    else window.removeEventListener('keydown', onKey)
+    if (open) {
+      window.addEventListener('keydown', onKey)
+      dialogFocus.opened()
+    } else {
+      window.removeEventListener('keydown', onKey)
+      dialogFocus.closed()
+    }
   },
+  { immediate: true },
 )
-onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKey)
+  // A no-op unless the drawer is unmounted while still open (Notes widening past 1100 px).
+  dialogFocus.closed()
+})
 </script>
 
 <template>
@@ -73,16 +92,26 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         v-if="open"
         class="ui-backdrop fixed inset-0 z-40 flex bg-black/60"
         :class="[side === 'left' ? 'justify-start side-left' : 'justify-end side-right']"
-        @click.self="onOverlayClick"
       >
-        <div :class="panelClass">
+        <!-- The click target beside the panel: a mouse shortcut whose keyboard
+             equivalents are Esc and the X, so it stays out of the accessibility tree.
+             Below the panel in the backdrop's stacking context. -->
+        <div aria-hidden="true" class="absolute inset-0 -z-10" @click="onOverlayClick" />
+        <div
+          ref="panel"
+          :class="panelClass"
+          role="dialog"
+          aria-modal="true"
+          :aria-label="ariaLabel"
+          :aria-labelledby="title && !slots.header ? titleId : undefined"
+        >
           <!-- Header -->
           <div
             v-if="title || slots.header || closable"
             class="flex items-center gap-2 border-b border-border px-4 py-3 shrink-0"
           >
             <slot name="header">
-              <h3 class="text-sm font-semibold flex-1 truncate">{{ title }}</h3>
+              <h3 :id="titleId" class="text-sm font-semibold flex-1 truncate">{{ title }}</h3>
             </slot>
             <button
               v-if="closable"

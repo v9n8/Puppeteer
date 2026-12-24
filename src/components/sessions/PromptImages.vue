@@ -7,6 +7,7 @@ import { useI18n } from 'vue-i18n'
 import { ChevronLeft, ChevronRight, X } from 'lucide-vue-next'
 import type { ImageAttachment } from '@/lib/streamEvents'
 import { imageDataUrl, stepImageIndex } from '@/lib/promptImages'
+import { trackDialogFocus } from '@/lib/dialogFocus'
 
 const props = defineProps<{ images: ImageAttachment[] }>()
 
@@ -14,6 +15,10 @@ const { t } = useI18n()
 
 /** The image on screen, or null while the viewer is shut. */
 const shown = ref<number | null>(null)
+const viewer = ref<HTMLElement | null>(null)
+// Focus goes back to the thumbnail that opened the viewer (lib/dialogFocus); stepping
+// through the images is not a close.
+const dialogFocus = trackDialogFocus(Symbol('prompt-images'), () => viewer.value)
 
 function open(i: number) {
   shown.value = i
@@ -42,14 +47,23 @@ function onKey(e: KeyboardEvent) {
 
 // Capture phase, only while open: the window's own shortcuts must not see these keys.
 watch(shown, (now, before) => {
-  if (now !== null && before === null) window.addEventListener('keydown', onKey, true)
-  else if (now === null && before !== null) window.removeEventListener('keydown', onKey, true)
+  if (now !== null && before === null) {
+    window.addEventListener('keydown', onKey, true)
+    dialogFocus.opened()
+  } else if (now === null && before !== null) {
+    window.removeEventListener('keydown', onKey, true)
+    dialogFocus.closed()
+  }
 })
 // The entry may go away (paging, switching session) with the viewer open.
 watch(() => props.images.length, (n) => {
   if (shown.value !== null && shown.value >= n) close()
 })
-onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKey, true)
+  // A no-op unless the viewer is still open (paging, switching session).
+  dialogFocus.closed()
+})
 </script>
 
 <template>
@@ -74,10 +88,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
     <Teleport to="body">
       <div
         v-if="shown !== null && images[shown]"
+        ref="viewer"
         class="fixed inset-0 z-50 flex flex-col bg-black/85"
         role="dialog"
         aria-modal="true"
-        @click.self="close"
+        :aria-label="t('streamLog.promptImages.alt')"
       >
         <div class="flex shrink-0 items-center gap-2 px-4 py-2 text-white/90">
           <span class="min-w-0 flex-1 truncate text-sm">
@@ -97,7 +112,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
           </button>
         </div>
 
-        <div class="relative flex min-h-0 flex-1 items-center justify-center px-14 pb-6" @click.self="close">
+        <div class="relative isolate flex min-h-0 flex-1 items-center justify-center px-14 pb-6">
+          <!-- The dark area around the image closes: a mouse shortcut whose keyboard
+               equivalents are Esc and the X, so it stays out of the accessibility tree. -->
+          <div aria-hidden="true" class="absolute inset-0 -z-10" @click="close" />
           <img
             :src="imageDataUrl(images[shown])"
             :alt="t('streamLog.promptImages.alt')"

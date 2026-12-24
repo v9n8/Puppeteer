@@ -630,7 +630,7 @@ function openForAccount(url: string) {
     </div>
 
     <!-- Detail drawer -->
-    <Drawer :open="detailOpen" size="sm" @close="detailOpen = false">
+    <Drawer :open="detailOpen" size="sm" :aria-label="t('calendar.view.eventDetails')" @close="detailOpen = false">
       <template #header>
         <div class="flex items-center gap-2 flex-1 min-w-0">
           <span
@@ -665,6 +665,7 @@ function openForAccount(url: string) {
         <!-- Google Meet (prominent) -->
         <div v-if="selected.meet_link" class="px-3 pt-3">
           <Button variant="primary" size="sm" class="w-full" @click="openForAccount(selected.meet_link)">
+            <!-- eslint-disable-next-line vuejs-accessibility/media-has-caption -- lucide's Video icon is an <svg>, not a media element; the rule matches its name -->
             <Video class="h-3.5 w-3.5" />
             {{ t('calendar.view.joinMeet') }}
           </Button>

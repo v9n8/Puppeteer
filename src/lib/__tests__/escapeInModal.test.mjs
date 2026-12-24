@@ -26,6 +26,15 @@ test('DropdownMenu stops the Esc that closes it', () => {
   assert.match(branch[1], /closeToTrigger\(\)/)
 })
 
+test('ContextMenu stops the Esc that closes it and leaves a submenu\'s Esc to the submenu', () => {
+  // Comments stripped: a commented-out line must not satisfy the check.
+  const src = read('../../components/ui/ContextMenu.vue').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+  const branch = src.match(/if \(pressed === 'Escape'\) \{([\s\S]*?)\n {2}\}/)
+  assert.ok(branch, 'Escape branch not found')
+  // A submenu keeps its Esc (early return first); any other Esc is stopped, then closes the menu.
+  assert.match(branch[1], /\.closest\('\[data-submenu-panel\]'\)\) return\n[\s\S]*\bstopPropagation\(\)[\s\S]*\bcloseAndReturn\(\)/)
+})
+
 test('InfoTip stops the Esc that closes a pinned tip', () => {
   const src = read('../../components/ui/InfoTip.vue')
   const onKeydown = src.match(/function onKeydown\(e: KeyboardEvent\) \{([\s\S]*?)\n\}/)

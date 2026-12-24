@@ -1,9 +1,10 @@
 /**
  * Focus goes back to whatever opened a dialog when it closes (WAI-ARIA dialog
  * pattern), so a keyboard or screen-reader user keeps their place instead of
- * landing on <body>. ui/Modal tracks each opening; an open menu (ui/DropdownMenu)
- * registers where focus goes when it closes, so a dialog one of its items opens
- * returns to the menu's trigger, not to the row that is about to unmount.
+ * landing on <body>. ui/Modal, ui/Drawer and the image viewers track each opening;
+ * an open menu (ui/DropdownMenu, ui/ContextMenu) registers where focus goes when it
+ * closes, so a dialog one of its items opens returns there (the ⋯ trigger, the row a
+ * context menu came from), not to the row that is about to unmount.
  *
  * The decisions are pure functions (node-tested with a fake document); the
  * stateful part keeps the open dialogs and menus of this window.
@@ -73,8 +74,9 @@ export function heirOf<T extends Pick<OpenDialog, 'opener' | 'seq'>>(
   return later.find((d) => !d.opener?.isConnected || !!closedPanel?.contains(d.opener)) ?? null
 }
 
-/** Pure: what a dialog opening now records as its opener. Focus inside an open menu
- *  resolves to that menu's return target; <body> or nothing → null. */
+/** Pure: what a dialog opening now records as its opener — also the return target a
+ *  point-anchored menu records as it opens. Focus inside an open menu resolves to that
+ *  menu's return target; <body> or nothing → null. */
 export function openerFor(active: Element | null, body: Element | null, menus: Iterable<OpenMenu>): HTMLElement | null {
   if (!active || active === body) return null
   for (const m of menus) if (m.panel()?.contains(active)) return m.returnTo() ?? null
@@ -91,21 +93,25 @@ export function registerMenu(menu: OpenMenu): () => void {
   return () => { openMenus.delete(menu) }
 }
 
-function topDialog(doc: FocusDoc): TopDialog {
+function topDialog(doc: FocusDoc, closing: Contains | null = null): TopDialog {
   if (hasOpenModal()) {
     for (const [id, d] of openDialogs) if (isTopModal(id)) return d.panel() ?? 'unknown'
     return 'unknown'
   }
-  // A layer outside lib/modalStack (an image lightbox) still owns the keyboard.
-  return doc.querySelector('[aria-modal="true"]')
+  // A layer outside lib/modalStack (a drawer, an image lightbox) still owns the keyboard —
+  // except the closing drawer's own panel, still in the page during its leave transition.
+  const layer = doc.querySelector('[aria-modal="true"]')
+  return layer === closing ? null : layer
 }
 
 /**
- * Focus tracking for one dialog. `id` is the id the dialog pushes to lib/modalStack;
- * `panel` returns its `role="dialog"` element while rendered. Call `opened()` when it
- * opens and `closed()` when it closes or unmounts while open, both before the render
- * that adds / removes the panel (a sync watcher, `onBeforeUnmount`): the return runs
- * once that render has run, so focus an action set in the same render stays.
+ * Focus tracking for one dialog. `id` is the id the dialog pushes to lib/modalStack, or
+ * any unique symbol for a layer outside the stack (its aria-modal panel makes it the top
+ * layer while open); `panel` returns its `role="dialog"` element while rendered. Call
+ * `opened()` when it opens and `closed()` when it closes or unmounts while open, both
+ * before the render that adds / removes the panel (a sync watcher, `onBeforeUnmount`):
+ * the return runs once that render has run, so focus an action set in the same render
+ * stays.
  */
 export function trackDialogFocus(id: symbol, panel: PanelRef, doc: FocusDoc = document): { opened(): void; closed(): void } {
   return {
@@ -123,21 +129,25 @@ export function trackDialogFocus(id: symbol, panel: PanelRef, doc: FocusDoc = do
           heir.opener = me.opener
           return
         }
-        focusReturnTarget({ opener: me.opener, active: doc.activeElement, body: doc.body, closedPanel, top: topDialog(doc) })?.focus()
+        focusReturnTarget({ opener: me.opener, active: doc.activeElement, body: doc.body, closedPanel, top: topDialog(doc, closedPanel) })?.focus()
       })
     },
   }
 }
 
-/** Focus `target` now if focus is inside `container` and no dialog above it owns the
+/** Focus `target` now if focus is inside `container` — or, with `lostToBody`, fell to
+ *  <body> (WebKit does not focus a clicked menu row) — and no dialog above it owns the
  *  keyboard: a menu closing by an item, Esc or Tab (WAI-ARIA menu button). */
 export function returnFocusFrom(
   container: Contains | null | undefined,
   target: HTMLElement | null | undefined,
   doc: FocusDoc = document,
+  { lostToBody = false }: { lostToBody?: boolean } = {},
 ): void {
   const active = doc.activeElement
-  if (!active || !container?.contains(active) || !canTakeFocus(target)) return
+  const lost = lostToBody && (!active || active === doc.body)
+  if (!lost && (!active || !container?.contains(active))) return
+  if (!canTakeFocus(target)) return
   // A dialog the item opened may already be on top (it rendered before this close ran).
   if (blockedBy(topDialog(doc), target)) return
   target.focus()

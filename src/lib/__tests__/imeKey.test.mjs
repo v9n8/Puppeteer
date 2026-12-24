@@ -249,7 +249,7 @@ test('the handler scanner wants an IME guard before or on the Escape line', () =
   assert.deepEqual(unguardedEscHandlerLines(src), [2, 13])
 })
 
-for (const file of ['components/ui/Modal.vue', 'components/ui/Drawer.vue', 'composables/useEscapeClose.ts']) {
+for (const file of ['components/ui/Modal.vue', 'components/ui/Drawer.vue', 'components/ui/ContextMenu.vue', 'composables/useEscapeClose.ts']) {
   test(`${file} leaves an IME-cancelling Esc alone`, () => {
     assert.deepEqual(unguardedEscHandlerLines(readFileSync(SRC + file, 'utf8')), [])
   })

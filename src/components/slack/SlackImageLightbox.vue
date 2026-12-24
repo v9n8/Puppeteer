@@ -2,7 +2,7 @@
 // Full-window viewer for the images of a thread: Esc closes, the ‹ / › buttons
 // step through every downloaded image of the thread, and "Open with the default app" hands the
 // file to the OS (open_slack_file) — or shows it in its folder when its extension is executable.
-import { computed, onBeforeUnmount, onMounted } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { convertFileSrc } from '@tauri-apps/api/core'
 import { revealItemInDir } from '@tauri-apps/plugin-opener'
@@ -11,6 +11,7 @@ import { Button } from '@/components/ui'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { slackFileAction } from '@/lib/slackFileOpen'
 import { formatSize } from '@/lib/formatSize'
+import { trackDialogFocus } from '@/lib/dialogFocus'
 import { openSlackFile, type SlackFile } from '@/stores/slackThreads'
 
 const props = defineProps<{
@@ -58,18 +59,30 @@ function onKey(e: KeyboardEvent) {
   }
 }
 
+const panel = ref<HTMLElement | null>(null)
+// Mounted on open and unmounted on close by its parent: focus goes back to the thumbnail
+// that opened it (lib/dialogFocus).
+const dialogFocus = trackDialogFocus(Symbol('slack-lightbox'), () => panel.value)
+
 // Capture phase: the window's own shortcuts must not see these keys meanwhile.
-onMounted(() => window.addEventListener('keydown', onKey, true))
-onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
+onMounted(() => {
+  window.addEventListener('keydown', onKey, true)
+  dialogFocus.opened()
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKey, true)
+  dialogFocus.closed()
+})
 </script>
 
 <template>
   <div
     v-if="current"
+    ref="panel"
     class="fixed inset-0 z-50 flex flex-col bg-black/85"
     role="dialog"
     aria-modal="true"
-    @click.self="emit('close')"
+    :aria-label="current.title || current.name"
   >
     <div class="flex shrink-0 items-center gap-2 px-4 py-2 text-white/90">
       <span class="min-w-0 flex-1 truncate text-sm" :title="current.name">
@@ -94,7 +107,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
       </button>
     </div>
 
-    <div class="relative flex min-h-0 flex-1 items-center justify-center px-14 pb-6" @click.self="emit('close')">
+    <div class="relative isolate flex min-h-0 flex-1 items-center justify-center px-14 pb-6">
+      <!-- The dark area around the image closes: a mouse shortcut whose keyboard
+           equivalents are Esc and the X, so it stays out of the accessibility tree. -->
+      <div aria-hidden="true" class="absolute inset-0 -z-10" @click="emit('close')" />
       <img
         :src="convertFileSrc(current.filePath!)"
         :alt="current.title || current.name"
