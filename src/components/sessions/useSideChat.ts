@@ -19,6 +19,7 @@ import type { AskSideResult } from '@/lib/selectionSurface'
 import {
   sideChatDraftIds, sideChatDraftMove, sideChatHeldAfter, sideChatOrphanDraftKeys, sideChatTabDraftKey, type SideChatOutgoing,
 } from '@/lib/sideChatComposer'
+import { readLogFrom, SIDE_CHAT_PAGE_LIMIT } from '@/lib/sideChatHistory'
 import { sideChatRevealStep } from '@/lib/sideChatNotify'
 import {
   SIDE_CHAT_ACTION, addSideChatTab, canSideChat, newSideChatTab, removeSideChatTab, selectSideChatTab, sideChatActiveTab,
@@ -34,8 +35,6 @@ import { useChatDraftsStore } from '@/stores/chatDrafts'
 import { useSideChatsStore, type SideChatState } from '@/stores/sideChats'
 import type { RunSession } from './useRunSession'
 
-// Pages of the side chat's own log read at a time; a side chat is a few quick turns.
-const MAX_PAGES = 20
 // How long X (or the trash) waits for a stopped turn to end.
 const STOP_WAIT_MS = 5000
 // A Rewind holds the log for a few ms: the one retry of an open it refused waits this long.
@@ -83,14 +82,7 @@ export function provideSideChat(session: RunSession) {
   const canAddToSession = computed(() => !!side.value && conversationTurns(entries.value).length > 0)
 
   async function loadHistory(s: SideChat) {
-    const records: string[] = []
-    let after = s.from
-    for (let n = 0; n < MAX_PAGES; n++) {
-      const page = await runsStore.getRunLogForward(s.id, after)
-      records.push(...page.records)
-      if (!page.has_more || page.cursor <= after) break
-      after = page.cursor
-    }
+    const records = await readLogFrom((after) => runsStore.getRunLogForward(s.id, after, SIDE_CHAT_PAGE_LIMIT), s.from)
     if (side.value?.id !== s.id) return
     liveMark = live.sessions.get(s.id)?.entries.length ?? 0
     history.value = sideChatEntries(records)
