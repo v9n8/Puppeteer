@@ -1,21 +1,14 @@
 #!/usr/bin/env node
-// JSON-RPC fixture for test-framing-seed.mjs, test-rewind.mjs, test-fork.mjs,
-// test-steer.mjs, test-queue.mjs, test-sandbox-policy.mjs, test-extra-roots.mjs
-// and test-import-session.mjs: records thread/start, thread/resume, thread/fork,
-// thread/rollback, thread/revert, externalAgentConfig/import, config/read,
-// turn/start and turn/steer params to PUPPETEER_FRAMING_RPC_OUT (NDJSON). A
-// turn never completes, so it stays steerable — unless
-// PUPPETEER_FIXTURE_COMPLETE_MS is set: then it completes after that long
-// (recorded as `turn/completed`).
+// JSON-RPC fixture shared by the sidecar-codex tests that drive a codex
+// thread: records thread/start, thread/resume, thread/fork, thread/rollback,
+// thread/revert, config/read, turn/start and turn/steer params to
+// PUPPETEER_FRAMING_RPC_OUT (NDJSON). A turn never completes, so it
+// stays steerable — unless PUPPETEER_FIXTURE_COMPLETE_MS is set: then it
+// completes after that long (recorded as `turn/completed`).
 // It answers like codex-cli 0.133 (thread/rollback, no thread/revert) — or,
 // with PUPPETEER_FIXTURE_CODEX=head, like openai/codex@d15bf1d: no
 // thread/rollback, thread/revert, and threads in the paginated history format
 // (PUPPETEER_FIXTURE_HISTORY_MODE names another, `none` leaves it out).
-// externalAgentConfig/import, like 0.133: the reply, then the import's
-// `…/completed`, its thread recorded in $CODEX_HOME's ledger as
-// `imported-thread` — PUPPETEER_FIXTURE_IMPORT changes that: `stale` (a record
-// from an earlier import), `none` (no record), `silent` (no `…/completed`),
-// `unknown` (no such method).
 // config/read answers { config: PUPPETEER_FIXTURE_CONFIG (JSON, default {}) },
 // or an error with PUPPETEER_FIXTURE_CONFIG_FAIL, or never with _CONFIG_SILENT.
 // turn/start (test-plan-approval.mjs): PUPPETEER_FIXTURE_PLAN_TEXT completes a
@@ -28,9 +21,7 @@
 // as { data } and `terminate` removes by processId (PUPPETEER_FIXTURE_BG_LISTS_LEFT:
 // the terminals end on their own after that many lists); `unknown` (no such
 // methods) or `error` (both fail).
-import { appendFileSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
-import { createHash } from 'node:crypto'
-import { join } from 'node:path'
+import { appendFileSync } from 'node:fs'
 
 // A session reads codex's configured MCP servers first (mcp-guard.mjs): none.
 if (process.argv[2] === 'mcp') {
@@ -44,7 +35,6 @@ let refusedTurn = false
 const send = (m) => process.stdout.write(JSON.stringify(m) + '\n')
 const head = process.env.PUPPETEER_FIXTURE_CODEX === 'head'
 const historyMode = process.env.PUPPETEER_FIXTURE_HISTORY_MODE || 'paginated'
-const importMode = process.env.PUPPETEER_FIXTURE_IMPORT || 'ok'
 const title = process.env.PUPPETEER_FIXTURE_THREAD_TITLE
 const titleUpdate = process.env.PUPPETEER_FIXTURE_THREAD_TITLE_UPDATE
 const threadName = title === undefined ? {} : { name: title }
@@ -54,19 +44,7 @@ const notifyTitle = (threadId, threadName) => send({
 const bgMode = process.env.PUPPETEER_FIXTURE_BG_TERMINALS || ''
 let bgTerminals = bgMode.startsWith('[') ? JSON.parse(bgMode) : []
 let bgListsLeft = Number(process.env.PUPPETEER_FIXTURE_BG_LISTS_LEFT) || Infinity
-const known = (method) => !(bgMode === 'unknown' && method.startsWith('thread/backgroundTerminals/')) && (head ? method !== 'thread/rollback' : method !== 'thread/revert') &&
-  !(importMode === 'unknown' && method === 'externalAgentConfig/import')
-
-function recordImport(session) {
-  const path = realpathSync(session.path)
-  const record = {
-    source_path: path,
-    content_sha256: createHash('sha256').update(readFileSync(path)).digest('hex'),
-    imported_thread_id: 'imported-thread',
-    imported_at: importMode === 'stale' ? 1 : Math.floor(Date.now() / 1000),
-  }
-  writeFileSync(join(process.env.CODEX_HOME, 'external_agent_session_imports.json'), JSON.stringify({ records: [record] }))
-}
+const known = (method) => !(bgMode === 'unknown' && method.startsWith('thread/backgroundTerminals/')) && (head ? method !== 'thread/rollback' : method !== 'thread/revert')
 
 process.stdin.on('data', (chunk) => {
   buffer += chunk.toString()
@@ -77,7 +55,7 @@ process.stdin.on('data', (chunk) => {
     if (!line) continue
     let m
     try { m = JSON.parse(line) } catch { continue }
-    if (['thread/start', 'thread/resume', 'thread/fork', 'thread/rollback', 'thread/revert', 'externalAgentConfig/import', 'config/read', 'turn/start', 'turn/steer'].includes(m.method) ||
+    if (['thread/start', 'thread/resume', 'thread/fork', 'thread/rollback', 'thread/revert', 'config/read', 'turn/start', 'turn/steer'].includes(m.method) ||
       m.method?.startsWith('thread/backgroundTerminals/')) {
       appendFileSync(out, JSON.stringify({ id: m.id, method: m.method, params: m.params }) + '\n')
     }
@@ -101,13 +79,6 @@ process.stdin.on('data', (chunk) => {
       send(process.env.PUPPETEER_FIXTURE_CONFIG_FAIL
         ? { jsonrpc: '2.0', id: m.id, error: { code: -32603, message: 'config unreadable' } }
         : { jsonrpc: '2.0', id: m.id, result: { config: JSON.parse(process.env.PUPPETEER_FIXTURE_CONFIG || '{}') } })
-    } else if (m.method === 'externalAgentConfig/import') {
-      send({ jsonrpc: '2.0', id: m.id, result: {} })
-      if (importMode === 'silent') continue
-      setTimeout(() => {
-        if (importMode !== 'none') recordImport(m.params.migrationItems[0].details.sessions[0])
-        send({ jsonrpc: '2.0', method: 'externalAgentConfig/import/completed', params: {} })
-      }, 50)
     } else if (m.method === 'thread/resume' || m.method === 'thread/fork') {
       // PUPPETEER_FIXTURE_REFUSE_POLICY: refuse a policy on resume/fork, like a
       // codex whose app-server does not know the fields.

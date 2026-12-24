@@ -241,7 +241,7 @@ jobs:
           # pure cases run (CLI lookup on every OS, the CODEX_HOME seal), then `skipped`.
           run sidecar-codex test-guard-cli.mjs
           # The fixtures are .mjs; codex-launch.mjs runs them with node on every OS.
-          for t in always-allow bg-terminals codex-entry compact-limit compile-cache context-usage current-state deny effort exit-signal extra-roots fork framing-seed import-session items keychain-rules max-turns model-fallback mcp-approval-mode mcp-permission-key mcp-unmanaged \
+          for t in always-allow bg-terminals codex-entry compact-limit compile-cache context-usage current-state deny effort exit-signal extra-roots fork framing-seed items keychain-rules max-turns model-fallback mcp-approval-mode mcp-permission-key mcp-unmanaged \
                    no-persist no-tools-fail-closed no-tools overload-retry plan-approval protocol-methods queue rewind rpc-timeout sandbox-policy slash slash-catalog steer stdin-eof-midturn style sub-agents turn-outcome turn-summary usage user-input verify-on-stop verify-round limit-reset utf8-framing deny-then-allow command-output github-broker github-git mcp-tool-approvals collab-input turn-reply async-question agent-usage not-logged-in stdout-flow exit-drain; do
             run sidecar-codex "test-$t.mjs"
           done

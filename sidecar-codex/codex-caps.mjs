@@ -12,10 +12,6 @@
 // Which release first has thread/revert, and which first drops thread/rollback,
 // is not known (no release tag was checked), so both are null after 0.133.
 // 0.0.x is a build from source, of any age: not known either.
-// externalAgentConfig/import (AC-19 experiment: a Claude session imported as a
-// thread) is in both lists; it is only marked as there for 0.133, the one
-// version whose session import was read (codex-rs/app-server/src/
-// request_processors/external_agent_config_processor.rs at rust-v0.133.0-alpha.1).
 // - codex-cli 0.154.0 (`app-server generate-json-schema --experimental`):
 //   thread/compact/start { threadId } and review/start { threadId, target } (the
 //   `/compact` and `/review` of slash.mjs). Both are in all three lists, so they
@@ -35,7 +31,6 @@ export function codexCaps(version) {
   return {
     'thread/rollback': upTo133 ? true : null,
     'thread/revert': upTo133 ? false : null,
-    'externalAgentConfig/import': is133 ? true : null,
     'thread/compact/start': slash,
     'review/start': slash,
     'skills/list': slash,
