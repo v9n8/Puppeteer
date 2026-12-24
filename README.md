@@ -21,7 +21,7 @@ Puppeteer is a desktop app for running AI coding agents on your own computer. It
 - **No API keys, no cloud.** Puppeteer uses your Claude subscription (and ChatGPT for Codex) through the official CLIs. Your code, history and settings stay on your machine.
 - **Many agents at once, nothing missed.** Every run that needs your approval gets its own permission window, even in the background, so you can work across many sessions without losing a prompt.
 - **Agents never see your tokens.** You link GitHub, GitLab, AWS, Azure, Google and Claude accounts per project. The app adds the right token to each CLI call, git push or MCP request itself, so the agent never sees it.
-- **Claude and Codex in one workflow.** Same history, same permission prompts, and you can hand a session to the other engine mid-conversation.
+- **Claude and Codex in one workflow.** Same history, same permission prompts, and you pick the engine and model per run.
 
 ## Install
 
