@@ -537,6 +537,14 @@ const SESSION_MARK_RE = /^--- .+ ---$/
 const CONTEXT_LOST_RE = /earlier context is not available/
 const WARN_MARK_RE = new RegExp(`${CONTEXT_LOST_RE.source}|--- session stopped `)
 
+/**
+ * Whether a `_puppeteer_log` level is a developer diagnostic: kept in the run
+ * log file but never a chat row (desktop live, any parsed log, Controller).
+ */
+export function isDebugLogLevel(level: string): boolean {
+  return level === 'debug' || level === 'trace'
+}
+
 /** Whether `e` is a session mark saying the agent lost its earlier context. */
 export function isContextLostMark(e: StreamEntry): boolean {
   return e.kind === 'log' && e.mark === true && CONTEXT_LOST_RE.test(e.text)
@@ -598,7 +606,7 @@ export function parseStreamLogWindow(
   for (const line of lines) {
     const logMatch = line.match(/^\[log:([a-z]+)\]\s?([\s\S]*)$/)
     if (logMatch) {
-      state.entries.push({ kind: 'log', level: logMatch[1], text: logMatch[2] })
+      if (!isDebugLogLevel(logMatch[1])) state.entries.push({ kind: 'log', level: logMatch[1], text: logMatch[2] })
       continue
     }
     if (line.startsWith('[stderr]')) {

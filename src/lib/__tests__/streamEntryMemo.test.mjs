@@ -64,7 +64,7 @@ function claudeRun() {
   return state
 }
 
-// Codex: a saved log (prompt, a `[log:debug]` diagnostic line, a shell command,
+// Codex: a saved log (prompt, a `[log:info]` diagnostic line, a shell command,
 // one patch over two files), then live: a running command and streaming text.
 //   0 system · 1 user · 2 log · 3 Bash · 4 Edit (2 files) · 5 Bash (running) · 6 text (streaming)
 function codexRun() {
@@ -79,7 +79,7 @@ function codexRun() {
       changes: [{ path: 'a.txt', kind: 'update', diff: '@@ -1 +1 @@\n-a\n+b\n' }, { path: 'b.txt', kind: 'add', diff: 'x\n' }],
     }), res('f1', ''),
   ].map((e) => JSON.stringify(e))
-  const state = parseStreamLog([...saved, '[log:debug] codex: thread resumed', ...after].join('\n'))
+  const state = parseStreamLog([...saved, '[log:info] codex: thread resumed', ...after].join('\n'))
   for (const e of [
     use('c2', 'Bash', { command: 'make test', description: 'test' }),
     { type: 'tool_progress', tool_use_id: 'c2', elapsed_time_seconds: 3 },

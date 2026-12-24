@@ -231,8 +231,9 @@ function safeCwd() {
 }
 const CWD = safeCwd()
 
-// Diagnostic log line (level: error|warn|info|debug|trace) — rendered as a muted
-// log entry in the UI, NOT as a system error. Use for codex tracing + sidecar notes.
+// Diagnostic log line (level: error|warn|info|debug|trace) — info / warn render as a
+// muted log entry, NOT as a system error; debug / trace stay in the run log file only.
+// Use for codex tracing + sidecar notes.
 function note(text, level = 'info') { ctrl('_puppeteer_log', { level, text }) }
 const modelFallback = createModelFallback(process.env, NO_TOOLS, note, (e) => ctrl('_puppeteer_error', { error: describeTurnError(e) }), { restart: (a) => startTurn(...a), idle: () => { currentTurn = null } })
 const verify = verifyRound(process.env, NO_TOOLS, note, (text) => startTurn(text, null, null, true))

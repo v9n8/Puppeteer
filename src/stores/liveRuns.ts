@@ -4,6 +4,7 @@ import { reactive, shallowReactive, computed } from 'vue'
 import { emit, listen, type UnlistenFn } from '@tauri-apps/api/event'
 import {
   applyContextUsage,
+  isDebugLogLevel,
   nextLiveStatus,
   pushStderrLine,
   settlePartials,
@@ -457,8 +458,9 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
           const { line, is_stderr, level } = event.payload
           pushOutputLine(s, line, is_stderr)
           if (s.hasStreamEvents) {
-            if (level && level !== 'error') s.entries.push({ kind: 'log', level, text: line })
-            else if (is_stderr) pushStderrLine(s.entries, line)
+            if (level && level !== 'error') {
+              if (!isDebugLogLevel(level)) s.entries.push({ kind: 'log', level, text: line })
+            } else if (is_stderr) pushStderrLine(s.entries, line)
           }
         },
       ),

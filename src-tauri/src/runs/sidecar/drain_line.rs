@@ -142,7 +142,9 @@ pub(super) async fn on_line(
                                 let level = v.get("level").and_then(|x| x.as_str()).unwrap_or("info").to_string();
                                 let is_err = level == "error";
                                 append_log(&log_buf, &format!("[log:{}] {}\n", level, text)).await;
-                                if let Some(bus) = &remote_bus {
+                                // A debug / trace diagnostic stays in the log file only: the
+                                // Controller would show it as a chat row (labelled INFO).
+                                if let Some(bus) = remote_bus.as_ref().filter(|_| !is_debug_level(&level)) {
                                     bus.publish_stream(|| crate::remote::RemoteRunEvent::Output {
                                         run_id: run_id.clone(),
                                         line: text.clone(),
@@ -492,4 +494,36 @@ pub(super) async fn on_line(
                                 );
                             }
                         }
+}
+
+/// Whether a `_puppeteer_log` level is a developer diagnostic, kept out of the
+/// chat on every view (the desktop and log parser check `isDebugLogLevel`).
+fn is_debug_level(level: &str) -> bool {
+    level == "debug" || level == "trace"
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_debug_level;
+
+    #[test]
+    fn debug_and_trace_logs_are_not_published() {
+        assert!(is_debug_level("debug"));
+        assert!(is_debug_level("trace"));
+        for level in ["info", "warn", "error", "notice"] {
+            assert!(!is_debug_level(level), "{level}");
+        }
+    }
+
+    #[test]
+    fn log_arm_gates_only_the_bus_publish() {
+        let src = include_str!("drain_line.rs").replace("\r\n", "\n");
+        let start = src.find("(Some(v), \"_puppeteer_log\") => {").unwrap();
+        let arm = &src[start..start + src[start..].find("// ---- control: sidecar stderr").unwrap()];
+        let append = arm.find("append_log(&log_buf, &format!(\"[log:{}] {}\\n\", level, text))").unwrap();
+        let publish = arm.find("remote_bus.as_ref().filter(|_| !is_debug_level(&level))").unwrap();
+        let emit = arm.find("\"level\": level").unwrap();
+        assert!(append < publish && publish < emit, "log file and run:output keep every level");
+        assert_eq!(arm.matches("is_debug_level").count(), 1, "only the publish is gated");
+    }
 }
