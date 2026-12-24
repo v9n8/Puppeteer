@@ -357,9 +357,9 @@ test('a newer live reply moves the window off a reconnect tail\'s reply model', 
   store.apply(stream('c1', C.init('sess-1', C.OPUS)))
   store.apply(history('c1', [C.usage('m-s', 40_000, C.SONNET), C.result(), C.record(C.C4)]))
   assert.deepEqual(claudeShown(store), { tokens: 40_000, limit: 200_000, source: 'session' })
-  // An Opus reply without an init: Sonnet's window is not shown as measured for it.
+  // An Opus reply without an init: Sonnet's window is not shown as measured for it; the estimate is Opus's.
   store.apply(stream('c1', C.usage('m-o2', 50_000, C.OPUS)))
-  assert.deepEqual(claudeShown(store), { tokens: 50_000, limit: 200_000, source: 'estimate' })
+  assert.deepEqual(claudeShown(store), { tokens: 50_000, limit: 400_000, source: 'estimate' })
 })
 
 test('a second reconnect does not keep the first tail\'s reply model over a newer live reply', () => {
@@ -371,7 +371,7 @@ test('a second reconnect does not keep the first tail\'s reply model over a newe
   store.apply(history('c1', [C.record(C.C4)]))
   assert.equal(store.state.runs.c1.model, null)
   store.apply(stream('c1', C.usage('m-o2', 50_000, C.OPUS)))
-  assert.deepEqual(claudeShown(store), { tokens: 50_000, limit: 200_000, source: 'estimate' })
+  assert.deepEqual(claudeShown(store), { tokens: 50_000, limit: 400_000, source: 'estimate' })
 })
 
 test('a live init while the reconnect tail loads names the model over the tail\'s own', () => {

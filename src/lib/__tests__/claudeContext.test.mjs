@@ -219,8 +219,9 @@ test('a state without an init does not adopt a late record over the log model', 
   const early = replay([E.record(E.C2), E.usage('m-s', E.C4.tokens, E.SONNET)])
   assert.deepEqual(resolveClaudeLimit(early.codexContext.claude, { model: E.SONNET, reported: E.SONNET }),
     { limit: 200000, source: 'estimate' })
+  // Without a live model the estimate follows the newest reply (Sonnet), not the caller's Opus.
   assert.deepEqual(resolveClaudeLimit(early.codexContext.claude, { model: E.OPUS, reported: null }),
-    { limit: 400000, source: 'estimate' })
+    { limit: 200000, source: 'estimate' })
 })
 
 test('replaying Claude, then Codex, then Claude drops the Claude window like live does', () => {
@@ -239,7 +240,8 @@ test('a tail without an init is scoped by the newest main-thread reply', () => {
   const subagent = { ...E.usage('m-sub', 5000), parent_tool_use_id: 'tool-1' }
   for (const events of [sonnetTurn, [...sonnetTurn, subagent, synthetic(), synthetic(5000)]]) {
     for (const state of [live(events), replay(events).codexContext]) {
-      assert.deepEqual(resolveClaudeLimit(state.claude, { model: E.OPUS, reported: null }), { limit: 400000, source: 'estimate' })
+      // Not the late Opus window: an estimate, from the Sonnet reply.
+      assert.deepEqual(resolveClaudeLimit(state.claude, { model: E.OPUS, reported: null }), { limit: 200000, source: 'estimate' })
       assert.equal(state.claude.reply, E.SONNET)
       // A later late Opus record is not Sonnet's window either; Sonnet's own record is.
       const later = foldCodexContext(state, E.record(E.C2))
@@ -255,6 +257,33 @@ test('a tail without an init is scoped by the newest main-thread reply', () => {
   const merged = mergeCodexHistory(replay(sonnetTurn).codexContext, live([E.usage('m-o', 1000)]))
   assert.equal(merged.claude.reply, E.OPUS)
   assert.deepEqual(resolveClaudeLimit(merged.claude, { model: E.OPUS }), { limit: 400000, source: 'session' })
+})
+
+test('a CLI transcript without an init estimates from the newest reply, not the engine name', () => {
+  // A synced CLI transcript: replies with no parent_tool_use_id, no init, no record.
+  const cliReply = (id, tokens, model) => {
+    const reply = E.usage(id, tokens, model)
+    delete reply.parent_tool_use_id
+    return reply
+  }
+  const events = [cliReply('m1', 1000, E.SONNET), cliReply('m2', 294600, E.OPUS)]
+  for (const state of [live(events), replay(events).codexContext]) {
+    assert.equal(state.claude.reply, E.OPUS)
+    // Desktop falls back to the engine name, the Controller to nothing.
+    for (const model of [mergeContextModel('claude', E.OPUS), mergeContextModel(null, null)]) {
+      assert.deepEqual(resolveClaudeLimit(state.claude, { model, reported: null }), { limit: 400000, source: 'estimate' }, model)
+    }
+    // A [1m] pick still names the 1M window.
+    for (const model of [mergeContextModel('claude', 'opus[1m]'), mergeContextModel(null, 'opus[1m]')]) {
+      assert.deepEqual(resolveClaudeLimit(state.claude, { model }), { limit: 1000000, source: 'estimate' }, model)
+    }
+    // The model the live stream reported outranks the tail's reply; the override outranks both.
+    assert.deepEqual(resolveClaudeLimit(state.claude, { model: E.SONNET, reported: E.SONNET }), { limit: 200000, source: 'estimate' })
+    assert.deepEqual(resolveClaudeLimit(state.claude, { model: 'claude', override: '500000' }), { limit: 500000, source: 'override' })
+  }
+  // An init in view keeps the caller's model, whatever the replies name.
+  const withInit = live([E.init('sess-1', E.SONNET), cliReply('m3', 1000, E.OPUS)])
+  assert.deepEqual(resolveClaudeLimit(withInit.claude, { model: E.SONNET }), { limit: 200000, source: 'estimate' })
 })
 
 test('a record measured after /compact gives a fresh reading until the next reply', () => {

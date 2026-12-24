@@ -1,4 +1,4 @@
-import { resolveContextLimit } from './contextLimits'
+import { mergeContextModel, resolveContextLimit } from './contextLimits'
 import { extractContextTokens } from './contextMeter'
 import { count, id } from './contextValues'
 
@@ -118,7 +118,9 @@ export function resolveClaudeLimit(
   if (override !== null) return { limit: override, source: 'override' }
   const model = windowModel(state, options.reported)
   if (state.window && state.window.model === model) return { limit: state.window.limit, source: 'session' }
-  return { limit: resolveContextLimit(options.model, null), source: 'estimate' }
+  // A CLI transcript carries no init: the newest reply names the model, not the engine.
+  const named = state.model ? options.model : mergeContextModel(model, options.model)
+  return { limit: resolveContextLimit(named, null), source: 'estimate' }
 }
 
 /** A measured window needs no note; a guessed or manual one says so. */
