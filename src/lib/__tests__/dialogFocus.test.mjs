@@ -260,7 +260,7 @@ test('dialogFocus: an open overlay that is not tracked (WindowsOverlay) blocks t
   assert.notEqual(s.doc.activeElement, x)
 }))
 
-test('dialogFocus: an aria-modal layer outside the stack (lightbox) blocks the return', () => play(async (s) => {
+test('dialogFocus: an aria-modal layer outside the stack (a drawer) blocks the return', () => play(async (s) => {
   const x = s.node('X', s.doc.body)
   x.focus()
   const a = s.dialog('A')

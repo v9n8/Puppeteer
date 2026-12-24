@@ -2,7 +2,7 @@
 // Full-window viewer for the images of a thread: Esc closes, the ‹ / › buttons
 // step through every downloaded image of the thread, and "Open with the default app" hands the
 // file to the OS (open_slack_file) — or shows it in its folder when its extension is executable.
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { convertFileSrc } from '@tauri-apps/api/core'
 import { revealItemInDir } from '@tauri-apps/plugin-opener'
@@ -12,6 +12,9 @@ import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { slackFileAction } from '@/lib/slackFileOpen'
 import { formatSize } from '@/lib/formatSize'
 import { trackDialogFocus } from '@/lib/dialogFocus'
+import { openFocusTarget } from '@/lib/dialogTrap'
+import { trapTab } from '@/lib/dialogTrapDom'
+import { isTopModal, pushModal, removeModal } from '@/lib/modalStack'
 import { openSlackFile, type SlackFile } from '@/stores/slackThreads'
 
 const props = defineProps<{
@@ -47,7 +50,23 @@ async function openDefault() {
   }
 }
 
+const panel = ref<HTMLElement | null>(null)
+const lightboxId = Symbol('slack-lightbox')
+// Mounted on open: on lib/modalStack before its first render, so it never shows a frame
+// under an open dialog.
+const zIndex = pushModal(lightboxId)
+// Mounted on open and unmounted on close by its parent: focus goes back to the thumbnail
+// that opened it (lib/dialogFocus). One symbol for lib/modalStack and the focus return,
+// so lib/dialogFocus finds the lightbox as the top dialog.
+const dialogFocus = trackDialogFocus(lightboxId, () => panel.value)
+
 function onKey(e: KeyboardEvent) {
+  if (e.key === 'Tab') {
+    trapTab(e, { isTop: isTopModal(lightboxId), panel: panel.value })
+    return
+  }
+  // A dialog opened over the lightbox (the command palette) keeps its own Esc and arrow keys.
+  if (!isTopModal(lightboxId)) return
   if (e.key === 'Escape') {
     e.preventDefault()
     e.stopPropagation()
@@ -59,17 +78,21 @@ function onKey(e: KeyboardEvent) {
   }
 }
 
-const panel = ref<HTMLElement | null>(null)
-// Mounted on open and unmounted on close by its parent: focus goes back to the thumbnail
-// that opened it (lib/dialogFocus).
-const dialogFocus = trackDialogFocus(Symbol('slack-lightbox'), () => panel.value)
+// The thread's last image may go away while open (a refresh drops its file): close
+// rather than stay on lib/modalStack with nothing on screen.
+watch(current, (c) => {
+  if (!c) emit('close')
+})
 
-// Capture phase: the window's own shortcuts must not see these keys meanwhile.
+// Capture phase, while on top: the window's own shortcuts must not see these keys meanwhile.
+// Focus moves onto the lightbox, already rendered here.
 onMounted(() => {
   window.addEventListener('keydown', onKey, true)
   dialogFocus.opened()
+  openFocusTarget({ open: true, panel: panel.value, isTop: isTopModal(lightboxId), active: document.activeElement })?.focus()
 })
 onBeforeUnmount(() => {
+  removeModal(lightboxId)
   window.removeEventListener('keydown', onKey, true)
   dialogFocus.closed()
 })
@@ -79,9 +102,11 @@ onBeforeUnmount(() => {
   <div
     v-if="current"
     ref="panel"
-    class="fixed inset-0 z-50 flex flex-col bg-black/85"
+    class="fixed inset-0 flex flex-col bg-black/85 outline-none"
+    :style="{ zIndex }"
     role="dialog"
     aria-modal="true"
+    tabindex="-1"
     :aria-label="current.title || current.name"
   >
     <div class="flex shrink-0 items-center gap-2 px-4 py-2 text-white/90">

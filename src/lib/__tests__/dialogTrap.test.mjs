@@ -1,8 +1,8 @@
 // Unit tests for lib/dialogTrap.ts (focus moves into a dialog when it opens, and
 // Tab / Shift+Tab cycle inside it): the decisions run on fake elements. The last
-// tests read the source of ui/Modal (which wires them), UpdateDialog and
-// lib/updatePopup (whose own trap Modal replaced); dialogFocusRuntime.test.mjs
-// mounts the real Modal.
+// tests read the source of lib/dialogTrapDom (the DOM Tab step over them), ui/Modal
+// (which wires them), UpdateDialog and lib/updatePopup (whose own trap Modal
+// replaced); dialogFocusRuntime.test.mjs mounts the real Modal.
 // Run: node --test src/lib/__tests__/dialogTrap.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -248,7 +248,8 @@ test('lib/dialogTrap imports only ./imeKey.ts (safe for any bundle, the controll
 
 test('ui/Modal focuses its panel after the open render and handles Tab on its window listener while open', () => {
   const src = code(read('../../components/ui/Modal.vue'))
-  assert.match(src, /^import \{ openFocusTarget, tabbablesIn, tabTargets \} from '@\/lib\/dialogTrap'$/m)
+  assert.match(src, /^import \{ openFocusTarget \} from '@\/lib\/dialogTrap'$/m)
+  assert.match(src, /^import \{ trapTab \} from '@\/lib\/dialogTrapDom'$/m)
   const dialogTag = src.match(/<div\s[^>]*role="dialog"[^>]*>/)
   assert.ok(dialogTag, 'dialog panel not found')
   assert.match(dialogTag[0], /\stabindex="-1"/)
@@ -263,15 +264,23 @@ test('ui/Modal focuses its panel after the open render and handles Tab on its wi
   assert.match(opened[1], /^\s*dialogFocus\.opened\(\)\n\s*focusIn\(\)\s*$/m, 'focus moves in after the opener is recorded')
   const onKey = src.match(/function onKey\(e: KeyboardEvent\) \{([\s\S]*?)\n\}/)
   assert.ok(onKey, 'onKey not found')
-  assert.match(onKey[1], /^\s*if \(isImeKey\(e\)\) return\n\s*if \(e\.key === 'Escape' && isTopModal\(modalId\)\) close\(\)\n\s*else if \(e\.key === 'Tab'\) trapTab\(e\)\s*$/)
-  const trapTab = src.match(/function trapTab\(e: KeyboardEvent\) \{([\s\S]*?)\n\}/)
-  assert.ok(trapTab, 'trapTab not found')
-  assert.match(trapTab[1], /const targets = tabTargets\(e, \{[\s\S]*\}\)\n\s*if \(!targets\) return\n\s*e\.preventDefault\(\)\n\s*for \(const el of targets\) \{\n\s*el\.focus\(\)\n\s*if \(document\.activeElement === el\) return\n\s*\}\s*$/,
-    'the first candidate that takes focus wins')
-  assert.match(trapTab[1], /^\s*tabbables: \(\) => \(panel\.value \? tabbablesIn\(panel\.value, \(el\) => getComputedStyle\(el\)\.visibility\) : \[\]\),$/m)
+  assert.match(onKey[1], /^\s*if \(isImeKey\(e\)\) return\n\s*if \(e\.key === 'Escape' && isTopModal\(modalId\)\) close\(\)\n\s*else if \(e\.key === 'Tab'\) trapTab\(e, \{ isTop: isTopModal\(modalId\), panel: panel\.value \}\)\s*$/)
+  assert.doesNotMatch(src, /function trapTab/, 'the DOM step lives in lib/dialogTrapDom')
   const focusIn = src.match(/function focusIn\(\) \{([\s\S]*?)\n\}/)
   assert.ok(focusIn, 'focusIn not found')
   assert.match(focusIn[1], /^\s*void nextTick\(\(\) => \{\s*openFocusTarget\(\{[^}]*\}\)\?\.focus\(\)\s*\}\)\s*$/)
+})
+
+test('lib/dialogTrapDom imports only ./dialogTrap.ts; trapTab prevents the key, then the first target that takes focus wins', () => {
+  const src = code(read('../dialogTrapDom.ts'))
+  assert.deepEqual(src.match(/^import .*$/gm) ?? [], ["import { tabbablesIn, tabTargets } from './dialogTrap.ts'"])
+  const trapTab = src.match(/^export function trapTab\(e: KeyboardEvent, s: \{ isTop: boolean; panel: HTMLElement \| null \| undefined \}\): void \{([\s\S]*?)\n\}/m)
+  assert.ok(trapTab, 'trapTab not found')
+  assert.match(trapTab[1], /^\s*const \{ panel \} = s\n\s*const targets = tabTargets\(e, \{\n\s*isTop: s\.isTop,\n\s*panel,\n\s*active: document\.activeElement,\n\s*body: document\.body,\n/,
+    'the caller\'s isTop and panel, the live focus')
+  assert.match(trapTab[1], /const targets = tabTargets\(e, \{[\s\S]*\}\)\n\s*if \(!targets\) return\n\s*e\.preventDefault\(\)\n\s*for \(const el of targets\) \{\n\s*el\.focus\(\)\n\s*if \(document\.activeElement === el\) return\n\s*\}\s*$/,
+    'the first candidate that takes focus wins')
+  assert.match(trapTab[1], /^\s*tabbables: \(\) => \(panel \? tabbablesIn\(panel, \(el\) => getComputedStyle\(el\)\.visibility\) : \[\]\),$/m)
 })
 
 test('ui/Modal names the dialog by its #header slot when one is used', () => {

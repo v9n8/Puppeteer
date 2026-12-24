@@ -3,7 +3,8 @@
 // Run: node --test src/lib/__tests__/mermaidExpand.test.mjs
 //
 // No DOM library is installed, so a small fake DOM below covers what the two
-// modules touch: elements, classes, styles, events, focus and simple selectors.
+// modules touch: elements, classes, styles, events, focus and simple selectors,
+// plus what lib/dialogTrap reads for the Tab trap (tab order, layout, visibility).
 import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { register } from 'node:module'
@@ -27,6 +28,7 @@ register(
 const { enableMermaidZoom } = await import('../mermaidZoom.ts')
 const { openMermaidExpand, closeMermaidExpand } = await import('../mermaidExpand.ts')
 const { pushModal, removeModal, hasOpenModal } = await import('../modalStack.ts')
+const { TABBABLE } = await import('../dialogTrap.ts')
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8')
 
@@ -87,8 +89,18 @@ class FakeEl {
   descendants() {
     return this.children.flatMap((c) => [c, ...c.descendants()])
   }
-  // Supports `tag`, `.class`, `tag.class` joined by `>` (child) or space (descendant).
+  // lib/dialogTrap's tab order: buttons are in it, other elements by a tabindex.
+  get tabIndex() {
+    if (this.attrs.tabindex !== undefined) return Number(this.attrs.tabindex)
+    return this.tagName === 'BUTTON' ? 0 : -1
+  }
+  get isContentEditable() { return false }
+  // Every element is laid out (nothing here is display:none).
+  getClientRects() { return [{}] }
+  // Supports `tag`, `.class`, `tag.class` joined by `>` (child) or space (descendant),
+  // and the state selectors lib/dialogTrap asks about (none of which hold here).
   matches(sel) {
+    if (sel === ':disabled, input[type="hidden"]' || sel === 'audio[controls], video[controls]' || sel === '[inert]') return false
     const parts = sel.trim().split(/\s*(>)\s*|\s+/).filter(Boolean)
     const one = (el, simple) => {
       const [tag, ...classes] = simple.split('.')
@@ -112,7 +124,10 @@ class FakeEl {
     }
     return true
   }
-  querySelectorAll(sel) { return this.descendants().filter((d) => d.matches(sel)) }
+  querySelectorAll(sel) {
+    if (sel === TABBABLE) return this.descendants().filter((d) => d.tagName === 'BUTTON' || d.attrs.tabindex !== undefined)
+    return this.descendants().filter((d) => d.matches(sel))
+  }
   querySelector(sel) { return this.querySelectorAll(sel)[0] ?? null }
   closest(sel) {
     for (const n of selfAndAncestors(this)) if (n.matches?.(sel)) return n
@@ -166,6 +181,7 @@ function freshDom() {
     createElement: (tag) => new FakeEl(tag),
   }
   globalThis.window = new FakeEl('window')
+  globalThis.getComputedStyle = () => ({ visibility: 'visible' })
 }
 
 /** A diagram as mermaid.ts leaves it: `.mermaid-diagram > .mermaid-render > svg`. */
@@ -289,6 +305,50 @@ test('the Escape that opened the overlay does not close it', () => {
   const { overlay } = openFromButton()
   window.dispatchEvent(ev('keydown', { key: 'Escape' }))
   assert.equal(overlay.isConnected, true)
+})
+
+test('Tab and Shift+Tab wrap inside the overlay while it is the top dialog', async () => {
+  const { overlay } = openFromButton()
+  await nextTick()
+  const close = overlay.querySelector('.mermaid-expand-close')
+  const tools = buttons(overlay)
+  assert.equal(tools.length, 3)
+
+  tools.at(-1).focus()
+  const tab = ev('keydown', { key: 'Tab' })
+  window.dispatchEvent(tab)
+  assert.equal(tab.defaultPrevented, true, 'the overlay takes Tab')
+  assert.equal(document.activeElement, close, 'Tab from the last control wraps to the close button')
+
+  const back = ev('keydown', { key: 'Tab', shiftKey: true })
+  window.dispatchEvent(back)
+  assert.equal(back.defaultPrevented, true)
+  assert.equal(document.activeElement, tools.at(-1), 'Shift+Tab from the close button wraps to the last control')
+})
+
+test('Tab is left alone while another dialog is on top of the overlay, and while IME text is composed', async () => {
+  const { overlay } = openFromButton()
+  await nextTick()
+  const close = overlay.querySelector('.mermaid-expand-close')
+  assert.equal(document.activeElement, close)
+
+  const top = Symbol('dialog opened on top')
+  pushModal(top)
+  const covered = ev('keydown', { key: 'Tab' })
+  window.dispatchEvent(covered)
+  assert.equal(covered.defaultPrevented, false)
+  assert.equal(document.activeElement, close)
+  removeModal(top)
+
+  const ime = ev('keydown', { key: 'Tab', isComposing: true })
+  window.dispatchEvent(ime)
+  assert.equal(ime.defaultPrevented, false)
+  assert.equal(document.activeElement, close)
+
+  const tab = ev('keydown', { key: 'Tab' })
+  window.dispatchEvent(tab)
+  assert.equal(tab.defaultPrevented, true, 'on top again, the overlay takes Tab')
+  assert.equal(document.activeElement, buttons(overlay)[0])
 })
 
 test('a backdrop click closes the overlay, a click inside the panel does not', () => {

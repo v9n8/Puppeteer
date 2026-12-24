@@ -11,6 +11,7 @@
 
 import { i18n } from '@/i18n/core'
 import { addKeydownNextTick } from './deferredListener'
+import { trapTab } from './dialogTrapDom'
 import { isImeKey } from './imeKey'
 import { enableMermaidZoom } from './mermaidZoom'
 import { isTopModal, pushModal, removeModal } from './modalStack'
@@ -70,11 +71,12 @@ export function openMermaidExpand(block: HTMLElement, trigger: HTMLElement): voi
 
   const id = Symbol('mermaid-expand')
   overlay.style.zIndex = String(pushModal(id))
-  // Same rules as Modal.vue: only the top dialog takes Escape, an Esc that
+  // Same rules as Modal.vue: only the top dialog takes Escape and Tab, an Esc that
   // cancels IME text is not a close, and the listener goes on one tick late.
   const removeKey = addKeydownNextTick(window, (e) => {
     if (isImeKey(e)) return
     if (e.key === 'Escape' && isTopModal(id)) closeMermaidExpand()
+    else if (e.key === 'Tab') trapTab(e, { isTop: isTopModal(id), panel: overlay })
   })
   current = { overlay, id, removeKey, trigger }
 

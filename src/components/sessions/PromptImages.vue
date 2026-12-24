@@ -2,12 +2,15 @@
 // The images attached to a sent prompt (RT-24): thumbnails in the bubble, and a
 // full-window viewer on click, after SlackImageLightbox: Esc or a click on the
 // backdrop closes it, ‹ / › (and the arrow keys) step through the images.
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronLeft, ChevronRight, X } from 'lucide-vue-next'
 import type { ImageAttachment } from '@/lib/streamEvents'
 import { imageDataUrl, stepImageIndex } from '@/lib/promptImages'
 import { trackDialogFocus } from '@/lib/dialogFocus'
+import { openFocusTarget } from '@/lib/dialogTrap'
+import { trapTab } from '@/lib/dialogTrapDom'
+import { isTopModal, pushModal, removeModal } from '@/lib/modalStack'
 
 const props = defineProps<{ images: ImageAttachment[] }>()
 
@@ -16,9 +19,12 @@ const { t } = useI18n()
 /** The image on screen, or null while the viewer is shut. */
 const shown = ref<number | null>(null)
 const viewer = ref<HTMLElement | null>(null)
+const viewerId = Symbol('prompt-images')
+const zIndex = ref(50)
 // Focus goes back to the thumbnail that opened the viewer (lib/dialogFocus); stepping
-// through the images is not a close.
-const dialogFocus = trackDialogFocus(Symbol('prompt-images'), () => viewer.value)
+// through the images is not a close. One symbol for lib/modalStack and the focus
+// return, so lib/dialogFocus finds the viewer as the top dialog.
+const dialogFocus = trackDialogFocus(viewerId, () => viewer.value)
 
 function open(i: number) {
   shown.value = i
@@ -34,6 +40,12 @@ function step(delta: number) {
 }
 
 function onKey(e: KeyboardEvent) {
+  if (e.key === 'Tab') {
+    trapTab(e, { isTop: isTopModal(viewerId), panel: viewer.value })
+    return
+  }
+  // A dialog opened over the viewer (the command palette) keeps its own Esc and arrow keys.
+  if (!isTopModal(viewerId)) return
   if (e.key === 'Escape') {
     e.preventDefault()
     e.stopPropagation()
@@ -45,12 +57,23 @@ function onKey(e: KeyboardEvent) {
   }
 }
 
-// Capture phase, only while open: the window's own shortcuts must not see these keys.
+// Focus moves onto the viewer once the render that shows it has run (as ui/Modal).
+function focusIn() {
+  void nextTick(() => {
+    openFocusTarget({ open: shown.value !== null, panel: viewer.value, isTop: isTopModal(viewerId), active: document.activeElement })?.focus()
+  })
+}
+
+// Capture phase, only while open and on top: the window's own shortcuts must not see
+// these keys. The stack z-index is set before the render that shows the viewer.
 watch(shown, (now, before) => {
   if (now !== null && before === null) {
+    zIndex.value = pushModal(viewerId)
     window.addEventListener('keydown', onKey, true)
     dialogFocus.opened()
+    focusIn()
   } else if (now === null && before !== null) {
+    removeModal(viewerId)
     window.removeEventListener('keydown', onKey, true)
     dialogFocus.closed()
   }
@@ -60,6 +83,7 @@ watch(() => props.images.length, (n) => {
   if (shown.value !== null && shown.value >= n) close()
 })
 onBeforeUnmount(() => {
+  removeModal(viewerId)
   window.removeEventListener('keydown', onKey, true)
   // A no-op unless the viewer is still open (paging, switching session).
   dialogFocus.closed()
@@ -89,9 +113,11 @@ onBeforeUnmount(() => {
       <div
         v-if="shown !== null && images[shown]"
         ref="viewer"
-        class="fixed inset-0 z-50 flex flex-col bg-black/85"
+        class="fixed inset-0 flex flex-col bg-black/85 outline-none"
+        :style="{ zIndex }"
         role="dialog"
         aria-modal="true"
+        tabindex="-1"
         :aria-label="t('streamLog.promptImages.alt')"
       >
         <div class="flex shrink-0 items-center gap-2 px-4 py-2 text-white/90">

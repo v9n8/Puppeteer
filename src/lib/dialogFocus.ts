@@ -98,7 +98,7 @@ function topDialog(doc: FocusDoc, closing: Contains | null = null): TopDialog {
     for (const [id, d] of openDialogs) if (isTopModal(id)) return d.panel() ?? 'unknown'
     return 'unknown'
   }
-  // A layer outside lib/modalStack (a drawer, an image lightbox) still owns the keyboard —
+  // A layer outside lib/modalStack (a drawer) still owns the keyboard —
   // except the closing drawer's own panel, still in the page during its leave transition.
   const layer = doc.querySelector('[aria-modal="true"]')
   return layer === closing ? null : layer

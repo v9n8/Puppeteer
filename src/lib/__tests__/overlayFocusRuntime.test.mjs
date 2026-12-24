@@ -359,8 +359,8 @@ test('PromptImages: Esc after stepping returns to the thumbnail; the dark area c
   } finally { m.unmount() }
 })
 
-test('PromptImages over a Modal: Tab in the viewer is not taken by the Modal; Esc closes only the viewer', T, async () => {
-  // The full-screen turn view shows a prompt's images inside a Modal.
+test('PromptImages over a Modal: Tab stays in the viewer; Esc closes only the viewer', T, async () => {
+  // A Modal hosting a prompt's images.
   let closes = 0
   const m = await mount(() => [
     h(Modal, { open: true, title: 'Turn', onClose: () => { closes++ } }, { default: () => h(PromptImages, { images: [IMAGE] }) }),
@@ -374,7 +374,8 @@ test('PromptImages over a Modal: Tab in the viewer is not taken by the Modal; Es
     assert.ok(x && viewer()?.contains(x), 'the viewer\'s X')
     x.focus()
     const e = await fire(x, 'keydown', { key: 'Tab' })
-    assert.equal(e.defaultPrevented, false, 'the Modal behind leaves Tab to the viewer')
+    assert.equal(e.defaultPrevented, true, 'the viewer takes Tab')
+    assert.ok(document.activeElement === x, `one image: Tab stays on the X, focus on ${focused()}`)
     await fire(x, 'keydown', { key: 'Escape' })
     await settle()
     assert.ok(!viewer())

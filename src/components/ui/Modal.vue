@@ -10,7 +10,8 @@ import { cn } from '@/lib/utils'
 import { addKeydownNextTick } from '@/lib/deferredListener'
 import { isTopModal, pushModal, removeModal } from '@/lib/modalStack'
 import { trackDialogFocus } from '@/lib/dialogFocus'
-import { openFocusTarget, tabbablesIn, tabTargets } from '@/lib/dialogTrap'
+import { openFocusTarget } from '@/lib/dialogTrap'
+import { trapTab } from '@/lib/dialogTrapDom'
 import { isImeKey } from '@/lib/imeKey'
 
 const props = withDefaults(defineProps<{
@@ -76,31 +77,14 @@ const panel = ref<HTMLElement | null>(null)
 const dialogFocus = trackDialogFocus(modalId, () => panel.value)
 
 // Only the newest open dialog takes Escape and Tab (lib/modalStack). The Esc that
-// cancels IME text in one of its fields bubbles here too: it is not a close.
+// cancels IME text in one of its fields bubbles here too: it is not a close. Tab and
+// Shift+Tab cycle through its controls and never reach the page behind
+// (lib/dialogTrapDom). This window listener runs after the dialog's own handlers:
+// one that took the key (a field that indents) keeps it.
 function onKey(e: KeyboardEvent) {
   if (isImeKey(e)) return
   if (e.key === 'Escape' && isTopModal(modalId)) close()
-  else if (e.key === 'Tab') trapTab(e)
-}
-
-// Tab and Shift+Tab cycle through the top dialog's controls and never reach the page
-// behind (lib/dialogTrap). This window listener runs after the dialog's own handlers:
-// one that took the key (a field that indents) keeps it.
-function trapTab(e: KeyboardEvent) {
-  const targets = tabTargets(e, {
-    isTop: isTopModal(modalId),
-    panel: panel.value,
-    active: document.activeElement,
-    body: document.body,
-    tabbables: () => (panel.value ? tabbablesIn(panel.value, (el) => getComputedStyle(el).visibility) : []),
-  })
-  if (!targets) return
-  e.preventDefault()
-  // A control can still refuse focus: the next one in line gets it, the panel last.
-  for (const el of targets) {
-    el.focus()
-    if (document.activeElement === el) return
-  }
+  else if (e.key === 'Tab') trapTab(e, { isTop: isTopModal(modalId), panel: panel.value })
 }
 
 // Focus moves into the dialog once the render that shows it has run. The dialog's own
