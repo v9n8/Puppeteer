@@ -730,7 +730,7 @@ fn exec_audit_line_has_no_argv_or_secret() {
 /// and the exec outcome) is free of the PAT.
 #[tokio::test]
 async fn audit_lines_of_an_exec_carry_no_secret() {
-    let (buf, _guard) = crate::log_capture::at(tracing::Level::INFO).with_ansi().with_second_dispatcher().start();
+    let (buf, _guard) = crate::log_capture::at(tracing::Level::INFO).keep_fmt_ansi().with_second_dispatcher().start();
     let db = mem_db().await;
     link_github(&db).await;
     let handle = broker(db, Arc::new(DenyAllApprover), fake_tools(), None).await;

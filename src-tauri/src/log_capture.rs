@@ -33,19 +33,19 @@ pub(crate) struct Guard {
 #[derive(Clone, Copy)]
 pub(crate) struct Capture {
     max: Level,
-    ansi: bool,
+    keep_fmt_ansi: bool,
     second_dispatcher: bool,
 }
 
 /// Events of this thread at `max` and above, ANSI off, no second dispatcher.
 pub(crate) fn at(max: Level) -> Capture {
-    Capture { max, ansi: false, second_dispatcher: false }
+    Capture { max, keep_fmt_ansi: false, second_dispatcher: false }
 }
 
 impl Capture {
     /// Keeps fmt's own ANSI default (on unless `NO_COLOR` is set) instead of turning it off.
-    pub(crate) fn with_ansi(self) -> Capture {
-        Capture { ansi: true, ..self }
+    pub(crate) fn keep_fmt_ansi(self) -> Capture {
+        Capture { keep_fmt_ansi: true, ..self }
     }
 
     /// With one registered dispatcher, tracing sizes a callsite's interest by the default of
@@ -60,7 +60,7 @@ impl Capture {
         let lines = Lines::default();
         let writer = lines.clone();
         let builder = tracing_subscriber::fmt().with_max_level(self.max).with_writer(move || writer.clone());
-        let builder = if self.ansi { builder } else { builder.with_ansi(false) };
+        let builder = if self.keep_fmt_ansi { builder } else { builder.with_ansi(false) };
         let second = self.second_dispatcher.then(|| tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default()));
         let default = tracing::subscriber::set_default(builder.finish());
         if second.is_some() {

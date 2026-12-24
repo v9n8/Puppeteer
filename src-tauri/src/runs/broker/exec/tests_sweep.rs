@@ -79,7 +79,7 @@ fn assert_clean(what: &str, reply: &Reply) {
 
 #[tokio::test]
 async fn no_reply_and_no_audit_line_carries_a_secret() {
-    let (buf, _guard) = crate::log_capture::at(tracing::Level::INFO).with_ansi().with_second_dispatcher().start();
+    let (buf, _guard) = crate::log_capture::at(tracing::Level::INFO).keep_fmt_ansi().with_second_dispatcher().start();
 
     // gh / glab / git / aws / az / terraform, with linked accounts.
     let db = mem_db().await;
