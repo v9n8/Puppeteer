@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronDown, Check, Star } from 'lucide-vue-next'
 import { controlHeight, selectOption, selectSize } from './ui/controlStyles'
 import DropdownLabel from './ui/DropdownLabel.vue'
 import { useEscapeClose } from '@/composables/useEscapeClose'
+import { listboxOptionId, pointerTracker, type PointerPoint } from '@/lib/composerListbox'
 
 interface Option {
   value: string
@@ -55,6 +56,13 @@ const isOpen = ref(false)
 // Esc closes only the list, not a Modal around it (capture phase, IME-safe).
 useEscapeClose(isOpen)
 const highlightedIndex = ref(-1)
+// Focus stays on the trigger, so it names the list and its highlighted row for screen readers.
+const listId = useId()
+const listName = computed(() => props.ariaLabel ?? props.placeholder ?? t('common.select'))
+const activeDescendant = computed(() => {
+  const i = highlightedIndex.value
+  return isOpen.value && i >= 0 && i < props.options.length && isSelectable(i) ? listboxOptionId(listId, i) : undefined
+})
 const triggerRef = ref<HTMLButtonElement | null>(null)
 const listRef = ref<HTMLUListElement | null>(null)
 const containerRef = ref<HTMLDivElement | null>(null)
@@ -153,8 +161,9 @@ function moveHighlight(dir: 1 | -1) {
 }
 
 function scrollHighlightedIntoView() {
-  if (!listRef.value) return
-  const el = listRef.value.children[highlightedIndex.value] as HTMLElement | undefined
+  if (!listRef.value || highlightedIndex.value < 0) return
+  // By id, not child position: a separator row renders an extra <li> before its option.
+  const el = listRef.value.querySelector<HTMLElement>(`#${CSS.escape(listboxOptionId(listId, highlightedIndex.value))}`)
   el?.scrollIntoView({ block: 'nearest' })
 }
 
@@ -201,16 +210,31 @@ function onReposition() {
   if (isOpen.value) updatePosition()
 }
 
+// A list scrolling under a still pointer gets a mousemove too (the engines' fake move, at the
+// last pointer position): only a real move takes the highlight from the keyboard row. Every
+// move is recorded, also where the pointer rests off the rows; the window listener is bubble
+// phase, so a row (target phase) compares before the window records the move.
+const pointer = pointerTracker()
+const pointerAt = (e: MouseEvent): PointerPoint => ({ x: e.clientX, y: e.clientY })
+function recordPointer(e: MouseEvent) {
+  pointer.record(pointerAt(e))
+}
+function hoverRow(e: MouseEvent, i: number) {
+  if (pointer.moved(pointerAt(e))) highlightedIndex.value = i
+}
+
 onMounted(() => {
   document.addEventListener('mousedown', onClickOutside)
   // `true` (capture) so we catch scrolls on any ancestor scroll container.
   window.addEventListener('scroll', onReposition, true)
   window.addEventListener('resize', onReposition)
+  window.addEventListener('mousemove', recordPointer, { passive: true })
 })
 onBeforeUnmount(() => {
   document.removeEventListener('mousedown', onClickOutside)
   window.removeEventListener('scroll', onReposition, true)
   window.removeEventListener('resize', onReposition)
+  window.removeEventListener('mousemove', recordPointer)
 })
 
 watch(isOpen, (val) => {
@@ -224,9 +248,12 @@ watch(isOpen, (val) => {
     <button
       ref="triggerRef"
       type="button"
+      role="combobox"
       :disabled="disabled"
       :aria-haspopup="'listbox'"
       :aria-expanded="isOpen"
+      :aria-controls="listId"
+      :aria-activedescendant="activeDescendant"
       :aria-label="ariaLabel ?? displayLabel"
       :title="displayLabel"
       class="flex w-full items-center border transition-colors cursor-pointer select-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50 disabled:cursor-not-allowed"
@@ -276,7 +303,9 @@ watch(isOpen, (val) => {
         v-if="isOpen"
         ref="listRef"
         data-app-select-dropdown
+        :id="listId"
         role="listbox"
+        :aria-label="listName"
         class="z-[100] min-w-32 overflow-auto rounded-md border border-border bg-popover py-1 shadow-lg shadow-black/20 focus:outline-none"
         :style="dropdownStyle"
         tabindex="-1"
@@ -292,7 +321,9 @@ watch(isOpen, (val) => {
           <li v-else-if="option.separator" role="presentation" class="my-1 border-t border-border" />
           <li
             v-if="!option.header"
+            :id="listboxOptionId(listId, i)"
             role="option"
+            tabindex="-1"
             :aria-selected="option.value === modelValue"
             :title="option.tooltip"
             class="relative flex items-start gap-2 cursor-pointer select-none transition-colors"
@@ -302,8 +333,7 @@ watch(isOpen, (val) => {
                 ? 'bg-accent text-accent-foreground'
                 : 'text-foreground',
             ]"
-            @mouseenter="highlightedIndex = i"
-            @mouseleave="highlightedIndex = -1"
+            @mousemove="hoverRow($event, i)"
             @mousedown.prevent.left.exact="select(option.value)"
           >
             <Check
