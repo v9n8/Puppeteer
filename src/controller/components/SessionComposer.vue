@@ -11,7 +11,7 @@
  * base64 (no Tauri fs); `@`-mention paths come from the `projectFiles` prop and
  * are inserted as backticked paths (mirroring the desktop's literal-path style).
  */
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   ChevronDown, Cpu, FileText, Maximize2, Minimize2, Paperclip, Play, Send, Square, X,
@@ -25,6 +25,7 @@ import { parsePick, pickValue } from '@/lib/sessionSelection'
 import { remotePermissionChoices } from '@/lib/remotePermissionModes'
 import { isImeKey } from '@/lib/imeKey'
 import { keepIndexInList } from '@/lib/listCursor'
+import { composerListAria, listboxOptionId, pointerTracker, type PointerPoint } from '@/lib/composerListbox'
 import { matchSlashCommands, pickSlashCommand, slashQueryAt } from '@/lib/slashPalette'
 import { pasteFileName, type PasteAsFileSetting } from '@/lib/pasteAsFile'
 import { focusIfLost } from '@/lib/focusReturn'
@@ -517,6 +518,13 @@ const mentionItems = computed<string[]>(() => {
 // The file list can shrink while the popup stays open (a refetch); keep the
 // highlighted row on a real item.
 watch(() => mentionItems.value.length, (n) => { mentionIndex.value = keepIndexInList(mentionIndex.value, n) })
+// The list shows up to MENTION_LIMIT files in a box as tall as the palette's:
+// keep its keyboard row in view too.
+const mentionListEl = ref<HTMLElement | null>(null)
+watch(mentionIndex, async (i) => {
+  await nextTick()
+  mentionListEl.value?.querySelector<HTMLElement>(`[data-mention-row="${i}"]`)?.scrollIntoView({ block: 'nearest' })
+})
 
 function detectMention(): void {
   const el = composerEl.value
@@ -575,6 +583,36 @@ function selectMention(path: string | undefined): void {
 function onInput(): void {
   detectMention()
   detectSlash()
+}
+
+// ── list semantics for screen readers, and the pointer ─────────────────────
+// Focus stays in the textarea, so it points screen readers at the open list's highlighted row.
+const slashListId = useId()
+const mentionListId = useId()
+const listAria = computed(() => composerListAria(
+  { id: slashListId, open: slashOpen.value, count: slashItems.value.length, index: slashIndex.value },
+  { id: mentionListId, open: mentionOpen.value, count: mentionItems.value.length, index: mentionIndex.value },
+))
+// A list scrolling under a still pointer gets a mousemove too (the engines' fake
+// move, at the last pointer position): only a real move takes the highlight
+// from the keyboard row. Every move is recorded, also where the pointer rests
+// off the rows (padding, outside). The window listener is bubble phase, so a
+// row's handler (target phase) compares before the window records the move.
+const pointer = pointerTracker()
+const pointerAt = (e: MouseEvent): PointerPoint => ({ x: e.clientX, y: e.clientY })
+function pointerMovedOn(e: MouseEvent): boolean {
+  return pointer.moved(pointerAt(e))
+}
+function recordPointer(e: MouseEvent) {
+  pointer.record(pointerAt(e))
+}
+onMounted(() => window.addEventListener('mousemove', recordPointer, { passive: true }))
+onUnmounted(() => window.removeEventListener('mousemove', recordPointer))
+function hoverSlash(e: MouseEvent, i: number) {
+  if (pointerMovedOn(e)) slashIndex.value = i
+}
+function hoverMention(e: MouseEvent, i: number) {
+  if (pointerMovedOn(e)) mentionIndex.value = i
 }
 
 // ── primary action / labels ────────────────────────────────────────────────
@@ -736,15 +774,19 @@ function onKeydown(e: KeyboardEvent): void {
         ref="slashListEl"
         class="absolute bottom-full left-0 mb-1 max-h-60 w-72 max-w-[80vw] overflow-y-auto rounded-md border border-border bg-popover shadow-lg z-20"
       >
-        <ul class="py-1 text-xs">
+        <ul :id="slashListId" role="listbox" :aria-label="t('run.slashListLabel')" class="py-1 text-xs">
           <li
             v-for="(cmd, i) in slashItems"
+            :id="listboxOptionId(slashListId, i)"
             :key="cmd"
+            role="option"
+            tabindex="-1"
+            :aria-selected="i === slashIndex"
             :data-slash-row="i"
             class="flex items-center gap-2 px-3 py-1.5 cursor-pointer font-mono"
             :class="i === slashIndex ? 'bg-primary/15 text-foreground' : 'text-foreground/80 hover:bg-muted'"
             @mousedown.prevent="selectSlash(cmd)"
-            @mouseenter="slashIndex = i"
+            @mousemove="hoverSlash($event, i)"
           >
             <span class="text-primary">/</span>
             <span class="truncate">{{ cmd }}</span>
@@ -755,16 +797,22 @@ function onKeydown(e: KeyboardEvent): void {
       <!-- @-mention autocomplete -->
       <div
         v-if="mentionOpen && mentionItems.length"
+        ref="mentionListEl"
         class="absolute bottom-full left-0 mb-1 max-h-60 w-[28rem] max-w-[80vw] overflow-y-auto rounded-md border border-border bg-popover shadow-lg z-20"
       >
-        <ul class="py-1 text-xs">
+        <ul :id="mentionListId" role="listbox" :aria-label="t('run.mentionListLabel')" class="py-1 text-xs">
           <li
             v-for="(item, i) in mentionItems"
+            :id="listboxOptionId(mentionListId, i)"
             :key="item"
+            role="option"
+            tabindex="-1"
+            :aria-selected="i === mentionIndex"
+            :data-mention-row="i"
             class="flex items-center gap-2 px-3 py-1.5 cursor-pointer font-mono"
             :class="i === mentionIndex ? 'bg-primary/15 text-foreground' : 'text-foreground/80 hover:bg-muted'"
             @mousedown.prevent="selectMention(item)"
-            @mouseenter="mentionIndex = i"
+            @mousemove="hoverMention($event, i)"
           >
             <FileText class="h-3.5 w-3.5 shrink-0 opacity-60" />
             <span class="truncate">{{ item }}</span>
@@ -831,6 +879,8 @@ function onKeydown(e: KeyboardEvent): void {
           v-model="text"
           rows="2"
           :placeholder="placeholder"
+          :aria-controls="listAria.controls"
+          :aria-activedescendant="listAria.activeDescendant"
           class="w-full resize-none px-3 pt-2.5 pb-1 bg-transparent text-xs focus:outline-none font-mono min-h-[2.75rem] leading-relaxed"
           :disabled="disabled || sending"
           @keydown="onKeydown"

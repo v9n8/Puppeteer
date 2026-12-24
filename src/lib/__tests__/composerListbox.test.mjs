@@ -1,7 +1,7 @@
 // The composer's `/` palette and `@` / `#` list are listboxes driven from the
 // textarea: which list and row the textarea points screen readers at, and when
 // a mousemove may take the highlight from the keyboard row (lib/composerListbox),
-// plus the side chat composer's wiring of both.
+// plus each composer's wiring of both (side chat, main, Controller).
 // Run: node --test src/lib/__tests__/composerListbox.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -89,6 +89,32 @@ const src = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8')
 // The opening tag that starts at `from`.
 const openTag = (text, from) => text.slice(from, text.indexOf('>', from) + 1)
 
+// The three composers (side chat, main, Controller) share the wiring and its names.
+const hasAll = (tag, attrs, what) => {
+  for (const attr of attrs) assert.ok(tag.includes(attr), `${what} has ${attr}`)
+}
+const optionAttrs = (list, index) => [
+  `:id="listboxOptionId(${list}ListId, i)"`, 'role="option"', 'tabindex="-1"', `:aria-selected="i === ${index}"`,
+]
+const listAriaBindings = [':aria-controls="listAria.controls"', ':aria-activedescendant="listAria.activeDescendant"']
+
+function assertPointerWiring(c, teardown, mentionWrapper) {
+  assert.match(c, /const pointer = pointerTracker\(\)/)
+  assert.match(c, /const pointerAt = \(e: MouseEvent\): PointerPoint => \(\{ x: e\.clientX, y: e\.clientY \}\)/)
+  assert.match(c, /function pointerMovedOn\(e: MouseEvent\): boolean \{\s*return pointer\.moved\(pointerAt\(e\)\)\s*\}/)
+  // Every real move is recorded, not only those over rows; bubble phase, so a row's handler compares first.
+  assert.match(c, /function recordPointer\(e: MouseEvent\) \{\s*pointer\.record\(pointerAt\(e\)\)\s*\}/)
+  // Whole lines, so a commented-out listener does not pass.
+  assert.match(c, /^onMounted\(\(\) => window\.addEventListener\('mousemove', recordPointer, \{ passive: true \}\)\)$/m)
+  assert.match(c, new RegExp(`^${teardown}\\(\\(\\) => window\\.removeEventListener\\('mousemove', recordPointer\\)\\)$`, 'm'))
+  assert.doesNotMatch(c, /addEventListener\('mousemove', recordPointer, \{[^}]*capture/)
+  assert.match(c, /function hoverSlash\(e: MouseEvent, i: number\) \{\s*if \(pointerMovedOn\(e\)\) slashIndex\.value = i\s*\}/)
+  assert.match(c, /function hoverMention\(e: MouseEvent, i: number\) \{\s*if \(pointerMovedOn\(e\)\) mentionIndex\.value = i\s*\}/)
+  const at = c.indexOf(mentionWrapper)
+  assert.ok(at >= 0 && openTag(c, at).includes('ref="mentionListEl"'), 'mention wrapper ref')
+  assert.match(c, /watch\(mentionIndex, async \(i\) => \{\s*await nextTick\(\)\s*mentionListEl\.value\?\.querySelector<HTMLElement>\(`\[data-mention-row="\$\{i\}"\]`\)\?\.scrollIntoView\(\{ block: 'nearest' \}\)/)
+}
+
 test('wiring: the side chat composer\'s lists are named listboxes the textarea points at', () => {
   const c = src('../../components/sessions/SideChatComposer.vue')
   assert.match(c, /import \{[^}]*\buseId\b[^}]*\} from 'vue'/)
@@ -124,19 +150,80 @@ test('wiring: the side chat composer\'s lists are named listboxes the textarea p
 
 test('wiring: only a real pointer move takes the highlight; the mention list keeps its keyboard row in view', () => {
   const c = src('../../components/sessions/SideChatComposer.vue')
-  assert.match(c, /const pointer = pointerTracker\(\)/)
-  assert.match(c, /const pointerAt = \(e: MouseEvent\): PointerPoint => \(\{ x: e\.clientX, y: e\.clientY \}\)/)
-  assert.match(c, /function pointerMovedOn\(e: MouseEvent\): boolean \{\s*return pointer\.moved\(pointerAt\(e\)\)\s*\}/)
-  // Every real move is recorded, not only those over rows; bubble phase, so a row's handler compares first.
-  assert.match(c, /function recordPointer\(e: MouseEvent\) \{\s*pointer\.record\(pointerAt\(e\)\)\s*\}/)
+  assertPointerWiring(c, 'onBeforeUnmount', '<div\n        v-if="mentionPopup"')
   assert.doesNotMatch(c, /lastPointer/)
-  assert.match(c, /onMounted\(\(\) => window\.addEventListener\('mousemove', recordPointer, \{ passive: true \}\)\)/)
-  assert.match(c, /onBeforeUnmount\(\(\) => window\.removeEventListener\('mousemove', recordPointer\)\)/)
-  assert.doesNotMatch(c, /addEventListener\('mousemove', recordPointer, \{[^}]*capture/)
-  assert.match(c, /function hoverSlash\(e: MouseEvent, i: number\) \{\s*if \(pointerMovedOn\(e\)\) slashIndex\.value = i\s*\}/)
-  assert.match(c, /function hoverMention\(e: MouseEvent, i: number\) \{\s*if \(pointerMovedOn\(e\)\) mentionIndex\.value = i\s*\}/)
-  assert.ok(openTag(c, c.indexOf('<div\n        v-if="mentionPopup"')).includes('ref="mentionListEl"'), 'mention wrapper ref')
-  assert.match(c, /watch\(mentionIndex, async \(i\) => \{\s*await nextTick\(\)\s*mentionListEl\.value\?\.querySelector<HTMLElement>\(`\[data-mention-row="\$\{i\}"\]`\)\?\.scrollIntoView\(\{ block: 'nearest' \}\)/)
+})
+
+test('wiring: the main composer\'s lists are named listboxes its textarea points at', () => {
+  const c = src('../../components/sessions/RunComposer.vue')
+  assert.match(c, /import \{[^}]*\buseId\b[^}]*\} from 'vue'/)
+  assert.match(c, /import \{ composerListAria, listboxOptionId, pointerTracker, type PointerPoint \} from '@\/lib\/composerListbox'/)
+  assert.match(c, /const slashListId = useId\(\)/)
+  assert.match(c, /const mentionListId = useId\(\)/)
+  assert.match(c, /const listAria = computed\(\(\) => composerListAria\(\s*\{ id: slashListId, open: slashOpen\.value, count: slashItems\.value\.length, index: slashIndex\.value \},\s*\{ id: mentionListId, open: mentionPopup\.value === 'rows', count: mentionItems\.value\.length, index: mentionIndex\.value \},/)
+
+  assert.match(c, /<ul :id="slashListId" role="listbox" :aria-label="t\('run\.slashListLabel'\)"/)
+  const slashRow = openTag(c, c.lastIndexOf('<li', c.indexOf('v-for="(row, i) in paletteRows"')))
+  hasAll(slashRow, [
+    ...optionAttrs('slash', 'slashIndex'), ':data-slash-row="i"',
+    '@mousemove="hoverSlash($event, i)"', '@mousedown.prevent="selectSlash(row.name)"',
+  ], 'slash row')
+
+  assert.match(c, /<ul v-else :id="mentionListId" role="listbox" :aria-label="t\('run\.mentionListLabel'\)"/)
+  const mentionRow = openTag(c, c.lastIndexOf('<li', c.indexOf('@mousedown.prevent="selectMention(item)"')))
+  hasAll(mentionRow, [
+    ...optionAttrs('mention', 'mentionIndex'), ':data-mention-row="i"', '@mousemove="hoverMention($event, i)"',
+  ], 'mention row')
+
+  // The hint and session group headers stay outside the options.
+  const headers = [...c.matchAll(/role="presentation"/g)].map((m) => openTag(c, c.lastIndexOf('<li', m.index)))
+  assert.equal(headers.length, 2)
+  for (const h of headers) assert.ok(!h.includes(':id=') && !h.includes('aria-selected'), h)
+
+  // Only the main textarea drives the lists; the queued-message editor comes first in the file.
+  const main = openTag(c, c.lastIndexOf('<textarea', c.indexOf('ref="composerEl"')))
+  hasAll(main, listAriaBindings, 'main textarea')
+  const queued = openTag(c, c.lastIndexOf('<textarea', c.indexOf('v-model="queuedEditText"')))
+  assert.ok(!queued.includes('aria-controls') && !queued.includes('aria-activedescendant'), queued)
+  assert.doesNotMatch(c, /@mouseenter/)
+})
+
+test('wiring: the main composer: only a real pointer move takes the highlight; the mention list keeps its keyboard row in view', () => {
+  assertPointerWiring(src('../../components/sessions/RunComposer.vue'), 'onBeforeUnmount', '<div\n        v-if="mentionPopup"')
+})
+
+test('wiring: the Controller composer\'s lists are named listboxes its textarea points at', () => {
+  const c = src('../../controller/components/SessionComposer.vue')
+  assert.match(c, /import \{[^}]*\buseId\b[^}]*\} from 'vue'/)
+  assert.match(c, /import \{ composerListAria, listboxOptionId, pointerTracker, type PointerPoint \} from '@\/lib\/composerListbox'/)
+  assert.match(c, /const slashListId = useId\(\)/)
+  assert.match(c, /const mentionListId = useId\(\)/)
+  assert.match(c, /const listAria = computed\(\(\) => composerListAria\(\s*\{ id: slashListId, open: slashOpen\.value, count: slashItems\.value\.length, index: slashIndex\.value \},\s*\{ id: mentionListId, open: mentionOpen\.value, count: mentionItems\.value\.length, index: mentionIndex\.value \},/)
+
+  assert.match(c, /<ul :id="slashListId" role="listbox" :aria-label="t\('run\.slashListLabel'\)"/)
+  const slashRow = openTag(c, c.lastIndexOf('<li', c.indexOf('v-for="(cmd, i) in slashItems"')))
+  hasAll(slashRow, [
+    ...optionAttrs('slash', 'slashIndex'), ':data-slash-row="i"',
+    '@mousemove="hoverSlash($event, i)"', '@mousedown.prevent="selectSlash(cmd)"',
+  ], 'slash row')
+
+  assert.match(c, /<ul :id="mentionListId" role="listbox" :aria-label="t\('run\.mentionListLabel'\)"/)
+  const mentionRow = openTag(c, c.lastIndexOf('<li', c.indexOf('v-for="(item, i) in mentionItems"')))
+  hasAll(mentionRow, [
+    ...optionAttrs('mention', 'mentionIndex'), ':data-mention-row="i"',
+    '@mousemove="hoverMention($event, i)"', '@mousedown.prevent="selectMention(item)"',
+  ], 'mention row')
+  assert.doesNotMatch(c, /role="presentation"/)
+
+  assert.equal([...c.matchAll(/<textarea/g)].length, 1)
+  hasAll(openTag(c, c.indexOf('<textarea')), listAriaBindings, 'textarea')
+  assert.doesNotMatch(c, /@mouseenter/)
+})
+
+test('wiring: the Controller composer: only a real pointer move takes the highlight; the mention list keeps its keyboard row in view', () => {
+  assertPointerWiring(
+    src('../../controller/components/SessionComposer.vue'), 'onUnmounted', '<div\n        v-if="mentionOpen && mentionItems.length"',
+  )
 })
 
 test('the list names exist in both locales', () => {

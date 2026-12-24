@@ -2,7 +2,7 @@
 // The composer under the AI result: palettes, attachments, prompt input and
 // the run controls. RunView shows it once a run is open; the usage row that
 // sat above the input is now RunStatusBar. State lives in useRunSession.
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   Play, Square, FileText, Send, FolderClosed, X,
@@ -14,6 +14,7 @@ import TodoChecklistPicker from '@/components/TodoChecklistPicker.vue'
 import RunAttentionBanner from '@/components/RunAttentionBanner.vue'
 import { Button, InfoTip } from '@/components/ui'
 import { COMPACT_CHIPS_BELOW, hideOptionalChips } from '@/lib/composerChipLayout'
+import { composerListAria, listboxOptionId, pointerTracker, type PointerPoint } from '@/lib/composerListbox'
 import { draftQuoteLink, type DraftQuoteLink } from '@/lib/quote'
 import ComposerQuoteBlock from './ComposerQuoteBlock.vue'
 import ComposerMentionOverlay from './ComposerMentionOverlay.vue'
@@ -73,6 +74,42 @@ watch(slashIndex, async (i) => {
   await nextTick()
   slashListEl.value?.querySelector<HTMLElement>(`[data-slash-row="${i}"]`)?.scrollIntoView({ block: 'nearest' })
 })
+// The `@` / `#` list holds up to 50 files plus skills, MCP servers, sessions
+// and PRs in the same box: keep its keyboard row in view too.
+const mentionListEl = ref<HTMLElement | null>(null)
+watch(mentionIndex, async (i) => {
+  await nextTick()
+  mentionListEl.value?.querySelector<HTMLElement>(`[data-mention-row="${i}"]`)?.scrollIntoView({ block: 'nearest' })
+})
+
+// Focus stays in the textarea, so it points screen readers at the open list's highlighted row.
+const slashListId = useId()
+const mentionListId = useId()
+const listAria = computed(() => composerListAria(
+  { id: slashListId, open: slashOpen.value, count: slashItems.value.length, index: slashIndex.value },
+  { id: mentionListId, open: mentionPopup.value === 'rows', count: mentionItems.value.length, index: mentionIndex.value },
+))
+// A list scrolling under a still pointer gets a mousemove too (the engines' fake
+// move, at the last pointer position): only a real move takes the highlight
+// from the keyboard row. Every move is recorded, also where the pointer rests
+// off the rows (header, padding, outside). The window listener is bubble phase,
+// so a row's handler (target phase) compares before the window records the move.
+const pointer = pointerTracker()
+const pointerAt = (e: MouseEvent): PointerPoint => ({ x: e.clientX, y: e.clientY })
+function pointerMovedOn(e: MouseEvent): boolean {
+  return pointer.moved(pointerAt(e))
+}
+function recordPointer(e: MouseEvent) {
+  pointer.record(pointerAt(e))
+}
+onMounted(() => window.addEventListener('mousemove', recordPointer, { passive: true }))
+onBeforeUnmount(() => window.removeEventListener('mousemove', recordPointer))
+function hoverSlash(e: MouseEvent, i: number) {
+  if (pointerMovedOn(e)) slashIndex.value = i
+}
+function hoverMention(e: MouseEvent, i: number) {
+  if (pointerMovedOn(e)) mentionIndex.value = i
+}
 
 // The model picker and the Response style chip drop their labels when the
 // Session pane is narrow (V3-34) or the full toolbar row does not fit
@@ -195,15 +232,19 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
         ref="slashListEl"
         class="absolute bottom-full left-0 mb-1 max-h-60 w-72 max-w-full overflow-y-auto rounded-md border border-border bg-popover shadow-lg z-20"
       >
-        <ul class="py-1 text-xs">
+        <ul :id="slashListId" role="listbox" :aria-label="t('run.slashListLabel')" class="py-1 text-xs">
           <li
             v-for="(row, i) in paletteRows"
+            :id="listboxOptionId(slashListId, i)"
             :key="`${i}:${row.name}`"
+            role="option"
+            tabindex="-1"
+            :aria-selected="i === slashIndex"
             :data-slash-row="i"
             class="flex items-center gap-2 px-3 py-1.5 cursor-pointer font-mono"
             :class="i === slashIndex ? 'bg-primary/15 text-foreground' : 'text-foreground/80 hover:bg-muted'"
             @mousedown.prevent="selectSlash(row.name)"
-            @mouseenter="slashIndex = i"
+            @mousemove="hoverSlash($event, i)"
           >
             <span class="text-primary">/</span>
             <!-- InfoTip has several root nodes and an inline-flex shrink-0 trigger, so the name truncates by its own cap -->
@@ -227,6 +268,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
       <!-- @-mention / #PR autocomplete popup (anchored above the textarea) -->
       <div
         v-if="mentionPopup"
+        ref="mentionListEl"
         class="absolute bottom-full left-0 mb-1 max-h-60 w-[28rem] max-w-full overflow-y-auto rounded-md border border-border bg-popover shadow-lg z-20"
       >
         <!-- `#` with nothing to list: the PR Inbox is off, or its lists are empty -->
@@ -241,7 +283,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
             {{ t('run.prMention.openInbox') }}
           </button>
         </div>
-        <ul v-else class="py-1 text-xs">
+        <ul v-else :id="mentionListId" role="listbox" :aria-label="t('run.mentionListLabel')" class="py-1 text-xs">
           <!-- Skills / MCP servers come first; a mention is only text for the agent -->
           <li
             v-if="mentionItems[0].kind === 'skill' || mentionItems[0].kind === 'mcp'"
@@ -265,10 +307,15 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
             {{ t('run.sessionMention.group') }}
           </li>
           <li
+            :id="listboxOptionId(mentionListId, i)"
+            role="option"
+            tabindex="-1"
+            :aria-selected="i === mentionIndex"
+            :data-mention-row="i"
             class="flex items-center gap-2 px-3 py-1.5 cursor-pointer font-mono"
             :class="i === mentionIndex ? 'bg-primary/15 text-foreground' : 'text-foreground/80 hover:bg-muted'"
             @mousedown.prevent="selectMention(item)"
-            @mouseenter="mentionIndex = i"
+            @mousemove="hoverMention($event, i)"
           >
             <template v-if="item.kind === 'file'">
               <component :is="item.is_dir ? FolderClosed : FileText" class="h-3.5 w-3.5 shrink-0 opacity-60" />
@@ -506,6 +553,8 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
             v-model="followUpInput"
             rows="1"
             :placeholder="chatPlaceholder"
+            :aria-controls="listAria.controls"
+            :aria-activedescendant="listAria.activeDescendant"
             :class="[COMPOSER_TEXT, 'relative z-[1] w-full resize-none bg-transparent focus:outline-none min-h-[52px]']"
             :disabled="sendingFollowUp"
             @keydown="onComposerKeydown"
