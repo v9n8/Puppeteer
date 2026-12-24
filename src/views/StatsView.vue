@@ -28,9 +28,9 @@ import MergeBackButton from '@/components/app/MergeBackButton.vue'
 import { STATS_PATH, STATS_WINDOW_OPEN_TAB, openStatsWindow, statsTarget } from '@/lib/statsWindow'
 import { sessionsOpenKey, statsOpenFromPayload, statsProjectFromQuery, statsTabFromQuery, statsTabPath, statsTabQuery, type StatsTab } from '@/lib/statsTab'
 import {
-  Coins, DollarSign, Play, Repeat, RefreshCw, Trash2, Info, AlertTriangle, Gauge, Star,
+  Coins, DollarSign, Play, Repeat, RefreshCw, Trash2, Info, Gauge, Star,
 } from 'lucide-vue-next'
-import { Button, Input, Card, AppSelect, PageHeader, Banner, InfoTip, Spinner } from '@/components/ui'
+import { Button, Input, Card, AppSelect, PageHeader, Banner, InfoTip, Spinner, Modal } from '@/components/ui'
 import { useProjectsStore } from '@/stores/projects'
 import { useClaudeAccountsStore } from '@/stores/claudeAccounts'
 import { errorText } from '@/lib/featureGate'
@@ -444,6 +444,7 @@ function openReset() {
 
 async function doReset() {
   if (resetConfirm.value !== 'RESET') return
+  if (resetting.value) return
   resetting.value = true
   try {
     const r = await resetUsageStats()
@@ -789,47 +790,41 @@ async function doReset() {
     </div>
 
     <!-- Reset confirm modal -->
-    <div
-      v-if="showReset"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
-      @click.self="showReset = false"
-    >
-      <div class="w-[420px] rounded-lg border border-border bg-card p-5 shadow-xl">
-        <div class="flex items-center gap-2 text-destructive mb-3">
-          <AlertTriangle class="h-5 w-5" />
-          <h2 class="text-sm font-semibold">{{ t('stats.resetModal.title') }}</h2>
-        </div>
+    <Modal :open="showReset" :title="t('stats.resetModal.title')" size="sm" @close="showReset = false">
+      <div class="px-4 py-4">
         <p class="text-xs text-muted-foreground leading-relaxed mb-1">
           {{ t('stats.resetModal.line1') }}
         </p>
         <p class="text-xs text-destructive/90 mb-4">{{ t('stats.resetModal.irreversible') }}</p>
-        <label class="block text-xs text-muted-foreground mb-1.5">{{ t('stats.resetModal.typeToConfirm', { word: 'RESET' }) }}</label>
-        <Input
-          v-model="resetConfirm"
-          type="text"
-          size="sm"
-          class="mb-4"
-          placeholder="RESET"
-          @keydown.enter="enterUnlessIme($event, doReset)"
-        />
-        <div class="flex justify-end gap-2">
-          <Button
-            variant="ghost"
-            @click="showReset = false"
-          >
-            {{ t('common.cancel') }}
-          </Button>
-          <Button
-            variant="destructive"
-            :disabled="resetConfirm !== 'RESET' || resetting"
-            @click="doReset"
-          >
-            <Spinner v-if="resetting" size="sm" />
-            <Trash2 v-else class="h-3.5 w-3.5" />
-            {{ t('stats.resetModal.resetEverything') }}
-          </Button>
-        </div>
+        <label for="stats-reset-confirm" class="block text-xs text-muted-foreground">
+          <span class="block mb-1.5">{{ t('stats.resetModal.typeToConfirm', { word: 'RESET' }) }}</span>
+          <Input
+            id="stats-reset-confirm"
+            v-model="resetConfirm"
+            type="text"
+            size="sm"
+            placeholder="RESET"
+            @keydown.enter="enterUnlessIme($event, doReset)"
+          />
+        </label>
       </div>
-    </div>
+      <template #footer>
+        <Button
+          variant="outline"
+          @click="showReset = false"
+        >
+          {{ t('common.cancel') }}
+        </Button>
+        <Button
+          variant="destructive"
+          :disabled="resetConfirm !== 'RESET' || resetting"
+          @click="doReset"
+        >
+          <Spinner v-if="resetting" size="sm" />
+          <Trash2 v-else class="h-3.5 w-3.5" />
+          {{ t('stats.resetModal.resetEverything') }}
+        </Button>
+      </template>
+    </Modal>
   </div>
 </template>
