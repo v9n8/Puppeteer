@@ -1,6 +1,8 @@
-// A chat log as plain text (Copy all). Kept free of Vue / DOM / `@/` imports
-// so it can be unit-tested with `node --test`.
+// A chat log as plain text: the transcript handed to the next engine when a
+// session switches engine (useRunLog sourceText). Kept free of Vue / DOM / `@/`
+// imports so it can be unit-tested with `node --test`.
 import type { IdeContextItem, StreamEntry } from './streamEvents'
+import { hooksOffRepeats } from './hooksOffNotice.ts'
 
 function ideContextLine(it: IdeContextItem): string {
   const verb = it.kind === 'selection' ? 'Selected' : it.kind === 'opened' ? 'Opened' : 'Context'
@@ -9,10 +11,11 @@ function ideContextLine(it: IdeContextItem): string {
 
 export function entriesToPlainText(entries: StreamEntry[]): string {
   const parts: string[] = []
-  for (const e of entries) {
+  const hooksOffSkip = hooksOffRepeats(entries)
+  for (const [i, e] of entries.entries()) {
     switch (e.kind) {
       case 'system':
-        // The screen folds a repeated init banner (Claude re-sends it every turn, Codex on restart / resume); so does the copy.
+        // The screen folds a repeated init banner (Claude re-sends it every turn, Codex on restart / resume); so does the transcript.
         if (e.repeat) break
         parts.push(`▸ session started${e.model ? ` (${e.model})` : ''}`)
         break
@@ -74,6 +77,8 @@ export function entriesToPlainText(entries: StreamEntry[]): string {
         parts.push(`[stderr] ${e.text}`)
         break
       case 'log':
+        // The log shows the hooks-off notice once (the sidecar logs it at every CLI start); so does the transcript.
+        if (hooksOffSkip.has(i)) break
         parts.push(`[${e.level}] ${e.text}`)
         break
     }
