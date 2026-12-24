@@ -35,22 +35,22 @@
    "pb-1": {
     "count": 2,
     "lines": [
-     203,
-     247
+     248,
+     304
     ]
    },
    "pt-2": {
     "count": 2,
     "lines": [
-     203,
-     247
+     248,
+     304
     ]
    },
    "px-2.5": {
     "count": 2,
     "lines": [
-     203,
-     247
+     248,
+     304
     ]
    }
   },
@@ -100,7 +100,7 @@
    "text-muted-foreground": {
     "count": 1,
     "lines": [
-     226
+     205
     ]
    }
   },
@@ -116,7 +116,7 @@
    "text-muted-foreground": {
     "count": 1,
     "lines": [
-     88
+     92
     ]
    }
   },
@@ -539,7 +539,7 @@
    "[&_button]:min-h-7": {
     "count": 1,
     "lines": [
-     139
+     141
     ]
    }
   },
@@ -646,13 +646,13 @@
    "font-mono": {
     "count": 1,
     "lines": [
-     169
+     170
     ]
    },
    "text-muted-foreground": {
     "count": 1,
     "lines": [
-     102
+     103
     ]
    }
   },
@@ -674,16 +674,16 @@
    "[&_button]:min-h-7": {
     "count": 1,
     "lines": [
-     366
+     368
     ]
    },
    "font-mono": {
     "count": 4,
     "lines": [
-     346,
-     351,
-     357,
-     416
+     348,
+     353,
+     359,
+     418
     ]
    }
   },
@@ -850,8 +850,8 @@
    "text-muted-foreground": {
     "count": 2,
     "lines": [
-     116,
-     129
+     133,
+     147
     ]
    }
   },
@@ -881,67 +881,58 @@
    "pb-1.5": {
     "count": 1,
     "lines": [
-     468
+     472
     ]
    },
    "pt-1": {
     "count": 1,
     "lines": [
-     468
+     472
     ]
    },
    "px-2.5": {
     "count": 1,
     "lines": [
-     468
+     472
     ]
    },
    "text-primary": {
     "count": 2,
     "lines": [
-     156,
-     260
+     160,
+     264
     ]
    }
   },
   "src/components/sessions/RunSessionRail.vue": {
    "font-normal": {
-    "count": 2,
+    "count": 1,
     "lines": [
-     114,
-     125
+     100
     ]
    },
    "h-8": {
-    "count": 2,
+    "count": 1,
     "lines": [
-     114,
-     125
+     100
     ]
    },
    "pl-8": {
     "count": 1,
     "lines": [
-     150
+     125
     ]
    },
    "pr-8": {
     "count": 1,
     "lines": [
-     150
-    ]
-   },
-   "rounded-sm": {
-    "count": 2,
-    "lines": [
-     114,
      125
     ]
    },
-   "text-muted-foreground": {
+   "rounded-sm": {
     "count": 1,
     "lines": [
-     114
+     100
     ]
    }
   },
@@ -1097,7 +1088,7 @@
    "text-sm": {
     "count": 1,
     "lines": [
-     66
+     65
     ]
    }
   },
@@ -1113,7 +1104,7 @@
    "text-xs": {
     "count": 1,
     "lines": [
-     126
+     148
     ]
    }
   },
@@ -1121,8 +1112,8 @@
    "min-h-[3.25rem]": {
     "count": 2,
     "lines": [
-     180,
-     206
+     182,
+     208
     ]
    }
   },
@@ -1130,13 +1121,13 @@
    "pl-8": {
     "count": 1,
     "lines": [
-     135
+     143
     ]
    },
    "pr-7": {
     "count": 1,
     "lines": [
-     135
+     143
     ]
    }
   },
@@ -1202,31 +1193,31 @@
    "border-t-0": {
     "count": 1,
     "lines": [
-     517
+     530
     ]
    },
    "border-x-0": {
     "count": 1,
     "lines": [
-     517
+     530
     ]
    },
    "px-4": {
     "count": 1,
     "lines": [
-     517
+     530
     ]
    },
    "rounded-none": {
     "count": 1,
     "lines": [
-     517
+     530
     ]
    },
    "text-xs": {
     "count": 1,
     "lines": [
-     517
+     530
     ]
    }
   },
@@ -1465,15 +1456,15 @@
    "h-8": {
     "count": 3,
     "lines": [
-     816,
-     839,
-     853
+     952,
+     989,
+     1003
     ]
    },
    "px-3.5": {
     "count": 1,
     "lines": [
-     875
+     1025
     ]
    }
   },
