@@ -42,7 +42,7 @@ import {
   type StuckNotices,
 } from '@/lib/remoteInbox'
 import { ALL_MODELS_ON, type EnabledModels } from '@/lib/enabledModels'
-import { slashCommandsFromEvent } from '@/lib/codexSlash'
+import { slashCommandsFromEvent, slashCommandsFromLog } from '@/lib/codexSlash'
 import type { PermissionRequest } from '@/components/PermissionPrompt.vue'
 import type {
   ClaudeAccountChoice,
@@ -88,8 +88,10 @@ interface RunView {
   rateLimit: RateLimitWindows | null
   /** Latest turn's usage (tokens + cost) for the usage badge. */
   usage: UsageInfo | null
-  /** The run's own `/` list (Codex), when its stream carried one; else the Host's baseline. */
+  /** The run's own `/` list, from its live stream or replayed history; else the Host's baseline. */
   slashCommands?: SlashCommand[]
+  /** A live event set `slashCommands` after this history stream began: newer than the replayed log. */
+  slashSetLive?: boolean
 }
 
 /** Coerce a claude.ai `resets_at` (ISO string or epoch secs/ms) to ISO. */
@@ -137,7 +139,11 @@ function foldMetrics(run: RunView, event: unknown): void {
   const measuredBefore = measuredAfterCompact(run.codexContext.claude, run.model)
   if (p) {
     if (p.type === 'system' && p.subtype === 'init' && typeof p.model === 'string') run.model = p.model
-    run.slashCommands = slashCommandsFromEvent(p) ?? run.slashCommands
+    const slash = slashCommandsFromEvent(p)
+    if (slash) {
+      run.slashCommands = slash
+      run.slashSetLive = true
+    }
     captureRateLimit(run, p)
   }
   run.codexContext = foldCodexContext(run.codexContext, event)
@@ -534,6 +540,9 @@ export function createRunStore() {
       run.model = before === EMPTY_CLAUDE_WINDOW ? null : before.model ?? run.model
       run.codexContext = { ...run.codexContext, claude: EMPTY_CLAUDE_WINDOW }
     }
+    // First batch of any history stream: a list set live before it is older than the log.
+    // A view that only saw live frames (phone-started or link run) never took the reset.
+    if (run.historyBuffer.length === 0) run.slashSetLive = false
     run.historyBuffer.push(...lines)
     if (!done) return
     const buffered = run.historyBuffer
@@ -575,6 +584,8 @@ export function createRunStore() {
         }
       }
     }
+    // The run's own `/` list from its log; one set live during the load is newer.
+    if (!run.slashSetLive) run.slashCommands = slashCommandsFromLog(buffered) ?? run.slashCommands
     run.historyBuffer = []
     run.historyDone = true
   }

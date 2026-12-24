@@ -5,7 +5,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { register } from 'node:module'
 import {
-  draftCodexSlashMeta, metaSlashRows, parseSlashMeta, isSlashListEvent, slashCommandsFromEvent, withSideChatMeta,
+  draftCodexSlashMeta, metaSlashRows, parseSlashMeta, isSlashListEvent, slashCommandsFromEvent, slashCommandsFromLog,
+  withSideChatMeta,
 } from '../codexSlash.ts'
 import { visibleSlashCommands } from '../cliSlashHidden.ts'
 
@@ -114,6 +115,44 @@ test('the Controller list of a Claude run is its init names: order kept, repeats
     [{ name: 'usage', description: null }, { name: 'g-dev', description: null }])
   // A list that is not an array is no list: the run keeps the one it had.
   assert.equal(slashCommandsFromEvent({ type: 'system', subtype: 'init', slash_commands: 'compact' }), undefined)
+})
+
+// A reopened run's list comes from its replayed log: the last line that carries one.
+const log = (...events) => events.map((e) => (typeof e === 'string' ? e : JSON.stringify(e)))
+const claudeInit = (names) => ({ type: 'system', subtype: 'init', model: 'claude-x', slash_commands: names })
+const reply = { type: 'assistant', message: { content: [{ type: 'text', text: 'ok' }] } }
+const done = { type: 'result', subtype: 'success', usage: { input_tokens: 1, output_tokens: 1 } }
+
+test('a Claude log gives the last init\'s names, deduped in order', () => {
+  const lines = log(claudeInit(['compact', 'old-skill']), reply, done, claudeInit(['compact', 'g-dev', 'compact', 'code-review']), reply, done)
+  assert.deepEqual(slashCommandsFromLog(lines),
+    [{ name: 'compact', description: null }, { name: 'g-dev', description: null }, { name: 'code-review', description: null }])
+})
+
+test('a Codex log gives the refresh after the init, with descriptions', () => {
+  const refresh = { type: 'system', subtype: 'slash_commands', slash_commands: ['compact', 'ship'],
+    slash_command_meta: [{ name: 'compact', source: 'builtin' }, { name: 'ship', source: 'global', description: 'Ship it' }] }
+  assert.deepEqual(slashCommandsFromLog(log(codexInit, reply, refresh, done)),
+    [{ name: 'compact', description: null }, { name: 'ship', description: 'Ship it' }])
+})
+
+test('a log without a list event gives no list; bad lines are skipped', () => {
+  assert.equal(slashCommandsFromLog(log('', 'not json', '[stderr] boom', '{bad', { type: 'assistant' })), undefined)
+  assert.equal(slashCommandsFromLog([]), undefined)
+  // A malformed line after a valid init does not hide it.
+  assert.deepEqual(slashCommandsFromLog(log(claudeInit(['compact']), '{bad')), [{ name: 'compact', description: null }])
+  // A last init with an unusable list leaves the previous one, as live.
+  assert.deepEqual(slashCommandsFromLog(log(claudeInit(['g-dev']), { type: 'system', subtype: 'init', slash_commands: 'compact' })),
+    [{ name: 'g-dev', description: null }])
+})
+
+test('an engine switch takes the last phase\'s list', () => {
+  assert.deepEqual(slashCommandsFromLog(log(codexInit, reply, claudeInit(['compact', 'g-dev']))),
+    [{ name: 'compact', description: null }, { name: 'g-dev', description: null }])
+})
+
+test('a last Claude init with an empty list gives an empty list, not "no list"', () => {
+  assert.deepEqual(slashCommandsFromLog(log(codexInit, claudeInit([]))), [])
 })
 
 test('the Controller palette hides the terminal-only Claude commands of a real init list', () => {

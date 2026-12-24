@@ -87,3 +87,24 @@ export function slashCommandsFromEvent(p: Record<string, unknown> | null | undef
   const names = (p.slash_commands as unknown[]).filter((n): n is string => typeof n === 'string' && n !== '')
   return [...new Set(names)].map((name) => ({ name, description: null }))
 }
+
+/**
+ * The Controller's list from a replayed run log: the last line that carries
+ * one, read as a live event is. Undefined when none does (the run keeps its
+ * list). Non-JSON and malformed lines are skipped.
+ */
+export function slashCommandsFromLog(lines: readonly string[]): ReturnType<typeof slashCommandsFromEvent> {
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const t = lines[i].trim()
+    if (!t.startsWith('{')) continue
+    let p: Record<string, unknown>
+    try {
+      p = JSON.parse(t) as Record<string, unknown>
+    } catch {
+      continue // a malformed history line, as the rate-limit scan
+    }
+    const list = slashCommandsFromEvent(p)
+    if (list) return list
+  }
+  return undefined
+}
