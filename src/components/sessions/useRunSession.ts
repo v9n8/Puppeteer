@@ -20,6 +20,7 @@ import { useRunConductor, type RunConductor } from './useRunConductor'
 import { useRunSubagents, type RunSubagents } from './useRunSubagents'
 import { useRunLog, type RunLog, type RunLogLate } from './useRunLog'
 import { useLiveLogFind, type LiveLogFind } from './useLiveLogFind'
+import { useLiveQuoteJump } from './useLiveQuoteJump'
 import { useViewedRunRefresh, type ViewedRunRefresh } from './useViewedRunRefresh'
 import { useRunHeaderInfo, type RunHeaderInfo } from './useRunHeaderInfo'
 import { useRunHistoryList, type RunHistoryList } from './useRunHistoryList'
@@ -57,6 +58,7 @@ export function createRunSession(): RunSession {
     },
   )
   const liveFind = useLiveLogFind(core, log)
+  const liveQuotes = useLiveQuoteJump(core, log)
   const subagents = useRunSubagents(core, conductor, log)
   const header = useRunHeaderInfo(core)
   // Switching Session drops the file tabs' unsaved edits: these entry points ask
@@ -85,6 +87,8 @@ export function createRunSession(): RunSession {
   )
   const session: RunSession = {
     ...core, ...conductor, ...guardedLog, ...liveFind, ...header, ...historyList, ...composer, ...subagents, ...viewedRefresh,
+    // The live pane pages its copy back to a quote's source first.
+    jumpToQuote: liveQuotes.jumpToQuote,
     handleNewSession: leave.guard(composer.handleNewSession, () => null),
     handleFetch: (override?: number) => {
       fetchAnswered.clear()

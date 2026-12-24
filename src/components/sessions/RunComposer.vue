@@ -17,6 +17,7 @@ import { Button, InfoTip } from '@/components/ui'
 import { COMPOSER_KEY_STEP_PX, COMPOSER_MIN_PX, composerMaxHeight, stepDragHeight } from '@/lib/autoGrow'
 import { COMPACT_CHIPS_BELOW, hideOptionalChips } from '@/lib/composerChipLayout'
 import { composerListAria, listboxOptionId, pointerTracker, type PointerPoint } from '@/lib/composerListbox'
+import { quoteSourceLoadable } from '@/lib/liveQuoteJump'
 import { draftQuoteLink, type DraftQuoteLink } from '@/lib/quote'
 import ComposerQuoteBlock from './ComposerQuoteBlock.vue'
 import ComposerMentionOverlay from './ComposerMentionOverlay.vue'
@@ -51,7 +52,7 @@ const {
   onComposerKeydown, sendAndNext, handleSendFollowUp, handleCancel, stopping, turnBusy, queuedMessages, composerSteerHeld, queueNotice, handleQueue,
   sendQueuedNow, removeQueuedMessage, chipsEditable, editingQueuedId, queuedEditText, startQueuedEdit, saveQueuedEdit,
   cancelQueuedEdit, currentRunId, draftQuotes, removeDraftQuote, setDraftQuoteNote,
-  shownHasMessage, isViewingHistory, historyHasMore, historyHasMoreBelow, jumpToQuote, openFile,
+  shownHasMessage, isViewingHistory, historyHasMore, historyHasMoreBelow, liveHasMore, liveLoadingMore, jumpToQuote, openFile,
   editingMessage, rewindingEdit, cancelEditResend, mentionRefs,
 } = useRunSession()
 const { modelPicker, pickerProps, onSelectModel, onSelectEffort, onSelectAccount, onSelectMode, onPickerClosed } = useComposerModelPicker()
@@ -221,9 +222,9 @@ watch(() => followUpInput.value.includes('@'), (hasAt) => {
 })
 
 // Where each quote card above the composer leads (UR-29), from what the log
-// shows now: a history window may leave the quoted message unloaded.
+// shows now: a history window or the live copy may leave the quoted message unloaded.
 const quoteLinks = computed(() => {
-  const moreLoadable = isViewingHistory.value && (historyHasMore.value || historyHasMoreBelow.value)
+  const moreLoadable = quoteSourceLoadable({ isViewingHistory, historyHasMore, historyHasMoreBelow, liveHasMore, liveLoadingMore })
   const sideChats = sideChat?.quoteSideChats.value
   return new Map(draftQuotes.value.map((q) => [q.id, draftQuoteLink(q, shownHasMessage, moreLoadable, sideChats)]))
 })

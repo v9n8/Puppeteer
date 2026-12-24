@@ -58,7 +58,7 @@ export function useQuoteSources(core: Pick<RunSessionCore, 't' | 'toast' | 'curr
   /**
    * Scroll to what a card quotes and highlight exactly that range. The history
    * pane loads the window holding its message first (one read, like a ⌘F hit);
-   * the live pane shows what it has.
+   * the live pane's copy is paged back to it first (useLiveQuoteJump).
    */
   async function jumpToQuote(q: RunQuote) {
     if (q.kind === 'prompt') return jumpToPromptQuote(q)
@@ -86,10 +86,7 @@ export function useQuoteSources(core: Pick<RunSessionCore, 't' | 'toast' | 'curr
         if (!log.isViewingHistory.value) return
       }
       if (currentRunId.value !== runId) return
-      if (!log.shownHasMessage(id)) {
-        toast.error(t(log.isViewingHistory.value || offset === null ? 'streamLog.quotes.sourceGone' : 'streamLog.quotes.notLoaded'))
-        return
-      }
+      if (!log.shownHasMessage(id)) return sourceGone()
       quoteReveal.value = { id, seq: ++quoteRevealSeq }
       await nextTick()
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))

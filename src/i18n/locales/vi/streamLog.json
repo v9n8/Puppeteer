@@ -90,8 +90,7 @@
   "quotes": {
     "goToSource": "Đi tới đoạn được Quote",
     "openFile": "Mở file được Quote",
-    "sourceGone": "Nguồn không còn",
-    "notLoaded": "Tin nhắn được Quote chưa được nạp ở màn này. Mở lịch sử của Session để đi tới nó."
+    "sourceGone": "Nguồn không còn"
   },
   "turn": {
     "copy": "Sao chép",
