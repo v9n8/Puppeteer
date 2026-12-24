@@ -10,7 +10,7 @@
 
 import { nextTick, shallowRef, type Ref } from 'vue'
 import {
-  QUOTE_PROMPT_ATTR, QUOTE_REVEAL_EVENT, flashQuoteSource, quoteHosts, quoteRangeIn,
+  QUOTE_PROMPT_ATTR, QUOTE_REVEAL_EVENT, flashQuoteSource, quoteRangeIn, quoteSourceIn,
 } from '@/lib/quoteAnchor'
 import { promptsBefore } from '@/lib/turnPosition'
 import { entryOrTextQuote, promptQuote, type DraftQuote, type RunQuote } from '@/lib/quote'
@@ -71,25 +71,11 @@ export function useQuoteSources(core: Pick<RunSessionCore, 't' | 'toast' | 'curr
     await nextTick()
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
     const root = log.turnScrollEl.value
-    if (!root) return
-    const hosts = quoteHosts(root, id, q.block_index ?? 0)
-    if (!hosts.length) return
-    const start = q.start_offset ?? 0
-    const end = q.end_offset ?? 0
-    let host = hosts[0]
-    let range: Range | null = null
-    if (end > start) {
-      for (const h of hosts) {
-        range = quoteRangeIn(h, start, end, q.excerpt)
-        if (range) {
-          host = h
-          break
-        }
-      }
-    }
+    const found = root && quoteSourceIn(root, { ...q, source_entry_id: id })
+    if (!found) return
     // Reading back up: the next streamed chunk must not pull the reader down.
     if (!log.isViewingHistory.value) log.stickToBottom.value = false
-    flashQuoteSource(host, range)
+    flashQuoteSource(found.host, found.range)
   }
 
   /**

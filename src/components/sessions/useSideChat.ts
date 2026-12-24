@@ -34,6 +34,7 @@ import { EVT_TRASH_CHANGED } from '@/lib/trash'
 import { useChatDraftsStore } from '@/stores/chatDrafts'
 import { useSideChatsStore, type SideChatState } from '@/stores/sideChats'
 import type { RunSession } from './useRunSession'
+import { useSideChatQuoteJump } from './useSideChatQuoteJump'
 
 // How long X (or the trash) waits for a stopped turn to end.
 const STOP_WAIT_MS = 5000
@@ -68,6 +69,8 @@ export function provideSideChat(session: RunSession) {
   // The active tab's turns from its log, then what streamed since that read.
   const history = shallowRef<StreamEntry[]>([])
   let liveMark = 0
+  // The read started last: a quote jump waits for it before looking for the answer.
+  let historyRead: Promise<void> = Promise.resolve()
   const allEntries = computed<StreamEntry[]>(() => {
     const s = side.value
     if (!s) return []
@@ -591,7 +594,7 @@ export function provideSideChat(session: RunSession) {
   watch(() => side.value?.id, () => {
     history.value = []
     liveMark = 0
-    if (side.value) void loadHistory(side.value)
+    if (side.value) historyRead = loadHistory(side.value)
   }, { immediate: true })
 
   // Coming back to a session: its panel as it was, or the side chats the backend
@@ -691,7 +694,10 @@ export function provideSideChat(session: RunSession) {
   session.bindSideChatAsk(ask)
   onBeforeUnmount(() => session.bindSideChatAsk(null))
 
+  const quoteJump = useSideChatQuoteJump(session, { state, side, loadedOrToast, historyRead: () => historyRead })
+
   const api = {
+    ...quoteJump,
     state, tabs, tab, side, shown, available, canAddTab, canAddToSession, mainRunning, sideRunning, entries, contextLost, tabRunning,
     toggle, show, newTab, openDraft, addTab, selectTab, send, ask, stop, hide, trash, keep, bringBack, addToSession,
   }

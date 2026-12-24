@@ -5,7 +5,7 @@
 // selection, is "Bring back": a quote card in the main session's composer.
 // One side chat per tab (SideChatTabs); this shows the active one. State lives
 // in useSideChat; the composer at the bottom is SideChatComposer.
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { AlertTriangle, Hourglass } from 'lucide-vue-next'
@@ -18,10 +18,11 @@ import SideChatComposer from './SideChatComposer.vue'
 import SideChatTabs from './SideChatTabs.vue'
 import { useRunSession } from './useRunSession'
 import { useSideChat } from './useSideChat'
+import { useSideChatFollow } from './useSideChatFollow'
 
 const { t } = useI18n()
 const { renderText, fileMatcher, fileExists, pathChecker, fileListVersion, openFile, project } = useRunSession()
-const { state, tab, side, sideRunning, entries, contextLost, bringBack } = useSideChat()
+const { state, tab, side, sideRunning, entries, contextLost, bringBack, quoteReveal } = useSideChat()
 
 const logEl = ref<HTMLElement | null>(null)
 // The active tab's draft: one composer per tab (keyed by the tab), so switching
@@ -40,8 +41,8 @@ function onOpenUrl(url: string) {
   openUrl(url).catch(() => { /* opener unavailable */ })
 }
 
-// Follow the answer while it streams.
-watch(() => entries.value.length, () => nextTick(() => logEl.value?.scrollTo({ top: logEl.value.scrollHeight })))
+// Follow the answer while it streams, unless the reader left the bottom.
+const { onLogScroll } = useSideChatFollow(logEl, () => tab.value?.key, () => entries.value, quoteReveal)
 </script>
 
 <template>
@@ -59,6 +60,7 @@ watch(() => entries.value.length, () => nextTick(() => logEl.value?.scrollTo({ t
       role="tabpanel"
       :aria-labelledby="state?.activeKey ? sideChatTabId(state.activeKey) : undefined"
       class="min-h-0 flex-1 overflow-y-auto px-2 py-2"
+      @scroll.passive="onLogScroll"
     >
       <p v-if="tab?.phase === 'wait' || tab?.held" class="flex items-center gap-1.5 px-1 py-2 text-xs text-muted-foreground">
         <Hourglass class="h-3.5 w-3.5 shrink-0" />{{ t('run.sideChat.waiting') }}
@@ -79,6 +81,7 @@ watch(() => entries.value.length, () => nextTick(() => logEl.value?.scrollTo({ t
         :file-list-version="fileListVersion"
         :path-checker="pathChecker"
         :project-path="project?.path"
+        :quote-reveal="quoteReveal"
         group-steps
         @open-file="openFile"
         @open-url="onOpenUrl"

@@ -28,6 +28,7 @@ import RunComposerMcp from './RunComposerMcp.vue'
 import LimitResumeChip from './LimitResumeChip.vue'
 import CacheExpiryChip from './CacheExpiryChip.vue'
 import { useRunSession } from './useRunSession'
+import { useSideChatIfProvided } from './useSideChat'
 import { useComposerModelPicker } from './useComposerModelPicker'
 import { useMessageQueueStore } from '@/stores/messageQueue'
 import RunMcpBlockedNotice from './RunMcpBlockedNotice.vue'
@@ -54,6 +55,8 @@ const {
   editingMessage, rewindingEdit, cancelEditResend, mentionRefs,
 } = useRunSession()
 const { modelPicker, pickerProps, onSelectModel, onSelectEffort, onSelectAccount, onSelectMode, onPickerClosed } = useComposerModelPicker()
+// Quotes brought back from the side chat lead there (none without RunView around).
+const sideChat = useSideChatIfProvided()
 
 // A scheduled chip's Unschedule (SE-15): back to a plain budget hold.
 const queueStore = useMessageQueueStore()
@@ -221,11 +224,13 @@ watch(() => followUpInput.value.includes('@'), (hasAt) => {
 // shows now: a history window may leave the quoted message unloaded.
 const quoteLinks = computed(() => {
   const moreLoadable = isViewingHistory.value && (historyHasMore.value || historyHasMoreBelow.value)
-  return new Map(draftQuotes.value.map((q) => [q.id, draftQuoteLink(q, shownHasMessage, moreLoadable)]))
+  const sideChats = sideChat?.quoteSideChats.value
+  return new Map(draftQuotes.value.map((q) => [q.id, draftQuoteLink(q, shownHasMessage, moreLoadable, sideChats)]))
 })
 function followQuote(link: DraftQuoteLink) {
   if (link.to === 'file') openFile(link.path, link.line)
   else if (link.to === 'message') void jumpToQuote(link.quote)
+  else if (link.to === 'sideChat') void sideChat?.jumpToSideChatQuote(link.sideRunId, link.quote)
 }
 
 // The resize grip from the keyboard: the arrows step the floor a drag sets,

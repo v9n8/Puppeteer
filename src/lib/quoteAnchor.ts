@@ -240,6 +240,34 @@ export function quoteRangeIn(host: Element, start: number, end: number, excerpt:
   return range
 }
 
+/** What a quote card knows of where it was taken from in a log. */
+export interface QuoteSourceRef {
+  source_entry_id: string
+  block_index: number | null
+  start_offset: number | null
+  end_offset: number | null
+  excerpt: string
+}
+
+/**
+ * Where a quote sits under `root`: the block to show (its own block first) and,
+ * for a range still matching the excerpt, the exact DOM range. Null when its
+ * message is not rendered there.
+ */
+export function quoteSourceIn(root: ParentNode, q: QuoteSourceRef): { host: Element; range: Range | null } | null {
+  const hosts = quoteHosts(root, q.source_entry_id, q.block_index ?? 0)
+  if (!hosts.length) return null
+  const start = q.start_offset ?? 0
+  const end = q.end_offset ?? 0
+  if (end > start) {
+    for (const host of hosts) {
+      const range = quoteRangeIn(host, start, end, q.excerpt)
+      if (range) return { host, range }
+    }
+  }
+  return { host: hosts[0], range: null }
+}
+
 /** `::highlight()` name, styled in assets/main.css. */
 const HIGHLIGHT = 'quote-source'
 const FLASH_CLASS = 'quote-source-flash'

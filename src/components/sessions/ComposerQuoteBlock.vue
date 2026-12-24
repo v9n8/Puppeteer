@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // The Quote card above the composer (V3-33): the quotes that go ahead of the
-// message, one row each, in a list that scrolls inside the card; a row leads to
-// the quoted message or file (UR-29). The card folds,
+// message, one row each, in a list that scrolls inside the card; a row, and the
+// jump button beside it, leads to the quoted message or file (UR-29), or to the
+// side chat answer a quote was brought back from. The card folds,
 // "Remove all" clears it, and its top handle sizes the list on its own,
 // apart from the composer's handle. A dragged height and the folded state are
 // kept only until the message is sent, the quotes are gone or the session
@@ -9,7 +10,7 @@
 // fresh each time the list goes empty.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ChevronDown, ChevronRight, CornerDownRight, History, Pencil, Quote, Unlink, X } from 'lucide-vue-next'
+import { ChevronDown, ChevronRight, CornerDownRight, History, LocateFixed, Pencil, Quote, Unlink, X } from 'lucide-vue-next'
 import { useConfirm } from '@/composables/useConfirm'
 import { isImeKey } from '@/lib/imeKey'
 import { isBlankNote, quoteSourceLabel, type DraftQuote, type DraftQuoteLink } from '@/lib/quote'
@@ -65,20 +66,29 @@ function linkOf(q: DraftQuote): DraftQuoteLink | null {
   const link = props.links.get(q.id)
   return link && link.to !== 'none' ? link : null
 }
+type MissingReason = Extract<DraftQuoteLink, { to: 'none' }>['reason']
 // Why a row leads nowhere, said beside it (the tooltip has the long form).
-function missing(q: DraftQuote): 'notLoaded' | 'gone' | null {
+function missing(q: DraftQuote): MissingReason {
   const link = props.links.get(q.id)
   return link?.to === 'none' ? link.reason : null
+}
+function reasonText(reason: MissingReason): string {
+  return reason === 'notLoaded' ? t('run.quotes.sourceNotLoaded')
+    : reason === 'gone' ? t('streamLog.quotes.sourceGone')
+    : reason === 'popout' ? t('run.sideChat.errors.popout')
+    : ''
 }
 function rowTitle(q: DraftQuote): string {
   const link = props.links.get(q.id)
   const head = !link ? ''
-    : link.to === 'message' ? t('streamLog.quotes.goToSource')
+    : link.to === 'message' || link.to === 'sideChat' ? t('streamLog.quotes.goToSource')
     : link.to === 'file' ? `${t('streamLog.quotes.openFile')}: ${fileLabel(q)}`
-    : link.reason === 'notLoaded' ? t('run.quotes.sourceNotLoaded')
-    : link.reason === 'gone' ? t('streamLog.quotes.sourceGone')
-    : ''
+    : reasonText(link.reason)
   return head ? `${head}\n${q.excerpt}` : q.excerpt
+}
+// The jump button's name: the same for a disabled one, whose tooltip says why.
+function jumpLabel(q: DraftQuote): string {
+  return q.kind === 'file' ? t('streamLog.quotes.openFile') : t('streamLog.quotes.goToSource')
 }
 function follow(q: DraftQuote) {
   const link = linkOf(q)
@@ -330,9 +340,16 @@ const btn = 'flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center ro
               <div class="flex items-center gap-2">
                 <QuoteExcerpt :text="q.excerpt" truncate :mono="q.kind === 'file'" class="flex-1" />
                 <span v-if="q.kind === 'file'" class="max-w-[40%] shrink-0 truncate font-mono text-2xs text-muted-foreground">{{ fileLabel(q) }}</span>
-                <!-- Brought back from the side chat (TU-09): a hidden run, so its source is named, not linked. -->
-                <span v-else-if="q.origin === 'side_chat'" class="shrink-0 text-2xs text-muted-foreground">{{ t('run.sideChat.title') }}</span>
-                <span v-else-if="missing(q)" class="flex shrink-0 items-center gap-1 text-2xs italic text-muted-foreground">
+                <!-- Brought back from the side chat (TU-09): named, as its run is hidden; it leads to the side chat's tab,
+                     or says here why not, as the disabled jump button cannot take the focus to show its tooltip. -->
+                <span v-else-if="q.origin === 'side_chat'" class="flex min-w-0 max-w-[50%] shrink-0 items-center gap-1 text-2xs text-muted-foreground">
+                  <span class="shrink-0">{{ t('run.sideChat.title') }}</span>
+                  <template v-if="missing(q)">
+                    <Unlink class="h-3.5 w-3.5 shrink-0" />
+                    <span class="truncate italic">{{ reasonText(missing(q)) }}</span>
+                  </template>
+                </span>
+                <span v-else-if="missing(q) === 'notLoaded' || missing(q) === 'gone'" class="flex shrink-0 items-center gap-1 text-2xs italic text-muted-foreground">
                   <History v-if="missing(q) === 'notLoaded'" class="h-3.5 w-3.5 shrink-0" />
                   <Unlink v-else class="h-3.5 w-3.5 shrink-0" />
                   {{ missing(q) === 'notLoaded' ? t('run.quotes.notLoadedShort') : t('streamLog.quotes.sourceGone') }}
@@ -347,6 +364,24 @@ const btn = 'flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center ro
                 <span class="block min-w-0 truncate text-xs">{{ q.note }}</span>
               </div>
             </component>
+            <!-- Shows the row leads somewhere; not locked while sending, as it leaves the draft as it is. -->
+            <template v-if="q.kind !== 'text'">
+              <span v-if="!linkOf(q)" class="inline-flex" :title="reasonText(missing(q)) || jumpLabel(q)">
+                <button type="button" :class="btn" disabled aria-disabled="true" :aria-label="jumpLabel(q)">
+                  <LocateFixed class="h-3.5 w-3.5" />
+                </button>
+              </span>
+              <button
+                v-else
+                type="button"
+                :class="btn"
+                :title="jumpLabel(q)"
+                :aria-label="jumpLabel(q)"
+                @click="follow(q)"
+              >
+                <LocateFixed class="h-3.5 w-3.5" />
+              </button>
+            </template>
             <button
               type="button"
               :class="btn"

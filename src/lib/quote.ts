@@ -484,28 +484,46 @@ export function pendingRunQuotes(runId: string, quoteSet: string, quotes: readon
   })
 }
 
+/**
+ * The side chats a quote brought back from one can lead to: none in a session
+ * window (no panel there), unknown until the panel's tabs are listed, else the
+ * open ones by run id.
+ */
+export type QuoteSideChats =
+  | { status: 'popout' }
+  | { status: 'unlisted' }
+  | { status: 'listed'; ids: ReadonlySet<string> }
+
 /** Where clicking a quote card above the composer leads (UR-29). */
 export type DraftQuoteLink =
   | { to: 'message'; quote: RunQuote }
+  | { to: 'sideChat'; sideRunId: string; quote: RunQuote }
   | { to: 'file'; path: string; line: number | null }
-  | { to: 'none'; reason: 'gone' | 'notLoaded' | null }
+  | { to: 'none'; reason: 'gone' | 'notLoaded' | 'popout' | null }
 
 /**
  * A draft quote has no log offset yet, so it only leads to a message that is on
  * screen now. One that is not may sit in a window of the history not loaded
  * (`moreLoadable`) or be gone (cut by a rewind, from another session). A plain
- * text quote leads nowhere and needs no reason.
+ * text quote leads nowhere and needs no reason. A quote brought back from the
+ * side chat leads to its side chat's tab while one is open (`sideChats`).
  */
 export function draftQuoteLink(
   q: DraftQuote,
   onScreen: (entryId: string) => boolean,
   moreLoadable: boolean,
+  sideChats: QuoteSideChats = { status: 'popout' },
 ): DraftQuoteLink {
   // Old-side numbers are not lines of the file as it is now: open it at the top.
   if (q.kind === 'file') return { to: 'file', path: q.path, line: q.side === 'old' ? null : q.lines?.start ?? null }
   if (q.kind === 'text') return { to: 'none', reason: null }
   // Loaded on the jump when not on screen, like a prompt picked in the navigator.
   if (q.kind === 'prompt') return { to: 'message', quote: pendingRunQuotes(q.run_id, '', [q])[0] }
+  if (q.origin === 'side_chat') {
+    if (sideChats.status === 'popout') return { to: 'none', reason: 'popout' }
+    if (sideChats.status === 'listed' && !sideChats.ids.has(q.run_id)) return { to: 'none', reason: 'gone' }
+    return { to: 'sideChat', sideRunId: q.run_id, quote: pendingRunQuotes(q.run_id, '', [q])[0] }
+  }
   if (onScreen(q.source_entry_id)) return { to: 'message', quote: pendingRunQuotes(q.run_id, '', [q])[0] }
   return { to: 'none', reason: moreLoadable ? 'notLoaded' : 'gone' }
 }
