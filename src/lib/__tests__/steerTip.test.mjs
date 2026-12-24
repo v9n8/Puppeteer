@@ -22,12 +22,12 @@ test('InfoTip: a trigger slot wraps the given control, the default is still the 
   assert.doesNotMatch(wrap, /@click/)
   // The wrapper is never focused, so a description on it is never read.
   assert.doesNotMatch(wrap, /aria-describedby/)
-  // Default ⓘ button is unchanged: hover, focus and click-to-pin.
+  // The default ⓘ button keeps hover, focus and click-to-pin.
   const button = template.slice(template.indexOf('<button'), template.indexOf('</button>'))
   assert.match(button, /v-else/)
   assert.match(button, /@click="onClick"/)
   assert.match(button, /<Info class="h-3\.5 w-3\.5"/)
-  assert.match(button, /:aria-describedby="open \? id : undefined"/)
+  assert.match(button, /:aria-describedby="text \? descId : undefined"/)
 })
 
 test('the Steer button sits in an InfoTip trigger, without a native title', () => {
