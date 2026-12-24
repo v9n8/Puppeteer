@@ -178,6 +178,8 @@ export class ControllerConnection {
   private readonly onStream: StreamHandler
   /** A request that makes the Host replay a run's log went out (open_run / request_history). */
   onHistoryRequest: ((runId: string) => void) | null = null
+  /** A new E2E session starts (each socket, or a re-offer on one): replays still arriving under the last one are cut. */
+  onNewSession: (() => void) | null = null
   private authMode: AuthMode
 
   private ws: WebSocket | null = null
@@ -762,6 +764,8 @@ export class ControllerConnection {
       this.failTerminal(e instanceof HandshakeError ? e.message : 'Handshake failed')
       return
     }
+    // Frames sealed under the last session no longer open: a replay cut there never gets its `done`.
+    this.onNewSession?.()
     this.sendGateFrame()
   }
 

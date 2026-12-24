@@ -54,7 +54,7 @@ import type {
 } from './protocol'
 import { createPushedFileLists, fileListKey } from './projectFileLists'
 import { createRunMetas, emptyRunMeta, type RunMetaView } from './runMetas'
-import { createLiveHolds } from './historyLiveMerge'
+import { createLiveHolds, dropCutReplays } from './historyLiveMerge'
 import type { ModelSource, ProjectDefaults } from './modelSources'
 
 /** The bound run's per-turn usage badge (tokens + cost), from a `result` event. */
@@ -745,6 +745,7 @@ export function createRunStore() {
     pushUser,
     setActiveRun,
     beginHistory,
+    dropCutHistory: () => dropCutReplays(state.runs, holds),
     clearActiveRun,
     clearPending,
     beginPendingSync,

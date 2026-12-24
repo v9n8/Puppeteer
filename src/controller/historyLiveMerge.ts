@@ -255,3 +255,11 @@ export function createLiveHolds(): LiveHolds {
     },
   }
 }
+
+/** The session replays came under is gone: the rest of a replay cut there never arrives, and the next
+ * request replays from the log's first line, so the batches kept would show twice. Drops them, and the
+ * holds and echo windows of that session's requests: each new request opens its own. */
+export function dropCutReplays(runs: Record<string, { historyBuffer: string[] }>, holds: LiveHolds): void {
+  for (const run of Object.values(runs)) if (run.historyBuffer.length) run.historyBuffer = []
+  holds.clear()
+}

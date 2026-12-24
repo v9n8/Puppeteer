@@ -370,6 +370,7 @@ function startConnection(secret: SecretSource | null): void {
   })
   conn.value = c
   c.onHistoryRequest = (runId) => store.beginHistory(runId)
+  c.onNewSession = () => store.dropCutHistory()
   void c.connect()
 }
 
