@@ -88,10 +88,12 @@ pub async fn recompute_routing_policy(app: tauri::AppHandle) -> Result<Recompute
     update::recompute_and_notify(&app, true).await
 }
 
-/// "Go back to this version": the new version's number.
+/// "Go back to this version": the new version's number, and the windows reload.
 #[tauri::command]
-pub async fn revert_routing_policy(db: State<'_, Db>, version: i64) -> Result<i64, String> {
-    update::revert(db.inner(), version).await
+pub async fn revert_routing_policy(app: tauri::AppHandle, db: State<'_, Db>, version: i64) -> Result<i64, String> {
+    let created = update::revert(db.inner(), version).await?;
+    announce(&app, created);
+    Ok(created)
 }
 
 /// Every policy version, newest first, and the pending proposal.
@@ -185,6 +187,16 @@ mod tests {
         assert_eq!(c.engine, "codex");
         assert_eq!((c.cost_per_accepted, c.rounds_per_accepted), (None, None), "nothing accepted yet");
         assert_eq!(c.coverage_pct, 0);
+    }
+
+    #[test]
+    fn going_back_tells_the_windows() {
+        let src = include_str!("commands.rs");
+        let start = src.find("pub async fn revert_routing_policy").expect("revert command");
+        let end = start + src[start..].find("#[tauri::command]").expect("next command");
+        let body = &src[start..end];
+        assert!(body.contains("app: tauri::AppHandle"), "{body}");
+        assert!(body.contains("announce(&app,"), "{body}");
     }
 
     #[test]

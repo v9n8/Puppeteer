@@ -16,6 +16,7 @@ import {
   ROUTING_PERIODS, adoptionRates, groupCostOf, referenceAccount, routingCostCells, routingReportCells, switchOn, unitOptions,
   windowK, type RoutingCostUnit, type RoutingCosts, type RoutingPeriod, type RoutingReport, type RoutingSwitch,
 } from '@/lib/routing'
+import { useAppSettingsStore } from '@/stores/appSettings'
 import { useSettingsForm } from './useSettingsForm'
 import SettingsRow from './SettingsRow.vue'
 import RoutingPolicyVersions from './RoutingPolicyVersions.vue'
@@ -24,12 +25,13 @@ import RoutingCostCalibration from './RoutingCostCalibration.vue'
 
 const { t, te } = useI18n()
 const { settings, load: reloadSettings } = useSettingsForm()
-const tableCard = ref<InstanceType<typeof RoutingPolicyTable> | null>(null)
+const appSettings = useAppSettingsStore()
 
-// Going back made a version (no event for it) and switched automatic updates off.
-function onReverted() {
+// Save, reset and going back write automatic updates in the backend: read the form
+// again here, and tell the other windows (their form follows `settings:changed`).
+function onPolicyWritten() {
   void reloadSettings()
-  void tableCard.value?.load()
+  void appSettings.notifyChanged(['routing.auto_update'])
 }
 
 const SWITCHES: { key: RoutingSwitch; id: string; label: string; hint: string }[] = [
@@ -131,8 +133,7 @@ const TEXT_COLUMNS = 4
       </SettingsRow>
     </Card>
 
-    <!-- Save / reset change automatic updates in the backend: read the form again. -->
-    <RoutingPolicyTable ref="tableCard" @changed="reloadSettings" />
+    <RoutingPolicyTable @changed="onPolicyWritten" />
 
     <Card body-class="p-4 space-y-3">
       <template #header>
@@ -190,6 +191,6 @@ const TEXT_COLUMNS = 4
 
     <RoutingCostCalibration :calibration="costs?.calibration ?? []" />
 
-    <RoutingPolicyVersions :auto-update="switchOn(settings['routing.auto_update'])" @reverted="onReverted" />
+    <RoutingPolicyVersions :auto-update="switchOn(settings['routing.auto_update'])" @reverted="onPolicyWritten" />
   </div>
 </template>

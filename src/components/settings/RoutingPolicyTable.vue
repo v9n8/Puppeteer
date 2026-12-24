@@ -62,8 +62,6 @@ async function load() {
   }
 }
 onMounted(load)
-// "Go back to this version" in the versions card makes a version without the event.
-defineExpose({ load })
 
 // A recompute, a model turned off, a rescan of Codex or the model list saved in
 // another window changes the table or what may be picked.

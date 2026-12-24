@@ -156,6 +156,14 @@ watch(projectId, async () => {
                 class="shrink-0"
                 :title="t(`library.statusHint.${row.item.status}`)"
               >{{ t(`library.status.${row.item.status}`) }}</Badge>
+              <Badge
+                v-if="row.item.model_off"
+                size="xs"
+                tone="warning"
+                class="shrink-0"
+                :title="t('library.modelOffHint', { model: row.item.model })"
+                data-testid="project-library-model-off"
+              >{{ t('library.modelOff') }}</Badge>
               <Badge size="xs" class="shrink-0">{{ t(`library.engine.${row.item.engine}`) }}</Badge>
             </span>
             <span
