@@ -52,12 +52,43 @@ test('draftQuoteLink: an unanchored side chat card and plain text lead nowhere, 
   assert.deepEqual(draftQuoteLink({ id: 'q3', kind: 'text', excerpt: 'x' }, notShown, false), { to: 'none', reason: null })
 })
 
-test('draftQuoteLink: a main log quote off screen while more history loads stays notLoaded, side chats aside', () => {
-  const entry = { id: 'q4', kind: 'entry', excerpt: 'x', run_id: 'r1', source_entry_id: 'm1', block_index: 0, start: 0, end: 1 }
+test('draftQuoteLink: a main log quote off screen while more history loads leads to its message, located on the jump', () => {
+  const entry = { id: 'q4', kind: 'entry', excerpt: 'x', run_id: 'r1', source_entry_id: 'm1', block_index: 2, start: 4, end: 9 }
   const listed = { status: 'listed', ids: new Set(['r1']) }
-  assert.deepEqual(draftQuoteLink(entry, notShown, true, listed), { to: 'none', reason: 'notLoaded' })
+  const link = draftQuoteLink(entry, notShown, true, listed)
+  assert.equal(link.to, 'message')
+  assert.equal(link.quote.run_id, 'r1')
+  assert.equal(link.quote.source_entry_id, 'm1')
+  assert.equal(link.quote.block_index, 2)
+  assert.equal(link.quote.start_offset, 4)
+  assert.equal(link.quote.end_offset, 9)
+  // No offset yet: the jump asks the log for it.
+  assert.equal(link.quote.source_offset, null)
+  assert.equal(link.quote.pending, true)
+  // Nothing more to load: the whole log is on screen, so the message is gone.
   assert.deepEqual(draftQuoteLink(entry, notShown, false, listed), { to: 'none', reason: 'gone' })
   assert.equal(draftQuoteLink(entry, (id) => id === 'm1', false, listed).to, 'message')
+  // A side chat quote does not use the main log's paging.
+  assert.deepEqual(
+    draftQuoteLink(sideEntry, notShown, true, { status: 'listed', ids: new Set(['side-2']) }),
+    { to: 'none', reason: 'gone' },
+  )
+})
+
+test('the jump locates a draft quote\'s message through the store, one jump at a time, outside useRunLog', () => {
+  const sources = read('../../components/sessions/useQuoteSources.ts')
+  assert.match(sources, /^ {8}const found = await locateQuoteSource\(q, runId!, /m)
+  // The lock is per session: a scan left running elsewhere does not block this one.
+  assert.match(sources, /^ {2}let locating: string \| null = null$/m)
+  assert.match(sources, /^ {4}if \(lookUp && \(!runId \|\| locating === runId\)\) return$/m)
+  assert.match(sources, /^ {4}if \(lookUp\) locating = runId$/m)
+  assert.match(sources, /\} finally \{\n {6}if \(lookUp && locating === runId\) locating = null\n {4}\}/)
+  // Went live during the load: stop without a toast.
+  assert.match(sources, /^ {8}if \(!log\.isViewingHistory\.value\) return$/m)
+  assert.match(read('../../stores/runs.ts'),
+    /invoke<number \| null>\('locate_run_message', \{ runId: run_id, messageId: message_id \}\)/)
+  assert.match(read('../../../src-tauri/src/handlers.rs'), /^ +runs::quotes::locate_run_message,$/m)
+  assert.doesNotMatch(read('../../components/sessions/useRunLog.ts'), /locate_run_message|locateRunMessage/)
 })
 
 test('the quote rows get a jump button: hidden for plain text, disabled with the reason as tooltip', () => {
@@ -109,7 +140,8 @@ test('the jump button only reuses copy that exists in en and vi', () => {
     const log = json(`../../i18n/locales/${lang}/streamLog.json`)
     const run = json(`../../i18n/locales/${lang}/run.json`)
     for (const key of ['goToSource', 'openFile', 'sourceGone']) assert.ok(log.quotes[key], `${lang} streamLog.quotes.${key}`)
-    assert.ok(run.quotes.sourceNotLoaded, `${lang} run.quotes.sourceNotLoaded`)
+    assert.equal(run.quotes.sourceNotLoaded, undefined, `${lang} run.quotes.sourceNotLoaded`)
+    assert.equal(run.quotes.notLoadedShort, undefined, `${lang} run.quotes.notLoadedShort`)
     assert.ok(run.sideChat.errors.popout, `${lang} run.sideChat.errors.popout`)
   }
 })

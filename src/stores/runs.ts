@@ -519,6 +519,11 @@ export const useRunsStore = defineStore('runs', () => {
     return invoke<RunQuote[]>('list_run_quotes', { runId: run_id })
   }
 
+  /** Where a message of a run's log starts now (byte offset), or null when the log lacks it. */
+  async function locateRunMessage(run_id: string, message_id: string): Promise<number | null> {
+    return invoke<number | null>('locate_run_message', { runId: run_id, messageId: message_id })
+  }
+
   // Writes the conversation to the project's exports folder (redacted) and
   // returns the file's path.
   async function exportTranscript(run_id: string): Promise<string> {
@@ -858,7 +863,7 @@ export const useRunsStore = defineStore('runs', () => {
     startRun, rerunRun, refetchRun, cancelRun, resumeRun,
     getRunLog, getRunLogRevision, getRunLogPage, getRunLogForward, getRunLogPath, getRunToolRecords, getRunSubagentRecords, getSubagentTranscript, getRunEditRecords, getRunUserRecords, searchRunLog, readRunInput,
     respondPermission, listPendingPermissions, listLiveRuns, getBackgroundTasks, stopBackgroundTask, sendUserMessage, steerRun, endRunInput,
-    previewRewind, rewindRun, listBookmarks, addBookmark, deleteBookmark, listRunQuotes, exportTranscript,
+    previewRewind, rewindRun, listBookmarks, addBookmark, deleteBookmark, listRunQuotes, locateRunMessage, exportTranscript,
     listProjectFiles, readProjectFile, statPaths, writeProjectFile, listDir,
     createDir, createFile, renameEntry, deleteEntry, copyEntry, moveEntry, importExternalEntries,
     createSessionRun, forkRun, refreshUntilSettled,

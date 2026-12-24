@@ -135,8 +135,8 @@ test('UR-29: a quote above the composer leads to the quoted message or file, or 
   assert.equal(toMessage.quote.block_index, 2)
   assert.equal(toMessage.quote.start_offset, 4)
   assert.equal(toMessage.quote.end_offset, 10)
-  // Off screen: not loaded while the history has more to load, gone otherwise.
-  assert.deepEqual(draftQuoteLink(entry, () => false, true), { to: 'none', reason: 'notLoaded' })
+  // Off screen: located on the jump while the history has more to load, gone otherwise.
+  assert.equal(draftQuoteLink(entry, () => false, true).to, 'message')
   assert.deepEqual(draftQuoteLink(entry, () => false, false), { to: 'none', reason: 'gone' })
   // A file quote opens at its first line; plain text leads nowhere, without a reason.
   const file = { id: 'q2', kind: 'file', excerpt: 'x', path: 'src/a.ts', lines: { start: 12, end: 14 } }
@@ -149,13 +149,12 @@ test('UR-29: a quote above the composer leads to the quoted message or file, or 
   const block = read('../../components/sessions/ComposerQuoteBlock.vue')
   assert.match(block, /:is="linkOf\(q\) \? 'button' : 'div'"/)
   assert.match(block, /follow: \[link: DraftQuoteLink\]/)
-  assert.match(block, /run\.quotes\.sourceNotLoaded/)
+  assert.doesNotMatch(block, /notLoaded/)
   assert.match(block, /streamLog\.quotes\.sourceGone/)
   const composer = read('../../components/sessions/RunComposer.vue')
   assert.match(composer, /@follow="followQuote"/)
   assert.match(composer, /openFile\(link\.path, link\.line\)/)
   assert.match(composer, /jumpToQuote\(link\.quote\)/)
-  for (const lang of ['en', 'vi']) assert.ok(json(`../../i18n/locales/${lang}/run.json`).quotes.sourceNotLoaded, lang)
 })
 
 test('UR-44: menu group headings use DropdownLabel, sentence case, no tracked upper-case', () => {

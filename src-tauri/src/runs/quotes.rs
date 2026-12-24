@@ -12,7 +12,9 @@
 //! each agent message), never by the quoted text, so a phrase that occurs twice
 //! still leads to the occurrence that was selected. [`of_run`] also says where
 //! each quoted message sits in the run log now (`source_offset`), or that it is
-//! gone (a Rewind cut it, the log was purged or rebuilt without ids).
+//! gone (a Rewind cut it, the log was purged or rebuilt without ids). A quote
+//! still in the composer has no offset yet: its message is located on demand
+//! ([`locate_run_message`]) when the user jumps to it.
 //!
 //! A quote of one of the user's own prompts (UX-145) is anchored by the byte
 //! offset of the prompt's record in the log (`prompt_offset`), like a bookmark:
@@ -451,6 +453,34 @@ pub async fn list_run_quotes(db: State<'_, Db>, run_id: String) -> Result<Vec<Ru
     Ok(quotes)
 }
 
+/// Where message `message_id` (an assistant message id) first appears in run
+/// `run_id`'s log now: the byte offset of its record, a forward-read cursor, or
+/// None when the log lacks it or the run has no log. Read-only. Desktop only:
+/// not in the Remote allow-list.
+#[tauri::command]
+pub async fn locate_run_message(db: State<'_, Db>, run_id: String, message_id: String) -> Result<Option<u64>, String> {
+    message_offset(db.inner(), &run_id, &message_id).await
+}
+
+pub(crate) async fn message_offset(db: &Db, run_id: &str, message_id: &str) -> Result<Option<u64>, String> {
+    let row = crate::commands::runs::fetch_run_log_row(db, run_id).await?;
+    // A blank id would match every line and parse the whole log for nothing.
+    if message_id.trim().is_empty() {
+        return Ok(None);
+    }
+    let (run, id) = (run_id.to_string(), message_id.to_string());
+    // The scan may read the whole log (tens of MB): keep it off the async runtime.
+    tokio::task::spawn_blocking(move || -> Result<Option<u64>, String> {
+        let Some((_, path)) = crate::commands::runs::resolve_log_source(&row, &run) else {
+            return Ok(None);
+        };
+        let found = locate_messages(&path, &[id.as_str()]).map_err(|e| format!("read log: {e}"))?;
+        Ok(found.get(&id).copied())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -640,5 +670,49 @@ mod tests {
         let found = locate_prompts(&path, &[0, at(1), at(2), at(2) + 3, len, len + 50]).unwrap();
         assert_eq!(found, [0, at(2)]);
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn a_message_is_located_in_its_runs_log() {
+        let run = uuid::Uuid::new_v4().to_string();
+        let db = db_with_run(&run).await;
+        let dir = std::env::temp_dir().join(format!("puppeteer-quotes-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("t.jsonl");
+        let lines = [
+            r#"{"type":"user","message":{"role":"user","content":"mentions msg_2 in text"}}"#,
+            r#"{"type":"assistant","message":{"id":"msg_1","content":[{"type":"text","text":"a"}]}}"#,
+            r#"{"type":"assistant","message":{"id":"msg_2","content":[{"type":"thinking","thinking":"t"}]}}"#,
+            r#"{"type":"assistant","message":{"id":"msg_2","content":[{"type":"text","text":"b"}]}}"#,
+        ];
+        let body = lines.join("\n") + "\n";
+        std::fs::write(&path, &body).unwrap();
+        sqlx::query("UPDATE runs SET transcript_path = ? WHERE id = ?")
+            .bind(path.to_string_lossy().as_ref())
+            .bind(&run)
+            .execute(&db)
+            .await
+            .unwrap();
+        let at = |i: usize| lines[..i].iter().map(|l| l.len() as u64 + 1).sum::<u64>();
+        // The first record of a message split over thinking + text.
+        assert_eq!(message_offset(&db, &run, "msg_2").await.unwrap(), Some(at(2)));
+        assert_eq!(message_offset(&db, &run, "msg_gone").await.unwrap(), None);
+        assert_eq!(message_offset(&db, &run, "  ").await.unwrap(), None);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), body);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn a_run_without_a_log_finds_nothing_and_an_unknown_run_is_an_error() {
+        let run = uuid::Uuid::new_v4().to_string();
+        let db = db_with_run(&run).await;
+        assert_eq!(message_offset(&db, &run, "msg_1").await.unwrap(), None);
+        assert!(message_offset(&db, "no-such-run", "msg_1").await.is_err());
+    }
+
+    #[test]
+    fn locating_a_message_is_not_offered_to_the_phone() {
+        assert!(!crate::remote::command::is_allowed_action("locate_run_message"));
+        assert_eq!(crate::remote::command::ALLOW_LIST.len(), 30);
     }
 }

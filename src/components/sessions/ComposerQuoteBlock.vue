@@ -10,7 +10,7 @@
 // fresh each time the list goes empty.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ChevronDown, ChevronRight, CornerDownRight, History, LocateFixed, Pencil, Quote, Unlink, X } from 'lucide-vue-next'
+import { ChevronDown, ChevronRight, CornerDownRight, LocateFixed, Pencil, Quote, Unlink, X } from 'lucide-vue-next'
 import { useConfirm } from '@/composables/useConfirm'
 import { isImeKey } from '@/lib/imeKey'
 import { isBlankNote, quoteSourceLabel, type DraftQuote, type DraftQuoteLink } from '@/lib/quote'
@@ -73,8 +73,7 @@ function missing(q: DraftQuote): MissingReason {
   return link?.to === 'none' ? link.reason : null
 }
 function reasonText(reason: MissingReason): string {
-  return reason === 'notLoaded' ? t('run.quotes.sourceNotLoaded')
-    : reason === 'gone' ? t('streamLog.quotes.sourceGone')
+  return reason === 'gone' ? t('streamLog.quotes.sourceGone')
     : reason === 'popout' ? t('run.sideChat.errors.popout')
     : ''
 }
@@ -349,10 +348,9 @@ const btn = 'flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center ro
                     <span class="truncate italic">{{ reasonText(missing(q)) }}</span>
                   </template>
                 </span>
-                <span v-else-if="missing(q) === 'notLoaded' || missing(q) === 'gone'" class="flex shrink-0 items-center gap-1 text-2xs italic text-muted-foreground">
-                  <History v-if="missing(q) === 'notLoaded'" class="h-3.5 w-3.5 shrink-0" />
-                  <Unlink v-else class="h-3.5 w-3.5 shrink-0" />
-                  {{ missing(q) === 'notLoaded' ? t('run.quotes.notLoadedShort') : t('streamLog.quotes.sourceGone') }}
+                <span v-else-if="missing(q) === 'gone'" class="flex shrink-0 items-center gap-1 text-2xs italic text-muted-foreground">
+                  <Unlink class="h-3.5 w-3.5 shrink-0" />
+                  {{ t('streamLog.quotes.sourceGone') }}
                 </span>
               </div>
               <div

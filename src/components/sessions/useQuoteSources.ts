@@ -7,6 +7,8 @@
 // offset of the prompt's record in the run log, found through the
 // whole-session scan of the prompts (`sessionTurns`); its jump reuses the turn
 // navigator's (it pages the history window or the live copy to the prompt).
+// A quote still in the composer has no log offset: on the jump, its message is
+// located in the log first.
 
 import { nextTick, shallowRef, type Ref } from 'vue'
 import {
@@ -14,6 +16,7 @@ import {
 } from '@/lib/quoteAnchor'
 import { promptsBefore } from '@/lib/turnPosition'
 import { entryOrTextQuote, promptQuote, type DraftQuote, type RunQuote } from '@/lib/quote'
+import { locateQuoteSource } from '@/lib/quoteLocate'
 import type { PromptAnchor, QuoteAnchor } from '@/lib/quoteAnchor'
 import type { RunSessionCore } from './useRunSessionCore'
 
@@ -38,14 +41,19 @@ export interface QuoteSourceLog {
   jumpToSessionTurn: (seq: number) => Promise<void>
 }
 
-export function useQuoteSources(core: Pick<RunSessionCore, 't' | 'toast' | 'currentRunId'>, log: QuoteSourceLog) {
-  const { t, toast, currentRunId } = core
+export function useQuoteSources(core: Pick<RunSessionCore, 't' | 'toast' | 'currentRunId' | 'runsStore'>, log: QuoteSourceLog) {
+  const { t, toast, currentRunId, runsStore } = core
 
   // Opens the folded block a jumped-to message sits in (StreamLog).
   const quoteReveal = shallowRef<{ id: string; seq: number } | null>(null)
   let quoteRevealSeq = 0
 
   const sourceGone = () => toast.error(t('streamLog.quotes.sourceGone'))
+
+  // The session whose located jump is running: a repeat click there is dropped,
+  // so at most one window load lands. Keyed by run, so a scan left running in
+  // the session switched from does not block jumps in this one.
+  let locating: string | null = null
 
   /**
    * Scroll to what a card quotes and highlight exactly that range. The history
@@ -57,25 +65,43 @@ export function useQuoteSources(core: Pick<RunSessionCore, 't' | 'toast' | 'curr
     const id = q.kind === 'entry' ? q.source_entry_id : null
     if (!id) return
     const runId = currentRunId.value
-    if (!log.shownHasMessage(id) && log.isViewingHistory.value && log.historyHasStream.value && q.source_offset !== null) {
-      const offset = q.source_offset
-      log.firstLoadedSeq.value = promptsBefore(log.navTurns.value.map((t) => t.offset), offset)
-      await log.jumpToHistoryOffset(offset)
+    const canLoad = () => log.isViewingHistory.value && log.historyHasStream.value
+    let offset = q.source_offset
+    // A draft quote has no log offset: ask the log where its message starts.
+    const lookUp = offset === null && !!q.pending && !log.shownHasMessage(id) && canLoad()
+    if (lookUp && (!runId || locating === runId)) return
+    if (lookUp) locating = runId
+    try {
+      if (lookUp) {
+        const found = await locateQuoteSource(q, runId!, (r, m) => runsStore.locateRunMessage(r, m),
+          () => currentRunId.value === runId && canLoad())
+        if (found.status === 'stale') return
+        if (found.status === 'gone') return sourceGone()
+        offset = found.offset
+      }
+      if (!log.shownHasMessage(id) && canLoad() && offset !== null) {
+        log.firstLoadedSeq.value = promptsBefore(log.navTurns.value.map((t) => t.offset), offset)
+        await log.jumpToHistoryOffset(offset)
+        // Went live meanwhile: stop without a word.
+        if (!log.isViewingHistory.value) return
+      }
+      if (currentRunId.value !== runId) return
+      if (!log.shownHasMessage(id)) {
+        toast.error(t(log.isViewingHistory.value || offset === null ? 'streamLog.quotes.sourceGone' : 'streamLog.quotes.notLoaded'))
+        return
+      }
+      quoteReveal.value = { id, seq: ++quoteRevealSeq }
+      await nextTick()
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+      const root = log.turnScrollEl.value
+      const found = root && quoteSourceIn(root, { ...q, source_entry_id: id })
+      if (!found) return
+      // Reading back up: the next streamed chunk must not pull the reader down.
+      if (!log.isViewingHistory.value) log.stickToBottom.value = false
+      flashQuoteSource(found.host, found.range)
+    } finally {
+      if (lookUp && locating === runId) locating = null
     }
-    if (currentRunId.value !== runId) return
-    if (!log.shownHasMessage(id)) {
-      toast.error(t(log.isViewingHistory.value || q.source_offset === null ? 'streamLog.quotes.sourceGone' : 'streamLog.quotes.notLoaded'))
-      return
-    }
-    quoteReveal.value = { id, seq: ++quoteRevealSeq }
-    await nextTick()
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
-    const root = log.turnScrollEl.value
-    const found = root && quoteSourceIn(root, { ...q, source_entry_id: id })
-    if (!found) return
-    // Reading back up: the next streamed chunk must not pull the reader down.
-    if (!log.isViewingHistory.value) log.stickToBottom.value = false
-    flashQuoteSource(found.host, found.range)
   }
 
   /**

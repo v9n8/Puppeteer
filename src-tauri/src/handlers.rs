@@ -590,6 +590,7 @@ macro_rules! register_commands {
             runs::bookmarks::add_run_bookmark,
             runs::bookmarks::delete_run_bookmark,
             runs::quotes::list_run_quotes,
+            runs::quotes::locate_run_message,
             runs::bg_tasks::get_background_tasks,
             runs::bg_tasks::stop_background_task,
             runs::mcp_blocked::list_run_mcp_skipped,

@@ -499,14 +499,15 @@ export type DraftQuoteLink =
   | { to: 'message'; quote: RunQuote }
   | { to: 'sideChat'; sideRunId: string; quote: RunQuote }
   | { to: 'file'; path: string; line: number | null }
-  | { to: 'none'; reason: 'gone' | 'notLoaded' | 'popout' | null }
+  | { to: 'none'; reason: 'gone' | 'popout' | null }
 
 /**
- * A draft quote has no log offset yet, so it only leads to a message that is on
- * screen now. One that is not may sit in a window of the history not loaded
- * (`moreLoadable`) or be gone (cut by a rewind, from another session). A plain
- * text quote leads nowhere and needs no reason. A quote brought back from the
- * side chat leads to its side chat's tab while one is open (`sideChats`).
+ * A draft quote has no log offset yet: it leads to its message when that is on
+ * screen, or while more history is loadable (`moreLoadable`; the jump asks the
+ * log where the message starts). Otherwise it is gone (cut by a rewind, from
+ * another session). A plain text quote leads nowhere and needs no reason. A
+ * quote brought back from the side chat leads to its side chat's tab while one
+ * is open (`sideChats`).
  */
 export function draftQuoteLink(
   q: DraftQuote,
@@ -524,6 +525,6 @@ export function draftQuoteLink(
     if (sideChats.status === 'listed' && !sideChats.ids.has(q.run_id)) return { to: 'none', reason: 'gone' }
     return { to: 'sideChat', sideRunId: q.run_id, quote: pendingRunQuotes(q.run_id, '', [q])[0] }
   }
-  if (onScreen(q.source_entry_id)) return { to: 'message', quote: pendingRunQuotes(q.run_id, '', [q])[0] }
-  return { to: 'none', reason: moreLoadable ? 'notLoaded' : 'gone' }
+  if (onScreen(q.source_entry_id) || moreLoadable) return { to: 'message', quote: pendingRunQuotes(q.run_id, '', [q])[0] }
+  return { to: 'none', reason: 'gone' }
 }

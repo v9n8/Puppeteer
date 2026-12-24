@@ -50,10 +50,8 @@ test('UR-49/58/59: composer rows use the Quote style; hover fills the row with a
   assert.match(src, /:class="linkOf\(q\) \? 'transition-colors hover:bg-accent' : ''"/)
   assert.match(src, /class="mt-1 flex gap-1\.5 border-t border-dashed border-border pt-1 text-foreground"[\s\S]*?<CornerDownRight class="mt-0\.5 h-3\.5 w-3\.5 shrink-0 text-muted-foreground"[\s\S]*?class="block min-w-0 truncate text-xs"/)
   assert.doesNotMatch(src, /pl-2\.5 text-xs text-foreground/)
-  assert.match(src, /<History v-if="missing\(q\) === 'notLoaded'"[\s\S]*?<Unlink v-else[\s\S]*?t\('run\.quotes\.notLoadedShort'\) : t\('streamLog\.quotes\.sourceGone'\)/)
-  for (const [lang, text] of [['en', 'Not loaded'], ['vi', 'Chưa nạp']]) {
-    assert.equal(JSON.parse(read(`../../i18n/locales/${lang}/run.json`)).quotes.notLoadedShort, text)
-  }
+  assert.match(src, /<span v-else-if="missing\(q\) === 'gone'"[^>]*>\s*<Unlink class="h-3\.5 w-3\.5 shrink-0" \/>\s*\{\{ t\('streamLog\.quotes\.sourceGone'\) \}\}/)
+  assert.doesNotMatch(src, /<History/)
 })
 
 test('UR-59: the composer list starts as tall as its first rows are on screen', () => {
