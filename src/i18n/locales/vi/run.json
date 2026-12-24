@@ -610,6 +610,8 @@
   "mentionSourceHint": "Gửi dạng chữ — agent tự quyết có dùng hay không",
   "mentionKindSkill": "Skill",
   "mentionKindMcp": "MCP",
+  "slashListLabel": "Danh sách slash Command",
+  "mentionListLabel": "Gợi ý mention",
   "prMention": {
     "empty": "Chưa có PR nào trong bộ nhớ đệm",
     "off": "Chưa có PR nào trong bộ nhớ đệm: Duyệt PR đang tắt",

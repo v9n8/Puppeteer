@@ -8,7 +8,7 @@
 // (`draftKey`, sideChatTabDraftKey), in the same store as the main composer's.
 // The panel keys this component by the tab, so `draftKey` may change once
 // (the tab's fork returns: useSideChat moves the draft along).
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   AlertTriangle, BookOpen, FileText, FolderClosed, GitPullRequest, Globe, MessageSquareText, Paperclip, Puzzle, Send, Server,
@@ -18,6 +18,7 @@ import type { UnlistenFn } from '@tauri-apps/api/event'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { Button, InfoTip } from '@/components/ui'
 import { autoGrowHeight } from '@/lib/autoGrow'
+import { composerListAria, listboxOptionId, pointerTracker, type PointerPoint } from '@/lib/composerListbox'
 import { nativeDropPoint } from '@/lib/fileTreeDnd'
 import { fileQuote, type DraftQuote, type DraftQuoteLink } from '@/lib/quote'
 import { registerQuoteComposer } from '@/lib/quoteAppend'
@@ -91,6 +92,34 @@ const { onComposerKeydown } = useComposerKeys({ ...session, isSessionWindow: tru
 
 const draftRefRows = computed(() => refRows(draft.value))
 const firstSessionRow = computed(() => mentionItems.value.findIndex((item) => item.kind === 'session'))
+// Focus stays in the textarea, so it points screen readers at the open list's highlighted row.
+const slashListId = useId()
+const mentionListId = useId()
+const listAria = computed(() => composerListAria(
+  { id: slashListId, open: slashOpen.value, count: slashItems.value.length, index: slashIndex.value },
+  { id: mentionListId, open: mentionPopup.value === 'rows', count: mentionItems.value.length, index: mentionIndex.value },
+))
+// A list scrolling under a still pointer gets a mousemove too (the engines' fake
+// move, at the last pointer position): only a real move takes the highlight
+// from the keyboard row. Every move is recorded, also where the pointer rests
+// off the rows (header, padding, outside). The window listener is bubble phase,
+// so a row's handler (target phase) compares before the window records the move.
+const pointer = pointerTracker()
+const pointerAt = (e: MouseEvent): PointerPoint => ({ x: e.clientX, y: e.clientY })
+function pointerMovedOn(e: MouseEvent): boolean {
+  return pointer.moved(pointerAt(e))
+}
+function recordPointer(e: MouseEvent) {
+  pointer.record(pointerAt(e))
+}
+onMounted(() => window.addEventListener('mousemove', recordPointer, { passive: true }))
+onBeforeUnmount(() => window.removeEventListener('mousemove', recordPointer))
+function hoverSlash(e: MouseEvent, i: number) {
+  if (pointerMovedOn(e)) slashIndex.value = i
+}
+function hoverMention(e: MouseEvent, i: number) {
+  if (pointerMovedOn(e)) mentionIndex.value = i
+}
 const engine = computed(() => side.value?.engine ?? currentRun.value?.engine ?? '')
 const attachments = computed(() => pendingImages.value.length + pendingFiles.value.length + draftQuotes.value.length)
 const canSendWith = (text: string) => sideChatCanSend({
@@ -195,11 +224,16 @@ watch(sideRunning, (running, was) => {
   if (was && !running) void mention.ensureProjectFiles(true)
 })
 
-// Keep the palette's keyboard row in view.
+// Keep each list's keyboard row in view.
 const slashListEl = ref<HTMLElement | null>(null)
 watch(slashIndex, async (i) => {
   await nextTick()
   slashListEl.value?.querySelector<HTMLElement>(`[data-slash-row="${i}"]`)?.scrollIntoView({ block: 'nearest' })
+})
+const mentionListEl = ref<HTMLElement | null>(null)
+watch(mentionIndex, async (i) => {
+  await nextTick()
+  mentionListEl.value?.querySelector<HTMLElement>(`[data-mention-row="${i}"]`)?.scrollIntoView({ block: 'nearest' })
 })
 
 // The panel just opened or was shown again, or the menu asked for it: type here.
@@ -250,15 +284,19 @@ onBeforeUnmount(() => {
         ref="slashListEl"
         class="absolute bottom-full left-0 mb-1 max-h-60 w-72 max-w-full overflow-y-auto rounded-md border border-border bg-popover shadow-lg z-20"
       >
-        <ul class="py-1 text-xs">
+        <ul :id="slashListId" role="listbox" :aria-label="t('run.slashListLabel')" class="py-1 text-xs">
           <li
             v-for="(row, i) in slashRows"
+            :id="listboxOptionId(slashListId, i)"
             :key="`${i}:${row.name}`"
+            role="option"
+            tabindex="-1"
+            :aria-selected="i === slashIndex"
             :data-slash-row="i"
             class="flex items-center gap-2 px-3 py-1.5 cursor-pointer font-mono"
             :class="i === slashIndex ? 'bg-primary/15 text-foreground' : 'text-foreground/80 hover:bg-muted'"
             @mousedown.prevent="selectSlash(row.name)"
-            @mouseenter="slashIndex = i"
+            @mousemove="hoverSlash($event, i)"
           >
             <span class="text-primary">/</span>
             <span class="truncate">{{ row.name }}</span>
@@ -278,6 +316,7 @@ onBeforeUnmount(() => {
       <!-- @-mention / #PR autocomplete popup (anchored above the textarea) -->
       <div
         v-if="mentionPopup"
+        ref="mentionListEl"
         class="absolute bottom-full left-0 mb-1 max-h-60 w-[28rem] max-w-full overflow-y-auto rounded-md border border-border bg-popover shadow-lg z-20"
       >
         <div v-if="mentionPopup !== 'rows'" class="flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground">
@@ -291,7 +330,7 @@ onBeforeUnmount(() => {
             {{ t('run.prMention.openInbox') }}
           </button>
         </div>
-        <ul v-else class="py-1 text-xs">
+        <ul v-else :id="mentionListId" role="listbox" :aria-label="t('run.mentionListLabel')" class="py-1 text-xs">
           <li
             v-if="mentionItems[0].kind === 'skill' || mentionItems[0].kind === 'mcp'"
             role="presentation"
@@ -314,10 +353,15 @@ onBeforeUnmount(() => {
             {{ t('run.sessionMention.group') }}
           </li>
           <li
+            :id="listboxOptionId(mentionListId, i)"
+            role="option"
+            tabindex="-1"
+            :aria-selected="i === mentionIndex"
+            :data-mention-row="i"
             class="flex items-center gap-2 px-3 py-1.5 cursor-pointer font-mono"
             :class="i === mentionIndex ? 'bg-primary/15 text-foreground' : 'text-foreground/80 hover:bg-muted'"
             @mousedown.prevent="selectMention(item)"
-            @mouseenter="mentionIndex = i"
+            @mousemove="hoverMention($event, i)"
           >
             <template v-if="item.kind === 'file'">
               <component :is="item.is_dir ? FolderClosed : FileText" class="h-3.5 w-3.5 shrink-0 opacity-60" />
@@ -421,6 +465,8 @@ onBeforeUnmount(() => {
             rows="3"
             :placeholder="t('run.sideChat.placeholder')"
             :aria-label="t('run.sideChat.placeholder')"
+            :aria-controls="listAria.controls"
+            :aria-activedescendant="listAria.activeDescendant"
             :class="[COMPOSER_TEXT, 'relative z-[1] w-full resize-none bg-transparent focus:outline-none']"
             :disabled="submitting"
             @keydown="onComposerKeydown"

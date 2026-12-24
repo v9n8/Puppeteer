@@ -610,6 +610,8 @@
   "mentionSourceHint": "Sent as text — the agent decides whether to use it",
   "mentionKindSkill": "Skill",
   "mentionKindMcp": "MCP",
+  "slashListLabel": "Slash commands",
+  "mentionListLabel": "Mention suggestions",
   "prMention": {
     "empty": "No PRs in the cache",
     "off": "No PRs in the cache: PR Reviews is turned off",
