@@ -89,7 +89,8 @@ pub(crate) async fn resync(db: &Db, registry: &RunRegistry, run_id: &str, stores
     let not_grown = size.zip(synced_size).is_some_and(|(n, s)| n <= s);
     if tracked == Some(file.as_path()) && not_grown && log.is_file() {
         tracing::info!(event = "run_resync_unchanged", run_id, transcript = %file.display());
-        // A session synced before the CLI's window was read gets it now.
+        // A session synced before the CLI's window was read gets it now; a stale one of
+        // ours gets the window the CLI reports today.
         if !codex {
             crate::commands::claude_window_reading::ensure(db, run_id).await;
         }

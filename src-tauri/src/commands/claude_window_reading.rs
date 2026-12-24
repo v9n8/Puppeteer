@@ -7,8 +7,8 @@
 //! Remote Control fold it unchanged (`claudeContext.ts`, `foldClaudeWindow`).
 //!
 //! - The model is the one whose window the meter shows: the last init's, else the newest
-//!   main-thread reply's. A log that already holds a window for it (live, or appended before)
-//!   needs none.
+//!   main-thread reply's. A log whose newest record for it is a live one needs none; our own
+//!   line is appended again when the CLI now reports another window.
 //! - The login is the store the transcript lives in: the dir the CLI reads as Puppeteer was
 //!   started runs as is, `~/.claude` (when Puppeteer was started with another
 //!   `CLAUDE_CONFIG_DIR`) without that variable, a managed account under its own
@@ -19,7 +19,8 @@
 //! - Append-only: earlier lines keep their bytes and order; a failed append is cut back.
 //!   The check and the append go through one handle, so a rebuild that replaces the log
 //!   meanwhile keeps its bytes; its own sync decides again. A rebuild drops the line, so
-//!   every sync puts it back (from the cache).
+//!   every sync puts it back (from the cache); a dormant log gets a new line when the window
+//!   changed (each start, each sync).
 
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
@@ -101,12 +102,27 @@ fn measures(v: &Value) -> bool {
     keys.iter().filter_map(|k| usage.get(*k).and_then(Value::as_f64)).sum::<f64>() > 0.0
 }
 
-/// The model whose window `log` still lacks: the fold of `foldClaudeWindow` (`claudeContext.ts`),
-/// in one streaming pass. None when the log names no model, or already holds its window.
-pub(crate) fn wanted_model(log: impl BufRead) -> io::Result<Option<String>> {
+/// A model the probe can be asked for: a `<synthetic>` reply names none, nor does a longer one.
+fn askable(model: &str) -> bool {
+    !model.starts_with('<') && model.chars().count() <= MAX_MODEL_LEN
+}
+
+/// The model whose window the meter shows, and whether the log's newest record for it is ours.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Wanted {
+    pub model: String,
+    /// Our line's window when that line is the newest accepted record for `model`; None: no record.
+    pub ours: Option<u64>,
+}
+
+/// The model whose window `log` lacks or holds from our line: the fold of `foldClaudeWindow`
+/// (`claudeContext.ts`), in one streaming pass. None when the log names no model, or a live
+/// record measured its window.
+pub(crate) fn wanted_model(log: impl BufRead) -> io::Result<Option<Wanted>> {
     let mut init: Option<String> = None;
     let mut reply: Option<String> = None;
-    let mut window: Option<String> = None;
+    // The newest accepted record's model, and its window when the record is our line.
+    let mut window: Option<(String, Option<u64>)> = None;
     for bytes in log.split(b'\n') {
         let bytes = bytes?;
         let Ok(line) = std::str::from_utf8(&bytes) else { continue };
@@ -121,7 +137,7 @@ pub(crate) fn wanted_model(log: impl BufRead) -> io::Result<Option<String>> {
                 if v.get("contextStreamId").is_some() || v.get("engine").and_then(Value::as_str) == Some("codex") {
                     (init, reply, window) = (None, None, None);
                 } else if let Some(model) = v.get("model").and_then(id).filter(|m| init.as_deref() != Some(*m)) {
-                    if window.as_deref() != Some(model) {
+                    if window.as_ref().is_none_or(|(m, _)| m != model) {
                         window = None;
                     }
                     init = Some(model.to_owned());
@@ -137,15 +153,24 @@ pub(crate) fn wanted_model(log: impl BufRead) -> io::Result<Option<String>> {
                 let Some(model) = v.get("model").and_then(id) else { continue };
                 // A record for another model came late, after the run moved on.
                 let scope = init.as_deref().or(reply.as_deref());
-                if v.get("maxTokens").and_then(positive).is_some() && scope.is_none_or(|s| s == model) {
-                    window = Some(model.to_owned());
+                let Some(max) = v.get("maxTokens").and_then(positive) else { continue };
+                if scope.is_none_or(|s| s == model) {
+                    // Only our line names a source: the newest one wins, as in the fold.
+                    let ours = (v.get("source").and_then(Value::as_str) == Some(SOURCE)).then_some(max);
+                    window = Some((model.to_owned(), ours));
                 }
             }
             _ => {}
         }
     }
-    let wanted = init.or(reply);
-    Ok(wanted.filter(|m| window.as_ref() != Some(m) && !m.starts_with('<') && m.chars().count() <= MAX_MODEL_LEN))
+    let Some(model) = init.or(reply).filter(|m| askable(m)) else { return Ok(None) };
+    let ours = match window {
+        // A live run measured it.
+        Some((m, None)) if m == model => return Ok(None),
+        Some((m, ours)) if m == model => ours,
+        _ => None,
+    };
+    Ok(Some(Wanted { model, ours }))
 }
 
 /// The login a transcript's CLI ran under.
@@ -282,8 +307,9 @@ impl Reader {
         Some(Target { project_id: row.get("project_id"), log: crate::data_root::get().run_log(&project_path, run_id), transcript })
     }
 
-    /// Append the cached window to `run_id`'s log when it needs one. `Missing`: it needs one
-    /// that is not cached. `fast`: a log ending with our line is not read (the backfill).
+    /// Append the cached window to `run_id`'s log when it lacks one or our line holds another.
+    /// `Missing`: it is not cached. `fast`: only the tail of a log ending with our line is
+    /// read (the backfill).
     async fn ensure_with(&self, db: &Db, registry: Option<&RunRegistry>, run_id: &str, fast: bool) -> Ensured {
         // The row is read under the lock: a run resumed while this waited is seen as running.
         let _guard = APPEND.lock().await;
@@ -301,7 +327,7 @@ impl Reader {
             tracing::debug!(event = "claude_window_no_login", run_id);
             return Ensured::Nothing;
         };
-        let (mut file, model) = match tokio::task::spawn_blocking(move || open_needing(&log, fast)).await {
+        let (mut file, Wanted { model, ours }) = match tokio::task::spawn_blocking(move || open_needing(&log, fast)).await {
             Ok(Ok(Some(found))) => found,
             Ok(Ok(None)) => return Ensured::Nothing,
             Ok(Err(e)) => return failed(run_id, &e),
@@ -309,14 +335,17 @@ impl Reader {
         };
         let key = (config, model);
         let window = match self.cached(&key) {
+            // The CLI still reports what our line says.
+            Some(Ok(window)) if ours == Some(window) => return Ensured::Nothing,
             Some(Ok(window)) => window,
+            // Without an answer our old line stays.
             Some(Err(_)) => return Ensured::Nothing,
             None => return Ensured::Missing(key),
         };
         let line = window_line(&key.1, window);
         match tokio::task::spawn_blocking(move || append_line(&mut file, &line)).await {
             Ok(Ok(())) => {
-                tracing::info!(event = "claude_window_appended", run_id);
+                tracing::info!(event = "claude_window_appended", run_id, refreshed = ours.is_some());
                 Ensured::Appended(project_id)
             }
             Ok(Err(e)) => failed(run_id, &e),
@@ -375,8 +404,8 @@ impl Reader {
         }
     }
 
-    /// Give `run_id`'s log the window of its model unless it has it. Never fails the caller
-    /// and never waits for a probe. True when the line was appended here.
+    /// Give `run_id`'s log the window of its model when it lacks one or our line holds another.
+    /// Never fails the caller and never waits for a probe. True when the line was appended here.
     pub(crate) async fn ensure(self: &Arc<Self>, db: &Db, registry: Option<RunRegistry>, run_id: &str) -> bool {
         self.ensure_or_spawn(db, registry, run_id).await.0
     }
@@ -393,8 +422,9 @@ impl Reader {
         outcome
     }
 
-    /// Give every mirrored Claude run synced before this its window: one probe per login
-    /// for all the models its runs need. Returns `(project_id, run_id)` of each run appended to.
+    /// Give every mirrored Claude run synced before this its window, or its current one: one
+    /// probe per login for all the models its runs need. Returns `(project_id, run_id)` of
+    /// each run appended to.
     pub(crate) async fn backfill(self: &Arc<Self>, db: &Db, registry: &RunRegistry) -> Vec<(String, String)> {
         let rows = sqlx::query(
             "SELECT r.id FROM runs r JOIN projects p ON p.id = r.project_id \
@@ -446,9 +476,10 @@ fn failed(run_id: &str, error: &dyn std::fmt::Display) -> Ensured {
     Ensured::Nothing
 }
 
-/// The log's last line is one a previous pass appended. Only the backfill trusts it, to
-/// skip reading every log at each start: nothing after the line can need another.
-fn ends_with_ours(file: &mut File) -> io::Result<bool> {
+/// The model and window of the log's last line, when a previous pass appended it. Only the
+/// backfill trusts it, to read only the tail of each log at each start: nothing after the
+/// line can change the model.
+fn last_ours(file: &mut File) -> io::Result<Option<Wanted>> {
     let len = file.metadata()?.len();
     let start = len.saturating_sub(TAIL);
     file.seek(SeekFrom::Start(start))?;
@@ -458,26 +489,32 @@ fn ends_with_ours(file: &mut File) -> io::Result<bool> {
     let line = match tail.iter().rposition(|b| *b == b'\n') {
         Some(at) => &tail[at + 1..],
         None if start == 0 => tail,
-        None => return Ok(false),
+        None => return Ok(None),
     };
-    Ok(serde_json::from_slice::<Value>(line).is_ok_and(|v| {
-        v["type"] == "context_usage" && v["engine"] == "claude" && v["source"] == SOURCE
-    }))
+    let Ok(v) = serde_json::from_slice::<Value>(line) else { return Ok(None) };
+    if v["type"] != "context_usage" || v["engine"] != "claude" || v["source"] != SOURCE {
+        return Ok(None);
+    }
+    let model = v.get("model").and_then(id).filter(|m| askable(m));
+    let max = v.get("maxTokens").and_then(positive);
+    Ok(model.zip(max).map(|(model, max)| Wanted { model: model.to_owned(), ours: Some(max) }))
 }
 
-/// `log`, opened for reading and writing, and the model it needs a window for. The append
+/// `log`, opened for reading and writing, and the model it may need a window for. The append
 /// goes through this handle: a rebuild that replaces the file meanwhile keeps its bytes.
 /// Never for a missing log: it is not this run's yet.
-pub(crate) fn open_needing(log: &Path, fast: bool) -> io::Result<Option<(File, String)>> {
+pub(crate) fn open_needing(log: &Path, fast: bool) -> io::Result<Option<(File, Wanted)>> {
     if !log.is_file() {
         return Ok(None);
     }
     let mut file = OpenOptions::new().read(true).write(true).open(log)?;
-    if fast && ends_with_ours(&mut file)? {
-        return Ok(None);
+    if fast {
+        if let Some(ours) = last_ours(&mut file)? {
+            return Ok(Some((file, ours)));
+        }
     }
     file.seek(SeekFrom::Start(0))?;
-    Ok(wanted_model(BufReader::new(&file))?.map(|model| (file, model)))
+    Ok(wanted_model(BufReader::new(&file))?.map(|wanted| (file, wanted)))
 }
 
 pub(crate) fn append_line(file: &mut File, line: &str) -> io::Result<()> {
@@ -530,7 +567,7 @@ pub(crate) fn start(app: AppHandle, db: Db) {
 }
 
 /// The sync's outcome, after a sync that imported, rebuilt or renamed a Claude run: its
-/// log gets the window if it has none.
+/// log gets the window if it has none, or a new one if our line holds another.
 pub(crate) async fn after_sync(db: &Db, outcome: Result<SyncOutcome, String>) -> Result<SyncOutcome, String> {
     READER.after_sync(db, registry(), outcome).await
 }
@@ -547,3 +584,7 @@ mod tests;
 #[cfg(test)]
 #[path = "claude_window_hooks_tests.rs"]
 mod hook_tests;
+
+#[cfg(test)]
+#[path = "claude_window_refresh_tests.rs"]
+mod refresh_tests;

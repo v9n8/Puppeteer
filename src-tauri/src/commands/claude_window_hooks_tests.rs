@@ -8,7 +8,7 @@ use crate::commands::sessions::{parse_transcript, upsert_claude_session_in};
 use serde_json::json;
 use std::fs;
 
-fn exchange(cwd: &str, at: &str, prompt: &str, model: &str) -> String {
+pub(super) fn exchange(cwd: &str, at: &str, prompt: &str, model: &str) -> String {
     let user = json!({"type": "user", "cwd": cwd, "timestamp": at, "message": {"role": "user", "content": prompt}});
     let reply = json!({"type": "assistant", "cwd": cwd, "timestamp": at, "message": {"role": "assistant", "model": model,
         "content": [{"type": "text", "text": "ok"}], "usage": {"input_tokens": 10, "output_tokens": 5}}});

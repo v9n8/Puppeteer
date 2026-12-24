@@ -16,7 +16,7 @@ fn user(text: &str) -> Value {
 }
 
 /// A main-thread reply as the mirror writes it: the transcript's message, no `parent_tool_use_id`.
-fn reply(model: Option<&str>, input: u64) -> Value {
+pub(super) fn reply(model: Option<&str>, input: u64) -> Value {
     let mut message = json!({"role": "assistant", "content": [{"type": "text", "text": "ok"}],
         "usage": {"input_tokens": input, "output_tokens": 0}});
     if let Some(model) = model {
@@ -31,15 +31,15 @@ fn subagent(model: &str) -> Value {
     r
 }
 
-fn init(model: &str) -> Value {
+pub(super) fn init(model: &str) -> Value {
     json!({"type": "system", "subtype": "init", "session_id": "s1", "model": model})
 }
 
-fn window(model: &str, max: Value) -> Value {
+pub(super) fn window(model: &str, max: Value) -> Value {
     json!({"type": "context_usage", "engine": "claude", "model": model, "maxTokens": max, "totalTokens": null})
 }
 
-fn ours(model: &str, max: u64) -> Value {
+pub(super) fn ours(model: &str, max: u64) -> Value {
     serde_json::from_str(&window_line(model, max)).unwrap()
 }
 
@@ -47,8 +47,9 @@ pub(super) fn lines(values: &[Value]) -> String {
     values.iter().map(|l| format!("{l}\n")).collect()
 }
 
+/// The model the log still lacks any window for.
 fn wanted(values: &[Value]) -> Option<String> {
-    wanted_model(lines(values).as_bytes()).unwrap()
+    wanted_model(lines(values).as_bytes()).unwrap().filter(|w| w.ours.is_none()).map(|w| w.model)
 }
 
 pub(super) fn with(base: &[Value], more: &[Value]) -> Vec<Value> {
@@ -90,7 +91,7 @@ fn the_wanted_model_is_the_newest_main_reply() {
     // Lines that are no JSON or no UTF-8 are skipped.
     let mut bytes = lines(&[reply(Some(OPUS), 5)]).into_bytes();
     bytes.extend_from_slice(b"{\"type\":\"assistant\" torn\n\xff\xfe assistant\n");
-    assert_eq!(wanted_model(&bytes[..]).unwrap().as_deref(), Some(OPUS));
+    assert_eq!(wanted_model(&bytes[..]).unwrap().map(|w| w.model).as_deref(), Some(OPUS));
 }
 
 #[test]
@@ -234,8 +235,8 @@ fn a_log_replaced_after_the_check_gets_no_line() {
     fs::create_dir_all(&dir).unwrap();
     let path = dir.join("run.log");
     fs::write(&path, lines(&[reply(Some(OPUS), 5)])).unwrap();
-    let (mut file, model) = open_needing(&path, false).unwrap().unwrap();
-    assert_eq!(model, OPUS);
+    let (mut file, wanted) = open_needing(&path, false).unwrap().unwrap();
+    assert_eq!(wanted, Wanted { model: OPUS.into(), ours: None });
     let rebuilt = lines(&[reply(Some(OPUS), 5), reply(Some(SONNET), 5)]);
     fs::write(dir.join("next.log"), &rebuilt).unwrap();
     fs::rename(dir.join("next.log"), &path).unwrap();
@@ -271,7 +272,7 @@ impl Fixture {
         fx
     }
 
-    async fn account(&self, id: &str, dir: &Path) {
+    pub(super) async fn account(&self, id: &str, dir: &Path) {
         sqlx::query("INSERT INTO claude_accounts (id, label, config_dir, created_at) VALUES (?, ?, ?, 'c')")
             .bind(id)
             .bind(id)
@@ -288,7 +289,7 @@ impl Fixture {
     }
 
     /// A finished Claude run of session `id`, its transcript in `acct`'s store, its log `log`.
-    async fn run(&self, id: &str, acct: &Path, mirrored: i64, log: &str) {
+    pub(super) async fn run(&self, id: &str, acct: &Path, mirrored: i64, log: &str) {
         let transcript = self.store(acct).join(format!("{id}.jsonl"));
         fs::write(&transcript, "{}\n").unwrap();
         sqlx::query(
@@ -325,10 +326,10 @@ impl Fixture {
     }
 }
 
-type Asked = Arc<std::sync::Mutex<Vec<(ConfigDir, Vec<String>)>>>;
+pub(super) type Asked = Arc<std::sync::Mutex<Vec<(ConfigDir, Vec<String>)>>>;
 
 /// A probe answering `window` for every model, after `gate` when there is one.
-fn probe_answering(window: Result<u64, String>, gate: Option<Arc<Notify>>) -> (Probe, Asked) {
+pub(super) fn probe_answering(window: Result<u64, String>, gate: Option<Arc<Notify>>) -> (Probe, Asked) {
     let asked = Asked::default();
     let seen = asked.clone();
     let probe: Probe = Arc::new(move |ask: ProbeAsk| -> Pin<Box<dyn Future<Output = Answers> + Send>> {
@@ -344,7 +345,7 @@ fn probe_answering(window: Result<u64, String>, gate: Option<Arc<Notify>>) -> (P
     (probe, asked)
 }
 
-fn reader_with(probe: Probe) -> (Arc<Reader>, UnboundedReceiver<(String, String)>) {
+pub(super) fn reader_with(probe: Probe) -> (Arc<Reader>, UnboundedReceiver<(String, String)>) {
     let (tx, rx) = unbounded_channel();
     let announce: Announce = Arc::new(move |project: &str, run: &str| {
         let _ = tx.send((project.to_string(), run.to_string()));
@@ -352,13 +353,13 @@ fn reader_with(probe: Probe) -> (Arc<Reader>, UnboundedReceiver<(String, String)
     (Arc::new(Reader::new(probe, announce)), rx)
 }
 
-fn asked_count(asked: &Asked) -> usize {
+pub(super) fn asked_count(asked: &Asked) -> usize {
     asked.lock().unwrap().len()
 }
 
-const OLD_LOG: &str = "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"hi\"}}\n";
+pub(super) const OLD_LOG: &str = "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"hi\"}}\n";
 
-fn opus_log() -> String {
+pub(super) fn opus_log() -> String {
     format!("{OLD_LOG}{}\n", reply(Some(OPUS), 5))
 }
 

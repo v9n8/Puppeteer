@@ -94,6 +94,20 @@ test('Controller: the history line gives the same measured window', () => {
   assert.equal(after.run.contextTokens, 2000 + 10 + 1000)
 })
 
+test('a newer line for the same model replaces the window, both ways', () => {
+  // The line a refresh appends when the CLI now reports another window (the Rust test ties it).
+  const NEWER = LINE.replace('"maxTokens":400000', '"maxTokens":1000000')
+  assert.notEqual(NEWER, LINE)
+  const raw = ndjson(mirror())
+  const mirrored = mirror().map((e) => JSON.stringify(e))
+  for (const [first, last, limit] of [[LINE, NEWER, 1000000], [NEWER, LINE, 400000]]) {
+    const onDesktop = desktop(`${raw}\n${first}\n${last}\n`).limit
+    assert.deepEqual(onDesktop, { limit, source: 'session' })
+    assert.equal(claudeSourceLabel(onDesktop, t), '')
+    assert.deepEqual(controller([...mirrored, first, last]).limit, { limit, source: 'session' })
+  }
+})
+
 test('a line for another model than the newest reply stays an estimate', () => {
   const lines = [...mirror(SONNET).map((e) => JSON.stringify(e)), LINE]
   assert.equal(desktop(lines.join('\n')).limit.source, 'estimate')
