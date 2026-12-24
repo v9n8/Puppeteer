@@ -97,6 +97,13 @@ const optionAttrs = (list, index) => [
   `:id="listboxOptionId(${list}ListId, i)"`, 'role="option"', 'tabindex="-1"', `:aria-selected="i === ${index}"`,
 ]
 const listAriaBindings = [':aria-controls="listAria.controls"', ':aria-activedescendant="listAria.activeDescendant"']
+// A right, middle or Ctrl press (a secondary click on macOS, button 0 + ctrlKey) inserts nothing: every
+// press handler takes a plain primary press only (`.prevent` first, so any press still keeps focus in the
+// textarea; a touch tap is button 0 without modifiers). Bare focus-keepers stay.
+function assertPrimaryPressOnly(c, what, handlers) {
+  assert.doesNotMatch(c, /@mousedown\.prevent(\.left)?="/, `${what}: a press handler without .left.exact`)
+  for (const h of handlers) assert.ok(c.includes(`@mousedown.prevent.left.exact="${h}"`), `${what}: ${h} on a primary press`)
+}
 
 function assertPointerWiring(c, teardown, mentionWrapper) {
   assert.match(c, /const pointer = pointerTracker\(\)/)
@@ -127,11 +134,11 @@ test('wiring: the side chat composer\'s lists are named listboxes the textarea p
   const slashRow = openTag(c, c.lastIndexOf('<li', c.indexOf('v-for="(row, i) in slashRows"')))
   for (const attr of [
     ':id="listboxOptionId(slashListId, i)"', 'role="option"', 'tabindex="-1"', ':aria-selected="i === slashIndex"',
-    '@mousemove="hoverSlash($event, i)"', '@mousedown.prevent="selectSlash(row.name)"',
+    '@mousemove="hoverSlash($event, i)"', '@mousedown.prevent.left.exact="selectSlash(row.name)"',
   ]) assert.ok(slashRow.includes(attr), `slash row has ${attr}`)
 
   assert.match(c, /<ul v-else :id="mentionListId" role="listbox" :aria-label="t\('run\.mentionListLabel'\)"/)
-  const mentionRow = openTag(c, c.lastIndexOf('<li', c.indexOf('@mousedown.prevent="selectMention(item)"')))
+  const mentionRow = openTag(c, c.lastIndexOf('<li', c.indexOf('@mousedown.prevent.left.exact="selectMention(item)"')))
   for (const attr of [
     ':id="listboxOptionId(mentionListId, i)"', 'role="option"', 'tabindex="-1"', ':aria-selected="i === mentionIndex"',
     ':data-mention-row="i"', '@mousemove="hoverMention($event, i)"',
@@ -146,6 +153,7 @@ test('wiring: the side chat composer\'s lists are named listboxes the textarea p
   assert.ok(textarea.includes(':aria-controls="listAria.controls"'), 'textarea aria-controls')
   assert.ok(textarea.includes(':aria-activedescendant="listAria.activeDescendant"'), 'textarea aria-activedescendant')
   assert.doesNotMatch(c, /@mouseenter/)
+  assertPrimaryPressOnly(c, 'side chat', ['selectSlash(row.name)', 'openPrInbox', 'selectMention(item)'])
 })
 
 test('wiring: only a real pointer move takes the highlight; the mention list keeps its keyboard row in view', () => {
@@ -166,11 +174,11 @@ test('wiring: the main composer\'s lists are named listboxes its textarea points
   const slashRow = openTag(c, c.lastIndexOf('<li', c.indexOf('v-for="(row, i) in paletteRows"')))
   hasAll(slashRow, [
     ...optionAttrs('slash', 'slashIndex'), ':data-slash-row="i"',
-    '@mousemove="hoverSlash($event, i)"', '@mousedown.prevent="selectSlash(row.name)"',
+    '@mousemove="hoverSlash($event, i)"', '@mousedown.prevent.left.exact="selectSlash(row.name)"',
   ], 'slash row')
 
   assert.match(c, /<ul v-else :id="mentionListId" role="listbox" :aria-label="t\('run\.mentionListLabel'\)"/)
-  const mentionRow = openTag(c, c.lastIndexOf('<li', c.indexOf('@mousedown.prevent="selectMention(item)"')))
+  const mentionRow = openTag(c, c.lastIndexOf('<li', c.indexOf('@mousedown.prevent.left.exact="selectMention(item)"')))
   hasAll(mentionRow, [
     ...optionAttrs('mention', 'mentionIndex'), ':data-mention-row="i"', '@mousemove="hoverMention($event, i)"',
   ], 'mention row')
@@ -186,6 +194,7 @@ test('wiring: the main composer\'s lists are named listboxes its textarea points
   const queued = openTag(c, c.lastIndexOf('<textarea', c.indexOf('v-model="queuedEditText"')))
   assert.ok(!queued.includes('aria-controls') && !queued.includes('aria-activedescendant'), queued)
   assert.doesNotMatch(c, /@mouseenter/)
+  assertPrimaryPressOnly(c, 'main composer', ['selectSlash(row.name)', 'openPrInbox', 'selectMention(item)'])
 })
 
 test('wiring: the main composer: only a real pointer move takes the highlight; the mention list keeps its keyboard row in view', () => {
@@ -204,20 +213,21 @@ test('wiring: the Controller composer\'s lists are named listboxes its textarea 
   const slashRow = openTag(c, c.lastIndexOf('<li', c.indexOf('v-for="(cmd, i) in slashItems"')))
   hasAll(slashRow, [
     ...optionAttrs('slash', 'slashIndex'), ':data-slash-row="i"',
-    '@mousemove="hoverSlash($event, i)"', '@mousedown.prevent="selectSlash(cmd)"',
+    '@mousemove="hoverSlash($event, i)"', '@mousedown.prevent.left.exact="selectSlash(cmd)"',
   ], 'slash row')
 
   assert.match(c, /<ul :id="mentionListId" role="listbox" :aria-label="t\('run\.mentionListLabel'\)"/)
   const mentionRow = openTag(c, c.lastIndexOf('<li', c.indexOf('v-for="(item, i) in mentionItems"')))
   hasAll(mentionRow, [
     ...optionAttrs('mention', 'mentionIndex'), ':data-mention-row="i"',
-    '@mousemove="hoverMention($event, i)"', '@mousedown.prevent="selectMention(item)"',
+    '@mousemove="hoverMention($event, i)"', '@mousedown.prevent.left.exact="selectMention(item)"',
   ], 'mention row')
   assert.doesNotMatch(c, /role="presentation"/)
 
   assert.equal([...c.matchAll(/<textarea/g)].length, 1)
   hasAll(openTag(c, c.indexOf('<textarea')), listAriaBindings, 'textarea')
   assert.doesNotMatch(c, /@mouseenter/)
+  assertPrimaryPressOnly(c, 'Controller composer', ['selectSlash(cmd)', 'selectMention(item)'])
 })
 
 test('wiring: the Controller composer: only a real pointer move takes the highlight; the mention list keeps its keyboard row in view', () => {

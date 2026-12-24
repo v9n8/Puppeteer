@@ -785,7 +785,7 @@ function onKeydown(e: KeyboardEvent): void {
             :data-slash-row="i"
             class="flex items-center gap-2 px-3 py-1.5 cursor-pointer font-mono"
             :class="i === slashIndex ? 'bg-primary/15 text-foreground' : 'text-foreground/80 hover:bg-muted'"
-            @mousedown.prevent="selectSlash(cmd)"
+            @mousedown.prevent.left.exact="selectSlash(cmd)"
             @mousemove="hoverSlash($event, i)"
           >
             <span class="text-primary">/</span>
@@ -811,7 +811,7 @@ function onKeydown(e: KeyboardEvent): void {
             :data-mention-row="i"
             class="flex items-center gap-2 px-3 py-1.5 cursor-pointer font-mono"
             :class="i === mentionIndex ? 'bg-primary/15 text-foreground' : 'text-foreground/80 hover:bg-muted'"
-            @mousedown.prevent="selectMention(item)"
+            @mousedown.prevent.left.exact="selectMention(item)"
             @mousemove="hoverMention($event, i)"
           >
             <FileText class="h-3.5 w-3.5 shrink-0 opacity-60" />

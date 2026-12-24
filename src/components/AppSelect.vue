@@ -304,7 +304,7 @@ watch(isOpen, (val) => {
             ]"
             @mouseenter="highlightedIndex = i"
             @mouseleave="highlightedIndex = -1"
-            @mousedown.prevent="select(option.value)"
+            @mousedown.prevent.left.exact="select(option.value)"
           >
             <Check
               class="shrink-0 text-primary mt-0.5 icon-tick"

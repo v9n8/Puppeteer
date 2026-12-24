@@ -1,6 +1,7 @@
 {
   "placeholder": "Type a command, screen, session or project…",
   "noResults": "Nothing matches",
+  "listLabel": "Command palette results",
   "box": "Search or run a command…",
   "searchAll": "Search “{q}” in all sessions",
   "hint": "↑ ↓ to move · Enter to run · Esc to close",

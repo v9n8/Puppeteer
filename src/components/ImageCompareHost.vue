@@ -112,6 +112,7 @@ const bannerVisible = computed(
           v-model="query"
           type="text"
           :placeholder="t('files.compare.searchPlaceholder')"
+          :aria-label="t('files.compare.searchPlaceholder')"
           class="flex-1 bg-transparent text-sm text-foreground placeholder:text-foreground/40 outline-none"
         />
       </div>

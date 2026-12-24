@@ -1,6 +1,7 @@
 {
   "placeholder": "Gõ lệnh, màn hình, Session hoặc Project…",
   "noResults": "Không có kết quả",
+  "listLabel": "Kết quả trong bảng lệnh",
   "box": "Tìm hoặc gõ lệnh…",
   "searchAll": "Tìm “{q}” trong mọi Session",
   "hint": "↑ ↓ để chọn · Enter để chạy · Esc để đóng",

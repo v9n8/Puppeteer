@@ -272,7 +272,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
             :data-slash-row="i"
             class="flex items-center gap-2 px-3 py-1.5 cursor-pointer font-mono"
             :class="i === slashIndex ? 'bg-primary/15 text-foreground' : 'text-foreground/80 hover:bg-muted'"
-            @mousedown.prevent="selectSlash(row.name)"
+            @mousedown.prevent.left.exact="selectSlash(row.name)"
             @mousemove="hoverSlash($event, i)"
           >
             <span class="text-primary">/</span>
@@ -307,7 +307,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
             v-if="mentionPopup === 'empty'"
             type="button"
             class="ml-auto shrink-0 text-primary hover:underline cursor-pointer"
-            @mousedown.prevent="openPrInbox"
+            @mousedown.prevent.left.exact="openPrInbox"
           >
             {{ t('run.prMention.openInbox') }}
           </button>
@@ -343,7 +343,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
             :data-mention-row="i"
             class="flex items-center gap-2 px-3 py-1.5 cursor-pointer font-mono"
             :class="i === mentionIndex ? 'bg-primary/15 text-foreground' : 'text-foreground/80 hover:bg-muted'"
-            @mousedown.prevent="selectMention(item)"
+            @mousedown.prevent.left.exact="selectMention(item)"
             @mousemove="hoverMention($event, i)"
           >
             <template v-if="item.kind === 'file'">
