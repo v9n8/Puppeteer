@@ -589,9 +589,12 @@ fn codex_event(v: &Value) -> Option<&str> {
 }
 
 /// How many turns of the Codex `rollout` a fork keeps. A turn is counted at
-/// each `task_started`, as `rollout_items::is_turn_start` does and as local
-/// rollouts show; that the app-server builds the thread's turns the same way is
-/// assumed, not verified, hence the fallbacks. The fork keeps up to the turn of
+/// each `task_started`, as `rollout_items::is_turn_start` does. Checked against
+/// Codex CLI 0.179.0: its rollout writes a turn start as `task_started` and a
+/// rollback as `thread_rolled_back`, and its app-server builds the thread's
+/// turns from those events (`thread_history.rs`), keeping a steer in its turn.
+/// How it handles a rollback or a user message outside a turn was not traced
+/// line by line, hence the fallbacks. The fork keeps up to the turn of
 /// the user message stamped `prompt` (the copy's last prompt, whose `at` the
 /// sync took from that line) or, when later, of the `task_complete` stamped
 /// `end` (the copy's last end mark: a turn without a prompt, as a compact,
