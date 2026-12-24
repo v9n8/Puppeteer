@@ -51,6 +51,7 @@ function onKey(e: KeyboardEvent) {
 </script>
 
 <template>
+  <!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions -- a focusable separator is a widget (ARIA 1.2 window splitter); aria-query lists separator as structure only -->
   <div
     role="separator"
     aria-orientation="vertical"

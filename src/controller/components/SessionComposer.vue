@@ -870,7 +870,7 @@ function onKeydown(e: KeyboardEvent): void {
       <p :class="slashHint && !settingsOpen ? 'mb-2 text-2xs text-info' : 'sr-only'" role="status" data-slash-hint>{{ slashHint }}</p>
       <p :class="selectionHint ? 'mb-2 text-2xs text-warning' : 'sr-only'" role="status" data-selection-hint>{{ selectionHint }}</p>
 
-      <input ref="fileInputEl" type="file" multiple class="hidden" @change="onPickFiles" />
+      <input ref="fileInputEl" type="file" multiple class="hidden" aria-hidden="true" tabindex="-1" @change="onPickFiles" />
 
       <!-- Prompt card -->
       <div class="relative rounded-lg border border-border bg-background focus-within:ring-1 focus-within:ring-ring transition-colors">
@@ -879,6 +879,7 @@ function onKeydown(e: KeyboardEvent): void {
           v-model="text"
           rows="2"
           :placeholder="placeholder"
+          :aria-label="placeholder"
           :aria-controls="listAria.controls"
           :aria-activedescendant="listAria.activeDescendant"
           class="w-full resize-none px-3 pt-2.5 pb-1 bg-transparent text-xs focus:outline-none font-mono min-h-[2.75rem] leading-relaxed"
@@ -912,8 +913,9 @@ function onKeydown(e: KeyboardEvent): void {
 
             <!-- One dropdown for every run setting, mirroring the desktop
                  run-settings menu. Three separate selects fought for width on a
-                 phone and pushed the send button around. -->
-            <div ref="settingsRoot" class="relative shrink-0" @keydown.esc.stop="settingsOpen = false">
+                 phone and pushed the send button around. The wrapper is no
+                 control (role none): it only catches Esc from the trigger and the dialog. -->
+            <div ref="settingsRoot" role="none" class="relative shrink-0" @keydown.esc.stop="settingsOpen = false">
               <button
                 class="inline-flex items-center gap-1 h-8 px-2 rounded-md text-foreground/70 hover:text-foreground hover:bg-accent transition-colors cursor-pointer"
                 :title="t('controller.composer.runSettings')"

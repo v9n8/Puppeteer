@@ -201,6 +201,7 @@
     "cannotRewind": "Không sửa và gửi lại được: hội thoại không quay về tin nhắn này được. {reason} Chưa gửi gì."
   },
   "resizeComposer": "Kéo để đổi chiều cao ô soạn thảo · bấm đúp để về theo nội dung",
+  "resizeComposerLabel": "Chiều cao ô soạn thảo",
   "globalClaudeAccount": "Global ~/.claude",
   "globalCodexAccount": "Global ~/.codex",
   "missingClaudeAccount": "Tài khoản Claude đã bị xóa",

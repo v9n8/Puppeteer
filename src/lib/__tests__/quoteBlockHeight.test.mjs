@@ -2,7 +2,7 @@
 // Run: node --test src/lib/__tests__/quoteBlockHeight.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { defaultQuoteListHeight, quoteRowsHeight, clampQuoteListHeight, stepQuoteListHeight } from '../quoteBlockHeight.ts'
+import { defaultQuoteListHeight, quoteRowsHeight, clampQuoteListHeight, maxListHeight, stepQuoteListHeight } from '../quoteBlockHeight.ts'
 
 // The composer list as drawn: rows 34px, a row with a note 55px, 4px apart, 6px padding below.
 const box = (rows) => ({ rows, gap: 4, padTop: 0, padBottom: 6 })
@@ -56,4 +56,14 @@ test('step: up adds a row, down removes one, both stay in range', () => {
   assert.equal(stepQuoteListHeight(120, 'down', 32, 500), 88)
   assert.equal(stepQuoteListHeight(240, 'up', 32, 500), 250)
   assert.equal(stepQuoteListHeight(40, 'down', 32, 500), 32)
+})
+
+test('maxListHeight is the bound the clamp and the keys use: half the conversation, at least a row', () => {
+  assert.equal(maxListHeight(38, 600), 300)
+  assert.equal(maxListHeight(38, 40), 38)
+  assert.equal(stepQuoteListHeight(290, 'up', 38, 600), maxListHeight(38, 600))
+  // An odd conversation height: the clamp rounds, so the separator's max is rounded too.
+  assert.equal(maxListHeight(38, 601), 300.5)
+  assert.equal(clampQuoteListHeight(9999, 38, 601), Math.round(maxListHeight(38, 601)))
+  assert.equal(stepQuoteListHeight(290, 'up', 38, 601), Math.round(maxListHeight(38, 601)))
 })

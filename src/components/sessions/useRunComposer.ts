@@ -35,7 +35,7 @@ import type { ChatDraft } from '@/stores/chatDrafts'
 import { FILE_MENTION_EVENT } from '@/lib/fileEvents'
 import type { ImageAttachment } from '@/lib/streamEvents'
 import { sameSelection, launchSelection } from '@/lib/sessionSelection'
-import { autoGrowHeight, clampDragHeight } from '@/lib/autoGrow'
+import { COMPOSER_MIN_PX, autoGrowHeight, clampDragHeight, composerMaxHeight } from '@/lib/autoGrow'
 import type { RunSessionCore } from './useRunSessionCore'
 import type { RunConductor } from './useRunConductor'
 import type { RunLog } from './useRunLog'
@@ -649,14 +649,17 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
 
   // Dragging the composer's top edge sets its height (up, taller); a double
   // click forgets it.
-  const COMPOSER_MIN_PX = 44
+  function commitComposerHeight(px: number) {
+    uiLayout.setComposerHeight(px)
+    autoResizeComposer()
+  }
   function startComposerDrag(e: PointerEvent) {
     const el = composerEl.value
     if (!el || e.button !== 0) return
     e.preventDefault()
     const startY = e.clientY
     const startH = el.offsetHeight
-    const max = () => Math.round(window.innerHeight * 0.7)
+    const max = () => composerMaxHeight(window.innerHeight)
     const onMove = (ev: PointerEvent) => {
       el.style.height = `${clampDragHeight(startH + startY - ev.clientY, COMPOSER_MIN_PX, max())}px`
       el.style.overflowY = 'auto'
@@ -664,8 +667,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     const onUp = (ev: PointerEvent) => {
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
-      uiLayout.setComposerHeight(clampDragHeight(startH + startY - ev.clientY, COMPOSER_MIN_PX, max()))
-      autoResizeComposer()
+      commitComposerHeight(clampDragHeight(startH + startY - ev.clientY, COMPOSER_MIN_PX, max()))
     }
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
@@ -1040,7 +1042,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     handleAccountChange, switchRunAccount, pendingImages, pendingFiles, isDraggingFile, addDroppedPaths, removePendingFile, onPickFiles, onComposerPaste,
     removePendingImage, chatEligible, chatPlaceholder, chatSendLabel, composerVisible,
     primaryDisabled, handlePrimaryAction, sendSlashCommand, autoResizeComposer,
-    startComposerDrag, resetComposerHeight, composerEl, mentionOpen, mentionIndex,
+    startComposerDrag, resetComposerHeight, commitComposerHeight, composerEl, mentionOpen, mentionIndex,
     onComposerInput, ensureProjectFiles, fileMatcher, mentionChipResolve, fileExists, pathChecker, fileListVersion, openFile, mentionItems,
     selectMention, mentionRefs, insertCaptureRef, composerChecklist,
     applyChecklist, linkPicked, onComposerKeydown, sendAndNext, handleSendFollowUp, setupMentionBridge,

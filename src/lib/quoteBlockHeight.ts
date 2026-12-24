@@ -5,7 +5,7 @@ const DEFAULT_ROWS = 3
 const PEEK_PX = 24
 
 /** The list never takes more than half the conversation area, so the composer stays on screen. */
-function maxListHeight(rowPx: number, conversationPx: number): number {
+export function maxListHeight(rowPx: number, conversationPx: number): number {
   return Math.max(rowPx, conversationPx / 2)
 }
 

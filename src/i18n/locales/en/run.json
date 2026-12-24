@@ -201,6 +201,7 @@
     "cannotRewind": "Cannot edit and resend: the conversation cannot go back to this message. {reason} Nothing was sent."
   },
   "resizeComposer": "Drag to resize the composer · double-click to fit its text again",
+  "resizeComposerLabel": "Composer height",
   "globalClaudeAccount": "Global ~/.claude",
   "globalCodexAccount": "Global ~/.codex",
   "missingClaudeAccount": "Deleted Claude account",

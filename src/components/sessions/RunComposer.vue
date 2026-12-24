@@ -4,6 +4,7 @@
 // sat above the input is now RunStatusBar. State lives in useRunSession.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useElementSize, useWindowSize } from '@vueuse/core'
 import {
   Play, Square, FileText, Send, FolderClosed, X,
   Paperclip, Clock, Pencil, MessageSquareText, BookOpen, Server, Globe, Puzzle, GitPullRequest, AlertTriangle,
@@ -13,6 +14,7 @@ import CapturePicker from '@/components/CapturePicker.vue'
 import TodoChecklistPicker from '@/components/TodoChecklistPicker.vue'
 import RunAttentionBanner from '@/components/RunAttentionBanner.vue'
 import { Button, InfoTip } from '@/components/ui'
+import { COMPOSER_KEY_STEP_PX, COMPOSER_MIN_PX, composerMaxHeight, stepDragHeight } from '@/lib/autoGrow'
 import { COMPACT_CHIPS_BELOW, hideOptionalChips } from '@/lib/composerChipLayout'
 import { composerListAria, listboxOptionId, pointerTracker, type PointerPoint } from '@/lib/composerListbox'
 import { draftQuoteLink, type DraftQuoteLink } from '@/lib/quote'
@@ -42,6 +44,7 @@ const {
   removePendingFile, onPickFiles, onComposerPaste, removePendingImage, chatEligible,
   chatPlaceholder, chatSendLabel, primaryDisabled, handlePrimaryAction,
   startComposerDrag, resetComposerHeight, composerEl, mentionOpen, mentionIndex, slashOpen,
+  commitComposerHeight,
   slashIndex, slashItems, slashRows, selectSlash, onComposerInput, mentionItems, selectMention, mentionChipResolve, ensureProjectFiles,
   insertCaptureRef, composerChecklist, applyChecklist, linkPicked,
   onComposerKeydown, sendAndNext, handleSendFollowUp, handleCancel, stopping, turnBusy, queuedMessages, composerSteerHeld, queueNotice, handleQueue,
@@ -213,6 +216,30 @@ const quoteLinks = computed(() => {
 function followQuote(link: DraftQuoteLink) {
   if (link.to === 'file') openFile(link.path, link.line)
   else if (link.to === 'message') void jumpToQuote(link.quote)
+}
+
+// The resize grip from the keyboard: the arrows step the floor a drag sets,
+// Home forgets it as a double click does. Its value and cap are live state, so
+// they stay right after a drag, auto-grow or a window resize. The value reads 0
+// until the first measurement, hence the minimum; a floor kept from a taller
+// window can pass the cap, so the announced max includes the value.
+const { height: composerPx } = useElementSize(composerEl, undefined, { box: 'border-box' })
+const { height: windowPx } = useWindowSize()
+const gripMax = computed(() => Math.max(COMPOSER_MIN_PX, composerMaxHeight(windowPx.value)))
+const gripNow = computed(() => Math.max(COMPOSER_MIN_PX, Math.round(composerPx.value)))
+function onGripKey(e: KeyboardEvent) {
+  if (e.altKey || e.ctrlKey || e.metaKey) return
+  if (e.key === 'Home') {
+    e.preventDefault()
+    resetComposerHeight()
+    return
+  }
+  const el = composerEl.value
+  if (!el) return
+  const next = stepDragHeight(el.offsetHeight, e.key, COMPOSER_KEY_STEP_PX, COMPOSER_MIN_PX, gripMax.value)
+  if (next == null) return
+  e.preventDefault()
+  commitComposerHeight(next)
 }
 
 // The queued-message editor takes focus as it opens.
@@ -531,12 +558,21 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
         :data-session-drop="sendingFollowUp ? undefined : ''"
       >
         <!-- Top-edge handle (UX-65): drag up to make the composer taller, double-click
-             to let it follow its text again. -->
+             to let it follow its text again; from the keyboard, Arrow Up / Down and Home. -->
+        <!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions -- a focusable separator is a widget (ARIA 1.2 window splitter); aria-query lists separator as structure only -->
         <div
-          class="group/grip absolute inset-x-0 -top-1 z-10 flex h-2 cursor-ns-resize justify-center"
+          role="separator"
+          aria-orientation="horizontal"
+          tabindex="0"
+          class="group/grip absolute inset-x-0 -top-1 z-10 flex h-2 cursor-ns-resize touch-none justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           :title="t('run.resizeComposer')"
+          :aria-label="t('run.resizeComposerLabel')"
+          :aria-valuenow="gripNow"
+          :aria-valuemin="COMPOSER_MIN_PX"
+          :aria-valuemax="Math.max(gripMax, gripNow)"
           @pointerdown="startComposerDrag"
           @dblclick="resetComposerHeight"
+          @keydown="onGripKey"
         >
           <span class="mt-0.5 h-1 w-9 rounded-xs bg-border transition-colors group-hover/grip:bg-muted-foreground" />
         </div>
@@ -564,6 +600,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
             v-model="followUpInput"
             rows="1"
             :placeholder="chatPlaceholder"
+            :aria-label="chatPlaceholder"
             :aria-controls="listAria.controls"
             :aria-activedescendant="listAria.activeDescendant"
             :class="[COMPOSER_TEXT, 'relative z-[1] w-full resize-none bg-transparent focus:outline-none min-h-[52px]']"

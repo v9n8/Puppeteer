@@ -13,7 +13,7 @@ import { ChevronDown, ChevronRight, CornerDownRight, History, Pencil, Quote, Unl
 import { useConfirm } from '@/composables/useConfirm'
 import { isImeKey } from '@/lib/imeKey'
 import { isBlankNote, quoteSourceLabel, type DraftQuote, type DraftQuoteLink } from '@/lib/quote'
-import { clampQuoteListHeight, defaultQuoteListHeight, stepQuoteListHeight, type QuoteListBox } from '@/lib/quoteBlockHeight'
+import { clampQuoteListHeight, defaultQuoteListHeight, maxListHeight, stepQuoteListHeight, type QuoteListBox } from '@/lib/quoteBlockHeight'
 import QuoteExcerpt from '../QuoteExcerpt.vue'
 
 const props = defineProps<{
@@ -51,6 +51,9 @@ const defaultHeight = computed(() => defaultQuoteListHeight(rowsBox.value, ROW_P
 const listHeight = computed(() =>
   userHeight.value == null ? defaultHeight.value : clampQuoteListHeight(userHeight.value, ROW_PX, conversationPx.value),
 )
+// The separator's range: the bounds its drag and keys clamp to, rounded as the
+// clamped height is.
+const listMax = computed(() => Math.round(maxListHeight(ROW_PX, conversationPx.value)))
 
 function fileLabel(q: DraftQuote): string {
   return q.kind === 'file' ? quoteSourceLabel(q) : ''
@@ -245,12 +248,15 @@ const btn = 'flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center ro
 
 <template>
   <section ref="rootEl" class="relative mb-1.5 rounded-[10px] border border-border bg-muted text-xs">
+    <!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions -- a focusable separator is a widget (ARIA 1.2 window splitter); aria-query lists separator as structure only -->
     <div
       v-if="multiple && !collapsed"
       role="separator"
       aria-orientation="horizontal"
       tabindex="0"
       :aria-valuenow="listHeight"
+      :aria-valuemin="ROW_PX"
+      :aria-valuemax="listMax"
       :title="t('run.quotes.resize')"
       :aria-label="t('run.quotes.resize')"
       class="group absolute inset-x-0 -top-1 z-10 flex h-2 cursor-ns-resize touch-none justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
