@@ -64,3 +64,19 @@ export function rewindMethods(caps, historyMode) {
     : ['thread/rollback', 'thread/revert']
   return order.filter((method) => caps[method] !== false)
 }
+
+const FORK_UNLISTED = "⚠ Codex did not list the forked thread's turns, so this fork keeps the whole thread, including the turns after the chosen one"
+
+// How many of the resumed (or forked) thread's last turns to drop, from the
+// turns thread/resume or thread/fork listed, and a warning to show, if any.
+// A Rewind never drops more than the thread holds and, with no list, sends the
+// count asked: it is re-sent on every resume, so an over-count must not fail
+// every resume. A fork at a turn (forkKeep > 0) with no listed turns cannot be
+// cut; it goes on whole with a warning rather than failing: on a codex that
+// never lists them, failing would block every fork, even at the latest turn.
+export function turnsToDrop(turns, forkKeep, rollback) {
+  const held = Array.isArray(turns) ? turns.length : null
+  if (forkKeep === null) return { numTurns: held === null ? rollback : Math.min(rollback, held), warn: null }
+  if (!held) return { numTurns: 0, warn: forkKeep > 0 ? FORK_UNLISTED : null }
+  return { numTurns: Math.max(0, held - forkKeep), warn: null }
+}

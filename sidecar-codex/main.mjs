@@ -49,7 +49,7 @@ import { mkdirSync, readFileSync, realpathSync, writeFileSync, writeSync } from 
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { createBgTerminals } from './bg-terminals.mjs'
-import { codexCaps, rewindMethods, unknownMethod } from './codex-caps.mjs'
+import { codexCaps, rewindMethods, turnsToDrop, unknownMethod } from './codex-caps.mjs'
 import { codexLaunch } from './codex-launch.mjs'
 import { createContextUsage } from './context-usage.mjs'
 import { addTokens, mapCodexUsage, subTokens, tokenBreakdown } from './token-usage.mjs'
@@ -1364,12 +1364,11 @@ async function bringUp() {
     // Rewind: drop the turns after the rewind point before any new turn. Done
     // before system.init, which tells the broker the cut is applied; a failure
     // stops here, so no turn runs on the un-rewound thread.
-    // Never more than the thread holds: an over-count must not fail every resume.
-    const held = result?.thread?.turns?.length
-    const numTurns = FORK_KEEP_TURNS !== null
-      ? (Number.isInteger(held) ? Math.max(0, held - FORK_KEEP_TURNS) : 0)
-      : Number.isInteger(held) ? Math.min(ROLLBACK_TURNS, held) : ROLLBACK_TURNS
-    if (numTurns > 0) await dropLastTurns(result.thread, numTurns)
+    // A Rewind never drops more than the thread holds; a fork with no listed
+    // turns goes on whole, with a warning (turnsToDrop).
+    const drop = turnsToDrop(result?.thread?.turns, FORK_KEEP_TURNS, ROLLBACK_TURNS)
+    if (drop.warn) note(drop.warn, 'warn')
+    if (drop.numTurns > 0) await dropLastTurns(result.thread, drop.numTurns)
   } else {
     const startParams = { cwd: CWD, approvalPolicy, sandbox, ...rootsConfig(roots) }
     if (MODEL) startParams.model = MODEL

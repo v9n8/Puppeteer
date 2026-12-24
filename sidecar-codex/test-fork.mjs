@@ -6,7 +6,8 @@
 // like codex-cli 0.133 (thread/rollback) and one like openai/codex@d15bf1d
 // (thread/revert only, PUPPETEER_FIXTURE_CODEX=head). A refused thread/fork (the
 // source still runs a turn, TU-09 side chat) stops before system.init, so the
-// pending fork record stays and the next resume tries again.
+// pending fork record stays and the next resume tries again. A fork at a turn
+// whose copy lists no turns cannot be cut: it goes on whole, with a warning.
 import { spawn } from 'node:child_process'
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
@@ -36,6 +37,7 @@ function runSidecar(name, env) {
     let init = null
     const titles = []
     const errors = []
+    const warns = []
     let buf = ''
     child.stdout.on('data', (d) => {
       buf += d
@@ -47,6 +49,7 @@ function runSidecar(name, env) {
           if (m.type === 'system' && m.subtype === 'init' && !init) init = m
           if (m.type === '_puppeteer_thread_title') titles.push([init?.session_id, m.threadId, m.title])
           if (m.type === '_puppeteer_error') errors.push(String(m.error))
+          if (m.type === '_puppeteer_log' && m.level === 'warn') warns.push(String(m.text))
         } catch {}
       }
     })
@@ -56,7 +59,7 @@ function runSidecar(name, env) {
       const rpc = existsSync(rpcOut)
         ? readFileSync(rpcOut, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l))
         : []
-      resolve({ methods: rpc.map((r) => r.method).filter((m) => m !== 'config/read'), rpc, init, titles, errors })
+      resolve({ methods: rpc.map((r) => r.method).filter((m) => m !== 'config/read'), rpc, init, titles, errors, warns })
     }, 1500)
   })
 }
@@ -98,12 +101,28 @@ const busy = await runSidecar('busy', { PUPPETEER_RESUME_SESSION: 'thr-src', PUP
 const busyOk = busy.methods.join(',') === 'thread/fork' && busy.init === null &&
   busy.errors.some((e) => e.includes('thread/fork failed: thread has an active turn'))
 
+// A fork at a turn whose copy lists no turns (none, or an empty list): no cut,
+// the run goes on in the whole copy and says so once.
+// Exactly that many warn lines, and each one is this warning.
+const onlyUnlistedWarns = (r, warns) => r.warns.length === warns &&
+  r.warns.every((w) => w.includes("did not list the forked thread's turns"))
+const wholeFork = (r, warns) => r.methods.join(',') === 'thread/fork,turn/start' &&
+  r.init?.session_id === 'fork-of-thr-src' && onlyUnlistedWarns(r, warns)
+const fork = { PUPPETEER_RESUME_SESSION: 'thr-src', PUPPETEER_FORK_SESSION: '1' }
+const unlistedOk = wholeFork(await runSidecar('unlisted', { ...fork, PUPPETEER_FORK_KEEP_TURNS: '2' }), 1)
+const emptyOk = wholeFork(await runSidecar('empty', { ...fork, PUPPETEER_FORK_KEEP_TURNS: '2', PUPPETEER_FIXTURE_TURNS: '0' }), 1)
+// Keeping 0 turns, or more than the copy lists, needs no cut: no warning.
+const keep0Ok = wholeFork(await runSidecar('keep0-empty', { ...fork, PUPPETEER_FORK_KEEP_TURNS: '0', PUPPETEER_FIXTURE_TURNS: '0' }), 0) &&
+  wholeFork(await runSidecar('keep0-unlisted', { ...fork, PUPPETEER_FORK_KEEP_TURNS: '0' }), 0)
+const overOk = wholeFork(await runSidecar('over', { ...fork, PUPPETEER_FORK_KEEP_TURNS: '7', PUPPETEER_FIXTURE_TURNS: '5' }), 0) &&
+  a.warns.length === 0
+
 assert.deepEqual(a.titles, [['fork-of-thr-src', 'fork-of-thr-src', 'Fork title']])
 assert.deepEqual(b.titles, [])
 assert.deepEqual(c.titles, [])
 assert.deepEqual(d.titles, [['fixture-thread', 'fixture-thread', 'Updated title'], ['fixture-thread', 'fixture-thread', 'Updated title']])
 assert.deepEqual(e.titles, [['thr-src', 'thr-src', 'Resumed title'], ['thr-src', 'thr-src', 'Live title']])
 
-const pass = !!(keepOk && wholeOk && refusedOk && freshOk && plainOk && headOk && headWholeOk && busyOk)
-console.log(JSON.stringify({ keepOk, wholeOk, refusedOk, freshOk, plainOk, headOk, headWholeOk, busyOk, methods: [a.methods, b.methods, c.methods, d.methods, e.methods, h.methods, busy.methods], pass }))
+const pass = !!(keepOk && wholeOk && refusedOk && freshOk && plainOk && headOk && headWholeOk && busyOk && unlistedOk && emptyOk && keep0Ok && overOk)
+console.log(JSON.stringify({ keepOk, wholeOk, refusedOk, freshOk, plainOk, headOk, headWholeOk, busyOk, unlistedOk, emptyOk, keep0Ok, overOk, methods: [a.methods, b.methods, c.methods, d.methods, e.methods, h.methods, busy.methods], pass }))
 process.exit(pass ? 0 : 1)
