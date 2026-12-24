@@ -1,10 +1,10 @@
-// The whole-session prompt list behind the prompt navigator and minimap
+// The whole-session prompt list behind the prompt navigator
 // (components/sessions/useRunLog.ts `loadSessionTurns`), kept apart from the
 // composable so `node --test` can run it. Pure: no Vue / store imports.
 import { applyStreamEvent, createStreamState, type StreamEntry } from './streamEvents'
 
-/** One prompt of the session: its label, the byte offset of its log record, and its send time when known. */
-export type SessionTurn = { label: string; offset: number; at?: number }
+/** One prompt of the session: its label and the byte offset of its log record. */
+export type SessionTurn = { label: string; offset: number }
 
 /**
  * Prompts of a session from its pruned user records (`offset` + raw `json`),
@@ -29,7 +29,7 @@ export function scanSessionTurns(
     const last = state.entries[state.entries.length - 1]
     if (last && last.kind === 'user' && last !== lastUser) {
       lastUser = last
-      turns.push({ label: label(last.text), offset: r.offset, ...(last.at === undefined ? {} : { at: last.at }) })
+      turns.push({ label: label(last.text), offset: r.offset })
     }
   }
   return turns

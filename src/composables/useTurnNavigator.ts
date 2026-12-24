@@ -25,8 +25,6 @@ export interface PromptTurn {
   entryIndex: number
   /** One-line preview for the jump list; empty when the message was images only. */
   label: string
-  /** Epoch ms the prompt was sent (UX-175), when known. */
-  at?: number
 }
 
 /** Gap kept above a turn after jumping, so the bubble isn't flush to the edge. */
@@ -49,7 +47,7 @@ export function useTurnNavigator(
   const turns = computed<PromptTurn[]>(() => {
     const out: PromptTurn[] = []
     entries.value.forEach((e, entryIndex) => {
-      if (e.kind === 'user') out.push({ entryIndex, label: turnLabel(e.text), ...(e.at === undefined ? {} : { at: e.at }) })
+      if (e.kind === 'user') out.push({ entryIndex, label: turnLabel(e.text) })
     })
     return out
   })

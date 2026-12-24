@@ -135,12 +135,6 @@
   "nextPrompt": "Next prompt (⌘/Ctrl+⌥+↓)",
   "promptList": "Jump to one of your prompts",
   "promptNoText": "(no text)",
-  "minimap": {
-    "label": "Prompt timeline",
-    "jump": "Jump to prompt {n}: {text}",
-    "jumpRange": "Jump to prompts {from}–{to}: {text}",
-    "live": "Running"
-  },
   "sessionTitle": {
     "renameHint": "click to rename",
     "save": "Save name",
