@@ -124,6 +124,11 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     if (!at) return t('run.queueHeldBudget')
     return quotaBack.value ? t('queueWatch.quotaBack') : t('queueWatch.heldNotice', { time: timeLabel(at) })
   }
+  // The turn end this composer's own chip edit held back (drainQueue): the chips
+  // wait for that edit, not because the Session was closed. A drain that spends
+  // the mark, a switch or a new turn forgets it.
+  const editHeldTurnEnd = ref<string | null>(null)
+  watch(turnBusy, (busy) => { if (busy) editHeldTurnEnd.value = null })
   // Why the chips are still waiting, shown above them once no turn is running.
   const queueNotice = computed(() => {
     if (!runQueue.value.items.length || turnBusy.value || sendingFollowUp.value) return ''
@@ -132,6 +137,7 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     if (hold === 'cancelled') return t('run.queueHeldCancelled')
     if (hold === 'budget') return budgetNotice()
     if (hold === 'steer') return t('run.queueHeldSteer')
+    if (runQueue.value.due && editHeldTurnEnd.value === currentRunId.value) return t('run.queueWaitingEdit')
     return t('run.queueWaiting')
   })
 
@@ -295,8 +301,11 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     const edit = editingQueuedId.value ? queuedEditText.value : null
     if (edit !== null && (puppeteerOwnedSlash(edit) || sideChatSlash(edit) || codexUnsupportedSlash(engine, edit))) {
       if (!due) queueStore.markTurnEnd(runId, status) // the background-task turn end has no mark of its own
+      // A turn started while this drain awaited its checks is not held by the edit; its own end sets this again.
+      if (!turnBusy.value) editHeldTurnEnd.value = runId
       return
     }
+    editHeldTurnEnd.value = null
     if (edit !== null) saveQueuedEdit() // send what the chip shows, not the old text
     const item = due ? queueStore.takeDue(runId, overBudget) : queueStore.turnEnded(runId, { status, overBudget })
     if (!item) return
@@ -429,7 +438,7 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     editingQueuedId.value = null
     drainIfDue()
   }
-  watch(currentRunId, () => { editingQueuedId.value = null })
+  watch(currentRunId, () => { editingQueuedId.value = null; editHeldTurnEnd.value = null })
 
   return {
     queueStore, queuedMessages, queueNotice, handleQueue, sendQueuedNow, removeQueuedMessage, editingQueuedId,

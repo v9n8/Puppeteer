@@ -60,8 +60,8 @@ const quote = { id: 'q1', kind: 'text', excerpt: 'quoted line' }
 const settle = () => new Promise((r) => setTimeout(r, 50))
 
 let n = 0
-/** The composer queue of run-1 with one queued message; `busy` = a turn is running. */
-async function setup({ busy = true, steerOn = true, picks = null, engine = 'claude' } = {}) {
+/** The composer queue of run-1 with one queued message; `busy` = a turn is running; `onBudget` runs inside the drain's budget check. */
+async function setup({ busy = true, steerOn = true, picks = null, engine = 'claude', onBudget = () => {} } = {}) {
   stored.clear()
   setActivePinia(createPinia())
   const files = new Map() // saved image path → base64
@@ -92,7 +92,7 @@ async function setup({ busy = true, steerOn = true, picks = null, engine = 'clau
     pendingImages: ref([{ ...png, url: 'blob:x' }]), pendingFiles: ref([{ name: 'a.ts', path: '/repo/a.ts' }]),
     draftQuotes: ref([quote]),
     sendMessage: async (id, take, steer = false, sentWith) => { sent.push({ id, steer, message: take(), picks: sentWith }); return 'sent' },
-    budgetIsOver: async () => false, showQuotaNotice: async () => false, focusComposer: () => {},
+    budgetIsOver: async () => { onBudget(); return false }, showQuotaNotice: async () => false, focusComposer: () => {},
     queuePicks: () => picks, openForSlash: (cmd) => opened.push(cmd), askFromSlash: (text) => asked.push(text),
   }
   const q = useComposerQueue(core, deps)
@@ -224,6 +224,122 @@ test('closing a chip edit left open over a turn end sends as that turn end would
   // The old text the user deleted is not sent: the chip waits, its turn end still marked.
   assert.deepEqual(await close('refused'), { sent: [], chips: ['fix the test'], due: true })
   assert.deepEqual(await close('cancel', { background: true }), { sent: ['fix the test'], chips: [], due: false })
+})
+
+// The turn end a chip edit held back says so above the chips: the Session was
+// open, the user's own edit kept the message (not run.queueWaiting's reason).
+/** A turn end held by a chip edit left open on `text`; `second` queues another chip first. */
+async function heldByEdit(text, engine, { second = false, background = false } = {}) {
+  const r = await setup({ engine })
+  if (second) r.q.queueStore.enqueue('run-1', { text: 'second', images: [], files: [] })
+  r.q.startQueuedEdit(r.q.queuedMessages.value[0].id)
+  r.q.queuedEditText.value = text
+  if (background) {
+    r.core.session.value = { background: { turnDone: false } }
+    await settle()
+    r.core.session.value = { background: { turnDone: true } }
+  } else r.q.queueStore.markTurnEnd('run-1', 'done')
+  r.turnBusy.value = false
+  await settle()
+  return r
+}
+const chipTexts = (q) => q.queuedMessages.value.map((m) => m.text)
+
+test('a turn end held by a refused chip edit says so, and still does after the refused save', async () => {
+  for (const [text, engine, notice] of [['/model sonnet', 'claude', []], ['/usage', 'codex', ['run.codexSlashUnsupported']]]) {
+    const r = await heldByEdit(text, engine)
+    assert.equal(r.q.queueNotice.value, 'run.queueWaitingEdit', `${text}: edit open`)
+    assert.deepEqual(r.sent, [], text)
+    r.q.saveQueuedEdit()
+    await settle()
+    assert.equal(r.q.queueNotice.value, 'run.queueWaitingEdit', `${text}: after the refused save`)
+    assert.deepEqual([chipTexts(r.q), r.q.queueStore.get('run-1').due, r.sent, r.notices], [['fix the test'], true, [], notice], text)
+  }
+  const bg = await heldByEdit('/model sonnet', 'claude', { background: true })
+  assert.deepEqual([bg.q.queueNotice.value, bg.sent], ['run.queueWaitingEdit', []])
+})
+
+test('closing the edit that held a turn end sends the head; the next chip shows the usual notice', async () => {
+  for (const how of ['cancel', 'rewrite']) {
+    const r = await heldByEdit('/model sonnet', 'claude', { second: true })
+    if (how === 'cancel') r.q.cancelQueuedEdit()
+    else { r.q.queuedEditText.value = 'fix the lint'; r.q.saveQueuedEdit() }
+    await settle()
+    assert.deepEqual([r.sent.map((s) => s.message.text), chipTexts(r.q)], [[how === 'cancel' ? 'fix the test' : 'fix the lint'], ['second']], how)
+    assert.equal(r.q.queueNotice.value, 'run.queueWaiting', how)
+  }
+})
+
+test('a chip sent by hand after a held turn end leaves no stale notice for a later turn end', async () => {
+  const r = await heldByEdit('/model sonnet', 'claude', { second: true })
+  r.q.saveQueuedEdit()
+  await sendNow(r.q)
+  // The head was taken by hand, so the mark is spent: the edit is no longer why the chips wait.
+  assert.notEqual(r.q.queueNotice.value, 'run.queueWaitingEdit')
+  r.turnBusy.value = true
+  await settle()
+  r.turnBusy.value = false
+  await settle()
+  r.q.queueStore.markTurnEnd('run-1', 'done')
+  // Read before the due drain runs: the flag of the old turn end must be gone.
+  assert.equal(r.q.queueNotice.value, 'run.queueWaiting')
+})
+
+// A turn another surface (a conductor wake, a remote send) starts while the
+// drain awaits its checks is not held by the edit: once it ends, the notice
+// must not say the user was editing.
+test('a turn started while a turn end drains is not remembered as held by the chip edit', async () => {
+  let fired = false
+  let r = null
+  const onBudget = () => { if (r && !fired) { fired = true; r.turnBusy.value = true } }
+  r = await setup({ engine: 'claude', onBudget })
+  r.q.queueStore.enqueue('run-1', { text: 'second', images: [], files: [] })
+  r.q.startQueuedEdit(r.q.queuedMessages.value[0].id)
+  r.q.queuedEditText.value = '/model sonnet'
+  r.q.queueStore.markTurnEnd('run-1', 'done')
+  r.turnBusy.value = false
+  await settle()
+  assert.equal(fired, true, 'the other turn started during the drain')
+  r.q.cancelQueuedEdit()
+  r.turnBusy.value = false
+  r.q.queueStore.markTurnEnd('run-1', 'done')
+  // Read before the due drain runs: no edit is open and none held this turn end.
+  assert.notEqual(r.q.queueNotice.value, 'run.queueWaitingEdit')
+})
+
+test('a hold over a turn end held by a chip edit keeps its own notice; a running turn shows none', async () => {
+  const hold = async (apply) => {
+    const r = await heldByEdit('/model sonnet', 'claude')
+    apply(r)
+    return r.q.queueNotice.value
+  }
+  const head = (r) => r.q.queueStore.get('run-1').items[0]
+  assert.equal(await hold((r) => r.q.queueStore.requeue('run-1', head(r), 'budget')), 'run.queueHeldBudget')
+  assert.equal(await hold((r) => r.q.queueStore.requeue('run-1', head(r), 'steer')), 'run.queueHeldSteer')
+  assert.equal(await hold((r) => r.q.queueStore.markTurnEnd('run-1', 'failed')), 'run.queueHeldFailed')
+  assert.equal(await hold((r) => r.q.queueStore.markTurnEnd('run-1', 'cancelled')), 'run.queueHeldCancelled')
+  assert.equal(await hold((r) => { r.turnBusy.value = true }), '')
+})
+
+test('switching Sessions forgets the held turn end; run-1 shown again sends as before', async () => {
+  const r = await heldByEdit('/model sonnet', 'claude')
+  r.q.queueStore.enqueue('run-2', { text: 'other', images: [], files: [] })
+  r.core.currentRunId.value = 'run-2'
+  await settle()
+  assert.equal(r.q.queueNotice.value, 'run.queueWaiting')
+  r.core.currentRunId.value = 'run-1'
+  assert.equal(r.q.queueNotice.value, 'run.queueWaiting')
+  await settle()
+  assert.deepEqual(r.sent.map((s) => s.message.text), ['fix the test'])
+})
+
+test('the held-by-edit notice exists in en and vi and differs from queueWaiting', () => {
+  for (const lang of ['en', 'vi']) {
+    const run = JSON.parse(fs.readFileSync(path.join(root, `src/i18n/locales/${lang}/run.json`), 'utf8'))
+    assert.equal(typeof run.queueWaitingEdit, 'string', `${lang} queueWaitingEdit`)
+    assert.ok(run.queueWaitingEdit.trim(), `${lang} queueWaitingEdit`)
+    assert.notEqual(run.queueWaitingEdit, run.queueWaiting, lang)
+  }
 })
 
 // `/btw` goes to the side chat at once, from Enter / Queue while a turn runs as

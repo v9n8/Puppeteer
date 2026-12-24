@@ -221,6 +221,27 @@ test('after an app restart the restored session sends nothing by itself and keep
   assert.equal(restored.store.get('run-1').items.length, 2)
 })
 
+// run.queueWaitingEdit is only for a turn end this window's chip edit held back:
+// an open edit alone, or one in a window that does not drain the queue, keeps the usual notice.
+test('chips waiting after a restart keep the usual notice, also with a chip edit open', async () => {
+  const before = await setup({ shown: 'run-2' })
+  await before.turnEnd()
+  const { q } = await setup({ queued: [], keepStorage: true, newLaunch: true })
+  assert.equal(q.queueNotice.value, 'run.queueWaiting')
+  q.startQueuedEdit(q.queuedMessages.value[0].id)
+  q.queuedEditText.value = '/model sonnet'
+  await settle()
+  assert.equal(q.queueNotice.value, 'run.queueWaiting')
+})
+
+test('a chip edit open in a window that does not own the queue keeps the usual notice at a turn end', async () => {
+  const { q, sent, turnEnd } = await setup({ owner: 'session-run-1' })
+  q.startQueuedEdit(q.queuedMessages.value[0].id)
+  q.queuedEditText.value = '/model sonnet'
+  await turnEnd()
+  assert.deepEqual([q.queueNotice.value, sent], ['run.queueWaiting', []])
+})
+
 // UX-172: a queued message keeps the composer's picks of the moment it was queued.
 const claudePicks = { engine: 'claude', permissionMode: 'plan', model: 'opus', effort: 'high' }
 
