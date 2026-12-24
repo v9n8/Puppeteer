@@ -4,15 +4,17 @@
 //! slash command (`/g-dev #1787`), so `runs::auto_title` never replaces the
 //! provisional title and the list shows the bare command. After a turn ends,
 //! a tool-less side-task session (`translate.rs`) names the session once from
-//! the start of its conversation. It runs on the session's own model and
-//! Claude account, which the session's start already checked against the
-//! model lists (Settings › AI › Model, the project's), so the naming needs no
-//! model of its own. Like an `ai-title`, the name only replaces a provisional
-//! title, so a user's rename wins.
+//! the start of its conversation. It runs on the session's own Claude account,
+//! and on the session's own model while the model lists (Settings › AI ›
+//! Model, the project's) keep it on: a model turned off mid-session, or a
+//! worker's, is swapped for the one `model_policy::resolve_allowed` picks, and
+//! with no model on the session is not named. Like an `ai-title`, the name
+//! only replaces a provisional title, so a user's rename wins.
 
 use crate::commands::sessions::{claude_sessions_dirs, pick_claude_transcript, truncate};
 use crate::commands::translate::{self, SideTaskTarget, TranslateState, TurnEvent};
 use crate::db::Db;
+use crate::model_policy;
 use serde_json::Value;
 use std::collections::HashSet;
 use std::future::Future;
@@ -84,11 +86,32 @@ pub async fn name_after_turn(app: &AppHandle, db: &Db, run_id: &str) -> Option<S
     let (project_id, model, run_account) = (&run.project_id, &run.model, run.account_id.as_deref());
     let engine = &state.engine;
     let ask = |prompt: String| async move {
+        let model = naming_model(db, project_id, run_id, model).await?;
         let account = naming_account(db, project_id, run_account).await?;
-        let target = SideTaskTarget { engine: "claude", model, account_id: account.as_deref() };
+        let target = SideTaskTarget { engine: "claude", model: &model, account_id: account.as_deref() };
         ask_engine(app, db, engine, prompt, target).await
     };
     name_with(db, &state.tried, run_id, &run.title, run.transcript, ask).await
+}
+
+/// The model the naming runs on: the session's own while the run's lists
+/// (Settings › Model ∩ the project's) keep it on, else the one
+/// `resolve_allowed` picks instead. `Err` when no model is on: no naming.
+async fn naming_model(db: &Db, project_id: &str, run_id: &str, model: &str) -> Result<String, String> {
+    if model.trim().is_empty() {
+        return Ok(String::new());
+    }
+    let enabled = model_policy::load_enabled_for(db, project_id).await;
+    if !model_policy::is_disabled("claude", model, &enabled) {
+        return Ok(model.to_string());
+    }
+    let catalog = model_policy::load_catalog(db, "claude").await;
+    let allowed = model_policy::resolve_allowed("claude", model, &enabled, &catalog);
+    let Some(to) = allowed.model else {
+        return Err(format!("model {model} is turned off and no model is on to name the session with"));
+    };
+    tracing::info!(event = "slash_title_model_off", run_id, project_id, from = %model, to = %to, reason = allowed.reason.as_str());
+    Ok(to)
 }
 
 /// The Claude account the session runs under, picked as a resume picks it:
@@ -273,6 +296,7 @@ fn clean_name(answer: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::commands::models::fixtures::REAL_SCAN;
     use sqlx::sqlite::SqlitePoolOptions;
 
     async fn db() -> Db {
@@ -471,5 +495,65 @@ mod tests {
         sqlx::query("UPDATE projects SET claude_account_id = 'a2' WHERE id = 'p1'").execute(&db).await.unwrap();
         assert_eq!(naming_account(&db, "p1", None).await, Ok(Some("a2".into())));
         assert_eq!(naming_account(&db, "p1", Some("a1")).await, Ok(Some("a1".into())));
+    }
+
+    async fn lists(db: &Db, global: &str, project: Option<&str>) {
+        crate::commands::settings::set_setting(db, model_policy::SETTING, global).await.unwrap();
+        sqlx::query("UPDATE projects SET enabled_models = ? WHERE id = 'p1'").bind(project).execute(db).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn an_off_session_model_names_on_the_replacement() {
+        let db = db().await;
+        crate::commands::models::fixtures::scanned_aliases(&db).await;
+        let global: Vec<&str> = REAL_SCAN.iter().copied().filter(|id| *id != "claude-opus-4-8").collect();
+        let global = serde_json::json!({ "claude": global }).to_string();
+        lists(&db, &global, None).await;
+        // The newest model of the same family that is on.
+        assert_eq!(naming_model(&db, "p1", "r1", "claude-opus-4-8").await, Ok("claude-opus-5-5".into()));
+        assert_eq!(naming_model(&db, "p1", "r1", "claude-opus-4-7").await, Ok("claude-opus-4-7".into()));
+        assert_eq!(naming_model(&db, "p1", "r1", "").await, Ok(String::new()));
+        // On in Settings but off in the project's own list.
+        lists(&db, &global, Some(r#"{"claude":["claude-sonnet-5-5"]}"#)).await;
+        assert_eq!(naming_model(&db, "p1", "r1", "claude-opus-5-5").await, Ok("claude-sonnet-5-5".into()));
+        assert_eq!(naming_model(&db, "p1", "r1", "claude-sonnet-5-5").await, Ok("claude-sonnet-5-5".into()));
+    }
+
+    #[tokio::test]
+    async fn an_off_alias_names_on_the_replacement() {
+        let db = db().await;
+        crate::commands::models::fixtures::scanned_aliases(&db).await;
+        let on = ["claude-sonnet-5-5", "claude-haiku-5-5"];
+        lists(&db, &serde_json::json!({ "claude": REAL_SCAN }).to_string(), Some(&serde_json::json!({ "claude": on }).to_string())).await;
+        let got = naming_model(&db, "p1", "r1", "opus").await.unwrap();
+        assert!(on.contains(&got.as_str()), "{got}");
+        assert_eq!(naming_model(&db, "p1", "r1", "sonnet").await, Ok("sonnet".into()));
+    }
+
+    #[tokio::test]
+    async fn no_model_on_skips_the_naming() {
+        let scanned = db().await;
+        crate::commands::models::fixtures::scanned_aliases(&scanned).await;
+        lists(&scanned, &serde_json::json!({ "claude": REAL_SCAN }).to_string(), Some(r#"{"claude":[]}"#)).await;
+        let err = naming_model(&scanned, "p1", "r1", "claude-opus-5-5").await.unwrap_err();
+        assert!(err.contains("claude-opus-5-5"), "{err}");
+        // No scan: nothing to move to.
+        let fresh = db().await;
+        lists(&fresh, r#"{"claude":["claude-sonnet-5-5"]}"#, None).await;
+        assert!(naming_model(&fresh, "p1", "r1", "claude-opus-4-8").await.is_err());
+    }
+
+    #[test]
+    fn the_model_is_resolved_inside_the_once_per_run_ask() {
+        let src = include_str!("slash_title.rs");
+        let code = &src[..src.find("#[cfg(test)]").unwrap()];
+        let at = |s: &str| code.find(s).unwrap_or_else(|| panic!("{s} not found"));
+        let order = [
+            at("let ask ="),
+            at("naming_model(db, project_id, run_id, model)"),
+            at("naming_account(db, project_id, run_account)"),
+            at(r#"SideTaskTarget { engine: "claude", model: &model"#),
+        ];
+        assert!(order.windows(2).all(|w| w[0] < w[1]), "{order:?}");
     }
 }

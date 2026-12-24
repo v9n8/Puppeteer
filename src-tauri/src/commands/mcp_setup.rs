@@ -1,8 +1,8 @@
 //! "Add with AI" on the MCP screen (UX-86): pasted setup text, or a link to a README, as drafts
 //! for the MCP form. Text a known format matches is read without the AI ([`paste`]). Only the
 //! rest goes to the side-task engine, which answers with an `mcpServers` block that the same
-//! reader turns into drafts. Nothing is saved here: the user fills the secrets, tests and saves
-//! in the form.
+//! reader turns into drafts, and only on a model that is on in Settings › Model. Nothing is
+//! saved here: the user fills the secrets, tests and saves in the form.
 //!
 //! Secrets stay out of the AI's hands both ways: credentials in the text are redacted before the
 //! prompt ([`redact`]), and every env / header VALUE of an AI draft is dropped (its hint, e.g.
@@ -11,6 +11,7 @@
 use crate::commands::translate::{submit_prompt_on, SideTaskTarget, TranslateState, TurnEvent};
 use crate::db::Db;
 use crate::import::paste::{self, PastedServer};
+use crate::model_policy;
 use crate::runs::transcript::redact;
 use serde::Serialize;
 use std::time::Duration;
@@ -78,9 +79,24 @@ pub async fn draft_mcp_servers(
     if !servers.is_empty() {
         return Ok(McpSetupDrafts { servers, by_ai: false });
     }
+    ensure_model_on(db.inner(), &engine, &model).await?;
     let target = SideTaskTarget { engine: &engine, model: &model, account_id: account_id.as_deref() };
     let answer = ask(&app, db.inner(), &state.0, prompt(&text), target).await?;
     Ok(McpSetupDrafts { servers: ai_drafts(&answer), by_ai: true })
+}
+
+/// Refuse an AI turn on a model turned off in Settings › Model. The dialog offers only models
+/// that are on, so only a stale window or a crafted call gets here. Global list: a setup draft
+/// belongs to no project. Empty = the engine's default, not governed.
+async fn ensure_model_on(db: &Db, engine: &str, model: &str) -> Result<(), String> {
+    if model.trim().is_empty() {
+        return Ok(());
+    }
+    let enabled = model_policy::load_enabled(db).await;
+    model_policy::check_model(engine, Some(model), None, &enabled).map_err(|blocked| {
+        tracing::info!(event = "model_blocked", engine, model = %blocked.model, side_task = "mcp_setup");
+        model_policy::blocked_message(&blocked, false)
+    })
 }
 
 async fn ask(
@@ -276,5 +292,53 @@ mod tests {
         assert!(text.contains("a & b <token>"));
         assert!(!text.contains("var a") && !text.contains("p{}"));
         assert_eq!(paste::parse(&text)[0].name, "foo");
+    }
+
+    #[tokio::test]
+    async fn an_off_model_is_refused_before_the_ai_runs() {
+        let db = crate::commands::models::fixtures::memory_db().await;
+        let set = |json: &'static str| {
+            let db = db.clone();
+            async move { crate::commands::settings::set_setting(&db, model_policy::SETTING, json).await.unwrap() }
+        };
+        set(r#"{"claude":["claude-sonnet-5-5"],"codex":["gpt-5.5"]}"#).await;
+        let err = ensure_model_on(&db, "claude", "claude-opus-4-8").await.unwrap_err();
+        assert!(err.starts_with("model_disabled:claude-opus-4-8: "), "{err}");
+        let err = ensure_model_on(&db, "codex", "gpt-5.4").await.unwrap_err();
+        assert!(err.starts_with("model_disabled:gpt-5.4: "), "{err}");
+        assert_eq!(ensure_model_on(&db, "claude", "claude-sonnet-5-5").await, Ok(()));
+        assert_eq!(ensure_model_on(&db, "codex", "gpt-5.5").await, Ok(()));
+
+        // An alias is off with the id the last scan says it runs.
+        crate::commands::models::fixtures::scanned_aliases(&db).await;
+        set(r#"{"claude":["claude-sonnet-5-5"]}"#).await;
+        let err = ensure_model_on(&db, "claude", "opus").await.unwrap_err();
+        assert!(err.starts_with("model_disabled:opus: "), "{err}");
+        assert_eq!(ensure_model_on(&db, "claude", "sonnet").await, Ok(()));
+    }
+
+    #[tokio::test]
+    async fn an_empty_model_is_never_checked() {
+        let db = crate::commands::models::fixtures::memory_db().await;
+        crate::commands::settings::set_setting(&db, model_policy::SETTING, r#"{"claude":[],"codex":[]}"#).await.unwrap();
+        for engine in ["claude", "codex"] {
+            assert_eq!(ensure_model_on(&db, engine, "").await, Ok(()));
+            assert_eq!(ensure_model_on(&db, engine, "  ").await, Ok(()));
+        }
+    }
+
+    #[test]
+    fn a_known_format_never_reaches_the_model_check() {
+        let src = include_str!("mcp_setup.rs");
+        let code = &src[..src.find("#[cfg(test)]").unwrap()];
+        let at = |s: &str| code.find(s).unwrap_or_else(|| panic!("{s} not found"));
+        let order = [
+            at("paste::parse(&text)"),
+            at("by_ai: false"),
+            at("ensure_model_on(db.inner()"),
+            at("SideTaskTarget {"),
+            at("submit_prompt_on(app"),
+        ];
+        assert!(order.windows(2).all(|w| w[0] < w[1]), "{order:?}");
     }
 }
