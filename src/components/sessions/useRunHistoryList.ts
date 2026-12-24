@@ -16,6 +16,7 @@ import { useSessionTabsStore } from '@/stores/sessionTabs'
 import { pageOfIndex, pageSlice } from '@/lib/listPaging'
 import { runStatusKey } from '@/lib/interruptedRuns'
 import { runRefKind } from '@/lib/runRefKind'
+import { runMatchesSearch } from '@/lib/runSearch'
 import { waitsOnBackground } from '@/lib/backgroundTasks'
 import { useRunFlagFilter } from './useRunFlagFilter'
 import { useRunArchiveFilter } from './useRunArchiveFilter'
@@ -221,26 +222,13 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
   }
 
   // ── History search ────────────────────────────────────────────────────────
-  // Free-text filter over the History list. Matching is done on what the row
-  // actually shows (title/label, engine, status, issue/PR number) so whatever the
-  // user reads in the list is also what they can type to find it again.
+  // Free-text filter over the History list: what the row shows plus the run and
+  // session ids (see `runMatchesSearch`).
   const sessionSearch = ref('')
   const searchedRuns = computed(() => {
-    const q = sessionSearch.value.trim().toLowerCase()
+    const q = sessionSearch.value.trim()
     if (!q) return runsStore.runs
-    return runsStore.runs.filter((run) => {
-      const haystack = [
-        runLabel(run),
-        run.title ?? '',
-        run.engine,
-        run.status,
-        run.run_type,
-        run.ref_number != null ? `#${run.ref_number}` : '',
-      ]
-        .join(' ')
-        .toLowerCase()
-      return haystack.includes(q)
-    })
+    return runsStore.runs.filter((run) => runMatchesSearch(run, runLabel(run), q))
   })
   // The flag filter applies on top of the search and is shared by the History and
   // Archive tabs (CA-08, UX-170); the tab then keeps its own side.
