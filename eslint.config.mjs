@@ -15,6 +15,13 @@ export default defineConfigWithVueTs(
   pluginVue.configs['flat/essential'],
   vueTsConfigs.recommended,
   skipFormatting,
+  // `const { dropped, ...rest } = obj` omits a field on purpose; the preset's
+  // defaults would flag `dropped`. Every other option keeps its default.
+  {
+    rules: {
+      '@typescript-eslint/no-unused-vars': ['error', { ignoreRestSiblings: true }],
+    },
+  },
   // Accessibility. Every plugin rule gets an explicit level instead of the
   // plugin's flat/recommended preset, which would make all of them errors and
   // add browser globals. Levels follow the hit counts measured over src/ when
