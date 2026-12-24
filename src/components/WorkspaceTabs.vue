@@ -31,7 +31,7 @@ import { NEW_SESSION_ACTION, formatAccelerator } from '@/lib/keymap'
  * list. Clicking a tab returns to the project's last-viewed run. Aggregate live
  * status (any run streaming / awaiting permission) is read from liveRuns.
  *
- * The only place that opens a project's sessions (D3), so its right-click menu
+ * The only place that opens a project's sessions, so its right-click menu
  * (UX-51) carries what you'd do to a project from here: new session, close
  * tabs, view it, manage its sessions in Stats, recolour it, reveal it in Finder.
  */

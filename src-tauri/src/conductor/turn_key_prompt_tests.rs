@@ -100,7 +100,7 @@ async fn a_turn_failing_before_any_line_after_a_read_turn_still_wakes_the_conduc
 
 /// An idle worker (its sidecar up after its turn, BG-04) is read, then sent
 /// a prompt; its CLI dies before writing anything. The exit is news. Had no
-/// prompt gone in, the same exit would be the read turn (B1).
+/// prompt gone in, the same exit would be the read turn.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_worker_gone_before_its_prompted_turn_wrote_a_line_still_wakes_the_conductor() {

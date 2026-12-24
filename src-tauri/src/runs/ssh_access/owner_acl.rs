@@ -1,4 +1,4 @@
-//! Owner-only access on Windows, the twin of chmod 0600 / 0700 (AU-30, FR-9).
+//! Owner-only access on Windows, the twin of chmod 0600 / 0700 (AU-30).
 //!
 //! Win32 ssh ignores a private key that `BUILTIN\Users` can read ("UNPROTECTED
 //! PRIVATE KEY FILE"), and a file under app data inherits such entries. The

@@ -32,7 +32,7 @@ pub fn read_png() -> Result<Option<Vec<u8>>, String> {
 }
 
 /// The callback's answer from the selection's length (`-1` when it has none):
-/// past the cap the error, before `copy` duplicates the bytes (AU-33 F-2).
+/// past the cap the error, before `copy` duplicates the bytes (AU-33).
 fn answer(len: i32, copy: impl FnOnce() -> Vec<u8>) -> Result<Option<Vec<u8>>, String> {
     if usize::try_from(len).is_ok_and(|n| n > MAX_IMAGE_BYTES) {
         return Err(IMAGE_TOO_LARGE.into());

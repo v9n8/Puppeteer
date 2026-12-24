@@ -1,4 +1,4 @@
-// QO-AC103: a Codex turn's `result` carries the last reply of the session's own
+// A Codex turn's `result` carries the last reply of the session's own
 // thread, as Claude's SDK does, so a worker's `Verification:` line reaches the
 // app; a sub-agent's message never does. turn-reply.mjs, pure.
 import assert from 'node:assert/strict'

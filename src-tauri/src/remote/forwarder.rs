@@ -1,11 +1,11 @@
-//! Stream forwarder (FR-004/FR-006) + history replay (FR-005).
+//! Stream forwarder + history replay.
 //!
 //! When a room is authenticated the agent spawns [`forward_loop`], which
 //! subscribes to the in-process [`RemoteBus`], seals each run event with the E2E
 //! session key and pushes an envelope onto the room's outbound channel. Only the
 //! single BOUND run's events are forwarded (single-session redesign); events for
 //! other runs are dropped. Replay reads the persisted `.puppeteer/runs/<run_id>.log` and
-//! sends it in bounded batches before live stream continues (FR-005/AC-07),
+//! sends it in bounded batches before live stream continues,
 //! capped by lines and bytes, inline images replaced ([`replay_slim`]).
 
 use crate::db::Db;
@@ -167,7 +167,7 @@ pub struct ForwardScope {
 /// collapse to `initial_run_id`, exactly as before multi-run.
 ///
 /// A `broadcast` lag is tolerated: we skip the missed window, tell the
-/// Controller so it can backfill with `request_history` (FR-005/FR-012), and
+/// Controller so it can backfill with `request_history`, and
 /// keep going.
 ///
 /// Output lines are coalesced into [`StreamPayload::OutputBatch`] frames when the
@@ -304,7 +304,7 @@ pub async fn forward_loop(
                 tracing::warn!(event = "remote_forward_lagged", skipped = n);
                 // Events were dropped from the bus ring before we read them, so
                 // the Controller's transcript now has a silent hole. Tell it, so
-                // it can backfill with request_history (FR-005/FR-012) instead of
+                // it can backfill with request_history instead of
                 // showing a plausible-looking but incomplete turn.
                 let payload = StreamPayload::Notice {
                     run_id: None,
@@ -397,8 +397,7 @@ pub const RUN_LIST_MAX: i64 = 100;
 /// `only_run_id` scopes the list to a single run — used for a legacy Controller
 /// that can only render the run its link was minted for. `None` lists every run
 /// the Host has (capped at [`RUN_LIST_MAX`]), which is what the run browser
-/// needs; the trust boundary is device approval, not per-run share
-/// (SRS BR-005 v1.1).
+/// needs; the trust boundary is device approval, not per-run share.
 pub async fn build_run_list(db: &Db, only_run_id: Option<&str>) -> Vec<RunInfo> {
     const COLUMNS: &str = "SELECT r.id AS id, r.project_id AS project_id, p.name AS project_name,
                 r.title AS title, r.type AS run_type, r.ref_number AS ref_number,
@@ -782,7 +781,7 @@ pub fn run_log_path(project_path: &str, run_id: &str) -> PathBuf {
 }
 
 /// Send the persisted log for `run_id` back to the Controller in batches
-/// (FR-005/AC-07), slimmed to a byte budget ([`replay_slim`]). Returns the
+/// slimmed to a byte budget ([`replay_slim`]). Returns the
 /// number of lines sent. The final batch carries
 /// `done = true`; live stream then continues without overlap because the
 /// Controller only started receiving live events after it joined.

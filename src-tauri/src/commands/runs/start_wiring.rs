@@ -322,11 +322,11 @@ pub(super) async fn wire_broker(
     // network volume / was deleted), the sidecar reports the error and uses
     // this path instead of crashing at startup.
     cmd.env("PUPPETEER_PROJECT_PATH", project_path);
-    // GĐ7: the shim echoes this back so the broker can route `Ask` to this run.
+    // The shim echoes this back so the broker can route `Ask` to this run.
     cmd.env("PUPPETEER_RUN_ID", run_id);
     for (k, v) in run_env { cmd.env(k, v); }
 
-    // GĐ4: route `git` HTTPS auth through the Puppeteer credential helper (per-run,
+    // Route `git` HTTPS auth through the Puppeteer credential helper (per-run,
     // never touching global git config) + set the commit identity from the
     // linked account.
     let helper_path = shim_dir.join("git-credential-puppeteer");
@@ -346,7 +346,7 @@ pub(super) async fn wire_broker(
 
     // ssh-transparent-connect: wire per-run transparent SSH for this project's
     // mapped VPS servers. No mapping or `infra_access.vps` off → Ok(None) (no
-    // env set, no agent — AC-305).
+    // env set, no agent).
     // The shim dir is already on PATH (prepend_shim_path above), so the ssh/scp
     // shims resolve; prepare_ssh_access only adds PUPPETEER_SSH_CONFIG + SSH_AUTH_SOCK.
     // Fail-soft: a genuine setup error degrades to no-ssh rather than aborting.

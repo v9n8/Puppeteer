@@ -136,7 +136,7 @@ check(refused(out.taken, /already exists/) && row('github')?.enabled === 1 && ro
 check(count() === before, 'refused: nothing written');
 check(!Object.values(out).some((r) => /\babc\b|Bearer abc|\bpw\b/.test(text(r))), 'refused: no reply echoes a secret value');
 
-// R3, QA F-1 / F-2: a credential in a header-line arg, a short flag's value, a bare
+// A credential in a header-line arg, a short flag's value, a bare
 // `key` or the fragment of the URL is refused; a flag that only contains "auth"
 // inside a word, or a header line without a credential, is not.
 const beforeF1 = count();
@@ -156,8 +156,8 @@ out = await drive([
 for (const label of ['hdr-next', 'hdr-inline', 'hdr-api-key', 'hdr-cookie', 'hdr-value', 'short-flag', 'url-bare-key', 'url-fragment', 'url-camel', 'url-sig', 'no-inline']) {
   check(refused(out[label], /secret/), `refused: ${label}`);
 }
-check(count() === beforeF1, 'refused (F-1): nothing written');
-check(!Object.values(out).some((r) => /sk-live-123|abc123|AIzaSECRET|session=abc/.test(text(r))), 'refused (F-1): no reply echoes the value');
+check(count() === beforeF1, 'refused: nothing written');
+check(!Object.values(out).some((r) => /sk-live-123|abc123|AIzaSECRET|session=abc/.test(text(r))), 'refused: no reply echoes the value');
 out = await drive([
   call('author', { name: 'ok1', transport: 'stdio', command: 'npx', args: ['srv', '--author', 'me'] }),
   call('no-auth', { name: 'ok2', transport: 'stdio', command: 'npx', args: ['srv', '--no-auth', '/tmp/x'] }),

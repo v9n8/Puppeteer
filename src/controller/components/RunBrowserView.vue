@@ -2,7 +2,7 @@
 /**
  * Run browser — the home screen once a device is paired.
  *
- * A paired device may drive every run on the Host (SRS BR-005 v1.1: the trust
+ * A paired device may drive every run on the Host (the trust
  * boundary is device approval, not per-run share), which on a busy Host means up
  * to RUN_LIST_MAX runs. A flat list of that many rows is unusable on a phone, so
  * this drills down: projects first, then that project's runs.

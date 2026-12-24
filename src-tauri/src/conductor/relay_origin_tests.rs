@@ -45,7 +45,7 @@ async fn db() -> Db {
     db
 }
 
-/// AC-1: the phone chats with the Conductor, which relays to a worker whose
+/// The phone chats with the Conductor, which relays to a worker whose
 /// desktop chip says Bypass permissions / Don't ask (not applied): the
 /// worker's line carries no refused mode and the worker counts as sent to by
 /// a paired device (a message waiting behind it is built as remote too).
@@ -61,7 +61,7 @@ async fn a_relay_from_a_remote_conductor_turn_drops_a_refused_mode() {
     }
 }
 
-/// AC-2: the same relay from a turn the desktop gave keeps the selection.
+/// The same relay from a turn the desktop gave keeps the selection.
 #[tokio::test]
 async fn a_relay_from_a_local_conductor_turn_keeps_the_selection() {
     let db = db().await;
@@ -73,7 +73,7 @@ async fn a_relay_from_a_local_conductor_turn_keeps_the_selection() {
     }
 }
 
-/// FR-5: a Conductor with no run row to read counts as remote.
+/// A Conductor with no run row to read counts as remote.
 #[tokio::test]
 async fn an_unknown_conductor_turn_counts_as_remote() {
     let db = db().await;
@@ -120,7 +120,7 @@ async fn the_mark_survives_a_restart() {
     assert!(!remote_turn(&db, "ro-c").await, "legacy NULL counts as local");
 }
 
-/// AC-1 (FR-4) / AC-2: a remote turn cannot launch a worker into a refused
+/// A remote turn cannot launch a worker into a refused
 /// mode (coded error + audit row); other modes and local turns pass.
 #[tokio::test]
 async fn a_remote_conductor_turn_cannot_launch_a_worker_in_a_refused_mode() {
@@ -166,7 +166,7 @@ fn code(src: &str) -> &str {
     &src[..src.find("#[cfg(test)]").unwrap_or(src.len())]
 }
 
-/// AC-3: every Conductor tool that starts, resumes or sends to a worker, the
+/// Every Conductor tool that starts, resumes or sends to a worker, the
 /// FAIL-retry escalation, and every turn hand-off to a Conductor go through
 /// this module. A new Conductor tool fails here until it is classified.
 #[test]
@@ -208,7 +208,7 @@ fn every_conductor_worker_launch_and_send_is_origin_aware() {
     assert!(fix(include_str!("../db.rs")).contains("crate::conductor::relay_origin::attach(&pool);"));
 }
 
-/// CR F-1: a failed `'remote'` write is retried with growing waits (the last
+/// A failed `'remote'` write is retried with growing waits (the last
 /// repeats) while the run's mark is still remote, and stops once it is not.
 #[test]
 fn a_failed_remote_write_is_retried_while_the_mark_is_remote() {
@@ -218,7 +218,7 @@ fn a_failed_remote_write_is_retried_while_the_mark_is_remote() {
     assert_eq!(retry_wait(None, 3), None, "the run was deleted");
 }
 
-/// CR F-2: the real `mark` path (as `from_remote` / `sent` call it) stores the
+/// The real `mark` path (as `from_remote` / `sent` call it) stores the
 /// origin in the column once a database is attached; a fresh cache reads it back.
 #[tokio::test]
 async fn a_mark_is_stored_once_a_database_is_attached() {

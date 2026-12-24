@@ -1,7 +1,7 @@
 //! Audit log (DATA-003).
 //!
 //! During normal operation the audit table is append-only: command handling only
-//! ever INSERTs (BR-013 / SEC-007) — it never UPDATEs, and never DELETEs on its
+//! ever INSERTs — it never UPDATEs, and never DELETEs on its
 //! own. The exceptions are explicit, owner-initiated purges: [`clear_audit`]
 //! (surfaced as the "Clear" action in Settings), and [`delete_for_run`] when the
 //! owner deletes a session — its audit entries go with it. These are deliberate
@@ -34,7 +34,7 @@ fn now_rfc3339() -> String {
     chrono::Utc::now().to_rfc3339()
 }
 
-/// Append one audit entry (BR-013). NEVER fails the caller's flow — an audit
+/// Append one audit entry. NEVER fails the caller's flow — an audit
 /// write error is logged best-effort but must not block command handling.
 ///
 /// `device_id` is retained in the signature for schema compatibility but is
@@ -69,7 +69,7 @@ pub async fn audit(
     }
 }
 
-/// Read the most recent audit entries (FR-011), newest first.
+/// Read the most recent audit entries, newest first.
 pub async fn list_audit(db: &Db, limit: i64) -> Result<Vec<AuditEntry>, String> {
     let rows = sqlx::query(
         "SELECT id, ts, device_id, room_id, run_id, action, result, reason
@@ -138,7 +138,7 @@ mod tests {
         pool
     }
 
-    // ---- AC-14: every command writes an audit row with full fields ----
+    // ---- every command writes an audit row with full fields ----
     #[tokio::test]
     async fn audit_is_append_only_with_full_fields() {
         let db = mem_db().await;

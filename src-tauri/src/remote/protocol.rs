@@ -109,8 +109,8 @@ impl Envelope {
         }
     }
 
-    /// `register_host { device_id, auth_token }` (FR-001). The auth_token is
-    /// read from the keyring by the caller — never hardcoded (SEC-001).
+    /// `register_host { device_id, auth_token }`. The auth_token is
+    /// read from the keyring by the caller — never hardcoded.
     pub fn register_host(device_id: impl Into<String>, auth_token: impl Into<String>) -> Self {
         let mut e = Self::bare(FrameType::RegisterHost);
         e.device_id = Some(device_id.into());
@@ -118,7 +118,7 @@ impl Envelope {
         e
     }
 
-    /// `create_pair { pair_code }` (FR-002). Registers a pending pair with the
+    /// `create_pair { pair_code }`. Registers a pending pair with the
     /// relay; the relay replies `room_ready` carrying the assigned room_id.
     pub fn create_pair(pair_code: impl Into<String>) -> Self {
         let mut e = Self::bare(FrameType::CreatePair);
@@ -148,7 +148,7 @@ impl Envelope {
         e
     }
 
-    /// `revoke { room_id }` (FR-010) — Host asks the relay to close the room; an
+    /// `revoke { room_id }` — Host asks the relay to close the room; an
     /// empty `room_id` ends the session (stop listening + close the room).
     pub fn revoke(room_id: impl Into<String>) -> Self {
         let mut e = Self::bare(FrameType::Revoke);
@@ -205,7 +205,7 @@ pub enum StreamPayload {
         run_id: String,
         lines: Vec<OutputLine>,
     },
-    /// A tool permission request forwarded to the Controller (FR-006/BR-007).
+    /// A tool permission request forwarded to the Controller.
     PermissionRequest {
         run_id: String,
         request_id: String,
@@ -237,7 +237,7 @@ pub enum StreamPayload {
         attention_kind: Option<String>,
         active: bool,
     },
-    /// A batch of replayed history lines (FR-005). `done` marks the last batch.
+    /// A batch of replayed history lines. `done` marks the last batch.
     History {
         run_id: String,
         lines: Vec<String>,
@@ -595,8 +595,8 @@ pub const FEATURE_OUTPUT_BATCH: &str = "output_batch";
 /// Gated because an older bundle renders exactly one run — handing it a prompt
 /// for a run it cannot display would strand the user. Without this flag the Host
 /// behaves exactly as it did before multi-run: one bound run, nothing else
-/// forwarded. The trust boundary is unchanged either way (device approval,
-/// SRS BR-005 v1.1) — this only controls what the client is able to render.
+/// forwarded. The trust boundary is unchanged either way (device approval)
+/// — this only controls what the client is able to render.
 pub const FEATURE_MULTI_RUN: &str = "multi_run";
 
 /// Feature flag a Controller advertises to manage notes and per-project
@@ -715,7 +715,7 @@ pub struct RunInfo {
 }
 
 /// A command from the Controller (SRS §5.2). `action` is validated against the
-/// frozen allow-list before anything else runs (FR-009/AC-12).
+/// frozen allow-list before anything else runs.
 #[derive(Debug, Clone, Deserialize)]
 pub struct CmdPayload {
     /// Always `"cmd"` in the SRS example; not required for dispatch.
@@ -735,7 +735,7 @@ pub struct CmdPayload {
     /// re-send is answered once ([`crate::remote::msg_claims`]).
     #[serde(default)]
     pub client_msg_id: Option<String>,
-    /// `respond_permission`: `allow_once` | `deny_once` | `allow_always` | `deny_always` (BR-016/AC-17).
+    /// `respond_permission`: `allow_once` | `deny_once` | `allow_always` | `deny_always`.
     #[serde(default)]
     pub decision: Option<String>,
     /// `respond_permission` for `AskUserQuestion`: the selected answers
@@ -849,7 +849,7 @@ pub struct CmdPayload {
 /// The E2E handshake exchange (spec §3). Ephemeral public keys are NOT secret,
 /// so this rides in the `cipher` field as base64(JSON) over a `control` data
 /// frame — the relay still cannot forge a session key without the out-of-band
-/// `psk`. `host_fingerprint` lets the Controller detect a relay MITM (SEC-006).
+/// `psk`. `host_fingerprint` lets the Controller detect a relay MITM.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum HandshakePayload {

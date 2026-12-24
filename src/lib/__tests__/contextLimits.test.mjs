@@ -1,4 +1,4 @@
-// Unit tests for formatTokensShort in lib/contextLimits.ts (V3-16 AC-3: "82k/200k", not "82.0k/200.0k").
+// Unit tests for formatTokensShort in lib/contextLimits.ts (V3-16: "82k/200k", not "82.0k/200.0k").
 // Run: node --test src/lib/__tests__/contextLimits.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

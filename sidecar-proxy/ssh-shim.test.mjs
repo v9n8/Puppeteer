@@ -1,4 +1,4 @@
-// Pure-function unit tests for the ssh/scp shim (AC-307).
+// Pure-function unit tests for the ssh/scp shim.
 // Run with: node --test sidecar-proxy/ssh-shim.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert'
@@ -12,7 +12,7 @@ test('buildArgs prepends -F <config> when config is set', () => {
 })
 
 test('buildArgs passes argv through unchanged when config is empty', () => {
-  // BR-304: no config → behave exactly like the real ssh.
+  // No config → behave exactly like the real ssh.
   assert.deepEqual(buildArgs('', ['web', 'ls']), ['web', 'ls'])
   assert.deepEqual(buildArgs(undefined, ['web', 'ls']), ['web', 'ls'])
 })

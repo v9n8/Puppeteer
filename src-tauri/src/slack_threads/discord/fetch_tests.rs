@@ -336,7 +336,7 @@ async fn thousand_messages_use_at_most_18_requests_one_in_flight() {
     assert!(api <= 18, "{api} requests");
     assert_eq!(env.fake.max_in_flight(), 1);
     assert_eq!(view(&env, &id).await.messages.len(), 1000);
-    println!("NFR-4: 1,000-message fetch + store against the fake took {elapsed:?} ({api} API requests)");
+    println!("1,000-message fetch + store against the fake took {elapsed:?} ({api} API requests)");
 }
 
 #[tokio::test]

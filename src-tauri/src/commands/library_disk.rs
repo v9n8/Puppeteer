@@ -1,4 +1,4 @@
-//! Library (D1): the skills, rules, commands and agents the CLIs read, taken straight from the
+//! Library: the skills, rules, commands and agents the CLIs read, taken straight from the
 //! disk. The file is the item: no table, no copy in Puppeteer's app data. A library is one engine
 //! in Global (HOME's folders, Codex's home for its prompts and agents) or in one project (see
 //! [`FOLDERS`], [`location`]). The old libraries are left untouched.

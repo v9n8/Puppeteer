@@ -1,4 +1,4 @@
-// Exit a relay client only after its stdout / stderr flushed (F-09).
+// Exit a relay client only after its stdout / stderr flushed.
 //
 // On macOS a write to a pipe is asynchronous: what Node still queues when
 // `process.exit()` runs is dropped, so a slow reader lost the tail of a

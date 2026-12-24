@@ -1,7 +1,7 @@
 // Memory: the instruction files the CLIs read on their own. The global ones
 // (`~/.claude/CLAUDE.md`, Codex's `~/.codex/AGENTS.md`) are edited in
 // Settings › AI › Memory and in each engine's Global library, a project's
-// CLAUDE.md / AGENTS.md in its Claude / Codex library (D12). Pure helpers of MemorySettings.vue and the Library; the paths
+// CLAUDE.md / AGENTS.md in its Claude / Codex library. Pure helpers of MemorySettings.vue and the Library; the paths
 // are resolved by the backend (commands/memory.rs).
 
 export const CMD_MEMORY_READ = 'memory_read'

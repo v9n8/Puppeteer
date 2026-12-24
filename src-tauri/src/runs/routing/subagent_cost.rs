@@ -150,13 +150,13 @@ mod tests {
     /// 5×2 + 500×10 + 1000×2.5 + 60000×0.2 = 19,510 µ$.
     const PRICE: f64 = 0.028_02 + 0.019_51;
 
-    /// QO-AC91: three lines of one call and one other line are two calls.
+    /// Three lines of one call and one other line are two calls.
     #[test]
     fn a_repeated_message_id_is_priced_once() {
         close(price_lines(lines(TRANSCRIPT)).unwrap(), PRICE);
     }
 
-    /// QO-AC92: no usage line is no cost, not a zero one.
+    /// No usage line is no cost, not a zero one.
     #[test]
     fn a_transcript_without_usage_has_no_cost() {
         assert_eq!(price_lines(std::iter::empty()), None);
@@ -216,7 +216,7 @@ mod tests {
         n
     }
 
-    /// QO-AC91 / QO-AC92 on run 4: A's transcript is on disk and both its
+    /// On run 4: A's transcript is on disk and both its
     /// closing lines reach the row once; B has none.
     #[tokio::test]
     async fn a_closed_row_takes_its_transcript_cost_once_and_the_runs_account() {

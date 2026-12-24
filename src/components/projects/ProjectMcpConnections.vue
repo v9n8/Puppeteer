@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// "Project and global connections" card of a project's MCP tab (FR-3): every MCP
+// "Project and global connections" card of a project's MCP tab: every MCP
 // server a run in this project could load, found outside Puppeteer — the
 // project's own sources (local scope, .mcp.json, project Codex config, other
 // apps' project files) under "Project", then the global ones (with the claude.ai

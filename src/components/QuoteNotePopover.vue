@@ -110,7 +110,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
 
 <template>
   <Teleport to="body">
-    <!-- Takes the clicks outside: they do not close the popover, so a half-typed note is never lost (D7). -->
+    <!-- Takes the clicks outside: they do not close the popover, so a half-typed note is never lost. -->
     <div v-show="!asking" class="fixed inset-0 z-[70]" @mousedown.prevent />
     <div
       v-show="!asking"

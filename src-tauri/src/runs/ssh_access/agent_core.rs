@@ -5,7 +5,7 @@
 //! "OpenSSH Authentication Agent" service and ignores `-a`. Passphrase keys go
 //! into that service (pipe `\\.\pipe\openssh-ssh-agent`) for the run and are
 //! removed when it ends. The rules below decide what the shell around them
-//! (`win_agent.rs`) does; none of them ever sees a passphrase (SEC-301).
+//! (`win_agent.rs`) does; none of them ever sees a passphrase.
 //!
 //! The `ssh-add` results matched here were observed on Win32-OpenSSH 9.5p2
 //! (probe run 48049643017, AU-30 `test-checklist.md`).
@@ -21,7 +21,7 @@ pub(crate) const SERVICE_PIPE: &str = "//./pipe/openssh-ssh-agent";
 /// First line of a run's record of the identities it put in the agent.
 pub(crate) const RECORD_HEADER: &str = "puppeteer-ssh-agent-record v1";
 
-/// What became of `ssh-agent -a <sock>` (FR-11): its pid, or why there is none.
+/// What became of `ssh-agent -a <sock>`: its pid, or why there is none.
 /// Exit 0 with no `SSH_AGENT_PID` is what Win32's launcher does when the
 /// service is running, and no agent was started.
 pub(crate) fn classify_agent_output(success: bool, pid: Option<u32>) -> Result<u32, &'static str> {
@@ -32,7 +32,7 @@ pub(crate) fn classify_agent_output(success: bool, pid: Option<u32>) -> Result<u
     }
 }
 
-/// Whether the user's agent answers, from `ssh-add -L` (FR-1).
+/// Whether the user's agent answers, from `ssh-add -L`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Availability {
     /// The agent answered; the public keys it holds (`<type> <base64>`).
@@ -99,7 +99,7 @@ fn is_pipe(v: &str) -> bool {
 
 /// The user's own agent for agent-auth Hosts. Windows: only a pipe is kept,
 /// rewritten; a path that is not a pipe would break auth, as Win32 ssh does
-/// not fall back (FR-4). Elsewhere: unchanged.
+/// not fall back. Elsewhere: unchanged.
 pub(crate) fn user_agent_value(raw: Option<&str>, is_windows: bool) -> Option<String> {
     let raw = raw.filter(|v| !v.is_empty())?;
     if !is_windows {
@@ -120,8 +120,8 @@ pub(crate) struct AgentPlan {
 }
 
 impl AgentPlan {
-    /// Windows: no per-run agent and never `SSH_AUTH_SOCK` (FR-2); key Hosts are
-    /// pinned at the service pipe only when it answered (FR-4). Elsewhere the
+    /// Windows: no per-run agent and never `SSH_AUTH_SOCK`; key Hosts are
+    /// pinned at the service pipe only when it answered. Elsewhere the
     /// per-run agent decides (`ssh_access.rs`): this only keeps the user's agent.
     pub(crate) fn decide(is_windows: bool, agent_available: bool, user_sock: Option<&str>) -> Self {
         AgentPlan {
@@ -133,7 +133,7 @@ impl AgentPlan {
 }
 
 /// File name of the askpass helper: Win32 `CreateProcessW` cannot run the
-/// extensionless node script, so Windows gets its `.cmd` wrapper (FR-8).
+/// extensionless node script, so Windows gets its `.cmd` wrapper.
 pub(crate) fn askpass_name(is_windows: bool) -> &'static str {
     if is_windows {
         "puppeteer-askpass.cmd"
@@ -236,7 +236,7 @@ pub(crate) fn removal_done(exit: Option<i32>, stderr: &str) -> bool {
     exit == Some(0) || (exit == Some(1) && stderr.contains("Could not remove identity"))
 }
 
-/// The run-log line when passphrase keys could not be loaded (FR-5): aliases
+/// The run-log line when passphrase keys could not be loaded: aliases
 /// and the fix for `reason` (S-4), never a path or a secret.
 pub(crate) fn unavailable_notice(aliases: &[String], reason: &str) -> String {
     let fix = match reason {

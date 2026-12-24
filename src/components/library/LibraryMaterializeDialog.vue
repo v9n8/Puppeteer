@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Turn links into files (UX-58, D1 step 2): every link Puppeteer made into its
+// Turn links into files (UX-58): every link Puppeteer made into its
 // old library, in HOME and every project, listed before anything changes —
 // each becomes a copy of its own, and Puppeteer's blocks in a project's
 // AGENTS.md lose their markers (their text stays). The apply takes back the

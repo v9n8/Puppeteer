@@ -1,4 +1,4 @@
-//! QO-FR08-01: the one policy version the app itself makes (`source = 'app'`).
+//! The one policy version the app itself makes (`source = 'app'`).
 //! A stored version is never edited (a resume reads its bytes back,
 //! [`super::policy`]), so the new floors and rules 5–6 arrive as a new version
 //! built from the current table, once, at startup.
@@ -7,11 +7,11 @@
 //! floors": the content rule would undo a later "Go back to this version" at
 //! every startup.
 //!
-//! The Codex section (QO-FR08-09) arrives the same way, once = no version's
+//! The Codex section arrives the same way, once = no version's
 //! table has one yet. It needs the live Codex list (its floor is the head of
 //! it), so with no list it waits for a later startup.
 //!
-//! The Codex text's `task_name` and `Verdict:` rules (QO-FR08-21) arrive the
+//! The Codex text's `task_name` and `Verdict:` rules arrive the
 //! same way too: a version with the current table and no change, once = some
 //! version's Codex text names `task_name`. A table with no Codex section has
 //! no Codex text, so it waits for one; a version made later from this code
@@ -23,7 +23,7 @@ use super::tier::{Effort, Model, Tier};
 use super::update::{self, Change, CodexMove};
 use crate::db::Db;
 
-/// The kinds whose work must not drop below Opus (QO-FR08-01). Accepted cost:
+/// The kinds whose work must not drop below Opus. Accepted cost:
 /// they can no longer step down on their own.
 const FLOOR_KINDS: [&str; 3] = ["implement", "review", "plan"];
 
@@ -144,7 +144,7 @@ mod tests {
         table.iter().find(|r| r.kind == kind).unwrap()
     }
 
-    /// QO-AC74: from the seeded version 1, one `app` version with the new
+    /// From the seeded version 1, one `app` version with the new
     /// floors, a notice, and nothing more on a second startup.
     #[tokio::test]
     async fn the_app_version_raises_the_floors_once() {
@@ -215,7 +215,7 @@ mod tests {
         table.iter().map(|r| (r.kind.as_str(), r.codex.as_ref())).collect()
     }
 
-    /// QO-FR08-09: on a first startup with the Codex list known, the one app
+    /// On a first startup with the Codex list known, the one app
     /// version also seeds `implement` / `review` / `plan` at the Codex floor
     /// (the head at `medium`), with its Codex text; nothing more after.
     #[tokio::test]
@@ -271,7 +271,7 @@ mod tests {
         assert_eq!(versions(&db).await.len(), 4);
     }
 
-    /// QO-AC105: an install whose Codex text predates the `task_name` and
+    /// An install whose Codex text predates the `task_name` and
     /// `Verdict:` rules gets them in one `app` version of the same table, with
     /// no change; not again on the next startup, and a later version with an
     /// older text (a revert made by an older build) is kept.

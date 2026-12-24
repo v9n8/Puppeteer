@@ -80,7 +80,7 @@ function run(name, env, prompts = ['one']) {
   })
 }
 
-// App-server fixture: its log holds the argv and every request (AC-29).
+// App-server fixture: its log holds the argv and every request.
 function runFull(name, env) {
   const work = mkdtempSync(join(tmpdir(), `puppeteer-codex-roots-full-${name}-`))
   const log = join(work, 'fixture.log')
@@ -115,17 +115,17 @@ const rootsOf = (p) => p?.config?.sandbox_workspace_write?.writable_roots
 const RUN = JSON.stringify(['/abs/run'])
 const USER = JSON.stringify({ sandbox_workspace_write: { writable_roots: ['/abs/user'], network_access: true } })
 
-// AC-26: no user roots → exactly the run's folder.
+// No user roots → exactly the run's folder.
 {
   const r = await run('fresh', { PUPPETEER_ADDITIONAL_DIRS: RUN, PUPPETEER_FIXTURE_CONFIG: '{}' })
   const [start] = r.of('thread/start')
   const reads = r.of('config/read')
-  check('AC-26 one config/read with the cwd', reads.length === 1 && typeof reads[0]?.cwd === 'string' && reads[0].cwd === start?.cwd, reads)
-  check('AC-26 thread/start roots = the run folder', same(rootsOf(start), ['/abs/run']) && start?.sandbox === 'workspace-write', start)
-  check('AC-26 turns leave the sandbox alone', r.of('turn/start').length === 1 && r.of('turn/start').every((p) => !('sandboxPolicy' in p)), r.of('turn/start'))
+  check('one config/read with the cwd', reads.length === 1 && typeof reads[0]?.cwd === 'string' && reads[0].cwd === start?.cwd, reads)
+  check('thread/start roots = the run folder', same(rootsOf(start), ['/abs/run']) && start?.sandbox === 'workspace-write', start)
+  check('turns leave the sandbox alone', r.of('turn/start').length === 1 && r.of('turn/start').every((p) => !('sandboxPolicy' in p)), r.of('turn/start'))
 }
 
-// AC-27: the user's roots are kept on start, resume and fork.
+// The user's roots are kept on start, resume and fork.
 for (const [name, env, method] of [
   ['user-start', {}, 'thread/start'],
   ['user-resume', { PUPPETEER_RESUME_SESSION: 'thr-old' }, 'thread/resume'],
@@ -133,47 +133,47 @@ for (const [name, env, method] of [
 ]) {
   const r = await run(name, { PUPPETEER_ADDITIONAL_DIRS: RUN, PUPPETEER_FIXTURE_CONFIG: USER, ...env })
   const [params] = r.of(method)
-  check(`AC-27 ${method} carries the user's and the run's roots`, same(rootsOf(params), ['/abs/user', '/abs/run']) && r.of('config/read').length === 1, params)
+  check(`${method} carries the user's and the run's roots`, same(rootsOf(params), ['/abs/user', '/abs/run']) && r.of('config/read').length === 1, params)
 }
 { // A folder the user already has is sent once.
   const r = await run('dedupe', { PUPPETEER_ADDITIONAL_DIRS: RUN, PUPPETEER_FIXTURE_CONFIG: JSON.stringify({ sandbox_workspace_write: { writable_roots: ['/abs/run'] } }) })
   check('roots without duplicates', same(rootsOf(r.of('thread/start')[0]), ['/abs/run']), r.of('thread/start')[0])
 }
 
-// AC-28: read-only and full access get none.
+// Read-only and full access get none.
 for (const mode of ['plan', 'bypassPermissions']) {
   const r = await run(`mode-${mode}`, { PUPPETEER_ADDITIONAL_DIRS: RUN, PUPPETEER_FIXTURE_CONFIG: USER, PUPPETEER_PERMISSION_MODE: mode })
   const [start] = r.of('thread/start')
-  check(`AC-28 ${mode}: no config/read, no config`, start && r.of('config/read').length === 0 && !('config' in start), start)
+  check(`${mode}: no config/read, no config`, start && r.of('config/read').length === 0 && !('config' in start), start)
 }
 
-// AC-29: unset, not JSON, a relative path → the argv and every request as without the variable.
+// Unset, not JSON, a relative path → the argv and every request as without the variable.
 {
   const unset = await runFull('unset', {})
-  check('AC-29 baseline ran', unset.length > 3 && unset.some((l) => l.includes('"turn/start"')), unset.length)
+  check('baseline ran', unset.length > 3 && unset.some((l) => l.includes('"turn/start"')), unset.length)
   const threadAt = unset.findIndex((l) => /"thread\/(start|resume|fork)"/.test(l))
-  check('AC-29 baseline asks no roots config/read', !unset.slice(0, threadAt).some((l) => l.includes('config/read')), '')
+  check('baseline asks no roots config/read', !unset.slice(0, threadAt).some((l) => l.includes('config/read')), '')
   for (const [name, value] of [['not-json', 'not json'], ['relative', '["relative"]'], ['empty', '']]) {
     const lines = await runFull(name, { PUPPETEER_ADDITIONAL_DIRS: value })
-    check(`AC-29 ${name}: same argv and requests`, same(lines, unset), { lines, unset })
+    check(`${name}: same argv and requests`, same(lines, unset), { lines, unset })
   }
 }
 
-// AC-30: the policy on every turn carries the roots.
+// The policy on every turn carries the roots.
 {
   const r = await run('refused', { PUPPETEER_ADDITIONAL_DIRS: RUN, PUPPETEER_FIXTURE_CONFIG: USER, PUPPETEER_RESUME_SESSION: 'thr-old', PUPPETEER_FIXTURE_REFUSE_POLICY: '1' })
   const turns = r.of('turn/start')
-  check('AC-30 turn/start sandboxPolicy holds the roots', turns.length === 1 &&
+  check('turn/start sandboxPolicy holds the roots', turns.length === 1 &&
     same(turns[0].sandboxPolicy, { type: 'workspaceWrite', writableRoots: ['/abs/user', '/abs/run'] }), turns)
   const resumes = r.of('thread/resume')
-  check('AC-30 the refused-policy retry stays bare', resumes.length === 2 && same(Object.keys(resumes[1]), ['threadId']), resumes)
+  check('the refused-policy retry stays bare', resumes.length === 2 && same(Object.keys(resumes[1]), ['threadId']), resumes)
 }
 
-// AC-31: a tool-less session gets none.
+// A tool-less session gets none.
 {
   const r = await run('no-tools', { PUPPETEER_ADDITIONAL_DIRS: RUN, PUPPETEER_FIXTURE_CONFIG: USER, PUPPETEER_CODEX_NO_TOOLS: '1' })
   const [start] = r.of('thread/start')
-  check('AC-31 tool-less: no config/read, no config', start && r.of('config/read').length === 0 && !('config' in start), start)
+  check('tool-less: no config/read, no config', start && r.of('config/read').length === 0 && !('config' in start), start)
 }
 
 // config/read failing: no extra roots (never the run's alone), a warning, the session runs.

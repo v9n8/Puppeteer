@@ -2,7 +2,7 @@
 //!
 //! Provides the shared, cross-compatible (Rust ↔ TS) encryption layer between a
 //! Puppeteer Host and a Controller. The relay only ever sees the base64 `cipher`
-//! produced here (SRS SEC-006 / CON-04 / AC-19). We NEVER implement crypto
+//! produced here. We NEVER implement crypto
 //! primitives by hand — everything routes through `dryoc` (libsodium-compatible):
 //!
 //! - KEX:  X25519 ECDH, ephemeral per session (forward secrecy).
@@ -347,7 +347,7 @@ fn push_len_prefixed(m: &mut Vec<u8>, bytes: &[u8]) {
 
 /// Computes the hex host fingerprint from the host's ephemeral public key
 /// (spec §3). Controllers compare this against the value read from the QR to
-/// authenticate the Host and detect a relay MITM (SEC-006).
+/// authenticate the Host and detect a relay MITM.
 ///
 /// # Errors
 /// [`E2eError::BadLength`] if `host_public` is not [`PUB_LEN`] bytes.

@@ -1,4 +1,4 @@
-//! Codex sub-agent threads (QO-AC101). A spawn's result names the thread the
+//! Codex sub-agent threads. A spawn's result names the thread the
 //! new agent runs in (`tool_use_result.thread`, `sidecar-codex/collab-input.mjs`);
 //! later lines about that agent name only its thread, so a drain keeps which
 //! row each thread belongs to.
@@ -11,7 +11,7 @@
 //! passes only its last `Verdict:` line, per thread (`tool_use_result.agents`),
 //! read here as a check's reply is for Claude ([`Threads::verdicts`]).
 //!
-//! A sub-agent's cost (QO-AC100) comes from its thread's token usage: the
+//! A sub-agent's cost comes from its thread's token usage: the
 //! sidecar sends the thread's cumulative usage when one of its turns
 //! completes ([`AGENT_USAGE`], `sidecar-codex/agent-usage.mjs`), priced here
 //! at the model the row runs on. Cumulative, so each line overwrites the last.
@@ -141,7 +141,7 @@ mod tests {
         assert_eq!(threads.rows.len(), 1);
     }
 
-    /// QO-AC104: a finished agent's `Verdict:` line judges its row; one still
+    /// A finished agent's `Verdict:` line judges its row; one still
     /// running, with no line or a line with no verdict, or on a thread this
     /// drain did not record, gives none.
     #[test]
@@ -172,7 +172,7 @@ mod tests {
         ]
     }
 
-    /// QO-AC100: a usage line prices the row of its thread at the row's model
+    /// A usage line prices the row of its thread at the row's model
     /// and overwrites the earlier figure (the usage is cumulative); a row with
     /// no model keeps the tokens only; a thread no row owns changes nothing.
     #[tokio::test]

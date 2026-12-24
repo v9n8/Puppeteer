@@ -64,7 +64,7 @@ fn key(kind: &str, tier: Tier) -> (String, TierKey) {
     (kind.to_string(), TierKey::Claude(tier))
 }
 
-/// QO-AC96: a chain follows `rework_of` to its first row and its last round
+/// A chain follows `rework_of` to its first row and its last round
 /// decides it; one whose last round says nothing is left out of cost and
 /// count. Checks of rounds 2 … n add their cost, the first check does not.
 #[test]
@@ -107,7 +107,7 @@ fn a_chain_is_decided_by_its_last_round() {
     assert_eq!(groups[&line], t);
 }
 
-/// QO-AC94 on the worked example of the design (plan-cost §3.3): `sonnet/high`
+/// The worked example of the design: `sonnet/high`
 /// costs 0.565 per accepted result against 0.60 one tier up. With 10 chains
 /// the pessimistic denominator (5.65 / 9 = 0.628) holds the step down; with
 /// 20 chains (11.3 / 19 = 0.595) it passes.
@@ -142,7 +142,7 @@ fn a_step_down_must_cost_less_per_accepted_result() {
     assert_eq!(passed.apply, vec![Change { cost: Some(compare), ..step_down("implement", OPUS_LOW, SONNET_HIGH) }]);
 }
 
-/// QO-AC95: fewer than 10 resolved chains, or under 90 % of the cost
+/// Fewer than 10 resolved chains, or under 90 % of the cost
 /// measured, on either tier holds the step down, applicable or proposed.
 /// Step ups and Codex moves are left alone.
 #[test]

@@ -7,7 +7,7 @@
 //! Answer: a `command_ack`; accepted ones carry `path` (the file's absolute Host path),
 //! refused ones a `reason`: `malformed` (no run / empty text / write failed),
 //! `too_large` (over [`MAX_TEXT_BYTES`]) or `wrong_run` (the run is gone).
-//! Every outcome is audited ([`accept`] / [`reject`], AC-14) without the text: only its size.
+//! Every outcome is audited ([`accept`] / [`reject`]) without the text: only its size.
 
 use std::path::PathBuf;
 

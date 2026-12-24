@@ -1,5 +1,5 @@
 // Where the flag menus lead: Settings › Flag and the open Project's Flag tab.
-// An entry whose screen does not exist yet is not offered (V3-19 AC-12), so the
+// An entry whose screen does not exist yet is not offered (V3-19), so the
 // `can…` flags drive `v-if`; they turn on by themselves once the screens ship.
 import { useRouter } from 'vue-router'
 import { emit as emitEvent } from '@tauri-apps/api/event'

@@ -115,7 +115,7 @@ const out = await drive([
   ['list-bad', 'notes_list', { status: 'blocked' }],
 ]);
 
-// AC-018: create stores the fields; a bad field creates nothing.
+// Create stores the fields; a bad field creates nothing.
 const created = out.create.text.match(/Created note (\S+)\./)?.[1];
 check(
   created && same(fields(created), { due_date: '2026-12-20', due_time: '08:30', priority: 2, status: 'in_progress' }),
@@ -129,11 +129,11 @@ check(
   'notes_create: a bad field is an error and no note is created',
 );
 
-// AC-019: only status changes.
+// Only status changes.
 check(same(fields('n-prog'), { due_date: null, due_time: null, priority: 2, status: 'done' }), 'notes_update: status only, priority kept');
 check(note('n-prog').title === 'Prog' && note('n-prog').updated_at !== T0, 'notes_update: title kept, updated_at bumped');
 
-// AC-020: done + clear deadline → time and reminder mark cleared too.
+// Done + clear deadline → time and reminder mark cleared too.
 const todo = note('n-todo');
 check(
   todo.status === 'done' && todo.due_date === null && todo.due_time === null && todo.priority === 1,
@@ -142,7 +142,7 @@ check(
 check(todo.reminded_for === null, 'notes_update: a changed deadline drops the reminder mark');
 check(note('n-done').status === null, 'notes_update: status "" clears it');
 
-// AC-023: every bad value is an error and nothing is written (not even the title).
+// Every bad value is an error and nothing is written (not even the title).
 for (const [label, code] of [
   ['bad-priority', 'invalid_priority'],
   ['bad-status', 'invalid_status'],
@@ -156,7 +156,7 @@ check(out.nothing.isError, 'notes_update: nothing to change is an error');
 check(same(note('n-bad'), beforeBad), 'notes_update: refused calls left the note untouched');
 check(out['set-deadline'].isError && fields('n-plain').due_date === null, 'notes_update: "9:05" is not HH:mm (same rule as the app)');
 
-// AC-021: read and list show the fields.
+// Read and list show the fields.
 check(out.read.text.includes('- fields: P3 · todo\n'), 'notes_read: shows the set fields');
 check(
   out.list.text.includes(`[${created}] Task — do it (updated `) && out.list.text.includes('· due 2026-12-20 08:30 · P2 · in_progress'),
@@ -165,13 +165,13 @@ check(
 const plainLine = out.list.text.split('\n').find((l) => l.includes('[n-plain]')) ?? '';
 check(plainLine.endsWith(`(updated ${T0})`), 'notes_list: a note without fields has no field text');
 
-// AC-022: status filter.
+// Status filter.
 const ids = (text) => [...text.matchAll(/^- \[([^\]]+)\]/gm)].map((m) => m[1]).sort();
 check(same(ids(out['list-prog'].text), [created].sort()), 'notes_list status=in_progress: only in-progress notes');
 check(same(ids(out['list-none'].text), ['n-done', 'n-plain', plain].sort()), 'notes_list status=none: only notes without status');
 check(out['list-bad'].isError && out['list-bad'].text.includes('invalid_status'), 'notes_list: an unknown status filter is an error');
 
-// AC-024: secret notes live in the Keychain vault; SQLite has no table for them and
+// Secret notes live in the Keychain vault; SQLite has no table for them and
 // the notes tools read nothing but SQLite.
 const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((r) => r.name);
 // RV-24 keeps reminder bookkeeping for secret notes in two tables that hold only a sha256 key and

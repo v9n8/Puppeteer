@@ -1,6 +1,6 @@
 //! Relay configuration loaded from environment variables.
 //!
-//! No secret is ever hardcoded (SEC-001). The host auth token MUST be provided
+//! No secret is ever hardcoded. The host auth token MUST be provided
 //! via `RELAY_HOST_TOKEN`; the process refuses to start without it.
 
 use std::time::Duration;

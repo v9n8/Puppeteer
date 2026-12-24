@@ -88,8 +88,8 @@ struct SecretStore {
     /// Session Token live here; SQLite only stores non-secret metadata.
     #[serde(default)]
     aws: HashMap<String, AwsSecrets>,
-    /// Remote Control (C1) secrets: the Host↔relay `auth_token` (SEC-001) and the
-    /// per-device pairing `psk` values (SEC-002/BR-003), kept in the SAME
+    /// Remote Control (C1) secrets: the Host↔relay `auth_token` and the
+    /// per-device pairing `psk` values, kept in the SAME
     /// consolidated item so the whole app costs at most ONE Keychain prompt.
     #[serde(default)]
     remote: RemoteSecrets,
@@ -587,8 +587,8 @@ pub fn set_server_secret(server_id: &str, passphrase: &str) -> Result<()> {
 /// Read a server's secret payload. Fail-closed: returns an empty payload if the
 /// item is missing or unreadable (never errors the caller).
 ///
-/// Foundation API: GĐ1 stores the passphrase; the reader is consumed by the
-/// later AI-deploy phase (GĐ3) that actually opens the SSH session.
+/// Foundation API: the app stores the passphrase; the reader is consumed by the
+/// later AI-deploy phase that actually opens the SSH session.
 #[allow(dead_code)]
 pub fn get_server_secret(server_id: &str) -> ServerSecrets {
     let mut guard = match CACHE.lock() {
@@ -612,7 +612,7 @@ pub fn delete_server_secret(server_id: &str) -> Result<()> {
 
 /// Whether a passphrase is stored for `server_id` WITHOUT reading its value.
 ///
-/// LOW-1 fix (AC-108): answer PRECISELY from the consolidated store instead of
+/// Answer PRECISELY from the consolidated store instead of
 /// the old `store_exists()` fallback, which was a false positive — the store
 /// item exists as soon as ANY secret (a PAT, an MCP secret) is written, so a
 /// server created without a passphrase would wrongly report `has_passphrase =
@@ -674,15 +674,15 @@ pub fn has_aws_secret(account_id: &str) -> bool {
 
 // ---- Remote Control (C1) secrets -------------------------------------------
 //
-// The Host↔relay `auth_token` (SEC-001) and each paired device's pairing `psk`
-// (SEC-002/BR-003) live in the SAME consolidated Keychain item, so the whole app
+// The Host↔relay `auth_token` and each paired device's pairing `psk`
+// live in the SAME consolidated Keychain item, so the whole app
 // still costs at most ONE Keychain prompt after a reinstall. SQLite never holds
 // either value.
 
 /// Remote Control secret material kept in the consolidated store.
 #[derive(Default, Serialize, Deserialize, Clone)]
 struct RemoteSecrets {
-    /// Host→relay auth token (SEC-001). `None` until the Owner enables remote.
+    /// Host→relay auth token. `None` until the Owner enables remote.
     #[serde(default)]
     auth_token: Option<String>,
     /// The single active remote session's reconnect credential. `None` when no

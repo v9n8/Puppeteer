@@ -1,12 +1,12 @@
 //! GitLab REST API v4 client for fetching Issues and Merge Requests.
 //!
 //! Mirrors the GitHub fetch flow (`commands/github.rs`) but talks to GitLab's
-//! REST API using the `PRIVATE-TOKEN` header (SEC-003). Markdown output uses the
+//! REST API using the `PRIVATE-TOKEN` header. Markdown output uses the
 //! exact same frontmatter keys and section headers as GitHub so the UI parses
-//! both providers identically (BR-004).
+//! both providers identically.
 //!
 //! SECURITY: the PAT is only ever sent as a request header. It is never logged,
-//! written to markdown, or embedded in an error message (SEC-002).
+//! written to markdown, or embedded in an error message.
 
 use serde_json::Value;
 
@@ -63,7 +63,7 @@ impl GitlabClient {
         )
     }
 
-    /// GET a single JSON value, mapping HTTP status to a Vietnamese error (BR-005).
+    /// GET a single JSON value, mapping HTTP status to a Vietnamese error.
     async fn get_json(&self, url: &str) -> Result<Value, String> {
         let resp = self
             .client
@@ -129,7 +129,7 @@ impl GitlabClient {
     }
 }
 
-/// Normalize a GitLab host, falling back to gitlab.com when empty (BR-002).
+/// Normalize a GitLab host, falling back to gitlab.com when empty.
 /// Trailing slashes are stripped so `{host}/api/v4/...` builds cleanly.
 pub fn normalize_host(host: Option<&str>) -> String {
     let h = host.map(|s| s.trim()).unwrap_or("");
@@ -190,7 +190,7 @@ fn encode_project_path(path: &str) -> String {
     out
 }
 
-/// Map a GitLab HTTP status to a Vietnamese, PAT-safe error message (BR-005).
+/// Map a GitLab HTTP status to a Vietnamese, PAT-safe error message.
 fn map_status_error(status: u16) -> String {
     match status {
         401 => "GitLab API 401 Unauthorized. Kiểm tra: token còn hạn/đúng, có scope \
@@ -224,7 +224,7 @@ fn is_bot_author(note: &Value) -> bool {
     is_bot_flag || is_bot_user(username)
 }
 
-/// Bot detection reused from the GitHub rules (BR-003): `[bot]` suffix or a
+/// Bot detection reused from the GitHub rules: `[bot]` suffix or a
 /// well-known review-bot username. GitLab has no per-account `type` field like
 /// GitHub, so we match on username only (plus the `bot` flag, handled above).
 fn is_bot_user(login: &str) -> bool {
@@ -252,8 +252,8 @@ fn note_is_human(note: &Value) -> bool {
     !is_system_note(note) && !is_bot_author(note)
 }
 
-/// Pick the linked issue IID from a `/closes_issues` response: the smallest IID
-/// (BR-006). Returns `None` when there are no closed issues.
+/// Pick the linked issue IID from a `/closes_issues` response: the smallest IID.
+/// Returns `None` when there are no closed issues.
 fn lowest_closed_issue_iid(closes: &[Value]) -> Option<u64> {
     closes
         .iter()
@@ -261,7 +261,7 @@ fn lowest_closed_issue_iid(closes: &[Value]) -> Option<u64> {
         .min()
 }
 
-/// Build the `repo_slug` used for the task directory (BR-008):
+/// Build the `repo_slug` used for the task directory:
 /// `<provider>-<owner_or_namespace>-<repo>-<repo_id[:6]>`, lowercased, every
 /// char outside `[a-z0-9]` replaced by `-`, and consecutive `-` collapsed.
 pub fn repo_slug(provider: &str, owner: &str, repo: &str, repo_id: &str) -> String {
@@ -359,7 +359,7 @@ fn note_author(node: &Value) -> String {
 }
 
 impl GitlabClient {
-    /// Fetch a GitLab issue + its human notes and render task markdown (FR-002).
+    /// Fetch a GitLab issue + its human notes and render task markdown.
     pub async fn build_issue_markdown(&self, issue_iid: u64) -> Result<String, String> {
         let issue = self.get_json(&self.url(&format!("issues/{}", issue_iid))).await?;
 
@@ -411,7 +411,7 @@ impl GitlabClient {
     }
 
     /// Resolve the linked issue for an MR: explicit param, else the smallest
-    /// `closes_issues` IID, else `NO_LINKED_ISSUE` (BR-006).
+    /// `closes_issues` IID, else `NO_LINKED_ISSUE`.
     async fn resolve_linked_issue(
         &self,
         mr_iid: u64,
@@ -433,7 +433,7 @@ impl GitlabClient {
     }
 
     /// Fetch an MR (metadata, changes, notes, approvals) and render task
-    /// markdown (FR-003). Returns the markdown and the resolved linked issue.
+    /// markdown. Returns the markdown and the resolved linked issue.
     pub async fn build_mr_markdown(
         &self,
         mr_iid: u64,
@@ -597,7 +597,7 @@ impl GitlabClient {
             }
         }
 
-        // Approvals -> ## Reviews (BR-010).
+        // Approvals -> ## Reviews.
         if let Ok(approvals) = self
             .get_json(&self.url(&format!("merge_requests/{}/approvals", mr_iid)))
             .await

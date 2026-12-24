@@ -198,7 +198,7 @@ pub struct RespondPermissionPayload {
     /// The user picked "always" (or the decision came from a standing
     /// allow-list). Forwarded to the sidecar so an engine with its own
     /// session-scoped approval cache (codex `acceptForSession`) can stop
-    /// re-asking. Remote decisions are once-only (BR-016/AC-17) and never set it.
+    /// re-asking. Remote decisions are once-only and never set it.
     #[serde(default)]
     pub remember: bool,
     /// The webview answered from the project's standing allow / deny list, not
@@ -240,7 +240,7 @@ pub async fn respond_permission(
 pub(crate) const PERMISSION_ALREADY_HANDLED: &str = "permission already handled";
 
 /// Core of [`respond_permission`] over concrete refs so background tasks (the
-/// Remote Control host agent, FR-007) can reuse the exact same permission-answer
+/// Remote Control host agent) can reuse the exact same permission-answer
 /// path without a Tauri `State`. Same contract as the command.
 ///
 /// The request is CLAIMED first (taken out of the pending store), so when the
@@ -262,7 +262,7 @@ pub(crate) async fn respond_permission_inner(
     else {
         return Err(PERMISSION_ALREADY_HANDLED.to_string());
     };
-    // GĐ3: a broker-side `Ask` (gh/glab) registers its request_id here. If this
+    // A broker-side `Ask` (gh/glab) registers its request_id here. If this
     // response matches one, resolve its oneshot and return — the sidecar knows
     // nothing about it, so we must NOT route it over stdin. Non-matching ids fall
     // through to the unchanged sidecar path below.

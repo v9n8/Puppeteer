@@ -75,7 +75,7 @@ test('the askpass helper has a Windows .cmd wrapper that runs it with node (AU-3
   assert.ok(fs.readFileSync(path.join(dir, 'puppeteer-askpass'), 'utf8').startsWith('#!/usr/bin/env node'))
   const cmd = fs.readFileSync(path.join(dir, 'puppeteer-askpass.cmd'), 'utf8')
   assert.match(cmd, /^@node "%~dp0puppeteer-askpass" %\*\r?$/m)
-  // Only the prompt is forwarded; the passphrase stays in the environment (SEC-301).
+  // Only the prompt is forwarded; the passphrase stays in the environment.
   assert.doesNotMatch(cmd, /PUPPETEER_ASKPASS_PASS/)
 })
 
@@ -99,7 +99,7 @@ test('buildExecRequest: op exec, cwd, the caller env, selectors; no host claim',
   assert.equal(az.account, undefined)
 })
 
-// F-03: the run's broker secret proves the request comes from that run.
+// The run's broker secret proves the request comes from that run.
 test('buildExecRequest: carries the run secret only when the env has one', () => {
   const env = { PUPPETEER_PROJECT_ID: 'p1', PUPPETEER_RUN_ID: 'r1', PUPPETEER_BROKER_AUTH: 'sec-1' }
   assert.equal(buildExecRequest('gh', ['pr', 'list'], env, '/repo').req.run_secret, 'sec-1')

@@ -567,7 +567,7 @@ mod tests {
         assert_eq!(spawn["inputSchema"]["required"], json!(["prompt"]));
     }
 
-    /// QO-AC84: the conductor learns when to flag a rework from the tool itself.
+    /// The conductor learns when to flag a rework from the tool itself.
     #[test]
     fn send_takes_an_optional_rework_flag() {
         let specs = tool_specs();

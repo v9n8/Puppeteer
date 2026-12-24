@@ -13,7 +13,7 @@ function fakeTarget() {
 }
 const tick = () => new Promise((r) => setTimeout(r, 5))
 
-test('AC-6 the key press that opens a dialog cannot reach its listener', async () => {
+test('the key press that opens a dialog cannot reach its listener', async () => {
   const target = fakeTarget()
   addKeydownNextTick(target, () => {})
   assert.equal(target.fns.size, 0)

@@ -1,15 +1,15 @@
-//! Layer 3c: the routing policy follows the recorded results (QO-FR44 …
-//! QO-FR50). No model is called: [`recompute`] moves each task kind at most
+//! Layer 3c: the routing policy follows the recorded results.
+//! No model is called: [`recompute`] moves each task kind at most
 //! one step on the 9-tier ladder (`haiku/low` < … < `opus/high`), down when the
 //! tier below did well enough and is not below the kind's floor, up when the
 //! current tier failed too often (both → up: errors fall on the side of
-//! quality). Only results with a strong signal count (QO-FR08-02). A changed
+//! quality). Only results with a strong signal count. A changed
 //! table becomes a new version for new sessions (switch [`AUTO_SETTING`] on)
 //! or a proposal shown in Settings › Routing (off). A step down that no
 //! objective success on the tier below backs (only self-graded checks) is never
-//! applied on its own: it stays a proposal even with the switch on (QO-FR08-03).
-//! A Claude step down must also cost less per accepted result ([`cost::gate`],
-//! QO-FR08-16); one that does not, or lacks the data, is held and only shown.
+//! applied on its own: it stays a proposal even with the switch on.
+//! A Claude step down must also cost less per accepted result ([`cost::gate`]);
+//! one that does not, or lacks the data, is held and only shown.
 //!
 //! Codex tiers (model slug, effort) are counted apart, by engine, and move on
 //! the live Codex list, up only ([`codex`]).
@@ -98,11 +98,11 @@ pub struct Basis {
     pub objective_successes: u32,
 }
 
-/// Keyed by task kind and a tier of one engine (QO-FR08-09).
+/// Keyed by task kind and a tier of one engine.
 pub type Stats = HashMap<(String, TierKey), Basis>;
 
 /// Pure: the counted results per (task kind, engine tier). Rows of `other`,
-/// of no known tier or not counted (QO-FR34) are left out.
+/// of no known tier or not counted are left out.
 pub fn stats(rows: &[DecisionRow]) -> Stats {
     let mut out = Stats::new();
     for row in rows {
@@ -178,7 +178,7 @@ impl Moves {
     }
 }
 
-/// Pure (QO-FR45, QO-AC57 … QO-AC61, QO-AC81): the moves of a recompute. A
+/// Pure: the moves of a recompute. A
 /// kind with no tier (`other`) never moves; one without enough data stays. A
 /// step down whose tier below has no objective success goes to `propose`.
 /// Codex tiers are left to [`codex::recompute`].
@@ -258,7 +258,7 @@ pub fn diff(from: &[KindRule], to: &[KindRule]) -> Vec<Change> {
         .collect()
 }
 
-/// Pure (QO-AC62): whether to recompute now. Forced ("Update now") always;
+/// Pure: whether to recompute now. Forced ("Update now") always;
 /// otherwise ≥ [`MIN_HOURS_BETWEEN`] since the last time (or never before) and
 /// ≥ [`MIN_NEW_RESULTS`] counted results since.
 pub fn should_recompute(last: Option<DateTime<Utc>>, new_results: usize, now: DateTime<Utc>, forced: bool) -> bool {
@@ -268,7 +268,7 @@ pub fn should_recompute(last: Option<DateTime<Utc>>, new_results: usize, now: Da
 
 /// Changes found while [`AUTO_SETTING`] was off, against version `based_on`;
 /// or, with `unproven`, step downs not applied with it on because no objective
-/// success backs them (QO-FR08-03).
+/// success backs them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Proposal {
     pub based_on: i64,
@@ -377,7 +377,7 @@ async fn codex_list(db: &Db, table: &[KindRule]) -> Vec<Rung> {
 }
 
 /// Recompute the table at `now`, behind the gates unless `forced`, and act on
-/// it (QO-AC61, QO-AC63, QO-AC64).
+/// it.
 pub async fn run(db: &Db, forced: bool, now: DateTime<Utc>) -> Result<Recomputed, String> {
     let _one_at_a_time = LOCK.lock().await;
     let (last, new_results) = schedule::gate_inputs(db).await?;
@@ -425,7 +425,7 @@ pub async fn run(db: &Db, forced: bool, now: DateTime<Utc>) -> Result<Recomputed
     Ok(Recomputed::Created { version: created, changes: applicable })
 }
 
-/// "Go back to this version" (QO-FR50, QO-AC65): a new version with the
+/// "Go back to this version": a new version with the
 /// chosen one's table (source `revert`), and automatic updates switched off so
 /// the next recompute does not bring the dropped change straight back.
 pub async fn revert(db: &Db, version: i64) -> Result<i64, String> {
@@ -483,7 +483,7 @@ pub async fn list(db: &Db) -> Result<Policies, String> {
     Ok(Policies { versions, proposal, schedule: schedule::status(db, Utc::now()).await? })
 }
 
-/// An automatic version to tell the user about once (QO-FR48).
+/// An automatic version to tell the user about once.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Notice {
     pub version: i64,
@@ -541,7 +541,7 @@ mod tests {
     }
 
     /// Every success confirmed by someone else (objective), so only the
-    /// thresholds decide; QO-AC81 covers the self-graded case.
+    /// thresholds decide; `self_graded_checks_only_propose_a_step_down` covers the self-graded case.
     fn stats_of(entries: &[(&str, Tier, u32, u32)]) -> Stats {
         entries
             .iter()
@@ -561,7 +561,6 @@ mod tests {
         assert_eq!(step_up(Tier::new(Opus, High)), None);
     }
 
-    /// QO-AC57, QO-AC58.
     #[test]
     fn a_kind_steps_down_on_twenty_good_results_below() {
         let table = [rule("test", Tier::new(Sonnet, Medium), Tier::new(Sonnet, Low))];
@@ -586,7 +585,6 @@ mod tests {
         assert!(recompute(&table, &stats_of(&[("test", Tier::new(Sonnet, Low), 17, 3)])).is_empty());
     }
 
-    /// QO-AC59.
     #[test]
     fn a_kind_never_goes_below_its_floor() {
         let table = [rule("implement", Tier::new(Sonnet, Medium), Tier::new(Sonnet, Medium))];
@@ -597,7 +595,7 @@ mod tests {
         assert!(recompute(&table, &stats).is_empty());
     }
 
-    /// QO-AC60, and up wins when both hold.
+    /// Up wins when both hold.
     #[test]
     fn a_kind_steps_up_once_on_too_many_failures() {
         let table = [rule("review", Tier::new(Sonnet, Medium), Tier::new(Sonnet, Medium))];
@@ -618,7 +616,7 @@ mod tests {
         assert_eq!(recompute(&top, &stats).apply[0].to, Some(Tier::new(Opus, Medium)));
     }
 
-    /// QO-AC61 (pure part): no data, no move; `other` never moves.
+    /// Pure part: no data, no move; `other` never moves.
     #[test]
     fn without_enough_data_the_table_stays() {
         let table = policy::v1_table();
@@ -653,7 +651,7 @@ mod tests {
         );
     }
 
-    /// QO-AC75: sub-agents that only completed carry no strong signal, so
+    /// Sub-agents that only completed carry no strong signal, so
     /// nothing is counted and nothing moves.
     #[test]
     fn sub_agents_that_only_completed_move_nothing() {
@@ -664,7 +662,7 @@ mod tests {
         assert_eq!(recompute(&table, &s), Moves::default());
     }
 
-    /// QO-AC76: five results on the current tier, all failed, step the kind up once.
+    /// Five results on the current tier, all failed, step the kind up once.
     #[test]
     fn five_failures_on_the_current_tier_step_up() {
         let table = [rule("implement", Tier::new(Opus, Medium), Tier::new(Sonnet, Medium))];
@@ -693,7 +691,7 @@ mod tests {
         assert_eq!(recompute(&table, &stats(&retried)), moves);
     }
 
-    /// QO-AC81: self-graded checks alone never step a kind down on their own;
+    /// Self-graded checks alone never step a kind down on their own;
     /// the move is only proposed. One objective success on the tier below
     /// lets it apply.
     #[test]
@@ -726,7 +724,6 @@ mod tests {
         assert_eq!((moves.apply.len(), moves.propose.len()), (1, 0));
     }
 
-    /// QO-AC62.
     #[test]
     fn the_gates_need_a_day_and_twenty_results_unless_forced() {
         let now = Utc::now();
@@ -776,7 +773,7 @@ mod tests {
         sqlx::query_as("SELECT version, source FROM routing_policies ORDER BY version").fetch_all(db).await.unwrap()
     }
 
-    /// QO-AC62 at startup, QO-AC61, then QO-AC63: a change makes an `auto`
+    /// At startup, a change makes an `auto`
     /// version new sessions bind to, and one notice.
     #[tokio::test]
     async fn an_automatic_update_makes_a_version_and_one_notice() {
@@ -810,7 +807,6 @@ mod tests {
         assert_eq!(take_notice(&db).await.unwrap(), None, "shown once");
     }
 
-    /// QO-AC64.
     #[tokio::test]
     async fn with_automatic_updates_off_the_change_is_a_proposal() {
         let db = db().await;
@@ -827,7 +823,6 @@ mod tests {
         assert_eq!(listed.versions.len(), 1);
     }
 
-    /// QO-AC65.
     #[tokio::test]
     async fn going_back_copies_the_table_and_switches_automatic_updates_off() {
         let db = db().await;
@@ -861,7 +856,7 @@ mod tests {
         assert!(revert(&db, 99).await.is_err());
     }
 
-    /// QO-AC81 with automatic updates on: an unproven step down is stored as
+    /// With automatic updates on, an unproven step down is stored as
     /// a proposal, not a version; a step up found with it still makes one.
     #[tokio::test]
     async fn an_unproven_step_down_is_only_proposed() {

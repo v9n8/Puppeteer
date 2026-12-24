@@ -41,13 +41,13 @@ const allowed = (argv) => assert.equal(checkGitArgv(argv), null, JSON.stringify(
 const slash = (p) => p.replace(/\\/g, '/')
 
 const pureCases = {
-  'only the commands that need the network run (D-2)'() {
+  'only the commands that need the network run'() {
     for (const argv of [['status'], ['commit', '-m', 'x'], ['remote', 'add', 'a', 'b'], ['remote'], ['FETCH'], ['clone', 'x']]) refused(argv, NOT_RUN)
     for (const argv of [[], 'fetch', [1], ['fetch', 'a\0b'], null]) refused(argv, /Pass git arguments as an array of strings/)
     for (const argv of [['remote', 'show', '-n', 'origin'], ['remote', 'show', 'origin'], ['ls-remote', 'origin', 'refs/pull/1/head'],
       ['push', '-u', 'origin', 'HEAD'], ['fetch', 'origin', 'pull/7/head:refs/remotes/origin/pr/7'], ['pull', '--ff-only']]) allowed(argv)
   },
-  'every option that could change the program, repo or config git uses is refused (R4)'() {
+  'every option that could change the program, repo or config git uses is refused'() {
     // Global options of git, under every command.
     for (const cmd of ['fetch', 'ls-remote', 'pull', 'push']) {
       for (const opt of ['-c', '-cx=y', '-qc', '-C', '-Cdir', '--config-env=a=b', '--exec-path=/x', '--git-dir=/x', '--git-d=/x',
@@ -73,7 +73,7 @@ const pureCases = {
       ['pull', '--strategy-option=ours'], ['fetch', '-j4'], ['fetch', '-oc'], ['fetch', '--depth=1', '--prune', '--unshallow', '--update-shallow'],
       ['push', '--force', '--delete', 'origin', 'x'], ['push', '-oci', 'origin'], ['ls-remote', '--heads', 'origin'], ['fetch', '--', 'origin']]) allowed(argv)
   },
-  'the git binary and the forwarded names per OS (R5, D-3)'() {
+  'the git binary and the forwarded names per OS'() {
     assert.equal(gitBinary('darwin'), 'git')
     assert.equal(gitBinary('linux'), 'git')
     assert.equal(gitBinary('win32'), 'git.exe')
@@ -88,7 +88,7 @@ const pureCases = {
       assert.deepEqual(gitEnvNames({ ...env, ...broken }, 'linux'), fixed, JSON.stringify(broken))
     }
   },
-  'the git child env: no broker secret, our entries after the run\'s, nothing else added (R6, D-3)'() {
+  'the git child env: no broker secret, our entries after the run\'s, nothing else added'() {
     const env = { ...runGitEnv('http://127.0.0.1:7', TOKEN), PUPPETEER_BROKER_AUTH: BROKER_SECRET, PATH: '/bin' }
     const child = gitChildEnv(env, { account: 'work', hooksPath: '/h' })
     assert.equal(child.PUPPETEER_BROKER_AUTH, undefined)
@@ -132,7 +132,7 @@ const pureCases = {
       assert.deepEqual(hooksOf(child), ['/h', undefined], JSON.stringify(env))
     }
   },
-  'no token or env value reaches the Codex config, only names (R6, D-3)'() {
+  'no token or env value reaches the Codex config, only names'() {
     const runEnv = {
       ...runGitEnv('http://127.0.0.1:7', TOKEN), GIT_CONFIG_VALUE_1: 'sentinel-helper-value',
       PUPPETEER_BROKER_SOCK: '/b.sock', PUPPETEER_PROJECT_ID: 'p', PUPPETEER_RUN_ID: 'r', PUPPETEER_BROKER_AUTH: BROKER_SECRET,
@@ -144,7 +144,7 @@ const pureCases = {
     const { args } = addGithubMcp({ args: [], env: {} }, github, new Set())
     for (const value of [TOKEN, BROKER_SECRET, 'sentinel-helper-value']) assert.ok(!args.some((a) => a.includes(value)), value)
   },
-  'output names the real remote and carries no credential (R6)'() {
+  'output names the real remote and carries no credential'() {
     const env = { PUPPETEER_PROXY_URL: 'http://127.0.0.1:7', PUPPETEER_PROXY_TOKEN: TOKEN, PUPPETEER_BROKER_AUTH: BROKER_SECRET }
     assert.equal(cleanGitOutput('fatal: https://u:t@github.com/x and http://tok@h/y', env), 'fatal: https://github.com/x and http://h/y')
     assert.equal(cleanGitOutput('From http://127.0.0.1:7/git/@me/github.com/o/r\nTo http://127.0.0.1:7/git/github.com/o/r.git', env),
@@ -155,7 +155,7 @@ const pureCases = {
     assert.equal(cleanGitOutput('From http://u:pw@127.0.0.1:7/git/github.com/o/r', env), 'From https://github.com/o/r')
     assert.equal(cleanGitOutput("'http://127.0.0.1:7/blocked/u:pw@198.51.100.7/x/' not found", env), "'http://198.51.100.7/x/' not found")
   },
-  async 'without the run\'s git proxy the tool says so (D-3)'() {
+  async 'without the run\'s git proxy the tool says so'() {
     const r = await runGit(['fetch', 'origin'], { cwd: tmpdir(), env: { PATH: process.env.PATH } })
     assert.deepEqual(r, { text: "Puppeteer's git proxy is not set up for this session, so this tool cannot reach a remote.", isError: true })
   },
@@ -270,7 +270,7 @@ function plantSubmodule({ root, work, local, bare }) {
 const noSecret = (text) => assert.ok(!text.includes(TOKEN) && !text.includes(BROKER_SECRET), text)
 
 const serverCases = {
-  async 'fetch and ls-remote reach the remote through the proxy; no hook runs (E1, R1, D-5)'() {
+  async 'fetch and ls-remote reach the remote through the proxy; no hook runs'() {
     await withServer(async ({ root, work, prHead, proxy, server, local }) => {
       const init = await server.request('initialize', {})
       assert.match(init.instructions, /Run them with this server’s git tool/)
@@ -295,7 +295,7 @@ const serverCases = {
       assert.ok(existsSync(marker), 'the control hook did not run')
     })
   },
-  async 'a push reaches the remote, and a declined one fails with git\'s error (R2, D-4)'() {
+  async 'a push reaches the remote, and a declined one fails with git\'s error'() {
     await withServer(async ({ proxy, server, local, inBare }) => {
       local('commit', '-q', '--allow-empty', '-m', 'mine')
       const pushed = await server.git(['push', 'origin', 'HEAD:refs/heads/agent'])
@@ -308,7 +308,7 @@ const serverCases = {
       noSecret(denied.text)
     })
   },
-  async 'git reaches no other remote, and refused commands do not run (R3, R4, E2)'() {
+  async 'git reaches no other remote, and refused commands do not run'() {
     await withServer(async ({ root, proxy, server, local, bare }) => {
       // A repo's own protocol.<name>.allow beats the generic protocol.allow.
       for (const p of ['file', 'https', 'ssh', 'ext']) local('config', `protocol.${p}.allow`, 'always')
@@ -381,7 +381,7 @@ const serverCases = {
       assert.ok(!existsSync(marker), 'a repo hook ran under the tool')
     }, { guard: true })
   },
-  async 'a push in a Git LFS repository is refused before git pushes (R2)'() {
+  async 'a push in a Git LFS repository is refused before git pushes'() {
     await withServer(async ({ work, server, local, inBare }) => {
       writeFileSync(join(work, '.gitattributes'), '*.bin filter=lfs diff=lfs merge=lfs -text\n')
       writeFileSync(join(work, 'a.bin'), 'x')

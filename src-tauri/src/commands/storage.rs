@@ -242,7 +242,7 @@ pub async fn get_storage_stats(db: State<'_, Db>) -> Result<StorageStats, String
     }
 
     // Claude/Codex CLI session transcripts. Claude includes the global
-    // `~/.claude` store plus every managed multi-account config dir (AC-012).
+    // `~/.claude` store plus every managed multi-account config dir.
     let (mut claude_bytes, mut claude_files) = match home() {
         Some(h) => scan(&h.join(".claude").join("projects"), &is_jsonl),
         None => (0, 0),

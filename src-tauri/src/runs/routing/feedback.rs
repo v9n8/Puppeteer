@@ -1,4 +1,4 @@
-//! QO-FR08-07: the user's 👍 / 👎 on a sub-agent's or a worker's result card.
+//! The user's 👍 / 👎 on a sub-agent's or a worker's result card.
 //! The rating goes on the work's `routing_decisions` row (`feedback`, 1 | -1)
 //! and decides its outcome over every other signal (`report::outcome`).
 //!
@@ -122,7 +122,7 @@ mod tests {
         sqlx::query_as(&format!("SELECT {ROW_COLUMNS} FROM routing_decisions WHERE id = ?")).bind(id).fetch_one(db).await.unwrap()
     }
 
-    /// QO-AC80: 👎 on a worker whose own check said PASS makes it a failure,
+    /// 👎 on a worker whose own check said PASS makes it a failure,
     /// in its outcome and in the counts the policy update reads.
     #[tokio::test]
     async fn a_thumbs_down_fails_a_worker_that_passed_its_check() {

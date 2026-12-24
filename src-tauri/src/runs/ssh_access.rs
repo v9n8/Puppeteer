@@ -1,19 +1,19 @@
 //! Transparent SSH access for a Claude run (ssh-transparent-connect pivot).
 //!
-//! When a project has VPS servers mapped (GĐ2), a Claude run is given a per-run
+//! When a project has VPS servers mapped, a Claude run is given a per-run
 //! ssh config + a private ssh-agent so the agent can `ssh <alias> '<cmd>'` with
 //! zero interaction — the same "credential mediated per project" model as the
-//! gh/glab broker. Only servers mapped to THIS project appear (BR-301 isolation).
+//! gh/glab broker. Only servers mapped to THIS project appear.
 //!
 //! This module is split into two layers:
 //!   - PURE builders (`slugify_alias`, `build_ssh_config`, `build_ssh_context`)
 //!     that take an already-resolved `&[MappedServer]` → `String`. They touch no
 //!     DB / Keychain / filesystem and are exhaustively unit-tested. By
 //!     construction they can NEVER see a passphrase: `MappedServer` carries only
-//!     `has_passphrase` (a bool), never the secret value (SEC-301 / AC-306).
+//!     `has_passphrase` (a bool), never the secret value.
 //!   - The async orchestration (`prepare_ssh_access` + `SshAccessGuard`, in T4)
 //!     that queries the mapping, writes the config, spawns the agent and loads
-//!     keys via askpass — verified at runtime (NFR-304), not in these unit tests.
+//!     keys via askpass — verified at runtime, not in these unit tests.
 
 use crate::db::Db;
 use crate::procs::HideConsole;
@@ -29,7 +29,7 @@ pub(crate) mod win_agent;
 
 /// One project-mapped server, ready to render into an ssh config `Host` block.
 ///
-/// NO passphrase field by construction (SEC-301): the passphrase never reaches
+/// NO passphrase field by construction: the passphrase never reaches
 /// the pure config/context builders — it only lives inside `prepare_ssh_access`
 /// at ssh-add time. `has_passphrase` merely drives whether an ssh-add-via-askpass
 /// step runs; it is not a secret.
@@ -54,7 +54,7 @@ pub struct MappedServer {
 /// non-alphanumeric characters falls back to `"server"`. If the result already
 /// exists in `existing`, a `-2`, `-3`… suffix is appended until it is unique.
 /// The returned alias is inserted into `existing` so repeated calls accumulate
-/// uniqueness (AC-304).
+/// uniqueness.
 pub fn slugify_alias(label: &str, existing: &mut HashSet<String>) -> String {
     let mut slug = String::new();
     let mut prev_dash = false;
@@ -89,11 +89,11 @@ pub fn slugify_alias(label: &str, existing: &mut HashSet<String>) -> String {
 }
 
 /// Render the full per-run ssh config from an already-aliased server list.
-/// Empty input → `""` (no-op: caller writes no file, sets no `PUPPETEER_SSH_CONFIG`
-/// — AC-305). One `Host` block per server; `IdentityFile` is emitted ONLY for
+/// Empty input → `""` (no-op: caller writes no file, sets no `PUPPETEER_SSH_CONFIG`).
+/// One `Host` block per server; `IdentityFile` is emitted ONLY for
 /// `auth_method="key"` with a non-empty path. Always sets `BatchMode yes` +
 /// `StrictHostKeyChecking accept-new` + `IdentitiesOnly yes` so ssh never
-/// prompts (BR-303). NEVER contains a passphrase (SEC-301): `MappedServer` has
+/// prompts. NEVER contains a passphrase: `MappedServer` has
 /// no passphrase field.
 ///
 /// `IdentityAgent` is pinned **per Host** so agent-auth and key-auth servers use
@@ -158,9 +158,9 @@ fn ssh_config_value(v: &str) -> String {
 }
 
 /// Build the appended system-prompt block listing the run's available servers so
-/// Claude knows the aliases + how to use them (AC-308). Empty input → `""` so
-/// the caller appends nothing (AC-305 no-op). Contains only public metadata
-/// (alias/host/user) — NEVER a secret (SEC-301).
+/// Claude knows the aliases + how to use them. Empty input → `""` so
+/// the caller appends nothing (no-op). Contains only public metadata
+/// (alias/host/user) — NEVER a secret.
 pub fn build_ssh_context(servers: &[MappedServer]) -> String {
     if servers.is_empty() {
         return String::new();
@@ -191,19 +191,19 @@ pub fn build_ssh_context(servers: &[MappedServer]) -> String {
 
 /// A mapped server paired with its DB id. The id is kept OUT of `MappedServer`
 /// (which flows into the pure builders) and used only to fetch the passphrase at
-/// ssh-add time — never rendered anywhere (SEC-301).
+/// ssh-add time — never rendered anywhere.
 struct MappedServerWithId {
     server_id: String,
     server: MappedServer,
 }
 
-/// Query the servers mapped to `project_id` (GĐ2 `project_servers` × `servers`)
+/// Query the servers mapped to `project_id` (`project_servers` × `servers`)
 /// and resolve them into `MappedServer`s with unique aliases. Mirrors
 /// `list_project_servers`'s JOIN but scoped to the fields the ssh layer needs;
-/// `WHERE ps.project_id = ?` enforces isolation (BR-301 / SEC-302). A server
+/// `WHERE ps.project_id = ?` enforces isolation. A server
 /// mapped under multiple roles is de-duplicated by server id so it yields a
 /// single Host block. `has_passphrase` is read from the Keychain-backed store
-/// WITHOUT reading the value (SEC-301).
+/// WITHOUT reading the value.
 async fn mapped_servers_for_project(
     db: &Db,
     project_id: &str,
@@ -258,8 +258,8 @@ async fn granted_servers(db: &Db, project_id: &str) -> Result<Vec<MappedServerWi
     mapped_servers_for_project(db, project_id).await
 }
 
-/// Resolve the ssh context block for a project's mapped servers (AC-308). Empty
-/// string when the project maps no server (AC-305 no-op) or [`FEATURE`] is off.
+/// Resolve the ssh context block for a project's mapped servers. Empty
+/// string when the project maps no server (no-op) or [`FEATURE`] is off.
 /// Called by `build_account_context` (token.rs) so `start_run` is not touched.
 pub async fn build_project_ssh_context(db: &Db, project_id: &str) -> String {
     match granted_servers(db, project_id).await {
@@ -321,7 +321,7 @@ impl Drop for SshAccessGuard {
 
 /// Prepare transparent SSH for one Claude run of `project_id`.
 ///
-/// Returns `Ok(None)` when the project maps no server (AC-305 no-op) or the VPS
+/// Returns `Ok(None)` when the project maps no server (no-op) or the VPS
 /// switch is off: no config is written, `PUPPETEER_SSH_CONFIG` is not set, no
 /// agent is spawned. Otherwise it:
 ///   - writes `<app_data>/ssh-runs/<run_id>/config` (dir 0700, file 0600) from
@@ -329,12 +329,12 @@ impl Drop for SshAccessGuard {
 ///   - spawns a per-run `ssh-agent -a <dir>/agent.sock`,
 ///   - for each `key` server with a stored passphrase, runs `ssh-add <key>` with
 ///     the passphrase supplied via `PUPPETEER_ASKPASS_PASS` on the ssh-add child env
-///     + `SSH_ASKPASS`/`SSH_ASKPASS_REQUIRE=force` (SEC-301: never argv/file/log),
+///     + `SSH_ASKPASS`/`SSH_ASKPASS_REQUIRE=force` (never argv/file/log),
 ///   - sets `PUPPETEER_SSH_CONFIG` + `SSH_AUTH_SOCK` on `cmd` (the shim dir is already
 ///     on PATH via `prepend_shim_path` in `wire_broker`),
 ///   - returns an `SshAccessGuard` to store in `RunHandles`.
 ///
-/// Fail-soft (BR-303): agent/ssh-add failures are logged as warnings (NEVER the
+/// Fail-soft: agent/ssh-add failures are logged as warnings (NEVER the
 /// passphrase) and do not abort the run — ssh may still fail at use time and the
 /// agent sees the error in output.
 pub async fn prepare_ssh_access(
@@ -346,7 +346,7 @@ pub async fn prepare_ssh_access(
 ) -> Result<Option<SshAccessGuard>, String> {
     let mapped = granted_servers(db, project_id).await?;
     if mapped.is_empty() {
-        return Ok(None); // AC-305: no-op.
+        return Ok(None); // no-op.
     }
 
     // Per-run scratch dir under app data: <app_data>/ssh-runs/<run_id>/.
@@ -388,7 +388,7 @@ pub async fn prepare_ssh_access(
         None
     };
 
-    // Write the ssh config (0600). Contains no secret (SEC-301).
+    // Write the ssh config (0600). Contains no secret.
     let servers: Vec<MappedServer> = mapped.iter().map(|m| m.server.clone()).collect();
     let config_body = build_ssh_config(&servers, user_sock.as_deref(), per_run_sock.as_deref());
     let config_path = dir.join("config");
@@ -469,7 +469,7 @@ fn parse_agent_pid(text: &str) -> Option<u32> {
 }
 
 /// Run `ssh-add <key>` against the per-run agent, supplying the passphrase via
-/// the child's `PUPPETEER_ASKPASS_PASS` env + the puppeteer-askpass helper (SEC-301: the
+/// the child's `PUPPETEER_ASKPASS_PASS` env + the puppeteer-askpass helper (the
 /// passphrase is never on argv, never in a file, never logged). Fail-soft.
 async fn add_key(app: &AppHandle, _db: &Db, sock_path: &std::path::Path, server_id: &str, key_path: &str) {
     // Read the passphrase from the Keychain-backed store at the last moment.
@@ -494,7 +494,7 @@ async fn add_key(app: &AppHandle, _db: &Db, sock_path: &std::path::Path, server_
         // OpenSSH >= 8.4: force askpass even with no tty/DISPLAY (headless).
         .env("SSH_ASKPASS_REQUIRE", "force")
         .env("DISPLAY", ":0")
-        // The passphrase travels ONLY on this child process's env (SEC-301).
+        // The passphrase travels ONLY on this child process's env.
         .env("PUPPETEER_ASKPASS_PASS", &passphrase)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
@@ -561,7 +561,7 @@ mod tests {
         }
     }
 
-    // ---- AC-303: config renders the right fields, isolates unmapped servers ----
+    // ---- config renders the right fields, isolates unmapped servers ----
 
     #[test]
     fn paths_with_spaces_are_quoted() {
@@ -573,7 +573,7 @@ mod tests {
 
     #[test]
     fn build_ssh_config_two_blocks_with_and_without_identity_file() {
-        // S1 key+path, S2 agent — mirrors the AC-303 scenario.
+        // S1 key+path, S2 agent.
         let servers = vec![
             key_server("s1", "203.0.113.10", Some("/home/u/.ssh/id_ed25519"), true),
             agent_server("s2", "198.51.100.5"),
@@ -598,7 +598,7 @@ mod tests {
         assert!(cfg.contains("User root"));
         assert!(cfg.contains("Port 22"));
         assert!(cfg.contains("Port 2222"));
-        // A server not in the list never appears (BR-301 isolation).
+        // A server not in the list never appears.
         assert!(!cfg.contains("Host s3"));
     }
 
@@ -613,13 +613,13 @@ mod tests {
 
     #[test]
     fn build_ssh_config_empty_is_noop() {
-        // AC-305: no servers → empty config (caller writes nothing).
+        // No servers → empty config (caller writes nothing).
         assert_eq!(build_ssh_config(&[], None, None), "");
     }
 
     #[test]
     fn build_ssh_config_never_contains_passphrase() {
-        // SEC-301 / AC-306: MappedServer has no passphrase field, so a
+        // MappedServer has no passphrase field, so a
         // passphrase-shaped token can never appear in the rendered config.
         let servers = vec![
             key_server("s1", "h1", Some("/k1"), true),
@@ -680,7 +680,7 @@ mod tests {
         assert!(!cfg.contains("IdentityAgent"));
     }
 
-    // ---- AC-304: alias slug + uniqueness ----
+    // ---- alias slug + uniqueness ----
 
     #[test]
     fn slugify_alias_is_deterministic_and_lowercased() {
@@ -690,7 +690,7 @@ mod tests {
 
     #[test]
     fn slugify_alias_dedupes_duplicate_labels() {
-        // AC-304: two identical labels → unique aliases with -2 suffix.
+        // Two identical labels → unique aliases with -2 suffix.
         let mut seen = HashSet::new();
         assert_eq!(slugify_alias("My Server", &mut seen), "my-server");
         assert_eq!(slugify_alias("My Server", &mut seen), "my-server-2");
@@ -713,17 +713,17 @@ mod tests {
         assert_eq!(slugify_alias("@@@", &mut seen), "server-2");
     }
 
-    // ---- AC-308 / AC-305: context block ----
+    // ---- context block ----
 
     #[test]
     fn build_ssh_context_empty_is_noop() {
-        // AC-305: no servers → empty context (caller appends nothing).
+        // No servers → empty context (caller appends nothing).
         assert_eq!(build_ssh_context(&[]), "");
     }
 
     #[test]
     fn build_ssh_context_lists_alias_host_user_and_usage() {
-        // AC-308: alias/host/user + the `ssh <alias>` usage hint.
+        // alias/host/user + the `ssh <alias>` usage hint.
         let servers = vec![
             key_server("web", "203.0.113.10", Some("/k"), true),
             agent_server("db", "198.51.100.5"),
@@ -742,7 +742,6 @@ mod tests {
 
     #[test]
     fn build_ssh_context_never_contains_passphrase() {
-        // SEC-301 / AC-306.
         let servers = vec![key_server("web", "h", Some("/k"), true)];
         let ctx = build_ssh_context(&servers);
         assert!(!ctx.to_lowercase().contains("passphrase"));
@@ -763,7 +762,7 @@ mod tests {
         assert_eq!(parse_agent_pid("no pid here\n"), None);
     }
 
-    // ---- mapped_servers_for_project: isolation + empty (BR-301 / AC-305) ----
+    // ---- mapped_servers_for_project: isolation + empty ----
 
     use sqlx::sqlite::SqlitePoolOptions;
 
@@ -800,7 +799,7 @@ mod tests {
 
     #[tokio::test]
     async fn mapped_servers_empty_when_project_maps_none() {
-        // AC-305: no mapping → empty list → context is empty (no-op).
+        // No mapping → empty list → context is empty (no-op).
         let db = mem_db().await;
         let list = mapped_servers_for_project(&db, "p1").await.unwrap();
         assert!(list.is_empty());
@@ -809,7 +808,7 @@ mod tests {
 
     #[tokio::test]
     async fn mapped_servers_isolated_to_project() {
-        // BR-301 / SEC-302: only this project's servers are returned.
+        // Only this project's servers are returned.
         let db = mem_db().await;
         sqlx::query(
             "INSERT INTO servers (id, label, host, port, username, auth_method, private_key_path) \

@@ -109,7 +109,7 @@ export const useServersStore = defineStore('servers', () => {
     }
   }
 
-  // --- Per-project mapping (GĐ2) ---
+  // --- Per-project mapping ---
 
   /** List the servers mapped to a project (server summary + role). */
   async function listForProject(projectId: string): Promise<ProjectServer[]> {

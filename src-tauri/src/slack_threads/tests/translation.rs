@@ -35,7 +35,7 @@ async fn translation_partial_and_total_failure() {
         ("error", Some("translate_failed"))
     );
     // Originals stay readable, the title is derived from the original parent
-    // and original-text search still works (B-4).
+    // and original-text search still works.
     let v = env.view(&id).await;
     assert_eq!(v.messages.len(), 3);
     assert_eq!(

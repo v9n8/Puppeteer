@@ -1,4 +1,4 @@
-//! Which run holds which identity in the shared Windows agent (AU-30, D6).
+//! Which run holds which identity in the shared Windows agent (AU-30).
 //!
 //! The service agent is shared by the user's own ssh and by parallel runs, so
 //! an identity is removed only when the last run that holds it ends, and never

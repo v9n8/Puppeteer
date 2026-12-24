@@ -1,4 +1,4 @@
-//! Event tap at the source (FR-004 "ưu tiên tap tại nguồn").
+//! Event tap at the source.
 //!
 //! Rather than re-subscribing to dynamically-named Tauri events
 //! (`run:event:<id>` …) from the forwarder, `drain_sidecar` publishes every run
@@ -23,7 +23,7 @@ pub enum RemoteRunEvent {
         is_stderr: bool,
     },
     /// A tool permission request (was `run:permission_request:<id>`). Carries the
-    /// full context the Controller needs to decide (BR-007).
+    /// full context the Controller needs to decide.
     PermissionRequest {
         run_id: String,
         request_id: String,
@@ -95,7 +95,7 @@ impl RemoteRunEvent {
 /// The shared broadcast channel. Held in Tauri managed state; cloned into the
 /// forwarder as a subscriber. Capacity is generous so a briefly-slow forwarder
 /// lags rather than drops the newest live events (a lagging receiver is told via
-/// `RecvError::Lagged` and can trigger a history replay — FR-005/FR-012).
+/// `RecvError::Lagged` and can trigger a history replay).
 #[derive(Clone)]
 pub struct RemoteBus {
     tx: broadcast::Sender<RemoteRunEvent>,

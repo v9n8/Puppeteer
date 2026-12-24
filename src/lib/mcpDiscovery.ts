@@ -150,7 +150,7 @@ export interface ConnectorGroup {
   /** C1 / C2 / C4 of the profile (C3 sits on its row). */
   conflicts: ConflictCode[]
   rows: DiscoveryRow[]
-  /** Connector detection failed for it (AC-015): none of its connectors can be used. */
+  /** Connector detection failed for it: none of its connectors can be used. */
   problems: DiscoveryProblem[]
 }
 

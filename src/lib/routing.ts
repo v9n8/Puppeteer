@@ -91,7 +91,7 @@ export function routingReportCells(g: RoutingGroup): RoutingReportCells {
   }
 }
 
-/** The three QO-NFR13 rates: calls with a model, with an effort, with both. */
+/** The three adoption rates: calls with a model, with an effort, with both. */
 export function adoptionRates(a: RoutingAdoption): { model: string; effort: string; both: string } {
   return {
     model: percent(a.with_model, a.calls),

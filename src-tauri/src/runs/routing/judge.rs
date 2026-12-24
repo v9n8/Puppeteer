@@ -1,13 +1,13 @@
 //! QO-08: strong signals about delegated work that a later call gives, read by
 //! the recorder from the stream it already gets (no model call).
 //!
-//! - A check's verdict (QO-FR08-04): the policy asks a check sub-agent
+//! - A check's verdict: the policy asks a check sub-agent
 //!   (`review`, `test`) to end with `Verdict: PASS` or `Verdict: FAIL`. The
 //!   verdict judges the sub-agent `implement` work of the same run made since
 //!   the check verdict before that work ([`record_verdict`]). Only a foreground
 //!   call's reply is read; a background one's comes in a notification with no
 //!   text.
-//! - A rework (QO-FR08-05): a description starting `[kind] rework:` sends the
+//! - A rework: a description starting `[kind] rework:` sends the
 //!   nearest earlier sub-agent work of that kind in the run back.
 //!
 //! Both are written by `run_id`, so they reach work recorded by an earlier
@@ -72,7 +72,7 @@ pub fn is_rework(description: &str) -> bool {
 
 /// Store a check row's own verdict and judge the `implement` sub-agent rows of
 /// its run that the check looked at. Only a check (`review`, `test`) gives a
-/// verdict (QO-FR08-04): another kind's `Verdict:` line is ignored.
+/// verdict: another kind's `Verdict:` line is ignored.
 ///
 /// The window starts after the last verdict made before the last `implement`
 /// row ahead of the check, so checks with no new `implement` work between them
@@ -243,7 +243,7 @@ mod tests {
         rows.iter().map(|r| (r.0.as_str(), r.2.as_deref())).collect()
     }
 
-    /// QO-AC77: a check's FAIL fails the `implement` work before it; PASS
+    /// A check's FAIL fails the `implement` work before it; PASS
     /// confirms it (an objective success).
     #[tokio::test]
     async fn a_checks_verdict_judges_the_implement_work_before_it() {
@@ -316,7 +316,7 @@ mod tests {
         assert_eq!(judged_of(&rows)[3], ("[implement] B", Some("fail")));
     }
 
-    /// QO-FR08-04: only a check gives a verdict. An `implement` (or `docs`)
+    /// Only a check gives a verdict. An `implement` (or `docs`)
     /// reply that ends with `Verdict: PASS` judges nothing and does not close
     /// the window of the next real check.
     #[tokio::test]
@@ -333,7 +333,7 @@ mod tests {
         assert_eq!(judged_of(&rows)[..2], [("[implement] A", Some("fail")), ("[implement] B", Some("fail"))]);
     }
 
-    /// QO-AC78: `[kind] rework:` sends back the nearest earlier work of that
+    /// `[kind] rework:` sends back the nearest earlier work of that
     /// kind in the run, also one recorded by an earlier drain.
     #[tokio::test]
     async fn a_rework_sends_back_the_nearest_earlier_work_of_its_kind() {
@@ -360,7 +360,7 @@ mod tests {
         sqlx::query_as("SELECT id, rework_of, judged_by FROM routing_decisions ORDER BY rowid").fetch_all(db).await.unwrap()
     }
 
-    /// QO-AC89: a rework's row links to the work it redoes; the judged work
+    /// A rework's row links to the work it redoes; the judged work
     /// keeps the id of the check that failed it, also after a later PASS.
     #[tokio::test]
     async fn a_rework_and_a_verdict_link_their_rows() {
@@ -388,7 +388,7 @@ mod tests {
         assert_eq!(rows[0].2.as_deref(), Some(rows[1].0.as_str()));
     }
 
-    /// QO-AC90: the same work asked again one tier up links to the call it
+    /// The same work asked again one tier up links to the call it
     /// escalates; a plain first call links to nothing.
     #[tokio::test]
     async fn an_escalated_sub_agent_links_to_the_earlier_call() {

@@ -158,7 +158,7 @@ test('dropping a transcript clears only the entries (the store swaps raw output)
       assert.deepEqual(s[key], before[key], `${engine}: ${key} kept`)
     }
   }
-  // The Codex fixture carries a measured context the drop must keep (R5b).
+  // The Codex fixture carries a measured context the drop must keep.
   const codex = session('codex', codexEvents)
   assert.equal(codex.codexContext.engine, 'codex')
   Object.assign(codex, transcriptReset(true))

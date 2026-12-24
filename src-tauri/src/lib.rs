@@ -215,7 +215,7 @@ pub fn run() {
             // shared empty AZURE_CONFIG_DIR every run's sidecar points at.
             azure_sandbox::sync_all(&app_data_dir);
 
-            // App-wide singleton credential broker (GĐ7). One Unix socket (a
+            // App-wide singleton credential broker. One Unix socket (a
             // named pipe on Windows, see runs::broker::pipe) serves
             // every run for the whole app lifetime, so runs never race a per-run
             // socket that appears/disappears with them (fixes the sporadic
@@ -394,8 +394,7 @@ pub fn run() {
             // Remote Control (C1): managed state + event bus. The `drain_sidecar`
             // task publishes run events onto this bus (no-op when no room is
             // ACTIVE). If Remote Control was left enabled and its feature
-            // switch is on, auto-start the outbound relay agent (FR-001 "app
-            // khởi động khi tính năng đang bật").
+            // switch is on, auto-start the outbound relay agent.
             let remote_state = RemoteState::default();
             // Register the RemoteBus as its own managed state so the run event
             // tap in `sidecar.rs` (app.try_state::<RemoteBus>()) publishes onto

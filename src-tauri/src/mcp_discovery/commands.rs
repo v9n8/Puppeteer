@@ -2,7 +2,7 @@
 //!
 //! A scan has two halves: the file sources (a few small reads, run off the async threads) and the
 //! engine probes (one CLI per Claude profile, ~12 s). The files are read first and shown at once;
-//! the probes follow in the background (NFR-5) and [`CHANGED_EVENT`] tells the views to list
+//! the probes follow in the background and [`CHANGED_EVENT`] tells the views to list
 //! again. Triggers: app start ([`start`], never waited on), a project added (files only) and the
 //! reload button. The cache keeps rows only: a scanned export (it holds secret VALUEs) is dropped
 //! at once, and import / sync scan again.
@@ -134,7 +134,7 @@ async fn scan_files_now(app: &AppHandle, db: &Db, cache: &DiscoveryCache) -> Res
 }
 
 /// The probes of every Claude profile. When they cannot even be started, every profile fails:
-/// its stored connectors are dropped, so none can enter a run (FR-5).
+/// its stored connectors are dropped, so none can enter a run.
 async fn probe_once(app: &AppHandle) -> DiscoveryReport {
     let db = app.state::<Db>().inner().clone();
     let inputs = match DiscoveryInputs::load(app, &db).await {

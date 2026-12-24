@@ -102,7 +102,7 @@ pub fn is_higher(new: (Option<Model>, Option<Effort>), old: (Option<Model>, Opti
     matches!((new.1, old.1), (Some(n), Some(o)) if n > o)
 }
 
-/// The tier a failed worker is retried on (QO-FR39): one model family up while
+/// The tier a failed worker is retried on: one model family up while
 /// below the ceiling (its conductor's family), keeping the effort; at the
 /// ceiling, one effort level up, to `high` at most. A family not known on
 /// either side (the engine picks) only lets the effort go up: a model the
@@ -184,7 +184,7 @@ mod tests {
         assert!(!is_higher((None, None), (None, None)));
     }
 
-    /// QO-AC56, and the families no one can name.
+    /// Also the families no one can name.
     #[test]
     fn the_next_tier_is_one_family_up_then_one_effort_up() {
         assert_eq!(next_up(Some(Haiku), Some(Low), Some(Opus)), Some((Some(Sonnet), Some(Low))));

@@ -35,7 +35,7 @@ impl std::fmt::Display for CodexTier {
 
 /// One task kind's row. `tier: None` = the agent leaves `model` and `effort`
 /// unset (the app's fallbacks apply); `floor: None` = no floor. `codex`: the
-/// kind's Codex tier (QO-FR08-09); only `implement` / `review` / `plan` get
+/// kind's Codex tier; only `implement` / `review` / `plan` get
 /// one, absent in tables made before it existed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KindRule {
@@ -46,7 +46,7 @@ pub struct KindRule {
     pub codex: Option<CodexTier>,
 }
 
-/// Version 1, shipped with the app (QO-FR27): conservative, so writing,
+/// Version 1, shipped with the app: conservative, so writing,
 /// reviewing and designing stay on Opus; layer 3c lowers tiers from the data.
 pub fn v1_table() -> Vec<KindRule> {
     use Effort::*;
@@ -90,7 +90,7 @@ fn floors(table: &[KindRule]) -> String {
         .join("; ")
 }
 
-/// Rules 5–6 (QO-FR08-04/05): they make the strong signals the recorder reads
+/// Rules 5–6: they make the strong signals the recorder reads
 /// (`Verdict:` lines, `[kind] rework:` descriptions). From version 2 on only:
 /// version 1 is seeded from this code on every fresh install and its text is
 /// frozen.
@@ -353,7 +353,7 @@ Model and effort routing for delegated work. This is an explicit instruction fro
         assert!(TASK_KINDS.iter().all(|k| v1_table().iter().any(|r| r.kind == *k)), "every kind has a row");
     }
 
-    /// QO-AC84: from version 2 on the text asks for the strong signals; it
+    /// From version 2 on the text asks for the strong signals; it
     /// still names every kind and the app floors, and stays short.
     #[test]
     fn later_versions_ask_for_verdicts_and_rework_markers() {
@@ -375,7 +375,7 @@ Model and effort routing for delegated work. This is an explicit instruction fro
         assert!(!text.contains("7. "), "no Codex section: no rule 7");
     }
 
-    /// QO-FR08-09: with a Codex section, rule 7 tells the conductor the Codex
+    /// With a Codex section, rule 7 tells the conductor the Codex
     /// tiers of its Codex workers; the text stays short.
     #[test]
     fn a_codex_section_adds_rule_seven() {
@@ -495,7 +495,7 @@ leave them unset for other kinds:\n- implement: gpt-5.6-sol / medium\n- review: 
         assert_eq!(bound(&db, "r1").await, Some(2));
     }
 
-    /// AC-06 / QO-AC33: what the session's first turn appended is what every
+    /// AC-06: what the session's first turn appended is what every
     /// resume sends, byte for byte, after the policy moved on; a resume that
     /// has to start a new session gets the bound version again, not the new one.
     #[tokio::test]

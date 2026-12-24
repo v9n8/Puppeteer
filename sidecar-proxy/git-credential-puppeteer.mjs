@@ -1,4 +1,4 @@
-// Puppeteer git credential helper (GĐ4, AU-08).
+// Puppeteer git credential helper (AU-08).
 //
 // git invokes a credential helper as `git-credential-<name> <action>` where
 // action ∈ {get, store, erase}. A run's git talks to the Puppeteer loopback

@@ -29,7 +29,7 @@ const { toast } = useToast()
 const open = ref(false)
 const root = ref<HTMLElement | null>(null)
 
-// AC-12: another session starts closed.
+// Another session starts closed.
 watch(currentRunId, () => { open.value = false })
 
 const visible = computed(() => status.value.kind !== 'none')

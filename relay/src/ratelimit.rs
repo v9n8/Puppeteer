@@ -1,6 +1,6 @@
 //! Coarse per-connection rate limiter to blunt control-frame flooding at the
-//! relay edge (SEC-007). This complements — it does not replace — the business
-//! `CMD_RATE_LIMIT` enforced at the Host (BR-017).
+//! relay edge. This complements — it does not replace — the business
+//! `CMD_RATE_LIMIT` enforced at the Host.
 //!
 //! Implemented as a fixed-window counter: cheap, allocation-free, and good
 //! enough for anti-flood. It is intentionally not a precise token bucket.

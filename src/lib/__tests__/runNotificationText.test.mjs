@@ -91,7 +91,7 @@ test('the engine is named from the run, not hard-coded', () => {
   assert.ok(!unknown.body.includes('Claude') && !unknown.body.includes('Codex'), unknown.body)
 })
 
-test('a Codex run finishing in vi reads in Vietnamese (HD-AC-21)', () => {
+test('a Codex run finishing in vi reads in Vietnamese', () => {
   const { title, body } = text('vi', 'done', 'codex')
   assert.equal(title, 'Shop — Session đã xong')
   assert.equal(body, 'Codex đã trả lời xong')
@@ -209,7 +209,7 @@ test('"Schedule could not run" governs only the schedule notification', () => {
   assert.equal(allowsRunNotification(parseDesktopNotify(null), 'schedule'), true)
 })
 
-test('"Needs you" sounds different from done / failed / stopped / stuck / schedule (HD-AC-28)', () => {
+test('"Needs you" sounds different from done / failed / stopped / stuck / schedule', () => {
   const on = parseDesktopNotify(null)
   assert.equal(notificationSound(on, 'needs_you'), 'needs_you')
   for (const k of ['done', 'failed', 'stopped_quota', 'stuck', 'schedule']) assert.equal(notificationSound(on, k), 'done', k)

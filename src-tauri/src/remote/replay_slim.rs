@@ -1,4 +1,4 @@
-//! History replay shaping (FR-005): read the log tail, slim each line, keep the
+//! History replay shaping: read the log tail, slim each line, keep the
 //! newest lines inside a byte budget and split them into bounded batches.
 //!
 //! A run log can hold base64 screenshots (hundreds of KB per line) or huge tool
@@ -9,8 +9,8 @@
 
 use serde_json::{Map, Value};
 
-/// Cap on how many log lines a single replay returns, to protect the link
-/// (BR-006). Newer-than-cap logs are truncated from the FRONT (oldest dropped)
+/// Cap on how many log lines a single replay returns, to protect the link.
+/// Newer-than-cap logs are truncated from the FRONT (oldest dropped)
 /// so the Controller still lands on the most recent context.
 pub const REPLAY_MAX_LINES: usize = 2000;
 /// Bytes read from the end of a log for a replay: a log of a few huge lines
@@ -28,7 +28,7 @@ pub(crate) const REPLAY_MAX_STRING: usize = 64 * 1024;
 /// Controller bundle already renders a `text` block as is.
 pub(crate) const REPLAY_IMAGE_PLACEHOLDER: &str = "[image omitted on remote]";
 
-/// The last lines of the log (BR-006: at most [`REPLAY_MAX_LINES`]), from its
+/// The last lines of the log (at most [`REPLAY_MAX_LINES`]), from its
 /// last [`REPLAY_READ_BYTES`] only. No log → none.
 pub(crate) fn log_tail(path: &std::path::Path) -> Vec<String> {
     use std::io::{Read, Seek, SeekFrom};

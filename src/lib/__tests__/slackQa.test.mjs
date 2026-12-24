@@ -80,7 +80,7 @@ test('emphasis boundaries (Slack-like)', () => {
   assert.match(html('*bold*, and _it_!'), /<strong>bold<\/strong>, and <em>it<\/em>!/)
 })
 
-// F-4: markers right inside quotes / next to escaped entities format like Slack.
+// Markers right inside quotes / next to escaped entities format like Slack.
 test('emphasis opens / closes next to a double quote', () => {
   assert.equal(html('"*q*"'), '&quot;<strong>q</strong>&quot;')
   assert.match(html('say "_hi_" ok'), /say &quot;<em>hi<\/em>&quot; ok/)
@@ -144,7 +144,7 @@ test('link check: edges agreeing with Rust', () => {
   assert.equal(checkThreadLink(`${B}/C0B83GHDTFG/p1789877283026359?cid=`), 'invalid_link')
 })
 
-// F-3: the FE check is a port of src-tauri/src/slack_threads/link.rs — same verdicts.
+// The FE check is a port of src-tauri/src/slack_threads/link.rs — same verdicts.
 test('link check: agrees with the Rust parser on its quirks', () => {
   // Rust ignores a malformed thread_ts (falls back to the path ts) → ok.
   assert.equal(checkThreadLink(`${B}/C0B83GHDTFG/p1789877283026359?thread_ts=abc`), 'ok')

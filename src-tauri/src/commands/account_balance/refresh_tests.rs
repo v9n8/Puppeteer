@@ -246,7 +246,7 @@ fn cx(percent: f64, mins: i64, reset_in: i64) -> serde_json::Value {
 
 #[tokio::test]
 async fn both_engines_follow_the_score() {
-    // E12 / AC-001 / AC-002 on each engine's stored shape.
+    // The score rules on each engine's stored shape.
     let g = BalanceGuard::default();
     // E1: default at 34 % with 3 h left, the other at 46 % with 50 min left.
     let (db, root) = fixture("e1").await;

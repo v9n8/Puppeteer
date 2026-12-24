@@ -1,5 +1,5 @@
 // A select of session defaults names a real value, never "follow the global
-// setting"; a ★ marks the option that is the default in force (review v3, Q3).
+// setting"; a ★ marks the option that is the default in force (review v3).
 // Picking the ★ option follows the global setting; any other option pins.
 // Pure, so tests cover it.
 

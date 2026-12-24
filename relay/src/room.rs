@@ -1,6 +1,6 @@
 //! Routing registry (SRS §6.2, DATA-004) — deliberately minimal.
 //!
-//! The relay keeps ONLY routing metadata — never payload (CON-04). The model is:
+//! The relay keeps ONLY routing metadata — never payload. The model is:
 //!
 //! - A Host connection **listens** on one rendezvous code per *slot*
 //!   (`create_pair`): the default slot carries the bound session's code, the

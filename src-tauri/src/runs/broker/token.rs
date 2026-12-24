@@ -1,4 +1,4 @@
-//! Token resolver for the broker (GĐ2, AC2).
+//! Token resolver for the broker.
 //!
 //! Resolves the credential for a project + tool, reusing the same PAT-in-Keychain
 //! mechanism as `github/mod.rs::client_for_project`. **Fail-closed**: returns
@@ -16,7 +16,7 @@ use sqlx::Row;
 
 /// A resolved credential for one project/tool. `token` is a secret — never log it.
 ///
-/// NOTE (GĐ5, AC2): this type intentionally does NOT derive `Serialize`/
+/// NOTE: this type intentionally does NOT derive `Serialize`/
 /// `Deserialize` — the `token` field is a secret and must never be serialized by
 /// accident. The socket contract is carried by `BrokerResponse` (in `mod.rs`),
 /// which is unchanged. `expires_at` is metadata for the ephemeral-token cache
@@ -24,8 +24,8 @@ use sqlx::Row;
 pub struct ResolvedToken {
     pub token: String,
     pub host: String,
-    // Read by the broker's audit/log path (GĐ3+); kept on the struct as the
-    // resolved account identity. Not read in the GĐ5 unit-test build.
+    // Read by the broker's audit/log path; kept on the struct as the
+    // resolved account identity. Not read in the unit-test build.
     #[allow(dead_code)]
     pub account_label: String,
     /// Account username (NOT a secret). Used as the git credential `username`
@@ -75,7 +75,7 @@ pub struct ResolvedAwsCredentials {
 }
 
 // ============================================================================
-// GĐ5 — ephemeral-token seam + TTL cache (buildable/testable core).
+// Ephemeral-token seam + TTL cache (buildable/testable core).
 //
 // This section introduces a `TokenProvider` seam WRAPPING the existing
 // PAT-in-Keychain lookup. The default provider (`PatTokenProvider`) preserves
@@ -119,7 +119,7 @@ pub struct ProviderToken {
 #[derive(Debug)]
 #[allow(dead_code)]
 pub enum TokenError {
-    /// Provider not configured / App not registered (GĐ5 scaffolds return this).
+    /// Provider not configured / App not registered (the scaffolds return this).
     Unsupported,
     /// A genuine fetch failure (Keychain error, mint failure). No secret inside.
     Fetch(String),
@@ -127,7 +127,7 @@ pub enum TokenError {
 
 /// Supplies a token for a resolved `(provider_kind, account_id, host)` scope.
 ///
-/// SYNC by design (GĐ5): the PAT path is synchronous (`secrets::get_*_pat`), so
+/// SYNC by design: the PAT path is synchronous (`secrets::get_*_pat`), so
 /// a sync trait avoids an extra async layer and keeps cache/clock tests trivial.
 /// DEBT (release-gate): App-token providers mint over HTTP and will need async;
 /// when wired live, either switch this trait to async or wrap the mint in
@@ -257,8 +257,8 @@ impl<P: TokenProvider, C: Clock> TokenProvider for CachingTokenProvider<P, C> {
     }
 }
 
-// ---- App-token provider scaffolds (AC4) ------------------------------------
-// GĐ5: NOT wired into the resolver. Return `Unsupported` until App credentials
+// ---- App-token provider scaffolds ------------------------------------------
+// NOT wired into the resolver. Return `Unsupported` until App credentials
 // exist. Compiled + exercised by unit tests to avoid dead-code warnings.
 
 /// SCAFFOLD — GitHub App installation token provider (NOT wired live).
@@ -1253,7 +1253,7 @@ pub(crate) fn host_matches(req: &str, account_host: &str) -> bool {
 
 /// Resolve the git commit identity (name/email) for a project's linked account.
 ///
-/// Rule (plan §4, AC3): prefer the GitHub account when both are linked; else the
+/// Rule: prefer the GitHub account when both are linked; else the
 /// GitLab account; else `{ None, None }`. `name` = account `username`, `email` =
 /// account `email` column. A `None`/empty column yields `None` for that field so
 /// the caller does NOT set the corresponding env var (never fabricate identity).
@@ -1293,9 +1293,9 @@ pub async fn resolve_commit_identity(db: &Db, project_id: &str) -> CommitIdentit
 }
 
 /// Build the Claude system-prompt append describing the project's pre-wired git
-/// credentials (GĐ6, AC1). Returns `None` when NO provider account is linked, so
-/// the caller adds no `appendSystemPrompt` field and behavior is unchanged
-/// (AC6). NEVER includes a token/PAT — only label / username / host metadata.
+/// credentials. Returns `None` when NO provider account is linked, so
+/// the caller adds no `appendSystemPrompt` field and behavior is unchanged.
+/// NEVER includes a token/PAT — only label / username / host metadata.
 ///
 /// Every enabled GitHub / GitLab account is listed; with more than one, the
 /// default is marked and the agent is told how to pick another per command.
@@ -1380,15 +1380,15 @@ pub async fn build_account_context(
     }
     lines.extend(cloud_account_lines(db, project_id).await);
 
-    // ssh-transparent-connect (AC-308): append the project's mapped-VPS block so
+    // ssh-transparent-connect: append the project's mapped-VPS block so
     // Claude knows the ssh aliases. Empty string when no server is mapped
-    // (AC-305 no-op). Kept SEPARATE from the git-account block and only appended,
+    // (no-op). Kept SEPARATE from the git-account block and only appended,
     // so it never overrides the account context.
     let ssh_block = crate::runs::ssh_access::build_project_ssh_context(db, project_id).await;
 
     if lines.is_empty() {
         // No git account. Still surface ssh context if any server is mapped so a
-        // project with only VPS mappings gets its aliases (AC-305/AC-308).
+        // project with only VPS mappings gets its aliases.
         if ssh_block.is_empty() {
             return None;
         }
@@ -1649,7 +1649,7 @@ mod tests {
         assert!(r.is_none());
     }
 
-    // ---- SEC-1 (loop-back 1): strict host matching (no `contains()`) ----
+    // ---- strict host matching (no `contains()`) ----
 
     #[test]
     fn host_matches_exact_and_dotted_subdomain() {
@@ -1762,7 +1762,7 @@ mod tests {
         }
     }
 
-    // ---- AC3: commit identity resolution ----
+    // ---- commit identity resolution ----
 
     #[tokio::test]
     async fn commit_identity_none_when_no_account() {
@@ -1860,7 +1860,7 @@ mod tests {
         assert_eq!(username.as_deref(), Some("ghuser"));
     }
 
-    // ---- GĐ5 (AC1..AC4): provider seam + TTL cache + scaffolds ----
+    // ---- provider seam + TTL cache + scaffolds ----
 
     use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 
@@ -2002,7 +2002,7 @@ mod tests {
         assert_eq!(cache.inner.call_count(), 2, "None must not be cached");
     }
 
-    // ---- AC1/AC2: PatTokenProvider behavior + expires_at ----
+    // ---- PatTokenProvider behavior + expires_at ----
 
     #[test]
     fn pat_provider_unknown_kind_is_none() {
@@ -2030,7 +2030,7 @@ mod tests {
         }
     }
 
-    /// AC1 mock-injection: the internal `_with` variant routes through the
+    /// Mock injection: the internal `_with` variant routes through the
     /// injected provider while preserving DB dispatch + fail-closed.
     #[tokio::test]
     async fn resolve_with_injected_provider_used_for_github() {
@@ -2081,7 +2081,7 @@ mod tests {
         assert!(e.starts_with(GIT_TOKEN_UNAVAILABLE), "{e}");
     }
 
-    // ---- AC4: App-token provider scaffolds ----
+    // ---- App-token provider scaffolds ----
 
     #[test]
     fn app_scaffolds_return_unsupported() {

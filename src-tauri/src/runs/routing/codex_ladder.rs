@@ -1,5 +1,5 @@
 //! The tier ladder of a Codex worker, for [`super::escalate`] and the policy
-//! update's Codex tiers (QO-FR08-09). Pure: the
+//! update's Codex tiers. Pure: the
 //! caller hands in the live Codex model list (`active_discovered_models`, a
 //! settings read), so nothing here spawns a process or invents a model.
 //!
@@ -42,7 +42,7 @@ pub struct Step {
 pub const LEVELS: [&str; 4] = ["low", "medium", "high", "xhigh"];
 /// A model whose levels no one knows steps through these only.
 const UNKNOWN_MODEL_LEVELS: [&str; 3] = ["low", "medium", "high"];
-/// The lowest effort of the Codex floor (QO-FR08-09, Q3).
+/// The lowest effort of the Codex floor.
 const FLOOR_EFFORT: &str = "medium";
 
 fn rank(level: &str) -> Option<usize> {
@@ -57,7 +57,7 @@ fn ranked(levels: &[String]) -> Vec<usize> {
     out
 }
 
-/// The Codex floor of `implement` / `review` / `plan` (QO-FR08-09, Q3): the
+/// The Codex floor of `implement` / `review` / `plan`: the
 /// head of the live list (Codex's default / recommended model) at
 /// [`FLOOR_EFFORT`] or above. An empty list has no floor to meet.
 pub fn is_at_or_above_floor(slug: &str, effort: &str, list: &[Rung]) -> bool {
@@ -210,7 +210,7 @@ mod tests {
         assert_eq!(LEVELS.to_vec(), runnable);
     }
 
-    /// QO-FR08-09: the floor is the head of the list at `medium` or above.
+    /// The floor is the head of the list at `medium` or above.
     #[test]
     fn the_codex_floor_is_the_head_of_the_list_at_medium() {
         let list = [rung("head", &ALL), rung("w", &ALL)];

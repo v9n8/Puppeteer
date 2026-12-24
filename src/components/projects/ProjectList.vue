@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Left column of the Projects page (UX-49): search, the hidden-projects
 // toggle, "Add project", then one row per project. A click only selects the
-// project — sessions open from the titlebar tabs (D3). The grip drags a row to
+// project — sessions open from the titlebar tabs. The grip drags a row to
 // reorder. Same look as listDetail/ListDetailSidebar, which cannot drag.
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'

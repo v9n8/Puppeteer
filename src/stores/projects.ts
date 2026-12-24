@@ -61,7 +61,7 @@ export interface Repo {
   github_owner: string | null
   github_repo: string | null
   created_at: string
-  // Git host provider; defaults to 'github' for legacy repos (BR-001).
+  // Git host provider; defaults to 'github' for legacy repos.
   provider: 'github' | 'gitlab'
   gitlab_project_path: string | null
   gitlab_project_id: number | null

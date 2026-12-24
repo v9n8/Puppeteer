@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
- * Controller-side permission prompt (FR-006/FR-007). A slim, touch-first
+ * Controller-side permission prompt. A slim, touch-first
  * counterpart of the app's `PermissionPrompt.vue` (no keyboard hints, no plan
- * review). Decisions carry an explicit scope (BR-016 / SEC-011 / AC-17 v1.2):
+ * review). Decisions carry an explicit scope:
  * `*_once` for this call, `*_always` for the desktop's per-project standing
  * choice, keyed by tool name exactly like the desktop's Always buttons.
  *
@@ -346,7 +346,7 @@ const inputPreview = computed(() => {
     </div>
 
     <!-- AskUserQuestion submits `answers` (with allow_once). Other tools: an
-         explicit scope on every decision (AC-17 / BR-016 v1.2). -->
+         explicit scope on every decision. -->
     <div v-if="isQuestions" class="border-t border-border shrink-0 flex flex-col gap-2 sm:flex-row sm:justify-end" :class="inbox ? 'px-3 py-2.5' : 'px-4 py-3'">
       <Button size="md" variant="destructive" class="w-full sm:w-auto" @click="emit('decide', 'deny_once')">
         <X class="h-4 w-4" /> {{ t('permission.controller.cancel') }}

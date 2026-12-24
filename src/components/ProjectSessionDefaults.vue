@@ -3,7 +3,7 @@
 // permission mode, effort and response style a new session of this project
 // starts with, and the project's Claude account. A field the project never saved
 // uses Settings › Defaults for new sessions: each select shows the value in force
-// and ★ marks the global one (review v3, Q3). Picking the ★ option clears the
+// and ★ marks the global one (review v3). Picking the ★ option clears the
 // field, so the project follows a later global change; any other option pins it.
 // A session that already ran keeps its own engine, model, effort and style.
 // Below: long pastes as a `.txt` attachment (RT-26), stored apart from the defaults.

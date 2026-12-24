@@ -44,7 +44,7 @@ export type FeatureTree = ModuleState[]
 
 /**
  * The Notes screen shows regular notes, secret notes or both: it is there while
- * either feature is on (a vault without regular notes is Secret only, DEC-8).
+ * either feature is on (a vault without regular notes is Secret only).
  */
 export const NOTES_SCREEN_FEATURE = 'productivity.notes|productivity.secret_vault'
 

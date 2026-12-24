@@ -85,19 +85,19 @@ const passed = (argv, n) => {
 }
 const mentions = (r) => (r.argv ?? []).some((a) => a.includes(KEY)) || r.requestText.includes(KEY)
 
-// AC-20, AC-21: sizes become whole token counts.
+// Sizes become whole token counts.
 for (const [raw, n] of [['400k', 400000], ['300k', 300000], ['1M', 1000000], ['250000', 250000]]) {
   const r = await run(`size-${raw}`, { PUPPETEER_CODEX_COMPACT_LIMIT: raw })
   check(`${raw} → -c ${KEY}=${n}`, passed(r.argv, n) && r.results.length === 1 && r.code === 0, r.argv)
 }
 
-// AC-22: Off (unset) → nowhere.
+// Off (unset) → nowhere.
 {
   const r = await run('off')
   check('unset → no key in argv or requests', r.argv && !mentions(r) && r.results.length === 1, r.argv)
 }
 
-// AC-23: a tool-less session never gets it.
+// A tool-less session never gets it.
 {
   const r = await run('no-tools', { PUPPETEER_CODEX_COMPACT_LIMIT: '400k', PUPPETEER_CODEX_NO_TOOLS: '1' })
   check('tool-less → no key', r.argv && !mentions(r), r.argv)

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Right column of the Projects page: the selected project's header, its tabs
 // (the five settings groups, UX-50) and, under each tab, a row of its sections.
-// Management only — nothing here opens a session (D3).
+// Management only — nothing here opens a session.
 import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Code2, Eye, EyeOff, FolderOpen, SquareTerminal } from 'lucide-vue-next'

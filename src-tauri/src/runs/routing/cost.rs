@@ -1,4 +1,4 @@
-//! QO-08 cost (QO-FR08-16): what an accepted result costs, and the cost test
+//! QO-08 cost: what an accepted result costs, and the cost test
 //! a Claude step down must pass on top of the quality rules of [`update`].
 //!
 //! A row redoing earlier work links to it (`rework_of`: a `[kind] rework:`
@@ -78,7 +78,7 @@ fn root(rows: &[CostRow], at: &HashMap<&str, usize>, mut i: usize) -> usize {
     i
 }
 
-/// Pure (QO-AC96): the chains of `rows`, by their root's order.
+/// Pure: the chains of `rows`, by their root's order.
 pub fn chains(rows: &[CostRow]) -> Vec<Chain> {
     let at: HashMap<&str, usize> = rows.iter().enumerate().map(|(i, r)| (r.id.as_str(), i)).collect();
     let mut by_root: HashMap<usize, Vec<usize>> = HashMap::new();
@@ -139,7 +139,7 @@ impl TierCost {
 }
 
 /// Pure: the chains of `rows` summed per `key` of their root (no key → left
-/// out). An unresolved chain only counts in `chains` (QO-AC96).
+/// out). An unresolved chain only counts in `chains`.
 pub fn totals<K: Eq + Hash>(rows: &[CostRow], chains: &[Chain], key: impl Fn(&CostRow) -> Option<K>) -> HashMap<K, TierCost> {
     let mut out: HashMap<K, TierCost> = HashMap::new();
     for chain in chains {
@@ -238,7 +238,7 @@ fn judge(change: &Change, costs: &TierCosts) -> Option<(CostCompare, Option<&'st
     Some((compare, held))
 }
 
-/// Pure (QO-AC94, QO-AC95): every Claude step down, applicable or proposed,
+/// Pure: every Claude step down, applicable or proposed,
 /// gets its cost figures; one failing the cost test moves to `held` with its
 /// reason. Step ups and Codex moves are left as they are.
 pub fn gate(moves: &mut Moves, costs: &TierCosts) {

@@ -52,7 +52,7 @@ const script = [
   started(activity),
   completed(activity),
   completed({ ...activity, id: 'v2', kind: 'interacted', model: null, reasoningEffort: null }),
-  // Spawns made by the sub-agent's own thread (QO-AC106): a v1 call and a v2
+  // Spawns made by the sub-agent's own thread: a v1 call and a v2
   // activity on its notification, a v1 call whose sender is not the session.
   { method: 'item/completed', params: { threadId: 't2', turnId: 'other', item: { ...collab, id: 'k8', senderThreadId: 't2', receiverThreadIds: ['t4'], status: 'completed' } } },
   { method: 'item/completed', params: { threadId: 't2', turnId: 'other', item: { ...activity, id: 'v8', agentThreadId: 't5' } } },
@@ -243,12 +243,12 @@ check('toolResults', () => {
   assert.equal(result('k1').content, 't2: completed — All green')
   // A spawn's result says what the new agent runs on, for the routing recorder.
   assert.deepEqual(out.find((m) => m.type === 'user' && m.message.content[0]?.tool_use_id === 'k1').tool_use_result, { status: 'completed', resolvedModel: 'gpt-5', thread: 't2' })
-  // A v2 spawn's card names its task; its result what it runs on (QO-AC101).
+  // A v2 spawn's card names its task; its result what it runs on.
   assert.deepEqual(use('v1').input, { subagent_type: 'spawnAgent', description: 'spawnAgent · gpt-6 · implement_rework_login', agent_path: 'implement_rework_login', runtime: 'v2' })
   assert.equal(result('v1').content, '')
   assert.deepEqual(out.find((m) => m.type === 'user' && m.message.content[0]?.tool_use_id === 'v1').tool_use_result, { status: 'completed', resolvedModel: 'gpt-6', effort: 'medium', thread: 't3' })
   assert.equal(use('v2'), undefined)
-  // A sub-agent's spawn keeps its card, marked for the recorder to skip (QO-AC106).
+  // A sub-agent's spawn keeps its card, marked for the recorder to skip.
   assert.deepEqual(use('k8').input, { ...use('k1').input, description: 'spawnAgent · gpt-5 · t4', nested: true })
   assert.equal(use('v8').input.nested, true)
   assert.equal(use('k9').input.nested, true)
@@ -294,7 +294,7 @@ check('optOut', () => {
   }
 })
 
-// QO-AC103: the turn's `result` carries its own thread's last reply, as Claude's SDK does.
+// The turn's `result` carries its own thread's last reply, as Claude's SDK does.
 check('turnReply', () => assert.equal(out.find((m) => m.type === 'result').result, 'Done.'))
 
 check('noErrors', () => assert.deepEqual(out.filter((m) => m.type === '_puppeteer_error'), []))

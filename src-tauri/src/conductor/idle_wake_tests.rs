@@ -128,7 +128,7 @@ fn named(nudge: &Nudge) -> Vec<(&str, &str)> {
     named_results(&nudge.results)
 }
 
-/// AC-001/002/014: an idle end draws one `nudge:false` card and wakes no one,
+/// An idle end draws one `nudge:false` card and wakes no one,
 /// even when every other worker of the conductor is done.
 #[cfg(unix)]
 #[tokio::test]
@@ -150,7 +150,7 @@ async fn an_idle_end_draws_one_card_and_wakes_no_one() {
     assert_eq!(got[0]["status"], "idle");
 }
 
-/// AC-003: the card does not report the turn: the next wake still names it.
+/// The card does not report the turn: the next wake still names it.
 #[cfg(unix)]
 #[tokio::test]
 async fn an_idle_turn_stays_unreported_after_its_card() {
@@ -166,7 +166,7 @@ async fn an_idle_turn_stays_unreported_after_its_card() {
     assert!(!all_read(&left), "no read noted for it");
 }
 
-/// AC-004 (D7): the card's status is the nudge's: `idle` for an unread turn,
+/// The card's status is the nudge's: `idle` for an unread turn,
 /// `unfinished` for one a read found so (CO-13), which arms no deadline.
 #[cfg(unix)]
 #[tokio::test]
@@ -196,7 +196,7 @@ fn named_results(results: &[WorkerResult]) -> Vec<(&str, &str)> {
     results.iter().map(|r| (r.id.as_str(), r.status.as_str())).collect()
 }
 
-/// AC-002: a conductor whose sidecar is gone gets the card in its log file.
+/// A conductor whose sidecar is gone gets the card in its log file.
 #[cfg(unix)]
 #[tokio::test]
 async fn an_idle_card_of_a_conductor_not_live_goes_to_its_file() {
@@ -222,7 +222,7 @@ async fn an_idle_card_of_a_conductor_not_live_goes_to_its_file() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// AC-016: the same idle end read twice draws one card.
+/// The same idle end read twice draws one card.
 #[cfg(unix)]
 #[tokio::test]
 async fn the_same_idle_end_twice_draws_one_card() {
@@ -237,7 +237,7 @@ async fn the_same_idle_end_twice_draws_one_card() {
     assert_eq!(cards(&registry, "c-iw05", "iw05idle").await.len(), 1);
 }
 
-/// AC-005/015/016: another worker's exit wakes the conductor; that one nudge
+/// Another worker's exit wakes the conductor; that one nudge
 /// names the idle worker too, and its card is not drawn again. The timer
 /// then stands down.
 #[cfg(unix)]
@@ -260,7 +260,7 @@ async fn another_wake_carries_the_idle_report_without_a_second_card() {
     assert_eq!(due(&db, &registry, &cst, "iw06idle").await, None, "reported");
 }
 
-/// AC-006/021 (B1): the idle worker exits clean with no turn since: the exit
+/// The idle worker exits clean with no turn since: the exit
 /// wakes the conductor as before, the nudge says `done`, no second card.
 #[cfg(unix)]
 #[tokio::test]
@@ -281,7 +281,7 @@ async fn the_idle_workers_clean_exit_carries_its_latest_report_once() {
     assert_eq!(due(&db, &registry, &cst, "iw07idle").await, None);
 }
 
-/// AC-006/021 (CO-39): a failed exit after the idle card is a turn of its
+/// CO-39: a failed exit after the idle card is a turn of its
 /// own: the nudge names it and it gets its own card.
 #[cfg(unix)]
 #[tokio::test]
@@ -302,7 +302,7 @@ async fn a_failed_exit_after_an_idle_card_draws_its_own_card() {
     assert_eq!(got.iter().map(|c| c["status"].as_str().unwrap()).collect::<Vec<_>>(), ["idle", "failed"]);
 }
 
-/// AC-007/010 (D4): a second idle end before the deadline draws its own card
+/// A second idle end before the deadline draws its own card
 /// and keeps the first deadline; it does not wake.
 #[cfg(unix)]
 #[tokio::test]
@@ -322,7 +322,7 @@ async fn a_second_idle_end_keeps_the_first_deadline() {
     assert_eq!(due(&db, &registry, &cst, "iw09idle").await, None, "the first deadline, an hour off");
 }
 
-/// AC-008/016 (D3): the timer goes off through the wake channel; the
+/// The timer goes off through the wake channel; the
 /// conductor is woken once, with the usual nudge and no second card.
 #[cfg(unix)]
 #[tokio::test]
@@ -346,7 +346,7 @@ async fn the_timer_wakes_once_while_still_idle_and_unreported() {
     assert_eq!(cards(&registry, "c-iw10", "iw10idle").await.len(), 1);
 }
 
-/// AC-009: the delay is a constant, ten minutes; nothing goes off before it.
+/// The delay is a constant, ten minutes; nothing goes off before it.
 #[cfg(unix)]
 #[tokio::test]
 async fn the_safety_delay_is_ten_minutes() {
@@ -363,7 +363,7 @@ async fn the_safety_delay_is_ten_minutes() {
     assert_eq!(due(&db, &registry, &cst, "iw11idle").await, None);
 }
 
-/// AC-011/015: a nudge naming the idle turn started (a deferred wake): the
+/// A nudge naming the idle turn started (a deferred wake): the
 /// timer stands down.
 #[cfg(unix)]
 #[tokio::test]
@@ -380,7 +380,7 @@ async fn the_timer_stands_down_once_a_nudge_named_the_turn() {
     assert_eq!(due(&db, &registry, &cst, "iw12idle").await, None);
 }
 
-/// AC-011/023: read with `session_read` / `session_wait`, or passed by a
+/// Read with `session_read` / `session_wait`, or passed by a
 /// CO-10 skip's mark: the timer stands down.
 #[cfg(unix)]
 #[tokio::test]
@@ -404,7 +404,7 @@ async fn the_timer_stands_down_once_the_conductor_read_the_turn() {
     assert_eq!(due(&db, &registry, &cst, "iw13skip").await, None);
 }
 
-/// AC-011: the worker exited or was deleted, or its conductor was: the timer
+/// The worker exited or was deleted, or its conductor was: the timer
 /// stands down and keeps nothing.
 #[cfg(unix)]
 #[tokio::test]
@@ -434,7 +434,7 @@ async fn the_timer_stands_down_when_the_worker_or_conductor_is_gone() {
     assert_eq!(due(&db, &registry, &cst, "iw14cond").await, None);
 }
 
-/// AC-012 (D4): the deadline passes while the worker is busy: no wake then,
+/// The deadline passes while the worker is busy: no wake then,
 /// but its next idle end wakes the conductor at once.
 #[cfg(unix)]
 #[tokio::test]
@@ -456,7 +456,7 @@ async fn a_deadline_passed_while_busy_wakes_at_the_next_idle_end() {
     assert!(pending("iw15idle").is_none());
 }
 
-/// AC-013/020: a timer wake while the conductor is mid-turn is deferred like
+/// A timer wake while the conductor is mid-turn is deferred like
 /// any wake and goes out, once, at that turn's end.
 #[cfg(unix)]
 #[tokio::test]
@@ -476,7 +476,7 @@ async fn a_timer_wake_during_a_conductor_turn_waits_for_its_end() {
     assert_eq!(due(&db, &registry, &cst, "iw16idle").await, None, "one nudge, not two");
 }
 
-/// AC-011 (D5)/015: once a nudge reported the idle turn, the worker's next
+/// Once a nudge reported the idle turn, the worker's next
 /// idle end arms a fresh deadline from that end.
 #[cfg(unix)]
 #[tokio::test]

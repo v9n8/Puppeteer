@@ -644,7 +644,7 @@ mod tests {
         assert_eq!(seeded, vec![(1, "default".into())]);
     }
 
-    /// QO-AC74 through the real startup: the first one seeds version 1 and
+    /// Through two real startups: the first one seeds version 1 and
     /// makes the app version on it; the second adds nothing.
     #[tokio::test]
     async fn startup_makes_the_app_routing_version_once() {
@@ -697,7 +697,7 @@ mod tests {
         assert_eq!(events().await, want);
     }
 
-    /// HD-AC-01 (data): a run still `running` when the app exited is told apart
+    /// A run still `running` when the app exited is told apart
     /// from one the user stopped, and History gets the reason.
     #[tokio::test]
     async fn a_run_cut_off_by_the_app_is_marked_apart_from_one_the_user_stopped() {

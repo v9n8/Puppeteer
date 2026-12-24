@@ -134,7 +134,7 @@ mod tests {
         serde_json::from_str::<serde_json::Value>(line.trim_end()).unwrap()["mode"].as_str().map(str::to_string)
     }
 
-    /// AC-1: once Approve is delivered, a message sent before the sidecar's
+    /// Once Approve is delivered, a message sent before the sidecar's
     /// report carries Manual, not Plan.
     #[tokio::test]
     async fn approve_writes_default_before_the_report() {
@@ -143,7 +143,7 @@ mod tests {
         assert_eq!(selected("au51-a").as_deref(), Some("default"));
         assert_eq!(line_mode("au51-a").await.as_deref(), Some("default"));
 
-        // FR-3: Claude's plan review, a Codex tool prompt and Keep planning select nothing.
+        // Claude's plan review, a Codex tool prompt and Keep planning select nothing.
         answer("au51-a-claude", "ExitPlanMode", "claude", "allow").await;
         assert_eq!(selected("au51-a-claude").as_deref(), Some("plan"));
         answer("au51-a-bash", "Bash", "codex", "allow").await;
@@ -153,7 +153,7 @@ mod tests {
         assert!(reported("au51-a-deny", "default"), "no Approve: the report is stored");
     }
 
-    /// AC-2: a chip pick after Approve is not overwritten by the late report
+    /// A chip pick after Approve is not overwritten by the late report
     /// that confirms the Approve; any other report is stored as before.
     #[tokio::test]
     async fn a_pick_after_approve_survives_the_late_report() {

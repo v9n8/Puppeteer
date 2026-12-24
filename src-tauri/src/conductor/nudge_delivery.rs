@@ -64,7 +64,7 @@ fn with<R>(f: impl FnOnce(&mut HashMap<String, Unstarted>) -> R) -> R {
 
 /// Per (conductor, worker): the turn whose card is in that conductor's log
 /// (CO-26). Kept past the nudge that drew it: an idle worker's exit with no
-/// turn since is the same turn, and gets no second card (B1); nor does a
+/// turn since is the same turn, and gets no second card; nor does a
 /// worker a lost nudge already drew, when the resend names it again.
 static CARDED: LazyLock<Mutex<HashMap<(String, String), TurnKey>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 

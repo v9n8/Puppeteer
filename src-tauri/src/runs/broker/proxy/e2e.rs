@@ -256,7 +256,7 @@ async fn real_git_fetches_freely_and_every_push_asks_once() {
     assert_eq!(up.requests().len(), seen, "the user's rewrite won, the proxy saw nothing");
 }
 
-// AC-15: the run's git wiring never reaches gh / glab, which the app spawns
+// The run's git wiring never reaches gh / glab, which the app spawns
 // with its own env, so they still see the real remote.
 #[tokio::test]
 async fn gh_and_glab_children_get_no_git_wiring_and_see_the_real_remote() {
@@ -266,7 +266,7 @@ async fn gh_and_glab_children_get_no_git_wiring_and_see_the_real_remote() {
     use crate::runs::broker::tests::{connect, test_socket_label, StaticResolver};
     use crate::runs::broker::{start_broker, ApproverResolver, BrokerConfig};
     let Some(git_bin) = on_path("git") else {
-        eprintln!("SKIPPED AC-15 re-check: needs git on PATH");
+        eprintln!("SKIPPED git re-check: needs git on PATH");
         return;
     };
     let tmp = TempDir(std::env::temp_dir().join(format!("pp-au08-{}", uuid::Uuid::new_v4().simple())));

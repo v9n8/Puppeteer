@@ -64,7 +64,7 @@ pub struct RemoteStatus {
 }
 
 /// Persist relay config (DATA-001). `auth_token`, when provided (non-empty), is
-/// stored in the Keychain (SEC-001) and never in SQLite. An empty/omitted token
+/// stored in the Keychain and never in SQLite. An empty/omitted token
 /// leaves the stored token unchanged.
 #[tauri::command]
 pub async fn remote_set_config(
@@ -86,7 +86,7 @@ pub async fn remote_set_config(
     Ok(())
 }
 
-/// Enable Remote Control: persist the flag and start the agent (FR-001).
+/// Enable Remote Control: persist the flag and start the agent.
 /// Refused while the `remote.remote_control` feature is off.
 #[tauri::command]
 pub async fn remote_enable(
@@ -345,7 +345,7 @@ pub async fn remote_kick_controller(
     Ok(())
 }
 
-/// Read the audit log (FR-011). `limit` defaults to 200 when None/<=0.
+/// Read the audit log. `limit` defaults to 200 when None/<=0.
 #[tauri::command]
 pub async fn remote_get_audit(
     db: State<'_, Db>,

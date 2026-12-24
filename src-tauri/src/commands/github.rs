@@ -102,7 +102,7 @@ pub struct RunRecord {
 }
 
 /// Repo identity loaded from the `repos` row, used to branch fetch by provider
-/// (FR-005/BR-001) and to build the `repo_slug` task directory (BR-008).
+/// and to build the `repo_slug` task directory.
 struct RepoIdentity {
     id: String,
     provider: String,
@@ -150,7 +150,7 @@ async fn load_repo_identity(db: &Db, repo_id: &str) -> Result<RepoIdentity, Stri
     .map_err(|e| e.to_string())?;
     Ok(RepoIdentity {
         id: row.get("id"),
-        // Older rows may predate the column; treat NULL/empty as github (BR-001).
+        // Older rows may predate the column; treat NULL/empty as github.
         provider: row
             .get::<Option<String>, _>("provider")
             .filter(|p| !p.is_empty())
@@ -162,7 +162,7 @@ async fn load_repo_identity(db: &Db, repo_id: &str) -> Result<RepoIdentity, Stri
     })
 }
 
-/// Build a GitLab REST client for a project's linked GitLab account (SEC-001/002).
+/// Build a GitLab REST client for a project's linked GitLab account.
 /// Resolves host from the account and the PAT from the Keychain at call time.
 async fn gitlab_client_for(
     db: &Db,
@@ -260,8 +260,8 @@ pub async fn fetch_issue(
     let repo = load_repo_identity(db.inner(), &repo_id).await?;
     let repo_slug = repo.slug();
 
-    // Branch by provider (FR-005/BR-001). Both branches namespace the task dir
-    // by repo_slug (BR-008/AC-10) so distinct repos never collide.
+    // Branch by provider. Both branches namespace the task dir
+    // by repo_slug so distinct repos never collide.
     let md = match repo.provider.as_str() {
         "gitlab" => {
             let client = gitlab_client_for(db.inner(), &project_id, &repo).await?;
@@ -606,7 +606,7 @@ pub async fn fetch_pr(
         provider: &repo.provider,
     };
 
-    // Branch by provider (FR-005/BR-001).
+    // Branch by provider.
     let md = match repo.provider.as_str() {
         "gitlab" => {
             let client = gitlab_client_for(db.inner(), &project_id, &repo).await?;
@@ -780,7 +780,7 @@ pub async fn refetch_run(db: State<'_, Db>, run_id: String) -> Result<RunRecord,
     let existing = fs::read_to_string(&canonical).unwrap_or_default();
     let linked = parse_frontmatter_u64(&existing, "linked_issue");
 
-    // Provider derived from the run's repo (BR-007). Refetch overwrites the
+    // Provider derived from the run's repo. Refetch overwrites the
     // canonical file in place; run record/output/session stay untouched.
     let md = match repo.provider.as_str() {
         "gitlab" => {

@@ -110,82 +110,82 @@ const isVerifyLine = (t) => /asked it once to run the project's checks/.test(t)
 const failures = []
 const check = (name, ok, detail) => { if (!ok) failures.push(`${name}: ${JSON.stringify(detail)}`) }
 
-// AC-1, AC-2, AC-15, AC-17: an edit and no check → one verify round, one result
+// An edit and no check → one verify round, one result
 // with both rounds' usage, one info line.
 {
   const r = await run('edit-no-check', {
     env: ON,
     script: { turns: [{ items: [file()], updates: [usage(100, 10, 100, 10)] }, { updates: [usage(250, 30, 150, 20)] }] },
   })
-  check('AC-1 two turn/start, the 2nd is VERIFY_REASON on the same thread', r.turnStarts.length === 2 && r.texts[1] === VERIFY_REASON &&
+  check('two turn/start, the 2nd is VERIFY_REASON on the same thread', r.turnStarts.length === 2 && r.texts[1] === VERIFY_REASON &&
     r.turnStarts.every((t) => t.params.threadId === T) && r.turnStarts[1].params.input.length === 1, r.texts)
-  check('AC-2 one result and one done, after the verify round', r.results.length === 1 && r.dones.length === 1 &&
+  check('one result and one done, after the verify round', r.results.length === 1 && r.dones.length === 1 &&
     r.out.indexOf(r.results[0]) < r.out.indexOf(r.dones[0]) && r.code === 0, { results: r.results.length, dones: r.dones.length, code: r.code })
-  check('AC-15 usage covers both rounds', r.results[0]?.usage?.input_tokens === 250 && r.results[0]?.usage?.output_tokens === 30 &&
+  check('usage covers both rounds', r.results[0]?.usage?.input_tokens === 250 && r.results[0]?.usage?.output_tokens === 30 &&
     r.results[0]?.subtype === 'success', r.results[0])
-  check('AC-17 one info line for the round', r.infos.filter(isVerifyLine).length === 1 && r.warns.length === 0, { infos: r.infos, warns: r.warns })
+  check('one info line for the round', r.infos.filter(isVerifyLine).length === 1 && r.warns.length === 0, { infos: r.infos, warns: r.warns })
 }
 
-// AC-3: a failed check still ran.
+// A failed check still ran.
 {
   const r = await run('failed-check', { env: ON, script: { turns: [{ items: [file(), cmd('pnpm test', 'failed', 1)] }] } })
-  check('AC-3 no round after a red check', r.turnStarts.length === 1 && r.results.length === 1, r.texts)
+  check('no round after a red check', r.turnStarts.length === 1 && r.results.length === 1, r.texts)
 }
 
-// AC-4: a shell write is an edit.
+// A shell write is an edit.
 {
   const r = await run('sed-i', { env: ON, script: { turns: [{ items: [cmd('sed -i s/a/b/ x.txt')] }, {}] } })
-  check('AC-4 sed -i asks for a round', r.turnStarts.length === 2 && r.texts[1] === VERIFY_REASON && r.results.length === 1, r.texts)
+  check('sed -i asks for a round', r.turnStarts.length === 2 && r.texts[1] === VERIFY_REASON && r.results.length === 1, r.texts)
 }
 
-// AC-5: shell-wrapped commands are read as their scripts.
+// Shell-wrapped commands are read as their scripts.
 {
   const r = await run('wrapped', { env: ON, script: { turns: [{ items: [cmd("/bin/zsh -lc 'echo x > a.txt'"), cmd("/bin/zsh -lc 'make test'")] }] } })
-  check('AC-5 wrapped write + wrapped check → no round', r.turnStarts.length === 1, r.texts)
+  check('wrapped write + wrapped check → no round', r.turnStarts.length === 1, r.texts)
 }
 
-// AC-6: declined or failed edits changed nothing.
+// Declined or failed edits changed nothing.
 {
   const r = await run('declined', { env: ON, script: { turns: [{ items: [file('declined'), file('failed')] }] } })
-  check('AC-6 no round for declined / failed edits', r.turnStarts.length === 1, r.texts)
+  check('no round for declined / failed edits', r.turnStarts.length === 1, r.texts)
 }
 
-// AC-7: the verify round's own edits ask for nothing more.
+// The verify round's own edits ask for nothing more.
 {
   const r = await run('round-edits', { env: ON, script: { turns: [{ items: [file()] }, { items: [file()] }, { items: [file()] }] } })
-  check('AC-7 never a third turn/start', r.turnStarts.length === 2 && r.results.length === 1, r.texts)
+  check('never a third turn/start', r.turnStarts.length === 2 && r.results.length === 1, r.texts)
 }
 
-// AC-8: two prompts, each edits → each gets its own round.
+// Two prompts, each edits → each gets its own round.
 {
   const r = await run('two-prompts', {
     env: ON,
     prompts: ['p1', 'p2'],
     script: { turns: [{ items: [file()] }, { items: [file()] }, { items: [file()] }, { items: [file()] }] },
   })
-  check('AC-8 four turn/start in order, two results', JSON.stringify(r.texts) === JSON.stringify(['p1', VERIFY_REASON, 'p2', VERIFY_REASON]) &&
+  check('four turn/start in order, two results', JSON.stringify(r.texts) === JSON.stringify(['p1', VERIFY_REASON, 'p2', VERIFY_REASON]) &&
     r.results.length === 2 && r.dones.length === 2, r.texts)
 }
 
-// AC-9: flag unset → today's single turn.
+// Flag unset → today's single turn.
 {
   const r = await run('flag-unset', { script: { turns: [{ items: [file()] }, {}] } })
-  check('AC-9 one turn/start without the flag', r.turnStarts.length === 1 && r.results.length === 1 && r.infos.filter(isVerifyLine).length === 0, r.texts)
+  check('one turn/start without the flag', r.turnStarts.length === 1 && r.results.length === 1 && r.infos.filter(isVerifyLine).length === 0, r.texts)
 }
 
-// AC-10: a failed first round, a stopped one, one stopped by the request limit.
+// A failed first round, a stopped one, one stopped by the request limit.
 {
   const failed = await run('turn-failed', { env: ON, script: { turns: [{ items: [file()], status: 'failed', error: { message: 'boom' } }, {}] } })
-  check('AC-10 failed → no round', failed.turnStarts.length === 1 && failed.results[0]?.subtype === 'error_during_execution', failed.texts)
+  check('failed → no round', failed.turnStarts.length === 1 && failed.results[0]?.subtype === 'error_during_execution', failed.texts)
   const paced = { everyMs: 15, maxUpdates: 40, items: [file()], updates: [usage(100, 10, 100, 10)] }
   const stopped = await run('turn-stopped', { env: ON, script: { turns: [paced, {}] }, interruptAfterMs: 150 })
-  check('AC-10 Stop → no round', stopped.turnStarts.length === 1 && stopped.results[0]?.subtype === 'interrupted', { texts: stopped.texts, results: stopped.results })
+  check('Stop → no round', stopped.turnStarts.length === 1 && stopped.results[0]?.subtype === 'interrupted', { texts: stopped.texts, results: stopped.results })
   const steps = Array.from({ length: 12 }, (_, i) => usage(100 * (i + 1), 10 * (i + 1), 100, 10))
   const limited = await run('turn-limit', { env: { ...ON, PUPPETEER_MAX_TURNS: '2' }, script: { turns: [{ ...paced, updates: steps }, {}] } })
-  check('AC-10 request limit → no round', limited.turnStarts.length === 1 && limited.results[0]?.subtype === 'error_max_turns', { texts: limited.texts, results: limited.results })
+  check('request limit → no round', limited.turnStarts.length === 1 && limited.results[0]?.subtype === 'error_max_turns', { texts: limited.texts, results: limited.results })
 }
 
-// AC-11: slash calls never get a round, even when their turn edited.
+// Slash calls never get a round, even when their turn edited.
 {
   const edit = [{ method: 'item/completed', params: { threadId: T, turnId: 'fixture-turn', item: file() } }]
   const r = await run('slash', {
@@ -196,16 +196,16 @@ const check = (name, ok, detail) => { if (!ok) failures.push(`${name}: ${JSON.st
     },
     prompts: ['/compact', '/review'],
   })
-  check('AC-11 no turn/start for /compact and /review', r.turnStarts.length === 0 && r.slashCalls.length === 2 && r.results.length === 2, { texts: r.texts, slash: r.slashCalls.length, results: r.results.length })
+  check('no turn/start for /compact and /review', r.turnStarts.length === 0 && r.slashCalls.length === 2 && r.results.length === 2, { texts: r.texts, slash: r.slashCalls.length, results: r.results.length })
 }
 
-// AC-12: a tool-less session never gets a round.
+// A tool-less session never gets a round.
 {
   const r = await run('no-tools', { env: { ...ON, PUPPETEER_CODEX_NO_TOOLS: '1' }, script: { turns: [{ items: [file()] }, {}] } })
-  check('AC-12 tool-less → no round', r.turnStarts.length === 1 && r.results.length === 1, r.texts)
+  check('tool-less → no round', r.turnStarts.length === 1 && r.results.length === 1, r.texts)
 }
 
-// AC-13: a prompt written during the first round starts after the verify round,
+// A prompt written during the first round starts after the verify round,
 // and the first result counts rounds 1 and 2 only.
 {
   const r = await run('queued', {
@@ -213,11 +213,11 @@ const check = (name, ok, detail) => { if (!ok) failures.push(`${name}: ${JSON.st
     prompts: ['p1', 'p2'],
     script: { turns: [{ items: [file()], updates: [usage(100, 10, 100, 10)] }, { updates: [usage(250, 30, 150, 20)] }, { updates: [usage(1250, 130, 1000, 100)] }] },
   })
-  check('AC-13 order p1, verify, p2; first result is rounds 1+2', JSON.stringify(r.texts) === JSON.stringify(['p1', VERIFY_REASON, 'p2']) &&
+  check('order p1, verify, p2; first result is rounds 1+2', JSON.stringify(r.texts) === JSON.stringify(['p1', VERIFY_REASON, 'p2']) &&
     r.results.length === 2 && r.results[0].usage?.input_tokens === 250 && r.results[1].usage?.input_tokens === 1000, { texts: r.texts, results: r.results.map((x) => x.usage) })
 }
 
-// AC-14: the budget runs on across both rounds.
+// The budget runs on across both rounds.
 {
   const r = await run('budget', {
     env: { ...ON, PUPPETEER_MAX_TURNS: '3' },
@@ -226,15 +226,15 @@ const check = (name, ok, detail) => { if (!ok) failures.push(`${name}: ${JSON.st
       { everyMs: 15, maxUpdates: 12, updates: Array.from({ length: 12 }, (_, i) => usage(300 + 100 * i, 30 + 10 * i, 100, 10)) },
     ] },
   })
-  check('AC-14 the verify round is stopped at the shared limit', r.turnStarts.length === 2 && r.interrupts.length === 1 &&
+  check('the verify round is stopped at the shared limit', r.turnStarts.length === 2 && r.interrupts.length === 1 &&
     r.interrupts[0].params?.turnId === 'turn-1' && r.results.length === 1 && r.results[0].subtype === 'error_max_turns' &&
     r.limits.length === 1, { texts: r.texts, interrupts: r.interrupts.length, results: r.results })
 }
 
-// AC-16: a refused verify round ends the turn as the first round left it.
+// A refused verify round ends the turn as the first round left it.
 {
   const r = await run('refused', { env: ON, script: { turns: [{ items: [file()], updates: [usage(100, 10, 100, 10)] }, { fail: true }] } })
-  check('AC-16 refused round → first round success, a warning, no failure', r.turnStarts.length === 2 && r.results.length === 1 &&
+  check('refused round → first round success, a warning, no failure', r.turnStarts.length === 2 && r.results.length === 1 &&
     r.results[0].subtype === 'success' && r.results[0].usage?.input_tokens === 100 && r.dones.length === 1 &&
     r.warns.length === 1 && r.errors.length === 0 && r.failed.length === 0 && r.code === 0, { results: r.results, warns: r.warns, errors: r.errors, failed: r.failed.length })
 }

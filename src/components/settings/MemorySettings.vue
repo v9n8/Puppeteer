@@ -2,7 +2,7 @@
 // Settings → "Memory": edit the global instruction files the CLIs read on their
 // own — Claude's `~/.claude/CLAUDE.md` and Codex's `~/.codex/AGENTS.md`
 // (commands/memory.rs). A project's CLAUDE.md / AGENTS.md is in Library › By
-// project (UX-55/D12). A missing file opens as an empty editor; a save creates
+// project (UX-55). A missing file opens as an empty editor; a save creates
 // it. A save is refused when the file changed on disk since it was opened.
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'

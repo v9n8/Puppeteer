@@ -98,7 +98,7 @@ test('every History label and banner string exists in en and vi', () => {
   assert.equal(load('vi', 'common').status.appClosed, 'Bị ngắt khi app tắt')
 })
 
-// HD-AC-06: only a click resumes a cut-off run. The banner is the only caller
+// Only a click resumes a cut-off run. The banner is the only caller
 // of the command, its call sits in one function, and only the two Resume
 // buttons reach that function (no mount hook, watcher or timer).
 test('nothing but the Resume buttons calls resume_interrupted_runs', () => {

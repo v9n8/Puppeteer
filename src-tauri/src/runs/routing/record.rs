@@ -24,7 +24,7 @@ use crate::db::Db;
 /// Longest description kept, in characters.
 const DESCRIPTION_CHARS: usize = 80;
 
-/// What a worker's last `Verification:` line says (QO-FR35).
+/// What a worker's last `Verification:` line says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verification {
     Pass,
@@ -216,7 +216,7 @@ struct RunMeta {
 }
 
 /// Records one sidecar drain's `Agent` calls. A drain is one process, so "the
-/// same turn" (QO-FR33) is the same recorder. Writes never fail the drain:
+/// same turn" is the same recorder. Writes never fail the drain:
 /// they are logged and skipped.
 pub struct Recorder {
     db: Db,
@@ -342,7 +342,7 @@ impl Recorder {
                     .execute(&self.db)
                     .await?;
             }
-            // A worker's reply says how its checks went (QO-FR35).
+            // A worker's reply says how its checks went.
             Event::TurnEnded { text } => {
                 if self.meta().await.is_worker {
                     let verification = parse_verification(text.as_deref().unwrap_or_default());
@@ -404,9 +404,9 @@ impl Recorder {
     }
 
     /// Insert the call's row. The same work asked again one tier up within the
-    /// drain is an escalation: the earlier call counts as failed (QO-FR33) and
+    /// drain is an escalation: the earlier call counts as failed and
     /// the new row is `rework_of` it. A `[kind] rework:` call sends earlier
-    /// work back (QO-FR08-05).
+    /// work back.
     async fn spawned(&mut self, spawn: Spawn, now: &str) -> Result<(), sqlx::Error> {
         if self.rows.contains_key(&spawn.tool_use_id) {
             return Ok(());

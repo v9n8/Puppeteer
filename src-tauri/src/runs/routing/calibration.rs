@@ -95,7 +95,7 @@ fn median(mut v: Vec<f64>) -> f64 {
     if v.len() % 2 == 0 { (v[mid - 1] + v[mid]) / 2.0 } else { v[mid] }
 }
 
-/// Pure (QO-AC97): `k` of one window from its cycles (oldest first) and what
+/// Pure: `k` of one window from its cycles (oldest first) and what
 /// each cost. A cycle that cost nothing does not count.
 pub fn window_k(window: &str, cycles: &[(Cycle, f64)]) -> WindowK {
     let k: Vec<f64> = cycles.iter().filter(|(_, cost)| *cost > 0.0).map(|(c, cost)| cost / c.points).collect();
@@ -199,7 +199,7 @@ mod tests {
         );
     }
 
-    /// QO-AC97: 3 cycles → their median; under 3 → not calibrated; max / min
+    /// 3 cycles → their median; under 3 → not calibrated; max / min
     /// over 2 → uncertain; a cycle that cost nothing does not count.
     #[test]
     fn k_is_the_median_of_three_or_more_cycles() {

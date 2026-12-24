@@ -5,7 +5,7 @@
  * `dryoc`). Both sides use the same libsodium-compatible primitives, so the
  * same test vector yields the same `cipher` bytes.
  *
- * Spec: `docs/remote-e2e-spec.md` (SEC-006 / CON-04 / AC-19). We NEVER
+ * Spec: `docs/remote-e2e-spec.md`. We NEVER
  * implement crypto primitives by hand — everything routes through the audited
  * `@noble/*` packages via `./primitives.ts`, pinned to the previous libsodium
  * impl by `remote-e2e/vectors/libsodium_compat*.json`.
@@ -193,7 +193,7 @@ export function deriveSession(
 /**
  * Computes the hex host fingerprint from the host's ephemeral public key
  * (spec §3). Controllers compare this against the QR value to authenticate the
- * Host and detect a relay MITM (SEC-006).
+ * Host and detect a relay MITM.
  * @throws {E2eError} if `hostPublic` is not {@link PUB_LEN} bytes.
  */
 export function hostFingerprint(hostPublic: Uint8Array): string {

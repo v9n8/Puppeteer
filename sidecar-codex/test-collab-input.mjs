@@ -1,10 +1,10 @@
-// QO-AC82: a Codex spawnAgent goes out as a `Task` whose input names the
+// A Codex spawnAgent goes out as a `Task` whose input names the
 // model / effort the main agent asked for and whose result names what the new
 // agent runs on; the prompt's leading `[kind]` / `[kind] rework:` marker is
 // copied to the description, no other prompt text. Other collab calls keep
-// today's input; their result carries only a finished agent's `Verdict:` line
-// (QO-AC104). QO-AC101: a v2 spawn (`subAgentActivity`) goes out the same way.
-// QO-AC106: a spawn from another thread is marked `nested`. collab-input.mjs, pure.
+// today's input; their result carries only a finished agent's `Verdict:` line.
+// A v2 spawn (`subAgentActivity`) goes out the same way.
+// A spawn from another thread is marked `nested`. collab-input.mjs, pure.
 import assert from 'node:assert/strict'
 import { activityResult, activityTaskInput, activityToolUse, activityToolUseResult, collabResult, collabTaskInput, collabToolUseResult, markForeign, promptMarker } from './collab-input.mjs'
 
@@ -50,7 +50,7 @@ assert.deepEqual(wire(collabTaskInput({ ...wait, tool: 'sendInput', prompt: '[re
 assert.equal(collabToolUseResult(wait), null)
 assert.equal(collabToolUseResult({ ...wait, tool: 'sendInput' }), null)
 
-// QO-AC104: a `wait` that brings back a finished agent's final message passes
+// A `wait` that brings back a finished agent's final message passes
 // the last line naming its verdict, per thread; an agent whose message has
 // none, or no message, is left out, and no other text goes along.
 const waited = { ...wait, status: 'completed', agentsStates: {
@@ -74,7 +74,7 @@ assert.deepEqual(wire(collabToolUseResult({ ...spawn, status: 'completed', model
   { status: 'completed', resolvedModel: 'gpt-5-codex', effort: 'medium', thread: 't2' })
 assert.deepEqual(wire(collabToolUseResult({ ...spawn, status: 'failed', model: '', reasoningEffort: null })), { status: 'failed' })
 
-// QO-AC101: a multi-agent v2 spawn (`subAgentActivity`, kind `started`) is a
+// A multi-agent v2 spawn (`subAgentActivity`, kind `started`) is a
 // spawn card naming its task, with what the new agent runs on and its thread;
 // nothing the main agent asked for (v2 does not say).
 const activity = { id: 'call_7', type: 'subAgentActivity', kind: 'started', agentThreadId: 't9', agentPath: 'review_auth', model: 'gpt-6', reasoningEffort: 'high' }
@@ -94,7 +94,7 @@ for (const kind of ['interacted', 'interrupted', 'completed']) {
   assert.equal(activityToolUseResult({ ...activity, kind }), null, kind)
 }
 
-// QO-AC106: a spawn made by a sub-agent's thread is marked `nested`, so its
+// A spawn made by a sub-agent's thread is marked `nested`, so its
 // card stays and the recorder skips it; the main agent's spawn is unchanged.
 const own = { threadId: 'T', item: spawn }
 assert.equal(markForeign(own, 'T'), spawn, 'own spawn: the same item')

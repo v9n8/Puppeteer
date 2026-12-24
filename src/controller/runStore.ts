@@ -1,14 +1,14 @@
 /**
  * Turns decrypted {@link StreamPayload}s into the `StreamEntry[]` that the
- * reused {@link StreamLog} component renders (FR-004/005), plus the pending
- * permission request the {@link PermissionPrompt} shows (FR-006).
+ * reused {@link StreamLog} component renders, plus the pending
+ * permission request the {@link PermissionPrompt} shows.
  *
- * History vs live (FR-005/AC-07): the Host replays the full persisted log in
+ * History vs live: the Host replays the full persisted log in
  * `history` batches, then live events continue. The Controller only started
  * receiving live frames *after* it joined, so there is no overlap — history is
  * rebuilt from the batched raw NDJSON lines and live entries are appended after
  * it. A reconnect re-requests history; we reset the run's entries and rebuild,
- * so nothing is duplicated (FR-012/AC-15).
+ * so nothing is duplicated.
  */
 import { reactive } from 'vue'
 import { i18n } from '@/i18n/core'
@@ -197,7 +197,7 @@ export interface RunStoreState {
   /** Projects the runs belong to (groups the browser). */
   projectList: ProjectInfo[]
   /**
-   * Pending permission requests keyed by run id (FR-006).
+   * Pending permission requests keyed by run id.
    *
    * Keyed rather than a single slot because the Host forwards prompts for EVERY
    * run once multi-run is negotiated: a prompt from a run the user is not

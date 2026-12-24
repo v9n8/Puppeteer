@@ -681,7 +681,7 @@ pub(crate) mod tests {
         assert!(!wt.exists());
     }
 
-    /// HD-AC-07 (worktree part): workers cut off by the app keep their worktree
+    /// Workers cut off by the app keep their worktree
     /// and uncommitted edits through the next startup, until dismissed.
     #[tokio::test]
     async fn sweep_keeps_the_worktrees_of_workers_cut_off_by_the_app() {

@@ -63,7 +63,7 @@ export interface Envelope {
   message?: string
 }
 
-/** Build a `join { pair_code }` control frame (FR-003). The relay routes it to
+/** Build a `join { pair_code }` control frame. The relay routes it to
  * the Host listening on that code; a newer join replaces an older one. */
 export function joinFrame(pairCode: string): Envelope {
   return { t: 'join', pair_code: pairCode }
@@ -172,7 +172,7 @@ export interface OutputBatchKind {
   run_id: string
   lines: OutputLine[]
 }
-/** A tool permission request forwarded to the Controller (FR-006/BR-007). */
+/** A tool permission request forwarded to the Controller. */
 export interface PermissionRequestKind {
   kind: 'permission_request'
   run_id: string
@@ -203,7 +203,7 @@ export interface AttentionKind {
   attention_kind?: string | null
   active: boolean
 }
-/** A batch of replayed history lines (FR-005); `done` marks the last batch. */
+/** A batch of replayed history lines; `done` marks the last batch. */
 export interface HistoryKind {
   kind: 'history'
   run_id: string
@@ -396,7 +396,7 @@ export interface RunInfo {
   unread?: boolean
 }
 
-/** A snapshot of every run the Controller may browse/control (FR-004+). */
+/** A snapshot of every run the Controller may browse/control. */
 export interface RunListKind {
   kind: 'run_list'
   runs: RunInfo[]
@@ -875,10 +875,10 @@ function isRunInfo(v: unknown): v is RunInfo {
   )
 }
 
-// ---- Commands the Controller may send (SRS §5.2 / FR-009 allow-list) ----
+// ---- Commands the Controller may send (allow-list) ----
 
 /**
- * The permission decisions a Controller may send (BR-016/SEC-011/AC-17 v1.2).
+ * The permission decisions a Controller may send.
  * The scope is always explicit: `*_once` answers this request only, `*_always`
  * takes the desktop's "remember" path (standing per-project choice).
  */
@@ -947,7 +947,7 @@ export interface CmdPayload {
   run_id?: string
   request_id?: string
   decision?: RemoteDecision
-  /** AskUserQuestion selections; paired with `allow_once` only (BR-016/AC-17). */
+  /** AskUserQuestion selections; paired with `allow_once` only. */
   answers?: QuestionAnswers
   text?: string
   project_id?: string
@@ -1060,7 +1060,7 @@ export function hostHas(features: readonly string[] | null | undefined, feature:
 export const CLIENT_FEATURES: string[] = [FEATURE_OUTPUT_BATCH, FEATURE_MULTI_RUN, FEATURE_DATA, FEATURE_PUSH]
 
 /**
- * `respond_permission` — only `allow_once`/`deny_once` (BR-016). For
+ * `respond_permission` — only `allow_once`/`deny_once`. For
  * `AskUserQuestion` pass `answers` alongside `allow_once`; the answers ride the
  * same once-only decision and never unlock allow_always/deny_always.
  */
@@ -1086,7 +1086,7 @@ export function cancelRunCmd(runId: string): CmdPayload {
   return { kind: 'cmd', action: 'cancel_run', run_id: runId }
 }
 
-/** `request_history` (FR-005). */
+/** `request_history`. */
 export function requestHistoryCmd(runId: string): CmdPayload {
   return { kind: 'cmd', action: 'request_history', run_id: runId }
 }
@@ -1325,7 +1325,7 @@ export function pushTestCmd(endpoint: string): CmdPayload {
 export interface SessionLinkPayload {
   /** WSS URL of the relay the Controller dials. */
   relay_url: string
-  /** Host fingerprint (hex, 64 chars) for MITM detection (SEC-006). */
+  /** Host fingerprint (hex, 64 chars) for MITM detection. */
   host_fingerprint: string
   /** Per-session relay join key (used where the old code used `pair_code`). */
   rendezvous_code: string

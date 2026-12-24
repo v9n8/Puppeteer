@@ -32,7 +32,7 @@ export function useComposerAttachments(core: RunSessionCore) {
 
   // ── Dragged-in files referenced by path ───────────────────────────────────
   // Non-image files are attached by absolute path (not embedded); the agent opens
-  // them via its Read/Edit tools. See SRS FR-002/FR-004.
+  // them via its Read/Edit tools.
   const pendingFiles = ref<PendingFile[]>([])
   let fileSeq = 0
   // Whether an OS file is being dragged over the window (drives the dropzone hint).
@@ -93,7 +93,7 @@ export function useComposerAttachments(core: RunSessionCore) {
   const pasteAsFile = usePasteAsFile(core, addPendingFile)
 
   function addPendingFile(path: string) {
-    if (pendingFiles.value.some((f) => f.path === path)) return // dedupe (BR-004)
+    if (pendingFiles.value.some((f) => f.path === path)) return // dedupe
     const name = path.split(/[/\\]/).pop() || path
     pendingFiles.value.push({ id: `file-${fileSeq++}`, name, path })
   }

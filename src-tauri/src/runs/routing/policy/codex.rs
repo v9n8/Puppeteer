@@ -1,4 +1,4 @@
-//! The policy text a Codex session gets (QO-FR08-09). The QO-T26 spike found
+//! The policy text a Codex session gets. The QO-T26 spike found
 //! that Codex's `spawn_agent` takes `model` and `reasoning_effort` (CLI
 //! 0.177.1, multi-agent v1 and v2), so a version with a Codex section stores a
 //! second text, built here when the version is made and read back as stored.
@@ -8,7 +8,7 @@
 //!
 //! A multi-agent v2 spawn hides its message, so the kind also goes at the
 //! start of its plain `task_name`; a check's `Verdict:` line is read from the
-//! v1 `wait` that brings its reply back (QO-FR08-21).
+//! v1 `wait` that brings its reply back.
 
 use super::KindRule;
 use crate::conductor::defaults::TASK_KINDS;
@@ -59,7 +59,7 @@ mod tests {
 
     /// The Codex text names the Codex tiers as an explicit instruction, keeps
     /// the `[kind]` and `rework:` markers the recorder reads, asks for the
-    /// kind on a v2 `task_name` and a check's `Verdict:` line (QO-AC105), and
+    /// kind on a v2 `task_name` and a check's `Verdict:` line, and
     /// stays short.
     #[test]
     fn the_codex_text_lists_the_codex_tiers_and_the_markers() {

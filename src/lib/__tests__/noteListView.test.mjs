@@ -68,7 +68,7 @@ test('deadlinePassedAt: timed at its minute, date-only at the next midnight', ()
   assert.ok(Number.isNaN(deadlinePassedAt('2026-12-08', '24:00').getTime()))
 })
 
-test('deadlineState classifies against a fixed now (AC-070)', () => {
+test('deadlineState classifies against a fixed now', () => {
   assert.equal(deadlineState(work('2026-12-08', '09:00', null, 'todo'), NOW), 'overdue')
   assert.equal(deadlineState(work('2026-12-08', '09:00'), NOW), 'overdue')
   assert.equal(deadlineState(work('2026-12-08'), NOW), 'today')
@@ -86,7 +86,7 @@ test('deadlineState: a done note is never overdue', () => {
   assert.equal(deadlineState(work('2026-12-20', null, 1, 'done'), NOW), 'upcoming')
 })
 
-test('deadlineLabel reads Today / Tomorrow / the app date (AC-069)', () => {
+test('deadlineLabel reads Today / Tomorrow / the app date', () => {
   assert.equal(deadlineLabel('2026-12-08', '17:00', NOW, WORDS), 'Today 17:00')
   assert.equal(deadlineLabel('2026-12-09', '09:00', NOW, WORDS), 'Tomorrow 09:00')
   assert.equal(deadlineLabel('2026-12-20', '08:30', NOW, WORDS), '20/12/2026 08:30')
@@ -149,18 +149,18 @@ test('no filter and no search keep every row', () => {
   assert.deepEqual(ids(filterRows(rows, EMPTY_FILTERS, '   ', NOW)), ['a', 'b'])
 })
 
-test('status filter {To do, Note} keeps todo and NULL-status rows (AC-072)', () => {
+test('status filter {To do, Note} keeps todo and NULL-status rows', () => {
   const rows = [note('t', { status: 'todo' }), note('i', { status: 'in_progress' }), note('d', { status: 'done' }), note('n')]
   assert.deepEqual(ids(filterRows(rows, filters({ statuses: ['todo', 'none'] }), '', NOW)), ['t', 'n'])
   assert.deepEqual(ids(filterRows(rows, filters({ statuses: ['done'] }), '', NOW)), ['d'])
 })
 
-test('priority filter {1, None} keeps priority 1 and NULL-priority rows (AC-073)', () => {
+test('priority filter {1, None} keeps priority 1 and NULL-priority rows', () => {
   const rows = [note('p1', { priority: 1 }), note('p2', { priority: 2 }), note('p3', { priority: 3 }), note('none')]
   assert.deepEqual(ids(filterRows(rows, filters({ priorities: [1, 'none'] }), '', NOW)), ['p1', 'none'])
 })
 
-test('deadline filters (AC-074, DEC-14)', () => {
+test('deadline filters', () => {
   const rows = [
     note('pastTimed', { due_date: '2026-12-08', due_time: '09:00' }),
     note('pastDone', { due_date: '2026-12-07', status: 'done' }),
@@ -188,7 +188,7 @@ test('deadline filters (AC-074, DEC-14)', () => {
   assert.equal(run('all').length, rows.length)
 })
 
-test('Overdue + Priority 1 keeps only not-done, overdue, priority-1 rows (AC-075)', () => {
+test('Overdue + Priority 1 keeps only not-done, overdue, priority-1 rows', () => {
   const rows = [
     note('hit', { due_date: '2026-12-01', priority: 1 }),
     note('done', { due_date: '2026-12-01', priority: 1, status: 'done' }),
@@ -198,7 +198,7 @@ test('Overdue + Priority 1 keeps only not-done, overdue, priority-1 rows (AC-075
   assert.deepEqual(ids(filterRows(rows, filters({ deadline: 'overdue', priorities: [1] }), '', NOW)), ['hit'])
 })
 
-test('Linked keeps only regular notes with a session, never a secret one (AC-076)', () => {
+test('Linked keeps only regular notes with a session, never a secret one', () => {
   const rows = [note('linked', {}, { linked_run_count: 1 }), note('free'), secret('s')]
   assert.deepEqual(ids(filterRows(rows, filters({ linked: true }), '', NOW)), ['linked'])
 })
@@ -210,7 +210,7 @@ test('project filter: all, none, one project', () => {
   assert.deepEqual(ids(filterRows(rows, filters({ project: 'p2' }), '', NOW)), ['b'])
 })
 
-test('search: regular by title + content, secret by title only (AC-056)', () => {
+test('search: regular by title + content, secret by title only', () => {
   const rows = [
     note('r', { title: 'Groceries', content: 'buy MILK' }),
     secret('s', { title: 'Bank' }),
@@ -255,7 +255,7 @@ test('filtersHiding: Linked hides a secret note, never matters for a linked regu
   assert.deepEqual(filtersHiding(note('n', {}, { linked_run_count: 2 }), filters({ linked: true }), '', NOW), [])
 })
 
-test('activeFilterCount counts one per active group, project included (AC-077)', () => {
+test('activeFilterCount counts one per active group, project included', () => {
   assert.equal(activeFilterCount(EMPTY_FILTERS), 0)
   assert.equal(activeFilterCount(filters({ statuses: ['todo', 'done'], priorities: [1] })), 2)
   assert.equal(activeFilterCount(filters({ deadline: 'overdue' })), 1)
@@ -272,7 +272,7 @@ test('activeFilterCount counts one per active group, project included (AC-077)',
 
 // ── Sort ────────────────────────────────────────────────────────────────
 
-test('sort Deadline: earliest first, date-only after the timed ones of its day, none last (AC-078)', () => {
+test('sort Deadline: earliest first, date-only after the timed ones of its day, none last', () => {
   const rows = [
     note('none'),
     note('d9', { due_date: '2026-12-09' }),
@@ -291,12 +291,12 @@ test('sortRows returns a copy and leaves the input order alone', () => {
   assert.deepEqual(ids(rows), ['b', 'a'])
 })
 
-test('sort Priority: 1, 2, 3, then none (AC-079)', () => {
+test('sort Priority: 1, 2, 3, then none', () => {
   const rows = [note('none'), note('p3', { priority: 3 }), note('p1', { priority: 1 }), note('p2', { priority: 2 })]
   assert.deepEqual(ids(sortRows(rows, 'priority', DEFAULT_STATUS_ORDER)), ['p1', 'p2', 'p3', 'none'])
 })
 
-test('sort Status follows the given status order (AC-080)', () => {
+test('sort Status follows the given status order', () => {
   const rows = [note('n'), note('d', { status: 'done' }), note('i', { status: 'in_progress' }), note('t', { status: 'todo' })]
   assert.deepEqual(ids(sortRows(rows, 'status', DEFAULT_STATUS_ORDER)), ['t', 'i', 'd', 'n'])
   assert.deepEqual(ids(sortRows(rows, 'status', ['done', 'todo', 'in_progress', 'none'])), ['d', 't', 'i', 'n'])
@@ -305,7 +305,7 @@ test('sort Status follows the given status order (AC-080)', () => {
   assert.deepEqual(ids(sortRows(rows, 'status', ['done'])), ['t', 'i', 'd', 'n'])
 })
 
-test('sort Last edited / Newest: descending, across timestamp formats (AC-081)', () => {
+test('sort Last edited / Newest: descending, across timestamp formats', () => {
   const rows = [
     note('old', {}, { updated_at: '2026-12-01T00:00:00Z', created_at: '2026-12-05T00:00:00Z' }),
     secret('mid', {}, { updated_at: '2026-12-03T00:00:00+00:00', created_at: '2026-11-01T00:00:00+00:00' }),
@@ -315,7 +315,7 @@ test('sort Last edited / Newest: descending, across timestamp formats (AC-081)',
   assert.deepEqual(ids(sortRows(rows, 'created', DEFAULT_STATUS_ORDER)), ['old', 'new', 'mid'])
 })
 
-test('ties break by deadline, then priority (none last), then last edited (AC-082)', () => {
+test('ties break by deadline, then priority (none last), then last edited', () => {
   const rows = [
     note('noDeadline', { status: 'todo', priority: 1 }),
     note('lateP1', { status: 'todo', due_date: '2026-12-20', priority: 1 }),
@@ -343,7 +343,7 @@ test('ties break by deadline, then priority (none last), then last edited (AC-08
   assert.deepEqual(ids(sortRows(d, 'deadline', DEFAULT_STATUS_ORDER)), ['b', 'c', 'a'])
 })
 
-test('sort Manual: by position, regular notes before secret ones in All (AC-083)', () => {
+test('sort Manual: by position, regular notes before secret ones in All', () => {
   const rows = [
     secret('s1', {}, { position: 0 }),
     note('n2', {}, { position: 2 }),
@@ -355,7 +355,7 @@ test('sort Manual: by position, regular notes before secret ones in All (AC-083)
 
 // ── Status order ────────────────────────────────────────────────────────
 
-test('status order: default, normalise, move, reset (AC-090)', () => {
+test('status order: default, normalise, move, reset', () => {
   assert.deepEqual(DEFAULT_STATUS_ORDER, ['todo', 'in_progress', 'done', 'none'])
   assert.deepEqual(normalizeStatusOrder(['done', 'todo', 'in_progress', 'none']), ['done', 'todo', 'in_progress', 'none'])
   for (const bad of [null, undefined, 'todo', {}, [], ['todo'], ['todo', 'todo', 'done', 'none'],
@@ -383,7 +383,7 @@ test('status order: default, normalise, move, reset (AC-090)', () => {
 
 // ── Groups ──────────────────────────────────────────────────────────────
 
-test('deadlineBucket: overdue, today, next 7 (tomorrow … +7), later, none (AC-087)', () => {
+test('deadlineBucket: overdue, today, next 7 (tomorrow … +7), later, none', () => {
   assert.equal(deadlineBucket(work('2026-12-08', '09:00'), NOW), 'overdue')
   assert.equal(deadlineBucket(work('2026-12-07'), NOW), 'overdue')
   assert.equal(deadlineBucket(work('2026-12-01', null, null, 'done'), NOW), 'overdue') // done stays in Overdue
@@ -396,7 +396,7 @@ test('deadlineBucket: overdue, today, next 7 (tomorrow … +7), later, none (AC-
   assert.equal(deadlineBucket(work('bad'), NOW), 'none')
 })
 
-test('group Status: fixed order To do, In progress, Done, Note; empty groups dropped (AC-086)', () => {
+test('group Status: fixed order To do, In progress, Done, Note; empty groups dropped', () => {
   const rows = [note('n'), note('d', { status: 'done' }), note('t1', { status: 'todo' }), note('t2', { status: 'todo' })]
   const groups = groupRows(rows, 'status', DEFAULT_STATUS_ORDER, NOW)
   assert.deepEqual(groups.map((g) => g.key), ['status:todo', 'status:done', 'status:none'])
@@ -405,7 +405,7 @@ test('group Status: fixed order To do, In progress, Done, Note; empty groups dro
   assert.deepEqual(custom.map((g) => g.key), ['status:none', 'status:done', 'status:todo'])
 })
 
-test('group Deadline: bucket order, empty buckets dropped (AC-087)', () => {
+test('group Deadline: bucket order, empty buckets dropped', () => {
   const rows = [
     note('none'),
     note('later', { due_date: '2027-01-10' }),
@@ -417,7 +417,7 @@ test('group Deadline: bucket order, empty buckets dropped (AC-087)', () => {
   assert.deepEqual(groups.map((g) => ids(g.rows)), [['over'], ['today'], ['later'], ['none']])
 })
 
-test('group Project: one per project, "No project" last; None: one flat list (AC-088)', () => {
+test('group Project: one per project, "No project" last; None: one flat list', () => {
   const rows = [note('a'), note('b', { project_id: 'p2' }), secret('c', { project_id: 'p1' }), note('d', { project_id: 'p2' })]
   const groups = groupRows(rows, 'project', DEFAULT_STATUS_ORDER, NOW)
   assert.deepEqual(groups.map((g) => g.key), ['project:p2', 'project:p1', 'project:none'])
@@ -432,7 +432,7 @@ test('group Project: one per project, "No project" last; None: one flat list (AC
 
 // ── Drag order ──────────────────────────────────────────────────────────
 
-test('canDragReorder: only Manual, Regular or Secret, no grouping (AC-084)', () => {
+test('canDragReorder: only Manual, Regular or Secret, no grouping', () => {
   assert.equal(canDragReorder('manual', 'regular', 'none'), true)
   assert.equal(canDragReorder('manual', 'secret', 'none'), true)
   assert.equal(canDragReorder('manual', 'all', 'none'), false)
@@ -449,7 +449,7 @@ test('mergeManualOrder without hidden notes is the new visible order', () => {
   assert.deepEqual(mergeManualOrder([], []), [])
 })
 
-test('mergeManualOrder: the moved note lands next to its visible neighbour, hidden ones keep order (AC-085)', () => {
+test('mergeManualOrder: the moved note lands next to its visible neighbour, hidden ones keep order', () => {
   const all = ['a', 'H1', 'b', 'H2', 'c']
   // c dragged to the top of the visible list [a, b, c] → just before a.
   assert.deepEqual(mergeManualOrder(all, ['c', 'a', 'b']), ['c', 'a', 'H1', 'b', 'H2'])
@@ -508,7 +508,7 @@ test('readViewState returns a fresh copy each time', () => {
   assert.deepEqual(readViewState(null), DEFAULT_VIEW_STATE)
 })
 
-test('write then read restores filters, sort, group, status order and collapsed groups (AC-091)', () => {
+test('write then read restores filters, sort, group, status order and collapsed groups', () => {
   const storage = memoryStorage()
   const state = {
     filters: {
@@ -548,7 +548,7 @@ test('readViewState ignores a stored scope / project', () => {
   assert.ok(!('project' in s.filters))
 })
 
-test('broken or throwing storage gives the defaults without an error (AC-091)', () => {
+test('broken or throwing storage gives the defaults without an error', () => {
   const throwing = { getItem: () => { throw new Error('SecurityError') }, setItem: () => { throw new Error('QuotaExceeded') } }
   assert.deepEqual(readViewState(throwing), DEFAULT_VIEW_STATE)
   assert.doesNotThrow(() => writeViewState(throwing, DEFAULT_VIEW_STATE))
@@ -583,7 +583,7 @@ test('readViewState repairs bad fields one by one', () => {
   assert.deepEqual(readViewState(open).collapsed, [])
 })
 
-// ── Scale (NFR-5: a sanity measure, not asserted) ───────────────────────
+// ── Scale (a sanity measure, not asserted) ──────────────────────────────
 
 test('2,000 mixed rows: filter → sort → group timing', (t) => {
   const rows = []

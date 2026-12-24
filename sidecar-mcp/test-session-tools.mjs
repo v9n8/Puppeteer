@@ -109,7 +109,7 @@ const names = (out.list?.result?.tools ?? []).map((t) => t.name);
 check(names.includes('session_flag_set') && names.includes('session_archive'), 'tools/list: both tools are there');
 check(!names.some((n) => /^sessions?_/.test(n) && /delete|trash|purge|remove/.test(n)), 'tools/list: no tool deletes a session');
 
-// R1, R4: flags.
+// Flags.
 out = await drive([
   call('by-name', 'session_flag_set', { run_id: 'old', flag: 'in REVIEW' }),
   call('own', 'session_flag_set', { run_id: 'c', flag: 'Release' }),

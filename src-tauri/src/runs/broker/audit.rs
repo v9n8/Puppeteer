@@ -1,4 +1,4 @@
-//! Audit logging for the broker (GĐ2, AC4) and for tool approvals (AC-22).
+//! Audit logging for the broker and for tool approvals (AC-22).
 //!
 //! SECURITY (Hard Rule 1): this API **cannot** log a token — by design it takes
 //! no token parameter. Every broker request is audited with only

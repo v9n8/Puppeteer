@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Overview section of the project detail column: numbers, the General fields
 // (name, colour, icon, path), a summary of session defaults and connections,
-// the repos, and removal. Nothing here opens a session (D3).
+// the repos, and removal. Nothing here opens a session.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'

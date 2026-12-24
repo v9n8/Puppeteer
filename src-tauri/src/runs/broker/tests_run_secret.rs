@@ -1,4 +1,4 @@
-//! F-03: a request naming a live run must carry that run's broker secret.
+//! A request naming a live run must carry that run's broker secret.
 //! Every test here goes through `process_line`, the one place both clients
 //! (the CLI shims and the MCP launcher) and both transports end up.
 
@@ -121,7 +121,7 @@ async fn an_mcp_request_with_a_wrong_secret_is_denied_before_mcp_creds() {
     assert!(!granted);
 }
 
-/// Trusts every secret, as the broker did before F-03: the reference for
+/// Trusts every secret, as the broker did before run secrets were checked: the reference for
 /// "same verdict as before".
 struct Trusting(String);
 

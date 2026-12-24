@@ -385,7 +385,7 @@ pub async fn drain_sidecar(
     let mut stderr_reader = BufReader::new(stderr).lines();
 
     // Remote Control (C1) event tap: publish each run event onto the in-process
-    // broadcast bus AS WE emit it locally (FR-004 "ưu tiên tap tại nguồn"). When
+    // broadcast bus AS WE emit it locally. When
     // Remote Control is disabled / no forwarder is subscribed, publish is a
     // no-op, so there is zero cost on the local path. Cloned once here (cheap:
     // a broadcast::Sender handle). Absent state → None → never publishes.

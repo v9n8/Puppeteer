@@ -103,7 +103,7 @@ export function openModeOf(map: PlacementMap, screen: DetachableScreen): OpenMod
 }
 
 /**
- * Where the one Notes screen opens (NT-06, DEC-6). Notes and Secret notes used to be
+ * Where the one Notes screen opens (NT-06). Notes and Secret notes used to be
  * two screens: a mode saved for Notes wins; else Secret notes saved as its own window
  * keeps the merged screen there (its default `window` is not a choice); else the main window.
  */

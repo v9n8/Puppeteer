@@ -96,7 +96,7 @@ async fn follow(db: Pool<Sqlite>, app: AppHandle) {
 
 /// The directories to watch: `~/.claude/projects` plus every managed Claude
 /// account's `projects` while `claude` is on (so external CLI/VS Code sessions
-/// run under a multi-account profile mirror in live too, AC-011; accounts added
+/// run under a multi-account profile mirror in live too; accounts added
 /// later are still picked up by the on-open reconcile), and `~/.codex/sessions`
 /// plus every Codex account's `sessions` while `codex` is on.
 fn watch_roots(

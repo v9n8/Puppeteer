@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Library (UX-54, D1/D8/D9): the skills, rules, commands and agents the CLIs
+// Library (UX-54): the skills, rules, commands and agents the CLIs
 // read, straight from the disk (commands/library_disk.rs) — one engine's
 // library (Claude or Codex) in Global or in one project, each listing and
 // changing only what that engine reads there. Replaces the Skills, Rules, Agents,
@@ -7,7 +7,7 @@
 // deleted, duplicated from a project to Global, or imported from another AI
 // tool as files into the tab's `.claude/` folders (UX-56), or the links
 // Puppeteer made into its old library turned into files (UX-58). Each library
-// also lists its Memory file (CLAUDE.md / AGENTS.md, UX-55/D12), through memory_*
+// also lists its Memory file (CLAUDE.md / AGENTS.md, UX-55), through memory_*
 // because the file may not exist yet: opening it shows an empty editor, a save
 // creates it. Hooks and plugins (LH) are what the engine's config files
 // declare, listed beside the files and shown read-only (library_config_scan);

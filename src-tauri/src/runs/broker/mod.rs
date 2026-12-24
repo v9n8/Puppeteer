@@ -1,4 +1,4 @@
-//! Credential broker (GĐ2, AU-07).
+//! Credential broker (AU-07).
 //!
 //! Tools served: `gh`/`glab` (tokens), `aws` (minted creds), `az` (the linked
 //! Azure account's config dir), `terraform` (AWS and/or Azure) — all through
@@ -51,7 +51,7 @@ pub struct BrokerRequest {
     pub argv: Vec<String>,
     #[serde(default)]
     pub host: Option<String>,
-    /// GĐ7: the run that issued this request. The app-wide singleton broker uses
+    /// The run that issued this request. The app-wide singleton broker uses
     /// it to route an `Ask` to the right run's permission modal. Absent, or not
     /// a live run of `project_id` → every request is denied.
     #[serde(default)]
@@ -169,7 +169,7 @@ pub struct BrokerHandle {
 
 impl BrokerHandle {
     /// Explicit stop: abort the loop and remove the socket file.
-    #[allow(dead_code)] // used once the broker is wired into the run path (GĐ3)
+    #[allow(dead_code)] // used once the broker is wired into the run path
     pub fn stop(self) {
         // Dropping runs the same cleanup.
         drop(self);
@@ -590,7 +590,7 @@ async fn process_line(
                 // Approved Ask → proceed like Allow.
                 (true, None)
             } else {
-                // Rejected / no live run → fail-closed deny (plan §3.3 step 3).
+                // Rejected / no live run → fail-closed deny.
                 audit::audit_request(run_id, &req.tool, &req.argv, "deny", Some(reason));
                 (false, Some(BrokerResponse::deny(reason.clone())))
             }
@@ -674,7 +674,7 @@ async fn process_line(
             exec::grant(granted, req, exec::Creds::Token(resolved))
         }
         Ok(None) => {
-            // Allow policy but no token → fail-closed deny (plan §3.3 / OQ#3).
+            // Allow policy but no token → fail-closed deny.
             let reason = "no account linked for this project/host";
             audit::audit_request(run_id, &req.tool, &req.argv, "deny", Some(reason));
             BrokerResponse::deny(reason)

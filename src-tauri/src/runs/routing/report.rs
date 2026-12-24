@@ -1,5 +1,5 @@
-//! Layer 3a, read side: the routing report of Settings › Routing (QO-FR36,
-//! QO-AC49) and the success / failure of a recorded decision (QO-FR34), which
+//! Layer 3a, read side: the routing report of Settings › Routing
+//! and the success / failure of a recorded decision, which
 //! the policy update counts as well. Built in Rust from the rows of a period
 //! (a few thousand a month at most), so the rules stay pure and tested; no
 //! model is called.
@@ -43,9 +43,9 @@ pub const ROW_COLUMNS: &str = "kind, decided_by, task_kind, requested_model, res
      COALESCE((SELECT runs.engine FROM runs WHERE runs.id = CASE WHEN routing_decisions.kind = 'worker' \
      THEN routing_decisions.worker_run_id ELSE routing_decisions.run_id END), 'claude') AS engine";
 
-/// How a row counts. Only a strong signal counts (QO-FR08-02); `objective`
+/// How a row counts. Only a strong signal counts; `objective`
 /// says the success was confirmed by someone other than the work itself (a
-/// worker grading its own check is not), which a step down needs (QO-FR08-03).
+/// worker grading its own check is not), which a step down needs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
     Success { objective: bool },
@@ -53,8 +53,8 @@ pub enum Outcome {
     NotCounted,
 }
 
-/// QO-FR34, QO-FR08-02, in this order. The user's rating decides over
-/// everything (QO-FR08-07). Sent back for a rework, judged FAIL by a later
+/// How a row's outcome is read, in this order. The user's rating decides over
+/// everything. Sent back for a rework, judged FAIL by a later
 /// check, or retried one tier up → failure; judged PASS → objective success. A
 /// worker: its own check passed → success (self-graded, not objective); it
 /// failed → failure; no check said, or the user stopped it → not counted. A
@@ -142,8 +142,8 @@ pub struct Group {
     pub by_agent: u32,
 }
 
-/// QO-NFR13: the `Agent` calls of sessions that had a policy, and how many
-/// named a model, an effort, both. Claude rows only (QO-FR08-20): a Codex v2
+/// The `Agent` calls of sessions that had a policy, and how many
+/// named a model, an effort, both. Claude rows only: a Codex v2
 /// spawn never says what was asked for, and a v1 spawn may show Codex's
 /// `medium` default as asked.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -307,7 +307,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// QO-FR08-02: only a strong signal counts.
+    /// Only a strong signal counts.
     #[test]
     fn success_and_failure_follow_the_kind_of_work() {
         let worker = |verification: Option<&str>, status: &str| DecisionRow {
@@ -333,7 +333,7 @@ pub(crate) mod tests {
         assert_eq!(outcome(&DecisionRow { escalated: 1, ..call(Some("completed")) }), Outcome::Failure, "retried one tier up");
     }
 
-    /// QO-AC80 (precedence): the user's rating wins, then rework, a later
+    /// Precedence: the user's rating wins, then rework, a later
     /// check's verdict and a retry, then a worker's own check.
     #[test]
     fn the_strongest_signal_on_a_row_decides() {
@@ -359,7 +359,7 @@ pub(crate) mod tests {
         assert_eq!(outcome(&DecisionRow { judged: Some("fail".into()), ..worker }), Outcome::Failure);
     }
 
-    /// QO-AC76 end to end: five reworked turns on the current tier are five
+    /// End to end: five reworked turns on the current tier are five
     /// failures, which step the kind up.
     #[test]
     fn reworked_turns_step_the_kind_up() {
@@ -403,7 +403,7 @@ pub(crate) mod tests {
         assert_eq!(row_tier(&row("subagent", "docs", Some("opus"), Some("max"))), None, "an effort off the ladder");
     }
 
-    /// QO-AC83: a Codex worker on `gpt-x / high` with a strong result counts
+    /// A Codex worker on `gpt-x / high` with a strong result counts
     /// on its own engine's tier and has its own line in the report.
     #[test]
     fn a_codex_worker_counts_on_its_own_tier() {
@@ -426,9 +426,9 @@ pub(crate) mod tests {
         assert_eq!((report.groups[1].runs, report.groups[1].counted, report.groups[1].successes), (3, 2, 1));
     }
 
-    /// QO-AC49: runs, success, average tokens, retries and the agent's choices
+    /// Runs, success, average tokens, retries and the agent's choices
     /// per task kind × tier, from sample decisions; only strong signals are
-    /// counted (QO-FR08-02).
+    /// counted.
     #[test]
     fn the_report_groups_by_kind_and_tier() {
         let mut rows = Vec::new();
@@ -497,7 +497,7 @@ pub(crate) mod tests {
         assert_eq!(report.groups[4].avg_tokens, None);
     }
 
-    /// QO-NFR13: only the `Agent` calls of sessions bound to a policy count.
+    /// Only the `Agent` calls of sessions bound to a policy count.
     #[test]
     fn adoption_counts_calls_of_sessions_with_a_policy() {
         let rows = vec![
@@ -513,7 +513,7 @@ pub(crate) mod tests {
         assert_eq!(build(&[], 30), Report { days: 30, ..Report::default() });
     }
 
-    /// QO-AC102: Codex sub-agent rows of a session with a policy are not
+    /// Codex sub-agent rows of a session with a policy are not
     /// counted, whatever they carry.
     #[test]
     fn adoption_counts_claude_rows_only() {

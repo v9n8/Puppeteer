@@ -554,7 +554,7 @@ fn qlmanage_renders_an_rtf_with_a_hostile_name() {
 #[test]
 #[ignore = "needs Quick Look services"]
 fn qlmanage_fails_on_a_corrupt_file() {
-    // .docx: qlmanage exits 0 with no image; Keynote (E4): may hang until TIMEOUT.
+    // .docx: qlmanage exits 0 with no image; Keynote: may hang until TIMEOUT.
     let random: Vec<u8> = (0..300u32).map(|i| (i.wrapping_mul(2_654_435_761) >> 24) as u8).collect();
     for (name, bytes) in [("broken.docx", &b"PK\x03\x04garbage"[..]), ("broken.key", &random[..])] {
         let (cache, project) = (Dir::new("ql-cache"), Dir::new("ql-project"));

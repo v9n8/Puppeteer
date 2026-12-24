@@ -2,7 +2,7 @@
 // (no `scope`), All (regular and secret notes in one list) or Secret. The scope is
 // never stored: every open starts on Regular unless the address names another, and
 // what the features allow has the last word — no vault means Regular only, no
-// regular notes (the vault alone, DEC-8) means Secret only. Pure (no Vue, Tauri or
+// regular notes (the vault alone) means Secret only. Pure (no Vue, Tauri or
 // `@/` imports) so `node --test` can load it.
 import type { NotesScope } from './noteWork.ts'
 import { notesPath, parseItemQuery } from './screenRoutes.ts'

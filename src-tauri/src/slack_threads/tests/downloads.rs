@@ -91,7 +91,7 @@ async fn delete_removes_rows_and_dir_but_keeps_avatars() {
     assert!(!dir.exists());
 }
 
-/// B-1: a download slower than the 30 s API timeout still completes while it
+/// A download slower than the 30 s API timeout still completes while it
 /// keeps making progress; a stalled one fails on the idle timeout.
 #[tokio::test]
 async fn slow_downloads_use_an_idle_timeout() {
@@ -127,7 +127,7 @@ async fn slow_downloads_use_an_idle_timeout() {
     assert_eq!(env.status(&id).await.2, vec!["files_partial"]);
 }
 
-/// B-5: a file that becomes unavailable loses its on-disk copy.
+/// A file that becomes unavailable loses its on-disk copy.
 #[tokio::test]
 async fn unavailable_file_removes_old_copy() {
     let env = Env::new("unavail").await;
@@ -153,7 +153,7 @@ async fn unavailable_file_removes_old_copy() {
     assert!(!dir.exists());
 }
 
-/// B-6 / AC-38: deleting a thread while its files download leaves nothing.
+/// Deleting a thread while its files download leaves nothing.
 #[tokio::test]
 async fn delete_during_download_leaves_no_files() {
     let env = Env::with_config("deldl", FakeEngine::new(), |h| {

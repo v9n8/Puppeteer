@@ -20,7 +20,7 @@ export type ReminderLead = (typeof REMINDER_LEADS)[number]
 export const DEFAULT_LEAD: ReminderLead = 15
 /** A date-only deadline is reminded at this hour of its day, whatever the lead. */
 export const DATE_ONLY_HOUR = 9
-/** The longest single wait, so a missed change is caught within 15 minutes (NFR-4). */
+/** The longest single wait, so a missed change is caught within 15 minutes. */
 export const MAX_TIMER_MS: number = 15 * 60 * 1000
 
 /** What a reminder is of: a note, or a secret note's public deadline reminder (listed while the vault is locked). */

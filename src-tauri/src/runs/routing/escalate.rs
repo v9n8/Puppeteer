@@ -1,7 +1,7 @@
 //! Layer 3b: a conductor worker whose turn ended with `Verification: FAIL` is
 //! resumed once more, one tier up ([`super::tier::next_up`] for Claude,
-//! [`super::codex_ladder::next_up`] for Codex), before its conductor is woken
-//! (QO-FR38 … QO-FR42). The retry gets a row of its own
+//! [`super::codex_ladder::next_up`] for Codex), before its conductor is woken.
+//! The retry gets a row of its own
 //! (`decided_by = 'escalation'`); the failed row is marked `escalated`. When
 //! the retry ends, its row is already an escalation, so the conductor is woken
 //! whatever it says: one retry per piece of work at most.
@@ -360,7 +360,7 @@ async fn retry_if_failed(app: &tauri::AppHandle, run_id: &str) -> bool {
 }
 
 /// "Retried on {to} after a failed check on {from}" on the worker's result
-/// card (QO-AC52): the tiers of its newest retry and of the row it retried.
+/// card: the tiers of its newest retry and of the row it retried.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct Retried {
     pub from: String,
@@ -428,7 +428,7 @@ mod tests {
         }
     }
 
-    /// QO-AC51, QO-AC52 (no second retry), QO-AC53 – QO-AC55.
+    /// Never a second retry.
     #[test]
     fn a_failed_worker_goes_one_tier_up_once() {
         assert_eq!(decide_escalation(&facts()), Decision::Escalate(Some(Opus), Some(Medium)));
@@ -487,7 +487,7 @@ mod tests {
         // The resume set the run's model; then the retry's row is written.
         sqlx::query("UPDATE runs SET model = 'opus', status = 'running' WHERE id = 'w'").execute(&db).await.unwrap();
         let retry_id = record_retry(&db, &closed.row_id, Some("opus")).await.unwrap();
-        // QO-AC90: the retry links to the row that failed.
+        // The retry links to the row that failed.
         let rework_of: Option<String> =
             sqlx::query_scalar("SELECT rework_of FROM routing_decisions WHERE id = ?").bind(&retry_id).fetch_one(&db).await.unwrap();
         assert_eq!(rework_of.as_deref(), Some(closed.row_id.as_str()));
@@ -524,7 +524,7 @@ mod tests {
         crate::commands::settings::set_setting(&db, ENABLED_SETTING, "true").await.unwrap();
         assert!(enabled(&db).await);
 
-        // QO-AC54: the reason is in the conductor's own events.
+        // The reason is in the conductor's own events.
         log_skipped(&db, "c", "w", Skip::CapReached.as_str()).await;
         let (kind, payload): (String, String) = sqlx::query_as("SELECT kind, payload_json FROM conductor_events WHERE session_id = 'c'")
             .fetch_one(&db)
@@ -555,7 +555,7 @@ mod tests {
 
     /// The hook needs a running app, so the source is checked: the worker's
     /// row is closed (with its verification) before anything is decided, a
-    /// retry returns before the conductor is woken (QO-AC51), and the retry's
+    /// retry returns before the conductor is woken, and the retry's
     /// row exists before its message starts the turn.
     #[test]
     fn the_row_is_closed_before_anything_is_decided() {

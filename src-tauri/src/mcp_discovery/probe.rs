@@ -9,7 +9,7 @@
 //! run's env builder ([`apply_claude_config_dir`]): no model call, it prints one JSON line per
 //! server (name / source / status / transport, and a connector's `{id, url}`) and a `done` line.
 //! The connectors of a profile go into `claude_connectors` (a run passes them back to the engine);
-//! a failed probe empties that profile's rows, so none of its connectors can enter a run (FR-5).
+//! a failed probe empties that profile's rows, so none of its connectors can enter a run.
 //!
 //! Also here: whether two profiles are the same claude.ai login (conflicts C1 / C2) or a profile's
 //! login cannot be read (C4). Only `oauthAccount.accountUuid` and `organizationUuid` are read,

@@ -303,7 +303,7 @@ pub fn budget_blocks(warn_tier_on: bool, quota_warn: bool, guard_over: bool) -> 
     guard_over || (warn_tier_on && quota_warn)
 }
 
-/// The blocking conditions of an automatic `/compact` (TR-FR-59), all in one
+/// The blocking conditions of an automatic `/compact`, all in one
 /// place: a change to the send path (TR-09) must keep every one of them.
 /// Two more hold before this is reached: "the user sent nothing since that
 /// turn" is the cancel hook (`auto_send::cancel_pending` drops the schedule,

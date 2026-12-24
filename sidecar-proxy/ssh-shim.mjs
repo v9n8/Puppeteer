@@ -9,7 +9,7 @@
 //
 // Hard rules (frozen):
 //   - When PUPPETEER_SSH_CONFIG is UNSET, behave EXACTLY like the real ssh/scp:
-//     exec it with the original argv, adding nothing (BR-304). This keeps normal
+//     exec it with the original argv, adding nothing. This keeps normal
 //     ssh working for runs whose project maps no server.
 //   - Self-exclude the shim dir from PATH when resolving the real binary so the
 //     shim never re-invokes itself (infinite recursion).
@@ -24,7 +24,7 @@ const EXIT_EXEC_FAILED = 95 // spawning the real binary failed
 /**
  * Compute the argv for the real ssh/scp. When `config` is a non-empty string,
  * prepend `-F <config>` so the per-run config wins; otherwise pass argv through
- * unchanged. Pure function (AC-307) — no I/O — so it is unit-testable.
+ * unchanged. Pure function — no I/O — so it is unit-testable.
  * @param {string} config  PUPPETEER_SSH_CONFIG value ('' / undefined → unchanged)
  * @param {string[]} argv  arguments after the tool name
  * @returns {string[]}

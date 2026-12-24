@@ -306,7 +306,7 @@ pub(super) mod tests {
         assert_eq!(numbers(&after_restart), vec![9]);
     }
 
-    /// AC-030: the first poller round after a restart fails; the next good one
+    /// The first poller round after a restart fails; the next good one
     /// still reports the PR requested while the app was closed.
     #[tokio::test]
     async fn a_failed_first_round_after_restart_keeps_reporting_prs_from_while_closed() {

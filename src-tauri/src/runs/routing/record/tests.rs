@@ -35,7 +35,7 @@ fn no_line_or_the_old_free_form_wording_is_missing() {
     assert_eq!(V::Missing.as_str(), "missing");
 }
 
-/// QO-AC48: a new worker is asked for the fixed form; one made before
+/// A new worker is asked for the fixed form; one made before
 /// resumes with the wording stored on its row, not the new one.
 #[tokio::test]
 async fn a_worker_made_before_keeps_its_stored_wording() {
@@ -115,7 +115,7 @@ fn agent_call(id: &str, input: Value) -> Value {
     })
 }
 
-/// QO-AC42: the agent's own pick, read from a real stream (spike run 5).
+/// The agent's own pick, read from a real stream (spike run 5).
 #[tokio::test]
 async fn a_call_with_model_and_effort_is_the_agents_decision() {
     let db = recorder_db().await;
@@ -148,7 +148,7 @@ async fn a_call_with_model_and_effort_is_the_agents_decision() {
     assert!(rows.iter().all(|r| r.status.as_deref() == Some("completed") && r.total_tokens.is_some_and(|t| t > 0)));
 }
 
-/// QO-AC43: no model, no effort → the default; the effort's source is the
+/// No model, no effort → the default; the effort's source is the
 /// env while Settings › Sub-agent effort gives one, else unknown.
 #[tokio::test]
 async fn a_call_with_neither_is_the_default() {
@@ -166,7 +166,7 @@ async fn a_call_with_neither_is_the_default() {
     assert_eq!(rows[0].status, None, "still open");
 }
 
-/// QO-AC44 (a call in the foreground, spike run 4) and the model a hook
+/// A call in the foreground (spike run 4) and the model a hook
 /// put in place of the one asked for.
 #[tokio::test]
 async fn a_completed_result_closes_the_call_with_the_model_that_ran() {
@@ -194,7 +194,7 @@ async fn a_completed_result_closes_the_call_with_the_model_that_ran() {
     assert_eq!((row.status.as_deref(), row.resolved_model.as_deref(), row.total_tokens), (Some("completed"), Some("claude-sonnet-5-5"), Some(12000)));
 }
 
-/// QO-AC45: a background agent's notification says how it ended.
+/// A background agent's notification says how it ended.
 #[tokio::test]
 async fn a_notification_closes_a_background_call_once() {
     let db = recorder_db().await;
@@ -226,7 +226,7 @@ async fn an_error_result_fails_the_call_and_the_rest_stop_at_the_end() {
     assert_eq!(got, vec![Some("failed".into()), Some("stopped".into())]);
 }
 
-/// QO-AC46: the same work asked again one tier up is an escalation.
+/// The same work asked again one tier up is an escalation.
 #[tokio::test]
 async fn the_same_work_one_tier_up_escalates_the_earlier_call() {
     let db = recorder_db().await;
@@ -267,7 +267,7 @@ async fn a_clamp_is_stored_on_its_call_in_either_order() {
     assert_eq!(rows(&db).await[0].requested_model.as_deref(), Some("opus"), "the model asked for stays");
 }
 
-/// QO-AC50: no column can hold a prompt, and none of it is stored.
+/// No column can hold a prompt, and none of it is stored.
 #[tokio::test]
 async fn no_prompt_is_stored() {
     let db = recorder_db().await;
@@ -284,7 +284,7 @@ async fn no_prompt_is_stored() {
     assert_eq!(rows(&db).await[0].description.as_deref().map(|d| d.chars().count()), Some(80));
 }
 
-/// A nested call is never recorded. Codex drains are recorded since QO-AC82,
+/// A nested call is never recorded. Codex drains are recorded too,
 /// but only their `Task` / `spawnAgent` calls (`record/codex.rs`): a Claude
 /// `Agent` call, which a Codex stream never has, records nothing there.
 #[tokio::test]
@@ -305,7 +305,7 @@ async fn nested_calls_and_claude_calls_in_a_codex_drain_are_not_recorded() {
     assert_eq!(parse(&task).len(), 1, "the older tool name too");
 }
 
-/// QO-AC51: only a worker whose last turn said FAIL is held for a retry.
+/// Only a worker whose last turn said FAIL is held for a retry.
 #[tokio::test]
 async fn a_workers_failed_turn_is_remembered_for_the_hold() {
     let db = recorder_db().await;

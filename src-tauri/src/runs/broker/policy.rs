@@ -1,10 +1,10 @@
-//! Pure policy engine for the credential broker (GĐ2, AC1/AC5).
+//! Pure policy engine for the credential broker.
 //!
 //! This module is deliberately **I/O-free**: no `Db`, no socket, no tokio.
 //! `evaluate_policy` is a synchronous pure function so it can be unit-tested
-//! without any runtime, which is the core requirement of AC5.
+//! without any runtime.
 //!
-//! Decision priority (see plan §4.2):
+//! Decision priority:
 //!   1. Denylist  -> Deny   (credential-printing / auth-mutating commands)
 //!   2. Read allowlist -> Allow (safe read-only subcommands, `api` GETs and GraphQL queries)
 //!   3. Ask list  -> Ask    (write ops + any other api/graphql call)
@@ -119,7 +119,7 @@ fn evaluate_gh_like(argv: &[String], is_glab: bool) -> PolicyDecision {
         }
     }
     // `secret` and `ssh-key` groups: fully denied (gh). For glab, `variable`
-    // and `ssh-key` are the credential-adjacent equivalents (plan §4.3).
+    // and `ssh-key` are the credential-adjacent equivalents.
     if group == "secret" || group == "ssh-key" {
         return deny("secret/ssh-key management is blocked");
     }
@@ -666,7 +666,7 @@ mod tests {
         parts.iter().map(|s| s.to_string()).collect()
     }
 
-    // ---- AC5: deny ----
+    // ---- deny ----
     #[test]
     fn deny_gh_auth_token() {
         assert!(matches!(
@@ -723,7 +723,7 @@ mod tests {
         ));
     }
 
-    // ---- AC5: allow ----
+    // ---- allow ----
     #[test]
     fn allow_gh_pr_list() {
         assert_eq!(
@@ -826,7 +826,7 @@ mod tests {
         );
     }
 
-    // ---- AC5: ask ----
+    // ---- ask ----
     #[test]
     fn ask_gh_pr_create() {
         assert!(matches!(
@@ -1265,7 +1265,7 @@ mod tests {
         ));
     }
 
-    // ---- AC5: unknown -> Ask (never silent-Allow) ----
+    // ---- unknown -> Ask (never silent-Allow) ----
     #[test]
     fn ask_unknown_subcommand() {
         assert!(matches!(
@@ -1288,7 +1288,7 @@ mod tests {
         ));
     }
 
-    // ---- SEC-2 (loop-back 1): case-insensitive subcommand/action matching ----
+    // ---- case-insensitive subcommand/action matching ----
     #[test]
     fn deny_gh_auth_token_case_insensitive() {
         // Upper-case must resolve to the same Deny as lower-case.
@@ -1300,7 +1300,7 @@ mod tests {
         ] {
             assert!(
                 matches!(evaluate_policy("gh", &argv(a)), PolicyDecision::Deny { .. }),
-                "argv={a:?} must Deny (was reaching Ask before SEC-2 fix)"
+                "argv={a:?} must Deny (used to reach Ask)"
             );
         }
     }

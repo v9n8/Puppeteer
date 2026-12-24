@@ -1,6 +1,6 @@
 //! Interop test: load the shared vector (`vectors/basic.json`) and prove the
 //! Rust reference impl reproduces the exact `cipher`, session key and
-//! fingerprint the TS impl must also produce (spec §6, AC-19).
+//! fingerprint the TS impl must also produce (spec §6).
 
 use remote_e2e::{derive_effective_psk, host_fingerprint, hex_decode, Keypair, Session};
 use serde::Deserialize;

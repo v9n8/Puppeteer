@@ -4,8 +4,8 @@ WebSocket bridge for Puppeteer's Remote Control feature (SRS-RC-C1, **Unit U1**)
 
 The relay bridges a **Host** (Puppeteer on the dev machine) and a single
 **Controller** (phone/other PC) by `room_id`. It **never** decrypts, stores, or
-logs the business payload — it forwards the opaque `cipher` field verbatim
-(SEC-006 / CON-04 / NFR-005). Both peers connect *outbound* to the relay, so
+logs the business payload — it forwards the opaque `cipher` field verbatim.
+Both peers connect *outbound* to the relay, so
 NAT/firewalls are never an obstacle.
 
 This is a standalone Rust crate. It is **not** part of the Tauri Cargo
@@ -18,7 +18,7 @@ workspace and has no dependency on `src-tauri/`.
 ```
 
 The relay binds **localhost only**. TLS is terminated by the reverse proxy
-already running on the VPS (CON-01, SEC-009). The relay never holds a
+already running on the VPS. The relay never holds a
 certificate and never opens a public port.
 
 ## Protocol (summary — full spec: `docs/srs-remote-control-relay.md` §5)
@@ -117,7 +117,7 @@ Model (deliberately minimal — reconnect = re-join):
 | `RELAY_MAX_MESSAGE_BYTES` | no | `33554432` | Largest WebSocket message accepted (32 MiB). Must stay above the worst legitimate frame: a 10 MiB image base64'd into the payload and then again into the ciphertext lands near 18 MiB. |
 | `RUST_LOG` | no | `info` | Log level (metadata only; payloads never logged). |
 
-No secret is ever hardcoded or committed (SEC-001).
+No secret is ever hardcoded or committed.
 
 ## Build
 
@@ -127,7 +127,7 @@ cargo test                   # unit + real in-process WebSocket integration test
 cargo clippy --all-targets -- -D warnings
 ```
 
-### Fully static binary (musl) for the VPS (NFR-008)
+### Fully static binary (musl) for the VPS
 
 Deploy needs only **one binary + a systemd unit** — no runtime installed on the
 VPS. For a self-contained, portable Linux binary, build against musl:
@@ -152,7 +152,7 @@ coupling. The crate has no C runtime dependencies of its own.)
 Files in `deploy/`:
 
 - `relay.service` — systemd unit: unprivileged user, `Restart=always`
-  (recover <=10s, NFR-006), `MemoryMax=128M`, and sandboxing (SEC-010).
+  (recover <=10s), `MemoryMax=128M`, and sandboxing.
 - `relay.env.example` — copy to `/etc/puppeteer-relay.env`, set `RELAY_HOST_TOKEN`,
   `chmod 0640`. **Never commit the real file.**
 - `nginx-relay.conf.example` — WSS reverse proxy with `Upgrade`/`Connection`

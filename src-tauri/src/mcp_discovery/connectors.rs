@@ -1,4 +1,4 @@
-//! A managed claude.ai connector at run time (FR-5, AC-014).
+//! A managed claude.ai connector at run time.
 //!
 //! A run has one Claude profile (its app account, else `global`) and only that profile's
 //! connector rows enter it, as the engine's own entry `{type: 'claudeai-proxy', url, id}` from the
@@ -6,7 +6,7 @@
 //! `claude_ai_Slack`): the tools keep the names they have in the user's terminal and the Claude
 //! guard (MG-01) lets them through, since the CLI reports the entry as `dynamic`. A row of
 //! another profile is left out silently; one that cannot be passed is skipped with a note: a
-//! Codex run, a run key another managed server already has (C3), no probe entry (FR-5: a failed
+//! Codex run, a run key another managed server already has (C3), no probe entry (a failed
 //! probe leaves none). The app-wide / project / session switches are those of any server.
 //!
 //! Each connector row also has an access level (`mcp_servers.connector_access`): `full`, or `read`
@@ -431,7 +431,7 @@ mod tests {
         assert!(!map.to_string().contains(RUN_ACCESS_KEY));
     }
 
-    /// FR-12 on connector rows: off at any level → not in the run; a child cannot be switched on
+    /// On connector rows: off at any level → not in the run; a child cannot be switched on
     /// while its parent is off; switching a child off leaves the parent and the siblings on.
     #[tokio::test]
     async fn every_level_switches_a_connector_and_a_parent_wins() {
@@ -475,7 +475,7 @@ mod tests {
         assert!(set_connector_enabled(&db, "u1", false).await.is_err());
     }
 
-    /// AC-022 on a connector row: switched off for one project (or one session), it stays on app-wide
+    /// On a connector row: switched off for one project (or one session), it stays on app-wide
     /// and in the other project, and that project's sessions still get it.
     #[tokio::test]
     async fn a_connector_switched_off_for_one_project_stays_on_in_another() {

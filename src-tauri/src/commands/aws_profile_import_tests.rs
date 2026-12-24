@@ -39,7 +39,7 @@ fn section<'a>(sections: &'a [Section], kind: Kind, name: &str) -> &'a Section {
     find(sections, kind, name).unwrap_or_else(|| panic!("no {kind:?} {name}"))
 }
 
-// ---- Parser (E12, E16) ------------------------------------------------------------------------
+// ---- Parser -----------------------------------------------------------------------------------
 
 #[test]
 fn parses_like_aws_cli() {
@@ -98,7 +98,7 @@ fn crlf_and_bom_parse() {
     assert_eq!(section(&sections, Kind::SsoSession, "corp").keys["sso_region"], "eu-west-1");
 }
 
-// ---- Export (E11, AC-001, AC-002) -------------------------------------------------------------
+// ---- Export -----------------------------------------------------------------------------------
 
 const WITH_KEYS: &str = "[DEFAULT]\naws_access_key_id = AKIADEFAULTKEY\n\
 [profile dev]\nsso_session = corp\nsso_account_id = 111122223333\nsso_role_name = Admin\nregion = us-east-1\n\
@@ -153,7 +153,7 @@ fn missing_config_exports_nothing() {
     assert!(export_defs("", &names(&["dev", "default"])).is_empty());
 }
 
-// ---- Plan (E3–E7, AC-004 … AC-013) ------------------------------------------------------------
+// ---- Plan -------------------------------------------------------------------------------------
 
 #[test]
 fn missing_profiles_will_be_added() {
@@ -357,7 +357,7 @@ fn only_ticked_names_are_planned() {
     assert_eq!(plan.sessions_to_add.len(), 1);
 }
 
-// ---- Render (E2, E16, AC-006, AC-018) ---------------------------------------------------------
+// ---- Render -----------------------------------------------------------------------------------
 
 const OLD: &str = "# my settings\n\n[profile keep]\nregion = eu-west-1   \n\n; trailing comment\n";
 

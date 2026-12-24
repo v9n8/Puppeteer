@@ -83,7 +83,7 @@ async fn full_fetch_translate_and_view() {
     );
     assert_eq!(std::fs::read(&expected).unwrap(), b"\x89PNG");
 
-    // Token on file requests, never on avatars (AC-21).
+    // Token on file requests, never on avatars.
     for (_, auth) in env.mock.requests("/files/") {
         assert_eq!(auth.as_deref(), Some("Bearer xoxp-secret-1"));
     }
@@ -91,7 +91,7 @@ async fn full_fetch_translate_and_view() {
     assert_eq!(avatars.len(), 2);
     assert!(avatars.iter().all(|(_, auth)| auth.is_none()));
 
-    // Progress phases in order (AC-35), final `done`.
+    // Progress phases in order, final `done`.
     let phases: Vec<String> = env
         .events
         .progress
@@ -125,7 +125,7 @@ async fn full_fetch_translate_and_view() {
         "VI:デプロイ失敗 @Bob B `npm run build` :fire:"
     );
 
-    // The token never leaks into events or stored data (AC-20).
+    // The token never leaks into events or stored data.
     let dump = format!(
         "{:?}{:?}",
         env.events.progress.lock().unwrap(),
@@ -158,7 +158,7 @@ async fn refresh_is_incremental() {
     let mtime = std::fs::metadata(&f1).unwrap().modified().unwrap();
     let vi_before = env.view(&id).await.messages[1].text_vi.clone();
 
-    // Unchanged thread → 0 batches, no downloads (AC-26, AC-31).
+    // Unchanged thread → 0 batches, no downloads.
     env.events.progress.lock().unwrap().clear();
     env.state.refresh(&id).await.unwrap();
     env.run(&id).await;
@@ -174,7 +174,7 @@ async fn refresh_is_incremental() {
         .any(|p| p.phase == "translate" && p.total == Some(0)));
     assert_eq!(env.view(&id).await.messages[1].text_vi, vi_before);
 
-    // Edit one message, add a reply, delete a reply, drop F2 (AC-27).
+    // Edit one message, add a reply, delete a reply, drop F2.
     env.mock.with(|d| {
         let pages = d.replies.get_mut(ROOT).unwrap();
         let msgs = &mut pages[0];
@@ -274,7 +274,7 @@ async fn slack_error_mapping() {
     env.run(&id).await;
     assert_eq!(env.status(&id).await.0, "ready");
 
-    // 429 forever → rate_limited; previous data kept (AC-16 style).
+    // 429 forever → rate_limited; previous data kept.
     env.mock.with(|d| d.rate_limit = usize::MAX);
     env.state.refresh(&id).await.unwrap();
     env.run(&id).await;

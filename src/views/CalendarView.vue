@@ -131,7 +131,7 @@ useCalendarKeys(action => {
   else if (hasWritableCalendar.value && !editorOpen.value) openCreate()
 })
 
-/** Empty-cell click from a grid (AC-17) — only when a writable calendar exists. */
+/** Empty-cell click from a grid — only when a writable calendar exists. */
 function onGridCreate(start: Date) {
   if (!hasWritableCalendar.value) return
   openCreate(start)

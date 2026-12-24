@@ -90,8 +90,8 @@ pub fn prompted(worker_id: &str) {
 /// even with no turn since the last report (CO-39, C2): the conductor read
 /// an idle worker as one that may wake again, not one that is gone, and an
 /// exit keyed as that read turn would get neither a nudge nor a card. So it
-/// counts as a begin first. A clean exit after an idle turn stays that turn
-/// (B1). Only the drain's exit: a Stop writes `finished_at` again later
+/// counts as a begin first. A clean exit after an idle turn stays that turn.
+/// Only the drain's exit: a Stop writes `finished_at` again later
 /// (`cancel_row::mark_cancelled`), and a second begin would report it twice.
 pub fn exit_stamp(run_id: &str, status: &str) -> String {
     if status != "done" {
@@ -172,7 +172,7 @@ mod tests {
 
     /// C2: an idle worker read, then gone with no turn since. Gone `failed`
     /// or `cancelled`, its exit is news (no longer the read turn); gone
-    /// `done`, it is that turn still (B1).
+    /// `done`, it is that turn still.
     #[test]
     fn an_exit_not_clean_after_a_read_idle_turn_is_news() {
         use crate::conductor::nudge_reports::{all_read, mark_read};

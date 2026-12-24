@@ -1,4 +1,4 @@
-//! The per-run broker secret (F-03). Every process of the user can write to
+//! The per-run broker secret. Every process of the user can write to
 //! the broker's socket / pipe and name any run id and project, so a request
 //! must also carry the secret of the run it names. `wire_broker` mints it
 //! (`proxy::creds::mint`, 256 bits), puts it in the run's env as `ENV` and

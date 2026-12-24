@@ -8,7 +8,7 @@ const ONE_KEY: &str =
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIQ0pm2fHvMCpPz09TJEsP9jYIQx+ruLMEJ7kbVi5164 r2-nopass\r\n";
 const NOPASS_BLOB: &str = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIQ0pm2fHvMCpPz09TJEsP9jYIQx+ruLMEJ7kbVi5164";
 
-// ---- AC-9: ssh-agent output (FR-11) ----
+// ---- ssh-agent output ----
 
 #[test]
 fn agent_exit_zero_without_a_pid_is_a_failure_with_a_reason() {
@@ -27,7 +27,7 @@ fn agent_nonzero_exit_is_a_failure() {
     assert!(classify_agent_output(false, None).is_err());
 }
 
-// ---- AC-10: availability from real ssh-add -L results (FR-1) ----
+// ---- availability from real ssh-add -L results ----
 
 #[test]
 fn service_stopped_or_disabled_is_unavailable() {
@@ -65,7 +65,7 @@ fn identities_skip_lines_that_are_not_keys() {
     assert_eq!(parse_identities(&out), vec![NOPASS_BLOB.to_string()]);
 }
 
-// ---- AC-8: pipe values (FR-4) ----
+// ---- pipe values ----
 
 #[test]
 fn a_windows_pipe_is_written_with_forward_slashes() {
@@ -92,7 +92,7 @@ fn on_windows_only_a_pipe_user_agent_is_kept() {
     assert_eq!(user_agent_value(None, false), None);
 }
 
-// ---- AC-13: the Windows plan never sets SSH_AUTH_SOCK nor a non-pipe agent ----
+// ---- the Windows plan never sets SSH_AUTH_SOCK nor a non-pipe agent ----
 
 #[test]
 fn windows_plan_pins_the_service_only_when_it_answered() {
@@ -115,7 +115,7 @@ fn off_windows_the_plan_keeps_the_per_run_agent_and_the_user_socket() {
     );
 }
 
-// ---- AC-11: askpass name, ssh-add program ----
+// ---- askpass name, ssh-add program ----
 
 #[test]
 fn askpass_name_per_os() {
@@ -177,7 +177,7 @@ fn public_blob_is_none_for_other_formats() {
     assert_eq!(openssh_public_blob(""), None);
 }
 
-// ---- FR-7: record ----
+// ---- record ----
 
 #[test]
 fn record_round_trip_keeps_only_blobs() {
@@ -207,7 +207,7 @@ fn removal_is_done_when_removed_or_absent_but_not_when_unreachable() {
     assert!(!removal_done(None, ""));
 }
 
-// ---- FR-5: run-log line ----
+// ---- run-log line ----
 
 #[test]
 fn notice_names_aliases_and_the_fix_only() {
@@ -238,7 +238,7 @@ fn notice_gives_the_fix_for_its_reason() {
     }
 }
 
-// ---- AC-8 / AC-13 through the real config writer ----
+// ---- pipe values and the Windows plan through the real config writer ----
 
 use crate::runs::ssh_access::{build_ssh_config, MappedServer};
 
@@ -277,7 +277,7 @@ fn the_windows_plan_writes_no_agent_that_is_not_a_pipe() {
 
 #[test]
 fn unix_config_bytes_are_unchanged() {
-    // Same inputs as before AU-30 → the same bytes (NFR-2).
+    // Same inputs as before AU-30 → the same bytes.
     let servers = [server("k", "key", Some("/Users/u/Library/Application Support/p/k")), server("a", "agent", None)];
     let cfg = build_ssh_config(&servers, Some("/private/tmp/com.apple.launchd.x/Listeners"), Some("/Users/u/Library/Application Support/p/ssh-runs/r/agent.sock"));
     let block = |alias: &str, extra: &str| {

@@ -30,7 +30,7 @@ const group = (over = {}) => ({
   ...over,
 })
 
-test('QO-AC49: a report line shows runs, success, average tokens, retries and the agent share', () => {
+test('a report line shows runs, success, average tokens, retries and the agent share', () => {
   assert.deepEqual(routingReportCells(group()), {
     engine: 'claude',
     kind: 'test',
@@ -45,14 +45,14 @@ test('QO-AC49: a report line shows runs, success, average tokens, retries and th
   })
 })
 
-test('QO-AC83: a Codex line shows its engine and the slug as stored', () => {
+test('a Codex line shows its engine and the slug as stored', () => {
   const cells = routingReportCells(group({ engine: 'codex', model: 'gpt-5.6-sol', effort: 'xhigh' }))
   assert.equal(cells.engine, 'codex')
   assert.equal(cells.model, 'gpt-5.6-sol')
   assert.equal(cells.effort, 'xhigh')
 })
 
-test('QO-FR08-02: the strong-signal column is the base of the success rate', () => {
+test('the strong-signal column is the base of the success rate', () => {
   const cells = routingReportCells(group({ runs: 30, counted: 0, successes: 0 }))
   assert.equal(cells.strong, '0', 'sub-agents that only finished')
   assert.equal(cells.success, '—')
@@ -73,7 +73,7 @@ test('percentages round and never divide by zero', () => {
   assert.equal(percent(1, 0), '—')
 })
 
-test('QO-NFR13: the three adoption rates', () => {
+test('the three adoption rates', () => {
   assert.deepEqual(adoptionRates({ calls: 4, with_model: 2, with_effort: 3, with_both: 1 }), {
     model: '50%',
     effort: '75%',
@@ -100,7 +100,7 @@ const { changeText, isNewNotice, noticeSummary, noticeToastKey, proposalHintKey,
 const change = (kind, from, to, basis = null) => ({ kind, from, to, basis })
 const tier = (model, effort) => ({ model, effort })
 
-test('QO-AC63: the toast sums up every move of the new version', () => {
+test('the toast sums up every move of the new version', () => {
   const changes = [
     change('test', tier('sonnet', 'medium'), tier('sonnet', 'low'), { samples: 20, successes: 19, failures: 1 }),
     change('review', tier('sonnet', 'medium'), tier('sonnet', 'high')),
@@ -114,7 +114,7 @@ test('a kind with no tier reads as a dash', () => {
   assert.equal(changeText(change('other', null, tier('haiku', 'low'))), 'other: — → haiku/low')
 })
 
-test('QO-AC74: a new floor reads as the kind at or above it', () => {
+test('a new floor reads as the kind at or above it', () => {
   const opus = tier('opus', 'medium')
   assert.equal(changeText({ ...change('implement', opus, opus), floor: opus }), 'implement ≥ opus/medium')
   assert.equal(
@@ -145,7 +145,7 @@ test('version sources have labels; an unknown one is shown as stored', () => {
   assert.equal(sourceLabelKey('manual'), null)
 })
 
-test('QO-AC81: an unproven step down says why it was not applied', () => {
+test('an unproven step down says why it was not applied', () => {
   assert.equal(recomputedToastKey({ result: 'proposed', changes: [], unproven: true }), 'routing.update.unproven')
   assert.equal(recomputedToastKey({ result: 'proposed', changes: [], unproven: false }), 'routing.update.proposed')
   assert.equal(recomputedToastKey({ result: 'unchanged' }), 'routing.update.unchanged')
@@ -156,7 +156,7 @@ test('QO-AC81: an unproven step down says why it was not applied', () => {
   assert.equal(proposalHintKey(proposal(false)), 'routing.proposal.hint')
 })
 
-test('QO-FR08-09: a Codex move reads with its engine, after the Claude part when both moved', () => {
+test('a Codex move reads with its engine, after the Claude part when both moved', () => {
   const codex = (from, to) => ({ from, to })
   assert.equal(
     changeText({ ...change('implement', null, null), codex: codex(tier('gpt-5', 'medium'), tier('gpt-5', 'high')) }),
@@ -197,14 +197,14 @@ const groupCost = (over = {}) => ({
 const win = (window, dollars_per_point, cycles = 4, uncertain = false) => ({ window, dollars_per_point, cycles, uncertain })
 const account = (over = {}) => ({ engine: 'claude', account_id: 'a1', label: 'Work', is_default: true, windows: [], ...over })
 
-test('QO-AC98: a report line finds its cost by engine, kind, model and effort', () => {
+test('a report line finds its cost by engine, kind, model and effort', () => {
   const costs = [groupCost({ effort: 'high' }), groupCost(), groupCost({ engine: 'codex' })]
   assert.equal(groupCostOf(costs, group()), costs[1])
   assert.equal(groupCostOf(costs, group({ model: 'opus' })), null, 'no cost line: none recorded')
   assert.equal(groupCostOf(undefined, group()), null, 'costs not loaded')
 })
 
-test('QO-AC98: cost per accepted reads in ce$ or as a % of a calibrated window', () => {
+test('cost per accepted reads in ce$ or as a % of a calibrated window', () => {
   assert.equal(costCell(0.566, 'usd', null), '$0.57')
   assert.equal(costCell(0.004, 'usd', null), '<$0.01')
   assert.equal(costCell(0, 'usd', null), '$0.00')
@@ -214,7 +214,7 @@ test('QO-AC98: cost per accepted reads in ce$ or as a % of a calibrated window',
   assert.equal(costCell(null, 'five_hour', 0.75), '—')
 })
 
-test('QO-AC98: rounds and resolved chains with their coverage', () => {
+test('rounds and resolved chains with their coverage', () => {
   assert.deepEqual(routingCostCells(groupCost(), 'usd', null), { cpa: '$0.57', rounds: '1.3', resolved: '9/10 · 92%' })
   assert.deepEqual(
     routingCostCells(groupCost({ cost_per_accepted: null, rounds_per_accepted: null, accepted: 0 }), 'usd', null),
@@ -223,7 +223,7 @@ test('QO-AC98: rounds and resolved chains with their coverage', () => {
   assert.deepEqual(routingCostCells(null, 'usd', null), { cpa: '—', rounds: '—', resolved: '—' })
 })
 
-test('QO-AC98: the % options are disabled while no reference account is calibrated', () => {
+test('the % options are disabled while no reference account is calibrated', () => {
   const disabled = (cal) => Object.fromEntries(unitOptions(cal).map((o) => [o.value, o.disabled]))
   assert.deepEqual(disabled([]), { usd: false, five_hour: true, seven_day: true })
   assert.deepEqual(disabled(undefined), { usd: false, five_hour: true, seven_day: true })
@@ -254,7 +254,7 @@ test('the reference account is the default one, else the legacy login', () => {
   assert.equal(windowK(null, 'five_hour'), null)
 })
 
-test('QO-AC98: a held step down names its reason; a step that passed shows both costs', () => {
+test('a held step down names its reason; a step that passed shows both costs', () => {
   const held = (reason) => ({ ...change('test', tier('sonnet', 'medium'), tier('sonnet', 'low')), held: reason })
   assert.equal(heldReasonKey(held('cost_not_lower')), 'routing.cost.held.cost_not_lower')
   assert.equal(heldReasonKey(held('cost_data_missing')), 'routing.cost.held.cost_data_missing')

@@ -1,13 +1,13 @@
-//! Approver abstraction for the broker (GĐ2 + GĐ3).
+//! Approver abstraction for the broker.
 //!
 //! When policy returns `Ask`, the socket handler consults an injectable
-//! `Approver`. GĐ2 shipped the trait plus fail-closed / test implementations;
-//! GĐ3 adds `ModalApprover`, which bridges an `Ask` to the existing permission
+//! `Approver`: the trait, fail-closed / test implementations, and
+//! `ModalApprover`, which bridges an `Ask` to the existing permission
 //! modal WITHOUT touching the broker core (that is why `start_broker` takes
 //! `Arc<dyn Approver>`).
 //!
-//! The trait is async (GĐ3): `ModalApprover` must `await` a oneshot resolved by
-//! `respond_permission`. The GĐ2 fail-closed / test impls are trivially async.
+//! The trait is async: `ModalApprover` must `await` a oneshot resolved by
+//! `respond_permission`. The fail-closed / test impls are trivially async.
 
 use std::sync::Arc;
 
@@ -30,8 +30,8 @@ pub trait Approver: Send + Sync {
     async fn approve(&self, req: &BrokerRequest, reason: &str) -> bool;
 }
 
-/// GĐ2 default: deny every `Ask` (fail-closed). Used when no modal is wired.
-#[allow(dead_code)] // default approver, selected once the broker is wired (GĐ3)
+/// Default: deny every `Ask` (fail-closed). Used when no modal is wired.
+#[allow(dead_code)] // default approver, selected once the broker is wired
 pub struct DenyAllApprover;
 
 #[async_trait]
@@ -72,7 +72,7 @@ fn asks_skipped(permission_mode: &str) -> bool {
     permission_mode == "bypassPermissions"
 }
 
-/// GĐ3 modal approver: on `Ask`, emit the existing `PermissionRequestEvent` to
+/// Modal approver: on `Ask`, emit the existing `PermissionRequestEvent` to
 /// the frontend and await the user's decision. The decision arrives back through
 /// the unchanged `respond_permission` command, which resolves the oneshot we
 /// register in `BrokerApprovals` (keyed by a fresh `request_id`).
@@ -254,7 +254,7 @@ impl Drop for PendingPromptGuard {
     }
 }
 
-/// GĐ7 resolver for the app-wide singleton broker. Given a request's `run_id`,
+/// Resolver for the app-wide singleton broker. Given a request's `run_id`,
 /// it looks the run up in `BrokerRuns`; if the run is alive it builds a
 /// `ModalApprover` bound to that run (with its cwd for the modal), otherwise it
 /// returns `None` so the broker fail-closed denies the `Ask`.

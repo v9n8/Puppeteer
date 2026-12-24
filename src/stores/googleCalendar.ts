@@ -176,7 +176,7 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
   )
 
   /**
-   * Calendars the user may write to (AC-12): the owning account has write scope
+   * Calendars the user may write to: the owning account has write scope
    * AND the calendar's accessRole is "owner" or "writer".
    */
   const writableCalendars = computed<CalendarMeta[]>(() => {
@@ -531,7 +531,7 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
   }
 
   /**
-   * Create an event, then invalidate + re-fetch (AC-11). We do NOT insert the
+   * Create an event, then invalidate + re-fetch. We do NOT insert the
    * returned CalEvent directly: create/update omit calendar_summary/color, so
    * re-fetching the range is the only way to get complete grid metadata.
    */

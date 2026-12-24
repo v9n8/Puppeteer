@@ -27,7 +27,7 @@ const props = defineProps<{
   mode: 'create' | 'edit'
   /** Required in edit mode — source for the prefill. */
   event?: CalEvent | null
-  /** Prefill start when creating from a clicked empty grid cell (AC-17). */
+  /** Prefill start when creating from a clicked empty grid cell. */
   defaultStart?: Date | null
 }>()
 
@@ -207,7 +207,7 @@ const RECURRENCE_OPTIONS = computed(() => [
   { value: 'custom', label: t('calendar.editor.recCustom') },
 ])
 
-// ── Validation (AC-15) ────────────────────────────────────────────────────
+// ── Validation ────────────────────────────────────────────────────────────
 const validationErrors = computed<string[]>(() => {
   const errs: string[] = []
   if (!form.calendarId) errs.push(t('calendar.editor.errChooseCalendar'))

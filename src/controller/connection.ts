@@ -1,5 +1,5 @@
 /**
- * Controller transport + session engine (FR-003/004/005/007/008/012).
+ * Controller transport + session engine.
  *
  * Owns the single WSS connection to the relay for ONE bound run, drives the
  * handshake, seals / opens business payloads with the E2E {@link Session}, and
@@ -53,7 +53,7 @@ import { savePinFrom } from './loginPinStore'
 
 /** RECONNECT_WINDOW — auto-reconnect budget after a drop for a fresh (OTP) link. */
 export const RECONNECT_WINDOW_MS = 60_000
-/** Exponential backoff base / cap between reconnect attempts (BR-010). */
+/** Exponential backoff base / cap between reconnect attempts. */
 const BACKOFF_BASE_MS = 500
 const BACKOFF_MAX_MS = 5_000
 /** After an OTP attempt, a room-close/peer-left within this window is read as a
@@ -140,7 +140,7 @@ export type CommandAckHandler = (
 /** The reactive state the UI binds to. */
 export interface ControllerState {
   status: Ref<ConnStatus>
-  /** The room id once the relay assigns it (FR-003). */
+  /** The room id once the relay assigns it. */
   roomId: Ref<string | null>
   /** Verified Host fingerprint (hex) after handshake — shown as a trust badge. */
   hostFingerprint: Ref<string | null>
@@ -376,7 +376,7 @@ export class ControllerConnection {
     this.state.status.value = 'disconnected'
   }
 
-  // ---- outbound commands (FR-007/008/009) ----
+  // ---- outbound commands ----
 
   /**
    * Seal and send a command to the Host. No-op (returns false) when the room
@@ -707,7 +707,7 @@ export class ControllerConnection {
       return
     }
     try {
-      // Verify the Host (SEC-006) WITHOUT deriving the key — the OTP may not be
+      // Verify the Host WITHOUT deriving the key — the OTP may not be
       // known yet. The answer gives the Host our public key; the first sealed
       // cmd (the OTP/token gate) follows once the secret is known.
       this.hostPub = verifyOffer(offerJson, this.link.host_fingerprint)

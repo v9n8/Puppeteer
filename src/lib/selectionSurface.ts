@@ -38,7 +38,7 @@ export const ACTION_FEATURES: Readonly<Record<SelectionAction, readonly string[]
 export type SelectionAllow = Partial<Record<Exclude<SelectionAction, 'askSide'>, boolean>>
 
 // Label of the Notes window, which can show the secret notes vault
-// (lib/secretNotesWindow.ts). Off in every scope (DEC-5).
+// (lib/secretNotesWindow.ts). Off in every scope.
 const EXCLUDED_LABELS: readonly string[] = ['secret-notes']
 
 /**

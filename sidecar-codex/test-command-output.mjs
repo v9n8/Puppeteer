@@ -1,4 +1,4 @@
-// Live output of a running Codex command (F-11): item/commandExecution/outputDelta
+// Live output of a running Codex command: item/commandExecution/outputDelta
 // used to be opted out at initialize, so a Codex Bash card showed nothing until
 // the command ended. Now the parent thread's deltas go out as the view-only
 // `_puppeteer_task_output` part Claude's Bash tail sends (keyed by the card's

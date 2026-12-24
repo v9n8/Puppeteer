@@ -195,7 +195,7 @@ mod tests {
     use super::*;
     use crate::runs::codex_plan_mode::{note_ran, note_selected};
 
-    /// AC-3: the mode is written when a turn runs, read back after a restart,
+    /// The mode is written when a turn runs, read back after a restart,
     /// and a resume out of Plan is flagged even after a resume that ran no turn.
     #[tokio::test]
     async fn the_last_ran_mode_survives_a_restart() {

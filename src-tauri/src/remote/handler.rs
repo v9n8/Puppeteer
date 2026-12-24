@@ -1,17 +1,17 @@
 //! Command orchestration: turn a decrypted Controller command into a call to
 //! the existing internal run logic, enforcing every security rule and auditing
-//! the outcome (FR-007/008/009, BR-008/009/011/016/017).
+//! the outcome.
 //!
 //! The PURE rules live in [`crate::remote::command`] (allow-list, decision map,
 //! idempotency, rate limit) and are unit-tested there. This module wires them
 //! to real I/O:
-//!   - allow-list gate (AC-12)
-//!   - rate-limit 30/min (AC-18)
-//!   - `respond_permission`: explicit-scope decisions + idempotency (AC-10/AC-17)
+//!   - allow-list gate
+//!   - rate-limit 30/min
+//!   - `respond_permission`: explicit-scope decisions + idempotency
 //!   - `start_run`: never bypassPermissions / dontAsk (permission_ceiling)
 //!   - `cancel_run`, `send_chat_message`, `request_history`
 //!
-//! Every path (accepted or rejected) writes exactly one audit row (AC-14).
+//! Every path (accepted or rejected) writes exactly one audit row.
 
 use crate::db::Db;
 use crate::remote::agent::{now_unix, IdleClock, IDLE_TTL_SECS};
@@ -153,7 +153,7 @@ impl HandlerCtx {
     /// Whether this session may act on `run_id` at all.
     async fn may_touch(&self, run_id: &str) -> bool {
         if self.multi_run {
-            // Device approval is the trust boundary (SRS BR-005 v1.1): any run
+            // Device approval is the trust boundary: any run
             // the Host actually has is fair game.
             return run_exists(&self.db, run_id).await;
         }
@@ -285,7 +285,7 @@ async fn permission_resolved_full(
     .await;
 }
 
-/// Audit a rejection with a machine-readable reason (AC-14) and notify the
+/// Audit a rejection with a machine-readable reason and notify the
 /// Controller so it can surface the refusal.
 pub(super) async fn reject(ctx: &HandlerCtx, action: &str, run_id: Option<&str>, reason: RejectReason) {
     audit::audit(
@@ -326,7 +326,7 @@ pub async fn handle(ctx: &HandlerCtx, cmd: CmdPayload) {
     }
 
     // Gate 0: run scope. A multi-run Controller may act on any run this Host
-    // actually has (device approval is the trust boundary, SRS BR-005 v1.1); a
+    // actually has (device approval is the trust boundary); a
     // legacy one is still pinned to the run its link was minted for. Either way
     // a run_id the Host does not know is refused rather than passed downstream.
     if let Some(rid) = run_id.as_deref() {
@@ -336,7 +336,7 @@ pub async fn handle(ctx: &HandlerCtx, cmd: CmdPayload) {
         }
     }
 
-    // Gate 1: rate limit per Controller (BR-017/AC-18). Mutating commands keep
+    // Gate 1: rate limit per Controller. Mutating commands keep
     // the 30/min cap; read-only browsing draws on its own budget so navigating
     // the run list can never starve the budget that guards execution.
     {
@@ -348,7 +348,7 @@ pub async fn handle(ctx: &HandlerCtx, cmd: CmdPayload) {
         }
     }
 
-    // Gate 2: allow-list (FR-009/AC-12). Anything else → reject + audit.
+    // Gate 2: allow-list. Anything else → reject + audit.
     if !is_allowed_action(action) {
         reject(ctx, action, run_id.as_deref(), RejectReason::NotAllowed).await;
         return;
@@ -406,7 +406,7 @@ pub async fn handle(ctx: &HandlerCtx, cmd: CmdPayload) {
     }
 }
 
-/// Record an accepted command (AC-14).
+/// Record an accepted command.
 pub(super) async fn accept(ctx: &HandlerCtx, action: &str, run_id: Option<&str>, reason: Option<&str>) {
     audit::audit(
         &ctx.db,
@@ -453,7 +453,7 @@ async fn handle_respond_permission(ctx: &HandlerCtx, cmd: &CmdPayload) {
     }
     let decision = cmd.decision.as_deref().unwrap_or("");
 
-    // BR-016/SEC-011/AC-17: the scope must be explicit (once / always); map to
+    // The scope must be explicit (once / always); map to
     // the internal allow/deny + remember flag, reject anything else.
     let (internal, remember) = match map_remote_decision(decision) {
         Ok(d) => d,
@@ -470,7 +470,7 @@ async fn handle_respond_permission(ctx: &HandlerCtx, cmd: &CmdPayload) {
         return;
     }
 
-    // BR-009/AC-10: idempotent by request_id. A duplicate (already answered by
+    // Idempotent by request_id. A duplicate (already answered by
     // the Owner at the Host, or a re-sent frame) is dropped, not re-applied.
     {
         let mut idem = ctx.idem.lock().await;

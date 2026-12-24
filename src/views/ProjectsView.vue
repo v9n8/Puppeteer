@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Projects page (UX-49): the project list on the left, the selected project on
 // the right. Management only — no click here opens a session; sessions open from
-// the project tabs on the titlebar (D3). `?id=` picks the project, `?tab=` its tab
+// the project tabs on the titlebar. `?id=` picks the project, `?tab=` its tab
 // and `?section=` the section in that tab (the old settings page, UX-50).
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'

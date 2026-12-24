@@ -140,7 +140,7 @@ pub struct RunHandles {
     /// so user follow-up messages are persisted to the log file alongside the
     /// stream from the subprocess. Holds only what is not in the file yet.
     pub log_buf: Arc<Mutex<LogBuf>>,
-    /// GĐ7: registration of this run in the app-wide singleton broker (Claude
+    /// Registration of this run in the app-wide singleton broker (Claude
     /// runs only; None for codex). The broker outlives every run; this guard only
     /// records that the run is alive — so its `Ask` modal can be routed — and, on
     /// Drop, removes that record from `BrokerRuns`. Held here so it lives exactly

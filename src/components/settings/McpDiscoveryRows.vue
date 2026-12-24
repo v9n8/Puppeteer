@@ -5,7 +5,7 @@
 // why nothing can be done (blocked, unreadable). Importing and syncing happen in
 // Settings › Connections › MCP (Suggestions), never from a project. claude.ai
 // connectors come after, one group per Claude profile, with the profile's login
-// labels (C1 / C2 / C4) and a failed connector check (AC-015); a connector whose
+// labels (C1 / C2 / C4) and a failed connector check; a connector whose
 // run key another server already uses carries C3. Names are untrusted text from
 // other tools' files: rendered as text only.
 import { computed } from 'vue'

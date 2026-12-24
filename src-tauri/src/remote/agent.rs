@@ -1,8 +1,8 @@
 //! Outbound WSS client to the relay: register, listen on the rendezvous code,
-//! handshake, OTP-gate the first frame, then route (FR-001/003/004/012).
+//! handshake, OTP-gate the first frame, then route.
 //!
 //! The Host dials the relay (never listens), so it always traverses NAT. One
-//! long-lived connection carries: the `register_host` control frame (SEC-001
+//! long-lived connection carries: the `register_host` control frame (the
 //! auth_token from keyring), a `create_pair` that makes the relay route joins
 //! on the bound session's rendezvous code to this connection, the E2E
 //! handshake over a `control` data frame, sealed `stream` frames outbound, and
@@ -43,7 +43,7 @@ use tauri::{AppHandle, Emitter};
 use tokio::sync::Mutex as TokioMutex;
 use tokio_tungstenite::tungstenite::Message;
 
-/// Min/max reconnect backoff (BR-010): start at 1 s, cap at 15 s. The cap is
+/// Min/max reconnect backoff: start at 1 s, cap at 15 s. The cap is
 /// what a Controller waits, worst case, after the relay comes back.
 const BACKOFF_MIN: Duration = Duration::from_secs(1);
 const BACKOFF_MAX: Duration = Duration::from_secs(15);
@@ -235,7 +235,7 @@ async fn connect_once(
         let _ = sink.close().await;
     });
 
-    // Register the Host (FR-001, SEC-001 token from keyring).
+    // Register the Host (token from keyring).
     if out_tx
         .send(Envelope::register_host(
             config.device_id.clone(),

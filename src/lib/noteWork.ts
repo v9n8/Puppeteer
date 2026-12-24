@@ -97,7 +97,7 @@ function dayStart(ymd: string, days = 0): Date | null {
 }
 
 /**
- * When a deadline counts as passed (DEC-1): a timed one at its minute, a date-only one at
+ * When a deadline counts as passed: a timed one at its minute, a date-only one at
  * the end of its day (next day 00:00). An invalid date gives an invalid Date.
  */
 export function deadlinePassedAt(dueDate: string, dueTime: string | null): Date {
@@ -126,7 +126,7 @@ export interface DeadlineWords {
   tomorrow: string
 }
 
-/** 'Today 17:00' · 'Tomorrow 09:00' · '20/12/2026 08:30' · '20/12/2026' · '' without a date (DEC-10). */
+/** 'Today 17:00' · 'Tomorrow 09:00' · '20/12/2026 08:30' · '20/12/2026' · '' without a date. */
 export function deadlineLabel(dueDate: string | null, dueTime: string | null, now: Date, words: DeadlineWords): string {
   if (!dueDate || !isValidYmd(dueDate)) return ''
   const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)

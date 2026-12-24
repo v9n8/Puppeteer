@@ -9,11 +9,11 @@
  *      PSK convention (ASCII bytes of the hex `psk` string — matches
  *      `agent.rs`: `Session::new(psk.as_bytes(), …)`), and can seal/open both
  *      ways.
- *   2. host_fingerprint MISMATCH → handshake REFUSED (SEC-006 / FR-003 error).
+ *   2. host_fingerprint MISMATCH → handshake REFUSED.
  *   3. A swapped host key whose label still matches the QR → REFUSED (the
  *      Controller recomputes the fingerprint from the offered key).
  *   4. Only `allow_once` / `deny_once` are representable in a respond_permission
- *      command (BR-016 / SEC-011 / AC-17); the builder cannot emit `*_always`.
+ *      command; the builder cannot emit `*_always`.
  *   5. Pairing payload parsing accepts JSON, a wss deep-link, and rejects a
  *      non-wss relay URL / missing fields.
  *
@@ -102,11 +102,11 @@ async function main(): Promise<void> {
   const answer = JSON.parse(hsAnswerJson(result.controllerPubHex))
   assert(answer.kind === 'hs_answer' && typeof answer.controller_pub === 'string', 'hs_answer shape')
 
-  // ---- (2) fingerprint mismatch → refuse (SEC-006) ----
+  // ---- (2) fingerprint mismatch → refuse ----
   const wrongFp = 'b'.repeat(64)
   assertThrows(
     () => verifyAndDerive(offer, wrongFp, pskHex, controller),
-    'fingerprint mismatch is REFUSED (MITM guard, SEC-006)',
+    'fingerprint mismatch is REFUSED (MITM guard)',
   )
   // ...and via the full offer entry point too.
   let mitmMsg = ''
@@ -129,7 +129,7 @@ async function main(): Promise<void> {
     'swapped host key with a genuine label is REFUSED (recomputed fingerprint)',
   )
 
-  // ---- (4) only allow_once / deny_once representable (AC-17 / BR-016) ----
+  // ---- (4) only allow_once / deny_once representable ----
   const allow = respondPermissionCmd('r_1', 'p_9', 'allow_once')
   const deny = respondPermissionCmd('r_1', 'p_9', 'deny_once')
   assert(allow.decision === 'allow_once', 'respond_permission allow_once')
@@ -167,7 +167,7 @@ async function main(): Promise<void> {
       parsePairingPayload(
         JSON.stringify({ relay_url: 'ws://insecure/ws', pair_code: 'x', psk: pskHex, host_fingerprint: qrFingerprint }),
       ),
-    'rejects a non-wss relay_url (CON-03 / SEC-009)',
+    'rejects a non-wss relay_url',
   )
   assertThrows(() => parsePairingPayload('{"relay_url":"wss://r/ws"}'), 'rejects missing fields')
   assert(new PairingParseError('x') instanceof Error, 'PairingParseError is an Error subclass')

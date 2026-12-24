@@ -454,7 +454,7 @@ function compareTab(tab: FileTab) {
 .session-tab-btn.is-pin {
   color: hsl(var(--foreground));
 }
-/* foreground/10, not muted: on the selected tab (card) muted barely shows in dark (RA D8). */
+/* foreground/10, not muted: on the selected tab (card) muted barely shows in dark. */
 .session-tab-btn:hover {
   background: hsl(var(--foreground) / 0.1);
   color: hsl(var(--foreground));

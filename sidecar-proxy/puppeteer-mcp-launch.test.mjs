@@ -83,7 +83,7 @@ test('the request names the server and never a command', () => {
   })
 })
 
-// F-03: the run's broker secret proves the request comes from that run.
+// The run's broker secret proves the request comes from that run.
 test('the request carries the run secret only when the env has one', () => {
   const env = { PUPPETEER_PROJECT_ID: 'p1', PUPPETEER_RUN_ID: 'r1' }
   assert.equal(buildRequest('s1', { ...env, PUPPETEER_BROKER_AUTH: 'sec-1' }, '/w').run_secret, 'sec-1')

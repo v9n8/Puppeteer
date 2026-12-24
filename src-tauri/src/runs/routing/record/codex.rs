@@ -1,4 +1,4 @@
-//! Codex sub-agents (QO-AC82). The Codex sidecar sends every collab call of
+//! Codex sub-agents. The Codex sidecar sends every collab call of
 //! the main agent as a Claude-shaped `Task` whose `subagent_type` is the
 //! collab tool (`sidecar-codex/collab-input.mjs`). Only `spawnAgent` starts a
 //! piece of work; `wait`, `sendInput`… talk to an agent already running and
@@ -7,10 +7,10 @@
 //!
 //! A Codex `result` carries the last reply of the session's own thread
 //! (`sidecar-codex/turn-reply.mjs`), so a Codex worker's `Verification:` is
-//! read at `TurnEnded` as Claude's (QO-AC103). A spawn's `completed` is Codex
+//! read at `TurnEnded` as Claude's. A spawn's `completed` is Codex
 //! accepting the new thread, not the end of its work, so its result has no
 //! `Verdict:` to read; a check's verdict comes with the v1 `wait` that brings
-//! its final message back ([`threads::Threads::verdicts`], QO-AC104; v2 has
+//! its final message back ([`threads::Threads::verdicts`]; v2 has
 //! no such result). A `[kind] rework:` description sends earlier work back as
 //! for Claude ([`super::judge`] via `spawned`).
 //!
@@ -21,18 +21,18 @@
 //! work never pairs, the same prompt one tier up still does, and no prompt
 //! text is stored.
 //!
-//! A multi-agent v2 spawn (`subAgentActivity`, QO-AC101) comes as the same
+//! A multi-agent v2 spawn (`subAgentActivity`) comes as the same
 //! `spawnAgent` with its task name (`agent_path`) instead of a prompt and
 //! nothing asked for: its kind comes from the task name
 //! ([`threads::task_name_marker`]), and the task name in the description
 //! keeps different tasks apart.
 //!
-//! A spawn made by a sub-agent's own thread (QO-AC106) is not the main
+//! A spawn made by a sub-agent's own thread is not the main
 //! agent's: the sidecar marks its input `nested` and it is not recorded, so
 //! its result finds no row either.
 //!
 //! A `_puppeteer_agent_usage` line prices the row of the sub-agent thread it
-//! names (QO-AC100, [`threads::Threads::price_usage`]).
+//! names ([`threads::Threads::price_usage`]).
 
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -180,7 +180,7 @@ mod tests {
         }
     }
 
-    /// QO-AC82: a spawn of the main Codex agent and its result make one
+    /// A spawn of the main Codex agent and its result make one
     /// sub-agent row with the item's model and effort.
     #[tokio::test]
     async fn a_codex_spawn_is_recorded_with_its_model_and_effort() {
@@ -278,7 +278,7 @@ mod tests {
         ]
     }
 
-    /// QO-AC101: a v2 spawn makes one sub-agent row with the model / effort
+    /// A v2 spawn makes one sub-agent row with the model / effort
     /// it runs on, decided by the default (nothing was asked for), its kind
     /// from the task name; its thread belongs to that row.
     #[tokio::test]
@@ -323,7 +323,7 @@ mod tests {
         assert_eq!(recorder.codex.row("t3"), None);
     }
 
-    /// QO-AC101: a `<kind>_rework_` task name sends back the nearest earlier
+    /// A `<kind>_rework_` task name sends back the nearest earlier
     /// row of the same kind, as a `[kind] rework:` description does.
     #[tokio::test]
     async fn a_v2_rework_task_name_sends_back_the_earlier_same_kind_spawn() {
@@ -345,7 +345,7 @@ mod tests {
         assert_eq!(reworked, [("a", "implement", 1), ("b", "review", 0), ("c", "implement", 0)].map(|(id, k, r)| (id.to_string(), k.to_string(), r)));
     }
 
-    /// QO-AC78 for Codex: a `[kind] rework:` spawn sends back the nearest
+    /// For Codex, a `[kind] rework:` spawn sends back the nearest
     /// earlier spawn of the same kind, not one of another kind.
     #[tokio::test]
     async fn a_codex_rework_spawn_sends_back_the_earlier_same_kind_spawn() {
@@ -363,7 +363,7 @@ mod tests {
         assert_eq!(reworked, [("a", 1), ("b", 0), ("c", 0)].map(|(id, r)| (id.to_string(), r)));
     }
 
-    /// QO-AC82 + QO-AC83: the rows read back as the report and the update do
+    /// The rows read back as the report and the update do
     /// (`ROW_COLUMNS`) are on engine `codex` and counted on the Codex tier the
     /// spawn ran on; a rework sends the earlier one back as a failure there.
     #[tokio::test]
@@ -423,7 +423,7 @@ mod tests {
         assert_eq!(escalations(&db).await, [(1, "agent"), (0, "escalation")].map(|(e, d)| (e, d.to_string())));
     }
 
-    /// QO-AC106: spawns the sidecar marked `nested` (made by a sub-agent's
+    /// Spawns the sidecar marked `nested` (made by a sub-agent's
     /// thread, v1 or v2) make no row and their results change nothing; the
     /// main agent's spawn in the same drain still makes its row.
     #[tokio::test]
@@ -461,7 +461,7 @@ mod tests {
         assert!(matches!(parse(&result)[..], [Event::Result { verdict: None, .. }]));
     }
 
-    /// QO-AC103: a Codex worker's `result` now carries its reply; a last
+    /// A Codex worker's `result` now carries its reply; a last
     /// `Verification: FAIL` is kept on its open worker row and holds the
     /// worker for the retry, as for Claude.
     #[tokio::test]
@@ -482,7 +482,7 @@ mod tests {
         assert!(!recorder.failed);
     }
 
-    /// QO-AC104: a v1 `wait` that brings a `[review]` sub-agent's final
+    /// A v1 `wait` that brings a `[review]` sub-agent's final
     /// message back with `Verdict: FAIL` stores that verdict on its row and
     /// judges the earlier `[implement]` row failed.
     #[tokio::test]

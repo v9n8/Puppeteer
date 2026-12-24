@@ -100,7 +100,7 @@ async function check(name, fn) {
   try { await fn(); checks[name] = true } catch (e) { checks[name] = false; console.error(`${name}: ${e.stack || e.message}`) }
 }
 
-// AC-1, AC-2, AC-6: a plan, its review, Approve.
+// A plan, its review, Approve.
 await check('approve', async () => {
   const r = await session('approve', {
     PUPPETEER_ADDITIONAL_DIRS: JSON.stringify(['/extra']),
@@ -138,7 +138,7 @@ await check('approve', async () => {
   assert.ok(r.msgs.indexOf(synthetic[0]) > r.msgs.indexOf(r.of('result')[0]), 'injected after the plan turn')
 })
 
-// AC-3: Keep planning starts nothing and changes nothing.
+// Keep planning starts nothing and changes nothing.
 await check('keep planning', async () => {
   const r = await session('deny', {}, async ({ send, waitFor, turnStarts }) => {
     send(prompt('plan it', 'plan'))
@@ -155,7 +155,7 @@ await check('keep planning', async () => {
   assert.ok(!r.msgs.some((m) => m.type === 'user' && m.isSynthetic))
 })
 
-// AC-4: a new message withdraws the prompt and runs in Plan; a late answer is ignored.
+// A new message withdraws the prompt and runs in Plan; a late answer is ignored.
 await check('withdraw on a message', async () => {
   const r = await session('withdraw', {}, async ({ send, waitFor }) => {
     send(prompt('plan it', 'plan'))
@@ -186,7 +186,7 @@ for (const [label, how] of [['interrupt', 'interrupt'], ['abort', 'abort'], ['cl
   })
 }
 
-// AC-5, AC-6: a mode on the prompt line switches the next turn and the later ones.
+// A mode on the prompt line switches the next turn and the later ones.
 await check('mid-session switch', async () => {
   const r = await session('switch', {
     PUPPETEER_PERMISSION_MODE: 'default',
@@ -213,7 +213,7 @@ await check('mid-session switch', async () => {
   assert.equal(r.of('_puppeteer_permission_request').length, 0, 'no plan item, no review')
 })
 
-// AC-8: a refused switch keeps the mode in force, starts no implementing turn.
+// A refused switch keeps the mode in force, starts no implementing turn.
 await check('refused policy', async () => {
   const r = await session('refused', { PUPPETEER_FIXTURE_REFUSE_TURN_POLICY: '1' }, async ({ send, waitFor }) => {
     send(prompt('plan it', 'plan'))
@@ -276,7 +276,7 @@ await check('refused collaboration mode', async () => {
   assert.equal(r.of('_puppeteer_error').length, 0)
 })
 
-// AC-10: no prompt in a tool-less session or one that ends with its turn;
+// No prompt in a tool-less session or one that ends with its turn;
 // an unattended (turn-limited) one still asks the user.
 await check('no prompt without tools', async () => {
   const r = await session('no-tools', { PUPPETEER_CODEX_NO_TOOLS: '1', PUPPETEER_FIXTURE_PLAN_ALWAYS: '1' }, async ({ send, waitFor }) => {

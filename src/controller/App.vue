@@ -6,7 +6,7 @@
  *   2. Otherwise: LinkEntryView → connect + wait for the Host OTP gate →
  *      OtpEntryView → on success (session_token) → the link's run.
  *
- * Once paired, the device can drive EVERY run on the Host (SRS BR-005 v1.1).
+ * Once paired, the device can drive EVERY run on the Host.
  * Behind the session screen sit bottom tabs — Inbox (every prompt waiting, runs
  * finished since the last visit) · Runs · Note · Project. A fresh link
  * pairing lands on the link's run; re-opening the app lands on the Inbox.

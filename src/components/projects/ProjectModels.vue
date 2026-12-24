@@ -6,7 +6,7 @@
 // new list turns that model off: it moves to the first model on in both lists, which
 // the confirm dialog names first; a move onto the global default model stores "follow".
 // The dialog also warns when the project takes its default model from Settings and the
-// new list turns that model off. The backend checks the pair again (AC-14).
+// new list turns that model off. The backend checks the pair again.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { modKey } from '@/lib/platformLabels'

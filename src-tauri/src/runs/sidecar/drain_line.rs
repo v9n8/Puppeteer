@@ -117,7 +117,7 @@ pub(super) async fn on_line(
                                 // must find it pending or it is refused.
                                 crate::runs::permission::track_pending(evt.clone(), Some(generation));
                                 // Remote tap: forward the permission_request with full
-                                // context so a Controller can decide (FR-006/BR-007).
+                                // context so a Controller can decide.
                                 // Conductor workers use the SAME flow as any session:
                                 // the request surfaces in the standard permission drawer
                                 // (shown in the Conductor tab for worker runs), with the

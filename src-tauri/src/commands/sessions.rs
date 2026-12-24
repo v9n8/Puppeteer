@@ -47,7 +47,7 @@ pub(crate) fn claude_sessions_dir(project_path: &str) -> Option<PathBuf> {
 }
 
 /// All existing transcript dirs for a session's cwd: the global `~/.claude`
-/// store plus every managed multi-account config dir (AC-011). External Claude
+/// store plus every managed multi-account config dir. External Claude
 /// sessions may live under any account profile, so mirroring must scan them all.
 pub(crate) async fn claude_sessions_dirs(db: &sqlx::SqlitePool, cwd: &str) -> Vec<PathBuf> {
     super::session_scope::session_dirs(&super::session_scope::store_roots(db).await, cwd)

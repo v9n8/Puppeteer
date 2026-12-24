@@ -1,4 +1,4 @@
-// Codex sub-agent usage (QO-AC100): each thread other than the session's keeps
+// Codex sub-agent usage: each thread other than the session's keeps
 // its latest `total`, sent as `_puppeteer_agent_usage` when that thread's turn
 // completes (none without a total); its turn/started and usage updates leave
 // the main turn's `result.usage` at its own thread's figure.

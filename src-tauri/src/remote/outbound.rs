@@ -15,8 +15,8 @@
 //! - [`OutboundTx::send`] — critical. Permission requests, acks, auth results,
 //!   history, notices and relay control frames. Always queued.
 //! - [`OutboundTx::send_lossy`] — sheddable. Live stream events and console
-//!   output, which the Controller can always backfill with `request_history`
-//!   (FR-005). Dropped above [`OUTBOUND_HIGH_WATER`].
+//!   output, which the Controller can always backfill with `request_history`.
+//!   Dropped above [`OUTBOUND_HIGH_WATER`].
 //!
 //! Dropping live output rather than queueing it unboundedly is the right trade:
 //! the Controller stays responsive to permission prompts (the one interaction

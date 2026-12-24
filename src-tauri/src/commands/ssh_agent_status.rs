@@ -1,4 +1,4 @@
-//! Whether runs can load passphrase keys on this machine (AU-30, FR-10).
+//! Whether runs can load passphrase keys on this machine (AU-30).
 //!
 //! On Windows they go into the user's "OpenSSH Authentication Agent" service,
 //! which ships disabled; the server editor warns when it does not answer. Off

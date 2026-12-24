@@ -125,7 +125,7 @@ fn a_rolled_over_window_counts_as_fresh() {
 
 #[test]
 fn a_window_with_no_percent_is_skipped_even_past_its_reset() {
-    // AC-005: never scored as full nor as fresh, rolled over or not.
+    // Never scored as full nor as fresh, rolled over or not.
     for reset_in in [Some(-1), Some(60), None] {
         assert_eq!(window_surplus(&win(None, reset_in), 300, 95.0, now()), None, "{reset_in:?}");
     }

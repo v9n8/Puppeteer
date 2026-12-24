@@ -3,7 +3,7 @@
  * transport so it is pure and unit-testable.
  *
  * The Controller receives the Host's {@link HsOffer} over a `control` frame,
- * MUST verify the Host fingerprint against the pinned link value (SEC-006), then
+ * MUST verify the Host fingerprint against the pinned link value, then
  * derives the session key with `@/remote/e2e` and answers with its own ephemeral
  * public key.
  *
@@ -52,7 +52,7 @@ export interface HandshakeResult {
  * Verify a decoded {@link HsOffer} against the pinned link fingerprint and
  * derive the session key with the already-computed effective psk.
  *
- * Two independent checks defend against a relay MITM (SEC-006):
+ * Two independent checks defend against a relay MITM:
  *   1. The offered `host_fingerprint` must equal the link's `host_fingerprint`.
  *   2. `hostFingerprint(host_pub)` recomputed locally must equal that value too
  *      — so a relay can't ship a matching label with a swapped key.
@@ -121,7 +121,7 @@ export function handleOffer(
 }
 
 /**
- * Verify the Host offer WITHOUT deriving the session key. Runs the two SEC-006
+ * Verify the Host offer WITHOUT deriving the session key. Runs the two
  * MITM checks (offered fingerprint == pinned, and recomputed fingerprint ==
  * pinned) and returns the Host's ephemeral public key bytes. Used by the
  * connection so it can answer the handshake and reach the ACTIVE room BEFORE the

@@ -1,7 +1,7 @@
 # Puppeteer Remote Control Relay — systemd unit (Topology B).
 #
-# Runs as an unprivileged user behind nginx/apache (SEC-010 / CON-02).
-# Restart=always with a short window satisfies NFR-006 (recover within <=10s).
+# Runs as an unprivileged user behind nginx/apache.
+# Restart=always with a short window brings the relay back within <=10s.
 #
 # Install:
 #   sudo useradd --system --no-create-home --shell /usr/sbin/nologin puppeteerrelay
@@ -11,14 +11,14 @@
 #   sudo systemctl daemon-reload && sudo systemctl enable --now puppeteer-relay
 #
 # The auth token lives ONLY in /etc/puppeteer-relay.env (chmod 0640), never in this
-# unit and never in the repo (SEC-001).
+# unit and never in the repo.
 
 [Unit]
 Description=Puppeteer Remote Control Relay (WSS bridge, localhost)
 Documentation=https://github.com/puppeteer/relay
 After=network-online.target
 Wants=network-online.target
-# Never stop restarting (NFR-006). This is a [Unit] option; systemd ignores it
+# Never stop restarting. This is a [Unit] option; systemd ignores it
 # under [Service] and keeps the default start limit.
 StartLimitIntervalSec=0
 
@@ -35,17 +35,17 @@ Environment=RUST_LOG=info
 
 ExecStart=/usr/local/bin/puppeteer-relay
 
-# Reliability (NFR-006): recover within <=10s after a crash.
+# Reliability: recover within <=10s after a crash.
 Restart=always
 RestartSec=2s
 
-# Resource limits (NFR-002/CON-02): keep the relay small.
+# Resource limits: keep the relay small.
 MemoryMax=128M
 CPUQuota=50%
 TasksMax=256
 LimitNOFILE=8192
 
-# Hardening (SEC-010): least privilege, no new privileges, read-only FS.
+# Hardening: least privilege, no new privileges, read-only FS.
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true

@@ -1,4 +1,4 @@
-// Puppeteer gh/glab/aws/az/terraform shim core (GĐ3, AU-07).
+// Puppeteer gh/glab/aws/az/terraform shim core (AU-07).
 //
 // A tiny wrapper placed at the FRONT of the sidecar PATH under the names
 // `gh`/`glab`/`aws`/`az`/`terraform`. Every invocation asks the Puppeteer broker
@@ -150,7 +150,7 @@ export function buildExecRequest(tool, rawArgv, env, cwd) {
   const req = {
     op: 'exec',
     project_id: env.PUPPETEER_PROJECT_ID,
-    // GĐ7: the app-wide broker serves many runs from one socket; run_id tells
+    // The app-wide broker serves many runs from one socket; run_id tells
     // it which run's modal to route an `Ask` to. Absent → every request is denied.
     run_id: env.PUPPETEER_RUN_ID || null,
     tool,

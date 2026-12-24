@@ -177,7 +177,7 @@ mod tests {
         assert_eq!((torn.base, torn.pending()), (61, "b".repeat(60).as_str()));
     }
 
-    /// AC-1: 50 MB through a run with a working file: the buffer never holds
+    /// 50 MB through a run with a working file: the buffer never holds
     /// more than a batch, nothing is dropped, and the file is the whole log.
     #[tokio::test]
     async fn fifty_mb_with_flushes_stays_small_and_file_is_whole() {
@@ -210,7 +210,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// AC-1 with a file that never takes a write: the buffer stays under its
+    /// The same 50 MB with a file that never takes a write: the buffer stays under its
     /// cap, the oldest lines go, and the log says so.
     #[tokio::test]
     async fn a_failing_file_keeps_the_buffer_under_the_cap() {
@@ -235,7 +235,7 @@ mod tests {
         assert!(b.pending().contains("bytes of this session's log were dropped"));
     }
 
-    /// AC-3: no guard is held while the file is written.
+    /// No guard is held while the file is written.
     #[tokio::test]
     async fn the_lock_is_free_while_the_file_is_written() {
         let buf = Mutex::new(LogBuf::new());
@@ -252,7 +252,7 @@ mod tests {
         assert_eq!((b.base, b.pending()), (4, "two\n"));
     }
 
-    /// AC-3: the drain writes the file only through `flush` (via
+    /// The drain writes the file only through `flush` (via
     /// `LiveRecords::flush`), never under the buffer's guard.
     #[test]
     fn the_drain_flushes_only_through_the_helper() {

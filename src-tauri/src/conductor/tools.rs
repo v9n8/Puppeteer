@@ -858,7 +858,7 @@ mod tests {
             Ok("bypassPermissions")
         );
         assert_eq!(workers(&db).await, 1);
-        // QO-AC70: a stricter mode is still the conductor's to pick.
+        // A stricter mode is still the conductor's to pick.
         assert_eq!(spawn(&db, &cst, "claude", Some("default")).await.as_deref(), Ok("default"));
     }
 
@@ -891,7 +891,7 @@ mod tests {
         assert_eq!(worker_accounts(db).await, [("codex".to_string(), None)]);
     }
 
-    /// QO-AC67 – QO-AC69: an omitted mode is the conductor's own, whatever the
+    /// An omitted mode is the conductor's own, whatever the
     /// setting says, lowered to the nearest one the worker's engine has.
     #[tokio::test]
     async fn an_omitted_mode_is_the_conductors_own() {

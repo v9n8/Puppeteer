@@ -123,17 +123,17 @@ test('the scheduler runs only once the settings are read and the lead is not off
   for (const raw of [undefined, '0', 'abc']) assert.equal(shouldRunReminders(true, raw), true, JSON.stringify(raw))
 })
 
-test('fire time: deadline today 17:00, lead 15 → 16:45 (AC-095)', () => {
+test('fire time: deadline today 17:00, lead 15 → 16:45', () => {
   assert.equal(reminderFireAt('2026-12-08', '17:00', 15).getTime(), at(2026, 12, 8, 16, 45).getTime())
 })
 
-test('fire time: a date-only deadline is 09:00 that day, any lead (AC-096)', () => {
+test('fire time: a date-only deadline is 09:00 that day, any lead', () => {
   for (const lead of REMINDER_LEADS) {
     assert.equal(reminderFireAt('2026-12-10', null, lead).getTime(), at(2026, 12, 10, 9, 0).getTime(), String(lead))
   }
 })
 
-test('fire time: lead 0 is the deadline, lead 1440 the day before (AC-097)', () => {
+test('fire time: lead 0 is the deadline, lead 1440 the day before', () => {
   assert.equal(reminderFireAt('2026-12-10', '17:00', 0).getTime(), at(2026, 12, 10, 17, 0).getTime())
   assert.equal(reminderFireAt('2026-12-10', '17:00', 1440).getTime(), at(2026, 12, 9, 17, 0).getTime())
   // Across a month and a year boundary.
@@ -146,12 +146,12 @@ test('fire time of an invalid deadline is an invalid Date', () => {
   assert.ok(Number.isNaN(reminderFireAt('2026-12-10', '24:00', 15).getTime()))
 })
 
-test('disabled → an empty plan (AC-094)', () => {
+test('disabled → an empty plan', () => {
   const plan = planReminders([source({ due_time: '10:05' }), source({ id: 'n2', due_time: '11:00' })], 15, NOW, false)
   assert.deepEqual(plan, { fireNow: [], nextAt: null })
 })
 
-test('done is never scheduled, a NULL status is (AC-098)', () => {
+test('done is never scheduled, a NULL status is', () => {
   const future = { due_date: '2026-12-09', due_time: '12:00' }
   const done = planReminders([source({ ...future, status: 'done' })], 15, NOW, true)
   assert.deepEqual(done, { fireNow: [], nextAt: null })
@@ -168,7 +168,7 @@ test('already reminded for this deadline → skipped', () => {
   assert.deepEqual(plan, { fireNow: [], nextAt: null })
 })
 
-test('missed while closed: fires at once if the deadline has not passed (AC-099)', () => {
+test('missed while closed: fires at once if the deadline has not passed', () => {
   // Reminder 09:46 (lead 15), deadline 10:01 still ahead at 10:00.
   const timed = source({ id: 'timed', due_time: '10:01' })
   // Reminder 09:00, deadline the end of today.
@@ -180,7 +180,7 @@ test('missed while closed: fires at once if the deadline has not passed (AC-099)
   assert.equal(plan.nextAt.getTime(), at(2026, 12, 8, 16, 45).getTime())
 })
 
-test('missed while closed: dropped when the deadline has passed (AC-099)', () => {
+test('missed while closed: dropped when the deadline has passed', () => {
   const sources = [
     source({ id: 'timed', due_time: '09:58' }),
     source({ id: 'yesterday', due_date: '2026-12-07', due_time: null }),
@@ -197,7 +197,7 @@ test('lead 0 fires at the deadline minute, even if the timer is late within it',
   assert.deepEqual(planReminders([s], 0, at(2026, 12, 8, 17, 1), true).fireNow, [])
 })
 
-test('lead > 0: a deadline passed at its minute is skipped, no grace (AC-099)', () => {
+test('lead > 0: a deadline passed at its minute is skipped, no grace', () => {
   // Deadline 17:00, lead 15, app opened at 17:00 or 17:00:30 → nothing.
   const s = source({ due_time: '17:00' })
   for (const lead of [5, 15, 30, 60, 1440]) {
@@ -221,7 +221,7 @@ test('lead 1440: a deadline tomorrow is reminded today at the same time', () => 
   assert.equal(planReminders([t], 1440, NOW, true).nextAt.getTime(), at(2026, 12, 8, 11, 0).getTime())
 })
 
-test('a changed deadline is planned again (AC-101)', () => {
+test('a changed deadline is planned again', () => {
   // Reminded at 16:45 for 17:00; the deadline moves to 18:00, so the mark no longer matches.
   const before = source({ due_time: '17:00', reminded: true })
   const at1650 = at(2026, 12, 8, 16, 50)

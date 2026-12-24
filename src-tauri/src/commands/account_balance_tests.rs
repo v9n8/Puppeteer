@@ -123,7 +123,7 @@ async fn eval(db: &Db, g: &EngineGuard, engine: BalanceEngine) -> Option<String>
 
 #[test]
 fn a_load_swap_needs_the_threshold() {
-    // 60 vs 20: swap (AC-1); 30 vs 20 is exactly the threshold: swap.
+    // 60 vs 20: swap; 30 vs 20 is exactly the threshold: swap.
     let d = decide(&[acct("c1", true, Some(60.0)), acct("c2", false, Some(20.0))], &on(None), t0());
     assert_eq!(d.action, swap("c2", false));
     assert!(d.rec.should_swap);
@@ -131,7 +131,7 @@ fn a_load_swap_needs_the_threshold() {
     assert_eq!(d.rec.recommended_id.as_deref(), Some("c2"));
     let d = decide(&[acct("c1", true, Some(30.0)), acct("c2", false, Some(20.0))], &on(None), t0());
     assert_eq!(d.action, swap("c2", false));
-    // 25 vs 20: below the threshold, the default stays (AC-3).
+    // 25 vs 20: below the threshold, the default stays.
     let d = decide(&[acct("c1", true, Some(25.0)), acct("c2", false, Some(20.0))], &on(None), t0());
     assert_eq!(d.action, Action::Keep);
     assert!(!d.rec.should_swap);
@@ -149,7 +149,7 @@ fn toggle_off_only_suggests() {
 
 #[test]
 fn a_load_swap_waits_for_the_cooldown() {
-    // AC-5: last swap 3 minutes ago, cooldown 10.
+    // Last swap 3 minutes ago, cooldown 10.
     let accounts = [acct("c1", true, Some(60.0)), acct("c2", false, Some(20.0))];
     assert_eq!(decide(&accounts, &on(before(3)), t0()).action, Action::Cooldown);
     assert_eq!(decide(&accounts, &on(before(11)), t0()).action, swap("c2", false));
@@ -162,7 +162,7 @@ fn a_load_swap_waits_for_the_cooldown() {
 
 #[test]
 fn an_over_tier_default_moves_inside_the_cooldown() {
-    // AC-6 / FR-5: the quota swap skips the cooldown.
+    // The quota swap skips the cooldown.
     let mut c1 = acct("c1", true, Some(95.0));
     c1.over_tier = true;
     let d = decide(&[c1, acct("c2", false, Some(20.0))], &on(before(3)), t0());
@@ -172,7 +172,7 @@ fn an_over_tier_default_moves_inside_the_cooldown() {
 
 #[test]
 fn a_spent_weekly_window_makes_the_default_ineligible() {
-    // AC-7 / FR-4: 5h at 5 % reads lightest, but its week is spent.
+    // 5h at 5 % reads lightest, but its week is spent.
     let mut c1 = acct("c1", true, None);
     c1.snapshot = Some(snap(t0(), Some(5.0), Some(100.0)));
     let d = decide(&[c1, acct("c2", false, Some(30.0))], &on(before(3)), t0());
@@ -183,7 +183,7 @@ fn a_spent_weekly_window_makes_the_default_ineligible() {
 
 #[test]
 fn a_not_ready_account_is_never_picked() {
-    // AC-8: `needs_login` / `unknown` at 0 % vs a ready default at 60 %.
+    // `needs_login` / `unknown` at 0 % vs a ready default at 60 %.
     for status in ["needs_login", "unknown", "error"] {
         let mut c2 = acct("c2", false, Some(0.0));
         c2.status = status.into();
@@ -199,7 +199,7 @@ fn a_not_ready_account_is_never_picked() {
 
 #[test]
 fn all_spent_keeps_the_default() {
-    // AC-9: no eligible account, nothing to move to.
+    // No eligible account, nothing to move to.
     let spent = |id: &str, default| {
         let mut a = acct(id, default, None);
         a.snapshot = Some(snap(t0(), Some(10.0), Some(100.0)));
@@ -213,16 +213,15 @@ fn all_spent_keeps_the_default() {
 
 #[test]
 fn no_default_adopts_the_lightest_account_after_the_cooldown() {
-    // AC-10: the shared login is the default (no managed default).
+    // The shared login is the default (no managed default).
     let accounts = [acct("c1", false, Some(40.0)), acct("c2", false, Some(10.0))];
     assert_eq!(decide(&accounts, &on(None), t0()).action, swap("c2", false));
-    // Adopting is not a quota swap: the cooldown applies (plan D7, Claude as before).
+    // Adopting is not a quota swap: the cooldown applies (Claude as before).
     assert_eq!(decide(&accounts, &on(before(3)), t0()).action, Action::Cooldown);
 }
 
 #[test]
 fn an_account_without_a_snapshot_counts_as_zero() {
-    // AC-11.
     let d = decide(&[acct("c1", true, Some(30.0)), acct("c2", false, None)], &on(None), t0());
     assert_eq!(d.action, swap("c2", false));
     assert_eq!(d.rec.accounts[1].load_percent, 0.0);
@@ -236,7 +235,7 @@ fn ties_go_to_the_first_row() {
 
 #[test]
 fn the_drain_feeds_the_snapshots_engine() {
-    // AC-18 (dispatch half).
+    // The dispatch half; the wiring half is `the_run_drain_requests_the_snapshots_engine`.
     assert_eq!(plan_usage_engine(true), BalanceEngine::Codex);
     assert_eq!(plan_usage_engine(false), BalanceEngine::Claude);
 }
@@ -247,7 +246,7 @@ fn the_drain_feeds_the_snapshots_engine() {
 
 #[tokio::test]
 async fn off_unless_turned_on_for_each_engine() {
-    // AC-4 parsing (moved from claude_accounts), per engine.
+    // Toggle parsing (moved from claude_accounts), per engine.
     assert!(!enabled_value(None));
     assert!(enabled_value(Some("true".into())));
     assert!(!enabled_value(Some(" false ".into())));
@@ -262,7 +261,6 @@ async fn off_unless_turned_on_for_each_engine() {
 
 #[tokio::test]
 async fn codex_balance_settings_default_off() {
-    // AC-27.
     let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
     sqlx::migrate!("./migrations").run(&db).await.unwrap();
     let s = settings::read_settings(&db).await.unwrap();
@@ -275,7 +273,6 @@ async fn codex_balance_settings_default_off() {
 
 #[tokio::test]
 async fn a_pending_claude_request_does_not_swallow_codex() {
-    // AC-15.
     let g = BalanceGuard::default();
     assert!(g.of(BalanceEngine::Claude).try_schedule().await);
     assert!(g.of(BalanceEngine::Codex).try_schedule().await, "Codex has its own flag");
@@ -290,7 +287,6 @@ async fn a_pending_claude_request_does_not_swallow_codex() {
 
 #[tokio::test]
 async fn codex_moves_the_default_to_the_lighter_account() {
-    // AC-1, AC-2.
     let (db, root) = fixture("move").await;
     codex_usage(&db, "c1", 60.0, 10.0).await;
     codex_usage(&db, "c2", 20.0, 10.0).await;
@@ -308,7 +304,7 @@ async fn codex_moves_the_default_to_the_lighter_account() {
 
 #[tokio::test]
 async fn db_rules_keep_the_default_when_they_should() {
-    // AC-3 (gap 5), AC-4 (toggle unset), AC-5 (cooldown), AC-8 (c2 not ready).
+    // Gap 5, toggle unset, cooldown, c2 not ready.
     let g = EngineGuard::default();
     let (db, root) = fixture("keep").await;
     codex_usage(&db, "c1", 25.0, 10.0).await;
@@ -329,7 +325,7 @@ async fn db_rules_keep_the_default_when_they_should() {
 
 #[tokio::test]
 async fn codex_quota_and_spent_defaults_move_inside_the_cooldown() {
-    // AC-6: over the 90 % tier; AC-7: weekly spent with no tier.
+    // Over the 90 % tier; weekly spent with no tier.
     let g = EngineGuard::default();
     let (db, root) = fixture("quota").await;
     settings::set_setting(&db, "budget_5h_percent", "90").await.unwrap();
@@ -343,7 +339,7 @@ async fn codex_quota_and_spent_defaults_move_inside_the_cooldown() {
     codex_usage(&db, "c1", 5.0, 100.0).await;
     codex_usage(&db, "c2", 30.0, 10.0).await;
     assert_eq!(eval(&db, &g, BalanceEngine::Codex).await.as_deref(), Some("c2"));
-    // AC-9: both weeks spent → no move.
+    // Both weeks spent → no move.
     codex_usage(&db, "c1", 5.0, 100.0).await;
     codex_usage(&db, "c2", 30.0, 100.0).await;
     assert_eq!(eval(&db, &g, BalanceEngine::Codex).await, None);
@@ -353,7 +349,7 @@ async fn codex_quota_and_spent_defaults_move_inside_the_cooldown() {
 
 #[tokio::test]
 async fn codex_adopts_a_managed_default_and_counts_no_snapshot_as_zero() {
-    // AC-10: no default (an older install's ~/.codex login); AC-11: c2 never ran.
+    // No default (an older install's ~/.codex login); c2 never ran.
     let g = EngineGuard::default();
     let (db, root) = fixture("adopt").await;
     sqlx::query("UPDATE codex_accounts SET is_default = 0").execute(&db).await.unwrap();
@@ -370,7 +366,6 @@ async fn codex_adopts_a_managed_default_and_counts_no_snapshot_as_zero() {
 
 #[tokio::test]
 async fn two_concurrent_evaluations_swap_once() {
-    // AC-12.
     let (db, root) = fixture("race").await;
     codex_usage(&db, "c1", 60.0, 10.0).await;
     codex_usage(&db, "c2", 20.0, 10.0).await;
@@ -392,7 +387,7 @@ async fn two_concurrent_evaluations_swap_once() {
 
 #[tokio::test]
 async fn each_engine_moves_only_its_own_default() {
-    // AC-13: a Claude swap with the Codex toggle off.
+    // A Claude swap with the Codex toggle off.
     let g = BalanceGuard::default();
     let (db, root) = fixture("isolate").await;
     settings::set_setting(&db, "claude_auto_balance", "true").await.unwrap();
@@ -406,7 +401,7 @@ async fn each_engine_moves_only_its_own_default() {
     assert_eq!(defaults(&db, "codex_accounts").await, ["c1"]);
     assert!(setting_value(&db, "codex_auto_balance_last_swap_at").await.is_none());
 
-    // AC-14: a Codex swap with the Claude toggle off.
+    // A Codex swap with the Claude toggle off.
     let (db, root2) = fixture("isolate2").await;
     claude_usage(&db, "a1", 60.0, 10.0).await;
     claude_usage(&db, "a2", 20.0, 10.0).await;
@@ -421,7 +416,7 @@ async fn each_engine_moves_only_its_own_default() {
 
 #[tokio::test]
 async fn claude_keeps_its_rules() {
-    // AC-16: the §1.1 rules on Claude's own table and keys.
+    // The §1.1 rules on Claude's own table and keys.
     let g = EngineGuard::default();
     let (db, root) = fixture("claude").await;
     settings::set_setting(&db, "claude_auto_balance", "true").await.unwrap();
@@ -441,7 +436,7 @@ async fn claude_keeps_its_rules() {
 
 #[tokio::test]
 async fn claude_spent_weekly_default_moves() {
-    // AC-17: weekly 100 % with no block tier, the other ready account at 30 %.
+    // Weekly 100 % with no block tier, the other ready account at 30 %.
     let g = EngineGuard::default();
     let (db, root) = fixture("claude_spent").await;
     settings::set_setting(&db, "claude_auto_balance", "true").await.unwrap();
@@ -453,7 +448,7 @@ async fn claude_spent_weekly_default_moves() {
 }
 
 // ---------------------------------------------------------------------------
-// Start and resume (FR-7, FR-8)
+// Start and resume
 // ---------------------------------------------------------------------------
 
 async fn resolve(db: &Db, run: Option<&str>) -> Option<String> {
@@ -462,7 +457,6 @@ async fn resolve(db: &Db, run: Option<&str>) -> Option<String> {
 
 #[tokio::test]
 async fn an_unpinned_start_lands_on_the_fresh_default() {
-    // AC-21.
     let g = EngineGuard::default();
     let (db, root) = fixture("start").await;
     settings::set_setting(&db, "budget_5h_percent", "90").await.unwrap();
@@ -478,7 +472,6 @@ async fn an_unpinned_start_lands_on_the_fresh_default() {
 
 #[tokio::test]
 async fn a_project_linked_start_skips_the_balancer() {
-    // AC-22.
     let g = EngineGuard::default();
     let (db, root) = fixture("project").await;
     settings::set_setting(&db, "budget_5h_percent", "90").await.unwrap();
@@ -496,7 +489,7 @@ async fn a_project_linked_start_skips_the_balancer() {
 
 #[tokio::test]
 async fn a_run_with_its_own_account_skips_the_balancer() {
-    // AC-23: a user pick, a fork copy or a conductor worker.
+    // A user pick, a fork copy or a conductor worker.
     let g = EngineGuard::default();
     let (db, root) = fixture("pinned").await;
     codex_usage(&db, "c1", 60.0, 10.0).await;
@@ -512,7 +505,6 @@ async fn a_run_with_its_own_account_skips_the_balancer() {
 
 #[tokio::test]
 async fn a_stopped_run_resumes_on_its_own_account() {
-    // AC-24.
     let g = EngineGuard::default();
     let (db, root) = fixture("resume").await;
     sqlx::query(
@@ -536,7 +528,7 @@ async fn a_stopped_run_resumes_on_its_own_account() {
 
 #[test]
 fn the_balancer_never_touches_a_run() {
-    // FR-8: only `<engine>_accounts.is_default` and the stamp are written.
+    // Only `<engine>_accounts.is_default` and the stamp are written.
     let src = include_str!("account_balance.rs");
     let code = &src[..src.find("#[cfg(test)]").unwrap()];
     for banned in ["UPDATE runs", "account_switch", "mirror_", "codex_account_id ="] {
@@ -550,7 +542,7 @@ fn the_balancer_never_touches_a_run() {
 
 #[test]
 fn the_run_drain_requests_the_snapshots_engine() {
-    // AC-18 (wiring half).
+    // The wiring half; the dispatch half is `the_drain_feeds_the_snapshots_engine`.
     let src = concat!(include_str!("../runs/sidecar.rs"), include_str!("../runs/sidecar/drain_tick.rs"), include_str!("../runs/sidecar/drain_line.rs"), include_str!("../runs/sidecar/drain_result.rs"), include_str!("../runs/sidecar/drain_tail.rs")).replace("\r\n", "\n");
     let start = src.find("(Some(v), \"_puppeteer_usage\")").unwrap();
     let arm = &src[start..start + src[start..].find("quota_stop::on_plan_snapshot").unwrap()];
@@ -560,7 +552,7 @@ fn the_run_drain_requests_the_snapshots_engine() {
 
 #[test]
 fn the_probe_and_the_watcher_request_a_codex_evaluation() {
-    // AC-19, AC-20: after the snapshot is persisted.
+    // After the snapshot is persisted.
     for (file, src, name) in [
         ("plan_usage_refresh.rs", include_str!("plan_usage_refresh.rs"), "refresh_codex_usage"),
         ("session_watcher.rs", include_str!("../runs/session_watcher.rs"), "handle_change"),
@@ -578,7 +570,7 @@ fn the_probe_and_the_watcher_request_a_codex_evaluation() {
 
 #[test]
 fn every_codex_start_goes_through_the_hook() {
-    // FR-7: `start_run_inner` resolves a Codex account only through the hook.
+    // `start_run_inner` resolves a Codex account only through the hook.
     let src = concat!(include_str!("runs/start.rs"), include_str!("runs/cancel.rs"), include_str!("runs/send.rs"), include_str!("runs/account.rs"), include_str!("runs/resume.rs"), include_str!("runs.rs")).replace("\r\n", "\n");
     let body = fn_body(&src, "start_run_inner");
     assert!(body.contains("account_balance::codex_start_account("));

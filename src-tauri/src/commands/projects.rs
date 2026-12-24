@@ -28,7 +28,7 @@ pub struct Project {
     /// GitLab accounts enabled for the project (`gitlab_account_id` = default).
     #[serde(default)]
     pub gitlab_account_ids: Vec<String>,
-    /// GĐ6: linked GitLab account (mirrors `github_account_id`). `None` when the
+    /// Linked GitLab account (mirrors `github_account_id`). `None` when the
     /// project has no GitLab account attached (backward-compatible default).
     #[serde(default)]
     pub gitlab_account_id: Option<String>,
@@ -205,7 +205,7 @@ pub struct Repo {
     pub github_owner: Option<String>,
     pub github_repo: Option<String>,
     pub created_at: String,
-    /// Git host provider: `github` (default) or `gitlab` (BR-001).
+    /// Git host provider: `github` (default) or `gitlab`.
     #[serde(default = "default_provider")]
     pub provider: String,
     /// GitLab `namespace/project` path (display + fallback API id). None for GitHub.
@@ -1212,7 +1212,7 @@ pub async fn reorder_projects(db: State<'_, Db>, ids: Vec<String>) -> Result<(),
 }
 
 /// Map a `repos` row into a `Repo`, tolerating older rows that predate the
-/// provider/gitlab columns (NULL provider -> `github`, per BR-001).
+/// provider/gitlab columns (NULL provider -> `github`).
 fn row_to_repo(row: &sqlx::sqlite::SqliteRow) -> Repo {
     use sqlx::Row;
     Repo {
@@ -1310,7 +1310,7 @@ pub async fn update_repo(
 ) -> Result<Repo, String> {
     // Preserve existing provider identity when the caller omits it — the current
     // GitHub-only repo editor doesn't send these fields, and we must not silently
-    // downgrade a GitLab repo back to `github` (BR-001).
+    // downgrade a GitLab repo back to `github`.
     let provider = provider.filter(|p| !p.is_empty());
     if provider.is_some() {
         sqlx::query(

@@ -110,7 +110,7 @@ pub(crate) async fn finish_stop(
     }
 }
 
-/// [`cancel_run`] over concrete refs, for Remote Control (FR-009). Returns once
+/// [`cancel_run`] over concrete refs, for Remote Control. Returns once
 /// the run is no longer live (up to twice [`STOP_GRACE`]).
 /// `stamp_activity`: counts as user activity (floats the run in History); false
 /// when the Conductor cancels its own worker.

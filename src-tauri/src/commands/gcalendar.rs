@@ -210,7 +210,7 @@ struct AttachmentEntry {
 // serde field names mirror the Google Calendar API v3 event resource so the
 // payload can be forwarded straight into the request body. Every field is
 // Option + `skip_serializing_if` so a PATCH (update) only sends the fields the
-// FE actually changed (AC-05).
+// FE actually changed.
 
 /// Create/update event payload.
 #[derive(Deserialize, Serialize, Default)]
@@ -688,7 +688,7 @@ pub async fn create_google_calendar_event(
 }
 
 /// Update an event with `PATCH` — only the fields present in `payload` are sent,
-/// so Google keeps every other field (AC-05). Same query flags as create.
+/// so Google keeps every other field. Same query flags as create.
 #[tauri::command]
 pub async fn update_google_calendar_event(
     db: State<'_, Db>,

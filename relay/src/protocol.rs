@@ -1,8 +1,8 @@
 //! Wire protocol seen by the relay (SRS §5).
 //!
 //! The relay only ever reads the frame type `t` and the routing key `room_id`.
-//! The `cipher` field is opaque: it is NEVER parsed and NEVER logged (SEC-006 /
-//! NFR-005). Business payloads are E2E-encrypted between Host and Controller.
+//! The `cipher` field is opaque: it is NEVER parsed and NEVER logged.
+//! Business payloads are E2E-encrypted between Host and Controller.
 
 use serde::{Deserialize, Serialize};
 

@@ -72,7 +72,7 @@ const tags = ref<string[]>([])
 const tagInput = ref('')
 const passphrase = ref('')
 // True for an existing server that already has a stored passphrase; leaving
-// the field blank then keeps it (BR-005 / AC-008).
+// the field blank then keeps it.
 const hasStoredPassphrase = ref(false)
 
 const saving = ref(false)

@@ -15,7 +15,7 @@
 //!
 //! Secrets never touch SQLite or logs: the relay `auth_token` and per-device
 //! `psk` live in the Keychain (`crate::secrets`). The relay only ever sees
-//! ciphertext + `room_id` (SEC-006 / CON-04).
+//! ciphertext + `room_id`.
 
 pub mod agent;
 pub mod attachments;
@@ -184,8 +184,7 @@ impl RemoteState {
     /// Turn Remote Control on (`remote_enable`): persist `remote_enabled` and
     /// start the agent. Refused while [`FEATURE`] is off, before anything is
     /// written, so switching the feature on later does not connect by itself.
-    /// Starting also needs a relay URL and an auth_token in the keyring
-    /// (SEC-001).
+    /// Starting also needs a relay URL and an auth_token in the keyring.
     pub async fn enable(
         &self,
         app: &AppHandle,

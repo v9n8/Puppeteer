@@ -156,7 +156,7 @@ pub struct BufferRow {
     pub service: bool,
 }
 
-/// Group chats only (D-2).
+/// Group chats only.
 pub fn is_group(kind: &str) -> bool {
     kind == "group" || kind == "supergroup"
 }

@@ -644,7 +644,7 @@ mod tests {
         }
     }
 
-    /// HD-AC-06: nothing resumes a cut-off run without the user. The command is
+    /// Nothing resumes a cut-off run without the user. The command is
     /// the only way in, and nothing but the invoke handler names it.
     #[test]
     fn only_the_user_can_resume_a_cut_off_run() {

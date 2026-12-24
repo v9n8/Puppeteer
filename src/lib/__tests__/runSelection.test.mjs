@@ -99,7 +99,7 @@ test('escClearsSelection: an Esc from the rail or the body clears; a field, dial
 })
 
 // The macOS webview does not focus a clicked button, so the Esc must be heard on the
-// window, not on the rail (QA F-1); only while rows are picked.
+// window, not on the rail; only while rows are picked.
 test('History listens for Esc on the window while rows are picked, and marks picked rows', () => {
   const composable = readFileSync(SRC + 'components/sessions/useRunSelection.ts', 'utf8')
   const rail = readFileSync(SRC + 'components/sessions/RunSessionRail.vue', 'utf8')
@@ -122,7 +122,7 @@ test('bulk archive Undo goes by id and reports a failure', () => {
 })
 
 // A Changed files tab keeps its `role="listbox"` mounted while hidden (v-show), so
-// counting every match made each Esc look taken (CR R-1).
+// counting every match made each Esc look taken.
 test('popupOpen: only a menu, dialog or listbox on screen counts', () => {
   const el = (rects) => ({ getClientRects: () => ({ length: rects }) })
   const root = (...els) => ({

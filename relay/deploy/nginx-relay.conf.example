@@ -1,6 +1,6 @@
 # nginx reverse proxy for the Puppeteer relay (Topology B, INT-002).
 #
-# TLS is terminated here (SEC-009 / CON-03: WSS only to the Internet); the relay
+# TLS is terminated here (WSS only to the Internet); the relay
 # itself listens on 127.0.0.1:8787 and never holds a certificate.
 #
 # Drop this into a server block for your relay subdomain.
@@ -24,7 +24,7 @@ server {
     ssl_certificate     /etc/letsencrypt/live/relay.example.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/relay.example.com/privkey.pem;
 
-    # Reject plaintext: no ws:// to the Internet (CON-03).
+    # Reject plaintext: no ws:// to the Internet.
     # (Redirect :80 -> :443 in a separate server block.)
 
     # Web controller (static files from `pnpm build:vite`'s dist/). The CSP here must

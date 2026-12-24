@@ -1,7 +1,7 @@
 //! Import a discovered server into the MCP list, and Sync a managed copy from its source.
 //!
 //! Both read a fresh scan (its exports hold the secret VALUEs, which go straight to the vault
-//! sink) and never write a source file (FR-11). An import goes through the import pipeline
+//! sink) and never write a source file. An import goes through the import pipeline
 //! (`import::apply::import_server`: name clash → `<name>-2`, secrets to the vault), starts on
 //! app-wide and remembers its source (`commands::mcp_sources`). On app-wide loads it nowhere yet: a
 //! run only gets the servers its project switched on (`mcp::resolve_run_mcp_servers`), so this just

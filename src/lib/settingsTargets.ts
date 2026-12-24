@@ -1,5 +1,5 @@
 // Which screens a link can open. A menu entry that leads to a screen this build
-// does not have yet is left out, not shown dead (V3-19 AC-12).
+// does not have yet is left out, not shown dead (V3-19).
 import { SETTINGS_SECTIONS } from './settingsSections.ts'
 import { PROJECT_SECTIONS } from './projectSections.ts'
 

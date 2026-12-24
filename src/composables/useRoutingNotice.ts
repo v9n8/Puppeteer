@@ -1,4 +1,4 @@
-// The one-time notice of an automatic routing policy version (QO-FR48): a toast
+// The one-time notice of an automatic routing policy version: a toast
 // with what moved and a button to Settings › Routing. The backend keeps the
 // notice until it is taken (`take_routing_notice`), so one made before this
 // window was ready is still shown, and only once. Main window only (App.vue,

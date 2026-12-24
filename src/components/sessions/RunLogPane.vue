@@ -61,7 +61,7 @@ const liveFallbackCut = computed(() => fallbackLastTurnCut(liveEntries.value, cu
 const historySuggestion = computed(() => (historyHasMoreBelow.value || historyFallbackCut.value ? null : shownSuggestion(historyEntries.value)))
 const liveSuggestion = computed(() => (liveHasStream.value && !liveFallbackCut.value ? shownSuggestion(liveEntries.value) : null))
 
-// Floating column (E8): round 32px buttons, icons only.
+// Floating column: round 32px buttons, icons only.
 const NAV_BTN =
   'flex h-6 w-6 items-center justify-center rounded-full text-foreground/70 transition-colors hover:bg-accent/60 hover:text-foreground cursor-pointer'
 const JUMP_BTN =

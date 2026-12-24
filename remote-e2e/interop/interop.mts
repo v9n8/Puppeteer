@@ -1,5 +1,5 @@
 /**
- * TS side of the cross-language interop proof (spec §6, AC-19).
+ * TS side of the cross-language interop proof (spec §6).
  *
  * Loads the SAME shared vector produced by the Rust impl
  * (`remote-e2e/vectors/basic.json`) and asserts the TS reference impl:

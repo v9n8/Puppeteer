@@ -10,7 +10,7 @@ use puppeteer_relay::server;
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    // Structured logging; metadata only, never payload (NFR-005).
+    // Structured logging; metadata only, never payload.
     // Level controlled by RUST_LOG (default: info).
     let filter = tracing_subscriber::EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));

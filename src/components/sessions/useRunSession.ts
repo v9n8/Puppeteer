@@ -137,7 +137,7 @@ function useRunViewLifecycle(s: RunSession) {
     if (projectStore.projects.length === 0) {
       await projectStore.fetchProjects()
     }
-    // GĐ6 (AC3): ensure account metadata is available for the header badge.
+    // Ensure account metadata is available for the header badge.
     if (ghStore.accounts.length === 0) ghStore.fetch().catch(() => {})
     if (glStore.accounts.length === 0) glStore.fetch().catch(() => {})
     // The composer waits on both lists to resolve the session's account.

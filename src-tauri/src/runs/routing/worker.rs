@@ -84,7 +84,7 @@ pub fn wants_rework(args: &Value) -> bool {
     args.get("rework").and_then(Value::as_bool) == Some(true)
 }
 
-/// The conductor sent the worker back (QO-FR08-06): its latest closed row
+/// The conductor sent the worker back: its latest closed row
 /// (its spawn, an escalation retry or an earlier round) was not acceptable,
 /// so it counts as a failure, and a rework send opens a round row linked to
 /// it by `rework_of`, which the round's turns and finish then fill. An open
@@ -244,7 +244,7 @@ mod tests {
         assert!(!dump.contains("SECRET"));
     }
 
-    /// QO-AC40: an unknown kind is recorded as `other`; the effort's source is
+    /// An unknown kind is recorded as `other`; the effort's source is
     /// the one `conductor::defaults::worker_effort` reported.
     #[tokio::test]
     async fn an_unknown_kind_is_other_and_the_effort_source_is_kept() {
@@ -282,7 +282,7 @@ mod tests {
         sqlx::query("UPDATE runs SET status = ? WHERE id = 'w'").bind(status).execute(db).await.unwrap();
     }
 
-    /// QO-AC47 (the write): the turn's verification, then the close with the
+    /// The write: the turn's verification, then the close with the
     /// run's status and the usage of this piece of work only.
     #[tokio::test]
     async fn a_finished_worker_closes_its_row_once() {
@@ -331,7 +331,7 @@ mod tests {
         sqlx::query_as("SELECT cost_usd, cost_source, account_id FROM routing_decisions ORDER BY rowid").fetch_all(db).await.unwrap()
     }
 
-    /// QO-AC88: the row's cost is the ledger of its own span, and its account
+    /// The row's cost is the ledger of its own span, and its account
     /// the Claude account of that span (Codex: the run's account).
     #[tokio::test]
     async fn a_closed_worker_row_carries_its_cost_and_account() {
@@ -469,7 +469,7 @@ mod tests {
         }
     }
 
-    /// QO-AC79: a worker's closed `pass` turn, sent back with `rework: true`,
+    /// A worker's closed `pass` turn, sent back with `rework: true`,
     /// counts as a failure; without the flag nothing changes; a turn still open
     /// is not marked.
     #[tokio::test]
@@ -523,7 +523,7 @@ mod tests {
         sqlx::query_as("SELECT id, rework_of, reworked FROM routing_decisions ORDER BY rowid").fetch_all(db).await.unwrap()
     }
 
-    /// QO-AC93: a rework send opens the round's own row, linked to the row it
+    /// A rework send opens the round's own row, linked to the row it
     /// redoes; a repeat send while that round is open adds none; the round's
     /// turn and finish land on it, and the next rework links to it.
     #[tokio::test]
@@ -597,7 +597,7 @@ mod tests {
         assert!(start < record);
     }
 
-    /// QO-AC79: `session_send` marks the rework from its own arguments, and
+    /// `session_send` marks the rework from its own arguments, and
     /// only once the conductor's ownership of the worker is checked.
     #[test]
     fn session_send_marks_a_rework() {

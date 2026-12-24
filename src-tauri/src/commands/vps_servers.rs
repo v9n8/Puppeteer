@@ -46,7 +46,7 @@ pub struct VpsServer {
 }
 
 // No `Debug` derive: this payload holds a secret (`passphrase`), so we never
-// want it accidentally rendered via `{:?}` in a log/error (SEC-001).
+// want it accidentally rendered via `{:?}` in a log/error.
 #[derive(Deserialize)]
 pub struct CreateServerPayload {
     pub label: String,
@@ -65,7 +65,7 @@ pub struct CreateServerPayload {
     pub passphrase: Option<String>, // Some(v) → store in Keychain; None → skip
 }
 
-// No `Debug` derive: holds a secret (`passphrase`) — see CreateServerPayload (SEC-001).
+// No `Debug` derive: holds a secret (`passphrase`) — see CreateServerPayload.
 #[derive(Deserialize)]
 pub struct UpdateServerPayload {
     pub id: String,
@@ -113,7 +113,7 @@ fn trimmed_optional(value: &Option<String>) -> Option<String> {
         .filter(|p| !p.is_empty())
 }
 
-/// Validate BR-001..003 BEFORE any DB write. Returns cleaned fields on success,
+/// Validate the fields BEFORE any DB write. Returns cleaned fields on success,
 /// `Err(String)` otherwise (never writes the DB when it fails).
 pub(crate) fn validate_payload(
     label: &str,
@@ -124,7 +124,7 @@ pub(crate) fn validate_payload(
     private_key_path: &Option<String>,
     private_key_source_path: &Option<String>,
 ) -> Result<ValidatedFields, String> {
-    // BR-003: label/host/username non-empty after trim.
+    // label/host/username non-empty after trim.
     if label.trim().is_empty() {
         return Err("label cannot be empty".to_string());
     }
@@ -144,13 +144,13 @@ pub(crate) fn validate_payload(
         return Err("username must not start with '-' or contain spaces, control characters or '@'".to_string());
     }
 
-    // BR-003: port defaults to 22, must be 1..=65535.
+    // Port defaults to 22, must be 1..=65535.
     let port = port.unwrap_or(22);
     if !(1..=65535).contains(&port) {
         return Err(format!("port must be between 1 and 65535 (got {})", port));
     }
 
-    // BR-001: auth_method ∈ {agent, key}.
+    // auth_method ∈ {agent, key}.
     match auth_method {
         "agent" => Ok(ValidatedFields {
             port,
@@ -158,7 +158,7 @@ pub(crate) fn validate_payload(
             private_key_path: None, // 'agent' ignores the key path → NULL
         }),
         "key" => {
-            // BR-002: 'key' requires either an already-stored key path or a
+            // 'key' requires either an already-stored key path or a
             // newly selected source key file to import.
             let path = trimmed_optional(private_key_path);
             match path {
@@ -373,9 +373,9 @@ async fn fetch_server(db: &Db, id: &str) -> Result<VpsServer, String> {
 }
 
 /// Public accessor for other command modules. Returns the server summary —
-/// public metadata only, never the passphrase VALUE (SEC-101/SEC-201).
+/// public metadata only, never the passphrase VALUE.
 ///
-/// Kept as a foundation accessor after the GĐ3 deploy module (its sole caller)
+/// Kept as a foundation accessor after the deploy module (its sole caller)
 /// was removed in the ssh-transparent-connect pivot.
 #[allow(dead_code)]
 pub(crate) async fn fetch_server_public(db: &Db, id: &str) -> Result<VpsServer, String> {
@@ -402,7 +402,7 @@ pub async fn create_vps_server(
     payload: CreateServerPayload,
 ) -> Result<VpsServer, String> {
     crate::features::require(db.inner(), FEATURE).await?;
-    // Validate BEFORE any DB write (BR-001..003).
+    // Validate BEFORE any DB write.
     let fields = validate_payload(
         &payload.label,
         &payload.host,
@@ -478,7 +478,7 @@ pub async fn update_vps_server(
     let effective_private_key_path = trimmed_optional(&payload.private_key_path)
         .or_else(|| trimmed_optional(&existing_private_key_path));
 
-    // Validate BEFORE any DB write (BR-001..003).
+    // Validate BEFORE any DB write.
     let fields = validate_payload(
         &payload.label,
         &payload.host,
@@ -522,7 +522,7 @@ pub async fn update_vps_server(
         remove_imported_private_keys(&payload.id);
     }
 
-    // BR-005 / AC-008: a new non-empty passphrase overwrites; None/"" keeps the
+    // A new non-empty passphrase overwrites; None/"" keeps the
     // stored value untouched.
     if let Some(pass) = payload.passphrase.as_ref().filter(|p| !p.is_empty()) {
         secrets::set_server_secret(&payload.id, pass)
@@ -537,7 +537,7 @@ pub async fn delete_vps_server(
     db: State<'_, Db>,
     id: String,
 ) -> Result<(), String> {
-    // BR-004: remove the Keychain secret alongside the row.
+    // Remove the Keychain secret alongside the row.
     let _ = secrets::delete_server_secret(&id);
     remove_imported_private_keys(&id);
     sqlx::query("DELETE FROM servers WHERE id = ?")
@@ -554,7 +554,7 @@ pub async fn delete_vps_server(
 /// extra headroom covers process spawn + auth so a dead host never hangs the UI.
 const SSH_TIMEOUT: Duration = Duration::from_secs(12);
 
-/// SEC-002 / BR-006: run SSH non-interactively and report reachability.
+/// Run SSH non-interactively and report reachability.
 ///
 /// Command: `ssh -o BatchMode=yes -o ConnectTimeout=10 -o
 /// StrictHostKeyChecking=accept-new -p <port> [-i <key>] -- <user>@<host> echo
@@ -644,14 +644,14 @@ async fn run_ssh_probe(server: &VpsServer) -> TestConnectionResult {
     }
 }
 
-// ---- Per-project assignment (GĐ2) ------------------------------------------
+// ---- Per-project assignment ------------------------------------------------
 //
 // Maps a managed server to a project under a deployment role. Mirrors the
-// `project_mcp_servers` precedent. SEC-101: never carries the passphrase VALUE —
+// `project_mcp_servers` precedent. It never carries the passphrase VALUE —
 // only the derived `has_passphrase` flag, exactly like `VpsServer`.
 
 /// A server mapped to a project, carrying the full server summary plus the
-/// deployment `role`. Never includes the passphrase (SEC-101) — only
+/// deployment `role`. Never includes the passphrase — only
 /// `has_passphrase`.
 #[derive(Debug, Serialize, Clone)]
 pub struct ProjectServer {
@@ -690,7 +690,7 @@ fn row_to_project_server(row: &sqlx::sqlite::SqliteRow) -> ProjectServer {
     }
 }
 
-/// FR-101 / AC-101,102: list every server mapped to `project_id`. JOIN
+/// List every server mapped to `project_id`. JOIN
 /// `project_servers` × `servers`, ordered by role then label. A server mapped
 /// under two roles yields two rows. Empty project → `[]` (no error).
 #[tauri::command]
@@ -762,9 +762,9 @@ pub async fn list_server_projects(
     server_projects(db.inner(), &server_id).await
 }
 
-/// FR-102 / AC-103,104,105: map a server to a project under a role.
-/// BR-101: role is trimmed; empty → `'production'`. BR-102: idempotent via
-/// `INSERT OR IGNORE` on the (project, server, role) PK. BR-103: FK guarantees
+/// Map a server to a project under a role.
+/// Role is trimmed; empty → `'production'`. Idempotent via
+/// `INSERT OR IGNORE` on the (project, server, role) PK. The FK guarantees
 /// both ids exist — a violation returns `Err`, never panics.
 #[tauri::command]
 pub async fn map_server_to_project(
@@ -822,7 +822,7 @@ pub async fn set_project_server_enabled(
     Ok(())
 }
 
-/// FR-103 / AC-106 / BR-104: remove exactly the (project, server, role) triple.
+/// Remove exactly the (project, server, role) triple.
 /// Other mappings of the same server/project are untouched.
 #[tauri::command]
 pub async fn unmap_server(

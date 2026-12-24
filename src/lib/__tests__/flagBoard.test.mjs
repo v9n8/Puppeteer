@@ -187,7 +187,7 @@ test('listSpan: a box wholly above or below the list covers none of it', () => {
   assert.equal(listSpan(600, 700, band, 30, 30), null)
 })
 
-// CR R-4: an open board drops a card archived elsewhere (the auto-archive, an agent's
+// An open board drops a card archived elsewhere (the auto-archive, an agent's
 // session_archive) and brings back one a message unarchived, without a manual reload.
 // A session restored from (or moved to) the Trash follows too, and so do runs the
 // PR Inbox auto-set Done (TU-12).

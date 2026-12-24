@@ -11,24 +11,24 @@ const command = (extra = {}) => ({ kind: 'command', name: '', ...extra })
 const log = (text, level = 'warn') => ({ kind: 'log', level, text })
 const HOOKS_OFF = 'Your Claude Code hooks are off in this Puppeteer session. Your own hooks stay off here.'
 
-test('AC-001: a repeated init banner is not copied; the first one is', () => {
+test('a repeated init banner is not copied; the first one is', () => {
   const out = entriesToPlainText([system(), system({ repeat: true })])
   assert.equal(out, '▸ session started (claude-opus-5-5)')
 })
 
-test('AC-002: nameless command output has no ⌘ line and keeps relative columns', () => {
+test('nameless command output has no ⌘ line and keeps relative columns', () => {
   const out = entriesToPlainText([command({ stdout: 'a\n  b\n\n  c' })])
   assert.equal(out, '  → a\n      b\n\n      c')
 })
 
-test('AC-003: /compact keeps its head and first stdout line, never stdoutMore', () => {
+test('/compact keeps its head and first stdout line, never stdoutMore', () => {
   const out = entriesToPlainText([
     command({ name: '/compact', stdout: 'Compacted', stdoutMore: 'hidden detail' }),
   ])
   assert.equal(out, '⌘ /compact\n  → Compacted')
 })
 
-test('AC-004: a bang command keeps its head, with or without one line of stdout', () => {
+test('a bang command keeps its head, with or without one line of stdout', () => {
   assert.equal(entriesToPlainText([command({ name: '!', args: 'ls' })]), '⌘ ! ls')
   assert.equal(entriesToPlainText([command({ name: '!', args: 'ls', stdout: 'x' })]), '⌘ ! ls\n  → x')
 })

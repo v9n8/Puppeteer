@@ -1,4 +1,4 @@
-//! The Codex part of a recompute (QO-FR08-09). A kind's Codex tier only goes
+//! The Codex part of a recompute. A kind's Codex tier only goes
 //! up: it is seeded at the Codex floor (the head of the live list at
 //! `medium`, [`crate::runs::routing::app_version`]), so a step down would go
 //! below it. Up uses the same thresholds as Claude, one step on the live list
@@ -80,7 +80,7 @@ mod tests {
         stats(&(0..n).map(|_| DecisionRow { reworked: 1, ..codex_row("implement", model, effort) }).collect::<Vec<_>>())
     }
 
-    /// QO-AC83 in the recompute: five failures on the head at `medium` step
+    /// In the recompute, five failures on the head at `medium` step
     /// the kind's Codex tier up to `high`; the Claude tier stays.
     #[test]
     fn five_failures_on_the_codex_tier_step_it_up() {
@@ -117,7 +117,7 @@ mod tests {
         assert!(recompute(&table(tier("head", "medium")), &Stats::default(), &[rung("head")]).is_empty(), "at the floor");
     }
 
-    /// QO-FR08-09: the list's head changed since the section was seeded, so
+    /// The list's head changed since the section was seeded, so
     /// the tier is below the floor. It is raised to the new head, with or
     /// without counts, and keeps a higher effort.
     #[test]

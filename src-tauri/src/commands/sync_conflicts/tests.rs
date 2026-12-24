@@ -115,8 +115,8 @@ fn materialized_paths_map_to_items() {
 }
 
 #[tokio::test]
-async fn ac1_ac5_edited_copy_conflicts_once_and_closes_when_fixed() {
-    if !symlinks_or_skip("ac1_ac5_edited_copy_conflicts_once_and_closes_when_fixed") { return; }
+async fn edited_copy_conflicts_once_and_closes_when_fixed() {
+    if !symlinks_or_skip("edited_copy_conflicts_once_and_closes_when_fixed") { return; }
     let fx = Fx::new("ac1").await;
     fx.skill_copy(CLAUDE, ".claude/skills", "mine\n").await;
 
@@ -128,7 +128,7 @@ async fn ac1_ac5_edited_copy_conflicts_once_and_closes_when_fixed() {
     assert_eq!((again.open.len(), again.opened), (1, 0));
     assert_eq!(again.open[0].conflict_id, r.open[0].conflict_id);
 
-    // AC-5: the user makes it match the central copy by hand.
+    // The user makes it match the central copy by hand.
     fs::copy(fx.dir.join("lib/skills/ui-review/SKILL.md"), fx.p(".claude/skills/ui-review/SKILL.md")).unwrap();
     let fixed = fx.scan().await;
     assert!(fixed.open.is_empty());
@@ -138,8 +138,8 @@ async fn ac1_ac5_edited_copy_conflicts_once_and_closes_when_fixed() {
 }
 
 #[tokio::test]
-async fn ac2_own_link_tracked_empty_and_symlinked_parent_are_not_copies() {
-    if !symlinks_or_skip("ac2_own_link_tracked_empty_and_symlinked_parent_are_not_copies") { return; }
+async fn own_link_tracked_empty_and_symlinked_parent_are_not_copies() {
+    if !symlinks_or_skip("own_link_tracked_empty_and_symlinked_parent_are_not_copies") { return; }
     let fx = Fx::new("ac2").await;
     apply_skill_with_engines(&fx.db, "p1", "s1", true, Some(SkillEngines { claude: true, codex: true })).await.unwrap();
     assert!(fx.scan().await.open.is_empty(), "own links");
@@ -165,8 +165,8 @@ async fn ac2_own_link_tracked_empty_and_symlinked_parent_are_not_copies() {
 }
 
 #[tokio::test]
-async fn ac3_matching_or_unedited_copy_is_not_a_conflict() {
-    if !symlinks_or_skip("ac3_matching_or_unedited_copy_is_not_a_conflict") { return; }
+async fn matching_or_unedited_copy_is_not_a_conflict() {
+    if !symlinks_or_skip("matching_or_unedited_copy_is_not_a_conflict") { return; }
     let fx = Fx::new("ac3").await;
     let central = fs::read_to_string(fx.dir.join("lib/skills/ui-review/SKILL.md")).unwrap();
     fx.skill_copy(CLAUDE, ".claude/skills", &central).await;
@@ -178,8 +178,8 @@ async fn ac3_matching_or_unedited_copy_is_not_a_conflict() {
 }
 
 #[tokio::test]
-async fn ac4_edited_agents_md_block_is_a_codex_rule_conflict() {
-    if !symlinks_or_skip("ac4_edited_agents_md_block_is_a_codex_rule_conflict") { return; }
+async fn edited_agents_md_block_is_a_codex_rule_conflict() {
+    if !symlinks_or_skip("edited_agents_md_block_is_a_codex_rule_conflict") { return; }
     let fx = Fx::new("ac4").await;
     apply_rule_to_project(&fx.db, "p1", "r1", true).await.unwrap();
     assert!(fx.scan().await.open.is_empty());
@@ -191,7 +191,7 @@ async fn ac4_edited_agents_md_block_is_a_codex_rule_conflict() {
     assert_eq!((r.open[0].kind, r.open[0].engine.as_str()), (ItemKind::Rule, "codex"));
     assert_eq!(fx.open_rows("rule_sync_conflicts").await, vec![key("r1", "codex")]);
 
-    // AC-8 for a block, AC-9 both bodies.
+    // A block is listed, and both of its bodies read.
     let list = list_for_project(&fx.db, "p1").await.unwrap();
     assert_eq!(Path::new(&list[0].project_path), fx.p("AGENTS.md"));
     assert_eq!(list[0].block.as_deref(), Some("commit-rules"));
@@ -203,8 +203,8 @@ async fn ac4_edited_agents_md_block_is_a_codex_rule_conflict() {
 }
 
 #[tokio::test]
-async fn ac6_kept_local_stays_closed_until_a_side_changes() {
-    if !symlinks_or_skip("ac6_kept_local_stays_closed_until_a_side_changes") { return; }
+async fn kept_local_stays_closed_until_a_side_changes() {
+    if !symlinks_or_skip("kept_local_stays_closed_until_a_side_changes") { return; }
     let fx = Fx::new("ac6").await;
     fx.skill_copy(CLAUDE, ".claude/skills", "mine\n").await;
     let id = fx.scan().await.open[0].conflict_id.clone().unwrap();
@@ -221,8 +221,8 @@ async fn ac6_kept_local_stays_closed_until_a_side_changes() {
 }
 
 #[tokio::test]
-async fn ac7_duplicates_fold_and_orphans_close() {
-    if !symlinks_or_skip("ac7_duplicates_fold_and_orphans_close") { return; }
+async fn duplicates_fold_and_orphans_close() {
+    if !symlinks_or_skip("duplicates_fold_and_orphans_close") { return; }
     let fx = Fx::new("ac7").await;
     fx.skill_copy(CLAUDE, ".claude/skills", "mine\n").await;
     for (id, at, engine) in [("d1", "2026-01-01", "claude"), ("d2", "2026-01-03", "claude"), ("d3", "2026-01-02", "claude"), ("o1", "2026-01-01", "codex")] {
@@ -244,8 +244,8 @@ async fn ac7_duplicates_fold_and_orphans_close() {
 }
 
 #[tokio::test]
-async fn ac7_real_duplicate_pair_stays_open_over_two_scans() {
-    if !symlinks_or_skip("ac7_real_duplicate_pair_stays_open_over_two_scans") { return; }
+async fn real_duplicate_pair_stays_open_over_two_scans() {
+    if !symlinks_or_skip("real_duplicate_pair_stays_open_over_two_scans") { return; }
     let fx = Fx::new("ac7-real").await;
     apply_rule_to_project(&fx.db, "p1", "r1", true).await.unwrap();
     let agents = fs::read_to_string(fx.p("AGENTS.md")).unwrap();
@@ -271,8 +271,8 @@ async fn ac7_real_duplicate_pair_stays_open_over_two_scans() {
 }
 
 #[tokio::test]
-async fn ac6_fixed_by_hand_then_edited_back_conflicts_again() {
-    if !symlinks_or_skip("ac6_fixed_by_hand_then_edited_back_conflicts_again") { return; }
+async fn fixed_by_hand_then_edited_back_conflicts_again() {
+    if !symlinks_or_skip("fixed_by_hand_then_edited_back_conflicts_again") { return; }
     let fx = Fx::new("ac6-back").await;
     fx.skill_copy(CLAUDE, ".claude/skills", "mine\n").await;
     assert_eq!(fx.scan().await.open.len(), 1);
@@ -285,8 +285,8 @@ async fn ac6_fixed_by_hand_then_edited_back_conflicts_again() {
 }
 
 #[tokio::test]
-async fn ac6_overwritten_then_edited_back_conflicts_again() {
-    if !symlinks_or_skip("ac6_overwritten_then_edited_back_conflicts_again") { return; }
+async fn overwritten_then_edited_back_conflicts_again() {
+    if !symlinks_or_skip("overwritten_then_edited_back_conflicts_again") { return; }
     let fx = Fx::new("ac6-over").await;
     fx.skill_copy(CLAUDE, ".claude/skills", "mine\n").await;
     let id = fx.scan().await.open[0].conflict_id.clone().unwrap();
@@ -300,8 +300,8 @@ async fn ac6_overwritten_then_edited_back_conflicts_again() {
 }
 
 #[tokio::test]
-async fn ac8_ac9_list_and_read_both_sides() {
-    if !symlinks_or_skip("ac8_ac9_list_and_read_both_sides") { return; }
+async fn list_and_read_both_sides() {
+    if !symlinks_or_skip("list_and_read_both_sides") { return; }
     let fx = Fx::new("ac8").await;
     fx.skill_copy(CODEX, ".agents/skills", "mine\n").await;
     fx.scan().await;
@@ -345,8 +345,8 @@ fn snapshot(dir: &Path) -> BTreeMap<PathBuf, (Option<std::time::SystemTime>, Vec
 }
 
 #[tokio::test]
-async fn ac10_a_scan_changes_no_file() {
-    if !symlinks_or_skip("ac10_a_scan_changes_no_file") { return; }
+async fn a_scan_changes_no_file() {
+    if !symlinks_or_skip("a_scan_changes_no_file") { return; }
     let fx = Fx::new("ac10").await;
     fx.skill_copy(CLAUDE, ".claude/skills", "mine\n").await;
     apply_rule_to_project(&fx.db, "p1", "r1", true).await.unwrap();
@@ -359,8 +359,8 @@ async fn ac10_a_scan_changes_no_file() {
 }
 
 #[tokio::test]
-async fn ac11_trashed_project_is_skipped() {
-    if !symlinks_or_skip("ac11_trashed_project_is_skipped") { return; }
+async fn trashed_project_is_skipped() {
+    if !symlinks_or_skip("trashed_project_is_skipped") { return; }
     let fx = Fx::new("ac11").await;
     fx.skill_copy(CLAUDE, ".claude/skills", "mine\n").await;
     fx.scan().await;
@@ -376,8 +376,8 @@ fn backups(fx: &Fx, rel: &str) -> Vec<PathBuf> {
 }
 
 #[tokio::test]
-async fn ac12_overwrite_relinks_and_backs_up_skills_for_both_engines() {
-    if !symlinks_or_skip("ac12_overwrite_relinks_and_backs_up_skills_for_both_engines") { return; }
+async fn overwrite_relinks_and_backs_up_skills_for_both_engines() {
+    if !symlinks_or_skip("overwrite_relinks_and_backs_up_skills_for_both_engines") { return; }
     for (engines, dir, label) in [(CLAUDE, ".claude/skills", "ac12-claude"), (CODEX, ".agents/skills", "ac12-codex")] {
         let fx = Fx::new(label).await;
         fx.skill_copy(engines, dir, "mine\n").await;
@@ -393,8 +393,8 @@ async fn ac12_overwrite_relinks_and_backs_up_skills_for_both_engines() {
 }
 
 #[tokio::test]
-async fn ac12_overwrite_backs_up_rule_copies_and_agents_md() {
-    if !symlinks_or_skip("ac12_overwrite_backs_up_rule_copies_and_agents_md") { return; }
+async fn overwrite_backs_up_rule_copies_and_agents_md() {
+    if !symlinks_or_skip("overwrite_backs_up_rule_copies_and_agents_md") { return; }
     let fx = Fx::new("ac12-rule").await;
     sqlx::query("UPDATE rules SET target = 'both' WHERE id = 'r1'").execute(&fx.db).await.unwrap();
     apply_rule_to_project(&fx.db, "p1", "r1", true).await.unwrap();
@@ -417,8 +417,8 @@ async fn ac12_overwrite_backs_up_rule_copies_and_agents_md() {
 }
 
 #[tokio::test]
-async fn ac13_unreadable_items_are_reported_and_their_rows_kept() {
-    if !symlinks_or_skip("ac13_unreadable_items_are_reported_and_their_rows_kept") { return; }
+async fn unreadable_items_are_reported_and_their_rows_kept() {
+    if !symlinks_or_skip("unreadable_items_are_reported_and_their_rows_kept") { return; }
     let fx = Fx::new("ac13").await;
     fx.skill_copy(CLAUDE, ".claude/skills", "mine\n").await;
     fx.scan().await;
@@ -432,8 +432,8 @@ async fn ac13_unreadable_items_are_reported_and_their_rows_kept() {
 }
 
 #[tokio::test]
-async fn ac14_materialized_items_are_unlinked_and_their_conflicts_closed() {
-    if !symlinks_or_skip("ac14_materialized_items_are_unlinked_and_their_conflicts_closed") { return; }
+async fn materialized_items_are_unlinked_and_their_conflicts_closed() {
+    if !symlinks_or_skip("materialized_items_are_unlinked_and_their_conflicts_closed") { return; }
     let fx = Fx::new("ac14").await;
     fx.skill_copy(CLAUDE, ".claude/skills", "mine\n").await;
     apply_rule_to_project(&fx.db, "p1", "r1", true).await.unwrap();
@@ -459,8 +459,8 @@ async fn ac14_materialized_items_are_unlinked_and_their_conflicts_closed() {
 }
 
 #[tokio::test]
-async fn ac14_one_engine_of_two_keeps_the_other() {
-    if !symlinks_or_skip("ac14_one_engine_of_two_keeps_the_other") { return; }
+async fn one_engine_of_two_keeps_the_other() {
+    if !symlinks_or_skip("one_engine_of_two_keeps_the_other") { return; }
     let fx = Fx::new("ac14-both").await;
     apply_skill_with_engines(&fx.db, "p1", "s1", true, Some(SkillEngines { claude: true, codex: true })).await.unwrap();
     detach_paths(&fx.db, &[fx.p(".agents/skills/ui-review").display().to_string()]).await.unwrap();

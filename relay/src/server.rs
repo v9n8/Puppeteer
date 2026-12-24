@@ -1,6 +1,6 @@
 //! WebSocket relay server (SRS §2.1, Topology B).
 //!
-//! Binds `127.0.0.1:<port>` (TLS is terminated by the reverse proxy, CON-01).
+//! Binds `127.0.0.1:<port>` (TLS is terminated by the reverse proxy).
 //! Each connection gets a read task (this module) and a write task fed by an
 //! mpsc channel. Shared room state lives behind a single async `Mutex`.
 //!
@@ -10,7 +10,7 @@
 //! that tears down its listen/room, so a dead peer is always cleaned up.
 //!
 //! The relay reads only `t` and `room_id`; `cipher` is forwarded opaque and is
-//! never logged (SEC-006 / NFR-005).
+//! never logged.
 
 use std::hash::{Hash, Hasher};
 use std::net::SocketAddr;
@@ -288,7 +288,7 @@ async fn handle_connection(
             continue;
         }
 
-        // Rate-limit control frames to blunt join/register flooding (SEC-007).
+        // Rate-limit control frames to blunt join/register flooding.
         // Data and keepalives are exempt: a streaming Host legitimately sends
         // far more than any control budget, and dropping its frames would
         // corrupt the session.
@@ -335,7 +335,7 @@ fn is_rate_limited(t: FrameType) -> bool {
 }
 
 /// Handle one decoded envelope. Returns `true` if the connection should close
-/// (e.g. auth failure per AC-02).
+/// (e.g. auth failure).
 async fn dispatch(
     shared: &Arc<Shared>,
     conn_id: ConnId,
@@ -346,7 +346,7 @@ async fn dispatch(
 ) -> bool {
     match env.t {
         FrameType::RegisterHost => {
-            // AC-01 / AC-02: authenticate the Host.
+            // Authenticate the Host.
             let token_ok = env
                 .auth_token
                 .as_deref()
@@ -558,7 +558,7 @@ fn hash_code(code: &str) -> u64 {
 }
 
 /// Length-then-content comparison that avoids early-exit on the first differing
-/// byte, reducing timing signal on the shared host token (SEC-001).
+/// byte, reducing timing signal on the shared host token.
 fn constant_time_eq(a: &str, b: &str) -> bool {
     let (a, b) = (a.as_bytes(), b.as_bytes());
     if a.len() != b.len() {

@@ -2,7 +2,7 @@
 //!
 //! Every turn currently spawns a fresh sidecar (Node, the CLI or
 //! `codex app-server`, every MCP server) and reloads the transcript. Before
-//! deciding whether to keep a process per session instead (AC-20), each turn
+//! deciding whether to keep a process per session instead, each turn
 //! records where its time went: one `turn_timing` record, written by the drain
 //! to the run's log and to tracing (`puppeteer::turn_timing`). Measuring only:
 //! nothing reads these records back.

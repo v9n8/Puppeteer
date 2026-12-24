@@ -284,7 +284,7 @@ mod tests {
         (db, cst)
     }
 
-    /// QO-AC72: a resume (an escalation's retry, a `session_send`) keeps the
+    /// A resume (an escalation's retry, a `session_send`) keeps the
     /// mode the worker ran with, never looser than the conductor now allows.
     #[tokio::test]
     async fn a_resumed_worker_keeps_the_mode_it_ran_with() {
@@ -309,7 +309,7 @@ mod tests {
         assert!(include_str!("../runs/routing/escalate.rs").contains("crate::conductor::defaults::worker_resume_mode(&db, &cst, &conductor_run_id, run_id, &engine)"));
     }
 
-    /// QO-AC51: between a failed worker's drain and the retry decision, the
+    /// Between a failed worker's drain and the retry decision, the
     /// conductor's tools see it running and `session_send` refuses it.
     #[tokio::test]
     async fn a_worker_held_for_a_retry_reads_running() {
@@ -346,7 +346,7 @@ mod tests {
         assert!(checks.len() == 2 && checks[0] < lock && lock < checks[1]);
     }
 
-    /// QO-AC73: both descriptions say what an omitted mode means.
+    /// Both descriptions say what an omitted mode means.
     #[test]
     fn the_spawn_tool_says_an_omitted_mode_is_the_sessions_own() {
         assert!(super::super::guide::CONDUCTOR_GUIDE.contains("Omit `permission_mode` to give the worker your own mode."));

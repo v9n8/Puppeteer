@@ -479,7 +479,7 @@ mod tests {
         assert_eq!(got[0].finished_at, "2026-01-02T12:00:00Z");
     }
 
-    /// QO-AC52 (BE): a worker the app retried carries the two tiers.
+    /// A worker the app retried carries the two tiers.
     #[tokio::test]
     async fn a_retried_worker_says_on_which_tier() {
         let db = db().await;

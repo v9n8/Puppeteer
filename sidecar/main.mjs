@@ -658,7 +658,7 @@ function startQuery(firstText, opts = {}, firstImages) {
   // Pin to a specific claude binary when the broker provides one; otherwise the
   // SDK uses its bundled CLI (both read the same macOS Keychain login).
   if (process.env.PUPPETEER_CLAUDE_PATH) options.pathToClaudeCodeExecutable = process.env.PUPPETEER_CLAUDE_PATH
-  // GĐ6 (AC1): per-project git account context. Keep the default Claude Code
+  // Per-project git account context. Keep the default Claude Code
   // preset system prompt and APPEND our context (a plain string would replace
   // the whole prompt and lose tool guidance).
   // Resume fallback: a resumed first prompt carries no options, so the broker

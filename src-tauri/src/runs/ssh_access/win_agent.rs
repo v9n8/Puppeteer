@@ -19,7 +19,7 @@
 //! Decisions live in `agent_core` / `agent_leases` (pure, tested on every OS);
 //! this file only runs processes and touches files. It compiles everywhere and
 //! is called only on Windows. No passphrase or key body is ever logged: the
-//! passphrase is set on the `ssh-add` child's env only (SEC-301).
+//! passphrase is set on the `ssh-add` child's env only.
 
 use super::agent_core::{self, Availability, AgentPlan};
 use super::agent_leases::{Joined, Leases};
@@ -41,7 +41,7 @@ static LEASES: LazyLock<Mutex<Leases>> = LazyLock::new(|| Mutex::new(Leases::def
 static AGENT_OP: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static NEXT_LEASE: AtomicU64 = AtomicU64::new(1);
 
-/// Per-run record of the identities the run holds (FR-7).
+/// Per-run record of the identities the run holds.
 pub(crate) const RECORD_FILE: &str = "agent-identities";
 /// Identities a startup sweep could not remove (agent not answering then).
 pub(crate) const PENDING_FILE: &str = "ssh-agent-pending";
@@ -78,7 +78,7 @@ fn classify(out: std::io::Result<std::process::Output>) -> Availability {
     }
 }
 
-/// Whether the user's agent answers, and what it holds (FR-1).
+/// Whether the user's agent answers, and what it holds.
 pub(crate) async fn probe() -> Availability {
     let mut cmd = tokio::process::Command::from(ssh_add());
     cmd.arg("-L");
@@ -185,7 +185,7 @@ fn key_blob(path: &str) -> Option<String> {
     public.lines().find_map(agent_core::blob_of_line)
 }
 
-/// `ssh-add <key>` with the passphrase on this child's env only (SEC-301).
+/// `ssh-add <key>` with the passphrase on this child's env only.
 async fn add_one(key_path: &str, askpass: &Path, passphrase: &str) -> bool {
     let mut cmd = tokio::process::Command::from(ssh_add());
     cmd.arg(key_path)
@@ -209,11 +209,11 @@ fn restrict(path: &Path) {
 pub(crate) struct WinPrepared {
     pub config_path: PathBuf,
     pub lease: u64,
-    /// Run-log line when passphrase keys could not be loaded (FR-5).
+    /// Run-log line when passphrase keys could not be loaded.
     pub notice: Option<String>,
 }
 
-/// The Windows body of `prepare_ssh_access` (FR-1…FR-5, FR-9). `dir` exists
+/// The Windows body of `prepare_ssh_access`. `dir` exists
 /// already. No `AppHandle`: askpass, the managed-key test and the passphrase
 /// lookup are passed in, so the runner harness drives this same code.
 pub(super) async fn prepare_run(
@@ -280,7 +280,7 @@ pub(super) async fn prepare_run(
                 continue; // another run put it there and still holds it
             }
             if listing.contains(b) {
-                continue; // loaded by the user: not ours, never removed (D6)
+                continue; // loaded by the user: not ours, never removed
             }
             if append_blobs(&record, std::slice::from_ref(b)).is_err() {
                 eprintln!("puppeteer: could not record an ssh identity; key not loaded");
@@ -334,7 +334,7 @@ fn remove_pending(dir: &Path, listing: &mut Vec<String>) {
 }
 
 /// Replace the pending file with `left` (none: remove it). Written beside it and
-/// renamed over it (R2-1), so a failed write leaves the old blobs for the next try.
+/// renamed over it, so a failed write leaves the old blobs for the next try.
 fn rewrite_pending(file: &Path, left: &[String]) -> std::io::Result<()> {
     if left.is_empty() {
         return std::fs::remove_file(file);
@@ -351,7 +351,7 @@ fn rewrite_pending(file: &Path, left: &[String]) -> std::io::Result<()> {
 /// Run end (guard drop): release `lease` on a thread of its own, as `ssh-add`
 /// must not block the caller (it may be an async worker). The run dir is first
 /// renamed, right here, out of `ssh-runs/<run_id>`: a resume of the same run
-/// re-creates that path at once, and the late thread must not delete it (D-1).
+/// re-creates that path at once, and the late thread must not delete it.
 /// The record moves with it, so the startup sweep still finds it.
 pub(crate) fn release(lease: u64, dir: PathBuf) -> Option<std::thread::JoinHandle<()>> {
     let retired = retired_dir(&dir, lease);
@@ -386,7 +386,7 @@ fn release_now(lease: u64, dir: &Path) {
     }
 }
 
-/// App start, before leftover run dirs are deleted (FR-7): remove from the
+/// App start, before leftover run dirs are deleted: remove from the
 /// agent the identities their records name. When the agent does not answer,
 /// they are kept in `<data root>/ssh-agent-pending` for the next prepare.
 pub(crate) fn sweep_records(ssh_runs: &Path, data_root: &Path) {

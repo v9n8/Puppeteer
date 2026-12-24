@@ -2,25 +2,25 @@
 //!
 //! These functions hold ZERO I/O so they are directly unit-testable and cover
 //! the security-critical AC:
-//! - AC-12 (FR-009): allow-list — only listed actions accepted; others rejected.
-//! - AC-17 (BR-016/SEC-011 v1.2): a remote `respond_permission` must name its
+//! - allow-list — only listed actions accepted; others rejected.
+//! - explicit scope: a remote `respond_permission` must name its
 //!   scope explicitly: `allow_once`/`deny_once`, or `allow_always`/`deny_always`
 //!   (the desktop's per-project "remember" path). Anything else is rejected.
 //! - A remote `start_run` / `set_run_meta` may set any permission mode the
 //!   desktop can, except `bypassPermissions` / `dontAsk`
 //!   ([`crate::remote::permission_ceiling`]).
-//! - AC-10 (BR-009): idempotency — a `request_id` is answered at most once.
-//! - AC-18 (BR-017): rate-limit 30 commands/minute per Controller.
+//! - idempotency — a `request_id` is answered at most once.
+//! - rate-limit 30 commands/minute per Controller.
 
 use std::collections::{HashSet, VecDeque};
 use std::time::{Duration, Instant};
 
-/// CMD_RATE_LIMIT — max commands a Controller may send per minute (BR-017).
+/// CMD_RATE_LIMIT — max commands a Controller may send per minute.
 pub const CMD_RATE_LIMIT: u32 = 30;
 /// The rate-limit window.
 pub const CMD_RATE_WINDOW: Duration = Duration::from_secs(60);
 
-/// The actions a Controller is allowed to invoke (FR-009). `list_runs` is a
+/// The actions a Controller is allowed to invoke. `list_runs` is a
 /// read-only browse of run metadata (added for full desktop parity — the trust
 /// boundary is device approval, not per-run share).
 pub const ALLOW_LIST: [&str; 30] = [
@@ -108,13 +108,13 @@ pub fn push_action_permitted(action: &str, push_enabled: bool) -> bool {
     push_enabled || !is_push_action(action)
 }
 
-/// Whether `action` is in the frozen allow-list (AC-12).
+/// Whether `action` is in the frozen allow-list.
 pub fn is_allowed_action(action: &str) -> bool {
     ALLOW_LIST.contains(&action)
 }
 
 /// Actions that only READ Host state — they cannot start, stop, answer or
-/// reconfigure anything, so they are not what BR-017 exists to cap.
+/// reconfigure anything, so they are not what the per-minute command cap exists to limit.
 ///
 /// Browsing costs the Controller several of these per screen (open a run: list
 /// + history + meta + usage + files). Charging them to the 30/min command
@@ -158,7 +158,7 @@ pub const READ_RATE_LIMIT: u32 = 120;
 /// The two per-Controller budgets, picked by action class.
 ///
 /// Keeping them separate means a burst of browsing can never starve the budget
-/// that actually guards run execution (BR-017/AC-18).
+/// that actually guards run execution.
 pub struct CommandRateLimiter {
     mutating: RateLimiter,
     read_only: RateLimiter,
@@ -183,14 +183,12 @@ impl CommandRateLimiter {
 }
 
 /// Map a remote permission decision string onto the internal
-/// `respond_permission` decision (`allow`/`deny`) plus its `remember` flag
-/// (BR-016/SEC-011).
+/// `respond_permission` decision (`allow`/`deny`) plus its `remember` flag.
 ///
 /// A Controller must be explicit about scope: `allow_once`/`deny_once` answer
 /// this request only; `allow_always`/`deny_always` take the same "remember"
 /// path as the desktop's Always buttons (standing per-project choice + the
-/// engine's session cache). Plain `allow`/`deny` and anything else are refused
-/// (AC-17).
+/// engine's session cache). Plain `allow`/`deny` and anything else are refused.
 pub fn map_remote_decision(decision: &str) -> Result<(&'static str, bool), RejectReason> {
     match decision {
         "allow_once" => Ok(("allow", false)),
@@ -204,13 +202,13 @@ pub fn map_remote_decision(decision: &str) -> Result<(&'static str, bool), Rejec
 /// Machine-readable rejection reasons written to the audit log (never a secret).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RejectReason {
-    /// Action not in the allow-list (AC-12).
+    /// Action not in the allow-list.
     NotAllowed,
     /// Decision string was not a recognized one-time decision.
     BadDecision,
-    /// `request_id` already answered (AC-10).
+    /// `request_id` already answered.
     Duplicate,
-    /// Over the per-minute command cap (AC-18).
+    /// Over the per-minute command cap.
     RateLimited,
     /// Malformed payload (missing/blank required field).
     Malformed,
@@ -265,10 +263,10 @@ impl RejectReason {
 /// A forgotten id is only reachable by a Controller re-sending a response for a
 /// permission request that is already 512 requests old — by then the sidecar has
 /// long since timed the request out, so the re-send is refused downstream
-/// anyway. The cap trades an unreachable edge of AC-10 for a hard memory bound.
+/// anyway. The cap trades an unreachable edge of idempotency for a hard memory bound.
 pub const IDEMPOTENCY_CAPACITY: usize = 512;
 
-/// Idempotency guard for `respond_permission` (BR-009/AC-10).
+/// Idempotency guard for `respond_permission`.
 ///
 /// Records every `request_id` already answered so a duplicate (arriving from the
 /// same Controller, or racing an answer the Owner already gave at the Host) is
@@ -302,7 +300,7 @@ impl IdempotencyGuard {
     }
 
     /// Try to claim `request_id`. Returns `true` on the FIRST call for that id
-    /// (proceed), `false` on every later call (duplicate — drop, AC-10).
+    /// (proceed), `false` on every later call (duplicate — drop).
     pub fn claim(&mut self, request_id: &str) -> bool {
         if !self.seen.insert(request_id.to_string()) {
             return false;
@@ -336,7 +334,7 @@ impl IdempotencyGuard {
     }
 }
 
-/// Fixed-window rate limiter, 30 commands/minute per Controller (BR-017/AC-18).
+/// Fixed-window rate limiter, 30 commands/minute per Controller.
 ///
 /// Fixed window (reset on the minute boundary from first hit) is sufficient for
 /// an anti-abuse cap and is trivial to reason about. Every REJECTED command
@@ -371,7 +369,7 @@ impl RateLimiter {
     }
 
     /// Record one command attempt at `now`. Returns `true` if it is within the
-    /// cap (allow), `false` if the cap is exceeded (block + audit, AC-18).
+    /// cap (allow), `false` if the cap is exceeded (block + audit).
     pub fn allow(&mut self, now: Instant) -> bool {
         if now.duration_since(self.window_start) >= self.window {
             self.window_start = now;
@@ -389,7 +387,7 @@ impl RateLimiter {
 mod tests {
     use super::*;
 
-    // ---- AC-12: allow-list ----
+    // ---- allow-list ----
     #[test]
     fn allow_list_accepts_exactly_the_allowed_actions() {
         for a in [
@@ -512,7 +510,7 @@ mod tests {
         }
     }
 
-    // ---- AC-17: explicit-scope decisions only ----
+    // ---- explicit-scope decisions only ----
     #[test]
     fn remote_decision_maps_once_variants() {
         assert_eq!(map_remote_decision("allow_once"), Ok(("allow", false)));
@@ -534,7 +532,7 @@ mod tests {
         assert_eq!(map_remote_decision(""), Err(RejectReason::BadDecision));
     }
 
-    // ---- AC-10: idempotency ----
+    // ---- idempotency ----
     #[test]
     fn idempotency_claims_once_then_drops_duplicates() {
         let mut g = IdempotencyGuard::new();
@@ -593,7 +591,7 @@ mod tests {
         assert!(g.is_seen("c"));
     }
 
-    // ---- AC-18: rate-limit 30/min ----
+    // ---- rate-limit 30/min ----
     #[test]
     fn rate_limiter_allows_up_to_max_then_blocks() {
         let t0 = Instant::now();
@@ -637,7 +635,7 @@ mod tests {
         for _ in 0..CMD_RATE_LIMIT {
             assert!(rl.allow("start_run", t0), "commands still flow");
         }
-        assert!(!rl.allow("start_run", t0), "BR-017 still enforced at 30/min");
+        assert!(!rl.allow("start_run", t0), "command rate limit still enforced at 30/min");
     }
 
     #[test]

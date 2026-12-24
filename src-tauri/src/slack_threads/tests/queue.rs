@@ -157,7 +157,7 @@ async fn running_job_gets_a_single_rerun() {
     let _ = std::fs::remove_dir_all(&app_data);
 }
 
-/// B-2: equal `updated_at` duplicates pick the same survivor (smaller id),
+/// Equal `updated_at` duplicates pick the same survivor (smaller id),
 /// even when both jobs run at once.
 #[tokio::test]
 async fn equal_timestamp_duplicates_keep_one_row() {
@@ -178,7 +178,7 @@ async fn equal_timestamp_duplicates_keep_one_row() {
     assert_eq!(rb, job::JobEnd::MergedInto("a-row".into()));
 }
 
-/// B-3: merging into a row whose job is running only flags a re-run.
+/// Merging into a row whose job is running only flags a re-run.
 #[tokio::test]
 async fn merge_into_running_row_flags_rerun() {
     let env = Env::new("mergerun").await;

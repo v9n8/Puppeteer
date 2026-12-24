@@ -2,7 +2,7 @@ use super::*;
 use crate::procs::HideConsole;
 
 /// Core of [`start_run`] over owned clones so the Remote Control host agent
-/// (FR-008 `start_run`) can launch a run from a background task without a Tauri
+/// (`start_run`) can launch a run from a background task without a Tauri
 /// `State`. `Db` (SqlitePool) and `RunRegistry` (Arc) are cheap to clone.
 /// A paired device's mode is checked by the caller (`remote::permission_ceiling`).
 pub(crate) async fn start_run_inner(
@@ -381,7 +381,7 @@ pub(crate) async fn start_run_inner(
         crate::runs::resume_env::apply(&mut cmd, None);
         augment_command_path(&mut cmd);
         apply_mcp_tool_timeout(&mut cmd);
-        // GĐ3: per-run credential broker + gh/glab shim. Prepends the shim dir to
+        // Per-run credential broker + gh/glab shim. Prepends the shim dir to
         // PATH and sets PUPPETEER_BROKER_SOCK/PUPPETEER_PROJECT_ID. Fail-closed: no token
         // is ever placed on the sidecar env. Held in RunHandles for Drop cleanup.
         let (broker_run, ssh_access) = wire_broker(
@@ -465,9 +465,9 @@ pub(crate) async fn start_run_inner(
         let mut mcp_server_count = None;
         let mut warm_mcp = 0;
         if input.is_some() {
-            // GĐ6 (AC1): describe the project's pre-wired git account(s) to Claude
+            // Describe the project's pre-wired git account(s) to Claude
             // via an appended system prompt. `None` when nothing is linked → no
-            // field is added and the run behaves exactly as before (AC6). Never
+            // field is added and the run behaves exactly as before. Never
             // contains a token — label/username/host metadata only.
             let account_context =
                 crate::runs::broker::token::build_account_context(

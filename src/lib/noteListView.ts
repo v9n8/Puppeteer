@@ -306,7 +306,7 @@ export type DeadlineBucket = 'overdue' | 'today' | 'next7' | 'later' | 'none'
 const BUCKETS: readonly DeadlineBucket[] = ['overdue', 'today', 'next7', 'later', 'none']
 
 /**
- * The deadline group of a note (DEC-14): a passed deadline is 'overdue' even when done
+ * The deadline group of a note: a passed deadline is 'overdue' even when done
  * (rendered as done), 'next7' is tomorrow … today + 7.
  */
 export function deadlineBucket(f: NoteWorkFields, now: Date): DeadlineBucket {
@@ -354,7 +354,7 @@ export function groupRows(rows: ListRow[], group: GroupKey, statusOrder: StatusK
 
 // ── Manual order ─────────────────────────────────────────────────────────
 
-/** Drag-to-reorder needs one kind in one flat list in its own order (DEC-7). */
+/** Drag-to-reorder needs one kind in one flat list in its own order. */
 export function canDragReorder(sort: SortKey, scope: NotesScope, group: GroupKey): boolean {
   return sort === 'manual' && scope !== 'all' && group === 'none'
 }
@@ -378,7 +378,7 @@ function singleMove(before: string[], after: string[]): { id: string; anchor: st
 }
 
 /**
- * The full order of one kind after a drag in a filtered list (DEC-7): the moved note lands
+ * The full order of one kind after a drag in a filtered list: the moved note lands
  * next to its visible neighbour, every other note (hidden ones included) keeps its order.
  * Two swapped neighbours read as the lower one moved up. Several moves at once fall back to
  * filling the visible notes' slots in their new order.

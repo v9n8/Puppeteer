@@ -332,7 +332,7 @@ mod tests {
         assert!(body.find(hook).unwrap() > running, "unarchive once the run is marked running");
     }
 
-    // CR R-4: the phone's Inbox hears every archive change from the desktop, not
+    // The phone's Inbox hears every archive change from the desktop, not
     // only the auto-archive's (which publishes in `archive_auto`).
     #[test]
     fn archive_changes_send_the_phone_fresh_lists() {

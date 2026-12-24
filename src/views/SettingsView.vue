@@ -92,7 +92,7 @@ watch(place, (p) => {
   if (p.devicesTab) devicesTab.value = p.devicesTab
   if (p.shortcutsTab) shortcutsTab.value = p.shortcutsTab
   if (p.connectionsFilter) connectionsFilter.value = p.connectionsFilter
-  // An unknown or missing `?type=` lands on All (AC-019), not on the last filter.
+  // An unknown or missing `?type=` lands on All, not on the last filter.
   if (p.section === 'channels') channelsFilter.value = p.channelsFilter ?? 'all'
 }, { immediate: true })
 // The window's MCP selection (the route carries `?id=` / `?new=1` in the main window).

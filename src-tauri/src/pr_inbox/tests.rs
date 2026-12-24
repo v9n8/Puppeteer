@@ -204,7 +204,7 @@ async fn the_notification_follows_the_app_language() {
     assert_eq!(notified[0].open_label, "Mở");
 }
 
-/// AC-032: a sink whose OS refuses every notification (Linux without a
+/// A sink whose OS refuses every notification (Linux without a
 /// notification server), going through the real `deliver`.
 struct Refusing {
     updated: AtomicUsize,
@@ -279,7 +279,7 @@ async fn the_refresh_command_refuses_while_the_switch_is_off_without_calling_git
     assert_eq!(mine_counter.load(Ordering::SeqCst), 1);
 }
 
-/// AC-019: what wakes the poller (the wake itself: `poller::tests`).
+/// What wakes the poller (the wake itself: `poller::tests`).
 #[test]
 fn the_poll_period_and_the_switch_wake_the_poller() {
     assert!(setting_wakes_poller(POLL_MINUTES_KEY));

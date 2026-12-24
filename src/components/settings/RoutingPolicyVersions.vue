@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Settings → "Routing" → policy versions (QO-FR46 … QO-FR50): "Update now", the
+// Settings → "Routing" → policy versions: "Update now", the
 // proposal a recompute left while automatic updates are off, and the version
 // log — each version's moves with the counts and costs behind them, its full
 // text, and "Go back to this version" (asks first; switches automatic updates

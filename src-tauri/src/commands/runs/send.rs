@@ -48,7 +48,7 @@ async fn run_engine_account(db: &Db, run_id: &str) -> Result<(String, Option<Str
 }
 
 /// Core of [`send_user_message`] over concrete refs so the Remote Control host
-/// agent (FR-009 `send_chat_message`) can reuse it without a Tauri `State`.
+/// agent (`send_chat_message`) can reuse it without a Tauri `State`.
 ///
 /// `stamp_activity`: whether this turn counts as user activity and floats the
 /// run in History. False for agent-sent turns (Conductor follow-ups and wakes),
