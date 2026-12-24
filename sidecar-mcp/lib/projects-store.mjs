@@ -100,10 +100,20 @@ export function parseRemoteUrl(raw) {
   return null;
 }
 
+// Inside a run this server inherits the run's GIT_CONFIG_* entries, whose proxy
+// `insteadOf` rewrites https://github.com/… to a local URL with no coordinates.
+// Like the hook chain (sidecar-proxy/git-hooks/puppeteer-chain.sh), keep only the
+// entries the app itself was started with: they are numbered below the base.
+function originEnv() {
+  const base = process.env.PUPPETEER_GIT_CONFIG_BASE;
+  return base && /^\d+$/.test(base) ? { ...process.env, GIT_CONFIG_COUNT: base } : process.env;
+}
+
 function originUrl(dir) {
   try {
     return execFileSync('git', ['remote', 'get-url', 'origin'], {
       cwd: dir,
+      env: originEnv(),
       encoding: 'utf8',
       timeout: 5000,
       stdio: ['ignore', 'pipe', 'ignore'],

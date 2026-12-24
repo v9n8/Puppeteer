@@ -214,6 +214,62 @@ check(
   'secret stores: no project or repo row written',
 );
 
+// Inside a run the server inherits the run's git config: entries numbered from
+// PUPPETEER_GIT_CONFIG_BASE rewrite https://github.com/ to the local proxy, so a
+// plain `get-url` returns a URL with no coordinates. The ones below the base are
+// the user's own (here a `gh:` alias) and still apply.
+const PROXY = 'http://127.0.0.1:7';
+const runEnv = {
+  GIT_CONFIG_COUNT: '3',
+  GIT_CONFIG_KEY_0: 'url.https://github.com/.insteadOf',
+  GIT_CONFIG_VALUE_0: 'gh:',
+  GIT_CONFIG_KEY_1: `http.${PROXY}/.proxy`,
+  GIT_CONFIG_VALUE_1: '',
+  GIT_CONFIG_KEY_2: `url.${PROXY}/git/github.com/.insteadOf`,
+  GIT_CONFIG_VALUE_2: 'https://github.com/',
+  PUPPETEER_GIT_CONFIG_BASE: '1',
+};
+const runWs = join(tmp, 'run-ws');
+gitRepo(join(runWs, 'https-svc'), 'https://github.com/acme/https-svc');
+gitRepo(join(runWs, 'alias-svc'), 'gh:acme/alias-svc');
+const runLone = gitRepo(join(tmp, 'run-lone'), 'https://github.com/acme/run-lone');
+const aliasLone = gitRepo(join(tmp, 'alias-lone'), 'gh:acme/alias-lone');
+out = await drive(
+  [
+    ['create', 'projects_create', { path: runWs, name: 'Run ws' }],
+    ['https', 'repos_add', { path: runLone, project: 'Run ws' }],
+  ],
+  runEnv,
+);
+const runRepos = db.prepare("SELECT r.* FROM repos r JOIN projects p ON p.id = r.project_id WHERE p.name = 'Run ws' ORDER BY r.name").all();
+const coords = (name) => {
+  const r = runRepos.find((x) => x.name === name);
+  return r && `${r.provider}/${r.github_owner}/${r.github_repo}`;
+};
+check(coords('https-svc') === 'github/acme/https-svc', 'run git config: projects_create reads an https origin past the proxy rewrite');
+check(coords('run-lone') === 'github/acme/run-lone' && out.https.includes('acme/run-lone'), 'run git config: repos_add reads an https origin past the proxy rewrite');
+check(coords('alias-svc') === 'github/acme/alias-svc', 'run git config: an entry below the base (user alias) still applies');
+
+// Outside a run (no base) the inherited git config reaches git unchanged.
+out = await drive([['alias', 'repos_add', { path: aliasLone, project: 'Run ws' }]], {
+  GIT_CONFIG_COUNT: '1',
+  GIT_CONFIG_KEY_0: runEnv.GIT_CONFIG_KEY_0,
+  GIT_CONFIG_VALUE_0: runEnv.GIT_CONFIG_VALUE_0,
+  PUPPETEER_GIT_CONFIG_BASE: undefined,
+});
+check(out.alias.includes('acme/alias-lone'), 'no run base: the inherited git config applies as before');
+
+// A base that is not a number is ignored: as GIT_CONFIG_COUNT git would reject it
+// and every origin would be lost.
+const badBase = gitRepo(join(tmp, 'bad-base'), 'gh:acme/bad-base');
+out = await drive([['bad', 'repos_add', { path: badBase, project: 'Run ws' }]], {
+  GIT_CONFIG_COUNT: '1',
+  GIT_CONFIG_KEY_0: runEnv.GIT_CONFIG_KEY_0,
+  GIT_CONFIG_VALUE_0: runEnv.GIT_CONFIG_VALUE_0,
+  PUPPETEER_GIT_CONFIG_BASE: 'x',
+});
+check(out.bad.includes('acme/bad-base'), 'non-numeric run base: ignored, the origin is still read');
+
 db.close();
 rmSync(tmp, { recursive: true, force: true });
 if (failures.length) {
