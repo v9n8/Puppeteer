@@ -45,6 +45,13 @@
 //   MOCK_SUPPORTED_MODELS (JSON list, any scenario): what `supportedModels()` answers
 //                 (the model list); `"fail"` makes it reject, `"hang"` never answer.
 //                 MOCK_OPTIONS_FILE as above.
+//   MOCK_CONTEXT_PROBE (JSON, model → answer; any scenario): what `getContextUsage()`
+//                 answers for the query of that model (the context probe): a number is
+//                 the `maxTokens` (`model` = the model), an object the whole answer,
+//                 `"throw"` rejects, `"hang"` never answers. With MOCK_CALLS_FILE every
+//                 query (its options, functions as `"function"`), getContextUsage, close
+//                 and the end of the prompt stream (`prompt`, `done`) append a line
+//                 there. MOCK_CLOSE_HANG=1: `close()` keeps the process alive.
 //   suggestion  — one turn; once the input ends, a `prompt_suggestion` follows its
 //                 result when `options.promptSuggestions` is on (like the CLI).
 //   elicitation — one turn: every ElicitationRequest in MOCK_ELICITATIONS (JSON
@@ -62,7 +69,7 @@
 //                 MOCK_SETTER_LINES (JSON, setter name → messages; scenario `echo`):
 //                 what the CLI emits on its own once that setter resolved.
 
-import { writeFileSync } from 'node:fs'
+import { appendFileSync, writeFileSync } from 'node:fs'
 
 export function query({ prompt, options }) {
   const scenario = process.env.MOCK_SCENARIO || 'permission'
@@ -291,6 +298,24 @@ export function query({ prompt, options }) {
       if (process.env.MOCK_SUPPORTED_MODELS === 'fail') throw new Error('mock model list failed\nsecond line')
       if (process.env.MOCK_SUPPORTED_MODELS === 'hang') return new Promise(() => {})
       return JSON.parse(process.env.MOCK_SUPPORTED_MODELS)
+    }
+  }
+  if (process.env.MOCK_CONTEXT_PROBE) {
+    const record = (line) => process.env.MOCK_CALLS_FILE && appendFileSync(process.env.MOCK_CALLS_FILE, JSON.stringify(line) + '\n')
+    record({ method: 'query', options: Object.fromEntries(Object.entries(options).map(([k, v]) => [k, typeof v === 'function' ? 'function' : v])) })
+    // Pulled here because the probe never iterates the session: shows whether the
+    // prompt stream yields a message or just ends.
+    input.next().then((r) => record({ method: 'prompt', done: r.done }), () => record({ method: 'prompt', done: 'threw' }))
+    session.getContextUsage = async (opts) => {
+      record({ method: 'getContextUsage', opts: opts ?? null })
+      const answer = JSON.parse(process.env.MOCK_CONTEXT_PROBE)[options.model]
+      if (answer === 'throw') throw new Error('mock context failed\nsecond line')
+      if (answer === 'hang') return new Promise(() => {})
+      return typeof answer === 'object' && answer !== null ? answer : { model: options.model, maxTokens: answer }
+    }
+    session.close = () => {
+      record({ method: 'close' })
+      if (process.env.MOCK_CLOSE_HANG === '1') setInterval(() => {}, 1000)
     }
   }
   if (scenario === 'interrupt') session.interrupt = async () => interrupt()
