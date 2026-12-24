@@ -11,6 +11,11 @@
 //   context     — a turn per input; getContextUsage() answers like the real
 //                 control channel, on the message stream: only once the
 //                 consumer pulls the next message.
+//   capture-hold — a turn per input; every usage and getContextUsage() request
+//                 waits until an input says `resolve` or `reject`; held ones
+//                 reject when the input ends (as the SDK does on close). Each
+//                 result, and a last `mock_calls` line, list the requests so far
+//                 (`mock_calls`: { method, options }).
 //   max-turns   — the turn ends on `options.maxTurns` (`error_max_turns`), or
 //                 succeeds when there is none.
 //   interrupt   — the turn runs until `interrupt()` is called, then ends the
@@ -94,6 +99,13 @@ export function query({ prompt, options }) {
   }
 
   const contextAnswers = []
+  // `capture-hold`: every request so far, and how to settle the held ones.
+  const captureCalls = []
+  const heldCaptures = []
+  const holdCapture = (method, opts, answer) => {
+    captureCalls.push({ method, options: opts ?? null })
+    return new Promise((resolve, reject) => heldCaptures.push((how) => (how === 'resolve' ? resolve(answer) : reject(new Error('mock query closed')))))
+  }
   // MOCK_SETTER_LINES waiting to be yielded, and the `echo` loop's wake-up.
   const setterLines = []
   let emitted = () => {}
@@ -230,6 +242,20 @@ export function query({ prompt, options }) {
         if ((await input.next()).done) return
       }
     }
+    if (scenario === 'capture-hold') {
+      for (let turn = 0; ; turn++) {
+        yield { type: 'result', subtype: 'success', mock_turn: turn, mock_calls: [...captureCalls] }
+        const next = await input.next()
+        const how = next.done ? 'reject' : next.value.message.content
+        if (how === 'resolve' || how === 'reject') for (const settle of heldCaptures.splice(0)) settle(how)
+        // The sidecar sees the answers before the next line, as from a real CLI.
+        await new Promise((resolve) => setTimeout(resolve, 20))
+        if (next.done) {
+          yield { type: 'mock_calls', mock_calls: [...captureCalls] }
+          return
+        }
+      }
+    }
     if (scenario === 'after-close') {
       while (!(await input.next()).done) { /* drain follow-ups until stdin closes */ }
       yield await ask('Edit')
@@ -279,6 +305,10 @@ export function query({ prompt, options }) {
       if (opts?.detail !== 'summary') return Promise.reject(new Error(`unexpected detail: ${opts?.detail}`))
       return new Promise((resolve) => contextAnswers.push((turn) => resolve(contextUsage(turn))))
     }
+  }
+  if (scenario === 'capture-hold') {
+    session.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET = (opts) => holdCapture('usage', opts, { mock_usage: true })
+    session.getContextUsage = (opts) => holdCapture('context', opts, contextUsage(0))
   }
   return session
 }

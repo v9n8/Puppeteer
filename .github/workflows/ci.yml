@@ -216,6 +216,7 @@ jobs:
           node --test sidecar-proxy/*.test.mjs
           run() { echo "::group::$1/$2"; (cd "$1" && node "$2"); echo "::endgroup::"; }
           run sidecar test-mocked.mjs
+          run sidecar test-usage-capture.mjs
           run sidecar test-mcp-guard.mjs
           run sidecar test-connector-access.mjs
           run sidecar test-mcp-probe.mjs

@@ -151,12 +151,20 @@ process.on('unhandledRejection', (err) => { reportFatal(err, 'Unhandled rejectio
 // PUPPETEER_SIDECAR_HEARTBEAT_MS exists only so tests can run fast.
 const HEARTBEAT_MS = Math.max(50, Number(process.env.PUPPETEER_SIDECAR_HEARTBEAT_MS) || 30_000)
 setInterval(() => send({ type: '_puppeteer_heartbeat' }), HEARTBEAT_MS).unref()
+// PUPPETEER_SIDECAR_CAPTURE_MS (tests only) shortens the 8 s capture cap.
+const CAPTURE_MS = Math.max(50, Number(process.env.PUPPETEER_SIDECAR_CAPTURE_MS) || 8000)
 
-// Pull the structured data behind the `/usage` command (session cost + claude.ai
-// plan rate-limit utilization windows with real per-account reset times) off the
-// live query and forward it. Best-effort: the method is experimental, only
-// returns real windows for subscription (OAuth) sessions, and may be unavailable
-// or slow at teardown — so it's fully guarded and never throws into the loop.
+// `release` runs when the CLI settles the request (the SDK rejects pending ones
+// on close), not at our timeout, so none stack up; a late rejection is handled.
+function heldRequest(start, release) {
+  const request = new Promise((resolve) => resolve(start()))
+  request.then(release, release)
+  return request
+}
+
+// Forward the data behind `/usage` (cost + plan rate-limit windows and resets;
+// real windows only for OAuth sessions). Best-effort: the method is experimental
+// and may be missing or slow at teardown, so it never throws into the loop.
 async function captureUsage() {
   if (usageCaptureInFlight) return
   const q = currentQuery
@@ -166,9 +174,10 @@ async function captureUsage() {
   let timer
   try {
     const usage = await Promise.race([
-      fn.call(q),
+      // skipBehaviors: no scan of a week of transcripts for `behaviors` (unused).
+      heldRequest(() => fn.call(q, { skipBehaviors: true }), () => { usageCaptureInFlight = false }),
       new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error('usage request timed out')), 8000)
+        timer = setTimeout(() => reject(new Error('usage request timed out')), CAPTURE_MS)
       }),
     ])
     if (usage) send({ type: '_puppeteer_usage', usage })
@@ -176,7 +185,6 @@ async function captureUsage() {
     send({ type: '_puppeteer_log', level: 'debug', text: `usage capture skipped: ${String(err)}` })
   } finally {
     if (timer) clearTimeout(timer)
-    usageCaptureInFlight = false
   }
 }
 
@@ -186,13 +194,10 @@ function requestUsageCapture() {
   p.finally(() => pendingUsageCaptures.delete(p))
 }
 
-// What the context window holds at the end of a turn (AC-08): tokens per
-// category (system prompt, tool schemas, memory files, messages…), the
-// heaviest MCP tools and the memory files — measured before anything is cut.
-// `summary` answers from the last response's usage and local estimates;
-// `full` would count every category with the token-count API. Same rules as
-// captureUsage(): single-flight, 8s cap, never throws, never awaited in the
-// message loop (its response rides that loop).
+// What the context window holds at turn end (AC-08): tokens per category, the
+// heaviest MCP tools and the memory files. `summary` uses the last response's
+// usage and local estimates. Same rules as captureUsage(); never awaited in the
+// message loop (its answer rides that loop).
 async function captureContext() {
   if (contextCaptureInFlight) return
   const q = currentQuery
@@ -201,9 +206,9 @@ async function captureContext() {
   let timer
   try {
     const usage = await Promise.race([
-      q.getContextUsage({ detail: 'summary' }),
+      heldRequest(() => q.getContextUsage({ detail: 'summary' }), () => { contextCaptureInFlight = false }),
       new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error('context usage request timed out')), 8000)
+        timer = setTimeout(() => reject(new Error('context usage request timed out')), CAPTURE_MS)
       }),
     ])
     if (usage) send({ type: '_puppeteer_context_usage', ...contextUsageSummary(usage) })
@@ -211,7 +216,6 @@ async function captureContext() {
     send({ type: '_puppeteer_log', level: 'debug', text: `context usage capture skipped: ${String(err)}` })
   } finally {
     if (timer) clearTimeout(timer)
-    contextCaptureInFlight = false
   }
 }
 
