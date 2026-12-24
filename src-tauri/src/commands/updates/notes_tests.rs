@@ -68,20 +68,7 @@ fn absent_null_or_off_shape_notes_are_none() {
     }
 }
 
-#[derive(Clone, Default)]
-struct Lines(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
-
-impl std::io::Write for Lines {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().unwrap().extend_from_slice(buf);
-        Ok(buf.len())
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
-impl Lines {
+impl crate::log_capture::Lines {
     fn invalid(&self) -> usize {
         String::from_utf8_lossy(&self.0.lock().unwrap()).lines().filter(|l| l.contains("update_notes_invalid")).count()
     }
@@ -91,14 +78,7 @@ impl Lines {
 /// which would hide the real ones. Invalid notes still warn.
 #[test]
 fn only_invalid_notes_are_logged() {
-    let lines = Lines::default();
-    let writer = lines.clone();
-    let subscriber = tracing_subscriber::fmt().with_ansi(false).with_writer(move || writer.clone()).finish();
-    // A parallel test without a subscriber can switch the callsite off for good; a second
-    // registered dispatcher makes its interest the union (see `runs::broker::exec::tests`).
-    let _second = tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default());
-    let _guard = tracing::subscriber::set_default(subscriber);
-    tracing::callsite::rebuild_interest_cache();
+    let (lines, _guard) = crate::log_capture::at(tracing::Level::INFO).with_second_dispatcher().start();
 
     assert_eq!(notes_from_manifest(&json!({ "version": "2.4.0" })), None);
     assert_eq!(notes_from_manifest(&manifest_with(Value::Null)), None);

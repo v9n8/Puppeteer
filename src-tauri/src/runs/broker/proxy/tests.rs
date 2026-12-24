@@ -452,24 +452,7 @@ async fn the_picked_or_url_account_token_is_injected_and_an_unknown_one_is_refus
 
 #[tokio::test]
 async fn proxy_audit_lines_carry_no_secret() {
-    #[derive(Clone, Default)]
-    struct Buf(Arc<std::sync::Mutex<Vec<u8>>>);
-    impl std::io::Write for Buf {
-        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(b);
-            Ok(b.len())
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-    let buf = Buf::default();
-    let sink = buf.clone();
-    let subscriber = tracing_subscriber::fmt().with_writer(move || sink.clone()).with_max_level(tracing::Level::INFO).finish();
-    // See exec::tests::audit_lines_of_an_exec_carry_no_secret.
-    let _second = tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default());
-    let _guard = tracing::subscriber::set_default(subscriber);
-    tracing::callsite::rebuild_interest_cache();
+    let (buf, _guard) = crate::log_capture::at(tracing::Level::INFO).with_ansi().with_second_dispatcher().start();
     let s = setup(false).await;
     s.get("/g/r.git/info/refs?service=git-upload-pack").await.text().await.unwrap();
     s.post("/g/r.git/git-receive-pack", push_body(&[(A, B, "refs/heads/main")])).await.text().await.unwrap();

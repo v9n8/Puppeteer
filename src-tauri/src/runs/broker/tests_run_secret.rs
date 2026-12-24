@@ -2,7 +2,7 @@
 //! Every test here goes through `process_line`, the one place both clients
 //! (the CLI shims and the MCP launcher) and both transports end up.
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use async_trait::async_trait;
 
@@ -217,32 +217,12 @@ async fn over_the_socket_only_the_runs_own_secret_is_served() {
     let _ = std::fs::remove_dir_all(empty);
 }
 
-#[derive(Clone, Default)]
-struct Lines(Arc<Mutex<Vec<u8>>>);
-
-impl std::io::Write for Lines {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().unwrap().extend_from_slice(buf);
-        Ok(buf.len())
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
 #[tokio::test]
 async fn a_forged_request_is_audited_once_without_any_secret() {
     let db = mem_db().await;
     let t = two_runs();
-    let lines = Lines::default();
-    let writer = lines.clone();
-    let subscriber = tracing_subscriber::fmt()
-        .with_ansi(false)
-        .with_max_level(tracing::Level::INFO)
-        .with_writer(move || writer.clone())
-        .finish();
     // A tokio test runs on one thread: every event of this request lands here.
-    let guard = tracing::subscriber::set_default(subscriber);
+    let (lines, guard) = crate::log_capture::at(tracing::Level::INFO).start();
     let (resp, _) = process(&az_read(&t.b, &secret(&t.a_secret)), &db, &t.resolver).await;
     drop(guard);
     let out = String::from_utf8_lossy(&lines.0.lock().unwrap()).into_owned();
@@ -259,14 +239,7 @@ async fn a_forged_request_is_audited_once_without_any_secret() {
 async fn a_github_inbox_request_with_a_wrong_secret_is_denied_audited_and_carries_no_data() {
     let db = mem_db().await;
     let t = two_runs();
-    let lines = Lines::default();
-    let writer = lines.clone();
-    let subscriber = tracing_subscriber::fmt()
-        .with_ansi(false)
-        .with_max_level(tracing::Level::INFO)
-        .with_writer(move || writer.clone())
-        .finish();
-    let guard = tracing::subscriber::set_default(subscriber);
+    let (lines, guard) = crate::log_capture::at(tracing::Level::INFO).start();
     let line = format!(r#"{{"project_id":"p1","run_id":"{}","tool":"pr_inbox_list","argv":[]{}}}"#, t.b, secret(&t.a_secret));
     let (resp, granted) = process(&line, &db, &t.resolver).await;
     drop(guard);

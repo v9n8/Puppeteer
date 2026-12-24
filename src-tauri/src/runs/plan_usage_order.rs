@@ -210,6 +210,7 @@ async fn store(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::log_capture::{Guard, Lines};
     use crate::runs::sidecar::{persist_plan_init_rate_limits, persist_plan_rate_limit_event, persist_plan_usage};
     use serde_json::json;
 
@@ -453,24 +454,7 @@ mod tests {
         assert_eq!(s["fetched_at"], json!(t1.to_rfc3339()));
     }
 
-    #[derive(Clone, Default)]
-    struct Lines(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
-
-    impl std::io::Write for Lines {
-        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(buf);
-            Ok(buf.len())
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-
     impl Lines {
-        fn text(&self) -> String {
-            String::from_utf8_lossy(&self.0.lock().unwrap()).into_owned()
-        }
-
         fn kept(&self) -> Vec<String> {
             self.text().lines().filter(|l| l.contains("plan_usage_kept_stored_percent")).map(str::to_string).collect()
         }
@@ -484,15 +468,8 @@ mod tests {
 
     /// Every event of this thread at `info` and above until the guard drops,
     /// as the file log keeps them (a tokio test runs on one thread).
-    fn capture() -> (Lines, tracing::subscriber::DefaultGuard) {
-        let lines = Lines::default();
-        let writer = lines.clone();
-        let subscriber = tracing_subscriber::fmt()
-            .with_ansi(false)
-            .with_max_level(tracing::Level::INFO)
-            .with_writer(move || writer.clone())
-            .finish();
-        (lines, tracing::subscriber::set_default(subscriber))
+    fn capture() -> (Lines, Guard) {
+        crate::log_capture::at(tracing::Level::INFO).start()
     }
 
     async fn seed_62_percent(db: &sqlx::SqlitePool) {

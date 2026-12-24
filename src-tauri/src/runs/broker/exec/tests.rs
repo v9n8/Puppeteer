@@ -730,27 +730,7 @@ fn exec_audit_line_has_no_argv_or_secret() {
 /// and the exec outcome) is free of the PAT.
 #[tokio::test]
 async fn audit_lines_of_an_exec_carry_no_secret() {
-    #[derive(Clone, Default)]
-    struct Buf(Arc<std::sync::Mutex<Vec<u8>>>);
-    impl std::io::Write for Buf {
-        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(b);
-            Ok(b.len())
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-    let buf = Buf::default();
-    let sink = buf.clone();
-    let subscriber = tracing_subscriber::fmt().with_writer(move || sink.clone()).with_max_level(tracing::Level::INFO).finish();
-    // With one registered dispatcher, tracing sizes a callsite's interest by
-    // the default of the thread that hits it first, so a parallel test with
-    // no subscriber could switch the audit callsites off for good. A second
-    // one makes interest the union of all registered dispatchers.
-    let _second = tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default());
-    let _guard = tracing::subscriber::set_default(subscriber);
-    tracing::callsite::rebuild_interest_cache();
+    let (buf, _guard) = crate::log_capture::at(tracing::Level::INFO).with_ansi().with_second_dispatcher().start();
     let db = mem_db().await;
     link_github(&db).await;
     let handle = broker(db, Arc::new(DenyAllApprover), fake_tools(), None).await;

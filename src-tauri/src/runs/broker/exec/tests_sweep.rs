@@ -79,24 +79,7 @@ fn assert_clean(what: &str, reply: &Reply) {
 
 #[tokio::test]
 async fn no_reply_and_no_audit_line_carries_a_secret() {
-    #[derive(Clone, Default)]
-    struct Buf(Arc<std::sync::Mutex<Vec<u8>>>);
-    impl std::io::Write for Buf {
-        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(b);
-            Ok(b.len())
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-    let buf = Buf::default();
-    let sink = buf.clone();
-    let subscriber = tracing_subscriber::fmt().with_writer(move || sink.clone()).with_max_level(tracing::Level::INFO).finish();
-    // See exec::tests::audit_lines_of_an_exec_carry_no_secret.
-    let _second = tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default());
-    let _guard = tracing::subscriber::set_default(subscriber);
-    tracing::callsite::rebuild_interest_cache();
+    let (buf, _guard) = crate::log_capture::at(tracing::Level::INFO).with_ansi().with_second_dispatcher().start();
 
     // gh / glab / git / aws / az / terraform, with linked accounts.
     let db = mem_db().await;

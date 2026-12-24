@@ -50,7 +50,7 @@ mod tests {
     use super::*;
     use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
     use std::path::PathBuf;
-    use std::sync::{Arc, Mutex};
+    use crate::log_capture::{Guard, Lines};
 
     const LIMIT: Duration = Duration::from_millis(100);
 
@@ -68,19 +68,6 @@ mod tests {
         (dir, db)
     }
 
-    #[derive(Clone, Default)]
-    struct Lines(Arc<Mutex<Vec<u8>>>);
-
-    impl std::io::Write for Lines {
-        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(buf);
-            Ok(buf.len())
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-
     impl Lines {
         fn slow(&self) -> Vec<String> {
             String::from_utf8_lossy(&self.0.lock().unwrap())
@@ -92,11 +79,8 @@ mod tests {
     }
 
     /// Every event of this thread until the guard drops (a tokio test runs on one thread).
-    fn capture() -> (Lines, tracing::subscriber::DefaultGuard) {
-        let lines = Lines::default();
-        let writer = lines.clone();
-        let subscriber = tracing_subscriber::fmt().with_ansi(false).with_writer(move || writer.clone()).finish();
-        (lines, tracing::subscriber::set_default(subscriber))
+    fn capture() -> (Lines, Guard) {
+        crate::log_capture::at(tracing::Level::INFO).start()
     }
 
     #[tokio::test]

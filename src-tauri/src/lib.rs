@@ -17,6 +17,8 @@ mod import;
 mod inbox_api;
 mod item_links;
 mod lifecycle;
+#[cfg(test)]
+mod log_capture;
 mod mcp_discovery;
 mod model_policy;
 mod nav_guard;

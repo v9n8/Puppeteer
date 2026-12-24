@@ -289,44 +289,13 @@ pub fn msg(id: u64, content: &str) -> Value {
 }
 
 /// Every tracing line (TRACE and up) written while it lives.
-#[derive(Clone, Default)]
-pub struct Lines(Arc<Mutex<Vec<u8>>>);
-
-impl std::io::Write for Lines {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().unwrap().extend_from_slice(buf);
-        Ok(buf.len())
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
-impl Lines {
-    pub fn text(&self) -> String {
-        String::from_utf8_lossy(&self.0.lock().unwrap()).to_string()
-    }
-}
-
 pub struct Capture {
-    pub lines: Lines,
-    _guard: tracing::subscriber::DefaultGuard,
-    _second: tracing::Dispatch,
+    pub lines: crate::log_capture::Lines,
+    _guard: crate::log_capture::Guard,
 }
 
 /// Capture the current thread's tracing output at TRACE (use with a current-thread runtime).
 pub fn capture() -> Capture {
-    let lines = Lines::default();
-    let writer = lines.clone();
-    let subscriber = tracing_subscriber::fmt()
-        .with_ansi(false)
-        .with_max_level(tracing::Level::TRACE)
-        .with_writer(move || writer.clone())
-        .finish();
-    // A parallel test without a subscriber can switch a callsite off for good; a second
-    // registered dispatcher makes its interest the union (as in `channel_info_tests.rs`).
-    let second = tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default());
-    let guard = tracing::subscriber::set_default(subscriber);
-    tracing::callsite::rebuild_interest_cache();
-    Capture { lines, _guard: guard, _second: second }
+    let (lines, guard) = crate::log_capture::at(tracing::Level::TRACE).with_second_dispatcher().start();
+    Capture { lines, _guard: guard }
 }

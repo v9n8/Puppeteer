@@ -268,19 +268,6 @@ async fn add_calls_get_me_once_and_returns_no_token() {
     b.bots.stop(BOT);
 }
 
-#[derive(Clone, Default)]
-struct Lines(Arc<Mutex<Vec<u8>>>);
-
-impl std::io::Write for Lines {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().unwrap().extend_from_slice(buf);
-        Ok(buf.len())
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
 /// Every cell of `table` as text.
 async fn dump(db: &Db, table: &str) -> String {
     let rows = sqlx::query(&format!("SELECT * FROM {table}")).fetch_all(db).await.unwrap();
@@ -298,12 +285,7 @@ async fn dump(db: &Db, table: &str) -> String {
 
 #[tokio::test]
 async fn token_is_absent_from_db_log_and_response() {
-    let lines = Lines::default();
-    let writer = lines.clone();
-    let subscriber = tracing_subscriber::fmt().with_ansi(false).with_writer(move || writer.clone()).finish();
-    let _second = tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default());
-    let _guard = tracing::subscriber::set_default(subscriber);
-    tracing::callsite::rebuild_interest_cache();
+    let (lines, _guard) = crate::log_capture::at(tracing::Level::INFO).with_second_dispatcher().start();
 
     let b = bot_env("tgb-leak").await;
     b.tg.bot(TOKEN, 123456, "test_bot");

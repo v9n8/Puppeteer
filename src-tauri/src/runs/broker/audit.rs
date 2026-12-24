@@ -285,20 +285,7 @@ pub fn tool_decision(
 /// Captures the audit records a test emits on its own thread.
 #[cfg(test)]
 pub(crate) mod capture {
-    use std::sync::{Arc, Mutex};
-
-    #[derive(Clone, Default)]
-    pub struct Lines(Arc<Mutex<Vec<u8>>>);
-
-    impl std::io::Write for Lines {
-        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(buf);
-            Ok(buf.len())
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
+    use crate::log_capture::{Guard, Lines};
 
     impl Lines {
         /// The `puppeteer::tool_audit` records of `run_id`.
@@ -314,14 +301,8 @@ pub(crate) mod capture {
 
     /// Record every event of this thread until the guard drops. A tokio test
     /// runs on one thread, so this spans its awaits too.
-    pub fn start() -> (Lines, tracing::subscriber::DefaultGuard) {
-        let lines = Lines::default();
-        let writer = lines.clone();
-        let subscriber = tracing_subscriber::fmt()
-            .with_ansi(false)
-            .with_writer(move || writer.clone())
-            .finish();
-        (lines, tracing::subscriber::set_default(subscriber))
+    pub fn start() -> (Lines, Guard) {
+        crate::log_capture::at(tracing::Level::INFO).start()
     }
 }
 

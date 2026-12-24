@@ -48,7 +48,6 @@ mod tests {
     use super::*;
     use crate::runs::{claim, new_registry};
     use sha2::{Digest, Sha256};
-    use std::sync::{Arc, Mutex};
 
     async fn db_with_runs() -> Db {
         let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
@@ -133,26 +132,10 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    #[derive(Clone, Default)]
-    struct Lines(Arc<Mutex<Vec<u8>>>);
-
-    impl std::io::Write for Lines {
-        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(buf);
-            Ok(buf.len())
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-
     #[tokio::test]
     async fn an_automatic_send_to_a_synced_run_is_skipped_and_logged() {
         let db = db_with_runs().await;
-        let lines = Lines::default();
-        let writer = lines.clone();
-        let subscriber = tracing_subscriber::fmt().with_ansi(false).with_writer(move || writer.clone()).finish();
-        let _guard = tracing::subscriber::set_default(subscriber);
+        let (lines, _guard) = crate::log_capture::at(tracing::Level::INFO).start();
         let runs = run_count(&db).await;
 
         assert_eq!(skip_auto_send(&db, "synced").await, Err(MIRRORED_FORK_REQUIRED.to_string()));
