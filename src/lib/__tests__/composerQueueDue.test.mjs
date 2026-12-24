@@ -93,7 +93,7 @@ async function setup({ shown = 'run-1', queued = ['first', 'second'], owner = 'm
     pendingFiles: ref([]), draftQuotes: ref([]),
     sendMessage: async (id, take, _steer, sentWith) => { sent.push([id, take().text]); sentPicks.push(sentWith); return 'sent' },
     budgetIsOver: async () => budgetOver, showQuotaNotice: async () => false, focusComposer: () => {},
-    queuePicks: () => nowPicks,
+    queuePicks: () => nowPicks, openForSlash: () => true, askFromSlash: () => {},
   }
   const q = useComposerQueue(core, deps)
   // The run's turn ends: every window hears `run:done`, the main window marks the queue.
@@ -288,6 +288,29 @@ test('over budget and queued for another engine: the engine is told first, as in
     assert.deepEqual(errors, ['run.queueEngineChanged'], shown)
     assert.equal(q.queueNotice.value, 'run.queueHeldFailed', shown)
   }
+})
+
+// A refused save of the chip edit that held the turn end spends it in storage:
+// a reload, a pop-out taking the queue (a new store and composer over the same
+// localStorage) and the main window's background send all find nothing due.
+test('a turn end spent by a refused chip save is not sent by a reload or the background send', async () => {
+  const { q, store, sent, busy, turnEnd } = await setup({ picks: claudePicks })
+  busy.value = true
+  await settle()
+  q.startQueuedEdit(q.queuedMessages.value[0].id)
+  q.queuedEditText.value = '/model sonnet'
+  busy.value = false
+  await turnEnd()
+  assert.deepEqual(sent, [], 'the open edit holds the turn end')
+  q.saveQueuedEdit()
+  assert.equal(!!store.get('run-1').due, false)
+  const background = store.takeBackgroundDue('run-1', { runEngine: 'claude', overBudget: false })
+  assert.equal(background.outcome, 'none')
+  assert.deepEqual(store.get('run-1').items.map((i) => i.draft.text), ['first', 'second'])
+  const reloaded = await setup({ queued: [], keepStorage: true })
+  assert.deepEqual(reloaded.sent, [])
+  assert.deepEqual(reloaded.store.get('run-1').items.map((i) => i.draft.text), ['first', 'second'])
+  assert.equal(reloaded.q.queueNotice.value, 'run.queueWaiting')
 })
 
 // Wiring (the repo has no store-mount tests): static checks on the sources.

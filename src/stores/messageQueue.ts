@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { reactive } from 'vue'
 import {
-  dropDue, dropLateWatch as dropLateWatchOf, editQueued, emptyQueue, enqueue as enqueueMessage, fireWatch as fireWatchOf,
+  dropDue as dropDueOf, dropLateWatch as dropLateWatchOf, editQueued, emptyQueue, enqueue as enqueueMessage, fireWatch as fireWatchOf,
   markTurnEnd as markTurnEndOf, onTurnEnd, removeQueued, requeue as requeueMessage, scheduleQueued, sendDue,
   setHeadWatch as setHeadWatchOf, setQueuedImages, takeBackgroundDue as takeBackgroundDueOf, takeQueued, unwatchQueued,
   withdrawLateSteer, type MessageQueue, type QueueHold,
@@ -142,6 +142,11 @@ export const useMessageQueueStore = defineStore('messageQueue', () => {
     return send
   }
 
+  /** A refused save of the chip edit that held this turn end spends it: nothing sends the head by itself. */
+  function dropDue(runId: string) {
+    change(runId, dropDueOf)
+  }
+
   /**
    * No composer shows the run: the main window's take of the message a turn
    * end left due, in the same one step as `takeDue`, so only one of them gets
@@ -162,7 +167,7 @@ export const useMessageQueueStore = defineStore('messageQueue', () => {
   function clearDueMarks() {
     const stored = storage.readMerged(queues)
     if (stored) replaceAll(stored)
-    for (const [runId, q] of Object.entries(queues)) if (q.due) write(runId, dropDue(q))
+    for (const [runId, q] of Object.entries(queues)) if (q.due) write(runId, dropDueOf(q))
   }
 
   // ── Sent at the quota reset (SE-15): rules in lib/messageQueue ──────────
@@ -212,7 +217,7 @@ export const useMessageQueueStore = defineStore('messageQueue', () => {
   }
 
   return {
-    queues, get, enqueue, edit, remove, take, requeue, setImages, turnEnded, markTurnEnd, takeDue, takeBackgroundDue,
-    clearDueMarks, withdrawSteer, schedule, unwatch, setHeadWatch, fireWatch, dropLateWatch,
+    queues, get, enqueue, edit, remove, take, requeue, setImages, turnEnded, markTurnEnd, takeDue, dropDue,
+    takeBackgroundDue, clearDueMarks, withdrawSteer, schedule, unwatch, setHeadWatch, fireWatch, dropLateWatch,
   }
 })

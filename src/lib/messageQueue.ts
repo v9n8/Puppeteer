@@ -257,8 +257,9 @@ export function takeBackgroundDue(
 }
 
 /**
- * The app started again: a mark left from before the quit is not the user
- * coming back to the session, so it goes. The messages and any hold stay.
+ * Drop the due mark; the messages and any hold stay. A new launch (a mark left
+ * from before the quit is not the user coming back to the session), or a refused
+ * save of the chip edit that held that turn end (the store's `dropDue`).
  */
 export function dropDue(q: MessageQueue): MessageQueue {
   return q.due ? { items: q.items, hold: q.hold } : q

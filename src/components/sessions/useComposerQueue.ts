@@ -125,10 +125,16 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     return quotaBack.value ? t('queueWatch.quotaBack') : t('queueWatch.heldNotice', { time: timeLabel(at) })
   }
   // The turn end this composer's own chip edit held back (drainQueue): the chips
-  // wait for that edit, not because the Session was closed. A drain that spends
-  // the mark, a switch or a new turn forgets it.
+  // wait for that edit, not because the Session was closed. A drain past the
+  // hold, a switch, a new turn or a chip sent by hand forgets it; a refused save
+  // spends the mark but keeps this, so the notice stays while the run is shown.
   const editHeldTurnEnd = ref<string | null>(null)
   watch(turnBusy, (busy) => { if (busy) editHeldTurnEnd.value = null })
+  // Turn ends this composer is draining, per run: until the head goes or the drain
+  // gives up, the chips are not "waiting" (the Session is open). A count, not a flag:
+  // one drain can start another (drainIfDue from its own save, the missing-image
+  // retry), and the first to finish must not bring the text back early.
+  const drainsInFlight = ref<Record<string, number>>({})
   // Why the chips are still waiting, shown above them once no turn is running.
   const queueNotice = computed(() => {
     if (!runQueue.value.items.length || turnBusy.value || sendingFollowUp.value) return ''
@@ -137,7 +143,8 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     if (hold === 'cancelled') return t('run.queueHeldCancelled')
     if (hold === 'budget') return budgetNotice()
     if (hold === 'steer') return t('run.queueHeldSteer')
-    if (runQueue.value.due && editHeldTurnEnd.value === currentRunId.value) return t('run.queueWaitingEdit')
+    if (drainsInFlight.value[currentRunId.value ?? '']) return ''
+    if (editHeldTurnEnd.value === currentRunId.value) return t('run.queueWaitingEdit')
     return t('run.queueWaiting')
   })
 
@@ -287,6 +294,15 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
 
   // `due`: the turn end is a stored mark (the main window's, or one kept for an open edit below); it is spent here, once.
   async function drainQueue(runId: string, status: string, due = false) {
+    const inFlight = drainsInFlight.value
+    inFlight[runId] = (inFlight[runId] ?? 0) + 1
+    try {
+      await drainTurnEnd(runId, status, due)
+    } finally {
+      if (--inFlight[runId] <= 0) delete inFlight[runId]
+    }
+  }
+  async function drainTurnEnd(runId: string, status: string, due: boolean) {
     await parking // a message queued just before the turn ended may still be saving its images
     if (!queueStore.get(runId).items.length || !(await ownsQueue(runId))) return
     const engine = loadedRunEngine.value || currentRun.value?.engine || effectiveEngine.value
@@ -297,7 +313,7 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     // An open edit the composer would refuse waits for the user to close it:
     // no menu or toast from a turn end, and not the old text the user deleted.
     // The turn end stays marked, so closing it without a refusal sends as this
-    // turn end would (drainIfDue); a refused save leaves the chips to the user.
+    // turn end would (drainIfDue); a refused save spends it: the chips wait for the user.
     const edit = editingQueuedId.value ? queuedEditText.value : null
     if (edit !== null && (puppeteerOwnedSlash(edit) || sideChatSlash(edit) || codexUnsupportedSlash(engine, edit))) {
       if (!due) queueStore.markTurnEnd(runId, status) // the background-task turn end has no mark of its own
@@ -394,6 +410,7 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     }
     const item = queueStore.take(runId, itemId)
     if (!item) return
+    editHeldTurnEnd.value = null // sent by hand: the edit no longer holds the chips (take drops the mark too)
     const { message, missing } = await outgoingOf(item)
     // A turn may have started while its images were read.
     const held = heldByPicks(item.picks)
@@ -426,12 +443,20 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     editingQueuedId.value = itemId
     queuedEditText.value = msg.text
   }
-  // A chip edited to a command the composer refuses keeps its old text.
+  // A chip edited to a command the composer refuses keeps its old text. When this
+  // edit held the turn end, the refused save spends it: the chips wait for the user
+  // (UX-192 S5), so showing the run again (a switch back, a reload, a pop-out)
+  // sends nothing by itself.
   function saveQueuedEdit() {
     const itemId = editingQueuedId.value
+    const runId = currentRunId.value
     editingQueuedId.value = null
-    if (!itemId || !currentRunId.value || refusedSlash(queuedEditText.value, false)) return
-    queueStore.edit(currentRunId.value, itemId, queuedEditText.value)
+    if (!itemId || !runId) return
+    if (refusedSlash(queuedEditText.value, false)) {
+      if (editHeldTurnEnd.value === runId) queueStore.dropDue(runId)
+      return
+    }
+    queueStore.edit(runId, itemId, queuedEditText.value)
     drainIfDue()
   }
   function cancelQueuedEdit() {

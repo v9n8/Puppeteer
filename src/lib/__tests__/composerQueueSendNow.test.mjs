@@ -191,6 +191,8 @@ test('a turn end with a chip edit open on /model or a command Codex lacks sends 
   const saved = await turnEnd('/model sonnet', 'claude')
   saved.q.saveQueuedEdit()
   assert.deepEqual([saved.opened, saved.texts, saved.q.editingQueuedId.value], [['model'], ['fix the test'], null])
+  // This composer stays alive and its refused save spent run-1's mark: off run-1, it can't drain the next setup's queue.
+  saved.core.currentRunId.value = null
   // Any other text is saved and sent, as before.
   const plain = await turnEnd('fix the other test', 'codex')
   assert.deepEqual([plain.sent.map((s) => s.message.text), plain.opened, plain.notices], [['fix the other test'], [], []])
@@ -221,8 +223,8 @@ test('closing a chip edit left open over a turn end sends as that turn end would
   }
   assert.deepEqual(await close('cancel'), { sent: ['fix the test'], chips: [], due: false })
   assert.deepEqual(await close('rewrite'), { sent: ['fix the lint'], chips: [], due: false })
-  // The old text the user deleted is not sent: the chip waits, its turn end still marked.
-  assert.deepEqual(await close('refused'), { sent: [], chips: ['fix the test'], due: true })
+  // The old text the user deleted is not sent: the refused save spends its turn end.
+  assert.deepEqual(await close('refused'), { sent: [], chips: ['fix the test'], due: false })
   assert.deepEqual(await close('cancel', { background: true }), { sent: ['fix the test'], chips: [], due: false })
 })
 
@@ -245,7 +247,7 @@ async function heldByEdit(text, engine, { second = false, background = false } =
 }
 const chipTexts = (q) => q.queuedMessages.value.map((m) => m.text)
 
-test('a turn end held by a refused chip edit says so, and still does after the refused save', async () => {
+test('a turn end held by a refused chip edit says so, and still does after the refused save, which spends the turn end', async () => {
   for (const [text, engine, notice] of [['/model sonnet', 'claude', []], ['/usage', 'codex', ['run.codexSlashUnsupported']]]) {
     const r = await heldByEdit(text, engine)
     assert.equal(r.q.queueNotice.value, 'run.queueWaitingEdit', `${text}: edit open`)
@@ -253,10 +255,75 @@ test('a turn end held by a refused chip edit says so, and still does after the r
     r.q.saveQueuedEdit()
     await settle()
     assert.equal(r.q.queueNotice.value, 'run.queueWaitingEdit', `${text}: after the refused save`)
-    assert.deepEqual([chipTexts(r.q), r.q.queueStore.get('run-1').due, r.sent, r.notices], [['fix the test'], true, [], notice], text)
+    assert.deepEqual([chipTexts(r.q), !!r.q.queueStore.get('run-1').due, r.sent, r.notices], [['fix the test'], false, [], notice], text)
   }
   const bg = await heldByEdit('/model sonnet', 'claude', { background: true })
   assert.deepEqual([bg.q.queueNotice.value, bg.sent], ['run.queueWaitingEdit', []])
+})
+
+// The refused save spent that turn end: showing the run again is not a send.
+// The chips go out by hand, or one per later turn end.
+const refusedSave = async (text, engine, opts) => {
+  const r = await heldByEdit(text, engine, opts)
+  r.q.saveQueuedEdit()
+  await settle()
+  return r
+}
+const switchAwayAndBack = async (r) => {
+  r.q.queueStore.enqueue('run-2', { text: 'other', images: [], files: [] })
+  r.core.currentRunId.value = 'run-2'
+  await settle()
+  r.core.currentRunId.value = 'run-1'
+  await settle()
+}
+
+test('after a refused save of the edit that held the turn end, switching away and back sends nothing', async () => {
+  for (const [text, engine] of [['/model sonnet', 'claude'], ['/usage', 'codex'], ['/btw x', 'codex']]) {
+    const r = await refusedSave(text, engine)
+    assert.deepEqual([r.sent, chipTexts(r.q), !!r.q.queueStore.get('run-1').due], [[], ['fix the test'], false], text)
+    assert.equal(r.q.queueNotice.value, 'run.queueWaitingEdit', `${text}: after the refused save`)
+    await switchAwayAndBack(r)
+    assert.deepEqual([r.sent, chipTexts(r.q)], [[], ['fix the test']], `${text}: shown again`)
+    assert.equal(r.q.queueNotice.value, 'run.queueWaiting', `${text}: shown again`)
+  }
+})
+
+test('a background-task turn end held by a refused edit is spent by the refused save too', async () => {
+  const r = await refusedSave('/model sonnet', 'claude', { background: true })
+  assert.equal(!!r.q.queueStore.get('run-1').due, false)
+  await switchAwayAndBack(r)
+  assert.deepEqual([r.sent, chipTexts(r.q)], [[], ['fix the test']])
+})
+
+test('after a refused save the chips go by hand or at a later turn end, one per turn end', async () => {
+  const later = await refusedSave('/model sonnet', 'claude', { second: true })
+  later.turnBusy.value = true
+  await settle()
+  later.turnBusy.value = false
+  later.q.queueStore.markTurnEnd('run-1', 'done')
+  await settle()
+  assert.deepEqual([later.sent.map((s) => s.message.text), chipTexts(later.q)], [['fix the test'], ['second']])
+  const byHand = await refusedSave('/model sonnet', 'claude')
+  await sendNow(byHand.q)
+  assert.deepEqual([byHand.sent.map((s) => s.message.text), chipTexts(byHand.q)], [['fix the test'], []])
+})
+
+test('a refused save while no turn end is held leaves the mark as it was', async () => {
+  // A turn end marked while the turn still shows as running (a late `run:done`): the edit did not hold it.
+  const r = await setup({ engine: 'claude' })
+  r.q.startQueuedEdit(r.q.queuedMessages.value[0].id)
+  r.q.queuedEditText.value = '/model sonnet'
+  r.q.queueStore.markTurnEnd('run-1', 'done')
+  r.q.saveQueuedEdit()
+  assert.equal(r.q.queueStore.get('run-1').due, true)
+  r.turnBusy.value = false
+  await settle()
+  assert.deepEqual(r.sent.map((s) => s.message.text), ['fix the test'])
+  const unmarked = await setup({ engine: 'claude' })
+  unmarked.q.startQueuedEdit(unmarked.q.queuedMessages.value[0].id)
+  unmarked.q.queuedEditText.value = '/model sonnet'
+  unmarked.q.saveQueuedEdit()
+  assert.equal(unmarked.q.queueStore.get('run-1').due, undefined)
 })
 
 test('closing the edit that held a turn end sends the head; the next chip shows the usual notice', async () => {
