@@ -23,7 +23,12 @@ pub fn intersect(global: &EnabledModels, project: Option<&EnabledModels>) -> Ena
         (g, None) => g.clone(),
         (Some(g), Some(p)) => Some(p.iter().filter(|id| g.contains(id)).cloned().collect()),
     };
-    EnabledModels { claude: one(&global.claude, &project.claude), codex: one(&global.codex, &project.codex) }
+    EnabledModels {
+        claude: one(&global.claude, &project.claude),
+        codex: one(&global.codex, &project.codex),
+        // A project list read from its column has no map: the CLI's is the global one.
+        claude_aliases: global.claude_aliases.clone(),
+    }
 }
 
 /// A project's name and own list; `None` when it follows Settings › Model, is gone,
@@ -83,7 +88,18 @@ mod tests {
 
     fn only(claude: Option<&[&str]>, codex: Option<&[&str]>) -> EnabledModels {
         let v = |l: Option<&[&str]>| l.map(|l| l.iter().map(|s| s.to_string()).collect());
-        EnabledModels { claude: v(claude), codex: v(codex) }
+        EnabledModels { claude: v(claude), codex: v(codex), ..Default::default() }
+    }
+
+    #[test]
+    fn the_global_alias_map_holds_in_the_project() {
+        let map: super::super::AliasMap = [("haiku".to_string(), "claude-haiku-5-5".to_string())].into();
+        let global = only(None, None).with_claude_aliases(map.clone());
+        let own = only(Some(&["claude-haiku-4-5", "claude-sonnet-4-6"]), None);
+        let on = intersect(&global, Some(&own));
+        assert_eq!(on.claude_aliases, map);
+        assert!(check_model("claude", Some("haiku"), None, &on).is_err());
+        assert!(check_model("claude", Some("haiku"), None, &intersect(&global, None)).is_ok());
     }
 
     #[test]

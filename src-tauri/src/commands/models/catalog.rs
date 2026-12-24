@@ -53,6 +53,7 @@ type Job = (Source, String, InFlight);
 pub(crate) struct Discovery {
     pub models: Vec<ModelOption>,
     pub reported_default: Option<String>,
+    pub aliases: model_policy::AliasMap,
 }
 
 #[derive(Clone, Debug)]
@@ -252,6 +253,7 @@ async fn reserve(
                 fingerprint: source.fingerprint.clone(),
                 scanning: None,
                 reported_default: None,
+                aliases: Default::default(),
                 refreshed_at: None,
                 models: vec![],
                 error: None,
@@ -310,6 +312,7 @@ async fn complete(
         Ok(scan) => {
             entry.models = scan.models;
             entry.reported_default = scan.reported_default;
+            entry.aliases = scan.aliases;
             entry.refreshed_at = Some(now_iso());
             entry.error = None;
             entry.error_at = None;

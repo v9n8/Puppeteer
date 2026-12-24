@@ -88,9 +88,7 @@ pub async fn load(db: &Db, project_id: &str) -> SubagentEnv {
     let effort = setting(db, SETTING_EFFORT).await;
     // The lists only matter for a chosen model; skip the reads otherwise.
     let enabled = if model.as_deref().is_some_and(|m| !m.trim().is_empty()) {
-        let global = model_policy::load_enabled(db).await;
-        let project = model_policy::project::load(db, project_id).await;
-        model_policy::project::intersect(&global, project.as_ref().map(|(_, own)| own))
+        model_policy::load_enabled_for(db, project_id).await
     } else {
         EnabledModels::default()
     };
@@ -233,11 +231,34 @@ mod tests {
         let (cmd, note) = spawn_env(&db).await;
         assert_eq!(env(&cmd, MODEL_ENV), Some(None));
         assert!(note.is_some());
-        // An alias is no id a list can name, so it is never turned off.
+        // With no scan, nothing says which id an alias runs, so it is never turned off.
         set_setting(&db, SETTING_MODEL, "sonnet").await.unwrap();
         let (cmd, note) = spawn_env(&db).await;
         assert_eq!(env(&cmd, MODEL_ENV), Some(Some("sonnet".into())));
         assert!(note.is_none());
+    }
+
+    #[test]
+    fn an_alias_whose_model_is_off_is_skipped() {
+        let map = [("haiku".to_string(), "claude-haiku-5-5".to_string())].into();
+        let off = EnabledModels { claude: Some(vec!["claude-haiku-4-5-20251001".into()]), ..Default::default() }.with_claude_aliases(map);
+        let env = decide(Some("haiku"), None, &off);
+        assert_eq!((env.model.as_deref(), env.skipped_model.as_deref()), (None, Some("haiku")));
+        assert!(env.note().is_some_and(|n| n.contains("Sub-agent model haiku is turned off")));
+    }
+
+    #[tokio::test]
+    async fn a_scanned_alias_whose_model_is_off_is_skipped() {
+        let db = db().await;
+        crate::commands::models::fixtures::scanned_aliases(&db).await;
+        set_setting(&db, SETTING_MODEL, "haiku").await.unwrap();
+        set_setting(&db, model_policy::SETTING, r#"{"claude":["claude-haiku-4-5-20251001"],"codex":null}"#).await.unwrap();
+        let (cmd, note) = spawn_env(&db).await;
+        assert_eq!(env(&cmd, MODEL_ENV), Some(None));
+        assert!(note.is_some_and(|n| n.contains("haiku")));
+        // Back on: the alias reaches the env as it is.
+        set_setting(&db, model_policy::SETTING, r#"{"claude":["claude-haiku-5-5"],"codex":null}"#).await.unwrap();
+        assert_eq!(env(&spawn_env(&db).await.0, MODEL_ENV), Some(Some("haiku".into())));
     }
 
     #[test]

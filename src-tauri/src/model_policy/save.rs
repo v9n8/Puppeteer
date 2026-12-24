@@ -6,7 +6,7 @@ use serde::Serialize;
 use sqlx::{Row, SqliteConnection};
 use tauri::State;
 
-use super::{first_enabled, intersect, is_disabled, EnabledModels, SETTING};
+use super::{first_enabled, intersect, is_disabled, load_aliases, load_catalog, resolve_allowed, EnabledModels, SETTING};
 use crate::commands::settings::DEFAULT_CLAUDE_FALLBACK_MODEL;
 use crate::db::Db;
 
@@ -54,21 +54,29 @@ impl DefaultChange {
     }
 }
 
-/// What `value` becomes on `engine`: `None` when it stays (empty, an alias, an
-/// id that is on), else the first id still on, or `""` (the engine picks).
+/// What `value` becomes on `engine`: `None` when it stays (empty, an alias the
+/// last scan did not list, an id or alias that is on), else the first id still
+/// on, or `""` (the engine picks).
 fn moved(engine: &str, value: &str, enabled: &EnabledModels) -> Option<String> {
     is_disabled(engine, value, enabled).then(|| first_enabled(engine, enabled))
 }
 
 /// The fallback setting may list several models (tried in order): the ones now
-/// off are dropped, and with none left it goes back to the `sonnet` alias.
+/// off are dropped, and with none left it goes back to the `sonnet` alias. When
+/// that alias is off too it becomes `""`, which [`save`] fills from the catalog.
 fn moved_fallback(value: &str, enabled: &EnabledModels) -> Option<String> {
     let items: Vec<&str> = value.split(',').map(str::trim).filter(|m| !m.is_empty()).collect();
     if !items.iter().any(|m| is_disabled("claude", m, enabled)) {
         return None;
     }
     let kept: Vec<&str> = items.into_iter().filter(|m| !is_disabled("claude", m, enabled)).collect();
-    Some(if kept.is_empty() { DEFAULT_CLAUDE_FALLBACK_MODEL.to_string() } else { kept.join(",") })
+    Some(if !kept.is_empty() {
+        kept.join(",")
+    } else if is_disabled("claude", DEFAULT_CLAUDE_FALLBACK_MODEL, enabled) {
+        String::new()
+    } else {
+        DEFAULT_CLAUDE_FALLBACK_MODEL.to_string()
+    })
 }
 
 /// The defaults `enabled` moves, in a stable order (global ones, then projects).
@@ -195,10 +203,12 @@ pub async fn save(db: &Db, value: &str, dry_run: bool) -> Result<Vec<DefaultChan
     if !serde_json::from_str::<serde_json::Value>(value).is_ok_and(|v| v.is_object()) {
         return Err(format!("{SETTING} must be a JSON object"));
     }
-    let enabled = EnabledModels::parse(Some(value));
+    let enabled = EnabledModels::parse(Some(value)).with_claude_aliases(load_aliases(db).await);
     // Read before the transaction: the catalog reads through the pool.
     let claude = crate::commands::models::replacement(db, "claude", &enabled).await?;
     let codex = crate::commands::models::replacement(db, "codex", &enabled).await?;
+    // Where a fallback with nothing left goes once the `sonnet` alias is off too.
+    let fallback = resolve_allowed("claude", DEFAULT_CLAUDE_FALLBACK_MODEL, &enabled, &load_catalog(db, "claude").await);
     // IMMEDIATE when saving: it reads before it writes, and a deferred BEGIN fails at once when another
     // writer holds the lock. The preview only reads, so it never waits on a writer.
     let begin = if dry_run { "BEGIN" } else { "BEGIN IMMEDIATE" };
@@ -210,6 +220,10 @@ pub async fn save(db: &Db, value: &str, dry_run: bool) -> Result<Vec<DefaultChan
         let better = match change.place.as_str() {
             "claude_model" => &claude,
             "codex_model" => &codex,
+            "claude_fallback_model" if change.to.is_empty() => {
+                tracing::info!(event = "claude_fallback_resolved", from = %change.from, to = ?fallback.model, reason = fallback.reason.as_str(), dry_run);
+                &fallback.model
+            }
             _ => continue,
         };
         if let Some(id) = better {
@@ -340,6 +354,47 @@ mod tests {
         for v in [None, Some(String::new())] {
             assert!(reassign_defaults(&DefaultSlots { claude_fallback_model: v, ..Default::default() }, &e).is_empty());
         }
+    }
+
+    fn with_aliases(raw: &str) -> EnabledModels {
+        enabled(raw).with_claude_aliases(
+            [("haiku", "claude-haiku-5-5"), ("sonnet", "claude-sonnet-5-5")]
+                .into_iter()
+                .map(|(a, id)| (a.to_string(), id.to_string()))
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn a_default_alias_whose_model_is_off_moves() {
+        let e = with_aliases(r#"{"claude":["claude-sonnet-5-5","claude-haiku-4-5-20251001"]}"#);
+        let own = enabled(r#"{"claude":["claude-haiku-4-5-20251001","claude-sonnet-5-5"]}"#);
+        let slots = DefaultSlots {
+            claude_model: "haiku".into(),
+            translate_model: "sonnet".into(),
+            projects: vec![ProjectModels { id: "p1".into(), name: "A".into(), claude: Some("haiku".into()), codex: None, enabled: Some(own) }],
+            ..Default::default()
+        };
+        let got = reassign_defaults(&slots, &e);
+        // `sonnet` runs an id that is on, so it stays.
+        assert_eq!(got.len(), 2, "{got:?}");
+        assert_eq!(got[0], change("claude_model", "haiku", "claude-sonnet-5-5"));
+        assert_eq!(got[1].place, "project.default_model_claude");
+        // The project's first model on in both lists.
+        assert_eq!((got[1].from.as_str(), got[1].to.as_str()), ("haiku", "claude-haiku-4-5-20251001"));
+    }
+
+    #[test]
+    fn the_fallback_never_goes_back_to_a_sonnet_alias_that_is_off() {
+        let e = with_aliases(r#"{"claude":["claude-haiku-4-5-20251001"]}"#);
+        let one = DefaultSlots { claude_fallback_model: Some("claude-opus-4-8".into()), ..Default::default() };
+        assert_eq!(reassign_defaults(&one, &e), vec![change("claude_fallback_model", "claude-opus-4-8", "")]);
+        // An alias in the list is dropped like an id.
+        let list = DefaultSlots { claude_fallback_model: Some("sonnet, claude-haiku-4-5-20251001".into()), ..Default::default() };
+        assert_eq!(
+            reassign_defaults(&list, &e),
+            vec![change("claude_fallback_model", "sonnet, claude-haiku-4-5-20251001", "claude-haiku-4-5-20251001")]
+        );
     }
 
     #[test]
@@ -499,6 +554,36 @@ mod tests {
             assert!(save(&db, bad, false).await.is_err(), "{bad}");
         }
         assert_eq!(setting(&db, SETTING).await, None);
+    }
+
+    use crate::commands::models::fixtures::{memory_db, scanned_aliases, set};
+
+    #[tokio::test]
+    async fn the_preview_moves_an_alias_default_to_the_reported_default() {
+        let db = memory_db().await;
+        scanned_aliases(&db).await;
+        set(&db, "claude_model", "haiku").await;
+        let list = r#"{"claude":["claude-haiku-4-5-20251001","claude-opus-5-5"],"codex":null}"#;
+        let dry = save(&db, list, true).await.unwrap();
+        assert_eq!(dry, vec![change("claude_model", "haiku", "claude-opus-5-5")]);
+        assert_eq!(setting(&db, "claude_model").await.as_deref(), Some("haiku"));
+    }
+
+    #[tokio::test]
+    async fn a_fallback_with_every_sonnet_off_takes_the_replacement() {
+        let db = memory_db().await;
+        scanned_aliases(&db).await;
+        set(&db, "claude_fallback_model", "claude-opus-4-8").await;
+        let list = r#"{"claude":["claude-haiku-5-5","claude-opus-5-5"],"codex":null}"#;
+        let dry = save(&db, list, true).await.unwrap();
+        // No Sonnet on: the reported default, not the `sonnet` alias.
+        assert_eq!(dry, vec![change("claude_fallback_model", "claude-opus-4-8", "claude-opus-5-5")]);
+        assert_eq!(save(&db, list, false).await.unwrap(), dry);
+        assert_eq!(setting(&db, "claude_fallback_model").await.as_deref(), Some("claude-opus-5-5"));
+        // Nothing on at all: the fallback is turned off.
+        set(&db, "claude_fallback_model", "claude-opus-4-8").await;
+        let none = save(&db, r#"{"claude":[],"codex":null}"#, true).await.unwrap();
+        assert!(none.contains(&change("claude_fallback_model", "claude-opus-4-8", "")), "{none:?}");
     }
 
     /// Another writer holds the write lock when the user saves: the save waits for it

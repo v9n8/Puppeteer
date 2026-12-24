@@ -42,7 +42,7 @@ pub(super) fn merged_list(
         };
         Some(ids.iter().filter(ok).cloned().collect())
     };
-    Some(EnabledModels { claude: keep("claude"), codex: keep("codex") })
+    Some(EnabledModels { claude: keep("claude"), codex: keep("codex"), ..Default::default() })
 }
 
 /// After the import (settings first, then projects and styles): a project default the

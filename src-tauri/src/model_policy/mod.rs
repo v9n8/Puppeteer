@@ -12,11 +12,15 @@
 //! that names a model now off, so the refusal is only a safety net for the paths
 //! that write the setting directly (`update_setting` from Remote, a restored backup).
 //! A project may narrow the list further (Project › Model, V3-64, [`project`]).
+//! A Claude alias (`haiku`, `opus[1m]`…) is off with the id the last scan says it
+//! runs ([`AliasMap`]); before any scan an alias is not governed.
 
 pub mod project;
+pub mod resolve;
 pub mod save;
 
 pub use project::{intersect, wire_projects};
+pub use resolve::{load_catalog, resolve_allowed};
 
 use serde::{Deserialize, Serialize};
 
@@ -28,11 +32,20 @@ pub const SETTING: &str = "enabled_models";
 /// Engines the list covers.
 const ENGINES: &[&str] = &["claude", "codex"];
 
+/// Claude alias → the id the CLI resolves it to (`haiku` → `claude-haiku-5-5`,
+/// `opus[1m]` → `claude-opus-5-5[1m]`, `default` → the account's default), from the
+/// active Claude source's last good scan. Empty = no scan: aliases are not governed.
+pub type AliasMap = std::collections::BTreeMap<String, String>;
+
 /// Which models of each engine are on; `None` = every model of that engine.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EnabledModels {
     pub claude: Option<Vec<String>>,
     pub codex: Option<Vec<String>>,
+    /// What the CLI makes of each alias ([`load_enabled`] attaches it). Never stored
+    /// nor taken from the UI: the list is the person's, the map the CLI's.
+    #[serde(skip)]
+    pub claude_aliases: AliasMap,
 }
 
 impl EnabledModels {
@@ -53,7 +66,17 @@ impl EnabledModels {
             }
             Some(out)
         };
-        Self { claude: list("claude"), codex: list("codex") }
+        Self { claude: list("claude"), codex: list("codex"), claude_aliases: AliasMap::new() }
+    }
+
+    pub fn with_claude_aliases(self, claude_aliases: AliasMap) -> Self {
+        Self { claude_aliases, ..self }
+    }
+
+    /// The id a Claude alias points to; any other value (trimmed) as is.
+    pub fn resolve_alias<'a>(&'a self, model: &'a str) -> &'a str {
+        let model = model.trim();
+        self.claude_aliases.get(model).map_or(model, String::as_str)
     }
 
     /// The normalized JSON stored and handed to the UI.
@@ -78,7 +101,8 @@ impl EnabledModels {
 /// Whether the list decides about `model` on `engine`. Empty is the engine's own
 /// pick, a model known to be the other engine's is dropped before a run uses it
 /// (`runs::resolve_model_for_engine`), and a Claude family alias (`sonnet`,
-/// `opus[1m]`…) is not an id the list can name. Codex has no aliases.
+/// `opus[1m]`…) is not an id the list can name: [`is_disabled`] resolves the
+/// aliases it knows first. Codex has no aliases.
 fn governed(engine: &str, model: &str) -> bool {
     if model.is_empty() {
         return false;
@@ -93,9 +117,10 @@ fn governed(engine: &str, model: &str) -> bool {
     }
 }
 
-/// Whether `model` is a concrete id of `engine` that the list turns off.
+/// Whether `model` is a concrete id of `engine` that the list turns off, or a
+/// Claude alias whose id is.
 pub fn is_disabled(engine: &str, model: &str, enabled: &EnabledModels) -> bool {
-    let model = model.trim();
+    let model = if engine == "claude" { enabled.resolve_alias(model) } else { model.trim() };
     governed(engine, model) && enabled.list(engine).is_some_and(|ids| !ids.iter().any(|id| id == model))
 }
 
@@ -141,7 +166,7 @@ pub fn blocked_message(blocked: &ModelBlocked, from_default: bool) -> String {
     }
 }
 
-pub async fn load_enabled(db: &Db) -> EnabledModels {
+async fn load_list(db: &Db) -> EnabledModels {
     let raw: Option<String> = sqlx::query_scalar("SELECT value FROM settings WHERE key = ?")
         .bind(SETTING)
         .fetch_optional(db)
@@ -151,6 +176,31 @@ pub async fn load_enabled(db: &Db) -> EnabledModels {
             None
         });
     EnabledModels::parse(raw.as_deref())
+}
+
+/// The alias map of the active Claude source (the one `replacement` reads); empty
+/// with no scan or when the catalog cannot be read.
+pub async fn load_aliases(db: &Db) -> AliasMap {
+    match crate::commands::models::snapshot(db).await {
+        Ok(caches) => caches.claude.get(&caches.claude_active_key).map(|e| e.aliases.clone()).unwrap_or_default(),
+        Err(e) => {
+            tracing::warn!(event = "claude_aliases_read_failed", error = %e);
+            AliasMap::new()
+        }
+    }
+}
+
+/// Settings › Model, with the alias map attached.
+pub async fn load_enabled(db: &Db) -> EnabledModels {
+    load_list(db).await.with_claude_aliases(load_aliases(db).await)
+}
+
+/// The models a run of `project_id` may use: Settings › Model narrowed by the
+/// project's own list (V3-64), with the alias map.
+pub async fn load_enabled_for(db: &Db, project_id: &str) -> EnabledModels {
+    let global = load_enabled(db).await;
+    let own = project::load(db, project_id).await;
+    intersect(&global, own.as_ref().map(|(_, own)| own))
 }
 
 /// Refuse a run start whose resolved `model` is off. `picked` is the caller's
@@ -192,7 +242,8 @@ pub fn notify_changed(app: &tauri::AppHandle) {
 /// The list for a phone's `engine_model_options` frame; `None` when every
 /// model is on (the field is then left out).
 pub async fn wire(db: &Db) -> Option<crate::remote::protocol::EnabledModelsWire> {
-    let enabled = load_enabled(db).await;
+    // The phone gets the list only, so the alias map is not read.
+    let enabled = load_list(db).await;
     (!enabled.all_on()).then(|| crate::remote::protocol::EnabledModelsWire {
         claude: enabled.claude,
         codex: enabled.codex,
@@ -205,7 +256,38 @@ mod tests {
 
     fn only(claude: Option<&[&str]>, codex: Option<&[&str]>) -> EnabledModels {
         let v = |l: Option<&[&str]>| l.map(|l| l.iter().map(|s| s.to_string()).collect());
-        EnabledModels { claude: v(claude), codex: v(codex) }
+        EnabledModels { claude: v(claude), codex: v(codex), ..Default::default() }
+    }
+
+    /// The aliases of the real scan this module's tests name.
+    fn aliases(e: EnabledModels) -> EnabledModels {
+        e.with_claude_aliases(
+            [("haiku", "claude-haiku-5-5"), ("opus[1m]", "claude-opus-5-5[1m]")]
+                .into_iter()
+                .map(|(a, id)| (a.to_string(), id.to_string()))
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn an_alias_is_off_when_the_id_it_runs_is_off() {
+        let on = aliases(only(Some(&["claude-haiku-5-5"]), None));
+        assert!(!is_disabled("claude", "haiku", &on));
+        let off = aliases(only(Some(&["claude-haiku-4-5-20251001", "claude-opus-5-5"]), Some(&[])));
+        assert!(is_disabled("claude", " haiku ", &off));
+        assert_eq!(check_model("claude", Some("haiku"), None, &off), Err(ModelBlocked { model: "haiku".into() }));
+        // The run's own alias still resumes.
+        assert!(check_model("claude", Some("haiku"), Some("haiku"), &off).is_ok());
+        // No scan, or an alias the scan did not list: not governed, as before.
+        assert!(!is_disabled("claude", "haiku", &only(Some(&["claude-haiku-4-5-20251001"]), None)));
+        assert!(!is_disabled("claude", "sonnet", &off));
+        // The 1M alias is off with its own id, not with the plain one.
+        assert!(is_disabled("claude", "opus[1m]", &off));
+        assert!(!is_disabled("claude", "opus[1m]", &aliases(only(Some(&["claude-opus-5-5[1m]"]), None))));
+        // A Codex value is never looked up in the Claude map (resolved, it would be another engine's).
+        assert!(is_disabled("codex", "haiku", &off));
+        assert_eq!(off.resolve_alias(" haiku "), "claude-haiku-5-5");
+        assert_eq!(off.resolve_alias(" claude-opus-5-5 "), "claude-opus-5-5");
     }
 
     #[test]
@@ -308,6 +390,29 @@ mod tests {
         assert!(dropped.unwrap_err().starts_with("model_default_disabled:"));
         assert!(ensure_allowed(&db, "p", "claude", Some("claude-opus-4-8"), Some("claude-opus-4-8"), None).await.is_ok());
         assert!(ensure_allowed(&db, "p", "codex", Some("gpt-5.4"), None, None).await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn ensure_allowed_refuses_an_alias_whose_model_is_off() {
+        let db = crate::commands::models::fixtures::memory_db().await;
+        crate::commands::models::fixtures::scanned_aliases(&db).await;
+        crate::commands::settings::set_setting(&db, SETTING, r#"{"claude":["claude-haiku-4-5-20251001","claude-opus-5-5"]}"#).await.unwrap();
+        let picked = ensure_allowed(&db, "p", "claude", Some("haiku"), None, Some("haiku")).await.unwrap_err();
+        assert!(picked.starts_with("model_disabled:haiku: "), "{picked}");
+        let default = ensure_allowed(&db, "p", "claude", Some("haiku"), None, None).await.unwrap_err();
+        assert!(default.starts_with("model_default_disabled:haiku: "), "{default}");
+        // An old session on the alias resumes; an alias whose id is on starts.
+        assert!(ensure_allowed(&db, "p", "claude", Some("haiku"), Some("haiku"), None).await.is_ok());
+        assert!(ensure_allowed(&db, "p", "claude", Some("opus"), None, Some("opus")).await.is_ok());
+        // The project's list goes through the same map.
+        sqlx::query(r#"INSERT INTO projects (id, name, path, created_at, enabled_models) VALUES ('p1', 'Client', '/a', 'c', '{"claude":["claude-haiku-4-5-20251001"]}')"#)
+            .execute(&db)
+            .await
+            .unwrap();
+        let project = ensure_allowed(&db, "p1", "claude", Some("opus"), None, Some("opus")).await.unwrap_err();
+        assert!(project.starts_with("model_disabled:opus: ") && project.contains("for project \"Client\""), "{project}");
+        assert!(is_disabled("claude", "opus", &load_enabled_for(&db, "p1").await));
+        assert!(!is_disabled("claude", "opus", &load_enabled_for(&db, "p").await));
     }
 
     #[tokio::test]

@@ -486,6 +486,7 @@ mod tests {
             enabled_models: Some(EnabledModels {
                 claude: Some(vec![" claude-haiku-4-5 ".into(), "claude-haiku-4-5".into(), "".into()]),
                 codex: None,
+                ..Default::default()
             }),
             ..Default::default()
         };
@@ -533,6 +534,22 @@ mod tests {
             ..Default::default()
         };
         assert!(set(&db, "p2", both).await.is_err());
+    }
+
+    /// Once a scan says which id an alias runs, the alias is off with it.
+    #[tokio::test]
+    async fn a_default_alias_whose_model_is_off_is_refused() {
+        let db = test_db().await;
+        crate::commands::models::fixtures::scanned_aliases(&db).await;
+        let own = |claude: &str| ProjectSessionDefaults {
+            model_claude: Some(claude.to_string()),
+            enabled_models: Some(EnabledModels::parse(Some(r#"{"claude":["claude-haiku-4-5-20251001","claude-opus-5-5"]}"#))),
+            ..Default::default()
+        };
+        let e = set(&db, "p1", own("haiku")).await.unwrap_err();
+        assert!(e.contains("Model haiku is turned off"), "{e}");
+        assert_eq!(load(&db, "p1").await.model_claude, None);
+        set(&db, "p1", own("opus")).await.unwrap();
     }
 
     #[tokio::test]

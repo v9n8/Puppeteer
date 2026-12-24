@@ -2,7 +2,7 @@
 // Run: node --test src/lib/__tests__/modelDefaultsUsage.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { modelDefaultsUsage, defaultChangePlace } from '../modelDefaultsUsage.ts'
+import { modelDefaultsUsage, defaultChangePlace, blankTargetKey } from '../modelDefaultsUsage.ts'
 
 test('each default names its model under its engine', () => {
   const usage = modelDefaultsUsage(
@@ -51,4 +51,13 @@ test('defaultChangePlace maps the backend place to the screen that edits it', ()
   assert.deepEqual(c('translate_model'), { place: 'translate', section: 'translate' })
   assert.deepEqual(c('translate_codex_model'), { place: 'translate', section: 'translate' })
   assert.deepEqual(c('project.default_model_claude'), { place: 'project' })
+})
+
+test("blankTargetKey: '' turns a fallback off, a project follows Settings, the rest let the engine pick", () => {
+  const k = (place) => blankTargetKey({ place, from: 'x', to: '' })
+  assert.equal(k('claude_fallback_model'), 'settings.ai.fallbackOff')
+  assert.equal(k('codex_fallback_model'), 'settings.ai.fallbackOff')
+  assert.equal(k('project.default_model_claude'), 'settings.model.save.followSettings')
+  assert.equal(k('claude_model'), 'settings.ai.modelDefault')
+  assert.equal(k('translate_model'), 'settings.ai.modelDefault')
 })

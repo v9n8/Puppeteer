@@ -4,7 +4,7 @@
 //! Only the separate, user-requested Claude validation runs billed turns.
 
 mod catalog;
-pub(crate) use catalog::{default_model_id, eligible_model_ids, reconcile_soon, replacement, snapshot};
+pub(crate) use catalog::{default_model_id, eligible_model_ids, preferred, reconcile_soon, replacement, snapshot};
 pub(super) use catalog::{invalidate, refresh, Discovery};
 #[cfg(test)]
 pub(crate) use catalog::tests as fixtures;
@@ -72,6 +72,9 @@ pub struct ModelCacheEntry {
     #[serde(default)]
     pub fingerprint: String,
     pub reported_default: Option<String>,
+    /// Claude alias → the id it runs, from the last successful scan (none for Codex).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub aliases: crate::model_policy::AliasMap,
     pub scanning: Option<String>,
     /// The last sign-in check failed without saying "signed out": the verified
     /// list of this lifetime stays, shown with this warning.
@@ -577,7 +580,7 @@ fn parse_codex_models(stdout: &str) -> Result<Discovery, String> {
     scored.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
     let mut seen = std::collections::HashSet::new();
     let models = scored.into_iter().map(|(_, _, m)| m).filter(|m| seen.insert(m.value.clone())).collect();
-    Ok(Discovery { models, reported_default })
+    Ok(Discovery { models, reported_default, aliases: Default::default() })
 }
 
 /// Parse JSON that may be surrounded by non-JSON log noise: try the whole trimmed

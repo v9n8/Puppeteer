@@ -62,7 +62,7 @@ export interface DefaultChange {
   /** The setting key, or `project.<column>`. */
   place: string
   from: string
-  /** '' = the engine picks (a project then follows Settings). */
+  /** '' = the engine picks, a project follows Settings, a fallback is off ({@link blankTargetKey}). */
   to: string
   project_id?: string
   project_name?: string
@@ -82,5 +82,17 @@ export function defaultChangePlace(change: DefaultChange): { place: ModelUsePlac
       return { place: 'translate', section: 'translate' }
     default:
       return { place: 'project' }
+  }
+}
+
+/** The i18n key that names a change's `to` when it is '' (what '' means depends on the place). */
+export function blankTargetKey(change: DefaultChange): string {
+  switch (defaultChangePlace(change).place) {
+    case 'project':
+      return 'settings.model.save.followSettings'
+    case 'fallback':
+      return 'settings.ai.fallbackOff'
+    default:
+      return 'settings.ai.modelDefault'
   }
 }

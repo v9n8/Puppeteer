@@ -10,6 +10,7 @@ use super::lists_sync::{emit_changed, ListKind};
 use super::models::{refresh, Discovery, ModelCacheEntry, ModelOption};
 use crate::db::Db;
 use crate::mcp_discovery::probe::ProbeSpawn;
+use crate::model_policy::AliasMap;
 use crate::procs::HideConsole;
 use crate::runs::sidecar::{apply_claude_config_dir, augment_command_path, detach_sidecar_process_group};
 use serde::Deserialize;
@@ -30,9 +31,11 @@ struct ModelLine {
     name: Option<String>,
 }
 
-/// Keep full pinned IDs in CLI order, including explicit context variants.
+/// Keep full pinned IDs in CLI order, including explicit context variants, and the
+/// id each alias resolves to (`haiku` → `claude-haiku-5-5`, `default` included).
 fn parse_model_list(stdout: &str) -> Result<Discovery, String> {
     let mut reported_default = None;
+    let mut aliases = AliasMap::new();
     let mut models: Vec<ModelOption> = Vec::new();
     for line in stdout.lines().map(str::trim).filter(|l| l.starts_with('{')) {
         let Ok(value) = serde_json::from_str::<serde_json::Value>(line) else { continue };
@@ -40,7 +43,12 @@ fn parse_model_list(stdout: &str) -> Result<Discovery, String> {
             Some("model") => {
                 let Ok(row) = serde_json::from_value::<ModelLine>(value) else { continue };
                 let raw = row.value.unwrap_or_default();
-                if raw.trim() == "default" {
+                // The model policy turns an alias off with the id it runs (first line wins, CLI order).
+                let alias = raw.trim();
+                if let Some(id) = row.resolved.as_deref().map(str::trim).filter(|r| !r.is_empty() && !alias.is_empty() && *r != alias) {
+                    aliases.entry(alias.to_owned()).or_insert_with(|| id.to_owned());
+                }
+                if alias == "default" {
                     reported_default = row.resolved.map(|s| s.trim().to_owned());
                     continue;
                 }
@@ -51,7 +59,7 @@ fn parse_model_list(stdout: &str) -> Result<Discovery, String> {
                 let label = row.name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| id.clone());
                 models.push(ModelOption { value: id, label, description: None, effort_levels: Vec::new(), context_window: None });
             }
-            Some("done") => return Ok(Discovery { models, reported_default }),
+            Some("done") => return Ok(Discovery { models, reported_default, aliases }),
             Some("error") => {
                 let message = value.get("error").and_then(|e| e.as_str()).unwrap_or("the model list failed");
                 return Err(message.chars().take(MESSAGE_CAP).collect());
@@ -145,9 +153,9 @@ mod tests {
     fn a_real_scan_gives_the_pinned_ids_in_cli_order() {
         let scan = parse_model_list(SCAN).unwrap();
         assert_eq!(scan.reported_default.as_deref(), Some("claude-opus-5-5"));
-        let models = scan.models;
+        let models = &scan.models;
         assert_eq!(
-            ids(&models),
+            ids(models),
             [
                 "claude-opus-5-5",
                 "claude-fable-5-2",
@@ -164,6 +172,18 @@ mod tests {
                 "claude-sonnet-4-6",
             ]
         );
+        // Every alias keeps the id it runs; a pinned id is no alias.
+        let aliases: Vec<_> = scan.aliases.iter().map(|(a, id)| (a.as_str(), id.as_str())).collect();
+        assert_eq!(
+            aliases,
+            [
+                ("default", "claude-opus-5-5"),
+                ("fable", "claude-fable-5-1"),
+                ("haiku", "claude-haiku-5-5"),
+                ("opus", "claude-opus-5-5"),
+                ("sonnet", "claude-sonnet-5-5"),
+            ]
+        );
         // `default` resolves to Opus 5.5 too, but is dropped: the `opus` row names it.
         assert_eq!(models[0].label, "Opus 5.5");
         assert!(models.iter().all(|m| m.description.is_none() && m.effort_levels.is_empty()));
@@ -178,7 +198,10 @@ mod tests {
             {\"type\":\"other\"}\n\
             {\"type\":\"model\",\"value\":\"claude-new-1\",\"resolved\":\"\",\"name\":\"Again\"}\n\
             {\"type\":\"done\",\"count\":3}\n";
-        let models = parse_model_list(out).unwrap().models;
+        let scan = parse_model_list(out).unwrap();
+        // `sonnet` resolved to nothing: no alias is kept.
+        assert!(scan.aliases.is_empty(), "{:?}", scan.aliases);
+        let models = scan.models;
         assert_eq!(ids(&models), ["claude-new-1"]);
         // No name: the id is the label.
         assert_eq!(models[0].label, "claude-new-1");
@@ -190,7 +213,11 @@ mod tests {
             {\"type\":\"model\",\"value\":\"claude-sonnet-6[1m]\",\"resolved\":null,\"name\":null}\n\
             {\"type\":\"model\",\"value\":\"opus\",\"resolved\":\"claude-opus-5-5\",\"name\":\"Opus 5.5\"}\n\
             {\"type\":\"done\",\"count\":3}\n";
-        assert_eq!(ids(&parse_model_list(out).unwrap().models), ["claude-opus-5-5[1m]", "claude-sonnet-6[1m]", "claude-opus-5-5"]);
+        let scan = parse_model_list(out).unwrap();
+        assert_eq!(ids(&scan.models), ["claude-opus-5-5[1m]", "claude-sonnet-6[1m]", "claude-opus-5-5"]);
+        // The 1M alias is its own entry, like its id.
+        let aliases: Vec<_> = scan.aliases.iter().map(|(a, id)| (a.as_str(), id.as_str())).collect();
+        assert_eq!(aliases, [("opus", "claude-opus-5-5"), ("opus[1m]", "claude-opus-5-5[1m]")]);
     }
 
     #[test]

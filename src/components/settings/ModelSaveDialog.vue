@@ -5,7 +5,7 @@
 // nothing is worked out here.
 import { useI18n } from 'vue-i18n'
 import { Banner, Button, Modal } from '@/components/ui'
-import { defaultChangePlace, type DefaultChange } from '@/lib/modelDefaultsUsage'
+import { blankTargetKey, defaultChangePlace, type DefaultChange } from '@/lib/modelDefaultsUsage'
 
 defineProps<{
   open: boolean
@@ -33,10 +33,9 @@ function placeLabel(c: DefaultChange): string {
   return label
 }
 
-// '' = the engine picks; a project then follows Settings (the backend writes NULL).
+// '' = the engine picks, a project follows Settings (the backend writes NULL), a fallback is off.
 function toLabel(c: DefaultChange): string {
-  if (c.to) return c.to
-  return defaultChangePlace(c).place === 'project' ? t('settings.model.save.followSettings') : t('settings.ai.modelDefault')
+  return c.to || t(blankTargetKey(c))
 }
 
 function openPlace(c: DefaultChange) {

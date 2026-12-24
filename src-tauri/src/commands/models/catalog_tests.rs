@@ -49,6 +49,7 @@ fn found(ids: &[&str], reported: Option<&str>) -> Result<Discovery, String> {
             .map(|id| ModelOption { value: id.to_string(), label: id.to_string(), description: None, effort_levels: vec![], context_window: None })
             .collect(),
         reported_default: reported.map(str::to_string),
+        aliases: Default::default(),
     })
 }
 
@@ -56,6 +57,43 @@ fn found(ids: &[&str], reported: Option<&str>) -> Result<Discovery, String> {
 pub(crate) async fn scanned(db: &Db, engine: &'static str, ids: &[&str], reported: Option<&str>) {
     for (source, lifetime, _flight) in reserve_with(db, engine, None).await {
         complete(db, &source, &lifetime, found(ids, reported)).await.unwrap();
+    }
+}
+
+/// The real scan of `claude_model_list`'s tests: ids in CLI order.
+pub(crate) const REAL_SCAN: &[&str] = &[
+    "claude-opus-5-5",
+    "claude-fable-5-2",
+    "claude-sonnet-5-5",
+    "claude-haiku-5-5",
+    "claude-fable-5-1",
+    "claude-haiku-4-5-20251001",
+    "claude-sonnet-5",
+    "claude-opus-5",
+    "claude-fable-5",
+    "claude-opus-4-8",
+    "claude-opus-4-7",
+    "claude-opus-4-6",
+    "claude-sonnet-4-6",
+];
+
+/// Scan every Claude source with [`REAL_SCAN`], its reported default and its aliases.
+/// The scan repairs `claude_model`, so set the defaults a test needs after it.
+pub(crate) async fn scanned_aliases(db: &Db) {
+    let aliases: model_policy::AliasMap = [
+        ("default", "claude-opus-5-5"),
+        ("opus", "claude-opus-5-5"),
+        ("sonnet", "claude-sonnet-5-5"),
+        ("haiku", "claude-haiku-5-5"),
+        ("fable", "claude-fable-5-1"),
+    ]
+    .into_iter()
+    .map(|(a, id)| (a.to_string(), id.to_string()))
+    .collect();
+    for (source, lifetime, _flight) in reserve_with(db, "claude", None).await {
+        let mut scan = found(REAL_SCAN, Some("claude-opus-5-5")).unwrap();
+        scan.aliases = aliases.clone();
+        complete(db, &source, &lifetime, Ok(scan)).await.unwrap();
     }
 }
 
@@ -457,4 +495,34 @@ async fn a_defaults_repair_waits_for_a_concurrent_writer() {
     assert_eq!(keys, ["claude_model"]);
     assert_eq!(setting(&app.db, "claude_model").await.as_deref(), Some("claude-m1"));
     app.close().await;
+}
+
+#[test]
+fn a_cache_written_before_aliases_reads_with_none() {
+    let row = |extra: &str| format!(
+        r#"{{"a1":{{"account_key":"a1","account_label":"A","source":"supportedModels()","refreshed_at":"t","models":[],"error":null,"error_at":null,"lifetime":"l","fingerprint":"f","reported_default":null,"scanning":null{extra}}}}}"#
+    );
+    let old = parse_cache_map(Some(&row("")));
+    assert!(old["a1"].aliases.is_empty());
+    // An empty map is left out, so a Codex entry is written as before.
+    assert!(!serde_json::to_string(&old["a1"]).unwrap().contains("aliases"));
+    let new = parse_cache_map(Some(&row(r#","aliases":{"haiku":"claude-haiku-5-5"}"#)));
+    assert_eq!(new["a1"].aliases.get("haiku").map(String::as_str), Some("claude-haiku-5-5"));
+    assert!(serde_json::to_string(&new["a1"]).unwrap().contains(r#""aliases":{"haiku":"claude-haiku-5-5"}"#));
+}
+
+#[tokio::test]
+async fn a_scan_keeps_its_aliases_until_a_good_rescan_replaces_them() {
+    let db = memory_db().await;
+    scanned_aliases(&db).await;
+    let scanned = entry(&db, "claude", "default").await.aliases;
+    assert_eq!(scanned.get("haiku").map(String::as_str), Some("claude-haiku-5-5"));
+    assert_eq!(scanned.len(), 5);
+    // The model policy reads the active source's map.
+    assert_eq!(model_policy::load_aliases(&db).await, scanned);
+    rescan(&db, "claude", "default", Err("offline".into())).await;
+    assert_eq!(entry(&db, "claude", "default").await.aliases, scanned);
+    rescan(&db, "claude", "default", found(&["claude-m1"], None)).await;
+    assert!(entry(&db, "claude", "default").await.aliases.is_empty());
+    assert!(model_policy::load_aliases(&db).await.is_empty());
 }
