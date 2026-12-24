@@ -38,6 +38,10 @@ pub struct SideChat {
     /// Text of the first prompt of its own turns: its tab's title. "" for one
     /// with no text (or a log that cannot be read); None before any.
     pub prompt: Option<String>,
+    /// The side run's own accounts (None = the project / global default): its
+    /// turns run on them, so a tab rebuilt after a restart shows them.
+    pub claude_account_id: Option<String>,
+    pub codex_account_id: Option<String>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -50,6 +54,8 @@ struct Row {
     title: Option<String>,
     side_from: Option<i64>,
     project_path: String,
+    claude_account_id: Option<String>,
+    codex_account_id: Option<String>,
 }
 
 /// The turns of a log, read up to the end of its complete lines.
@@ -66,7 +72,8 @@ pub(crate) struct LogTurns {
     pub open: bool,
 }
 
-const COLUMNS: &str = "SELECT r.id, r.project_id, r.engine, r.status, r.session_id, r.title, r.side_from, p.path AS project_path
+const COLUMNS: &str = "SELECT r.id, r.project_id, r.engine, r.status, r.session_id, r.title, r.side_from, p.path AS project_path,
+     r.claude_account_id, r.codex_account_id
      FROM runs r JOIN projects p ON p.id = r.project_id";
 
 /// The longest tab title kept from a prompt; the tab shows one line of it.
@@ -89,6 +96,8 @@ fn side_chat(main_run_id: &str, row: Row) -> SideChat {
         from,
         conversation,
         prompt,
+        claude_account_id: row.claude_account_id,
+        codex_account_id: row.codex_account_id,
     }
 }
 

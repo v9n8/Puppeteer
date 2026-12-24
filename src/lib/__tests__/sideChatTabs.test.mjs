@@ -25,7 +25,7 @@ const {
 const picks = { model: 'claude-haiku-5', effort: 'low', account: 'acc-c', style: 'terse' }
 const side = (id, prompt = null, over = {}) => ({
   id, main_run_id: 'm1', project_id: 'p1', engine: 'claude', status: 'done', session_id: null, title: 'Main (side chat)',
-  from: 10, conversation: true, prompt, ...over,
+  from: 10, conversation: true, prompt, claude_account_id: null, codex_account_id: null, ...over,
 })
 const tab = (key, over = {}) => ({ ...newSideChatTab(key, picks, null), phase: 'open', ...over })
 const keys = (tabs) => tabs.map((t) => t.key)
@@ -158,6 +158,21 @@ test('restored after a restart: one tab per open side chat, oldest first, the ne
   const many = sideChatRestoredTabs(sides, picks)
   assert.deepEqual(keys(many.tabs), sides.map((s) => s.id))
   assert.equal(many.activeKey, 's9')
+})
+
+test('a listed side chat keeps its own account; the other picks come from the main composer', () => {
+  const restored = (s) => sideChatRestoredTabs([s], picks).tabs[0]
+  const merged = (s) => sideChatMissingTabs([], [s], picks)[0]
+  assert.equal(restored(side('s1', null, { claude_account_id: 'acc-b' })).account, 'acc-b')
+  assert.equal(restored(side('s2', null, { engine: 'codex', codex_account_id: 'cx-b', claude_account_id: 'acc-x' })).account, 'cx-b')
+  // No account of its engine on the side run: the default, never the main composer's.
+  assert.equal(restored(side('s3')).account, '')
+  assert.equal(restored(side('s4', null, { claude_account_id: '  ' })).account, '')
+  assert.equal(restored(side('s5', null, { engine: 'codex', claude_account_id: 'acc-x' })).account, '')
+  assert.equal(merged(side('s7', 'moved', { claude_account_id: 'acc-b' })).account, 'acc-b')
+  for (const t of [restored(side('s8', null, { claude_account_id: 'acc-b' })), merged(side('s9', null, { claude_account_id: 'acc-b' }))]) {
+    assert.deepEqual([t.model, t.effort, t.style, t.mode], ['claude-haiku-5', 'low', 'terse', SIDE_CHAT_DEFAULT_MODE])
+  }
 })
 
 test('the dock, the tray and notifications skip the side chat of every tab of every session', () => {

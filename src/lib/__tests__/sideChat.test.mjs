@@ -267,7 +267,7 @@ test('wiring: the side chat panel has its own picker, seeded at open, sent on re
   // The tab's own picks and mode go with its turn.
   assert.match(chat, /sideChatResumeArgs\(\s*tab,[\s\S]*?sessionDefaults\.value\.effort,\s*text,?\s*\)/)
   assert.match(chat, /effortLevelsFor\(s\.engine, tab\.model,/)
-  // Every tab starts on the main composer's picks: a new one, and those restored after a restart.
+  // A new tab starts on the main composer's picks; restored / merged tabs too, but keep their side chat's account.
   const made = chat.match(/newSideChatTab\([^\n]*/g) ?? []
   assert.equal(made.length, 1)
   for (const call of made) assert.match(call, /picksNow\(\)/, call)

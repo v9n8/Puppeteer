@@ -28,6 +28,9 @@ export interface SideChat {
   conversation: boolean
   /** First prompt of its own turns ('' without text): its tab's title; null before any. */
   prompt: string | null
+  /** The side run's own accounts as its row stores them (null = the default): its turns run on them. */
+  claude_account_id: string | null
+  codex_account_id: string | null
 }
 
 interface SideChatSource {
@@ -85,6 +88,11 @@ export interface SideChatPicks {
   style: string
 }
 
+/** The account pick of `engine` from a run's two account columns: '' = the project / global default. */
+function engineAccount(engine: string, claude?: string | null, codex?: string | null): string {
+  return (engine === 'codex' ? codex : claude)?.trim() || ''
+}
+
 /**
  * A new side chat starts on what the main composer shows when it opens, unsent
  * picks included: its model (the run's own while the selection is not ready),
@@ -100,11 +108,10 @@ export function sideChatSeed(main: {
   codexAccountId?: string | null
   stylePick: string
 }): SideChatPicks {
-  const account = main.engine === 'codex' ? main.codexAccountId : main.claudeAccountId
   return {
     model: main.model || main.runModel?.trim() || '',
     effort: main.effort,
-    account: account?.trim() || '',
+    account: engineAccount(main.engine, main.claudeAccountId, main.codexAccountId),
     style: main.stylePick.trim(),
   }
 }
@@ -274,8 +281,14 @@ export interface SideChatTab extends SideChatPicks {
   sending: boolean
 }
 
+/**
+ * A tab on `picks`, in plan mode. One built from a listed side chat (restored
+ * after a restart, or moved in by a session merge) keeps its side run's
+ * account instead: its turns run on it, as the panel never sends one.
+ */
 export function newSideChatTab(key: string, picks: SideChatPicks, side: SideChat | null = null): SideChatTab {
-  const { model, effort, account, style } = picks
+  const { model, effort, style } = picks
+  const account = side ? engineAccount(side.engine, side.claude_account_id, side.codex_account_id) : picks.account
   return {
     key, side, phase: side ? 'open' : 'opening', mode: SIDE_CHAT_DEFAULT_MODE, model, effort, account, style,
     held: null, error: null, sending: false,

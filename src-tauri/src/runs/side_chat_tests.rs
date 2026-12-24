@@ -252,6 +252,60 @@ async fn many_open_side_chats_listed_oldest_first() {
     assert_eq!(create(&f.db, &f.registry, &a.id).await.unwrap_err(), "side_of_side");
 }
 
+/// Accounts `A` and `B` of both engines: a run's account columns point at them.
+async fn accounts(db: &Db) {
+    set(db, "INSERT INTO claude_accounts (id, label, config_dir, created_at) VALUES ('A', 'a', '/a', 'c'), ('B', 'b', '/b', 'c')")
+        .await;
+    set(db, "INSERT INTO codex_accounts (id, label, home_dir, created_at) VALUES ('A', 'a', '/xa', 'c'), ('B', 'b', '/xb', 'c')")
+        .await;
+}
+
+async fn main_account(db: &Db, column: &str) -> Option<String> {
+    sqlx::query_scalar(&format!("SELECT {column} FROM runs WHERE id = 'src'")).fetch_one(db).await.unwrap()
+}
+
+#[tokio::test]
+async fn a_side_chat_lists_its_own_claude_account() {
+    let f = fixture(&finished()).await;
+    accounts(&f.db).await;
+    set(&f.db, "UPDATE runs SET claude_account_id = 'A' WHERE id = 'src'").await;
+    let side = create(&f.db, &f.registry, "src").await.unwrap();
+    // Forked from the main session's account; `new` and `list` agree.
+    assert_eq!((side.claude_account_id.as_deref(), side.codex_account_id.as_deref()), (Some("A"), None));
+    assert_eq!(list(&f.db, "src").await.unwrap()[0], side);
+    let shape = serde_json::to_value(&side).unwrap();
+    assert_eq!((&shape["claude_account_id"], shape.get("codex_account_id")), (&json!("A"), Some(&Value::Null)));
+
+    // Switched in the side chat's picker: listed as switched, the main session keeps its own.
+    set(&f.db, &format!("UPDATE runs SET claude_account_id = 'B' WHERE id = '{}'", side.id)).await;
+    assert_eq!(list(&f.db, "src").await.unwrap()[0].claude_account_id.as_deref(), Some("B"));
+    assert_eq!(main_account(&f.db, "claude_account_id").await.as_deref(), Some("A"));
+    // None (the default) stays None: the main session's account is not put in its place.
+    set(&f.db, &format!("UPDATE runs SET claude_account_id = NULL WHERE id = '{}'", side.id)).await;
+    assert_eq!(list(&f.db, "src").await.unwrap()[0].claude_account_id, None);
+    assert_eq!(main_account(&f.db, "claude_account_id").await.as_deref(), Some("A"));
+}
+
+#[tokio::test]
+async fn a_side_chat_lists_its_own_codex_account() {
+    let f = fixture(&finished()).await;
+    accounts(&f.db).await;
+    std::fs::write(f.log("src"), log(&[prompt("one", 1), init("th"), json!({ "type": "result" })])).unwrap();
+    set(&f.db, "UPDATE runs SET engine = 'codex', session_id = 'th', codex_account_id = 'A' WHERE id = 'src'").await;
+    let side = create(&f.db, &f.registry, "src").await.unwrap();
+    assert_eq!(side.engine, "codex");
+    assert_eq!((side.claude_account_id.as_deref(), side.codex_account_id.as_deref()), (None, Some("A")));
+    let listed = |l: Vec<SideChat>| (l[0].claude_account_id.clone(), l[0].codex_account_id.clone());
+    assert_eq!(listed(list(&f.db, "src").await.unwrap()), (None, Some("A".to_string())));
+
+    set(&f.db, &format!("UPDATE runs SET codex_account_id = 'B' WHERE id = '{}'", side.id)).await;
+    assert_eq!(listed(list(&f.db, "src").await.unwrap()), (None, Some("B".to_string())));
+    assert_eq!(main_account(&f.db, "codex_account_id").await.as_deref(), Some("A"));
+    set(&f.db, &format!("UPDATE runs SET codex_account_id = NULL WHERE id = '{}'", side.id)).await;
+    assert_eq!(listed(list(&f.db, "src").await.unwrap()), (None, None));
+    assert_eq!(main_account(&f.db, "codex_account_id").await.as_deref(), Some("A"));
+}
+
 #[tokio::test]
 async fn nothing_finished_to_copy_yet_waits() {
     let f = fixture(&finished()).await;
