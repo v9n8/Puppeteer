@@ -26,6 +26,7 @@ pub mod commands;
 pub mod data;
 pub mod forwarder;
 pub mod handler;
+pub mod log_replay;
 pub mod login;
 pub mod login_flow;
 pub mod login_identity;

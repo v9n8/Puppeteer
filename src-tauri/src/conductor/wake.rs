@@ -280,9 +280,9 @@ async fn lost_twice(db: &Db, conductor_run_id: &str) -> bool {
 /// session stopped listening at `run:done`, so it is told to re-read the log,
 /// the way an outside change to a session is (`runs::session_watcher`).
 pub(super) fn cards_written(app: &tauri::AppHandle, cst: &ConductorState, conductor_run_id: &str) {
-    use tauri::Emitter;
     let Some(project_id) = cst.session(conductor_run_id).map(|s| s.project_id) else { return };
-    let _ = app.emit("sessions:changed", serde_json::json!({ "project_id": project_id, "run_id": conductor_run_id }));
+    let changed = serde_json::json!({ "project_id": project_id, "run_id": conductor_run_id });
+    crate::runs::log_changed::announce(app, conductor_run_id, &changed);
 }
 
 /// The mode a woken conductor resumes with: the one it last ran with. Without

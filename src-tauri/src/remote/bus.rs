@@ -74,6 +74,10 @@ pub enum RemoteRunEvent {
     /// The models that are on changed (V3-62): the forwarder re-sends its
     /// `engine_model_options` frame. Not tied to one run.
     ModelOptionsChanged,
+    /// A run's log was rewritten on the host outside a live drain
+    /// (`runs::log_changed`); the forwarder replays it to a Controller that has
+    /// it open.
+    LogChanged { run_id: String },
 }
 
 impl RemoteRunEvent {
@@ -86,7 +90,8 @@ impl RemoteRunEvent {
             | RemoteRunEvent::Done { run_id, .. }
             | RemoteRunEvent::Meta { run_id, .. }
             | RemoteRunEvent::PermissionResolved { run_id, .. }
-            | RemoteRunEvent::Attention { run_id, .. } => run_id,
+            | RemoteRunEvent::Attention { run_id, .. }
+            | RemoteRunEvent::LogChanged { run_id } => run_id,
             RemoteRunEvent::ListsChanged | RemoteRunEvent::ScheduleFailed | RemoteRunEvent::ModelOptionsChanged => "",
         }
     }
@@ -125,6 +130,12 @@ impl RemoteBus {
         let event = event();
         debug_assert!(matches!(event, RemoteRunEvent::Event { .. } | RemoteRunEvent::Output { .. }));
         let _ = self.tx.send(event);
+    }
+
+    /// How many forwarders listen: tests wait for one before publishing.
+    #[cfg(test)]
+    pub fn receivers(&self) -> usize {
+        self.tx.receiver_count()
     }
 
     /// Subscribe to the live stream (called by the forwarder when a room opens).

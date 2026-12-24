@@ -33,7 +33,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 use sqlx::Row;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 
 use crate::commands::sessions::SyncOutcome;
 use crate::db::Db;
@@ -545,7 +545,8 @@ pub(crate) fn append_cut_back(file: &mut File, bytes: &[u8], write: impl FnOnce(
 fn announce_changed(project_id: &str, run_id: &str) {
     if let Some(app) = APP.get() {
         // A view open on the run reloads its log (the watcher's event).
-        let _ = app.emit("sessions:changed", serde_json::json!({ "project_id": project_id, "run_id": run_id }));
+        let changed = serde_json::json!({ "project_id": project_id, "run_id": run_id });
+        crate::runs::log_changed::announce(app, run_id, &changed);
     }
 }
 

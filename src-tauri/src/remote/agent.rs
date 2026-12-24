@@ -1143,6 +1143,7 @@ async fn try_authenticate_first_frame(
             initial_run_id: run_id.clone(),
             multi_run,
             batch_output,
+            registry: deps.registry.clone(),
         },
     ));
     if let Some(old) = forward_task.replace(ft) {

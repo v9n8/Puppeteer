@@ -252,7 +252,7 @@ async fn upsert_for_project(
         });
         // Engine-neutral name (used for both Claude and Codex); the old
         // `claude:` name is kept as an alias for any older listener.
-        let _ = app.emit("sessions:changed", &payload);
+        crate::runs::log_changed::announce(app, &run_id, &payload);
         let _ = app.emit("claude:sessions_changed", &payload);
     }
 }

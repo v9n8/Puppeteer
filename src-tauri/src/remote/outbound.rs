@@ -136,6 +136,12 @@ impl OutboundTx {
         self.send(env).map(|()| true)
     }
 
+    /// The link is behind: sheddable frames are being dropped. A sender of
+    /// optional bulk (an unsolicited replay) waits instead of queuing more.
+    pub fn congested(&self) -> bool {
+        self.depth.load(Ordering::Relaxed) >= OUTBOUND_HIGH_WATER
+    }
+
     /// Current queue depth (frames enqueued but not yet written to the socket).
     /// Only the unit tests read it.
     #[cfg(test)]

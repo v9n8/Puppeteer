@@ -50,6 +50,7 @@ pub mod limit_resume;
 pub mod live_records;
 pub mod liveness;
 pub mod log_buf;
+pub mod log_changed;
 pub mod log_flusher;
 pub mod log_reads;
 pub mod mcp_blocked;

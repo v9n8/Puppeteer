@@ -128,7 +128,10 @@ fn to_payload(ev: RemoteRunEvent) -> Option<StreamPayload> {
                 remembered: None,
             }
         }
-        RemoteRunEvent::ListsChanged | RemoteRunEvent::ScheduleFailed | RemoteRunEvent::ModelOptionsChanged => return None,
+        RemoteRunEvent::ListsChanged
+        | RemoteRunEvent::ScheduleFailed
+        | RemoteRunEvent::ModelOptionsChanged
+        | RemoteRunEvent::LogChanged { .. } => return None,
     })
 }
 
@@ -141,6 +144,7 @@ const OUTPUT_COALESCE_WINDOW: Duration = Duration::from_millis(50);
 const OUTPUT_COALESCE_MAX_LINES: usize = 256;
 
 /// What a running forward loop is allowed to forward.
+#[derive(Clone)]
 pub struct ForwardScope {
     /// Runs whose live transcript is streamed; mutated by `open_run`/`close_run`.
     pub subscriptions: crate::remote::RunSubscriptions,
@@ -152,6 +156,8 @@ pub struct ForwardScope {
     pub multi_run: bool,
     /// Whether the Controller understands [`StreamPayload::OutputBatch`].
     pub batch_output: bool,
+    /// A replay of a run still in it takes its unwritten lines (UX-208).
+    pub registry: crate::runs::RunRegistry,
 }
 
 /// Forward live run events to the Controller until the room closes.
@@ -189,6 +195,7 @@ pub async fn forward_loop(
     scope: ForwardScope,
 ) {
     let mut rx = bus.subscribe();
+    let replays = super::log_replay::Replays::start(session.clone(), room_id.clone(), out.clone(), seq.clone(), db.clone(), scope.clone());
     // Buffered output lines per run, each in emission order.
     let mut buffered: HashMap<String, Vec<OutputLine>> = HashMap::new();
     let mut flush_at: Option<tokio::time::Instant> = None;
@@ -223,6 +230,7 @@ pub async fn forward_loop(
                 send_project_list(&db, &session, &room_id, &out, &seq).await;
             }
             Ok(RemoteRunEvent::ModelOptionsChanged) => send_engine_model_options(&db, &session, &room_id, &out, &seq).await,
+            Ok(RemoteRunEvent::LogChanged { run_id }) => replays.changed(run_id),
             Ok(ev) => {
                 let run_id = ev.run_id().to_string();
                 let streaming = scope.streams(&run_id).await;
@@ -327,7 +335,7 @@ pub async fn forward_loop(
 
 impl ForwardScope {
     /// Whether the Controller is watching `run_id`'s live transcript.
-    async fn streams(&self, run_id: &str) -> bool {
+    pub(crate) async fn streams(&self, run_id: &str) -> bool {
         if !self.multi_run {
             return run_id == self.initial_run_id;
         }
@@ -341,7 +349,7 @@ impl ForwardScope {
 
     /// `None` for a multi-run Controller (list every run), otherwise the single
     /// run it is allowed to see.
-    fn list_filter(&self) -> Option<&str> {
+    pub(crate) fn list_filter(&self) -> Option<&str> {
         if self.multi_run {
             None
         } else {
@@ -794,6 +802,8 @@ pub async fn replay_history(
     out: &OutboundTx,
     seq: &SeqCounter,
 ) -> usize {
+    // Held to the last batch: a Controller takes one history stream per run.
+    let _turn = super::log_replay::replay_turn().await;
     let (total, batches) = replay_live::replay_batches(log_path.to_path_buf(), log).await;
 
     let mut chunks = batches.into_iter().peekable();
@@ -846,6 +856,7 @@ mod tests {
             initial_run_id: "r_linked".to_string(),
             multi_run,
             batch_output: false,
+            registry: crate::runs::new_registry(),
         }
     }
 
