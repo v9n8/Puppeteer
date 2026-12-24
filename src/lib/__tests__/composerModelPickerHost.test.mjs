@@ -104,3 +104,14 @@ test('useRunComposer.ts, over its size cap, grows by 256 bytes at most', () => {
   // 50 900 bytes before the picker moved in, plus the growth gate's slack.
   assert.ok(statSync(new URL('useRunComposer.ts', SESSIONS)).size <= 50900 + 256)
 })
+
+test('the MCP button is a bordered square with the chip corners, like the toolbar chips beside it', () => {
+  const vue = read('RunComposerMcp.vue')
+  const button = vue.slice(vue.indexOf('<Button'), vue.indexOf('</Button>'))
+  assert.match(button, /variant="outline"/)
+  assert.match(button, /size="icon"/)
+  // The primitive's base radius is the chip's: no size of its own, no restyle here.
+  const ui = (f) => readFileSync(new URL(`../../components/ui/${f}`, import.meta.url), 'utf8')
+  assert.match(ui('Button.vue'), /'inline-flex [^']*\brounded-sm\b/)
+  assert.match(ui('DESIGN_SYSTEM.md'), /\| Composer MCP button \(icon only\) \| `icon`[^|]*\| `outline` \|/)
+})

@@ -42,8 +42,9 @@ watch(() => props.runId, () => { isOpen.value = false })
 
 <template>
   <div ref="root" class="relative inline-flex shrink-0">
+    <!-- Bordered like the model picker and style chips beside it. -->
     <Button
-      variant="ghost"
+      variant="outline"
       size="icon"
       class="shrink-0"
       :title="t('run.mcpButton')"
