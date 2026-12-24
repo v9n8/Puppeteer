@@ -135,7 +135,7 @@ pub async fn reset_routing_table(app: tauri::AppHandle, db: State<'_, Db>) -> Re
 }
 
 /// Open windows reload the table and the version log.
-fn announce(app: &tauri::AppHandle, version: i64) {
+pub(crate) fn announce(app: &tauri::AppHandle, version: i64) {
     tracing::info!(event = "routing_policy_updated", version);
     if let Err(e) = app.emit(update::UPDATED_EVENT, serde_json::json!({ "version": version })) {
         tracing::warn!(event = "routing_policy_updated_emit_failed", version, error = %e);

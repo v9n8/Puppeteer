@@ -2,7 +2,7 @@
 // Run: node --test src/lib/__tests__/modelDefaultsUsage.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { modelDefaultsUsage, defaultChangePlace, blankTargetKey } from '../modelDefaultsUsage.ts'
+import { modelDefaultsUsage, defaultChangePlace, blankTargetKey, routingMoveLines } from '../modelDefaultsUsage.ts'
 
 test('each default names its model under its engine', () => {
   const usage = modelDefaultsUsage(
@@ -60,4 +60,26 @@ test("blankTargetKey: '' turns a fallback off, a project follows Settings, the r
   assert.equal(k('project.default_model_claude'), 'settings.model.save.followSettings')
   assert.equal(k('claude_model'), 'settings.ai.modelDefault')
   assert.equal(k('translate_model'), 'settings.ai.modelDefault')
+})
+
+test('the save dialog words each routing move as Settings › Routing does', () => {
+  const tier = (model, effort) => ({ model, effort })
+  const move = (kind, from, to, extra = {}) => ({ kind, from, to, basis: null, ...extra })
+  assert.deepEqual(
+    routingMoveLines([
+      move('search', tier('sonnet', 'low'), tier('sonnet', 'low'), { floor: tier('sonnet', 'low') }),
+      move('implement', tier('opus', 'medium'), tier('sonnet', 'medium')),
+      move('docs', tier('sonnet', 'medium'), null),
+      move('plan', null, null, { codex: { from: tier('gpt-b', 'medium'), to: tier('gpt-a', 'medium') } }),
+    ]),
+    [
+      'search ≥ sonnet/low',
+      'implement: opus/medium → sonnet/medium',
+      'docs: sonnet/medium → —',
+      'plan (codex): gpt-b/medium → gpt-a/medium',
+    ],
+  )
+  // Nothing moves: the dialog hides the section.
+  assert.deepEqual(routingMoveLines([]), [])
+  assert.deepEqual(routingMoveLines(undefined), [])
 })

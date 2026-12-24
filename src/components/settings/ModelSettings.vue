@@ -6,9 +6,10 @@
 // on), the "Available" / "Turned off" / "Not usable" blocks drawn from the SAVED
 // list, and switches that only change a draft until "Save" (so a
 // row does not jump while it is being changed). Saving goes through
-// `save_enabled_models`: a dry run first, whose moved defaults the dialog lists
-// (ModelSaveDialog), then the write; Settings, the shared settings and the
-// projects are reloaded after it, since the save may move their defaults.
+// `save_enabled_models`: a dry run first, whose moved defaults and routing table
+// rows the dialog lists (ModelSaveDialog), then the write; Settings, the shared
+// settings and the projects are reloaded after it, since the save may move their
+// defaults.
 import { formatDateTime } from '@/lib/dateFormat'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -24,7 +25,8 @@ import { useModelCatalogStore } from '@/stores/modelCatalog'
 import { useProjectsStore } from '@/stores/projects'
 import { discoveredOptions } from '@/lib/engineOptions'
 import { draftOn, draftSummary, engineListToSave, isOnIn, modelBlocks, parseEnabledModels, type ModelRow } from '@/lib/enabledModels'
-import { modelDefaultsUsage, type DefaultChange, type ModelEngine } from '@/lib/modelDefaultsUsage'
+import { modelDefaultsUsage, type DefaultChange, type ModelEngine, type ModelMoves } from '@/lib/modelDefaultsUsage'
+import type { RoutingChange } from '@/lib/routing'
 import { projectPageQuery, sectionFromQuery } from '@/lib/projectSections'
 import { SCREEN_OPEN_ROUTE, type ScreenOpenRoute } from '@/lib/detachedScreens'
 import type { SettingsSectionId } from '@/lib/settingsSections'
@@ -169,7 +171,12 @@ function fmtWhen(iso: string | null): string {
 
 // ── Save ──
 const busy = ref(false)
-const pending = ref<{ value: string; summary: { on: string[]; off: string[] }; changes: DefaultChange[] } | null>(null)
+const pending = ref<{
+  value: string
+  summary: { on: string[]; off: string[] }
+  changes: DefaultChange[]
+  routing: RoutingChange[]
+} | null>(null)
 
 async function startSave() {
   if (!changeCount.value || busy.value || pending.value) return
@@ -179,14 +186,14 @@ async function startSave() {
       ENGINES.map((e) => [e, engineListToSave(ids(e), saved.value[e], flippedIn(e))]),
     )
     const value = JSON.stringify(lists)
-    const changes = await invoke<DefaultChange[]>('save_enabled_models', { value, dryRun: true })
+    const moves = await invoke<ModelMoves>('save_enabled_models', { value, dryRun: true })
     const summary = { on: [] as string[], off: [] as string[] }
     for (const e of ENGINES) {
       const s = draftSummary(ids(e), saved.value[e], flippedIn(e))
       summary.on.push(...s.on)
       summary.off.push(...s.off)
     }
-    pending.value = { value, summary, changes }
+    pending.value = { value, summary, changes: moves.defaults, routing: moves.routing }
   } catch (e) {
     toast.error(errorText(e, t))
   } finally {
@@ -442,6 +449,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       :open="!!pending"
       :summary="pending?.summary ?? { on: [], off: [] }"
       :changes="pending?.changes ?? []"
+      :routing="pending?.routing ?? []"
       :busy="busy"
       @cancel="pending = null"
       @confirm="confirmSave"

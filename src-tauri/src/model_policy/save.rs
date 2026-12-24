@@ -1,6 +1,7 @@
 //! Saving the list of models that are on (V3-62-AC-12/13). A default that names
 //! a model the new list turns off moves to the first model still on for its
 //! engine, in the same transaction as the list, so a default is never left off.
+//! The routing table moves off it in that transaction too (a `model_off` version).
 
 use serde::Serialize;
 use sqlx::{Row, SqliteConnection};
@@ -9,6 +10,7 @@ use tauri::State;
 use super::{first_enabled, intersect, is_disabled, load_aliases, load_catalog, resolve_allowed, EnabledModels, SETTING};
 use crate::commands::settings::DEFAULT_CLAUDE_FALLBACK_MODEL;
 use crate::db::Db;
+use crate::runs::routing::update::{self, model_off, Change};
 
 /// A project's default model of each engine (`None` = follows the global one).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -46,6 +48,18 @@ pub struct DefaultChange {
     pub project_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub project_name: Option<String>,
+}
+
+/// What a save of the list moves. Named fields, so a new kind of move is a new
+/// field and a new default slot one more `DefaultChange`, without breaking the UI.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct ModelMoves {
+    pub defaults: Vec<DefaultChange>,
+    /// The routing table rows that move, as the version's log stores them.
+    pub routing: Vec<Change>,
+    /// The `model_off` version a real save wrote; windows hear of it by event.
+    #[serde(skip)]
+    pub routing_version: Option<i64>,
 }
 
 impl DefaultChange {
@@ -196,10 +210,10 @@ async fn write_change(
     Ok(())
 }
 
-/// Save `value` as the list of models that are on and move the defaults it
-/// turns off. `dry_run` only reports the moves. Nothing is written when any
-/// write fails.
-pub async fn save(db: &Db, value: &str, dry_run: bool) -> Result<Vec<DefaultChange>, String> {
+/// Save `value` as the list of models that are on and move the defaults and
+/// the routing table rows it turns off. `dry_run` only reports the moves.
+/// Nothing is written when any write fails.
+pub async fn save(db: &Db, value: &str, dry_run: bool) -> Result<ModelMoves, String> {
     if !serde_json::from_str::<serde_json::Value>(value).is_ok_and(|v| v.is_object()) {
         return Err(format!("{SETTING} must be a JSON object"));
     }
@@ -209,6 +223,11 @@ pub async fn save(db: &Db, value: &str, dry_run: bool) -> Result<Vec<DefaultChan
     let codex = crate::commands::models::replacement(db, "codex", &enabled).await?;
     // Where a fallback with nothing left goes once the `sonnet` alias is off too.
     let fallback = resolve_allowed("claude", DEFAULT_CLAUDE_FALLBACK_MODEL, &enabled, &load_catalog(db, "claude").await);
+    // A save holds the routing lock from the table read to the commit, so no other version lands in
+    // between; lock first, then the write lock, as every routing writer does.
+    let _one_at_a_time = if dry_run { None } else { Some(update::LOCK.lock().await) };
+    // Through the pool too, before the transaction.
+    let routing = model_off::plan(db, &enabled).await?;
     // IMMEDIATE when saving: it reads before it writes, and a deferred BEGIN fails at once when another
     // writer holds the lock. The preview only reads, so it never waits on a writer.
     let begin = if dry_run { "BEGIN" } else { "BEGIN IMMEDIATE" };
@@ -231,7 +250,7 @@ pub async fn save(db: &Db, value: &str, dry_run: bool) -> Result<Vec<DefaultChan
         }
     }
     if dry_run {
-        return Ok(changes);
+        return Ok(ModelMoves { defaults: changes, routing: routing.changes, routing_version: None });
     }
     let globals = global_models_after(&slots, &changes);
     sqlx::query("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)")
@@ -243,9 +262,10 @@ pub async fn save(db: &Db, value: &str, dry_run: bool) -> Result<Vec<DefaultChan
     for change in &changes {
         write_change(&mut tx, change, &globals).await.map_err(|e| e.to_string())?;
     }
+    let routing_version = model_off::write(&mut tx, &routing).await?;
     tx.commit().await.map_err(|e| e.to_string())?;
-    tracing::info!(event = "enabled_models_saved", moved = changes.len());
-    Ok(changes)
+    tracing::info!(event = "enabled_models_saved", moved = changes.len(), routing_moved = routing.changes.len());
+    Ok(ModelMoves { defaults: changes, routing: routing.changes, routing_version })
 }
 
 /// Settings › Model "Save" (V3-63).
@@ -255,12 +275,16 @@ pub async fn save_enabled_models(
     db: State<'_, Db>,
     value: String,
     dry_run: bool,
-) -> Result<Vec<DefaultChange>, String> {
-    let changes = save(db.inner(), &value, dry_run).await?;
+) -> Result<ModelMoves, String> {
+    let moves = save(db.inner(), &value, dry_run).await?;
     if !dry_run {
         super::notify_changed(&app);
     }
-    Ok(changes)
+    // No notice: the user saw the moves in the dialog.
+    if let Some(version) = moves.routing_version {
+        crate::runs::routing::commands::announce(&app, version);
+    }
+    Ok(moves)
 }
 
 #[cfg(test)]
@@ -462,7 +486,7 @@ mod tests {
     #[tokio::test]
     async fn dry_run_reports_and_writes_nothing() {
         let db = test_db().await;
-        let got = save(&db, SONNET_HAIKU, true).await.unwrap();
+        let got = save(&db, SONNET_HAIKU, true).await.unwrap().defaults;
         assert_eq!(
             serde_json::to_value(&got[0]).unwrap(),
             serde_json::json!({ "place": "translate_model", "from": "claude-opus-4-8", "to": "claude-sonnet-4-6" })
@@ -477,14 +501,15 @@ mod tests {
     async fn save_writes_the_list_and_the_moves_together() {
         let db = test_db().await;
         let dry = save(&db, SONNET_HAIKU, true).await.unwrap();
-        assert_eq!(save(&db, SONNET_HAIKU, false).await.unwrap(), dry);
+        let saved = save(&db, SONNET_HAIKU, false).await.unwrap();
+        assert_eq!((saved.defaults, saved.routing), (dry.defaults, dry.routing));
         assert_eq!(setting(&db, SETTING).await.as_deref(), Some(EnabledModels::parse(Some(SONNET_HAIKU)).to_json().as_str()));
         assert_eq!(setting(&db, "translate_model").await.as_deref(), Some("claude-sonnet-4-6"));
         assert_eq!(project_model(&db, "p1").await.as_deref(), Some("claude-sonnet-4-6"));
         // A project in the Trash is left as it is.
         assert_eq!(project_model(&db, "p2").await.as_deref(), Some("claude-opus-4-8"));
         // Nothing left to move the second time.
-        assert!(save(&db, SONNET_HAIKU, false).await.unwrap().is_empty());
+        assert_eq!(save(&db, SONNET_HAIKU, false).await.unwrap(), ModelMoves::default());
     }
 
     async fn project_on(db: &Db, id: &str, model: &str) {
@@ -503,10 +528,10 @@ mod tests {
         let db = test_db().await;
         sqlx::query("INSERT INTO settings (key, value) VALUES ('claude_model', 'claude-opus-4-8')").execute(&db).await.unwrap();
         project_on(&db, "e", "claude-opus-4-8").await;
-        let dry = save(&db, SONNET_HAIKU, true).await.unwrap();
+        let dry = save(&db, SONNET_HAIKU, true).await.unwrap().defaults;
         // The confirm dialog still lists the project's move.
         assert!(dry.iter().any(|c| c.project_id.as_deref() == Some("e") && c.to == "claude-sonnet-4-6"), "{dry:?}");
-        assert_eq!(save(&db, SONNET_HAIKU, false).await.unwrap(), dry);
+        assert_eq!(save(&db, SONNET_HAIKU, false).await.unwrap().defaults, dry);
         assert_eq!(setting(&db, "claude_model").await.as_deref(), Some("claude-sonnet-4-6"));
         assert_eq!(project_model(&db, "e").await, None);
     }
@@ -545,6 +570,9 @@ mod tests {
         assert!(save(&db, SONNET_HAIKU, false).await.is_err());
         assert_eq!(setting(&db, SETTING).await, None);
         assert_eq!(setting(&db, "translate_model").await.as_deref(), Some("claude-opus-4-8"));
+        // The list turns Opus off, so a routing version was due: it is not written either.
+        let versions: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM routing_policies").fetch_one(&db).await.unwrap();
+        assert_eq!(versions, 1);
     }
 
     #[tokio::test]
@@ -564,7 +592,7 @@ mod tests {
         scanned_aliases(&db).await;
         set(&db, "claude_model", "haiku").await;
         let list = r#"{"claude":["claude-haiku-4-5-20251001","claude-opus-5-5"],"codex":null}"#;
-        let dry = save(&db, list, true).await.unwrap();
+        let dry = save(&db, list, true).await.unwrap().defaults;
         assert_eq!(dry, vec![change("claude_model", "haiku", "claude-opus-5-5")]);
         assert_eq!(setting(&db, "claude_model").await.as_deref(), Some("haiku"));
     }
@@ -575,14 +603,14 @@ mod tests {
         scanned_aliases(&db).await;
         set(&db, "claude_fallback_model", "claude-opus-4-8").await;
         let list = r#"{"claude":["claude-haiku-5-5","claude-opus-5-5"],"codex":null}"#;
-        let dry = save(&db, list, true).await.unwrap();
+        let dry = save(&db, list, true).await.unwrap().defaults;
         // No Sonnet on: the reported default, not the `sonnet` alias.
         assert_eq!(dry, vec![change("claude_fallback_model", "claude-opus-4-8", "claude-opus-5-5")]);
-        assert_eq!(save(&db, list, false).await.unwrap(), dry);
+        assert_eq!(save(&db, list, false).await.unwrap().defaults, dry);
         assert_eq!(setting(&db, "claude_fallback_model").await.as_deref(), Some("claude-opus-5-5"));
         // Nothing on at all: the fallback is turned off.
         set(&db, "claude_fallback_model", "claude-opus-4-8").await;
-        let none = save(&db, r#"{"claude":[],"codex":null}"#, true).await.unwrap();
+        let none = save(&db, r#"{"claude":[],"codex":null}"#, true).await.unwrap().defaults;
         assert!(none.contains(&change("claude_fallback_model", "claude-opus-4-8", "")), "{none:?}");
     }
 
@@ -596,3 +624,7 @@ mod tests {
         app.close().await;
     }
 }
+
+#[cfg(test)]
+#[path = "save_routing_tests.rs"]
+mod routing_tests;

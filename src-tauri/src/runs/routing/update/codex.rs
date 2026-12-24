@@ -106,7 +106,7 @@ mod tests {
         assert_eq!(implement.tier, table.iter().find(|r| r.kind == "implement").unwrap().tier, "a Codex move keeps the Claude tier");
         // Too few results, or the Claude recompute: no Codex move.
         assert!(recompute(&table, &reworked(4, "head", "medium"), &list).is_empty());
-        assert!(super::super::recompute(&table, &reworked(5, "head", "medium")).is_empty());
+        assert!(super::super::recompute(&table, &reworked(5, "head", "medium"), &crate::runs::routing::tier::Model::ALL).is_empty());
     }
 
     #[test]

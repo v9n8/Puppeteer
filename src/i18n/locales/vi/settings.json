@@ -606,7 +606,8 @@
       "followSettings": "mặc định ở Cài đặt",
       "open": "Mở {place}",
       "confirm": "Lưu",
-      "saving": "Đang lưu…"
+      "saving": "Đang lưu…",
+      "routing": "Bảng định tuyến (Cài đặt › Định tuyến model): các dòng này dời sang model gần nhất còn bật, thành một phiên bản mới:"
     }
   },
   "shortcuts": {

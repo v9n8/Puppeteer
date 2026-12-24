@@ -70,6 +70,11 @@ pub async fn init_db(db_path: &Path) -> Result<Db> {
     if let Err(e) = crate::runs::routing::app_version::ensure_app_version(&pool).await {
         eprintln!("[db] routing app version failed: {e}");
     }
+    // After the app version (seeded from the unfiltered Codex list): a list changed
+    // with no preview (a restored backup) moves the table off the models now off.
+    if let Err(e) = crate::runs::routing::update::model_off::reconcile(&pool).await {
+        eprintln!("[db] routing model-off reconcile failed: {e}");
+    }
     if let Err(e) = crate::runs::plan_usage_samples::prune(&pool, chrono::Utc::now()).await {
         eprintln!("[db] plan usage sample prune failed: {e}");
     }

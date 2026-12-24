@@ -218,6 +218,8 @@ pub async fn delete_codex_account(
     delete::delete_inner(db.inner(), registry.inner(), &root, &id).await?;
     super::models::invalidate(db.inner(), "codex", &id).await?;
     emit_changed(&app, AccountKind::Codex);
+    // The deleted default hands over to another account, whose list may lack a slug.
+    crate::runs::routing::update::model_off::reconcile_soon(&app);
     Ok(())
 }
 
@@ -252,6 +254,8 @@ async fn delete_account_row(db: &Db, id: &str) -> Result<(), String> {
 pub async fn set_default_codex_account(app: AppHandle, db: State<'_, Db>, id: String) -> Result<(), String> {
     set_default_account(db.inner(), &id).await?;
     emit_changed(&app, AccountKind::Codex);
+    // The live Codex list is the new default's: a slug only the old one listed is off now.
+    crate::runs::routing::update::model_off::reconcile_soon(&app);
     Ok(())
 }
 

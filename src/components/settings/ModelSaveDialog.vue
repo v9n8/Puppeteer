@@ -1,16 +1,19 @@
 <script setup lang="ts">
 // Settings › Model › "Save model changes?" (V3-63): what turns on and off, and
-// each default the save moves off a model now off. The moves come from the
-// `save_enabled_models` dry run, so the text matches what "Save" will write;
-// nothing is worked out here.
+// each default and routing table row the save moves off a model now off. The
+// moves come from the `save_enabled_models` dry run, so the text matches what
+// "Save" will write; nothing is worked out here.
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Banner, Button, Modal } from '@/components/ui'
-import { blankTargetKey, defaultChangePlace, type DefaultChange } from '@/lib/modelDefaultsUsage'
+import { blankTargetKey, defaultChangePlace, routingMoveLines, type DefaultChange } from '@/lib/modelDefaultsUsage'
+import type { RoutingChange } from '@/lib/routing'
 
-defineProps<{
+const props = defineProps<{
   open: boolean
   summary: { on: string[]; off: string[] }
   changes: DefaultChange[]
+  routing: RoutingChange[]
   busy: boolean
 }>()
 
@@ -45,6 +48,8 @@ function openPlace(c: DefaultChange) {
 }
 
 const hasLink = (c: DefaultChange) => !!defaultChangePlace(c).section || !!c.project_id
+
+const routingLines = computed(() => routingMoveLines(props.routing))
 </script>
 
 <template>
@@ -70,6 +75,12 @@ const hasLink = (c: DefaultChange) => !!defaultChangePlace(c).section || !!c.pro
           class="cursor-pointer text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
           @click="openPlace(c)"
         >{{ t('settings.model.save.open', { place: placeLabel(c) }) }}</button>
+      </Banner>
+      <Banner v-if="routingLines.length" tone="info">
+        {{ t('settings.model.save.routing') }}
+        <ul class="mt-1 space-y-0.5 font-mono">
+          <li v-for="(line, i) in routingLines" :key="i">{{ line }}</li>
+        </ul>
       </Banner>
     </div>
     <template #footer>

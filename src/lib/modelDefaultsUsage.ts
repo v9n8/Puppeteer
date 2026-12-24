@@ -2,6 +2,9 @@
 // model row, and the place each `DefaultChange` of `save_enabled_models` names.
 // The model a default moves to is NOT worked out here: the backend reports it
 // (model_policy/save.rs), so the Save dialog shows exactly what will be written.
+// The same goes for the routing table rows the save moves (`routingMoveLines`).
+
+import { changeText, type RoutingChange } from './routing.ts'
 
 export type ModelEngine = 'claude' | 'codex'
 
@@ -95,4 +98,15 @@ export function blankTargetKey(change: DefaultChange): string {
     default:
       return 'settings.ai.modelDefault'
   }
+}
+
+/** What `save_enabled_models` returns (model_policy/save.rs `ModelMoves`). */
+export interface ModelMoves {
+  defaults: DefaultChange[]
+  routing: RoutingChange[]
+}
+
+/** The routing rows a save moves, worded as Settings › Routing words them; empty → the dialog hides the section. */
+export function routingMoveLines(routing: readonly RoutingChange[] | null | undefined): string[] {
+  return (routing ?? []).map(changeText)
 }

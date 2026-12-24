@@ -606,7 +606,8 @@
       "followSettings": "the default in Settings",
       "open": "Open {place}",
       "confirm": "Save",
-      "saving": "Saving…"
+      "saving": "Saving…",
+      "routing": "Routing table (Settings › Routing): these rows move to the nearest model still on, as a new version:"
     }
   },
   "shortcuts": {

@@ -231,12 +231,14 @@ pub async fn ensure_allowed(
 }
 
 /// Tell a paired Controller the list changed, so it gets a fresh
-/// `engine_model_options` frame (no-op with Remote Control off).
+/// `engine_model_options` frame (no-op with Remote Control off), and move the
+/// routing table off a model now off (the list or the catalog changed).
 pub fn notify_changed(app: &tauri::AppHandle) {
     use tauri::Manager;
     if let Some(bus) = app.try_state::<crate::remote::RemoteBus>() {
         bus.publish(crate::remote::RemoteRunEvent::ModelOptionsChanged);
     }
+    crate::runs::routing::update::model_off::reconcile_soon(app);
 }
 
 /// The list for a phone's `engine_model_options` frame; `None` when every

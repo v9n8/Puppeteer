@@ -389,7 +389,7 @@ async fn turning_off_the_app_model_moves_it_to_the_reported_default() {
     scanned(&db, "claude", &["claude-m1", "claude-m2", "claude-m3"], Some("claude-m3")).await;
     set(&db, "claude_model", "claude-m1").await;
     let changes = model_policy::save::save(&db, r#"{"claude":["claude-m2","claude-m3"],"codex":null}"#, false).await.unwrap();
-    assert_eq!(changes.iter().find(|c| c.place == "claude_model").map(|c| c.to.as_str()), Some("claude-m3"));
+    assert_eq!(changes.defaults.iter().find(|c| c.place == "claude_model").map(|c| c.to.as_str()), Some("claude-m3"));
     assert_eq!(setting(&db, "claude_model").await.as_deref(), Some("claude-m3"));
 }
 

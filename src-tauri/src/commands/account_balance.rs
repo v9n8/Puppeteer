@@ -469,6 +469,8 @@ pub async fn evaluate_and_maybe_swap(app: &AppHandle, db: &Db, engine: BalanceEn
     if evaluate_refreshing(db, guard().of(engine), engine, Utc::now(), refresh, REFRESH_TIMEOUT).await?.is_some() {
         if engine == BalanceEngine::Codex {
             emit_changed(app, AccountKind::Codex);
+            // A new default is a new live Codex list (`set_default_codex_account` does the same).
+            crate::runs::routing::update::model_off::reconcile_soon(app);
         } else {
             emit_changed(app, AccountKind::Claude);
         }
@@ -562,6 +564,7 @@ pub(crate) async fn codex_start_account(
 ) -> Result<Option<codex_accounts::CodexRuntimeAccount>, String> {
     if refresh_before_codex_start(db, guard().of(BalanceEngine::Codex), project_id, run_account_id, Utc::now()).await {
         emit_changed(app, AccountKind::Codex);
+        crate::runs::routing::update::model_off::reconcile_soon(app);
     }
     codex_accounts::resolve_runtime_account(db, Some(project_id), run_account_id).await
 }

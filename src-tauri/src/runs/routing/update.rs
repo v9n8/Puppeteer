@@ -24,6 +24,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use tauri::{Emitter, Manager};
 
+use super::active::ActiveModels;
 use super::codex_ladder::Rung;
 use super::cost::{self, CostCompare};
 use super::policy::{self, CodexTier, KindRule};
@@ -32,7 +33,9 @@ use super::tier::{Effort, Model, Tier};
 use crate::db::Db;
 
 mod codex;
+mod ladder_on;
 pub mod manual;
+pub(crate) mod model_off;
 mod schedule;
 mod version;
 pub(crate) use version::insert_version;
@@ -184,8 +187,9 @@ impl Moves {
 /// Pure: the moves of a recompute. A
 /// kind with no tier (`other`) never moves; one without enough data stays. A
 /// step down whose tier below has no objective success goes to `propose`.
-/// Codex tiers are left to [`codex::recompute`].
-pub fn recompute(table: &[KindRule], stats: &Stats) -> Moves {
+/// Codex tiers are left to [`codex::recompute`]. A step skips the rungs of
+/// the families not in `on` (the Claude families on).
+pub fn recompute(table: &[KindRule], stats: &Stats, on: &[Model]) -> Moves {
     let basis = |kind: &str, tier: Tier| stats.get(&(kind.to_string(), TierKey::Claude(tier))).copied().unwrap_or_default();
     let mut moves = Moves::default();
     for rule in table {
@@ -201,12 +205,12 @@ pub fn recompute(table: &[KindRule], stats: &Stats) -> Moves {
             held: None,
         };
         let here = basis(&rule.kind, current);
-        let up = fails_too_often(here).then(|| step_up(current)).flatten();
+        let up = fails_too_often(here).then(|| ladder_on::step_up_on(current, on)).flatten();
         if let Some(to) = up {
             moves.apply.push(change(to, here));
             continue;
         }
-        let down = step_down(current).filter(|t| at_or_above(*t, rule.floor)).and_then(|to| {
+        let down = ladder_on::step_down_on(current, on).filter(|t| at_or_above(*t, rule.floor)).and_then(|to| {
             let below = basis(&rule.kind, to);
             (below.samples >= DOWN_MIN_SAMPLES && below.successes * 100 >= DOWN_MIN_SUCCESS_PCT * below.samples)
                 .then_some((to, below))
@@ -299,7 +303,7 @@ pub enum Recomputed {
 }
 
 // One recompute or revert at a time (the scheduler and a button can meet).
-pub(super) static LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+pub(crate) static LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 async fn setting(db: &Db, key: &str) -> Option<String> {
     sqlx::query_scalar("SELECT value FROM settings WHERE key = ?").bind(key).fetch_optional(db).await.ok().flatten()
@@ -375,8 +379,9 @@ pub async fn run(db: &Db, forced: bool, now: DateTime<Utc>) -> Result<Recomputed
     let (version, table) = current_table(db).await?;
     let window = finished_since(db, &(now - chrono::Duration::days(WINDOW_DAYS)).to_rfc3339()).await?;
     let stats = stats(&window);
-    let mut moves = recompute(&table, &stats);
-    moves.apply.extend(codex::recompute(&table, &stats, &codex_list(db, &table).await));
+    let active = ActiveModels::load(db).await;
+    let mut moves = recompute(&table, &stats, &active.claude);
+    moves.apply.extend(codex::recompute(&table, &stats, &ladder_on::codex_rungs_on(codex_list(db, &table).await, &active)));
     let since = (now - chrono::Duration::days(WINDOW_DAYS)).to_rfc3339();
     cost::gate(&mut moves, &cost::tier_costs(&cost::load(db, &since).await?));
     set(db, LAST_SETTING, &now.to_rfc3339()).await?;
@@ -496,6 +501,8 @@ pub async fn take_notice(db: &Db) -> Result<Option<Notice>, String> {
 /// Recompute and, when a version was made, tell the windows.
 pub async fn recompute_and_notify(app: &tauri::AppHandle, forced: bool) -> Result<Recomputed, String> {
     let db = app.state::<Db>().inner().clone();
+    // Before the gates, so a model turned off moves the table even when no recompute is due.
+    model_off::reconcile_and_notify(app).await?;
     let result = run(&db, forced, Utc::now()).await?;
     if let Recomputed::Created { version, .. } = &result {
         tracing::info!(event = "routing_policy_updated", version = *version);
@@ -552,7 +559,7 @@ mod tests {
     #[test]
     fn a_kind_steps_down_on_twenty_good_results_below() {
         let table = [rule("test", Tier::new(Sonnet, Medium), Tier::new(Sonnet, Low))];
-        let changes = recompute(&table, &stats_of(&[("test", Tier::new(Sonnet, Low), 19, 1)])).apply;
+        let changes = recompute(&table, &stats_of(&[("test", Tier::new(Sonnet, Low), 19, 1)]), &MODELS).apply;
         assert_eq!(
             changes,
             vec![Change {
@@ -568,9 +575,9 @@ mod tests {
         );
         assert_eq!(apply(&table, &changes)[0].tier, Some(Tier::new(Sonnet, Low)));
         // 19 samples: not enough.
-        assert!(recompute(&table, &stats_of(&[("test", Tier::new(Sonnet, Low), 18, 1)])).is_empty());
+        assert!(recompute(&table, &stats_of(&[("test", Tier::new(Sonnet, Low), 18, 1)]), &MODELS).is_empty());
         // 20 samples under 90%: not good enough.
-        assert!(recompute(&table, &stats_of(&[("test", Tier::new(Sonnet, Low), 17, 3)])).is_empty());
+        assert!(recompute(&table, &stats_of(&[("test", Tier::new(Sonnet, Low), 17, 3)]), &MODELS).is_empty());
     }
 
     #[test]
@@ -580,35 +587,35 @@ mod tests {
             ("implement", Tier::new(Haiku, Medium), 50, 0),
             ("implement", Tier::new(Sonnet, Low), 50, 0),
         ]);
-        assert!(recompute(&table, &stats).is_empty());
+        assert!(recompute(&table, &stats, &MODELS).is_empty());
     }
 
     /// Up wins when both hold.
     #[test]
     fn a_kind_steps_up_once_on_too_many_failures() {
         let table = [rule("review", Tier::new(Sonnet, Medium), Tier::new(Sonnet, Medium))];
-        let changes = recompute(&table, &stats_of(&[("review", Tier::new(Sonnet, Medium), 3, 2)])).apply;
+        let changes = recompute(&table, &stats_of(&[("review", Tier::new(Sonnet, Medium), 3, 2)]), &MODELS).apply;
         assert_eq!(changes.len(), 1);
         assert_eq!(changes[0].to, Some(Tier::new(Sonnet, High)), "exactly one step");
         assert_eq!(changes[0].basis, Some(Basis { samples: 5, successes: 3, failures: 2, objective_successes: 3 }));
         // 4 samples: not enough; 1 in 5 failed: under 30%.
-        assert!(recompute(&table, &stats_of(&[("review", Tier::new(Sonnet, Medium), 2, 2)])).is_empty());
-        assert!(recompute(&table, &stats_of(&[("review", Tier::new(Sonnet, Medium), 4, 1)])).is_empty());
+        assert!(recompute(&table, &stats_of(&[("review", Tier::new(Sonnet, Medium), 2, 2)]), &MODELS).is_empty());
+        assert!(recompute(&table, &stats_of(&[("review", Tier::new(Sonnet, Medium), 4, 1)]), &MODELS).is_empty());
 
         let docs = [rule("docs", Tier::new(Sonnet, Medium), Tier::new(Sonnet, Low))];
         let both = stats_of(&[("docs", Tier::new(Sonnet, Medium), 3, 3), ("docs", Tier::new(Sonnet, Low), 20, 0)]);
-        assert_eq!(recompute(&docs, &both).apply[0].to, Some(Tier::new(Sonnet, High)));
+        assert_eq!(recompute(&docs, &both, &MODELS).apply[0].to, Some(Tier::new(Sonnet, High)));
         // At the top there is nowhere up; the good tier below still counts.
         let top = [rule("plan", Tier::new(Opus, High), Tier::new(Sonnet, Medium))];
         let stats = stats_of(&[("plan", Tier::new(Opus, High), 0, 5), ("plan", Tier::new(Opus, Medium), 20, 0)]);
-        assert_eq!(recompute(&top, &stats).apply[0].to, Some(Tier::new(Opus, Medium)));
+        assert_eq!(recompute(&top, &stats, &MODELS).apply[0].to, Some(Tier::new(Opus, Medium)));
     }
 
     /// Pure part: no data, no move; `other` never moves.
     #[test]
     fn without_enough_data_the_table_stays() {
         let table = policy::v1_table();
-        assert!(recompute(&table, &Stats::new()).is_empty());
+        assert!(recompute(&table, &Stats::new(), &MODELS).is_empty());
         assert_eq!(apply(&table, &[]), table);
         assert!(diff(&table, &table).is_empty());
     }
@@ -647,7 +654,7 @@ mod tests {
         let s = stats(&rows);
         assert!(s.is_empty(), "no turn counted");
         let table = [rule("implement", Tier::new(Opus, Medium), Tier::new(Sonnet, Medium))];
-        assert_eq!(recompute(&table, &s), Moves::default());
+        assert_eq!(recompute(&table, &s, &MODELS), Moves::default());
     }
 
     /// Five results on the current tier, all failed, step the kind up once.
@@ -655,7 +662,7 @@ mod tests {
     fn five_failures_on_the_current_tier_step_up() {
         let table = [rule("implement", Tier::new(Opus, Medium), Tier::new(Sonnet, Medium))];
         let here = Basis { samples: 5, successes: 0, failures: 5, objective_successes: 0 };
-        let moves = recompute(&table, &[(("implement".to_string(), TierKey::Claude(Tier::new(Opus, Medium))), here)].into_iter().collect());
+        let moves = recompute(&table, &[(("implement".to_string(), TierKey::Claude(Tier::new(Opus, Medium))), here)].into_iter().collect(), &MODELS);
         assert_eq!(
             moves,
             Moves {
@@ -676,7 +683,7 @@ mod tests {
         // The strong failure recorded today: the work was retried one tier up.
         let retried: Vec<DecisionRow> =
             (0..5).map(|_| DecisionRow { escalated: 1, ..row("subagent", "implement", Some("opus"), Some("medium")) }).collect();
-        assert_eq!(recompute(&table, &stats(&retried)), moves);
+        assert_eq!(recompute(&table, &stats(&retried), &MODELS), moves);
     }
 
     /// Self-graded checks alone never step a kind down on their own;
@@ -691,7 +698,7 @@ mod tests {
         let s = stats(&passed);
         let below = Basis { samples: 20, successes: 20, failures: 0, objective_successes: 0 };
         assert_eq!(s[&("review".to_string(), TierKey::Claude(Tier::new(Opus, Low)))], below);
-        let moves = recompute(&table, &s);
+        let moves = recompute(&table, &s, &MODELS);
         assert!(moves.apply.is_empty(), "no automatic step down");
         assert_eq!(
             moves.propose,
@@ -708,7 +715,7 @@ mod tests {
         );
 
         let proven = Basis { objective_successes: 1, ..below };
-        let moves = recompute(&table, &[(("review".to_string(), TierKey::Claude(Tier::new(Opus, Low))), proven)].into_iter().collect());
+        let moves = recompute(&table, &[(("review".to_string(), TierKey::Claude(Tier::new(Opus, Low))), proven)].into_iter().collect(), &MODELS);
         assert_eq!((moves.apply.len(), moves.propose.len()), (1, 0));
     }
 
