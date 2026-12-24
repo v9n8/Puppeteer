@@ -11,6 +11,7 @@ use super::{first_enabled, intersect, is_disabled, load_aliases, load_catalog, r
 use crate::commands::settings::DEFAULT_CLAUDE_FALLBACK_MODEL;
 use crate::db::Db;
 use crate::runs::routing::update::{self, model_off, Change};
+use crate::runs::subagent_env::INHERIT;
 
 /// A project's default model of each engine (`None` = follows the global one).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -33,6 +34,10 @@ pub struct DefaultSlots {
     /// Translation model of each engine (`translate_model` is Claude's).
     pub translate_model: String,
     pub translate_codex_model: String,
+    /// `codex_fallback_model`; "" = off.
+    pub codex_fallback_model: String,
+    /// `claude_subagent_model`; "" = the session's model.
+    pub claude_subagent_model: String,
     /// Projects not in the Trash.
     pub projects: Vec<ProjectModels>,
 }
@@ -111,6 +116,16 @@ pub fn reassign_defaults(current: &DefaultSlots, enabled: &EnabledModels) -> Vec
             out.push(DefaultChange::setting("claude_fallback_model", value, to));
         }
     }
+    // Off, these go back to "" (no fallback / the session's model), as at run time.
+    // `default` / `inherit` name no model, though a scan maps `default` to an id.
+    for (place, engine, value) in [
+        ("codex_fallback_model", "codex", &current.codex_fallback_model),
+        ("claude_subagent_model", "claude", &current.claude_subagent_model),
+    ] {
+        if !matches!(value.trim(), "default" | INHERIT) && is_disabled(engine, value, enabled) {
+            out.push(DefaultChange::setting(place, value, String::new()));
+        }
+    }
     for p in &current.projects {
         // A project with its own list (V3-64) keeps its defaults within both lists.
         let enabled = &intersect(enabled, p.enabled.as_ref());
@@ -136,7 +151,8 @@ pub fn reassign_defaults(current: &DefaultSlots, enabled: &EnabledModels) -> Vec
 async fn read_slots(conn: &mut SqliteConnection) -> Result<DefaultSlots, String> {
     let rows = sqlx::query(
         "SELECT key, value FROM settings WHERE key IN \
-         ('claude_model', 'codex_model', 'claude_fallback_model', 'translate_model', 'translate_codex_model')",
+         ('claude_model', 'codex_model', 'claude_fallback_model', 'translate_model', 'translate_codex_model', \
+          'codex_fallback_model', 'claude_subagent_model')",
     )
     .fetch_all(&mut *conn)
     .await
@@ -150,6 +166,8 @@ async fn read_slots(conn: &mut SqliteConnection) -> Result<DefaultSlots, String>
             "claude_fallback_model" => slots.claude_fallback_model = Some(value),
             "translate_model" => slots.translate_model = value,
             "translate_codex_model" => slots.translate_codex_model = value,
+            "codex_fallback_model" => slots.codex_fallback_model = value,
+            "claude_subagent_model" => slots.claude_subagent_model = value,
             _ => {}
         }
     }
@@ -628,3 +646,7 @@ mod tests {
 #[cfg(test)]
 #[path = "save_routing_tests.rs"]
 mod routing_tests;
+
+#[cfg(test)]
+#[path = "save_side_slot_tests.rs"]
+mod side_slot_tests;

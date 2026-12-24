@@ -416,6 +416,7 @@ pub(crate) async fn start_run_inner(
         if let Some(m) = &model {
             cmd.env("PUPPETEER_MODEL", m);
         }
+        let claude_fallback_model = crate::runs::claude_fallback::allowed(db, &project_id, claude_fallback_model).await;
         apply_claude_fallback_model(&mut cmd, claude_fallback_model.as_deref());
         if let Some(note) = crate::runs::subagent_env::apply(db, &project_id, &mut cmd).await {
             log_buf.lock().await.push_str(&note);
@@ -646,7 +647,7 @@ pub(crate) async fn start_run_inner(
     if let Some(limits) = &unattended {
         limits.apply_env(&mut cmd);
     }
-    if let Some(note) = crate::runs::codex_turn_env::apply(db, &mut cmd, is_worker, unattended.is_some()).await {
+    if let Some(note) = crate::runs::codex_turn_env::apply(db, &mut cmd, &project_id, is_worker, unattended.is_some()).await {
         log_buf.lock().await.push_str(&note);
     }
     // Inject the project's enabled MCP servers for Codex (QĐ-2: actual engine).

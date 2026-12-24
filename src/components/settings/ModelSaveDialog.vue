@@ -6,7 +6,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Banner, Button, Modal } from '@/components/ui'
-import { blankTargetKey, defaultChangePlace, routingMoveLines, type DefaultChange } from '@/lib/modelDefaultsUsage'
+import { blankTargetKey, defaultChangeEngine, defaultChangePlace, routingMoveLines, type DefaultChange } from '@/lib/modelDefaultsUsage'
 import type { RoutingChange } from '@/lib/routing'
 
 const props = defineProps<{
@@ -31,12 +31,13 @@ function placeLabel(c: DefaultChange): string {
   const { place } = defaultChangePlace(c)
   if (place === 'project') return t('settings.model.usage.project', { name: c.project_name ?? '' })
   const label = t(`settings.model.usage.${place}`)
-  if (c.place === 'claude_model') return `${label} (Claude)`
-  if (c.place === 'codex_model') return `${label} (Codex)`
+  const engine = defaultChangeEngine(c)
+  if (engine) return `${label} (${engine === 'claude' ? 'Claude' : 'Codex'})`
   return label
 }
 
-// '' = the engine picks, a project follows Settings (the backend writes NULL), a fallback is off.
+// '' = the engine picks, a project follows Settings (the backend writes NULL), a fallback is off,
+// a sub-agent runs on the session's model.
 function toLabel(c: DefaultChange): string {
   return c.to || t(blankTargetKey(c))
 }

@@ -10,11 +10,11 @@ use tokio::process::Command;
 
 use crate::db::Db;
 
-/// Give a Codex turn's sidecar both; returns the run-log line to add when the
-/// ceiling setting holds no size.
-pub async fn apply(db: &Db, cmd: &mut Command, worker: bool, unattended: bool) -> Option<String> {
+/// Give a Codex turn's sidecar both (the fallback within `project_id`'s models);
+/// returns the run-log line to add when the ceiling setting holds no size.
+pub async fn apply(db: &Db, cmd: &mut Command, project_id: &str, worker: bool, unattended: bool) -> Option<String> {
     crate::runs::verify_on_stop::apply(db, cmd, worker, unattended).await;
-    crate::runs::codex_fallback::apply(db, cmd).await;
+    crate::runs::codex_fallback::apply(db, cmd, project_id).await;
     crate::runs::compact_window::apply_codex(db, cmd).await
 }
 
@@ -47,7 +47,7 @@ mod tests {
     async fn spawn(db: &Db, worker: bool, unattended: bool) -> (Option<Option<String>>, Option<Option<String>>, Option<String>) {
         let mut cmd = Command::new("x");
         cmd.env(verify_on_stop::ENV, "inherited").env(compact_window::CODEX_ENV, "123k");
-        let note = apply(db, &mut cmd, worker, unattended).await;
+        let note = apply(db, &mut cmd, "p1", worker, unattended).await;
         (env(&cmd, verify_on_stop::ENV), env(&cmd, compact_window::CODEX_ENV), note)
     }
 
@@ -99,7 +99,7 @@ mod tests {
             "[log:info] Auto-compact window \"abc\" is not a size such as 400k, so Codex uses its own limit.\n"
         );
         let mut cmd = Command::new("x");
-        apply(&db, &mut cmd, false, false).await;
+        apply(&db, &mut cmd, "p1", false, false).await;
         assert_eq!(env(&cmd, compact_window::ENV), None, "Claude's variable untouched");
     }
 
@@ -109,10 +109,10 @@ mod tests {
         let db = db().await;
         let mut cmd = Command::new("x");
         cmd.env(codex_fallback::ENV, "inherited");
-        apply(&db, &mut cmd, false, false).await;
+        apply(&db, &mut cmd, "p1", false, false).await;
         assert_eq!(env(&cmd, codex_fallback::ENV), Some(None), "no row: removed");
         set_setting(&db, codex_fallback::SETTING, "gpt-5.1-codex-mini").await.unwrap();
-        apply(&db, &mut cmd, false, false).await;
+        apply(&db, &mut cmd, "p1", false, false).await;
         assert_eq!(env(&cmd, codex_fallback::ENV), set("gpt-5.1-codex-mini"));
     }
 }

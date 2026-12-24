@@ -56,7 +56,7 @@ use tokio::sync::Mutex as TokioMutex;
 mod fallback;
 #[path = "translate_target.rs"]
 mod target;
-use target::{load_settings, signature, TranslateSettings};
+use target::{load_settings, read_settings, signature, TranslateSettings};
 
 /// Cap on how much text we translate in one call — keeps the turn snappy and
 /// avoids handing the model a whole transcript by accident.
@@ -421,12 +421,12 @@ pub fn style_instruction(style: &str) -> &'static str {
 
 /// The user's `translate_style` setting (`natural` when unset).
 pub async fn load_style(db: &Db) -> Result<String, String> {
-    Ok(load_settings(db).await?.style)
+    Ok(read_settings(db).await?.style)
 }
 
 /// The user's `translate_target_lang` setting (`vi` when unset).
 pub async fn load_default_target(db: &Db) -> Result<String, String> {
-    Ok(load_settings(db).await?.default_target)
+    Ok(read_settings(db).await?.default_target)
 }
 
 fn build_prompt(source: &str, target_name: &str, style: &str) -> String {
@@ -864,8 +864,7 @@ pub async fn submit_prompt_on(
     if prompt.trim().is_empty() {
         return Err(ERR_NOTHING_TO_TRANSLATE.to_string());
     }
-    let mut settings = load_settings(db).await?;
-    target::apply_engine(db, &mut settings, Some(target.engine), target.account_id, None).await?;
+    let mut settings = target::side_task_settings(db, target.engine, target.account_id).await?;
     settings.model = target.model.trim().to_string();
     settings.cli_default_model = true;
     submit_with(app, db, state, settings, prompt, true, None).await

@@ -12,6 +12,7 @@ pub mod broker;
 mod busy_db_tests;
 pub mod cancel_row;
 pub mod claim;
+pub mod claude_fallback;
 pub mod claude_prompt;
 pub(crate) mod claude_bin;
 pub mod codex_bin;

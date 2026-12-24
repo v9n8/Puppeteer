@@ -593,6 +593,7 @@
       "sessionDefault": "New session default",
       "fallback": "Fallback",
       "translate": "Translation",
+      "subagent": "Sub-agent",
       "project": "Project {name}",
       "projects": "{n} Projects",
       "title": "Default model of: {place}"

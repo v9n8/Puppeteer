@@ -593,6 +593,7 @@
       "sessionDefault": "Mặc định Session",
       "fallback": "Dự phòng",
       "translate": "Dịch",
+      "subagent": "Sub-agent",
       "project": "Project {name}",
       "projects": "{n} Project",
       "title": "Đang là model mặc định của: {place}"

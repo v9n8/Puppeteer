@@ -413,6 +413,12 @@ pub(crate) async fn resume_run_with(
         context,
         reseed: claude_env.iter().any(|(k, _)| *k == crate::runs::claude_prompt::SEED_STYLE_ENV),
     };
+    // Settled once, so the warm probe and the spawn hand over the same value.
+    let claude_fallback_model = if engine == "claude" {
+        crate::runs::claude_fallback::allowed(db.inner(), &project_id, claude_fallback_model).await
+    } else {
+        claude_fallback_model
+    };
     // The warm process of the session's last turn takes this resume when it
     // was spawned the way this resume would spawn it (`warm_idle`). Decided
     // before the broker is wired: its guards are per run id, so wiring new
@@ -485,7 +491,7 @@ pub(crate) async fn resume_run_with(
         if let Some(e) = &effort {
             cmd.env("PUPPETEER_CODEX_EFFORT", e);
         }
-        compact_note = crate::runs::codex_turn_env::apply(db.inner(), &mut cmd, is_worker, false).await;
+        compact_note = crate::runs::codex_turn_env::apply(db.inner(), &mut cmd, &project_id, is_worker, false).await;
         // Re-inject the project's MCP servers on resume: a resumed run spawns a
         // FRESH sidecar/query whose first prompt arrives via send_user_message
         // WITHOUT options, so (unlike start_run) MCP would otherwise be lost.

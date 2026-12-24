@@ -9,7 +9,7 @@ import { changeText, type RoutingChange } from './routing.ts'
 export type ModelEngine = 'claude' | 'codex'
 
 /** A place that names a default model. */
-export type ModelUsePlace = 'sessionDefault' | 'fallback' | 'translate' | 'project'
+export type ModelUsePlace = 'sessionDefault' | 'fallback' | 'translate' | 'subagent' | 'project'
 
 export interface ModelUse {
   place: ModelUsePlace
@@ -65,7 +65,7 @@ export interface DefaultChange {
   /** The setting key, or `project.<column>`. */
   place: string
   from: string
-  /** '' = the engine picks, a project follows Settings, a fallback is off ({@link blankTargetKey}). */
+  /** '' = the engine picks, a project follows Settings, a fallback is off, a sub-agent runs on the session's model ({@link blankTargetKey}). */
   to: string
   project_id?: string
   project_name?: string
@@ -83,8 +83,24 @@ export function defaultChangePlace(change: DefaultChange): { place: ModelUsePlac
     case 'translate_model':
     case 'translate_codex_model':
       return { place: 'translate', section: 'translate' }
+    case 'claude_subagent_model':
+      return { place: 'subagent', section: 'ai' }
     default:
       return { place: 'project' }
+  }
+}
+
+/** The engine a global change is named after, so the two session defaults and the two fallbacks read apart. */
+export function defaultChangeEngine(change: DefaultChange): ModelEngine | undefined {
+  switch (change.place) {
+    case 'claude_model':
+    case 'claude_fallback_model':
+      return 'claude'
+    case 'codex_model':
+    case 'codex_fallback_model':
+      return 'codex'
+    default:
+      return undefined
   }
 }
 
@@ -95,6 +111,8 @@ export function blankTargetKey(change: DefaultChange): string {
       return 'settings.model.save.followSettings'
     case 'fallback':
       return 'settings.ai.fallbackOff'
+    case 'subagent':
+      return 'settings.ai.sameAsSession'
     default:
       return 'settings.ai.modelDefault'
   }

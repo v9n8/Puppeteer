@@ -173,7 +173,9 @@ mod tests {
             assert!(claude.contains(call), "{from}: not on the Claude path");
             assert_eq!(body.matches(codex_call).count(), 1, "{from}: once on the Codex path");
             let codex = section(body, codex_from, codex_to);
-            assert!(codex.contains(&format!("{codex_call}{args}).await")), "{from}: not on the Codex path");
+            // The Codex helper also takes the run's project (its fallback model is checked against its list).
+            let codex_args = args.replacen("&mut cmd, ", "&mut cmd, &project_id, ", 1);
+            assert!(codex.contains(&format!("{codex_call}{codex_args}).await")), "{from}: not on the Codex path");
         }
         let helper = include_str!("codex_turn_env.rs");
         assert!(helper.contains("crate::runs::verify_on_stop::apply(db, cmd, worker, unattended).await;"));
