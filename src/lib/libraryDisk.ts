@@ -62,6 +62,10 @@ export interface DiskItem {
   linked_into?: string | null
   /** Opens, but its engine would not load it as is (an invalid Codex agent). */
   warning?: string | null
+  /** A Claude agent's frontmatter `model:`, when it has one. */
+  model?: string | null
+  /** Settings › Model has `model` off: the CLI still runs the agent on it. */
+  model_off?: boolean
 }
 
 /** The selected library: what every library command takes besides a path. */
@@ -176,6 +180,11 @@ export function memoryItem(kind: MemoryKind, root: string, read: MemoryFile | st
 /** The memory kind of a Memory row: its engine and scope name the file. */
 export function memoryKindOf(item: Pick<DiskItem, 'engine' | 'scope'>): MemoryKind {
   return memoryKindFor(item.engine, item.scope)
+}
+
+/** Whether a save of `item` needs a rescan: a Claude agent's `model:` decides its model-off flag. */
+export function rescansAfterSave(item: Pick<DiskItem, 'kind' | 'engine'>): boolean {
+  return item.kind === 'agent' && item.engine === 'claude'
 }
 
 /** A delete removes the link, not what it points at; a file or skill folder goes to the trash. */

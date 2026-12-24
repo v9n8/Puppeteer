@@ -311,8 +311,9 @@ defineExpose({ dirty })
       <Banner v-if="item.status === 'puppeteer_link'" tone="warning" class="shrink-0 rounded-none border-x-0 border-t-0 px-3 text-xs">
         {{ t('library.puppeteerLinkWarning') }}
       </Banner>
-      <Banner v-if="item.warning" tone="warning" class="shrink-0 rounded-none border-x-0 border-t-0 px-3 text-xs" data-testid="library-warning">
-        {{ t('library.itemWarning', { reason: item.warning }) }}
+      <Banner v-if="item.warning || item.model_off" tone="warning" class="shrink-0 rounded-none border-x-0 border-t-0 px-3 text-xs" data-testid="library-warning">
+        <p v-if="item.warning">{{ t('library.itemWarning', { reason: item.warning }) }}</p>
+        <p v-if="item.model_off" data-testid="library-model-off">{{ t('library.modelOffHint', { model: item.model }) }}</p>
       </Banner>
       <Banner v-if="linkedInto" tone="warning" class="shrink-0 rounded-none border-x-0 border-t-0 px-3 text-xs" data-testid="library-linked-into">
         {{ t('library.memoryLinkedInto', { path: linkedInto }) }}

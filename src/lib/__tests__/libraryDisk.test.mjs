@@ -4,8 +4,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   createTargets, validItemName, DISK_ITEM_KINDS, deletesLink, isLibraryConflict, isLibraryExists, kindGroups, libraryPlace, libraryQuery,
-  locationArgs, materializeCounts, materializePaths, memoryItem, memoryKindFor, memoryKindOf, pathEngine, tomlFence, validNewName,
+  locationArgs, materializeCounts, materializePaths, memoryItem, memoryKindFor, memoryKindOf, pathEngine, rescansAfterSave, tomlFence, validNewName,
 } from '../libraryDisk.ts'
+import { readFileSync } from 'node:fs'
 
 const item = (kind, name, engine = 'claude', description = '') => ({
   kind, name, engine, description, path: `/h/${engine}/${kind}/${name}`, status: 'file',
@@ -67,6 +68,18 @@ test('memoryItem: a row per project file, there or not, or failing to read', () 
   assert.deepEqual([failed.path, failed.error, failed.missing, failed.hash], [
     '/p/CLAUDE.md', 'links outside the project', false, null,
   ])
+})
+
+test('rescansAfterSave: only a Claude agent, whose model-off flag comes from the scan', () => {
+  assert.equal(rescansAfterSave({ kind: 'agent', engine: 'claude' }), true)
+  assert.equal(rescansAfterSave({ kind: 'agent', engine: 'codex' }), false)
+  assert.equal(rescansAfterSave({ kind: 'command', engine: 'claude' }), false)
+  assert.equal(rescansAfterSave({ kind: 'memory', engine: 'claude' }), false)
+  // The Library view wires it into its save handler (no component-mount tests in the repo).
+  const view = readFileSync(new URL('../../views/LibraryView.vue', import.meta.url), 'utf8')
+  const onSaved = view.match(/function onSaved\([^)]*\) \{([\s\S]*?)\n\}/)
+  assert.ok(onSaved, 'onSaved not found in LibraryView.vue')
+  assert.match(onSaved[1], /if \(rescansAfterSave\(it\)\) void scan\(\)/)
 })
 
 test('deletesLink: links are removed, files go to the trash', () => {

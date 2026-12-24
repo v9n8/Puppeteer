@@ -27,6 +27,7 @@ use std::path::{Component, Path, PathBuf};
 use std::time::UNIX_EPOCH;
 use tauri::{AppHandle, Manager, State};
 
+mod agent_model;
 pub mod codex;
 pub mod config;
 pub mod create;
@@ -139,6 +140,10 @@ pub struct LibraryItem {
     pub error: Option<String>,
     /// Opens, but its engine would not load it as is (an invalid Codex agent).
     pub warning: Option<String>,
+    /// A Claude agent's frontmatter `model:`, when it has one.
+    pub model: Option<String>,
+    /// Settings › Model has `model` off: the CLI still runs the agent on it.
+    pub model_off: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -298,6 +303,8 @@ fn item(
         link_target: None,
         error: None,
         warning: None,
+        model: None,
+        model_off: false,
     };
     let loc = Located { folder, scope, base: base.to_path_buf(), name: name.to_string() };
     match roots.entry(&loc) {
@@ -324,7 +331,11 @@ fn item(
                             Err(reason) => it.warning = Some(reason),
                         }
                     } else {
-                        it.description = crate::import::frontmatter(&content).description;
+                        let fm = crate::import::frontmatter(&content);
+                        it.description = fm.description;
+                        if folder.kind == ItemKind::Agent && folder.engine == "claude" && !fm.model.is_empty() {
+                            it.model = Some(fm.model);
+                        }
                         if folder.engine == "codex" && folder.kind == ItemKind::Command {
                             it.warning = if codex::prompt_name_ok(name) {
                                 codex::check_content(folder, &content).err()
@@ -489,7 +500,14 @@ pub async fn library_scan(
 ) -> Result<Vec<LibraryItem>, String> {
     let engine = engine.as_deref().map(location::engine_name).transpose()?;
     let (roots, base) = roots(&app, db.inner(), scope, project_id.as_deref(), codex_account_id.as_deref()).await?;
-    blocking(move || Ok(scan_at(&base, scope, engine, &roots))).await
+    // Once per scan, not per item: the composer's slash picker scans often.
+    let enabled = crate::model_policy::load_enabled(db.inner()).await;
+    blocking(move || {
+        let mut items = scan_at(&base, scope, engine, &roots);
+        agent_model::mark_off_models(&mut items, &enabled);
+        Ok(items)
+    })
+    .await
 }
 
 /// Remote-callable, read-only. This and the commands below take the selected library and a

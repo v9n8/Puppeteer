@@ -53,6 +53,8 @@
   "puppeteerLinkWarning": "Sửa sẽ đổi ở mọi project dùng mục này. Nút “Đổi link thành file” ở đầu màn tách mỗi chỗ thành file riêng.",
   "memoryMissing": "File này chưa có: lưu sẽ tạo file.",
   "itemWarning": "{reason}. Vẫn mở và xoá được; chỉ khi file hợp lệ mới lưu được.",
+  "modelOff": "Model đang tắt",
+  "modelOffHint": "Model {model} đang tắt trong Cài đặt › Model; CLI vẫn sẽ chạy agent này trên {model}. Sửa dòng “model:” của agent hoặc bật lại model.",
   "memoryAlias": "File này chính là {path}: thư viện của engine kia sở hữu nó nên ở đây chỉ xem. Hãy sửa ở đó; thay đổi áp dụng cho cả hai engine.",
   "memoryShared": "Engine kia cũng đọc chính file này (là {path}): thay đổi ở đây áp dụng cho cả hai engine.",
   "memoryLinkedInto": "File này là link tới {path}, thuộc thư viện của project hoặc engine khác: ở đây chỉ xem. Hãy sửa ở đó.",

@@ -357,10 +357,11 @@ pub(crate) struct Frontmatter {
     pub name: String,
     pub description: String,
     pub target: String,
+    pub model: String,
 }
 
-/// The few top-level YAML frontmatter keys an import needs. A block scalar (`description: |`)
-/// is joined into one line.
+/// The few top-level YAML frontmatter keys the app reads (imports, the library scan). A block
+/// scalar (`description: |`) is joined into one line.
 pub(crate) fn frontmatter(content: &str) -> Frontmatter {
     let mut fm = Frontmatter::default();
     let Some(rest) = content.strip_prefix("---") else { return fm };
@@ -372,6 +373,7 @@ pub(crate) fn frontmatter(content: &str) -> Frontmatter {
             "name" => &mut fm.name,
             "description" => &mut fm.description,
             "target" => &mut fm.target,
+            "model" => &mut fm.model,
             _ => continue,
         };
         let value = value.trim();
@@ -723,7 +725,7 @@ mod tests {
     #[test]
     fn frontmatter_reads_flat_and_block_values() {
         let fm = frontmatter("---\nname: \"rev\"\ndescription: |\n  Reviews code.\n  Twice.\ntarget: both\nmetadata:\n  name: inner\n---\nbody");
-        assert_eq!(fm, Frontmatter { name: "rev".into(), description: "Reviews code. Twice.".into(), target: "both".into() });
+        assert_eq!(fm, Frontmatter { name: "rev".into(), description: "Reviews code. Twice.".into(), target: "both".into(), model: String::new() });
         assert_eq!(frontmatter("no frontmatter"), Frontmatter::default());
         assert_eq!(frontmatter("---\nname: x\nunterminated"), Frontmatter::default());
     }

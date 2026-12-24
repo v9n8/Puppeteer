@@ -53,6 +53,8 @@
   "puppeteerLinkWarning": "Editing changes this in every project that uses it. “Convert links” at the top gives each one a file of its own.",
   "memoryMissing": "This file doesn't exist yet: saving creates it.",
   "itemWarning": "{reason}. It opens and can be deleted; a save is refused until the file is valid.",
+  "modelOff": "Model off",
+  "modelOffHint": "Model {model} is off in Settings › Model; the CLI will still run this agent on {model}. Change the agent's “model:” line or turn the model back on.",
   "memoryAlias": "This file is {path}: the other engine's library owns it, so it is read-only here. Edit it there; a change applies to both engines.",
   "memoryShared": "The other engine also reads this very file (as {path}): a change here applies to both engines.",
   "memoryLinkedInto": "This file links to {path}, in another project's or engine's library: it is read-only here. Edit it there.",

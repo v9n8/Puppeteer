@@ -45,7 +45,7 @@ import { IMPORT_FEATURE, type ImportDest } from '@/lib/configImport'
 import { selectedProjectId } from '@/lib/projectList'
 import {
   CMD_LIBRARY_DELETE, CMD_LIBRARY_DUPLICATE, CMD_LIBRARY_SCAN, LIBRARY_ENGINES, deletesLink,
-  isLibraryExists, libraryPlace, libraryQuery, locationArgs, memoryItem, memoryKindFor, memoryKindOf,
+  isLibraryExists, libraryPlace, libraryQuery, locationArgs, memoryItem, memoryKindFor, memoryKindOf, rescansAfterSave,
   type DiskItem, type DiskRow, type LibraryEngine, type LibraryItemKind, type LibraryLocation, type LibraryPlace, type LibraryScope,
 } from '@/lib/libraryDisk'
 import {
@@ -351,6 +351,8 @@ function onSaved(file: { path: string; hash: string | null }) {
   it.hash = file.hash
   // A memory file was just created.
   it.missing = false
+  // The selection stays: a save keeps the path.
+  if (rescansAfterSave(it)) void scan()
 }
 
 /** Whether the screen still shows the library `key` named when an action started. */
@@ -596,6 +598,16 @@ const emptyTitle = computed(() => {
                   :title="t(`library.statusHint.${row.item.status}`)"
                 >
                   {{ t(`library.status.${row.item.status}`) }}
+                </Badge>
+                <Badge
+                  v-if="row.item.model_off"
+                  size="xs"
+                  tone="warning"
+                  class="shrink-0"
+                  :title="t('library.modelOffHint', { model: row.item.model })"
+                  data-testid="library-row-model-off"
+                >
+                  {{ t('library.modelOff') }}
                 </Badge>
                 <Badge size="xs" class="shrink-0">{{ t(`library.engine.${row.item.engine}`) }}</Badge>
               </span>
