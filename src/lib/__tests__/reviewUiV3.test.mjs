@@ -117,14 +117,14 @@ test('UR-34: the three shared components show their explanation in an InfoTip, n
   assert.match(read('../../components/projects/ProjectOverview.vue'), /overview\.removeHint'\)" hint-visible>/)
 })
 
-test('UR-07: the Conversation tools sit at the right of the session tab bar, icon only, and the log has no tool row', () => {
+test('UR-07: tab bar = tabs, +N, Split; the tools are in the header; no tool row in log', () => {
   const log = read('../../components/sessions/RunLogPane.vue')
   assert.doesNotMatch(log, /MentionedFiles|run\.fork\.from|toggleContentPanel/)
   const bar = read('../../components/sessions/SessionTabBar.vue')
-  assert.match(bar, /<SessionTabTools v-if="group !== 'right'" \/>/)
-  assert.ok(bar.indexOf('<SessionTabTools') < bar.indexOf('class="split-btn"'))
+  assert.doesNotMatch(bar, /SessionTabTools|SessionHeaderTools|MentionedFiles/)
+  assert.ok(bar.includes('class="split-btn"') && bar.includes('run.sessionTabs.hiddenTitle'))
   assert.doesNotMatch(bar, /splitView\.split'|splitView\.unsplit'|wideBar/)
-  const tools = read('../../components/sessions/SessionTabTools.vue')
+  const tools = read('../../components/sessions/SessionHeaderTools.vue')
   for (const need of ['run.fork.fromTitle', 'streamLog.activity.expandAll', 'run.toggleContentPanel', '<MentionedFiles']) assert.ok(tools.includes(need), need)
   const mentioned = read('../../components/MentionedFiles.vue')
   assert.match(mentioned, /hover:bg-accent/)

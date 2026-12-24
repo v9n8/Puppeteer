@@ -1,4 +1,4 @@
-// The session toolbar's "expand / fold all" (components/sessions/SessionTabTools.vue)
+// The session header's "expand / fold all" (components/sessions/SessionHeaderTools.vue)
 // acts once, on what the log shows at the click: it overrides every turn block's
 // choice, and turns that arrive later start folded as usual. Kept free of Vue /
 // DOM / `@/` imports so it can be unit-tested with `node --test`.

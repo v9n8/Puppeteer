@@ -85,7 +85,7 @@ async function save() {
       <X class="h-3.5 w-3.5" />
     </Button>
   </form>
-  <h1 v-else class="min-w-0 text-md font-semibold">
+  <h1 v-else class="min-w-6 flex-1 text-md font-semibold">
     <button
       v-if="canRename"
       type="button"

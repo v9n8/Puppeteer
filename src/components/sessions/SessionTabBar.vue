@@ -26,7 +26,6 @@ import { requestCompare } from '@/composables/useFileCompare'
 import { useDragSort } from '@/composables/useDragSort'
 import FileTabMenuItems from '@/components/files/FileTabMenuItems.vue'
 import { useChangedFilesCount } from './useChangedFiles'
-import SessionTabTools from './SessionTabTools.vue'
 import { useRunSession } from './useRunSession'
 
 const props = withDefaults(defineProps<{ group?: 'all' | 'left' | 'right' }>(), { group: 'all' })
@@ -312,9 +311,6 @@ function compareTab(tab: FileTab) {
         <span v-if="tab.kind === 'file' && tabLabel(tab.path).dir" class="max-w-28 truncate font-mono text-xs text-muted-foreground">{{ tabLabel(tab.path).dir }}</span>
       </DropdownItem>
     </DropdownMenu>
-
-    <!-- Conversation tools (UR-07): not in the right bar, which is only file tabs. -->
-    <SessionTabTools v-if="group !== 'right'" />
 
     <!-- Split (V3-27): enabled with a file tab open and a window of 1100px or more. -->
     <button

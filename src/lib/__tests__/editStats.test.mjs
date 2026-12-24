@@ -17,7 +17,7 @@ register(
         }
       }`),
 )
-const { changedFiles, editParts, editStats, mergeLiveEdits } = await import('../editStats.ts')
+const { changedFiles, editParts, editStats, mergeLiveEdits, writtenFileCount } = await import('../editStats.ts')
 const { parseStreamLogWindow } = await import('../streamEvents.ts')
 
 const tool = (id, name, input, result) => ({ kind: 'tool', id, name, input, ...(result ? { result } : {}) })
@@ -120,4 +120,20 @@ test('records from get_run_edit_records parse into entries: prompt stubs number 
   assert.equal(rest.length, 0)
   assert.deepEqual([file.added, file.removed], [1, 1])
   assert.deepEqual(file.edits.map((e) => e.turn), [1])
+})
+
+test('writtenFileCount counts each written path once and skips reads and failed writes', () => {
+  const fail = { content: 'denied', is_error: true }
+  const codex = { changes: [{ path: 'c.rs', kind: 'add', diff: '1' }, { path: 'd.rs', kind: 'update', diff: '@@ -1 +1 @@\n-a\n+b' }] }
+  assert.equal(writtenFileCount([
+    user(),
+    tool('1', 'Edit', { file_path: 'a.ts', old_string: 'x', new_string: 'y' }, ok),
+    tool('2', 'Write', { file_path: 'a.ts', content: 'z' }, ok),
+    tool('3', 'Read', { file_path: 'r.ts' }, ok),
+    tool('4', 'Write', { file_path: 'denied.ts', content: 'z' }, fail),
+    // Still running: no result yet, counted.
+    tool('5', 'Write', { file_path: 'b.ts', content: 'z' }),
+    tool('6', 'Edit', codex, ok),
+  ]), 4)
+  assert.equal(writtenFileCount([]), 0)
 })

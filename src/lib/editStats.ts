@@ -105,6 +105,25 @@ export function isWriteTool(name: string): boolean {
 }
 
 /**
+ * How many files the Session wrote or created. Read-only tools (Read, Grep, Glob,
+ * NotebookRead…) are deliberately excluded: this answers "what did this session
+ * write", not "what did it look at". The list itself is the Changed files tab.
+ */
+export function writtenFileCount(entries: StreamEntry[]): number {
+  const paths = new Set<string>()
+  for (const e of entries) {
+    if (e.kind !== 'tool' || !isWriteTool(e.name)) continue
+    // A rejected or failed write never reached the disk. A still-running call
+    // has no result yet, so it stays counted (optimistic while streaming).
+    if (e.result?.is_error) continue
+    // Path extraction is `toolFileTargets`, so this count and the run log's own
+    // file links always agree on what a tool call touched.
+    for (const path of toolFileTargets(e.input)) paths.add(path)
+  }
+  return paths.size
+}
+
+/**
  * The files a Session changed, newest change first: every successful edit of a
  * file added up. A call that failed never reached the disk and is left out; one
  * with no result yet counts (it is still running). `tooLarge` holds the ids of

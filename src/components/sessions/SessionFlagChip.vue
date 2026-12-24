@@ -1,7 +1,9 @@
 <script setup lang="ts">
 // The open Session's flag, just before its name in the header (V3-19, RT-18): a dot and
 // the flag's name, or a dashed "Add flag" while it has none. Click opens the same
-// menu as History's "Flag ▸" to change or remove it.
+// menu as History's "Flag ▸" to change or remove it. Shrinkable (min-w-9, the menu's trigger
+// wrapper too): in a narrow header the name truncates and, at worst, the chip clips instead of
+// pushing the header's buttons.
 import { computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronDown, Flag } from 'lucide-vue-next'
@@ -27,11 +29,11 @@ watch(projectId, load)
 </script>
 
 <template>
-  <DropdownMenu v-if="currentRun" align="left" class="shrink-0">
+  <DropdownMenu v-if="currentRun" align="left" class="min-w-9 [&>span]:min-w-0">
     <template #trigger>
       <button
         type="button"
-        class="inline-flex h-7 max-w-[132px] min-w-0 cursor-pointer items-center gap-0.5 rounded-[999px] pl-2 pr-1.5 text-xs transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        class="inline-flex h-7 max-w-[132px] min-w-0 cursor-pointer overflow-hidden items-center gap-0.5 rounded-[999px] pl-2 pr-1.5 text-xs transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         :class="flag
           ? 'border border-input bg-card text-foreground hover:bg-accent'
           : 'border border-dashed border-border text-muted-foreground hover:bg-accent hover:text-foreground'"

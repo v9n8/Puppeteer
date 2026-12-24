@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// The run screen's header: the flag chip, the session's name (click to rename), then Bookmarks, Find and
-// pop-out.
+// The run screen's header: the flag chip, the session's name (click to rename), then Bookmarks, the
+// Conversation's tools (SessionHeaderTools), Find and pop-out.
 // A session's own window adds a ⋯ menu with the session's actions. Connections and links live in the info bar
 // under the composer. State lives in useRunSession.
 import { useI18n } from 'vue-i18n'
@@ -11,6 +11,7 @@ import { Button, DropdownMenu, DropdownSeparator } from '@/components/ui'
 import SessionTitle from '@/components/sessions/SessionTitle.vue'
 import SessionFlagChip from '@/components/sessions/SessionFlagChip.vue'
 import SessionBookmarksMenu from '@/components/sessions/SessionBookmarksMenu.vue'
+import SessionHeaderTools from '@/components/sessions/SessionHeaderTools.vue'
 import { useRunSession } from './useRunSession'
 import { onBeforeUnmount } from 'vue'
 import { sessionHeaderMenu } from '@/lib/sessionHeaderMenu'
@@ -40,10 +41,11 @@ if (isSessionWindow) {
 </script>
 
 <template>
-  <div class="flex items-center justify-between gap-2 px-3 h-12 border-b border-border bg-card shrink-0">
+  <div class="@container/header flex items-center justify-between gap-2 px-3 h-12 border-b border-border bg-card shrink-0">
+    <!-- `@container/header`: the tools fold into one menu when the header is narrow (SessionHeaderTools). -->
     <!-- flex-1 so the rename field can grow to the free space; the actions below are shrink-0. The flag
-         chip leads (RT-18): it is shrink-0 with a capped width, so a long flag name only shortens the
-         name, which truncates, and never pushes the buttons around. -->
+         chip leads. When room runs out the name truncates first, down to a few letters, then the
+         chip's capped flag name; neither ever pushes the buttons around. -->
     <div class="flex flex-1 items-center gap-2 min-w-0">
       <SessionFlagChip />
       <SessionTitle />
@@ -52,6 +54,7 @@ if (isSessionWindow) {
          pane gets. -->
     <div class="flex items-center gap-1 shrink-0">
       <SessionBookmarksMenu />
+      <SessionHeaderTools />
       <!-- ⌘F opens the same bar (App.vue dispatches the key); this is its button. -->
       <Button
         v-if="runFind.enabled.value"

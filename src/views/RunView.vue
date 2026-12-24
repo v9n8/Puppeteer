@@ -96,7 +96,7 @@ const hasChangedTab = computed(() => !!currentRunId.value && sessionTabs.stateFo
 
       <!-- Terminal panel (split-pane: Content | AI Result) -->
       <div class="flex-1 flex flex-col overflow-hidden bg-background">
-        <!-- Header: this session's name, bookmarks, find; as wide as the session column. -->
+        <!-- Header: this session's name, bookmarks, the Conversation tools, find; as wide as the session column. -->
         <RunHeader />
         <ArchivedSessionBanner />
         <!-- One frame for both layouts (V3-27): the parts only change grid cell, so the
