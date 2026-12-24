@@ -11,7 +11,9 @@
 //!
 //! RT-31: within one window the % only grows, yet `/usage` can answer with a %
 //! hours old. So per window, a stored % is kept over a lower one for the same
-//! reset, and over any from an earlier reset (an older window).
+//! reset, and over any from an earlier reset (an older window). An override
+//! is logged at info with both numbers: it is the one decision that loses the
+//! server's value.
 //!
 //! RT-62: a `rate_limit_event`'s `unifiedWindows` is the server's live % and
 //! skips this: Anthropic can reset a quota without moving the reset.
@@ -70,9 +72,20 @@ fn reset_secs(window: &Value) -> Option<i64> {
     Some(DateTime::parse_from_rfc3339(reset).ok()?.timestamp())
 }
 
+/// A window whose fresh read the guard replaced: what the server said, what was kept.
+#[derive(serde::Serialize)]
+struct Kept {
+    window: String,
+    fresh_percent: Option<f64>,
+    fresh_reset: String,
+    stored_percent: f64,
+    stored_reset: String,
+}
+
 /// Put the stored % (and its reset) back on every window `snapshot` reads
-/// lower within the same window, or from an earlier one; returns those windows.
-fn keep_stored_percent(snapshot: &mut Value, prior: Option<&Value>) -> Vec<String> {
+/// lower within the same window, or from an earlier one; returns what it
+/// replaced, per window.
+fn keep_stored_percent(snapshot: &mut Value, prior: Option<&Value>) -> Vec<Kept> {
     let Some(prior_windows) = prior.and_then(|p| p.get("windows")).and_then(Value::as_object) else {
         return Vec::new();
     };
@@ -98,9 +111,18 @@ fn keep_stored_percent(snapshot: &mut Value, prior: Option<&Value>) -> Vec<Strin
             fresh_reset < stored_reset
         };
         if stale {
+            // Both parsed as resets above, so both are strings.
+            let reset_text = |w: &Value| w["resets_at"].as_str().unwrap_or_default().to_owned();
+            let fresh_reset = reset_text(fresh);
             fresh["utilization"] = stored["utilization"].clone();
             fresh["resets_at"] = stored["resets_at"].clone();
-            kept.push(key.clone());
+            kept.push(Kept {
+                window: key.clone(),
+                fresh_percent,
+                fresh_reset,
+                stored_percent,
+                stored_reset: reset_text(stored),
+            });
         }
     }
     kept
@@ -152,12 +174,13 @@ async fn store(
     }
     let kept = if keep_stored { keep_stored_percent(&mut snapshot, prior) } else { Vec::new() };
     if !kept.is_empty() {
-        tracing::debug!(
+        tracing::info!(
             event = "plan_usage_kept_stored_percent",
             key = %key,
             source = origin.source,
             id = origin.id.unwrap_or(""),
-            windows = ?kept,
+            fetched_at = %origin.fetched_at.to_rfc3339(),
+            windows = %serde_json::json!(kept),
         );
     }
     snapshot["fetched_at"] = Value::String(origin.fetched_at.to_rfc3339());
@@ -428,5 +451,189 @@ mod tests {
         let s = snapshot(&db).await;
         assert_eq!(s.pointer("/windows/seven_day/utilization"), Some(&json!(99.0)));
         assert_eq!(s["fetched_at"], json!(t1.to_rfc3339()));
+    }
+
+    #[derive(Clone, Default)]
+    struct Lines(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+
+    impl std::io::Write for Lines {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(buf);
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl Lines {
+        fn text(&self) -> String {
+            String::from_utf8_lossy(&self.0.lock().unwrap()).into_owned()
+        }
+
+        fn kept(&self) -> Vec<String> {
+            self.text().lines().filter(|l| l.contains("plan_usage_kept_stored_percent")).map(str::to_string).collect()
+        }
+
+        /// The other decisions stay at debug, below the file log's `info`.
+        fn has_debug_decisions(&self) -> bool {
+            let text = self.text();
+            text.contains("plan_usage_written") || text.contains("plan_usage_skipped_older")
+        }
+    }
+
+    /// Every event of this thread at `info` and above until the guard drops,
+    /// as the file log keeps them (a tokio test runs on one thread).
+    fn capture() -> (Lines, tracing::subscriber::DefaultGuard) {
+        let lines = Lines::default();
+        let writer = lines.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_max_level(tracing::Level::INFO)
+            .with_writer(move || writer.clone())
+            .finish();
+        (lines, tracing::subscriber::set_default(subscriber))
+    }
+
+    async fn seed_62_percent(db: &sqlx::SqlitePool) {
+        assert!(persist_plan_rate_limit_event(db, "plan_usage", &live_event(0.62), &Origin::now("run_event", Some("r1"))).await);
+    }
+
+    fn stored_reset() -> String {
+        reset(RESET_EPOCH).as_str().unwrap().to_owned()
+    }
+
+    #[tokio::test]
+    async fn a_kept_percent_is_logged_at_info_with_both_numbers() {
+        let db = db().await;
+        seed_62_percent(&db).await;
+        let (lines, guard) = capture();
+        let origin = Origin::now("run", Some("r1"));
+        assert!(persist_plan_usage(&db, "plan_usage", &usage_at(11.0, RESET_USAGE), &origin).await);
+        drop(guard);
+
+        let kept = lines.kept();
+        assert_eq!(kept.len(), 1, "{}", lines.text());
+        let line = &kept[0];
+        for part in [
+            r#""window":"five_hour""#,
+            r#""fresh_percent":11.0"#,
+            RESET_USAGE,
+            r#""stored_percent":62.0"#,
+            stored_reset().as_str(),
+            "key=plan_usage",
+            "\"run\"",
+            "\"r1\"",
+            origin.fetched_at.to_rfc3339().as_str(),
+        ] {
+            assert!(line.contains(part), "{part} missing from {line}");
+        }
+        assert!(!line.contains('@'), "{line}");
+        assert!(!lines.has_debug_decisions(), "{}", lines.text());
+        assert_eq!(stored(&db).await, Some(62.0));
+    }
+
+    #[tokio::test]
+    async fn a_null_fresh_percent_is_logged_as_null() {
+        let db = db().await;
+        seed_62_percent(&db).await;
+        let (lines, guard) = capture();
+        let null = json!({
+            "rate_limits_available": true,
+            "rate_limits": { "five_hour": { "utilization": null, "resets_at": RESET_USAGE } },
+        });
+        assert!(persist_plan_usage(&db, "plan_usage", &null, &Origin::now("run", Some("r1"))).await);
+        drop(guard);
+
+        let kept = lines.kept();
+        assert_eq!(kept.len(), 1, "{}", lines.text());
+        for part in [r#""fresh_percent":null"#, RESET_USAGE, r#""stored_percent":62.0"#, stored_reset().as_str()] {
+            assert!(kept[0].contains(part), "{part} missing from {}", kept[0]);
+        }
+        assert_eq!(stored(&db).await, Some(62.0));
+    }
+
+    #[tokio::test]
+    async fn a_read_about_an_earlier_window_is_logged_with_its_reset() {
+        let db = db().await;
+        seed_62_percent(&db).await;
+        let (lines, guard) = capture();
+        let earlier = "2026-11-23T02:00:00.1+00:00";
+        assert!(persist_plan_usage(&db, "plan_usage", &usage_at(80.0, earlier), &Origin::now("run", Some("r1"))).await);
+        drop(guard);
+
+        let kept = lines.kept();
+        assert_eq!(kept.len(), 1, "{}", lines.text());
+        for part in [r#""fresh_percent":80.0"#, earlier, r#""stored_percent":62.0"#, stored_reset().as_str()] {
+            assert!(kept[0].contains(part), "{part} missing from {}", kept[0]);
+        }
+        assert_eq!(stored(&db).await, Some(62.0));
+    }
+
+    #[tokio::test]
+    async fn two_kept_windows_share_one_line() {
+        let db = db().await;
+        seed_62_percent(&db).await;
+        let (lines, guard) = capture();
+        let both = json!({
+            "rate_limits_available": true,
+            "rate_limits": {
+                "five_hour": { "utilization": 11.0, "resets_at": RESET_USAGE },
+                "seven_day": { "utilization": 20.0, "resets_at": "2026-11-23T12:00:00+00:00" },
+            },
+        });
+        assert!(persist_plan_usage(&db, "plan_usage", &both, &Origin::now("run", Some("r1"))).await);
+        drop(guard);
+
+        let kept = lines.kept();
+        assert_eq!(kept.len(), 1, "{}", lines.text());
+        let five_hour = format!(
+            r#"{{"fresh_percent":11.0,"fresh_reset":"{RESET_USAGE}","stored_percent":62.0,"stored_reset":"{}","window":"five_hour"}}"#,
+            stored_reset()
+        );
+        let seven_day = r#"{"fresh_percent":20.0,"fresh_reset":"2026-11-23T12:00:00+00:00","stored_percent":39.0,"stored_reset":"2026-11-23T12:00:00+00:00","window":"seven_day"}"#;
+        for part in [five_hour.as_str(), seven_day] {
+            assert!(kept[0].contains(part), "{part} missing from {}", kept[0]);
+        }
+        let s = snapshot(&db).await;
+        assert_eq!(s.pointer("/windows/five_hour/utilization"), Some(&json!(62.0)));
+        assert_eq!(s.pointer("/windows/seven_day/utilization"), Some(&json!(39.0)));
+    }
+
+    #[tokio::test]
+    async fn a_write_the_guard_lets_through_logs_nothing_at_info() {
+        let db = db().await;
+        seed_62_percent(&db).await;
+        let (lines, guard) = capture();
+        // Higher, same window.
+        assert!(persist_plan_usage(&db, "plan_usage", &usage_at(64.0, RESET_USAGE), &Origin::now("run", Some("r1"))).await);
+        assert_eq!(stored(&db).await, Some(64.0));
+        // Lower, later window.
+        let next = usage_at(5.0, "2026-11-23T12:00:00.2+00:00");
+        assert!(persist_plan_usage(&db, "plan_usage", &next, &Origin::now("run", Some("r1"))).await);
+        assert_eq!(stored(&db).await, Some(5.0));
+        // Lower, but the server's live %.
+        assert!(persist_plan_rate_limit_event(&db, "plan_usage", &live_event(0.01), &Origin::now("run_event", Some("r1"))).await);
+        assert_eq!(stored(&db).await, Some(1.0));
+        drop(guard);
+
+        assert!(lines.kept().is_empty(), "{}", lines.text());
+        assert!(!lines.has_debug_decisions(), "{}", lines.text());
+    }
+
+    #[tokio::test]
+    async fn a_superseded_write_logs_nothing_at_info() {
+        let db = db().await;
+        let t1 = Utc::now();
+        let probe = Origin { source: "probe", id: None, fetched_at: t1 };
+        assert!(persist_plan_usage(&db, "plan_usage", &usage_at(62.0, RESET_USAGE), &probe).await);
+        let (lines, guard) = capture();
+        let earlier = Origin { source: "probe", id: None, fetched_at: t1 - chrono::Duration::seconds(5) };
+        assert!(!persist_plan_usage(&db, "plan_usage", &usage_at(11.0, RESET_USAGE), &earlier).await);
+        drop(guard);
+
+        assert!(lines.kept().is_empty(), "{}", lines.text());
+        assert!(!lines.has_debug_decisions(), "{}", lines.text());
+        assert_eq!(stored(&db).await, Some(62.0));
     }
 }
