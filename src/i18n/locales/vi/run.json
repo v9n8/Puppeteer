@@ -681,6 +681,7 @@
     "kept": "Đã tách thành Session mới: nó có trong Lịch sử.",
     "keepHeld": "Vẫn còn tin đang chờ lượt hiện tại xong. Thử lại sau khi tin đã được gửi.",
     "noConversation": "Side chat hiện lịch sử, nhưng agent không tiếp tục được hội thoại này (Session của Engine không còn): nó bắt đầu lại từ đầu.",
+    "modelOff": "Model {model} của Session chính đang tắt; Side chat này dùng {replacement}.",
     "slashTip": "Hỏi bên lề trong Side chat",
     "slashNotQueued": "/btw đi vào Side chat, không xếp hàng được: tin giữ nguyên nội dung cũ.",
     "busy": "Side chat đang bận: gửi lại /btw khi nó xong.",

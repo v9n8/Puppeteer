@@ -38,11 +38,15 @@ export function useSideChatPicker() {
     modelCatalog.defaultModel(engine.value, projectId.value, accountId.value) ?? ''))
   const ready = computed(() => !!model.value && offered.value.some((o) => o.value === model.value))
   // Why the next turn cannot run as picked: same copy as the main composer.
+  // Else, when the seed left the main session's model as it is turned off, which one it uses.
   const selectionHint = computed(() => {
-    if (!modelCatalog.loaded || ready.value) return ''
-    return model.value
-      ? t('errors.sessionModelUnavailable', { model: model.value })
-      : t('errors.sessionNoModel', { engine: engineLabel(engine.value) })
+    if (modelCatalog.loaded && !ready.value) {
+      return model.value
+        ? t('errors.sessionModelUnavailable', { model: model.value })
+        : t('errors.sessionNoModel', { engine: engineLabel(engine.value) })
+    }
+    const off = tab.value?.offModel
+    return off && model.value ? t('run.sideChat.modelOff', { model: off, replacement: model.value }) : ''
   })
 
   // ── Effort: the main chip's rows, on the side chat's model ──
@@ -97,8 +101,11 @@ export function useSideChatPicker() {
     mode: tab.value?.mode ?? sessionDefaults.value.permissionMode,
   }))
 
+  // The user's own pick: the hint about the turned-off model has done its job.
   function onModel(pick: { model: string }) {
-    if (tab.value) tab.value.model = pick.model
+    if (!tab.value) return
+    tab.value.model = pick.model
+    tab.value.offModel = ''
   }
 
   function onEffort(level: string) {

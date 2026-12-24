@@ -24,7 +24,7 @@ const {
   sideChatResumeArgs,
 } = await import('../sideChat.ts')
 
-const picks = { model: 'claude-haiku-5', effort: 'low', account: 'acc-c', style: 'terse', mode: 'auto' }
+const picks = { model: 'claude-haiku-5', offModel: '', effort: 'low', account: 'acc-c', style: 'terse', mode: 'auto' }
 const side = (id, prompt = null, over = {}) => ({
   id, main_run_id: 'm1', project_id: 'p1', engine: 'claude', status: 'done', session_id: null, title: 'Main (side chat)',
   from: 10, conversation: true, prompt, claude_account_id: null, codex_account_id: null, ...over,
@@ -36,9 +36,11 @@ const ten = Array.from({ length: 10 }, (_, i) => tab(`t${i}`))
 test('a new tab: the picks and mode it was given, opening until its fork returns', () => {
   const t = newSideChatTab('k1', picks)
   assert.deepEqual(t, {
-    key: 'k1', side: null, phase: 'opening', mode: 'auto', model: 'claude-haiku-5', effort: 'low',
+    key: 'k1', side: null, phase: 'opening', mode: 'auto', model: 'claude-haiku-5', offModel: '', effort: 'low',
     account: 'acc-c', style: 'terse', held: null, error: null, sending: false,
   })
+  // A seed moved off a model turned off keeps that model for the picker's hint.
+  assert.equal(newSideChatTab('k2', { ...picks, offModel: 'claude-opus-5-5' }).offModel, 'claude-opus-5-5')
   assert.equal(newSideChatTab('s1', picks, side('s1')).phase, 'open')
 })
 

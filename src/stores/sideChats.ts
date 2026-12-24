@@ -6,8 +6,9 @@ import { revealSideChatTab, sideChatPanels, sideChatPanelsWith, sideChatShowing 
 
 /**
  * One main session's side chat panel (TU-09): its tabs (SE-08), one side chat
- * each. A tab's picks (`SideChatPicks`: model, effort, account, style, mode)
- * are its own, seeded from the main composer when the tab is made.
+ * each. A tab's picks (`SideChatPicks`: model, effort, account, style, mode,
+ * and the off model it moved from) are its own, seeded from the main composer
+ * when the tab is made.
  */
 export interface SideChatState {
   tabs: SideChatTab[]

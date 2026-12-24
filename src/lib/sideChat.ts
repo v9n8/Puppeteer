@@ -5,6 +5,7 @@
 // with `node --test`.
 import { effectiveEffort } from './composerChips'
 import { resolvePermissionMode, type EffortLevel } from './engineOptions'
+import { firstEnabled, isModelOff, type EnabledModels } from './enabledModels'
 import { conversationDigest, type DigestLabels } from './conversationDigest'
 import { isHooksOffLog } from './hooksOffNotice'
 import { CONTINUED_ELSEWHERE } from './mirroredSession'
@@ -79,6 +80,8 @@ export const SIDE_CHAT_ACTION = 'view.sideChat'
 /** The side chat's own picks (its panel's picker); '' = none, the side run keeps its own. */
 export interface SideChatPicks {
   model: string
+  /** The main session's model the seed moved away from, as it is turned off; '' = none. */
+  offModel: string
   effort: string
   /** The account pick as a run row stores it: '' = the project / global default. */
   account: string
@@ -98,27 +101,49 @@ function engineAccount(engine: string, claude?: string | null, codex?: string | 
  * the effort level its chip shows, the account of its engine, its style pick
  * and its permission mode as its chip resolves it (the run's pick, else the
  * project / global default).
+ *
+ * A model the project's list (`enabled`) turns off is not carried: the side
+ * run is a fork that keeps it, so a turn without an explicit model would be
+ * refused. The seed names the project's default for its account (`fallback`)
+ * when that is on, else the first model on, and keeps the old one in `offModel`.
  */
-export function sideChatSeed(main: {
-  engine: string
-  model: string
-  runModel?: string | null
-  effort: string
-  claudeAccountId?: string | null
-  codexAccountId?: string | null
-  stylePick: string
-  /** The run's mode pick; '' = none. */
-  modePick: string
-  /** The project / global default mode. */
-  defaultMode: string
-}): SideChatPicks {
+export function sideChatSeed(
+  main: {
+    engine: string
+    model: string
+    runModel?: string | null
+    effort: string
+    claudeAccountId?: string | null
+    codexAccountId?: string | null
+    stylePick: string
+    /** The run's mode pick; '' = none. */
+    modePick: string
+    /** The project / global default mode. */
+    defaultMode: string
+  },
+  enabled?: EnabledModels | null,
+  fallback?: (account: string) => string | null,
+): SideChatPicks {
+  const account = engineAccount(main.engine, main.claudeAccountId, main.codexAccountId)
+  const wanted = main.model || main.runModel?.trim() || ''
+  const off = !!enabled && isModelOff(main.engine, wanted, enabled)
   return {
-    model: main.model || main.runModel?.trim() || '',
+    model: off ? replacementFor(main.engine, account, enabled, fallback) : wanted,
+    offModel: off ? wanted : '',
     effort: main.effort,
-    account: engineAccount(main.engine, main.claudeAccountId, main.codexAccountId),
+    account,
     style: main.stylePick.trim(),
     mode: resolvePermissionMode(main.modePick, main.defaultMode),
   }
+}
+
+/** The default for `account` when it is on, else the first model on ('' = none is). */
+function replacementFor(
+  engine: string, account: string, enabled: EnabledModels, fallback?: (account: string) => string | null,
+): string {
+  const preferred = fallback?.(account)
+  if (preferred && !isModelOff(engine, preferred, enabled)) return preferred
+  return firstEnabled(engine === 'codex' ? 'codex' : 'claude', enabled)
 }
 
 /**
@@ -290,10 +315,10 @@ export interface SideChatTab extends SideChatPicks {
  * account instead: its turns run on it, as the panel never sends one.
  */
 export function newSideChatTab(key: string, picks: SideChatPicks, side: SideChat | null = null): SideChatTab {
-  const { model, effort, style, mode } = picks
+  const { model, offModel, effort, style, mode } = picks
   const account = side ? engineAccount(side.engine, side.claude_account_id, side.codex_account_id) : picks.account
   return {
-    key, side, phase: side ? 'open' : 'opening', mode, model, effort, account, style,
+    key, side, phase: side ? 'open' : 'opening', mode, model, offModel, effort, account, style,
     held: null, error: null, sending: false,
   }
 }

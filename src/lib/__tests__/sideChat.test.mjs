@@ -203,7 +203,7 @@ const seedFrom = (over = {}) => ({
 })
 
 test('a new side chat copies what the main composer shows: model, effort, account of its engine, style, mode', () => {
-  assert.deepEqual(sideChatSeed(seedFrom()), { model: 'claude-opus-5-5', effort: 'high', account: 'acc-c', style: 'terse', mode: 'auto' })
+  assert.deepEqual(sideChatSeed(seedFrom()), { model: 'claude-opus-5-5', offModel: '', effort: 'high', account: 'acc-c', style: 'terse', mode: 'auto' })
   assert.equal(sideChatSeed(seedFrom({ engine: 'codex' })).account, 'acc-x')
   // A cold restore has no selection yet: the run's own model.
   assert.equal(sideChatSeed(seedFrom({ model: '' })).model, 'claude-sonnet-5')
@@ -216,6 +216,48 @@ test('a new side chat copies what the main composer shows: model, effort, accoun
   // No mode pick: the project / global default; Codex takes the same mode.
   assert.equal(sideChatSeed(seedFrom({ modePick: '' })).mode, 'plan')
   assert.equal(sideChatSeed(seedFrom({ engine: 'codex' })).mode, 'auto')
+})
+
+test('a seed that is off moves to the project default, or the first model on (Claude and Codex)', () => {
+  const enabled = { claude: ['claude-sonnet-5', 'claude-haiku-5'], codex: ['gpt-5.5'] }
+  const asked = []
+  const fallback = (id) => (account) => { asked.push(account); return id }
+  // The project default for the side chat's account, when it is on.
+  assert.deepEqual(sideChatSeed(seedFrom(), enabled, fallback('claude-haiku-5')),
+    { model: 'claude-haiku-5', offModel: 'claude-opus-5-5', effort: 'high', account: 'acc-c', style: 'terse', mode: 'auto' })
+  assert.deepEqual(asked, ['acc-c'])
+  // No default, or a default that is off too: the first model on.
+  assert.equal(sideChatSeed(seedFrom(), enabled, fallback(null)).model, 'claude-sonnet-5')
+  assert.equal(sideChatSeed(seedFrom(), enabled, fallback('claude-opus-5-5')).model, 'claude-sonnet-5')
+  assert.equal(sideChatSeed(seedFrom(), enabled).model, 'claude-sonnet-5')
+  // Nothing on: no model to pick, but the hint still names the one turned off.
+  assert.deepEqual(sideChatSeed(seedFrom(), { claude: [], codex: null }), {
+    model: '', offModel: 'claude-opus-5-5', effort: 'high', account: 'acc-c', style: 'terse', mode: 'auto',
+  })
+  // Codex.
+  const codex = sideChatSeed(seedFrom({ engine: 'codex', model: 'gpt-5.4' }), enabled, fallback(null))
+  assert.equal(codex.model, 'gpt-5.5')
+  assert.equal(codex.offModel, 'gpt-5.4')
+  assert.equal(sideChatSeed(seedFrom({ engine: 'codex', model: 'gpt-5.4' }), enabled, fallback('gpt-5.5')).account, 'acc-x')
+  // Only the run's own model is known (cold restore).
+  const cold = sideChatSeed(seedFrom({ model: '', runModel: 'claude-opus-5-5' }), enabled, fallback(null))
+  assert.deepEqual([cold.model, cold.offModel], ['claude-sonnet-5', 'claude-opus-5-5'])
+})
+
+test('a seed that is on, an alias, none, or no list yet is kept and asks for no default', () => {
+  const enabled = { claude: ['claude-sonnet-5'], codex: null }
+  const fallback = () => { throw new Error('asked for a default') }
+  for (const [over, list, model] of [
+    [{ model: 'claude-sonnet-5' }, enabled, 'claude-sonnet-5'],
+    [{ model: 'sonnet' }, enabled, 'sonnet'],
+    [{ model: '', runModel: null }, enabled, ''],
+    [{ engine: 'codex', model: 'gpt-5.4' }, enabled, 'gpt-5.4'],
+    [{}, null, 'claude-opus-5-5'],
+    [{}, undefined, 'claude-opus-5-5'],
+  ]) {
+    const seed = sideChatSeed(seedFrom(over), list, fallback)
+    assert.deepEqual([seed.model, seed.offModel], [model, ''], JSON.stringify(over))
+  }
 })
 
 const CLAUDE_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max']
@@ -279,11 +321,18 @@ test('wiring: the side chat panel has its own picker, seeded at open, sent on re
   assert.match(chat, /const picks = picksNow\(\)\s*\n\s*pending = store\.list\(mainRunId\)/)
   assert.doesNotMatch(chat, /store\.begin\(/)
   assert.match(chat, /sideChatSeed\(/)
+  // The seed is checked against the project's list and falls back to its default (Project › Model).
+  assert.match(chat, /const enabled = run \? modelCatalog\.enabledFor\(run\.project_id\) : null/)
+  assert.match(chat, /modelCatalog\.defaultModel\(kind, run\?\.project_id, account \|\| accountDefaults\.value\[kind\]\)/)
+  assert.match(chat, /\}, enabled, fallback\)/)
   const picker = src('../../components/sessions/useSideChatPicker.ts')
   assert.match(picker, /setRunClaudeAccount\(s\.id,/)
   assert.match(picker, /setRunCodexAccount\(s\.id,/)
   assert.match(picker, /accountMenuRows\(/)
   assert.match(picker, /accountLock\(/)
+  // A seed moved off a model that is turned off says so; the user's own pick ends that.
+  assert.match(picker, /t\('run\.sideChat\.modelOff', \{ model: off, replacement: model\.value \}\)/)
+  assert.match(picker, /tab\.value\.offModel = ''/)
   for (const main of [/pickModel\(/, /\beffortPick\b/, /\bstylePick\b/, /(?<!\.)\bpermissionMode\b/, /handleAccountChange\(/, /\bselectModel\(/]) {
     assert.doesNotMatch(picker, main, String(main))
   }

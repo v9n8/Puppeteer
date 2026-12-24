@@ -45,6 +45,7 @@ const SIDE_CHAT: InjectionKey<SideChatApi> = Symbol('sideChat')
 export function provideSideChat(session: RunSession) {
   const { t, toast, live, runsStore, currentRunId, currentRun, currentStatus, isSessionWindow } = session
   const { selection, effortValue, stylePick, permissionMode, modelCatalog, sessionDefaults, selectionQuote, selectionSurface } = session
+  const { accountDefaults } = session
   const store = useSideChatsStore()
   const drafts = useChatDraftsStore()
 
@@ -90,9 +91,14 @@ export function provideSideChat(session: RunSession) {
 
   // What the main composer shows now, unsent picks and its permission mode included: a new side chat starts on it.
   // The fork runs on the run's engine, so a pick on the other engine is not carried.
+  // A model the project turned off is not: its default (or first model on) is seeded instead.
   function picksNow(): SideChatPicks {
     const run = currentRun.value
     const choice = selection.value && selection.value.engine === run?.engine ? selection.value : null
+    const kind = run?.engine === 'codex' ? 'codex' : 'claude'
+    const enabled = run ? modelCatalog.enabledFor(run.project_id) : null
+    const fallback = (account: string) =>
+      modelCatalog.defaultModel(kind, run?.project_id, account || accountDefaults.value[kind])
     return sideChatSeed({
       engine: run?.engine ?? '',
       model: choice?.model ?? '',
@@ -103,7 +109,7 @@ export function provideSideChat(session: RunSession) {
       stylePick: stylePick.value,
       modePick: permissionMode.value,
       defaultMode: sessionDefaults.value.permissionMode,
-    })
+    }, enabled, fallback)
   }
 
   function showError(e: unknown) {

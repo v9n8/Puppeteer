@@ -123,6 +123,25 @@ async fn an_account_switch_needs_the_run_s_model() {
     assert!(check_account(&db, "started", "claude", Some("ca-2")).await.is_ok());
 }
 
+/// A side chat is a fork that copies the main run's model, and each side turn
+/// resumes it with that model as `previous`. `model_policy::check_model` lets a
+/// run keep its previous model, so this check is what stops a fork from running
+/// on a model now turned off: it refuses rather than keeps it.
+#[tokio::test]
+async fn a_run_whose_own_model_is_now_off_is_refused_not_kept() {
+    let db = fixture().await;
+    let only_large = r#"{"claude":["claude-opus-5-5[1m]"],"codex":null}"#;
+    crate::commands::models::fixtures::set(&db, "enabled_models", only_large).await;
+    for picked in [None, Some(OPUS)] {
+        let refused = model(&db, "claude", "p1", Some("ca-1"), picked, Some(OPUS)).await.unwrap_err();
+        assert!(refused.starts_with("session_model_unavailable: Model 'claude-opus-5-5'"), "{refused}");
+    }
+    let enabled = crate::model_policy::EnabledModels::parse(Some(only_large));
+    assert!(crate::model_policy::check_model("claude", Some(OPUS), Some(OPUS), &enabled).is_ok());
+    // The explicit model a side chat now seeds runs.
+    assert_eq!(model(&db, "claude", "p1", Some("ca-1"), Some(LARGE), Some(OPUS)).await.unwrap(), LARGE);
+}
+
 /// Every way in checks before its first write: start and retry (engine, then
 /// model before the unattended flag, the account snapshot and the running
 /// mark), resume (before the transcript copy and the mark), account switches
