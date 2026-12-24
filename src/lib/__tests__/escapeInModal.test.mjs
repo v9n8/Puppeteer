@@ -23,7 +23,7 @@ test('DropdownMenu stops the Esc that closes it', () => {
   const branch = src.match(/if \([^)]*pressed === 'Escape'[^)]*\) \{([\s\S]*?)\}/)
   assert.ok(branch, 'Escape branch not found')
   assert.match(branch[1], /stopPropagation\(\)/)
-  assert.match(branch[1], /close\(\)/)
+  assert.match(branch[1], /closeToTrigger\(\)/)
 })
 
 test('InfoTip stops the Esc that closes a pinned tip', () => {

@@ -2,7 +2,7 @@
 // Two versions of one file side by side (V3-47, reused by V3-50): the project's
 // copy on the left, the central one on the right. A side that could not be read
 // shows its own error and the other side still shows. The action buttons come in
-// the `footer` slot. Focus stays inside while open and returns to the opener.
+// the `footer` slot. Focus stays inside while open; Modal hands it back on close.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AlertCircle } from 'lucide-vue-next'
@@ -39,20 +39,14 @@ onBeforeUnmount(() => window.removeEventListener('resize', measure))
 
 const bothRead = computed(() => props.left.content !== null && props.right.content !== null)
 
-// --- Focus: into the dialog on open, trapped, back to the opener on close ---
+// --- Focus: into the dialog on open, trapped (Modal hands it back on close) ---
 const root = ref<HTMLElement | null>(null)
-let opener: HTMLElement | null = null
 const FOCUSABLE = 'button:not([disabled]), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
 
 watch(() => props.open, async (open) => {
-  if (open) {
-    opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    await nextTick()
-    root.value?.focus()
-  } else {
-    opener?.focus()
-    opener = null
-  }
+  if (!open) return
+  await nextTick()
+  root.value?.focus()
 }, { immediate: true })
 
 function onKeydown(e: KeyboardEvent) {

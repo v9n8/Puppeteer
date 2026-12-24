@@ -8,6 +8,7 @@ import { X } from 'lucide-vue-next'
 import { cn } from '@/lib/utils'
 import { addKeydownNextTick } from '@/lib/deferredListener'
 import { isTopModal, pushModal, removeModal } from '@/lib/modalStack'
+import { trackDialogFocus } from '@/lib/dialogFocus'
 import { isImeKey } from '@/lib/imeKey'
 
 const props = withDefaults(defineProps<{
@@ -68,6 +69,9 @@ function onOverlayClick() {
 
 const modalId = Symbol('modal')
 const zIndex = ref(50)
+const panel = ref<HTMLElement | null>(null)
+// Focus goes back to whatever had it when the dialog opened (lib/dialogFocus).
+const dialogFocus = trackDialogFocus(modalId, () => panel.value)
 
 // Only the newest open dialog takes Escape (lib/modalStack). The Esc that
 // cancels IME text in one of its fields bubbles here too: it is not a close.
@@ -91,8 +95,10 @@ watch(
     if (open) {
       zIndex.value = pushModal(modalId)
       removeKey = addKeydownNextTick(window, onKey)
+      dialogFocus.opened()
     } else {
       removeModal(modalId)
+      dialogFocus.closed()
     }
   },
   { immediate: true },
@@ -100,6 +106,8 @@ watch(
 onBeforeUnmount(() => {
   removeModal(modalId)
   unbindKey()
+  // A no-op unless the dialog is unmounted while still open (a parent `v-if`).
+  dialogFocus.closed()
 })
 </script>
 
@@ -109,9 +117,13 @@ onBeforeUnmount(() => {
     v-if="open"
     class="ui-backdrop fixed inset-0 flex items-center justify-center bg-black/50 p-4"
     :style="{ zIndex }"
-    @click.self="onOverlayClick"
   >
+    <!-- The click target around the panel: a mouse shortcut whose keyboard
+         equivalents are Esc and the X, so it stays out of the accessibility tree.
+         Below the panel in the backdrop's stacking context. -->
+    <div aria-hidden="true" class="absolute inset-0 -z-10" @click="onOverlayClick" />
     <div
+      ref="panel"
       :class="panelClass"
       role="dialog"
       aria-modal="true"

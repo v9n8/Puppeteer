@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Lightweight, on-brand dropdown. Provide the trigger via #trigger slot and
 // menu items (DropdownItem) in the default slot. Closes on outside click,
-// Escape, or after an item is clicked. Emits `update:open` so callers can keep
+// Escape, Tab from a row, or after an item is clicked; all but the outside
+// click hand focus back to the trigger. Emits `update:open` so callers can keep
 // the trigger visible while open.
 //
 // The panel is teleported to <body> and positioned `fixed` against the trigger,
@@ -13,6 +14,7 @@
 // open, staying on the side it opened on.
 import { ref, nextTick, onBeforeUnmount, watch } from 'vue'
 import { isImeKey } from '@/lib/imeKey'
+import { registerMenu, returnFocusFrom } from '@/lib/dialogFocus'
 
 const props = withDefaults(
   defineProps<{
@@ -69,10 +71,17 @@ async function place() {
   pos.value = { x, y }
 }
 
+// A dialog an item opens can render before this menu's click handler closes it
+// (on a real click the row's listener and the panel's run with a render between
+// them): while open, the menu tells that dialog its opener is the trigger, not
+// the row that is about to unmount.
+let unregisterMenu: (() => void) | null = null
 function setOpen(v: boolean) {
   if (open.value === v) return
   open.value = v
   bind(v)
+  unregisterMenu?.()
+  unregisterMenu = v ? registerMenu({ panel: () => panel.value, returnTo: triggerButton }) : null
   emit('update:open', v)
   if (v) {
     side = null
@@ -86,6 +95,26 @@ function toggle(e: MouseEvent) {
   setOpen(!open.value)
 }
 function close() { setOpen(false) }
+function triggerButton(): HTMLElement | null {
+  return root.value?.querySelector<HTMLElement>('button, [href], [tabindex]:not([tabindex="-1"])') ?? null
+}
+// An item was activated, or Esc / Tab pressed with focus in the menu: focus goes
+// back to the trigger (WAI-ARIA menu button) before the panel unmounts. An
+// outside click does not come here: focus stays where the user clicked.
+function closeToTrigger() {
+  returnFocusFrom(panel.value, triggerButton())
+  close()
+}
+// Tab from a row leaves the menu: close it with focus on the trigger and let the
+// key go on, so focus moves on from the trigger. The panel lives in <body>, so Tab
+// inside it would otherwise walk out of a dialog the menu was opened in. A form in
+// the panel (a search field, checklist rows) keeps its native Tab: that is how the
+// user walks its fields.
+function onPanelKeydown(e: KeyboardEvent) {
+  if (e.key !== 'Tab' || isImeKey(e)) return
+  const from = e.target
+  if (from === panel.value || (from instanceof Element && from.matches('[role^="menuitem"]'))) closeToTrigger()
+}
 
 function inside(t: EventTarget | null) {
   return t instanceof Node && (!!root.value?.contains(t) || !!panel.value?.contains(t))
@@ -117,7 +146,7 @@ function onKey(e: Event) {
     if (isImeKey(e as KeyboardEvent)) return
     e.preventDefault()
     e.stopPropagation()
-    close()
+    closeToTrigger()
   } else if ((pressed === 'ArrowDown' || pressed === 'ArrowUp') && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) {
     e.preventDefault()
     moveFocus(pressed === 'ArrowDown' ? 1 : -1)
@@ -156,6 +185,7 @@ function bind(on: boolean) {
 }
 onBeforeUnmount(() => {
   bind(false)
+  unregisterMenu?.()
   resizeObserver?.disconnect()
   cancelAnimationFrame(rafId)
 })
@@ -163,7 +193,8 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="root" class="relative inline-flex">
-    <span class="inline-flex" @click="toggle">
+    <!-- Only catches the click bubbling from the trigger button (Enter / Space on it click too). -->
+    <span role="presentation" class="inline-flex" @click="toggle">
       <slot name="trigger" :open="open" />
     </span>
     <Teleport to="body">
@@ -177,9 +208,11 @@ onBeforeUnmount(() => {
           v-if="open"
           ref="panel"
           role="menu"
-          class="ui-popover fixed z-[100] min-w-44 rounded-card border border-popover-border bg-popover p-1"
+          tabindex="-1"
+          class="ui-popover fixed z-[100] min-w-44 rounded-card border border-popover-border bg-popover p-1 outline-none"
           :style="{ left: `${pos.x}px`, top: `${pos.y}px` }"
-          @click="close"
+          @click="closeToTrigger"
+          @keydown="onPanelKeydown"
         >
           <slot />
         </div>
