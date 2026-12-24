@@ -35,7 +35,7 @@ const {
   leftTab, runIsRunning,
   runIcon, runStatusTitle, runWorkerCount, runRefIcon, runRefTitle, runRelativeTime,
   runDenseTooltip, runIconColorClass, runAccountLabel, runModelLabel, runStarted,
-  runTimestamp, runTimestampFull, sessionSearch, runFlag, filteredRuns, pagedRuns, goToHistoryPage, isProtectedByConductor, pendingRequest,
+  runTimestamp, runTimestampFull, sessionSearch, applySessionSearch, runFlag, filteredRuns, pagedRuns, goToHistoryPage, isProtectedByConductor, pendingRequest,
   actionsMenuRunId, contextMenu, contextMenuRun, openRowMenu, closeRowMenu, renamingRunId, renameDraft,
   setRenameInputRef, cancelRename, commitRename, runActionProps, runActionHandlers,
   creatingSession, handleNewSession, openFile, sessionRoot,
@@ -126,6 +126,7 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
               v-model="sessionSearch"
               :placeholder="t('run.searchSessionsPlaceholder')"
               class="pl-8 pr-8"
+              @keydown.enter="enterUnlessIme($event, applySessionSearch)"
             />
             <Button
               v-if="sessionSearch"

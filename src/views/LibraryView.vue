@@ -25,6 +25,7 @@ import { AppSelect, Badge, Button, PageHeader, SegmentedControl } from '@/compon
 import ListDetailSidebar from '@/components/listDetail/ListDetailSidebar.vue'
 import ListPaneResizer from '@/components/listDetail/ListPaneResizer.vue'
 import { useListPaneWidth } from '@/composables/useListPaneWidth'
+import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import DetailEmpty from '@/components/listDetail/DetailEmpty.vue'
 import LibraryKindTabs from '@/components/library/LibraryKindTabs.vue'
 import LibraryProjectList from '@/components/library/LibraryProjectList.vue'
@@ -146,14 +147,14 @@ const items = ref<DiskItem[]>([])
 const configItems = ref<ConfigItem[]>([])
 const loading = ref(false)
 const error = ref<string | null>(null)
-const search = ref('')
+const { typed: search, applied: appliedSearch, flush: applySearch } = useDebouncedSearch()
 const kinds = computed(() => libraryKinds(engine.value, scope.value))
 const kind = ref<LibraryItemKind>('skill')
 /** Every row's kind and id, files and config alike: what the counts and the tab pick go by. */
 const allEntries = computed(() => [...items.value, ...configItems.value.map((c) => ({ kind: c.kind, path: c.id }))])
 const counts = computed(() => kindCounts(allEntries.value, kinds.value))
 const rows = computed<(DiskRow | ConfigRow)[]>(() =>
-  isConfigKind(kind.value) ? configRows(configItems.value, kind.value, search.value) : tabRows(items.value, kind.value, search.value),
+  isConfigKind(kind.value) ? configRows(configItems.value, kind.value, appliedSearch.value) : tabRows(items.value, kind.value, appliedSearch.value),
 )
 // The selected file's kind opens first, then the tab in use while it has items (lib/libraryTabs).
 watch([allEntries, selectedPath, kinds], () => {
@@ -169,7 +170,7 @@ const groups = computed(() =>
 )
 const tabEmpty = computed(() => {
   const name = t(`library.kindOne.${kind.value}`)
-  if (search.value.trim()) return t('library.tabNoMatch', { kind: name, query: search.value.trim() })
+  if (appliedSearch.value.trim()) return t('library.tabNoMatch', { kind: name, query: appliedSearch.value.trim() })
   return t('library.tabEmpty', { kind: name })
 })
 const selectedItem = computed(() => items.value.find((i) => i.path === selectedPath.value) ?? null)
@@ -540,6 +541,7 @@ const emptyTitle = computed(() => {
         <ListDetailSidebar
           v-model:search="search"
           class="min-h-0 flex-1 !w-full !border-r-0"
+          @submit="applySearch"
           :resizable="false"
           :groups="groups"
           :selected-id="selectedPath"

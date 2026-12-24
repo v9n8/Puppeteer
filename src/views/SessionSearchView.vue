@@ -17,6 +17,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { Search, X } from 'lucide-vue-next'
 import { AppSelect, Banner, Button, Input, PageHeader } from '@/components/ui'
 import { useActivatedRefresh } from '@/composables/useActivatedRefresh'
+import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import { useProjectsStore } from '@/stores/projects'
 import { invoke } from '@/lib/tauri'
 import { errorText } from '@/lib/featureGate'
@@ -42,7 +43,7 @@ const router = useRouter()
 const route = useRoute()
 const projects = useProjectsStore()
 
-const query = ref('')
+const { typed: query, applied, flush } = useDebouncedSearch()
 const boxEl = ref<HTMLElement | null>(null)
 const resultsEl = ref<HTMLElement | null>(null)
 /** '' = every project. */
@@ -77,14 +78,11 @@ watch([groups, idMatches], () => {
   cursor.value = -1
 })
 
-// The index answers fast, but each keystroke is still a query: wait for a pause.
-const DEBOUNCE_MS = 250
-let timer: ReturnType<typeof setTimeout> | null = null
 // Bumped by every search, so a slower stale answer is dropped.
 let seq = 0
 
 async function runSearch() {
-  const q = query.value.trim()
+  const q = applied.value.trim()
   const mine = ++seq
   if (!q) {
     groups.value = []
@@ -120,17 +118,7 @@ async function runSearch() {
   searching.value = false
 }
 
-// Set when the text comes from the URL: that search should not wait for a pause.
-let runNow = false
-watch([query, projectFilter], () => {
-  if (timer) clearTimeout(timer)
-  if (runNow) {
-    runNow = false
-    void runSearch()
-    return
-  }
-  timer = setTimeout(runSearch, DEBOUNCE_MS)
-})
+watch([applied, projectFilter], () => void runSearch())
 
 function focusBox() {
   void nextTick(() => boxEl.value?.querySelector('input')?.focus())
@@ -144,11 +132,11 @@ function routeQueryText(): string {
 }
 function applyRouteQuery(q: string) {
   if (!q) return
-  if (q === query.value.trim()) void runSearch()
-  else {
-    runNow = true
-    query.value = q
-  }
+  // Text from the URL searches at once; the same text again still refreshes.
+  const before = applied.value
+  query.value = q
+  flush()
+  if (applied.value === before) void runSearch()
   focusBox()
 }
 applyRouteQuery(routeQueryText())
@@ -158,7 +146,7 @@ onActivated(focusBox)
 if (projects.projects.length === 0) projects.fetchProjects().catch(() => {})
 useActivatedRefresh(() => {
   projects.fetchProjects().catch(() => {})
-  if (query.value.trim()) return runSearch()
+  if (applied.value.trim()) return runSearch()
 })
 
 function onResultKey(e: KeyboardEvent) {
@@ -172,6 +160,10 @@ function onResultKey(e: KeyboardEvent) {
       el?.scrollIntoView({ block: 'nearest' })
       if (e.target instanceof HTMLButtonElement) el?.focus()
     })
+  } else if (e.key === 'Enter' && (cursor.value < 0 || query.value.trim() !== applied.value.trim()) && !(e.target instanceof HTMLButtonElement)) {
+    // New text typed since the hits came in: search it rather than open a stale hit.
+    e.preventDefault()
+    if (!e.repeat) flush()
   } else if (e.key === 'Enter' && cursor.value >= 0 && !(e.target instanceof HTMLButtonElement)) {
     const row = flat.value[cursor.value]
     if (!row) return

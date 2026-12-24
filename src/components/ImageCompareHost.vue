@@ -4,7 +4,7 @@
 //   • a floating banner while a first image is picked, awaiting the second;
 //   • the project image picker for choosing the second image;
 //   • the full-screen side-by-side compare view.
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { Images, X, Search } from 'lucide-vue-next'
@@ -12,6 +12,8 @@ import { Button, Modal } from '@/components/ui'
 import ImageCompareView from '@/components/ImageCompareView.vue'
 import { useImageCompareStore } from '@/stores/imageCompare'
 import { FILE_COMPARE_EVENT } from '@/lib/fileEvents'
+import { enterUnlessIme } from '@/lib/imeKey'
+import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 
 const { t } = useI18n()
 const store = useImageCompareStore()
@@ -40,7 +42,7 @@ onBeforeUnmount(() => {
   unlistenCompare = null
 })
 
-const query = ref('')
+const { typed: query, applied, flush } = useDebouncedSearch()
 watch(
   () => store.pickerOpen,
   (open) => { if (open) query.value = '' },
@@ -52,7 +54,7 @@ function basename(p: string): string {
 
 // Picker excludes the already-chosen first image and honours the search box.
 const filteredImages = computed(() => {
-  const q = query.value.trim().toLowerCase()
+  const q = applied.value.trim().toLowerCase()
   return store.images.filter((p) => {
     if (p === store.pendingFirst) return false
     return !q || p.toLowerCase().includes(q)
@@ -113,6 +115,7 @@ const bannerVisible = computed(
           type="text"
           :placeholder="t('files.compare.searchPlaceholder')"
           :aria-label="t('files.compare.searchPlaceholder')"
+          @keydown.enter="enterUnlessIme($event, flush)"
           class="flex-1 bg-transparent text-sm text-foreground placeholder:text-foreground/40 outline-none"
         />
       </div>

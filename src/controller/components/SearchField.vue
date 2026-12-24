@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** The search row under a tab header (Sessions, Notes), with its own clear button. */
 import { Search, X } from 'lucide-vue-next'
+import { enterUnlessIme } from '@/lib/imeKey'
 
 defineProps<{
   placeholder: string
@@ -8,6 +9,11 @@ defineProps<{
 }>()
 
 const query = defineModel<string>({ required: true })
+
+const emit = defineEmits<{
+  /** Enter (the keyboard's Search key): search now instead of after the pause. */
+  submit: []
+}>()
 </script>
 
 <template>
@@ -23,6 +29,7 @@ const query = defineModel<string>({ required: true })
         autocomplete="off"
         :placeholder="placeholder"
         class="search-input w-full rounded-md border border-border bg-background py-1.5 pl-7 pr-7 text-sm outline-none placeholder:text-foreground/40 focus:border-foreground/30"
+        @keydown.enter="enterUnlessIme($event, () => emit('submit'))"
       />
       <button
         v-if="query.trim()"

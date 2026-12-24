@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Trash toolbar: the search mode (Name · Content), the search box (fills the
-// row) with the Search button of the Content mode, and the sort menu.
+// row) with the Search button of the Content mode, and the sort menu. Enter
+// submits in both modes (Name: apply now instead of after the pause).
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Check, ChevronDown, Search } from 'lucide-vue-next'
@@ -49,7 +50,7 @@ function onEscape(e: KeyboardEvent) {
 }
 
 function onEnter() {
-  if (props.mode === 'content' && !props.searching) emit('submit')
+  if (props.mode === 'name' || !props.searching) emit('submit')
 }
 </script>
 

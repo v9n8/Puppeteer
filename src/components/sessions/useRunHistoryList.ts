@@ -24,6 +24,7 @@ import { useUnreadRunsStore } from '@/stores/unreadRuns'
 import { useRunArchiveAction } from '@/composables/useRunArchiveAction'
 import { useUndoToast } from '@/composables/useUndoToast'
 import { useRunRestore } from '@/composables/useRunRestore'
+import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import { useRunSelection } from './useRunSelection'
 import { resyncConfirmOptions, resyncRun } from '@/lib/runResync'
 import { linkedIssueNumber } from '@/lib/fetchInput'
@@ -224,9 +225,9 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
   // ── History search ────────────────────────────────────────────────────────
   // Free-text filter over the History list: what the row shows plus the run and
   // session ids (see `runMatchesSearch`).
-  const sessionSearch = ref('')
+  const { typed: sessionSearch, applied: appliedSessionSearch, flush: applySessionSearch } = useDebouncedSearch()
   const searchedRuns = computed(() => {
-    const q = sessionSearch.value.trim()
+    const q = appliedSessionSearch.value.trim()
     if (!q) return runsStore.runs
     return runsStore.runs.filter((run) => runMatchesSearch(run, runLabel(run), q))
   })
@@ -265,7 +266,7 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
   // still work on the whole list.
   const historyPage = ref(1)
   const pagedRuns = computed(() => pageSlice(displayRuns.value, historyPage.value))
-  watch([sessionSearch, flagFilter, archiveView], () => { historyPage.value = 1 })
+  watch([appliedSessionSearch, flagFilter, archiveView], () => { historyPage.value = 1 })
   // Also once the list has loaded: a deep link sets the session before its rows arrive.
   watch([currentRunId, () => runsStore.loading], ([id]) => {
     const page = pageOfIndex(displayRuns.value.findIndex((d) => d.run.id === id))
@@ -274,7 +275,7 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
   // Several rows at once (CA-25); a new search, filter or project starts over.
   const selection = useRunSelection({
     rows: computed(() => displayRuns.value.map((d) => d.run)),
-    resetOn: [sessionSearch, flagFilter, archiveView, projectId],
+    resetOn: [appliedSessionSearch, flagFilter, archiveView, projectId],
     isRunning: (run) => run.status === 'running' || runIsRunning(run),
     open: (runId) => { void loadRunLog(runId) },
     onTrashed: (runId) => {
@@ -708,7 +709,7 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
     leftTab, fetchError, needsLinkedIssue, linkedIssueInput, runIsRunning,
     runIcon, runStatusTitle, runWorkerCount, runRefIcon, runRefTitle, runRelativeTime,
     runDenseTooltip, runIconColorClass, runAccountLabel, runModelLabel, runStarted,
-    runTimestamp, runTimestampFull, sessionSearch, archiveView, archiveSides, archiveTabCounts, toggleArchive, projectFlags, flagFilter, flagCounts, flagOptions, runFlag, filteredRuns, displayRuns, pagedRuns, goToHistoryPage, isProtectedByConductor, pendingRequest,
+    runTimestamp, runTimestampFull, sessionSearch, applySessionSearch, archiveView, archiveSides, archiveTabCounts, toggleArchive, projectFlags, flagFilter, flagCounts, flagOptions, runFlag, filteredRuns, displayRuns, pagedRuns, goToHistoryPage, isProtectedByConductor, pendingRequest,
     runGithubUrl, handleFetch, handleSubmitLinkedIssue, actionsMenuRunId, contextMenu, contextMenuRun, openRowMenu, closeRowMenu, renamingRunId,
     renameDraft, setRenameInputRef, cancelRename, commitRename, applyRename, renameViaPrompt, runActionProps,
     runActionHandlers, handleRefInput, clearActiveRunState, ...selection,

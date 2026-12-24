@@ -13,6 +13,7 @@ import RunActionItems from '@/components/RunActionItems.vue'
 import BoardColumn from '@/components/board/BoardColumn.vue'
 import BoardCard from '@/components/board/BoardCard.vue'
 import BoardFilterPopover from '@/components/board/BoardFilterPopover.vue'
+import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import { useBoardDrag } from '@/components/board/useBoardDrag'
 import { useBoardMarks } from '@/components/board/useBoardMarks'
 import { useBoardGroupDrop } from '@/components/board/useBoardGroupDrop'
@@ -27,6 +28,7 @@ import { useUILayoutStore } from '@/stores/uiLayout'
 import { useWorkspaceTabsStore } from '@/stores/workspaceTabs'
 import { flagLabel } from '@/lib/sessionFlags'
 import { sessionNavTarget } from '@/lib/sidebarNav'
+import { enterUnlessIme } from '@/lib/imeKey'
 import {
   canDrop, cardTitle, filterCards, groupCards, moveSelection, resolveBoardProject, type BoardColumn as Column, type BoardKeyState,
 } from '@/lib/flagBoard'
@@ -63,7 +65,7 @@ function chooseProject(id: string) {
 
 // ---- Columns and cards -------------------------------------------------------------
 
-const query = ref('')
+const { typed: query, applied, flush } = useDebouncedSearch()
 const flags = computed(() => board.data?.flags ?? [])
 const hidden = computed(() => board.data?.hidden ?? [])
 // Which columns show, and in what order: the board filter of this scope (UR-60).
@@ -77,7 +79,7 @@ function columnLabel(c: Column): string {
 }
 
 const grouped = computed(() => groupCards(board.data?.runs ?? [], columns.value))
-const shown = computed(() => filterCards(grouped.value, query.value, (r) => cardTitle(r, t)))
+const shown = computed(() => filterCards(grouped.value, applied.value, (r) => cardTitle(r, t)))
 
 // "No flag" starts folded on the All projects board; the user's choice is kept per machine.
 const noFlagCollapsed = computed(() => ui.boardNoFlagCollapsed ?? mode.value === 'all')
@@ -286,6 +288,7 @@ function manageFlags() {
           class="min-w-0 flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
           :placeholder="t('board.filter.placeholder')"
           :aria-label="t('board.filter.label')"
+          @keydown.enter="enterUnlessIme($event, flush)"
         />
       </label>
       </template>
@@ -339,8 +342,8 @@ function manageFlags() {
           :cards="shown.get(c.id)?.cards ?? []"
           :matched="shown.get(c.id)?.matched ?? 0"
           :total="shown.get(c.id)?.total ?? 0"
-          :filtering="query.trim() !== ''"
-          :query="query"
+          :filtering="applied.trim() !== ''"
+          :query="applied"
           :collapsed="isCollapsed(c)"
           :drop="dropState(c)"
           :blocked-reason="blockedReason(c)"

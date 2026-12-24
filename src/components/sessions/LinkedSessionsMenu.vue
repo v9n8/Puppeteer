@@ -19,7 +19,9 @@ import { invoke } from '@/lib/tauri'
 import { relativeAge } from '@/lib/itemText'
 import { formatFullDate } from '@/lib/slackThreadUtils'
 import { runStatusDot, type SessionLink } from '@/lib/sessionLinks'
+import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import { useSessionText } from '@/composables/useSessionText'
+import { enterUnlessIme } from '@/lib/imeKey'
 import type { RunRecord } from '@/stores/runs'
 
 const props = defineProps<{
@@ -54,7 +56,7 @@ interface Candidate {
   activity: string
 }
 
-const query = ref('')
+const { typed: query, applied, flush } = useDebouncedSearch()
 const runs = ref<RunRecord[]>([])
 const loading = ref(false)
 const loadError = ref<string | null>(null)
@@ -79,7 +81,7 @@ const candidates = computed<Candidate[]>(() => {
 })
 
 const filtered = computed(() => {
-  const q = query.value.trim().toLowerCase()
+  const q = applied.value.trim().toLowerCase()
   return q ? candidates.value.filter((c) => c.label.toLowerCase().includes(q)) : candidates.value
 })
 
@@ -195,6 +197,7 @@ watch(
               type="text"
               class="h-8 w-full rounded border border-border bg-background pl-7 pr-2 text-xs text-foreground outline-none focus:ring-1 focus:ring-ring"
               :placeholder="t('sessionLink.searchSessions')"
+              @keydown.enter="enterUnlessIme($event, flush)"
             >
           </div>
           <div class="max-h-48 overflow-y-auto">

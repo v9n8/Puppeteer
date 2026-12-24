@@ -16,11 +16,12 @@
  * out via events. The selected project lives in the PARENT (the tab header's
  * project dropdown drives it) so it survives opening a run and coming back.
  */
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AlertTriangle, ChevronRight, FolderGit2 } from 'lucide-vue-next'
 import FabButton from './FabButton.vue'
 import SearchField from './SearchField.vue'
+import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import type { ConnStatus } from '../connection'
 import type { ProjectInfo, RunInfo } from '../protocol'
 
@@ -46,8 +47,8 @@ const { t } = useI18n()
 const isActive = computed(() => props.status === 'connected')
 const pending = computed(() => new Set(props.pendingRunIds))
 
-const query = ref('')
-const searching = computed(() => query.value.trim().length > 0)
+const { typed: query, applied, flush } = useDebouncedSearch()
+const searching = computed(() => applied.value.trim().length > 0)
 
 /** Project name for a run: prefer the run's own denormalized name, fall back to
  * the project list, then to a neutral bucket so nothing is ever dropped. */
@@ -104,7 +105,7 @@ const selectedProject = computed(() => {
  * project's runs. */
 const visibleRuns = computed(() => {
   if (searching.value) {
-    const q = query.value.trim().toLowerCase()
+    const q = applied.value.trim().toLowerCase()
     return pendingFirst(
       props.runs.filter(
         (r) =>
@@ -139,6 +140,7 @@ function statusDotClass(run: RunInfo): string {
       v-model="query"
       :placeholder="t('controller.browser.searchPlaceholder')"
       :clear-label="t('controller.browser.clearSearch')"
+      @submit="flush"
     />
 
     <main class="flex-1 min-h-0 overflow-auto" :class="selectedProject && !searching ? 'pb-24' : ''">

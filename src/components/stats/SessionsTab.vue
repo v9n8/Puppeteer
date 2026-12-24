@@ -11,6 +11,7 @@ import { ChevronLeft, ChevronRight, ListX, RefreshCw, Trash2 } from 'lucide-vue-
 import { AppSelect, Badge, Button, Card, Checkbox, EmptyState, InfoTip, Input, Spinner } from '@/components/ui'
 import DatePicker from '@/components/ui/DatePicker.vue'
 import { errorText } from '@/lib/featureGate'
+import { enterUnlessIme } from '@/lib/imeKey'
 import { formatSize } from '@/lib/formatSize'
 import { formatRunTimestamp } from '@/lib/runDisplay'
 import { BUCKET_SECTION_STARTS, TIME_BUCKETS, bucketWindow, keptReasons, type TimeBucket } from '@/lib/storageFilter'
@@ -23,6 +24,7 @@ import { listStorageSessions, trashStorageSessions } from '@/stores/stats'
 import { useProjectsStore } from '@/stores/projects'
 import { useSessionTabsStore } from '@/stores/sessionTabs'
 import { useLiveRunsStore } from '@/stores/liveRuns'
+import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 
@@ -42,9 +44,8 @@ const bucket = ref<TimeBucket>('all')
 const customFrom = ref('')
 const customTo = ref('')
 const runType = ref('')
-const search = ref('')
-// The search the list asks for, 300 ms after the last key.
-const searched = ref('')
+// `searched` is the search the list asks for: 1 s after the last key, or on Enter.
+const { typed: search, applied: searched, flush: applySearch } = useDebouncedSearch()
 const sort = ref<SortId>(DEFAULT_SORT)
 const pageNo = ref(1)
 
@@ -56,7 +57,6 @@ const loadError = ref<string | null>(null)
 const acting = ref(false)
 const selection = ref<Selection>(emptySelection())
 let ticket = 0
-let searchTimer: ReturnType<typeof setTimeout> | undefined
 
 const engineOptions = computed(() => [
   { value: '', label: t('stats.engine.all') },
@@ -126,10 +126,6 @@ async function load() {
 
 // Every request, the same project again too: the filter may have been changed by hand since.
 watch(() => props.openKey, () => { if (props.projectId) projectId.value = props.projectId })
-watch(search, (text) => {
-  clearTimeout(searchTimer)
-  searchTimer = setTimeout(() => { searched.value = text }, 300)
-})
 // Another filter is another set of Sessions: page 1, nothing picked. Another
 // sort keeps the picks.
 watch(() => listKey(controls.value), () => {
@@ -203,7 +199,6 @@ onMounted(() => {
 
 onUnmounted(() => {
   ticket++
-  clearTimeout(searchTimer)
 })
 </script>
 
@@ -220,7 +215,13 @@ onUnmounted(() => {
         <span class="text-xs leading-8 text-muted-foreground">–</span>
         <DatePicker v-model="customTo" :placeholder="t('storageCleanup.selection.filter.to')" />
       </template>
-      <Input v-model="search" class="w-[200px]" :placeholder="t('stats.sessions.filter.search')" :aria-label="t('stats.sessions.filter.search')" />
+      <Input
+        v-model="search"
+        class="w-[200px]"
+        :placeholder="t('stats.sessions.filter.search')"
+        :aria-label="t('stats.sessions.filter.search')"
+        @keydown.enter="enterUnlessIme($event, applySearch)"
+      />
       <AppSelect v-model="sort" :options="sortOptions" class="w-[150px]" :aria-label="t('stats.sessions.filter.sort')" />
     </div>
     <p v-if="orderError" class="text-xs text-destructive mt-3">{{ t('storageCleanup.selection.filter.orderError') }}</p>

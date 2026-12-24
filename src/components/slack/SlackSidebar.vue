@@ -26,6 +26,7 @@ import {
 } from 'lucide-vue-next'
 import { AppSelect, Banner, Button, DropdownItem, DropdownMenu, Input, SegmentedControl } from '@/components/ui'
 import { relativeAge } from '@/lib/itemText'
+import { enterUnlessIme } from '@/lib/imeKey'
 import { formatFullDate, groupThreads } from '@/lib/slackThreadUtils'
 import type { SlackThreadProgress, SlackThreadSummary } from '@/stores/slackThreads'
 import type { ThreadSource } from '@/lib/channelTypes'
@@ -71,6 +72,8 @@ const emit = defineEmits<{
   select: [id: string]
   add: [action: AddAction]
   retry: []
+  /** Enter in the search box: search now instead of after the pause. */
+  submit: []
   togglePin: []
   reload: []
 }>()
@@ -140,7 +143,12 @@ function rowAgeTitle(th: SlackThreadSummary): string {
           <Search
             class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
           />
-          <Input v-model="search" class="pl-8 pr-7" :placeholder="t('slackThread.sidebar.search')" />
+          <Input
+            v-model="search"
+            class="pl-8 pr-7"
+            :placeholder="t('slackThread.sidebar.search')"
+            @keydown.enter="enterUnlessIme($event, () => emit('submit'))"
+          />
           <button
             v-if="search"
             type="button"

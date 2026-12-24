@@ -16,6 +16,7 @@ import { useListPaneWidth } from '@/composables/useListPaneWidth'
 import { LIST_PANE_DEFAULT } from '@/lib/listPaneWidth'
 import ListPaneResizer from './ListPaneResizer.vue'
 import { parseCollapsed, type RowGroup } from '@/lib/listGroups'
+import { enterUnlessIme } from '@/lib/imeKey'
 import { groupClass, groupHeaderClass, listPaneClass, listPaneHeadClass, rowClass, rowListClass } from './rowStyles'
 
 const props = withDefaults(
@@ -68,6 +69,8 @@ const emit = defineEmits<{
   select: [id: string]
   add: []
   retry: []
+  /** Enter in the search box; a parent that debounces its search applies it now. */
+  submit: []
 }>()
 
 defineSlots<{
@@ -127,7 +130,12 @@ function showHeaders(): boolean {
           <Search
             class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
           />
-          <Input v-model="search" class="pl-8 pr-7" :placeholder="searchPlaceholder || t('common.search')" />
+          <Input
+            v-model="search"
+            class="pl-8 pr-7"
+            :placeholder="searchPlaceholder || t('common.search')"
+            @keydown.enter="enterUnlessIme($event, () => emit('submit'))"
+          />
           <button
             v-if="search"
             type="button"

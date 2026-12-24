@@ -6,7 +6,9 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { FileText, Image as ImageIcon, Search, X } from 'lucide-vue-next'
 import { Button } from '@/components/ui'
+import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import { compareKind } from '@/lib/markdownOutline'
+import { enterUnlessIme } from '@/lib/imeKey'
 import { useRunsStore } from '@/stores/runs'
 
 const props = defineProps<{
@@ -23,11 +25,11 @@ const runsStore = useRunsStore()
 const files = ref<string[]>([])
 const loading = ref(true)
 const error = ref<string | null>(null)
-const query = ref('')
+const { typed: query, applied, flush } = useDebouncedSearch()
 const inputEl = ref<HTMLInputElement | null>(null)
 
 const shown = computed(() => {
-  const q = query.value.trim().toLowerCase()
+  const q = applied.value.trim().toLowerCase()
   return files.value.filter(f => !q || f.toLowerCase().includes(q))
 })
 
@@ -71,6 +73,7 @@ onMounted(async () => {
           type="text"
           class="flex-1 min-w-0 bg-transparent text-sm text-foreground placeholder:text-foreground/40 outline-none"
           :placeholder="kind === 'image' ? t('files.compare.searchPlaceholder') : t('files.compare.searchFiles')"
+          @keydown.enter="enterUnlessIme($event, flush)"
         />
       </label>
     </div>

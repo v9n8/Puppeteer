@@ -41,6 +41,7 @@ import SlackAddDialog from '@/components/slack/SlackAddDialog.vue'
 import TelegramImportPanel from '@/components/slack/TelegramImportPanel.vue'
 import TelegramBotThreadAdd from '@/components/slack/TelegramBotThreadAdd.vue'
 import { useSlackText } from '@/components/slack/useSlackText'
+import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
@@ -108,7 +109,7 @@ const initialProject = props.projectId || null
 // ── Sidebar: search (server-side) + project / link filters (client-side) ────
 
 const NO_PROJECT = '__none__'
-const search = ref('')
+const { typed: search, applied: appliedSearch, flush: applySearch } = useDebouncedSearch()
 /** '' = all projects, NO_PROJECT = threads without one, else a project id. */
 const projectFilter = ref<string>(initialProject ?? '')
 /** '' = all, else only threads linked / not linked to a session. */
@@ -118,11 +119,7 @@ const features = useFeaturesStore()
 const sources = computed(() => enabledThreadSources(features.tree))
 const adds = computed(() => addActions(sources.value))
 
-let searchTimer: ReturnType<typeof setTimeout> | null = null
-watch(search, (q) => {
-  if (searchTimer) clearTimeout(searchTimer)
-  searchTimer = setTimeout(() => void store.fetchList(q), 250)
-})
+watch(appliedSearch, (q) => void store.fetchList(q))
 
 const visibleThreads = computed(() =>
   filterThreadsBySource(store.threads, effectiveSourceFilter(sourceFilter.value, sources.value)).filter((th) => {
@@ -434,7 +431,7 @@ const reloading = ref(false)
 async function reloadAll() {
   reloading.value = true
   try {
-    await Promise.all([store.fetchList(search.value), store.reloadView()])
+    await Promise.all([store.fetchList(appliedSearch.value), store.reloadView()])
   } finally {
     reloading.value = false
   }
@@ -444,7 +441,7 @@ let listTimer: ReturnType<typeof setTimeout> | null = null
 let viewTimer: ReturnType<typeof setTimeout> | null = null
 function scheduleList() {
   if (listTimer) clearTimeout(listTimer)
-  listTimer = setTimeout(() => void store.fetchList(search.value), 300)
+  listTimer = setTimeout(() => void store.fetchList(appliedSearch.value), 300)
 }
 function scheduleView() {
   if (viewTimer) clearTimeout(viewTimer)
@@ -508,14 +505,14 @@ onMounted(async () => {
   } catch {
     /* running outside the Tauri shell */
   }
-  await store.fetchList(search.value)
+  await store.fetchList(appliedSearch.value)
   // In the window an event may already have selected a thread meanwhile; keep it.
   const first = (props.standalone ? store.selectedId : null) ?? props.id ?? store.selectedId ?? visibleThreads.value[0]?.id ?? null
   if (first && first !== store.selectedId) await select(first)
 })
 
 onBeforeUnmount(() => {
-  for (const timer of [searchTimer, listTimer, viewTimer, seenTimer]) if (timer) clearTimeout(timer)
+  for (const timer of [listTimer, viewTimer, seenTimer]) if (timer) clearTimeout(timer)
   unlisten.forEach((off) => off())
   unlisten = []
 })
@@ -557,7 +554,8 @@ onBeforeUnmount(() => {
         :reloading="reloading"
         @select="select"
         @add="onAdd"
-        @retry="store.fetchList(search)"
+        @retry="store.fetchList(appliedSearch)"
+        @submit="applySearch"
         @toggle-pin="floating?.togglePin()"
         @reload="reloadAll"
       />

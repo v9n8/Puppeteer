@@ -5,13 +5,14 @@
  * tab header's dropdown (the `projectId` prop).
  *
  * Search runs on the Host (title + content), so the filter goes out as a
- * debounced `filter` event and the matching notes come back in via `notes`.
+ * debounced `filter` event (1 s after the last key, at once on Enter) and the matching notes come back in via `notes`.
  * The current filter is a prop so it survives opening a note and coming back.
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { X } from 'lucide-vue-next'
 import { Banner, Button, Spinner } from '@/components/ui'
+import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import { relativeAge } from '@/lib/itemText'
 import { noteDisplayTitle, noteListPreview } from '@/lib/remoteNotes'
 import FabButton from './FabButton.vue'
@@ -40,22 +41,14 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
-const search = ref(props.query)
+// Debounced so a word costs one round trip, not one per keystroke.
+const { typed: search, applied, flush } = useDebouncedSearch(ref(props.query))
 
-onMounted(() => emit('filter', props.projectId, search.value))
-
-// Typing is debounced so a word costs one round trip, not one per keystroke.
-let timer: ReturnType<typeof setTimeout> | null = null
-watch(search, (q) => {
-  if (timer) clearTimeout(timer)
-  timer = setTimeout(() => emit('filter', props.projectId, q), 300)
-})
-onBeforeUnmount(() => {
-  if (timer) clearTimeout(timer)
-})
+onMounted(() => emit('filter', props.projectId, applied.value))
+watch(applied, (q) => emit('filter', props.projectId, q))
 
 const projectNames = computed(() => new Map(props.projects.map((p) => [p.id, p.name])))
-const searching = computed(() => search.value.trim().length > 0)
+const searching = computed(() => applied.value.trim().length > 0)
 /** The Host sends the start of the body; flatten it for one or two lines. */
 function previewOf(note: NoteSummary): string {
   return noteListPreview({ title: note.title, content: note.preview })
@@ -87,6 +80,7 @@ function previewOf(note: NoteSummary): string {
       v-model="search"
       :placeholder="t('controller.notes.searchPlaceholder')"
       :clear-label="t('controller.notes.clearSearch')"
+      @submit="flush"
     />
 
     <main class="flex-1 min-h-0 overflow-auto px-3 pt-3 pb-24">
@@ -94,7 +88,7 @@ function previewOf(note: NoteSummary): string {
         {{ t('controller.data.loadFailed') }}
         <Button
           variant="outline"
-          @click="emit('filter', projectId, search)"
+          @click="emit('filter', projectId, applied)"
         >
           {{ t('controller.data.retry') }}
         </Button>

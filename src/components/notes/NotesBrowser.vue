@@ -35,9 +35,10 @@ import NoteListPanel from '@/components/notes/NoteListPanel.vue'
 import NoteTable from '@/components/notes/NoteTable.vue'
 import NotesRail from '@/components/notes/NotesRail.vue'
 import { useNoteListView, viewStorage } from '@/composables/useNoteListView'
+import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import { useSavedDefault } from '@/composables/useSavedDefault'
 import { useToast } from '@/composables/useToast'
-import { isImeKey } from '@/lib/imeKey'
+import { enterUnlessIme, isImeKey } from '@/lib/imeKey'
 import { hasOpenModal } from '@/lib/modalStack'
 import { escClosesPanel, isTypingTarget } from '@/lib/notesPanel'
 import {
@@ -100,11 +101,19 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const { toast } = useToast()
 
+const { applied: appliedSearch, flush: applySearch } = useDebouncedSearch(search)
+// The list filters on the applied text; reveal() clears the box through the setter.
+const listSearch = computed({
+  get: () => appliedSearch.value,
+  set: (text: string) => {
+    search.value = text
+  },
+})
 const { view, now, filters, groups, canDrag, toggleCollapsed, reveal } = useNoteListView(
   toRef(props, 'rows'),
   toRef(props, 'scope'),
   project,
-  search,
+  listSearch,
 )
 
 function groupLabel(key: string): string {
@@ -142,7 +151,7 @@ watch(columns, (c) => writeColumns(viewStorage(), COLUMNS_KEY, c))
 
 /** Filtered and sorted, no groups: the Table's rows and the Kanban's cards. */
 const sortedRows = computed(() =>
-  sortRows(filterRows(props.rows, filters.value, search.value, now.value), view.sort, view.statusOrder),
+  sortRows(filterRows(props.rows, filters.value, appliedSearch.value, now.value), view.sort, view.statusOrder),
 )
 
 /** The rows the view holds, in its order (the List's collapsed groups included). */
@@ -153,7 +162,7 @@ const visibleRows = computed(() =>
 /** The Table / Kanban scroll box (the Kanban scrolls it sideways while a card is dragged). */
 const viewScroll = ref<HTMLElement | null>(null)
 
-const counts = computed(() => optionCounts(props.rows, filters.value, search.value, now.value))
+const counts = computed(() => optionCounts(props.rows, filters.value, appliedSearch.value, now.value))
 const filterGroups = computed(() => railFilterGroupCount(filters.value))
 
 // ── The user's own default for the rail ──────────────────────────────────────
@@ -214,7 +223,11 @@ defineExpose({
   /** The rows the list holds, in its order. */
   visibleRows,
   /** Show a note opened from elsewhere (clears what hides it, expands its group). */
-  reveal,
+  reveal: (key: string) => {
+    // A search still waiting for its pause would hide the note once it applies.
+    applySearch()
+    reveal(key)
+  },
 })
 </script>
 
@@ -256,6 +269,7 @@ defineExpose({
             v-model="search"
             class="pl-8 pr-7"
             :placeholder="scope === 'secret' ? t('secretNotes.search') : t('item.searchPlaceholder')"
+            @keydown.enter="enterUnlessIme($event, applySearch)"
           />
           <button
             v-if="search"

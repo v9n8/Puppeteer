@@ -40,6 +40,7 @@ import {
   type TrashSession,
   type TrashSort,
 } from '@/lib/trash'
+import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 
@@ -79,11 +80,12 @@ function setSort(value: TrashSort) {
 const groups = computed(() => groupTrash(listing.value, sort.value))
 const totals = computed(() => trashTotals(groups.value))
 
-const query = ref('')
+const { typed: query, applied: appliedQuery, flush: applyQuery } = useDebouncedSearch()
 
-// Name search filters as you type; Content search runs on Enter against the
-// session index (search_sessions, scope trash). The mode is a per-viewer
-// convenience; it falls back to Name while the index is switched off.
+// Name search filters 1 s after the last key (Enter: at once); Content search
+// runs on Enter against the session index (search_sessions, scope trash). The
+// mode is a per-viewer convenience; it falls back to Name while the index is
+// switched off.
 const MODE_KEY = 'puppeteer.trashSearchMode'
 function loadMode(): TrashSearchMode {
   try {
@@ -103,6 +105,7 @@ function setMode(value: TrashSearchMode) {
     /* storage unavailable: the choice lasts for this view only */
   }
   resetContent()
+  applyQuery()
 }
 
 type ContentState = 'idle' | 'searching' | 'done' | 'error'
@@ -142,15 +145,15 @@ async function runContentSearch() {
 }
 
 const contentDone = computed(() => mode.value === 'content' && contentState.value === 'done')
-const nameSearching = computed(() => mode.value === 'name' && query.value.trim() !== '')
+const nameSearching = computed(() => mode.value === 'name' && appliedQuery.value.trim() !== '')
 /** A search narrows the list: every block with a result is open. */
 const searching = computed(() => nameSearching.value || contentDone.value)
 const contentResult = computed(() => (contentDone.value ? contentFilter(groups.value, contentGroups.value) : null))
-const entries = computed(() => contentResult.value?.entries ?? filterTrash(groups.value, nameSearching.value ? query.value : '', runLabel))
+const entries = computed(() => contentResult.value?.entries ?? filterTrash(groups.value, nameSearching.value ? appliedQuery.value : '', runLabel))
 const matchedSessions = computed(() => entries.value.reduce((n, e) => n + e.group.sessions.length, 0))
 const contentHits = computed<ReadonlyMap<string, TrashContentHit> | undefined>(() => contentResult.value?.hits)
 /** Name-search highlights belong to the Name mode only. */
-const nameQuery = computed(() => (mode.value === 'name' ? query.value : ''))
+const nameQuery = computed(() => (mode.value === 'name' ? appliedQuery.value : ''))
 
 // Which blocks are open is a per-viewer convenience too: by project id, the
 // first block open until the viewer chooses.
@@ -167,7 +170,7 @@ const storedOpen = ref<Record<string, boolean> | null>(loadOpen())
 const openIds = computed(() => initialOpenGroups(groups.value, storedOpen.value))
 /** While searching every block with a result is open; the chevron can still fold one until the text changes. */
 const foldedWhileSearching = ref(new Set<string>())
-watch([query, contentGroups], () => (foldedWhileSearching.value = new Set()))
+watch([appliedQuery, contentGroups], () => (foldedWhileSearching.value = new Set()))
 function isOpen(id: string): boolean {
   return searching.value ? !foldedWhileSearching.value.has(id) : openIds.value.has(id)
 }
@@ -313,7 +316,7 @@ function purgeGroup(entry: TrashEntry) {
     const message = targets.partial
       ? t('trash.confirm.purgeMatchedMessage', {
           count: targets.sessions.length,
-          query: (contentDone.value ? searchedQuery.value : query.value).trim(),
+          query: (contentDone.value ? searchedQuery.value : appliedQuery.value).trim(),
           name,
           remaining: targets.remaining,
         }, targets.sessions.length)
@@ -379,7 +382,7 @@ function openProject(group: TrashEntry['full']) {
       :searching="contentState === 'searching'"
       @update:sort="setSort"
       @update:mode="setMode"
-      @submit="runContentSearch"
+      @submit="mode === 'name' ? applyQuery() : runContentSearch()"
     />
 
     <div class="flex-1 overflow-auto p-6">
@@ -410,11 +413,11 @@ function openProject(group: TrashEntry['full']) {
 
         <p v-if="nameSearching" class="text-sm text-muted-foreground" role="status">
           <template v-if="entries.length === 0">
-            {{ t('trash.search.none', { query: query.trim() }) }}
+            {{ t('trash.search.none', { query: appliedQuery.trim() }) }}
             <span class="block text-xs">{{ t('trash.search.scope') }}</span>
           </template>
           <template v-else>
-            {{ t('trash.search.found', { sessions: sessionCount(matchedSessions), projects: t('trash.projectCount', { count: entries.length }, entries.length), query: query.trim() }) }}
+            {{ t('trash.search.found', { sessions: sessionCount(matchedSessions), projects: t('trash.projectCount', { count: entries.length }, entries.length), query: appliedQuery.trim() }) }}
             <InfoTip :text="t('trash.search.hint')" />
           </template>
         </p>
