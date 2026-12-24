@@ -383,12 +383,18 @@ async fn waits_exactly_retry_after_on_429() {
     tg.push(TOKEN, "getUpdates", error(429, json!({ "parameters": { "retry_after": 3 } })));
     let env = poll_env(&tg).await;
     env.add_row(BOT, TOKEN).await;
-    env.bots.reconcile(&env.threads).await;
+    // The loop spaces its own request starts, but FakeTg stamps arrivals, which also include each
+    // request's offset read and HTTP hop (seen up to ~23 ms on a loaded machine). A wider unit
+    // and half a unit of slack absorb that, and still fail a loop that does not wait (usually a
+    // few ms apart, up to ~42 ms on a loaded machine).
+    let unit = Duration::from_millis(100);
+    let bots = TelegramBotsState::new(BotApiConfig { wait_unit: unit, ..tg.cfg() }, env.tokens.clone() as Arc<dyn BotTokens>);
+    bots.reconcile(&env.threads).await;
     assert!(eventually(|| tg.polls(TOKEN).len() >= 3).await, "polling continues");
     let p = tg.polls(TOKEN);
-    assert!(p[1].1 - p[0].1 >= UNIT * 3, "{:?}", p[1].1 - p[0].1);
-    assert!(p[2].1 - p[1].1 >= UNIT, "never more than one request per unit");
-    env.bots.stop(BOT);
+    assert!(p[1].1 - p[0].1 >= unit * 3, "{:?}", p[1].1 - p[0].1);
+    assert!(p[2].1 - p[1].1 >= unit - unit / 2, "never more than one request per unit: {:?}", p[2].1 - p[1].1);
+    bots.stop(BOT);
 }
 
 #[tokio::test]
