@@ -8,9 +8,6 @@
   "prNoLinkedIssue": "Nội dung PR không tham chiếu tới issue nào (ví dụ \"Fixes #123\"). Nhập số issue liên kết bên dưới.",
   "enterValidIssueNumber": "Nhập số issue hợp lệ",
   "createSessionFailed": "Không tạo được Session: {error}",
-  "handoffSeed": "Tiếp tục công việc đang dở từ Session trước (engine: {engine}).\n\nToàn bộ Context/hội thoại trước đó được lưu ở file:\n{path}\n\nHãy đọc file đó trước để nắm tình hình, sau đó tiếp tục từ đúng chỗ đang dở. Không lặp lại những việc đã hoàn thành.",
-  "handoffSeedSummary": "Tiếp tục công việc đang dở từ Session trước (engine: {engine}).\n\nContext được lưu ở file:\n{path}\n\nTrước hết chỉ đọc dòng 1–{lines} của file: đó là bản tóm tắt bàn giao (mục tiêu, việc đã làm, file đã đổi, việc còn dở, bước kế tiếp). Phía dưới là toàn bộ hội thoại trước đó: chỉ đọc khi bản tóm tắt thiếu chi tiết bạn cần, và chỉ đọc phần cần thiết. Sau đó tiếp tục từ đúng chỗ đang dở. Không lặp lại những việc đã hoàn thành.",
-  "handoffFailed": "Không thể chuyển engine: {error}",
   "attachFileLabel": "Đính kèm file:",
   "pasteAsFile": {
     "saved": "Đoạn dán dài ({count} ký tự) đã lưu thành {name} và đính kèm",
@@ -308,7 +305,6 @@
   "queueImageMissing": "Ảnh của tin trong Queue không còn nữa, nên tin được gửi không kèm ảnh đó.",
   "queueImageOnlyDropped": "Tin trong Queue chỉ có ảnh, mà ảnh đó không còn nữa, nên tin đã bị bỏ khỏi Queue.",
   "queueAutoSendFailed": "Tin trong Queue của “{session}” chưa gửi được: {error}. Tin vẫn chờ trong Queue.",
-  "queueEngineChanged": "“{session}” giờ chạy trên engine khác, nên tin trong Queue chưa được gửi. Bấm gửi khi bạn sẵn sàng.",
   "draftImagesNotSaved": "Ảnh dán trong bản nháp quá lớn để giữ lại sau khi tải lại. Phần chữ vẫn được giữ.",
   "quotes": {
     "notePlaceholder": "Thêm ghi chú cho Quote này",
@@ -342,11 +338,6 @@
   "rerunWithDefault": "Chạy lại với prompt mặc định",
   "removeImage": "Gỡ ảnh",
   "removeFile": "Gỡ file",
-  "switchTo": "Chuyển sang",
-  "currentEngine": "engine hiện tại",
-  "handoffIntro": "Bạn đang có một Session với",
-  "handoffQuestion": "Bạn muốn làm gì?",
-  "summarizingContext": "Đang tóm tắt Context…",
   "relNow": "vừa xong",
   "notRunSessionHint": "gõ mục tiêu ở khung chat phía dưới để khởi chạy Session",
   "statusBar": {
@@ -511,13 +502,6 @@
       "no_log": "Session này không có log để Fork.",
       "fork_point_unknown": "Không tìm thấy lượt này trong log của Session. Hãy Fork cả Session."
     }
-  },
-  "handoff": {
-    "newTitle": "Bắt đầu Session mới với {engine}",
-    "newBody": "Hội thoại mới, không mang Context của Session này.",
-    "continueTitle": "Tiếp tục trên {engine} với Context này",
-    "continueBody": "Một Session {to} mới, bắt đầu từ Context của Session này. Session này dừng lại và vẫn nằm trong Lịch sử.",
-    "switchButton": "Chuyển sang {engine}…"
   },
   "errors": {
     "modelDisabled": "Model {model} đang tắt ở Cài đặt › Model. Bật lại hoặc chọn model khác.",

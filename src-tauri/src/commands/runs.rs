@@ -618,27 +618,8 @@ struct ClonableRun {
     codex_account_id: Option<String>,
 }
 
-/// Source-run fields needed for cross-engine handoff. Unlike rerun, a handoff
-/// can originate from a standalone chat session, which intentionally has no
-/// input markdown file.
-struct HandoffSourceRun {
-    project_id: String,
-    repo_id: Option<String>,
-    run_type: String,
-    ref_number: Option<i64>,
-    input_path: Option<String>,
-    engine: String,
-    project_path: String,
-    title: Option<String>,
-    /// The engine's session id and the cwd it ran in: where its Claude session
-    /// JSONL lives (the Codex import experiment, `runs::handoff`).
-    session_id: Option<String>,
-    worktree_path: Option<String>,
-    session_cwd: Option<String>,
-}
-
-/// Load a run and resolve its original input markdown so it can be re-run or
-/// handed off to another engine without re-fetching from GitHub.
+/// Load a run and resolve its original input markdown so it can be re-run
+/// without re-fetching from GitHub.
 async fn load_clonable_run(db: &sqlx::SqlitePool, run_id: &str) -> Result<ClonableRun, String> {
     use sqlx::Row;
 
@@ -709,90 +690,6 @@ async fn load_clonable_run(db: &sqlx::SqlitePool, run_id: &str) -> Result<Clonab
     })
 }
 
-/// Load a run for cross-engine handoff. Free-form session runs have no input
-/// file, so keep their input nullable; issue/PR runs still resolve and validate
-/// their cached markdown because `start_run` needs it.
-async fn load_handoff_source_run(
-    db: &sqlx::SqlitePool,
-    run_id: &str,
-) -> Result<HandoffSourceRun, String> {
-    use sqlx::Row;
-
-    let row = sqlx::query(
-        "SELECT r.project_id, r.repo_id, r.type, r.ref_number, r.input_path, r.output_path, r.engine, r.status,
-                r.title, r.session_id, r.worktree_path, r.session_cwd, p.path as project_path
-         FROM runs r
-         JOIN projects p ON p.id = r.project_id
-         WHERE r.id = ?",
-    )
-    .bind(run_id)
-    .fetch_one(db)
-    .await
-    .map_err(|e| e.to_string())?;
-
-    let project_id: String = row.get("project_id");
-    let repo_id: Option<String> = row.get("repo_id");
-    let run_type: String = row.get("type");
-    let ref_number: Option<i64> = row.get("ref_number");
-    let stored_input: Option<String> = row.get("input_path");
-    let stored_output: Option<String> = row.get("output_path");
-    let status: String = row.get("status");
-    let engine: String = row.get("engine");
-    let project_path: String = row.get("project_path");
-    let title: Option<String> = row.get("title");
-    let session_id: Option<String> = row.get("session_id");
-    let worktree_path: Option<String> = row.get("worktree_path");
-
-    let input_path = if run_type == "session" {
-        None
-    } else {
-        let resolved_input = stored_input
-            .or_else(|| {
-                if status == "fetched" {
-                    stored_output
-                } else {
-                    None
-                }
-            })
-            .or_else(|| {
-                if run_type == "analyze_issue" {
-                    ref_number.map(|n| {
-                        crate::data_root::get()
-                            .issue_fallback_file(&project_path, n)
-                            .to_string_lossy()
-                            .to_string()
-                    })
-                } else {
-                    None
-                }
-            })
-            .ok_or("Cannot locate original input file — please fetch this PR/issue again")?;
-
-        if !Path::new(&resolved_input).exists() {
-            return Err(format!(
-                "Input file no longer exists: {} — please fetch again",
-                resolved_input
-            ));
-        }
-
-        Some(resolved_input)
-    };
-
-    Ok(HandoffSourceRun {
-        project_id,
-        repo_id,
-        run_type,
-        ref_number,
-        input_path,
-        engine,
-        project_path,
-        title,
-        session_id,
-        worktree_path,
-        session_cwd: row.get("session_cwd"),
-    })
-}
-
 /// Create a new run record by cloning an existing one. Reuses the original input
 /// markdown file so the AI can be re-executed without re-fetching from GitHub.
 /// Returns the newly created RunRecord (status='fetched'); the frontend then
@@ -851,137 +748,13 @@ pub async fn rerun_run(db: State<'_, Db>, run_id: String) -> Result<RunRecord, S
     })
 }
 
-/// [`create_handoff_run`] is refused while it is off (`features::require`).
-pub const HANDOFF_FEATURE: &str = "sessions.handoff";
-
-#[derive(Debug, Serialize, Clone)]
-pub struct HandoffResult {
-    pub run: RunRecord,
-    /// Absolute path to the written transcript file the new run should read to
-    /// pick up where the previous engine left off.
-    pub context_path: String,
-    /// How many first lines of that file hold the handoff summary, so the new
-    /// run is told to read only those; `None` when there is no summary (the
-    /// file is the whole transcript, as before AC-19).
-    pub summary_lines: Option<usize>,
-}
-
-/// Fork the current conversation onto another engine. Clones the source run into
-/// a new `fetched` record targeting `target_engine`, and writes the prior
-/// conversation to a context file the new run is told to read: a short handoff
-/// summary first, then the full transcript (`runs::handoff`). This is a
-/// cross-engine *handoff* (Claude↔Codex) — true session resume only works
-/// within one engine (see `resume_run`), so context is carried via the file.
+/// Create a standalone `session` run not tied to any GitHub issue/PR, on the
+/// project's default engine (the composer picks another before the first send).
+/// Returns a `fetched` RunRecord; the frontend then drives it via `start_run`
+/// with the user's first message as the prompt (which also sets the run title).
 #[tauri::command]
-pub async fn create_handoff_run(
-    app: AppHandle,
-    db: State<'_, Db>,
-    handoff: State<'_, crate::runs::handoff::HandoffState>,
-    run_id: String,
-    target_engine: String,
-    transcript: String,
-) -> Result<HandoffResult, String> {
-    crate::features::require(db.inner(), HANDOFF_FEATURE).await?;
-    if target_engine != "claude" && target_engine != "codex" {
-        return Err(format!("Unknown engine: {target_engine}"));
-    }
-
-    let src = load_handoff_source_run(db.inner(), &run_id).await?;
-
-    let new_id = Uuid::new_v4().to_string();
-    let now = chrono::Utc::now().to_rfc3339();
-
-    // A summary that fails or times out only costs the new run the shortcut:
-    // it then reads the whole transcript, as before.
-    let summary = match crate::runs::handoff::summarize(&app, db.inner(), handoff.inner(), &transcript).await {
-        Ok(text) => Some(text),
-        Err(e) => {
-            tracing::warn!(event = "handoff_summary_failed", run_id = %run_id, error = %e);
-            None
-        }
-    };
-
-    // Persist the transcript next to the per-run logs so the new run can read it.
-    let context_path = crate::data_root::get().handoff_context_file(&src.project_path, &new_id);
-    fs::create_dir_all(context_path.parent().unwrap_or(Path::new(""))).map_err(|e| e.to_string())?;
-    let (body, summary_lines) = crate::runs::handoff::context_file(&src.engine, summary.as_deref(), &transcript);
-    fs::write(&context_path, body).map_err(|e| e.to_string())?;
-    let context_path = context_path.to_string_lossy().to_string();
-
-    if crate::runs::handoff::codex_import_enabled() && src.engine == "claude" && target_engine == "codex" {
-        let cwd = src.worktree_path.as_deref().or(src.session_cwd.as_deref()).unwrap_or(&src.project_path);
-        let source = crate::home::home_dir().and_then(|home| {
-            crate::runs::handoff::claude_import_source(Path::new(&home), cwd, src.session_id.as_deref().unwrap_or(""))
-        });
-        match source {
-            Some(path) => handoff.remember_import(&new_id, path),
-            None => tracing::info!(event = "handoff_codex_import_skipped", run_id = %run_id, reason = "no Claude session JSONL under ~/.claude/projects"),
-        }
-    }
-
-    sqlx::query(
-        "INSERT INTO runs (id, project_id, repo_id, type, ref_number, status, engine, input_path, output_path, created_at, title)
-         VALUES (?, ?, ?, ?, ?, 'fetched', ?, ?, ?, ?, ?)",
-    )
-    .bind(&new_id)
-    .bind(&src.project_id)
-    .bind(&src.repo_id)
-    .bind(&src.run_type)
-    .bind(src.ref_number)
-    .bind(&target_engine)
-    .bind(src.input_path.as_deref())
-    .bind(src.input_path.as_deref())
-    .bind(&now)
-    .bind(src.title.as_deref())
-    .execute(db.inner())
-    .await
-    .map_err(|e| e.to_string())?;
-
-    Ok(HandoffResult {
-        run: RunRecord {
-            id: new_id,
-            project_id: src.project_id,
-            repo_id: src.repo_id,
-            run_type: src.run_type,
-            ref_number: src.ref_number,
-            status: "fetched".to_string(),
-            engine: target_engine,
-            model: None,
-            input_path: src.input_path.clone(),
-            output_path: src.input_path,
-            session_id: None,
-            claude_account_id: None,
-            codex_account_id: None,
-            started_at: None,
-            finished_at: None,
-            created_at: now,
-            last_activity_at: None,
-            title: src.title,
-            pinned: false,
-            protected: false,
-            role: None,
-            conductor_run_id: None,
-            style: None, effort: None,
-            forked_from_run_id: None, end_reason: None, flag_id: None, worktree_path: None, archived_at: None, unread_at: None, mirrored: false,
-        },
-        context_path,
-        summary_lines,
-    })
-}
-
-/// Create a standalone `session` run not tied to any GitHub issue/PR. Returns a
-/// `fetched` RunRecord; the frontend then drives it via `start_run` with the
-/// user's first message as the prompt (which also sets the run title).
-#[tauri::command]
-pub async fn create_session_run(
-    db: State<'_, Db>,
-    project_id: String,
-    engine_override: Option<String>,
-) -> Result<RunRecord, String> {
-    let engine = match engine_override.filter(|e| !e.trim().is_empty()) {
-        Some(e) => e,
-        None => crate::commands::session_defaults::default_engine(db.inner(), &project_id).await,
-    };
+pub async fn create_session_run(db: State<'_, Db>, project_id: String) -> Result<RunRecord, String> {
+    let engine = crate::commands::session_defaults::default_engine(db.inner(), &project_id).await;
 
     let new_id = Uuid::new_v4().to_string();
     let now = chrono::Utc::now().to_rfc3339();

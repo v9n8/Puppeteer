@@ -307,6 +307,22 @@ async fn a_side_chat_lists_its_own_codex_account() {
 }
 
 #[tokio::test]
+async fn a_side_chat_runs_on_its_main_sessions_engine_only() {
+    use crate::commands::runs::session_selection::{check_engine, load};
+    let f = fixture(&finished()).await;
+    let side = create(&f.db, &f.registry, "src").await.unwrap();
+    assert_eq!(side.engine, "claude");
+    assert!(check_engine(&load(&f.db, &side.id).await.unwrap(), Some("codex")).unwrap_err().starts_with("session_engine_locked"));
+
+    let f = fixture(&finished()).await;
+    std::fs::write(f.log("src"), log(&[prompt("one", 1), init("th"), json!({ "type": "result" })])).unwrap();
+    set(&f.db, "UPDATE runs SET engine = 'codex', session_id = 'th' WHERE id = 'src'").await;
+    let side = create(&f.db, &f.registry, "src").await.unwrap();
+    assert_eq!(side.engine, "codex");
+    assert!(check_engine(&load(&f.db, &side.id).await.unwrap(), Some("claude")).unwrap_err().starts_with("session_engine_locked"));
+}
+
+#[tokio::test]
 async fn nothing_finished_to_copy_yet_waits() {
     let f = fixture(&finished()).await;
     // Codex refuses thread/fork while the thread runs a turn.

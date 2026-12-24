@@ -9,41 +9,27 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import {
-  emptyQueue, enqueue, headPicksCheck, holdQueue, markTurnEnd, queuedOutgoing, requeue, takeBackgroundDue,
+  emptyQueue, enqueue, markTurnEnd, queuedOutgoing, requeue, takeBackgroundDue,
 } from '../messageQueue.ts'
 
 const picks = { engine: 'claude', permissionMode: 'acceptEdits', model: 'opus' }
 const draft = (text, extra = {}) => ({ text, images: [], files: [], ...extra })
 
 /** run-1's queue: `a` (with picks unless `legacy`) then `b`, marked due by a good turn end. */
-function dueQueue({ legacy = false, engine = 'claude' } = {}) {
-  let q = enqueue(emptyQueue(), 'm1', draft('a'), legacy ? null : { ...picks, engine })
+function dueQueue({ legacy = false } = {}) {
+  let q = enqueue(emptyQueue(), 'm1', draft('a'), legacy ? null : picks)
   q = enqueue(q, 'm2', draft('b'), picks)
   return markTurnEnd(q, 'done')
 }
 
-test('headPicksCheck: legacy head, other engine, same engine', () => {
-  assert.equal(headPicksCheck(dueQueue({ legacy: true }), 'claude'), 'legacy')
-  assert.equal(headPicksCheck(dueQueue(), 'codex'), 'engine')
-  assert.equal(headPicksCheck(dueQueue(), 'claude'), 'ok')
-  assert.equal(headPicksCheck(emptyQueue(), 'claude'), 'legacy')
-})
-
-test('holdQueue: keeps the items, sets the hold, drops the due mark', () => {
-  const q = holdQueue(dueQueue(), 'failed')
-  assert.deepEqual(q.items.map((i) => i.id), ['m1', 'm2'])
-  assert.equal(q.hold, 'failed')
-  assert.equal('due' in q, false)
-})
-
 test('takeBackgroundDue: sends the head once, the rest wait for the next turn end', () => {
-  const first = takeBackgroundDue(dueQueue(), { runEngine: 'claude', overBudget: false })
+  const first = takeBackgroundDue(dueQueue(), { overBudget: false })
   assert.equal(first.outcome, 'send')
   assert.equal(first.send.id, 'm1')
   assert.deepEqual(first.send.picks, picks)
   assert.deepEqual(first.queue, { items: [first.queue.items[0]], hold: null })
   assert.equal(first.queue.items[0].id, 'm2')
-  const again = takeBackgroundDue(first.queue, { runEngine: 'claude', overBudget: false })
+  const again = takeBackgroundDue(first.queue, { overBudget: false })
   assert.equal(again.outcome, 'none', 'the due mark is spent: a second take gets nothing')
   assert.equal(again.send, null)
   assert.equal(again.queue, first.queue)
@@ -51,24 +37,15 @@ test('takeBackgroundDue: sends the head once, the rest wait for the next turn en
 
 test('takeBackgroundDue: a legacy head is left for the composer, its due mark kept', () => {
   const q = dueQueue({ legacy: true })
-  const r = takeBackgroundDue(q, { runEngine: 'claude', overBudget: false })
+  const r = takeBackgroundDue(q, { overBudget: false })
   assert.equal(r.outcome, 'legacy')
   assert.equal(r.send, null)
   assert.equal(r.queue, q)
   assert.equal(r.queue.due, true)
 })
 
-test('takeBackgroundDue: another engine than the stored one holds the queue failed', () => {
-  const r = takeBackgroundDue(dueQueue({ engine: 'codex' }), { runEngine: 'claude', overBudget: false })
-  assert.equal(r.outcome, 'engine')
-  assert.equal(r.send, null)
-  assert.equal(r.queue.hold, 'failed')
-  assert.deepEqual(r.queue.items.map((i) => i.id), ['m1', 'm2'])
-  assert.equal('due' in r.queue, false)
-})
-
 test('takeBackgroundDue: over budget holds the queue, the head stays first', () => {
-  const r = takeBackgroundDue(dueQueue(), { runEngine: 'claude', overBudget: true })
+  const r = takeBackgroundDue(dueQueue(), { overBudget: true })
   assert.equal(r.outcome, 'budget')
   assert.equal(r.send, null)
   assert.equal(r.queue.hold, 'budget')
@@ -79,15 +56,15 @@ test('takeBackgroundDue: failed / cancelled turn ends and a steer hold send noth
   let q = enqueue(emptyQueue(), 'm1', draft('a'), picks)
   for (const status of ['failed', 'cancelled']) {
     const held = markTurnEnd(q, status)
-    const r = takeBackgroundDue(held, { runEngine: 'claude', overBudget: false })
+    const r = takeBackgroundDue(held, { overBudget: false })
     assert.equal(r.outcome, 'none', status)
     assert.equal(r.queue, held)
   }
   const steer = markTurnEnd(requeue(q, q.items[0], 'steer'), 'done')
-  assert.equal(takeBackgroundDue(steer, { runEngine: 'claude', overBudget: false }).outcome, 'none')
-  assert.equal(takeBackgroundDue(q, { runEngine: 'claude', overBudget: false }).outcome, 'none', 'no turn end yet')
+  assert.equal(takeBackgroundDue(steer, { overBudget: false }).outcome, 'none')
+  assert.equal(takeBackgroundDue(q, { overBudget: false }).outcome, 'none', 'no turn end yet')
   q = emptyQueue()
-  assert.equal(takeBackgroundDue(q, { runEngine: 'claude', overBudget: false }).outcome, 'none')
+  assert.equal(takeBackgroundDue(q, { overBudget: false }).outcome, 'none')
 })
 
 test('queuedOutgoing: the message to send, images read back, an unreadable one counted', async () => {
@@ -143,11 +120,11 @@ function freshStore() {
 
 test('store: the background take and the composer take share one due mark — one send', () => {
   const store = freshStore()
-  const bg = store.takeBackgroundDue('run-1', { runEngine: 'claude', overBudget: false })
+  const bg = store.takeBackgroundDue('run-1', { overBudget: false })
   assert.equal(bg.outcome, 'send')
   assert.equal(bg.send.draft.text, 'a')
   assert.equal(store.takeDue('run-1', false), null, 'the composer finds nothing left to send')
-  assert.equal(store.takeBackgroundDue('run-1', { runEngine: 'claude', overBudget: false }).send, null)
+  assert.equal(store.takeBackgroundDue('run-1', { overBudget: false }).send, null)
   assert.deepEqual(store.get('run-1').items.map((i) => i.draft.text), ['b'])
   assert.match(stored.get('puppeteer.messageQueues'), /"picks"/, 'the picks are persisted')
 })
@@ -155,15 +132,12 @@ test('store: the background take and the composer take share one due mark — on
 test('store: a composer take first leaves the background nothing', () => {
   const store = freshStore()
   assert.equal(store.takeDue('run-1', false).draft.text, 'a')
-  assert.equal(store.takeBackgroundDue('run-1', { runEngine: 'claude', overBudget: false }).outcome, 'none')
+  assert.equal(store.takeBackgroundDue('run-1', { overBudget: false }).outcome, 'none')
 })
 
-test('store: engine mismatch and budget are written as holds', () => {
-  let store = freshStore()
-  assert.equal(store.takeBackgroundDue('run-1', { runEngine: 'codex', overBudget: false }).outcome, 'engine')
-  assert.equal(store.get('run-1').hold, 'failed')
-  store = freshStore()
-  assert.equal(store.takeBackgroundDue('run-1', { runEngine: 'claude', overBudget: true }).outcome, 'budget')
+test('store: a budget hold is written', () => {
+  const store = freshStore()
+  assert.equal(store.takeBackgroundDue('run-1', { overBudget: true }).outcome, 'budget')
   assert.equal(store.get('run-1').hold, 'budget')
   assert.equal(store.get('run-1').items.length, 2)
 })
@@ -178,7 +152,7 @@ const { createQueueAutoSend } = await import('../queueAutoSend.ts')
  * state; `shown`: whether a composer of it shows the run.
  */
 function background({
-  legacy = false, owner = true, shown = false, engine = 'claude', overBudget = false, running = false,
+  legacy = false, owner = true, shown = false, overBudget = false, running = false,
   sendFails = null, images = [], status = 'done', engineFails = null, referenceBlocks,
 } = {}) {
   stored.clear()
@@ -194,7 +168,7 @@ function background({
     queue: store,
     ownsQueue: async () => owner,
     composerShowsRun: () => view.shown,
-    runEngine: async () => { if (engineFails) throw new Error(engineFails); return engine },
+    runEngine: async () => { if (engineFails) throw new Error(engineFails); return 'claude' },
     budgetIsOver: async () => overBudget,
     readImage: async (p) => { if (p.includes('gone')) throw new Error('gone'); return `B64${p}` },
     isRunning: () => running,
@@ -313,14 +287,6 @@ test('background: a message queued before picks were stored is never sent here',
   assert.deepEqual(sends, [])
   assert.deepEqual(errors, [])
   assert.equal(store.get('run-1').due, true, 'it goes when the user opens the session')
-})
-
-test('background: the run on another engine than stored — held failed with a toast naming the session', async () => {
-  const { store, sends, errors, turnEnd } = background({ engine: 'codex' })
-  await turnEnd()
-  assert.deepEqual(sends, [])
-  assert.equal(store.get('run-1').hold, 'failed')
-  assert.deepEqual(errors, ['run.queueEngineChanged {"session":"Fix login"}'])
 })
 
 test('background: over budget — held budget, head first, no toast', async () => {

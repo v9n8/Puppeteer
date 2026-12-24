@@ -24,17 +24,14 @@ fn write(path: &Path, text: &str) {
     fs::write(path, text).unwrap();
 }
 
-/// What starting or resuming a run does with its log (`commands/runs.rs`), then a handoff's
-/// transcript and a tool image of the same run: the files a run writes.
+/// What starting or resuming a run does with its log (`commands/runs.rs`), then a tool image of
+/// the same run: the files a run writes.
 fn write_like_a_run(project: &Path) -> PathBuf {
     let root = get();
     let runs_dir = root.runs_dir(project);
     fs::create_dir_all(&runs_dir).unwrap();
     let log = runs_dir.join(format!("{RUN}.log"));
     fs::write(&log, "{}\n").unwrap();
-    let context = root.handoff_context_file(project, RUN);
-    fs::create_dir_all(context.parent().unwrap()).unwrap();
-    fs::write(&context, "context").unwrap();
     write(&crate::runs::image_assets::images_dir(&log, RUN).join("0123456789abcdef.png"), "png");
     log
 }
@@ -47,14 +44,12 @@ fn legacy_run_paths_are_todays_byte_for_byte() {
     let runs = [".puppeteer", "runs"];
     let at = |rest: &[&str]| spelled(&project, &[&runs[..], rest].concat());
     let log_name = format!("{RUN}.log");
-    let context_name = format!("{RUN}.context.md");
     assert_eq!(root.runs_dir(&project).as_os_str(), at(&[]));
     assert_eq!(root.run_log(&project, RUN).as_os_str(), at(&[&log_name]));
     assert_eq!(root.run_dir(&project, RUN).as_os_str(), at(&[RUN]));
     let images = crate::runs::image_assets::images_dir(&root.run_log(&project, RUN), RUN);
     assert_eq!(images.as_os_str(), at(&[RUN, "images"]));
     assert_eq!(root.run_mcp_results_dir(&project, RUN).as_os_str(), at(&[RUN, "mcp-results"]));
-    assert_eq!(root.handoff_context_file(&project, RUN).as_os_str(), at(&[&context_name]));
     assert_eq!(root.home_runs_dir(), None);
 }
 
@@ -72,7 +67,6 @@ fn home_run_paths_are_in_the_roots_runs_folder_whatever_the_project() {
             let images = crate::runs::image_assets::images_dir(&root.run_log(&project, RUN), RUN);
             assert_eq!(images.as_os_str(), spelled(&r, &["runs", RUN, "images"]));
             assert_eq!(root.run_mcp_results_dir(&project, RUN).as_os_str(), spelled(&r, &["runs", RUN, "mcp-results"]));
-            assert_eq!(root.handoff_context_file(&project, RUN).as_os_str(), spelled(&r, &["runs", RUN, "context.md"]));
         }
         assert_eq!(root.home_runs_dir(), Some(r.join("runs")));
     }
@@ -95,7 +89,7 @@ fn home_writes_a_run_into_the_root_and_nothing_into_the_project() {
         assert!(!project.join(".puppeteer").exists(), "{name}");
         assert_eq!(snapshot(&project), before, "{name}");
         let run = r.join("runs").join(RUN);
-        assert!(run.join("context.md").is_file() && run.join("images").join("0123456789abcdef.png").is_file(), "{name}");
+        assert!(run.join("images").join("0123456789abcdef.png").is_file(), "{name}");
     }
 }
 
@@ -113,7 +107,6 @@ fn legacy_writes_a_run_into_the_project_and_nothing_under_home() {
         assert_eq!(write_like_a_run(&project), project.join(".puppeteer").join("runs").join(format!("{RUN}.log")));
     }
     let runs = project.join(".puppeteer").join("runs");
-    assert!(runs.join(format!("{RUN}.context.md")).is_file());
     assert!(runs.join(RUN).join("images").join("0123456789abcdef.png").is_file());
     assert_eq!(snapshot(&home), before);
     assert!(!home.join(RELEASE_ROOT).exists() && !home.join(DEBUG_ROOT).exists());

@@ -210,7 +210,6 @@ export const ENTRY_FEATURES = {
   'run.linkedSlack': ['integrations.slack'],
   'run.linkedNotes': ['productivity.notes'],
   'run.conductorPanel': ['orchestration.conductor'],
-  'run.handoff': ['sessions.handoff'],
   'item.note': ['productivity.notes'],
   'capture.slack': ['integrations.slack'],
   'capture.note': ['productivity.notes'],

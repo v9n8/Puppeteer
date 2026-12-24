@@ -122,14 +122,11 @@ test('Send now while a turn runs steers it, with its quote, image and file', asy
   assert.deepEqual(q.queuedMessages.value, [])
 })
 
-test('Send now goes with the stored picks; queued for another engine, with the composer\'s (UX-172)', async () => {
+test('Send now goes with the stored picks (UX-172)', async () => {
   const same = { engine: 'claude', permissionMode: 'plan' }
   const kept = await setup({ busy: false, picks: same })
   await sendNow(kept.q)
   assert.deepEqual(kept.sent.map((s) => s.picks), [same])
-  const other = await setup({ busy: false, picks: { engine: 'codex', permissionMode: 'plan' } })
-  await sendNow(other.q)
-  assert.deepEqual(other.sent.map((s) => s.picks), [undefined])
 })
 
 test('Send now with Steer off waits for the turn as before', async () => {

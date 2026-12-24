@@ -1,8 +1,8 @@
 // Leaving the Session on screen (another Session, another Project, another
 // screen) unmounts its file viewers and drops their unsaved edits, so ask first.
 // Route changes are caught by one router guard. The run screen also switches
-// Session without the router (History, workers, new session, fork, handoff,
-// fetch): those entry points are wrapped with `guard` (useRunSession).
+// Session without the router (History, workers, new session, fork, fetch):
+// those entry points are wrapped with `guard` (useRunSession).
 import { onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useTabDiscard } from '@/composables/useTabDiscard'

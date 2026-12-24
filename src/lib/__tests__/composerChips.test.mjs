@@ -59,7 +59,7 @@ test('defaults (UX-19): a session keeps the effort and model it ran with', () =>
   assert.equal(inheritedEffort('turbo', d.effort), 'high')
   assert.equal(inheritedModel({ engine: 'codex', model: 'gpt-5.3-codex' }, 'codex', d), 'gpt-5.3-codex')
   assert.equal(inheritedModel({ engine: 'codex', model: null }, 'codex', d), 'gpt-5.5')
-  // The run is on the other engine (a handoff): that engine's default.
+  // The run is on the other engine (the user picked the other engine before the first send): that engine's default.
   assert.equal(inheritedModel({ engine: 'claude', model: 'claude-x' }, 'codex', d), 'gpt-5.5')
   assert.equal(inheritedModel(null, 'claude', d), 'claude-opus-4-8')
 })

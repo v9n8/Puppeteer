@@ -97,7 +97,7 @@ test('route changes ask in the last router guard, before the view unmounts', () 
 test('every in-view Session switch of the run screen goes through the leave guard', () => {
   const session = src('../../components/sessions/useRunSession.ts')
   assert.match(session, /useSessionLeaveGuard\(/)
-  for (const name of ['loadRunLog', 'openSession', 'forkRun', 'handleNewSession', 'startNewEngineSession', 'doHandoff', 'handleSubmitLinkedIssue']) {
+  for (const name of ['loadRunLog', 'openSession', 'forkRun', 'handleNewSession', 'handleSubmitLinkedIssue']) {
     assert.match(session, new RegExp(`\\b${name}: leave\\.`), name)
   }
   assert.match(session, /guardedFetch = leave\.guard<\[override\?: number\]>\(\s*historyList\.handleFetch,/)

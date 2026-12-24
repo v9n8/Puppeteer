@@ -119,7 +119,7 @@ function harness(queues, { resets = [RESET], ready = true, running = false } = {
     async send(runId) {
       calls.sent.push(runId)
       // The usual background send: still over budget → held again.
-      queues[runId] = takeBackgroundDue(queues[runId], { runEngine: 'claude', overBudget: calls.overBudget ?? false }).queue
+      queues[runId] = takeBackgroundDue(queues[runId], { overBudget: calls.overBudget ?? false }).queue
     },
     tell: (kind, runId, projectId, at) => calls.told.push([kind, runId, at]),
     ready: () => ready,

@@ -25,10 +25,6 @@ const FILES = {
   ],
   'components/sessions/useRunComposer.ts': [
     [
-      "toast.error(t('run.handoffFailed', { error: String(e) }))",
-      "toastError(e, { fallback: t('run.handoffFailed', { error: String(e) }) })",
-    ],
-    [
       "toast.error(t('sessionLink.pickerLinkFailed', { error: String(e) }))",
       "toastError(e, { fallback: t('sessionLink.pickerLinkFailed', { error: String(e) }) })",
     ],

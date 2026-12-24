@@ -52,7 +52,6 @@
   "prop": {
     "sessions": {
       "core": "Chat, stream, huỷ / tiếp tục, quyền",
-      "handoff": "Chuyển Session giữa Claude và Codex",
       "mirror_claude": "Mirror Session của Claude CLI",
       "mirror_codex": "Mirror Session của Codex CLI",
       "cross_session_search": "Tìm xuyên các Session",

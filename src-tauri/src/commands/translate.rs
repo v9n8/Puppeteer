@@ -551,7 +551,6 @@ fn proc_label(kind: crate::procs::ProcKind, is_codex: bool) -> String {
     use crate::procs::ProcKind;
     let what = match kind {
         ProcKind::SlackTranslate => "Slack translation session",
-        ProcKind::HandoffSummary => "Handoff summary session",
         ProcKind::McpSetup => "MCP setup session",
         ProcKind::SessionTitle => "Session naming session",
         _ => "Translation session",

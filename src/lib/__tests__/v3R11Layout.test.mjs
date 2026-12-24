@@ -30,11 +30,3 @@ test('V3-34: the composer toolbar row does not wrap', () => {
   assert.match(vue, /<ComposerModelPicker/)
   assert.match(vue, /<RunComposerChips/)
 })
-
-test('V3-34: the engine switch dialog names engines with their display name', () => {
-  const vue = read('components/sessions/RunEngineSwitchDialog.vue')
-  assert.doesNotMatch(vue, /\{\{ handoffTarget \}\}/)
-  assert.doesNotMatch(vue, /\{\{ loadedRunEngine \|\| t\('run\.currentEngine'\) \}\}/)
-  assert.match(vue, /\{\{ targetName \}\}/)
-  assert.match(vue, /\{\{ fromName \}\}/)
-})

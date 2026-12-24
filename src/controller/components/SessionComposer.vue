@@ -4,7 +4,7 @@
  * supporting logic). Backend-agnostic: props in, events out. Parity scope is
  * DELIBERATELY limited to four features — engine/model selectors (+ draft
  * effort), permission mode, slash-command palette and `@`-mention/attachments;
- * context-meter, budget, engine handoff and a started run's effort are OUT of
+ * context-meter, budget and a started run's effort are OUT of
  * scope.
  *
  * Tauri-free: attachments are read via the browser {@link FileReader} into

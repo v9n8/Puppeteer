@@ -24,10 +24,7 @@ export interface BackgroundSend {
 export interface QueueAutoSendDeps {
   queue: {
     get(runId: string): MessageQueue
-    takeBackgroundDue(runId: string, end: { runEngine: string; overBudget: boolean }): {
-      send: QueuedMessage | null
-      outcome: 'none' | 'legacy' | 'engine' | 'budget' | 'send'
-    }
+    takeBackgroundDue(runId: string, end: { overBudget: boolean }): { send: QueuedMessage | null }
     take(runId: string, id: string): QueuedMessage | null
     requeue(runId: string, item: QueuedMessage, hold: QueueHold | null): void
     markTurnEnd(runId: string, status: string): void
@@ -75,8 +72,7 @@ export function createQueueAutoSend(deps: QueueAutoSendDeps) {
     }
     const overBudget = await deps.budgetIsOver(engine, runId, projectId)
     if (deps.composerShowsRun(runId)) return // opened meanwhile: that composer sends
-    const { send, outcome } = queue.takeBackgroundDue(runId, { runEngine: engine, overBudget })
-    if (outcome === 'engine') deps.toastError(t('run.queueEngineChanged', { session: deps.sessionName(runId, projectId) }))
+    const { send } = queue.takeBackgroundDue(runId, { overBudget })
     if (send?.picks) await sendItem(runId, projectId, engine, send, send.picks)
   }
 

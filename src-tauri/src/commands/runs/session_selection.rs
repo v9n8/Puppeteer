@@ -1,6 +1,7 @@
 //! The engine, account and model a session turn runs with, checked on the host
 //! for every way in (desktop composer, Remote Control, retries, resumes). A
-//! session that started keeps its engine; a model must be one its account
+//! session that started keeps its engine, and a side chat keeps its main
+//! session's from creation; a model must be one its account
 //! discovered, as filtered for its project (`models::eligible_model_ids`).
 //! Conductor workers are routed by their Conductor and are not checked here.
 //!
@@ -16,6 +17,8 @@ pub(crate) struct RunSelection {
     pub engine: String,
     pub project_id: String,
     pub started: bool,
+    /// A side chat: its engine is its main session's from creation.
+    side_chat: bool,
     pub is_worker: bool,
     claude_account_id: Option<String>,
     codex_account_id: Option<String>,
@@ -26,11 +29,16 @@ impl RunSelection {
     pub fn account_pick(&self, engine: &str) -> Option<&str> {
         if engine == "codex" { self.codex_account_id.as_deref() } else { self.claude_account_id.as_deref() }
     }
+
+    /// The engine can no longer change: the session has run, or it is a side chat.
+    fn engine_locked(&self) -> bool {
+        self.started || self.side_chat
+    }
 }
 
 pub(crate) async fn load(db: &Db, run_id: &str) -> Result<RunSelection, String> {
     let row = sqlx::query(
-        "SELECT engine, project_id, started_at, session_id, role, claude_account_id, codex_account_id FROM runs WHERE id = ?",
+        "SELECT engine, project_id, started_at, session_id, side_of_run_id, role, claude_account_id, codex_account_id FROM runs WHERE id = ?",
     )
     .bind(run_id)
     .fetch_one(db)
@@ -42,6 +50,7 @@ pub(crate) async fn load(db: &Db, run_id: &str) -> Result<RunSelection, String> 
         project_id: row.get("project_id"),
         // A start time or a captured conversation: the session has run.
         started: present("started_at") || present("session_id"),
+        side_chat: present("side_of_run_id"),
         is_worker: row.get::<Option<String>, _>("role").as_deref() == Some("worker"),
         claude_account_id: row.get("claude_account_id"),
         codex_account_id: row.get("codex_account_id"),
@@ -52,10 +61,10 @@ fn wanted(value: Option<&str>) -> Option<&str> {
     value.map(str::trim).filter(|v| !v.is_empty())
 }
 
-/// A started session refuses another engine; a new one may take any.
+/// A started session or a side chat refuses another engine; a new session may take any.
 pub(crate) fn check_engine(run: &RunSelection, requested: Option<&str>) -> Result<(), String> {
     match wanted(requested) {
-        Some(engine) if run.started && !run.is_worker && engine != run.engine => Err(format!(
+        Some(engine) if run.engine_locked() && !run.is_worker && engine != run.engine => Err(format!(
             "session_engine_locked: This session runs on '{}'. Start a new session to use another engine.",
             run.engine
         )),
@@ -156,7 +165,7 @@ pub(crate) async fn check_patch(db: &Db, run_id: &str, engine: Option<&str>, mod
     }
     check_engine(&run, engine)?;
     let Some(model) = wanted(model) else { return Ok(()) };
-    let engine = if run.started { run.engine.as_str() } else { wanted(engine).unwrap_or(&run.engine) };
+    let engine = if run.engine_locked() { run.engine.as_str() } else { wanted(engine).unwrap_or(&run.engine) };
     let account = resolved_account(db, engine, &run.project_id, run.account_pick(engine)).await?;
     let ids = crate::commands::models::eligible_model_ids(db, engine, Some(&run.project_id), account.as_deref()).await?;
     if ids.iter().any(|id| id == model) { Ok(()) } else { Err(unavailable(model)) }

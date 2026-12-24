@@ -209,7 +209,7 @@ pub(crate) async fn start_run_inner(
 
     // Every top-level run launches as a conductor (any engine, any run type);
     // workers get `None`. Resolved here — not only by `start_conductor` — so
-    // every start path (desktop, Remote Control, rerun/handoff) is covered.
+    // every start path (desktop, Remote Control, rerun) is covered.
     let conductor_launch = match app.try_state::<crate::conductor::ConductorState>() {
         Some(cst) => {
             let launch =
@@ -667,14 +667,6 @@ pub(crate) async fn start_run_inner(
     // Account, framing, standing blocks, style → the thread's developer instructions.
     for (k, v) in crate::runs::prompt_blocks::codex_env(db, &project_id, &payload.run_id, true, extra_system_prompt.as_deref(), style_block.as_deref()).await {
         cmd.env(k, v);
-    }
-    // AC-19 experiment: a Claude → Codex handoff run starts from the imported
-    // Claude session (the sidecar falls back to a new thread).
-    if let Some(source) = app
-        .try_state::<crate::runs::handoff::HandoffState>()
-        .and_then(|h| h.take_import(&payload.run_id))
-    {
-        cmd.env(crate::runs::handoff::CODEX_IMPORT_SESSION_ENV, source);
     }
     cmd.stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())

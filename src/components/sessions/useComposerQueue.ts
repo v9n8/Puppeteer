@@ -8,7 +8,7 @@ import type { DraftQuote } from '@/lib/quote'
 import { composerWindowLabel } from '@/lib/quoteAppend'
 import { useQueueSender } from './useQueueSender'
 import {
-  emptyQueue, hasLiveWatch, headPicksCheck, isDueToSend, liveWatchAt, queuedOutgoing, queuedPreview, saveQueuedImages,
+  emptyQueue, hasLiveWatch, isDueToSend, liveWatchAt, queuedOutgoing, queuedPreview, saveQueuedImages,
   withSteerId, type QueuedDraft, type QueuedImage, type QueuedMessage,
 } from '@/lib/messageQueue'
 import type { QueuedPicks } from '@/lib/queuedPicks'
@@ -57,7 +57,7 @@ export interface ComposerQueueDeps {
 
 export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) {
   const {
-    t, toast, live, features, currentRunId, currentRun, loadedRunEngine, effectiveEngine, session, runLabel, runsStore, projectId,
+    t, toast, live, features, currentRunId, currentRun, loadedRunEngine, effectiveEngine, session, runsStore, projectId,
   } = core
   const {
     turnBusy, sendingFollowUp, editingMessage, mentionOpen, slashOpen, followUpInput, pendingImages, pendingFiles,
@@ -307,9 +307,7 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     await parking // a message queued just before the turn ended may still be saving its images
     if (!queueStore.get(runId).items.length || !(await ownsQueue(runId))) return
     const engine = loadedRunEngine.value || currentRun.value?.engine || effectiveEngine.value
-    // A head queued for another engine is held for that, not the budget: same order as the background send.
-    const engineChanged = headPicksCheck(queueStore.get(runId), engine) === 'engine'
-    const overBudget = status === 'done' && !engineChanged && (await budgetIsOver(engine))
+    const overBudget = status === 'done' && (await budgetIsOver(engine))
     if (currentRunId.value !== runId) return // switched away meanwhile: the chips wait
     // An open edit the composer would refuse waits for the user to close it:
     // no menu or toast from a turn end, and not the old text the user deleted.
@@ -326,12 +324,6 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     if (edit !== null) saveQueuedEdit() // send what the chip shows, not the old text
     const item = due ? queueStore.takeDue(runId, overBudget) : queueStore.turnEnded(runId, { status, overBudget })
     if (!item) return
-    // Queued for another engine (a handoff since): never sent by itself.
-    if (item.picks && item.picks.engine !== engine) {
-      queueStore.requeue(runId, item, 'failed')
-      toast.error(t('run.queueEngineChanged', { session: currentRun.value ? runLabel(currentRun.value) : '' }))
-      return
-    }
     // Another send (typed, remote, a conductor wake) already started the next
     // turn: this one waits for that turn to end.
     if (sendingFollowUp.value || turnBusy.value) {
@@ -422,9 +414,7 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     }
     if (!message) return tellMissing(missing, true)
     const steer = turnBusy.value && features.isOn('sessions.steer')
-    // By hand: queued for another engine (a handoff since), it goes with this composer's picks.
-    const engine = loadedRunEngine.value || currentRun.value?.engine || effectiveEngine.value
-    const result = await sendMessage(runId, () => message, steer, item.picks?.engine === engine ? item.picks : undefined)
+    const result = await sendMessage(runId, () => message, steer, item.picks)
     if (result === 'sent') tellMissing(missing, false)
     else if (result === 'declined') queueStore.requeue(runId, item, 'budget')
     else if (result === 'failed') queueStore.requeue(runId, item, 'failed')

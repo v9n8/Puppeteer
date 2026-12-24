@@ -223,35 +223,18 @@ export function sendDue(q: MessageQueue, overBudget: boolean): { queue: MessageQ
 }
 
 /**
- * Whether the head can go out on `runEngine`: `legacy`, it has no stored picks
- * (only the composer sends it, with its own); `engine`, it was queued for
- * another engine (a handoff since), so it must not go out by itself.
- */
-export function headPicksCheck(q: MessageQueue, runEngine: string): 'legacy' | 'engine' | 'ok' {
-  const picks = q.items[0]?.picks
-  if (!picks) return 'legacy'
-  return picks.engine === runEngine ? 'ok' : 'engine'
-}
-
-/** Hold every message for `hold`; a due mark goes with it. */
-export function holdQueue(q: MessageQueue, hold: QueueHold): MessageQueue {
-  return { items: q.items, hold }
-}
-
-/**
  * The main window sends a due queue whose run no composer shows (UX-172). A
- * legacy head waits for the composer, its mark kept; another engine holds the
- * queue `failed`; a blocked budget holds it `budget`. Else the head is taken,
- * once: the mark is spent, so the composer's `sendDue` gets nothing after it.
+ * legacy head (no stored picks: only the composer sends it, with its own) waits
+ * for the composer, its mark kept; a blocked budget holds it `budget`. Else the
+ * head is taken, once: the mark is spent, so the composer's `sendDue` gets
+ * nothing after it.
  */
 export function takeBackgroundDue(
   q: MessageQueue,
-  end: { runEngine: string; overBudget: boolean },
-): { queue: MessageQueue; send: QueuedMessage | null; outcome: 'none' | 'legacy' | 'engine' | 'budget' | 'send' } {
+  end: { overBudget: boolean },
+): { queue: MessageQueue; send: QueuedMessage | null; outcome: 'none' | 'legacy' | 'budget' | 'send' } {
   if (!isDueToSend(q, false)) return { queue: q, send: null, outcome: 'none' }
-  const check = headPicksCheck(q, end.runEngine)
-  if (check === 'legacy') return { queue: q, send: null, outcome: 'legacy' }
-  if (check === 'engine') return { queue: holdQueue(q, 'failed'), send: null, outcome: 'engine' }
+  if (!q.items[0]?.picks) return { queue: q, send: null, outcome: 'legacy' }
   const { queue, send } = sendDue(q, end.overBudget)
   return { queue, send, outcome: send ? 'send' : 'budget' }
 }

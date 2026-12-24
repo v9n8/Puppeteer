@@ -21,7 +21,7 @@ import { openSessionWindow } from '@/lib/sessionWindow'
 import { showsLiveSession } from '@/lib/liveLogStale'
 import { useMarkdown } from '@/lib/markdown'
 import {
-  entriesToPlainText, parseStreamLogWindow, modelFromPreamble,
+  parseStreamLogWindow, modelFromPreamble,
   type StreamEntry,
 } from '@/lib/streamEvents'
 import { scanSessionTurns, type SessionTurn } from '@/lib/sessionTurnScan'
@@ -333,15 +333,6 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
     window.removeEventListener('mousemove', onResize)
     window.removeEventListener('mouseup', stopResize)
   }
-
-  const sourceText = computed(() => {
-    if (isViewingHistory.value) {
-      if (historyHasStream.value) return entriesToPlainText(historyEntries.value)
-      return viewingLog.value
-    }
-    if (liveHasStream.value) return entriesToPlainText(liveEntries.value)
-    return liveOutputLines.value.map(l => l.text).join('\n')
-  })
 
   // Legacy (non-stream) markdown for each view column.
   const liveLegacyHtml = computed(() => liveHasStream.value ? '' : renderText(
@@ -1366,7 +1357,7 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
     showLaterHistory, inputContent, inputContentRunId, inputContentError, inputContentLoading,
     renderText, loadMarkdown, isViewingHistory, mentionedFileEntries, hasLiveOutput,
     splitContainerEl, isResizing, resultSplitEl, showContent, canToggleContent, contentVisible,
-    showResizeHandle, noSession, contentWidth, resultWidth, startResize, sourceText, liveLegacyHtml,
+    showResizeHandle, noSession, contentWidth, resultWidth, startResize, liveLegacyHtml,
     historyLegacyHtml, stickToBottom, scrollOutputToBottom, onOutputScroll, navTurns, scrollMemory,
     showTurnNav, activeTurnSeq, onTurnMenuToggle, turnPositionTracked, currentTurnSeq,
     turnAwayFromTop, scrollToFirstTurn, jumpToSessionTurn, prevTurn, nextTurn, onTurnNavKey,

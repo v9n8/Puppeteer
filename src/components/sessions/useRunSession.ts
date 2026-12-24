@@ -86,8 +86,6 @@ export function createRunSession(): RunSession {
   const session: RunSession = {
     ...core, ...conductor, ...guardedLog, ...liveFind, ...header, ...historyList, ...composer, ...subagents, ...viewedRefresh,
     handleNewSession: leave.guard(composer.handleNewSession, () => null),
-    startNewEngineSession: leave.guard(composer.startNewEngineSession, () => (composer.engineSwitchBusy.value ? onScreen() : null)),
-    doHandoff: leave.guard(composer.doHandoff, () => (composer.engineSwitchBusy.value ? onScreen() : null)),
     handleFetch: (override?: number) => {
       fetchAnswered.clear()
       return guardedFetch(override)

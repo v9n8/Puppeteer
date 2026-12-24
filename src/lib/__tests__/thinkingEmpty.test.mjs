@@ -1,13 +1,12 @@
 // Unit tests for thinking blocks that carry no text (only a signature): they
 // are neither a step of the turn nor a line on screen, while a block with text,
-// or one still streaming, stays both. Covers lib/turnModel `hasThinkingText`,
-// the fold in lib/turnActivity and the plain text in lib/entriesPlainText.
+// or one still streaming, stays both. Covers lib/turnModel `hasThinkingText`
+// and the fold in lib/turnActivity.
 // Run: node --test src/lib/__tests__/thinkingEmpty.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { hasThinkingText, isMainStep } from '../turnModel.ts'
 import { turnActivity } from '../turnActivity.ts'
-import { entriesToPlainText } from '../entriesPlainText.ts'
 
 const user = (text) => ({ kind: 'user', text })
 const text = (t) => ({ kind: 'text', text: t })
@@ -56,11 +55,6 @@ test('once settled still empty, the block disappears: no fold block for it, the 
 test('other kinds have no thinking text', () => {
   assert.equal(hasThinkingText(text('A')), false)
   assert.equal(hasThinkingText(tool('Bash')), false)
-})
-
-test('plain text leaves out empty thinking blocks and keeps the ones with text', () => {
-  const out = entriesToPlainText([user('q'), thinking(''), thinking('hm'), text('A')])
-  assert.equal(out, '> q\n\n(thinking) hm\n\nA')
 })
 
 test('a block ending on an empty subagent thinking ends on its last shown entry', () => {

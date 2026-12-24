@@ -1,7 +1,7 @@
 // The composer and everything that sends from it: run settings (model, Claude
 // account, permission), the per-session draft with attachments, quotes, slash
 // commands, @-mentions, and start / follow-up / steer / queue /
-// cancel / engine handoff. Part of the RunView split (see useRunSession.ts).
+// cancel. Part of the RunView split (see useRunSession.ts).
 import { ref, computed, onBeforeUnmount, onUnmounted, watch, nextTick } from 'vue'
 import type { RunRecord } from '@/stores/runs'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
@@ -57,7 +57,7 @@ import { useRunSettingsSlash } from './useRunSettingsSlash'
 export function useRunComposer(core: RunSessionCore, conductor: RunConductor, log: RunLog, header: RunHeaderInfo) {
   const {
     t, runsStore, live, conductorStore, draftsStore, claudeStore, codexStore, modelCatalog,
-    toast, projectId, project, accountDefaults, selection, loadedRunEngine, selectModel,
+    toast, projectId, project, accountDefaults, selection,
     effectiveEngine, permissionMode, currentRunId, currentRun, currentIsSession, session,
     liveEntries, liveOutputLines, liveHasStream, currentStatus, currentSessionId, runLabel, uiLayout,
   } = core
@@ -67,7 +67,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   } = conductor
   const {
     outputEl, historyEl, viewingLog, historyEntries, historyHasStream,
-    isViewingHistory, sourceText, stickToBottom,
+    isViewingHistory, stickToBottom,
     scrollOutputToBottom, scrollMemory, bookmarkState, toggleBookmark, rewindTarget,
     clearHistoryView, loadRunLog, loadQuotes, noteSentQuotes, forkRun, onRewound, promptNumber,
     seedLiveFromHistory, selectionQuote,
@@ -144,14 +144,13 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   // Create a standalone work session (not tied to a GitHub issue/PR) and focus
   // the composer so the user can type the first instruction right away.
   const creatingSession = ref(false)
-  async function createSessionWithEngine(engine?: string) {
+  async function createSession() {
     if (creatingSession.value) return
     creatingSession.value = true
     try {
       const project = projectId.value
       const source = currentRunId.value
-      const run = await runsStore.createSessionRun(project, engine)
-      if (engine) selectModel(run.id, engine, '')
+      const run = await runsStore.createSessionRun(project)
       if (project !== projectId.value || source !== currentRunId.value) return
       await runsStore.fetchRuns(project)
       if (project !== projectId.value || source !== currentRunId.value) return
@@ -168,10 +167,10 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   // worker sidebar opens so the cap can be set); its first message becomes the
   // goal and launches it via conductorStore.start (see launchConductor).
   async function handleNewSession() {
-    await createSessionWithEngine()
+    await createSession()
   }
 
-  // Launch a fetched run (fresh session, issue/PR or engine handoff) as a
+  // Launch a fetched run (fresh session or issue/PR) as a
   // conductor with `goal` as its first message — the only first-run path, since
   // every session is a conductor. It then streams here like any session; the
   // worker sidebar follows once its tree is selected. Callers MUST preflight the
@@ -181,14 +180,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     goal: string,
     images: ImageAttachment[] = [],
     overrideBudget = false,
-    engineChoice?: string,
   ) {
-    if (engineChoice) {
-      selectModel(runId, engineChoice, '')
-      if (currentRunId.value) chips.carryPicks(currentRunId.value, runId)
-      scrollMemory.flush()
-      currentRunId.value = runId
-    }
     const choice = selection.value
     if (!choice?.ready || choice.runId !== runId) throw new Error(t('errors.selectionChanged'))
     const { engine, projectId: project } = choice
@@ -225,57 +217,6 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     }
     await runsStore.refreshMeta(project)
     if (currentRunId.value === runId) void conductorStore.select(runId)
-  }
-
-  // ── Cross-engine handoff (Claude ↔ Codex) ────────────────────────────────
-  const handoffTarget = ref<string | null>(null)
-  const handingOff = ref(false)
-  const startingEngineSession = ref(false)
-  const engineSwitchBusy = computed(() => handingOff.value || startingEngineSession.value)
-
-  function closeHandoffDialog() {
-    handoffTarget.value = null
-  }
-
-  async function doHandoff(targetEngine: string) {
-    if (!currentRunId.value || engineSwitchBusy.value) return
-    handingOff.value = true
-    const sourceId = currentRunId.value
-    const sourceEngine = loadedRunEngine.value || currentRun.value?.engine || 'claude'
-    try {
-      const override = await preflightBudget(targetEngine)
-      if (override === null) return // over budget on the target engine — abort handoff start
-      // Snapshot the transcript before any state reset wipes streamEntries.
-      const transcript = sourceText.value
-      // A live session can't be forked — stop it first, then continue on the new engine.
-      if (currentStatus.value === 'running') {
-        try { await runsStore.cancelRun(sourceId) } catch { /* best effort */ }
-      }
-      // Rust summarizes the transcript first (up to 90 s), hence "Summarizing context…".
-      const { run, context_path, summary_lines } = await runsStore.createHandoffRun(sourceId, targetEngine, transcript)
-      await runsStore.fetchRuns(projectId.value) // surface the new run in the sidebar
-      if (sourceId !== currentRunId.value || run.project_id !== projectId.value) return
-      const seed = summary_lines
-        ? t('run.handoffSeedSummary', { engine: sourceEngine, path: context_path, lines: summary_lines })
-        : t('run.handoffSeed', { engine: sourceEngine, path: context_path })
-      await launchConductor(run.id, seed, [], override, targetEngine)
-    } catch (e) {
-      toastError(e, { fallback: t('run.handoffFailed', { error: String(e) }) })
-    } finally {
-      handingOff.value = false
-      handoffTarget.value = null
-    }
-  }
-
-  async function startNewEngineSession(targetEngine: string) {
-    if (engineSwitchBusy.value) return
-    startingEngineSession.value = true
-    try {
-      handoffTarget.value = null
-      await createSessionWithEngine(targetEngine)
-    } finally {
-      startingEngineSession.value = false
-    }
   }
 
   const followUpInput = ref('')
@@ -1034,8 +975,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   return {
     runSettingsSlash, effectiveEngine, ...picker,
     ...context,
-    creatingSession, handleNewSession, handoffTarget, handingOff, startingEngineSession,
-    engineSwitchBusy, closeHandoffDialog, doHandoff, startNewEngineSession, followUpInput,
+    creatingSession, handleNewSession, followUpInput,
     sendingFollowUp, draftQuotes, removeDraftQuote, setDraftQuoteNote, selectedAccountId,
     accountChoices, accountSelectDisabled, effectiveProjectClaudeAccountId,
     effectiveProjectCodexAccountId,

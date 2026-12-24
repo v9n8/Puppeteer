@@ -1,15 +1,14 @@
-//! The `INSERT INTO runs` of `rerun_run`, `create_handoff_run` and `fetch_pr` stay in
+//! The `INSERT INTO runs` of `rerun_run` and `fetch_pr` stay in
 //! step with their `.bind` calls. sqlx binds a missing value as NULL and drops an extra
 //! one, so a column added or removed without its bind fails nowhere and only stores the
-//! wrong data. The three are Tauri commands (no test harness for their `State`), so
+//! wrong data. The two are Tauri commands (no test harness for their `State`), so
 //! their source is read here.
 
 use sqlx::{Either, Executor, Statement};
 
 /// (source, command, columns, binds): `fetch_pr` writes two columns as literals.
-const INSERTS: [(&str, &str, usize, usize); 3] = [
+const INSERTS: [(&str, &str, usize, usize); 2] = [
     (include_str!("runs.rs"), "rerun_run", 12, 11),
-    (include_str!("runs.rs"), "create_handoff_run", 11, 10),
     (include_str!("github.rs"), "fetch_pr", 12, 10),
 ];
 

@@ -1,9 +1,8 @@
 //! Run data (logs, run folders) and what a run's processes need to reach it.
 //!
 //! - **Legacy**: each project keeps its runs in `<project>/.puppeteer/runs/`: `<id>.log`, the
-//!   run folder `<id>/` (`images/`, `mcp-results/`) and a handoff's `<new id>.context.md`.
-//! - **Home**: every run is in `<root>/runs/`: `<id>.log` and `<id>/`, with a handoff's file
-//!   inside the new run's folder (`<id>/context.md`), so that folder is all its agent needs.
+//!   run folder `<id>/` (`images/`, `mcp-results/`).
+//! - **Home**: every run is in `<root>/runs/`: `<id>.log` and `<id>/`.
 //!
 //! Callers always pass the project (or the run's cwd); Home ignores it. Neither layout looks in
 //! the other's place.
@@ -35,7 +34,7 @@ impl DataRoot {
         self.runs_dir(project).join(format!("{run_id}.log"))
     }
 
-    /// A run's own folder (`images/`, `mcp-results/`, Home's handoff file).
+    /// A run's own folder (`images/`, `mcp-results/`).
     pub fn run_dir(&self, project: impl AsRef<Path>, run_id: &str) -> PathBuf {
         self.runs_dir(project).join(run_id)
     }
@@ -53,14 +52,6 @@ impl DataRoot {
     /// worker's worktree), where the hook put them on its own before.
     pub fn run_mcp_results_dir(&self, cwd: impl AsRef<Path>, run_id: &str) -> PathBuf {
         self.run_dir(cwd, run_id).join("mcp-results")
-    }
-
-    /// The transcript a handoff writes for its new run `new_run_id`.
-    pub fn handoff_context_file(&self, project: impl AsRef<Path>, new_run_id: &str) -> PathBuf {
-        match self.layout() {
-            Layout::Legacy => self.runs_dir(project).join(format!("{new_run_id}.context.md")),
-            Layout::Home => self.run_dir(project, new_run_id).join("context.md"),
-        }
     }
 
     /// The runs folders storage stats and cleanup look in: each project's (Legacy), or the
@@ -96,7 +87,7 @@ impl DataRoot {
     }
 
     /// Run-data folders the SDK may read outside the cwd: in Home this run's own folder (its
-    /// `mcp-results`, its handoff file), never the runs folder or the root.
+    /// `mcp-results`), never the runs folder or the root.
     pub(crate) fn runs_sdk_dirs(&self, ctx: &RunCtx) -> Vec<PathBuf> {
         match self.layout() {
             Layout::Legacy => Vec::new(),

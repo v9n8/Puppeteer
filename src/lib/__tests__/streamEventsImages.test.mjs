@@ -17,7 +17,6 @@ register(
       }`),
 )
 const { parseStreamLogWindow } = await import('../streamEvents.ts')
-const { entriesToPlainText } = await import('../entriesPlainText.ts')
 
 const PATH = 'images/0123456789abcdef.png'
 const fileImage = { type: 'image', source: { type: '_puppeteer_file', path: PATH, media_type: 'image/png' } }
@@ -85,17 +84,4 @@ test('a subagent tool result keeps its images', () => {
     toolResult([fileImage], 't9', { parent_tool_use_id: 'agent1' }),
   ]).find((x) => x.kind === 'tool' && x.id === 't9')
   assert.deepEqual(e.result.images, [{ media_type: 'image/png', path: PATH }])
-})
-
-test('Copy all writes one [image] line per image, never base64', () => {
-  const entries = parse([toolUse(), toolResult([{ type: 'text', text: 'two shots' }, b64Image, fileImage])])
-  const text = entriesToPlainText(entries)
-  assert.equal(text.includes('iVBORw0KGgo='), false)
-  assert.equal(text.match(/\[image\]/g)?.length, 2)
-  assert.match(text, / {2}→ two shots\n {2}\[image\]\n {2}\[image\]/)
-})
-
-test('Copy all of an image-only result starts the line with [image]', () => {
-  const text = entriesToPlainText(parse([toolUse(), toolResult([fileImage])]))
-  assert.match(text, / {2}→ \[image\]$/)
 })

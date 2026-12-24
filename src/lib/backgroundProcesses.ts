@@ -9,7 +9,6 @@ export type ProcKind =
   | 'dev_server'
   | 'translate'
   | 'slack_translate'
-  | 'handoff_summary'
   | 'mcp_setup'
   | 'session_title'
   | 'probe'

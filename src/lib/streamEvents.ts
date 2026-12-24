@@ -24,7 +24,6 @@ export type { IdeContextItem, ImageAttachment } from './streamUserMessage'
 export { settlePartials } from './streamPartials'
 export { applyContextUsage, extractContextTokens, extractTurnTotalTokens, isCompactBoundary } from './contextMeter'
 export type { ContextMeter } from './contextMeter'
-export { entriesToPlainText } from './entriesPlainText'
 
 /**
  * Every entry may end an answer: `turnEndAt` (epoch ms) is when it finished and

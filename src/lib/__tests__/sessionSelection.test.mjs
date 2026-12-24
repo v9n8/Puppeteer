@@ -34,7 +34,7 @@ for (const [engine, model] of [['codex', sol], ['claude', small]]) {
 
 test('ordinary creation does not pass the open draft choice to the store', () => {
   const read = name => readFileSync(new URL(name, import.meta.url), 'utf8')
-  assert.match(read('../../components/sessions/useRunComposer.ts'), /async function handleNewSession\(\) \{\s*await createSessionWithEngine\(\)/)
+  assert.match(read('../../components/sessions/useRunComposer.ts'), /async function handleNewSession\(\) \{\s*await createSession\(\)/)
   for (const path of ['useProjectSwitcher', 'useMainWindowEvents']) {
     assert.match(read(`../../composables/${path}.ts`), /createSessionRun\(projectId\)/)
   }

@@ -206,13 +206,6 @@ export interface DirEntry {
   ignored: boolean
 }
 
-export interface HandoffResult {
-  run: RunRecord
-  context_path: string
-  /** First lines of the context file that hold the handoff summary; null without one (AC-19). */
-  summary_lines: number | null
-}
-
 /** `fork_run`: the new session, and whether the engine conversation goes with it. */
 export interface ForkOutcome {
   run: RunRecord
@@ -724,11 +717,8 @@ export const useRunsStore = defineStore('runs', () => {
     return invoke<string[]>('import_external_entries', { projectPath: project_path, srcPaths: src_paths, destDir: dest_dir })
   }
 
-  async function createSessionRun(project_id: string, engine_override?: string): Promise<RunRecord> {
-    return invoke<RunRecord>('create_session_run', {
-      projectId: project_id,
-      engineOverride: engine_override ?? null,
-    })
+  async function createSessionRun(project_id: string): Promise<RunRecord> {
+    return invoke<RunRecord>('create_session_run', { projectId: project_id })
   }
 
   // Mirror every Claude session for the project's working dir into runs
@@ -741,18 +731,6 @@ export const useRunsStore = defineStore('runs', () => {
   // Same, for Codex rollout sessions (matched to the project by cwd).
   async function reconcileCodexSessions(project_id: string): Promise<number> {
     return invoke<number>('reconcile_codex_sessions', { projectId: project_id })
-  }
-
-  async function createHandoffRun(
-    run_id: string,
-    target_engine: string,
-    transcript: string,
-  ): Promise<HandoffResult> {
-    return invoke<HandoffResult>('create_handoff_run', {
-      runId: run_id,
-      targetEngine: target_engine,
-      transcript,
-    })
   }
 
   /**
@@ -883,7 +861,7 @@ export const useRunsStore = defineStore('runs', () => {
     previewRewind, rewindRun, listBookmarks, addBookmark, deleteBookmark, listRunQuotes, exportTranscript,
     listProjectFiles, readProjectFile, statPaths, writeProjectFile, listDir,
     createDir, createFile, renameEntry, deleteEntry, copyEntry, moveEntry, importExternalEntries,
-    createHandoffRun, createSessionRun, forkRun, refreshUntilSettled,
+    createSessionRun, forkRun, refreshUntilSettled,
     reconcileClaudeSessions, reconcileCodexSessions,
     deleteRun, renameRun, setRunTitle, setRunClaudeAccount, setRunCodexAccount, setRunPinned, setRunFlag, noteRunFlag, setRunProtected, setRunArchived, markArchived, touchRun,
   }

@@ -69,7 +69,7 @@ test('a refresh slots a new row at its sorted place and drops a deleted one', ()
 
 const src = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
-test('starting a conductor (first send, handoff) moves its row to the top', () => {
+test('starting a conductor (first send) moves its row to the top', () => {
   const body = src('../../stores/conductor.ts').match(/async function start\([\s\S]*?\n {2}\}\n/)
   assert.ok(body, 'conductor start() not found')
   const call = body[0].indexOf("invoke<ConductorStarted>('start_conductor'")

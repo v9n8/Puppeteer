@@ -66,6 +66,22 @@ async fn a_started_session_keeps_its_engine_in_both_directions() {
 }
 
 #[tokio::test]
+async fn a_side_chat_keeps_its_main_sessions_engine_before_its_first_turn() {
+    let db = fixture().await;
+    run(&db, "main", "claude", Some(LARGE), true).await;
+    run(&db, "side", "claude", None, false).await;
+    sqlx::query("UPDATE runs SET side_of_run_id = 'main' WHERE id = 'side'").execute(&db).await.unwrap();
+    // Not started yet: only being a side chat locks it.
+    let side = load(&db, "side").await.unwrap();
+    let refused = check_engine(&side, Some("codex")).unwrap_err();
+    assert!(refused.starts_with("session_engine_locked: This session runs on 'claude'"), "{refused}");
+    assert!(check_engine(&side, Some("claude")).is_ok());
+    assert!(check_engine(&side, None).is_ok());
+    let refused = check_patch(&db, "side", Some("codex"), None).await.unwrap_err();
+    assert!(refused.starts_with("session_engine_locked"), "{refused}");
+}
+
+#[tokio::test]
 async fn the_model_is_the_pick_else_the_run_s_own_else_the_default_order() {
     let db = fixture().await;
     let pick = |account: &'static str, picked: Option<&'static str>, previous: Option<&'static str>| {

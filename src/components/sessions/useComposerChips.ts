@@ -55,8 +55,7 @@ export function useComposerChips(core: RunSessionCore) {
   const effortPick = currentPick(effortPicks)
   const stylePick = currentPick(stylePicks)
 
-  // What a launch on `engine` sends. Read before a launch switches the session
-  // on screen (an engine handoff), so the picks follow it.
+  // What a launch on `engine` sends.
   function chipOverrides(engine: string): { effort?: string; style?: string } {
     return { effort: effortForLaunch(effortPick.value, effortLevels(engine)), style: stylePick.value || undefined }
   }

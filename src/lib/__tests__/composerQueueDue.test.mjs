@@ -107,7 +107,7 @@ async function setup({ shown = 'run-1', queued = ['first', 'second'], owner = 'm
     toast: { error: (text) => { errors.push(text) }, info: (text) => { toasts.push(text) } },
     live: { onAnyDone: (cb) => { done = cb; return () => {} } },
     currentRunId, currentRun: ref({ engine, mirrored }), loadedRunEngine: ref(''),
-    effectiveEngine: ref(engine), session: ref(null), runLabel: () => 'Session one',
+    effectiveEngine: ref(engine), session: ref(null),
     runsStore: { refreshMeta: async () => {} }, projectId: ref('p1'),
   }
   const deps = {
@@ -347,29 +347,6 @@ test('a message queued before picks were stored goes with the composer\'s picks 
   assert.deepEqual(sentPicks, [undefined])
 })
 
-test('a head queued for another engine is not sent: the queue is held failed, with a toast', async () => {
-  const { q, store, sent, turnEnd, errors } = await setup({ picks: { engine: 'codex', permissionMode: 'default' } })
-  await turnEnd()
-  assert.deepEqual(sent, [])
-  assert.equal(store.get('run-1').hold, 'failed')
-  assert.deepEqual(store.get('run-1').items.map((i) => i.draft.text), ['first', 'second'])
-  assert.deepEqual(errors, ['run.queueEngineChanged'])
-  assert.equal(q.queueNotice.value, 'run.queueHeldFailed')
-})
-
-test('over budget and queued for another engine: the engine is told first, as in the background', async () => {
-  for (const shown of ['run-1', 'run-2']) {
-    const { q, store, sent, currentRunId, turnEnd, errors } = await setup({ shown, budgetOver: true, picks: { engine: 'codex', permissionMode: 'default' } })
-    await turnEnd()
-    currentRunId.value = 'run-1'
-    await settle()
-    assert.deepEqual(sent, [], shown)
-    assert.equal(store.get('run-1').hold, 'failed', shown)
-    assert.deepEqual(errors, ['run.queueEngineChanged'], shown)
-    assert.equal(q.queueNotice.value, 'run.queueHeldFailed', shown)
-  }
-})
-
 // A refused save of the chip edit that held the turn end spends it in storage:
 // a reload, a pop-out taking the queue (a new store and composer over the same
 // localStorage) and the main window's background send all find nothing due.
@@ -384,7 +361,7 @@ test('a turn end spent by a refused chip save is not sent by a reload or the bac
   assert.deepEqual(sent, [], 'the open edit holds the turn end')
   q.saveQueuedEdit()
   assert.equal(!!store.get('run-1').due, false)
-  const background = store.takeBackgroundDue('run-1', { runEngine: 'claude', overBudget: false })
+  const background = store.takeBackgroundDue('run-1', { overBudget: false })
   assert.equal(background.outcome, 'none')
   assert.deepEqual(store.get('run-1').items.map((i) => i.draft.text), ['first', 'second'])
   const reloaded = await setup({ queued: [], keepStorage: true })

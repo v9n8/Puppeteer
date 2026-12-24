@@ -49,8 +49,6 @@ pub enum ProcKind {
     Run,
     Translate,
     SlackTranslate,
-    /// One-shot handoff summary engine (`runs::handoff`).
-    HandoffSummary,
     /// One-shot "Add with AI" engine of the MCP screen (`commands::mcp_setup`).
     McpSetup,
     /// One-shot naming engine of slash-command sessions (`runs::slash_title`).
@@ -215,9 +213,21 @@ impl ProcTracker {
         let entries = path
             .as_ref()
             .and_then(|p| std::fs::read(p).ok())
-            .and_then(|b| serde_json::from_slice::<Vec<Entry>>(&b).ok())
+            // Entry by entry: one written by another build (a kind this one does
+            // not know) is skipped, not the whole file.
+            .and_then(|b| serde_json::from_slice::<Vec<serde_json::Value>>(&b).ok())
             .unwrap_or_default()
             .into_iter()
+            .filter_map(|v| {
+                let kind = v.get("kind").and_then(serde_json::Value::as_str).unwrap_or("?").to_string();
+                match serde_json::from_value::<Entry>(v) {
+                    Ok(e) => Some(e),
+                    Err(e) => {
+                        tracing::warn!(event = "proc_ledger_entry_skipped", kind = %kind, error = %e);
+                        None
+                    }
+                }
+            })
             .map(|e| (e.id.clone(), e))
             .collect();
         Self {
@@ -803,6 +813,33 @@ mod tests {
         let v = t.view();
         assert_eq!(v[0].state, ProcState::Orphan);
         assert_eq!(v[0].run_id.as_deref(), Some("run1"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn an_entry_of_an_unknown_kind_is_skipped_and_the_rest_load() {
+        let dir = std::env::temp_dir().join(format!("puppeteer-procs-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("procs.json");
+        {
+            let t = ProcTracker::new(Some(path.clone()));
+            let g = t.register(ProcSpec::new(ProcKind::Run, "r").run("run1", "p1"), 500);
+            t.apply_sample(&[row(500, 1, 500)]);
+            std::mem::forget(g);
+        }
+        let mut saved: Vec<serde_json::Value> = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(saved.len(), 1);
+        let mut other = saved[0].clone();
+        other["id"] = "other".into();
+        other["kind"] = "no_such_kind".into();
+        saved.push(other);
+        std::fs::write(&path, serde_json::to_vec(&saved).unwrap()).unwrap();
+
+        let t = ProcTracker::new(Some(path));
+        let inner = t.lock();
+        assert_eq!(inner.entries.len(), 1);
+        assert!(inner.entries.values().all(|e| e.kind == ProcKind::Run && e.run_id.as_deref() == Some("run1")));
+        drop(inner);
         let _ = std::fs::remove_dir_all(dir);
     }
 

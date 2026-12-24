@@ -19,7 +19,6 @@ const { parseStreamLogWindow } = await import('../streamEvents.ts')
 const { shownSuggestion } = await import('../promptSuggestion.ts')
 const { turnActivity } = await import('../turnActivity.ts')
 const { turnFooters } = await import('../turnActions.ts')
-const { entriesToPlainText } = await import('../entriesPlainText.ts')
 
 const parse = (events) => parseStreamLogWindow(events.map((e) => (typeof e === 'string' ? e : JSON.stringify(e)))).entries
 const prompt = (text) => ({ type: 'user', message: { role: 'user', content: text } })
@@ -68,10 +67,9 @@ test('no chip under a failed or cut turn, nor while a turn the engine woke up ru
   assert.equal(shownSuggestion(parse([...turn, suggestion('Next?'), answer('A task finished.', 'm3')])), null)
 })
 
-test('turn stats, footers and plain text read the same with a suggestion', () => {
+test('turn stats and footers read the same with a suggestion', () => {
   const without = parse(turn)
   const entries = parse([...turn, suggestion('And one between 20 and 30?')])
   assert.deepEqual(turnActivity(entries, false), turnActivity(without, false))
   assert.deepEqual([...turnFooters(entries, false)], [...turnFooters(without, false)])
-  assert.equal(entriesToPlainText(entries), entriesToPlainText(without))
 })

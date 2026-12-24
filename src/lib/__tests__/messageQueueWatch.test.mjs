@@ -35,7 +35,7 @@ test('Send at queues the whole message last, held for the budget, with its time'
 test('Send at behind a head the user unscheduled: the head takes the time, so the new one can go', () => {
   const q = scheduleQueued(held(['a'], { at: null, off: 'user' }), 'b', draft('x'), picks, AT)
   assert.deepEqual(q.items[0].watch, { at: AT })
-  const sent = takeBackgroundDue(fireWatch(q, 'a'), { runEngine: 'claude', overBudget: false })
+  const sent = takeBackgroundDue(fireWatch(q, 'a'), { overBudget: false })
   assert.equal(sent.send.id, 'a')
   assert.deepEqual(sent.queue.items.map((i) => i.id), ['b'])
   assert.equal(sent.queue.hold, null)
@@ -119,7 +119,7 @@ test('a fire marks the queue due once; a second fire changes nothing', () => {
 
 test('still over at the fire: held again, moved to a later reset once, then told and kept', () => {
   const fired = fireWatch(held(['a'], { at: AT }), 'a')
-  const refused = takeBackgroundDue(fired, { runEngine: 'claude', overBudget: true })
+  const refused = takeBackgroundDue(fired, { overBudget: true })
   assert.equal(refused.outcome, 'budget')
   assert.equal(refused.queue.hold, 'budget')
   assert.equal(pendingWatch(refused.queue), 'refused')
@@ -175,7 +175,7 @@ test('store: schedule, fire once, refused by the budget, then re-watched', async
   assert.deepEqual(store.get('run-1').items.map((i) => [i.id, i.watch]), [[id, { at: AT }]])
   assert.equal(store.fireWatch('run-1', id), true)
   assert.equal(store.fireWatch('run-1', id), false)
-  const taken = store.takeBackgroundDue('run-1', { runEngine: 'claude', overBudget: true })
+  const taken = store.takeBackgroundDue('run-1', { overBudget: true })
   assert.equal(taken.outcome, 'budget')
   assert.equal(store.setHeadWatch('run-1', id, 'refused', LATER), null)
   assert.equal(liveWatchAt(store.get('run-1').items[0]), LATER)

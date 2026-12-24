@@ -96,7 +96,7 @@ pub(crate) async fn mark_framing_seeded(db: &Db, run_id: &str) {
 /// Every top-level run is a conductor: a run that is not a worker (role !=
 /// 'worker' and no `conductor_run_id`) is upgraded in place if it isn't one yet
 /// (legacy plain session, or a run created by a path that doesn't know about
-/// conductors — Remote Control, rerun, handoff). The in-memory session + token
+/// conductors — Remote Control, rerun). The in-memory session + token
 /// is (re)registered when missing, e.g. after a restart for a session whose
 /// row wasn't `running`. Workers get `None` and launch as plain runs.
 ///

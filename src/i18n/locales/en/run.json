@@ -8,9 +8,6 @@
   "prNoLinkedIssue": "PR body doesn't reference an issue (e.g. \"Fixes #123\"). Enter the linked issue number below.",
   "enterValidIssueNumber": "Enter a valid issue number",
   "createSessionFailed": "Could not create session: {error}",
-  "handoffSeed": "Continue the unfinished work from the previous session (engine: {engine}).\n\nThe full prior context/conversation is saved in this file:\n{path}\n\nRead that file first to understand the situation, then continue from exactly where it left off. Do not repeat work that is already done.",
-  "handoffSeedSummary": "Continue the unfinished work from the previous session (engine: {engine}).\n\nThe context is saved in this file:\n{path}\n\nFirst read only lines 1–{lines} of it: a handoff summary (goal, work done, files changed, what is unfinished, next step). Below them is the full prior conversation: read it only when the summary lacks a detail you need, and only the part you need. Then continue from exactly where the work left off. Do not repeat work that is already done.",
-  "handoffFailed": "Could not switch engine: {error}",
   "attachFileLabel": "Attached files:",
   "pasteAsFile": {
     "saved": "Long paste ({count} characters) saved as {name} and attached",
@@ -308,7 +305,6 @@
   "queueImageMissing": "An image of the queued message is no longer available, so the message was sent without it.",
   "queueImageOnlyDropped": "A queued message held only an image that is no longer available, so it was removed from the Queue.",
   "queueAutoSendFailed": "A queued message to “{session}” was not sent: {error}. It waits in the Queue.",
-  "queueEngineChanged": "“{session}” now runs on another engine, so its queued messages were not sent. Send them when you're ready.",
   "draftImagesNotSaved": "The draft's pasted images are too large to keep after a reload. The text is still kept.",
   "quotes": {
     "notePlaceholder": "Add a note on this quote",
@@ -342,11 +338,6 @@
   "rerunWithDefault": "Re-run with the default prompt",
   "removeImage": "Remove image",
   "removeFile": "Remove file",
-  "switchTo": "Switch to",
-  "currentEngine": "the current engine",
-  "handoffIntro": "You have an active work session with",
-  "handoffQuestion": "What would you like to do?",
-  "summarizingContext": "Summarizing context…",
   "relNow": "now",
   "notRunSessionHint": "type your goal in the chat box below to launch the session",
   "statusBar": {
@@ -511,13 +502,6 @@
       "no_log": "This session has no log to fork.",
       "fork_point_unknown": "This turn was not found in the session log. Fork the whole session instead."
     }
-  },
-  "handoff": {
-    "newTitle": "Start a new Session with {engine}",
-    "newBody": "A fresh conversation, without this Session's Context.",
-    "continueTitle": "Continue on {engine} with this Context",
-    "continueBody": "A new {to} Session that starts from this Session's Context. This one stops and stays in History.",
-    "switchButton": "Switch to {engine}…"
   },
   "errors": {
     "modelDisabled": "Model {model} is turned off in Settings › Model. Turn it on or pick another model.",

@@ -75,7 +75,6 @@ pub static MODULES: &[Module] = &[
         locked: true,
         props: &[
             core("core"),
-            on("handoff"),
             on("mirror_claude"),
             on("mirror_codex"),
             on("cross_session_search"),
@@ -782,7 +781,6 @@ mod tests {
     async fn gated_commands_follow_their_prop() {
         use crate::commands::{github, groups, instruction_checks, notes, runs, secret_vault};
         for id in [
-            runs::HANDOFF_FEATURE,
             runs::FIND_IN_PAGE_FEATURE,
             crate::commands::session_search::FEATURE,
             crate::commands::library_items::LibraryKind::Agent.feature(),

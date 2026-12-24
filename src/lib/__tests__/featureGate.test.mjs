@@ -350,7 +350,7 @@ test('featureRows: hidden props get no switch', () => {
 })
 
 test('featureRows: a locked module edits nothing', () => {
-  const locked = [{ module: 'sessions', enabled: true, locked: true, props: [prop('sessions.handoff', true)] }]
+  const locked = [{ module: 'sessions', enabled: true, locked: true, props: [prop('sessions.rewind', true)] }]
   const [sessions] = featureRows(locked)
   assert.equal(sessions.editable, false)
   assert.equal(sessions.props[0].editable, true, 'a prop of a locked module is still a switch')
@@ -394,7 +394,7 @@ test('entryOn: every entry hides once one of its features is off', () => {
       assert.equal(entryOn(treeWith(all.filter((x) => x !== id)), entry), false, `${entry} without ${id}`)
     }
   }
-  assert.equal(entryOn([], 'run.handoff'), false, 'nothing loaded: hidden')
+  assert.equal(entryOn([], 'run.linkedNotes'), false, 'nothing loaded: hidden')
 })
 
 test('entryOn: "Make secret" on a note needs the Secret vault', () => {

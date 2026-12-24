@@ -152,7 +152,7 @@ export const useMessageQueueStore = defineStore('messageQueue', () => {
    * end left due, in the same one step as `takeDue`, so only one of them gets
    * it (UX-172). `outcome` says why nothing was taken.
    */
-  function takeBackgroundDue(runId: string, end: { runEngine: string; overBudget: boolean }) {
+  function takeBackgroundDue(runId: string, end: { overBudget: boolean }) {
     const q = fresh(runId)
     const taken = takeBackgroundDueOf(q, end)
     if (taken.queue !== q) write(runId, taken.queue)
