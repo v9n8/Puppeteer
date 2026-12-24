@@ -18,6 +18,7 @@ export const T = { timeout: 120_000 }
 globalThis.ResizeObserver = class { observe() {} disconnect() {} }
 
 // ── Focus model ─────────────────────────────────────────────────────────────
+const isCapture = (opt) => opt === true || !!opt?.capture
 function isConnected(node) {
   for (let n = node; n; n = n.parentNode) if (n === body) return true
   return false
@@ -65,6 +66,8 @@ function addFocus(el) {
     get: () => (el.attrs.tabindex !== undefined ? Number(el.attrs.tabindex) : isNativeTabbable(el) ? 0 : -1),
     configurable: true,
   })
+  // Text selection is not modelled (usePageFind selects the query on open).
+  if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') el.select = () => {}
   Object.defineProperty(el, 'isContentEditable', { get: () => el.attrs.contenteditable === 'true', configurable: true })
   // display:none (v-show) leaves no layout box.
   el.getClientRects = () => (hasAncestor(el, (n) => n.style?.display === 'none') ? [] : [{}])
@@ -76,8 +79,20 @@ function addFocus(el) {
       for (let n = el; n; n = n.parentNode) if (n.attrs?.['data-submenu-panel'] !== undefined) return n
       return null
     }
+    // The ui/Modal panel around a dialog's own content (MessageFullscreen).
+    if (selector === '[role="dialog"]') {
+      for (let n = el; n; n = n.parentNode) if (n.attrs?.role === 'dialog') return n
+      return null
+    }
     return closest(selector)
   }
+  // Element listeners for the capture phase run on the way down (`fire`); the
+  // element tree itself has one phase only.
+  el.captureHandlers = {}
+  const listen = el.addEventListener.bind(el)
+  const unlisten = el.removeEventListener.bind(el)
+  el.addEventListener = (type, fn, opt) => (isCapture(opt) ? (el.captureHandlers[type] ??= new Set()).add(fn) : listen(type, fn))
+  el.removeEventListener = (type, fn, opt) => (isCapture(opt) ? el.captureHandlers[type]?.delete(fn) : unlisten(type, fn))
   el.matches = (selector) => {
     if (selector === ':disabled') return el.disabled
     if (selector === ':disabled, input[type="hidden"]') return el.disabled || (el.tagName === 'INPUT' && el.attrs.type === 'hidden')
@@ -129,7 +144,7 @@ document.removeEventListener = (type, fn, opt) => { docListeners[type]?.delete(f
 // Window listeners by phase: capture ones (ContextMenu, the image viewers) run before the
 // element path, bubbling ones (Modal's Escape and Tab, Drawer's Escape) last.
 const winListeners = { capture: {}, bubble: {} }
-const phaseOf = (opt) => (opt === true || opt?.capture ? 'capture' : 'bubble')
+const phaseOf = (opt) => (isCapture(opt) ? 'capture' : 'bubble')
 const addWinListener = window.addEventListener
 const removeWinListener = window.removeEventListener
 window.addEventListener = (type, fn, opt) => { (winListeners[phaseOf(opt)][type] ??= new Set()).add(fn); addWinListener(type, fn, opt) }
@@ -174,8 +189,10 @@ export const label = (n) =>
 export const byAttr = (name, value) => findAll(body, (n) => n.attrs?.[name] === value)[0] ?? null
 
 /**
- * Dispatches an event at `target`: window capture listeners first, then up from
- * `target` to document, then window bubble listeners; a stopped event goes no further.
+ * Dispatches an event at `target`: window capture listeners first, then the elements'
+ * capture listeners down to `target` (added with `addEventListener(…, true)`; template
+ * `.capture` handlers stay in the bubbling pass), then up from `target` to document,
+ * then window bubble listeners; a stopped event goes no further.
  * With `checkpoint`, microtasks (Vue's render) run between the listeners of two
  * elements, as they do for a real user click or key in a browser; without it
  * everything runs in one go, as for a scripted `.click()`. Returns the event.
@@ -195,6 +212,13 @@ export async function fire(target, type, init = {}, { checkpoint = false } = {})
   runHost(window, winListeners.capture)
   const path = []
   for (let n = target; n; n = n.parentNode) path.push(n)
+  for (const node of [...path].reverse()) {
+    if (event.stopped) break
+    const fns = [...(node.captureHandlers?.[type] ?? [])]
+    if (!fns.length) continue
+    event.currentTarget = node
+    for (const fn of fns) fn(event)
+  }
   for (const node of path) {
     if (event.stopped) break
     const fns = [...(node.handlers?.[type] ?? [])]

@@ -4,6 +4,7 @@
   "previousMatch": "Kết quả trước",
   "nextMatch": "Kết quả tiếp theo",
   "close": "Đóng tìm kiếm",
+  "open": "Tìm ({mod}F)",
   "searchingSession": "Đang tìm trong cả Session…",
   "noSessionMatches": "Không có kết quả trong cả Session",
   "sessionHitTurn": "Lượt {n}",

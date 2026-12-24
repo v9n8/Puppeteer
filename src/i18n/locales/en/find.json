@@ -4,6 +4,7 @@
   "previousMatch": "Previous match",
   "nextMatch": "Next match",
   "close": "Close search",
+  "open": "Find ({mod}F)",
   "searchingSession": "Searching the whole session…",
   "noSessionMatches": "No match in the whole session",
   "sessionHitTurn": "Turn {n}",

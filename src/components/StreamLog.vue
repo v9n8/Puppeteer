@@ -18,7 +18,6 @@ import IdeContextChip from './IdeContextChip.vue'
 import SentQuoteCard from './SentQuoteCard.vue'
 import DiffView from './DiffView.vue'
 import MsgActions, { type MsgActionsState } from './sessions/MsgActions.vue'
-import MessageFullscreen from './sessions/MessageFullscreen.vue'
 import TurnActivityHeader from './sessions/TurnActivityHeader.vue'
 import SubagentGroup from './sessions/SubagentGroup.vue'
 import SubagentLateMark from './sessions/SubagentLateMark.vue'
@@ -1724,18 +1723,21 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
       </span>
     </div>
 
-    <MessageFullscreen
-      v-if="turnActionsOn"
+    <component
+      :is="desktop.MessageFullscreen"
+      v-if="turnActionsOn && desktop"
       :open="!!fullscreen"
       :title="fullscreen?.title ?? ''"
       :sources="fullscreen ? [fullscreen.text] : []"
       :owner="owner"
+      :turn="!!fullscreen?.entries"
       @close="fullscreen = null"
     >
-      <template v-if="fullscreen">
+      <template v-if="fullscreen" #default="{ log }">
         <StreamLog
           v-if="fullscreen.entries"
           no-turn-actions
+          v-bind="log"
           :entries="fullscreen.entries"
           :render-text="renderText"
           :file-matcher="fileMatcher"
@@ -1759,7 +1761,7 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
           @contextmenu="onLinkContextMenu"
         />
       </template>
-    </MessageFullscreen>
+    </component>
 
     <component
       :is="desktop.FileLinkMenu"

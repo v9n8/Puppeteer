@@ -19,6 +19,10 @@ export interface StreamLogDesktop {
   BashLiveOutput: Component
   /** Worker result cards with their buttons, diff, merge, rating and edit counts. */
   WorkerResultCards: Component
+  /** The fullscreen message / whole-turn view (props `open`, `title`, `sources`, `owner`, `turn`;
+   *  scoped slot `log`: `FullscreenLogProps` of sessions/useFullscreenTools.ts). Its ⌘F bar and
+   *  the steps state are desktop-only. */
+  MessageFullscreen: Component
   /** The run's log path, which tool-result images saved in the run folder sit beside. */
   runLogPath(runId: string): Promise<string | null>
   /** A local file as a URL the webview can load. */

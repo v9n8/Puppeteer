@@ -157,6 +157,8 @@ onBeforeUnmount(() => {
           <slot name="header" />
         </div>
         <h3 v-else :id="titleId" class="text-sm font-semibold flex-1">{{ title }}</h3>
+        <!-- Header buttons stay outside the label: their names are not the dialog's. -->
+        <slot name="actions" />
         <button
           v-if="closable"
           class="flex items-center justify-center h-7 w-7 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer shrink-0"
