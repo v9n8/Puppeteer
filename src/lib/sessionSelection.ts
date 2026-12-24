@@ -4,7 +4,7 @@ import type { AccountKind } from './engineAccounts'
 import type { CombinedOption, SelectOption } from './engineOptions'
 import { markDefault } from './defaultMark.ts'
 import type { SourceStatus } from './modelCatalog'
-import type { PickerModelRow } from './modelPicker'
+import type { PickerEngine, PickerModelRow } from './modelPicker'
 import type { RunRecord } from '@/stores/runs'
 
 export interface SessionPick {
@@ -122,9 +122,14 @@ export function pickerModelRows(options: readonly (CombinedOption & { isDefault?
   const rows: PickerModelRow[] = []
   for (const o of options) {
     const pick = o.header ? null : parsePick(o.value)
-    if (pick) rows.push({ engine: pick.engine, id: pick.model, description: o.description, isDefault: !!o.isDefault })
+    if (pick) rows.push({ engine: pick.engine, id: pick.model, displayName: o.displayName, isDefault: !!o.isDefault })
   }
   return rows
+}
+
+/** The Side chat's picker rows: one engine's offered models, ★ on what it runs without a pick. */
+export function offeredPickerRows(engine: PickerEngine, options: readonly SelectOption[], fallback: string): PickerModelRow[] {
+  return markDefault(options, fallback).map((o) => ({ engine, id: o.value, displayName: o.displayName, isDefault: !!o.isDefault }))
 }
 
 /**

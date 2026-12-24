@@ -12,43 +12,54 @@ import {
 // ── Labels ──
 
 test('a Claude display name is the full label and, already unprefixed, the short one', () => {
-  assert.deepEqual(modelLabels({ id: 'claude-opus-5-5', description: 'Opus 5.5' }), { full: 'Opus 5.5', short: 'Opus 5.5' })
-  assert.deepEqual(modelLabels({ id: 'claude-opus-5-5[1m]', description: 'Opus 5.5 (1M)' }), { full: 'Opus 5.5 (1M)', short: 'Opus 5.5 (1M)' })
-  assert.deepEqual(modelLabels({ id: 'claude-haiku-4-5', description: 'Haiku 4.5' }), { full: 'Haiku 4.5', short: 'Haiku 4.5' })
+  assert.deepEqual(modelLabels({ id: 'claude-opus-5-5', displayName: 'Opus 5.5' }), { full: 'Opus 5.5', short: 'Opus 5.5' })
+  assert.deepEqual(modelLabels({ id: 'claude-opus-5-5[1m]', displayName: 'Opus 5.5 (1M)' }), { full: 'Opus 5.5 (1M)', short: 'Opus 5.5 (1M)' })
+  assert.deepEqual(modelLabels({ id: 'claude-haiku-4-5', displayName: 'Haiku 4.5' }), { full: 'Haiku 4.5', short: 'Haiku 4.5' })
 })
 
 test('the short label drops a leading engine name, the full label keeps it', () => {
-  assert.deepEqual(modelLabels({ id: 'claude-opus-5-5', description: 'Claude Opus 5.5' }), { full: 'Claude Opus 5.5', short: 'Opus 5.5' })
-  assert.deepEqual(modelLabels({ id: 'gpt-5.5', description: 'codex GPT-5.5' }), { full: 'codex GPT-5.5', short: 'GPT-5.5' })
+  assert.deepEqual(modelLabels({ id: 'claude-opus-5-5', displayName: 'Claude Opus 5.5' }), { full: 'Claude Opus 5.5', short: 'Opus 5.5' })
+  assert.deepEqual(modelLabels({ id: 'gpt-5.5', displayName: 'codex GPT-5.5' }), { full: 'codex GPT-5.5', short: 'GPT-5.5' })
 })
 
 test('a name that is only the engine word stays as it is', () => {
-  assert.deepEqual(modelLabels({ id: 'x', description: 'Claude' }), { full: 'Claude', short: 'Claude' })
+  assert.deepEqual(modelLabels({ id: 'x', displayName: 'Claude' }), { full: 'Claude', short: 'Claude' })
 })
 
-test('a catalog sentence is not a name: both labels fall back to the ID', () => {
+test('a display name that reads as a sentence is not a name: both labels fall back to the ID', () => {
   const id = 'gpt-5.5'
-  assert.deepEqual(modelLabels({ id, description: 'Latest frontier agentic coding model.' }), { full: id, short: id })
-  assert.deepEqual(modelLabels({ id, description: 'Fast, cheap and good at many everyday coding tasks' }), { full: id, short: id })
-  assert.deepEqual(modelLabels({ id, description: 'Best for:' }), { full: id, short: id })
-  assert.deepEqual(modelLabels({ id, description: 'Two\nlines' }), { full: id, short: id })
-  assert.deepEqual(modelLabels({ id, description: 'A'.repeat(33) }), { full: id, short: id })
+  assert.deepEqual(modelLabels({ id, displayName: 'Latest frontier agentic coding model.' }), { full: id, short: id })
+  assert.deepEqual(modelLabels({ id, displayName: 'Fast, cheap and good at many everyday coding tasks' }), { full: id, short: id })
+  assert.deepEqual(modelLabels({ id, displayName: 'Best for:' }), { full: id, short: id })
+  assert.deepEqual(modelLabels({ id, displayName: 'Two\nlines' }), { full: id, short: id })
+  assert.deepEqual(modelLabels({ id, displayName: 'A'.repeat(33) }), { full: id, short: id })
 })
 
-test('no description, or a blank one, gives the ID', () => {
+test('no display name, or a blank one, gives the ID', () => {
   assert.deepEqual(modelLabels({ id: 'claude-sonnet-5-5' }), { full: 'claude-sonnet-5-5', short: 'claude-sonnet-5-5' })
-  assert.deepEqual(modelLabels({ id: 'claude-sonnet-5-5', description: '   ' }), { full: 'claude-sonnet-5-5', short: 'claude-sonnet-5-5' })
+  assert.deepEqual(modelLabels({ id: 'claude-sonnet-5-5', displayName: '   ' }), { full: 'claude-sonnet-5-5', short: 'claude-sonnet-5-5' })
 })
 
 test('a name is trimmed', () => {
-  assert.deepEqual(modelLabels({ id: 'm', description: '  Opus 5.5 ' }), { full: 'Opus 5.5', short: 'Opus 5.5' })
+  assert.deepEqual(modelLabels({ id: 'm', displayName: '  Opus 5.5 ' }), { full: 'Opus 5.5', short: 'Opus 5.5' })
+})
+
+test('a display name too long or of too many words gives the ID', () => {
+  const id = 'gpt-6.3-astra'
+  assert.deepEqual(modelLabels({ id, displayName: 'G'.repeat(33) }), { full: id, short: id })
+  assert.deepEqual(modelLabels({ id, displayName: 'GPT Six Point Three Astra' }), { full: id, short: id })
+})
+
+test('a catalog description never names a row, however short', () => {
+  assert.deepEqual(modelLabels({ id: 'gpt-6.2-sol', description: 'Fast and cheap' }), { full: 'gpt-6.2-sol', short: 'gpt-6.2-sol' })
+  assert.deepEqual(modelLabels({ id: 'claude-opus-5-5', description: 'Opus 5.5' }), { full: 'claude-opus-5-5', short: 'claude-opus-5-5' })
 })
 
 // ── Search ──
 
 const rows = [
-  { engine: 'claude', id: 'claude-opus-5-5', description: 'Opus 5.5', isDefault: true },
-  { engine: 'claude', id: 'claude-fable-5-1', description: 'Fable 5.1' },
+  { engine: 'claude', id: 'claude-opus-5-5', displayName: 'Opus 5.5', isDefault: true },
+  { engine: 'claude', id: 'claude-fable-5-1', displayName: 'Fable 5.1' },
   { engine: 'claude', id: 'claude-haiku-4-5' },
 ]
 
@@ -74,6 +85,13 @@ test('an empty query lists every row, in order, as a new array', () => {
 
 test('a query nothing matches gives an empty list', () => {
   assert.deepEqual(filterPickerModels(rows, 'gpt'), [])
+})
+
+test('the search finds a Codex model by the words of its display name, not of its description', () => {
+  const terra = { engine: 'codex', id: 'gpt-6.1-terra', displayName: 'GPT-6.1 Terra' }
+  assert.deepEqual(filterPickerModels([terra], '6.1 terra'), [terra])
+  assert.deepEqual(filterPickerModels([terra], 'gpt-6.1-terra'), [terra])
+  assert.deepEqual(filterPickerModels([{ engine: 'codex', id: 'gpt-6.1-terra', description: 'GPT-6.1 Terra' }], '6.1 terra'), [])
 })
 
 // ── Rail ──

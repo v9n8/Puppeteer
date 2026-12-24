@@ -14,8 +14,8 @@ export const PICKER_ENGINES: readonly PickerEngine[] = ['claude', 'codex']
 export interface PickerModelRow {
   engine: PickerEngine
   id: string
-  /** The catalog's description as is; modelLabels decides whether it is a name. */
-  description?: string
+  /** The catalog's display name as is; modelLabels decides whether it reads as a name. */
+  displayName?: string
   /** ★: what this engine runs with no pick (markDefault). */
   isDefault?: boolean
 }
@@ -64,24 +64,24 @@ export interface PickerClosed {
 const ENGINE_PREFIX = /^(claude|codex)\s+/i
 const SENTENCE_END = /[.!?:]$/
 
-// The Claude CLI names its models ("Opus 5.5 (1M)"); a Codex catalog may send
-// a sentence there instead. Short, one line, few words, no closing punctuation
+// Both catalogs name their models ("Opus 5.5 (1M)", "GPT-6.3-Astra"), but a
+// name could be long or odd. Short, one line, few words, no closing punctuation
 // reads as a name; anything else would make a long, odd row, so the ID shows.
-function readableName(description: string | undefined): string | null {
-  const name = description?.trim() ?? ''
+function readableName(displayName: string | undefined): string | null {
+  const name = displayName?.trim() ?? ''
   if (!name || name.length > 32 || /\n/.test(name) || SENTENCE_END.test(name)) return null
   return name.split(/\s+/).length <= 4 ? name : null
 }
 
 /** The list's label (`full`) and the button's (`short`, no leading engine word); the ID when there is no name. */
-export function modelLabels(row: { id: string; description?: string }): { full: string; short: string } {
-  const name = readableName(row.description)
+export function modelLabels(row: { id: string; displayName?: string }): { full: string; short: string } {
+  const name = readableName(row.displayName)
   if (!name) return { full: row.id, short: row.id }
   return { full: name, short: name.replace(ENGINE_PREFIX, '') || name }
 }
 
 /** Rows whose name or ID contains `query`, ignoring case and surrounding spaces; all rows when it is empty. */
-export function filterPickerModels<T extends { id: string; description?: string }>(rows: readonly T[], query: string): T[] {
+export function filterPickerModels<T extends { id: string; displayName?: string }>(rows: readonly T[], query: string): T[] {
   const q = query.trim().toLowerCase()
   if (!q) return [...rows]
   return rows.filter((row) => modelLabels(row).full.toLowerCase().includes(q) || row.id.toLowerCase().includes(q))

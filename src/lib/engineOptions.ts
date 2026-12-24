@@ -13,6 +13,8 @@ export interface SelectOption {
   description?: string
   /** Shown on hover instead of as a second line. */
   tooltip?: string
+  /** A model's catalog display name (discoveredOptions); the composer's model picker names the row by it. */
+  displayName?: string
 }
 
 /** A row in the unified model picker: a concrete model carries the engine it
@@ -93,7 +95,12 @@ export function discoveredOptions(rows: FetchedModel[]): SelectOption[] {
     if (!value || value === 'default' || seen.has(value)) continue
     seen.add(value)
     const description = row.description || (row.label !== value ? row.label : '')
-    result.push(description ? { value, label: value, description } : { value, label: value })
+    // A Codex description is a sentence, so the name needs its own field.
+    const displayName = row.label.trim()
+    result.push({
+      value, label: value, ...(description ? { description } : {}),
+      ...(displayName && displayName !== value ? { displayName } : {}),
+    })
   }
   return result
 }

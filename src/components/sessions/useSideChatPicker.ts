@@ -12,7 +12,7 @@ import { effectiveEffort } from '@/lib/composerChips'
 import { markDefault } from '@/lib/defaultMark'
 import { EFFORT_LEVELS, effortLevelsFor, permissionModeOptions } from '@/lib/engineOptions'
 import type { PickerAccountRow, PickerEffortRow, PickerEngine, PickerModelRow } from '@/lib/modelPicker'
-import { accountLock, type SessionSelection } from '@/lib/sessionSelection'
+import { accountLock, offeredPickerRows, type SessionSelection } from '@/lib/sessionSelection'
 import { defaultEffortChoices } from '@/lib/sessionDefaults'
 import { SIDE_CHAT_DEFAULT_MODE } from '@/lib/sideChat'
 import { engineLabel } from '@/lib/skillRows'
@@ -35,9 +35,8 @@ export function useSideChatPicker() {
 
   // ── Model ──
   const offered = computed(() => modelCatalog.offered(engine.value, null, projectId.value, accountId.value))
-  const models = computed<PickerModelRow[]>(() =>
-    markDefault(offered.value, modelCatalog.defaultModel(engine.value, projectId.value, accountId.value) ?? '')
-      .map((o) => ({ engine: engine.value, id: o.value, description: o.description, isDefault: o.isDefault })))
+  const models = computed<PickerModelRow[]>(() => offeredPickerRows(engine.value, offered.value,
+    modelCatalog.defaultModel(engine.value, projectId.value, accountId.value) ?? ''))
   const ready = computed(() => !!model.value && offered.value.some((o) => o.value === model.value))
   // Why the next turn cannot run as picked: same copy as the main composer.
   const selectionHint = computed(() => {

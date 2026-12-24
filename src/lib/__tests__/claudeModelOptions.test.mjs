@@ -23,3 +23,29 @@ test('discovery preserves distinct IDs with the same display name', () => {
   assert.deepEqual(values(options), ['new', 'other'])
   assert.notEqual(options[0].label, options[1].label)
 })
+
+// The picker names a model by the catalog's display name, carried beside the
+// ID label and the description, which other screens show unchanged.
+const astra = { value: 'gpt-6.3-astra', label: 'GPT-6.3-Astra', description: 'Our most capable and intuitive model.' }
+
+test('a Codex display name travels as its own field; label and description stay as they are', () => {
+  assert.deepEqual(discoveredOptions([astra]), [
+    { value: 'gpt-6.3-astra', label: 'gpt-6.3-astra', description: 'Our most capable and intuitive model.', displayName: 'GPT-6.3-Astra' },
+  ])
+})
+
+test('a Claude display name stays the description and is also the display name', () => {
+  assert.deepEqual(discoveredOptions([{ value: 'claude-opus-5-5[1m]', label: 'Opus 5.5 (1M)' }]), [
+    { value: 'claude-opus-5-5[1m]', label: 'claude-opus-5-5[1m]', description: 'Opus 5.5 (1M)', displayName: 'Opus 5.5 (1M)' },
+  ])
+})
+
+test('no display name when the label is the ID or blank', () => {
+  const opts = discoveredOptions([
+    { value: 'gpt-6.2-sol', label: 'gpt-6.2-sol', description: 'Fast and cheap' },
+    { value: 'claude-x', label: 'claude-x' },
+    { value: 'claude-y', label: '  ' },
+  ])
+  assert.equal(opts.length, 3)
+  for (const o of opts) assert.equal('displayName' in o, false, o.value)
+})

@@ -1,8 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { discoveredOptions } from '../engineOptions.ts'
+import { filterPickerModels, modelLabels } from '../modelPicker.ts'
 import {
-  launchSelection, parsePick, pickerModelRows, pickValue, sameSelection, sessionModelGroups, sessionPickerEngines, sessionSelection,
+  launchSelection, offeredPickerRows, parsePick, pickerModelRows, pickValue, sameSelection, sessionModelGroups, sessionPickerEngines,
+  sessionSelection,
 } from '../sessionSelection.ts'
 
 const large = 'claude-opus-5-5[1m]'
@@ -114,17 +117,52 @@ test('picker rows: the session menu without its headers, the pick split into eng
   const choice = sessionSelection(draft, {}, 'claude', accounts, both)
   const menu = sessionModelGroups(choice, draft, accounts, both, labels)
   assert.deepEqual(pickerModelRows(menu), [
-    { engine: 'claude', id: large, description: undefined, isDefault: true },
-    { engine: 'claude', id: small, description: undefined, isDefault: false },
-    { engine: 'codex', id: sol, description: undefined, isDefault: true },
+    { engine: 'claude', id: large, displayName: undefined, isDefault: true },
+    { engine: 'claude', id: small, displayName: undefined, isDefault: false },
+    { engine: 'codex', id: sol, displayName: undefined, isDefault: true },
   ])
-  // The catalog's description goes through as is; the ID keeps its own colons.
+  // The catalog's display name goes through as is, the description does not; the ID keeps its own colons.
   assert.deepEqual(pickerModelRows([
     { value: '__group:claude', label: 'Claude', header: true },
-    { value: 'claude:us.anthropic.claude-x-v1:0', label: 'x', description: 'Opus 5.5 (1M)' },
+    { value: 'claude:us.anthropic.claude-x-v1:0', label: 'x', description: 'A sentence.', displayName: 'Opus 5.5 (1M)' },
     { value: 'no-engine', label: 'broken' },
-  ]), [{ engine: 'claude', id: 'us.anthropic.claude-x-v1:0', description: 'Opus 5.5 (1M)', isDefault: false }])
+  ]), [{ engine: 'claude', id: 'us.anthropic.claude-x-v1:0', displayName: 'Opus 5.5 (1M)', isDefault: false }])
   assert.deepEqual(pickerModelRows([]), [])
+})
+
+// Catalog rows as the CLIs send them: Codex names the model and adds a sentence,
+// Claude sends only the name.
+const astra = { value: 'gpt-6.3-astra', label: 'GPT-6.3-Astra', description: 'Our most capable and intuitive model.' }
+const terra = { value: 'gpt-6.1-terra', label: 'GPT-6.1 Terra', description: 'Efficient model that excels at visual understanding and computer use.' }
+const named = {
+  defaultModel: (engine) => engine === 'codex' ? astra.value : large,
+  offered: (engine) => discoveredOptions(engine === 'codex'
+    ? [astra, terra]
+    : [{ value: large, label: 'Opus 5.5 (1M)' }, { value: small, label: 'Claude Opus 5.5' }]),
+}
+
+test('picker rows name each model by its catalog display name, for both engines', () => {
+  const rows = pickerModelRows(sessionModelGroups(sessionSelection(draft, {}, 'claude', accounts, named), draft, accounts, named, labels))
+  const row = (id) => rows.find((r) => r.id === id)
+  assert.deepEqual(modelLabels(row(astra.value)), { full: 'GPT-6.3-Astra', short: 'GPT-6.3-Astra' })
+  assert.deepEqual(modelLabels(row(terra.value)), { full: 'GPT-6.1 Terra', short: 'GPT-6.1 Terra' })
+  assert.deepEqual(modelLabels(row(large)), { full: 'Opus 5.5 (1M)', short: 'Opus 5.5 (1M)' })
+  assert.deepEqual(modelLabels(row(small)), { full: 'Claude Opus 5.5', short: 'Opus 5.5' })
+  assert.deepEqual(filterPickerModels(rows, '6.1 terra').map((r) => r.id), [terra.value])
+  assert.deepEqual(filterPickerModels(rows, 'gpt-6.1-terra').map((r) => r.id), [terra.value])
+})
+
+test('side chat picker rows: one engine\'s offered models with their display names, ★ on the default', () => {
+  const rows = offeredPickerRows('codex', discoveredOptions([astra, terra]), astra.value)
+  assert.deepEqual(rows, [
+    { engine: 'codex', id: 'gpt-6.3-astra', displayName: 'GPT-6.3-Astra', isDefault: true },
+    { engine: 'codex', id: 'gpt-6.1-terra', displayName: 'GPT-6.1 Terra', isDefault: false },
+  ])
+  assert.equal(modelLabels(rows[0]).full, 'GPT-6.3-Astra')
+  assert.deepEqual(offeredPickerRows('codex', [], ''), [])
+  const source = readFileSync(new URL('../../components/sessions/useSideChatPicker.ts', import.meta.url), 'utf8')
+  assert.match(source, /offeredPickerRows\(engine\.value, offered\.value,/)
+  assert.doesNotMatch(source, /description: o\.description/)
 })
 
 test('picker rail: every engine with an eligible model, started or not', () => {
