@@ -1,18 +1,19 @@
-//! Fork of a session synced from the CLI (`runs.mirrored = 1`, RT-55). The app
-//! never resumes such a card: a fork is how the user goes on from it in the app.
-//! Before the copy ([`ForkMode::Mirrored`]):
+//! Fork of a session synced from the CLI (`runs.mirrored = 1`, RT-55). Nothing
+//! clears the mark (0060): a card the app continued holds the app's own turns
+//! after the synced ones. Before the copy ([`ForkMode::Mirrored`]):
 //!
 //! - the card gets the watcher's normal sync, so the fork starts from the latest
 //!   transcript;
 //! - a Claude session the CLI continued in another one (`continued-in`) is
 //!   refused, naming the run that holds the newer session when there is one;
 //! - the copy ends at the last finished turn, as the CLI may be in the middle of
-//!   one (a synced card is never `running`);
+//!   one (the card's status tells only the app's turns);
 //! - the user's chosen turn is found again by its place among the prompts, since
 //!   the sync rebuilds the whole log;
 //! - the Claude conversation goes along from the transcript entry before the
-//!   first prompt the fork leaves out: a synced log holds no engine record to
-//!   find it in.
+//!   first prompt the fork leaves out, as a synced log holds no engine record
+//!   to find it in; the app's turns carry it in the log's own records
+//!   (`fork_core`).
 //!
 //! A side chat of a synced card ([`side_fork_in`]) takes the same sync,
 //! `continued-in` refusal and transcript resume point.
@@ -414,14 +415,18 @@ fn prompt_time_at(path: &Path, offset: u64) -> io::Result<Option<i64>> {
     Ok(serde_json::from_slice::<Value>(&line).ok().as_ref().and_then(prompt_time))
 }
 
-/// The time (`at`) of the last end mark the sync wrote into the log at `path`.
-fn last_synced_end(path: &Path) -> io::Result<Option<i64>> {
+/// The time (`at`) of the last end mark the sync wrote into the log at `path`,
+/// before byte `until` when given.
+fn last_synced_end(path: &Path, until: Option<u64>) -> io::Result<Option<i64>> {
     let mut last = None;
-    each_record(BufReader::new(open_log(path, OpenOptions::new().read(true))?), |_, v| {
+    each_record(BufReader::new(open_log(path, OpenOptions::new().read(true))?), |at, v| {
+        if until.is_some_and(|u| at >= u) {
+            return Some(());
+        }
         if v.get("type").and_then(Value::as_str) == Some(super::turn_marks::TURN_END) && v.get("duration_ms").is_some() {
             last = v.get("at").and_then(Value::as_i64).or(last);
         }
-        None::<()>
+        None
     })?;
     Ok(last)
 }
@@ -472,24 +477,31 @@ pub(crate) fn claude_start(log: &Path, cut: Option<u64>, session: Option<&str>, 
         Some(_) => return ForkStart::default(),
     };
     // A transcript gone or unreadable: the fork starts a new session, as for any gone session.
-    let Some(mut bytes) = readable("transcript", std::fs::read(transcript)) else {
+    let Some(bytes) = readable("transcript", std::fs::read(transcript)) else {
         return ForkStart::default();
     };
-    if before.is_none() {
-        // The copy keeps the whole log; the CLI may have written past it since.
-        // The log's last end mark names the transcript line its last turn ended
-        // at. The size the sync measured is the bound without one, but it is
-        // taken before the sync reads the file, which may then hold more.
-        let marked = readable("log", last_synced_end(log)).flatten().and_then(|at| turn_end_line(&bytes, at));
-        let measured = || synced.and_then(|n| usize::try_from(n).ok());
-        if let Some(limit) = marked.or_else(measured) {
-            bytes.truncate(limit);
-        }
+    let resumed = |uuid: String| ForkStart { session_id: Some(session.to_string()), resume_at: Some(uuid), ..Default::default() };
+    if let Some(uuid) = before.and_then(|at| claude_resume_at(&bytes, Some(at))) {
+        return resumed(uuid);
     }
-    match claude_resume_at(&bytes, before) {
-        Some(uuid) => ForkStart { session_id: Some(session.to_string()), resume_at: Some(uuid), ..Default::default() },
-        None => ForkStart::default(),
-    }
+    // The log's last end mark before the cut names the transcript line its last
+    // kept turn ended at. A whole copy ends there, as the CLI may have written past
+    // the log since; without a mark, at the size the sync measured, which is taken
+    // before the sync reads the file, so the file may hold more. A cut ends there
+    // when the prompt left out gave no entry above: one the app sent is on no
+    // transcript line (its `at` is the app's clock). A cut's entry must still be
+    // resumable in the whole file, as the resume checks it there: a compact after
+    // the mark rules it out, as it did above.
+    let marked = readable("log", last_synced_end(log, cut)).flatten().and_then(|at| turn_end_line(&bytes, at));
+    let measured = || synced.and_then(|n| usize::try_from(n).ok()).filter(|_| cut.is_none());
+    let limit = match marked.or_else(measured) {
+        Some(limit) => limit.min(bytes.len()),
+        None if cut.is_some() => return ForkStart::default(),
+        None => bytes.len(),
+    };
+    claude_resume_at(&bytes[..limit], None)
+        .filter(|uuid| cut.is_none() || super::fork::resumable_at(&bytes, uuid))
+        .map_or_else(ForkStart::default, resumed)
 }
 
 /// The entry a fork of a synced Claude log resumes at: the last main-chain

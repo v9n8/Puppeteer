@@ -688,3 +688,73 @@ async fn a_side_chat_of_a_synced_codex_thread_is_synced_and_starts_a_new_thread(
     assert!(source.contains("And one more"), "synced before the copy");
     assert!(fx.log(&side.id).starts_with(&source));
 }
+
+// ── Fork of a synced card continued in the app ──
+
+impl Fx {
+    /// The app ran turn 2 of card `id` and recorded the transcript baseline, so the
+    /// sync keeps the log: the synced CLI turn, then the app's own engine records.
+    fn continue_in_app(&self, id: &str) {
+        let app = log_of(&[
+            log_prompt("app question", ms(&ts(2, 0))),
+            json!({ "type": "system", "subtype": "init", "session_id": SID }),
+            json!({ "type": "assistant", "uuid": "app2", "session_id": SID,
+                    "message": { "role": "assistant", "content": [{ "type": "text", "text": "app answer" }] } }),
+            json!({ "type": "result", "subtype": "success", "session_id": SID }),
+        ]);
+        let mut f = OpenOptions::new().append(true).open(log_path(&self.cwd, id)).unwrap();
+        std::io::Write::write_all(&mut f, app.as_bytes()).unwrap();
+    }
+}
+
+#[tokio::test]
+async fn a_fork_of_a_synced_card_continued_in_the_app_resumes_at_the_app_turn() {
+    let fx = Fx::new().await;
+    let id = fx.card(1).await;
+    fx.continue_in_app(&id);
+
+    let out = fx.fork(&id, None).await.unwrap();
+    assert!(out.conversation);
+    let (source, copy) = (fx.log(&id), fx.log(&out.run.id));
+    assert!(source.contains("app question"), "the sync kept the log");
+    assert!(copy.starts_with(&source));
+    let start = pending_of(&copy);
+    assert_eq!(start.session_id.as_deref(), Some(SID));
+    assert_eq!(start.transcript_path.as_deref(), fx.transcript.to_str());
+    assert_eq!(start.resume_at.as_deref(), Some("app2"));
+}
+
+#[tokio::test]
+async fn a_fork_at_the_cli_turn_before_the_app_turn_resumes_from_the_transcript() {
+    let fx = Fx::new().await;
+    let id = fx.card(1).await;
+    fx.continue_in_app(&id);
+    let first = prompt_in(&fx.log(&id), &question(1));
+
+    let out = fx.fork(&id, Some(first)).await.unwrap();
+    // The app's prompt is on no transcript line: the end mark of turn 1 tells where it ended.
+    assert!(out.conversation);
+    let (source, copy) = (fx.log(&id), fx.log(&out.run.id));
+    assert!(copy.starts_with(&source[..prompt_in(&source, "app question") as usize]));
+    assert!(copy.contains(&question(1)) && !copy.contains("app question"));
+    let start = pending_of(&copy);
+    assert_eq!(start.session_id.as_deref(), Some(SID));
+    assert_eq!(start.resume_at.as_deref(), Some("a1"));
+}
+
+#[tokio::test]
+async fn a_fork_at_a_turn_before_a_later_compact_carries_no_conversation() {
+    let fx = Fx::new().await;
+    let boundary = line(json!({ "type": "system", "subtype": "compact_boundary", "uuid": "b1", "logicalParentUuid": "a1", "timestamp": ts(1, 30) }));
+    // After a compact the chain goes on from the boundary, not from a1.
+    fx.append(&format!("{}{}{}", turn(&fx.cwd, 1), boundary, turn(&fx.cwd, 2).replace("\"a1\"", "\"b1\"")));
+    let SyncOutcome::Imported(id) = fx.sync().await else { panic!("not imported") };
+    let first = prompt_in(&fx.log(&id), &question(1));
+
+    let out = fx.fork(&id, Some(first)).await.unwrap();
+    // a1 is before the last compact in the whole transcript: Claude cannot resume there,
+    // even though turn 1's end mark ends before the compact.
+    assert!(!out.conversation);
+    let copy = fx.log(&out.run.id);
+    assert!(copy.contains(&question(1)) && !copy.contains(&question(2)));
+}

@@ -8,10 +8,11 @@
 //! the copy so lines the source appends meanwhile stay out.
 //!
 //! A fork of a session synced from the CLI ([`ForkMode::Mirrored`], set up by
-//! `fork_mirrored`) is a Fork that also ends at the last finished turn, and
-//! carries the Claude conversation from the transcript rather than the log. A
-//! side chat of such a session takes the same cut, and the same conversation
-//! unless the app continued the session: the log's own records carry it then.
+//! `fork_mirrored`) is a Fork that also ends at the last finished turn. Its
+//! Claude conversation comes from the transcript, as a synced log holds no
+//! engine record to carry it, unless the app continued the session: the log's
+//! own records carry it then. A side chat of such a session takes the same cut
+//! and the same conversation.
 
 use std::io::{BufReader, Read};
 use std::path::PathBuf;
@@ -130,8 +131,8 @@ pub(crate) async fn fork_at(
     if side && src.side_of_run_id.is_some() {
         return Err("side_of_side".into());
     }
-    // A log synced from the CLI (Fork of a synced card, or its side chat): it ends at
-    // its last finished turn and carries the conversation from the transcript.
+    // A log synced from the CLI (Fork of a synced card, or its side chat): it ends at its last
+    // finished turn, and carries the conversation from the transcript unless its own records do.
     let synced_log = mode == ForkMode::Mirrored || (side && src.mirrored != 0);
 
     let source_log = log_path(&src.project_path, run_id);
@@ -175,8 +176,8 @@ pub(crate) async fn fork_at(
         let mut cut = analyze(log, &engine, session.as_deref(), through).map_err(|e| e.to_string())?;
         // A synced log holds no engine record to carry the conversation from. A synced
         // card continued in the app keeps its log, whose own records then carry the
-        // app's later turns: its side chat resumes from them, as any side chat.
-        let from_transcript = mode == ForkMode::Mirrored || cut.as_ref().is_some_and(|c| c.start.session_id.is_none());
+        // app's later turns: its fork or side chat resumes from them, as any other.
+        let from_transcript = cut.as_ref().is_some_and(|c| c.start.session_id.is_none());
         if let Some(c) = cut.as_mut().filter(|_| synced_log && engine == "claude" && from_transcript) {
             c.start = super::fork_mirrored::claude_start(&path, c.len, session.as_deref(), transcript.as_deref(), synced);
         }
