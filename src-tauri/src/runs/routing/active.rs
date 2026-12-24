@@ -22,6 +22,7 @@ use super::tier::{Model, Tier};
 use super::update::{self, Change};
 use crate::commands::models::ModelOption;
 use crate::db::Db;
+use crate::model_policy::resolve::{family, nearest_slug};
 use crate::model_policy::{self, EnabledModels};
 
 /// What routing may pick now, from the global Settings › Model list only.
@@ -79,14 +80,14 @@ impl ActiveModels {
 /// Claude families on: an open list → all three; else a family is on when some id starts
 /// with `claude-` and contains its name. Fable is not Opus.
 pub fn claude_families(enabled: &EnabledModels) -> Vec<Model> {
-    let Some(ids) = enabled.claude.as_deref() else { return Model::ALL.to_vec() };
-    let names = |model: &Model| {
-        ids.iter().any(|id| {
-            let id = id.to_ascii_lowercase();
-            id.starts_with("claude-") && id.contains(model.as_str())
-        })
-    };
-    Model::ALL.into_iter().filter(names).collect()
+    Model::ALL.into_iter().filter(|m| family_listed(enabled, m.as_str())).collect()
+}
+
+/// Whether the family `name` (`haiku` … `fable`) is on: an open list, or a
+/// `claude-*` id of that family (`model_policy::resolve::family`, Fable its own).
+pub fn family_listed(enabled: &EnabledModels, name: &str) -> bool {
+    let Some(ids) = enabled.claude.as_deref() else { return true };
+    ids.iter().any(|id| id.to_ascii_lowercase().starts_with("claude-") && family(id) == Some(name))
 }
 
 /// A slug's listed levels that are in [`LEVELS`], in that order; none listed → all of them.
@@ -128,14 +129,6 @@ pub fn nearest_claude(tier: Option<Tier>, floor: Option<Tier>, on: &[Model]) -> 
     }
 }
 
-/// The rung of `on` nearest to `slug`'s position in `listed`, tie → toward the
-/// head. A slug not listed counts as the head (the strongest, and the Codex floor).
-pub fn nearest_slug<'a>(slug: &str, listed: &[String], on: &'a [Rung]) -> Option<&'a Rung> {
-    let position = |s: &str| listed.iter().position(|l| l == s);
-    let at = position(slug).unwrap_or(0);
-    on.iter().min_by_key(|r| position(&r.slug).map_or((usize::MAX, usize::MAX), |p| (p.abs_diff(at), p)))
-}
-
 /// `effort` when `levels` has it; else the level nearest by rank in [`LEVELS`],
 /// tie → higher. An effort outside [`LEVELS`] ranks as `medium` (the Codex floor
 /// effort). `None` only for empty `levels`.
@@ -148,12 +141,16 @@ pub fn nearest_effort(effort: &str, levels: &[String]) -> Option<String> {
 }
 
 /// Nearest on for one Codex tier: kept while the list is unknown (unknown is not off)
-/// or the tier is on; `None` when no slug is on.
+/// or the tier is on; `None` when no slug is on. A slug the live list lacks starts
+/// from the head (the strongest, and the Codex floor).
 pub fn nearest_codex(tier: &CodexTier, active: &ActiveModels) -> Option<CodexTier> {
     if !active.codex_known() || active.codex_on(tier) {
         return Some(tier.clone());
     }
-    let rung = nearest_slug(&tier.model, &active.codex_listed, &active.codex)?;
+    let listed = &active.codex_listed;
+    let from = listed.iter().position(|s| *s == tier.model).unwrap_or(0);
+    let slug = nearest_slug(listed, from, |s| active.codex.iter().any(|r| r.slug == s))?;
+    let rung = active.codex.iter().find(|r| r.slug == slug)?;
     let effort = nearest_effort(&tier.effort, &rung.efforts)?;
     Some(CodexTier { model: rung.slug.clone(), effort })
 }
@@ -325,12 +322,20 @@ mod tests {
 
     #[test]
     fn a_codex_tie_goes_toward_the_head() {
-        let listed = levels(&["a", "b", "c"]);
-        let on = [rung("a", &["medium"]), rung("c", &["medium"])];
-        assert_eq!(nearest_slug("b", &listed, &on).map(|r| r.slug.as_str()), Some("a"));
-        assert_eq!(nearest_slug("c", &listed, &on[..1]).map(|r| r.slug.as_str()), Some("a"));
-        assert_eq!(nearest_slug("a", &listed, &on[1..]).map(|r| r.slug.as_str()), Some("c"));
-        assert_eq!(nearest_slug("a", &listed, &[]), None);
+        let on = |rungs: Vec<Rung>| ActiveModels { codex: rungs, codex_listed: levels(&["a", "b", "c"]), ..ActiveModels::default() };
+        let (a, c) = (rung("a", &["medium"]), rung("c", &["medium"]));
+        assert_eq!(nearest_codex(&codex("b", "medium"), &on(vec![a.clone(), c.clone()])), Some(codex("a", "medium")));
+        assert_eq!(nearest_codex(&codex("c", "medium"), &on(vec![a.clone()])), Some(codex("a", "medium")));
+        assert_eq!(nearest_codex(&codex("a", "medium"), &on(vec![c])), Some(codex("c", "medium")));
+        assert_eq!(nearest_codex(&codex("a", "medium"), &on(vec![])), None);
+    }
+
+    #[test]
+    fn a_family_is_listed_by_a_claude_id_of_its_name() {
+        let e = enabled(Some(&["claude-fable-5-2", "Claude-Haiku-4-5", "sonnet"]), None);
+        let listed: Vec<bool> = ["haiku", "sonnet", "opus", "fable"].iter().map(|f| family_listed(&e, f)).collect();
+        assert_eq!(listed, [true, false, false, true], "an alias is not an id; Fable is not Opus");
+        assert!(family_listed(&enabled(None, None), "opus"), "an open list");
     }
 
     #[test]

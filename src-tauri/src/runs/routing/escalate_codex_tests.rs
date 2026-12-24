@@ -23,6 +23,7 @@ fn facts() -> Facts {
         model: None,
         effort: None,
         ceiling: None,
+        claude_on: vec![],
         running: 0,
         max_workers: 3,
         model_id: Some("gpt-b".into()),
@@ -51,6 +52,23 @@ fn a_failed_codex_worker_steps_its_effort_then_its_model() {
     assert_eq!(decide(|f| f.run_status = "failed".into()), codex(None, "high"));
     // No list cached: the effort goes up on low, medium, high only.
     assert_eq!(decide(|f| f.codex_models.clear()), codex(None, "high"));
+}
+
+#[test]
+fn a_codex_retry_skips_an_off_slug() {
+    let all = ["low", "medium", "high", "xhigh"];
+    let listed = vec![rung("a", &all), rung("b", &all), rung("c", &all)];
+    let on = |ids: &[&str]| crate::model_policy::EnabledModels { codex: Some(ids.iter().map(|s| s.to_string()).collect()), ..Default::default() };
+    // `c` at its top effort, `b` off: the retry goes to `a`, never to `b`.
+    let rungs = super::runtime_guard::escalation_rungs(listed.clone(), Some("c"), &on(&["a", "c"]));
+    let at_top = |f: &mut Facts| (f.model_id, f.effort_id) = (Some("c".into()), Some("xhigh".into()));
+    let mut f = Facts { codex_models: rungs, ..facts() };
+    at_top(&mut f);
+    assert_eq!(decide_escalation(&f), codex(Some("a"), "xhigh"));
+    // Only the worker's own slug left: its effort is already the top, so no retry.
+    let mut f = Facts { codex_models: super::runtime_guard::escalation_rungs(listed, Some("c"), &on(&["c"])), ..facts() };
+    at_top(&mut f);
+    assert_eq!(decide_escalation(&f), Decision::Skip(Skip::TopTier));
 }
 
 #[test]

@@ -38,9 +38,12 @@ pub struct Facts {
     pub effort: Option<Effort>,
     /// The conductor's model family (Claude only).
     pub ceiling: Option<Model>,
+    /// Claude only: the families turned on for the worker's project.
+    pub claude_on: Vec<Model>,
     pub running: usize,
     pub max_workers: usize,
-    /// Codex only: the run's model and effort as stored, and the live model list.
+    /// Codex only: the run's model and effort as stored, and the live model list
+    /// without the slugs turned off (the worker's own kept for its levels).
     pub model_id: Option<String>,
     pub effort_id: Option<String>,
     pub codex_models: Vec<Rung>,
@@ -104,7 +107,7 @@ pub fn decide_escalation(f: &Facts) -> Decision {
 /// The engine's tier one step up, as the decision to retry on it.
 fn next_up(f: &Facts) -> Option<Decision> {
     if f.engine == "claude" {
-        tier::next_up(f.model, f.effort, f.ceiling).map(|(model, effort)| Decision::Escalate(model, effort))
+        tier::next_up(f.model, f.effort, f.ceiling, &f.claude_on).map(|(model, effort)| Decision::Escalate(model, effort))
     } else {
         codex_ladder::next_up(f.model_id.as_deref(), f.effort_id.as_deref(), &f.codex_models).map(Decision::EscalateCodex)
     }
@@ -273,10 +276,13 @@ async fn retry_if_failed(app: &tauri::AppHandle, run_id: &str) -> bool {
     let engine = closed.engine.clone().unwrap_or_default();
     let stored = |v: Option<&str>| v.map(str::trim).filter(|v| !v.is_empty()).map(str::to_string);
     // Codex only, and only the cached list: no discovery process on a retry.
+    // A retry never steps onto a model turned off (global ∩ project).
+    let models_on = super::runtime_guard::enabled_for_run(&db, run_id).await;
     let codex_models = if engine == "claude" {
         Vec::new()
     } else {
-        Rung::from_options(&crate::commands::models::active_discovered_models(&db).await)
+        let listed = Rung::from_options(&crate::commands::models::active_discovered_models(&db).await);
+        super::runtime_guard::escalation_rungs(listed, closed.model.as_deref(), &models_on)
     };
     let facts = Facts {
         verification: "fail".into(),
@@ -287,6 +293,7 @@ async fn retry_if_failed(app: &tauri::AppHandle, run_id: &str) -> bool {
         model: family(closed.model.as_deref()),
         effort: effort_of(closed.effort.as_deref()),
         ceiling: family(closed.conductor_model.as_deref()),
+        claude_on: super::active::claude_families(&models_on),
         running,
         max_workers,
         model_id: stored(closed.model.as_deref()),
@@ -336,6 +343,7 @@ async fn retry_if_failed(app: &tauri::AppHandle, run_id: &str) -> bool {
             String::new()
         }
     };
+    super::runtime_guard::note_retry(&db, &retry_row, run_id).await;
     let registry = app.state::<crate::runs::RunRegistry>().inner().clone();
     let sent = crate::conductor::relay_origin::relayed(&db, &conductor_run_id, run_id, crate::commands::runs::send_user_message_inner(
         &db,
@@ -420,6 +428,7 @@ mod tests {
             model: Some(Sonnet),
             effort: Some(Medium),
             ceiling: Some(Opus),
+            claude_on: Model::ALL.to_vec(),
             running: 0,
             max_workers: 3,
             model_id: None,
@@ -450,6 +459,16 @@ mod tests {
         // At the ceiling the effort goes up; a ceiling no one knows: effort only.
         assert_eq!(skip(|f| f.model = Some(Opus)), Decision::Escalate(Some(Opus), Some(High)));
         assert_eq!(skip(|f| f.ceiling = None), Decision::Escalate(Some(Sonnet), Some(High)));
+    }
+
+    #[test]
+    fn a_retry_never_steps_onto_an_off_family() {
+        let on = |families: &[Model]| Facts { model: Some(Sonnet), effort: Some(High), claude_on: families.to_vec(), ..facts() };
+        assert_eq!(decide_escalation(&on(&[Sonnet])), Decision::Skip(Skip::TopTier));
+        assert_eq!(decide_escalation(&on(&[Sonnet, Opus])), Decision::Escalate(Some(Opus), Some(High)));
+        // Opus off below `high`: the effort goes up on the worker's own model.
+        let medium = Facts { effort: Some(Medium), ..on(&[Haiku, Sonnet]) };
+        assert_eq!(decide_escalation(&medium), Decision::Escalate(Some(Sonnet), Some(High)));
     }
 
     async fn db() -> Db {

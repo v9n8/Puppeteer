@@ -71,7 +71,8 @@ pub struct Allowed {
 /// Fable is a family of its own: the `opus` alias never runs it.
 const FAMILIES: &[&str] = &["haiku", "sonnet", "opus", "fable"];
 
-fn family(id: &str) -> Option<&'static str> {
+/// The family of a Claude id or alias, by name (`haiku`, `sonnet`, `opus`, `fable`).
+pub(crate) fn family(id: &str) -> Option<&'static str> {
     let id = id.to_ascii_lowercase();
     FAMILIES.iter().copied().find(|f| id.contains(f))
 }
@@ -89,15 +90,23 @@ fn same_family(id: &str, on: &[String]) -> Option<String> {
     kin.iter().find(|m| context(m) == context(id)).or(kin.first()).map(|m| m.to_string())
 }
 
+/// The entry of `listed` nearest to index `from` for which `is_on` holds, a tie
+/// going toward the head (the stronger model); `None` when none is on. The one
+/// "nearest Codex slug" rule: each caller decides where a slug `listed` lacks starts.
+pub fn nearest_slug<'a>(listed: &'a [String], from: usize, is_on: impl Fn(&str) -> bool) -> Option<&'a str> {
+    listed
+        .iter()
+        .enumerate()
+        .filter(|(_, id)| is_on(id))
+        .min_by_key(|(i, _)| (i.abs_diff(from), *i))
+        .map(|(_, id)| id.as_str())
+}
+
 /// The slug on closest to `slug` by position in the catalog; a slug the catalog
 /// does not list has no position.
 fn nearest(slug: &str, ids: &[String], on: &[String]) -> Option<String> {
     let p = ids.iter().position(|id| id == slug)?;
-    ids.iter()
-        .enumerate()
-        .filter(|(_, id)| on.contains(id))
-        .min_by_key(|(i, _)| (i.abs_diff(p), *i))
-        .map(|(_, id)| id.clone())
+    nearest_slug(ids, p, |id| on.iter().any(|o| o == id)).map(str::to_string)
 }
 
 /// The model a run may use for `model` on `engine` (see the module doc).
@@ -225,6 +234,16 @@ mod tests {
         assert_eq!(resolve_allowed("codex", "c", &codex_on(&["d", "b"]), &c), got(Some("b"), Reason::NearestSlug));
         assert_eq!(resolve_allowed("codex", "c", &codex_on(&["e"]), &c), got(Some("e"), Reason::NearestSlug));
         assert_eq!(resolve_allowed("codex", "a", &codex_on(&["e", "c"]), &c), got(Some("c"), Reason::NearestSlug));
+    }
+
+    #[test]
+    fn the_nearest_slug_goes_toward_the_head_on_a_tie() {
+        let listed = strings(&["a", "b", "c", "d"]);
+        let on = |ids: &'static [&'static str]| move |s: &str| ids.contains(&s);
+        assert_eq!(nearest_slug(&listed, 1, on(&["a", "c"])), Some("a"));
+        assert_eq!(nearest_slug(&listed, 0, on(&["d"])), Some("d"), "the far side");
+        assert_eq!(nearest_slug(&listed, 2, on(&["c", "a"])), Some("c"), "itself when on");
+        assert_eq!(nearest_slug(&listed, 1, on(&[])), None);
     }
 
     #[test]

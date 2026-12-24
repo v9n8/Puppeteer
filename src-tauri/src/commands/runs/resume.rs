@@ -185,6 +185,7 @@ pub(crate) async fn resume_run_with(
             engine_default_model,
         ),
     ));
+    let (model, model_moved) = crate::runs::routing::runtime_guard::for_worker(db.inner(), &run_id, &project_id, &engine, is_worker, model, previous_model.as_deref()).await;
     crate::model_policy::ensure_allowed(db.inner(), &project_id, &engine, model.as_deref(), previous_model.as_deref(), model_override.as_deref()).await?;
     let effort = resolve_effort(
         effort_override,
@@ -642,6 +643,7 @@ pub(crate) async fn resume_run_with(
         buf.push_str(subagent_note.as_deref().unwrap_or_default());
         buf.push_str(compact_note.as_deref().unwrap_or_default());
         buf.push_str(ssh_access.as_ref().and_then(|g| g.notice()).unwrap_or_default());
+        buf.push_str(&model_moved.as_ref().map(|m| m.note()).unwrap_or_default());
     }
 
     let generation = crate::runs::generation::next();

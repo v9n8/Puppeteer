@@ -23,7 +23,9 @@
 //!
 //! The same turns get [`CEILING_ENV`] while the routing policy is on (QO-06):
 //! the sidecar then lowers an `Agent` call that asks for a model family above
-//! the session's (`sidecar/routing-hook.mjs`).
+//! the session's (`sidecar/routing-hook.mjs`). With some model turned off they
+//! also get [`ACTIVE_ENV`], and the hook moves a call off an alias that may not
+//! run (`routing::runtime_guard`).
 
 use tokio::process::Command;
 
@@ -41,6 +43,9 @@ pub const EFFORT_ENV: &str = "CLAUDE_CODE_SUBAGENT_EFFORT";
 pub const DEFAULT_EFFORT: &str = "medium";
 /// Turns on the sidecar's sub-agent ceiling hook.
 pub const CEILING_ENV: &str = "PUPPETEER_ROUTING_CEILING";
+/// The aliases a sub-agent may run (JSON list), set with the ceiling only when
+/// some alias is off (`routing::runtime_guard::active_aliases`).
+pub const ACTIVE_ENV: &str = "PUPPETEER_ROUTING_ACTIVE";
 /// "Same as the session" for the effort: "" already means "unset → medium".
 /// It is also the word the CLI reads as "not set", but the env is removed anyway.
 pub const INHERIT: &str = "inherit";
@@ -124,8 +129,13 @@ pub async fn apply(db: &Db, project_id: &str, cmd: &mut Command) -> Option<Strin
     // One switch for routing: the ceiling goes with the policy's (read per turn).
     if crate::runs::routing::policy::enabled(db).await {
         cmd.env(CEILING_ENV, "1");
+        match crate::runs::routing::runtime_guard::active_aliases(&model_policy::load_enabled_for(db, project_id).await) {
+            Some(aliases) => cmd.env(ACTIVE_ENV, aliases),
+            None => cmd.env_remove(ACTIVE_ENV),
+        };
     } else {
         cmd.env_remove(CEILING_ENV);
+        cmd.env_remove(ACTIVE_ENV);
     }
     env.note()
 }
@@ -194,6 +204,37 @@ mod tests {
         assert_eq!(env(&spawn_env(&db).await.0, CEILING_ENV), Some(Some("1".into())), "unset = on");
         set_setting(&db, crate::runs::routing::policy::ENABLED_SETTING, "false").await.unwrap();
         assert_eq!(env(&spawn_env(&db).await.0, CEILING_ENV), Some(None), "removed, so an inherited value never leaks");
+    }
+
+    #[tokio::test]
+    async fn the_active_list_follows_the_switch_and_the_lists() {
+        let db = db().await;
+        assert_eq!(env(&spawn_env(&db).await.0, ACTIVE_ENV), Some(None), "all on: removed");
+        set_setting(&db, model_policy::SETTING, r#"{"claude":["claude-sonnet-5-5","claude-opus-5-5"],"codex":null}"#).await.unwrap();
+        let (cmd, _) = spawn_env(&db).await;
+        assert_eq!(env(&cmd, ACTIVE_ENV), Some(Some(r#"["sonnet","opus"]"#.into())), "no Haiku, no Fable");
+        assert_eq!(env(&cmd, CEILING_ENV), Some(Some("1".into())));
+        set_setting(&db, crate::runs::routing::policy::ENABLED_SETTING, "false").await.unwrap();
+        let (cmd, _) = spawn_env(&db).await;
+        assert_eq!((env(&cmd, CEILING_ENV), env(&cmd, ACTIVE_ENV)), (Some(None), Some(None)), "routing off: neither");
+        // On globally, narrowed by the project's own list.
+        set_setting(&db, crate::runs::routing::policy::ENABLED_SETTING, "true").await.unwrap();
+        set_setting(&db, model_policy::SETTING, r#"{"claude":null,"codex":null}"#).await.unwrap();
+        sqlx::query(r#"UPDATE projects SET enabled_models = '{"claude":["claude-opus-5-5"],"codex":null}' WHERE id = 'p1'"#)
+            .execute(&db)
+            .await
+            .unwrap();
+        assert_eq!(env(&spawn_env(&db).await.0, ACTIVE_ENV), Some(Some(r#"["opus"]"#.into())));
+    }
+
+    #[tokio::test]
+    async fn an_alias_pointing_at_an_off_id_is_left_out_of_the_list() {
+        let db = db().await;
+        crate::commands::models::fixtures::scanned_aliases(&db).await;
+        // `haiku` runs 5.5, which is off; the older Haiku is on.
+        let list = r#"{"claude":["claude-haiku-4-5-20251001","claude-sonnet-5-5","claude-opus-5-5","claude-fable-5-1"],"codex":null}"#;
+        set_setting(&db, model_policy::SETTING, list).await.unwrap();
+        assert_eq!(env(&spawn_env(&db).await.0, ACTIVE_ENV), Some(Some(r#"["sonnet","opus","fable"]"#.into())));
     }
 
     #[test]

@@ -26,7 +26,8 @@ fn arg<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
 
 /// Record a worker the conductor just started. The model and effort are the
 /// ones the worker's run started with (resolved by `start_run_inner`); the
-/// requested model is the conductor's `model`, if any. No prompt is kept.
+/// requested model is the conductor's `model`, if any, and `clamp` the model
+/// turned off that the start replaced (`runtime_guard`). No prompt is kept.
 pub async fn spawned(db: &Db, conductor_run_id: &str, worker_run_id: &str, args: &Value, source: EffortSource) {
     let (project_id, model, effort, policy_version): (Option<String>, Option<String>, Option<String>, Option<i64>) =
         match sqlx::query_as("SELECT project_id, model, effort, routing_policy_version FROM runs WHERE id = ?")
@@ -40,8 +41,8 @@ pub async fn spawned(db: &Db, conductor_run_id: &str, worker_run_id: &str, args:
     let named = arg(args, "model").is_some() || source == EffortSource::Param;
     let result = sqlx::query(
         "INSERT INTO routing_decisions (id, run_id, project_id, created_at, kind, decided_by, agent_type, task_kind, \
-         requested_model, resolved_model, requested_effort, effort_source, policy_version, worker_run_id) \
-         VALUES (?, ?, ?, ?, 'worker', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         requested_model, resolved_model, requested_effort, effort_source, policy_version, worker_run_id, clamp) \
+         VALUES (?, ?, ?, ?, 'worker', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(uuid::Uuid::new_v4().to_string())
     .bind(conductor_run_id)
@@ -56,6 +57,7 @@ pub async fn spawned(db: &Db, conductor_run_id: &str, worker_run_id: &str, args:
     .bind(effort_source(source))
     .bind(policy_version)
     .bind(worker_run_id)
+    .bind(super::runtime_guard::take_clamp(worker_run_id))
     .execute(db)
     .await;
     if let Err(e) = result {

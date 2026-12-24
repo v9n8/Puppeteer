@@ -262,11 +262,13 @@ pub(crate) async fn start_run_inner(
             engine_default_model,
         ),
     ));
+    let (model, model_moved) = crate::runs::routing::runtime_guard::for_worker(db, &payload.run_id, &project_id, &engine, is_worker, model, existing_model.as_deref()).await;
     crate::model_policy::ensure_allowed(db, &project_id, &engine, model.as_deref(), existing_model.as_deref(), payload.model_override.as_deref()).await?;
     let effort = resolve_effort(
         payload.effort_override,
         fallback_effort(existing_effort.as_deref(), project_defaults.effort.as_deref(), &default_effort),
     );
+    let effort = crate::runs::routing::runtime_guard::effort_after(model_moved.as_ref(), effort);
     // Response style: per-run pick > the run's own > defaults (response_styles).
     let style = crate::commands::response_styles::resolve_run_style(
         db,
@@ -370,6 +372,7 @@ pub(crate) async fn start_run_inner(
     let registry_arc = registry.clone();
     let session_id = Arc::new(TokioMutex::new(None::<String>));
     let log_buf = Arc::new(TokioMutex::new(LogBuf::new()));
+    if let Some(moved) = &model_moved { log_buf.lock().await.push_str(&moved.note()); }
 
     if engine == "claude" {
         // ---- Claude: drive the Agent-SDK sidecar (keeps subscription auth) ----

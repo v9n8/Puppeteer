@@ -106,15 +106,21 @@ pub fn is_higher(new: (Option<Model>, Option<Effort>), old: (Option<Model>, Opti
 
 /// The tier a failed worker is retried on: one model family up while
 /// below the ceiling (its conductor's family), keeping the effort; at the
-/// ceiling, one effort level up, to `high` at most. A family not known on
+/// ceiling, one effort level up, to `high` at most. Only families in `on` (the
+/// ones turned on) are stepped onto: one that is off is passed over, and with
+/// none left up to the ceiling the effort goes up instead. A family not known on
 /// either side (the engine picks) only lets the effort go up: a model the
 /// ceiling cannot be shown to allow is never picked. `None`: nothing higher
 /// that can be proved allowed, including an effort that is not set or is above
 /// `high`.
-pub fn next_up(model: Option<Model>, effort: Option<Effort>, ceiling: Option<Model>) -> Option<(Option<Model>, Option<Effort>)> {
+pub fn next_up(
+    model: Option<Model>,
+    effort: Option<Effort>,
+    ceiling: Option<Model>,
+    on: &[Model],
+) -> Option<(Option<Model>, Option<Effort>)> {
     if let (Some(m), Some(c)) = (model, ceiling) {
-        if m < c {
-            let up = if m == Model::Haiku { Model::Sonnet } else { Model::Opus };
+        if let Some(up) = on.iter().copied().filter(|o| m < *o && *o <= c).min() {
             return Some((Some(up), effort));
         }
     }
@@ -189,20 +195,32 @@ mod tests {
     /// Also the families no one can name.
     #[test]
     fn the_next_tier_is_one_family_up_then_one_effort_up() {
-        assert_eq!(next_up(Some(Haiku), Some(Low), Some(Opus)), Some((Some(Sonnet), Some(Low))));
-        assert_eq!(next_up(Some(Sonnet), Some(Medium), Some(Opus)), Some((Some(Opus), Some(Medium))));
-        assert_eq!(next_up(Some(Opus), Some(Medium), Some(Opus)), Some((Some(Opus), Some(High))));
-        assert_eq!(next_up(Some(Opus), Some(High), Some(Opus)), None);
+        assert_eq!(next_up(Some(Haiku), Some(Low), Some(Opus), &Model::ALL), Some((Some(Sonnet), Some(Low))));
+        assert_eq!(next_up(Some(Sonnet), Some(Medium), Some(Opus), &Model::ALL), Some((Some(Opus), Some(Medium))));
+        assert_eq!(next_up(Some(Opus), Some(Medium), Some(Opus), &Model::ALL), Some((Some(Opus), Some(High))));
+        assert_eq!(next_up(Some(Opus), Some(High), Some(Opus), &Model::ALL), None);
         // At a Sonnet ceiling a Sonnet worker only thinks harder.
-        assert_eq!(next_up(Some(Sonnet), Some(Low), Some(Sonnet)), Some((Some(Sonnet), Some(Medium))));
+        assert_eq!(next_up(Some(Sonnet), Some(Low), Some(Sonnet), &Model::ALL), Some((Some(Sonnet), Some(Medium))));
         // A family the engine picked, on either side: the effort only.
-        assert_eq!(next_up(None, Some(Low), Some(Opus)), Some((None, Some(Medium))));
-        assert_eq!(next_up(Some(Haiku), Some(High), None), None);
+        assert_eq!(next_up(None, Some(Low), Some(Opus), &Model::ALL), Some((None, Some(Medium))));
+        assert_eq!(next_up(Some(Haiku), Some(High), None, &Model::ALL), None);
         // No effort to raise (unset, or above `high`) and no model to raise.
-        assert_eq!(next_up(Some(Opus), None, Some(Opus)), None);
-        assert_eq!(next_up(None, None, None), None);
+        assert_eq!(next_up(Some(Opus), None, Some(Opus), &Model::ALL), None);
+        assert_eq!(next_up(None, None, None, &Model::ALL), None);
         // A model below the ceiling still goes up with no effort known.
-        assert_eq!(next_up(Some(Haiku), None, Some(Sonnet)), Some((Some(Sonnet), None)));
+        assert_eq!(next_up(Some(Haiku), None, Some(Sonnet), &Model::ALL), Some((Some(Sonnet), None)));
+    }
+
+    #[test]
+    fn next_up_skips_families_that_are_off() {
+        // Sonnet off: a Haiku worker goes straight to Opus.
+        assert_eq!(next_up(Some(Haiku), Some(Low), Some(Opus), &[Haiku, Opus]), Some((Some(Opus), Some(Low))));
+        // Nothing on above it up to the ceiling: the effort goes up on its own model.
+        assert_eq!(next_up(Some(Haiku), Some(Low), Some(Opus), &[Haiku]), Some((Some(Haiku), Some(Medium))));
+        assert_eq!(next_up(Some(Haiku), Some(Low), Some(Sonnet), &[Haiku, Opus]), Some((Some(Haiku), Some(Medium))), "Opus is above the ceiling");
+        // No rung left: no retry.
+        assert_eq!(next_up(Some(Sonnet), Some(High), Some(Opus), &[Sonnet]), None);
+        assert_eq!(next_up(Some(Sonnet), Some(High), Some(Opus), &[]), None);
     }
 
     #[test]
