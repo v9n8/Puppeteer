@@ -16,7 +16,7 @@ const { createRenderer, h } = await import('vue')
 const { createPinia } = await import('pinia')
 const { createMemoryHistory, createRouter } = await import('vue-router')
 const { startVite } = await import('./codexContextRuntime/vite.mjs')
-const { settle } = await import('./codexContextRuntime/desktop.mjs')
+const { settle, settleUntil } = await import('./codexContextRuntime/desktop.mjs')
 const { installTauri } = await import('./codexContextRuntime/tauri.mjs')
 
 const REAL_VIEW = fileURLToPath(new URL('../../views/FileViewerWindow.vue', import.meta.url))
@@ -63,12 +63,19 @@ test('a file-viewer pop-out whose view throws shows the card, and logs it', T, a
   mods.G.installGlobalErrorLogging(app, router, 'file-1a2b3c', new EventTarget())
   const root = nodeOps.createElement('div')
   app.mount(root)
-  await settle(8)
   try {
-    const cards = findAll(root, (n) => n.attrs?.role === 'alert')
+    // The view is a lazy chunk from Vite: wait for it, not for a fixed number of turns.
+    const findCards = () => findAll(root, (n) => n.attrs?.role === 'alert')
+    const findLogged = () => tauri.calls.filter((c) => c.cmd === 'log_ui_error').map((c) => c.args.report)
+    await settleUntil(
+      () => findCards().length > 0 && findLogged().length > 0,
+      () => `error card shown and logged (cards=${findCards().length} logs=${findLogged().length})`,
+    )
+    await settle(8) // a duplicate card or a second log would show up here
+    const cards = findCards()
     assert.equal(cards.length, 1)
     assert.match(textOf(cards[0]), /This part ran into an error.*fixture file viewer render failed.*Try again/)
-    const logged = tauri.calls.filter((c) => c.cmd === 'log_ui_error').map((c) => c.args.report)
+    const logged = findLogged()
     assert.equal(logged.length, 1)
     assert.deepEqual(
       [logged[0].source, logged[0].boundary, logged[0].component, logged[0].window, logged[0].message],

@@ -34,11 +34,37 @@ test('prefillAckWaiter: no answer in time → null', async () => {
   assert.equal(await answer, null)
 })
 
-test('waitUntilGone: true once the window is gone, false when it stays past the bound', async () => {
+test('waitUntilGone: true once the window is gone, false when it stays past the bound', async (t) => {
+  // Fake clock: with real time one sleep can outlast the whole window on a busy machine.
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 0 })
+  // Runs the wait to its end, moving the clock `stepMs` at a time. setImmediate is not mocked,
+  // so the awaited check and the loop body run between ticks.
+  const drive = async (promise, stepMs) => {
+    let done = false
+    let value
+    let error
+    promise.then(
+      (v) => {
+        done = true
+        value = v
+      },
+      (e) => {
+        done = true
+        error = e
+      },
+    )
+    for (let i = 0; i < 100 && !done; i++) {
+      await new Promise((r) => setImmediate(r))
+      if (!done) t.mock.timers.tick(stepMs)
+    }
+    assert.ok(done, 'waitUntilGone settled')
+    if (error) throw error
+    return value
+  }
   let checks = 0
-  assert.equal(await waitUntilGone(async () => ++checks >= 3, 1000, 1), true)
+  assert.equal(await drive(waitUntilGone(async () => ++checks >= 3, 1000, 1), 1), true)
   assert.equal(checks, 3)
   let stays = 0
-  assert.equal(await waitUntilGone(async () => (stays++, false), 20, 5), false)
-  assert.ok(stays >= 2)
+  assert.equal(await drive(waitUntilGone(async () => (stays++, false), 20, 5), 5), false)
+  assert.equal(stays, 5) // checks at 0, 5, 10, 15 and 20 ms; the 20 ms one is past the bound
 })

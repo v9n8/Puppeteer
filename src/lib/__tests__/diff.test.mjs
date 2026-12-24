@@ -154,7 +154,9 @@ test('Codex fileChange hunks: each hunk is exact and the badge adds them up', ()
   }
 })
 
-test('a one-line Edit of a 20 000-line file is one del and one add, fast', () => {
+// No wall-clock cap in these tests: the diff is bounded by its step budget and
+// table size, which the exact counts below pin; time fails on a loaded machine.
+test('a one-line Edit of a 20 000-line file is one del and one add (head and tail cut first)', (t) => {
   const a = Array.from({ length: 20_000 }, (_, i) => `line ${i}`)
   const b = [...a]
   b[12_345] = 'changed'
@@ -167,7 +169,7 @@ test('a one-line Edit of a 20 000-line file is one del and one add, fast', () =>
     { type: 'del', text: 'line 12345', oldNo: 12_346 },
     { type: 'add', text: 'changed', newNo: 12_346 },
   ])
-  assert.ok(ms < 200, `took ${ms.toFixed(1)} ms`)
+  t.diagnostic(`took ${ms.toFixed(1)} ms`)
 })
 
 test('the shared head and tail are cut before the middle is diffed', () => {
@@ -187,7 +189,7 @@ test('a middle Myers cannot finish within budget falls back to the exact table w
   assertExact(lines(r, 100, 300).join('\n'), lines(r, 2_000, 300).join('\n'), 'table')
 })
 
-test('two unrelated 5 000-line files: one removed block then one added block, in bounded time', () => {
+test('two unrelated 5 000-line files: one removed block then one added block', (t) => {
   const a = Array.from({ length: 5_000 }, (_, i) => `old ${i}`)
   const b = Array.from({ length: 5_000 }, (_, i) => `new ${i}`)
   a.unshift('same top')
@@ -204,10 +206,10 @@ test('two unrelated 5 000-line files: one removed block then one added block, in
   assert.ok(kinds.slice(1, 5_001).every((k) => k === 'del'))
   assert.ok(kinds.slice(5_001, 10_001).every((k) => k === 'add'))
   assert.deepEqual(rows.at(-1), { type: 'ctx', text: 'same end', oldNo: 5_002, newNo: 5_002 })
-  assert.ok(ms < 500, `took ${ms.toFixed(1)} ms`)
+  t.diagnostic(`took ${ms.toFixed(1)} ms`)
 })
 
-test('a large rewrite that still shares many lines stops at the budget and shows a block', () => {
+test('a large rewrite that still shares many lines stops at the budget and shows a block', (t) => {
   // Thousands of edits apart (past the budget) and too big for the exact
   // table, although an exact diff would keep many of the shared lines.
   const r = rng(9)
@@ -218,7 +220,7 @@ test('a large rewrite that still shares many lines stops at the budget and shows
   const { added, removed } = computeDiff(a.join('\n'), b.join('\n'), { fold: false })
   const ms = performance.now() - t0
   assert.deepEqual([added, removed], [4_000, 4_000])
-  assert.ok(ms < 500, `took ${ms.toFixed(1)} ms`)
+  t.diagnostic(`took ${ms.toFixed(1)} ms`)
 })
 
 test('empty sides and a trailing newline', () => {

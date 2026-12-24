@@ -3,6 +3,7 @@
 // composition, real Pinia stores) and renders the real `RunStatusBar.vue`, which
 // renders `SessionContextChip.vue` and its real `DropdownMenu`. Only the router
 // (memory history, one route) and the Tauri bridge below it are fixtures.
+import assert from 'node:assert/strict'
 import { createRenderer, defineComponent, h, nextTick } from 'vue'
 import { createPinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -19,6 +20,15 @@ export async function settle(rounds = 8) {
     flushFrames()
     await nextTick()
   }
+}
+
+/** Settle until `pred()` holds; fail with `what` (a string, or a function for a message built
+ *  at failure time) once `ms` of wall time pass. Lazy chunks served by Vite take as long as the
+ *  machine is busy, so a fixed number of rounds is not enough. */
+export async function settleUntil(pred, what, ms = 30_000) {
+  const end = Date.now() + ms
+  while (!pred() && Date.now() < end) await settle(2)
+  assert.ok(pred(), typeof what === 'function' ? what() : what)
 }
 
 export async function loadDesktop(vite) {
