@@ -54,7 +54,8 @@ export function accountOf(engine: PickerEngine, session: PickerSession, catalog:
     || null
 }
 
-function sourceOf(engine: PickerEngine, account: string | null, catalog: PickerCatalog): ModelSource | undefined {
+/** The catalog source a session of `engine` on `account` reads; Codex without an account has none. */
+export function sourceOf(engine: PickerEngine, account: string | null, catalog: PickerCatalog): ModelSource | undefined {
   if (engine === 'codex' && !account) return undefined
   return catalog.sources.find((s) => s.engine === engine && s.account_id === account)
 }

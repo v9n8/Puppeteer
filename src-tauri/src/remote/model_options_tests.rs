@@ -24,6 +24,7 @@ async fn the_frame_carries_verified_sources_defaults_and_project_overrides() {
     scanned(&db, "codex", &["gpt-6.2-sol", "gpt-6.2-astra"], None).await;
     let mut caches = models::snapshot(&db).await.unwrap().codex;
     caches.get_mut("x1").unwrap().models[0].context_window = Some(600_000);
+    caches.get_mut("x1").unwrap().models[0].effort_levels = vec!["medium".into(), "high".into()];
     caches.get_mut("x2").unwrap().models[0].context_window = Some(500_000);
     set(&db, "codex_models_cache_by_account", &serde_json::to_string(&caches).unwrap()).await;
     set(&db, "enabled_models", r#"{"claude":["claude-opus-5-5"],"codex":["gpt-6.2-sol"]}"#).await;
@@ -63,12 +64,16 @@ async fn the_frame_carries_verified_sources_defaults_and_project_overrides() {
     let json = serde_json::to_value(&payload).unwrap();
     assert_eq!(json["model_sources"][2], serde_json::json!({
         "engine": "codex", "account_id": "x1",
-        "models": [{ "value": "gpt-6.2-sol", "label": "gpt-6.2-sol", "context_window": 600000 }],
+        "models": [{ "value": "gpt-6.2-sol", "label": "gpt-6.2-sol", "effort_levels": ["medium", "high"], "context_window": 600000 }],
         "default_model": "gpt-6.2-sol", "reported_default": null,
     }));
     assert_eq!(json["codex_models"].as_array().unwrap().len(), 2);
     assert_eq!(json["codex_models"][0]["context_window"], 600000);
     assert!(json["codex_models"][1].get("context_window").is_none());
+    // Codex reasoning levels reach the controller on both paths; a row without any has no key.
+    assert_eq!(json["codex_models"][0]["effort_levels"], serde_json::json!(["medium", "high"]));
+    assert!(json["codex_models"][1].get("effort_levels").is_none());
+    assert!(json["model_sources"][0]["models"][0].get("effort_levels").is_none());
     assert_eq!(json["model_sources"][3]["models"].as_array().unwrap().len(), 1);
     assert_eq!(json["model_sources"][3]["models"][0]["context_window"], 500000);
     assert_eq!(json["default_engine"], "claude");

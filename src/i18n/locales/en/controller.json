@@ -53,7 +53,8 @@
     "settingsLockedRunning": "Settings are locked while the run is executing",
     "slashModel": "Change the model here, so Puppeteer and the agent use the same one.",
     "slashModelRunning": "Change the model here once this turn ends, so Puppeteer and the agent use the same one.",
-    "slashEffort": "Effort can't be changed from here yet: change it in the model picker in the desktop app."
+    "slashEffort": "Effort can't be changed from here yet: change it in the model picker in the desktop app.",
+    "slashEffortDraft": "Pick the effort here: it applies when this session starts."
   },
   "session": {
     "joining": "Joining…",

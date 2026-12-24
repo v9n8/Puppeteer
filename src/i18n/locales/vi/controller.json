@@ -53,7 +53,8 @@
     "settingsLockedRunning": "Không đổi được thiết lập khi run đang chạy",
     "slashModel": "Đổi model ở đây để Puppeteer và agent dùng cùng một model.",
     "slashModelRunning": "Đổi model ở đây sau khi lượt này xong, để Puppeteer và agent dùng cùng một model.",
-    "slashEffort": "Chưa đổi được effort từ đây: hãy đổi trong bộ chọn Model ở app desktop."
+    "slashEffort": "Chưa đổi được effort từ đây: hãy đổi trong bộ chọn Model ở app desktop.",
+    "slashEffortDraft": "Chọn effort ở đây: mức này áp dụng khi session bắt đầu."
   },
   "session": {
     "joining": "Đang tham gia…",

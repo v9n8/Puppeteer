@@ -32,7 +32,7 @@ import type { PasteSaveResult } from '../pasteFile'
 import type { PasteAsFileSetting } from '@/lib/pasteAsFile'
 import type { RateLimitWindows } from '@/stores/liveRuns'
 import type { ConnStatus } from '../connection'
-import type { CombinedOption } from '@/lib/engineOptions'
+import type { CombinedOption, EffortLevel } from '@/lib/engineOptions'
 import type {
   ClaudeAccountChoice, ClaudeAccountUsage, PlanBudget, QuestionAnswers,
   RemoteDecision, SlashCommand,
@@ -69,6 +69,9 @@ const props = defineProps<{
   codexAccountId: string
   engine: string
   model: string
+  /** A new session's effort pick ('' = Default) and the levels its select offers ([] = no select). */
+  effort: string
+  draftEffortLevels: EffortLevel[]
   permissionMode: string
   /** The mode a run without a pick takes ('' = older Host). */
   defaultPermissionMode: string
@@ -112,6 +115,7 @@ const emit = defineEmits<{
   clearNotice: []
   'update:engine': [value: string]
   'update:model': [value: string]
+  'update:effort': [value: string]
   'update:permissionMode': [value: string]
   'update:claudeAccountId': [value: string]
   'update:codexAccountId': [value: string]
@@ -379,6 +383,8 @@ onUnmounted(() => {
       :codex-account-id="codexAccountId"
       :engine="engine"
       :model="model"
+      :effort="effort"
+      :draft-effort-levels="draftEffortLevels"
       :permission-mode="permissionMode"
       :default-permission-mode="defaultPermissionMode"
       :running="running"
@@ -391,6 +397,7 @@ onUnmounted(() => {
       @cancel="emit('cancel')"
       @update:engine="emit('update:engine', $event)"
       @update:model="emit('update:model', $event)"
+      @update:effort="emit('update:effort', $event)"
       @update:permission-mode="emit('update:permissionMode', $event)"
       @update:claude-account-id="emit('update:claudeAccountId', $event)"
       @update:codex-account-id="emit('update:codexAccountId', $event)"

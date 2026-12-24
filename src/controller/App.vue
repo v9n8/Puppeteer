@@ -73,6 +73,7 @@ import {
 } from './protocol'
 import { intersectEnabled } from '@/lib/enabledModels'
 import { accountsForModel, modelGroups, resolveSelection, selectionProblem, type PickerEngine } from './sessionPicker'
+import { draftEffortLevels, draftEffortToSend } from './draftEffort'
 import { isRemoteRefusedMode } from '@/lib/remotePermissionModes'
 import { gapBackfillRun, planReauth } from '@/lib/controllerResync'
 
@@ -203,6 +204,8 @@ watch(
 const engine = ref('')
 const model = ref('')
 const permissionMode = ref('')
+// A new session's effort pick ('' = Default), sent once with its first turn.
+const effort = ref('')
 let applyingMeta = false
 watch(
   () => store.state.runMeta,
@@ -432,6 +435,7 @@ const pickerSession = computed(() => {
 const shownSelection = computed(() => resolveSelection(pickerSession.value, pickerCatalog.value))
 const shownEngine = computed(() => shownSelection.value?.engine ?? engine.value)
 const shownModel = computed(() => shownSelection.value?.model ?? model.value)
+const effortLevels = computed(() => draftEffortLevels(runId.value, shownSelection.value, pickerCatalog.value))
 // Why Send is off, as the desktop composer says it (an older Host: never).
 const selectionHint = computed(() => {
   const problem = store.state.modelSources ? selectionProblem(pickerSession.value, pickerCatalog.value) : null
@@ -464,6 +468,7 @@ function startNewSession(projectId: string): void {
   engine.value = ''
   model.value = ''
   permissionMode.value = ''
+  effort.value = ''
 }
 
 /** Open a run: tell the Host to stream it, then show it. */
@@ -829,6 +834,7 @@ function sendNewSession(projectId: string, turn: ComposerTurn): void {
     expectedAccountId: shownSelection.value ? shownSelection.value.accountId ?? '' : undefined,
     engine: shownEngine.value,
     model: shownModel.value,
+    effort: draftEffortToSend(effort.value, effortLevels.value),
     permissionMode: permissionMode.value,
     mentions: turn.mentions,
     attachments: turn.attachments,
@@ -1055,6 +1061,8 @@ function onRequestFiles(): void {
     :codex-account-id="shownAccountId('codex')"
     :engine="shownEngine"
     :model="shownModel"
+    :effort="effort"
+    :draft-effort-levels="effortLevels"
     :permission-mode="permissionMode"
     :default-permission-mode="sessionDefaultPermissionMode"
     :sending="sending"
@@ -1081,6 +1089,7 @@ function onRequestFiles(): void {
     @clear-notice="store.clearNotice()"
     @update:engine="onEngine"
     @update:model="onModel"
+    @update:effort="effort = $event"
     @update:permission-mode="onPermissionMode"
     @update:claude-account-id="onClaudeAccount"
     @update:codex-account-id="onCodexAccount"

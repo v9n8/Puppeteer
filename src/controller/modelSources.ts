@@ -33,6 +33,11 @@ export interface ModelSourceFields {
 
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null)
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+/** `effort_levels` with its string entries; absent (or none left) stays absent. */
+const stringList = (v: unknown) => {
+  const levels = Array.isArray(v) ? v.filter((l): l is string => typeof l === 'string') : []
+  return levels.length ? { effort_levels: levels } : {}
+}
 
 /** Rows with a string value and label; one bad row does not cost the others. */
 export function parseFetchedModels(v: unknown): FetchedModel[] {
@@ -43,6 +48,7 @@ export function parseFetchedModels(v: unknown): FetchedModel[] {
       value: m.value as string,
       label: m.label as string,
       ...(typeof m.description === 'string' ? { description: m.description } : {}),
+      ...stringList(m.effort_levels),
       ...(isCatalogWindow(m.context_window) ? { context_window: m.context_window } : {}),
     }))
 }

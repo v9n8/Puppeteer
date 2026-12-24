@@ -2,7 +2,7 @@
 // Run: node --test src/lib/__tests__/controllerModelSources.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { parseModelSources } from '../../controller/modelSources.ts'
+import { parseFetchedModels, parseModelSources } from '../../controller/modelSources.ts'
 
 test('an older Host sends none of the fields and none appear', () => {
   assert.deepEqual(parseModelSources({ engines: [] }), {})
@@ -28,4 +28,20 @@ test('sources, project overrides and the default engine are read; malformed part
     p1: { engine: 'claude', model_claude: 'claude-opus-5-5[1m]', model_codex: null, claude_account_id: 'a1', codex_account_id: null },
   })
   assert.equal(out.default_engine, 'claude')
+})
+
+test('a row keeps the string entries of its effort levels; none left or absent stays absent', () => {
+  const rows = [
+    { value: 'gpt-x', label: 'gpt-x', effort_levels: ['low', 3, 'high'] },
+    { value: 'gpt-y', label: 'gpt-y' },
+    { value: 'gpt-z', label: 'gpt-z', effort_levels: [3] },
+  ]
+  const check = (models) => {
+    assert.deepEqual(models[0].effort_levels, ['low', 'high'])
+    assert.equal('effort_levels' in models[1], false)
+    assert.equal('effort_levels' in models[2], false)
+  }
+  check(parseModelSources({ model_sources: [{ engine: 'codex', account_id: 'x1', models: rows }] }).model_sources[0].models)
+  // The top-level codex_models / claude_models go through the same parser.
+  check(parseFetchedModels(rows))
 })

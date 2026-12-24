@@ -51,6 +51,7 @@ fn wire(m: models::ModelOption) -> DiscoveredModel {
         value: m.value,
         label: m.label,
         description: m.description,
+        effort_levels: m.effort_levels,
         context_window: m.context_window,
     }
 }

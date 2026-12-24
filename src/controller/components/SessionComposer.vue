@@ -2,9 +2,10 @@
 /**
  * Controller composer (Phase 4 parity, ported from RunView regions ~2603-2827 +
  * supporting logic). Backend-agnostic: props in, events out. Parity scope is
- * DELIBERATELY limited to four features — engine/model selectors, permission
- * mode, slash-command palette and `@`-mention/attachments; context-meter,
- * budget and engine handoff are OUT of scope.
+ * DELIBERATELY limited to four features — engine/model selectors (+ draft
+ * effort), permission mode, slash-command palette and `@`-mention/attachments;
+ * context-meter, budget, engine handoff and a started run's effort are OUT of
+ * scope.
  *
  * Tauri-free: attachments are read via the browser {@link FileReader} into
  * base64 (no Tauri fs); `@`-mention paths come from the `projectFiles` prop and
@@ -19,7 +20,7 @@ import { Button, AppSelect } from '@/components/ui'
 import HeaderButton from './HeaderButton.vue'
 
 const { t } = useI18n()
-import type { CombinedOption } from '@/lib/engineOptions'
+import type { CombinedOption, EffortLevel } from '@/lib/engineOptions'
 import { parsePick, pickValue } from '@/lib/sessionSelection'
 import { remotePermissionChoices } from '@/lib/remotePermissionModes'
 import { isImeKey } from '@/lib/imeKey'
@@ -33,6 +34,7 @@ import { announce, clearAnnouncement } from '@/lib/liveAnnounce'
 import { accountPicker } from '../accounts'
 import type { ClaudeAccountChoice } from '../protocol'
 import type { CmdAttachment, SlashCommand } from '../protocol'
+import { draftEffortChoices } from '../draftEffort'
 
 /** One outbound turn assembled by the composer. */
 export interface ComposerTurn {
@@ -63,6 +65,9 @@ const props = withDefaults(
     /** Engine selectors (empty = default). */
     engine?: string
     model?: string
+    /** A draft's effort pick ('' = Default) and levels ([] = no select). */
+    effort?: string
+    draftEffortLevels?: EffortLevel[]
     permissionMode?: string
     /** The mode a run without a pick takes; '' = an older Host that does not say. */
     defaultPermissionMode?: string
@@ -90,6 +95,8 @@ const props = withDefaults(
     codexAccountId: '',
     engine: '',
     model: '',
+    effort: '',
+    draftEffortLevels: () => [],
     permissionMode: '',
     defaultPermissionMode: '',
     running: false,
@@ -106,6 +113,7 @@ const emit = defineEmits<{
   cancel: []
   'update:engine': [value: string]
   'update:model': [value: string]
+  'update:effort': [value: string]
   'update:permissionMode': [value: string]
   'update:claudeAccountId': [value: string]
   'update:codexAccountId': [value: string]
@@ -133,6 +141,7 @@ const shownPick = computed(() => (props.engine === 'claude' || props.engine === 
 const permissionChoices = computed(() =>
   remotePermissionChoices(t, props.permissionMode, props.defaultPermissionMode, t('controller.composer.modelDefault')),
 )
+const effortChoices = computed(() => draftEffortChoices(t, props.effort, props.draftEffortLevels))
 // The engine the parent resolved (the pick's, the run's, else the defaults').
 const selectedEngine = computed(() => props.engine || 'claude')
 
@@ -181,8 +190,8 @@ function onModelSelect(value: string): void {
   emit('update:model', pick.model)
 }
 
-// `/model` and `/effort` are not sent (composerOwnedSlash): a one-line notice,
-// and `/model` opens this popover on its model select.
+// `/model` and `/effort` are not sent (composerOwnedSlash): a one-line notice;
+// `/model` and a draft's `/effort` open this popover on their select.
 const slashHint = ref('')
 let slashHintTimer: ReturnType<typeof setTimeout> | null = null
 let settingsBySlash = false
@@ -205,7 +214,7 @@ function runOwnedSlash(a: OwnedSlashAction): void {
     settingsBySlash = true
     // AppSelect has no focus API; its trigger is the root's first button. Mid-turn
     // it is disabled, so focus stays in the composer.
-    void nextTick(() => settingsRoot.value?.querySelector<HTMLButtonElement>('[data-controller-run-settings="model"] > button')?.focus())
+    void nextTick(() => settingsRoot.value?.querySelector<HTMLButtonElement>(`[data-controller-run-settings="${a.focus ?? 'model'}"] > button`)?.focus())
   })
 }
 // Closing with focus inside unmounts the popover and drops focus to <body>.
@@ -444,7 +453,7 @@ function selectSlash(name: string): void {
   slashOpen.value = false
   // `model` / `effort` act at once and insert nothing; like the desktop, only the
   // command token goes, and a stale pick still acts.
-  const owned = composerOwnedSlash(`/${name}`, props.running)
+  const owned = composerOwnedSlash(`/${name}`, props.running, props.engine, !!effortChoices.value)
   if (owned) {
     if (next) text.value = value.slice(caret).trimStart()
     runOwnedSlash(owned)
@@ -621,7 +630,7 @@ function submit(): void {
   // Before the send guards: nothing is sent, and `/model` is the way to the model
   // select when a selection hint blocks sending. Attachments stay for the next turn;
   // a command Codex lacks keeps its text too, like the desktop.
-  const owned = composerOwnedSlash(text.value, props.running, props.engine)
+  const owned = composerOwnedSlash(text.value, props.running, props.engine, !!effortChoices.value)
   if (owned) {
     if (!owned.keepDraft) text.value = ''
     runOwnedSlash(owned)
@@ -891,6 +900,20 @@ function onKeydown(e: KeyboardEvent): void {
                     class="h-8 w-full"
                     :title="t('controller.composer.modelTitle')"
                     @update:model-value="onModelSelect"
+                  />
+                </div>
+                <div v-if="effortChoices" class="space-y-1.5">
+                  <p class="text-2xs font-medium uppercase tracking-wider text-muted-foreground">
+                    {{ t('settings.ai.defaultEffort') }}
+                  </p>
+                  <AppSelect
+                    :model-value="effortChoices.shown"
+                    size="sm"
+                    data-controller-run-settings="effort"
+                    :options="effortChoices.options"
+                    :aria-label="effortChoices.ariaLabel"
+                    class="w-full"
+                    @update:model-value="emit('update:effort', $event)"
                   />
                 </div>
 

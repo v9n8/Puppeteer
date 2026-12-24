@@ -542,6 +542,10 @@ pub struct DiscoveredModel {
     pub label: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// Codex: the reasoning levels the model takes (`ModelOption::effort_levels`);
+    /// empty = the catalog does not say (Claude, an older cache).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub effort_levels: Vec<String>,
     #[serde(
         default,
         deserialize_with = "crate::commands::models::deserialize_context_window",

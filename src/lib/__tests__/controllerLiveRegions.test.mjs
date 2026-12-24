@@ -134,7 +134,7 @@ test('submit: an accepted send while re-sets are pending keeps both notices clea
   assert.deepEqual([slashHint.value, pasteError.value, f.live().length], ['', '', 2])
   const emitted = []
   const submit = runInNewContext(`${composerFn('submit')}\nsubmit`, {
-    composerOwnedSlash, props: { running: false, engine: 'claude' }, runOwnedSlash: () => {},
+    composerOwnedSlash, props: { running: false, engine: 'claude' }, effortChoices: { value: null }, runOwnedSlash: () => {},
     primaryDisabled: { value: false }, text: { value: 'fix the bug' }, pendingImages: { value: [] }, pendingFiles: { value: [] },
     pendingFileData: new Map(), collectMentions: () => [], emit: (...args) => emitted.push(args), nextTick: () => {}, autoResize: () => {},
     pasteError, slashHint, mentionOpen: { value: false }, slashOpen: { value: false }, clearAnnouncement,

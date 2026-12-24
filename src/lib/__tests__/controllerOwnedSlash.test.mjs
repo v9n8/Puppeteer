@@ -5,6 +5,7 @@
 // or the engine's list.
 // UX-200: on a Codex run `/init`, `/clear`, `/usage` are stopped the same way
 // (the text stays, as on the desktop) and the palette does not offer them.
+// UX-211: in a new session with an Effort select, `/effort` opens the popover on it.
 // Run: node --test src/lib/__tests__/controllerOwnedSlash.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -40,6 +41,20 @@ test('composerOwnedSlash: /model opens the settings (locked mid-turn), /effort o
   for (const running of [false, true]) {
     assert.deepEqual(composerOwnedSlash('/effort high', running), { cmd: 'effort', openSettings: false, hintKey: 'controller.composer.slashEffort' })
   }
+})
+
+test('composerOwnedSlash: in a new session with an Effort select, /effort opens it', () => {
+  const draft = { cmd: 'effort', openSettings: true, focus: 'effort', hintKey: 'controller.composer.slashEffortDraft' }
+  for (const engine of ['claude', 'codex']) {
+    assert.deepEqual(composerOwnedSlash('/effort', false, engine, true), draft, engine)
+    assert.deepEqual(composerOwnedSlash('/effort high', false, engine, true), draft, engine)
+    // A started run, or a draft model without effort: the notice only.
+    for (const running of [false, true]) {
+      assert.deepEqual(composerOwnedSlash('/effort', running, engine, false), { cmd: 'effort', openSettings: false, hintKey: 'controller.composer.slashEffort' })
+    }
+  }
+  // /model does not care about the Effort select.
+  assert.deepEqual(composerOwnedSlash('/model', false, 'claude', true), { cmd: 'model', openSettings: true, hintKey: 'controller.composer.slashModel' })
 })
 
 test('paletteKeyAction: a typed /model or /effort beats another highlighted row', () => {
@@ -80,13 +95,13 @@ test('the composer keys: the highlighted row is still picked otherwise', () => {
   assert.deepEqual(press('Tab', { draft: '/rev', items: ['review'] }), { picks: ['review'], sent: [], prevented: true, slashOpen: true })
 })
 
-function pick(draft, name, { caret = draft.length, running = false } = {}) {
+function pick(draft, name, { caret = draft.length, running = false, effort = false } = {}) {
   const actions = []
   const text = { value: draft }
   const slashOpen = { value: true }
   const selectSlash = runInNewContext(`${composerFn('selectSlash')}\nselectSlash`, {
     textAndCaret: () => ({ value: text.value, caret }),
-    pickSlashCommand, composerOwnedSlash, props: { running },
+    pickSlashCommand, composerOwnedSlash, props: { running }, effortChoices: { value: effort ? {} : null },
     slashQuery: { value: draft.slice(1, caret) }, slashOpen, text,
     runOwnedSlash: (a) => actions.push(a), composerEl: { value: null }, nextTick: (fn) => fn(),
   })
@@ -101,6 +116,8 @@ test('a palette pick of model / effort acts at once and inserts nothing', () => 
   assert.deepEqual(pick('/mo fix it', 'model', { caret: 3 }).text, 'fix it')
   const effort = pick('/eff', 'effort', { running: true })
   assert.deepEqual([effort.text, effort.actions], ['', [{ cmd: 'effort', openSettings: false, hintKey: 'controller.composer.slashEffort' }]])
+  const draft = pick('/eff', 'effort', { effort: true })
+  assert.deepEqual([draft.text, draft.actions], ['', [{ cmd: 'effort', openSettings: true, focus: 'effort', hintKey: 'controller.composer.slashEffortDraft' }]])
 })
 
 test('a click on another row still inserts that row', () => {
@@ -108,7 +125,7 @@ test('a click on another row still inserts that row', () => {
   assert.deepEqual([click.text, click.actions], ['/model-x', []])
 })
 
-function submitWith(draft, running, { hint = '', engine } = {}) {
+function submitWith(draft, running, { hint = '', engine, effort = false } = {}) {
   const emitted = []
   const actions = []
   const text = { value: draft }
@@ -117,7 +134,7 @@ function submitWith(draft, running, { hint = '', engine } = {}) {
   const pendingFileData = new Map([['file-0', { name: 'a.txt', mime: 'text/plain', data_base64: 'YQ==' }]])
   const slashHint = { value: hint }
   const submit = runInNewContext(`${composerFn('submit')}\nsubmit`, {
-    composerOwnedSlash, props: { running, engine }, runOwnedSlash: (a) => actions.push(a),
+    composerOwnedSlash, props: { running, engine }, effortChoices: { value: effort ? {} : null }, runOwnedSlash: (a) => actions.push(a),
     primaryDisabled: { value: false }, text, pendingImages, pendingFiles, pendingFileData,
     collectMentions: () => [], emit: (...args) => emitted.push(args), nextTick: () => {}, autoResize: () => {},
     pasteError: { value: '' }, slashHint, mentionOpen: { value: false }, slashOpen: { value: false }, clearAnnouncement,
@@ -132,6 +149,8 @@ test('submit: a typed /model is not sent, even mid-turn; the attachments stay', 
   assert.deepEqual([r.text, r.images, r.files, r.fileData], ['', 1, 1, 1])
   assert.deepEqual(r.actions.map((a) => a.hintKey), ['controller.composer.slashModelRunning'])
   assert.deepEqual(submitWith('/effort', false).emitted, [])
+  const draft = submitWith('/effort', false, { effort: true })
+  assert.deepEqual([draft.emitted, draft.text, draft.actions.map((a) => a.hintKey)], [[], '', ['controller.composer.slashEffortDraft']])
 })
 
 test('submit: /usage and plain prompts are still sent', () => {
@@ -197,6 +216,16 @@ test('runOwnedSlash: /effort only shows its notice', () => {
   assert.deepEqual(r.selectors, [])
 })
 
+test('runOwnedSlash: /effort in a new session opens the popover on the Effort select', () => {
+  const r = runWith(composerOwnedSlash('/effort', false, 'claude', true))
+  assert.equal(r.slashHint.value, 't:controller.composer.slashEffortDraft')
+  assert.equal(r.settingsOpen.value, false)
+  r.tasks.find((x) => x.ms === undefined || x.ms === 0).cb()
+  assert.equal(r.settingsOpen.value, true)
+  assert.deepEqual(r.focused, ['[data-controller-run-settings="effort"] > button'])
+  assert.ok(r.tasks.some((x) => x.ms === 8000), 'the notice does not go away by itself')
+})
+
 test('the template: the model select can take focus, the notice is info, closing gives focus back', () => {
   assert.match(COMPOSER, /<AppSelect\s+:model-value="shownPick"[^>]*data-controller-run-settings="model"/)
   // One live region for the composer's whole life: unmounting it when the
@@ -223,7 +252,7 @@ test('the template: with the popover open, the notice sits at the top of it', ()
 })
 
 test('i18n: every notice exists in en and vi', () => {
-  const keys = [composerOwnedSlash('/model', false), composerOwnedSlash('/model', true), composerOwnedSlash('/effort', false)]
+  const keys = [composerOwnedSlash('/model', false), composerOwnedSlash('/model', true), composerOwnedSlash('/effort', false), composerOwnedSlash('/effort', false, '', true)]
     .map((a) => a.hintKey)
   for (const lang of ['en', 'vi']) {
     const messages = JSON.parse(read(`../../i18n/locales/${lang}/controller.json`))
@@ -275,7 +304,8 @@ test('submit: a Codex /clear mid-turn is not steered', () => {
 
 test('submit and the palette pass the composer engine', () => {
   const body = COMPOSER.match(/^function submit\([\s\S]*?^\}/m)[0]
-  assert.match(body, /composerOwnedSlash\(text\.value, props\.running, props\.engine\)/)
+  assert.match(body, /composerOwnedSlash\(text\.value, props\.running, props\.engine, !!effortChoices\.value\)/)
+  assert.match(COMPOSER.match(/^function selectSlash\([\s\S]*?^\}/m)[0], /composerOwnedSlash\(`\/\$\{name\}`, props\.running, props\.engine, !!effortChoices\.value\)/)
   assert.match(COMPOSER, /const slashNames = computed\(\(\) => paletteSlashNames\([^\n]*props\.engine\)\)/)
 })
 
