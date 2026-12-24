@@ -111,7 +111,8 @@ pub(crate) async fn follow(
 ) -> Result<Followed, String> {
     let s = Scope { db, project_id, project_name, project_path, cwd, dirs };
     Ok(match follow_in(&s, session_id, changed).await? {
-        Some(done) => Followed { done: Some(done), _walks: None },
+        // The run's log was rebuilt from the file it moved to: its context window goes back in.
+        Some(done) => Followed { done: Some(super::claude_window_reading::after_sync(db, Ok(done)).await?), _walks: None },
         // Taken after any walk of this sync ended: a walk holds the write side.
         None => Followed { done: None, _walks: Some(sync_guard().await) },
     })

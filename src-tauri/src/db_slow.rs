@@ -24,6 +24,9 @@ pub const USAGE_REBUILD_DELAY: Duration = Duration::from_secs(30);
 /// Synced Codex sessions get their rollout's context reading (one filtered read per
 /// rollout), between the usage rebuild and the search catch-up.
 pub const CODEX_READING_BACKFILL_DELAY: Duration = Duration::from_secs(40);
+/// Synced Claude sessions get the window the CLI reports (one read per log, one probe
+/// per login), after the Codex readings.
+pub const CLAUDE_WINDOW_BACKFILL_DELAY: Duration = Duration::from_secs(50);
 /// The search index catch-up writes one transaction per changed run; a search
 /// in the first minute only misses what changed while the app was closed.
 pub const SEARCH_CATCH_UP_DELAY: Duration = Duration::from_secs(60);

@@ -189,6 +189,9 @@ pub fn run() {
                     }
                 });
             }
+            // Claude sessions synced from the CLI get the window it reports. Before the
+            // watcher starts: its syncs probe and announce through the app.
+            commands::claude_window_reading::start(app.handle().clone(), db.clone());
             // Claude accounts made before UX-32 get the global config linked in.
             {
                 let db = db.clone();

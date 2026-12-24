@@ -89,6 +89,10 @@ pub(crate) async fn resync(db: &Db, registry: &RunRegistry, run_id: &str, stores
     let not_grown = size.zip(synced_size).is_some_and(|(n, s)| n <= s);
     if tracked == Some(file.as_path()) && not_grown && log.is_file() {
         tracing::info!(event = "run_resync_unchanged", run_id, transcript = %file.display());
+        // A session synced before the CLI's window was read gets it now.
+        if !codex {
+            crate::commands::claude_window_reading::ensure(db, run_id).await;
+        }
         return Ok(ResyncOutcome { transcript_path: file.to_string_lossy().into_owned(), unchanged: true });
     }
     // A warm process holds the run's pre-resync state: the next turn spawns anew.
@@ -112,9 +116,12 @@ pub(crate) async fn resync(db: &Db, registry: &RunRegistry, run_id: &str, stores
     drop(walks);
     match outcome {
         SyncOutcome::Updated(id) if id == run_id => {
-            // The rebuilt log has no context reading: the rollout's last one goes back in.
+            // The rebuilt log has no context reading: the rollout's last one goes back in,
+            // or the window the Claude CLI reports.
             if codex {
                 crate::commands::codex_rollout_reading::ensure(db, run_id).await;
+            } else {
+                crate::commands::claude_window_reading::ensure(db, run_id).await;
             }
             tracing::info!(event = "run_resynced", run_id, transcript = %file.display());
             Ok(ResyncOutcome { transcript_path: file.to_string_lossy().into_owned(), unchanged: false })

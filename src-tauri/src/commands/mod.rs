@@ -13,6 +13,8 @@ pub mod azure_accounts;
 pub(crate) mod chain_purge;
 pub mod claude_accounts;
 pub mod claude_model_list;
+pub(crate) mod claude_window_probe;
+pub(crate) mod claude_window_reading;
 pub mod cli_login;
 pub mod clipboard;
 pub mod clipboard_image;
