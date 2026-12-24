@@ -259,7 +259,7 @@ async function composer({ over = true, watch = { at: inAnHour() }, hold = 'budge
 test('a scheduled chip says when it goes; the notice says the first goes by itself', async () => {
   const { q, sent } = await composer()
   const [first, second] = q.queuedMessages.value
-  assert.match(first.watchLabel, /^queueWatch\.chipAt@\d\d:\d\d/)
+  assert.match(first.watchLabel, /^queueWatch\.chipAt@(?:.+, )?\d\d:\d\d$/)
   assert.equal(first.watched, true)
   assert.equal(first.sendNowStrong, false)
   assert.equal(second.watchLabel, '')
