@@ -75,6 +75,8 @@ export function createBackend({ runs, logs = {}, settings = {} }) {
       case 'list_live_runs': return state.runs.filter((r) => r.status === 'running').map((r) => r.id)
       // The composer reads the PR lists, gated by a feature: every feature off.
       case 'get_features': return []
+      // The session composer reads the side chats it may reference: none.
+      case 'side_chat_refs': return []
       default:
         // Every other read of a run view (accounts of other services, flags,
         // servers, bookmarks...) is unrelated to the meter: empty.

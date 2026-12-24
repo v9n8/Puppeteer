@@ -28,7 +28,7 @@ export interface MirroredSendDeps {
   draftQuotes: Ref<DraftQuote[]>
   /** The composer's busy flag: set for the whole fork-and-send, as for any send. */
   sendingFollowUp: Ref<boolean>
-  mentionRefs: { referenceBlocks: (text: string) => string[] }
+  mentionRefs: { referenceBlocks: (text: string, opts?: { sideChats?: boolean }) => string[]; sideChatRefCount: (text: string) => number }
 }
 
 export function useMirroredSend(
@@ -125,7 +125,9 @@ export function useMirroredSend(
     // Stored too: opening the fork below switches the composer before its draft
     // watcher would save the emptied one under the synced session.
     draftsStore.clear(run.id)
-    const prompt = outgoingPrompt(message, t('run.attachFileLabel'), deps.mentionRefs.referenceBlocks(message.text))
+    // The fork is another session: the synced session's side chats are not its own, `session_read` refuses them.
+    if (deps.mentionRefs.sideChatRefCount(message.text)) toast.info(t('run.sideChat.refDroppedOnFork'))
+    const prompt = outgoingPrompt(message, t('run.attachFileLabel'), deps.mentionRefs.referenceBlocks(message.text, { sideChats: false }))
     await sendToFork(fork.id, message, prompt, override, picks)
   }
 

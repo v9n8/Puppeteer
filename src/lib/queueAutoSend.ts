@@ -50,7 +50,7 @@ export interface QueueAutoSendDeps {
    * Blocks the prompt gets after the text (the PRs and sessions it names), as the
    * composer adds them; `runId` is the session sending, which it never references.
    */
-  referenceBlocks?(projectId: string, text: string, runId: string): string[]
+  referenceBlocks?(projectId: string, text: string, runId: string): string[] | Promise<string[]>
 }
 
 export function createQueueAutoSend(deps: QueueAutoSendDeps) {
@@ -88,6 +88,8 @@ export function createQueueAutoSend(deps: QueueAutoSendDeps) {
       queue.markTurnEnd(runId, 'done')
       return turnEnded(runId, projectId, 'done')
     }
+    // Read before the checks below, so no wait sits between them and the send.
+    const refs = await deps.referenceBlocks?.(projectId, message.text, runId)
     // Another send (typed, remote, a conductor wake) already started the next
     // turn: this one waits for that turn to end.
     if (deps.isRunning(runId)) {
@@ -100,7 +102,7 @@ export function createQueueAutoSend(deps: QueueAutoSendDeps) {
       queue.markTurnEnd(runId, 'done')
       return
     }
-    const prompt = outgoingPrompt(message, t('run.attachFileLabel'), deps.referenceBlocks?.(projectId, message.text, runId))
+    const prompt = outgoingPrompt(message, t('run.attachFileLabel'), refs)
     try {
       await deps.send(runId, projectId, { message, prompt, engine, picks })
     } catch (e) {

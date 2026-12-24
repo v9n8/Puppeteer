@@ -703,7 +703,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   const {
     fileListVersion, mentionOpen, mentionIndex, ensureProjectFiles, pathChecker, fileMatcher,
     mentionChipResolve, fileExists, openFile, mentionItems, detectMention, selectMention, mentionFileInComposer, mentionRefs,
-  } = useComposerMention(core, { composerEl, followUpInput, historyEntries })
+  } = useComposerMention(core, { composerEl, followUpInput, historyEntries, ownSideChats: true })
 
   // ── Slash-command palette: useComposerSlash ──────────────────────────────
   const slash = useComposerSlash(core, { composerEl, followUpInput, historyEntries, openForSlash, editingMessage })
@@ -895,13 +895,13 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
       // decline nothing is pushed and no "thinking" indicator appears.
       const override = await preflightBudget(runEngine, schedule && take)
       if (override === null || !sameSelection(choice, selection.value)) return 'declined'
+      const message = take(), { images, quotes } = message
+      const refs = await mentionRefs.blocksFor(id, message.text)
       // Read now, not before the dialog: the turn may have ended while it was open.
       const running = isRunningNow(live.get(id)?.status, runsStore.runs, id)
-
-      const message = take(), { images, quotes } = message
       if (steer) message.steerId = crypto.randomUUID() // a held copy's name (`withdrawLateSteer`)
       // Quotes go ahead of the text as blockquotes, as `> ` text in the draft did.
-      const prompt = outgoingPrompt(message, t('run.attachFileLabel'), mentionRefs.referenceBlocks(message.text))
+      const prompt = outgoingPrompt(message, t('run.attachFileLabel'), refs)
 
       if (isFetched) {
         // First message of a fetched run (fresh session or issue/PR): it becomes

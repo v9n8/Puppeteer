@@ -266,6 +266,19 @@ test('background: the run id reaches the blocks, so a session block leaves the r
   assert.equal(sends[0].prompt, 'see @session:run-2\n\nReferenced sessions — x:\n- «Other» (run id run-2)')
 })
 
+test('background: reference blocks read asynchronously (a side chat list) still reach the prompt', async () => {
+  stored.clear()
+  const { store, sends, turnEnd } = background({
+    referenceBlocks: async () => ['Referenced side chats:\n- «Why slow» — a side chat of this session (run id side-1).'],
+  })
+  store.remove('run-1', store.get('run-1').items[0].id)
+  store.enqueue('run-1', draft('see @session:side-1'), picks)
+  store.remove('run-1', store.get('run-1').items[0].id)
+  store.markTurnEnd('run-1', 'done')
+  await turnEnd()
+  assert.equal(sends[0].prompt, 'see @session:side-1\n\nReferenced side chats:\n- «Why slow» — a side chat of this session (run id side-1).')
+})
+
 test('background: no reference blocks (none named, or no dep) leave the prompt as it was', async () => {
   const none = background({ referenceBlocks: () => [] })
   await none.turnEnd()

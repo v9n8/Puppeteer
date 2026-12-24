@@ -7,7 +7,7 @@ import { useI18n } from 'vue-i18n'
 import { useElementSize, useWindowSize } from '@vueuse/core'
 import {
   Play, Square, FileText, Send, FolderClosed, X,
-  Paperclip, Clock, Pencil, MessageSquareText, BookOpen, Server, Globe, Puzzle, GitPullRequest, AlertTriangle,
+  Paperclip, Clock, Pencil, MessageSquareText, MessagesSquare, BookOpen, Server, Globe, Puzzle, GitPullRequest, AlertTriangle,
   AlarmClock, AlarmClockOff,
 } from 'lucide-vue-next'
 import CapturePicker from '@/components/CapturePicker.vue'
@@ -378,10 +378,15 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
               />
             </template>
             <template v-else-if="item.kind === 'session'">
-              <MessageSquareText class="h-3.5 w-3.5 shrink-0 opacity-60" />
-              <span class="truncate font-sans">{{ item.session.title || t('palette.untitledSession') }}</span>
+              <component :is="item.session.sideOf ? MessagesSquare : MessageSquareText" class="h-3.5 w-3.5 shrink-0 opacity-60" />
+              <span class="truncate font-sans">
+                {{ item.session.title || t(item.session.sideOf ? 'run.sideChat.untitled' : 'palette.untitledSession') }}
+              </span>
               <span class="ml-auto shrink-0 text-muted-foreground">{{ item.session.short }}</span>
-              <span v-if="item.session.archived" class="shrink-0 font-sans text-2xs text-muted-foreground">
+              <span v-if="item.session.sideOf" class="shrink-0 font-sans text-2xs text-muted-foreground">
+                {{ t('run.sideChat.title') }}
+              </span>
+              <span v-else-if="item.session.archived" class="shrink-0 font-sans text-2xs text-muted-foreground">
                 {{ t('run.sessionMention.archived') }}
               </span>
             </template>

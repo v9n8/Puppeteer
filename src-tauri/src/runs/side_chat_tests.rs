@@ -513,6 +513,30 @@ async fn by_ids_names_open_side_chats_with_their_main_session() {
 }
 
 #[tokio::test]
+async fn refs_name_open_and_closed_side_chats_not_trashed_or_kept() {
+    use std::io::Write;
+    let f = fixture(&finished()).await;
+    let open = create(&f.db, &f.registry, "src").await.unwrap();
+    let closed = create(&f.db, &f.registry, "src").await.unwrap();
+    let kept = create(&f.db, &f.registry, "src").await.unwrap();
+    let trashed = create(&f.db, &f.registry, "src").await.unwrap();
+    let mut log = std::fs::OpenOptions::new().append(true).open(f.log(&closed.id)).unwrap();
+    writeln!(log, "{}", prompt("why so slow?", 3)).unwrap();
+    close(&f.db, &f.registry, &closed.id).await.unwrap();
+    keep(&f.db, &kept.id).await.unwrap();
+    set(&f.db, &format!("UPDATE runs SET deleted_at = 'd' WHERE id = '{}'", trashed.id)).await;
+    let named = refs(&f.db, "src").await.unwrap();
+    assert_eq!(
+        named,
+        vec![
+            SideChatRef { id: open.id.clone(), from: open.from, prompt: None, archived: false },
+            SideChatRef { id: closed.id.clone(), from: closed.from, prompt: Some("why so slow?".into()), archived: true },
+        ]
+    );
+    assert!(refs(&f.db, "gone").await.unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn keep_clears_the_side_flag_on_its_open_prompts() {
     use crate::runs::permission::{pending_for, take_pending, track_pending, PermissionRequestEvent};
     let f = fixture(&finished()).await;

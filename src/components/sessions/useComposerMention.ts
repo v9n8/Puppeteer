@@ -22,6 +22,8 @@ export interface ComposerMentionDeps {
   composerEl: Ref<HTMLTextAreaElement | null>
   followUpInput: Ref<string>
   historyEntries: Ref<StreamEntry[]>
+  /** The session composer: its own side chats join the `@session` list (SE-40). */
+  ownSideChats?: boolean
 }
 
 /** A row of the `@` popup (a skill / MCP server, a session, a project file or folder) or the `#` popup (a PR). */
@@ -53,7 +55,7 @@ export function useComposerMention(core: RunSessionCore, deps: ComposerMentionDe
   const mentionMode = ref<'at' | 'pr'>('at')
   const MENTION_LIMIT = 50
   const prMention = useComposerPrMention(core, mentionOpen, mentionMode)
-  const sessionMention = useComposerSessionMention(core, { composerEl, followUpInput })
+  const sessionMention = useComposerSessionMention(core, { composerEl, followUpInput, ownSideChats: !!deps.ownSideChats })
 
   async function ensureProjectFiles(force = false) {
     // `force` is passed when a new @-mention session starts or a turn ends, so
@@ -264,7 +266,14 @@ export function useComposerMention(core: RunSessionCore, deps: ComposerMentionDe
   const mentionRefs = {
     popup: mentionPopup, isPrRef: prMention.isPrRef, isForeignPr: prMention.isForeignPr,
     refRows: (text: string) => [...prMention.refRows(text), ...sessionMention.refRows(text)],
-    referenceBlocks: (text: string) => [...prMention.referenceBlocks(text), ...sessionMention.referenceBlocks(text)],
+    referenceBlocks: (text: string, opts?: { sideChats?: boolean }) =>
+      [...prMention.referenceBlocks(text), ...sessionMention.referenceBlocks(text, opts)],
+    sideChatRefCount: sessionMention.sideChatRefCount,
+    // A send's blocks for its run; the PRs read before any wait, for the session the send began on.
+    blocksFor: async (runId: string, text: string) => {
+      const pr = prMention.referenceBlocks(text)
+      return [...pr, ...await sessionMention.blocksFor(runId, text)]
+    },
     openPrInbox: prMention.openPrInbox,
     sessionDropZone: sessionMention.sessionDrop.zone, sessionDropActive: sessionMention.sessionDrop.active,
   }

@@ -321,6 +321,50 @@ pub(crate) async fn by_ids(db: &Db, ids: &[String]) -> Result<Vec<SideChat>, Str
     Ok(found)
 }
 
+/// A side chat a draft of its main session may reference (SE-40): open or
+/// closed, not trashed. A kept one is a session and is not here.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SideChatRef {
+    pub id: String,
+    /// Byte offset of its log where its own turns start.
+    pub from: u64,
+    /// The first prompt of its own turns, as [`SideChat::prompt`]: the reference's title.
+    pub prompt: Option<String>,
+    /// Closed (archived): the reference still reads, its tab is gone.
+    pub archived: bool,
+}
+
+#[derive(sqlx::FromRow)]
+struct RefRow {
+    id: String,
+    side_from: Option<i64>,
+    archived: bool,
+    project_path: String,
+}
+
+/// The side chats of `main_run_id` a reference may name, oldest first: open and
+/// closed ones, not trashed. The panel lists only the open ones, but a draft
+/// may still name a closed one, and the panel may never have been opened.
+pub(crate) async fn refs(db: &Db, main_run_id: &str) -> Result<Vec<SideChatRef>, String> {
+    let rows: Vec<RefRow> = sqlx::query_as(
+        "SELECT r.id, r.side_from, r.archived_at IS NOT NULL AS archived, p.path AS project_path
+         FROM runs r JOIN projects p ON p.id = r.project_id
+         WHERE r.side_of_run_id = ? AND r.deleted_at IS NULL ORDER BY r.created_at, r.rowid",
+    )
+    .bind(main_run_id)
+    .fetch_all(db)
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(rows
+        .into_iter()
+        .map(|row| {
+            let from = row.side_from.unwrap_or(0).max(0) as u64;
+            let prompt = first_prompt_at(&log_path(&row.project_path, &row.id), from);
+            SideChatRef { id: row.id, from, prompt, archived: row.archived }
+        })
+        .collect())
+}
+
 #[tauri::command]
 pub async fn side_chat_existing(db: State<'_, Db>, ids: Vec<String>) -> Result<Vec<String>, String> {
     existing(db.inner(), &ids).await
@@ -329,6 +373,11 @@ pub async fn side_chat_existing(db: State<'_, Db>, ids: Vec<String>) -> Result<V
 #[tauri::command]
 pub async fn side_chat_by_ids(db: State<'_, Db>, ids: Vec<String>) -> Result<Vec<SideChat>, String> {
     by_ids(db.inner(), &ids).await
+}
+
+#[tauri::command]
+pub async fn side_chat_refs(db: State<'_, Db>, main_run_id: String) -> Result<Vec<SideChatRef>, String> {
+    refs(db.inner(), &main_run_id).await
 }
 
 #[tauri::command]

@@ -11,7 +11,6 @@ import { computed, inject, onBeforeUnmount, provide, shallowRef, watch, type Inj
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { selectionAskSide, type SelectionAskSide } from '@/composables/useSelectionSurface'
 import { registerMenuAction } from '@/lib/appMenu'
-import { conversationTurns } from '@/lib/conversationDigest'
 import { effortLevelsFor } from '@/lib/engineOptions'
 import type { DraftQuote } from '@/lib/quote'
 import { appendDraftQuote } from '@/lib/quoteAppend'
@@ -21,10 +20,12 @@ import {
 } from '@/lib/sideChatComposer'
 import { readLogFrom, SIDE_CHAT_PAGE_LIMIT } from '@/lib/sideChatHistory'
 import { clearSideOfPrompts, sideChatRevealStep } from '@/lib/sideChatNotify'
+import { appendSideChatRef } from '@/lib/sideChatRefActions'
+import { canReferenceSideChat } from '@/lib/sideChatRefs'
 import {
   SIDE_CHAT_ACTION, addSideChatTab, canSideChat, newSideChatTab, removeSideChatTab, selectSideChatTab, sideChatActiveTab,
   sideChatAskBlock, sideChatAskStep, sideChatCanAddTab, sideChatCanKeep, sideChatCanRelist, sideChatCanSend, sideChatContextLost,
-  sideChatDigestText, sideChatEntries,
+  sideChatEntries,
   sideChatErrorKey, sideChatOpenFailure, sideChatOpenStep, sideChatQuote, sideChatRestore, sideChatResumeArgs, sideChatSeed,
   sideChatStep, sideChatMissingTabs, sideChatTabBack, sideChatTabsOnHide, sideChatVisibleEntries,
   type SideChat, type SideChatPicks, type SideChatTab,
@@ -82,8 +83,8 @@ export function provideSideChat(session: RunSession) {
   // What the panel shows: without the app's internal rows; the main log keeps them.
   const entries = computed(() => sideChatVisibleEntries(allEntries.value))
   const contextLost = computed(() => (side.value ? sideChatContextLost(side.value.conversation, allEntries.value) : false))
-  // A turn scan, not the card text: `entries` changes on every streamed delta.
-  const canAddToSession = computed(() => !!side.value && conversationTurns(entries.value).length > 0)
+  // A reference needs a prompt of its own: before one it names nothing the agent could read.
+  const canAddToSession = computed(() => canReferenceSideChat(side.value))
 
   async function loadHistory(s: SideChat) {
     const records = await readLogFrom((after) => runsStore.getRunLogForward(s.id, after, SIDE_CHAT_PAGE_LIMIT), s.from)
@@ -575,15 +576,15 @@ export function provideSideChat(session: RunSession) {
     appendDraftQuote(id, sideChatQuote(crypto.randomUUID(), text, s.id, anchor, note))
   }
 
-  /** "Add to session": the tab's finished turns as one quote card in the main composer, not sent. */
+  /** "Add to session" (SE-40): a reference to this side chat in the main composer, not sent; the agent reads it. */
   function addToSession(): boolean {
     const id = currentRunId.value
     const s = side.value
-    if (!id || !s) return false
-    const labels = { question: t('run.digest.question'), answer: t('run.digest.answer') }
-    const text = sideChatDigestText(entries.value, labels, t('run.sideChat.addToSessionCut'))
-    if (!text) return false
-    appendDraftQuote(id, sideChatQuote(crypto.randomUUID(), text, s.id, null), true)
+    if (!id || !s || !canReferenceSideChat(s)) return false
+    if (appendSideChatRef(id, s.id) === 'already') {
+      toast.info(t('run.sideChat.alreadyInComposer'))
+      return false
+    }
     toast.success(t('run.sideChat.addedToSession'))
     return true
   }

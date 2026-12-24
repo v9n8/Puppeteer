@@ -613,15 +613,16 @@ test('Add to session: a card over the limit keeps the beginning and ends with th
   assert.ok(!whole.includes(note))
 })
 
-test('wiring: "Add to session" puts one side chat card in the main composer, focuses it, toasts; off with no finished turn', async () => {
+test('wiring: "Add to session" puts a reference to the side chat in the main composer, once, toasts; off before its first prompt', async () => {
   const { readFileSync } = await import('node:fs')
   const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
   const chat = read('../../components/sessions/useSideChat.ts')
-  assert.match(chat, /const canAddToSession = computed\(\(\) => !!side\.value && conversationTurns\(entries\.value\)\.length > 0\)/)
+  assert.match(chat, /const canAddToSession = computed\(\(\) => canReferenceSideChat\(side\.value\)\)/)
   const add = bodyOf(chat, 'function addToSession(')
-  assert.match(add, /appendDraftQuote\(id, sideChatQuote\(crypto\.randomUUID\(\), text, s\.id, null\), true\)/)
+  assert.match(add, /if \(appendSideChatRef\(id, s\.id\) === 'already'\) \{\s*toast\.info\(t\('run\.sideChat\.alreadyInComposer'\)\)/)
   assert.match(add, /toast\.success\(t\('run\.sideChat\.addedToSession'\)\)/)
-  assert.match(add, /t\('run\.digest\.question'\)[\s\S]*t\('run\.digest\.answer'\)[\s\S]*t\('run\.sideChat\.addToSessionCut'\)/)
+  // The transcript no longer goes in: no quote card, no digest.
+  assert.ok(!/appendDraftQuote|sideChatDigestText/.test(add))
   const tabs = read('../../components/sessions/SideChatTabs.vue')
   assert.match(tabs, /:disabled="!canAddToSession"[\s\S]*?:title="t\('run\.sideChat\.addToSessionHint'\)"[\s\S]*?@click="addToSession"/)
   // Right after the active tab's title, before keep and trash.

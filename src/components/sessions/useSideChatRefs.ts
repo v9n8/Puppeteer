@@ -1,0 +1,91 @@
+// The session composer's side chats (SE-40, lib/sideChatRefs): the ones a
+// `@session:` token may name, read from the panel's live tabs and from the
+// backend (`side_chat_refs`: closed ones too, and with the panel never opened).
+// Also the "Attach summary" fallback when the agent cannot read a referenced
+// side chat: its finished turns as one quote card, as "Add to session" made.
+import { computed, ref, watch, type ComputedRef } from 'vue'
+import { appendDraftQuote } from '@/lib/quoteAppend'
+import { sideChatDigestText, sideChatEntries, sideChatQuote, sideChatVisibleEntries } from '@/lib/sideChat'
+import { readLogFrom, SIDE_CHAT_PAGE_LIMIT } from '@/lib/sideChatHistory'
+import { createSideChatRefLoader, sideChatRefSources, withSideChats, type SideChatRef } from '@/lib/sideChatRefs'
+import type { SessionMention } from '@/lib/sessionMentions'
+import { useSideChatsStore } from '@/stores/sideChats'
+import type { RunSessionCore } from './useRunSessionCore'
+
+/** The side chats of the session on screen a reference may name; none when not `enabled`. */
+export function useSideChatRefs(core: RunSessionCore, enabled: boolean): { sources: ComputedRef<SideChatRef[]> } {
+  const { currentRunId } = core
+  const store = useSideChatsStore()
+  const listed = ref<{ mainRunId: string; refs: SideChatRef[] } | null>(null)
+  // A tab made, closed or kept changes what the backend lists.
+  const tabIds = computed(() => {
+    const id = currentRunId.value
+    return id ? (store.byMain.get(id)?.tabs ?? []).map((tab) => tab.side?.id ?? '').join(',') : ''
+  })
+
+  // A failed read leaves the live tabs resolving; a closed side chat waits for the next read.
+  const loader = createSideChatRefLoader(
+    (mainRunId) => store.refs(mainRunId),
+    (mainRunId, refs) => { listed.value = { mainRunId, refs } },
+    (e) => console.warn('side chat refs: could not list', e),
+  )
+  if (enabled) {
+    watch([currentRunId, tabIds], ([id]) => {
+      if (id) void loader.refresh(id)
+    }, { immediate: true })
+  }
+
+  const sources = computed<SideChatRef[]>(() => {
+    const id = currentRunId.value
+    if (!enabled || !id) return []
+    const refs = listed.value?.mainRunId === id ? listed.value.refs : []
+    return sideChatRefSources(store.byMain.get(id)?.tabs ?? [], refs)
+  })
+  return { sources }
+}
+
+/**
+ * `sessions` with the side chats of `mainRunId` when `text` may name one, read
+ * afresh: a queued send (its composer may not be on screen, its panel never
+ * opened), or a composer send the shown list cannot serve (lib/sideChatRefs `sessionBlocksFor`).
+ */
+export async function sessionsWithSideChats(sessions: SessionMention[], mainRunId: string, text: string): Promise<SessionMention[]> {
+  if (!text.includes('@session:')) return sessions
+  const store = useSideChatsStore()
+  let listed: SideChatRef[] = []
+  try {
+    listed = await store.refs(mainRunId)
+  } catch (e) {
+    console.warn('side chat refs: could not list for a queued send', e)
+  }
+  return withSideChats(sessions, sideChatRefSources(store.byMain.get(mainRunId)?.tabs ?? [], listed), mainRunId).list
+}
+
+/** "Attach summary" for a referenced side chat the agent cannot read. */
+export function useSideChatDigest(core: RunSessionCore): { attach: (m: SessionMention, from: number) => Promise<void> } {
+  const { t, toast, runsStore, currentRunId } = core
+  // Side chats whose summary is being read: a second click adds no second card.
+  const reading = new Set<string>()
+
+  async function attach(m: SessionMention, from: number) {
+    // The card goes to the session the click was made in, even if the user moves on during the read.
+    const runId = currentRunId.value
+    if (!runId || reading.has(m.id)) return
+    reading.add(m.id)
+    try {
+      const records = await readLogFrom((after) => runsStore.getRunLogForward(m.id, after, SIDE_CHAT_PAGE_LIMIT), from)
+      const labels = { question: t('run.digest.question'), answer: t('run.digest.answer') }
+      const text = sideChatDigestText(sideChatVisibleEntries(sideChatEntries(records)), labels, t('run.sideChat.addToSessionCut'))
+      if (!text) {
+        toast.info(t('run.sideChat.nothingToSummarize'))
+        return
+      }
+      appendDraftQuote(runId, sideChatQuote(crypto.randomUUID(), text, m.id, null), true)
+    } catch (e) {
+      toast.error(String(e))
+    } finally {
+      reading.delete(m.id)
+    }
+  }
+  return { attach }
+}

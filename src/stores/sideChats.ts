@@ -3,6 +3,7 @@ import { computed, reactive } from 'vue'
 import { invoke } from '@/lib/tauri'
 import { sideChatIds, sideChatRestoredTabs, type SideChat, type SideChatPicks, type SideChatTab } from '@/lib/sideChat'
 import { revealSideChatTab, sideChatPanels, sideChatPanelsWith, sideChatShowing } from '@/lib/sideChatNotify'
+import type { SideChatRef } from '@/lib/sideChatRefs'
 
 /**
  * One main session's side chat panel (TU-09): its tabs (SE-08), one side chat
@@ -63,6 +64,11 @@ export const useSideChatsStore = defineStore('sideChats', () => {
     return invoke<SideChat[]>('side_chat_list', { mainRunId })
   }
 
+  /** The side chats of `mainRunId` a draft may reference: open and closed, not trashed. */
+  function refs(mainRunId: string): Promise<SideChatRef[]> {
+    return invoke<SideChatRef[]>('side_chat_refs', { mainRunId })
+  }
+
   /** A new side chat of `mainRunId`, whatever others are open: a new tab's. */
   function create(mainRunId: string): Promise<SideChat> {
     return invoke<SideChat>('side_chat_new', { mainRunId })
@@ -115,7 +121,7 @@ export const useSideChatsStore = defineStore('sideChats', () => {
   }
 
   return {
-    byMain, ids, panels, reveals, ensure, restore, findTab, list, create, close, keep, noteDetached, byIds, existing, showing,
+    byMain, ids, panels, reveals, ensure, restore, findTab, list, refs, create, close, keep, noteDetached, byIds, existing, showing,
     reveal, dropReveal,
   }
 })

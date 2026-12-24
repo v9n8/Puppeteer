@@ -15,6 +15,7 @@ import { isRunningNow } from '@/lib/steerReturn'
 import { runDisplayName } from '@/lib/tray'
 import type { StreamEntry } from '@/lib/streamEvents'
 import { useComposerDelivery } from '@/components/sessions/useComposerDelivery'
+import { sessionsWithSideChats } from '@/components/sessions/useSideChatRefs'
 import { useToast } from '@/composables/useToast'
 import { useLiveRunsStore } from '@/stores/liveRuns'
 import { useFeaturesStore } from '@/stores/features'
@@ -99,11 +100,12 @@ export function useQueueAutoSend() {
     sessionName: (runId, projectId) => runDisplayName(runId, projectId).name,
     toastError: (text) => toast.error(text),
     t: (key, params) => (params ? t(key, params) : t(key)),
-    referenceBlocks: (projectId, text, runId) => [
+    // The session's own side chats resolve too (SE-40), its panel opened or not.
+    referenceBlocks: async (projectId, text, runId) => [
       ...prReferenceBlocks(
         text, usableCachedPrs(features.isOn('code_hosting.pr_inbox'), prInbox.items, myPrs.items), projectStore.projects.find((p) => p.id === projectId),
       ),
-      ...sessionReferenceBlocks(text, projectSessions(runsStore.runMeta.values(), projectId, runId)),
+      ...sessionReferenceBlocks(text, await sessionsWithSideChats(projectSessions(runsStore.runMeta.values(), projectId, runId), runId, text)),
     ],
   })
 }

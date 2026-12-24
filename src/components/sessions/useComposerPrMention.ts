@@ -22,6 +22,8 @@ export interface ComposerRefRow {
   warning?: string
   /** A button after the row (a blocked session's "Attach summary"). */
   action?: { label: string; run: () => void }
+  /** The title opens what the row names (a side chat's tab). */
+  open?: { label: string; run: () => void }
 }
 
 export function useComposerPrMention(core: RunSessionCore, open: Ref<boolean>, mode: Ref<'at' | 'pr'>) {

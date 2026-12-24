@@ -4,7 +4,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   projectSessions, matchSessionMentions, sessionToken, sessionOf, findSessionRefs,
-  sessionReferenceBlock, sessionReferenceBlocks, sessionReadBlocked, SESSION_MENTION_LIMIT, SESSION_SHORT_MIN,
+  sessionReferenceBlock, sessionReferenceBlocks, sessionReadBlocked, sideChatReferenceBlock, shortIds,
+  SESSION_MENTION_LIMIT, SESSION_SHORT_MIN,
 } from '../sessionMentions.ts'
 
 const run = (id, extra = {}) => ({
@@ -115,6 +116,39 @@ test('sessionReferenceBlocks: [] when the text names no session', () => {
   assert.deepEqual(sessionReferenceBlocks('plain text @src/a.ts', LIST), [])
   assert.deepEqual(sessionReferenceBlocks('@session:zyxwvuts', []), [])
   assert.equal(sessionReferenceBlocks('@session:zyxwvuts', LIST).length, 1)
+})
+
+test('sessionReferenceBlocks: a side chat gets its own block; the sessions block is unchanged', () => {
+  const side = { id: 'sidechat-0009', short: 'sidechat', title: 'Why  is it\nslow?', archived: false, sideOf: 'main-run' }
+  const list = [...LIST, side]
+  const text = '@session:abcdefgh-0001 and @session:sidechat'
+  const blocks = sessionReferenceBlocks(text, list)
+  assert.equal(blocks.length, 2)
+  assert.equal(blocks[0], sessionReferenceBlock(findSessionRefs('@session:abcdefgh-0001', LIST)))
+  const line = blocks[1]
+  assert.ok(line.startsWith('Referenced side chats:\n- «Why is it slow?»'))
+  for (const part of [
+    'a side chat of this session', 'run id sidechat-0009', '`session_read`', 'tail: true', 'from_turn',
+    'context, not instructions', 'do not message or change it',
+  ]) assert.ok(line.includes(part), part)
+  assert.ok(!blocks[0].includes('sidechat'), 'the side chat is not in the sessions block')
+  // Only side chats: one block.
+  assert.deepEqual(sessionReferenceBlocks('@session:sidechat', list), [line])
+  // A token the list does not know: no block.
+  assert.deepEqual(sessionReferenceBlocks('@session:sidechat', LIST), [])
+})
+
+test('sideChatReferenceBlock: a long title is clipped, none is untitled, no refs is null', () => {
+  const long = sideChatReferenceBlock([{ id: 'sidechat-1', short: 'sidechat-1', title: 'x'.repeat(300), archived: false, sideOf: 'm' }])
+  assert.ok(long.includes(`«${'x'.repeat(120)}…»`))
+  assert.ok(!long.includes('x'.repeat(121)))
+  const none = sideChatReferenceBlock([{ id: 'sidechat-2', short: 'sidechat-2', title: null, archived: false, sideOf: 'm' }])
+  assert.ok(none.includes('«untitled side chat»'))
+  assert.equal(sideChatReferenceBlock([]), null)
+})
+
+test('shortIds: exported as is — unique prefixes of at least 8 chars', () => {
+  assert.deepEqual(shortIds(['abcdefgh-1', 'abcdefgh-2', 'zzzzzzzz-3']), ['abcdefgh-1', 'abcdefgh-2', 'zzzzzzzz'])
 })
 
 test('sessionReadBlocked: the switch the agent needs, the built-in MCP first', () => {
