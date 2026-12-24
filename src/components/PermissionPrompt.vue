@@ -450,23 +450,25 @@ function onKeydown(e: KeyboardEvent) {
               :class="isQuestions ? 'leading-tight' : 'leading-[1.4]'"
             >{{ headerTitle }}</h2>
             <InfoTip v-if="purposeTip" :text="purposeTip">
-              <template #trigger>
+              <template #trigger="{ describedby }">
                 <button
                   type="button"
                   class="inline-flex h-5 w-5 cursor-help items-center justify-center rounded text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                   :aria-label="t('permission.agentSays')"
+                  :aria-describedby="describedby"
                 >
                   <MessageSquareText class="h-3.5 w-3.5" />
                 </button>
               </template>
             </InfoTip>
             <InfoTip v-if="reasonTip" :text="reasonTip">
-              <template #trigger>
+              <template #trigger="{ describedby }">
                 <button
                   type="button"
                   class="inline-flex h-5 w-5 cursor-help items-center justify-center rounded focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                   :class="isBroker ? 'text-warning' : 'text-muted-foreground hover:text-foreground'"
                   :aria-label="t('permission.whyAsk')"
+                  :aria-describedby="describedby"
                 >
                   <component :is="isBroker ? AlertTriangle : Info" class="h-3.5 w-3.5" />
                 </button>

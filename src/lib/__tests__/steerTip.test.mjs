@@ -12,7 +12,7 @@ const json = (p) => JSON.parse(read(p))
 test('InfoTip: a trigger slot wraps the given control, the default is still the ⓘ button', () => {
   const src = read('../../components/ui/InfoTip.vue')
   const template = src.slice(src.indexOf('<template>'))
-  assert.match(template, /<slot name="trigger" \/>/)
+  assert.match(template, /<slot name="trigger" :describedby="text \? descId : undefined" \/>/)
   // The wrapper opens on hover and keyboard focus inside it, and does not pin on click
   // (the click belongs to the wrapped control).
   const wrap = template.slice(template.indexOf('<span'), template.indexOf('<slot name="trigger"'))
@@ -20,11 +20,14 @@ test('InfoTip: a trigger slot wraps the given control, the default is still the 
   assert.match(wrap, /@mouseenter="show"/)
   assert.match(wrap, /@focusin="show"/)
   assert.doesNotMatch(wrap, /@click/)
+  // The wrapper is never focused, so a description on it is never read.
+  assert.doesNotMatch(wrap, /aria-describedby/)
   // Default ⓘ button is unchanged: hover, focus and click-to-pin.
   const button = template.slice(template.indexOf('<button'), template.indexOf('</button>'))
   assert.match(button, /v-else/)
   assert.match(button, /@click="onClick"/)
   assert.match(button, /<Info class="h-3\.5 w-3\.5"/)
+  assert.match(button, /:aria-describedby="open \? id : undefined"/)
 })
 
 test('the Steer button sits in an InfoTip trigger, without a native title', () => {
@@ -32,7 +35,9 @@ test('the Steer button sits in an InfoTip trigger, without a native title', () =
   const i = src.search(/<InfoTip [^>]*:text="[^"]*t\('run\.steerTitle'\)[^"]*"/)
   assert.ok(i > 0, 'InfoTip with run.steerTitle')
   const block = src.slice(i, src.indexOf('</InfoTip>', i))
-  assert.match(block, /<template #trigger>/)
+  assert.match(block, /<template #trigger="\{ describedby \}">/)
+  const tag = block.slice(block.indexOf('<Button'), block.indexOf('>', block.indexOf('<Button')))
+  assert.match(tag, /:aria-describedby="describedby"/)
   assert.match(block, /handleSendFollowUp\(true\)/)
   assert.doesNotMatch(block, /:title="t\('run\.steerTitle'\)"/)
 })
@@ -91,7 +96,7 @@ test('a chip\'s pencil in a window that does not send the Queue is aria-disabled
   assert.match(button, /:aria-disabled="!chipsEditable \|\| undefined"/)
   assert.match(button, /:aria-label="t\('run\.queuedEdit'\)"/)
   assert.doesNotMatch(button, /\s:disabled=|:title=/)
-  // InfoTip describes its wrapper span, not the button: the button names its own description.
+  // The pencil keeps its own description, set only while it is read-only.
   assert.match(button, /:aria-describedby="chipsEditable \? undefined : editOtherWindowId"/)
   assert.match(src, /const editOtherWindowId = useId\(\)/)
   // One description, after the chip loop and still inside the queue block; only while read-only, and

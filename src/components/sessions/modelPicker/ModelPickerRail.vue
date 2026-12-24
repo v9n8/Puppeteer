@@ -28,7 +28,7 @@ function pick(tab: PickerRailTab) {
   <div role="group" :aria-label="t('modelPicker.engines')" class="flex flex-col items-center gap-1 border-r border-border py-2">
     <template v-for="tab in tabs" :key="tab.engine">
       <InfoTip v-if="tab.disabled" :text="t('modelPicker.engineLocked', { engine: engineLabel(engine), other: engineLabel(tab.engine) })">
-        <template #trigger>
+        <template #trigger="{ describedby }">
           <button
             type="button"
             :class="TAB"
@@ -36,6 +36,7 @@ function pick(tab: PickerRailTab) {
             aria-disabled="true"
             aria-pressed="false"
             :aria-label="engineLabel(tab.engine)"
+            :aria-describedby="describedby"
             @click="pick(tab)"
           >
             <EngineMark :engine="tab.engine" class="h-[18px] w-[18px] opacity-40 grayscale" />

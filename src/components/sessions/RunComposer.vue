@@ -57,7 +57,7 @@ const queueStore = useMessageQueueStore()
 function unwatchQueued(itemId: string) {
   if (currentRunId.value) queueStore.unwatch(currentRunId.value, itemId)
 }
-// A read-only chip pencil's description: InfoTip describes its wrapper, not the button (UX-210).
+// A read-only chip pencil's description: set only while read-only, so an editable pencil is not described.
 const editOtherWindowId = useId()
 
 // `#` PR mentions: the popup's state, the chips, and the rows the draft's references get.
@@ -653,10 +653,11 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
             <div v-if="turnBusy && !primaryDisabled && !editingMessage" class="inline-flex shrink-0 gap-1.5">
               <!-- RT-12: an InfoTip opens at once on hover (a title shows late). -->
               <InfoTip v-if="features.isOn('sessions.steer')" :text="composerSteerHeld ? t('run.steerHeldTitle') : t('run.steerTitle')">
-                <template #trigger>
+                <template #trigger="{ describedby }">
                   <Button
                     variant="outline"
                     :aria-disabled="composerSteerHeld || undefined"
+                    :aria-describedby="describedby"
                     :class="composerSteerHeld ? 'opacity-50 cursor-default hover:bg-card active:scale-100' : undefined"
                     @click="composerSteerHeld || handleSendFollowUp(true)"
                   >

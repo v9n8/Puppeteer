@@ -43,7 +43,7 @@ function go() {
   <span v-if="flip.length" class="inline-flex">
     <InfoTip :text="tipText">
       <template #trigger>
-        <!-- InfoTip only points at its tip while open; the hidden copy keeps the path in the button's description without being read twice in browse mode. -->
+        <!-- The hidden copy keeps the path in the button's description without being read twice in browse mode. -->
         <Button
           variant="tinted"
           size="sm"

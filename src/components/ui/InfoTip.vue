@@ -8,6 +8,8 @@
 //    clipped by a scroll container and never runs off the window.
 // The `trigger` slot puts the tip on another control (e.g. the Steer button,
 // RT-12): it opens on hover / focus inside it, and a click stays the control's.
+// The slot gets `describedby` for the control's `aria-describedby`: the wrapper
+// is never focused, so a description on it is never read.
 // The optional `content` slot replaces `text` when the tip needs more than one
 // plain style (e.g. a small caption line above a path).
 import { nextTick, onBeforeUnmount, ref, useId } from 'vue'
@@ -19,6 +21,8 @@ defineProps<{ text: string }>()
 
 const { t } = useI18n()
 const id = useId()
+// The tooltip exists only while shown, so the control's description needs a node that is always there.
+const descId = useId()
 
 const trigger = ref<HTMLElement | null>(null)
 const tip = ref<HTMLElement | null>(null)
@@ -95,13 +99,14 @@ onBeforeUnmount(() => bind(false))
     v-if="$slots.trigger"
     ref="trigger"
     class="inline-flex shrink-0"
-    :aria-describedby="open ? id : undefined"
     @mouseenter="show"
     @mouseleave="onLeave"
     @focusin="show"
     @focusout="onLeave"
   >
-    <slot name="trigger" />
+    <slot name="trigger" :describedby="text ? descId : undefined" />
+    <!-- aria-hidden keeps the copy out of browse mode and out of a parent option's name; aria-describedby still reads it. -->
+    <span v-if="text" :id="descId" class="sr-only" aria-hidden="true">{{ text }}</span>
   </span>
   <button
     v-else
