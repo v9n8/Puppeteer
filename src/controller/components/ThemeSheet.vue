@@ -5,17 +5,21 @@
  * the value in force and ★ marks the desktop's. The choice is stored on this
  * device only (see ../appearance.ts) — nothing goes to the Host.
  */
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Button } from '@/components/ui'
 import { Check, Star } from 'lucide-vue-next'
 import { COLOR_THEMES, NO_OVERRIDE, THEME_MODES, overrideForPick, resolveAppearance } from '@/lib/controllerAppearance'
 import { colorThemeLabelKey } from '@/lib/colorThemes'
 import { appearanceOverride, hostAppearance, setAppearanceOverride } from '../appearance'
+import { useSheetFocus } from '../useSheetFocus'
 
 const emit = defineEmits<{ close: [] }>()
 
 const { t } = useI18n()
+
+const panel = ref<HTMLElement | null>(null)
+useSheetFocus(panel)
 
 function modeLabel(mode: string): string {
   const key = { light: 'themeLight', dark: 'themeDark', system: 'themeSystem' }[mode]
@@ -44,9 +48,16 @@ function setPalette(color_theme: string): void {
 
 <template>
   <div class="absolute inset-0 z-20 flex flex-col justify-end">
-    <div class="absolute inset-0 bg-black/50" @click="emit('close')" />
+    <!-- The tap target behind the panel: a touch shortcut whose keyboard and
+         screen-reader equivalent is Close, so it stays out of the accessibility tree. -->
+    <div aria-hidden="true" class="absolute inset-0 bg-black/50" @click="emit('close')" />
     <div
-      class="relative flex max-h-[85%] flex-col rounded-t-2xl border-t border-border bg-card px-4 pt-2.5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl"
+      ref="panel"
+      role="dialog"
+      aria-modal="true"
+      :aria-label="t('controller.theme.title')"
+      tabindex="-1"
+      class="relative flex max-h-[85%] flex-col rounded-t-2xl border-t border-border bg-card px-4 pt-2.5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl outline-none"
     >
       <div class="mx-auto mb-3 h-1.5 w-10 shrink-0 rounded-full bg-foreground/20" />
       <p class="mb-1 text-sm font-semibold">{{ t('controller.theme.title') }}</p>

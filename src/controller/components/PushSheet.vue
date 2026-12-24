@@ -4,17 +4,21 @@
  * to — iOS needs the app on the Home Screen first), see whether they are on,
  * send a test, turn them off. Only shown when the Host advertises `push`.
  */
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Button, Spinner } from '@/components/ui'
 import { Share } from 'lucide-vue-next'
 import type { PushStore } from '../pushStore'
 import type { PushEventsWire } from '../protocol'
+import { useSheetFocus } from '../useSheetFocus'
 
 const props = defineProps<{ push: PushStore }>()
 const emit = defineEmits<{ close: [] }>()
 
 const { t } = useI18n()
+
+const panel = ref<HTMLElement | null>(null)
+useSheetFocus(panel)
 
 const s = computed(() => props.push.state)
 const ui = computed(() => props.push.ui())
@@ -33,9 +37,16 @@ const kinds = computed(() => {
 
 <template>
   <div class="absolute inset-0 z-20 flex flex-col justify-end">
-    <div class="absolute inset-0 bg-black/50" @click="emit('close')" />
+    <!-- The tap target behind the panel: a touch shortcut whose keyboard and
+         screen-reader equivalent is Close, so it stays out of the accessibility tree. -->
+    <div aria-hidden="true" class="absolute inset-0 bg-black/50" @click="emit('close')" />
     <div
-      class="relative rounded-t-2xl border-t border-border bg-card px-4 pt-2.5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl"
+      ref="panel"
+      role="dialog"
+      aria-modal="true"
+      :aria-label="t('controller.push.title')"
+      tabindex="-1"
+      class="relative rounded-t-2xl border-t border-border bg-card px-4 pt-2.5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl outline-none"
     >
       <div class="mx-auto mb-3 h-1.5 w-10 rounded-full bg-foreground/20" />
       <p class="mb-2 text-sm font-semibold">{{ t('controller.push.title') }}</p>
