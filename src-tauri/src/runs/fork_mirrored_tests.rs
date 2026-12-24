@@ -758,3 +758,6 @@ async fn a_fork_at_a_turn_before_a_later_compact_carries_no_conversation() {
     let copy = fx.log(&out.run.id);
     assert!(copy.contains(&question(1)) && !copy.contains(&question(2)));
 }
+
+#[path = "fork_mirrored_codex_tests.rs"]
+mod codex;

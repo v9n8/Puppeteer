@@ -11,12 +11,13 @@
 //! - the user's chosen turn is found again by its place among the prompts, since
 //!   the sync rebuilds the whole log;
 //! - the Claude conversation goes along from the transcript entry before the
-//!   first prompt the fork leaves out, as a synced log holds no engine record
-//!   to find it in; the app's turns carry it in the log's own records
-//!   (`fork_core`).
+//!   first prompt the fork leaves out, and a Codex thread with the turns its
+//!   rollout counts up to the copy's last prompt and end mark, as a synced log
+//!   holds no engine record to find either in; the app's turns carry it in the
+//!   log's own records (`fork_core`).
 //!
 //! A side chat of a synced card ([`side_fork_in`]) takes the same sync,
-//! `continued-in` refusal and transcript resume point.
+//! `continued-in` refusal and conversation start.
 //!
 //! Nothing here writes the CLI's transcript; the sync is the only writer of the
 //! source log.
@@ -168,7 +169,8 @@ async fn fork_synced(
 /// The copy behind a side chat of `run_id` ([`ForkMode::Side`]). A card synced
 /// from the CLI is synced first, as for Fork, and a Claude one the CLI continued
 /// in another session is refused ([`CONTINUED_ELSEWHERE`]); `fork_core` then
-/// carries its conversation from the transcript. `claude_dirs` as in [`fork_any_in`].
+/// carries its conversation from the transcript or the rollout. `claude_dirs` as
+/// in [`fork_any_in`].
 /// Errors are bare codes, as every side chat refusal.
 pub(crate) async fn side_fork_in(
     db: &Db,
@@ -423,12 +425,19 @@ fn last_synced_end(path: &Path, until: Option<u64>) -> io::Result<Option<i64>> {
         if until.is_some_and(|u| at >= u) {
             return Some(());
         }
-        if v.get("type").and_then(Value::as_str) == Some(super::turn_marks::TURN_END) && v.get("duration_ms").is_some() {
-            last = v.get("at").and_then(Value::as_i64).or(last);
+        if let Some(at) = synced_end_at(v) {
+            last = Some(at);
         }
         None
     })?;
     Ok(last)
+}
+
+/// The time (`at`) of `v` when it is an end mark the sync wrote (one with a duration).
+fn synced_end_at(v: &Value) -> Option<i64> {
+    (v.get("type").and_then(Value::as_str) == Some(super::turn_marks::TURN_END) && v.get("duration_ms").is_some())
+        .then(|| v.get("at").and_then(Value::as_i64))
+        .flatten()
 }
 
 /// The end of the main-thread `turn_duration` line of `transcript` stamped `at`:
@@ -529,6 +538,119 @@ pub(crate) fn claude_resume_at(transcript: &[u8], before: Option<i64>) -> Option
     }
     let uuid = last.filter(|_| found)?;
     super::fork::resumable_at(transcript, &uuid).then_some(uuid)
+}
+
+/// How a fork of the synced Codex log at `log` carries the thread `thread`: the
+/// copy keeps `len` bytes of the log (None: all of it), whose last prompt and
+/// end mark are found again in the thread's `rollout` to count the turns it
+/// keeps ([`codex_keep_turns`]). No thread to carry (default) when that count
+/// is in doubt.
+pub(crate) fn codex_start(log: &Path, len: Option<u64>, thread: Option<&str>, rollout: Option<&str>) -> ForkStart {
+    let (Some(thread), Some(rollout)) = (thread, rollout) else {
+        return ForkStart::default();
+    };
+    let kept = open_log(log, OpenOptions::new().read(true))
+        .and_then(|f| last_prompt_and_end(BufReader::new(f.take(len.unwrap_or(u64::MAX)))));
+    let Some((Some(prompt), end)) = readable("log", kept) else {
+        return ForkStart::default();
+    };
+    // A rollout gone or unreadable: the fork starts a new thread, as for any gone session.
+    let counted = File::open(rollout).and_then(|f| codex_keep_turns(BufReader::new(f), prompt, end));
+    match readable("rollout", counted).flatten() {
+        Some(keep) => ForkStart { session_id: Some(thread.to_string()), keep_turns: Some(keep), ..Default::default() },
+        None => ForkStart::default(),
+    }
+}
+
+/// The time (`at`) of the last prompt of `log` (None when it has none, or no
+/// time) and of its last end mark the sync wrote.
+fn last_prompt_and_end(log: impl BufRead) -> io::Result<(Option<i64>, Option<i64>)> {
+    let (mut prompt, mut end) = (None, None);
+    each_record(log, |_, v| {
+        if is_prompt(v) {
+            prompt = prompt_time(v);
+        } else if let Some(at) = synced_end_at(v) {
+            end = Some(at);
+        }
+        None::<()>
+    })?;
+    Ok((prompt, end))
+}
+
+/// Rollout lines that can start, end or roll back a turn, or hold a user message.
+const CODEX_TURN_EVENTS: [&str; 6] = ["task_started", "task_complete", "turn_aborted", "thread_rolled_back", "user_message", "UserMessage"];
+
+/// The `event_msg` type of a Codex rollout record.
+fn codex_event(v: &Value) -> Option<&str> {
+    if v.get("type").and_then(Value::as_str) != Some("event_msg") {
+        return None;
+    }
+    v.pointer("/payload/type").and_then(Value::as_str)
+}
+
+/// How many turns of the Codex `rollout` a fork keeps. A turn is counted at
+/// each `task_started`, as `rollout_items::is_turn_start` does and as local
+/// rollouts show; that the app-server builds the thread's turns the same way is
+/// assumed, not verified, hence the fallbacks. The fork keeps up to the turn of
+/// the user message stamped `prompt` (the copy's last prompt, whose `at` the
+/// sync took from that line) or, when later, of the `task_complete` stamped
+/// `end` (the copy's last end mark: a turn without a prompt, as a compact,
+/// stays too). None when the count is in doubt: a line not found or found in
+/// two turns, a user message outside a started turn (a CLI that wrote no
+/// `task_started`, whose turns the thread still holds), or a rollback.
+fn codex_keep_turns(rollout: impl BufRead, prompt: i64, end: Option<i64>) -> io::Result<Option<u32>> {
+    let (mut turn, mut open) = (0u32, false);
+    let (mut asked, mut ended): (Vec<u32>, Vec<u32>) = (Vec::new(), Vec::new());
+    for line in rollout.lines() {
+        let line = line?;
+        // Only these lines are parsed: a long rollout is mostly tool output.
+        if !CODEX_TURN_EVENTS.iter().any(|k| line.contains(k)) {
+            continue;
+        }
+        let Ok(v) = serde_json::from_str::<Value>(line.trim()) else {
+            continue;
+        };
+        let at = super::turn_marks::timestamp_ms(&v);
+        let user = match codex_event(&v) {
+            Some("user_message") => true,
+            Some("item_completed") => v.pointer("/payload/item/type").and_then(Value::as_str) == Some("UserMessage"),
+            Some("task_started") => {
+                (turn, open) = (turn + 1, true);
+                false
+            }
+            Some("task_complete") => {
+                if open && at.is_some() && at == end {
+                    ended.push(turn);
+                }
+                open = false;
+                false
+            }
+            Some("turn_aborted") => {
+                open = false;
+                false
+            }
+            Some("thread_rolled_back") => return Ok(None),
+            _ => false,
+        };
+        if user {
+            if !open {
+                return Ok(None);
+            }
+            if at == Some(prompt) {
+                asked.push(turn);
+            }
+        }
+    }
+    // A prompt the rollout holds twice in one turn (older CLIs write an event
+    // and an item for it) is one turn.
+    asked.dedup();
+    ended.dedup();
+    let keep = match (asked.as_slice(), ended.as_slice(), end) {
+        ([p], [], None) => *p,
+        ([p], [e], Some(_)) => (*p).max(*e),
+        _ => return Ok(None),
+    };
+    Ok(Some(keep))
 }
 
 #[cfg(test)]
