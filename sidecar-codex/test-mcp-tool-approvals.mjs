@@ -26,7 +26,7 @@ import { homedir, tmpdir } from 'node:os'
 import { delimiter, dirname, join, resolve, sep } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { Inconclusive, baseEnv, makeWorld, readCalls, removeWorld, runCases } from '../sidecar/test-fixtures/real-cli-harness.mjs'
+import { Inconclusive, baseEnv, failedCasesLine, makeWorld, readCalls, removeWorld, runCases } from '../sidecar/test-fixtures/real-cli-harness.mjs'
 import { CODEX_WRITE_NOTE, READ_TOOLS, WRITE_TOOLS } from '../sidecar-mcp/lib/tool-access.mjs'
 import { encodeFrame, FRAME } from '../sidecar-proxy/relay.mjs'
 import { brokerEnv, githubBrokerConfig } from './github-broker-config.mjs'
@@ -398,4 +398,6 @@ if (found.skip) {
   console.log('\n| Mode | Turn | Told the model | Requests to the client |\n|---|---|---|---|')
   for (const r of rows) console.log(`| ${r.mode} | \`${r.text}\` | ${r.output} | ${r.requests} |`)
 }
+const recap = failedCasesLine()
+if (recap) console.log(recap)
 process.exit(code)

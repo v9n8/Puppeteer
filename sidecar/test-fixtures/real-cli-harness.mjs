@@ -60,6 +60,10 @@ export function readCalls(mcpDir) {
 // not start): never read as green.
 export class Inconclusive extends Error {}
 
+// Collects names from every runCases call in this process; never reset, so the
+// recap is one combined list (pure cases and CLI cases of one test file).
+const failedCaseNames = []
+
 // Runs `cases` ({ name: async (...args) => string | void }) in order. A case
 // passes, fails, or is inconclusive (counted as failed); what it returns is
 // printed as a note. Returns the process exit code.
@@ -72,10 +76,18 @@ export async function runCases(cases, ...args) {
       if (note) console.log(`     note: ${note}`)
     } catch (e) {
       failed++
+      failedCaseNames.push(name)
       console.log(`${e instanceof Inconclusive ? 'note' : 'FAIL'} ${name}\n     ${e instanceof Inconclusive ? 'inconclusive: ' : ''}${e.message}`)
     }
   }
   const total = Object.keys(cases).length
   console.log(failed ? `\n${failed} of ${total} failed or inconclusive` : `\nall ${total} passed`)
   return failed ? 1 : 0
+}
+
+// One line naming every case counted as failed or inconclusive across all
+// runCases calls so far, '' when none. For a test that prints more after the
+// summary: a log kept by its tail still names the failing case.
+export function failedCasesLine() {
+  return failedCaseNames.length ? `FAILED or inconclusive (${failedCaseNames.length}): ${failedCaseNames.join(' | ')}` : ''
 }
