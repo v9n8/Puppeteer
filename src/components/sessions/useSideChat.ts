@@ -20,7 +20,7 @@ import {
   sideChatDraftIds, sideChatDraftMove, sideChatHeldAfter, sideChatOrphanDraftKeys, sideChatTabDraftKey, type SideChatOutgoing,
 } from '@/lib/sideChatComposer'
 import { readLogFrom, SIDE_CHAT_PAGE_LIMIT } from '@/lib/sideChatHistory'
-import { sideChatRevealStep } from '@/lib/sideChatNotify'
+import { clearSideOfPrompts, sideChatRevealStep } from '@/lib/sideChatNotify'
 import {
   SIDE_CHAT_ACTION, addSideChatTab, canSideChat, newSideChatTab, removeSideChatTab, selectSideChatTab, sideChatActiveTab,
   sideChatAskBlock, sideChatAskStep, sideChatCanAddTab, sideChatCanKeep, sideChatCanRelist, sideChatCanSend, sideChatContextLost,
@@ -549,6 +549,8 @@ export function provideSideChat(session: RunSession) {
       showError(e)
       return
     }
+    // Its open prompts were raised as a side chat's: they now notify and count as this session.
+    clearSideOfPrompts(live.sessions.get(s.id)?.permissionQueue ?? [])
     dropTab(st, at.key)
     await runsStore.fetchRuns(s.project_id).catch(() => {})
     toast.success(t('run.sideChat.kept'))

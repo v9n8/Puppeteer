@@ -137,3 +137,20 @@ export function foldSideChatPending<T extends { runId: string; projectId: string
   }
   return out
 }
+
+/**
+ * `sideChatPanels` plus the side chats known without a loaded panel (`detached`,
+ * side → main: re-attached after a webview reload), so the dock, the tray and
+ * the notices treat them as their main session's. The loaded panels come first.
+ */
+export function sideChatPanelsWith(
+  panels: [string, string[]][],
+  detached: ReadonlyMap<string, string>,
+): [string, string[]][] {
+  return [...panels, ...[...detached].map(([side, main]): [string, string[]] => [main, [side]])]
+}
+
+/** A side chat kept as a session: its open prompts stop naming the main session. */
+export function clearSideOfPrompts(queue: { side_of_run_id?: string | null }[]): void {
+  for (const req of queue) req.side_of_run_id = null
+}

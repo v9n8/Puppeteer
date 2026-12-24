@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, reactive } from 'vue'
 import { invoke } from '@/lib/tauri'
 import { sideChatIds, sideChatRestoredTabs, type SideChat, type SideChatPicks, type SideChatTab } from '@/lib/sideChat'
-import { revealSideChatTab, sideChatPanels, sideChatShowing } from '@/lib/sideChatNotify'
+import { revealSideChatTab, sideChatPanels, sideChatPanelsWith, sideChatShowing } from '@/lib/sideChatNotify'
 
 /**
  * One main session's side chat panel (TU-09): its tabs (SE-08), one side chat
@@ -28,10 +28,12 @@ export interface SideChatState {
  */
 export const useSideChatsStore = defineStore('sideChats', () => {
   const byMain = reactive(new Map<string, SideChatState>())
+  /** Side chat id → main run id of a live side chat attached before its panel was loaded (a webview reload). */
+  const detached = reactive(new Map<string, string>())
 
-  const ids = computed(() => sideChatIds(byMain.values()))
+  const ids = computed(() => new Set([...sideChatIds(byMain.values()), ...detached.keys()]))
   /** [main run id, the side chat ids of its tabs], for `sideChatMainBySide`. */
-  const panels = computed(() => sideChatPanels(byMain))
+  const panels = computed(() => sideChatPanelsWith(sideChatPanels(byMain), detached))
   /** main run id → side chat a notification click asked to show, until its tab is listed (`useSideChat`). */
   const reveals = reactive(new Map<string, string>())
 
@@ -69,8 +71,20 @@ export const useSideChatsStore = defineStore('sideChats', () => {
     return invoke<void>('side_chat_close', { runId: sideRunId })
   }
 
-  function keep(sideRunId: string): Promise<void> {
-    return invoke<void>('side_chat_keep', { runId: sideRunId })
+  async function keep(sideRunId: string): Promise<void> {
+    await invoke<void>('side_chat_keep', { runId: sideRunId })
+    // A session now: no longer folded into its main session's row.
+    detached.delete(sideRunId)
+  }
+
+  /** Record side chat `sideRunId` of `mainRunId`, re-attached after a reload before its panel is loaded. */
+  function noteDetached(sideRunId: string, mainRunId: string) {
+    detached.set(sideRunId, mainRunId)
+  }
+
+  /** The open side chats among `runIds`, with their main session and project. */
+  function byIds(runIds: string[]): Promise<SideChat[]> {
+    return invoke<SideChat[]>('side_chat_by_ids', { ids: runIds })
   }
 
   /** Which of `ids` are side chats that can show again (open, or trashed with their session). */
@@ -99,5 +113,8 @@ export const useSideChatsStore = defineStore('sideChats', () => {
     reveals.delete(mainRunId)
   }
 
-  return { byMain, ids, panels, reveals, ensure, restore, findTab, list, create, close, keep, existing, showing, reveal, dropReveal }
+  return {
+    byMain, ids, panels, reveals, ensure, restore, findTab, list, create, close, keep, noteDetached, byIds, existing, showing,
+    reveal, dropReveal,
+  }
 })

@@ -432,3 +432,58 @@ async fn existing_names_the_side_chats_that_can_show_again() {
     assert_eq!(existing(&f.db, &ids).await.unwrap(), vec![open.id.clone()]);
     assert!(existing(&f.db, &[]).await.unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn by_ids_names_open_side_chats_with_their_main_session() {
+    let f = fixture(&finished()).await;
+    let open = create(&f.db, &f.registry, "src").await.unwrap();
+    let closed = create(&f.db, &f.registry, "src").await.unwrap();
+    let kept = create(&f.db, &f.registry, "src").await.unwrap();
+    let trashed = create(&f.db, &f.registry, "src").await.unwrap();
+    close(&f.db, &f.registry, &closed.id).await.unwrap();
+    keep(&f.db, &kept.id).await.unwrap();
+    set(&f.db, &format!("UPDATE runs SET deleted_at = 'd' WHERE id = '{}'", trashed.id)).await;
+    // Unknown ("gone"), closed, kept as a session, trashed, or not a side chat ("src"): absent.
+    let ids = [
+        "gone".to_string(),
+        closed.id.clone(),
+        open.id.clone(),
+        kept.id.clone(),
+        trashed.id.clone(),
+        "src".to_string(),
+    ];
+    let found = by_ids(&f.db, &ids).await.unwrap();
+    assert_eq!(found, vec![open.clone()]);
+    assert_eq!((found[0].main_run_id.as_str(), found[0].project_id.as_str()), ("src", "p1"));
+    assert!(by_ids(&f.db, &[]).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn keep_clears_the_side_flag_on_its_open_prompts() {
+    use crate::runs::permission::{pending_for, take_pending, track_pending, PermissionRequestEvent};
+    let f = fixture(&finished()).await;
+    let side = create(&f.db, &f.registry, "src").await.unwrap();
+    let other = create(&f.db, &f.registry, "src").await.unwrap();
+    let not_side = "se19-not-side";
+    for run_id in [side.id.as_str(), other.id.as_str(), not_side] {
+        track_pending(
+            PermissionRequestEvent {
+                run_id: run_id.to_string(),
+                request_id: "q1".to_string(),
+                side_of_run_id: Some("src".to_string()),
+                ..Default::default()
+            },
+            None,
+        );
+    }
+    keep(&f.db, &side.id).await.unwrap();
+    let flag = |run_id: &str| pending_for(run_id)[0].event.side_of_run_id.clone();
+    assert_eq!(flag(&side.id), None, "the kept session's prompt is its own");
+    assert_eq!(flag(&other.id).as_deref(), Some("src"), "the other tab's stays the main session's");
+    // A failed keep changes no flag.
+    assert_eq!(keep(&f.db, not_side).await.unwrap_err(), "not_side_chat");
+    assert_eq!(flag(not_side).as_deref(), Some("src"));
+    for run_id in [side.id.as_str(), other.id.as_str(), not_side] {
+        assert!(take_pending(run_id, "q1").is_some());
+    }
+}

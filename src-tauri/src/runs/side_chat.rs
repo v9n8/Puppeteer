@@ -262,6 +262,8 @@ pub(crate) async fn keep(db: &Db, run_id: &str) -> Result<(), String> {
     .execute(db)
     .await
     .map_err(|e| e.to_string())?;
+    // Its prompts still open were raised as a side chat's: they now belong to this session.
+    super::permission::clear_side_of(run_id);
     Ok(())
 }
 
@@ -285,9 +287,39 @@ pub(crate) async fn existing(db: &Db, ids: &[String]) -> Result<Vec<String>, Str
     Ok(found)
 }
 
+/// The open side chats among `ids` (a reload's live runs), each with its main
+/// session and project: the app re-attaches them as side chats, which
+/// `list_runs` never names. Missing: any other run, closed, kept, trashed or unknown.
+pub(crate) async fn by_ids(db: &Db, ids: &[String]) -> Result<Vec<SideChat>, String> {
+    let mut found = Vec::new();
+    for id in ids {
+        let main: Option<String> = sqlx::query_scalar(
+            "SELECT side_of_run_id FROM runs
+             WHERE id = ? AND side_of_run_id IS NOT NULL AND archived_at IS NULL AND deleted_at IS NULL",
+        )
+        .bind(id)
+        .fetch_optional(db)
+        .await
+        .map_err(|e| e.to_string())?;
+        let Some(main) = main else { continue };
+        let row: Option<Row> = sqlx::query_as(&format!("{COLUMNS} WHERE r.id = ?"))
+            .bind(id)
+            .fetch_optional(db)
+            .await
+            .map_err(|e| e.to_string())?;
+        found.extend(row.map(|row| side_chat(&main, row)));
+    }
+    Ok(found)
+}
+
 #[tauri::command]
 pub async fn side_chat_existing(db: State<'_, Db>, ids: Vec<String>) -> Result<Vec<String>, String> {
     existing(db.inner(), &ids).await
+}
+
+#[tauri::command]
+pub async fn side_chat_by_ids(db: State<'_, Db>, ids: Vec<String>) -> Result<Vec<SideChat>, String> {
+    by_ids(db.inner(), &ids).await
 }
 
 #[tauri::command]

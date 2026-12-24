@@ -50,7 +50,9 @@ import { focusSessionWindow } from '@/lib/sessionWindow'
 import { EVT_TRAY_OPEN } from '@/lib/backgroundProcesses'
 import { FILE_WINDOW_DOCK, type FileWindowDock } from '@/lib/fileWindow'
 import { useSessionTabsStore } from '@/stores/sessionTabs'
-import { resolveRunProjects } from '@/lib/runReconcile'
+import { resolveRunProjects, splitLiveSideChats } from '@/lib/runReconcile'
+import type { SideChat } from '@/lib/sideChat'
+import { useSideChatsStore } from '@/stores/sideChats'
 import { listenRunUnarchived } from '@/composables/useRunArchiveAction'
 import { IS_POPOUT_WINDOW, IS_SESSION_WINDOW } from '@/lib/windowMode'
 import { isNewAppLaunch } from '@/lib/appLaunch'
@@ -69,6 +71,7 @@ export function useMainWindowEvents() {
   const tabsStore = useWorkspaceTabsStore()
   const live = useLiveRunsStore()
   const runsStore = useRunsStore()
+  const sideChats = useSideChatsStore()
   const conductorStore = useConductorStore()
   const draftsStore = useChatDraftsStore()
   const queueStore = useMessageQueueStore()
@@ -220,7 +223,8 @@ export function useMainWindowEvents() {
   // spawns, never again for a turn already running. Attach every run the backend
   // still reports live, or its `run:done` reaches no listener and the UI stays on
   // 'running'. A run that ends before its listener attaches is settled by
-  // `live.reconcileRunning`.
+  // `live.reconcileRunning`. A side chat is in no run list: it is attached as
+  // its main session's, whether that session is ever opened or not.
   async function reattachLiveRuns() {
     let ids: string[]
     try {
@@ -229,12 +233,26 @@ export function useMainWindowEvents() {
       return // outside the Tauri shell / backend unavailable
     }
     if (!ids.length) return
+    // Side chats are in no run list: ask which live runs are, and record them as
+    // their main session's before listening, so an end or a prompt arriving at
+    // once is already a side chat's (no "finished" notice, no row of its own).
+    let sides: SideChat[] = []
+    try {
+      sides = await sideChats.byIds(ids)
+    } catch (e) {
+      console.warn('side chat: looking up the live side chats failed', e)
+    }
+    const split = splitLiveSideChats(ids, sides)
+    for (const s of split.sides) sideChats.noteDetached(s.id, s.main_run_id)
+    for (const s of split.sides) if (!live.isListening(s.id)) live.activate(s.id, s.project_id).catch(() => {})
+    const rest = split.rest
+    if (!rest.length) return
     const projectOf = (id: string) => live.sessions.get(id)?.projectId ?? runsStore.runMeta.get(id)?.project_id
-    if (!ids.every(projectOf) && !projectsStore.projects.length) {
+    if (!rest.every(projectOf) && !projectsStore.projects.length) {
       await projectsStore.fetchProjects().catch(() => {})
     }
     const found = await resolveRunProjects(
-      ids,
+      rest,
       projectOf,
       projectsStore.projects.map((p) => p.id),
       (projectId) => runsStore.refreshMeta(projectId).catch(() => {}),

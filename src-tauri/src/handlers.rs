@@ -576,6 +576,7 @@ macro_rules! register_commands {
             runs::side_chat::side_chat_close,
             runs::side_chat::side_chat_keep,
             runs::side_chat::side_chat_existing,
+            runs::side_chat::side_chat_by_ids,
             runs::interrupted::list_interrupted_runs,
             runs::interrupted::dismiss_interrupted_runs,
             runs::interrupted::resume_interrupted_runs,

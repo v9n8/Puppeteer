@@ -60,3 +60,19 @@ export async function resolveRunProjects(
     return projectId ? [{ runId, projectId }] : []
   })
 }
+
+/**
+ * Split the live runs a reload found into the open side chats among them
+ * (`sides`, the backend's `side_chat_by_ids`) and the rest. A side chat is
+ * attached with its own project as its main session's: the run lists never
+ * name it, so `resolveRunProjects` would drop it.
+ */
+export function splitLiveSideChats<S extends { id: string }>(
+  runIds: readonly string[],
+  sides: readonly S[],
+): { sides: S[]; rest: string[] } {
+  const wanted = new Set(runIds)
+  const found = sides.filter((s) => wanted.has(s.id))
+  const known = new Set(found.map((s) => s.id))
+  return { sides: found, rest: runIds.filter((id) => !known.has(id)) }
+}

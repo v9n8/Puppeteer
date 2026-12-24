@@ -3,7 +3,7 @@
 // Run: node --test src/lib/__tests__/runReconcile.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { resolveRunProjects, settleAfterTwoPasses, untrackedRunningRows } from '../runReconcile.ts'
+import { resolveRunProjects, settleAfterTwoPasses, splitLiveSideChats, untrackedRunningRows } from '../runReconcile.ts'
 
 test('settleAfterTwoPasses: a run missed once gets one pass of grace', () => {
   const stale = new Set()
@@ -75,4 +75,25 @@ test('resolveRunProjects: loads projects one by one and stops once all are known
 test('resolveRunProjects: a run found in no project is left out', async () => {
   const got = await resolveRunProjects(['r1'], () => undefined, ['p1'], async () => {})
   assert.deepEqual(got, [])
+})
+
+// A reload re-attaches the live runs; side chats are in no run list (SE-19).
+const s1 = { id: 's1', main_run_id: 'm', project_id: 'p' }
+const s9 = { id: 's9', main_run_id: 'm', project_id: 'p' }
+
+test('splitLiveSideChats: live side chats are split from the rest', () => {
+  // s9 is an open side chat but not live: not returned, nothing activates it.
+  assert.deepEqual(splitLiveSideChats(['a', 's1', 'x'], [s1, s9]), { sides: [s1], rest: ['a', 'x'] })
+})
+
+test('splitLiveSideChats: a side chat is not lost to the project scan', async () => {
+  // The run lists never name a side chat: the project scan finds none for it.
+  assert.deepEqual(await resolveRunProjects(['s1'], () => undefined, ['p'], async () => {}), [])
+  const { sides, rest } = splitLiveSideChats(['s1'], [s1])
+  assert.deepEqual(sides.map((s) => [s.id, s.project_id, s.main_run_id]), [['s1', 'p', 'm']])
+  assert.deepEqual(rest, [])
+})
+
+test('splitLiveSideChats: a failed lookup leaves every run to the project scan', () => {
+  assert.deepEqual(splitLiveSideChats(['s1'], []), { sides: [], rest: ['s1'] })
 })

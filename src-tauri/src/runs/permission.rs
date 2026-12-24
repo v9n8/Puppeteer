@@ -219,6 +219,17 @@ pub fn pending_for(run_id: &str) -> Vec<PendingPermission> {
     map.get(run_id).cloned().unwrap_or_default()
 }
 
+/// Run `run_id` is no longer a side chat (kept as a session): its open
+/// requests stop naming the main session (reload recovery, phone, pushes).
+pub fn clear_side_of(run_id: &str) {
+    let mut map = pending_store().lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(list) = map.get_mut(run_id) {
+        for p in list {
+            p.event.side_of_run_id = None;
+        }
+    }
+}
+
 /// Snapshot of every open request across all runs (oldest first per run).
 pub fn all_pending() -> Vec<PendingPermission> {
     let map = pending_store().lock().unwrap_or_else(|e| e.into_inner());
@@ -395,5 +406,21 @@ mod tests {
         assert!(take_pending(run, "b").is_some(), "still answerable");
         clear_pending(run, 5);
         assert!(pending_for(run).is_empty());
+    }
+
+    /// A side chat kept as a session: only its own open requests stop naming the main session.
+    #[test]
+    fn clear_side_of_touches_only_that_run() {
+        let (a, b) = ("test-run-se19-a", "test-run-se19-b");
+        let side = |run: &str| PermissionRequestEvent { side_of_run_id: Some("m".to_string()), ..evt(run, "q") };
+        track_pending(side(a), None);
+        track_pending(side(b), None);
+        clear_side_of(a);
+        clear_side_of("test-run-se19-unknown");
+        assert_eq!(pending_for(a)[0].event.side_of_run_id, None);
+        assert_eq!(pending_for(b)[0].event.side_of_run_id.as_deref(), Some("m"));
+        assert!(pending_for("test-run-se19-unknown").is_empty());
+        assert!(take_pending(a, "q").is_some());
+        assert!(take_pending(b, "q").is_some());
     }
 }
