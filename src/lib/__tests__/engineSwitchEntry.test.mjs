@@ -86,10 +86,14 @@ test('i18n: the button label and the hand-off choice text, in en and vi', () => 
   const expected = {
     en: {
       switchButton: 'Switch to {engine}…',
+      newBody: 'A fresh conversation, without this Session\'s Context.',
+      continueTitle: 'Continue on {engine} with this Context',
       continueBody: 'A new {to} Session that starts from this Session\'s Context. This one stops and stays in History.',
     },
     vi: {
       switchButton: 'Chuyển sang {engine}…',
+      newBody: 'Hội thoại mới, không mang Context của Session này.',
+      continueTitle: 'Tiếp tục trên {engine} với Context này',
       continueBody: 'Một Session {to} mới, bắt đầu từ Context của Session này. Session này dừng lại và vẫn nằm trong Lịch sử.',
     },
   }
@@ -97,7 +101,35 @@ test('i18n: the button label and the hand-off choice text, in en and vi', () => 
     const handoff = json(`../../i18n/locales/${lang}/run.json`).handoff
     assert.equal(handoff.switchButton, expected[lang].switchButton, lang)
     assert.equal(handoff.continueBody, expected[lang].continueBody, lang)
+    assert.equal(handoff.newBody, expected[lang].newBody, lang)
+    assert.equal(handoff.continueTitle, expected[lang].continueTitle, lang)
+    // Both choices open a new Session, so the title must not say this one continues.
+    assert.match(handoff.continueTitle, /\{engine\}/, lang)
+    assert.doesNotMatch(handoff.continueTitle, /this Session|Session này|Session hiện tại/, lang)
     // The hand-off creates a new Session; the old text said the work stays in this one.
     assert.doesNotMatch(handoff.continueBody, /in this Session|trong Session này/, lang)
   }
+})
+
+test('dialog passes the engine to the continue title and no unused from', () => {
+  const src = read('../../components/sessions/RunEngineSwitchDialog.vue')
+  assert.match(src, /t\('run\.handoff\.continueTitle',\s*\{\s*engine:\s*targetName\s*\}\)/)
+  assert.match(src, /t\('run\.handoff\.continueBody',\s*\{\s*to:\s*targetName\s*\}\)/)
+  assert.doesNotMatch(src, /from:\s*fromName/)
+  // fromName still feeds the intro line.
+  assert.match(src, /\{\{\s*fromName\s*\}\}/)
+})
+
+test('dialog: the arrow-key handler sits on the choice buttons, not on the group div', () => {
+  const src = read('../../components/sessions/RunEngineSwitchDialog.vue')
+  const groupTag = src.match(/<div\b[^>]*role="group"[^>]*>/)?.[0] ?? ''
+  assert.ok(groupTag, 'the choice group div')
+  assert.doesNotMatch(groupTag, /@keydown/)
+  // Named by the intro text, which carries the question the choices answer.
+  assert.match(groupTag, /:aria-labelledby="introId"/)
+  assert.match(src, /<p\s+:id="introId"/)
+  assert.match(src, /closest<HTMLElement>\('\[role="group"\]'\)/)
+  const buttons = src.match(/<button\b[^>]*data-handoff-choice[^>]*>/g) ?? []
+  assert.equal(buttons.length, 2)
+  for (const b of buttons) assert.match(b, /@keydown="onChoiceKeydown"/)
 })

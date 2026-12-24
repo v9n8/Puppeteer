@@ -519,7 +519,7 @@
   "handoff": {
     "newTitle": "Bắt đầu Session mới với {engine}",
     "newBody": "Hội thoại mới, không mang Context của Session này.",
-    "continueTitle": "Tiếp tục Session hiện tại",
+    "continueTitle": "Tiếp tục trên {engine} với Context này",
     "continueBody": "Một Session {to} mới, bắt đầu từ Context của Session này. Session này dừng lại và vẫn nằm trong Lịch sử.",
     "switchButton": "Chuyển sang {engine}…"
   },
