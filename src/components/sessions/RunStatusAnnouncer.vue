@@ -8,6 +8,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { announceFor, createAnnounceGate, runPhase, type AnnounceSnapshot } from '@/lib/runAnnounce'
+import { announce, clearAnnouncement } from '@/lib/liveAnnounce'
 import { useMessageQueueStore } from '@/stores/messageQueue'
 import { useRunSession } from './useRunSession'
 
@@ -26,20 +27,16 @@ const snapshot = computed<AnnounceSnapshot>(() => {
 
 const message = ref('')
 const pass = createAnnounceGate()
-let frame = 0
 
 watch(snapshot, (next, prev) => {
   const kind = announceFor(prev ?? null, next)
   if (!kind || document.visibilityState !== 'visible' || !document.hasFocus()) return
   if (!pass(kind, Date.now())) return
-  // Cleared first and set on the next frame, so the same line said again is re-read.
-  message.value = ''
-  cancelAnimationFrame(frame)
-  frame = requestAnimationFrame(() => {
-    message.value = t(`streamLog.announce.${kind}`)
-  })
+  // A new line is set at once; the same line again is emptied and set after a
+  // short pause (lib/liveAnnounce), so it is re-read.
+  announce(message, t(`streamLog.announce.${kind}`))
 })
-onBeforeUnmount(() => cancelAnimationFrame(frame))
+onBeforeUnmount(() => clearAnnouncement(message))
 </script>
 
 <template>

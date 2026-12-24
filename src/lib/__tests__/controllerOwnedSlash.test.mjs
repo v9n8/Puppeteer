@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import { runInNewContext } from 'node:vm'
 import { composerOwnedSlash, paletteKeyAction, paletteSlashNames } from '../../controller/composerOwnedSlash.ts'
-import { announce } from '../../controller/liveNotice.ts'
+import { announce, clearAnnouncement } from '../liveAnnounce.ts'
 import { pickSlashCommand } from '../slashPalette.ts'
 import { visibleSlashCommands } from '../cliSlashHidden.ts'
 
@@ -120,7 +120,7 @@ function submitWith(draft, running, { hint = '', engine } = {}) {
     composerOwnedSlash, props: { running, engine }, runOwnedSlash: (a) => actions.push(a),
     primaryDisabled: { value: false }, text, pendingImages, pendingFiles, pendingFileData,
     collectMentions: () => [], emit: (...args) => emitted.push(args), nextTick: () => {}, autoResize: () => {},
-    pasteError: { value: '' }, slashHint, mentionOpen: { value: false }, slashOpen: { value: false },
+    pasteError: { value: '' }, slashHint, mentionOpen: { value: false }, slashOpen: { value: false }, clearAnnouncement,
   })
   submit()
   return { emitted, actions, slashHint, text: text.value, images: pendingImages.value.length, files: pendingFiles.value.length, fileData: pendingFileData.size }
@@ -162,7 +162,7 @@ function runWith(action) {
   const slashHint = { value: '' }
   const tCalls = []
   const ctx = {
-    t: (key, params) => { tCalls.push([key, params]); return `t:${key}` }, slashHint, announce, slashHintTimer: null, settingsBySlash: false, settingsOpen,
+    t: (key, params) => { tCalls.push([key, params]); return `t:${key}` }, slashHint, announce, clearAnnouncement, slashHintTimer: null, settingsBySlash: false, settingsOpen,
     setTimeout: (cb, ms) => { tasks.push({ cb, ms }); return tasks.length }, clearTimeout: () => {},
     nextTick: (fn) => fn(),
     settingsRoot: { value: { querySelector: (sel) => { selectors.push(sel); return { focus: () => focused.push(sel) } } } },

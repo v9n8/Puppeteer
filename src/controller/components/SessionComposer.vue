@@ -29,7 +29,7 @@ import { pasteFileName, type PasteAsFileSetting } from '@/lib/pasteAsFile'
 import { focusIfLost } from '@/lib/focusReturn'
 import { pasteChoice, pasteErrorKey, type PasteSaveResult } from '../pasteFile'
 import { composerOwnedSlash, paletteKeyAction, paletteSlashNames, type OwnedSlashAction } from '../composerOwnedSlash'
-import { announce } from '../liveNotice'
+import { announce, clearAnnouncement } from '@/lib/liveAnnounce'
 import { accountPicker } from '../accounts'
 import type { ClaudeAccountChoice } from '../protocol'
 import type { CmdAttachment, SlashCommand } from '../protocol'
@@ -188,12 +188,13 @@ let slashHintTimer: ReturnType<typeof setTimeout> | null = null
 let settingsBySlash = false
 onUnmounted(() => {
   if (slashHintTimer) clearTimeout(slashHintTimer)
+  clearAnnouncement(slashHint)
 })
 
 function runOwnedSlash(a: OwnedSlashAction): void {
   announce(slashHint, t(a.hintKey, { cmd: a.cmd }))
   if (slashHintTimer) clearTimeout(slashHintTimer)
-  slashHintTimer = setTimeout(() => (slashHint.value = ''), 8000)
+  slashHintTimer = setTimeout(() => clearAnnouncement(slashHint), 8000)
   if (!a.openSettings) return
   // Open in a later task: a palette pick is a mousedown that bubbles on to
   // `document`, where onSettingsPointerDown would close a popover opened now.
@@ -330,10 +331,11 @@ let pasteErrorTimer: ReturnType<typeof setTimeout> | null = null
 function showPasteError(msg: string): void {
   announce(pasteError, msg)
   if (pasteErrorTimer) clearTimeout(pasteErrorTimer)
-  pasteErrorTimer = setTimeout(() => (pasteError.value = ''), 8000)
+  pasteErrorTimer = setTimeout(() => clearAnnouncement(pasteError), 8000)
 }
 onUnmounted(() => {
   if (pasteErrorTimer) clearTimeout(pasteErrorTimer)
+  clearAnnouncement(pasteError)
 })
 
 function pasteLongText(e: ClipboardEvent): void {
@@ -640,8 +642,8 @@ function submit(): void {
     pendingImages.value = []
     pendingFiles.value = []
     pendingFileData.clear()
-    pasteError.value = ''
-    slashHint.value = ''
+    clearAnnouncement(pasteError)
+    clearAnnouncement(slashHint)
     mentionOpen.value = false
     slashOpen.value = false
     nextTick(autoResize)
