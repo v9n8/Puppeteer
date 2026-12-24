@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /**
- * Run eslint (never --fix) on the src/ and scripts/ files changed since a base
- * commit. The repo as a whole still has older eslint errors, so CI gates only
- * the files a change touches.
+ * Run eslint (never --fix) on the src/, scripts/, sidecar/, sidecar-codex/,
+ * sidecar-mcp/ and sidecar-proxy/ files changed since a base commit. The repo
+ * as a whole still has older eslint errors, so CI gates only the files a change
+ * touches.
  *
  * The base and the changed files come from check-file-growth.mjs: BASE_SHA
  * (set by CI), else the merge-base with origin/main, else with main.
@@ -22,7 +23,9 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { changedFiles, findBase } from './check-file-growth.mjs'
 
-const LINT_DIRS = /^(src|scripts)\//
+// The CI job lint-sidecar lints the sidecar* entries in full; a test keeps the two in step.
+export const LINT_DIR_NAMES = ['src', 'scripts', 'sidecar', 'sidecar-codex', 'sidecar-mcp', 'sidecar-proxy']
+const LINT_DIRS = new RegExp(`^(${LINT_DIR_NAMES.join('|')})/`)
 const LINT_EXTS = /\.(vue|ts|tsx|mts|cts|js|mjs|cjs)$/
 const EXCLUDED = /(^|\/)node_modules\//
 
@@ -60,7 +63,7 @@ async function main() {
     .map((f) => f.path)
     .filter((p) => existsSync(resolve(root, p)))
   if (paths.length === 0) {
-    console.log(`lint-changed: no changed src/ or scripts/ files since ${short}, nothing to lint`)
+    console.log(`lint-changed: no changed files in ${LINT_DIR_NAMES.join(', ')} since ${short}, nothing to lint`)
     return 0
   }
 
