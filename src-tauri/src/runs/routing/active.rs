@@ -1,0 +1,371 @@
+//! What routing may pick now, and where a tier on a model turned off goes.
+//!
+//! "On" reads the global Settings › Model list only; a project's own,
+//! narrower list is the runtime safety net's business. A Claude family is on
+//! when the list is open (`null`) or names a `claude-*` id of that family. Fable
+//! does not count as Opus here: the `opus` alias never runs Fable. A Codex slug
+//! is on when the live list has it and the setting does not turn it off; an
+//! empty live list is "unknown" (never scanned), not "all off", so a failed scan
+//! never wipes the Codex section.
+//!
+//! "Nearest on": a Claude tier keeps its effort and moves to the family on
+//! at the smallest rank distance, tie → up; its floor moves the same way and the
+//! tier is raised to the floor if it ended below it. A Codex tier moves to the
+//! slug on nearest in the live list, tie → toward the head (stronger), keeping
+//! its effort when the new slug takes it.
+
+use std::cmp::Reverse;
+
+use super::codex_ladder::{Rung, LEVELS};
+use super::policy::{CodexTier, KindRule};
+use super::tier::{Model, Tier};
+use super::update::{self, Change};
+use crate::commands::models::ModelOption;
+use crate::db::Db;
+use crate::model_policy::{self, EnabledModels};
+
+/// What routing may pick now, from the global Settings › Model list only.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ActiveModels {
+    /// Claude families on, ladder order (haiku, sonnet, opus).
+    pub claude: Vec<Model>,
+    /// Codex slugs on, in live-list order; `efforts` = the slug's routable levels.
+    pub codex: Vec<Rung>,
+    /// Every slug of the live Codex list in its order, on or off (the "nearest on" distance).
+    /// Empty = the list is unknown (never scanned / empty cache).
+    pub codex_listed: Vec<String>,
+}
+
+impl ActiveModels {
+    /// The stored setting and the cached Codex list (settings reads only).
+    pub async fn load(db: &Db) -> Self {
+        let enabled = model_policy::load_enabled(db).await;
+        Self::from_parts(&enabled, &crate::commands::models::active_discovered_models(db).await)
+    }
+
+    /// Pure. A slug's efforts: its listed levels that are in [`LEVELS`] (the
+    /// others would be dropped at run time), all of them when it lists none; a
+    /// slug left with no routable level is not on.
+    pub fn from_parts(enabled: &EnabledModels, listed: &[ModelOption]) -> Self {
+        let listed = Rung::from_options(listed);
+        let codex = listed
+            .iter()
+            .filter(|r| !model_policy::is_disabled("codex", &r.slug, enabled))
+            .map(|r| Rung { slug: r.slug.clone(), efforts: routable_efforts(&r.efforts) })
+            .filter(|r| !r.efforts.is_empty())
+            .collect();
+        ActiveModels { claude: claude_families(enabled), codex, codex_listed: listed.into_iter().map(|r| r.slug).collect() }
+    }
+
+    pub fn family_on(&self, model: Model) -> bool {
+        self.claude.contains(&model)
+    }
+
+    /// Claude efforts are typed (low / medium / high), so only the family can be off.
+    pub fn tier_on(&self, tier: Tier) -> bool {
+        self.family_on(tier.model)
+    }
+
+    /// The slug is on and takes the effort.
+    pub fn codex_on(&self, tier: &CodexTier) -> bool {
+        self.codex.iter().any(|r| r.slug == tier.model && r.efforts.contains(&tier.effort))
+    }
+
+    pub fn codex_known(&self) -> bool {
+        !self.codex_listed.is_empty()
+    }
+}
+
+/// Claude families on: an open list → all three; else a family is on when some id starts
+/// with `claude-` and contains its name. Fable is not Opus.
+pub fn claude_families(enabled: &EnabledModels) -> Vec<Model> {
+    let Some(ids) = enabled.claude.as_deref() else { return Model::ALL.to_vec() };
+    let names = |model: &Model| {
+        ids.iter().any(|id| {
+            let id = id.to_ascii_lowercase();
+            id.starts_with("claude-") && id.contains(model.as_str())
+        })
+    };
+    Model::ALL.into_iter().filter(names).collect()
+}
+
+/// A slug's listed levels that are in [`LEVELS`], in that order; none listed → all of them.
+fn routable_efforts(listed: &[String]) -> Vec<String> {
+    LEVELS
+        .iter()
+        .filter(|level| listed.is_empty() || listed.iter().any(|l| l.trim() == **level))
+        .map(|level| level.to_string())
+        .collect()
+}
+
+/// A Codex level's rank in [`LEVELS`]; one outside them ranks as `medium`.
+fn level_rank(level: &str) -> usize {
+    let rank = |l: &str| LEVELS.iter().position(|x| *x == l.trim());
+    rank(level).or_else(|| rank("medium")).unwrap_or(0)
+}
+
+/// The family on nearest to `model`: smallest rank distance, tie → higher.
+/// `None` when nothing is on.
+pub fn nearest_family(model: Model, on: &[Model]) -> Option<Model> {
+    on.iter().copied().min_by_key(|m| ((*m as i32 - model as i32).abs(), Reverse(*m)))
+}
+
+/// Nearest on for one row's Claude tier and floor. A row whose families are on is left
+/// as it is, even below its floor: nothing was moved. Nothing on → (None, None).
+pub fn nearest_claude(tier: Option<Tier>, floor: Option<Tier>, on: &[Model]) -> (Option<Tier>, Option<Tier>) {
+    let is_on = |t: Option<Tier>| t.is_none_or(|t| on.contains(&t.model));
+    if is_on(tier) && is_on(floor) {
+        return (tier, floor);
+    }
+    if on.is_empty() {
+        return (None, None);
+    }
+    let moved = |t: Option<Tier>| t.and_then(|t| nearest_family(t.model, on).map(|m| Tier::new(m, t.effort)));
+    let (tier, floor) = (moved(tier), moved(floor));
+    match (tier, floor) {
+        (Some(t), Some(f)) if !update::at_or_above(t, Some(f)) => (Some(f), Some(f)),
+        _ => (tier, floor),
+    }
+}
+
+/// The rung of `on` nearest to `slug`'s position in `listed`, tie → toward the
+/// head. A slug not listed counts as the head (the strongest, and the Codex floor).
+pub fn nearest_slug<'a>(slug: &str, listed: &[String], on: &'a [Rung]) -> Option<&'a Rung> {
+    let position = |s: &str| listed.iter().position(|l| l == s);
+    let at = position(slug).unwrap_or(0);
+    on.iter().min_by_key(|r| position(&r.slug).map_or((usize::MAX, usize::MAX), |p| (p.abs_diff(at), p)))
+}
+
+/// `effort` when `levels` has it; else the level nearest by rank in [`LEVELS`],
+/// tie → higher. An effort outside [`LEVELS`] ranks as `medium` (the Codex floor
+/// effort). `None` only for empty `levels`.
+pub fn nearest_effort(effort: &str, levels: &[String]) -> Option<String> {
+    if levels.iter().any(|l| l == effort) {
+        return Some(effort.to_string());
+    }
+    let want = level_rank(effort);
+    levels.iter().min_by_key(|l| (level_rank(l).abs_diff(want), Reverse(level_rank(l)))).cloned()
+}
+
+/// Nearest on for one Codex tier: kept while the list is unknown (unknown is not off)
+/// or the tier is on; `None` when no slug is on.
+pub fn nearest_codex(tier: &CodexTier, active: &ActiveModels) -> Option<CodexTier> {
+    if !active.codex_known() || active.codex_on(tier) {
+        return Some(tier.clone());
+    }
+    let rung = nearest_slug(&tier.model, &active.codex_listed, &active.codex)?;
+    let effort = nearest_effort(&tier.effort, &rung.efforts)?;
+    Some(CodexTier { model: rung.slug.clone(), effort })
+}
+
+/// Every row moved off the models that are off, in the same row order, and the
+/// changes. A table on models that are on comes back as it is, with none.
+pub fn reconcile(table: &[KindRule], active: &ActiveModels) -> (Vec<KindRule>, Vec<Change>) {
+    let moved: Vec<KindRule> = table
+        .iter()
+        .map(|rule| {
+            let (tier, floor) = nearest_claude(rule.tier, rule.floor, &active.claude);
+            let codex = rule.codex.as_ref().and_then(|c| nearest_codex(c, active));
+            KindRule { kind: rule.kind.clone(), tier, floor, codex }
+        })
+        .collect();
+    let changes = update::diff(table, &moved);
+    (moved, changes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::runs::routing::policy::v1_table;
+    use crate::runs::routing::tier::Effort::{self, *};
+    use Model::*;
+
+    fn enabled(claude: Option<&[&str]>, codex: Option<&[&str]>) -> EnabledModels {
+        let list = |ids: Option<&[&str]>| ids.map(|ids| ids.iter().map(|i| i.to_string()).collect());
+        EnabledModels { claude: list(claude), codex: list(codex), ..EnabledModels::default() }
+    }
+
+    fn option(slug: &str, efforts: &[&str]) -> ModelOption {
+        ModelOption {
+            value: slug.into(),
+            label: slug.into(),
+            description: None,
+            effort_levels: efforts.iter().map(|e| e.to_string()).collect(),
+            context_window: None,
+        }
+    }
+
+    fn rung(slug: &str, efforts: &[&str]) -> Rung {
+        Rung { slug: slug.into(), efforts: efforts.iter().map(|e| e.to_string()).collect() }
+    }
+
+    fn codex(model: &str, effort: &str) -> CodexTier {
+        CodexTier { model: model.into(), effort: effort.into() }
+    }
+
+    fn t(model: Model, effort: Effort) -> Option<Tier> {
+        Some(Tier::new(model, effort))
+    }
+
+    fn levels(l: &[&str]) -> Vec<String> {
+        l.iter().map(|e| e.to_string()).collect()
+    }
+
+    #[test]
+    fn families_follow_the_global_list() {
+        assert_eq!(claude_families(&enabled(None, None)), vec![Haiku, Sonnet, Opus]);
+        assert_eq!(claude_families(&enabled(Some(&["claude-sonnet-4-5", "claude-sonnet-5-5"]), None)), vec![Sonnet]);
+        assert_eq!(claude_families(&enabled(Some(&["claude-fable-5"]), None)), vec![], "Fable is not Opus");
+        assert_eq!(claude_families(&enabled(Some(&[]), None)), vec![]);
+        assert_eq!(claude_families(&enabled(Some(&["opus"]), None)), vec![], "an alias is not an id");
+        assert_eq!(claude_families(&enabled(Some(&["Claude-Opus-5-5[1m]", "claude-haiku-4-5"]), None)), vec![Haiku, Opus]);
+    }
+
+    #[test]
+    fn codex_on_is_listed_and_not_disabled() {
+        let listed = [
+            option("gpt-a", &["high", "medium", "minimal", "medium"]),
+            option("gpt-b", &[]),
+            option("gpt-c", &["minimal"]),
+            option("gpt-d", &["low"]),
+        ];
+        let active = ActiveModels::from_parts(&enabled(Some(&["claude-opus-5-5"]), Some(&["gpt-a", "gpt-b", "gpt-c"])), &listed);
+        assert_eq!(active.claude, vec![Opus]);
+        assert_eq!(
+            active.codex,
+            vec![rung("gpt-a", &["medium", "high"]), rung("gpt-b", &["low", "medium", "high", "xhigh"])],
+            "levels outside LEVELS dropped, none listed → all; only `minimal` → not routable; gpt-d off"
+        );
+        assert_eq!(active.codex_listed, levels(&["gpt-a", "gpt-b", "gpt-c", "gpt-d"]));
+        assert!(active.codex_on(&codex("gpt-a", "high")));
+        assert!(!active.codex_on(&codex("gpt-a", "low")));
+        assert!(!active.codex_on(&codex("gpt-d", "low")));
+        assert!(active.tier_on(Tier::new(Opus, Low)) && !active.tier_on(Tier::new(Sonnet, High)));
+        // An open Codex list keeps every listed slug; an empty cache is unknown.
+        assert_eq!(ActiveModels::from_parts(&enabled(None, None), &listed).codex.len(), 3);
+        let unknown = ActiveModels::from_parts(&enabled(None, None), &[]);
+        assert!(!unknown.codex_known() && unknown.codex.is_empty());
+    }
+
+    #[tokio::test]
+    async fn load_reads_the_setting_and_the_codex_cache() {
+        use crate::commands::models::fixtures::{add_account, memory_db, scanned, set};
+        let db = memory_db().await;
+        assert_eq!(ActiveModels::load(&db).await, ActiveModels::from_parts(&EnabledModels::default(), &[]));
+        add_account(&db, "codex", "x1", true).await;
+        scanned(&db, "codex", &["gpt-6.2-sol", "gpt-6.2-astra"], None).await;
+        set(&db, "enabled_models", r#"{"claude":["claude-sonnet-5-5"],"codex":["gpt-6.2-astra"]}"#).await;
+        let active = ActiveModels::load(&db).await;
+        assert_eq!(active.claude, vec![Sonnet]);
+        assert_eq!(active.codex.iter().map(|r| r.slug.as_str()).collect::<Vec<_>>(), ["gpt-6.2-astra"]);
+        assert_eq!(active.codex_listed, levels(&["gpt-6.2-sol", "gpt-6.2-astra"]));
+    }
+
+    #[test]
+    fn a_tie_goes_up() {
+        assert_eq!(nearest_family(Sonnet, &[Haiku, Opus]), Some(Opus));
+        assert_eq!(nearest_family(Haiku, &[Sonnet, Opus]), Some(Sonnet));
+        assert_eq!(nearest_family(Opus, &[Haiku]), Some(Haiku));
+        assert_eq!(nearest_family(Sonnet, &[Sonnet]), Some(Sonnet));
+        assert_eq!(nearest_family(Sonnet, &[]), None);
+    }
+
+    #[test]
+    fn the_floor_moves_and_the_tier_is_raised_to_it() {
+        // Haiku off: the floor moves up, keeping its effort; the tier was already above it.
+        assert_eq!(nearest_claude(t(Sonnet, Low), t(Haiku, Low), &[Sonnet, Opus]), (t(Sonnet, Low), t(Sonnet, Low)));
+        assert_eq!(nearest_claude(t(Haiku, High), t(Haiku, Low), &[Sonnet, Opus]), (t(Sonnet, High), t(Sonnet, Low)));
+        // Sonnet off, tie → up for both: the tier ends below the floor and is raised to it.
+        assert_eq!(nearest_claude(t(Sonnet, Low), t(Sonnet, Medium), &[Haiku, Opus]), (t(Opus, Medium), t(Opus, Medium)));
+        // Opus off: tier moves down, the floor on Sonnet stays; still at or above it.
+        assert_eq!(nearest_claude(t(Opus, Medium), t(Sonnet, Medium), &[Haiku, Sonnet]), (t(Sonnet, Medium), t(Sonnet, Medium)));
+        // Opus off with an Opus floor: both move down together.
+        assert_eq!(nearest_claude(t(Opus, High), t(Opus, Medium), &[Sonnet]), (t(Sonnet, High), t(Sonnet, Medium)));
+    }
+
+    #[test]
+    fn no_family_on_leaves_the_agent_to_choose() {
+        assert_eq!(nearest_claude(t(Sonnet, Low), t(Haiku, Low), &[]), (None, None));
+        assert_eq!(nearest_claude(None, None, &[]), (None, None));
+        let none_on = ActiveModels::default();
+        let (table, changes) = reconcile(&v1_table(), &none_on);
+        assert!(table.iter().all(|r| r.tier.is_none() && r.floor.is_none()));
+        assert_eq!(changes.len(), 6, "every kind but `other` changed");
+    }
+
+    #[test]
+    fn rows_on_models_that_are_on_do_not_move() {
+        let all = ActiveModels { claude: Model::ALL.to_vec(), ..ActiveModels::default() };
+        assert_eq!(reconcile(&v1_table(), &all), (v1_table(), vec![]));
+        // Below its floor, but nothing is off: left as it is.
+        assert_eq!(nearest_claude(t(Haiku, Low), t(Sonnet, Medium), &Model::ALL), (t(Haiku, Low), t(Sonnet, Medium)));
+        // Haiku off: only `search` moves, and the changes say so.
+        let (table, changes) = reconcile(&v1_table(), &ActiveModels { claude: vec![Sonnet, Opus], ..all });
+        assert_eq!(table[0].floor, t(Sonnet, Low));
+        assert_eq!(table[1..], v1_table()[1..]);
+        assert_eq!(changes.iter().map(|c| c.kind.as_str()).collect::<Vec<_>>(), ["search"]);
+        assert_eq!(changes[0].floor, t(Sonnet, Low));
+    }
+
+    /// Rule 3 offers only the families on; with Haiku off the table no longer names it either.
+    #[test]
+    fn rule_three_names_only_the_families_on() {
+        use crate::runs::routing::policy::policy_text;
+        let (table, _) = crate::runs::routing::app_version::with_app_floor(&v1_table());
+        let active = ActiveModels { claude: vec![Sonnet, Opus], ..ActiveModels::default() };
+        let (table, _) = reconcile(&table, &active);
+        let text = policy_text(2, &table, &active.claude);
+        assert!(text.contains("Steps: model sonnet < opus; effort low < medium < high. Never go below"), "{text}");
+        assert!(!text.contains("haiku"), "{text}");
+        assert!(text.chars().count() <= 2000, "{}", text.chars().count());
+        // The caller's order does not matter; nothing on leaves the efforts only.
+        assert_eq!(policy_text(2, &table, &[Opus, Sonnet]), text);
+        assert!(policy_text(2, &table, &[]).contains("Steps: effort low < medium < high. Never go below"));
+    }
+
+    #[test]
+    fn a_codex_tie_goes_toward_the_head() {
+        let listed = levels(&["a", "b", "c"]);
+        let on = [rung("a", &["medium"]), rung("c", &["medium"])];
+        assert_eq!(nearest_slug("b", &listed, &on).map(|r| r.slug.as_str()), Some("a"));
+        assert_eq!(nearest_slug("c", &listed, &on[..1]).map(|r| r.slug.as_str()), Some("a"));
+        assert_eq!(nearest_slug("a", &listed, &on[1..]).map(|r| r.slug.as_str()), Some("c"));
+        assert_eq!(nearest_slug("a", &listed, &[]), None);
+    }
+
+    #[test]
+    fn an_effort_the_new_slug_lacks_takes_the_nearest_tie_up() {
+        assert_eq!(nearest_effort("medium", &levels(&["low", "high"])).as_deref(), Some("high"));
+        assert_eq!(nearest_effort("xhigh", &levels(&["low", "medium"])).as_deref(), Some("medium"));
+        assert_eq!(nearest_effort("low", &levels(&["low", "medium"])).as_deref(), Some("low"));
+        assert_eq!(nearest_effort("minimal", &levels(&["low", "high"])).as_deref(), Some("high"), "ranks as medium");
+        assert_eq!(nearest_effort("high", &[]), None);
+        // Through a whole tier: slug b off, a takes the cell, without `xhigh`.
+        let active = ActiveModels {
+            codex: vec![rung("a", &["low", "medium", "high"]), rung("c", &["xhigh"])],
+            codex_listed: levels(&["a", "b", "c"]),
+            ..ActiveModels::default()
+        };
+        assert_eq!(nearest_codex(&codex("b", "xhigh"), &active), Some(codex("a", "high")));
+        // Slug on, effort not taken: same slug, nearest effort.
+        assert_eq!(nearest_codex(&codex("c", "medium"), &active), Some(codex("c", "xhigh")));
+    }
+
+    #[test]
+    fn codex_cells_without_a_list_or_a_slug_on() {
+        let cell = codex("gone", "medium");
+        assert_eq!(nearest_codex(&cell, &ActiveModels::default()), Some(cell.clone()), "unknown list: kept");
+        let none_on = ActiveModels { codex_listed: levels(&["a"]), ..ActiveModels::default() };
+        assert_eq!(nearest_codex(&codex("a", "medium"), &none_on), None);
+        let head_on = ActiveModels { codex: vec![rung("a", &["medium"])], codex_listed: levels(&["x", "a"]), ..none_on };
+        assert_eq!(nearest_codex(&cell, &head_on), Some(codex("a", "medium")), "not listed: from the head");
+        // A whole row: its Claude tier stays, its Codex cell moves.
+        let mut table = v1_table();
+        table[3].codex = Some(codex("x", "medium"));
+        let (moved, changes) = reconcile(&table, &ActiveModels { claude: Model::ALL.to_vec(), ..head_on });
+        assert_eq!(moved[3].codex, Some(codex("a", "medium")));
+        assert_eq!(moved[3].tier, table[3].tier);
+        assert_eq!(changes.len(), 1);
+        assert_eq!(changes[0].codex.as_ref().map(|m| m.to.clone()), Some(Some(codex("a", "medium"))));
+    }
+}

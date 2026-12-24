@@ -3,12 +3,13 @@
 use std::collections::HashMap;
 
 use serde::Serialize;
-use tauri::State;
+use tauri::{Emitter, State};
 
 use super::calibration::{self, AccountK};
 use super::cost::{self, TierCost};
 use super::feedback::{self, Rating};
 use super::report::{self, Report};
+use super::update::manual::{self, Reset, RoutingTable, Saved};
 use super::update::{self, Notice, Policies, Recomputed};
 use crate::db::Db;
 
@@ -105,6 +106,40 @@ pub async fn take_routing_notice(db: State<'_, Db>) -> Result<Option<Notice>, St
     update::take_notice(db.inner()).await
 }
 
+/// The current routing table, with the choices that are on now.
+#[tauri::command]
+pub async fn get_routing_table(db: State<'_, Db>) -> Result<RoutingTable, String> {
+    manual::get(db.inner()).await
+}
+
+/// Save the user's own table: a `manual` version when it changed, automatic updates off.
+#[tauri::command]
+pub async fn save_routing_table(app: tauri::AppHandle, db: State<'_, Db>, table: serde_json::Value) -> Result<Saved, String> {
+    let saved = manual::save(db.inner(), table).await?;
+    if saved.created {
+        announce(&app, saved.version);
+    }
+    Ok(saved)
+}
+
+/// "Reset to the app's table": a `reset` version when it differs, automatic updates on.
+#[tauri::command]
+pub async fn reset_routing_table(app: tauri::AppHandle, db: State<'_, Db>) -> Result<Reset, String> {
+    let reset = manual::reset(db.inner()).await?;
+    if reset.created {
+        announce(&app, reset.version);
+    }
+    Ok(reset)
+}
+
+/// Open windows reload the table and the version log.
+fn announce(app: &tauri::AppHandle, version: i64) {
+    tracing::info!(event = "routing_policy_updated", version);
+    if let Err(e) = app.emit(update::UPDATED_EVENT, serde_json::json!({ "version": version })) {
+        tracing::warn!(event = "routing_policy_updated_emit_failed", version, error = %e);
+    }
+}
+
 /// The ratings a run's result cards show: its ended sub-agents and workers.
 #[tauri::command]
 pub async fn get_routing_feedback(db: State<'_, Db>, run_id: String) -> Result<Vec<Rating>, String> {
@@ -150,5 +185,13 @@ mod tests {
         assert_eq!(c.engine, "codex");
         assert_eq!((c.cost_per_accepted, c.rounds_per_accepted), (None, None), "nothing accepted yet");
         assert_eq!(c.coverage_pct, 0);
+    }
+
+    #[test]
+    fn the_phone_cannot_read_or_edit_the_table() {
+        use crate::remote::command::is_allowed_action;
+        for command in ["get_routing_table", "save_routing_table", "reset_routing_table"] {
+            assert!(!is_allowed_action(command), "{command}");
+        }
     }
 }

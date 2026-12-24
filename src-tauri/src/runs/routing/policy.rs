@@ -35,8 +35,8 @@ impl std::fmt::Display for CodexTier {
 
 /// One task kind's row. `tier: None` = the agent leaves `model` and `effort`
 /// unset (the app's fallbacks apply); `floor: None` = no floor. `codex`: the
-/// kind's Codex tier; only `implement` / `review` / `plan` get
-/// one, absent in tables made before it existed.
+/// kind's Codex tier; the app seeds `implement` / `review` / `plan`, the user
+/// may set one on any kind; absent in tables made before it existed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KindRule {
     pub kind: String,
@@ -112,10 +112,22 @@ leave them unset for other kinds:\n{tiers}"
     )
 }
 
+/// Rule 3's steps: only the Claude families on when the version is made, in
+/// ladder order, so the agent is never told to step onto one that is off.
+fn steps(families: &[Model]) -> String {
+    let models: Vec<&str> = Model::ALL.into_iter().filter(|m| families.contains(m)).map(Model::as_str).collect();
+    let efforts = "effort low < medium < high";
+    if models.is_empty() {
+        efforts.to_string()
+    } else {
+        format!("model {}; {efforts}", models.join(" < "))
+    }
+}
+
 /// The policy text of `version`. The opening sentence says it is an explicit
 /// instruction: the `Agent` tool's `effort` is only to be set when instructions
-/// ask for it.
-pub fn policy_text(version: i64, table: &[KindRule]) -> String {
+/// ask for it. `families`: the Claude families on now (rule 3).
+pub fn policy_text(version: i64, table: &[KindRule], families: &[Model]) -> String {
     let tiers: String = table
         .iter()
         .map(|rule| match rule.tier {
@@ -132,8 +144,8 @@ session_spawn call.\n\
 1. Pick one task kind: {kinds}. Start the Agent `description` with it in brackets, e.g. \"[review] check auth diff\".\n\
 2. Use the tier (model / effort) for that kind:\n\
 {tiers}\
-3. A clearly hard task may go one step up, a clearly easy one one step down. Steps: model haiku < sonnet < opus; \
-effort low < medium < high. Never go below the floor ({floors}) and never pick a model stronger than your own.\n\
+3. A clearly hard task may go one step up, a clearly easy one one step down. Steps: {steps}. \
+Never go below the floor ({floors}) and never pick a model stronger than your own.\n\
 4. If a sub-agent on a lower tier fails or returns unusable work, call it again once, one step up, with the same \
 description.\n\
 {signal_rules}\
@@ -141,6 +153,7 @@ description.\n\
 </routing-policy>",
         kinds = spoken_list(TASK_KINDS),
         floors = floors(table),
+        steps = steps(families),
         codex_rule = codex_worker_rule(table),
     )
 }
@@ -157,7 +170,7 @@ pub async fn ensure_seeded(db: &Db) -> Result<(), String> {
     )
     .bind(chrono::Utc::now().to_rfc3339())
     .bind(table_json)
-    .bind(policy_text(1, &table))
+    .bind(policy_text(1, &table, &Model::ALL))
     .execute(db)
     .await
     .map_err(|e| e.to_string())?;
@@ -335,7 +348,7 @@ Model and effort routing for delegated work. This is an explicit instruction fro
 
     #[test]
     fn version_one_is_short_and_names_every_kind_with_its_tier() {
-        let text = policy_text(1, &v1_table());
+        let text = policy_text(1, &v1_table(), &Model::ALL);
         assert_eq!(text, V1_TEXT);
         assert!(text.chars().count() <= 2000, "{}", text.chars().count());
         for line in [
@@ -358,7 +371,7 @@ Model and effort routing for delegated work. This is an explicit instruction fro
     #[test]
     fn later_versions_ask_for_verdicts_and_rework_markers() {
         let (table, _) = crate::runs::routing::app_version::with_app_floor(&v1_table());
-        let text = policy_text(2, &table);
+        let text = policy_text(2, &table, &Model::ALL);
         for part in [
             "`Verdict: PASS` or `Verdict: FAIL`",
             "FAIL only when the checked work must change before it can be accepted",
@@ -371,7 +384,7 @@ Model and effort routing for delegated work. This is an explicit instruction fro
         assert!(text.ends_with("auth test\".\n</routing-policy>"), "rules 5–6 come last");
         assert!(TASK_KINDS.iter().all(|k| text.contains(&format!("- {k}: "))), "every kind has a line");
         assert!(text.chars().count() <= 2000, "{}", text.chars().count());
-        assert!(!policy_text(1, &table).contains("Verdict:"), "version 1's template is frozen");
+        assert!(!policy_text(1, &table, &Model::ALL).contains("Verdict:"), "version 1's template is frozen");
         assert!(!text.contains("7. "), "no Codex section: no rule 7");
     }
 
@@ -383,7 +396,7 @@ Model and effort routing for delegated work. This is an explicit instruction fro
         for rule in table.iter_mut().filter(|r| ["implement", "review", "plan"].contains(&r.kind.as_str())) {
             rule.codex = Some(CodexTier { model: "gpt-5.6-sol".into(), effort: "medium".into() });
         }
-        let text = policy_text(3, &table);
+        let text = policy_text(3, &table, &Model::ALL);
         assert!(
             text.ends_with(
                 "7. For a Codex worker (session_spawn with engine codex), set model and effort from this list instead; \
@@ -404,12 +417,12 @@ leave them unset for other kinds:\n- implement: gpt-5.6-sol / medium\n- review: 
     #[test]
     fn the_same_table_gives_the_same_bytes() {
         let table = v1_table();
-        assert_eq!(policy_text(3, &table).as_bytes(), policy_text(3, &table).as_bytes());
+        assert_eq!(policy_text(3, &table, &Model::ALL).as_bytes(), policy_text(3, &table, &Model::ALL).as_bytes());
         // Through its stored form as well.
         let json = serde_json::to_string(&table).unwrap();
         let back: Vec<KindRule> = serde_json::from_str(&json).unwrap();
-        assert_eq!(policy_text(3, &back), policy_text(3, &table));
-        assert!(policy_text(3, &table).starts_with("<routing-policy version=\"3\">\n"));
+        assert_eq!(policy_text(3, &back, &Model::ALL), policy_text(3, &table, &Model::ALL));
+        assert!(policy_text(3, &table, &Model::ALL).starts_with("<routing-policy version=\"3\">\n"));
         assert!(json.contains(r#"{"kind":"search","tier":{"model":"sonnet","effort":"low"},"floor":{"model":"haiku","effort":"low"}}"#));
     }
 

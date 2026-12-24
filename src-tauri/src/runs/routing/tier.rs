@@ -22,6 +22,8 @@ pub enum Model {
 }
 
 impl Model {
+    pub const ALL: [Model; 3] = [Model::Haiku, Model::Sonnet, Model::Opus];
+
     pub fn as_str(self) -> &'static str {
         match self {
             Model::Haiku => "haiku",

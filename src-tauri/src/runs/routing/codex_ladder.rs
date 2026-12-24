@@ -8,10 +8,12 @@
 //! default / recommended model first, so an entry further down may be a smaller
 //! one (a `-mini`). A worker on the head model stops at its top effort.
 
+use serde::Serialize;
+
 use crate::commands::models::ModelOption;
 
 /// One live Codex model: its slug and the effort levels it lists.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Rung {
     pub slug: String,
     pub efforts: Vec<String>,

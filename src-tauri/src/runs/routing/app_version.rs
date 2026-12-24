@@ -25,9 +25,9 @@ use crate::db::Db;
 
 /// The kinds whose work must not drop below Opus. Accepted cost:
 /// they can no longer step down on their own.
-const FLOOR_KINDS: [&str; 3] = ["implement", "review", "plan"];
+pub(super) const FLOOR_KINDS: [&str; 3] = ["implement", "review", "plan"];
 
-fn app_floor() -> Tier {
+pub(super) fn app_floor() -> Tier {
     Tier::new(Model::Opus, Effort::Medium)
 }
 

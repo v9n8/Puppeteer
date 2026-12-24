@@ -32,7 +32,10 @@ use super::tier::{Effort, Model, Tier};
 use crate::db::Db;
 
 mod codex;
+pub mod manual;
 mod schedule;
+mod version;
+pub(crate) use version::insert_version;
 #[cfg(test)]
 mod write_lock_tests;
 
@@ -46,7 +49,7 @@ pub const PROPOSAL_SETTING: &str = "routing.proposal";
 /// Bookkeeping: an automatic version the user has not been told about yet.
 pub const NOTICE_SETTING: &str = "routing.pending_notice";
 
-/// Emitted with `{ version }` when a recompute made a new version.
+/// Emitted with `{ version }` when a recompute, a saved table or a reset made a new version.
 pub const UPDATED_EVENT: &str = "routing:policy_updated";
 
 /// A step down needs this many counted results on the tier below …
@@ -343,26 +346,11 @@ pub(super) async fn current_table(db: &Db) -> Result<(i64, Vec<KindRule>), Strin
 /// Write the next version: its texts (Claude, and Codex when the table has a
 /// Codex section) built from `table`, stored whole.
 pub(super) async fn create_version(db: &Db, source: &str, table: &[KindRule], changes: &[Change]) -> Result<i64, String> {
+    // Read before the transaction: rule 3 names the Claude families on now.
+    let families = super::active::claude_families(&crate::model_policy::load_enabled(db).await);
     // IMMEDIATE: it reads before it writes, and a deferred BEGIN fails at once when another writer holds the lock.
     let mut tx = db.begin_with("BEGIN IMMEDIATE").await.map_err(|e| e.to_string())?;
-    let version: i64 = sqlx::query_scalar("SELECT COALESCE(MAX(version), 0) + 1 FROM routing_policies")
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(|e| e.to_string())?;
-    sqlx::query(
-        "INSERT INTO routing_policies (version, created_at, source, table_json, text, changes_json, codex_text) \
-         VALUES (?, ?, ?, ?, ?, ?, ?)",
-    )
-    .bind(version)
-    .bind(Utc::now().to_rfc3339())
-    .bind(source)
-    .bind(serde_json::to_string(table).map_err(|e| e.to_string())?)
-    .bind(policy::policy_text(version, table))
-    .bind(serde_json::to_string(changes).map_err(|e| e.to_string())?)
-    .bind(policy::codex_policy_text(version, table))
-    .execute(&mut *tx)
-    .await
-    .map_err(|e| e.to_string())?;
+    let version = insert_version(&mut tx, source, table, changes, &families).await?;
     tx.commit().await.map_err(|e| e.to_string())?;
     Ok(version)
 }
