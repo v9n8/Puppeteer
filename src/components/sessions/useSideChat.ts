@@ -44,7 +44,7 @@ const SIDE_CHAT: InjectionKey<SideChatApi> = Symbol('sideChat')
 
 export function provideSideChat(session: RunSession) {
   const { t, toast, live, runsStore, currentRunId, currentRun, currentStatus, isSessionWindow } = session
-  const { selection, effortValue, stylePick, modelCatalog, sessionDefaults, selectionQuote, selectionSurface } = session
+  const { selection, effortValue, stylePick, permissionMode, modelCatalog, sessionDefaults, selectionQuote, selectionSurface } = session
   const store = useSideChatsStore()
   const drafts = useChatDraftsStore()
 
@@ -88,7 +88,7 @@ export function provideSideChat(session: RunSession) {
     history.value = sideChatEntries(records)
   }
 
-  // What the main composer shows now, unsent picks included: a new side chat starts on it.
+  // What the main composer shows now, unsent picks and its permission mode included: a new side chat starts on it.
   // The fork runs on the run's engine, so a pick on the other engine is not carried.
   function picksNow(): SideChatPicks {
     const run = currentRun.value
@@ -101,6 +101,8 @@ export function provideSideChat(session: RunSession) {
       claudeAccountId: run?.claude_account_id,
       codexAccountId: run?.codex_account_id,
       stylePick: stylePick.value,
+      modePick: permissionMode.value,
+      defaultMode: sessionDefaults.value.permissionMode,
     })
   }
 

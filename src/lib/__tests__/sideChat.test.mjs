@@ -17,7 +17,7 @@ register(
       }`),
 )
 const {
-  SIDE_CHAT_DEFAULT_MODE, canSideChat, draftAfterSend, sideChatBlockReason, sideChatCanKeep, sideChatCanSend, sideChatEntries,
+  canSideChat, draftAfterSend, sideChatBlockReason, sideChatCanKeep, sideChatCanSend, sideChatEntries,
   sideChatAskBlock, sideChatAskStep, sideChatContextLine, sideChatContextLost, sideChatErrorKey, sideChatIds,
   sideChatOpenFailure, sideChatOpenStep, sideChatQuote, sideChatRestore, sideChatResumeArgs, sideChatSeed, sideChatStep,
   sideChatVisibleEntries,
@@ -39,9 +39,13 @@ test('offered for a Claude / Codex session, running or not; refused like Fork ot
   assert.equal(canSideChat(run({ status: 'fetched' })), false)
 })
 
-test('a new side chat starts in plan mode, one of the pickable modes', () => {
-  assert.equal(SIDE_CHAT_DEFAULT_MODE, 'plan')
-  assert.ok(PERMISSION_MODE_CHOICES.includes(SIDE_CHAT_DEFAULT_MODE))
+test("a new side chat starts in the main composer's mode: its pick, else the default, as the main chip", () => {
+  const mode = (modePick, defaultMode) => sideChatSeed({ ...seedFrom(), modePick, defaultMode }).mode
+  assert.equal(mode('auto', 'acceptEdits'), 'auto')
+  assert.equal(mode('', 'acceptEdits'), 'acceptEdits')
+  assert.equal(mode('bogus', 'acceptEdits'), 'acceptEdits')
+  assert.equal(mode('', ''), 'default')
+  for (const m of PERMISSION_MODE_CHOICES) assert.equal(mode(m, 'plan'), m)
 })
 
 test('refusals map to their own messages; anything else is shown as is', () => {
@@ -195,11 +199,11 @@ test('wiring: no "finished" notification for a side chat; the panel and a restor
 
 const seedFrom = (over = {}) => ({
   engine: 'claude', model: 'claude-opus-5-5', runModel: 'claude-sonnet-5', effort: 'high',
-  claudeAccountId: 'acc-c', codexAccountId: 'acc-x', stylePick: 'terse', ...over,
+  claudeAccountId: 'acc-c', codexAccountId: 'acc-x', stylePick: 'terse', modePick: 'auto', defaultMode: 'plan', ...over,
 })
 
-test('a new side chat copies what the main composer shows: model, effort, account of its engine, style pick', () => {
-  assert.deepEqual(sideChatSeed(seedFrom()), { model: 'claude-opus-5-5', effort: 'high', account: 'acc-c', style: 'terse' })
+test('a new side chat copies what the main composer shows: model, effort, account of its engine, style, mode', () => {
+  assert.deepEqual(sideChatSeed(seedFrom()), { model: 'claude-opus-5-5', effort: 'high', account: 'acc-c', style: 'terse', mode: 'auto' })
   assert.equal(sideChatSeed(seedFrom({ engine: 'codex' })).account, 'acc-x')
   // A cold restore has no selection yet: the run's own model.
   assert.equal(sideChatSeed(seedFrom({ model: '' })).model, 'claude-sonnet-5')
@@ -209,8 +213,9 @@ test('a new side chat copies what the main composer shows: model, effort, accoun
   assert.equal(sideChatSeed(seedFrom({ engine: 'codex', codexAccountId: '  ' })).account, '')
   assert.equal(sideChatSeed(seedFrom({ stylePick: '' })).style, '')
   assert.equal(sideChatSeed(seedFrom({ effort: '' })).effort, '')
-  // The permission mode is not the main session's: the store starts it at plan.
-  assert.equal('mode' in sideChatSeed(seedFrom()), false)
+  // No mode pick: the project / global default; Codex takes the same mode.
+  assert.equal(sideChatSeed(seedFrom({ modePick: '' })).mode, 'plan')
+  assert.equal(sideChatSeed(seedFrom({ engine: 'codex' })).mode, 'auto')
 })
 
 const CLAUDE_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max']
@@ -279,7 +284,7 @@ test('wiring: the side chat panel has its own picker, seeded at open, sent on re
   assert.match(picker, /setRunCodexAccount\(s\.id,/)
   assert.match(picker, /accountMenuRows\(/)
   assert.match(picker, /accountLock\(/)
-  for (const main of [/pickModel\(/, /\beffortPick\b/, /\bstylePick\b/, /\bpermissionMode\b/, /handleAccountChange\(/, /\bselectModel\(/]) {
+  for (const main of [/pickModel\(/, /\beffortPick\b/, /\bstylePick\b/, /(?<!\.)\bpermissionMode\b/, /handleAccountChange\(/, /\bselectModel\(/]) {
     assert.doesNotMatch(picker, main, String(main))
   }
   // The picker reads and writes the active tab only.

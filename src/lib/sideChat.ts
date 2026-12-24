@@ -4,7 +4,7 @@
 // composer. Kept free of Vue / Tauri / `@/` imports so it can be unit-tested
 // with `node --test`.
 import { effectiveEffort } from './composerChips'
-import type { EffortLevel } from './engineOptions'
+import { resolvePermissionMode, type EffortLevel } from './engineOptions'
 import { conversationDigest, type DigestLabels } from './conversationDigest'
 import { isHooksOffLog } from './hooksOffNotice'
 import { CONTINUED_ELSEWHERE } from './mirroredSession'
@@ -76,9 +76,6 @@ export function sideChatAskStep(s: {
 /** Menu action (View ▸ Side Chat): rebindable in the keymap, no default shortcut. */
 export const SIDE_CHAT_ACTION = 'view.sideChat'
 
-/** A side chat only reads until the user picks another mode in its panel. */
-export const SIDE_CHAT_DEFAULT_MODE = 'plan'
-
 /** The side chat's own picks (its panel's picker); '' = none, the side run keeps its own. */
 export interface SideChatPicks {
   model: string
@@ -86,6 +83,8 @@ export interface SideChatPicks {
   /** The account pick as a run row stores it: '' = the project / global default. */
   account: string
   style: string
+  /** The permission mode the main composer shows; its own once the tab exists. */
+  mode: string
 }
 
 /** The account pick of `engine` from a run's two account columns: '' = the project / global default. */
@@ -96,8 +95,9 @@ function engineAccount(engine: string, claude?: string | null, codex?: string | 
 /**
  * A new side chat starts on what the main composer shows when it opens, unsent
  * picks included: its model (the run's own while the selection is not ready),
- * the effort level its chip shows, the account of its engine and its style
- * pick. Never the permission mode: a side chat starts in plan.
+ * the effort level its chip shows, the account of its engine, its style pick
+ * and its permission mode as its chip resolves it (the run's pick, else the
+ * project / global default).
  */
 export function sideChatSeed(main: {
   engine: string
@@ -107,12 +107,17 @@ export function sideChatSeed(main: {
   claudeAccountId?: string | null
   codexAccountId?: string | null
   stylePick: string
+  /** The run's mode pick; '' = none. */
+  modePick: string
+  /** The project / global default mode. */
+  defaultMode: string
 }): SideChatPicks {
   return {
     model: main.model || main.runModel?.trim() || '',
     effort: main.effort,
     account: engineAccount(main.engine, main.claudeAccountId, main.codexAccountId),
     style: main.stylePick.trim(),
+    mode: resolvePermissionMode(main.modePick, main.defaultMode),
   }
 }
 
@@ -124,7 +129,7 @@ export function sideChatSeed(main: {
  * slash command, are left out.
  */
 export function sideChatResumeArgs(
-  st: SideChatPicks & { mode: string },
+  st: SideChatPicks,
   levels: readonly EffortLevel[],
   defaultEffort: string,
   prompt: string,
@@ -270,8 +275,6 @@ export interface SideChatTab extends SideChatPicks {
   side: SideChat | null
   /** `opening`: the fork is being made; `wait`: until the main turn ends; `error`: `error` says why. */
   phase: SideChatPhase
-  /** The side chat's permission mode: plan until the user picks another. */
-  mode: string
   /**
    * A message (text, images, quotes) waiting for the main turn to end (a Codex
    * side chat not started yet). Memory only: an app restart loses it (accepted).
@@ -282,15 +285,15 @@ export interface SideChatTab extends SideChatPicks {
 }
 
 /**
- * A tab on `picks`, in plan mode. One built from a listed side chat (restored
+ * A tab on `picks`. One built from a listed side chat (restored
  * after a restart, or moved in by a session merge) keeps its side run's
  * account instead: its turns run on it, as the panel never sends one.
  */
 export function newSideChatTab(key: string, picks: SideChatPicks, side: SideChat | null = null): SideChatTab {
-  const { model, effort, style } = picks
+  const { model, effort, style, mode } = picks
   const account = side ? engineAccount(side.engine, side.claude_account_id, side.codex_account_id) : picks.account
   return {
-    key, side, phase: side ? 'open' : 'opening', mode: SIDE_CHAT_DEFAULT_MODE, model, effort, account, style,
+    key, side, phase: side ? 'open' : 'opening', mode, model, effort, account, style,
     held: null, error: null, sending: false,
   }
 }

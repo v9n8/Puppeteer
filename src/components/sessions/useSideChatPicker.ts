@@ -14,7 +14,6 @@ import { EFFORT_LEVELS, effortLevelsFor, permissionModeOptions } from '@/lib/eng
 import type { PickerAccountRow, PickerEffortRow, PickerEngine, PickerModelRow } from '@/lib/modelPicker'
 import { accountLock, offeredPickerRows, type SessionSelection } from '@/lib/sessionSelection'
 import { defaultEffortChoices } from '@/lib/sessionDefaults'
-import { SIDE_CHAT_DEFAULT_MODE } from '@/lib/sideChat'
 import { engineLabel } from '@/lib/skillRows'
 import { useRunSession } from './useRunSession'
 import { useSideChat } from './useSideChat'
@@ -79,7 +78,7 @@ export function useSideChatPicker() {
     return { [kind]: accountMenuRows(choices, accountDefaults.value[kind] ?? '', pick, accountExpired) }
   })
 
-  const modes = computed(() => markDefault(permissionModeOptions(t), SIDE_CHAT_DEFAULT_MODE))
+  const modes = computed(() => markDefault(permissionModeOptions(t), sessionDefaults.value.permissionMode))
 
   const pickerProps = computed(() => ({
     engine: engine.value,
@@ -95,7 +94,7 @@ export function useSideChatPicker() {
     // The switch is saved on the side run, so it waits until there is one.
     accountsDisabled: !side.value || savingAccount.value || !!tab.value?.sending,
     modes: modes.value,
-    mode: tab.value?.mode ?? SIDE_CHAT_DEFAULT_MODE,
+    mode: tab.value?.mode ?? sessionDefaults.value.permissionMode,
   }))
 
   function onModel(pick: { model: string }) {

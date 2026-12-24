@@ -2,6 +2,7 @@
 // Run: node --test src/lib/__tests__/sideChatTabs.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { register } from 'node:module'
 
 // sideChat.ts imports siblings without an extension (Vite style); resolve
@@ -17,12 +18,13 @@ register(
       }`),
 )
 const {
-  SIDE_CHAT_DEFAULT_MODE, addSideChatTab, newSideChatTab, removeSideChatTab, selectSideChatTab, sideChatActiveTab,
+  addSideChatTab, newSideChatTab, removeSideChatTab, selectSideChatTab, sideChatActiveTab,
   sideChatCanAddTab, sideChatCanRelist, sideChatIds, sideChatMissingTabs, sideChatRestoredTabs, sideChatTabBack, sideChatTabHasTurn,
-  sideChatTabId, sideChatTabNeighbour, sideChatTabTitle, sideChatTabsOnHide, sideChatTrashStep,
+  sideChatTabId, sideChatTabNeighbour, sideChatTabTitle, sideChatTabsOnHide, sideChatTrashStep, sideChatSeed,
+  sideChatResumeArgs,
 } = await import('../sideChat.ts')
 
-const picks = { model: 'claude-haiku-5', effort: 'low', account: 'acc-c', style: 'terse' }
+const picks = { model: 'claude-haiku-5', effort: 'low', account: 'acc-c', style: 'terse', mode: 'auto' }
 const side = (id, prompt = null, over = {}) => ({
   id, main_run_id: 'm1', project_id: 'p1', engine: 'claude', status: 'done', session_id: null, title: 'Main (side chat)',
   from: 10, conversation: true, prompt, claude_account_id: null, codex_account_id: null, ...over,
@@ -31,13 +33,12 @@ const tab = (key, over = {}) => ({ ...newSideChatTab(key, picks, null), phase: '
 const keys = (tabs) => tabs.map((t) => t.key)
 const ten = Array.from({ length: 10 }, (_, i) => tab(`t${i}`))
 
-test('a new tab: plan mode, the picks it was given, opening until its fork returns', () => {
+test('a new tab: the picks and mode it was given, opening until its fork returns', () => {
   const t = newSideChatTab('k1', picks)
   assert.deepEqual(t, {
-    key: 'k1', side: null, phase: 'opening', mode: SIDE_CHAT_DEFAULT_MODE, model: 'claude-haiku-5', effort: 'low',
+    key: 'k1', side: null, phase: 'opening', mode: 'auto', model: 'claude-haiku-5', effort: 'low',
     account: 'acc-c', style: 'terse', held: null, error: null, sending: false,
   })
-  assert.equal(SIDE_CHAT_DEFAULT_MODE, 'plan')
   assert.equal(newSideChatTab('s1', picks, side('s1')).phase, 'open')
 })
 
@@ -46,7 +47,8 @@ test('each tab has its own mode and picks', () => {
   const b = newSideChatTab('b', picks)
   a.mode = 'acceptEdits'
   a.model = 'claude-opus-5-5'
-  assert.equal(b.mode, 'plan')
+  assert.equal(b.mode, 'auto')
+  assert.equal(picks.mode, 'auto')
   assert.equal(b.model, 'claude-haiku-5')
 })
 
@@ -152,7 +154,7 @@ test('"+" waits while a fork is being made or an empty tab waits for the main tu
 test('restored after a restart: one tab per open side chat, oldest first, the newest active', () => {
   assert.deepEqual(sideChatRestoredTabs([], picks), { tabs: [], activeKey: null })
   const one = sideChatRestoredTabs([side('s1', 'q')], picks)
-  assert.deepEqual([keys(one.tabs), one.activeKey, one.tabs[0].phase, one.tabs[0].mode], [['s1'], 's1', 'open', 'plan'])
+  assert.deepEqual([keys(one.tabs), one.activeKey, one.tabs[0].phase, one.tabs[0].mode], [['s1'], 's1', 'open', 'auto'])
   assert.equal(one.tabs[0].model, 'claude-haiku-5')
   const sides = Array.from({ length: 10 }, (_, i) => side(`s${i}`))
   const many = sideChatRestoredTabs(sides, picks)
@@ -171,7 +173,7 @@ test('a listed side chat keeps its own account; the other picks come from the ma
   assert.equal(restored(side('s5', null, { engine: 'codex', claude_account_id: 'acc-x' })).account, '')
   assert.equal(merged(side('s7', 'moved', { claude_account_id: 'acc-b' })).account, 'acc-b')
   for (const t of [restored(side('s8', null, { claude_account_id: 'acc-b' })), merged(side('s9', null, { claude_account_id: 'acc-b' }))]) {
-    assert.deepEqual([t.model, t.effort, t.style, t.mode], ['claude-haiku-5', 'low', 'terse', SIDE_CHAT_DEFAULT_MODE])
+    assert.deepEqual([t.model, t.effort, t.style, t.mode], ['claude-haiku-5', 'low', 'terse', 'auto'])
   }
 })
 
@@ -211,7 +213,7 @@ test('a session merge: the listed side chats no tab shows become new tabs, oldes
   const added = sideChatMissingTabs(tabs, [side('s1', 'q'), side('s7', 'moved'), side('s8')], picks)
   assert.deepEqual(keys(added), ['s7', 's8'])
   assert.deepEqual(added.map((t) => [t.side.id, t.phase, t.mode, t.model]), [
-    ['s7', 'open', SIDE_CHAT_DEFAULT_MODE, 'claude-haiku-5'], ['s8', 'open', SIDE_CHAT_DEFAULT_MODE, 'claude-haiku-5'],
+    ['s7', 'open', 'auto', 'claude-haiku-5'], ['s8', 'open', 'auto', 'claude-haiku-5'],
   ])
   assert.deepEqual(sideChatMissingTabs(tabs, [side('s1')], picks), [])
   assert.deepEqual(sideChatMissingTabs([], [], picks), [])
@@ -236,4 +238,34 @@ test('a hidden panel lists its side chats again only when no fork is being made 
 test('each tab has an element id, distinct per key, for the tab panel to name it', () => {
   assert.equal(sideChatTabId('s1'), 'side-chat-tab-s1')
   assert.notEqual(sideChatTabId('s1'), sideChatTabId('s2'))
+})
+
+test("a side chat's first turn resumes in the mode the main composer showed when it opened", () => {
+  const seed = (modePick, engine = 'claude') => sideChatSeed({
+    engine, model: 'claude-haiku-5', effort: 'low', stylePick: '', modePick, defaultMode: 'acceptEdits',
+  })
+  const firstTurn = (picked) => sideChatResumeArgs(newSideChatTab('k', picked), ['low', 'high'], '', 'q').permissionMode
+  assert.equal(firstTurn(seed('')), 'acceptEdits')
+  assert.equal(firstTurn(seed('auto')), 'auto')
+  assert.equal(firstTurn(seed('auto', 'codex')), 'auto')
+})
+
+const SRC = new URL('../../', import.meta.url)
+const source = (path) => readFileSync(new URL(path, SRC), 'utf8')
+const sourcesUnder = (dir) => readdirSync(new URL(dir, SRC)).flatMap((name) => {
+  const path = `${dir}/${name}`
+  if (statSync(new URL(path, SRC)).isDirectory()) return name === '__tests__' ? [] : sourcesUnder(path)
+  return /\.(ts|vue)$/.test(name) ? [path] : []
+})
+
+test("the side chat picker stars the main composer's default mode and writes only its tab's mode", () => {
+  const picker = source('components/sessions/useSideChatPicker.ts')
+  assert.match(picker, /markDefault\(permissionModeOptions\(t\), sessionDefaults\.value\.permissionMode\)/)
+  assert.doesNotMatch(picker, /permissionMode\.value\s*=/)
+  const picksNow = source('components/sessions/useSideChat.ts').match(/function picksNow\(\)[\s\S]*?\n {2}\}\n/)?.[0] ?? ''
+  assert.match(picksNow, /modePick: permissionMode\.value/)
+  assert.match(picksNow, /defaultMode: sessionDefaults\.value\.permissionMode/)
+  for (const path of ['lib', 'components', 'stores'].flatMap(sourcesUnder)) {
+    assert.doesNotMatch(source(path), /SIDE_CHAT_DEFAULT_MODE/, path)
+  }
 })
