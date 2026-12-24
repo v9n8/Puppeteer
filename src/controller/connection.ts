@@ -176,6 +176,8 @@ export class ControllerConnection {
   /** The secret2 source; null for a fresh OTP link until the user submits it. */
   private secret: SecretSource | null
   private readonly onStream: StreamHandler
+  /** A request that makes the Host replay a run's log went out (open_run / request_history). */
+  onHistoryRequest: ((runId: string) => void) | null = null
   private authMode: AuthMode
 
   private ws: WebSocket | null = null
@@ -458,6 +460,7 @@ export class ControllerConnection {
     ) {
       this.awaitingHostSince = Date.now()
     }
+    if ((cmd.action === 'open_run' || cmd.action === 'request_history') && cmd.run_id) this.onHistoryRequest?.(cmd.run_id)
     return true
   }
 

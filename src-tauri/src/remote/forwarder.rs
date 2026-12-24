@@ -6,7 +6,7 @@
 //! single BOUND run's events are forwarded (single-session redesign); events for
 //! other runs are dropped. Replay reads the persisted `.puppeteer/runs/<run_id>.log` and
 //! sends it in bounded batches before live stream continues,
-//! capped by lines and bytes, inline images replaced ([`replay_slim`]).
+//! capped by lines and bytes, inline images replaced ([`replay_slim`](crate::remote::replay_slim)).
 
 use crate::db::Db;
 use crate::remote::bus::{RemoteBus, RemoteRunEvent};
@@ -18,7 +18,7 @@ use crate::remote::protocol::{
     SlashCommandInfo,
     StreamPayload,
 };
-use crate::remote::replay_slim;
+use crate::remote::replay_live;
 use crate::remote::{outbound::OutFrame, room_session::RoomSession};
 use sqlx::Row;
 use std::collections::HashMap;
@@ -781,22 +781,20 @@ pub fn run_log_path(project_path: &str, run_id: &str) -> PathBuf {
 }
 
 /// Send the persisted log for `run_id` back to the Controller in batches
-/// slimmed to a byte budget ([`replay_slim`]). Returns the
+///, slimmed to a byte budget ([`replay_slim`](crate::remote::replay_slim)). Returns the
 /// number of lines sent. The final batch carries
-/// `done = true`; live stream then continues without overlap because the
-/// Controller only started receiving live events after it joined.
+/// `done = true`; a live run's unwritten lines are included ([`replay_live`])
+/// and the Controller drops the live frames it already got from them.
 pub async fn replay_history(
     session: &RoomSession,
     room_id: &str,
     run_id: &str,
     log_path: &std::path::Path,
+    log: replay_live::LiveLog,
     out: &OutboundTx,
     seq: &SeqCounter,
 ) -> usize {
-    let path = log_path.to_path_buf();
-    // Parsing every line is CPU work: keep it off the async runtime.
-    let (total, batches) =
-        tokio::task::spawn_blocking(move || replay_slim::replay_batches(&path)).await.unwrap_or_default();
+    let (total, batches) = replay_live::replay_batches(log_path.to_path_buf(), log).await;
 
     let mut chunks = batches.into_iter().peekable();
     if chunks.peek().is_none() {
@@ -1035,7 +1033,7 @@ mod tests {
         let seq = SeqCounter::default();
         let rt = tokio::runtime::Runtime::new().unwrap();
         let sent = rt.block_on(replay_history(
-            &host, "rm_1", "r_1", &path, &tx, &seq,
+            &host, "rm_1", "r_1", &path, None, &tx, &seq,
         ));
         drop(tx);
         let _ = std::fs::remove_file(&path);
@@ -1073,7 +1071,7 @@ mod tests {
 
         let (tx, mut rx) = crate::remote::outbound::channel();
         let rt = tokio::runtime::Runtime::new().unwrap();
-        let sent = rt.block_on(replay_history(&host, "rm_1", "r_1", &path, &tx, &SeqCounter::default()));
+        let sent = rt.block_on(replay_history(&host, "rm_1", "r_1", &path, None, &tx, &SeqCounter::default()));
         drop(tx);
         let _ = std::fs::remove_file(&path);
 
@@ -1099,6 +1097,7 @@ mod tests {
             "rm_1",
             "r_missing",
             std::path::Path::new("/nonexistent/does-not-exist.log"),
+            None,
             &tx,
             &seq,
         ));

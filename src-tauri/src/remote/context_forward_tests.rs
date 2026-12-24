@@ -96,7 +96,7 @@ mod context {
         ];
         std::fs::write(&path, lines.join("\n")).unwrap();
         let sent =
-            replay_history(&host, "room", "r_open", &path, &tx, &SeqCounter::default()).await;
+            replay_history(&host, "room", "r_open", &path, None, &tx, &SeqCounter::default()).await;
         std::fs::remove_file(path).unwrap();
         assert_eq!(sent, lines.len());
         let env = rx.try_recv().unwrap();

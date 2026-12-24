@@ -31,18 +31,42 @@ pub(crate) const REPLAY_IMAGE_PLACEHOLDER: &str = "[image omitted on remote]";
 /// The last lines of the log (at most [`REPLAY_MAX_LINES`]), from its
 /// last [`REPLAY_READ_BYTES`] only. No log → none.
 pub(crate) fn log_tail(path: &std::path::Path) -> Vec<String> {
+    log_tail_ends(path).0
+}
+
+/// [`log_tail`], and whether the bytes read end a line (nothing read: true).
+pub(crate) fn log_tail_ends(path: &std::path::Path) -> (Vec<String>, bool) {
     use std::io::{Read, Seek, SeekFrom};
-    let Ok(mut f) = std::fs::File::open(path) else { return Vec::new() };
+    let Ok(mut f) = std::fs::File::open(path) else { return (Vec::new(), true) };
     let start = f.metadata().map_or(0, |m| m.len().saturating_sub(REPLAY_READ_BYTES));
     let mut bytes = Vec::new();
     if f.seek(SeekFrom::Start(start)).and_then(|_| f.take(REPLAY_READ_BYTES).read_to_end(&mut bytes)).is_err() {
-        return Vec::new();
+        return (Vec::new(), true);
     }
+    let ends_with_newline = bytes.last().is_none_or(|&b| b == b'\n');
     let text = String::from_utf8_lossy(&bytes);
     // Read from the middle of a line: drop that partial first line.
     let skip = usize::from(start > 0);
     let lines: Vec<&str> = text.lines().skip(skip).collect();
-    lines[lines.len().saturating_sub(REPLAY_MAX_LINES)..].iter().map(|l| l.to_string()).collect()
+    let lines = lines[lines.len().saturating_sub(REPLAY_MAX_LINES)..].iter().map(|l| l.to_string()).collect();
+    (lines, ends_with_newline)
+}
+
+/// The file's tail followed by a live run's complete unwritten lines, under the
+/// same line cap. With none, `file` as is. A file that ends mid-line ends on a
+/// torn append (failing disk): any part of the unwritten bytes may be in it,
+/// so the file goes alone, without its partial line.
+pub(crate) fn with_unwritten(mut file: Vec<String>, ends_with_newline: bool, unwritten: &str) -> Vec<String> {
+    if !unwritten.contains('\n') {
+        return file;
+    }
+    if !ends_with_newline {
+        file.pop();
+        return file;
+    }
+    file.extend(unwritten.lines().map(str::to_owned));
+    file.drain(..file.len().saturating_sub(REPLAY_MAX_LINES));
+    file
 }
 
 /// `s` cut to at most [`REPLAY_MAX_STRING`] bytes on a char boundary, plus a
@@ -163,7 +187,12 @@ pub(crate) fn batches(lines: Vec<String>) -> Vec<Vec<String>> {
 
 /// The replay of the log at `path`: lines sent, and their batches.
 pub(crate) fn replay_batches(path: &std::path::Path) -> (usize, Vec<Vec<String>>) {
-    let lines = select_lines(log_tail(path));
+    replay_batches_of(log_tail(path))
+}
+
+/// The replay of raw log lines (oldest first): lines sent, and their batches.
+pub(crate) fn replay_batches_of(raw: Vec<String>) -> (usize, Vec<Vec<String>>) {
+    let lines = select_lines(raw);
     (lines.len(), batches(lines))
 }
 

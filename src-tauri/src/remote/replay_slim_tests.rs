@@ -155,7 +155,7 @@ fn replay(path: &std::path::Path) -> (usize, Vec<(Vec<String>, bool)>) {
     let (host, ctrl) = RoomSession::test_pair();
     let (tx, mut rx) = crate::remote::outbound::channel();
     let rt = tokio::runtime::Runtime::new().unwrap();
-    let sent = rt.block_on(replay_history(&host, "rm_1", "r_1", path, &tx, &SeqCounter::default()));
+    let sent = rt.block_on(replay_history(&host, "rm_1", "r_1", path, None, &tx, &SeqCounter::default()));
     drop(tx);
     let _ = std::fs::remove_file(path);
     let mut frames = Vec::new();

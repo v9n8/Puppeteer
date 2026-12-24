@@ -41,6 +41,7 @@ pub mod push;
 pub mod read_mark;
 pub mod relay_check;
 pub mod relay_proof;
+pub mod replay_live;
 pub mod replay_slim;
 pub mod room_gate;
 pub mod room_session;

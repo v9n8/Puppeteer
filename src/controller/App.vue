@@ -369,6 +369,7 @@ function startConnection(secret: SecretSource | null): void {
     if (mark) c.sendCommand(mark)
   })
   conn.value = c
+  c.onHistoryRequest = (runId) => store.beginHistory(runId)
   void c.connect()
 }
 

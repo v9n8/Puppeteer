@@ -3,12 +3,11 @@
  * reused {@link StreamLog} component renders, plus the pending
  * permission request the {@link PermissionPrompt} shows.
  *
- * History vs live: the Host replays the full persisted log in
- * `history` batches, then live events continue. The Controller only started
- * receiving live frames *after* it joined, so there is no overlap — history is
- * rebuilt from the batched raw NDJSON lines and live entries are appended after
- * it. A reconnect re-requests history; we reset the run's entries and rebuild,
- * so nothing is duplicated.
+ * History vs live: the Host replays the persisted log in
+ * `history` batches while live events keep coming. History is rebuilt from the
+ * batched raw NDJSON lines; live events of the load the log lacks go on top,
+ * once each ({@link createLiveHolds}). A reconnect re-requests history; we
+ * reset the run's entries and rebuild, so nothing is duplicated.
  */
 import { reactive } from 'vue'
 import { i18n } from '@/i18n/core'
@@ -55,6 +54,7 @@ import type {
 } from './protocol'
 import { createPushedFileLists, fileListKey } from './projectFileLists'
 import { createRunMetas, emptyRunMeta, type RunMetaView } from './runMetas'
+import { createLiveHolds } from './historyLiveMerge'
 import type { ModelSource, ProjectDefaults } from './modelSources'
 
 /** The bound run's per-turn usage badge (tokens + cost), from a `result` event. */
@@ -293,6 +293,7 @@ export function createRunStore() {
   // active run's one.
   const fileLists = createPushedFileLists()
   const metas = createRunMetas()
+  const holds = createLiveHolds()
   const NO_FILES: string[] = []
 
   function filesKey(runId: string): string {
@@ -525,6 +526,7 @@ export function createRunStore() {
 
   function applyHistory(runId: string, lines: string[], done: boolean): void {
     const run = ensureRun(runId)
+    const reset = run.historyDone
     // A fresh history stream (first batch after a (re)connect) resets the run so
     // a reconnect rebuilds cleanly without duplicating entries.
     if (run.historyDone) {
@@ -542,7 +544,10 @@ export function createRunStore() {
     }
     // First batch of any history stream: a list set live before it is older than the log.
     // A view that only saw live frames (phone-started or link run) never took the reset.
-    if (run.historyBuffer.length === 0) run.slashSetLive = false
+    if (run.historyBuffer.length === 0) {
+      run.slashSetLive = false
+      holds.open(runId, reset)
+    }
     run.historyBuffer.push(...lines)
     if (!done) return
     const buffered = run.historyBuffer
@@ -586,12 +591,28 @@ export function createRunStore() {
     }
     // The run's own `/` list from its log; one set live during the load is newer.
     if (!run.slashSetLive) run.slashCommands = slashCommandsFromLog(buffered) ?? run.slashCommands
+    // Live events of this load the log lacks go on top, as they arrived. A log that did not
+    // parse shows nothing, so none is in it: they are in the entries already, unless the
+    // first batch cleared those; then the held events are all there is.
+    const held = holds.settle(runId, parsed ? buffered : [])
+    if (!parsed && held.reset) {
+      run.entries = []
+      run.toolIndex = new Map()
+    }
+    if (parsed || held.reset) {
+      for (const e of held.fresh) {
+        applyStreamEvent(run, e)
+        foldMetrics(run, e)
+      }
+    }
     run.historyBuffer = []
     run.historyDone = true
   }
 
   function applyLiveEvent(runId: string, event: unknown): void {
     const run = ensureRun(runId)
+    if (holds.isEcho(runId, event)) return
+    holds.keep(runId, event)
     applyStreamEvent(run, event)
     foldMetrics(run, event)
     // Do not steal focus: live events fold into their run's view silently; the
@@ -622,6 +643,12 @@ export function createRunStore() {
     if (state.activeRunId !== runId) state.runMeta = metas.of(runId)
     state.activeRunId = runId
     syncProjectFiles()
+  }
+
+  /** A request that replays the run's log went out: keep its live events from now. */
+  function beginHistory(runId: string): void {
+    ensureRun(runId)
+    holds.open(runId)
   }
 
   /** Return to the run browser (home). */
@@ -698,6 +725,7 @@ export function createRunStore() {
     fileLists.clear()
     state.projectFiles = []
     metas.clear()
+    holds.clear()
     state.runMeta = emptyRunMeta()
     state.modelSources = null
     state.projectDefaults = {}
@@ -716,6 +744,7 @@ export function createRunStore() {
     apply,
     pushUser,
     setActiveRun,
+    beginHistory,
     clearActiveRun,
     clearPending,
     beginPendingSync,

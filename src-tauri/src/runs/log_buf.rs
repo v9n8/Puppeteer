@@ -2,7 +2,7 @@
 //! the log file yet. Every writer only appends (`push_str`); the drain flushes
 //! the buffer to the file and drops what landed there, so a long session keeps
 //! only about one flush tick of its log in memory. History is read from the
-//! file, never from here.
+//! file plus the lines not written yet (`unwritten`).
 
 use tokio::sync::Mutex;
 
@@ -22,6 +22,10 @@ pub struct LogBuf {
     /// This session already got its turn-cut mark (`turn_cut::push_live`).
     /// A flag, because the mark may be flushed out of `pending` by then.
     pub turn_cut: bool,
+    /// Bumped when a flush copies `pending` out and again when it ends (written or not):
+    /// odd while a write may be landing in the file. A history replay reads the file
+    /// between two equal even values (`remote::replay_live`).
+    flush_epoch: u64,
 }
 
 impl Default for LogBuf {
@@ -36,7 +40,7 @@ impl LogBuf {
     }
 
     pub(crate) fn with_cap(cap: usize) -> Self {
-        LogBuf { base: 0, pending: String::new(), cap, turn_cut: false }
+        LogBuf { base: 0, pending: String::new(), cap, turn_cut: false, flush_epoch: 0 }
     }
 
     pub fn push_str(&mut self, s: &str) {
@@ -47,8 +51,8 @@ impl LogBuf {
     }
 
     /// The part of the log not written yet. While nothing was flushed (no
-    /// drain runs) that is the whole log. Only tests read it: the app reads
-    /// a run's history from its file.
+    /// drain runs) that is the whole log. Only tests read it: a history
+    /// replay takes `unwritten`.
     #[cfg(test)]
     pub fn pending(&self) -> &str {
         &self.pending
@@ -59,6 +63,16 @@ impl LogBuf {
     fn unflushed(&self, all: bool) -> (usize, String) {
         let end = if all { self.pending.len() } else { self.pending.rfind('\n').map_or(0, |i| i + 1) };
         (self.base, self.pending[..end].to_owned())
+    }
+
+    pub(crate) fn flush_epoch(&self) -> u64 {
+        self.flush_epoch
+    }
+
+    /// The flush epoch and the complete lines not in the file yet. An unfinished
+    /// last line stays out: it is not a whole record yet.
+    pub(crate) fn unwritten(&self) -> (u64, String) {
+        (self.flush_epoch, self.unflushed(false).1)
     }
 
     /// The log up to offset `end` is in the file: drop it. Bytes the cap
@@ -115,12 +129,23 @@ pub async fn flush(log_buf: &Mutex<LogBuf>, file: &mut LogFlusher, all: bool) ->
 }
 
 pub(super) async fn flush_with(log_buf: &Mutex<LogBuf>, all: bool, write: impl FnOnce(&str) -> bool) -> Chunk {
-    let (start, text) = log_buf.lock().await.unflushed(all);
-    if write(&text) {
-        log_buf.lock().await.flushed(start + text.len());
+    let (start, text) = {
+        let mut b = log_buf.lock().await;
+        b.flush_epoch += 1;
+        b.unflushed(all)
+    };
+    let written = write(&text);
+    let mut b = log_buf.lock().await;
+    if written {
+        b.flushed(start + text.len());
     }
+    b.flush_epoch += 1;
     Chunk { start, text }
 }
+
+#[cfg(test)]
+#[path = "log_buf_replay_tests.rs"]
+mod replay_tests;
 
 #[cfg(test)]
 mod tests {

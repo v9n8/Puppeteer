@@ -26,6 +26,7 @@ use crate::remote::forwarder::{
     seal_stream, send_project_file_list, send_project_list, send_run_list, send_slash_command_list, SeqCounter,
 };
 use crate::remote::outbound::OutboundTx;
+use crate::remote::replay_live::live_log;
 use crate::remote::{FocusRun, RunSubscriptions};
 use crate::remote::protocol::{CmdPayload, StreamPayload};
 use crate::runs::{BrokerApprovals, RunRegistry};
@@ -927,6 +928,7 @@ async fn handle_request_history(ctx: &HandlerCtx, cmd: &CmdPayload) {
         &ctx.room_id,
         &run_id,
         &path,
+        live_log(&ctx.registry, &run_id).await,
         &ctx.out,
         &ctx.seq,
     )
@@ -1005,7 +1007,8 @@ async fn handle_open_run(ctx: &HandlerCtx, cmd: &CmdPayload) {
 
     // Replay first so the live stream that follows lands on top of real context.
     if let Some(path) = resolve_run_log(&ctx.db, &run_id).await {
-        replay_history(&ctx.session, &ctx.room_id, &run_id, &path, &ctx.out, &ctx.seq).await;
+        let log = live_log(&ctx.registry, &run_id).await;
+        replay_history(&ctx.session, &ctx.room_id, &run_id, &path, log, &ctx.out, &ctx.seq).await;
     }
     send_run_meta_for(ctx, &run_id).await;
     send_plan_usage(&ctx.db, &ctx.session, &ctx.room_id, &ctx.out, &ctx.seq, &run_id).await;
