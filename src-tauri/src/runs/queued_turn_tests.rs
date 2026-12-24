@@ -66,8 +66,13 @@ async fn a_start_hands_off_before_the_snapshot_and_the_write() {
     let started = timeout(SHORT, starts.start_queued_turn(&db, &registry, "qs-handoff", 0)).await;
     assert_eq!(started, Ok(true), "the start waited for the write");
     assert_eq!(gate_of(&registry, "qs-handoff").await, (true, 1, false));
-    tokio::time::sleep(Duration::from_millis(100)).await;
-    assert!(gate_of(&registry, "qs-handoff").await.2, "the turn's mark is set before the write");
+    // The mark comes after a DB read and the prompt build, which can be slow on a loaded machine.
+    let marked = timeout(Duration::from_secs(5), async {
+        while !gate_of(&registry, "qs-handoff").await.2 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    });
+    assert!(marked.await.is_ok(), "the turn's mark is set before the write");
     assert!(log_of(&registry, "qs-handoff").await.is_empty(), "its write has no ack yet");
 
     // Nothing waits: no turn comes, the gate is free.
