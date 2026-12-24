@@ -25,11 +25,11 @@ import { remotePermissionChoices } from '@/lib/remotePermissionModes'
 import { isImeKey } from '@/lib/imeKey'
 import { keepIndexInList } from '@/lib/listCursor'
 import { matchSlashCommands, pickSlashCommand, slashQueryAt } from '@/lib/slashPalette'
-import { visibleSlashCommands } from '@/lib/cliSlashHidden'
 import { pasteFileName, type PasteAsFileSetting } from '@/lib/pasteAsFile'
 import { focusIfLost } from '@/lib/focusReturn'
 import { pasteChoice, pasteErrorKey, type PasteSaveResult } from '../pasteFile'
-import { composerOwnedSlash, paletteKeyAction, type OwnedSlashAction } from '../composerOwnedSlash'
+import { composerOwnedSlash, paletteKeyAction, paletteSlashNames, type OwnedSlashAction } from '../composerOwnedSlash'
+import { announce } from '../liveNotice'
 import { accountPicker } from '../accounts'
 import type { ClaudeAccountChoice } from '../protocol'
 import type { CmdAttachment, SlashCommand } from '../protocol'
@@ -191,7 +191,7 @@ onUnmounted(() => {
 })
 
 function runOwnedSlash(a: OwnedSlashAction): void {
-  slashHint.value = t(a.hintKey)
+  announce(slashHint, t(a.hintKey, { cmd: a.cmd }))
   if (slashHintTimer) clearTimeout(slashHintTimer)
   slashHintTimer = setTimeout(() => (slashHint.value = ''), 8000)
   if (!a.openSettings) return
@@ -328,7 +328,7 @@ const pasteError = ref('')
 let pasteErrorTimer: ReturnType<typeof setTimeout> | null = null
 
 function showPasteError(msg: string): void {
-  pasteError.value = msg
+  announce(pasteError, msg)
   if (pasteErrorTimer) clearTimeout(pasteErrorTimer)
   pasteErrorTimer = setTimeout(() => (pasteError.value = ''), 8000)
 }
@@ -414,8 +414,7 @@ defineExpose({ useSuggestion })
 const slashOpen = ref(false)
 const slashQuery = ref('')
 const slashIndex = ref(0)
-// Same rule as the desktop palette; the controller has no disk scan, so no name is exempt.
-const slashNames = computed(() => visibleSlashCommands(props.slashCommands.map((c) => c.name), props.engine, new Set()))
+const slashNames = computed(() => paletteSlashNames(props.slashCommands.map((c) => c.name), props.engine))
 const slashItems = computed(() => matchSlashCommands(slashNames.value, slashQuery.value))
 
 // The element's value and caret, not `text`: an IME defers the v-model update.
@@ -618,10 +617,11 @@ function collectMentions(): string[] {
 
 function submit(): void {
   // Before the send guards: nothing is sent, and `/model` is the way to the model
-  // select when a selection hint blocks sending. Attachments stay for the next turn.
-  const owned = composerOwnedSlash(text.value, props.running)
+  // select when a selection hint blocks sending. Attachments stay for the next turn;
+  // a command Codex lacks keeps its text too, like the desktop.
+  const owned = composerOwnedSlash(text.value, props.running, props.engine)
   if (owned) {
-    text.value = ''
+    if (!owned.keepDraft) text.value = ''
     runOwnedSlash(owned)
     return
   }
@@ -799,15 +799,17 @@ function onKeydown(e: KeyboardEvent): void {
         </div>
       </div>
 
+      <!-- Live regions stay mounted (only their text changes) so a screen reader announces it;
+           empty = sr-only, no space. -->
       <!-- Long paste being saved on the Host / why it could not be -->
-      <p v-if="pasteSaving" class="mb-2 text-2xs text-muted-foreground" role="status">
-        {{ t('controller.composer.pasteSaving') }}
+      <p :class="pasteSaving ? 'mb-2 text-2xs text-muted-foreground' : 'sr-only'" role="status">
+        {{ pasteSaving ? t('controller.composer.pasteSaving') : '' }}
       </p>
-      <p v-if="pasteError" class="mb-2 text-2xs text-destructive" role="alert">{{ pasteError }}</p>
-      <!-- The popover opens upward over this line and shows the notice itself; the line only turns
-           sr-only (not unmounted) so it stays the one live region and is announced once. -->
-      <p v-if="slashHint" :class="settingsOpen ? 'sr-only' : 'mb-2 text-2xs text-info'" role="status" data-slash-hint>{{ slashHint }}</p>
-      <p v-if="selectionHint" class="mb-2 text-2xs text-warning" role="status" data-selection-hint>{{ selectionHint }}</p>
+      <p :class="pasteError ? 'mb-2 text-2xs text-destructive' : 'sr-only'" role="alert">{{ pasteError }}</p>
+      <!-- The popover opens upward over this line and shows the notice itself: hidden by class, never
+           unmounted, so it stays the one live region and is announced once. -->
+      <p :class="slashHint && !settingsOpen ? 'mb-2 text-2xs text-info' : 'sr-only'" role="status" data-slash-hint>{{ slashHint }}</p>
+      <p :class="selectionHint ? 'mb-2 text-2xs text-warning' : 'sr-only'" role="status" data-selection-hint>{{ selectionHint }}</p>
 
       <input ref="fileInputEl" type="file" multiple class="hidden" @change="onPickFiles" />
 

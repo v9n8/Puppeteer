@@ -3,14 +3,18 @@
 // `/effort` shows a one-line notice; a palette pick does the same and inserts
 // nothing. The name lists are built here, so this does not depend on the Host's
 // or the engine's list.
+// UX-200: on a Codex run `/init`, `/clear`, `/usage` are stopped the same way
+// (the text stays, as on the desktop) and the palette does not offer them.
 // Run: node --test src/lib/__tests__/controllerOwnedSlash.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import { runInNewContext } from 'node:vm'
-import { composerOwnedSlash, paletteKeyAction } from '../../controller/composerOwnedSlash.ts'
+import { composerOwnedSlash, paletteKeyAction, paletteSlashNames } from '../../controller/composerOwnedSlash.ts'
+import { announce } from '../../controller/liveNotice.ts'
 import { pickSlashCommand } from '../slashPalette.ts'
+import { visibleSlashCommands } from '../cliSlashHidden.ts'
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
 const COMPOSER = read('../../controller/components/SessionComposer.vue')
@@ -104,7 +108,7 @@ test('a click on another row still inserts that row', () => {
   assert.deepEqual([click.text, click.actions], ['/model-x', []])
 })
 
-function submitWith(draft, running, { hint = '' } = {}) {
+function submitWith(draft, running, { hint = '', engine } = {}) {
   const emitted = []
   const actions = []
   const text = { value: draft }
@@ -113,7 +117,7 @@ function submitWith(draft, running, { hint = '' } = {}) {
   const pendingFileData = new Map([['file-0', { name: 'a.txt', mime: 'text/plain', data_base64: 'YQ==' }]])
   const slashHint = { value: hint }
   const submit = runInNewContext(`${composerFn('submit')}\nsubmit`, {
-    composerOwnedSlash, props: { running }, runOwnedSlash: (a) => actions.push(a),
+    composerOwnedSlash, props: { running, engine }, runOwnedSlash: (a) => actions.push(a),
     primaryDisabled: { value: false }, text, pendingImages, pendingFiles, pendingFileData,
     collectMentions: () => [], emit: (...args) => emitted.push(args), nextTick: () => {}, autoResize: () => {},
     pasteError: { value: '' }, slashHint, mentionOpen: { value: false }, slashOpen: { value: false },
@@ -156,14 +160,15 @@ function runWith(action) {
   const focused = []
   const settingsOpen = { value: false }
   const slashHint = { value: '' }
+  const tCalls = []
   const ctx = {
-    t: (key) => `t:${key}`, slashHint, slashHintTimer: null, settingsBySlash: false, settingsOpen,
+    t: (key, params) => { tCalls.push([key, params]); return `t:${key}` }, slashHint, announce, slashHintTimer: null, settingsBySlash: false, settingsOpen,
     setTimeout: (cb, ms) => { tasks.push({ cb, ms }); return tasks.length }, clearTimeout: () => {},
     nextTick: (fn) => fn(),
     settingsRoot: { value: { querySelector: (sel) => { selectors.push(sel); return { focus: () => focused.push(sel) } } } },
   }
   runInNewContext(`${composerFn('runOwnedSlash')}\nrunOwnedSlash`, ctx)(action)
-  return { tasks, selectors, focused, settingsOpen, slashHint, ctx }
+  return { tasks, selectors, focused, settingsOpen, slashHint, ctx, tCalls }
 }
 
 test('runOwnedSlash: /model opens the popover in a later task, then focuses the model select', () => {
@@ -194,11 +199,12 @@ test('runOwnedSlash: /effort only shows its notice', () => {
 
 test('the template: the model select can take focus, the notice is info, closing gives focus back', () => {
   assert.match(COMPOSER, /<AppSelect\s+:model-value="shownPick"[^>]*data-controller-run-settings="model"/)
-  // One live region for the notice's whole life: unmounting it when the
+  // One live region for the composer's whole life: unmounting it when the
   // popover opens would drop the announcement, re-mounting it would repeat it.
-  const hint = COMPOSER.match(/<p v-if="slashHint"[^>]*role="status"[^>]*>/)
-  assert.ok(hint, 'the slashHint live region is not mounted for the whole notice')
-  assert.match(hint[0], /:class="settingsOpen \? 'sr-only' : '[^']*text-info[^']*'"/)
+  const hint = COMPOSER.match(/<p\b[^>]*role="status"[^>]*data-slash-hint[^>]*>/)
+  assert.ok(hint, 'no slashHint live region')
+  assert.doesNotMatch(hint[0], /v-if|v-show/, 'the slashHint live region is not always mounted')
+  assert.match(hint[0], /:class="slashHint && !settingsOpen \? '[^']*text-info[^']*' : 'sr-only'"/)
   assert.doesNotMatch(hint[0], /text-destructive/)
   assert.match(COMPOSER, /watch\(settingsOpen,[\s\S]*?focusIfLost\(\(\) => composerEl\.value\)/)
 })
@@ -226,5 +232,72 @@ test('i18n: every notice exists in en and vi', () => {
       assert.equal(typeof value, 'string', `${lang} ${key}`)
       assert.ok(value.trim(), `${lang} ${key} is empty`)
     }
+  }
+})
+
+test('composerOwnedSlash: on Codex only a leading /init, /clear or /usage word is stopped', () => {
+  const cmd = (text) => composerOwnedSlash(text, false, 'codex')?.cmd ?? null
+  assert.deepEqual(
+    ['/usage', '/clear all', '  /init ', '/usages', 'please /usage', '/compact'].map(cmd),
+    ['usage', 'clear', 'init', null, null, null],
+  )
+  // The text stays (nothing opens to replace it); the popover does not open.
+  for (const running of [false, true]) {
+    assert.deepEqual(composerOwnedSlash('/usage', running, 'codex'),
+      { cmd: 'usage', openSettings: false, keepDraft: true, hintKey: 'run.codexSlashUnsupported' })
+  }
+})
+
+test('composerOwnedSlash: Claude and an unknown engine still send /init, /clear, /usage', () => {
+  for (const engine of ['claude', '', undefined]) {
+    for (const text of ['/usage', '/clear', '/init']) assert.equal(composerOwnedSlash(text, false, engine), null, `${engine} ${text}`)
+  }
+})
+
+test('submit: a Codex /usage is not sent; the text and the attachments stay', () => {
+  const r = submitWith('/usage', false, { engine: 'codex' })
+  assert.deepEqual(r.emitted, [])
+  assert.deepEqual([r.text, r.images, r.files, r.fileData], ['/usage', 1, 1, 1])
+  assert.deepEqual(r.actions.map((a) => a.hintKey), ['run.codexSlashUnsupported'])
+  const run = runWith(r.actions[0])
+  assert.equal(run.slashHint.value, 't:run.codexSlashUnsupported')
+  // The params object comes from the vm context: compare its value, not its prototype.
+  assert.deepEqual(run.tCalls.map(([key, params]) => [key, { ...params }]), [['run.codexSlashUnsupported', { cmd: 'usage' }]])
+  assert.equal(run.settingsOpen.value, false)
+  assert.deepEqual(run.tasks.map((x) => x.ms), [8000])
+})
+
+test('submit: a Codex /clear mid-turn is not steered', () => {
+  const r = submitWith('/clear', true, { engine: 'codex' })
+  assert.deepEqual(r.emitted, [])
+  assert.equal(r.text, '/clear')
+})
+
+test('submit and the palette pass the composer engine', () => {
+  const body = COMPOSER.match(/^function submit\([\s\S]*?^\}/m)[0]
+  assert.match(body, /composerOwnedSlash\(text\.value, props\.running, props\.engine\)/)
+  assert.match(COMPOSER, /const slashNames = computed\(\(\) => paletteSlashNames\([^\n]*props\.engine\)\)/)
+})
+
+test('paletteSlashNames: Codex offers no command it cannot run; Claude is unchanged', () => {
+  const names = ['compact', 'clear', 'review', 'init', 'usage', 'skill:usage', 'clear-cache']
+  assert.deepEqual(paletteSlashNames(names, 'codex'), ['compact', 'review', 'skill:usage', 'clear-cache'])
+  const claude = [...names, 'color', '__remote-workflow']
+  for (const engine of ['claude', '']) {
+    assert.deepEqual(paletteSlashNames(claude, engine), visibleSlashCommands(claude, engine, new Set()), engine)
+  }
+})
+
+test('the composer keys: a typed Codex /usage does not beat a highlighted row', () => {
+  // Desktop parity: only /model and /effort win over the palette; the row is inserted, never sent.
+  assert.equal(paletteKeyAction('Enter', '/usage', 'skill:usage'), 'pick')
+  assert.deepEqual(press('Enter', { draft: '/usage', items: ['skill:usage'] }), { picks: ['skill:usage'], sent: [], prevented: true, slashOpen: true })
+})
+
+test('i18n: the Codex notice exists in en and vi with its command', () => {
+  for (const lang of ['en', 'vi']) {
+    const value = JSON.parse(read(`../../i18n/locales/${lang}/run.json`)).codexSlashUnsupported
+    assert.equal(typeof value, 'string', lang)
+    assert.match(value, /\{cmd\}/, lang)
   }
 })

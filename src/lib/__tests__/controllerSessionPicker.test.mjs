@@ -88,7 +88,7 @@ test('the composer shows that problem and keeps Send off; the app refuses to sen
   const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
   const composer = read('../../controller/components/SessionComposer.vue')
   assert.match(composer, /pasteSaving\.value > 0 \|\| props\.selectionHint\) return true/)
-  assert.match(composer, /<p v-if="selectionHint"[^>]*data-selection-hint>\{\{ selectionHint \}\}<\/p>/)
+  assert.match(composer, /<p :class="selectionHint \? '[^']*text-warning[^']*' : 'sr-only'" role="status" data-selection-hint>\{\{ selectionHint \}\}<\/p>/)
   assert.match(read('../../controller/components/SessionView.vue'), /:selection-hint="selectionHint"/)
   const app = read('../../controller/App.vue')
   assert.match(app, /:selection-hint="selectionHint"/)
