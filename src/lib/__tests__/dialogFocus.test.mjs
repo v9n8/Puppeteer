@@ -527,11 +527,9 @@ test('ui/DropdownMenu returns focus to its trigger on item, Esc and Tab, not on 
   assert.match(unmount[1], /unregisterMenu\?\.\(\)/)
 })
 
-test('SyncDiffModal leaves the return to Modal and keeps its focus-in and Tab trap', () => {
+test('SyncDiffModal leaves the return and Tab to Modal and keeps its own focus-in', () => {
   const src = read('../../components/SyncDiffModal.vue')
   assert.doesNotMatch(src, /\bopener\b/)
   assert.match(src, /await nextTick\(\)\s*root\.value\?\.focus\(\)/)
-  const onKeydown = src.match(/function onKeydown\(e: KeyboardEvent\) \{([\s\S]*?)\n\}/)
-  assert.ok(onKeydown, 'onKeydown not found')
-  assert.match(onKeydown[1], /'Tab'/)
+  assert.doesNotMatch(src, /function onKeydown|@keydown|'Tab'|FOCUSABLE/)
 })

@@ -39,31 +39,19 @@ onBeforeUnmount(() => window.removeEventListener('resize', measure))
 
 const bothRead = computed(() => props.left.content !== null && props.right.content !== null)
 
-// --- Focus: into the dialog on open, trapped (Modal hands it back on close) ---
+// --- Focus: into the dialog on open (Modal keeps Tab inside and hands it back on close) ---
 const root = ref<HTMLElement | null>(null)
-const FOCUSABLE = 'button:not([disabled]), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
 
 watch(() => props.open, async (open) => {
   if (!open) return
   await nextTick()
   root.value?.focus()
 }, { immediate: true })
-
-function onKeydown(e: KeyboardEvent) {
-  if (e.key !== 'Tab' || !root.value) return
-  const items = [...root.value.querySelectorAll<HTMLElement>(FOCUSABLE)]
-  if (items.length === 0) { e.preventDefault(); return }
-  const first = items[0]
-  const last = items[items.length - 1]
-  const active = document.activeElement
-  if (e.shiftKey && (active === first || active === root.value)) { e.preventDefault(); last.focus() }
-  else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus() }
-}
 </script>
 
 <template>
   <Modal :open="open" size="2xl" hide-header :aria-label="title" @close="emit('close')">
-    <div ref="root" tabindex="-1" class="flex max-h-[86vh] flex-col outline-none" @keydown="onKeydown">
+    <div ref="root" tabindex="-1" class="flex max-h-[86vh] flex-col outline-none">
       <div class="flex shrink-0 items-center gap-2 border-b border-border px-4 py-3">
         <h3 class="min-w-0 flex-1 truncate font-mono text-sm font-semibold" :title="title">{{ title }}</h3>
         <button

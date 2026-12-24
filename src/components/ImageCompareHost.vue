@@ -145,6 +145,7 @@ const bannerVisible = computed(
     size="full"
     scroll-body
     hide-header
+    :aria-label="t('files.compare.title')"
     @close="store.close()"
   >
     <ImageCompareView

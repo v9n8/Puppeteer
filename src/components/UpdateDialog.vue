@@ -20,7 +20,6 @@ import { notesView, releaseUrl, sortedNotes } from '@/lib/updateNotes'
 import {
   dialogButtons,
   dialogMode,
-  nextFocusIndex,
   remindKey,
   shouldAutoOpen,
   stateVersion,
@@ -135,10 +134,8 @@ watch(mode, (m) => {
 })
 watch(state, tryOpen)
 
-// Modal has no focus trap: Tab and Shift+Tab cycle inside the dialog, and the
-// primary button of each mode takes the focus first.
+// The primary button of each mode takes the focus first (Modal keeps Tab inside).
 const bodyEl = ref<HTMLElement | null>(null)
-const FOCUSABLE = 'button:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])'
 const dialogEl = () => bodyEl.value?.closest<HTMLElement>('[role="dialog"]') ?? null
 
 function focusPrimary() {
@@ -152,23 +149,6 @@ watch([visible, mode, working], async ([v]) => {
   focusPrimary()
 })
 
-function onTab(e: KeyboardEvent) {
-  if (e.key !== 'Tab' || e.ctrlKey || e.altKey || e.metaKey) return
-  const dialog = dialogEl()
-  const target = e.target as Node | null
-  // Another dialog on top (the quit question) keeps its own Tab.
-  if (!dialog || (target && target !== document.body && !dialog.contains(target))) return
-  const items = [...dialog.querySelectorAll<HTMLElement>(FOCUSABLE)]
-  if (items.length === 0) return
-  e.preventDefault()
-  items[nextFocusIndex(items.indexOf(document.activeElement as HTMLElement), items.length, e.shiftKey)].focus()
-}
-
-watch(visible, (v) => {
-  if (v) window.addEventListener('keydown', onTab)
-  else window.removeEventListener('keydown', onTab)
-})
-
 // An offer or finish popup behind another dialog waits and is looked at again each second.
 let stopRetry: (() => void) | null = null
 onMounted(() => {
@@ -177,7 +157,6 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   stopRetry?.()
-  window.removeEventListener('keydown', onTab)
 })
 </script>
 

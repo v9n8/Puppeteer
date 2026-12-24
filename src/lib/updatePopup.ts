@@ -110,10 +110,3 @@ export function dialogButtons(mode: DialogMode, working: boolean): DialogButton[
       return [b('later'), b('retry', true)]
   }
 }
-
-/** The element Tab or Shift+Tab lands on, wrapping round; `current` is -1 when focus is outside the list. */
-export function nextFocusIndex(current: number, count: number, backwards: boolean): number {
-  if (count <= 0) return -1
-  if (current < 0 || current >= count) return backwards ? count - 1 : 0
-  return (current + (backwards ? -1 : 1) + count) % count
-}

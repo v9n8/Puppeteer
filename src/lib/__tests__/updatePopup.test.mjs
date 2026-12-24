@@ -4,7 +4,7 @@
 // Run: node --test src/lib/__tests__/updatePopup.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { acceptState, dialogButtons, dialogMode, nextFocusIndex, remindKey, shouldAutoOpen, stateVersion } from '../updatePopup.ts'
+import { acceptState, dialogButtons, dialogMode, remindKey, shouldAutoOpen, stateVersion } from '../updatePopup.ts'
 import { INITIAL_STATE, parseUpdateState } from '../updateStatus.ts'
 
 const WIRE = {
@@ -138,15 +138,4 @@ test('dialogButtons: Windows finish, POSIX finish and error each have Later besi
   assert.deepEqual(ids(dialogButtons('error', false)), ['later', 'retry'])
   assert.deepEqual(primary(dialogButtons('error', false)), ['retry'])
   assert.ok(dialogButtons('installed', true).every((b) => b.disabled))
-})
-
-test('nextFocusIndex: Tab and Shift+Tab cycle inside the list', () => {
-  assert.equal(nextFocusIndex(0, 4, false), 1)
-  assert.equal(nextFocusIndex(3, 4, false), 0, 'Tab from the last wraps to the first')
-  assert.equal(nextFocusIndex(0, 4, true), 3, 'Shift+Tab from the first wraps to the last')
-  assert.equal(nextFocusIndex(2, 4, true), 1)
-  assert.equal(nextFocusIndex(-1, 4, false), 0, 'focus outside the dialog: Tab enters at the first')
-  assert.equal(nextFocusIndex(-1, 4, true), 3, 'Shift+Tab enters at the last')
-  assert.equal(nextFocusIndex(0, 1, false), 0)
-  assert.equal(nextFocusIndex(0, 0, false), -1)
 })
