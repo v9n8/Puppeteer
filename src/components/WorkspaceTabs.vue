@@ -277,12 +277,14 @@ async function jumpTo(projectId: string) {
       ref="stripRef"
       class="flex items-center gap-1 min-w-0 h-full overflow-x-auto overflow-y-hidden"
     >
-      <button
+      <!-- The pill: drag handle (measured and moved by useDragSort) around the tab button and its X.
+           The tab button's `after` layer covers the whole pill below the content (isolate + -z-10),
+           so clicks on the padding still hit the tab while the X and the pill tooltips stay on top. -->
+      <div
         v-for="(tab, index) in tabsStore.tabs"
         :key="tab.projectId"
-        type="button"
         :data-drag-index="index"
-        class="group relative flex h-7 min-w-0 shrink items-center gap-1.5 px-2.5 border rounded-sm text-sm max-w-[200px] transition-colors select-none touch-none"
+        class="group relative isolate flex h-7 min-w-0 shrink items-center gap-1.5 pr-2.5 border rounded-sm text-sm max-w-[200px] transition-colors select-none touch-none"
         :class="[
           tab.projectId === activeProjectId && 'font-medium',
           dragFrom === index
@@ -292,60 +294,71 @@ async function jumpTo(projectId: string) {
               : 'border-transparent text-muted-foreground hover:text-foreground hover:bg-accent cursor-pointer',
         ]"
         :style="tabStyle(index)"
-        :title="`${projectName(tab.projectId)} — ${t('misc.tabs.dragToReorder')}`"
         @pointerdown="startDrag(index, $event)"
-        @click="onTabClick(tab.projectId)"
-        @mousedown.middle.prevent
-        @auxclick.middle="closeTab(tab.projectId, $event)"
-        @contextmenu.prevent="openMenu(tab.projectId, $event)"
       >
-        <!-- project colour dot; amber = awaiting permission, ping = running -->
-        <span class="relative flex h-2 w-2 shrink-0">
-          <span
-            v-if="stateOf(tab.projectId).running"
-            class="absolute inline-flex h-full w-full rounded-full opacity-60 animate-ping"
-            :class="tabLooks[tab.projectId].swatch || 'bg-primary'"
+        <button
+          type="button"
+          class="flex min-w-0 flex-1 items-center gap-1.5 self-stretch pl-2.5 text-left after:absolute after:inset-0 after:-z-10 after:content-['']"
+          :title="`${projectName(tab.projectId)} — ${t('misc.tabs.dragToReorder')}`"
+          :aria-current="tab.projectId === activeProjectId ? 'page' : undefined"
+          @click="onTabClick(tab.projectId)"
+          @mousedown.middle.prevent
+          @auxclick.middle="closeTab(tab.projectId, $event)"
+          @contextmenu.prevent="openMenu(tab.projectId, $event)"
+          @keydown.delete.prevent="closeTab(tab.projectId)"
+        >
+          <!-- project colour dot; amber = awaiting permission, ping = running -->
+          <span class="relative flex h-2 w-2 shrink-0">
+            <span
+              v-if="stateOf(tab.projectId).running"
+              class="absolute inline-flex h-full w-full rounded-full opacity-60 animate-ping"
+              :class="tabLooks[tab.projectId].swatch || 'bg-primary'"
+            />
+            <span class="relative inline-flex h-2 w-2 rounded-full" :class="dotClass(tab.projectId)" />
+          </span>
+
+          <component
+            :is="tabLooks[tab.projectId].icon"
+            class="h-[13px] w-[13px] shrink-0"
+            :class="tabLooks[tab.projectId].tint || 'opacity-70'"
           />
-          <span class="relative inline-flex h-2 w-2 rounded-full" :class="dotClass(tab.projectId)" />
-        </span>
+          <!-- The hidden bold copy reserves the selected tab's width, so picking
+               another tab does not shift the strip sideways. -->
+          <span class="grid min-w-0">
+            <span class="col-start-1 row-start-1 truncate">{{ projectName(tab.projectId) }}</span>
+            <span class="invisible col-start-1 row-start-1 h-0 truncate font-medium" aria-hidden="true">{{ projectName(tab.projectId) }}</span>
+          </span>
 
-        <component
-          :is="tabLooks[tab.projectId].icon"
-          class="h-[13px] w-[13px] shrink-0"
-          :class="tabLooks[tab.projectId].tint || 'opacity-70'"
-        />
-        <!-- The hidden bold copy reserves the selected tab's width, so picking
-             another tab does not shift the strip sideways. -->
-        <span class="grid min-w-0">
-          <span class="col-start-1 row-start-1 truncate">{{ projectName(tab.projectId) }}</span>
-          <span class="invisible col-start-1 row-start-1 h-0 truncate font-medium" aria-hidden="true">{{ projectName(tab.projectId) }}</span>
-        </span>
+          <!-- pending-permission badge (summed across the project's runs) -->
+          <CountPill
+            v-if="stateOf(tab.projectId).pending > 0"
+            tone="warning"
+            :label="t('misc.tabs.waiting', { n: stateOf(tab.projectId).pending }, stateOf(tab.projectId).pending)"
+          >{{ stateOf(tab.projectId).pending }}</CountPill>
+          <!-- unread sessions: the info colour of History's unread dot, not the warning above -->
+          <CountPill
+            v-if="unreadCounts.get(tab.projectId)"
+            tone="info"
+            :label="t('misc.tabs.unread', { n: unreadCounts.get(tab.projectId) }, unreadCounts.get(tab.projectId) ?? 0)"
+          >{{ unreadCounts.get(tab.projectId) }}</CountPill>
+        </button>
 
-        <!-- pending-permission badge (summed across the project's runs) -->
-        <CountPill
-          v-if="stateOf(tab.projectId).pending > 0"
-          tone="warning"
-          :label="t('misc.tabs.waiting', { n: stateOf(tab.projectId).pending }, stateOf(tab.projectId).pending)"
-        >{{ stateOf(tab.projectId).pending }}</CountPill>
-        <!-- unread sessions: the info colour of History's unread dot, not the warning above -->
-        <CountPill
-          v-if="unreadCounts.get(tab.projectId)"
-          tone="info"
-          :label="t('misc.tabs.unread', { n: unreadCounts.get(tab.projectId) }, unreadCounts.get(tab.projectId) ?? 0)"
-        >{{ unreadCounts.get(tab.projectId) }}</CountPill>
-
-        <!-- close -->
-        <span
-          class="flex h-4 w-4 items-center justify-center rounded shrink-0 opacity-0 group-hover:opacity-100 hover:bg-foreground/10 transition-opacity"
+        <!-- close: a sibling of the tab button, so it is its own Tab stop (no button inside a button).
+             It sits outside the tab button, so it repeats the tab's middle / right-click handlers. -->
+        <button
+          type="button"
+          class="flex h-4 w-4 items-center justify-center rounded shrink-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 hover:bg-foreground/10 transition-opacity"
           :class="{ 'opacity-60': tab.projectId === activeProjectId }"
-          role="button"
           :aria-label="t('misc.tabs.closeTab')"
           @pointerdown.stop
           @click="closeTab(tab.projectId, $event)"
+          @mousedown.middle.prevent
+          @auxclick.middle="closeTab(tab.projectId, $event)"
+          @contextmenu.prevent="openMenu(tab.projectId, $event)"
         >
           <X class="h-3 w-3" />
-        </span>
-      </button>
+        </button>
+      </div>
     </div>
 
     <DropdownMenu v-if="overflowing" align="left">
