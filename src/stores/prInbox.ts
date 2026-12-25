@@ -4,6 +4,7 @@ import { invoke } from '@/lib/tauri'
 import { ref } from 'vue'
 import { PR_INBOX_UPDATED_EVENT } from '@/lib/prInboxWindow'
 import { useFeaturesStore } from '@/stores/features'
+import { useGithubAccountsStore } from '@/stores/githubAccounts'
 import { PR_GROUP_BY_OPTIONS, type PrGroupBy } from '@/lib/prInboxGrouping'
 import { normalizeLogin, sanitizeBotLogins, sanitizeFilters, emptyFilters, type PrFilters } from '@/lib/prInboxFilters'
 import { INBOX_TAB_KEY, readInboxTab, writeInboxTab, type InboxTab } from '@/lib/myPrs'
@@ -218,6 +219,14 @@ export const usePrInboxStore = defineStore('prInbox', () => {
   // PRs hidden one by one from the review list (lib/prInboxHidden keys).
   const hiddenPrs = ref<string[]>(sanitizeHiddenPrKeys(readJson(HIDDEN_PRS_KEY)))
 
+  /** Configured GitHub account ids for the prune rule; null while this window
+   * has not loaded them (an empty list reads the same: with no account a round
+   * lists nothing, and keeping the keys costs nothing). */
+  function githubAccountIds(): string[] | null {
+    const ids = useGithubAccountsStore().accounts.map(a => a.id)
+    return ids.length > 0 ? ids : null
+  }
+
   /** Show a round; an older one arriving late (event vs command answer) is ignored. */
   function apply(inbox: CachedPrInbox) {
     if (lastRefreshedAt.value && inbox.fetched_at < lastRefreshedAt.value) return
@@ -225,8 +234,9 @@ export const usePrInboxStore = defineStore('prInbox', () => {
     warnings.value = inbox.errors
     lastRefreshedAt.value = inbox.fetched_at
     // Here, not in the view: the main window applies rounds too, so keys of
-    // PRs that left the list are dropped even while the PR Inbox is closed.
-    const kept = pruneHiddenPrKeys(hiddenPrs.value, inbox)
+    // PRs that left the list are dropped even while the PR Inbox is closed
+    // (once that window has loaded the GitHub accounts).
+    const kept = pruneHiddenPrKeys(hiddenPrs.value, inbox, githubAccountIds())
     if (kept.length !== hiddenPrs.value.length) setHiddenPrs(kept)
   }
 

@@ -38,12 +38,25 @@ test('hiddenPrsIn lists the hidden PRs present in the round, once each', () => {
 
 test('pruneHiddenPrKeys drops a key whose PR left the list after an error-free round', () => {
   const hidden = ['acme/web#1', 'acme/web#2']
-  assert.deepEqual(pruneHiddenPrKeys(hidden, { items: [pr(1), pr(3)], errors: [] }), ['acme/web#1'])
-  assert.deepEqual(pruneHiddenPrKeys(hidden, { items: [], errors: [] }), [])
+  assert.deepEqual(pruneHiddenPrKeys(hidden, { items: [pr(1), pr(3)], errors: [], fetched_accounts: ['a'] }, ['a']), ['acme/web#1'])
+  assert.deepEqual(pruneHiddenPrKeys(hidden, { items: [], errors: [], fetched_accounts: ['a'] }, ['a']), [])
 })
 
 test('pruneHiddenPrKeys keeps every key when an account failed this round', () => {
   const hidden = ['acme/web#1', 'acme/web#2']
-  const round = { items: [pr(1)], errors: [{ account_id: 'a', account_label: 'Work', message: 'rate limit' }] }
-  assert.equal(pruneHiddenPrKeys(hidden, round), hidden)
+  const round = { items: [pr(1)], errors: [{ account_id: 'a', account_label: 'Work', message: 'rate limit' }], fetched_accounts: [] }
+  assert.equal(pruneHiddenPrKeys(hidden, round, ['a']), hidden)
+})
+
+test('pruneHiddenPrKeys keeps every key when an account was skipped (no PAT) this round', () => {
+  // A skipped account is in neither `errors` nor `fetched_accounts`; its PRs
+  // are missing from an error-free round and come back with the PAT.
+  const hidden = ['acme/web#1', 'acme/web#2']
+  const round = { items: [pr(1)], errors: [], fetched_accounts: ['a'] }
+  assert.equal(pruneHiddenPrKeys(hidden, round, ['a', 'b']), hidden)
+})
+
+test('pruneHiddenPrKeys keeps every key while the configured accounts are unknown', () => {
+  const hidden = ['acme/web#1']
+  assert.equal(pruneHiddenPrKeys(hidden, { items: [], errors: [], fetched_accounts: ['a'] }, null), hidden)
 })

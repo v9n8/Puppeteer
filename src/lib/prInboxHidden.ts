@@ -38,13 +38,18 @@ export function hiddenPrsIn<T extends PrRef>(items: readonly T[], hidden: readon
 }
 
 /** Forget the keys of PRs that left the list. Only after a round where every
- * account answered: a failing account's PRs are missing from the round, and
- * pruning then would un-hide them on the next good round. */
+ * configured account answered: a failing account's PRs are missing from the
+ * round, and so are those of an account skipped for lack of a PAT (in neither
+ * `errors` nor `fetched_accounts`); pruning then would un-hide them on the next
+ * full round. `accountIds` null = configured accounts not known yet → keep all. */
 export function pruneHiddenPrKeys(
   hidden: readonly string[],
-  round: Pick<PrInboxResult, 'items' | 'errors'>,
+  round: Pick<PrInboxResult, 'items' | 'errors' | 'fetched_accounts'>,
+  accountIds: readonly string[] | null,
 ): readonly string[] {
-  if (round.errors.length > 0) return hidden
+  if (round.errors.length > 0 || accountIds === null) return hidden
+  const fetched = new Set(round.fetched_accounts)
+  if (!accountIds.every(id => fetched.has(id))) return hidden
   const listed = new Set(round.items.map(hiddenPrKey))
   return hidden.filter(k => listed.has(k))
 }

@@ -29,7 +29,7 @@ test('hidden PR keys persist in localStorage, are read at start and follow other
 test('a round shown prunes the hidden keys', () => {
   const apply = storeFn('apply')
   const ignoreOld = apply.indexOf('return')
-  const prune = apply.search(/pruneHiddenPrKeys\(\s*hiddenPrs\.value\s*,\s*inbox\s*\)/)
+  const prune = apply.search(/pruneHiddenPrKeys\(\s*hiddenPrs\.value\s*,\s*inbox\s*,\s*githubAccountIds\(\)\s*\)/)
   assert.ok(prune > ignoreOld, 'prune must run after the older-round guard')
 })
 
@@ -61,7 +61,10 @@ test('the Display popover lists hidden PRs with "Show again" and "Show all again
   assert.match(templateOf(popover), /<PrInboxHiddenPrs \/>/)
   const section = read('../../components/prInbox/PrInboxHiddenPrs.vue')
   assert.match(section, /hiddenPrsIn\(\s*store\.items\s*,\s*store\.hiddenPrs\s*\)/)
-  assert.match(section, /:disabled="items\.length === 0"/)
+  // Enabled while any key is stored, even with none in this round: "Show all
+  // again" is the only way to clear those.
+  assert.match(section, /:disabled="store\.hiddenPrs\.length === 0"/)
+  assert.match(templateOf(section), /<template v-if="expanded">/)
   assert.match(section, /:aria-expanded="expanded"/)
   assert.match(section, /@click="store\.unhidePr\(hiddenPrKey\(item\)\)"/)
   assert.match(section, /@click="store\.unhideAllPrs\(\)"/)
