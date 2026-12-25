@@ -605,9 +605,8 @@ async fn post_slack_thread(State(state): State<HttpState>, req: Request) -> Resp
             (StatusCode::ACCEPTED, Json(body)).into_response()
         }
         Err(e) => match e.code.as_str() {
-            "invalid_link" | "dm_unsupported" | "invalid_project" | "invalid_title" => {
-                coded_error(StatusCode::BAD_REQUEST, &e.code, &e.detail)
-            }
+            "invalid_link" | "dm_unsupported" | "invalid_project" | "project_trashed"
+            | "invalid_title" => coded_error(StatusCode::BAD_REQUEST, &e.code, &e.detail),
             _ => {
                 tracing::error!(event = "inbox_api_slack_add_failed", code = %e.code);
                 error(StatusCode::INTERNAL_SERVER_ERROR, &e.detail)

@@ -38,6 +38,7 @@ for (const f of readdirSync(MIGRATIONS).filter((f) => /^\d{4}_.*\.sql$/.test(f))
   db.exec(readFileSync(join(MIGRATIONS, f), 'utf8'));
 }
 db.prepare("INSERT INTO projects (id, name, path, created_at) VALUES (?, 'proj', '/tmp/proj-1', ?)").run(PROJECT, T0);
+db.prepare("INSERT INTO projects (id, name, path, created_at, deleted_at) VALUES ('proj-trash', 'old', '/tmp/old', ?, ?)").run(T0, T0);
 const insNote = db.prepare(
   `INSERT INTO notes (id, title, content, project_id, position, created_at, updated_at, due_date, due_time, priority, status, reminded_for)
    VALUES (?, ?, 'body', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -113,6 +114,8 @@ const out = await drive([
   ['list-prog', 'notes_list', { status: 'in_progress' }],
   ['list-none', 'notes_list', { status: 'none' }],
   ['list-bad', 'notes_list', { status: 'blocked' }],
+  ['create-trashed', 'notes_create', { content: 'never in the Trash', project: 'proj-trash' }],
+  ['move-trashed', 'notes_set_project', { id: 'n-plain', project: 'proj-trash' }],
 ]);
 
 // Create stores the fields; a bad field creates nothing.
@@ -197,6 +200,17 @@ check(
   'the notes tools never spawn a process, touch the Keychain or read a secret note table',
 );
 check(ids(out.list.text).length === 7, 'notes_list: exactly the regular notes');
+
+// A project in the Trash takes no notes (by id; by name it is never found).
+check(
+  out['create-trashed'].isError && out['create-trashed'].text.includes('project_trashed') &&
+    !db.prepare("SELECT 1 FROM notes WHERE content = 'never in the Trash'").get(),
+  'notes_create: a trashed project is refused and no note is created',
+);
+check(
+  out['move-trashed'].isError && out['move-trashed'].text.includes('project_trashed') && note('n-plain').project_id === PROJECT,
+  'notes_set_project: a trashed project is refused and the note stays put',
+);
 
 db.close();
 rmSync(appData, { recursive: true, force: true });

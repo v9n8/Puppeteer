@@ -1074,6 +1074,7 @@ pub(crate) async fn purge_project_inner(
     crate::item_links::delete_for_project(db, id)
         .await
         .map_err(|e| e.to_string())?;
+    super::project_purge_refs::detach_project_refs(db, id).await.map_err(|e| e.to_string())?;
     sqlx::query("DELETE FROM projects WHERE id = ?")
         .bind(id)
         .execute(db)

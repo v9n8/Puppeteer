@@ -111,7 +111,14 @@ function requireProject() {
  * (null = no project), else the current project — which `strict` requires.
  */
 function targetProjectId({ scope, project } = {}, { strict = false } = {}) {
-  if (project != null && String(project).trim()) return findProject(project).id;
+  if (project != null && String(project).trim()) {
+    const p = findProject(project);
+    // findProject still reaches a trashed project by id; it takes no notes.
+    if (db().prepare('SELECT deleted_at FROM projects WHERE id = ?').get(p.id)?.deleted_at) {
+      throw new Error(`project_trashed: project '${p.name}' is in the Trash. Restore it first.`);
+    }
+    return p.id;
+  }
   if (scope === 'global') return null;
   return strict ? requireProject() : process.env.PUPPETEER_PROJECT_ID || null;
 }

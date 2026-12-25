@@ -69,6 +69,7 @@ pub mod permission_focus;
 pub(crate) mod plan_usage_refresh;
 pub mod project_git_accounts;
 pub mod project_links;
+pub(crate) mod project_purge_refs;
 pub mod projects;
 pub mod response_styles;
 pub mod rules;

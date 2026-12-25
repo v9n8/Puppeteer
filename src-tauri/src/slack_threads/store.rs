@@ -194,15 +194,21 @@ pub fn validate_title(title: &str) -> Result<String, CodedError> {
     Ok(t.to_string())
 }
 
-/// `Ok(())` when `project_id` names an existing project.
+/// `Ok(())` when `project_id` names an existing project that is not in the
+/// Trash (a thread linked there would point at it again after the purge).
 pub async fn check_project(db: &Db, project_id: &str) -> Result<(), CodedError> {
-    let exists: Option<String> = sqlx::query_scalar("SELECT id FROM projects WHERE id = ?")
-        .bind(project_id)
-        .fetch_optional(db)
-        .await
-        .map_err(internal)?;
-    match exists {
-        Some(_) => Ok(()),
+    let row: Option<(String, Option<String>)> =
+        sqlx::query_as("SELECT name, deleted_at FROM projects WHERE id = ?")
+            .bind(project_id)
+            .fetch_optional(db)
+            .await
+            .map_err(internal)?;
+    match row {
+        Some((_, None)) => Ok(()),
+        Some((name, Some(_))) => Err(CodedError::new(
+            "project_trashed",
+            format!("project '{name}' is in the Trash. Restore it first."),
+        )),
         None => Err(CodedError::new(
             "invalid_project",
             format!("unknown project id: {project_id}"),

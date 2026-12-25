@@ -63,6 +63,7 @@
     "slack_error": "Slack trả về lỗi: {detail}",
     "internal": "Lỗi nội bộ (cơ sở dữ liệu / ổ đĩa): {detail}",
     "invalid_project": "Project không tồn tại.",
+    "project_trashed": "Project đang ở Thùng rác. Hãy khôi phục Project trước.",
     "invalid_title": "Tiêu đề phải từ 1 đến 200 ký tự.",
     "not_found": "Thread này không còn tồn tại.",
     "post_missing_scope": "Token Slack thiếu quyền gửi tin ({detail}). Hãy thêm scope chat:write cho Slack app rồi cài lại token.",

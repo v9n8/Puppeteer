@@ -63,6 +63,7 @@
     "slack_error": "Slack returned an error: {detail}",
     "internal": "Internal error (database / disk): {detail}",
     "invalid_project": "The project does not exist.",
+    "project_trashed": "The project is in the Trash. Restore it first.",
     "invalid_title": "The title must be 1 to 200 characters.",
     "not_found": "This thread no longer exists.",
     "post_missing_scope": "The Slack token cannot post messages ({detail}). Add the chat:write scope to the Slack app and reinstall the token.",
