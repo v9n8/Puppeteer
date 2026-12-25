@@ -37,9 +37,9 @@
 // or proxy with a password in it (`http://user:pass@proxy`) is left out, so the
 // CLI takes it from its own env, where a project file can still override it.
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs'
+import { closeSync, existsSync, openSync, opendirSync, readFileSync, readSync, readdirSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { GUARD_ENV } from './mcp-guard.mjs'
 import { USER_HOOKS_AT_START, withUserHooks } from './user-hooks.mjs'
 
@@ -70,11 +70,14 @@ function readSettings(file) {
 
 const isObject = (value) => value && typeof value === 'object' && !Array.isArray(value)
 
+const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---/
+const HOOKS_KEY = /^hooks\s*:/m
+
 // A top-level `hooks:` key in the frontmatter of a skill or agent file.
 function frontmatterHasHooks(file) {
   try {
-    const front = /^---\r?\n([\s\S]*?)\r?\n---/.exec(readFileSync(file, 'utf8'))
-    return !!front && /^hooks\s*:/m.test(front[1])
+    const front = FRONTMATTER.exec(readFileSync(file, 'utf8'))
+    return !!front && HOOKS_KEY.test(front[1])
   } catch {
     return false
   }
@@ -171,6 +174,150 @@ function worktreeMain(root) {
   return dirname(commonDir)
 }
 
+// The plugin files read for their hooks are regular files of at most this
+// size (the official marketplace's manifest is ~190 KB); a bigger one counts as
+// unreadable.
+const PLUGIN_FILE_CAP = 4 * 1024 * 1024
+// A plugin's skill or command file is read only this far: its frontmatter is
+// at the top.
+const PLUGIN_HEAD_BYTES = 64 * 1024
+// At most this many folder entries (files and folders) are visited in a
+// plugin's skills/ and commands/ together: the plugin is third-party, and the
+// walk runs on the sidecar's event loop at each run start.
+const PLUGIN_SCAN_CAP = 500
+
+// A plugin file's JSON object: undefined when there is no such file, null when
+// it cannot be used (not a regular file, past the cap, unreadable, not an
+// object). Links are followed, as readSettings does.
+function readPluginJson(file) {
+  let stat
+  try {
+    stat = statSync(file)
+  } catch (error) {
+    return error?.code === 'ENOENT' || error?.code === 'ENOTDIR' ? undefined : null
+  }
+  if (!stat.isFile() || stat.size > PLUGIN_FILE_CAP) return null
+  try {
+    const value = JSON.parse(readFileSync(file, 'utf8'))
+    return isObject(value) ? value : null
+  } catch {
+    return null
+  }
+}
+
+const declaresHooks = (hooks) => (Array.isArray(hooks) || typeof hooks === 'string' ? hooks.length > 0 : isObject(hooks) && Object.keys(hooks).length > 0)
+
+// A skills / commands path of the plugin's own (plugin.json or its marketplace
+// entry): its files are not followed, so it counts as if they had hooks.
+const hasOwnPaths = (manifest) => (manifest?.skills ?? manifest?.commands ?? null) !== null
+
+// `hooks:` in the frontmatter of a plugin's skill or command file, read from
+// its first PLUGIN_HEAD_BYTES only; frontmatter not closed by then counts. No
+// file, or one that is not a regular file (stat first, so a FIFO is never
+// opened): the CLI loads nothing from it either. Unreadable: false, as for a
+// user or project skill.
+function pluginFileHasHooks(file) {
+  let fd
+  try {
+    if (!statSync(file).isFile()) return false
+    fd = openSync(file, 'r')
+    const head = Buffer.alloc(PLUGIN_HEAD_BYTES)
+    const bytes = readSync(fd, head, 0, PLUGIN_HEAD_BYTES, 0)
+    const text = head.toString('utf8', 0, bytes)
+    const front = FRONTMATTER.exec(text)
+    return front ? HOOKS_KEY.test(front[1]) : /^---\r?\n/.test(text) && bytes === PLUGIN_HEAD_BYTES
+  } catch {
+    return false
+  } finally {
+    if (fd !== undefined) closeSync(fd)
+  }
+}
+
+// Whether `<installPath>/skills/*/SKILL.md` or `<installPath>/commands/**/*.md`
+// has hooks (pluginFileHasHooks), visiting at most PLUGIN_SCAN_CAP entries;
+// past the cap the plugin counts. Folders are read entry by entry (opendirSync),
+// so a huge one costs no more than the cap. Links are followed as markdownFiles
+// does, with the same `seen` set against loops.
+function pluginFilesHaveHooks(installPath) {
+  let left = PLUGIN_SCAN_CAP
+  const seen = new Set()
+  // True when `visit` finds hooks in an entry of `dir`, or the cap is hit.
+  const scan = (dir, visit) => {
+    let handle
+    try {
+      handle = opendirSync(dir)
+    } catch {
+      return false // no folder: the CLI loads nothing from it either
+    }
+    try {
+      for (let entry = handle.readSync(); entry; entry = handle.readSync()) {
+        if (--left < 0 || visit(join(dir, entry.name), entry)) return true
+      }
+      return false
+    } catch {
+      return false // a folder that fails mid-read, like listDir's unreadable one
+    } finally {
+      handle.closeSync()
+    }
+  }
+  const commands = (dir) => {
+    const real = realPath(dir)
+    if (seen.has(real)) return false
+    seen.add(real)
+    return scan(dir, (path, entry) => (entry.isDirectory() || (!entry.isFile() && isFolder(path))
+      ? commands(path)
+      : entry.name.endsWith('.md') && pluginFileHasHooks(path)))
+  }
+  return scan(join(installPath, 'skills'), (path) => pluginFileHasHooks(join(path, 'SKILL.md')))
+    || commands(join(installPath, 'commands'))
+}
+
+// Whether the plugin installed at `installPath` declares hooks, as CLI 2.1.346
+// reads them: hooks/hooks.json, a `hooks` key in .claude-plugin/plugin.json, or
+// one in its entry of the marketplace manifest (the marketplace's folder, or a
+// marketplace.json shipped beside the plugin); or `hooks:` in the frontmatter
+// of `skills/*/SKILL.md` or `commands/**/*.md` (the CLI names
+// ${CLAUDE_PLUGIN_ROOT} for skill hooks, so a plugin skill has them; commands
+// are read the same way to stay on the safe side). Its agents are not read: the
+// CLI ignores some frontmatter of a plugin agent (inferred to include hooks,
+// not probed). True when that cannot be told: an unreadable file, a skills /
+// commands path of its own (hasOwnPaths), more skill / command entries than
+// PLUGIN_SCAN_CAP, or no manifest that lists the plugin.
+function installHasHooks(installPath, name, marketplaceFile) {
+  if (existsSync(join(installPath, 'hooks', 'hooks.json'))) return true
+  const manifest = readPluginJson(join(installPath, '.claude-plugin', 'plugin.json'))
+  if (manifest === null || declaresHooks(manifest?.hooks) || hasOwnPaths(manifest)) return true
+  if (pluginFilesHaveHooks(installPath)) return true
+  let listed = false
+  for (const file of [marketplaceFile, join(installPath, '.claude-plugin', 'marketplace.json')]) {
+    const marketplace = readPluginJson(file)
+    if (marketplace === null) return true
+    const entry = Array.isArray(marketplace?.plugins) ? marketplace.plugins.find((p) => p?.name === name) : undefined
+    if (!entry) continue
+    if ((entry.hooks !== undefined && entry.hooks !== null) || hasOwnPaths(entry)) return true
+    listed = true
+  }
+  return !listed
+}
+
+// Whether any enabled plugin (`name@marketplace`, the enabledPlugins key)
+// declares hooks, resolved through the CLI's install record
+// `<config>/plugins/installed_plugins.json` (version 2: `plugins[id]` lists one
+// entry per install scope). A plugin it cannot resolve counts.
+function pluginsHaveHooks(config, ids) {
+  const installed = readPluginJson(join(config, 'plugins', 'installed_plugins.json'))
+  const byId = installed?.version === 2 && isObject(installed.plugins) ? installed.plugins : null
+  return ids.some((id) => {
+    const at = id.lastIndexOf('@')
+    const [name, marketplace] = [id.slice(0, at), id.slice(at + 1)]
+    const entries = byId?.[id]
+    if (at <= 0 || !/^[\w-][\w.-]*$/.test(marketplace) || !Array.isArray(entries) || !entries.length) return true
+    const marketplaceFile = join(config, 'plugins', 'marketplaces', marketplace, '.claude-plugin', 'marketplace.json')
+    return entries.some((entry) => typeof entry?.installPath !== 'string' || !isAbsolute(entry.installPath)
+      || !isFolder(entry.installPath) || installHasHooks(entry.installPath, name, marketplaceFile))
+  })
+}
+
 // Where the CLI reads a project's files from, as probed on CLI 2.1.346 (table
 // in the DV-03 notes): skills and agents from the `.claude` of the run
 // folder's real path and of each parent, up to the first folder holding a
@@ -196,10 +343,9 @@ function projectSources(cwd) {
 // in an enabled plugin, or in a user / project skill or agent (projectSources).
 // The CLI merges `disableAllHooks` and `enabledPlugins` across the files, the
 // later file winning (user < project < local < git root local; probed on CLI
-// 2.1.346, the last step with `env` keys). A plugin's hooks
-// can sit in its hooks/hooks.json, its manifest or its marketplace entry, so an
-// enabled plugin counts as one that may have hooks. `userFileRuns`: every hook
-// of the user settings file runs (user-hooks.mjs), so its `hooks` do not count.
+// 2.1.346, the last step with `env` keys). An enabled plugin counts only when
+// it declares hooks, or when that cannot be told (pluginsHaveHooks). `userFileRuns`:
+// every hook of the user settings file runs (user-hooks.mjs), so its `hooks` do not count.
 export function hasOwnHooks(cwd, env = process.env, { userFileRuns = false } = {}) {
   const config = env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
   const root = resolve(cwd || process.cwd())
@@ -215,7 +361,7 @@ export function hasOwnHooks(cwd, env = process.env, { userFileRuns = false } = {
   }
   if (allOff) return false
   return (userFileRuns ? files.slice(1) : files).some((settings) => isObject(settings.hooks) && Object.values(settings.hooks).some((h) => h?.length))
-    || Object.values(plugins).includes(true)
+    || pluginsHaveHooks(config, Object.keys(plugins).filter((id) => plugins[id] === true))
     || [config, ...dirs].some(skillsOrAgentsHaveHooks)
 }
 

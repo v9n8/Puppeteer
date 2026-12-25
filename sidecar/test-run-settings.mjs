@@ -368,8 +368,8 @@ const tests = {
     })
   },
 
-  // A plugin's hooks sit in its hooks/hooks.json, its manifest or its
-  // marketplace entry: an enabled plugin counts as one that may have hooks.
+  // An enabled plugin with no install record counts as one that may have
+  // hooks (test-plugin-hooks.mjs covers the resolved ones).
   'own hooks: a plugin turned on in the merged enabledPlugins'() {
     inTempDirSync('run-settings-plugins-', (dir) => {
       const config = join(dir, 'config')
