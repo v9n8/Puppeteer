@@ -50,4 +50,8 @@ pub struct StartRunPayload {
     /// it. It gets the `runs::unattended` limits.
     #[serde(default)]
     pub unattended: bool,
+    /// "decline": start without the project's own Claude settings (the user chose so in
+    /// the trust dialog). None: the stored decision (`runs::project_trust`).
+    #[serde(default)]
+    pub project_settings_choice: Option<String>,
 }

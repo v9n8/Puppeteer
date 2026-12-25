@@ -168,6 +168,22 @@ fn read_json(base: &Path, rel: &str, reach: Reach, secret: &SecretPaths) -> Resu
     }
 }
 
+/// A settings file as read: its object, `None` when there is no file, or why it can't be read.
+pub(crate) type SettingsRead = Result<Option<Map<String, Value>>, String>;
+
+/// The project's settings files as the Library reads them (same link rules): for the
+/// run trust gate (`runs::project_trust`).
+pub(crate) fn read_project_settings(project: &Path, secret: &SecretPaths) -> Vec<(&'static str, SettingsRead)> {
+    PROJECT_FILES.iter().map(|f| (f.rel, read_json(project, f.rel, Reach::Library, secret))).collect()
+}
+
+/// The `settings.local.json` of a git root or main checkout, which the CLI also applies to a run
+/// below it or in its worktree (`runs::project_trust`); same link rules.
+pub(crate) fn read_root_local_settings(root: &Path, secret: &SecretPaths) -> (&'static str, SettingsRead) {
+    let local = &PROJECT_FILES[1];
+    (local.rel, read_json(root, local.rel, Reach::Library, secret))
+}
+
 fn error_item(kind: ConfigKind, source: ConfigSource, file: &Path, n: usize, error: String) -> ConfigItem {
     let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     ConfigItem {

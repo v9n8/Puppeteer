@@ -373,6 +373,8 @@ macro_rules! register_commands {
             refresh_codex_slash,
             read_run_input,
             resume_run,
+            runs::project_trust::project_settings_status,
+            runs::project_trust::approve_project_settings,
             trash_run,
             restore_run,
             purge_run,

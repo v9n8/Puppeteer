@@ -91,6 +91,8 @@ export const useConductorStore = defineStore('conductor', () => {
       styleOverride?: string
       images?: ImageAttachment[]
       overrideBudget?: boolean
+      /** 'decline': start without the project's own Claude settings (runs::project_trust). */
+      projectSettingsChoice?: 'decline'
     },
   ): Promise<ConductorStarted> {
     const started = await invoke<ConductorStarted>('start_conductor', {
@@ -105,6 +107,7 @@ export const useConductorStore = defineStore('conductor', () => {
       permissionModeOverride: opts.permissionModeOverride,
       images: opts.images?.length ? opts.images : null,
       overrideBudget: opts.overrideBudget ?? false,
+      projectSettingsChoice: opts.projectSettingsChoice ?? null,
     }).catch((e) => {
       // A coded refusal (no first message, a worker…) in the UI language.
       throw backendErrorMessage(e, i18n.global.t) ?? e

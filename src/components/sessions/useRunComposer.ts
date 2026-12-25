@@ -42,6 +42,7 @@ import type { RunLog } from './useRunLog'
 import type { RunHeaderInfo } from './useRunHeaderInfo'
 import { useComposerChips } from './useComposerChips'
 import { useQuotaNotice } from './useQuotaNotice'
+import { useProjectSettingsTrust } from './useProjectSettingsTrust'
 import { useComposerAttachments } from './useComposerAttachments'
 import { useComposerMention } from './useComposerMention'
 import { useComposerSlash } from './useComposerSlash'
@@ -100,13 +101,14 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     if (!choice?.ready || savingAccount.value) return
     const { engine } = choice
     const override = await preflightBudget(engine)
-    if (override === null || !sameSelection(choice, selection.value)) return
+    const trust = override === null ? null : await preflightProjectSettings(choice.projectId, engine)
+    if (override === null || trust === null || !sameSelection(choice, selection.value)) return
 
     // A never-started issue/PR run launches as a conductor on its default
     // issue/PR prompt (empty goal). A fresh session can't get here without a goal
     // — primaryDisabled blocks the empty Run.
     if (currentStatus.value === 'fetched') {
-      await launchConductor(id, '', [], override).catch(e => toast.error(String(e)))
+      await launchConductor(id, '', [], override, trust).catch(e => toast.error(String(e)))
       return
     }
 
@@ -133,6 +135,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
         effort,
         style,
         launch.expectedAccountId,
+        trust,
       )
     } catch (e) {
       live.setStatus(id, 'failed')
@@ -180,6 +183,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     goal: string,
     images: ImageAttachment[] = [],
     overrideBudget = false,
+    settingsChoice?: 'decline',
   ) {
     const choice = selection.value
     if (!choice?.ready || choice.runId !== runId) throw new Error(t('errors.selectionChanged'))
@@ -202,6 +206,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
         permissionModeOverride: chips.modeValue.value,
         images,
         overrideBudget,
+        projectSettingsChoice: settingsChoice,
       })
     } catch (e) {
       // Nothing launched under this selection. Re-read what the host now holds
@@ -305,6 +310,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   }
   // `preflightBudget`: the budget dialog every send and launch asks first.
   const { preflightBudget, showQuotaNotice } = useQuotaNotice(core, chips, runUsageKey, draftQuotes, draftSideChats)
+  const { preflightProjectSettings } = useProjectSettingsTrust(core)
 
   // ── Pasted / attached images and dragged-in files: useComposerAttachments ──
   const {
@@ -840,7 +846,8 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
       // Always confirm the budget BEFORE echoing anything into the timeline. On
       // decline nothing is pushed and no "thinking" indicator appears.
       const override = await preflightBudget(runEngine, schedule && take)
-      if (override === null || !sameSelection(choice, selection.value)) return 'declined'
+      const trust = override === null || !isFetched ? undefined : await preflightProjectSettings(choice.projectId, runEngine)
+      if (override === null || trust === null || !sameSelection(choice, selection.value)) return 'declined'
       const message = take(), { images, quotes } = message
       const refs = await mentionRefs.blocksFor(id, message.text, message.sideChats)
       // Read now, not before the dialog: the turn may have ended while it was open.
@@ -853,7 +860,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
         // First message of a fetched run (fresh session or issue/PR): it becomes
         // the conductor goal.
         try {
-          await launchConductor(id, prompt, images, override)
+          await launchConductor(id, prompt, images, override, trust)
         } catch (e) {
           // The draft keeps no echo of this message; the composer gets it back.
           toast.error(String(e))

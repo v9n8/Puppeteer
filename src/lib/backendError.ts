@@ -49,6 +49,8 @@ export const BACKEND_ERRORS: Readonly<Record<string, CodedError>> = {
   trash_name_taken: { key: 'errors.trashNameTaken', param: 'name' },
   trash_name_in_trash: { key: 'errors.trashNameInTrash', param: 'name' },
   trash_project_in_trash: { key: 'errors.trashProjectInTrash', param: 'name' },
+  project_settings_untrusted: { key: 'errors.projectSettingsUntrusted' },
+  project_settings_changed: { key: 'errors.projectSettingsChanged' },
 }
 
 /** The UI-language message of a coded backend error, or `null` for any other error. */

@@ -199,6 +199,7 @@ async fn session_spawn(
         append_system_prompt: instruction,
         conductor_token: None,
         unattended: false,
+        project_settings_choice: None,
     };
 
     if let Err(e) = start_run_inner(state.app.clone(), db.clone(), registry(state), payload).await {

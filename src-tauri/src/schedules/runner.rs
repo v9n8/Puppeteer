@@ -407,6 +407,7 @@ fn firing_payload(run_id: &str, prompt: String, permission_mode: String) -> crat
         conductor_token: None,
         // …nor to watch it: the turn gets the unattended limits (AC-23).
         unattended: true,
+        project_settings_choice: None,
     }
 }
 

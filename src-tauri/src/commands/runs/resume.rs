@@ -218,6 +218,8 @@ pub(crate) async fn resume_run_with(
     // it), a session started elsewhere in its own folder: Claude finds the
     // transcript by that folder.
     let cwd = crate::commands::session_scope::run_cwd(&project_path, worktree_path, session_cwd, &run_id).await?;
+    let secret = crate::secret_paths::SecretPaths::for_app(&app);
+    let trust = crate::runs::project_trust::for_resume(db.inner(), &secret, &project_id, std::path::Path::new(&cwd), &engine).await;
     let runs_dir = crate::data_root::get().runs_dir(&project_path);
     fs::create_dir_all(&runs_dir).map_err(|e| e.to_string())?;
     let log_path = runs_dir.join(format!("{}.log", run_id));
@@ -428,7 +430,7 @@ pub(crate) async fn resume_run_with(
     // ones would cut the warm process off.
     if let Some(lease) = warm {
         let account = claude_account.as_ref().map(|a| a.id.as_str());
-        let spawn_env = warm_spawn_env(db.inner(), &project_id, account, claude_fallback_model.as_deref(), claude_bin.as_deref()).await;
+        let spawn_env = warm_spawn_env(db.inner(), &project_id, account, claude_fallback_model.as_deref(), claude_bin.as_deref(), trust).await;
         let key = crate::runs::warm_idle::WarmKey { spawn_env, ..warm_key.clone() };
         let resumable = resume_session && fork.is_none() && rewind.is_none();
         match crate::runs::warm_idle::try_adopt(&registry, lease, &key, resumable).await {
@@ -566,6 +568,7 @@ pub(crate) async fn resume_run_with(
         // A resume is never unattended (AC-23 marks fresh starts only).
         crate::runs::verify_on_stop::apply(db.inner(), &mut cmd, is_worker, false).await;
         crate::runs::user_hooks::apply(db.inner(), &mut cmd).await;
+        trust.apply(&mut cmd);
         // Re-inject MCP on resume (see the Codex branch above). The sidecar reads
         // PUPPETEER_MCP_SERVERS as a fallback when the first prompt carries no options.
         // A resumed conductor keeps its `session_*` control tools: its session
@@ -714,7 +717,14 @@ pub(crate) async fn resume_run_with(
 /// The spawn env this resume would give a Claude sidecar
 /// ([`warm_idle::SPAWN_ENV`](crate::runs::warm_idle::SPAWN_ENV)), read back
 /// from a command that is never spawned, through the spawn's own helpers.
-async fn warm_spawn_env(db: &Db, project_id: &str, account: Option<&str>, fallback: Option<&str>, claude_bin: Option<&std::path::Path>) -> u64 {
+async fn warm_spawn_env(
+    db: &Db,
+    project_id: &str,
+    account: Option<&str>,
+    fallback: Option<&str>,
+    claude_bin: Option<&std::path::Path>,
+    trust: crate::runs::project_trust::Mode,
+) -> u64 {
     let mut probe = Command::new("warm-probe");
     probe.hide_console();
     apply_claude_path(&mut probe, claude_bin);
@@ -725,6 +735,7 @@ async fn warm_spawn_env(db: &Db, project_id: &str, account: Option<&str>, fallba
     // A process that may be adopted is no worker's and not unattended.
     crate::runs::verify_on_stop::apply(db, &mut probe, false, false).await;
     crate::runs::user_hooks::apply(db, &mut probe).await;
+    trust.apply(&mut probe);
     crate::runs::warm_idle::spawn_env_of(&probe)
 }
 

@@ -116,6 +116,7 @@ test('every code is one the backend sends', () => {
     'src-tauri/src/github_mentions/mod.rs',
     'src-tauri/src/trash_kinds/shared.rs',
     'src-tauri/src/trash_kinds/repo.rs',
+    'src-tauri/src/runs/project_trust.rs',
   ].map(read).join('\n')
   for (const code of Object.keys(BACKEND_ERRORS)) {
     if (code === 'mirrored_fork_required') continue // its own test below
@@ -263,4 +264,21 @@ test('a project name or folder with an apostrophe is quoted whole', () => {
     ),
     `errors.projectFolderMissing {"path":"/Users/me/Bob's site"}`,
   )
+})
+
+test('a start refused over the project settings gives its message key, in both languages', () => {
+  assert.equal(
+    backendErrorText('project_settings_untrusted: {"keys":["env"],"files":[".claude/settings.json"]}', t),
+    'errors.projectSettingsUntrusted',
+  )
+  assert.equal(
+    backendErrorText("project_settings_changed: The project's Claude settings changed after they were shown.", t),
+    'errors.projectSettingsChanged',
+  )
+  for (const lang of ['en', 'vi']) {
+    const trust = JSON.parse(read(`src/i18n/locales/${lang}/projectTrust.json`))
+    for (const key of ['title', 'message', 'trust', 'decline']) assert.ok(trust[key], `${lang} ${key}`)
+    assert.match(trust.message, /\{files\}/, lang)
+    assert.match(trust.message, /\{keys\}/, lang)
+  }
 })

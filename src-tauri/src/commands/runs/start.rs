@@ -201,6 +201,9 @@ pub(crate) async fn start_run_inner(
         payload.override_budget,
     )
     .await?;
+    // Refused like the budget, before the run is marked running: the composer asks first.
+    let trust = crate::runs::project_trust::for_start(db, &crate::secret_paths::SecretPaths::for_app(&app), &project_id,
+        Path::new(&cwd), &engine, !(payload.unattended || is_worker), payload.project_settings_choice.as_deref()).await?;
 
     let permission_mode = resolve_permission_mode(
         payload.permission_mode_override.as_deref(),
@@ -439,6 +442,7 @@ pub(crate) async fn start_run_inner(
         }
         crate::runs::verify_on_stop::apply(db, &mut cmd, is_worker, unattended.is_some()).await;
         crate::runs::user_hooks::apply(db, &mut cmd).await;
+        trust.apply(&mut cmd);
         crate::runs::host_session_env::scrub(&mut cmd);
         // Isolate this run to its resolved Claude account profile (clears inherited
         // auth env overrides). No-op when no managed account applies (legacy global).

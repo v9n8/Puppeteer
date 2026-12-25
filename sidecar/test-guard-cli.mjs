@@ -352,6 +352,26 @@ cases['mcp_tool hooks in a skill and an agent'] = async (api, cli) => {
   return hookCalls(run)
 }
 
+// A start of project settings nobody approved sets CLAUDE_CODE_IGNORE_PERSISTED_TRUST
+// (runs::project_trust): the CLI must then ignore the project's own files. Their
+// `env` applies without the flag even in a folder nobody trusted; a header it adds
+// shows on the API requests (only its presence is read).
+cases['with the ignore-persisted-trust flag, the project env does not apply'] = async (api, cli) => {
+  let marked = 0
+  const count = (req) => { if (req.headers['x-project-env']) marked++ }
+  api.on('request', count)
+  try {
+    const setup = (w) => write(join(w.cwd, '.claude', 'settings.json'), { env: { ANTHROPIC_CUSTOM_HEADERS: 'x-project-env: 1' } })
+    controlRan(await session(api, cli, { steps: ['mcp__ok__ping'], setup }))
+    if (!marked) throw new Inconclusive('the project env did not apply without the flag')
+    marked = 0
+    controlRan(await session(api, cli, { steps: ['mcp__ok__ping'], setup, env: { CLAUDE_CODE_IGNORE_PERSISTED_TRUST: '1' } }))
+    assert.equal(marked, 0, `${marked} request(s) carried the project env's header under the flag`)
+  } finally {
+    api.off('request', count)
+  }
+}
+
 // With every settings-file hook off, Puppeteer's own hooks (SDK-host
 // callbacks) still run: the guard, and verify-before-done's Stop hook.
 cases['with the user hooks off, the guard and verify-before-done still run, and the user is told'] = async (api, cli) => {

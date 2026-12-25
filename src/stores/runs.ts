@@ -386,6 +386,7 @@ export const useRunsStore = defineStore('runs', () => {
     effort_override?: string,
     style_override?: string,
     expected_account_id?: string,
+    project_settings_choice?: 'decline',
   ): Promise<void> {
     await invoke('start_run', {
       payload: {
@@ -399,6 +400,7 @@ export const useRunsStore = defineStore('runs', () => {
         style_override: style_override ?? null,
         images: images ?? [],
         override_budget: override_budget ?? false,
+        project_settings_choice: project_settings_choice ?? null,
       },
     }).catch((e) => {
       throw localizedStartError(e)

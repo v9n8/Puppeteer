@@ -70,6 +70,7 @@ pub mod plan_usage_samples;
 pub mod precompact;
 pub mod pricing;
 pub mod process_tree;
+pub mod project_trust;
 pub mod prompt_blocks;
 pub mod queued_lost;
 pub mod queued_turn;

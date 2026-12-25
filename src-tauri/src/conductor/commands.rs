@@ -255,6 +255,7 @@ pub async fn start_conductor(
     permission_mode_override: Option<String>,
     images: Option<Vec<ImageAttachment>>,
     override_budget: Option<bool>,
+    project_settings_choice: Option<String>,
 ) -> Result<ConductorStarted, String> {
     let goal = goal.unwrap_or_default().trim().to_string();
 
@@ -321,6 +322,7 @@ pub async fn start_conductor(
         append_system_prompt: None,
         conductor_token,
         unattended: false,
+        project_settings_choice,
     };
 
     // AU-43: the goal is the Conductor's first turn; stored before it can call a tool.

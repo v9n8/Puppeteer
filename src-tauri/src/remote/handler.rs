@@ -755,6 +755,7 @@ async fn handle_start_run(ctx: &HandlerCtx, cmd: &CmdPayload) {
         // Started from a phone: nobody may be at the desktop while it runs, so
         // the turn gets the unattended limits (AC-23), which only the desktop sets.
         unattended: true,
+        project_settings_choice: None,
     };
     match crate::commands::runs::start_run_inner(
         ctx.app.clone(),

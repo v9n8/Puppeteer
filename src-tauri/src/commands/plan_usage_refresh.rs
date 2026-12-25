@@ -41,16 +41,10 @@ pub(crate) async fn refresh_claude_usage(
         }
     }
 
-    let cwd: String = sqlx::query_scalar("SELECT path FROM projects WHERE deleted_at IS NULL ORDER BY created_at DESC LIMIT 1")
-        .fetch_optional(db)
-        .await
-        .ok()
-        .flatten()
-        .unwrap_or_else(|| {
-            std::env::current_dir()
-                .map(|p| p.to_string_lossy().into_owned())
-                .unwrap_or_else(|_| ".".to_string())
-        });
+    // A fixed folder of the app data, as the model list: `/usage` needs no project, and in a
+    // project's folder the CLI would apply that repo's own settings and hooks unasked (AF-22).
+    let cwd = crate::data_root::root_dir().map_err(|e| e.to_string())?.join("usage-probe");
+    std::fs::create_dir_all(&cwd).map_err(|e| e.to_string())?;
 
     let (node_bin, sidecar_script) = resolve_sidecar(&app, &node_path, &sidecar_path)?;
     let mut cmd = Command::new(&node_bin);
@@ -92,7 +86,7 @@ pub(crate) async fn refresh_claude_usage(
 
     let probe = serde_json::json!({
         "type": "usage_probe",
-        "options": { "cwd": cwd },
+        "options": { "cwd": cwd.to_string_lossy() },
     });
     stdin
         .write_all(format!("{}\n", probe).as_bytes())

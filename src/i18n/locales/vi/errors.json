@@ -34,5 +34,7 @@
   "featureDisabled": "{name} đang tắt.",
   "trashNameTaken": "\"{name}\" đang được một mục khác (không ở Thùng rác) dùng. Đổi tên hoặc xóa mục đó rồi khôi phục lại.",
   "trashNameInTrash": "\"{name}\" thuộc một mục đang nằm trong Thùng rác. Hãy khôi phục hoặc xóa vĩnh viễn mục đó trước.",
-  "trashProjectInTrash": "Project \"{name}\" đang ở Thùng rác. Hãy khôi phục Project trước."
+  "trashProjectInTrash": "Project \"{name}\" đang ở Thùng rác. Hãy khôi phục Project trước.",
+  "projectSettingsUntrusted": "Thiết lập Claude riêng của Project này cần bạn duyệt trước. Hãy bắt đầu lại để xem và duyệt.",
+  "projectSettingsChanged": "Thiết lập Claude của Project đã đổi sau khi được hiển thị. Hãy bắt đầu lại để xem lại."
 }
