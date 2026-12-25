@@ -47,6 +47,8 @@
     "pdfPreview": "PDF preview",
     "loadingPdf": "Loading PDF…",
     "htmlPreview": "HTML preview",
+    "runScripts": "Run scripts",
+    "scriptsOff": "Scripts and forms are off. Run them only for a file you trust.",
     "csvEmpty": "This file has no data to show as a table.",
     "searchInFile": "Search in file",
     "searchPlaceholder": "Find in file…",

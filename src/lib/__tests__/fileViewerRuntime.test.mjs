@@ -218,7 +218,7 @@ test('html: preview is one sandboxed iframe over a per-segment asset URL, refres
   const frames = () => m.byTag('iframe')
   assert.equal(frames().length, 1)
   const f = frames()[0]
-  assert.equal(f.attrs.sandbox, 'allow-scripts allow-forms allow-modals')
+  assert.equal(f.attrs.sandbox, '', 'a file on disk opens with scripts and forms off')
   assert.equal(f.attrs.title, L.htmlPreview)
   assert.match(f.attrs.src, /^http:\/\/asset\.localhost\/\/repo\/site\/index\.html\?v=\d+$/)
   assert.equal(m.button(L.searchInFile), null, 'no search over an iframe')
@@ -237,6 +237,23 @@ test('html: preview is one sandboxed iframe over a per-segment asset URL, refres
   assert.equal(frames().length, 0)
   assert.equal(m.rows().length, 1)
   assert.ok(m.button(L.searchInFile))
+  m.unmount()
+})
+
+test('html: "Run scripts" reopens the frame with scripts for this file; a reload or another file locks it again', T, async () => {
+  const m = await mount({ path: 'a.html' }, { files: { 'a.html': '<p>a</p>', 'b.html': '<p>b</p>' } })
+  const sandbox = () => m.byTag('iframe').map((f) => f.attrs.sandbox)
+  assert.deepEqual(sandbox(), [''])
+  assert.ok(m.text().includes(L.scriptsOff))
+  await m.click(m.button(L.runScripts))
+  assert.deepEqual(sandbox(), ['allow-scripts allow-forms allow-modals'])
+  assert.equal(m.button(L.runScripts), null, 'the bar goes once scripts run')
+  await m.click(m.button(L.reloadFromDisk))
+  assert.deepEqual(sandbox(), [''], 'a reload locks again')
+  await m.click(m.button(L.runScripts))
+  await m.open({ path: 'b.html' })
+  assert.deepEqual(sandbox(), [''], 'another file opens locked')
+  assert.ok(m.button(L.runScripts))
   m.unmount()
 })
 

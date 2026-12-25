@@ -37,6 +37,6 @@ onMounted(async () => {
     </div>
     <p v-if="errorKey" class="px-2 py-2 text-xs text-destructive">{{ t(errorKey) }}</p>
     <p v-else-if="!path" class="px-2 py-2 text-xs text-muted-foreground">{{ t('streamLog.inlineHtml.rendering') }}</p>
-    <SandboxedHtmlFrame v-else :src="convertFileSrc(path)" :title="t('streamLog.inlineHtml.frameTitle')" frame-class="block w-full h-[480px] bg-white" />
+    <SandboxedHtmlFrame v-else :src="convertFileSrc(path)" :scripts="true" :title="t('streamLog.inlineHtml.frameTitle')" frame-class="block w-full h-[480px] bg-white" />
   </div>
 </template>
