@@ -336,6 +336,7 @@
   "sendNowTitle": "Gửi ngay: lượt đã xong, Session vẫn chạy vì tác vụ nền (Enter)",
   "waitingBackground": "Lượt đã xong · đang chờ tác vụ nền",
   "rerunWithDefault": "Chạy lại với prompt mặc định",
+  "attachedImage": "Ảnh đính kèm",
   "removeImage": "Gỡ ảnh",
   "removeFile": "Gỡ file",
   "relNow": "vừa xong",

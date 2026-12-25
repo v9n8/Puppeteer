@@ -541,13 +541,14 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
           :key="img.id"
           class="relative h-16 w-16 rounded-md border border-border overflow-hidden group"
         >
-          <img :src="img.url" class="h-full w-full object-cover" alt="attachment" />
+          <img :src="img.url" class="h-full w-full object-cover" :alt="t('run.attachedImage')" />
           <button
-            class="absolute top-0.5 right-0.5 h-4 w-4 rounded-full bg-background/80 border border-border flex items-center justify-center text-foreground/70 hover:text-foreground hover:bg-background cursor-pointer opacity-0 group-hover:opacity-100 transition-opacity"
+            class="absolute top-0.5 right-0.5 h-6 w-6 rounded-full bg-background/80 border border-border flex items-center justify-center text-foreground/70 hover:text-foreground hover:bg-background cursor-pointer opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-opacity"
             :title="t('run.removeImage')"
+            :aria-label="t('run.removeImage')"
             @click="removePendingImage(img.id)"
           >
-            <X class="h-2.5 w-2.5" />
+            <X class="h-3 w-3" />
           </button>
         </div>
       </div>

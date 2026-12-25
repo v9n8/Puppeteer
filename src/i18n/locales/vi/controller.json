@@ -31,6 +31,7 @@
     "run": "Chạy",
     "placeholderRunning": "Gửi tin nhắn tiếp theo — Enter để gửi, Shift+Enter để xuống dòng",
     "placeholderIdle": "Nhập prompt — Enter để chạy (nhắc file bằng {'@'})",
+    "attachedImage": "Ảnh đính kèm",
     "removeImage": "Xóa ảnh",
     "removeFile": "Xóa file",
     "permTitle": "Chế độ quyền cho lượt gửi từ đây (Bỏ qua quyền và Không hỏi: chỉ tại máy host)",

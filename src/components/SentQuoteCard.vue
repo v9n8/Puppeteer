@@ -92,7 +92,7 @@ onBeforeUnmount(() => ro?.disconnect())
     <button
       v-if="card.jumpable"
       type="button"
-      class="-m-[7px] -mt-[3px] flex h-7 w-7 shrink-0 items-center justify-center rounded-sm text-muted-foreground opacity-0 transition-[opacity,color,background-color] hover:bg-foreground/5 hover:text-primary focus-visible:opacity-100 focus-visible:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-100"
+      class="-m-[7px] -mt-[3px] flex h-7 w-7 shrink-0 items-center justify-center rounded-sm text-muted-foreground opacity-0 transition-[opacity,color,background-color] hover:bg-foreground/5 hover:text-primary focus-visible:opacity-100 focus-visible:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:opacity-100 group-hover:opacity-100"
       :title="title"
       :aria-label="title"
       @click="emit('open')"

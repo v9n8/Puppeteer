@@ -827,13 +827,14 @@ function onKeydown(e: KeyboardEvent): void {
           :key="img.id"
           class="relative h-16 w-16 rounded-md border border-border overflow-hidden group"
         >
-          <img :src="img.url" class="h-full w-full object-cover" alt="attachment" />
+          <img :src="img.url" class="h-full w-full object-cover" :alt="t('controller.composer.attachedImage')" />
           <button
-            class="absolute top-0.5 right-0.5 h-4 w-4 rounded-full bg-background/80 border border-border flex items-center justify-center text-foreground/70 hover:text-foreground hover:bg-background cursor-pointer opacity-0 group-hover:opacity-100 transition-opacity"
+            class="absolute top-0.5 right-0.5 h-6 w-6 rounded-full bg-background/80 border border-border flex items-center justify-center text-foreground/70 hover:text-foreground hover:bg-background cursor-pointer opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-opacity"
             :title="t('controller.composer.removeImage')"
+            :aria-label="t('controller.composer.removeImage')"
             @click="removePendingImage(img.id)"
           >
-            <X class="h-2.5 w-2.5" />
+            <X class="h-3 w-3" />
           </button>
         </div>
       </div>
@@ -849,8 +850,9 @@ function onKeydown(e: KeyboardEvent): void {
           <FileText class="h-3.5 w-3.5 shrink-0 opacity-60" />
           <span class="truncate font-mono">{{ file.name }}</span>
           <button
-            class="h-4 w-4 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-background cursor-pointer shrink-0"
+            class="relative h-4 w-4 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-background cursor-pointer shrink-0 before:absolute before:-inset-1 before:content-['']"
             :title="t('controller.composer.removeFile')"
+            :aria-label="t('controller.composer.removeFile')"
             @click="removePendingFile(file.id)"
           >
             <X class="h-2.5 w-2.5" />

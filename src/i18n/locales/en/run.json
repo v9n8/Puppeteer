@@ -336,6 +336,7 @@
   "sendNowTitle": "Send now: the turn is over, the session stays up for background tasks (Enter)",
   "waitingBackground": "Turn over · waiting on background tasks",
   "rerunWithDefault": "Re-run with the default prompt",
+  "attachedImage": "Attached image",
   "removeImage": "Remove image",
   "removeFile": "Remove file",
   "relNow": "now",

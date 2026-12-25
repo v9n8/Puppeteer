@@ -31,6 +31,7 @@
     "run": "Run",
     "placeholderRunning": "Send a follow-up — Enter to send, Shift+Enter for newline",
     "placeholderIdle": "Type a prompt — Enter to run (mention files with {'@'})",
+    "attachedImage": "Attached image",
     "removeImage": "Remove image",
     "removeFile": "Remove file",
     "permTitle": "Permission mode for turns sent from here (Bypass and Don't ask: host computer only)",
