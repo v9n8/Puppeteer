@@ -97,6 +97,8 @@ export interface SettingsPlace {
   release?: string
   /** Features: switch ids (`integrations`, `integrations.discord`) whose groups open and rows light up (`?feature=a,b`). */
   features?: string[]
+  /** Any section: the row (its search-id) to scroll to, light and focus once shown (`?row=`). */
+  row?: string
 }
 
 /** Settings › Features opened on `ids`: the target of every "Turn on in Features" link. */
@@ -151,6 +153,7 @@ export function settingsLocation(place: SettingsPlace, extra: Record<string, str
   else if (place.mcpNew) query.new = '1'
   if (place.release) query.release = place.release
   if (place.features?.length) query.feature = place.features.join(',')
+  if (place.row) query.row = place.row
   return { path: `/settings/${place.section}`, query }
 }
 
@@ -198,11 +201,15 @@ function featureIdsFromQuery(value: unknown): string[] {
   return [...new Set(ids)].slice(0, MAX_FEATURE_IDS)
 }
 
+// A `?row=` value is one SettingsRow search-id (`ai-verifyOnStop`): it crosses windows and
+// ends up in a `[data-settings-id="…"]` selector, so quotes, brackets and spaces never pass.
+const ROW_ID = /^[\w.-]{1,64}$/
+
 /**
  * The place `/settings/:section` shows. An old id in the path resolves like a
  * deep link; an unknown one shows General. `?tab=` / `?type=` pick the Devices or
  * Shortcuts tab, or the Connections / Channels filter; `?id=` / `?new=1` the MCP selection;
- * `?feature=` the Features switches to open and light.
+ * `?feature=` the Features switches to open and light; `?row=` the row to light in any section.
  */
 export function settingsPlaceFromRoute(params: Record<string, unknown>, query: Record<string, unknown>): SettingsPlace {
   const place: SettingsPlace = { ...(resolveSettingsPlace(params.section) ?? { section: 'general' }) }
@@ -217,5 +224,6 @@ export function settingsPlaceFromRoute(params: Record<string, unknown>, query: R
     const features = featureIdsFromQuery(query.feature)
     if (features.length) place.features = features
   }
+  if (typeof query.row === 'string' && ROW_ID.test(query.row)) place.row = query.row
   return place
 }

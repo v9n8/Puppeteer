@@ -391,9 +391,23 @@
   "infoBar": {
     "hooksOff": {
       "label": "Hook tắt",
-      "title": "Hook của bạn (Cài đặt, plugin, skill, agent) không chạy trong session Puppeteer vì có thể gọi MCP tool vượt qua guard của Puppeteer. Hook riêng của Puppeteer vẫn chạy.",
       "partialLabel": "Một số hook tắt",
-      "partialTitle": "Một số hook của bạn (cài đặt project, plugin, skill, agent, hook không phải dạng lệnh) không chạy trong session Puppeteer. Hook dạng lệnh trong file cài đặt người dùng và hook riêng của Puppeteer vẫn chạy."
+      "heading": "Hook của bạn đang tắt",
+      "partialHeading": "Một số hook của bạn đang tắt",
+      "full": {
+        "what": "Hook Claude Code của bạn không chạy trong session này: hook từ file cài đặt, plugin, skill và agent.",
+        "why": "Hook có thể gọi MCP tool vượt qua guard của Puppeteer, còn hook của project đi kèm repo.",
+        "runs": "Vẫn chạy: hook riêng của Puppeteer. Session Codex tự chạy hook của nó."
+      },
+      "partial": {
+        "what": "Vẫn tắt: hook từ cài đặt project, plugin, skill, agent và hook không phải dạng lệnh.",
+        "why": "Các hook đó có thể gọi MCP tool vượt qua guard của Puppeteer, hoặc đi kèm repo.",
+        "runs": "Đang chạy: hook dạng lệnh trong file cài đặt người dùng và hook riêng của Puppeteer."
+      },
+      "stateBlocked": "Cài đặt: hook của bạn đang bị chặn trong session Claude.",
+      "stateAllowed": "Cài đặt: hook dạng lệnh của bạn chạy trong session Claude.",
+      "statePending": "Áp dụng từ lượt kế tiếp của session.",
+      "openSettings": "Mở Cài đặt"
     },
     "context": {
       "title": "Context {used} / {limit} ({pct}%) — bấm để nén",

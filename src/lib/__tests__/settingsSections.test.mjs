@@ -294,3 +294,21 @@ test('features: ?feature= belongs to Features only, other places keep their shap
   assert.deepEqual(settingsLocation({ section: 'features', features: [] }), { path: '/settings/features', query: {} })
   assert.deepEqual(settingsLocation({ section: 'connections', connectionsFilter: 'aws' }), { path: '/settings/connections', query: { type: 'aws' } })
 })
+
+test('row: a link names the row to light in any section, ?row= both ways', () => {
+  const place = { section: 'ai', row: 'ai-blockUserHooks' }
+  assert.deepEqual(settingsLocation(place), { path: '/settings/ai', query: { row: 'ai-blockUserHooks' } })
+  assert.equal(settingsHref(settingsLocation(place)), '/settings/ai?row=ai-blockUserHooks')
+  assert.deepEqual(settingsPlaceFromRoute({ section: 'ai' }, { row: 'ai-blockUserHooks' }), place)
+  assert.deepEqual(settingsPlaceFromRoute({ section: 'devices' }, { tab: 'backup', row: 'devices-x.y' }), {
+    section: 'devices', devicesTab: 'backup', row: 'devices-x.y',
+  })
+})
+
+test('row: ?row= drops ids that could break out of the row selector, or are too long', () => {
+  const read = (row) => settingsPlaceFromRoute({ section: 'ai' }, { row })
+  for (const bad of ['a"]', 'a b', '', 'a]', "a'", 'a'.repeat(65), ['ai-x'], 1, undefined]) {
+    assert.deepEqual(read(bad), { section: 'ai' }, String(bad))
+  }
+  assert.deepEqual(read('a'.repeat(64)), { section: 'ai', row: 'a'.repeat(64) })
+})

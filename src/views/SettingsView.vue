@@ -98,6 +98,15 @@ watch(place, (p) => {
   if (p.section === 'channels') channelsFilter.value = p.channelsFilter ?? 'all'
   if (p.section !== 'routing') routingTab.value = 'config'
 }, { immediate: true })
+// A link naming a row (`?row=`, e.g. the session bar's "Hooks off" popup) lights it once the
+// section's settings are loaded; once per link, so a Retry reload does not light it again.
+let revealedPlace: SettingsPlace | null = null
+watch([place, loading], async ([p, busy]) => {
+  if (busy || !p.row || p === revealedPlace) return
+  revealedPlace = p
+  await nextTick()
+  revealSettingsRow(p.row)
+}, { immediate: true })
 // The window's MCP selection (the route carries `?id=` / `?new=1` in the main window).
 const mcpSelection = computed(() =>
   place.value.mcpServerId || place.value.mcpNew ? { id: place.value.mcpServerId ?? null, isNew: !!place.value.mcpNew } : null,
