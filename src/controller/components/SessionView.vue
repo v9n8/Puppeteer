@@ -241,11 +241,16 @@ function jumpToNewest(): void {
 // Either way: if the user was at the bottom, keep them there.
 const contentEl = ref<HTMLElement | null>(null)
 let resizeObserver: ResizeObserver | null = null
+let resizeFrame = 0
 
 onMounted(() => {
   window.addEventListener('pointerup', onWindowPointerUp)
   if (typeof ResizeObserver !== 'undefined') {
     resizeObserver = new ResizeObserver(() => {
+      // Text growth reports every frame while streaming: scroll at most once
+      // per frame, here, before paint (a frame queued from here runs a frame late).
+      if (resizeFrame) return
+      resizeFrame = requestAnimationFrame(() => { resizeFrame = 0 })
       if (shouldAutoScroll()) scrollToBottom()
     })
     if (mainEl.value) resizeObserver.observe(mainEl.value)
@@ -256,6 +261,7 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener('pointerup', onWindowPointerUp)
   resizeObserver?.disconnect()
+  cancelAnimationFrame(resizeFrame)
 })
 </script>
 

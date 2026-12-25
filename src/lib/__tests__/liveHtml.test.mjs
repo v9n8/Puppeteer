@@ -155,5 +155,5 @@ test('StreamLog: only the assistant answer host uses v-live-html', () => {
   assert.match(src, /^import \{ vLiveHtml \} from '@\/lib\/liveHtml'$/m)
   const uses = src.match(/v-live-html="[^"]*"/g) ?? []
   assert.equal(uses.length, 1)
-  assert.match(uses[0], /^v-live-html="renderText\(displayText\(entry, i\),/)
+  assert.equal(uses[0], 'v-live-html="renderText(shown, live)"')
 })

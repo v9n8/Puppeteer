@@ -24,6 +24,7 @@ import TurnActivityHeader from './sessions/TurnActivityHeader.vue'
 import SubagentGroup from './sessions/SubagentGroup.vue'
 import SubagentLateMark from './sessions/SubagentLateMark.vue'
 import AsyncQuestionCard from './sessions/AsyncQuestionCard.vue'
+import StreamingText from './StreamingText.vue'
 import WorkerResultCards from './conductor/WorkerResultCards.vue'
 import TurnCutMark from './sessions/TurnCutMark.vue'
 import TurnFailureCard from './sessions/TurnFailureCard.vue'
@@ -302,11 +303,13 @@ function bashHeadline(name: string, input: unknown): string {
 
 // Per-entry "copied" flash for the command copy button.
 const copiedCmd = ref<Record<number, boolean>>({})
+const copyTimers = new Set<ReturnType<typeof setTimeout>>()
 async function copyCommand(i: number, input: unknown) {
   try {
     await navigator.clipboard.writeText(bashInfo(input).command)
     copiedCmd.value[i] = true
-    setTimeout(() => { copiedCmd.value[i] = false }, 1500)
+    const timer = setTimeout(() => { copyTimers.delete(timer); copiedCmd.value[i] = false }, 1500)
+    copyTimers.add(timer)
   } catch {
     // Clipboard denied — ignore silently.
   }
@@ -429,11 +432,14 @@ const expandedMessageIndices = computed(() => {
 })
 
 const expanded = ref<Record<number, boolean>>({})
+let toolsSeen: readonly StreamEntry[] | null = null
+let toolsSeenLength = 0
 
 watch(
   () => props.entries.length,
-  () => {
-    for (let i = 0; i < props.entries.length; i++) {
+  (len) => {
+    const list = toRaw(props.entries)
+    for (let i = streamEntryMemo.scanStart(toolsSeen, toolsSeenLength, list); i < len; i++) {
       const e = props.entries[i]
       if (e.kind === 'tool' && expanded.value[i] === undefined) {
         // Plans are meant to be read — show them open; other tools start collapsed
@@ -441,6 +447,8 @@ watch(
         expanded.value[i] = isPlanTool(e.name) || isEditTool(e.name) || !!e.result?.is_error
       }
     }
+    toolsSeen = list
+    toolsSeenLength = len
   },
   { immediate: true }
 )
@@ -747,11 +755,7 @@ function openQuote(card: QuoteCard) {
   else emit('quote-jump', q)
 }
 
-// ── Typewriter smoothing ────────────────────────────────────────────────────
-// Partial deltas land in bursts (a frame's flush can carry several), so the text
-// entry being streamed reveals its text at an adaptive pace instead of in
-// chunks: each frame shows a share of what is still hidden, so it never trails
-// far behind. Settled entries always render in full.
+// The text entry being streamed: StreamingText.vue types it out.
 const streamingTextIndex = computed(() => {
   const list = props.entries
   for (let i = list.length - 1; i >= Math.max(0, list.length - 50); i--) {
@@ -760,35 +764,10 @@ const streamingTextIndex = computed(() => {
   }
   return -1
 })
-const streamingTextLength = computed(() => {
-  const e = props.entries[streamingTextIndex.value]
-  return e?.kind === 'text' ? e.text.length : 0
-})
-const shownLength = ref(0)
-const reduceMotion = typeof window !== 'undefined'
-  && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-let smoothFrame = 0
-
-function revealTick() {
-  smoothFrame = 0
-  const hidden = streamingTextLength.value - shownLength.value
-  if (hidden <= 0) return
-  shownLength.value += Math.max(2, Math.ceil(hidden / 8))
-  if (shownLength.value < streamingTextLength.value) smoothFrame = requestAnimationFrame(revealTick)
-}
-
-watch(streamingTextIndex, () => { shownLength.value = 0 })
-watch(streamingTextLength, (len) => {
-  if (reduceMotion || len < shownLength.value) shownLength.value = len
-  else if (!smoothFrame) smoothFrame = requestAnimationFrame(revealTick)
-})
-
-function displayText(e: { text: string }, i: number): string {
-  return i === streamingTextIndex.value ? e.text.slice(0, shownLength.value) : e.text
-}
 
 onBeforeUnmount(() => {
-  cancelAnimationFrame(smoothFrame)
+  cancelAnimationFrame(applyFrame)
+  for (const t of copyTimers) clearTimeout(t)
   widthObserver?.disconnect()
   widthObserver = null
   clearTimeout(invalidateTimer)
@@ -1014,16 +993,18 @@ function jumpToCard(card: number) {
 
 // What the entries read, for their v-memo (lib/streamEntryMemo). Read during
 // render, so a change to any of it re-runs the render and the memo check.
+// renderText keeps its identity but returns escaped text until markdown-it loads.
+const renderSample = computed(() => props.renderText('x'))
 const memoView = computed<streamEntryMemo.EntryMemoView>(() => ({
   entries: props.entries, running: !!props.running, locale: locale.value,
   activity: activity.value, blockOpen: blockOpen.value, subagents: subagents.value,
   subagentFind: subagentFind.value, thinkingHits: thinkingHits.value, footers: footers.value, failureRows: failureRows.value,
   expanded: expanded.value, copiedCmd: copiedCmd.value, expandedCompacts: expandedCompacts.value,
   expandedMessages: expandedMessageIndices.value, streamingTextIndex: streamingTextIndex.value,
-  shownLength: shownLength.value, stepsSeq: props.stepsCommand?.seq,
+  stepsSeq: props.stepsCommand?.seq,
   thinkingOpened: (e) => thinkingOpened.value.has(toRaw(e)), quoteSets: props.quoteSets,
   fileListVersion: props.fileListVersion, promptPathsVersion: promptPathsVersion.value,
-  renderText: props.renderText, renderSample: props.renderText('x'), fileMatcher: props.fileMatcher, pathChecker: props.pathChecker,
+  renderText: props.renderText, renderSample: renderSample.value, fileMatcher: props.fileMatcher, pathChecker: props.pathChecker,
   runId: props.runId, canOpenSubagent: !!props.openSubagent, zenHidden: props.zenHidden,
 }))
 const isFolded = (i: number) => streamEntryMemo.entryFolded(memoView.value, i)
@@ -1197,16 +1178,18 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
            key that would only evict entries re-read on scroll.
            `data-quote-*`: the anchor of a quote taken from here (lib/quoteAnchor). -->
       <AsyncQuestionCard v-else-if="entry.kind === 'text'" :entries="entries" :at="i" :run-id="runId">
-        <div
-          v-file-links
-          v-mermaid
-          v-copy-code
-          v-inline-html="{ runId, live: (running && i === entries.length - 1) || !!entry.streaming }"
-          v-bind="entry.mid ? { [QUOTE_SRC_ATTR]: entry.mid, [QUOTE_BLOCK_ATTR]: entry.block ?? 0 } : {}"
-          v-live-html="renderText(displayText(entry, i), (running && i === entries.length - 1) || !!entry.streaming)"
-          class="markdown-output text-sm leading-relaxed text-foreground"
-          @click="onProseClick"
-        />
+        <StreamingText v-slot="{ shown, live }" :entry="entry" :active="i === streamingTextIndex" :live="(running && i === entries.length - 1) || !!entry.streaming">
+          <div
+            v-file-links
+            v-mermaid
+            v-copy-code
+            v-inline-html="{ runId, live }"
+            v-bind="entry.mid ? { [QUOTE_SRC_ATTR]: entry.mid, [QUOTE_BLOCK_ATTR]: entry.block ?? 0 } : {}"
+            v-live-html="renderText(shown, live)"
+            class="markdown-output text-sm leading-relaxed text-foreground"
+            @click="onProseClick"
+          />
+        </StreamingText>
       </AsyncQuestionCard>
 
       <ThinkingBlock v-else-if="entry.kind === 'thinking'" :text="entry.text" :streaming="!!entry.streaming" :find-hit="thinkingHits.has(i)" :expand-all="thinkingOpened.has(toRaw(entry))" :reset-seq="stepsCommand?.seq" />

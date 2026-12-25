@@ -22,7 +22,7 @@ register(
         }
       }`),
 )
-const { entryFolded, entryMemo, entryStepClass } = await import('../streamEntryMemo.ts')
+const { entryFolded, entryMemo, entryStepClass, scanStart } = await import('../streamEntryMemo.ts')
 const { applyStreamEvent, createStreamState, parseStreamLog } = await import('../streamEvents.ts')
 const { subagentFindHits, turnActivity } = await import('../turnActivity.ts')
 const { subagentGroups } = await import('../subagentGroups.ts')
@@ -112,7 +112,6 @@ function viewOf(entries, over = {}) {
     expandedCompacts: new Set(),
     expandedMessages: new Set(),
     streamingTextIndex,
-    shownLength: streamingTextIndex < 0 ? 0 : entries[streamingTextIndex].text.length,
     stepsSeq: undefined,
     thinkingOpened: () => false,
     quoteSets: undefined,
@@ -283,11 +282,43 @@ test('opening a block re-renders its header and its steps, nothing outside it', 
   assert.deepEqual(missed(memos(v), { ...v, blockOpen: [true, false] }), [2, 3, 4, 5, 6])
 })
 
-test('the typewriter revealing more re-renders only the streaming entry', () => {
+test('streamed text re-renders only the streaming entry', () => {
+  const E = claudeRun().entries
+  const before = memos(viewOf(E))
+  // A delta replaces the entry (lib/streamPartials); the typewriter's frames live in StreamingText.vue.
+  E[11] = { ...E[11], text: E[11].text + 'lo' }
+  assert.deepEqual(missed(before, viewOf(E)), [11])
+})
+
+test('two views that differ only in how much text is typed give identical memos', () => {
+  const v = viewOf(claudeRun().entries)
+  assert.deepEqual(memos({ ...v, shownLength: 0 }), memos({ ...v, shownLength: 3 }))
+})
+
+test('the stream ending re-renders only that entry', () => {
   const E = claudeRun().entries
   const v = viewOf(E)
-  // Same entry object: only the shown length moves, every frame.
-  assert.deepEqual(missed(memos(v), { ...v, shownLength: v.shownLength + 2 }), [11])
+  assert.deepEqual(missed(memos(v), { ...v, streamingTextIndex: -1 }), [11])
+})
+
+test('StreamLog: the typewriter is out of memoView; the renderer sample is its own computed', () => {
+  const log = readFileSync(new URL('../../components/StreamLog.vue', import.meta.url), 'utf8')
+  const start = log.indexOf('const memoView = computed')
+  const view = log.slice(start, log.indexOf('}))', start))
+  assert.ok(start > 0 && !view.includes('shownLength') && !view.includes("renderText('x')"), view)
+  assert.match(view, /renderSample: renderSample\.value/)
+  assert.match(log, /const renderSample = computed\(\(\) => props\.renderText\('x'\)\)/)
+  assert.match(log, /<StreamingText\b/)
+  assert.doesNotMatch(log, /revealTick|displayText|shownLength/)
+})
+
+test('scanStart: the tool watcher resumes near what it saw; another or a shorter list from 0', () => {
+  const a = Array.from({ length: 130 }, (_, i) => i)
+  assert.equal(scanStart(null, 0, a), 0)
+  assert.equal(scanStart(a, 120, a), 70)
+  assert.equal(scanStart(a, 30, a), 0)
+  assert.equal(scanStart([...a], 120, a), 0)
+  assert.equal(scanStart(a, 140, a), 0)
 })
 
 test('the old last step loses its rail end when its block grows', () => {
@@ -344,8 +375,6 @@ test('the markdown renderer finishing its load re-renders every entry, Claude an
     const v = viewOf(state.entries)
     assert.deepEqual(missed(memos(v), { ...v, renderSample: '<p>x</p>\n' }), all(v))
   }
-  const log = readFileSync(new URL('../../components/StreamLog.vue', import.meta.url), 'utf8')
-  assert.match(log, /renderSample: props\.renderText\('x'\)/)
 })
 
 test('a new renderer, file matcher, path checker, run or open handler re-renders every entry', () => {

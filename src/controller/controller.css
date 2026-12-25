@@ -6,6 +6,7 @@
 @import "tailwindcss" source(none);
 @source "./";
 @source "../components/StreamLog.vue";
+@source "../components/StreamingText.vue";
 @source "../components/DiffView.vue";
 @source "../components/AppSelect.vue";
 @source "../components/IdeContextChip.vue";

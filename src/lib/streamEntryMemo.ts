@@ -26,8 +26,8 @@ export interface EntryMemoView {
   copiedCmd: Readonly<Record<number, boolean>>
   expandedCompacts: ReadonlySet<number>
   expandedMessages: ReadonlySet<number>
+  /** The text entry being streamed; its typewriter re-renders itself (StreamingText.vue). */
   streamingTextIndex: number
-  shownLength: number
   stepsSeq: number | undefined
   thinkingOpened: (e: StreamEntry) => boolean
   quoteSets: ReadonlyMap<string, QuoteSetView> | undefined
@@ -99,7 +99,7 @@ export function entryMemo(v: EntryMemoView, entry: StreamEntry, i: number): unkn
     v.copiedCmd[i],
     v.expandedMessages.has(i),
     v.running && last,
-    i === v.streamingTextIndex ? v.shownLength : -1,
+    i === v.streamingTextIndex,
     f ? `${footerMemoKey(f)}:${f.promptAt}` : '',
     entryStepClass(v, i),
     entry.kind === 'user' && entry.quoteSet ? v.quoteSets?.get(entry.quoteSet) ?? null : null,
@@ -130,4 +130,14 @@ export function entryMemo(v: EntryMemoView, entry: StreamEntry, i: number): unkn
     question ? v.entries.length : 0,
     v.failureRows.key(i),
   ]
+}
+
+/**
+ * Where StreamLog's tool-open watcher resumes: past the `seenLength` entries of
+ * `seen`, less `back` (a fold can splice an entry out of the tail, shifting an
+ * unseen one below); 0 for another array (history paging) or a shorter one.
+ */
+export function scanStart(seen: readonly unknown[] | null, seenLength: number, list: readonly unknown[], back = 50): number {
+  if (seen !== list || list.length < seenLength) return 0
+  return Math.max(0, seenLength - back)
 }

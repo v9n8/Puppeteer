@@ -127,8 +127,11 @@ test('StreamLog wires the directive on the assistant answer only, hidden while i
   assert.equal(log.match(/v-inline-html=/g)?.length, 1)
   const host = log.slice(log.indexOf('v-inline-html='))
   const tagEnd = host.indexOf('/>')
-  assert.ok(host.slice(0, tagEnd).includes('renderText(displayText(entry, i)'), 'on the assistant text host')
-  assert.match(host.slice(0, tagEnd), /live: \(running && i === entries\.length - 1\) \|\| !!entry\.streaming/)
+  assert.ok(host.slice(0, tagEnd).includes('renderText(shown, live)'), 'on the assistant text host')
+  assert.match(host.slice(0, tagEnd), /v-inline-html="\{ runId, live \}"/)
+  // `live` comes from the StreamingText wrapper around the host.
+  const wrapper = log.slice(log.lastIndexOf('<StreamingText', log.indexOf('v-inline-html=')))
+  assert.match(wrapper.slice(0, wrapper.indexOf('>')), /:live="\(running && i === entries\.length - 1\) \|\| !!entry\.streaming"/)
   assert.match(log, /const vInlineHtml\b.*= desktop\?\.inlineHtml \?\? \{\}/)
 })
 
