@@ -214,7 +214,7 @@ pub(crate) async fn fork_at(
     let side_of = side.then(|| (run_id, len.unwrap_or(0)));
     let saved = match written {
         Ok(()) => {
-            save(db, &src, run_id, &new_id, &now, title.as_deref(), len, cut.last_turn, &cut.quote_sets, side_of).await
+            save(db, &src, run_id, &new_id, &now, title.as_deref(), len, cut.last_turn, &cut.quote_sets, side_of, conversation).await
         }
         Err(e) => Err(e),
     };
@@ -269,6 +269,7 @@ pub(crate) async fn fork_at(
 /// of the kept turns (the log is copied byte for byte, so offsets, turns and
 /// quote sets still match; the fork's next turn is numbered after the kept ones).
 /// `side_of`: the main session and the copied length of a side chat.
+/// `conversation`: the copy resumes the source's engine session (its usage baseline).
 #[allow(clippy::too_many_arguments)]
 async fn save(
     db: &Db,
@@ -281,6 +282,7 @@ async fn save(
     last_turn: Option<i64>,
     quote_sets: &[String],
     side_of: Option<(&str, u64)>,
+    conversation: bool,
 ) -> Result<(), String> {
     let mut tx = db.begin().await.map_err(|e| e.to_string())?;
     sqlx::query(
@@ -371,5 +373,13 @@ async fn save(
             .map_err(|e| e.to_string())?;
     }
     super::quotes::copy_sets(&mut *tx, from, id, quote_sets).await?;
+    // A Claude copy's running totals go on from a figure the run cannot know (the
+    // kept part's last result or the source's later totals; real logs could not
+    // tell): its first turn sets the baseline only, never the source's history.
+    if src.engine == "claude" {
+        use super::model_usage::{save_baseline, Baseline};
+        let baseline = if conversation { Baseline::unknown() } else { Baseline::fresh() };
+        save_baseline(&mut tx, id, &baseline).await.map_err(|e| e.to_string())?;
+    }
     tx.commit().await.map_err(|e| e.to_string())
 }

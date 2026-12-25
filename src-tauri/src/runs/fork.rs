@@ -734,6 +734,29 @@ mod tests {
         assert_eq!(crate::runs::quotes::of_run(&f.db, "src").await.unwrap().len(), 3);
     }
 
+    /// A Claude fork goes on with running totals the run cannot know (real logs
+    /// could not tell which), so its first turn only sets the baseline.
+    #[tokio::test]
+    async fn a_claude_fork_never_records_the_source_history_as_its_first_turn() {
+        use crate::runs::model_usage as mu;
+        let text = claude_log();
+        let f = fixture(&text).await;
+        let id = fork(&f.db, &f.registry, "src", Some(offset_of(&text, &prompt("two", Some(2))))).await.unwrap().run.id;
+        let at = |cost: f64| mu::ModelUsage::from([("opus".to_string(), mu::Usage { cost, ..Default::default() })]);
+        let first = mu::live_turn_usage(&f.db, &id, &at(3.5), Some("2.1.288"), 0).await;
+        assert_eq!(first, Some(mu::ModelUsage::new()), "the source's history is not the fork's turn");
+        let meta = mu::RowMeta { run_id: &id, project_id: "p1", project_name: "a", engine: "claude", created_at: "c", deleted_run: false };
+        let base = mu::Baseline { usage: at(3.5), carries_over: true };
+        assert_eq!(mu::commit_live_turn(&f.db, &meta, first.as_ref(), &json!({}), &base).await.unwrap(), 0);
+        let next = mu::live_turn_usage(&f.db, &id, &at(4.0), Some("2.1.288"), 0).await.unwrap();
+        assert!((next["opus"].cost - 0.5).abs() < 1e-9, "{next:?}");
+        // No session to carry: the fork starts a new one, whose first turn is all new.
+        sqlx::query("UPDATE runs SET session_id = NULL WHERE id = 'src'").execute(&f.db).await.unwrap();
+        let new = fork(&f.db, &f.registry, "src", None).await.unwrap();
+        assert!(!new.conversation);
+        assert_eq!(mu::load_baseline(&f.db, &new.run.id).await, Some(mu::Baseline::fresh()));
+    }
+
     #[tokio::test]
     async fn a_whole_fork_and_the_cases_it_is_refused() {
         let text = claude_log();

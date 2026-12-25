@@ -250,6 +250,45 @@ async fn the_preview_is_the_conversation_only_and_its_fingerprint_is_stable() {
     assert_eq!(keys, ["conversation", "conversation_reason", "fingerprint", "turn"]);
 }
 
+/// Run `r1` after a live turn whose running total cost `cost`: one ledger row and its baseline.
+async fn usage_recorded(f: &Fixture, cost: f64) {
+    use crate::runs::model_usage as mu;
+    let meta = mu::RowMeta { run_id: "r1", project_id: "p1", project_name: "a", engine: "claude", created_at: "c", deleted_run: false };
+    let base = mu::Baseline { usage: opus(cost), carries_over: true };
+    mu::commit_live_turn(&f.db, &meta, Some(&opus(cost)), &json!({}), &base).await.unwrap();
+}
+
+fn opus(cost: f64) -> crate::runs::model_usage::ModelUsage {
+    [("opus".to_string(), crate::runs::model_usage::Usage { cost, ..Default::default() })].into()
+}
+
+async fn next_turn_cost(f: &Fixture, total: f64) -> f64 {
+    let turn = crate::runs::model_usage::live_turn_usage(&f.db, "r1", &opus(total), Some("2.1.288"), 0).await;
+    turn.expect("differenced, not the legacy path")["opus"].cost
+}
+
+/// The CLI goes on from the session's last running totals after a cut in the
+/// same session (seen in real logs), so the baseline stays as it was.
+#[tokio::test]
+async fn a_claude_rewind_in_the_session_keeps_the_usage_baseline() {
+    let f = fixture("claude", "s1", &two_turns()).await;
+    usage_recorded(&f, 6.0).await;
+    let p = preview(&f.db, &f.registry, "r1", 2).await.unwrap();
+    rewind(&f.db, &f.registry, "r1", 2, &p.fingerprint).await.unwrap();
+    assert!((next_turn_cost(&f, 6.5).await - 0.5).abs() < 1e-9);
+}
+
+/// A cut before the first kept prompt starts a new session: its totals start
+/// at zero, so its first turn is all new even when it costs more than the old total.
+#[tokio::test]
+async fn a_claude_rewind_to_a_new_session_starts_a_fresh_usage_total() {
+    let f = fixture("claude", "s1", &two_turns()).await;
+    usage_recorded(&f, 6.0).await;
+    let p = preview(&f.db, &f.registry, "r1", 1).await.unwrap();
+    rewind(&f.db, &f.registry, "r1", 1, &p.fingerprint).await.unwrap();
+    assert!((next_turn_cost(&f, 7.0).await - 7.0).abs() < 1e-9);
+}
+
 /// A registry where `run_id` runs, its "sidecar" being `cat`.
 #[cfg(unix)]
 async fn running(run_id: &str) -> RunRegistry {

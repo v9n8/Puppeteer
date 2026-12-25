@@ -354,9 +354,19 @@ pub(crate) async fn rewind(
     // The user undid turns: nothing may continue them by itself.
     crate::runs::auto_send::cancel_pending(db, run_id).await;
     let path = facts.log.clone();
+    let new_session = engine_cut.fresh;
     tokio::task::spawn_blocking(move || cut_log(&path, offset, &engine_cut, turn))
         .await
         .map_err(|e| e.to_string())??;
+    // A new Claude session's running totals start at zero, so its first turn is not
+    // differenced against the old ones. A cut in the same session keeps the baseline:
+    // the CLI goes on from the session's last totals (seen in real logs).
+    if facts.engine == "claude" && new_session {
+        let fresh = super::model_usage::Baseline::fresh();
+        if let Err(e) = super::model_usage::reset_baseline(db, run_id, &fresh).await {
+            tracing::warn!(event = "run_usage_baseline_reset_failed", run_id = %run_id, error = %e);
+        }
+    }
     crate::commands::session_search::refresh_run_later(db, run_id);
     // The cut is done: a failure here only leaves bookmarks the viewer no longer finds.
     if let Err(e) = super::bookmarks::drop_from(db, run_id, offset).await {

@@ -58,6 +58,8 @@ pub mod mcp_blocked;
 pub mod mcp_result_limit;
 pub mod mirrored_guard;
 pub mod model_usage;
+#[cfg(test)]
+mod model_usage_cut_tests;
 pub mod noise_events;
 pub mod old_snapshot_store;
 pub mod permission;

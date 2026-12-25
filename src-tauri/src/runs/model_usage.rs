@@ -148,6 +148,20 @@ pub struct Baseline {
     pub carries_over: bool,
 }
 
+impl Baseline {
+    /// A new engine session: its totals start at zero, so its first turn is all new.
+    pub fn fresh() -> Self {
+        Baseline { usage: ModelUsage::new(), carries_over: false }
+    }
+
+    /// Totals that go on from a figure no result of the run shows (a fork): the
+    /// next carried-over turn only sets the baseline, rather than recording the
+    /// source's history as its own.
+    pub fn unknown() -> Self {
+        Baseline { usage: ModelUsage::new(), carries_over: true }
+    }
+}
+
 fn main_loop_tokens(v: &Value) -> i64 {
     let u = v.get("usage");
     let tok = |k: &str| u.and_then(|u| u.get(k)).and_then(|x| x.as_i64()).unwrap_or(0);
@@ -238,6 +252,13 @@ pub async fn save_baseline(
     .map(|_| ())
 }
 
+/// Set a run's baseline outside a live turn (a rewind to a new session).
+pub async fn reset_baseline(db: &SqlitePool, run_id: &str, b: &Baseline) -> sqlx::Result<()> {
+    let mut tx = db.begin().await?;
+    save_baseline(&mut tx, run_id, b).await?;
+    tx.commit().await
+}
+
 /// Ledger identity shared by every row of one turn.
 pub struct RowMeta<'a> {
     pub run_id: &'a str,
@@ -310,6 +331,12 @@ pub async fn live_turn_usage(
 ) -> Option<ModelUsage> {
     if let Some(b) = load_baseline(db, run_id).await {
         let cumulative = results_in_process > 0 || (carries_over(cli_version) && b.carries_over);
+        // Saved live baselines are never empty (`parse_model_usage`): empty + carried over is
+        // `Baseline::unknown`; empty + not carried over is `Baseline::fresh`, whose turns are all new.
+        if cumulative && b.carries_over && b.usage.is_empty() {
+            tracing::info!(event = "usage_turn_baseline_only", run_id = %run_id, reason = "running total unknown after a fork");
+            return Some(ModelUsage::new());
+        }
         return Some(turn_usage(cur, Some(&b.usage), cumulative));
     }
     let has_rows: Option<i64> = sqlx::query_scalar("SELECT 1 FROM run_usage WHERE run_id = ? LIMIT 1")
