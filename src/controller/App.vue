@@ -75,7 +75,7 @@ import { intersectEnabled } from '@/lib/enabledModels'
 import { accountsForModel, modelGroups, resolveSelection, selectionProblem, type PickerEngine } from './sessionPicker'
 import { draftEffortLevels, draftEffortToSend } from './draftEffort'
 import { isRemoteRefusedMode } from '@/lib/remotePermissionModes'
-import { gapBackfillRun, planReauth } from '@/lib/controllerResync'
+import { gapBackfillRun, gateAction, planReauth } from '@/lib/controllerResync'
 
 const { t } = useI18n()
 const { renderText, loadMarkdown } = useMarkdown()
@@ -371,6 +371,7 @@ function startConnection(secret: SecretSource | null): void {
   conn.value = c
   c.onHistoryRequest = (runId) => store.beginHistory(runId)
   c.onNewSession = () => store.dropCutHistory()
+  c.gatePlan = () => gateAction({ activeRunId: store.state.activeRunId, linkRunId: c.initialRunId, landOnLinkRun })
   void c.connect()
 }
 
@@ -650,7 +651,7 @@ watch(
   () => [conn.value, conn.value?.state.authEpoch.value ?? 0] as const,
   ([c, epoch]) => {
     if (!c || !epoch || !link.value) return
-    const plan = planReauth({ activeRunId: store.state.activeRunId, linkRunId: link.value.run_id, landOnLinkRun })
+    const plan = planReauth({ activeRunId: store.state.activeRunId, linkRunId: link.value.run_id, landOnLinkRun, gate: c.sentGate })
     landOnLinkRun = false
     if (plan.show) store.setActiveRun(plan.show)
     if (plan.reopen) c.openRun(plan.reopen)

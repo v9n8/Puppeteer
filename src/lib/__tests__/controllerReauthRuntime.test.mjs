@@ -2,7 +2,8 @@
 // on the fixture connection (./codexContextRuntime/connection.mjs), for a Claude
 // and a Codex run. Each accepted gate resets the Host's subscriptions to the
 // link's run, so a phone reading another run must re-open it (and let go of the
-// link's run), and a stream gap must backfill the run on screen.
+// link's run), and a stream gap must backfill the run on screen. The gate itself
+// replays the link's run only when it lands on screen: one replay per reconnect at most.
 // Setup as in codexContextRuntime.test.mjs (Vite SSR-compiles the app; only the
 // relay transport is replaced).
 // Run: node --test src/lib/__tests__/controllerReauthRuntime.test.mjs
@@ -87,6 +88,7 @@ for (const engine of Object.keys(ENGINES)) {
     try {
       // A scanned link lands on its run.
       assert.equal(heading(p.root), `Fixture ${L}`, 'the link run is on screen')
+      assert.deepEqual(p.conn().gates, ['history'], 'the first gate replays the link run')
 
       // Open R from the Inbox prompt's context line.
       dispatch(button(p.root, (n) => n.attrs['aria-label'] === 'All runs'), 'click')
@@ -98,6 +100,9 @@ for (const engine of Object.keys(ENGINES)) {
 
       // Reconnect while reading R: R is re-opened, then L let go; the inbox reloads.
       const after = await reconnect(p)
+      assert.equal(p.conn().gates.at(-1), 'list', 'the gate does not replay the link run')
+      assert.equal(after.filter((c) => c.startsWith('open_run')).length, 1, after.join(', '))
+      assert.ok(!after.some((c) => c.startsWith('request_history')), after.join(', '))
       assert.ok(after.includes(`open_run ${R}`), after.join(', '))
       assert.ok(after.indexOf(`open_run ${R}`) < after.indexOf(`close_run ${L}`), after.join(', '))
       assert.ok(!after.includes(`open_run ${L}`), after.join(', '))
@@ -121,9 +126,28 @@ for (const engine of Object.keys(ENGINES)) {
 
       // Reconnect on the browser: nothing opens, L is let go, the inbox reloads.
       const browsing = await reconnect(p)
+      assert.equal(p.conn().gates.at(-1), 'list', 'nothing is replayed on the browser')
+      assert.ok(!browsing.some((c) => c.startsWith('request_history')), browsing.join(', '))
       assert.ok(!browsing.some((c) => c.startsWith('open_run')), browsing.join(', '))
       assert.ok(browsing.includes(`close_run ${L}`), browsing.join(', '))
       assert.ok(browsing.includes('list_runs'), browsing.join(', '))
+
+      // The link run tapped during a re-dial from the browser: the gate asked for the list and
+      // the tap's open_run went nowhere, so the plan opens it.
+      p.conn().drop()
+      await settle()
+      p.conn().sendGate()
+      dispatch(button(p.root, (n) => textOf(n).includes('Sessions')), 'click')
+      await settle()
+      dispatch(button(p.root, (n) => textOf(n).includes(`Fixture ${L}`)), 'click')
+      await settle()
+      assert.equal(heading(p.root), `Fixture ${L}`)
+      const from = p.conn().sent.length
+      p.conn().attach()
+      await settle(12)
+      const tapped = cmds(p.conn().sent.slice(from))
+      assert.equal(p.conn().gates.at(-1), 'list')
+      assert.ok(tapped.includes(`open_run ${L}`), tapped.join(', '))
       assert.deepEqual(p.errors, [])
     } finally {
       await p.unmount()

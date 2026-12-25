@@ -25,12 +25,10 @@ import {
   hsAnswerJson,
   joinFrame,
   keepaliveFrame,
-  requestHistoryCmd,
   openRunCmd,
   closeRunCmd,
   listRunsCmd,
   listProjectsCmd,
-  CLIENT_FEATURES,
   listSlashCommandsCmd,
   listEngineModelsCmd,
   listProjectFilesCmd,
@@ -51,6 +49,8 @@ import { gateRefusalError } from './gateRefusal'
 import * as tokenStore from './sessionTokenStore'
 import { savePinFrom } from './loginPinStore'
 import { gapThrottle } from './gapThrottle'
+import { gateFrameCmd } from './gateFrame'
+import type { GateAction } from '@/lib/controllerResync'
 
 /** RECONNECT_WINDOW — auto-reconnect budget after a drop for a fresh (OTP) link. */
 export const RECONNECT_WINDOW_MS = 60_000
@@ -86,7 +86,7 @@ const KEEPALIVE_MS = 15_000
  * which is exactly when a run is streaming and the socket silently dies. */
 const LIVENESS_TIMEOUT_MS = KEEPALIVE_MS * 2 + 5_000
 /** How long to wait for ANY host-originated frame after we send a command that
- * must elicit one (the auth gate `request_history`, or a `start_run` turn). The
+ * must elicit one (the auth gate frame, or a `start_run` turn). The
  * relay's keepalive echoes come from the RELAY, not the host, so a silent host
  * (desynced room / dropped command after a reconnect storm) leaves the socket
  * "connected" yet dead. If nothing host-originated arrives in this window, force
@@ -181,6 +181,10 @@ export class ControllerConnection {
   onHistoryRequest: ((runId: string) => void) | null = null
   /** A new E2E session starts (each socket, or a re-offer on one): replays still arriving under the last one are cut. */
   onNewSession: (() => void) | null = null
+  /** What the gate frame asks for; the App knows the run on screen. Unset: the link run's log. */
+  gatePlan: (() => GateAction) | null = null
+  /** What the last gate frame asked for: after a `list` gate the App opens the link run itself. */
+  sentGate: GateAction = 'history'
   private authMode: AuthMode
 
   private ws: WebSocket | null = null
@@ -780,12 +784,10 @@ export class ControllerConnection {
     this.backoff = BACKOFF_BASE_MS
     if (this.state.auth.value !== 'authenticated') this.state.auth.value = 'pending'
     this.otpAttemptAt = Date.now()
-    this.sendSealedCommand({
-      ...requestHistoryCmd(this.link.run_id),
-      auth_mode: this.authMode,
-      // The gate frame is the only place the Host reads capabilities from.
-      client_features: CLIENT_FEATURES,
-    })
+    this.sentGate = this.gatePlan?.() ?? 'history'
+    const sent = this.sendSealedCommand(gateFrameCmd(this.sentGate, this.link.run_id, this.authMode))
+    // A `list_runs` gate must bring a Host frame too (its verdict, then the list).
+    if (sent) this.awaitingHostSince = Date.now()
     this.startVerdictTimer()
   }
 

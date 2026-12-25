@@ -9,6 +9,8 @@ export interface ReauthInput {
   linkRunId: string
   /** True only for the first gate of a link just scanned. */
   landOnLinkRun: boolean
+  /** What the gate frame asked for (unset: the link run's log). */
+  gate?: GateAction
 }
 
 export interface ReauthPlan {
@@ -20,13 +22,25 @@ export interface ReauthPlan {
   release: string | null
 }
 
-export function planReauth({ activeRunId, linkRunId, landOnLinkRun }: ReauthInput): ReauthPlan {
+export type GateAction = 'history' | 'list'
+
+/** What the gate frame asks for. The link's run is replayed only when it will be on
+ * screen (it is, or this first gate of a scanned link lands on it); otherwise only the
+ * run list, so a reconnect replays at most the run on screen, which `planReauth` re-opens. */
+export function gateAction({ activeRunId, linkRunId, landOnLinkRun }: ReauthInput): GateAction {
+  return activeRunId === linkRunId || (!activeRunId && landOnLinkRun) ? 'history' : 'list'
+}
+
+export function planReauth({ activeRunId, linkRunId, landOnLinkRun, gate = 'history' }: ReauthInput): ReauthPlan {
+  // A `list` gate replayed nothing, and an open_run tapped before the verdict went nowhere:
+  // the link run, on screen by now, is opened here.
+  const linkReopen = gate === 'list' ? linkRunId : null
   if (!activeRunId) {
     return landOnLinkRun
-      ? { show: linkRunId, reopen: null, release: null }
+      ? { show: linkRunId, reopen: linkReopen, release: null }
       : { show: null, reopen: null, release: linkRunId }
   }
-  if (activeRunId === linkRunId) return { show: null, reopen: null, release: null }
+  if (activeRunId === linkRunId) return { show: null, reopen: linkReopen, release: null }
   return { show: null, reopen: activeRunId, release: linkRunId }
 }
 

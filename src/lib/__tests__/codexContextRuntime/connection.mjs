@@ -18,6 +18,9 @@ export class ControllerConnection {
     this.onStream = onStream
     this.sent = []
     this.closed = false
+    this.gates = []
+    this.gatePlan = null
+    this.gated = false
     this.state = {
       status: ref('idle'), roomId: ref(null), hostFingerprint: ref(null), lastError: ref(null), live: ref(false),
       decodeErrors: ref(0), auth: ref(null), superseded: ref(false), hostFeatures: ref(null), authEpoch: ref(0),
@@ -45,11 +48,22 @@ export class ControllerConnection {
   /** (Re)authenticated: what the real connection does once `session_token` arrives. */
   attach() {
     if (this.closed) return
+    if (!this.gated) this.sendGate()
+    this.gated = false
     this.state.status.value = 'connected'
     this.state.auth.value = 'authenticated'
     this.state.hostFeatures.value = []
     this.state.authEpoch.value += 1
     host.current?.onConnect?.(this)
+  }
+  /** The gate frame goes out (the real class: before the Host's verdict, which `attach` stands for).
+   * What it asks for: the link run's log, or only the run list. */
+  sendGate() {
+    this.gates.push(this.gatePlan ? this.gatePlan() : 'history')
+    this.gated = true
+  }
+  get sentGate() {
+    return this.gates.at(-1) ?? 'history'
   }
   /** The Host reported a gap in the live stream (after the real class's throttle). */
   gap() {
