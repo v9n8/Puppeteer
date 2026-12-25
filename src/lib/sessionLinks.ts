@@ -8,6 +8,7 @@
 // start a new one, asks it with WINDOW_OPEN_RUN / WINDOW_NEW_SESSION (handled
 // in App.vue).
 import { invoke } from '@/lib/tauri'
+import { runStatusBgClass, runStatusTone } from '@/lib/runStatusTone'
 
 /** What a session can be linked to. */
 export type LinkKind = 'slack' | 'note'
@@ -75,19 +76,13 @@ export interface WindowNewSession {
 }
 
 /** Tailwind classes of a linked session's status dot. */
-export function runStatusDot(status: string): string {
-  switch (status) {
-    case 'running':
-      return 'bg-emerald-500 animate-pulse'
-    case 'failed':
-      return 'bg-destructive'
-    case 'cancelled':
-      return 'bg-amber-500'
-    case 'done':
-      return 'bg-muted-foreground/60'
-    default:
-      return 'border border-muted-foreground/60'
-  }
+export function runStatusDot(status: string, runType: string): string {
+  if (status === 'running') return `${runStatusBgClass(status)} animate-pulse`
+  // A session draft (`fetched` session) or an unknown status: a hollow ring, as
+  // StatusBadge shows a session draft as neutral. A fetched issue / PR keeps its violet.
+  const isSessionDraft = status === 'fetched' && runType === 'session'
+  if (isSessionDraft || runStatusTone(status) === 'muted-foreground') return 'border border-muted-foreground/60'
+  return runStatusBgClass(status)
 }
 
 const REF_TAG: Record<LinkKind, string> = { slack: 'Slack', note: 'Note' }

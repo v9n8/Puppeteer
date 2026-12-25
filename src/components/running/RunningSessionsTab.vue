@@ -163,7 +163,7 @@ async function stopAll() {
 // ── Row presentation ───────────────────────────────────────────────────────
 const STATUS_ICON = { wait: ShieldAlert, run: LoaderCircle, done: CircleCheck, err: CircleX, stop: CircleSlash }
 const STATUS_TONE: Record<RunningStatus, string> = {
-  wait: 'text-warning', run: 'text-primary', done: 'text-success', err: 'text-destructive', stop: 'text-muted-foreground',
+  wait: 'text-warning', run: 'text-info', done: 'text-success', err: 'text-destructive', stop: 'text-muted-foreground',
 }
 
 function subtitle(r: RunningRow): string {

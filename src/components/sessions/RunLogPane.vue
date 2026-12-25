@@ -388,7 +388,7 @@ function onOpenUrl(url: string) {
             class="markdown-output text-sm leading-relaxed text-foreground"
             @click="onProseClick"
           />
-          <div v-if="currentStatus === 'running'" class="text-emerald-500 dark:text-emerald-400 animate-pulse mt-1 select-none font-mono text-xs">▌</div>
+          <div v-if="currentStatus === 'running'" class="text-info animate-pulse mt-1 select-none font-mono text-xs">▌</div>
         </template>
         <TurnCutMark v-if="liveHasStream && liveFallbackCut" :cut="liveFallbackCut" />
         <PromptSuggestionChip

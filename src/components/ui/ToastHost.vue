@@ -30,7 +30,7 @@ function onFocusOut(id: number, e: FocusEvent) {
 
 const ICONS = { success: CheckCircle2, error: XCircle, info: Info }
 const TONES: Record<ToastVariant, string> = {
-  success: 'text-emerald-500',
+  success: 'text-success',
   error: 'text-destructive',
   info: 'text-primary',
 }

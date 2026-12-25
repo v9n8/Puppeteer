@@ -48,8 +48,8 @@ watch(() => [props.projectPath, props.other], loadOther, { immediate: true })
   <div class="flex flex-col gap-3 p-4">
     <div class="flex items-center gap-2 text-xs font-mono">
       <Columns2 class="h-3.5 w-3.5 shrink-0 text-primary" />
-      <span class="min-w-0 truncate text-red-500" :title="path">− {{ path }}</span>
-      <span class="min-w-0 truncate text-emerald-500" :title="other">+ {{ other }}</span>
+      <span class="min-w-0 truncate text-destructive" :title="path">− {{ path }}</span>
+      <span class="min-w-0 truncate text-success" :title="other">+ {{ other }}</span>
       <span class="flex-1" />
       <Button variant="outline" size="xs" class="shrink-0" @click="emit('close')">
         <X class="h-3 w-3" />

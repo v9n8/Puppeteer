@@ -175,7 +175,7 @@ function relativeTime(iso: string): string {
       <PrAvatar :url="item.author_avatar_url" :name="item.author_login" :size="compact ? 20 : 32" />
       <span
         v-if="isBot"
-        class="absolute -bottom-0.5 -right-1 flex items-center justify-center rounded-full bg-violet-600 text-white ring-2 ring-card"
+        class="absolute -bottom-0.5 -right-1 flex items-center justify-center rounded-full bg-tag-violet text-card ring-2 ring-card"
         :class="compact ? 'h-3 w-3' : 'h-4 w-4'"
         :title="t('prInbox.bot')"
       >

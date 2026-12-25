@@ -73,7 +73,7 @@ function onClick() {
       :title="canOpen ? t('streamLog.subagent.open') : t('streamLog.subagent.jump')"
       @click="onClick"
     >
-      <Bot class="h-3 w-3 shrink-0 text-fuchsia-400" aria-hidden="true" />
+      <Bot class="h-3 w-3 shrink-0 text-tag-violet" aria-hidden="true" />
       <span class="min-w-0 truncate" :class="quietMs ? 'text-warning' : { 'animate-pulse': running }">{{ label }}</span>
     </button>
     <button

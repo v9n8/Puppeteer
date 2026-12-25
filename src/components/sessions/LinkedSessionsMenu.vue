@@ -52,6 +52,7 @@ interface Candidate {
   id: string
   label: string
   status: string
+  runType: string
   statusLabel: string
   activity: string
 }
@@ -73,6 +74,7 @@ const candidates = computed<Candidate[]>(() => {
         id: r.id,
         label: runLabel(run),
         status: r.status,
+        runType: r.run_type,
         statusLabel: runStatusLabel(run),
         activity: r.last_activity_at ?? r.created_at,
       }
@@ -158,7 +160,7 @@ watch(
       </p>
       <div v-for="link in links" :key="link.runId" class="group relative">
         <DropdownItem class="pl-5 pr-7" :title="rowTitle(link)" @click="emit('openRun', link)">
-          <span class="h-1.5 w-1.5 shrink-0 rounded-full" :class="runStatusDot(link.status)" />
+          <span class="h-1.5 w-1.5 shrink-0 rounded-full" :class="runStatusDot(link.status, link.runType)" />
           <span class="min-w-0 flex-1 truncate">{{ runLabel(link) }}</span>
           <span v-if="link.lastActivityAt" class="shrink-0 text-2xs tabular-nums text-muted-foreground">
             {{ relativeAge(link.lastActivityAt) }}
@@ -215,7 +217,7 @@ watch(
               :title="c.statusLabel"
               @click="emit('link', c.id)"
             >
-              <span class="h-1.5 w-1.5 shrink-0 rounded-full" :class="runStatusDot(c.status)" />
+              <span class="h-1.5 w-1.5 shrink-0 rounded-full" :class="runStatusDot(c.status, c.runType)" />
               <span class="min-w-0 flex-1 truncate">{{ c.label }}</span>
               <span class="shrink-0 text-2xs tabular-nums text-muted-foreground">
                 {{ relativeAge(c.activity) }}

@@ -4,6 +4,7 @@
  */
 import { Circle, CircleCheck, CircleDot, CircleSlash, CircleX, Loader2 } from 'lucide-vue-next'
 import { formatDateTime, formatDateTimeFull } from './dateFormat.ts'
+import { runStatusBgClass, runStatusTextClass } from './runStatusTone.ts'
 
 /** Drop a leading "claude-" from a model id for compact rows (the account badge
  *  already implies Claude); callers keep the full id in a tooltip. */
@@ -57,26 +58,13 @@ export function runStatusIcon(status: string) {
   }
 }
 
-/** Status tint, mirroring StatusBadge's palette. */
+/** Status tint from the shared run-status tones (runStatusTone.ts), the same
+ *  colours StatusBadge uses. */
 export function runStatusColorClass(status: string): string {
-  switch (status) {
-    case 'running': return 'text-blue-500'
-    case 'done': return 'text-emerald-500'
-    case 'failed': return 'text-red-500'
-    case 'cancelled': return 'text-amber-500'
-    case 'fetched': return 'text-violet-500'
-    default: return 'text-muted-foreground'
-  }
+  return runStatusTextClass(status)
 }
 
-/** Solid dot colour for the same palette (the collapsed worker rail). */
+/** Solid dot colour from the same tones (the collapsed worker rail). */
 export function runStatusDotClass(status: string): string {
-  switch (status) {
-    case 'running': return 'bg-blue-500'
-    case 'done': return 'bg-emerald-500'
-    case 'failed': return 'bg-red-500'
-    case 'cancelled': return 'bg-amber-500'
-    case 'fetched': return 'bg-violet-500'
-    default: return 'bg-muted-foreground'
-  }
+  return runStatusBgClass(status)
 }

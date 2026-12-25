@@ -176,7 +176,7 @@ async function stopTask(taskId: string) {
   }
 }
 
-const todoIconClass = { completed: 'text-emerald-500', in_progress: 'text-primary', pending: 'text-foreground/35' } as const
+const todoIconClass = { completed: 'text-success', in_progress: 'text-primary', pending: 'text-foreground/35' } as const
 </script>
 
 <template>
@@ -210,7 +210,7 @@ const todoIconClass = { completed: 'text-emerald-500', in_progress: 'text-primar
           <li v-for="s in steps" :key="s.at" class="flex min-h-7 min-w-0 items-center gap-2 text-2xs">
             <Spinner v-if="s.state === 'running'" class="shrink-0 text-primary" size="sm" />
             <X v-else-if="s.state === 'error'" class="h-3.5 w-3.5 shrink-0 text-destructive" />
-            <Check v-else class="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+            <Check v-else class="h-3.5 w-3.5 shrink-0 text-success" />
             <span class="w-14 shrink-0 truncate text-foreground/70">{{ s.kind === 'other' ? s.name : t(`run.turnStatus.kind.${s.kind}`) }}</span>
             <code class="min-w-0 flex-1 truncate font-mono text-foreground/60" :title="s.detail">{{ s.detail }}</code>
             <span class="shrink-0 font-mono tabular-nums text-foreground/50">{{ stepTime(s) }}</span>
@@ -257,7 +257,7 @@ const todoIconClass = { completed: 'text-emerald-500', in_progress: 'text-primar
         @click="onMain"
       >
         <Spinner v-if="status.kind === 'tool' || status.kind === 'thinking'" class="shrink-0 text-primary" size="sm" />
-        <Check v-else-if="status.kind === 'done'" class="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+        <Check v-else-if="status.kind === 'done'" class="h-3.5 w-3.5 shrink-0 text-success" />
         <Hourglass v-else-if="status.kind === 'background'" class="h-3.5 w-3.5 shrink-0 text-primary" />
         <ShieldAlert v-else-if="status.kind === 'permission'" class="h-3.5 w-3.5 shrink-0" />
         <MessageCircleQuestion v-else-if="status.kind === 'question'" class="h-3.5 w-3.5 shrink-0" />
