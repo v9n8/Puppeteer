@@ -28,7 +28,7 @@ impl Job<'_> {
         type Row = (i64, String, String, Option<String>, Option<String>);
         let row: Option<Row> = sqlx::query_as(
             "SELECT translate, warnings, fetch_status, fetch_error_code, fetch_error \
-             FROM slack_threads WHERE id = ?",
+             FROM slack_threads WHERE id = ? AND deleted_at IS NULL",
         )
         .bind(&self.id)
         .fetch_optional(self.db())
@@ -139,11 +139,13 @@ impl TranslateSink for DbSink<'_, '_> {
             .await
             .map_err(|_| Stop)?;
         }
-        let exists: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM slack_threads WHERE id = ?")
-            .bind(&self.job.id)
-            .fetch_one(self.job.db())
-            .await
-            .map_err(|_| Stop)?;
+        let exists: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM slack_threads WHERE id = ? AND deleted_at IS NULL",
+        )
+        .bind(&self.job.id)
+        .fetch_one(self.job.db())
+        .await
+        .map_err(|_| Stop)?;
         if exists == 0 {
             return Err(Stop);
         }

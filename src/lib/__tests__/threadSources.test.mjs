@@ -161,7 +161,7 @@ test('thread texts that named Slack are neutral or follow the source', () => {
   assert.equal(warningKey('truncated', { source: 'discord' }), 'truncated')
   for (const locale of ['en', 'vi']) {
     const msgs = JSON.parse(read(`src/i18n/locales/${locale}/slackThread.json`))
-    for (const text of [msgs.untitled, msgs.sidebar.empty, msgs.confirm.deleteTitle, msgs.warnings.files_partial_other, msgs.warnings.files_scope_other]) {
+    for (const text of [msgs.untitled, msgs.sidebar.empty, msgs.warnings.files_partial_other, msgs.warnings.files_scope_other]) {
       assert.ok(!/Slack/.test(text), `${locale}: ${text}`)
     }
   }

@@ -308,7 +308,8 @@ pub(in crate::slack_threads) fn plan_import(
     Ok(out)
 }
 
-/// The row of `(channel_id, thread_ts)`: an existing one gains `project_id` when
+/// The row of `(channel_id, thread_ts)`: an existing one (a live one, else one
+/// taken out of the Trash) gains `project_id` when
 /// it has none and goes back to `pending` (unless a job runs for it); its
 /// title, custom or not, is left to the job. A new one is created `pending`.
 /// Either way `fetched_at` is empty until a job stores this import
@@ -324,9 +325,16 @@ pub async fn upsert_row(
     static IMPORT_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     let _guard = IMPORT_LOCK.lock().await;
     let now = chrono::Utc::now().to_rfc3339();
-    let existing = store::find_by_key(db, channel_id, thread_ts, None)
+    let mut existing = store::find_by_key(db, channel_id, thread_ts, None)
         .await
         .map_err(store::internal)?;
+    let mut revived = false;
+    if existing.is_none() {
+        existing = store::revive_by_key(db, channel_id, thread_ts)
+            .await
+            .map_err(store::internal)?;
+        revived = existing.is_some();
+    }
     if let Some(id) = existing {
         sqlx::query(
             "UPDATE slack_threads SET project_id = COALESCE(project_id, ?), updated_at = ?, \
@@ -348,6 +356,7 @@ pub async fn upsert_row(
             status: "existing",
             fetch_status: "pending".into(),
             error_code: None,
+            revived,
         });
     }
     let id = Uuid::new_v4().to_string();
@@ -378,6 +387,7 @@ pub async fn upsert_row(
         status: "created",
         fetch_status: "pending".into(),
         error_code: None,
+        revived: false,
     })
 }
 
@@ -425,6 +435,9 @@ pub(in crate::slack_threads) async fn import_planned(
         ctx.imports.put(&res.id, p.fetched);
         state.enqueue(&res.id, false);
         ctx.emit_changed(&res.id, if res.status == "created" { "created" } else { "updated" });
+        if res.revived {
+            ctx.events.trash_changed();
+        }
         out.push(res);
     }
     Ok(out)
@@ -435,7 +448,8 @@ pub(in crate::slack_threads) async fn import_planned(
 pub async fn list_chats(db: &Db) -> Result<Vec<TelegramImportChat>, CodedError> {
     let rows: Vec<(Option<String>, Option<String>, Option<String>)> = sqlx::query_as(
         "SELECT channel_id, workspace, fetched_at FROM slack_threads \
-         WHERE source = 'telegram' AND thread_url IS NULL ORDER BY updated_at ASC",
+         WHERE source = 'telegram' AND thread_url IS NULL AND deleted_at IS NULL \
+         ORDER BY updated_at ASC",
     )
     .fetch_all(db)
     .await

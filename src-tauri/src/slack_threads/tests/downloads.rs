@@ -53,7 +53,7 @@ async fn files_html_and_too_large() {
 }
 
 #[tokio::test]
-async fn delete_removes_rows_and_dir_but_keeps_avatars() {
+async fn purge_removes_rows_and_dir_but_keeps_avatars() {
     let env = Env::new("delete").await;
     env.seed_thread();
     let id = env.add(LINK).await;
@@ -61,6 +61,14 @@ async fn delete_removes_rows_and_dir_but_keeps_avatars() {
     let dir = env.app_data.join(format!("slack-threads/{id}"));
     assert!(dir.exists());
     env.state.delete(std::slice::from_ref(&id)).await.unwrap();
+    // In the Trash: a job for it stops and its files stay.
+    assert_eq!(
+        job::run_job(env.state.ctx(), &id).await,
+        job::JobEnd::Deleted
+    );
+    assert!(dir.exists());
+    let out = crate::trash_kinds::thread::purge(&env.db, &env.app_data, &id).await.unwrap();
+    assert!(out.leftovers.is_empty());
     assert!(!dir.exists());
     for table in ["slack_threads", "slack_messages", "slack_files"] {
         let n: i64 = sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {table}"))
@@ -179,6 +187,8 @@ async fn delete_during_download_leaves_no_files() {
     env.state.delete(std::slice::from_ref(&id)).await.unwrap();
     assert_eq!(job.await.unwrap(), job::JobEnd::Deleted);
     let _ = api;
+    // The downloads stopped with the job; the purge then removes everything.
+    crate::trash_kinds::thread::purge(&env.db, &env.app_data, &id).await.unwrap();
     // Give any straggler a chance to (wrongly) write.
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(!env.app_data.join(format!("slack-threads/{id}")).exists());

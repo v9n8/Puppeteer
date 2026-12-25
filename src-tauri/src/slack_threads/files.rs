@@ -172,11 +172,13 @@ impl Guard {
         if self.cancelled.load(Ordering::SeqCst) {
             return false;
         }
-        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM slack_threads WHERE id = ?")
-            .bind(&self.thread_id)
-            .fetch_one(&self.db)
-            .await
-            .unwrap_or(1);
+        let n: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM slack_threads WHERE id = ? AND deleted_at IS NULL",
+        )
+        .bind(&self.thread_id)
+        .fetch_one(&self.db)
+        .await
+        .unwrap_or(1);
         if n == 0 {
             self.cancelled.store(true, Ordering::SeqCst);
         }
@@ -469,10 +471,12 @@ pub async fn sync_files(
 }
 
 async fn thread_exists(ctx: &SlackCtx, id: &str) -> Result<bool, sqlx::Error> {
-    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM slack_threads WHERE id = ?")
-        .bind(id)
-        .fetch_one(&ctx.db)
-        .await?;
+    let n: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM slack_threads WHERE id = ? AND deleted_at IS NULL",
+    )
+    .bind(id)
+    .fetch_one(&ctx.db)
+    .await?;
     Ok(n > 0)
 }
 

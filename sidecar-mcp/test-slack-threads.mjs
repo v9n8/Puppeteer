@@ -349,21 +349,39 @@ check(sl('SELECT project_id FROM slack_threads WHERE id = ?', 'lg-nourl')[0].pro
   'set_project: scope=global detaches');
 check(M['set-missing'].isError, 'set_project: unknown id reported');
 
-check(existsSync(join(appData, 'keep-me')) && existsSync(outsidePath) && /^Deleted 0\/2/.test(M['delete-traversal'].text), 'delete: traversal ids touch nothing on disk');
+check(existsSync(join(appData, 'keep-me')) && existsSync(outsidePath) && /^Moved 0\/2/.test(M['delete-traversal'].text), 'delete: traversal ids touch nothing on disk');
 show(M, 'delete');
 const countIn = (table, col, id) => sl(`SELECT COUNT(*) AS n FROM ${table} WHERE ${col} = ?`, id)[0].n;
-check(/^Deleted 1\/1 Slack thread\(s\) \(1 file folder/.test(M.delete.text) && countIn('slack_threads', 'id', 'th-v2') === 0 &&
-  countIn('slack_messages', 'thread_id', 'th-v2') === 0 && countIn('slack_files', 'thread_id', 'th-v2') === 0 && countIn('slack_thread_runs', 'thread_id', 'th-v2') === 0,
-  'delete: thread, messages, file rows and session links removed');
-check(!existsSync(join(appData, 'slack-threads/th-v2')), 'delete: <app_data>/slack-threads/<id> removed');
+const trashedAt = (id) => sl('SELECT deleted_at FROM slack_threads WHERE id = ?', id)[0]?.deleted_at ?? null;
+check(M.delete.text === 'Moved 1/1 Slack thread(s) to the Trash.' && RFC3339_RUST.test(trashedAt('th-v2') ?? '') &&
+  countIn('slack_messages', 'thread_id', 'th-v2') === 4 && countIn('slack_files', 'thread_id', 'th-v2') === 2 && countIn('slack_thread_runs', 'thread_id', 'th-v2') === 2,
+  'delete: the row goes to the Trash (deleted_at); messages, file rows and session links kept');
+check(existsSync(join(appData, imgRel)), 'delete: <app_data>/slack-threads/<id> kept for the Trash');
 check(existsSync(join(appData, 'slack-cache/avatars/T1/U1-abcd1234.png')) && countIn('slack_users', 'team_id', 'T1') === 2, 'delete: avatar cache + slack_users kept');
-check(/^Deleted 2\/3/.test(M['delete-bulk'].text) && !existsSync(join(appData, 'slack-threads/lg-a')) && !existsSync(join(appData, 'slack-threads/th-err')) &&
-  countIn('slack_files', 'thread_id', 'lg-a') === 0, 'delete: bulk ids incl. legacy row + files dir');
-check(existsSync(join(appData, 'slack-threads/lg-dup-new')) && countIn('slack_threads', 'id', 'th-long') === 1, 'delete: other threads untouched');
+check(/^Moved 2\/3/.test(M['delete-bulk'].text) && trashedAt('lg-a') && trashedAt('th-err') && existsSync(join(appData, legacyLogRel)) &&
+  existsSync(join(appData, 'slack-threads/th-err')) && countIn('slack_files', 'thread_id', 'lg-a') === 1, 'delete: bulk ids incl. legacy row; files and dirs kept');
+check(existsSync(join(appData, 'slack-threads/lg-dup-new')) && trashedAt('th-long') === null, 'delete: other threads untouched');
 check(M['delete-none'].isError, 'delete: requires an id');
 
-const stderrAll = [head, s, s2, m].map((r) => r.stderr || '').join('');
-check(![s, s2, m].some((r) => r.noise.length), 'stdout carries only JSON-RPC frames (all runs)');
+// A thread in the Trash is gone for every tool; a second delete moves nothing.
+const g = await run([
+  ['list', 'slack_threads_list', { scope: 'all' }],
+  ['read', 'slack_threads_read', { id: 'th-v2' }],
+  ['search', 'slack_threads_search', { query: 'Renamed by AI', scope: 'all' }],
+  ['rename', 'slack_threads_rename', { id: 'th-v2', title: 'Back' }],
+  ['set-project', 'slack_threads_set_project', { id: 'th-v2' }],
+  ['delete-again', 'slack_threads_delete', { id: 'th-v2' }],
+]);
+const G = g.out;
+check(!G.list.isError && !G.list.text.includes('[th-v2]') && G.list.text.includes('[th-long]'), 'trash: list leaves out a thread in the Trash');
+check(/not found/i.test(G.read.text), 'trash: read finds nothing');
+check(!G.search.text.includes('th-v2'), 'trash: search finds nothing');
+check(G.rename.isError && G['set-project'].isError && sl('SELECT title FROM slack_threads WHERE id = ?', 'th-v2')[0].title === 'Renamed by AI',
+  'trash: rename / set_project refuse it');
+check(G['delete-again'].text === 'Moved 0/1 Slack thread(s) to the Trash.', 'trash: a second delete moves nothing');
+
+const stderrAll = [head, s, s2, m, g].map((r) => r.stderr || '').join('');
+check(![s, s2, m, g].some((r) => r.noise.length), 'stdout carries only JSON-RPC frames (all runs)');
 
 db.close();
 rmSync(appData, { recursive: true, force: true });

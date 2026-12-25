@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { invoke } from '@/lib/tauri'
+import { TRASH_COMMANDS } from '@/lib/trashKinds'
 import { linkTargetRun, type SessionLink, type SessionLinkSource } from '@/lib/sessionLinks'
 
 /**
@@ -409,8 +410,8 @@ export const useSlackThreadsStore = defineStore('slackThreads', () => {
   }
 
   /**
-   * Delete threads (rows, messages, files on disk), optimistically. The caller
-   * confirms first (useConfirm lives in the window that owns the dialog host).
+   * Move threads to the Trash, optimistically (messages and files stay until
+   * a purge). The caller shows the Undo toast.
    */
   async function remove(ids: string[]) {
     if (ids.length === 0) return
@@ -424,6 +425,11 @@ export const useSlackThreadsStore = defineStore('slackThreads', () => {
       threads.value = snapshot
       throw e
     }
+  }
+
+  /** Take one thread out of the Trash (the toast's Undo); the list reloads on the change event. */
+  async function restore(id: string) {
+    await invoke(TRASH_COMMANDS.restore, { kind: 'thread', id })
   }
 
   /** Link the thread to a session, then reload the open thread / list. */
@@ -503,6 +509,7 @@ export const useSlackThreadsStore = defineStore('slackThreads', () => {
     setProject,
     reorder,
     remove,
+    restore,
     linkRun,
     unlinkRun,
     tokenStatus,

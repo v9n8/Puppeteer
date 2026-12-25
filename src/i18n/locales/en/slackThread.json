@@ -183,10 +183,6 @@
     "prev": "Previous image (←)",
     "next": "Next image (→)"
   },
-  "confirm": {
-    "deleteTitle": "Delete thread",
-    "deleteMessage": "Delete this thread with its translated messages and downloaded files?"
-  },
   "renameFailed": "Could not rename: {error}",
   "noSelection": "Pick a thread on the left to read it.",
   "empty": "This thread has no messages yet.",

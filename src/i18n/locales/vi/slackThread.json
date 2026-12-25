@@ -183,10 +183,6 @@
     "prev": "Ảnh trước (←)",
     "next": "Ảnh sau (→)"
   },
-  "confirm": {
-    "deleteTitle": "Xoá thread",
-    "deleteMessage": "Xoá thread này cùng tin nhắn đã dịch và các tệp đã tải về?"
-  },
   "renameFailed": "Không đổi tên được: {error}",
   "noSelection": "Chọn một thread ở bên trái để đọc.",
   "empty": "Thread chưa có tin nhắn nào.",

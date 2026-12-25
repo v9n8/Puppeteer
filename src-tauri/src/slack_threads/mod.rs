@@ -190,6 +190,8 @@ pub trait SlackEvents: Send + Sync {
     fn api_thread_received(&self, id: &str);
     /// An Inbox-API job ended (`ready` or `error`).
     fn api_job_finished(&self, id: &str, title: &str, ready: bool);
+    /// A thread went to the Trash or came back from it (re-added).
+    fn trash_changed(&self) {}
 }
 
 /// Real events: Tauri emits + clickable OS notification.
@@ -219,6 +221,10 @@ impl SlackEvents for AppEvents {
 
     fn api_thread_received(&self, id: &str) {
         let _ = self.app.emit(API_RECEIVED_EVENT, ApiReceived { id });
+    }
+
+    fn trash_changed(&self) {
+        crate::commands::trash::emit_changed(&self.app);
     }
 
     fn api_job_finished(&self, id: &str, title: &str, ready: bool) {
@@ -661,7 +667,8 @@ impl SlackThreadsState {
         let rows: Vec<(String, String, String, bool)> = sqlx::query_as(
             &format!(
                 "SELECT id, source, fetch_status, {} FROM slack_threads \
-                 WHERE fetch_status IN ('pending', 'error') ORDER BY position ASC, updated_at DESC",
+                 WHERE fetch_status IN ('pending', 'error') AND deleted_at IS NULL \
+                 ORDER BY position ASC, updated_at DESC",
                 telegram::source::STORED
             ),
         )
@@ -707,7 +714,11 @@ impl SlackThreadsState {
             .map_err(store::internal)?;
         let kept = match existing {
             Some(id) => store::get_summary(&self.ctx.db, &id).await?.project_id,
-            None => None,
+            // A row in the Trash with this key comes back with its project.
+            None => store::trashed_by_key(&self.ctx.db, &link.channel_id, &link.thread_ts)
+                .await
+                .map_err(store::internal)?
+                .and_then(|(_, project)| project),
         };
         let gate_project = kept.as_deref().or(project_id);
         if link.is_dm() {
@@ -737,6 +748,9 @@ impl SlackThreadsState {
         .await?;
         if out.enqueue {
             self.enqueue(&out.result.id, from_api);
+        }
+        if out.result.revived {
+            self.ctx.events.trash_changed();
         }
         let action = if out.result.status == "created" {
             "created"
@@ -842,7 +856,8 @@ impl SlackThreadsState {
         self.refresh(id).await
     }
 
-    pub async fn delete(&self, ids: &[String]) -> Result<(), CodedError> {
+    /// Drops `ids` from the job queue and the import inbox.
+    pub fn forget(&self, ids: &[String]) {
         if let Ok(mut q) = self.queue.lock() {
             q.pending.retain(|x| !ids.contains(x));
             for id in ids {
@@ -852,9 +867,25 @@ impl SlackThreadsState {
             }
         }
         self.ctx.imports.drop_ids(ids);
-        let deleted = store::delete(&self.ctx.db, &self.ctx.app_data, ids).await?;
-        for id in &deleted {
-            self.ctx.emit_changed(id, "deleted");
+    }
+
+    /// Moves threads to the Trash: messages, files, session links and the
+    /// thread dir stay until a purge. A job already running for one stops at
+    /// its next write (the row is filtered out).
+    pub async fn delete(&self, ids: &[String]) -> Result<(), CodedError> {
+        self.forget(ids);
+        let mut trashed = 0;
+        for id in ids {
+            if crate::trash_kinds::thread::trash(&self.ctx.db, id)
+                .await
+                .map_err(store::internal)?
+            {
+                trashed += 1;
+                self.ctx.emit_changed(id, "deleted");
+            }
+        }
+        if trashed > 0 {
+            self.ctx.events.trash_changed();
         }
         Ok(())
     }

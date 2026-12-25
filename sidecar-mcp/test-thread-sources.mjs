@@ -166,7 +166,7 @@ check(/not found/i.test(text(out[2])), 'telegram only: reading the Slack row is 
 check(/\[th-tg\][^\n]*source: telegram/.test(text(out[3])) && !text(out[3]).includes('[th-sl]'), 'telegram only: search hits carry the source and skip Slack');
 check(/not found/i.test(text(out[4])) && title('th-sl') === 'Slack thread', 'telegram only: renaming the Slack row is refused');
 check(/not found/i.test(text(out[5])), 'telegram only: moving the Slack row is refused');
-check(text(out[6]).startsWith('Deleted 0/1') && title('th-sl') === 'Slack thread', 'telegram only: deleting the Slack row deletes nothing');
+check(text(out[6]).startsWith('Moved 0/1') && title('th-sl') === 'Slack thread', 'telegram only: deleting the Slack row deletes nothing');
 check(title('th-tg') === 'Renamed telegram', 'telegram only: the Telegram row can still be renamed');
 check(!text(out[8]).includes('[th-sl]') && !text(out[9]).includes('[th-sl]'), 'model `sources` arg: list and search still leave out the Slack row');
 check(/not found/i.test(text(out[10])) && title('th-sl') === 'Slack thread', 'model `sources` arg: renaming the Slack row is still refused');

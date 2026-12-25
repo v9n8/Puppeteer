@@ -3,19 +3,17 @@
 // Threads are fetched from Slack by the app and stored per message (original
 // mrkdwn in `text_raw`, Vietnamese in `text_vi`), with `slack_files`,
 // `slack_users` and `slack_channels` alongside. The app owns fetching and
-// translation; the sidecar only reads, renames, re-links and deletes.
-// File paths are stored RELATIVE to <app_data> and returned ABSOLUTE. The
-// sidecar connection does not enable `foreign_keys`, so deletes remove child
-// rows explicitly instead of relying on ON DELETE CASCADE. Sessions (runs)
+// translation; the sidecar only reads, renames, re-links and moves threads to
+// the app's Trash (`deleted_at` set; the app restores or purges them). A thread
+// in the Trash is neither returned nor changed here.
+// File paths are stored RELATIVE to <app_data> and returned ABSOLUTE. Sessions (runs)
 // linked to a thread (`slack_thread_runs`, migration 0043) come back as
 // `linked_runs`, the run ids that still exist, comma-separated in link order.
 // Each thread has a `source` (`slack`, `discord`, `telegram`; migration 0065): a
 // caller passes `sources`, the ones switched on, and rows of the others are
 // neither returned nor changed (an id of such a row is "not found").
 
-import { existsSync, rmSync } from 'node:fs';
-import { resolve, sep } from 'node:path';
-import { db, tx, normIds, requireProject, nowRfc3339, appDataDir, attachmentAbsPath } from './store.mjs';
+import { db, tx, normIds, requireProject, nowRfc3339, attachmentAbsPath } from './store.mjs';
 
 const TITLE_MAX = 200;
 const THREAD_COLS = `t.id, t.title, t.title_custom, t.project_id, t.position, t.created_at, t.updated_at,
@@ -27,6 +25,8 @@ const THREAD_COLS = `t.id, t.title, t.title_custom, t.project_id, t.position, t.
     JOIN runs r ON r.id = l.run_id WHERE l.thread_id = t.id AND r.deleted_at IS NULL
     ORDER BY l.linked_at, l.run_id)) AS linked_runs`;
 const ORDER = 'ORDER BY t.position ASC, t.updated_at DESC';
+// Threads in the app's Trash are left out of every read and change.
+const LIVE = 't.deleted_at IS NULL';
 const MESSAGE_COLS = `ts, seq, user_id, bot_id, author_name, author_icon_url, subtype, text_raw, text_vi,
   translate_status, translate_error, edited_ts, reactions, file_ids`;
 
@@ -55,29 +55,21 @@ function sourceFilter(sources) {
   return { sql: `t.source IN (${list.map(() => '?').join(', ')})`, params: list };
 }
 
-/** Whether thread `id` exists and is of one of `sources`. */
+/** Whether thread `id` exists outside the Trash and is of one of `sources`. */
 function visible(id, sources, d = db()) {
   const s = sourceFilter(sources);
-  return !!d.prepare(`SELECT 1 FROM slack_threads t WHERE t.id = ? AND ${s.sql}`).get(id, ...s.params);
+  return !!d.prepare(`SELECT 1 FROM slack_threads t WHERE t.id = ? AND ${LIVE} AND ${s.sql}`).get(id, ...s.params);
 }
 
 function decorate(row) {
   return row && { ...row, warnings: parseJson(row.warnings, []) };
 }
 
-/** <app_data>/slack-threads/<id>, or null when the id isn't a safe single path segment. */
-function threadDir(id) {
-  if (!/^[A-Za-z0-9_-]+$/.test(String(id))) return null;
-  const base = resolve(appDataDir(), 'slack-threads');
-  const target = resolve(base, String(id));
-  return target.startsWith(base + sep) ? target : null;
-}
-
 export function listThreads({ scope = 'project', limit = 50, sources } = {}) {
   const f = scopeFilter(scope);
   const s = sourceFilter(sources);
   return db()
-    .prepare(`SELECT ${THREAD_COLS} FROM slack_threads t WHERE ${f.sql} AND ${s.sql} ${ORDER} LIMIT ?`)
+    .prepare(`SELECT ${THREAD_COLS} FROM slack_threads t WHERE ${f.sql} AND ${LIVE} AND ${s.sql} ${ORDER} LIMIT ?`)
     .all(...f.params, ...s.params, clampLimit(limit, 50))
     .map(decorate);
 }
@@ -91,7 +83,7 @@ export function readThread(id, sources) {
   if (!id) throw new Error('slack thread id is required');
   const s = sourceFilter(sources);
   const thread = decorate(
-    db().prepare(`SELECT ${THREAD_COLS} FROM slack_threads t WHERE t.id = ? AND ${s.sql}`).get(id, ...s.params),
+    db().prepare(`SELECT ${THREAD_COLS} FROM slack_threads t WHERE t.id = ? AND ${LIVE} AND ${s.sql}`).get(id, ...s.params),
   );
   if (!thread) return undefined;
   const messages = db()
@@ -155,7 +147,7 @@ export function searchThreads({ query, scope = 'project', limit = 20, sources } 
   const f = scopeFilter(scope);
   const s = sourceFilter(sources);
   const threads = db()
-    .prepare(`SELECT ${THREAD_COLS} FROM slack_threads t WHERE ${f.sql} AND ${s.sql} ${ORDER}`)
+    .prepare(`SELECT ${THREAD_COLS} FROM slack_threads t WHERE ${f.sql} AND ${LIVE} AND ${s.sql} ${ORDER}`)
     .all(...f.params, ...s.params);
   const msgsStmt = db().prepare(`SELECT ${MESSAGE_COLS} FROM slack_messages WHERE thread_id = ? ORDER BY seq ASC, ts ASC`);
   const has = (v) => v != null && norm(String(v)).includes(q);
@@ -199,36 +191,16 @@ export function setThreadProject({ id, scope = 'project', sources } = {}) {
 }
 
 /**
- * Delete threads: slack_messages, slack_files and slack_thread_runs rows
- * explicitly, then the thread row, all in one transaction; afterwards each
- * deleted thread's <app_data>/slack-threads/<id>/ dir is removed (only for safe
- * ids). The shared avatar cache (slack-cache/) is never touched.
+ * Move threads to the app's Trash (one transaction): only `deleted_at` is set.
+ * Messages, file rows, session links and <app_data>/slack-threads/<id>/ stay,
+ * so the app can restore the thread or purge it for good.
  */
 export function deleteThreads({ ids, sources } = {}) {
   const list = normIds(ids);
+  const now = nowRfc3339();
   const deleted = tx((d) => {
-    const delMsgs = d.prepare('DELETE FROM slack_messages WHERE thread_id = ?');
-    const delFiles = d.prepare('DELETE FROM slack_files WHERE thread_id = ?');
-    const delLinks = d.prepare('DELETE FROM slack_thread_runs WHERE thread_id = ?');
-    const delRow = d.prepare('DELETE FROM slack_threads WHERE id = ?');
-    return list.filter((id) => {
-      if (!visible(id, sources, d)) return false;
-      delMsgs.run(id);
-      delFiles.run(id);
-      delLinks.run(id);
-      return delRow.run(id).changes > 0;
-    });
+    const trash = d.prepare('UPDATE slack_threads SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL');
+    return list.filter((id) => visible(id, sources, d) && trash.run(now, id).changes > 0).length;
   });
-  let dirsRemoved = 0;
-  for (const id of deleted) {
-    const dir = threadDir(id);
-    if (!dir || !existsSync(dir)) continue;
-    try {
-      rmSync(dir, { recursive: true, force: true });
-      dirsRemoved += 1;
-    } catch {
-      /* best effort — the rows are already gone */
-    }
-  }
-  return { deleted: deleted.length, requested: list.length, dirs_removed: dirsRemoved };
+  return { deleted, requested: list.length };
 }

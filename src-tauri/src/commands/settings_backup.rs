@@ -29,11 +29,11 @@ use crate::commands::library_items::{self, LibraryKind};
 use crate::commands::mcp::McpServer;
 use crate::commands::projects::{check_appearance, PROJECT_COLORS, PROJECT_ICONS};
 use crate::commands::settings::is_portable_setting;
-use crate::commands::settings_backup_threads::ThreadOrigin;
+use crate::commands::settings_backup_threads::{after_thread_import, revive_thread, thread_by_key, trashed_thread_count, ThreadOrigin};
 use crate::commands::{channels_backup as cb, mcp, rules, skills, vps_servers, worktree_scripts_backup as ws};
 use crate::db::Db;
 use crate::secrets::{self, GoogleClientCreds, McpSecrets};
-use crate::slack_threads::{store as slack_store, SlackThreadsState};
+use crate::slack_threads::store as slack_store;
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine;
 use dryoc::classic::crypto_aead_xchacha20poly1305_ietf::{
@@ -46,7 +46,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, State};
 use uuid::Uuid;
 use notes_backup::{import_note, NoteEntry};
 use home_remap::{is_foreign, remap_home};
@@ -1578,7 +1578,8 @@ async fn collect_slack(
                 t.thread_url, t.fetched_at, t.reply_count, t.last_reply_ts, t.last_seen_ts, \
                 t.search_text, t.legacy, t.legacy_content, \
                 p.name AS project_name, p.path AS project_path \
-         FROM slack_threads t LEFT JOIN projects p ON p.id = t.project_id ORDER BY t.position",
+         FROM slack_threads t LEFT JOIN projects p ON p.id = t.project_id \
+         WHERE t.deleted_at IS NULL ORDER BY t.position",
     )
     .fetch_all(db)
     .await
@@ -1986,6 +1987,7 @@ async fn apply_bundle(
 
     if !bundle.slack_threads.is_empty() {
         import_slack_caches(db, &bundle, &mut report).await;
+        let trashed = trashed_thread_count(db).await;
         let mut created = Vec::new();
         for entry in &bundle.slack_threads {
             let result = import_slack_thread(db, entry).await.map(|(outcome, id)| {
@@ -1996,14 +1998,7 @@ async fn apply_bundle(
             });
             report.record("slackThreads", &entry.title, result);
         }
-        // New threads are `pending`: the fetch job pulls them again (files, new replies) and
-        // keeps the imported translations of unchanged messages.
-        if let Some(state) = app.try_state::<SlackThreadsState>() {
-            for id in &created {
-                state.enqueue(id, false);
-            }
-        }
-        crate::slack_threads::emit_all_changed(&app);
+        after_thread_import(app, db, &created, trashed).await;
     }
 
     // Last, so a service a switch turns on finds everything else imported.
@@ -2920,14 +2915,7 @@ async fn import_slack_thread(
 ) -> Result<(Upsert, String), String> {
     let err = |e: sqlx::Error| e.to_string();
     let local: Option<String> = match (&entry.channel_id, &entry.thread_ts) {
-        (Some(channel), Some(ts)) => sqlx::query_scalar(
-            "SELECT id FROM slack_threads WHERE channel_id = ? AND thread_ts = ? LIMIT 1",
-        )
-        .bind(channel)
-        .bind(ts)
-        .fetch_optional(db)
-        .await
-        .map_err(err)?,
+        (Some(channel), Some(ts)) => thread_by_key(db, channel, ts).await.map_err(err)?,
         _ => id_by(db, "slack_threads", "id", &entry.id).await?,
     };
     let project_id = resolve_project(db, &entry.project).await;
@@ -2945,6 +2933,7 @@ async fn import_slack_thread(
         .map_err(err)?
         .rows_affected()
             > 0;
+        changed |= revive_thread(db, &id).await.map_err(err)?;
         if entry.title_custom {
             changed |= sqlx::query(
                 "UPDATE slack_threads SET title = ?, title_custom = 1 \

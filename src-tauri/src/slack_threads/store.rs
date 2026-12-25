@@ -137,6 +137,9 @@ pub struct AddSlackThreadResult {
     /// Set when the row was put straight into `error` (e.g. `no_token`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error_code: Option<String>,
+    /// The row came back from the Trash (same key added again).
+    #[serde(skip)]
+    pub revived: bool,
 }
 
 pub fn internal(e: impl std::fmt::Display) -> CodedError {
@@ -158,17 +161,25 @@ pub fn thread_dir(app_data: &Path, id: &str) -> PathBuf {
     app_data.join(THREADS_DIR).join(id)
 }
 
-/// Remove a thread's dir (safe ids only); missing dir is fine.
+/// Remove a thread's dir (safe ids only); missing dir is fine. A failure is
+/// only logged.
 pub fn remove_thread_dir(app_data: &Path, id: &str) {
+    if let Err(e) = try_remove_thread_dir(app_data, id) {
+        tracing::warn!(event = "slack_thread_dir_remove_failed", id = %id, error = %e);
+    }
+}
+
+/// [`remove_thread_dir`] that returns the failure, for a purge to report the
+/// path it could not remove.
+pub fn try_remove_thread_dir(app_data: &Path, id: &str) -> Result<(), String> {
     if !is_safe_id(id) {
-        return;
+        return Ok(());
     }
     let dir = thread_dir(app_data, id);
     if dir.exists() {
-        if let Err(e) = std::fs::remove_dir_all(&dir) {
-            tracing::warn!(event = "slack_thread_dir_remove_failed", id = %id, error = %e);
-        }
+        std::fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
     }
+    Ok(())
 }
 
 /// Trimmed title of 1–200 chars.
@@ -221,8 +232,8 @@ pub async fn upsert_identity(db: &Db, auth: &super::api::AuthInfo) -> Result<(),
     Ok(())
 }
 
-/// Row with the same `(channel_id, thread_ts)`, or a legacy row without a key
-/// whose `thread_url` parses to it.
+/// Live row (not in the Trash) with the same `(channel_id, thread_ts)`, or a
+/// live legacy row without a key whose `thread_url` parses to it.
 pub async fn find_by_key(
     db: &Db,
     channel_id: &str,
@@ -230,7 +241,8 @@ pub async fn find_by_key(
     exclude: Option<&str>,
 ) -> Result<Option<String>, sqlx::Error> {
     let direct: Option<String> = sqlx::query_scalar(
-        "SELECT id FROM slack_threads WHERE channel_id = ? AND thread_ts = ? AND id <> ?",
+        "SELECT id FROM slack_threads WHERE channel_id = ? AND thread_ts = ? AND id <> ? \
+         AND deleted_at IS NULL",
     )
     .bind(channel_id)
     .bind(thread_ts)
@@ -242,7 +254,7 @@ pub async fn find_by_key(
     }
     let legacy: Vec<(String, Option<String>)> = sqlx::query_as(
         "SELECT id, thread_url FROM slack_threads WHERE channel_id IS NULL AND id <> ? \
-         ORDER BY updated_at DESC",
+         AND deleted_at IS NULL ORDER BY updated_at DESC",
     )
     .bind(exclude.unwrap_or(""))
     .fetch_all(db)
@@ -251,6 +263,52 @@ pub async fn find_by_key(
         let l = parse_thread_link_any(url.as_deref()?).ok()?;
         (l.channel_id == channel_id && l.thread_ts == thread_ts).then_some(id)
     }))
+}
+
+/// Id and project of the newest row in the Trash with this key (a re-add
+/// revives it instead of creating a twin).
+pub async fn trashed_by_key(
+    db: &Db,
+    channel_id: &str,
+    thread_ts: &str,
+) -> Result<Option<(String, Option<String>)>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT id, project_id FROM slack_threads WHERE channel_id = ? AND thread_ts = ? \
+         AND deleted_at IS NOT NULL ORDER BY deleted_at DESC LIMIT 1",
+    )
+    .bind(channel_id)
+    .bind(thread_ts)
+    .fetch_optional(db)
+    .await
+}
+
+/// Takes the row in the Trash with this key out of it; its id, if there was one.
+/// Callers look for a live row first ([`find_by_key`]).
+pub async fn revive_by_key(
+    db: &Db,
+    channel_id: &str,
+    thread_ts: &str,
+) -> Result<Option<String>, sqlx::Error> {
+    let Some((id, _)) = trashed_by_key(db, channel_id, thread_ts).await? else {
+        return Ok(None);
+    };
+    sqlx::query(
+        "UPDATE slack_threads SET deleted_at = NULL WHERE id = ? AND deleted_at IS NOT NULL",
+    )
+    .bind(&id)
+    .execute(db)
+    .await?;
+    Ok(Some(id))
+}
+
+/// Whether the row is gone for good (purged or never there), so its files may
+/// go too; a row in the Trash keeps them. A DB error counts as "not gone".
+pub async fn is_gone(db: &Db, id: &str) -> bool {
+    let n: Result<i64, _> = sqlx::query_scalar("SELECT COUNT(*) FROM slack_threads WHERE id = ?")
+        .bind(id)
+        .fetch_one(db)
+        .await;
+    matches!(n, Ok(0))
 }
 
 /// What `add_or_requeue` decided.
@@ -279,9 +337,16 @@ pub async fn add_or_requeue(
     static ADD_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     let _guard = ADD_LOCK.lock().await;
     let ts = now();
-    let existing = find_by_key(db, &link.channel_id, &link.thread_ts, None)
+    let mut existing = find_by_key(db, &link.channel_id, &link.thread_ts, None)
         .await
         .map_err(internal)?;
+    let mut revived = false;
+    if existing.is_none() {
+        existing = revive_by_key(db, &link.channel_id, &link.thread_ts)
+            .await
+            .map_err(internal)?;
+        revived = existing.is_some();
+    }
     let has_token = missing_token.is_none();
     let (status, error_code) = match missing_token {
         None => ("pending", None),
@@ -321,6 +386,7 @@ pub async fn add_or_requeue(
                     status: "existing",
                     fetch_status,
                     error_code: if running { None } else { error_code },
+                    revived,
                 },
             })
         }
@@ -364,6 +430,7 @@ pub async fn add_or_requeue(
                     status: "created",
                     fetch_status: status.to_string(),
                     error_code,
+                    revived: false,
                 },
             })
         }
@@ -546,7 +613,7 @@ pub async fn list(
     project_id: Option<&str>,
     query: Option<&str>,
 ) -> Result<Vec<SlackThreadSummary>, CodedError> {
-    let mut sql = format!("{SUMMARY_SQL} WHERE 1 = 1");
+    let mut sql = format!("{SUMMARY_SQL} WHERE t.deleted_at IS NULL");
     if project_id.is_some() {
         sql.push_str(" AND t.project_id = ?");
     }
@@ -578,7 +645,7 @@ pub async fn list(
 }
 
 pub async fn get_summary(db: &Db, id: &str) -> Result<SlackThreadSummary, CodedError> {
-    let row = sqlx::query(&format!("{SUMMARY_SQL} WHERE t.id = ?"))
+    let row = sqlx::query(&format!("{SUMMARY_SQL} WHERE t.id = ? AND t.deleted_at IS NULL"))
         .bind(id)
         .fetch_optional(db)
         .await
@@ -811,11 +878,13 @@ pub async fn get_view(db: &Db, app_data: &Path, id: &str) -> Result<SlackThreadV
 
 /// `last_seen_ts = last_reply_ts` (no `updated_at` bump).
 pub async fn mark_seen(db: &Db, id: &str) -> Result<(), CodedError> {
-    let r = sqlx::query("UPDATE slack_threads SET last_seen_ts = last_reply_ts WHERE id = ?")
-        .bind(id)
-        .execute(db)
-        .await
-        .map_err(internal)?;
+    let r = sqlx::query(
+        "UPDATE slack_threads SET last_seen_ts = last_reply_ts WHERE id = ? AND deleted_at IS NULL",
+    )
+    .bind(id)
+    .execute(db)
+    .await
+    .map_err(internal)?;
     if r.rows_affected() == 0 {
         return Err(not_found(id));
     }
@@ -825,7 +894,8 @@ pub async fn mark_seen(db: &Db, id: &str) -> Result<(), CodedError> {
 pub async fn rename(db: &Db, id: &str, title: &str) -> Result<SlackThreadSummary, CodedError> {
     let title = validate_title(title)?;
     let r = sqlx::query(
-        "UPDATE slack_threads SET title = ?, title_custom = 1, updated_at = ? WHERE id = ?",
+        "UPDATE slack_threads SET title = ?, title_custom = 1, updated_at = ? \
+         WHERE id = ? AND deleted_at IS NULL",
     )
     .bind(&title)
     .bind(now())
@@ -844,13 +914,15 @@ pub async fn set_project(db: &Db, id: &str, project_id: Option<&str>) -> Result<
     if let Some(pid) = project_id {
         check_project(db, pid).await?;
     }
-    let r = sqlx::query("UPDATE slack_threads SET project_id = ?, updated_at = ? WHERE id = ?")
-        .bind(project_id)
-        .bind(now())
-        .bind(id)
-        .execute(db)
-        .await
-        .map_err(internal)?;
+    let r = sqlx::query(
+        "UPDATE slack_threads SET project_id = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL",
+    )
+    .bind(project_id)
+    .bind(now())
+    .bind(id)
+    .execute(db)
+    .await
+    .map_err(internal)?;
     if r.rows_affected() == 0 {
         return Err(not_found(id));
     }
@@ -871,10 +943,19 @@ pub async fn reorder(db: &Db, ids: &[String]) -> Result<(), CodedError> {
     tx.commit().await.map_err(internal)
 }
 
-/// Delete threads: children (incl. session links) explicitly, then the rows
-/// (one transaction), then each thread dir. The avatar cache is shared and
-/// kept. Returns the ids that existed.
+/// Delete threads for good: [`delete_rows`], then each thread dir. The avatar
+/// cache is shared and kept. Returns the ids that existed.
 pub async fn delete(db: &Db, app_data: &Path, ids: &[String]) -> Result<Vec<String>, CodedError> {
+    let existed = delete_rows(db, ids).await?;
+    for id in ids {
+        remove_thread_dir(app_data, id);
+    }
+    Ok(existed)
+}
+
+/// Delete thread rows and their children (incl. session links) in one
+/// transaction; the dirs stay. Returns the ids that existed.
+pub async fn delete_rows(db: &Db, ids: &[String]) -> Result<Vec<String>, CodedError> {
     let mut existed = Vec::new();
     let mut tx = db.begin().await.map_err(internal)?;
     for id in ids {
@@ -903,9 +984,6 @@ pub async fn delete(db: &Db, app_data: &Path, ids: &[String]) -> Result<Vec<Stri
         }
     }
     tx.commit().await.map_err(internal)?;
-    for id in ids {
-        remove_thread_dir(app_data, id);
-    }
     Ok(existed)
 }
 

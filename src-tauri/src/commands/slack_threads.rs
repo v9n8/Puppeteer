@@ -183,7 +183,7 @@ pub async fn reorder_slack_threads(
     Ok(())
 }
 
-/// Delete threads: messages, files, rows and `slack-threads/<id>/`.
+/// Move threads to the Trash (`SlackThreadsState::delete`); the Trash restores or purges them.
 #[tauri::command]
 pub async fn delete_slack_threads(
     state: State<'_, SlackThreadsState>,

@@ -146,14 +146,21 @@ async fn run_links_hide_missing_runs_and_are_cleaned_up() {
     assert!(!run_links::unlink(&db, &id, "r3").await.unwrap());
     assert_eq!(count(db.clone()).await, 0);
 
-    // Deleting the thread drops its links.
+    // A thread in the Trash keeps its links but is not shown or linked; the
+    // purge drops them.
     run_links::link(&db, &id, "r3", "manual").await.unwrap();
     state.delete(std::slice::from_ref(&id)).await.unwrap();
-    assert_eq!(count(db.clone()).await, 0);
+    assert_eq!(count(db.clone()).await, 1);
     assert!(run_links::threads_of_run(&db, "r3")
         .await
         .unwrap()
         .is_empty());
+    assert_eq!(
+        run_links::link(&db, &id, "r3", "manual").await.unwrap_err().code,
+        "not_found"
+    );
+    crate::trash_kinds::thread::purge(&db, &app_data, &id).await.unwrap();
+    assert_eq!(count(db.clone()).await, 0);
 }
 
 #[tokio::test]

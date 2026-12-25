@@ -915,3 +915,81 @@ fn bot_tokens_travel_only_in_the_sealed_part() {
     assert!(bundle.bots.telegram_bots.is_empty());
     assert!(serde_json::to_value(&bundle).unwrap()["bots"]["telegramBots"].is_array());
 }
+
+async fn trash_thread(db: &Db, id: &str) {
+    sqlx::query("UPDATE slack_threads SET deleted_at = 'd' WHERE id = ?").bind(id).execute(db).await.unwrap();
+}
+
+async fn thread_deleted_at(db: &Db, id: &str) -> Option<String> {
+    sqlx::query_scalar("SELECT deleted_at FROM slack_threads WHERE id = ?").bind(id).fetch_one(db).await.unwrap()
+}
+
+#[tokio::test]
+async fn a_thread_in_the_trash_is_not_exported_and_an_import_brings_it_back() {
+    let source = test_db().await;
+    origin_thread(&source, "th-live", "C1", "slack", true).await;
+    origin_thread(&source, "th-gone", "C2", "slack", true).await;
+    trash_thread(&source, "th-gone").await;
+    let (mut threads, _, _) = collect_slack(&source).await.unwrap();
+    assert_eq!(threads.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["th-live"]);
+
+    // Matched by key: a live local thread first, else the one in the Trash, which comes back.
+    let target = test_db().await;
+    origin_thread(&target, "old", "C1", "slack", true).await;
+    trash_thread(&target, "old").await;
+    origin_thread(&target, "live", "C1", "slack", true).await;
+    assert_eq!(import_slack_thread(&target, &threads[0]).await.unwrap().1, "live");
+    assert_eq!(thread_deleted_at(&target, "old").await.as_deref(), Some("d"), "the trashed twin stays");
+    assert_eq!(trashed_thread_count(&target).await, 1, "no thread came back");
+    // Trashed mid-fetch: it comes back `pending`, so the queue picks it up again.
+    trash_thread(&target, "live").await;
+    set_fetch_status(&target, "live", "fetching").await;
+    sqlx::query("DELETE FROM slack_threads WHERE id = 'old'").execute(&target).await.unwrap();
+    assert_eq!(trashed_thread_count(&target).await, 1);
+    let (outcome, id) = import_slack_thread(&target, &threads[0]).await.unwrap();
+    assert_eq!((outcome, id.as_str()), (Upsert::Updated, "live"));
+    assert_eq!(thread_deleted_at(&target, "live").await, None);
+    assert_eq!(fetch_status(&target, "live").await, "pending");
+    assert_eq!(trashed_thread_count(&target).await, 0);
+
+    // Matched by id (no key in the backup): the same.
+    trash_thread(&target, "live").await;
+    set_fetch_status(&target, "live", "translating").await;
+    threads[0].id = "live".into();
+    threads[0].channel_id = None;
+    let (outcome, id) = import_slack_thread(&target, &threads[0]).await.unwrap();
+    assert_eq!((outcome, id.as_str()), (Upsert::Updated, "live"));
+    assert_eq!(thread_deleted_at(&target, "live").await, None);
+    assert_eq!(fetch_status(&target, "live").await, "pending");
+
+    // A live thread keeps its status: only one coming out of the Trash is reset.
+    set_fetch_status(&target, "live", "fetching").await;
+    import_slack_thread(&target, &threads[0]).await.unwrap();
+    assert_eq!(fetch_status(&target, "live").await, "fetching");
+    // A finished one in the Trash comes back as it was.
+    trash_thread(&target, "live").await;
+    set_fetch_status(&target, "live", "ready").await;
+    import_slack_thread(&target, &threads[0]).await.unwrap();
+    assert_eq!(fetch_status(&target, "live").await, "ready");
+
+    // The events need an AppHandle (no mock runtime here): check they are sent when the
+    // Trash count moved. A Windows checkout has CRLF line endings.
+    let src = include_str!("settings_backup.rs").replace("\r\n", "\n");
+    let apply = &src[src.find("async fn apply_bundle(").unwrap()..];
+    let apply = &apply[..apply.find("\n}\n").unwrap()];
+    assert!(apply.contains("let trashed = trashed_thread_count(db).await;"));
+    assert!(apply.contains("after_thread_import(app, db, &created, trashed).await"));
+    let side = include_str!("settings_backup_threads.rs").replace("\r\n", "\n");
+    let after = &side[side.find("async fn after_thread_import(").unwrap()..];
+    assert!(after.contains("trashed_thread_count(db).await == trashed_before"));
+    assert!(after.contains("crate::trash_kinds::thread::changed(app);"));
+    assert!(after.contains("notify_trash_changed(app);"));
+}
+
+async fn set_fetch_status(db: &Db, id: &str, status: &str) {
+    sqlx::query("UPDATE slack_threads SET fetch_status = ? WHERE id = ?").bind(status).bind(id).execute(db).await.unwrap();
+}
+
+async fn fetch_status(db: &Db, id: &str) -> String {
+    sqlx::query_scalar("SELECT fetch_status FROM slack_threads WHERE id = ?").bind(id).fetch_one(db).await.unwrap()
+}

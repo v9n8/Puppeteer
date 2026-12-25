@@ -328,7 +328,7 @@ export function slackThreadTools({ snippetAround, sourcesOn = () => undefined })
 
     slack_threads_delete: {
       description:
-        'Delete one or more Slack threads by id (permanent): removes the thread, its messages and file records in one transaction, then its downloaded files folder. Pass a single id or a list.',
+        "Move one or more Slack threads to the app's Trash by id (restorable there; nothing is removed). Pass a single id or a list.",
       inputSchema: {
         type: 'object',
         properties: {
@@ -338,7 +338,7 @@ export function slackThreadTools({ snippetAround, sourcesOn = () => undefined })
       },
       handler: (a) => {
         const r = store.deleteThreads({ ids: a.ids ?? a.id, sources: sourcesOn() });
-        return `Deleted ${r.deleted}/${r.requested} Slack thread(s) (${r.dirs_removed} file folder(s) removed).`;
+        return `Moved ${r.deleted}/${r.requested} Slack thread(s) to the Trash.`;
       },
     },
 

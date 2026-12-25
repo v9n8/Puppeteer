@@ -60,12 +60,13 @@ pub async fn link(
             format!("unknown link source: {source}"),
         ));
     }
-    let thread: Option<Option<String>> =
-        sqlx::query_scalar("SELECT project_id FROM slack_threads WHERE id = ?")
-            .bind(thread_id)
-            .fetch_optional(db)
-            .await
-            .map_err(internal)?;
+    let thread: Option<Option<String>> = sqlx::query_scalar(
+        "SELECT project_id FROM slack_threads WHERE id = ? AND deleted_at IS NULL",
+    )
+    .bind(thread_id)
+    .fetch_optional(db)
+    .await
+    .map_err(internal)?;
     let thread_project = thread.ok_or_else(|| not_found(thread_id))?;
     let run_project: String = sqlx::query_scalar("SELECT project_id FROM runs WHERE id = ?")
         .bind(run_id)
@@ -161,7 +162,7 @@ pub async fn threads_of_run(db: &Db, run_id: &str) -> Result<Vec<SlackThreadSumm
     let ids: Vec<String> = sqlx::query_scalar(
         "SELECT l.thread_id FROM slack_thread_runs l \
          JOIN slack_threads t ON t.id = l.thread_id \
-         WHERE l.run_id = ? ORDER BY l.linked_at DESC",
+         WHERE l.run_id = ? AND t.deleted_at IS NULL ORDER BY l.linked_at DESC",
     )
     .bind(run_id)
     .fetch_all(db)

@@ -44,7 +44,7 @@ pub(in crate::slack_threads) async fn fetch(
 ) -> Result<Option<(FetchedThread, Box<dyn LateSteps>)>, Fail> {
     type Row = (Option<String>, Option<String>, Option<String>, bool);
     let (bot_url, channel_id, thread_ts, stored): Row =
-        sqlx::query_as(&format!("SELECT thread_url, channel_id, thread_ts, {STORED} FROM slack_threads WHERE id = ?"))
+        sqlx::query_as(&format!("SELECT thread_url, channel_id, thread_ts, {STORED} FROM slack_threads WHERE id = ? AND deleted_at IS NULL"))
             .bind(&job.id)
             .fetch_optional(job.db())
             .await?

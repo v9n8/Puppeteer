@@ -42,11 +42,13 @@ import TelegramImportPanel from '@/components/slack/TelegramImportPanel.vue'
 import TelegramBotThreadAdd from '@/components/slack/TelegramBotThreadAdd.vue'
 import { useSlackText } from '@/components/slack/useSlackText'
 import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
-import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
+import { useTrashToast } from '@/composables/useTrashToast'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useFloatingWindow } from '@/composables/useFloatingWindow'
 import { createSeenGuard } from '@/lib/slackThreadUtils'
+import { trashThreads } from '@/lib/slackThreadTrash'
+import { EVT_TRASH_CHANGED } from '@/lib/trash'
 import {
   SLACK_WINDOW_ADD,
   SLACK_WINDOW_SELECT,
@@ -81,7 +83,7 @@ import {
 const { t } = useI18n()
 const { toast } = useToast()
 const { toastError } = useFeatureErrorToast()
-const { confirm } = useConfirm()
+const trashToast = useTrashToast()
 const { errorText } = useSlackText()
 const store = useSlackThreadsStore()
 const projects = useProjectsStore()
@@ -273,17 +275,16 @@ async function onProjectChange(next: string | null) {
   }
 }
 
+/** Moves the open thread to the Trash; the toast's Undo restores it. */
 async function removeThread() {
   const v = view.value
   if (!v) return
-  const ok = await confirm({
-    title: t('slackThread.confirm.deleteTitle'),
-    message: t('slackThread.confirm.deleteMessage'),
-    confirmLabel: t('common.delete'),
-  })
-  if (!ok) return
   try {
-    await store.remove([v.id])
+    await trashThreads([{ id: v.id, name: v.title || t('slackThread.untitled') }], {
+      remove: store.remove,
+      restore: store.restore,
+      ...trashToast,
+    })
   } catch (e) {
     toastError(e, { fallback: String(e) })
   }
@@ -496,6 +497,13 @@ onMounted(async () => {
         }),
       )
     }
+    // A thread restored, purged or re-added from the Trash.
+    unlisten.push(
+      await listen(EVT_TRASH_CHANGED, () => {
+        scheduleList()
+        scheduleView()
+      }),
+    )
     // MCP sidecar writes (rename / delete / set_project) emit no Tauri event.
     unlisten.push(
       await getCurrentWindow().onFocusChanged(({ payload: focused }) => {

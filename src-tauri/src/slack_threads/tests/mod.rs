@@ -61,6 +61,8 @@ pub struct RecEvents {
     pub progress: Mutex<Vec<SlackThreadProgress>>,
     pub finished: Mutex<Vec<(String, bool)>>,
     pub received: Mutex<Vec<String>>,
+    /// `trash_changed` calls.
+    pub trash_changed: Mutex<usize>,
 }
 
 impl SlackEvents for RecEvents {
@@ -78,6 +80,9 @@ impl SlackEvents for RecEvents {
     }
     fn api_job_finished(&self, id: &str, _title: &str, ready: bool) {
         self.finished.lock().unwrap().push((id.to_string(), ready));
+    }
+    fn trash_changed(&self) {
+        *self.trash_changed.lock().unwrap() += 1;
     }
 }
 
@@ -615,6 +620,7 @@ mod telegram_import;
 mod telegram_bot;
 mod telegram_bot_more;
 mod write_lock;
+mod trash;
 
 #[path = "../dm_tests.rs"]
 mod dm_tests;

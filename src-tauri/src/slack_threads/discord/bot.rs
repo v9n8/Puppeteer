@@ -294,5 +294,8 @@ pub async fn add_thread(state: &SlackThreadsState, url: &str, project_id: Option
         state.enqueue(&out.result.id, false);
     }
     ctx.emit_changed(&out.result.id, if out.result.status == "created" { "created" } else { "updated" });
+    if out.result.revived {
+        ctx.events.trash_changed();
+    }
     Ok(out.result)
 }

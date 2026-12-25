@@ -85,7 +85,10 @@ pub async fn run_job_mode(ctx: &SlackCtx, id: &str, mode: JobMode) -> JobEnd {
     match result {
         Ok(end) => end,
         Err(Fail::Deleted) => {
-            store::remove_thread_dir(&ctx.app_data, id);
+            // A row in the Trash keeps its files until a purge.
+            if store::is_gone(&ctx.db, id).await {
+                store::remove_thread_dir(&ctx.app_data, id);
+            }
             JobEnd::Deleted
         }
         Err(Fail::Merged(other)) => JobEnd::MergedInto(other),
@@ -130,11 +133,13 @@ impl Job<'_> {
         status: &'static str,
         phase: &'static str,
     ) -> Result<(), Fail> {
-        let r = sqlx::query("UPDATE slack_threads SET fetch_status = ? WHERE id = ?")
-            .bind(status)
-            .bind(&self.id)
-            .execute(self.db())
-            .await?;
+        let r = sqlx::query(
+            "UPDATE slack_threads SET fetch_status = ? WHERE id = ? AND deleted_at IS NULL",
+        )
+        .bind(status)
+        .bind(&self.id)
+        .execute(self.db())
+        .await?;
         if r.rows_affected() == 0 {
             return Err(Fail::Deleted);
         }
@@ -159,7 +164,7 @@ impl Job<'_> {
     async fn fail(&mut self, e: CodedError) -> JobEnd {
         let r = sqlx::query(
             "UPDATE slack_threads SET fetch_status = 'error', fetch_error_code = ?, \
-             fetch_error = ?, warnings = ? WHERE id = ?",
+             fetch_error = ?, warnings = ? WHERE id = ? AND deleted_at IS NULL",
         )
         .bind(&e.code)
         .bind(&e.detail)
@@ -168,7 +173,9 @@ impl Job<'_> {
         .execute(self.db())
         .await;
         if !matches!(r, Ok(ref r) if r.rows_affected() > 0) {
-            store::remove_thread_dir(&self.ctx.app_data, &self.id);
+            if store::is_gone(self.db(), &self.id).await {
+                store::remove_thread_dir(&self.ctx.app_data, &self.id);
+            }
             return JobEnd::Deleted;
         }
         tracing::info!(event = "slack_thread_job_failed", id = %self.id, code = %e.code);
@@ -194,7 +201,8 @@ impl Job<'_> {
     /// other one is deleted.
     pub(super) async fn ensure_key(&mut self, link: &ThreadLink) -> Result<(), Fail> {
         let current: Option<(Option<String>, Option<String>, Option<String>)> = sqlx::query_as(
-            "SELECT channel_id, thread_ts, thread_url FROM slack_threads WHERE id = ?",
+            "SELECT channel_id, thread_ts, thread_url FROM slack_threads \
+             WHERE id = ? AND deleted_at IS NULL",
         )
         .bind(&self.id)
         .fetch_optional(self.db())
@@ -234,7 +242,7 @@ impl Job<'_> {
         }
         let r = sqlx::query(
             "UPDATE slack_threads SET channel_id = ?, thread_ts = ?, thread_url = ?, \
-             workspace_domain = ? WHERE id = ?",
+             workspace_domain = ? WHERE id = ? AND deleted_at IS NULL",
         )
         .bind(&link.channel_id)
         .bind(&link.thread_ts)
@@ -251,7 +259,8 @@ impl Job<'_> {
 
     async fn run(&mut self) -> Result<JobEnd, Fail> {
         let row: Option<(Option<String>, i64, Option<String>, String, i64)> = sqlx::query_as(
-            "SELECT thread_url, legacy, project_id, source, translate FROM slack_threads WHERE id = ?",
+            "SELECT thread_url, legacy, project_id, source, translate FROM slack_threads \
+             WHERE id = ? AND deleted_at IS NULL",
         )
         .bind(&self.id)
         .fetch_optional(self.db())
@@ -337,7 +346,8 @@ impl Job<'_> {
         self.refresh_derived().await?;
         let r = sqlx::query(
             "UPDATE slack_threads SET fetch_status = 'ready', fetch_error_code = NULL, \
-             fetch_error = NULL, fetched_at = COALESCE(?, fetched_at), warnings = ? WHERE id = ?",
+             fetch_error = NULL, fetched_at = COALESCE(?, fetched_at), warnings = ? \
+             WHERE id = ? AND deleted_at IS NULL",
         )
         .bind(fetched.then(|| chrono::Utc::now().to_rfc3339()))
         .bind(self.warnings_json())

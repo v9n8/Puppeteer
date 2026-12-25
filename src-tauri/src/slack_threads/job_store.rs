@@ -258,7 +258,8 @@ impl Job<'_> {
             "UPDATE slack_threads SET team_id = ?, workspace = ?, workspace_domain = ?, \
              channel_id = ?, channel = COALESCE(?, channel, channel_id), thread_ts = ?, \
              thread_url = ?, reply_count = ?, last_reply_ts = ?, legacy = 0, \
-             legacy_content = NULL, fetched_at = COALESCE(?, fetched_at) WHERE id = ?",
+             legacy_content = NULL, fetched_at = COALESCE(?, fetched_at) \
+             WHERE id = ? AND deleted_at IS NULL",
         )
         .bind(&fetched.team_id)
         .bind(&fetched.team_name)
@@ -412,12 +413,13 @@ impl Job<'_> {
     /// transcript from the stored messages (translated or not; only the
     /// originals while translation is off).
     pub(super) async fn refresh_derived(&mut self) -> Result<(), Fail> {
-        let team: Option<String> =
-            sqlx::query_scalar("SELECT team_id FROM slack_threads WHERE id = ?")
-                .bind(&self.id)
-                .fetch_optional(self.db())
-                .await?
-                .ok_or(Fail::Deleted)?;
+        let team: Option<String> = sqlx::query_scalar(
+            "SELECT team_id FROM slack_threads WHERE id = ? AND deleted_at IS NULL",
+        )
+        .bind(&self.id)
+        .fetch_optional(self.db())
+        .await?
+        .ok_or(Fail::Deleted)?;
         let all_names = store::load_names(self.db()).await?;
         let names = team
             .as_deref()
@@ -469,7 +471,8 @@ impl Job<'_> {
             .unwrap_or_else(|| DEFAULT_TITLE.to_string());
         let r = sqlx::query(
             "UPDATE slack_threads SET search_text = ?, \
-             title = CASE WHEN title_custom = 0 THEN ? ELSE title END WHERE id = ?",
+             title = CASE WHEN title_custom = 0 THEN ? ELSE title END \
+             WHERE id = ? AND deleted_at IS NULL",
         )
         .bind(&search_text)
         .bind(&auto_title)

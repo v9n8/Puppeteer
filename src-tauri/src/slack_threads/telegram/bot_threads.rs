@@ -280,7 +280,8 @@ pub async fn rows_to_refresh(db: &Db, changed: &[Changed]) -> sqlx::Result<Vec<S
         let set = serde_json::Value::from(ids.iter().cloned().collect::<Vec<_>>()).to_string();
         let rows: Vec<String> = sqlx::query_scalar(
             "SELECT DISTINCT t.id FROM slack_threads t JOIN slack_messages m ON m.thread_id = t.id \
-             WHERE t.source = 'telegram' AND t.thread_url IS NOT NULL AND t.channel_id IN (?, ?) \
+             WHERE t.source = 'telegram' AND t.thread_url IS NOT NULL AND t.deleted_at IS NULL \
+             AND t.channel_id IN (?, ?) \
              AND substr(m.ts, instr(m.ts, '.') + 1) IN (SELECT value FROM json_each(?))",
         )
         .bind(chat)
@@ -293,7 +294,7 @@ pub async fn rows_to_refresh(db: &Db, changed: &[Changed]) -> sqlx::Result<Vec<S
     for (in_topic, t) in &topics {
         let whole: Vec<String> = sqlx::query_scalar(
             "SELECT id FROM slack_threads WHERE source = 'telegram' AND thread_url IS NOT NULL \
-             AND channel_id = ? AND substr(thread_ts, instr(thread_ts, '.') + 1) = ?",
+             AND deleted_at IS NULL AND channel_id = ? AND substr(thread_ts, instr(thread_ts, '.') + 1) = ?",
         )
         .bind(in_topic)
         .bind(format!("{t:010}"))
@@ -405,6 +406,9 @@ pub async fn add(
         .map_err(store::internal)?;
     state.enqueue(&res.id, false);
     ctx.emit_changed(&res.id, if res.status == "created" { "created" } else { "updated" });
+    if res.revived {
+        ctx.events.trash_changed();
+    }
     Ok(res)
 }
 

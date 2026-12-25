@@ -71,10 +71,13 @@ pub async fn require_slack(db: &Db) -> Result<(), String> {
     features::require(db, super::FEATURE).await
 }
 
-/// A missing row and a row of an off source answer the same `not_found`, so a
-/// hidden row cannot be read or changed by id.
+/// Source of a thread that is not in the Trash.
+const LIVE_SOURCE_SQL: &str = "SELECT source FROM slack_threads WHERE id = ? AND deleted_at IS NULL";
+
+/// A missing row, a row in the Trash and a row of an off source answer the
+/// same `not_found`, so a hidden row cannot be read or changed by id.
 pub async fn require_visible(db: &Db, id: &str, enabled: &[&str]) -> Result<(), CodedError> {
-    let source: Option<String> = sqlx::query_scalar("SELECT source FROM slack_threads WHERE id = ?")
+    let source: Option<String> = sqlx::query_scalar(LIVE_SOURCE_SQL)
         .bind(id)
         .fetch_optional(db)
         .await
@@ -88,7 +91,8 @@ pub async fn require_visible(db: &Db, id: &str, enabled: &[&str]) -> Result<(), 
 /// [`require_visible`] for a downloaded file (by `slack_files.id`).
 pub async fn require_visible_file(db: &Db, file_id: &str, enabled: &[&str]) -> Result<(), CodedError> {
     let source: Option<String> = sqlx::query_scalar(
-        "SELECT t.source FROM slack_files f JOIN slack_threads t ON t.id = f.thread_id WHERE f.id = ?",
+        "SELECT t.source FROM slack_files f JOIN slack_threads t ON t.id = f.thread_id \
+         WHERE f.id = ? AND t.deleted_at IS NULL",
     )
     .bind(file_id)
     .fetch_optional(db)
@@ -105,12 +109,12 @@ pub fn keep_enabled(rows: Vec<SlackThreadSummary>, enabled: &[&str]) -> Vec<Slac
     rows.into_iter().filter(|t| enabled.contains(&t.source.as_str())).collect()
 }
 
-/// The ids among `ids` whose row exists and belongs to an enabled source
-/// (order kept). Hidden or missing ids are skipped silently.
+/// The ids among `ids` whose row exists outside the Trash and belongs to an
+/// enabled source (order kept). Hidden or missing ids are skipped silently.
 pub async fn visible_ids(db: &Db, ids: &[String], enabled: &[&str]) -> Result<Vec<String>, CodedError> {
     let mut out = Vec::with_capacity(ids.len());
     for id in ids {
-        let source: Option<String> = sqlx::query_scalar("SELECT source FROM slack_threads WHERE id = ?")
+        let source: Option<String> = sqlx::query_scalar(LIVE_SOURCE_SQL)
             .bind(id)
             .fetch_optional(db)
             .await
