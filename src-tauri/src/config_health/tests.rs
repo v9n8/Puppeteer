@@ -319,10 +319,27 @@ fn emitters_request_a_scan() {
         (include_str!("../commands/accounts_sync.rs"), "emit_changed"),
         (include_str!("../commands/lists_sync.rs"), "emit_changed"),
         (include_str!("../commands/settings_backup/gate.rs"), "apply"),
+        (include_str!("../commands/vps_servers.rs"), "delete_vps_server"),
     ];
     for (src, name) in sources {
         let src = src.replace("\r\n", "\n");
         assert!(fn_body(&src, name).contains("config_health::request_scan("), "{name} must request a scan");
+    }
+}
+
+/// Writes that reach a scan through a list event pinned above (no own call).
+/// The git / cloud account deletes are pinned in `accounts_sync`, the MCP
+/// delete / disable in `lists_sync`.
+#[test]
+fn sign_outs_scan_through_their_list_event() {
+    use crate::commands::accounts_sync::tests::fn_body;
+    let sources = [
+        (include_str!("../commands/claude_accounts/signed_out.rs"), "mark", "emit_changed("),
+        (include_str!("../commands/codex_accounts/signed_out.rs"), "on_signed_out", "emit_changed("),
+    ];
+    for (src, name, event) in sources {
+        let src = src.replace("\r\n", "\n");
+        assert!(fn_body(&src, name).contains(event), "{name} must emit {event}");
     }
 }
 

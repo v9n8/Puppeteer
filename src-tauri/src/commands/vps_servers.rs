@@ -551,6 +551,8 @@ pub async fn delete_vps_server(
         crate::trash_kinds::vps_server::changed(&app);
         crate::commands::trash::emit_changed(&app);
         crate::impact::notify_applied(&app, crate::impact::Origin::Desktop, &done.plan);
+        // The Servers list has no list event that would ask for it (unlike accounts).
+        crate::config_health::request_scan(&app, "infra_delete");
     }
     Ok(())
 }
