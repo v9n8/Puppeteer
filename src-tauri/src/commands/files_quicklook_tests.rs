@@ -106,7 +106,8 @@ fn file_key_is_stable_and_follows_path_mtime_size() {
     assert!(key.chars().all(|c| c.is_ascii_hexdigit()));
     for other in [
         file_key(Path::new("/p/b.docx"), t, 10),
-        file_key(path, t + Duration::from_nanos(1), 10),
+        // 100 ns: a Windows `SystemTime` drops anything finer, as the file system does.
+        file_key(path, t + Duration::from_nanos(100), 10),
         file_key(path, t, 11),
     ] {
         assert_ne!(key, other);

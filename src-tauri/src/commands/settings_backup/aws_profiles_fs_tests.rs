@@ -160,7 +160,8 @@ fn second_backup_in_the_same_second_keeps_the_first() {
     let second = apply(&mac(), &config, &[def("a"), def("b")]).unwrap().backup.unwrap();
     assert_eq!(first, config.with_file_name(BACKUP));
     assert_eq!(second, config.with_file_name(format!("{BACKUP}-1")));
-    assert!(!second.to_string_lossy().contains(':'));
+    // The name only: a Windows path has `:` after its drive letter.
+    assert!(!second.file_name().unwrap().to_string_lossy().contains(':'));
     assert_eq!(fs::read_to_string(&first).unwrap(), OLD);
     assert_eq!(fs::read_to_string(&second).unwrap(), after_a);
 }

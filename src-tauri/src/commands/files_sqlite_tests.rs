@@ -136,7 +136,7 @@ fn text_is_cut_by_characters_and_kept_lossy() {
 
 #[test]
 fn open_options_set_no_writing_pragma() {
-    let src = include_str!("files_sqlite.rs");
+    let src = include_str!("files_sqlite.rs").replace("\r\n", "\n");
     let start = src.find("fn open_options(").unwrap();
     let body = &src[start..start + src[start..].find("\n}\n").unwrap()];
     for banned in ["journal_mode(", "synchronous(", ".pragma(", "file:", "create_if_missing(true)", "read_only(false)"] {

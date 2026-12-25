@@ -162,8 +162,11 @@ async fn a_home_that_cannot_move_is_retried_then_kept_with_its_row() {
     let db = db().await;
     let root = scratch("locked");
     let (a, home) = account(&db, &root, false).await;
-    // A file where the trash folder goes: the move fails on every OS.
-    std::fs::write(root.join(format!(".trash-{a}")), "").unwrap();
+    // A folder with something in it where the trash folder goes: the move fails on every
+    // OS (Windows replaces a plain file there).
+    let blocker = root.join(format!(".trash-{a}"));
+    std::fs::create_dir(&blocker).unwrap();
+    std::fs::write(blocker.join("keep"), "").unwrap();
 
     let started = Instant::now();
     let err = remove_account(&db, &root, &a, NOW).await.unwrap_err();

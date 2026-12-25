@@ -237,7 +237,8 @@ fn a_cmd_shim_runs_as_its_node_script_and_never_through_cmd() {
     let exts: Vec<String> = EXTS.iter().map(|e| e.to_string()).collect();
     let npm = root.join("npm");
     exe(&npm.join("pnpm.CMD"), PNPM_SHIM);
-    let cjs = exe(&npm.join("node_modules/pnpm/bin/pnpm.cjs"), "");
+    // One component per join: a `/` inside one stays as it is on Windows, the shim names `\`.
+    let cjs = exe(&npm.join("node_modules").join("pnpm").join("bin").join("pnpm.cjs"), "");
     let node = exe(&root.join("nodejs/node.EXE"), "");
     let pwsh = exe(&root.join("ps7/pwsh.EXE"), "");
     let path = std::env::join_paths([&npm, &root.join("nodejs"), &root.join("ps7")]).unwrap();

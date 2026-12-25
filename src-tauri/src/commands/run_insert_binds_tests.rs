@@ -48,7 +48,8 @@ fn items(sql: &str, open: usize) -> usize {
 #[test]
 fn each_run_insert_names_one_value_per_column_and_binds_every_placeholder() {
     for (src, name, columns, binds) in INSERTS {
-        let (sql, bound) = insert(src, name);
+        let src = src.replace("\r\n", "\n");
+        let (sql, bound) = insert(&src, name);
         assert_eq!(items(sql, sql.find('(').unwrap()), columns, "{name}: columns");
         assert_eq!(items(sql, sql.find("VALUES (").unwrap() + 7), columns, "{name}: values");
         assert_eq!(sql.matches('?').count(), binds, "{name}: placeholders");
@@ -61,7 +62,8 @@ async fn each_run_insert_prepares_on_the_migrated_schema() {
     let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
     sqlx::migrate!("./migrations").run(&db).await.unwrap();
     for (src, name, _, binds) in INSERTS {
-        let (sql, _) = insert(src, name);
+        let src = src.replace("\r\n", "\n");
+        let (sql, _) = insert(&src, name);
         let statement = db.prepare(sql).await.unwrap_or_else(|e| panic!("{name}: {e}"));
         assert!(matches!(statement.parameters(), Some(Either::Right(n)) if n == binds), "{name}: parameters");
     }
