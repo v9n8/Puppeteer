@@ -92,6 +92,7 @@ mod tests {
             finished_at: chrono::Utc::now().to_rfc3339(),
             output_path: "/tmp/sr.log".into(),
             guard_at: chrono::Utc::now().to_rfc3339(),
+            end_reason: None,
         };
         static SLOW: [Duration; 1] = [Duration::from_millis(200)];
         let task = final_write::spawn_retry(busy.db.clone(), registry.clone(), table, "sr-pending".into(), 7, write, &SLOW);
@@ -116,7 +117,7 @@ mod tests {
             .unwrap();
         let registry = new_registry();
         let table = claim::table_of(&*registry.lock().await);
-        let write = FinalWrite { status: "done", finished_at: guard_at.clone(), output_path: "/tmp/sr.log".into(), guard_at };
+        let write = FinalWrite { status: "done", finished_at: guard_at.clone(), output_path: "/tmp/sr.log".into(), guard_at, end_reason: None };
         finishing::park_pending(table, "sr-superseded", 9, write);
         repair(&busy.db, &registry, "sr-superseded").await.unwrap();
         assert_eq!(status_of(&busy.db, "sr-superseded").await, "cancelled");

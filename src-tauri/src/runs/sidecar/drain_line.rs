@@ -416,9 +416,7 @@ pub(super) async fn on_line(
                                 }
                                 if is_main_turn_activity(v) {
                                     *turn_active = true;
-                                    // Not `system/init`: Codex sends it at start-up,
-                                    // before any turn.
-                                    if !*gate_marked && v.get("type").and_then(|x| x.as_str()) != Some("system") {
+                                    if !*gate_marked && is_main_turn_content(v) {
                                         *gate_marked = true;
                                         if let Some(handles) = registry.lock().await.own_mut(&run_id, generation) {
                                             handles.turn_gate.busy = true;
@@ -497,6 +495,13 @@ pub(super) async fn on_line(
                         }
 }
 
+/// Main-thread turn content: what marks the run's turn begun, and what makes
+/// an exit before the turn's `result` a cut turn (`drain_end::NO_RESULT`).
+/// Not `system/init`: Codex sends it at start-up, before any turn.
+fn is_main_turn_content(v: &Value) -> bool {
+    is_main_turn_activity(v) && v.get("type").and_then(Value::as_str) != Some("system")
+}
+
 /// Whether a `_puppeteer_log` level is a developer diagnostic, kept out of the
 /// chat on every view (the desktop and log parser check `isDebugLogLevel`).
 fn is_debug_level(level: &str) -> bool {
@@ -516,7 +521,7 @@ fn late_suggestion(engine: &str, run_id: &str, v: &Value) -> Option<Value> {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_debug_level, late_suggestion};
+    use super::{is_debug_level, is_main_turn_content, late_suggestion};
     use serde_json::json;
 
     #[test]
@@ -538,6 +543,30 @@ mod tests {
         let emit = arm.find("\"level\": level").unwrap();
         assert!(append < publish && publish < emit, "log file and run:output keep every level");
         assert_eq!(arm.matches("is_debug_level").count(), 1, "only the publish is gated");
+    }
+
+    /// Only the main thread's own messages begin a turn: not Codex's start-up
+    /// `system/init`, not a background subagent streaming after the parent's
+    /// `result`, not the side messages that follow a `result`.
+    #[test]
+    fn only_main_thread_content_begins_a_turn() {
+        for v in [
+            json!({ "type": "assistant" }),
+            json!({ "type": "user", "parent_tool_use_id": null }),
+            json!({ "type": "stream_event" }),
+        ] {
+            assert!(is_main_turn_content(&v), "{v}");
+        }
+        for v in [
+            json!({ "type": "system", "subtype": "init" }),
+            json!({ "type": "assistant", "parent_tool_use_id": "toolu_1" }),
+            json!({ "type": "stream_event", "parent_tool_use_id": "toolu_1" }),
+            json!({ "type": "result" }),
+            json!({ "type": "prompt_suggestion" }),
+            json!({ "type": "rate_limit_event" }),
+        ] {
+            assert!(!is_main_turn_content(&v), "{v}");
+        }
     }
 
     #[test]

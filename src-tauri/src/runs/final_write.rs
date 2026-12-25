@@ -26,6 +26,9 @@ pub(crate) struct FinalWrite {
     /// time when there is one, else the tail's own start. A turn marked after
     /// it is not this drain's to end.
     pub guard_at: String,
+    /// Why the run ended, when the drain knows (`drain_end::NO_RESULT`). Never
+    /// replaces a reason already on the row (a quota stop, an account switch).
+    pub end_reason: Option<&'static str>,
 }
 
 /// The waits before each retry; the last one repeats for ever.
@@ -46,12 +49,13 @@ pub(crate) async fn apply(db: &Db, run_id: &str, w: &FinalWrite) -> Result<Sqlit
     sqlx::query(
         "UPDATE runs SET status = ?, finished_at = ?, \
          last_activity_at = COALESCE(last_activity_at, finished_at, started_at, created_at, ?), \
-         output_path = ? WHERE id = ? AND (started_at IS NULL OR started_at <= ?)",
+         output_path = ?, end_reason = COALESCE(end_reason, ?) WHERE id = ? AND (started_at IS NULL OR started_at <= ?)",
     )
     .bind(w.status)
     .bind(&w.finished_at)
     .bind(&w.finished_at)
     .bind(&w.output_path)
+    .bind(w.end_reason)
     .bind(run_id)
     .bind(&w.guard_at)
     .execute(db)
@@ -134,7 +138,7 @@ mod tests {
     const FAST: [Duration; 1] = [Duration::from_millis(5)];
 
     fn write(guard_at: &str) -> FinalWrite {
-        FinalWrite { status: "done", finished_at: "2026-12-08T00:00:01+00:00".into(), output_path: "/tmp/fw.log".into(), guard_at: guard_at.into() }
+        FinalWrite { status: "done", finished_at: "2026-12-08T00:00:01+00:00".into(), output_path: "/tmp/fw.log".into(), guard_at: guard_at.into(), end_reason: None }
     }
 
     fn later() -> String {
@@ -184,6 +188,49 @@ mod tests {
         tokio::time::timeout(Duration::from_secs(1), task).await.expect("lands").unwrap();
         assert_eq!(row(&db, "fw-retry").await, ("done".into(), Some("2026-12-08T00:00:01+00:00".into()), Some("/tmp/fw.log".into())));
         assert!(!crate::runs::finishing::pending_is(t, "fw-retry", 1));
+    }
+
+    async fn end_reason(db: &Db, run_id: &str) -> Option<String> {
+        sqlx::query_scalar("SELECT end_reason FROM runs WHERE id = ?").bind(run_id).fetch_one(db).await.unwrap()
+    }
+
+    /// The drain's reason lands only on a row without one: a quota stop's or an
+    /// app close's reason, written first, is kept; no reason keeps the column.
+    #[tokio::test]
+    async fn the_end_reason_lands_only_on_a_row_without_one() {
+        let busy = busy_db(Duration::from_secs(1)).await;
+        let db = busy.db.clone();
+        let cut = FinalWrite { end_reason: Some("no_result"), ..write(&later()) };
+        for (run_id, before, w, after) in [
+            ("fw-er-none", None, &cut, Some("no_result")),
+            ("fw-er-quota", Some("quota"), &cut, Some("quota")),
+            ("fw-er-closed", Some("app_closed"), &cut, Some("app_closed")),
+            ("fw-er-keep", Some("quota"), &write(&later()), Some("quota")),
+        ] {
+            running_row(&db, run_id).await;
+            sqlx::query("UPDATE runs SET end_reason = ? WHERE id = ?").bind(before).bind(run_id).execute(&db).await.unwrap();
+            assert_eq!(apply(&db, run_id, w).await.unwrap().rows_affected(), 1, "{run_id}");
+            assert_eq!(end_reason(&db, run_id).await.as_deref(), after, "{run_id}");
+        }
+    }
+
+    /// The background retry replays the reason with the status.
+    #[tokio::test]
+    async fn a_retried_final_write_carries_its_end_reason() {
+        let busy = busy_db(Duration::from_secs(1)).await;
+        let db = busy.db.clone();
+        running_row(&db, "fw-er-retry").await;
+        install_status_switch(&db).await;
+        refuse_status_writes(&db, true).await;
+        let registry = new_registry();
+        let t = table(&registry).await;
+        let w = FinalWrite { status: "failed", end_reason: Some("no_result"), ..write(&later()) };
+        let task = spawn_retry(db.clone(), registry.clone(), t, "fw-er-retry".into(), 8, w, &FAST);
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        refuse_status_writes(&db, false).await;
+        tokio::time::timeout(Duration::from_secs(1), task).await.expect("lands").unwrap();
+        assert_eq!(row(&db, "fw-er-retry").await.0, "failed");
+        assert_eq!(end_reason(&db, "fw-er-retry").await.as_deref(), Some("no_result"));
     }
 
     /// Another connection holds the write lock past the busy timeout: the

@@ -319,6 +319,7 @@ mod tests {
             finished_at: "f".into(),
             output_path: "o".into(),
             guard_at,
+            end_reason: None,
         };
         let older = (chrono::Utc::now() - chrono::Duration::seconds(5)).to_rfc3339();
         finishing::park_pending(table, "sf-drain", 2, parked(older));

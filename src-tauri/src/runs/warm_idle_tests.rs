@@ -250,6 +250,7 @@ async fn a_parked_run_is_resumed_in_place_and_takes_the_prompt() {
         finished_at: "2026-12-10T00:00:00Z".into(),
         output_path: "/tmp/wi-adopt.log".into(),
         guard_at: chrono::Utc::now().to_rfc3339(),
+        end_reason: None,
     };
     crate::runs::final_write::first_try(&db, "wi-adopt", &write).await.unwrap();
     park(&registry, "wi-adopt", generation, stdin).await.expect("parked");

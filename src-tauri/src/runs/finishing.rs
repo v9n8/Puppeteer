@@ -261,7 +261,7 @@ mod tests {
     async fn a_pending_write_is_cleared_only_by_its_generation() {
         let registry = new_registry();
         let table = super::super::claim::table_of(&*registry.lock().await);
-        let write = FinalWrite { status: "done", finished_at: "f".into(), output_path: "o".into(), guard_at: "g".into() };
+        let write = FinalWrite { status: "done", finished_at: "f".into(), output_path: "o".into(), guard_at: "g".into(), end_reason: None };
         park_pending(table, "fin-pending", 6, write);
         assert!(pending_is(table, "fin-pending", 6) && !pending_is(table, "fin-pending", 7));
         clear_pending(table, "fin-pending", 7);

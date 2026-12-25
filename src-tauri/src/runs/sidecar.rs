@@ -698,7 +698,7 @@ pub async fn drain_sidecar(
     drain_tail::finish_drain(
         app, run_id, db_pool, registry, generation, log_buf, log_path, remote_bus, life,
         stdout_reader, stderr_reader, queued_starts, live, log_file,
-        detached, unresolved_error, closed_code, closed_signal, stop_reason,
+        detached, unresolved_error, gate_marked, closed_code, closed_signal, stop_reason,
     )
     .await;
 }

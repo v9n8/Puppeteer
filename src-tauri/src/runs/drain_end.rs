@@ -35,9 +35,17 @@ pub(crate) fn poll_exit(reg: &mut Map, run_id: &str, generation: u64) -> Option<
     }
 }
 
+/// `runs.end_reason` of a run whose engine exited in the middle of a turn,
+/// without that turn's `result` and without an error.
+pub(crate) const NO_RESULT: &str = "no_result";
+/// The run log's line for that end.
+pub(crate) const NO_RESULT_NOTICE: &str = "⚠ The session ended in the middle of a turn without a result.";
+
 /// What the drain saw of the session's end.
 pub(crate) struct ExitFacts<'a> {
     pub unresolved_error: bool,
+    /// Main-thread turn content came after the last `result` (the turn was cut).
+    pub mid_turn: bool,
     pub closed_code: Option<i64>,
     pub closed_signal: Option<&'a str>,
     pub exit_status: Option<ExitStatus>,
@@ -47,7 +55,21 @@ pub(crate) struct ExitFacts<'a> {
 /// run's claims waiting (`finishing`), so drop it once `run:done` is out.
 pub(crate) struct Settled {
     pub status: &'static str,
+    /// Set by the drain only for a cut turn ([`NO_RESULT`]).
+    pub end_reason: Option<&'static str>,
     _life: DrainLife,
+}
+
+/// The run's final status and the `end_reason` the drain adds: as
+/// `final_run_status`, except a cut turn that would read `done` ends
+/// `failed` / [`NO_RESULT`]. Cancelled or already failed: unchanged, no reason.
+pub(crate) fn final_end(was_cancelled: bool, f: &ExitFacts<'_>) -> (&'static str, Option<&'static str>) {
+    let status = super::sidecar::final_run_status(was_cancelled, f.unresolved_error, f.closed_code, f.closed_signal, f.exit_status);
+    if status == "done" && f.mid_turn {
+        ("failed", Some(NO_RESULT))
+    } else {
+        (status, None)
+    }
 }
 
 /// The run's final row. The registry lock is held only for the
@@ -82,18 +104,13 @@ pub(crate) async fn settle(
         (stopping, super::claim::taken_after(&reg, run_id, generation), chrono::Utc::now().to_rfc3339())
     };
     let was_cancelled = super::account_switch::ended_as_cancelled(db, run_id, stopping).await;
-    let final_status = super::sidecar::final_run_status(
-        was_cancelled,
-        facts.unresolved_error,
-        facts.closed_code,
-        facts.closed_signal,
-        facts.exit_status,
-    );
+    let (final_status, end_reason) = final_end(was_cancelled, facts);
     let write = FinalWrite {
         status: final_status,
         finished_at: crate::conductor::turn_key::exit_stamp(run_id, final_status),
         output_path: log_path.to_string_lossy().into_owned(),
         guard_at: claimed_at.clone().unwrap_or(tail_at),
+        end_reason,
     };
     match super::final_write::first_try(db, run_id, &write).await {
         Some(r) if claimed_at.is_some() && r.rows_affected() == 0 => return None,
@@ -105,7 +122,7 @@ pub(crate) async fn settle(
             super::final_write::spawn_retry(db, registry, life.table(), run_id.to_string(), generation, write, &BACKOFF);
         }
     }
-    Some(Settled { status: final_status, _life: life })
+    Some(Settled { status: final_status, end_reason, _life: life })
 }
 
 #[cfg(test)]
@@ -115,7 +132,8 @@ mod tests {
     use std::time::Duration;
 
     const CLEAN: ExitFacts<'static> =
-        ExitFacts { unresolved_error: false, closed_code: None, closed_signal: None, exit_status: None };
+        ExitFacts { unresolved_error: false, mid_turn: false, closed_code: None, closed_signal: None, exit_status: None };
+    const CUT: ExitFacts<'static> = ExitFacts { mid_turn: true, ..CLEAN };
 
     async fn db() -> sqlx::SqlitePool {
         let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
@@ -144,6 +162,71 @@ mod tests {
     async fn settle_now(registry: &RunRegistry, db: &sqlx::SqlitePool, run_id: &str, generation: u64) -> Option<&'static str> {
         let life = crate::runs::finishing::begin(registry, run_id, generation).await;
         settle(life, registry, db, run_id, generation, &CLEAN, Path::new("/tmp/de.log")).await.map(|end| end.status)
+    }
+
+    /// As [`settle_now`] with `facts`: the status and the drain's end reason.
+    async fn settle_with(
+        registry: &RunRegistry,
+        db: &sqlx::SqlitePool,
+        run_id: &str,
+        generation: u64,
+        facts: &ExitFacts<'_>,
+    ) -> Option<(&'static str, Option<&'static str>)> {
+        let life = crate::runs::finishing::begin(registry, run_id, generation).await;
+        settle(life, registry, db, run_id, generation, facts, Path::new("/tmp/de.log")).await.map(|end| (end.status, end.end_reason))
+    }
+
+    async fn end_reason(db: &sqlx::SqlitePool, run_id: &str) -> Option<String> {
+        sqlx::query_scalar("SELECT end_reason FROM runs WHERE id = ?").bind(run_id).fetch_one(db).await.unwrap()
+    }
+
+    /// A cut turn fails only a run that would read `done`; a Stop, an error
+    /// or a bad close keep their status and get no reason. Without a cut turn
+    /// it is `final_run_status` (a turn that got its `result`, too).
+    #[test]
+    fn a_cut_turn_fails_only_a_run_that_would_read_done() {
+        let closed_ok = ExitFacts { closed_code: Some(0), ..CUT };
+        assert_eq!(final_end(false, &CUT), ("failed", Some(NO_RESULT)));
+        assert_eq!(final_end(false, &closed_ok), ("failed", Some(NO_RESULT)));
+        assert_eq!(final_end(true, &CUT), ("cancelled", None));
+        for failed in [
+            ExitFacts { unresolved_error: true, ..CUT },
+            ExitFacts { closed_code: Some(1), ..CUT },
+            ExitFacts { closed_signal: Some("SIGTERM"), ..CUT },
+        ] {
+            assert_eq!(final_end(false, &failed), ("failed", None));
+        }
+        for whole in [
+            CLEAN,
+            ExitFacts { closed_code: Some(0), ..CLEAN },
+            ExitFacts { unresolved_error: true, ..CLEAN },
+            ExitFacts { closed_code: Some(1), ..CLEAN },
+            ExitFacts { closed_signal: Some("SIGTERM"), ..CLEAN },
+        ] {
+            for cancelled in [false, true] {
+                let today = crate::runs::sidecar::final_run_status(
+                    cancelled,
+                    whole.unresolved_error,
+                    whole.closed_code,
+                    whole.closed_signal,
+                    whole.exit_status,
+                );
+                assert_eq!(final_end(cancelled, &whole), (today, None));
+            }
+        }
+    }
+
+    /// A cut turn whose entry a Stop or a quota stop already removed ends
+    /// `cancelled`, and the quota stop's reason stays on the row.
+    #[tokio::test]
+    async fn a_stopped_cut_turn_is_cancelled_and_keeps_its_reason() {
+        let db = db().await;
+        running_row(&db, "de-cut-quota").await;
+        sqlx::query("UPDATE runs SET end_reason = 'quota' WHERE id = 'de-cut-quota'").execute(&db).await.unwrap();
+        let registry = crate::runs::new_registry();
+        assert_eq!(settle_with(&registry, &db, "de-cut-quota", 1, &CUT).await, Some(("cancelled", None)));
+        assert_eq!(row(&db, "de-cut-quota").await.0, "cancelled");
+        assert_eq!(end_reason(&db, "de-cut-quota").await.as_deref(), Some("quota"));
     }
 
     /// With no process registered (a Stop removed it, no resume), the drain
@@ -351,6 +434,30 @@ mod tests {
                 let (status, finished_at) = row(&db, run_id).await;
                 assert_eq!(status, want);
                 assert!(finished_at.is_some());
+            }
+        }
+
+        /// Its own entry, the engine gone mid-turn with code 0: `failed` with
+        /// the reason on the row; a Stop still reads `cancelled` with no
+        /// reason; a turn that got its `result` reads `done`.
+        #[tokio::test]
+        async fn its_own_cut_turn_fails_unless_stopped() {
+            let db = db().await;
+            let closed_ok = ExitFacts { closed_code: Some(0), ..CUT };
+            for (run_id, stopping, facts, want, reason) in [
+                ("de-cut", false, &closed_ok, ("failed", Some(NO_RESULT)), Some("no_result")),
+                ("de-cut-stop", true, &closed_ok, ("cancelled", None), None),
+                ("de-whole", false, &CLEAN, ("done", None), None),
+            ] {
+                running_row(&db, run_id).await;
+                let registry = crate::runs::new_registry();
+                let _out = insert_live(&registry, run_id, TurnGate { stopping, ..Default::default() }).await;
+                set_generation(&registry, run_id, 17).await;
+                assert_eq!(settle_with(&registry, &db, run_id, 17, facts).await, Some(want), "{run_id}");
+                let (status, finished_at) = row(&db, run_id).await;
+                assert_eq!(status, want.0, "{run_id}");
+                assert!(finished_at.is_some());
+                assert_eq!(end_reason(&db, run_id).await.as_deref(), reason, "{run_id}");
             }
         }
 

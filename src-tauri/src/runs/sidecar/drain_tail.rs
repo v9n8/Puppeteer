@@ -18,6 +18,7 @@ pub(super) async fn finish_drain(
     mut log_file: crate::runs::log_flusher::LogFlusher,
     detached: bool,
     unresolved_error: bool,
+    mid_turn: bool,
     closed_code: Option<i64>,
     closed_signal: Option<String>,
     stop_reason: Option<String>,
@@ -100,11 +101,17 @@ pub(super) async fn finish_drain(
 
     // The tail (`finishing`), not the registry lock, keeps a resume's
     // `run:activated` after this `run:done`.
-    let facts = super::drain_end::ExitFacts { unresolved_error, closed_code, closed_signal: closed_signal.as_deref(), exit_status };
+    let facts = super::drain_end::ExitFacts { unresolved_error, mid_turn, closed_code, closed_signal: closed_signal.as_deref(), exit_status };
     let Some(end) = super::drain_end::settle(life, &registry, &db_pool, &run_id, generation, &facts, &log_path).await else {
         // A newer session owns the run: it writes, announces and ends it.
         return;
     };
+    // Known only once settled (a Stop and the exit status decide it), so the
+    // line gets its own flush, still before `run:done`.
+    if end.end_reason == Some(super::drain_end::NO_RESULT) {
+        watchdog_line(&app, &log_buf, &remote_bus, &run_id, "warn", super::drain_end::NO_RESULT_NOTICE).await;
+        live.flush(&app, &run_id, &log_buf, &mut log_file, true).await;
+    }
     announce_end(&app, &db_pool, &run_id, generation, &remote_bus, end.status, stop_reason, Some(end)).await;
 }
 
@@ -185,6 +192,27 @@ pub(crate) fn skips_finish_push(role: Option<&str>, side_of_run_id: Option<&str>
 
 #[cfg(test)]
 mod tests {
+    /// A cut turn's notice is written once, only when `settle` gave the run
+    /// that reason (so never on a Stop), flushed before `run:done`; the flag
+    /// comes from the drain's `gate_marked`.
+    #[test]
+    fn a_cut_turn_is_told_once_before_run_done() {
+        let src = include_str!("drain_tail.rs");
+        let body = &src[src.find("pub(super) async fn finish_drain(").unwrap()..src.find("/// The run's end, told once").unwrap()];
+        assert_eq!(body.matches("NO_RESULT_NOTICE").count(), 1);
+        let settle = body.find("drain_end::settle(").unwrap();
+        let guard = body.find("if end.end_reason == Some(super::drain_end::NO_RESULT) {").expect("guarded by the reason");
+        let notice = body.find("NO_RESULT_NOTICE").unwrap();
+        let flush = notice + body[notice..].find("live.flush(").expect("flushed");
+        let announce = body.find("announce_end(").unwrap();
+        assert!(settle < guard && guard < notice && notice < flush && flush < announce);
+        let facts = &body[body.find("ExitFacts {").unwrap()..];
+        assert!(facts[..facts.find('}').unwrap()].contains("mid_turn"));
+        let sidecar = include_str!("../sidecar.rs");
+        let call = &sidecar[sidecar.find("drain_tail::finish_drain(").unwrap()..];
+        assert!(call[..call.find(".await").unwrap()].contains("unresolved_error, gate_marked, closed_code"));
+    }
+
     #[test]
     fn workers_and_side_chats_skip_the_finish_push() {
         use super::skips_finish_push;

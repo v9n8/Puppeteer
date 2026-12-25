@@ -185,3 +185,18 @@ pub(super) async fn on_result(
                                     }
     user_turn_ended_once
 }
+
+#[cfg(test)]
+mod tests {
+    /// Every `result` clears the turn's content flag: a run that streamed and
+    /// then ended its turn would otherwise read as cut (`drain_end::NO_RESULT`).
+    #[test]
+    fn every_result_clears_the_cut_turn_flag() {
+        let src = include_str!("drain_result.rs").replace("\r\n", "\n");
+        let body = &src[src.find("pub(super) async fn on_result(").unwrap()..src.find("#[cfg(test)]").unwrap()];
+        let body = &body[body.find(") -> bool {").unwrap() + ") -> bool {".len()..];
+        let before = &body[..body.find("*gate_marked = false;").expect("reset on result")];
+        assert!(!before.contains("return"), "no exit before the reset");
+        assert_eq!(before.matches('{').count(), before.matches('}').count(), "not inside a branch");
+    }
+}

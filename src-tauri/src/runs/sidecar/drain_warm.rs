@@ -70,6 +70,7 @@ pub(super) async fn park(
         finished_at: crate::conductor::turn_key::exit_stamp(run_id, "done"),
         output_path: warm.output_path.clone(),
         guard_at: chrono::Utc::now().to_rfc3339(),
+        end_reason: None,
     };
     let written = crate::runs::final_write::first_try(db_pool, run_id, &write).await;
     if !written.is_some_and(|r| r.rows_affected() > 0) {

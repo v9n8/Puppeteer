@@ -284,6 +284,7 @@ mod tests {
         let drain = concat!(include_str!("sidecar.rs"), include_str!("sidecar/drain_tick.rs"), include_str!("sidecar/drain_line.rs"), include_str!("sidecar/drain_result.rs"), include_str!("sidecar/drain_tail.rs"));
         assert!(!drain.contains("log_file.flush("));
         assert!(!drain.contains("log_buf::flush("));
-        assert_eq!(drain.matches("live.flush(&app, &run_id, &log_buf, &mut log_file, ").count(), 3);
+        // The 4th is the tail's flush of the `no_result` line, after `settle`.
+        assert_eq!(drain.matches("live.flush(&app, &run_id, &log_buf, &mut log_file, ").count(), 4);
     }
 }
