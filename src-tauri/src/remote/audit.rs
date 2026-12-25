@@ -1,12 +1,12 @@
 //! Audit log (DATA-003).
 //!
-//! During normal operation the audit table is append-only: command handling only
-//! ever INSERTs — it never UPDATEs, and never DELETEs on its
-//! own. The exceptions are explicit, owner-initiated purges: [`clear_audit`]
-//! (surfaced as the "Clear" action in Settings), and [`delete_for_run`] when the
-//! owner deletes a session — its audit entries go with it. These are deliberate
-//! manual actions, not part of automated flow. The device registry was removed in the single-session
-//! redesign; the `device_id` column remains in the schema but is unused (NULL).
+//! Command handling only ever INSERTs: it never UPDATEs or DELETEs. Rows are
+//! deleted only by explicit owner purges, [`clear_audit`] (the "Clear" action in
+//! Settings) and [`delete_for_run`] when the owner deletes a session, and by the
+//! automatic storage cleanup (`storage_cleanup::db_rows`), which drops entries
+//! older than max(N, 180) days, N being its age limit. The device registry was
+//! removed in the single-session redesign; the `device_id` column remains in the
+//! schema but is unused (NULL).
 
 use crate::db::Db;
 use serde::Serialize;

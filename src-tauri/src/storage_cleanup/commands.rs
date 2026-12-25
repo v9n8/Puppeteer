@@ -3,7 +3,7 @@
 //! (`runner`) uses the same [`run`]. "Clean now" and its preview have no age
 //! limit (`Ctx::manual`); only the automatic cleanup follows N.
 
-use super::{apply, days, plan, CategorySummary, CleanupOutcome, Ctx, CAT_TRASH, DEFAULT_DAYS, LAST_SETTING, LOCK};
+use super::{apply, days, db_rows, plan, CategorySummary, CleanupOutcome, Ctx, CAT_TRASH, DEFAULT_DAYS, LAST_SETTING, LOCK};
 use crate::db::Db;
 use crate::runs::RunRegistry;
 use serde::{Deserialize, Serialize};
@@ -95,6 +95,7 @@ pub(crate) async fn run(app: &AppHandle, db: &Db, days: u32, trigger: &str) -> R
     };
     let ctx = Ctx { manual: trigger == MANUAL, ..context(app, db, days)? };
     let outcome = apply(&ctx, plan(&ctx).await).await;
+    db_rows::after_cleanup(&ctx).await;
     let last = LastCleanup {
         at: ctx.now.to_rfc3339(),
         trigger: trigger.into(),

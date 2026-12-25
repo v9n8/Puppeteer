@@ -2,7 +2,7 @@
 //! uses any more, removed after N days. Each kind is cleaned by the code that
 //! owns it (a Trash run by the purge flow, a worktree by `conductor::worktree`);
 //! only orphans that nothing owns are deleted directly, and always through
-//! `fs_safe`.
+//! `fs_safe`. The automatic run also prunes old database rows (`db_rows`).
 //!
 //! N and the last cleanup's record are per machine: left out of a settings
 //! backup.
@@ -12,6 +12,7 @@ pub mod archive_auto;
 pub mod breakdown;
 pub mod commands;
 pub mod compact;
+mod db_rows;
 pub mod fs_safe;
 mod logs;
 mod pastes;
