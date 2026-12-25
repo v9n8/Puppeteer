@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path'
 import { mkdtempSync, readFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { createTurnSummary, summaryFor } from './turn-summary.mjs'
+import { createModes } from './mode-switch.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const fixture = join(here, 'test-fixture-framing.mjs')
@@ -32,6 +33,25 @@ check('refusal quoting "summary" -> resend', await resends('Invalid params: unkn
 check('another field refused, summary only listed -> no resend',
   !(await resends('Invalid request: unknown field `approvalPolicy`, expected one of `threadId`, `input`, `summary`, `effort`')))
 check('refusal without the field name -> no resend', !(await resends('Invalid params')))
+
+// A mode switch on a turn/start refused only for `summary` (then resent) reports
+// the new mode once, not the old one first (the chip would flicker).
+async function modeReports(message) {
+  const reports = []
+  let starts = 0
+  const request = async (method) => {
+    if (method === 'config/read') return { result: { config: {} } }
+    return ++starts === 1 ? { error: { code: -32602, message } } : { result: { turn: { id: 't' } } }
+  }
+  const modes = createModes({ initial: 'default', noTools: false, env: {}, cwd: '/w', request, note: () => {}, ctrl: (type, p) => { if (type === '_puppeteer_mode_changed') reports.push(p.mode) }, resumedFromPlan: false })
+  const ts = createTurnSummary({ noTools: false, cwd: '/w', request, note: () => {}, refused: (r) => !!r?.error })
+  await ts.send({ threadId: 't', input: [] }, (p, o) => modes.turnStart(p, 'acceptEdits', { ...o }))
+  return reports
+}
+const resentReports = await modeReports('Invalid params: unknown field `summary`')
+check('summary refused on a switch -> one report, the new mode', JSON.stringify(resentReports) === '["acceptEdits"]', JSON.stringify(resentReports))
+const otherReports = await modeReports('Invalid params: unknown field `approvalPolicy`')
+check('another refusal on a switch (not resent) -> the old mode, once', JSON.stringify(otherReports) === '["default"]', JSON.stringify(otherReports))
 
 function runSidecar(name, env, prompts) {
   const work = mkdtempSync(join(tmpdir(), `puppeteer-codex-summary-${name}-`))

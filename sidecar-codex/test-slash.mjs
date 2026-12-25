@@ -307,6 +307,14 @@ await check('U slashCall and shownItem', async () => {
   assert.deepEqual(slashCall('/effort high', 't', {}), runOptions('effort'))
   assert.deepEqual(slashCall('/usage', 't', {}), { notice: '⚠ Codex has no /usage: nothing was sent to the model.' })
   for (const text of ['/modelx', 'tell me /model', '/Model', '/usages']) assert.equal(slashCall(text, 't', {}), null, text)
+  // Claude commands Codex has no call for: a notice, no model turn.
+  for (const name of ['status', 'diff', 'mcp', 'help', 'new']) {
+    const notice = { notice: `⚠ Codex has no /${name}: nothing was sent to the model.` }
+    assert.deepEqual(slashCall(`/${name}`, 't', {}), notice, name)
+    assert.deepEqual(slashCall(`/${name} now`, 't', {}), notice, name)
+  }
+  assert.deepEqual(slashCall('/init', 't', {}), { notice: '⚠ Codex has no /init: nothing was sent to the model.' })
+  for (const text of ['/statusx', '/Status', '/helpme', '/news']) assert.equal(slashCall(text, 't', {}), null, text)
   // /btw is Puppeteer's side chat, answered in the desktop composer: here (the Controller, a steer) only a notice.
   const sideChat = { notice: '⚠ /btw opens the Side chat in Puppeteer\'s desktop composer: nothing was sent to the model.' }
   assert.deepEqual(slashCall('/btw', 't', {}), sideChat)

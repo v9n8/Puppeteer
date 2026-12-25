@@ -103,6 +103,7 @@ pub(super) async fn on_line(
                                     title: v.get("title").and_then(|x| x.as_str()).map(str::to_string),
                                     description: v.get("description").and_then(|x| x.as_str()).map(str::to_string),
                                     display_name: v.get("display_name").and_then(|x| x.as_str()).map(str::to_string),
+                                    once_only: crate::runs::permission::once_only_of(v),
                                     engine: (!engine.is_empty()).then(|| engine.clone()),
                                     model: crate::runs::permission::model_of(last_model.as_deref()),
                                     agent: crate::runs::permission::agent_of(&engine, v),
@@ -129,7 +130,7 @@ pub(super) async fn on_line(
                                         tool: evt.tool_name.clone(),
                                         input: evt.tool_input.clone(),
                                         cwd: evt.cwd.clone(),
-                                        once_only: false,
+                                        once_only: evt.once_only,
                                     });
                                 }
                                 let _ = app.emit(&format!("run:permission_request:{}", run_id), evt);

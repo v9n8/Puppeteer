@@ -50,6 +50,8 @@ test('only a once-only prompt is a broker prompt', () => {
   assert.equal(isBrokerRequest(req('gh', 'pr', 'list')), true)
   assert.equal(isBrokerRequest({ tool_name: 'Bash', tool_input: { command: 'ls' } }), false)
   assert.equal(isBrokerRequest({ tool_name: 'Bash', once_only: false }), false)
+  // An engine prompt answered once (a Codex MCP sign-in URL) is not a broker prompt.
+  assert.equal(isBrokerRequest({ tool_name: 'mcp__linear', once_only: true, engine: 'codex' }), false)
 })
 
 test('name: a GraphQL query that only reads', () => {

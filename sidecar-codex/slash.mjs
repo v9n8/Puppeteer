@@ -7,7 +7,7 @@ import { MODES } from './mode-switch.mjs'
 
 // Claude commands Codex has no app-server call for (kept in step with
 // codexUnsupportedSlash in src/lib/slashCommand.ts).
-const UNSUPPORTED = new Set(['init', 'clear', 'usage'])
+const UNSUPPORTED = new Set(['init', 'clear', 'usage', 'status', 'diff', 'mcp', 'help', 'new'])
 // Set in Puppeteer's model picker, which sends them with every turn/start (kept
 // in step with puppeteerOwnedSlash in src/lib/slashCommand.ts). Reaches here
 // only from a path that skips the desktop composer (the Controller, a queue).

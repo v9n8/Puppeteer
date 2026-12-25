@@ -31,8 +31,9 @@ pub struct PermissionRequestEvent {
     /// Short noun phrase for the action (e.g. "Read file"), for compact UI.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub display_name: Option<String>,
-    /// A broker prompt (gh / glab / ssh / aws / az / terraform): it can only be
-    /// answered once — there is no standing Always for a credential use.
+    /// A broker prompt (gh / glab / ssh / aws / az / terraform), or a sidecar
+    /// prompt that says so (an MCP sign-in URL): it can only be answered once —
+    /// there is no standing Always for a credential use.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub once_only: bool,
     /// The run's engine ("claude" / "codex"); None for a broker prompt.
@@ -110,6 +111,12 @@ pub fn agent_of(engine: &str, v: &Value) -> Option<PermissionAgent> {
         Some(id) if !id.is_empty() => Some(PermissionAgent::Sub { id: Some(id.to_string()), name }),
         _ => Some(PermissionAgent::Main),
     }
+}
+
+/// Whether a `_puppeteer_permission_request` payload is once only. A sidecar can
+/// only tighten with it: a missing or non-bool field is false (the default).
+pub fn once_only_of(v: &Value) -> bool {
+    v.get("once_only").and_then(Value::as_bool).unwrap_or(false)
 }
 
 /// The model to show on a request: the last `system.init` model, if any.
@@ -312,6 +319,20 @@ mod tests {
         assert_eq!(codex(serde_json::json!({ "agent_id": null, "agent_name": null })), Some(PermissionAgent::Main));
         assert_eq!(codex(serde_json::json!({ "agent_id": "" })), Some(PermissionAgent::Main));
         assert_eq!(codex(serde_json::json!({})), None);
+    }
+
+    #[test]
+    fn once_only_of_takes_only_a_true_bool() {
+        assert!(once_only_of(&serde_json::json!({ "once_only": true })));
+        for v in [
+            serde_json::json!({}),
+            serde_json::json!({ "once_only": false }),
+            serde_json::json!({ "once_only": "true" }),
+            serde_json::json!({ "once_only": 1 }),
+            serde_json::json!({ "once_only": null }),
+        ] {
+            assert!(!once_only_of(&v), "{v}");
+        }
     }
 
     #[test]

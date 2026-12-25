@@ -144,6 +144,17 @@ test('codexUnsupportedSlash: /usage on Codex too; Claude still sends it', () => 
   assert.equal(puppeteerOwnedSlash('/usage'), null)
 })
 
+// More Claude commands Codex has no app-server call for: a notice, no model turn.
+test('codexUnsupportedSlash: /status, /diff, /mcp, /help, /new on Codex; Claude still sends them', () => {
+  for (const name of ['status', 'diff', 'mcp', 'help', 'new']) {
+    assert.equal(codexUnsupportedSlash('codex', `/${name}`), name)
+    assert.equal(codexUnsupportedSlash('codex', `/${name} x`), name)
+    assert.equal(codexUnsupportedSlash('claude', `/${name}`), null)
+  }
+  for (const text of ['/statusx', '/Status', '/diffs', '/newer']) assert.equal(codexUnsupportedSlash('codex', text), null, text)
+  assert.equal(codexUnsupportedSlash('codex', '/init'), 'init')
+})
+
 // Puppeteer keeps the session's model and effort and sends them with every launch,
 // so /model and /effort open the model picker on either engine instead of reaching it.
 test('puppeteerOwnedSlash: /model and /effort, with or without text after', () => {

@@ -237,6 +237,16 @@ const tests = {
     assert.deepEqual(await result, { action: 'accept', content: { a: 'v' } })
   },
 
+  async 'U3 a multi-select keeps a label that holds a comma'() {
+    const { elicitationQuestions, elicitationContentFromAnswers } = await import('./elicitation.mjs')
+    const { answerKeys } = elicitationQuestions({ requestedSchema: { properties: { city: { type: 'array', enum: ['Paris, FR', 'Rome'] } } } })
+    const content = (city) => elicitationContentFromAnswers({ city }, answerKeys).city
+    assert.deepEqual(content('Paris, FR, Rome'), ['Paris, FR', 'Rome'])
+    // The card puts the "Other" text last; an unknown text is split as before.
+    assert.deepEqual(content('Rome, Other text'), ['Rome', 'Other text'])
+    assert.deepEqual(content('a, b'), ['a', 'b'])
+  },
+
   async 'U2 a server\'s own title / displayName never hide which server asks'() {
     const { onElicitation } = await import('./elicitation.mjs')
     const sent = []

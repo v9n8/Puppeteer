@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path'
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
+import { elicitationContentFromAnswers, elicitationQuestions } from './mcp-elicitation.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const fixture = join(here, 'test-fixture-app-server.mjs')
@@ -25,6 +26,7 @@ function runCase(mode, env) {
 
     let buffer = ''
     let asked = false
+    let req = null
     const logs = []
     let finished = false
     const finish = () => {
@@ -32,7 +34,7 @@ function runCase(mode, env) {
       finished = true
       try { child.kill() } catch {}
       const reply = existsSync(replyFile) ? JSON.parse(readFileSync(replyFile, 'utf8')) : null
-      resolve({ asked, reply, logs })
+      resolve({ asked, req, reply, logs })
     }
 
     child.stdout.on('data', (chunk) => {
@@ -47,6 +49,7 @@ function runCase(mode, env) {
         if (message.type === '_puppeteer_log') logs.push(message.text)
         if (message.type === '_puppeteer_permission_request') {
           asked = true
+          req = message
           child.stdin.write(JSON.stringify({ type: 'permission_response', requestId: message.requestId, decision: 'deny', origin: 'local' }) + '\n')
         }
         if (message.type === 'result') setTimeout(finish, 100)
@@ -75,10 +78,13 @@ console.log('ok   auto declines an MCP elicitation approval without a prompt')
 
 r = await runCase('bypassPermissions', { ...elicitation, PUPPETEER_MCP_ELICITATION_MODE: 'url' })
 assert.equal(r.asked, true)
-console.log('ok   a sign-in URL still asks in bypass')
+// Never a standing "Always": a remembered allow of the server would accept a sign-in nobody saw.
+assert.equal(r.req.once_only, true)
+console.log('ok   a sign-in URL still asks in bypass, once only')
 
 r = await runCase('default', elicitation)
 assert.equal(r.asked, true)
+assert.notEqual(r.req.once_only, true)
 console.log('ok   manual still asks')
 
 r = await runCase('bypassPermissions', approvalQuestion)
@@ -94,3 +100,11 @@ console.log('ok   auto declines an MCP approval question')
 r = await runCase('bypassPermissions', { PUPPETEER_FIXTURE_USER_INPUT: '1' })
 assert.equal(r.asked, true)
 console.log('ok   a real question among the approvals still asks')
+
+// The card joins a multi-select's picks with ", ": a label holding a comma comes back whole.
+const { answerKeys } = elicitationQuestions({ requestedSchema: { properties: { city: { type: 'array', enum: ['Paris, FR', 'Rome'] } } } })
+const city = (text) => elicitationContentFromAnswers({ city: text }, answerKeys).city
+assert.deepEqual(city('Paris, FR, Rome'), ['Paris, FR', 'Rome'])
+assert.deepEqual(city('Rome, Other text'), ['Rome', 'Other text'])
+assert.deepEqual(city('a, b'), ['a', 'b'])
+console.log('ok   a multi-select keeps a label that holds a comma')

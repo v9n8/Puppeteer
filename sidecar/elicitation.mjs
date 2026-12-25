@@ -74,20 +74,34 @@ export function elicitationQuestions(params) {
       multiSelect: prop.type === 'array',
       options,
     })
-    answerKeys[question] = { key, type: prop.type }
+    answerKeys[question] = { key, type: prop.type, labels: options.map((o) => o.label) }
   }
   return { questions, answerKeys }
 }
 
+// The card joins a multi-select's picks with ", " (its "Other" text last), and a
+// label may hold ", " itself: known labels come off the front first, longest
+// first; only the rest is split on commas.
+function splitPicks(text, labels = []) {
+  const known = labels.filter(Boolean).sort((a, b) => b.length - a.length)
+  const picks = []
+  let rest = String(text).trim()
+  for (let hit; (hit = known.find((l) => rest === l || rest.startsWith(`${l}, `)));) {
+    picks.push(hit)
+    rest = rest.slice(hit.length + 2)
+  }
+  return [...picks, ...rest.split(',').map((v) => v.trim()).filter(Boolean)]
+}
+
 // The card answers in text (multi-select joined with ", "); the schema wants typed values.
-function coerceElicitationAnswer(value, type) {
+function coerceElicitationAnswer(value, type, labels) {
   if (type === 'boolean') return String(value).trim().toLowerCase() === 'true'
   if (type === 'number' || type === 'integer') {
     const n = Number(value)
     return Number.isFinite(n) ? n : value
   }
   if (type === 'array') {
-    return String(value).split(',').map((v) => v.trim()).filter(Boolean)
+    return splitPicks(value, labels)
   }
   return value
 }
@@ -97,7 +111,7 @@ export function elicitationContentFromAnswers(answers, answerKeys) {
   for (const [question, value] of Object.entries(answers || {})) {
     const meta = answerKeys?.[question]
     if (!meta) continue
-    content[meta.key] = coerceElicitationAnswer(value, meta.type)
+    content[meta.key] = coerceElicitationAnswer(value, meta.type, meta.labels)
   }
   return content
 }

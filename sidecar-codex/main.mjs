@@ -34,7 +34,7 @@
 //     {type:"prompt",text,images?,state?,mode?} → start a turn (after the one in flight, if any),
 //       in permission `mode` from that turn on (mode-switch.mjs)
 //       `/compact`, `/review` → thread/compact/start, review/start; `/init`, `/clear`, `/usage`,
-//       `/model`, `/effort` → a notice (slash.mjs)
+//       `/status`, `/diff`, `/mcp`, `/help`, `/new`, `/model`, `/effort` → a notice (slash.mjs)
 //     {type:"permission_response",requestId,decision,origin?,answers?,remember?}
 //       decision "allow" | "deny"; origin "local" | "remote" (who answered);
 //       answers: AskUserQuestion answers, question text → answer
@@ -63,7 +63,7 @@ import { capBlocks, capFileChange, capText, createStdoutFlow, dynamicToolText } 
 import { buildMcpConfig } from './mcp-config.mjs'
 import { configuredMcpServers, disableServerArgs, mcpCallGuard, withMcpLockdown } from './mcp-guard.mjs'
 import { createModes } from './mode-switch.mjs'
-import { elicitationContentFromAnswers, elicitationQuestions, mcpDisplayName, mcpPermissionToolName, mcpServerDisplayName, mcpToolUseId, mcpTranscriptInput, pickString } from './mcp-elicitation.mjs'
+import { elicitationContentFromAnswers, elicitationQuestions, mcpDisplayName, mcpRequestPrompt, mcpServerDisplayName, mcpToolUseId, mcpTranscriptInput } from './mcp-elicitation.mjs'
 import { codexErrorCode, createModelFallback } from './model-fallback.mjs'
 import { authCode, bringUpFailure, checkAccount } from './account-check.mjs'
 import { createPlanApproval } from './plan-approval.mjs'
@@ -461,7 +461,7 @@ const subs = createSubAgents()
 const declinedCommands = new Set()
 const cmdKey = (c) => (Array.isArray(c) ? c.join(' ') : String(c ?? '')).trim()
 
-function emitPermission(rpcReqId, { tool_name, tool_input, title, description, display_name, agent }, waiter = {}) {
+function emitPermission(rpcReqId, { tool_name, tool_input, agent, ...shown }, waiter = {}) {
   const requestId = `codex-${PROC_NONCE}-${rpcReqId}`
   permWaiters.set(requestId, { rpcId: rpcReqId, command: tool_input?.command, kind: 'approval', toolName: tool_name, ...waiter })
   if (NO_TOOLS) {
@@ -476,7 +476,7 @@ function emitPermission(rpcReqId, { tool_name, tool_input, title, description, d
     ctrl('_puppeteer_log', { level: 'warn', text: `⚠ ${tool_name} was denied: the session can no longer receive permission answers.` })
     return
   }
-  ctrl('_puppeteer_permission_request', { requestId, tool_name, tool_input, title, description, display_name, ...agent })
+  ctrl('_puppeteer_permission_request', { requestId, tool_name, tool_input, ...shown, ...agent })
 }
 
 // Answer a pending codex approval / elicitation / question (from the user's
@@ -612,7 +612,7 @@ function emitMcpElicitation(rpcReqId, params) {
     displayName: mcpDisplayName(params, 'MCP request'),
     input: mcpTranscriptInput(params, server),
   })
-  // A `url` request asks the user to open a page (a sign-in), so it always asks.
+  // A `url` request asks the user to open a page (a sign-in), so it always asks (once only).
   const decided = params?.mode === 'url' ? null : mcpApprovalForMode()
   if (decided !== null) {
     if (!decided) note(`${server} MCP request was declined: Auto mode does not ask.`)
@@ -620,19 +620,7 @@ function emitMcpElicitation(rpcReqId, params) {
     rpcRespond(rpcReqId, { action: decided ? 'accept' : 'decline', content: null, _meta: null })
     return
   }
-  emitPermission(rpcReqId, {
-    tool_name: mcpPermissionToolName(params, server),
-    tool_input: {
-      serverName: server,
-      toolName: pickString(params, ['toolName', 'name']) || undefined,
-      mode: params?.mode,
-      message: params?.message,
-      url: params?.url,
-    },
-    title: `${server} requests permission`,
-    description: params?.message || 'Allow this MCP request to continue?',
-    display_name: 'MCP request',
-  }, { kind: 'mcp_elicitation', toolUseId })
+  emitPermission(rpcReqId, mcpRequestPrompt(params, server), { kind: 'mcp_elicitation', toolUseId })
 }
 
 // Codex's request_user_input tool (`item/tool/requestUserInput`) as Claude's
@@ -1478,7 +1466,7 @@ async function startTurn(text, images, state, again, mode, started) {
     if (EFFORT) params.effort = EFFORT
     if (model) params.model = model
     await everyTurnPolicy(params)
-    return turnSummary.send(params, (p) => modes.turnStart(p, mode, { model: model || MODEL || modelName, effort: EFFORT || threadEffort }))
+    return turnSummary.send(params, (p, o) => modes.turnStart(p, mode, { ...o, model: model || MODEL || modelName, effort: EFFORT || threadEffort }))
   })()).catch((e) => ({ error: { message: e.message } }))
   const thisTurn = starting.then((r) => r?.result?.turn?.id ?? null)
   currentTurn = thisTurn

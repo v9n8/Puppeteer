@@ -22,6 +22,8 @@ export interface BrokerRequest {
   tool_name: string
   tool_input?: unknown
   once_only?: boolean
+  /** The run's engine; absent for a broker prompt. */
+  engine?: string | null
   broker?: BrokerPromptInfo | null
 }
 
@@ -58,9 +60,9 @@ function cap(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1)
 }
 
-/** Only the broker marks its prompts once-only; engine prompts never are. */
+/** A once-only prompt without an engine: an engine prompt may be once-only too (an MCP sign-in URL). */
 export function isBrokerRequest(r: BrokerRequest): boolean {
-  return r.once_only === true
+  return r.once_only === true && !r.engine
 }
 
 /** The argv after the tool name: the event's own, else the shown command split on spaces. */

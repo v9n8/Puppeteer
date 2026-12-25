@@ -168,6 +168,13 @@ test('a new Codex composer reserves btw: the skill gets its prefix, the prompt i
     ['compact:builtin', 'review:builtin', 'skill:btw:global'])
 })
 
+// Codex has no /status, /diff, /mcp, /help, /new: the composer answers them with a notice.
+test('a new Codex composer reserves the notice-only names too', () => {
+  const files = ['status', 'diff', 'mcp', 'help', 'new'].flatMap((name) => [{ kind: 'skill', name }, { kind: 'command', name }])
+  assert.deepEqual(draftCodexSlashMeta(files).map(({ name }) => name),
+    ['compact', 'review', 'skill:status', 'skill:diff', 'skill:mcp', 'skill:help', 'skill:new'])
+})
+
 test('withSideChatMeta: btw added once as a built-in row (no mark)', () => {
   const rows = withSideChatMeta(meta)
   assert.deepEqual(rows.slice(0, meta.length), meta)

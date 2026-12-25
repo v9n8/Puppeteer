@@ -30,7 +30,7 @@ export interface PermissionRequest {
   description?: string | null
   /** Short noun phrase for the action (e.g. "Edit file"). */
   display_name?: string | null
-  /** A broker prompt (gh / ssh / aws …): answered once, never Always. */
+  /** A broker prompt (gh / ssh / aws …), or an engine prompt such as an MCP sign-in URL: answered once, never Always. */
   once_only?: boolean
   /** The run's engine ("claude" / "codex"); absent for a broker prompt. */
   engine?: string | null

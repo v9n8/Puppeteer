@@ -93,16 +93,29 @@ export function createBgTerminals({ request, out, getThreadId, env = process.env
     return true
   }
 
+  // Reads overlap (the poll, a turn end, Stop): only the newest one's reply is
+  // used. An older reply is dropped, and its caller waits for the newest read
+  // instead, so a turn end still waits for the current list.
+  let seq = 0
+  let latest = Promise.resolve()
+
   async function refresh() {
     const threadId = getThreadId()
     if (!live() || !threadId) return
+    latest = read(threadId, ++seq)
+    return latest
+  }
+
+  async function read(threadId, mine) {
     let response
     try {
       response = await request(LIST, { threadId })
     } catch (e) {
+      if (mine !== seq) return latest
       logError(LIST, e)
       return schedule()
     }
+    if (mine !== seq) return latest
     if (!live()) return
     if (!answered(response, LIST)) return schedule()
     const next = toTasks(response.result)

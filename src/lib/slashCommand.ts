@@ -33,15 +33,16 @@ export function resumeStyleFor(prompt: string, pick: string | undefined): string
 }
 
 /**
- * The Claude command Codex cannot run (`init`, `clear`, `usage`) that `text` is,
- * on a Codex session; null otherwise. Codex has no app-server call for them, and
- * sent as a message the model would only read the words. Same word rule as the
+ * The Claude command Codex cannot run (`init`, `clear`, `usage`, `status`,
+ * `diff`, `mcp`, `help`, `new`) that `text` is, on a Codex session; null
+ * otherwise. Codex has no app-server call for them, and sent as a message the
+ * model would only read the words. Same word rule as the
  * Codex sidecar (sidecar-codex/slash.mjs): the exact lower-case command, with
  * or without text after it.
  */
 export function codexUnsupportedSlash(engine: string | null | undefined, text: string): string | null {
   if (engine !== 'codex') return null
-  const m = /^\/(init|clear|usage)(?:\s|$)/.exec(text.trim())
+  const m = /^\/(init|clear|usage|status|diff|mcp|help|new)(?:\s|$)/.exec(text.trim())
   return m ? m[1] : null
 }
 

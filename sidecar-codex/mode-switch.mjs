@@ -90,7 +90,7 @@ export async function workspaceWritePolicy({ env, cwd, request }) {
 const refused = (res) => !!res?.error && (res.error.code === -32602 || /unknown (field|variant)/i.test(res.error.message || ''))
 
 /**
- * The live session's mode. `turnStart(params, mode, { model, effort })` sends
+ * The live session's mode. `turnStart(params, mode, { model, effort, resent? })` sends
  * one turn/start with the switch to `mode` (when it differs from the mode in
  * force) and the collaboration mode, and returns codex's response.
  */
@@ -167,7 +167,8 @@ export function createModes({ initial, noTools, env, cwd, request, note, ctrl, r
         throw e
       }
       if (res?.error) {
-        if (target) told()
+        // Not for a refusal turn-summary resends: the resend reports, so the chip does not flicker.
+        if (target && !opts.resent?.(res)) told()
         return res
       }
       if (collab?.mode === 'default') endPlan = false

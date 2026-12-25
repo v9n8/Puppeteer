@@ -39,9 +39,11 @@ export function createTurnSummary({ noTools, cwd, request, note, refused }) {
   async function send(params, sendFn) {
     const summary = await value()
     if (summary) params.summary = summary
-    const res = await sendFn(params)
-    // Only a refusal of `summary` itself: another field's refusal must not be resent (the mode switch reports each failure).
-    if (!params.summary || !refused(res) || !SUMMARY_REFUSAL.test(res.error.message || '')) return res
+    // Only a refusal of `summary` itself: another field's refusal must not be resent.
+    const resent = (r) => !!params.summary && refused(r) && SUMMARY_REFUSAL.test(r.error.message || '')
+    // `resent` lets the mode switch skip its report of a send that goes again.
+    const res = await sendFn(params, { resent })
+    if (!resent(res)) return res
     delete params.summary
     const retry = await sendFn(params)
     if (!retry?.error) {

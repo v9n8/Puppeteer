@@ -40,19 +40,33 @@ export function elicitationQuestions(params) {
       multiSelect: prop.type === 'array',
       options,
     })
-    answerKeys[question] = { key, type: prop.type }
+    answerKeys[question] = { key, type: prop.type, labels: options.map((o) => o.label) }
   }
   return { questions, answerKeys }
 }
 
-function coerceElicitationAnswer(value, type) {
+// The card joins a multi-select's picks with ", " (its "Other" text last), and a
+// label may hold ", " itself: known labels come off the front first, longest
+// first; only the rest is split on commas.
+function splitPicks(text, labels = []) {
+  const known = labels.filter(Boolean).sort((a, b) => b.length - a.length)
+  const picks = []
+  let rest = String(text).trim()
+  for (let hit; (hit = known.find((l) => rest === l || rest.startsWith(`${l}, `)));) {
+    picks.push(hit)
+    rest = rest.slice(hit.length + 2)
+  }
+  return [...picks, ...rest.split(',').map((v) => v.trim()).filter(Boolean)]
+}
+
+function coerceElicitationAnswer(value, type, labels) {
   if (type === 'boolean') return String(value).trim().toLowerCase() === 'true'
   if (type === 'number' || type === 'integer') {
     const n = Number(value)
     return Number.isFinite(n) ? n : value
   }
   if (type === 'array') {
-    return String(value).split(',').map((v) => v.trim()).filter(Boolean)
+    return splitPicks(value, labels)
   }
   return value
 }
@@ -62,7 +76,7 @@ export function elicitationContentFromAnswers(answers, answerKeys) {
   for (const [question, value] of Object.entries(answers || {})) {
     const meta = answerKeys?.[question]
     if (!meta) continue
-    content[meta.key] = coerceElicitationAnswer(value, meta.type)
+    content[meta.key] = coerceElicitationAnswer(value, meta.type, meta.labels)
   }
   return content
 }
@@ -105,6 +119,26 @@ export function mcpPermissionToolName(params, server) {
   const tool = pickString(params, ['toolName', 'name'])
   if (!tool) return `mcp__${serverKey}`
   return `mcp__${serverKey}__${mcpToolKeyPart(tool, 'request')}`
+}
+
+// The card of a non-form request: a `url` one (a sign-in page) or a form with
+// no fields (a confirmation). A url card is `once_only`, never a standing
+// "Always": a remembered allow of the server would accept a sign-in nobody saw.
+export function mcpRequestPrompt(params, server) {
+  return {
+    tool_name: mcpPermissionToolName(params, server),
+    tool_input: {
+      serverName: server,
+      toolName: pickString(params, ['toolName', 'name']) || undefined,
+      mode: params?.mode,
+      message: params?.message,
+      url: params?.url,
+    },
+    title: `${server} requests permission`,
+    description: params?.message || 'Allow this MCP request to continue?',
+    display_name: 'MCP request',
+    once_only: params?.mode === 'url',
+  }
 }
 
 export function mcpServerDisplayName(params, server) {

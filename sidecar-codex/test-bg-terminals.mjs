@@ -237,6 +237,28 @@ await check('A8 a throwing turn end goes to fail, never out of the timer or prom
   }
 })
 
+await check('A9 overlapping reads: the newest list wins, an older read waits for it', async () => {
+  const defer = () => { let resolve; const promise = new Promise((r) => { resolve = r }); return { promise, resolve } }
+  const ids = (h) => h.events.map((e) => e.tasks.map((t) => t.task_id))
+  // The older reply comes last: it does not overwrite the newer list.
+  let a = defer(), b = defer()
+  let h = harness({ answers: [a.promise, b.promise] })
+  let first = h.bg.refresh(), second = h.bg.refresh()
+  b.resolve(listOf(T2)); await second
+  a.resolve(listOf(T1)); await first
+  assert.deepEqual(ids(h), [['7']])
+  // The older reply comes first: dropped, and its caller (a turn end) waits for the newest list.
+  a = defer(); b = defer()
+  h = harness({ answers: [a.promise, b.promise] })
+  let settled = false
+  first = h.bg.refresh().then(() => { settled = true }); second = h.bg.refresh()
+  a.resolve(listOf(T1)); await sleep(10)
+  assert.equal(settled, false)
+  assert.deepEqual(ids(h), [])
+  b.resolve(listOf(T2)); await first
+  assert.deepEqual(ids(h), [['7']])
+})
+
 // ── Part B ───────────────────────────────────────────────────────────────────
 
 const baseEnv = { ...process.env }
