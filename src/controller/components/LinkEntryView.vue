@@ -131,17 +131,17 @@ function loginErrorText(code: LoginErrorCode): string {
           <ShieldCheck class="h-6 w-6" />
         </div>
         <h1 class="text-lg font-semibold">{{ t('controller.link.title') }}</h1>
-        <p class="text-sm text-foreground/60">
+        <p class="text-sm text-muted-foreground">
           {{ t('controller.link.subtitle') }}
         </p>
       </div>
 
-      <div v-if="autoFromUrl" class="text-center text-sm text-foreground/60">
+      <div v-if="autoFromUrl" class="text-center text-sm text-muted-foreground">
         {{ t('controller.link.connectingFromScan') }}
       </div>
 
       <div class="space-y-3">
-        <label class="block text-xs font-medium uppercase tracking-wider text-foreground/50">
+        <label class="block text-xs font-medium uppercase tracking-wider text-muted-foreground">
           {{ t('controller.link.controllerLink') }}
         </label>
         <Textarea
@@ -159,7 +159,7 @@ function loginErrorText(code: LoginErrorCode): string {
       </div>
 
       <div class="space-y-3 border-t border-border pt-6">
-        <label class="block text-xs font-medium uppercase tracking-wider text-foreground/50">
+        <label class="block text-xs font-medium uppercase tracking-wider text-muted-foreground">
           {{ t('controller.link.passwordLabel') }}
         </label>
         <form class="space-y-3" @submit.prevent="submitPassword">
@@ -186,12 +186,12 @@ function loginErrorText(code: LoginErrorCode): string {
           </Button>
         </form>
         <p v-if="loginError" class="text-sm text-destructive text-center">{{ loginError }}</p>
-        <p class="text-2xs leading-relaxed text-foreground/40 text-center">
+        <p class="text-2xs leading-relaxed text-muted-foreground text-center">
           {{ t('controller.link.passwordHint') }}
         </p>
       </div>
 
-      <p class="text-2xs leading-relaxed text-foreground/40 text-center">
+      <p class="text-2xs leading-relaxed text-muted-foreground text-center">
         {{ t('controller.link.e2eNote') }}
       </p>
     </div>

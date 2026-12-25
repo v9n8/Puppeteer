@@ -135,10 +135,10 @@ const sinceLabel = computed(() =>
 
     <main class="flex-1 min-h-0 overflow-auto">
       <!-- ── Waiting for you ─────────────────────────────────────────────── -->
-      <h2 class="px-3 pt-3 pb-1.5 text-2xs font-medium uppercase tracking-wider text-foreground/50">
+      <h2 class="px-3 pt-3 pb-1.5 text-2xs font-medium uppercase tracking-wider text-muted-foreground">
         {{ t('controller.inbox.waiting', { count: pending.length }) }}
       </h2>
-      <p v-if="!pending.length" class="px-3 py-4 text-center text-sm text-foreground/50">
+      <p v-if="!pending.length" class="px-3 py-4 text-center text-sm text-muted-foreground">
         {{ isActive ? t('controller.inbox.nothingWaiting') : t('controller.inbox.loading') }}
       </p>
       <div v-else class="px-3 space-y-3">
@@ -157,12 +157,12 @@ const sinceLabel = computed(() =>
 
       <!-- ── Since last visit ────────────────────────────────────────────── -->
       <h2
-        class="mt-4 px-3 pt-3 pb-1.5 flex items-baseline justify-between gap-2 text-2xs font-medium uppercase tracking-wider text-foreground/50 border-t border-border/40"
+        class="mt-4 px-3 pt-3 pb-1.5 flex items-baseline justify-between gap-2 text-2xs font-medium uppercase tracking-wider text-muted-foreground border-t border-border/40"
       >
         <span>{{ t('controller.inbox.sinceLastVisit') }}</span>
         <span class="normal-case tracking-normal font-normal">{{ sinceLabel }}</span>
       </h2>
-      <p v-if="!finished.length" class="px-3 py-4 text-center text-sm text-foreground/50">
+      <p v-if="!finished.length" class="px-3 py-4 text-center text-sm text-muted-foreground">
         {{ t('controller.inbox.noneFinished') }}
       </p>
       <button
@@ -187,7 +187,7 @@ const sinceLabel = computed(() =>
         <AlertTriangle v-else class="shrink-0 h-4 w-4 text-warning" />
         <span class="min-w-0 flex-1">
           <span class="block text-sm truncate">{{ runTitle(run, run.id) }}</span>
-          <span class="block text-2xs text-foreground/45 truncate">{{ finishedLabel(run) }}</span>
+          <span class="block text-2xs text-muted-foreground truncate">{{ finishedLabel(run) }}</span>
         </span>
         <span
           v-if="run.id in stuck"

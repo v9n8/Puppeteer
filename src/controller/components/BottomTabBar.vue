@@ -45,7 +45,7 @@ const visible = computed(() => TABS.filter((item) => !props.hidden?.includes(ite
       role="tab"
       :aria-selected="tab === item.id"
       class="relative flex flex-col items-center gap-0.5 pt-2 pb-1.5 text-2xs font-medium transition-colors cursor-pointer"
-      :class="tab === item.id ? 'text-primary' : 'text-foreground/50 hover:text-foreground'"
+      :class="tab === item.id ? 'text-primary' : 'text-muted-foreground hover:text-foreground'"
       @click="emit('update:tab', item.id)"
     >
       <span class="relative">

@@ -119,7 +119,7 @@ const show = computed(() => !!props.codexReading || props.tokens > 0 || !!fiveHo
     <!-- claude.ai 5-hour window -->
     <span
       v-if="fiveHourText"
-      class="shrink-0 font-mono text-muted-foreground/70 ml-auto"
+      class="shrink-0 font-mono text-muted-foreground ml-auto"
       :title="t('controller.planBar.fiveHourTitle')"
     >{{ fiveHourText }}</span>
   </div>

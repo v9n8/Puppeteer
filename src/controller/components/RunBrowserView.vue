@@ -146,7 +146,7 @@ function statusDotClass(run: RunInfo): string {
     <main class="flex-1 min-h-0 overflow-auto" :class="selectedProject && !searching ? 'pb-24' : ''">
       <!-- ── Level 1: projects ────────────────────────────────────────────── -->
       <template v-if="showingProjects">
-        <p v-if="!projectRows.length" class="px-3 py-8 text-center text-sm text-foreground/50">
+        <p v-if="!projectRows.length" class="px-3 py-8 text-center text-sm text-muted-foreground">
           {{ isActive ? t('controller.browser.empty') : t('controller.browser.loading') }}
         </p>
 
@@ -159,7 +159,7 @@ function statusDotClass(run: RunInfo): string {
           <FolderGit2 class="shrink-0 h-4 w-4 text-foreground/40" />
           <span class="min-w-0 flex-1">
             <span class="block text-sm truncate">{{ p.name }}</span>
-            <span class="block text-2xs text-foreground/45">
+            <span class="block text-2xs text-muted-foreground">
               {{ t('controller.browser.runCount', p.total) }}
             </span>
           </span>
@@ -172,14 +172,14 @@ function statusDotClass(run: RunInfo): string {
           </span>
           <ChevronRight class="shrink-0 h-4 w-4 text-foreground/30" />
         </button>
-        <p v-if="pendingRunIds.length" class="px-3 py-3 text-center text-2xs text-foreground/45">
+        <p v-if="pendingRunIds.length" class="px-3 py-3 text-center text-2xs text-muted-foreground">
           {{ t('controller.browser.pendingInInbox') }}
         </p>
       </template>
 
       <!-- ── Level 2 (or search results): runs ────────────────────────────── -->
       <template v-else>
-        <p v-if="!visibleRuns.length" class="px-3 py-8 text-center text-sm text-foreground/50">
+        <p v-if="!visibleRuns.length" class="px-3 py-8 text-center text-sm text-muted-foreground">
           {{ searching ? t('controller.browser.noResults') : t('controller.browser.noRuns') }}
         </p>
         <button
@@ -192,7 +192,7 @@ function statusDotClass(run: RunInfo): string {
           <span class="shrink-0 h-2 w-2 rounded-full" :class="statusDotClass(run)" />
           <span class="min-w-0 flex-1">
             <span class="block text-sm truncate">{{ runTitle(run) }}</span>
-            <span class="block text-2xs text-foreground/45 truncate">
+            <span class="block text-2xs text-muted-foreground truncate">
               <!-- While searching the project matters more than the engine: the
                    results span projects, so it is the disambiguator. -->
               {{ searching ? projectName(run) : run.engine || run.type }}

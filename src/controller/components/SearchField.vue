@@ -34,7 +34,7 @@ const emit = defineEmits<{
       <button
         v-if="query.trim()"
         type="button"
-        class="absolute right-1.5 top-1/2 inline-flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded text-foreground/40 hover:text-foreground cursor-pointer"
+        class="absolute right-1.5 top-1/2 inline-flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:text-foreground cursor-pointer"
         :title="clearLabel"
         @click="query = ''"
       >
