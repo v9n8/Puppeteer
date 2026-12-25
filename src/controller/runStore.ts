@@ -92,6 +92,11 @@ interface RunView {
   slashCommands?: SlashCommand[]
   /** A live event set `slashCommands` after this history stream began: newer than the replayed log. */
   slashSetLive?: boolean
+  /** Its log was dropped when the user left it: the next history stream reloads it, so the
+   * log, not what came live meanwhile, decides the Claude window (as for a folded log). */
+  released?: boolean
+  /** Left by the user: a replay still coming for it is dropped while it is off screen. */
+  dropHistory?: boolean
 }
 
 /** Coerce a claude.ai `resets_at` (ISO string or epoch secs/ms) to ISO. */
@@ -526,10 +531,17 @@ export function createRunStore() {
 
   function applyHistory(runId: string, lines: string[], done: boolean): void {
     const run = ensureRun(runId)
-    const reset = run.historyDone
+    // The Host ends a replay before it reads the `close_run` that follows: what comes after
+    // the user left would rebuild the log just freed. Opening the run replays it anyway.
+    if (run.dropHistory && runId !== state.activeRunId) {
+      if (done) holds.settle(runId, [])
+      return
+    }
+    const reset = run.historyDone || !!run.released
     // A fresh history stream (first batch after a (re)connect) resets the run so
     // a reconnect rebuilds cleanly without duplicating entries.
-    if (run.historyDone) {
+    if (reset) {
+      run.released = false
       run.entries = []
       run.toolIndex = new Map()
       run.historyBuffer = []
@@ -639,7 +651,8 @@ export function createRunStore() {
   /** Open a run (from the browse list or the seen set). Creates its view if the
    * run has not streamed anything yet, so history can be requested into it. */
   function setActiveRun(runId: string): void {
-    ensureRun(runId)
+    if (state.activeRunId !== runId) releaseRun(state.activeRunId)
+    ensureRun(runId).dropHistory = false
     if (state.activeRunId !== runId) state.runMeta = metas.of(runId)
     state.activeRunId = runId
     syncProjectFiles()
@@ -651,8 +664,28 @@ export function createRunStore() {
     holds.open(runId)
   }
 
+  /** Leaving a run drops its parsed log (a replay is up to 2 MB); opening it again replays it.
+   * Its status, prompts and Codex context stay. */
+  function releaseRun(runId: string | null): void {
+    const run = runId ? state.runs[runId] : undefined
+    if (!run) return
+    run.released = run.historyDone || run.released
+    run.dropHistory = true
+    run.entries = []
+    run.toolIndex = new Map()
+    run.historyBuffer = []
+    run.historyDone = false
+  }
+
+  /** A new session: replays cut under the last one never go on, so nothing is left to drop. */
+  function dropCutHistory(): void {
+    dropCutReplays(state.runs, holds)
+    for (const run of Object.values(state.runs)) run.dropHistory = false
+  }
+
   /** Return to the run browser (home). */
   function clearActiveRun(): void {
+    releaseRun(state.activeRunId)
     state.activeRunId = null
     state.runMeta = emptyRunMeta()
   }
@@ -745,7 +778,7 @@ export function createRunStore() {
     pushUser,
     setActiveRun,
     beginHistory,
-    dropCutHistory: () => dropCutReplays(state.runs, holds),
+    dropCutHistory,
     clearActiveRun,
     clearPending,
     beginPendingSync,
