@@ -2,7 +2,8 @@
 // Run: node --test src/lib/__tests__/sidebarNav.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { homePath, navActive, sessionNavTarget, sessionPath, sidebarGroups } from '../sidebarNav.ts'
+import { readFileSync } from 'node:fs'
+import { fallbackSessionProject, homePath, navActive, sessionNavTarget, sessionPath, sidebarGroups } from '../sidebarNav.ts'
 
 const prop = (id, effective) => ({ id, effective })
 const tree = (...props) => [{ module: 'm', enabled: true, props }]
@@ -80,4 +81,26 @@ test('homePath: last used tab, else the Projects screen', () => {
 test('sessionPath: the last run when the tab has one', () => {
   assert.equal(sessionPath({ projectId: 'a', runId: 'ra' }), '/projects/a/run/ra')
   assert.equal(sessionPath({ projectId: 'a', runId: null }), '/projects/a')
+})
+
+test('fallbackSessionProject: the most recent project still listed and shown, else the first shown one', () => {
+  assert.equal(fallbackSessionProject(['b', 'a'], [{ id: 'a' }, { id: 'b' }]), 'b')
+  assert.equal(fallbackSessionProject(['gone', 'a'], [{ id: 'b' }, { id: 'a' }]), 'a')
+  assert.equal(fallbackSessionProject(['b', 'a'], [{ id: 'a' }, { id: 'b', hidden: true }]), 'a')
+  assert.equal(fallbackSessionProject([], [{ id: 'h', hidden: true }, { id: 'c' }, { id: 'd' }]), 'c')
+  assert.equal(fallbackSessionProject(['a'], []), null)
+  assert.equal(fallbackSessionProject(['a'], [{ id: 'a', hidden: true }]), null)
+})
+
+test('Session wiring: no tab falls back to a project; adding a project opens its Session', () => {
+  const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8')
+  const router = read('../../router/index.ts')
+  assert.match(router, /fallbackSessionProject\(tabs\.recent, useProjectsStore\(\)\.projects\)/)
+  assert.match(router, /query: \{ add: '1' \}/)
+  const view = read('../../views/ProjectsView.vue')
+  assert.doesNotMatch(view, /select\(project\.id\)/)
+  assert.doesNotMatch(view, /fromSession/)
+  const confirmAdd = view.slice(view.indexOf('async function confirmAdd'))
+  assert.match(confirmAdd, /tabs\.open\(project\.id\)/)
+  assert.match(confirmAdd, /name: 'project-run'/)
 })

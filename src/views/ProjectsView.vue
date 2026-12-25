@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Projects page (UX-49): the project list on the left, the selected project on
-// the right. Management only — no click here opens a session; sessions open from
-// the project tabs on the titlebar. `?id=` picks the project, `?tab=` its tab
+// the right. Management only — sessions open from the project tabs on the
+// titlebar — except Add, which opens the new project's tab and Session so a
+// fresh user lands where the work starts. `?id=` picks the project, `?tab=` its tab
 // and `?section=` the section in that tab (the old settings page, UX-50).
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -84,16 +85,13 @@ const emptyText = computed(() =>
 const listEvents = { select, add: () => handleAdd(), retry: () => store.fetchProjects(), move }
 
 const pending = ref<DetectedProjectInfo | null>(null)
-// `?add=1` (sidebar Session with no project tab open): explain, pick a folder,
-// and once the project is added open its Session instead of staying here.
+// `?add=1` (sidebar Session with no project at all): explain, then pick a folder.
 const introOpen = ref(false)
-const fromSession = ref(false)
 watch(
   () => route.query.add,
   (add) => {
     if (add !== '1') return
     introOpen.value = true
-    fromSession.value = true
     const rest = { ...route.query }
     delete rest.add
     router.replace({ query: rest })
@@ -103,7 +101,6 @@ watch(
 
 function closeIntro() {
   introOpen.value = false
-  if (!pending.value) fromSession.value = false
 }
 
 async function pickFromIntro() {
@@ -138,7 +135,6 @@ async function handleAdd() {
 }
 
 function cancelAdd() {
-  fromSession.value = false
   pending.value = null
 }
 
@@ -163,14 +159,10 @@ async function confirmAdd({ name, repos: edited }: { name: string; repos: Detect
     })
     pending.value = null
     toast.success(t('projects.toastAdded'))
-    if (fromSession.value) {
-      fromSession.value = false
-      tabs.open(project.id)
-      tabs.touch(project.id)
-      router.push({ name: 'project-run', params: { projectId: project.id } })
-    } else {
-      select(project.id)
-    }
+    // A new project is where the next session runs: open it.
+    tabs.open(project.id)
+    tabs.touch(project.id)
+    router.push({ name: 'project-run', params: { projectId: project.id } })
   } catch (e) {
     toast.error(String(e).includes('project_is_home') ? t('projects.errorHomeFolder') : String(e))
   } finally {

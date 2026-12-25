@@ -91,6 +91,19 @@ export function sessionNavTarget(
   return tab ? { projectId: tab.projectId, runId: tab.lastRunId } : null
 }
 
+/**
+ * The project the Session entry opens when no tab is open: the most recently
+ * used one still listed and not hidden, else the first shown project. Null
+ * when there is none (the Projects screen then asks to add one).
+ */
+export function fallbackSessionProject(
+  recent: readonly string[],
+  projects: readonly { id: string; hidden?: boolean }[],
+): string | null {
+  const shown = projects.filter((p) => !p.hidden)
+  return recent.find((id) => shown.some((p) => p.id === id)) ?? shown[0]?.id ?? null
+}
+
 /** Where `/` goes at start-up: the tab used last, else the Projects screen. */
 export function homePath(tabs: readonly TabLike[], recent: readonly string[]): string {
   const target = sessionNavTarget(tabs, recent, null)

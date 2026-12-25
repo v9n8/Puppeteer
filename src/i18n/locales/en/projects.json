@@ -5,7 +5,7 @@
   "addProject": "Add Project",
   "error": "Something went wrong",
   "emptyTitle": "No projects yet",
-  "emptyHint": "Add a local folder to start managing AI skills and running analyses",
+  "emptyHint": "Add a folder to start a session in it.",
   "openInVscode": "Open project in VS Code",
   "openFolder": "Open project folder",
   "openInTerminal": "Open project folder in terminal",

@@ -12,7 +12,8 @@ import { NAV_ROUTES } from '../lib/navigation'
 import { FALLBACK_PATH, routeFeature } from '../lib/featureGate'
 import { useFeaturesStore } from '../stores/features'
 import { useWorkspaceTabsStore } from '../stores/workspaceTabs'
-import { homePath, sessionNavTarget, sessionPath } from '../lib/sidebarNav'
+import { useProjectsStore } from '../stores/projects'
+import { fallbackSessionProject, homePath, sessionNavTarget, sessionPath } from '../lib/sidebarNav'
 import { IS_SESSION_WINDOW } from '../lib/windowMode'
 import { getOpenMode } from '../lib/windowPlacement'
 import { SCREEN_OPEN_ROUTE, screenGuard, type ScreenOpenRoute } from '../lib/detachedScreens'
@@ -70,12 +71,15 @@ const router = createRouter({
       return homePath(tabs.tabs, tabs.recent)
     } },
     // Virtual (sidebar Session, Go menu, ⌘K): never rendered or kept in history.
-    // The Session of the tab in use, or the Projects screen asking to add one.
+    // The Session of the tab in use, else of the project used last, or the
+    // Projects screen asking to add one.
     { path: '/session', redirect: () => {
       const tabs = useWorkspaceTabsStore()
       const params = router.currentRoute.value.params.projectId
       const target = sessionNavTarget(tabs.tabs, tabs.recent, typeof params === 'string' ? params : null)
-      return target ? sessionPath(target) : { path: '/projects', query: { add: '1' } }
+      if (target) return sessionPath(target)
+      const projectId = fallbackSessionProject(tabs.recent, useProjectsStore().projects)
+      return projectId ? sessionPath({ projectId, runId: null }) : { path: '/projects', query: { add: '1' } }
     } },
     { path: '/library', name: 'library', component: () => import('../views/LibraryView.vue') },
     // The Library replaced these screens (UX-54); old links, editor URLs included, land on it.

@@ -5,7 +5,7 @@
   "addProject": "Thêm Project",
   "error": "Đã có lỗi xảy ra",
   "emptyTitle": "Chưa có Project nào",
-  "emptyHint": "Thêm một thư mục cục bộ để bắt đầu quản lý AI Skill và chạy phân tích",
+  "emptyHint": "Thêm một thư mục để bắt đầu Session trong đó.",
   "openInVscode": "Mở Project trong VS Code",
   "openFolder": "Mở thư mục Project",
   "openInTerminal": "Mở thư mục Project trong terminal",
