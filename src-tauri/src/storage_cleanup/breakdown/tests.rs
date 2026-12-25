@@ -82,7 +82,7 @@ impl Machine {
         write(&data.join("pastes/gone/p.txt"));
         write(&proj.join(".puppeteer/runs/gone-run/x.txt"));
         write(&proj.join(".puppeteer/tasks/t/issue-2/issue.md"));
-        write(&home.join(".claude/projects").join(&temp_slugs(&temp)[0]).join("j.jsonl"));
+        write_text(&home.join(".claude/projects").join(&temp_slugs(&temp)[0]).join("j.jsonl"), r#"{"type":"user","message":{"role":"user","content":"say ok"}}"#);
         write(&data.join("claude-accounts/gone/.claude.json"));
         write(&data.join("logs/puppeteer.log.2020-01-01"));
         write(&data.join(format!("logs/puppeteer.log.{}", Utc::now().format("%Y-%m-%d"))));
