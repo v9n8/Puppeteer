@@ -213,18 +213,35 @@ checks.waitRefusesSteer = refused.length === 1 && refused[0].id === 'steer-1' &&
   during.out.some((m) => m.type === '_puppeteer_log' && /Steer not applied: no turn is running/.test(m.text))
 
 // Stop during the wait: the turn ends interrupted, and the timer never fires.
-let stopSent = false
-const stop = await runSidecar('stop', { turns: [fail, {}] }, {
-  env: { PUPPETEER_CODEX_OVERLOAD_WAIT_SCALE: '0.5', PUPPETEER_CODEX_KEEP_OPEN: '1' },
-  onLine: (m, child) => {
-    if (stopSent || m.type !== '_puppeteer_log' || !/retrying \(1\/5\)/.test(m.text)) return
-    stopSent = true
-    child.stdin.write(JSON.stringify({ type: 'interrupt' }) + '\n')
-    // Past the 1 s wait: a timer left running would have sent a turn/start.
-    setTimeout(() => child.stdin.end(), 1500)
-  },
-})
-checks.stopInterrupted = stop.starts.length === 1 && stop.results.length === 1 && stop.results[0].subtype === 'interrupted' &&
+// The Stop races the 1 s wait: on a loaded machine it can be read after the
+// retry started. That retry runs until interrupted, so its turn/interrupt
+// shows the Stop came too late; such a run proves nothing and is played again.
+const STOP_WAIT_MS = 1000 // the first wait (2 s) × the scale below
+const usage = { inputTokens: 100, cachedInputTokens: 0, outputTokens: 10 }
+const untilInterrupted = { everyMs: 50, maxUpdates: 100, updates: [{ total: usage, last: usage }] }
+const stopTooLate = (run) => run.rpc.some((m) => m.method === 'turn/interrupt')
+function stopDuringWait() {
+  let warnedAt = null, ending = false
+  return runSidecar('stop', { turns: [fail, untilInterrupted] }, {
+    env: { PUPPETEER_CODEX_OVERLOAD_WAIT_SCALE: '0.5', PUPPETEER_CODEX_KEEP_OPEN: '1' },
+    onLine: (m, child) => {
+      if (warnedAt === null && m.type === '_puppeteer_log' && /retrying \(1\/5\)/.test(m.text)) {
+        warnedAt = Date.now()
+        child.stdin.write(JSON.stringify({ type: 'interrupt' }) + '\n')
+      } else if (warnedAt !== null && m.type === 'result' && !ending) {
+        ending = true
+        // Past the wait: a timer left running would have sent a turn/start by then.
+        setTimeout(() => child.stdin.end(), Math.max(0, warnedAt + STOP_WAIT_MS + 500 - Date.now()))
+      }
+    },
+  })
+}
+let stop
+for (let attempt = 0; attempt < 3; attempt++) {
+  stop = await stopDuringWait()
+  if (!stopTooLate(stop)) break
+}
+checks.stopInterrupted = !stopTooLate(stop) && stop.starts.length === 1 && stop.results.length === 1 && stop.results[0].subtype === 'interrupted' &&
   stop.results[0].is_error === false && stop.count('_puppeteer_done') === 1 && stop.errors.length === 0 && brokerStatus(stop) === 'done'
 
 // Another failure: no wait, as today.

@@ -218,7 +218,8 @@ async function session(cli, api, mode, fn, { git = false } = {}) {
       `model_providers.fake.base_url=${toml(api.baseUrl)}`, 'model_providers.fake.env_key="PUPPETEER_FAKE_KEY"',
       'model_providers.fake.wire_api="responses"', 'model_providers.fake.request_max_retries=0', 'model_providers.fake.stream_max_retries=0',
     ].flatMap((a) => ['-c', a])
-    child = spawn(cli.bin, [...args, ...provider, 'app-server'], { cwd: world.cwd, env: { ...env, ...runEnv }, stdio: ['pipe', 'pipe', 'pipe'] })
+    // Its own process group, so the cleanup can end what codex leaves behind.
+    child = spawn(cli.bin, [...args, ...provider, 'app-server'], { cwd: world.cwd, env: { ...env, ...runEnv }, stdio: ['pipe', 'pipe', 'pipe'], detached: true })
     const killer = setTimeout(() => child.kill('SIGKILL'), 120_000)
     child.on('exit', () => clearTimeout(killer))
     let stderr = ''
@@ -275,11 +276,26 @@ async function session(cli, api, mode, fn, { git = false } = {}) {
     if (child) {
       child.stdin.end()
       await new Promise((r) => { if (child.exitCode !== null || child.signalCode !== null) r(); else { child.once('exit', r); setTimeout(() => { child.kill('SIGKILL'); r() }, 3000) } })
+      await endGroup(child.pid)
     }
     await broker?.close()
     await proxy?.close()
     removeWorld(world)
   }
+}
+
+// Codex starts a git fetch of its plugins into CODEX_HOME and leaves it running
+// when it exits; removing the world under it fails with ENOTEMPTY. It stays in
+// codex's process group: end the group and wait until it is gone. macOS answers
+// EPERM while the group's last members are zombies not reaped yet.
+async function endGroup(pgid) {
+  const alive = () => {
+    try { process.kill(-pgid, 0); return true } catch (e) { if (e.code === 'ESRCH') return false; if (e.code === 'EPERM') return true; throw e }
+  }
+  if (!alive()) return
+  try { process.kill(-pgid, 'SIGKILL') } catch (e) { if (e.code !== 'ESRCH' && e.code !== 'EPERM') throw e }
+  for (let i = 0; i < 50 && alive(); i++) await sleep(100)
+  if (alive()) throw new Error(`codex's process group ${pgid} is still running after SIGKILL`)
 }
 
 const REFUSED = /requires approval, but approval policy is never/
