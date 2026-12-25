@@ -230,6 +230,7 @@ jobs:
           run sidecar test-thinking.mjs
           run sidecar test-run-settings.mjs
           run sidecar test-user-hooks.mjs
+          run sidecar test-user-hooks-output.mjs
           run sidecar test-plugin-hooks.mjs
           # The MCP guard against the real CLI that npm ci installs, on a local
           # fake API: no login, no network (prints `skipped` without a CLI).

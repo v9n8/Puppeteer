@@ -454,7 +454,7 @@ await runCommandHook({ event: 'Stop', command: 'sleep 30 & echo $! > bg.pid; ech
       assert.match(warnings(r.sent)[0], /could not start; it was skipped\.$/)
       r = await run(dir, 'PreToolUse', printing(dir, '{bad json'))
       assert.deepEqual(r.out, {})
-      assert.match(warnings(r.sent)[0], /printed invalid JSON; it was skipped\.$/)
+      assert.match(warnings(r.sent)[0], /printed output that is not valid JSON; used as text\.$/)
       const out = await runCommandHook({ event: 'Stop', command: exiting(dir, 1), timeoutS: 60 }, {}, { cwd: dir, env: process.env, send: () => { throw new Error('closed') } })
       assert.deepEqual(out, {}, 'a send that throws is no failure either')
     })

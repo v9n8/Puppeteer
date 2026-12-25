@@ -22,7 +22,8 @@
 // only ended by the broker's group kill (stop, quit) or main.mjs's orphan
 // teardown, and the hook's pipes are closed so it cannot hold the hook open.
 // Exit 0 prints JSON hook output, or plain
-// text that UserPromptSubmit / SessionStart add as context; exit 2 blocks, with
+// text that UserPromptSubmit / SessionStart add as context (also output that
+// starts with `{` but is not JSON, with a warning); exit 2 blocks, with
 // stderr as the reason. Anything else is skipped with one warning that names
 // the hook by a short command only (never its env, input or output). A hook
 // never fails the turn. Not supported (the CLI's own extras): `once`, and the
@@ -110,22 +111,51 @@ export function loadUserHooks(env = process.env) {
 // imports this): null with the flag unset.
 export const USER_HOOKS_AT_START = process.env.PUPPETEER_RUN_USER_HOOKS === '1' ? loadUserHooks(process.env) : null
 
-// One line, at most SHORT_COMMAND characters; the value of a leading
-// `NAME=value` is left out, as it may be a token.
+// What may be a secret in a hook's command, each part up to the value
+// replaced by `…`: the password of a URL; the value of a header or JSON key
+// whose name says it holds one (`Authorization: Bearer x`, `"token":"x"`), or
+// after `Bearer` / `Basic`; the value of such a flag (`--token x`,
+// `--api-key=x`; not `-p x`); the password of `-u user:pass`; every
+// `NAME=value`, also at the start of a quoted `sh -c "…"`; and a long opaque
+// string with a digit and a letter (`ghp_…`, `sk-…`), which plain words and
+// paths seldom are. A value written as `$(…)` (not nested, so an unclosed one
+// stops at the next paren) or in backticks is hidden whole.
+// The name parts around SECRET_WORD are bounded: unbounded, a long run of
+// `[\w-]` made the match backtrack in quadratic time (seconds for 100 KB).
+const SECRET_WORD = '(?:token|key|secret|passw(?:or)?d|auth|cookie)'
+const NAME_PART = '[\\w-]{0,64}'
+const SUBST = '\\$\\([^()]*\\)|`[^`]*`'
+const VALUE = `(?:"[^"]*"|'[^']*'|${SUBST}|[^\\s"']+)`
+const MASKS = [
+  [/(\b[a-z][a-z\d+.-]{0,31}:\/\/)[^\s/?#@]+@/gi, '$1…@'],
+  [new RegExp(`((?<![\\w-])${NAME_PART}${SECRET_WORD}${NAME_PART}["']?:\\s*["']?(?:(?:Bearer|Basic|Token|Digest)\\s+)?)(?:(?<=")[^"\\s][^"]*|(?<=')[^'\\s][^']*|[^\\s"']+)`, 'gi'), '$1…'],
+  [/\b((?:Bearer|Basic) +)[^\s"']+/g, '$1…'],
+  [new RegExp(`((?:^|\\s)--?${NAME_PART}${SECRET_WORD}${NAME_PART}(?:=|\\s+))(?!-)${VALUE}`, 'gi'), '$1…'],
+  [new RegExp(`((?:^|\\s)(?:-[uU]|--user|--proxy-user)(?:=|\\s+)["']?[^\\s"':]*:)(?:${SUBST}|[^\\s"']+)`, 'g'), '$1…'],
+  [/((?:^|[\s;&|(?"'`])[A-Za-z_]\w*=)(?:"[^"]*"|'[^']*'|\$\([^()]*\)|`[^`]*`|[^\s"';&|)`]*)/g, '$1…'],
+  [/[\w-]{24,}/g, (run) => (/\d/.test(run) && /[A-Za-z]/.test(run) ? '…' : run)],
+]
+
+// One line, at most SHORT_COMMAND characters, what may be a secret left out
+// first (MASKS), so a cut never shows the start of one.
 export function shortCommand(command) {
   let line = String(command).replace(/\s+/g, ' ').trim()
-  const assignments = /^(?:[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|\S*) )+/.exec(line)
-  if (assignments) line = assignments[0].replace(/=(?:"[^"]*"|'[^']*'|\S*) /g, '=… ') + line.slice(assignments[0].length)
+  for (const [pattern, replacement] of MASKS) line = line.replace(pattern, replacement)
   return line.length > SHORT_COMMAND ? `${line.slice(0, SHORT_COMMAND - 1)}…` : line
+}
+
+// One warning about `hook`, which it names by its short command only.
+function warn(send, hook, what) {
+  try {
+    send({ type: '_puppeteer_log', level: 'warn', text: `Your Claude Code hook "${shortCommand(hook.command)}" (${hook.event}) ${what}.` })
+  } catch {
+    // The broker went away: nobody is left to tell, and the turn goes on.
+  }
 }
 
 // One warning for a hook whose result is dropped; the callback then returns {}.
 function skipped(send, hook, what) {
-  try {
-    send({ type: '_puppeteer_log', level: 'warn', text: `Your Claude Code hook "${shortCommand(hook.command)}" (${hook.event}) ${what}; it was skipped.` })
-  } catch {
-    // The broker went away: nobody is left to tell, and the turn goes on.
-  }
+  warn(send, hook, `${what}; it was skipped`)
   return {}
 }
 
@@ -295,7 +325,8 @@ function hookOutput(hook, result, send) {
     try {
       parsed = JSON.parse(text)
     } catch {
-      return skipped(send, hook, 'printed invalid JSON')
+      // As the CLI documents for output that is not JSON (inferred, not probed).
+      warn(send, hook, 'printed output that is not valid JSON; used as text')
     }
     if (isObject(parsed)) return Object.fromEntries(OUTPUT_KEYS.filter((key) => key in parsed).map((key) => [key, parsed[key]]))
   }
