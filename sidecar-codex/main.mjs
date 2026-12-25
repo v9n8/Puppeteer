@@ -50,6 +50,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { createBgTerminals } from './bg-terminals.mjs'
 import { codexCaps, rewindMethods, turnsToDrop, unknownMethod } from './codex-caps.mjs'
+import { waitExit, watchChild } from './codex-child.mjs'
 import { codexLaunch } from './codex-launch.mjs'
 import { createContextUsage } from './context-usage.mjs'
 import { addTokens, mapCodexUsage, subTokens, tokenBreakdown } from './token-usage.mjs'
@@ -384,6 +385,7 @@ const hookState = !NO_TOOLS && process.env.PUPPETEER_CODEX_HOOK_STATE
 const hookArgs = hookState ? ['-c', `hooks.state=${hookState}`] : []
 const launch = codexLaunch(CODEX_BIN, [...mcpConfig.args, ...hookArgs, ...compactLimitArgs(process.env, NO_TOOLS, note), 'app-server'])
 const codex = spawn(launch.command, launch.args, { cwd: CWD, stdio: ['pipe', 'pipe', 'pipe'], env: mcpConfig.env, windowsHide: true })
+watchChild(codex, launch.command, ctrl, flow.exit)
 let rpcId = 1
 const pending = new Map() // request id → { resolve, reject, timer }
 // How long a request may wait for its reply before it fails, so a hung
@@ -1625,7 +1627,7 @@ function shutdown(code) {
   terminals.close()
   if (estderrBuf.trim()) { classifyStderrLine(estderrBuf); estderrBuf = '' }
   try { codex.kill() } catch {}
-  setTimeout(flow.exit, 50, code)
+  waitExit(codex, 2000).then((exited) => exited || flow.exit(code))
 }
 
 if (process.env.PUPPETEER_CODEX_USAGE_PROBE === '1') {
