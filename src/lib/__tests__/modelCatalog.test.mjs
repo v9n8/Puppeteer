@@ -9,8 +9,8 @@ const rows = (...ids) => ids.map((value) => ({ value, label: value }))
 const scanned = (key, ids, extra = {}) => ({
   account_key: key, account_label: key, source: 's', refreshed_at: '2026-12-12T00:00:00Z', models: rows(...ids), lifetime: `${key}-1`, ...extra,
 })
-const state = (claude = {}, codex = {}, activeKey = { claude: 'default', codex: 'default' }, validation = {}) => ({
-  byAccount: { claude, codex }, activeKey, validation,
+const state = (claude = {}, codex = {}, activeKey = { claude: 'default', codex: 'default' }) => ({
+  byAccount: { claude, codex }, activeKey,
 })
 const values = (opts) => opts.map((o) => o.value)
 
@@ -23,11 +23,13 @@ test('no source, a pending scan or a legacy row offers nothing', () => {
   assert.equal(sourceStatus(state(), 'claude', 'default', false), 'loading')
 })
 
-test('full IDs in engine order, disabled and failed-check models left out', () => {
-  const s = state({ a1: scanned('a1', ['claude-opus-5-5[1m]', 'claude-opus-5-5', 'claude-sonnet-5-5']) }, {}, { claude: 'a1', codex: 'default' }, {
-    a1: { account_key: 'a1', account_label: 'a1', checked_at: 't', results: [{ model: 'claude-sonnet-5-5', ok: false }] },
-  })
-  assert.deepEqual(values(verifiedRows(s, 'claude', 'a1')), ['claude-opus-5-5[1m]', 'claude-opus-5-5'])
+test('full IDs in engine order; only models turned off are left out, an old check report hides nothing', () => {
+  // An old catalog object that still carries a check report.
+  const s = {
+    ...state({ a1: scanned('a1', ['claude-opus-5-5[1m]', 'claude-opus-5-5', 'claude-sonnet-5-5']) }, {}, { claude: 'a1', codex: 'default' }),
+    validation: { a1: { account_key: 'a1', account_label: 'a1', checked_at: 't', results: [{ model: 'claude-sonnet-5-5', ok: false }] } },
+  }
+  assert.deepEqual(values(verifiedRows(s, 'claude', 'a1')), ['claude-opus-5-5[1m]', 'claude-opus-5-5', 'claude-sonnet-5-5'])
   assert.deepEqual(values(eligibleOptions(s, 'claude', 'a1', { claude: ['claude-opus-5-5[1m]'], codex: null })), ['claude-opus-5-5[1m]'])
 })
 

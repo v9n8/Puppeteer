@@ -25,7 +25,7 @@ const cacheEntry = (key, models) => ({
 })
 
 /** Commands that read or refresh the model catalog or start model work: opening or reopening the meter must issue none of these. */
-export const MODEL_WORK = /model|catalog|refresh_codex|discover_claude|validate_claude|start_run|resume_run|send_user_message|steer_run/
+export const MODEL_WORK = /model|catalog|refresh_codex|discover_claude|start_run|resume_run|send_user_message|steer_run/
 
 export function createBackend({ runs, logs = {}, settings = {} }) {
   const state = {
@@ -60,7 +60,7 @@ export function createBackend({ runs, logs = {}, settings = {} }) {
       case 'update_setting': state.settings[args.key] = args.value; return null
       case 'get_model_caches': return {
         claude: {}, codex: { [ACCT_A]: cacheEntry(ACCT_A, CATALOG[ACCT_A]), [ACCT_B]: cacheEntry(ACCT_B, CATALOG[ACCT_B]) },
-        claude_active_key: 'default', codex_active_key: ACCT_A, claude_validation: {}, claude_validation_active_key: '',
+        claude_active_key: 'default', codex_active_key: ACCT_A,
       }
       case 'list_projects': return [project]
       case 'list_runs': return state.runs.map((r) => ({ ...r }))

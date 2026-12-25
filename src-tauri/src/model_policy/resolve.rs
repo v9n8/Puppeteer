@@ -11,8 +11,8 @@ use super::{is_disabled, EnabledModels};
 use crate::commands::models::{preferred, snapshot};
 use crate::db::Db;
 
-/// One engine's verified list of the active source, in CLI / catalog order (a
-/// model that failed validation left out), and the default it reported.
+/// One engine's verified list of the active source, in CLI / catalog order, and
+/// the default it reported.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Catalog {
     pub ids: Vec<String>,

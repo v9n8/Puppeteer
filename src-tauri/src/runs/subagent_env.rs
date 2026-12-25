@@ -11,9 +11,8 @@
 //! `effort` the agent passes to the tool, then the agent file's `model:` /
 //! `effort:`, then these, then the session's.
 //!
-//! Not for Codex, side tasks (`commands::translate`), the model check
-//! (`commands::models`) or the `/usage` probe (`commands::stats`): those spawn
-//! on their own and never call [`apply`].
+//! Not for Codex, side tasks (`commands::translate`) or the `/usage` probe
+//! (`commands::stats`): those spawn on their own and never call [`apply`].
 //!
 //! A chosen model that is turned off in Settings › Model (or the project's own
 //! list) is skipped, not enforced: the turn still runs, its sub-agents use the
@@ -334,13 +333,11 @@ mod tests {
         }
     }
 
-    /// Side tasks, the model check and the `/usage` probe spawn on their own and
-    /// never get the env.
+    /// Side tasks and the `/usage` probe spawn on their own and never get the env.
     #[test]
     fn side_spawns_do_not_get_it() {
         for src in [
             include_str!("../commands/translate.rs"),
-            include_str!("../commands/models.rs"),
             include_str!("../commands/stats.rs"),
             include_str!("../commands/plan_usage_refresh.rs"),
         ] {

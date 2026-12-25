@@ -791,10 +791,6 @@ pub async fn resolve_runtime_account(
     }))
 }
 
-pub async fn default_runtime_account(db: &Db) -> Result<Option<ClaudeRuntimeAccount>, String> {
-    resolve_runtime_account(db, None, None).await
-}
-
 /// Id of the current default Claude account, if any. Lightweight (no filesystem
 /// side effects) — used by the read-only budget/usage badge paths to pick which
 /// per-account plan-usage snapshot to display.

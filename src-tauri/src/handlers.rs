@@ -145,7 +145,7 @@ macro_rules! register_commands {
             map_server_to_project, test_vps_connection, unmap_server, update_vps_server,
         };
         use crate::commands::claude_model_list::discover_claude_models;
-        use crate::commands::models::{get_model_caches, refresh_codex_models, validate_claude_models};
+        use crate::commands::models::{get_model_caches, refresh_codex_models};
         use crate::commands::translate::{cancel_translate, prewarm_translate, translate_text};
         use crate::remote::commands::{
             remote_clear_audit, remote_create_session_link, remote_disable, remote_enable,
@@ -428,7 +428,6 @@ macro_rules! register_commands {
             translate_text,
             cancel_translate,
             prewarm_translate,
-            validate_claude_models,
             discover_claude_models,
             refresh_codex_models,
             get_model_caches,

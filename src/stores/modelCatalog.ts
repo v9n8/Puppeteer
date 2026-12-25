@@ -18,15 +18,13 @@ import {
   type CatalogEngine,
   type CatalogState,
   type ModelCacheEntry,
-  type ModelValidation,
-  type ModelValidationReport,
   type SourceStatus,
 } from '@/lib/modelCatalog'
 import { useAppSettingsStore } from './appSettings'
 import { useProjectsStore } from './projects'
 
 export type { FetchedModel } from '@/lib/engineOptions'
-export type { ModelCacheEntry, ModelValidation, ModelValidationReport } from '@/lib/modelCatalog'
+export type { ModelCacheEntry } from '@/lib/modelCatalog'
 
 /**
  * The host's verified model catalog (`commands/models`). The host scans each
@@ -41,24 +39,13 @@ export type { ModelCacheEntry, ModelValidation, ModelValidationReport } from '@/
  *
  * Executable changes reconcile on the host (`update_setting`). Defaults the host
  * repairs arrive through `settings:changed`, which an open Settings form follows.
- * A Claude VALIDATION report (a real one-word turn per id, only on request)
- * hides the ids the account cannot run.
  */
-
-/** `claude_models_validate_progress` (commands/models.rs), while a sweep runs. */
-export interface ModelValidationProgress {
-  done: number
-  total: number
-  account_label: string
-}
 
 interface ModelCaches {
   codex: Record<string, ModelCacheEntry>
   codex_active_key: string
   claude?: Record<string, ModelCacheEntry>
   claude_active_key?: string
-  claude_validation: Record<string, ModelValidationReport>
-  claude_validation_active_key: string
 }
 
 /** Focus reconciles run CLI status checks: at most one per this interval. */
@@ -68,7 +55,6 @@ export const useModelCatalogStore = defineStore('modelCatalog', () => {
   const state = ref<CatalogState>({
     byAccount: { claude: {}, codex: {} },
     activeKey: { claude: 'default', codex: 'default' },
-    validation: {},
   })
   const loaded = ref(false)
   const loadError = ref<string | null>(null)
@@ -78,10 +64,6 @@ export const useModelCatalogStore = defineStore('modelCatalog', () => {
   const codexThrow = ref<string | null>(null)
   const claudeLoading = ref(false)
   const claudeThrow = ref<string | null>(null)
-
-  const validating = ref(false)
-  const validationThrow = ref<string | null>(null)
-  const validationProgress = ref<ModelValidationProgress | null>(null)
 
   const appSettings = useAppSettingsStore()
   const enabled = computed(() => parseEnabledModels(appSettings.settings?.enabled_models))
@@ -101,7 +83,6 @@ export const useModelCatalogStore = defineStore('modelCatalog', () => {
     state.value = {
       byAccount: { claude: caches.claude ?? {}, codex: caches.codex ?? {} },
       activeKey: { claude: caches.claude_active_key || 'default', codex: caches.codex_active_key || 'default' },
-      validation: caches.claude_validation ?? {},
     }
     loaded.value = true
     loadError.value = null
@@ -161,18 +142,6 @@ export const useModelCatalogStore = defineStore('modelCatalog', () => {
   const claudeError = computed(() => localizedError(claudeThrow.value ?? claudeEntry.value?.error ?? null))
   const claudeRefreshedAt = computed(() => claudeEntry.value?.refreshed_at ?? null)
   const claudeAccountLabel = computed(() => claudeEntry.value?.account_label ?? '')
-
-  const validation = computed(() => state.value.validation[state.value.activeKey.claude] ?? null)
-  const validationCheckedAt = computed(() => validation.value?.checked_at ?? null)
-  const validationAccountLabel = computed(() => validation.value?.account_label ?? '')
-  const validationError = computed(() => localizedError(validationThrow.value))
-  /** Verdict per model id of the active Claude source. */
-  const validationByModel = computed<Record<string, ModelValidation>>(() => {
-    const out: Record<string, ModelValidation> = {}
-    for (const r of validation.value?.results ?? []) out[r.model] = r
-    return out
-  })
-  const unsupportedModels = computed(() => (validation.value?.results ?? []).filter((r) => !r.ok).map((r) => r.model))
 
   /** The source a picker of `engine` reads (see `sourceKey` for `accountId`). */
   function keyFor(engine: CatalogEngine, projectId?: string | null, accountId?: string | null) {
@@ -247,31 +216,6 @@ export const useModelCatalogStore = defineStore('modelCatalog', () => {
     return filterEnabledOptions(options, enabledFor(projectId), engine, current)
   }
 
-  /**
-   * Check the given Claude ids against the active account; the verdicts are
-   * merged into the account's report. Each check is a real one-word turn, so this
-   * is strictly user-initiated.
-   */
-  async function validateClaude(models: string[]) {
-    if (validating.value || !models.length) return
-    validating.value = true
-    validationThrow.value = null
-    validationProgress.value = { done: 0, total: models.length, account_label: '' }
-    const unlisten = await listen<ModelValidationProgress>('claude_models_validate_progress', (e) => {
-      validationProgress.value = e.payload
-    }).catch(() => null)
-    try {
-      await invoke<ModelValidationReport>('validate_claude_models', { models })
-      await load(false)
-    } catch (e) {
-      validationThrow.value = String(e)
-    } finally {
-      unlisten?.()
-      validationProgress.value = null
-      validating.value = false
-    }
-  }
-
   /** Scan one source again (the app's active one unless `accountId` is given). */
   async function rescan(engine: CatalogEngine, accountId?: string | null) {
     const busy = engine === 'codex' ? codexLoading : claudeLoading
@@ -299,8 +243,6 @@ export const useModelCatalogStore = defineStore('modelCatalog', () => {
     loadError,
     codexLoading,
     claudeLoading,
-    validating,
-    validationProgress,
     // getters
     codexEntry,
     codexModels,
@@ -312,18 +254,11 @@ export const useModelCatalogStore = defineStore('modelCatalog', () => {
     claudeError,
     claudeRefreshedAt,
     claudeAccountLabel,
-    validation,
-    validationByModel,
-    validationCheckedAt,
-    validationAccountLabel,
-    validationError,
-    unsupportedModels,
     enabled,
     enabledFor,
     // actions
     ensureLoaded,
     reconcile,
-    validateClaude,
     rescan,
     refreshCodex,
     discoverClaude,

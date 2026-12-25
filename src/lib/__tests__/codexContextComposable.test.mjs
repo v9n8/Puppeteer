@@ -37,7 +37,6 @@ const catalogState = () => ({
     claude: {},
   },
   activeKey: { codex: 'a1', claude: 'default' },
-  validation: {},
 })
 const usage = (seq, data = {}) => ({
   type: 'context_usage', engine: 'codex', accountId: 'a2', threadId: 'th1', model: sol,

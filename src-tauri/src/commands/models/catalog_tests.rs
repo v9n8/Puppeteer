@@ -355,14 +355,23 @@ async fn a_second_engine_keeps_a_valid_default_engine() {
 }
 
 #[tokio::test]
-async fn a_failed_validation_hides_the_model_until_the_source_changes() {
+async fn an_old_failed_check_hides_no_model_and_stays_untouched() {
     let db = memory_db().await;
     add_account(&db, "claude", "a1", true).await;
     scanned(&db, "claude", &["claude-m1", "claude-m2"], None).await;
-    set(&db, CLAUDE_VALIDATION_KEY, r#"{"a1":{"account_key":"a1","account_label":"a1","checked_at":"t","results":[{"model":"claude-m1","ok":false}]}}"#).await;
-    assert_eq!(eligible(&db, "claude", Some("a1")).await, ["claude-m2"]);
+    // A verdict the removed model check left in settings: nothing reads or clears it.
+    let old = r#"{"a1":{"account_key":"a1","account_label":"a1","checked_at":"t","results":[{"model":"claude-m1","ok":false}]}}"#;
+    set(&db, "claude_model_validation_by_account", old).await;
+    assert_eq!(eligible(&db, "claude", Some("a1")).await, ["claude-m1", "claude-m2"]);
+    // The catalog sent to the UI carries the scans only.
+    let json = serde_json::to_value(snapshot(&db).await.unwrap()).unwrap();
+    let mut keys: Vec<_> = json.as_object().unwrap().keys().cloned().collect();
+    keys.sort();
+    assert_eq!(keys, ["claude", "claude_active_key", "codex", "codex_active_key"]);
+    // Dropping the source and scanning it again leaves the row as it was.
     invalidate(&db, "claude", "a1").await.unwrap();
-    assert!(snapshot(&db).await.unwrap().claude_validation.is_empty());
+    scanned(&db, "claude", &["claude-m1", "claude-m2"], None).await;
+    assert_eq!(setting(&db, "claude_model_validation_by_account").await.as_deref(), Some(old));
 }
 
 #[tokio::test]
@@ -482,7 +491,7 @@ async fn an_unsettled_engine_keeps_the_users_default_engine() {
     assert_eq!(setting(&db, "default_engine").await.as_deref(), Some("claude"));
 }
 
-/// Another writer holds the write lock when a validation repairs the defaults: the repair
+/// Another writer holds the write lock when a scan or a reconcile repairs the defaults: the repair
 /// waits for it instead of failing with "database is locked".
 #[tokio::test]
 async fn a_defaults_repair_waits_for_a_concurrent_writer() {

@@ -60,9 +60,6 @@
 //                 signal after that long (the CLI withdraws it); `afterClose` waits
 //                 for the input to end first. The result lists each answer, `'none'`
 //                 when the callback is not set (`mock_elicitations`).
-//   validate    — a model check (`validate_model`): writes the options to
-//                 MOCK_OPTIONS_FILE (the check sends no init message to echo them
-//                 in), passes MOCK_STDERR to `options.stderr`, then succeeds.
 //   Any scenario: `setModel`, `applyFlagSettings` and `setPermissionMode` (the
 //                 live reconfigure) each write `{ "mock_call": name, "args": [...] }`
 //                 to stderr; MOCK_RECONFIGURE_FAIL=<name> makes that one reject.
@@ -124,12 +121,6 @@ export function query({ prompt, options }) {
   async function* run() {
     const first = await input.next() // the first user prompt
     if (scenario === 'throw') throw new Error('mock CLI crashed')
-    if (scenario === 'validate') {
-      if (process.env.MOCK_OPTIONS_FILE) writeFileSync(process.env.MOCK_OPTIONS_FILE, JSON.stringify(options))
-      if (process.env.MOCK_STDERR) options.stderr?.(process.env.MOCK_STDERR)
-      yield { type: 'result', subtype: 'success', num_turns: 1 }
-      return
-    }
     // Echo the (JSON-safe) options and the first prompt so tests can assert what reached the SDK.
     yield { type: 'system', subtype: 'init', session_id: 'mock-session', model: 'mock', mock_options: JSON.parse(JSON.stringify(options)), mock_has_can_use_tool: typeof options.canUseTool === 'function', mock_first_input: first.value, ...(process.env.MOCK_MCP_INIT ? { mcp_servers: JSON.parse(process.env.MOCK_MCP_INIT) } : {}) }
     if (scenario === 'max-turns') {

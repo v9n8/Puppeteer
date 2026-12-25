@@ -127,55 +127,33 @@ export function isOnIn(list: string[] | null, id: string): boolean {
   return list === null || list.includes(id)
 }
 
-/** One model row of Settings › Model. `usable: false` = the last check found the
- * account cannot use it (`reason` = the check's error). */
+/** One model row of Settings › Model. */
 export interface ModelRow {
   id: string
   on: boolean
-  usable: boolean
-  reason?: string
-}
-
-export interface ModelVerdict {
-  ok: boolean
-  error?: string | null
 }
 
 /**
- * The "Available" / "Turned off" / "Not usable" blocks of an engine tab, from
- * the SAVED list (rows changed but not saved stay in their block). Not usable =
- * the last check failed, whatever the switch; of the rest, on = available and
- * off = turned off. No verdict counts as usable. All keep `ids`' order.
+ * The "Available" / "Turned off" blocks of an engine tab, from the SAVED list
+ * (rows changed but not saved stay in their block): on = available, off =
+ * turned off. Both keep `ids`' order.
  */
-export function modelBlocks(
-  ids: string[],
-  list: string[] | null,
-  verdicts: Record<string, ModelVerdict>,
-): { available: ModelRow[]; off: ModelRow[]; unusable: ModelRow[] } {
+export function modelBlocks(ids: string[], list: string[] | null): { available: ModelRow[]; off: ModelRow[] } {
   const available: ModelRow[] = []
   const off: ModelRow[] = []
-  const unusable: ModelRow[] = []
   for (const id of ids) {
-    const v = verdicts[id]
-    const usable = !v || v.ok
-    const row: ModelRow = { id, on: isOnIn(list, id), usable }
-    if (!usable && v?.error) row.reason = v.error
-    ;(!usable ? unusable : row.on ? available : off).push(row)
+    const row: ModelRow = { id, on: isOnIn(list, id) }
+    ;(row.on ? available : off).push(row)
   }
-  return { available, off, unusable }
+  return { available, off }
 }
 
 /**
  * The rows of Project › Model: the available ones, then those switched off in Settings ›
- * Model, shown locked (a project cannot turn on what the app turned off). Rows the last
- * scan found unusable stay hidden.
+ * Model, shown locked (a project cannot turn on what the app turned off).
  */
-export function projectModelRows(
-  ids: string[],
-  list: string[] | null,
-  verdicts: Record<string, ModelVerdict>,
-): { id: string; locked: boolean }[] {
-  const { available, off } = modelBlocks(ids, list, verdicts)
+export function projectModelRows(ids: string[], list: string[] | null): { id: string; locked: boolean }[] {
+  const { available, off } = modelBlocks(ids, list)
   return [
     ...available.map((r) => ({ id: r.id, locked: false })),
     ...off.map((r) => ({ id: r.id, locked: true })),

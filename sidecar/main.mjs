@@ -800,78 +800,6 @@ function startUsageProbe(opts = {}) {
   })()
 }
 
-// Validate one model id by running the shortest possible real turn through the
-// SAME SDK path a run uses — so the binary the SDK resolves (its bundled CLI, or
-// PUPPETEER_CLAUDE_PATH when set) is exactly the one a real run would use. A direct
-// `claude --model` spawn could hit a different binary and give a false verdict.
-// Emits `_puppeteer_valid` on a successful result, `_puppeteer_invalid` (with a reason)
-// when the turn errors or the model is rejected.
-function startValidateModel(opts = {}) {
-  inputQueue = new MessageQueue()
-  inputQueue.push(userMessage('say ok'))
-
-  // The bundled CLI does NOT hard-fail an unknown model — it warns on stderr and
-  // silently falls back to a default, then completes a "successful" turn. So a
-  // green result is not enough: an unrecognized id must be caught from this
-  // warning, or we would green-light a model the run would never actually use.
-  let stderrAll = ''
-  // The SDK/stream path flags an unknown id with a structured stderr tag —
-  // `[claude-code:unrecognized_model] {"model":"…","query_source":"sdk"}` — while
-  // the print CLI uses a prose sentence. Match either so a fallback is caught.
-  const UNKNOWN_MODEL_HINTS = ['unrecognized_model', 'is not a model this version of claude code recognizes']
-  const options = {
-    includePartialMessages: false,
-    stderr: (data) => {
-      const text = String(data || '')
-      if (text.trim()) stderrAll += text
-    },
-  }
-  if (opts.model) options.model = opts.model
-  if (opts.cwd) options.cwd = opts.cwd
-  if (process.env.PUPPETEER_NO_PERSIST === '1') options.persistSession = false
-  if (process.env.PUPPETEER_CLAUDE_PATH) options.pathToClaudeCodeExecutable = process.env.PUPPETEER_CLAUDE_PATH
-  // `say ok` needs no tools, settings, CLAUDE.md or MCP: loading them only costs
-  // a large cache write per check. No tools also means nothing ever asks for a
-  // permission, so the deny-all of applyNoTools never blocks the check.
-  applyNoTools(options)
-
-  const firstStderrLine = () => stderrAll.split('\n').map((l) => l.trim()).find(Boolean) || ''
-
-  ;(async () => {
-    try {
-      currentQuery = query({ prompt: inputQueue, options })
-      let completed = false
-      let failure = ''
-      for await (const message of currentQuery) {
-        if (message && message.type === 'result') {
-          if (message.subtype === 'success') completed = true
-          else failure = message.subtype || 'result_error'
-          break
-        }
-      }
-      if (inputQueue) inputQueue.close()
-      // A turn can complete on a fallback even though the id was never honored.
-      const lowered = stderrAll.toLowerCase()
-      const unrecognized = UNKNOWN_MODEL_HINTS.some((h) => lowered.includes(h))
-      if (completed && !unrecognized) {
-        send({ type: '_puppeteer_valid' })
-      } else if (unrecognized) {
-        send({ type: '_puppeteer_invalid', error: 'Not recognized by this Claude Code version' })
-      } else {
-        send({ type: '_puppeteer_invalid', error: failure || firstStderrLine() || 'No successful result' })
-      }
-    } catch (err) {
-      // A model the CLI rejects outright throws here; the reason is usually in
-      // the error message (and sometimes only on stderr), so prefer either.
-      const msg = String(err && err.message ? err.message : err).trim()
-      send({ type: '_puppeteer_invalid', error: msg || firstStderrLine() || 'Validation failed' })
-    } finally {
-      if (inputQueue) inputQueue.close()
-      send({ type: '_puppeteer_closed' })
-    }
-  })()
-}
-
 const rl = readline.createInterface({ input: process.stdin })
 rl.on('line', (raw) => {
   const line = raw.trim()
@@ -946,12 +874,6 @@ rl.on('line', (raw) => {
         startUsageProbe(cmd.options || {})
       } else {
         requestUsageCapture()
-      }
-      break
-    case 'validate_model':
-      if (!started) {
-        started = true
-        startValidateModel(cmd.options || {})
       }
       break
     case 'abort':

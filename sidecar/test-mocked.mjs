@@ -6,7 +6,6 @@
 // Run: node test-mocked.mjs   (from the sidecar/ dir)
 
 import { spawn } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { dirname, join } from 'node:path'
@@ -56,21 +55,6 @@ function runSidecar(scenario, onMessage, timeoutMs = 10_000, extraEnv = {}) {
       resolve({ messages, code })
     })
   })
-}
-
-// Run one `validate_model` check; the mock writes the options it got to a file.
-async function validateModel(model, stderr = '', env = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'sidecar-validate-'))
-  const file = join(dir, 'options.json')
-  try {
-    const { messages } = await runSidecar('validate', (msg, ctl) => {
-      if (msg.type === '_puppeteer_ready') ctl.send({ type: 'validate_model', options: { model, cwd: dir } })
-      if (msg.type === '_puppeteer_closed') ctl.closeInput()
-    }, 10_000, { MOCK_OPTIONS_FILE: file, MOCK_STDERR: stderr, ...env })
-    return { messages, options: JSON.parse(readFileSync(file, 'utf8')) }
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
 }
 
 const startPrompt = (ctl) => ctl.send({ type: 'prompt', text: 'go', options: { permissionMode: 'default' } })
@@ -255,22 +239,6 @@ const tests = {
     assert.equal(o.resumeSessionAt, undefined)
   },
 
-  // A model check runs lean: no settings, tools, MCP or skills, and a short
-  // prompt, like a side task (QO-04).
-  async 'model check loads no settings, tools or MCP'() {
-    const { options, messages } = await validateModel('sonnet')
-    assert.deepEqual(options.settingSources, [])
-    assert.deepEqual(options.tools, [])
-    assert.deepEqual(options.mcpServers, {})
-    assert.equal(options.strictMcpConfig, true)
-    assert.deepEqual(options.skills, [])
-    assert.equal(options.systemPrompt.type, 'custom')
-    assert.equal(options.permissionMode, 'dontAsk')
-    assert.equal(options.model, 'sonnet')
-    assert.equal(of(messages, '_puppeteer_valid').length, 1)
-    assert.equal(of(messages, '_puppeteer_closed').length, 1)
-  },
-
   // The plan-usage probe starts a CLI too: it loads no MCP server at all, so
   // the account's connectors and user-scope servers never start.
   async 'usage probe loads no MCP server'() {
@@ -285,18 +253,9 @@ const tests = {
     assert.equal(code, 0)
   },
 
-  // The lean options keep the unknown-model verdict: the CLI still flags the id
-  // on stderr while the turn itself succeeds on a fallback.
-  async 'model check still flags an unrecognized model from stderr'() {
-    const stderr = '[claude-code:unrecognized_model] {"model":"claude-nonexistent-9","query_source":"sdk"}'
-    const { messages } = await validateModel('claude-nonexistent-9', stderr)
-    assert.equal(of(messages, '_puppeteer_valid').length, 0)
-    assert.deepEqual(of(messages, '_puppeteer_invalid').map((m) => m.error), ['Not recognized by this Claude Code version'])
-  },
-
-  // A throwaway session (model check, translate) runs in the temp dir and is
-  // never resumed: PUPPETEER_NO_PERSIST keeps its transcript off the disk. Any
-  // other session keeps the SDK default, so it can be resumed.
+  // A throwaway session (translate) runs in the temp dir and is never resumed:
+  // PUPPETEER_NO_PERSIST keeps its transcript off the disk. Any other session
+  // keeps the SDK default, so it can be resumed.
   async 'no-persist env turns off the transcript, only when set'() {
     const sessionOptions = async (env) => {
       const { messages } = await runSidecar('permission', (msg, ctl) => {
@@ -307,8 +266,6 @@ const tests = {
     }
     assert.equal((await sessionOptions({ PUPPETEER_NO_PERSIST: '1' })).persistSession, false)
     assert.equal((await sessionOptions({})).persistSession, undefined)
-    assert.equal((await validateModel('sonnet', '', { PUPPETEER_NO_PERSIST: '1' })).options.persistSession, false)
-    assert.equal((await validateModel('sonnet')).options.persistSession, undefined)
   },
 
   // Auto mode: a call the classifier could not approve is declined with a
@@ -494,7 +451,7 @@ const tests = {
 
   // Progress summaries (UX-110): a session's query asks the SDK for a one-line
   // "what the sub-agent is doing" in its task_progress, also on resume. A
-  // side task, the model check and the usage probe run no sub-agent: not asked.
+  // side task and the usage probe run no sub-agent: not asked.
   async 'progress summaries are asked for by a session only'() {
     const initOptions = async (options, env = {}) => {
       const { messages } = await runSidecar('echo', (msg, ctl) => {
@@ -506,7 +463,6 @@ const tests = {
     assert.equal((await initOptions({ permissionMode: 'default' })).agentProgressSummaries, true)
     assert.equal((await initOptions(null, { PUPPETEER_RESUME_SESSION: 'sess-1' })).agentProgressSummaries, true)
     assert.notEqual((await initOptions({ permissionMode: 'default', noTools: true })).agentProgressSummaries, true)
-    assert.equal((await validateModel('sonnet')).options.agentProgressSummaries, undefined)
     const probe = await runSidecar('echo', (msg, ctl) => {
       if (msg.type === '_puppeteer_ready') ctl.send({ type: 'usage_probe', options: {} })
       if (msg.type === '_puppeteer_closed') ctl.send({ type: 'abort' })

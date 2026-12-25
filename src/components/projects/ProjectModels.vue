@@ -22,7 +22,7 @@ import { discoveredOptions } from '@/lib/engineOptions'
 import { composerDefaults, type ProjectSessionDefaults } from '@/lib/composerChips'
 import {
   ALL_MODELS_ON, draftOn, engineListToSave, firstEnabled, intersectEnabled, isModelOff, projectModelRows,
-  type EnabledModels, type ModelVerdict,
+  type EnabledModels,
 } from '@/lib/enabledModels'
 import { projectValueForPick } from '@/lib/defaultMark'
 import { FOLLOWED_MODEL_KEYS, blockedFollowers } from '@/lib/globalDefaultWarning'
@@ -49,14 +49,14 @@ const tab = ref<ModelEngine>('claude')
 
 // ── Models of Settings › Model (the app source's scan): the available ones, then those it turned off (locked) ──
 const available = computed<Record<ModelEngine, { id: string; description?: string; locked: boolean }[]>>(() => {
-  const rows = (engine: ModelEngine, opts: { value: string; description?: string }[], verdicts: Record<string, ModelVerdict> = {}) => {
+  const rows = (engine: ModelEngine, opts: { value: string; description?: string }[]) => {
     const all = opts.filter((o) => o.value)
     const description = new Map(all.map((o) => [o.value, o.description]))
-    return projectModelRows(all.map((o) => o.value), modelCatalog.enabled[engine], verdicts)
+    return projectModelRows(all.map((o) => o.value), modelCatalog.enabled[engine])
       .map((r) => ({ id: r.id, description: description.get(r.id), locked: r.locked }))
   }
   return {
-    claude: rows('claude', discoveredOptions(modelCatalog.claudeModels), modelCatalog.validationByModel),
+    claude: rows('claude', discoveredOptions(modelCatalog.claudeModels)),
     codex: rows('codex', discoveredOptions(modelCatalog.codexModels)),
   }
 })

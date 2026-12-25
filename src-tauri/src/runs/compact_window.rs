@@ -19,9 +19,8 @@
 //! range to the nearest bound, with its own warning. A value that is no size at
 //! all is left out here and the run log says why ([`apply`]).
 //!
-//! Not for side tasks (`commands::translate`), the model check
-//! (`commands::models`) or the `/usage` probe (`commands::stats`). The key is
-//! portable.
+//! Not for side tasks (`commands::translate`) or the `/usage` probe
+//! (`commands::stats`). The key is portable.
 
 use tokio::process::Command;
 
@@ -260,13 +259,11 @@ mod tests {
         assert!(helper.contains("crate::runs::compact_window::apply_codex(db, cmd).await"));
     }
 
-    /// Side tasks, the model check and the `/usage` probe spawn on their own and
-    /// never get the env.
+    /// Side tasks and the `/usage` probe spawn on their own and never get the env.
     #[test]
     fn side_spawns_do_not_get_it() {
         for src in [
             include_str!("../commands/translate.rs"),
-            include_str!("../commands/models.rs"),
             include_str!("../commands/stats.rs"),
             include_str!("../commands/plan_usage_refresh.rs"),
         ] {

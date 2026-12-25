@@ -589,8 +589,6 @@
     "availableHint": "Allowed: shown in every model picker.",
     "availableEmpty": "No model is on: new sessions on this engine cannot start until one is.",
     "allow": "Allow {id}",
-    "unusable": "Not usable",
-    "unusableTip": "The last check found the account cannot use this model. Check it again after changing plan or account.",
     "unsaved": "Unsaved",
     "changes": "{n} unsaved change | {n} unsaved changes",
     "cancel": "Cancel",

@@ -4,9 +4,9 @@
 //! the app's own environment would reach the sidecar and switch the hook on.
 //! When a setting wires it, this is where the value gets set instead.
 //!
-//! Side tasks (`commands::translate`), the model check (`commands::models`) and
-//! the `/usage` probe (`commands::stats`) never get the hook: they have no run
-//! folder (no broker env), and side tasks run without tools.
+//! Side tasks (`commands::translate`) and the `/usage` probe (`commands::stats`)
+//! never get the hook: they have no run folder (no broker env), and side tasks
+//! run without tools.
 
 use tokio::process::Command;
 

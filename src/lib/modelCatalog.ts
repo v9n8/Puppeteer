@@ -29,23 +29,9 @@ export interface ModelCacheEntry {
   check_error?: string | null
 }
 
-export interface ModelValidation {
-  model: string
-  ok: boolean
-  error?: string | null
-}
-
-export interface ModelValidationReport {
-  account_key: string
-  account_label: string
-  checked_at: string
-  results: ModelValidation[]
-}
-
 export interface CatalogState {
   byAccount: Record<CatalogEngine, Record<string, ModelCacheEntry>>
   activeKey: Record<CatalogEngine, string>
-  validation: Record<string, ModelValidationReport>
 }
 
 /**
@@ -66,13 +52,10 @@ export function sourceKey(
   return engine === 'codex' && key === NATIVE_SOURCE ? null : key || null
 }
 
-/** A source's completed scan without the models its own check found unusable. */
+/** A source's completed scan; none while no scan of it has completed. */
 export function verifiedRows(state: CatalogState, engine: CatalogEngine, key: string | null): FetchedModel[] {
   const entry = key ? state.byAccount[engine][key] : undefined
-  if (!entry?.refreshed_at) return []
-  const report = engine === 'claude' && key ? state.validation[key] : undefined
-  const failed = new Set((report?.results ?? []).filter((r) => !r.ok).map((r) => r.model))
-  return entry.models.filter((m) => !failed.has(m.value))
+  return entry?.refreshed_at ? entry.models : []
 }
 
 /** The concrete models a picker offers: verified, in engine order, without the ones turned off. */

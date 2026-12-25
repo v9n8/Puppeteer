@@ -11,7 +11,7 @@ const source = (account_id, models, engine = 'codex') => ({ engine, account_id, 
 const scanned = (account_key, models, refreshed_at = 't') => ({
   account_key, account_label: account_key, source: 'codex debug models', lifetime: 'fixture', refreshed_at, models,
 })
-const desktop = (byAccount) => ({ byAccount: { codex: byAccount, claude: {} }, activeKey: { codex: 'a1', claude: 'default' }, validation: {} })
+const desktop = (byAccount) => ({ byAccount: { codex: byAccount, claude: {} }, activeKey: { codex: 'a1', claude: 'default' } })
 
 test('desktop uses the exact model from the specified verified account', () => {
   const catalog = desktop({

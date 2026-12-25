@@ -179,34 +179,11 @@ async fn current_map(
     Ok((active, map))
 }
 
-pub(super) async fn lifetime(db: &Db, engine: &'static str, key: &str) -> Result<String, String> {
-    current_map(db, engine)
-        .await?
-        .1
-        .remove(key)
-        .map(|e| e.lifetime)
-        .ok_or_else(|| "Account unavailable. Sign in and scan models.".into())
-}
-
-async fn clear_verdicts(db: &Db, keys: &[String]) -> Result<(), String> {
-    let mut reports =
-        parse_validation_map(read_setting(db, CLAUDE_VALIDATION_KEY).await?.as_deref());
-    let before = reports.len();
-    reports.retain(|key, _| !keys.contains(key));
-    if reports.len() != before {
-        write_map(db, CLAUDE_VALIDATION_KEY, &reports).await?;
-    }
-    Ok(())
-}
-
 pub(crate) async fn invalidate(db: &Db, engine: &str, key: &str) -> Result<(), String> {
     let _guard = LOCK.lock().await;
     let mut map = read_map(db, engine).await?;
     if map.remove(key).is_some() {
         write_map(db, cache_key(engine), &map).await?;
-    }
-    if engine == "claude" {
-        clear_verdicts(db, &[key.to_owned()]).await?;
     }
     Ok(())
 }
@@ -238,28 +215,25 @@ async fn reserve(
     }
     let mut jobs = Vec::new();
     for source in sources {
-        let entry = map.entry(source.id.clone()).or_insert_with(|| {
-            stale.push(source.id.clone());
-            ModelCacheEntry {
-                account_key: source.id.clone(),
-                account_label: source.label.clone(),
-                source: if engine == "codex" {
-                    "codex debug models"
-                } else {
-                    "supportedModels()"
-                }
-                .into(),
-                lifetime: Uuid::new_v4().to_string(),
-                fingerprint: source.fingerprint.clone(),
-                scanning: None,
-                reported_default: None,
-                aliases: Default::default(),
-                refreshed_at: None,
-                models: vec![],
-                error: None,
-                error_at: None,
-                check_error: None,
+        let entry = map.entry(source.id.clone()).or_insert_with(|| ModelCacheEntry {
+            account_key: source.id.clone(),
+            account_label: source.label.clone(),
+            source: if engine == "codex" {
+                "codex debug models"
+            } else {
+                "supportedModels()"
             }
+            .into(),
+            lifetime: Uuid::new_v4().to_string(),
+            fingerprint: source.fingerprint.clone(),
+            scanning: None,
+            reported_default: None,
+            aliases: Default::default(),
+            refreshed_at: None,
+            models: vec![],
+            error: None,
+            error_at: None,
+            check_error: None,
         });
         if entry.check_error.take().is_some() {
             changed = true;
@@ -281,9 +255,6 @@ async fn reserve(
             let flight = InFlight::take(&source, &lifetime);
             jobs.push((source, lifetime, flight));
         }
-    }
-    if engine == "claude" && !stale.is_empty() {
-        clear_verdicts(db, &stale).await?;
     }
     let changed = changed || !jobs.is_empty();
     if changed {
@@ -471,37 +442,18 @@ pub(crate) async fn refresh(
 pub(crate) async fn snapshot(db: &Db) -> Result<ModelCaches, String> {
     let (claude_active_key, claude) = current_map(db, "claude").await?;
     let (codex_active_key, codex) = current_map(db, "codex").await?;
-    let mut claude_validation =
-        parse_validation_map(read_setting(db, CLAUDE_VALIDATION_KEY).await?.as_deref());
-    claude_validation.retain(|key, _| claude.contains_key(key));
-    Ok(ModelCaches {
-        claude_validation_active_key: claude_active_key.clone(),
-        claude_active_key,
-        claude,
-        codex_active_key,
-        codex,
-        claude_validation,
-    })
+    Ok(ModelCaches { claude_active_key, claude, codex_active_key, codex })
 }
 
 impl ModelCaches {
+    /// The models of a source's completed scan; none before a scan completed.
     pub(crate) fn models(&self, engine: &str, key: &str) -> Vec<ModelOption> {
-        let (map, report) = match engine {
-            "claude" => (&self.claude, self.claude_validation.get(key)),
-            "codex" => (&self.codex, None),
+        let map = match engine {
+            "claude" => &self.claude,
+            "codex" => &self.codex,
             _ => return vec![],
         };
-        let Some(entry) = map.get(key).filter(|e| e.refreshed_at.is_some()) else {
-            return vec![];
-        };
-        entry
-            .models
-            .iter()
-            .filter(|m| {
-                !report.is_some_and(|r| r.results.iter().any(|v| v.model == m.value && !v.ok))
-            })
-            .cloned()
-            .collect()
+        map.get(key).filter(|e| e.refreshed_at.is_some()).map(|e| e.models.clone()).unwrap_or_default()
     }
 }
 

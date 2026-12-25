@@ -589,8 +589,6 @@
     "availableHint": "Được phép dùng: hiện trong mọi chỗ chọn model.",
     "availableEmpty": "Chưa bật model nào: Session mới của engine này chưa thể chạy cho tới khi bật một model.",
     "allow": "Cho phép dùng {id}",
-    "unusable": "Không dùng được",
-    "unusableTip": "Lần kiểm tra gần nhất thấy tài khoản không dùng được model này. Kiểm tra lại sau khi đổi gói hoặc tài khoản.",
     "unsaved": "Chưa lưu",
     "changes": "{n} thay đổi chưa lưu",
     "cancel": "Hủy",

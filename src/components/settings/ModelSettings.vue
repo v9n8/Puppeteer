@@ -1,21 +1,19 @@
 <script setup lang="ts">
-// Settings › Model (V3-63): which models each engine may use. One tab per engine,
-// "Scan models" (Claude: `discover_claude_models`, the CLI's `/model` list, no
-// prompt; Codex: `refresh_codex_models`), Claude's optional checks
-// (`validate_claude_models`, a real turn per id: one row, or the models that are
-// on), the "Available" / "Turned off" / "Not usable" blocks drawn from the SAVED
-// list, and switches that only change a draft until "Save" (so a
-// row does not jump while it is being changed). Saving goes through
-// `save_enabled_models`: a dry run first, whose moved defaults and routing table
-// rows the dialog lists (ModelSaveDialog), then the write; Settings, the shared
-// settings and the projects are reloaded after it, since the save may move their
-// defaults.
+// Settings › Model (V3-63): which models each engine may use. One tab per
+// engine, "Scan models" (Claude: `discover_claude_models`, the CLI's `/model`
+// list, no prompt; Codex: `refresh_codex_models`), the "Available" / "Turned
+// off" blocks drawn from the SAVED list, and switches that only change a draft
+// until "Save" (so a row does not jump while it is being changed). Saving goes
+// through `save_enabled_models`: a dry run first, whose moved defaults and
+// routing table rows the dialog lists (ModelSaveDialog), then the write;
+// Settings, the shared settings and the projects are reloaded after it, since
+// the save may move their defaults.
 import { formatDateTime } from '@/lib/dateFormat'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { modKey } from '@/lib/platformLabels'
 import { emit as emitEvent } from '@tauri-apps/api/event'
-import { AlertCircle, CircleDot, Folder, History, Loader2, Lock, RotateCw, ScanSearch, ShieldCheck } from 'lucide-vue-next'
+import { CircleDot, Folder, History, Loader2, RotateCw, ScanSearch } from 'lucide-vue-next'
 import { Badge, Banner, Button, InfoTip, Spinner, ToggleSwitch } from '@/components/ui'
 import { invoke } from '@/lib/tauri'
 import { errorText } from '@/lib/featureGate'
@@ -24,7 +22,7 @@ import { useAppSettingsStore } from '@/stores/appSettings'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
 import { useProjectsStore } from '@/stores/projects'
 import { discoveredOptions } from '@/lib/engineOptions'
-import { draftOn, draftSummary, engineListToSave, isOnIn, modelBlocks, parseEnabledModels, type ModelRow } from '@/lib/enabledModels'
+import { draftOn, draftSummary, engineListToSave, modelBlocks, parseEnabledModels, type ModelRow } from '@/lib/enabledModels'
 import { modelDefaultsUsage, type DefaultChange, type ModelEngine, type ModelMoves } from '@/lib/modelDefaultsUsage'
 import type { RoutingChange } from '@/lib/routing'
 import { projectPageQuery, sectionFromQuery } from '@/lib/projectSections'
@@ -67,8 +65,8 @@ watch(() => props.active, (on) => {
 }, { immediate: true })
 
 // ── Models the active source of each engine discovered, in engine order (the
-// order the list is saved in). Turned-off and unusable ones stay listed here so
-// they can be turned back on; pickers elsewhere offer only the eligible ones. ──
+// order the list is saved in). Turned-off ones stay listed here so they can be
+// turned back on; pickers elsewhere offer only the eligible ones. ──
 const models = computed<Record<ModelEngine, { id: string; description?: string }[]>>(() => {
   const rows = (opts: { value: string; description?: string }[]) =>
     opts.filter((o) => o.value).map((o) => ({ id: o.value, description: o.description }))
@@ -80,16 +78,13 @@ const models = computed<Record<ModelEngine, { id: string; description?: string }
 const ids = (e: ModelEngine) => models.value[e].map((m) => m.id)
 const description = (id: string) => models.value[tab.value].find((m) => m.id === id)?.description
 const saved = computed(() => parseEnabledModels(appSettings.settings?.enabled_models))
-const verdicts = computed(() => ({ claude: modelCatalog.validationByModel, codex: {} }))
-const blocksOf = (e: ModelEngine) => modelBlocks(ids(e), saved.value[e], verdicts.value[e])
+const blocksOf = (e: ModelEngine) => modelBlocks(ids(e), saved.value[e])
 const blocks = computed(() => blocksOf(tab.value))
-// The "Available" texts predate the split; the other two blocks have their own namespace.
+// The "Available" texts predate the split; the "Turned off" block has its own namespace.
 const AVAILABLE_TEXT = { title: 'settings.model.available', hint: 'settings.model.availableHint', empty: 'settings.model.availableEmpty' }
-const blockText = (b: 'available' | 'off' | 'unusable', part: 'title' | 'hint' | 'empty') =>
+const blockText = (b: 'available' | 'off', part: 'title' | 'hint' | 'empty') =>
   t(b === 'available' ? AVAILABLE_TEXT[part] : `modelSettings.blocks.${b}.${part}`)
-// Codex has no check, so its "Not usable" block could only ever be empty.
-const shownBlocks = computed(() =>
-  tab.value === 'claude' ? (['available', 'off', 'unusable'] as const) : (['available', 'off'] as const))
+const BLOCKS = ['available', 'off'] as const
 const tabCount = (e: ModelEngine) => `${blocksOf(e).available.length}/${ids(e).length}`
 
 // ── Draft: the rows whose switch differs from the saved list, per engine ──
@@ -97,9 +92,8 @@ const flipped = ref<Record<ModelEngine, Set<string>>>({ claude: new Set(), codex
 const flippedIn = (e: ModelEngine) => new Set(ids(e).filter((id) => flipped.value[e].has(id)))
 const changeCount = computed(() => ENGINES.reduce((n, e) => n + flippedIn(e).size, 0))
 const isDirty = (id: string) => flipped.value[tab.value].has(id)
-const isOn = (row: ModelRow) => row.usable && draftOn(saved.value[tab.value], flipped.value[tab.value], row.id)
+const isOn = (row: ModelRow) => draftOn(saved.value[tab.value], flipped.value[tab.value], row.id)
 function toggle(row: ModelRow) {
-  if (!row.usable) return
   const set = flipped.value[tab.value]
   if (set.has(row.id)) set.delete(row.id)
   else set.add(row.id)
@@ -147,16 +141,6 @@ const scanTip = computed(() => t(tab.value === 'claude' ? 'settings.model.scanTi
 function scan() {
   if (tab.value === 'claude') void modelCatalog.discoverClaude()
   else void modelCatalog.refreshCodex()
-}
-
-// ── Claude checks: a real turn per id, only on request ──
-const checking = computed(() => tab.value === 'claude' && modelCatalog.validating)
-const progress = computed(() => modelCatalog.validationProgress)
-const checkedAccount = computed(() => claudeAccount(modelCatalog.validationAccountLabel))
-// The models that are on in the saved list, unusable ones included (a check may clear them).
-const enabledIds = computed(() => ids('claude').filter((id) => isOnIn(saved.value.claude, id)))
-function check(models: string[]) {
-  void modelCatalog.validateClaude(models)
 }
 
 /** "09:12 today", else the date and time. */
@@ -310,42 +294,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           </span>
           <InfoTip v-if="saved[tab] !== null" :text="t('modelSettings.newOff')" />
           <span class="flex-1" />
-          <Button
-            v-if="tab === 'claude'"
-            variant="outline"
-            size="xs"
-            :disabled="checking || !enabledIds.length"
-            :title="t('modelSettings.checkEnabledTip', { count: enabledIds.length })"
-            @click="check(enabledIds)"
-          >
-            <ShieldCheck class="h-3.5 w-3.5" />{{ t('modelSettings.checkEnabled') }}
-          </Button>
           <Button variant="outline" size="xs" :disabled="scanning" :title="scanTip" @click="scan">
             <component :is="scanning ? Loader2 : ScanSearch" class="h-3.5 w-3.5" :class="scanning && 'animate-spin'" />
             {{ scanning ? t('settings.model.scanning') : t('settings.model.scan') }}
           </Button>
         </div>
-        <!-- Claude checks: progress while they run, else when the last one ran -->
-        <div v-if="tab === 'claude' && (checking || modelCatalog.validationCheckedAt)" class="-mt-2 flex items-center gap-1.5 text-2xs text-muted-foreground" :role="checking ? 'status' : undefined">
-          <template v-if="checking && progress">
-            <Spinner size="sm" />
-            {{ t('modelSettings.checking', { done: progress.done, total: progress.total, account: claudeAccount(progress.account_label) || checkedAccount }) }}
-          </template>
-          <template v-else-if="modelCatalog.validationCheckedAt">
-            <ShieldCheck class="h-4 w-4" />
-            {{ t('modelSettings.checkedAt', { when: fmtWhen(modelCatalog.validationCheckedAt) }) }}<template v-if="checkedAccount"> · {{ checkedAccount }}</template>
-          </template>
-        </div>
-        <div
-          v-if="checking && progress"
-          class="-mt-2 h-1 overflow-hidden rounded-sm bg-muted"
-          role="progressbar"
-          :aria-valuenow="progress.done"
-          :aria-valuemax="progress.total"
-        >
-          <span class="block h-full bg-primary transition-all" :style="{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%` }" />
-        </div>
-
         <Banner v-if="scanError && !scanning" tone="destructive" live>
           <span class="font-medium">{{ t('settings.model.scanFailed') }}</span>
           {{ scannedAt
@@ -358,13 +311,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           </template>
         </Banner>
 
-        <Banner v-if="tab === 'claude' && modelCatalog.validationError && !checking" tone="destructive" live>
-          {{ t('modelSettings.checkFailed', { error: modelCatalog.validationError }) }}
-        </Banner>
-
-        <!-- Available / Turned off / Not usable, from the saved list -->
+        <!-- Available / Turned off, from the saved list -->
         <section
-          v-for="b in shownBlocks"
+          v-for="b in BLOCKS"
           :key="b"
           class="space-y-1.5"
         >
@@ -385,36 +334,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             >
               <span class="min-w-0 flex-1">
                 <span class="block truncate font-mono text-sm" :title="row.id">{{ row.id }}</span>
-                <span v-if="!row.usable && row.reason" class="flex items-start gap-1 break-words text-2xs text-warning">
-                  <AlertCircle class="mt-0.5 h-3.5 w-3.5 shrink-0" />{{ row.reason }}
-                </span>
-                <span v-else-if="description(row.id)" class="block text-2xs text-muted-foreground">{{ description(row.id) }}</span>
+                <span v-if="description(row.id)" class="block text-2xs text-muted-foreground">{{ description(row.id) }}</span>
               </span>
               <Badge v-for="u in badgesOf(row.id)" :key="u.key" :title="u.title">{{ u.label }}</Badge>
-              <Badge v-if="!row.usable" tone="warning">{{ t('settings.model.unusable') }}</Badge>
               <span
                 v-if="isDirty(row.id)"
                 class="inline-flex h-[22px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-warning px-[7px] text-2xs font-medium text-warning"
               >{{ t('settings.model.unsaved') }}</span>
-              <span
-                v-if="!row.usable"
-                class="inline-grid w-5 place-items-center text-muted-foreground"
-                :title="t('settings.model.unusableTip')"
-                :aria-label="t('settings.model.unusableTip')"
-                role="img"
-              ><Lock class="h-4 w-4" /></span>
-              <Button
-                v-if="tab === 'claude' && !checking"
-                variant="ghost"
-                size="icon-xs"
-                :title="t('modelSettings.checkTip', { id: row.id })"
-                :aria-label="t('modelSettings.checkTip', { id: row.id })"
-                @click="check([row.id])"
-              ><ShieldCheck class="h-3.5 w-3.5" /></Button>
               <ToggleSwitch
                 size="md"
                 :checked="isOn(row)"
-                :disabled="!row.usable"
                 :label="t('settings.model.allow', { id: row.id })"
                 @toggle="toggle(row)"
               />

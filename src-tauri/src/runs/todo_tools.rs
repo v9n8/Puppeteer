@@ -7,9 +7,9 @@
 //!
 //! Every Claude turn with tools, started or resumed (a normal run, a Conductor
 //! worker, an unattended one), gets it set here. The CLI inherits it from the
-//! sidecar, which passes no `options.env`. Side tasks (`commands::translate`),
-//! the model check (`commands::models`) and the `/usage` probe
-//! (`commands::stats`) spawn on their own and have no tools.
+//! sidecar, which passes no `options.env`. Side tasks (`commands::translate`)
+//! and the `/usage` probe (`commands::stats`) spawn on their own and have no
+//! tools.
 
 use tokio::process::Command;
 
