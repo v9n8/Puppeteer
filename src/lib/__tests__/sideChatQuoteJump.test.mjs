@@ -48,7 +48,7 @@ globalThis.document = { getElementById: () => logRoot }
 const quote = { id: 'q1', kind: 'entry', excerpt: 'answer', run_id: 'side-1', source_entry_id: 'm9', block_index: 0, start_offset: 0, end_offset: 0 }
 
 /** A main session `main-1` whose panel has tabs a (side-1) and b (side-2), b shown and hidden. */
-function setup({ onList, onRead } = {}) {
+function setup({ onList, onRead, isSessionWindow = false, panelHere = true } = {}) {
   const st = {
     visible: false, activeKey: 'b', focusSeq: 0,
     tabs: [{ key: 'a', side: { id: 'side-1' } }, { key: 'b', side: { id: 'side-2' } }],
@@ -58,10 +58,11 @@ function setup({ onList, onRead } = {}) {
   const side = ref(st.tabs[1].side)
   const toasts = []
   const jump = useSideChatQuoteJump(
-    { t: (k) => k, toast: { error: (m) => toasts.push(m) }, currentRunId, isSessionWindow: false },
+    { t: (k) => k, toast: { error: (m) => toasts.push(m) }, currentRunId, isSessionWindow },
     {
       state,
       side,
+      panelHere,
       loadedOrToast: async () => (onList ? onList({ currentRunId, st }) : st),
       historyRead: async () => {
         // As provideSideChat's watch: the shown side chat follows the active tab.
@@ -156,4 +157,24 @@ test('the answer is there: its tab shows, its steps unfold and it is scrolled to
   assert.equal(s.jump.quoteReveal.value?.id, 'm9')
   assert.deepEqual(s.toasts, [])
   assert.equal(host.scrolled, 1)
+})
+
+test('the side chat\'s own window holds the panel: the answer flashes there', async () => {
+  const { host, root } = logWith(true)
+  logRoot = root
+  const s = setup({ isSessionWindow: true, panelHere: true })
+  await s.jump.jumpToSideChatQuote('side-1', quote)
+  assert.equal(s.st.activeKey, 'a')
+  assert.equal(s.jump.quoteReveal.value?.id, 'm9')
+  assert.equal(host.scrolled, 1)
+})
+
+test('a session pop-out has no panel: nothing changes, no toast', async () => {
+  const { host, root } = logWith(true)
+  logRoot = root
+  const s = setup({ isSessionWindow: true, panelHere: false })
+  await s.jump.jumpToSideChatQuote('side-1', quote)
+  assert.equal(s.st.activeKey, 'b')
+  assert.deepEqual(s.toasts, [])
+  assert.equal(host.scrolled, 0)
 })

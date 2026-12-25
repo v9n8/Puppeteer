@@ -1,8 +1,9 @@
 // Leading a quote brought back from the side chat, above the main composer,
-// to the answer it was taken from: its tab is selected and the panel shown,
-// then the quoted range flashes in the panel's log, as a jump in the session's
-// own log does (useQuoteSources). Created by provideSideChat, which owns the
-// panel state this reads.
+// or one above the side chat's own composer (SE-51), to the answer it was
+// taken from: its tab is selected and the panel shown, then the quoted range
+// flashes in the panel's log, as a jump in the session's own log does
+// (useQuoteSources). Created by provideSideChat, which owns the panel state
+// this reads.
 import { computed, nextTick, shallowRef, type Ref } from 'vue'
 import type { QuoteSideChats, RunQuote } from '@/lib/quote'
 import { flashQuoteSource, quoteSourceIn } from '@/lib/quoteAnchor'
@@ -15,6 +16,8 @@ export interface SideChatQuoteJumpDeps {
   state: Ref<SideChatState | null>
   /** The side chat of the tab the panel shows. */
   side: Ref<SideChat | null>
+  /** The panel is in this window: the main one, or the side chat's own (a session pop-out has none). */
+  panelHere: boolean
   /** The panel of a main session, its tabs listed on first use; null (the user told) when they could not be. */
   loadedOrToast: (mainRunId: string) => Promise<SideChatState | null>
   /** The read of the shown tab's log started last. */
@@ -49,7 +52,7 @@ export function useSideChatQuoteJump(
   async function jumpToSideChatQuote(sideRunId: string, q: RunQuote) {
     const mainRunId = currentRunId.value
     const entryId = q.source_entry_id
-    if (!mainRunId || isSessionWindow || !entryId) return
+    if (!mainRunId || !deps.panelHere || !entryId) return
     const st = await deps.loadedOrToast(mainRunId)
     if (!st || currentRunId.value !== mainRunId) return
     if (!revealSideChatTab(st, sideRunId)) return sourceGone()

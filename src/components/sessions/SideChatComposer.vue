@@ -20,9 +20,11 @@ import { Button, InfoTip } from '@/components/ui'
 import { autoGrowHeight } from '@/lib/autoGrow'
 import { composerListAria, listboxOptionId, pointerTracker, type PointerPoint } from '@/lib/composerListbox'
 import { nativeDropPoint } from '@/lib/fileTreeDnd'
+import { quoteSourceLoadable } from '@/lib/liveQuoteJump'
 import { fileQuote, type DraftQuote, type DraftQuoteLink } from '@/lib/quote'
 import { registerQuoteComposer } from '@/lib/quoteAppend'
 import { draftAfterSend, sideChatCanSend } from '@/lib/sideChat'
+import { sideChatDraftQuoteLink } from '@/lib/sideChatQuoteLink'
 import {
   giveBackSideChatDraft, overSideChat, registerSideChatComposer, sideChatHidesSlash, sideChatOutgoing, sideChatSlashAction,
   type SideChatSentDraft,
@@ -48,8 +50,8 @@ const MAX_HEIGHT_SHARE = 0.4
 
 const { t } = useI18n()
 const session = useRunSession()
-const { toast, currentRun } = session
-const { state, tab, side, sideRunning, send, stop } = useSideChat()
+const { toast, currentRun, shownHasMessage, jumpToQuote, openFile } = session
+const { state, tab, side, sideRunning, send, stop, inWindow, quoteSideChats, jumpToSideChatQuote } = useSideChat()
 const { pickerProps, onModel, onEffort, onMode, onAccount } = useSideChatPicker()
 const drafts = useChatDraftsStore()
 
@@ -127,8 +129,18 @@ const canSendWith = (text: string) => sideChatCanSend({
   sideRunning: sideRunning.value, held: tab.value?.held != null,
 })
 const canSend = computed(() => canSendWith(draft.value))
-// The side chat's own turns are not the main log's: its quote cards lead nowhere.
-const noLinks = new Map<string, DraftQuoteLink>()
+// Where each quote card leads (SE-51): the side chat's own answer to its log,
+// a quote of the main session to the main log, as the main composer does.
+const quoteLinks = computed(() => {
+  const moreLoadable = quoteSourceLoadable(session)
+  const ctx = { sideRunId: side.value?.id ?? null, inWindow, onScreen: shownHasMessage, moreLoadable, sideChatTabs: quoteSideChats.value }
+  return new Map(draftQuotes.value.map((q) => [q.id, sideChatDraftQuoteLink(q, ctx)]))
+})
+function followQuote(link: DraftQuoteLink) {
+  if (link.to === 'file') openFile(link.path, link.line)
+  else if (link.to === 'message') void jumpToQuote(link.quote)
+  else if (link.to === 'sideChat') void jumpToSideChatQuote(link.sideRunId, link.quote)
+}
 
 // This tab's stored draft, before the watch below saves it back.
 const stored = drafts.get(props.draftKey)
@@ -403,11 +415,13 @@ onBeforeUnmount(() => {
       <ComposerQuoteBlock
         v-if="draftQuotes.length"
         :quotes="draftQuotes"
-        :links="noLinks"
+        :links="quoteLinks"
+        hide-dead-jump
         :run-id="side?.id ?? null"
         :sending="submitting"
         @remove="removeQuote"
         @set-note="setQuoteNote"
+        @follow="followQuote"
       />
 
       <!-- Pasted/attached image thumbnails -->

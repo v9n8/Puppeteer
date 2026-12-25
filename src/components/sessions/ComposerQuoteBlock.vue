@@ -24,6 +24,8 @@ const props = defineProps<{
   runId: string | null
   /** True while the message is being sent: remove and note edits are locked. */
   sending: boolean
+  /** No jump button where a quote leads nowhere (the side chat's composer), instead of a disabled one. */
+  hideDeadJump?: boolean
 }>()
 const emit = defineEmits<{
   remove: [id: string]
@@ -364,13 +366,13 @@ const btn = 'flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center ro
             </component>
             <!-- Shows the row leads somewhere; not locked while sending, as it leaves the draft as it is. -->
             <template v-if="q.kind !== 'text'">
-              <span v-if="!linkOf(q)" class="inline-flex" :title="reasonText(missing(q)) || jumpLabel(q)">
+              <span v-if="!linkOf(q) && !hideDeadJump" class="inline-flex" :title="reasonText(missing(q)) || jumpLabel(q)">
                 <button type="button" :class="btn" disabled aria-disabled="true" :aria-label="jumpLabel(q)">
                   <LocateFixed class="h-3.5 w-3.5" />
                 </button>
               </span>
               <button
-                v-else
+                v-else-if="linkOf(q)"
                 type="button"
                 :class="btn"
                 :title="jumpLabel(q)"

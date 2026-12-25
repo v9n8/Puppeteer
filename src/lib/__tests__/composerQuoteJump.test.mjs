@@ -100,7 +100,7 @@ test('the quote rows get a jump button: hidden for plain text, disabled with the
   assert.match(block, /streamLog\.quotes\.goToSource/)
   assert.match(block, /streamLog\.quotes\.openFile/)
   // The button follows the quote like its row does; sending does not lock it.
-  assert.match(block, /<button\s+v-else\s+type="button"\s+:class="btn"\s+:title="jumpLabel\(q\)"\s+:aria-label="jumpLabel\(q\)"\s+@click="follow\(q\)"/)
+  assert.match(block, /<button\s+v-else-if="linkOf\(q\)"\s+type="button"\s+:class="btn"\s+:title="jumpLabel\(q\)"\s+:aria-label="jumpLabel\(q\)"\s+@click="follow\(q\)"/)
 })
 
 test('a side chat quote that leads nowhere says why beside its label: the disabled button\'s tooltip cannot be focused', () => {
@@ -123,7 +123,7 @@ test('the composer leads a side chat quote to the side chat, whose log opens fol
   assert.doesNotMatch(jump, /\bshow\(/)
   assert.match(jump, /^ {4}const found = root && quoteSourceIn\(root, /m)
   const sideChat = read('../../components/sessions/useSideChat.ts')
-  assert.match(sideChat, /^ {2}const quoteJump = useSideChatQuoteJump\(session, \{ state, side, loadedOrToast, historyRead: \(\) => historyRead \}\)$/m)
+  assert.match(sideChat, /^ {2}const quoteJump = useSideChatQuoteJump\(session, \{ state, side, panelHere, loadedOrToast, historyRead: \(\) => historyRead \}\)$/m)
   assert.match(sideChat, /^ {4}\.\.\.quoteJump,$/m)
 })
 

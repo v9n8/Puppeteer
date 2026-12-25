@@ -717,7 +717,7 @@ export function provideSideChat(session: RunSession) {
   onBeforeUnmount(() => session.bindSideChatAsk(null))
   win.bind({ settle, ask, openDraft })
 
-  const quoteJump = useSideChatQuoteJump(session, { state, side, loadedOrToast, historyRead: () => historyRead })
+  const quoteJump = useSideChatQuoteJump(session, { state, side, panelHere, loadedOrToast, historyRead: () => historyRead })
 
   const api = {
     ...quoteJump,
