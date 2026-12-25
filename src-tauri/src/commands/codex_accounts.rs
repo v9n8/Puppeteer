@@ -6,6 +6,7 @@
 //! its shape is Codex's to own. As for Claude, the first account is the default;
 //! the global `~/.codex` login is used only while there is no account.
 
+use super::account_default::{take_over, trace_default_changed, DefaultChanged};
 use super::accounts_sync::{emit_changed, AccountKind};
 use super::cli_login;
 mod delete;
@@ -19,6 +20,7 @@ pub(crate) use global::{apply_global_config, inherits_entry, inherits_instructio
 #[cfg(test)]
 use global::inherited_hook_state;
 use crate::db::Db;
+use crate::runs::account_switch::Engine;
 use crate::runs::sidecar::augment_command_path;
 use crate::runs::RunRegistry;
 use crate::procs::HideConsole;
@@ -215,19 +217,28 @@ pub async fn delete_codex_account(
     let root = codex_accounts_root(&app)?;
     // A failed delete (refused while in use included) leaves the account as it
     // was, so its cached models stay and there is no change to announce.
-    delete::delete_inner(db.inner(), registry.inner(), &root, &id).await?;
+    let change = delete::delete_inner(db.inner(), registry.inner(), &root, &id).await?;
     super::models::invalidate(db.inner(), "codex", &id).await?;
     emit_changed(&app, AccountKind::Codex);
+    if let Some(change) = change {
+        super::account_default::emit_default_changed(&app, &change);
+    }
     // The deleted default hands over to another account, whose list may lack a slug.
     crate::runs::routing::update::model_off::reconcile_soon(&app);
     Ok(())
 }
 
 /// Projects and runs on the account fall back to the default (unset); when it
-/// was the default, the oldest account left takes over, as for Claude. The
-/// home is `delete`'s to handle.
-async fn delete_account_row(db: &Db, id: &str) -> Result<(), String> {
-    let mut tx = db.begin().await.map_err(|e| e.to_string())?;
+/// was the default, another account takes over, as for Claude. The home is
+/// `delete`'s to handle.
+async fn delete_account_row(db: &Db, id: &str) -> Result<Option<DefaultChanged>, String> {
+    // IMMEDIATE: it reads before it writes, and a deferred BEGIN fails at once when another writer holds the lock.
+    let mut tx = db.begin_with("BEGIN IMMEDIATE").await.map_err(|e| e.to_string())?;
+    let row: Option<(String, bool)> = sqlx::query_as("SELECT label, is_default FROM codex_accounts WHERE id = ?")
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?;
     for sql in [
         "UPDATE projects SET codex_account_id = NULL WHERE codex_account_id = ?",
         "UPDATE runs SET codex_account_id = NULL WHERE codex_account_id = ?",
@@ -239,15 +250,15 @@ async fn delete_account_row(db: &Db, id: &str) -> Result<(), String> {
             .await
             .map_err(|e| e.to_string())?;
     }
-    sqlx::query(
-        "UPDATE codex_accounts SET is_default = 1 \
-         WHERE id = (SELECT id FROM codex_accounts ORDER BY created_at LIMIT 1) \
-           AND NOT EXISTS (SELECT 1 FROM codex_accounts WHERE is_default = 1)",
-    )
-    .execute(&mut *tx)
-    .await
-    .map_err(|e| e.to_string())?;
-    tx.commit().await.map_err(|e| e.to_string())
+    let change = match row {
+        Some((label, true)) => Some(take_over(&mut tx, Engine::Codex, id, label).await?),
+        _ => None,
+    };
+    tx.commit().await.map_err(|e| e.to_string())?;
+    if let Some(change) = &change {
+        trace_default_changed(change);
+    }
+    Ok(change)
 }
 
 #[tauri::command]

@@ -316,12 +316,18 @@ pub async fn delete_claude_account(
     let root = claude_accounts_root()?;
     // A failed delete keeps the account and its cached models. It is still
     // announced: a refusal after the logout leaves the account signed out.
-    if let Err(e) = delete::delete_inner(db.inner(), registry.inner(), &root, &id).await {
-        emit_changed(&app, AccountKind::Claude);
-        return Err(e);
-    }
+    let change = match delete::delete_inner(db.inner(), registry.inner(), &root, &id).await {
+        Ok(change) => change,
+        Err(e) => {
+            emit_changed(&app, AccountKind::Claude);
+            return Err(e);
+        }
+    };
     super::models::invalidate(db.inner(), "claude", &id).await?;
     emit_changed(&app, AccountKind::Claude);
+    if let Some(change) = change {
+        super::account_default::emit_default_changed(&app, &change);
+    }
     Ok(())
 }
 

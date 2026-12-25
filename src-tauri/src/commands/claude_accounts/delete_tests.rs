@@ -474,3 +474,75 @@ mod unix {
         cleanup(&root);
     }
 }
+
+/// Account `id` with `status`, made at `created_at`; its folder is not created (only the row matters).
+async fn row(db: &Db, id: &str, status: &str, created_at: &str, is_default: bool) {
+    sqlx::query(
+        "INSERT INTO claude_accounts (id, label, config_dir, status, is_default, created_at) \
+         VALUES (?, ?, ?, ?, ?, ?)",
+    )
+    .bind(id)
+    .bind(format!("L-{id}"))
+    .bind(format!("dir-{id}"))
+    .bind(status)
+    .bind(is_default)
+    .bind(created_at)
+    .execute(db)
+    .await
+    .unwrap();
+}
+
+async fn default_id(db: &Db) -> Option<String> {
+    list_accounts(db).await.unwrap().into_iter().find(|a| a.is_default).map(|a| a.id)
+}
+
+#[tokio::test]
+async fn a_deleted_default_hands_over_to_the_oldest_ready_account() {
+    let db = db().await;
+    row(&db, "a", "ready", "1", true).await;
+    row(&db, "b", "needs_login", "2", false).await;
+    row(&db, "c", "ready", "3", false).await;
+    row(&db, "d", "ready", "4", false).await;
+    delete_account_row(&db, "a").await.unwrap();
+    assert_eq!(default_id(&db).await.as_deref(), Some("c"), "a signed-out account is passed over");
+}
+
+#[tokio::test]
+async fn with_no_ready_account_the_oldest_takes_over() {
+    let db = db().await;
+    row(&db, "a", "ready", "1", true).await;
+    row(&db, "c", "unknown", "3", false).await;
+    row(&db, "b", "needs_login", "2", false).await;
+    delete_account_row(&db, "a").await.unwrap();
+    assert_eq!(default_id(&db).await.as_deref(), Some("b"));
+}
+
+#[tokio::test]
+async fn the_hand_over_is_the_account_next_default_names() {
+    let db = db().await;
+    row(&db, "a", "ready", "1", true).await;
+    row(&db, "b", "needs_login", "2", false).await;
+    row(&db, "c", "ready", "3", false).await;
+    let preview = crate::commands::account_default::next_default(&db, Engine::Claude, "a").await.unwrap().unwrap();
+    let change = delete_account_row(&db, "a").await.unwrap().expect("the default moved");
+    assert_eq!(change.to_id(), Some(preview.id.as_str()));
+    assert_eq!(default_id(&db).await, Some(preview.id));
+}
+
+#[tokio::test]
+async fn deleting_another_account_announces_nothing() {
+    let db = db().await;
+    row(&db, "a", "needs_login", "1", true).await;
+    row(&db, "b", "ready", "2", false).await;
+    assert_eq!(delete_account_row(&db, "b").await.unwrap(), None);
+    assert_eq!(default_id(&db).await.as_deref(), Some("a"));
+}
+
+#[tokio::test]
+async fn deleting_the_last_account_leaves_no_default() {
+    let db = db().await;
+    row(&db, "a", "ready", "1", true).await;
+    let change = delete_account_row(&db, "a").await.unwrap().expect("the default went");
+    assert_eq!(change.to_id(), None);
+    assert_eq!(default_id(&db).await, None);
+}

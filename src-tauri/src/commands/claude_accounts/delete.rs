@@ -10,6 +10,7 @@ use std::process::Stdio;
 use std::time::Duration;
 
 use super::{claude_command, login_session, STATUS_NEEDS_LOGIN};
+use crate::commands::account_default::{take_over, trace_default_changed, DefaultChanged};
 use crate::commands::account_delete::{ensure_not_running, retry_io, FS_GAP, FS_TRIES};
 use crate::commands::cli_login::TreeGuard;
 use crate::db::Db;
@@ -25,8 +26,14 @@ const ACCOUNT_IN_USE: &str =
 const LOGOUT_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// The body of `delete_claude_account`. The run check comes first, so a refused
-/// delete changes nothing: no parked process closed, no login cancelled.
-pub(super) async fn delete_inner(db: &Db, registry: &RunRegistry, root: &Path, id: &str) -> Result<(), String> {
+/// delete changes nothing: no parked process closed, no login cancelled. Returns
+/// the default's hand-over when the account was the default.
+pub(super) async fn delete_inner(
+    db: &Db,
+    registry: &RunRegistry,
+    root: &Path,
+    id: &str,
+) -> Result<Option<DefaultChanged>, String> {
     ensure_not_running(registry, Engine::Claude, id, ACCOUNT_IN_USE).await?;
     // Parked processes are out of the registry, so they are no live run. They
     // close before the logout so none holds the folder or outlives its login.
@@ -50,7 +57,7 @@ async fn remove_account(
     root: &Path,
     id: &str,
     logout_timeout: Duration,
-) -> Result<(), String> {
+) -> Result<Option<DefaultChanged>, String> {
     let dir: Option<String> = sqlx::query_scalar("SELECT config_dir FROM claude_accounts WHERE id = ?")
         .bind(id)
         .fetch_optional(db)
@@ -74,11 +81,11 @@ async fn remove_account(
         }
         return Err(e);
     }
-    delete_account_row(db, id).await?;
+    let change = delete_account_row(db, id).await?;
     if let Some(dir) = dir {
         remove_dir_best_effort(db, root, &dir, id).await;
     }
-    Ok(())
+    Ok(change)
 }
 
 /// The row of an account kept after its logout says so, so Settings asks for a
@@ -95,17 +102,17 @@ async fn mark_signed_out(db: &Db, id: &str) {
 }
 
 /// Projects and runs on the account fall back to the default (unset); when it
-/// was the default, the oldest account left takes over. With no default at all,
-/// projects run on the global login, so none is made up. All or nothing.
-async fn delete_account_row(db: &Db, id: &str) -> Result<(), String> {
+/// was the default, another account takes over (`account_default::take_over`).
+/// With no default at all, projects run on the global login, so none is made
+/// up. All or nothing.
+async fn delete_account_row(db: &Db, id: &str) -> Result<Option<DefaultChanged>, String> {
     // IMMEDIATE: it reads before it writes, and a deferred BEGIN fails at once when another writer holds the lock.
     let mut tx = db.begin_with("BEGIN IMMEDIATE").await.map_err(|e| e.to_string())?;
-    let was_default: bool = sqlx::query_scalar("SELECT is_default FROM claude_accounts WHERE id = ?")
+    let row: Option<(String, bool)> = sqlx::query_as("SELECT label, is_default FROM claude_accounts WHERE id = ?")
         .bind(id)
         .fetch_optional(&mut *tx)
         .await
-        .map_err(|e| e.to_string())?
-        .unwrap_or(false);
+        .map_err(|e| e.to_string())?;
     for sql in [
         "UPDATE projects SET claude_account_id = NULL WHERE claude_account_id = ?",
         "UPDATE runs SET claude_account_id = NULL WHERE claude_account_id = ?",
@@ -117,17 +124,15 @@ async fn delete_account_row(db: &Db, id: &str) -> Result<(), String> {
             .await
             .map_err(|e| e.to_string())?;
     }
-    if was_default {
-        sqlx::query(
-            "UPDATE claude_accounts SET is_default = 1 \
-             WHERE id = (SELECT id FROM claude_accounts ORDER BY created_at LIMIT 1) \
-               AND NOT EXISTS (SELECT 1 FROM claude_accounts WHERE is_default = 1)",
-        )
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| e.to_string())?;
+    let change = match row {
+        Some((label, true)) => Some(take_over(&mut tx, Engine::Claude, id, label).await?),
+        _ => None,
+    };
+    tx.commit().await.map_err(|e| e.to_string())?;
+    if let Some(change) = &change {
+        trace_default_changed(change);
     }
-    tx.commit().await.map_err(|e| e.to_string())
+    Ok(change)
 }
 
 /// `claude auth logout` under the account's folder, built like `auth_status`.

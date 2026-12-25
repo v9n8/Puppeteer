@@ -9,6 +9,7 @@ use std::process::Stdio;
 use std::time::Duration;
 
 use super::{codex_command, delete_account_row, login_session};
+use crate::commands::account_default::DefaultChanged;
 use crate::commands::account_delete::{ensure_not_running, retry_io, FS_GAP, FS_TRIES};
 use crate::commands::cli_login::TreeGuard;
 use crate::db::Db;
@@ -27,8 +28,14 @@ pub(super) const LOGOUT_TIMEOUT: Duration = Duration::from_secs(30);
 pub(super) static HOME_MOVES: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// The body of `delete_codex_account`. The run check comes first, so a refused
-/// delete changes nothing, not even a login in flight.
-pub(super) async fn delete_inner(db: &Db, registry: &RunRegistry, root: &Path, id: &str) -> Result<(), String> {
+/// delete changes nothing, not even a login in flight. Returns the default's
+/// hand-over when the account was the default.
+pub(super) async fn delete_inner(
+    db: &Db,
+    registry: &RunRegistry,
+    root: &Path,
+    id: &str,
+) -> Result<Option<DefaultChanged>, String> {
     ensure_not_running(registry, Engine::Codex, id, ACCOUNT_IN_USE).await?;
     if let Some(session) = login_session(id) {
         session.notify_one();
@@ -57,7 +64,12 @@ fn plan(root: &Path, home: &Path, id: &str, has_auth: bool) -> Plan {
 
 /// Sign out, move the home aside, delete the row, then remove the home. When
 /// the row can't go, the home is moved back and the account stays whole.
-async fn remove_account(db: &Db, root: &Path, id: &str, logout_timeout: Duration) -> Result<(), String> {
+async fn remove_account(
+    db: &Db,
+    root: &Path,
+    id: &str,
+    logout_timeout: Duration,
+) -> Result<Option<DefaultChanged>, String> {
     let home: Option<String> = sqlx::query_scalar("SELECT home_dir FROM codex_accounts WHERE id = ?")
         .bind(id)
         .fetch_optional(db)
@@ -81,14 +93,17 @@ async fn remove_account(db: &Db, root: &Path, id: &str, logout_timeout: Duration
         }
         _ => None,
     };
-    if let Err(e) = delete_account_row(db, id).await {
-        if let Some(trash) = &trash {
-            if let Err(restore) = retry_io(FS_TRIES, FS_GAP, || std::fs::rename(trash, &home)).await {
-                tracing::warn!(event = "codex_account_restore_failed", account = %id, error = %restore);
+    let change = match delete_account_row(db, id).await {
+        Ok(change) => change,
+        Err(e) => {
+            if let Some(trash) = &trash {
+                if let Err(restore) = retry_io(FS_TRIES, FS_GAP, || std::fs::rename(trash, &home)).await {
+                    tracing::warn!(event = "codex_account_restore_failed", account = %id, error = %restore);
+                }
             }
+            return Err(e);
         }
-        return Err(e);
-    }
+    };
     drop(moves);
     if let Some(trash) = trash {
         // The account is gone already; what is left keeps its id in the name.
@@ -96,7 +111,7 @@ async fn remove_account(db: &Db, root: &Path, id: &str, logout_timeout: Duration
             tracing::warn!(event = "codex_account_trash_failed", account = %id, error = %e);
         }
     }
-    Ok(())
+    Ok(change)
 }
 
 /// `codex logout` under the account's home. Never fails the delete: a missing

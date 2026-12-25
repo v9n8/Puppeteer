@@ -37,6 +37,7 @@ import { useMainWindowEvents } from '@/composables/useMainWindowEvents'
 import { useRoutingNotice } from '@/composables/useRoutingNotice'
 import { useAutoDoneToast } from '@/composables/useAutoDoneToast'
 import { useImpactAppliedToast } from '@/composables/useImpactAppliedToast'
+import { useDefaultAccountToast } from '@/composables/useDefaultAccountToast'
 import { useDataRootNotice } from '@/composables/useDataRootNotice'
 import { useVaultOpenGuard } from '@/composables/useVaultOpenGuard'
 import { useFindShortcut } from '@/composables/usePageFind'
@@ -192,6 +193,7 @@ const { listenMainWindowEvents } = useMainWindowEvents()
 const startRoutingNotice = useRoutingNotice()
 const startAutoDoneToast = useAutoDoneToast()
 const startImpactAppliedToast = useImpactAppliedToast()
+const startDefaultAccountToast = useDefaultAccountToast()
 const startDataRootNotice = useDataRootNotice()
 
 // The page on screen whose feature was just switched off (Settings, another
@@ -484,6 +486,8 @@ onMounted(async () => {
   void startAutoDoneToast()
   // Records changed by an operation from the phone / MCP (one toast with View).
   void startImpactAppliedToast()
+  // A deleted default account handed over to another one (or to none).
+  void startDefaultAccountToast()
   // An older data folder still beside the home root (shown once).
   void startDataRootNotice()
 

@@ -1,0 +1,5 @@
+{
+  "now": "The default {engine} account is now {label}",
+  "nowNeedsLogin": "The default {engine} account is now {label} — it needs a sign-in",
+  "none": "There is no default {engine} account any more"
+}
