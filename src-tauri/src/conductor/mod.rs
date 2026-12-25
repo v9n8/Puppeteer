@@ -184,10 +184,7 @@ pub struct ConductorLaunch {
 /// A live conductor session tracked in memory for the lifetime of the app run.
 #[derive(Clone)]
 pub struct ConductorSession {
-    #[allow(dead_code)]
-    pub conductor_run_id: String,
     pub project_id: String,
-    #[allow(dead_code)]
     pub token: String,
     pub worker_ids: Vec<String>,
     pub max_workers: usize,
@@ -310,8 +307,9 @@ impl ConductorState {
         format!("http://127.0.0.1:{}/mcp", self.port())
     }
 
-    /// Register a new conductor session and mint its bearer token.
-    #[allow(dead_code)] // launches go through `reregister_session`; kept for tests
+    /// Register a new conductor session and mint its bearer token. Test-only:
+    /// real launches go through `reregister_session`.
+    #[cfg(test)]
     pub fn register_session(
         &self,
         conductor_run_id: &str,
@@ -325,7 +323,6 @@ impl ConductorState {
             g.sessions.insert(
                 conductor_run_id.to_string(),
                 ConductorSession {
-                    conductor_run_id: conductor_run_id.to_string(),
                     project_id: project_id.to_string(),
                     token: token.clone(),
                     worker_ids: Vec::new(),
@@ -591,7 +588,6 @@ impl ConductorState {
             g.sessions.insert(
                 conductor_run_id.to_string(),
                 ConductorSession {
-                    conductor_run_id: conductor_run_id.to_string(),
                     project_id: project_id.to_string(),
                     token: token.clone(),
                     worker_ids,

@@ -54,7 +54,7 @@ test('FileTabView: one boundary per tab, inside the v-show wrapper', () => {
 
 test('globalErrors.ts imports nothing that can reach the network', () => {
   const imports = [...read('src/lib/globalErrors.ts').matchAll(/from '([^']+)'/g)].map((m) => m[1]).sort()
-  assert.deepEqual(imports, ['./uiErrorLog', '@tauri-apps/api/core', 'vue', 'vue-router'])
+  assert.deepEqual(imports, ['./uiErrorLog', '@/lib/tauri', 'vue', 'vue-router'])
 })
 
 test('the phone controller is untouched: no import of the boundary or the logging', () => {

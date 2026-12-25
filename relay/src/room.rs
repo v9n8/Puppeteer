@@ -119,12 +119,6 @@ impl Outbound {
     pub async fn killed(&self) {
         self.kill.notified().await
     }
-
-    /// Frames queued but not yet written. Exercised by the unit tests.
-    #[allow(dead_code)]
-    pub fn depth(&self) -> usize {
-        self.depth.load(Ordering::Relaxed)
-    }
 }
 
 impl OutboundRx {

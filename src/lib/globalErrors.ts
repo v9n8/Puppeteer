@@ -6,7 +6,7 @@
 // `log_ui_error` command, clipped and rate-limited (lib/uiErrorLog), and
 // mirrored to the webview console. Nothing is shown to the user here: panes
 // have ErrorBoundary for that. Never throws, never reloads.
-import { invoke } from '@tauri-apps/api/core'
+import { invoke } from '@/lib/tauri'
 import type { App, ComponentPublicInstance } from 'vue'
 import type { Router } from 'vue-router'
 import {

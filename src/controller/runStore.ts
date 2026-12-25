@@ -42,7 +42,7 @@ import {
 } from '@/lib/remoteInbox'
 import { ALL_MODELS_ON, type EnabledModels } from '@/lib/enabledModels'
 import { slashCommandsFromEvent, slashCommandsFromLog } from '@/lib/codexSlash'
-import type { PermissionRequest } from '@/components/PermissionPrompt.vue'
+import type { PermissionRequest } from '@/lib/permissionRequest'
 import type {
   ClaudeAccountChoice,
   ClaudeAccountUsage,

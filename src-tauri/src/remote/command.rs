@@ -212,10 +212,6 @@ pub enum RejectReason {
     RateLimited,
     /// Malformed payload (missing/blank required field).
     Malformed,
-    /// No authenticated session for this room (retained for completeness; the
-    /// OTP gate now rejects unauthenticated frames before the handler runs).
-    #[allow(dead_code)]
-    Unauthorized,
     /// Command carried a run_id that is not the single bound session run.
     WrongRun,
     /// A data action named a note / project / switch that does not exist.
@@ -245,7 +241,6 @@ impl RejectReason {
             RejectReason::Duplicate => "duplicate_request",
             RejectReason::RateLimited => "rate_limited",
             RejectReason::Malformed => "malformed",
-            RejectReason::Unauthorized => "unauthorized",
             RejectReason::WrongRun => "wrong_run",
             RejectReason::NotFound => "not_found",
             RejectReason::RememberNotAllowed => "remember_not_allowed",
@@ -326,9 +321,8 @@ impl IdempotencyGuard {
         }
     }
 
-    /// Whether `request_id` has already been answered. Exercised by the unit
-    /// tests; kept as part of the guard's API surface.
-    #[allow(dead_code)]
+    /// Whether `request_id` has already been answered. Only the unit tests ask.
+    #[cfg(test)]
     pub fn is_seen(&self, request_id: &str) -> bool {
         self.seen.contains(request_id)
     }
@@ -357,8 +351,7 @@ impl RateLimiter {
         }
     }
 
-    /// Construct with explicit limits (used by tests).
-    #[allow(dead_code)]
+    /// Construct with explicit limits (the read-only limiter and tests).
     pub fn with_limits(max: u32, window: Duration, now: Instant) -> Self {
         RateLimiter {
             max,

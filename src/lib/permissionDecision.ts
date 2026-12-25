@@ -1,7 +1,7 @@
 // The ONE place a permission decision is written (remember the choice, then answer
 // the backend). The global PermissionWindowManager (windows, session pop-outs) and
 // the in-conversation block both call these, so there is no second write path.
-import type { PermissionRequest } from '@/components/PermissionPrompt.vue'
+import type { PermissionRequest } from '@/lib/permissionRequest'
 
 /** The slice of the liveRuns store the decision needs (kept narrow so tests can fake it). */
 export interface PermissionDecisionStore {

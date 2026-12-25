@@ -28,7 +28,7 @@ import { Button, Checkbox, DropdownItem, DropdownMenu } from '@/components/ui'
 
 const { t } = useI18n()
 import DiffView from '@/components/DiffView.vue'
-import type { PermissionRequest } from '@/components/PermissionPrompt.vue'
+import type { PermissionRequest } from '@/lib/permissionRequest'
 import type { QuestionAnswers, RemoteDecision } from '../protocol'
 
 const props = withDefaults(

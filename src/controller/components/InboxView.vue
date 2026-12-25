@@ -16,7 +16,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AlertTriangle, CheckCircle2, CircleStop, XCircle } from 'lucide-vue-next'
-import type { PermissionRequest } from '@/components/PermissionPrompt.vue'
+import type { PermissionRequest } from '@/lib/permissionRequest'
 import {
   agoParts,
   finishedKind,

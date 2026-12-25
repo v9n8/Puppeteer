@@ -56,7 +56,7 @@ import {
   NEW_SESSION_ACTION, OPEN_WINDOWS_ACTION, PREVIOUS_PROJECT_ACTION, matchesAccelerator,
 } from '@/lib/keymap'
 import { openPath, openUrl } from '@tauri-apps/plugin-opener'
-import { invoke } from '@tauri-apps/api/core'
+import { invoke } from '@/lib/tauri'
 import { NAV_ROUTES } from '@/lib/navigation'
 import { fallbackPath } from '@/lib/featureGate'
 import { REMINDER_LEAD_SETTING, shouldRunReminders } from '@/lib/noteReminders'

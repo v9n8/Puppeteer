@@ -18,7 +18,8 @@ import { useToast } from '@/composables/useToast'
 // The main window owns the popped-out state and listens to this window's
 // 'tauri://destroyed' lifecycle event to re-dock, so this window doesn't need
 // to announce its own close.
-import PermissionPrompt, { type PermissionRequest } from '@/components/PermissionPrompt.vue'
+import PermissionPrompt from '@/components/PermissionPrompt.vue'
+import type { PermissionRequest } from '@/lib/permissionRequest'
 import PermissionRequestBody from '@/components/permission/PermissionRequestBody.vue'
 import PermissionToolRow from '@/components/permission/PermissionToolRow.vue'
 import { refreshTray } from '@/lib/tray'

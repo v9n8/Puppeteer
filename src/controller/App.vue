@@ -34,7 +34,7 @@ import { createDataStore } from './dataStore'
 import { setAppearance } from './appearance'
 import { createPushStore } from './pushStore'
 import BottomTabBar, { type ControllerTab } from './components/BottomTabBar.vue'
-import type { PermissionRequest } from '@/components/PermissionPrompt.vue'
+import type { PermissionRequest } from '@/lib/permissionRequest'
 import {
   aggregatePending,
   leaveVisit,

@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core'
+import { invoke } from '@/lib/tauri'
 import { useRunsStore } from '@/stores/runs'
 import { useUnreadRunsStore } from '@/stores/unreadRuns'
 import { restoreRuns, type RestoreItem, type RestoreResult } from '@/lib/runRestore'
