@@ -83,7 +83,7 @@ fn moved(engine: &str, value: &str, enabled: &EnabledModels) -> Option<String> {
 
 /// The fallback setting may list several models (tried in order): the ones now
 /// off are dropped, and with none left it goes back to the `sonnet` alias. When
-/// that alias is off too it becomes `""`, which [`save`] fills from the catalog.
+/// that alias is off too it becomes `""`, which [`save_planned`] fills from the catalog.
 fn moved_fallback(value: &str, enabled: &EnabledModels) -> Option<String> {
     let items: Vec<&str> = value.split(',').map(str::trim).filter(|m| !m.is_empty()).collect();
     if !items.iter().any(|m| is_disabled("claude", m, enabled)) {
@@ -229,16 +229,18 @@ pub(super) async fn write_change(
     Ok(())
 }
 
-/// Save `value` as the list of models that are on and move the defaults and
-/// the routing table rows it turns off. `dry_run` only reports the moves.
-/// Nothing is written when any write fails.
-pub async fn save(db: &Db, value: &str, dry_run: bool) -> Result<ModelMoves, String> {
+/// [`save_planned`] without the plan or the fingerprint check (the tests' short form).
+#[cfg(test)]
+pub(crate) async fn save(db: &Db, value: &str, dry_run: bool) -> Result<ModelMoves, String> {
     save_planned(db, value, dry_run, None).await.map(|(moves, _)| moves)
 }
 
-/// [`save`] plus the impact plan of the same moves, built from the same reads, so
-/// the preview lists exactly what the save writes. A real save whose plan no
-/// longer matches `expected` fails with `impact_changed:` before any write.
+/// Save `value` as the list of models that are on and move the defaults and
+/// the routing table rows it turns off. `dry_run` only reports the moves.
+/// Nothing is written when any write fails. Also returns the impact plan of the
+/// same moves, built from the same reads, so the preview lists exactly what the
+/// save writes. A real save whose plan no longer matches `expected` fails with
+/// `impact_changed:` before any write.
 pub async fn save_planned(
     db: &Db,
     value: &str,
