@@ -124,7 +124,7 @@ pub mod warm_reconfigure;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex as StdMutex};
 use tokio::process::Child;
-use tokio::sync::{oneshot, Mutex};
+use tokio::sync::{oneshot, watch, Mutex};
 
 pub struct RunHandles {
     /// Process-group id of the sidecar (its pid at spawn; it leads its own
@@ -271,6 +271,11 @@ pub struct BrokerRunCtx {
     /// The run's own folders (its cwd, then the extra folders it was given):
     /// a broker exec may write output files only under these.
     pub roots: Vec<std::path::PathBuf>,
+    /// Closed when the run's [`BrokerRunGuard`] drops, so an `Ask` still waiting
+    /// for the user is denied at the run's end. Set by `register` (any value
+    /// passed in is replaced); None only for a context put in the map without a
+    /// guard (tests).
+    pub ended: Option<watch::Receiver<()>>,
 }
 
 /// Live runs known to the singleton broker, keyed by `run_id`. Presence in this
@@ -290,15 +295,20 @@ pub fn new_broker_runs() -> BrokerRuns {
 pub struct BrokerRunGuard {
     runs: BrokerRuns,
     run_id: String,
+    /// Dropped after `drop` ran (fields drop last), so the run's waiting `Ask`s
+    /// wake only once it is gone from `BrokerRuns`.
+    _ended: watch::Sender<()>,
 }
 
 impl BrokerRunGuard {
     /// Register `run_id` (with its context) as alive and return the guard.
-    pub fn register(runs: BrokerRuns, run_id: String, ctx: BrokerRunCtx) -> Self {
+    pub fn register(runs: BrokerRuns, run_id: String, mut ctx: BrokerRunCtx) -> Self {
+        let (ended_tx, ended_rx) = watch::channel(());
+        ctx.ended = Some(ended_rx);
         if let Ok(mut map) = runs.lock() {
             map.insert(run_id.clone(), ctx);
         }
-        Self { runs, run_id }
+        Self { runs, run_id, _ended: ended_tx }
     }
 }
 
@@ -331,9 +341,9 @@ impl Drop for BrokerRunGuard {
 /// unchanged `respond_permission` command resolves it when the user answers.
 ///
 /// One global map is enough because keys are UUIDs (globally unique across runs).
-/// Orphaned entries (run ended before the user answered) are harmless: the sender
-/// drops with the `ModalApprover`, so the awaiting `rx` gets `Err` → fail-closed
-/// deny. The map never holds a token.
+/// An entry does not outlive its run: the run's end (its `BrokerRunGuard` drops)
+/// wakes every `Ask` still waiting, which denies and removes its entry on the way
+/// out (`PendingPromptGuard`). The map never holds a token.
 pub type BrokerApprovals = Arc<Mutex<HashMap<String, oneshot::Sender<BrokerAnswer>>>>;
 
 pub use broker::approver::run_memory::BrokerAnswer;

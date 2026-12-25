@@ -313,6 +313,7 @@ pub(super) async fn wire_broker(
             proxy_digest: Some(proxy.digest),
             run_secret_digest: Some(run_secret_digest),
             roots,
+            ended: None, // set by `register`
         },
     );
 

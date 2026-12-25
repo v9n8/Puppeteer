@@ -12,6 +12,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use tokio::sync::{oneshot, watch};
 
 use super::{ApproverResolver, BrokerRequest};
 use crate::runs::permission::{BrokerPrompt, PermissionRequestEvent};
@@ -85,6 +86,8 @@ pub struct ModalApprover {
     approvals: BrokerApprovals,
     /// Project path, surfaced as the request's `cwd` for the modal.
     cwd: Option<String>,
+    /// The run's end signal (`BrokerRunCtx::ended`).
+    ended: Option<watch::Receiver<()>>,
 }
 
 impl ModalApprover {
@@ -93,8 +96,14 @@ impl ModalApprover {
         run_id: String,
         approvals: BrokerApprovals,
         cwd: Option<String>,
+        ended: Option<watch::Receiver<()>>,
     ) -> Self {
-        Self { app, run_id, approvals, cwd }
+        Self { app, run_id, approvals, cwd, ended }
+    }
+
+    /// The run ended after the resolver found it (its guard dropped).
+    fn run_ended(&self) -> bool {
+        self.ended.as_ref().is_some_and(|e| e.has_changed().is_err())
     }
 }
 
@@ -121,7 +130,13 @@ impl Approver for ModalApprover {
         if let Some(db) = self.app.try_state::<crate::db::Db>() {
             evt.side_of_run_id = crate::runs::side_of::main_of_side(&db, &self.run_id).await;
         }
-        let (tx, rx) = tokio::sync::oneshot::channel::<run_memory::BrokerAnswer>();
+        // The run ended during those lookups: no prompt nobody can answer. From
+        // here to step 3 nothing awaits but the map lock; an end in between is
+        // caught there.
+        if self.run_ended() {
+            return false;
+        }
+        let (tx, rx) = oneshot::channel::<run_memory::BrokerAnswer>();
 
         // 1. Register the pending approval so respond_permission can resolve it.
         {
@@ -168,17 +183,34 @@ impl Approver for ModalApprover {
 
         // 3. Await the user's decision — with no deadline. The prompt stays
         //    visible (the run watchdog re-alerts the user while it waits) until
-        //    the user answers, the run ends (sender dropped → deny), or the shim
-        //    disconnects (the broker drops this future; the guard withdraws the
-        //    prompt). The shim's own lifetime is bounded by its caller (e.g. the
-        //    Bash tool timeout), so nothing waits forever unseen.
-        let answer = rx.await.unwrap_or_default();
+        //    the user answers, the run ends (its `BrokerRunGuard` drops → deny,
+        //    `await_answer`), or the shim disconnects (the broker drops this
+        //    future). Either way the guard withdraws the prompt and its entry.
+        //    The shim's own lifetime is bounded by its caller (e.g. the Bash
+        //    tool timeout), so nothing waits forever unseen.
+        let answer = await_answer(rx, self.ended.clone()).await;
         if answer.allow && answer.for_run {
             if let Some(key) = key {
                 run_memory::remember(&self.run_id, key);
             }
         }
         answer.allow
+    }
+}
+
+/// The user's answer, or a deny once the run ended (its guard dropped the end
+/// signal's sender). Both ready at once → deny: a run that ended starts no tool.
+async fn await_answer(
+    rx: oneshot::Receiver<run_memory::BrokerAnswer>,
+    ended: Option<watch::Receiver<()>>,
+) -> run_memory::BrokerAnswer {
+    let Some(mut ended) = ended else { return rx.await.unwrap_or_default() };
+    // Nothing is ever sent on the channel, so `changed` only returns (Err)
+    // once the sender is gone.
+    tokio::select! {
+        biased;
+        _ = ended.changed() => run_memory::BrokerAnswer::default(),
+        answer = rx => answer.unwrap_or_default(),
     }
 }
 
@@ -288,6 +320,7 @@ impl ApproverResolver for ModalApproverResolver {
             run_id.to_string(),
             self.approvals.clone(),
             ctx.cwd,
+            ctx.ended,
         )))
     }
 
@@ -302,9 +335,12 @@ impl ApproverResolver for ModalApproverResolver {
 
 #[cfg(test)]
 mod tests {
-    use super::{asks_skipped, prompt_event};
+    use super::{asks_skipped, await_answer, prompt_event};
+    use super::run_memory::BrokerAnswer;
     use crate::runs::broker::BrokerRequest;
     use crate::runs::permission::BrokerPrompt;
+    use std::time::Duration;
+    use tokio::sync::{oneshot, watch};
 
     #[test]
     fn prompt_event_carries_the_argv_and_the_reason_codes() {
@@ -361,5 +397,78 @@ mod tests {
         // An ended run is not brought back.
         set_broker_mode(&runs, "ap-gone", "bypassPermissions");
         assert!(!runs.lock().unwrap().contains_key("ap-gone"));
+    }
+
+    const DENY: BrokerAnswer = BrokerAnswer { allow: false, for_run: false };
+    const ALLOW: BrokerAnswer = BrokerAnswer { allow: true, for_run: false };
+
+    /// Bounded, so a wait that never ends fails the test instead of hanging it.
+    async fn within<T>(fut: impl std::future::Future<Output = T>) -> Option<T> {
+        tokio::time::timeout(Duration::from_secs(2), fut).await.ok()
+    }
+
+    #[tokio::test]
+    async fn a_run_end_denies_every_waiting_ask() {
+        let (tx1, rx1) = oneshot::channel();
+        let (tx2, rx2) = oneshot::channel();
+        let (end, ended) = watch::channel(());
+        let first = tokio::spawn(await_answer(rx1, Some(ended.clone())));
+        let second = tokio::spawn(await_answer(rx2, Some(ended)));
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        drop(end);
+        assert_eq!(within(first).await.map(Result::unwrap), Some(DENY));
+        assert_eq!(within(second).await.map(Result::unwrap), Some(DENY));
+        // Nobody answered or hung up: the deny came from the run's end.
+        drop((tx1, tx2));
+    }
+
+    #[tokio::test]
+    async fn an_answer_before_the_end_wins() {
+        let (end, ended) = watch::channel(());
+        let (tx, rx) = oneshot::channel();
+        tx.send(ALLOW).unwrap();
+        assert_eq!(within(await_answer(rx, Some(ended.clone()))).await, Some(ALLOW));
+        // Answered while waiting.
+        let (tx, rx) = oneshot::channel();
+        let waiting = tokio::spawn(await_answer(rx, Some(ended)));
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        tx.send(ALLOW).unwrap();
+        assert_eq!(within(waiting).await.map(Result::unwrap), Some(ALLOW));
+        drop(end);
+    }
+
+    /// An answer and the run's end both ready: a run that ended starts no tool.
+    #[tokio::test]
+    async fn an_answer_racing_the_end_is_denied() {
+        let (end, ended) = watch::channel(());
+        let (tx, rx) = oneshot::channel();
+        tx.send(ALLOW).unwrap();
+        drop(end);
+        assert_eq!(within(await_answer(rx, Some(ended))).await, Some(DENY));
+    }
+
+    #[tokio::test]
+    async fn without_an_end_signal_only_the_answer_counts() {
+        let (tx, rx) = oneshot::channel();
+        tx.send(ALLOW).unwrap();
+        assert_eq!(within(await_answer(rx, None)).await, Some(ALLOW));
+        let (tx, rx) = oneshot::channel::<BrokerAnswer>();
+        drop(tx);
+        assert_eq!(within(await_answer(rx, None)).await, Some(DENY));
+    }
+
+    #[tokio::test]
+    async fn dropping_the_run_guard_closes_its_end_signal() {
+        use crate::runs::{new_broker_runs, BrokerRunCtx, BrokerRunGuard};
+        let runs = new_broker_runs();
+        let id = format!("ap-end-{}", uuid::Uuid::new_v4().simple());
+        let guard = BrokerRunGuard::register(runs.clone(), id.clone(), BrokerRunCtx::default());
+        let ended = runs.lock().unwrap()[&id].ended.clone();
+        assert!(ended.is_some(), "register gives the run an end signal");
+        let mut ended = ended.unwrap();
+        assert!(matches!(ended.has_changed(), Ok(false)), "open while the run lives");
+        drop(guard);
+        assert!(!runs.lock().unwrap().contains_key(&id));
+        assert!(within(ended.changed()).await.expect("woken by the drop").is_err());
     }
 }
