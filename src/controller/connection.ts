@@ -50,6 +50,7 @@ import { deriveWireSession, offerRoomNonce, type WireSession } from './wireSessi
 import { gateRefusalError } from './gateRefusal'
 import * as tokenStore from './sessionTokenStore'
 import { savePinFrom } from './loginPinStore'
+import { gapThrottle } from './gapThrottle'
 
 /** RECONNECT_WINDOW — auto-reconnect budget after a drop for a fresh (OTP) link. */
 export const RECONNECT_WINDOW_MS = 60_000
@@ -207,8 +208,8 @@ export class ControllerConnection {
   private myKeypair: Keypair | null = null
   /** Fires if a fresh socket has not reached the Host in ATTACH_TIMEOUT_MS. */
   private attachTimer: ReturnType<typeof setTimeout> | null = null
-  /** ms timestamp of the last gap-triggered history replay; throttles bursts. */
-  private lastGapBackfillAt = 0
+  /** Throttles gap-triggered history replays: one per burst, late gaps deferred. */
+  private gapBackfill = gapThrottle(() => { this.state.streamGaps.value += 1 }, GAP_BACKFILL_THROTTLE_MS)
   /** ms timestamp of the last socket open (onOpen). Lets forceReconnect coalesce
    * a burst of wake events: a freshly-opened socket is trusted, not torn down. */
   private lastOpenAt = 0
@@ -364,6 +365,7 @@ export class ControllerConnection {
     this.stopKeepalive()
     this.clearReconnectTimer()
     this.clearAttachTimer()
+    this.gapBackfill.cancel()
     this.reconnectDeadline = null
     this.session = null
     this.failPendingCommandAcks('disconnected')
@@ -918,12 +920,9 @@ export class ControllerConnection {
    * after the Host reported a gap in the live stream.
    *
    * Throttled: a congested Host can report several gaps in a row, and one
-   * replay already covers all of them. */
+   * replay already covers all of them (see gapThrottle). */
   private requestHistoryBackfill(): void {
-    const now = Date.now()
-    if (now - this.lastGapBackfillAt < GAP_BACKFILL_THROTTLE_MS) return
-    this.lastGapBackfillAt = now
-    this.state.streamGaps.value += 1
+    this.gapBackfill.notice()
   }
 
   /** An authentic `auth_result{ok:false}`. On v1 it can only mean a stripped

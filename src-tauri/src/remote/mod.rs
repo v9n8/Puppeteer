@@ -48,6 +48,7 @@ pub mod room_gate;
 pub mod room_session;
 pub mod run_account;
 pub mod session;
+pub mod shed_gap;
 pub mod side_scope;
 
 pub use bus::{RemoteBus, RemoteRunEvent};

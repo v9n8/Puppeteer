@@ -104,15 +104,20 @@ for (const engine of Object.keys(ENGINES)) {
       assert.ok(after.includes('list_runs'), after.join(', '))
       assert.equal(shown(p.root, marker), 1, 'the replayed log is not shown twice')
 
-      // A gap backfills R; on the browser, the link's run.
-      p.conn().gap()
-      await settle()
-      assert.equal(cmds(p.conn().sent).at(-1), `request_history ${R}`)
+      // A gap backfills R, then reloads the inbox (a Done or a prompt may be in
+      // the hole); on the browser, the link's run.
+      const gap = async () => {
+        const from = p.conn().sent.length
+        p.conn().gap()
+        await settle()
+        return cmds(p.conn().sent.slice(from))
+      }
+      const onRun = await gap()
+      assert.equal(onRun[0], `request_history ${R}`, onRun.join(', '))
+      assert.ok(onRun.includes('list_runs'), onRun.join(', '))
       dispatch(button(p.root, (n) => n.attrs['aria-label'] === 'All runs'), 'click')
       await settle()
-      p.conn().gap()
-      await settle()
-      assert.equal(cmds(p.conn().sent).at(-1), `request_history ${L}`)
+      assert.equal((await gap())[0], `request_history ${L}`)
 
       // Reconnect on the browser: nothing opens, L is let go, the inbox reloads.
       const browsing = await reconnect(p)

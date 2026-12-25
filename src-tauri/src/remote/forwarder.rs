@@ -19,6 +19,7 @@ use crate::remote::protocol::{
     StreamPayload,
 };
 use crate::remote::replay_live;
+use crate::remote::shed_gap::{self, ShedGap};
 use crate::remote::{outbound::OutFrame, room_session::RoomSession};
 use sqlx::Row;
 use std::collections::HashMap;
@@ -181,10 +182,11 @@ pub struct ForwardScope {
 /// per run: a run's buffer is flushed before any other event of THAT run is
 /// sealed, so a batch is exactly the `Output` frames it stands in for.
 ///
-/// Live stream/output goes out via [`OutboundTx::send_lossy`] — under congestion
+/// Live stream/output goes out via [`OutboundTx::offer`] — under congestion
 /// it is dropped rather than queued forever, because the Controller can backfill
-/// with `request_history`. Everything else (permission requests, run status,
-/// meta, usage) uses the non-droppable path.
+/// with `request_history` (one `stream_gap:shed` notice, once drained, says so).
+/// Everything else (permission requests, run status, meta, usage) uses the
+/// non-droppable path.
 pub async fn forward_loop(
     bus: RemoteBus,
     session: RoomSession,
@@ -199,8 +201,12 @@ pub async fn forward_loop(
     // Buffered output lines per run, each in emission order.
     let mut buffered: HashMap<String, Vec<OutputLine>> = HashMap::new();
     let mut flush_at: Option<tokio::time::Instant> = None;
+    let mut gap = ShedGap::default();
 
     loop {
+        if gap.due(!out.drained()) && shed_gap::notify(&session, &room_id, &out, &seq).is_err() {
+            break;
+        }
         let event = tokio::select! {
             r = rx.recv() => Some(r),
             // Only armed while lines are buffered; otherwise this branch parks
@@ -211,11 +217,12 @@ pub async fn forward_loop(
                     None => std::future::pending::<()>().await,
                 }
             } => None,
+            _ = shed_gap::recheck(gap.pending()) => continue,
         };
 
         let Some(received) = event else {
             // Coalescing window elapsed — drain every run's buffer.
-            if flush_all(&mut buffered, &session, &room_id, &out, &seq).is_err() {
+            if flush_all(&mut buffered, &mut gap, &session, &room_id, &out, &seq).is_err() {
                 break;
             }
             flush_at = None;
@@ -265,7 +272,7 @@ pub async fn forward_loop(
                             is_stderr: *is_stderr,
                         });
                         if lines.len() >= OUTPUT_COALESCE_MAX_LINES {
-                            if flush_run(&mut buffered, &run_id, &session, &room_id, &out, &seq)
+                            if flush_run(&mut buffered, &mut gap, &run_id, &session, &room_id, &out, &seq)
                                 .is_err()
                             {
                                 break;
@@ -278,7 +285,7 @@ pub async fn forward_loop(
                     // Another event of THIS run must not overtake its buffered
                     // output — drain that run first so its transcript stays
                     // ordered. Other runs are independent timelines.
-                    if flush_run(&mut buffered, &run_id, &session, &room_id, &out, &seq).is_err() {
+                    if flush_run(&mut buffered, &mut gap, &run_id, &session, &room_id, &out, &seq).is_err() {
                         break;
                     }
                 }
@@ -288,7 +295,7 @@ pub async fn forward_loop(
                 let Some(payload) = to_payload(ev) else { continue };
                 if let Some(env) = seal_stream(&session, &room_id, &payload, seq.next()) {
                     let sent = if is_transcript {
-                        out.send_lossy(env)
+                        out.offer(env).map(|q| gap.noted(q))
                     } else {
                         out.send(env)
                     };
@@ -330,7 +337,7 @@ pub async fn forward_loop(
     }
 
     // Best-effort final drain so a clean shutdown does not swallow the tail.
-    let _ = flush_all(&mut buffered, &session, &room_id, &out, &seq);
+    let _ = flush_all(&mut buffered, &mut gap, &session, &room_id, &out, &seq);
 }
 
 impl ForwardScope {
@@ -361,6 +368,7 @@ impl ForwardScope {
 /// Seal and send one run's buffered output lines, leaving its buffer empty.
 fn flush_run(
     buffered: &mut HashMap<String, Vec<OutputLine>>,
+    gap: &mut ShedGap,
     run_id: &str,
     session: &RoomSession,
     room_id: &str,
@@ -375,7 +383,7 @@ fn flush_run(
         lines,
     };
     match seal_stream(session, room_id, &payload, seq.next()) {
-        Some(env) => out.send_lossy(env),
+        Some(env) => out.offer(env).map(|q| gap.noted(q)),
         // A payload that cannot be sealed is dropped, not fatal.
         None => Ok(()),
     }
@@ -384,6 +392,7 @@ fn flush_run(
 /// Drain every run's buffer. `Err(())` means the room/writer is gone.
 fn flush_all(
     buffered: &mut HashMap<String, Vec<OutputLine>>,
+    gap: &mut ShedGap,
     session: &RoomSession,
     room_id: &str,
     out: &OutboundTx,
@@ -391,7 +400,7 @@ fn flush_all(
 ) -> Result<(), ()> {
     let run_ids: Vec<String> = buffered.keys().cloned().collect();
     for run_id in run_ids {
-        flush_run(buffered, &run_id, session, room_id, out, seq)?;
+        flush_run(buffered, gap, &run_id, session, room_id, out, seq)?;
     }
     Ok(())
 }

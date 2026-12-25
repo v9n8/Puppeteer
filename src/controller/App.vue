@@ -663,7 +663,10 @@ watch(
 watch(
   () => conn.value?.state.streamGaps.value ?? 0,
   (gaps) => {
-    if (gaps && link.value) conn.value?.sendCommand(requestHistoryCmd(gapBackfillRun(store.state.activeRunId, link.value.run_id)))
+    if (!gaps || !link.value) return
+    conn.value?.sendCommand(requestHistoryCmd(gapBackfillRun(store.state.activeRunId, link.value.run_id)))
+    // A Done or a permission request lost in the hole is not in the transcript.
+    syncInbox()
   },
 )
 const entries = computed(() => runView.value?.entries ?? [])

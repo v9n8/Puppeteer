@@ -14,9 +14,9 @@
 //!
 //! - [`OutboundTx::send`] — critical. Permission requests, acks, auth results,
 //!   history, notices and relay control frames. Always queued.
-//! - [`OutboundTx::send_lossy`] — sheddable. Live stream events and console
+//! - [`OutboundTx::offer`] — sheddable. Live stream events and console
 //!   output, which the Controller can always backfill with `request_history`.
-//!   Dropped above [`OUTBOUND_HIGH_WATER`].
+//!   Dropped above [`OUTBOUND_HIGH_WATER`]; the caller learns of the drop.
 //!
 //! Dropping live output rather than queueing it unboundedly is the right trade:
 //! the Controller stays responsive to permission prompts (the one interaction
@@ -108,14 +108,16 @@ impl OutboundTx {
     ///
     /// Returns `Err(())` only when the writer is gone — a SHED frame is a normal
     /// outcome and reports `Ok(())`, because the caller has no useful recovery
-    /// beyond carrying on.
+    /// beyond carrying on. Only tests use it: the forwarder calls [`Self::offer`]
+    /// to owe the Controller a gap notice.
+    #[cfg(test)]
     pub fn send_lossy(&self, env: impl Into<OutFrame>) -> Result<(), ()> {
         self.offer(env).map(|_| ())
     }
 
-    /// [`Self::send_lossy`] that tells the caller what happened: `Ok(true)`
-    /// queued, `Ok(false)` shed — for a caller that must make up for a dropped
-    /// frame.
+    /// Queue a frame that may be dropped when the link is congested, and say
+    /// what happened: `Ok(true)` queued, `Ok(false)` shed — so the caller can
+    /// make up for a dropped frame.
     pub fn offer(&self, env: impl Into<OutFrame>) -> Result<bool, ()> {
         if self.tx.is_closed() {
             return Err(());
@@ -140,6 +142,13 @@ impl OutboundTx {
     /// optional bulk (an unsolicited replay) waits instead of queuing more.
     pub fn congested(&self) -> bool {
         self.depth.load(Ordering::Relaxed) >= OUTBOUND_HIGH_WATER
+    }
+
+    /// The jam is over: the queue fell to half the shedding mark. Just under the
+    /// mark is not enough — a slow link frees one slot at a time and the next
+    /// frame fills it again.
+    pub fn drained(&self) -> bool {
+        self.depth.load(Ordering::Relaxed) <= OUTBOUND_HIGH_WATER / 2
     }
 
     /// Current queue depth (frames enqueued but not yet written to the socket).

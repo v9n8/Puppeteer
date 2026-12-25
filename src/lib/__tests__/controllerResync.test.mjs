@@ -51,8 +51,10 @@ test('the connection counts accepted gates of a phone and stream gaps', () => {
   const token = slice(src, 'private onSessionToken(', '\n  }\n')
   assert.match(token, /this\.state\.authEpoch\.value \+= 1/)
   const gap = slice(src, 'private requestHistoryBackfill(', '\n  }\n')
-  assert.match(gap, /this\.state\.streamGaps\.value \+= 1/)
+  assert.match(gap, /this\.gapBackfill\.notice\(\)/)
   assert.doesNotMatch(gap, /requestHistoryCmd\(/)
+  assert.match(src, /gapBackfill = gapThrottle\(\(\) => \{ this\.state\.streamGaps\.value \+= 1 \}, GAP_BACKFILL_THROTTLE_MS\)/)
+  assert.match(slice(src, '  close(): void {', '\n  }\n'), /this\.gapBackfill\.cancel\(\)/)
 })
 
 test('the app re-opens the run on screen after every gate and backfills it on a gap', () => {
