@@ -24,3 +24,12 @@ test('V3-64: Model card links and footer button are at least 28px tall', () => {
   const btn = src.match(/<button\s+type="button"\s+class="[^"]*cursor-pointer text-primary[^"]*"/)?.[0] ?? ''
   assert.match(btn, /\bmin-h-7\b/)
 })
+
+test('TB-10: both repo lists on the project screen reload on trash:changed and stop on unmount', () => {
+  for (const name of ['ProjectOverview.vue', 'ProjectHealthCard.vue']) {
+    const src = read(name)
+    assert.match(src, /listen\(EVT_TRASH_CHANGED, \(\) => \{ void loadRepos\([^)]*\) \}\)/, name)
+    assert.match(src, /if \(unmounted\) un\(\); else unlistenTrash = un/, name)
+    assert.match(src, /unlistenTrash\?\.\(\)/, name)
+  }
+})

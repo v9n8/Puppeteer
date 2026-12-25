@@ -372,6 +372,15 @@ async fn a_flag_changed_during_the_round_is_not_overwritten() {
 }
 
 #[tokio::test]
+async fn a_review_of_a_repo_in_the_trash_is_not_a_candidate() {
+    let db = setup().await;
+    add_review(&db, "rev", "p1", "shop", 1, None).await;
+    assert_eq!(candidates::load(&db, "done", now()).await.unwrap().len(), 1);
+    exec(&db, "UPDATE repos SET deleted_at = 'd' WHERE id = 'shop'").await;
+    assert!(candidates::load(&db, "done", now()).await.unwrap().is_empty(), "as if the repo were gone");
+}
+
+#[tokio::test]
 async fn a_flag_changed_and_changed_back_during_the_round_is_not_overwritten() {
     let db = setup().await;
     add_review(&db, "rev", "p1", "shop", 1, Some("todo")).await;

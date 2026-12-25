@@ -54,7 +54,7 @@ pub(crate) async fn load(db: &Db, done: &str, now: DateTime<Utc>) -> Result<Vec<
                 r.created_at, {ACTIVITY} AS last_activity
          FROM runs r JOIN projects p ON p.id = r.project_id JOIN repos rp ON rp.id = r.repo_id
          WHERE r.type = 'review_pr' AND rp.provider = 'github' AND rp.github_owner IS NOT NULL
-           AND rp.github_repo IS NOT NULL AND r.ref_number IS NOT NULL AND {LIVE}"
+           AND rp.github_repo IS NOT NULL AND rp.deleted_at IS NULL AND r.ref_number IS NOT NULL AND {LIVE}"
     );
     let sessions = format!(
         "SELECT r.id, r.project_id, r.type AS kind, r.status, r.flag_id, r.flag_set_at, r.pr_repo,

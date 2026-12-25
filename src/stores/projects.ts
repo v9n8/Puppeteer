@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { invoke } from '@/lib/tauri'
+import { TRASH_COMMANDS } from '@/lib/trashKinds'
 import { ref } from 'vue'
 import type { GroupApplyOutcome, GroupDisableOutcome, GroupKind, ProjectGroupState } from '@/lib/projectGroups'
 import type { ProjectColor, ProjectIcon } from '@/lib/projectAppearance'
@@ -349,8 +350,14 @@ export const useProjectsStore = defineStore('projects', () => {
     })
   }
 
+  /** Moves a repo to the Trash: its folder and its sessions' link stay. */
   async function removeRepo(id: string): Promise<void> {
     await invoke('remove_repo', { id })
+  }
+
+  /** Takes a repo out of the Trash (the Undo of `removeRepo`). */
+  async function restoreRepo(id: string): Promise<void> {
+    await invoke(TRASH_COMMANDS.restore, { kind: 'repo', id })
   }
 
   async function getAppliedSkills(project_id: string): Promise<AppliedSkill[]> {
@@ -514,7 +521,7 @@ export const useProjectsStore = defineStore('projects', () => {
   return {
     projects, loading, error, conflicts, ruleConflicts, projectConflicts,
     fetchProjects, reorder, detectProjectInfo, addProject, removeProject, restoreProject, updateProject, updateAppearance,
-    listRepos, addRepo, updateRepo, removeRepo,
+    listRepos, addRepo, updateRepo, removeRepo, restoreRepo,
     getAppliedSkills, applySkill, removeSkillFromProject,
     setProjectAccount, setProjectGitAccountEnabled, setProjectGitlabAccount, setProjectAwsAccount, setProjectAzureAccount, setProjectCloudAccountEnabled, setProjectClaudeAccount, setSessionDefaults, setPasteAsFile, fetchConflicts, resolveConflict,
     openInVscode, openInFolder, openInTerminal,

@@ -1213,7 +1213,7 @@ pub async fn reorder_projects(db: State<'_, Db>, ids: Vec<String>) -> Result<(),
 
 /// Map a `repos` row into a `Repo`, tolerating older rows that predate the
 /// provider/gitlab columns (NULL provider -> `github`).
-fn row_to_repo(row: &sqlx::sqlite::SqliteRow) -> Repo {
+pub(crate) fn row_to_repo(row: &sqlx::sqlite::SqliteRow) -> Repo {
     use sqlx::Row;
     Repo {
         id: row.get("id"),
@@ -1232,24 +1232,17 @@ fn row_to_repo(row: &sqlx::sqlite::SqliteRow) -> Repo {
     }
 }
 
-const REPO_COLUMNS: &str = "id, project_id, name, path, github_owner, github_repo, created_at, provider, gitlab_project_path, gitlab_project_id";
+pub(crate) const REPO_COLUMNS: &str = "id, project_id, name, path, github_owner, github_repo, created_at, provider, gitlab_project_path, gitlab_project_id";
 
 #[tauri::command]
 pub async fn list_repos(db: State<'_, Db>, project_id: String) -> Result<Vec<Repo>, String> {
-    let rows = sqlx::query(&format!(
-        "SELECT {REPO_COLUMNS} FROM repos WHERE project_id = ? ORDER BY name"
-    ))
-    .bind(&project_id)
-    .fetch_all(db.inner())
-    .await
-    .map_err(|e| e.to_string())?;
-
-    Ok(rows.iter().map(row_to_repo).collect())
+    crate::trash_kinds::repo::live_for_project(db.inner(), &project_id).await
 }
 
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn add_repo(
+    app: AppHandle,
     db: State<'_, Db>,
     project_id: String,
     name: String,
@@ -1265,6 +1258,11 @@ pub async fn add_repo(
     let provider = provider
         .filter(|p| !p.is_empty())
         .unwrap_or_else(default_provider);
+    // A trashed repo of this folder comes back instead of a twin.
+    if let Some(id) = crate::trash_kinds::repo::revive_at_path(db.inner(), &project_id, &path).await? {
+        super::trash::emit_changed(&app);
+        return update_repo(db, id, name, github_owner, github_repo, Some(provider), gitlab_project_path, gitlab_project_id).await;
+    }
     sqlx::query(
         "INSERT INTO repos (id, project_id, name, path, github_owner, github_repo, created_at, provider, gitlab_project_path, gitlab_project_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
     )
@@ -1347,12 +1345,10 @@ pub async fn update_repo(
 }
 
 #[tauri::command]
-pub async fn remove_repo(db: State<'_, Db>, id: String) -> Result<(), String> {
-    sqlx::query("DELETE FROM repos WHERE id = ?")
-        .bind(&id)
-        .execute(db.inner())
-        .await
-        .map_err(|e| e.to_string())?;
+pub async fn remove_repo(app: AppHandle, db: State<'_, Db>, id: String) -> Result<(), String> {
+    if crate::trash_kinds::repo::trash(db.inner(), &id).await? {
+        super::trash::emit_changed(&app);
+    }
     Ok(())
 }
 

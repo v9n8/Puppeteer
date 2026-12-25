@@ -1394,7 +1394,8 @@ async fn collect_projects(db: &Db) -> Result<Vec<ProjectEntry>, String> {
         let id: String = row.get("id");
         let repos = sqlx::query(
             "SELECT name, path, github_owner, github_repo, provider, gitlab_project_path, \
-                    gitlab_project_id, created_at FROM repos WHERE project_id = ? ORDER BY created_at",
+                    gitlab_project_id, created_at FROM repos WHERE project_id = ? AND deleted_at IS NULL \
+             ORDER BY created_at",
         )
         .bind(&id)
         .fetch_all(db)
@@ -1923,7 +1924,7 @@ async fn apply_bundle(
     if !project_ids.is_empty() {
         crate::commands::tool_permissions::emit_changed(app, None);
     }
-    // A project or MCP server matched in the Trash came back: the Trash screen and lists refetch.
+    // A project, repo or MCP server matched in the Trash came back: the Trash screen and lists refetch.
     if trashed_count(db).await != trashed_before {
         crate::commands::runs::notify_trash_changed(app);
     }
@@ -3055,7 +3056,7 @@ async fn import_slack_thread(
     Ok((Upsert::Created, id))
 }
 
-/// Projects and MCP servers in the Trash; an import that matches one brings it back.
+/// Projects, repos and MCP servers in the Trash; an import that matches one brings it back.
 async fn trashed_count(db: &Db) -> i64 {
     sqlx::query_scalar(crate::trash_kinds::mcp_server::BACKUP_REVIVABLE_COUNT)
         .fetch_one(db)
@@ -3243,16 +3244,10 @@ async fn import_project(
     let mut touched = restored;
 
     for repo in &entry.repos {
-        let exists: Option<String> = sqlx::query_scalar(
-            "SELECT id FROM repos WHERE project_id = ? AND (path = ? OR name = ?) LIMIT 1",
-        )
-        .bind(&id)
-        .bind(&repo.path)
-        .bind(&repo.name)
-        .fetch_optional(db)
-        .await
-        .map_err(err)?;
-        if exists.is_some() {
+        if let Some(revived) =
+            crate::trash_kinds::repo::match_for_import(db, &id, &repo.path, &repo.name).await?
+        {
+            touched |= revived;
             continue;
         }
         let provider = if repo.provider.is_empty() {

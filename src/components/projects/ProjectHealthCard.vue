@@ -4,6 +4,7 @@
 // fixed, and the conflict row can scan the disk again.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { AlertTriangle, CheckCircle2 } from 'lucide-vue-next'
 import { Button, Spinner } from '@/components/ui'
 import { useMcpHealth } from '@/composables/useMcpHealth'
@@ -12,6 +13,7 @@ import { composerDefaults } from '@/lib/composerChips'
 import { healthRows, type HealthLine, type HealthRow, type Source } from '@/lib/projectHealth'
 import type { ProjectSectionId } from '@/lib/projectSections'
 import { scanMessage, scanOutcome } from '@/lib/syncConflicts'
+import { EVT_TRASH_CHANGED } from '@/lib/trash'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useClaudeAccountsStore } from '@/stores/claudeAccounts'
 import { useCodexAccountsStore } from '@/stores/codexAccounts'
@@ -68,11 +70,21 @@ watch(projectId, (id) => {
   void loadServers(id)
 }, { immediate: true })
 
-// The Repository block below adds and removes repos through the store; follow it.
+// The Repository block below adds, removes and restores (Undo) repos through the store; follow it.
 const stopActions = store.$onAction(({ name, after }) => {
-  if (name === 'addRepo' || name === 'removeRepo') after(() => { void loadRepos(projectId.value) })
+  if (name === 'addRepo' || name === 'removeRepo' || name === 'restoreRepo') after(() => { void loadRepos(projectId.value) })
 })
-onBeforeUnmount(stopActions)
+// A restore or purge in the Trash, or an Undo in another window, changes them too.
+let unlistenTrash: UnlistenFn | null = null
+let unmounted = false
+listen(EVT_TRASH_CHANGED, () => { void loadRepos(projectId.value) })
+  .then((un) => { if (unmounted) un(); else unlistenTrash = un })
+  .catch(() => { /* outside the Tauri shell: no live refresh */ })
+onBeforeUnmount(() => {
+  stopActions()
+  unmounted = true
+  unlistenTrash?.()
+})
 
 // --- Engine account: the one new sessions of this project start with ---
 const accountsReady = ref(false)

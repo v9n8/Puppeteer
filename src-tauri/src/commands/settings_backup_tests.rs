@@ -808,9 +808,9 @@ async fn importing_onto_a_project_in_the_trash_restores_it() {
 }
 
 /// `apply_bundle` tells every window and a paired Controller (`trash:changed`) when the
-/// count of projects in the Trash moved during the project import.
+/// count of projects, repos and MCP servers in the Trash moved during the import.
 #[tokio::test]
-async fn an_import_out_of_the_trash_moves_the_trashed_project_count() {
+async fn an_import_out_of_the_trash_moves_the_trashed_count() {
     let dir = std::env::temp_dir().join(format!("puppeteer-backup-trash-{}", Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.to_string_lossy().into_owned();
@@ -865,6 +865,81 @@ async fn an_mcp_server_out_of_the_trash_moves_the_trashed_count() {
     assert_eq!(trashed_count(&db).await, 1);
     mcp::import_backup_mcp(&db, "m1", &saved, None).await.unwrap();
     assert_eq!(trashed_count(&db).await, 0);
+}
+
+#[tokio::test]
+async fn repos_in_the_trash_are_not_exported() {
+    let db = test_db().await;
+    for sql in [
+        "INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'shop', '/a/shop', 'c')",
+        "INSERT INTO repos (id, project_id, name, path, created_at, deleted_at) VALUES \
+         ('r1', 'p1', 'api', '/a/shop/api', 'c', NULL), ('r2', 'p1', 'old', '/a/shop/old', 'c', 'd')",
+    ] {
+        sqlx::query(sql).execute(&db).await.unwrap();
+    }
+    let projects = collect_projects(&db).await.unwrap();
+    let names: Vec<&str> = projects[0].repos.iter().map(|r| r.name.as_str()).collect();
+    assert_eq!(names, ["api"]);
+}
+
+/// A repo the backup brings that is in the Trash here (same path or name) comes back with its
+/// id instead of a twin, and the trashed count drops so `apply_bundle` tells the Trash screen.
+/// A live match wins over a trashed one.
+#[tokio::test]
+async fn an_import_revives_a_trashed_repo_unless_a_live_one_matches() {
+    let dir = std::env::temp_dir().join(format!("puppeteer-backup-repo-{}", Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.to_string_lossy().into_owned();
+    let source = test_db().await;
+    sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'shop', ?, 'c')")
+        .bind(&path)
+        .execute(&source)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO repos (id, project_id, name, path, created_at) VALUES \
+         ('r1', 'p1', 'api', '/w/api', 'c'), ('r2', 'p1', 'web', '/w/web', 'c')",
+    )
+    .execute(&source)
+    .await
+    .unwrap();
+    let projects = collect_projects(&source).await.unwrap();
+
+    let target = test_db().await;
+    sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('local', 'shop', ?, 'c')")
+        .bind(&path)
+        .execute(&target)
+        .await
+        .unwrap();
+    // `api` only in the Trash; `web` both live and in the Trash.
+    sqlx::query(
+        "INSERT INTO repos (id, project_id, name, path, created_at, deleted_at) VALUES \
+         ('old-api', 'local', 'api', '/w/api', 'c', 'd'), \
+         ('old-web', 'local', 'web', '/w/web', 'c', 'd'), ('live-web', 'local', 'web', '/w/web', 'c', NULL)",
+    )
+    .execute(&target)
+    .await
+    .unwrap();
+
+    assert_eq!(trashed_count(&target).await, 2);
+    let (outcome, id, _) = import_project(&target, &projects[0], false).await.unwrap();
+    assert_eq!((outcome, id.as_str()), (Upsert::Updated, "local"), "a revived repo counts as a change");
+    let rows: Vec<(String, Option<String>)> =
+        sqlx::query_as("SELECT id, deleted_at FROM repos WHERE project_id = 'local' ORDER BY id")
+            .fetch_all(&target)
+            .await
+            .unwrap();
+    assert_eq!(
+        rows,
+        [
+            ("live-web".to_string(), None),
+            ("old-api".to_string(), None),
+            ("old-web".to_string(), Some("d".to_string())),
+        ],
+        "no new row; the trashed web stays, the live one matched"
+    );
+    assert_eq!(trashed_count(&target).await, 1);
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Backup import matches Azure labels like CN-07 (ASCII case-insensitive, exact case first) and

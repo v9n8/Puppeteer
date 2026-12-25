@@ -141,17 +141,46 @@ const [api, web] = reposOf(created);
 db.prepare("INSERT INTO runs (id, project_id, type, engine, status, created_at, repo_id) VALUES ('run-1', ?, 'free', 'claude', 'done', ?, ?)").run(created, T0, api.id);
 out = await drive([['rm-partial', 'repos_remove', { ids: [web.id, 'nope'] }]]);
 check(out['rm-partial'].includes('repo not found: nope') && reposOf(created).some((r) => r.id === web.id), 'repos_remove: unknown id rolls the batch back');
+// A repo of the current project that is already in the Trash.
+db.prepare("INSERT INTO repos (id, project_id, name, path, created_at, deleted_at) VALUES ('cur-gone', ?, 'cur-gone-repo', '/tmp/cur-gone', ?, ?)").run(PROJECT, T0, T0);
 out = await drive([
   ['rm', 'repos_remove', { ids: [api.id, web.id] }],
   ['rm-again', 'repos_remove', { id: api.id }],
+  ['list-current', 'repos_list', {}],
+  ['list-acme', 'repos_list', { project: created }],
+  ['list-all', 'repos_list', { scope: 'all' }],
+  ['projects', 'projects_list', {}],
 ]);
+const trashedRows = reposOf(created).filter((r) => r.id === api.id || r.id === web.id);
 check(
-  out.rm.includes('Unlinked 2 repo(s)') && out.rm.includes('(from "Acme")') && !reposOf(created).some((r) => r.id === api.id || r.id === web.id),
-  'repos_remove: rows deleted',
+  out.rm.includes('Moved 2 repo(s) to the Trash') && out.rm.includes('(from "Acme")') && trashedRows.length === 2 && trashedRows.every((r) => /\+00:00$/.test(r.deleted_at)),
+  'repos_remove: rows kept and moved to the Trash',
 );
-check(db.prepare("SELECT repo_id FROM runs WHERE id = 'run-1'").get().repo_id === null, 'repos_remove: runs keep going, repo_id cleared');
+check(db.prepare("SELECT repo_id FROM runs WHERE id = 'run-1'").get().repo_id === api.id, 'repos_remove: runs keep their repo_id until a purge');
 check(execFileSync('git', ['-C', join(ws, 'api'), 'remote', 'get-url', 'origin'], { encoding: 'utf8' }).trim() === 'git@github.com:acme/api.git', 'repos_remove: folder on disk untouched');
-check(out['rm-again'].includes('repo not found'), 'repos_remove: already removed');
+check(out['rm-again'].includes('repo not found'), 'repos_remove: a repo already in the Trash is not found');
+check(out['list-current'].includes('lone') && !out['list-current'].includes('cur-gone-repo'), 'repos_list current: a repo in the Trash is left out');
+const shown = (text) => text.includes(api.id) || text.includes(web.id);
+check(out['list-acme'].includes('plain') && !shown(out['list-acme']), 'repos_list project=: repos in the Trash are left out');
+check(out['list-all'].includes('plain') && !shown(out['list-all']) && !out['list-all'].includes('cur-gone-repo'), 'repos_list all: repos in the Trash are left out');
+check(
+  new RegExp(`\\[${created}\\] Acme — [^\\n]* · repos=2 `).test(out.projects) && out.projects.includes('[proj-1] proj — /tmp/proj-1 · repos=1 '),
+  'projects_list: repo_count leaves out repos in the Trash',
+);
+
+// Adding the folder of a repo in the Trash brings that row back with the new fields.
+out = await drive([
+  ['revive', 'repos_add', { path: api.path, project: created, name: 'API again' }],
+  ['dup-live', 'repos_add', { path: api.path, project: created }],
+]);
+const revived = reposOf(created).filter((r) => r.path === api.path);
+check(
+  revived.length === 1 && revived[0].id === api.id && revived[0].deleted_at === null && revived[0].name === 'API again' &&
+    // It was linked with a GitLab remote_url; this add reads the GitHub origin.
+    api.provider === 'gitlab' && revived[0].provider === 'github' && revived[0].github_repo === 'lone' && revived[0].gitlab_project_path === null,
+  'repos_add: the repo in the Trash comes back with its id and the new fields',
+);
+check(out.revive.includes('API again') && out['dup-live'].includes('already linked'), 'repos_add: a revived repo is a live duplicate again');
 
 // A project in the trash (migration 0009) is not listed and no longer matches by name.
 db.prepare("INSERT INTO projects (id, name, path, created_at, deleted_at) VALUES ('gone-1', 'Gone', '/tmp/gone', ?, ?)").run(T0, T0);
@@ -172,6 +201,7 @@ mkdirSync(back);
 const backReal = realpathSync(back);
 db.prepare("INSERT INTO projects (id, name, path, created_at, deleted_at) VALUES ('back-1', 'Back', ?, ?, ?)").run(backReal, T0, T0);
 db.prepare("INSERT INTO repos (id, project_id, name, path, created_at) VALUES ('back-repo', 'back-1', 'back-api', ?, ?)").run(join(backReal, 'api'), T0);
+db.prepare("INSERT INTO repos (id, project_id, name, path, created_at, deleted_at) VALUES ('back-gone', 'back-1', 'back-old', ?, ?, ?)").run(join(backReal, 'old'), T0, T0);
 db.prepare("INSERT INTO runs (id, project_id, type, status, engine, created_at) VALUES ('back-run', 'back-1', 'session', 'done', 'claude', ?)").run(T0);
 db.prepare("INSERT INTO runs (id, project_id, type, status, engine, created_at, deleted_at) VALUES ('back-trashed', 'back-1', 'session', 'done', 'claude', ?, ?)").run(T0, T0);
 out = await drive([
@@ -184,6 +214,7 @@ check(
   'projects_create: a trashed project at the path is restored with the same id',
 );
 check(out.restore.includes('Restored project from the Trash "Back" (back-1)') && out.restore.includes('back-api'), 'projects_create: restore reports the project and its repos');
+check(!out.restore.includes('back-old'), 'projects_create: a restore leaves out the repos in the Trash');
 check(
   db.prepare("SELECT COUNT(*) AS n FROM runs WHERE project_id = 'back-1' AND deleted_at IS NULL").get().n === 1 &&
     db.prepare("SELECT deleted_at FROM runs WHERE id = 'back-trashed'").get().deleted_at === T0,

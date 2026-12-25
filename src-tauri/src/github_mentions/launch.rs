@@ -166,7 +166,7 @@ pub(super) async fn create_issue_run(
         .map_err(|e| e.to_string())?
         .ok_or("Project not found")?;
     let (owner, repo): (Option<String>, Option<String>) =
-        sqlx::query_as("SELECT github_owner, github_repo FROM repos WHERE id = ? AND project_id = ?")
+        sqlx::query_as("SELECT github_owner, github_repo FROM repos WHERE id = ? AND project_id = ? AND deleted_at IS NULL")
             .bind(repo_id)
             .bind(project_id)
             .fetch_optional(db)

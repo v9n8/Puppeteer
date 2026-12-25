@@ -31,5 +31,6 @@
   "mirroredForkRequired": "This session is synced from the CLI, so the app does not write to it. Fork it to continue here.",
   "featureDisabled": "{name} is turned off.",
   "trashNameTaken": "\"{name}\" is already used by an item that is not in the Trash. Rename or delete that one, then restore again.",
-  "trashNameInTrash": "\"{name}\" belongs to an item in the Trash. Restore it or delete it permanently first."
+  "trashNameInTrash": "\"{name}\" belongs to an item in the Trash. Restore it or delete it permanently first.",
+  "trashProjectInTrash": "Project \"{name}\" is in the Trash. Restore the project first."
 }

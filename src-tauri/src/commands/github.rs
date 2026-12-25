@@ -137,7 +137,8 @@ impl RepoIdentity {
 async fn load_repo_identity(db: &Db, repo_id: &str) -> Result<RepoIdentity, String> {
     use sqlx::Row;
     let row = sqlx::query(
-        "SELECT id, provider, github_owner, github_repo, gitlab_project_path, gitlab_project_id FROM repos WHERE id = ?",
+        "SELECT id, provider, github_owner, github_repo, gitlab_project_path, gitlab_project_id FROM repos \
+         WHERE id = ? AND deleted_at IS NULL",
     )
     .bind(repo_id)
     .fetch_one(db)
@@ -912,6 +913,27 @@ pub(crate) async fn list_runs_inner(db: &Db, project_id: &str) -> Result<Vec<Run
 
 #[cfg(test)]
 mod tests {
+    /// Fetching an issue / PR for a repo in the Trash fails like for a removed one.
+    #[tokio::test]
+    async fn a_repo_in_the_trash_has_no_identity() {
+        let db = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+        for sql in [
+            "INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'a', '/a', 'c')",
+            "INSERT INTO repos (id, project_id, name, path, github_owner, github_repo, created_at) \
+             VALUES ('r1', 'p1', 'api', '/a/api', 'o', 'api', 'c')",
+        ] {
+            sqlx::query(sql).execute(&db).await.unwrap();
+        }
+        assert_eq!(super::load_repo_identity(&db, "r1").await.unwrap().id, "r1");
+        sqlx::query("UPDATE repos SET deleted_at = 'd' WHERE id = 'r1'").execute(&db).await.unwrap();
+        assert!(super::load_repo_identity(&db, "r1").await.is_err());
+    }
+
     /// The composer's style / effort chips (UX-26, UX-19) read what a run last ran with from History.
     #[tokio::test]
     async fn list_runs_reports_each_run_style() {

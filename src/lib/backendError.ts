@@ -46,6 +46,7 @@ export const BACKEND_ERRORS: Readonly<Record<string, CodedError>> = {
   mirrored_fork_required: { key: 'errors.mirroredForkRequired' },
   trash_name_taken: { key: 'errors.trashNameTaken', param: 'name' },
   trash_name_in_trash: { key: 'errors.trashNameInTrash', param: 'name' },
+  trash_project_in_trash: { key: 'errors.trashProjectInTrash', param: 'name' },
 }
 
 /** The UI-language message of a coded backend error, or `null` for any other error. */

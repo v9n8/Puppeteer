@@ -36,7 +36,7 @@ pub(crate) async fn load_repos(db: &Db) -> Result<Vec<RepoRow>, String> {
         "SELECT r.id AS id, r.project_id AS project_id, p.name AS project_name,
                 r.github_owner AS github_owner, r.github_repo AS github_repo
          FROM repos r JOIN projects p ON p.id = r.project_id
-         WHERE p.deleted_at IS NULL AND r.github_owner IS NOT NULL AND r.github_repo IS NOT NULL
+         WHERE p.deleted_at IS NULL AND r.deleted_at IS NULL AND r.github_owner IS NOT NULL AND r.github_repo IS NOT NULL
          ORDER BY r.created_at, r.id",
     )
     .fetch_all(db)

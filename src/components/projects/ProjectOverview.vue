@@ -5,6 +5,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import {
   AlertTriangle, BarChart3, Cloud, CloudCog, ExternalLink, Github, Gitlab, GitBranch, HardDrive, Plus, Trash2,
@@ -23,6 +24,8 @@ import {
 } from '@/lib/projectAppearance'
 import type { ProjectSectionId } from '@/lib/projectSections'
 import { parseRepoUrl, repoKey, repoWebUrl } from '@/lib/repoUrl'
+import { trashRepo } from '@/lib/repoTrash'
+import { EVT_TRASH_CHANGED } from '@/lib/trash'
 import { formatRunTimestamp, relativeAge } from '@/lib/runDisplay'
 import { useProjectsStore, type Project, type Repo } from '@/stores/projects'
 import { useAppSettingsStore } from '@/stores/appSettings'
@@ -86,6 +89,17 @@ watch(() => props.project.id, async (id) => {
   ])
   if (props.project.id === id) servers.value = s
 }, { immediate: true })
+
+// A restore or purge in the Trash, or an Undo in another window, changes the repos.
+let unlistenTrash: UnlistenFn | null = null
+let unmounted = false
+listen(EVT_TRASH_CHANGED, () => { void loadRepos() })
+  .then((un) => { if (unmounted) un(); else unlistenTrash = un })
+  .catch(() => { /* outside the Tauri shell: no live refresh */ })
+onBeforeUnmount(() => {
+  unmounted = true
+  unlistenTrash?.()
+})
 
 function repoCoords(repo: Repo): string {
   if (repo.provider === 'gitlab') return repo.gitlab_project_path || repo.path
@@ -264,16 +278,15 @@ async function handleAddRepo() {
   }
 }
 
-async function handleRemoveRepo(repoId: string) {
-  if (!(await confirm({
-    title: t('projectDetail.confirmRemoveRepoTitle'),
-    message: t('projectDetail.confirmRemoveRepoMessage'),
-    confirmLabel: t('common.remove'),
-  }))) return
+// No confirm: the repo goes to the Trash (folder and sessions' link kept) and the toast undoes it.
+async function handleRemoveRepo(repo: Repo) {
   try {
-    await store.removeRepo(repoId)
-    await loadRepos()
-    toast.success(t('projectDetail.toastRepoRemoved'))
+    await trashRepo({
+      remove: store.removeRepo,
+      restore: store.restoreRepo,
+      reload: () => loadRepos(),
+      movedToTrash,
+    }, repo)
   } catch (e) {
     toast.error(String(e))
   }
@@ -476,7 +489,7 @@ async function remove() {
               size="icon-sm"
               class="shrink-0"
               :title="t('projectDetail.removeRepo')"
-              @click="handleRemoveRepo(repo.id)"
+              @click="handleRemoveRepo(repo)"
             >
               <Trash2 class="h-3.5 w-3.5" />
             </Button>

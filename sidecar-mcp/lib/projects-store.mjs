@@ -159,6 +159,14 @@ function detectRepos(root) {
   return found.concat(subdirs.filter(isGitRepo));
 }
 
+function reviveRepo(d, id, f) {
+  d.prepare(
+    `UPDATE repos SET deleted_at = NULL, name = ?, github_owner = ?, github_repo = ?, provider = ?, gitlab_project_path = ?, gitlab_project_id = NULL
+     WHERE id = ?`,
+  ).run(f.name, f.github_owner, f.github_repo, f.provider, f.gitlab_project_path, id);
+  return { id, ...f };
+}
+
 function insertRepo(d, projectId, f, now) {
   const id = randomUUID();
   d.prepare(
@@ -186,7 +194,7 @@ export function createProject({ path, name, detect_repos = true } = {}) {
       t.prepare('UPDATE projects SET deleted_at = NULL WHERE id = ?').run(dup.id);
       const repos = t
         .prepare(
-          'SELECT id, name, path, provider, github_owner, github_repo, gitlab_project_path FROM repos WHERE project_id = ? ORDER BY name',
+          'SELECT id, name, path, provider, github_owner, github_repo, gitlab_project_path FROM repos WHERE project_id = ? AND deleted_at IS NULL ORDER BY name',
         )
         .all(dup.id);
       return { id: dup.id, name: dup.name, path: dir, repos, restored: true };
@@ -211,7 +219,9 @@ export function createProject({ path, name, detect_repos = true } = {}) {
 
 /**
  * Link a git repo folder to a project (`project` id or name, else the current
- * one). Provider coordinates come from `remote_url` or the repo's origin.
+ * one). Provider coordinates come from `remote_url` or the repo's origin. The
+ * folder's repo in the Trash comes back (same id, runs still linked) with these
+ * fields instead of a twin, like `add_repo`.
  */
 export function addRepo({ path, project, name, remote_url } = {}) {
   const dir = normDir(path);
@@ -224,33 +234,31 @@ export function addRepo({ path, project, name, remote_url } = {}) {
           return findProject(id);
         })();
   const d = db();
-  const dup = d.prepare('SELECT id FROM repos WHERE project_id = ? AND path = ?').get(target.id, dir);
-  if (dup) throw new Error(`"${dir}" is already linked to project "${target.name}" (repo ${dup.id})`);
+  const dup = d
+    .prepare('SELECT id, deleted_at FROM repos WHERE project_id = ? AND path = ? ORDER BY deleted_at IS NOT NULL, deleted_at DESC')
+    .get(target.id, dir);
+  if (dup && !dup.deleted_at) throw new Error(`"${dir}" is already linked to project "${target.name}" (repo ${dup.id})`);
   const fields = repoFields(dir, { name, remote_url });
-  const repo = tx((t) => insertRepo(t, target.id, fields, nowRfc3339()));
+  const repo = tx((t) => (dup ? reviveRepo(t, dup.id, fields) : insertRepo(t, target.id, fields, nowRfc3339())));
   return { project: target, repo, git: isGitRepo(dir) };
 }
 
 /**
- * Unlink repos (`id` or `ids`) from their project (`remove_repo`), all or
- * nothing. Only the Puppeteer row goes — the folder on disk is untouched.
+ * Move repos (`id` or `ids`) to the Trash (`remove_repo`), all or nothing. The
+ * row, the folder on disk and the runs' link stay until a purge from the Trash.
  */
 export function removeRepos({ ids } = {}) {
   const list = normIds(ids);
   return tx((d) => {
     const get = d.prepare(
-      'SELECT r.id, r.name, r.path, p.name AS project_name FROM repos r JOIN projects p ON p.id = r.project_id WHERE r.id = ?',
+      'SELECT r.id, r.name, r.path, p.name AS project_name FROM repos r JOIN projects p ON p.id = r.project_id WHERE r.id = ? AND r.deleted_at IS NULL',
     );
     const rows = list.map((id) => get.get(id));
     const missing = list.filter((_, i) => !rows[i]);
     if (missing.length) throw new Error(`repo not found: ${missing.join(', ')} (see repos_list)`);
-    // No `foreign_keys` on this connection: do the `ON DELETE SET NULL` of runs.repo_id by hand.
-    const runs = d.prepare('UPDATE runs SET repo_id = NULL WHERE repo_id = ?');
-    const del = d.prepare('DELETE FROM repos WHERE id = ?');
-    for (const id of list) {
-      runs.run(id);
-      del.run(id);
-    }
+    const stamp = d.prepare('UPDATE repos SET deleted_at = ? WHERE id = ?');
+    const now = nowRfc3339();
+    for (const id of list) stamp.run(now, id);
     return rows;
   });
 }

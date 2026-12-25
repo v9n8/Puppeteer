@@ -31,5 +31,6 @@
   "mirroredForkRequired": "Session này đồng bộ từ CLI nên app không ghi vào nó. Hãy fork để tiếp tục ở đây.",
   "featureDisabled": "{name} đang tắt.",
   "trashNameTaken": "\"{name}\" đang được một mục khác (không ở Thùng rác) dùng. Đổi tên hoặc xóa mục đó rồi khôi phục lại.",
-  "trashNameInTrash": "\"{name}\" thuộc một mục đang nằm trong Thùng rác. Hãy khôi phục hoặc xóa vĩnh viễn mục đó trước."
+  "trashNameInTrash": "\"{name}\" thuộc một mục đang nằm trong Thùng rác. Hãy khôi phục hoặc xóa vĩnh viễn mục đó trước.",
+  "trashProjectInTrash": "Project \"{name}\" đang ở Thùng rác. Hãy khôi phục Project trước."
 }

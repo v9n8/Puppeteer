@@ -185,6 +185,18 @@ async fn a_second_start_of_the_same_row_is_refused() {
 }
 
 #[tokio::test]
+async fn an_issue_check_on_a_repo_in_the_trash_finds_no_repo() {
+    let db = switched_on().await;
+    project(&db, "/p").await;
+    exec(&db, "UPDATE repos SET deleted_at = 'd' WHERE id = 'r'").await;
+    // The repo lookup fails before any GitHub call: the client points nowhere.
+    let gh = client("http://127.0.0.1:9");
+    assert_eq!(create_issue_run(&db, &gh, "p", "r", 7, "A").await.unwrap_err(), "Repo not found");
+    let runs: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM runs").fetch_one(&db).await.unwrap();
+    assert_eq!(runs, 0);
+}
+
+#[tokio::test]
 async fn a_failed_fetch_creates_and_links_nothing() {
     let db = switched_on().await;
     project(&db, "/p").await;

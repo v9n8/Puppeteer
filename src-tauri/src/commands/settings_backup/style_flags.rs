@@ -65,7 +65,7 @@ pub(super) async fn import_target(
 
 /// Response styles plus session flags in the Trash: the import compares it before and after,
 /// and a drop means it brought some back, so the Trash screen must refetch. A failed read
-/// counts 0, like `trashed_project_count`: at worst one refetch event is sent or missed.
+/// counts 0, like `super::trashed_count`: at worst one refetch event is sent or missed.
 pub(super) async fn trashed_count(db: &Db) -> i64 {
     sqlx::query_scalar(
         "SELECT (SELECT COUNT(*) FROM response_styles WHERE deleted_at IS NOT NULL) \

@@ -114,6 +114,7 @@ test('every code is one the backend sends', () => {
     'src-tauri/src/github_mentions/launch.rs',
     'src-tauri/src/github_mentions/mod.rs',
     'src-tauri/src/trash_kinds/shared.rs',
+    'src-tauri/src/trash_kinds/repo.rs',
   ].map(read).join('\n')
   for (const code of Object.keys(BACKEND_ERRORS)) {
     if (code === 'mirrored_fork_required') continue // its own test below
@@ -211,6 +212,17 @@ test('the import screens show a failed outcome through the map', () => {
   assert.match(found, /toast\.error\(backendErrorText\(outcome\?\.message \?\? /)
   const dialog = read('src/components/import/ConfigImportDialog.vue')
   assert.match(dialog, /return backendErrorText\(o\.message \?\? /)
+})
+
+test('a repo whose project is in the Trash asks for the project first, in both languages', () => {
+  assert.equal(
+    backendErrorText(
+      "trash_project_in_trash: 'shop' is in the Trash. Restore the project first, then this item.",
+      t,
+    ),
+    'errors.trashProjectInTrash {"name":"shop"}',
+  )
+  for (const lang of ['en', 'vi']) assert.match(messages(lang).trashProjectInTrash, /\{name\}/, lang)
 })
 
 test('a quoted name with an apostrophe is kept whole', () => {

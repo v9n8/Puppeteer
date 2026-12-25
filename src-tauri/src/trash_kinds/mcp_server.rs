@@ -32,10 +32,12 @@ pub(crate) const BACKUP_PROJECT_NAMES: &str = "SELECT m.name FROM project_mcp_se
 pub(crate) const UNEXPORTED_NAMES: &str =
     "SELECT name FROM mcp_servers WHERE proposed = 1 OR deleted_at IS NOT NULL ORDER BY name";
 
-/// How many rows a settings-backup import can bring back from the Trash (projects and MCP
-/// servers); the import tells the Trash screen when it moved. Here to keep that file's size.
+/// How many rows a settings-backup import can bring back from the Trash (projects, their
+/// repos and MCP servers); the import tells the Trash screen when it moved. Here to keep that
+/// file's size.
 pub(crate) const BACKUP_REVIVABLE_COUNT: &str = "SELECT \
      (SELECT COUNT(*) FROM projects WHERE deleted_at IS NOT NULL) + \
+     (SELECT COUNT(*) FROM repos WHERE deleted_at IS NOT NULL) + \
      (SELECT COUNT(*) FROM mcp_servers WHERE deleted_at IS NOT NULL)";
 
 /// MCP servers in the Trash, last trashed first; `detail` is the transport.

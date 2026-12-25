@@ -160,7 +160,8 @@ pub(crate) async fn collect(db: &Db, home: Option<PathBuf>) -> Result<Served, St
 pub(crate) async fn live_project_roots(db: &Db) -> Result<Vec<String>, String> {
     sqlx::query_scalar(
         "SELECT path FROM projects WHERE deleted_at IS NULL \
-         UNION SELECT r.path FROM repos r JOIN projects p ON p.id = r.project_id WHERE p.deleted_at IS NULL",
+         UNION SELECT r.path FROM repos r JOIN projects p ON p.id = r.project_id \
+         WHERE p.deleted_at IS NULL AND r.deleted_at IS NULL",
     )
     .fetch_all(db)
     .await

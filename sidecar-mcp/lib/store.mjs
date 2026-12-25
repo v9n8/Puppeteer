@@ -446,7 +446,7 @@ export function listProjects() {
   return db()
     .prepare(
       `SELECT p.id, p.name, p.path, p.github_owner, p.github_repo, p.default_engine_override AS default_engine,
-              (SELECT COUNT(*) FROM repos r WHERE r.project_id = p.id) AS repo_count
+              (SELECT COUNT(*) FROM repos r WHERE r.project_id = p.id AND r.deleted_at IS NULL) AS repo_count
        FROM projects p WHERE p.deleted_at IS NULL ORDER BY p.name`,
     )
     .all();
@@ -468,7 +468,7 @@ export function listRepos({ scope = 'project', project = null } = {}) {
       ? db()
           .prepare(
             `SELECT ${cols} FROM repos r JOIN projects p ON p.id = r.project_id
-             WHERE r.project_id = ? ORDER BY r.name`,
+             WHERE r.project_id = ? AND r.deleted_at IS NULL ORDER BY r.name`,
           )
           .all(proj.id)
       : [],
@@ -488,7 +488,7 @@ export function listRepos({ scope = 'project', project = null } = {}) {
       rows: db()
         .prepare(
           `SELECT ${cols} FROM repos r JOIN projects p ON p.id = r.project_id
-           WHERE p.deleted_at IS NULL ORDER BY p.name, r.name`,
+           WHERE p.deleted_at IS NULL AND r.deleted_at IS NULL ORDER BY p.name, r.name`,
         )
         .all(),
     };

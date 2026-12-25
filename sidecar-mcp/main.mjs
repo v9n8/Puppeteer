@@ -403,7 +403,7 @@ const tools = {
 
   repos_remove: {
     description:
-      'Unlink one or more repos from their Puppeteer project by repo id (see repos_list). Only the link is removed — the folder and its git history on disk are untouched; past sessions keep running but lose the repo reference. A batch is all or nothing.',
+      'Move one or more repos of a Puppeteer project to the Trash by repo id (see repos_list); the user can restore them there. The folder and its git history on disk are untouched and past sessions keep their repo reference. A batch is all or nothing.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -413,7 +413,7 @@ const tools = {
     },
     handler: (a) => {
       const rows = projectsStore.removeRepos({ ids: a.ids ?? a.id });
-      return `Unlinked ${rows.length} repo(s):\n${rows.map((r) => `- [${r.id}] ${r.name} — ${r.path} (from "${r.project_name}")`).join('\n')}`;
+      return `Moved ${rows.length} repo(s) to the Trash:\n${rows.map((r) => `- [${r.id}] ${r.name} — ${r.path} (from "${r.project_name}")`).join('\n')}`;
     },
   },
 
