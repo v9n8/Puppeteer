@@ -3910,7 +3910,7 @@ dependencies = [
 
 [[package]]
 name = "puppeteer"
-version = "2.7.0"
+version = "3.0.0"
 dependencies = [
  "aes-gcm",
  "anyhow",

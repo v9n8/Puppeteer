@@ -6,6 +6,98 @@ What changed in each Puppeteer release, newest first. Each line is in English, w
 
 Những gì thay đổi qua từng bản Puppeteer, bản mới nhất ở trên. Mỗi dòng có tiếng Anh, tiếng Việt ở ngay bên dưới.
 
+## 3.0.0 — 2026-12-25
+
+### New · Mới
+
+- Side chat: ask quick questions beside a Session without touching its conversation. It has its own Model, Effort and account, several tabs or its own window, and you can reference its answers in the main Prompt. /btw goes there too.
+  - Side chat: hỏi nhanh bên cạnh một Session mà không đụng tới cuộc trò chuyện chính. Side chat có Model, Effort và tài khoản riêng, mở được nhiều tab hoặc cửa sổ riêng, và câu trả lời có thể được tham chiếu vào Prompt chính. /btw cũng gửi vào đây.
+- PR Inbox has a My PRs tab and a GitHub Mentions screen. PRs show size, CI and review decision, get flagged on new commits, and their Session is set to Done once merged.
+  - PR Inbox có thêm tab PR của tôi và màn hình GitHub Mentions. PR hiện kích thước, CI và kết quả review, được đánh dấu khi có commit mới, và Session của PR tự chuyển sang Xong khi PR được merge.
+- Mention a PR with # or another Session with @ in the Prompt box, or drag Sessions from History into it as context.
+  - Nhắc tới PR bằng # hoặc Session khác bằng @ trong ô Prompt, hoặc kéo Session từ Lịch sử vào làm Context.
+- The Changed files tab shows git diffs with find, and you can comment on diff lines as Quotes.
+  - Tab File đã đổi hiện git diff có tìm kiếm, và bạn có thể bình luận trên từng dòng diff dưới dạng Quote.
+- Threads (formerly Slack) also reads Telegram (JSON export or your own bot) and Discord threads, set up in Settings › Channels. Translation is now optional.
+  - Threads (trước là Slack) giờ đọc được cả Thread Telegram (file xuất JSON hoặc bot của bạn) và Discord, cài đặt trong Cài đặt › Kênh trao đổi. Dịch giờ là tuỳ chọn.
+- The file viewer opens SQLite files read-only, previews Office and iWork files with Quick Look on macOS, pages through large text files with Tail, and detects the text encoding.
+  - Trình xem file mở được file SQLite ở chế độ chỉ đọc, xem trước file Office và iWork bằng Quick Look trên macOS, xem file text lớn theo trang có nút Tail, và tự nhận bảng mã.
+- Automatic backups go to a folder you choose and keep the newest ones. Before importing, preview each item and untick what you don't want. Backups also carry AWS SSO profiles and move between Windows and macOS / Linux.
+  - Sao lưu tự động ghi vào thư mục bạn chọn và giữ các bản mới nhất. Trước khi nhập, bạn xem trước từng mục và bỏ chọn mục không cần. Bản sao lưu cũng mang theo profile AWS SSO và dùng được giữa Windows và macOS / Linux.
+- Stats has a Sessions tab: see how much space each Session takes, pick some, and move them to the Trash.
+  - Stats có tab Session: xem mỗi Session chiếm bao nhiêu dung lượng, chọn rồi chuyển vào Thùng rác.
+- Settings shows the routing table, where you can edit and reset it. Models you turn off are kept out of routing, workers, retries, sub-agents, translation and fallback, and a library Agent that names one gets a warning.
+  - Cài đặt hiện bảng routing, sửa và đặt lại được. Model đã tắt không còn được dùng cho routing, Worker, thử lại, sub-agent, dịch và Model dự phòng, và Agent trong thư viện chỉ định Model đã tắt sẽ có cảnh báo.
+- Zen mode hides tool calls and thinking so only the answer shows. Screen readers announce run status, and dialogs, menus, lists and the file tree work from the keyboard.
+  - Chế độ Zen ẩn tool call và phần suy nghĩ, chỉ để lại câu trả lời. Trình đọc màn hình thông báo trạng thái chạy, và hộp thoại, menu, danh sách, cây thư mục dùng được hoàn toàn bằng bàn phím.
+- Cmd/Ctrl+Enter sends and opens the Session that has waited unread the longest. Pin, protect, flag, read state and delete show an Undo toast.
+  - Cmd/Ctrl+Enter gửi rồi mở Session chưa đọc lâu nhất. Ghim, bảo vệ, flag, trạng thái đã đọc và xoá đều có thông báo kèm nút Hoàn tác.
+- Pause desktop notifications for 1 hour, 3 hours or until tomorrow morning; permission prompts still come through. The phone is only notified while you are away from the computer.
+  - Tạm dừng thông báo trên máy 1 giờ, 3 giờ hoặc tới sáng mai; yêu cầu cấp quyền vẫn hiện. Điện thoại chỉ nhận thông báo khi bạn không ngồi ở máy.
+- Over the budget, a message can be scheduled with Send at: it waits in the Queue and goes out when the quota resets.
+  - Khi vượt ngân sách, tin nhắn có thể hẹn bằng Gửi lúc: nó chờ trong Queue và tự gửi khi quota được đặt lại.
+- An HTML block in an answer has a Render button that shows the page right under it, isolated from the app and your files.
+  - Khối HTML trong câu trả lời có nút Render để hiện trang ngay bên dưới, tách biệt khỏi app và file của bạn.
+- Projects can run Setup and Cleanup commands in Conductor worker Worktrees.
+  - Project có thể chạy lệnh Setup và Cleanup trong Worktree của Worker Conductor.
+- claude.ai connectors can be set to read-only, so a Session reads Slack, Gmail or Drive without sending, editing or deleting.
+  - Connector claude.ai có thể đặt chỉ đọc, để Session đọc Slack, Gmail hay Drive mà không gửi, sửa hay xoá.
+- Commits, pushes, PRs and comments made by Sessions no longer carry AI traces such as co-author lines (on by default, can be turned off).
+  - Commit, push, PR và bình luận do Session tạo không còn dấu vết AI như dòng co-author (bật mặc định, tắt được).
+- A secret note can have a public deadline reminder that fires on time even while the vault is locked. Reminder options now sit on the Notes button.
+  - Ghi chú bí mật có thể bật nhắc Deadline công khai, nhắc đúng giờ kể cả khi kho bí mật đang khoá. Tuỳ chọn nhắc giờ nằm ngay trên nút Ghi chú.
+- Optionally keep the computer awake while Remote Control is on. Codex questions show as a card you can answer.
+  - Có thể giữ máy không ngủ khi Remote Control đang bật. Câu hỏi của Codex hiện thành thẻ để bạn trả lời.
+
+### Improved · Cải thiện
+
+- Every composer shares one Model picker that uses each Model's display name, and you can change the Model while a turn runs.
+  - Mọi ô soạn tin dùng chung một bộ chọn Model, hiện tên hiển thị của Model, và bạn đổi được Model khi một lượt đang chạy.
+- Deleting a Claude or Codex account signs it out and removes its folder, and an account in use cannot be deleted. Accounts are balanced by spare quota across all windows, and Claude login works without an installed CLI.
+  - Xoá tài khoản Claude hoặc Codex giờ đăng xuất và xoá thư mục của nó, và không xoá được tài khoản đang dùng. Tài khoản được cân theo quota còn dư trên mọi cửa sổ, và đăng nhập Claude được cả khi máy chưa cài CLI.
+- Failed turns say what went wrong in plain words, and stopped turns show as one quiet line.
+  - Lượt lỗi nói rõ lỗi gì bằng lời dễ hiểu, và lượt bị dừng chỉ hiện một dòng nhẹ.
+- When something is off in Features, its error, card or search result offers a Turn on button, and Settings search finds every feature switch.
+  - Khi một tính năng đang tắt, thông báo lỗi, thẻ hoặc kết quả tìm kiếm có nút Bật trong Tính năng, và ô tìm trong Cài đặt tìm được mọi công tắc tính năng.
+- Live output stops following as soon as you scroll up, Sessions open at the latest output, and finished parts of a streaming answer stay in place. The running Prompt has copy, fullscreen and bookmark.
+  - Kết quả đang chạy ngừng cuộn theo ngay khi bạn cuộn lên, Session mở ở kết quả mới nhất, và phần đã xong của câu trả lời đang stream đứng yên. Prompt đang chạy có nút sao chép, toàn màn hình và bookmark.
+- Quotes in the composer jump to their source, even outside the loaded history. Fullscreen views have find and a steps toggle.
+  - Quote trong ô soạn tin có nút nhảy tới nguồn, kể cả khi nguồn nằm ngoài phần lịch sử đã tải. Chế độ toàn màn hình có tìm kiếm và nút ẩn/hiện các bước.
+- Session search matches run and Session ids. The Session list and side chat resize by dragging, and the tab-bar tools moved into the Session header.
+  - Tìm Session khớp cả id run và id Session. Danh sách Session và Side chat kéo để đổi kích thước được, và các công cụ trên thanh tab chuyển vào đầu Session.
+- Context usage is more accurate for Opus and Sonnet 5 and for Sessions synced from the Claude and Codex CLI.
+  - Mức dùng Context chính xác hơn cho Opus, Sonnet 5 và cho Session đồng bộ từ CLI Claude và Codex.
+- The app opens screens on demand, pauses background checks while hidden, and handles long logs and large diffs faster.
+  - App chỉ tải màn hình khi cần, tạm dừng kiểm tra nền khi bị ẩn, và xử lý log dài, diff lớn nhanh hơn.
+- macOS ships one app per chip (Apple silicon or Intel), and permissions you grant now survive updates.
+  - Trên macOS có bản riêng cho từng loại chip (Apple silicon hoặc Intel), và quyền bạn đã cấp giờ được giữ sau khi cập nhật.
+
+### Changed · Thay đổi
+
+- Remote Desktop and File Transfer have been removed. Remote Control from the phone or the web is unchanged.
+  - Remote Desktop và Truyền file đã được bỏ. Remote Control từ điện thoại hoặc web vẫn như cũ.
+- A Session keeps the Engine it started on: switching a running Session to the other Engine has been removed.
+  - Session giữ Engine lúc bắt đầu: tính năng chuyển Session đang chạy sang Engine khác đã được bỏ.
+- Sessions synced from the CLI must be forked before you send to them; Puppeteer offers to fork from the last finished turn. A Session the CLI continues in new files stays one entry in History.
+  - Session đồng bộ từ CLI phải Fork trước khi gửi; Puppeteer đề nghị Fork từ lượt đã xong gần nhất. Session mà CLI viết tiếp sang file mới vẫn là một mục trong Lịch sử.
+- The Session menu no longer re-fetches PR or issue content. A Quote now needs a note, and saving one without asks first.
+  - Menu Session không còn mục lấy lại nội dung PR hay Issue. Quote giờ cần có ghi chú, và lưu Quote không có ghi chú sẽ được hỏi lại.
+- Fonts: Arial and Times New Roman replace the custom font name, and IBM Plex Sans is gone. Stats charts and the Skill editor follow your font.
+  - Phông chữ: Arial và Times New Roman thay cho ô nhập tên phông tuỳ chỉnh, và bỏ IBM Plex Sans. Biểu đồ Stats và trình sửa Skill theo phông bạn chọn.
+- Terminal-only Claude commands are hidden from the / list, and /model and /effort open Run options instead of being sent to the CLI.
+  - Các lệnh Claude chỉ dùng trong terminal được ẩn khỏi danh sách /, và /model, /effort mở Tuỳ chọn chạy thay vì gửi cho CLI.
+- Searches apply one second after you stop typing, or at once on Enter. Web links always open in your default browser.
+  - Ô tìm kiếm áp dụng một giây sau khi bạn ngừng gõ, hoặc ngay khi nhấn Enter. Link web luôn mở bằng trình duyệt mặc định.
+
+### Fixed · Đã sửa
+
+- A stalled GitHub request no longer hangs the PR Inbox, a review that never started counts as not reviewed, and Stop works while a run is still launching.
+  - Request GitHub bị treo không còn làm treo PR Inbox, review chưa từng chạy được tính là chưa review, và nút Dừng hoạt động cả khi run đang khởi động.
+- The Controller reopens the on-screen run after reconnecting and keeps live events that arrive while history loads.
+  - Controller mở lại run đang xem sau khi kết nối lại, và giữ các sự kiện mới đến trong lúc đang tải lịch sử.
+- Drafts in different windows no longer overwrite each other, Copy all works on local command output, and debug lines no longer show in the chat.
+  - Bản nháp ở các cửa sổ khác nhau không còn ghi đè nhau, Sao chép tất cả hoạt động với kết quả lệnh cục bộ, và dòng debug không còn hiện trong khung chat.
+
 ## 2.7.0 — 2026-12-21
 
 ### New · Mới
