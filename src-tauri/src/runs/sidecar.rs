@@ -673,6 +673,7 @@ pub async fn drain_sidecar(
             line = stderr_reader.next_line(), if !stderr_done => {
                 stderr_done = super::drain_watch::stderr_ended(&line);
                 if let Ok(Some(l)) = line {
+                    let l = drain_tail::redacted_stderr(&l);
                     let actions = liveness.on_output(tokio::time::Instant::now());
                     apply_liveness(actions, &app, &log_buf, &remote_bus, &run_id).await;
                     append_log(&log_buf, &format!("[stderr] {}\n", l)).await;
@@ -1143,7 +1144,7 @@ async fn capture_usage(
     match mu::commit_live_turn(db_pool, &meta, per_model.as_ref(), value, &baseline).await {
         Ok(n) => recorded || n > 0,
         Err(e) => {
-            eprintln!("[usage] recording turn of run {run_id} failed: {e}");
+            tracing::warn!(event = "usage_turn_record_failed", run_id = %run_id, error = %e);
             recorded
         }
     }

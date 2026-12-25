@@ -25,6 +25,7 @@ mod mcp_discovery;
 mod model_policy;
 mod nav_guard;
 mod note_work;
+mod panic_log;
 mod pr_inbox;
 mod procs;
 mod remote;
@@ -123,6 +124,7 @@ pub fn run() {
                     .try_init();
                 let _ = LOG_GUARD.set(guard);
             }
+            panic_log::install();
             data_root::pin::log_start();
             // aws homes a crash left behind (older than this start).
             tauri::async_runtime::spawn_blocking(move || runs::broker::exec::aws_home::sweep_stale(app_started));
@@ -177,7 +179,7 @@ pub fn run() {
                 tauri::async_runtime::spawn(async move {
                     tokio::time::sleep(db_slow::USAGE_REBUILD_DELAY).await;
                     if let Err(e) = runs::model_usage::rebuild_from_logs(&db).await {
-                        eprintln!("[usage] ledger rebuild from logs failed: {e}");
+                        tracing::warn!(event = "usage_ledger_rebuild_failed", error = %e);
                     }
                 });
             }

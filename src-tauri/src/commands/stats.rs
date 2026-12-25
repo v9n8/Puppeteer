@@ -346,7 +346,7 @@ pub async fn backfill_usage(db: State<'_, Db>) -> Result<BackfillResult, String>
                 .await
             {
                 Ok(n) => inserted += n,
-                Err(e) => eprintln!("[usage] backfill of run {run_id} failed: {e}"),
+                Err(e) => tracing::warn!(event = "usage_backfill_failed", run_id = %run_id, error = %e),
             }
             continue;
         }
@@ -466,7 +466,7 @@ pub async fn reset_usage_stats(
             runs_deleted += outcome.deleted;
             crate::commands::runs::prune_run_audit(db.inner(), &outcome.deleted_ids).await;
             for path in outcome.leftover_files {
-                eprintln!("[reset_usage_stats] could not remove transcript {path}");
+                tracing::warn!(event = "usage_reset_transcript_left", path = %path);
             }
         }
     }

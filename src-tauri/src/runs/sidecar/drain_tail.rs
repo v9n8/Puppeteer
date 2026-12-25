@@ -60,6 +60,7 @@ pub(super) async fn finish_drain(
     drop(stdout_reader);
     drop(stderr_reader);
     for l in trailing {
+        let l = redacted_stderr(&l);
         append_log(&log_buf, &format!("[stderr] {}\n", l)).await;
         if let Some(bus) = &remote_bus {
             bus.publish_stream(|| crate::remote::RemoteRunEvent::Output {
@@ -191,8 +192,42 @@ pub(crate) fn skips_finish_push(role: Option<&str>, side_of_run_id: Option<&str>
     role == Some("worker") || side_of_run_id.is_some()
 }
 
+/// Stderr text as the run log, the UI and the phone get it: the sidecar's own
+/// stderr and the CLI stderr it relays (`_puppeteer_stderr`, `_puppeteer_log`)
+/// can echo a key or a URL with a password.
+pub(super) fn redacted_stderr(line: &str) -> String {
+    crate::runs::transcript::redact(line)
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn stderr_lines_are_redacted() {
+        assert_eq!(super::redacted_stderr("key sk-ant-api03-AbCdEf0123456789xyz end"), "key [redacted] end");
+    }
+
+    /// Every stderr text redacts once, before the log, the phone and the UI see
+    /// it: the sidecar's own stderr (while running, and the tail after exit) and
+    /// the CLI stderr it relays as `_puppeteer_stderr` / `_puppeteer_log`.
+    #[test]
+    fn every_stderr_path_redacts_once() {
+        let sidecar = include_str!("../sidecar.rs").replace("\r\n", "\n");
+        assert_eq!(sidecar.matches("redacted_stderr(").count(), 1);
+        assert!(sidecar.contains("if let Ok(Some(l)) = line {\n                    let l = drain_tail::redacted_stderr(&l);"));
+        let src = include_str!("drain_tail.rs").replace("\r\n", "\n");
+        let body = &src[src.find("pub(super) async fn finish_drain(").unwrap()..src.find("#[cfg(test)]").unwrap()];
+        assert_eq!(body.matches("redacted_stderr(").count(), 2, "the call and the helper");
+        assert!(body.contains("for l in trailing {\n        let l = redacted_stderr(&l);"));
+        let line = include_str!("drain_line.rs").replace("\r\n", "\n");
+        let relay = &line[..line.find("#[cfg(test)]").unwrap()];
+        assert_eq!(relay.matches("redacted_stderr(").count(), 2);
+        for arm in ["(Some(v), \"_puppeteer_log\") => {", "(Some(v), \"_puppeteer_stderr\") | (Some(v), \"_puppeteer_error\") => {"] {
+            let body = &relay[relay.find(arm).expect(arm)..];
+            let redact = body.find("let text = super::drain_tail::redacted_stderr(&text);").expect(arm);
+            assert!(redact < body.find("append_log(").unwrap(), "{arm}");
+        }
+    }
+
     /// A cut turn's notice is written once, only when `settle` gave the run
     /// that reason (so never on a Stop), flushed before `run:done`; the flag
     /// comes from the drain's `gate_marked`.

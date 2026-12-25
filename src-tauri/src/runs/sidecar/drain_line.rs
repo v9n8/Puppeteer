@@ -140,6 +140,7 @@ pub(super) async fn on_line(
                             // system error. Only `error` level counts as stderr.
                             (Some(v), "_puppeteer_log") => {
                                 let text = v.get("text").and_then(|x| x.as_str()).unwrap_or("").to_string();
+                                let text = super::drain_tail::redacted_stderr(&text);
                                 let level = v.get("level").and_then(|x| x.as_str()).unwrap_or("info").to_string();
                                 let is_err = level == "error";
                                 append_log(&log_buf, &format!("[log:{}] {}\n", level, text)).await;
@@ -161,6 +162,7 @@ pub(super) async fn on_line(
                             (Some(v), "_puppeteer_stderr") | (Some(v), "_puppeteer_error") => {
                                 let text = v.get("text").or_else(|| v.get("error"))
                                     .and_then(|x| x.as_str()).unwrap_or("").to_string();
+                                let text = super::drain_tail::redacted_stderr(&text);
                                 append_log(&log_buf, &format!("[stderr] {}\n", text)).await;
                                 if let Some(bus) = &remote_bus {
                                     bus.publish_stream(|| crate::remote::RemoteRunEvent::Output {

@@ -451,7 +451,13 @@ async fn spawn_agent(sock_path: &std::path::Path) -> Option<u32> {
         Err(_) => Err("ssh-agent could not be started"),
     };
     result
-        .map_err(|why| eprintln!("puppeteer: ssh-agent failed to start for run (transparent ssh degraded): {why}"))
+        .map_err(|why| {
+            tracing::warn!(
+                event = "ssh_agent_start_failed",
+                reason = %why,
+                "ssh-agent failed to start for run; transparent ssh degraded"
+            )
+        })
         .ok()
 }
 
@@ -482,7 +488,7 @@ async fn add_key(app: &AppHandle, _db: &Db, sock_path: &std::path::Path, server_
     let askpass = match resolve_askpass(app) {
         Some(p) => p,
         None => {
-            eprintln!("puppeteer: askpass helper not found; key with passphrase not loaded");
+            tracing::warn!(event = "ssh_askpass_missing", "askpass helper not found; key with passphrase not loaded");
             return;
         }
     };
@@ -502,7 +508,7 @@ async fn add_key(app: &AppHandle, _db: &Db, sock_path: &std::path::Path, server_
         .stderr(std::process::Stdio::null());
     if !status_within(&mut cmd, win_agent::SSH_ADD_TIMEOUT).await {
         // NEVER log the passphrase; only that the add failed or timed out.
-        eprintln!("puppeteer: ssh-add failed or timed out for a mapped key (transparent ssh degraded)");
+        tracing::warn!(event = "ssh_add_failed", "ssh-add failed or timed out for a mapped key; transparent ssh degraded");
     }
 }
 

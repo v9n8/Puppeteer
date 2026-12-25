@@ -251,7 +251,6 @@ pub fn failed(conductor_run_id: &str) -> bool {
 /// notification, since the conductor's sidecar is gone and has no live log to
 /// write into.
 pub fn report_lost(app: &tauri::AppHandle, conductor_run_id: &str, why: &str) {
-    eprintln!("conductor auto-wake lost twice for {}: {}", conductor_run_id, why);
     tracing::warn!(event = "conductor_nudge_lost", run_id = %conductor_run_id, reason = %why);
     let id: String = conductor_run_id.chars().take(8).collect();
     use tauri_plugin_notification::NotificationExt;

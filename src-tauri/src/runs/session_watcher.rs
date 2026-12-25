@@ -132,13 +132,13 @@ fn watch(roots: &[PathBuf], on_change: impl Fn(PathBuf) + Send + 'static) -> Opt
     }) {
         Ok(w) => w,
         Err(e) => {
-            eprintln!("[session_watcher] failed to create watcher: {e}");
+            tracing::warn!(event = "session_watcher_create_failed", error = %e);
             return None;
         }
     };
     for root in roots {
         if let Err(e) = watcher.watch(root, RecursiveMode::Recursive) {
-            eprintln!("[session_watcher] failed to watch {}: {e}", root.display());
+            tracing::warn!(event = "session_watcher_watch_failed", path = %root.display(), error = %e);
         }
     }
 

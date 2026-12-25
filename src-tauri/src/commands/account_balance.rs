@@ -440,8 +440,8 @@ where
         if let Some(id) = stale_target(&accounts, &decide(&accounts, &s, at).action, s.limits, at) {
             match tokio::time::timeout(timeout, refresh(id.clone())).await {
                 Ok(Ok(())) => {}
-                Ok(Err(e)) => eprintln!("{engine:?} auto-balance: refreshing {id} failed: {e}"),
-                Err(_) => eprintln!("{engine:?} auto-balance: refreshing {id} timed out"),
+                Ok(Err(e)) => tracing::warn!(event = "auto_balance_refresh_failed", engine = ?engine, account_id = %id, error = %e),
+                Err(_) => tracing::warn!(event = "auto_balance_refresh_timed_out", engine = ?engine, account_id = %id),
             }
         }
     }
@@ -493,7 +493,7 @@ pub fn request_eval(app: &AppHandle, engine: BalanceEngine) {
         g.clear_schedule().await;
         let db = app.state::<Db>().inner().clone();
         if let Err(e) = evaluate_and_maybe_swap(&app, &db, engine).await {
-            eprintln!("{engine:?} auto-balance eval failed: {e}");
+            tracing::warn!(event = "auto_balance_eval_failed", engine = ?engine, error = %e);
         }
     });
 }
@@ -548,7 +548,7 @@ pub(crate) async fn refresh_before_codex_start(
     match evaluate_with(db, g, BalanceEngine::Codex, now).await {
         Ok(swapped) => swapped.is_some(),
         Err(e) => {
-            eprintln!("codex auto-balance before start failed: {e}");
+            tracing::warn!(event = "codex_auto_balance_before_start_failed", error = %e);
             false
         }
     }

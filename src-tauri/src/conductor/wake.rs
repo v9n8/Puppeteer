@@ -254,7 +254,7 @@ pub(super) async fn wake_conductor(
         // Couldn't wake now (budget gate, lost race, sidecar shutting down…).
         // Release the slot and keep the wake pending: if the live sidecar was on
         // its way out, its exit (`run:done`) delivers it via a resume instead.
-        eprintln!("conductor auto-wake failed for {}: {}", conductor_run_id, e);
+        tracing::warn!(event = "conductor_wake_failed", run_id = %conductor_run_id, error = %e);
         if crate::commands::runs::session_selection::is_refusal(&e) {
             super::nudge_delivery::report_refused(app, conductor_run_id, &e);
         } else if lost_twice(&db, conductor_run_id).await {

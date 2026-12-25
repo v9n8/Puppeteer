@@ -353,7 +353,11 @@ pub(super) async fn wire_broker(
     let ssh_access = match ssh_access::prepare_ssh_access(app, db, cmd, run_id, project_id).await {
         Ok(guard) => guard,
         Err(e) => {
-            eprintln!("puppeteer: transparent ssh setup failed (run continues without it): {e}");
+            tracing::warn!(
+                event = "transparent_ssh_setup_failed",
+                error = %e,
+                "transparent ssh setup failed; run continues without it"
+            );
             None
         }
     };

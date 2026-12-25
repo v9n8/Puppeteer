@@ -57,26 +57,26 @@ pub async fn init_db(db_path: &Path) -> Result<Db> {
     reconcile_interrupted_runs(&pool).await?;
     // Best effort: a failed ledger repair must not keep the app from starting.
     if let Err(e) = crate::runs::usage_cost::repair_cumulative_costs(&pool).await {
-        eprintln!("[db] run_usage cumulative-cost repair failed: {e}");
+        tracing::error!(event = "db_usage_cost_repair_failed", error = %e);
     }
     if let Err(e) = crate::runs::usage_cost::reprice_estimates(&pool).await {
-        eprintln!("[db] run_usage estimate re-pricing failed: {e}");
+        tracing::error!(event = "db_usage_repricing_failed", error = %e);
     }
     // Best effort too: a session started without it seeds it on its first bind.
     if let Err(e) = crate::runs::routing::policy::ensure_seeded(&pool).await {
-        eprintln!("[db] routing policy seed failed: {e}");
+        tracing::error!(event = "db_routing_seed_failed", error = %e);
     }
     // After the seed: the app version is built from the current table.
     if let Err(e) = crate::runs::routing::app_version::ensure_app_version(&pool).await {
-        eprintln!("[db] routing app version failed: {e}");
+        tracing::error!(event = "db_routing_app_version_failed", error = %e);
     }
     // After the app version (seeded from the unfiltered Codex list): a list changed
     // with no preview (a restored backup) moves the table off the models now off.
     if let Err(e) = crate::runs::routing::update::model_off::reconcile(&pool).await {
-        eprintln!("[db] routing model-off reconcile failed: {e}");
+        tracing::error!(event = "db_routing_model_off_reconcile_failed", error = %e);
     }
     if let Err(e) = crate::runs::plan_usage_samples::prune(&pool, chrono::Utc::now()).await {
-        eprintln!("[db] plan usage sample prune failed: {e}");
+        tracing::error!(event = "db_plan_usage_prune_failed", error = %e);
     }
     Ok(pool)
 }

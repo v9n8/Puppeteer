@@ -201,7 +201,11 @@ async fn add_one(key_path: &str, askpass: &Path, passphrase: &str) -> bool {
 
 fn restrict(path: &Path) {
     if let Err(e) = restrict_to_owner(path) {
-        eprintln!("puppeteer: could not restrict an ssh file to its owner (run continues): {e}");
+        tracing::warn!(
+            event = "ssh_file_acl_failed",
+            error = %e,
+            "could not restrict an ssh file to its owner; run continues"
+        );
     }
 }
 
@@ -257,7 +261,11 @@ pub(super) async fn prepare_run(
         Availability::Unavailable(reason) => {
             write_config(false)?;
             let aliases: Vec<String> = keys.iter().map(|m| m.server.alias.clone()).collect();
-            eprintln!("puppeteer: ssh agent not available, passphrase keys not loaded: {reason}");
+            tracing::warn!(
+                event = "ssh_agent_unavailable",
+                reason = %reason,
+                "ssh agent not available; passphrase keys not loaded"
+            );
             let notice = Some(agent_core::unavailable_notice(&aliases, &reason));
             return Ok(WinPrepared { config_path, lease, notice });
         }
@@ -270,7 +278,7 @@ pub(super) async fn prepare_run(
         let Some(path) = key_path(m) else { continue };
         let Some(passphrase) = secret(&m.server_id) else { continue };
         let Some(askpass) = askpass.as_deref() else {
-            eprintln!("puppeteer: askpass helper not found; key with passphrase not loaded");
+            tracing::warn!(event = "ssh_askpass_missing", "askpass helper not found; key with passphrase not loaded");
             continue;
         };
         let blob = key_blob(&path);
@@ -283,12 +291,12 @@ pub(super) async fn prepare_run(
                 continue; // loaded by the user: not ours, never removed
             }
             if append_blobs(&record, std::slice::from_ref(b)).is_err() {
-                eprintln!("puppeteer: could not record an ssh identity; key not loaded");
+                tracing::warn!(event = "ssh_identity_record_failed", "could not record an ssh identity; key not loaded");
                 continue;
             }
         }
         if !add_one(&path, askpass, &passphrase).await {
-            eprintln!("puppeteer: ssh-add failed for a mapped key (transparent ssh degraded)");
+            tracing::warn!(event = "ssh_add_failed", "ssh-add failed or timed out for a mapped key; transparent ssh degraded");
             continue;
         }
         let added = match blob {
@@ -307,7 +315,9 @@ pub(super) async fn prepare_run(
                 leases().added(&b, lease);
                 listing.push(b);
             }
-            None => eprintln!("puppeteer: could not identify an added ssh key; it stays in the agent"),
+            None => {
+                tracing::warn!(event = "ssh_key_unidentified", "could not identify an added ssh key; it stays in the agent")
+            }
         }
     }
     Ok(WinPrepared { config_path, lease, notice: None })
@@ -382,7 +392,10 @@ fn release_now(lease: u64, dir: &Path) {
     if all_done {
         let _ = std::fs::remove_dir_all(dir);
     } else {
-        eprintln!("puppeteer: an ssh key could not be removed from the agent; retried at next start");
+        tracing::warn!(
+            event = "ssh_key_remove_failed",
+            "an ssh key could not be removed from the agent; retried at next start"
+        );
     }
 }
 
@@ -414,7 +427,10 @@ pub(crate) fn sweep_records(ssh_runs: &Path, data_root: &Path) {
             // The run dirs are deleted next (`install`): failures go to the pending file (S-2).
             let left = agent_core::still_pending(&tried);
             if !left.is_empty() {
-                eprintln!("puppeteer: a leftover ssh key could not be removed from the agent; retried later");
+                tracing::warn!(
+                    event = "ssh_leftover_key_remove_failed",
+                    "a leftover ssh key could not be removed from the agent; retried later"
+                );
                 let _ = append_blobs(&data_root.join(PENDING_FILE), &left);
             }
         }
