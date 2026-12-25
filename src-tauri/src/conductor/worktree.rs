@@ -7,11 +7,12 @@
 //! is stored on the worker's run row (`runs.worktree_path`); start and resume
 //! run the worker in it.
 //!
-//! Cleanup happens at the next startup ([`sweep`]): a cancelled worker and a
-//! deleted one lose their worktree. A worker cut off by the app quitting (see
-//! `db::reconcile_interrupted_runs`) keeps it, uncommitted edits included,
-//! until the user resumes or dismisses it; once dismissed it goes like any
-//! cancelled worker.
+//! Cleanup happens at the next startup ([`sweep`]): a deleted worker loses its
+//! worktree, and so does a cancelled one (dismissed included) unless the
+//! worktree still holds unsaved work ([`has_unsaved_work`]); that one stays for
+//! a resume or for storage cleanup. A worker cut off by the app quitting (see
+//! `db::reconcile_interrupted_runs`) keeps it until the user resumes or
+//! dismisses it; once dismissed it goes like any cancelled worker.
 //! Its branch is deleted only when merged, so committed work is never lost.
 //! A cancelled worker that is resumed later gets its worktree back
 //! ([`launch_dir`]). The project's setup and cleanup commands run around
@@ -48,7 +49,8 @@ pub fn root() -> PathBuf {
 }
 
 /// Runs whose worktree the startup sweep keeps: not cancelled (or cut off by the
-/// app and not dismissed yet). The orphan re-check after cleanup
+/// app and not dismissed yet). The sweep also keeps any run's worktree that
+/// holds unsaved work ([`has_unsaved_work`]). The orphan re-check after cleanup
 /// (`worktree_scripts`) uses it too: change both.
 pub(crate) const KEEPS_WORKTREE: &str = "(status != 'cancelled' OR interrupted_pending = 1)";
 
@@ -212,32 +214,76 @@ pub(crate) fn remove(root: &Path, worktree: &Path) {
     }
 }
 
+/// Folders a project usually git-ignores that hold the user's or an agent's
+/// own files (reports, exports). `worktree remove --force` deletes ignored
+/// files too, so anything there is unfinished work. Not the whole tree:
+/// ignored build output (`node_modules`, `target`) would keep every worktree.
+/// At any depth: a project in a subfolder of its repository runs its worker
+/// in `<worktree>/<subfolder>`.
+pub(crate) const KEPT_IGNORED: [&str; 2] = [":(glob)**/.puppeteer/scratch/**", ":(glob)**/.puppeteer/exports/**"];
+
+/// Uncommitted changes in `worktree`, or files in [`KEPT_IGNORED`]. A git
+/// failure answers yes: unknown work is kept.
+pub(crate) fn has_unsaved_work(worktree: &Path) -> bool {
+    let empty = |args: &[&str]| git(worktree, args).is_ok_and(|out| out.is_empty());
+    let ignored = ["status", "--porcelain", "--ignored", "--", KEPT_IGNORED[0], KEPT_IGNORED[1]];
+    !(empty(&["status", "--porcelain"]) && empty(&ignored))
+}
+
 /// Startup cleanup: remove every worktree under `root` that no live worker
 /// owns. Runs after `db::reconcile_interrupted_runs`, so a worker cut off by
 /// the app quitting is already `cancelled`, but still `interrupted_pending`:
-/// its worktree is kept until the user resumes or dismisses it. Returns how
-/// many were found; those with cleanup commands go just after, in the background.
+/// its worktree is kept until the user resumes or dismisses it. A cancelled
+/// worker's worktree that holds unsaved work ([`has_unsaved_work`]) is kept
+/// too; one no run points to any more goes anyway. Returns how many were
+/// found; those with cleanup commands go just after, in the background.
 pub async fn sweep(db: &Db, root: &Path) -> usize {
-    // The connection goes back to the pool before the (slow) git removals.
+    // The connection goes back to the pool before the (slow) git work.
     let listed = match crate::db_slow::acquire_logged(db, "worktree_sweep").await {
-        Ok(mut conn) => sqlx::query_scalar::<_, String>(&format!(
-            "SELECT worktree_path FROM runs WHERE worktree_path IS NOT NULL AND {KEEPS_WORKTREE}"
-        ))
-        .fetch_all(&mut *conn)
-        .await,
+        Ok(mut conn) => sweep_lists(&mut conn).await,
         Err(e) => Err(e),
     };
-    let kept: HashSet<PathBuf> = match listed {
-        Ok(paths) => paths.into_iter().map(PathBuf::from).collect(),
-        // Without the list every worktree would look orphaned.
+    let (kept, owned) = match listed {
+        Ok(lists) => lists,
+        // Without the lists every worktree would look orphaned.
         Err(_) => return 0,
     };
     let Ok(entries) = std::fs::read_dir(root) else {
         return 0;
     };
-    let orphans: Vec<PathBuf> =
+    let candidates: Vec<PathBuf> =
         entries.flatten().map(|e| e.path()).filter(|p| p.is_dir() && !kept.contains(p)).collect();
+    // Off the async runtime: startup runs the sweep inside `block_on`.
+    let checked = tokio::task::spawn_blocking(move || {
+        candidates.into_iter().filter(|p| !(owned.contains(p) && kept_dirty(p))).collect::<Vec<_>>()
+    })
+    .await;
+    let Ok(orphans) = checked else {
+        // Keep everything rather than remove folders nobody checked.
+        tracing::warn!(event = "worktree_sweep_skipped", reason = "check_failed");
+        return 0;
+    };
     super::worktree_scripts::remove_orphans(db, root, orphans).await
+}
+
+/// The worktree paths [`sweep`] keeps ([`KEEPS_WORKTREE`]), and those any run
+/// points to.
+async fn sweep_lists(conn: &mut sqlx::SqliteConnection) -> Result<(HashSet<PathBuf>, HashSet<PathBuf>), sqlx::Error> {
+    const OWNED: &str = "SELECT worktree_path FROM runs WHERE worktree_path IS NOT NULL";
+    let kept: Vec<String> =
+        sqlx::query_scalar(&format!("{OWNED} AND {KEEPS_WORKTREE}")).fetch_all(&mut *conn).await?;
+    let owned: Vec<String> = sqlx::query_scalar(OWNED).fetch_all(&mut *conn).await?;
+    let set = |paths: Vec<String>| paths.into_iter().map(PathBuf::from).collect::<HashSet<_>>();
+    Ok((set(kept), set(owned)))
+}
+
+/// A stopped or dismissed worker keeps the edits it never committed.
+fn kept_dirty(worktree: &Path) -> bool {
+    let dirty = has_unsaved_work(worktree);
+    if dirty {
+        tracing::info!(event = "worker_worktree_kept_dirty", path = %worktree.display());
+    }
+    dirty
 }
 
 /// Largest patch [`diff`] returns; its file list is always complete.
@@ -632,35 +678,49 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn sweep_removes_worktrees_of_cancelled_and_deleted_workers_only() {
+    async fn sweep_removes_clean_cancelled_and_deleted_worktrees_only() {
         let f = fixture();
-        let done = create(&f.project, &f.root, "done").unwrap().unwrap();
-        let idle = create(&f.project, &f.root, "idle").unwrap().unwrap();
-        let cancelled = create(&f.project, &f.root, "cancelled").unwrap().unwrap();
-        let deleted = create(&f.project, &f.root, "deleted").unwrap().unwrap();
-        std::fs::write(cancelled.join("dirty.txt"), "x").unwrap();
+        std::fs::write(f.project.join(".gitignore"), ".puppeteer/\n").unwrap();
+        sh(&f.project, &["add", "."]);
+        sh(&f.project, &["commit", "-qm", "ignore"]);
+        let wt = |id: &str| create(&f.project, &f.root, id).unwrap().unwrap();
+        let (done, idle, cancelled, stopped, scratch, deleted) =
+            (wt("done"), wt("idle"), wt("cancelled"), wt("stopped"), wt("scratch"), wt("deleted"));
+        // Ignored build or log output is not the user's work.
+        std::fs::create_dir_all(cancelled.join(".puppeteer/runs")).unwrap();
+        std::fs::write(cancelled.join(".puppeteer/runs/x.log"), "x").unwrap();
+        std::fs::write(stopped.join("dirty.txt"), "x").unwrap();
+        std::fs::create_dir_all(scratch.join(".puppeteer/scratch")).unwrap();
+        std::fs::write(scratch.join(".puppeteer/scratch/report.md"), "r").unwrap();
+        std::fs::write(deleted.join("dirty.txt"), "x").unwrap();
         let outside = f.dir.join("not-ours");
         std::fs::create_dir_all(&outside).unwrap();
         let db = db_with_workers(&[
             ("done", "done", &done),
             ("idle", "error", &idle),
             ("cancelled", "cancelled", &cancelled),
+            ("stopped", "cancelled", &stopped),
+            ("scratch", "cancelled", &scratch),
             // A row pointing outside the root is never touched.
             ("odd", "cancelled", &outside),
         ])
         .await;
 
+        // Unsaved work keeps a stopped worker's folder; a deleted worker's goes.
         assert_eq!(sweep(&db, &f.root).await, 2);
         assert!(done.is_dir() && idle.is_dir() && outside.is_dir());
+        assert_eq!(read(&stopped.join("dirty.txt")), "x");
+        assert_eq!(read(&scratch.join(".puppeteer/scratch/report.md")), "r");
         assert!(!cancelled.exists() && !deleted.exists());
         let left = git(&f.project, ["worktree", "list"]).unwrap();
         assert!(!left.contains("cancelled") && !left.contains("deleted"), "{left}");
         let b = branches(&f.project);
-        assert!(b.contains("worker-done") && b.contains("worker-idle"));
+        assert!(b.contains("worker-done") && b.contains("worker-idle") && b.contains("worker-stopped"));
         assert!(!b.contains("worker-cancelled") && !b.contains("worker-deleted"), "{b}");
 
         // Nothing left to do on the next start; a missing root is fine.
         assert_eq!(sweep(&db, &f.root).await, 0);
+        assert!(stopped.is_dir() && scratch.is_dir());
         assert_eq!(sweep(&db, &f.dir.join("none")).await, 0);
     }
 
@@ -675,8 +735,19 @@ mod tests {
         assert!(!wt.exists());
     }
 
-    /// Workers cut off by the app keep their worktree
-    /// and uncommitted edits through the next startup, until dismissed.
+    /// A stopped worker's folder git cannot read may hold work: kept.
+    #[tokio::test]
+    async fn sweep_keeps_a_stopped_workers_folder_git_no_longer_knows() {
+        let f = fixture();
+        let wt = create(&f.project, &f.root, "w1").unwrap().unwrap();
+        std::fs::remove_dir_all(&f.project).unwrap();
+        let db = db_with_workers(&[("w1", "cancelled", &wt)]).await;
+        assert_eq!(sweep(&db, &f.root).await, 0);
+        assert!(wt.is_dir());
+    }
+
+    /// Workers cut off by the app keep their worktree and uncommitted edits
+    /// through the next startup; once dismissed, the edits still keep it.
     #[tokio::test]
     async fn sweep_keeps_the_worktrees_of_workers_cut_off_by_the_app() {
         let f = fixture();
@@ -715,10 +786,12 @@ mod tests {
         let b = branches(&f.project);
         assert!(b.contains("worker-w1") && b.contains("worker-w2"), "{b}");
 
-        // Dismissed: the next startup drops it like any cancelled worker.
+        // Dismissed: kept like any cancelled worker while it holds edits.
         sqlx::query("UPDATE runs SET interrupted_pending = 0 WHERE id = 'w1'").execute(&db).await.unwrap();
-        assert_eq!(sweep(&db, &f.root).await, 1);
-        assert!(!w1.exists() && w2.is_dir());
+        assert_eq!(sweep(&db, &f.root).await, 0);
+        assert_eq!(read(&w1.join("app").join("a.txt")), "edited");
+        assert_eq!(read(&w1.join("new.txt")), "new");
+        assert!(w2.is_dir());
     }
 
     fn read(path: &Path) -> String {

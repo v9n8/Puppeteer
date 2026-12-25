@@ -137,9 +137,10 @@ pub fn run() {
             tauri::async_runtime::block_on(commands::notifications::pause::load(&db));
             tauri::async_runtime::block_on(asset_scope::refresh(app.handle(), &db));
             runs::image_assets::serve_new_folders(app.handle());
-            // Conductor workers' worktrees: drop those of cancelled or deleted
-            // workers, but keep those init_db has just marked interrupted
-            // (cancelled + interrupted_pending) for the user to resume.
+            // Conductor workers' worktrees: drop those of deleted workers and
+            // of cancelled ones with no unsaved work, but keep those init_db
+            // has just marked interrupted (cancelled + interrupted_pending)
+            // for the user to resume.
             // Before anything can start or resume a worker.
             conductor::worktree::set_root(app_data_dir.join("worktrees"));
             // Worktree setup / cleanup commands: their DB and events, before the sweep.

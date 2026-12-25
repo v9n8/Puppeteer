@@ -1,10 +1,11 @@
 //! Worktrees of finished workers (`<app data>/worktrees/<worker id>`). The
-//! startup sweep (`conductor::worktree::sweep`) only takes cancelled and
-//! deleted workers; this takes a worker idle for more than N days (any idle
-//! time for a manual cleanup) whose worktree holds no unfinished work: nothing
-//! uncommitted, nothing in its scratch or export folders, and both its branch
-//! and its own `HEAD` already merged into the project's `HEAD`. It goes through `worktree::remove`, which
-//! deletes the branch only when merged, after the project's cleanup commands
+//! startup sweep (`conductor::worktree::sweep`) only takes deleted workers and
+//! cancelled ones with no unsaved work; this takes a worker idle for more than
+//! N days (any idle time for a manual cleanup) whose worktree holds no
+//! unfinished work: nothing uncommitted, nothing in its scratch or export
+//! folders, and both its branch and its own `HEAD` already merged into the
+//! project's `HEAD`. It goes through `worktree::remove`, which deletes the
+//! branch only when merged, after the project's cleanup commands
 //! (`worktree_scripts::remove_with_cleanup`). A worker resumed later gets its
 //! worktree back (`worktree::launch_dir`).
 //!
@@ -85,24 +86,13 @@ fn pick(root: &Path, workers: &[Worker], cutoff: Option<DateTime<Utc>>) -> Categ
     category
 }
 
-/// Folders a project usually git-ignores that hold the user's or an agent's
-/// own files (reports, exports). `worktree remove --force` deletes ignored
-/// files too, so anything there is unfinished work. Not the whole tree:
-/// ignored build output (`node_modules`, `target`) would keep every worktree.
-/// At any depth: a project in a subfolder of its repository runs its worker
-/// in `<worktree>/<subfolder>`.
-const KEPT_IGNORED: [&str; 2] = [":(glob)**/.puppeteer/scratch/**", ":(glob)**/.puppeteer/exports/**"];
-
-/// Nothing uncommitted in `worktree`, nothing in [`KEPT_IGNORED`], and both
+/// Nothing uncommitted in `worktree`, nothing in [`worktree::KEPT_IGNORED`], and both
 /// the worker's branch and the worktree's own `HEAD` are in the project's
 /// `HEAD`: a detached `HEAD` can hold commits no branch has. Any git failure
 /// answers no.
 fn finished_work(project: &Path, worktree: &Path, worker_id: &str) -> bool {
-    let empty = |args: &[&str]| git(worktree, args).is_some_and(|out| out.trim().is_empty());
     let merged = |rev: &str| git(project, &["merge-base", "--is-ancestor", rev, "HEAD"]).is_some();
-    let ignored = ["status", "--porcelain", "--ignored", "--", KEPT_IGNORED[0], KEPT_IGNORED[1]];
-    empty(&["status", "--porcelain"])
-        && empty(&ignored)
+    !worktree::has_unsaved_work(worktree)
         && merged(&worktree::branch_for(worker_id))
         && git(worktree, &["rev-parse", "HEAD"]).is_some_and(|head| merged(head.trim()))
 }
@@ -216,7 +206,7 @@ mod tests {
 
     #[test]
     fn scratch_and_exports_keep_a_worktree_in_both_layouts() {
-        assert_eq!(KEPT_IGNORED, [":(glob)**/.puppeteer/scratch/**", ":(glob)**/.puppeteer/exports/**"]);
+        assert_eq!(worktree::KEPT_IGNORED, [":(glob)**/.puppeteer/scratch/**", ":(glob)**/.puppeteer/exports/**"]);
     }
 
     /// The project and the database in `base`, the worktrees in `data`/worktrees.
