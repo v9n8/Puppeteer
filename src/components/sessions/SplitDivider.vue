@@ -97,7 +97,7 @@ function onKey(e: KeyboardEvent) {
       />
       <span
         v-if="dragging"
-        class="pointer-events-none absolute left-1/2 top-3 z-30 -translate-x-1/2 whitespace-nowrap rounded-md border border-border bg-popover px-2 py-1 text-2xs text-foreground shadow-lg shadow-black/20"
+        class="pointer-events-none absolute left-1/2 top-3 z-30 -translate-x-1/2 whitespace-nowrap rounded-md border border-popover-border bg-popover px-2 py-1 text-2xs text-foreground shadow-lg shadow-black/20"
       >
         {{ t('run.splitView.dragTip', { l: left, r: 100 - left, px: SPLIT_MIN_SIDE }) }}
       </span>

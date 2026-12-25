@@ -470,7 +470,7 @@ function openForAccount(url: string) {
 
           <div
             v-if="settingsOpen"
-            class="absolute right-0 top-full z-50 mt-2 w-64 rounded-lg border border-border/60 bg-popover p-3 shadow-xl shadow-black/30"
+            class="absolute right-0 top-full z-50 mt-2 w-64 rounded-lg border border-popover-border bg-popover p-3 shadow-xl shadow-black/30"
           >
             <!-- Lunar calendar -->
             <div class="mb-3">

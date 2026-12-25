@@ -101,7 +101,7 @@ function toggle(dimension: PrFilterDimension, value: string) {
       ref="panel"
       role="dialog"
       :aria-label="t('prInbox.filters.button')"
-      class="absolute right-0 top-full z-50 mt-2 flex max-h-[70vh] w-72 max-w-[calc(100vw-2rem)] flex-col rounded-lg border border-border/60 bg-popover shadow-xl shadow-black/30"
+      class="absolute right-0 top-full z-50 mt-2 flex max-h-[70vh] w-72 max-w-[calc(100vw-2rem)] flex-col rounded-lg border border-popover-border bg-popover shadow-xl shadow-black/30"
     >
       <div class="min-h-0 flex-1 overflow-y-auto p-3">
         <section v-for="s in sections" :key="s.key" class="mb-3 last:mb-0">

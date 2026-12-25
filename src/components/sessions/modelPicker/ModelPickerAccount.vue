@@ -62,7 +62,7 @@ function onRow(a: PickerAccountRow) {
       v-if="open"
       role="dialog"
       :aria-label="heading"
-      class="absolute bottom-full left-2 z-10 mb-1.5 w-[300px] max-w-[calc(100%-1rem)] rounded-md border border-border bg-popover p-1 text-xs shadow-lg shadow-black/20"
+      class="absolute bottom-full left-2 z-10 mb-1.5 w-[300px] max-w-[calc(100%-1rem)] rounded-md border border-popover-border bg-popover p-1 text-xs shadow-lg shadow-black/20"
     >
       <div class="px-2 pb-1 pt-1">
         <DropdownLabel>{{ heading }}</DropdownLabel>

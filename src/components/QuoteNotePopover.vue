@@ -118,7 +118,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
       role="dialog"
       aria-modal="true"
       :aria-label="heading"
-      class="fixed z-[70] flex flex-col overflow-hidden rounded-xl border border-border bg-popover shadow-xl shadow-black/30"
+      class="fixed z-[70] flex flex-col overflow-hidden rounded-xl border border-popover-border bg-popover shadow-xl shadow-black/30"
       :style="style"
     >
       <div

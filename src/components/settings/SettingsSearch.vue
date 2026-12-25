@@ -127,7 +127,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown, tru
 
     <div
       v-if="showPanel"
-      class="absolute right-0 top-full z-30 mt-1 w-[360px] max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-lg"
+      class="absolute right-0 top-full z-30 mt-1 w-[360px] max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-lg border border-popover-border bg-popover text-popover-foreground shadow-lg"
     >
       <template v-if="results.length">
         <p class="border-b border-border/60 px-3 py-1.5 text-2xs text-muted-foreground" role="status">

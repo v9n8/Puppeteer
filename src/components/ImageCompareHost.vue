@@ -76,7 +76,7 @@ const bannerVisible = computed(
   >
     <div
       v-if="bannerVisible"
-      class="fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] flex items-center gap-3 rounded-lg border border-border bg-popover px-4 py-2.5 shadow-xl shadow-black/30"
+      class="fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] flex items-center gap-3 rounded-lg border border-popover-border bg-popover px-4 py-2.5 shadow-xl shadow-black/30"
     >
       <Images class="h-4 w-4 text-primary shrink-0" />
       <span class="text-xs text-foreground/80">

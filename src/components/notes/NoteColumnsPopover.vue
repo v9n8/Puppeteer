@@ -99,7 +99,7 @@ function onItemClick(e: MouseEvent) {
       ref="panel"
       role="dialog"
       :aria-label="t('noteList.table.visible')"
-      class="absolute right-0 top-full z-50 mt-1.5 w-64 max-w-[calc(100vw-2rem)] rounded-lg border border-border/60 bg-popover p-2 shadow-xl shadow-black/30"
+      class="absolute right-0 top-full z-50 mt-1.5 w-64 max-w-[calc(100vw-2rem)] rounded-lg border border-popover-border bg-popover p-2 shadow-xl shadow-black/30"
     >
       <DropdownLabel class="mx-1 mb-1.5">
         {{ t('noteList.table.visible') }} · {{ t('noteList.table.dragHint') }}

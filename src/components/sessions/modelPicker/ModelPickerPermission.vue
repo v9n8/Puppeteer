@@ -48,7 +48,7 @@ const nameOf = (m: PickerModeRow) => (m.isDefault ? `${m.label} · ${t('common.d
       v-if="open"
       role="dialog"
       :aria-label="t('run.chipMode')"
-      class="absolute bottom-full right-2 z-10 mb-1.5 w-[300px] max-w-[calc(100%-1rem)] rounded-md border border-border bg-popover p-2 text-xs shadow-lg shadow-black/20"
+      class="absolute bottom-full right-2 z-10 mb-1.5 w-[300px] max-w-[calc(100%-1rem)] rounded-md border border-popover-border bg-popover p-2 text-xs shadow-lg shadow-black/20"
     >
       <p class="px-1.5 pb-2 text-2xs font-medium text-muted-foreground">{{ t('run.chipMode') }}</p>
       <div class="grid grid-cols-5 gap-0.5 rounded-md bg-muted p-0.5">

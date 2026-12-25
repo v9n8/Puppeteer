@@ -77,7 +77,7 @@ test('UR-69: the note editor starts two lines tall, drags taller to a cap, and t
 
 test('UR-50: the Quote note popover follows the v3 popover frame and shows the excerpt in the Quote style', () => {
   const src = read('../../components/QuoteNotePopover.vue')
-  assert.match(src, /rounded-xl border border-border bg-popover shadow-xl/)
+  assert.match(src, /rounded-xl border border-popover-border bg-popover shadow-xl/)
   assert.doesNotMatch(src, /bg-card|bg-muted\/40/)
   assert.match(src, /class="flex h-9 shrink-0 cursor-move select-none items-center gap-1\.5 border-b border-border px-3 text-sm font-medium"\s+:title="t\('selection\.quoteNote\.move'\)"\s+@pointerdown="startMove"/)
   assert.match(src, /<Quote class="h-3\.5 w-3\.5 shrink-0 text-muted-foreground"/)

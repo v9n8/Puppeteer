@@ -772,7 +772,7 @@ function onKeydown(e: KeyboardEvent): void {
       <div
         v-if="slashOpen && slashItems.length"
         ref="slashListEl"
-        class="absolute bottom-full left-0 mb-1 max-h-60 w-72 max-w-[80vw] overflow-y-auto rounded-md border border-border bg-popover shadow-lg z-20"
+        class="absolute bottom-full left-0 mb-1 max-h-60 w-72 max-w-[80vw] overflow-y-auto rounded-md border border-popover-border bg-popover shadow-lg z-20"
       >
         <ul :id="slashListId" role="listbox" :aria-label="t('run.slashListLabel')" class="py-1 text-xs">
           <li
@@ -798,7 +798,7 @@ function onKeydown(e: KeyboardEvent): void {
       <div
         v-if="mentionOpen && mentionItems.length"
         ref="mentionListEl"
-        class="absolute bottom-full left-0 mb-1 max-h-60 w-[28rem] max-w-[80vw] overflow-y-auto rounded-md border border-border bg-popover shadow-lg z-20"
+        class="absolute bottom-full left-0 mb-1 max-h-60 w-[28rem] max-w-[80vw] overflow-y-auto rounded-md border border-popover-border bg-popover shadow-lg z-20"
       >
         <ul :id="mentionListId" role="listbox" :aria-label="t('run.mentionListLabel')" class="py-1 text-xs">
           <li
@@ -936,7 +936,7 @@ function onKeydown(e: KeyboardEvent): void {
               <div
                 v-if="settingsOpen"
                 role="dialog"
-                class="absolute bottom-full left-0 z-30 mb-2 w-64 max-w-[calc(100vw-2rem)] rounded-md border border-border bg-popover p-3 shadow-lg shadow-black/20 space-y-3"
+                class="absolute bottom-full left-0 z-30 mb-2 w-64 max-w-[calc(100vw-2rem)] rounded-md border border-popover-border bg-popover p-3 shadow-lg shadow-black/20 space-y-3"
                 :aria-label="t('controller.composer.runSettings')"
               >
                 <!-- Visual copy only: the composer line stays mounted as the live region. -->

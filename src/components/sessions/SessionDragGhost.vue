@@ -12,7 +12,7 @@ const { t } = useI18n()
   <Teleport to="body">
     <div
       v-if="sessionDrag"
-      class="fixed z-[95] pointer-events-none flex items-center gap-1.5 rounded-md border border-border bg-popover px-2 py-1 text-xs text-foreground shadow-lg"
+      class="fixed z-[95] pointer-events-none flex items-center gap-1.5 rounded-md border border-popover-border bg-popover px-2 py-1 text-xs text-foreground shadow-lg"
       :style="{ left: `${sessionDrag.x + 12}px`, top: `${sessionDrag.y + 8}px` }"
     >
       <MessageSquare class="h-3.5 w-3.5 opacity-70" />

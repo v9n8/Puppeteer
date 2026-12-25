@@ -51,7 +51,7 @@ onMounted(async () => {
 
 <template>
   <div
-    class="w-[300px] max-w-[calc(100%-2rem)] rounded-md border border-border bg-popover shadow-lg shadow-black/30"
+    class="w-[300px] max-w-[calc(100%-2rem)] rounded-md border border-popover-border bg-popover shadow-lg shadow-black/30"
     role="dialog"
     :aria-label="kind === 'image' ? t('files.compare.pickSecond') : t('files.compare.pickSecondFile')"
     @keydown.esc.stop.prevent="emit('close')"

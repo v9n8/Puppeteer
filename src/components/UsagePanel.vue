@@ -116,7 +116,7 @@ const refreshingAny = computed(() => props.rows.some((r) => r.refreshing))
   <div
     role="dialog"
     :aria-label="t('misc.budget.usage.title')"
-    class="ui-popover w-[460px] max-w-[calc(100vw-1rem)] rounded-md border border-border bg-popover p-3 text-xs text-popover-foreground shadow-lg shadow-black/20"
+    class="ui-popover w-[460px] max-w-[calc(100vw-1rem)] rounded-md border border-popover-border bg-popover p-3 text-xs text-popover-foreground shadow-lg shadow-black/20"
   >
     <div class="mb-2 flex items-center gap-2">
       <span class="flex-1 text-xs font-semibold">{{ t('misc.budget.usage.title') }}</span>

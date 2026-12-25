@@ -278,7 +278,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
       <div
         v-if="slashOpen && slashItems.length"
         ref="slashListEl"
-        class="absolute bottom-full left-0 mb-1 max-h-60 w-72 max-w-full overflow-y-auto rounded-md border border-border bg-popover shadow-lg z-20"
+        class="absolute bottom-full left-0 mb-1 max-h-60 w-72 max-w-full overflow-y-auto rounded-md border border-popover-border bg-popover shadow-lg z-20"
       >
         <ul :id="slashListId" role="listbox" :aria-label="t('run.slashListLabel')" class="py-1 text-xs">
           <li
@@ -317,7 +317,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
       <div
         v-if="mentionPopup"
         ref="mentionListEl"
-        class="absolute bottom-full left-0 mb-1 max-h-60 w-[28rem] max-w-full overflow-y-auto rounded-md border border-border bg-popover shadow-lg z-20"
+        class="absolute bottom-full left-0 mb-1 max-h-60 w-[28rem] max-w-full overflow-y-auto rounded-md border border-popover-border bg-popover shadow-lg z-20"
       >
         <!-- `#` with nothing to list: the PR Inbox is off, or its lists are empty -->
         <div v-if="mentionPopup !== 'rows'" class="flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground">

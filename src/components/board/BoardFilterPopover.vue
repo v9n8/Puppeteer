@@ -190,7 +190,7 @@ const ROW = 'flex h-8 cursor-pointer items-center gap-2 rounded pr-2 hover:bg-ac
       ref="panel"
       role="dialog"
       :aria-label="t('board.filter.button')"
-      class="absolute left-0 top-full z-50 mt-1.5 w-[280px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-md border border-border bg-popover text-sm shadow-lg shadow-black/20"
+      class="absolute left-0 top-full z-50 mt-1.5 w-[280px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-md border border-popover-border bg-popover text-sm shadow-lg shadow-black/20"
     >
       <div class="relative max-h-[420px] overflow-y-auto px-1 pb-1" @click.capture="onListClick">
         <ul class="pt-1">

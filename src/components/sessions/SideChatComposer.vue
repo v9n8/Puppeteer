@@ -294,7 +294,7 @@ onBeforeUnmount(() => {
       <div
         v-if="slashOpen && slashItems.length"
         ref="slashListEl"
-        class="absolute bottom-full left-0 mb-1 max-h-60 w-72 max-w-full overflow-y-auto rounded-md border border-border bg-popover shadow-lg z-20"
+        class="absolute bottom-full left-0 mb-1 max-h-60 w-72 max-w-full overflow-y-auto rounded-md border border-popover-border bg-popover shadow-lg z-20"
       >
         <ul :id="slashListId" role="listbox" :aria-label="t('run.slashListLabel')" class="py-1 text-xs">
           <li
@@ -329,7 +329,7 @@ onBeforeUnmount(() => {
       <div
         v-if="mentionPopup"
         ref="mentionListEl"
-        class="absolute bottom-full left-0 mb-1 max-h-60 w-[28rem] max-w-full overflow-y-auto rounded-md border border-border bg-popover shadow-lg z-20"
+        class="absolute bottom-full left-0 mb-1 max-h-60 w-[28rem] max-w-full overflow-y-auto rounded-md border border-popover-border bg-popover shadow-lg z-20"
       >
         <div v-if="mentionPopup !== 'rows'" class="flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground">
           <span>{{ t(mentionPopup === 'off' ? 'run.prMention.off' : 'run.prMention.empty') }}</span>

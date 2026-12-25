@@ -128,7 +128,7 @@ async function setLead(m: ReminderLeadSetting) {
       ref="panel"
       role="dialog"
       :aria-label="t('noteReminders.lead')"
-      class="absolute right-0 top-full z-50 mt-2 max-h-[70vh] w-64 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-lg border border-border/60 bg-popover p-3 shadow-xl shadow-black/30"
+      class="absolute right-0 top-full z-50 mt-2 max-h-[70vh] w-64 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-lg border border-popover-border bg-popover p-3 shadow-xl shadow-black/30"
     >
       <DropdownLabel class="mb-1.5">{{ t('noteReminders.lead') }}</DropdownLabel>
       <div ref="leadGroup" role="radiogroup" :aria-label="t('noteReminders.lead')">

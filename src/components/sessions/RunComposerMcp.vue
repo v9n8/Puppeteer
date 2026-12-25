@@ -68,7 +68,7 @@ watch(() => props.runId, () => { isOpen.value = false })
           ref="panel"
           data-run-settings-panel
           role="dialog"
-          class="fixed z-50 w-72 max-w-[calc(100vw-2rem)] max-h-[calc(100vh-1rem)] overflow-y-auto rounded-md border border-border bg-popover p-3 shadow-lg shadow-black/20"
+          class="fixed z-50 w-72 max-w-[calc(100vw-2rem)] max-h-[calc(100vh-1rem)] overflow-y-auto rounded-md border border-popover-border bg-popover p-3 shadow-lg shadow-black/20"
           :style="{ left: `${pos.left}px`, top: `${pos.top}px` }"
           :aria-label="t('run.mcpSetting')"
           @keydown.esc="onEsc"

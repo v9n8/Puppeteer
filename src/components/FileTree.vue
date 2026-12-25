@@ -386,7 +386,7 @@ onBeforeUnmount(() => {
     <Teleport to="body">
       <div
         v-if="tip"
-        class="fixed z-[90] pointer-events-none rounded-md border border-border bg-popover px-2 py-1.5 shadow-lg"
+        class="fixed z-[90] pointer-events-none rounded-md border border-popover-border bg-popover px-2 py-1.5 shadow-lg"
         :style="{
           left: `${tip.x}px`,
           top: `${tip.y}px`,
@@ -404,7 +404,7 @@ onBeforeUnmount(() => {
     <Teleport to="body">
       <div
         v-if="dragGhost"
-        class="fixed z-[95] pointer-events-none flex items-center gap-1.5 rounded-md border border-border bg-popover px-2 py-1 text-xs text-foreground shadow-lg"
+        class="fixed z-[95] pointer-events-none flex items-center gap-1.5 rounded-md border border-popover-border bg-popover px-2 py-1 text-xs text-foreground shadow-lg"
         :style="{ left: `${dragGhost.x + 12}px`, top: `${dragGhost.y + 8}px` }"
       >
         <Folder v-if="dragGhost.isDir" class="h-3.5 w-3.5 text-primary/80" />
