@@ -25,6 +25,13 @@
   "hideBots": "Hide bots",
   "showBotsAction": "Show bots",
   "nothingShown": "No PRs to show",
+  "hidePr": "Hide this PR",
+  "hiddenPrs": {
+    "title": "Hidden PRs ({count})",
+    "show": "Show again",
+    "showAll": "Show all again",
+    "showLabel": "Show {pr} again"
+  },
   "notInPuppeteerGroup": "Not in puppeteer",
   "botsGroup": "Bots",
   "unreviewed": "{count} not reviewed",

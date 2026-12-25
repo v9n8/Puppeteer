@@ -25,6 +25,13 @@
   "hideBots": "Ẩn bot",
   "showBotsAction": "Hiện bot",
   "nothingShown": "Không có PR nào để hiện",
+  "hidePr": "Ẩn PR này",
+  "hiddenPrs": {
+    "title": "PR đã ẩn ({count})",
+    "show": "Hiện lại",
+    "showAll": "Hiện lại tất cả",
+    "showLabel": "Hiện lại {pr}"
+  },
   "notInPuppeteerGroup": "Chưa có trong puppeteer",
   "botsGroup": "Bot",
   "unreviewed": "{count} chưa review",

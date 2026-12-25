@@ -98,7 +98,7 @@ function badgeFor(id: string): NavBadge | null {
   }
   // Hidden with the nav item itself while the PR Inbox switch is off (sidebarGroups).
   if (id === PR_INBOX_PATH) {
-    return { count: prInboxBadgeCount(prInbox.items, prInbox.hideBots, prInbox.botLogins), tone: 'default' }
+    return { count: prInboxBadgeCount(prInbox.items, prInbox.hideBots, prInbox.botLogins, prInbox.hiddenPrs), tone: 'default' }
   }
   // Mentions not opened yet; hidden with the nav item while its switch is off.
   if (id === MENTIONS_PATH) return { count: mentionBadgeCount(mentions.rows), tone: 'default' }

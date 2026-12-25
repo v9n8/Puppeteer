@@ -4,6 +4,7 @@
 import type { PrInboxItem } from '@/stores/prInbox'
 import { AVATAR_TONES, avatarTone } from './slackThreadUtils.ts'
 import { isReviewedElsewhere } from './prInboxStats.ts'
+import { withoutHiddenPrs } from './prInboxHidden.ts'
 
 /**
  * Review state of a PR from the inbox's point of view:
@@ -109,13 +110,14 @@ export function makeBotPredicate(customBotLogins: readonly string[]): (item: PrI
 
 /** The sidebar badge of "PR Reviews": every PR waiting, minus the bot PRs while
  * the inbox hides them (custom bot logins included), and never the PRs already
- * reviewed with another own account. 0 = no badge. */
+ * reviewed with another own account or hidden one by one. 0 = no badge. */
 export function prInboxBadgeCount(
   items: readonly PrInboxItem[],
   hideBots: boolean,
   customBotLogins: readonly string[],
+  hiddenKeys: readonly string[] = [],
 ): number {
-  const waiting = items.filter(i => !isReviewedElsewhere(i))
+  const waiting = withoutHiddenPrs(items, hiddenKeys).filter(i => !isReviewedElsewhere(i))
   if (!hideBots) return waiting.length
   const isBot = makeBotPredicate(customBotLogins)
   return waiting.filter(i => !isBot(i)).length

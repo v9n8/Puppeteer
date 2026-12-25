@@ -174,6 +174,14 @@ test('prInboxBadgeCount never counts PRs reviewed with another own account', () 
   assert.equal(prInboxBadgeCount([items[1]], false, []), 0)
 })
 
+test('prInboxBadgeCount leaves out the PRs the user hid', () => {
+  const items = [pr(), pr(), pr(), pr({ author_is_bot: true }), pr()]
+  const hidden = [`acme/web#${items[0].number}`, `acme/web#${items[1].number}`]
+  assert.equal(prInboxBadgeCount(items, false, [], hidden), 3)
+  // Both cuts apply: hidden PRs and, while hidden, bots.
+  assert.equal(prInboxBadgeCount(items, true, [], hidden), 2)
+})
+
 test('buildFilterOptions counts per dimension; unmapped project last', () => {
   const items = [
     pr({ author_login: 'Bob', updated_at: '2026-10-02T00:00:00+00:00' }),

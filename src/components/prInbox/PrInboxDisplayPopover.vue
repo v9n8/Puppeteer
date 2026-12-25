@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // "Display" toolbar button + popover for the PR inbox: group-by, density,
-// the background check period, auto-set Done, the re-review prompt and
-// the bot-accounts dialog (hide-bots sits in the search row). Mirrors CalendarView's display-options
+// the background check period, auto-set Done, the re-review prompt, the
+// bot-accounts dialog (hide-bots sits in the search row) and the hidden PRs
+// (PrInboxHiddenPrs). Mirrors CalendarView's display-options
 // popover — same trigger state, panel, uppercase section labels, segmented
 // control and full-row `role="switch"` toggle — so view settings look the same
 // on every screen. Group-by and the check period are radio lists rather than
@@ -24,6 +25,7 @@ import {
 } from '@/lib/prInboxRereview'
 import { AUTO_DONE_SETTING, parseAutoDone } from '@/lib/autoDone'
 import { Button, DropdownLabel, SegmentedControl } from '@/components/ui'
+import PrInboxHiddenPrs from '@/components/prInbox/PrInboxHiddenPrs.vue'
 import { Check, CircleCheck, Eye, KeyRound, SlidersHorizontal, ChevronRight, Pencil } from 'lucide-vue-next'
 
 const emit = defineEmits<{ 'manage-bots': []; 'edit-rereview-prompt': [] }>()
@@ -262,6 +264,9 @@ function manageBots() {
           <ChevronRight class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         </button>
       </div>
+
+      <!-- PRs hidden one by one from the list -->
+      <PrInboxHiddenPrs />
 
       <!-- PRs already reviewed with another own account (hidden by default) -->
       <div class="pt-3 border-t border-border/60">

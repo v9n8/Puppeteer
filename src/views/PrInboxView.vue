@@ -33,6 +33,7 @@ import {
   type PrGroup,
 } from '@/lib/prInboxGrouping'
 import { splitReviewedElsewhere } from '@/lib/prInboxStats'
+import { withoutHiddenPrs } from '@/lib/prInboxHidden'
 import {
   ambiguousRepoNames,
   applyFilters,
@@ -185,9 +186,12 @@ const statusOf = (item: PrInboxItem) => reviewStatusOf(item, runStatus(item))
 // Not persisted: a search is a one-off lookup, not a reading preference.
 const search = ref('')
 
+// PRs the user hid leave first, so the list, its count, the filter options
+// and "Review all" never see them (restored from the Display popover).
+const reviewItems = computed(() => withoutHiddenPrs(store.items, store.hiddenPrs))
 // PRs already reviewed with another own account leave the list before
 // filtering (a summary row below brings them back).
-const elsewhere = computed(() => splitReviewedElsewhere(store.items, store.showReviewedElsewhere))
+const elsewhere = computed(() => splitReviewedElsewhere(reviewItems.value, store.showReviewedElsewhere))
 // Filter options come from what the user can see — hidden bots don't add
 // options or inflate counts.
 const filterOptions = computed(() => buildFilterOptions(
@@ -818,6 +822,10 @@ async function reviewAll(group: PrGroup) {
         <DropdownItem @click="openPr(menu.item)">
           <ExternalLink class="h-3.5 w-3.5" />
           {{ t('prInbox.openOnGitHub') }}
+        </DropdownItem>
+        <DropdownItem @click="store.hidePr(menu.item)">
+          <EyeOff class="h-3.5 w-3.5" />
+          {{ t('prInbox.hidePr') }}
         </DropdownItem>
         <DropdownSeparator />
         <DropdownItem v-if="isCustomBot(menu.item.author_login)" @click="store.removeBotLogin(menu.item.author_login)">

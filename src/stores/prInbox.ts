@@ -7,6 +7,7 @@ import { useFeaturesStore } from '@/stores/features'
 import { PR_GROUP_BY_OPTIONS, type PrGroupBy } from '@/lib/prInboxGrouping'
 import { normalizeLogin, sanitizeBotLogins, sanitizeFilters, emptyFilters, type PrFilters } from '@/lib/prInboxFilters'
 import { INBOX_TAB_KEY, readInboxTab, writeInboxTab, type InboxTab } from '@/lib/myPrs'
+import { hiddenPrKey, pruneHiddenPrKeys, sanitizeHiddenPrKeys } from '@/lib/prInboxHidden'
 
 /** A PR awaiting the user's review — mirrors the Rust `PrInboxItem`. */
 export interface PrInboxItem {
@@ -109,6 +110,7 @@ const FILTERS_KEY = 'puppeteer.prInbox.filters'
 const DENSITY_KEY = 'puppeteer.prInbox.density'
 const BOT_LOGINS_KEY = 'puppeteer.prInbox.botLogins'
 const SHOW_REVIEWED_ELSEWHERE_KEY = 'puppeteer.prInbox.showReviewedElsewhere'
+const HIDDEN_PRS_KEY = 'puppeteer.prInbox.hiddenPrs'
 
 /** Read + JSON-parse a stored value, or undefined when missing/corrupt. */
 function readJson(key: string): unknown {
@@ -213,6 +215,8 @@ export const usePrInboxStore = defineStore('prInbox', () => {
   const density = ref<PrInboxDensity>(loadDensity())
   // Extra logins the user treats as bots, on top of GitHub's own bot flag.
   const botLogins = ref<string[]>(sanitizeBotLogins(readJson(BOT_LOGINS_KEY)))
+  // PRs hidden one by one from the review list (lib/prInboxHidden keys).
+  const hiddenPrs = ref<string[]>(sanitizeHiddenPrKeys(readJson(HIDDEN_PRS_KEY)))
 
   /** Show a round; an older one arriving late (event vs command answer) is ignored. */
   function apply(inbox: CachedPrInbox) {
@@ -220,6 +224,10 @@ export const usePrInboxStore = defineStore('prInbox', () => {
     items.value = inbox.items
     warnings.value = inbox.errors
     lastRefreshedAt.value = inbox.fetched_at
+    // Here, not in the view: the main window applies rounds too, so keys of
+    // PRs that left the list are dropped even while the PR Inbox is closed.
+    const kept = pruneHiddenPrKeys(hiddenPrs.value, inbox)
+    if (kept.length !== hiddenPrs.value.length) setHiddenPrs(kept)
   }
 
   /** Ask the backend for a round (or join the one running); every window gets it
@@ -237,14 +245,16 @@ export const usePrInboxStore = defineStore('prInbox', () => {
     }
   }
 
-  // The hide-bots switch and the bot list live in localStorage, shared by the
-  // windows: another window's change arrives as a `storage` event, so the main
-  // window's badge follows a choice made in the PR Inbox window.
+  // The hide-bots switch, the bot list and the hidden PRs live in
+  // localStorage, shared by the windows: another window's change arrives as a
+  // `storage` event, so the main window's badge follows a choice made in the
+  // PR Inbox window.
   function onStorage(change: StorageEvent) {
     if (change.key === HIDE_BOTS_KEY) hideBots.value = loadHideBots()
     else if (change.key === BOT_LOGINS_KEY) botLogins.value = sanitizeBotLogins(readJson(BOT_LOGINS_KEY))
     else if (change.key === SHOW_REVIEWED_ELSEWHERE_KEY) showReviewedElsewhere.value = loadShowReviewedElsewhere()
     else if (change.key === INBOX_TAB_KEY) tab.value = readInboxTab(() => localStorage)
+    else if (change.key === HIDDEN_PRS_KEY) hiddenPrs.value = sanitizeHiddenPrKeys(readJson(HIDDEN_PRS_KEY))
   }
 
   let syncing: Promise<void> | null = null
@@ -374,11 +384,29 @@ export const usePrInboxStore = defineStore('prInbox', () => {
     setBotLogins(botLogins.value.filter(l => l !== n))
   }
 
+  function setHiddenPrs(keys: readonly string[]) {
+    hiddenPrs.value = sanitizeHiddenPrKeys(keys)
+    writeStorage(HIDDEN_PRS_KEY, JSON.stringify(hiddenPrs.value))
+  }
+
+  function hidePr(item: Pick<PrInboxItem, 'owner' | 'repo' | 'number'>) {
+    setHiddenPrs([...hiddenPrs.value, hiddenPrKey(item)])
+  }
+
+  function unhidePr(key: string) {
+    setHiddenPrs(hiddenPrs.value.filter(k => k !== key))
+  }
+
+  function unhideAllPrs() {
+    setHiddenPrs([])
+  }
+
   return {
     items, loading, error, warnings, lastRefreshedAt, lastAttemptAt, reviewingKeys,
-    groupBy, hideBots, showReviewedElsewhere, tab, collapsedGroups, filters, density, botLogins,
+    groupBy, hideBots, showReviewedElsewhere, tab, collapsedGroups, filters, density, botLogins, hiddenPrs,
     refresh, startSync, setReviewing, linkRun, loadRereviewPrompt, restoreReviewedHead, markRereviewStarted, setGroupBy, setHideBots,
     setShowReviewedElsewhere, setTab, setGroupCollapsed,
     setFilters, clearFilters, setDensity, setBotLogins, addBotLogin, removeBotLogin,
+    hidePr, unhidePr, unhideAllPrs,
   }
 })
