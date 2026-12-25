@@ -21,6 +21,23 @@ export function capText(s, max = TOOL_OUTPUT_MAX_CHARS) {
   return `${s.slice(0, cut)}\n…truncated ${s.length - cut} chars`
 }
 
+const capBlock = (b, max) => (b?.type === 'text' && typeof b.text === 'string' && b.text.length > max ? { ...b, text: capText(b.text, max) } : b)
+
+/**
+ * An `mcpToolCall` result's content (a string, or MCP content blocks as
+ * Claude's tool_result carries them) with each over-long text block capped.
+ * Returns `content` itself when nothing is too long; never mutates it.
+ */
+export function capBlocks(content, max = TOOL_OUTPUT_MAX_CHARS) {
+  if (!Array.isArray(content)) return capText(content, max)
+  return content.some((b) => capBlock(b, max) !== b) ? content.map((b) => capBlock(b, max)) : content
+}
+
+/** A `dynamicToolCall`'s `contentItems` as one capped text (`[image]` for anything but text). */
+export function dynamicToolText(items, max = TOOL_OUTPUT_MAX_CHARS) {
+  return capText((items ?? []).map((c) => (c?.type === 'inputText' ? c.text : '[image]')).join('\n'), max)
+}
+
 const capChange = (c, max) => (typeof c?.diff === 'string' && c.diff.length > max ? { ...c, diff: capText(c.diff, max) } : c)
 
 /**

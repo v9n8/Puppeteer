@@ -59,7 +59,7 @@ import { createAgentUsage } from './agent-usage.mjs'
 import { githubBrokerConfig } from './github-broker-config.mjs'
 import { compactLimitArgs, rootsConfig, sandboxPolicyObject, writableRoots } from './codex-config.mjs'
 import { noteCommandOutput } from './command-output.mjs'
-import { capFileChange, capText, createStdoutFlow } from './stdout-flow.mjs'
+import { capBlocks, capFileChange, capText, createStdoutFlow, dynamicToolText } from './stdout-flow.mjs'
 import { buildMcpConfig } from './mcp-config.mjs'
 import { configuredMcpServers, disableServerArgs, mcpCallGuard, withMcpLockdown } from './mcp-guard.mjs'
 import { createModes } from './mode-switch.mjs'
@@ -456,8 +456,8 @@ const modes = createModes({ initial: PERMISSION_MODE, noTools: NO_TOOLS, env: pr
 const terminals = createBgTerminals({ request, out, getThreadId: () => threadId, fail: (e) => ctrl('_puppeteer_error', { error: String(e?.stack || e) }) })
 const plan = createPlanApproval({ ctrl, out, nonce: PROC_NONCE, waiters: permWaiters, startTurn: (t, mode, started) => runPrompt(t, null, null, mode, started) })
 const subs = createSubAgents()
-// Commands the user denied — so the matching commandExecution item renders as
-// rejected (not as a succeeded run).
+// Commands the user denied this turn — so the matching commandExecution item
+// renders as rejected (not as a succeeded run).
 const declinedCommands = new Set()
 const cmdKey = (c) => (Array.isArray(c) ? c.join(' ') : String(c ?? '')).trim()
 
@@ -869,16 +869,13 @@ function toolResultOf(item) {
     }
     case 'mcpToolCall':
       if (item.error) return { content: String(item.error.message ?? 'MCP tool call failed'), isError: true }
-      // MCP content blocks, as Claude's tool_result carries them.
-      return { content: item.result?.content ?? '', isError: item.status === 'failed' }
+      return { content: capBlocks(item.result?.content ?? ''), isError: item.status === 'failed' }
     case 'collabAgentToolCall':
       return collabResult(item)
     case 'subAgentActivity':
       return activityResult(item)
-    case 'dynamicToolCall': {
-      const content = (item.contentItems ?? []).map((c) => (c?.type === 'inputText' ? c.text : '[image]')).join('\n')
-      return { content, isError: item.success === false || item.status === 'failed' }
-    }
+    case 'dynamicToolCall':
+      return { content: dynamicToolText(item.contentItems), isError: item.success === false || item.status === 'failed' }
     case 'webSearch': {
       const a = item.action
       const content = a?.type === 'openPage' ? `Opened ${a.url ?? ''}`
@@ -1409,6 +1406,7 @@ function endTurn(p) {
   turnBaseline = turnUsageId = turnEndTotal = turnLastSum = null
   streamedItems.clear()
   startedTools.clear()
+  declinedCommands.clear()
   if (verify.hold(result, turnLimitHit)) return
   turnReply.into(result)
   if (context.model) result.model = context.model

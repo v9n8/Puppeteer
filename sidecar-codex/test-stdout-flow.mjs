@@ -3,7 +3,8 @@
 //     write is asynchronous on macOS and Linux, so a bare process.exit() lost
 //     the tail), with a hard limit, the latest call winning;
 //   - out() pauses codex's stdout while ours needs to drain (one listener);
-//   - capText / capFileChange shorten the copy of a big tool output we emit.
+//   - capText / capFileChange / capBlocks / dynamicToolText shorten the copy
+//     of a big tool output we emit.
 // Part A runs the module with fake streams and timers (every OS); part B is a
 // child process writing 4 MB to a slow reader. The reader resumes on a timer,
 // never on more output, so a synchronous writer (Windows) cannot deadlock.
@@ -12,7 +13,7 @@ import { EventEmitter } from 'node:events'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { dirname, join } from 'node:path'
 import assert from 'node:assert/strict'
-import { EXIT_HARD_TIMEOUT_MS, TOOL_OUTPUT_MAX_CHARS, capFileChange, capText, createStdoutFlow } from './stdout-flow.mjs'
+import { EXIT_HARD_TIMEOUT_MS, TOOL_OUTPUT_MAX_CHARS, capBlocks, capFileChange, capText, createStdoutFlow, dynamicToolText } from './stdout-flow.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const checks = {}
@@ -107,6 +108,32 @@ await check('fileChange: object-shaped changes capped', () => {
   assert.equal(capped.changes['a.txt'].kind, 'update')
   assert.deepEqual(capped.changes['b.txt'], { kind: 'add', diff: 'ok' })
   assert.equal(item.changes['a.txt'].diff, bigDiff)
+})
+
+await check('mcp blocks: a long text block is cut, the rest kept as is', () => {
+  const blocks = [{ type: 'text', text: 'y'.repeat(40_000) }, { type: 'image', data: 'AAAA', mimeType: 'image/png' }, { type: 'text', text: 'short' }]
+  const snapshot = structuredClone(blocks)
+  const capped = capBlocks(blocks)
+  assert.deepEqual(blocks, snapshot)
+  assert.notEqual(capped, blocks)
+  assert.equal(capped[0].text, `${'y'.repeat(30_000)}\n…truncated 10000 chars`)
+  assert.equal(capped[0].type, 'text')
+  assert.equal(capped[1], blocks[1])
+  assert.equal(capped[2], blocks[2])
+})
+await check('mcp blocks: nothing long, a string or no blocks', () => {
+  const small = [{ type: 'text', text: 'ok' }, { type: 'image', data: 'x'.repeat(40_000) }]
+  assert.equal(capBlocks(small), small)
+  assert.equal(capBlocks('x'.repeat(30_001)), capText('x'.repeat(30_001)))
+  assert.equal(capBlocks(''), '')
+  assert.equal(capBlocks(null), null)
+  const obj = { text: 'x'.repeat(40_000) }
+  assert.equal(capBlocks(obj), obj)
+})
+await check('dynamic tool: text items joined and cut, an image named', () => {
+  assert.equal(dynamicToolText([{ type: 'inputText', text: 'a' }, { type: 'inputImage', imageUrl: 'u' }, null]), 'a\n[image]\n[image]')
+  assert.equal(dynamicToolText(undefined), '')
+  assert.equal(dynamicToolText([{ type: 'inputText', text: 'z'.repeat(30_001) }]), capText('z'.repeat(30_001)))
 })
 
 await check('idle streams: exit is synchronous', () => {

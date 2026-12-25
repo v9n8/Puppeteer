@@ -6,7 +6,8 @@
 // test-rpc-timeout.mjs and test-late-turn-start.mjs, with PUPPETEER_FIXTURE_ITEMS
 // (or _ITEMS_FILE) for test-items.mjs (plus
 // PUPPETEER_FIXTURE_SLASH, _UNKNOWN and _REFUSE for test-slash.mjs, _LISTS for
-// test-slash-catalog.mjs), and
+// test-slash-catalog.mjs), with PUPPETEER_FIXTURE_DECLINE_NO_ITEM for
+// test-deny-then-allow.mjs, and
 // with PUPPETEER_FIXTURE_USER_INPUT for test-user-input.mjs. With no mode,
 // skills/list and plugin/list get empty lists at once.
 import { writeFileSync, appendFileSync, readFileSync } from 'node:fs'
@@ -52,6 +53,8 @@ const mcpOmitToolName = process.env.PUPPETEER_MCP_OMIT_TOOLNAME === '1'
 // it (e.g. `acceptForSession` for an "always" allow). In user-input mode, the
 // whole reply as JSON.
 const decisionOut = process.env.PUPPETEER_DECISION_OUT
+// A declined command gets no item at all (codex skipped it): only `turn/completed`.
+const declineNoItem = process.env.PUPPETEER_FIXTURE_DECLINE_NO_ITEM === '1'
 // User-input mode: the turn asks the user two questions (request_user_input),
 // one of them an MCP tool approval as codex words it.
 const userInputMode = process.env.PUPPETEER_FIXTURE_USER_INPUT === '1'
@@ -409,7 +412,7 @@ process.stdin.on('data', (chunk) => {
       if (decisionOut) writeFileSync(decisionOut, String(decision))
       const denied = decision === 'cancel' || decision === 'decline'
       if (!denied && marker) writeFileSync(marker, 'executed')
-      send({
+      if (!(denied && declineNoItem)) send({
         jsonrpc: '2.0',
         method: 'item/completed',
         params: {
