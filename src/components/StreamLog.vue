@@ -1549,17 +1549,17 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
         </button>
         <div v-if="expanded[i]" class="border-t border-border">
           <div class="grid grid-cols-[6rem_minmax(0,1fr)] gap-x-3 gap-y-1 px-3 py-2 bg-black/20 dark:bg-black/25 text-2xs">
-            <div class="uppercase tracking-wider text-foreground/35">server</div>
+            <div class="uppercase tracking-wider text-foreground/35">{{ t('streamLog.field.server') }}</div>
             <div class="font-mono text-foreground/75 truncate">{{ mcpServerLabel(entry) }}</div>
-            <div class="uppercase tracking-wider text-foreground/35">action</div>
+            <div class="uppercase tracking-wider text-foreground/35">{{ t('streamLog.field.action') }}</div>
             <div class="font-mono text-foreground/75 truncate">{{ mcpActionLabel(entry) }}</div>
             <template v-if="mcpSummary(entry)">
-              <div class="uppercase tracking-wider text-foreground/35">message</div>
+              <div class="uppercase tracking-wider text-foreground/35">{{ t('streamLog.field.message') }}</div>
               <div class="text-foreground/70 whitespace-pre-wrap break-words">{{ mcpSummary(entry) }}</div>
             </template>
           </div>
           <div class="px-3 py-2 border-t border-border">
-            <div class="text-2xs uppercase tracking-wider text-foreground/40 mb-1">input</div>
+            <div class="text-2xs uppercase tracking-wider text-foreground/40 mb-1">{{ t('streamLog.field.input') }}</div>
             <pre class="text-2xs font-mono text-foreground/70 whitespace-pre-wrap break-words max-h-60 overflow-auto">{{ prettyInput(entry.input) }}</pre>
           </div>
           <div v-if="entry.result" class="px-3 py-2 border-t border-border">
@@ -1606,7 +1606,7 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
           >{{ fileTarget(entry.input) }}</span>
           <span v-else class="text-2xs font-mono text-foreground/40 truncate">{{ previewInput(entry.input) }}</span>
           <span v-if="entry.result?.is_error" class="ml-auto text-2xs text-destructive shrink-0 flex items-center gap-0.5">
-            <XCircle class="h-3 w-3" />error
+            <XCircle class="h-3 w-3" />{{ t('streamLog.error') }}
           </span>
           <span v-else-if="entry.result" class="ml-auto text-2xs text-success/80 shrink-0 flex items-center gap-0.5">
             <CheckCircle2 class="h-3 w-3" />
@@ -1615,7 +1615,7 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
         </button>
         <div v-if="expanded[i]" class="border-t border-border">
           <div class="px-3 py-2 bg-black/20 dark:bg-black/25">
-            <div class="text-2xs uppercase tracking-wider text-foreground/40 mb-1">input</div>
+            <div class="text-2xs uppercase tracking-wider text-foreground/40 mb-1">{{ t('streamLog.field.input') }}</div>
             <pre class="text-2xs font-mono text-foreground/70 whitespace-pre-wrap break-words">{{ prettyInput(entry.input) }}</pre>
           </div>
           <div v-if="entry.result" class="px-3 py-2 border-t border-border">

@@ -27,6 +27,10 @@
  * at runtime and renders the raw key. Dynamic keys (template strings,
  * variables) are skipped.
  *
+ * It also fails when en and vi differ in keys or in named placeholders: a key
+ * missing from vi silently falls back to en, and a vi message without `{name}`
+ * shows a sentence missing its value.
+ *
  * Usage: pnpm check:i18n
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs'
@@ -34,6 +38,7 @@ import { join } from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { findBannedTerms, findEnglishWords } from './i18n-glossary.mjs'
+import { compareLocales, placeholders } from './i18n-parity.mjs'
 
 // `@intlify/message-compiler` is vue-i18n's own dependency, not ours, and pnpm's
 // strict layout hides it from this script. Resolve it the way vue-i18n would, so
@@ -72,16 +77,19 @@ const glossaryHits = []
 const englishHits = []
 let checked = 0
 const definedKeys = {}
+const messages = {}
 
 for (const locale of readdirSync(LOCALES_DIR)) {
   const dir = join(LOCALES_DIR, locale)
   definedKeys[locale] = new Set()
+  messages[locale] = new Map()
   for (const file of readdirSync(dir).filter((f) => f.endsWith('.json'))) {
     const namespace = file.replace(/\.json$/, '')
     const tree = JSON.parse(readFileSync(join(dir, file), 'utf8'))
     for (const [key, message] of leaves(tree)) {
       checked += 1
       definedKeys[locale].add(`${namespace}.${key}`)
+      messages[locale].set(`${namespace}.${key}`, message)
       const errors = []
       baseCompile(message, { onError: (e) => errors.push(e) })
       for (const e of errors) {
@@ -143,6 +151,19 @@ if (missingKeys.size > 0) {
   console.error('')
 }
 
+const parity = compareLocales(messages.en, messages.vi)
+const parityCount = parity.onlyA.length + parity.onlyB.length + parity.placeholderDiff.length
+if (parityCount > 0) {
+  console.error(`i18n: ${parityCount} keys differ between en and vi\n`)
+  for (const key of parity.onlyA) console.error(`  only in en: ${key}`)
+  for (const key of parity.onlyB) console.error(`  only in vi: ${key}`)
+  for (const key of parity.placeholderDiff) {
+    const names = (locale) => `{${placeholders(messages[locale].get(key)).join(',')}}`
+    console.error(`  placeholders differ: ${key}  en ${names('en')}  vi ${names('vi')}`)
+  }
+  console.error('')
+}
+
 if (glossaryHits.length > 0) {
   const report = GLOSSARY_FAILS_BUILD ? console.error : console.warn
   const level = GLOSSARY_FAILS_BUILD ? 'error' : 'warning'
@@ -161,7 +182,7 @@ const glossaryFails = (GLOSSARY_FAILS_BUILD && glossaryHits.length > 0) || engli
 
 if (failures.length === 0) {
   console.log(`i18n: ${checked} messages compile cleanly`)
-  process.exit(glossaryFails ? 1 : 0)
+  process.exit(glossaryFails || parityCount > 0 ? 1 : 0)
 }
 
 console.error(`i18n: ${failures.length} of ${checked} messages fail to compile\n`)

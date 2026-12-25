@@ -38,6 +38,12 @@
   },
   "running": "đang chạy…",
   "error": "lỗi",
+  "field": {
+    "server": "server",
+    "action": "hành động",
+    "message": "nội dung",
+    "input": "đầu vào"
+  },
   "command": "lệnh",
   "copied": "Đã sao chép",
   "copyCommand": "Sao chép lệnh",

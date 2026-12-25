@@ -38,6 +38,12 @@
   },
   "running": "running…",
   "error": "error",
+  "field": {
+    "server": "server",
+    "action": "action",
+    "message": "message",
+    "input": "input"
+  },
   "command": "command",
   "copied": "Copied",
   "copyCommand": "Copy command",
