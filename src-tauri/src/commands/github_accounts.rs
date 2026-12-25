@@ -65,7 +65,7 @@ fn read_scopes(header: Option<&str>) -> ScopeRead {
         .collect();
     let has = |names: &[&str]| scopes.iter().any(|s| names.contains(&s.as_str()));
     let has_repo_scope = has(&["repo", "public_repo"]);
-    let missing_read_org = has_repo_scope && !has(&["read:org", "write:org", "admin:org"]);
+    let missing_read_org = has_repo_scope && !crate::pr_inbox::gql_scopes::can_read_team_slugs(&scopes);
     ScopeRead {
         token_kind: TokenKind::Classic,
         scopes,
@@ -256,8 +256,6 @@ pub async fn validate_github_account(
 ) -> Result<PatValidation, String> {
     let pat = secrets::get_account_pat(&id).map_err(|e| format!("No PAT stored: {}", e))?;
     let validation = validate_token(&pat).await?;
-    // The scopes may have been edited on github.com: PR Inbox tries team fields again.
-    crate::pr_inbox::gql_scopes::forget_account(&id);
 
     // Refresh cached username/scopes from the live check.
     let scopes_str = validation.scopes.join(", ");
@@ -267,6 +265,10 @@ pub async fn validate_github_account(
         .bind(&id)
         .execute(db.inner())
         .await;
+    // The scopes may have been edited on github.com: PR Inbox tries team fields
+    // again. After the UPDATE, so a round between them cannot re-mark the
+    // account from the old scopes.
+    crate::pr_inbox::gql_scopes::forget_account(&id);
 
     Ok(validation)
 }

@@ -36,6 +36,16 @@ fn org_read_scopes_clear_the_note() {
 }
 
 #[test]
+fn the_read_org_note_follows_the_team_slug_predicate() {
+    for header in crate::pr_inbox::gql_scopes::STORED_SCOPE_SAMPLES {
+        let read = read_scopes(Some(header));
+        assert!(read.has_repo_scope, "{header}");
+        assert_eq!(read.missing_read_org, !crate::pr_inbox::gql_scopes::can_read_team_slugs(&read.scopes), "{header}");
+    }
+    assert!(!read_scopes(Some("repo, read:discussion")).missing_read_org);
+}
+
+#[test]
 fn an_empty_scopes_header_is_a_classic_token_with_no_scopes() {
     let read = read_scopes(Some(""));
     assert_eq!(read.token_kind, TokenKind::Classic);

@@ -663,3 +663,73 @@ async fn an_account_known_to_lack_scopes_sends_only_the_reduced_enrichment() {
     assert_eq!(sent.len(), 1);
     assert!(!sent[0].contains("slug"));
 }
+
+// --- Seeding the reduced query from the stored scopes ------------------------
+
+#[tokio::test]
+async fn stored_scopes_without_org_read_send_no_full_enrichment_query() {
+    let reduced = ReducedQuery::new();
+    gql_scopes::seed_from_stored_scopes(&reduced, "A", "project, repo, workflow");
+    let (outcome, sent) = round_without_org_read(&reduced).await;
+    assert_eq!(hit_numbers(&outcome), vec![7]);
+    assert_eq!(sent.len(), 1);
+    assert!(!sent[0].contains("slug"));
+}
+
+#[tokio::test]
+async fn stored_scopes_with_org_read_keep_the_full_query() {
+    let reduced = ReducedQuery::new();
+    gql_scopes::seed_from_stored_scopes(&reduced, "A", "repo, read:org");
+    assert!(!reduced.needs("A"));
+    let (_, sent) = round_without_org_read(&reduced).await;
+    assert!(sent[0].contains("slug"));
+}
+
+#[test]
+fn empty_stored_scopes_leave_the_fallback_in_charge() {
+    let reduced = ReducedQuery::new();
+    for stored in ["", " , "] {
+        gql_scopes::seed_from_stored_scopes(&reduced, "A", stored);
+        assert!(!reduced.needs("A"), "{stored:?}");
+    }
+}
+
+#[test]
+fn a_forgotten_account_with_org_read_now_stored_gets_the_full_query() {
+    let reduced = ReducedQuery::new();
+    reduced.mark("A");
+    reduced.forget("A");
+    gql_scopes::seed_from_stored_scopes(&reduced, "A", "repo, read:org");
+    assert!(!reduced.needs("A"));
+}
+
+#[test]
+fn seeding_marks_exactly_the_lists_that_cannot_read_team_slugs() {
+    for stored in gql_scopes::STORED_SCOPE_SAMPLES {
+        let reduced = ReducedQuery::new();
+        gql_scopes::seed_from_stored_scopes(&reduced, "A", stored);
+        let parsed: Vec<&str> = stored.split(',').map(str::trim).collect();
+        assert_eq!(reduced.needs("A"), !gql_scopes::can_read_team_slugs(&parsed), "{stored}");
+    }
+}
+
+#[tokio::test]
+async fn load_accounts_seeds_the_reduced_query_from_stored_scopes() {
+    let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+    sqlx::migrate!("./migrations").run(&db).await.unwrap();
+    // Ids unique to this test: it touches the process-wide memory.
+    let stored = [("pi-seed-classic", "project, repo, workflow"), ("pi-seed-org", "repo, read:org"), ("pi-seed-empty", "")];
+    for (id, scopes) in stored {
+        sqlx::query("INSERT INTO github_accounts (id, label, username, scopes, created_at) VALUES (?, ?, 'me', ?, ?)")
+            .bind(id)
+            .bind(id)
+            .bind(scopes)
+            .bind(format!("2026-01-01 {id}"))
+            .execute(&db)
+            .await
+            .unwrap();
+    }
+    assert_eq!(load_accounts(&db).await.unwrap().len(), 3);
+    let marked: Vec<&str> = stored.iter().map(|(id, _)| *id).filter(|id| gql_scopes::REDUCED.needs(id)).collect();
+    assert_eq!(marked, vec!["pi-seed-classic"]);
+}

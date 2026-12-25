@@ -519,15 +519,22 @@ pub(super) fn merge(outcomes: Vec<AccountOutcome>) -> PrInboxResult {
     PrInboxResult { items, errors, fetched_accounts }
 }
 
-/// Validated accounts (username present), oldest first.
+/// Validated accounts (username present), oldest first. Also seeds the
+/// reduced-query memory from the stored scopes, before any GraphQL call.
 pub(super) async fn load_accounts(db: &Db) -> Result<Vec<Account>, String> {
-    let rows: Vec<(String, String, String)> = sqlx::query_as(
-        "SELECT id, label, username FROM github_accounts WHERE username IS NOT NULL AND username != '' ORDER BY created_at ASC",
+    let rows: Vec<(String, String, String, String)> = sqlx::query_as(
+        "SELECT id, label, username, COALESCE(scopes, '') FROM github_accounts WHERE username IS NOT NULL AND username != '' ORDER BY created_at ASC",
     )
     .fetch_all(db)
     .await
     .map_err(|e| e.to_string())?;
-    Ok(rows.into_iter().map(|(id, label, username)| Account { id, label, username }).collect())
+    Ok(rows
+        .into_iter()
+        .map(|(id, label, username, scopes)| {
+            gql_scopes::seed_from_stored_scopes(&gql_scopes::REDUCED, &id, &scopes);
+            Account { id, label, username }
+        })
+        .collect())
 }
 
 /// Every open PR where the signed-in user is a requested reviewer, across all

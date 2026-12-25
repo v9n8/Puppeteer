@@ -58,6 +58,39 @@ impl ReducedQuery {
 /// For the process lifetime; tests use their own [`ReducedQuery`].
 pub(super) static REDUCED: ReducedQuery = ReducedQuery::new();
 
+/// Scopes that let a classic PAT read team slugs: GitHub's refusal names
+/// `read:org` and `read:discussion`, and the write / admin forms include them.
+const TEAM_SLUG_SCOPES: [&str; 5] = ["read:org", "write:org", "admin:org", "read:discussion", "write:discussion"];
+
+pub(crate) fn can_read_team_slugs<S: AsRef<str>>(scopes: &[S]) -> bool {
+    scopes.iter().any(|s| TEAM_SLUG_SCOPES.contains(&s.as_ref().trim()))
+}
+
+/// Stored scope lists from both sides of the rule, all carrying repo: the seeding
+/// and the Validate read:org note are tested on the same inputs.
+#[cfg(test)]
+pub(crate) const STORED_SCOPE_SAMPLES: [&str; 7] = [
+    "repo",
+    "repo, read:org",
+    "repo, write:org",
+    "public_repo, admin:org",
+    "repo, read:discussion",
+    "repo, write:discussion",
+    "project, repo, workflow",
+];
+
+/// Marks the account when its stored scopes (the last save / Validate) show the
+/// full query would be refused, so even the first round sends no refused call.
+/// An empty list (fine-grained or unknown) says nothing: the refusal
+/// try-then-fall-back stays. Never forgets: a stale "has read:org" must not undo
+/// a mark learned from a real refusal.
+pub(super) fn seed_from_stored_scopes(reduced: &ReducedQuery, account_id: &str, stored: &str) {
+    let scopes: Vec<&str> = stored.split(',').map(str::trim).filter(|s| !s.is_empty()).collect();
+    if !scopes.is_empty() && !can_read_team_slugs(&scopes) {
+        reduced.mark(account_id);
+    }
+}
+
 /// The account's PAT changed (saved, validated or deleted): try the full query
 /// again, as the new token may carry `read:org`.
 pub(crate) fn forget_account(account_id: &str) {

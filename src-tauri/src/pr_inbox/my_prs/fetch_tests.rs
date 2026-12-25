@@ -241,6 +241,16 @@ async fn an_account_known_to_lack_scopes_skips_the_full_query() {
 }
 
 #[tokio::test]
+async fn stored_scopes_without_org_read_skip_the_full_my_prs_query() {
+    let reduced = ReducedQuery::new();
+    gql_scopes::seed_from_stored_scopes(&reduced, "A", "project, repo, workflow");
+    let (outcome, sent) = fetch_without_org_read(&reduced).await;
+    assert_eq!(numbers(&outcome), vec![1, 2]);
+    assert_eq!(sent.len(), 1);
+    assert!(!sent[0].contains("slug"));
+}
+
+#[tokio::test]
 async fn a_forgotten_account_tries_the_full_query_again() {
     let reduced = ReducedQuery::new();
     reduced.mark("A");
