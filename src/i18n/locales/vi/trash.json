@@ -44,7 +44,9 @@
     "groupRestored": "Đã khôi phục {count} Session | Đã khôi phục {count} Session",
     "purged": "Đã xóa vĩnh viễn",
     "purgedWithLeftovers": "Đã xóa vĩnh viễn, nhưng không xóa được {count} file transcript:\n{paths}",
-    "emptied": "Đã dọn sạch thùng rác"
+    "emptied": "Đã dọn sạch thùng rác",
+    "moved": "Đã chuyển \"{name}\" vào Thùng rác",
+    "movedMany": "Đã chuyển {count} mục vào Thùng rác"
   },
   "sortLabel": "Sắp xếp: {sort}",
   "restoreMatched": "Khôi phục {count} Session khớp | Khôi phục {count} Session khớp",
@@ -80,5 +82,15 @@
     "retry": "Thử lại",
     "matches": "{count} chỗ khớp",
     "firstShown": "hiện {count} đoạn đầu"
+  },
+  "kind": {
+    "note": "Ghi chú",
+    "thread": "Thread",
+    "schedule": "Lịch chạy",
+    "mcp_server": "MCP server",
+    "vps_server": "VPS",
+    "response_style": "Phong cách trả lời",
+    "session_flag": "Flag",
+    "repo": "Repository"
   }
 }

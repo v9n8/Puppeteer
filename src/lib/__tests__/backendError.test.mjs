@@ -113,6 +113,7 @@ test('every code is one the backend sends', () => {
     'src-tauri/src/commands/translate_fallback.rs',
     'src-tauri/src/github_mentions/launch.rs',
     'src-tauri/src/github_mentions/mod.rs',
+    'src-tauri/src/trash_kinds/shared.rs',
   ].map(read).join('\n')
   for (const code of Object.keys(BACKEND_ERRORS)) {
     if (code === 'mirrored_fork_required') continue // its own test below
@@ -180,4 +181,33 @@ test('both engines out of quota gives its message with the reset time, in both l
     assert.match(messages(lang).translateQuotaExhausted, /\{time\}/, lang)
     assert.ok(messages(lang).translateQuotaExhaustedNoReset, lang)
   }
+})
+
+test('a name a live item already uses blocks a restore, in both languages', () => {
+  assert.equal(
+    backendErrorText(
+      "trash_name_taken: 'Terse' is already used by an item that is not in the Trash. Rename or delete that one, then restore again.",
+      t,
+    ),
+    'errors.trashNameTaken {"name":"Terse"}',
+  )
+  for (const lang of ['en', 'vi']) assert.match(messages(lang).trashNameTaken, /\{name\}/, lang)
+})
+
+test('a name an item in the Trash holds blocks a create, in both languages', () => {
+  assert.equal(
+    backendErrorText(
+      "trash_name_in_trash: 'github' belongs to an item in the Trash. Restore it or delete it permanently first.",
+      t,
+    ),
+    'errors.trashNameInTrash {"name":"github"}',
+  )
+  for (const lang of ['en', 'vi']) assert.match(messages(lang).trashNameInTrash, /\{name\}/, lang)
+})
+
+test('a quoted name with an apostrophe is kept whole', () => {
+  assert.equal(
+    backendErrorMessage("trash_name_taken: 'Bob's style' is already used by an item that is not in the Trash.", t),
+    `errors.trashNameTaken ${JSON.stringify({ name: "Bob's style" })}`,
+  )
 })

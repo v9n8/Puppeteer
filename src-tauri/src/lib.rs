@@ -34,6 +34,7 @@ mod secrets;
 mod slack_threads;
 mod startup_error;
 mod storage_cleanup;
+mod trash_kinds;
 mod webkit_env;
 
 use commands::file_tree_watcher::FileTreeWatchers;

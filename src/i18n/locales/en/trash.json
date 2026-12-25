@@ -44,7 +44,9 @@
     "groupRestored": "{count} session restored | {count} sessions restored",
     "purged": "Deleted permanently",
     "purgedWithLeftovers": "Deleted permanently, but {count} transcript file(s) could not be removed:\n{paths}",
-    "emptied": "Trash emptied"
+    "emptied": "Trash emptied",
+    "moved": "Moved \"{name}\" to the Trash",
+    "movedMany": "Moved {count} items to the Trash"
   },
   "sortLabel": "Sort: {sort}",
   "restoreMatched": "Restore {count} matching session | Restore {count} matching sessions",
@@ -80,5 +82,15 @@
     "retry": "Try again",
     "matches": "{count} match | {count} matches",
     "firstShown": "first {count} shown"
+  },
+  "kind": {
+    "note": "Note",
+    "thread": "Thread",
+    "schedule": "Schedule",
+    "mcp_server": "MCP server",
+    "vps_server": "VPS server",
+    "response_style": "Response style",
+    "session_flag": "Session flag",
+    "repo": "Repository"
   }
 }

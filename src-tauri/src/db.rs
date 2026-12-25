@@ -175,6 +175,10 @@ mod run_side_chat_tabs_tests;
 mod runs_project_index_tests;
 
 #[cfg(test)]
+#[path = "db_trash_kinds_tests.rs"]
+mod trash_kinds_tests;
+
+#[cfg(test)]
 #[path = "db_test_support.rs"]
 pub(crate) mod test_support;
 

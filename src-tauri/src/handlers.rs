@@ -104,6 +104,7 @@ macro_rules! register_commands {
         use crate::storage_cleanup::breakdown::{clean_storage_selection, get_storage_breakdown, list_storage_sessions, trash_storage_sessions};
         use crate::storage_cleanup::compact::compact_database;
         use crate::commands::trash::list_trash;
+        use crate::trash_kinds::{list_trash_items, purge_item, purge_trash_kind, restore_item};
         use crate::commands::instruction_checks::get_instruction_warnings;
         use crate::commands::memory::{memory_read, memory_write};
         use crate::commands::inbox_api::{get_inbox_api_info, regenerate_inbox_api_token, set_inbox_api_enabled};
@@ -376,6 +377,10 @@ macro_rules! register_commands {
             restore_run,
             purge_run,
             list_trash,
+            list_trash_items,
+            restore_item,
+            purge_item,
+            purge_trash_kind,
             rename_run,
             set_run_claude_account,
             set_run_codex_account,

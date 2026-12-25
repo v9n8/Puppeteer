@@ -44,6 +44,8 @@ export const BACKEND_ERRORS: Readonly<Record<string, CodedError>> = {
   mention_not_found: { key: 'errors.mentionNotFound' },
   invalid_mention_key: { key: 'errors.mentionInvalidKey' },
   mirrored_fork_required: { key: 'errors.mirroredForkRequired' },
+  trash_name_taken: { key: 'errors.trashNameTaken', param: 'name' },
+  trash_name_in_trash: { key: 'errors.trashNameInTrash', param: 'name' },
 }
 
 /** The UI-language message of a coded backend error, or `null` for any other error. */
@@ -52,7 +54,8 @@ export function backendErrorMessage(err: unknown, t: Translate): string | null {
   if (!match || !Object.prototype.hasOwnProperty.call(BACKEND_ERRORS, match[1])) return null
   const { key, param } = BACKEND_ERRORS[match[1]]
   if (!param) return t(key)
-  return t(key, { [param]: match[2].match(/'([^']*)'/)?.[1] ?? '' })
+  // First to last quote, so a name like `Bob's style` is kept whole.
+  return t(key, { [param]: match[2].match(/'(.*)'/s)?.[1] ?? '' })
 }
 
 /** {@link backendErrorMessage}, else the error as it came. */
