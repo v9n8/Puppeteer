@@ -30,7 +30,8 @@ test('the review list shows no hidden-bot count and no "visible / total" header'
   const header = view.match(/const headerCount = computed\(\(\) => \{([\s\S]*?)\n\}\)/)
   assert.ok(header, 'headerCount not found')
   assert.doesNotMatch(header[1], / \/ /)
-  assert.match(header[1], /return grouped\.value\.visibleCount\s*$/m)
+  // No PR shown → no count pill, like the All tab (not a "0").
+  assert.match(header[1], /return grouped\.value\.visibleCount > 0 \? grouped\.value\.visibleCount : null\s*$/m)
 })
 
 test('a list whose PRs are all hidden bots says so, with no number', () => {

@@ -140,7 +140,7 @@ const headerCount = computed(() => {
     return sum > 0 ? sum : null
   }
   if (store.loading || store.items.length === 0) return null
-  return grouped.value.visibleCount
+  return grouped.value.visibleCount > 0 ? grouped.value.visibleCount : null
 })
 
 // Standalone window: a light status feed (run:activated / run:done:<id>) for
