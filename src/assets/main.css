@@ -795,6 +795,11 @@
 .markdown-output span.file-link:hover {
   color: hsl(var(--primary) / 0.75);
 }
+/* Path links are Tab stops (lib/fileLinkKeyboard): a tighter ring than the global one fits inline text. */
+.markdown-output .file-link:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 1px;
+}
 
 /* A quote card's source, jumped to (UX-29, lib/quoteAnchor): the exact quoted
    range via the Custom Highlight API, or the whole message where there is no

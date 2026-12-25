@@ -53,7 +53,7 @@ import { hasThinkingText } from '@/lib/turnModel'
 import { sentBubbleView, type QuoteCard, type QuoteSetView, type RunQuote } from '@/lib/quote'
 import { useSentPromptBlocks } from './useSentPromptBlocks'
 import { QUOTE_BLOCK_ATTR, QUOTE_PROMPT_ATTR, QUOTE_SRC_ATTR, type QuoteAnchor } from '@/lib/quoteAnchor'
-import { codePathCandidate, findPlainPaths, hrefFileRef, linkPlainPaths, parseLineRef, splitLineRef, type PathChecker } from '@/lib/fileLinks'
+import { codePathCandidate, findPlainPaths, hrefFileRef, linkPlainPaths, listenFileLinkKeys, parseLineRef, setFileLink, splitLineRef, type PathChecker } from '@/lib/fileLinks'
 import { useStreamLogDesktop } from './streamLogDesktop'
 
 const { t, locale } = useI18n()
@@ -119,7 +119,7 @@ function toggleCompact(i: number) {
 // real file so they render as clickable file links (handled by the container's
 // click listener). Runs only when an entry renders, never on scroll.
 const vFileLinks = {
-  mounted: (el: HTMLElement) => linkFiles(el),
+  mounted: (el: HTMLElement) => { listenFileLinkKeys(el); linkFiles(el) },
   updated: (el: HTMLElement) => linkFiles(el),
 }
 
@@ -152,16 +152,6 @@ function decorateFileLinks(el: HTMLElement) {
       if (checker.known(u.path)) setFileLink(u.code, u.path)
     }
   }, () => { /* backend unavailable: leave as text */ })
-}
-
-function setFileLink(code: HTMLElement, path: string | null) {
-  if (path) {
-    code.classList.add('file-link')
-    code.setAttribute('data-file-path', path)
-  } else {
-    code.classList.remove('file-link')
-    code.removeAttribute('data-file-path')
-  }
 }
 
 function onProseClick(e: MouseEvent) {
@@ -1295,31 +1285,29 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
           ? 'border-border border-l-destructive/70'
           : ['border-border', toolStyle(entry.name).barClass]"
       >
-        <button
-          class="w-full flex items-center gap-2 h-8 px-2.5 bg-muted text-left hover:bg-accent transition-colors cursor-pointer"
-          @click="toggle(i)"
-        >
-          <ChevronRight
-            class="h-3 w-3 text-foreground/40 transition-transform shrink-0"
-            :class="{ 'rotate-90': expanded[i] }"
-          />
-          <component
-            :is="toolStyle(entry.name).icon"
-            class="h-3.5 w-3.5 shrink-0"
-            :class="toolStyle(entry.name).iconClass"
-          />
-          <span class="text-xs font-mono font-semibold shrink-0" :class="toolStyle(entry.name).nameClass">{{ entry.name }}</span>
-          <span
+        <div class="relative flex items-center gap-2 h-8 px-2.5 bg-muted hover:bg-accent transition-colors">
+          <button class="flex items-center gap-2 cursor-pointer after:absolute after:inset-0" @click="toggle(i)">
+            <ChevronRight
+              class="h-3 w-3 text-foreground/40 transition-transform shrink-0"
+              :class="{ 'rotate-90': expanded[i] }"
+            />
+            <component
+              :is="toolStyle(entry.name).icon"
+              class="h-3.5 w-3.5 shrink-0"
+              :class="toolStyle(entry.name).iconClass"
+            />
+            <span class="text-xs font-mono font-semibold shrink-0" :class="toolStyle(entry.name).nameClass">{{ entry.name }}</span>
+          </button>
+          <button type="button"
             v-if="fileTarget(entry.input)"
-            class="text-2xs font-mono text-info/90 truncate underline decoration-dotted underline-offset-2 hover:text-info cursor-pointer"
+            class="relative z-[1] text-2xs font-mono text-info/90 truncate underline decoration-dotted underline-offset-2 hover:text-info cursor-pointer"
             :title="t('streamLog.openFile', { path: fileTarget(entry.input) })"
-            role="button"
-            @click.stop="emit('open-file', fileTarget(entry.input)!)"
-          >{{ fileTarget(entry.input) }}</span>
+            @click="emit('open-file', fileTarget(entry.input)!)"
+          >{{ fileTarget(entry.input) }}</button>
           <!-- One Codex patch can span several files; the rest are listed below. -->
           <span
             v-if="extraFileCount(entry.input)"
-            class="text-2xs font-mono text-foreground/45 shrink-0"
+            class="relative z-[1] text-2xs font-mono text-foreground/45 shrink-0"
             :title="toolFileTargets(entry.input).join('\n')"
           >{{ t('streamLog.moreFiles', { count: extraFileCount(entry.input) }) }}</span>
           <!-- +added / −removed stat badge -->
@@ -1337,18 +1325,17 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
             <CheckCircle2 class="h-3 w-3" />
           </span>
           <span v-else class="ml-auto text-2xs text-warning/80 animate-pulse shrink-0">{{ runningText(entry, t('streamLog.running')) }}</span>
-        </button>
+        </div>
         <div v-if="expanded[i]" class="border-t border-border p-2 space-y-2">
           <template v-for="(part, pi) in editParts(entry.name, entry.input)" :key="pi">
             <!-- Per-file heading, shown once per file when a call spans several.
                  A single-file call already names it in the header. -->
-            <div
+            <button type="button"
               v-if="part.path && extraFileCount(entry.input) && part.path !== editParts(entry.name, entry.input)[pi - 1]?.path"
-              class="px-1 pt-1 text-2xs font-mono text-info/90 truncate underline decoration-dotted underline-offset-2 hover:text-info cursor-pointer"
+              class="w-full text-left px-1 pt-1 text-2xs font-mono text-info/90 truncate underline decoration-dotted underline-offset-2 hover:text-info cursor-pointer"
               :title="t('streamLog.openFile', { path: part.path })"
-              role="button"
               @click="emit('open-file', part.path!)"
-            >{{ part.path }}</div>
+            >{{ part.path }}</button>
             <DiffView :before="part.before" :after="part.after" />
           </template>
           <div v-if="entry.result?.is_error" class="px-1">
@@ -1585,28 +1572,26 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
           ? 'border-border border-l-destructive/70'
           : ['border-border', toolStyle(entry.name).barClass]"
       >
-        <button
-          class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer"
-          @click="toggle(i)"
-        >
-          <ChevronRight
-            class="h-3 w-3 text-foreground/40 transition-transform shrink-0"
-            :class="{ 'rotate-90': expanded[i] }"
-          />
-          <component
-            :is="toolStyle(entry.name).icon"
-            class="h-3.5 w-3.5 shrink-0"
-            :class="toolStyle(entry.name).iconClass"
-          />
-          <span class="text-xs font-mono font-semibold shrink-0" :class="toolStyle(entry.name).nameClass">{{ entry.name }}</span>
+        <div class="relative flex items-center gap-2 px-3 py-1.5 hover:bg-foreground/[0.07] transition-colors">
+          <button class="flex items-center gap-2 cursor-pointer after:absolute after:inset-0" @click="toggle(i)">
+            <ChevronRight
+              class="h-3 w-3 text-foreground/40 transition-transform shrink-0"
+              :class="{ 'rotate-90': expanded[i] }"
+            />
+            <component
+              :is="toolStyle(entry.name).icon"
+              class="h-3.5 w-3.5 shrink-0"
+              :class="toolStyle(entry.name).iconClass"
+            />
+            <span class="text-xs font-mono font-semibold shrink-0" :class="toolStyle(entry.name).nameClass">{{ entry.name }}</span>
+          </button>
           <!-- File-based tool: the path is clickable to preview the file. -->
-          <span
+          <button type="button"
             v-if="fileTarget(entry.input)"
-            class="text-2xs font-mono text-info/90 truncate underline decoration-dotted underline-offset-2 hover:text-info cursor-pointer"
+            class="relative z-[1] text-2xs font-mono text-info/90 truncate underline decoration-dotted underline-offset-2 hover:text-info cursor-pointer"
             :title="t('misc.ide.openFile', { path: fileTarget(entry.input) })"
-            role="button"
-            @click.stop="emit('open-file', fileTarget(entry.input)!)"
-          >{{ fileTarget(entry.input) }}</span>
+            @click="emit('open-file', fileTarget(entry.input)!)"
+          >{{ fileTarget(entry.input) }}</button>
           <span v-else class="text-2xs font-mono text-foreground/40 truncate">{{ previewInput(entry.input) }}</span>
           <span v-if="entry.result?.is_error" class="ml-auto text-2xs text-destructive shrink-0 flex items-center gap-0.5">
             <XCircle class="h-3 w-3" />{{ t('streamLog.error') }}
@@ -1615,7 +1600,7 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
             <CheckCircle2 class="h-3 w-3" />
           </span>
           <span v-else class="ml-auto text-2xs text-warning/80 animate-pulse shrink-0">{{ runningText(entry, t('streamLog.running')) }}</span>
-        </button>
+        </div>
         <div v-if="expanded[i]" class="border-t border-border">
           <div class="px-3 py-2 bg-black/20 dark:bg-black/25">
             <div class="text-2xs uppercase tracking-wider text-foreground/40 mb-1">{{ t('streamLog.field.input') }}</div>

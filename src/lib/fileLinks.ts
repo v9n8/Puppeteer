@@ -2,6 +2,11 @@
 // markdown links) into clickable links to files in a project. Used by RunView's
 // own markdown containers and by the reusable FileViewer component.
 
+import { markFileLinkFocusable, unmarkFileLink } from './fileLinkKeyboard.ts'
+
+// Re-exported so StreamLog (over the file-size cap) reaches it through its existing import.
+export { listenFileLinkKeys } from './fileLinkKeyboard.ts'
+
 // Trailing punctuation a path picks up from the sentence around it.
 export const TRAILING_PUNCT = /[)\].,:;'"`]+$/
 
@@ -278,6 +283,19 @@ const NO_PATH_LINKS = 'a, code, pre, button, textarea, input, svg, .file-link, .
 // rewrite the newer one.
 const linkPasses = new WeakMap<HTMLElement, number>()
 
+/** Mark (or unmark) StreamLog's inline `<code>` as a link to `path`, a Tab stop its container opens on Enter. */
+export function setFileLink(code: HTMLElement, path: string | null) {
+  if (path) {
+    code.classList.add('file-link')
+    code.setAttribute('data-file-path', path)
+    markFileLinkFocusable(code)
+  } else {
+    code.classList.remove('file-link')
+    code.removeAttribute('data-file-path')
+    unmarkFileLink(code)
+  }
+}
+
 /**
  * Turn the bare paths in `el`'s rendered text into `span.file-link[data-file-path]`
  * when they name a real file: a project file `matcher` knows at once, else one
@@ -316,6 +334,7 @@ export function linkPlainPaths(
         const link = el.ownerDocument.createElement('span')
         link.className = 'file-link'
         link.setAttribute('data-file-path', path)
+        markFileLinkFocusable(link)
         link.textContent = p.text
         frag.append(data.slice(last, p.start), link)
         last = p.end
