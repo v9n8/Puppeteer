@@ -22,9 +22,10 @@ use crate::remote::command::{
     push_action_permitted, CommandRateLimiter, IdempotencyGuard, RejectReason,
 };
 use crate::remote::forwarder::{
-    replay_history, run_log_path, send_engine_model_options, send_plan_usage,
+    run_log_path, send_engine_model_options, send_plan_usage,
     seal_stream, send_project_file_list, send_project_list, send_run_list, send_slash_command_list, SeqCounter,
 };
+use crate::remote::log_replay::{spawn_replay, ReplayTo};
 use crate::remote::outbound::OutboundTx;
 use crate::remote::replay_live::live_log;
 use crate::remote::{FocusRun, RunSubscriptions};
@@ -314,7 +315,7 @@ pub(super) async fn reject(ctx: &HandlerCtx, action: &str, run_id: Option<&str>,
 /// validation → execute. A failure at any gate audits and returns without
 /// touching run state. Reaching this function means the session is authenticated
 /// (the OTP gate is what mints the [`HandlerCtx`]).
-pub async fn handle(ctx: &HandlerCtx, cmd: CmdPayload) {
+pub async fn handle(ctx: &Arc<HandlerCtx>, cmd: CmdPayload) {
     let action = cmd.action.as_str();
     let run_id = cmd.run_id.clone();
 
@@ -914,7 +915,7 @@ async fn handle_send_chat(ctx: &HandlerCtx, cmd: &CmdPayload) {
     }
 }
 
-async fn handle_request_history(ctx: &HandlerCtx, cmd: &CmdPayload) {
+async fn handle_request_history(ctx: &Arc<HandlerCtx>, cmd: &CmdPayload) {
     let action = "request_history";
     let Some(run_id) = cmd.run_id.clone() else {
         reject(ctx, action, None, RejectReason::Malformed).await;
@@ -924,17 +925,11 @@ async fn handle_request_history(ctx: &HandlerCtx, cmd: &CmdPayload) {
         reject(ctx, action, Some(&run_id), RejectReason::Malformed).await;
         return;
     };
-    let sent = replay_history(
-        &ctx.session,
-        &ctx.room_id,
-        &run_id,
-        &path,
-        live_log(&ctx.registry, &run_id).await,
-        &ctx.out,
-        &ctx.seq,
-    )
-    .await;
-    accept(ctx, action, Some(&run_id), Some(&format!("replayed={sent}"))).await;
+    let log = live_log(&ctx.registry, &run_id).await;
+    // The audit row still follows the last batch; the command loop does not wait for it.
+    spawn_replay(ctx, ReplayTo::of(ctx), run_id.clone(), Some(path), log, move |ctx, sent| async move {
+        accept(&ctx, action, Some(&run_id), Some(&format!("replayed={sent}"))).await;
+    });
 }
 
 /// Send the Controller the run list: every run for a multi-run Controller, the
@@ -989,7 +984,7 @@ async fn handle_list_pending(ctx: &HandlerCtx, cmd: &CmdPayload) {
 /// This is the navigation primitive the run browser is built on. It only changes
 /// what THIS session streams — never run state — which is why it draws on the
 /// read-only rate budget.
-async fn handle_open_run(ctx: &HandlerCtx, cmd: &CmdPayload) {
+async fn handle_open_run(ctx: &Arc<HandlerCtx>, cmd: &CmdPayload) {
     let action = "open_run";
     let Some(run_id) = cmd.run_id.clone().filter(|r| !r.trim().is_empty()) else {
         reject(ctx, action, None, RejectReason::Malformed).await;
@@ -1006,22 +1001,15 @@ async fn handle_open_run(ctx: &HandlerCtx, cmd: &CmdPayload) {
     accept(ctx, action, Some(&run_id), None).await;
     crate::runs::unread::mark_read(&ctx.db, &run_id).await; // Read on the phone (FX-20).
 
-    // Replay first so the live stream that follows lands on top of real context.
-    if let Some(path) = resolve_run_log(&ctx.db, &run_id).await {
-        let log = live_log(&ctx.registry, &run_id).await;
-        replay_history(&ctx.session, &ctx.room_id, &run_id, &path, log, &ctx.out, &ctx.seq).await;
-    }
-    send_run_meta_for(ctx, &run_id).await;
-    send_plan_usage(&ctx.db, &ctx.session, &ctx.room_id, &ctx.out, &ctx.seq, &run_id).await;
-    send_project_file_list(
-        &ctx.db,
-        &ctx.session,
-        &ctx.room_id,
-        &ctx.out,
-        &ctx.seq,
-        &run_id,
-    )
-    .await;
+    // Replay first so the live stream that follows lands on top of real context,
+    // in a task of its own so a command sent meanwhile is not held up.
+    let path = resolve_run_log(&ctx.db, &run_id).await;
+    let log = live_log(&ctx.registry, &run_id).await;
+    spawn_replay(ctx, ReplayTo::of(ctx), run_id.clone(), path, log, move |ctx, _| async move {
+        send_run_meta_for(&ctx, &run_id).await;
+        send_plan_usage(&ctx.db, &ctx.session, &ctx.room_id, &ctx.out, &ctx.seq, &run_id).await;
+        send_project_file_list(&ctx.db, &ctx.session, &ctx.room_id, &ctx.out, &ctx.seq, &run_id).await;
+    });
 }
 
 /// Close a run: stop streaming its transcript to save the phone's bandwidth.

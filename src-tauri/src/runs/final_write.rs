@@ -74,7 +74,10 @@ fn should_log(attempt: u32) -> bool {
 
 /// Parks `w` as the run's pending write (`finishing`), then retries it in its
 /// own task. The task ends when the write lands, lands on nothing (a newer
-/// turn owns the row, or it is gone), or someone else took it over.
+/// turn owns the row, or it is gone), or someone else took it over. A landing
+/// is announced on `bus` as a log change: a Remote replay set aside while the
+/// row still read `running` waits for it (`remote::log_replay`).
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn spawn_retry(
     db: Db,
     registry: RunRegistry,
@@ -83,6 +86,7 @@ pub(crate) fn spawn_retry(
     generation: u64,
     w: FinalWrite,
     schedule: &'static [Duration],
+    bus: Option<crate::remote::RemoteBus>,
 ) -> tokio::task::JoinHandle<()> {
     super::finishing::park_pending(table, &run_id, generation, w.clone());
     // Moved into the task, so it clears even when the task never ran.
@@ -101,6 +105,7 @@ pub(crate) fn spawn_retry(
             match apply(&db, &run_id, &w).await {
                 Ok(r) if r.rows_affected() > 0 => {
                     tracing::info!(event = "run_final_write_landed", run_id = %run_id, attempts);
+                    crate::runs::log_changed::publish(bus.as_ref(), &run_id);
                     return;
                 }
                 Ok(_) => {
@@ -167,7 +172,8 @@ mod tests {
     }
 
     /// The write fails for a while (any error is retried, not only "busy"),
-    /// then lands with its values, and the pending write is gone.
+    /// then lands with its values, and the pending write is gone. The landing
+    /// is a log change for Remote (a replay set aside on `running` waits for it).
     #[tokio::test]
     async fn a_failed_final_write_is_retried_until_it_lands() {
         let busy = busy_db(Duration::from_secs(1)).await;
@@ -177,17 +183,24 @@ mod tests {
         refuse_status_writes(&db, true).await;
         let registry = new_registry();
         let t = table(&registry).await;
-        let task = spawn_retry(db.clone(), registry.clone(), t, "fw-retry".into(), 1, write(&later()), &FAST);
+        let bus = crate::remote::RemoteBus::new();
+        let mut events = bus.subscribe();
+        let task = spawn_retry(db.clone(), registry.clone(), t, "fw-retry".into(), 1, write(&later()), &FAST, Some(bus));
         assert!(crate::runs::finishing::pending_is(t, "fw-retry", 1), "parked before the first wait");
         // Several 5 ms periods, every try refused.
         tokio::time::sleep(Duration::from_millis(60)).await;
         assert_eq!(row(&db, "fw-retry").await.0, "running");
         assert!(crate::runs::finishing::pending_is(t, "fw-retry", 1));
         assert!(!task.is_finished(), "still retrying");
+        assert!(events.try_recv().is_err(), "nothing until it lands");
         refuse_status_writes(&db, false).await;
         tokio::time::timeout(Duration::from_secs(1), task).await.expect("lands").unwrap();
         assert_eq!(row(&db, "fw-retry").await, ("done".into(), Some("2026-12-08T00:00:01+00:00".into()), Some("/tmp/fw.log".into())));
         assert!(!crate::runs::finishing::pending_is(t, "fw-retry", 1));
+        match events.try_recv() {
+            Ok(crate::remote::RemoteRunEvent::LogChanged { run_id }) => assert_eq!(run_id, "fw-retry"),
+            other => panic!("expected the log change, got {other:?}"),
+        }
     }
 
     async fn end_reason(db: &Db, run_id: &str) -> Option<String> {
@@ -225,7 +238,7 @@ mod tests {
         let registry = new_registry();
         let t = table(&registry).await;
         let w = FinalWrite { status: "failed", end_reason: Some("no_result"), ..write(&later()) };
-        let task = spawn_retry(db.clone(), registry.clone(), t, "fw-er-retry".into(), 8, w, &FAST);
+        let task = spawn_retry(db.clone(), registry.clone(), t, "fw-er-retry".into(), 8, w, &FAST, None);
         tokio::time::sleep(Duration::from_millis(30)).await;
         refuse_status_writes(&db, false).await;
         tokio::time::timeout(Duration::from_secs(1), task).await.expect("lands").unwrap();
@@ -244,7 +257,7 @@ mod tests {
         let registry = new_registry();
         let t = table(&registry).await;
         static TEN_MS: [Duration; 1] = [Duration::from_millis(10)];
-        let task = spawn_retry(db.clone(), registry.clone(), t, "fw-held".into(), 2, write(&later()), &TEN_MS);
+        let task = spawn_retry(db.clone(), registry.clone(), t, "fw-held".into(), 2, write(&later()), &TEN_MS, None);
         tokio::time::sleep(Duration::from_millis(100)).await;
         assert!(!task.is_finished(), "held: not landed");
         busy.release().await;
@@ -263,8 +276,11 @@ mod tests {
         sqlx::query("UPDATE runs SET started_at = ? WHERE id = 'fw-newer'").bind(chrono::Utc::now().to_rfc3339()).execute(&db).await.unwrap();
         let registry = new_registry();
         let t = table(&registry).await;
-        let task = spawn_retry(db.clone(), registry.clone(), t, "fw-newer".into(), 3, write(&guard_at), &FAST);
+        let bus = crate::remote::RemoteBus::new();
+        let mut events = bus.subscribe();
+        let task = spawn_retry(db.clone(), registry.clone(), t, "fw-newer".into(), 3, write(&guard_at), &FAST, Some(bus));
         tokio::time::timeout(Duration::from_secs(1), task).await.expect("ends").unwrap();
+        assert!(events.try_recv().is_err(), "the newer turn announces its own end");
         assert_eq!(row(&db, "fw-newer").await, ("running".into(), None, None));
         assert!(!crate::runs::finishing::pending_is(t, "fw-newer", 3));
     }
@@ -279,7 +295,7 @@ mod tests {
         let registry = new_registry();
         let t = table(&registry).await;
         static SLOW: [Duration; 1] = [Duration::from_millis(100)];
-        let task = spawn_retry(db.clone(), registry.clone(), t, "fw-taken".into(), 4, write(&later()), &SLOW);
+        let task = spawn_retry(db.clone(), registry.clone(), t, "fw-taken".into(), 4, write(&later()), &SLOW, None);
         crate::runs::finishing::clear_pending(t, "fw-taken", 4);
         tokio::time::timeout(Duration::from_secs(1), task).await.expect("ends").unwrap();
         assert_eq!(row(&db, "fw-taken").await.0, "running", "nothing written");
@@ -291,7 +307,7 @@ mod tests {
         let busy = busy_db(Duration::from_secs(1)).await;
         let registry = new_registry();
         let t = table(&registry).await;
-        let task = spawn_retry(busy.db.clone(), registry.clone(), t, "fw-abort".into(), 5, write(&later()), &BACKOFF);
+        let task = spawn_retry(busy.db.clone(), registry.clone(), t, "fw-abort".into(), 5, write(&later()), &BACKOFF, None);
         assert!(crate::runs::finishing::pending_is(t, "fw-abort", 5));
         task.abort();
         let _ = tokio::time::timeout(Duration::from_secs(1), task).await.expect("aborted");

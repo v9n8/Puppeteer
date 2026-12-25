@@ -9,13 +9,18 @@
 //! live stream of other runs up (no bus lag, no `stream_gap`).
 
 use crate::db::Db;
-use crate::remote::forwarder::{replay_history, send_run_list, ForwardScope, SeqCounter};
+use crate::remote::forwarder::{seal_stream, send_run_list, ForwardScope, SeqCounter};
+use crate::remote::handler::HandlerCtx;
 use crate::remote::outbound::OutboundTx;
+use crate::remote::protocol::StreamPayload;
+use crate::remote::replay_live::{self, LiveLog};
 use crate::remote::room_session::RoomSession;
 use std::collections::BTreeSet;
-use std::sync::Arc;
+use std::future::Future;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, MutexGuard};
 use tokio::task::JoinHandle;
 
 /// Lets back-to-back announces (a sync, then its window line; the rebuild at a
@@ -29,7 +34,7 @@ pub(crate) const MIN_GAP: Duration = Duration::from_secs(2);
 /// batches or land the older one last.
 static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-pub(crate) async fn replay_turn() -> tokio::sync::MutexGuard<'static, ()> {
+pub(crate) async fn replay_turn() -> MutexGuard<'static, ()> {
     TURN.lock().await
 }
 
@@ -40,12 +45,15 @@ pub(crate) struct Coalescer {
     dirty: BTreeSet<String>,
     first: Option<Instant>,
     last_fire: Option<Instant>,
+    /// Runs that were mid-turn at a fire, waiting for their turn's end.
+    busy: BTreeSet<String>,
 }
 
 impl Coalescer {
     /// `at`: when the change was announced, not when the worker got to it.
     pub(crate) fn note(&mut self, run_id: String, at: Instant) {
         self.first = Some(self.first.map_or(at, |first| first.min(at)));
+        self.busy.remove(&run_id);
         self.dirty.insert(run_id);
     }
 
@@ -71,12 +79,31 @@ impl Coalescer {
         self.last_fire = Some(now);
     }
 
-    /// Put taken runs back for the next gap (a congested link, a run mid-turn).
+    /// Put taken runs back for the next gap (a congested link).
     pub(crate) fn defer(&mut self, runs: Vec<String>, now: Instant) {
         self.dirty.extend(runs);
         self.first.get_or_insert(now);
         self.last_fire = Some(now);
     }
+
+    /// A run that was mid-turn at a fire: set aside, its status not read again
+    /// until its turn ends ([`Self::ended`]) or its log changes again.
+    pub(crate) fn park(&mut self, run_id: String) {
+        self.busy.insert(run_id);
+    }
+
+    /// `run_id`'s turn ended: a parked run is due once more; any other, nothing.
+    pub(crate) fn ended(&mut self, run_id: &str, at: Instant) {
+        if self.busy.remove(run_id) {
+            self.note(run_id.to_string(), at);
+        }
+    }
+}
+
+/// What the forward loop tells the worker.
+enum Change {
+    Log(String),
+    Ended(String),
 }
 
 /// Where a fire sends its frames.
@@ -91,7 +118,7 @@ struct Sink {
 
 /// The replay worker of one forward loop; it ends when this is dropped.
 pub(crate) struct Replays {
-    tx: mpsc::UnboundedSender<(String, Instant)>,
+    tx: mpsc::UnboundedSender<(Change, Instant)>,
     task: JoinHandle<()>,
 }
 
@@ -111,7 +138,12 @@ impl Replays {
 
     /// `run_id`'s log changed. Never waits, so the forward loop keeps reading.
     pub(crate) fn changed(&self, run_id: String) {
-        let _ = self.tx.send((run_id, Instant::now()));
+        let _ = self.tx.send((Change::Log(run_id), Instant::now()));
+    }
+
+    /// `run_id`'s turn ended (its `Done`). Never waits, like [`Self::changed`].
+    pub(crate) fn run_ended(&self, run_id: String) {
+        let _ = self.tx.send((Change::Ended(run_id), Instant::now()));
     }
 
     #[cfg(test)]
@@ -126,13 +158,14 @@ impl Drop for Replays {
     }
 }
 
-async fn worker(sink: Sink, mut rx: mpsc::UnboundedReceiver<(String, Instant)>) {
+async fn worker(sink: Sink, mut rx: mpsc::UnboundedReceiver<(Change, Instant)>) {
     let mut co = Coalescer::default();
     loop {
         let deadline = co.deadline();
         tokio::select! {
             changed = rx.recv() => match changed {
-                Some((run_id, at)) => co.note(run_id, at),
+                Some((Change::Log(run_id), at)) => co.note(run_id, at),
+                Some((Change::Ended(run_id), at)) => co.ended(&run_id, at),
                 None => return,
             },
             _ = async {
@@ -159,26 +192,31 @@ async fn fire(sink: &Sink, co: &mut Coalescer) {
         return;
     }
     let Sink { session, room_id, out, seq, db, scope } = sink;
-    let (mut listed, mut busy) = (Vec::new(), Vec::new());
+    let (mut listed, mut busy) = (Vec::new(), 0usize);
     for run_id in runs {
         // Same scope as the live transcript; a side chat stays on the computer.
         if !scope.streams(&run_id).await || crate::remote::side_scope::is_side_chat(db, &run_id).await {
             listed.push(run_id);
             continue;
         }
-        // Mid-turn (a woken conductor, a drain-end rebuild before its status
-        // settles): the live stream shows the turn, and a live frame sent after
-        // this read but before the first batch would be lost (the Controller
-        // holds live frames only from that batch on). Replayed once it ends.
+        // The turn first, then the status: a turn that starts while this waits
+        // for another replay would send live frames before our first batch, and
+        // the Controller holds live frames only from that batch on. Mid-turn (a
+        // woken conductor, a drain-end rebuild before its status settles), the
+        // live stream shows the turn; the run is replayed once its `Done` comes,
+        // or its log changes (a final write that lands late announces one).
+        let turn = replay_turn().await;
         if is_running(db, &run_id).await {
-            busy.push(run_id);
+            co.park(run_id);
+            busy += 1;
             continue;
         }
         if let Some(path) = crate::remote::handler::resolve_run_log(db, &run_id).await {
-            let log = crate::remote::replay_live::live_log(&scope.registry, &run_id).await;
-            let sent = replay_history(session, room_id, &run_id, &path, log, out, seq).await;
+            let log = replay_live::live_log(&scope.registry, &run_id).await;
+            let sent = replay_held(&turn, session, room_id, &run_id, &path, log, out, seq).await;
             tracing::debug!(event = "remote_log_replay", run_id = %run_id, lines = sent);
         }
+        drop(turn);
         listed.push(run_id);
     }
     // A new mirrored session shows in the run browser; a legacy Controller
@@ -191,9 +229,8 @@ async fn fire(sink: &Sink, co: &mut Coalescer) {
         _ => {}
     }
     co.fired(Instant::now());
-    if !busy.is_empty() {
-        tracing::debug!(event = "remote_log_replay_busy", runs = busy.len());
-        co.defer(busy, Instant::now());
+    if busy > 0 {
+        tracing::debug!(event = "remote_log_replay_busy", runs = busy);
     }
 }
 
@@ -209,6 +246,96 @@ async fn is_running(db: &Db, run_id: &str) -> bool {
             false
         }
     }
+}
+
+/// [`replay_history`](crate::remote::forwarder::replay_history) under a turn
+/// its caller already holds, so the caller can check the run in between (a
+/// turn that starts while it waits is seen).
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn replay_held(
+    _turn: &MutexGuard<'static, ()>,
+    session: &RoomSession,
+    room_id: &str,
+    run_id: &str,
+    log_path: &Path,
+    log: LiveLog,
+    out: &OutboundTx,
+    seq: &SeqCounter,
+) -> usize {
+    let (total, batches) = replay_live::replay_batches(log_path.to_path_buf(), log).await;
+
+    let mut chunks = batches.into_iter().peekable();
+    if chunks.peek().is_none() {
+        // No history — still signal completion so the Controller stops waiting.
+        let payload = StreamPayload::History {
+            run_id: run_id.to_string(),
+            lines: Vec::new(),
+            done: true,
+        };
+        if let Some(env) = seal_stream(session, room_id, &payload, seq.next()) {
+            let _ = out.send(env);
+        }
+        return 0;
+    }
+
+    while let Some(chunk) = chunks.next() {
+        let done = chunks.peek().is_none();
+        let payload = StreamPayload::History {
+            run_id: run_id.to_string(),
+            lines: chunk,
+            done,
+        };
+        if let Some(env) = seal_stream(session, room_id, &payload, seq.next()) {
+            if out.send(env).is_err() {
+                break;
+            }
+        }
+    }
+    total
+}
+
+/// The room a detached replay writes to. Plain clones, so a test builds one
+/// without a [`HandlerCtx`] (which needs an `AppHandle`).
+pub(crate) struct ReplayTo {
+    pub(crate) session: RoomSession,
+    pub(crate) room_id: String,
+    pub(crate) out: OutboundTx,
+    pub(crate) seq: Arc<SeqCounter>,
+}
+
+impl ReplayTo {
+    pub(crate) fn of(ctx: &HandlerCtx) -> Self {
+        ReplayTo { session: ctx.session.clone(), room_id: ctx.room_id.clone(), out: ctx.out.clone(), seq: ctx.seq.clone() }
+    }
+}
+
+/// Replay `run_id` (when it has a log) in a task of its own, then run
+/// `then(room, lines sent)` under the same turn. A command answered meanwhile
+/// (an Allow on the phone) does not wait behind a 2 MB replay or another
+/// replay's turn. Detached replays keep their order among themselves, with what
+/// follows each (`plan_usage` has no run id, so the last open's must land last).
+/// `room` is held weakly: its relay connection outlives a kicked or dropped
+/// room and still takes frames, so a gone room stops the task instead.
+pub(crate) fn spawn_replay<C, F, Fut>(room: &Arc<C>, to: ReplayTo, run_id: String, path: Option<PathBuf>, log: LiveLog, then: F) -> JoinHandle<()>
+where
+    C: Send + Sync + 'static,
+    F: FnOnce(Arc<C>, usize) -> Fut + Send + 'static,
+    Fut: Future<Output = ()> + Send + 'static,
+{
+    let room: Weak<C> = Arc::downgrade(room);
+    tokio::spawn(async move {
+        let turn = replay_turn().await;
+        if room.strong_count() == 0 {
+            return;
+        }
+        let sent = match path {
+            Some(path) => replay_held(&turn, &to.session, &to.room_id, &run_id, &path, log, &to.out, &to.seq).await,
+            None => 0,
+        };
+        let Some(room) = room.upgrade() else { return };
+        then(room, sent).await;
+        drop(turn);
+    })
 }
 
 #[cfg(test)]

@@ -15,7 +15,7 @@ pub(crate) fn announce(app: &AppHandle, run_id: &str, payload: &serde_json::Valu
 }
 
 /// No bus (Remote never set up) or no receiver (no Controller): nothing to do.
-fn publish(bus: Option<&RemoteBus>, run_id: &str) {
+pub(crate) fn publish(bus: Option<&RemoteBus>, run_id: &str) {
     if let Some(bus) = bus {
         bus.publish(RemoteRunEvent::LogChanged { run_id: run_id.to_string() });
     }

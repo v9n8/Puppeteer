@@ -201,6 +201,28 @@ impl Fx {
         }
     }
 
+    /// [`Self::history`], once the loop's other frames (a `Done`'s done,
+    /// usage, list) are skipped.
+    async fn history_after_others(&mut self, run_id: &str) -> Vec<String> {
+        loop {
+            if let StreamPayload::History { run_id: r, mut lines, done } = self.next().await {
+                assert_eq!(r, run_id);
+                if !done {
+                    lines.extend(self.history(run_id).await);
+                }
+                return lines;
+            }
+        }
+    }
+
+    /// No history arrives within `window` (other frames may).
+    async fn no_history_for(&mut self, window: Duration) {
+        while let Ok(env) = timeout(window, self.rx.recv()).await {
+            let payload = self.open(env.expect("channel open"));
+            assert!(!matches!(payload, StreamPayload::History { .. }), "unexpected {payload:?}");
+        }
+    }
+
     async fn run_list(&mut self) -> Vec<String> {
         match self.next().await {
             StreamPayload::RunList { runs } => runs.into_iter().map(|r| r.id).collect(),
@@ -280,19 +302,234 @@ async fn a_legacy_controller_replays_only_its_linked_run_and_lists_only_it() {
     fx.task.abort();
 }
 
-/// A run mid-turn streams live; its replay waits for the turn to end.
+/// A run mid-turn streams live; its replay waits for the turn's `Done`. Its
+/// status is not read again meanwhile, so a row stuck at `running` is not
+/// polled for the life of the room.
 #[tokio::test]
 async fn a_run_mid_turn_is_replayed_once_its_turn_ends() {
     let mut fx = fixture(true, &["r1"], &[("r1", "claude", None)]).await;
     fx.write_log("r1", &claude_log(1));
     sqlx::query("UPDATE runs SET status = 'running' WHERE id = 'r1'").execute(&fx.db).await.unwrap();
     fx.bus.publish(changed("r1"));
-    // Two fires while it runs: no history, no list for a fire that only put it back.
     assert!(timeout(SETTLE + MIN_GAP + ms(300), fx.rx.recv()).await.is_err(), "nothing while mid-turn");
+    // The status settles with no `Done` seen: no poll finds it.
     sqlx::query("UPDATE runs SET status = 'done' WHERE id = 'r1'").execute(&fx.db).await.unwrap();
-    assert_eq!(fx.history("r1").await, claude_log(1));
+    assert!(timeout(MIN_GAP + ms(500), fx.rx.recv()).await.is_err(), "no poll of a parked run");
+    fx.bus.publish(RemoteRunEvent::Done { run_id: "r1".into(), status: "done".into(), worker: false, end_reason: None });
+    assert_eq!(fx.history_after_others("r1").await, claude_log(1));
+    assert_eq!(fx.run_list().await, ["r1"]);
+    assert!(timeout(MIN_GAP, fx.rx.recv()).await.is_err(), "replayed once");
+    fx.task.abort();
+}
+
+/// The `Done` came while the row still read `running` (its first final write
+/// failed): set aside again, then woken by the log change the background
+/// write announces when it lands (`runs::final_write`).
+#[tokio::test]
+async fn a_run_whose_final_write_lands_late_is_replayed_then() {
+    let mut fx = fixture(true, &["r1"], &[("r1", "claude", None)]).await;
+    fx.write_log("r1", &claude_log(1));
+    sqlx::query("UPDATE runs SET status = 'running' WHERE id = 'r1'").execute(&fx.db).await.unwrap();
+    fx.bus.publish(changed("r1"));
+    fx.no_history_for(SETTLE + ms(300)).await;
+    fx.bus.publish(RemoteRunEvent::Done { run_id: "r1".into(), status: "done".into(), worker: false, end_reason: None });
+    fx.no_history_for(MIN_GAP + ms(500)).await;
+    sqlx::query("UPDATE runs SET status = 'done' WHERE id = 'r1'").execute(&fx.db).await.unwrap();
+    fx.bus.publish(changed("r1"));
+    assert_eq!(fx.history_after_others("r1").await, claude_log(1));
     assert_eq!(fx.run_list().await, ["r1"]);
     fx.task.abort();
+}
+
+#[test]
+fn a_run_mid_turn_is_set_aside_until_its_end() {
+    let t = Instant::now();
+    let mut co = Coalescer::default();
+    co.note("r".into(), t);
+    assert_eq!(co.take(t + SETTLE), ["r"]);
+    co.park("r".into());
+    let fired = t + SETTLE;
+    co.fired(fired);
+    assert_eq!(co.deadline(), None, "no fire, so no status read, while it runs");
+    co.ended("other", fired + ms(100));
+    assert_eq!(co.deadline(), None, "another run's end is no news");
+    let t1 = fired + ms(500);
+    co.ended("r", t1);
+    assert_eq!(co.deadline(), Some((t1 + SETTLE).max(fired + MIN_GAP)));
+    let due = co.deadline().unwrap();
+    assert_eq!(co.take(due), ["r"]);
+    co.fired(due);
+    co.ended("r", due + ms(10));
+    assert_eq!(co.deadline(), None, "one end, one replay");
+
+    // A new change of a parked run makes it due again and un-parks it.
+    co.park("r".into());
+    co.note("r".into(), due + ms(20));
+    assert!(co.deadline().is_some());
+    assert_eq!(co.take(due + MIN_GAP), ["r"]);
+    co.fired(due + MIN_GAP);
+    co.ended("r", due + MIN_GAP + ms(1));
+    assert_eq!(co.deadline(), None, "no longer parked");
+}
+
+/// A turn that starts while the fire waits for another replay: its status is
+/// read under the turn, so no history goes out ahead of its live frames.
+#[tokio::test]
+async fn a_turn_that_starts_while_the_fire_waits_gets_no_replay() {
+    let mut fx = fixture(true, &["r1"], &[("r1", "claude", None)]).await;
+    fx.write_log("r1", &claude_log(1));
+    let turn = replay_turn().await;
+    fx.bus.publish(changed("r1"));
+    tokio::time::sleep(SETTLE * 2).await;
+    sqlx::query("UPDATE runs SET status = 'running' WHERE id = 'r1'").execute(&fx.db).await.unwrap();
+    drop(turn);
+    // The turn is FIFO: once this test holds it again, the queued fire is through.
+    drop(replay_turn().await);
+    assert!(timeout(ms(300), fx.rx.recv()).await.is_err(), "no history, no list");
+    fx.task.abort();
+}
+
+/// A room for detached replays (`spawn_replay`): each one's `then` waits
+/// `tail` (an await, like the real tails' DB reads), then sends a notice
+/// `after:<tag>:<lines sent>`.
+struct Detached {
+    dir: TempTree,
+    session: RoomSession,
+    ctrl: SessionV2,
+    out: OutboundTx,
+    rx: OutboundRx,
+    seq: Arc<SeqCounter>,
+}
+
+impl Detached {
+    fn new() -> Self {
+        let dir = TempTree::new("log-replay-detached");
+        std::fs::create_dir_all(dir.path()).unwrap();
+        let (session, ctrl) = RoomSession::test_pair();
+        let (out, rx) = crate::remote::outbound::channel();
+        Detached { dir, session, ctrl, out, rx, seq: Arc::default() }
+    }
+
+    fn log(&self, run_id: &str, lines: &[String]) -> std::path::PathBuf {
+        let path = self.dir.path().join(format!("{run_id}.log"));
+        std::fs::write(&path, lines.iter().map(|l| format!("{l}\n")).collect::<String>()).unwrap();
+        path
+    }
+
+    fn spawn(&self, room: &Arc<()>, run_id: &str, path: Option<std::path::PathBuf>, tag: &str, tail: Duration) -> JoinHandle<()> {
+        let to = ReplayTo { session: self.session.clone(), room_id: "rm_1".into(), out: self.out.clone(), seq: self.seq.clone() };
+        let (session, out, seq, tag) = (self.session.clone(), self.out.clone(), self.seq.clone(), tag.to_string());
+        spawn_replay(room, to, run_id.into(), path, None, move |_room, sent| async move {
+            tokio::time::sleep(tail).await;
+            let notice = StreamPayload::Notice { run_id: None, text: format!("after:{tag}:{sent}") };
+            out.send(crate::remote::forwarder::seal_stream(&session, "rm_1", &notice, seq.next()).unwrap()).unwrap();
+        })
+    }
+
+    async fn next(&mut self) -> StreamPayload {
+        let env = timeout(WAIT, self.rx.recv()).await.expect("a frame in time").expect("channel open");
+        serde_json::from_slice(&self.ctrl.open(env.cipher.as_deref().unwrap()).unwrap()).unwrap()
+    }
+
+    /// One whole replay: its lines up to the `done` batch.
+    async fn history(&mut self, run_id: &str) -> Vec<String> {
+        let mut lines = Vec::new();
+        loop {
+            match self.next().await {
+                StreamPayload::History { run_id: r, lines: l, done } => {
+                    assert_eq!(r, run_id);
+                    lines.extend(l);
+                    if done {
+                        return lines;
+                    }
+                }
+                other => panic!("expected history of {run_id}, got {other:?}"),
+            }
+        }
+    }
+
+    async fn notice(&mut self) -> String {
+        match self.next().await {
+            StreamPayload::Notice { text, .. } => text,
+            other => panic!("expected the tail, got {other:?}"),
+        }
+    }
+}
+
+/// What `request_history` / `open_run` hand off: the caller is free at once,
+/// and what follows the replay still comes after its `done` batch.
+#[tokio::test]
+async fn a_detached_replay_frees_the_caller_and_sends_its_tail_after_done() {
+    let mut d = Detached::new();
+    let log = claude_log(3);
+    let path = d.log("r1", &log);
+    let room = Arc::new(());
+    let turn = replay_turn().await;
+    let task = d.spawn(&room, "r1", Some(path), "r1", Duration::ZERO);
+    assert!(timeout(ms(300), d.rx.recv()).await.is_err(), "nothing while another replay holds the turn");
+    assert!(!task.is_finished());
+    drop(turn);
+    assert_eq!(d.history("r1").await, log);
+    assert_eq!(d.notice().await, format!("after:r1:{}", log.len()));
+    timeout(WAIT, task).await.unwrap().unwrap();
+}
+
+/// A kicked or dropped room: its relay connection still takes frames, so the
+/// replay that waited for the turn sends nothing and runs no tail.
+#[tokio::test]
+async fn a_detached_replay_of_a_gone_room_sends_nothing() {
+    let mut d = Detached::new();
+    let path = d.log("r1", &claude_log(3));
+    let room = Arc::new(());
+    let turn = replay_turn().await;
+    let task = d.spawn(&room, "r1", Some(path), "r1", Duration::ZERO);
+    drop(room);
+    drop(turn);
+    timeout(WAIT, task).await.unwrap().unwrap();
+    assert!(d.rx.try_recv().is_err(), "no history, no tail");
+}
+
+/// Two opens back to back, the first with a big log, the second with none:
+/// the second's tail (its `plan_usage` has no run id) still comes last.
+#[tokio::test]
+async fn detached_replays_keep_their_order_with_their_tails() {
+    let mut d = Detached::new();
+    let log = claude_log(500);
+    let path = d.log("a", &log);
+    let room = Arc::new(());
+    let turn = replay_turn().await;
+    // A's tail awaits: were the turn dropped before it, B's tail would overtake.
+    let a = d.spawn(&room, "a", Some(path), "a", ms(200));
+    let b = d.spawn(&room, "b", None, "b", Duration::ZERO);
+    assert!(timeout(ms(300), d.rx.recv()).await.is_err(), "the run without a log waits its turn too");
+    drop(turn);
+    assert_eq!(d.history("a").await, log);
+    assert_eq!(d.notice().await, format!("after:a:{}", log.len()));
+    assert_eq!(d.notice().await, "after:b:0");
+    timeout(WAIT, async { (a.await.unwrap(), b.await.unwrap()) }).await.unwrap();
+}
+
+/// The handlers need a live room (`HandlerCtx` holds an `AppHandle`), so the
+/// source is checked: both hand the replay off, and keep their frame order.
+#[test]
+fn history_and_open_run_replay_off_the_command_loop() {
+    let src = include_str!("handler.rs").replace("\r\n", "\n");
+    let body = |start: &str| -> String {
+        let b = &src[src.find(start).expect(start)..];
+        b[..b.find("\n}\n").unwrap()].to_string()
+    };
+    let at = |b: &str, s: &str| b.find(s).unwrap_or_else(|| panic!("{s}"));
+    let history = body("async fn handle_request_history(");
+    let open = body("async fn handle_open_run(");
+    for b in [&history, &open] {
+        assert!(b.contains("spawn_replay(") && !b.contains("replay_history("));
+        assert!(!b.contains("}).await"), "the replay is not awaited");
+    }
+    assert!(at(&history, "spawn_replay(") < at(&history, r#"accept(&ctx, action, Some(&run_id), Some(&format!("replayed={sent}")))"#));
+    let order = ["accept(ctx, action", "mark_read(", "spawn_replay(", "send_run_meta_for(", "send_plan_usage(", "send_project_file_list("];
+    for pair in order.windows(2) {
+        assert!(at(&open, pair[0]) < at(&open, pair[1]), "{} before {}", pair[0], pair[1]);
+    }
 }
 
 #[tokio::test]

@@ -104,7 +104,7 @@ pub(super) async fn finish_drain(
     // The tail (`finishing`), not the registry lock, keeps a resume's
     // `run:activated` after this `run:done`.
     let facts = super::drain_end::ExitFacts { unresolved_error, mid_turn, closed_code, closed_signal: closed_signal.as_deref(), exit_status };
-    let Some(end) = super::drain_end::settle(life, &registry, &db_pool, &run_id, generation, &facts, &log_path).await else {
+    let Some(end) = super::drain_end::settle(life, &registry, &db_pool, &run_id, generation, &facts, &log_path, remote_bus.as_ref()).await else {
         // A newer session owns the run: it writes, announces and ends it.
         return;
     };

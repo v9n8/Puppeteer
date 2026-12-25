@@ -304,6 +304,7 @@ pub async fn forward_loop(
                     }
                 }
                 if is_done {
+                    replays.run_ended(run_id.clone());
                     // Refresh usage badges after a turn (the sidecar has captured
                     // the turn's /usage by now) — only for a run being watched,
                     // since the badges are rendered per open run.
@@ -812,37 +813,8 @@ pub async fn replay_history(
     seq: &SeqCounter,
 ) -> usize {
     // Held to the last batch: a Controller takes one history stream per run.
-    let _turn = super::log_replay::replay_turn().await;
-    let (total, batches) = replay_live::replay_batches(log_path.to_path_buf(), log).await;
-
-    let mut chunks = batches.into_iter().peekable();
-    if chunks.peek().is_none() {
-        // No history — still signal completion so the Controller stops waiting.
-        let payload = StreamPayload::History {
-            run_id: run_id.to_string(),
-            lines: Vec::new(),
-            done: true,
-        };
-        if let Some(env) = seal_stream(session, room_id, &payload, seq.next()) {
-            let _ = out.send(env);
-        }
-        return 0;
-    }
-
-    while let Some(chunk) = chunks.next() {
-        let done = chunks.peek().is_none();
-        let payload = StreamPayload::History {
-            run_id: run_id.to_string(),
-            lines: chunk,
-            done,
-        };
-        if let Some(env) = seal_stream(session, room_id, &payload, seq.next()) {
-            if out.send(env).is_err() {
-                break;
-            }
-        }
-    }
-    total
+    let turn = super::log_replay::replay_turn().await;
+    super::log_replay::replay_held(&turn, session, room_id, run_id, log_path, log, out, seq).await
 }
 
 #[cfg(test)]

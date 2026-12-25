@@ -77,6 +77,7 @@ pub(crate) fn final_end(was_cancelled: bool, f: &ExitFacts<'_>) -> (&'static str
 /// (`finishing`); the database is read and written after it. None: a newer
 /// session owns the run, so nothing is removed or written and the caller
 /// announces nothing.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn settle(
     life: DrainLife,
     registry: &RunRegistry,
@@ -85,6 +86,7 @@ pub(crate) async fn settle(
     generation: u64,
     facts: &ExitFacts<'_>,
     log_path: &Path,
+    remote_bus: Option<&crate::remote::RemoteBus>,
 ) -> Option<Settled> {
     let (stopping, claimed_at, tail_at) = {
         let mut reg = registry.lock().await;
@@ -119,7 +121,7 @@ pub(crate) async fn settle(
         // catches up in the background.
         None => {
             let (db, registry) = (db.clone(), registry.clone());
-            super::final_write::spawn_retry(db, registry, life.table(), run_id.to_string(), generation, write, &BACKOFF);
+            super::final_write::spawn_retry(db, registry, life.table(), run_id.to_string(), generation, write, &BACKOFF, remote_bus.cloned());
         }
     }
     Some(Settled { status: final_status, end_reason, _life: life })
@@ -161,7 +163,7 @@ mod tests {
     /// ends (claims released) when this returns.
     async fn settle_now(registry: &RunRegistry, db: &sqlx::SqlitePool, run_id: &str, generation: u64) -> Option<&'static str> {
         let life = crate::runs::finishing::begin(registry, run_id, generation).await;
-        settle(life, registry, db, run_id, generation, &CLEAN, Path::new("/tmp/de.log")).await.map(|end| end.status)
+        settle(life, registry, db, run_id, generation, &CLEAN, Path::new("/tmp/de.log"), None).await.map(|end| end.status)
     }
 
     /// As [`settle_now`] with `facts`: the status and the drain's end reason.
@@ -173,7 +175,7 @@ mod tests {
         facts: &ExitFacts<'_>,
     ) -> Option<(&'static str, Option<&'static str>)> {
         let life = crate::runs::finishing::begin(registry, run_id, generation).await;
-        settle(life, registry, db, run_id, generation, facts, Path::new("/tmp/de.log")).await.map(|end| (end.status, end.end_reason))
+        settle(life, registry, db, run_id, generation, facts, Path::new("/tmp/de.log"), None).await.map(|end| (end.status, end.end_reason))
     }
 
     async fn end_reason(db: &sqlx::SqlitePool, run_id: &str) -> Option<String> {

@@ -95,7 +95,7 @@ mod tests {
             end_reason: None,
         };
         static SLOW: [Duration; 1] = [Duration::from_millis(200)];
-        let task = final_write::spawn_retry(busy.db.clone(), registry.clone(), table, "sr-pending".into(), 7, write, &SLOW);
+        let task = final_write::spawn_retry(busy.db.clone(), registry.clone(), table, "sr-pending".into(), 7, write, &SLOW, None);
         repair(&busy.db, &registry, "sr-pending").await.unwrap();
         assert_eq!(status_of(&busy.db, "sr-pending").await, "done");
         assert!(finishing::pending(&*registry.lock().await, "sr-pending").is_none());
