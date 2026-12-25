@@ -35,8 +35,11 @@ pub const CLOSE: &str = "</current_state>";
 const GIT_BUDGET: Duration = Duration::from_secs(3);
 /// Changed paths listed; the rest are only counted.
 const MAX_PATHS: usize = 30;
-const LOG_ARGS: [&str; 3] = ["log", "-5", "--format=%h %s"];
-const STATUS_ARGS: [&str; 3] = ["status", "--porcelain=v1", "--branch"];
+/// `log.showSignature` would run `gpg.program`.
+const LOG_ARGS: [&str; 4] = ["log", "-5", "--no-show-signature", "--format=%h %s"];
+/// Checking a submodule's work tree runs git in it under its own config and
+/// filters, which [`safe_args`] does not reach. Its new commits still show.
+const STATUS_ARGS: [&str; 4] = ["status", "--porcelain=v1", "--branch", "--ignore-submodules=dirty"];
 
 /// What `git status` and `git log` said, as the block shows it.
 #[derive(Debug, Default, PartialEq)]
@@ -162,10 +165,35 @@ fn git_lines(git: &GitState) -> String {
     out
 }
 
-/// One git call: no optional locks (the user's index is not held), no prompt,
-/// no network (status and log only). Killed when the budget drops it.
-async fn git(cwd: &Path, args: &[&str]) -> Option<String> {
+/// [`crate::gitx::safe_config_args`] without blocking the runtime: the `-c`
+/// arguments that keep the repo's own config (`core.fsmonitor`, its filter
+/// drivers) from running a program before every turn. `None` when git could
+/// not read the config or refused the repo (a filter it cannot turn off).
+async fn safe_args(cwd: &Path) -> Option<Vec<String>> {
     let out = Command::new("git").hide_console()
+        .arg("-C")
+        .arg(cwd)
+        .args(crate::gitx::FILTER_QUERY)
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        .output()
+        .await
+        .ok()?;
+    if out.status.code() != Some(0) {
+        return None;
+    }
+    crate::gitx::config_overrides(&out.stdout).ok()
+}
+
+/// One git call: no optional locks (the user's index is not held), no prompt,
+/// no network (status and log only), `safe` from [`safe_args`]. Killed when the
+/// budget drops it.
+async fn git(cwd: &Path, safe: &[String], args: &[&str]) -> Option<String> {
+    let out = Command::new("git").hide_console()
+        .args(safe)
         .arg("-C")
         .arg(cwd)
         .args(args)
@@ -180,12 +208,16 @@ async fn git(cwd: &Path, args: &[&str]) -> Option<String> {
     out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-/// The git state of `cwd`, or `None` when it is not a repo or git did not
-/// answer within `budget`. A repo with no commit yet has an empty log.
+/// The git state of `cwd`, or `None` when it is not a repo, its config cannot
+/// be made safe, or git did not answer within `budget`. A repo with no commit
+/// yet has an empty log.
 pub async fn git_state(cwd: &Path, budget: Duration) -> Option<GitState> {
     let deadline = tokio::time::Instant::now() + budget;
-    let both = async { tokio::join!(git(cwd, &STATUS_ARGS), git(cwd, &LOG_ARGS)) };
-    let (status, log) = tokio::time::timeout_at(deadline, both).await.ok()?;
+    let both = async {
+        let safe = safe_args(cwd).await?;
+        Some(tokio::join!(git(cwd, &safe, &STATUS_ARGS), git(cwd, &safe, &LOG_ARGS)))
+    };
+    let (status, log) = tokio::time::timeout_at(deadline, both).await.ok()??;
     // `timeout_at` polls git before its deadline, so an answer landing on the timer's
     // tick past the deadline still comes back; drop it to keep to the budget.
     if tokio::time::Instant::now() >= deadline {

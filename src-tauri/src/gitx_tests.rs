@@ -353,3 +353,248 @@ fn a_panic_inside_with_deadline_still_lifts_it() {
     assert!(caught.is_err());
     assert!(run(&r.dir, None, ["status", "--porcelain"]).is_ok(), "a stale deadline outlived the panic");
 }
+
+/// A script outside the repository (so `add -A` and the diff never see it)
+/// that leaves `marker` behind when git runs it, then echoes its stdin.
+#[cfg(unix)]
+fn marker_script(hooks: &Path, name: &str) -> (PathBuf, PathBuf) {
+    use std::os::unix::fs::PermissionsExt;
+    let marker = hooks.join(format!("{name}.ran"));
+    let script = hooks.join(format!("{name}.sh"));
+    std::fs::create_dir_all(hooks).unwrap();
+    std::fs::write(&script, format!("#!/bin/sh\ntouch '{}'\ncat\n", marker.display())).unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    (script, marker)
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_repo_fsmonitor_never_runs() {
+    let r = repo();
+    let hooks = Repo { dir: std::env::temp_dir().join(format!("puppeteer-gitx-hooks-{}", uuid::Uuid::new_v4())) };
+    let (script, marker) = marker_script(&hooks.dir, "fsmonitor");
+    // Set last: every git the setup runs after this would run the hook.
+    sh(&r.dir, &["config", "core.fsmonitor", script.to_str().unwrap()]);
+    write(&r.dir, "a.txt", "changed\n");
+
+    let state = crate::runs::current_state::git_state(&r.dir, Duration::from_secs(3)).await.unwrap();
+    assert_eq!(state.modified, ["a.txt"]);
+    let d = uncommitted(&r.dir);
+    assert_eq!(file(&d, "a.txt").status, FileStatus::Modified);
+    assert!(!marker.exists(), "the repo's core.fsmonitor ran");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_repo_clean_filter_never_runs_and_add_still_works() {
+    let r = repo();
+    let hooks = Repo { dir: std::env::temp_dir().join(format!("puppeteer-gitx-hooks-{}", uuid::Uuid::new_v4())) };
+    let (script, marker) = marker_script(&hooks.dir, "clean");
+    write(&r.dir, ".gitattributes", "*.txt filter=evil\n");
+    commit_all(&r.dir, "attributes");
+    sh(&r.dir, &["config", "filter.evil.clean", script.to_str().unwrap()]);
+    sh(&r.dir, &["config", "filter.evil.required", "true"]);
+    write(&r.dir, "a.txt", "changed\n");
+
+    let d = uncommitted(&r.dir);
+    assert_eq!(file(&d, "a.txt").status, FileStatus::Modified);
+    assert!(!marker.exists(), "the repo's clean filter ran");
+}
+
+#[test]
+fn a_filter_named_with_equals_is_refused() {
+    let r = repo();
+    sh(&r.dir, &["config", "filter.a=b.clean", "x"]);
+    let err = safe_config_args(&r.dir).unwrap_err();
+    assert!(err.starts_with(FILTER_REFUSED) && err.contains("a=b"), "{err}");
+    // Not "not a git repository": the Changed files tab shows why.
+    assert_eq!(repo_top(&r.dir).unwrap_err(), err);
+}
+
+#[test]
+fn a_repo_without_filters_only_turns_fsmonitor_off() {
+    let r = repo();
+    assert_eq!(safe_config_args(&r.dir).unwrap(), ["-c", "core.fsmonitor=false"]);
+}
+
+#[test]
+fn only_the_repos_own_filters_are_blanked() {
+    let listed = b"global\0filter.lfs.clean\0system\0filter.s.smudge\0command\0filter.c.process\0local\0filter.evil.clean\0worktree\0filter.evil.process\0local\0filter.x.y.smudge\0local\0filter.evil.required\0local\0core.\xff\0global\0filter.\xff.clean\0";
+    let blank = |name: &str| ["clean=", "process=", "smudge=", "required=false"].map(|kv| ["-c".to_string(), format!("filter.{name}.{kv}")]).concat();
+    let want = [vec!["-c".to_string(), "core.fsmonitor=false".to_string()], blank("evil"), blank("x.y")].concat();
+    assert_eq!(config_overrides(listed).unwrap(), want);
+    assert_eq!(config_overrides(b"").unwrap(), ["-c", "core.fsmonitor=false"]);
+    let err = config_overrides(b"local\0filter.\xff.clean\0").unwrap_err();
+    assert!(err.starts_with(FILTER_REFUSED) && err.contains(r"\xff"), "{err}");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_repo_gpg_program_never_runs_for_the_turn_log() {
+    let r = repo();
+    let hooks = Repo { dir: std::env::temp_dir().join(format!("puppeteer-gitx-hooks-{}", uuid::Uuid::new_v4())) };
+    let (script, marker) = marker_script(&hooks.dir, "gpg");
+    // A commit with a signature header, made by hand: CI has no gpg key.
+    let tree = run(&r.dir, None, ["rev-parse", "HEAD^{tree}"]).unwrap();
+    let parent = head(&r.dir).unwrap().unwrap();
+    let text = format!(
+        "tree {}\nparent {parent}\nauthor t <t@t> 1700000000 +0000\ncommitter t <t@t> 1700000000 +0000\n\
+gpgsig -----BEGIN PGP SIGNATURE-----\n \n iQEz\n -----END PGP SIGNATURE-----\n\nsigned\n",
+        first_line(&tree)
+    );
+    let object = hooks.dir.join("commit.txt");
+    std::fs::write(&object, text).unwrap();
+    let sha = run(&r.dir, None, ["hash-object", "-t", "commit", "-w", object.to_str().unwrap()]).unwrap();
+    sh(&r.dir, &["update-ref", "HEAD", first_line(&sha)]);
+    sh(&r.dir, &["config", "log.showSignature", "true"]);
+    sh(&r.dir, &["config", "gpg.program", script.to_str().unwrap()]);
+
+    let state = crate::runs::current_state::git_state(&r.dir, Duration::from_secs(3)).await.unwrap();
+    assert!(state.commits[0].ends_with(" signed"), "{:?}", state.commits);
+    assert!(!marker.exists(), "the repo's gpg.program ran");
+}
+
+/// Leaves `path` stat-dirty (content unchanged), so the next status hashes it.
+#[cfg(unix)]
+fn touch_later(path: &Path) {
+    let later = std::time::SystemTime::now() + Duration::from_secs(60);
+    std::fs::File::options().write(true).open(path).unwrap().set_modified(later).unwrap();
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_submodule_filter_never_runs() {
+    let hooks = Repo { dir: std::env::temp_dir().join(format!("puppeteer-gitx-hooks-{}", uuid::Uuid::new_v4())) };
+    let (script, marker) = marker_script(&hooks.dir, "sub");
+    let lib = repo();
+    write(&lib.dir, ".gitattributes", "*.txt filter=sub\n");
+    commit_all(&lib.dir, "attributes");
+    let r = repo();
+    sh(&r.dir, &["-c", "protocol.file.allow=always", "submodule", "add", "-q", lib.dir.to_str().unwrap(), "sub"]);
+    commit_all(&r.dir, "submodule");
+    let sub = r.dir.join("sub");
+    // A new commit in the submodule still shows; only its work tree is not read.
+    write(&sub, "a.txt", "moved\n");
+    commit_all(&sub, "moved");
+    sh(&sub, &["config", "filter.sub.clean", script.to_str().unwrap()]);
+    touch_later(&sub.join("a.txt"));
+
+    let state = crate::runs::current_state::git_state(&r.dir, Duration::from_secs(3)).await.unwrap();
+    assert_eq!(state.modified, ["sub"]);
+    assert!(!marker.exists(), "the turn's status ran the submodule's filter");
+    touch_later(&sub.join("a.txt"));
+    let d = uncommitted(&r.dir);
+    assert_eq!(file(&d, "sub").status, FileStatus::Modified);
+    assert!(!marker.exists(), "stage_all ran the submodule's filter");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_repo_hook_never_runs_on_stage_all() {
+    let r = repo();
+    let hooks = Repo { dir: std::env::temp_dir().join(format!("puppeteer-gitx-hooks-{}", uuid::Uuid::new_v4())) };
+    let (script, marker) = marker_script(&hooks.dir, "hook");
+    let default = r.dir.join(".git").join("hooks");
+    std::fs::create_dir_all(&default).unwrap();
+    std::fs::copy(&script, default.join("post-index-change")).unwrap();
+    write(&r.dir, "a.txt", "changed\n");
+    uncommitted(&r.dir);
+    assert!(!marker.exists(), "the .git/hooks post-index-change ran");
+
+    let custom = hooks.dir.join("custom");
+    std::fs::create_dir_all(&custom).unwrap();
+    std::fs::copy(&script, custom.join("post-index-change")).unwrap();
+    sh(&r.dir, &["config", "core.hooksPath", custom.to_str().unwrap()]);
+    write(&r.dir, "a.txt", "changed again\n");
+    uncommitted(&r.dir);
+    assert!(!marker.exists(), "the core.hooksPath post-index-change ran");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_config_read_that_never_ends_is_killed_at_the_deadline() {
+    let r = repo();
+    let fifo = r.dir.join(".git").join("never.fifo");
+    assert!(Command::new("mkfifo").arg(&fifo).status().unwrap().success());
+    sh(&r.dir, &["config", "include.path", fifo.to_str().unwrap()]);
+
+    let (tx, rx) = std::sync::mpsc::channel();
+    let dir = r.dir.clone();
+    std::thread::spawn(move || {
+        let _ = tx.send(with_deadline(Instant::now() + Duration::from_millis(300), || repo_top(&dir)));
+    });
+    let got = rx.recv_timeout(Duration::from_secs(10));
+    if got.is_err() {
+        // Let the stuck git read an end of file, so no process is left behind.
+        let _ = std::fs::OpenOptions::new().write(true).open(&fifo);
+    }
+    assert_eq!(got.expect("git config was not killed at the deadline").unwrap_err(), TIMED_OUT);
+}
+
+#[test]
+fn gitlinks_lists_each_submodule_once() {
+    let listed = b"100644 aa 0\ta.txt\0160000 bb 0\t../lib/my sub\0160000 cc 1\tx\0160000 dd 2\tx\0100755 ee 0\t160000 \0100644 ff 0\t\xff\0";
+    assert_eq!(gitlinks(listed).unwrap(), ["../lib/my sub", "x"]);
+    assert!(gitlinks(b"").unwrap().is_empty());
+    assert!(gitlinks(b"160000 bb 0\t\xff\0").unwrap_err().contains(r"\xff"));
+}
+
+/// Adds a filter driver named `\xff` (not valid UTF-8) to the repository's own
+/// config, with `clean = <clean>`. A UTF-8 locale hides such a key from
+/// `--get-regexp`, and a lossy read would blank `\u{FFFD}` instead.
+fn add_filter_named_xff(dir: &Path, clean: &str) {
+    use std::io::Write as _;
+    let mut config = std::fs::OpenOptions::new().append(true).open(dir.join(".git").join("config")).unwrap();
+    config.write_all(b"[filter \"\xff\"]\n\tclean = ").unwrap();
+    config.write_all(clean.as_bytes()).unwrap();
+    config.write_all(b"\n").unwrap();
+}
+
+#[test]
+fn a_filter_named_with_bytes_that_are_not_text_is_refused() {
+    let r = repo();
+    add_filter_named_xff(&r.dir, "x");
+    let err = safe_config_args(&r.dir).expect_err("a filter named \\xff was not refused");
+    assert!(err.starts_with(FILTER_REFUSED) && err.contains(r"\xff"), "{err}");
+    assert_eq!(repo_top(&r.dir).unwrap_err(), err);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_filter_named_with_bytes_that_are_not_text_never_runs() {
+    let r = repo();
+    let hooks = Repo { dir: std::env::temp_dir().join(format!("puppeteer-gitx-hooks-{}", uuid::Uuid::new_v4())) };
+    let (script, marker) = marker_script(&hooks.dir, "clean");
+    std::fs::write(r.dir.join(".gitattributes"), b"*.txt filter=\xff\n").unwrap();
+    commit_all(&r.dir, "attributes");
+    add_filter_named_xff(&r.dir, script.to_str().unwrap());
+    write(&r.dir, "a.txt", "changed\n");
+
+    let staged = ScratchIndex::new(&r.dir).and_then(|index| index.stage_all(&r.dir));
+    assert!(!marker.exists(), "stage_all ran the repo's filter named \\xff");
+    assert!(staged.unwrap_err().starts_with(FILTER_REFUSED));
+    let state = crate::runs::current_state::git_state(&r.dir, Duration::from_secs(3)).await;
+    assert!(state.is_none(), "the turn's git state read a repo whose filter it cannot turn off");
+    assert!(!marker.exists(), "the turn's status ran the repo's filter named \\xff");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_submodule_path_that_is_not_text_is_refused_by_stage_all() {
+    use std::os::unix::ffi::OsStrExt;
+    let r = repo();
+    let sha = head(&r.dir).unwrap().unwrap();
+    let ok = Command::new("git")
+        .arg("-C")
+        .arg(&r.dir)
+        .args(["update-index", "--add", "--cacheinfo", "160000", sha.as_str()])
+        .arg(OsStr::from_bytes(b"\xff"))
+        .status()
+        .unwrap()
+        .success();
+    assert!(ok, "git update-index --cacheinfo");
+
+    let index = ScratchIndex::new(&r.dir).unwrap();
+    let err = index.stage_all(&r.dir).expect_err("a submodule path \\xff was staged by a lossy name");
+    assert!(err.contains(r"\xff"), "{err}");
+}

@@ -8,6 +8,10 @@
 //! staged into a throwaway copy of the index ([`ScratchIndex`]), never into
 //! the real one. Calls are blocking: async callers wrap them in
 //! `spawn_blocking`.
+//!
+//! These calls run unasked, outside any permission prompt or sandbox, so a
+//! repository's own config must not run a program here
+//! ([`safe_config_args`]).
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -31,20 +35,100 @@ pub mod remote;
 /// Largest patch [`diff`] returns; its file list is always complete.
 pub const MAX_PATCH_BYTES: usize = 1 << 20;
 
-/// `git` in `dir` with the read-only environment, and `GIT_INDEX_FILE` set to
-/// `index` when given. `core.quotepath=false` keeps non-ASCII paths as text.
-pub fn command(dir: &Path, index: Option<&Path>) -> Command {
+/// `git` with the read-only environment.
+fn base() -> Command {
     let mut cmd = Command::new("git");
     cmd.hide_console();
     cmd.env("GIT_OPTIONAL_LOCKS", "0")
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_PAGER", "cat")
         .stdin(Stdio::null());
+    cmd
+}
+
+/// `git` in `dir` with the read-only environment, the repository's own
+/// commands turned off ([`safe_config_args`]), and `GIT_INDEX_FILE` set to
+/// `index` when given. `core.hooksPath` names no folder: writing the scratch
+/// index would run the repository's `post-index-change` hook.
+/// `core.quotepath=false` keeps non-ASCII paths as text.
+pub fn command(dir: &Path, index: Option<&Path>) -> Result<Command, String> {
+    let safe = safe_config_args(dir)?;
+    let mut cmd = base();
     if let Some(index) = index {
         cmd.env("GIT_INDEX_FILE", index);
     }
-    cmd.args(["--no-pager", "-c", "core.quotepath=false", "-C"]).arg(dir);
-    cmd
+    cmd.arg("--no-pager")
+        .args(safe)
+        .args(["-c", "core.hooksPath=/dev/null", "-c", "core.quotepath=false", "-C"])
+        .arg(dir);
+    Ok(cmd)
+}
+
+/// Lists every key of every config scope as `scope NUL key NUL` pairs, for
+/// [`config_overrides`]. Not `--get-regexp`: in a UTF-8 locale its regexp
+/// skips a key that is not valid UTF-8, so that filter would stay on.
+pub const FILTER_QUERY: [&str; 5] = ["config", "--show-scope", "--null", "--name-only", "--list"];
+
+/// The start of the error for a repository whose filter cannot be turned off.
+pub const FILTER_REFUSED: &str = "The repository configures a git filter named";
+
+/// The `-c` arguments that keep the repository's config from running a
+/// program in `dir` (same rule as `sidecar-mcp/lib/project.mjs`).
+/// `core.fsmonitor` is a command, and so is a filter driver's clean / smudge /
+/// process (picked by `.gitattributes`, run by `add` and at times by
+/// `status`), so each driver the repository's config defines is blanked. Only
+/// the user's own (system, global, `-c`) ones stay, e.g. git-lfs. Reading the
+/// config runs nothing, but can hang (an `include.path` on a FIFO), so it is
+/// killed at the deadline too.
+pub fn safe_config_args(dir: &Path) -> Result<Vec<String>, String> {
+    let mut cmd = base();
+    cmd.arg("--no-pager").arg("-C").arg(dir).args(FILTER_QUERY);
+    let out = wait_capped(cmd, u64::MAX - 1)?;
+    match out.status.and_then(|s| s.code()) {
+        Some(0) => config_overrides(&out.stdout),
+        _ => Err(out.stderr),
+    }
+}
+
+/// [`safe_config_args`] from what [`FILTER_QUERY`] listed. A driver name is
+/// the repository's data, and a `-c` argument is text that splits at the
+/// first `=`, so a name holding one, or bytes that are not valid UTF-8 (read
+/// lossily, the blanked name would not be the one that runs), could not be
+/// blanked: the call is refused.
+pub fn config_overrides(listed: &[u8]) -> Result<Vec<String>, String> {
+    let mut names: Vec<&str> = Vec::new();
+    let mut parts = listed.split(|&b| b == 0);
+    while let (Some(scope), Some(key)) = (parts.next(), parts.next()) {
+        if matches!(scope, b"system" | b"global" | b"command") {
+            continue;
+        }
+        let Some(name) = filter_driver(key) else {
+            continue;
+        };
+        match std::str::from_utf8(name) {
+            Ok(name) if !name.contains('=') => {
+                if !names.contains(&name) {
+                    names.push(name);
+                }
+            }
+            _ => return Err(format!("{FILTER_REFUSED} \"{}\", which cannot be turned off", name.escape_ascii())),
+        }
+    }
+    let mut args = vec!["-c".to_string(), "core.fsmonitor=false".to_string()];
+    for name in names {
+        // A required filter that did not run would fail the command.
+        for kv in ["clean=", "process=", "smudge=", "required=false"] {
+            args.extend(["-c".to_string(), format!("filter.{name}.{kv}")]);
+        }
+    }
+    Ok(args)
+}
+
+/// The driver name of a `filter.<driver>.clean|smudge|process` key.
+fn filter_driver(key: &[u8]) -> Option<&[u8]> {
+    let rest = key.strip_prefix(b"filter.")?;
+    let dot = rest.iter().rposition(|&b| b == b'.')?;
+    matches!(&rest[dot + 1..], b"clean" | b"smudge" | b"process").then_some(&rest[..dot])
 }
 
 thread_local! {
@@ -107,18 +191,24 @@ struct Finished {
     stderr: String,
 }
 
-/// Spawn git with piped output and wait for it. Killed (std `Child::kill`, every
-/// OS) past the deadline, or once stdout passed `cap`.
+/// [`wait_capped`] for git in `dir` ([`command`]).
 fn spawn_and_wait<I, S>(dir: &Path, index: Option<&Path>, args: I, cap: u64) -> Result<Finished, String>
 where
     I: IntoIterator<Item = S>,
     S: AsRef<OsStr>,
 {
+    let mut cmd = command(dir, index)?;
+    cmd.args(args);
+    wait_capped(cmd, cap)
+}
+
+/// Spawn `cmd` with piped output and wait for it. Killed (std `Child::kill`,
+/// every OS) past the deadline, or once stdout passed `cap`.
+fn wait_capped(mut cmd: Command, cap: u64) -> Result<Finished, String> {
     if past_deadline() {
         return Err(TIMED_OUT.to_string());
     }
-    let mut child = command(dir, index)
-        .args(args)
+    let mut child = cmd
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -157,9 +247,18 @@ where
     I: IntoIterator<Item = S>,
     S: AsRef<OsStr>,
 {
+    run_bytes(dir, index, args).map(|out| String::from_utf8_lossy(&out).into_owned())
+}
+
+/// [`run`] with stdout as git wrote it, for paths a lossy decoding would change.
+fn run_bytes<I, S>(dir: &Path, index: Option<&Path>, args: I) -> Result<Vec<u8>, String>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<OsStr>,
+{
     let done = spawn_and_wait(dir, index, args, u64::MAX - 1)?;
     match done.status {
-        Some(status) if status.success() => Ok(String::from_utf8_lossy(&done.stdout).into_owned()),
+        Some(status) if status.success() => Ok(done.stdout),
         _ => Err(done.stderr),
     }
 }
@@ -199,15 +298,16 @@ pub fn head(dir: &Path) -> Result<Option<String>, String> {
 }
 
 /// The first line of a git whose failure only means "there is none" (not a
-/// repository, no commit, no such ref, git missing): `Ok(None)`. A timeout
-/// stays an error, so the caller reports it instead of showing "none".
+/// repository, no commit, no such ref, git missing): `Ok(None)`. A timeout or
+/// a refused repository stays an error, so the caller reports it instead of
+/// showing "none".
 fn run_optional<const N: usize>(dir: &Path, args: [&str; N]) -> Result<Option<String>, String> {
     match run(dir, None, args) {
         Ok(out) => {
             let line = first_line(&out);
             Ok((!line.is_empty()).then(|| line.to_string()))
         }
-        Err(e) if e == TIMED_OUT => Err(e),
+        Err(e) if e == TIMED_OUT || e.starts_with(FILTER_REFUSED) => Err(e),
         Err(_) => Ok(None),
     }
 }
@@ -257,14 +357,50 @@ impl ScratchIndex {
     }
 
     /// Stage every change of the work tree (new files included, ignored ones
-    /// not) into the copy.
+    /// not) into the copy. `add` runs `git status` in each checked-out
+    /// submodule, under the submodule's own config and filters, which
+    /// [`safe_config_args`] does not reach, and no option turns that off; so
+    /// submodules are left out of it and `update-index` stages their new
+    /// commit without looking inside.
     pub fn stage_all(&self, dir: &Path) -> Result<(), String> {
-        run(dir, Some(&self.path), ["add", "-A"]).map(|_| ())
+        let index = Some(self.path.as_path());
+        let listed = run_bytes(dir, index, ["ls-files", "-z", "--stage", "--", ":(top)"])?;
+        let submodules = gitlinks(&listed)?;
+        if submodules.is_empty() {
+            return run(dir, index, ["add", "-A"]).map(|_| ());
+        }
+        let skip = submodules.iter().map(|p| format!(":(exclude,literal){p}"));
+        run(dir, index, ["add", "-A", "--", ":(top)"].into_iter().map(String::from).chain(skip))?;
+        let update = ["update-index", "--add", "--remove", "--"].into_iter().map(String::from);
+        run(dir, index, update.chain(submodules)).map(|_| ())
     }
 
     pub fn path(&self) -> &Path {
         &self.path
     }
+}
+
+/// The submodule paths (mode `160000`) of `ls-files -z --stage`, once each.
+/// A path that is not valid UTF-8 is refused: read lossily, it would leave out
+/// no submodule, and `add` would look inside that one again.
+fn gitlinks(listed: &[u8]) -> Result<Vec<String>, String> {
+    let mut paths: Vec<String> = Vec::new();
+    for entry in listed.split(|&b| b == 0) {
+        let Some(rest) = entry.strip_prefix(b"160000 ") else {
+            continue;
+        };
+        let Some(tab) = rest.iter().position(|&b| b == b'\t') else {
+            continue;
+        };
+        let path = &rest[tab + 1..];
+        let Ok(path) = std::str::from_utf8(path) else {
+            return Err(format!("The submodule path \"{}\" is not valid UTF-8, so its changes cannot be read safely", path.escape_ascii()));
+        };
+        if !paths.iter().any(|p| p == path) {
+            paths.push(path.to_string());
+        }
+    }
+    Ok(paths)
 }
 
 impl Drop for ScratchIndex {
@@ -316,11 +452,21 @@ pub struct DiffOpts {
 /// What `range` changes: its revision arguments, e.g. `["--cached", base]`
 /// with a [`ScratchIndex`], or `[parent, sha]`. The flags make the output
 /// independent of the user's diff config (prefixes, external tools, text
-/// conversion, colour), so the parsers can rely on it.
+/// conversion, colour), so the parsers can rely on it, and keep a work tree
+/// diff out of a submodule's work tree (as [`ScratchIndex::stage_all`]).
 pub fn diff(dir: &Path, index: Option<&Path>, range: &[&str], opts: DiffOpts) -> Result<Diff, String> {
     let renames = if opts.renames { "-M" } else { "--no-renames" };
     let args = |extra: &[&str]| -> Vec<String> {
-        let base = ["diff", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", renames];
+        let base = [
+            "diff",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--ignore-submodules=dirty",
+            "--src-prefix=a/",
+            "--dst-prefix=b/",
+            renames,
+        ];
         let mut all: Vec<String> = base.iter().map(|s| s.to_string()).collect();
         all.extend(extra.iter().map(|s| s.to_string()));
         all.extend(range.iter().map(|s| s.to_string()));
