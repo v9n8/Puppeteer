@@ -9,7 +9,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AlertTriangle } from 'lucide-vue-next'
 import { invoke } from '@/lib/tauri'
-import { Button, Modal } from '@/components/ui'
+import { Button, Checkbox, Modal } from '@/components/ui'
 import { useToast } from '@/composables/useToast'
 import { backendErrorText } from '@/lib/backendError'
 import {
@@ -130,15 +130,16 @@ async function dismiss() {
     <ul class="space-y-1 px-4 py-3">
       <li v-for="row in rows" :key="row.run_id">
         <label class="flex cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 hover:bg-accent">
-          <input
-            type="checkbox"
-            class="mt-0.5 accent-primary"
-            :checked="picked.includes(row.run_id)"
-            @change="togglePick(row.run_id)"
-          >
+          <Checkbox
+            :model-value="picked.includes(row.run_id)"
+            class="mt-0.5"
+            :label="rowTitle(row)"
+            :aria-describedby="`interrupted-meta-${row.run_id}`"
+            @update:model-value="togglePick(row.run_id)"
+          />
           <span class="min-w-0 flex-1">
             <span class="block truncate text-sm text-foreground">{{ rowTitle(row) }}</span>
-            <span class="block truncate text-2xs text-muted-foreground">
+            <span :id="`interrupted-meta-${row.run_id}`" class="block truncate text-2xs text-muted-foreground">
               {{ rowMeta(row) }} · {{ t('interruptedRuns.mode', { mode: row.permission_mode }) }}
             </span>
           </span>

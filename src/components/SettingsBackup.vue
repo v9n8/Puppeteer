@@ -7,7 +7,7 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { open, save } from '@tauri-apps/plugin-dialog'
 import { ArchiveRestore, Download, FileUp, KeyRound, Loader2, Upload } from 'lucide-vue-next'
-import { Button, Card, InfoTip, Input, ToggleSwitch } from '@/components/ui'
+import { Button, Card, Checkbox, InfoTip, Input, ToggleSwitch } from '@/components/ui'
 import SettingsRow from '@/components/settings/SettingsRow.vue'
 import BackupContents from '@/components/BackupContents.vue'
 import BackupImportReport from '@/components/BackupImportReport.vue'
@@ -232,7 +232,7 @@ function cancelImport() {
 
         <div v-if="importInfo.counts.projects" class="flex items-center gap-1.5">
           <label class="flex items-center gap-2 text-xs">
-            <input v-model="createMissingDirs" type="checkbox" class="accent-primary">
+            <Checkbox v-model="createMissingDirs" :label="t('settings.backup.import.createMissingDirs')" />
             {{ t('settings.backup.import.createMissingDirs') }}
           </label>
           <InfoTip :text="t('settings.backup.import.createMissingDirsHint')" />
@@ -242,10 +242,16 @@ function cancelImport() {
           <p class="text-xs font-medium">{{ t('features.importConsent.title') }}</p>
           <p class="text-2xs text-muted-foreground">{{ t('features.importConsent.hint') }}</p>
           <label v-for="id in importInfo.optInFeatures" :key="id" class="flex items-start gap-2 text-xs">
-            <input v-model="enabledFeatures[id]" type="checkbox" class="mt-0.5 accent-primary">
+            <Checkbox
+              :model-value="enabledFeatures[id] === true"
+              class="mt-0.5"
+              :label="t(featureLabelKey(id))"
+              :aria-describedby="`backup-feature-risk-${id}`"
+              @update:model-value="enabledFeatures[id] = $event"
+            />
             <span>
               {{ t(featureLabelKey(id)) }}
-              <span class="block text-2xs text-warning">{{ t(featureRiskKey(id)) }}</span>
+              <span :id="`backup-feature-risk-${id}`" class="block text-2xs text-warning">{{ t(featureRiskKey(id)) }}</span>
             </span>
           </label>
         </div>

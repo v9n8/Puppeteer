@@ -10,7 +10,7 @@ import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { ChevronRight, Cpu, RefreshCw, Trash2 } from 'lucide-vue-next'
-import { Button, Card, Banner, InfoTip } from '@/components/ui'
+import { Button, Card, Banner, EmptyState, InfoTip } from '@/components/ui'
 import ProcessEntryRow from '@/components/processes/ProcessEntryRow.vue'
 import DevServersCard from '@/components/processes/DevServersCard.vue'
 import DevServersOffCard from '@/components/processes/DevServersOffCard.vue'
@@ -235,13 +235,13 @@ const sections = computed(() => [
       </Banner>
 
       <!-- Empty state -->
-      <div v-else-if="entries.length === 0" class="flex flex-col items-center justify-center h-full min-h-80 text-center">
-        <div class="flex h-12 w-12 items-center justify-center rounded-xl bg-muted mb-4">
-          <Cpu class="h-6 w-6 text-muted-foreground" />
-        </div>
-        <p class="text-sm font-medium">{{ t('processes.empty.title') }}</p>
-        <p class="text-xs text-muted-foreground mt-1 max-w-80">{{ t('processes.empty.hint') }}</p>
-      </div>
+      <EmptyState
+        v-else-if="entries.length === 0"
+        :icon="Cpu"
+        :title="t('processes.empty.title')"
+        :hint="t('processes.empty.hint')"
+        fill
+      />
 
       <div v-else class="max-w-4xl space-y-4">
         <template v-for="s in sections" :key="s.key">

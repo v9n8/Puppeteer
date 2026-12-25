@@ -5,7 +5,7 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronRight, KeyRound, MonitorSmartphone } from 'lucide-vue-next'
-import { Badge } from '@/components/ui'
+import { Badge, Checkbox } from '@/components/ui'
 import {
   groupItems,
   isSelectable,
@@ -82,15 +82,13 @@ const STATE_TONE: Record<ItemState, 'primary' | 'warning' | 'neutral' | 'info'> 
         </div>
         <ul v-if="isOpen(group)" class="mt-1 space-y-0.5 pl-4">
           <li v-for="(item, i) in group.items" :key="`${item.key}#${i}`" class="flex items-center gap-2 text-xs">
-            <input
+            <Checkbox
               v-if="isSelectable(item.state)"
-              type="checkbox"
-              class="accent-primary"
-              :checked="ticks[item.key] !== false"
-              :aria-label="item.label"
-              @change="setOne(item, ($event.target as HTMLInputElement).checked)"
-            >
-            <span v-else class="inline-block w-[13px]" />
+              :model-value="ticks[item.key] !== false"
+              :label="item.label"
+              @update:model-value="setOne(item, $event)"
+            />
+            <span v-else class="inline-block w-4" />
             <span class="min-w-0 flex-1 truncate" :title="item.label">{{ item.label }}</span>
             <span
               v-if="item.foreignPath"

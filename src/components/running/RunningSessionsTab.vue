@@ -10,7 +10,7 @@ import {
   Activity, AlertTriangle, ArrowUpRight, CircleCheck, CircleSlash, CircleStop, CircleX, Ellipsis,
   LoaderCircle, Network, ShieldAlert,
 } from 'lucide-vue-next'
-import { AppSelect, Button, DropdownItem, DropdownMenu, EmptyState, InfoTip, SegmentedControl, Skeleton } from '@/components/ui'
+import { AppSelect, Button, Checkbox, DropdownItem, DropdownMenu, EmptyState, InfoTip, SegmentedControl, Skeleton } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { useRunningRows } from '@/composables/useRunningRows'
@@ -252,13 +252,11 @@ defineExpose({ canStopAll, stopAll })
           <!-- Header -->
           <div class="flex min-w-0 items-center h-9 gap-2 rounded-t-card border-b border-border bg-muted px-3 text-sm font-semibold">
             <label class="-mx-1.5 flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center">
-              <input
-                type="checkbox"
-                class="h-4 w-4 cursor-pointer accent-primary"
-                :checked="allSelected"
+              <Checkbox
+                :model-value="allSelected"
                 :disabled="shown.length === 0"
-                :aria-label="t('processes.running.action.selectAll')"
-                @change="toggleAll"
+                :label="t('processes.running.action.selectAll')"
+                @update:model-value="toggleAll()"
               />
             </label>
             <span class="w-[108px] shrink-0 @max-[60rem]:w-5 @max-[60rem]:overflow-hidden @max-[60rem]:text-transparent">{{ t('processes.running.col.status') }}</span>
@@ -282,12 +280,10 @@ defineExpose({ canStopAll, stopAll })
               @keydown="onRowKey($event, r.runId)"
             >
               <label class="-mx-1.5 flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center">
-                <input
-                  type="checkbox"
-                  class="h-4 w-4 cursor-pointer accent-primary"
-                  :checked="selected.has(r.runId)"
-                  :aria-label="t('processes.running.action.selectRow', { title: r.title })"
-                  @change="toggle(r.runId)"
+                <Checkbox
+                  :model-value="selected.has(r.runId)"
+                  :label="t('processes.running.action.selectRow', { title: r.title })"
+                  @update:model-value="toggle(r.runId)"
                 />
               </label>
               <span class="flex w-[108px] shrink-0 items-center gap-1.5 text-xs font-medium @max-[60rem]:w-5" :class="STATUS_TONE[r.status]" :title="statusLabel(r)">

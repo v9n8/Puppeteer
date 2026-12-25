@@ -34,7 +34,7 @@ import { emit, listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { RotateCw, Slack } from 'lucide-vue-next'
-import { Banner, Button, Modal } from '@/components/ui'
+import { Banner, Button, EmptyState, Modal } from '@/components/ui'
 import SlackSidebar from '@/components/slack/SlackSidebar.vue'
 import SlackThreadPane from '@/components/slack/SlackThreadPane.vue'
 import SlackAddDialog from '@/components/slack/SlackAddDialog.vue'
@@ -596,23 +596,20 @@ onBeforeUnmount(() => {
         @delete="removeThread"
         @set-project="onProjectChange"
       />
-      <div v-else class="flex min-w-0 flex-1 items-center justify-center p-6">
-        <div class="text-center">
-          <div class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-muted">
-            <Slack class="h-6 w-6 text-muted-foreground" />
-          </div>
-          <template v-if="store.selectedId && store.viewError">
-            <p class="max-w-sm text-xs text-destructive">{{ errorLine(store.viewError) }}</p>
-            <Button variant="outline" size="xs" class="mt-2" @click="store.reloadView()">
-              <RotateCw class="h-3 w-3" />
-              {{ t('slackThread.banner.retry') }}
-            </Button>
-          </template>
-          <p v-else class="text-xs text-muted-foreground">
-            {{ store.selectedId ? t('common.loading') : t('slackThread.noSelection') }}
-          </p>
-        </div>
-      </div>
+      <EmptyState
+        v-else
+        :icon="Slack"
+        class="min-w-0 flex-1"
+        :hint="store.selectedId && store.viewError ? undefined : store.selectedId ? t('common.loading') : t('slackThread.noSelection')"
+      >
+        <template v-if="store.selectedId && store.viewError">
+          <p class="max-w-sm text-xs text-destructive">{{ errorLine(store.viewError) }}</p>
+          <Button variant="outline" size="xs" class="mt-2" @click="store.reloadView()">
+            <RotateCw class="h-3 w-3" />
+            {{ t('slackThread.banner.retry') }}
+          </Button>
+        </template>
+      </EmptyState>
     </div>
 
     <SlackAddDialog

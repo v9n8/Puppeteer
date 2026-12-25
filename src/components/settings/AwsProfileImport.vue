@@ -5,7 +5,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { FilePlus, Loader2, LogIn } from 'lucide-vue-next'
-import { Badge, Button, InfoTip } from '@/components/ui'
+import { Badge, Button, Checkbox, InfoTip } from '@/components/ui'
 import { useFeaturesStore } from '@/stores/features'
 import { useAwsAccountsStore } from '@/stores/awsAccounts'
 import { invoke } from '@/lib/tauri'
@@ -122,15 +122,13 @@ async function signIn(name: string) {
 
     <ul v-if="rows.length" class="rounded-md border border-border/60 divide-y divide-border/60">
       <li v-for="(row, i) in rows" :key="`${row.name}#${i}`" class="flex items-center gap-2 px-2 py-1.5 text-xs">
-        <input
+        <Checkbox
           v-if="isSelectable(row)"
-          type="checkbox"
-          class="accent-primary"
-          :checked="ticks[row.name] === true"
-          :aria-label="row.name"
-          @change="setTick(row, ($event.target as HTMLInputElement).checked)"
-        >
-        <span v-else class="inline-block w-[13px]" />
+          :model-value="ticks[row.name] === true"
+          :label="row.name"
+          @update:model-value="setTick(row, $event)"
+        />
+        <span v-else class="inline-block w-4" />
         <span class="min-w-0 flex-1">
           <span class="block truncate font-mono" :title="row.name">{{ row.name }}</span>
           <span v-if="row.startUrl" class="block truncate text-2xs text-muted-foreground" :title="row.startUrl">

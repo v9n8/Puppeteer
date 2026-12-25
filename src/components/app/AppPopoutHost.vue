@@ -8,7 +8,7 @@ import { RouterView, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { PowerOff } from 'lucide-vue-next'
 import { useFeaturesStore } from '@/stores/features'
-import { ConfirmModal, PromptModal, ToastHost } from '@/components/ui'
+import { ConfirmModal, EmptyState, PromptModal, ToastHost } from '@/components/ui'
 import ImageCompareHost from '@/components/ImageCompareHost.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import WindowsOverlay from '@/components/windows/WindowsOverlay.vue'
@@ -55,13 +55,12 @@ const route = useRoute()
     v-if="gatedPopout && !gatedPopoutOn"
     class="app-shell flex h-screen w-screen items-center justify-center bg-background p-6 text-foreground"
   >
-    <div v-if="features.loaded" class="flex max-w-sm flex-col items-center gap-3 text-center">
-      <div class="flex h-12 w-12 items-center justify-center rounded-xl bg-muted">
-        <PowerOff class="h-6 w-6 text-muted-foreground" />
-      </div>
-      <p class="text-sm font-semibold">{{ t('features.disabled.title') }}</p>
-      <p class="text-xs text-muted-foreground">{{ t('features.disabled.body') }}</p>
-    </div>
+    <EmptyState
+      v-if="features.loaded"
+      :icon="PowerOff"
+      :title="t('features.disabled.title')"
+      :hint="t('features.disabled.body')"
+    />
   </div>
 
   <!-- Each pop-out view sits in an error boundary: a render error shows a card

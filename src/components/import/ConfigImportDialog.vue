@@ -10,7 +10,7 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RefreshCw } from 'lucide-vue-next'
-import { AppSelect, Badge, Banner, Button, InfoTip, Input, Modal } from '@/components/ui'
+import { AppSelect, Badge, Banner, Button, Checkbox, InfoTip, Input, Modal } from '@/components/ui'
 import { invoke } from '@/lib/tauri'
 import { backendErrorText } from '@/lib/backendError'
 import { errorText } from '@/lib/featureGate'
@@ -335,25 +335,22 @@ function outcomeText(o: ImportOutcome): string {
         :class="scanning && 'opacity-60'"
       >
         <div class="flex items-center gap-2 border-b border-border/50 px-3 py-2 text-xs">
-          <input
-            type="checkbox"
-            class="accent-primary"
-            :checked="sectionAllPicked(section.candidates)"
-            :aria-label="t('configImport.pickAll')"
-            @change="setSection(section.candidates, !sectionAllPicked(section.candidates))"
-          >
+          <Checkbox
+            :model-value="sectionAllPicked(section.candidates)"
+            :label="t('configImport.pickAll')"
+            @update:model-value="setSection(section.candidates, !sectionAllPicked(section.candidates))"
+          />
           <span class="font-semibold">{{ t(`configImport.kind.${section.kind}`) }}</span>
           <span class="text-2xs text-muted-foreground">({{ section.candidates.length }})</span>
         </div>
         <div class="divide-y divide-border/40">
           <div v-for="c in section.candidates" :key="c.id" class="flex items-start gap-2 px-3 py-2 text-xs">
-            <input
-              type="checkbox"
-              class="mt-2 accent-primary"
-              :checked="choices[c.id]?.picked"
-              :aria-label="c.name"
-              @change="setChoice(c.id, { picked: !choices[c.id]?.picked })"
-            >
+            <Checkbox
+              :model-value="!!choices[c.id]?.picked"
+              class="mt-2"
+              :label="c.name"
+              @update:model-value="setChoice(c.id, { picked: !choices[c.id]?.picked })"
+            />
             <div class="min-w-0 flex-1 space-y-1">
               <div class="flex flex-wrap items-center gap-2">
                 <Input

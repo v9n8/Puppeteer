@@ -9,7 +9,7 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { CalendarClock, Pencil, Play, Plus, RotateCw, Trash2, RefreshCw } from 'lucide-vue-next'
-import { AppSelect, Badge, Banner, Button, EmptyState, InfoTip, Input, Modal, PageHeader, Textarea, ToggleSwitch } from '@/components/ui'
+import { AppSelect, Badge, Banner, Button, Checkbox, EmptyState, InfoTip, Input, Modal, PageHeader, Textarea, ToggleSwitch } from '@/components/ui'
 import { invoke } from '@/lib/tauri'
 import { errorText } from '@/lib/featureGate'
 import { backendErrorText } from '@/lib/backendError'
@@ -359,12 +359,11 @@ async function remove(s: Schedule) {
         </div>
         <div v-if="form.kind === 'weekly'" class="flex flex-wrap gap-1.5">
           <label v-for="d in WEEK" :key="d" class="flex items-center gap-1 rounded border border-border px-2 py-1">
-            <input
-              type="checkbox"
-              class="accent-primary"
-              :checked="form.weekdays.includes(d)"
-              @change="form.weekdays = toggleWeekday(form.weekdays, d)"
-            >
+            <Checkbox
+              :model-value="form.weekdays.includes(d)"
+              :label="dayName(d)"
+              @update:model-value="form.weekdays = toggleWeekday(form.weekdays, d)"
+            />
             {{ dayName(d) }}
           </label>
         </div>
