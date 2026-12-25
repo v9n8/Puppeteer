@@ -174,7 +174,8 @@ export function useLivePaging(d: LivePagingDeps) {
     setLoading(runId, true)
     try {
       const page = await d.runsStore.getRunLogPage(runId, paging.cursor, d.pageStep)
-      if (s.paging !== paging) return
+      // A reload, or a rewind that replaced the session, moved on meanwhile.
+      if (s.paging !== paging || d.live.get(runId) !== s) return
       const parsed = parseStreamLogWindow(page.records, { seedModel: paging.seedModel })
       s.paging = { cursor: page.cursor, hasMore: page.has_more, seedModel: paging.seedModel }
       await keepPlace(runId, () => d.live.replaceEntries(runId, prependPage(s.entries, parsed.entries)))
@@ -206,8 +207,8 @@ export function useLivePaging(d: LivePagingDeps) {
     setLoading(runId, true)
     try {
       const r = await readLiveBackTo(offset, paging, (before, limit) => d.runsStore.getRunLogPage(runId, before, limit))
-      // A reload replaced the copy meanwhile: these pages no longer join it.
-      if (!r || s.paging !== paging) return false
+      // A reload or a rewind replaced the copy meanwhile: these pages no longer join it.
+      if (!r || s.paging !== paging || d.live.get(runId) !== s) return false
       if (r.stop !== 'loaded' && r.stop !== 'start') {
         console.warn('[useLivePaging] paging back to a find hit stopped', runId, r.stop, r.error)
         return false

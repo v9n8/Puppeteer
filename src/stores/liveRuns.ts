@@ -558,6 +558,7 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
     fns.push(
       await listen<{ run_id: string; status: string; reason?: string; end_reason?: string; generation?: number }>(`run:done:${runId}`, (event) => {
         if (isStaleDone(activatedGenerations, runId, event.payload.generation)) return
+        useRunTaskOutputStore().forget(runId)
         flushEvents() // drain any events still buffered this frame before stopping
         settlePartials(s.entries) // a sidecar that died mid-block sent no `result`
         activeRunIds.delete(runId)

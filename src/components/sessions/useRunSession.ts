@@ -139,6 +139,7 @@ function useRunViewLifecycle(s: RunSession) {
     if (projectStore.projects.length === 0) {
       await projectStore.fetchProjects()
     }
+    if (disposed) return
     // Ensure account metadata is available for the header badge.
     if (ghStore.accounts.length === 0) ghStore.fetch().catch(() => {})
     if (glStore.accounts.length === 0) glStore.fetch().catch(() => {})
@@ -150,9 +151,11 @@ function useRunViewLifecycle(s: RunSession) {
     if (azureStore.accounts.length === 0) azureStore.fetch().catch(() => {})
     loadProjectServers()
     repos.value = await projectStore.listRepos(projectId.value)
+    if (disposed) return
     // Opening the view is the one point where History takes the fresh activity
     // order; later background refetches keep the rows where they are.
     await runsStore.fetchRuns(projectId.value, { keepOrder: false })
+    if (disposed) return
     // Preload the project file list so inline-code mentions resolve to links.
     // Not awaited: walking a big repo must not hold back the log, which re-links
     // its messages when the list lands (fileListVersion).
@@ -162,7 +165,7 @@ function useRunViewLifecycle(s: RunSession) {
       // Open at the hit, not where the reader last left this run.
       if (searchHit) scrollMemory.forget(activeRunId.value)
       await loadRunLog(activeRunId.value)
-      if (searchHit) await openRouteSearchHit(searchHit)
+      if (searchHit && !disposed) await openRouteSearchHit(searchHit)
     } else {
       // Bare project route (no runId): reopen the most recent session so the user
       // lands back on their last conversation instead of an empty screen. Runs are
@@ -172,6 +175,7 @@ function useRunViewLifecycle(s: RunSession) {
       const latest = runsStore.runs[0]
       if (latest) await loadRunLog(latest.id)
     }
+    if (disposed) return
     window.addEventListener('focus', onAppFocus)
     window.addEventListener('pointerup', onWindowPointerUp)
     window.addEventListener('keydown', onTurnNavKey)
@@ -183,7 +187,7 @@ function useRunViewLifecycle(s: RunSession) {
     // Drops landing on the file explorer belong to it (copied into the folder
     // under the cursor), and drops on the side chat panel to its own composer,
     // so the composer ignores those positions.
-    dragDropUnlisten = await getCurrentWebview().onDragDropEvent((event) => {
+    dragDropUnlisten = keep(await getCurrentWebview().onDragDropEvent((event) => {
       if (!composerVisible.value) return
       const p = event.payload
       const elsewhere = p.type !== 'leave' && (() => {
@@ -198,7 +202,8 @@ function useRunViewLifecycle(s: RunSession) {
         isDraggingFile.value = false
         if (!elsewhere) void addDroppedPaths(p.paths).catch((e) => toast.error(String(e)))
       }
-    })
+    }))
+    if (disposed) return
 
     // Mirror in any sessions created/continued outside Puppeteer while it was closed
     // (both engines), then surface them in the sidebar.
@@ -210,7 +215,7 @@ function useRunViewLifecycle(s: RunSession) {
     // Live mirror: the backend watches the shared Claude transcript store and
     // emits this when a session changes (new turns from the CLI / VS Code, or a
     // brand-new external session). Refetch the list and reload the viewed run.
-    sessionsChangedUnlisten = await listen<{ project_id: string; run_id?: string }>(
+    sessionsChangedUnlisten = keep(await listen<{ project_id: string; run_id?: string }>(
       'sessions:changed',
       (event) => {
         if (event.payload?.project_id !== projectId.value) return
@@ -223,10 +228,11 @@ function useRunViewLifecycle(s: RunSession) {
           refreshViewedRun(true)
         }
       },
-    )
+    ))
+    if (disposed) return
     // Sessions moved to / out of the Trash elsewhere (another window, the Trash
     // screen): History follows.
-    trashChangedUnlisten = await listen(EVT_TRASH_CHANGED, async () => {
+    trashChangedUnlisten = keep(await listen(EVT_TRASH_CHANGED, async () => {
       await runsStore.fetchRuns(projectId.value)
       // The open session may have been trashed elsewhere (e.g. "delete all" on the
       // Project overview): drop its log and composer binding like handleDeleteRun.
@@ -235,7 +241,7 @@ function useRunViewLifecycle(s: RunSession) {
         clearActiveRunState()
         if (activeRunId.value === openId) router.replace(`/projects/${projectId.value}`)
       }
-    })
+    }))
   })
 
   // When the window regains focus, the run on screen may have been continued
@@ -245,6 +251,10 @@ function useRunViewLifecycle(s: RunSession) {
   let sessionsChangedUnlisten: UnlistenFn | null = null
   let trashChangedUnlisten: UnlistenFn | null = null
   let dragDropUnlisten: UnlistenFn | null = null
+  // Mount awaits, and the view can unmount meanwhile (a quick project tab switch):
+  // the rest of the mount is skipped, and an unlisten that arrives late is called at once.
+  let disposed = false
+  const keep = (fn: UnlistenFn): UnlistenFn | null => (disposed ? (fn(), null) : fn)
 
   // Unbound on unmount so the menu item stops firing into a dead screen.
   let unbindNewSessionMenu: (() => void) | null = null
@@ -263,6 +273,7 @@ function useRunViewLifecycle(s: RunSession) {
   onBeforeUnmount(() => scrollMemory.dispose())
 
   onUnmounted(() => {
+    disposed = true
     // Run event listeners live in the liveRuns store, so they intentionally
     // survive this component unmounting — that's what lets runs keep streaming
     // while the user is on another screen.

@@ -936,9 +936,11 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
 
   // A file menu anywhere (including another webview) asking for an @mention here.
   let mentionUnlisten: UnlistenFn | null = null
+  // The listen can resolve after unmount: release it then, or it outlives the view.
+  let unmounted = false
   async function setupMentionBridge() {
     try {
-      mentionUnlisten = await listen<{ projectPath: string; path: string }>(
+      const unlisten = await listen<{ projectPath: string; path: string }>(
         FILE_MENTION_EVENT,
         (e) => {
           const payload = e.payload
@@ -947,6 +949,8 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
           mentionFileInComposer(payload.path)
         },
       )
+      if (unmounted) unlisten()
+      else mentionUnlisten = unlisten
     } catch {
       /* running outside the Tauri shell */
     }
@@ -975,6 +979,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
 
 
   onUnmounted(() => {
+    unmounted = true
     mentionUnlisten?.()
     mentionUnlisten = null
     draftsStore.flush()

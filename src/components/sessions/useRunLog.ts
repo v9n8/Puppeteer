@@ -1161,11 +1161,12 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
     inputContentError.value = null
     inputContent.value = ''
     try {
-      inputContent.value = await runsStore.readRunInput(runId)
+      const text = await runsStore.readRunInput(runId)
+      if (inputContentRunId.value === runId) inputContent.value = text
     } catch (e) {
-      inputContentError.value = String(e)
+      if (inputContentRunId.value === runId) inputContentError.value = String(e)
     } finally {
-      inputContentLoading.value = false
+      if (inputContentRunId.value === runId) inputContentLoading.value = false
     }
   }
 

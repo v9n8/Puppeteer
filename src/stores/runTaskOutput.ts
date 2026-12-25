@@ -7,7 +7,8 @@ import { applyChunk, applyRunEvent, createTaskOutputState, type LineBuffer, type
  * Live output of each running Bash command (backend `run:task_output:{id}`),
  * per run, in memory only. The live-runs store attaches the listener with the
  * run's others and hands it every run event (`observe`), so a command's live
- * block goes when its real result comes. Cleared when the run ends.
+ * block goes when its real result comes. Cleared by the live-runs store on the
+ * run's `run:done` (`forget`), past its check that drops a stale turn's one.
  */
 export const useRunTaskOutputStore = defineStore('runTaskOutput', () => {
   // Shallow: a buffer is replaced whole on every part, never changed in place.
@@ -15,17 +16,10 @@ export const useRunTaskOutputStore = defineStore('runTaskOutput', () => {
 
   async function listenTo(runId: string): Promise<UnlistenFn> {
     byRun.set(runId, createTaskOutputState(shallowReactive(new Map<string, LineBuffer>())))
-    const unlistenOutput = await listen<unknown>(`run:task_output:${runId}`, (event) => {
+    return listen<unknown>(`run:task_output:${runId}`, (event) => {
       const state = byRun.get(runId)
       if (state) applyChunk(state, event.payload)
     })
-    const unlistenDone = await listen<unknown>(`run:done:${runId}`, () => {
-      byRun.delete(runId)
-    })
-    return () => {
-      unlistenOutput()
-      unlistenDone()
-    }
   }
 
   /** One event of the run's stream (`run:event`). */
