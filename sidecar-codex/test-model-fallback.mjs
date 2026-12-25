@@ -23,7 +23,7 @@ function runSidecar(name, script, { prompts = 1, env = {} } = {}) {
   const work = mkdtempSync(join(tmpdir(), `puppeteer-codex-fallback-${name}-`))
   const log = join(work, 'fixture.log')
   const childEnv = { ...process.env }
-  for (const k of ['PUPPETEER_RESUME_SESSION', 'PUPPETEER_ROLLBACK_TURNS', 'PUPPETEER_CODEX_KEEP_OPEN', 'PUPPETEER_CODEX_DEVELOPER_INSTRUCTIONS', 'PUPPETEER_CODEX_SEED_FRAMING', 'PUPPETEER_CODEX_MCP', 'PUPPETEER_CODEX_MODEL', 'PUPPETEER_CODEX_NO_TOOLS', 'PUPPETEER_CODEX_FALLBACK_MODEL']) delete childEnv[k]
+  for (const k of ['PUPPETEER_RESUME_SESSION', 'PUPPETEER_ROLLBACK_TURNS', 'PUPPETEER_CODEX_KEEP_OPEN', 'PUPPETEER_CODEX_DEVELOPER_INSTRUCTIONS', 'PUPPETEER_CODEX_SEED_FRAMING', 'PUPPETEER_CODEX_MCP', 'PUPPETEER_CODEX_MODEL', 'PUPPETEER_CODEX_NO_TOOLS', 'PUPPETEER_CODEX_FALLBACK_MODEL', 'PUPPETEER_CODEX_VERSION']) delete childEnv[k]
   return new Promise((resolve) => {
     const child = spawn('node', [join(here, 'index.mjs')], {
       cwd: work,
@@ -56,13 +56,12 @@ function runSidecar(name, script, { prompts = 1, env = {} } = {}) {
     const timer = setTimeout(() => { try { child.kill('SIGKILL') } catch {} }, 8000)
     child.on('exit', (code) => {
       clearTimeout(timer)
-      const starts = existsSync(log)
-        ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((m) => m.method === 'turn/start').map((m) => m.params)
-        : []
+      const rpc = existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []
       resolve({
         code,
         out,
-        starts,
+        starts: rpc.filter((m) => m.method === 'turn/start').map((m) => m.params),
+        reverts: rpc.filter((m) => m.method === 'thread/revert').map((m) => m.params.beforeTurnId),
         context: out.filter((m) => m.type === '_puppeteer_context_usage'),
         results: out.filter((m) => m.type === 'result'),
         errors: out.filter((m) => m.type === '_puppeteer_error').map((m) => m.error),
@@ -105,6 +104,8 @@ checks.retryOnFallback = ok.starts.length === 7 && sameModel(ok, 6) && ok.starts
 checks.retryNoFailure = ok.results.length === 1 && ok.results[0].subtype === 'success' && ok.errors.length === 0 && brokerStatus(ok) === 'done'
 checks.retryModelAndUsage = ok.results[0]?.model === 'fb' && ok.results[0]?.usage?.input_tokens === 30 && ok.results[0]?.usage?.output_tokens === 5
 checks.retryLogLine = ok.retried.length === 1 && ok.retried[0] === 'Retried on fb'
+// The fallback try drops the last failed try too, as each same-model retry does.
+checks.retryDropsEachFailedTry = JSON.stringify(ok.reverts) === JSON.stringify(['turn-0', 'turn-1', 'turn-2', 'turn-3', 'turn-4', 'turn-5'])
 
 checks.retryScopes = ok.context.length === 14 && ok.context.every((m, i) =>
   m.seq === i + 1 && m.turnId === `turn-${Math.floor(i / 2)}` && m.model === (i < 12 ? 'fixture' : 'fb') &&
@@ -199,6 +200,25 @@ const verifyRound = ['check', [], null, true]
   f.fb.params({})
   f.fb.retry(failedTurn)
   checks.heldNotReportedOnFailed = f.reported.length === 0
+}
+
+{
+  // Pure: the fallback try drops the last failed try (its turn id) before it starts.
+  const sent = [], timers = []
+  let last = null
+  const fb = createModelFallback({ PUPPETEER_CODEX_FALLBACK_MODEL: 'fb' }, false, () => {}, () => {}, {
+    restart: (a) => { last = a }, schedule: (f) => timers.push(f), clear: () => {},
+    request: async (m, p) => { sent.push(`${m} ${p.threadId} ${p.beforeTurnId}`); return { result: {} } }, thread: () => 'thr',
+  })
+  fb.model(userTurn, false, 'main')
+  for (let i = 0; i < 6; i++) {
+    fb.retry({ turn: { id: `t-${i}`, status: 'failed', error: overloaded } })
+    timers.shift()?.()
+    fb.model(last, false, 'main')
+    await fb.dropFailed()
+    fb.params({})
+  }
+  checks.fallbackDropsLastFailedTry = fb.used === 'fb' && JSON.stringify(sent) === JSON.stringify([0, 1, 2, 3, 4, 5].map((i) => `thread/revert thr t-${i}`))
 }
 
 // The sidecar: an overload, then the turn is interrupted — one error, no retry.

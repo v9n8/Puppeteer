@@ -8,8 +8,11 @@
 //   CALL <function> [json]        a built-in function (e.g. `exec_command`)
 //
 // It records per request only the path, the tool names offered, the tool
-// outputs it got back and which of the caller's `needles` the body holds,
-// never the headers (codex sends its key there).
+// outputs it got back, which of the caller's `needles` the body holds and how
+// often each occurs in its `input`, never the headers (codex sends its key
+// there). With `overloadFirst: n` the first n model calls (after the first
+// `overloadAfter`, default 0) fail as an overloaded OpenAI does, which
+// codex-cli 0.179.0 turns into `serverOverloaded` (test-overload-real-codex.mjs).
 import { createServer } from 'node:http'
 
 // The names a request offers: `mcp__ok/ping` for a namespaced tool, the bare
@@ -58,10 +61,12 @@ function strings(v, out = []) {
 const sse = (res, type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`)
 
 // Starts the API on 127.0.0.1. `api.requests`: `{ path, offered, outputs, found }` per
-// call, `found` being the `needles` some string of the body contains;
-// `api.baseUrl`: the provider's `base_url`.
-export async function startResponsesApi({ needles = [] } = {}) {
+// call, `found` being the `needles` some string of the body contains; a model
+// call adds `served` ('overloaded' | 'ok') and `counts` (needle → occurrences in
+// its `input`); `api.baseUrl`: the provider's `base_url`.
+export async function startResponsesApi({ needles = [], overloadFirst = 0, overloadAfter = 0 } = {}) {
   const requests = []
+  let calls = 0
   const server = createServer((req, res) => {
     let body = ''
     req.on('data', (c) => { body += c })
@@ -75,8 +80,21 @@ export async function startResponsesApi({ needles = [] } = {}) {
       let parsed = {}
       try { parsed = JSON.parse(body) } catch { /* answered as text */ }
       const texts = strings(parsed)
-      requests.push({ path, offered: offeredTools(parsed.tools), outputs: toolOutputs(parsed.input), found: needles.filter((n) => texts.some((t) => t.includes(n))) })
+      const input = JSON.stringify(parsed.input ?? [])
+      const n = calls++ - overloadAfter
+      const served = n >= 0 && n < overloadFirst ? 'overloaded' : 'ok'
+      requests.push({
+        path, offered: offeredTools(parsed.tools), outputs: toolOutputs(parsed.input), found: needles.filter((n) => texts.some((t) => t.includes(n))),
+        served, counts: Object.fromEntries(needles.map((n) => [n, input.split(n).length - 1])),
+      })
       const id = `resp_${requests.length}`
+      if (served === 'overloaded') {
+        res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
+        sse(res, 'response.created', { response: { id } })
+        sse(res, 'response.failed', { response: { id, status: 'failed', error: { code: 'server_is_overloaded', message: 'Our servers are currently overloaded.' } } })
+        res.end()
+        return
+      }
       const call = nextCall(parsed.input)
       const item = call
         ? { id: `fc_${requests.length}`, ...call }

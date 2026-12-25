@@ -94,6 +94,7 @@ function answerAccount(message) {
 // round up to `maxUpdates` (default 40), and a turn/interrupt ends it
 // `interrupted` (test-max-turns.mjs). PUPPETEER_FIXTURE_LIST_MS delays the
 // background-terminal list reply (test-verify-on-stop.mjs).
+// `revertError` answers every thread/revert with that error (test-overload-retry.mjs).
 const usageScript = process.env.PUPPETEER_FIXTURE_USAGE ? JSON.parse(process.env.PUPPETEER_FIXTURE_USAGE) : null
 let usageTurn = 0
 // The paced turn in flight: its id and timer.
@@ -168,6 +169,8 @@ function handleUsage(message) {
   } else if (message.method === 'turn/interrupt' && pacedTurn?.id === message.params?.turnId) {
     send({ jsonrpc: '2.0', id: message.id, result: {} })
     pacedTurn.finish('interrupted')
+  } else if (message.method === 'thread/revert' && usageScript.revertError) {
+    send({ jsonrpc: '2.0', id: message.id, error: usageScript.revertError })
   } else {
     send({ jsonrpc: '2.0', id: message.id, result: {} })
   }

@@ -232,7 +232,7 @@ const CWD = safeCwd()
 // muted log entry, NOT as a system error; debug / trace stay in the run log file only.
 // Use for codex tracing + sidecar notes.
 function note(text, level = 'info') { ctrl('_puppeteer_log', { level, text }) }
-const modelFallback = createModelFallback(process.env, NO_TOOLS, note, (e) => ctrl('_puppeteer_error', { error: describeTurnError(e) }), { restart: (a) => startTurn(...a), idle: () => { currentTurn = null } })
+const modelFallback = createModelFallback(process.env, NO_TOOLS, note, (e) => ctrl('_puppeteer_error', { error: describeTurnError(e) }), { restart: (a) => startTurn(...a), idle: () => { currentTurn = null }, request, thread: () => threadId })
 const verify = verifyRound(process.env, NO_TOOLS, note, (text) => startTurn(text, null, null, true))
 const turnReply = createTurnReply()
 const turnSummary = createTurnSummary({ noTools: NO_TOOLS, cwd: CWD, request, note, refused: refusedParams })
@@ -1462,6 +1462,7 @@ async function startTurn(text, images, state, again, mode, started) {
     const framed = [prefix, resolved.text].filter(Boolean).join('\n\n')
     const input = userInput(framed, images)
     if (resolved.skill) input.push(resolved.skill)
+    await modelFallback.dropFailed()
     const params = modelFallback.params({ threadId, input })
     if (EFFORT) params.effort = EFFORT
     if (model) params.model = model

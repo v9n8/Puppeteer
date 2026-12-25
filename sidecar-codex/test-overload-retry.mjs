@@ -2,8 +2,10 @@
 // the same model with the same params, up to 5 times, waiting 2, 4, 8, 16 and
 // 30 s (scaled down here by PUPPETEER_CODEX_OVERLOAD_WAIT_SCALE). No retry
 // once a tool ran, for a slash call, for another error, or after Stop; Stop
-// during a wait ends the turn `interrupted`. The fallback model after the
-// retries is test-model-fallback.mjs.
+// during a wait ends the turn `interrupted`. Each retry first drops the failed
+// try from the thread (thread/revert by its turn id): Codex keeps an overloaded
+// turn's user message (test-overload-real-codex.mjs). The fallback model after
+// the retries is test-model-fallback.mjs.
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
@@ -25,10 +27,10 @@ checks.scale = overloadWaitScale({}) === 1 && overloadWaitScale({ PUPPETEER_CODE
 
 const OV = { message: 'Selected model is at capacity', codexErrorInfo: 'serverOverloaded', additionalDetails: null }
 const failedTurn = { turn: { status: 'failed', error: OV } }
-const controller = (env = {}) => {
+const controller = (env = {}, extra = {}) => {
   const timers = [], cleared = [], starts = [], notes = []
   const c = createModelFallback(env, false, (t, l) => notes.push([t, l]), () => {},
-    { restart: (a) => starts.push(a), schedule: (f, ms) => timers.push({ f, ms }), clear: (t) => cleared.push(t) })
+    { restart: (a) => starts.push(a), schedule: (f, ms) => timers.push({ f, ms }), clear: (t) => cleared.push(t), ...extra })
   return { c, timers, cleared, starts, notes }
 }
 const userTurn = ['p', [], null, false]
@@ -90,6 +92,61 @@ const userTurn = ['p', [], null, false]
   c.model(starts[0], false, 'main')
   checks.replaySameParams = c.params({ threadId: 't', input: [] }) === first && c.retried
 }
+{
+  // dropFailed: thread/revert names the failed try's turn, once, before its retry starts.
+  const eq = (x, y) => JSON.stringify(x) === JSON.stringify(y)
+  const reverting = (reply, env = {}) => {
+    const sent = []
+    const r = controller(env, { request: async (m, p) => { sent.push([m, p]); if (reply instanceof Error) throw reply; return reply }, thread: () => 'thr' })
+    const fire = async (id) => {
+      r.c.retry({ turn: { id, status: 'failed', error: OV } })
+      r.timers[r.timers.length - 1].f()
+      r.c.model(r.starts[r.starts.length - 1], false, 'main')
+      await r.c.dropFailed()
+      r.c.params({})
+    }
+    return { ...r, sent, fire }
+  }
+  const a = reverting({ result: {} })
+  a.c.model(userTurn, false, 'main')
+  await a.c.dropFailed()
+  const normalTurnNoRevert = !a.sent.length
+  a.c.params({})
+  await a.fire('t-0')
+  await a.c.dropFailed()
+  checks.dropRevertsFailedTurnOnce = normalTurnNoRevert && eq(a.sent, [['thread/revert', { threadId: 'thr', beforeTurnId: 't-0' }]])
+  await a.fire('t-1')
+  checks.dropEachRetry = eq(a.sent.map(([, p]) => p.beforeTurnId), ['t-0', 't-1'])
+  const plain = controller()
+  plain.c.model(userTurn, false, 'main')
+  plain.c.retry({ turn: { id: 't-0', status: 'failed', error: OV } })
+  plain.timers[0].f()
+  plain.c.model(plain.starts[0], false, 'main')
+  await plain.c.dropFailed()
+  checks.dropWithoutRequestNoop = plain.c.retried
+  const idless = reverting({ result: {} })
+  idless.c.model(userTurn, false, 'main')
+  await idless.fire(undefined)
+  checks.dropNeedsTurnId = !idless.sent.length
+  const unknown = reverting({ error: { code: -32601, message: 'method not found' } })
+  unknown.c.model(userTurn, false, 'main')
+  await unknown.fire('t-0')
+  await unknown.fire('t-1')
+  checks.dropUnknownMethodTriedOnce = unknown.sent.length === 1 && !unknown.notes.some(([, l]) => l === 'debug')
+  const notKept = reverting({ error: { code: -32600, message: 'turn not found: t-0' } })
+  notKept.c.model(userTurn, false, 'main')
+  await notKept.fire('t-0')
+  const thrown = reverting(new Error('thread/revert timed out after 60s'))
+  thrown.c.model(userTurn, false, 'main')
+  await thrown.fire('t-0')
+  const debug = (r) => r.notes.filter(([, l]) => l === 'debug').map(([t]) => t)
+  checks.dropRefusedGoesOn = debug(notKept).length === 1 && /thread\/revert: turn not found/.test(debug(notKept)[0]) &&
+    debug(thrown).length === 1 && /timed out/.test(debug(thrown)[0]) && thrown.starts.length === 1
+  const old = reverting({ result: {} }, { PUPPETEER_CODEX_VERSION: '0.133.0' })
+  old.c.model(userTurn, false, 'main')
+  await old.fire('t-0')
+  checks.dropNeverOnRollbackOnlyCodex = !old.sent.length
+}
 
 // ── sidecar + fake app-server ─────────────────────────────────────────────
 // Sends `prompts` once ready; `onLine(msg, child)` sees every output line.
@@ -97,7 +154,7 @@ function runSidecar(name, script, { prompts = ['p0'], env = {}, onLine } = {}) {
   const work = mkdtempSync(join(tmpdir(), `puppeteer-codex-overload-${name}-`))
   const log = join(work, 'fixture.log')
   const childEnv = { ...process.env }
-  for (const k of ['PUPPETEER_RESUME_SESSION', 'PUPPETEER_ROLLBACK_TURNS', 'PUPPETEER_CODEX_KEEP_OPEN', 'PUPPETEER_CODEX_DEVELOPER_INSTRUCTIONS', 'PUPPETEER_CODEX_SEED_FRAMING', 'PUPPETEER_CODEX_SEED_STYLE', 'PUPPETEER_CODEX_MCP', 'PUPPETEER_CODEX_MODEL', 'PUPPETEER_CODEX_NO_TOOLS', 'PUPPETEER_CODEX_FALLBACK_MODEL', 'PUPPETEER_CODEX_OVERLOAD_WAIT_SCALE']) delete childEnv[k]
+  for (const k of ['PUPPETEER_RESUME_SESSION', 'PUPPETEER_ROLLBACK_TURNS', 'PUPPETEER_CODEX_KEEP_OPEN', 'PUPPETEER_CODEX_DEVELOPER_INSTRUCTIONS', 'PUPPETEER_CODEX_SEED_FRAMING', 'PUPPETEER_CODEX_SEED_STYLE', 'PUPPETEER_CODEX_MCP', 'PUPPETEER_CODEX_MODEL', 'PUPPETEER_CODEX_NO_TOOLS', 'PUPPETEER_CODEX_FALLBACK_MODEL', 'PUPPETEER_CODEX_OVERLOAD_WAIT_SCALE', 'PUPPETEER_CODEX_VERSION']) delete childEnv[k]
   return new Promise((resolve) => {
     const child = spawn('node', [join(here, 'index.mjs')], {
       cwd: work,
@@ -135,6 +192,8 @@ function runSidecar(name, script, { prompts = ['p0'], env = {}, onLine } = {}) {
         out,
         rpc,
         starts: rpc.filter((m) => m.method === 'turn/start').map((m) => m.params),
+        reverts: rpc.filter((m) => m.method === 'thread/revert').map((m) => m.params),
+        debug: out.filter((m) => m.type === '_puppeteer_log' && m.level === 'debug').map((m) => m.text),
         results: out.filter((m) => m.type === 'result'),
         errors: out.filter((m) => m.type === '_puppeteer_error').map((m) => m.error),
         warns: out.filter((m) => m.type === '_puppeteer_log' && /^Codex is overloaded, retrying/.test(m.text)).map((m) => m.text),
@@ -166,6 +225,21 @@ checks.recoverOneResult = ok.results.length === 1 && ok.results[0].subtype === '
   ok.errors.length === 0 && ok.count('_puppeteer_turn_failed') === 0 && brokerStatus(ok) === 'done'
 checks.recoverWarns = same(ok.warns, ['Codex is overloaded, retrying (1/5) in 2 s', 'Codex is overloaded, retrying (2/5) in 4 s'])
 checks.recoverFast = Date.now() - t0 < 5000
+// The failed try is kept by Codex: each retry drops exactly that one turn first.
+const order = (run) => run.rpc.filter((m) => /^(turn\/start|thread\/revert|thread\/rollback)$/.test(m.method))
+  .map((m) => m.method === 'turn/start' ? 'start' : `${m.method}(${m.params.threadId},${m.params.beforeTurnId})`)
+checks.recoverDropsEachFailedTry = same(order(ok), ['start', 'thread/revert(fixture-thread,turn-0)', 'start', 'thread/revert(fixture-thread,turn-1)', 'start'])
+
+// The failed try was not kept: Codex refuses the revert, nothing is dropped and the retry goes on.
+const notKept = await runSidecar('not-kept', { turns: [fail, fail, {}], revertError: { code: -32600, message: 'turn not found: turn-0' } })
+checks.notKeptDropsNothing = notKept.starts.length === 3 && notKept.reverts.length === 2 && notKept.results.length === 1 &&
+  notKept.results[0].subtype === 'success' && notKept.errors.length === 0 && !notKept.rpc.some((m) => m.method === 'thread/rollback') &&
+  notKept.debug.filter((t) => /thread\/revert: turn not found/.test(t)).length === 2
+// A codex without thread/revert is asked once; one with rollback only (0.133) never.
+const unknown = await runSidecar('revert-unknown', { turns: [fail, fail, {}], revertError: { code: -32601, message: 'method not found' } })
+checks.unknownRevertAskedOnce = unknown.starts.length === 3 && unknown.reverts.length === 1 && unknown.results[0]?.subtype === 'success'
+const old = await runSidecar('rollback-only', { turns: [fail, fail, {}] }, { env: { PUPPETEER_CODEX_VERSION: '0.133.0' } })
+checks.rollbackOnlyNoDrop = old.starts.length === 3 && !old.rpc.some((m) => /^thread\/(revert|rollback)$/.test(m.method)) && old.results[0]?.subtype === 'success'
 
 // A tool ran before the overload: no retry, the error and its hint as today.
 const tools = {
@@ -173,8 +247,10 @@ const tools = {
   fileChange: { id: 'f1', type: 'fileChange', changes: [{ path: 'a.txt', kind: { type: 'add' }, diff: 'x' }], status: 'completed' },
   mcp: { id: 'm1', type: 'mcpToolCall', server: 's', tool: 't', status: 'completed', arguments: {}, result: { content: [] }, error: null },
 }
+const noRetryRuns = []
 for (const [name, item] of Object.entries(tools)) {
   const run = await runSidecar(`tool-${name}`, { turns: [{ ...fail, items: [item] }, {}] })
+  noRetryRuns.push(run)
   checks[`noRetryAfter_${name}`] = run.starts.length === 1 && run.warns.length === 0 && run.errors.length === 1 &&
     run.errors[0].startsWith(HINT) && run.results[0]?.subtype === 'error_during_execution'
 }
@@ -183,6 +259,7 @@ for (const [name, item] of Object.entries(tools)) {
 const always = await runSidecar('always', { turns: Array(7).fill(fail) })
 checks.alwaysSixStarts = always.starts.length === 6 && always.warns.length === 5 &&
   same(always.warns.map((w) => w.match(/in (\d+) s$/)[1]), ['2', '4', '8', '16', '30'])
+checks.alwaysDropsEachRetry = same(always.reverts.map((p) => p.beforeTurnId), ['turn-0', 'turn-1', 'turn-2', 'turn-3', 'turn-4'])
 checks.alwaysFails = always.results.length === 1 && always.results[0].subtype === 'error_during_execution' &&
   always.results[0].errors[0].startsWith(HINT) && always.errors.length === 1 && brokerStatus(always) === 'failed'
 
@@ -279,6 +356,9 @@ const stopHeld = await runSidecar('stop-held', null, {
 })
 checks.stopHeldNoRetry = stopHeld.starts.length === 1 && stopHeld.warns.length === 0 && stopHeld.errors.length === 1 &&
   stopHeld.errors[0].startsWith(HINT) && stopHeld.results.length === 1 && stopHeld.count('_puppeteer_done') === 1
+
+// No retry (a tool ran, a slash call, Stop, another error): nothing is dropped.
+checks.noRetryNoDrop = [...noRetryRuns, compact, stop, stopHeld, other].every((r) => !r.rpc.some((m) => /^thread\/(revert|rollback)$/.test(m.method)))
 
 const failed = Object.keys(checks).filter((k) => !checks[k])
 console.log(JSON.stringify({ failed, pass: !failed.length }))
