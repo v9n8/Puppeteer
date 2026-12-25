@@ -4,15 +4,14 @@ import { reactive, shallowReactive, computed } from 'vue'
 import { emit, listen, type UnlistenFn } from '@tauri-apps/api/event'
 import {
   applyContextUsage,
-  isDebugLogLevel,
   nextLiveStatus,
-  pushStderrLine,
   settlePartials,
   type LiveStatus,
   type StreamEntry,
   type ImageAttachment,
 } from '@/lib/streamEvents'
-import { applyPromptEcho } from '@/lib/promptEcho'
+import { applyPromptEcho, pushSentPrompt } from '@/lib/promptEcho'
+import { applyQueuedOutput, queuedOutput, scanNewSystem } from '@/lib/liveFrameScan'
 import { isSlashListEvent, parseSlashMeta, type SlashMeta } from '@/lib/codexSlash'
 import { COMPLETE_PAGING, toolIndexOf, type LivePaging } from '@/lib/livePaging'
 import { standingPermissionDecision } from '@/lib/permissionMemory'
@@ -363,7 +362,7 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
     const s = ensure(runId, projectId)
     s.hasStreamEvents = true
     // `echoPending`: the backend echoes the logged prompt to every window (RT-06).
-    s.entries.push({ kind: 'user', text, ...(images?.length ? { images } : {}), echoPending: true })
+    pushSentPrompt(s.entries, { kind: 'user', text, ...(images?.length ? { images } : {}), echoPending: true })
     // The reactive copy, so a turn set on it later (Rewind) re-renders.
     return s.entries[s.entries.length - 1]
   }
@@ -452,28 +451,13 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
     const toolIndex = toolIndexes.get(runId)!
     const fns: UnlistenFn[] = []
 
-    fns.push(
-      await listen<{ run_id: string; line: string; is_stderr: boolean; level?: string }>(
-        `run:output:${runId}`,
-        (event) => {
-          const { line, is_stderr, level } = event.payload
-          pushOutputLine(s, line, is_stderr)
-          if (s.hasStreamEvents) {
-            if (level && level !== 'error') {
-              if (!isDebugLogLevel(level)) s.entries.push({ kind: 'log', level, text: line })
-            } else if (is_stderr) pushStderrLine(s.entries, line)
-          }
-        },
-      ),
-    )
-
     // ── Batched stream-event processing ─────────────────────────────────────
-    // Stream events arrive in rapid bursts (tool spam, or the flush released
-    // when a permission is allowed). Applying + re-rendering per event freezes
-    // the main thread. Buffer the raw payloads and drain them once per frame so
-    // the UI re-renders at most ~once/frame no matter how fast events land. A
-    // setTimeout fallback covers a hidden window (rAF is paused there) so a
-    // background run's state still advances.
+    // Stream events and output lines arrive in rapid bursts (tool spam, or the
+    // flush released when a permission is allowed). Applying + re-rendering
+    // per event freezes the main thread. Buffer the raw payloads and drain
+    // them once per frame so the UI re-renders at most ~once/frame no matter
+    // how fast events land. A setTimeout fallback covers a hidden window (rAF
+    // is paused there) so a background run's state still advances.
     let eventBuffer: unknown[] = []
     let flushScheduled = false
     // The puppeteer MCP sidecar writes projects/repos, session flags / archive
@@ -494,6 +478,7 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
         accountId: run?.codex_account_id || undefined,
       })
       for (const payload of batch) {
+        if (applyQueuedOutput(s.entries, payload)) continue
         applyPromptEcho({ entries: s.entries, toolIndex }, payload)
         s.liveStatus = nextLiveStatus(s.liveStatus, payload)
         const p = payload as Record<string, unknown> | null
@@ -533,12 +518,8 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
         // only a fallback for engines that never emit per-message usage.
         if (!isCodexContext(s.codexContext)) applyContextUsage(s, payload, Date.now())
       }
-      // sessionId/model come from a system entry; scan once per flush, not per
-      // event (the earlier per-event O(n) scan grew costly on long sessions).
-      for (const e of s.entries) {
-        if (e.kind === 'system' && e.sessionId) s.sessionId = e.sessionId
-        if (e.kind === 'system' && e.model) s.model = e.model
-      }
+      // sessionId/model: only what this batch can have added (lib/liveFrameScan).
+      Object.assign(s, scanNewSystem(s.entries, batch))
     }
     const scheduleFlush = () => {
       if (flushScheduled) return
@@ -553,6 +534,19 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
         eventBuffer.push(event.payload)
         scheduleFlush()
       }),
+    )
+
+    fns.push(
+      await listen<{ run_id: string; line: string; is_stderr: boolean; level?: string }>(
+        `run:output:${runId}`,
+        (event) => {
+          const { line, is_stderr, level } = event.payload
+          pushOutputLine(s, line, is_stderr)
+          if (!s.hasStreamEvents) return
+          eventBuffer.push(queuedOutput(line, is_stderr, level))
+          scheduleFlush()
+        },
+      ),
     )
 
     fns.push(

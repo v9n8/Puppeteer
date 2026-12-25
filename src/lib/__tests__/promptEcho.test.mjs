@@ -15,7 +15,7 @@ register(
         }
       }`),
 )
-const { applyPromptEcho } = await import('../promptEcho.ts')
+const { applyPromptEcho, pushSentPrompt } = await import('../promptEcho.ts')
 const { createStreamState, applyStreamEvent } = await import('../streamEvents.ts')
 
 const prompt = (content, turn) => ({ type: 'user', message: { role: 'user', content }, ...(turn !== undefined ? { turn } : {}) })
@@ -153,4 +153,114 @@ test('reopening: a logged steer record yields steer, steer id and quote set, no 
   const old = state()
   applyStreamEvent(old, steerRec('> q\n\nreply'))
   assert.deepEqual(old.entries, [{ kind: 'user', text: '> q\n\nreply', steer: true }])
+})
+
+// AF-08: with no echo pending, telling a prompt's echo apart must not walk the
+// list once per stream event (a long session folds hundreds per frame).
+const se = (event) => ({ type: 'stream_event', event, parent_tool_use_id: null })
+const assistant = (content, parent = null) => ({ type: 'assistant', message: { role: 'assistant', content }, parent_tool_use_id: parent })
+const use = (id, name, input) => assistant([{ type: 'tool_use', id, name, input }])
+const res = (id, content, extra = {}) => ({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content, is_error: false, ...extra }] }, parent_tool_use_id: null })
+
+/** `entries` behind a proxy counting element reads; `count()` reads the tally. */
+function counted(entries) {
+  let reads = 0
+  const proxy = new Proxy(entries, {
+    get(t, k, r) {
+      if (typeof k === 'string' && /^\d+$/.test(k)) reads++
+      return Reflect.get(t, k, r)
+    },
+  })
+  return { proxy, count: () => reads }
+}
+
+function session(extra = []) {
+  const s = createStreamState()
+  applyStreamEvent(s, use('t0', 'Bash', { command: 'ls' }))
+  for (let i = 0; i < 48; i++) applyStreamEvent(s, assistant([{ type: 'text', text: `line ${i}` }]))
+  s.entries.push(...extra)
+  return s
+}
+
+test('no pending echo: a stream event reads no entry beyond the fold itself', () => {
+  const events = [
+    assistant([{ type: 'text', text: 'more' }]),
+    se({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'x' } }),
+    res('t0', 'ok'),
+    { type: 'result', subtype: 'success', is_error: false, result: 'done' },
+  ]
+  for (const evt of events) {
+    const a = session()
+    const b = session()
+    const ca = counted(a.entries)
+    const cb = counted(b.entries)
+    applyPromptEcho({ entries: ca.proxy, toolIndex: a.toolIndex }, evt)
+    applyStreamEvent({ entries: cb.proxy, toolIndex: b.toolIndex }, evt)
+    assert.equal(ca.count(), cb.count(), `extra entry reads for ${evt.type}`)
+    assert.deepEqual(a.entries, b.entries)
+  }
+})
+
+test('a tool-result-only user event is never an echo', () => {
+  const events = [
+    res('t0', 'ok'),
+    res('t0', [{ type: 'text', text: 'ok' }]),
+    res('t0', 'boom', { is_error: true }),
+    res('gone', 'outside the window'),
+    { type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't0', content: 'a' }, { type: 'tool_result', tool_use_id: 't0', content: 'b' }] } },
+  ]
+  for (const evt of events) {
+    // A pending entry is present, so the old path did build the echo for these.
+    const a = session([sent('ok')])
+    const b = session([sent('ok')])
+    applyPromptEcho(a, evt)
+    applyStreamEvent(b, evt)
+    assert.deepEqual(a.entries, b.entries)
+  }
+})
+
+test('a prompt echo with nothing pending reads no entry beyond the fold, once the list is counted', () => {
+  const a = session()
+  const b = session()
+  const ca = counted(a.entries)
+  const cb = counted(b.entries)
+  const sa = { entries: ca.proxy, toolIndex: a.toolIndex }
+  const sb = { entries: cb.proxy, toolIndex: b.toolIndex }
+  // The first echo on a list not seen yet counts its pending entries once.
+  applyPromptEcho(sa, prompt('from the phone', 1))
+  applyStreamEvent(sb, prompt('from the phone', 1))
+  const [ra, rb] = [ca.count(), cb.count()]
+  for (const evt of [prompt('again', 2), prompt([{ type: 'tool_result', tool_use_id: 't0', content: 'x' }, { type: 'text', text: 'and this' }], 3)]) {
+    applyPromptEcho(sa, evt)
+    applyStreamEvent(sb, evt)
+  }
+  assert.equal(ca.count() - ra, cb.count() - rb)
+  assert.deepEqual(a.entries, b.entries)
+})
+
+test('a prompt sent after the list was counted is claimed by its echo, once', () => {
+  const c = counted([])
+  const s = { ...createStreamState(), entries: c.proxy }
+  applyPromptEcho(s, prompt('other window', 1))
+  pushSentPrompt(s.entries, sent('mine'))
+  applyPromptEcho(s, prompt('mine', 2))
+  assert.equal(s.entries.length, 2)
+  assert.equal(s.entries[1].turn, 2)
+  assert.equal(s.entries[1].echoPending, undefined)
+  // The claim left nothing pending: the next echo reads only what the fold reads.
+  const twin = counted(s.entries.map((e) => ({ ...e })))
+  const before = c.count()
+  applyPromptEcho(s, prompt('mine', 3))
+  applyStreamEvent({ ...createStreamState(), entries: twin.proxy }, prompt('mine', 3))
+  assert.ok(c.count() - before <= twin.count(), `echo read ${c.count() - before}, fold alone ${twin.count()}`)
+  assert.equal(s.entries.length, 3)
+})
+
+test('a swapped-in list (paging, a dropped echo) keeps the pending entries it carries', () => {
+  const s = state([])
+  pushSentPrompt(s.entries, sent('mine'))
+  const paged = { ...s, entries: [{ kind: 'text', text: 'older page' }, ...s.entries] }
+  applyPromptEcho(paged, prompt('mine', 4))
+  assert.equal(paged.entries.length, 2)
+  assert.equal(paged.entries[1].turn, 4)
 })

@@ -11,13 +11,44 @@ import { applyStreamEvent, createStreamState, type StreamEntry, type StreamState
 
 type UserEntry = Extract<StreamEntry, { kind: 'user' }>
 
+// Pending echoes per entry list: a window following a run it did not send to
+// gets every prompt echo with nothing pending and must not walk the list for
+// each (AF-08). A list not seen yet (a new session, a page swapped in by
+// `liveRuns.replaceEntries`) is counted once.
+const pendingEchoes = new WeakMap<readonly StreamEntry[], number>()
+
+function pendingCount(entries: readonly StreamEntry[]): number {
+  let n = pendingEchoes.get(entries)
+  if (n === undefined) {
+    n = 0
+    for (const e of entries) if (e.kind === 'user' && e.echoPending) n++
+    pendingEchoes.set(entries, n)
+  }
+  return n
+}
+
+/** Push a prompt this window sent (`echoPending`), counted so its echo is looked for. */
+export function pushSentPrompt(entries: StreamEntry[], entry: UserEntry): void {
+  const n = pendingCount(entries)
+  entries.push(entry)
+  pendingEchoes.set(entries, n + 1)
+}
+
 /** The user entry a prompt's log line renders as, or null for any other event. */
 function echoEntry(evt: unknown): UserEntry | null {
   if (!evt || typeof evt !== 'object' || (evt as Record<string, unknown>).type !== 'user') return null
+  // A tool's result is never a prompt; skipping it keeps result bursts cheap.
+  if (onlyToolResults(evt as Record<string, unknown>)) return null
   const tmp = createStreamState()
   applyStreamEvent(tmp, evt)
   const only = tmp.entries.length === 1 ? tmp.entries[0] : null
   return only?.kind === 'user' ? only : null
+}
+
+function onlyToolResults(evt: Record<string, unknown>): boolean {
+  const content = (evt.message as Record<string, unknown> | undefined)?.content
+  return Array.isArray(content) && content.length > 0
+    && content.every((b) => (b as Record<string, unknown> | null)?.type === 'tool_result')
 }
 
 /**
@@ -49,12 +80,15 @@ export function findEchoedEntry(entries: StreamEntry[], echo: UserEntry): number
  * `applyStreamEvent` as before.
  */
 export function applyPromptEcho(state: Pick<StreamState, 'entries' | 'toolIndex'>, evt: unknown): void {
-  const pending = state.entries.some((e) => e.kind === 'user' && e.echoPending)
-  const echo = pending ? echoEntry(evt) : null
-  const at = echo ? findEchoedEntry(state.entries, echo) : -1
+  // Only a prompt's log line can be an echo, and telling one reads no entry:
+  // the list is searched for its pending copy only then, and only when one is.
+  const echo = echoEntry(evt)
+  const pending = echo ? pendingCount(state.entries) : 0
+  const at = echo && pending ? findEchoedEntry(state.entries, echo) : -1
   if (echo && at >= 0) {
     const mine = state.entries[at] as UserEntry
     delete mine.echoPending
+    pendingEchoes.set(state.entries, pending - 1)
     if (mine.turn === undefined && echo.turn !== undefined) mine.turn = echo.turn
     if (mine.at === undefined && echo.at !== undefined) mine.at = echo.at
     // The steer flag places it once the engine took it (lib/streamSteer).
