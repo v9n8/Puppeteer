@@ -602,7 +602,9 @@ async fn run_ssh_probe(server: &VpsServer) -> TestConnectionResult {
         .arg("puppeteer-ok");
     cmd.stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped());
+        .stderr(std::process::Stdio::piped())
+        // A timed-out probe drops the `output()` future: the ssh process must die with it.
+        .kill_on_drop(true);
 
     let output = match tokio::time::timeout(SSH_TIMEOUT, cmd.output()).await {
         Ok(Ok(o)) => o,
@@ -834,6 +836,14 @@ pub async fn unmap_server(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ssh_probe_dies_with_its_timeout() {
+        let src = include_str!("vps_servers.rs");
+        let probe = &src[src.find("async fn run_ssh_probe(").unwrap()..];
+        let probe = &probe[..probe.find(".output()").unwrap()];
+        assert!(probe.contains(".kill_on_drop(true)"), "a timed-out ssh must be killed");
+    }
 
     #[test]
     fn sanitize_key_filename_keeps_safe_names() {

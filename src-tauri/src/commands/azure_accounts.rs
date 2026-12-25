@@ -511,6 +511,41 @@ fn azure_label_taken_msg(label: &str) -> String {
     format!("An Azure account labelled '{label}' already exists.")
 }
 
+/// Store a new account once its login is proven, with what `az account show` read. The label
+/// is checked again: the login can take minutes, and another account may have taken it since.
+async fn insert_logged_in_account(
+    db: &Db,
+    id: &str,
+    label: &str,
+    tenant: Option<&str>,
+    tags: Option<&str>,
+    v: &AzureValidation,
+) -> Result<(), String> {
+    if azure_label_taken(db, label, None).await? {
+        return Err(azure_label_taken_msg(label));
+    }
+    let now = chrono::Utc::now().to_rfc3339();
+    sqlx::query(
+        "INSERT INTO azure_accounts (id, label, tenant, tags, tenant_id, subscription_id, \
+         subscription_name, user_name, last_validated_at, created_at) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(id)
+    .bind(label)
+    .bind(tenant)
+    .bind(tags)
+    .bind(&v.tenant_id)
+    .bind(&v.subscription_id)
+    .bind(&v.subscription_name)
+    .bind(&v.user_name)
+    .bind(&now)
+    .bind(&now)
+    .execute(db)
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn create_azure_account(
     app: AppHandle,
@@ -526,21 +561,10 @@ pub async fn create_azure_account(
     let subscription = clean_optional(payload.subscription);
     let tags = clean_optional(payload.tags);
     let id = Uuid::new_v4().to_string();
-    let now = chrono::Utc::now().to_rfc3339();
     let dir = account_dir(&id)?;
 
-    sqlx::query(
-        "INSERT INTO azure_accounts (id, label, tenant, tags, created_at) VALUES (?, ?, ?, ?, ?)",
-    )
-    .bind(&id)
-    .bind(&label)
-    .bind(&tenant)
-    .bind(&tags)
-    .bind(&now)
-    .execute(db.inner())
-    .await
-    .map_err(|e| e.to_string())?;
-
+    // The row is written only after the login succeeds: quitting the app mid-login
+    // (up to AZ_LOGIN_TIMEOUT) must not leave an unvalidated account behind.
     let lock = account_lock(&id);
     let _guard = lock.lock().await;
     let setup = async {
@@ -551,15 +575,19 @@ pub async fn create_azure_account(
             az_account_set(&dir, sub).await?;
         }
         let validation = az_account_show(&dir).await?;
-        store_validation(db.inner(), &id, &validation).await
+        insert_logged_in_account(
+            db.inner(),
+            &id,
+            &label,
+            tenant.as_deref(),
+            tags.as_deref(),
+            &validation,
+        )
+        .await
     }
     .await;
 
     if let Err(e) = setup {
-        let _ = sqlx::query("DELETE FROM azure_accounts WHERE id = ?")
-            .bind(&id)
-            .execute(db.inner())
-            .await;
         crate::azure_sandbox::remove_account_dir(&dir);
         return Err(e);
     }
@@ -902,12 +930,54 @@ mod tests {
         };
         let create = body("pub async fn create_azure_account(");
         let check = create.find("azure_label_taken(").expect("create checks the label");
-        assert!(check < create.find("INSERT INTO azure_accounts").unwrap());
-        assert!(check < create.find("az_login(").unwrap());
+        let login = create.find("az_login(").expect("create logs in");
+        assert!(check < login);
+        // The row is written only once the login is proven, so a quit mid-login leaves none.
+        assert!(login < create.find("insert_logged_in_account(").expect("create stores the row"));
+        assert!(!create.contains("DELETE FROM azure_accounts"));
+        assert!(create.contains("remove_account_dir("));
+        let insert = body("async fn insert_logged_in_account(");
+        let recheck = insert.find("azure_label_taken(").expect("label checked again after login");
+        assert!(recheck < insert.find("INSERT INTO azure_accounts").unwrap());
         let update = body("pub async fn update_azure_account(");
         let check = update.find("azure_label_taken(").expect("update checks the label");
         assert!(check < update.find("az_account_set(").unwrap());
         assert!(update.contains("label != current.label"));
+    }
+
+    #[tokio::test]
+    async fn a_logged_in_account_is_stored_whole_or_not_at_all() {
+        let db = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+        let v = AzureValidation {
+            tenant_id: "ten-1".into(),
+            subscription_id: "sub-1".into(),
+            subscription_name: "Dev".into(),
+            user_name: "me@example.com".into(),
+        };
+        insert_logged_in_account(&db, "a1", "Prod", None, Some("t"), &v).await.unwrap();
+        let row = sqlx::query(
+            "SELECT subscription_id, user_name, last_validated_at FROM azure_accounts WHERE id = 'a1'",
+        )
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        assert_eq!(row.get::<String, _>("subscription_id"), "sub-1");
+        assert_eq!(row.get::<String, _>("user_name"), "me@example.com");
+        assert!(row.get::<Option<String>, _>("last_validated_at").is_some());
+
+        // Another account took the label while this one was logging in: nothing is stored.
+        let taken = insert_logged_in_account(&db, "a2", "prod", None, None, &v).await;
+        assert_eq!(taken, Err(azure_label_taken_msg("prod")));
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM azure_accounts WHERE id = 'a2'")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        assert_eq!(count, 0);
     }
 
     #[test]
