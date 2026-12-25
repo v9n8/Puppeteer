@@ -125,9 +125,10 @@ jobs:
       - name: Build frontend
         run: pnpm build:vite
 
-      # Changed files only: the repo as a whole still has older eslint errors.
-      # History is fetched here, not at checkout, so the size gate in build:vite
-      # keeps its shallow skip (the detect job judges size against the full range).
+      # Changed files only, for a short log that points at what this change
+      # touched; the next step gates the whole tree. History is fetched here, not
+      # at checkout, so the size gate in build:vite keeps its shallow skip (the
+      # detect job judges size against the full range).
       # Only events with a base, as for the size gate in detect.
       - name: Lint changed files
         if: github.event_name == 'pull_request' || github.event_name == 'push'
@@ -140,8 +141,13 @@ jobs:
           fi
           node scripts/lint-changed.mjs
 
-      # Lint changed files only sees what a change touches; this holds all of
-      # src/ to the no-primitive-restyle baseline (parse only, a few seconds).
+      # The whole tree has no eslint errors (warnings do not fail), so a rule
+      # turned into an error also fails on files this change did not touch.
+      - name: Lint the whole tree
+        run: pnpm lint:check
+
+      # lint:check already fails on a new restyle offender; this also fails on a
+      # stale no-primitive-restyle baseline entry (parse only, a few seconds).
       - name: Check primitive restyle baseline
         run: node scripts/eslint-restyle-baseline.mjs --check
 

@@ -51,3 +51,23 @@ test('the lint-sidecar CI job lints exactly the sidecar dirs lint-changed lints'
   const sidecarDirs = LINT_DIR_NAMES.filter((d) => d.startsWith('sidecar'))
   assert.deepEqual(cmd[1].trim().split(/\s+/).sort(), [...sidecarDirs].sort())
 })
+
+test('the frontend CI job lints the whole tree after the changed files, as a gate', () => {
+  const ci = readFileSync(new URL('../../../.github/workflows/ci.yml', import.meta.url), 'utf8')
+  const start = ci.indexOf('\n  frontend:\n')
+  assert.ok(start >= 0, 'frontend job not found in ci.yml')
+  const rest = ci.slice(start + 1)
+  const next = rest.slice(1).search(/\n {2}[\w-]+:\n/)
+  const job = next < 0 ? rest : rest.slice(0, next + 1)
+  const changed = job.indexOf('node scripts/lint-changed.mjs')
+  const stepAt = job.indexOf('- name: Lint the whole tree\n')
+  assert.ok(changed >= 0, 'lint-changed step not found in the frontend job')
+  assert.ok(stepAt > changed, 'no "Lint the whole tree" step after lint-changed in the frontend job')
+  // The step ends at a blank line or the next step / comment at step indent.
+  const tail = job.slice(stepAt)
+  const end = tail.slice(1).search(/\n\s*\n|\n {6}[-#]/)
+  const step = end < 0 ? tail : tail.slice(0, end + 1)
+  assert.match(step, /^\s*run: pnpm lint:check$/m)
+  assert.doesNotMatch(step, /continue-on-error/, 'the whole-tree lint must fail the job')
+  assert.doesNotMatch(step, /^\s*if:/m, 'the whole-tree lint must run on every event')
+})

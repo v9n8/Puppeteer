@@ -10,11 +10,11 @@
  *                                                     on a baseline that lists
  *                                                     more than exists
  *
- * Why --check as well: CI lints changed files only, so this walks all of src/
- * (parse only, no type info) to hold the whole tree to the baseline. A stale
- * entry (fixed offender still counted) fails too: left alone it would let the
- * same offender come back unnoticed. The baseline only shrinks: regenerate it
- * after fixing offenders, never to hide a new one.
+ * Why --check as well: the rule is an error, so `pnpm lint:check` already fails
+ * on a new offender, but eslint cannot see a stale entry (fixed offender still
+ * counted). This walks all of src/ (parse only, no type info) and fails on one:
+ * left alone it would let the same offender come back unnoticed. The baseline
+ * only shrinks: regenerate it after fixing offenders, never to hide a new one.
  */
 import { readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'

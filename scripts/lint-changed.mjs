@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
  * Run eslint (never --fix) on the src/, scripts/, sidecar/, sidecar-codex/,
- * sidecar-mcp/ and sidecar-proxy/ files changed since a base commit. The repo
- * as a whole still has older eslint errors, so CI gates only the files a change
- * touches.
+ * sidecar-mcp/ and sidecar-proxy/ files changed since a base commit. It is the
+ * quick local check (`pnpm lint:changed`) and gives CI a short log of what a
+ * change touched; CI also lints the whole tree with `pnpm lint:check`.
  *
  * The base and the changed files come from check-file-growth.mjs: BASE_SHA
  * (set by CI), else the merge-base with origin/main, else with main.
