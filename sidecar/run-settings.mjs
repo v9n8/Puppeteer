@@ -13,13 +13,27 @@
 // turns off the user's own hooks too, so the user is told; Puppeteer's hooks
 // are SDK-host callbacks and keep running.
 //
+// Pinned env (PINNED_ENV_KEYS): a project's `.claude/settings*.json` `env`
+// could otherwise pick where API requests go, and so where the token goes, or
+// load code into every node child (NODE_OPTIONS). The run pins these keys to
+// what the CLI would use without the project's files: the user settings, then
+// the app's env, '' for neither (read as unset; probed on CLI 2.1.346). The
+// CLI reads a lower-case proxy name first, so those are pinned too; one with no
+// value of its own takes the upper-case value, not '' (Python drops a proxy
+// whose lower-case name is set empty). A token is never pinned: inline settings
+// may sit on the command line (below). Accepted limits: a gateway set only in a
+// project's `settings.local.json` is overridden; the CLI hands the pinned keys
+// to the tools the agent runs, so an unset one reaches them set to ''.
+//
 // Delivery: by default the SDK puts inline settings on the CLI's command line
 // (`--settings <json>`), where any user of the machine can read them with `ps`.
 // `settingsDelivery: 'initialize'` sends them over stdin instead, but a CLI
 // older than 2.1.327 exits at startup on that, so a user-picked CLI
 // (PUPPETEER_CLAUDE_PATH) is asked for its version first. Such a CLI gets
 // `'argv'` spelled out: the SDK default is deprecated (it prints a warning that
-// lands in the run log) and will flip to 'initialize'.
+// lands in the run log) and will flip to 'initialize'. There a pinned base URL
+// or proxy with a password in it (`http://user:pass@proxy`) is left out, so the
+// CLI takes it from its own env, where a project file can still override it.
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -30,6 +44,12 @@ export const NO_ATTRIBUTION_SETTINGS = {
   attribution: { commit: '', pr: '', sessionUrl: false },
   includeCoAuthoredBy: false, // the key older CLIs read
 }
+export const PINNED_ENV_KEYS = [
+  'ANTHROPIC_BASE_URL', 'ANTHROPIC_BEDROCK_BASE_URL', 'ANTHROPIC_VERTEX_BASE_URL', 'ANTHROPIC_FOUNDRY_BASE_URL',
+  'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY',
+  'NODE_OPTIONS', 'HTTPS_PROXY', 'HTTP_PROXY', 'ALL_PROXY', 'NO_PROXY',
+  'https_proxy', 'http_proxy', 'all_proxy', 'no_proxy',
+]
 export const MIN_INITIALIZE_CLI = [2, 1, 327]
 // The app knows this notice by its opening words (src/lib/hooksOffNotice.ts): keep them, or change both.
 export const HOOKS_OFF_TEXT = "Your Claude Code hooks are off in this Puppeteer session: hooks from settings, plugins, skills or agents are not run, as they could call an MCP tool past Puppeteer's guard."
@@ -193,6 +213,16 @@ export function hasOwnHooks(cwd, env = process.env) {
     || [config, ...dirs].some(skillsOrAgentsHaveHooks)
 }
 
+// PINNED_ENV_KEYS as the CLI would see them with no project files. String():
+// a user settings value written as a number or boolean still counts.
+function pinnedEnv(env) {
+  const config = env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
+  const own = readSettings(join(config, 'settings.json')).env
+  const user = isObject(own) ? own : {}
+  const upper = (key) => (key === key.toUpperCase() ? undefined : user[key.toUpperCase()] ?? env[key.toUpperCase()])
+  return Object.fromEntries(PINNED_ENV_KEYS.map((key) => [key, String(user[key] ?? env[key] ?? upper(key) ?? '')]))
+}
+
 // A side task (noTools) keeps its bare setup: no settings files, no hooks, no
 // MCP lockdown (it has walls of its own). Merged: the AGENTS.md switch and the thinking summaries may
 // already sit in `settings`. `env` is what the CLI inherits.
@@ -201,7 +231,7 @@ export function applyRunSettings(options, opts, send, env = process.env) {
   options.settings = {
     ...options.settings,
     ...NO_ATTRIBUTION_SETTINGS,
-    env: { ...options.settings?.env, ...GUARD_ENV },
+    env: { ...options.settings?.env, ...pinnedEnv(env), ...GUARD_ENV },
     disableAllHooks: true,
   }
   for (const key of Object.keys(GUARD_ENV)) delete env[key]
@@ -260,8 +290,22 @@ export function settingsDeliveryFor(env, runVersion = runClaudeVersion) {
   return version && atLeast(version, MIN_INITIALIZE_CLI) ? 'initialize' : 'argv'
 }
 
+// Only a URL-valued key can hold a password: NODE_OPTIONS (`--import=@scope/pkg`)
+// and a no-proxy list would only look like one.
+const URL_VALUED_KEY = /_BASE_URL$|^(?:https?|all)_proxy$/i
+// `user:pass@` (or a bare `user@`) before the host, with or without a scheme;
+// the CLI's URL parser skips leading whitespace, so this does too.
+const hasUserinfo = (value) => /^\s*(?:[a-z][a-z\d+.-]*:\/\/)?[^\s/?#@]+@/i.test(value)
+const isSecretOnArgv = (key, value) => PINNED_ENV_KEYS.includes(key) && URL_VALUED_KEY.test(key) && hasUserinfo(String(value))
+
 // Call last, once every settings key is in place.
 export function applySettingsDelivery(options, env, runVersion) {
   if (!options.settings) return
   options.settingsDelivery = settingsDeliveryFor(env, runVersion)
+  const pinned = options.settings.env
+  if (options.settingsDelivery !== 'argv' || !isObject(pinned)) return
+  options.settings = {
+    ...options.settings,
+    env: Object.fromEntries(Object.entries(pinned).filter(([key, value]) => !isSecretOnArgv(key, value))),
+  }
 }

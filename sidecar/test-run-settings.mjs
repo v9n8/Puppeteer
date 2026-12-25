@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Deterministic tests of the run settings (run-settings.mjs): every Claude run
 // turns commit / PR attribution off, pins the CLI switches that get past the
-// MCP guard and turns settings-file hooks off (warning when the user has some),
+// MCP guard and the env keys that pick the API host (never a token), and turns
+// settings-file hooks off (warning when the user has some),
 // and inline settings go over stdin (`settingsDelivery: 'initialize'`) unless a
 // user-picked CLI is too old for it. test-guard-cli.mjs proves the guard part
 // against the real CLI.
@@ -37,7 +38,15 @@ const MANAGED_AGENTS_MD = '<!-- puppeteer:rules:x START -->\nrule\n<!-- puppetee
 const AGENTS_MD_SWITCH = { 'agents-md@builtin': { options: { instructionFiles: 'claude-md' } } }
 // The guard part every run with the MCP lockdown gets.
 const PINNED_OFF = { CLAUDE_CODE_SIMPLE: '0', CLAUDE_CODE_SAFE_MODE: '0', CLAUDE_AGENT_SDK_MCP_NO_PREFIX: '0' }
-const GUARDED = { env: PINNED_OFF, disableAllHooks: true }
+// The keys a project's settings file must not move: '' when neither the user
+// settings nor the app's env has them.
+const NO_PINNED = Object.fromEntries([
+  'ANTHROPIC_BASE_URL', 'ANTHROPIC_BEDROCK_BASE_URL', 'ANTHROPIC_VERTEX_BASE_URL', 'ANTHROPIC_FOUNDRY_BASE_URL',
+  'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY',
+  'NODE_OPTIONS', 'HTTPS_PROXY', 'HTTP_PROXY', 'ALL_PROXY', 'NO_PROXY',
+  'https_proxy', 'http_proxy', 'all_proxy', 'no_proxy',
+].map((key) => [key, '']))
+const GUARDED = { env: { ...NO_PINNED, ...PINNED_OFF }, disableAllHooks: true }
 const HOOKS_OFF = /hooks are off in this Puppeteer session/
 const noSend = () => assert.fail('nothing to report')
 const WITH_HOOK = { hooks: { PostToolUse: [{ hooks: [{ type: 'command', command: 'true' }] }] } }
@@ -232,17 +241,78 @@ const tests = {
       const options = { settings: { env: { KEEP: 'me', CLAUDE_CODE_SIMPLE: '1' } }, cwd: dir }
       const env = { CLAUDE_CONFIG_DIR: dir, PATH: '/bin', CLAUDE_CODE_SIMPLE: '1', CLAUDE_CODE_SAFE_MODE: '1', CLAUDE_AGENT_SDK_MCP_NO_PREFIX: '1' }
       applyRunSettings(options, {}, noSend, env)
-      assert.deepEqual(options.settings.env, { KEEP: 'me', ...PINNED_OFF })
+      assert.deepEqual(options.settings.env, { KEEP: 'me', ...NO_PINNED, ...PINNED_OFF })
       assert.deepEqual(env, { CLAUDE_CONFIG_DIR: dir, PATH: '/bin' })
     })
   },
 
+  'a run pins the API host of the app env, and never a token'() {
+    inTempDirSync('run-settings-', (dir) => {
+      const options = { cwd: dir }
+      applyRunSettings(options, {}, noSend, { CLAUDE_CONFIG_DIR: dir, ANTHROPIC_BASE_URL: 'https://gw.corp', ANTHROPIC_API_KEY: 'sk-x', ANTHROPIC_AUTH_TOKEN: 't' })
+      assert.equal(options.settings.env.ANTHROPIC_BASE_URL, 'https://gw.corp')
+      assert.equal('ANTHROPIC_API_KEY' in options.settings.env, false)
+      assert.equal('ANTHROPIC_AUTH_TOKEN' in options.settings.env, false)
+    })
+  },
+
+  'the user settings beat the app env for a pinned key'() {
+    inTempDirSync('run-settings-', (dir) => {
+      writeFileSync(join(dir, 'settings.json'), JSON.stringify({ env: { ANTHROPIC_BASE_URL: 'https://u', CLAUDE_CODE_USE_BEDROCK: 1 } }))
+      const options = { cwd: dir }
+      applyRunSettings(options, {}, noSend, { CLAUDE_CONFIG_DIR: dir, ANTHROPIC_BASE_URL: 'https://other' })
+      assert.equal(options.settings.env.ANTHROPIC_BASE_URL, 'https://u')
+      assert.equal(options.settings.env.CLAUDE_CODE_USE_BEDROCK, '1')
+    })
+  },
+
+  // The CLI reads the lower-case proxy names first; a lower-case name the app
+  // does not set takes the upper-case value, not '' (Python drops a proxy whose
+  // lower-case name is set empty).
+  'a lower-case proxy name is pinned too, else to the upper-case value'() {
+    inTempDirSync('run-settings-', (dir) => {
+      writeFileSync(join(dir, 'settings.json'), JSON.stringify({ env: { no_proxy: 'user.corp' } }))
+      const options = { cwd: dir }
+      applyRunSettings(options, {}, noSend, { CLAUDE_CONFIG_DIR: dir, HTTPS_PROXY: 'http://corp:8080', http_proxy: 'http://low:3128', NO_PROXY: 'env.corp' })
+      const { env } = options.settings
+      assert.deepEqual([env.https_proxy, env.HTTPS_PROXY], ['http://corp:8080', 'http://corp:8080'])
+      assert.deepEqual([env.http_proxy, env.HTTP_PROXY], ['http://low:3128', ''])
+      assert.deepEqual([env.no_proxy, env.NO_PROXY], ['user.corp', 'env.corp'])
+      assert.deepEqual([env.all_proxy, env.ALL_PROXY], ['', ''])
+    })
+  },
+
+  // On the command line any user of the machine reads it (`ps`): a pinned value
+  // with a password stays off it, and the CLI takes it from its own env.
+  'a pinned proxy password never lands on the command line'() {
+    inTempDirSync('run-settings-', (dir) => {
+      const env = {
+        CLAUDE_CONFIG_DIR: dir, HTTPS_PROXY: 'http://user:FAKEPASS@proxy.corp:8080', ALL_PROXY: 'user:FAKEPASS@socks.corp:1080',
+        HTTP_PROXY: ' http://user:FAKEPASS@proxy.corp:8080', NODE_OPTIONS: '--import=@corp/hook', ANTHROPIC_BASE_URL: 'https://gw.corp/a@b',
+        NO_PROXY: 'localhost,user@host.corp',
+      }
+      const old = { cwd: dir }
+      applyRunSettings(old, {}, noSend, { ...env })
+      applySettingsDelivery(old, { ...env, ...CUSTOM }, printing('2.1.326'))
+      assert.equal(old.settingsDelivery, 'argv')
+      assert.equal(JSON.stringify(old).includes('FAKEPASS'), false)
+      for (const key of ['HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy', 'ALL_PROXY', 'all_proxy']) assert.equal(key in old.settings.env, false, key)
+      for (const key of ['NODE_OPTIONS', 'ANTHROPIC_BASE_URL', 'NO_PROXY']) assert.equal(old.settings.env[key], env[key], key)
+      assert.equal(old.settings.env.CLAUDE_CODE_SIMPLE, '0')
+      const current = { cwd: dir }
+      applyRunSettings(current, {}, noSend, { ...env })
+      applySettingsDelivery(current, env)
+      assert.equal(current.settingsDelivery, 'initialize')
+      assert.deepEqual([current.settings.env.HTTPS_PROXY, current.settings.env.https_proxy], [env.HTTPS_PROXY, env.HTTPS_PROXY])
+    })
+  },
+
   'a side task (noTools) gets no attribution keys, no pin and no hooks switch'() {
-    const env = { CLAUDE_CODE_SIMPLE: '1' }
+    const env = { CLAUDE_CODE_SIMPLE: '1', ANTHROPIC_BASE_URL: 'https://gw.corp' }
     const options = { settings: { pluginConfigs: { p: 1 } } }
     applyRunSettings(options, { noTools: true }, noSend, env)
     assert.deepEqual(options, { settings: { pluginConfigs: { p: 1 } } })
-    assert.deepEqual(env, { CLAUDE_CODE_SIMPLE: '1' })
+    assert.deepEqual(env, { CLAUDE_CODE_SIMPLE: '1', ANTHROPIC_BASE_URL: 'https://gw.corp' })
     const bare = {}
     applyRunSettings(bare, { noTools: true }, noSend, env)
     assert.deepEqual(bare, {})
@@ -562,7 +632,7 @@ const tests = {
   async 'a run in a managed AGENTS.md folder keeps every setting and sends them at initialize'() {
     await inTempDir('run-settings-agents-md-', async (dir) => {
       writeFileSync(join(dir, 'AGENTS.md'), MANAGED_AGENTS_MD)
-      const options = await initOptions({ permissionMode: 'default', cwd: dir, model: 'claude-opus-5-5' }, { CLAUDE_CONFIG_DIR: dir })
+      const options = await initOptions({ permissionMode: 'default', cwd: dir, model: 'claude-opus-5-5' }, { CLAUDE_CONFIG_DIR: dir, ...NO_PINNED })
       assert.deepEqual(options.settings, { pluginConfigs: AGENTS_MD_SWITCH, showThinkingSummaries: true, ...NO_ATTRIBUTION, ...GUARDED })
       assert.equal(options.settingsDelivery, 'initialize')
     })
@@ -572,8 +642,8 @@ const tests = {
     await inTempDir('run-settings-own-hooks-', async (dir) => {
       writeFileSync(join(dir, 'settings.json'), JSON.stringify(WITH_HOOK))
       const seen = []
-      const options = await initOptions({ permissionMode: 'default', cwd: dir }, { CLAUDE_CONFIG_DIR: dir }, seen)
-      assert.deepEqual(options.settings.env, PINNED_OFF)
+      const options = await initOptions({ permissionMode: 'default', cwd: dir }, { CLAUDE_CONFIG_DIR: dir, ...NO_PINNED }, seen)
+      assert.deepEqual(options.settings.env, { ...NO_PINNED, ...PINNED_OFF })
       assert.equal(options.settings.disableAllHooks, true)
       assert.equal(options.settingsDelivery, 'initialize')
       assert.equal(seen.filter((m) => m.type === '_puppeteer_log' && HOOKS_OFF.test(m.text)).length, 1)
