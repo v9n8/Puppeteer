@@ -1,0 +1,22 @@
+{
+  "title": "{op}: {target}",
+  "lead": "Thao tác này ảnh hưởng {n} mục",
+  "wholeApp": "Toàn app",
+  "unknownProject": "Project không rõ",
+  "agree": "Đồng ý",
+  "blocked": "Chưa thể thực hiện:",
+  "changed": "Dữ liệu vừa thay đổi, hãy xem lại",
+  "noneLeft": "Không còn mục nào bị ảnh hưởng",
+  "more": "và {n} mục khác",
+  "restoreNote": "Khôi phục từ Thùng rác sẽ không đổi ngược các mục này",
+  "applied": "Đã đổi {n} mục do {op}",
+  "view": "Xem",
+  "action": {
+    "move": "{label}: {from} → {to}",
+    "clear": "{label}: bỏ chọn, sẽ dùng mặc định",
+    "unbind": "{label}: bỏ liên kết",
+    "pause": "{label}: tạm dừng",
+    "refuse": "{label}: chặn thao tác này",
+    "notice": "{label}: chỉ báo, không đổi gì"
+  }
+}

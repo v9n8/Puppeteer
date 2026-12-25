@@ -1,0 +1,63 @@
+{
+  "op": "delete_account",
+  "target_label": "Work",
+  "items": [
+    {
+      "kind": "project",
+      "id": "p-a",
+      "label": "Project A",
+      "project_id": "p-a",
+      "action": { "type": "move", "from": "Work", "to": "Personal" },
+      "detail_key": "impact.detail.sample",
+      "params": {}
+    },
+    {
+      "kind": "run",
+      "id": "r-1",
+      "label": "12 sessions",
+      "project_id": "p-a",
+      "action": { "type": "clear" },
+      "detail_key": null,
+      "params": { "count": "12" }
+    },
+    {
+      "kind": "setting",
+      "id": "default_account",
+      "label": "Default account",
+      "project_id": null,
+      "action": { "type": "unbind" },
+      "detail_key": null,
+      "params": {}
+    },
+    {
+      "kind": "schedule",
+      "id": "s-1",
+      "label": "Daily",
+      "project_id": null,
+      "action": { "type": "pause" },
+      "detail_key": null,
+      "params": {}
+    },
+    {
+      "kind": "run",
+      "id": "r-live",
+      "label": "Live session",
+      "project_id": "p-b",
+      "action": { "type": "refuse", "reason_key": "impact.reason.liveRun" },
+      "detail_key": null,
+      "params": {}
+    },
+    {
+      "kind": "mcp_server",
+      "id": "m-1",
+      "label": "Docs server",
+      "project_id": "p-c",
+      "action": { "type": "notice", "reason_key": "impact.reason.sample" },
+      "detail_key": null,
+      "params": { "a": "1", "b": "2" }
+    }
+  ],
+  "blocked": true,
+  "fingerprint": "ec25233f7f90c8dfb090357939c7439a28393b5bbb80ac79ebac36395726767a",
+  "restore_note": true
+}

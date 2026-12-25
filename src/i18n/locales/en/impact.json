@@ -1,0 +1,22 @@
+{
+  "title": "{op}: {target}",
+  "lead": "This affects {n} item | This affects {n} items",
+  "wholeApp": "Whole app",
+  "unknownProject": "Unknown project",
+  "agree": "Agree",
+  "blocked": "This can't run yet:",
+  "changed": "The data just changed, please review again",
+  "noneLeft": "No item is affected any more",
+  "more": "and {n} more item | and {n} more items",
+  "restoreNote": "Restoring from the Trash will not undo these changes",
+  "applied": "Changed {n} item: {op} | Changed {n} items: {op}",
+  "view": "View",
+  "action": {
+    "move": "{label}: {from} → {to}",
+    "clear": "{label}: cleared, will use the default",
+    "unbind": "{label}: unlinked",
+    "pause": "{label}: paused",
+    "refuse": "{label}: blocks this operation",
+    "notice": "{label}: notice only, nothing changes"
+  }
+}

@@ -13,6 +13,7 @@ mod gitlab;
 mod gitx;
 mod handlers;
 mod home;
+mod impact;
 mod import;
 mod inbox_api;
 mod item_links;

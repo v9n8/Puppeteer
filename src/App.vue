@@ -21,6 +21,8 @@ import WhatsNewToast from '@/components/WhatsNewToast.vue'
 import CommandPalette from '@/components/CommandPalette.vue'
 import { useProjectSwitcher } from '@/composables/useProjectSwitcher'
 import { ConfirmModal, PromptModal, ToastHost } from '@/components/ui'
+// Not in the ui index: the phone controller imports that index and has no impact dialog.
+import ImpactConfirmDialog from '@/components/ui/ImpactConfirmDialog.vue'
 import ImageCompareHost from '@/components/ImageCompareHost.vue'
 import SelectionToolbar from '@/components/SelectionToolbar.vue'
 import AppPopoutHost from '@/components/app/AppPopoutHost.vue'
@@ -34,6 +36,7 @@ import { useRouteCaptureContext } from '@/composables/useRouteCaptureContext'
 import { useMainWindowEvents } from '@/composables/useMainWindowEvents'
 import { useRoutingNotice } from '@/composables/useRoutingNotice'
 import { useAutoDoneToast } from '@/composables/useAutoDoneToast'
+import { useImpactAppliedToast } from '@/composables/useImpactAppliedToast'
 import { useDataRootNotice } from '@/composables/useDataRootNotice'
 import { useVaultOpenGuard } from '@/composables/useVaultOpenGuard'
 import { useFindShortcut } from '@/composables/usePageFind'
@@ -188,6 +191,7 @@ if (!isPopoutWindow) {
 const { listenMainWindowEvents } = useMainWindowEvents()
 const startRoutingNotice = useRoutingNotice()
 const startAutoDoneToast = useAutoDoneToast()
+const startImpactAppliedToast = useImpactAppliedToast()
 const startDataRootNotice = useDataRootNotice()
 
 // The page on screen whose feature was just switched off (Settings, another
@@ -478,6 +482,8 @@ onMounted(async () => {
   void startRoutingNotice()
   // Runs auto-set Done after a PR Inbox check (one toast with Undo).
   void startAutoDoneToast()
+  // Records changed by an operation from the phone / MCP (one toast with View).
+  void startImpactAppliedToast()
   // An older data folder still beside the home root (shown once).
   void startDataRootNotice()
 
@@ -584,6 +590,9 @@ onMounted(async () => {
 
     <!-- App-wide confirm dialog host (see useConfirm) -->
     <ConfirmModal />
+
+    <!-- App-wide impact-confirm dialog host (see useImpactConfirm) -->
+    <ImpactConfirmDialog />
 
     <!-- App-wide text-input dialog host (see usePrompt) -->
     <PromptModal />
