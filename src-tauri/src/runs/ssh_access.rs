@@ -470,7 +470,8 @@ fn parse_agent_pid(text: &str) -> Option<u32> {
 
 /// Run `ssh-add <key>` against the per-run agent, supplying the passphrase via
 /// the child's `PUPPETEER_ASKPASS_PASS` env + the puppeteer-askpass helper (the
-/// passphrase is never on argv, never in a file, never logged). Fail-soft.
+/// passphrase is never on argv, never in a file, never logged). Fail-soft;
+/// bounded by `SSH_ADD_TIMEOUT`, the child is killed when cut off.
 async fn add_key(app: &AppHandle, _db: &Db, sock_path: &std::path::Path, server_id: &str, key_path: &str) {
     // Read the passphrase from the Keychain-backed store at the last moment.
     let secret = crate::secrets::get_server_secret(server_id);
@@ -499,11 +500,18 @@ async fn add_key(app: &AppHandle, _db: &Db, sock_path: &std::path::Path, server_
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
-    match cmd.status().await {
-        Ok(s) if s.success() => {}
-        // NEVER log the passphrase; only that the add failed.
-        _ => eprintln!("puppeteer: ssh-add failed for a mapped key (transparent ssh degraded)"),
+    if !status_within(&mut cmd, win_agent::SSH_ADD_TIMEOUT).await {
+        // NEVER log the passphrase; only that the add failed or timed out.
+        eprintln!("puppeteer: ssh-add failed or timed out for a mapped key (transparent ssh degraded)");
     }
+}
+
+/// `cmd.status()` bounded by `limit`, true only on a zero exit. The child is
+/// killed when the limit cuts it off (`kill_on_drop`), so a wedged agent or an
+/// askpass loop cannot hold the run in "starting".
+async fn status_within(cmd: &mut Command, limit: std::time::Duration) -> bool {
+    cmd.kill_on_drop(true);
+    matches!(tokio::time::timeout(limit, cmd.status()).await, Ok(Ok(s)) if s.success())
 }
 
 /// Resolve the puppeteer-askpass helper next to the sidecar shims. Mirrors
@@ -889,5 +897,53 @@ mod tests {
             assert!(granted_servers(&db, "p1").await.unwrap().is_empty(), "{rows:?}");
             assert_eq!(build_project_ssh_context(&db, "p1").await, "", "{rows:?}");
         }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn status_within_kills_a_child_past_the_limit() {
+        use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+        let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let pid_file = std::env::temp_dir().join(format!("puppeteer-status-within-{}-{nanos}", std::process::id()));
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", "echo $$ > \"$1\"; exec sleep 60", "sh"]).arg(&pid_file);
+        let started = Instant::now();
+        assert!(!status_within(&mut cmd, Duration::from_millis(200)).await);
+        assert!(started.elapsed() < Duration::from_secs(2), "{:?}", started.elapsed());
+        let pid = std::fs::read_to_string(&pid_file).unwrap().trim().to_string();
+        std::fs::remove_file(&pid_file).unwrap();
+        // Gone or a zombie: tokio reaps a killed child lazily, and a zombie still answers `kill -0`.
+        let dead = || {
+            let out = std::process::Command::new("ps").args(["-o", "stat=", "-p", &pid]).output().unwrap();
+            let stat = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            stat.is_empty() || stat.starts_with('Z')
+        };
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while !dead() && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        assert!(dead(), "the child outlived the limit");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn status_within_reports_the_exit_status() {
+        let limit = std::time::Duration::from_secs(10);
+        assert!(status_within(Command::new("sh").args(["-c", "exit 0"]), limit).await);
+        assert!(!status_within(Command::new("sh").args(["-c", "exit 1"]), limit).await);
+    }
+
+    #[test]
+    fn add_key_bounds_ssh_add() {
+        let src = include_str!("ssh_access.rs").replace("\r\n", "\n");
+        let body = |head: &str| {
+            let start = src.find(head).unwrap();
+            src[start..start + src[start..].find("\n}\n").unwrap()].to_string()
+        };
+        let add_key = body("async fn add_key(");
+        assert!(add_key.contains("status_within(&mut cmd, win_agent::SSH_ADD_TIMEOUT)"));
+        assert!(!add_key.contains("cmd.status().await"));
+        assert!(body("async fn status_within(").contains("kill_on_drop(true)"));
+        assert_eq!(win_agent::SSH_ADD_TIMEOUT, std::time::Duration::from_secs(30));
     }
 }

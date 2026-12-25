@@ -47,7 +47,7 @@ pub(crate) const RECORD_FILE: &str = "agent-identities";
 pub(crate) const PENDING_FILE: &str = "ssh-agent-pending";
 /// Bound of every `ssh-add` call, so a wedged agent pipe cannot hold a run,
 /// the release thread or app start.
-const SSH_ADD_TIMEOUT: Duration = Duration::from_secs(30);
+pub(super) const SSH_ADD_TIMEOUT: Duration = Duration::from_secs(30);
 
 fn leases() -> std::sync::MutexGuard<'static, Leases> {
     LEASES.lock().unwrap_or_else(|e| e.into_inner())
