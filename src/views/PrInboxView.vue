@@ -596,7 +596,9 @@ async function reviewAll(group: PrGroup) {
         :title="t('prInbox.tabs.review')"
         :count="grouped.visibleCount"
         @open="store.setTab('review')"
-      />
+      >
+        <PrInboxHideBotsToggle v-if="store.items.length > 0" />
+      </PrInboxSectionHeader>
       <!-- "To review" and "All": "My PRs" shows its own (MyPrList). -->
       <template v-if="store.tab !== 'mine'">
         <!-- Partial-failure warning: some accounts failed to load (rate limit,

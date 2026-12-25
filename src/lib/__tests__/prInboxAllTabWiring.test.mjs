@@ -48,6 +48,23 @@ test('All shows both sections, each title opening its own tab', () => {
   assert.match(header, /<h2[\s\S]*<button[\s\S]*@click="emit\('open'\)"/)
 })
 
+test('the All review section carries the hide-bots toggle, so hidden bots can come back there', () => {
+  const review = template.match(/<PrInboxSectionHeader\s+v-if="showAllSections"[^>]*>([\s\S]*?)<\/PrInboxSectionHeader>/)
+  assert.ok(review, 'All review section header with content not found')
+  assert.match(review[1], /<PrInboxHideBotsToggle v-if="store\.items\.length > 0" \/>/)
+  const header = templateOf(read('../../components/prInbox/PrInboxSectionHeader.vue'))
+  assert.match(header, /<\/h2>\s*<slot \/>/)
+})
+
+test('the section title names its count to screen readers', () => {
+  const header = read('../../components/prInbox/PrInboxSectionHeader.vue')
+  assert.match(header, /:aria-label="t\('prInbox\.all\.openSection', \{ section: title, count \}\)"/)
+  for (const lang of ['en', 'vi']) {
+    const strings = JSON.parse(read(`../../i18n/locales/${lang}/prInbox.json`))
+    assert.match(strings.all.openSection, /\{count\}/, `${lang}: prInbox.all.openSection lacks {count}`)
+  }
+})
+
 test('the header count on All adds the shown review PRs and My PRs', () => {
   const header = view.match(/const headerCount = computed\(\(\) => \{([\s\S]*?)\n\}\)/)
   assert.ok(header, 'headerCount not found')

@@ -153,7 +153,7 @@
   },
   "all": {
     "reviewEmpty": "No PRs waiting for your review",
-    "openSection": "Open {section}"
+    "openSection": "Open {section} ({count})"
   },
   "mine": {
     "group": {
