@@ -141,10 +141,11 @@ function loginErrorText(code: LoginErrorCode): string {
       </div>
 
       <div class="space-y-3">
-        <label class="block text-xs font-medium uppercase tracking-wider text-muted-foreground">
+        <label for="controller-link" class="block text-xs font-medium uppercase tracking-wider text-muted-foreground">
           {{ t('controller.link.controllerLink') }}
         </label>
         <Textarea
+          id="controller-link"
           v-model="manual"
           :rows="4"
           :placeholder="t('controller.link.linkPlaceholder')"
@@ -155,7 +156,7 @@ function loginErrorText(code: LoginErrorCode): string {
         <Button variant="primary" class="w-full" @click="submitManual">
           <Link2 class="h-4 w-4" /> {{ t('controller.link.continue') }}
         </Button>
-        <p v-if="error" class="text-sm text-destructive text-center">{{ error }}</p>
+        <p v-if="error" role="alert" class="text-sm text-destructive text-center">{{ error }}</p>
       </div>
 
       <div class="space-y-3 border-t border-border pt-6">
@@ -176,6 +177,7 @@ function loginErrorText(code: LoginErrorCode): string {
             v-model="password"
             type="password"
             autocomplete="current-password"
+            :aria-label="t('controller.link.passwordLabel')"
             :placeholder="t('controller.link.passwordPlaceholder')"
             :disabled="loggingIn"
           />
@@ -185,7 +187,7 @@ function loginErrorText(code: LoginErrorCode): string {
             {{ loggingIn ? t('controller.link.passwordWorking') : t('controller.link.passwordLogin') }}
           </Button>
         </form>
-        <p v-if="loginError" class="text-sm text-destructive text-center">{{ loginError }}</p>
+        <p v-if="loginError" role="alert" class="text-sm text-destructive text-center">{{ loginError }}</p>
         <p class="text-2xs leading-relaxed text-muted-foreground text-center">
           {{ t('controller.link.passwordHint') }}
         </p>

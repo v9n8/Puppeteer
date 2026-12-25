@@ -7,7 +7,8 @@
 // - The click area is 4px wider on every side (an invisible `before:` layer, so the box
 //   in the layout keeps its size): 28px+ high, as the touch-target rule asks.
 // - `checked: 'mixed'` = some members on (group toggles) — knob in the middle.
-import { computed } from 'vue'
+import { computed, inject, useAttrs } from 'vue'
+import { SETTINGS_ROW_LABEL, rowLabelledBy } from '@/lib/settingsRowLabel'
 import Spinner from './Spinner.vue'
 
 const props = withDefaults(defineProps<{
@@ -31,6 +32,13 @@ const KNOB = {
   md: { box: 'h-4 w-4', on: 'translate-x-6', mixed: 'translate-x-3.5', off: 'translate-x-1' },
 } as const
 
+// Inside a SettingsRow the row label names the switch, unless `label` or a caller's aria-* already does.
+const attrs = useAttrs()
+const rowLabel = inject(SETTINGS_ROW_LABEL, null)
+const labelledBy = computed(() =>
+  rowLabelledBy(rowLabel, { ariaLabel: props.label ?? attrs['aria-label'], ariaLabelledby: attrs['aria-labelledby'] }),
+)
+
 const state = computed(() => (props.checked === 'mixed' ? 'mixed' : props.checked ? 'on' : 'off'))
 </script>
 
@@ -40,6 +48,7 @@ const state = computed(() => (props.checked === 'mixed' ? 'mixed' : props.checke
     role="switch"
     :aria-checked="checked === 'mixed' ? 'mixed' : checked"
     :aria-label="label"
+    :aria-labelledby="labelledBy"
     :title="label"
     :disabled="disabled || loading"
     class="ui-switch relative inline-flex shrink-0 before:absolute before:-inset-1 before:content-[''] cursor-pointer items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 disabled:cursor-not-allowed disabled:opacity-50"

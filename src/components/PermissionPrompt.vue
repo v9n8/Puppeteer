@@ -549,6 +549,7 @@ function onKeydown(e: KeyboardEvent) {
             type="text"
             :data-flat="otherIndex"
             :placeholder="t('permission.otherPlaceholder')"
+            :aria-label="t('permission.otherPlaceholder')"
             class="w-full rounded-md border border-border bg-foreground/5 px-3 py-2 text-sm text-foreground placeholder:text-foreground/40 focus:border-primary focus:outline-none"
             :class="isOtherFocused() ? 'ring-2 ring-primary/60 ring-offset-1 ring-offset-card' : ''"
             @focus="focusedIndex = otherIndex"

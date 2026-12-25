@@ -85,6 +85,7 @@ watch(
           type="password"
           autocomplete="one-time-code"
           :placeholder="t('controller.otp.placeholder')"
+          :aria-label="t('controller.otp.placeholder')"
           :disabled="connecting"
           class="w-full rounded-lg border border-border bg-background px-4 py-3 text-center text-xl font-mono tracking-[0.15em] focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring disabled:opacity-60"
           @input="onInput"
@@ -94,7 +95,7 @@ watch(
           <Spinner v-if="connecting" size="md" />
           {{ connecting ? t('controller.otp.connecting') : t('controller.otp.connect') }}
         </Button>
-        <p v-if="error" class="text-sm text-destructive text-center">{{ error }}</p>
+        <p v-if="error" role="alert" class="text-sm text-destructive text-center">{{ error }}</p>
       </div>
     </div>
   </div>

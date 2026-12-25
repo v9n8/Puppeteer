@@ -5,8 +5,9 @@
 // the label. Below 900px window width the row
 // stacks: label above, control below. `stacked` keeps that layout at every width, for a control that needs the
 // full width (a picker grid, a list).
-import { computed } from 'vue'
+import { computed, provide, useId } from 'vue'
 import { InfoTip } from '@/components/ui'
+import { SETTINGS_ROW_LABEL } from '@/lib/settingsRowLabel'
 
 const props = withDefaults(defineProps<{
   label: string
@@ -25,6 +26,10 @@ const props = withDefaults(defineProps<{
 })
 
 const tip = computed(() => [props.hint, props.description].filter(Boolean).join('\n\n'))
+
+// The control in the slot is named by this label (screen readers read "Warn at (%), edit text, 80").
+const labelId = useId()
+provide(SETTINGS_ROW_LABEL, labelId)
 </script>
 
 <template>
@@ -35,7 +40,7 @@ const tip = computed(() => [props.hint, props.description].filter(Boolean).join(
   >
     <div class="min-w-0">
       <div class="flex items-center gap-1.5">
-        <span class="text-xs font-medium text-foreground">{{ label }}</span>
+        <span :id="labelId" class="text-xs font-medium text-foreground">{{ label }}</span>
         <InfoTip v-if="tip" :text="tip" />
       </div>
     </div>

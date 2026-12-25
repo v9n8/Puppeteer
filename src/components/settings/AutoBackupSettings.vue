@@ -253,8 +253,21 @@ defineExpose({ refresh })
           <KeyRound class="mt-px h-3 w-3 shrink-0" />
           {{ t('autoBackup.noSecrets') }}
         </p>
-        <Input v-model="password" type="password" autocomplete="new-password" :placeholder="t('autoBackup.passwordNew', { n: MIN_PASSWORD })" />
-        <Input v-model="passwordConfirm" type="password" autocomplete="new-password" :placeholder="t('autoBackup.passwordConfirm')" />
+        <!-- Two fields in one row: each needs its own name, or both read as the row label. -->
+        <Input
+          v-model="password"
+          type="password"
+          autocomplete="new-password"
+          :placeholder="t('autoBackup.passwordNew', { n: MIN_PASSWORD })"
+          :aria-label="t('autoBackup.passwordNew', { n: MIN_PASSWORD })"
+        />
+        <Input
+          v-model="passwordConfirm"
+          type="password"
+          autocomplete="new-password"
+          :placeholder="t('autoBackup.passwordConfirm')"
+          :aria-label="t('autoBackup.passwordConfirm')"
+        />
         <p v-if="passwordProblem && password" class="text-2xs text-destructive">{{ passwordProblem }}</p>
         <Button size="sm" variant="outline" :disabled="!!passwordProblem" @click="setPassword">{{ t('autoBackup.setPassword') }}</Button>
       </div>

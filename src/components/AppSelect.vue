@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick, useId } from 'vue'
+import { ref, computed, inject, onMounted, onBeforeUnmount, watch, nextTick, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronDown, Check, Star } from 'lucide-vue-next'
 import { controlHeight, selectOption, selectSize } from './ui/controlStyles'
 import DropdownLabel from './ui/DropdownLabel.vue'
 import { useEscapeClose } from '@/composables/useEscapeClose'
 import { listboxOptionId, pointerTracker, type PointerPoint } from '@/lib/composerListbox'
+import { SETTINGS_ROW_LABEL, rowLabelledBy } from '@/lib/settingsRowLabel'
 
 interface Option {
   value: string
@@ -64,6 +65,13 @@ useEscapeClose(isOpen)
 const highlightedIndex = ref(-1)
 // Focus stays on the trigger, so it names the list and its highlighted row for screen readers.
 const listId = useId()
+// Inside a SettingsRow without its own ariaLabel the trigger reads "Row label, Current value".
+const valueId = useId()
+const rowLabel = inject(SETTINGS_ROW_LABEL, null)
+const labelledBy = computed(() => {
+  const row = rowLabelledBy(rowLabel, { ariaLabel: props.ariaLabel })
+  return row && `${row} ${valueId}`
+})
 const listName = computed(() => props.ariaLabel ?? props.placeholder ?? t('common.select'))
 const activeDescendant = computed(() => {
   const i = highlightedIndex.value
@@ -265,6 +273,7 @@ watch(isOpen, (val) => {
       :aria-controls="listId"
       :aria-activedescendant="activeDescendant"
       :aria-label="ariaLabel ?? displayLabel"
+      :aria-labelledby="labelledBy"
       :aria-invalid="invalid || undefined"
       :title="displayLabel"
       class="flex w-full items-center border transition-colors cursor-pointer select-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50 disabled:cursor-not-allowed"
@@ -287,6 +296,7 @@ watch(isOpen, (val) => {
       <span class="flex flex-1 items-center gap-1.5 min-w-0">
         <slot name="leading" />
         <span
+          :id="valueId"
           class="truncate min-w-0"
           :class="selectedOption ? 'text-foreground' : 'text-muted-foreground'"
         >{{ triggerLabel ?? displayLabel }}</span>
