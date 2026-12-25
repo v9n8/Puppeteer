@@ -40,7 +40,8 @@ const USER_TABLES: &[&str] = &[
 ];
 
 pub async fn seed(db: &Db) -> Result<(), sqlx::Error> {
-    let mut tx = db.begin().await?;
+    // Reads, then writes: take the write lock first so another writer is waited for (WAL).
+    let mut tx = db.begin_with("BEGIN IMMEDIATE").await?;
     let seeded: Option<String> = sqlx::query_scalar("SELECT value FROM settings WHERE key = ?")
         .bind(SEEDED_KEY)
         .fetch_optional(&mut *tx)
@@ -293,6 +294,17 @@ mod tests {
             assert!(!r.contains_key(&format!("feature.{id}")), "{id}");
             assert!(!crate::features::is_on(&db, id).await, "{id}");
         }
+    }
+
+    /// The seed runs at every start; another process (a leftover `sidecar-mcp`) may be
+    /// writing the same file. It waits for that writer instead of failing the start.
+    #[tokio::test]
+    async fn seeding_waits_for_a_concurrent_writer() {
+        let app = crate::db::test_support::AppDb::open().await;
+        sqlx::query("DELETE FROM settings WHERE key = ?").bind(SEEDED_KEY).execute(&app.db).await.unwrap();
+        app.under_concurrent_writer(seed(&app.db)).await.unwrap();
+        assert_eq!(rows(&app.db).await.get(SEEDED_KEY).map(String::as_str), Some("1"));
+        app.close().await;
     }
 
     #[tokio::test]

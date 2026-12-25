@@ -77,7 +77,8 @@ pub(crate) async fn reconcile(db: &Db, metas: &[SecretNoteMeta]) -> Result<(), S
 }
 
 async fn rewrite_rows(db: &Db, want: &HashMap<String, (Due, &str)>) -> Result<(), sqlx::Error> {
-    let mut tx = db.begin().await?;
+    // Reads, then writes: take the write lock first so another writer is waited for (WAL).
+    let mut tx = db.begin_with("BEGIN IMMEDIATE").await?;
     let rows: Vec<(String, String, Option<String>)> =
         sqlx::query_as("SELECT handle, due_date, due_time FROM secret_note_public_reminders")
             .fetch_all(&mut *tx)

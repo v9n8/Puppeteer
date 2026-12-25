@@ -355,3 +355,15 @@ fn a_clicked_handle_finds_its_note_after_unlock() {
     assert_eq!(target(&metas, &handle("deleted-or-other-vault")), None);
     assert_eq!(target(&metas, &id), None, "a raw id is not a handle");
 }
+
+/// A vault read rewrites the table while another connection holds the write lock: it waits
+/// for that writer instead of failing the sync.
+#[tokio::test]
+async fn reconciling_waits_for_a_concurrent_writer() {
+    let app = crate::db::test_support::AppDb::open().await;
+    // One stale row, so the rewrite has a row to delete.
+    insert_row(&app.db, &handle("gone"), "2026-12-10", None).await;
+    app.under_concurrent_writer(reconcile(&app.db, &[])).await.unwrap();
+    assert!(rows(&app.db).await.is_empty());
+    app.close().await;
+}

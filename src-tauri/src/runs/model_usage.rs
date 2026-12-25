@@ -387,6 +387,10 @@ pub async fn clear_baseline(db: &SqlitePool, run_id: &str) {
 }
 
 const REBUILD_KEY: &str = "run_usage_rebuilt_from_logs_v1";
+/// Passes of `rebuild_from_logs` that had a failed run. After the last one the rebuild is
+/// marked done anyway: a run that always fails must not make every start re-read the logs.
+const REBUILD_ATTEMPTS_KEY: &str = "run_usage_rebuilt_from_logs_v1_attempts";
+const REBUILD_MAX_ATTEMPTS: i64 = 3;
 
 /// One-time: re-derive every Claude run's ledger from its log, replacing the
 /// main-loop-only, single-model rows (and the heuristic cumulative-cost repair)
@@ -394,7 +398,8 @@ const REBUILD_KEY: &str = "run_usage_rebuilt_from_logs_v1";
 /// to keep each turn's timestamp; a run is left untouched when they don't line
 /// up, when it has estimated rows (transcript rebuilds own those), when its log
 /// is gone, or when it already has a baseline (live-captured since).
-/// Resumable: rebuilt runs get a baseline, so a rerun skips them.
+/// Resumable: rebuilt runs get a baseline, so a rerun skips them. A pass with a failed run
+/// leaves the rebuild open for the next start, up to [`REBUILD_MAX_ATTEMPTS`] passes.
 pub async fn rebuild_from_logs(db: &SqlitePool) -> anyhow::Result<()> {
     let done: Option<String> = sqlx::query_scalar("SELECT value FROM settings WHERE key = ?")
         .bind(REBUILD_KEY)
@@ -411,14 +416,28 @@ pub async fn rebuild_from_logs(db: &SqlitePool) -> anyhow::Result<()> {
     .fetch_all(db)
     .await?;
 
+    let mut failed = 0usize;
     for run in &runs {
         let run_id: String = run.get("id");
         let path: String = run.get("output_path");
         let Ok(content) = tokio::fs::read_to_string(&path).await else { continue };
         let (turns, baseline) = turns_from_log(&content);
         if let Err(e) = rebuild_run(db, &run_id, &turns, baseline.as_ref()).await {
-            eprintln!("[usage] rebuild of run {run_id} failed: {e}");
+            failed += 1;
+            tracing::warn!(event = "usage_rebuild_run_failed", run_id = %run_id, error = %e);
         }
+    }
+    if failed > 0 {
+        let attempts = rebuild_attempts(db).await? + 1;
+        if attempts < REBUILD_MAX_ATTEMPTS {
+            sqlx::query("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)")
+                .bind(REBUILD_ATTEMPTS_KEY)
+                .bind(attempts.to_string())
+                .execute(db)
+                .await?;
+            return Ok(());
+        }
+        tracing::warn!(event = "usage_rebuild_gave_up", failed, attempts);
     }
 
     sqlx::query("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)")
@@ -429,13 +448,23 @@ pub async fn rebuild_from_logs(db: &SqlitePool) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Failed passes so far; a missing or garbled value counts as none.
+async fn rebuild_attempts(db: &SqlitePool) -> sqlx::Result<i64> {
+    let value: Option<String> = sqlx::query_scalar("SELECT value FROM settings WHERE key = ?")
+        .bind(REBUILD_ATTEMPTS_KEY)
+        .fetch_optional(db)
+        .await?;
+    Ok(value.and_then(|v| v.parse().ok()).unwrap_or(0))
+}
+
 async fn rebuild_run(
     db: &SqlitePool,
     run_id: &str,
     turns: &[LogTurn],
     baseline: Option<&Baseline>,
 ) -> anyhow::Result<bool> {
-    let mut tx = db.begin().await?;
+    // Reads, then writes: take the write lock first so another writer is waited for (WAL).
+    let mut tx = db.begin_with("BEGIN IMMEDIATE").await?;
     // Re-check inside the transaction: a live turn may have landed meanwhile.
     let has_baseline: Option<i64> =
         sqlx::query_scalar("SELECT 1 FROM run_usage_baseline WHERE run_id = ?")
@@ -486,6 +515,10 @@ async fn rebuild_run(
     tx.commit().await?;
     Ok(true)
 }
+
+#[cfg(test)]
+#[path = "model_usage_rebuild_tests.rs"]
+mod rebuild_tests;
 
 #[cfg(test)]
 mod tests {
