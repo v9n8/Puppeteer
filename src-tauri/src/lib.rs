@@ -7,6 +7,7 @@ mod config_health;
 mod data_root;
 mod db;
 mod db_slow;
+mod db_snapshot;
 mod features;
 mod github;
 mod github_mentions;

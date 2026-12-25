@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{Context, Result};
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
 use sqlx::{Pool, Sqlite};
 use std::path::Path;
@@ -16,6 +16,10 @@ pub(crate) const BUSY_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_CONNECTIONS: u32 = 10;
 const ACQUIRE_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// Every migration this build embeds: `init_db` checks which are pending (to copy the database
+/// first) and runs them.
+pub(crate) static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
+
 /// Opens `data.db`, creating it on a fresh install.
 ///
 /// WAL: readers no longer wait on a writer, and a writer's commit no longer shuts every reader
@@ -31,6 +35,8 @@ const ACQUIRE_TIMEOUT: Duration = Duration::from_secs(30);
 /// would leave long text in freed pages), so a note made secret leaves no plaintext behind;
 /// the cost is extra page writes on deletes. Notes made secret are now wiped from the database
 /// file; text deleted before this update stays in free space until Storage cleanup › Compact runs.
+/// A copy taken before migrations (`data.db.pre-<NNNN>`, see `db_snapshot`) keeps the database as
+/// it was then, so a note made secret after it stays readable there until that copy rotates out.
 fn connect_options(db_path: &Path) -> SqliteConnectOptions {
     SqliteConnectOptions::new()
         .filename(db_path)
@@ -47,7 +53,11 @@ pub async fn init_db(db_path: &Path) -> Result<Db> {
         .acquire_timeout(ACQUIRE_TIMEOUT)
         .connect_with(connect_options(db_path))
         .await?;
-    sqlx::migrate!("./migrations").run(&pool).await?;
+    // A pending migration that "succeeds" but is wrong would leave no way back: copy first.
+    crate::db_snapshot::before_migrate(&pool, db_path, &MIGRATOR)
+        .await
+        .context("snapshot failed before migrations; data.db was left unchanged")?;
+    MIGRATOR.run(&pool).await?;
     crate::conductor::relay_origin::attach(&pool);
     // Before the startup code reads settings: the Inbox API listener must
     // already see a fresh install's switch off.
