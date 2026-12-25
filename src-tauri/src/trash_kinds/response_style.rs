@@ -11,7 +11,6 @@ use tauri::AppHandle;
 
 use super::{shared, PurgeOutcome, TrashItem, TrashKind};
 use crate::commands::lists_sync::{emit_changed, ListKind};
-use crate::commands::response_style_impact::{apply_delete, NOT_FOUND};
 use crate::db::Db;
 
 const TABLE: &str = "response_styles";
@@ -50,7 +49,10 @@ pub(crate) async fn list(db: &Db) -> Result<Vec<TrashItem>, String> {
 
 /// Moves a live one to the Trash with no preview (`apply_delete`); `false`
 /// when there is none to move. "No style" is not a row and cannot be trashed.
+/// Tests only: the delete command applies its previewed plan itself.
+#[cfg(test)]
 pub(crate) async fn trash(db: &Db, id: &str) -> Result<bool, String> {
+    use crate::commands::response_style_impact::{apply_delete, NOT_FOUND};
     match apply_delete(db, id, None).await {
         Ok(_) => Ok(true),
         Err(e) if e == NOT_FOUND => Ok(false),

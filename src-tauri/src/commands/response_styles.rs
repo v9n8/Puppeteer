@@ -256,7 +256,9 @@ pub async fn update(db: &Db, id: &str, name: &str, description: &str, body: &str
 /// Move a style (a sample too) to the Trash; an error when there is no live
 /// one (another window may have trashed it), so no Undo restores a delete made
 /// elsewhere. What pointed at it is cleared: see `response_style_impact`.
-pub async fn delete(db: &Db, id: &str) -> Result<(), String> {
+/// Tests only: `delete_response_style` applies its previewed plan instead.
+#[cfg(test)]
+pub(crate) async fn delete(db: &Db, id: &str) -> Result<(), String> {
     if !crate::trash_kinds::response_style::trash(db, id).await? {
         return Err("Response style not found".into());
     }
