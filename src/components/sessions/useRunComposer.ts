@@ -94,7 +94,16 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
 
   const budgetIsOver = (engine: string) => runBudgetIsOver(engine, currentRunId.value, projectId.value)
 
+  // Set while a Start is in flight: a second click during its checks would
+  // start twice, and the refused second start marked the running run failed.
+  const starting = ref(false)
   async function handleStartRun() {
+    if (starting.value) return
+    starting.value = true
+    try { await startRunOnce() } finally { starting.value = false }
+  }
+
+  async function startRunOnce() {
     if (!currentRunId.value) return
     const id = currentRunId.value
     const choice = selection.value
@@ -538,7 +547,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   // "Run" (fetched record, or a finished run we can't resume) needs no input;
   // sending a follow-up / resuming does.
   const primaryDisabled = computed(() => {
-    if (!selection.value?.ready || savingAccount.value || sendingFollowUp.value || rewindingEdit.value) return true
+    if (starting.value || !selection.value?.ready || savingAccount.value || sendingFollowUp.value || rewindingEdit.value) return true
     if (editingMessage.value) return !hasComposerInput()
     // A fresh session launches as a conductor, which needs a goal to start.
     if (currentStatus.value === 'fetched' && currentRun.value?.run_type === 'session') {

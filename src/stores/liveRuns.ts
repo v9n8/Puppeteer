@@ -20,6 +20,7 @@ import { readSnapshot, type BackgroundState } from '@/lib/backgroundTasks'
 import { isStaleDone, noteActivated } from '@/lib/runGeneration'
 import { TERMINAL_STATUSES, planEviction, trimOutputLines, transcriptReset, type EvictionView } from '@/lib/liveEviction'
 import { EVT_SCHEDULES_CHANGED, SCHEDULE_WRITE_TOOL } from '@/lib/schedules'
+import { queueFlush } from '@/lib/flushSchedule'
 import type { PermissionRequest } from '@/components/PermissionPrompt.vue'
 import { useRunsStore } from './runs'
 import { useToolPermissionsStore } from './toolPermissions'
@@ -456,8 +457,8 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
     // flush released when a permission is allowed). Applying + re-rendering
     // per event freezes the main thread. Buffer the raw payloads and drain
     // them once per frame so the UI re-renders at most ~once/frame no matter
-    // how fast events land. A setTimeout fallback covers a hidden window (rAF
-    // is paused there) so a background run's state still advances.
+    // how fast events land. A timer backs every frame up (lib/flushSchedule):
+    // rAF is paused in a hidden window, even one hidden after the frame was asked for.
     let eventBuffer: unknown[] = []
     let flushScheduled = false
     // The puppeteer MCP sidecar writes projects/repos, session flags / archive
@@ -524,8 +525,7 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
     const scheduleFlush = () => {
       if (flushScheduled) return
       flushScheduled = true
-      if (typeof document !== 'undefined' && document.hidden) setTimeout(flushEvents, 48)
-      else requestAnimationFrame(flushEvents)
+      queueFlush(flushEvents)
     }
 
     fns.push(
