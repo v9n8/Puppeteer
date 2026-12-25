@@ -258,9 +258,15 @@ mod tests {
     const N1: [u8; 32] = [1u8; 32];
     const N2: [u8; 32] = [2u8; 32];
 
-    fn pair_with(psk: &[u8], host: &Keypair, ctl: &Keypair, nonce: &[u8]) -> (SessionV2, SessionV2) {
+    fn pair_with(
+        psk: &[u8],
+        host: &Keypair,
+        ctl: &Keypair,
+        nonce: &[u8],
+    ) -> (SessionV2, SessionV2) {
         let h = SessionV2::new(Role::Host, psk, host, &ctl.public, nonce).expect("host");
-        let c = SessionV2::new(Role::Controller, psk, ctl, &host.public, nonce).expect("controller");
+        let c =
+            SessionV2::new(Role::Controller, psk, ctl, &host.public, nonce).expect("controller");
         (h, c)
     }
 
@@ -281,7 +287,10 @@ mod tests {
         assert_eq!(h.send_key_bytes(), c.recv_key_bytes());
         assert_eq!(h.recv_key_bytes(), c.send_key_bytes());
         assert_ne!(h.send_key_bytes(), h.recv_key_bytes());
-        assert_eq!(c.open(&h.seal(b"to controller").unwrap()).unwrap(), b"to controller");
+        assert_eq!(
+            c.open(&h.seal(b"to controller").unwrap()).unwrap(),
+            b"to controller"
+        );
         assert_eq!(h.open(&c.seal(b"to host").unwrap()).unwrap(), b"to host");
         let f = B64.decode(h.seal(b"x").unwrap()).unwrap();
         assert_eq!((f[0], f[1]), (E2E_VERSION_V2, DIR_H2C));
@@ -334,7 +343,10 @@ mod tests {
     fn altering_any_header_byte_fails() {
         let (h, c) = pair();
         let good = c.seal(b"cmd").unwrap();
-        assert_eq!(h.open(&flip(&good, 0, 0x01)), Err(E2eError::UnsupportedVersion(1)));
+        assert_eq!(
+            h.open(&flip(&good, 0, 0x01)),
+            Err(E2eError::UnsupportedVersion(1))
+        );
         assert_eq!(h.open(&flip(&good, 1, DIR_H2C)), Err(E2eError::Reflected));
         assert_eq!(h.open(&flip(&good, 1, 0x07)), Err(E2eError::BadFrame));
         assert_eq!(h.open(&flip(&good, 9, 0x05)), Err(E2eError::Decrypt));
@@ -400,7 +412,10 @@ mod tests {
         ));
         assert!(matches!(
             SessionV2::new(Role::Host, &PSK, &kp, &other.public, &[0u8; 31]),
-            Err(E2eError::BadLength { what: "room nonce", .. })
+            Err(E2eError::BadLength {
+                what: "room nonce",
+                ..
+            })
         ));
         let (_, c) = pair();
         assert_eq!(c.open("!!"), Err(E2eError::Base64));
@@ -413,12 +428,19 @@ mod tests {
         let ctl = Keypair::generate();
         let v1 = crate::Session::new(&PSK, &ctl, &host.public).unwrap();
         let h = SessionV2::new(Role::Host, &PSK, &host, &ctl.public, &N1).unwrap();
-        assert_eq!(h.open(&v1.seal(b"{\"action\":\"authenticate\"}")), Err(E2eError::UnsupportedVersion(1)));
+        assert_eq!(
+            h.open(&v1.seal(b"{\"action\":\"authenticate\"}")),
+            Err(E2eError::UnsupportedVersion(1))
+        );
     }
 
     #[test]
     fn the_new_errors_name_no_counter() {
-        for e in [E2eError::Replay, E2eError::Reflected, E2eError::CounterExhausted] {
+        for e in [
+            E2eError::Replay,
+            E2eError::Reflected,
+            E2eError::CounterExhausted,
+        ] {
             let s = e.to_string();
             assert!(!s.chars().any(|ch| ch.is_ascii_digit()), "{s}");
         }

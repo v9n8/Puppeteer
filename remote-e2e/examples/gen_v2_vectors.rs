@@ -16,7 +16,8 @@ const PSK_HEX: &str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1
 const HOST_SK_HEX: &str = "77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a";
 const CONTROLLER_SK_HEX: &str = "5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb";
 const ROOM_NONCE_HEX: &str = "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf";
-const OTHER_ROOM_NONCE_HEX: &str = "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf";
+const OTHER_ROOM_NONCE_HEX: &str =
+    "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf";
 /// The refusal a new Host sends to an outdated controller (v1-sealed).
 const OUTDATED_REFUSAL_JSON: &str = "{\"kind\":\"auth_result\",\"ok\":false,\"run_id\":\"r_1\",\"reason\":\"This controller is outdated. Reload the page or update Puppeteer, then sign in again.\"}";
 
@@ -26,7 +27,9 @@ fn nonce(tag: u8) -> Vec<u8> {
 
 fn keypair(sk_hex: &str) -> Result<Keypair, Box<dyn std::error::Error>> {
     use dryoc::classic::crypto_core::crypto_scalarmult_base;
-    let sk: [u8; 32] = hex_decode(sk_hex)?.try_into().map_err(|_| "bad secret len")?;
+    let sk: [u8; 32] = hex_decode(sk_hex)?
+        .try_into()
+        .map_err(|_| "bad secret len")?;
     let mut pk = [0u8; 32];
     crypto_scalarmult_base(&mut pk, &sk);
     Ok(Keypair::from_bytes(&pk, &sk)?)
@@ -41,8 +44,10 @@ fn frame(
 ) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
     let n = nonce(tag);
     let cipher = s.seal_with_nonce(text.as_bytes(), &n)?;
-    Ok(json!({ "dir": dir, "counter": counter, "nonce_hex": hex_encode(&n),
-               "plaintext_utf8": text, "cipher_b64": cipher }))
+    Ok(
+        json!({ "dir": dir, "counter": counter, "nonce_hex": hex_encode(&n),
+               "plaintext_utf8": text, "cipher_b64": cipher }),
+    )
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -65,8 +70,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let stale = frame(&h, "h2c", 3, 0x30, "{\"kind\":\"stream\",\"n\":3}")?;
     let h = h.with_send_counter(7);
     frames.push(frame(&h, "h2c", 7, 0x70, "{\"kind\":\"stream\",\"n\":7}")?);
-    frames.push(frame(&c, "c2h", 0, 0x80, "{\"action\":\"authenticate\",\"n\":0}")?);
-    frames.push(frame(&c, "c2h", 1, 0x90, "{\"action\":\"ipc_invoke\",\"n\":1}")?);
+    frames.push(frame(
+        &c,
+        "c2h",
+        0,
+        0x80,
+        "{\"action\":\"authenticate\",\"n\":0}",
+    )?);
+    frames.push(frame(
+        &c,
+        "c2h",
+        1,
+        0x90,
+        "{\"action\":\"ipc_invoke\",\"n\":1}",
+    )?);
 
     // One counter byte flipped in the first c2h frame (still decodes, fails auth).
     let first_c2h = frames[3]["cipher_b64"].as_str().ok_or("cipher")?;
@@ -75,7 +92,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let c_other = SessionV2::new(Role::Controller, &psk, &ctl, &host.public, &other)?;
     let h_other = SessionV2::new(Role::Host, &psk, &host, &ctl.public, &other)?;
-    let other_cipher = c_other.seal_with_nonce(b"{\"action\":\"authenticate\",\"n\":0}", &nonce(0xa0))?;
+    let other_cipher =
+        c_other.seal_with_nonce(b"{\"action\":\"authenticate\",\"n\":0}", &nonce(0xa0))?;
 
     let v = json!({
         "_note": "TEST VECTOR — DO NOT USE IN PRODUCTION. Keys/psk/nonces are fixed test data.",

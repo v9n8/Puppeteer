@@ -200,8 +200,7 @@ impl Session {
     pub fn seal(&self, plaintext: &[u8]) -> String {
         let mut nonce = [0u8; NONCE_LEN];
         copy_randombytes(&mut nonce);
-        self.seal_with_nonce(plaintext, &nonce)
-            .unwrap_or_default()
+        self.seal_with_nonce(plaintext, &nonce).unwrap_or_default()
     }
 
     /// Seals with a caller-supplied nonce. Deterministic — used by test vectors.
@@ -313,9 +312,14 @@ pub fn verify(public: &[u8], msg: &[u8], sig: &[u8]) -> Result<(), E2eError> {
 /// `LOGIN_OFFER_CONTEXT ‖ u16be(len code) ‖ code ‖ eph_pub ‖ u16be(len salt) ‖ salt`
 /// (salt length 0 when the offer carries none).
 #[must_use]
-pub fn login_offer_message(login_code: &str, eph_pub: &[u8; PUB_LEN], salt: Option<&[u8]>) -> Vec<u8> {
+pub fn login_offer_message(
+    login_code: &str,
+    eph_pub: &[u8; PUB_LEN],
+    salt: Option<&[u8]>,
+) -> Vec<u8> {
     let salt = salt.unwrap_or_default();
-    let mut m = Vec::with_capacity(LOGIN_OFFER_CONTEXT.len() + 4 + login_code.len() + PUB_LEN + salt.len());
+    let mut m =
+        Vec::with_capacity(LOGIN_OFFER_CONTEXT.len() + 4 + login_code.len() + PUB_LEN + salt.len());
     m.extend_from_slice(LOGIN_OFFER_CONTEXT);
     push_len_prefixed(&mut m, login_code.as_bytes());
     m.extend_from_slice(eph_pub);
@@ -328,7 +332,8 @@ pub fn login_offer_message(login_code: &str, eph_pub: &[u8; PUB_LEN], salt: Opti
 /// `RELAY_LISTEN_CONTEXT ‖ challenge ‖ u16be(len slot) ‖ slot ‖ u16be(len code) ‖ code`.
 #[must_use]
 pub fn relay_listen_message(challenge: &[u8; KEY_LEN], slot: &str, code: &str) -> Vec<u8> {
-    let mut m = Vec::with_capacity(RELAY_LISTEN_CONTEXT.len() + KEY_LEN + 4 + slot.len() + code.len());
+    let mut m =
+        Vec::with_capacity(RELAY_LISTEN_CONTEXT.len() + KEY_LEN + 4 + slot.len() + code.len());
     m.extend_from_slice(RELAY_LISTEN_CONTEXT);
     m.extend_from_slice(challenge);
     push_len_prefixed(&mut m, slot.as_bytes());
@@ -391,7 +396,10 @@ pub fn derive_effective_psk(link_secret_hex: &str, secret2: &str) -> [u8; KEY_LE
 // ---- helpers ----
 
 /// Converts a slice into a fixed array, erroring on length mismatch.
-pub(crate) fn to_array<const N: usize>(slice: &[u8], what: &'static str) -> Result<[u8; N], E2eError> {
+pub(crate) fn to_array<const N: usize>(
+    slice: &[u8],
+    what: &'static str,
+) -> Result<[u8; N], E2eError> {
     slice.try_into().map_err(|_| E2eError::BadLength {
         what,
         expected: N,

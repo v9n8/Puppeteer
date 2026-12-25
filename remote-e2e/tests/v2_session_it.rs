@@ -67,7 +67,8 @@ fn sessions(v: &Vector, nonce_hex: &str) -> (SessionV2, SessionV2) {
     let ctl = keypair(&v.controller_pk_hex, &v.controller_sk_hex);
     let psk = h(&v.psk_hex);
     let hs = SessionV2::new(Role::Host, &psk, &host, &ctl.public, &h(nonce_hex)).expect("host");
-    let cs = SessionV2::new(Role::Controller, &psk, &ctl, &host.public, &h(nonce_hex)).expect("controller");
+    let cs = SessionV2::new(Role::Controller, &psk, &ctl, &host.public, &h(nonce_hex))
+        .expect("controller");
     (hs, cs)
 }
 
@@ -81,14 +82,20 @@ fn direction_keys_match_vector() {
     assert_eq!(hex_encode(&cs.send_key_bytes()), v.c2h_key_hex);
     assert_eq!(hex_encode(&cs.recv_key_bytes()), v.h2c_key_hex);
     let (other, _) = sessions(&v, &v.other_room_nonce_hex);
-    assert_eq!(hex_encode(&other.send_key_bytes()), v.other_room_h2c_key_hex);
+    assert_eq!(
+        hex_encode(&other.send_key_bytes()),
+        v.other_room_h2c_key_hex
+    );
     assert_ne!(v.other_room_h2c_key_hex, v.h2c_key_hex);
 }
 
 #[test]
 fn sealing_reproduces_every_frame_byte_for_byte() {
     let v = load();
-    let all = v.frames.iter().chain(std::iter::once(&v.negatives.stale_gap));
+    let all = v
+        .frames
+        .iter()
+        .chain(std::iter::once(&v.negatives.stale_gap));
     for f in all {
         // Sealing is deterministic given the counter and nonce, so a fresh
         // sender started at the frame's counter reproduces it.
@@ -107,7 +114,10 @@ fn each_side_opens_the_other_sides_frames_in_order() {
     let (hs, cs) = sessions(&v, &v.room_nonce_hex);
     for f in &v.frames {
         let receiver = if f.dir == "h2c" { &cs } else { &hs };
-        assert_eq!(receiver.open(&f.cipher_b64).expect("open"), f.plaintext_utf8.as_bytes());
+        assert_eq!(
+            receiver.open(&f.cipher_b64).expect("open"),
+            f.plaintext_utf8.as_bytes()
+        );
     }
 }
 
@@ -122,15 +132,27 @@ fn negatives_are_rejected() {
     assert_eq!(cs.open(&h2c[0].cipher_b64), Err(E2eError::Replay));
     // Stale gap: counter 3 delivered after 7.
     cs.open(&h2c[2].cipher_b64).expect("7");
-    assert_eq!(cs.open(&v.negatives.stale_gap.cipher_b64), Err(E2eError::Replay));
+    assert_eq!(
+        cs.open(&v.negatives.stale_gap.cipher_b64),
+        Err(E2eError::Replay)
+    );
     // Reflected: a Host frame fed back to the Host.
     assert_eq!(hs.open(&h2c[0].cipher_b64), Err(E2eError::Reflected));
     // Altered counter byte and another room's frame fail authentication.
-    assert_eq!(hs.open(&v.negatives.altered_counter_b64), Err(E2eError::Decrypt));
-    assert_eq!(hs.open(&v.negatives.other_room_c2h_b64), Err(E2eError::Decrypt));
+    assert_eq!(
+        hs.open(&v.negatives.altered_counter_b64),
+        Err(E2eError::Decrypt)
+    );
+    assert_eq!(
+        hs.open(&v.negatives.other_room_c2h_b64),
+        Err(E2eError::Decrypt)
+    );
     // A v1 frame is not v2.
     let basic: Basic = serde_json::from_str(include_str!("../vectors/basic.json")).expect("basic");
-    assert_eq!(hs.open(&basic.cipher_b64), Err(E2eError::UnsupportedVersion(1)));
+    assert_eq!(
+        hs.open(&basic.cipher_b64),
+        Err(E2eError::UnsupportedVersion(1))
+    );
 }
 
 #[test]
@@ -142,7 +164,10 @@ fn the_outdated_refusal_opens_on_a_v1_controller() {
     let host = Session::new(&h(&basic.psk_hex), &a, &b.public).expect("v1 host");
     let ctl = Session::new(&h(&basic.psk_hex), &b, &a.public).expect("v1 controller");
     let cipher = host.seal(v.outdated_refusal_json.as_bytes());
-    assert_eq!(ctl.open(&cipher).expect("open"), v.outdated_refusal_json.as_bytes());
+    assert_eq!(
+        ctl.open(&cipher).expect("open"),
+        v.outdated_refusal_json.as_bytes()
+    );
     let parsed: serde_json::Value = serde_json::from_str(&v.outdated_refusal_json).expect("json");
     assert_eq!(parsed["kind"], "auth_result");
     assert_eq!(parsed["ok"], false);

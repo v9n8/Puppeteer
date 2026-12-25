@@ -6,8 +6,8 @@ on:
     branches: [main]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-  # GitHub evicts caches unused for 7 days and a new stable rustc changes the
-  # cache key; the weekly run keeps the release cache warm between releases.
+  # GitHub evicts caches unused for 7 days and a toolchain bump (rust-toolchain.toml)
+  # changes the cache key; the weekly run keeps the release cache warm between releases.
   schedule:
     - cron: '17 3 * * 1'
   workflow_dispatch:
@@ -63,11 +63,11 @@ jobs:
           {
             # Anything outside the Rust/sidecar/standalone trees and docs counts as frontend.
             echo "frontend=$(grep -Ev '^(src-tauri/|sidecar[^/]*/|relay/|remote-e2e/|docs/)|\.md$' <<<"$files" | grep -q . && echo true || echo false)"
-            echo "rust=$(has '^(src-tauri/|remote-e2e/)')"
+            echo "rust=$(has '^(src-tauri/|remote-e2e/|rust-toolchain\.toml$)')"
             # sidecar-mcp tests apply the app's SQLite migrations.
             echo "sidecar=$(has '^(sidecar[^/]*/|src-tauri/migrations/)')"
-            echo "crates=$(has '^(relay/|remote-e2e/)')"
-            echo "release-cache=$(has '^(src-tauri/Cargo\.(toml|lock)|remote-e2e/Cargo\.toml)$')"
+            echo "crates=$(has '^(relay/|remote-e2e/|rust-toolchain\.toml$)')"
+            echo "release-cache=$(has '^(src-tauri/Cargo\.(toml|lock)|remote-e2e/Cargo\.toml|rust-toolchain\.toml)$')"
           } >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
@@ -292,7 +292,8 @@ jobs:
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master @ 2026-10-16
         with:
-          toolchain: stable
+          toolchain: 1.99.1
+          components: rustfmt, clippy
 
       # The skill proposal tests run sidecar-mcp/apply-skill-proposal.mjs, which needs node:sqlite.
       - name: Set up Node
@@ -325,7 +326,8 @@ jobs:
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master @ 2026-10-16
         with:
-          toolchain: stable
+          toolchain: 1.99.1
+          components: rustfmt, clippy
       - name: Set up Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -353,7 +355,8 @@ jobs:
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master @ 2026-10-16
         with:
-          toolchain: stable
+          toolchain: 1.99.1
+          components: rustfmt, clippy
 
       - name: Restore Rust cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -362,6 +365,9 @@ jobs:
             relay
             remote-e2e
           save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Check remote-e2e formatting
+        run: cargo fmt --check --manifest-path remote-e2e/Cargo.toml
 
       - name: Run relay tests
         run: cargo test --manifest-path relay/Cargo.toml --locked

@@ -1,0 +1,6 @@
+# Same version as the five `toolchain:` inputs in .github/ (ci.yml rust / rust-macos / crates,
+# release.yml, actions/build-macos-binary): change all six together. Dependabot does not bump it.
+[toolchain]
+channel = "1.99.1"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

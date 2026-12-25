@@ -27,7 +27,8 @@ struct Vector {
 }
 
 fn load() -> Vector {
-    serde_json::from_str(include_str!("../vectors/login_identity.json")).expect("vector JSON parses")
+    serde_json::from_str(include_str!("../vectors/login_identity.json"))
+        .expect("vector JSON parses")
 }
 
 fn arr32(h: &str) -> [u8; 32] {
@@ -43,7 +44,10 @@ fn identity_from_seed_matches_vector() {
     let v = load();
     let id = identity(&v);
     assert_eq!(hex_encode(&id.public), v.identity_public_hex);
-    assert_eq!(host_fingerprint(&id.public).expect("fp"), v.identity_fingerprint_hex);
+    assert_eq!(
+        host_fingerprint(&id.public).expect("fp"),
+        v.identity_fingerprint_hex
+    );
 }
 
 #[test]
@@ -59,7 +63,11 @@ fn login_offer_message_and_signature_match_vector() {
         v.offer_message_no_salt_hex
     );
     let sig = id.sign(&msg);
-    assert_eq!(hex_encode(&sig), v.offer_sig_hex, "Ed25519 is deterministic");
+    assert_eq!(
+        hex_encode(&sig),
+        v.offer_sig_hex,
+        "Ed25519 is deterministic"
+    );
     assert_eq!(verify(&id.public, &msg, &sig), Ok(()));
 }
 
@@ -79,14 +87,24 @@ fn verify_rejects_a_foreign_ephemeral_key_and_bad_lengths() {
     let sig = hex_decode(&v.offer_sig_hex).expect("sig");
     // The genuine identity's signature does not cover an attacker's eph key.
     let attacker = Keypair::generate();
-    let forged = login_offer_message(&v.login_code, &attacker.public, Some(&hex_decode(&v.salt_hex).expect("salt")));
+    let forged = login_offer_message(
+        &v.login_code,
+        &attacker.public,
+        Some(&hex_decode(&v.salt_hex).expect("salt")),
+    );
     assert!(verify(&id.public, &forged, &sig).is_err());
     // A signature by another identity over the genuine message fails too.
     let other = Identity::from_seed(&[7u8; 32]);
     let msg = hex_decode(&v.offer_message_hex).expect("msg");
     assert!(verify(&id.public, &msg, &other.sign(&msg)).is_err());
-    assert!(matches!(verify(&id.public[..31], &msg, &sig), Err(remote_e2e::E2eError::BadLength { .. })));
-    assert!(matches!(verify(&id.public, &msg, &sig[..63]), Err(remote_e2e::E2eError::BadLength { .. })));
+    assert!(matches!(
+        verify(&id.public[..31], &msg, &sig),
+        Err(remote_e2e::E2eError::BadLength { .. })
+    ));
+    assert!(matches!(
+        verify(&id.public, &msg, &sig[..63]),
+        Err(remote_e2e::E2eError::BadLength { .. })
+    ));
 }
 
 #[test]
@@ -100,7 +118,10 @@ fn a_replayed_genuine_offer_does_not_let_the_replayer_open_the_proof_frame() {
     let frame = ctrl_session.seal(b"{\"kind\":\"login\"}");
 
     let host_session = Session::new(&psk, &host, &ctrl.public).expect("host");
-    assert_eq!(host_session.open(&frame).expect("host opens"), b"{\"kind\":\"login\"}");
+    assert_eq!(
+        host_session.open(&frame).expect("host opens"),
+        b"{\"kind\":\"login\"}"
+    );
 
     // Even with the right psk (password guessed right), its own key pair fails.
     let replayer = Keypair::generate();
@@ -113,5 +134,8 @@ fn generated_seeds_differ_and_round_trip() {
     let a = Identity::generate_seed();
     let b = Identity::generate_seed();
     assert_ne!(a, b);
-    assert_eq!(Identity::from_seed(&a).public, Identity::from_seed(&a).public);
+    assert_eq!(
+        Identity::from_seed(&a).public,
+        Identity::from_seed(&a).public
+    );
 }
