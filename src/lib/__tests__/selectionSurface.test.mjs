@@ -13,6 +13,7 @@ import {
   isSelectionExcludedWindow,
   pickSurface,
   pointToolbarPosition,
+  quoteTargetFor,
   scrollMovesSurface,
   selectionActions,
   toolbarPosition,
@@ -234,6 +235,52 @@ test('Quote needs a target', () => {
     selectionActions(ALL_ON, { quote: true, translate: true }, { ...CTX, hasQuoteTarget: false }),
     ['translate'],
   )
+})
+
+// ── The side chat's two Quote buttons ───────────────────────────────────────
+
+const SIDE_ALLOW = { quote: true, quoteMain: true, translate: true, copyMd: true }
+const SIDE_CTX = { ...CTX, hasQuoteMainTarget: true }
+
+test('side chat: Quote, then Quote to main session, then the rest', () => {
+  assert.deepEqual(selectionActions(ALL_ON, SIDE_ALLOW, SIDE_CTX), ['quote', 'quoteMain', 'translate', 'copyMd'])
+  assert.deepEqual(SELECTION_ACTIONS.slice(0, 2), ['quote', 'quoteMain'])
+  assert.deepEqual(ACTION_FEATURES.quoteMain, ['text_tools.selection.quote'])
+})
+
+test('side chat: the Quote switch off hides both Quote buttons', () => {
+  const quoteOff = treeWith(['text_tools.selection.translate', 'text_tools.selection.copy_md'])
+  assert.deepEqual(selectionActions(quoteOff, SIDE_ALLOW, SIDE_CTX), ['translate', 'copyMd'])
+})
+
+test('Quote to main session needs the surface to allow it and a main target', () => {
+  assert.ok(!selectionActions(ALL_ON, SIDE_ALLOW, { ...SIDE_CTX, hasQuoteMainTarget: false }).includes('quoteMain'))
+  assert.ok(!selectionActions(ALL_ON, { ...SIDE_ALLOW, quoteMain: undefined }, SIDE_CTX).includes('quoteMain'))
+  // Quote keeps its own target rule.
+  assert.deepEqual(selectionActions(ALL_ON, SIDE_ALLOW, { ...SIDE_CTX, hasQuoteTarget: false }), [
+    'quoteMain',
+    'translate',
+    'copyMd',
+  ])
+})
+
+test('Quote to main session never shows on the other surfaces', () => {
+  assert.ok(!selectionActions(ALL_ON, ALLOW_ALL, SIDE_CTX).includes('quoteMain'))
+  for (const screen of Object.keys(SCREEN_SELECTION)) {
+    assert.ok(!selectionActions(ALL_ON, SCREEN_SELECTION[screen], SIDE_CTX).includes('quoteMain'), screen)
+  }
+})
+
+test('quoteTargetFor: the target of the given Quote button, only while the surface allows it', () => {
+  const here = { label: 'Side chat' }
+  const main = { label: 'main session' }
+  const surface = { allow: SIDE_ALLOW, quoteTarget: () => here, quoteMainTarget: () => main }
+  assert.equal(quoteTargetFor(surface, 'quote'), here)
+  assert.equal(quoteTargetFor(surface, 'quoteMain'), main)
+  assert.equal(quoteTargetFor({ ...surface, allow: { quote: true } }, 'quoteMain'), null)
+  assert.equal(quoteTargetFor({ allow: SIDE_ALLOW, quoteTarget: () => here }, 'quoteMain'), null)
+  assert.equal(quoteTargetFor({ ...surface, quoteTarget: () => null }, 'quote'), null)
+  assert.equal(quoteTargetFor(null, 'quote'), null)
 })
 
 test('an excluded window is always empty, whatever the tree and surface', () => {

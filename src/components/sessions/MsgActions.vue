@@ -7,7 +7,7 @@
 import { computed, onBeforeUnmount, ref, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  Bookmark, BookmarkCheck, Check, Copy, GitFork, History, Layers, Maximize2, MoreHorizontal, Pencil, Quote, RotateCcw, StickyNote,
+  Bookmark, BookmarkCheck, Check, Copy, CornerUpLeft, GitFork, History, Layers, Maximize2, MoreHorizontal, Pencil, Quote, RotateCcw, StickyNote,
 } from 'lucide-vue-next'
 import { Button, DropdownItem, DropdownMenu, DropdownSeparator } from '@/components/ui'
 import { turnActions, type TurnAction, type TurnFooter, type TurnSide } from '@/lib/turnActions'
@@ -23,6 +23,8 @@ export interface MsgActionsState {
   isOn: (featureId: string) => boolean
   /** Name of the session a quote goes to; null = Quote hidden. */
   quoteLabel: Readonly<Ref<string | null>>
+  /** Name of the second Quote target (the side chat's main session); null = Quote to main session hidden. */
+  quoteMainLabel: Readonly<Ref<string | null>>
   canSaveNote: Readonly<Ref<boolean>>
   /** The session can be rewound to `turn` now (reads its state reactively). */
   canRewind: (turn: number) => boolean
@@ -67,6 +69,7 @@ const buttons = computed(() =>
   turnActions(props.side, props.state.isOn, {
     hasText: props.hasText,
     hasQuoteTarget: props.state.quoteLabel.value !== null,
+    hasQuoteMainTarget: props.state.quoteMainLabel.value !== null,
     canSaveNote: props.state.canSaveNote.value,
     canRewind: props.rewindTurn !== null && props.state.canRewind(props.rewindTurn),
     canFork: props.state.canFork(),
@@ -99,7 +102,7 @@ async function click(action: TurnAction, e: MouseEvent) {
 onBeforeUnmount(() => clearTimeout(copiedTimer))
 
 const ICONS = {
-  copy: Copy, quote: Quote, bookmark: Bookmark, fullscreen: Maximize2, fullscreenTurn: Layers, saveNote: StickyNote, fork: GitFork,
+  copy: Copy, quote: Quote, quoteMain: CornerUpLeft, bookmark: Bookmark, fullscreen: Maximize2, fullscreenTurn: Layers, saveNote: StickyNote, fork: GitFork,
   editResend: Pencil, resend: RotateCcw, rewind: History,
 } as const
 

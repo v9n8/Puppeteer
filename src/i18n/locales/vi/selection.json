@@ -2,6 +2,8 @@
   "quote": "Quote → {target}",
   "quoteShort": "Quote",
   "quoteTitle": "Quote đoạn đã chọn vào {target}",
+  "quoteMain": "Quote vào Session chính",
+  "quoteMainTitle": "Quote đoạn đã chọn vào ô soạn tin của Session chính",
   "quoteNote": {
     "notePlaceholder": "Thêm ghi chú",
     "notePlaceholderKeys": "Thêm ghi chú\n↵ lưu\n⇧↵ xuống dòng",

@@ -35,7 +35,7 @@ import TaskToolCard from './sessions/TaskToolCard.vue'
 import { isTaskCardTool } from '@/lib/taskToolCard'
 import { isTodoTool, todoItems, todoStats } from '@/lib/todoWriteCard'
 import { CollapsibleMessage } from '@/components/ui'
-import { pickSurface } from '@/lib/selectionSurface'
+import { pickSurface, quoteTargetFor } from '@/lib/selectionSurface'
 import { selectionHost, selectionQuoteNote, selectionSurfaces, surfaceEls } from '@/composables/useSelectionSurface'
 import { answerAnchorAt, turnActionText, turnFooters, turnPromptAt, type TurnAction, type TurnFooter } from '@/lib/turnActions'
 import {
@@ -814,7 +814,6 @@ const owner = computed(() => {
   const el = rootEl.value
   return el ? pickSurface(selectionSurfaces, surfaceEls, el, el) : null
 })
-const quoteTarget = computed(() => (owner.value?.allow.quote ? owner.value.quoteTarget?.() ?? null : null))
 const turnActionsOn = computed(() => !!selectionHost.value && !props.noTurnActions)
 
 // Recomputed when an entry is added, not per streamed chunk: the running turn,
@@ -826,7 +825,8 @@ const failureRows = computed(() => turnFailureRows(props.entries))
 
 const msgActionsState: MsgActionsState = {
   isOn: (id) => selectionHost.value?.isOn(id) ?? false,
-  quoteLabel: computed(() => quoteTarget.value?.label ?? null),
+  quoteLabel: computed(() => quoteTargetFor(owner.value, 'quote')?.label ?? null),
+  quoteMainLabel: computed(() => quoteTargetFor(owner.value, 'quoteMain')?.label ?? null),
   canSaveNote: computed(() => !!owner.value?.allow.saveNote && !!owner.value.capture),
   canRewind: (turn) => owner.value?.rewind?.()?.available(turn) ?? false,
   canFork: () => !!owner.value?.fork?.(),
@@ -868,17 +868,20 @@ async function runTurnAction(i: number, action: TurnAction, from: DOMRect): Prom
         return false // clipboard denied
       }
     case 'quote':
+    case 'quoteMain': {
       // Through the Quote popover (SelectionToolbar), opened at the button, for a note first.
-      if (owner.value && quoteTarget.value) {
+      const target = quoteTargetFor(owner.value, action)
+      if (owner.value && target) {
         selectionQuoteNote.value = {
           surface: owner.value,
-          target: quoteTarget.value,
+          target,
           text,
           anchor: question ? null : answerAnchor(f),
           at: { left: from.left, top: from.top, bottom: from.bottom },
         }
       }
       break
+    }
     case 'fullscreen':
       fullscreen.value = { title: t(question ? 'streamLog.turn.questionTitle' : 'streamLog.turn.answerTitle'), text, plain: question }
       break

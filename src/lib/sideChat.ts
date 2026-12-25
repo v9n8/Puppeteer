@@ -451,6 +451,21 @@ export function sideChatRestoredTabs(
   return { tabs, activeKey: tabs[tabs.length - 1]?.key ?? null }
 }
 
+/**
+ * A quote of the side chat's own message for its own composer (SE-50): an entry
+ * quote of `sideRunId` with no `origin`; a prompt selection or no anchor is plain.
+ */
+export function sideChatOwnQuote(
+  id: string,
+  excerpt: string,
+  sideRunId: string,
+  anchor: { entryId?: string; block?: number; start: number; end: number } | null | undefined,
+  note?: string,
+): DraftQuote {
+  const ref = anchor?.entryId ? { entryId: anchor.entryId, block: anchor.block ?? 0, start: anchor.start, end: anchor.end } : null
+  return entryOrTextQuote(id, excerpt, sideRunId, ref, note)
+}
+
 /** A side chat answer brought back to the main composer: a quote of the side chat's message, marked as such. */
 export function sideChatQuote(
   id: string,
@@ -459,8 +474,7 @@ export function sideChatQuote(
   anchor: { entryId?: string; block?: number; start: number; end: number } | null | undefined,
   note?: string,
 ): DraftQuote {
-  const ref = anchor?.entryId ? { entryId: anchor.entryId, block: anchor.block ?? 0, start: anchor.start, end: anchor.end } : null
-  return { ...entryOrTextQuote(id, excerpt, sideRunId, ref, note), origin: 'side_chat' }
+  return { ...sideChatOwnQuote(id, excerpt, sideRunId, anchor, note), origin: 'side_chat' }
 }
 
 /**

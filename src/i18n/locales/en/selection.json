@@ -2,6 +2,8 @@
   "quote": "Quote → {target}",
   "quoteShort": "Quote",
   "quoteTitle": "Quote the selection into {target}",
+  "quoteMain": "Quote to main session",
+  "quoteMainTitle": "Quote the selection into the main session's composer",
   "quoteNote": {
     "notePlaceholder": "Add a note",
     "notePlaceholderKeys": "Add a note\n↵ save\n⇧↵ new line",

@@ -101,6 +101,7 @@
     "copy": "Copy",
     "copied": "Copied",
     "quote": "Quote → {target}",
+    "quoteMain": "Quote to main session",
     "bookmark": "Bookmark",
     "unbookmark": "Remove bookmark",
     "fullscreen": "Fullscreen",

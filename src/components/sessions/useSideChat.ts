@@ -26,7 +26,7 @@ import {
   SIDE_CHAT_ACTION, addSideChatTab, canSideChat, newSideChatTab, removeSideChatTab, selectSideChatTab, sideChatActiveTab,
   sideChatAskBlock, sideChatAskStep, sideChatCanAddTab, sideChatCanKeep, sideChatCanRelist, sideChatCanSend, sideChatContextLost,
   sideChatEntries,
-  sideChatErrorKey, sideChatOpenFailure, sideChatOpenStep, sideChatQuote, sideChatRestore, sideChatResumeArgs, sideChatSeed,
+  sideChatErrorKey, sideChatOpenFailure, sideChatOpenStep, sideChatOwnQuote, sideChatQuote, sideChatRestore, sideChatResumeArgs, sideChatSeed,
   sideChatStep, sideChatMissingTabs, sideChatTabBack, sideChatTabsOnHide, sideChatVisibleEntries,
   type SideChat, type SideChatPicks, type SideChatTab,
 } from '@/lib/sideChat'
@@ -580,12 +580,23 @@ export function provideSideChat(session: RunSession) {
     if (!handedOver) await openKeptSession({ projectId: s.project_id, runId: s.id }, from)
   }
 
-  /** "Bring back" an answer (or a part of it): a quote card in the main session's composer. */
+  /** "Quote to main session" (was Bring back): a quote card of an answer (or a part of it) in the main session's composer. */
   function bringBack(text: string, anchor?: { entryId?: string; block?: number; start: number; end: number } | null, note?: string) {
     const id = currentRunId.value
     const s = side.value
     if (!id || !s || !text.trim()) return
     win.quoteToMain(id, sideChatQuote(crypto.randomUUID(), text, s.id, anchor, note))
+  }
+
+  /** "Quote" in the side chat's own log (SE-50): a quote card in the active tab's composer, the caret put there. */
+  function quoteHere(text: string, anchor?: { entryId?: string; block?: number; start: number; end: number } | null, note?: string) {
+    const st = state.value
+    const at = tab.value
+    const s = side.value
+    if (!st || !at || !s || !text.trim()) return
+    appendDraftQuote(sideChatTabDraftKey(at), sideChatOwnQuote(crypto.randomUUID(), text, s.id, anchor, note))
+    // The side chat composer registers no focus with the quote target; it follows focusSeq.
+    st.focusSeq++
   }
 
   /** "Add to session" (SE-40): a reference to this side chat in the main composer, not sent; the agent reads it. */
@@ -722,7 +733,7 @@ export function provideSideChat(session: RunSession) {
   const api = {
     ...quoteJump,
     state, tabs, tab, side, shown, available, canAddTab, canAddToSession, mainRunning, sideRunning, entries, contextLost, tabRunning,
-    toggle, show, newTab, openDraft, addTab, selectTab, send, ask, stop, hide, trash, keep, bringBack, addToSession,
+    toggle, show, newTab, openDraft, addTab, selectTab, send, ask, stop, hide, trash, keep, bringBack, quoteHere, addToSession,
     inWindow: win.inWindow, canMove: win.canMove, detach: win.detach, dock: win.dock,
   }
   provide(SIDE_CHAT, api)

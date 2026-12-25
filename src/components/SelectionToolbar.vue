@@ -7,7 +7,7 @@
 // from here or from the row under a turn (StreamLog).
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Languages, ClipboardCopy, MessagesSquare, Quote, StickyNote } from 'lucide-vue-next'
+import { Languages, ClipboardCopy, CornerUpLeft, MessagesSquare, Quote, StickyNote } from 'lucide-vue-next'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import TranslatePopover from '@/components/TranslatePopover.vue'
 import QuoteNotePopover from '@/components/QuoteNotePopover.vue'
@@ -63,12 +63,14 @@ const actions = computed<SelectionAction[]>(() => {
   return selectionActions(features.tree, b.surface.allow, {
     excludedWindow,
     hasQuoteTarget: b.quoteTarget !== null,
+    hasQuoteMainTarget: b.quoteMainTarget !== null,
     canAskSide: b.askSide !== null,
   })
 })
 
 const ICONS = {
   quote: Quote,
+  quoteMain: CornerUpLeft,
   askSide: MessagesSquare,
   translate: Languages,
   copyMd: ClipboardCopy,
@@ -135,6 +137,7 @@ function onSelectionEnd(point: { x: number; y: number } | null) {
     rect: { left: rect.left, top: rect.top, bottom: rect.bottom },
     point,
     quoteTarget: surface.quoteTarget?.() ?? null,
+    quoteMainTarget: surface.quoteMainTarget?.() ?? null,
     askSide: canAskSideOn(selectionAskSide.value, surface) ? selectionAskSide.value : null,
     runId: surface.runId?.() ?? null,
   }
@@ -177,18 +180,21 @@ async function run(action: SelectionAction) {
   hide()
   switch (action) {
     case 'quote':
+    case 'quoteMain': {
       // The anchor is read off the selection now, before the popover's note
       // field takes the focus.
-      if (b.quoteTarget) {
+      const target = action === 'quote' ? b.quoteTarget : b.quoteMainTarget
+      if (target) {
         quoteNote.value = {
           surface: b.surface,
-          target: b.quoteTarget,
+          target,
           text: b.text,
           anchor: anchorFromRange(b.range),
           at: { left: at.x, top: at.y, bottom: at.y },
         }
       }
       break
+    }
     case 'askSide':
       // The same Quote popover, aimed at a new side chat: the tab is made only
       // when the note is saved, so a cancelled popover leaves nothing behind.

@@ -70,6 +70,8 @@ export interface SelectionSurface {
   markdownSource?: () => readonly string[]
   /** Null = no target now (Quote hidden). */
   quoteTarget?: () => QuoteTarget | null
+  /** "Quote to main session" (the side chat's log only); null / absent = hidden. */
+  quoteMainTarget?: () => QuoteTarget | null
   capture?: () => SelectionCapture
   /** "Rewind to here" in the turn rows of a log shown here; null = not now. */
   rewind?: () => TurnRewind | null
@@ -95,6 +97,7 @@ export interface SelectionBar {
   /** Where the selection was right-clicked: the bar sits there, not under `rect`. */
   point: { x: number; y: number } | null
   quoteTarget: QuoteTarget | null
+  quoteMainTarget: QuoteTarget | null
   /** The side chat taking this selection ("Ask on the side"), taken when the bar was shown; null = no button. */
   askSide: SelectionAskSide | null
   /** Taken when the bar was shown, so the prewarm and the translation name the same run. */

@@ -240,6 +240,24 @@ test('turnActions: an answer of tool calls only offers just Fullscreen turn', ()
   })
 })
 
+test("turnActions: the side chat's answer adds Quote to main session right after Quote", () => {
+  const side = { ...ctx, hasQuoteMainTarget: true }
+  assert.deepEqual(turnActions('answer', allOn, side), {
+    primary: ['copy', 'quote', 'quoteMain', 'fullscreen', 'fullscreenTurn'],
+    overflow: ['saveNote'],
+  })
+  assert.equal(TURN_ACTION_FEATURES.quoteMain, 'text_tools.selection.quote')
+  // Quote's switch off hides both; no text, neither.
+  const quoteOff = (f) => f !== 'text_tools.selection.quote'
+  assert.deepEqual(turnActions('answer', quoteOff, side).primary, ['copy', 'fullscreen', 'fullscreenTurn'])
+  assert.deepEqual(turnActions('answer', allOn, { ...side, hasText: false }).primary, ['fullscreenTurn'])
+  // Never on a question row; a synced session leaves it clickable.
+  assert.ok(!turnActions('question', allOn, side).primary.includes('quoteMain'))
+  const synced = turnActions('answer', allOn, { ...side, mirrored: true })
+  assert.ok(synced.primary.includes('quoteMain'))
+  assert.ok(!(synced.disabled ?? []).includes('quoteMain'))
+})
+
 const rewindTurns = (entries, running = false) =>
   [...turnFooters(entries, running)].map(([at, f]) => [at, f.side, f.rewindTurn])
 

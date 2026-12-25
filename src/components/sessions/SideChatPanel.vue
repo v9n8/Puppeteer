@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // The side chat panel (TU-09), right of the session: a hidden fork of it to ask
 // something quick without adding to the session. Its turns render like the
-// session's (StreamLog); the Quote button under each answer, and Quote on a
-// selection, is "Bring back": a quote card in the main session's composer.
+// session's (StreamLog). Quote, under each answer or on a selection, puts a
+// quote card in this side chat's composer; Quote to main session (SE-50), in the
+// main session's composer.
 // One side chat per tab (SideChatTabs); this shows the active one. State lives
 // in useSideChat; the composer at the bottom is SideChatComposer.
 import { computed, ref, watch } from 'vue'
@@ -28,7 +29,7 @@ const { t } = useI18n()
 // `fill`: its own window (SE-41), the panel takes the whole width.
 const props = defineProps<{ fill?: boolean }>()
 const { renderText, fileMatcher, fileExists, pathChecker, fileListVersion, openFile, project, composerEl } = useRunSession()
-const { state, tab, side, sideRunning, entries, contextLost, bringBack, quoteReveal } = useSideChat()
+const { state, tab, side, sideRunning, entries, contextLost, bringBack, quoteHere, quoteReveal } = useSideChat()
 // Beside the session its width is the user's, dragged on its left edge.
 const panes = useRunPanes()
 
@@ -38,12 +39,13 @@ const logEl = ref<HTMLElement | null>(null)
 // tabs remounts it on that tab's draft; its key follows the tab's side chat once made.
 const draftKey = computed(() => (tab.value ? sideChatTabDraftKey(tab.value) : ''))
 
-// Its own selection surface: Quote here brings the text back to the main composer.
+// Its own selection surface, with two Quote targets: this side chat, and the main session.
 useSelectionSurface({
   el: logEl,
-  allow: { quote: true, translate: true, copyMd: true },
+  allow: { quote: true, quoteMain: true, translate: true, copyMd: true },
   runId: () => side.value?.id ?? null,
-  quoteTarget: () => (side.value ? { label: t('run.sideChat.bringBack'), append: bringBack } : null),
+  quoteTarget: () => (side.value ? { label: t('run.sideChat.title'), append: quoteHere } : null),
+  quoteMainTarget: () => (side.value ? { label: t('run.sideChat.mainSession'), append: bringBack } : null),
 })
 
 function onOpenUrl(url: string) {

@@ -5,11 +5,12 @@
 import { isFeatureOn, type FeatureTree } from './featureGate.ts'
 import { rawMarkdownForSelection } from './selectionMarkdown.ts'
 
-export type SelectionAction = 'quote' | 'askSide' | 'translate' | 'copyMd' | 'saveNote'
+export type SelectionAction = 'quote' | 'quoteMain' | 'askSide' | 'translate' | 'copyMd' | 'saveNote'
 
 /** Button order on the bar. */
 export const SELECTION_ACTIONS: readonly SelectionAction[] = [
   'quote',
+  'quoteMain',
   'askSide',
   'translate',
   'copyMd',
@@ -23,6 +24,8 @@ export const SELECTION_ACTIONS: readonly SelectionAction[] = [
  */
 export const ACTION_FEATURES: Readonly<Record<SelectionAction, readonly string[]>> = {
   quote: ['text_tools.selection.quote'],
+  // The side chat's second Quote, into the main session: Quote's switch.
+  quoteMain: ['text_tools.selection.quote'],
   // A quote of the selection into a (side) chat: Quote's switch. The side chat
   // has no prop of its own; whether it can take the selection is ActionContext.canAskSide.
   askSide: ['text_tools.selection.quote'],
@@ -55,6 +58,8 @@ export interface ActionContext {
   excludedWindow: boolean
   /** The surface has somewhere to send a quote right now. */
   hasQuoteTarget: boolean
+  /** The surface has a "Quote to main session" target (only the side chat's log). */
+  hasQuoteMainTarget: boolean
   /** A side chat can take a question about the selection now (canAskSideOn). */
   canAskSide: boolean
 }
@@ -66,11 +71,25 @@ export function selectionActions(
   ctx: ActionContext,
 ): SelectionAction[] {
   if (ctx.excludedWindow) return []
+  const hasTarget = (action: SelectionAction) =>
+    action === 'quote' ? ctx.hasQuoteTarget : action === 'quoteMain' ? ctx.hasQuoteMainTarget : true
   return SELECTION_ACTIONS.filter(
     (action) =>
-      (action === 'askSide' ? ctx.canAskSide : allow[action] === true && (action !== 'quote' || ctx.hasQuoteTarget)) &&
+      (action === 'askSide' ? ctx.canAskSide : allow[action] === true && hasTarget(action)) &&
       ACTION_FEATURES[action].every((id) => isFeatureOn(tree, id)),
   )
+}
+
+/** The two Quote buttons: Quote, and the side chat's "Quote to main session". */
+export type QuoteAction = Extract<SelectionAction, 'quote' | 'quoteMain'>
+
+/** Where a surface's Quote button sends the selection; null while the surface does not offer it. */
+export function quoteTargetFor<T>(
+  surface: { allow: SelectionAllow; quoteTarget?: () => T | null; quoteMainTarget?: () => T | null } | null | undefined,
+  action: QuoteAction,
+): T | null {
+  if (!surface?.allow[action]) return null
+  return (action === 'quote' ? surface.quoteTarget : surface.quoteMainTarget)?.() ?? null
 }
 
 /** The side chat of a window, as the bar sees it (composables/useSelectionSurface `SelectionAskSide`). */
@@ -136,7 +155,7 @@ export function canAskSideOn<S>(owner: AskSideOwner<S> | null, surface: S): bool
  * so the vault and a switched-off `selection.translate` never get there.
  */
 export function canTranslate(tree: FeatureTree, allow: SelectionAllow, excludedWindow: boolean): boolean {
-  return selectionActions(tree, allow, { excludedWindow, hasQuoteTarget: false, canAskSide: false }).includes('translate')
+  return selectionActions(tree, allow, { excludedWindow, hasQuoteTarget: false, hasQuoteMainTarget: false, canAskSide: false }).includes('translate')
 }
 
 /**

@@ -19,7 +19,7 @@ register(
 const {
   canSideChat, draftAfterSend, sideChatBlockReason, sideChatCanKeep, sideChatCanSend, sideChatEntries,
   sideChatAskBlock, sideChatAskStep, sideChatContextLost, sideChatErrorKey, sideChatIds,
-  sideChatOpenFailure, sideChatOpenStep, sideChatQuote, sideChatRestore, sideChatResumeArgs, sideChatSeed, sideChatStep,
+  sideChatOpenFailure, sideChatOpenStep, sideChatOwnQuote, sideChatQuote, sideChatRestore, sideChatResumeArgs, sideChatSeed, sideChatStep,
   sideChatVisibleEntries,
 } = await import('../sideChat.ts')
 const { PERMISSION_MODE_CHOICES } = await import('../engineOptions.ts')
@@ -91,6 +91,23 @@ test('bring back: an entry quote of the side chat that says where it came from; 
   assert.deepEqual(plain, { id: 'q2', kind: 'text', excerpt: 'Plain', note: 'why?', origin: 'side_chat' })
   // A prompt anchor of the side chat is no answer: plain too.
   assert.equal(sideChatQuote('q3', 'x', 'side-1', { promptAt: 2, start: 0, end: 1 }).kind, 'text')
+})
+
+test("quote here: an entry quote of the side chat's own message for its own composer, with no origin", () => {
+  const anchor = { entryId: 'msg_1', block: 2, start: 3, end: 9 }
+  const q = sideChatOwnQuote('q1', 'Use a map here.', 'side-1', anchor, 'why?')
+  assert.deepEqual(q, {
+    id: 'q1', kind: 'entry', excerpt: 'Use a map here.', run_id: 'side-1', source_entry_id: 'msg_1',
+    block_index: 2, start: 3, end: 9, note: 'why?',
+  })
+  assert.equal('origin' in q, false)
+  // A blank note is no note; a missing block is the first one.
+  const blank = sideChatOwnQuote('q2', 'x', 'side-1', { entryId: 'msg_1', start: 0, end: 1 }, '  ')
+  assert.equal('note' in blank, false)
+  assert.equal(blank.block_index, 0)
+  // A prompt selection or no anchor: a plain quote.
+  assert.deepEqual(sideChatOwnQuote('q3', 'x', 'side-1', { promptAt: 2, start: 0, end: 1 }), { id: 'q3', kind: 'text', excerpt: 'x' })
+  assert.deepEqual(sideChatOwnQuote('q4', 'x', 'side-1', null), { id: 'q4', kind: 'text', excerpt: 'x' })
 })
 
 test('the panel renders both engines: Claude SDK messages and Codex items', () => {

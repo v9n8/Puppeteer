@@ -7,11 +7,12 @@ import { engineTurns } from './turnModel.ts'
 export type TurnSide = 'question' | 'answer'
 
 export type TurnAction =
-  | 'copy' | 'quote' | 'bookmark' | 'fullscreen' | 'fullscreenTurn' | 'saveNote' | 'fork' | 'editResend' | 'resend' | 'rewind'
+  | 'copy' | 'quote' | 'quoteMain' | 'bookmark' | 'fullscreen' | 'fullscreenTurn' | 'saveNote' | 'fork' | 'editResend' | 'resend' | 'rewind'
 
 /** Features a gated button needs on; the others are always offered. */
 export const TURN_ACTION_FEATURES = {
   quote: 'text_tools.selection.quote',
+  quoteMain: 'text_tools.selection.quote',
   saveNote: 'productivity.notes',
   rewind: 'sessions.rewind',
   editResend: 'sessions.rewind',
@@ -204,6 +205,8 @@ export interface TurnActionContext {
   hasText: boolean
   /** The surface has a session to quote into right now. */
   hasQuoteTarget: boolean
+  /** The surface has a second Quote target, the main session (the side chat's log). */
+  hasQuoteMainTarget?: boolean
   /** The surface files notes (it declares a capture). */
   canSaveNote: boolean
   /** The surface can rewind to this row's turn now (a turn to go back to, session stopped). */
@@ -268,6 +271,7 @@ function turnButtons(side: TurnSide, isOn: (featureId: string) => boolean, ctx: 
   if (ctx.hasText) {
     primary.push('copy')
     if (ctx.hasQuoteTarget && isOn(TURN_ACTION_FEATURES.quote)) primary.push('quote')
+    if (ctx.hasQuoteMainTarget && isOn(TURN_ACTION_FEATURES.quoteMain)) primary.push('quoteMain')
   }
   primary.push(...bookmark)
   if (ctx.hasText) primary.push('fullscreen')
