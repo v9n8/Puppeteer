@@ -1,12 +1,12 @@
 //! `pick_cloud_index` selector precedence: id, then label, then other names.
 
-use super::token::pick_cloud_index;
+use super::git_pick::{pick_cloud_index, CloudPickError};
 
 /// (id, [label, other names...])
 type Acc = (&'static str, Vec<&'static str>);
 
-fn pick<'a>(accounts: &'a [Acc], selector: &'a str) -> Result<Option<usize>, &'a str> {
-    pick_cloud_index(accounts, |a| a.0, |a| a.1.clone(), None, Some(selector))
+fn pick<'a>(accounts: &'a [Acc], selector: &'a str) -> Result<Option<usize>, CloudPickError<'a>> {
+    pick_cloud_index("Azure", accounts, |a| a.0, |a| a.1.clone(), None, Some(selector))
 }
 
 /// B sorts first but only its subscription is called `Prod`; A is labelled `Prod`.
@@ -45,5 +45,5 @@ fn id_beats_label() {
 
 #[test]
 fn unknown_selector_is_an_error() {
-    assert_eq!(pick(&label_vs_subscription(), "nope"), Err("nope"));
+    assert_eq!(pick(&label_vs_subscription(), "nope"), Err(CloudPickError::Unknown("nope")));
 }

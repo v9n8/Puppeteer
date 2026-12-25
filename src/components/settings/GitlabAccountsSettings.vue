@@ -8,6 +8,7 @@ import { useI18n } from 'vue-i18n'
 import { Gitlab, Pencil, Plus, ShieldAlert, Trash2 } from 'lucide-vue-next'
 import { Banner, Button, Card, InfoTip, Input } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
+import { useImpactConfirm } from '@/composables/useImpactConfirm'
 import { useToast } from '@/composables/useToast'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useGitlabAccountsStore, type GitlabPatValidation } from '@/stores/gitlabAccounts'
@@ -15,6 +16,7 @@ import { enterUnlessIme } from '@/lib/imeKey'
 
 const { t } = useI18n()
 const { confirm } = useConfirm()
+const { confirmImpact } = useImpactConfirm()
 const { toast } = useToast()
 const { toastError } = useFeatureErrorToast()
 
@@ -104,6 +106,16 @@ async function handleValidateGitlab(id: string) {
 }
 
 async function handleDeleteGitlabAccount(id: string) {
+  // Projects that use the account: show what changes and apply exactly that.
+  const impact = await confirmImpact({
+    preview: () => glStore.previewRemove(id),
+    apply: (fingerprint) => glStore.remove(id, fingerprint),
+    opLabel: t('settings.gitlab.deleteTitle'),
+    danger: true,
+  })
+  if (impact.status === 'applied') toast.success(t('settings.github.accountDeleted'))
+  // Cancelled, or failed (the dialog already said why).
+  if (impact.status !== 'empty') return
   if (!(await confirm({
     title: t('settings.gitlab.deleteTitle'),
     message: t('settings.gitlab.deleteMessage'),

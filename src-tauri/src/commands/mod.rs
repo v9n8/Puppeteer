@@ -39,6 +39,7 @@ pub mod google_oauth;
 pub mod grammar;
 pub mod groups;
 pub mod inbox_api;
+pub mod infra_delete;
 pub mod inline_html;
 pub mod instruction_checks;
 pub mod item_links;

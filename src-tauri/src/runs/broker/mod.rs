@@ -17,6 +17,7 @@ pub mod approver;
 pub mod audit;
 pub mod exec;
 pub mod github_inbox;
+pub(crate) mod git_pick;
 pub mod mcp_creds;
 #[cfg(windows)]
 mod pipe;
@@ -526,9 +527,9 @@ async fn process_line(
     };
     let decision = if is_git_tool(&req.tool) && !matches!(decision, PolicyDecision::Deny { .. }) {
         match token::pick_git_account(db, &req.project_id, &req.tool, req.host.as_deref(), sel).await {
-            Err(e) if e.starts_with(token::UNKNOWN_GIT_ACCOUNT) => {
+            Err(e) if git_pick::selection_code(&e).is_some() => {
                 // Lists enabled account labels/usernames only — no secret.
-                audit::audit_request(run_id, &req.tool, &req.argv, "deny", Some(token::UNKNOWN_GIT_ACCOUNT));
+                audit::audit_request(run_id, &req.tool, &req.argv, "deny", git_pick::selection_code(&e));
                 return BrokerResponse::deny(e);
             }
             Ok(Some(acct)) => match decision {
@@ -554,9 +555,9 @@ async fn process_line(
     };
     let decision = if is_cloud_tool(&req.tool) && !matches!(decision, PolicyDecision::Deny { .. }) {
         match cloud_ask_suffix(db, &req, aws_sel.as_deref(), azure_sel.as_deref(), aws_on, azure_on).await {
-            Err(e) if e.starts_with(token::UNKNOWN_CLOUD_ACCOUNT) => {
+            Err(e) if git_pick::selection_code(&e).is_some() => {
                 // Lists enabled account labels/ids only — no secret.
-                audit::audit_request(run_id, &req.tool, &req.argv, "deny", Some(token::UNKNOWN_CLOUD_ACCOUNT));
+                audit::audit_request(run_id, &req.tool, &req.argv, "deny", git_pick::selection_code(&e));
                 return BrokerResponse::deny(e);
             }
             Ok(Some(suffix)) => match decision {
@@ -684,9 +685,9 @@ async fn process_line(
             audit::audit_request(run_id, &req.tool, &req.argv, "deny", Some(&e));
             BrokerResponse::deny(e)
         }
-        Err(e) if e.starts_with(token::UNKNOWN_GIT_ACCOUNT) => {
+        Err(e) if git_pick::selection_code(&e).is_some() => {
             // Lists enabled account labels/usernames only — no secret.
-            audit::audit_request(run_id, &req.tool, &req.argv, "deny", Some(token::UNKNOWN_GIT_ACCOUNT));
+            audit::audit_request(run_id, &req.tool, &req.argv, "deny", git_pick::selection_code(&e));
             BrokerResponse::deny(e)
         }
         Err(_) => {
@@ -747,9 +748,9 @@ fn aws_resolve_error_deny(
     run_id: &str,
     err: &str,
 ) -> BrokerResponse {
-    if err.starts_with(token::UNKNOWN_CLOUD_ACCOUNT) {
+    if let Some(code) = git_pick::selection_code(err) {
         // Lists enabled account labels/ids only — no secret.
-        audit::audit_request(run_id, &req.tool, &req.argv, "deny", Some(token::UNKNOWN_CLOUD_ACCOUNT));
+        audit::audit_request(run_id, &req.tool, &req.argv, "deny", Some(code));
         return BrokerResponse::deny(err);
     }
     if err == token::AWS_SSO_LOGIN_REQUIRED {
@@ -785,9 +786,9 @@ fn azure_resolve_error_deny(
     run_id: &str,
     err: &str,
 ) -> BrokerResponse {
-    if err.starts_with(token::UNKNOWN_CLOUD_ACCOUNT) {
+    if let Some(code) = git_pick::selection_code(err) {
         // Lists enabled account labels/ids only — no secret.
-        audit::audit_request(run_id, &req.tool, &req.argv, "deny", Some(token::UNKNOWN_CLOUD_ACCOUNT));
+        audit::audit_request(run_id, &req.tool, &req.argv, "deny", Some(code));
         return BrokerResponse::deny(err);
     }
     if err == token::AZURE_LOGIN_REQUIRED {

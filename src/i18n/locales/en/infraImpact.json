@@ -1,0 +1,27 @@
+{
+  "op": {
+    "trashServer": "Move server to the Trash"
+  },
+  "detail": {
+    "gitDefaultMove": "{label}: default {provider} account {from} → {to}",
+    "gitDefaultClear": "{label}: no default {provider} account; several stay enabled, so git commands in runs are refused until you set a default",
+    "gitDefaultClearNone": "{label}: no {provider} account left",
+    "gitUnbind": "{label}: {provider} account unlinked",
+    "gitReviewerClear": "{label}: {provider} PR reviewer cleared",
+    "cloudDefaultUnbind": "{label}: default {provider} account removed, not replaced by another",
+    "cloudDefaultUnbindOneLeft": "{label}: default {provider} account removed; runs will use {to}, the only one left, until you set a default",
+    "cloudUnbind": "{label}: {provider} account unlinked",
+    "unbindOneLeft": "{label}: {provider} account unlinked; runs will use {to}, the only one left, until you set a default",
+    "serverTrash": "{label}: loses this server ({roles}) while it is in the Trash"
+  },
+  "reason": {
+    "runUsesAccount": "A running session uses this account. Stop it first.",
+    "runUsesServer": "A running session uses this server. Stop it first."
+  },
+  "error": {
+    "gitAccountInUse": "A running session uses this Git account. Stop it, then delete the account.",
+    "cloudAccountInUse": "A running session uses this cloud account. Stop it, then delete the account.",
+    "serverInUse": "A running session uses this server. Stop it, then delete the server.",
+    "cloudAccountAmbiguous": "Several cloud accounts are enabled for this project and none is its default. Set a default on the project page."
+  }
+}

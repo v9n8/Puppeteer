@@ -8,6 +8,7 @@ import { useI18n } from 'vue-i18n'
 import { AlertTriangle, Github, Info, Pencil, Plus, ShieldAlert, Trash2 } from 'lucide-vue-next'
 import { Banner, Button, Card, InfoTip, Input } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
+import { useImpactConfirm } from '@/composables/useImpactConfirm'
 import { useToast } from '@/composables/useToast'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useGithubAccountsStore, type PatValidation } from '@/stores/githubAccounts'
@@ -15,6 +16,7 @@ import { enterUnlessIme } from '@/lib/imeKey'
 
 const { t } = useI18n()
 const { confirm } = useConfirm()
+const { confirmImpact } = useImpactConfirm()
 const { toast } = useToast()
 const { toastError } = useFeatureErrorToast()
 
@@ -86,6 +88,16 @@ async function handleValidate(id: string) {
 }
 
 async function handleDeleteAccount(id: string) {
+  // Projects that use the account: show what changes and apply exactly that.
+  const impact = await confirmImpact({
+    preview: () => ghStore.previewRemove(id),
+    apply: (fingerprint) => ghStore.remove(id, fingerprint),
+    opLabel: t('settings.github.deleteTitle'),
+    danger: true,
+  })
+  if (impact.status === 'applied') toast.success(t('settings.github.accountDeleted'))
+  // Cancelled, or failed (the dialog already said why).
+  if (impact.status !== 'empty') return
   if (!(await confirm({
     title: t('settings.github.deleteTitle'),
     message: t('settings.github.deleteMessage'),

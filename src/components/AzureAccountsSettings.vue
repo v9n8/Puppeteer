@@ -13,6 +13,7 @@ import {
 } from 'lucide-vue-next'
 import { AppSelect, Banner, Button, Card, InfoTip, Input, Spinner } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
+import { useImpactConfirm } from '@/composables/useImpactConfirm'
 import { useToast } from '@/composables/useToast'
 import { enterUnlessIme } from '@/lib/imeKey'
 import {
@@ -22,6 +23,7 @@ import {
 
 const { t } = useI18n()
 const { confirm } = useConfirm()
+const { confirmImpact } = useImpactConfirm()
 const { toast } = useToast()
 const store = useAzureAccountsStore()
 
@@ -95,13 +97,23 @@ async function handleLogin(id: string) {
 
 async function handleDelete(id: string) {
   if (busy.value[id]) return
-  if (!(await confirm({
-    title: t('cloudAccounts.azure.deleteTitle'),
-    message: t('cloudAccounts.azure.deleteMessage'),
-    confirmLabel: t('common.delete'),
-  }))) return
   busy.value[id] = true
   try {
+    // Projects that use the account: show what changes and apply exactly that.
+    const impact = await confirmImpact({
+      preview: () => store.previewRemove(id),
+      apply: (fingerprint) => store.remove(id, fingerprint),
+      opLabel: t('cloudAccounts.azure.deleteTitle'),
+      danger: true,
+    })
+    if (impact.status === 'applied') toast.success(t('settings.github.accountDeleted'))
+    // Cancelled, or failed (the dialog already said why).
+    if (impact.status !== 'empty') return
+    if (!(await confirm({
+      title: t('cloudAccounts.azure.deleteTitle'),
+      message: t('cloudAccounts.azure.deleteMessage'),
+      confirmLabel: t('common.delete'),
+    }))) return
     await store.remove(id)
     toast.success(t('settings.github.accountDeleted'))
   } catch (e) {

@@ -23,7 +23,7 @@ use super::rewrite::account_authority;
 use super::{headers, lfs, Shared};
 use crate::runs::broker::policy::{self, PolicyDecision};
 use crate::runs::broker::token::{self, AccountSelect, GitAccount};
-use crate::runs::broker::{audit, BrokerRequest};
+use crate::runs::broker::{audit, git_pick, BrokerRequest};
 use crate::runs::BrokerRunCtx;
 
 /// Command section of a push read for the prompt, at most.
@@ -81,7 +81,7 @@ pub(super) async fn serve(s: &Shared, caller: Caller, route: GitRoute, req: Requ
         Ok(Some(a)) if account_authority(&a.host).as_deref() == Some(route.host.as_str()) => a,
         other => {
             let reason = match other {
-                Err(e) if e.starts_with(token::UNKNOWN_GIT_ACCOUNT) => e,
+                Err(e) if git_pick::selection_code(&e).is_some() => e,
                 Err(_) => "account lookup failed".to_string(),
                 Ok(_) => no_account(&route),
             };
@@ -167,7 +167,7 @@ pub(super) async fn serve(s: &Shared, caller: Caller, route: GitRoute, req: Requ
         Ok(Some(t)) if account_authority(&t.host).as_deref() == Some(route.host.as_str()) => t,
         other => {
             let reason = match other {
-                Err(e) if e.starts_with(token::GIT_TOKEN_UNAVAILABLE) || e.starts_with(token::UNKNOWN_GIT_ACCOUNT) => e,
+                Err(e) if e.starts_with(token::GIT_TOKEN_UNAVAILABLE) || git_pick::selection_code(&e).is_some() => e,
                 Err(_) => "token resolve error".to_string(),
                 Ok(_) => no_account(&route),
             };

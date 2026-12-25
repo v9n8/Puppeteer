@@ -4,7 +4,9 @@
 //! `project_{github,gitlab,aws,azure}_accounts` hold the enabled set;
 //! `projects.{github,gitlab,aws,azure}_account_id` hold the default, which is
 //! always kept inside the enabled set: enabling the first account makes it the
-//! default, disabling (or deleting) the default promotes another enabled one.
+//! default, disabling the default promotes another enabled one. Deleting an
+//! account (`commands::infra_delete`) promotes only the one git account left,
+//! and never another cloud account.
 //! Ids only — PATs and cloud credentials stay in the Keychain / CLI config.
 
 use crate::db::Db;

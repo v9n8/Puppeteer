@@ -10,6 +10,7 @@ import { Cloud, LogIn, Pencil, Plus, RefreshCw, ShieldAlert, Trash2 } from 'luci
 import { Banner, Button, Card, InfoTip, Input } from '@/components/ui'
 import AwsProfilePicker from '@/components/AwsProfilePicker.vue'
 import { useConfirm } from '@/composables/useConfirm'
+import { useImpactConfirm } from '@/composables/useImpactConfirm'
 import { useToast } from '@/composables/useToast'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import {
@@ -19,6 +20,7 @@ import {
 
 const { t } = useI18n()
 const { confirm } = useConfirm()
+const { confirmImpact } = useImpactConfirm()
 const { toast } = useToast()
 const { toastError } = useFeatureErrorToast()
 
@@ -178,6 +180,16 @@ async function handleAwsSsoLogin(id: string) {
 }
 
 async function handleDeleteAwsAccount(id: string) {
+  // Projects that use the account: show what changes and apply exactly that.
+  const impact = await confirmImpact({
+    preview: () => awsStore.previewRemove(id),
+    apply: (fingerprint) => awsStore.remove(id, fingerprint),
+    opLabel: t('cloudAccounts.aws.deleteTitle'),
+    danger: true,
+  })
+  if (impact.status === 'applied') toast.success(t('settings.github.accountDeleted'))
+  // Cancelled, or failed (the dialog already said why).
+  if (impact.status !== 'empty') return
   if (!(await confirm({
     title: t('cloudAccounts.aws.deleteTitle'),
     message: t('cloudAccounts.aws.deleteMessage'),

@@ -9,6 +9,7 @@
 //! shim over the socket; it is never logged, never put in error messages, never
 //! traced.
 
+use super::git_pick::{pick_account, pick_cloud};
 use crate::db::Db;
 use crate::secrets;
 use crate::procs::HideConsole;
@@ -629,7 +630,7 @@ pub async fn aws_accounts_for(db: &Db, project_id: &str) -> Result<Vec<AwsRuntim
 
 /// The AWS account one call uses: the one `selector` names (id, label, 12-digit
 /// account id or profile name, case-insensitive) — which must be enabled — else
-/// the project's default, else the first enabled account.
+/// the project's default, else the only enabled account (several → `Err`).
 pub async fn pick_aws_account(
     db: &Db,
     project_id: &str,
@@ -637,7 +638,9 @@ pub async fn pick_aws_account(
 ) -> Result<Option<AwsRuntimeMetadata>, String> {
     let default = project_default_account(db, project_id, "aws_account_id").await?;
     let accounts = aws_accounts_for(db, project_id).await?;
-    let idx = pick_cloud_index(
+    let idx = pick_cloud(
+        "AWS",
+        AWS_ACCOUNT_ENV,
         &accounts,
         |a| &a.id,
         |a| {
@@ -646,10 +649,10 @@ pub async fn pick_aws_account(
                 .flatten()
                 .collect()
         },
+        aws_display,
         default.as_deref(),
         selector,
-    )
-    .map_err(|want| unknown_cloud_account_reason("AWS", AWS_ACCOUNT_ENV, want, accounts.iter().map(aws_display)))?;
+    )?;
     Ok(idx.map(|i| accounts.into_iter().nth(i).expect("index in range")))
 }
 
@@ -674,59 +677,6 @@ pub const AWS_ACCOUNT_ENV: &str = "PUPPETEER_AWS_ACCOUNT";
 /// Env var a command sets to pick one of the project's enabled Azure accounts
 /// (`PUPPETEER_AZURE_ACCOUNT=prod az group list`). Read by the az / terraform shims.
 pub const AZURE_ACCOUNT_ENV: &str = "PUPPETEER_AZURE_ACCOUNT";
-
-/// Index of the account one call uses: the one `selector` names (`id` exact,
-/// else the label `names()[0]`, else any other of `names`; case-insensitive),
-/// else `default`, else the first.
-/// `Err(selector)` when the selector names no account. `Ok(None)` only when
-/// there is no account at all.
-pub(super) fn pick_cloud_index<'a, T>(
-    accounts: &'a [T],
-    id: impl Fn(&'a T) -> &'a str,
-    names: impl Fn(&'a T) -> Vec<&'a str>,
-    default: Option<&str>,
-    selector: Option<&'a str>,
-) -> Result<Option<usize>, &'a str> {
-    if let Some(want) = selector.map(str::trim).filter(|s| !s.is_empty()) {
-        return accounts
-            .iter()
-            .position(|a| id(a) == want)
-            .or_else(|| {
-                accounts
-                    .iter()
-                    .position(|a| names(a).first().is_some_and(|n| n.trim().eq_ignore_ascii_case(want)))
-            })
-            .or_else(|| {
-                accounts
-                    .iter()
-                    .position(|a| names(a).iter().any(|n| n.trim().eq_ignore_ascii_case(want)))
-            })
-            .map(Some)
-            .ok_or(want);
-    }
-    Ok(default
-        .and_then(|d| accounts.iter().position(|a| id(a) == d))
-        .or(if accounts.is_empty() { None } else { Some(0) }))
-}
-
-fn unknown_cloud_account_reason(
-    provider: &str,
-    env: &str,
-    want: &str,
-    accounts: impl Iterator<Item = String>,
-) -> String {
-    let enabled = accounts.collect::<Vec<_>>();
-    let enabled = if enabled.is_empty() {
-        "none".to_string()
-    } else {
-        enabled.join(", ")
-    };
-    format!(
-        "{UNKNOWN_CLOUD_ACCOUNT}: no {provider} account \"{want}\" is enabled for this project. \
-         Enabled: {enabled}. Set {env} to one of these labels, or leave it unset to use the \
-         default account."
-    )
-}
 
 // ============================================================================
 // Azure: isolated per-account AZURE_CONFIG_DIR.
@@ -791,7 +741,7 @@ pub async fn azure_accounts_for(
 
 /// The Azure account one call uses: the one `selector` names (id, label,
 /// subscription name or id, case-insensitive) — which must be enabled — else
-/// the project's default, else the first enabled account.
+/// the project's default, else the only enabled account (several → `Err`).
 pub async fn pick_azure_account(
     db: &Db,
     project_id: &str,
@@ -799,7 +749,9 @@ pub async fn pick_azure_account(
 ) -> Result<Option<AzureRuntimeMetadata>, String> {
     let default = project_default_account(db, project_id, "azure_account_id").await?;
     let accounts = azure_accounts_for(db, project_id).await?;
-    let idx = pick_cloud_index(
+    let idx = pick_cloud(
+        "Azure",
+        AZURE_ACCOUNT_ENV,
         &accounts,
         |a| &a.account_id,
         |a| {
@@ -808,12 +760,10 @@ pub async fn pick_azure_account(
                 .flatten()
                 .collect()
         },
+        azure_display,
         default.as_deref(),
         selector,
-    )
-    .map_err(|want| {
-        unknown_cloud_account_reason("Azure", AZURE_ACCOUNT_ENV, want, accounts.iter().map(azure_display))
-    })?;
+    )?;
     Ok(idx.map(|i| accounts.into_iter().nth(i).expect("index in range")))
 }
 
@@ -962,7 +912,7 @@ async fn project_default_account(
 
 /// Find the account a selector names: id, then label, then username
 /// (case-insensitive, a leading `@` ignored).
-fn find_account<'a>(accounts: &'a [GitAccount], selector: &str) -> Option<&'a GitAccount> {
+pub(super) fn find_account<'a>(accounts: &'a [GitAccount], selector: &str) -> Option<&'a GitAccount> {
     let want = selector.trim();
     let want = want.strip_prefix('@').unwrap_or(want);
     if want.is_empty() {
@@ -979,46 +929,6 @@ fn find_account<'a>(accounts: &'a [GitAccount], selector: &str) -> Option<&'a Gi
                     .is_some_and(|u| u.eq_ignore_ascii_case(want))
             })
         })
-}
-
-/// Pick the account for one call: the named one (must be enabled), else the
-/// URL username's account when it is one, else the default, else the first
-/// enabled account. `Ok(None)` only when no account applies (fail-closed).
-fn pick_account<'a>(
-    accounts: &'a [GitAccount],
-    default: Option<&str>,
-    sel: &AccountSelect<'_>,
-    provider: &str,
-) -> Result<Option<&'a GitAccount>, String> {
-    if let Some(want) = sel.account.map(str::trim).filter(|s| !s.is_empty()) {
-        return match find_account(accounts, want) {
-            Some(a) => Ok(Some(a)),
-            None => Err(unknown_account_reason(provider, want, accounts)),
-        };
-    }
-    if let Some(a) = sel.url_username.and_then(|u| find_account(accounts, u)) {
-        return Ok(Some(a));
-    }
-    Ok(default
-        .and_then(|d| accounts.iter().find(|a| a.id == d))
-        .or_else(|| accounts.first()))
-}
-
-fn unknown_account_reason(provider: &str, want: &str, accounts: &[GitAccount]) -> String {
-    let enabled = if accounts.is_empty() {
-        "none".to_string()
-    } else {
-        accounts
-            .iter()
-            .map(GitAccount::display)
-            .collect::<Vec<_>>()
-            .join(", ")
-    };
-    format!(
-        "{UNKNOWN_GIT_ACCOUNT}: no {provider} account \"{want}\" is enabled for this project. \
-         Enabled: {enabled}. Set {GIT_ACCOUNT_ENV} to one of these labels/usernames, or leave it \
-         unset to use the default account."
-    )
 }
 
 /// GitHub account for a call. `use_pin`: a run's pinned account (or its

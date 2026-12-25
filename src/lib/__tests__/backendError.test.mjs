@@ -38,6 +38,21 @@ test('a Claude account in use gives its message key, in both languages', () => {
   for (const lang of ['en', 'vi']) assert.ok(messages(lang).claudeAccountInUse, lang)
 })
 
+test('a git / cloud account or a server in use gives its message key, in both languages', () => {
+  const cases = {
+    'git_account_in_use: A running session uses this account. Stop it, then delete the account.': 'gitAccountInUse',
+    'cloud_account_in_use: A running session uses this account. Stop it, then delete the account.': 'cloudAccountInUse',
+    'server_in_use: A running session uses this server. Stop it, then delete the server.': 'serverInUse',
+    'cloud_account_ambiguous: 2 AWS accounts are enabled for this project and none is its default: "a", "b".': 'cloudAccountAmbiguous',
+  }
+  for (const [error, key] of Object.entries(cases)) {
+    assert.equal(backendErrorText(error, t), `infraImpact.error.${key}`)
+    for (const lang of ['en', 'vi']) {
+      assert.ok(JSON.parse(read(`src/i18n/locales/${lang}/infraImpact.json`)).error[key], `${lang} ${key}`)
+    }
+  }
+})
+
 test('a missing Git Bash gives its message key, in both languages', () => {
   assert.equal(
     backendErrorMessage('git_bash_missing: Git Bash was not found. Install Git for Windows or set CLAUDE_CODE_GIT_BASH_PATH.', t),
@@ -88,12 +103,14 @@ test('any other error comes back as it was', () => {
 })
 
 test('every code has its message in en and vi, with the same params', () => {
-  const [en, vi] = [messages('en'), messages('vi')]
   for (const { key, param } of Object.values(BACKEND_ERRORS)) {
-    const name = key.replace(/^errors\./, '')
-    for (const lang of [en, vi]) {
-      assert.equal(typeof lang[name], 'string', key)
-      assert.equal(lang[name].includes(`{${param}}`), Boolean(param), `${key}: {${param}}`)
+    // `<namespace file>.<path>`: most live in errors.json.
+    const [namespace, ...path] = key.split('.')
+    for (const lang of ['en', 'vi']) {
+      const file = JSON.parse(read(`src/i18n/locales/${lang}/${namespace}.json`))
+      const text = path.reduce((node, part) => node?.[part], file)
+      assert.equal(typeof text, 'string', `${lang} ${key}`)
+      assert.equal(text.includes(`{${param}}`), Boolean(param), `${key}: {${param}}`)
     }
   }
 })
@@ -117,12 +134,15 @@ test('every code is one the backend sends', () => {
     'src-tauri/src/trash_kinds/shared.rs',
     'src-tauri/src/trash_kinds/repo.rs',
     'src-tauri/src/runs/project_trust.rs',
+    'src-tauri/src/commands/infra_delete/mod.rs',
   ].map(read).join('\n')
   for (const code of Object.keys(BACKEND_ERRORS)) {
     if (code === 'mirrored_fork_required') continue // its own test below
+    if (code === 'cloud_account_ambiguous') continue // a marker const, checked below
     assert.ok(rust.includes(`"${code}: `), code)
   }
   assert.match(read('src-tauri/src/commands/runs/start.rs'), /\.ok_or\(crate::conductor::commands::SESSION_PROMPT_REQUIRED\)\?/)
+  assert.match(read('src-tauri/src/runs/broker/git_pick.rs'), /CLOUD_ACCOUNT_AMBIGUOUS: &str = "cloud_account_ambiguous";/)
 })
 
 // The resume / start guard for synced sessions comes in its own change; until

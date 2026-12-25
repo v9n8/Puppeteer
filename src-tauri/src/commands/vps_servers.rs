@@ -533,16 +533,24 @@ pub async fn update_vps_server(
 }
 
 /// Moves the server to the Trash. Its project links, passphrase and key
-/// folder stay until it is deleted for good ([`hard_delete_server`]).
+/// folder stay until it is deleted for good ([`hard_delete_server`]). Refused
+/// while a run uses it, or after an impact preview with a stale fingerprint
+/// (see `infra_delete`).
 #[tauri::command]
 pub async fn delete_vps_server(
     app: AppHandle,
     db: State<'_, Db>,
+    registry: State<'_, crate::runs::RunRegistry>,
     id: String,
+    expected_fingerprint: Option<String>,
 ) -> Result<(), String> {
-    if crate::trash_kinds::vps_server::trash(db.inner(), &id).await? {
+    use super::infra_delete::{apply_delete, live_run_ids, Target};
+    let live = live_run_ids(registry.inner()).await;
+    let done = apply_delete(db.inner(), Target::Vps, &id, &live, expected_fingerprint.as_deref()).await?;
+    if done.found {
         crate::trash_kinds::vps_server::changed(&app);
         crate::commands::trash::emit_changed(&app);
+        crate::impact::notify_applied(&app, crate::impact::Origin::Desktop, &done.plan);
     }
     Ok(())
 }

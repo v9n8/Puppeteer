@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { listen } from '@tauri-apps/api/event'
 import { invoke } from '@/lib/tauri'
+import type { ImpactPlan } from '@/lib/impactPlan'
 import { EVT_TRASH_CHANGED } from '@/lib/trash'
 import { ref } from 'vue'
 import type { SshAgentStatus } from '@/lib/sshAgentWarning'
@@ -90,9 +91,14 @@ export const useServersStore = defineStore('servers', () => {
     return server
   }
 
-  async function deleteServer(id: string): Promise<void> {
+  /** What moving the server to the Trash changes in the projects. */
+  async function previewDeleteServer(id: string): Promise<ImpactPlan> {
+    return invoke<ImpactPlan>('preview_delete_vps_server', { id })
+  }
+
+  async function deleteServer(id: string, expectedFingerprint?: string): Promise<void> {
     // The `trash:changed` listener below reloads the list.
-    await invoke('delete_vps_server', { id })
+    await invoke('delete_vps_server', { id, expectedFingerprint })
   }
 
   async function testConnection(id: string): Promise<TestConnectionResult> {
@@ -147,6 +153,7 @@ export const useServersStore = defineStore('servers', () => {
     fetchServers,
     createServer,
     updateServer,
+    previewDeleteServer,
     deleteServer,
     testConnection,
     agentStatus,

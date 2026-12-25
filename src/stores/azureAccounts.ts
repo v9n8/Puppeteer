@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { listen } from '@tauri-apps/api/event'
 import { invoke } from '@/lib/tauri'
+import type { ImpactPlan } from '@/lib/impactPlan'
 import { startAccountsSync } from '@/lib/accountsSync'
 import { ref } from 'vue'
 
@@ -98,8 +99,13 @@ export const useAzureAccountsStore = defineStore('azureAccounts', () => {
     return account
   }
 
-  async function remove(id: string): Promise<void> {
-    await invoke('delete_azure_account', { id })
+  /** What deleting the account changes in the projects (shown before it). */
+  async function previewRemove(id: string): Promise<ImpactPlan> {
+    return invoke<ImpactPlan>('preview_delete_azure_account', { id })
+  }
+
+  async function remove(id: string, expectedFingerprint?: string): Promise<void> {
+    await invoke('delete_azure_account', { id, expectedFingerprint })
     await fetch()
   }
 
@@ -130,6 +136,7 @@ export const useAzureAccountsStore = defineStore('azureAccounts', () => {
     fetch,
     create,
     update,
+    previewRemove,
     remove,
     validate,
     login,

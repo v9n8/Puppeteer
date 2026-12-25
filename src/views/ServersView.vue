@@ -15,6 +15,7 @@ import ServerStatusDot from '@/components/servers/ServerStatusDot.vue'
 import ServerDetail,{ type ServerPrefill } from '@/components/servers/ServerDetail.vue'
 import { useActivatedRefresh } from '@/composables/useActivatedRefresh'
 import { useConfirm } from '@/composables/useConfirm'
+import { useImpactConfirm } from '@/composables/useImpactConfirm'
 import { useToast } from '@/composables/useToast'
 import { useTrashToast } from '@/composables/useTrashToast'
 import { errorText } from '@/lib/featureGate'
@@ -41,6 +42,7 @@ const store = useServersStore()
 const { confirm } = useConfirm()
 const { toast } = useToast()
 const trashToast = useTrashToast()
+const { confirmImpact } = useImpactConfirm()
 const { t } = useI18n()
 
 // ── Sidebar ─────────────────────────────────────────────────────────────────
@@ -245,11 +247,20 @@ async function testAll() {
 
 const deletingId = ref<string | null>(null)
 
-// No confirm: the server goes to the Trash (links and passphrase kept), and the toast undoes it.
+// The server goes to the Trash (links and passphrase kept), and the toast undoes it.
+// No confirm unless projects use it: then the impact dialog lists them first.
 async function handleDelete(server: VpsServer) {
   deletingId.value = server.id
   try {
-    await store.deleteServer(server.id)
+    const impact = await confirmImpact({
+      preview: () => store.previewDeleteServer(server.id),
+      apply: (fingerprint) => store.deleteServer(server.id, fingerprint),
+      opLabel: t('infraImpact.op.trashServer'),
+      danger: true,
+    })
+    // Cancelled, or failed (the dialog already said why).
+    if (impact.status === 'cancelled' || impact.status === 'failed') return
+    if (impact.status === 'empty') await store.deleteServer(server.id)
     testResults.delete(server.id)
     if (selectedId.value === server.id) navigate({ kind: 'none' })
     trashToast.movedToTrash(server.label, () =>

@@ -48,6 +48,10 @@ macro_rules! register_commands {
             get_run_github_accounts, update_github_account, validate_github_account,
         };
         use crate::commands::project_git_accounts::{set_project_cloud_account_enabled, set_project_git_account_enabled};
+        use crate::commands::infra_delete::{
+            preview_delete_aws_account, preview_delete_azure_account, preview_delete_github_account,
+            preview_delete_gitlab_account, preview_delete_vps_server,
+        };
         use crate::commands::gitlab_accounts::{
             create_gitlab_account, delete_gitlab_account, list_gitlab_accounts, set_project_gitlab_account,
             update_gitlab_account, validate_gitlab_account,
@@ -272,6 +276,7 @@ macro_rules! register_commands {
             list_vps_servers,
             create_vps_server,
             update_vps_server,
+            preview_delete_vps_server,
             delete_vps_server,
             test_vps_connection,
             commands::ssh_agent_status::ssh_agent_status,
@@ -290,6 +295,7 @@ macro_rules! register_commands {
             list_github_accounts,
             create_github_account,
             update_github_account,
+            preview_delete_github_account,
             delete_github_account,
             validate_github_account,
             set_project_github_account,
@@ -299,12 +305,14 @@ macro_rules! register_commands {
             list_gitlab_accounts,
             create_gitlab_account,
             update_gitlab_account,
+            preview_delete_gitlab_account,
             delete_gitlab_account,
             validate_gitlab_account,
             set_project_gitlab_account,
             list_aws_accounts,
             create_aws_account,
             update_aws_account,
+            preview_delete_aws_account,
             delete_aws_account,
             validate_aws_account,
             aws_sso_login,
@@ -314,6 +322,7 @@ macro_rules! register_commands {
             list_azure_accounts,
             create_azure_account,
             update_azure_account,
+            preview_delete_azure_account,
             delete_azure_account,
             validate_azure_account,
             azure_login,

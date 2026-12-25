@@ -1,5 +1,8 @@
 use super::accounts_sync::{emit_changed, AccountKind};
+use super::infra_delete::{self, Target};
 use crate::db::Db;
+use crate::impact::{self, Origin};
+use crate::runs::RunRegistry;
 use crate::secrets;
 use serde::Serialize;
 use sqlx::Row;
@@ -228,25 +231,26 @@ pub async fn update_github_account(
     Ok(row_to_account(&row))
 }
 
+/// Deletes the account and its project links in one transaction (see
+/// `infra_delete`); the PAT goes after the commit, so a failed delete keeps it.
 #[tauri::command]
-pub async fn delete_github_account(app: AppHandle, db: State<'_, Db>, id: String) -> Result<(), String> {
-    let _ = secrets::delete_account_pat(&id);
+pub async fn delete_github_account(
+    app: AppHandle,
+    db: State<'_, Db>,
+    registry: State<'_, RunRegistry>,
+    id: String,
+    expected_fingerprint: Option<String>,
+) -> Result<(), String> {
+    let live = infra_delete::live_run_ids(registry.inner()).await;
+    let done =
+        infra_delete::apply_delete(db.inner(), Target::Github, &id, &live, expected_fingerprint.as_deref()).await?;
+    if let Err(error) = secrets::delete_account_pat(&id) {
+        tracing::warn!(event = "git_pat_delete_failed", account_id = %id, %error);
+    }
     crate::pr_inbox::gql_scopes::forget_account(&id);
-    // projects.github_account_id is ON DELETE SET NULL and project_github_accounts
-    // cascades, so linked projects simply unlink; a project that used it as the
-    // default falls back to another enabled account.
-    sqlx::query("DELETE FROM github_accounts WHERE id = ?")
-        .bind(&id)
-        .execute(db.inner())
-        .await
-        .map_err(|e| e.to_string())?;
     emit_changed(&app, AccountKind::Github);
-    super::project_git_accounts::repair_defaults(
-        db.inner(),
-        super::project_git_accounts::GITHUB,
-        None,
-    )
-    .await
+    impact::notify_applied(&app, Origin::Desktop, &done.plan);
+    Ok(())
 }
 
 #[tauri::command]

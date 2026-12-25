@@ -661,38 +661,31 @@ pub async fn update_azure_account(
     fetch_account(db.inner(), &payload.id).await
 }
 
+/// Deletes the account and its project links in one transaction (see
+/// `infra_delete`). A project that used it as its default keeps no default:
+/// it is never moved to another account (another subscription).
 #[tauri::command]
 pub async fn delete_azure_account(
     app: AppHandle,
     db: State<'_, Db>,
+    registry: State<'_, crate::runs::RunRegistry>,
     id: String,
+    expected_fingerprint: Option<String>,
 ) -> Result<(), String> {
     let lock = account_lock(&id);
     let _guard = lock.lock().await;
-    let _ = sqlx::query("UPDATE projects SET azure_account_id = NULL WHERE azure_account_id = ?")
-        .bind(&id)
-        .execute(db.inner())
-        .await;
-    // project_azure_accounts cascades; a project that used it as the default
-    // falls back to another enabled account.
-    sqlx::query("DELETE FROM azure_accounts WHERE id = ?")
-        .bind(&id)
-        .execute(db.inner())
-        .await
-        .map_err(|e| e.to_string())?;
+    let live = super::infra_delete::live_run_ids(registry.inner()).await;
+    let target = super::infra_delete::Target::Azure;
+    let done = super::infra_delete::apply_delete(db.inner(), target, &id, &live, expected_fingerprint.as_deref())
+        .await?;
     emit_changed(&app, AccountKind::Azure);
-    super::project_git_accounts::repair_defaults(
-        db.inner(),
-        super::project_git_accounts::AZURE,
-        None,
-    )
-    .await?;
     // Dropping the dir discards the account's az session and token cache. There
     // are no per-project Azure sandboxes to clean: runs only ever see the shared
     // empty dir, and the shims hand out the account dir per call.
     if let Ok(dir) = account_dir(&id) {
         crate::azure_sandbox::remove_account_dir(&dir);
     }
+    crate::impact::notify_applied(&app, crate::impact::Origin::Desktop, &done.plan);
     Ok(())
 }
 

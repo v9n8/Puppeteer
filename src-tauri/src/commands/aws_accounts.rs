@@ -1,5 +1,8 @@
 use super::accounts_sync::{emit_changed, AccountKind};
+use super::infra_delete::{self, Target};
 use crate::db::Db;
+use crate::impact::{self, Origin};
+use crate::runs::RunRegistry;
 use crate::secrets;
 use crate::procs::HideConsole;
 use crate::runs::broker::exec::aws_home::{self, AwsHome};
@@ -322,45 +325,33 @@ pub async fn update_aws_account(
     fetch_account(db.inner(), &payload.id).await
 }
 
+/// Deletes the account and its project links in one transaction (see
+/// `infra_delete`). A project that used it as its default keeps no default:
+/// it is never moved to another AWS account.
 #[tauri::command]
 pub async fn delete_aws_account(
     app: AppHandle,
     db: State<'_, Db>,
+    registry: State<'_, RunRegistry>,
     id: String,
+    expected_fingerprint: Option<String>,
 ) -> Result<(), String> {
-    let _ = secrets::delete_aws_secret(&id);
-    // Capture the projects using this account as their default before we NULL
-    // the link: their sandboxes follow the new default (or are removed).
-    let affected: Vec<String> =
-        sqlx::query_scalar("SELECT id FROM projects WHERE aws_account_id = ?")
-            .bind(&id)
-            .fetch_all(db.inner())
-            .await
-            .unwrap_or_default();
-    let _ = sqlx::query("UPDATE projects SET aws_account_id = NULL WHERE aws_account_id = ?")
-        .bind(&id)
-        .execute(db.inner())
-        .await;
-    // project_aws_accounts cascades; a project that used it as the default falls
-    // back to another enabled account.
-    sqlx::query("DELETE FROM aws_accounts WHERE id = ?")
-        .bind(&id)
-        .execute(db.inner())
-        .await
-        .map_err(|e| e.to_string())?;
+    let live = infra_delete::live_run_ids(registry.inner()).await;
+    let done =
+        infra_delete::apply_delete(db.inner(), Target::Aws, &id, &live, expected_fingerprint.as_deref()).await?;
+    if let Err(error) = secrets::delete_aws_secret(&id) {
+        tracing::warn!(event = "aws_secret_delete_failed", account_id = %id, %error);
+    }
     emit_changed(&app, AccountKind::Aws);
-    super::project_git_accounts::repair_defaults(
-        db.inner(),
-        super::project_git_accounts::AWS,
-        None,
-    )
-    .await?;
+    // Every linked project's sandbox region follows the account it resolves to
+    // now (the only one left, or none), or is removed.
     if let Ok(app_data_dir) = crate::data_root::root_dir() {
-        for project_id in &affected {
+        for project_id in &done.projects {
             crate::aws_sandbox::write_project_aws_config(db.inner(), &app_data_dir, project_id)
                 .await;
         }
     }
+    impact::notify_applied(&app, Origin::Desktop, &done.plan);
     Ok(())
 }
 
