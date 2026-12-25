@@ -231,7 +231,8 @@ test('UR-37: remaining screens put their explanations behind an InfoTip and drop
   const tips = [
     ['views/SchedulesView.vue', 'schedules.hint'],
     ['views/TrashView.vue', 'trash.hint'],
-    ['views/TrashView.vue', 'trash.search.hint'],
+    // The search hint moved with the session results into the Sessions tab.
+    ['components/trash/TrashSessionsTab.vue', 'trash.search.hint'],
     ['components/running/BackgroundProcessesTab.vue', 'processes.subtitle'],
     ['components/running/BackgroundProcessesTab.vue', 'processes.sections.servicesHint'],
     ['components/processes/DevServersCard.vue', 'processes.devServers.hint'],

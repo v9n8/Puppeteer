@@ -1227,34 +1227,22 @@
    }
   },
   "src/components/trash/TrashToolbar.vue": {
-   "max-[901px]:px-0": {
-    "count": 1,
-    "lines": [
-     82
-    ]
-   },
-   "min-h-8": {
-    "count": 1,
-    "lines": [
-     82
-    ]
-   },
    "pl-2.5": {
     "count": 1,
     "lines": [
-     93
+     51
     ]
    },
    "pl-8": {
     "count": 1,
     "lines": [
-     70
+     41
     ]
    },
    "pr-2": {
     "count": 1,
     "lines": [
-     93
+     51
     ]
    }
   },

@@ -1,122 +1,145 @@
 <script setup lang="ts">
-// Trash: sessions and projects deleted from History / Projects, grouped by
-// project (lib/trash). Restore brings them back; a permanent delete (purge)
-// removes logs, transcripts and links for good.
+// Trash: everything deleted in the app, one tab per data kind. Sessions and
+// projects come from `list_trash` (TrashSessionsTab), the other kinds from
+// `list_trash_items` (TrashItemList); each source loads and fails on its own.
+// The search box and the sort apply to the open tab; the counts follow the search.
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { Trash2, RefreshCw } from 'lucide-vue-next'
 import { Banner, Button, EmptyState, InfoTip, PageHeader, Skeleton } from '@/components/ui'
-import TrashGroupCard from '@/components/trash/TrashGroupCard.vue'
+import TrashItemList from '@/components/trash/TrashItemList.vue'
+import TrashKindTabs from '@/components/trash/TrashKindTabs.vue'
+import TrashSessionsTab from '@/components/trash/TrashSessionsTab.vue'
 import TrashToolbar from '@/components/trash/TrashToolbar.vue'
+import { useTrashActions } from '@/components/trash/useTrashActions'
 import { invoke } from '@/lib/tauri'
 import {
   CMD_LIST_TRASH,
   EVT_TRASH_CHANGED,
   filterTrash,
-  groupActionTargets,
   groupTrash,
-  initialOpenGroups,
   parseTrashSort,
-  sessionsLost,
-  trashTotals,
-  type TrashEntry,
   type TrashListing,
   type TrashRun,
-  type TrashSession,
   type TrashSort,
 } from '@/lib/trash'
+import { TRASH_COMMANDS, TRASH_KIND_LABEL_KEY, type TrashItem, type TrashKind } from '@/lib/trashKinds'
+import {
+  filterTrashItems,
+  itemsOfTab,
+  nonEmptyTabs,
+  parseTrashTab,
+  purgeTargets,
+  purgeTrash,
+  sessionsTabCount,
+  sortTrashItems,
+  tabCounts,
+  tabsTotal,
+  type TrashTab,
+} from '@/lib/trashTabs'
 import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import { useConfirm } from '@/composables/useConfirm'
-import { useToast } from '@/composables/useToast'
 
 defineOptions({ name: 'TrashView' })
 
-const { t } = useI18n()
-const router = useRouter()
+const { t, te } = useI18n()
 const { confirm } = useConfirm()
-const { toast } = useToast()
 
 const listing = shallowRef<TrashListing>({ projects: [], runs: [] })
-const loading = ref(false)
-const error = ref<string | null>(null)
-/** An action is running: every button waits for it. */
-const busy = ref(false)
+const items = shallowRef<TrashItem[]>([])
+const sessionsLoading = ref(false)
+const itemsLoading = ref(false)
+const sessionsError = ref<string | null>(null)
+const itemsError = ref<string | null>(null)
+const loading = computed(() => sessionsLoading.value || itemsLoading.value)
 
-// The sort choice is a per-viewer convenience, kept in this browser only.
+// The sort choice and the open tab are per-viewer conveniences, kept in this browser only.
 const SORT_KEY = 'puppeteer.trashSort'
-function loadSort(): TrashSort {
+const TAB_KEY = 'puppeteer.trashTab'
+function stored(key: string): string | null {
   try {
-    return parseTrashSort(localStorage.getItem(SORT_KEY))
+    return localStorage.getItem(key)
   } catch {
-    return 'deleted-desc'
+    return null
   }
 }
-const sort = ref<TrashSort>(loadSort())
-function setSort(value: TrashSort) {
-  sort.value = value
+function store(key: string, value: string) {
   try {
-    localStorage.setItem(SORT_KEY, value)
+    localStorage.setItem(key, value)
   } catch {
     /* storage unavailable: the choice lasts for this view only */
   }
 }
-
-const groups = computed(() => groupTrash(listing.value, sort.value))
-const totals = computed(() => trashTotals(groups.value))
+const sort = ref<TrashSort>(parseTrashSort(stored(SORT_KEY)))
+function setSort(value: TrashSort) {
+  sort.value = value
+  store(SORT_KEY, value)
+}
+const tab = ref<TrashTab>(parseTrashTab(stored(TAB_KEY)))
+watch(tab, (value) => store(TAB_KEY, value))
 
 const { typed: query, applied: appliedQuery, flush: applyQuery } = useDebouncedSearch()
 
 // Name search filters 1 s after the last key (Enter: at once).
 const searching = computed(() => appliedQuery.value.trim() !== '')
+const groups = computed(() => groupTrash(listing.value, sort.value))
 const entries = computed(() => filterTrash(groups.value, appliedQuery.value, runLabel))
-const matchedSessions = computed(() => entries.value.reduce((n, e) => n + e.group.sessions.length, 0))
+const foundItems = computed(() => filterTrashItems(sortTrashItems(items.value, sort.value), appliedQuery.value, kindLabel))
 
-// Which blocks are open is a per-viewer convenience too: by project id, the
-// first block open until the viewer chooses.
-const OPEN_KEY = 'puppeteer.trashOpenGroups'
-function loadOpen(): Record<string, boolean> | null {
-  try {
-    const raw = JSON.parse(localStorage.getItem(OPEN_KEY) ?? 'null')
-    return raw && typeof raw === 'object' ? raw : null
-  } catch {
-    return null
-  }
-}
-const storedOpen = ref<Record<string, boolean> | null>(loadOpen())
-const openIds = computed(() => initialOpenGroups(groups.value, storedOpen.value))
-/** While searching every block with a result is open; the chevron can still fold one until the text changes. */
-const foldedWhileSearching = ref(new Set<string>())
-watch(appliedQuery, () => (foldedWhileSearching.value = new Set()))
-function isOpen(id: string): boolean {
-  return searching.value ? !foldedWhileSearching.value.has(id) : openIds.value.has(id)
-}
-function toggleGroup(id: string) {
-  if (searching.value) {
-    const next = new Set(foldedWhileSearching.value)
-    if (!next.delete(id)) next.add(id)
-    foldedWhileSearching.value = next
-    return
-  }
-  storedOpen.value = { ...storedOpen.value, [id]: !openIds.value.has(id) }
-  try {
-    localStorage.setItem(OPEN_KEY, JSON.stringify(storedOpen.value))
-  } catch {
-    /* storage unavailable: the choice lasts for this view only */
-  }
-}
+const totals = computed(() => tabCounts({
+  sessions: sessionsError.value ? null : sessionsTabCount(groups.value, [], false),
+  items: itemsError.value ? null : items.value,
+}))
+const shownCounts = computed(() => searching.value
+  ? tabCounts({
+      sessions: sessionsError.value ? null : sessionsTabCount(groups.value, entries.value, true),
+      items: itemsError.value ? null : foundItems.value,
+    })
+  : totals.value)
+const total = computed(() => tabsTotal(totals.value))
+const wholeEmpty = computed(() => !loading.value && !sessionsError.value && !itemsError.value && total.value === 0)
 
-async function load() {
-  loading.value = true
+const isSessions = computed(() => tab.value === 'sessions')
+const tabError = computed(() => (isSessions.value ? sessionsError.value : itemsError.value))
+const tabLoading = computed(() => (isSessions.value ? sessionsLoading.value : itemsLoading.value))
+const tabTotal = computed(() => totals.value[tab.value] ?? 0)
+
+async function loadSessions() {
+  sessionsLoading.value = true
   try {
     listing.value = await invoke<TrashListing>(CMD_LIST_TRASH)
-    error.value = null
+    sessionsError.value = null
   } catch (e) {
-    error.value = String(e)
+    sessionsError.value = String(e)
   } finally {
-    loading.value = false
+    sessionsLoading.value = false
   }
+}
+async function loadItems() {
+  itemsLoading.value = true
+  try {
+    items.value = await invoke<TrashItem[]>(TRASH_COMMANDS.list)
+    itemsError.value = null
+  } catch (e) {
+    itemsError.value = String(e)
+  } finally {
+    itemsLoading.value = false
+  }
+}
+async function load() {
+  await Promise.all([loadSessions(), loadItems()])
+}
+function retryTab() {
+  void (isSessions.value ? loadSessions() : loadItems())
+}
+
+const actions = useTrashActions(load)
+const { busy, act, purgeSessionGroups, purgeKind, toastPurgeReport } = actions
+const purgers = { groups: purgeSessionGroups, kind: purgeKind }
+/** The loaded lists; a source that failed to load is `null`, so a purge leaves it alone. */
+function loadedSources() {
+  return { groups: sessionsError.value ? null : groups.value, items: itemsError.value ? null : items.value }
 }
 
 let unlisten: UnlistenFn | null = null
@@ -142,209 +165,112 @@ function runLabel(run: TrashRun): string {
   return `${run.run_type === 'analyze_issue' ? t('run.labelIssue') : t('run.labelPr')} #${run.ref_number}`
 }
 
-function sessionCount(count: number): string {
-  return t('trash.sessionCount', { count }, count)
+/** A kind's name in the UI language; a kind this build does not know shows as it came. */
+function kindLabel(kind: string): string {
+  const key = TRASH_KIND_LABEL_KEY[kind as TrashKind]
+  return key && te(key) ? t(key) : kind
 }
 
-/** Runs one action, then reloads; errors become a toast. */
-async function act(work: () => Promise<void>) {
-  if (busy.value) return
-  busy.value = true
-  try {
-    await work()
-  } catch (e) {
-    toast.error(String(e))
-  } finally {
-    busy.value = false
-    void load()
-  }
-}
-
-/** Purges each run, collecting the transcripts the backend could not remove. */
-async function purgeRuns(runIds: string[]): Promise<string[]> {
-  const leftover: string[] = []
-  for (const runId of runIds) leftover.push(...(await invoke<string[]>('purge_run', { runId })))
-  return leftover
-}
-
-function toastPurged(leftover: string[], done: string) {
-  if (leftover.length) {
-    toast.error(t('trash.toast.purgedWithLeftovers', { count: leftover.length, paths: leftover.join('\n') }))
-  } else {
-    toast.success(done)
-  }
-}
-
-function restoreSession(group: TrashEntry['full'], session: TrashSession) {
+/** Purges the whole open tab, not only what the search shows. */
+function purgeTab() {
   void act(async () => {
-    if (group.projectTrashed && !(await confirm({
-      title: t('trash.confirm.restoreWithProjectTitle'),
-      message: t('trash.confirm.restoreWithProjectMessage', { name: group.project.name }),
-      confirmLabel: t('trash.restore'),
-      variant: 'primary',
-    }))) return
-    const outcome = await invoke<{ run_ids: string[]; project_restored: boolean }>('restore_run', { runId: session.run.id })
-    toast.success(outcome.project_restored ? t('trash.toast.restoredWithProject', { name: group.project.name }) : t('trash.toast.restored'))
-  })
-}
-
-function purgeSession(session: TrashSession) {
-  void act(async () => {
-    const count = sessionsLost(session.run)
+    const which = tab.value
+    // Taken before the confirm: a reload while it is open must not widen what goes.
+    const targets = purgeTargets(which, loadedSources())
+    const count = targets.counts[which] ?? 0
+    const message = t('trash.confirm.purgeTabMessage', { tab: t(`trash.tab.${which}`), count }, count)
     if (!(await confirm({
       title: t('trash.confirm.purgeTitle'),
-      message: t('trash.confirm.purgeSessionMessage', { label: runLabel(session.run), count }, count),
+      message: searching.value ? `${message} ${t('trash.confirm.purgeTabWholeNote')}` : message,
       confirmLabel: t('trash.purge'),
     }))) return
-    toastPurged(await purgeRuns([session.run.id]), t('trash.toast.purged'))
+    toastPurgeReport(await purgeTrash(targets, purgers), t('trash.toast.purged'))
   })
 }
 
-function restoreGroup(entry: TrashEntry) {
-  void act(async () => {
-    const group = entry.full
-    const targets = groupActionTargets(group, entry.matched)
-    if (targets.wholeProject) {
-      await invoke('restore_project', { id: group.project.id })
-      toast.success(t('trash.toast.projectRestored', { name: group.project.name }))
-      return
-    }
-    // Restoring a session of a trashed project restores the project too (restore_run).
-    if (targets.partial && group.projectTrashed && !(await confirm({
-      title: t('trash.confirm.restoreWithProjectTitle'),
-      message: t('trash.confirm.restoreMatchedMessage', {
-        count: targets.sessions.length,
-        name: group.project.name,
-        others: targets.restoredWithProject,
-      }, targets.sessions.length),
-      confirmLabel: t('trash.restore'),
-      variant: 'primary',
-    }))) return
-    for (const s of targets.sessions) await invoke('restore_run', { runId: s.run.id })
-    toast.success(t('trash.toast.groupRestored', { count: targets.sessions.length }, targets.sessions.length))
-  })
-}
-
-function purgeGroup(entry: TrashEntry) {
-  void act(async () => {
-    const group = entry.full
-    const targets = groupActionTargets(group, entry.matched)
-    const count = targets.purgeCount
-    const name = group.project.name
-    const message = targets.partial
-      ? t('trash.confirm.purgeMatchedMessage', {
-          count: targets.sessions.length,
-          query: appliedQuery.value.trim(),
-          name,
-          remaining: targets.remaining,
-        }, targets.sessions.length)
-      : group.projectTrashed
-        ? t('trash.confirm.purgeProjectMessage', { name, count }, count)
-        : t('trash.confirm.purgeGroupMessage', { name, count }, count)
-    if (!(await confirm({
-      title: t('trash.confirm.purgeTitle'),
-      message,
-      confirmLabel: t('trash.purge'),
-    }))) return
-    const leftover = targets.wholeProject
-      ? await invoke<string[]>('purge_project', { id: group.project.id })
-      : await purgeRuns(targets.sessions.map((s) => s.run.id))
-    toastPurged(leftover, t('trash.toast.purged'))
-  })
-}
-
+/** Purges every tab whose list loaded; a tab that failed to load is named in the confirm and the toast. */
 function emptyTrash() {
   void act(async () => {
-    const { projects, sessions } = totals.value
+    const targets = purgeTargets('all', loadedSources())
+    const tabNames = (tabs: TrashTab[]) => tabs.map((k) => t(`trash.tab.${k}`)).join(', ')
+    const list = nonEmptyTabs(targets.counts).map((k) => `${t(`trash.tab.${k}`)}: ${targets.counts[k]}`).join(', ')
+    const message = t('trash.confirm.emptyAllMessage', { list })
     if (!(await confirm({
       title: t('trash.emptyTrash'),
-      message: t('trash.confirm.emptyMessage', {
-        sessions: sessionCount(sessions),
-        projects: t('trash.projectCount', { count: projects }, projects),
-      }),
+      message: targets.skipped.length ? `${message} ${t('trash.confirm.emptySkipNote', { tabs: tabNames(targets.skipped) })}` : message,
       confirmLabel: t('trash.emptyTrash'),
     }))) return
-    const leftover: string[] = []
-    for (const group of groups.value) {
-      if (group.projectTrashed) leftover.push(...(await invoke<string[]>('purge_project', { id: group.project.id })))
-      else leftover.push(...(await purgeRuns(group.sessions.map((s) => s.run.id))))
-    }
-    toastPurged(leftover, t('trash.toast.emptied'))
+    toastPurgeReport(await purgeTrash(targets, purgers), t('trash.toast.emptied'), targets.skipped)
   })
-}
-
-function openProject(group: TrashEntry['full']) {
-  if (!group.projectTrashed) void router.push(`/projects/${group.project.id}`)
 }
 </script>
 
 <template>
   <div class="flex flex-col h-full">
-    <PageHeader :title="t('trash.title')" :count="totals.sessions || null" :count-title="sessionCount(totals.sessions)">
+    <PageHeader :title="t('trash.title')" :count="total || null" :count-title="t('trash.itemCount', { count: total }, total)">
       <template #meta><InfoTip :text="t('trash.hint')" /></template>
       <template #actions>
         <Button variant="ghost" size="icon-xs" :disabled="loading" :title="t('trash.refresh')" :aria-label="t('trash.refresh')" @click="load">
           <RefreshCw class="h-3.5 w-3.5" :class="loading && 'animate-spin'" />
         </Button>
-        <Button variant="destructive-solid" size="xs" :disabled="busy || groups.length === 0" @click="emptyTrash">
+        <Button variant="destructive-solid" size="xs" :disabled="busy || total === 0" @click="emptyTrash">
           <Trash2 class="h-3.5 w-3.5" />
           {{ t('trash.emptyTrash') }}
         </Button>
       </template>
     </PageHeader>
-    <TrashToolbar
-      v-model:query="query"
-      :sort="sort"
-      @update:sort="setSort"
-      @submit="applyQuery"
-    />
 
-    <div class="flex-1 overflow-auto p-6">
-      <EmptyState
-        v-if="!loading && !error && groups.length === 0"
-        fill
-        :icon="Trash2"
-        :title="t('trash.empty.title')"
-        :hint="t('trash.empty.hint')"
+    <div v-if="wholeEmpty" class="flex-1 overflow-auto p-6">
+      <EmptyState fill :icon="Trash2" :title="t('trash.empty.title')" :hint="t('trash.empty.hint')" />
+    </div>
+
+    <template v-else>
+      <TrashKindTabs v-model="tab" :counts="shownCounts" />
+      <TrashToolbar
+        v-model:query="query"
+        :placeholder="isSessions ? t('trash.search.placeholder') : t('trash.search.placeholderItems')"
+        :sort="sort"
+        @update:sort="setSort"
+        @submit="applyQuery"
       />
 
-      <div v-else class="max-w-4xl space-y-4">
-        <Banner v-if="error" tone="destructive">
-          {{ error }}
-          <template #actions>
-            <Button variant="outline" size="xs" :disabled="loading" @click="load">{{ t('common.retry') }}</Button>
-          </template>
-        </Banner>
-        <div v-if="loading && groups.length === 0" class="space-y-2" aria-busy="true">
-          <Skeleton v-for="n in 3" :key="n" class="h-14 w-full" />
-        </div>
-        <p v-if="searching" class="text-sm text-muted-foreground" role="status">
-          <template v-if="entries.length === 0">
-            {{ t('trash.search.none', { query: appliedQuery.trim() }) }}
-            <span class="block text-xs">{{ t('trash.search.scope') }}</span>
-          </template>
+      <div :id="`trash-panel-${tab}`" role="tabpanel" :aria-labelledby="`trash-tab-${tab}`" class="flex-1 overflow-auto p-6">
+        <div class="max-w-4xl space-y-4">
+          <Banner v-if="tabError" tone="destructive">
+            {{ tabError }}
+            <template #actions>
+              <Button variant="outline" size="xs" :disabled="tabLoading" @click="retryTab">{{ t('common.retry') }}</Button>
+            </template>
+          </Banner>
+          <div v-else-if="tabLoading && tabTotal === 0" class="space-y-2" aria-busy="true">
+            <Skeleton v-for="n in 3" :key="n" class="h-14 w-full" />
+          </div>
           <template v-else>
-            {{ t('trash.search.found', { sessions: sessionCount(matchedSessions), projects: t('trash.projectCount', { count: entries.length }, entries.length), query: appliedQuery.trim() }) }}
-            <InfoTip :text="t('trash.search.hint')" />
+            <div v-if="tabTotal > 0" class="flex justify-end">
+              <Button variant="destructive-ghost" size="xs" :disabled="busy" @click="purgeTab">
+                <Trash2 class="h-3 w-3" />
+                {{ t('trash.purgeTab') }}
+              </Button>
+            </div>
+            <TrashSessionsTab
+              v-if="tab === 'sessions'"
+              :groups="groups"
+              :entries="entries"
+              :query="appliedQuery"
+              :label-of="runLabel"
+              :actions="actions"
+            />
+            <TrashItemList
+              v-else
+              :tab="tab"
+              :items="itemsOfTab(foundItems, tab)"
+              :query="appliedQuery"
+              :kind-label="kindLabel"
+              :actions="actions"
+            />
           </template>
-        </p>
-
-        <TrashGroupCard
-          v-for="entry in entries"
-          :key="entry.full.project.id"
-          :entry="entry"
-          :query="appliedQuery"
-          :open="isOpen(entry.full.project.id)"
-          :busy="busy"
-          :label-of="runLabel"
-          @toggle="toggleGroup(entry.full.project.id)"
-          @open-project="openProject(entry.full)"
-          @restore-group="restoreGroup(entry)"
-          @purge-group="purgeGroup(entry)"
-          @restore-session="restoreSession(entry.full, $event)"
-          @purge-session="purgeSession($event)"
-        />
+        </div>
       </div>
-    </div>
+    </template>
   </div>
 </template>

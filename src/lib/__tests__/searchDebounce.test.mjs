@@ -239,8 +239,9 @@ const WIRING = [
   },
   {
     file: '../../views/TrashView.vue',
-    applies: [/filterTrash\(groups\.value, appliedQuery\.value/, /searching = computed\(\(\) => appliedQuery\.value/, /query: appliedQuery\.value\.trim\(\)/],
-    notTyped: [/filterTrash\(groups\.value, query\.value/, /searching = computed\(\(\) => query\.value/, /query: query\.value/],
+    // Both sources (sessions and the other kinds) and the tabs' result lines read the applied text.
+    applies: [/filterTrash\(groups\.value, appliedQuery\.value/, /filterTrashItems\(sortTrashItems\(items\.value, sort\.value\), appliedQuery\.value/, /searching = computed\(\(\) => appliedQuery\.value/, /:query="appliedQuery"/],
+    notTyped: [/filterTrash\(groups\.value, query\.value/, /filterTrashItems\([^\n]*, query\.value/, /searching = computed\(\(\) => query\.value/, /\s:query="query"/],
     enter: [/@submit="applyQuery"/],
   },
   {

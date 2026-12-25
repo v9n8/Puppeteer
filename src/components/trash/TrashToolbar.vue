@@ -10,6 +10,8 @@ import { enterUnlessIme, isImeKey } from '@/lib/imeKey'
 
 const props = defineProps<{
   query: string
+  /** The open tab's search hint: what its names are. */
+  placeholder: string
   sort: TrashSort
 }>()
 const emit = defineEmits<{
@@ -37,8 +39,8 @@ function onEscape(e: KeyboardEvent) {
       <Input
         :model-value="query"
         class="w-full pl-8"
-        :placeholder="t('trash.search.placeholder')"
-        :aria-label="t('trash.search.placeholder')"
+        :placeholder="placeholder"
+        :aria-label="placeholder"
         @update:model-value="emit('update:query', $event)"
         @keydown.esc="!isImeKey($event) && onEscape($event)"
         @keydown.enter="enterUnlessIme($event, () => emit('submit'))"

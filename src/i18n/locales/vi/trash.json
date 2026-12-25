@@ -1,6 +1,6 @@
 {
   "title": "Thùng rác",
-  "hint": "Session và Project đã xóa nằm ở đây cho tới khi bạn xóa vĩnh viễn. Trước lúc đó, chưa có gì bị xóa khỏi ổ đĩa.",
+  "hint": "Mọi thứ bạn xóa trong app (Session, Project, ghi chú, Thread, lịch hẹn và cấu hình) nằm ở đây cho tới khi bạn xóa vĩnh viễn. Trước lúc đó, chưa có gì bị xóa khỏi ổ đĩa.",
   "sort": {
     "deleted-desc": "Mới xóa trước",
     "deleted-asc": "Cũ xóa trước",
@@ -9,9 +9,32 @@
   },
   "refresh": "Làm mới",
   "emptyTrash": "Dọn sạch thùng rác",
+  "tab": {
+    "label": "Mục trong Thùng rác",
+    "sessions": "Session & Project",
+    "notes": "Ghi chú",
+    "threads": "Thread",
+    "schedules": "Lịch hẹn",
+    "config": "Cấu hình",
+    "withCount": "{label}, {count} mục | {label}, {count} mục"
+  },
+  "emptyTab": {
+    "sessions": "Không có Session hay Project nào trong Thùng rác",
+    "notes": "Không có ghi chú nào trong Thùng rác",
+    "threads": "Không có Thread nào trong Thùng rác",
+    "schedules": "Không có lịch hẹn nào trong Thùng rác",
+    "config": "Không có mục cấu hình nào trong Thùng rác"
+  },
+  "purgeTab": "Xóa vĩnh viễn tất cả trong tab",
+  "itemCount": "{count} mục trong Thùng rác | {count} mục trong Thùng rác",
+  "item": {
+    "restored": "Đã khôi phục \"{name}\"",
+    "purgeConfirm": "Xóa vĩnh viễn \"{name}\"? Không hoàn tác được.",
+    "purgedWithLeftovers": "Đã xóa vĩnh viễn, nhưng không xóa được {count} file:\n{paths}"
+  },
   "empty": {
     "title": "Thùng rác trống",
-    "hint": "Session và Project bạn xóa sẽ nằm ở đây, và khôi phục được cho tới khi bạn xóa vĩnh viễn."
+    "hint": "Những gì bạn xóa trong app sẽ nằm ở đây, và khôi phục được cho tới khi bạn xóa vĩnh viễn."
   },
   "projectDeleted": "Project đã xóa",
   "noSessions": "Project này không có Session nào.",
@@ -28,10 +51,13 @@
   "purgeAll": "Xóa vĩnh viễn tất cả",
   "confirm": {
     "purgeTitle": "Xóa vĩnh viễn",
+    "purgeTabMessage": "Xóa vĩnh viễn {count} mục trong \"{tab}\"? Không hoàn tác được. | Xóa vĩnh viễn cả {count} mục trong \"{tab}\"? Không hoàn tác được.",
+    "purgeTabWholeNote": "Thao tác xóa cả tab, không chỉ các mục khớp tìm kiếm.",
+    "emptyAllMessage": "Xóa vĩnh viễn mọi thứ trong Thùng rác? {list}. Không hoàn tác được.",
+    "emptySkipNote": "{tabs} không tải được nên sẽ ở lại trong Thùng rác.",
     "purgeSessionMessage": "Xóa vĩnh viễn \"{label}\"? Sẽ mất {count} Session, cùng log và transcript. Không hoàn tác được. | Xóa vĩnh viễn \"{label}\"? Sẽ mất {count} Session (nó và các worker), cùng log và transcript. Không hoàn tác được.",
     "purgeProjectMessage": "Xóa vĩnh viễn Project \"{name}\"? Sẽ mất {count} Session. Không hoàn tác được. | Xóa vĩnh viễn Project \"{name}\"? Sẽ mất {count} Session. Không hoàn tác được.",
     "purgeGroupMessage": "Xóa vĩnh viễn các Session của \"{name}\" trong Thùng rác? Sẽ mất {count} Session, cùng log và transcript. Không hoàn tác được. | Xóa vĩnh viễn các Session của \"{name}\" trong Thùng rác? Sẽ mất {count} Session, cùng log và transcript. Không hoàn tác được.",
-    "emptyMessage": "Xóa vĩnh viễn mọi thứ trong Thùng rác? Sẽ mất {sessions} và {projects}. Không hoàn tác được.",
     "restoreWithProjectTitle": "Khôi phục luôn Project",
     "restoreWithProjectMessage": "Project \"{name}\" cũng đang trong Thùng rác. Khôi phục Session này sẽ khôi phục luôn Project, kèm các Session của nó chưa bị xóa riêng.",
     "purgeMatchedMessage": "Xóa vĩnh viễn {count} Session khớp “{query}” trong \"{name}\"? {remaining} Session khác của Project vẫn ở Thùng rác. Không hoàn tác được. | Xóa vĩnh viễn {count} Session khớp “{query}” trong \"{name}\"? {remaining} Session khác của Project vẫn ở Thùng rác. Không hoàn tác được.",
@@ -45,6 +71,8 @@
     "purged": "Đã xóa vĩnh viễn",
     "purgedWithLeftovers": "Đã xóa vĩnh viễn, nhưng không xóa được {count} file transcript:\n{paths}",
     "emptied": "Đã dọn sạch thùng rác",
+    "emptySkipped": "Đã dọn Thùng rác, trừ {tabs}: không tải được nên vẫn ở lại trong Thùng rác.",
+    "skipped": "{tabs} không tải được nên vẫn ở lại trong Thùng rác.",
     "moved": "Đã chuyển \"{name}\" vào Thùng rác",
     "movedMany": "Đã chuyển {count} mục vào Thùng rác"
   },
@@ -61,6 +89,8 @@
     "found": "{sessions} khớp “{query}” trong {projects}.",
     "hint": "Tìm theo tên Session và tên Project; khối có kết quả tự mở. Nút của khối chỉ áp cho Session khớp.",
     "none": "Không có Session hay Project nào khớp “{query}”",
+    "placeholderItems": "Tìm theo tên…",
+    "noneItems": "Không có mục nào khớp “{query}”",
     "scope": "Chỉ tìm theo tên Session và tên Project."
   },
   "kind": {
