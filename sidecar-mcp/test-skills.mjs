@@ -154,6 +154,36 @@ for (const [kind, sourceOf] of [
     `${tool('update')}: only the case of its own name is still a rename`);
 }
 
+// A link inside a skill folder must not carry the file tools outside it.
+{
+  const id = (await call('skills_create', { name: 'linked', description: 'd', content: 'c' })).match(/\(([0-9a-f-]{36})\)/)?.[1];
+  const skillDir = db.prepare('SELECT source_path FROM skills WHERE id = ?').get(id)?.source_path;
+  const outside = join(appData, 'outside');
+  mkdirSync(outside);
+  writeFileSync(join(outside, 'a'), 'keep');
+  let linked = true;
+  try {
+    // 'junction': no privilege needed on Windows; ignored elsewhere.
+    symlinkSync(outside, join(skillDir, 'refs'), 'junction');
+  } catch (e) {
+    if (process.platform !== 'win32') throw e;
+    linked = false;
+    process.stdout.write(`  skip skill file tools through a link: ${e.message}\n`);
+  }
+  if (linked) {
+    for (const [op, extra] of [['write', { content: 'x' }], ['read', {}], ['delete', {}]]) {
+      const text = await call(`skills_${op}_file`, { id, path: 'refs/a', ...extra });
+      check(text.includes('escapes the skill folder'), `skills_${op}_file: a link out of the skill folder is refused`);
+    }
+    const kept = join(outside, 'a');
+    check(existsSync(kept) && readFileSync(kept, 'utf8') === 'keep', 'skill file tools: the folder outside is untouched');
+  }
+  const created = await call('skills_write_file', { id, path: 'sub/new.md', content: 'n' });
+  const fresh = join(skillDir, 'sub', 'new.md');
+  check(created.startsWith('Created') && existsSync(fresh) && readFileSync(fresh, 'utf8') === 'n',
+    'skills_write_file: a new file in a new subfolder is still written');
+}
+
 db.close();
 rmSync(appData, { recursive: true, force: true });
 if (failures.length) {

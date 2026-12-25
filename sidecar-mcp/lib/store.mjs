@@ -22,7 +22,7 @@ import {
   symlinkSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, resolve, relative, sep } from 'node:path';
+import { basename, dirname, join, resolve, relative, sep } from 'node:path';
 
 let handle = null;
 
@@ -920,6 +920,20 @@ function skillRow(id) {
   return row;
 }
 
+/** Real path of `p`, a missing tail (a file to create) joined to its nearest existing parent. */
+function realOrParent(p) {
+  const rest = [];
+  try {
+    for (; !lstatSync(p, { throwIfNoEntry: false }); p = dirname(p)) {
+      if (dirname(p) === p) return null;
+      rest.unshift(basename(p));
+    }
+    return join(realpathSync(p), ...rest);
+  } catch {
+    return null; // dangling link (could point anywhere), link loop, path through a file: refused
+  }
+}
+
 /** Resolve a relative reference path safely inside the skill folder. */
 function resolveSkillFile(sourcePath, relPath) {
   const rel = String(relPath || '').trim();
@@ -929,7 +943,8 @@ function resolveSkillFile(sourcePath, relPath) {
   }
   const base = resolve(sourcePath);
   const target = resolve(base, rel);
-  if (target !== base && !target.startsWith(base + sep)) {
+  const inside = (p, root) => p !== null && root !== null && (p === root || p.startsWith(root + sep));
+  if (!inside(target, base) || !inside(realOrParent(target), realOrParent(base))) {
     throw new Error('file path escapes the skill folder');
   }
   return { base, target };

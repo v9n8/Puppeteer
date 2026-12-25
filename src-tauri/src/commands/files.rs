@@ -20,6 +20,9 @@ pub(crate) mod range;
 pub(crate) mod quicklook;
 #[path = "files_sqlite.rs"]
 pub(crate) mod sqlite;
+#[cfg(test)]
+#[path = "files_write_tests.rs"]
+mod write_tests;
 use worktrees::WorkTrees;
 
 /// Hard ceiling so huge repos can't flood the IPC channel or the picker.
@@ -162,7 +165,7 @@ fn temp_root_allows(path: &Path) -> bool {
     })
 }
 
-/// Path-confinement shared by the viewer's read / write / list paths: inside the
+/// Path-confinement shared by the viewer's read / list paths: inside the
 /// project root, or one of the allowed outside roots (AI transcripts, HOME,
 /// system temp, a working tree of the root's git repository — checked last, it
 /// reads git's metadata).
@@ -172,6 +175,14 @@ fn preview_allows(root: &Path, path: &Path, trees: &WorkTrees) -> bool {
         || home_allows(path)
         || temp_root_allows(path)
         || trees.allows(path)
+}
+
+/// The editor's narrower confinement: only where the project's own work goes —
+/// the project, a working tree of its repository, or system temp (AI scratch
+/// files it links). HOME and the transcript stores stay preview-only, so a save
+/// can never overwrite a dotfile such as `~/.zshrc`.
+fn write_allows(root: &Path, path: &Path, trees: &WorkTrees) -> bool {
+    path.starts_with(root) || temp_root_allows(path) || trees.allows(path)
 }
 
 /// Resolve `file_path` (absolute, or relative to the canonical `root`) to the
@@ -229,10 +240,10 @@ fn read_as(project_path: &str, file_path: &str, encoding: Option<&str>) -> Resul
 
 /// Overwrite a project text file with new contents from the in-app editor.
 ///
-/// Shares [`read_project_file`]'s path-confinement rules: `file_path` may be
-/// absolute or relative to the project root, but the resolved path must stay
-/// inside the project (or the allowed transcript / HOME roots). The file must
-/// already exist and be a regular file — the editor edits, it does not create.
+/// `file_path` may be absolute or relative to the project root, but the resolved
+/// path must stay inside the project, one of its worktrees or system temp
+/// (`write_allows`; reads also reach HOME). The file must already exist and be
+/// a regular file — the editor edits, it does not create.
 #[tauri::command]
 pub async fn write_project_file(
     project_path: String,
@@ -256,13 +267,13 @@ fn write_within(project_path: &str, file_path: &str, content: &str) -> Result<()
         root.join(requested)
     };
 
-    // The file must already exist — canonicalize resolves it and lets us reuse
-    // the same confinement check as reads (no creating files outside a project).
+    // The file must already exist — canonicalize resolves it (links included)
+    // before the confinement check (no creating files outside a project).
     let canonical = joined
         .canonicalize()
         .map_err(|_| format!("File not found: {file_path}"))?;
 
-    if !preview_allows(&root, &canonical, &WorkTrees::new(&root)) {
+    if !write_allows(&root, &canonical, &WorkTrees::new(&root)) {
         return Err("Refusing to write a file outside the project".to_string());
     }
     if canonical.is_dir() {
