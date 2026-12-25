@@ -22,6 +22,7 @@ import MyPrList from '@/components/prInbox/MyPrList.vue'
 import PrInboxFiltersPopover, { type PrFilterDimension } from '@/components/prInbox/PrInboxFiltersPopover.vue'
 import PrInboxDisplayPopover from '@/components/prInbox/PrInboxDisplayPopover.vue'
 import PrInboxSearchBar from '@/components/prInbox/PrInboxSearchBar.vue'
+import PrInboxHideBotsToggle from '@/components/prInbox/PrInboxHideBotsToggle.vue'
 import PrInboxBotAccountsModal from '@/components/prInbox/PrInboxBotAccountsModal.vue'
 import PrInboxRereviewPromptModal from '@/components/prInbox/PrInboxRereviewPromptModal.vue'
 import DetachButton from '@/components/app/DetachButton.vue'
@@ -129,7 +130,7 @@ const tabOptions = computed(() => [
 const headerCount = computed(() => {
   if (store.tab === 'mine') return myPrs.items.length > 0 ? myPrs.items.length : null
   if (store.loading || store.items.length === 0) return null
-  return grouped.value.visibleCount < store.items.length ? `${grouped.value.visibleCount} / ${store.items.length}` : store.items.length
+  return grouped.value.visibleCount
 })
 
 // Standalone window: a light status feed (run:activated / run:done:<id>) for
@@ -473,7 +474,6 @@ async function reviewAll(group: PrGroup) {
     <PageHeader
       :title="t('prInbox.title')"
       :count="headerCount"
-      :count-title="store.tab === 'review' && grouped.visibleCount < store.items.length ? t('prInbox.visibleOfTotal', { visible: grouped.visibleCount, total: store.items.length }) : undefined"
     >
       <template v-if="updatedLabel" #meta>
         <span class="truncate text-xs text-muted-foreground">{{ updatedLabel }}</span>
@@ -520,6 +520,7 @@ async function reviewAll(group: PrGroup) {
       @clear="search = ''"
     >
       <template #trailing>
+        <PrInboxHideBotsToggle />
         <PrInboxFiltersPopover
           :options="filterOptions"
           :model-value="draftFilters"
@@ -640,7 +641,7 @@ async function reviewAll(group: PrGroup) {
 
       <!-- PR list, grouped per the toolbar. `none` mode is one headerless
            group. When every PR is hidden (bot, or reviewed with another
-           account) there are no groups, only the summary rows below — not
+           account) there are no groups, only the notice rows below — not
            the "no PRs" empty state. -->
       <!-- `@container/list`: group headers and PrInboxCard size themselves
            against the list width (36rem / 44rem / 52rem steps). -->
@@ -654,6 +655,13 @@ async function reviewAll(group: PrGroup) {
         >
           <SearchX class="h-4 w-4 shrink-0" />
           <span>{{ t('prInbox.filters.noMatch') }}</span>
+        </div>
+        <!-- Every PR is a hidden bot: say so rather than leave the list blank. -->
+        <div
+          v-else-if="grouped.groups.length === 0 && !filtering && elsewhere.hiddenCount === 0"
+          class="flex items-center gap-2 rounded-lg border border-dashed border-border/60 px-3 py-3 text-xs text-muted-foreground"
+        >
+          <span>{{ t('prInbox.nothingShown') }}</span>
         </div>
 
         <section v-for="group in grouped.groups" :key="group.key" class="flex flex-col gap-2">
@@ -712,6 +720,19 @@ async function reviewAll(group: PrGroup) {
                 @click="store.addBotLogin(group.label)"
               >
                 <Bot class="h-3.5 w-3.5" />
+              </Button>
+              <!-- Bots group: hide them all. Same reveal as above, plus touch
+                   screens, where hover never fires (AF-43). -->
+              <Button
+                v-if="group.kind === 'bots'"
+                variant="ghost"
+                size="icon-sm"
+                class="invisible group-hover/header:visible group-focus-within/header:visible pointer-coarse:visible"
+                :title="t('prInbox.hideBots')"
+                :aria-label="t('prInbox.hideBots')"
+                @click="store.setHideBots(true)"
+              >
+                <EyeOff class="h-3.5 w-3.5" />
               </Button>
               <!-- Bulk review: eligible = mapped, no linked run, not starting -->
               <Button
@@ -773,22 +794,6 @@ async function reviewAll(group: PrGroup) {
           </div>
         </section>
 
-        <!-- Hidden bot PRs: one summary row instead of the noise. -->
-        <div
-          v-if="grouped.hiddenBotCount > 0"
-          class="flex items-center gap-2 rounded-lg border border-dashed border-border/60 px-3 py-2 text-2xs text-muted-foreground"
-        >
-          <EyeOff class="h-3.5 w-3.5 shrink-0" />
-          <span>{{ t('prInbox.botsHidden', grouped.hiddenBotCount) }}</span>
-          <span class="text-muted-foreground/50">·</span>
-          <button
-            type="button"
-            class="font-medium text-primary hover:underline cursor-pointer"
-            @click="store.setHideBots(false)"
-          >
-            {{ t('prInbox.showBots') }}
-          </button>
-        </div>
         <div
           v-if="elsewhere.hiddenCount > 0"
           class="flex items-center gap-2 rounded-lg border border-dashed border-border/60 px-3 py-2 text-2xs text-muted-foreground"

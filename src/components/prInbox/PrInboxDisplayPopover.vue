@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // "Display" toolbar button + popover for the PR inbox: group-by, density,
-// the background check period, auto-set Done, the re-review prompt,
-// hide-bots and the bot-accounts dialog. Mirrors CalendarView's display-options
+// the background check period, auto-set Done, the re-review prompt and
+// the bot-accounts dialog (hide-bots sits in the search row). Mirrors CalendarView's display-options
 // popover — same trigger state, panel, uppercase section labels, segmented
 // control and full-row `role="switch"` toggle — so view settings look the same
 // on every screen. Group-by and the check period are radio lists rather than
@@ -24,7 +24,7 @@ import {
 } from '@/lib/prInboxRereview'
 import { AUTO_DONE_SETTING, parseAutoDone } from '@/lib/autoDone'
 import { Button, DropdownLabel, SegmentedControl } from '@/components/ui'
-import { Check, CircleCheck, Eye, EyeOff, KeyRound, SlidersHorizontal, ChevronRight, Pencil } from 'lucide-vue-next'
+import { Check, CircleCheck, Eye, KeyRound, SlidersHorizontal, ChevronRight, Pencil } from 'lucide-vue-next'
 
 const emit = defineEmits<{ 'manage-bots': []; 'edit-rereview-prompt': [] }>()
 
@@ -253,28 +253,7 @@ function manageBots() {
       <div class="pt-3 border-t border-border/60">
         <button
           type="button"
-          role="switch"
-          :aria-checked="store.hideBots"
-          class="flex w-full items-center gap-2 rounded-md px-1 py-1 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          @click="store.setHideBots(!store.hideBots)"
-        >
-          <EyeOff class="h-4 w-4 shrink-0 text-muted-foreground" />
-          <span class="min-w-0 flex-1">
-            <span class="block text-sm text-foreground">{{ t('prInbox.hideBots') }}</span>
-          </span>
-          <span
-            class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
-            :class="store.hideBots ? 'bg-primary' : 'bg-muted'"
-          >
-            <span
-              class="inline-block h-4 w-4 rounded-full bg-white shadow transition-transform"
-              :class="store.hideBots ? 'translate-x-4' : 'translate-x-0.5'"
-            />
-          </span>
-        </button>
-        <button
-          type="button"
-          class="mt-1 flex w-full items-center gap-2 rounded-md px-1 py-1 text-left cursor-pointer hover:bg-accent/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          class="flex w-full items-center gap-2 rounded-md px-1 py-1 text-left cursor-pointer hover:bg-accent/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           @click="manageBots"
         >
           <KeyRound class="h-4 w-4 shrink-0 text-muted-foreground" />
