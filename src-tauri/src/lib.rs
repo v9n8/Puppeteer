@@ -34,6 +34,7 @@ mod secret_vault;
 mod secrets;
 mod slack_threads;
 mod startup_error;
+mod startup_timing;
 mod storage_cleanup;
 mod trash_kinds;
 mod webkit_env;
@@ -82,6 +83,7 @@ pub fn run() {
         .setup(|app| {
             use tauri::Manager;
             let app_started = std::time::SystemTime::now();
+            let setup_started = std::time::Instant::now();
             let app_data_dir = data_root::init(app.handle()).expect("Failed to get app data dir");
             std::fs::create_dir_all(app_data_dir.join("skills"))
                 .expect("Failed to create skills dir");
@@ -133,7 +135,7 @@ pub fn run() {
 
             let db_path = app_data_dir.join("data.db");
             let logs_dir = app_data_dir.join("logs");
-            let db = match tauri::async_runtime::block_on(db::init_db(&db_path)) {
+            let db = match startup_timing::phase("init_db", || tauri::async_runtime::block_on(db::init_db(&db_path))) {
                 Ok(db) => db,
                 Err(e) => {
                     // `{e:#}`: anyhow's cause chain (e.g. sqlx's missing-migration text).
@@ -144,8 +146,12 @@ pub fn run() {
                 }
             };
             // Before any banner: a restart keeps a "Pause notifications" deadline.
-            tauri::async_runtime::block_on(commands::notifications::pause::load(&db));
-            tauri::async_runtime::block_on(asset_scope::refresh(app.handle(), &db));
+            startup_timing::phase("notifications_pause", || {
+                tauri::async_runtime::block_on(commands::notifications::pause::load(&db))
+            });
+            startup_timing::phase("asset_scope", || {
+                tauri::async_runtime::block_on(asset_scope::refresh(app.handle(), &db))
+            });
             runs::image_assets::serve_new_folders(app.handle());
             // Conductor workers' worktrees: drop those of deleted workers and
             // of cancelled ones with no unsaved work, but keep those init_db
@@ -155,10 +161,9 @@ pub fn run() {
             conductor::worktree::set_root(app_data_dir.join("worktrees"));
             // Worktree setup / cleanup commands: their DB and events, before the sweep.
             conductor::worktree_scripts::init(app.handle().clone(), db.clone());
-            let swept = tauri::async_runtime::block_on(conductor::worktree::sweep(
-                &db,
-                &conductor::worktree::root(),
-            ));
+            let swept = startup_timing::phase("worktree_sweep", || {
+                tauri::async_runtime::block_on(conductor::worktree::sweep(&db, &conductor::worktree::root()))
+            });
             if swept > 0 {
                 tracing::info!(event = "worker_worktrees_swept", count = swept);
             }
@@ -210,7 +215,7 @@ pub fn run() {
             }
             // Background-process tracker: sweeps what a previous session left
             // behind, then follows every process Puppeteer spawns from here on.
-            procs::commands::install(app, &app_data_dir);
+            startup_timing::phase("procs_install", || procs::commands::install(app, &app_data_dir));
             // Watch the shared Claude transcript store so sessions created or
             // continued outside Puppeteer (claude CLI / VS Code) mirror in live.
             runs::session_watcher::start(db.clone(), app.handle().clone());
@@ -222,7 +227,9 @@ pub fn run() {
             // and sweep the legacy per-run `aws-runs` dirs. Runs only read these
             // files; they are written here and when AWS config changes, never by
             // a run.
-            tauri::async_runtime::block_on(aws_sandbox::sync_all(&db, &app_data_dir));
+            startup_timing::phase("aws_sandbox_sync", || {
+                tauri::async_runtime::block_on(aws_sandbox::sync_all(&db, &app_data_dir))
+            });
             // Azure: record the account-dir root for the broker and reset the
             // shared empty AZURE_CONFIG_DIR every run's sidecar points at.
             azure_sandbox::sync_all(&app_data_dir);
@@ -241,25 +248,27 @@ pub fn run() {
                 approvals.clone(),
                 broker_runs.clone(),
             ));
-            let broker_handle = match tauri::async_runtime::block_on(start_broker(
-                db.clone(),
-                BrokerConfig {
-                    // Tách socket theo build để bản dev và bản đã cài không
-                    // giành chung socket `<label>.sock` hay named pipe (start_broker xoá
-                    // socket cũ khi khởi động; nếu trùng label sẽ kill broker
-                    // của bản kia khi chạy song song).
-                    socket_label: if cfg!(debug_assertions) { "app-dev" } else { "app" }.to_string(),
-                    resolver: resolver.clone(),
-                    app: Some(app.handle().clone()),
-                    exec: runs::broker::exec::ExecConfig {
-                        search_path: None,
-                        shim_dir: commands::runs::resolve_shim_dir(app.handle()).ok(),
-                        node_bin: None,
-                        runs: Some(broker_runs.clone()),
-                        tf_store: Some(db.clone()),
+            let broker_handle = match startup_timing::phase("start_broker", || {
+                tauri::async_runtime::block_on(start_broker(
+                    db.clone(),
+                    BrokerConfig {
+                        // Tách socket theo build để bản dev và bản đã cài không
+                        // giành chung socket `<label>.sock` hay named pipe (start_broker xoá
+                        // socket cũ khi khởi động; nếu trùng label sẽ kill broker
+                        // của bản kia khi chạy song song).
+                        socket_label: if cfg!(debug_assertions) { "app-dev" } else { "app" }.to_string(),
+                        resolver: resolver.clone(),
+                        app: Some(app.handle().clone()),
+                        exec: runs::broker::exec::ExecConfig {
+                            search_path: None,
+                            shim_dir: commands::runs::resolve_shim_dir(app.handle()).ok(),
+                            node_bin: None,
+                            runs: Some(broker_runs.clone()),
+                            tf_store: Some(db.clone()),
+                        },
                     },
-                },
-            )) {
+                ))
+            }) {
                 Ok(h) => h,
                 Err(e) => {
                     startup_error::fail(app.handle(), "startup_broker_failed", "start its credential broker", &e, &db_path, &logs_dir);
@@ -272,7 +281,9 @@ pub fn run() {
             let proxy = runs::broker::proxy::ProxyConfig {
                 db: db.clone(), resolver, runs: broker_runs.clone(), upstream: Default::default(), conductor: Some(conductor_state.clone()),
             };
-            match tauri::async_runtime::block_on(runs::broker::proxy::start_proxy(proxy)) {
+            match startup_timing::phase("start_proxy", || {
+                tauri::async_runtime::block_on(runs::broker::proxy::start_proxy(proxy))
+            }) {
                 Ok(h) => { app.manage(h); }
                 Err(e) => tracing::error!(target: "puppeteer::broker", "git proxy not started: {e}"),
             }
@@ -378,16 +389,15 @@ pub fn run() {
             {
                 let db_for_inbox = app.state::<db::Db>().inner().clone();
                 let inbox_state = inbox_api::InboxApiState::default();
-                match tauri::async_runtime::block_on(inbox_api::load_or_create_token(
-                    &db_for_inbox,
-                )) {
+                match startup_timing::phase("inbox_token", || {
+                    tauri::async_runtime::block_on(inbox_api::load_or_create_token(&db_for_inbox))
+                }) {
                     Ok(token) => inbox_state.set_token(token),
                     Err(e) => tracing::error!(event = "inbox_api_token_load_failed", error = %e),
                 }
-                let enabled = tauri::async_runtime::block_on(features::is_on(
-                    &db_for_inbox,
-                    inbox_api::server::FEATURE,
-                ));
+                let enabled = startup_timing::phase("inbox_feature", || {
+                    tauri::async_runtime::block_on(features::is_on(&db_for_inbox, inbox_api::server::FEATURE))
+                });
                 inbox_state.set_enabled(enabled);
                 app.manage(inbox_state.clone());
                 if enabled {
@@ -454,6 +464,7 @@ pub fn run() {
                     let _ = w.minimize();
                 }
             }
+            startup_timing::done(setup_started);
             Ok(())
         });
     handlers::register_commands!(builder)
