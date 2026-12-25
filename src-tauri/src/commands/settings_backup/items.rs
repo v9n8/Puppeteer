@@ -207,7 +207,7 @@ pub(super) fn entries(bundle: &Bundle, local_home: Option<&str>) -> Vec<Entry> {
     for (pos, (key, value)) in bundle.settings.iter().enumerate() {
         // What the settings import never writes is not an item.
         let widening = key == "extra_args"
-            || (key == "default_permission_mode" && crate::remote::permission_ceiling::import_refused(value));
+            || (key == "default_permission_mode" && crate::remote::permission_ceiling::import_refused(value.trim()));
         if super::is_portable_setting(key) && !widening {
             push("settings", pos, key, vec![key.clone()], key, Value::String(value.clone()), false);
         }

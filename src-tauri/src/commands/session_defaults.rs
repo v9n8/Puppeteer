@@ -273,6 +273,7 @@ pub async fn validate(
         style,
         enabled_models,
     };
+    check_effort_for_engine(db, &checked).await?;
     // V3-64-AC-14: a default model must be on in Settings and in the project's list.
     let on = model_policy::intersect(&model_policy::load_enabled(db).await, checked.enabled_models.as_ref());
     for engine in ENGINES {
@@ -283,6 +284,22 @@ pub async fn validate(
         }
     }
     Ok(checked)
+}
+
+/// With a fixed engine, the effort must be one that engine (and its default model there) takes;
+/// without one, any level is kept and the UI warns.
+async fn check_effort_for_engine(db: &Db, checked: &ProjectSessionDefaults) -> Result<(), String> {
+    let (Some(engine), Some(effort)) = (checked.engine.as_deref(), checked.effort.as_deref()) else { return Ok(()) };
+    let listed = if engine == "codex" { crate::commands::models::active_discovered_models(db).await } else { Vec::new() };
+    let model = checked.model_for(engine);
+    if crate::runs::effort_levels::levels_for(engine, model, &listed).contains(&effort) {
+        return Ok(());
+    }
+    let with = crate::runs::effort_levels::engine_label(engine);
+    Err(match model {
+        Some(m) => format!("Effort {effort} does not work with {with} {m}, so it cannot be this project's default"),
+        None => format!("Effort {effort} does not work with {with}, so it cannot be this project's default"),
+    })
 }
 
 /// A project's list of models, trimmed and deduplicated like the global one, each id
@@ -338,6 +355,10 @@ pub async fn set_project_session_defaults(
     model_policy::notify_changed(&app);
     crate::commands::projects::project_by_id(db.inner(), &project_id).await
 }
+
+#[cfg(test)]
+#[path = "session_defaults_engine_tests.rs"]
+mod engine_tests;
 
 #[cfg(test)]
 mod tests {

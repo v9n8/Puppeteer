@@ -271,6 +271,7 @@ pub(crate) async fn start_run_inner(
         fallback_effort(existing_effort.as_deref(), project_defaults.effort.as_deref(), &default_effort),
     );
     let effort = crate::runs::routing::runtime_guard::effort_after(model_moved.as_ref(), effort);
+    let (effort, effort_clamped) = crate::runs::effort_levels::clamp_for_run(db, &payload.run_id, &engine, model.as_deref(), effort).await;
     // Response style: per-run pick > the run's own > defaults (response_styles).
     let style = crate::commands::response_styles::resolve_run_style(
         db,
@@ -375,6 +376,7 @@ pub(crate) async fn start_run_inner(
     let session_id = Arc::new(TokioMutex::new(None::<String>));
     let log_buf = Arc::new(TokioMutex::new(LogBuf::new()));
     if let Some(moved) = &model_moved { log_buf.lock().await.push_str(&moved.note()); }
+    if let Some(clamped) = &effort_clamped { log_buf.lock().await.push_str(&clamped.note()); }
 
     if engine == "claude" {
         // ---- Claude: drive the Agent-SDK sidecar (keeps subscription auth) ----

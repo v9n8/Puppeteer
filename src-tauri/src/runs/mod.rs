@@ -33,6 +33,7 @@ pub mod disk_space;
 pub mod drain_end;
 pub mod drain_watch;
 pub mod edit_records;
+pub mod effort_levels;
 pub mod final_write;
 pub mod finishing;
 pub mod fork;

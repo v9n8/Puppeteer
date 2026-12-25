@@ -59,6 +59,7 @@ pub(crate) mod auto;
 pub(crate) mod aws_profiles;
 mod gate;
 mod home_remap;
+mod import_values;
 mod items;
 mod retired_settings;
 mod style_flags;
@@ -1952,6 +1953,7 @@ async fn apply_bundle(
         let result = import_response_style(db, entry).await;
         report.record("responseStyles", &entry.name, result);
     }
+    import_values::import_default_style(db, &bundle, &mut report).await;
     // After the styles, so a project's default style finds the one it names.
     for (index, id) in &project_ids {
         let entry = &bundle.projects[*index];
@@ -2059,6 +2061,7 @@ async fn import_settings(db: &Db, bundle: &Bundle, report: &mut ImportReport) {
         if !is_portable_setting(key) {
             continue;
         }
+        let value = &import_values::cleaned(key, value);
         let current: Option<String> =
             sqlx::query_scalar("SELECT value FROM settings WHERE key = ?")
                 .bind(key)
@@ -2068,6 +2071,9 @@ async fn import_settings(db: &Db, bundle: &Bundle, report: &mut ImportReport) {
                 .flatten();
         if current.as_ref() == Some(value) {
             report.tally("settings", Upsert::Unchanged);
+            continue;
+        }
+        if import_values::held(key, value, report) {
             continue;
         }
         if key == "extra_args" || (key == "default_permission_mode" && crate::remote::permission_ceiling::import_refused(value)) {

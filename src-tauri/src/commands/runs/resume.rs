@@ -193,6 +193,7 @@ pub(crate) async fn resume_run_with(
         effort_override,
         fallback_effort(previous_effort.as_deref(), project_defaults.effort.as_deref(), &default_effort),
     );
+    let (effort, effort_clamped) = crate::runs::effort_levels::clamp_for_run(db.inner(), &run_id, &engine, model.as_deref(), effort).await;
     // The run keeps its style unless the resume picks another (response_styles).
     let style = crate::commands::response_styles::resolve_run_style(
         db.inner(),
@@ -653,6 +654,7 @@ pub(crate) async fn resume_run_with(
         buf.push_str(compact_note.as_deref().unwrap_or_default());
         buf.push_str(ssh_access.as_ref().and_then(|g| g.notice()).unwrap_or_default());
         buf.push_str(&model_moved.as_ref().map(|m| m.note()).unwrap_or_default());
+        buf.push_str(&effort_clamped.as_ref().map(|c| c.note()).unwrap_or_default());
     }
 
     let generation = crate::runs::generation::next();
