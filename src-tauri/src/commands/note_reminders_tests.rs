@@ -154,6 +154,23 @@ async fn a_shown_reminder_is_marked_once_until_it_changes() {
 }
 
 #[tokio::test]
+async fn a_note_in_the_trash_is_not_listed_nor_fired() {
+    let db = db().await;
+    let st = state(&[]);
+    let id = note(&db, "Report", "", r#"{"due_date": "2026-12-10", "due_time": "17:00"}"#).await;
+    assert!(crate::trash_kinds::note::trash(&db, &id).await.unwrap());
+
+    assert!(find(&note_reminders_list_inner(&db).await.unwrap(), &id).is_none());
+    // A reminder planned before the delete shows nothing.
+    let (result, shown) = fire_as(&db, &st, "note", &id, "2026-12-10 17:00", HEADING, true).await;
+    assert_eq!((result, shown.len()), (Err(STALE.into()), 0));
+    assert_eq!(reminded_for(&db, &id).await, None);
+
+    crate::trash_kinds::note::restore(&db, &id).await.unwrap();
+    assert!(!reminded(&db, &st, &id).await, "back in the plan after a restore");
+}
+
+#[tokio::test]
 async fn a_failed_show_leaves_the_deadline_unmarked() {
     let db = db().await;
     vault_on(&db).await;

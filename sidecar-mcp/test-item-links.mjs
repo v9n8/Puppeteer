@@ -99,7 +99,8 @@ check(out['notes-list'].includes('[n-1] Spec') && out['notes-list'].endsWith('·
 check(out.recent.includes('[r-a]') && !out.recent.includes('r-trash'), 'sessions_recent: a session in the trash is left out');
 check(out['notes-read'].includes('- linked_sessions: r-b, r-a\n'), 'notes_read: linked session ids');
 const count = (table) => db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
-check(count('notes') === 0 && count('note_runs') === 0, 'notes_delete: note and its links removed');
+const trashed = db.prepare("SELECT deleted_at FROM notes WHERE id = 'n-1'").get();
+check(!!trashed?.deleted_at && count('note_runs') > 0, 'notes_delete: note moved to the Trash with its links kept');
 
 db.close();
 rmSync(appData, { recursive: true, force: true });

@@ -137,7 +137,7 @@ export function findProject(key) {
 function setRowsProject(table, label, ids, projectId, now) {
   const list = normIds(ids);
   return tx((d) => {
-    const exists = d.prepare(`SELECT 1 FROM ${table} WHERE id = ?`);
+    const exists = d.prepare(`SELECT 1 FROM ${table} WHERE id = ? AND deleted_at IS NULL`);
     const missing = list.filter((id) => !exists.get(id));
     if (missing.length) throw new Error(`${label} not found: ${missing.join(', ')}`);
     const stmt = d.prepare(`UPDATE ${table} SET project_id = ?, updated_at = ? WHERE id = ?`);
@@ -192,7 +192,7 @@ export function readNote(id) {
   return db()
     .prepare(
       `SELECT n.id, n.title, n.content, n.project_id, n.created_at, n.updated_at, ${NOTE_LINKS}
-       FROM notes n WHERE n.id = ?`,
+       FROM notes n WHERE n.id = ? AND n.deleted_at IS NULL`,
     )
     .get(id);
 }
@@ -258,7 +258,7 @@ export function appendNote({ id, text } = {}) {
                 ELSE content || char(10) || char(10) || ?
               END,
               updated_at = ?
-        WHERE id = ?`,
+        WHERE id = ? AND deleted_at IS NULL`,
     )
     .run(add, add, now, id);
   if (res.changes === 0) throw new Error(`note not found: ${id}`);
@@ -274,7 +274,7 @@ export function searchNotes({ query, scope = 'project', limit = 20 } = {}) {
   const lim = Math.max(1, Math.min(200, Number(limit) || 20));
   const like = `%${q.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
   const cols = 'id, title, content, project_id, updated_at';
-  const match = `(title LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\')`;
+  const match = `deleted_at IS NULL AND (title LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\')`;
   const order = 'ORDER BY position ASC, updated_at DESC LIMIT ?';
   if (scope === 'project' && projectId) {
     return db()
@@ -284,17 +284,14 @@ export function searchNotes({ query, scope = 'project', limit = 20 } = {}) {
   return db().prepare(`SELECT ${cols} FROM notes WHERE ${match} ${order}`).all(like, like, lim);
 }
 
+/** Move notes to the Trash; their session links stay so a restore brings them back. */
 export function deleteNotes({ ids } = {}) {
   const list = normIds(ids);
   return tx((d) => {
-    // No `foreign_keys` on this connection: drop the session links explicitly.
-    const links = d.prepare('DELETE FROM note_runs WHERE note_id = ?');
-    const stmt = d.prepare('DELETE FROM notes WHERE id = ?');
-    const deleted = list.filter((id) => {
-      links.run(id);
-      return stmt.run(id).changes > 0;
-    });
-    return { deleted: deleted.length, requested: list.length };
+    const stmt = d.prepare('UPDATE notes SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL');
+    const now = nowRfc3339();
+    const trashed = list.filter((id) => stmt.run(now, id).changes > 0);
+    return { trashed: trashed.length, requested: list.length };
   });
 }
 
@@ -308,7 +305,7 @@ export function setNoteProject({ id, ids, scope = 'project', project } = {}) {
 }
 
 export function reorderNotes({ ids } = {}) {
-  return reorderRows('notes', normIds(ids), 'position ASC, updated_at DESC');
+  return reorderRows('notes', normIds(ids), 'position ASC, updated_at DESC', { where: 'deleted_at IS NULL' });
 }
 
 // ---- App data files -----------------------------------------------------------

@@ -40,7 +40,7 @@ app.close();
 // The store reads these when it first opens its handle, so set them before the import.
 process.env.PUPPETEER_DB_PATH = dbPath;
 process.env.PUPPETEER_PROJECT_ID = PROJECT;
-const { db, createNote, deleteNotes } = await import('./lib/store.mjs');
+const { db, createNote } = await import('./lib/store.mjs');
 
 try {
   check(Number(db().prepare('PRAGMA secure_delete').get().secure_delete) === 1, 'store connection: secure_delete is ON');
@@ -48,7 +48,9 @@ try {
   // > 8 KB of content so the row spills into overflow pages (the case FAST would leave behind).
   const marker = `rv-secret-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const note = createNote({ title: 'to delete', content: `${marker} `.repeat(400) });
-  deleteNotes({ ids: [note.id] });
+  // `notes_delete` only moves a note to the Trash now, so delete the row on the store's own
+  // connection: the pragma under test is that connection's.
+  db().prepare('DELETE FROM notes WHERE id = ?').run(note.id);
   db().exec('PRAGMA wal_checkpoint(TRUNCATE)');
 
   const leaked = [dbPath, `${dbPath}-wal`].filter((p) => existsSync(p) && readFileSync(p).indexOf(marker) !== -1);

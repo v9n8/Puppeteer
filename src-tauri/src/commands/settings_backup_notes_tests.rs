@@ -242,3 +242,56 @@ fn a_stamp_far_in_the_future_is_unreadable() {
     let soon = (chrono::Utc::now() + chrono::Duration::hours(1)).to_rfc3339();
     assert!(is_newer(&soon, T0), "a little clock skew is tolerated");
 }
+
+#[tokio::test]
+async fn notes_in_the_trash_are_not_exported_and_a_backup_brings_them_back() {
+    let db = local_full_note().await;
+    insert_note(&db, "n2", 1).await;
+    sqlx::query("UPDATE notes SET deleted_at = '2026-12-02T00:00:00+00:00' WHERE id = 'n1'")
+        .execute(&db)
+        .await
+        .unwrap();
+    let ids: Vec<String> = collect(&db).await.unwrap().into_iter().map(|n| n.id).collect();
+    assert_eq!(ids, ["n2"]);
+
+    // Even an older backup of it wins: the trashed note was not in the export.
+    let entry = entry_for_n1("From backup", "2026-11-01T00:00:00+00:00", serde_json::json!({}));
+    assert_eq!(import_note(&db, &entry).await.unwrap(), Upsert::Updated);
+    assert_eq!(title_of(&db, "n1").await, "From backup");
+    let deleted_at: Option<String> = sqlx::query_scalar("SELECT deleted_at FROM notes WHERE id = 'n1'")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(deleted_at, None, "out of the Trash");
+}
+
+#[tokio::test]
+async fn importing_a_trashed_note_reports_it_left_the_trash() {
+    let db = local_full_note().await;
+    let entry = entry_for_n1("From backup", "2026-11-01T00:00:00+00:00", serde_json::json!({}));
+    let mut report = ImportReport::default();
+    assert!(!import_notes(&db, std::slice::from_ref(&entry), &mut report).await, "nothing in the Trash");
+    sqlx::query("UPDATE notes SET deleted_at = '2026-12-02T00:00:00+00:00' WHERE id = 'n1'")
+        .execute(&db)
+        .await
+        .unwrap();
+    assert_eq!(trashed_note_count(&db).await, 1);
+    assert!(import_notes(&db, std::slice::from_ref(&entry), &mut report).await);
+    assert_eq!(trashed_note_count(&db).await, 0);
+    let counts = &report.counts["notes"];
+    assert_eq!((counts.unchanged, counts.updated), (1, 1));
+}
+
+/// No AppHandle mock: the source shows the restore refetch runs after the notes import.
+#[test]
+fn the_backup_import_announces_a_note_back_from_the_trash() {
+    let backup = include_str!("settings_backup.rs");
+    assert!(backup.contains("notes_backup::import_all(app, db, &bundle.notes, &mut report).await;"));
+    assert!(!backup.contains("import_note(db, entry)"), "notes import only through import_all");
+    let notes = include_str!("settings_backup_notes.rs");
+    let body = &notes[notes.find("async fn import_all(").unwrap()..];
+    let body = &body[..body.find("\n}").unwrap()];
+    assert!(body.contains("if import_notes(db, entries, report).await {"));
+    assert!(body.contains("crate::trash_kinds::note::changed(app);"));
+    assert!(body.contains("crate::commands::runs::notify_trash_changed(app);"));
+}

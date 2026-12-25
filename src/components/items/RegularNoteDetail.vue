@@ -22,6 +22,7 @@ import LinkedSessionsMenu from '@/components/sessions/LinkedSessionsMenu.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
+import { useTrashToast } from '@/composables/useTrashToast'
 import { usePageFind } from '@/composables/usePageFind'
 import { useFeaturesStore } from '@/stores/features'
 import { useNotesStore, type Note } from '@/stores/notes'
@@ -39,7 +40,9 @@ import {
   type WindowOpenRun,
 } from '@/lib/sessionLinks'
 import { firstLine } from '@/lib/itemText'
+import { restoreNotes } from '@/lib/noteTrash'
 import { secretNoteFromNote, vaultError } from '@/lib/secretVault'
+import { invoke } from '@/lib/tauri'
 
 const props = defineProps<{
   noteId: string
@@ -61,6 +64,7 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const { toast } = useToast()
 const { toastError } = useFeatureErrorToast()
+const trashToast = useTrashToast()
 const { confirm } = useConfirm()
 const notes = useNotesStore()
 const features = useFeaturesStore()
@@ -201,15 +205,15 @@ async function setFields(patch: Partial<Pick<Note, 'due_date' | 'due_time' | 'pr
   announce()
 }
 
+/** The name the note shows: its title, else its first line. */
+function noteName(it: Note): string {
+  return it.title.trim() || firstLine(it.content) || t('item.untitled')
+}
+
+/** To the Trash without a confirm (the toast's Undo restores it); an unsaved draft still asks. */
 async function remove() {
   const it = item.value
-  if (!it) return
-  const ok = await confirm({
-    title: t('item.confirm.deleteNoteTitle'),
-    message: t('item.confirm.deleteNoteMessage'),
-    confirmLabel: t('common.delete'),
-  })
-  if (!ok) return
+  if (!it || !(await confirmDiscard())) return
   const next = props.nextKey
   editing.value = false
   notes.error = null
@@ -220,6 +224,7 @@ async function remove() {
   if (toastWriteError('item.deleteFailed')) return
   emit('removed', next)
   announce()
+  trashToast.movedToTrash(noteName(it), () => restoreNotes(invoke, [it.id]))
 }
 
 /** Move the note into the vault (the vault must be unlocked), then show it there. */
@@ -303,7 +308,7 @@ function newSession() {
     toast.info(t('item.needProject'))
     return
   }
-  const title = it.title.trim() || firstLine(it.content) || t('item.untitled')
+  const title = noteName(it)
   emitEvent(WINDOW_NEW_SESSION, {
     projectId: it.project_id,
     text: linkReference(kind, it.id, title),

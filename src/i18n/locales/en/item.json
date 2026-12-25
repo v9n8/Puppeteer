@@ -28,13 +28,9 @@
   "runLinked": "Linked to the current AI session — open it again from the list.",
   "noteSaved": "Note saved",
   "confirm": {
-    "deleteNoteTitle": "Delete note",
-    "deleteNoteMessage": "Remove this note?",
     "discardTitle": "Discard changes",
     "discardMessage": "Leave the editor and drop the unsaved changes?",
-    "discard": "Discard",
-    "deleteNoteFolderTitle": "Delete note folder",
-    "deleteNoteFolderMessage": "Delete the {n} note shown in “{folder}” (matching the current filters)? This cannot be undone. | Delete the {n} notes shown in “{folder}” (matching the current filters)? This cannot be undone."
+    "discard": "Discard"
   },
   "emptyNoteHint": "Write one with New Note, or let the AI save it through the notes tools.",
   "createdAt": "Created {date}",
@@ -58,7 +54,6 @@
   "fieldProject": "Project",
   "deleteFolder": "Delete folder",
   "deleteFolderFailed": "Could not delete the folder: {error}",
-  "folderDeleted": "Deleted {n} item | Deleted {n} items",
   "capture": {
     "discardPrompt": "Discard unsaved text?",
     "keepWriting": "Keep writing"

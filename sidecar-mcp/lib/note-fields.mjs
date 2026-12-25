@@ -77,9 +77,9 @@ export function applyFields(current = {}, patch = {}) {
   return out;
 }
 
-/** The four fields of one note, or undefined when there is no such note. */
+/** The four fields of one note, or undefined when there is no such note (or it is in the Trash). */
 export function readFields(id) {
-  return db().prepare('SELECT due_date, due_time, priority, status FROM notes WHERE id = ?').get(id);
+  return db().prepare('SELECT due_date, due_time, priority, status FROM notes WHERE id = ? AND deleted_at IS NULL').get(id);
 }
 
 /**
@@ -114,7 +114,7 @@ export function fieldsText(n) {
 export function listNotesWithFields({ scope = 'project', limit = 50, status } = {}) {
   const projectId = process.env.PUPPETEER_PROJECT_ID || null;
   const lim = Math.max(1, Math.min(200, Number(limit) || 50));
-  const where = [];
+  const where = ['n.deleted_at IS NULL'];
   const params = [];
   if (scope === 'project' && projectId) {
     where.push('n.project_id = ?');
@@ -132,7 +132,7 @@ export function listNotesWithFields({ scope = 'project', limit = 50, status } = 
     .prepare(
       `SELECT n.id, n.title, n.content, n.project_id, n.updated_at,
               n.due_date, n.due_time, n.priority, n.status, ${NOTE_LINKS}
-       FROM notes n ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+       FROM notes n WHERE ${where.join(' AND ')}
        ORDER BY n.position ASC, n.updated_at DESC LIMIT ?`,
     )
     .all(...params, lim);

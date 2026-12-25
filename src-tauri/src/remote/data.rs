@@ -472,13 +472,12 @@ async fn note_update(ctx: &HandlerCtx, cmd: &CmdPayload) -> DataResult {
 
 async fn note_delete(ctx: &HandlerCtx, cmd: &CmdPayload) -> DataResult {
     let id = valid_id(cmd.item_id.as_deref())?;
-    if !exists(&ctx.db, "notes", &id).await {
+    // To the Trash, like the desktop delete; one already there is not found.
+    if !crate::trash_kinds::note::trash(&ctx.db, &id).await.map_err(Failure::Failed)? {
         return Err(RejectReason::NotFound.into());
     }
-    notes::delete_note_inner(&ctx.db, &id)
-        .await
-        .map_err(Failure::Failed)?;
     notes_changed(ctx);
+    crate::commands::trash::emit_changed(&ctx.app);
     Ok(None)
 }
 

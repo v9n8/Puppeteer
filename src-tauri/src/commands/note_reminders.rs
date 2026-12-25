@@ -188,7 +188,7 @@ pub(super) fn is_open(work: &NoteWork) -> bool {
 }
 
 /// The title, else the first non-blank line of the content, at most [`TITLE_MAX_CHARS`].
-fn display_title(title: &str, content: &str) -> Option<String> {
+pub(crate) fn display_title(title: &str, content: &str) -> Option<String> {
     let line = Some(title.trim())
         .filter(|t| !t.is_empty())
         .or_else(|| content.lines().map(str::trim).find(|l| !l.is_empty()))?;
@@ -212,7 +212,7 @@ async fn regular_sources(db: &Db) -> Result<Vec<ReminderSource>, String> {
     let rows = sqlx::query(
         "SELECT id, title, CASE WHEN trim(title) = '' THEN content ELSE '' END AS content, \
          due_date, due_time, priority, status, reminded_for FROM notes \
-         WHERE due_date IS NOT NULL AND (status IS NULL OR status <> 'done') \
+         WHERE deleted_at IS NULL AND due_date IS NOT NULL AND (status IS NULL OR status <> 'done') \
          ORDER BY due_date, due_time",
     )
     .fetch_all(db)
@@ -283,11 +283,11 @@ async fn list_with(db: &Db, state: &Mutex<ReminderState>, today: &str) -> Result
 
 /// The name of regular note `id` (its title, else its first line), re-read
 /// while it still has the open deadline `due` not reminded yet. `Err("stale")`
-/// when it changed since the plan; `Ok(None)` when it has neither title nor text.
+/// when it changed since the plan or went to the Trash; `Ok(None)` when it has neither title nor text.
 async fn due_regular_title(db: &Db, id: &str, due: &str) -> Result<Option<String>, String> {
     let row = sqlx::query(
         "SELECT title, CASE WHEN trim(title) = '' THEN content ELSE '' END AS content FROM notes \
-         WHERE id = ? AND due_date IS NOT NULL \
+         WHERE id = ? AND deleted_at IS NULL AND due_date IS NOT NULL \
          AND (CASE WHEN due_time IS NULL THEN due_date ELSE due_date || ' ' || due_time END) = ? \
          AND (status IS NULL OR status <> 'done') AND reminded_for IS NOT ?",
     )
@@ -306,7 +306,7 @@ async fn due_regular_title(db: &Db, id: &str, due: &str) -> Result<Option<String
 /// `updated_at` stays: a reminder is not an edit. `false` when nothing matched.
 async fn claim_regular(db: &Db, id: &str, due: &str) -> Result<bool, String> {
     let done = sqlx::query(
-        "UPDATE notes SET reminded_for = ? WHERE id = ? AND due_date IS NOT NULL \
+        "UPDATE notes SET reminded_for = ? WHERE id = ? AND deleted_at IS NULL AND due_date IS NOT NULL \
          AND (CASE WHEN due_time IS NULL THEN due_date ELSE due_date || ' ' || due_time END) = ? \
          AND (status IS NULL OR status <> 'done') AND reminded_for IS NOT ?",
     )

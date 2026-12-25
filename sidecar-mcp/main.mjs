@@ -136,7 +136,7 @@ const tools = {
 
   notes_delete: {
     description:
-      'Delete one or more notes by id (permanent). Pass a single id or a list; the batch is applied in one transaction.',
+      'Move one or more notes to the Puppeteer Trash (restore or delete permanently there). Pass a single id or a list; the batch is applied in one transaction.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -146,7 +146,7 @@ const tools = {
     },
     handler: (a) => {
       const r = store.deleteNotes({ ids: a.ids ?? a.id });
-      return `Deleted ${r.deleted}/${r.requested} note(s).`;
+      return `Moved ${r.trashed}/${r.requested} note(s) to the Trash.`;
     },
   },
 

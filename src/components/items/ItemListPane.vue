@@ -30,16 +30,18 @@ import RegularNoteCreate from '@/components/notes/RegularNoteCreate.vue'
 import RegularNoteDetail from '@/components/items/RegularNoteDetail.vue'
 import { NO_PROJECT, noteListRow, type ListRow, type RowGroup } from '@/lib/noteListView'
 import { pageCount } from '@/lib/pageCount'
-import { useConfirm } from '@/composables/useConfirm'
 import { useNoteStatusChange } from '@/composables/useNoteStatusChange'
 import { useToast } from '@/composables/useToast'
+import { useTrashToast } from '@/composables/useTrashToast'
+import { restoreNotes } from '@/lib/noteTrash'
+import { invoke } from '@/lib/tauri'
 import { useProjectsStore } from '@/stores/projects'
 import { useNotesStore } from '@/stores/notes'
 import { ITEM_CHANGED, type ItemKind } from '@/lib/itemWindow'
 
 const { t } = useI18n()
 const { toast } = useToast()
-const { confirm } = useConfirm()
+const trashToast = useTrashToast()
 const notes = useNotesStore()
 const projects = useProjectsStore()
 const { changeStatus } = useNoteStatusChange()
@@ -176,35 +178,30 @@ function announce() {
 }
 
 /**
- * Delete a folder as the list shows it: the items of the project (null =
- * "No project") that pass the current filters and search — hidden ones stay.
+ * Move a folder to the Trash as the list shows it: the items of the project (null =
+ * "No project") that pass the current filters and search — hidden ones stay. No
+ * confirm (the toast's Undo restores them); an unsaved draft of the open item still asks.
  */
-async function removeGroup(projectId: string | null, label: string) {
+async function removeGroup(projectId: string | null) {
   const ids = visibleRows.value.filter((r) => (r.projectId ?? null) === projectId).map((r) => r.id)
   if (!ids.length) return
-  const ok = await confirm({
-    title: t('item.confirm.deleteNoteFolderTitle'),
-    message: t('item.confirm.deleteNoteFolderMessage', { n: ids.length, folder: label }, ids.length),
-    confirmLabel: t('common.delete'),
-    variant: 'destructive',
-  })
-  if (!ok) return
   const gone = new Set(ids)
-  // The open item goes too: its unsaved draft is dropped with it (confirmed above).
-  if (selectedId.value && gone.has(selectedId.value)) show(visibleRows.value.find((r) => !gone.has(r.id))?.id ?? null)
+  const openGoes = !!selectedId.value && gone.has(selectedId.value)
+  if (openGoes && !((await detailRef.value?.confirmDiscard()) ?? true)) return
+  if (openGoes) show(visibleRows.value.find((r) => !gone.has(r.id))?.id ?? null)
   notes.error = null
   await notes.removeMany(ids)
   if (notes.error) toast.error(t('item.deleteFolderFailed', { error: notes.error }))
-  else toast.success(t('item.folderDeleted', { n: ids.length }, ids.length))
+  else trashToast.movedToTrashMany(ids.length, () => restoreNotes(invoke, ids))
   announce()
 }
 
 const PROJECT_GROUP = 'project:'
 
 /** A project group's 🗑: its project id, null for "No project". */
-function deleteFolder(group: RowGroup, label: string) {
+function deleteFolder(group: RowGroup) {
   const id = group.key.slice(PROJECT_GROUP.length)
-  void removeGroup(id === 'none' ? null : id, label)
+  void removeGroup(id === 'none' ? null : id)
 }
 
 async function openCreate() {
@@ -353,7 +350,7 @@ onBeforeUnmount(() => {
     <template #empty>
       <EmptyState :icon="StickyNote" :title="t('item.emptyNote')" :hint="t('item.emptyNoteHint')" />
     </template>
-    <template #group-actions="{ group, label }">
+    <template #group-actions="{ group }">
       <Button
         v-if="group.key.startsWith(PROJECT_GROUP)"
         variant="destructive-ghost"
@@ -361,7 +358,7 @@ onBeforeUnmount(() => {
         class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover/folder:opacity-100"
         :title="t('item.deleteFolder')"
         :aria-label="t('item.deleteFolder')"
-        @click="deleteFolder(group, label)"
+        @click="deleteFolder(group)"
       >
         <Trash2 class="h-3 w-3" />
       </Button>

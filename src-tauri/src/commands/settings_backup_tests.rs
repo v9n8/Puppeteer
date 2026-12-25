@@ -1,4 +1,5 @@
 use super::*;
+use super::notes_backup::import_note;
 
 #[test]
 fn safe_rel_path_rejects_escapes() {

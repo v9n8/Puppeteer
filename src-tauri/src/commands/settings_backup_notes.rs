@@ -9,11 +9,12 @@
 //! only counts while it equals the note's current deadline, so a deadline changed by the import
 //! is reminded again.
 
-use super::{resolve_project, ProjectRef, Upsert};
+use super::{resolve_project, ImportReport, ProjectRef, Upsert};
 use crate::db::Db;
 use crate::note_work::{NoteWork, NoteWorkPatch};
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
+use tauri::AppHandle;
 
 #[cfg(test)]
 #[path = "settings_backup_notes_tests.rs"]
@@ -33,7 +34,7 @@ pub(super) struct NoteEntry {
     pub(super) work: NoteWorkPatch,
 }
 
-/// Every note, in list order, with the project it belongs to (by name and path).
+/// Every note not in the Trash, in list order, with the project it belongs to (by name and path).
 pub(super) async fn collect(db: &Db) -> Result<Vec<NoteEntry>, String> {
     let project_of = |row: &sqlx::sqlite::SqliteRow| -> Option<ProjectRef> {
         let name: Option<String> = row.get("project_name");
@@ -47,7 +48,8 @@ pub(super) async fn collect(db: &Db) -> Result<Vec<NoteEntry>, String> {
         "SELECT n.id, n.title, n.content, n.position, n.created_at, n.updated_at, \
                 n.due_date, n.due_time, n.priority, n.status, \
                 p.name AS project_name, p.path AS project_path \
-         FROM notes n LEFT JOIN projects p ON p.id = n.project_id ORDER BY n.position",
+         FROM notes n LEFT JOIN projects p ON p.id = n.project_id \
+         WHERE n.deleted_at IS NULL ORDER BY n.position",
     )
     .fetch_all(db)
     .await
@@ -91,17 +93,49 @@ pub(super) fn is_newer(backup: &str, local: &str) -> bool {
     }
 }
 
-pub(super) async fn import_note(db: &Db, entry: &NoteEntry) -> Result<Upsert, String> {
-    let local = sqlx::query("SELECT updated_at, due_date, due_time, priority, status FROM notes WHERE id = ?")
-        .bind(&entry.id)
-        .fetch_optional(db)
+/// Notes in the Trash. An import that matches one brings it back ([`import_note`]).
+pub(super) async fn trashed_note_count(db: &Db) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM notes WHERE deleted_at IS NOT NULL")
+        .fetch_one(db)
         .await
-        .map_err(|e| e.to_string())?;
+        .unwrap_or(0)
+}
+
+/// Imports the bundle's notes; `true` when one of them came back out of the Trash.
+pub(super) async fn import_notes(db: &Db, entries: &[NoteEntry], report: &mut ImportReport) -> bool {
+    let trashed_before = trashed_note_count(db).await;
+    for entry in entries {
+        let result = import_note(db, entry).await;
+        report.record("notes", &entry.title, result);
+    }
+    trashed_note_count(db).await != trashed_before
+}
+
+/// [`import_notes`]. A note that came back refetches what a Restore does: the Notes list and
+/// reminder plan, and the Trash screen (an open one would still list it, then fail to act).
+pub(super) async fn import_all(app: &AppHandle, db: &Db, entries: &[NoteEntry], report: &mut ImportReport) {
+    if import_notes(db, entries, report).await {
+        crate::trash_kinds::note::changed(app);
+        crate::commands::runs::notify_trash_changed(app);
+    }
+}
+
+pub(super) async fn import_note(db: &Db, entry: &NoteEntry) -> Result<Upsert, String> {
+    let local = sqlx::query(
+        "SELECT updated_at, due_date, due_time, priority, status, deleted_at FROM notes WHERE id = ?",
+    )
+    .bind(&entry.id)
+    .fetch_optional(db)
+    .await
+    .map_err(|e| e.to_string())?;
     // The same rules as every other writer, checked on the merged result: a hand-edited file
     // cannot store a bad deadline.
     let base = local.as_ref().map(NoteWork::from_row).unwrap_or_default();
     let w = &base.apply(&entry.work)?;
-    if let Some(row) = &local {
+    // A note in the Trash is left out of exports, so a backup that has it is the
+    // version to bring back: it comes out of the Trash with the backup's fields.
+    let trashed = local.as_ref().is_some_and(|row| row.get::<Option<String>, _>("deleted_at").is_some());
+    if let (Some(row), false) = (&local, trashed) {
         if !is_newer(&entry.updated_at, row.get("updated_at")) {
             return Ok(Upsert::Unchanged);
         }
@@ -112,8 +146,8 @@ pub(super) async fn import_note(db: &Db, entry: &NoteEntry) -> Result<Upsert, St
         let changed = sqlx::query(
             "UPDATE notes SET title = ?, content = ?, position = ?, updated_at = ?, \
              project_id = COALESCE(?, project_id), \
-             due_date = ?, due_time = ?, priority = ?, status = ? \
-             WHERE id = ? AND (title IS NOT ? OR content IS NOT ? OR position IS NOT ? \
+             due_date = ?, due_time = ?, priority = ?, status = ?, deleted_at = NULL \
+             WHERE id = ? AND (deleted_at IS NOT NULL OR title IS NOT ? OR content IS NOT ? OR position IS NOT ? \
              OR (? IS NOT NULL AND project_id IS NOT ?) \
              OR due_date IS NOT ? OR due_time IS NOT ? OR priority IS NOT ? OR status IS NOT ?)",
         )

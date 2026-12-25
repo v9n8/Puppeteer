@@ -322,6 +322,7 @@ mod tests {
         assert!(list_trash_items_inner(&db).await.unwrap().is_empty());
         // Filled kinds have their own tests (`<kind>_tests.rs`).
         let filled = [
+            TrashKind::Note,
             TrashKind::Thread,
             TrashKind::Schedule,
             TrashKind::VpsServer,

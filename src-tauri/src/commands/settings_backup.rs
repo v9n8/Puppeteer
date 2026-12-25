@@ -48,7 +48,7 @@ use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 use tauri::{AppHandle, State};
 use uuid::Uuid;
-use notes_backup::{import_note, NoteEntry};
+use notes_backup::NoteEntry;
 use home_remap::{is_foreign, remap_home};
 use crate::runs::bin_locations::current_os;
 
@@ -1939,10 +1939,7 @@ async fn apply_bundle(
         crate::commands::runs::notify_trash_changed(app);
     }
 
-    for entry in &bundle.notes {
-        let result = import_note(db, entry).await;
-        report.record("notes", &entry.title, result);
-    }
+    notes_backup::import_all(app, db, &bundle.notes, &mut report).await;
     let mut orphan_bookmarks = 0;
     for entry in &bundle.bookmarks {
         match import_bookmark(db, entry).await {

@@ -138,8 +138,9 @@ pub async fn link(
             format!("unknown link source: {source}"),
         ));
     }
+    // A note in the Trash cannot get new links.
     let item: Option<Option<String>> = sqlx::query_scalar(&format!(
-        "SELECT project_id FROM {} WHERE id = ?",
+        "SELECT project_id FROM {} WHERE id = ? AND deleted_at IS NULL",
         kind.items()
     ))
     .bind(item_id)
@@ -258,12 +259,13 @@ pub async fn runs_of_item(
         .collect())
 }
 
-/// Notes linked to a run, most recently linked first.
+/// Notes linked to a run, most recently linked first; notes in the Trash are
+/// left out (their links stay for a restore).
 pub async fn items_of_run(db: &Db, run_id: &str) -> Result<Vec<RunLinkedItem>, CodedError> {
     let notes = sqlx::query(
         "SELECT n.id, n.title, n.content AS text, n.project_id, l.linked_at \
          FROM note_runs l JOIN notes n ON n.id = l.note_id \
-         WHERE l.run_id = ? ORDER BY l.linked_at DESC",
+         WHERE l.run_id = ? AND n.deleted_at IS NULL ORDER BY l.linked_at DESC",
     )
     .bind(run_id)
     .fetch_all(db)
@@ -498,6 +500,29 @@ mod tests {
         .unwrap();
         assert_eq!(n, 1);
         assert_eq!(count(&db, "note_runs").await, 2);
+    }
+
+    #[tokio::test]
+    async fn notes_in_the_trash_are_hidden_and_cannot_be_linked() {
+        let db = memory_db().await;
+        insert_run(&db, "r1", "p1", "2026-02-01T00:00:00Z").await;
+        insert_run(&db, "r2", "p1", "2026-02-02T00:00:00Z").await;
+        insert_note(&db, "n1", Some("p1")).await;
+        insert_note(&db, "n2", Some("p1")).await;
+        for n in ["n1", "n2"] {
+            link(&db, ItemKind::Note, n, "r1", "manual").await.unwrap();
+        }
+        sqlx::query("UPDATE notes SET deleted_at = 'd' WHERE id = 'n1'")
+            .execute(&db)
+            .await
+            .unwrap();
+        let items = items_of_run(&db, "r1").await.unwrap();
+        assert_eq!(items.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(), ["n2"]);
+        let e = link(&db, ItemKind::Note, "n1", "r2", "manual")
+            .await
+            .unwrap_err();
+        assert_eq!(e.code, "not_found");
+        assert_eq!(count(&db, "note_runs").await, 2, "the trashed note keeps its link");
     }
 
     #[tokio::test]

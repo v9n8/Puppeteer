@@ -28,13 +28,9 @@
   "runLinked": "Đã gắn với Session AI hiện tại — mở lại từ danh sách.",
   "noteSaved": "Đã lưu ghi chú",
   "confirm": {
-    "deleteNoteTitle": "Xóa ghi chú",
-    "deleteNoteMessage": "Gỡ ghi chú này?",
     "discardTitle": "Bỏ thay đổi",
     "discardMessage": "Rời trình soạn và bỏ các thay đổi chưa lưu?",
-    "discard": "Bỏ",
-    "deleteNoteFolderTitle": "Xóa thư mục ghi chú",
-    "deleteNoteFolderMessage": "Xóa {n} ghi chú đang hiển thị trong “{folder}” (theo bộ lọc hiện tại)? Không thể hoàn tác."
+    "discard": "Bỏ"
   },
   "emptyNoteHint": "Viết bằng nút Ghi chú mới, hoặc để AI lưu qua các tool notes.",
   "createdAt": "Tạo lúc {date}",
@@ -58,7 +54,6 @@
   "fieldProject": "Project",
   "deleteFolder": "Xóa thư mục",
   "deleteFolderFailed": "Không xóa được thư mục: {error}",
-  "folderDeleted": "Đã xóa {n} mục",
   "capture": {
     "discardPrompt": "Bỏ nội dung chưa lưu?",
     "keepWriting": "Tiếp tục viết"

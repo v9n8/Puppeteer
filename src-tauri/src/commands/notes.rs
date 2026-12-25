@@ -3,7 +3,7 @@ use crate::item_links::{self, ItemKind};
 use crate::note_work::{NoteWork, NoteWorkPatch};
 use serde::Serialize;
 use sqlx::Row;
-use tauri::State;
+use tauri::{AppHandle, State};
 use uuid::Uuid;
 
 /// Every command here is refused while it is off (`features::require`).
@@ -45,8 +45,9 @@ fn row_to_note(row: &sqlx::sqlite::SqliteRow) -> Note {
     }
 }
 
-/// List notes, newest-priority first. When `project_id` is `Some`, only notes
-/// linked to that project are returned; otherwise all notes are returned.
+/// List notes, newest-priority first; notes in the Trash are left out. When
+/// `project_id` is `Some`, only notes linked to that project are returned;
+/// otherwise all notes are returned.
 #[tauri::command]
 pub async fn list_notes(
     db: State<'_, Db>,
@@ -80,7 +81,7 @@ pub async fn list_notes_inner(
     let query = query.map(str::trim).filter(|q| !q.is_empty());
     let mut sql = format!(
         "SELECT n.id, n.title, n.content, n.project_id, n.position, n.created_at, n.updated_at, \
-         n.due_date, n.due_time, n.priority, n.status, {} FROM notes n WHERE 1 = 1",
+         n.due_date, n.due_time, n.priority, n.status, {} FROM notes n WHERE n.deleted_at IS NULL",
         item_links::linked_count_sql(ItemKind::Note, "n")
     );
     if project_id.is_some() {
@@ -102,11 +103,12 @@ pub async fn list_notes_inner(
     Ok(rows.iter().map(row_to_note).collect())
 }
 
-/// One note by id (from the pool or inside a transaction).
+/// One note by id (from the pool or inside a transaction); one in the Trash is
+/// not found.
 pub async fn get_note<'e, E: sqlx::SqliteExecutor<'e>>(db: E, id: &str) -> Result<Note, String> {
     let row = sqlx::query(&format!(
         "SELECT n.id, n.title, n.content, n.project_id, n.position, n.created_at, n.updated_at, \
-         n.due_date, n.due_time, n.priority, n.status, {} FROM notes n WHERE n.id = ?",
+         n.due_date, n.due_time, n.priority, n.status, {} FROM notes n WHERE n.id = ? AND n.deleted_at IS NULL",
         item_links::linked_count_sql(ItemKind::Note, "n")
     ))
     .bind(id)
@@ -287,12 +289,19 @@ pub async fn set_note_project_inner(
     Ok(())
 }
 
+/// Moves the note to the Trash; its session links stay for a restore.
 #[tauri::command]
-pub async fn delete_note(db: State<'_, Db>, id: String) -> Result<(), String> {
+pub async fn delete_note(app: AppHandle, db: State<'_, Db>, id: String) -> Result<(), String> {
     crate::features::require(db.inner(), FEATURE).await?;
-    delete_note_inner(db.inner(), &id).await
+    // Only the Trash is told: the UI broadcasts `item:changed` after its own writes.
+    if crate::trash_kinds::note::trash(db.inner(), &id).await? {
+        crate::commands::trash::emit_changed(&app);
+    }
+    Ok(())
 }
 
+/// The hard delete, with the session links: a purge from the Trash and
+/// "Make secret" (the plaintext must not stay in the Trash).
 pub async fn delete_note_inner(db: &Db, id: &str) -> Result<(), String> {
     item_links::delete_for_items(db, ItemKind::Note, id)
         .await
@@ -305,26 +314,14 @@ pub async fn delete_note_inner(db: &Db, id: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Bulk-delete notes by id in a single transaction, so a failure mid-way rolls
-/// back the whole batch instead of leaving a partial deletion.
+/// Moves notes to the Trash in a single transaction (a folder delete), so a
+/// failure mid-way leaves every note where it was.
 #[tauri::command]
-pub async fn delete_notes(db: State<'_, Db>, ids: Vec<String>) -> Result<(), String> {
+pub async fn delete_notes(app: AppHandle, db: State<'_, Db>, ids: Vec<String>) -> Result<(), String> {
     crate::features::require(db.inner(), FEATURE).await?;
-    if ids.is_empty() {
-        return Ok(());
+    if crate::trash_kinds::note::trash_many(db.inner(), &ids).await? > 0 {
+        crate::commands::trash::emit_changed(&app);
     }
-    let mut tx = db.inner().begin().await.map_err(|e| e.to_string())?;
-    for id in &ids {
-        item_links::delete_for_items(&mut *tx, ItemKind::Note, id)
-            .await
-            .map_err(|e| e.to_string())?;
-        sqlx::query("DELETE FROM notes WHERE id = ?")
-            .bind(id)
-            .execute(&mut *tx)
-            .await
-            .map_err(|e| e.to_string())?;
-    }
-    tx.commit().await.map_err(|e| e.to_string())?;
     Ok(())
 }
 
