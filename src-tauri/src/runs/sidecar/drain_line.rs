@@ -313,6 +313,10 @@ pub(super) async fn on_line(
                                 capture_session_id(&session_id_arc, &db_pool, &run_id, v).await;
                                 timing.on_event(now.into_std(), v);
                                 crate::runs::limit_detect::observe(run_id, engine, v);
+                                if let Some(id) = crate::commands::claude_accounts::signed_out::signed_out_account(engine, v, quota_account_id.as_deref()) {
+                                    use crate::commands::claude_accounts::signed_out::{mark, AUTH_FAILED};
+                                    mark(app, db_pool, id, AUTH_FAILED).await;
+                                }
                                 crate::runs::precompact::observe(run_id, engine, v);
                                 crate::runs::warm_idle::engine_traffic(generation, v);
                                 // Track the active model from the init event so it

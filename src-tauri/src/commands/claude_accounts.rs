@@ -18,6 +18,7 @@ use tokio::sync::Mutex;
 use uuid::Uuid;
 
 mod delete;
+pub(crate) mod signed_out;
 
 const STATUS_UNKNOWN: &str = "unknown";
 pub(crate) const STATUS_READY: &str = "ready";
