@@ -147,8 +147,13 @@
     "show": "Show"
   },
   "tabs": {
+    "all": "All",
     "review": "To review",
     "mine": "My PRs"
+  },
+  "all": {
+    "reviewEmpty": "No PRs waiting for your review",
+    "openSection": "Open {section}"
   },
   "mine": {
     "group": {

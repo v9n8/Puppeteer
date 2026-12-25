@@ -38,10 +38,10 @@ test('a notification click sets the tab from its payload, then opens the PR Inbo
   assert.ok(open > set, 'the tab must be set before the screen opens')
 })
 
-test('the review banners, search and filter chips show on "To review" only; "My PRs" mounts its list', () => {
+test('the review banners show on "To review" and "All", search and filter chips on "To review" only; "My PRs" mounts its list', () => {
   const view = templateOf(read('../../views/PrInboxView.vue'))
-  const block = view.match(/<template v-if="store\.tab === 'review'">([\s\S]*?)<\/template>\s*<!--[^]*?-->\s*<MyPrList/)
-  assert.ok(block, 'review-only banner block (right before MyPrList) not found')
+  const block = view.match(/<template v-if="store\.tab !== 'mine'">([\s\S]*?)<\/template>\s*<!--[^]*?-->\s*<MyPrList/)
+  assert.ok(block, 'review banner block (right before MyPrList) not found')
   assert.match(block[1], /<Banner v-if="store\.warnings\.length > 0"/)
   assert.match(block[1], /<Banner v-if="store\.error"/)
   const list = openingTag(view, 'MyPrList')

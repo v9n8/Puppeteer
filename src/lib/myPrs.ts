@@ -62,12 +62,20 @@ export function openThreadsShown(n: number | null | undefined): boolean {
 }
 
 /** The PR Inbox tabs. */
-export type InboxTab = 'review' | 'mine'
+export type InboxTab = 'all' | 'review' | 'mine'
 
-/** The stored tab, or a notification's click payload: anything but exactly
- * `'mine'` (missing, corrupt, an older backend's empty payload) is the review list. */
-export function inboxTabOf(raw: unknown): InboxTab {
+/** A notification's click payload: anything but exactly `'mine'` (missing,
+ * corrupt, an older backend's empty payload) is the review list. A click never
+ * opens "All": the backend's tab names only the two lists. */
+export function inboxTabOf(raw: unknown): Exclude<InboxTab, 'all'> {
   return raw === 'mine' ? 'mine' : 'review'
+}
+
+/** The stored tab: nothing stored yet → "All" (the default); otherwise read
+ * like a click payload, so a corrupt value is the review list. */
+export function storedInboxTab(raw: unknown): InboxTab {
+  if (raw === null || raw === 'all') return 'all'
+  return inboxTabOf(raw)
 }
 
 /** localStorage key of the tab, shared by the windows: a notification click in
@@ -76,13 +84,13 @@ export const INBOX_TAB_KEY = 'puppeteer.prInbox.tab'
 
 type TabStorage = Pick<Storage, 'getItem' | 'setItem'>
 
-/** The remembered tab; storage unavailable → the review list. Takes a getter:
- * a webview that refuses storage throws on reading `localStorage` itself. */
+/** The remembered tab; storage unavailable → "All", the default. Takes a
+ * getter: a webview that refuses storage throws on reading `localStorage` itself. */
 export function readInboxTab(storage: () => TabStorage): InboxTab {
   try {
-    return inboxTabOf(storage().getItem(INBOX_TAB_KEY))
+    return storedInboxTab(storage().getItem(INBOX_TAB_KEY))
   } catch {
-    return 'review'
+    return 'all'
   }
 }
 

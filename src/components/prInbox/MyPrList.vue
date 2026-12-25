@@ -13,6 +13,8 @@ import { GitPullRequest, RefreshCw } from 'lucide-vue-next'
 defineProps<{
   /** Shared clock of the view (epoch ms). */
   now: number
+  /** Under the review list on the "All" tab: an empty list is one short line. */
+  embedded?: boolean
 }>()
 
 const { t } = useI18n()
@@ -74,6 +76,9 @@ const groups = computed(() => groupMyPrs(store.items).flatMap((g) => {
     </div>
 
     <!-- Empty only when every account answered: with an error the banner says why. -->
+    <p v-else-if="embedded && store.items.length === 0 && !store.error" class="text-xs text-muted-foreground">
+      {{ t('prInbox.mine.empty') }}
+    </p>
     <EmptyState
       v-else-if="store.items.length === 0 && !store.error"
       fill

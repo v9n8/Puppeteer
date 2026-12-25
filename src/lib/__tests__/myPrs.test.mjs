@@ -17,6 +17,7 @@ import {
   reviewStateLabelKey,
   readInboxTab,
   reviewStateTone,
+  storedInboxTab,
   writeInboxTab,
 } from '../myPrs.ts'
 import { ciLabelKey, ciTone } from '../prInboxStats.ts'
@@ -44,6 +45,8 @@ test('groupMyPrs orders groups, drops empty ones and sorts newest first', () => 
 test('inboxTabOf reads only "mine" as My PRs', () => {
   assert.equal(inboxTabOf('mine'), 'mine')
   assert.equal(inboxTabOf('review'), 'review')
+  // A notification click never opens "All": the backend sends only review / mine.
+  assert.equal(inboxTabOf('all'), 'review')
   // A missing or unknown stored value, or an old click payload (none), is the review list.
   for (const raw of [null, undefined, '', 'MINE', ' mine', {}, ['mine'], 1]) {
     assert.equal(inboxTabOf(raw), 'review', String(raw))
@@ -102,12 +105,24 @@ function memoryStorage(broken = false) {
   }
 }
 
-test('the tab is remembered under one key and read back; anything else is the review list', () => {
+test('storedInboxTab: nothing stored is "All", a stored tab is kept, anything else is the review list', () => {
+  assert.equal(storedInboxTab(null), 'all')
+  assert.equal(storedInboxTab('all'), 'all')
+  assert.equal(storedInboxTab('mine'), 'mine')
+  assert.equal(storedInboxTab('review'), 'review')
+  for (const raw of ['', 'ALL', 'MINE', 'x', undefined]) {
+    assert.equal(storedInboxTab(raw), 'review', String(raw))
+  }
+})
+
+test('the tab is remembered under one key and read back; nothing stored is "All"', () => {
   // The key is what earlier sessions stored: renaming it forgets every user's choice.
   assert.equal(INBOX_TAB_KEY, 'puppeteer.prInbox.tab')
   const storage = memoryStorage()
   const get = () => storage
-  assert.equal(readInboxTab(get), 'review')
+  assert.equal(readInboxTab(get), 'all')
+  writeInboxTab(get, 'all')
+  assert.equal(readInboxTab(get), 'all')
   writeInboxTab(get, 'mine')
   assert.deepEqual([...storage.map], [['puppeteer.prInbox.tab', 'mine']])
   assert.equal(readInboxTab(get), 'mine')
@@ -115,16 +130,16 @@ test('the tab is remembered under one key and read back; anything else is the re
   assert.equal(readInboxTab(get), 'review')
   storage.map.set(INBOX_TAB_KEY, 'MINE')
   assert.equal(readInboxTab(get), 'review')
-  // Storage unavailable: no throw, the review list.
+  // Storage unavailable: no throw, the default tab.
   const broken = memoryStorage(true)
   assert.doesNotThrow(() => writeInboxTab(() => broken, 'mine'))
-  assert.equal(readInboxTab(() => broken), 'review')
+  assert.equal(readInboxTab(() => broken), 'all')
   // Even reading the global can throw (a webview that refuses storage).
   const refused = () => {
     throw new Error('SecurityError')
   }
   assert.doesNotThrow(() => writeInboxTab(refused, 'mine'))
-  assert.equal(readInboxTab(refused), 'review')
+  assert.equal(readInboxTab(refused), 'all')
 })
 
 test('a round older than the one shown is ignored', () => {

@@ -19,6 +19,7 @@ import {
 } from '@/components/ui'
 import PrInboxCard from '@/components/prInbox/PrInboxCard.vue'
 import MyPrList from '@/components/prInbox/MyPrList.vue'
+import PrInboxSectionHeader from '@/components/prInbox/PrInboxSectionHeader.vue'
 import PrInboxFiltersPopover, { type PrFilterDimension } from '@/components/prInbox/PrInboxFiltersPopover.vue'
 import PrInboxDisplayPopover from '@/components/prInbox/PrInboxDisplayPopover.vue'
 import PrInboxSearchBar from '@/components/prInbox/PrInboxSearchBar.vue'
@@ -105,9 +106,10 @@ onMounted(async () => {
   // main window only arrive on a re-fetch (see the focus resync below).
   if (githubAccounts.accounts.length === 0) githubAccounts.fetch()
   stopClock = visibleInterval(() => { now.value = Date.now() }, 60_000)
-  // The backend's cached round shows at once; GitHub is asked only when there is none yet.
+  // The backend's cached round shows at once; opening the inbox still asks
+  // GitHub once (both lists, one round), never twice while a round runs.
   await store.startSync()
-  if (!store.lastRefreshedAt) store.refresh()
+  if (!store.loading) void store.refresh()
 })
 
 // "Updated 3 min ago" next to the title, on the shared clock: the round of the
@@ -123,13 +125,19 @@ onBeforeUnmount(() => {
   stopClock = null
 })
 
-// "To review" keeps its search, filters and bulk actions; "My PRs" has none.
+// "To review" keeps its search, filters and bulk actions; "My PRs" has none;
+// "All" shows both lists, without search or filters.
 const tabOptions = computed(() => [
+  { value: 'all' as const, label: t('prInbox.tabs.all') },
   { value: 'review' as const, label: t('prInbox.tabs.review') },
   { value: 'mine' as const, label: t('prInbox.tabs.mine') },
 ])
 const headerCount = computed(() => {
   if (store.tab === 'mine') return myPrs.items.length > 0 ? myPrs.items.length : null
+  if (store.tab === 'all') {
+    const sum = grouped.value.visibleCount + myPrs.items.length
+    return sum > 0 ? sum : null
+  }
   if (store.loading || store.items.length === 0) return null
   return grouped.value.visibleCount
 })
@@ -199,13 +207,23 @@ const filterOptions = computed(() => buildFilterOptions(
   statusOf,
 ))
 const activeFilters = computed(() => effectiveFilters(store.filters, filterOptions.value))
-const filtering = computed(() => hasActiveFilters(activeFilters.value) || search.value.trim() !== '')
-const filtered = computed(() => applyFilters(elsewhere.value.visible, activeFilters.value, search.value, statusOf))
+// Search and filters apply on "To review" only: on "All" their controls are
+// not shown, so they would hide PRs with no visible cause.
+const filtering = computed(() => store.tab === 'review' && (hasActiveFilters(activeFilters.value) || search.value.trim() !== ''))
+const filtered = computed(() => store.tab === 'review'
+  ? applyFilters(elsewhere.value.visible, activeFilters.value, search.value, statusOf)
+  : elsewhere.value.visible)
 const grouped = computed(() => groupPrInbox(filtered.value, {
   groupBy: store.groupBy,
   hideBots: store.hideBots,
   isBot: isBot.value,
 }))
+
+// "All" with nothing in either list falls back to the review list's empty
+// state; otherwise each list gets a section title.
+const allEmpty = computed(() => store.items.length === 0 && myPrs.loaded && myPrs.items.length === 0
+  && !myPrs.error && myPrs.warnings.length === 0)
+const showAllSections = computed(() => store.tab === 'all' && !allEmpty.value)
 
 // Card context: bare `repo #num` unless the repo name is ambiguous across
 // owners, and the "review as" account chip only when there is a choice.
@@ -572,8 +590,14 @@ async function reviewAll(group: PrGroup) {
 
     <!-- Content -->
     <div ref="contentEl" class="flex-1 overflow-auto p-6">
-      <!-- "To review" only: "My PRs" shows its own (MyPrList). -->
-      <template v-if="store.tab === 'review'">
+      <PrInboxSectionHeader
+        v-if="showAllSections"
+        :title="t('prInbox.tabs.review')"
+        :count="grouped.visibleCount"
+        @open="store.setTab('review')"
+      />
+      <!-- "To review" and "All": "My PRs" shows its own (MyPrList). -->
+      <template v-if="store.tab !== 'mine'">
         <!-- Partial-failure warning: some accounts failed to load (rate limit,
              network, bad PAT). Shown above the list so a missing PR reads as
              "some accounts failed, try refresh" rather than "no PRs". -->
@@ -628,6 +652,14 @@ async function reviewAll(group: PrGroup) {
           <Skeleton class="h-7 w-24 shrink-0 rounded-md" />
         </div>
       </div>
+
+      <!-- "All": an empty review section is one line, My PRs follow below. -->
+      <p
+        v-else-if="store.tab === 'all' && store.items.length === 0 && !store.error && !allEmpty"
+        class="text-xs text-muted-foreground"
+      >
+        {{ t('prInbox.all.reviewEmpty') }}
+      </p>
 
       <!-- Empty state (not when loading failed: the banner above says why) -->
       <EmptyState
@@ -814,6 +846,17 @@ async function reviewAll(group: PrGroup) {
           </button>
         </div>
       </div>
+
+      <!-- "All": My PRs below the review list. -->
+      <template v-if="showAllSections">
+        <PrInboxSectionHeader
+          class="mt-6"
+          :title="t('prInbox.tabs.mine')"
+          :count="myPrs.items.length"
+          @open="store.setTab('mine')"
+        />
+        <MyPrList embedded :now="now" />
+      </template>
     </div>
 
     <!-- Card menu (⋯ / right-click) -->

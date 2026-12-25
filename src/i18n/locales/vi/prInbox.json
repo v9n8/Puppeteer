@@ -147,8 +147,13 @@
     "show": "Hiện"
   },
   "tabs": {
+    "all": "Tất cả",
     "review": "Cần review",
     "mine": "PR của tôi"
+  },
+  "all": {
+    "reviewEmpty": "Không có PR nào chờ bạn review",
+    "openSection": "Mở {section}"
   },
   "mine": {
     "group": {
