@@ -246,9 +246,11 @@ defineExpose({ canStopAll, stopAll })
       </div>
 
       <div class="flex-1 overflow-auto p-6" @keydown="onTableKey">
-        <div class="rounded-[10px] border border-border bg-card">
+        <!-- Columns fold by the table's own width, not the viewport (the sidebar changes it). 60rem = 786px fixed
+             (checkbox 16 + columns 690 + 7 gaps 56 + padding 24) + ~174px left for the session name. -->
+        <div class="@container rounded-card border border-border bg-card">
           <!-- Header -->
-          <div class="flex min-w-0 items-center gap-2 rounded-t-[10px] border-b border-border bg-muted px-3 text-sm font-semibold" style="height: 36px">
+          <div class="flex min-w-0 items-center h-9 gap-2 rounded-t-card border-b border-border bg-muted px-3 text-sm font-semibold">
             <label class="-mx-1.5 flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center">
               <input
                 type="checkbox"
@@ -259,13 +261,13 @@ defineExpose({ canStopAll, stopAll })
                 @change="toggleAll"
               />
             </label>
-            <span class="w-[108px] shrink-0 max-[901px]:w-5 max-[901px]:overflow-hidden max-[901px]:text-transparent">{{ t('processes.running.col.status') }}</span>
+            <span class="w-[108px] shrink-0 @max-[60rem]:w-5 @max-[60rem]:overflow-hidden @max-[60rem]:text-transparent">{{ t('processes.running.col.status') }}</span>
             <span class="min-w-0 flex-1">{{ t('processes.running.col.session') }}</span>
-            <span class="w-[230px] shrink min-w-0 max-[901px]:w-[150px]">{{ t('processes.running.col.doing') }}</span>
+            <span class="w-[230px] shrink min-w-0 @max-[60rem]:w-[150px]">{{ t('processes.running.col.doing') }}</span>
             <span class="w-[72px] shrink-0 text-right">{{ t('processes.running.col.age') }}</span>
-            <span class="w-[84px] shrink-0 max-[901px]:hidden">{{ t('processes.running.col.waiting') }}</span>
-            <span class="w-[64px] shrink-0 text-right max-[901px]:hidden">{{ t('processes.running.col.workers') }}</span>
-            <span class="w-[132px] shrink-0 max-[901px]:w-[96px]" />
+            <span class="w-[84px] shrink-0 @max-[60rem]:hidden">{{ t('processes.running.col.waiting') }}</span>
+            <span class="w-[64px] shrink-0 text-right @max-[60rem]:hidden">{{ t('processes.running.col.workers') }}</span>
+            <span class="w-[132px] shrink-0 @max-[60rem]:w-[96px]" />
           </div>
 
           <p v-if="shown.length === 0" class="px-3 py-6 text-center text-sm text-muted-foreground">
@@ -288,9 +290,9 @@ defineExpose({ canStopAll, stopAll })
                   @change="toggle(r.runId)"
                 />
               </label>
-              <span class="flex w-[108px] shrink-0 items-center gap-1.5 text-xs font-medium max-[901px]:w-5" :class="STATUS_TONE[r.status]" :title="statusLabel(r)">
+              <span class="flex w-[108px] shrink-0 items-center gap-1.5 text-xs font-medium @max-[60rem]:w-5" :class="STATUS_TONE[r.status]" :title="statusLabel(r)">
                 <component :is="STATUS_ICON[r.status]" class="h-4 w-4 shrink-0" :class="r.status === 'run' && 'animate-spin'" />
-                <span class="truncate max-[901px]:hidden">{{ statusLabel(r) }}</span>
+                <span class="truncate @max-[60rem]:hidden">{{ statusLabel(r) }}</span>
               </span>
               <span class="min-w-0 flex-1">
                 <span class="flex items-center gap-1.5">
@@ -299,7 +301,7 @@ defineExpose({ canStopAll, stopAll })
                 </span>
                 <span class="block truncate text-2xs text-muted-foreground" :title="subtitle(r)">{{ subtitle(r) }}</span>
               </span>
-              <span class="w-[230px] min-w-0 shrink text-sm max-[901px]:w-[150px]">
+              <span class="w-[230px] min-w-0 shrink text-sm @max-[60rem]:w-[150px]">
                 <template v-if="r.doing.kind === 'permission'">
                   <span class="block truncate" :title="r.doing.arg">
                     <span class="font-medium text-warning">{{ t('processes.running.doing.permission', { tool: r.doing.name }) }}</span>
@@ -318,11 +320,11 @@ defineExpose({ canStopAll, stopAll })
                 <span v-else class="text-muted-foreground">—</span>
               </span>
               <span class="w-[72px] shrink-0 text-right text-xs tabular-nums text-muted-foreground">{{ age(r) }}</span>
-              <span class="w-[84px] shrink-0 whitespace-nowrap text-xs max-[901px]:hidden" :class="r.waitingOn === 'user' ? 'font-medium text-warning' : 'text-muted-foreground'">{{ waitingText(r) }}</span>
-              <span class="flex w-[64px] shrink-0 items-center justify-end gap-1 text-xs text-muted-foreground max-[901px]:hidden">
+              <span class="w-[84px] shrink-0 whitespace-nowrap text-xs @max-[60rem]:hidden" :class="r.waitingOn === 'user' ? 'font-medium text-warning' : 'text-muted-foreground'">{{ waitingText(r) }}</span>
+              <span class="flex w-[64px] shrink-0 items-center justify-end gap-1 text-xs text-muted-foreground @max-[60rem]:hidden">
                 <template v-if="r.workers.length > 0"><Network class="h-3.5 w-3.5" />{{ r.workers.length }}</template>
               </span>
-              <span class="flex w-[132px] shrink-0 items-center justify-end gap-1 max-[901px]:w-[96px]">
+              <span class="flex w-[132px] shrink-0 items-center justify-end gap-1 @max-[60rem]:w-[96px]">
                 <Button variant="outline" size="xs" :title="t('processes.running.action.openTitle')" @click="openRow(r)">
                   {{ t('processes.running.action.open') }}
                 </Button>
@@ -357,15 +359,15 @@ defineExpose({ canStopAll, stopAll })
               :key="w.runId"
               class="flex min-h-[44px] min-w-0 items-center gap-2 border-t border-border py-1.5 pl-12 pr-3 hover:bg-accent/50"
             >
-              <span class="flex w-[108px] shrink-0 items-center gap-1.5 text-xs font-medium max-[901px]:w-5" :class="STATUS_TONE[w.status]" :title="statusLabel(w)">
+              <span class="flex w-[108px] shrink-0 items-center gap-1.5 text-xs font-medium @max-[60rem]:w-5" :class="STATUS_TONE[w.status]" :title="statusLabel(w)">
                 <component :is="STATUS_ICON[w.status]" class="h-4 w-4 shrink-0" :class="w.status === 'run' && 'animate-spin'" />
-                <span class="truncate max-[901px]:hidden">{{ statusLabel(w) }}</span>
+                <span class="truncate @max-[60rem]:hidden">{{ statusLabel(w) }}</span>
               </span>
               <span class="min-w-0 flex-1">
                 <span class="block truncate text-sm" :title="w.title">{{ w.title }}</span>
                 <span class="block truncate text-2xs text-muted-foreground">{{ subtitle(w) }}</span>
               </span>
-              <span class="w-[230px] min-w-0 shrink truncate text-sm max-[901px]:w-[150px]">
+              <span class="w-[230px] min-w-0 shrink truncate text-sm @max-[60rem]:w-[150px]">
                 <template v-if="w.doing.kind === 'permission' || w.doing.kind === 'tool'">
                   <span class="font-medium" :class="w.doing.kind === 'permission' && 'text-warning'">
                     {{ w.doing.kind === 'permission' ? t('processes.running.doing.permission', { tool: w.doing.name }) : w.doing.name }}
@@ -375,9 +377,9 @@ defineExpose({ canStopAll, stopAll })
                 <span v-else class="text-muted-foreground">—</span>
               </span>
               <span class="w-[72px] shrink-0 text-right text-xs tabular-nums text-muted-foreground">{{ age(w) }}</span>
-              <span class="w-[84px] shrink-0 max-[901px]:hidden" />
-              <span class="w-[64px] shrink-0 max-[901px]:hidden" />
-              <span class="flex w-[132px] shrink-0 items-center justify-end gap-1 max-[901px]:w-[96px]">
+              <span class="w-[84px] shrink-0 @max-[60rem]:hidden" />
+              <span class="w-[64px] shrink-0 @max-[60rem]:hidden" />
+              <span class="flex w-[132px] shrink-0 items-center justify-end gap-1 @max-[60rem]:w-[96px]">
                 <Button variant="ghost" size="icon-sm" :title="t('processes.running.action.openWorker')" :aria-label="t('processes.running.action.openWorker')" @click="openRow(w)">
                   <ArrowUpRight class="h-4 w-4" />
                 </Button>
@@ -405,19 +407,19 @@ defineExpose({ canStopAll, stopAll })
               class="flex min-h-[52px] min-w-0 items-center gap-2 border-t border-border px-3 py-1.5 text-muted-foreground hover:bg-accent/50"
             >
               <span class="h-4 w-4 shrink-0" />
-              <span class="flex w-[108px] shrink-0 items-center gap-1.5 text-xs font-medium max-[901px]:w-5" :class="STATUS_TONE[r.status]" :title="statusLabel(r)">
+              <span class="flex w-[108px] shrink-0 items-center gap-1.5 text-xs font-medium @max-[60rem]:w-5" :class="STATUS_TONE[r.status]" :title="statusLabel(r)">
                 <component :is="STATUS_ICON[r.status]" class="h-4 w-4 shrink-0" />
-                <span class="truncate max-[901px]:hidden">{{ statusLabel(r) }}</span>
+                <span class="truncate @max-[60rem]:hidden">{{ statusLabel(r) }}</span>
               </span>
               <span class="min-w-0 flex-1">
                 <span class="block truncate text-sm text-foreground" :title="r.title">{{ r.title }}</span>
                 <span class="block truncate text-2xs" :title="subtitle(r)">{{ subtitle(r) }}</span>
               </span>
-              <span class="w-[230px] shrink max-[901px]:w-[150px]" />
+              <span class="w-[230px] shrink @max-[60rem]:w-[150px]" />
               <span class="w-[72px] shrink-0 text-right text-xs tabular-nums">{{ age(r) }}</span>
-              <span class="w-[84px] shrink-0 max-[901px]:hidden" />
-              <span class="w-[64px] shrink-0 max-[901px]:hidden" />
-              <span class="flex w-[132px] shrink-0 justify-end max-[901px]:w-[96px]">
+              <span class="w-[84px] shrink-0 @max-[60rem]:hidden" />
+              <span class="w-[64px] shrink-0 @max-[60rem]:hidden" />
+              <span class="flex w-[132px] shrink-0 justify-end @max-[60rem]:w-[96px]">
                 <Button variant="outline" size="xs" :title="t('processes.running.action.openTitle')" @click="openRow(r)">
                   {{ t('processes.running.action.open') }}
                 </Button>
