@@ -17,7 +17,7 @@
 import path from 'node:path'
 import fs from 'node:fs'
 import { Readable } from 'node:stream'
-import { exec } from './relay.mjs'
+import { exec, signalExitCode } from './relay.mjs'
 import { exitAfterDrain } from './exit-after-drain.mjs'
 import { aiTraceHits, readCapped } from './shim-ai-trace.mjs'
 
@@ -305,8 +305,8 @@ export function exitCodeFor(tool, res, say, mfaRequired = false) {
     return EXIT_EXEC_FAILED
   }
   if (mfaRequired) say(AZURE_MFA_HINT)
-  // Propagate the real binary's exit code; a signal maps to a generic non-zero.
-  return res.exit.signal ? 1 : res.exit.code ?? 1
+  // Propagate the real binary's exit code; a signal maps to 128 + n as a shell reports it.
+  return signalExitCode(res.exit.signal) ?? res.exit.code ?? 1
 }
 
 /**

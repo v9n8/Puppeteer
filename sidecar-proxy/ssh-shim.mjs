@@ -14,9 +14,12 @@
 //   - Self-exclude the shim dir from PATH when resolving the real binary so the
 //     shim never re-invokes itself (infinite recursion).
 //   - Never log anything sensitive; propagate the real binary's exit code.
+//   - Pass SIGTERM / SIGHUP / SIGINT on to the real binary, so killing the
+//     shim's pid alone does not leave it running.
 
 import { spawn } from 'node:child_process'
 import { resolveReal } from './shim.mjs'
+import { signalExitCode } from './relay.mjs'
 
 const EXIT_REAL_NOT_FOUND = 96 // real ssh/scp not on PATH
 const EXIT_EXEC_FAILED = 95 // spawning the real binary failed
@@ -58,11 +61,18 @@ export function run(tool) {
   }
 
   const child = spawn(realBin, buildArgs(config, argv), spawnOptions())
+  for (const sig of ['SIGTERM', 'SIGHUP', 'SIGINT']) {
+    try {
+      process.on(sig, () => child.kill(sig))
+    } catch {
+      // A signal this platform cannot listen for.
+    }
+  }
   child.on('error', () => {
     process.stderr.write(`puppeteer: failed to exec ${tool}\n`)
     process.exit(EXIT_EXEC_FAILED)
   })
   child.on('exit', (code, signal) => {
-    process.exit(signal ? 1 : code ?? 1)
+    process.exit(signalExitCode(signal) ?? code ?? 1)
   })
 }

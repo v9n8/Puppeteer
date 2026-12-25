@@ -9,7 +9,7 @@ import path from 'node:path'
 import fs from 'node:fs'
 import { EventEmitter } from 'node:events'
 import { PassThrough, Readable } from 'node:stream'
-import { FRAME, MAX_PAYLOAD, encodeFrame, encodeData, FrameDecoder, exec } from './relay.mjs'
+import { FRAME, MAX_PAYLOAD, encodeFrame, encodeData, FrameDecoder, exec, signalExitCode } from './relay.mjs'
 
 test('encodeFrame: type, u32 BE length, payload', () => {
   assert.deepEqual([...encodeFrame(FRAME.SIGNAL, 'TERM')], [0x03, 0, 0, 0, 4, 84, 69, 82, 77])
@@ -32,6 +32,16 @@ test('FrameDecoder: client frame types and oversize lengths are refused', () => 
   head[0] = FRAME.STDOUT
   head.writeUInt32BE(MAX_PAYLOAD + 1, 1)
   assert.throws(() => new FrameDecoder().push(head), /too long/)
+})
+
+test('signalExitCode: 128 + n for a signal name or `SIG<n>`, 1 for an unknown name, null for none', () => {
+  assert.equal(signalExitCode('SIGTERM'), 143)
+  assert.equal(signalExitCode('SIGINT'), 130)
+  assert.equal(signalExitCode('SIGHUP'), 129)
+  assert.equal(signalExitCode('SIGKILL'), 137)
+  assert.equal(signalExitCode('SIG11'), 139)
+  assert.equal(signalExitCode('SIGBOGUS'), 1)
+  for (const none of [null, undefined, '']) assert.equal(signalExitCode(none), null)
 })
 
 /** A fake broker; `onConn(socket, requestLine, rest)` drives each connection. */
@@ -158,4 +168,32 @@ test('exec: the broker closing before the exit frame, or not there at all, rejec
   }
   const missing = process.platform === 'win32' ? '\\\\.\\pipe\\puppeteer-relay-missing' : path.join(os.tmpdir(), 'puppeteer-relay-missing.sock')
   await assert.rejects(exec(missing, { op: 'exec' }, { stdin: null, stdout: sink(), stderr: sink(), signals: null }))
+})
+
+test('exec: a full stdout keeps one drain listener however many frames it refuses', async () => {
+  let broker = null
+  const b = await fakeBroker((c) => {
+    broker = c
+    const frames = Array.from({ length: 20 }, (_, i) => encodeFrame(FRAME.STDOUT, `f${i}`))
+    c.write(Buffer.concat([Buffer.from('{"decision":"allow"}\n'), ...frames]))
+  })
+  // A stdout that is always full: every write asks the relay to wait for drain.
+  const stdout = new EventEmitter()
+  stdout.writes = 0
+  stdout.write = () => { stdout.writes++; return false }
+  const running = exec(b.endpoint, { op: 'exec' }, { stdin: null, stdout, stderr: sink(), signals: null })
+  try {
+    for (let i = 0; i < 50 && stdout.writes < 20; i++) await new Promise((r) => setTimeout(r, 20))
+    assert.ok(stdout.writes >= 2, `several frames reached stdout (got ${stdout.writes})`)
+    assert.ok(stdout.listenerCount('drain') <= 1, `drain listeners: ${stdout.listenerCount('drain')}`)
+    stdout.emit('drain')
+    broker.end(encodeFrame(FRAME.EXIT, '{"code":0,"signal":null}'))
+    const res = await running
+    assert.deepEqual(res.exit, { code: 0, signal: null })
+  } finally {
+    // A failed check leaves the relay paused: close its connection so the test ends.
+    broker?.destroy()
+    await running.catch(() => {})
+    await b.close()
+  }
 })

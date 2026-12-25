@@ -144,7 +144,9 @@ test('exitCodeFor: deny 99, not found 96, batch 99, exec failure 95, child code 
   assert.equal(exitCodeFor('gh', { decision: 'allow', failure: 'batch_refused' }, say), 99)
   assert.equal(exitCodeFor('gh', { decision: 'allow', failure: 'exec_failed' }, say), 95)
   assert.equal(exitCodeFor('gh', { decision: 'allow', exit: { code: 3, signal: null } }, say), 3)
-  assert.equal(exitCodeFor('gh', { decision: 'allow', exit: { code: null, signal: 'SIGTERM' } }, say), 1)
+  // A signal reads as a shell reports it: 128 + n, for a name or the app's `SIG<n>`.
+  assert.equal(exitCodeFor('gh', { decision: 'allow', exit: { code: null, signal: 'SIGTERM' } }, say), 143)
+  assert.equal(exitCodeFor('gh', { decision: 'allow', exit: { code: null, signal: 'SIG11' } }, say), 139)
   assert.equal(exitCodeFor('az', { decision: 'allow', exit: { code: 1, signal: null } }, say, true), 1)
   assert.deepEqual(said.slice(0, 2), ['puppeteer: gh — nope\n', "puppeteer: real gh not found on the app's PATH (install it to use this run)\n"])
   assert.equal(said.at(-1), AZURE_MFA_HINT)

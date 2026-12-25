@@ -103,6 +103,7 @@ test('exitCodeFor: deny 99, spawn failure 95, the server code / signal', () => {
   assert.equal(exitCodeFor({ decision: 'allow', failure: 'not_found' }), 95)
   assert.equal(exitCodeFor({ decision: 'allow', exit: { code: 7, signal: null } }), 7)
   assert.equal(exitCodeFor({ decision: 'allow', exit: { code: null, signal: 'SIGTERM' } }), 128 + os.constants.signals.SIGTERM)
+  assert.equal(exitCodeFor({ decision: 'allow', exit: { code: null, signal: 'SIG11' } }), 139)
 })
 
 test('headers mode prints nothing and asks nobody', async () => {

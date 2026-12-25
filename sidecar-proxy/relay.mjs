@@ -12,6 +12,7 @@
 // app kill the child's whole tree, so the write side stays open until the end.
 
 import net from 'node:net'
+import { constants } from 'node:os'
 
 export const FRAME = Object.freeze({
   STDIN: 0x01,
@@ -25,6 +26,20 @@ export const FRAME = Object.freeze({
 export const MAX_PAYLOAD = 64 * 1024
 const APP_FRAMES = new Set([FRAME.STDOUT, FRAME.STDERR, FRAME.EXIT, FRAME.SPAWN_FAILED])
 const SIGNALS = { SIGINT: 'INT', SIGTERM: 'TERM', SIGHUP: 'HUP' }
+
+/**
+ * The exit code a shell reports for a tool a signal killed: 128 + n. `signal` is a
+ * name (`SIGTERM`) or the app's `SIG<n>` for one it has no name for
+ * (broker/exec/mod.rs `exit_parts`). 1 for a name with no number here; null for none.
+ * @param {string|null|undefined} signal
+ * @returns {number|null}
+ */
+export function signalExitCode(signal) {
+  if (!signal) return null
+  const n = /^SIG(\d+)$/.exec(signal)?.[1]
+  const num = n ? Number(n) : constants.signals[signal]
+  return num ? 128 + num : 1
+}
 
 /**
  * One frame on the wire. `payload` must be at most MAX_PAYLOAD bytes.
@@ -91,6 +106,9 @@ export function exec(sockPath, req, io = {}) {
     const decoder = new FrameDecoder()
     let settled = false
     const handlers = []
+    // The streams a `drain` listener already waits on: frames that arrive in the
+    // same chunk after a full write must not add one listener each.
+    const waitingDrain = new Set()
 
     const done = (fn, arg) => {
       if (settled) return
@@ -142,9 +160,13 @@ export function exec(sockPath, req, io = {}) {
         if (f.type === FRAME.STDOUT || f.type === FRAME.STDERR) {
           const out = f.type === FRAME.STDOUT ? stdout : stderr
           if (f.type === FRAME.STDERR && io.onStderr) io.onStderr(f.payload)
-          if (!out.write(f.payload)) {
+          if (!out.write(f.payload) && !waitingDrain.has(out)) {
+            waitingDrain.add(out)
             conn.pause()
-            out.once('drain', () => conn.resume())
+            out.once('drain', () => {
+              waitingDrain.delete(out)
+              conn.resume()
+            })
           }
         } else if (f.type === FRAME.EXIT) {
           let exit

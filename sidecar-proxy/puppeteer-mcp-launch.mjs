@@ -20,9 +20,8 @@
 //
 // Any denial or error → non-zero exit, nothing on stdout.
 
-import { constants } from 'node:os'
 import { pathToFileURL } from 'node:url'
-import { exec } from './relay.mjs'
+import { exec, signalExitCode } from './relay.mjs'
 import { exitAfterDrain } from './exit-after-drain.mjs'
 
 const EXIT_USAGE = 2
@@ -74,7 +73,7 @@ export function exitCodeFor(res) {
   if (res.decision !== 'allow') return EXIT_DENIED
   if (res.failure) return EXIT_EXEC_FAILED
   const { code, signal } = res.exit || {}
-  if (signal) return 128 + (constants.signals[signal] || 0)
+  if (signal) return signalExitCode(signal)
   return code ?? 0
 }
 
