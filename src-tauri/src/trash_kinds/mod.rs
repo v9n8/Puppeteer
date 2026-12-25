@@ -314,41 +314,11 @@ mod tests {
         db
     }
 
-    // Stub behaviour; each kind task replaces its own row of this test with real ones.
+    // Each kind's restore and purge have their own tests (`<kind>_tests.rs`);
+    // the compiler keeps the dispatch `match`es covering every kind.
     #[tokio::test]
-    async fn stubs_list_nothing_and_refuse_the_rest() {
+    async fn an_empty_db_lists_nothing() {
         let db = migrated_db().await;
-        let app_data = std::env::temp_dir();
         assert!(list_trash_items_inner(&db).await.unwrap().is_empty());
-        // Filled kinds have their own tests (`<kind>_tests.rs`).
-        let filled = [
-            TrashKind::Note,
-            TrashKind::Thread,
-            TrashKind::Schedule,
-            TrashKind::McpServer,
-            TrashKind::VpsServer,
-            TrashKind::ResponseStyle,
-            TrashKind::SessionFlag,
-            TrashKind::Repo,
-        ];
-        for kind in TrashKind::ALL.into_iter().filter(|k| !filled.contains(k)) {
-            assert_eq!(
-                restore_item_inner(&db, kind, "x").await,
-                Err(shared::NOT_SUPPORTED.to_string()),
-                "{kind:?}"
-            );
-            assert_eq!(
-                purge_item_inner(&db, &app_data, kind, "x").await,
-                Err(shared::NOT_SUPPORTED.to_string()),
-                "{kind:?}"
-            );
-            let mut purged = 0;
-            assert_eq!(
-                purge_trash_kind_inner(&db, &app_data, kind, &mut purged).await,
-                Ok(PurgeKindOutcome::default()),
-                "{kind:?}: nothing to purge"
-            );
-            assert_eq!(purged, 0, "{kind:?}");
-        }
     }
 }

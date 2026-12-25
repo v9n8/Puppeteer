@@ -7,9 +7,6 @@
 
 use crate::db::Db;
 
-/// What a kind still without Trash support answers.
-pub(crate) const NOT_SUPPORTED: &str = "not supported yet";
-
 /// A restore or purge of a row that is not in the Trash, so one stray call
 /// cannot wipe a live item (like `purge_run`).
 pub(crate) const NOT_IN_TRASH: &str = "Item is not in the Trash — move it there first";
