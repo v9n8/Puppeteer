@@ -315,10 +315,15 @@ test('a closed pop-out gives the role back even when nobody announces it', async
 test('an older, slower sender lookup does not overwrite a newer one', async () => {
   const { q } = await setup()
   let calls = 0
-  globalThis.__owner = () => (calls++ === 0 ? new Promise((r) => setTimeout(() => r('session-run-1'), 60)) : 'main')
-  void windowsChanged()
+  let release
+  const older = new Promise((r) => { release = r })
+  globalThis.__owner = () => (calls++ === 0 ? older : 'main')
+  const first = windowsChanged()
   await windowsChanged()
-  await new Promise((r) => setTimeout(r, 100))
+  release('session-run-1')
+  await first
+  // The older lookup goes on in microtasks; a setImmediate runs only after they all drained.
+  await new Promise((r) => setImmediate(r))
   assert.equal(q.chipsEditable.value, true)
 })
 
