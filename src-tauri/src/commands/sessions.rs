@@ -499,7 +499,7 @@ async fn upsert_session_run_once(
     // Existing run for this session? Read under the baseline gate (`transcript_baseline`).
     let gate = super::transcript_baseline::gate().await;
     if let Some(row) =
-        sqlx::query("SELECT id, status, transcript_path, transcript_synced_size, finished_at, title, title_auto FROM runs WHERE project_id = ? AND session_id = ?")
+        sqlx::query("SELECT id, status, transcript_path, transcript_synced_size, finished_at, title, title_auto, side_of_run_id FROM runs WHERE project_id = ? AND session_id = ?")
             .bind(project_id)
             .bind(session_id)
             .fetch_optional(db)
@@ -516,6 +516,10 @@ async fn upsert_session_run_once(
         // A live run streams its own updates; never touch its log from here. Nor
         // while its warm process is parked or closing: its writes are its own.
         if status == "running" || (!force && super::transcript_baseline::is_held(&id)) {
+            return Ok(SyncOutcome::Skipped);
+        }
+        // A side chat's `side_from` is a byte offset into the app's log: a rebuild moves it (SE-45).
+        if row.get::<Option<String>, _>("side_of_run_id").is_some() {
             return Ok(SyncOutcome::Skipped);
         }
         drop(gate);

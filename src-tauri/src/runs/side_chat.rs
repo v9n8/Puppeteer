@@ -411,3 +411,7 @@ pub async fn side_chat_keep(db: State<'_, Db>, run_id: String) -> Result<(), Str
 #[cfg(test)]
 #[path = "side_chat_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "side_chat_sync_tests.rs"]
+mod sync_tests;
