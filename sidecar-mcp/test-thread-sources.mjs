@@ -205,6 +205,9 @@ check(!out[0]?.result?.tools?.some((t) => t.name.startsWith('slack_threads_')), 
 check(/unknown tool/i.test(text(out[1])), 'all off: slack_threads_list is an unknown tool');
 
 db.close();
+// The store's own connection too: Windows does not delete a file that is still open.
+const { db: storeDb } = await import('./lib/store.mjs');
+storeDb().close();
 rmSync(appData, { recursive: true, force: true });
 if (failures.length) {
   process.stdout.write(`\n${failures.length} failed\n`);
