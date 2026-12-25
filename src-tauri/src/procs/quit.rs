@@ -13,10 +13,10 @@
 //! hung webview is left through macOS Dock Quit ([`on_exit`]) or the OS.
 
 use super::commands::{snapshot, BgEntry};
-use super::{ps, terminate_blocking, Counts, ProcState, ProcTracker};
+use super::{ps, terminate_blocking, Counts, ProcState, ProcTracker, StopTarget};
 use crate::db::Db;
 use crate::runs::sidecar::kill_process_group;
-use crate::runs::RunRegistry;
+use crate::runs::{RunHandles, RunRegistry};
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -26,7 +26,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 pub const QUIT_REQUESTED_EVENT: &str = "app:quit-requested";
 pub const POLICY_KEY: &str = "quit_background_policy";
 /// Grace between SIGTERM and SIGKILL when quitting (the app is waiting).
-const QUIT_GRACE: Duration = Duration::from_millis(1500);
+pub(super) const QUIT_GRACE: Duration = Duration::from_millis(1500);
 /// How long an unanswered question counts as open. A quit request inside this
 /// window waits for the answer; after it (e.g. the webview reloaded and lost
 /// the dialog) the question is asked again.
@@ -259,15 +259,12 @@ fn finish(app: &AppHandle, action: QuitAction) {
         .filter(|t| action == QuitAction::StopAll || t.state == ProcState::Active)
         .collect();
 
-    stop_app_sidecars(app);
-
-    let mut pids = Vec::new();
-    let mut groups = Vec::new();
-    for t in targets {
-        pids.extend(t.pids);
-        groups.extend(t.groups);
-    }
-    let n = terminate_blocking(&pids, &groups, false, QUIT_GRACE);
+    // Out of the registry first, as before: a run's drain that finds its entry
+    // gone ends the run as stopped, not as failed by the signal. The handles
+    // live on (input open, tracker entry held) through the grace.
+    let runs = take_runs(app);
+    stop_plumbing(app);
+    let n = stop_runs(runs, targets, QUIT_GRACE);
     tracing::info!(event = "quit_cleanup", action = ?action, processes = n);
     if let Some(rows) = ps::snapshot() {
         tracker.apply_sample(&rows);
@@ -301,23 +298,89 @@ pub fn on_exit(app: &AppHandle) {
     finish(app, action);
 }
 
+/// Stop `targets` and the taken `runs` gracefully ([`stop_gracefully`]), then
+/// SIGKILL what is left of the runs and drop their handles. Never the other
+/// way round: a SIGKILL first leaves the CLI no time to finish its transcript.
+pub(super) fn stop_runs(runs: Vec<RunHandles>, targets: Vec<StopTarget>, grace: Duration) -> usize {
+    let run_groups: Vec<u32> = runs.iter().filter_map(|h| h.pgid).collect();
+    let n = stop_gracefully(targets, &run_groups, grace);
+    kill_runs(runs);
+    n
+}
+
+/// SIGTERM `targets` and the run sidecars' process groups `run_groups`, wait
+/// up to `grace` for them to exit, then SIGKILL what is left (Windows: the Job
+/// path, no grace). A run group the targets already hold is not added again.
+/// The caller holds the runs' handles until it returns: that keeps their
+/// group ids from being reused.
+fn stop_gracefully(targets: Vec<StopTarget>, run_groups: &[u32], grace: Duration) -> usize {
+    let mut pids = Vec::new();
+    let mut groups = Vec::new();
+    for t in targets {
+        pids.extend(t.pids);
+        groups.extend(t.groups);
+    }
+    let mut unlisted = Vec::new();
+    for &g in run_groups {
+        if !groups.contains(&g) {
+            groups.push(g);
+        }
+        if !pids.iter().any(|(p, _)| *p == g) {
+            unlisted.push(g);
+        }
+    }
+    // The wait lasts while a listed pid lives, and a group is signalled only
+    // then: list every member, stamped now, so the CLI gets the grace too when
+    // its sidecar exits at once. Only groups their sidecar still leads (its
+    // handle is held, so a zombie leader is still ours): a pid reused since is
+    // never hit.
+    if !unlisted.is_empty() {
+        let rows = ps::snapshot().unwrap_or_default();
+        unlisted.retain(|g| rows.iter().any(|r| r.pid == *g && r.pgid == *g));
+        for r in rows {
+            if unlisted.contains(&r.pgid) && !r.is_zombie() {
+                pids.push((r.pid, r.start));
+            }
+        }
+    }
+    terminate_blocking(&pids, &groups, false, grace)
+}
+
 /// Kill every registered run sidecar (and its CLI) and the warm translate /
 /// Slack / Skill eval / MCP setup sessions, so no
 /// `claude` / `codex` process lingers burning API tokens. Idempotent; also run
 /// on `RunEvent::Exit`.
 pub fn stop_app_sidecars(app: &AppHandle) {
+    kill_runs(take_runs(app));
+    stop_plumbing(app);
+}
+
+/// Discard the parked warm sessions and take every run out of the registry.
+fn take_runs(app: &AppHandle) -> Vec<RunHandles> {
     crate::runs::warm_idle::discard_all();
     let registry = app.state::<RunRegistry>().inner().clone();
     tauri::async_runtime::block_on(async move {
         let mut reg = registry.lock().await;
-        for (_, handles) in reg.iter_mut() {
+        let runs: Vec<RunHandles> = reg.drain().map(|(_, h)| h).collect();
+        runs
+    })
+}
+
+/// SIGKILL what is left of each run's group and its sidecar, then drop the
+/// handles inside the runtime, as clearing the registry did.
+fn kill_runs(runs: Vec<RunHandles>) {
+    tauri::async_runtime::block_on(async move {
+        for mut handles in runs {
             if let Some(pgid) = handles.pgid {
                 kill_process_group(pgid);
             }
             let _ = handles.child.start_kill();
         }
-        reg.clear();
     });
+}
+
+/// Shut down the warm translate / Slack / MCP setup / session-title sessions.
+fn stop_plumbing(app: &AppHandle) {
     let translate = app
         .state::<crate::commands::translate::TranslateState>()
         .inner()
@@ -363,5 +426,19 @@ mod tests {
     #[test]
     fn nothing_open_evaluates_the_work() {
         assert_eq!(gate(false, false), Gate::Evaluate);
+    }
+
+    /// `finish` needs an AppHandle, so its order is pinned in the source: runs
+    /// are SIGKILLed only inside `stop_runs`, after the grace.
+    #[test]
+    fn finish_stops_runs_only_through_the_graceful_path() {
+        let src = include_str!("quit.rs").replace("\r\n", "\n");
+        let body = &src[src.find("fn finish(").unwrap()..src.find("pub fn on_exit(").unwrap()];
+        let take = body.find("let runs = take_runs(app);").expect("runs taken");
+        let stop = body.find("stop_runs(runs, targets, QUIT_GRACE)").expect("runs stopped gracefully");
+        assert!(take < stop);
+        for early in ["kill_runs(", "stop_app_sidecars(", "kill_process_group("] {
+            assert!(!body.contains(early), "`finish` must not call {early}");
+        }
     }
 }

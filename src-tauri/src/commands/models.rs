@@ -10,7 +10,7 @@ pub(crate) use catalog::tests as fixtures;
 
 use super::lists_sync::{emit_changed, ListKind};
 use crate::db::Db;
-use crate::runs::sidecar::{augment_command_path, detach_process_group};
+use crate::runs::sidecar::{augment_command_path, detach_process_group, kill_process_group};
 use crate::procs::HideConsole;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
@@ -151,11 +151,10 @@ async fn discover_codex_models(codex_path: &str, home: Option<&str>) -> Result<D
         child.id(),
     );
 
-    // Short timeout: the catalog is a quick local read. `kill_on_drop` reaps the
-    // child if we time out and drop the future.
-    let output = tokio::time::timeout(Duration::from_secs(15), child.wait_with_output())
+    // Short timeout: the catalog is a quick local read.
+    let output = output_or_kill_group(child, Duration::from_secs(15))
         .await
-        .map_err(|_| "`codex debug models` timed out after 15s".to_string())?
+        .ok_or_else(|| "`codex debug models` timed out after 15s".to_string())?
         .map_err(|e| e.to_string())?;
 
     if !output.status.success() {
@@ -177,6 +176,28 @@ async fn discover_codex_models(codex_path: &str, home: Option<&str>) -> Result<D
 
     let stdout = String::from_utf8_lossy(&output.stdout);
     parse_codex_models(&stdout)
+}
+
+/// `child`'s output, or None after `limit`. On timeout its whole process group
+/// goes: `kill_on_drop` reaches only the child, and a grandchild (the binary an
+/// npm shim starts) would live on.
+async fn output_or_kill_group(
+    child: tokio::process::Child,
+    limit: Duration,
+) -> Option<std::io::Result<std::process::Output>> {
+    let pid = child.id();
+    let wait = child.wait_with_output();
+    tokio::pin!(wait);
+    let output = tokio::time::timeout(limit, &mut wait).await.ok();
+    if output.is_none() {
+        // Until the child is reaped its group id stays ours; if it already
+        // exited, whatever in its group still holds its output keeps the id
+        // reserved. Dropping `wait` afterwards kills the child if it still runs.
+        if let Some(pid) = pid {
+            kill_process_group(pid);
+        }
+    }
+    output
 }
 
 /// Parse the JSON emitted by `codex debug models` into normalized model options.
@@ -309,7 +330,7 @@ pub async fn get_model_caches(
 
 #[cfg(test)]
 mod tests {
-    use super::parse_codex_models;
+    use super::{output_or_kill_group, parse_codex_models};
 
     #[test]
     fn codex_models_only_take_valid_catalog_context_windows() {
@@ -347,5 +368,56 @@ mod tests {
         // No levels in the catalog: none here, and none on the wire.
         assert!(models[1].effort_levels.is_empty());
         assert!(serde_json::to_value(&models[1]).unwrap().get("effort_levels").is_none());
+    }
+
+    /// The npm shim's `codex` is a grandchild in the probe's group: a timeout
+    /// must not leave it running.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_timed_out_probe_takes_its_whole_group() {
+        use crate::procs::ps;
+        use std::process::Stdio;
+        use std::time::{Duration, Instant};
+
+        /// Kills the group when an assert fails first; disarmed once it is gone.
+        struct KillGroup(Option<u32>);
+        impl Drop for KillGroup {
+            fn drop(&mut self) {
+                if let Some(pgid) = self.0 {
+                    super::kill_process_group(pgid);
+                }
+            }
+        }
+        let in_group = |pgid: u32| {
+            ps::snapshot().unwrap_or_default().iter().filter(|r| r.pgid == pgid && !r.is_zombie()).count()
+        };
+        async fn wait_for(cond: impl Fn() -> bool) -> bool {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while !cond() {
+                if Instant::now() >= deadline {
+                    return false;
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            true
+        }
+
+        let mut cmd = tokio::process::Command::new("sh");
+        cmd.arg("-c")
+            .arg("sleep 60 & wait")
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true);
+        super::detach_process_group(&mut cmd);
+        let child = cmd.spawn().expect("sh");
+        let pgid = child.id().unwrap();
+        let mut cleanup = KillGroup(Some(pgid));
+        assert!(wait_for(|| in_group(pgid) >= 2).await, "sh and its sleep are up");
+
+        assert!(output_or_kill_group(child, Duration::from_millis(300)).await.is_none());
+
+        assert!(wait_for(|| in_group(pgid) == 0).await, "the group is gone: {} left", in_group(pgid));
+        cleanup.0 = None;
     }
 }

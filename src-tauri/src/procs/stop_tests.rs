@@ -222,3 +222,148 @@ fn tracker_never_adopts_a_stale_parent_link() {
     let pids: Vec<u32> = t.view()[0].processes.iter().map(|r| r.pid).collect();
     assert_eq!(pids, [100]);
 }
+
+/// `sh -c script` with `arg` as `$1`, leading its own group (as a run sidecar
+/// does), killed when dropped. It prints `ready` once its trap is set.
+#[cfg(unix)]
+async fn spawn_sh_group(script: &str, arg: &str) -> Child {
+    let mut cmd = Command::new("sh");
+    cmd.arg("-c")
+        .arg(script)
+        .arg("sh")
+        .arg(arg)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .kill_on_drop(true);
+    crate::runs::sidecar::detach_process_group(&mut cmd);
+    let mut child = cmd.spawn().expect("sh");
+    let stdout = child.stdout.take().unwrap();
+    let line = tokio::time::timeout(Duration::from_secs(20), BufReader::new(stdout).lines().next_line())
+        .await
+        .expect("the script got ready")
+        .unwrap();
+    assert_eq!(line.as_deref(), Some("ready"));
+    child
+}
+
+/// No live process of `pgid` within 5 s.
+#[cfg(unix)]
+async fn group_gone(pgid: u32) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let rows = ps::snapshot().unwrap_or_default();
+        if !rows.iter().any(|r| r.pgid == pgid && !r.is_zombie()) {
+            return true;
+        }
+        if Instant::now() >= deadline {
+            return false;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+/// What the registry holds for a run whose sidecar is `child`.
+#[cfg(unix)]
+fn run_handles(child: Child) -> crate::runs::RunHandles {
+    use std::sync::Arc;
+    use tokio::sync::Mutex;
+    crate::runs::RunHandles {
+        proc: None,
+        pgid: child.id(),
+        child,
+        stdin: None,
+        session_id: Arc::new(Mutex::new(None)),
+        log_buf: Arc::new(Mutex::new(crate::runs::LogBuf::new())),
+        broker_run: None,
+        ssh_access: None,
+        claude_account_id: None,
+        codex_account_id: None,
+        turn_gate: crate::runs::TurnGate::default(),
+        generation: crate::runs::generation::next(),
+    }
+}
+
+/// A temp dir with the path of a mark file in it.
+#[cfg(unix)]
+fn mark_dir() -> (TempRoot, PathBuf) {
+    let dir = std::env::temp_dir().join(format!("puppeteer-quit-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mark = dir.join("term");
+    (TempRoot(dir), mark)
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn quit_sends_a_run_group_sigterm_first() {
+    use super::quit::stop_runs;
+    let (_root, mark) = mark_dir();
+    let mut cleanup = Cleanup::default();
+    let leader = spawn_sh_group(
+        r#"trap 'echo term > "$1"; exit 0' TERM; echo ready; while :; do sleep 0.1; done"#,
+        mark.to_str().unwrap(),
+    )
+    .await;
+    let pgid = leader.id().unwrap();
+    cleanup.add(pgid);
+
+    let t = ProcTracker::default();
+    let _guard = t.register(ProcSpec::new(ProcKind::Run, "Session"), pgid);
+    t.apply_sample(&ps::snapshot().expect("process list"));
+    let targets = t.targets(None);
+    assert!(targets.iter().any(|t| t.groups.contains(&pgid)), "the run is a tracker target: {targets:?}");
+
+    // The group is a tracker target and a registry run, as for a live run on
+    // quit. A long grace: only the order is under test.
+    let runs = vec![run_handles(leader)];
+    let n = tokio::task::spawn_blocking(move || stop_runs(runs, targets, Duration::from_secs(10))).await.unwrap();
+
+    assert!(mark.exists(), "the run's group got SIGTERM before any SIGKILL");
+    assert!(n >= 1, "the leader matched: {n}");
+    assert!(group_gone(pgid).await, "the run's group is gone");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn quit_kills_a_run_group_that_ignores_sigterm() {
+    use super::quit::{stop_runs, QUIT_GRACE};
+    let mut cleanup = Cleanup::default();
+    let leader = spawn_sh_group("trap '' TERM; echo ready; while :; do sleep 0.1; done", "").await;
+    let pgid = leader.id().unwrap();
+    cleanup.add(pgid);
+
+    // Registry only: a run the last sample missed.
+    let runs = vec![run_handles(leader)];
+    let started = Instant::now();
+    let n = tokio::task::spawn_blocking(move || stop_runs(runs, Vec::new(), QUIT_GRACE)).await.unwrap();
+    let elapsed = started.elapsed();
+
+    assert!(elapsed >= QUIT_GRACE, "the group had the grace first: {elapsed:?}");
+    assert!(n >= 1, "the leader matched: {n}");
+    assert!(group_gone(pgid).await, "SIGKILL after the grace");
+}
+
+/// A sidecar exits on SIGTERM at once; its CLI, in the same group, still gets
+/// the grace to finish writing.
+#[cfg(unix)]
+#[tokio::test]
+async fn quit_gives_the_cli_the_grace_when_its_sidecar_exits_first() {
+    use super::quit::stop_runs;
+    let (_root, mark) = mark_dir();
+    let mut cleanup = Cleanup::default();
+    // The inner `sh` stands for the CLI: on SIGTERM it needs 0.5 s to write.
+    let leader = spawn_sh_group(
+        r#"sh -c 'trap "sleep 0.5; echo term > \"\$1\"; exit 0" TERM; echo ready; while :; do sleep 0.1; done' sh "$1" & wait"#,
+        mark.to_str().unwrap(),
+    )
+    .await;
+    let pgid = leader.id().unwrap();
+    cleanup.add(pgid);
+
+    // Registry only: a run the last sample missed.
+    let runs = vec![run_handles(leader)];
+    let n = tokio::task::spawn_blocking(move || stop_runs(runs, Vec::new(), Duration::from_secs(10))).await.unwrap();
+
+    assert!(mark.exists(), "the CLI finished before any SIGKILL");
+    assert!(n >= 2, "sidecar and CLI matched: {n}");
+    assert!(group_gone(pgid).await, "the run's group is gone");
+}
