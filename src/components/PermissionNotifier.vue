@@ -289,9 +289,9 @@ async function notifyStuck(alert: StuckAlert) {
 
 // "Schedule did not start" notification. Sent focused or not: a schedule runs
 // while nobody is around, and no window shows this failure.
-function notifyScheduleFailed(name: string, message: string) {
+function notifyScheduleFailed(name: string, message: string, paused: boolean) {
   if (!permissionGranted || !allowed('schedule')) return
-  const text = runNotificationText({ kind: 'schedule', project: '', schedule: name, reason: message, t })
+  const text = runNotificationText({ kind: 'schedule', project: '', schedule: name, reason: message, paused, t })
   invoke('show_schedule_failed_notification', {
     ...text,
     openLabel: t('runNotify.open'),
@@ -362,8 +362,8 @@ onMounted(async () => {
   }
 
   try {
-    unlistenScheduleFailed = await listen<{ name?: string; message?: string }>(EVT_SCHEDULE_FAILED, (e) => {
-      notifyScheduleFailed(e.payload?.name ?? '', e.payload?.message ?? '')
+    unlistenScheduleFailed = await listen<{ name?: string; message?: string; paused?: boolean }>(EVT_SCHEDULE_FAILED, (e) => {
+      notifyScheduleFailed(e.payload?.name ?? '', e.payload?.message ?? '', e.payload?.paused === true)
     })
     unlistenLimitSkipped = await listen<LimitSkipped>('limit_resume:skipped', (e) => notifyLimitSkipped(e.payload ?? {}))
     unlistenScheduleClick = await listen('schedule-failed-notification-clicked', () => {

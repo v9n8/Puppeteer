@@ -5,6 +5,8 @@
   "sessionNoModel": "No model is available for {engine} on this account. Sign in or scan models in Settings › Model.",
   "sessionAccountLacksModel": "This account cannot run model {model}. Pick a model it offers first.",
   "sessionPromptRequired": "Enter a message to start the session.",
+  "projectTrashed": "Project {project} is in the Trash. Restore it to run sessions.",
+  "projectFolderMissing": "The project folder {path} no longer exists. Open the project settings to fix the path.",
   "workerNotStartable": "A worker cannot be started as a session.",
   "runTypeNotStartable": "Run type '{type}' cannot be started as a session.",
   "gitlabAccountMissing": "No GitLab account is linked to this project. Link one in the project settings.",

@@ -22,7 +22,8 @@ const messages = (lang) => load(lang, 'runNotify')
 /** A `t` over the real locale file, with vue-i18n's `{name}` interpolation. */
 function translator(lang) {
   // `permission` too: a broker request's body is its action title.
-  const root = { runNotify: messages(lang), permission: load(lang, 'permission') }
+  // `errors` too: a schedule's coded reason is shown translated.
+  const root = { runNotify: messages(lang), permission: load(lang, 'permission'), errors: load(lang, 'errors') }
   return (key, params = {}) => {
     const msg = key.split('.').reduce((node, k) => node?.[k], root)
     assert.equal(typeof msg, 'string', `${lang}: missing ${key}`)
@@ -197,6 +198,19 @@ test('a schedule that did not start: its name, then the stored reason (HD-12)', 
   // No stored reason: a plain sentence rather than an empty body.
   assert.equal(schedule('en', '  ').body, 'The schedule could not start its session.')
   assert.equal(schedule('vi', null).body, 'Lịch không khởi động được Session.')
+})
+
+test('a schedule that paused after failing in a row says so; a coded reason reads translated', () => {
+  const schedule = (lang, extra) =>
+    runNotificationText({ kind: 'schedule', project: '', schedule: 'Nightly', t: translator(lang), ...extra })
+  const reason = "project_folder_missing: the project folder '/w/shop' no longer exists. Open the project settings to fix it."
+  assert.deepEqual(schedule('en', { reason, paused: true }), {
+    title: 'Nightly paused after 3 failures in a row',
+    body: 'The project folder /w/shop no longer exists. Open the project settings to fix the path.',
+  })
+  assert.equal(schedule('vi', { reason, paused: true }).title, 'Nightly đã tạm dừng vì lỗi 3 lần liên tiếp')
+  assert.equal(schedule('en', { reason, paused: false }).title, 'Nightly did not start')
+  assert.equal(schedule('en', { reason: 'over budget' }).body, 'over budget', 'an uncoded reason stays as it came')
 })
 
 test('"Schedule could not run" governs only the schedule notification', () => {

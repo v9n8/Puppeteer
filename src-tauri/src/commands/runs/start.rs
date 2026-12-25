@@ -48,6 +48,8 @@ pub(crate) async fn start_run_inner(
     let existing_model: Option<String> = run_row.get("model");
     let existing_effort: Option<String> = run_row.get("effort");
     let is_worker = run_row.get::<Option<String>, _>("role").as_deref() == Some("worker");
+    // Before the worktree and the spawn: a coded error rather than a raw OS / git one.
+    super::preflight::check_project_ready(db, &project_id).await?;
     // Where the agent works: a Conductor worker's own worktree, else the
     // project. Logs stay under the project either way.
     let cwd = crate::conductor::worktree::run_dir(

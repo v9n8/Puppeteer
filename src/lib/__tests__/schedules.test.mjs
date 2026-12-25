@@ -7,6 +7,7 @@ import {
   PERMISSION_MODES,
   SCHEDULE_WRITE_TOOL,
   canRunNow,
+  pausedByFailures,
   runNowToast,
   emptyForm,
   formError,
@@ -125,6 +126,13 @@ test('canRunNow needs a saved schedule, on or off', () => {
   assert.equal(canRunNow(schedule(null, { enabled: false })), true)
   assert.equal(canRunNow(schedule(null)), true)
   assert.equal(canRunNow(schedule(null, { proposed: true })), false)
+})
+
+test('pausedByFailures: only a schedule the app switched off after failing in a row', () => {
+  assert.equal(pausedByFailures(schedule(null, { enabled: false, paused_reason: 'repeated_failures' })), true)
+  assert.equal(pausedByFailures(schedule(null, { enabled: false, paused_reason: null })), false)
+  // Switched back on: the label goes even before the row reloads with the reason cleared.
+  assert.equal(pausedByFailures(schedule(null, { enabled: true, paused_reason: 'repeated_failures' })), false)
 })
 
 test('runNowToast tells a started session from one that is still running', () => {

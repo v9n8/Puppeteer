@@ -52,6 +52,8 @@ pub(crate) async fn resume_run_with(
     let previous_effort: Option<String> = row.get("effort");
     let is_worker = row.get::<Option<String>, _>("role").as_deref() == Some("worker");
     let unattended = row.get::<i64, _>("unattended") != 0;
+    // Before anything else is checked or written: a coded error rather than a raw OS one.
+    super::preflight::check_project_ready(db.inner(), &project_id).await?;
 
     // Before any write or profile directory: the session's model must be one
     // its account discovered (the same account the resolution below picks).

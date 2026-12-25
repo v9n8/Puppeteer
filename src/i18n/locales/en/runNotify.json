@@ -11,7 +11,8 @@
     "failed": "{project} — session failed",
     "stopped": "{project} — session stopped",
     "stuck": "{project} — session may be stuck",
-    "scheduleFailed": "{name} did not start"
+    "scheduleFailed": "{name} did not start",
+    "schedulePaused": "{name} paused after 3 failures in a row"
   },
   "body": {
     "question": "{engine} is asking you a question",

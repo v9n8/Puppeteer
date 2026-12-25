@@ -20,6 +20,8 @@ export const BACKEND_ERRORS: Readonly<Record<string, CodedError>> = {
   session_no_model: { key: 'errors.sessionNoModel', param: 'engine' },
   session_account_lacks_model: { key: 'errors.sessionAccountLacksModel', param: 'model' },
   session_prompt_required: { key: 'errors.sessionPromptRequired' },
+  project_trashed: { key: 'errors.projectTrashed', param: 'project' },
+  project_folder_missing: { key: 'errors.projectFolderMissing', param: 'path' },
   worker_not_startable: { key: 'errors.workerNotStartable' },
   run_type_not_startable: { key: 'errors.runTypeNotStartable', param: 'type' },
   gitlab_account_missing: { key: 'errors.gitlabAccountMissing' },

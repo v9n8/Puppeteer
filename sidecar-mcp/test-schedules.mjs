@@ -109,6 +109,7 @@ const rows = db.prepare('SELECT * FROM schedules').all();
 check(rows.length === 1, 'propose: one row written, the bad ones none');
 const r = rows[0];
 check(r.enabled === 0 && r.proposed === 1 && r.next_run_at === null, 'propose: off, proposed, nothing scheduled');
+check(r.consecutive_failures === 0 && r.paused_reason === null, 'propose: no failures counted, not paused');
 check(r.project_id === PROJECT && r.permission_mode === 'plan' && r.engine === null, 'propose: current project, plan mode, default engine');
 check(same(JSON.parse(r.timing), { kind: 'weekly', weekdays: [1, 3], time: '08:30' }), 'propose: timing in the Rust shape');
 check(/^Proposed schedule "Morning PRs" \(id [0-9a-f-]{36}\)\. It is OFF/.test(text(out.daily)), 'propose: reply says it is off');

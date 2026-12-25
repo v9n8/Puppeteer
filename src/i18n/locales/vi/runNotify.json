@@ -11,7 +11,8 @@
     "failed": "{project} — Session bị lỗi",
     "stopped": "{project} — Session bị dừng",
     "stuck": "{project} — Session có thể bị treo",
-    "scheduleFailed": "{name} không chạy được"
+    "scheduleFailed": "{name} không chạy được",
+    "schedulePaused": "{name} đã tạm dừng vì lỗi 3 lần liên tiếp"
   },
   "body": {
     "question": "{engine} đang hỏi bạn một câu",

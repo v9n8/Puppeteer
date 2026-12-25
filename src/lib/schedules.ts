@@ -48,6 +48,10 @@ export interface Schedule {
   last_message: string | null
   created_at: string
   updated_at: string
+  /** Failed tick firings in a row (backend `schedules::pause`). */
+  consecutive_failures: number
+  /** Why the app switched it off; cleared when it is switched on again. */
+  paused_reason: 'repeated_failures' | null
 }
 
 export interface ScheduleInput {
@@ -179,6 +183,11 @@ export interface RunNowOutcome {
 /** "Run now" needs a reviewed schedule (a proposal is not saved yet). */
 export function canRunNow(s: Pick<Schedule, 'proposed'>): boolean {
   return !s.proposed
+}
+
+/** The app switched it off after it failed to start several times in a row. */
+export function pausedByFailures(s: Pick<Schedule, 'enabled' | 'paused_reason'>): boolean {
+  return !s.enabled && s.paused_reason === 'repeated_failures'
 }
 
 /** The toast after "Run now": its variant and the i18n key (under `schedules.runNow`). */

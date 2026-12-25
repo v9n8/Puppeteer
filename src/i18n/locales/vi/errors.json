@@ -5,6 +5,8 @@
   "sessionNoModel": "Không có Model nào của {engine} cho tài khoản này. Hãy đăng nhập hoặc quét Model trong Cài đặt › Model.",
   "sessionAccountLacksModel": "Tài khoản này không chạy được Model {model}. Hãy chọn Model mà tài khoản có trước.",
   "sessionPromptRequired": "Hãy nhập nội dung công việc để bắt đầu session.",
+  "projectTrashed": "Project {project} đang ở Thùng rác. Khôi phục Project để chạy Session.",
+  "projectFolderMissing": "Thư mục Project {path} không còn. Mở cài đặt Project để sửa đường dẫn.",
   "workerNotStartable": "Không thể khởi chạy một worker như một session.",
   "runTypeNotStartable": "Loại run '{type}' không hỗ trợ khởi chạy session.",
   "gitlabAccountMissing": "Chưa cấu hình tài khoản GitLab cho project. Hãy link tài khoản trong cài đặt project.",

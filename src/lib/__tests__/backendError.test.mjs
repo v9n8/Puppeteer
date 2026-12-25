@@ -105,6 +105,7 @@ test('every code is one the backend sends', () => {
     'src-tauri/src/remote/permission_ceiling.rs',
     'src-tauri/src/runs/account_snapshot.rs',
     'src-tauri/src/commands/runs/session_selection.rs',
+    'src-tauri/src/commands/runs/preflight.rs',
     'src-tauri/src/runs/git_bash.rs',
     'src-tauri/src/runs/codex_bin.rs',
     'src-tauri/src/commands/codex_accounts/delete.rs',
@@ -229,5 +230,37 @@ test('a quoted name with an apostrophe is kept whole', () => {
   assert.equal(
     backendErrorMessage("trash_name_taken: 'Bob's style' is already used by an item that is not in the Trash.", t),
     `errors.trashNameTaken ${JSON.stringify({ name: "Bob's style" })}`,
+  )
+})
+
+test('a run refused for its project: trashed names the project, a missing folder its path', () => {
+  assert.equal(
+    backendErrorMessage("project_trashed: project 'Shop' is in the Trash. Restore it to run sessions.", t),
+    'errors.projectTrashed {"project":"Shop"}',
+  )
+  assert.equal(
+    backendErrorText(
+      "project_folder_missing: the project folder 'C:\\work\\shop' no longer exists. Open the project settings to fix it.",
+      t,
+    ),
+    'errors.projectFolderMissing {"path":"C:\\\\work\\\\shop"}',
+  )
+  for (const lang of ['en', 'vi']) {
+    assert.match(messages(lang).projectTrashed, /\{project\}/, lang)
+    assert.match(messages(lang).projectFolderMissing, /\{path\}/, lang)
+  }
+})
+
+test('a project name or folder with an apostrophe is quoted whole', () => {
+  assert.equal(
+    backendErrorMessage("project_trashed: project 'Bob's shop' is in the Trash. Restore it to run sessions.", t),
+    `errors.projectTrashed {"project":"Bob's shop"}`,
+  )
+  assert.equal(
+    backendErrorMessage(
+      "project_folder_missing: the project folder '/Users/me/Bob's site' no longer exists. Open the project settings to fix it.",
+      t,
+    ),
+    `errors.projectFolderMissing {"path":"/Users/me/Bob's site"}`,
   )
 })

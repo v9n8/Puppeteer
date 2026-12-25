@@ -141,6 +141,10 @@ async fn session_spawn(
         },
     };
 
+    // Before the worker's row and its worktree, which is cut from the project's repo.
+    if let Some(session) = state.conductor.session(conductor_run_id) {
+        crate::commands::runs::preflight::check_project_ready(&db, &session.project_id).await?;
+    }
     // Held until the worker is running, so parallel spawns see each other.
     let _start_guard = state.conductor.lock_worker_start().await;
     let title = truncate(&format!("[{}] {}", role_label, prompt), 80);

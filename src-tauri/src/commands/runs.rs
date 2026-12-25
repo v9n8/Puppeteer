@@ -29,6 +29,7 @@ mod records_backwards;
 use records_backwards::read_records_backwards;
 mod resume;
 mod send;
+pub(crate) mod preflight;
 pub(crate) mod session_selection;
 mod slash_refresh;
 mod start;

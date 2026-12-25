@@ -14,6 +14,7 @@
 //! until saved from the screen).
 
 pub mod commands;
+pub mod pause;
 pub mod runner;
 
 use crate::db::Db;
@@ -155,10 +156,14 @@ pub struct Schedule {
     pub last_message: Option<String>,
     pub created_at: String,
     pub updated_at: String,
+    /// Failed tick firings in a row ([`pause`]).
+    pub consecutive_failures: i64,
+    /// Why the app switched it off (`pause::REPEATED_FAILURES`); cleared when switched on.
+    pub paused_reason: Option<String>,
 }
 
 const COLUMNS: &str = "id, project_id, name, prompt, engine, permission_mode, timing, enabled, proposed, \
-     next_run_at, last_run_at, last_run_id, last_status, last_message, created_at, updated_at";
+     next_run_at, last_run_at, last_run_id, last_status, last_message, created_at, updated_at, consecutive_failures, paused_reason";
 
 fn from_row(r: &sqlx::sqlite::SqliteRow) -> Schedule {
     Schedule {
@@ -178,6 +183,8 @@ fn from_row(r: &sqlx::sqlite::SqliteRow) -> Schedule {
         last_message: r.get("last_message"),
         created_at: r.get("created_at"),
         updated_at: r.get("updated_at"),
+        consecutive_failures: r.get("consecutive_failures"),
+        paused_reason: r.get("paused_reason"),
     }
 }
 
@@ -326,14 +333,20 @@ pub async fn set_enabled<Tz: TimeZone>(
     } else {
         None
     };
-    sqlx::query("UPDATE schedules SET enabled = ?, next_run_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL")
-        .bind(enabled)
-        .bind(next.map(stamp))
-        .bind(Utc::now().to_rfc3339())
-        .bind(id)
-        .execute(db)
-        .await
-        .map_err(|e| e.to_string())?;
+    // Switching on starts the failure count afresh; switching off keeps the pause label.
+    sqlx::query(
+        "UPDATE schedules SET enabled = ?1, next_run_at = ?2, updated_at = ?3,
+            consecutive_failures = CASE WHEN ?1 THEN 0 ELSE consecutive_failures END,
+            paused_reason = CASE WHEN ?1 THEN NULL ELSE paused_reason END
+         WHERE id = ?4 AND deleted_at IS NULL",
+    )
+    .bind(enabled)
+    .bind(next.map(stamp))
+    .bind(Utc::now().to_rfc3339())
+    .bind(id)
+    .execute(db)
+    .await
+    .map_err(|e| e.to_string())?;
     get(db, id).await
 }
 

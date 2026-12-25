@@ -59,6 +59,8 @@ pub struct FailedStart {
     pub schedule_id: String,
     pub name: String,
     pub message: String,
+    /// This failure switched the schedule off ([`super::pause`]).
+    pub paused: bool,
 }
 
 /// Schedule ids by outcome, for tests and the log; a failed start also
@@ -179,7 +181,14 @@ where
                 tracing::warn!(event = "schedule_fire_failed", schedule_id = %s.id, error = %e);
                 let message = clip_message(e);
                 record_in_tick(db, &s.id, now_utc, "error", None, Some(message.clone())).await;
-                out.failed.push(FailedStart { schedule_id: s.id, name: s.name, message });
+                let paused = super::pause::count_failure(db, &s.id).await.unwrap_or_else(|e| {
+                    tracing::warn!(event = "schedule_pause_count_failed", schedule_id = %s.id, error = %e);
+                    false
+                });
+                if paused {
+                    tracing::warn!(event = "schedule_paused", schedule_id = %s.id, reason = super::pause::REPEATED_FAILURES, failures = super::pause::PAUSE_AFTER_FAILURES);
+                }
+                out.failed.push(FailedStart { schedule_id: s.id, name: s.name, message, paused });
             }
         }
     }
@@ -279,9 +288,10 @@ async fn record(
 ) -> Result<(), String> {
     let message = message.map(clip_message);
     sqlx::query(
-        "UPDATE schedules SET last_run_at = ?, last_status = ?, last_message = ?,
-            last_run_id = COALESCE(?, last_run_id)
-         WHERE id = ?",
+        "UPDATE schedules SET last_run_at = ?1, last_status = ?2, last_message = ?3,
+            last_run_id = COALESCE(?4, last_run_id),
+            consecutive_failures = CASE WHEN ?2 = 'started' THEN 0 ELSE consecutive_failures END
+         WHERE id = ?5",
     )
     .bind(stamp(at))
     .bind(status)
@@ -344,6 +354,8 @@ pub fn on_features_changed(app: &AppHandle, change: &Change<'_>) {
 /// the same steps as a session started from the app (`create_session_run`,
 /// then `start_run_inner`). A start that fails leaves no empty session.
 async fn fire(app: &AppHandle, db: &Db, f: Firing) -> Result<String, String> {
+    // Before the session row: a project in the Trash or without its folder leaves none behind.
+    crate::commands::runs::preflight::check_project_ready(db, &f.project_id).await?;
     let registry = app
         .try_state::<crate::runs::RunRegistry>()
         .ok_or("the run registry is not ready")?
@@ -436,14 +448,14 @@ mod tests {
     use super::*;
     use std::sync::{Arc, Mutex};
 
-    async fn switch(db: &Db, on: bool) {
+    pub(super) async fn switch(db: &Db, on: bool) {
         crate::commands::settings::set_setting(db, "feature.orchestration.schedules", if on { "true" } else { "false" })
             .await
             .unwrap();
     }
 
     /// An enabled every-30-minutes schedule whose slot is `due`.
-    async fn due_schedule(db: &Db, due: &str) -> String {
+    pub(super) async fn due_schedule(db: &Db, due: &str) -> String {
         let id = save(db, input(None, Timing::Interval { every_minutes: 30 }), &Local::now())
             .await
             .unwrap()
@@ -675,7 +687,7 @@ mod tests {
         let r = tick(&db, now(), |_| std::future::ready(Err::<String, _>("over budget".to_string()))).await.unwrap();
         assert_eq!(
             r.failed,
-            [FailedStart { schedule_id: id.clone(), name: "Review PRs".into(), message: "over budget".into() }]
+            [FailedStart { schedule_id: id.clone(), name: "Review PRs".into(), message: "over budget".into(), paused: false }]
         );
         let s = get(&db, &id).await.unwrap();
         assert_eq!((s.last_status.as_deref(), s.last_message.as_deref()), (Some("error"), Some("over budget")));
@@ -946,3 +958,7 @@ mod tests {
         .await;
     }
 }
+
+#[cfg(test)]
+#[path = "runner_pause_tests.rs"]
+mod pause_tests;

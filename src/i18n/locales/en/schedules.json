@@ -7,6 +7,7 @@
   "enabled": "Run this schedule",
   "proposed": "Proposed by an agent",
   "proposedHint": "Open it, review it and save it before it can be switched on.",
+  "pausedRepeatedFailures": "Paused after 3 failures in a row",
   "next": "next {at}",
   "openSession": "Open session",
   "runNow": {

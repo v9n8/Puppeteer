@@ -6,6 +6,7 @@
 import { allows, type DesktopNotify, type DesktopNotifyKind } from './desktopNotify.ts'
 import { brokerTitle, isBrokerRequest, type BrokerPromptInfo } from './brokerCommand.ts'
 import { engineLabel } from './skillRows.ts'
+import { backendErrorText } from './backendError.ts'
 
 /** `schedule`: a schedule came due but could not start its session (no run yet). */
 export type RunNotificationKind = 'needs_you' | 'done' | 'failed' | 'stopped_quota' | 'stuck' | 'schedule'
@@ -78,6 +79,8 @@ export interface RunNotificationInput {
   alert?: string | null
   /** schedule: the schedule's name (the title has no project); `reason` is why it did not start (`last_message`). */
   schedule?: string | null
+  /** schedule: this failure switched the schedule off (`schedule:failed.paused`). */
+  paused?: boolean
   t: Translate
 }
 
@@ -115,11 +118,13 @@ export function runNotificationText(input: RunNotificationInput): { title: strin
         title: t('runNotify.title.stuck', { project }),
         body: t(input.alert === 'not_started' ? 'runNotify.body.notStarted' : 'runNotify.body.unresponsive', { engine }),
       }
-    case 'schedule':
+    case 'schedule': {
+      const reason = input.reason?.trim()
       return {
-        title: t('runNotify.title.scheduleFailed', { name: input.schedule?.trim() ?? '' }),
-        body: input.reason?.trim() || t('runNotify.body.scheduleFailed'),
+        title: t(input.paused ? 'runNotify.title.schedulePaused' : 'runNotify.title.scheduleFailed', { name: input.schedule?.trim() ?? '' }),
+        body: reason ? backendErrorText(reason, t) : t('runNotify.body.scheduleFailed'),
       }
+    }
     case 'stopped_quota':
       // No %: the figure stays in the session's log.
       return { title: t('runNotify.title.stopped', { project }), body: t('runNotify.body.stoppedQuota') }

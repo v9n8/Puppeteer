@@ -7,6 +7,7 @@
   "enabled": "Chạy lịch này",
   "proposed": "Agent đề xuất",
   "proposedHint": "Mở ra, xem lại và lưu thì mới bật được.",
+  "pausedRepeatedFailures": "Tạm dừng vì lỗi 3 lần liên tiếp",
   "next": "lần tới {at}",
   "openSession": "Mở Session",
   "runNow": {

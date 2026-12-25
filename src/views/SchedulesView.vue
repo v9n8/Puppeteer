@@ -12,6 +12,7 @@ import { CalendarClock, Pencil, Play, Plus, RotateCw, Trash2, RefreshCw } from '
 import { AppSelect, Badge, Banner, Button, EmptyState, InfoTip, Input, Modal, PageHeader, Textarea, ToggleSwitch } from '@/components/ui'
 import { invoke } from '@/lib/tauri'
 import { errorText } from '@/lib/featureGate'
+import { backendErrorText } from '@/lib/backendError'
 import { useToast } from '@/composables/useToast'
 import { useTrashToast } from '@/composables/useTrashToast'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
@@ -30,6 +31,7 @@ import {
   TIMING_KINDS,
   canRunNow,
   emptyForm,
+  pausedByFailures,
   formError,
   formFromSchedule,
   inputFromForm,
@@ -133,7 +135,7 @@ function when(iso: string | null): string {
 function lastText(s: Schedule): string | null {
   if (!s.last_status) return null
   const base = t(`schedules.last.${s.last_status}`, { at: when(s.last_run_at) })
-  return s.last_message ? `${base} — ${s.last_message}` : base
+  return s.last_message ? `${base} — ${backendErrorText(s.last_message, t)}` : base
 }
 
 function openRun(s: Schedule) {
@@ -261,6 +263,7 @@ async function remove(s: Schedule) {
               <div class="flex flex-wrap items-center gap-2">
                 <span class="font-semibold">{{ s.name }}</span>
                 <Badge v-if="s.proposed" tone="warning" size="xs">{{ t('schedules.proposed') }}</Badge>
+                <Badge v-if="pausedByFailures(s)" tone="warning" size="xs">{{ t('schedules.pausedRepeatedFailures') }}</Badge>
                 <Badge size="xs">{{ t(`schedules.mode.${s.permission_mode}`) }}</Badge>
                 <span class="text-2xs text-muted-foreground">{{ projectName(s.project_id) }}</span>
               </div>
