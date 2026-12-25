@@ -327,6 +327,8 @@ mod tests {
             TrashKind::Schedule,
             TrashKind::McpServer,
             TrashKind::VpsServer,
+            TrashKind::ResponseStyle,
+            TrashKind::SessionFlag,
         ];
         for kind in TrashKind::ALL.into_iter().filter(|k| !filled.contains(k)) {
             assert_eq!(

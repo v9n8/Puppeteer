@@ -9,17 +9,17 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Lock, MessageSquareText, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-vue-next'
 import { Badge, Button, Card, InfoTip } from '@/components/ui'
-import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
+import { useTrashToast } from '@/composables/useTrashToast'
 import { useResponseStylesStore } from '@/stores/responseStyles'
 import { type ResponseStyle, missingSamples, styleText } from '@/lib/responseStyles'
 import ResponseStyleModal from './ResponseStyleModal.vue'
 
 const { t } = useI18n()
-const { confirm } = useConfirm()
 const { toast } = useToast()
 const { toastError } = useFeatureErrorToast()
+const trashToast = useTrashToast()
 const store = useResponseStylesStore()
 const props = defineProps<{ projectId?: string | null }>()
 const scope = computed(() => props.projectId ?? null)
@@ -43,15 +43,12 @@ function openEditor(style?: ResponseStyle) {
   editorOpen.value = true
 }
 
-async function removeStyle(style: ResponseStyle) {
-  if (!(await confirm({
-    title: t('responseStyles.deleteTitle'),
-    message: t(style.builtin_key ? 'responseStyles.deleteSampleMessage' : 'responseStyles.deleteMessage'),
-    confirmLabel: t('common.delete'),
-  }))) return
+// No confirm: the style goes to the Trash and the toast undoes it.
+async function removeStyle(style: ResponseStyle, name: string) {
   try {
     await store.remove(style.id)
     if (editing.value?.id === style.id) editorOpen.value = false
+    trashToast.movedToTrash(name, () => store.restore(style.id))
   } catch (e) {
     toastError(e, { summary: t('responseStyles.deleteFailed') })
   }
@@ -136,7 +133,7 @@ async function restoreSamples() {
             size="icon-sm"
             :title="t('common.delete')"
             :aria-label="t('common.delete')"
-            @click="removeStyle(r.style)"
+            @click="removeStyle(r.style, r.name)"
           >
             <Trash2 class="h-3.5 w-3.5" />
           </Button>

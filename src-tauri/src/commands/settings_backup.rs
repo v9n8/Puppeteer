@@ -61,6 +61,7 @@ mod gate;
 mod home_remap;
 mod items;
 mod retired_settings;
+mod style_flags;
 mod vps;
 #[path = "session_defaults_backup.rs"]
 mod sd_backup;
@@ -1285,16 +1286,10 @@ async fn collect(
 
 /// The user's response styles, global first; a style of a project in the Trash stays local.
 async fn collect_response_styles(db: &Db) -> Result<Vec<ResponseStyleEntry>, String> {
-    let rows = sqlx::query(
-        "SELECT s.id, s.name, s.description, s.body, s.position, s.created_at, s.updated_at, s.builtin_key, \
-                p.name AS project_name, p.path AS project_path \
-         FROM response_styles s LEFT JOIN projects p ON p.id = s.project_id \
-         WHERE s.project_id IS NULL OR p.deleted_at IS NULL \
-         ORDER BY s.project_id IS NOT NULL, s.position",
-    )
-    .fetch_all(db)
-    .await
-    .map_err(|e| e.to_string())?;
+    let rows = sqlx::query(style_flags::EXPORT_SQL)
+        .fetch_all(db)
+        .await
+        .map_err(|e| e.to_string())?;
     Ok(rows
         .iter()
         .map(|row| ResponseStyleEntry {
@@ -1319,14 +1314,12 @@ async fn collect_session_defaults(db: &Db, project_id: &str) -> Result<Option<Se
         Some(key) if key == crate::commands::response_styles::DEFAULT_STYLE_KEY => {
             Some(StyleRefEntry { key, name: None, project: false })
         }
-        Some(key) => sqlx::query_as::<_, (String, Option<String>)>(
-            "SELECT name, project_id FROM response_styles WHERE id = ?",
-        )
-        .bind(&key)
-        .fetch_optional(db)
-        .await
-        .map_err(|e| e.to_string())?
-        .map(|(name, owner)| StyleRefEntry { key, name: Some(name), project: owner.is_some() }),
+        Some(key) => sqlx::query_as::<_, (String, Option<String>)>(style_flags::NAME_OF_SQL)
+            .bind(&key)
+            .fetch_optional(db)
+            .await
+            .map_err(|e| e.to_string())?
+            .map(|(name, owner)| StyleRefEntry { key, name: Some(name), project: owner.is_some() }),
     };
     let entry = SessionDefaultsEntry {
         engine: d.engine,
@@ -1949,6 +1942,7 @@ async fn apply_bundle(
             .warnings
             .push(format!("bookmarks: {orphan_bookmarks} skipped, their session is not on this machine"));
     }
+    let trashed_styles_flags = style_flags::trashed_count(db).await;
     crate::commands::session_flags_backup::import(db, &bundle.session_flags, &mut report).await;
     ws::import(db, &bundle.worktree_scripts, &mut report).await;
     crate::commands::run_archive_backup::import(db, &bundle.archived_runs, &mut report).await;
@@ -1966,6 +1960,10 @@ async fn apply_bundle(
         if let Err(e) = import_project_style(db, id, style).await {
             report.warnings.push(format!("projects '{}': default response style: {e}", entry.name));
         }
+    }
+    // A style or flag matched in the Trash came back.
+    if style_flags::trashed_count(db).await != trashed_styles_flags {
+        crate::commands::trash::emit_changed(app);
     }
     for (index, id) in &project_ids {
         let Some(d) = bundle.projects[*index].session_defaults.as_ref() else { continue };
@@ -2719,7 +2717,7 @@ async fn import_codex(app: &AppHandle, db: &Db, entry: &CodexEntry) -> Result<Up
 }
 
 /// Merge a response style: the one with the same id, else the one with the same name in the same
-/// scope (global / its project), else a new one keeping the exported id.
+/// scope (global / its project), else a new one keeping the exported id (see `import_target`).
 async fn import_response_style(db: &Db, entry: &ResponseStyleEntry) -> Result<Upsert, String> {
     let name = entry.name.trim();
     let body = entry.body.trim();
@@ -2734,41 +2732,22 @@ async fn import_response_style(db: &Db, entry: &ResponseStyleEntry) -> Result<Up
                 .ok_or("its project is not on this machine")?,
         ),
     };
-    let by_id: Option<(String, Option<String>)> =
-        sqlx::query_as("SELECT id, project_id FROM response_styles WHERE id = ?")
-            .bind(&entry.id)
-            .fetch_optional(db)
-            .await
-            .map_err(|e| e.to_string())?;
-    let by_name: Option<String> = sqlx::query_scalar(
-        "SELECT id FROM response_styles WHERE IFNULL(project_id, '') = IFNULL(?, '') AND name = ? COLLATE NOCASE",
-    )
-    .bind(&project_id)
-    .bind(name)
-    .fetch_optional(db)
-    .await
-    .map_err(|e| e.to_string())?;
-    // The same id in another scope stays where it is (the scope is part of what the user set up).
-    let target = by_id.map(|(id, _)| id).or(by_name);
-    if let Some(id) = target {
+    if let Some(id) = style_flags::import_target(db, &entry.id, project_id.as_deref(), name).await? {
         // A rename onto another local style's name fails on the unique index: reported, not merged.
-        let changed = sqlx::query(
-            "UPDATE response_styles SET name = ?, description = ?, body = ?, updated_at = ? \
-             WHERE id = ? AND (name IS NOT ? OR description IS NOT ? OR body IS NOT ?)",
-        )
-        .bind(name)
-        .bind(&entry.description)
-        .bind(body)
-        .bind(&entry.updated_at)
-        .bind(&id)
-        .bind(name)
-        .bind(&entry.description)
-        .bind(body)
-        .execute(db)
-        .await
-        .map_err(|e| e.to_string())?
-        .rows_affected()
-            > 0;
+        let changed = sqlx::query(style_flags::MERGE_SQL)
+            .bind(name)
+            .bind(&entry.description)
+            .bind(body)
+            .bind(&entry.updated_at)
+            .bind(&id)
+            .bind(name)
+            .bind(&entry.description)
+            .bind(body)
+            .execute(db)
+            .await
+            .map_err(|e| e.to_string())?
+            .rows_affected()
+                > 0;
         return Ok(if changed { Upsert::Updated } else { Upsert::Unchanged });
     }
     sqlx::query(
@@ -3616,24 +3595,20 @@ async fn import_project_style(db: &Db, project_id: &str, style: &StyleRefEntry) 
         Some(style.key.clone())
     } else {
         let scope = style.project.then_some(project_id);
-        let by_id: Option<String> = sqlx::query_scalar(
-            "SELECT id FROM response_styles WHERE id = ? AND IFNULL(project_id, '') = IFNULL(?, '')",
-        )
-        .bind(&style.key)
-        .bind(scope)
-        .fetch_optional(db)
-        .await
-        .map_err(|e| e.to_string())?;
-        match (by_id, &style.name) {
-            (Some(id), _) => Some(id),
-            (None, Some(name)) => sqlx::query_scalar(
-                "SELECT id FROM response_styles WHERE IFNULL(project_id, '') = IFNULL(?, '') AND name = ? COLLATE NOCASE",
-            )
+        let by_id: Option<String> = sqlx::query_scalar(style_flags::LIVE_IN_SCOPE_SQL)
+            .bind(&style.key)
             .bind(scope)
-            .bind(name)
             .fetch_optional(db)
             .await
-            .map_err(|e| e.to_string())?,
+            .map_err(|e| e.to_string())?;
+        match (by_id, &style.name) {
+            (Some(id), _) => Some(id),
+            (None, Some(name)) => sqlx::query_scalar(style_flags::LIVE_BY_NAME_SQL)
+                .bind(scope)
+                .bind(name)
+                .fetch_optional(db)
+                .await
+                .map_err(|e| e.to_string())?,
             (None, None) => None,
         }
     };

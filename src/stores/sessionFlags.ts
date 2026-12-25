@@ -5,6 +5,7 @@ import { invoke } from '@/lib/tauri'
 import type { ProjectColor } from '@/lib/projectAppearance'
 import type { SessionFlag, SessionFlagList } from '@/lib/sessionFlags'
 import { clearGoneFlags } from '@/lib/flagFilter'
+import { TRASH_COMMANDS } from '@/lib/trashKinds'
 import { useRunsStore } from '@/stores/runs'
 
 /** Emitted by the backend when a flag definition changed (any window). */
@@ -50,7 +51,7 @@ export const useSessionFlagsStore = defineStore('sessionFlags', () => {
     dropGoneFlagsFromRuns()
   }
 
-  /** A flag deleted in another window leaves its id on the runs this window holds: clear it, so filters and counts agree. */
+  /** A flag deleted (moved to the Trash) elsewhere leaves its id on the runs this window holds: clear it, so filters and counts agree. */
   function dropGoneFlagsFromRuns() {
     const runsStore = useRunsStore()
     const flagsOf = (projectId: string) => byScope.get(projectId) ?? null
@@ -83,11 +84,16 @@ export const useSessionFlagsStore = defineStore('sessionFlags', () => {
     return next
   }
 
-  /** Delete a flag; returns how many sessions lost it. */
-  async function remove(flag: Pick<SessionFlag, 'id' | 'project_id'>): Promise<number> {
-    const outcome = await invoke<{ cleared_runs: number }>('delete_session_flag', { id: flag.id })
+  /** Move a flag to the Trash: its sessions keep it, but no list shows it until it is restored. */
+  async function remove(flag: Pick<SessionFlag, 'id' | 'project_id'>) {
+    await invoke('delete_session_flag', { id: flag.id })
     await reloadChanged(flag.project_id)
-    return outcome.cleared_runs
+  }
+
+  /** Take a flag out of the Trash (the Undo of `remove`); its sessions show it again. */
+  async function restore(flag: Pick<SessionFlag, 'id' | 'project_id'>) {
+    await invoke(TRASH_COMMANDS.restore, { kind: 'session_flag', id: flag.id })
+    await reloadChanged(flag.project_id)
   }
 
   /** Put the flags of a scope in the order of `ids` (every flag of the scope, once). */
@@ -109,5 +115,5 @@ export const useSessionFlagsStore = defineStore('sessionFlags', () => {
     await reloadChanged(projectId)
   }
 
-  return { byScope, flagsOf, load, create, update, remove, reorder, restoreDefaults, setHidden }
+  return { byScope, flagsOf, load, create, update, remove, restore, reorder, restoreDefaults, setHidden }
 })

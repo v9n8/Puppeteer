@@ -96,7 +96,8 @@ async fn style_from_backup(
     let Some(name) = &named.name else { return Ok(false) };
     let scope = named.project.then_some(project_id);
     sqlx::query_scalar::<_, i64>(
-        "SELECT 1 FROM response_styles WHERE id = ? AND name = ? COLLATE NOCASE AND IFNULL(project_id, '') = IFNULL(?, '')",
+        "SELECT 1 FROM response_styles WHERE id = ? AND deleted_at IS NULL \
+         AND name = ? COLLATE NOCASE AND IFNULL(project_id, '') = IFNULL(?, '')",
     )
     .bind(stored)
     .bind(name)

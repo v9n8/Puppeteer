@@ -55,6 +55,7 @@ export function targetRun(runId, { archive = false } = {}) {
 /**
  * The flag `key` (an id, else a name, case-insensitive) usable on a session of
  * `projectId`: a shared flag the project does not hide, or one of the project's own.
+ * A flag in the Trash reads as unknown.
  */
 export function findFlag(projectId, key) {
   const d = db();
@@ -66,10 +67,10 @@ export function findFlag(projectId, key) {
     return f;
   };
   // Another project's flag reads as unknown, like its sessions: its id says nothing about it.
-  const byId = d.prepare('SELECT id, project_id, name FROM session_flags WHERE id = ? AND (project_id IS NULL OR project_id = ?)').get(k, projectId);
+  const byId = d.prepare('SELECT id, project_id, name FROM session_flags WHERE id = ? AND deleted_at IS NULL AND (project_id IS NULL OR project_id = ?)').get(k, projectId);
   if (byId) return usable(byId);
   const named = d
-    .prepare('SELECT id, project_id, name FROM session_flags WHERE name = ? COLLATE NOCASE AND (project_id IS NULL OR project_id = ?)')
+    .prepare('SELECT id, project_id, name FROM session_flags WHERE name = ? COLLATE NOCASE AND deleted_at IS NULL AND (project_id IS NULL OR project_id = ?)')
     .all(k, projectId);
   if (named.length === 1) return usable(named[0]);
   if (named.length > 1) {
@@ -77,7 +78,7 @@ export function findFlag(projectId, key) {
   }
   const names = d
     .prepare(
-      `SELECT name FROM session_flags WHERE (project_id = ?1 OR (project_id IS NULL AND id NOT IN
+      `SELECT name FROM session_flags WHERE deleted_at IS NULL AND (project_id = ?1 OR (project_id IS NULL AND id NOT IN
          (SELECT flag_id FROM project_hidden_flags WHERE project_id = ?1))) ORDER BY project_id IS NOT NULL, position`,
     )
     .all(projectId)

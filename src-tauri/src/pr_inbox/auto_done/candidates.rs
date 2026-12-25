@@ -36,9 +36,9 @@ const LIVE: &str = "r.deleted_at IS NULL AND r.side_of_run_id IS NULL AND r.cond
     AND p.deleted_at IS NULL AND (r.flag_id IS NULL OR r.flag_id <> ?)";
 const ACTIVITY: &str = "COALESCE(r.last_activity_at, r.finished_at, r.started_at, r.created_at)";
 
-/// The Done flag, found by its key: the user may have renamed it.
+/// The Done flag, found by its key: the user may have renamed it. One in the Trash is none.
 pub(crate) async fn done_flag_id(db: &Db) -> Result<Option<String>, String> {
-    sqlx::query_scalar("SELECT id FROM session_flags WHERE builtin_key = 'done'")
+    sqlx::query_scalar("SELECT id FROM session_flags WHERE builtin_key = 'done' AND deleted_at IS NULL")
         .fetch_optional(db)
         .await
         .map_err(|e| e.to_string())
@@ -96,7 +96,7 @@ pub(crate) async fn tag_done(db: &Db, run: &Candidate, done: &str) -> Result<boo
     let usable: Option<i64> = sqlx::query_scalar(
         "SELECT (f.project_id IS NULL OR f.project_id = ?1)
                 AND NOT EXISTS (SELECT 1 FROM project_hidden_flags h WHERE h.project_id = ?1 AND h.flag_id = f.id)
-         FROM session_flags f WHERE f.id = ?2",
+         FROM session_flags f WHERE f.id = ?2 AND f.deleted_at IS NULL",
     )
     .bind(&run.project_id)
     .bind(done)

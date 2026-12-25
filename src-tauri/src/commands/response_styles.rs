@@ -5,7 +5,9 @@
 //! by id: global when `project_id` is NULL, else usable only in that project.
 //! The samples ([`BUILTIN_STYLES`]) are rows too, seeded by migration 0018 with
 //! their key as id and `builtin_key`; the user edits or deletes them like any
-//! other style and [`restore_builtins`] puts back the deleted ones (UX-36). Only
+//! other style and [`restore_builtins`] puts back the deleted ones (UX-36). A
+//! deleted style goes to the Trash (`trash_kinds::response_style`): every read
+//! here skips it. Only
 //! [`DEFAULT_STYLE_KEY`] ("No style") lives in code: it adds nothing, so there
 //! is nothing to edit, and it cannot be deleted.
 //!
@@ -127,7 +129,8 @@ pub fn builtin(key: &str) -> Option<&'static BuiltinStyle> {
 /// Global styles, plus `project_id`'s own when given.
 pub async fn list(db: &Db, project_id: Option<&str>) -> Result<Vec<ResponseStyle>, String> {
     let rows: Vec<ResponseStyle> = sqlx::query_as(&format!(
-        "SELECT {COLUMNS} FROM response_styles WHERE project_id IS NULL OR project_id = ? \
+        "SELECT {COLUMNS} FROM response_styles \
+         WHERE deleted_at IS NULL AND (project_id IS NULL OR project_id = ?) \
          ORDER BY project_id IS NOT NULL, position, name COLLATE NOCASE"
     ))
     .bind(project_id)
@@ -138,7 +141,7 @@ pub async fn list(db: &Db, project_id: Option<&str>) -> Result<Vec<ResponseStyle
 }
 
 async fn get(db: &Db, id: &str) -> Result<ResponseStyle, String> {
-    sqlx::query_as::<_, ResponseStyle>(&format!("SELECT {COLUMNS} FROM response_styles WHERE id = ?"))
+    sqlx::query_as::<_, ResponseStyle>(&format!("SELECT {COLUMNS} FROM response_styles WHERE id = ? AND deleted_at IS NULL"))
         .bind(id)
         .fetch_optional(db)
         .await
@@ -170,11 +173,11 @@ fn validate(name: &str, description: &str, body: &str) -> Result<(String, String
     Ok((name.to_string(), description.to_string(), body.to_string()))
 }
 
-/// Whether another style of the same scope already has `name`.
+/// Whether another live style of the same scope already has `name` (one in the Trash does not count).
 async fn name_taken(db: &Db, project_id: Option<&str>, name: &str, except_id: Option<&str>) -> Result<bool, String> {
     sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(*) FROM response_styles \
-         WHERE IFNULL(project_id, '') = IFNULL(?, '') AND name = ? COLLATE NOCASE AND id IS NOT ?",
+        "SELECT COUNT(*) FROM response_styles WHERE deleted_at IS NULL \
+         AND IFNULL(project_id, '') = IFNULL(?, '') AND name = ? COLLATE NOCASE AND id IS NOT ?",
     )
     .bind(project_id)
     .bind(name)
@@ -248,77 +251,84 @@ pub async fn update(db: &Db, id: &str, name: &str, description: &str, body: &str
     get(db, id).await
 }
 
-/// Delete a style (a sample too). A default that pointed at it goes back to
-/// "No style": the `default_style` setting is emptied and a project's default
-/// becomes `default`. Sessions that ran with it fall back to their defaults on
-/// their next resume ([`resolve_run_style`] skips an unknown id).
+/// Move a style (a sample too) to the Trash; an error when there is no live
+/// one (another window may have trashed it), so no Undo restores a delete made
+/// elsewhere. A default that pointed at it goes back to "No style": the
+/// `default_style` setting is emptied and a project's default becomes
+/// `default`. Sessions that ran with it fall back to their defaults on their
+/// next resume ([`resolve_run_style`] skips a style in the Trash).
 pub async fn delete(db: &Db, id: &str) -> Result<(), String> {
-    if id == DEFAULT_STYLE_KEY {
-        return Err("\"No style\" cannot be deleted".into());
+    if !crate::trash_kinds::response_style::trash(db, id).await? {
+        return Err("Response style not found".into());
     }
-    let mut tx = db.begin().await.map_err(|e| e.to_string())?;
-    sqlx::query("DELETE FROM response_styles WHERE id = ?")
-        .bind(id)
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| e.to_string())?;
-    sqlx::query("UPDATE settings SET value = '' WHERE key = ? AND value = ?")
-        .bind(DEFAULT_STYLE_SETTING)
-        .bind(id)
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| e.to_string())?;
-    sqlx::query("UPDATE projects SET default_style = ? WHERE default_style = ?")
-        .bind(DEFAULT_STYLE_KEY)
-        .bind(id)
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| e.to_string())?;
-    tx.commit().await.map_err(|e| e.to_string())
+    Ok(())
 }
 
-/// Put back the samples the user deleted, as seeded; one still there is left
-/// as it is, edited or not. A sample whose name a global style of the user's
-/// took meanwhile comes back as "Name (2)", "Name (3)", …. Returns the samples
-/// put back.
+/// Put back the samples the user deleted: one in the Trash comes back as it
+/// was (same id, edited or not), one gone for good comes back as seeded; one
+/// still there is left as it is. A sample whose name a global style of the
+/// user's took meanwhile comes back as "Name (2)", "Name (3)", …. Returns the
+/// samples put back.
 pub async fn restore_builtins(db: &Db) -> Result<Vec<ResponseStyle>, String> {
     let mut restored = Vec::new();
     for seed in BUILTIN_STYLES {
-        let present: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM response_styles WHERE id = ? OR builtin_key = ?")
-            .bind(seed.key)
-            .bind(seed.key)
-            .fetch_one(db)
-            .await
-            .map_err(|e| e.to_string())?;
-        if present > 0 {
-            continue;
-        }
-        let mut name = seed.name.to_string();
-        let mut n = 2;
-        while name_taken(db, None, &name, None).await? {
-            name = format!("{} ({n})", seed.name);
-            n += 1;
-        }
-        let now = chrono::Utc::now().to_rfc3339();
-        sqlx::query(
-            "INSERT INTO response_styles \
-             (id, project_id, name, description, body, position, created_at, updated_at, builtin_key) \
-             VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?)",
+        let row: Option<(String, String, bool)> = sqlx::query_as(
+            "SELECT id, name, deleted_at IS NOT NULL FROM response_styles WHERE id = ? OR builtin_key = ? \
+             ORDER BY deleted_at IS NOT NULL LIMIT 1",
         )
         .bind(seed.key)
-        .bind(&name)
-        .bind(seed.description)
-        .bind(seed.body)
-        .bind(seed.position)
-        .bind(&now)
-        .bind(&now)
         .bind(seed.key)
-        .execute(db)
+        .fetch_optional(db)
         .await
         .map_err(|e| e.to_string())?;
-        restored.push(get(db, seed.key).await?);
+        let id = match row {
+            Some((_, _, false)) => continue,
+            Some((id, name, true)) => {
+                let name = free_global_name(db, &name, &id).await?;
+                sqlx::query("UPDATE response_styles SET name = ?, deleted_at = NULL WHERE id = ?")
+                    .bind(&name)
+                    .bind(&id)
+                    .execute(db)
+                    .await
+                    .map_err(|e| e.to_string())?;
+                id
+            }
+            None => {
+                let name = free_global_name(db, seed.name, seed.key).await?;
+                let now = chrono::Utc::now().to_rfc3339();
+                sqlx::query(
+                    "INSERT INTO response_styles \
+                     (id, project_id, name, description, body, position, created_at, updated_at, builtin_key) \
+                     VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?)",
+                )
+                .bind(seed.key)
+                .bind(&name)
+                .bind(seed.description)
+                .bind(seed.body)
+                .bind(seed.position)
+                .bind(&now)
+                .bind(&now)
+                .bind(seed.key)
+                .execute(db)
+                .await
+                .map_err(|e| e.to_string())?;
+                seed.key.to_string()
+            }
+        };
+        restored.push(get(db, &id).await?);
     }
     Ok(restored)
+}
+
+/// `base`, else "base (2)", "base (3)", …: the first name no other live global style has.
+async fn free_global_name(db: &Db, base: &str, id: &str) -> Result<String, String> {
+    let mut name = base.to_string();
+    let mut n = 2;
+    while name_taken(db, None, &name, Some(id)).await? {
+        name = format!("{base} ({n})");
+        n += 1;
+    }
+    Ok(name)
 }
 
 // ---- Resolution ---------------------------------------------------------------
@@ -338,7 +348,9 @@ pub(crate) async fn lookup(db: &Db, project_id: &str, key: &str) -> Option<Resol
     if key == DEFAULT_STYLE_KEY {
         return Some(ResolvedStyle { key: key.to_string(), body: None });
     }
-    let row = sqlx::query("SELECT body FROM response_styles WHERE id = ? AND (project_id IS NULL OR project_id = ?)")
+    let row = sqlx::query(
+        "SELECT body FROM response_styles WHERE id = ? AND deleted_at IS NULL AND (project_id IS NULL OR project_id = ?)",
+    )
         .bind(key)
         .bind(project_id)
         .fetch_optional(db)
@@ -492,6 +504,7 @@ pub async fn update_response_style(
 pub async fn delete_response_style(app: AppHandle, db: State<'_, Db>, id: String) -> Result<(), String> {
     delete(db.inner(), &id).await?;
     emit_changed(&app, ListKind::ResponseStyles);
+    crate::commands::trash::emit_changed(&app);
     Ok(())
 }
 

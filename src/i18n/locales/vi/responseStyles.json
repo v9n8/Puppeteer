@@ -27,9 +27,6 @@
   "bodyPlaceholder": "Ví dụ: Trả lời tối đa năm gạch đầu dòng. Không mở đầu dài dòng.",
   "bodyCount": "{n} / {max}",
   "saved": "Đã lưu phong cách",
-  "deleteTitle": "Xóa phong cách này?",
-  "deleteMessage": "Các session đang dùng nó sẽ quay về phong cách mặc định ở lần tiếp tục tiếp theo. Nếu nó đang là mặc định cho session mới thì mặc định chuyển về Không dùng.",
-  "deleteSampleMessage": "Các session đang dùng nó sẽ quay về phong cách mặc định ở lần tiếp tục tiếp theo. Nếu nó đang là mặc định cho session mới thì mặc định chuyển về Không dùng. Bấm Khôi phục phong cách mẫu để thêm lại.",
   "errors": {
     "nameRequired": "Hãy nhập tên.",
     "nameTooLong": "Tên quá dài (tối đa 80 ký tự).",

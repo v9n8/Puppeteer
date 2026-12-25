@@ -17,11 +17,20 @@ export interface FlagCounts {
   byFlag: Map<string, number>
 }
 
+/**
+ * The run's flag as History shows it: none when `listed` (the ids of the flags its project
+ * lists, once loaded) lacks it. A flag in the Trash stays on its sessions but is not listed.
+ */
+function shownFlag(run: FlaggedRun, listed?: ReadonlySet<string>): string | null {
+  const id = run.flag_id || null
+  return id && listed && !listed.has(id) ? null : id
+}
+
 /** The runs that pass `filter` (all of them for `all`). */
-export function filterByFlag<R extends FlaggedRun>(runs: readonly R[], filter: FlagFilter): R[] {
+export function filterByFlag<R extends FlaggedRun>(runs: readonly R[], filter: FlagFilter, listed?: ReadonlySet<string>): R[] {
   if (filter === 'all') return [...runs]
-  if (filter === 'none') return runs.filter((r) => !r.flag_id)
-  return runs.filter((r) => r.flag_id === filter)
+  if (filter === 'none') return runs.filter((r) => !shownFlag(r, listed))
+  return runs.filter((r) => shownFlag(r, listed) === filter)
 }
 
 /**
@@ -46,12 +55,13 @@ export function clearGoneFlags(
 }
 
 /** Sessions per flag over what History lists: workers never get a row, so they are not counted. */
-export function flagCounts(runs: readonly FlaggedRun[]): FlagCounts {
+export function flagCounts(runs: readonly FlaggedRun[], listed?: ReadonlySet<string>): FlagCounts {
   const counts: FlagCounts = { total: 0, none: 0, byFlag: new Map() }
   for (const run of runs) {
     if (run.conductor_run_id) continue
     counts.total += 1
-    if (run.flag_id) counts.byFlag.set(run.flag_id, (counts.byFlag.get(run.flag_id) ?? 0) + 1)
+    const flag = shownFlag(run, listed)
+    if (flag) counts.byFlag.set(flag, (counts.byFlag.get(flag) ?? 0) + 1)
     else counts.none += 1
   }
   return counts

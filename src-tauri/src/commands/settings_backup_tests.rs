@@ -278,7 +278,7 @@ async fn response_styles_round_trip_with_their_project() {
     ]);
 
     // Another machine: the project is found by name, the global style keeps its id. A sample
-    // deleted there comes back as a sample; the others are the same.
+    // deleted there (in its Trash) comes back as that row; the others are the same.
     let target = test_db().await;
     sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('p-here', 'web', '/other/web', 'c')")
         .execute(&target)
@@ -286,7 +286,11 @@ async fn response_styles_round_trip_with_their_project() {
         .unwrap();
     crate::commands::response_styles::delete(&target, "concise").await.unwrap();
     for e in &entries {
-        let expected = if e.builtin_key.is_some() && e.id != "concise" { Upsert::Unchanged } else { Upsert::Created };
+        let expected = match (e.builtin_key.is_some(), e.id == "concise") {
+            (true, true) => Upsert::Updated,
+            (true, false) => Upsert::Unchanged,
+            (false, _) => Upsert::Created,
+        };
         assert_eq!(import_response_style(&target, e).await.unwrap(), expected, "{}", e.name);
     }
     for e in &entries {

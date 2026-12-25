@@ -36,9 +36,14 @@ export function useRunFlagFilter(
     flagFilter.value = resetIfGone(flagFilter.value, projectFlags.value)
   })
 
-  const counts = computed(() => flagCounts(searchedRuns.value))
+  // Once the project's flags are loaded, a session whose flag they lack (in the Trash) counts and
+  // filters as "No flag", even before the runs are refetched or cleared.
+  const listedFlags = computed(() =>
+    flagsStore.byScope.has(projectId.value) ? new Set(projectFlags.value.map((f) => f.id)) : undefined,
+  )
+  const counts = computed(() => flagCounts(searchedRuns.value, listedFlags.value))
   const flagOptions = computed(() => filterOptions(projectFlags.value, counts.value))
-  const flagFilteredRuns = computed(() => filterByFlag(searchedRuns.value, flagFilter.value))
+  const flagFilteredRuns = computed(() => filterByFlag(searchedRuns.value, flagFilter.value, listedFlags.value))
 
   /** The flag a row shows: colour and name; null for a session without one. */
   function runFlag(run: RunRecord) {

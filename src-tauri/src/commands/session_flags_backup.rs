@@ -3,6 +3,8 @@
 //!
 //! A flag is matched by id (the defaults' id is their key), else by name in its
 //! scope, so a machine that made its own "Blocked" does not get a second one.
+//! A flag in the Trash is not exported (nor its hidden marks and sessions); an
+//! imported flag with its id brings it back (only live flags match by name).
 //! A project travels as a [`ProjectRef`] and is found here by path, then name;
 //! a session by run id, then engine session id, like a bookmark. What has no
 //! counterpart on this machine is skipped with a line in the import report.
@@ -80,12 +82,12 @@ fn project_ref(row: &sqlx::sqlite::SqliteRow) -> Option<ProjectRef> {
 }
 
 /// Everything flag-related on this machine; what belongs to a project or a
-/// session in the Trash stays local.
+/// session in the Trash, or is a flag in the Trash, stays local.
 pub async fn collect(db: &Db) -> Result<SessionFlagsBackup, String> {
     let flags = sqlx::query(
         "SELECT f.id, f.name, f.color, f.position, f.builtin_key, p.name AS project_name, p.path AS project_path \
          FROM session_flags f LEFT JOIN projects p ON p.id = f.project_id \
-         WHERE f.project_id IS NULL OR p.deleted_at IS NULL \
+         WHERE f.deleted_at IS NULL AND (f.project_id IS NULL OR p.deleted_at IS NULL) \
          ORDER BY f.project_id IS NOT NULL, f.project_id, f.position",
     )
     .fetch_all(db)
@@ -104,7 +106,8 @@ pub async fn collect(db: &Db) -> Result<SessionFlagsBackup, String> {
     let hidden = sqlx::query(
         "SELECT h.flag_id, p.name AS project_name, p.path AS project_path \
          FROM project_hidden_flags h JOIN projects p ON p.id = h.project_id \
-         WHERE p.deleted_at IS NULL ORDER BY p.path, h.flag_id",
+         JOIN session_flags f ON f.id = h.flag_id \
+         WHERE p.deleted_at IS NULL AND f.deleted_at IS NULL ORDER BY p.path, h.flag_id",
     )
     .fetch_all(db)
     .await
@@ -114,7 +117,8 @@ pub async fn collect(db: &Db) -> Result<SessionFlagsBackup, String> {
     .collect();
     let runs = sqlx::query(
         "SELECT r.id, r.session_id, r.flag_id FROM runs r JOIN projects p ON p.id = r.project_id \
-         WHERE r.flag_id IS NOT NULL AND r.deleted_at IS NULL AND p.deleted_at IS NULL ORDER BY r.id",
+         WHERE r.flag_id IS NOT NULL AND r.deleted_at IS NULL AND p.deleted_at IS NULL \
+           AND r.flag_id NOT IN (SELECT id FROM session_flags WHERE deleted_at IS NOT NULL) ORDER BY r.id",
     )
     .fetch_all(db)
     .await
@@ -168,36 +172,42 @@ fn tally(report: &mut ImportReport, outcome: Outcome) {
     }
 }
 
-/// Upsert one flag into scope `scope`; returns its local id.
+/// Upsert one flag into scope `scope`; returns its local id. The flag with its
+/// id when live, else a live one with its name, else the one with its id in
+/// the Trash, which the update brings back.
 async fn import_flag(db: &Db, scope: Option<&str>, entry: &FlagEntry) -> Result<(String, Outcome), String> {
     let name = check_name(&entry.name)?;
     check_color(&entry.color)?;
     let same_scope = "IFNULL(project_id, '') = IFNULL(?, '')";
-    let by_id: Option<(String, String, String, i64)> =
-        sqlx::query_as(&format!("SELECT id, name, color, position FROM session_flags WHERE id = ? AND {same_scope}"))
-            .bind(&entry.id)
-            .bind(scope)
-            .fetch_optional(db)
-            .await
-            .map_err(err)?;
+    let by_id: Option<(String, String, String, i64, bool)> = sqlx::query_as(&format!(
+        "SELECT id, name, color, position, deleted_at IS NOT NULL FROM session_flags WHERE id = ? AND {same_scope}"
+    ))
+    .bind(&entry.id)
+    .bind(scope)
+    .fetch_optional(db)
+    .await
+    .map_err(err)?;
     let found = match by_id {
-        Some(row) => Some(row),
-        None => sqlx::query_as(&format!(
-            "SELECT id, name, color, position FROM session_flags WHERE {same_scope} AND name = ? COLLATE NOCASE"
+        Some(row) if !row.4 => Some(row),
+        by_id => sqlx::query_as(&format!(
+            "SELECT id, name, color, position, FALSE FROM session_flags \
+             WHERE deleted_at IS NULL AND {same_scope} AND name = ? COLLATE NOCASE"
         ))
         .bind(scope)
         .bind(&name)
         .fetch_optional(db)
         .await
-        .map_err(err)?,
+        .map_err(err)?
+        .or(by_id),
     };
     let now = chrono::Utc::now().to_rfc3339();
-    if let Some((id, local_name, color, position)) = found {
-        if (local_name.as_str(), color.as_str(), position) == (name.as_str(), entry.color.as_str(), entry.position) {
+    if let Some((id, local_name, color, position, trashed)) = found {
+        let same = (local_name.as_str(), color.as_str(), position) == (name.as_str(), entry.color.as_str(), entry.position);
+        if same && !trashed {
             return Ok((id, Outcome::Unchanged));
         }
         let taken: i64 = sqlx::query_scalar(&format!(
-            "SELECT COUNT(*) FROM session_flags WHERE {same_scope} AND name = ? COLLATE NOCASE AND id <> ?"
+            "SELECT COUNT(*) FROM session_flags WHERE deleted_at IS NULL AND {same_scope} AND name = ? COLLATE NOCASE AND id <> ?"
         ))
         .bind(scope)
         .bind(&name)
@@ -208,7 +218,9 @@ async fn import_flag(db: &Db, scope: Option<&str>, entry: &FlagEntry) -> Result<
         if taken > 0 {
             return Err(format!("another flag here is already named '{name}'"));
         }
-        sqlx::query("UPDATE session_flags SET name = ?, color = ?, position = ?, updated_at = ? WHERE id = ?")
+        sqlx::query(
+            "UPDATE session_flags SET name = ?, color = ?, position = ?, updated_at = ?, deleted_at = NULL WHERE id = ?",
+        )
             .bind(&name)
             .bind(&entry.color)
             .bind(entry.position)
@@ -219,14 +231,14 @@ async fn import_flag(db: &Db, scope: Option<&str>, entry: &FlagEntry) -> Result<
             .map_err(err)?;
         return Ok((id, Outcome::Updated));
     }
-    // New here: keep its id unless this machine uses it already (in another scope).
+    // New here: keep its id unless this machine uses it already (in another scope, or in the Trash).
     let id_free: i64 = sqlx::query_scalar("SELECT COUNT(*) = 0 FROM session_flags WHERE id = ?")
         .bind(&entry.id)
         .fetch_one(db)
         .await
         .map_err(err)?;
     let id = if id_free == 1 { entry.id.clone() } else { uuid::Uuid::new_v4().to_string() };
-    // A default comes back as that default only once, and only as a shared flag.
+    // A default comes back as that default only once (a trashed one counts), and only as a shared flag.
     let builtin_key: Option<String> = match (&entry.builtin_key, scope) {
         (Some(key), None) => sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM session_flags WHERE builtin_key = ?")
             .bind(key)
@@ -401,13 +413,13 @@ mod tests {
             ("Blocked", "destructive", false),
             ("Waiting on client", "neutral", false),
         ]);
-        // Matched by name, not added twice; the deleted default came back as itself.
+        // Matched by name, not added twice; the default in the Trash came back as itself.
         assert_eq!(shared[5].id, local_blocked.id);
         assert_eq!(shared[4].builtin_key.as_deref(), Some("done"));
         assert_eq!(run_flag(&b, "x1").await, Some(shared[6].id.clone()));
         assert_eq!(run_flag(&b, "r2").await, Some(local_blocked.id.clone()));
         let c = &report.counts[SECTION];
-        assert_eq!((c.created, c.updated, c.unchanged), (2, 2, 3), "{:?}", report.warnings);
+        assert_eq!((c.created, c.updated, c.unchanged), (1, 3, 3), "{:?}", report.warnings);
         assert!(report.warnings.iter().any(|w| w.contains("1 project flag(s) skipped")), "{:?}", report.warnings);
         assert!(report.warnings.iter().any(|w| w.contains("1 session flag(s) skipped")), "{:?}", report.warnings);
 

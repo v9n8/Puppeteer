@@ -2,6 +2,7 @@
 // Run: node --test src/lib/__tests__/flagFilter.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { clearGoneFlags, filterByFlag, filterOptions, flagCounts, resetIfGone } from '../flagFilter.ts'
 import { hasProjectSection, hasSettingsSection } from '../settingsTargets.ts'
 
@@ -64,4 +65,26 @@ test('clearGoneFlags drops a flag id that no longer exists, only for projects wh
   const flagsOf = (projectId) => (projectId === 'p1' ? [{ id: 'kept' }] : null)
   assert.equal(clearGoneFlags(rows, flagsOf), 1)
   assert.deepEqual(rows.map((r) => r.flag_id), [null, 'kept', 'gone', null])
+})
+
+// A flag in the Trash stays on its sessions (TB-09) but is not listed: once the project's
+// flags are loaded, such a session counts and filters as "No flag".
+test('flagCounts / filterByFlag: a flag id the listed flags lack counts as no flag', () => {
+  const listed = new Set(['x'])
+  const c = flagCounts(runs, listed)
+  assert.equal(c.total, 4)
+  assert.equal(c.none, 3)
+  assert.equal(c.byFlag.get('x'), 1)
+  assert.equal(c.byFlag.has('y'), false)
+  assert.deepEqual(filterByFlag(runs, 'none', listed).map((r) => r.id), ['b', 'c', 'd'])
+  assert.deepEqual(filterByFlag(runs, 'y', listed).map((r) => r.id), [])
+  assert.deepEqual(filterByFlag(runs, 'x', listed).map((r) => r.id), ['a', 'w'])
+  // Not loaded yet: the stored ids as they are.
+  assert.equal(flagCounts(runs).byFlag.get('y'), 1)
+})
+
+test('History hands the listed flags to the counts and the filter once they are loaded', () => {
+  const src = readFileSync(new URL('../../components/sessions/useRunFlagFilter.ts', import.meta.url), 'utf8')
+  assert.match(src, /flagCounts\(searchedRuns\.value, listedFlags\.value\)/)
+  assert.match(src, /filterByFlag\(searchedRuns\.value, flagFilter\.value, listedFlags\.value\)/)
 })

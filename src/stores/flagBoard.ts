@@ -3,7 +3,7 @@ import { ref } from 'vue'
 import { listen } from '@tauri-apps/api/event'
 import { invoke } from '@/lib/tauri'
 import type { SessionFlag } from '@/lib/sessionFlags'
-import type { HiddenMark } from '@/lib/flagBoard'
+import { dropUnlistedFlags, type HiddenMark } from '@/lib/flagBoard'
 import { useRunsStore, type RunRecord } from '@/stores/runs'
 import { RUN_ARCHIVED_EVENT, RUN_UNARCHIVED_EVENT, filterByArchive } from '@/lib/runArchive'
 import { EVT_TRASH_CHANGED } from '@/lib/trash'
@@ -58,6 +58,7 @@ export const useFlagBoardStore = defineStore('flagBoard', () => {
     try {
       const next = await invoke<BoardData>('list_board_runs', { projectId })
       if (mine === ticket) {
+        dropUnlistedFlags(next.runs, next.flags)
         // Archived sessions (CA-08) stay off the board; History lists them under "Archived".
         data.value = { ...next, runs: filterByArchive(next.runs, 'live') }
         loaded = true

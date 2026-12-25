@@ -27,9 +27,6 @@
   "bodyPlaceholder": "e.g. Answer in at most five bullet points. No preamble.",
   "bodyCount": "{n} / {max}",
   "saved": "Style saved",
-  "deleteTitle": "Delete this style?",
-  "deleteMessage": "Sessions using it go back to their default style the next time they resume. If it is a default for new sessions, that default becomes None.",
-  "deleteSampleMessage": "Sessions using it go back to their default style the next time they resume. If it is a default for new sessions, that default becomes None. Restore sample styles brings it back.",
   "errors": {
     "nameRequired": "Enter a name.",
     "nameTooLong": "The name is too long (80 characters at most).",

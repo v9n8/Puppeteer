@@ -64,11 +64,13 @@ addRun('theirs', 'p2');
 // A side chat of `old` (TU-09) reads as missing.
 addRun('aside', 'p1');
 db.exec("UPDATE runs SET side_of_run_id = 'old' WHERE id = 'aside'");
-// Flags: the shared defaults (migration 0025), one of p1's own, one of p2's, and a shared one p1 hides.
-db.exec(`INSERT INTO session_flags (id, project_id, name, color, position, created_at, updated_at) VALUES
-  ('mine', 'p1', 'Release', 'info', 0, '${T0}', '${T0}'),
-  ('other', 'p2', 'Other team', 'info', 0, '${T0}', '${T0}'),
-  ('hidden', NULL, 'Hidden one', 'info', 9, '${T0}', '${T0}')`);
+// Flags: the shared defaults (migration 0025), one of p1's own, one of p2's, a shared one p1 hides,
+// and one of p1's own in the Trash.
+db.exec(`INSERT INTO session_flags (id, project_id, name, color, position, created_at, updated_at, deleted_at) VALUES
+  ('mine', 'p1', 'Release', 'info', 0, '${T0}', '${T0}', NULL),
+  ('other', 'p2', 'Other team', 'info', 0, '${T0}', '${T0}', NULL),
+  ('hidden', NULL, 'Hidden one', 'info', 9, '${T0}', '${T0}', NULL),
+  ('gone', 'p1', 'Trashed one', 'info', 1, '${T0}', '${T0}', '${T0}')`);
 db.exec("INSERT INTO project_hidden_flags (project_id, flag_id) VALUES ('p1', 'hidden')");
 
 // ---- Drive the server -------------------------------------------------------------
@@ -117,6 +119,8 @@ out = await drive([
   call('other-project-flag', 'session_flag_set', { run_id: 'w2', flag: 'other' }),
   call('hidden-flag', 'session_flag_set', { run_id: 'w2', flag: 'Hidden one' }),
   call('unknown-flag', 'session_flag_set', { run_id: 'w2', flag: 'Nope' }),
+  call('trashed-by-id', 'session_flag_set', { run_id: 'w2', flag: 'gone' }),
+  call('trashed-by-name', 'session_flag_set', { run_id: 'w2', flag: 'Trashed one' }),
 ]);
 check(!out['by-name']?.result?.isError && flagOf('old') === 'in_review', 'flag: a shared flag by name, any case');
 check(flagOf('c') === 'mine' && flagOf('w1') === 'backlog', "flag: the project's own flag, and a flag by id");
@@ -126,6 +130,11 @@ check(
 );
 check(refused(out['hidden-flag'], /hides/) && flagOf('w2') === null, 'flag: a flag the project hides is refused');
 check(refused(out['unknown-flag'], /No flag "Nope".*In Review.*Release/), 'flag: an unknown name lists the usable flags');
+check(!/Trashed one/.test(text(out['unknown-flag'])), 'flag: the list of usable flags leaves out one in the Trash');
+check(
+  refused(out['trashed-by-id'], /No flag "gone"/) && refused(out['trashed-by-name'], /No flag "Trashed one"/) && flagOf('w2') === null,
+  'flag: a flag in the Trash reads as unknown, by id and by name',
+);
 out = await drive([call('clear', 'session_flag_set', { run_id: 'old', flag: '' })]);
 check(!out.clear?.result?.isError && flagOf('old') === null, 'flag: an empty flag clears it');
 

@@ -4,10 +4,11 @@
 //! Every flag is a row of `session_flags` (migration 0023): shared when
 //! `project_id` is NULL, else that project's own. A project hides shared flags
 //! it does not use (`project_hidden_flags`); a session that already has a
-//! hidden flag keeps it. A session's flag is `runs.flag_id` (NULL = "No flag");
-//! deleting a flag clears it from its sessions. The defaults
-//! ([`DEFAULT_FLAGS`]) are rows too, with their key as id and `builtin_key`,
-//! put back by [`restore_defaults`] when deleted.
+//! hidden flag keeps it. A session's flag is `runs.flag_id` (NULL = "No flag").
+//! A deleted flag goes to the Trash (`trash_kinds::session_flag`): its sessions
+//! keep it, but every read here skips it; a purge clears it from them. The
+//! defaults ([`DEFAULT_FLAGS`]) are rows too, with their key as id and
+//! `builtin_key`, put back by [`restore_defaults`] when deleted.
 //!
 //! None of these commands is exposed to the phone Controller.
 
@@ -80,7 +81,7 @@ pub struct SessionFlagList {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct DeleteFlagOutcome {
-    /// Sessions that had the flag and now have none.
+    /// Sessions that had the flag and now have none: always 0, a flag in the Trash stays on its sessions.
     pub cleared_runs: u64,
 }
 
@@ -89,7 +90,7 @@ struct Changed<'a> {
     project_id: Option<&'a str>,
 }
 
-fn emit_changed(app: &AppHandle, project_id: Option<&str>) {
+pub(crate) fn emit_changed(app: &AppHandle, project_id: Option<&str>) {
     let _ = app.emit(CHANGED_EVENT, Changed { project_id });
 }
 
@@ -155,7 +156,7 @@ pub async fn list(db: &Db, project_id: Option<&str>) -> Result<Vec<SessionFlag>,
                 (SELECT COUNT(*) FROM runs r JOIN projects p ON p.id = r.project_id \
                  WHERE r.flag_id = f.id AND r.deleted_at IS NULL AND p.deleted_at IS NULL \
                    AND (? IS NULL OR r.project_id = ?)) AS run_count \
-         FROM session_flags f WHERE f.project_id IS NULL OR f.project_id = ? \
+         FROM session_flags f WHERE f.deleted_at IS NULL AND (f.project_id IS NULL OR f.project_id = ?) \
          ORDER BY f.project_id IS NOT NULL, f.position, f.name COLLATE NOCASE",
     )
     .bind(project_id)
@@ -168,9 +169,10 @@ pub async fn list(db: &Db, project_id: Option<&str>) -> Result<Vec<SessionFlag>,
     Ok(rows.into_iter().map(SessionFlag::with_stock_name).collect())
 }
 
-/// The scope (`None` = shared) of flag `id`; `Err` when there is no such flag.
+/// The scope (`None` = shared) of flag `id`; `Err` when there is no such flag
+/// outside the Trash, so no edit, hide or tag reaches a trashed one.
 async fn scope_of(db: &Db, id: &str) -> Result<Option<String>, String> {
-    sqlx::query_scalar::<_, Option<String>>("SELECT project_id FROM session_flags WHERE id = ?")
+    sqlx::query_scalar::<_, Option<String>>("SELECT project_id FROM session_flags WHERE id = ? AND deleted_at IS NULL")
         .bind(id)
         .fetch_optional(db)
         .await
@@ -197,11 +199,11 @@ async fn project_exists(db: &Db, project_id: &str) -> Result<bool, String> {
         .map_err(|e| e.to_string())
 }
 
-/// Whether another flag of the same scope already has `name`.
+/// Whether another live flag of the same scope already has `name` (one in the Trash does not count).
 async fn name_taken(db: &Db, project_id: Option<&str>, name: &str, except_id: Option<&str>) -> Result<bool, String> {
     sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(*) FROM session_flags \
-         WHERE IFNULL(project_id, '') = IFNULL(?, '') AND name = ? COLLATE NOCASE AND id IS NOT ?",
+        "SELECT COUNT(*) FROM session_flags WHERE deleted_at IS NULL \
+         AND IFNULL(project_id, '') = IFNULL(?, '') AND name = ? COLLATE NOCASE AND id IS NOT ?",
     )
     .bind(project_id)
     .bind(name)
@@ -271,30 +273,21 @@ pub async fn update(db: &Db, id: &str, name: Option<&str>, color: Option<&str>) 
     get(db, id).await
 }
 
-/// Delete a flag: its sessions become "No flag" and the projects hiding it drop
-/// the mark (the trigger of migration 0023). Returns the scope it was in too.
+/// Move a flag to the Trash: its sessions keep it and a project hiding it
+/// keeps the mark, so a restore brings both back; a purge from the Trash clears
+/// them (the trigger of migration 0023). Returns the scope it was in too.
 pub async fn delete(db: &Db, id: &str) -> Result<(DeleteFlagOutcome, Option<String>), String> {
     let scope = scope_of(db, id).await?;
-    let mut tx = db.begin().await.map_err(|e| e.to_string())?;
-    let cleared = sqlx::query("UPDATE runs SET flag_id = NULL WHERE flag_id = ?")
-        .bind(id)
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| e.to_string())?
-        .rows_affected();
-    sqlx::query("DELETE FROM session_flags WHERE id = ?")
-        .bind(id)
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| e.to_string())?;
-    tx.commit().await.map_err(|e| e.to_string())?;
-    Ok((DeleteFlagOutcome { cleared_runs: cleared }, scope))
+    if !crate::trash_kinds::session_flag::trash(db, id).await? {
+        return Err("Flag not found".into());
+    }
+    Ok((DeleteFlagOutcome { cleared_runs: 0 }, scope))
 }
 
 /// Put the flags of a scope in the order of `ids` (all of them, each once).
 pub async fn reorder(db: &Db, project_id: Option<&str>, ids: &[String]) -> Result<(), String> {
     let current: Vec<String> =
-        sqlx::query_scalar("SELECT id FROM session_flags WHERE IFNULL(project_id, '') = IFNULL(?, '')")
+        sqlx::query_scalar("SELECT id FROM session_flags WHERE deleted_at IS NULL AND IFNULL(project_id, '') = IFNULL(?, '')")
             .bind(project_id)
             .fetch_all(db)
             .await
@@ -312,46 +305,69 @@ pub async fn reorder(db: &Db, project_id: Option<&str>, ids: &[String]) -> Resul
     tx.commit().await.map_err(|e| e.to_string())
 }
 
-/// Put back the deleted defaults at the end of the shared flags, as seeded; one
-/// still there is left as it is, edited or not. A default whose name a shared
-/// flag of the user's took meanwhile comes back as "Name (2)", …. Returns the
-/// flags put back.
+/// Put back the deleted defaults: one in the Trash comes back as it was (same
+/// id, place, name and colour, its sessions with it), one gone for good comes
+/// back as seeded at the end of the shared flags; one still there is left as it
+/// is. A default whose name a shared flag of the user's took meanwhile comes
+/// back as "Name (2)", …. Returns the flags put back.
 pub async fn restore_defaults(db: &Db) -> Result<Vec<SessionFlag>, String> {
     let mut restored = Vec::new();
     for seed in DEFAULT_FLAGS {
-        let present: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM session_flags WHERE id = ? OR builtin_key = ?")
-            .bind(seed.key)
-            .bind(seed.key)
-            .fetch_one(db)
-            .await
-            .map_err(|e| e.to_string())?;
-        if present > 0 {
-            continue;
-        }
-        let mut name = seed.name.to_string();
-        let mut n = 2;
-        while name_taken(db, None, &name, None).await? {
-            name = format!("{} ({n})", seed.name);
-            n += 1;
-        }
-        let now = chrono::Utc::now().to_rfc3339();
-        sqlx::query(
-            "INSERT INTO session_flags (id, project_id, name, color, position, builtin_key, created_at, updated_at) \
-             VALUES (?, NULL, ?, ?, (SELECT IFNULL(MAX(position), -1) + 1 FROM session_flags WHERE project_id IS NULL), \
-                     ?, ?, ?)",
+        let row: Option<(String, String, bool)> = sqlx::query_as(
+            "SELECT id, name, deleted_at IS NOT NULL FROM session_flags WHERE id = ? OR builtin_key = ? \
+             ORDER BY deleted_at IS NOT NULL LIMIT 1",
         )
         .bind(seed.key)
-        .bind(&name)
-        .bind(seed.color)
         .bind(seed.key)
-        .bind(&now)
-        .bind(&now)
-        .execute(db)
+        .fetch_optional(db)
         .await
         .map_err(|e| e.to_string())?;
-        restored.push(get(db, seed.key).await?);
+        let id = match row {
+            Some((_, _, false)) => continue,
+            Some((id, name, true)) => {
+                let name = free_shared_name(db, &name, &id).await?;
+                sqlx::query("UPDATE session_flags SET name = ?, deleted_at = NULL WHERE id = ?")
+                    .bind(&name)
+                    .bind(&id)
+                    .execute(db)
+                    .await
+                    .map_err(|e| e.to_string())?;
+                id
+            }
+            None => {
+                let name = free_shared_name(db, seed.name, seed.key).await?;
+                let now = chrono::Utc::now().to_rfc3339();
+                sqlx::query(
+                    "INSERT INTO session_flags (id, project_id, name, color, position, builtin_key, created_at, updated_at) \
+                     VALUES (?, NULL, ?, ?, (SELECT IFNULL(MAX(position), -1) + 1 FROM session_flags WHERE project_id IS NULL), \
+                             ?, ?, ?)",
+                )
+                .bind(seed.key)
+                .bind(&name)
+                .bind(seed.color)
+                .bind(seed.key)
+                .bind(&now)
+                .bind(&now)
+                .execute(db)
+                .await
+                .map_err(|e| e.to_string())?;
+                seed.key.to_string()
+            }
+        };
+        restored.push(get(db, &id).await?);
     }
     Ok(restored)
+}
+
+/// `base`, else "base (2)", "base (3)", …: the first name no other live shared flag has.
+async fn free_shared_name(db: &Db, base: &str, id: &str) -> Result<String, String> {
+    let mut name = base.to_string();
+    let mut n = 2;
+    while name_taken(db, None, &name, Some(id)).await? {
+        name = format!("{base} ({n})");
+        n += 1;
+    }
+    Ok(name)
 }
 
 /// Hide (or show again) shared flag `flag_id` in `project_id`'s menus.
@@ -444,6 +460,7 @@ pub async fn update_session_flag(
 pub async fn delete_session_flag(app: AppHandle, db: State<'_, Db>, id: String) -> Result<DeleteFlagOutcome, String> {
     let (outcome, scope) = delete(db.inner(), &id).await?;
     emit_changed(&app, scope.as_deref());
+    crate::commands::trash::emit_changed(&app);
     Ok(outcome)
 }
 
@@ -668,20 +685,23 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
-    async fn delete_clears_its_sessions_and_hidden_marks() {
+    async fn delete_moves_to_the_trash_and_keeps_its_sessions_and_hidden_marks() {
         let db = test_db().await;
         for i in 0..5 {
             add_run(&db, &format!("r{i}"), "p1", Some("in_progress")).await;
         }
-        add_run(&db, "other", "p1", Some("done")).await;
         set_hidden(&db, "p1", "in_progress", true).await.unwrap();
         let (outcome, scope) = delete(&db, "in_progress").await.unwrap();
-        assert_eq!((outcome, scope), (DeleteFlagOutcome { cleared_runs: 5 }, None));
-        assert_eq!(run_flag(&db, "r0").await, None);
-        assert_eq!(run_flag(&db, "other").await.as_deref(), Some("done"));
+        assert_eq!((outcome, scope), (DeleteFlagOutcome { cleared_runs: 0 }, None));
+        assert_eq!(run_flag(&db, "r0").await.as_deref(), Some("in_progress"));
         let marks: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM project_hidden_flags").fetch_one(&db).await.unwrap();
-        assert_eq!(marks, 0);
+        assert_eq!(marks, 1);
+        assert!(!ids(&list(&db, Some("p1")).await.unwrap()).contains(&"in_progress"));
+        // In the Trash: no second delete, edit, hide or tag.
         assert!(delete(&db, "in_progress").await.is_err());
+        assert!(update(&db, "in_progress", Some("x"), None).await.is_err());
+        assert!(set_hidden(&db, "p2", "in_progress", true).await.is_err());
+        assert!(tag_run(&db, "r1", Some("in_progress")).await.is_err());
     }
 
     #[tokio::test]
@@ -689,7 +709,8 @@ pub(crate) mod tests {
         let db = test_db().await;
         assert!(restore_defaults(&db).await.unwrap().is_empty());
         add_run(&db, "r1", "p1", Some("backlog")).await;
-        delete(&db, "in_review").await.unwrap();
+        // Gone for good (purged from the Trash): back as seeded, at the end.
+        sqlx::query("DELETE FROM session_flags WHERE id = 'in_review'").execute(&db).await.unwrap();
         update(&db, "backlog", Some("Look again"), Some("info")).await.unwrap();
         let mine = create(&db, None, "Blocked", "destructive").await.unwrap();
 
@@ -706,7 +727,7 @@ pub(crate) mod tests {
         assert_eq!((edited.name.as_str(), edited.color.as_str(), edited.run_count), ("Look again", "info", 1));
         assert!(restore_defaults(&db).await.unwrap().is_empty());
 
-        // A shared flag of the user's took a default's name meanwhile.
+        // In the Trash, and a shared flag of the user's took its name meanwhile.
         delete(&db, "done").await.unwrap();
         create(&db, None, "done", "info").await.unwrap();
         let back = restore_defaults(&db).await.unwrap();

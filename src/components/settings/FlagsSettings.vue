@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Settings › Flag (V3-20): the shared session flags. Add / edit in a dialog, change a
-// colour from the row's dot, delete with a confirm, reorder by pointer or keyboard,
+// colour from the row's dot, delete (to the Trash, with Undo), reorder by pointer or keyboard,
 // and put back the deleted defaults. Every write goes through the sessionFlags store,
 // which reloads this list and tells the other windows.
 import { computed, onMounted, ref } from 'vue'
@@ -11,9 +11,9 @@ import FlagRow from './FlagRow.vue'
 import FlagEditorModal from '@/components/flags/FlagEditorModal.vue'
 import { useFlagTargets } from '@/components/sessions/useFlagTargets'
 import { useDragSort } from '@/composables/useDragSort'
-import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
+import { useTrashToast } from '@/composables/useTrashToast'
 import { useSessionFlagsStore } from '@/stores/sessionFlags'
 import { useProjectsStore } from '@/stores/projects'
 import { useWorkspaceTabsStore } from '@/stores/workspaceTabs'
@@ -26,9 +26,9 @@ const ROW_PX = 44
 const LINK_MARK = '\u0001'
 
 const { t } = useI18n()
-const { confirm } = useConfirm()
 const { toast } = useToast()
 const { toastError } = useFeatureErrorToast()
+const trashToast = useTrashToast()
 const store = useSessionFlagsStore()
 const projects = useProjectsStore()
 const tabs = useWorkspaceTabsStore()
@@ -124,17 +124,11 @@ async function setColor(flag: SessionFlag, color: ProjectColor) {
   }
 }
 
+// No confirm: the flag goes to the Trash (its Sessions keep it) and the toast undoes it.
 async function removeFlag(flag: SessionFlag) {
-  const name = flagLabel(flag)
-  const ok = await confirm({
-    title: t('sessionFlags.settings.deleteTitle', { name }),
-    message: t(flag.run_count > 0 ? 'sessionFlags.settings.deleteMessage' : 'sessionFlags.settings.deleteMessageNone', { n: flag.run_count }),
-    confirmLabel: t('sessionFlags.settings.deleteConfirm'),
-  })
-  if (!ok) return
   try {
-    const cleared = await store.remove(flag)
-    toast.success(t(cleared > 0 ? 'sessionFlags.settings.deleted' : 'sessionFlags.settings.deletedNone', { name, n: cleared }))
+    await store.remove(flag)
+    trashToast.movedToTrash(flagLabel(flag), () => store.restore(flag))
   } catch (e) {
     toastError(e, { summary: t('sessionFlags.settings.deleteFailed') })
   }

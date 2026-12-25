@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
   boardColumns, canDrop, cardStatus, cardTitle, dropFlagId, filterCards, groupCards, listSpan, moveSelection, planGroupDrop,
-  resolveBoardProject, NO_FLAG_COLUMN,
+  resolveBoardProject, dropUnlistedFlags, NO_FLAG_COLUMN,
 } from '../flagBoard.ts'
 
 const flag = (id, extra = {}) => ({
@@ -210,4 +210,25 @@ test('the open board reloads when the window gets focus back', () => {
   assert.ok(start && stop, 'start / stop not found')
   assert.match(start[1], /window\.addEventListener\('focus', reloadIfOpen\)/)
   assert.match(stop[1], /window\.removeEventListener\('focus', reloadIfOpen\)/)
+})
+
+// A flag in the Trash is not in the payload's flags but stays on its sessions (TB-09):
+// their cards sit in No flag, while a flag the project hides keeps its cards off the board.
+test('dropUnlistedFlags: a card whose flag the payload does not list goes to No flag', () => {
+  const cards = [
+    { id: '1', project_id: 'p1', flag_id: 'gone' },
+    { id: '2', project_id: 'p1', flag_id: 'b' },
+    { id: '3', project_id: 'p1', flag_id: 'mine' },
+    { id: '4', project_id: 'p2', flag_id: 'mine' },
+    { id: '5', project_id: 'p1', flag_id: null },
+  ]
+  assert.equal(dropUnlistedFlags(cards, flags), 2)
+  assert.deepEqual(cards.map((c) => c.flag_id), [null, 'b', 'mine', null, null])
+  const grouped = groupCards(cards, boardColumns(flags, 'project'))
+  assert.deepEqual(grouped.get(NO_FLAG_COLUMN).map((c) => c.id), ['1', '4', '5'])
+})
+
+test('the board store drops unlisted flags from every payload it loads', () => {
+  const store = readFileSync(new URL('../../stores/flagBoard.ts', import.meta.url), 'utf8')
+  assert.match(store, /dropUnlistedFlags\(next\.runs, next\.flags\)/)
 })

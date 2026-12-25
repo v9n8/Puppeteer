@@ -12,8 +12,8 @@ import ProjectOwnFlagRow from '@/components/projects/ProjectOwnFlagRow.vue'
 import FlagEditorModal from '@/components/flags/FlagEditorModal.vue'
 import { useFlagTargets } from '@/components/sessions/useFlagTargets'
 import { useDragSort } from '@/composables/useDragSort'
-import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
+import { useTrashToast } from '@/composables/useTrashToast'
 import { useSessionFlagsStore } from '@/stores/sessionFlags'
 import type { Project } from '@/stores/projects'
 import { keyboardMove, moveId } from '@/lib/flagEditor'
@@ -24,8 +24,8 @@ const ROW_PX = 44
 const props = defineProps<{ project: Project }>()
 
 const { t } = useI18n()
-const { confirm } = useConfirm()
 const { toast } = useToast()
+const trashToast = useTrashToast()
 const store = useSessionFlagsStore()
 const { canManage, openManage } = useFlagTargets()
 
@@ -107,16 +107,11 @@ function cancelLift() {
   localIds.value = null
 }
 
+// No confirm: the flag goes to the Trash (its Sessions keep it) and the toast undoes it.
 async function removeFlag(flag: SessionFlag) {
-  const name = flagLabel(flag)
-  const ok = await confirm({
-    title: t('sessionFlags.project.deleteTitle', { name }),
-    message: t(flag.run_count > 0 ? 'sessionFlags.project.deleteMessage' : 'sessionFlags.project.deleteMessageNone', { n: flag.run_count }),
-    confirmLabel: t('sessionFlags.project.deleteConfirm'),
-  })
-  if (!ok) return
   try {
     await store.remove(flag)
+    trashToast.movedToTrash(flagLabel(flag), () => store.restore(flag))
   } catch (e) {
     toast.error(String(e))
   }

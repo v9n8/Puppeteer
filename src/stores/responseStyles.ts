@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { listen } from '@tauri-apps/api/event'
 import { invoke } from '@/lib/tauri'
 import { startListsSync } from '@/lib/listsSync'
+import { TRASH_COMMANDS } from '@/lib/trashKinds'
 import { NO_STYLE, type ResponseStyle, type ResponseStyleList } from '@/lib/responseStyles'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useProjectsStore } from '@/stores/projects'
@@ -47,16 +48,24 @@ export const useResponseStylesStore = defineStore('responseStyles', () => {
     return style
   }
 
+  /** Move a style to the Trash. */
   async function remove(id: string) {
     await invoke('delete_response_style', { id })
     styles.value = styles.value.filter((s) => s.id !== id)
-    // The backend set the defaults that pointed at it back to "No style": follow,
-    // so the pickers don't show a deleted style until the next reload.
+    // The backend set the defaults that pointed at it back to "No style" (a restore
+    // does not bring them back): follow, so the pickers don't show a trashed style
+    // until the next reload.
     for (const p of useProjectsStore().projects) {
       if (p.session_defaults.style === id) p.session_defaults.style = NO_STYLE
     }
     const app = useAppSettingsStore()
     if (!app.settings || app.settings.default_style === id) app.refresh().catch(() => {})
+  }
+
+  /** Take a style out of the Trash (the Undo of `remove`) and re-read the list. */
+  async function restore(id: string) {
+    await invoke(TRASH_COMMANDS.restore, { kind: 'response_style', id })
+    await load(loadedProject)
   }
 
   /** Put back the deleted samples; returns them. */
@@ -70,5 +79,5 @@ export const useResponseStylesStore = defineStore('responseStyles', () => {
     return restored
   }
 
-  return { styles, loaded, load, create, update, remove, restoreSamples }
+  return { styles, loaded, load, create, update, remove, restore, restoreSamples }
 })

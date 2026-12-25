@@ -4,6 +4,7 @@
 // (commands/flag_board.rs) lists the sessions and flags; `set_run_flag` is the
 // only write and enforces the same drop rule again.
 import type { SessionFlag } from './sessionFlags.ts'
+import { clearGoneFlags } from './flagFilter.ts'
 
 /** One project's board, or every project's. */
 export type BoardMode = 'project' | 'all'
@@ -54,6 +55,18 @@ export function groupCards<C extends { flag_id?: string | null }>(
   const grouped = new Map<string, C[]>(columns.map((c) => [c.id, []]))
   for (const card of cards) grouped.get(card.flag_id || NO_FLAG_COLUMN)?.push(card)
   return grouped
+}
+
+/**
+ * Clears (in place) the flag of cards whose flag `flags` (the board payload's) does not offer
+ * their project: a flag in the Trash stays on its sessions, and their cards sit in No flag. A
+ * flag the project hides is still listed, so those cards keep it. Returns how many changed.
+ */
+export function dropUnlistedFlags(
+  cards: Iterable<{ project_id: string; flag_id?: string | null }>,
+  flags: readonly Pick<SessionFlag, 'id' | 'project_id'>[],
+): number {
+  return clearGoneFlags(cards, (projectId) => flags.filter((f) => f.project_id === null || f.project_id === projectId))
 }
 
 export interface FilteredColumn<C> {
