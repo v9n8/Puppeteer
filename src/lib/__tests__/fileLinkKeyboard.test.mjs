@@ -95,9 +95,12 @@ test('bare paths StreamLog links are focusable; the shared decorateFileLinks sta
   assert.doesNotMatch(fnBody(libSrc, 'decorateFileLinks'), /markFileLinkFocusable/)
 })
 
-const vue = readFileSync(new URL('../../components/StreamLog.vue', import.meta.url), 'utf8')
-const template = vue.slice(vue.indexOf('<template>'), vue.lastIndexOf('</template>')).replace(/<!--[\s\S]*?-->/g, '')
+const sfc = (rel) => readFileSync(new URL(`../../components/${rel}`, import.meta.url), 'utf8')
+const templateOf = (vue) => vue.slice(vue.indexOf('<template>'), vue.lastIndexOf('</template>')).replace(/<!--[\s\S]*?-->/g, '')
+const vue = sfc('StreamLog.vue')
 const script = vue.slice(0, vue.indexOf('<template>'))
+// The log and its tool cards (Bash and Edit, then every other tool).
+const templates = ['StreamLog.vue', 'sessions/StreamBashEditCard.vue', 'sessions/StreamToolEntry.vue'].map((rel) => templateOf(sfc(rel)))
 
 /** Opening / closing tags of the template, read with quoted attribute values intact. */
 function tags(src) {
@@ -117,7 +120,7 @@ function tags(src) {
 }
 
 test('StreamLog: path controls are real buttons, never nested in another button', () => {
-  const all = tags(template)
+  const all = templates.flatMap((template) => tags(template))
   for (const tag of all.filter((t) => t.includes('role="button"'))) {
     assert.match(tag, /tabindex=/, tag)
   }
@@ -127,23 +130,27 @@ test('StreamLog: path controls are real buttons, never nested in another button'
     assert.match(tag, /^<button\s/, tag)
     assert.match(tag, /type="button"/, tag)
   }
-  let depth = 0
-  let max = 0
-  for (const tag of all) {
-    if (/^<button[\s>]/.test(tag) && !tag.endsWith('/>')) max = Math.max(max, ++depth)
-    else if (tag.startsWith('</button')) depth--
+  for (const template of templates) {
+    let depth = 0
+    let max = 0
+    for (const tag of tags(template)) {
+      if (/^<button[\s>]/.test(tag) && !tag.endsWith('/>')) max = Math.max(max, ++depth)
+      else if (tag.startsWith('</button')) depth--
+    }
+    assert.equal(depth, 0)
+    assert.ok(max <= 1, `button nesting depth ${max}`)
   }
-  assert.equal(depth, 0)
-  assert.ok(max <= 1, `button nesting depth ${max}`)
 })
 
 test('StreamLog: prose containers listen for Enter once, from mounted', () => {
-  const directive = script.slice(script.indexOf('const vFileLinks'), script.indexOf('function linkFiles'))
+  const links = readFileSync(new URL('../../composables/useStreamLogLinks.ts', import.meta.url), 'utf8')
+  const directive = links.slice(links.indexOf('const vFileLinks'), links.indexOf('function linkFiles'))
   const mounted = directive.split('\n').find((l) => l.includes('mounted:')) ?? ''
   const updated = directive.split('\n').find((l) => l.includes('updated:')) ?? ''
   assert.match(mounted, /listenFileLinkKeys\(el\)/)
   assert.doesNotMatch(updated, /listenFileLinkKeys|addEventListener/)
   assert.doesNotMatch(script, /function setFileLink/)
+  assert.doesNotMatch(links, /function setFileLink/)
 })
 
 test('main.css gives a focused file link a visible ring', () => {

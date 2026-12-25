@@ -17,9 +17,9 @@ function block(src, start, end) {
 
 test('StreamLog cancels its height frame and its copy timers on unmount', () => {
   const log = read('../../components/StreamLog.vue')
-  const unmount = block(log, 'onBeforeUnmount(() => {', '\n})')
-  assert.match(unmount, /cancelAnimationFrame\(applyFrame\)/)
-  assert.match(unmount, /for \(const t of copyTimers\) clearTimeout\(t\)/)
+  const heights = read('../../composables/useEntryHeights.ts')
+  assert.match(block(heights, 'onBeforeUnmount(() => {', '\n  })'), /cancelAnimationFrame\(applyFrame\)/)
+  assert.match(block(log, 'onBeforeUnmount(() => {', '\n})'), /for \(const t of copyTimers\) clearTimeout\(t\)/)
   const copy = block(log, 'async function copyCommand(', '\n}')
   assert.match(copy, /copyTimers\.add\(timer\)/)
   assert.match(copy, /copyTimers\.delete\(timer\)/)

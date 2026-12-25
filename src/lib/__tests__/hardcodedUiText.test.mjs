@@ -1,5 +1,5 @@
 // UI text that was written in English straight into the template goes through
-// i18n (StreamLog.vue is left for its split: it is over the file-size cap).
+// i18n.
 // Static check: the repo has no component-mount tests.
 // Run: node --test src/lib/__tests__/hardcodedUiText.test.mjs
 import { test } from 'node:test'

@@ -8,15 +8,18 @@ import { readFileSync } from 'node:fs'
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8')
 const STREAM_LOG = '../../components/StreamLog.vue'
+// The log's tool cards: Bash and Edit, then every other tool.
+const BASH_EDIT = '../../components/sessions/StreamBashEditCard.vue'
+const TOOL_ENTRY = '../../components/sessions/StreamToolEntry.vue'
 
 test('tool cards use the shared flat .tool-card class', () => {
-  const log = read(STREAM_LOG)
+  const cards = [BASH_EDIT, TOOL_ENTRY].map(read)
   const task = read('../../components/sessions/TaskToolCard.vue')
-  for (const src of [log, task]) {
+  for (const src of [read(STREAM_LOG), ...cards, task]) {
     assert.doesNotMatch(src, /bg-card\/80/)
     assert.doesNotMatch(src, /shadow-black\/20/)
   }
-  assert.equal(log.match(/class="tool-card"/g)?.length, 9)
+  assert.equal(cards.join('\n').match(/class="tool-card"/g)?.length, 9)
   assert.match(task, /class="tool-card min-w-0"/)
 })
 
@@ -29,7 +32,7 @@ test('main.css: .tool-card is a solid card surface with a 3px bar and no shadow'
 })
 
 test('the COMMAND label on the dark command strip is white/60', () => {
-  const log = read(STREAM_LOG)
+  const log = read(BASH_EDIT)
   assert.match(log, /uppercase tracking-wider text-white\/60/)
   assert.doesNotMatch(log, /uppercase tracking-wider text-white\/40/)
 })
@@ -66,9 +69,10 @@ test('diff views take their add / delete colours from diffTone', () => {
     assert.doesNotMatch(src, /(bg|text)-(emerald|red)-\d/, rel)
     assert.match(src, /from '@\/lib\/diffTone'/, rel)
   }
-  // StreamLog keeps non-diff emerald (terminal command, Sparkles icon): only its edit stats move.
-  const log = read(STREAM_LOG)
-  assert.doesNotMatch(log, /text-emerald-600 dark:text-emerald-400\/80/)
-  assert.doesNotMatch(log, /text-red-600 dark:text-red-400\/80/)
-  assert.match(log, /from '@\/lib\/diffTone'/)
+  // The log keeps non-diff emerald (terminal command, Sparkles icon): only its edit stats move.
+  for (const rel of [STREAM_LOG, BASH_EDIT, TOOL_ENTRY]) {
+    assert.doesNotMatch(read(rel), /text-emerald-600 dark:text-emerald-400\/80/, rel)
+    assert.doesNotMatch(read(rel), /text-red-600 dark:text-red-400\/80/, rel)
+  }
+  assert.match(read(BASH_EDIT), /from '@\/lib\/diffTone'/)
 })

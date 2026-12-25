@@ -219,9 +219,10 @@ test('UR-16: long text in the log wraps instead of scrolling the conversation si
   // AskUserQuestion, TodoWrite and the fullscreen question.
   // stderr lines render in TurnFailureCard (their head, or the failure's name).
   assert.match(read('../../components/sessions/TurnFailureCard.vue'), /<span class="min-w-0 whitespace-pre-wrap break-all">\{\{ errorTitle \}\}<\/span>/)
-  assert.match(log, /text-foreground\/85 \[overflow-wrap:anywhere\]">\{\{ q\.question \}\}/)
-  assert.match(log, /<div class="min-w-0 \[overflow-wrap:anywhere\]"><span class="font-medium text-foreground\/80">\{\{ opt\.label \}\}/)
-  assert.match(log, /<span class="min-w-0 \[overflow-wrap:anywhere\]" :class="\{\n\s*'line-through/)
+  const tools = read('../../components/sessions/StreamToolEntry.vue')
+  assert.match(tools, /text-foreground\/85 \[overflow-wrap:anywhere\]">\{\{ q\.question \}\}/)
+  assert.match(tools, /<div class="min-w-0 \[overflow-wrap:anywhere\]"><span class="font-medium text-foreground\/80">\{\{ opt\.label \}\}/)
+  assert.match(tools, /<span class="min-w-0 \[overflow-wrap:anywhere\]" :class="\{\n\s*'line-through/)
   assert.match(log, /v-else-if="fullscreen\.plain" class="min-w-0 [^"]*\[overflow-wrap:anywhere\]"/)
   // A local command's output folds to 3 lines and opens on a click; its args chip truncates.
   const cmd = read('../../components/sessions/LocalCommandMark.vue')

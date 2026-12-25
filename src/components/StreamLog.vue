@@ -1,27 +1,17 @@
 <script setup lang="ts">
-import { ref, shallowRef, computed, watch, nextTick, onMounted, onBeforeUnmount, toRaw, type Component, type Directive } from 'vue'
+import { ref, shallowRef, computed, watch, nextTick, onBeforeUnmount, toRaw, type Directive } from 'vue'
 import { useI18n } from 'vue-i18n'
-import {
-  ChevronRight, Wrench, Sparkles, CheckCircle2, XCircle, Cpu, AlertTriangle, Info,
-  Terminal, FilePen, FilePlus2, FileText, Search, Globe, ListTodo, Archive, Copy, Check,
-  Bot, MessageCircleQuestion, Circle, CircleDot, ClipboardList, Server, BookOpen, BellRing,
-} from 'lucide-vue-next'
-import type { LiveStatus, StreamEntry, TaskProgress } from '@/lib/streamEvents'
-import { taskDoing } from '@/lib/taskActivity'
+import { ChevronRight, Sparkles, Cpu, AlertTriangle, Info, FileText, Archive, BookOpen, BellRing } from 'lucide-vue-next'
+import type { LiveStatus, StreamEntry } from '@/lib/streamEvents'
 import { vMermaid } from '@/lib/mermaid'
 import { vCopyCode } from '@/lib/copyCode'
 import { vLiveHtml } from '@/lib/liveHtml'
-import { editParts, editStats } from '@/lib/editStats'
-import { DIFF_ADD_STAT, DIFF_DEL_STAT } from '@/lib/diffTone'
-import { toolFileTarget, toolFileTargets } from '@/lib/toolFiles'
-import { toolStyle as toolLook, type ToolIconName } from '@/lib/toolStyle'
+import { bashInfo, isBash, isEditTool, isPlanTool } from '@/lib/streamLogTools'
 import IdeContextChip from './IdeContextChip.vue'
 import SentQuoteCard from './SentQuoteCard.vue'
 import SentRefGroup from './SentRefGroup.vue'
-import DiffView from './DiffView.vue'
 import MsgActions, { type MsgActionsState } from './sessions/MsgActions.vue'
 import TurnActivityHeader from './sessions/TurnActivityHeader.vue'
-import SubagentGroup from './sessions/SubagentGroup.vue'
 import SubagentLateMark from './sessions/SubagentLateMark.vue'
 import AsyncQuestionCard from './sessions/AsyncQuestionCard.vue'
 import StreamingText from './StreamingText.vue'
@@ -32,19 +22,16 @@ import AutoCompactMark from './sessions/AutoCompactMark.vue'
 import ThinkingBlock from './sessions/ThinkingBlock.vue'
 import LocalCommandMark from './sessions/LocalCommandMark.vue'
 import PromptImages from './sessions/PromptImages.vue'
-import ToolResultImages from './sessions/ToolResultImages.vue'
-import TaskToolCard from './sessions/TaskToolCard.vue'
-import { isTaskCardTool } from '@/lib/taskToolCard'
-import { isTodoTool, todoItems, todoStats } from '@/lib/todoWriteCard'
+import StreamBashEditCard from './sessions/StreamBashEditCard.vue'
+import StreamToolEntry from './sessions/StreamToolEntry.vue'
 import { CollapsibleMessage } from '@/components/ui'
 import { pickSurface, quoteTargetFor } from '@/lib/selectionSurface'
 import { selectionHost, selectionQuoteNote, selectionSurfaces, surfaceEls } from '@/composables/useSelectionSurface'
 import { answerAnchorAt, turnActionText, turnFooters, turnPromptAt, type TurnAction, type TurnFooter } from '@/lib/turnActions'
 import {
-  activityMatches, activityOpen, formatActivityDuration, subagentFindHits, turnActivity, type TurnActivity, type TurnActivityMap,
+  activityMatches, activityOpen, subagentFindHits, turnActivity, type TurnActivity, type TurnActivityMap,
 } from '@/lib/turnActivity'
-import { isAgentToolName as isAgentTool, latestSubagentTool, subagentGroups } from '@/lib/subagentGroups'
-import { agentTierLabel } from '@/lib/subagentModel'
+import { subagentGroups } from '@/lib/subagentGroups'
 // A namespace the script uses too: vue-tsc 2.2 skips v-memo on a <template v-for>,
 // so a name used only there reads as unused (TS6133).
 import * as streamEntryMemo from '@/lib/streamEntryMemo'
@@ -55,7 +42,9 @@ import { hasThinkingText } from '@/lib/turnModel'
 import { sentBubbleView, type QuoteCard, type QuoteSetView, type RunQuote } from '@/lib/quote'
 import { useSentPromptBlocks } from './useSentPromptBlocks'
 import { QUOTE_BLOCK_ATTR, QUOTE_PROMPT_ATTR, QUOTE_SRC_ATTR, type QuoteAnchor } from '@/lib/quoteAnchor'
-import { codePathCandidate, findPlainPaths, hrefFileRef, linkPlainPaths, listenFileLinkKeys, parseLineRef, setFileLink, splitLineRef, type PathChecker } from '@/lib/fileLinks'
+import type { PathChecker } from '@/lib/fileLinks'
+import { useStreamLogLinks } from '@/composables/useStreamLogLinks'
+import { useEntryHeights } from '@/composables/useEntryHeights'
 import { useStreamLogDesktop } from './streamLogDesktop'
 
 const { t, locale } = useI18n()
@@ -117,189 +106,7 @@ function toggleCompact(i: number) {
   expandedCompacts.value = next
 }
 
-// Directive: mark inline `<code>` tokens and bare paths in the text that name a
-// real file so they render as clickable file links (handled by the container's
-// click listener). Runs only when an entry renders, never on scroll.
-const vFileLinks = {
-  mounted: (el: HTMLElement) => { listenFileLinkKeys(el); linkFiles(el) },
-  updated: (el: HTMLElement) => linkFiles(el),
-}
-
-function linkFiles(el: HTMLElement) {
-  decorateFileLinks(el)
-  linkPlainPaths(el, props.fileMatcher, props.pathChecker)
-}
-
-function decorateFileLinks(el: HTMLElement) {
-  const match = props.fileMatcher
-  const checker = props.pathChecker
-  if (!match && !checker) return
-  const unknown: Array<{ code: HTMLElement; raw: string; path: string }> = []
-  el.querySelectorAll('code').forEach((code) => {
-    if (code.closest('pre')) return // skip multi-line code blocks
-    const raw = (code.textContent ?? '').trim()
-    // The project list leaves git-ignored files out, so a token it doesn't know
-    // is asked of the disk: an ignored file is still one the user can open.
-    const matched = match?.(raw) ?? null
-    const candidate = matched ? null : codePathCandidate(raw)
-    const known = candidate ? checker?.known(candidate) : undefined
-    setFileLink(code, matched ?? (known ? candidate : null))
-    if (candidate && known === undefined) unknown.push({ code, raw, path: candidate })
-  })
-  if (!checker || !unknown.length) return
-  checker.check(unknown.map((u) => u.path)).then(() => {
-    for (const u of unknown) {
-      // Re-rendered while the answer was on its way: that render decides.
-      if (!u.code.isConnected || (u.code.textContent ?? '').trim() !== u.raw) continue
-      if (checker.known(u.path)) setFileLink(u.code, u.path)
-    }
-  }, () => { /* backend unavailable: leave as text */ })
-}
-
-function onProseClick(e: MouseEvent) {
-  const target = e.target as HTMLElement
-  // Inline `<code>` or a bare path in the text that names a file.
-  const code = target.closest('.file-link[data-file-path]') as HTMLElement | null
-  const codePath = code?.getAttribute('data-file-path')
-  if (codePath) {
-    e.preventDefault()
-    emit('open-file', codePath, parseLineRef(code?.textContent ?? ''))
-    return
-  }
-  // Markdown link: never let the webview follow it (a relative href blanks the
-  // whole SPA). Open project files in the viewer, external URLs in the browser.
-  const anchor = target.closest('a') as HTMLAnchorElement | null
-  if (anchor) {
-    e.preventDefault()
-    const href = anchor.getAttribute('href') ?? ''
-    if (!href) return
-    if (/^(https?:|mailto:)/i.test(href)) {
-      emit('open-url', href)
-      return
-    }
-    const ref = hrefFileRef(href)
-    if (!ref) return
-    const path = props.fileMatcher?.(ref.path) ?? null
-    if (path) {
-      emit('open-file', path, ref.line)
-      return
-    }
-    // Not in the project list (outside the project, ignored, or created after
-    // the list loaded): open it only when it is a real file.
-    void props.fileExists?.(ref.path).then((ok) => {
-      if (ok) emit('open-file', ref.path, ref.line)
-    })
-  }
-}
-
-// Right-click on a file link (inline code, a bare path, a prompt token, a
-// markdown link to a file): Open · Open in VS Code · Reveal in Finder · Copy
-// path. A link to a URL keeps the webview's own menu.
-const linkMenu = ref<{ path: string; line: number | null; x: number; y: number } | null>(null)
-
-function onLinkContextMenu(e: MouseEvent) {
-  if (!props.projectPath) return
-  const target = e.target as HTMLElement
-  const at = { x: e.clientX, y: e.clientY }
-  const link = target.closest('[data-file-path]') as HTMLElement | null
-  const linkPath = link?.getAttribute('data-file-path')
-  if (linkPath) {
-    e.preventDefault()
-    linkMenu.value = { path: linkPath, line: parseLineRef(link?.textContent ?? ''), ...at }
-    return
-  }
-  const anchor = target.closest('.markdown-output a') as HTMLAnchorElement | null
-  const ref = anchor ? hrefFileRef(anchor.getAttribute('href') ?? '') : null
-  if (!ref) return
-  e.preventDefault()
-  const path = props.fileMatcher?.(ref.path) ?? null
-  if (path) {
-    linkMenu.value = { path, line: ref.line, ...at }
-    return
-  }
-  void props.fileExists?.(ref.path).then((ok) => {
-    if (ok) linkMenu.value = { path: ref.path, line: ref.line, ...at }
-  })
-}
-
-// Return the file path a tool acts on, or null when the tool isn't file-based.
-// Engine-agnostic: Claude's `file_path` and Codex's `fileChange` / `apply_patch`
-// payloads both resolve here (see `@/lib/toolFiles`).
-function fileTarget(input: unknown): string | null {
-  return toolFileTarget(input)
-}
-
-// How many *extra* files the same call touches — Codex can patch several files
-// in one `fileChange` item, and only the first fits in the header.
-function extraFileCount(input: unknown): number {
-  return Math.max(toolFileTargets(input).length - 1, 0)
-}
-
-// lib/toolStyle names each tool's icon; map the name to its lucide component.
-const TOOL_ICONS: Record<ToolIconName, Component> = {
-  Server, Terminal, FilePen, FilePlus2, FileText, Search, Globe, ListTodo, Bot, MessageCircleQuestion, ClipboardList, Wrench,
-}
-function toolStyle(name: string) {
-  const s = toolLook(name)
-  return { ...s, icon: TOOL_ICONS[s.iconName] }
-}
-
-// Bash-family tools get a dedicated terminal-style renderer (command + output),
-// instead of the generic raw-JSON input dump used for other tools.
-const BASH_TOOLS = new Set(['bash', 'bashoutput', 'killshell', 'killbash'])
-function isBash(name: string): boolean {
-  return BASH_TOOLS.has((name || '').toLowerCase())
-}
-
-interface BashInfo {
-  command: string
-  description: string
-  timeout?: number
-  background: boolean
-}
-
-// Normalize a Bash tool `input` (Claude sends an object with command/description;
-// Codex sends `{ command }` where command may itself be an object) into the
-// fields the terminal card renders. Memoized per input object: the template
-// reads bashInfo several times per entry and the entries array is stable.
-const bashInfoCache = new WeakMap<object, BashInfo>()
-function bashInfo(input: unknown): BashInfo {
-  if (input && typeof input === 'object') {
-    const hit = bashInfoCache.get(input)
-    if (hit) return hit
-    const info = computeBashInfo(input)
-    bashInfoCache.set(input, info)
-    return info
-  }
-  return computeBashInfo(input)
-}
-function computeBashInfo(input: unknown): BashInfo {
-  if (typeof input === 'string') return { command: input, description: '', background: false }
-  if (!input || typeof input !== 'object') return { command: String(input ?? ''), description: '', background: false }
-  const obj = input as Record<string, unknown>
-  const rawCmd = obj.command ?? obj.cmd ?? obj.shell_command ?? ''
-  const command = typeof rawCmd === 'string' ? rawCmd : JSON.stringify(rawCmd, null, 2)
-  const description = typeof obj.description === 'string' ? obj.description : ''
-  const timeout = typeof obj.timeout === 'number' ? obj.timeout : undefined
-  const background = obj.run_in_background === true
-  return { command, description, timeout, background }
-}
-
-// The header's primary line: purpose (description) when available, else the
-// command itself. Shell-management tools (BashOutput / KillShell / KillBash)
-// carry no command — they reference a background shell by id — so fall back to
-// a readable label instead of showing a blank line.
-function bashHeadline(name: string, input: unknown): string {
-  const { description, command } = bashInfo(input)
-  if (description) return description
-  if (command) return command
-  const o = asObj(input)
-  const shellRef = asStr(o.bash_id) || asStr(o.shell_id)
-  const n = (name || '').toLowerCase()
-  if (n === 'bashoutput') return shellRef ? t('streamLog.readOutputWithRef', { ref: shellRef }) : t('streamLog.readShellOutput')
-  if (n === 'killshell' || n === 'killbash') return shellRef ? t('streamLog.killShellWithRef', { ref: shellRef }) : t('streamLog.killShell')
-  return name || t('streamLog.fallbackCommand')
-}
+const { vFileLinks, onProseClick, linkMenu, onLinkContextMenu, promptPathsVersion, userSegments } = useStreamLogLinks(props, emit)
 
 // Per-entry "copied" flash for the command copy button.
 const copiedCmd = ref<Record<number, boolean>>({})
@@ -313,108 +120,6 @@ async function copyCommand(i: number, input: unknown) {
   } catch {
     // Clipboard denied — ignore silently.
   }
-}
-
-// File-editing tools render as a unified diff instead of a raw-JSON dump.
-const EDIT_TOOLS = new Set(['edit', 'multiedit', 'write'])
-function isEditTool(name: string): boolean {
-  return EDIT_TOOLS.has((name || '').toLowerCase())
-}
-
-// Small helpers for structured tool inputs below.
-function asObj(v: unknown): Record<string, unknown> {
-  return v && typeof v === 'object' ? (v as Record<string, unknown>) : {}
-}
-function asStr(v: unknown): string {
-  return typeof v === 'string' ? v : ''
-}
-
-// --- Agent (Task): a delegated sub-agent run --------------------------------
-function agentInfo(input: unknown): { subagent: string; description: string; prompt: string } {
-  const o = asObj(input)
-  return { subagent: asStr(o.subagent_type), description: asStr(o.description), prompt: asStr(o.prompt) }
-}
-
-// --- AskUserQuestion --------------------------------------------------------
-interface AskOption { label: string; description: string }
-interface AskQuestion { question: string; header: string; multiSelect: boolean; options: AskOption[] }
-function isAskUserTool(name: string): boolean {
-  return (name || '').toLowerCase() === 'askuserquestion'
-}
-function askQuestions(input: unknown): AskQuestion[] {
-  const raw = asObj(input).questions
-  if (!Array.isArray(raw)) return []
-  return raw.map((q) => {
-    const qo = asObj(q)
-    const options = Array.isArray(qo.options)
-      ? (qo.options as unknown[]).map((x) => ({ label: asStr(asObj(x).label), description: asStr(asObj(x).description) })).filter((x) => x.label)
-      : []
-    return { question: asStr(qo.question), header: asStr(qo.header), multiSelect: qo.multiSelect === true, options }
-  })
-}
-
-// --- ToolSearch -------------------------------------------------------------
-function isToolSearchTool(name: string): boolean {
-  return (name || '').toLowerCase() === 'toolsearch'
-}
-function toolSearchQuery(input: unknown): string {
-  return asStr(asObj(input).query)
-}
-
-// --- Web (fetch/search): render the fetched content as markdown -------------
-function isWebTool(name: string): boolean {
-  const n = (name || '').toLowerCase()
-  return n === 'webfetch' || n === 'websearch'
-}
-
-// --- MCP --------------------------------------------------------------------
-function isMcpTool(name: string): boolean {
-  const n = (name || '').toLowerCase()
-  return n === 'mcp' || n.startsWith('mcp__')
-}
-function titleCaseWords(raw: string): string {
-  return raw
-    .replace(/[_-]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/\b\w/g, (m) => m.toUpperCase())
-}
-function mcpRawParts(name: string): { server: string; action: string } {
-  const parts = (name || '').split('__')
-  if (parts.length >= 3 && parts[0].toLowerCase() === 'mcp') {
-    return { server: parts[1], action: parts.slice(2).join('__') }
-  }
-  return { server: '', action: '' }
-}
-function mcpServerLabel(entry: Extract<StreamEntry, { kind: 'tool' }>): string {
-  const inputServer = asStr(asObj(entry.input).serverName)
-  return entry.serverDisplayName || inputServer || mcpRawParts(entry.name).server || 'MCP'
-}
-function mcpActionLabel(entry: Extract<StreamEntry, { kind: 'tool' }>): string {
-  if (entry.displayName) return entry.displayName
-  const inputTool = asStr(asObj(entry.input).toolName)
-  const rawAction = inputTool || mcpRawParts(entry.name).action
-  return rawAction ? titleCaseWords(rawAction) : t('streamLog.mcpRequest')
-}
-function mcpSummary(entry: Extract<StreamEntry, { kind: 'tool' }>): string {
-  const input = asObj(entry.input)
-  const message = asStr(input.message)
-  if (message) return message
-  const questions = input.questions
-  if (Array.isArray(questions)) {
-    const first = asStr(asObj(questions[0]).question)
-    if (first) return first
-  }
-  return asStr(input.mode) || previewInput(entry.input)
-}
-
-// --- ExitPlanMode: Claude presenting a plan to leave plan mode --------------
-// Render the proposed plan as markdown, not a raw tool-input dump.
-function isPlanTool(name: string): boolean {
-  return (name || '').toLowerCase() === 'exitplanmode'
-}
-function planContent(input: unknown): string {
-  return asStr(asObj(input).plan)
 }
 
 // Only overly long user messages get collapsed; assistant replies always render
@@ -457,113 +162,6 @@ function toggle(i: number) {
   expanded.value[i] = !expanded.value[i]
 }
 
-// A run of user text: either plain prose or an `@file` mention that resolves to
-// a real project file (and is therefore clickable to open in the viewer).
-interface TextSegment {
-  text: string
-  path?: string
-  line?: number | null
-}
-
-// Clickable file token in a user message, matched as either:
-//   1. A backticked absolute path — `/Users/.../file.md` — produced by the
-//      drag-drop composer's file-attachment block. Always clickable.
-//   2. An `@`-mention — `@src/foo.ts` — clickable only when fileMatcher resolves
-//      it to an actual project file.
-const FILE_TOKEN_RE = /`(\/[^`\n]+)`|@(\S+)/g
-
-// Bumped when the path checker answers for a prompt, so the prompt bubbles
-// (and only they, see the v-memo) re-render with their new links.
-const promptPathsVersion = ref(0)
-
-// Push a run of prompt prose, its bare paths that name a real file as links: a
-// project file the matcher knows, else one the checker confirmed. Paths not
-// asked yet are asked now; the answer re-renders the prompt.
-function pushProse(segs: TextSegment[], text: string) {
-  const checker = props.pathChecker
-  const unknown: string[] = []
-  let last = 0
-  for (const p of findPlainPaths(text)) {
-    let path = props.fileMatcher?.(p.text) ?? null
-    if (!path && checker) {
-      const known = checker.known(p.path)
-      if (known) path = p.path
-      else if (known === undefined) unknown.push(p.path)
-    }
-    if (!path) continue
-    if (p.start > last) segs.push({ text: text.slice(last, p.start) })
-    segs.push({ text: p.text, path, line: p.line })
-    last = p.end
-  }
-  if (last < text.length) segs.push({ text: text.slice(last) })
-  if (checker && unknown.length) {
-    checker.check(unknown).then(() => { promptPathsVersion.value++ }, () => { /* left as text */ })
-  }
-}
-
-// Split a user message into plain + clickable segments. Backticked absolute
-// paths (dropped-file attachments) become links regardless of the project;
-// `@tokens` become links only when they resolve to a project file; bare paths
-// in the prose only when they name a real file. Everything else (emails, `@` in
-// prose, unknown paths) stays plain text.
-function userSegments(text: string): TextSegment[] {
-  const match = props.fileMatcher
-  const segs: TextSegment[] = []
-  let last = 0
-  FILE_TOKEN_RE.lastIndex = 0
-  let m: RegExpExecArray | null
-  while ((m = FILE_TOKEN_RE.exec(text))) {
-    // Branch 1: backticked absolute path — attachment reference, always linked.
-    if (m[1] !== undefined) {
-      if (m.index > last) pushProse(segs, text.slice(last, m.index))
-      const ref = splitLineRef(m[1])
-      segs.push({ text: m[1], path: ref.path, line: ref.line })
-      last = m.index + m[0].length
-      continue
-    }
-    // Branch 2: `@`-mention — link only when it resolves to a project file.
-    const raw = m[2]
-    if (!match) continue
-    // Keep trailing punctuation (`,` `.` `)`…) outside the link, matching how
-    // fileMatcher itself trims it when resolving the path.
-    const core = raw.replace(/[)\].,:;'"`]+$/, '')
-    const path = match(core)
-    if (!path) continue
-    if (m.index > last) pushProse(segs, text.slice(last, m.index))
-    segs.push({ text: '@' + core, path, line: parseLineRef(core) })
-    const trailing = raw.slice(core.length)
-    if (trailing) segs.push({ text: trailing })
-    last = m.index + m[0].length
-  }
-  if (last < text.length) pushProse(segs, text.slice(last))
-  return segs.length ? segs : [{ text }]
-}
-
-function previewInput(input: unknown): string {
-  if (input == null) return ''
-  if (typeof input === 'string') return input
-  if (typeof input === 'object') {
-    const obj = input as Record<string, unknown>
-    const preferred = ['file_path', 'path', 'command', 'pattern', 'query', 'url']
-    for (const k of preferred) {
-      if (typeof obj[k] === 'string') return obj[k] as string
-    }
-    const json = JSON.stringify(obj)
-    return json.length > 80 ? json.slice(0, 80) + '…' : json
-  }
-  return String(input)
-}
-
-function prettyInput(input: unknown): string {
-  if (input == null) return ''
-  if (typeof input === 'string') return input
-  try {
-    return JSON.stringify(input, null, 2)
-  } catch {
-    return String(input)
-  }
-}
-
 // Muted badge colors per diagnostic level — calm, not alarming.
 function logBadgeClass(level: string): string {
   switch (level) {
@@ -596,148 +194,15 @@ const liveStatusText = computed(() => {
     : t('streamLog.live.retry', args)
 })
 
-// `tool_progress` counts whole seconds; `12.0s` would read as false precision.
-function formatElapsed(secs: number): string {
-  return secs < 60 ? `${secs}s` : formatActivityDuration(secs * 1000)
-}
-
-/** A running tool card's status: how long it has run, once the engine says. */
-function runningText(e: StreamEntry, idle: string): string {
-  return e.kind === 'tool' && e.elapsedSecs ? t('streamLog.runningFor', { time: formatElapsed(e.elapsedSecs) }) : idle
-}
-
-function taskProgressText(task: TaskProgress): string {
-  const parts: string[] = []
-  if (task.toolUses) parts.push(t('streamLog.taskTools', task.toolUses))
-  if (task.tokens) parts.push(t('streamLog.tokensSuffix', { tokens: formatTokens(task.tokens) }))
-  if (task.durationMs) parts.push(formatActivityDuration(task.durationMs))
-  const doing = taskDoing(task)
-  if (doing) parts.push(doing.text)
-  return parts.join(' · ')
-}
-
 function compactTokensText(e: Extract<StreamEntry, { kind: 'compact' }>): string {
   if (!e.preTokens) return ''
   const tokens = e.postTokens ? `${formatTokens(e.preTokens)} → ${formatTokens(e.postTokens)}` : formatTokens(e.preTokens)
   return t('streamLog.tokensSuffix', { tokens })
 }
 
-// --- Entry height measurement (feeds `content-visibility`) ------------------
-// An entry may only be skipped off-screen once we know how tall it really is;
-// see the `.stream-entry[data-measured]` rule. One shared ResizeObserver across
-// every StreamLog instance measures each entry while it is rendered and records
-// that height on the element itself, so the placeholder it leaves behind is the
-// exact size it occupied — scrollHeight then stays put as entries scroll in and
-// out, and re-reading a long run no longer jumps.
-const measuredHeights = new WeakMap<Element, number>()
-
-// Skipped entries report their placeholder height, not a new measurement —
-// writing that back would slowly drift the reserved size. Re-measure only what
-// is actually being rendered.
-function isRendering(el: HTMLElement): boolean {
-  if (!el.hasAttribute('data-measured')) return true
-  if (typeof el.checkVisibility !== 'function') return true
-  return el.checkVisibility({ contentVisibilityAuto: true } as CheckVisibilityOptions)
-}
-
-// Skipping is not free while scrolling: an entry that comes back into view has
-// to be laid out and painted from scratch inside that frame. Scrolling past
-// content that is already laid out costs nothing but a paint — so an entry only
-// earns its keep if it is big enough that NOT holding it laid out is a real
-// saving. Small entries (the one-line tool headers that make up most of a run)
-// stay rendered, which is what keeps scrolling smooth; the rare huge entry (a
-// long diff, a wall of markdown) is still skipped, and that's where the layout
-// cost of a long run actually lives.
-const SKIP_MIN_HEIGHT = 1200
-
-// Measurements are applied on the next frame, not inside the observer callback:
-// toggling `data-measured` changes the entry's layout (content-visibility), and
-// doing that within the callback makes the browser defer the remaining
-// notifications and log "ResizeObserver loop completed with undelivered
-// notifications".
-const pendingHeights = new Map<HTMLElement, number>()
-let applyFrame = 0
-
-function applyPendingHeights() {
-  applyFrame = 0
-  for (const [el, h] of pendingHeights) {
-    if (!el.isConnected) continue
-    if (h < SKIP_MIN_HEIGHT) {
-      // Shrank below the threshold (a tool card collapsed, say): stop
-      // skipping it rather than leaving a stale reservation behind.
-      el.removeAttribute('data-measured')
-      continue
-    }
-    el.style.setProperty('--stream-entry-h', `${Math.round(h)}px`)
-    el.setAttribute('data-measured', '')
-  }
-  pendingHeights.clear()
-}
-
-const entrySizeObserver =
-  typeof ResizeObserver === 'undefined'
-    ? null
-    : new ResizeObserver((records) => {
-        for (const rec of records) {
-          const el = rec.target as HTMLElement
-          const h = rec.borderBoxSize?.[0]?.blockSize ?? rec.contentRect.height
-          if (h <= 0) continue
-          const prev = measuredHeights.get(el)
-          if (prev !== undefined && Math.abs(prev - h) < 1) continue
-          if (!isRendering(el)) continue
-          measuredHeights.set(el, h)
-          pendingHeights.set(el, h)
-        }
-        if (pendingHeights.size && !applyFrame) applyFrame = requestAnimationFrame(applyPendingHeights)
-      })
-
-// Entries mounted by THIS log, so a width change can invalidate their heights.
-const observedEntries = new Set<HTMLElement>()
-
-const vEntrySize = {
-  mounted: (el: HTMLElement) => {
-    observedEntries.add(el)
-    entrySizeObserver?.observe(el)
-  },
-  unmounted: (el: HTMLElement) => {
-    observedEntries.delete(el)
-    pendingHeights.delete(el)
-    entrySizeObserver?.unobserve(el)
-  },
-}
-
-// A narrower column re-wraps text, so every measurement taken at the old width
-// is stale — but a skipped entry is never laid out again, so it would keep
-// reserving its old height and resize the moment it scrolls back into view.
-// Drop the measurements on a width change: each entry renders normally until it
-// has been measured again. Debounced, so dragging the split doesn't re-measure
-// on every intermediate pixel.
+// The log's root: the entry heights watch its width; the turn buttons find their surface from it.
 const rootEl = ref<HTMLElement | null>(null)
-let lastWidth = 0
-let invalidateTimer: ReturnType<typeof setTimeout> | undefined
-let widthObserver: ResizeObserver | null = null
-
-function invalidateMeasurements() {
-  pendingHeights.clear()
-  for (const el of observedEntries) {
-    el.removeAttribute('data-measured')
-    measuredHeights.delete(el)
-  }
-}
-
-onMounted(() => {
-  const el = rootEl.value
-  if (!el || typeof ResizeObserver === 'undefined') return
-  lastWidth = el.clientWidth
-  widthObserver = new ResizeObserver(() => {
-    const w = rootEl.value?.clientWidth ?? 0
-    if (!w || Math.abs(w - lastWidth) < 1) return
-    lastWidth = w
-    clearTimeout(invalidateTimer)
-    invalidateTimer = setTimeout(invalidateMeasurements, 150)
-  })
-  widthObserver.observe(el)
-})
+const { vEntrySize } = useEntryHeights(rootEl)
 
 // ── Quote cards on a sent prompt (UX-29) ─────────────────────────────────────
 // The prompt's text starts with its quotes as a blockquote (that is what the
@@ -766,13 +231,7 @@ const streamingTextIndex = computed(() => {
 })
 
 onBeforeUnmount(() => {
-  cancelAnimationFrame(applyFrame)
   for (const t of copyTimers) clearTimeout(t)
-  widthObserver?.disconnect()
-  widthObserver = null
-  clearTimeout(invalidateTimer)
-  for (const el of observedEntries) entrySizeObserver?.unobserve(el)
-  observedEntries.clear()
 })
 
 // ── Row of buttons under each turn (Copy · Quote · Fullscreen · …) ──────────
@@ -1194,415 +653,22 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
 
       <ThinkingBlock v-else-if="entry.kind === 'thinking'" :text="entry.text" :streaming="!!entry.streaming" :find-hit="thinkingHits.has(i)" :expand-all="thinkingOpened.has(toRaw(entry))" :reset-seq="stepsCommand?.seq" />
 
-      <!-- Bash-family tool call — terminal-style card: purpose headline, the real
-           command in a copyable terminal block, then its output. -->
-      <div
-        v-else-if="entry.kind === 'tool' && isBash(entry.name)"
-        class="tool-card"
-        :class="entry.result?.is_error
-          ? 'border-border border-l-destructive/70'
-          : ['border-border', toolStyle(entry.name).barClass]"
-      >
-        <button
-          class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer"
-          @click="toggle(i)"
-        >
-          <ChevronRight
-            class="h-3 w-3 text-foreground/40 transition-transform shrink-0"
-            :class="{ 'rotate-90': expanded[i] }"
-          />
-          <Terminal class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-          <!-- Primary line: the command's purpose (description), or the command
-               itself when no description was provided. -->
-          <span class="text-xs text-foreground/80 truncate">{{ bashHeadline(entry.name, entry.input) }}</span>
-          <span
-            v-if="bashInfo(entry.input).background"
-            class="text-2xs uppercase tracking-wider text-foreground/40 border border-border rounded px-1 shrink-0"
-          >{{ t('streamLog.bgBadge') }}</span>
-          <span v-if="entry.result?.is_error" class="ml-auto text-2xs text-destructive shrink-0 flex items-center gap-0.5">
-            <XCircle class="h-3 w-3" />{{ t('streamLog.error') }}
-          </span>
-          <span v-else-if="entry.result" class="ml-auto text-2xs text-success/80 shrink-0 flex items-center gap-0.5">
-            <CheckCircle2 class="h-3 w-3" />
-          </span>
-          <span v-else class="ml-auto text-2xs text-warning/80 animate-pulse shrink-0">{{ runningText(entry, t('streamLog.running')) }}</span>
-        </button>
-        <div v-if="expanded[i]" class="border-t border-border">
-          <!-- Real command executed on the machine — terminal look + copy.
-               Shell-management tools (BashOutput/KillShell) carry no command,
-               so skip the block entirely rather than render an empty `$`. -->
-          <div v-if="bashInfo(entry.input).command" class="px-3 py-2 bg-zinc-950/90 dark:bg-black/40 relative group/cmd">
-            <div class="text-2xs uppercase tracking-wider text-white/60 mb-1 flex items-center justify-between">
-              <span>{{ t('streamLog.command') }}</span>
-              <button
-                class="inline-flex items-center gap-1 text-white/60 hover:text-white cursor-pointer"
-                :title="copiedCmd[i] ? t('streamLog.copied') : t('streamLog.copyCommand')"
-                @click.stop="copyCommand(i, entry.input)"
-              >
-                <component :is="copiedCmd[i] ? Check : Copy" class="h-3 w-3" />
-                <span class="text-2xs">{{ copiedCmd[i] ? t('streamLog.copiedShort') : t('streamLog.copyShort') }}</span>
-              </button>
-            </div>
-            <pre class="text-2xs font-mono text-emerald-300/90 whitespace-pre-wrap break-words leading-relaxed"><span class="select-none text-emerald-500/60">$ </span>{{ bashInfo(entry.input).command }}</pre>
-          </div>
-          <component :is="desktop.BashLiveOutput" v-if="runId && desktop" :run-id="runId" :tool-use-id="entry.id" />
-          <!-- Command output (stdout/stderr). -->
-          <div v-if="entry.result" class="px-3 py-2 border-t border-border">
-            <div class="text-2xs uppercase tracking-wider text-foreground/40 mb-1">
-              {{ entry.result.is_error ? t('streamLog.error') : t('streamLog.output') }}
-            </div>
-            <pre
-              v-if="entry.result.content"
-              class="text-2xs font-mono whitespace-pre-wrap break-words max-h-96 overflow-auto"
-              :class="entry.result.is_error ? 'text-destructive' : 'text-foreground/70'"
-            >{{ entry.result.content }}</pre>
-            <div v-else class="text-2xs font-mono text-foreground/30 italic">{{ t('streamLog.noOutput') }}</div>
-          </div>
-        </div>
-      </div>
-
-      <!-- File-editing tool call (Edit / MultiEdit / Write) — unified diff view. -->
-      <div
-        v-else-if="entry.kind === 'tool' && isEditTool(entry.name)"
-        class="rounded-md border border-l-[3px] bg-card overflow-hidden"
-        :class="entry.result?.is_error
-          ? 'border-border border-l-destructive/70'
-          : ['border-border', toolStyle(entry.name).barClass]"
-      >
-        <div class="relative flex items-center gap-2 h-8 px-2.5 bg-muted hover:bg-accent transition-colors">
-          <button class="flex items-center gap-2 cursor-pointer after:absolute after:inset-0" @click="toggle(i)">
-            <ChevronRight
-              class="h-3 w-3 text-foreground/40 transition-transform shrink-0"
-              :class="{ 'rotate-90': expanded[i] }"
-            />
-            <component
-              :is="toolStyle(entry.name).icon"
-              class="h-3.5 w-3.5 shrink-0"
-              :class="toolStyle(entry.name).iconClass"
-            />
-            <span class="text-xs font-mono font-semibold shrink-0" :class="toolStyle(entry.name).nameClass">{{ entry.name }}</span>
-          </button>
-          <button type="button"
-            v-if="fileTarget(entry.input)"
-            class="relative z-[1] text-2xs font-mono text-info/90 truncate underline decoration-dotted underline-offset-2 hover:text-info cursor-pointer"
-            :title="t('streamLog.openFile', { path: fileTarget(entry.input) })"
-            @click="emit('open-file', fileTarget(entry.input)!)"
-          >{{ fileTarget(entry.input) }}</button>
-          <!-- One Codex patch can span several files; the rest are listed below. -->
-          <span
-            v-if="extraFileCount(entry.input)"
-            class="relative z-[1] text-2xs font-mono text-foreground/45 shrink-0"
-            :title="toolFileTargets(entry.input).join('\n')"
-          >{{ t('streamLog.moreFiles', { count: extraFileCount(entry.input) }) }}</span>
-          <!-- +added / −removed stat badge -->
-          <span
-            v-if="editStats(entry.name, entry.input).added || editStats(entry.name, entry.input).removed"
-            class="text-2xs font-mono shrink-0 flex items-center gap-1"
-          >
-            <span v-if="editStats(entry.name, entry.input).added" :class="DIFF_ADD_STAT">+{{ editStats(entry.name, entry.input).added }}</span>
-            <span v-if="editStats(entry.name, entry.input).removed" :class="DIFF_DEL_STAT">−{{ editStats(entry.name, entry.input).removed }}</span>
-          </span>
-          <span v-if="entry.result?.is_error" class="ml-auto text-2xs text-destructive shrink-0 flex items-center gap-0.5">
-            <XCircle class="h-3 w-3" />{{ t('streamLog.error') }}
-          </span>
-          <span v-else-if="entry.result" class="ml-auto text-2xs text-success/80 shrink-0 flex items-center gap-0.5">
-            <CheckCircle2 class="h-3 w-3" />
-          </span>
-          <span v-else class="ml-auto text-2xs text-warning/80 animate-pulse shrink-0">{{ runningText(entry, t('streamLog.running')) }}</span>
-        </div>
-        <div v-if="expanded[i]" class="border-t border-border p-2 space-y-2">
-          <template v-for="(part, pi) in editParts(entry.name, entry.input)" :key="pi">
-            <!-- Per-file heading, shown once per file when a call spans several.
-                 A single-file call already names it in the header. -->
-            <button type="button"
-              v-if="part.path && extraFileCount(entry.input) && part.path !== editParts(entry.name, entry.input)[pi - 1]?.path"
-              class="w-full text-left px-1 pt-1 text-2xs font-mono text-info/90 truncate underline decoration-dotted underline-offset-2 hover:text-info cursor-pointer"
-              :title="t('streamLog.openFile', { path: part.path })"
-              @click="emit('open-file', part.path!)"
-            >{{ part.path }}</button>
-            <DiffView :before="part.before" :after="part.after" />
-          </template>
-          <div v-if="entry.result?.is_error" class="px-1">
-            <div class="text-2xs uppercase tracking-wider text-foreground/40 mb-1">{{ t('streamLog.error') }}</div>
-            <pre class="text-2xs font-mono text-destructive whitespace-pre-wrap break-words max-h-60 overflow-auto">{{ entry.result.content }}</pre>
-          </div>
-        </div>
-      </div>
-
-      <!-- Sub-agent (Task): goal in header, report as markdown. -->
-      <div
-        v-else-if="entry.kind === 'tool' && isAgentTool(entry.name)"
-        :data-agent-card="i"
-        class="tool-card"
-        :class="entry.result?.is_error ? 'border-border border-l-destructive/70' : ['border-border', toolStyle(entry.name).barClass]"
-      >
-        <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" @click="toggle(i)">
-          <ChevronRight class="h-3 w-3 text-foreground/40 transition-transform shrink-0" :class="{ 'rotate-90': expanded[i] }" />
-          <Bot class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-          <span class="text-xs font-mono font-semibold shrink-0 text-foreground/80">{{ agentInfo(entry.input).subagent || t('streamLog.agent') }}</span>
-          <span v-if="agentTierLabel(entry)" class="text-2xs font-mono shrink-0 text-foreground/45">{{ agentTierLabel(entry) }}</span>
-          <span class="text-2xs text-foreground/60 truncate">{{ agentInfo(entry.input).description }}</span>
-          <span
-            v-if="entry.task && taskProgressText(entry.task)"
-            class="text-2xs font-mono tabular-nums text-foreground/45 truncate"
-            :class="{ 'animate-pulse': !entry.task.done }"
-            :title="entry.task.summary"
-          >{{ taskProgressText(entry.task) }}</span>
-          <span v-else-if="!entry.result && latestSubagentTool(entries, subagents.childrenOf.get(i))" class="text-2xs font-mono text-foreground/45 truncate animate-pulse">{{ latestSubagentTool(entries, subagents.childrenOf.get(i)) }}</span>
-          <span v-if="entry.result?.is_error" class="ml-auto text-2xs text-destructive shrink-0 flex items-center gap-0.5"><XCircle class="h-3 w-3" />{{ t('streamLog.error') }}</span>
-          <span v-else-if="entry.result" class="ml-auto text-2xs text-success/80 shrink-0 flex items-center gap-0.5"><CheckCircle2 class="h-3 w-3" /></span>
-          <span v-else class="ml-auto text-2xs text-warning/80 animate-pulse shrink-0">{{ runningText(entry, t('streamLog.running')) }}</span>
-        </button>
-        <div v-if="expanded[i] || subagentFind.has(i)" class="border-t border-border">
-          <div v-if="agentInfo(entry.input).prompt" class="px-3 py-2 bg-black/20 dark:bg-black/25">
-            <div class="text-2xs uppercase tracking-wider text-foreground/40 mb-1">{{ t('streamLog.task') }}</div>
-            <pre class="text-2xs font-mono text-foreground/70 whitespace-pre-wrap break-words max-h-60 overflow-auto">{{ agentInfo(entry.input).prompt }}</pre>
-          </div>
-          <SubagentGroup v-if="subagents.childrenOf.has(i)" :entries="entries" :children="subagents.childrenOf.get(i)!" :tool-style="toolStyle" :find-rows="subagentFind.get(i)" />
-          <div v-if="entry.result" class="px-3 py-2 border-t border-border">
-            <div class="text-2xs uppercase tracking-wider text-foreground/40 mb-1">{{ entry.result.is_error ? t('streamLog.error') : t('streamLog.result') }}</div>
-            <div
-              v-if="!entry.result.is_error"
-              v-file-links v-mermaid v-copy-code
-              v-html="renderText(entry.result.content)"
-              class="markdown-output text-sm leading-relaxed text-foreground"
-              @click="onProseClick"
-            />
-            <pre v-else class="text-2xs font-mono text-destructive whitespace-pre-wrap break-words max-h-96 overflow-auto">{{ entry.result.content }}</pre>
-          </div>
-        </div>
-      </div>
-
-      <!-- AskUserQuestion: questions + options, and the user's answer. -->
-      <div
-        v-else-if="entry.kind === 'tool' && isAskUserTool(entry.name)"
-        class="tool-card"
-        :class="entry.result?.is_error ? 'border-border border-l-destructive/70' : ['border-border', toolStyle(entry.name).barClass]"
-      >
-        <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" @click="toggle(i)">
-          <ChevronRight class="h-3 w-3 text-foreground/40 transition-transform shrink-0" :class="{ 'rotate-90': expanded[i] }" />
-          <MessageCircleQuestion class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-          <span class="text-xs font-mono font-semibold shrink-0 text-foreground/80">{{ t('streamLog.question') }}</span>
-          <span class="text-2xs text-foreground/60 truncate">{{ askQuestions(entry.input)[0]?.question }}</span>
-          <span v-if="entry.result" class="ml-auto text-2xs text-success/80 shrink-0 flex items-center gap-0.5"><CheckCircle2 class="h-3 w-3" /></span>
-          <span v-else class="ml-auto text-2xs text-warning/80 animate-pulse shrink-0">{{ t('streamLog.waiting') }}</span>
-        </button>
-        <div v-if="expanded[i]" class="border-t border-border px-3 py-2 space-y-3">
-          <div v-for="(q, qi) in askQuestions(entry.input)" :key="qi" class="space-y-1.5">
-            <div class="min-w-0 text-xs font-medium text-foreground/85 [overflow-wrap:anywhere]">{{ q.question }}</div>
-            <div v-for="(opt, oi) in q.options" :key="oi" class="flex gap-2 text-2xs pl-2">
-              <Circle class="h-3 w-3 mt-0.5 shrink-0 text-foreground/30" />
-              <div class="min-w-0 [overflow-wrap:anywhere]"><span class="font-medium text-foreground/80">{{ opt.label }}</span><span v-if="opt.description" class="text-foreground/45"> — {{ opt.description }}</span></div>
-            </div>
-          </div>
-          <div v-if="entry.result" class="pt-1 border-t border-border">
-            <div class="text-2xs uppercase tracking-wider text-foreground/40 mb-1 mt-2">{{ t('streamLog.answer') }}</div>
-            <pre class="text-2xs font-mono text-success whitespace-pre-wrap break-words">{{ entry.result.content }}</pre>
-          </div>
-        </div>
-      </div>
-
-      <!-- TodoWrite: render the plan as a status checklist. -->
-      <div
-        v-else-if="entry.kind === 'tool' && isTodoTool(entry.name)"
-        class="tool-card"
-        :class="['border-border', toolStyle(entry.name).barClass]"
-      >
-        <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" @click="toggle(i)">
-          <ChevronRight class="h-3 w-3 text-foreground/40 transition-transform shrink-0" :class="{ 'rotate-90': expanded[i] }" />
-          <ListTodo class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-          <span class="text-xs font-mono font-semibold shrink-0 text-foreground/80">{{ t('streamLog.todos') }}</span>
-          <span class="text-2xs text-foreground/50 tabular-nums shrink-0">{{ todoStats(entry.input).done }}/{{ todoStats(entry.input).total }}</span>
-          <span class="text-2xs text-foreground/45 truncate">{{ todoItems(entry.input).find((t) => t.status === 'in_progress')?.content }}</span>
-        </button>
-        <div v-if="expanded[i]" class="border-t border-border px-3 py-2 space-y-1">
-          <div v-for="(t, ti) in todoItems(entry.input)" :key="ti" class="flex items-start gap-2 text-xs">
-            <CheckCircle2 v-if="t.status === 'completed'" class="h-3.5 w-3.5 mt-0.5 shrink-0 text-success" />
-            <CircleDot v-else-if="t.status === 'in_progress'" class="h-3.5 w-3.5 mt-0.5 shrink-0 text-warning animate-pulse" />
-            <Circle v-else class="h-3.5 w-3.5 mt-0.5 shrink-0 text-foreground/30" />
-            <span class="min-w-0 [overflow-wrap:anywhere]" :class="{
-              'line-through text-foreground/40': t.status === 'completed',
-              'text-foreground/85 font-medium': t.status === 'in_progress',
-              'text-foreground/70': t.status === 'pending',
-            }">{{ t.content }}</span>
-          </div>
-        </div>
-      </div>
-
-      <TaskToolCard v-else-if="entry.kind === 'tool' && isTaskCardTool(entry.name)" :entry="entry" :entries="entries" />
-      <!-- ToolSearch: the search query + matched tools. -->
-      <div
-        v-else-if="entry.kind === 'tool' && isToolSearchTool(entry.name)"
-        class="tool-card"
-        :class="entry.result?.is_error ? 'border-border border-l-destructive/70' : ['border-border', toolStyle(entry.name).barClass]"
-      >
-        <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" @click="toggle(i)">
-          <ChevronRight class="h-3 w-3 text-foreground/40 transition-transform shrink-0" :class="{ 'rotate-90': expanded[i] }" />
-          <Search class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-          <span class="text-xs font-mono font-semibold shrink-0 text-foreground/80">{{ t('streamLog.toolSearch') }}</span>
-          <span class="text-2xs font-mono text-foreground/50 truncate">{{ toolSearchQuery(entry.input) }}</span>
-          <span v-if="entry.result?.is_error" class="ml-auto text-2xs text-destructive shrink-0 flex items-center gap-0.5"><XCircle class="h-3 w-3" />{{ t('streamLog.error') }}</span>
-          <span v-else-if="entry.result" class="ml-auto text-2xs text-success/80 shrink-0 flex items-center gap-0.5"><CheckCircle2 class="h-3 w-3" /></span>
-          <span v-else class="ml-auto text-2xs text-warning/80 animate-pulse shrink-0">{{ runningText(entry, t('streamLog.searching')) }}</span>
-        </button>
-        <div v-if="expanded[i]" class="border-t border-border">
-          <div v-if="entry.result" class="px-3 py-2">
-            <div class="text-2xs uppercase tracking-wider text-foreground/40 mb-1">{{ entry.result.is_error ? t('streamLog.error') : t('streamLog.matches') }}</div>
-            <pre class="text-2xs font-mono whitespace-pre-wrap break-words max-h-96 overflow-auto" :class="entry.result.is_error ? 'text-destructive' : 'text-foreground/70'">{{ entry.result.content }}</pre>
-          </div>
-        </div>
-      </div>
-
-      <!-- WebFetch / WebSearch: fetched content rendered as markdown. -->
-      <div
-        v-else-if="entry.kind === 'tool' && isWebTool(entry.name)"
-        class="tool-card"
-        :class="entry.result?.is_error ? 'border-border border-l-destructive/70' : ['border-border', toolStyle(entry.name).barClass]"
-      >
-        <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" @click="toggle(i)">
-          <ChevronRight class="h-3 w-3 text-foreground/40 transition-transform shrink-0" :class="{ 'rotate-90': expanded[i] }" />
-          <Globe class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-          <span class="text-xs font-mono font-semibold shrink-0 text-foreground/80">{{ entry.name.toLowerCase() === 'websearch' ? t('streamLog.webSearch') : t('streamLog.webFetch') }}</span>
-          <span class="text-2xs font-mono text-foreground/50 truncate">{{ previewInput(entry.input) }}</span>
-          <span v-if="entry.result?.is_error" class="ml-auto text-2xs text-destructive shrink-0 flex items-center gap-0.5"><XCircle class="h-3 w-3" />{{ t('streamLog.error') }}</span>
-          <span v-else-if="entry.result" class="ml-auto text-2xs text-success/80 shrink-0 flex items-center gap-0.5"><CheckCircle2 class="h-3 w-3" /></span>
-          <span v-else class="ml-auto text-2xs text-warning/80 animate-pulse shrink-0">{{ runningText(entry, t('streamLog.loading')) }}</span>
-        </button>
-        <div v-if="expanded[i] && entry.result" class="border-t border-border px-3 py-2">
-          <div
-            v-if="!entry.result.is_error"
-            v-file-links v-mermaid v-copy-code
-            v-html="renderText(entry.result.content)"
-            class="markdown-output text-sm leading-relaxed text-foreground max-h-[32rem] overflow-auto"
-            @click="onProseClick"
-          />
-          <pre v-else class="text-2xs font-mono text-destructive whitespace-pre-wrap break-words max-h-96 overflow-auto">{{ entry.result.content }}</pre>
-        </div>
-      </div>
-
-      <!-- ExitPlanMode: Claude's proposed plan, rendered as markdown. -->
-      <div
-        v-else-if="entry.kind === 'tool' && isPlanTool(entry.name)"
-        class="tool-card"
-        :class="['border-border', toolStyle(entry.name).barClass]"
-      >
-        <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" @click="toggle(i)">
-          <ChevronRight class="h-3 w-3 text-foreground/40 transition-transform shrink-0" :class="{ 'rotate-90': expanded[i] }" />
-          <ClipboardList class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-          <span class="text-xs font-mono font-semibold shrink-0 text-foreground/80">{{ t('streamLog.plan') }}</span>
-          <span class="text-2xs text-foreground/45 truncate">{{ t('streamLog.proposedPlan') }}</span>
-        </button>
-        <div v-if="expanded[i]" class="border-t border-border px-3 py-2">
-          <div
-            v-file-links v-mermaid v-copy-code
-            v-html="renderText(planContent(entry.input))"
-            class="markdown-output text-sm leading-relaxed text-foreground"
-            @click="onProseClick"
-          />
-        </div>
-      </div>
-
-      <!-- MCP tool / elicitation: server + action are surfaced up front. -->
-      <div
-        v-else-if="entry.kind === 'tool' && isMcpTool(entry.name)"
-        class="tool-card"
-        :class="entry.result?.is_error ? 'border-border border-l-destructive/70' : ['border-border', toolStyle(entry.name).barClass]"
-      >
-        <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" @click="toggle(i)">
-          <ChevronRight class="h-3 w-3 text-foreground/40 transition-transform shrink-0" :class="{ 'rotate-90': expanded[i] }" />
-          <Server class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-          <span class="text-xs font-mono font-semibold shrink-0 text-foreground/80">{{ t('streamLog.mcp') }}</span>
-          <span class="text-2xs font-mono shrink-0 rounded border border-border bg-foreground/4 px-1.5 py-0.5 text-foreground/55 truncate max-w-[10rem]" :title="mcpServerLabel(entry)">
-            {{ mcpServerLabel(entry) }}
-          </span>
-          <span class="text-xs text-foreground/80 truncate">{{ mcpActionLabel(entry) }}</span>
-          <span v-if="mcpSummary(entry)" class="text-2xs text-foreground/45 truncate">{{ mcpSummary(entry) }}</span>
-          <span v-if="entry.result?.is_error" class="ml-auto text-2xs text-destructive shrink-0 flex items-center gap-0.5"><XCircle class="h-3 w-3" />{{ t('streamLog.denied') }}</span>
-          <span v-else-if="entry.result" class="ml-auto text-2xs text-success/80 shrink-0 flex items-center gap-0.5"><CheckCircle2 class="h-3 w-3" /></span>
-          <span v-else class="ml-auto text-2xs text-warning/80 animate-pulse shrink-0">{{ runningText(entry, t('streamLog.waiting')) }}</span>
-        </button>
-        <div v-if="expanded[i]" class="border-t border-border">
-          <div class="grid grid-cols-[6rem_minmax(0,1fr)] gap-x-3 gap-y-1 px-3 py-2 bg-black/20 dark:bg-black/25 text-2xs">
-            <div class="uppercase tracking-wider text-foreground/35">{{ t('streamLog.field.server') }}</div>
-            <div class="font-mono text-foreground/75 truncate">{{ mcpServerLabel(entry) }}</div>
-            <div class="uppercase tracking-wider text-foreground/35">{{ t('streamLog.field.action') }}</div>
-            <div class="font-mono text-foreground/75 truncate">{{ mcpActionLabel(entry) }}</div>
-            <template v-if="mcpSummary(entry)">
-              <div class="uppercase tracking-wider text-foreground/35">{{ t('streamLog.field.message') }}</div>
-              <div class="text-foreground/70 whitespace-pre-wrap break-words">{{ mcpSummary(entry) }}</div>
-            </template>
-          </div>
-          <div class="px-3 py-2 border-t border-border">
-            <div class="text-2xs uppercase tracking-wider text-foreground/40 mb-1">{{ t('streamLog.field.input') }}</div>
-            <pre class="text-2xs font-mono text-foreground/70 whitespace-pre-wrap break-words max-h-60 overflow-auto">{{ prettyInput(entry.input) }}</pre>
-          </div>
-          <div v-if="entry.result" class="px-3 py-2 border-t border-border">
-            <div class="text-2xs uppercase tracking-wider text-foreground/40 mb-1">{{ entry.result.is_error ? t('streamLog.status') : t('streamLog.output') }}</div>
-            <ToolResultImages v-if="entry.result.images" class="mb-1" :images="entry.result.images" :run-id="runId" />
-            <pre
-              v-if="entry.result.content || !entry.result.images"
-              class="text-2xs font-mono whitespace-pre-wrap break-words max-h-96 overflow-auto"
-              :class="entry.result.is_error ? 'text-destructive' : 'text-foreground/70'"
-            >{{ entry.result.content }}</pre>
-          </div>
-        </div>
-      </div>
-
-      <!-- Tool call -->
-      <div
+      <!-- Tool cards: Bash and Edit, then every other tool, in this order. They read only
+           their props and emit: every value of the memo above that their markup reads is
+           a prop, so the memo still decides when a card renders. -->
+      <StreamBashEditCard
+        v-else-if="entry.kind === 'tool' && (isBash(entry.name) || isEditTool(entry.name))"
+        :entry="entry" :open="expanded[i]" :copied="copiedCmd[i]" :run-id="runId" :desktop="desktop"
+        @toggle="toggle(i)" @copy="copyCommand(i, entry.input)" @open-file="(p, l) => emit('open-file', p, l)"
+      />
+      <StreamToolEntry
         v-else-if="entry.kind === 'tool'"
-        class="tool-card"
-        :class="entry.result?.is_error
-          ? 'border-border border-l-destructive/70'
-          : ['border-border', toolStyle(entry.name).barClass]"
-      >
-        <div class="relative flex items-center gap-2 px-3 py-1.5 hover:bg-foreground/[0.07] transition-colors">
-          <button class="flex items-center gap-2 cursor-pointer after:absolute after:inset-0" @click="toggle(i)">
-            <ChevronRight
-              class="h-3 w-3 text-foreground/40 transition-transform shrink-0"
-              :class="{ 'rotate-90': expanded[i] }"
-            />
-            <component
-              :is="toolStyle(entry.name).icon"
-              class="h-3.5 w-3.5 shrink-0"
-              :class="toolStyle(entry.name).iconClass"
-            />
-            <span class="text-xs font-mono font-semibold shrink-0" :class="toolStyle(entry.name).nameClass">{{ entry.name }}</span>
-          </button>
-          <!-- File-based tool: the path is clickable to preview the file. -->
-          <button type="button"
-            v-if="fileTarget(entry.input)"
-            class="relative z-[1] text-2xs font-mono text-info/90 truncate underline decoration-dotted underline-offset-2 hover:text-info cursor-pointer"
-            :title="t('misc.ide.openFile', { path: fileTarget(entry.input) })"
-            @click="emit('open-file', fileTarget(entry.input)!)"
-          >{{ fileTarget(entry.input) }}</button>
-          <span v-else class="text-2xs font-mono text-foreground/40 truncate">{{ previewInput(entry.input) }}</span>
-          <span v-if="entry.result?.is_error" class="ml-auto text-2xs text-destructive shrink-0 flex items-center gap-0.5">
-            <XCircle class="h-3 w-3" />{{ t('streamLog.error') }}
-          </span>
-          <span v-else-if="entry.result" class="ml-auto text-2xs text-success/80 shrink-0 flex items-center gap-0.5">
-            <CheckCircle2 class="h-3 w-3" />
-          </span>
-          <span v-else class="ml-auto text-2xs text-warning/80 animate-pulse shrink-0">{{ runningText(entry, t('streamLog.running')) }}</span>
-        </div>
-        <div v-if="expanded[i]" class="border-t border-border">
-          <div class="px-3 py-2 bg-black/20 dark:bg-black/25">
-            <div class="text-2xs uppercase tracking-wider text-foreground/40 mb-1">{{ t('streamLog.field.input') }}</div>
-            <pre class="text-2xs font-mono text-foreground/70 whitespace-pre-wrap break-words">{{ prettyInput(entry.input) }}</pre>
-          </div>
-          <div v-if="entry.result" class="px-3 py-2 border-t border-border">
-            <div class="text-2xs uppercase tracking-wider text-foreground/40 mb-1">
-              {{ entry.result.is_error ? t('streamLog.error') : t('streamLog.output') }}
-            </div>
-            <ToolResultImages v-if="entry.result.images" class="mb-1" :images="entry.result.images" :run-id="runId" />
-            <pre
-              v-if="entry.result.content || !entry.result.images"
-              class="text-2xs font-mono whitespace-pre-wrap break-words max-h-96 overflow-auto"
-              :class="entry.result.is_error ? 'text-destructive' : 'text-foreground/70'"
-            >{{ entry.result.content }}</pre>
-          </div>
-        </div>
-      </div>
+        :entry="entry" :at="i" :open="expanded[i]" :entries="entries"
+        :children="subagents.childrenOf.get(i)" :find-rows="subagentFind.get(i)"
+        :run-id="runId" :render-text="renderText" :render-sample="renderSample" :file-list-version="fileListVersion"
+        :file-matcher="fileMatcher" :path-checker="pathChecker" :file-exists="fileExists"
+        @toggle="toggle(i)" @open-file="(p, l) => emit('open-file', p, l)" @open-url="(u) => emit('open-url', u)"
+      />
 
       <!-- A failed turn, or a stderr line: named in plain words (TurnFailureCard). -->
       <TurnFailureCard
