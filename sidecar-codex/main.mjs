@@ -1471,7 +1471,7 @@ async function startTurn(text, images, state, again, mode, started) {
   const prefix = [!NO_TOOLS && state, seed, styleSeed].filter(Boolean).join('\n\n')
   // Surface a rejected turn/start (e.g. bad input shape) instead of hanging: the
   // turn outcome otherwise arrives only via the turn/completed notification.
-  const starting = (call ? sendSlash(call, { request, note, out, images }) : (async () => {
+  const starting = (call ? sendSlash(call, { request, note, out, images, mode, modes }) : (async () => {
     const resolved = NO_TOOLS ? { text } : await slashes.resolve(text)
     const framed = [prefix, resolved.text].filter(Boolean).join('\n\n')
     const input = userInput(framed, images)

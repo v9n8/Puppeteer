@@ -3,6 +3,7 @@
 // words. Each call starts a turn of its own, which ends on turn/completed like
 // any other, so main.mjs runs it in place of turn/start and changes nothing else.
 import { codexCaps, unknownMethod } from './codex-caps.mjs'
+import { MODES } from './mode-switch.mjs'
 
 // Claude commands Codex has no app-server call for (kept in step with
 // codexUnsupportedSlash in src/lib/slashCommand.ts).
@@ -33,8 +34,9 @@ export function slashCall(text, threadId, caps = codexCaps(process.env.PUPPETEER
     call = { method: 'thread/compact/start', params: { threadId } }
     if (arg) call.ignored = arg
   } else if (name === 'review') {
-    // review/start takes no permission mode, and the reviewer runs commands: it
-    // would run them under whatever mode the thread holds, not this run's.
+    // review/start takes no permission mode, and the reviewer runs commands
+    // under the mode the thread holds: refused when that is not this prompt's
+    // (reviewModeNotice), or when only turn/start carries it.
     if (policyPerTurn) return { notice: '⚠ This Codex does not keep the permission mode on the thread, so /review was not started. Ask for the review in a message instead.' }
     // Inline delivery (the default; detached is deprecated). Free text is the
     // custom reviewer's instructions, which read "against main" and the like.
@@ -61,10 +63,24 @@ export function steerNotice(text) {
   return slashCall(text, null, {})?.notice ?? null
 }
 
+// The notice that refuses a review under another mode than the prompt's, or
+// null. The thread holds `current` (null: unknown since a switch got no reply);
+// a prompt's mode applies only with a turn/start. A missing or unknown mode
+// keeps the one in force, as in modes.turnStart.
+export function reviewModeNotice(call, mode, current) {
+  if (call?.method !== 'review/start') return null
+  if (current != null && (!MODES.has(mode) || mode === current)) return null
+  return '⚠ /review was not started: Codex may not hold the permission mode you picked yet (it applies with your next message), and the reviewer would run commands under the old one. Send a message first, then /review.'
+}
+
 // Sends `call`. Resolves to the app-server's reply, as request() does, or to
-// { notice }, already logged, when there is nothing to call or this codex does
-// not know the method; the caller then ends the prompt with no turn.
-export async function sendSlash(call, { request, note, out, images }) {
+// { notice }, already logged, when there is nothing to call, this codex does
+// not know the method, or the review would run under another mode than the
+// prompt's (`modes`: the session's createModes); the caller then ends the
+// prompt with no turn.
+export async function sendSlash(call, { request, note, out, images, mode, modes }) {
+  const refusal = reviewModeNotice(call, mode, modes?.current)
+  if (refusal) call = { notice: refusal }
   if (!call.notice) {
     if (call.ignored) note('Codex compacts without instructions: the text after /compact was not used.')
     if (images?.length) note(`Codex takes no images with /${call.name}: the attached images were not sent.`)

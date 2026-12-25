@@ -24,7 +24,8 @@
 //     Puppeteer's framing stays on the thread (`developerInstructions`).
 // The mode in force changes only once codex took the turn; the broker is told
 // with `_puppeteer_mode_changed`, also when a switch was refused (the chip goes
-// back to the mode in force).
+// back to the mode in force). A switch whose turn/start got no reply leaves it
+// unknown until a turn/start carries the whole policy again.
 import { additionalDirectoriesFrom, sandboxPolicyObject } from './codex-config.mjs'
 
 export function policyFor(mode, { noTools = false, env = process.env } = {}) {
@@ -64,7 +65,7 @@ export function policyFor(mode, { noTools = false, env = process.env } = {}) {
 }
 
 // The app's modes; anything else on a `prompt` line is ignored (no switch).
-const MODES = new Set(['default', 'acceptEdits', 'plan', 'auto', 'bypassPermissions', 'dontAsk'])
+export const MODES = new Set(['default', 'acceptEdits', 'plan', 'auto', 'bypassPermissions', 'dontAsk'])
 
 /**
  * The turn/start `sandboxPolicy` of a workspace-write sandbox as the user's
@@ -95,6 +96,11 @@ const refused = (res) => !!res?.error && (res.error.code === -32602 || /unknown 
  */
 export function createModes({ initial, noTools, env, cwd, request, note, ctrl, resumedFromPlan }) {
   let current = initial
+  // A turn/start that carried a switch got no reply (timeout, transport): codex
+  // may still take it with that turn and keep it, so the mode it holds is unknown.
+  let unsure = false
+  // While unsure there is no mode in force to tell the broker.
+  const told = () => { if (!unsure) ctrl('_puppeteer_mode_changed', { mode: current }) }
   let collabOff = noTools
   // A resumed thread that last ran in Plan still holds the Plan template.
   let endPlan = resumedFromPlan && initial !== 'plan'
@@ -105,7 +111,7 @@ export function createModes({ initial, noTools, env, cwd, request, note, ctrl, r
     const from = policy(current)
     const to = policy(target)
     const p = { approvalPolicy: to.approvalPolicy }
-    if (to.sandbox !== from.sandbox) {
+    if (unsure || to.sandbox !== from.sandbox) {
       p.sandboxPolicy = to.sandbox === 'workspace-write'
         ? await workspaceWritePolicy({ env, cwd, request })
         : sandboxPolicyObject(to.sandbox)
@@ -126,38 +132,48 @@ export function createModes({ initial, noTools, env, cwd, request, note, ctrl, r
   }
 
   return {
-    get current() { return current },
+    get current() { return unsure ? null : current },
     policy: () => policy(current),
     async turnStart(params, mode, opts = {}) {
-      const target = !noTools && MODES.has(mode) && mode !== current ? mode : null
+      // A missing or unknown mode keeps the one in force (re-sent whole while unsure).
+      const want = MODES.has(mode) ? mode : current
+      const target = !noTools && (unsure || want !== current) ? want : null
       const next = target ?? current
       let sw = {}
       if (target) {
         try { sw = await switchParams(target) } catch (e) {
-          ctrl('_puppeteer_mode_changed', { mode: current })
+          told()
           return { error: { message: `permission mode not changed to ${target}: ${e.message}` } }
         }
       }
       const collab = collaboration(next, endPlan || (current === 'plan' && next !== 'plan'), opts)
       const send = (withCollab) => request('turn/start', { ...params, ...sw, ...(withCollab && collab ? { collaborationMode: collab } : {}) })
-      let res = await send(true)
-      if (collab && refused(res)) {
-        // A codex that does not take it (0.133–0.153 unverified): retry without,
-        // and keep it off for the session once the retry went through.
-        const retry = await send(false)
-        if (!retry?.error) {
-          collabOff = true
-          if (collab.mode === 'plan') note(`⚠ This Codex does not take the plan collaboration mode (${res.error.message}); plan reviews may not appear.`, 'warn')
+      let res
+      try {
+        res = await send(true)
+        if (collab && refused(res)) {
+          // A codex that does not take it (0.133–0.153 unverified): retry without,
+          // and keep it off for the session once the retry went through.
+          const retry = await send(false)
+          if (!retry?.error) {
+            collabOff = true
+            if (collab.mode === 'plan') note(`⚠ This Codex does not take the plan collaboration mode (${res.error.message}); plan reviews may not appear.`, 'warn')
+          }
+          res = retry
         }
-        res = retry
+      } catch (e) {
+        // A Plan switch may have set the Plan template too: end it on leaving.
+        if (target) { unsure = true; if (target === 'plan') endPlan = true }
+        throw e
       }
       if (res?.error) {
-        if (target) ctrl('_puppeteer_mode_changed', { mode: current })
+        if (target) told()
         return res
       }
       if (collab?.mode === 'default') endPlan = false
       if (target) {
         current = target
+        unsure = false
         ctrl('_puppeteer_mode_changed', { mode: current })
       }
       return res

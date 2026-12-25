@@ -259,6 +259,38 @@ await check('H images sent with a command are dropped with a note', async () => 
   assert.ok(logs(r, 'info').some((t) => /image/i.test(t) && t.includes('/compact')), JSON.stringify(logs(r, 'info')))
 })
 
+// The prompt's mode reaches review/start only through the thread: a mode the
+// thread does not hold yet refuses the review instead of running it under the old one.
+await check('I a /review with a mode the thread does not hold: a notice, no review', async () => {
+  const r = await run('i', { prompts: [{ text: '/review', mode: 'default' }], env: { PUPPETEER_PERMISSION_MODE: 'bypassPermissions', PUPPETEER_FIXTURE_SLASH: JSON.stringify({ 'review/start': reviewScript }) } })
+  noTurnCalls(r)
+  assert.ok(logs(r, 'warn').some((t) => t.includes('/review')), JSON.stringify(logs(r, 'warn')))
+  const seen = types(r)
+  assert.equal(seen.filter((t) => t === '_puppeteer_turn_failed').length, 1, seen.join(','))
+  assert.ok(!seen.includes('_puppeteer_error') && !seen.includes('result') && !seen.includes('_puppeteer_mode_changed'), seen.join(','))
+})
+
+await check('I2 a /review with the mode in force runs', async () => {
+  const r = await run('i2', { prompts: [{ text: '/review', mode: 'bypassPermissions' }], env: { PUPPETEER_PERMISSION_MODE: 'bypassPermissions', PUPPETEER_FIXTURE_SLASH: JSON.stringify({ 'review/start': reviewScript }) } })
+  const review = calls(r, 'review/start')
+  assert.equal(review.length, 1)
+  assert.deepEqual(review[0].params, { threadId: T, target: { type: 'uncommittedChanges' } })
+  assert.equal(r.out.find((m) => m.type === 'result')?.subtype, 'success')
+})
+
+await check('R reviewModeNotice', async () => {
+  const { reviewModeNotice } = await import(pathToFileURL(join(here, 'slash.mjs')).href)
+  const review = { name: 'review', method: 'review/start', params: { threadId: 't', target: { type: 'uncommittedChanges' } } }
+  const compact = { name: 'compact', method: 'thread/compact/start', params: { threadId: 't' } }
+  for (const [mode, current] of [['default', 'bypassPermissions'], ['default', null], [undefined, null]]) {
+    assert.match(reviewModeNotice(review, mode, current) ?? '', /\/review was not started/, `${mode} under ${current}`)
+  }
+  for (const [mode, current] of [['bypassPermissions', 'bypassPermissions'], [undefined, 'default'], ['bogus', 'default']]) {
+    assert.equal(reviewModeNotice(review, mode, current), null, `${mode} under ${current}`)
+  }
+  for (const call of [compact, { notice: 'x' }, null]) assert.equal(reviewModeNotice(call, 'default', 'bypassPermissions'), null, JSON.stringify(call))
+})
+
 await check('U slashCall and shownItem', async () => {
   const { slashCall, shownItem, steerNotice } = await import(pathToFileURL(join(here, 'slash.mjs')).href)
   const caps = { 'thread/compact/start': true }
