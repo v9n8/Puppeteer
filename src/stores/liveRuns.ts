@@ -29,6 +29,7 @@ import { useFlagBoardStore } from './flagBoard'
 import { useRunMcpBlockedStore } from './runMcpBlocked'
 import { listenLateSteer } from './lateSteer'
 import { listenLateContext } from './lateContext'
+import { listenLateSuggestion } from './lateSuggestion'
 import { useRunTaskOutputStore } from './runTaskOutput'
 import { useUnreadRunsStore } from './unreadRuns'
 
@@ -1058,6 +1059,7 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
   })
 
   listenLateContext({ sessions, isListening }).catch(() => {}) // no event bus outside the Tauri shell
+  listenLateSuggestion({ sessions, isListening }).catch(() => {})
 
   return {
     sessions,

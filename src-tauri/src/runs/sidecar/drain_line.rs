@@ -461,6 +461,7 @@ pub(super) async fn on_line(
                                 }
                                 super::live_records::emit_prompts(&app, &run_id);
                                 deltas.emit(v, now);
+                                if let Some(p) = late_suggestion(engine, run_id, v) { let _ = app.emit(SUGGESTION_EVENT, p); }
                                 if let Some(m) = &end_mark {
                                     deltas.emit(m, now);
                                 }
@@ -502,9 +503,21 @@ fn is_debug_level(level: &str) -> bool {
     level == "debug" || level == "trace"
 }
 
+/// App-wide copy of a Claude `prompt_suggestion`, sent about a second after
+/// `result`. A warm park has announced `run:done` by then and the desktop dropped
+/// the run's own listener; Remote keeps its one stream publish. Mirrors
+/// `context_usage::APP_WIDE`.
+const SUGGESTION_EVENT: &str = "run:suggestion";
+
+fn late_suggestion(engine: &str, run_id: &str, v: &Value) -> Option<Value> {
+    (engine == "claude" && v.get("type").and_then(Value::as_str) == Some("prompt_suggestion"))
+        .then(|| serde_json::json!({ "run_id": run_id, "event": v }))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::is_debug_level;
+    use super::{is_debug_level, late_suggestion};
+    use serde_json::json;
 
     #[test]
     fn debug_and_trace_logs_are_not_published() {
@@ -525,5 +538,13 @@ mod tests {
         let emit = arm.find("\"level\": level").unwrap();
         assert!(append < publish && publish < emit, "log file and run:output keep every level");
         assert_eq!(arm.matches("is_debug_level").count(), 1, "only the publish is gated");
+    }
+
+    #[test]
+    fn only_claude_suggestions_go_app_wide() {
+        let v = json!({ "type": "prompt_suggestion", "suggestion": "x" });
+        assert_eq!(late_suggestion("claude", "r", &v), Some(json!({ "run_id": "r", "event": v })));
+        assert_eq!(late_suggestion("codex", "r", &v), None);
+        assert_eq!(late_suggestion("claude", "r", &json!({ "type": "result" })), None);
     }
 }
