@@ -210,6 +210,7 @@ provide(SETTINGS_OPEN_PLACE, (next) => openPlace(next))
 /** A search result: open its section (and tab), then scroll to and light the row. */
 async function openSearchResult(entry: SearchEntry): Promise<void> {
   const next: SettingsPlace = { section: entry.section }
+  const prevLimitsTab = limitsTab.value
   if (entry.tab) {
     if (entry.section === 'devices') next.devicesTab = entry.tab as 'remote' | 'backup'
     if (entry.section === 'shortcuts') next.shortcutsTab = entry.tab as 'palette' | 'keymap'
@@ -219,6 +220,8 @@ async function openSearchResult(entry: SearchEntry): Promise<void> {
   await openPlace(next)
   // A refused leave (unsaved draft, user stays) must not leave the search tab behind for the next visit.
   if (entry.section === 'routing' && activeSection.value !== 'routing') routingTab.value = 'config'
+  // Limits keeps its last tab on purpose, so a refused leave puts that tab back, not a default.
+  if (entry.section === 'limits' && activeSection.value !== 'limits') limitsTab.value = prevLimitsTab
   if (!entry.isSection && activeSection.value === entry.section) {
     await nextTick()
     revealSettingsRow(entry.id)
