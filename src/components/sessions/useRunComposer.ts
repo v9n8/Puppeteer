@@ -354,7 +354,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
 
   // Load the focused session's draft whenever it changes (initial open, session
   // switch, new session). The persist watcher below then tracks edits for it.
-  watch(currentRunId, (id) => restoreDraftFor(id), { immediate: true })
+  watch(currentRunId, (id) => { draftsStore.flush(); restoreDraftFor(id) }, { immediate: true })
 
   // While an edit is in the composer the stored draft is the one set aside for
   // it, so a reload in the middle still finds that draft.
@@ -977,6 +977,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   onUnmounted(() => {
     mentionUnlisten?.()
     mentionUnlisten = null
+    draftsStore.flush()
   })
 
   return {

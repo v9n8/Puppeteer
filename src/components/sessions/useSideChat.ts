@@ -245,6 +245,7 @@ export function provideSideChat(session: RunSession) {
       if (move) {
         drafts.set(move.to, drafts.get(move.from))
         drafts.clear(move.from)
+        drafts.flush() // `clear` wrote `from` away at once: write `to` now too, so storage never has neither
       }
       now.side = s
       now.phase = 'open'

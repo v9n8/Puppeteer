@@ -23,6 +23,7 @@ import { trackWindowForTray } from '@/lib/tray'
 import { centerOnCurrentMonitor } from '@/lib/windowCascade'
 import { whenWindowCreated } from '@/lib/windowCreated'
 import { useToast } from '@/composables/useToast'
+import { useChatDraftsStore } from '@/stores/chatDrafts'
 import { i18n } from '@/i18n'
 import { WINDOW_OPEN_RUN, type WindowOpenRun } from '@/lib/sessionLinks'
 
@@ -94,6 +95,8 @@ export async function openSessionWindow(
   runId: string,
 ): Promise<WebviewWindow | null> {
   if (!projectId || !runId) return null
+  // The new webview reads the drafts from storage.
+  useChatDraftsStore().flush()
   return openRunWindow(hashLabel(runId), { sessionWindow: '1', projectId, runId }, {
     title: 'Session — Puppeteer', width: 1000, height: 720, minWidth: 600, minHeight: 420,
   })
@@ -118,6 +121,7 @@ export async function openAgentsWindow(projectId: string, runId: string): Promis
  */
 export async function openSideChatWindow(projectId: string, runId: string): Promise<WebviewWindow | null> {
   if (!projectId || !runId) return null
+  useChatDraftsStore().flush()
   return openRunWindow(sideChatWindowLabel(runId), { sessionWindow: '1', sideChatWindow: '1', projectId, runId }, {
     title: 'Side chat — Puppeteer', width: 420, height: 720, minWidth: 320, minHeight: 400,
   })
@@ -161,6 +165,8 @@ async function openRunWindow(
  * window closes.
  */
 export async function dockSessionToMain(runId: string, projectId: string): Promise<void> {
+  // The main window gets this run's draft through storage, not from this webview.
+  useChatDraftsStore().flush()
   await emit<WindowOpenRun>(WINDOW_OPEN_RUN, { projectId, runId, preferMain: true })
   await closeThisWindow()
 }

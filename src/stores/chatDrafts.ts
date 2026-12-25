@@ -3,6 +3,7 @@ import { reactive } from 'vue'
 import type { DraftQuote } from '@/lib/quote'
 import { createDraftStorage, isEmptyDraft, type DraftsBackend, type DraftsSaveResult } from '@/lib/chatDraftStorage'
 import { sideChatsField } from '@/lib/draftSideChats'
+import { applyIncomingDrafts, createPersistQueue } from '@/lib/draftPersistQueue'
 import { useToast } from '@/composables/useToast'
 import { i18n } from '@/i18n'
 
@@ -23,6 +24,8 @@ import { i18n } from '@/i18n'
  * another window's draft, and a `storage` event brings the other windows'
  * drafts into this copy. A composer on screen keeps its own text and writes it
  * back on its next edit: for one key typed in two windows, the last edit wins.
+ * Writes wait for a pause in typing (lib/draftPersistQueue); until then a
+ * `storage` event leaves that key as it is here.
  */
 export interface DraftImage {
   media_type: string
@@ -83,14 +86,21 @@ export const useChatDraftsStore = defineStore('chatDrafts', () => {
     if (result === 'textOnly') useToast().toast.info(i18n.global.t('run.draftImagesNotSaved'))
     else console.warn('[chatDrafts] could not save the drafts, they are kept in memory only')
   }
+  const queue = createPersistQueue(persist)
 
   // Fired only in the other windows, never in the one that wrote.
   window.addEventListener('storage', (e) => {
     if (e.key !== STORAGE_KEY) return
     const next = storage.readSynced(drafts)
     if (!next) return
-    for (const k of Object.keys(drafts)) if (!(k in next)) delete drafts[k]
-    Object.assign(drafts, next)
+    // A key still waiting for its write is newer here than in storage.
+    applyIncomingDrafts(drafts, next, queue.isPending)
+  })
+  // The edits still waiting for their write, before the window goes or hides (a reload, a closed pop-out).
+  window.addEventListener('pagehide', () => queue.flush())
+  window.addEventListener('beforeunload', () => queue.flush())
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') queue.flush()
   })
 
   function get(key: string): ChatDraft {
@@ -107,12 +117,14 @@ export const useChatDraftsStore = defineStore('chatDrafts', () => {
     } else {
       drafts[key] = copy(draft)
     }
-    persist(key)
+    queue.schedule(key)
   }
 
+  /** Clear a draft and write that at once (after a send, a reload must not bring it back). */
   function clear(key: string) {
     set(key, emptyDraft())
+    queue.flushKey(key)
   }
 
-  return { drafts, get, set, clear }
+  return { drafts, get, set, clear, flush: queue.flush }
 })
