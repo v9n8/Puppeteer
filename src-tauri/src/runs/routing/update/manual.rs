@@ -8,6 +8,7 @@
 //! edit. Going back to the app's table is a `reset` version (when it differs)
 //! and turns them on again.
 
+use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
 use serde::Serialize;
@@ -44,7 +45,8 @@ pub struct RoutingTable {
     /// The app's floor per kind, as the app means it (even with Opus off), so
     /// the UI can warn about a tier below it; not a rule the save enforces.
     pub app_floor: BTreeMap<String, Tier>,
-    /// The Codex floor among the slugs on, for the same warning.
+    /// The app's Codex floor among the slugs on, for the same warning (each
+    /// row's own Codex floor is in `table`).
     pub codex_floor: Option<CodexTier>,
     /// The newest version the app made (`default` / `app` / `auto`): what a reset starts from.
     pub base: Option<i64>,
@@ -155,8 +157,9 @@ async fn reset_locked(db: &Db, active: &ActiveModels) -> Result<Reset, String> {
 /// `"<code>:<kind>: <English>"` (the UI translates by the code). Returns the
 /// rows in the current table's order (kinds it lacks last, in [`TASK_KINDS`]
 /// order): the order is not an edit, and the policy text lists rows in it.
-/// Below the app or Codex floor is allowed (the UI warns), and a Codex tier on any kind.
-pub fn validate(submitted: Vec<KindRule>, current: &[KindRule], active: &ActiveModels) -> Result<Vec<KindRule>, String> {
+/// Below the app floor or the app's Codex floor is allowed (the UI warns), and
+/// a Codex tier on any kind; below the row's own Codex floor is not.
+pub fn validate(mut submitted: Vec<KindRule>, current: &[KindRule], active: &ActiveModels) -> Result<Vec<KindRule>, String> {
     for (i, rule) in submitted.iter().enumerate() {
         let k = &rule.kind;
         if !TASK_KINDS.contains(&k.as_str()) {
@@ -168,6 +171,11 @@ pub fn validate(submitted: Vec<KindRule>, current: &[KindRule], active: &ActiveM
     }
     if let Some(k) = TASK_KINDS.iter().find(|k| !submitted.iter().any(|r| r.kind == **k)) {
         return Err(format!("routing_kind_missing:{k}: Task kind {k} has no row."));
+    }
+    // The UI sends a row back whole, so a cleared Codex cell may leave its
+    // floor behind: the floor goes with the cell.
+    for rule in submitted.iter_mut().filter(|r| r.codex.is_none()) {
+        rule.codex_floor = None;
     }
     for rule in &submitted {
         check_row(rule, current, active)?;
@@ -181,7 +189,8 @@ pub fn validate(submitted: Vec<KindRule>, current: &[KindRule], active: &ActiveM
     Ok(rows)
 }
 
-/// One row: its Claude families on, its tier at or above its floor, its Codex cell on.
+/// One row: its Claude families on, its tier at or above its floor, its Codex
+/// cell and Codex floor on, the cell at or above the floor.
 fn check_row(rule: &KindRule, current: &[KindRule], active: &ActiveModels) -> Result<(), String> {
     let k = &rule.kind;
     if rule.tier.into_iter().chain(rule.floor).any(|t| !active.tier_on(t)) {
@@ -193,14 +202,8 @@ fn check_row(rule: &KindRule, current: &[KindRule], active: &ActiveModels) -> Re
         }
     }
     let Some(cell) = &rule.codex else { return Ok(()) };
-    // An unknown live list (never scanned) is not "all off": a cell the table
-    // already had stays, a new one cannot be checked.
-    let slug_on = if active.codex_known() {
-        active.codex.iter().any(|r| r.slug == cell.model)
-    } else {
-        current.iter().any(|r| r.kind == *k && r.codex.as_ref() == Some(cell))
-    };
-    if !slug_on {
+    let stored = current.iter().find(|r| r.kind == *k);
+    if !codex_slug_ok(cell, stored.and_then(|r| r.codex.as_ref()), active) {
         let m = &cell.model;
         return Err(format!("routing_codex_off:{k}: The {k} row's Codex model {m} is turned off in Settings › Model or not listed."));
     }
@@ -208,7 +211,31 @@ fn check_row(rule: &KindRule, current: &[KindRule], active: &ActiveModels) -> Re
         let (m, e) = (&cell.model, &cell.effort);
         return Err(format!("routing_codex_effort:{k}: The {k} row's Codex model {m} does not take effort {e}."));
     }
+    let Some(floor) = &rule.codex_floor else { return Ok(()) };
+    if !codex_slug_ok(floor, stored.and_then(|r| r.codex_floor.as_ref()), active) {
+        let m = &floor.model;
+        return Err(format!("routing_codex_off:{k}: The {k} row's Codex floor model {m} is turned off in Settings › Model or not listed."));
+    }
+    if active.codex_known() && !active.codex_on(floor) {
+        let (m, e) = (&floor.model, &floor.effort);
+        return Err(format!("routing_codex_effort:{k}: The {k} row's Codex floor model {m} does not take effort {e}."));
+    }
+    // Not comparable (a slug off the list, or never listed) is accepted: no refusal on a guess.
+    if codex_ladder::compare_tiers(cell, floor, &active.codex) == Some(Ordering::Less) {
+        return Err(format!("routing_codex_below_floor:{k}: The {k} row's Codex tier {cell} is below its Codex floor {floor}."));
+    }
     Ok(())
+}
+
+/// A Codex tier's slug is on. An unknown live list (never scanned) is not
+/// "all off": a value the row already had (`stored`) stays, a new one cannot
+/// be checked.
+fn codex_slug_ok(tier: &CodexTier, stored: Option<&CodexTier>, active: &ActiveModels) -> bool {
+    if active.codex_known() {
+        active.codex.iter().any(|r| r.slug == tier.model)
+    } else {
+        stored == Some(tier)
+    }
 }
 
 #[cfg(test)]

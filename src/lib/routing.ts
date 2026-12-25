@@ -120,6 +120,14 @@ export interface RoutingBasis {
 export interface RoutingCodexMove {
   from: RoutingTier | null
   to: RoutingTier | null
+  /** The kind's Codex floor moved; absent = unchanged. */
+  floor?: RoutingCodexFloorMove | null
+}
+
+/** A move of a kind's Codex floor; null = none. */
+export interface RoutingCodexFloorMove {
+  from: RoutingTier | null
+  to: RoutingTier | null
 }
 
 /** One task kind's move; `basis` is null for a version made by going back or by the app. */
@@ -295,6 +303,8 @@ export interface RoutingKindRule {
   tier: RoutingTier | null
   floor: RoutingTier | null
   codex?: RoutingTier | null
+  /** The kind's Codex floor; absent or null = none (always none without `codex`). */
+  codex_floor?: RoutingTier | null
 }
 
 /** A Codex slug that is on, with the efforts it takes (codex_ladder.rs `Rung`). */

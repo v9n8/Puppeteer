@@ -12,11 +12,12 @@
 //! at the smallest rank distance, tie → up; its floor moves the same way and the
 //! tier is raised to the floor if it ended below it. A Codex tier moves to the
 //! slug on nearest in the live list, tie → toward the head (stronger), keeping
-//! its effort when the new slug takes it.
+//! its effort when the new slug takes it; its Codex floor moves the same way
+//! and comes down to the tier if the tier ended below it.
 
-use std::cmp::Reverse;
+use std::cmp::{Ordering, Reverse};
 
-use super::codex_ladder::{Rung, LEVELS};
+use super::codex_ladder::{compare_tiers, Rung, LEVELS};
 use super::policy::{CodexTier, KindRule};
 use super::tier::{Model, Tier};
 use super::update::{self, Change};
@@ -130,8 +131,8 @@ pub fn nearest_claude(tier: Option<Tier>, floor: Option<Tier>, on: &[Model]) -> 
 }
 
 /// `effort` when `levels` has it; else the level nearest by rank in [`LEVELS`],
-/// tie → higher. An effort outside [`LEVELS`] ranks as `medium` (the Codex floor
-/// effort). `None` only for empty `levels`.
+/// tie → higher. An effort outside [`LEVELS`] ranks as `medium` (the app's Codex
+/// floor effort). `None` only for empty `levels`.
 pub fn nearest_effort(effort: &str, levels: &[String]) -> Option<String> {
     if levels.iter().any(|l| l == effort) {
         return Some(effort.to_string());
@@ -142,7 +143,7 @@ pub fn nearest_effort(effort: &str, levels: &[String]) -> Option<String> {
 
 /// Nearest on for one Codex tier: kept while the list is unknown (unknown is not off)
 /// or the tier is on; `None` when no slug is on. A slug the live list lacks starts
-/// from the head (the strongest, and the Codex floor).
+/// from the head (the strongest, and the app's Codex floor).
 pub fn nearest_codex(tier: &CodexTier, active: &ActiveModels) -> Option<CodexTier> {
     if !active.codex_known() || active.codex_on(tier) {
         return Some(tier.clone());
@@ -155,6 +156,25 @@ pub fn nearest_codex(tier: &CodexTier, active: &ActiveModels) -> Option<CodexTie
     Some(CodexTier { model: rung.slug.clone(), effort })
 }
 
+/// Nearest on for one row's Codex tier and floor: both move like
+/// [`nearest_codex`]; when one moved and the tier ended below the floor, the
+/// floor comes down to the tier (the tier is never raised onto another model).
+/// A row whose slugs are on is left as it is, even below its floor: nothing
+/// was moved, and the recompute raises it. No tier → no floor.
+pub fn nearest_codex_and_floor(
+    codex: Option<&CodexTier>,
+    floor: Option<&CodexTier>,
+    active: &ActiveModels,
+) -> (Option<CodexTier>, Option<CodexTier>) {
+    let next = codex.and_then(|c| nearest_codex(c, active));
+    let next_floor = next.as_ref().and(floor).and_then(|f| nearest_codex(f, active));
+    let moved = next.as_ref() != codex || next_floor.as_ref() != floor;
+    match (&next, &next_floor) {
+        (Some(c), Some(f)) if moved && compare_tiers(c, f, &active.codex) == Some(Ordering::Less) => (next.clone(), next),
+        _ => (next, next_floor),
+    }
+}
+
 /// Every row moved off the models that are off, in the same row order, and the
 /// changes. A table on models that are on comes back as it is, with none.
 pub fn reconcile(table: &[KindRule], active: &ActiveModels) -> (Vec<KindRule>, Vec<Change>) {
@@ -162,8 +182,8 @@ pub fn reconcile(table: &[KindRule], active: &ActiveModels) -> (Vec<KindRule>, V
         .iter()
         .map(|rule| {
             let (tier, floor) = nearest_claude(rule.tier, rule.floor, &active.claude);
-            let codex = rule.codex.as_ref().and_then(|c| nearest_codex(c, active));
-            KindRule { kind: rule.kind.clone(), tier, floor, codex }
+            let (codex, codex_floor) = nearest_codex_and_floor(rule.codex.as_ref(), rule.codex_floor.as_ref(), active);
+            KindRule { kind: rule.kind.clone(), tier, floor, codex, codex_floor }
         })
         .collect();
     let changes = update::diff(table, &moved);
@@ -354,6 +374,76 @@ mod tests {
         assert_eq!(nearest_codex(&codex("b", "xhigh"), &active), Some(codex("a", "high")));
         // Slug on, effort not taken: same slug, nearest effort.
         assert_eq!(nearest_codex(&codex("c", "medium"), &active), Some(codex("c", "xhigh")));
+    }
+
+    /// The Codex floor moves like its cell; a cell left below its floor brings
+    /// the floor down to it (the cell never jumps to another model). Each
+    /// move is in the changes.
+    #[test]
+    fn the_codex_floor_moves_with_the_codex_tier() {
+        let all = ["low", "medium", "high", "xhigh"];
+        let on = |listed: &[&str], on: &[&str]| ActiveModels {
+            claude: Model::ALL.to_vec(),
+            codex: on.iter().map(|s| rung(s, &all)).collect(),
+            codex_listed: levels(listed),
+        };
+        let row = |cell: CodexTier, floor: CodexTier| {
+            let mut table = v1_table();
+            (table[3].codex, table[3].codex_floor) = (Some(cell), Some(floor));
+            table
+        };
+        // One change for the row: (cell from, cell to, floor from, floor to).
+        let moved = |table: &[KindRule], active: &ActiveModels| {
+            let (next, changes) = reconcile(table, active);
+            let logged = changes
+                .iter()
+                .map(|c| {
+                    let m = c.codex.clone().unwrap();
+                    let f = m.floor.unwrap();
+                    (c.kind.clone(), m.from, m.to, f.from, f.to)
+                })
+                .collect::<Vec<_>>();
+            (next[3].codex.clone(), next[3].codex_floor.clone(), logged)
+        };
+        let s = |m: &str, e: &str| Some(codex(m, e));
+        let one = |a, b, c, d| vec![("implement".to_string(), a, b, c, d)];
+
+        // `b` off, both on it: tie toward the head for both.
+        let table = row(codex("b", "high"), codex("b", "medium"));
+        assert_eq!(
+            moved(&table, &on(&["a", "b", "c"], &["a", "c"])),
+            (s("a", "high"), s("a", "medium"), one(s("b", "high"), s("a", "high"), s("b", "medium"), s("a", "medium")))
+        );
+        // Only the floor's slug off: the cell stays, the change says so.
+        let table = row(codex("a", "high"), codex("b", "medium"));
+        assert_eq!(
+            moved(&table, &on(&["a", "b", "c"], &["a", "c"])),
+            (s("a", "high"), s("a", "medium"), one(s("a", "high"), s("a", "high"), s("b", "medium"), s("a", "medium")))
+        );
+        // The cell moves below its floor: the floor comes down to the cell.
+        let table = row(codex("b", "low"), codex("c", "high"));
+        assert_eq!(
+            moved(&table, &on(&["b", "c"], &["c"])),
+            (s("c", "low"), s("c", "low"), one(s("b", "low"), s("c", "low"), s("c", "high"), s("c", "low")))
+        );
+        // Every slug off: no cell, no floor.
+        let table = row(codex("b", "high"), codex("b", "medium"));
+        assert_eq!(moved(&table, &on(&["a", "b", "c"], &[])), (None, None, one(s("b", "high"), None, s("b", "medium"), None)));
+        // An unknown list: both kept, nothing logged.
+        let unknown = ActiveModels { claude: Model::ALL.to_vec(), ..ActiveModels::default() };
+        assert_eq!(reconcile(&table, &unknown), (table.clone(), vec![]));
+    }
+
+    /// Nothing moved, so nothing is lowered: a reordered list may rank a cell
+    /// below its floor, which the recompute raises, not the model check.
+    #[test]
+    fn a_row_on_slugs_on_keeps_a_codex_floor_above_its_tier() {
+        let mut table = v1_table();
+        (table[3].codex, table[3].codex_floor) = (Some(codex("b", "high")), Some(codex("a", "medium")));
+        let all = ["low", "medium", "high", "xhigh"];
+        let active = ActiveModels { claude: Model::ALL.to_vec(), codex: vec![rung("a", &all), rung("b", &all)], codex_listed: levels(&["a", "b"]) };
+        assert_eq!(reconcile(&table, &active), (table.clone(), vec![]));
+        assert_eq!(nearest_codex_and_floor(table[3].codex.as_ref(), table[3].codex_floor.as_ref(), &active), (Some(codex("b", "high")), Some(codex("a", "medium"))));
     }
 
     #[test]

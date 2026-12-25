@@ -183,7 +183,7 @@ fn a_step_down_without_enough_cost_data_is_held() {
     let codex = Change {
         from: None,
         to: None,
-        codex: Some(CodexMove { from: codex_tier("high"), to: codex_tier("medium") }),
+        codex: Some(CodexMove { from: codex_tier("high"), to: codex_tier("medium"), floor: None }),
         ..step_down("test", OPUS_LOW, SONNET_HIGH)
     };
     let mut moves = Moves { apply: vec![up.clone(), codex.clone()], ..Moves::default() };

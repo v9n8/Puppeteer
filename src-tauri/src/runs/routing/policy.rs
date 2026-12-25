@@ -19,8 +19,8 @@ mod codex;
 pub use codex::codex_policy_text;
 
 /// A tier on the Codex ladder: a live model slug and an effort of
-/// [`super::codex_ladder::LEVELS`]. Its floor is a code rule, not stored
-/// ([`super::codex_ladder::is_at_or_above_floor`]).
+/// [`super::codex_ladder::LEVELS`]. Its floor is stored per row
+/// ([`KindRule::codex_floor`]).
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct CodexTier {
     pub model: String,
@@ -44,6 +44,10 @@ pub struct KindRule {
     pub floor: Option<Tier>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub codex: Option<CodexTier>,
+    /// The kind's Codex floor: its Codex tier never goes below it (save refuses,
+    /// recompute raises). `None` = no Codex floor. Always `None` when `codex` is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub codex_floor: Option<CodexTier>,
 }
 
 /// Version 1, shipped with the app: conservative, so writing,
@@ -51,7 +55,7 @@ pub struct KindRule {
 pub fn v1_table() -> Vec<KindRule> {
     use Effort::*;
     use Model::*;
-    let rule = |kind: &str, tier: Option<Tier>, floor: Option<Tier>| KindRule { kind: kind.to_string(), tier, floor, codex: None };
+    let rule = |kind: &str, tier: Option<Tier>, floor: Option<Tier>| KindRule { kind: kind.to_string(), tier, floor, codex: None, codex_floor: None };
     vec![
         rule("search", Some(Tier::new(Sonnet, Low)), Some(Tier::new(Haiku, Low))),
         rule("docs", Some(Tier::new(Sonnet, Medium)), Some(Tier::new(Sonnet, Low))),

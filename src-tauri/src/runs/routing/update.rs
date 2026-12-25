@@ -33,6 +33,8 @@ use super::tier::{Effort, Model, Tier};
 use crate::db::Db;
 
 mod codex;
+mod codex_floor;
+pub use codex_floor::CodexFloorMove;
 mod ladder_on;
 pub mod manual;
 pub(crate) mod model_off;
@@ -135,6 +137,9 @@ pub fn stats(rows: &[DecisionRow]) -> Stats {
 pub struct CodexMove {
     pub from: Option<CodexTier>,
     pub to: Option<CodexTier>,
+    /// The kind's Codex floor moved; absent when it did not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub floor: Option<CodexFloorMove>,
 }
 
 /// One task kind's move, with the counts it rests on (`None` for a revert or
@@ -232,7 +237,12 @@ pub fn apply(table: &[KindRule], changes: &[Change]) -> Vec<KindRule> {
             let mut next = rule.clone();
             for change in changes.iter().filter(|c| c.kind == rule.kind) {
                 match &change.codex {
-                    Some(m) => next.codex = m.to.clone(),
+                    Some(m) => {
+                        next.codex = m.to.clone();
+                        if let Some(f) = &m.floor {
+                            next.codex_floor = f.to.clone();
+                        }
+                    }
                     None => next.tier = change.to,
                 }
             }
@@ -241,7 +251,7 @@ pub fn apply(table: &[KindRule], changes: &[Change]) -> Vec<KindRule> {
         .collect()
 }
 
-/// The kinds whose tier, floor or Codex tier differs from `from` to `to` (a
+/// The kinds whose tier, floor, Codex tier or Codex floor differs from `from` to `to` (a
 /// revert's log).
 pub fn diff(from: &[KindRule], to: &[KindRule]) -> Vec<Change> {
     to.iter()
@@ -249,8 +259,7 @@ pub fn diff(from: &[KindRule], to: &[KindRule]) -> Vec<Change> {
             let before = from.iter().find(|r| r.kind == rule.kind);
             let tier = before.and_then(|r| r.tier);
             let floor = before.and_then(|r| r.floor);
-            let codex = before.and_then(|r| r.codex.clone());
-            let codex = (codex != rule.codex).then(|| CodexMove { from: codex, to: rule.codex.clone() });
+            let codex = codex_floor::codex_move(before, rule);
             (tier != rule.tier || floor != rule.floor || codex.is_some()).then(|| Change {
                 kind: rule.kind.clone(),
                 from: tier,
@@ -532,7 +541,7 @@ mod tests {
     use Model::*;
 
     fn rule(kind: &str, tier: Tier, floor: Tier) -> KindRule {
-        KindRule { kind: kind.into(), tier: Some(tier), floor: Some(floor), codex: None }
+        KindRule { kind: kind.into(), tier: Some(tier), floor: Some(floor), codex: None, codex_floor: None }
     }
 
     /// Every success confirmed by someone else (objective), so only the

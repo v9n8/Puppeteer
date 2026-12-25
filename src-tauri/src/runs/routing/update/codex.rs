@@ -1,10 +1,11 @@
-//! The Codex part of a recompute. A kind's Codex tier only goes
-//! up: it is seeded at the Codex floor (the head of the live list at
-//! `medium`, [`crate::runs::routing::app_version`]), so a step down would go
-//! below it. Up uses the same thresholds as Claude, one step on the live list
-//! ([`codex_ladder::next_up`]), and only onto a tier at or above the floor.
-//! A tier left below the floor by a new head of the list is raised to it
-//! ([`codex_ladder::raise_to_floor`]).
+//! The Codex part of a recompute. A kind's Codex tier only goes up, with the
+//! same thresholds as Claude, one step on the live list
+//! ([`codex_ladder::next_up`]). A tier below the kind's own Codex floor
+//! ([`KindRule::codex_floor`]) is raised to exactly that floor. A kind without
+//! one is never raised: the head of the list is not a floor (a new head
+//! leaves every tier where it is).
+
+use std::cmp::Ordering;
 
 use super::{fails_too_often, Basis, Change, CodexMove, Stats};
 use crate::runs::routing::codex_ladder::{self, Rung};
@@ -28,17 +29,16 @@ pub fn recompute(table: &[KindRule], stats: &Stats, list: &[Rung]) -> Vec<Change
                 to: None,
                 basis,
                 floor: None,
-                codex: Some(CodexMove { from: Some(current.clone()), to: Some(to) }),
+                codex: Some(CodexMove { from: Some(current.clone()), to: Some(to), floor: None }),
                 cost: None,
                 held: None,
             };
-            // The section is seeded once, so a later change of the list's head
-            // leaves the tier below the floor, where a step up rarely reaches
-            // it again: raise it, like the app floor, on no counts.
-            if !codex_ladder::is_at_or_above_floor(&current.model, &current.effort, list) {
-                if let Some((model, effort)) = codex_ladder::raise_to_floor(&current.effort, list) {
-                    return Some(change(CodexTier { model, effort }, None));
-                }
+            // Below its floor (the list's order changed, or a model it was on
+            // went off): a step up rarely reaches it again, so raise it on no
+            // counts. A floor the list cannot rank raises nothing.
+            let below = |floor: &&CodexTier| codex_ladder::compare_tiers(current, floor, list) == Some(Ordering::Less);
+            if let Some(floor) = rule.codex_floor.as_ref().filter(below) {
+                return Some(change(floor.clone(), None));
             }
             let key = TierKey::Codex { model: current.model.clone(), effort: current.effort.clone() };
             let here = stats.get(&(rule.kind.clone(), key)).copied().unwrap_or_default();
@@ -46,8 +46,10 @@ pub fn recompute(table: &[KindRule], stats: &Stats, list: &[Rung]) -> Vec<Change
                 return None;
             }
             let step = codex_ladder::next_up(Some(&current.model), Some(&current.effort), list)?;
+            // A step up goes up the same order the floor compares on, so from a
+            // tier at or above its floor it cannot land below it.
             let to = CodexTier { model: step.model.unwrap_or_else(|| current.model.clone()), effort: step.effort };
-            codex_ladder::is_at_or_above_floor(&to.model, &to.effort, list).then(|| change(to, Some(here)))
+            Some(change(to, Some(here)))
         })
         .collect()
 }
@@ -95,7 +97,7 @@ mod tests {
                 to: None,
                 basis: Some(Basis { samples: 5, successes: 0, failures: 5, objective_successes: 0 }),
                 floor: None,
-                codex: Some(CodexMove { from: Some(tier("head", "medium")), to: Some(tier("head", "high")) }),
+                codex: Some(CodexMove { from: Some(tier("head", "medium")), to: Some(tier("head", "high")), floor: None }),
                 cost: None,
                 held: None,
             }]
@@ -117,14 +119,24 @@ mod tests {
         assert!(recompute(&table(tier("head", "medium")), &Stats::default(), &[rung("head")]).is_empty(), "at the floor");
     }
 
-    /// The list's head changed since the section was seeded, so
-    /// the tier is below the floor. It is raised to the new head, with or
-    /// without counts, and keeps a higher effort.
+    fn floored(codex: CodexTier, floor: CodexTier) -> Vec<KindRule> {
+        let mut table = table(codex);
+        table.iter_mut().find(|r| r.kind == "implement").unwrap().codex_floor = Some(floor);
+        table
+    }
+
+    fn moves(changes: &[Change]) -> Vec<(Option<CodexTier>, Option<CodexTier>, bool)> {
+        changes.iter().filter_map(|c| c.codex.as_ref().map(|m| (m.from.clone(), m.to.clone(), c.basis.is_some()))).collect()
+    }
+
+    /// The list's order changed, so the tier now ranks below its floor: it is
+    /// raised to exactly the floor, with or without counts, and the floor stays.
     #[test]
-    fn a_new_head_of_the_list_raises_a_tier_below_the_floor() {
-        let moved = [rung("new-head"), rung("head")];
-        for stats in [Stats::default(), reworked(5, "head", "medium")] {
-            let changes = recompute(&table(tier("head", "medium")), &stats, &moved);
+    fn a_tier_below_its_codex_floor_is_raised_to_it() {
+        let reordered = [rung("b"), rung("a")];
+        for stats in [Stats::default(), reworked(5, "a", "high")] {
+            let table = floored(tier("a", "high"), tier("b", "medium"));
+            let changes = recompute(&table, &stats, &reordered);
             assert_eq!(
                 changes,
                 vec![Change {
@@ -133,17 +145,60 @@ mod tests {
                     to: None,
                     basis: None,
                     floor: None,
-                    codex: Some(CodexMove { from: Some(tier("head", "medium")), to: Some(tier("new-head", "medium")) }),
+                    codex: Some(CodexMove { from: Some(tier("a", "high")), to: Some(tier("b", "medium")), floor: None }),
                     cost: None,
                     held: None,
                 }]
             );
+            let next = apply(&table, &changes);
+            assert_eq!(next.iter().find(|r| r.kind == "implement").unwrap().codex_floor, Some(tier("b", "medium")), "the floor stays");
+            assert!(recompute(&next, &Stats::default(), &reordered).is_empty(), "once raised, left");
         }
-        let to = |t: CodexTier| recompute(&table(t), &Stats::default(), &moved)[0].codex.as_ref().and_then(|m| m.to.clone());
-        assert_eq!(to(tier("head", "xhigh")), Some(tier("new-head", "xhigh")));
-        assert_eq!(to(tier("new-head", "low")), Some(tier("new-head", "medium")), "an effort under the floor");
-        // Once raised, the next recompute leaves it.
-        assert!(recompute(&table(tier("new-head", "medium")), &Stats::default(), &moved).is_empty());
+    }
+
+    /// The head of the list is no longer a floor: a row without one is never
+    /// raised, and a seeded floor stays on the model it names.
+    #[test]
+    fn a_new_head_of_the_list_no_longer_raises_a_tier() {
+        assert!(recompute(&table(tier("mini", "low")), &Stats::default(), &[rung("head"), rung("mini")]).is_empty());
+        let astra = tier("astra", "medium");
+        assert!(recompute(&floored(astra.clone(), astra), &Stats::default(), &[rung("gpt-7"), rung("astra")]).is_empty());
+    }
+
+    #[test]
+    fn a_step_up_starts_from_the_tier_not_the_head() {
+        let list = [rung("head"), rung("mini")];
+        let changes = recompute(&floored(tier("mini", "high"), tier("mini", "medium")), &reworked(5, "mini", "high"), &list);
+        assert_eq!(moves(&changes), [(Some(tier("mini", "high")), Some(tier("mini", "xhigh")), true)]);
+    }
+
+    /// A floor on a slug the list lacks is not comparable: no raise, and a
+    /// step up goes as if there were no floor.
+    #[test]
+    fn a_codex_floor_on_a_slug_not_on_raises_nothing() {
+        let list = [rung("head"), rung("mini")];
+        let table = floored(tier("mini", "low"), tier("gone", "xhigh"));
+        assert!(recompute(&table, &Stats::default(), &list).is_empty());
+        assert_eq!(moves(&recompute(&table, &reworked(5, "mini", "low"), &list)), [(Some(tier("mini", "low")), Some(tier("mini", "medium")), true)]);
+    }
+
+    /// From any tier at or above its floor, a step up never lands below it.
+    #[test]
+    fn a_step_up_never_ends_below_the_codex_floor() {
+        let list = [rung("head"), rung("mini")];
+        let floor = tier("mini", "medium");
+        for model in ["head", "mini"] {
+            for effort in ALL {
+                let from = tier(model, effort);
+                if codex_ladder::compare_tiers(&from, &floor, &list) == Some(std::cmp::Ordering::Less) {
+                    continue;
+                }
+                for change in recompute(&floored(from.clone(), floor.clone()), &reworked(5, model, effort), &list) {
+                    let to = change.codex.and_then(|m| m.to).unwrap();
+                    assert_ne!(codex_ladder::compare_tiers(&to, &floor, &list), Some(std::cmp::Ordering::Less), "{from} → {to}");
+                }
+            }
+        }
     }
 
     /// A revert's log names a floor or a Codex tier that changed, not only a tier.
@@ -157,14 +212,14 @@ mod tests {
             to: None,
             basis: None,
             floor: None,
-            codex: Some(CodexMove { from: None, to: Some(tier("head", "medium")) }),
+            codex: Some(CodexMove { from: None, to: Some(tier("head", "medium")), floor: None }),
             cost: None,
             held: None,
         }]);
         let back = diff(&app, &v1);
         let implement = back.iter().find(|c| c.kind == "implement").unwrap();
         assert_eq!(implement.floor, v1.iter().find(|r| r.kind == "implement").unwrap().floor, "the floor goes back");
-        assert_eq!(implement.codex, Some(CodexMove { from: Some(tier("head", "medium")), to: None }));
+        assert_eq!(implement.codex, Some(CodexMove { from: Some(tier("head", "medium")), to: None, floor: None }));
         assert_eq!(implement.from, implement.to, "same Claude tier");
         assert_eq!(back.iter().map(|c| c.kind.as_str()).collect::<Vec<_>>(), vec!["implement", "review", "plan"]);
         assert!(diff(&app, &app).is_empty());

@@ -5,8 +5,8 @@
 //!
 //! The Codex ladder stays the raw live list (its levels as listed: an empty
 //! list of levels means "unknown" to `codex_ladder`, not "all of them") minus
-//! the slugs that are not on, so a step up targets only slugs on and the floor
-//! is the first slug on.
+//! the slugs that are not on, so a step up targets only slugs on and a Codex
+//! floor on a slug that is off ranks against nothing (no raise).
 
 use super::{step_down, step_up, ActiveModels, Model, Tier};
 use crate::runs::routing::codex_ladder::Rung;
@@ -60,7 +60,7 @@ mod tests {
     }
 
     fn row(kind: &str, tier: Tier, floor: Tier) -> KindRule {
-        KindRule { kind: kind.into(), tier: Some(tier), floor: Some(floor), codex: None }
+        KindRule { kind: kind.into(), tier: Some(tier), floor: Some(floor), codex: None, codex_floor: None }
     }
 
     fn stats(kind: &str, tier: Tier, successes: u32, failures: u32) -> Stats {
@@ -108,15 +108,18 @@ mod tests {
         assert_eq!(kept, vec![list()[0].clone(), list()[2].clone()]);
         assert!(codex_rungs_on(Vec::new(), &active(&["a"])).is_empty());
 
-        // The floor is the first slug on: a tier on `c` is raised to it.
+        // The floor compares on the slugs on: a tier on `c` below its floor on
+        // `a` is raised to it; with `a` off the floor is not comparable.
         let mut table = crate::runs::routing::policy::v1_table();
-        table.iter_mut().find(|r| r.kind == "implement").unwrap().codex = Some(CodexTier { model: "c".into(), effort: "medium".into() });
+        let implement = table.iter_mut().find(|r| r.kind == "implement").unwrap();
+        implement.codex = Some(CodexTier { model: "c".into(), effort: "medium".into() });
+        implement.codex_floor = Some(CodexTier { model: "a".into(), effort: "medium".into() });
         let raised = |slugs: &[&str]| {
             let changes = codex::recompute(&table, &Stats::default(), &codex_rungs_on(list(), &active(slugs)));
             changes.into_iter().filter_map(|c| c.codex?.to).map(|t| t.model).collect::<Vec<_>>()
         };
         assert_eq!(raised(&["a", "b", "c"]), ["a"]);
-        assert_eq!(raised(&["b", "c"]), ["b"], "the head is off");
-        assert!(raised(&["c"]).is_empty(), "already at the floor");
+        assert!(raised(&["b", "c"]).is_empty(), "the floor's slug is off");
+        assert!(raised(&["c"]).is_empty());
     }
 }

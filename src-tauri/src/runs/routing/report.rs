@@ -376,6 +376,7 @@ pub(crate) mod tests {
             tier: Some(Tier::new(Model::Opus, Effort::Medium)),
             floor: Some(Tier::new(Model::Sonnet, Effort::Medium)),
             codex: None,
+            codex_floor: None,
         }];
         let moves = recompute(&table, &s, &Model::ALL);
         assert_eq!(moves.apply.len(), 1);
