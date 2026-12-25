@@ -19,6 +19,7 @@ import {
   sideChatDraftIds, sideChatDraftMove, sideChatHeldAfter, sideChatOrphanDraftKeys, sideChatTabDraftKey, type SideChatOutgoing,
 } from '@/lib/sideChatComposer'
 import { readLogFrom, SIDE_CHAT_PAGE_LIMIT } from '@/lib/sideChatHistory'
+import { openKeptSession } from '@/lib/sideChatKeep'
 import { clearSideOfPrompts, sideChatRevealStep } from '@/lib/sideChatNotify'
 import { canReferenceSideChat } from '@/lib/sideChatRefs'
 import {
@@ -550,11 +551,13 @@ export function provideSideChat(session: RunSession) {
     return true
   }
 
-  /** "Open as new session": the active tab's side chat becomes a session of its own, in History. */
+  /** "Open as new session": the active tab's side chat becomes a session of its own, in History, and opens. */
   async function keep() {
     const st = state.value
     const at = tab.value
     const s = at?.side
+    // The session it came from, read before anything moves: the toast's Back opens it.
+    const from = { projectId: session.projectId.value, runId: currentRunId.value ?? '' }
     if (!st || !at || !s) return
     if (!sideChatCanKeep(at)) {
       toast.error(t('run.sideChat.keepHeld'))
@@ -568,10 +571,12 @@ export function provideSideChat(session: RunSession) {
     }
     // Its open prompts were raised as a side chat's: they now notify and count as this session.
     clearSideOfPrompts(live.sessions.get(s.id)?.permissionQueue ?? [])
-    win.kept(currentRunId.value ?? '', s.id, s.project_id)
+    // In its own window the main window opens it: this window may close with its last tab.
+    const handedOver = await win.kept(from.runId, s.id, s.project_id)
     dropTab(st, at.key)
     await runsStore.fetchRuns(s.project_id).catch(() => {})
-    toast.success(t('run.sideChat.kept'))
+    // Opened at once, so nobody has to look for it in History.
+    if (!handedOver) await openKeptSession({ projectId: s.project_id, runId: s.id }, from)
   }
 
   /** "Bring back" an answer (or a part of it): a quote card in the main session's composer. */

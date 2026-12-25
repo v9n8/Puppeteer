@@ -11,6 +11,7 @@ import { WebviewWindow, getCurrentWebviewWindow } from '@tauri-apps/api/webviewW
 import { composerWindowLabel } from '@/lib/quoteAppend'
 import { focusSideChatWindow, openSideChatWindow, sideChatWindowLabel } from '@/lib/sessionWindow'
 import { sideChatDraftKey, sideChatTabDraftKey } from '@/lib/sideChatComposer'
+import { openKeptSession } from '@/lib/sideChatKeep'
 import { clearSideOfPrompts } from '@/lib/sideChatNotify'
 import { appendSideChatRef, openSideChatRef } from '@/lib/sideChatRefActions'
 import {
@@ -273,12 +274,15 @@ async function installHost() {
     takeBack(p.mainRunId, p.bundle, p.ran)
     send(EV.dockAck, { requestId: p.requestId })
   })
-  // "Open as new session" in the window: this window's History and prompts follow, as in the panel.
-  await listen(EV.kept, ({ payload }) => {
+  // "Open as new session" in the window: this window's History and prompts follow, as in the panel,
+  // and this window opens the session (SE-47): the side chat window may close with its last tab.
+  await listen(EV.kept, async ({ payload }) => {
     const p = parseSideIds(payload)
     if (!p) return bad(EV.kept, payload)
     clearSideOfPrompts(useLiveRunsStore().sessions.get(p.sideRunId)?.permissionQueue ?? [])
-    useRunsStore().fetchRuns(p.projectId).catch((e) => console.warn('side chat window: refreshing History failed', e))
+    await useRunsStore().fetchRuns(p.projectId).catch((e) => console.warn('side chat window: refreshing History failed', e))
+    // openRunFromTray takes the main session's own project first; the side chat's is only its hint.
+    await openKeptSession({ projectId: p.projectId, runId: p.sideRunId }, { projectId: p.projectId, runId: p.mainRunId })
   })
   await listen(EV.revealRequest, ({ payload }) => {
     const p = parseSideIds(payload)

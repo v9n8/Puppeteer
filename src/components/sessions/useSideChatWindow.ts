@@ -92,9 +92,16 @@ export function useSideChatWindow(session: RunSession) {
     return 'failed'
   }
 
-  /** "Open as new session" in the window: the main window's History and prompts follow. */
-  function kept(id: string, sideRunId: string, projectId: string) {
-    if (inWindow) emit(EV.kept, { mainRunId: id, sideRunId, projectId }).catch((e) => console.warn('side chat window: kept', e))
+  /**
+   * "Open as new session" in the window: the main window's History and prompts follow, and it opens
+   * the session (lib/sideChatKeep). False: not handed over (the main window, or the event failed).
+   */
+  function kept(id: string, sideRunId: string, projectId: string): Promise<boolean> {
+    if (!inWindow) return Promise.resolve(false)
+    return emit(EV.kept, { mainRunId: id, sideRunId, projectId }).then(() => true, (e) => {
+      console.warn('side chat window: kept', e)
+      return false
+    })
   }
 
   function bind(a: SideChatWindowApi) {

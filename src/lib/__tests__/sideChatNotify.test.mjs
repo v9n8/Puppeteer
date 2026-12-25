@@ -205,6 +205,35 @@ test('reload and keep wiring: detached side chats, the lookup before the attach,
   const keep = hook.slice(hook.indexOf('async function keep('), hook.indexOf('function bringBack('))
   assert.ok(keep.indexOf('clearSideOfPrompts(live.sessions.get(s.id)?.permissionQueue ?? [])') > keep.indexOf('await store.keep(s.id)'))
   assert.ok(keep.indexOf('clearSideOfPrompts(') > keep.indexOf('showError(e)'), 'a failed keep clears nothing')
+  // SE-47: the kept session opens at once, only after the fork succeeded and History was refreshed;
+  // in the side chat's own window (it may close with its last tab) the main window does it on `kept`.
+  const at = (needle) => {
+    const i = keep.indexOf(needle)
+    assert.ok(i >= 0, needle)
+    return i
+  }
+  const open = at('if (!handedOver) await openKeptSession({ projectId: s.project_id, runId: s.id }, from)')
+  assert.ok(open > at('showError(e)'), 'a failed keep opens nothing')
+  assert.ok(open > at('await runsStore.fetchRuns(s.project_id)'), 'History lists it first')
+  assert.ok(at('const handedOver = await win.kept(from.runId, s.id, s.project_id)') < at('dropTab(st, at.key)'), 'the window hands it over before its last tab can close it')
+  // Handed over only from the side chat window, and only once sent: otherwise this window opens it (or says it is in History).
+  const winSrc = src('../../components/sessions/useSideChatWindow.ts')
+  const kept = winSrc.slice(winSrc.indexOf('function kept('), winSrc.indexOf('function bind('))
+  assert.match(kept, /if \(!inWindow\) return Promise\.resolve\(false\)\s*return emit\(EV\.kept, \{ mainRunId: id, sideRunId, projectId \}\)\.then\(\(\) => true, \(e\) => \{\s*console\.warn\('side chat window: kept', e\)\s*return false/)
+  assert.ok(at('const from = { projectId: session.projectId.value, runId: currentRunId.value ?? \'\' }') < at('await store.keep(s.id)'), 'the session it came from, read before anything moves')
+  const host = src('../sideChatWindowHost.ts')
+  const onKept = host.slice(host.indexOf('await listen(EV.kept,'), host.indexOf('await listen(EV.revealRequest,'))
+  assert.ok(onKept.indexOf('await openKeptSession({ projectId: p.projectId, runId: p.sideRunId }, { projectId: p.projectId, runId: p.mainRunId })') > onKept.indexOf('await useRunsStore().fetchRuns(p.projectId)'))
+  assert.ok(onKept.indexOf('await useRunsStore().fetchRuns(p.projectId)') > 0)
+  // Not sent: the old toast (it is in History); sent: a toast whose Back opens the session it came from.
+  const helper = src('../sideChatKeep.ts')
+  assert.match(helper, /emit<WindowOpenRun>\(WINDOW_OPEN_RUN, \{ projectId, runId \}\)\.then\(\(\) => true, \(e\) => \{\s*console\.warn\('side chat: opening a session failed', runId, e\)\s*return false/)
+  assert.match(helper, /if \(!\(await openRun\(kept\)\)\) return void toast\.success\(t\('run\.sideChat\.kept'\)\)/)
+  assert.match(helper, /toast\.success\(t\('run\.sideChat\.keptOpened'\), 6000, \{ label: t\('common\.back'\), run: \(\) => void openRun\(from\) \}\)/)
+  for (const lang of ['en', 'vi']) {
+    const msgs = JSON.parse(src(`../../i18n/locales/${lang}/run.json`))
+    assert.ok(msgs.sideChat.keptOpened && msgs.sideChat.kept, lang)
+  }
 })
 
 test('a side chat shown in its own focused window does not notify; elsewhere it does', () => {
