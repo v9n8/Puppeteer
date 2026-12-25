@@ -16,20 +16,33 @@
   },
   "table": {
     "name": "Routing table",
-    "hint": "The task kinds and tiers new sessions read. Edit it with the models that are on in Settings › Model, or reset it to the app's own table.",
+    "hint": "The task kinds and the model / effort new sessions read. Agents use the Default; they may go lower, but never below the Minimum. Edit it with the models that are on in Settings › Model, or reset it to the app's own table.",
     "appliesNew": "Applies to new sessions; open sessions keep their version.",
     "columns": {
       "kind": "Task kind",
-      "claude": "Claude",
-      "floor": "Floor",
-      "codex": "Codex",
-      "source": "Source"
+      "model": "Model",
+      "effort": "Effort"
     },
-    "codexEffort": "Codex effort",
+    "groups": {
+      "default": "Default",
+      "minimum": "Minimum"
+    },
+    "engines": {
+      "label": "Engine",
+      "claude": "Claude",
+      "codex": "Codex · {n}/{total}"
+    },
     "agentPicks": "Agent picks",
-    "noFloor": "No floor",
+    "noFloor": "No minimum",
     "noCodex": "No Codex",
-    "off": "{value} (off)",
+    "choose": "Choose…",
+    "chooseLeft": "{n} cell left to choose | {n} cells left to choose",
+    "clearedMinimum": "{kind}: cleared the Minimum {value} because it is above the Default you picked. Pick it again to save.",
+    "clearedMinimumEffort": "{kind}: cleared the Minimum effort {value} because it is above the Default effort. Pick it again to save.",
+    "created": "Created {at} · reason: {source}",
+    "changedIn": "Changed in v{n} · {source}",
+    "changedBefore": "before: {value}",
+    "changedLegend": "cell changed in this version",
     "codexUnknown": "No Codex model is on, or Codex has not listed its models yet (Settings › Model): a Codex cell can only be kept or cleared to “No Codex”. If every Codex model is off, a kept cell makes Save fail.",
     "edit": "Edit",
     "save": "Save",
@@ -37,14 +50,13 @@
     "reset": "Reset to app",
     "problems": {
       "model_off": "Uses a model that is turned off. Pick one that is on.",
-      "below_floor": "The tier is below the floor. Raise the tier or lower the floor.",
       "codex_off": "This Codex model is turned off or not listed.",
       "codex_effort": "This Codex model does not take this effort."
     },
     "saveTitle": "Save the routing table?",
     "saveMessage": "A new version is made with this table, for new sessions.\nAutomatic updates are switched off, so the next update does not undo your edit.",
-    "warnApp": "{kind}: below the app's floor {floor}.",
-    "warnCodex": "{kind}: Codex below its floor {floor}. Once automatic updates are back on, the next one raises it.",
+    "warnApp": "{kind}: below the app's Minimum {floor}.",
+    "warnCodex": "{kind}: Codex below its Minimum {floor}. Once automatic updates are back on, the next one raises it.",
     "saved": "Created v{n}. Automatic updates are off.",
     "unchanged": "Nothing changed: v{n} stays in use.",
     "resetTitle": "Reset to the app's table?",
@@ -59,7 +71,7 @@
       "routing_kind_duplicate": "Task kind {kind} has more than one row.",
       "routing_kind_missing": "Task kind {kind} has no row.",
       "routing_model_off": "The {kind} row uses a Claude model that is turned off in Settings › Model.",
-      "routing_below_floor": "The {kind} row's tier is below its floor.",
+      "routing_below_floor": "The {kind} row's Default is below its Minimum.",
       "routing_codex_off": "The {kind} row's Codex model is turned off in Settings › Model or not listed.",
       "routing_codex_effort": "The {kind} row's Codex model does not take that effort.",
       "routing_base_missing": "There is no table made by the app to go back to."

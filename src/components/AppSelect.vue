@@ -21,6 +21,9 @@ interface Option {
   separator?: boolean
   /** The default in force: a ★ before the label marks it (the ✓ still marks the value). */
   isDefault?: boolean
+  /** Shown dimmed so the whole scale stays visible, but no click, Enter / Space,
+   * arrow key or first highlight picks it. */
+  disabled?: boolean
 }
 
 const props = withDefaults(defineProps<{
@@ -40,10 +43,13 @@ const props = withDefaults(defineProps<{
   triggerLabel?: string
   // Accessible name of the trigger when its text alone is too terse.
   ariaLabel?: string
+  // A value the form still needs (or cannot take): error border + aria-invalid.
+  invalid?: boolean
 }>(), {
   size: 'sm',
   variant: 'default',
   disabled: false,
+  invalid: false,
 })
 
 const emit = defineEmits<{
@@ -114,14 +120,15 @@ const displayLabel = computed(() =>
 )
 
 function isSelectable(i: number): boolean {
-  return !props.options[i]?.header
+  const o = props.options[i]
+  return !o?.header && !o?.disabled
 }
 
 function open() {
   if (props.disabled) return
   isOpen.value = true
-  highlightedIndex.value = props.options.findIndex(o => !o.header && o.value === props.modelValue)
-  if (highlightedIndex.value < 0) highlightedIndex.value = props.options.findIndex(o => !o.header)
+  highlightedIndex.value = props.options.findIndex((o, i) => isSelectable(i) && o.value === props.modelValue)
+  if (highlightedIndex.value < 0) highlightedIndex.value = props.options.findIndex((_, i) => isSelectable(i))
   updatePosition()
   nextTick(() => {
     updatePosition()
@@ -140,6 +147,8 @@ function toggle() {
 }
 
 function select(value: string) {
+  // The rows' mousedown calls this for every row: a disabled one picks nothing.
+  if (props.options.find((o) => o.value === value)?.disabled) return
   emit('update:modelValue', value)
   close()
   triggerRef.value?.focus()
@@ -220,6 +229,7 @@ function recordPointer(e: MouseEvent) {
   pointer.record(pointerAt(e))
 }
 function hoverRow(e: MouseEvent, i: number) {
+  if (!isSelectable(i)) return
   if (pointer.moved(pointerAt(e))) highlightedIndex.value = i
 }
 
@@ -255,6 +265,7 @@ watch(isOpen, (val) => {
       :aria-controls="listId"
       :aria-activedescendant="activeDescendant"
       :aria-label="ariaLabel ?? displayLabel"
+      :aria-invalid="invalid || undefined"
       :title="displayLabel"
       class="flex w-full items-center border transition-colors cursor-pointer select-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50 disabled:cursor-not-allowed"
       :class="[
@@ -265,8 +276,8 @@ watch(isOpen, (val) => {
         variant === 'ghost'
           ? 'border-transparent bg-transparent hover:bg-accent hover:text-accent-foreground'
           : variant === 'outline'
-            ? 'border-input bg-card hover:bg-accent hover:text-accent-foreground'
-            : 'border-input bg-card hover:bg-accent hover:text-accent-foreground',
+            ? [invalid ? 'border-destructive' : 'border-input', 'bg-card hover:bg-accent hover:text-accent-foreground']
+            : [invalid ? 'border-destructive' : 'border-input', 'bg-card hover:bg-accent hover:text-accent-foreground'],
         isOpen && variant !== 'ghost' && 'border-ring ring-1 ring-ring',
         isOpen && variant === 'ghost' && 'bg-accent text-accent-foreground',
       ]"
@@ -325,10 +336,12 @@ watch(isOpen, (val) => {
             role="option"
             tabindex="-1"
             :aria-selected="option.value === modelValue"
+            :aria-disabled="option.disabled || undefined"
             :title="option.tooltip"
-            class="relative flex items-start gap-2 cursor-pointer select-none transition-colors"
+            class="relative flex items-start gap-2 select-none transition-colors"
             :class="[
               size === 'md' ? selectOption.md : selectOption.sm,
+              option.disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
               highlightedIndex === i
                 ? 'bg-accent text-accent-foreground'
                 : 'text-foreground',

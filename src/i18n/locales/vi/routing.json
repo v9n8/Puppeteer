@@ -16,20 +16,33 @@
   },
   "table": {
     "name": "Bảng định tuyến",
-    "hint": "Loại việc và bậc mà session mới đọc. Sửa bảng bằng các model đang bật ở Cài đặt › Model, hoặc khôi phục bảng của app.",
+    "hint": "Loại việc và model / effort mà session mới đọc. Agent dùng mức Mặc định; được hạ, nhưng không thấp hơn mức Tối thiểu. Sửa bảng bằng các model đang bật ở Cài đặt › Model, hoặc khôi phục bảng của app.",
     "appliesNew": "Áp dụng cho session mới; session đang mở giữ phiên bản của nó.",
     "columns": {
       "kind": "Loại việc",
-      "claude": "Claude",
-      "floor": "Sàn",
-      "codex": "Codex",
-      "source": "Nguồn"
+      "model": "Model",
+      "effort": "Effort"
     },
-    "codexEffort": "Effort Codex",
+    "groups": {
+      "default": "Mặc định",
+      "minimum": "Tối thiểu"
+    },
+    "engines": {
+      "label": "Engine",
+      "claude": "Claude",
+      "codex": "Codex · {n}/{total}"
+    },
     "agentPicks": "Agent tự chọn",
-    "noFloor": "Không có sàn",
+    "noFloor": "Không giới hạn",
     "noCodex": "Không dùng Codex",
-    "off": "{value} (đang tắt)",
+    "choose": "Chọn…",
+    "chooseLeft": "Còn {n} ô chưa chọn | Còn {n} ô chưa chọn",
+    "clearedMinimum": "{kind}: đã bỏ mức Tối thiểu {value} vì cao hơn mức Mặc định vừa chọn. Chọn lại để lưu.",
+    "clearedMinimumEffort": "{kind}: đã bỏ effort Tối thiểu {value} vì cao hơn effort Mặc định. Chọn lại để lưu.",
+    "created": "Tạo {at} · lý do: {source}",
+    "changedIn": "Đổi ở v{n} · {source}",
+    "changedBefore": "trước: {value}",
+    "changedLegend": "ô đổi ở phiên bản này",
     "codexUnknown": "Không có model Codex nào đang bật, hoặc Codex chưa liệt kê model (Cài đặt › Model): ô Codex chỉ giữ nguyên hoặc xoá về “Không dùng Codex”. Nếu mọi model Codex đều tắt, giữ ô Codex sẽ khiến Lưu bị từ chối.",
     "edit": "Sửa",
     "save": "Lưu",
@@ -37,14 +50,13 @@
     "reset": "Khôi phục theo app",
     "problems": {
       "model_off": "Dùng model đang tắt. Hãy chọn model đang bật.",
-      "below_floor": "Bậc thấp hơn sàn. Nâng bậc hoặc hạ sàn.",
       "codex_off": "Model Codex này đang tắt hoặc không có trong danh sách.",
       "codex_effort": "Model Codex này không nhận effort này."
     },
     "saveTitle": "Lưu bảng định tuyến?",
     "saveMessage": "App tạo một phiên bản mới với bảng này, cho session mới.\nTự cập nhật sẽ tắt để lần cập nhật sau không xoá thay đổi của bạn.",
-    "warnApp": "{kind}: thấp hơn sàn của app {floor}.",
-    "warnCodex": "{kind}: Codex thấp hơn sàn {floor}. Khi bật lại tự cập nhật, lần cập nhật kế tiếp sẽ nâng nó lên.",
+    "warnApp": "{kind}: thấp hơn mức Tối thiểu của app {floor}.",
+    "warnCodex": "{kind}: Codex thấp hơn mức Tối thiểu {floor}. Khi bật lại tự cập nhật, lần cập nhật kế tiếp sẽ nâng nó lên.",
     "saved": "Đã tạo v{n}. Tự cập nhật đã tắt.",
     "unchanged": "Không có gì thay đổi: vẫn dùng v{n}.",
     "resetTitle": "Khôi phục bảng của app?",
@@ -59,7 +71,7 @@
       "routing_kind_duplicate": "Loại việc {kind} có nhiều hơn một dòng.",
       "routing_kind_missing": "Loại việc {kind} không có dòng nào.",
       "routing_model_off": "Dòng {kind} dùng model Claude đang tắt ở Cài đặt › Model.",
-      "routing_below_floor": "Bậc của dòng {kind} thấp hơn sàn của nó.",
+      "routing_below_floor": "Mức Mặc định của dòng {kind} thấp hơn mức Tối thiểu của nó.",
       "routing_codex_off": "Model Codex của dòng {kind} đang tắt ở Cài đặt › Model hoặc không có trong danh sách.",
       "routing_codex_effort": "Model Codex của dòng {kind} không nhận effort đó.",
       "routing_base_missing": "Không có bảng nào do app tạo để quay về."

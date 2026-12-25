@@ -1,17 +1,18 @@
 <script setup lang="ts">
 // Settings → "Routing" → the routing table in force (`get_routing_table`,
-// src-tauri/src/runs/routing/update/manual.rs): each task kind's Claude tier,
-// floor and Codex tier, and which version last changed the row. "Edit" offers
+// src-tauri/src/runs/routing/update/manual.rs): each task kind's Default and
+// Minimum per engine (Claude | Codex), as model and effort cells. "Edit" offers
 // only the models that are on; saving makes a `manual` version and switches
 // automatic updates off, "Reset to app" goes back to the app's own table and
 // switches them on. The backend checks every save again.
-// It reads the version list itself (as the versions card does) for the row
-// sources: the table payload has no history.
+// It reads the version list itself (as the versions card does) for the dots on
+// the cells the current version changed: the table payload has no history.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { listen } from '@tauri-apps/api/event'
 import { useI18n } from 'vue-i18n'
 import { Table2 } from 'lucide-vue-next'
-import { AppSelect, Badge, Banner, Button, Card, InfoTip } from '@/components/ui'
+import { Banner, Button, Card, InfoTip, SegmentedControl } from '@/components/ui'
+import RoutingTierCells from './RoutingTierCells.vue'
 import { invoke } from '@/lib/tauri'
 import { errorText } from '@/lib/featureGate'
 import { formatDateTime } from '@/lib/dateFormat'
@@ -21,11 +22,16 @@ import { SETTINGS_CHANGED, type SettingsChanged } from '@/lib/settingsSync'
 import { useToast } from '@/composables/useToast'
 import { useConfirm } from '@/composables/useConfirm'
 import {
-  ROUTING_UPDATED_EVENT, claudeTierChoices, codexEffortChoices, codexEffortFor, codexKeepOrClear, codexSlugChoices, floorWarnings, noticeSummary,
-  parseTierValue, routingTableErrorKey, rowProblems, rowSources, sameTable, sourceLabelKey, tierText, tierValue,
+  ROUTING_UPDATED_EVENT, codexKeepOrClear, floorWarnings, noticeSummary, parseTierValue, routingTableErrorKey, rowProblems,
+  sameTable, sourceLabelKey, tierText,
   type RoutingKindRule, type RoutingPolicies, type RoutingPolicyVersion, type RoutingTableReset, type RoutingTableSaved,
   type RoutingTableState,
 } from '@/lib/routing'
+import {
+  ENGINE_FIELDS, changedCells, chooseCount, claudeLadder, disabledMinimumEfforts, disabledMinimumModels, draftTable, effortChoices,
+  ladderFor, modelChoices, pickInRow, rowDraft, rowRule, sideFromTier, sideText,
+  type CellName, type EditedField, type Engine, type RowDraft, type SideName,
+} from '@/lib/routingTableEdit'
 
 // The parent reloads the settings form: save and reset change automatic updates.
 const emit = defineEmits<{ changed: [] }>()
@@ -34,13 +40,15 @@ const { t } = useI18n()
 const { toast } = useToast()
 const { confirm } = useConfirm()
 
-const COLUMNS = ['kind', 'claude', 'floor', 'codex', 'source'] as const
+const SIDES: SideName[] = ['tier', 'floor']
 
 const state = ref<RoutingTableState | null>(null)
 const versions = ref<RoutingPolicyVersion[]>([])
 const loadError = ref('')
 const editing = ref(false)
-const draft = ref<RoutingKindRule[]>([])
+const draft = ref<RowDraft[]>([])
+// A view choice only: one draft covers both engines and one Save stores both.
+const engine = ref<Engine>('claude')
 // The version the edit started on: a newer one arriving meanwhile is overwritten by Save.
 const editedFrom = ref(0)
 const busy = ref(false)
@@ -88,56 +96,90 @@ onBeforeUnmount(() => {
   unlisteners.forEach((off) => off())
 })
 
-const rows = computed(() => (editing.value ? draft.value : (state.value?.table ?? [])))
-const sources = computed(() => rowSources(rows.value.map((r) => r.kind), versions.value))
-const problems = computed(() => (editing.value && state.value ? rowProblems(draft.value, state.value.options) : {}))
-const claudeChoices = computed(() => (state.value ? claudeTierChoices(state.value.options) : []))
-const slugChoices = computed(() => (state.value ? codexSlugChoices(state.value.options) : []))
-// An empty Codex list may only mean "never listed": a cell is kept or cleared, not changed.
-const codexEditable = computed(() => slugChoices.value.length > 0)
-// The stored cell of a kind, so clearing it can be undone in the same edit.
-function keepOrClear(kind: string): string[] {
-  return codexKeepOrClear(state.value?.table.find((r) => r.kind === kind)?.codex)
-}
-const canSave = computed(
-  () => !busy.value && !!state.value && !Object.keys(problems.value).length && !sameTable(draft.value, state.value.table),
+const rows = computed(() => (editing.value ? draft.value : (state.value?.table ?? []).map((r) => rowDraft(r))))
+// The table to save; null while a cell is still to choose.
+const table = computed(() => (editing.value ? draftTable(draft.value) : null))
+const left = computed(() => (editing.value ? chooseCount(draft.value) : 0))
+const leftText = computed(() => t('routing.table.chooseLeft', { n: left.value }, left.value))
+// Options can change mid-edit (a model turned off elsewhere): rows still to choose wait for their cells.
+const problems = computed(() =>
+  editing.value && state.value
+    ? rowProblems(draft.value.map(rowRule).filter((r): r is RoutingKindRule => r !== null), state.value.options)
+    : {},
 )
+// An empty Codex list may only mean "never listed": a cell is kept or cleared, not changed.
+const codexEditable = computed(() => !!state.value?.options.codex.length)
+const canSave = computed(
+  () => !busy.value && !!state.value && left.value === 0 && !!table.value && !Object.keys(problems.value).length
+    && !sameTable(table.value, state.value.table),
+)
+const engineOptions = computed(() => [
+  { value: 'claude' as const, label: t('routing.table.engines.claude') },
+  { value: 'codex' as const, label: t('routing.table.engines.codex', { n: rows.value.filter((r) => r.codex).length, total: rows.value.length }) },
+])
+const ladder = computed(() => (state.value ? ladderFor(engine.value, state.value.options) : claudeLadder))
+const dots = computed(() => changedCells(versions.value.find((v) => v.version === state.value?.version)))
 
 function sourceLabel(source: string): string {
   const key = sourceLabelKey(source)
   return key ? t(key) : source
 }
-const cellLabel = (kind: string, column: string) => `${kind} · ${t(`routing.table.columns.${column}`)}`
 
-function choices(none: string, values: string[]) {
-  return [{ value: '', label: none }, ...values.map((v) => ({ value: v, label: v }))]
+const fieldOf = (s: SideName): EditedField | null => ENGINE_FIELDS[engine.value][s]
+const sideOf = (r: RowDraft, s: SideName) => {
+  const f = fieldOf(s)
+  return f ? r[f] : null
 }
-// A stored value that is no longer a choice (its model was turned off) reads "(off)".
-function offLabel(value: string, values: string[]): string | undefined {
-  return value && !values.includes(value) ? t('routing.table.off', { value }) : undefined
+function noneLabel(s: SideName): string {
+  if (s === 'floor') return t('routing.table.noFloor')
+  return t(engine.value === 'claude' ? 'routing.table.agentPicks' : 'routing.table.noCodex')
 }
-function effortValues(r: RoutingKindRule): string[] {
-  return state.value && r.codex ? codexEffortChoices(state.value.options, r.codex.model) : []
+const groupLabel = (r: RowDraft, s: SideName) =>
+  `${r.kind} · ${t(s === 'tier' ? 'routing.table.groups.default' : 'routing.table.groups.minimum')}`
+const models = computed(() => (state.value ? modelChoices(engine.value, state.value.options) : []))
+const efforts = (r: RowDraft, s: SideName) => (state.value ? effortChoices(engine.value, state.value.options, sideOf(r, s)?.model ?? null) : [])
+// Only the Minimum is limited by the Default, never the other way round.
+const disabledModels = (r: RowDraft, s: SideName) => (s === 'floor' ? disabledMinimumModels(ladder.value, sideOf(r, 'tier'), models.value) : [])
+const disabledEfforts = (r: RowDraft, s: SideName) =>
+  s === 'floor' ? disabledMinimumEfforts(ladder.value, sideOf(r, 'tier'), sideOf(r, 'floor'), efforts(r, s)) : []
+// The stored cell, so clearing it can be undone in the same edit.
+function keepOrClear(r: RowDraft, s: SideName): string[] | undefined {
+  const f = fieldOf(s)
+  if (engine.value !== 'codex' || codexEditable.value || !f) return undefined
+  return codexKeepOrClear(state.value?.table.find((x) => x.kind === r.kind)?.[f])
 }
+function dotText(r: RowDraft, s: SideName): string | undefined {
+  const f = fieldOf(s)
+  const dot = f ? dots.value[r.kind]?.[f] : undefined
+  if (!dot || !state.value) return undefined
+  const changed = t('routing.table.changedIn', { n: state.value.version, source: sourceLabel(state.value.source) })
+  if (dot.before === undefined) return changed
+  const before = dot.before ? sideText(dot.before) : noneLabel(s)
+  return `${changed} · ${t('routing.table.changedBefore', { value: before })}`
+}
+const hasDots = computed(() => !editing.value && rows.value.some((r) => SIDES.some((s) => dotText(r, s))))
 
-function setCodexSlug(r: RoutingKindRule, slug: string) {
-  if (!slug || !state.value) {
-    r.codex = null
-    return
-  }
-  const effort = codexEffortFor(codexEffortChoices(state.value.options, slug), r.codex?.effort ?? null)
-  r.codex = effort ? { model: slug, effort } : null
+function onPick(i: number, s: SideName, cell: CellName, value: string) {
+  if (!state.value) return
+  const done = pickInRow(draft.value[i], engine.value, { side: s, cell }, value, state.value.options)
+  draft.value[i] = done.row
+  if (!done.cleared) return
+  const key = done.cleared.what === 'pair' ? 'routing.table.clearedMinimum' : 'routing.table.clearedMinimumEffort'
+  // Long text: shown as long as an error toast.
+  toast.info(t(key, { kind: done.row.kind, value: done.cleared.before }), 4000)
 }
-function setCodexEffort(r: RoutingKindRule, effort: string) {
-  if (r.codex) r.codex = { ...r.codex, effort }
+function onKeep(i: number, s: SideName, value: string) {
+  const f = fieldOf(s)
+  if (f) draft.value[i] = { ...draft.value[i], [f]: sideFromTier(parseTierValue(value)) }
 }
 
 function startEdit() {
   if (!state.value) return
-  draft.value = JSON.parse(JSON.stringify(state.value.table)) as RoutingKindRule[]
+  const stored = JSON.parse(JSON.stringify(state.value.table)) as RoutingKindRule[]
+  draft.value = stored.map((r) => rowDraft(r, state.value?.options))
   editedFrom.value = state.value.version
   editing.value = true
-  void nextTick(() => tableRef.value?.querySelector<HTMLElement>('[role="combobox"]')?.focus())
+  void nextTick(() => tableRef.value?.querySelector<HTMLElement>('[role="combobox"]:not(:disabled)')?.focus())
 }
 
 // Cancel, or after a save. Leaving edit mode removes the focused control: focus goes back to "Edit".
@@ -158,8 +200,9 @@ function tableErrorText(e: unknown): string {
 }
 
 async function save() {
-  if (!state.value || !canSave.value) return
-  const warnings = floorWarnings(draft.value, state.value.app_floor, state.value.codex_floor).map((w) =>
+  const rules = table.value
+  if (!state.value || !canSave.value || !rules) return
+  const warnings = floorWarnings(rules, state.value.app_floor, state.value.codex_floor).map((w) =>
     t(w.engine === 'claude' ? 'routing.table.warnApp' : 'routing.table.warnCodex', { kind: w.kind, floor: tierText(w.floor) }),
   )
   const ok = await confirm({
@@ -171,7 +214,7 @@ async function save() {
   if (!ok) return
   busy.value = true
   try {
-    const saved = await invoke<RoutingTableSaved>('save_routing_table', { table: draft.value })
+    const saved = await invoke<RoutingTableSaved>('save_routing_table', { table: rules })
     if (saved.created) toast.success(t('routing.table.saved', { n: saved.version }))
     else toast.info(t('routing.table.unchanged', { n: saved.version }))
     stopEdit()
@@ -218,8 +261,9 @@ async function reset() {
       <span class="text-xs font-semibold">
         {{ t('routing.table.name') }}<template v-if="state"> · v{{ state.version }}</template>
       </span>
-      <Badge v-if="state">{{ sourceLabel(state.source) }}</Badge>
-      <span v-if="state" class="text-2xs text-muted-foreground">{{ formatDateTime(state.created_at) }}</span>
+      <span v-if="state" class="text-2xs text-muted-foreground">
+        {{ t('routing.table.created', { at: formatDateTime(state.created_at), source: sourceLabel(state.source) }) }}
+      </span>
       <InfoTip :text="t('routing.table.hint')" />
       <span ref="actionsRef" role="none" class="ml-auto flex gap-1.5" @keydown.esc="onEsc">
         <template v-if="!editing">
@@ -231,8 +275,9 @@ async function reset() {
           </Button>
         </template>
         <template v-else>
+          <span v-if="left" role="status" class="self-center text-2xs text-destructive">{{ leftText }}</span>
           <Button variant="ghost" size="xs" :disabled="busy" @click="stopEdit">{{ t('routing.table.cancel') }}</Button>
-          <Button size="xs" :disabled="!canSave" @click="save">{{ t('routing.table.save') }}</Button>
+          <Button size="xs" :disabled="!canSave" :title="left ? leftText : undefined" @click="save">{{ t('routing.table.save') }}</Button>
         </template>
       </span>
     </template>
@@ -243,87 +288,52 @@ async function reset() {
       <Banner v-if="editing && state.version !== editedFrom" tone="warning">
         {{ t('routing.table.changedWhileEditing', { n: state.version }) }}
       </Banner>
+      <div class="flex flex-wrap items-center gap-3">
+        <SegmentedControl v-model="engine" :options="engineOptions" radio :stretch="false" :aria-label="t('routing.table.engines.label')" />
+        <span v-if="hasDots" class="flex items-center gap-1.5 text-2xs text-muted-foreground">
+          <span class="inline-block h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />{{ t('routing.table.changedLegend') }}
+        </span>
+      </div>
       <div ref="tableRef" role="none" class="overflow-x-auto" @keydown.esc="onEsc">
         <table class="data-table w-full text-xs">
           <thead class="text-muted-foreground">
             <tr>
-              <th v-for="c in COLUMNS" :key="c" class="text-left font-medium">{{ t(`routing.table.columns.${c}`) }}</th>
+              <th />
+              <th colspan="2" class="text-left font-medium">{{ t('routing.table.groups.default') }}</th>
+              <th colspan="2" class="text-left font-medium">{{ t('routing.table.groups.minimum') }}</th>
+            </tr>
+            <tr>
+              <th class="text-left font-medium">{{ t('routing.table.columns.kind') }}</th>
+              <template v-for="s in SIDES" :key="s">
+                <th class="text-left font-medium">{{ t('routing.table.columns.model') }}</th>
+                <th class="text-left font-medium">{{ t('routing.table.columns.effort') }}</th>
+              </template>
             </tr>
           </thead>
           <tbody>
-            <template v-for="r in rows" :key="r.kind">
+            <template v-for="(r, i) in rows" :key="r.kind">
               <tr>
-                <td class="py-1 font-mono">{{ r.kind }}</td>
-                <template v-if="!editing">
-                  <td class="py-1 font-mono">{{ r.tier ? tierText(r.tier) : t('routing.table.agentPicks') }}</td>
-                  <td class="py-1 font-mono">{{ tierText(r.floor) }}</td>
-                  <td class="py-1 font-mono">{{ tierText(r.codex ?? null) }}</td>
-                </template>
-                <template v-else>
-                  <td class="py-1 pr-2">
-                    <div class="w-32">
-                      <AppSelect
-                        size="xs"
-                        :model-value="tierValue(r.tier)"
-                        :options="choices(t('routing.table.agentPicks'), claudeChoices)"
-                        :placeholder="offLabel(tierValue(r.tier), claudeChoices)"
-                        :aria-label="cellLabel(r.kind, 'claude')"
-                        @update:model-value="r.tier = parseTierValue($event)"
-                      />
-                    </div>
-                  </td>
-                  <td class="py-1 pr-2">
-                    <div class="w-32">
-                      <AppSelect
-                        size="xs"
-                        :model-value="tierValue(r.floor)"
-                        :options="choices(t('routing.table.noFloor'), claudeChoices)"
-                        :placeholder="offLabel(tierValue(r.floor), claudeChoices)"
-                        :aria-label="cellLabel(r.kind, 'floor')"
-                        @update:model-value="r.floor = parseTierValue($event)"
-                      />
-                    </div>
-                  </td>
-                  <td class="py-1 pr-2">
-                    <div v-if="!codexEditable && keepOrClear(r.kind).length" class="w-40">
-                      <AppSelect
-                        size="xs"
-                        :model-value="tierValue(r.codex)"
-                        :options="choices(t('routing.table.noCodex'), keepOrClear(r.kind))"
-                        :aria-label="cellLabel(r.kind, 'codex')"
-                        @update:model-value="r.codex = parseTierValue($event)"
-                      />
-                    </div>
-                    <span v-else-if="!codexEditable" class="font-mono">{{ tierText(r.codex ?? null) }}</span>
-                    <div v-else class="flex gap-1">
-                      <div class="w-36">
-                        <AppSelect
-                          size="xs"
-                          :model-value="r.codex?.model ?? ''"
-                          :options="choices(t('routing.table.noCodex'), slugChoices)"
-                          :placeholder="offLabel(r.codex?.model ?? '', slugChoices)"
-                          :aria-label="cellLabel(r.kind, 'codex')"
-                          @update:model-value="setCodexSlug(r, $event)"
-                        />
-                      </div>
-                      <div class="w-24">
-                        <AppSelect
-                          size="xs"
-                          :model-value="r.codex?.effort ?? ''"
-                          :options="effortValues(r).map((e) => ({ value: e, label: e }))"
-                          :placeholder="r.codex ? offLabel(r.codex.effort, effortValues(r)) : '—'"
-                          :disabled="!r.codex"
-                          :aria-label="`${r.kind} · ${t('routing.table.codexEffort')}`"
-                          @update:model-value="setCodexEffort(r, $event)"
-                        />
-                      </div>
-                    </div>
-                  </td>
-                </template>
-                <td class="py-1"><Badge>{{ sourceLabel(sources[r.kind] ?? 'default') }}</Badge></td>
+                <td class="py-1 pr-2 font-mono">{{ r.kind }}</td>
+                <RoutingTierCells
+                  v-for="s in SIDES"
+                  :key="s"
+                  :editing="editing"
+                  :side="sideOf(r, s)"
+                  :none-label="noneLabel(s)"
+                  :label="groupLabel(r, s)"
+                  :models="models"
+                  :efforts="efforts(r, s)"
+                  :disabled-models="disabledModels(r, s)"
+                  :disabled-efforts="disabledEfforts(r, s)"
+                  :locked="!fieldOf(s)"
+                  :keep="keepOrClear(r, s)"
+                  :dot="editing ? undefined : dotText(r, s)"
+                  @pick="(cell, value) => onPick(i, s, cell, value)"
+                  @keep="(value) => onKeep(i, s, value)"
+                />
               </tr>
               <tr v-if="problems[r.kind]">
-                <td :colspan="COLUMNS.length" class="pb-1 text-2xs text-destructive">
+                <td colspan="5" class="pb-1 text-2xs text-destructive">
                   {{ t(`routing.table.problems.${problems[r.kind]}`) }}
                 </td>
               </tr>

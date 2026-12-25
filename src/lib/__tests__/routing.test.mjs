@@ -320,12 +320,10 @@ test('the numbers come from the status, none are fixed in the line', () => {
 // ---- Current routing table (Settings › Routing card) ----
 
 const {
-  claudeTierChoices, codexEffortChoices, codexKeepOrClear, codexEffortFor, codexSlugChoices, floorWarnings, parseTierValue, routingTableErrorKey,
-  rowProblems, rowSources, sameTable, tierValue,
+  codexEffortChoices, codexKeepOrClear, codexEffortFor, codexSlugChoices, floorWarnings, parseTierValue, routingTableErrorKey,
+  rowProblems, sameTable, tierValue,
 } = await import('../routing.ts')
 
-const KINDS = ['search', 'docs', 'test', 'implement', 'review', 'plan', 'other']
-const version = (n, source, kinds) => ({ version: n, created_at: '', source, text: '', changes: kinds.map((k) => change(k, null, null)) })
 const options = (over = {}) => ({
   claude: ['haiku', 'sonnet', 'opus'],
   claude_efforts: ['low', 'medium', 'high'],
@@ -334,30 +332,10 @@ const options = (over = {}) => ({
 })
 const row = (kind, t, floor = null, codex) => ({ kind, tier: t, floor, ...(codex !== undefined && { codex }) })
 
-test('each row takes the source of the newest version that changed its kind', () => {
-  const versions = [version(4, 'manual', ['plan']), version(3, 'auto', ['test', 'plan']), version(2, 'app', ['implement']), version(1, 'default', [])]
-  const sources = rowSources(KINDS, versions)
-  assert.equal(sources.plan, 'manual')
-  assert.equal(sources.test, 'auto')
-  assert.equal(sources.implement, 'app')
-  assert.equal(sources.search, 'default', 'never changed')
-  assert.deepEqual(Object.keys(sources), KINDS)
-  assert.ok(Object.values(rowSources(KINDS, [version(1, 'default', [])])).every((s) => s === 'default'))
-})
-
 test('the new sources have labels', () => {
   assert.equal(sourceLabelKey('manual'), 'routing.versions.sources.manual')
   assert.equal(sourceLabelKey('reset'), 'routing.versions.sources.reset')
   assert.equal(sourceLabelKey('model_off'), 'routing.versions.sources.model_off')
-})
-
-test('the Claude choices are the families on, in ladder order', () => {
-  assert.deepEqual(claudeTierChoices(options()), [
-    'haiku/low', 'haiku/medium', 'haiku/high', 'sonnet/low', 'sonnet/medium', 'sonnet/high', 'opus/low', 'opus/medium', 'opus/high',
-  ])
-  assert.deepEqual(claudeTierChoices(options({ claude: ['sonnet'] })), ['sonnet/low', 'sonnet/medium', 'sonnet/high'])
-  assert.deepEqual(claudeTierChoices(options({ claude: ['opus', 'haiku'] }))[0], 'haiku/low', 'ladder order whatever the list order')
-  assert.deepEqual(claudeTierChoices(options({ claude: [] })), [])
 })
 
 test('the Codex efforts follow the slug', () => {
@@ -385,11 +363,10 @@ test('a tier value round-trips', () => {
   assert.deepEqual(parseTierValue('opus/high'), tier('opus', 'high'))
 })
 
-test('a tier below its floor blocks the save', () => {
-  assert.deepEqual(rowProblems([row('docs', tier('sonnet', 'low'), tier('sonnet', 'medium'))], options()), { docs: 'below_floor' })
-  assert.deepEqual(rowProblems([row('docs', tier('haiku', 'high'), tier('sonnet', 'low'))], options()), { docs: 'below_floor' })
-  assert.deepEqual(rowProblems([row('docs', tier('sonnet', 'medium'), tier('sonnet', 'medium'))], options()), {})
-  assert.deepEqual(rowProblems([row('docs', null, tier('sonnet', 'medium'))], options()), {}, 'the agent picks: no tier to compare')
+test('a tier below its floor is no longer a row problem (the draft clears it; the backend still checks)', () => {
+  assert.deepEqual(rowProblems([row('docs', tier('sonnet', 'low'), tier('sonnet', 'medium'))], options()), {})
+  assert.deepEqual(rowProblems([row('docs', tier('haiku', 'high'), tier('sonnet', 'low'))], options()), {})
+  assert.deepEqual(rowProblems([row('docs', null, tier('sonnet', 'medium'))], options()), {})
 })
 
 test('a model that is off blocks the save', () => {

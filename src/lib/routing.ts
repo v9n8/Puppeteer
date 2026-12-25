@@ -342,7 +342,7 @@ export interface RoutingTableReset {
 }
 
 /** Why a row cannot be saved, mirroring the backend's checks (it still decides). */
-export type RoutingRowProblem = 'model_off' | 'below_floor' | 'codex_off' | 'codex_effort'
+export type RoutingRowProblem = 'model_off' | 'codex_off' | 'codex_effort'
 
 /** A row below the app's (Claude) or the Codex floor: allowed, the save asks first. */
 export interface RoutingFloorWarning {
@@ -351,17 +351,10 @@ export interface RoutingFloorWarning {
   floor: RoutingTier
 }
 
-const CLAUDE_FAMILIES = ['haiku', 'sonnet', 'opus']
-const CLAUDE_EFFORTS = ['low', 'medium', 'high']
+export const CLAUDE_FAMILIES = ['haiku', 'sonnet', 'opus']
+export const CLAUDE_EFFORTS = ['low', 'medium', 'high']
 /** codex_ladder.rs `LEVELS`. */
-const CODEX_LEVELS = ['low', 'medium', 'high', 'xhigh']
-
-/** Each kind's source: the newest version whose changes name it; never changed = `default`. */
-export function rowSources(kinds: string[], versions: RoutingPolicyVersion[]): Record<string, string> {
-  return Object.fromEntries(
-    kinds.map((kind) => [kind, versions.find((v) => v.changes.some((c) => c.kind === kind))?.source ?? 'default']),
-  )
-}
+export const CODEX_LEVELS = ['low', 'medium', 'high', 'xhigh']
 
 /** A tier as a select value: `sonnet/low`; none = `''`. */
 export function tierValue(t: RoutingTier | null | undefined): string {
@@ -378,14 +371,6 @@ export function tierRank(t: RoutingTier): number {
   const family = CLAUDE_FAMILIES.indexOf(t.model)
   const effort = CLAUDE_EFFORTS.indexOf(t.effort)
   return family < 0 || effort < 0 ? -1 : family * 3 + effort
-}
-
-/** Every family on × every effort, low to high. */
-export function claudeTierChoices(o: RoutingTableOptions): string[] {
-  return o.claude
-    .flatMap((model) => o.claude_efforts.map((effort) => ({ model, effort })))
-    .sort((a, b) => tierRank(a) - tierRank(b))
-    .map(tierValue)
 }
 
 export function codexSlugChoices(o: RoutingTableOptions): string[] {
@@ -432,6 +417,7 @@ export function codexEffortFor(efforts: string[], prev: string | null): string |
  * The first problem of each row that blocks the save, in the backend's order
  * (manual.rs `check_row`). An empty Codex list is not checked: it may only
  * mean Codex never listed its models, where the backend keeps an unchanged cell.
+ * A Default below its Minimum is not one: the draft clears it (routingTableEdit.ts).
  */
 export function rowProblems(table: RoutingKindRule[], o: RoutingTableOptions): Record<string, RoutingRowProblem> {
   const out: Record<string, RoutingRowProblem> = {}
@@ -444,7 +430,6 @@ export function rowProblems(table: RoutingKindRule[], o: RoutingTableOptions): R
 
 function rowProblem(r: RoutingKindRule, o: RoutingTableOptions): RoutingRowProblem | null {
   if ([r.tier, r.floor].some((t) => t && !o.claude.includes(t.model))) return 'model_off'
-  if (r.tier && r.floor && tierRank(r.tier) < tierRank(r.floor)) return 'below_floor'
   if (!r.codex || !o.codex.length) return null
   const rung = o.codex.find((c) => c.slug === r.codex?.model)
   if (!rung) return 'codex_off'
