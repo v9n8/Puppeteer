@@ -18,6 +18,7 @@ use crate::remote::protocol::{
     SlashCommandInfo,
     StreamPayload,
 };
+#[cfg(test)]
 use crate::remote::replay_live;
 use crate::remote::shed_gap::{self, ShedGap};
 use crate::remote::{outbound::OutFrame, room_session::RoomSession};
@@ -803,6 +804,9 @@ pub fn run_log_path(project_path: &str, run_id: &str) -> PathBuf {
 /// number of lines sent. The final batch carries
 /// `done = true`; a live run's unwritten lines are included ([`replay_live`])
 /// and the Controller drops the live frames it already got from them.
+/// Test-only: the Remote handler replays through
+/// [`spawn_replay`](crate::remote::log_replay::spawn_replay).
+#[cfg(test)]
 pub async fn replay_history(
     session: &RoomSession,
     room_id: &str,

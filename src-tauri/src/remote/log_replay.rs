@@ -248,7 +248,7 @@ async fn is_running(db: &Db, run_id: &str) -> bool {
     }
 }
 
-/// [`replay_history`](crate::remote::forwarder::replay_history) under a turn
+/// `forwarder::replay_history` (test-only) under a turn
 /// its caller already holds, so the caller can check the run in between (a
 /// turn that starts while it waits is seen).
 #[allow(clippy::too_many_arguments)]

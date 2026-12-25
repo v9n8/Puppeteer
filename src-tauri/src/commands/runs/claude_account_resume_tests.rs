@@ -1,0 +1,169 @@
+use super::*;
+
+async fn db_with_accounts(default_dir: &str) -> Db {
+    let db = sqlx::sqlite::SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect("sqlite::memory:")
+        .await
+        .unwrap();
+    sqlx::query("CREATE TABLE projects (id TEXT PRIMARY KEY, claude_account_id TEXT)")
+        .execute(&db)
+        .await
+        .unwrap();
+    sqlx::query(
+        "CREATE TABLE claude_accounts (id TEXT PRIMARY KEY, label TEXT, config_dir TEXT, is_default INTEGER, created_at TEXT)",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO projects (id, claude_account_id) VALUES ('p1', NULL)")
+        .execute(&db)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO claude_accounts VALUES ('acc-default', 'Claude 1', ?, 1, '2026-01-01')",
+    )
+    .bind(default_dir)
+    .execute(&db)
+    .await
+    .unwrap();
+    db
+}
+
+fn temp_dir(tag: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("puppeteer-{tag}-{}", uuid::Uuid::new_v4()));
+    fs::create_dir_all(&d).unwrap();
+    d
+}
+
+#[tokio::test]
+async fn default_tier_run_resumes_under_default_account_not_global() {
+    let dir = temp_dir("claude-default");
+    let db = db_with_accounts(dir.to_str().unwrap()).await;
+    // NULL run account ("Default" in the UI) must resolve to the default
+    // profile, so the sidecar gets CLAUDE_CONFIG_DIR instead of ~/.claude.
+    let acct = effective_run_claude_account(&db, "p1", None).await.unwrap();
+    assert_eq!(acct.map(|a| a.id).as_deref(), Some("acc-default"));
+    let acct = effective_run_claude_account(&db, "p1", Some("  ")).await.unwrap();
+    assert_eq!(acct.map(|a| a.id).as_deref(), Some("acc-default"));
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn mirror_refreshes_a_stale_copy_from_the_live_transcript() {
+    let dir = temp_dir("claude-mirror");
+    let db = db_with_accounts(dir.to_str().unwrap()).await;
+    let project_path = "/tmp/puppeteer-mirror-project";
+    let dest = claude_transcript_path_for_account(dir.to_str(), project_path, "s1").unwrap();
+    fs::create_dir_all(dest.parent().unwrap()).unwrap();
+    let e = |id: &str| format!(r#"{{"uuid":"{id}","timestamp":"2026-11-26T05:00:0{id}Z"}}"#) + "\n";
+    let (old, turn, newest) = (e("1"), e("1") + &e("2"), e("1") + &e("2") + &e("3"));
+    fs::write(&dest, &old).unwrap();
+    let live = dir.join("live.jsonl");
+    fs::write(&live, &turn).unwrap();
+
+    let got = mirror_claude_transcript_for_account(
+        &db,
+        project_path,
+        "s1",
+        live.to_str(),
+        dir.to_str(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(got.as_deref(), Some(dest.as_path()));
+    assert_eq!(fs::read_to_string(&dest).unwrap(), turn);
+
+    // A copy with turns the recorded transcript lacks is never overwritten, even when
+    // the recorded one was written last (metadata appended to an old copy).
+    fs::write(&dest, &newest).unwrap();
+    fs::write(&live, turn.clone() + "{\"type\":\"cost-state\"}\n").unwrap();
+    let an_hour_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    fs::File::options().write(true).open(&dest).unwrap().set_modified(an_hour_ago).unwrap();
+    mirror_claude_transcript_for_account(&db, project_path, "s1", live.to_str(), dir.to_str())
+        .await
+        .unwrap();
+    assert_eq!(fs::read_to_string(&dest).unwrap(), newest);
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn switching_account_mid_turn_stores_the_id_and_resume_copies_the_transcript() {
+    let dir = temp_dir("claude-switch-running");
+    let default_dir = dir.join("default");
+    let other_dir = dir.join("other");
+    let db = db_with_accounts(default_dir.to_str().unwrap()).await;
+    sqlx::query("INSERT INTO claude_accounts VALUES ('acc-other', 'Claude 2', ?, 0, '2026-01-02')")
+        .bind(other_dir.to_str().unwrap())
+        .execute(&db)
+        .await
+        .unwrap();
+    let project_path = "/tmp/puppeteer-switch-project";
+    sqlx::query("ALTER TABLE projects ADD COLUMN path TEXT").execute(&db).await.unwrap();
+    sqlx::query("UPDATE projects SET path = ? WHERE id = 'p1'")
+        .bind(project_path)
+        .execute(&db)
+        .await
+        .unwrap();
+    sqlx::query(
+        "CREATE TABLE runs (id TEXT PRIMARY KEY, engine TEXT, status TEXT, session_id TEXT, transcript_path TEXT,
+                                project_id TEXT, claude_account_id TEXT, transcript_synced_size INTEGER,
+                                model TEXT, role TEXT, started_at TEXT)",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let live = dir.join("live.jsonl");
+    fs::write(&live, "turn 1\n").unwrap();
+    sqlx::query("INSERT INTO runs VALUES ('r1', 'claude', 'running', 's1', ?, 'p1', 'acc-default', 42, NULL, NULL, NULL)")
+        .bind(live.to_str().unwrap())
+        .execute(&db)
+        .await
+        .unwrap();
+    async fn run_row(db: &Db) -> (Option<String>, Option<String>, Option<i64>) {
+        sqlx::query_as(
+            "SELECT claude_account_id, transcript_path, transcript_synced_size FROM runs WHERE id = 'r1'",
+        )
+        .fetch_one(db)
+        .await
+        .unwrap()
+    }
+
+    // Mid-turn: only the id changes; nothing is copied into the new profile.
+    set_run_claude_account_inner(&db, &crate::runs::new_registry(), "r1".into(), Some("acc-other".into())).await.unwrap();
+    let (account_id, transcript, synced) = run_row(&db).await;
+    assert_eq!(account_id.as_deref(), Some("acc-other"));
+    assert_eq!(transcript.as_deref(), live.to_str());
+    assert_eq!(synced, Some(42));
+    let dest = claude_transcript_path_for_account(other_dir.to_str(), project_path, "s1").unwrap();
+    assert!(!dest.exists());
+
+    // The turn ends with more lines; the resume copies the whole transcript.
+    fs::write(&live, "turn 1\nturn 2\n").unwrap();
+    let account = effective_run_claude_account(&db, "p1", account_id.as_deref()).await.unwrap().unwrap();
+    assert_eq!(account.config_dir, other_dir.to_str().unwrap());
+    let got = mirror_claude_transcript_for_account(
+        &db,
+        project_path,
+        "s1",
+        transcript.as_deref(),
+        Some(&account.config_dir),
+    )
+    .await
+    .unwrap();
+    assert_eq!(got.as_deref(), Some(dest.as_path()));
+    assert_eq!(fs::read_to_string(&dest).unwrap(), "turn 1\nturn 2\n");
+
+    // An unknown account is still refused mid-turn.
+    assert!(set_run_claude_account_inner(&db, &crate::runs::new_registry(), "r1".into(), Some("gone".into())).await.is_err());
+
+    // Between turns the switch copies at once, as before.
+    sqlx::query("UPDATE runs SET status = 'completed' WHERE id = 'r1'").execute(&db).await.unwrap();
+    set_run_claude_account_inner(&db, &crate::runs::new_registry(), "r1".into(), Some("acc-default".into())).await.unwrap();
+    let (account_id, transcript, synced) = run_row(&db).await;
+    let default_dest = claude_transcript_path_for_account(default_dir.to_str(), project_path, "s1").unwrap();
+    assert_eq!(account_id.as_deref(), Some("acc-default"));
+    assert_eq!(transcript.as_deref(), default_dest.to_str());
+    assert_eq!(synced, None);
+    let _ = fs::remove_dir_all(dir);
+}
