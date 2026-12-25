@@ -1,25 +1,7 @@
 //! Migration 0076: `runs.pr_purpose` and the `pr_inbox.guide_prompt` setting are gone from
 //! a database that held them, and every run stays, an old guide as a plain PR review.
 
-use sqlx::sqlite::SqlitePoolOptions;
-use std::path::Path;
-
-/// A database a user had right before 0076: every migration up to 0075 applied.
-async fn db_before_0076() -> super::Db {
-    let dir = std::env::temp_dir().join(format!("puppeteer-mig-{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let all = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
-    for entry in std::fs::read_dir(&all).unwrap() {
-        let name = entry.unwrap().file_name().into_string().unwrap();
-        if name.as_str() < "0076" {
-            std::fs::copy(all.join(&name), dir.join(&name)).unwrap();
-        }
-    }
-    let pool = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
-    sqlx::migrate::Migrator::new(dir.as_path()).await.unwrap().run(&pool).await.unwrap();
-    let _ = std::fs::remove_dir_all(&dir);
-    pool
-}
+use crate::db::test_support::db_before;
 
 async fn run_columns(db: &super::Db) -> Vec<String> {
     sqlx::query_scalar("SELECT name FROM pragma_table_info('runs')").fetch_all(db).await.unwrap()
@@ -31,7 +13,7 @@ async fn setting(db: &super::Db, key: &str) -> Option<String> {
 
 #[tokio::test]
 async fn the_purpose_column_and_guide_prompt_go_and_every_run_stays() {
-    let db = db_before_0076().await;
+    let db = db_before("0076").await;
     for sql in [
         "INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'shop', '/w/shop', 'c')",
         "INSERT INTO repos (id, project_id, name, path, github_owner, github_repo, created_at) \
@@ -70,7 +52,7 @@ async fn the_purpose_column_and_guide_prompt_go_and_every_run_stays() {
 
 #[tokio::test]
 async fn a_database_without_guides_or_the_setting_upgrades_too() {
-    let db = db_before_0076().await;
+    let db = db_before("0076").await;
     assert!(run_columns(&db).await.iter().any(|c| c == "pr_purpose"));
 
     sqlx::migrate!("./migrations").run(&db).await.unwrap();

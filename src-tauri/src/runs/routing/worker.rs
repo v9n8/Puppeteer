@@ -376,19 +376,7 @@ mod tests {
     /// account and no links.
     #[tokio::test]
     async fn routing_rows_from_before_the_cost_columns_start_with_none() {
-        use std::path::Path;
-        let dir = std::env::temp_dir().join(format!("puppeteer-mig-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let all = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
-        for entry in std::fs::read_dir(&all).unwrap() {
-            let name = entry.unwrap().file_name().into_string().unwrap();
-            if name.as_str() < "0058" {
-                std::fs::copy(all.join(&name), dir.join(&name)).unwrap();
-            }
-        }
-        let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
-        sqlx::migrate::Migrator::new(dir.as_path()).await.unwrap().run(&db).await.unwrap();
-        let _ = std::fs::remove_dir_all(&dir);
+        let db = crate::db::test_support::db_before("0058").await;
         sqlx::query(
             "INSERT INTO routing_decisions (id, run_id, created_at, kind, decided_by, task_kind, status, total_tokens) \
              VALUES ('d1', 'r1', 'c', 'worker', 'agent', 'implement', 'completed', 42)",

@@ -1,7 +1,7 @@
 //! Migration `*_project_settings_trust`: a database with projects and runs gains
 //! the empty trust table; a row follows its project out (cascade).
 
-use sqlx::sqlite::SqlitePoolOptions;
+use crate::db::test_support::db_before;
 use std::path::Path;
 
 fn migrations_dir() -> std::path::PathBuf {
@@ -20,18 +20,7 @@ fn trust_migration() -> String {
 /// A database right before the migration, with a project and a run, then migrated to the end.
 async fn migrated_with_old_rows() -> super::Db {
     let cutoff = trust_migration();
-    let dir = std::env::temp_dir().join(format!("puppeteer-mig-{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let all = migrations_dir();
-    for entry in std::fs::read_dir(&all).unwrap() {
-        let name = entry.unwrap().file_name().into_string().unwrap();
-        if name < cutoff {
-            std::fs::copy(all.join(&name), dir.join(&name)).unwrap();
-        }
-    }
-    let pool = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
-    sqlx::migrate::Migrator::new(dir.as_path()).await.unwrap().run(&pool).await.unwrap();
-    let _ = std::fs::remove_dir_all(&dir);
+    let pool = db_before(&cutoff).await;
     for sql in [
         "INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'shop', '/w/shop', 'c')",
         "INSERT INTO runs (id, project_id, type, status, engine, created_at) VALUES ('r1', 'p1', 'session', 'done', 'claude', 'c1')",

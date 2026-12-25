@@ -1,29 +1,11 @@
 //! Migration 0044: the Tasks tables and their settings are gone from a database that
 //! held them, and everything else stays.
 
-use sqlx::sqlite::SqlitePoolOptions;
-use std::path::Path;
-
-/// A database a user had right before 0044: every migration up to 0043 applied.
-async fn db_before_0044() -> super::Db {
-    let dir = std::env::temp_dir().join(format!("puppeteer-mig-{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let all = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
-    for entry in std::fs::read_dir(&all).unwrap() {
-        let name = entry.unwrap().file_name().into_string().unwrap();
-        if name.as_str() < "0044" {
-            std::fs::copy(all.join(&name), dir.join(&name)).unwrap();
-        }
-    }
-    let pool = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
-    sqlx::migrate::Migrator::new(dir.as_path()).await.unwrap().run(&pool).await.unwrap();
-    let _ = std::fs::remove_dir_all(&dir);
-    pool
-}
+use crate::db::test_support::db_before;
 
 #[tokio::test]
 async fn tasks_tables_and_settings_are_dropped_and_the_rest_stays() {
-    let db = db_before_0044().await;
+    let db = db_before("0044").await;
     for sql in [
         "INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'a', '/a', 'c')",
         "INSERT INTO runs (id, project_id, type, created_at) VALUES ('r1', 'p1', 'session', 'c')",

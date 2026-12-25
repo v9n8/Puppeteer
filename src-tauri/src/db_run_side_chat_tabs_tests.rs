@@ -2,25 +2,7 @@
 //! index, so a main session can keep several open side chats (panel tabs), and
 //! the side chats a database already holds stay as they were.
 
-use sqlx::sqlite::SqlitePoolOptions;
-use std::path::Path;
-
-/// A database a user had right before 0077: every migration up to 0076 applied.
-async fn db_before_0077() -> super::Db {
-    let dir = std::env::temp_dir().join(format!("puppeteer-mig-{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let all = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
-    for entry in std::fs::read_dir(&all).unwrap() {
-        let name = entry.unwrap().file_name().into_string().unwrap();
-        if name.as_str() < "0077" {
-            std::fs::copy(all.join(&name), dir.join(&name)).unwrap();
-        }
-    }
-    let pool = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
-    sqlx::migrate::Migrator::new(dir.as_path()).await.unwrap().run(&pool).await.unwrap();
-    let _ = std::fs::remove_dir_all(&dir);
-    pool
-}
+use crate::db::test_support::db_before;
 
 async fn exec(db: &super::Db, sql: &str) -> Result<(), sqlx::Error> {
     sqlx::query(sql).execute(db).await.map(|_| ())
@@ -40,7 +22,7 @@ async fn side_rows(db: &super::Db) -> Vec<SideRow> {
 
 #[tokio::test]
 async fn a_main_session_can_keep_several_open_side_chats_and_old_rows_stay() {
-    let db = db_before_0077().await;
+    let db = db_before("0077").await;
     for sql in [
         "INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'shop', '/w/shop', 'c')",
         "INSERT INTO runs (id, project_id, type, status, engine, created_at) VALUES ('m', 'p1', 'session', 'done', 'claude', 'c')",

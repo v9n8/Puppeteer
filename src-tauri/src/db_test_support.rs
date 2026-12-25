@@ -1,13 +1,37 @@
 //! The app's own database file and a second connection writing to it, for tests of a
 //! transaction that must wait for another writer instead of failing with "database is locked".
 //! The in-memory test pools cannot show this: they have one connection and no busy wait.
+//! Also the in-memory database at an older schema that migration tests start from.
 
 use super::{init_db, Db};
-use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection};
+use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection, SqlitePoolOptions};
 use sqlx::Connection;
 use std::future::Future;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
+
+/// Applies to `pool` the migrations whose file names pass `keep`, through sqlx like the app
+/// does, from a copy of the folder (sqlx reads a whole folder, not a list of files).
+pub(crate) async fn migrate_where(pool: &Db, keep: impl Fn(&str) -> bool) {
+    let dir = std::env::temp_dir().join(format!("puppeteer-mig-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let all = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
+    for entry in std::fs::read_dir(&all).unwrap() {
+        let name = entry.unwrap().file_name().into_string().unwrap();
+        if keep(&name) {
+            std::fs::copy(all.join(&name), dir.join(&name)).unwrap();
+        }
+    }
+    sqlx::migrate::Migrator::new(dir.as_path()).await.unwrap().run(pool).await.unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A database a user had right before `cut`: every migration named below it applied.
+pub(crate) async fn db_before(cut: &str) -> Db {
+    let pool = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+    migrate_where(&pool, |name| name < cut).await;
+    pool
+}
 
 pub(crate) struct AppDb {
     pub(crate) db: Db,

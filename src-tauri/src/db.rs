@@ -202,19 +202,15 @@ pub(crate) mod test_support;
 
 #[cfg(test)]
 mod tests {
+    use super::test_support::{db_before, migrate_where};
     use sqlx::sqlite::SqlitePoolOptions;
     use sqlx::Row;
     use std::path::Path;
 
     /// A database a user had before 0002: only 0001 applied, through sqlx like the app does.
     async fn db_at_0001() -> super::Db {
-        let dir = std::env::temp_dir().join(format!("puppeteer-mig-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let first = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations/0001_init.sql");
-        std::fs::copy(&first, dir.join("0001_init.sql")).unwrap();
         let pool = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
-        sqlx::migrate::Migrator::new(dir.as_path()).await.unwrap().run(&pool).await.unwrap();
-        let _ = std::fs::remove_dir_all(&dir);
+        migrate_where(&pool, |name| name == "0001_init.sql").await;
         pool
     }
 
@@ -805,26 +801,9 @@ mod tests {
         assert_eq!(found, 3);
     }
 
-    /// A database a user had right before 0032: every migration up to 0031 applied.
-    async fn db_before_0032() -> super::Db {
-        let dir = std::env::temp_dir().join(format!("puppeteer-mig-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let all = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
-        for entry in std::fs::read_dir(&all).unwrap() {
-            let name = entry.unwrap().file_name().into_string().unwrap();
-            if name.as_str() < "0032" {
-                std::fs::copy(all.join(&name), dir.join(&name)).unwrap();
-            }
-        }
-        let pool = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
-        sqlx::migrate::Migrator::new(dir.as_path()).await.unwrap().run(&pool).await.unwrap();
-        let _ = std::fs::remove_dir_all(&dir);
-        pool
-    }
-
     #[tokio::test]
     async fn every_project_starts_with_slack_dms_off_and_opts_in_on_its_own() {
-        let db = db_before_0032().await;
+        let db = db_before("0032").await;
         // Before 0032 the column meant "follow the setting" and defaulted to 1.
         sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'a', '/a', 'c'), ('p2', 'b', '/b', 'c')")
             .execute(&db)
@@ -854,23 +833,6 @@ mod tests {
         // Opting one project in leaves the others off.
         crate::slack_threads::dm::set_project(&db, "p1", true).await.unwrap();
         assert_eq!((dm("p1").await, dm("p2").await, dm("p3").await), (1, 0, 0));
-    }
-
-    /// A database a user had right before `cut`: every migration below it applied.
-    async fn db_before(cut: &str) -> super::Db {
-        let dir = std::env::temp_dir().join(format!("puppeteer-mig-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let all = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
-        for entry in std::fs::read_dir(&all).unwrap() {
-            let name = entry.unwrap().file_name().into_string().unwrap();
-            if name.as_str() < cut {
-                std::fs::copy(all.join(&name), dir.join(&name)).unwrap();
-            }
-        }
-        let pool = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
-        sqlx::migrate::Migrator::new(dir.as_path()).await.unwrap().run(&pool).await.unwrap();
-        let _ = std::fs::remove_dir_all(&dir);
-        pool
     }
 
     /// QO-08: routing rows recorded before 0055 keep their data and start with

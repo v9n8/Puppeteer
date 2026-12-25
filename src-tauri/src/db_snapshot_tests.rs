@@ -3,6 +3,7 @@
 //! written.
 
 use super::{before_migrate, rotate};
+use crate::db::test_support::migrate_where;
 use crate::db::{init_db, MIGRATOR};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 use std::path::{Path, PathBuf};
@@ -34,20 +35,14 @@ fn snapshots(dir: &Path) -> Vec<String> {
 
 /// A `data.db` a user had right before the newest migration: every other one applied.
 async fn db_missing_newest(dir: &Path) -> PathBuf {
-    let old = dir.join("old-migrations");
-    std::fs::create_dir_all(&old).unwrap();
-    let all = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
-    for entry in std::fs::read_dir(&all).unwrap() {
-        let name = entry.unwrap().file_name().into_string().unwrap();
-        let version: Option<i64> = name.split('_').next().and_then(|v| v.parse().ok());
-        if version.is_some_and(|v| v < newest()) {
-            std::fs::copy(all.join(&name), old.join(&name)).unwrap();
-        }
-    }
     let path = dir.join("data.db");
     let opts = SqliteConnectOptions::new().filename(&path).create_if_missing(true);
     let pool = SqlitePoolOptions::new().max_connections(1).connect_with(opts).await.unwrap();
-    sqlx::migrate::Migrator::new(old.as_path()).await.unwrap().run(&pool).await.unwrap();
+    migrate_where(&pool, |name| {
+        let version: Option<i64> = name.split('_').next().and_then(|v| v.parse().ok());
+        version.is_some_and(|v| v < newest())
+    })
+    .await;
     pool.close().await;
     path
 }

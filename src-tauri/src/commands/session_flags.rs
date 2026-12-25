@@ -541,18 +541,7 @@ pub(crate) mod tests {
     async fn the_migrations_reset_to_the_defaults_as_in_code_and_leave_old_runs_unflagged() {
         // Migrate up to 0024 (through sqlx like the app does), add old flags and flagged
         // sessions, then the rest: 0025 drops them all and seeds the current defaults.
-        let dir = std::env::temp_dir().join(format!("puppeteer-mig-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
-        for entry in std::fs::read_dir(&source).unwrap() {
-            let name = entry.unwrap().file_name().into_string().unwrap();
-            if name.as_str() < "0025" {
-                std::fs::copy(source.join(&name), dir.join(&name)).unwrap();
-            }
-        }
-        let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
-        sqlx::migrate::Migrator::new(dir.as_path()).await.unwrap().run(&db).await.unwrap();
-        let _ = std::fs::remove_dir_all(&dir);
+        let db = crate::db::test_support::db_before("0025").await;
         sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'a', '/a', 'c')")
             .execute(&db)
             .await

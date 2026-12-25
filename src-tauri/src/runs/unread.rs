@@ -163,7 +163,6 @@ pub async fn list_unread_runs(db: State<'_, Db>) -> Result<Vec<UnreadRun>, Strin
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::Path;
 
     async fn test_db() -> Db {
         let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
@@ -195,18 +194,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_migration_keeps_old_runs_read() {
-        let dir = std::env::temp_dir().join(format!("puppeteer-mig-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let all = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
-        for entry in std::fs::read_dir(&all).unwrap() {
-            let name = entry.unwrap().file_name().into_string().unwrap();
-            if name.as_str() < "0041" {
-                std::fs::copy(all.join(&name), dir.join(&name)).unwrap();
-            }
-        }
-        let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
-        sqlx::migrate::Migrator::new(dir.as_path()).await.unwrap().run(&db).await.unwrap();
-        let _ = std::fs::remove_dir_all(&dir);
+        let db = crate::db::test_support::db_before("0041").await;
         seed(&db).await;
 
         sqlx::migrate!("./migrations").run(&db).await.unwrap();

@@ -1,7 +1,7 @@
 //! Migration `*_trash_kinds`: eight more tables get `deleted_at`, the rows a database
 //! already holds stay live, and the UNIQUE name / key indexes ignore trashed rows.
 
-use sqlx::sqlite::SqlitePoolOptions;
+use crate::db::test_support::db_before;
 use sqlx::Row;
 use std::path::Path;
 
@@ -33,18 +33,7 @@ fn trash_kinds_migration() -> String {
 /// tables, then migrated to the end.
 async fn migrated_with_old_rows() -> super::Db {
     let cutoff = trash_kinds_migration();
-    let dir = std::env::temp_dir().join(format!("puppeteer-mig-{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let all = migrations_dir();
-    for entry in std::fs::read_dir(&all).unwrap() {
-        let name = entry.unwrap().file_name().into_string().unwrap();
-        if name < cutoff {
-            std::fs::copy(all.join(&name), dir.join(&name)).unwrap();
-        }
-    }
-    let pool = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
-    sqlx::migrate::Migrator::new(dir.as_path()).await.unwrap().run(&pool).await.unwrap();
-    let _ = std::fs::remove_dir_all(&dir);
+    let pool = db_before(&cutoff).await;
     for sql in [
         "INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'shop', '/w/shop', 'c')",
         "INSERT INTO notes (id, title, position, created_at, updated_at) VALUES ('old', 'Note', 0, 'c', 'u')",

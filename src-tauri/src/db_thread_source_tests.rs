@@ -1,40 +1,14 @@
 //! Migration 0065 (DV-91): `slack_threads.source` / `translate` on a database
 //! that already holds threads, and `slack_identities` keyed by (team, user).
 
-use sqlx::sqlite::SqlitePoolOptions;
-use std::path::Path;
+use crate::db::test_support::{db_before, migrate_where};
 
 const MIGRATION: &str = "0065";
-
-/// Run the migrations named before `upto` (all when `None`) from a copy of the folder.
-async fn migrate(pool: &super::Db, upto: Option<&str>) {
-    let dir = std::env::temp_dir().join(format!("puppeteer-mig-{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let all = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
-    for entry in std::fs::read_dir(&all).unwrap() {
-        let name = entry.unwrap().file_name().into_string().unwrap();
-        if upto.is_none_or(|u| name.as_str() < u) {
-            std::fs::copy(all.join(&name), dir.join(&name)).unwrap();
-        }
-    }
-    sqlx::migrate::Migrator::new(dir.as_path())
-        .await
-        .unwrap()
-        .run(pool)
-        .await
-        .unwrap();
-    let _ = std::fs::remove_dir_all(&dir);
-}
 
 /// A database right before the migration with 50 threads (3 messages each)
 /// and two identities, then migrated to the end.
 async fn upgraded() -> super::Db {
-    let pool = SqlitePoolOptions::new()
-        .max_connections(1)
-        .connect("sqlite::memory:")
-        .await
-        .unwrap();
-    migrate(&pool, Some(MIGRATION)).await;
+    let pool = db_before(MIGRATION).await;
     for i in 0..50 {
         let id = format!("t{i:02}");
         sqlx::query(
@@ -72,7 +46,7 @@ async fn upgraded() -> super::Db {
         .await
         .unwrap();
     }
-    migrate(&pool, None).await;
+    migrate_where(&pool, |_| true).await;
     pool
 }
 
@@ -148,7 +122,7 @@ async fn one_team_can_hold_two_identities_and_the_upsert_keys_on_both() {
 async fn running_the_migrator_again_changes_nothing_and_keeps_the_thread_key() {
     let db = upgraded().await;
     let before = snapshot(&db).await;
-    migrate(&db, None).await;
+    migrate_where(&db, |_| true).await;
     assert_eq!(snapshot(&db).await, before);
 
     let indexes: Vec<String> =

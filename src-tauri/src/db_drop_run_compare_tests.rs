@@ -1,25 +1,7 @@
 //! Migration 0078: `runs.compare_group_id`, `runs.compare_error` and their index are gone
 //! from a database that held them, and every former member stays an ordinary session.
 
-use sqlx::sqlite::SqlitePoolOptions;
-use std::path::Path;
-
-/// A database a user had right before 0078: every migration up to 0077 applied.
-async fn db_before_0078() -> super::Db {
-    let dir = std::env::temp_dir().join(format!("puppeteer-mig-{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let all = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
-    for entry in std::fs::read_dir(&all).unwrap() {
-        let name = entry.unwrap().file_name().into_string().unwrap();
-        if name.as_str() < "0078" {
-            std::fs::copy(all.join(&name), dir.join(&name)).unwrap();
-        }
-    }
-    let pool = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
-    sqlx::migrate::Migrator::new(dir.as_path()).await.unwrap().run(&pool).await.unwrap();
-    let _ = std::fs::remove_dir_all(&dir);
-    pool
-}
+use crate::db::test_support::db_before;
 
 async fn run_columns(db: &super::Db) -> Vec<String> {
     sqlx::query_scalar("SELECT name FROM pragma_table_info('runs')").fetch_all(db).await.unwrap()
@@ -31,7 +13,7 @@ fn has_compare_column(columns: &[String]) -> bool {
 
 #[tokio::test]
 async fn compare_columns_and_index_go_and_member_runs_stay() {
-    let db = db_before_0078().await;
+    let db = db_before("0078").await;
     sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'shop', '/w/shop', 'c')")
         .execute(&db)
         .await
@@ -72,7 +54,7 @@ async fn compare_columns_and_index_go_and_member_runs_stay() {
 
 #[tokio::test]
 async fn a_database_without_compare_members_upgrades_too() {
-    let db = db_before_0078().await;
+    let db = db_before("0078").await;
     let columns = run_columns(&db).await;
     assert!(columns.iter().any(|c| c == "compare_group_id") && columns.iter().any(|c| c == "compare_error"));
 

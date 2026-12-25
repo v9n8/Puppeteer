@@ -1,29 +1,11 @@
 //! Migration 0035: the MCP source columns arrive empty on a database that already holds
 //! servers, and deleting a Claude account drops the connectors its last probe saw.
 
-use sqlx::sqlite::SqlitePoolOptions;
-use std::path::Path;
-
-/// A database a user had right before 0035: every migration up to 0034 applied.
-async fn db_before_0035() -> super::Db {
-    let dir = std::env::temp_dir().join(format!("puppeteer-mig-{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let all = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
-    for entry in std::fs::read_dir(&all).unwrap() {
-        let name = entry.unwrap().file_name().into_string().unwrap();
-        if name.as_str() < "0035" {
-            std::fs::copy(all.join(&name), dir.join(&name)).unwrap();
-        }
-    }
-    let pool = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
-    sqlx::migrate::Migrator::new(dir.as_path()).await.unwrap().run(&pool).await.unwrap();
-    let _ = std::fs::remove_dir_all(&dir);
-    pool
-}
+use crate::db::test_support::db_before;
 
 #[tokio::test]
 async fn existing_servers_get_empty_source_columns() {
-    let db = db_before_0035().await;
+    let db = db_before("0035").await;
     sqlx::query(
         "INSERT INTO mcp_servers (id, name, transport, command, enabled, created_at) \
          VALUES ('m1', 'github', 'stdio', 'npx', 1, 'c')",
@@ -61,7 +43,7 @@ async fn connector(db: &super::Db, account: &str, name: &str) {
 
 #[tokio::test]
 async fn deleting_a_claude_account_removes_only_its_connectors() {
-    let db = db_before_0035().await;
+    let db = db_before("0035").await;
     sqlx::migrate!("./migrations").run(&db).await.unwrap();
     sqlx::query(
         "INSERT INTO claude_accounts (id, label, config_dir, created_at) \
@@ -90,7 +72,7 @@ async fn deleting_a_claude_account_removes_only_its_connectors() {
 
 #[tokio::test]
 async fn a_profile_lists_each_connector_name_once() {
-    let db = db_before_0035().await;
+    let db = db_before("0035").await;
     sqlx::migrate!("./migrations").run(&db).await.unwrap();
     connector(&db, "global", "claude.ai Slack").await;
     let again = sqlx::query(

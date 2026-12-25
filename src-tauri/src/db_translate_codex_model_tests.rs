@@ -1,28 +1,11 @@
 //! Migration 0061 (UX-173): a Codex model saved in `translate_model` by a user on
 //! the Codex translate engine moves to `translate_codex_model`.
 
-use sqlx::sqlite::SqlitePoolOptions;
-use std::path::Path;
-
-/// Run the migrations named before `upto` (all when `None`) from a copy of the folder.
-async fn migrate(pool: &super::Db, upto: Option<&str>) {
-    let dir = std::env::temp_dir().join(format!("puppeteer-mig-{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let all = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
-    for entry in std::fs::read_dir(&all).unwrap() {
-        let name = entry.unwrap().file_name().into_string().unwrap();
-        if upto.is_none_or(|u| name.as_str() < u) {
-            std::fs::copy(all.join(&name), dir.join(&name)).unwrap();
-        }
-    }
-    sqlx::migrate::Migrator::new(dir.as_path()).await.unwrap().run(pool).await.unwrap();
-    let _ = std::fs::remove_dir_all(&dir);
-}
+use crate::db::test_support::{db_before, migrate_where};
 
 /// A database right before 0061 holding `rows`, then migrated to the end.
 async fn upgraded(rows: &[(&str, &str)]) -> super::Db {
-    let pool = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
-    migrate(&pool, Some("0061")).await;
+    let pool = db_before("0061").await;
     for (key, value) in rows {
         sqlx::query("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)")
             .bind(key)
@@ -31,7 +14,7 @@ async fn upgraded(rows: &[(&str, &str)]) -> super::Db {
             .await
             .unwrap();
     }
-    migrate(&pool, None).await;
+    migrate_where(&pool, |_| true).await;
     pool
 }
 

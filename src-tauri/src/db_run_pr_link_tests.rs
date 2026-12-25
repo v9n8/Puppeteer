@@ -2,25 +2,7 @@
 //! `runs.flag_id` (any writer, a flag deletion too) stamps `flag_set_at`; writing the
 //! same flag again does not.
 
-use sqlx::sqlite::SqlitePoolOptions;
-use std::path::Path;
-
-/// A database a user had right before 0071: every migration before it applied.
-async fn db_before_0071() -> super::Db {
-    let dir = std::env::temp_dir().join(format!("puppeteer-mig-{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let all = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
-    for entry in std::fs::read_dir(&all).unwrap() {
-        let name = entry.unwrap().file_name().into_string().unwrap();
-        if name.as_str() < "0071" {
-            std::fs::copy(all.join(&name), dir.join(&name)).unwrap();
-        }
-    }
-    let pool = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
-    sqlx::migrate::Migrator::new(dir.as_path()).await.unwrap().run(&pool).await.unwrap();
-    let _ = std::fs::remove_dir_all(&dir);
-    pool
-}
+use crate::db::test_support::db_before;
 
 async fn has_column(db: &super::Db, name: &str) -> bool {
     let sql = "SELECT COUNT(*) FROM pragma_table_info('runs') WHERE name = ?";
@@ -39,7 +21,7 @@ const COLUMNS: [&str; 5] = ["flag_set_at", "git_branch", "pr_repo", "pr_number",
 
 #[tokio::test]
 async fn old_runs_get_empty_columns_and_flag_changes_are_stamped() {
-    let db = db_before_0071().await;
+    let db = db_before("0071").await;
     for c in COLUMNS {
         assert!(!has_column(&db, c).await, "{c}");
     }

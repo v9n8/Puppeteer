@@ -283,18 +283,7 @@ mod tests {
 
     /// Migrate up to 0027 like the app does, add a project, then the rest.
     async fn db_from_before_0028() -> Db {
-        let dir = std::env::temp_dir().join(format!("puppeteer-mig-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
-        for entry in std::fs::read_dir(&source).unwrap() {
-            let name = entry.unwrap().file_name().into_string().unwrap();
-            if name.as_str() < "0028" {
-                std::fs::copy(source.join(&name), dir.join(&name)).unwrap();
-            }
-        }
-        let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
-        sqlx::migrate::Migrator::new(dir.as_path()).await.unwrap().run(&db).await.unwrap();
-        let _ = std::fs::remove_dir_all(&dir);
+        let db = crate::db::test_support::db_before("0028").await;
         sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('old', 'a', '/a', 'c')")
             .execute(&db)
             .await

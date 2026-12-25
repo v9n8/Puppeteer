@@ -679,18 +679,7 @@ pub(crate) mod tests {
     async fn the_migration_leaves_a_users_style_its_name() {
         // Migrate up to 0017 (through sqlx like the app does), add global styles of
         // the user's named like a sample, then run the rest.
-        let dir = std::env::temp_dir().join(format!("puppeteer-mig-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
-        for entry in std::fs::read_dir(&source).unwrap() {
-            let name = entry.unwrap().file_name().into_string().unwrap();
-            if name.as_str() < "0018" {
-                std::fs::copy(source.join(&name), dir.join(&name)).unwrap();
-            }
-        }
-        let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
-        sqlx::migrate::Migrator::new(dir.as_path()).await.unwrap().run(&db).await.unwrap();
-        let _ = std::fs::remove_dir_all(&dir);
+        let db = crate::db::test_support::db_before("0018").await;
         sqlx::query(
             "INSERT INTO response_styles (id, project_id, name, body, created_at, updated_at) \
              VALUES ('u1', NULL, 'concise', 'Mine', 'c', 'c'), ('u2', NULL, 'Concise (2)', 'Mine too', 'c', 'c')",

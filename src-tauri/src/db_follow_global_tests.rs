@@ -1,29 +1,11 @@
 //! Migration 0033: a project default equal to the global setting of the same meaning becomes
 //! NULL (follows the global setting); values that differ, aliases and unknown values stay.
 
-use sqlx::sqlite::SqlitePoolOptions;
+use crate::db::test_support::db_before;
 use sqlx::Row;
-use std::path::Path;
 use std::time::{Duration, Instant};
 
 const MIGRATION: &str = include_str!("../migrations/0033_project_defaults_follow_global.sql");
-
-/// A database a user had right before 0033: every migration up to 0032 applied.
-async fn db_before_0033() -> super::Db {
-    let dir = std::env::temp_dir().join(format!("puppeteer-mig-{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let all = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
-    for entry in std::fs::read_dir(&all).unwrap() {
-        let name = entry.unwrap().file_name().into_string().unwrap();
-        if name.as_str() < "0033" {
-            std::fs::copy(all.join(&name), dir.join(&name)).unwrap();
-        }
-    }
-    let pool = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
-    sqlx::migrate::Migrator::new(dir.as_path()).await.unwrap().run(&pool).await.unwrap();
-    let _ = std::fs::remove_dir_all(&dir);
-    pool
-}
 
 async fn set_setting(db: &super::Db, key: &str, value: &str) {
     sqlx::query("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)").bind(key).bind(value).execute(db).await.unwrap();
@@ -61,7 +43,7 @@ async fn migrate(db: &super::Db) {
 
 #[tokio::test]
 async fn a_model_equal_to_the_global_one_follows_it_and_an_alias_or_other_model_stays() {
-    let db = db_before_0033().await;
+    let db = db_before("0033").await;
     set_setting(&db, "claude_model", "claude-opus-5-5[1m]").await;
     set_setting(&db, "codex_model", "gpt-5.5").await;
     project(&db, "same", "default_model_claude", Some("claude-opus-5-5[1m]")).await;
@@ -79,7 +61,7 @@ async fn a_model_equal_to_the_global_one_follows_it_and_an_alias_or_other_model_
 
 #[tokio::test]
 async fn an_alias_of_the_global_model_is_not_the_same_model() {
-    let db = db_before_0033().await;
+    let db = db_before("0033").await;
     set_setting(&db, "claude_model", "claude-opus-5-5").await;
     project(&db, "alias", "default_model_claude", Some("opus")).await;
     migrate(&db).await;
@@ -96,7 +78,7 @@ async fn an_engine_follows_the_global_one_and_a_blank_or_missing_global_means_cl
         (Some("codex"), "claude", true),
         (None, "codex", true),
     ] {
-        let db = db_before_0033().await;
+        let db = db_before("0033").await;
         global(&db, "default_engine", global_value).await;
         project(&db, "p", "default_engine_override", Some(pinned)).await;
         migrate(&db).await;
@@ -115,7 +97,7 @@ async fn a_permission_mode_follows_the_global_one_and_a_blank_or_invalid_global_
         (Some("plan"), "auto", true),
         (Some("plan"), "default", true),
     ] {
-        let db = db_before_0033().await;
+        let db = db_before("0033").await;
         global(&db, "default_permission_mode", global_value).await;
         project(&db, "p", "default_permission_mode", Some(pinned)).await;
         migrate(&db).await;
@@ -133,7 +115,7 @@ async fn an_effort_follows_only_a_valid_global_level() {
         (Some("bogus"), "bogus", true),
         (Some("high"), "low", true),
     ] {
-        let db = db_before_0033().await;
+        let db = db_before("0033").await;
         global(&db, "default_effort", global_value).await;
         project(&db, "p", "default_effort", Some(pinned)).await;
         migrate(&db).await;
@@ -151,7 +133,7 @@ async fn a_style_follows_the_global_one_and_a_blank_global_means_no_style() {
         (Some("style-x"), "default", true),
         (Some(""), "style-x", true),
     ] {
-        let db = db_before_0033().await;
+        let db = db_before("0033").await;
         global(&db, "default_style", global_value).await;
         project(&db, "p", "default_style", Some(pinned)).await;
         migrate(&db).await;
@@ -162,7 +144,7 @@ async fn a_style_follows_the_global_one_and_a_blank_global_means_no_style() {
 
 #[tokio::test]
 async fn other_project_columns_stay_byte_identical_and_trashed_projects_are_converted() {
-    let db = db_before_0033().await;
+    let db = db_before("0033").await;
     set_setting(&db, "claude_model", "claude-opus-5-5").await;
     project(&db, "p", "default_model_claude", Some("claude-opus-5-5")).await;
     sqlx::query("INSERT INTO claude_accounts (id, label, config_dir, created_at) VALUES ('acct-1', 'a', '/a', 'c')")
@@ -186,7 +168,7 @@ async fn other_project_columns_stay_byte_identical_and_trashed_projects_are_conv
 
 #[tokio::test]
 async fn running_the_migration_again_changes_nothing() {
-    let db = db_before_0033().await;
+    let db = db_before("0033").await;
     for (key, v) in [("claude_model", "m"), ("default_engine", "codex"), ("default_permission_mode", "plan"), ("default_effort", "high"), ("default_style", "")] {
         set_setting(&db, key, v).await;
     }
@@ -238,7 +220,7 @@ fn the_migrations_permission_and_effort_lists_match_what_a_run_accepts() {
 
 #[tokio::test]
 async fn a_thousand_projects_migrate_in_under_a_second() {
-    let db = db_before_0033().await;
+    let db = db_before("0033").await;
     set_setting(&db, "claude_model", "m").await;
     let mut tx = db.begin().await.unwrap();
     for i in 0..1000 {

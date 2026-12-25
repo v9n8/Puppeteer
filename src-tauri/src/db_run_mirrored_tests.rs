@@ -1,25 +1,8 @@
 //! Migration 0060 (UX-174): `runs.mirrored` is added with default 0, and old sessions that the
 //! mirror import made (started_at = created_at, not a fork) are backfilled to 1.
 
+use crate::db::test_support::db_before;
 use sqlx::sqlite::SqlitePoolOptions;
-use std::path::Path;
-
-/// A database a user had right before 0060: every migration up to 0059 applied.
-async fn db_before_0060() -> super::Db {
-    let dir = std::env::temp_dir().join(format!("puppeteer-mig-{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let all = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
-    for entry in std::fs::read_dir(&all).unwrap() {
-        let name = entry.unwrap().file_name().into_string().unwrap();
-        if name.as_str() < "0060" {
-            std::fs::copy(all.join(&name), dir.join(&name)).unwrap();
-        }
-    }
-    let pool = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
-    sqlx::migrate::Migrator::new(dir.as_path()).await.unwrap().run(&pool).await.unwrap();
-    let _ = std::fs::remove_dir_all(&dir);
-    pool
-}
 
 /// (type, notnull, default) of a `runs` column.
 async fn column(db: &super::Db, name: &str) -> Option<(String, i64, Option<String>)> {
@@ -33,7 +16,7 @@ async fn mirrored(db: &super::Db, id: &str) -> i64 {
 
 #[tokio::test]
 async fn old_mirrored_sessions_are_backfilled_and_others_stay_zero() {
-    let db = db_before_0060().await;
+    let db = db_before("0060").await;
     assert_eq!(column(&db, "mirrored").await, None);
     let title = column(&db, "title").await;
     sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'shop', '/w/shop', 'c')")
