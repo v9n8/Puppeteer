@@ -13,6 +13,8 @@ import { useTurnNavigator, turnLabel } from '@/composables/useTurnNavigator'
 import { isAwayFromTop, navList, promptsBefore, windowFirstSeq } from '@/lib/turnPosition'
 import { useScrollMemory } from '@/composables/useScrollMemory'
 import { bookmarkKey, placeBookmarks, type RunBookmark } from '@/lib/bookmarks'
+import { toggleBookmarkAt } from '@/lib/bookmarkToggle'
+import { useUndoToast } from '@/composables/useUndoToast'
 import { pendingRunQuotes, quoteSetViews, type DraftQuote, type RunQuote } from '@/lib/quote'
 import { useQuoteSources } from './useQuoteSources'
 import { useQuoteSetRefresh } from './useQuoteSetRefresh'
@@ -770,6 +772,7 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
   // Anchored on the session's prompt list (`sessionTurns`: byte offset + label of
   // each prompt record), never on the DOM, which only holds a window of the log.
   const bookmarks = shallowRef<RunBookmark[]>([])
+  const { undoable } = useUndoToast()
 
   async function loadBookmarks(runId: string | null) {
     if (!runId) return
@@ -828,8 +831,8 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
     }
     const existing = bookmarkByTurn.value.get(bookmarkKey(anchor.seq, side))
     try {
-      if (existing) await runsStore.deleteBookmark(existing.id)
-      else await runsStore.addBookmark(runId, anchor.turn.offset, side, anchor.turn.label)
+      await toggleBookmarkAt({ add: runsStore.addBookmark, remove: runsStore.deleteBookmark, undoable, t, reload: () => loadBookmarks(runId) },
+        existing, { runId, offset: anchor.turn.offset, side, label: anchor.turn.label })
     } catch (e) {
       toast.error(String(e))
     }

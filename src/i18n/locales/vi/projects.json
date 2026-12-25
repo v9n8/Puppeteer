@@ -14,7 +14,6 @@
   "selectFolderTitle": "Chọn thư mục Project",
   "toastAdded": "Đã thêm Project",
   "errorHomeFolder": "Không thể dùng thư mục home làm Project: thư mục Skill và Rule trong đó là thư mục global. Hãy chọn một thư mục Project bên trong.",
-  "toastDeleted": "Đã chuyển vào Thùng rác",
   "confirmRemoveTitle": "Gỡ Project",
   "confirmRemoveMessage": "Chuyển Project \"{name}\" vào Thùng rác, kèm các Session của nó? (Không xóa file)",
   "unknownAccount": "Không rõ",

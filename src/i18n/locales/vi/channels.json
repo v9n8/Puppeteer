@@ -35,7 +35,8 @@
     "noToken": "Chưa có token",
     "readOnly": "Chỉ đọc: Puppeteer không bao giờ gửi tin lên Discord.",
     "remove": "Xoá bot",
-    "removeConfirm": "Xoá {name}? Token của bot sẽ bị xoá; các thread đã thêm vẫn giữ lại."
+    "removeConfirm": "Xoá {name}? Token của bot sẽ bị xoá; các thread đã thêm vẫn giữ lại.",
+    "removed": "Đã xoá bot {name}"
   },
   "telegram": {
     "threads": "{n} thread",
@@ -61,6 +62,7 @@
     "noToken": "Chưa có token",
     "remove": "Xoá bot",
     "removeConfirm": "Xoá {'@'}{name}? Puppeteer ngừng nhận tin của bot và xoá token. Các thread đã thêm vẫn giữ lại.",
-    "pendingFull": "Đã có 100 group chờ duyệt: group mới chưa hiện cho tới khi bạn theo dõi hoặc bỏ qua bớt."
+    "pendingFull": "Đã có 100 group chờ duyệt: group mới chưa hiện cho tới khi bạn theo dõi hoặc bỏ qua bớt.",
+    "removed": "Đã xoá {'@'}{name}"
   }
 }

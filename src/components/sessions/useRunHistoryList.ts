@@ -23,11 +23,13 @@ import { useRunArchiveFilter } from './useRunArchiveFilter'
 import { useUnreadRunsStore } from '@/stores/unreadRuns'
 import { useRunArchiveAction } from '@/composables/useRunArchiveAction'
 import { useUndoToast } from '@/composables/useUndoToast'
+import { useTrashToast } from '@/composables/useTrashToast'
 import { useRunRestore } from '@/composables/useRunRestore'
 import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import { useRunSelection } from './useRunSelection'
 import { resyncConfirmOptions, resyncRun } from '@/lib/runResync'
 import { linkedIssueNumber } from '@/lib/fetchInput'
+import { trashAsksFirst } from '@/lib/trashConfirm'
 import type { RunSessionCore } from './useRunSessionCore'
 import type { RunConductor } from './useRunConductor'
 import type { RunLog } from './useRunLog'
@@ -379,6 +381,7 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
   const resyncingRunId = ref<string | null>(null)
   const { archivingRunId, toggleArchive } = useRunArchiveAction()
   const { undoable } = useUndoToast()
+  const { movedToTrash } = useTrashToast()
   const { restoreTrashedRun } = useRunRestore()
   // Which History row currently has its actions (⋯) menu open. Kept so the
   // trigger stays visible even when the pointer leaves the row while open.
@@ -608,7 +611,10 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
   async function handleDeleteRun(runId: string) {
     const run = runsStore.runs.find(r => r.id === runId)
     const label = run ? runLabel(run) : t('run.thisRun')
-    if (!(await confirm({
+    // A session's own window closes right after: no Undo it could press.
+    const closesWindow = isSessionWindow && activeRunId.value === runId
+    const running = !!run && (run.status === 'running' || runIsRunning(run))
+    if (trashAsksFirst(running, !!run && !closesWindow) && !(await confirm({
       title: t('run.deleteRunTitle'),
       message: t('run.deleteRunMessage', { label }),
       confirmLabel: t('common.delete'),
@@ -617,13 +623,11 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
     try {
       await runsStore.deleteRun(runId)
       forgetDeletedRun(runId)
-      // A session's own window closes right after: no Undo it could press.
-      const closesWindow = isSessionWindow && activeRunId.value === runId
-      if (run && !closesWindow) undoable(t('run.runDeleted'), async () => {
+      if (run && !closesWindow) movedToTrash(label, async () => {
         await restoreTrashedRun(runId, run.project_id)
         toast.success(t('run.runRestored'))
       })
-      else toast.success(t('run.runDeleted'))
+      else toast.success(t('trash.toast.moved', { name: label }))
       // A session's own window has nothing else to show: close it.
       if (closesWindow) {
         await closeThisWindow()

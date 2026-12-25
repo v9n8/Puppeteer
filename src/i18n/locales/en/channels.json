@@ -35,7 +35,8 @@
     "noToken": "No token",
     "readOnly": "Read only: Puppeteer never posts to Discord.",
     "remove": "Remove bot",
-    "removeConfirm": "Remove {name}? Its token is deleted; threads already added stay."
+    "removeConfirm": "Remove {name}? Its token is deleted; threads already added stay.",
+    "removed": "Removed bot {name}"
   },
   "telegram": {
     "threads": "{n} thread | {n} threads",
@@ -61,6 +62,7 @@
     "noToken": "No token",
     "remove": "Remove bot",
     "removeConfirm": "Remove {'@'}{name}? Puppeteer stops receiving its messages and deletes its token. Threads already added stay.",
-    "pendingFull": "100 groups are waiting: new groups are not listed until you watch or ignore some."
+    "pendingFull": "100 groups are waiting: new groups are not listed until you watch or ignore some.",
+    "removed": "Removed {'@'}{name}"
   }
 }

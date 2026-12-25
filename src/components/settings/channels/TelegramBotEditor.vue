@@ -10,6 +10,7 @@ import { Button, Spinner } from '@/components/ui'
 import { invoke } from '@/lib/tauri'
 import { formatDateTime } from '@/lib/dateFormat'
 import { useConfirm } from '@/composables/useConfirm'
+import { useToast } from '@/composables/useToast'
 import { errorCode } from '@/stores/slackThreads'
 import { useSlackText } from '@/components/slack/useSlackText'
 import type { BotSourceLike } from '@/lib/channelTypes'
@@ -21,6 +22,7 @@ const emit = defineEmits<{ done: [] }>()
 const { t } = useI18n()
 const { errorText } = useSlackText()
 const { confirm } = useConfirm()
+const { toast } = useToast()
 
 const chats = ref<TelegramBotChatLike[]>([])
 const loading = ref(true)
@@ -69,6 +71,7 @@ async function remove() {
   error.value = null
   try {
     await invoke('remove_telegram_bot', { id: props.source.id })
+    toast.success(t('channels.telegramBot.removed', { name }))
     emit('done')
   } catch (e) {
     showError(e)

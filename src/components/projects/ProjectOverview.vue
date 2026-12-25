@@ -15,6 +15,7 @@ import DetailSection from '@/components/listDetail/DetailSection.vue'
 import ProjectHealthCard from '@/components/projects/ProjectHealthCard.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
+import { useTrashToast } from '@/composables/useTrashToast'
 import { composerDefaults } from '@/lib/composerChips'
 import {
   PROJECT_ICONS, projectColor, projectIcon,
@@ -37,6 +38,7 @@ import { useServersStore, type ProjectServer } from '@/stores/servers'
 import { useWorkspaceTabsStore } from '@/stores/workspaceTabs'
 import { enterUnlessIme } from '@/lib/imeKey'
 import { liveRunIdsOfProject } from '@/lib/unseenRuns'
+import { runningSessionCount, trashAsksFirst } from '@/lib/trashConfirm'
 import { statsSessionsPath } from '@/lib/statsTab'
 import { useFeaturesStore } from '@/stores/features'
 
@@ -48,6 +50,7 @@ const router = useRouter()
 const features = useFeaturesStore()
 const { confirm } = useConfirm()
 const { toast } = useToast()
+const { movedToTrash } = useTrashToast()
 const store = useProjectsStore()
 const appSettings = useAppSettingsStore()
 const claudeStore = useClaudeAccountsStore()
@@ -90,13 +93,7 @@ function repoCoords(repo: Repo): string {
 }
 
 // --- Numbers ---
-const runningCount = computed(() => {
-  let n = 0
-  live.sessions.forEach((s) => {
-    if (s.projectId === props.project.id && s.status === 'running') n += 1
-  })
-  return n
-})
+const runningCount = computed(() => runningSessionCount(live.sessions.values(), props.project.id))
 const lastSession = computed(() => props.project.last_used_at)
 
 // --- General: the name saves 500 ms after the last keystroke; colour and icon on click ---
@@ -295,7 +292,7 @@ function manageSessions() {
 
 async function remove() {
   const project = props.project
-  if (!(await confirm({
+  if (trashAsksFirst(runningCount.value) && !(await confirm({
     title: t('projects.confirmRemoveTitle'),
     message: t('projects.confirmRemoveMessage', { name: project.name }),
     confirmLabel: t('common.remove'),
@@ -305,7 +302,10 @@ async function remove() {
     for (const id of liveRunIdsOfProject(live.sessions.values(), project.id)) live.discard(id)
     // Overview lives on the Projects screen, so the closed tab is never the one on screen.
     tabsStore.close(project.id)
-    toast.success(t('projects.toastDeleted'))
+    movedToTrash(project.name, async () => {
+      await store.restoreProject(project.id)
+      toast.success(t('trash.toast.projectRestored', { name: project.name }))
+    })
   } catch (e) {
     toast.error(String(e))
   }

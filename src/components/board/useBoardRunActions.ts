@@ -16,11 +16,13 @@ import { useConfirm } from '@/composables/useConfirm'
 import { usePrompt } from '@/composables/usePrompt'
 import { useToast } from '@/composables/useToast'
 import { useUndoToast } from '@/composables/useUndoToast'
+import { useTrashToast } from '@/composables/useTrashToast'
 import { useRunRestore } from '@/composables/useRunRestore'
 import { useRunArchiveAction } from '@/composables/useRunArchiveAction'
 import { cardTitle } from '@/lib/flagBoard'
 import { openSessionWindow } from '@/lib/sessionWindow'
 import { resyncConfirmOptions, resyncRun } from '@/lib/runResync'
+import { trashAsksFirst } from '@/lib/trashConfirm'
 import { IS_SESSION_WINDOW } from '@/lib/windowMode'
 
 type Busy = { kind: 'pinning' | 'protecting' | 'deleting' | 'forking' | 'resyncing'; id: string } | null
@@ -38,6 +40,7 @@ export function useBoardRunActions(onChanged: () => void) {
   const { prompt } = usePrompt()
   const { toast } = useToast()
   const { undoable } = useUndoToast()
+  const { movedToTrash } = useTrashToast()
   const { restoreTrashedRun } = useRunRestore()
   const { archivingRunId, toggleArchive } = useRunArchiveAction()
 
@@ -156,18 +159,19 @@ export function useBoardRunActions(onChanged: () => void) {
   }
 
   async function remove(run: BoardRun) {
-    const ok = await confirm({
+    const label = cardTitle(run, t)
+    const running = run.status === 'running' || live.get(run.id)?.status === 'running'
+    if (trashAsksFirst(running) && !(await confirm({
       title: t('run.deleteRunTitle'),
-      message: t('run.deleteRunMessage', { label: cardTitle(run, t) }),
+      message: t('run.deleteRunMessage', { label }),
       confirmLabel: t('common.delete'),
-    })
-    if (!ok) return
+    }))) return
     await guarded('deleting', run, async () => {
       await runs.deleteRun(run.id)
       live.discard(run.id)
       workspaceTabs.forgetRun(run.id)
       sessionTabs.forget([run.id])
-      undoable(t('run.runDeleted'), async () => {
+      movedToTrash(label, async () => {
         await restoreTrashedRun(run.id, run.project_id)
         toast.success(t('run.runRestored'))
         onChanged()

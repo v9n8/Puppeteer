@@ -10,6 +10,7 @@ import { Trash2 } from 'lucide-vue-next'
 import { Button, Input } from '@/components/ui'
 import { invoke } from '@/lib/tauri'
 import { useConfirm } from '@/composables/useConfirm'
+import { useToast } from '@/composables/useToast'
 import { errorCode } from '@/stores/slackThreads'
 import { useSlackText } from '@/components/slack/useSlackText'
 import { CONTENT_INTENT_OFF, type DiscordBotLike } from '@/lib/channelTypes'
@@ -21,6 +22,7 @@ const emit = defineEmits<{ done: [] }>()
 const { t } = useI18n()
 const { errorText } = useSlackText()
 const { confirm } = useConfirm()
+const { toast } = useToast()
 
 const token = ref('')
 const busy = ref(false)
@@ -67,6 +69,7 @@ async function remove() {
   error.value = null
   try {
     await invoke('delete_discord_bot', { id: s.id })
+    toast.success(t('channels.discord.removed', { name: s.name }))
     emit('done')
   } catch (e) {
     showError(e)

@@ -9,7 +9,6 @@ import { useUnreadRunsStore } from '@/stores/unreadRuns'
 import { useToast } from '@/composables/useToast'
 import { useUndoToast } from '@/composables/useUndoToast'
 import { useRunRestore } from '@/composables/useRunRestore'
-import { useConfirm } from '@/composables/useConfirm'
 import { IS_MAC } from '@/lib/appMenu'
 import { UNDO_TOAST_MS } from '@/lib/undoToast'
 import { captureField, captureUnread } from '@/lib/undoSnapshot'
@@ -42,7 +41,6 @@ export function useRunSelection(opts: Options) {
   const { toast } = useToast()
   const { undoable } = useUndoToast()
   const { restoreTrashedRuns } = useRunRestore()
-  const { confirm } = useConfirm()
   const t = i18n.global.t
 
   const selection = ref<RunSelection>(EMPTY_SELECTION)
@@ -201,19 +199,13 @@ export function useRunSelection(opts: Options) {
     })
   }
 
-  /** Move the selected rows to the Trash, after asking; running and protected ones stay. */
+  /** Move the selected rows to the Trash (Undo brings them back); running and protected ones stay. */
   async function bulkTrash() {
     const plan = planBulk(selectedRuns.value, 'trash', opts.isRunning)
     if (plan.targets.length === 0) {
       toast.info(summary('run.bulk.trashedN', 0, plan, 0))
       return
     }
-    const ok = await confirm({
-      title: t('run.bulk.trashTitle', { n: plan.targets.length }),
-      message: t('run.bulk.trashMessage'),
-      confirmLabel: t('common.delete'),
-    })
-    if (!ok) return
     await runBulk('trash', async () => {
       const { done, failed } = await each(plan.targets, (run) => runs.deleteRun(run.id))
       for (const id of done) opts.onTrashed(id)

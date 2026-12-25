@@ -122,6 +122,7 @@ async function remove(d: PushDevice) {
   try {
     await invoke('remote_push_remove', { id: d.id })
     devices.value = devices.value.filter((x) => x.id !== d.id)
+    toast.success(t('remote.push.toast.removed', { label: d.label || t('remote.push.unnamed') }))
   } catch (e) {
     toast.error(errorText(e, t))
   } finally {

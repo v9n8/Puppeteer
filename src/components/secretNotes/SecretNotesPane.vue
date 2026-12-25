@@ -624,9 +624,10 @@ async function setPublicReminder(on: boolean) {
 async function remove() {
   const m = selected.value
   if (!m) return
+  const title = m.title || t('secretNotes.untitled')
   const ok = await confirm({
     title: t('secretNotes.delete.title'),
-    message: t('secretNotes.delete.message', { title: m.title || t('secretNotes.untitled') }),
+    message: t('secretNotes.delete.message', { title }),
     confirmLabel: t('common.delete'),
     variant: 'destructive',
   })
@@ -635,6 +636,7 @@ async function remove() {
   const next = nextKey.value
   try {
     await secretNoteDelete(m.id)
+    toast.success(t('secretNotes.delete.done', { title }))
     hideContent()
     clearDraft()
     selectKey(next)

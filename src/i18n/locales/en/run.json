@@ -43,7 +43,6 @@
   "thisRun": "this run",
   "deleteRunTitle": "Delete run",
   "deleteRunMessage": "Move {label} to the Trash? Its worker sessions go with it. Nothing is removed from disk until it is deleted permanently from the Trash.",
-  "runDeleted": "Run moved to Trash",
   "runRestored": "Run restored",
   "labelSession": "Session",
   "labelIssue": "Issue",
@@ -148,7 +147,8 @@
     "buttonTitle": "Bookmarks ({n})",
     "today": "today",
     "yesterday": "yesterday",
-    "unavailable": "This turn can't be bookmarked: its prompt was not found in the session log."
+    "unavailable": "This turn can't be bookmarked: its prompt was not found in the session log.",
+    "removed": "Bookmark removed"
   },
   "dropFileToAttach": "Drop files to attach to the conversation",
   "attachFile": "Attach files or images (images go inline; other files by path — or drag & drop / paste)",
@@ -493,9 +493,7 @@
     "failed": "{n} failed",
     "undoFailed": "Undo failed for {n} Session(s). Unarchive them from Archived Sessions in History.",
     "undoFailedGeneric": "Undo failed for {n} Session(s).",
-    "restoredN": "Restored {n}",
-    "trashTitle": "Move {n} Sessions to the Trash?",
-    "trashMessage": "Their workers go along. Nothing is removed from disk until you delete them for good from the Trash. Running and protected Sessions stay."
+    "restoredN": "Restored {n}"
   },
   "fork": {
     "action": "Fork session",

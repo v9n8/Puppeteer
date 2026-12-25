@@ -276,6 +276,12 @@ export const useProjectsStore = defineStore('projects', () => {
     await fetchProjects()
   }
 
+  /** Brings the project back from the Trash (the toast's Undo after a remove). */
+  async function restoreProject(id: string): Promise<void> {
+    await invoke('restore_project', { id })
+    await fetchProjects()
+  }
+
   async function updateProject(payload: {
     id: string
     name: string
@@ -507,7 +513,7 @@ export const useProjectsStore = defineStore('projects', () => {
 
   return {
     projects, loading, error, conflicts, ruleConflicts, projectConflicts,
-    fetchProjects, reorder, detectProjectInfo, addProject, removeProject, updateProject, updateAppearance,
+    fetchProjects, reorder, detectProjectInfo, addProject, removeProject, restoreProject, updateProject, updateAppearance,
     listRepos, addRepo, updateRepo, removeRepo,
     getAppliedSkills, applySkill, removeSkillFromProject,
     setProjectAccount, setProjectGitAccountEnabled, setProjectGitlabAccount, setProjectAwsAccount, setProjectAzureAccount, setProjectCloudAccountEnabled, setProjectClaudeAccount, setSessionDefaults, setPasteAsFile, fetchConflicts, resolveConflict,
