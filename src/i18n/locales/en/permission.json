@@ -170,7 +170,7 @@
     "questionHint": "Pick an answer below, then submit.",
     "requestHint": "Allow or deny this tool call. \"Always\" remembers the choice for this tool in this project, as on the desktop.",
     "cancel": "Cancel",
-    "allowAlways": "Always allow",
-    "allowAlwaysFor": "Always allow {tool} for this project"
+    "allowAlwaysFor": "Always allow {tool} for this project",
+    "moreActions": "More actions"
   }
 }

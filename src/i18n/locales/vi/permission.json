@@ -170,7 +170,7 @@
     "questionHint": "Chọn câu trả lời bên dưới rồi gửi.",
     "requestHint": "Cho phép hoặc từ chối lệnh gọi công cụ này. \"Luôn\" ghi nhớ lựa chọn cho công cụ này trong Project, giống trên máy tính.",
     "cancel": "Hủy",
-    "allowAlways": "Luôn cho phép",
-    "allowAlwaysFor": "Luôn cho phép {tool} cho Project này"
+    "allowAlwaysFor": "Luôn cho phép {tool} cho Project này",
+    "moreActions": "Thao tác khác"
   }
 }

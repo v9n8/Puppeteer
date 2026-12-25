@@ -9,8 +9,9 @@
  * Two layouts:
  *  - `session` (default): fills the bottom of the session view; Deny / Allow
  *    plus a separate full-width "Always allow … for this project" row.
- *  - `inbox`: a card in the Inbox list with a 2×2 grid (Deny, Allow, Always
- *    deny, Always allow) and a context line naming the run.
+ *  - `inbox`: a card in the Inbox list: Deny / Allow, a separate "Always allow
+ *    … for this project" row with Deny always behind ⋯, and a context line
+ *    naming the run.
  *
  * For `AskUserQuestion` there is no "allow/deny" — Claude is asking the user to
  * pick from structured options. We mirror the desktop `PermissionPrompt.vue`
@@ -22,8 +23,8 @@
  */
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ShieldAlert, FileEdit, HelpCircle, Check, CheckCheck, Ban, ChevronRight, X } from 'lucide-vue-next'
-import { Button, Checkbox } from '@/components/ui'
+import { ShieldAlert, FileEdit, HelpCircle, Check, CheckCheck, Ban, ChevronRight, MoreHorizontal, X } from 'lucide-vue-next'
+import { Button, Checkbox, DropdownItem, DropdownMenu } from '@/components/ui'
 
 const { t } = useI18n()
 import DiffView from '@/components/DiffView.vue'
@@ -356,22 +357,45 @@ const inputPreview = computed(() => {
       </Button>
     </div>
 
-    <!-- Inbox: the whole decision set at a glance. -->
-    <div v-else-if="inbox" class="px-3 py-2.5 border-t border-border shrink-0 grid grid-cols-2 gap-2">
-      <Button size="md" variant="destructive" class="w-full" @click="emit('decide', 'deny_once')">
-        <X class="h-4 w-4" /> {{ t('permission.deny') }}
-      </Button>
-      <Button size="md" variant="primary" class="w-full" @click="emit('decide', 'allow_once')">
-        <Check class="h-4 w-4" /> {{ t('permission.allow') }}
-      </Button>
-      <template v-if="canRemember">
-        <Button size="md" variant="outline" class="w-full" :title="t('permission.denyAlwaysTitle')" @click="emit('decide', 'deny_always')">
-          <Ban class="h-4 w-4" /> {{ t('permission.denyAlways') }}
+    <!-- Inbox: Deny | Allow, with Always on its own row so a finger sliding
+         down a row never creates a standing rule; Deny always sits behind ⋯
+         (under Deny, not Allow) and needs a second tap. -->
+    <div v-else-if="inbox" class="px-3 py-2.5 border-t border-border shrink-0 flex flex-col gap-2">
+      <div class="grid grid-cols-2 gap-2">
+        <Button size="md" variant="destructive" class="w-full" @click="emit('decide', 'deny_once')">
+          <X class="h-4 w-4" /> {{ t('permission.deny') }}
         </Button>
-        <Button size="md" variant="outline" class="w-full" :title="t('permission.allowAlwaysTitle')" @click="emit('decide', 'allow_always')">
-          <CheckCheck class="h-4 w-4" /> {{ t('permission.controller.allowAlways') }}
+        <Button size="md" variant="primary" class="w-full" @click="emit('decide', 'allow_once')">
+          <Check class="h-4 w-4" /> {{ t('permission.allow') }}
         </Button>
-      </template>
+      </div>
+      <div v-if="canRemember" class="flex gap-2">
+        <DropdownMenu align="left" prefer="above">
+          <template #trigger>
+            <Button
+              size="icon-lg"
+              variant="outline"
+              :title="t('permission.controller.moreActions')"
+              :aria-label="t('permission.controller.moreActions')"
+            >
+              <MoreHorizontal class="h-4 w-4" />
+            </Button>
+          </template>
+          <DropdownItem variant="destructive" :title="t('permission.denyAlwaysTitle')" @click="emit('decide', 'deny_always')">
+            <Ban class="h-4 w-4" /> {{ t('permission.denyAlways') }}
+          </DropdownItem>
+        </DropdownMenu>
+        <Button
+          size="md"
+          variant="outline"
+          class="min-w-0 flex-1"
+          :title="t('permission.allowAlwaysTitle')"
+          @click="emit('decide', 'allow_always')"
+        >
+          <CheckCheck class="h-4 w-4 shrink-0" />
+          <span class="truncate">{{ t('permission.controller.allowAlwaysFor', { tool: request.tool_name }) }}</span>
+        </Button>
+      </div>
     </div>
 
     <!-- Session: the two everyday answers, with Always on its own row so it is
