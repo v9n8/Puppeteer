@@ -41,6 +41,8 @@ export interface AppSettings {
   claude_precompact_before_expiry: string
   /** 'true' = a watched Claude run gets the verify-on-stop hook too (default 'false'); see runs::verify_on_stop. */
   claude_verify_on_stop_watched: string
+  /** 'false' = a watched Claude run asks for no next-prompt suggestion (default 'true'); see runs::verify_on_stop. */
+  claude_prompt_suggestions: string
   /** 'false' = a Claude run runs the command hooks of the user settings file (default 'true' = blocked); see runs::user_hooks. */
   claude_block_user_hooks: string
   terminal_app: string

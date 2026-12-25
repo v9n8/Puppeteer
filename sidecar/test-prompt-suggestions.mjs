@@ -3,7 +3,8 @@
 // the sidecar forwards it although it comes after the turn's `result`, once the
 // broker has closed the input. A Conductor worker's or an unattended turn
 // (PUPPETEER_UNWATCHED) and a side task do not ask; a watched chat that opted
-// into verify-on-stop (UX-105) still does. No CLI, no network:
+// into verify-on-stop (UX-105) still does, unless the user turned suggestions
+// off (AF-06, PUPPETEER_PROMPT_SUGGESTIONS_OFF). No CLI, no network:
 // the sidecar runs on the mock SDK (test-fixtures/mock-sdk.mjs, `suggestion`).
 //
 // Run: node test-prompt-suggestions.mjs   (from the sidecar/ dir)
@@ -70,6 +71,14 @@ const tests = {
     const { messages } = await runTurn({ PUPPETEER_VERIFY_ON_STOP: '1', PUPPETEER_UNWATCHED: '' })
     assert.equal(optionsOf(messages).promptSuggestions, true)
     assert.ok(indexOf(messages, 'prompt_suggestion') > indexOf(messages, 'result'))
+  },
+
+  async 'a watched chat with suggestions turned off does not ask (AF-06)'() {
+    const { messages } = await runTurn({ PUPPETEER_PROMPT_SUGGESTIONS_OFF: '1', PUPPETEER_UNWATCHED: '' })
+    assert.equal(optionsOf(messages).promptSuggestions, undefined)
+    assert.equal(indexOf(messages, 'prompt_suggestion'), -1)
+    const on = await runTurn({ PUPPETEER_PROMPT_SUGGESTIONS_OFF: '', PUPPETEER_UNWATCHED: '' })
+    assert.equal(optionsOf(on.messages).promptSuggestions, true, 'only "1" turns it off')
   },
 
   async 'a worker or unattended turn, and a side task, do not ask'() {

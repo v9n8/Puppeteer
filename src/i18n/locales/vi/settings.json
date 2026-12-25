@@ -346,6 +346,8 @@
     "compactWindowOff": "Tắt (mặc định của engine)",
     "verifyOnStop": "Kiểm trước khi xong",
     "verifyOnStopHint": "Lượt có sửa file mà chưa chạy lệnh kiểm (test, lint, build) thì agent được nhắc một lần chạy rồi báo kết quả trước khi xong. Tốn thêm tối đa một vòng cho lượt đó. Worker và lượt không người xem luôn có. Áp dụng từ lượt kế tiếp của session.",
+    "promptSuggestions": "Gợi ý câu hỏi tiếp theo",
+    "promptSuggestionsHint": "Sau mỗi câu trả lời trong session bạn đang xem, Claude gợi ý câu hỏi tiếp theo (chip dưới câu trả lời). Mỗi lượt tốn thêm một request nhỏ. Áp dụng từ lượt kế tiếp của session.",
     "blockUserHooks": "Chặn hook của tôi trong session Claude",
     "blockUserHooksHint": "Bật: hook Claude Code của bạn không chạy trong session Puppeteer. Tắt: hook dạng lệnh trong file cài đặt người dùng (~/.claude/settings.json) chạy trong session Claude như ở CLI thường, nên có thể chặn và cũng có thể duyệt lệnh gọi tool. Hook của project, plugin, skill, agent và hook không phải dạng lệnh vẫn không chạy. Chỉ cho Claude: Codex tự chạy hook của nó. Áp dụng từ lượt kế tiếp của session."
   },

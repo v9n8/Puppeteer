@@ -213,6 +213,7 @@ fn spawn_env_change_respawns() {
     assert!(SPAWN_ENV.contains(&crate::runs::verify_on_stop::ENV) && SPAWN_ENV.contains(&"PUPPETEER_CLAUDE_PATH"));
     assert!(SPAWN_ENV.contains(&crate::runs::user_hooks::ENV), "the user's hooks run or not");
     assert!(SPAWN_ENV.contains(&crate::runs::project_trust::ENV), "a process of the other trust mode is never adopted");
+    assert!(SPAWN_ENV.contains(&crate::runs::verify_on_stop::SUGGESTIONS_OFF_ENV), "the suggestion switch applies to a warm session's next turn");
     let resume = include_str!("../commands/runs/resume.rs").replace("\r\n", "\n");
     let probe = &resume[resume.find("async fn warm_spawn_env(").unwrap()..];
     let probe = &probe[..probe.find("\n}\n").unwrap()];

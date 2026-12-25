@@ -102,6 +102,9 @@ const precompact = computed(() => settings.value.claude_precompact_before_expiry
 // Verify-on-stop for a watched Claude run (runs::verify_on_stop): off until turned on.
 const verifyOnStop = computed(() => settings.value.claude_verify_on_stop_watched === 'true')
 
+// Next-prompt suggestion of a watched Claude run (runs::verify_on_stop): on unless the row is "false".
+const promptSuggestions = computed(() => settings.value.claude_prompt_suggestions?.trim() !== 'false')
+
 // The user's own hooks in a Claude run (runs::user_hooks): blocked unless the row is "false".
 const blockUserHooks = computed(() => settings.value.claude_block_user_hooks?.trim() !== 'false')
 
@@ -258,6 +261,16 @@ const styleOptions = computed(() => {
             :checked="verifyOnStop"
             :label="t('settings.ai.verifyOnStop')"
             @toggle="settings.claude_verify_on_stop_watched = verifyOnStop ? 'false' : 'true'"
+          />
+        </div>
+      </SettingsRow>
+      <SettingsRow search-id="ai-promptSuggestions" :label="t('settings.ai.promptSuggestions')" :hint="t('settings.ai.promptSuggestionsHint')">
+        <div class="flex min-[901px]:justify-end">
+          <ToggleSwitch
+            size="md"
+            :checked="promptSuggestions"
+            :label="t('settings.ai.promptSuggestions')"
+            @toggle="settings.claude_prompt_suggestions = promptSuggestions ? 'false' : 'true'"
           />
         </div>
       </SettingsRow>

@@ -15,6 +15,9 @@
 //! can opt into the hook, [`ENV`] no longer says that. Each variable is removed
 //! when it does not apply, so a value in the app's own environment (an app
 //! started from a Puppeteer session) never reaches the sidecar.
+//! [`SUGGESTIONS_OFF_ENV`] turns the suggestion off for a watched run too
+//! ([`SUGGESTIONS_SETTING`], on by default); it is in `warm_idle::SPAWN_ENV`,
+//! so a parked process spawned with the other value is not reused.
 //!
 //! The key is portable. It costs at most one more round per turn that changed files.
 
@@ -27,19 +30,24 @@ pub const SETTING: &str = "claude_verify_on_stop_watched";
 pub const ENV: &str = "PUPPETEER_VERIFY_ON_STOP";
 /// Set for a worker's or an unattended turn only.
 pub const UNWATCHED_ENV: &str = "PUPPETEER_UNWATCHED";
+/// Setting: "false" = a watched Claude run asks for no next-prompt suggestion (AF-06);
+/// no row or anything else = on, the behaviour from before the setting existed.
+pub const SUGGESTIONS_SETTING: &str = "claude_prompt_suggestions";
+/// Set when that setting is off; the sidecar then leaves `promptSuggestions` out.
+pub const SUGGESTIONS_OFF_ENV: &str = "PUPPETEER_PROMPT_SUGGESTIONS_OFF";
 
-/// The watched-run opt-in. No row, any value but "true" or a failed read = off,
-/// the behaviour from before the setting existed.
-async fn watched_opt_in(db: &Db) -> bool {
+/// Whether the row `key` holds `want`. No row or a failed read = no, so each
+/// setting keeps the behaviour from before it existed.
+async fn row_is(db: &Db, key: &str, want: &str) -> bool {
     sqlx::query_scalar::<_, String>("SELECT value FROM settings WHERE key = ?")
-        .bind(SETTING)
+        .bind(key)
         .fetch_optional(db)
         .await
         .unwrap_or_else(|e| {
-            tracing::warn!(event = "verify_on_stop_read_failed", error = %e);
+            tracing::warn!(event = "verify_on_stop_read_failed", key = %key, error = %e);
             None
         })
-        .is_some_and(|v| v.trim() == "true")
+        .is_some_and(|v| v.trim() == want)
 }
 
 fn set_flag(cmd: &mut Command, key: &str, on: bool) {
@@ -50,11 +58,13 @@ fn set_flag(cmd: &mut Command, key: &str, on: bool) {
     }
 }
 
-/// Give a turn's sidecar both flags. The row is only read for a watched turn.
+/// Give a turn's sidecar its flags. The rows are only read for a watched turn.
 pub async fn apply(db: &Db, cmd: &mut Command, worker: bool, unattended: bool) {
     let unwatched = worker || unattended;
     set_flag(cmd, UNWATCHED_ENV, unwatched);
-    set_flag(cmd, ENV, unwatched || watched_opt_in(db).await);
+    set_flag(cmd, ENV, unwatched || row_is(db, SETTING, "true").await);
+    // An unwatched turn asks for no suggestion anyway (`UNWATCHED_ENV`).
+    set_flag(cmd, SUGGESTIONS_OFF_ENV, !unwatched && row_is(db, SUGGESTIONS_SETTING, "false").await);
 }
 
 #[cfg(test)]
@@ -135,6 +145,41 @@ mod tests {
         assert!(crate::commands::settings::is_portable_setting(SETTING));
     }
 
+    /// The suggestion flag for a turn, from a command that already carries it.
+    async fn suggestions_off(db: &Db, worker: bool, unattended: bool) -> Option<String> {
+        let mut cmd = Command::new("x");
+        cmd.env(SUGGESTIONS_OFF_ENV, "inherited");
+        apply(db, &mut cmd, worker, unattended).await;
+        flag(&cmd, SUGGESTIONS_OFF_ENV)
+    }
+
+    /// No row = on, as before the setting existed. An unwatched turn asks for
+    /// none anyway (`UNWATCHED_ENV`), so it never gets the flag.
+    #[tokio::test]
+    async fn a_watched_turn_drops_the_suggestion_only_with_the_setting_off() {
+        let db = db().await;
+        assert_eq!(suggestions_off(&db, false, false).await, None);
+        set_setting(&db, SUGGESTIONS_SETTING, "true").await.unwrap();
+        assert_eq!(suggestions_off(&db, false, false).await, None);
+        for off in ["false", " false "] {
+            set_setting(&db, SUGGESTIONS_SETTING, off).await.unwrap();
+            assert_eq!(suggestions_off(&db, false, false).await, one(), "{off:?}");
+            for (worker, unattended) in [(true, false), (false, true)] {
+                assert_eq!(suggestions_off(&db, worker, unattended).await, None, "{worker} {unattended}");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn the_suggestion_key_is_portable_and_on_by_default() {
+        use crate::commands::settings::{is_portable_setting, read_settings};
+        assert!(is_portable_setting(SUGGESTIONS_SETTING));
+        let db = db().await;
+        assert_eq!(read_settings(&db).await.unwrap().claude_prompt_suggestions, "true");
+        set_setting(&db, SUGGESTIONS_SETTING, "false").await.unwrap();
+        assert_eq!(read_settings(&db).await.unwrap().claude_prompt_suggestions, "false");
+    }
+
     fn section<'a>(src: &'a str, from: &str, to: &str) -> &'a str {
         let body = &src[src.find(from).unwrap()..];
         &body[..body.find(to).unwrap()]
@@ -179,6 +224,6 @@ mod tests {
         }
         let helper = include_str!("codex_turn_env.rs");
         assert!(helper.contains("crate::runs::verify_on_stop::apply(db, cmd, worker, unattended).await;"));
-        assert!(!src.contains(ENV) && !src.contains(UNWATCHED_ENV), "set here only");
+        assert!(!src.contains(ENV) && !src.contains(UNWATCHED_ENV) && !src.contains(SUGGESTIONS_OFF_ENV), "set here only");
     }
 }

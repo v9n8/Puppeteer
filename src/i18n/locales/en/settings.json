@@ -346,6 +346,8 @@
     "compactWindowOff": "Off (the engine's own)",
     "verifyOnStop": "Check before done",
     "verifyOnStopHint": "When a turn changed files but ran no check (tests, lint, build), the agent is asked once to run them and report before it finishes. Costs at most one more round per such turn. Workers and unattended turns always get this. Applies from a session's next turn.",
+    "promptSuggestions": "Suggested next prompt",
+    "promptSuggestionsHint": "After each reply in a session you watch, Claude suggests what to ask next (a chip under the reply). It costs one more small request per turn. Applies from a session's next turn.",
     "blockUserHooks": "Block my own hooks in Claude sessions",
     "blockUserHooksHint": "On: your own Claude Code hooks don't run in Puppeteer sessions. Off: the command hooks in your user settings file (~/.claude/settings.json) run in Claude sessions as in the plain CLI, so they can block tool calls and also approve them. Project, plugin, skill and agent hooks and hooks that are not commands still don't run. Claude only: Codex runs its own hooks. Applies from a session's next turn."
   },

@@ -56,6 +56,9 @@ pub struct AppSettings {
     /// "true" = a Claude run somebody watches gets the verify-on-stop hook too;
     /// unset / "false" = only workers and unattended turns. See `runs::verify_on_stop`.
     pub claude_verify_on_stop_watched: String,
+    /// "false" = a watched Claude run asks for no next-prompt suggestion;
+    /// unset / anything else = on (default "true"). See `runs::verify_on_stop`.
+    pub claude_prompt_suggestions: String,
     /// "false" = a Claude run runs the command hooks of the user settings file;
     /// unset / anything else = blocked (default "true"). See `runs::user_hooks`.
     pub claude_block_user_hooks: String,
@@ -214,6 +217,7 @@ pub const PORTABLE_SETTING_KEYS: &[&str] = &[
     "claude_auto_compact_window",
     "claude_precompact_before_expiry",
     "claude_verify_on_stop_watched",
+    "claude_prompt_suggestions",
     // QO-06 routing switches (`runs::routing::policy`, `runs::routing::escalate`).
     "routing.policy_enabled",
     "routing.escalation_enabled",
@@ -308,6 +312,7 @@ pub(crate) async fn read_settings(db: &Db) -> Result<AppSettings, String> {
         claude_auto_compact_window: crate::runs::compact_window::DEFAULT.to_string(),
         claude_precompact_before_expiry: "false".to_string(),
         claude_verify_on_stop_watched: "false".to_string(),
+        claude_prompt_suggestions: "true".to_string(),
         claude_block_user_hooks: "true".to_string(),
         routing_policy_enabled: "true".to_string(),
         routing_escalation_enabled: "true".to_string(),
@@ -377,6 +382,7 @@ pub(crate) async fn read_settings(db: &Db) -> Result<AppSettings, String> {
             "claude_auto_compact_window" => settings.claude_auto_compact_window = value,
             crate::runs::precompact::SETTING => settings.claude_precompact_before_expiry = value,
             crate::runs::verify_on_stop::SETTING => settings.claude_verify_on_stop_watched = value,
+            crate::runs::verify_on_stop::SUGGESTIONS_SETTING => settings.claude_prompt_suggestions = value,
             crate::runs::user_hooks::SETTING => settings.claude_block_user_hooks = value,
             "routing.policy_enabled" => settings.routing_policy_enabled = value,
             "routing.escalation_enabled" => settings.routing_escalation_enabled = value,
