@@ -38,6 +38,7 @@ import { createLatestRead } from '@/lib/latestRead'
 import { localYmd } from '@/lib/dateFormat'
 import { enterUnlessIme } from '@/lib/imeKey'
 import { visibleInterval } from '@/lib/visibleInterval'
+import { useChartTheme } from '@/composables/useChartTheme'
 import {
   getUsageStats, backfillUsage, resetUsageStats, NO_ACCOUNT,
   type StatsResult, type StatsFilter, type AccountStat,
@@ -232,12 +233,13 @@ function fmtCost(n: number): string {
 const hasData = computed(() => (stats.value?.summary.total_turns ?? 0) > 0)
 
 // ── chart palette ────────────────────────────────────────────────────────────
+// Series colours are fixed (the design system's allowed exception); axis and
+// legend text is UI text, so it follows the theme tokens and the app text size.
 const INDIGO = '#6366f1'
 const AMBER = '#f59e0b'
 const PALETTE = ['#6366f1', '#22c55e', '#f59e0b', '#ec4899', '#06b6d4', '#a855f7', '#ef4444', '#14b8a6']
 
-const gridColor = 'rgba(127,127,127,0.12)'
-const tickColor = 'rgba(148,148,160,0.9)'
+const chartTheme = useChartTheme()
 
 // Daily tokens (bars) + cost (line, right axis).
 // Typed `any` because this is a mixed bar/line dataset, which doesn't fit
@@ -280,27 +282,31 @@ function describeDay(i: number): string {
   return p ? t('stats.charts.dailySpoken', { date: p.date, tokens: fmtNum(p.tokens), cost: fmtCost(p.cost) }) : ''
 }
 
-const dailyChartOptions = {
-  responsive: true,
-  maintainAspectRatio: false,
-  interaction: { mode: 'index' as const, intersect: false },
-  plugins: {
-    legend: { labels: { color: tickColor, boxWidth: 12, font: { size: 11 } } },
-  },
-  scales: {
-    x: { grid: { color: gridColor }, ticks: { color: tickColor, font: { size: 10 }, maxRotation: 0, autoSkip: true } },
-    y: {
-      position: 'left' as const,
-      grid: { color: gridColor },
-      ticks: { color: tickColor, font: { size: 10 }, callback: (v: number | string) => fmtCompact(Number(v)) },
+const dailyChartOptions = computed(() => {
+  const c = chartTheme.value
+  const font = { size: c.fontSize }
+  return {
+    responsive: true,
+    maintainAspectRatio: false,
+    interaction: { mode: 'index' as const, intersect: false },
+    plugins: {
+      legend: { labels: { color: c.tick, boxWidth: 12, font } },
     },
-    y1: {
-      position: 'right' as const,
-      grid: { drawOnChartArea: false },
-      ticks: { color: AMBER, font: { size: 10 }, callback: (v: number | string) => '$' + Number(v).toFixed(2) },
+    scales: {
+      x: { grid: { color: c.grid }, ticks: { color: c.tick, font, maxRotation: 0, autoSkip: true } },
+      y: {
+        position: 'left' as const,
+        grid: { color: c.grid },
+        ticks: { color: c.tick, font, callback: (v: number | string) => fmtCompact(Number(v)) },
+      },
+      y1: {
+        position: 'right' as const,
+        grid: { drawOnChartArea: false },
+        ticks: { color: c.warning, font, callback: (v: number | string) => '$' + Number(v).toFixed(2) },
+      },
     },
-  },
-}
+  }
+})
 
 const engineChartData = computed(() => {
   const e = stats.value?.by_engine ?? []
@@ -316,14 +322,17 @@ const engineChartData = computed(() => {
   }
 })
 
-const doughnutOptions = {
-  responsive: true,
-  maintainAspectRatio: false,
-  cutout: '62%',
-  plugins: {
-    legend: { position: 'bottom' as const, labels: { color: tickColor, boxWidth: 12, font: { size: 11 } } },
-  },
-}
+const doughnutOptions = computed(() => {
+  const c = chartTheme.value
+  return {
+    responsive: true,
+    maintainAspectRatio: false,
+    cutout: '62%',
+    plugins: {
+      legend: { position: 'bottom' as const, labels: { color: c.tick, boxWidth: 12, font: { size: c.fontSize } } },
+    },
+  }
+})
 
 function pct(part: number, total: number): string {
   if (!total) return '0%'
