@@ -91,6 +91,7 @@
     "launchAtLoginOn": "Mở cửa sổ",
     "launchAtLoginMinimized": "Thu nhỏ khi khởi động",
     "launchAtLoginHint": "Tự mở Puppeteer khi đăng nhập. \"Thu nhỏ khi khởi động\" giữ cửa sổ thu nhỏ (ở Dock hoặc thanh tác vụ).",
+    "launchAtLoginFailed": "Không đổi được chế độ khởi động khi đăng nhập.",
     "sectionAppearance": "Giao diện",
     "sectionText": "Chữ",
     "sectionApp": "Ứng dụng",
@@ -225,6 +226,8 @@
     "deleteCodexMessage": "Thao tác này gỡ tài khoản và thông tin đăng nhập của nó khỏi Puppeteer; các Project đang gán tài khoản này quay về mặc định. Đăng nhập ~/.codex toàn cục không bị ảnh hưởng.",
     "codexBalanceTitle": "Tự cân bằng mặc định Codex",
     "codexBalanceHint": "Tự trỏ tài khoản Codex mặc định sang tài khoản sẵn sàng còn dư quota nhiều nhất so với thời gian còn lại trước khi đặt lại (xét cả cửa sổ 5 giờ và tuần). Run Codex mới (không gán cứng cho Project hay tài khoản) sẽ theo mặc định này; run đang chạy/tiếp tục vẫn giữ tài khoản cũ. Không bao giờ chọn đăng nhập Codex dùng chung.",
+    "setDefaultFailed": "Không đặt được tài khoản mặc định.",
+    "deleteFailed": "Không xóa được tài khoản.",
     "add": {
       "title": "Thêm tài khoản",
       "stepType": "Loại",
@@ -442,6 +445,9 @@
   "backup": {
     "title": "Sao lưu ra file",
     "help": "Xuất toàn bộ cấu hình Puppeteer ra một file và nhập trên máy khác: cài đặt, thư viện Skills / Rules kèm nhóm, MCP server, VPS server, tài khoản (GitHub, GitLab, AWS, Azure, Google, Claude), ghi chú và Slack thread (kèm bản dịch; file đính kèm được tải lại) và Project (repo, Skills / Rules / nhóm, MCP và VPS server đã bật, tài khoản gắn kèm). Lịch sử Session vẫn ở máy này.",
+    "exportFailed": "Không xuất được bản sao lưu.",
+    "readFailed": "Không đọc được file sao lưu.",
+    "importFailed": "Không nhập được bản sao lưu.",
     "export": {
       "title": "Xuất",
       "includeSecrets": "Kèm secret (mã hoá)",

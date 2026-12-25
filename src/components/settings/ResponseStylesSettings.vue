@@ -11,6 +11,7 @@ import { Lock, MessageSquareText, Pencil, Plus, RotateCcw, Trash2 } from 'lucide
 import { Badge, Button, Card, InfoTip } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useResponseStylesStore } from '@/stores/responseStyles'
 import { type ResponseStyle, missingSamples, styleText } from '@/lib/responseStyles'
 import ResponseStyleModal from './ResponseStyleModal.vue'
@@ -18,6 +19,7 @@ import ResponseStyleModal from './ResponseStyleModal.vue'
 const { t } = useI18n()
 const { confirm } = useConfirm()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const store = useResponseStylesStore()
 const props = defineProps<{ projectId?: string | null }>()
 const scope = computed(() => props.projectId ?? null)
@@ -29,7 +31,7 @@ const rows = computed(() => ownStyles.value.map((style) => ({ style, ...styleTex
 const missing = computed(() => (scope.value ? [] : missingSamples(store.styles)))
 
 watch(scope, (id) => {
-  store.load(id).catch((e) => toast.error(String(e)))
+  store.load(id).catch((e) => toastError(e, { summary: t('responseStyles.loadFailed') }))
 }, { immediate: true })
 
 // Editor dialog (ResponseStyleModal): `editing` null while creating.
@@ -51,7 +53,7 @@ async function removeStyle(style: ResponseStyle) {
     await store.remove(style.id)
     if (editing.value?.id === style.id) editorOpen.value = false
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('responseStyles.deleteFailed') })
   }
 }
 
@@ -60,7 +62,7 @@ async function restoreSamples() {
     const restored = await store.restoreSamples()
     toast.success(t('responseStyles.restored', { n: restored.length }))
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('responseStyles.restoreFailed') })
   }
 }
 </script>

@@ -7,6 +7,7 @@
   "noFolder": "No folder chosen",
   "choose": "Choose…",
   "openFolder": "Open folder",
+  "openFolderFailed": "Couldn't open the folder.",
   "every": "How often",
   "daily": "Daily",
   "weekly": "Weekly",
@@ -33,6 +34,9 @@
   "runNow": "Back up now",
   "done": "Backup written",
   "alreadyRunning": "A backup is already running",
+  "saveFailed": "Couldn't save the automatic backup settings.",
+  "runFailed": "Couldn't run the backup.",
+  "loadFailed": "Couldn't read the automatic backup status.",
   "errors": {
     "folder_missing": "the folder is missing or not reachable",
     "no_permission": "no permission to write in the folder",

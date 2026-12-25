@@ -62,7 +62,10 @@ const TONES: Record<ToastVariant, string> = {
             class="h-4 w-4 shrink-0"
             :class="TONES[t.variant]"
           />
-          <span class="min-w-0 flex-1 text-foreground leading-snug [overflow-wrap:anywhere]">{{ t.message }}</span>
+          <span class="min-w-0 flex-1 text-foreground leading-snug [overflow-wrap:anywhere]">
+            {{ t.message }}
+            <span v-if="t.detail" class="mt-0.5 block text-2xs text-muted-foreground select-text">{{ t.detail }}</span>
+          </span>
           <button
             v-if="t.action"
             type="button"

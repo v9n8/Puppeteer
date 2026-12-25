@@ -10,6 +10,7 @@ import { FolderOpen, KeyRound, Loader2, RefreshCw } from 'lucide-vue-next'
 import { Button, InfoTip, Input, SegmentedControl, ToggleSwitch, type SegmentedOption } from '@/components/ui'
 import SettingsRow from '@/components/settings/SettingsRow.vue'
 import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { invoke } from '@/lib/tauri'
 import { formatDateTimeFull } from '@/lib/dateFormat'
 import { formatSize } from '@/lib/formatSize'
@@ -32,6 +33,7 @@ const QUICK_READS = 3
 
 const { t } = useI18n()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 
 const status = ref<AutoBackupStatus | null>(null)
 const saving = ref(false)
@@ -73,12 +75,14 @@ const lastError = computed(() => {
   return t('autoBackup.lastError', { error: e.detail ? `${reason} (${e.detail})` : reason })
 })
 
-async function call(command: string, args?: Record<string, unknown>) {
+// `failed` names what the command was doing; the raw error shows under it.
+async function call(command: string, args?: Record<string, unknown>, failed = t('autoBackup.saveFailed')) {
   try {
     status.value = await invoke<AutoBackupStatus>(command, args)
     return true
   } catch (e) {
-    toast.error(String(e) === BUSY ? t('autoBackup.alreadyRunning') : String(e))
+    if (String(e) === BUSY) toast.error(t('autoBackup.alreadyRunning'))
+    else toastError(e, { summary: failed })
     return false
   }
 }
@@ -136,7 +140,7 @@ async function openFolder() {
   try {
     await invoke('open_in_folder', { path: status.value.dir })
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('autoBackup.openFolderFailed') })
   }
 }
 
@@ -163,14 +167,14 @@ async function runNow() {
   if (running.value) return
   running.value = true
   try {
-    if (await call('run_auto_backup_now') && !status.value?.lastError) toast.success(t('autoBackup.done'))
+    if (await call('run_auto_backup_now', undefined, t('autoBackup.runFailed')) && !status.value?.lastError) toast.success(t('autoBackup.done'))
   } finally {
     running.value = false
   }
 }
 
 onMounted(async () => {
-  await call('get_auto_backup_status')
+  await call('get_auto_backup_status', undefined, t('autoBackup.loadFailed'))
   schedule()
 })
 onUnmounted(() => {

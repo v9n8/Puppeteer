@@ -9,12 +9,14 @@ import { AlertTriangle, Github, Info, Pencil, Plus, ShieldAlert, Trash2 } from '
 import { Banner, Button, Card, InfoTip, Input } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useGithubAccountsStore, type PatValidation } from '@/stores/githubAccounts'
 import { enterUnlessIme } from '@/lib/imeKey'
 
 const { t } = useI18n()
 const { confirm } = useConfirm()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 
 const props = defineProps<{ accountId?: string | null }>()
 const emit = defineEmits<{ added: [id: string] }>()
@@ -93,7 +95,7 @@ async function handleDeleteAccount(id: string) {
     await ghStore.remove(id)
     toast.success(t('settings.github.accountDeleted'))
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('settings.accounts.deleteFailed') })
   }
 }
 </script>

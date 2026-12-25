@@ -13,10 +13,12 @@
   "conflict": "File đã bị sửa bên ngoài Puppeteer từ lúc mở. Tải lại (mất phần bạn sửa ở đây) hoặc ghi đè bằng bản của bạn.",
   "reloadDiscard": "Tải lại",
   "overwrite": "Ghi đè",
+  "overwriteFailed": "Không ghi đè được file Memory.",
   "missing": "File này chưa có: lưu sẽ tạo file.",
   "create": "Tạo",
   "unsaved": "Chưa lưu",
   "saved": "Đã lưu",
+  "saveFailed": "Không lưu được file Memory.",
   "discardTitle": "Bỏ thay đổi chưa lưu?",
   "discardMessage": "Phần bạn sửa trong file này chưa được lưu.",
   "discard": "Bỏ thay đổi"

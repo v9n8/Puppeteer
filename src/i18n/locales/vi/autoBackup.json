@@ -7,6 +7,7 @@
   "noFolder": "Chưa chọn thư mục",
   "choose": "Chọn…",
   "openFolder": "Mở thư mục",
+  "openFolderFailed": "Không mở được thư mục.",
   "every": "Tần suất",
   "daily": "Mỗi ngày",
   "weekly": "Mỗi tuần",
@@ -33,6 +34,9 @@
   "runNow": "Sao lưu ngay",
   "done": "Đã ghi bản sao lưu",
   "alreadyRunning": "Đang có một lần sao lưu chạy",
+  "saveFailed": "Không lưu được cài đặt sao lưu tự động.",
+  "runFailed": "Không chạy được bản sao lưu.",
+  "loadFailed": "Không đọc được trạng thái sao lưu tự động.",
   "errors": {
     "folder_missing": "thư mục không còn hoặc không truy cập được",
     "no_permission": "không có quyền ghi vào thư mục",

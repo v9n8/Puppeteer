@@ -91,6 +91,7 @@
     "launchAtLoginOn": "Open window",
     "launchAtLoginMinimized": "Start minimized",
     "launchAtLoginHint": "Starts Puppeteer when you log in. \"Start minimized\" keeps the window minimized (in the Dock or taskbar).",
+    "launchAtLoginFailed": "Couldn't change the launch-at-login setting.",
     "sectionAppearance": "Appearance",
     "sectionText": "Text",
     "sectionApp": "App",
@@ -225,6 +226,8 @@
     "deleteCodexMessage": "This removes the account and its login from Puppeteer, and projects linked to it go back to the default. Your global ~/.codex login is not affected.",
     "codexBalanceTitle": "Auto-balance Codex default",
     "codexBalanceHint": "Point the Codex default at the ready account with the most quota to spare for the time left before its reset (5-hour and weekly windows). New Codex runs that aren't pinned to a project or an account follow it; running/resumed runs keep their account. The shared Codex login is never picked.",
+    "setDefaultFailed": "Couldn't set the default account.",
+    "deleteFailed": "Couldn't delete the account.",
     "add": {
       "title": "Add account",
       "stepType": "Type",
@@ -442,6 +445,9 @@
   "backup": {
     "title": "File backup",
     "help": "Export your whole Puppeteer setup to one file and import it on another machine: app settings, the Skills / Rules library with groups, MCP servers, VPS servers, accounts (GitHub, GitLab, AWS, Azure, Google, Claude), notes and Slack threads (with translations; attachments are downloaded again) and projects (repos, enabled Skills / Rules / groups, MCP and VPS servers, linked accounts). Session history stays on this machine.",
+    "exportFailed": "Couldn't export the backup.",
+    "readFailed": "Couldn't read the backup file.",
+    "importFailed": "Couldn't import the backup.",
     "export": {
       "title": "Export",
       "includeSecrets": "Include secrets (encrypted)",

@@ -8,5 +8,6 @@
   "nextRelease": "Bản sắp phát hành",
   "openHint": "Giới thiệu và Có gì mới",
   "openRepo": "Mở kho mã nguồn",
-  "notifyUpdates": "Thông báo phiên bản mới"
+  "notifyUpdates": "Thông báo phiên bản mới",
+  "autoUpdateFailed": "Không đổi được cài đặt cập nhật."
 }

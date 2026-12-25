@@ -16,6 +16,7 @@
     "untilMorning": "Đến 8:00 sáng mai",
     "pausedUntil": "Đang dừng đến {time}",
     "resume": "Bật lại thông báo",
+    "failed": "Không tạm dừng được thông báo.",
     "hint": "Khi dừng, chỉ yêu cầu cấp quyền và câu hỏi của Session vẫn được báo."
   }
 }

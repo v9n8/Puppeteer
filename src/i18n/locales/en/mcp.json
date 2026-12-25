@@ -33,7 +33,12 @@
       "exported": "Exported",
       "deleted": "Deleted",
       "disabled": "Disabled",
-      "enabled": "Enabled"
+      "enabled": "Enabled",
+      "importFailed": "Couldn't import the MCP server.",
+      "exportFailed": "Couldn't export the MCP server.",
+      "deleteFailed": "Couldn't delete the MCP server.",
+      "toggleFailed": "Couldn't turn the MCP server on or off.",
+      "addFailed": "Couldn't add the MCP server."
     },
     "searchPlaceholder": "Search name, command, URL…",
     "groups": {

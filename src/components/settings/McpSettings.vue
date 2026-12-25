@@ -46,6 +46,7 @@ import McpSyncNotice from '@/components/settings/McpSyncNotice.vue'
 import ConfigImportDialog from '@/components/import/ConfigImportDialog.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { isFormServer, useMcpServersStore, type FormMcpServer, type McpServer, type PastedServer } from '@/stores/mcpServers'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useFeaturesStore } from '@/stores/features'
@@ -115,6 +116,7 @@ const store = useMcpServersStore()
 const appSettings = useAppSettingsStore()
 const { confirm } = useConfirm()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const { t } = useI18n()
 
 const deletingId = ref<string | null>(null)
@@ -497,7 +499,7 @@ async function handleImport() {
     toast.success(t('mcp.list.toast.imported'))
     void select(server.id)
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('mcp.list.toast.importFailed') })
   } finally {
     importing.value = false
   }
@@ -513,7 +515,7 @@ async function handleExport(server: McpServer) {
     await store.exportServer(server.id, destPath)
     toast.success(t('mcp.list.toast.exported'))
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('mcp.list.toast.exportFailed') })
   }
 }
 
@@ -530,7 +532,7 @@ async function handleDelete(server: McpServer) {
     if (selectedId.value === server.id) setSelection(null)
     toast.success(t('mcp.list.toast.deleted'))
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('mcp.list.toast.deleteFailed') })
   } finally {
     deletingId.value = null
   }
@@ -555,7 +557,7 @@ async function handleToggleEnabled(server: FormMcpServer) {
     })
     toast.success(server.enabled ? t('mcp.list.toast.disabled') : t('mcp.list.toast.enabled'))
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('mcp.list.toast.toggleFailed') })
   } finally {
     togglingId.value = null
   }
@@ -597,7 +599,7 @@ async function addFromCatalog(item: CatalogEntry) {
     toast.success(t('mcp.list.toast.added', { name: item.name }))
     void select(server.id)
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('mcp.list.toast.addFailed') })
   } finally {
     addingName.value = null
   }

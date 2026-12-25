@@ -8,5 +8,6 @@
   "nextRelease": "Next release",
   "openHint": "About and what's new",
   "openRepo": "Open repository",
-  "notifyUpdates": "Notify of new versions"
+  "notifyUpdates": "Notify of new versions",
+  "autoUpdateFailed": "Couldn't change the update setting."
 }

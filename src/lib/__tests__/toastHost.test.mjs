@@ -39,3 +39,9 @@ test('action button has a keyboard focus ring', () => {
   assert.ok(action, 'action button found')
   assert.match(action, /focus-visible:ring-2 focus-visible:ring-ring/)
 })
+
+test('the raw detail renders as a small selectable line under the message', () => {
+  const detail = host.match(/<span\b[^>]*v-if="t\.detail"[^>]*>\{\{ t\.detail \}\}<\/span>/)?.[0] ?? ''
+  assert.ok(detail, 'detail line found')
+  for (const cls of ['text-2xs', 'text-muted-foreground', 'select-text']) assert.match(detail, new RegExp(cls))
+})

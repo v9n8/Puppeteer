@@ -16,6 +16,7 @@
     "untilMorning": "Until 8:00 tomorrow",
     "pausedUntil": "Paused until {time}",
     "resume": "Resume notifications",
+    "failed": "Couldn't pause notifications.",
     "hint": "While paused, only permission requests and session questions still notify you."
   }
 }

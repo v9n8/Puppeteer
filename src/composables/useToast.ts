@@ -23,6 +23,8 @@ export interface ToastItem {
   message: string
   variant: ToastVariant
   action?: ToastAction
+  /** Raw error text shown as a smaller second line under `message`. */
+  detail?: string
 }
 
 const state = reactive<{ items: ToastItem[] }>({ items: [] })
@@ -62,9 +64,9 @@ function resume(id: number) {
   timer.handle = setTimeout(() => dismiss(id), timer.remaining)
 }
 
-function show(message: string, variant: ToastVariant, duration: number, action?: ToastAction): number {
+function show(message: string, variant: ToastVariant, duration: number, action?: ToastAction, detail?: string): number {
   const id = ++seq
-  state.items.push({ id, message, variant, action })
+  state.items.push({ id, message, variant, action, detail })
   if (duration > 0) {
     timers.set(id, { handle: setTimeout(() => dismiss(id), duration), remaining: duration, startedAt: Date.now() })
   }
@@ -79,8 +81,8 @@ const toast = {
   show: (message: string, variant: ToastVariant = 'info', duration = 2500) =>
     show(message, variant, duration),
   success: (message: string, duration = 2500, action?: ToastAction) => show(message, 'success', duration, action),
-  error: (message: string, duration = ERROR_TOAST_MIN_MS, action?: ToastAction) =>
-    show(message, 'error', duration > 0 ? Math.max(duration, ERROR_TOAST_MIN_MS) : duration, action),
+  error: (message: string, duration = ERROR_TOAST_MIN_MS, action?: ToastAction, detail?: string) =>
+    show(message, 'error', duration > 0 ? Math.max(duration, ERROR_TOAST_MIN_MS) : duration, action, detail),
   info: (message: string, duration = 2500, action?: ToastAction) => show(message, 'info', duration, action),
 }
 

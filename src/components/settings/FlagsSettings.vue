@@ -13,6 +13,7 @@ import { useFlagTargets } from '@/components/sessions/useFlagTargets'
 import { useDragSort } from '@/composables/useDragSort'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useSessionFlagsStore } from '@/stores/sessionFlags'
 import { useProjectsStore } from '@/stores/projects'
 import { useWorkspaceTabsStore } from '@/stores/workspaceTabs'
@@ -27,6 +28,7 @@ const LINK_MARK = '\u0001'
 const { t } = useI18n()
 const { confirm } = useConfirm()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const store = useSessionFlagsStore()
 const projects = useProjectsStore()
 const tabs = useWorkspaceTabsStore()
@@ -77,7 +79,7 @@ async function commitOrder(ids: string[]) {
   try {
     await store.reorder(null, ids)
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('sessionFlags.settings.reorderFailed') })
   } finally {
     localIds.value = null
   }
@@ -118,7 +120,7 @@ async function setColor(flag: SessionFlag, color: ProjectColor) {
   try {
     await store.update(flag, { color })
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('sessionFlags.settings.colorFailed') })
   }
 }
 
@@ -134,7 +136,7 @@ async function removeFlag(flag: SessionFlag) {
     const cleared = await store.remove(flag)
     toast.success(t(cleared > 0 ? 'sessionFlags.settings.deleted' : 'sessionFlags.settings.deletedNone', { name, n: cleared }))
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('sessionFlags.settings.deleteFailed') })
   }
 }
 
@@ -143,7 +145,7 @@ async function restoreDefaults() {
     const restored = await store.restoreDefaults()
     toast.success(t('sessionFlags.settings.restored', { n: restored.length }))
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('sessionFlags.settings.restoreFailed') })
   }
 }
 </script>

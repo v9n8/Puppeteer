@@ -11,6 +11,7 @@ import { ArrowRightLeft, LogIn, Pencil, Plus, Star, Trash2, UserCircle } from 'l
 import { Badge, Banner, Button, Card, InfoTip, Input, ToggleSwitch } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useClaudeAccountsStore } from '@/stores/claudeAccounts'
 import { useCodexAccountsStore } from '@/stores/codexAccounts'
 import { useBudgetStore } from '@/stores/budget'
@@ -26,6 +27,7 @@ import { useAccountLogin } from './useAccountLogin'
 const { t } = useI18n()
 const { confirm } = useConfirm()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const budget = useBudgetStore()
 const { settings, loading } = useSettingsForm()
 const claudeStore = useClaudeAccountsStore()
@@ -112,7 +114,7 @@ async function setDefault(row: AccountRow) {
       await codexStore.setDefault(row.id)
     }
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('settings.accounts.setDefaultFailed') })
   }
 }
 
@@ -146,7 +148,7 @@ async function applyBalanceSuggestion() {
     await claudeStore.setDefault(id)
     budget.refresh()
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('settings.accounts.setDefaultFailed') })
   }
 }
 
@@ -175,7 +177,7 @@ async function applyCodexBalanceSuggestion() {
   try {
     await codexStore.setDefault(id)
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('settings.accounts.setDefaultFailed') })
   }
 }
 

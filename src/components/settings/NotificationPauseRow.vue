@@ -6,13 +6,13 @@
 import { onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Button } from '@/components/ui'
-import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { PAUSE_PRESETS, PAUSE_PRESET_LABELS, pauseClock, type PausePreset } from '@/lib/notificationPause'
 import { useNotificationPauseStore } from '@/stores/notificationPause'
 import SettingsRow from './SettingsRow.vue'
 
 const { t } = useI18n()
-const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const store = useNotificationPauseStore()
 
 onMounted(() => store.start())
@@ -21,7 +21,7 @@ async function choose(preset: PausePreset) {
   try {
     await store.pause(preset)
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('tray.pause.failed') })
   }
 }
 </script>

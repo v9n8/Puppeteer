@@ -15,6 +15,7 @@ import BackupImportItems from '@/components/settings/BackupImportItems.vue'
 import AutoBackupSettings from '@/components/settings/AutoBackupSettings.vue'
 import AwsProfileImport from '@/components/settings/AwsProfileImport.vue'
 import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { invoke } from '@/lib/tauri'
 import {
   defaultTicks,
@@ -32,6 +33,7 @@ const FILE_EXT = 'puppeteer-backup'
 
 const { t } = useI18n()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 
 // The automatic backup block shows the last export / import time.
 const autoBackup = ref<InstanceType<typeof AutoBackupSettings> | null>(null)
@@ -68,7 +70,7 @@ async function runExport() {
     toast.success(t('settings.backup.export.done'))
     void autoBackup.value?.refresh()
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('settings.backup.exportFailed') })
   } finally {
     exporting.value = false
   }
@@ -102,7 +104,7 @@ async function chooseFile() {
   } catch (e) {
     importInfo.value = null
     importPath.value = null
-    toast.error(String(e))
+    toastError(e, { summary: t('settings.backup.readFailed') })
   }
 }
 
@@ -123,7 +125,7 @@ async function runImport() {
     toast.success(t('settings.backup.import.done'))
     void autoBackup.value?.refresh()
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('settings.backup.importFailed') })
   } finally {
     importing.value = false
   }

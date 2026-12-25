@@ -13,6 +13,7 @@ import { AppSelect, Button, Card, SegmentedControl, type SegmentedOption } from 
 import ColorThemePicker from '@/components/ColorThemePicker.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { changeAppearance } from '@/lib/appearanceSync'
 import { TERMINAL_APPS, desktopOs } from '@/lib/terminalApps'
 import { markDefault } from '@/lib/defaultMark'
@@ -31,6 +32,7 @@ import TypographyPreview from './TypographyPreview.vue'
 const { t } = useI18n()
 const { confirm } = useConfirm()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const { settings, loading } = useSettingsForm()
 
 // Strings live in dateTimePicker.json: settings.json is at the file size cap.
@@ -149,7 +151,7 @@ async function setLaunchAtLogin(mode: LaunchAtLogin) {
     toast.success(t('settings.toast.saved'))
   } catch (e) {
     launchAtLogin.value = previous
-    toast.error(String(e))
+    toastError(e, { summary: t('settings.general.launchAtLoginFailed') })
   }
 }
 

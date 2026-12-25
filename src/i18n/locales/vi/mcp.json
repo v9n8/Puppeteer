@@ -33,7 +33,12 @@
       "exported": "Đã xuất",
       "deleted": "Đã xóa",
       "disabled": "Đã tắt",
-      "enabled": "Đã bật"
+      "enabled": "Đã bật",
+      "importFailed": "Không nhập được MCP server.",
+      "exportFailed": "Không xuất được MCP server.",
+      "deleteFailed": "Không xóa được MCP server.",
+      "toggleFailed": "Không bật/tắt được MCP server.",
+      "addFailed": "Không thêm được MCP server."
     },
     "searchPlaceholder": "Tìm theo tên, lệnh, URL…",
     "groups": {

@@ -47,8 +47,12 @@
     "deleteMessageNone": "Project nào đang ẩn flag này cũng bỏ luôn dòng ẩn. Không hoàn tác được.",
     "deleteConfirm": "Xóa flag",
     "deleted": "Đã xóa flag “{name}” · {n} Session thành Không flag",
+    "reorderFailed": "Không lưu được thứ tự flag.",
+    "colorFailed": "Không đổi được màu flag.",
+    "deleteFailed": "Không xóa được flag.",
     "deletedNone": "Đã xóa flag “{name}”",
-    "restored": "Đã khôi phục {n} flag mặc định"
+    "restored": "Đã khôi phục {n} flag mặc định",
+    "restoreFailed": "Không khôi phục được flag mặc định."
   },
   "color": {
     "title": "Màu của “{name}”"

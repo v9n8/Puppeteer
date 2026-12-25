@@ -13,10 +13,12 @@
   "conflict": "This file changed outside Puppeteer since it was opened. Reload it (your edits here are lost) or overwrite it with your version.",
   "reloadDiscard": "Reload",
   "overwrite": "Overwrite",
+  "overwriteFailed": "Couldn't overwrite the memory file.",
   "missing": "This file doesn't exist yet: saving creates it.",
   "create": "Create",
   "unsaved": "Unsaved changes",
   "saved": "Saved",
+  "saveFailed": "Couldn't save the memory file.",
   "discardTitle": "Discard unsaved changes?",
   "discardMessage": "Your edits to this file haven't been saved.",
   "discard": "Discard"

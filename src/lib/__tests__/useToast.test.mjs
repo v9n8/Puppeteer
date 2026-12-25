@@ -100,3 +100,13 @@ test('success keeps the 2.5 s default', () => {
     assert.ok(!alive(id))
   })
 })
+
+test('an error toast carries the raw detail; the old call has none', () => {
+  withClock((made) => {
+    const withDetail = toast.error('a', 8000, undefined, 'raw')
+    const plain = toast.error('a')
+    made.push(withDetail, plain)
+    assert.equal(state.items.find((t) => t.id === withDetail)?.detail, 'raw')
+    assert.equal(state.items.find((t) => t.id === plain)?.detail, undefined)
+  })
+})

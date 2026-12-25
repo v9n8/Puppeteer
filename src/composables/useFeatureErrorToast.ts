@@ -1,7 +1,8 @@
 // Error toasts for commands a feature switch can refuse. A refusal
 // (`feature_disabled: …`) gets a short "{name} is turned off." and a
 // "Turn on in Features" button; every other error shows the caller's text,
-// exactly as before. Call in setup: useOpenFeatures reads the Settings screen's
+// exactly as before, or a translated `summary` with the raw error as the
+// detail line. Call in setup: useOpenFeatures reads the Settings screen's
 // injected opener there, while the toast itself renders in ToastHost.
 import { useI18n } from 'vue-i18n'
 import { useOpenFeatures } from '@/composables/useOpenFeatures'
@@ -17,11 +18,15 @@ export function useFeatureErrorToast() {
   const store = useFeaturesStore()
   const openFeatures = useOpenFeatures()
 
-  /** Error toast for `err`; `fallback` (default errorText) is the text for any error that is not a refusal. */
-  function toastError(err: unknown, opts: { fallback?: string; duration?: number } = {}): void {
+  /**
+   * Error toast for `err`. For any error that is not a refusal: `summary` (the translated
+   * "what failed" line) shows with the raw error under it; else `fallback` (default errorText).
+   */
+  function toastError(err: unknown, opts: { fallback?: string; summary?: string; duration?: number } = {}): void {
     const hit = featureDisabledToast(err, t)
     if (!hit) {
-      toast.error(opts.fallback ?? errorText(err, t), opts.duration)
+      if (opts.summary) toast.error(opts.summary, opts.duration, undefined, String(err))
+      else toast.error(opts.fallback ?? errorText(err, t), opts.duration)
       return
     }
     toast.error(hit.message, opts.duration, {

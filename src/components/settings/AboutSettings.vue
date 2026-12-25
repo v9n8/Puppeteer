@@ -11,7 +11,7 @@ import { getVersion } from '@tauri-apps/api/app'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { ChevronRight, ExternalLink, RefreshCw } from 'lucide-vue-next'
 import { Badge, Button, Card, InfoTip, ToggleSwitch } from '@/components/ui'
-import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { invoke } from '@/lib/tauri'
 import { CMD_SET_FEATURE, type FeatureTree } from '@/lib/featureGate'
 import { formatDate, formatDateTimeFull } from '@/lib/dateFormat'
@@ -21,7 +21,7 @@ import { updateLine } from '@/lib/updateStatus'
 import { KIND_TONE, RELEASES, kindCounts, noteText, type Release } from '@/lib/whatsNew'
 
 const { t, locale } = useI18n()
-const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const REPO_URL = 'https://github.com/v9n8/Puppeteer'
 const props = defineProps<{ release?: string }>()
 const features = useFeaturesStore()
@@ -97,7 +97,7 @@ async function setAutoUpdate() {
   try {
     features.tree = await invoke<FeatureTree>(CMD_SET_FEATURE, { id: 'app.auto_update', enabled: !features.isOn('app.auto_update') })
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('about.autoUpdateFailed') })
   } finally {
     switching.value = false
   }

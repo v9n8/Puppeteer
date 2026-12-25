@@ -47,8 +47,12 @@
     "deleteMessageNone": "Any project hiding this flag drops that hidden mark too. This cannot be undone.",
     "deleteConfirm": "Delete flag",
     "deleted": "Deleted flag “{name}” · {n} Sessions are now No flag",
+    "reorderFailed": "Couldn't save the new flag order.",
+    "colorFailed": "Couldn't change the flag colour.",
+    "deleteFailed": "Couldn't delete the flag.",
     "deletedNone": "Deleted flag “{name}”",
-    "restored": "Restored {n} default flags"
+    "restored": "Restored {n} default flags",
+    "restoreFailed": "Couldn't restore the default flags."
   },
   "color": {
     "title": "Colour of “{name}”"

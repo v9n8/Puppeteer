@@ -9,12 +9,14 @@ import { Gitlab, Pencil, Plus, ShieldAlert, Trash2 } from 'lucide-vue-next'
 import { Banner, Button, Card, InfoTip, Input } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useGitlabAccountsStore, type GitlabPatValidation } from '@/stores/gitlabAccounts'
 import { enterUnlessIme } from '@/lib/imeKey'
 
 const { t } = useI18n()
 const { confirm } = useConfirm()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 
 const props = defineProps<{ accountId?: string | null }>()
 const emit = defineEmits<{ added: [id: string] }>()
@@ -111,7 +113,7 @@ async function handleDeleteGitlabAccount(id: string) {
     await glStore.remove(id)
     toast.success(t('settings.github.accountDeleted'))
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('settings.accounts.deleteFailed') })
   }
 }
 </script>

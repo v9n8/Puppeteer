@@ -12,6 +12,7 @@ import SkillEditor from '@/components/SkillEditor.vue'
 import SettingsRow from './SettingsRow.vue'
 import { invoke } from '@/lib/tauri'
 import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useConfirm } from '@/composables/useConfirm'
 import { useIsDark } from '@/composables/useIsDark'
 import { formatSize } from '@/lib/formatSize'
@@ -23,6 +24,7 @@ import {
 const { t } = useI18n()
 const isDark = useIsDark()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const { confirm } = useConfirm()
 
 const kind = ref<GlobalMemoryKind>('user')
@@ -96,7 +98,7 @@ async function write(expectedHash: string | null) {
     toast.success(t('memory.saved'))
   } catch (e) {
     if (isMemoryConflict(e)) conflict.value = true
-    else toast.error(String(e))
+    else toastError(e, { summary: t('memory.saveFailed') })
   } finally {
     saving.value = false
   }
@@ -112,7 +114,7 @@ async function overwrite() {
     const current = await invoke<MemoryFile>(CMD_MEMORY_READ, { target: target.value })
     await write(current.hash)
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('memory.overwriteFailed') })
   }
 }
 
