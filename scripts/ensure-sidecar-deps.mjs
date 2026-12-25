@@ -50,8 +50,8 @@ function main() {
       )
       process.exit(1)
     }
-    console.log('[ensure-sidecar-deps] sidecar dependencies missing, running npm ci --omit=dev')
-    execFileSync('npm', ['ci', '--omit=dev'], { cwd: sidecarDir, stdio: 'inherit' })
+    console.log('[ensure-sidecar-deps] sidecar dependencies missing, running npm ci --omit=dev --ignore-scripts')
+    execFileSync('npm', ['ci', '--omit=dev', '--ignore-scripts'], { cwd: sidecarDir, stdio: 'inherit' })
   }
 
   if (!ready()) {

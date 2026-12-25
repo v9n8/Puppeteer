@@ -82,10 +82,10 @@ test('no TAURI_ENV_ARCH (dev machine) with the CLI present passes as before', (t
   assert.equal(res.npm, null)
 })
 
-test('a missing host CLI still runs npm ci --omit=dev, with or without TAURI_ENV_ARCH', (t) => {
+test('a missing host CLI still runs npm ci --omit=dev --ignore-scripts, with or without TAURI_ENV_ARCH', (t) => {
   for (const tauriArch of [undefined, HOST_TAURI]) {
     const res = dryRun(t, { clis: [], tauriArch })
-    assert.equal(res.npm, 'ci --omit=dev', String(tauriArch))
+    assert.equal(res.npm, 'ci --omit=dev --ignore-scripts', String(tauriArch))
     // The fake npm installs nothing, so the re-check fails as it does today.
     assert.equal(res.status, 1, String(tauriArch))
     assert.match(res.stderr, /still missing/)

@@ -205,7 +205,7 @@ jobs:
 
       - name: Install sidecar dependencies
         working-directory: sidecar
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       # Deterministic tests only. Left out because they make real model turns
       # and need a logged-in CLI: test-smoke.mjs, sidecar/test-input-closed.mjs,

@@ -587,9 +587,10 @@ jobs:
           target: ${{ matrix.target }}
           save-cache: 'false'
 
+      # --ignore-scripts: as on macOS, skip the unpinned `npx only-allow` preinstall.
       - name: Install sidecar dependencies
         working-directory: sidecar
-        run: npm ci --omit=dev
+        run: npm ci --omit=dev --ignore-scripts
 
       # The lockfile has no libc field, so npm installs the musl Claude CLI
       # beside the glibc one; linuxdeploy then fails on its missing
