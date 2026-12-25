@@ -22,6 +22,9 @@ import {
 } from '@/lib/modelCatalog'
 import { useAppSettingsStore } from './appSettings'
 import { useProjectsStore } from './projects'
+import { useClaudeAccountsStore } from './claudeAccounts'
+import { useCodexAccountsStore } from './codexAccounts'
+import { livePin } from '@/lib/projectAccountPin'
 
 export type { FetchedModel } from '@/lib/engineOptions'
 export type { ModelCacheEntry } from '@/lib/modelCatalog'
@@ -68,6 +71,8 @@ export const useModelCatalogStore = defineStore('modelCatalog', () => {
   const appSettings = useAppSettingsStore()
   const enabled = computed(() => parseEnabledModels(appSettings.settings?.enabled_models))
   const projects = useProjectsStore()
+  const claudeAccounts = useClaudeAccountsStore()
+  const codexAccounts = useCodexAccountsStore()
   const projectOf = (projectId?: string | null) => (projectId ? projects.projects.find((p) => p.id === projectId) : undefined)
   /** Settings › Model narrowed by the project's own list (Project › Model). */
   function enabledFor(projectId?: string | null): EnabledModels {
@@ -143,11 +148,13 @@ export const useModelCatalogStore = defineStore('modelCatalog', () => {
   const claudeRefreshedAt = computed(() => claudeEntry.value?.refreshed_at ?? null)
   const claudeAccountLabel = computed(() => claudeEntry.value?.account_label ?? '')
 
-  /** The source a picker of `engine` reads (see `sourceKey` for `accountId`). */
+  /** The source a picker of `engine` reads (see `sourceKey` for `accountId`). A link to a
+   * removed account counts as none, so the picker reads the default's source like the run. */
   function keyFor(engine: CatalogEngine, projectId?: string | null, accountId?: string | null) {
     const project = projectOf(projectId)
-    const projectAccount = engine === 'codex' ? project?.codex_account_id : project?.claude_account_id
-    return sourceKey(state.value, engine, projectAccount, accountId)
+    const accounts = engine === 'codex' ? codexAccounts : claudeAccounts
+    const linked = engine === 'codex' ? project?.codex_account_id : project?.claude_account_id
+    return sourceKey(state.value, engine, livePin(linked, accounts.accounts, accounts.loaded), accountId)
   }
 
   /** The eligible concrete models of `engine` for the applicable source. `current`

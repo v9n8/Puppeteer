@@ -633,15 +633,7 @@ pub(crate) async fn resolve_runtime_account_with(
 ) -> Result<Option<CodexRuntimeAccount>, String> {
     let run_account_id = run_account_id.map(str::trim).filter(|v| !v.is_empty());
     let project_account_id = match (run_account_id, project_id.map(str::trim).filter(|v| !v.is_empty())) {
-        (None, Some(project_id)) => sqlx::query_scalar::<_, Option<String>>(
-            "SELECT codex_account_id FROM projects WHERE id = ?",
-        )
-        .bind(project_id)
-        .fetch_optional(db)
-        .await
-        .map_err(|e| e.to_string())?
-        .flatten()
-        .filter(|v| !v.trim().is_empty()),
+        (None, Some(project_id)) => crate::commands::account_pin::live_project_pin(db, "codex", project_id).await?,
         _ => None,
     };
     let account_id = match run_account_id.map(str::to_string).or(project_account_id) {
@@ -684,16 +676,13 @@ pub async fn default_account_id(db: &Db) -> Option<String> {
     .flatten()
 }
 
-/// The Codex account linked to a project, if any.
+/// The Codex account linked to a project, if any (a link to an account that no
+/// longer exists counts as none: a run then follows the default).
 pub async fn project_account_id(db: &Db, project_id: &str) -> Option<String> {
-    sqlx::query_scalar::<_, Option<String>>("SELECT codex_account_id FROM projects WHERE id = ?")
-        .bind(project_id)
-        .fetch_optional(db)
-        .await
-        .ok()
-        .flatten()
-        .flatten()
-        .filter(|id| !id.trim().is_empty())
+    match crate::commands::account_pin::project_pin(db, "codex", project_id).await {
+        Ok(crate::commands::account_pin::ProjectPin::Live(id)) => Some(id),
+        _ => None,
+    }
 }
 
 /// `(id, home)` of every account, to tell which login a rollout belongs to.

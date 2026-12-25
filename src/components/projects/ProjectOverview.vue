@@ -34,6 +34,7 @@ import { useAzureAccountsStore } from '@/stores/azureAccounts'
 import { useClaudeAccountsStore } from '@/stores/claudeAccounts'
 import { useCodexAccountsStore } from '@/stores/codexAccounts'
 import { engineAccountLabel } from '@/lib/runAccountLabel'
+import { isMissingPin } from '@/lib/projectAccountPin'
 import { useGithubAccountsStore } from '@/stores/githubAccounts'
 import { useGitlabAccountsStore } from '@/stores/gitlabAccounts'
 import { useLiveRunsStore } from '@/stores/liveRuns'
@@ -178,17 +179,23 @@ const modelLabel = computed(() => {
   const model = defaults.value.engine === 'codex' ? defaults.value.models.codex : defaults.value.models.claude
   return model || t('settings.ai.modelDefault')
 })
+// A link to a removed account runs on the default one, so it gets a warning like the Codex row.
+const claudePinMissing = computed(() => isMissingPin(props.project.claude_account_id, claudeStore.accounts))
 const claudeAccountLabel = computed(() => {
+  if (claudePinMissing.value) return t('projectDetail.accountPinMissing')
   const linked = claudeStore.accounts.find((a) => a.id === props.project.claude_account_id)
   if (linked) return linked.label
   const def = claudeStore.accounts.find((a) => a.is_default)
   return def ? t('projectDetail.claudeDefaultOption', { label: def.label }) : t('projectDetail.sessionDefaults.noAccount')
 })
 // Codex session default: the project's linked Codex account, else no guessed default.
-const codexAccountLabel = computed(
-  () =>
-    engineAccountLabel('codex', null, props.project.codex_account_id, [], codexStore.accounts) ||
-    t('projectDetail.sessionDefaults.noAccount'),
+// A link to a removed account runs on the default one, so it gets a warning, not "no account".
+const codexPinMissing = computed(() => isMissingPin(props.project.codex_account_id, codexStore.accounts))
+const codexAccountLabel = computed(() =>
+  codexPinMissing.value
+    ? t('projectDetail.accountPinMissing')
+    : engineAccountLabel('codex', null, props.project.codex_account_id, [], codexStore.accounts) ||
+      t('projectDetail.sessionDefaults.noAccount'),
 )
 
 // --- Connections: the default account of each provider (+N other enabled) and mapped servers ---
@@ -408,11 +415,11 @@ async function remove() {
         <dd class="min-w-0 truncate" :title="modelLabel">{{ modelLabel }}</dd>
         <template v-if="defaults.engine !== 'codex'">
           <dt class="text-muted-foreground">{{ t('projects.overview.claudeAccount') }}</dt>
-          <dd class="min-w-0 truncate" :title="claudeAccountLabel">{{ claudeAccountLabel }}</dd>
+          <dd class="min-w-0 truncate" :class="{ 'text-warning': claudePinMissing }" :title="claudeAccountLabel">{{ claudeAccountLabel }}</dd>
         </template>
         <template v-else>
           <dt class="text-muted-foreground">{{ t('projects.overview.codexAccount') }}</dt>
-          <dd class="min-w-0 truncate" :title="codexAccountLabel">{{ codexAccountLabel }}</dd>
+          <dd class="min-w-0 truncate" :class="{ 'text-warning': codexPinMissing }" :title="codexAccountLabel">{{ codexAccountLabel }}</dd>
         </template>
       </dl>
     </DetailSection>

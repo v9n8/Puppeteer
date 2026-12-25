@@ -31,6 +31,7 @@
   "noClaudeAccounts": "Chưa có tài khoản Claude nào.",
   "toastClaudeLinked": "Đã liên kết tài khoản Claude",
   "claudeDefaultOption": "Mặc định ({label})",
+  "accountPinMissing": "Tài khoản không còn tồn tại — đang dùng tài khoản mặc định",
   "toastRepoExists": "Repository này đã được thêm",
   "toastRepoAdded": "Đã thêm repo",
   "conflictBannerTitle": "Phát hiện xung đột đồng bộ",

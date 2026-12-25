@@ -31,6 +31,7 @@
   "noClaudeAccounts": "No Claude accounts yet.",
   "toastClaudeLinked": "Claude account linked",
   "claudeDefaultOption": "Default ({label})",
+  "accountPinMissing": "Account no longer exists — using the default account",
   "toastRepoExists": "This repository is already added",
   "toastRepoAdded": "Repo added",
   "conflictBannerTitle": "Sync conflicts detected",

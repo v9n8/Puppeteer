@@ -75,9 +75,10 @@ pub(crate) fn check_engine(run: &RunSelection, requested: Option<&str>) -> Resul
 /// The account a turn of `engine` runs on: the run's pick, else the project's,
 /// else the default one (None: the native CLI profile). The precedence of the
 /// runtime resolution a start and a resume use, read without its side effects
-/// (it creates the profile directory); a pick that no longer exists is refused.
+/// (it creates the profile directory); a pick that no longer exists is refused,
+/// a project link to a missing account follows the default.
 pub(crate) async fn resolved_account(db: &Db, engine: &str, project_id: &str, pick: Option<&str>) -> Result<Option<String>, String> {
-    let (table, column) = if engine == "codex" { ("codex_accounts", "codex_account_id") } else { ("claude_accounts", "claude_account_id") };
+    let table = if engine == "codex" { "codex_accounts" } else { "claude_accounts" };
     let exists = |id: String| async move {
         sqlx::query_scalar::<_, String>(&format!("SELECT id FROM {table} WHERE id = ?"))
             .bind(id).fetch_optional(db).await.map_err(|e| e.to_string())
@@ -88,11 +89,10 @@ pub(crate) async fn resolved_account(db: &Db, engine: &str, project_id: &str, pi
             None => Err(format!("The {engine} account saved on this run no longer exists")),
         };
     }
-    let project: Option<String> = sqlx::query_scalar(&format!("SELECT {column} FROM projects WHERE id = ?"))
-        .bind(project_id).fetch_optional(db).await.map_err(|e| e.to_string())?.flatten();
-    let id = match project.filter(|id| !id.trim().is_empty()) {
-        Some(id) => Some(id),
-        None => sqlx::query_scalar(&format!("SELECT id FROM {table} WHERE is_default = 1 ORDER BY created_at LIMIT 1"))
+    // No log here: the resolver of the start that follows reports the fallback once.
+    let id = match crate::commands::account_pin::project_pin(db, engine, project_id).await? {
+        crate::commands::account_pin::ProjectPin::Live(id) => Some(id),
+        _ => sqlx::query_scalar(&format!("SELECT id FROM {table} WHERE is_default = 1 ORDER BY created_at LIMIT 1"))
             .fetch_optional(db).await.map_err(|e| e.to_string())?,
     };
     match id {

@@ -524,8 +524,8 @@ pub fn plan_usage_engine(is_codex: bool) -> BalanceEngine {
 
 /// A new Codex run follows the default only with no account of its own (a
 /// user pick, a fork copy, a conductor's, a rerun's snapshot) and no project
-/// link. A link to a deleted account is pinned too: it resolves to the global
-/// `~/.codex`, not the default.
+/// link. A link to a deleted account counts as no link: the start follows
+/// (and may first move) the default, as the resolver does.
 async fn is_unpinned_codex_start(db: &Db, project_id: &str, run_account_id: Option<&str>) -> bool {
     run_account_id.map(str::trim).filter(|v| !v.is_empty()).is_none()
         && codex_accounts::project_account_id(db, project_id).await.is_none()

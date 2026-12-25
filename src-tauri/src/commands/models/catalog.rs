@@ -487,9 +487,9 @@ async fn selection(
     let mut project_model = None;
     if let Some(id) = project_id {
         let sql = if engine == "claude" {
-            "SELECT default_model_claude AS model, enabled_models, claude_account_id AS account FROM projects WHERE id = ?"
+            "SELECT default_model_claude AS model, enabled_models FROM projects WHERE id = ?"
         } else {
-            "SELECT default_model_codex AS model, enabled_models, codex_account_id AS account FROM projects WHERE id = ?"
+            "SELECT default_model_codex AS model, enabled_models FROM projects WHERE id = ?"
         };
         if let Some(row) = sqlx::query(sql)
             .bind(id)
@@ -497,7 +497,13 @@ async fn selection(
             .await
             .map_err(|e| e.to_string())?
         {
-            if account_id.is_none() && row.get::<Option<String>, _>("account").is_some() {
+            // A link to a missing account counts as none: the run uses the default or global login.
+            if account_id.is_none()
+                && matches!(
+                    crate::commands::account_pin::project_pin(db, engine, id).await?,
+                    crate::commands::account_pin::ProjectPin::Live(_)
+                )
+            {
                 return Ok((vec![], None));
             }
             let own = EnabledModels::parse(row.get::<Option<&str>, _>("enabled_models"));

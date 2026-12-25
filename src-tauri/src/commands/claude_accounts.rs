@@ -723,7 +723,7 @@ pub async fn validate_claude_account_inner(
 ///
 /// Priority:
 /// 1. explicit account id (used by resume);
-/// 2. project-linked account;
+/// 2. project-linked account (a link to a missing account counts as none);
 /// 3. default Claude account;
 /// 4. None, preserving the legacy global `~/.claude` profile behavior.
 pub async fn resolve_runtime_account(
@@ -739,14 +739,7 @@ pub async fn resolve_runtime_account(
     let account_id = if let Some(id) = explicit {
         Some(id)
     } else if let Some(project_id) = project_id.filter(|v| !v.trim().is_empty()) {
-        sqlx::query_scalar::<_, Option<String>>(
-            "SELECT claude_account_id FROM projects WHERE id = ?",
-        )
-        .bind(project_id)
-        .fetch_optional(db)
-        .await
-        .map_err(|e| e.to_string())?
-        .flatten()
+        crate::commands::account_pin::live_project_pin(db, "claude", project_id).await?
     } else {
         None
     };
@@ -815,15 +808,13 @@ pub async fn run_account_id(db: &Db, run_id: &str) -> Option<String> {
         .flatten()
 }
 
-/// The Claude account id linked to a project (`None` when unlinked).
+/// The Claude account id linked to a project (`None` when unlinked or when the
+/// linked account no longer exists: a run then follows the default).
 pub async fn project_account_id(db: &Db, project_id: &str) -> Option<String> {
-    sqlx::query_scalar::<_, Option<String>>("SELECT claude_account_id FROM projects WHERE id = ?")
-        .bind(project_id)
-        .fetch_optional(db)
-        .await
-        .ok()
-        .flatten()
-        .flatten()
+    match crate::commands::account_pin::project_pin(db, "claude", project_id).await {
+        Ok(crate::commands::account_pin::ProjectPin::Live(id)) => Some(id),
+        _ => None,
+    }
 }
 
 // Auto-balance lives in `account_balance` (shared with Codex); these keep the

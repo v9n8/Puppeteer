@@ -118,24 +118,30 @@ pub async fn add_to_run(
 /// (`claude_accounts::resolve_runtime_account`'s order: its account, else the project's, else the
 /// default one, else global), read only — that function also creates the account dir. `None`
 /// for a Codex run. A run's own account that no longer exists is an error: the caller then
-/// shows no connector, as the run would not start.
+/// shows no connector, as the run would not start. A project link to a missing account
+/// counts as none, as in the resolver.
 pub async fn profile_of_run(db: &Db, run_id: &str) -> Result<Option<String>, String> {
     let err = |e: sqlx::Error| e.to_string();
-    let row: Option<(String, Option<String>, Option<String>)> = sqlx::query_as(
-        "SELECT r.engine, r.claude_account_id, p.claude_account_id FROM runs r LEFT JOIN projects p ON p.id = r.project_id \
-         WHERE r.id = ?",
+    let row: Option<(String, Option<String>, String)> = sqlx::query_as(
+        "SELECT engine, claude_account_id, project_id FROM runs WHERE id = ?",
     )
     .bind(run_id)
     .fetch_optional(db)
     .await
     .map_err(err)?;
-    let (engine, own, project) = row.ok_or_else(|| format!("unknown run: {run_id}"))?;
+    let (engine, own, project_id) = row.ok_or_else(|| format!("unknown run: {run_id}"))?;
     if engine == "codex" {
         return Ok(None);
     }
-    let set = |v: Option<String>| v.filter(|v| !v.trim().is_empty());
-    let own = set(own);
-    let wanted = match own.clone().or_else(|| set(project)) {
+    let own = own.filter(|v| !v.trim().is_empty());
+    let project = match own {
+        Some(_) => None,
+        None => match crate::commands::account_pin::project_pin(db, "claude", &project_id).await? {
+            crate::commands::account_pin::ProjectPin::Live(id) => Some(id),
+            _ => None,
+        },
+    };
+    let wanted = match own.clone().or(project) {
         Some(id) => Some(id),
         None => sqlx::query_scalar("SELECT id FROM claude_accounts WHERE is_default = 1 ORDER BY created_at LIMIT 1")
             .fetch_optional(db)
@@ -549,8 +555,12 @@ mod tests {
         assert_eq!(profile_of_run(&db, "rg").await.unwrap().as_deref(), Some("acc-b"));
         sqlx::query("UPDATE projects SET claude_account_id = 'acc-a'").execute(&db).await.unwrap();
         assert_eq!(profile_of_run(&db, "rg").await.unwrap().as_deref(), Some("acc-a"));
-        // A run whose own account is gone (the foreign key normally clears it): no connector at all.
+        // A project link to an account that is gone (the foreign key normally clears it) follows
+        // the default account, as the run's resolver does, not the global profile.
         sqlx::query("PRAGMA foreign_keys = OFF").execute(&db).await.unwrap();
+        sqlx::query("UPDATE projects SET claude_account_id = 'gone'").execute(&db).await.unwrap();
+        assert_eq!(profile_of_run(&db, "rg").await.unwrap().as_deref(), Some("acc-b"));
+        // A run whose own account is gone: no connector at all.
         sqlx::query("UPDATE runs SET claude_account_id = 'gone' WHERE id = 'rb'").execute(&db).await.unwrap();
         assert!(profile_of_run(&db, "rb").await.is_err());
         assert!(keys("rb").await.is_empty());

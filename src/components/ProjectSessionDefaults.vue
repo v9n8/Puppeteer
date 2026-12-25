@@ -29,6 +29,7 @@ import { backendErrorText } from '@/lib/backendError'
 import { PASTE_MAX_MAX_CHARS, parseMaxChars, pasteSetting, type PasteAsFileSetting } from '@/lib/pasteAsFile'
 import { IS_MAC } from '@/lib/appMenu'
 import { enterUnlessIme } from '@/lib/imeKey'
+import { isMissingPin, withMissingPinOption } from '@/lib/projectAccountPin'
 import ModelSourceHint from './settings/ModelSourceHint.vue'
 
 const props = defineProps<{ project: Project }>()
@@ -181,12 +182,14 @@ function commitPasteMax() {
 const linkedClaudeAccount = computed(
   () => claudeStore.accounts.find((a) => a.id === props.project.claude_account_id) ?? null,
 )
+// A link to a removed account runs on the default one: say so rather than show a blank pick.
+const claudePinMissing = computed(() => isMissingPin(props.project.claude_account_id, claudeStore.accounts))
 const claudeAccountOptions = computed<SelectOption[]>(() => {
   const def = claudeStore.accounts.find((a) => a.is_default)
-  return [
+  return withMissingPinOption([
     { value: '', label: def ? t('projectDetail.claudeDefaultOption', { label: def.label }) : t('projectDetail.sessionDefaults.noAccount') },
     ...claudeStore.accounts.map((a) => ({ value: a.id, label: a.label, isDefault: a.is_default })),
-  ]
+  ], props.project.claude_account_id, claudeStore.accounts, t('projectDetail.accountPinMissing'))
 })
 async function selectClaudeAccount(accountId: string) {
   try {
@@ -232,6 +235,7 @@ async function selectClaudeAccount(accountId: string) {
           {{ t('settings.claude.status.' + linkedClaudeAccount.status) }}
           <span v-if="linkedClaudeAccount.email"> · {{ linkedClaudeAccount.email }}</span>
         </div>
+        <div v-else-if="claudePinMissing" class="text-2xs text-warning">{{ t('projectDetail.accountPinMissing') }}</div>
       </div>
       <div class="space-y-1.5">
         <label class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">{{ t('settings.ai.defaultClaudeModel') }}</label>

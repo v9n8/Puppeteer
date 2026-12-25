@@ -32,6 +32,7 @@ import { useToast } from '@/composables/useToast'
 import { IS_AGENTS_WINDOW, IS_SESSION_WINDOW, IS_SIDE_CHAT_WINDOW } from '@/lib/windowMode'
 import { sessionSelection, type SessionPick } from '@/lib/sessionSelection'
 import { composerDefaults } from '@/lib/composerChips'
+import { livePin } from '@/lib/projectAccountPin'
 import { applyModeApplied, type ModeApplied } from '@/lib/appliedPermissionMode'
 import { useSessionRoot } from './useSessionRoot'
 import { useSeenWhileViewing } from './useSeenWhileViewing'
@@ -80,9 +81,10 @@ export function useRunSessionCore() {
   const sessionDefaults = computed(() =>
     composerDefaults({ settings: appSettings.settings, project: project.value?.session_defaults }),
   )
+  // A link to a removed account falls through to the default, as the backend resolves it.
   const accountDefaults = computed(() => ({
-    claude: project.value?.claude_account_id || claudeStore.accounts.find(a => a.is_default)?.id || null,
-    codex: project.value?.codex_account_id || codexStore.accounts.find(a => a.is_default)?.id || null,
+    claude: livePin(project.value?.claude_account_id, claudeStore.accounts, claudeStore.loaded) || claudeStore.accounts.find(a => a.is_default)?.id || null,
+    codex: livePin(project.value?.codex_account_id, codexStore.accounts, codexStore.loaded) || codexStore.accounts.find(a => a.is_default)?.id || null,
   }))
   const selections = ref<Record<string, SessionPick>>({})
   function selectModel(id: string, engine: string, model: string) {
