@@ -6,7 +6,7 @@
 | [Internals](#internals) | Why some parts are built the way they are (not a code tour) |
 | [Release](release.md) | How a release is cut |
 | [Run guide](run-guide.md) | Running and debugging the app from source (Vietnamese) |
-| [Design](design/) | Design system preview and mockups |
+| [Design](design/) | Historical design preview and mockups (the design system lives in [`src/components/ui/DESIGN_SYSTEM.md`](../src/components/ui/DESIGN_SYSTEM.md)) |
 
 For install and first run, see the [project README](../README.md).
 
