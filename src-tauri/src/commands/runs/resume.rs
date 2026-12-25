@@ -58,10 +58,14 @@ pub(crate) async fn resume_run_with(
     // Before any write or profile directory: the session's model must be one
     // its account discovered (the same account the resolution below picks).
     let pick = if engine == "codex" { codex_account_id.as_deref() } else { claude_account_id.as_deref() };
-    let session_model = match is_worker || (engine != "claude" && engine != "codex") {
-        true => None,
-        false => Some(super::session_selection::checked_model(db.inner(), &engine, &project_id, pick,
-            model_override.as_deref(), previous_model.as_deref()).await?),
+    // Its own model, no longer eligible, is replaced rather than refused (run-log note below).
+    let (session_model, model_replaced) = match is_worker || (engine != "claude" && engine != "codex") {
+        true => (None, None),
+        false => {
+            let (model, replaced) = super::session_selection::checked_resume_model(db.inner(), &engine, &project_id, pick,
+                model_override.as_deref(), previous_model.as_deref()).await?;
+            (Some(model), replaced)
+        }
     };
 
     // Resume uses the run-level account, else (NULL = "Default" in the UI) the
@@ -657,6 +661,7 @@ pub(crate) async fn resume_run_with(
         buf.push_str(compact_note.as_deref().unwrap_or_default());
         buf.push_str(ssh_access.as_ref().and_then(|g| g.notice()).unwrap_or_default());
         buf.push_str(&model_moved.as_ref().map(|m| m.note()).unwrap_or_default());
+        buf.push_str(&model_replaced.as_ref().map(|r| r.note()).unwrap_or_default());
         buf.push_str(&effort_clamped.as_ref().map(|c| c.note()).unwrap_or_default());
     }
 

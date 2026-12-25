@@ -10,5 +10,6 @@
   "replaced": "{saved} is not available. New sessions use {model}.",
   "noEngine": "No engine has a model to start with yet. Sign in to Claude or Codex, then let the scan finish.",
   "unconfirmed": "Could not confirm the {engine} sign-in, so this is the last verified list. {error}",
-  "passedAsSaved": "{saved} is not in the scanned list. Runs still use it as saved; pick a listed model to change that."
+  "passedAsSaved": "{saved} is not in the scanned list. Runs still use it as saved; pick a listed model to change that.",
+  "projectDefaultsRepaired": "{n} project now uses the app's default {engine} model, because its own is no longer offered: {names} | {n} projects now use the app's default {engine} model, because their own is no longer offered: {names}"
 }

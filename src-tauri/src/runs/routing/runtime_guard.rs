@@ -1,7 +1,10 @@
 //! The runtime guard for models turned off: a Conductor worker is moved off a model the
-//! user turned off instead of being refused, an escalation never steps onto one,
-//! and a sub-agent's hook learns which aliases may still run. A session the user
-//! opens keeps its refusal (`session_selection::checked_model`, `ensure_allowed`).
+//! user turned off, or one the ready catalog of its account no longer lists
+//! (`model_policy::catalog_gate`), instead of being refused, an escalation never
+//! steps onto one, and a sub-agent's hook learns which aliases may still run. A
+//! session the user opens keeps its refusal (`session_selection::checked_model`,
+//! `ensure_allowed`); a resumed one continues on a replacement for its own model
+//! (`session_selection::checked_resume_model`).
 //!
 //! "Off" is read on the run's own list, Settings › Model ∩ the project's
 //! (`model_policy::load_enabled_for`), and has two sides for Claude: an id or a
@@ -25,7 +28,7 @@ use super::tier::Model;
 use crate::commands::models::ModelOption;
 use crate::db::Db;
 use crate::model_policy::resolve::{family, Catalog, Reason};
-use crate::model_policy::{self, is_disabled, resolve_allowed, EnabledModels};
+use crate::model_policy::{self, catalog_gate, is_disabled, resolve_allowed, EnabledModels};
 
 /// The aliases a sub-agent's `Agent` call can name, low to high.
 const ALIASES: [&str; 4] = ["haiku", "sonnet", "opus", "fable"];
@@ -84,12 +87,17 @@ pub struct Moved {
     pub reason: &'static str,
     /// Codex: the levels the new slug lists (empty: unknown, or Claude).
     pub efforts: Vec<String>,
+    /// The CLI no longer lists `from` (not the user's list).
+    pub not_in_catalog: bool,
 }
 
 impl Moved {
     /// The run-log line (English, like the other `[log:*]` lines).
     pub fn note(&self) -> String {
         let to = self.to.as_deref().unwrap_or("the engine's default model");
+        if self.not_in_catalog {
+            return format!("[log:info] Model {} is no longer in the CLI's model list, so this worker uses {to}.\n", self.from);
+        }
         format!("[log:info] Model {} is turned off, so this worker uses {to}.\n", self.from)
     }
 
@@ -124,7 +132,7 @@ pub fn decide(
         ("codex", Some(slug)) => listed.iter().find(|o| o.value.trim() == slug).map(|o| o.effort_levels.clone()).unwrap_or_default(),
         _ => Vec::new(),
     };
-    Some(Moved { from: model.to_string(), to, reason, efforts })
+    Some(Moved { from: model.to_string(), to, reason, efforts, not_in_catalog: false })
 }
 
 /// Worker run id → the `clamp` of its last start / resume that moved its model,
@@ -145,9 +153,35 @@ pub fn take_clamp(run_id: &str) -> Option<String> {
     CLAMPS.lock().unwrap_or_else(|e| e.into_inner()).remove(run_id)
 }
 
+/// The ready catalog of the worker's account (its pick, else the project's, else the
+/// default) when that catalog no longer lists `model`; `None` leaves the list rule alone.
+async fn dropped_from_catalog(db: &Db, run_id: &str, project_id: &str, engine: &str, model: &str) -> Option<Catalog> {
+    let picks = sqlx::query_as::<_, (Option<String>, Option<String>)>("SELECT claude_account_id, codex_account_id FROM runs WHERE id = ?")
+        .bind(run_id)
+        .fetch_optional(db)
+        .await;
+    let pick = match picks {
+        Ok(row) => row.and_then(|(claude, codex)| if engine == "codex" { codex } else { claude }),
+        Err(e) => {
+            tracing::warn!(event = "worker_account_unresolved", run_id, engine, error = %e);
+            return None;
+        }
+    };
+    let account = match crate::commands::runs::session_selection::resolved_account(db, engine, project_id, pick.as_deref()).await {
+        Ok(account) => account,
+        Err(e) => {
+            // A deleted account pick: the start refuses it later; no proof of anything here.
+            tracing::warn!(event = "worker_account_unresolved", run_id, engine, error = %e);
+            return None;
+        }
+    };
+    let (catalog, aliases) = catalog_gate::ready_for(db, engine, account.as_deref()).await?;
+    catalog_gate::not_listed(engine, model, &aliases, &catalog).then_some(catalog)
+}
+
 /// The net of a worker's start / resume, before `ensure_allowed`: returns the
 /// model to run and the move, if any. Anything but a worker is returned as is.
-/// Reads the lists only for a worker with a model, the catalog only when it is off.
+/// Reads the lists and the catalog only for a worker with a model.
 pub async fn for_worker(
     db: &Db,
     run_id: &str,
@@ -165,7 +199,16 @@ pub async fn for_worker(
         return (model, None);
     };
     let enabled = model_policy::load_enabled_for(db, project_id).await;
-    let moved = if must_move(engine, asked, previous, &enabled) {
+    let moved = if let Some(catalog) = dropped_from_catalog(db, run_id, project_id, engine, asked).await {
+        // The CLI cannot run a dropped id, not even the one the worker ran with: no `previous`.
+        let listed = if engine == "codex" { crate::commands::models::active_discovered_models(db).await } else { Vec::new() };
+        let moved = decide(engine, Some(asked), None, &catalog_gate::within(engine, &enabled, &catalog), &catalog, &listed)
+            .map(|m| Moved { not_in_catalog: true, ..m });
+        if let Some(m) = &moved {
+            tracing::info!(event = "model_not_in_catalog", run_id, engine, from = %m.from, to = ?m.to, reason = m.reason);
+        }
+        moved
+    } else if must_move(engine, asked, previous, &enabled) {
         let catalog = model_policy::load_catalog(db, engine).await;
         let listed = if engine == "codex" { crate::commands::models::active_discovered_models(db).await } else { Vec::new() };
         decide(engine, Some(asked), previous, &enabled, &catalog, &listed)

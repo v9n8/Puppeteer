@@ -271,7 +271,7 @@ async fn removing_the_last_codex_account_does_not_activate_a_global_profile() {
     assert!(reserve_with(&db, "codex", None).await.is_empty());
     assert!(snapshot(&db).await.unwrap().codex.is_empty());
     assert!(eligible(&db, "codex", None).await.is_empty());
-    assert_eq!(repair_defaults(&db).await.unwrap(), ["default_engine"]);
+    assert_eq!(repair_defaults(&db).await.unwrap().keys, ["default_engine"]);
     assert_eq!(setting(&db, "default_engine").await.as_deref(), Some("claude"));
 }
 
@@ -350,7 +350,7 @@ async fn a_second_engine_keeps_a_valid_default_engine() {
     set(&db, "default_engine", "codex").await;
     let _guard = LOCK.lock().await;
     reserve(&db, "codex", Vec::new(), &[], None).await.unwrap();
-    assert_eq!(repair_defaults(&db).await.unwrap(), ["default_engine"]);
+    assert_eq!(repair_defaults(&db).await.unwrap().keys, ["default_engine"]);
     assert_eq!(setting(&db, "default_engine").await.as_deref(), Some("claude"));
 }
 
@@ -470,7 +470,7 @@ async fn an_unsettled_engine_keeps_the_users_default_engine() {
     // The Codex sign-in check fails without saying "signed out": nothing moves.
     let _guard = LOCK.lock().await;
     reserve(&db, "codex", Vec::new(), &[(codex[0].clone(), "login status timed out".into())], None).await.unwrap();
-    assert!(repair_defaults(&db).await.unwrap().is_empty());
+    assert!(repair_defaults(&db).await.unwrap().keys.is_empty());
     drop(_guard);
     assert_eq!(setting(&db, "default_engine").await.as_deref(), Some("codex"));
 
@@ -486,7 +486,7 @@ async fn an_unsettled_engine_keeps_the_users_default_engine() {
     // Signed out for real: the engine moves to the one that is left.
     let _guard = LOCK.lock().await;
     reserve(&db, "codex", Vec::new(), &[], None).await.unwrap();
-    assert_eq!(repair_defaults(&db).await.unwrap(), ["default_engine"]);
+    assert_eq!(repair_defaults(&db).await.unwrap().keys, ["default_engine"]);
     drop(_guard);
     assert_eq!(setting(&db, "default_engine").await.as_deref(), Some("claude"));
 }
@@ -500,7 +500,7 @@ async fn a_defaults_repair_waits_for_a_concurrent_writer() {
     scanned(&app.db, "claude", &["claude-m1", "claude-m2"], Some("claude-m1")).await;
     set(&app.db, "claude_model", "claude-gone").await;
 
-    let keys = app.under_concurrent_writer(repair_defaults(&app.db)).await.unwrap();
+    let keys = app.under_concurrent_writer(repair_defaults(&app.db)).await.unwrap().keys;
     assert_eq!(keys, ["claude_model"]);
     assert_eq!(setting(&app.db, "claude_model").await.as_deref(), Some("claude-m1"));
     app.close().await;
@@ -534,4 +534,72 @@ async fn a_scan_keeps_its_aliases_until_a_good_rescan_replaces_them() {
     rescan(&db, "claude", "default", found(&["claude-m1"], None)).await;
     assert!(entry(&db, "claude", "default").await.aliases.is_empty());
     assert!(model_policy::load_aliases(&db).await.is_empty());
+}
+
+async fn project(db: &Db, id: &str, claude: Option<&str>, codex: Option<&str>, claude_account: Option<&str>) {
+    sqlx::query("INSERT INTO projects (id, name, path, created_at, default_model_claude, default_model_codex, claude_account_id) VALUES (?, ?, ?, 'c', ?, ?, ?)")
+        .bind(id)
+        .bind(format!("Project {id}"))
+        .bind(format!("/{id}"))
+        .bind(claude)
+        .bind(codex)
+        .bind(claude_account)
+        .execute(db)
+        .await
+        .unwrap();
+}
+
+async fn saved_defaults(db: &Db, id: &str) -> (Option<String>, Option<String>) {
+    sqlx::query_as("SELECT default_model_claude, default_model_codex FROM projects WHERE id = ?").bind(id).fetch_one(db).await.unwrap()
+}
+
+/// A CLI update dropped a model a project saved as its own default: the next repair
+/// makes it follow the global default (NULL, 0033); a listed one, a project pinned to
+/// an account never scanned, and an alias the scan did not map are left alone.
+#[tokio::test]
+async fn a_scan_clears_project_defaults_the_catalog_dropped() {
+    let db = memory_db().await;
+    add_account(&db, "claude", "a1", true).await;
+    add_account(&db, "codex", "x1", true).await;
+    scanned(&db, "claude", &["claude-m1", "claude-m2"], Some("claude-m1")).await;
+    scanned(&db, "codex", &["gpt-a"], Some("gpt-a")).await;
+    add_account(&db, "claude", "a2", false).await;
+    project(&db, "p1", Some("claude-gone"), None, None).await;
+    project(&db, "p2", Some("claude-m1"), Some("gpt-a"), None).await;
+    project(&db, "p3", None, Some("gpt-gone"), None).await;
+    project(&db, "p4", Some("claude-gone"), None, Some("a2")).await;
+    project(&db, "p5", Some("sonnet"), None, None).await;
+
+    let repaired = repair_defaults(&db).await.unwrap();
+    let cleared: Vec<_> = repaired.projects.iter().map(|c| (c.engine, c.id.as_str(), c.name.as_str(), c.from.as_str())).collect();
+    assert_eq!(cleared, [("claude", "p1", "Project p1", "claude-gone"), ("codex", "p3", "Project p3", "gpt-gone")]);
+    assert_eq!(saved_defaults(&db, "p1").await, (None, None));
+    assert_eq!(saved_defaults(&db, "p2").await, (Some("claude-m1".into()), Some("gpt-a".into())));
+    assert_eq!(saved_defaults(&db, "p3").await, (None, None));
+    assert_eq!(saved_defaults(&db, "p4").await.0.as_deref(), Some("claude-gone"), "its account has no scan");
+    assert_eq!(saved_defaults(&db, "p5").await.0.as_deref(), Some("sonnet"), "not governed without an alias map");
+}
+
+/// No proof while a scan runs or the sign-in is unconfirmed; the scan's own end repairs.
+#[tokio::test]
+async fn a_running_scan_clears_no_project_default() {
+    let db = memory_db().await;
+    add_account(&db, "claude", "a1", true).await;
+    scanned(&db, "claude", &["claude-m1"], Some("claude-m1")).await;
+    project(&db, "p1", Some("claude-gone"), None, None).await;
+
+    let jobs = reserve_with(&db, "claude", Some("a1")).await;
+    assert!(repair_defaults(&db).await.unwrap().is_empty());
+    assert_eq!(saved_defaults(&db, "p1").await.0.as_deref(), Some("claude-gone"), "scanning");
+
+    complete(&db, &jobs[0].0, &jobs[0].1, found(&["claude-m1"], Some("claude-m1"))).await.unwrap();
+    assert_eq!(saved_defaults(&db, "p1").await.0, None, "the finished scan repairs it");
+
+    project(&db, "p2", Some("claude-gone"), None, None).await;
+    let (_, claude) = profiles(&db, "claude").await.unwrap();
+    let _guard = LOCK.lock().await;
+    reserve(&db, "claude", Vec::new(), &[(claude[0].clone(), "auth status timed out".into())], None).await.unwrap();
+    repair_defaults(&db).await.unwrap();
+    drop(_guard);
+    assert_eq!(saved_defaults(&db, "p2").await.0.as_deref(), Some("claude-gone"), "sign-in not confirmed");
 }

@@ -178,7 +178,7 @@ mod tests {
             "let claim = crate::runs::claim::take(&registry, &run_id).await?;",
             &[
                 "sqlx::query",
-                "checked_model(",
+                "checked_resume_model(",
                 "effective_run_claude_account(",
                 "enforce_budget(",
                 "mirror_claude_transcript_for_account(",

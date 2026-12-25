@@ -3,6 +3,9 @@
 //! session that started keeps its engine, and a side chat keeps its main
 //! session's from creation; a model must be one its account
 //! discovered, as filtered for its project (`models::eligible_model_ids`).
+//! A resume whose own model is no longer eligible continues on a replacement
+//! ([`checked_resume_model`]); a model the user names, other than the run's own,
+//! is refused, never swapped.
 //! Conductor workers are routed by their Conductor and are not checked here.
 //!
 //! Every check runs before the caller writes anything, so a refusal leaves the
@@ -11,6 +14,8 @@
 use sqlx::Row;
 
 use crate::db::Db;
+use crate::model_policy::resolve::Reason;
+use crate::model_policy::{catalog_gate, resolve_allowed, EnabledModels};
 
 /// What a check needs from the run row.
 pub(crate) struct RunSelection {
@@ -111,7 +116,8 @@ fn unavailable(model: &str) -> String {
 
 /// The model this turn uses: the pick, else the run's own, else the default
 /// order the composer shows (project → app → reported → first eligible). A
-/// named model the account did not discover is refused, never swapped.
+/// named model the account did not discover is refused, never swapped (a resume
+/// replaces the run's own instead: [`checked_resume_model`]).
 pub(crate) async fn model(
     db: &Db,
     engine: &str,
@@ -145,6 +151,68 @@ pub(crate) async fn checked_model(
 ) -> Result<String, String> {
     let account = resolved_account(db, engine, project_id, pick).await?;
     model(db, engine, project_id, account.as_deref(), picked, previous).await
+}
+
+/// A model a resume put in place of the session's own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ModelReplaced {
+    pub from: String,
+    pub to: String,
+}
+
+impl ModelReplaced {
+    /// The run-log line (English, like the other `[log:*]` lines).
+    pub fn note(&self) -> String {
+        format!("[log:info] Model {} is no longer available, so this session continues with {}.\n", self.from, self.to)
+    }
+}
+
+/// [`checked_model`] for a resume: the session's own model that is no longer
+/// eligible (turned off, or gone from its account's catalog) and not picked again
+/// is replaced by the one replacement rule (`model_policy::resolve_allowed`), else
+/// by the default order of a new session, instead of refused. The composer resends
+/// the run's own model as the pick, so that is no choice; another model picked that
+/// is not eligible is still `session_model_unavailable`.
+pub(crate) async fn checked_resume_model(
+    db: &Db,
+    engine: &str,
+    project_id: &str,
+    pick: Option<&str>,
+    picked: Option<&str>,
+    previous: Option<&str>,
+) -> Result<(String, Option<ModelReplaced>), String> {
+    let account = resolved_account(db, engine, project_id, pick).await?;
+    let account = account.as_deref();
+    let previous = wanted(previous);
+    let picked = wanted(picked).filter(|p| Some(*p) != previous);
+    let Some(previous) = previous.filter(|_| picked.is_none()) else {
+        return model(db, engine, project_id, account, picked, previous).await.map(|m| (m, None));
+    };
+    let ids = crate::commands::models::eligible_model_ids(db, engine, Some(project_id), account).await?;
+    if ids.is_empty() {
+        return Err(no_model(engine));
+    }
+    if ids.iter().any(|id| id == previous) {
+        return Ok((previous.to_string(), None));
+    }
+    // Eligible = Settings ∩ project list ∩ the account's catalog, so "off" here covers both.
+    let (catalog, aliases) = catalog_gate::load_for(db, engine, account).await;
+    let on = match engine {
+        "codex" => EnabledModels { codex: Some(ids.clone()), ..Default::default() },
+        _ => EnabledModels { claude: Some(ids.clone()), ..Default::default() },
+    };
+    let allowed = resolve_allowed(engine, previous, &on.with_claude_aliases(aliases), &catalog);
+    let reason = allowed.reason;
+    let to = match (reason, allowed.model) {
+        (Reason::SameFamily | Reason::NearestSlug, Some(m)) => m,
+        // Not a value the list governs (a Claude alias the scan did not map): refused as before.
+        (Reason::Kept, _) => return Err(unavailable(previous)),
+        _ => crate::commands::models::default_model_id(db, engine, Some(project_id), account)
+            .await?
+            .unwrap_or_else(|| ids[0].clone()),
+    };
+    tracing::info!(event = "session_model_replaced", engine, project_id, from = previous, to = %to, reason = reason.as_str());
+    Ok((to.clone(), Some(ModelReplaced { from: previous.to_string(), to })))
 }
 
 /// Whether a start or resume was refused by these checks (a retry cannot help:

@@ -2,7 +2,7 @@
 //! simulated scans (`models::fixtures`): no CLI, no account login.
 
 use super::*;
-use crate::commands::models::fixtures::{add_account, memory_db, scanned};
+use crate::commands::models::fixtures::{add_account, memory_db, scanned, set};
 use crate::commands::models::eligible_model_ids;
 
 const LARGE: &str = "claude-opus-5-5[1m]";
@@ -158,6 +158,66 @@ async fn a_run_whose_own_model_is_now_off_is_refused_not_kept() {
     assert_eq!(model(&db, "claude", "p1", Some("ca-1"), Some(LARGE), Some(OPUS)).await.unwrap(), LARGE);
 }
 
+/// Claude `ca-1` (default, no alias map) lists two Opus ids and a Sonnet; Codex
+/// `cx-1` three slugs in catalog order. Project `p1` has no defaults of its own.
+async fn resume_fixture() -> Db {
+    let db = memory_db().await;
+    add_account(&db, "claude", "ca-1", true).await;
+    scanned(&db, "claude", &[OPUS, "claude-opus-4-8", "claude-sonnet-5-5"], Some(OPUS)).await;
+    add_account(&db, "codex", "cx-1", true).await;
+    scanned(&db, "codex", &["gpt-a", "gpt-b", "gpt-c"], Some("gpt-a")).await;
+    sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'p', '/p', 'c')").execute(&db).await.unwrap();
+    db
+}
+
+/// A resume's model check of `p1` on the default account: the model and the run-log notice.
+async fn resume(db: &Db, engine: &str, picked: Option<&str>, previous: Option<&str>) -> Result<(String, Option<String>), String> {
+    checked_resume_model(db, engine, "p1", None, picked, previous).await.map(|(m, r)| (m, r.map(|r| r.note())))
+}
+
+fn replaced(from: &str, to: &str) -> Result<(String, Option<String>), String> {
+    Ok((to.to_string(), Some(format!("[log:info] Model {from} is no longer available, so this session continues with {to}.\n"))))
+}
+
+#[tokio::test]
+async fn a_resume_continues_on_a_replacement_for_its_own_dead_model() {
+    let db = resume_fixture().await;
+    // Claude: the CLI dropped the session's Opus; the composer resends it as the pick.
+    let gone = "claude-opus-4-1";
+    assert_eq!(resume(&db, "claude", None, Some(gone)).await, replaced(gone, OPUS));
+    assert_eq!(resume(&db, "claude", Some(gone), Some(gone)).await, replaced(gone, OPUS));
+    // Still listed: kept, no notice.
+    assert_eq!(resume(&db, "claude", None, Some(OPUS)).await, Ok((OPUS.to_string(), None)));
+    // No family left: the default order of a new session (the app default here).
+    set(&db, "claude_model", "claude-sonnet-5-5").await;
+    assert_eq!(resume(&db, "claude", None, Some("claude-haiku-4-5")).await, replaced("claude-haiku-4-5", "claude-sonnet-5-5"));
+    // Turned off in Settings: the newest Opus still on.
+    set(&db, "enabled_models", r#"{"claude":["claude-opus-4-8","claude-sonnet-5-5"],"codex":["gpt-a","gpt-c"]}"#).await;
+    assert_eq!(resume(&db, "claude", Some(OPUS), Some(OPUS)).await, replaced(OPUS, "claude-opus-4-8"));
+    // An alias the scan did not map is not governed: refused as before.
+    let refused = resume(&db, "claude", None, Some("sonnet")).await.unwrap_err();
+    assert!(refused.starts_with("session_model_unavailable: Model 'sonnet'"), "{refused}");
+    // Codex: an off slug moves to the nearest one on (tie toward the head) ...
+    assert_eq!(resume(&db, "codex", None, Some("gpt-b")).await, replaced("gpt-b", "gpt-a"));
+    // ... a slug the catalog dropped to the default order.
+    set(&db, "codex_model", "gpt-c").await;
+    assert_eq!(resume(&db, "codex", Some("gpt-gone"), Some("gpt-gone")).await, replaced("gpt-gone", "gpt-c"));
+}
+
+#[tokio::test]
+async fn a_resume_that_picks_a_dead_model_is_refused() {
+    let db = resume_fixture().await;
+    for (engine, previous, picked) in [
+        ("claude", Some(OPUS), "claude-opus-4-1"),
+        ("claude", Some("claude-opus-4-1"), "claude-opus-4-0"),
+        ("codex", Some("gpt-a"), "gpt-gone"),
+        ("codex", None, "gpt-gone"),
+    ] {
+        let refused = resume(&db, engine, Some(picked), previous).await.unwrap_err();
+        assert!(refused.starts_with(&format!("session_model_unavailable: Model '{picked}'")), "{refused}");
+    }
+}
+
 /// Every way in checks before its first write: start and retry (engine, then
 /// model before the unattended flag, the account snapshot and the running
 /// mark), resume (before the transcript copy and the mark), account switches
@@ -184,7 +244,8 @@ fn every_entry_point_checks_before_it_writes() {
     before(start, "session_selection::checked_model(", &["resolve_runtime_account(", "codex_start_account(", "skill_proposals::set(", "start_mark::mark_running("]);
     let resume = include_str!("resume.rs").replace("\r\n", "\n");
     let resume = body(&resume, "pub(crate) async fn resume_run_with(");
-    before(resume, "session_selection::checked_model(", &["effective_run_claude_account(", "run_codex_account(", "mirror_codex_rollout_for_account(", "mirror_claude_transcript_for_account(", "UPDATE runs SET"]);
+    before(resume, "session_selection::checked_resume_model(", &["effective_run_claude_account(", "run_codex_account(", "mirror_codex_rollout_for_account(", "mirror_claude_transcript_for_account(", "UPDATE runs SET"]);
+    assert!(resume.contains("buf.push_str(&model_replaced.as_ref().map(|r| r.note()).unwrap_or_default());"));
     let claude = include_str!("account.rs").replace("\r\n", "\n");
     before(&claude, "session_selection::check_account(", &["if status == \"running\" {", "mirror_claude_transcript_for_account("]);
     let codex = include_str!("../run_codex_account.rs").replace("\r\n", "\n");

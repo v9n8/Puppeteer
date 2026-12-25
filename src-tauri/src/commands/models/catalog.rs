@@ -2,6 +2,7 @@
 //! lock so a removal or another login can invalidate a pending result.
 
 use super::*;
+use super::project_defaults;
 use crate::commands::lists_sync::{emit_changed, ListKind};
 use crate::commands::{claude_accounts, claude_model_list, codex_accounts, session_defaults};
 use crate::model_policy::{self, EnabledModels};
@@ -268,7 +269,7 @@ async fn complete(
     source: &Source,
     lifetime: &str,
     outcome: Result<Discovery, String>,
-) -> Result<Vec<String>, String> {
+) -> Result<Repaired, String> {
     let _guard = LOCK.lock().await;
     let (_, mut map) = current_map(db, source.engine).await?;
     // A removal, re-add or identity change since the reservation makes this result stale.
@@ -276,7 +277,7 @@ async fn complete(
         .get_mut(&source.id)
         .filter(|e| e.lifetime == lifetime && matches(e, source))
     else {
-        return Ok(Vec::new());
+        return Ok(Repaired::default());
     };
     entry.scanning = None;
     match outcome {
@@ -299,16 +300,17 @@ async fn complete(
 
 /// Tell every window and a paired controller what changed. Repaired settings go
 /// through `settings:changed`, so an open Settings form follows them without
-/// losing its own unsaved fields.
-pub(super) fn announce(app: &AppHandle, catalog: bool, repaired: Vec<String>) {
+/// losing its own unsaved fields; cleared project defaults get their own event.
+pub(super) fn announce(app: &AppHandle, catalog: bool, repaired: Repaired) {
     if catalog {
         emit_changed(app, ListKind::ModelCatalog);
     }
-    if !repaired.is_empty() {
-        if let Err(e) = app.emit("settings:changed", serde_json::json!({ "keys": repaired })) {
+    if !repaired.keys.is_empty() {
+        if let Err(e) = app.emit("settings:changed", serde_json::json!({ "keys": repaired.keys })) {
             tracing::warn!(error = %e, "settings:changed emit failed");
         }
     }
+    project_defaults::announce(app, &repaired.projects);
     model_policy::notify_changed(app);
 }
 
@@ -341,7 +343,7 @@ async fn scan(app: &AppHandle, db: &Db, (source, lifetime, _flight): Job) -> Res
             if let Err(again) = release(db, &source, &lifetime, &e).await {
                 tracing::warn!(error = %again, "could not release a failed model scan");
             }
-            announce(app, true, Vec::new());
+            announce(app, true, Repaired::default());
             Err(e)
         }
     }
@@ -543,9 +545,25 @@ pub(crate) async fn default_model_id(
     Ok(selection(db, engine, project_id, account_id).await?.1)
 }
 
-/// Seed or repair the app's default engine and models from the active sources.
-/// Returns the setting keys it rewrote. Waits while an active source is scanning.
-pub(super) async fn repair_defaults(db: &Db) -> Result<Vec<String>, String> {
+/// What a defaults repair changed.
+#[derive(Debug, Default)]
+pub(super) struct Repaired {
+    /// The setting keys it rewrote.
+    pub keys: Vec<String>,
+    /// The project defaults it cleared (the CLI no longer lists them).
+    pub projects: Vec<project_defaults::Cleared>,
+}
+
+impl Repaired {
+    fn is_empty(&self) -> bool {
+        self.keys.is_empty() && self.projects.is_empty()
+    }
+}
+
+/// Seed or repair the app's default engine and models from the active sources,
+/// and clear project defaults the catalog dropped. Waits while an active source
+/// is scanning.
+pub(super) async fn repair_defaults(db: &Db) -> Result<Repaired, String> {
     let caches = snapshot(db).await?;
     // IMMEDIATE: it reads before it writes, and a deferred BEGIN fails at once when another writer holds the lock.
     let mut tx = db.begin_with("BEGIN IMMEDIATE").await.map_err(|e| e.to_string())?;
@@ -568,7 +586,7 @@ pub(super) async fn repair_defaults(db: &Db) -> Result<Vec<String>, String> {
     ] {
         let Some(entry) = map.get(key) else { continue };
         if entry.scanning.is_some() {
-            return Ok(Vec::new());
+            return Ok(Repaired::default());
         }
         if entry.refreshed_at.is_none() || entry.check_error.is_some() {
             unsettled.push(name);
@@ -602,8 +620,9 @@ pub(super) async fn repair_defaults(db: &Db) -> Result<Vec<String>, String> {
             .map_err(|e| e.to_string())?;
         keys.push(key);
     }
+    let projects = project_defaults::clear_gone(&mut tx, &caches).await?;
     tx.commit().await.map_err(|e| e.to_string())?;
-    Ok(keys)
+    Ok(Repaired { keys, projects })
 }
 
 /// The app default an enabled-models save moves to: the active source's reported

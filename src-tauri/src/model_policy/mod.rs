@@ -6,8 +6,13 @@
 //! `[]` leaves only "Default (engine picks)".
 //!
 //! A new session, a Conductor worker and a schedule are refused a model that is off
-//! ([`ensure_allowed`], called by `runs::start_run_inner` and `resume_run_with`).
-//! A run keeps the model it already ran with, so an old session still resumes.
+//! ([`ensure_allowed`], called by `runs::start_run_inner` and `resume_run_with`); a
+//! worker is moved off it first (`runs::routing::runtime_guard`), and off a model the
+//! ready catalog no longer lists ([`catalog_gate`]). A resumed session whose own model
+//! is off or no longer listed continues on the replacement with a run-log notice
+//! (`session_selection::checked_resume_model`); a model the user picks is refused.
+//! A worker's retry keeps the model it already ran with while the list turns it off,
+//! but not one the ready catalog dropped (the CLI cannot run it).
 //! Saving the list through [`save::save_enabled_models`] also moves every default
 //! that names a model now off, so the refusal is only a safety net for the paths
 //! that write the setting directly (`update_setting` from Remote, a restored backup).
@@ -15,6 +20,7 @@
 //! A Claude alias (`haiku`, `opus[1m]`…) is off with the id the last scan says it
 //! runs ([`AliasMap`]); before any scan an alias is not governed.
 
+pub mod catalog_gate;
 pub mod project;
 pub mod resolve;
 pub mod save;
@@ -137,7 +143,8 @@ pub struct ModelBlocked {
 }
 
 /// Whether a run of `engine` may use `model`. `previous` is the model the run
-/// already ran with: keeping it is always allowed, so an old session resumes.
+/// already ran with: keeping it is allowed, so a worker's retry keeps its model; a
+/// session's resume has replaced an unusable one before (`checked_resume_model`).
 pub fn check_model(
     engine: &str,
     model: Option<&str>,

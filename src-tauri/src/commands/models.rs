@@ -3,6 +3,7 @@
 //! An available profile is scanned once. Explicit refreshes use the same lifecycle.
 
 mod catalog;
+mod project_defaults;
 pub(crate) use catalog::{default_model_id, eligible_model_ids, preferred, reconcile_soon, replacement, snapshot};
 pub(super) use catalog::{invalidate, refresh, Discovery};
 #[cfg(test)]

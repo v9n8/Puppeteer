@@ -140,6 +140,11 @@ fn active_aliases_list_what_a_sub_agent_may_run() {
 async fn worker_db(worker: &str, engine: &str, model: Option<&str>) -> Db {
     let db = crate::commands::response_styles::tests::test_db().await;
     scanned_aliases(&db).await;
+    insert_worker(&db, worker, engine, model).await;
+    db
+}
+
+async fn insert_worker(db: &Db, worker: &str, engine: &str, model: Option<&str>) {
     sqlx::query(
         "INSERT INTO runs (id, project_id, type, engine, role, conductor_run_id, model, effort, status, created_at) \
          VALUES ('c42', 'p1', 'session', 'claude', 'conductor', NULL, 'claude-opus-5-5', 'high', 'running', 'c'), \
@@ -148,10 +153,9 @@ async fn worker_db(worker: &str, engine: &str, model: Option<&str>) -> Db {
     .bind(worker)
     .bind(engine)
     .bind(model)
-    .execute(&db)
+    .execute(db)
     .await
     .unwrap();
-    db
 }
 
 async fn worker_row(db: &Db, worker: &str) -> (Option<String>, Option<String>, Option<String>) {
@@ -278,6 +282,76 @@ async fn an_escalation_retry_row_gets_the_clamp() {
     assert_eq!(failed, None);
 }
 
+/// Mark the native Claude source's entry (`default`) as `field` = `value`, as a running
+/// scan or a failed sign-in check leaves it.
+async fn mark_claude_entry(db: &Db, field: &str, value: &str) {
+    sqlx::query("UPDATE settings SET value = json_set(value, ?, ?) WHERE key = 'claude_models_cache_by_account'")
+        .bind(format!("$.default.{field}"))
+        .bind(value)
+        .execute(db)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_worker_on_a_model_the_catalog_dropped_moves() {
+    // Claude: the project default names an Opus the CLI no longer lists; nothing is off by the list.
+    let gone = "claude-opus-4-1";
+    let db = worker_db("w42-gone", "claude", None).await;
+    let (model, moved) = for_worker(&db, "w42-gone", "p1", "claude", true, Some(gone.into()), None).await;
+    assert_eq!(model.as_deref(), Some("claude-opus-5-5"), "the newest Opus the catalog lists");
+    let moved = moved.expect("moved");
+    assert!(moved.not_in_catalog);
+    assert_eq!(moved.note(), "[log:info] Model claude-opus-4-1 is no longer in the CLI's model list, so this worker uses claude-opus-5-5.\n");
+    assert_eq!(take_clamp("w42-gone").as_deref(), Some("claude-opus-4-1→claude-opus-5-5"));
+    // The CLI cannot run it even when the worker ran with it before.
+    let (model, _) = for_worker(&db, "w42-gone", "p1", "claude", true, Some(gone.into()), Some(gone)).await;
+    assert_eq!(model.as_deref(), Some("claude-opus-5-5"));
+
+    // Codex: a slug the catalog dropped has no position, so the engine's default rule picks.
+    let db = crate::commands::response_styles::tests::test_db().await;
+    add_account(&db, "codex", "x1", true).await;
+    scanned(&db, "codex", &["gpt-a", "gpt-b"], Some("gpt-a")).await;
+    insert_worker(&db, "w42-gone-codex", "codex", None).await;
+    let (model, moved) = for_worker(&db, "w42-gone-codex", "p1", "codex", true, Some("gpt-gone".into()), None).await;
+    assert_eq!((model.as_deref(), moved.as_ref().map(|m| m.reason)), (Some("gpt-a"), Some("engine_default")));
+    assert_eq!(take_clamp("w42-gone-codex").as_deref(), Some("gpt-gone→gpt-a"));
+}
+
+#[tokio::test]
+async fn a_worker_keeps_its_model_until_the_catalog_is_ready() {
+    // Codex was never scanned: no proof the slug is gone.
+    let db = worker_db("w42-unready", "claude", None).await;
+    let (model, moved) = for_worker(&db, "w42-unready", "p1", "codex", true, Some("gpt-gone".into()), None).await;
+    assert_eq!((model.as_deref(), moved), (Some("gpt-gone"), None));
+    // Claude while a scan runs, then after a sign-in check that could not answer.
+    let gone = "claude-opus-4-1";
+    mark_claude_entry(&db, "scanning", "elsewhere").await;
+    let (model, moved) = for_worker(&db, "w42-unready", "p1", "claude", true, Some(gone.into()), None).await;
+    assert_eq!((model.as_deref(), moved), (Some(gone), None), "scanning");
+    sqlx::query("UPDATE settings SET value = json_remove(value, '$.default.scanning') WHERE key = 'claude_models_cache_by_account'")
+        .execute(&db)
+        .await
+        .unwrap();
+    mark_claude_entry(&db, "check_error", "auth status timed out").await;
+    let (model, moved) = for_worker(&db, "w42-unready", "p1", "claude", true, Some(gone.into()), None).await;
+    assert_eq!((model.as_deref(), moved), (Some(gone), None), "sign-in not confirmed");
+    // No Claude scan at all.
+    let db = crate::commands::response_styles::tests::test_db().await;
+    insert_worker(&db, "w42-unscanned", "claude", None).await;
+    let (model, moved) = for_worker(&db, "w42-unscanned", "p1", "claude", true, Some(gone.into()), None).await;
+    assert_eq!((model.as_deref(), moved), (Some(gone), None), "no scan");
+}
+
+#[tokio::test]
+async fn an_alias_with_no_scan_map_is_not_moved_by_the_catalog() {
+    let db = crate::commands::response_styles::tests::test_db().await;
+    scanned(&db, "claude", REAL_SCAN, Some("claude-opus-5-5")).await;
+    insert_worker(&db, "w42-no-map", "claude", None).await;
+    let (model, moved) = for_worker(&db, "w42-no-map", "p1", "claude", true, Some("sonnet".into()), None).await;
+    assert_eq!((model.as_deref(), moved), (Some("sonnet"), None), "an alias the scan did not map is not governed");
+}
+
 fn section<'a>(src: &'a str, from: &str, to: &str) -> &'a str {
     let body = &src[src.find(from).unwrap()..];
     &body[..body.find(to).unwrap()]
@@ -291,13 +365,13 @@ fn start_and_resume_move_a_worker_before_the_check() {
     let start = include_str!("../../commands/runs/start.rs").replace("\r\n", "\n");
     let resume = include_str!("../../commands/runs/resume.rs").replace("\r\n", "\n");
     let net = "crate::runs::routing::runtime_guard::for_worker(";
-    for (body, logged) in [
-        (section(&start, "pub(crate) async fn start_run_inner(", "\n}\n"), "log_buf.lock().await.push_str(&moved.note());"),
-        (section(&resume, "pub(crate) async fn resume_run_with(", "\n}\n"), "buf.push_str(&model_moved.as_ref().map(|m| m.note()).unwrap_or_default());"),
+    for (body, check, logged) in [
+        (section(&start, "pub(crate) async fn start_run_inner(", "\n}\n"), "session_selection::checked_model(", "log_buf.lock().await.push_str(&moved.note());"),
+        (section(&resume, "pub(crate) async fn resume_run_with(", "\n}\n"), "session_selection::checked_resume_model(", "buf.push_str(&model_moved.as_ref().map(|m| m.note()).unwrap_or_default());"),
     ] {
         let at = |s: &str| body.find(s).unwrap_or_else(|| panic!("missing {s}"));
         assert_eq!(body.matches(net).count(), 1);
-        assert!(at("session_selection::checked_model(") < at(net) && at(net) < at("crate::model_policy::ensure_allowed("));
+        assert!(at(check) < at(net) && at(net) < at("crate::model_policy::ensure_allowed("));
         assert!(body[at(net)..at("crate::model_policy::ensure_allowed(")].contains("is_worker"), "only a worker moves");
         assert!(body.contains(logged), "{logged}");
     }

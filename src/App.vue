@@ -38,6 +38,7 @@ import { useRoutingNotice } from '@/composables/useRoutingNotice'
 import { useAutoDoneToast } from '@/composables/useAutoDoneToast'
 import { useImpactAppliedToast } from '@/composables/useImpactAppliedToast'
 import { useDefaultAccountToast } from '@/composables/useDefaultAccountToast'
+import { useProjectDefaultsRepairedToast } from '@/composables/useProjectDefaultsRepairedToast'
 import { useDataRootNotice } from '@/composables/useDataRootNotice'
 import { useVaultOpenGuard } from '@/composables/useVaultOpenGuard'
 import { useFindShortcut } from '@/composables/usePageFind'
@@ -194,6 +195,7 @@ const startRoutingNotice = useRoutingNotice()
 const startAutoDoneToast = useAutoDoneToast()
 const startImpactAppliedToast = useImpactAppliedToast()
 const startDefaultAccountToast = useDefaultAccountToast()
+const startProjectDefaultsToast = useProjectDefaultsRepairedToast()
 const startDataRootNotice = useDataRootNotice()
 
 // The page on screen whose feature was just switched off (Settings, another
@@ -488,6 +490,8 @@ onMounted(async () => {
   void startImpactAppliedToast()
   // A deleted default account handed over to another one (or to none).
   void startDefaultAccountToast()
+  // Project default models a catalog scan cleared (one toast per engine).
+  void startProjectDefaultsToast()
   // An older data folder still beside the home root (shown once).
   void startDataRootNotice()
 
