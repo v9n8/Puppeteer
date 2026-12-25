@@ -66,10 +66,13 @@ pub(super) fn merge_prior_window_status(snapshot: &mut Value, prior: &Option<Val
     }
 }
 
-/// Whether the prior `status_at` falls inside the window the fresh `resets_at`
-/// ends, i.e. on or after `resets_at - window length`. The start is derived
-/// rather than comparing `resets_at` strings, since each `/usage` read carries a
-/// different fraction of a second. Times that don't parse keep the status.
+/// Whether the prior status belongs to the window the fresh `resets_at` ends.
+/// A status stamped while the prior window still ran, when that window has a
+/// different reset (beyond the few seconds each `/usage` read varies by),
+/// belongs to that one, even inside the fresh window's span: Anthropic can
+/// reset a quota early and start the next window (RT-87). Otherwise it must
+/// fall on or after `resets_at - window length`; the start is derived rather
+/// than comparing `resets_at` strings. Times that don't parse keep the status.
 fn status_in_current_window(
     key: &str,
     fresh: &serde_json::Map<String, Value>,
@@ -84,10 +87,17 @@ fn status_in_current_window(
         v.and_then(|v| v.as_str())
             .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
     };
-    match (time(fresh.get("resets_at")), time(prior.get("status_at"))) {
-        (Some(resets_at), Some(status_at)) => status_at >= resets_at - length,
-        _ => true,
+    let (Some(resets_at), Some(status_at)) = (time(fresh.get("resets_at")), time(prior.get("status_at"))) else {
+        return true;
+    };
+    if let Some(prior_reset) = time(prior.get("resets_at")) {
+        let slack = crate::runs::plan_usage_order::SAME_WINDOW_SLACK_SECS;
+        let same_window = (resets_at - prior_reset).num_seconds().abs() <= slack;
+        if !same_window && status_at < prior_reset {
+            return false;
+        }
     }
+    status_at >= resets_at - length
 }
 
 /// Map a raw `rate_limit_event` status string onto our tri-state severity.
@@ -195,6 +205,42 @@ mod plan_usage_tests {
         let w = five_hour_merge("2026-11-20T06:40:00Z");
         assert_eq!(w["status"].as_str(), Some("blocked"));
         assert_eq!(w["status_at"].as_str(), Some("2026-11-20T06:40:00Z"));
+    }
+
+    #[test]
+    fn merge_drops_status_from_a_window_reset_early() {
+        // 2026-12-25: the 5 h window ending 07:30 hit 100% at 07:04:58; Anthropic
+        // then reset the quota and the next window ends 12:00 (started 07:00).
+        let mut fresh = serde_json::json!({
+            "windows": {
+                "five_hour": { "utilization": 0.0, "resets_at": "2026-12-25T12:00:00+00:00", "status": null, "status_at": null },
+            }
+        });
+        let prior = Some(serde_json::json!({
+            "windows": {
+                "five_hour": { "utilization": 100.0, "resets_at": "2026-12-25T07:30:00+00:00", "status": "blocked", "status_at": "2026-12-25T07:04:58.029575+00:00" },
+            }
+        }));
+        merge_prior_window_status(&mut fresh, &prior);
+        let w = &fresh["windows"]["five_hour"];
+        assert!(w["status"].is_null());
+        assert!(w["status_at"].is_null());
+    }
+
+    #[test]
+    fn merge_keeps_status_for_the_same_reset_read_a_moment_off() {
+        let mut fresh = serde_json::json!({
+            "windows": {
+                "five_hour": { "utilization": 99.0, "resets_at": "2026-12-25T07:29:59.982349+00:00", "status": null, "status_at": null },
+            }
+        });
+        let prior = Some(serde_json::json!({
+            "windows": {
+                "five_hour": { "utilization": 100.0, "resets_at": "2026-12-25T07:30:00+00:00", "status": "blocked", "status_at": "2026-12-25T07:04:58Z" },
+            }
+        }));
+        merge_prior_window_status(&mut fresh, &prior);
+        assert_eq!(fresh["windows"]["five_hour"]["status"].as_str(), Some("blocked"));
     }
 
     #[test]

@@ -17,6 +17,11 @@
 //!
 //! RT-62: a `rate_limit_event`'s `unifiedWindows` is the server's live % and
 //! skips this: Anthropic can reset a quota without moving the reset.
+//!
+//! RT-87: so can a `/usage` read, and its numbers come as one answer. A read
+//! with a window reset later than stored is newer as a whole and lands, a
+//! lower % with an unmoved reset included; one with a window reset earlier
+//! is an old answer as a whole and keeps every stored window.
 
 use chrono::{DateTime, Utc};
 use serde_json::Value;
@@ -64,7 +69,7 @@ fn five_hour_percent(snapshot: &Value) -> Option<f64> {
 /// off the events' whole second, on either side (`07:00:00.465069+00:00` or
 /// `06:59:59.982349+00:00` vs `07:00:00`), so cutting to the minute can put
 /// the same window a minute early. Real windows are hours apart.
-const SAME_WINDOW_SLACK_SECS: i64 = 300;
+pub(crate) const SAME_WINDOW_SLACK_SECS: i64 = 300;
 
 /// A window's reset, in epoch seconds.
 fn reset_secs(window: &Value) -> Option<i64> {
@@ -82,9 +87,39 @@ struct Kept {
     stored_reset: String,
 }
 
-/// Put the stored % (and its reset) back on every window `snapshot` reads
-/// lower within the same window, or from an earlier one; returns what it
-/// replaced, per window.
+/// Where a fresh read stands against the stored snapshot, judged on every
+/// window both give a reset for.
+#[derive(Clone, Copy, PartialEq)]
+enum ReadAge {
+    /// Some window resets earlier than stored: an answer from before it.
+    Older,
+    /// None earlier, some later: an answer from after it.
+    Newer,
+    /// Every window the stored one.
+    Same,
+}
+
+fn read_age(fresh: &serde_json::Map<String, Value>, prior: &serde_json::Map<String, Value>) -> ReadAge {
+    let mut newer = false;
+    for (key, window) in fresh {
+        let Some(stored) = prior.get(key) else {
+            continue;
+        };
+        let (Some(stored_reset), Some(fresh_reset)) = (reset_secs(stored), reset_secs(window)) else {
+            continue;
+        };
+        if fresh_reset < stored_reset - SAME_WINDOW_SLACK_SECS {
+            return ReadAge::Older;
+        }
+        newer |= fresh_reset > stored_reset + SAME_WINDOW_SLACK_SECS;
+    }
+    if newer { ReadAge::Newer } else { ReadAge::Same }
+}
+
+/// Put the stored window (%, reset, status) back where `snapshot` is stale:
+/// every stored window when the read is older, a lower % when it reads the
+/// same windows; nothing when it is newer. Returns the replaced windows that
+/// had a stored %.
 fn keep_stored_percent(snapshot: &mut Value, prior: Option<&Value>) -> Vec<Kept> {
     let Some(prior_windows) = prior.and_then(|p| p.get("windows")).and_then(Value::as_object) else {
         return Vec::new();
@@ -92,37 +127,41 @@ fn keep_stored_percent(snapshot: &mut Value, prior: Option<&Value>) -> Vec<Kept>
     let Some(windows) = snapshot.get_mut("windows").and_then(Value::as_object_mut) else {
         return Vec::new();
     };
+    let age = read_age(windows, prior_windows);
+    if age == ReadAge::Newer {
+        return Vec::new();
+    }
     let mut kept = Vec::new();
     for (key, fresh) in windows.iter_mut() {
         let Some(stored) = prior_windows.get(key) else {
             continue;
         };
-        let Some(stored_percent) = stored.get("utilization").and_then(Value::as_f64) else {
-            continue;
-        };
-        let (Some(stored_reset), Some(fresh_reset)) = (reset_secs(stored), reset_secs(fresh)) else {
-            continue;
-        };
+        let stored_percent = stored.get("utilization").and_then(Value::as_f64);
         let fresh_percent = fresh.get("utilization").and_then(Value::as_f64);
-        let same_window = (fresh_reset - stored_reset).abs() <= SAME_WINDOW_SLACK_SECS;
-        let stale = if same_window {
-            fresh_percent.is_none_or(|p| p < stored_percent)
-        } else {
-            fresh_reset < stored_reset
+        let same_window = match (reset_secs(stored), reset_secs(fresh)) {
+            (Some(stored_reset), Some(fresh_reset)) => (fresh_reset - stored_reset).abs() <= SAME_WINDOW_SLACK_SECS,
+            _ => false,
         };
-        if stale {
-            // Both parsed as resets above, so both are strings.
-            let reset_text = |w: &Value| w["resets_at"].as_str().unwrap_or_default().to_owned();
-            let fresh_reset = reset_text(fresh);
-            fresh["utilization"] = stored["utilization"].clone();
-            fresh["resets_at"] = stored["resets_at"].clone();
-            kept.push(Kept {
-                window: key.clone(),
-                fresh_percent,
-                fresh_reset,
-                stored_percent,
-                stored_reset: reset_text(stored),
-            });
+        let stale = match (age, stored_percent) {
+            // An old answer: the stored window stands, whatever it holds.
+            (ReadAge::Older, _) => true,
+            // Same: a window with both resets is the stored one.
+            (_, Some(stored)) => same_window && fresh_percent.is_none_or(|p| p < stored),
+            (_, None) => false,
+        };
+        if !stale {
+            continue;
+        }
+        let reset_text = |w: &Value| w["resets_at"].as_str().unwrap_or_default().to_owned();
+        let fresh_reset = reset_text(fresh);
+        let fresh_said = fresh_percent.is_some() || reset_secs(fresh).is_some();
+        for field in ["utilization", "resets_at", "status", "status_at"] {
+            fresh[field] = stored.get(field).cloned().unwrap_or(Value::Null);
+        }
+        // Log only what lost a server value: a stored % over a different one.
+        let lost = |p: &f64| fresh_said && (!same_window || fresh_percent != Some(*p));
+        if let Some(stored_percent) = stored_percent.filter(lost) {
+            kept.push(Kept { window: key.clone(), fresh_percent, fresh_reset, stored_percent, stored_reset: reset_text(stored) });
         }
     }
     kept
@@ -403,6 +442,83 @@ mod tests {
         let s = snapshot(&db).await;
         assert_eq!(s.pointer("/windows/seven_day/utilization"), Some(&json!(0.0)));
         assert_eq!(s.pointer("/windows/seven_day/resets_at"), Some(&reset(WEEK_RESET_EPOCH)));
+    }
+
+    // 2026-12-25: Anthropic reset every quota at ~07:05 UTC; the week kept its reset.
+    const DEC25_WEEK: &str = "2026-12-30T11:00:00+00:00";
+    const DEC25_NEW_5H: &str = "2026-12-25T12:00:00+00:00";
+
+    fn at(t: &str) -> DateTime<Utc> {
+        DateTime::parse_from_rfc3339(t).unwrap().with_timezone(&Utc)
+    }
+
+    fn read_at(five_hour: f64, five_hour_reset: &str, seven_day: f64) -> Value {
+        json!({
+            "rate_limits_available": true,
+            "rate_limits": {
+                "five_hour": { "utilization": five_hour, "resets_at": five_hour_reset },
+                "seven_day": { "utilization": seven_day, "resets_at": DEC25_WEEK },
+            },
+        })
+    }
+
+    #[tokio::test]
+    async fn a_quota_reset_that_keeps_the_weeks_reset_lands_from_a_newer_read() {
+        let db = db().await;
+        // Stored: the old 5 h window at its limit, as the live event left it.
+        let blocked = json!({
+            "fetched_at": "2026-12-25T07:04:58.670721+00:00",
+            "rate_limits_available": true,
+            "windows": {
+                "five_hour": { "utilization": 100.0, "resets_at": "2026-12-25T07:30:00+00:00", "status": "blocked", "status_at": "2026-12-25T07:04:58.029575+00:00" },
+                "seven_day": { "utilization": 52.0, "resets_at": DEC25_WEEK, "status": "allowed", "status_at": "2026-12-25T07:04:58.029575+00:00" },
+            },
+        });
+        sqlx::query("INSERT INTO settings (key, value) VALUES ('plan_usage', ?)").bind(blocked.to_string()).execute(&db).await.unwrap();
+        let probe = |t: &str| Origin { source: "probe", id: None, fetched_at: at(t) };
+        let assert_after_reset = |s: &Value, five_hour: f64| {
+            assert_eq!(s.pointer("/windows/five_hour/utilization"), Some(&json!(five_hour)), "{s}");
+            assert_eq!(s.pointer("/windows/five_hour/resets_at"), Some(&json!(DEC25_NEW_5H)), "{s}");
+            assert_eq!(s.pointer("/windows/five_hour/status"), Some(&Value::Null), "{s}");
+            assert_eq!(s.pointer("/windows/seven_day/utilization"), Some(&json!(0.0)), "{s}");
+            assert_eq!(s.pointer("/windows/seven_day/resets_at"), Some(&json!(DEC25_WEEK)), "{s}");
+        };
+
+        // After the reset: a new 5 h window, and the week at 0% with its reset unmoved.
+        let fresh = read_at(0.0, DEC25_NEW_5H, 0.0);
+        assert!(persist_plan_usage(&db, "plan_usage", &fresh, &probe("2026-12-25T07:06:21Z")).await);
+        assert_after_reset(&snapshot(&db).await, 0.0);
+
+        // `/usage` still answered from before the reset now and then: it puts nothing back.
+        let old = read_at(99.0, "2026-12-25T07:30:00+00:00", 52.0);
+        assert!(persist_plan_usage(&db, "plan_usage", &old, &probe("2026-12-25T07:06:47Z")).await);
+        assert_after_reset(&snapshot(&db).await, 0.0);
+
+        // The new window grows as before.
+        let later = read_at(2.0, DEC25_NEW_5H, 0.0);
+        assert!(persist_plan_usage(&db, "plan_usage", &later, &probe("2026-12-25T07:09:35Z")).await);
+        assert_after_reset(&snapshot(&db).await, 2.0);
+    }
+
+    #[tokio::test]
+    async fn an_older_read_keeps_every_stored_window_and_its_status() {
+        let db = db().await;
+        let stored = json!({
+            "fetched_at": "2026-12-25T08:00:00+00:00",
+            "rate_limits_available": true,
+            "windows": {
+                "five_hour": { "utilization": 100.0, "resets_at": DEC25_NEW_5H, "status": "blocked", "status_at": "2026-12-25T08:00:00+00:00" },
+                "seven_day": { "utilization": 10.0, "resets_at": DEC25_WEEK, "status": "allowed", "status_at": "2026-12-25T08:00:00+00:00" },
+            },
+        });
+        sqlx::query("INSERT INTO settings (key, value) VALUES ('plan_usage', ?)").bind(stored.to_string()).execute(&db).await.unwrap();
+        // An answer about the 5 h window before, with a higher weekly %.
+        let old = read_at(40.0, "2026-12-25T07:30:00+00:00", 52.0);
+        let origin = Origin { source: "probe", id: None, fetched_at: at("2026-12-25T08:01:00Z") };
+        assert!(persist_plan_usage(&db, "plan_usage", &old, &origin).await);
+        let s = snapshot(&db).await;
+        assert_eq!(s["windows"]["five_hour"], stored["windows"]["five_hour"]);
+        assert_eq!(s["windows"]["seven_day"], stored["windows"]["seven_day"]);
     }
 
     #[tokio::test]
