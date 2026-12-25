@@ -16,11 +16,62 @@ pub struct GithubAccount {
     pub created_at: String,
 }
 
+/// Classic PATs answer with an `X-OAuth-Scopes` header; fine-grained PATs (and
+/// GitHub App tokens) send none, as their permissions are set per repository.
+#[derive(Debug, Serialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum TokenKind {
+    Classic,
+    FineGrained,
+}
+
 #[derive(Debug, Serialize)]
 pub struct PatValidation {
     pub username: String,
     pub scopes: Vec<String>,
+    /// `false` only for a classic token lacking `repo`/`public_repo`: a
+    /// fine-grained token has no scope gate, so older readers stop warning.
     pub has_repo_scope: bool,
+    pub token_kind: TokenKind,
+    /// Classic token with repo access but no org-read scope: GitHub then refuses
+    /// team reviewer names in the PR Inbox queries.
+    pub missing_read_org: bool,
+}
+
+/// What the `X-OAuth-Scopes` header says about a token.
+#[derive(Debug, PartialEq, Eq)]
+struct ScopeRead {
+    token_kind: TokenKind,
+    scopes: Vec<String>,
+    has_repo_scope: bool,
+    missing_read_org: bool,
+}
+
+/// The header's presence, not its content, tells the kind: an empty header is a
+/// classic token with no scopes.
+fn read_scopes(header: Option<&str>) -> ScopeRead {
+    let Some(header) = header else {
+        return ScopeRead {
+            token_kind: TokenKind::FineGrained,
+            scopes: Vec::new(),
+            has_repo_scope: true,
+            missing_read_org: false,
+        };
+    };
+    let scopes: Vec<String> = header
+        .split(',')
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    let has = |names: &[&str]| scopes.iter().any(|s| names.contains(&s.as_str()));
+    let has_repo_scope = has(&["repo", "public_repo"]);
+    let missing_read_org = has_repo_scope && !has(&["read:org", "write:org", "admin:org"]);
+    ScopeRead {
+        token_kind: TokenKind::Classic,
+        scopes,
+        has_repo_scope,
+        missing_read_org,
+    }
 }
 
 fn row_to_account(row: &sqlx::sqlite::SqliteRow) -> GithubAccount {
@@ -65,27 +116,21 @@ async fn validate_token(pat: &str) -> Result<PatValidation, String> {
         return Err(format!("GitHub API error: {}", resp.status()));
     }
 
-    let scopes_header = resp
-        .headers()
-        .get("x-oauth-scopes")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("")
-        .to_string();
-
-    let scopes: Vec<String> = scopes_header
-        .split(',')
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .collect();
+    let read = read_scopes(
+        resp.headers()
+            .get("x-oauth-scopes")
+            .and_then(|v| v.to_str().ok()),
+    );
 
     let json: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
     let username = json["login"].as_str().unwrap_or("unknown").to_string();
-    let has_repo_scope = scopes.iter().any(|s| s == "repo" || s == "public_repo");
 
     Ok(PatValidation {
         username,
-        scopes,
-        has_repo_scope,
+        scopes: read.scopes,
+        has_repo_scope: read.has_repo_scope,
+        token_kind: read.token_kind,
+        missing_read_org: read.missing_read_org,
     })
 }
 
@@ -255,3 +300,7 @@ pub async fn get_run_github_accounts(
     )
     .await
 }
+
+#[cfg(test)]
+#[path = "github_accounts_tests.rs"]
+mod tests;

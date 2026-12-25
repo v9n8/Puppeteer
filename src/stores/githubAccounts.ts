@@ -17,6 +17,10 @@ export interface PatValidation {
   username: string
   scopes: string[]
   has_repo_scope: boolean
+  /** Absent from older builds: read as classic. */
+  token_kind?: 'classic' | 'fine_grained'
+  /** Classic token with repo but no org-read scope (team reviewers hidden). */
+  missing_read_org?: boolean
 }
 
 export const useGithubAccountsStore = defineStore('githubAccounts', () => {

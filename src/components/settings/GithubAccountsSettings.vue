@@ -5,7 +5,7 @@
 // (the nav badge counts it too).
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { AlertTriangle, Github, Pencil, Plus, ShieldAlert, Trash2 } from 'lucide-vue-next'
+import { AlertTriangle, Github, Info, Pencil, Plus, ShieldAlert, Trash2 } from 'lucide-vue-next'
 import { Banner, Button, Card, InfoTip, Input } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
@@ -170,6 +170,13 @@ async function handleDeleteAccount(id: string) {
               <p v-if="!validations[acc.id].has_repo_scope" class="text-warning mt-1 flex items-center gap-1">
                 <AlertTriangle class="h-3 w-3" />
                 {{ t('settings.github.missingRepoScope') }}
+              </p>
+              <p v-if="validations[acc.id].token_kind === 'fine_grained'" class="text-muted-foreground mt-1">
+                {{ t('settings.github.fineGrained') }}
+              </p>
+              <p v-if="validations[acc.id].missing_read_org" class="text-muted-foreground mt-1 flex items-center gap-1">
+                <Info class="h-3 w-3" />
+                {{ t('settings.github.noReadOrg') }}
               </p>
             </Banner>
           </template>

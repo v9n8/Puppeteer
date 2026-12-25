@@ -146,6 +146,8 @@
     "validate": "Validate",
     "valid": "Valid",
     "missingRepoScope": "Missing repo/public_repo scope",
+    "fineGrained": "Fine-grained token — permissions are set per repository",
+    "noReadOrg": "No read:org — team reviewers are not shown in PR Inbox",
     "patPlaceholder": "New PAT (leave blank to keep current)",
     "saving": "Saving…",
     "addAccount": "Add account",

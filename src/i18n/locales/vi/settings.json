@@ -146,6 +146,8 @@
     "validate": "Xác thực",
     "valid": "Hợp lệ",
     "missingRepoScope": "Thiếu scope repo/public_repo",
+    "fineGrained": "Token fine-grained — quyền được đặt theo từng repository",
+    "noReadOrg": "Thiếu read:org — PR Inbox không hiện team reviewer",
     "patPlaceholder": "PAT mới (để trống để giữ nguyên)",
     "saving": "Đang lưu…",
     "addAccount": "Thêm tài khoản",

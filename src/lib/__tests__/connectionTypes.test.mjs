@@ -128,9 +128,15 @@ test('labels: type, consumer, secret, status and check keys exist in en and vi',
       ...CONNECTION_CONSUMERS.map(consumerLabelKey),
       ...['validated', 'validatedAt', 'unvalidated', 'needsLogin', 'connected'].map((s) => `settings.connections.status.${s}`),
       'settings.connections.check.ok', 'settings.connections.check.missingScopes', 'settings.github.missingRepoScope',
+      'settings.github.fineGrained', 'settings.github.noReadOrg',
     ]
     for (const key of keys) assert.equal(typeof get(key), 'string', `${locale} ${key}`)
   }
+})
+
+test('ConnectionsSettings: an ok check shows its note when it carries one', () => {
+  const src = read('src/components/settings/ConnectionsSettings.vue')
+  assert.match(src, /c\.outcome === 'ok'\) return \{ outcome: 'ok', text: t\(c\.messageKey \?\? 'settings\.connections\.check\.ok'\) \}/)
 })
 
 test('isConnectionTypeId: the old Settings section ids, nothing else', () => {
@@ -224,6 +230,15 @@ test('checkResult: sign-in markers, plain errors and warnings in a passing resul
   assert.deepEqual(checkResult(gh, { ok: { username: 'octo', scopes: ['repo'], has_repo_scope: true } }), { outcome: 'ok' })
   assert.deepEqual(checkResult(gh, { ok: { username: 'octo', scopes: [], has_repo_scope: false } }),
     { outcome: 'warn', messageKey: 'settings.github.missingRepoScope' })
+  // A fine-grained PAT has no scopes header: neutral line, not a warning.
+  assert.deepEqual(checkResult(gh, { ok: { username: 'octo', scopes: [], has_repo_scope: true, token_kind: 'fine_grained', missing_read_org: false } }),
+    { outcome: 'ok', messageKey: 'settings.github.fineGrained' })
+  assert.deepEqual(checkResult(gh, { ok: { username: 'octo', scopes: [], has_repo_scope: false, token_kind: 'classic', missing_read_org: false } }),
+    { outcome: 'warn', messageKey: 'settings.github.missingRepoScope' })
+  assert.deepEqual(checkResult(gh, { ok: { username: 'octo', scopes: ['repo'], has_repo_scope: true, token_kind: 'classic', missing_read_org: true } }),
+    { outcome: 'warn', messageKey: 'settings.github.noReadOrg' })
+  assert.deepEqual(checkResult(gh, { ok: { username: 'octo', scopes: ['repo', 'read:org'], has_repo_scope: true, token_kind: 'classic', missing_read_org: false } }),
+    { outcome: 'ok' })
   assert.deepEqual(checkResult(gh, { error: 'HTTP 401' }), { outcome: 'error', message: 'HTTP 401' })
   assert.deepEqual(checkResult(aws, { error: 'SSO_LOGIN_REQUIRED: token expired' }),
     { outcome: 'needsLogin', messageKey: 'settings.connections.status.needsLogin' })

@@ -66,9 +66,10 @@ export type ProjectAccountField =
 
 export type ProjectLike = Partial<Record<ProjectAccountField, readonly string[]>>
 
-/** What a passing validate call may still warn about (e.g. a missing scope). */
+/** What a passing validate call may still warn about (e.g. a missing scope),
+ *  or a neutral line shown instead of the plain "ok". */
 export interface ValidateNote {
-  outcome: 'warn' | 'needsLogin'
+  outcome: 'ok' | 'warn' | 'needsLogin'
   messageKey: string
 }
 
@@ -103,9 +104,14 @@ export const CONNECTION_TYPES = [
     labelKey: 'settings.connections.types.github',
     icon: Github,
     validateCommand: 'validate_github_account',
-    validateNote: (r) => ((r as { has_repo_scope?: boolean })?.has_repo_scope === false
-      ? { outcome: 'warn', messageKey: 'settings.github.missingRepoScope' }
-      : null),
+    validateNote: (r) => {
+      // stores/githubAccounts.ts PatValidation; an older build sends no token_kind.
+      const v = r as { has_repo_scope?: boolean; token_kind?: string; missing_read_org?: boolean } | null
+      if (v?.token_kind === 'fine_grained') return { outcome: 'ok', messageKey: 'settings.github.fineGrained' }
+      if (v?.has_repo_scope === false) return { outcome: 'warn', messageKey: 'settings.github.missingRepoScope' }
+      if (v?.missing_read_org) return { outcome: 'warn', messageKey: 'settings.github.noReadOrg' }
+      return null
+    },
     secretKeys: ['settings.connections.secrets.pat'],
     consumers: ['projects', 'sessionChips', 'cliBroker', 'prInbox', 'issueLinks', 'mcpGitAccounts'],
     projectField: 'github_account_ids',
@@ -249,7 +255,7 @@ export function editorAfterAdd(
 }
 
 export type CheckResult =
-  | { outcome: 'ok' }
+  | { outcome: 'ok'; messageKey?: string }
   | { outcome: 'warn' | 'needsLogin'; messageKey: string }
   | { outcome: 'error'; message: string }
 

@@ -111,7 +111,7 @@ async function validateAll() {
 function checkLine(row: ConnectionRow): { outcome: CheckResult['outcome']; text: string } | null {
   const c = checks.value[rowKey(row)]
   if (!c) return null
-  if (c.outcome === 'ok') return { outcome: 'ok', text: t('settings.connections.check.ok') }
+  if (c.outcome === 'ok') return { outcome: 'ok', text: t(c.messageKey ?? 'settings.connections.check.ok') }
   if (c.outcome === 'error') return { outcome: 'error', text: c.message }
   return { outcome: c.outcome, text: t(c.messageKey) }
 }
