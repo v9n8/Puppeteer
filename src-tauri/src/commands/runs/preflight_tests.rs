@@ -21,8 +21,7 @@ fn temp_folder() -> std::path::PathBuf {
 async fn a_project_with_its_folder_is_ready() {
     let dir = temp_folder();
     let db = db_with_project_at(&dir).await;
-    let ready = check_project_ready(&db, "p1").await.unwrap();
-    assert_eq!(ready.path, dir.to_string_lossy());
+    check_project_ready(&db, "p1").await.unwrap();
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

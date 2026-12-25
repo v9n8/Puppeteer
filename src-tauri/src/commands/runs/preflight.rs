@@ -7,13 +7,8 @@ use crate::db::Db;
 use sqlx::Row;
 use std::path::Path;
 
-/// A project that can run: not in the Trash, its folder there.
-pub(crate) struct ProjectReady {
-    pub path: String,
-}
-
 /// Before any run of `project_id` spawns, and before anything is written for it.
-pub(crate) async fn check_project_ready(db: &Db, project_id: &str) -> Result<ProjectReady, String> {
+pub(crate) async fn check_project_ready(db: &Db, project_id: &str) -> Result<(), String> {
     let row = sqlx::query("SELECT name, path, deleted_at FROM projects WHERE id = ?")
         .bind(project_id)
         .fetch_optional(db)
@@ -32,7 +27,7 @@ pub(crate) async fn check_project_ready(db: &Db, project_id: &str) -> Result<Pro
             "project_folder_missing: the project folder '{path}' no longer exists. Open the project settings to fix it."
         ));
     }
-    Ok(ProjectReady { path })
+    Ok(())
 }
 
 #[cfg(test)]

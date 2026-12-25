@@ -177,6 +177,8 @@ mod runs_project_index_tests;
 #[cfg(test)]
 #[path = "db_trash_kinds_tests.rs"]
 mod trash_kinds_tests;
+
+#[cfg(test)]
 #[path = "db_schedule_pause_tests.rs"]
 mod schedule_pause_tests;
 
