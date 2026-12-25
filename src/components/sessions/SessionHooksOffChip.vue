@@ -14,9 +14,8 @@ import { Settings, WebhookOff } from 'lucide-vue-next'
 import { DropdownMenu, DropdownItem } from '@/components/ui'
 import { hooksOffKind, hooksOffSeenRun, type HooksNoticeKind } from '@/lib/hooksOffNotice'
 import {
-  hooksOffPanelKeys, hooksOffSettingsPlace, hooksOffStateKey, hooksOffStatePending, userHooksBlocked,
+  hooksOffPanelKeys, hooksOffSettingsLocation, hooksOffStateKey, hooksOffStatePending, userHooksBlocked,
 } from '@/lib/hooksOffPanel'
-import { settingsLocation } from '@/lib/settingsSections'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { INFO_CHIP } from './infoBarStyle'
 import { useRunSession } from './useRunSession'
@@ -50,7 +49,7 @@ const statePending = computed(() => hooksOffStatePending(seenKind.value, blocked
 
 // The router guard opens Settings here or in its own window, per the user's choice.
 function openSettings() {
-  router.push(settingsLocation(hooksOffSettingsPlace())).catch((e) => console.error('[hooksOff] cannot open Settings', e))
+  router.push(hooksOffSettingsLocation(Date.now())).catch((e) => console.error('[hooksOff] cannot open Settings', e))
 }
 </script>
 
