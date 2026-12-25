@@ -1,0 +1,8 @@
+{
+  "name": "puppeteer-codex-sidecar",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Codex CLI bridge for Puppeteer (stdio). Drives `codex app-server` and speaks the same line protocol as the Claude sidecar. Zero runtime dependencies.",
+  "main": "index.mjs"
+}
