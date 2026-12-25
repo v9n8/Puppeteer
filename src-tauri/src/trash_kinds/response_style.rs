@@ -1,8 +1,8 @@
 //! Response style in the Trash (`response_styles.deleted_at`). A style in the
 //! Trash is not listed, not resolved for a run and not exported, so a run or
 //! project that named it falls back to its defaults as for an unknown style.
-//! Trashing one that was a default sets that default back to "No style"; a
-//! restore does not bring the default back. A purge deletes the row.
+//! Trashing one clears what pointed at it (`commands::response_style_impact`);
+//! a restore does not bring that back. A purge deletes the row.
 
 use std::path::Path;
 
@@ -11,7 +11,7 @@ use tauri::AppHandle;
 
 use super::{shared, PurgeOutcome, TrashItem, TrashKind};
 use crate::commands::lists_sync::{emit_changed, ListKind};
-use crate::commands::response_styles::{DEFAULT_STYLE_KEY, DEFAULT_STYLE_SETTING};
+use crate::commands::response_style_impact::{apply_delete, NOT_FOUND};
 use crate::db::Db;
 
 const TABLE: &str = "response_styles";
@@ -48,42 +48,14 @@ pub(crate) async fn list(db: &Db) -> Result<Vec<TrashItem>, String> {
         .collect())
 }
 
-/// Moves a live one to the Trash and, in the same transaction, sets a default
-/// that pointed at it back to "No style": the `default_style` setting is
-/// emptied and a project's default becomes `default`. `false` when there is
-/// none to move. "No style" is not a row and cannot be trashed.
+/// Moves a live one to the Trash with no preview (`apply_delete`); `false`
+/// when there is none to move. "No style" is not a row and cannot be trashed.
 pub(crate) async fn trash(db: &Db, id: &str) -> Result<bool, String> {
-    if id == DEFAULT_STYLE_KEY {
-        return Err("\"No style\" cannot be deleted".into());
+    match apply_delete(db, id, None).await {
+        Ok(_) => Ok(true),
+        Err(e) if e == NOT_FOUND => Ok(false),
+        Err(e) => Err(e),
     }
-    let mut tx = db.begin().await.map_err(|e| e.to_string())?;
-    let moved = sqlx::query(
-        "UPDATE response_styles SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL",
-    )
-    .bind(shared::now())
-    .bind(id)
-    .execute(&mut *tx)
-    .await
-    .map_err(|e| e.to_string())?
-    .rows_affected()
-        > 0;
-    if !moved {
-        return Ok(false);
-    }
-    sqlx::query("UPDATE settings SET value = '' WHERE key = ? AND value = ?")
-        .bind(DEFAULT_STYLE_SETTING)
-        .bind(id)
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| e.to_string())?;
-    sqlx::query("UPDATE projects SET default_style = ? WHERE default_style = ?")
-        .bind(DEFAULT_STYLE_KEY)
-        .bind(id)
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| e.to_string())?;
-    tx.commit().await.map_err(|e| e.to_string())?;
-    Ok(true)
 }
 
 /// Refused while a live style of the same scope has its name.

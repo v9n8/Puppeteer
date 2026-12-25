@@ -21,7 +21,9 @@ use sqlx::Row;
 use tauri::{AppHandle, State};
 
 use super::lists_sync::{emit_changed, ListKind};
+use super::response_style_impact::{apply_delete, deleted_style_name};
 use crate::db::Db;
+use crate::impact::{self, ImpactPlan, Origin};
 
 /// The style meaning "no extra text": the engine's own way of answering.
 pub const DEFAULT_STYLE_KEY: &str = "default";
@@ -253,10 +255,7 @@ pub async fn update(db: &Db, id: &str, name: &str, description: &str, body: &str
 
 /// Move a style (a sample too) to the Trash; an error when there is no live
 /// one (another window may have trashed it), so no Undo restores a delete made
-/// elsewhere. A default that pointed at it goes back to "No style": the
-/// `default_style` setting is emptied and a project's default becomes
-/// `default`. Sessions that ran with it fall back to their defaults on their
-/// next resume ([`resolve_run_style`] skips a style in the Trash).
+/// elsewhere. What pointed at it is cleared: see `response_style_impact`.
 pub async fn delete(db: &Db, id: &str) -> Result<(), String> {
     if !crate::trash_kinds::response_style::trash(db, id).await? {
         return Err("Response style not found".into());
@@ -408,6 +407,10 @@ pub async fn resolve_run_style(
         if key.is_empty() {
             continue;
         }
+        if let Some(name) = deleted_style_name(key) {
+            tracing::info!(event = "response_style_deleted", style = %name, "the session's style was deleted; using the default");
+            continue;
+        }
         if let Some(found) = lookup(db, project_id, key).await {
             return Some(found);
         }
@@ -451,12 +454,18 @@ pub fn compose_append(parts: &[Option<&str>]) -> Option<String> {
 pub fn style_change_seed(previous: Option<&str>, next: Option<&ResolvedStyle>) -> Option<String> {
     let previous = previous.map(str::trim).filter(|k| !k.is_empty() && *k != DEFAULT_STYLE_KEY);
     let next_body = next.and_then(|s| s.body.as_deref().map(|b| (s.key.as_str(), b)));
-    if previous == next_body.map(|(k, _)| k) {
+    // A deleted style always changes it: tell why instead of a bare "changed".
+    let deleted = previous.and_then(deleted_style_name);
+    if deleted.is_none() && previous == next_body.map(|(k, _)| k) {
         return None;
     }
-    let text = match next_body {
-        Some((_, body)) => format!("The response style of this session changed. From now on:\n\n{}", style_block(body)),
-        None => "The response style chosen earlier in this session no longer applies: answer in your normal style.".to_string(),
+    let text = match (deleted, next_body) {
+        (Some(name), Some((_, body))) => {
+            format!("The response style \"{name}\" of this session was deleted. From now on:\n\n{}", style_block(body))
+        }
+        (Some(name), None) => format!("The response style \"{name}\" of this session was deleted: answer in your normal style."),
+        (None, Some((_, body))) => format!("The response style of this session changed. From now on:\n\n{}", style_block(body)),
+        (None, None) => "The response style chosen earlier in this session no longer applies: answer in your normal style.".to_string(),
     };
     Some(format!(
         "<session-framing>\nThe following are standing instructions for this whole session \
@@ -500,12 +509,19 @@ pub async fn update_response_style(
     Ok(style)
 }
 
+/// `expected_fingerprint`: of the confirmed `preview_delete_response_style`.
 #[tauri::command]
-pub async fn delete_response_style(app: AppHandle, db: State<'_, Db>, id: String) -> Result<(), String> {
-    delete(db.inner(), &id).await?;
+pub async fn delete_response_style(
+    app: AppHandle,
+    db: State<'_, Db>,
+    id: String,
+    expected_fingerprint: Option<String>,
+) -> Result<ImpactPlan, String> {
+    let plan = apply_delete(db.inner(), &id, expected_fingerprint.as_deref()).await?;
     emit_changed(&app, ListKind::ResponseStyles);
     crate::commands::trash::emit_changed(&app);
-    Ok(())
+    impact::notify_applied(&app, Origin::Desktop, &plan);
+    Ok(plan)
 }
 
 #[tauri::command]
@@ -619,9 +635,9 @@ pub(crate) mod tests {
         assert_eq!(key(resolve_run_style(&db, "p1", None, Some("code_review")).await).as_deref(), Some("code_review"));
         assert_eq!(key(resolve_run_style(&db, "p1", Some("default"), Some("code_review")).await).as_deref(), Some("default"));
         assert!(usable(&db, "p1", &team.id).await && !usable(&db, "p2", &team.id).await);
-        // Its style deleted: the project's default becomes "No style" (UX-36).
+        // Its style deleted: the project follows the global default again.
         delete(&db, &team.id).await.unwrap();
-        assert_eq!(key(resolve_run_style(&db, "p1", None, None).await).as_deref(), Some(DEFAULT_STYLE_KEY));
+        assert_eq!(key(resolve_run_style(&db, "p1", None, None).await).as_deref(), Some("concise"));
     }
 
     #[test]
@@ -728,7 +744,7 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
-    async fn deleting_a_default_style_sets_the_default_back_to_no_style() {
+    async fn deleting_a_default_style_clears_the_defaults() {
         let db = test_db().await;
         let team = create(&db, Some("p2"), "Team", "", "TEAM TEXT").await.unwrap();
         sqlx::query("INSERT INTO settings (key, value) VALUES ('default_style', 'concise')").execute(&db).await.unwrap();
@@ -738,12 +754,12 @@ pub(crate) mod tests {
 
         delete(&db, "concise").await.unwrap();
         assert_eq!(global().await.as_deref(), Some(""));
-        assert_eq!(project_default_style(&db, "p1").await.as_deref(), Some(DEFAULT_STYLE_KEY));
+        assert_eq!(project_default_style(&db, "p1").await, None);
         assert_eq!(project_default_style(&db, "p2").await, Some(team.id.clone()));
-        assert_eq!(resolve_run_style(&db, "p1", None, None).await.map(|s| s.body), Some(None));
+        assert_eq!(resolve_run_style(&db, "p1", None, None).await, None);
 
         delete(&db, &team.id).await.unwrap();
-        assert_eq!(project_default_style(&db, "p2").await.as_deref(), Some(DEFAULT_STYLE_KEY));
+        assert_eq!(project_default_style(&db, "p2").await, None);
         // "No style" is not a row and cannot be deleted.
         assert!(delete(&db, DEFAULT_STYLE_KEY).await.is_err());
         assert!(usable(&db, "p1", DEFAULT_STYLE_KEY).await);

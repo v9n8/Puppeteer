@@ -619,6 +619,7 @@ macro_rules! register_commands {
             commands::response_styles::create_response_style,
             commands::response_styles::update_response_style,
             commands::response_styles::delete_response_style,
+            commands::response_style_impact::preview_delete_response_style,
             commands::response_styles::restore_builtin_styles,
             commands::flag_board::list_board_runs,
             commands::session_flags::list_session_flags,

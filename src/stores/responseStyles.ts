@@ -4,7 +4,8 @@ import { listen } from '@tauri-apps/api/event'
 import { invoke } from '@/lib/tauri'
 import { startListsSync } from '@/lib/listsSync'
 import { TRASH_COMMANDS } from '@/lib/trashKinds'
-import { NO_STYLE, type ResponseStyle, type ResponseStyleList } from '@/lib/responseStyles'
+import type { ImpactPlan } from '@/lib/impactPlan'
+import type { ResponseStyle, ResponseStyleList } from '@/lib/responseStyles'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useProjectsStore } from '@/stores/projects'
 
@@ -48,18 +49,24 @@ export const useResponseStylesStore = defineStore('responseStyles', () => {
     return style
   }
 
-  /** Move a style to the Trash. */
-  async function remove(id: string) {
-    await invoke('delete_response_style', { id })
+  /** What moving style `id` to the Trash changes (the impact dialog shows it first). */
+  function previewRemove(id: string) {
+    return invoke<ImpactPlan>('preview_delete_response_style', { id })
+  }
+
+  /** Move a style to the Trash. `expectedFingerprint`: the previewed plan's; a plan that changed since writes nothing. */
+  async function remove(id: string, expectedFingerprint?: string) {
+    const plan = await invoke<ImpactPlan>('delete_response_style', { id, expectedFingerprint: expectedFingerprint ?? null })
     styles.value = styles.value.filter((s) => s.id !== id)
-    // The backend set the defaults that pointed at it back to "No style" (a restore
-    // does not bring them back): follow, so the pickers don't show a trashed style
-    // until the next reload.
+    // The backend cleared the defaults that pointed at it (a project's now follows
+    // the global default; a restore does not bring them back): follow, so the
+    // pickers don't show a trashed style until the next reload.
     for (const p of useProjectsStore().projects) {
-      if (p.session_defaults.style === id) p.session_defaults.style = NO_STYLE
+      if (p.session_defaults.style === id) p.session_defaults.style = null
     }
     const app = useAppSettingsStore()
     if (!app.settings || app.settings.default_style === id) app.refresh().catch(() => {})
+    return plan
   }
 
   /** Take a style out of the Trash (the Undo of `remove`) and re-read the list. */
@@ -79,5 +86,5 @@ export const useResponseStylesStore = defineStore('responseStyles', () => {
     return restored
   }
 
-  return { styles, loaded, load, create, update, remove, restore, restoreSamples }
+  return { styles, loaded, load, create, update, previewRemove, remove, restore, restoreSamples }
 })

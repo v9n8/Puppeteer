@@ -18,5 +18,13 @@
     "pause": "{label}: tạm dừng",
     "refuse": "{label}: chặn thao tác này",
     "notice": "{label}: chỉ báo, không đổi gì"
+  },
+  "op": {
+    "delete_response_style": "Xóa phong cách trả lời"
+  },
+  "detail": {
+    "style_default_setting_cleared": "Phong cách mặc định cho session mới: về Không dùng",
+    "style_project_default_cleared": "Phong cách mặc định của project: bỏ chọn, theo mặc định toàn app",
+    "style_runs_cleared": "Session đang dùng phong cách này: {count}. Lần tiếp tục tới sẽ dùng phong cách mặc định"
   }
 }

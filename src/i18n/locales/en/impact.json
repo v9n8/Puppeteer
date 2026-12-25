@@ -18,5 +18,13 @@
     "pause": "{label}: paused",
     "refuse": "{label}: blocks this operation",
     "notice": "{label}: notice only, nothing changes"
+  },
+  "op": {
+    "delete_response_style": "Delete response style"
+  },
+  "detail": {
+    "style_default_setting_cleared": "Default style for new sessions: back to None",
+    "style_project_default_cleared": "Default style of this project: cleared, follows the app-wide default",
+    "style_runs_cleared": "Sessions using this style: {count}. Their next resume uses the default style"
   }
 }

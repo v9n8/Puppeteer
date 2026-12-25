@@ -3,7 +3,7 @@
 //! sample styles" brings back a trashed sample instead of adding a twin.
 
 use super::*;
-use crate::commands::response_styles::{self as styles, tests::test_db, ResponseStyle};
+use crate::commands::response_styles::{self as styles, tests::test_db, ResponseStyle, DEFAULT_STYLE_KEY};
 use crate::trash_kinds::{list_trash_items_inner, purge_item_inner, restore_item_inner};
 
 fn names(list: &[ResponseStyle]) -> Vec<&str> {
@@ -111,7 +111,8 @@ async fn trashing_a_default_resets_it_and_a_restore_does_not_bring_it_back() {
         .execute(&db)
         .await
         .unwrap();
-    let reset = (String::new(), Some(DEFAULT_STYLE_KEY.to_string()));
+    // Cleared (CG-06): the project follows the global default, now empty.
+    let reset = (String::new(), None);
 
     assert!(trash(&db, "concise").await.unwrap());
     assert_eq!(defaults(&db).await, reset);

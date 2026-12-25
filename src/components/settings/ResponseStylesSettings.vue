@@ -9,6 +9,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Lock, MessageSquareText, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-vue-next'
 import { Badge, Button, Card, InfoTip } from '@/components/ui'
+import { useImpactConfirm } from '@/composables/useImpactConfirm'
 import { useToast } from '@/composables/useToast'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useTrashToast } from '@/composables/useTrashToast'
@@ -17,6 +18,7 @@ import { type ResponseStyle, missingSamples, styleText } from '@/lib/responseSty
 import ResponseStyleModal from './ResponseStyleModal.vue'
 
 const { t } = useI18n()
+const { confirmImpact } = useImpactConfirm()
 const { toast } = useToast()
 const { toastError } = useFeatureErrorToast()
 const trashToast = useTrashToast()
@@ -43,8 +45,21 @@ function openEditor(style?: ResponseStyle) {
   editorOpen.value = true
 }
 
-// No confirm: the style goes to the Trash and the toast undoes it.
+// Defaults or sessions use it: list them and apply exactly that plan (the
+// composable toasts its own failures). Nothing uses it: no confirm. Either way
+// the style goes to the Trash and the toast undoes it.
 async function removeStyle(style: ResponseStyle, name: string) {
+  const impact = await confirmImpact({
+    preview: () => store.previewRemove(style.id),
+    apply: (fingerprint) => store.remove(style.id, fingerprint),
+    opLabel: t('impact.op.delete_response_style'),
+    danger: true,
+  })
+  if (impact.status === 'applied') {
+    if (editing.value?.id === style.id) editorOpen.value = false
+    trashToast.movedToTrash(name, () => store.restore(style.id))
+  }
+  if (impact.status !== 'empty') return
   try {
     await store.remove(style.id)
     if (editing.value?.id === style.id) editorOpen.value = false
