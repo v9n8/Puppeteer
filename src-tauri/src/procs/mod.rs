@@ -382,6 +382,14 @@ impl ProcTracker {
         counts_of(&inner, Instant::now())
     }
 
+    /// Whether a sample can change anything: something is tracked, or the counts
+    /// last sent are not zero yet (the last entry just went: one more sample sends
+    /// the zeros).
+    pub fn needs_sample(&self) -> bool {
+        let inner = self.lock();
+        !inner.entries.is_empty() || inner.last_counts != Counts::default()
+    }
+
     /// Visible entries (with live processes) from the latest sample.
     pub fn view(&self) -> Vec<EntryView> {
         let inner = self.lock();
@@ -703,6 +711,11 @@ pub fn start_sampler<R: tauri::Runtime>(app: AppHandle<R>, tracker: ProcTracker)
                     tokio::time::sleep(Duration::from_millis(300)).await;
                 }
             }
+            // Idle (nothing tracked, zeros already sent): no `ps` spawn every tick.
+            // A later `register` still kicks, and `notify_one` keeps that permit.
+            if !tracker.needs_sample() {
+                continue;
+            }
             let rows = tokio::task::spawn_blocking(ps::snapshot)
                 .await
                 .ok()
@@ -773,6 +786,22 @@ mod tests {
         t.apply_sample(&[row(200, 1, 200)]);
         assert!(t.view().is_empty());
         assert!(t.lock().entries.is_empty());
+    }
+
+    #[test]
+    fn sampling_is_needed_only_while_something_is_tracked() {
+        let t = ProcTracker::default();
+        assert!(!t.needs_sample(), "fresh tracker");
+        let g = t.register(ProcSpec::new(ProcKind::Run, "r"), 500);
+        assert!(t.needs_sample(), "after register");
+        let (c, _) = t.apply_sample(&[row(500, 1, 500)]);
+        assert_eq!(c.total_processes, 1);
+        // Entry gone without a sample: the zeros are not sent yet.
+        t.forget(&g.id);
+        drop(g);
+        assert!(t.needs_sample(), "last counts not sent as zero yet");
+        t.apply_sample(&[]);
+        assert!(!t.needs_sample(), "after an empty sample");
     }
 
     #[test]
