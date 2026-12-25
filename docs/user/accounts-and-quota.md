@@ -24,7 +24,7 @@ Use several Claude (Pro / Max) and Codex (ChatGPT) subscriptions, spread usage a
 - Without plan data (for example API-key sessions) the quota settings do nothing.
 
 ## Related settings
-Settings → Engines & accounts, Limits, Routing. Your global `~/.claude` and `~/.codex` logins are not touched by adding or removing accounts; Puppeteer never stores the passwords or OAuth tokens.
+Settings → Engines & accounts, Limits, Routing. Your global `~/.claude` and `~/.codex` logins are not touched by adding or removing accounts. Puppeteer never stores passwords or tokens itself: each CLI keeps its own sign-in token in the account's profile folder under the app data folder (`claude-accounts/<id>`, `codex-accounts/<id>`), so treat that folder as private.
 
 ## Claude and Codex, and OS
 Both engines have accounts, auto-balance and quota continue; the reset time comes from different signals per engine, see [Continue after a quota reset](../internals/quota-resume.md). Sign-in opens the default browser on all three OS.
