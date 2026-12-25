@@ -39,10 +39,19 @@ pub struct ManagedServer {
 
 /// Every server of the MCP list (also those made in Puppeteer: their names count for C3).
 pub async fn managed_servers(db: &Db) -> Result<Vec<ManagedServer>, String> {
-    sqlx::query_as(
+    servers_where(db, "deleted_at IS NULL").await
+}
+
+/// The servers in the Trash: a source whose copy is there is not imported a second time.
+pub async fn trashed_copies(db: &Db) -> Result<Vec<ManagedServer>, String> {
+    servers_where(db, "deleted_at IS NOT NULL").await
+}
+
+async fn servers_where(db: &Db, filter: &'static str) -> Result<Vec<ManagedServer>, String> {
+    sqlx::query_as(&format!(
         "SELECT id, name, enabled, source_kind, source_ref, source_name, source_fingerprint, connector_account \
-         FROM mcp_servers ORDER BY name",
-    )
+         FROM mcp_servers WHERE {filter} ORDER BY name"
+    ))
     .fetch_all(db)
     .await
     .map_err(|e| e.to_string())

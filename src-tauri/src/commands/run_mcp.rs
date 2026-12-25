@@ -99,7 +99,7 @@ pub async fn run_mcp_selection(db: &Db, project_id: &str, run_id: &str) -> Resul
 
 /// Whether the run may use user server `id` now: in its set and switched on app-wide.
 pub async fn run_uses_server(db: &Db, project_id: &str, run_id: &str, id: &str) -> Result<bool, String> {
-    let on: Option<i64> = sqlx::query_scalar("SELECT 1 FROM mcp_servers WHERE id = ? AND enabled = 1")
+    let on: Option<i64> = sqlx::query_scalar("SELECT 1 FROM mcp_servers WHERE id = ? AND enabled = 1 AND deleted_at IS NULL")
         .bind(id)
         .fetch_optional(db)
         .await
@@ -195,7 +195,8 @@ pub async fn list_run_mcp(db: &Db, run_id: &str) -> Result<Vec<RunMcpEntry>, Str
             !builtins_off.iter().any(|off| off == name),
         ));
     }
-    let rows = sqlx::query("SELECT id, name, description, transport, enabled, connector_account FROM mcp_servers ORDER BY name")
+    let rows = sqlx::query("SELECT id, name, description, transport, enabled, connector_account FROM mcp_servers \
+         WHERE deleted_at IS NULL ORDER BY name")
         .fetch_all(db)
         .await
         .map_err(|e| e.to_string())?;
@@ -235,7 +236,7 @@ pub async fn set_override(
 ) -> Result<Vec<RunMcpEntry>, String> {
     let project_id = run_project(db, run_id).await?;
     let (name, available, project_value) = if let Some(id) = key.strip_prefix(SERVER_KEY) {
-        let row: Option<(String, bool)> = sqlx::query_as("SELECT name, enabled FROM mcp_servers WHERE id = ?")
+        let row: Option<(String, bool)> = sqlx::query_as("SELECT name, enabled FROM mcp_servers WHERE id = ? AND deleted_at IS NULL")
             .bind(id)
             .fetch_optional(db)
             .await

@@ -23,15 +23,10 @@
     "enable": "Bật",
     "exportTitle": "Xuất JSON (gồm cả secret)",
     "adding": "Đang thêm…",
-    "confirmDelete": {
-      "title": "Xóa MCP server",
-      "message": "Xóa MCP server \"{name}\"? Thao tác này cũng xóa các secret đã lưu. Không thể hoàn tác."
-    },
     "toast": {
       "added": "Đã thêm \"{name}\" — hoàn tất thiết lập tại đây",
       "imported": "Đã nhập",
       "exported": "Đã xuất",
-      "deleted": "Đã xóa",
       "disabled": "Đã tắt",
       "enabled": "Đã bật",
       "importFailed": "Không nhập được MCP server.",

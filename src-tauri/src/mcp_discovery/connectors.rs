@@ -62,7 +62,7 @@ pub async fn run_entry(db: &Db, profile: Option<&str>, server: &McpServer) -> Ru
         return RunEntry::Skip("not linked to a claude.ai connector".to_string());
     };
     let key = connector_key(&name);
-    let clash: Result<Option<i64>, _> = sqlx::query_scalar("SELECT 1 FROM mcp_servers WHERE name = ? COLLATE NOCASE AND id <> ?")
+    let clash: Result<Option<i64>, _> = sqlx::query_scalar("SELECT 1 FROM mcp_servers WHERE name = ? COLLATE NOCASE AND id <> ? AND deleted_at IS NULL")
         .bind(&key)
         .bind(&server.id)
         .fetch_optional(db)
@@ -158,7 +158,7 @@ pub async fn profile_of_run(db: &Db, run_id: &str) -> Result<Option<String>, Str
 /// Switch a connector row on or off app-wide. (`update_mcp_server` takes launch fields, which a
 /// connector has none of.) Turning it off keeps the project and session choices below it.
 pub async fn set_connector_enabled(db: &Db, server_id: &str, enabled: bool) -> Result<(), String> {
-    let done = sqlx::query("UPDATE mcp_servers SET enabled = ? WHERE id = ? AND transport = ?")
+    let done = sqlx::query("UPDATE mcp_servers SET enabled = ? WHERE id = ? AND transport = ? AND deleted_at IS NULL")
         .bind(enabled)
         .bind(server_id)
         .bind(CLAUDEAI_KIND)
@@ -188,7 +188,7 @@ pub async fn set_connector_access(db: &Db, server_id: &str, access: &str) -> Res
     if access != ACCESS_FULL && access != ACCESS_READ {
         return Err(format!("unknown connector access: {access}"));
     }
-    let done = sqlx::query("UPDATE mcp_servers SET connector_access = ? WHERE id = ? AND transport = ?")
+    let done = sqlx::query("UPDATE mcp_servers SET connector_access = ? WHERE id = ? AND transport = ? AND deleted_at IS NULL")
         .bind(access)
         .bind(server_id)
         .bind(CLAUDEAI_KIND)

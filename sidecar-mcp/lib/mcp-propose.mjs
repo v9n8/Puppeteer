@@ -185,10 +185,15 @@ export function proposeMcpServer(args = {}) {
   if (!stdio && envNames.length) throw new Error('`env_names` go with stdio; an http / sse server takes `header_names`.');
 
   const d = db();
-  if (d.prepare('SELECT 1 FROM mcp_servers WHERE name = ? COLLATE NOCASE').get(name)) {
+  // `name` is unique over every row, the Trash's too (the app restores those by id).
+  const taken = d.prepare('SELECT deleted_at IS NOT NULL AS trashed FROM mcp_servers WHERE name = ? COLLATE NOCASE ORDER BY trashed').get(name);
+  if (taken?.trashed) {
+    throw new Error(`An MCP server named "${name}" is in the Trash; ask the user to restore it or delete it permanently first.`);
+  }
+  if (taken) {
     throw new Error(`An MCP server named "${name}" already exists; pick another name or ask the user to edit it in Settings › MCP.`);
   }
-  const pending = d.prepare('SELECT COUNT(*) AS n FROM mcp_servers WHERE proposed = 1').get().n;
+  const pending = d.prepare('SELECT COUNT(*) AS n FROM mcp_servers WHERE proposed = 1 AND deleted_at IS NULL').get().n;
   if (pending >= MAX_PENDING_MCP_PROPOSALS) {
     throw new Error(`${pending} proposed MCP servers are already waiting for review; ask the user to review or delete them first.`);
   }

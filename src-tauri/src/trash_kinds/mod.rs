@@ -325,6 +325,7 @@ mod tests {
             TrashKind::Note,
             TrashKind::Thread,
             TrashKind::Schedule,
+            TrashKind::McpServer,
             TrashKind::VpsServer,
         ];
         for kind in TrashKind::ALL.into_iter().filter(|k| !filled.contains(k)) {

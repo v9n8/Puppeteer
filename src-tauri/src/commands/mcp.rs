@@ -8,6 +8,7 @@
 use super::lists_sync::mcp_changed;
 use crate::db::Db;
 use crate::secrets;
+use crate::trash_kinds::mcp_server;
 use crate::procs::HideConsole;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -273,28 +274,12 @@ fn merge_secrets(
 
 #[tauri::command]
 pub async fn list_mcp_servers(db: State<'_, Db>) -> Result<Vec<McpServer>, String> {
-    let rows = sqlx::query(&format!(
-        "SELECT {} FROM mcp_servers ORDER BY name",
-        SELECT_COLS
-    ))
-    .fetch_all(db.inner())
-    .await
-    .map_err(|e| e.to_string())?;
-    Ok(rows.iter().map(row_to_server).collect())
+    mcp_server::live_servers(db.inner()).await
 }
 
 #[tauri::command]
 pub async fn get_mcp_server(db: State<'_, Db>, id: String) -> Result<McpServer, String> {
-    let row = sqlx::query(&format!(
-        "SELECT {} FROM mcp_servers WHERE id = ?",
-        SELECT_COLS
-    ))
-    .bind(&id)
-    .fetch_one(db.inner())
-    .await
-    .map_err(|e| format!("MCP server not found: {}", e))?;
-    // Deliberately returns only env_keys/header_keys — never secret VALUEs.
-    Ok(row_to_server(&row))
+    mcp_server::live_server(db.inner(), &id).await
 }
 
 #[tauri::command]
@@ -312,14 +297,7 @@ pub async fn create_mcp_server(
         &payload.headers,
     )?;
 
-    let existing = sqlx::query("SELECT id FROM mcp_servers WHERE name = ?")
-        .bind(&payload.name)
-        .fetch_optional(db.inner())
-        .await
-        .map_err(|e| e.to_string())?;
-    if existing.is_some() {
-        return Err(format!("MCP server '{}' already exists", payload.name));
-    }
+    mcp_server::check_name_free(db.inner(), &payload.name, None).await?;
 
     let id = Uuid::new_v4().to_string();
     let now = chrono::Utc::now().to_rfc3339();
@@ -370,23 +348,9 @@ pub async fn update_mcp_server(
         &payload.headers,
     )?;
 
-    // Ensure the server exists.
-    let _ = sqlx::query("SELECT id FROM mcp_servers WHERE id = ?")
-        .bind(&payload.id)
-        .fetch_one(db.inner())
-        .await
-        .map_err(|e| format!("MCP server not found: {}", e))?;
-
-    // Name-uniqueness against OTHER rows.
-    let clash = sqlx::query("SELECT id FROM mcp_servers WHERE name = ? AND id <> ?")
-        .bind(&payload.name)
-        .bind(&payload.id)
-        .fetch_optional(db.inner())
-        .await
-        .map_err(|e| e.to_string())?;
-    if clash.is_some() {
-        return Err(format!("MCP server '{}' already exists", payload.name));
-    }
+    // Exists and is not in the Trash; the name is free among OTHER rows.
+    mcp_server::live_server(db.inner(), &payload.id).await?;
+    mcp_server::check_name_free(db.inner(), &payload.name, Some(&payload.id)).await?;
 
     let env_keys = keys_of(&payload.env);
     let header_keys = keys_of(&payload.headers);
@@ -427,15 +391,11 @@ pub async fn update_mcp_server(
 
 #[tauri::command]
 pub async fn delete_mcp_server(app: AppHandle, db: State<'_, Db>, id: String) -> Result<(), String> {
-    // Rows in project_mcp_servers are removed by the FK ON DELETE CASCADE.
-    sqlx::query("DELETE FROM mcp_servers WHERE id = ?")
-        .bind(&id)
-        .execute(db.inner())
-        .await
-        .map_err(|e| e.to_string())?;
-    // Remove the Keychain item too.
-    let _ = secrets::delete_mcp_secrets(&id);
-    mcp_changed(&app);
+    // To the Trash: secrets and project links stay until a purge (`trash_kinds::mcp_server`).
+    if mcp_server::trash(db.inner(), &id).await? {
+        mcp_changed(&app);
+        super::trash::emit_changed(&app);
+    }
     Ok(())
 }
 
@@ -501,7 +461,7 @@ pub async fn list_project_mcp_servers(
     use sqlx::Row;
     let rows = sqlx::query(&format!(
         "SELECT {}, (SELECT 1 FROM project_mcp_servers pms WHERE pms.server_id = mcp_servers.id \
-         AND pms.project_id = ?) AS enabled_for_project FROM mcp_servers ORDER BY name",
+         AND pms.project_id = ?) AS enabled_for_project FROM mcp_servers WHERE deleted_at IS NULL ORDER BY name",
         SELECT_COLS
     ))
     .bind(&project_id)
@@ -529,11 +489,7 @@ pub async fn set_project_mcp_servers(
 ) -> Result<(), String> {
     super::mcp_effective::require_added_servers_on_app_wide(db.inner(), &project_id, &server_ids).await?;
     let mut tx = db.inner().begin().await.map_err(|e| e.to_string())?;
-    sqlx::query("DELETE FROM project_mcp_servers WHERE project_id = ?")
-        .bind(&project_id)
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| e.to_string())?;
+    mcp_server::clear_project_links(&mut *tx, &project_id).await?;
     let now = chrono::Utc::now().to_rfc3339();
     for sid in &server_ids {
         sqlx::query(
@@ -704,6 +660,8 @@ pub(crate) async fn import_backup_mcp(
     }
     let (command, url) =
         normalized_fields(&server.transport, server.command.clone(), server.url.clone());
+    // A backup brings a trashed server of that name back, like a trashed project.
+    let revived = mcp_server::revive_by_name(db, &server.name).await?;
     let local = sqlx::query(&format!("SELECT {} FROM mcp_servers WHERE name = ?", SELECT_COLS))
         .bind(&server.name)
         .fetch_optional(db)
@@ -747,7 +705,7 @@ pub(crate) async fn import_backup_mcp(
                 .map_err(|e| e.to_string())?;
                 crate::commands::mcp_proposed::mark_reviewed(db, &id).await?;
             }
-            (id, if same { Upsert::Unchanged } else { Upsert::Updated })
+            (id, if same && !revived { Upsert::Unchanged } else { Upsert::Updated })
         }
         None => {
             let id_taken = sqlx::query("SELECT 1 FROM mcp_servers WHERE id = ?")
@@ -847,11 +805,8 @@ pub struct TestMcpConnectionPayload {
 }
 
 #[tauri::command]
-pub async fn test_mcp_connection(payload: TestMcpConnectionPayload) -> Result<TestConnectionResult, String> {
-    let prev = match payload.id.as_deref() {
-        Some(id) => secrets::get_mcp_secrets(id),
-        None => secrets::McpSecrets::default(),
-    };
+pub async fn test_mcp_connection(db: State<'_, Db>, payload: TestMcpConnectionPayload) -> Result<TestConnectionResult, String> {
+    let prev = mcp_server::stored_secrets_if_live(db.inner(), payload.id.as_deref()).await;
     let env = merge_secrets(&payload.env, &prev.env);
     let headers = merge_secrets(&payload.headers, &prev.headers);
     let (command, url) = normalized_fields(&payload.transport, payload.command, payload.url);
@@ -1217,7 +1172,7 @@ pub async fn resolve_run_mcp_servers(
     claude_profile: Option<&str>,
 ) -> (serde_json::Value, Vec<String>) {
     let rows = match sqlx::query(&format!(
-        "SELECT {} FROM mcp_servers WHERE enabled = 1 ORDER BY name",
+        "SELECT {} FROM mcp_servers WHERE enabled = 1 AND deleted_at IS NULL ORDER BY name",
         SELECT_COLS
     ))
     .fetch_all(db)

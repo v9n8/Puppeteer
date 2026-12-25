@@ -244,7 +244,7 @@ pub async fn project_toggles(db: &Db, project_id: &str) -> Result<StreamPayload,
         db,
         "SELECT m.id, m.name, EXISTS(SELECT 1 FROM project_mcp_servers p \
          WHERE p.project_id = ? AND p.server_id = m.id) AS enabled \
-         FROM mcp_servers m ORDER BY m.name COLLATE NOCASE",
+         FROM mcp_servers m WHERE m.deleted_at IS NULL ORDER BY m.name COLLATE NOCASE",
         project_id,
     )
     .await?;
@@ -517,7 +517,8 @@ async fn toggle_set(ctx: &HandlerCtx, cmd: &CmdPayload) -> DataResult {
                 ToggleKind::Rule => "rules",
                 _ => "mcp_servers",
             };
-            if !exists(db, table, &id).await {
+            let refused = crate::trash_kinds::mcp_server::remote_toggle_refused(db, table, &id).await;
+            if refused || !exists(db, table, &id).await {
                 return Err(RejectReason::NotFound.into());
             }
             match (kind, enabled) {

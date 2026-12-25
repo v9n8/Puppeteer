@@ -22,6 +22,7 @@ import DetailHeader from '@/components/listDetail/DetailHeader.vue'
 import DetailSection from '@/components/listDetail/DetailSection.vue'
 import McpSlackDm from '@/components/mcp/McpSlackDm.vue'
 import { useToast } from '@/composables/useToast'
+import { backendErrorText } from '@/lib/backendError'
 import {
   isFormServer,
   useMcpServersStore,
@@ -180,7 +181,7 @@ async function save() {
     }
     toast.success(t('mcp.editor.toast.saved'))
   } catch (e) {
-    toast.error(String(e))
+    toast.error(backendErrorText(e, t))
   } finally {
     saving.value = false
   }

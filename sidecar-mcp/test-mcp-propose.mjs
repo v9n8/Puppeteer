@@ -3,7 +3,8 @@
 // an MCP server that lands OFF (`enabled = 0`, `proposed = 1`) with env / header
 // NAMES only. Refused, writing nothing: a bad name, transport, or command, a
 // secret value (env / headers objects, `--token=…`, a key in the URL), a taken
-// name, an 11th pending proposal, and a call outside a project.
+// name (live or in the Trash), an 11th pending proposal (the Trash's do not
+// count), and a call outside a project.
 //
 // Builds a throwaway DB from every real migration, then drives `index.mjs`
 // over stdio. No network.
@@ -136,6 +137,15 @@ check(refused(out.taken, /already exists/) && row('github')?.enabled === 1 && ro
 check(count() === before, 'refused: nothing written');
 check(!Object.values(out).some((r) => /\babc\b|Bearer abc|\bpw\b/.test(text(r))), 'refused: no reply echoes a secret value');
 
+// A name held by a server in the Trash: refused with its own reason (restore or
+// delete it first), nothing written, the trashed row untouched.
+db.exec(`UPDATE mcp_servers SET deleted_at = '${T0}' WHERE name = 'github'`);
+const beforeTrash = count();
+out = await drive([call('in-trash', { name: 'GitHub', transport: 'stdio', command: 'npx' })]);
+check(refused(out['in-trash'], /in the Trash/) && count() === beforeTrash, 'refused: a name in the Trash, nothing written');
+check(row('github')?.deleted_at === T0 && row('github')?.proposed === 0, 'refused: the trashed server untouched');
+db.exec("UPDATE mcp_servers SET deleted_at = NULL WHERE name = 'github'");
+
 // A credential in a header-line arg, a short flag's value, a bare
 // `key` or the fragment of the URL is refused; a flag that only contains "auth"
 // inside a word, or a header line without a credential, is not.
@@ -210,6 +220,10 @@ check(refused(out.eleventh, /10 proposed MCP servers/) && !row('prop-11'), 'limi
 db.exec("UPDATE mcp_servers SET proposed = 0 WHERE name = 'prop-10'");
 out = await drive([call('after-review', { name: 'prop-11', transport: 'stdio', command: '/usr/local/bin/srv' })]);
 check(!out['after-review']?.result?.isError && row('prop-11')?.proposed === 1, 'limit: reviewing one frees a slot');
+// Proposals in the Trash are not waiting for review any more.
+db.exec(`UPDATE mcp_servers SET deleted_at = '${T0}' WHERE proposed = 1`);
+out = await drive([call('after-trash', { name: 'prop-12', transport: 'stdio', command: 'npx' })]);
+check(!out['after-trash']?.result?.isError && row('prop-12')?.proposed === 1, 'limit: trashed proposals do not count');
 
 out = await drive([call('no-project', { name: 'lone', transport: 'stdio', command: 'npx' })], { PUPPETEER_PROJECT_ID: '' });
 check(out['no-project']?.result?.isError === true && !row('lone'), 'refused: no current project');

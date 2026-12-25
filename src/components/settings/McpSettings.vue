@@ -47,12 +47,14 @@ import ConfigImportDialog from '@/components/import/ConfigImportDialog.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
+import { useTrashToast } from '@/composables/useTrashToast'
 import { isFormServer, useMcpServersStore, type FormMcpServer, type McpServer, type PastedServer } from '@/stores/mcpServers'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useFeaturesStore } from '@/stores/features'
 import { useMcpDiscoveryStore } from '@/stores/mcpDiscovery'
 import { useProjectsStore } from '@/stores/projects'
 import { errorText } from '@/lib/featureGate'
+import { backendErrorMessage } from '@/lib/backendError'
 import { settingsLocation } from '@/lib/settingsSections'
 import { IMPORT_FEATURE } from '@/lib/configImport'
 import {
@@ -117,6 +119,7 @@ const appSettings = useAppSettingsStore()
 const { confirm } = useConfirm()
 const { toast } = useToast()
 const { toastError } = useFeatureErrorToast()
+const { movedToTrash } = useTrashToast()
 const { t } = useI18n()
 
 const deletingId = ref<string | null>(null)
@@ -519,23 +522,26 @@ async function handleExport(server: McpServer) {
   }
 }
 
+// No confirm: it goes to the Trash with an Undo. Only unsaved edits of the open server ask.
 async function handleDelete(server: McpServer) {
-  if (!(await confirm({
-    title: t('mcp.list.confirmDelete.title'),
-    message: t('mcp.list.confirmDelete.message', { name: server.name }),
-    confirmLabel: t('common.delete'),
-  }))) return
+  if (selectedId.value === server.id && !(await confirmDiscard())) return
   deletingId.value = server.id
   try {
     await store.deleteServer(server.id)
-    // The delete confirm covers any unsaved edits of the open server.
     if (selectedId.value === server.id) setSelection(null)
-    toast.success(t('mcp.list.toast.deleted'))
+    movedToTrash(server.name, () => store.restoreServer(server.id))
   } catch (e) {
     toastError(e, { summary: t('mcp.list.toast.deleteFailed') })
   } finally {
     deletingId.value = null
   }
+}
+
+// A coded refusal (e.g. the name is held by a server in the Trash) reads as its own
+// translated sentence, not a summary over the raw code; anything else keeps the summary.
+function saveFailedToast(e: unknown, summary: string) {
+  const coded = backendErrorMessage(e, t)
+  toastError(e, coded ? { fallback: coded } : { summary })
 }
 
 // Toggling `enabled` re-uses update. Secret rows are sent as key-only entries
@@ -557,7 +563,7 @@ async function handleToggleEnabled(server: FormMcpServer) {
     })
     toast.success(server.enabled ? t('mcp.list.toast.disabled') : t('mcp.list.toast.enabled'))
   } catch (e) {
-    toastError(e, { summary: t('mcp.list.toast.toggleFailed') })
+    saveFailedToast(e, t('mcp.list.toast.toggleFailed'))
   } finally {
     togglingId.value = null
   }
@@ -599,7 +605,7 @@ async function addFromCatalog(item: CatalogEntry) {
     toast.success(t('mcp.list.toast.added', { name: item.name }))
     void select(server.id)
   } catch (e) {
-    toastError(e, { summary: t('mcp.list.toast.addFailed') })
+    saveFailedToast(e, t('mcp.list.toast.addFailed'))
   } finally {
     addingName.value = null
   }

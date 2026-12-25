@@ -1473,11 +1473,7 @@ async fn collect_projects(db: &Db) -> Result<Vec<ProjectEntry>, String> {
         .await?;
         let agents = library_items::applied_names(db, LibraryKind::Agent, &id).await?;
         let commands = library_items::applied_names(db, LibraryKind::Command, &id).await?;
-        let mcp_servers = names(
-            "SELECT m.name FROM project_mcp_servers pm JOIN mcp_servers m ON m.id = pm.server_id \
-             WHERE pm.project_id = ? AND m.proposed = 0 ORDER BY m.name",
-        )
-        .await?;
+        let mcp_servers = names(crate::trash_kinds::mcp_server::BACKUP_PROJECT_NAMES).await?;
         let github_accounts = names(
             "SELECT a.label FROM project_github_accounts pa JOIN github_accounts a ON a.id = pa.account_id \
              WHERE pa.project_id = ? ORDER BY a.label",
@@ -1854,6 +1850,7 @@ async fn apply_bundle(
         let result = import_group(db, GroupKind::Rule, entry).await;
         report.record("ruleGroups", &entry.name, result);
     }
+    let trashed_before = trashed_count(db).await;
     for server in &bundle.mcp_servers {
         let result =
             mcp::import_backup_mcp(db, &server.id, server, secret.mcp.get(&server.id)).await;
@@ -1910,7 +1907,6 @@ async fn apply_bundle(
     }
     // Projects before notes / threads so those can re-link to them.
     let app_data = crate::data_root::root_dir().ok();
-    let trashed_before = trashed_project_count(db).await;
     let mut project_ids: Vec<(usize, String)> = Vec::new();
     for (index, entry) in bundle.projects.iter().enumerate() {
         match import_project(db, entry, create_missing_dirs).await {
@@ -1934,8 +1930,8 @@ async fn apply_bundle(
     if !project_ids.is_empty() {
         crate::commands::tool_permissions::emit_changed(app, None);
     }
-    // A project matched in the Trash came back: the Trash screen and the lists refetch.
-    if trashed_project_count(db).await != trashed_before {
+    // A project or MCP server matched in the Trash came back: the Trash screen and lists refetch.
+    if trashed_count(db).await != trashed_before {
         crate::commands::runs::notify_trash_changed(app);
     }
 
@@ -3080,9 +3076,9 @@ async fn import_slack_thread(
     Ok((Upsert::Created, id))
 }
 
-/// Projects in the Trash. An import that matches one brings it back ([`import_project`]).
-async fn trashed_project_count(db: &Db) -> i64 {
-    sqlx::query_scalar("SELECT COUNT(*) FROM projects WHERE deleted_at IS NOT NULL")
+/// Projects and MCP servers in the Trash; an import that matches one brings it back.
+async fn trashed_count(db: &Db) -> i64 {
+    sqlx::query_scalar(crate::trash_kinds::mcp_server::BACKUP_REVIVABLE_COUNT)
         .fetch_one(db)
         .await
         .unwrap_or(0)

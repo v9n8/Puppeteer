@@ -50,7 +50,7 @@ pub(crate) async fn mark_reviewed(db: &Db, id: &str) -> Result<(), String> {
 /// Where a reviewed one came from stays here: that session (and its title) means
 /// nothing on another machine.
 pub(crate) async fn backup_servers(db: &Db) -> Result<Vec<McpServer>, String> {
-    let rows = sqlx::query(&format!("SELECT {SELECT_COLS} FROM mcp_servers WHERE proposed = 0 ORDER BY name"))
+    let rows = sqlx::query(&format!("SELECT {SELECT_COLS} FROM mcp_servers WHERE proposed = 0 AND deleted_at IS NULL ORDER BY name"))
         .fetch_all(db)
         .await
         .map_err(|e| e.to_string())?;

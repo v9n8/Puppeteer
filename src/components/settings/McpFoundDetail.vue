@@ -14,6 +14,7 @@ import DetailHeader from '@/components/listDetail/DetailHeader.vue'
 import DetailSection from '@/components/listDetail/DetailSection.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
+import { backendErrorText } from '@/lib/backendError'
 import { errorText } from '@/lib/featureGate'
 import { conflictTone, rowAction, type ClaudeProfile, type ConflictCode, type DiscoveryRow } from '@/lib/mcpDiscovery'
 import { serverLine } from '@/lib/mcpRows'
@@ -86,7 +87,7 @@ async function importRow() {
   try {
     const [outcome] = await store.importRows([props.row.id])
     if (!outcome || outcome.status === 'failed') {
-      toast.error(outcome?.message ?? t('configImport.outcome.failed'))
+      toast.error(backendErrorText(outcome?.message ?? t('configImport.outcome.failed'), t))
       return
     }
     const copy = servers.items.find((s) => s.name === outcome.name)

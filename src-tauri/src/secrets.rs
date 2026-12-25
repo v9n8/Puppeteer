@@ -459,10 +459,13 @@ pub fn get_mcp_secrets(server_id: &str) -> McpSecrets {
 pub fn delete_mcp_secrets(server_id: &str) -> Result<()> {
     let mut guard = CACHE.lock().map_err(|_| anyhow!("secret cache poisoned"))?;
     ensure_loaded(&mut guard);
-    let store = guard.as_mut().expect("store loaded");
+    remove_mcp(guard.as_mut().expect("store loaded"), server_id)
+}
+
+/// The failed write is the caller's to report: a purge tells the user the secrets stayed.
+fn remove_mcp(store: &mut SecretStore, server_id: &str) -> Result<()> {
     store.mcp.remove(server_id);
-    let _ = persist(store);
-    Ok(())
+    persist(store)
 }
 
 // ---- Google OAuth credentials ----------------------------------------------
@@ -1121,6 +1124,8 @@ mod tests {
         let mut stand_in = SecretStore { unreadable: Some(err.clone()), ..Default::default() };
         let refused = persist(&mut stand_in).unwrap_err().to_string();
         assert!(refused.starts_with(&err), "{refused}");
+        // Removing a server's secrets from it says so (a purge reports them as left over).
+        assert!(remove_mcp(&mut stand_in, "s1").unwrap_err().to_string().starts_with(&err));
     }
 
     #[test]

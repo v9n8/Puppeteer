@@ -12,6 +12,7 @@ import { useI18n } from 'vue-i18n'
 import { RefreshCw } from 'lucide-vue-next'
 import { AppSelect, Badge, Banner, Button, InfoTip, Input, Modal } from '@/components/ui'
 import { invoke } from '@/lib/tauri'
+import { backendErrorText } from '@/lib/backendError'
 import { errorText } from '@/lib/featureGate'
 import {
   CMD_IMPORT_CANDIDATES,
@@ -258,7 +259,7 @@ function outcomeLabel(o: ImportOutcome): string {
 function outcomeText(o: ImportOutcome): string {
   if (o.status === 'imported') return t('configImport.outcome.renamed', { name: o.name ?? '' })
   if (o.status === 'skipped') return t('configImport.outcome.skipped', { name: o.name ?? '' })
-  return o.message ?? t('configImport.outcome.failed')
+  return backendErrorText(o.message ?? t('configImport.outcome.failed'), t)
 }
 </script>
 

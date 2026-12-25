@@ -90,7 +90,7 @@ pub async fn server_for_run(db: &Db, project_id: &str, run_id: &str, id: &str) -
     if !on {
         return Err("MCP server is not enabled for this session".into());
     }
-    let sql = format!("SELECT {} FROM mcp_servers WHERE id = ?", crate::commands::mcp::SELECT_COLS);
+    let sql = format!("SELECT {} FROM mcp_servers WHERE id = ? AND deleted_at IS NULL", crate::commands::mcp::SELECT_COLS);
     let row = sqlx::query(&sql)
         .bind(id)
         .fetch_optional(db)

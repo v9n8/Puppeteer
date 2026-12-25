@@ -42,11 +42,11 @@ pub async fn builtin_on_app_wide_now(db: &Db, name: &str) -> bool {
 /// switched on for that project.
 pub async fn servers_on(db: &Db, project: Option<&str>) -> Result<HashSet<String>, sqlx::Error> {
     let ids: Vec<String> = match project {
-        None => sqlx::query_scalar("SELECT id FROM mcp_servers WHERE enabled = 1").fetch_all(db).await?,
+        None => sqlx::query_scalar("SELECT id FROM mcp_servers WHERE enabled = 1 AND deleted_at IS NULL").fetch_all(db).await?,
         Some(pid) => {
             sqlx::query_scalar(
                 "SELECT s.id FROM mcp_servers s JOIN project_mcp_servers ps ON ps.server_id = s.id \
-                 WHERE s.enabled = 1 AND ps.project_id = ?",
+                 WHERE s.enabled = 1 AND s.deleted_at IS NULL AND ps.project_id = ?",
             )
             .bind(pid)
             .fetch_all(db)
@@ -58,7 +58,7 @@ pub async fn servers_on(db: &Db, project: Option<&str>) -> Result<HashSet<String
 
 /// Err unless user server `id` is switched on app-wide (`mcp_servers.enabled`).
 pub async fn require_server_on_app_wide(db: &Db, id: &str) -> Result<(), String> {
-    let row: Option<(String, bool)> = sqlx::query_as("SELECT name, enabled FROM mcp_servers WHERE id = ?")
+    let row: Option<(String, bool)> = sqlx::query_as("SELECT name, enabled FROM mcp_servers WHERE id = ? AND deleted_at IS NULL")
         .bind(id)
         .fetch_optional(db)
         .await

@@ -12,7 +12,7 @@
 //! replaced; the name and every switch (app-wide, project, session) are kept.
 
 use super::probe::connector_key;
-use super::state::{managed_copy, managed_servers, CLAUDEAI_KIND};
+use super::state::{managed_copy, managed_servers, trashed_copies, CLAUDEAI_KIND};
 use super::{claude_sources::GLOBAL_PROFILE, Found};
 use crate::commands::mcp::{self, McpServer, McpServerExport, SecretEntry};
 use crate::commands::mcp_sources::{set_source, source_of, McpSource};
@@ -62,6 +62,10 @@ async fn import_found(db: &Db, found: &Found, store_secrets: SecretSink<'_>) -> 
     let managed = managed_servers(db).await?;
     if let Some(copy) = managed_copy(row, &managed) {
         return Ok((Status::Skipped, copy.name.clone()));
+    }
+    // Its copy is in the Trash: the user restores or purges it, no second copy is made.
+    if let Some(copy) = managed_copy(row, &trashed_copies(db).await?) {
+        return Err(crate::trash_kinds::shared::name_in_trash(&copy.name));
     }
     let export = found.export.as_ref().ok_or(GONE)?;
     let export = McpServerExport { enabled: true, ..export.clone() };
@@ -125,8 +129,9 @@ async fn import_connector(db: &Db, profile: &str, name: &str) -> Result<(Status,
     if seen.is_none() {
         return Err("this connector is not in the profile's last probe: reload and try again".to_string());
     }
-    let existing: Option<String> = sqlx::query_scalar(
-        "SELECT name FROM mcp_servers WHERE source_kind = ? AND connector_account = ? AND source_name = ?",
+    let existing: Option<(String, bool)> = sqlx::query_as(
+        "SELECT name, deleted_at IS NOT NULL FROM mcp_servers \
+         WHERE source_kind = ? AND connector_account = ? AND source_name = ?",
     )
     .bind(CLAUDEAI_KIND)
     .bind(profile)
@@ -134,8 +139,10 @@ async fn import_connector(db: &Db, profile: &str, name: &str) -> Result<(Status,
     .fetch_optional(db)
     .await
     .map_err(|e| e.to_string())?;
-    if let Some(existing) = existing {
-        return Ok((Status::Skipped, existing));
+    match existing {
+        Some((name, true)) => return Err(crate::trash_kinds::shared::name_in_trash(&name)),
+        Some((name, false)) => return Ok((Status::Skipped, name)),
+        None => {}
     }
     let server = free_server_name(db, &format!("{}-{}", connector_key(name), profile_slug(db, profile).await?)).await?;
     sqlx::query(
@@ -462,5 +469,36 @@ mod tests {
         // A connector has nothing to sync.
         let id: String = sqlx::query_scalar("SELECT id FROM mcp_servers WHERE connector_account = 'global'").fetch_one(&db).await.unwrap();
         assert_eq!(sync_server(&db, &[], &id, &sink(&vault)).await.unwrap_err(), "a claude.ai connector has nothing to sync");
+    }
+
+    /// A copy in the Trash: the list and the states do not see it, and importing its source again
+    /// (a file entry or a connector) fails with the in-Trash error instead of making a second copy.
+    #[tokio::test]
+    async fn a_source_whose_copy_is_in_the_trash_is_not_imported_again() {
+        let base = tmp("trashed-copy");
+        let (inputs, _) = machine(&base);
+        let db = test_db().await;
+        let ok: Result<Vec<ProbedServer>, String> = Ok(vec![connector("claude.ai Slack")]);
+        store_connectors(&db, "global", &ok, "t").await.unwrap();
+        let vault = Vault::default();
+        let found = scan_files(&inputs).found;
+        let ids = vec![id_of(&found, "y"), "S1|global|claude.ai Slack".to_string()];
+        let first = import_rows(&db, &found, &ids, &sink(&vault)).await;
+        assert!(first.iter().all(|o| o.status == Status::Imported), "{:?}", first.iter().map(|o| &o.message).collect::<Vec<_>>());
+        sqlx::query("UPDATE mcp_servers SET deleted_at = 'd'").execute(&db).await.unwrap();
+        assert!(managed_servers(&db).await.unwrap().is_empty());
+        assert_eq!(trashed_copies(&db).await.unwrap().len(), 2);
+        let y = found.iter().find(|f| f.row.name == "y").unwrap();
+        assert_eq!(state_of(&y.row, &managed_servers(&db).await.unwrap()).0, RowState::NotManaged);
+
+        let again = import_rows(&db, &found, &ids, &sink(&vault)).await;
+        for (o, name) in again.iter().zip(["y", "claude_ai_Slack-global"]) {
+            assert_eq!(o.status, Status::Failed, "{name}");
+            let message = o.message.as_deref().unwrap();
+            assert!(message.starts_with(&format!("trash_name_in_trash: '{name}' ")), "{message}");
+        }
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM mcp_servers").fetch_one(&db).await.unwrap();
+        assert_eq!(count, 2, "nothing new, the trashed copies untouched");
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

@@ -342,8 +342,8 @@ pub(super) fn entries(bundle: &Bundle, local_home: Option<&str>) -> Vec<Entry> {
 pub(super) struct Unexported {
     /// Projects in the Trash: the import brings a matched one back.
     pub(super) trashed: Vec<ProjectRef>,
-    /// Names of MCP servers a run proposed and nobody reviewed: the import updates the one with
-    /// the same name and marks it reviewed.
+    /// Names of MCP servers a run proposed and nobody reviewed, or in the Trash: the import
+    /// updates the one with the same name (marks it reviewed, brings it back).
     pub(super) pending_mcp: Vec<String>,
 }
 
@@ -573,7 +573,7 @@ async fn compare(app: &AppHandle, db: &Db, bundle: &Bundle, gated: &[String]) ->
         .into_iter()
         .map(|(name, path)| ProjectRef { name, path })
         .collect();
-    let pending_mcp = sqlx::query_scalar::<_, String>("SELECT name FROM mcp_servers WHERE proposed = 1")
+    let pending_mcp = sqlx::query_scalar::<_, String>(crate::trash_kinds::mcp_server::UNEXPORTED_NAMES)
         .fetch_all(db)
         .await
         .map_err(err)?;

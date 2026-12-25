@@ -54,7 +54,7 @@ pub struct SlackChannelCheck {
 /// Every MCP server that declares the Slack token key, oldest first. No network call.
 pub async fn list(db: &Db, lookup: &SecretLookup, cache: &AuthCache) -> Result<Vec<SlackChannelSource>, CodedError> {
     let rows: Vec<(String, String, bool, Option<String>)> =
-        sqlx::query_as("SELECT id, name, enabled, env_keys FROM mcp_servers ORDER BY created_at ASC, id ASC")
+        sqlx::query_as("SELECT id, name, enabled, env_keys FROM mcp_servers WHERE deleted_at IS NULL ORDER BY created_at ASC, id ASC")
             .fetch_all(db)
             .await
             .map_err(internal)?;
@@ -131,7 +131,7 @@ pub async fn validate(
     timeout: Duration,
 ) -> Result<SlackChannelCheck, CodedError> {
     let row: Option<(String, bool, Option<String>)> =
-        sqlx::query_as("SELECT name, enabled, env_keys FROM mcp_servers WHERE id = ?")
+        sqlx::query_as("SELECT name, enabled, env_keys FROM mcp_servers WHERE id = ? AND deleted_at IS NULL")
             .bind(id)
             .fetch_optional(db)
             .await

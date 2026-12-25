@@ -205,6 +205,14 @@ test('a name an item in the Trash holds blocks a create, in both languages', () 
   for (const lang of ['en', 'vi']) assert.match(messages(lang).trashNameInTrash, /\{name\}/, lang)
 })
 
+test('the import screens show a failed outcome through the map', () => {
+  // An import onto a name in the Trash fails with that code in the outcome, not a thrown error.
+  const found = read('src/components/settings/McpFoundDetail.vue')
+  assert.match(found, /toast\.error\(backendErrorText\(outcome\?\.message \?\? /)
+  const dialog = read('src/components/import/ConfigImportDialog.vue')
+  assert.match(dialog, /return backendErrorText\(o\.message \?\? /)
+})
+
 test('a quoted name with an apostrophe is kept whole', () => {
   assert.equal(
     backendErrorMessage("trash_name_taken: 'Bob's style' is already used by an item that is not in the Trash.", t),

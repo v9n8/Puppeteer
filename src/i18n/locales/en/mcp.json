@@ -23,15 +23,10 @@
     "enable": "Enable",
     "exportTitle": "Export JSON (includes secrets)",
     "adding": "Adding…",
-    "confirmDelete": {
-      "title": "Delete MCP server",
-      "message": "Delete MCP server \"{name}\"? This also removes its stored secrets. This cannot be undone."
-    },
     "toast": {
       "added": "Added \"{name}\" — finish its setup here",
       "imported": "Imported",
       "exported": "Exported",
-      "deleted": "Deleted",
       "disabled": "Disabled",
       "enabled": "Enabled",
       "importFailed": "Couldn't import the MCP server.",

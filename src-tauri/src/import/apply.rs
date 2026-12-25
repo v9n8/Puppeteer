@@ -6,6 +6,7 @@
 use super::{name_taken, with_frontmatter_name, Candidate, ImportKind, Payload};
 use crate::commands::library_disk::{import_folder, replace, ItemKind};
 use crate::commands::mcp::{self, McpServerExport};
+use crate::trash_kinds::mcp_server;
 pub(super) mod skill;
 use skill::{skill_files, write_skill, SkillFile, MAX_SKILL_BYTES};
 use crate::db::Db;
@@ -350,7 +351,12 @@ pub(crate) async fn import_server(db: &Db, cand: &Candidate, pick: &Pick, store_
         return Err("only an MCP server is imported into the MCP list".to_string());
     };
     let wanted = pick.name.clone().unwrap_or_else(|| cand.name.clone());
-    let name = match (name_taken(db, cand.kind, &wanted).await?, pick.on_conflict) {
+    let taken = name_taken(db, cand.kind, &wanted).await?;
+    // Skip / Overwrite would point at a server in the Trash; Rename picks a free name instead.
+    if taken && pick.on_conflict != OnConflict::Rename && mcp_server::name_held_by_trashed(db, &wanted).await? {
+        return Err(crate::trash_kinds::shared::name_in_trash(&wanted));
+    }
+    let name = match (taken, pick.on_conflict) {
         (false, _) => wanted,
         (true, OnConflict::Skip) => return Ok((Status::Skipped, wanted)),
         (true, OnConflict::Rename) => free_name(db, cand.kind, &wanted).await?,

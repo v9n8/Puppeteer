@@ -60,7 +60,7 @@ fn from_row((kind, reference, name, fingerprint, connector_account, access): Sou
 pub async fn source_of(db: &Db, server_id: &str) -> Result<Option<McpSource>, String> {
     let row: Option<SourceRow> = sqlx::query_as(
         "SELECT source_kind, source_ref, source_name, source_fingerprint, connector_account, connector_access \
-         FROM mcp_servers WHERE id = ?",
+         FROM mcp_servers WHERE id = ? AND deleted_at IS NULL",
     )
     .bind(server_id)
     .fetch_optional(db)
@@ -101,7 +101,7 @@ pub async fn collect(db: &Db) -> Result<Vec<McpSourceEntry>, String> {
     type Row = (String, Option<String>, Option<String>, Option<String>, Option<String>, Option<String>, Option<String>);
     let rows: Vec<Row> = sqlx::query_as(
         "SELECT name, source_kind, source_ref, source_name, source_fingerprint, connector_account, connector_access \
-         FROM mcp_servers WHERE source_kind IS NOT NULL ORDER BY name",
+         FROM mcp_servers WHERE source_kind IS NOT NULL AND deleted_at IS NULL ORDER BY name",
     )
     .fetch_all(db)
     .await
@@ -119,7 +119,7 @@ pub async fn collect(db: &Db) -> Result<Vec<McpSourceEntry>, String> {
 /// backup has no section at all). A name not on this machine is a warning.
 pub async fn import(db: &Db, entries: &[McpSourceEntry], report: &mut ImportReport) {
     for entry in entries {
-        let id: Result<Option<String>, String> = sqlx::query_scalar("SELECT id FROM mcp_servers WHERE name = ?")
+        let id: Result<Option<String>, String> = sqlx::query_scalar("SELECT id FROM mcp_servers WHERE name = ? AND deleted_at IS NULL")
             .bind(&entry.server)
             .fetch_optional(db)
             .await

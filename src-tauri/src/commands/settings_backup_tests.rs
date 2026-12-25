@@ -824,12 +824,12 @@ async fn an_import_out_of_the_trash_moves_the_trashed_project_count() {
         .await
         .unwrap();
 
-    assert_eq!(trashed_project_count(&target).await, 1);
+    assert_eq!(trashed_count(&target).await, 1);
     import_project(&target, &projects[0], false).await.unwrap();
-    assert_eq!(trashed_project_count(&target).await, 0);
+    assert_eq!(trashed_count(&target).await, 0);
     // A second import of the now live project leaves the Trash alone.
     import_project(&target, &projects[0], false).await.unwrap();
-    assert_eq!(trashed_project_count(&target).await, 0);
+    assert_eq!(trashed_count(&target).await, 0);
     let _ = std::fs::remove_dir_all(&dir);
 
     // The event itself needs an AppHandle (no mock runtime here): check it is sent.
@@ -837,8 +837,30 @@ async fn an_import_out_of_the_trash_moves_the_trashed_project_count() {
     let src = include_str!("settings_backup.rs").replace("\r\n", "\n");
     let apply = &src[src.find("async fn apply_bundle(").unwrap()..];
     let apply = &apply[..apply.find("\n}\n").unwrap()];
-    assert!(apply.contains("trashed_project_count(db).await != trashed_before"));
+    assert!(apply.contains("trashed_count(db).await != trashed_before"));
     assert!(apply.contains("notify_trash_changed(app)"));
+    let counted = apply.find("let trashed_before = trashed_count(db)").unwrap();
+    assert!(counted < apply.find("for server in &bundle.mcp_servers").unwrap(), "before the MCP import too");
+}
+
+/// An MCP server the import brings back from the Trash moves the same count.
+#[tokio::test]
+async fn an_mcp_server_out_of_the_trash_moves_the_trashed_count() {
+    let db = test_db().await;
+    sqlx::query("INSERT INTO mcp_servers (id, name, transport, command, enabled, created_at) VALUES ('m1', 'slack', 'stdio', 'npx', 1, 'c')")
+        .execute(&db)
+        .await
+        .unwrap();
+    let row = sqlx::query(&format!("SELECT {} FROM mcp_servers WHERE id = 'm1'", mcp::SELECT_COLS))
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    let saved = mcp::row_to_server(&row);
+    sqlx::query("UPDATE mcp_servers SET deleted_at = 'd' WHERE id = 'm1'").execute(&db).await.unwrap();
+
+    assert_eq!(trashed_count(&db).await, 1);
+    mcp::import_backup_mcp(&db, "m1", &saved, None).await.unwrap();
+    assert_eq!(trashed_count(&db).await, 0);
 }
 
 /// Backup import matches Azure labels like CN-07 (ASCII case-insensitive, exact case first) and

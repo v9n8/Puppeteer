@@ -4,6 +4,7 @@ import { invoke } from '@/lib/tauri'
 import { startListsSync } from '@/lib/listsSync'
 import { ref } from 'vue'
 import { isConnectorServer, type ConnectorAccess } from '@/lib/mcpDiscovery'
+import { TRASH_COMMANDS } from '@/lib/trashKinds'
 
 export type McpTransport = 'stdio' | 'http' | 'sse'
 /** `claudeai`: a managed claude.ai connector — no command / url, its description is the
@@ -188,8 +189,14 @@ export const useMcpServersStore = defineStore('mcpServers', () => {
     return server
   }
 
+  /** Moves it to the Trash; `restoreServer` (the toast's Undo) brings it back. */
   async function deleteServer(id: string): Promise<void> {
     await invoke('delete_mcp_server', { id })
+    await fetchServers()
+  }
+
+  async function restoreServer(id: string): Promise<void> {
+    await invoke(TRASH_COMMANDS.restore, { kind: 'mcp_server', id })
     await fetchServers()
   }
 
@@ -263,6 +270,7 @@ export const useMcpServersStore = defineStore('mcpServers', () => {
     createServer,
     updateServer,
     deleteServer,
+    restoreServer,
     listForProject,
     setForProject,
     listBuiltinForProject,
