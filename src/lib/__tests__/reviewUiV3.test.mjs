@@ -490,8 +490,8 @@ test('CO-04: the nudge under the worker cards scrolls in place instead of growin
 test('UR-38: long unbroken text wraps inside flex rows instead of overflowing', () => {
   const wraps = [
     ['../../components/DiffView.vue', /class="min-w-0 flex-1 px-2 whitespace-pre-wrap break-words \[overflow-wrap:anywhere\]"/],
-    ['../../components/permission/PermissionRequestBody.vue', /min-w-0 whitespace-pre-wrap break-words \[overflow-wrap:anywhere\] px-2 text-red/],
-    ['../../components/permission/PermissionRequestBody.vue', /min-w-0 whitespace-pre-wrap break-words \[overflow-wrap:anywhere\] px-2 text-emerald/],
+    ['../../components/permission/PermissionRequestBody.vue', /min-w-0 whitespace-pre-wrap break-words \[overflow-wrap:anywhere\] px-2" :class="DIFF_DEL_TEXT"/],
+    ['../../components/permission/PermissionRequestBody.vue', /min-w-0 whitespace-pre-wrap break-words \[overflow-wrap:anywhere\] px-2" :class="DIFF_ADD_TEXT"/],
     ['../../components/ui/ToastHost.vue', /min-w-0 flex-1 text-foreground leading-snug \[overflow-wrap:anywhere\]/],
     ['../../components/ui/ConfirmModal.vue', /self-center min-w-0 \[overflow-wrap:anywhere\]/],
     ['../../components/conductor/WorkerResultCards.vue', /mt-1 min-w-0 text-foreground\/60 \[overflow-wrap:anywhere\]/],

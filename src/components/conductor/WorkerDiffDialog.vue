@@ -6,6 +6,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Banner, Button, Modal, Spinner } from '@/components/ui'
+import { DIFF_ADD_LINE, DIFF_DEL_LINE } from '@/lib/diffTone'
 import { errorText } from '@/lib/featureGate'
 import { shortWorkerId } from '@/lib/workerResults'
 import { diffFileStat, diffWarning, patchChunks, type PatchLineKind, type WorkerDiff } from '@/lib/workerMerge'
@@ -55,8 +56,8 @@ const merging = computed(() => busyId.value === props.workerId)
 const CHUNK_CLASS: Record<PatchLineKind, string> = {
   meta: 'text-foreground/55 font-semibold',
   hunk: 'text-sky-600 dark:text-sky-400',
-  add: 'bg-emerald-500/10 text-emerald-700 dark:bg-emerald-500/5 dark:text-emerald-200/90',
-  del: 'bg-red-500/10 text-red-700 dark:bg-red-500/5 dark:text-red-200/90',
+  add: DIFF_ADD_LINE,
+  del: DIFF_DEL_LINE,
   ctx: 'text-foreground/80',
 }
 

@@ -48,7 +48,7 @@ const open = ref(false)
 
 <template>
   <div
-    class="rounded-lg border border-l-[3px] bg-card/80 shadow-sm shadow-black/20 overflow-hidden min-w-0"
+    class="tool-card min-w-0"
     :class="failed ? 'border-border border-l-destructive/70' : ['border-border', toolStyle(entry.name).barClass]"
     :title="failed ? entry.result?.content : undefined"
   >

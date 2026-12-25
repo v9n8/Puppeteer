@@ -6,6 +6,7 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronsUpDown, Copy, Check } from 'lucide-vue-next'
+import { DIFF_ADD_BLOCK, DIFF_ADD_GUTTER, DIFF_ADD_TEXT, DIFF_DEL_BLOCK, DIFF_DEL_GUTTER, DIFF_DEL_TEXT } from '@/lib/diffTone'
 import { permissionDiffParts, type ImpactRequest } from '@/lib/permissionImpact'
 import PermissionImpact from './PermissionImpact.vue'
 
@@ -71,16 +72,16 @@ function splitLines(s: string): string[] {
         :key="i"
         class="overflow-hidden rounded-md border border-border font-mono text-2xs leading-relaxed"
       >
-        <div v-if="part.before" class="bg-red-500/10 dark:bg-red-500/5">
+        <div v-if="part.before" :class="DIFF_DEL_BLOCK">
           <div v-for="(ln, li) in splitLines(part.before)" :key="'b' + li" class="flex">
-            <span class="w-5 shrink-0 select-none bg-red-500/15 text-center text-red-600 dark:bg-red-500/10 dark:text-red-400/70">-</span>
-            <span class="min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere] px-2 text-red-700 dark:text-red-200/90">{{ ln || ' ' }}</span>
+            <span class="w-5 shrink-0 select-none text-center" :class="DIFF_DEL_GUTTER">-</span>
+            <span class="min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere] px-2" :class="DIFF_DEL_TEXT">{{ ln || ' ' }}</span>
           </div>
         </div>
-        <div v-if="part.after" class="bg-emerald-500/10 dark:bg-emerald-500/5">
+        <div v-if="part.after" :class="DIFF_ADD_BLOCK">
           <div v-for="(ln, li) in splitLines(part.after)" :key="'a' + li" class="flex">
-            <span class="w-5 shrink-0 select-none bg-emerald-500/15 text-center text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400/70">+</span>
-            <span class="min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere] px-2 text-emerald-700 dark:text-emerald-100/90">{{ ln || ' ' }}</span>
+            <span class="w-5 shrink-0 select-none text-center" :class="DIFF_ADD_GUTTER">+</span>
+            <span class="min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere] px-2" :class="DIFF_ADD_TEXT">{{ ln || ' ' }}</span>
           </div>
         </div>
       </div>

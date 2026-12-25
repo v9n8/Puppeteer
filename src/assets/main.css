@@ -371,6 +371,19 @@
   .data-table tbody tr:hover { background-color: color-mix(in oklab, var(--color-muted) 50%, transparent); }
 }
 
+/* Tool-call cards in the transcript (StreamLog, TaskToolCard): flat, solid card
+ * surface, no shadow (in-page surfaces carry none, DESIGN_SYSTEM.md). In
+ * @layer components so the border colours in each card's :class still win. */
+@layer components {
+  .tool-card {
+    border-radius: calc(var(--radius) + 4px); /* = rounded-lg */
+    border-width: 1px;
+    border-left-width: 3px;
+    background-color: hsl(var(--card));
+    overflow: hidden;
+  }
+}
+
 /* ---------------------------------------------------------------------------
  * Rendered AI / markdown output.
  *

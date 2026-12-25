@@ -10,6 +10,7 @@ import { useI18n } from 'vue-i18n'
 import { AlertTriangle, ChevronDown, ChevronUp } from 'lucide-vue-next'
 import { AppSelect, Banner, Button, Input } from '@/components/ui'
 import { compactSpan } from '@/lib/runDisplay'
+import { DIFF_ADD_STAT, DIFF_DEL_STAT } from '@/lib/diffTone'
 import { filterFiles, findHits, statusKey, stepHit, type GitChangedFile } from '@/lib/gitPatch'
 import PatchView from './PatchView.vue'
 import { useDiffComments } from './useDiffComments'
@@ -187,8 +188,8 @@ const currentInSelected = computed(() => (current.value && current.value.path ==
             <!-- rtl + isolate: the "…" cuts the start of a long path, and the end stays readable -->
             <span class="min-w-0 flex-1 truncate font-mono" style="direction: rtl; text-align: left"><bdi>{{ f.path }}</bdi></span>
             <span v-if="f.added !== null" class="shrink-0 font-mono text-2xs">
-              <span v-if="f.added" class="text-emerald-600 dark:text-emerald-400/80">+{{ f.added }}</span>
-              <span v-if="f.deleted" class="ml-1 text-red-600 dark:text-red-400/80">−{{ f.deleted }}</span>
+              <span v-if="f.added" :class="DIFF_ADD_STAT">+{{ f.added }}</span>
+              <span v-if="f.deleted" class="ml-1" :class="DIFF_DEL_STAT">−{{ f.deleted }}</span>
             </span>
           </button>
         </li>
@@ -200,8 +201,8 @@ const currentInSelected = computed(() => (current.value && current.value.path ==
             <template v-if="selected.old_path">{{ selected.old_path }} → </template>{{ selected.path }}
           </span>
           <span v-if="selected.added !== null" class="shrink-0 font-mono text-2xs">
-            <span class="text-emerald-600 dark:text-emerald-400/80">+{{ selected.added }}</span>
-            <span class="ml-1 text-red-600 dark:text-red-400/80">−{{ selected.deleted }}</span>
+            <span :class="DIFF_ADD_STAT">+{{ selected.added }}</span>
+            <span class="ml-1" :class="DIFF_DEL_STAT">−{{ selected.deleted }}</span>
           </span>
         </div>
         <div class="p-3">

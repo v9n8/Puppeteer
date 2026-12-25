@@ -9,6 +9,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { MessageSquarePlus } from 'lucide-vue-next'
 import { diffLineAttrs, diffTextAttr } from '@/lib/diffAnchor'
+import { DIFF_ADD_ROW, DIFF_ADD_STAT, DIFF_ADD_TEXT, DIFF_DEL_ROW, DIFF_DEL_STAT, DIFF_DEL_TEXT } from '@/lib/diffTone'
 import type { PatchFile, PatchLine } from '@/lib/gitPatch'
 
 const props = defineProps<{
@@ -59,8 +60,8 @@ function commentOn(e: MouseEvent) {
         :key="li"
         class="group relative flex"
         :class="[
-          row.kind === 'add' ? 'bg-emerald-500/10 dark:bg-emerald-500/8' : '',
-          row.kind === 'del' ? 'bg-red-500/10 dark:bg-red-500/8' : '',
+          row.kind === 'add' ? DIFF_ADD_ROW : '',
+          row.kind === 'del' ? DIFF_DEL_ROW : '',
           isCurrent(hi, li) ? 'ring-2 ring-inset ring-primary' : '',
         ]"
         :data-hit="`${hi}-${li}`"
@@ -71,8 +72,8 @@ function commentOn(e: MouseEvent) {
         <span
           class="relative w-4 shrink-0 text-center select-none"
           :class="{
-            'text-emerald-600 dark:text-emerald-400/80': row.kind === 'add',
-            'text-red-600 dark:text-red-400/80': row.kind === 'del',
+            [DIFF_ADD_STAT]: row.kind === 'add',
+            [DIFF_DEL_STAT]: row.kind === 'del',
           }"
         >{{ row.kind === 'add' ? '+' : row.kind === 'del' ? '−' : '' }}<button
           v-if="commentable && row.kind !== 'note'"
@@ -87,8 +88,8 @@ function commentOn(e: MouseEvent) {
           v-bind="row.kind === 'note' ? {} : diffTextAttr(row.text)"
           class="min-w-0 flex-1 whitespace-pre-wrap break-words px-2 [overflow-wrap:anywhere]"
           :class="{
-            'text-emerald-700 dark:text-emerald-100/90': row.kind === 'add',
-            'text-red-700 dark:text-red-200/90': row.kind === 'del',
+            [DIFF_ADD_TEXT]: row.kind === 'add',
+            [DIFF_DEL_TEXT]: row.kind === 'del',
             'text-foreground/60': row.kind === 'ctx',
             'italic text-foreground/40': row.kind === 'note',
           }"

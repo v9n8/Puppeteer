@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { MessageSquarePlus } from 'lucide-vue-next'
 import { computeDiff } from '@/lib/diff'
 import { diffLineAttrs, diffTextAttr } from '@/lib/diffAnchor'
+import { DIFF_ADD_ROW, DIFF_ADD_STAT, DIFF_ADD_TEXT, DIFF_DEL_ROW, DIFF_DEL_STAT, DIFF_DEL_TEXT } from '@/lib/diffTone'
 import { splitDiffRows, type SplitCell } from '@/lib/diffSplit'
 
 const { t } = useI18n()
@@ -55,8 +56,8 @@ function commentOn(e: MouseEvent) {
           v-bind="cellAttrs(cell)"
           :class="[
             side === 0 ? 'border-r border-border' : '',
-            cell?.type === 'add' ? 'bg-emerald-500/10 dark:bg-emerald-500/8' : '',
-            cell?.type === 'del' ? 'bg-red-500/10 dark:bg-red-500/8' : '',
+            cell?.type === 'add' ? DIFF_ADD_ROW : '',
+            cell?.type === 'del' ? DIFF_DEL_ROW : '',
           ]"
         >
           <span class="relative w-9 shrink-0 px-1 text-right tabular-nums text-foreground/30 select-none">{{ cell?.no ?? '' }}<button
@@ -72,8 +73,8 @@ function commentOn(e: MouseEvent) {
             v-bind="path && cell ? diffTextAttr(cell.text) : {}"
             class="min-w-0 flex-1 px-2 whitespace-pre-wrap break-words"
             :class="{
-              'text-emerald-700 dark:text-emerald-100/90': cell?.type === 'add',
-              'text-red-700 dark:text-red-200/90': cell?.type === 'del',
+              [DIFF_ADD_TEXT]: cell?.type === 'add',
+              [DIFF_DEL_TEXT]: cell?.type === 'del',
               'text-foreground/60': cell?.type === 'ctx',
             }"
           >{{ cell ? (cell.text || ' ') : ' ' }}</span>
@@ -88,8 +89,8 @@ function commentOn(e: MouseEvent) {
       v-bind="path && row.type !== 'fold' ? diffLineAttrs(row.type, row.oldNo, row.newNo, i) : {}"
       class="group relative flex"
       :class="{
-        'bg-emerald-500/10 dark:bg-emerald-500/8': row.type === 'add',
-        'bg-red-500/10 dark:bg-red-500/8': row.type === 'del',
+        [DIFF_ADD_ROW]: row.type === 'add',
+        [DIFF_DEL_ROW]: row.type === 'del',
         'bg-foreground/2': row.type === 'fold',
       }"
     >
@@ -107,8 +108,8 @@ function commentOn(e: MouseEvent) {
         <span
           class="relative w-4 shrink-0 text-center select-none"
           :class="{
-            'text-emerald-600 dark:text-emerald-400/80': row.type === 'add',
-            'text-red-600 dark:text-red-400/80': row.type === 'del',
+            [DIFF_ADD_STAT]: row.type === 'add',
+            [DIFF_DEL_STAT]: row.type === 'del',
             'text-foreground/20': row.type === 'ctx',
           }"
         >{{ row.type === 'add' ? '+' : row.type === 'del' ? '−' : '' }}<button
@@ -125,8 +126,8 @@ function commentOn(e: MouseEvent) {
           v-bind="path ? diffTextAttr(row.text) : {}"
           class="min-w-0 flex-1 px-2 whitespace-pre-wrap break-words [overflow-wrap:anywhere]"
           :class="{
-            'text-emerald-700 dark:text-emerald-100/90': row.type === 'add',
-            'text-red-700 dark:text-red-200/90': row.type === 'del',
+            [DIFF_ADD_TEXT]: row.type === 'add',
+            [DIFF_DEL_TEXT]: row.type === 'del',
             'text-foreground/60': row.type === 'ctx',
           }"
         >{{ row.text || ' ' }}</span>

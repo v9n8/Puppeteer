@@ -12,6 +12,7 @@ import { vMermaid } from '@/lib/mermaid'
 import { vCopyCode } from '@/lib/copyCode'
 import { vLiveHtml } from '@/lib/liveHtml'
 import { editParts, editStats } from '@/lib/editStats'
+import { DIFF_ADD_STAT, DIFF_DEL_STAT } from '@/lib/diffTone'
 import { toolFileTarget, toolFileTargets } from '@/lib/toolFiles'
 import { toolStyle as toolLook, type ToolIconName } from '@/lib/toolStyle'
 import IdeContextChip from './IdeContextChip.vue'
@@ -1214,7 +1215,7 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
            command in a copyable terminal block, then its output. -->
       <div
         v-else-if="entry.kind === 'tool' && isBash(entry.name)"
-        class="rounded-lg border border-l-[3px] bg-card/80 shadow-sm shadow-black/20 overflow-hidden"
+        class="tool-card"
         :class="entry.result?.is_error
           ? 'border-border border-l-destructive/70'
           : ['border-border', toolStyle(entry.name).barClass]"
@@ -1248,7 +1249,7 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
                Shell-management tools (BashOutput/KillShell) carry no command,
                so skip the block entirely rather than render an empty `$`. -->
           <div v-if="bashInfo(entry.input).command" class="px-3 py-2 bg-zinc-950/90 dark:bg-black/40 relative group/cmd">
-            <div class="text-2xs uppercase tracking-wider text-white/40 mb-1 flex items-center justify-between">
+            <div class="text-2xs uppercase tracking-wider text-white/60 mb-1 flex items-center justify-between">
               <span>{{ t('streamLog.command') }}</span>
               <button
                 class="inline-flex items-center gap-1 text-white/60 hover:text-white cursor-pointer"
@@ -1315,8 +1316,8 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
             v-if="editStats(entry.name, entry.input).added || editStats(entry.name, entry.input).removed"
             class="text-2xs font-mono shrink-0 flex items-center gap-1"
           >
-            <span v-if="editStats(entry.name, entry.input).added" class="text-emerald-600 dark:text-emerald-400/80">+{{ editStats(entry.name, entry.input).added }}</span>
-            <span v-if="editStats(entry.name, entry.input).removed" class="text-red-600 dark:text-red-400/80">−{{ editStats(entry.name, entry.input).removed }}</span>
+            <span v-if="editStats(entry.name, entry.input).added" :class="DIFF_ADD_STAT">+{{ editStats(entry.name, entry.input).added }}</span>
+            <span v-if="editStats(entry.name, entry.input).removed" :class="DIFF_DEL_STAT">−{{ editStats(entry.name, entry.input).removed }}</span>
           </span>
           <span v-if="entry.result?.is_error" class="ml-auto text-2xs text-destructive shrink-0 flex items-center gap-0.5">
             <XCircle class="h-3 w-3" />{{ t('streamLog.error') }}
@@ -1349,7 +1350,7 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
       <div
         v-else-if="entry.kind === 'tool' && isAgentTool(entry.name)"
         :data-agent-card="i"
-        class="rounded-lg border border-l-[3px] bg-card/80 shadow-sm shadow-black/20 overflow-hidden"
+        class="tool-card"
         :class="entry.result?.is_error ? 'border-border border-l-destructive/70' : ['border-border', toolStyle(entry.name).barClass]"
       >
         <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" @click="toggle(i)">
@@ -1392,7 +1393,7 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
       <!-- AskUserQuestion: questions + options, and the user's answer. -->
       <div
         v-else-if="entry.kind === 'tool' && isAskUserTool(entry.name)"
-        class="rounded-lg border border-l-[3px] bg-card/80 shadow-sm shadow-black/20 overflow-hidden"
+        class="tool-card"
         :class="entry.result?.is_error ? 'border-border border-l-destructive/70' : ['border-border', toolStyle(entry.name).barClass]"
       >
         <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" @click="toggle(i)">
@@ -1421,7 +1422,7 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
       <!-- TodoWrite: render the plan as a status checklist. -->
       <div
         v-else-if="entry.kind === 'tool' && isTodoTool(entry.name)"
-        class="rounded-lg border border-l-[3px] bg-card/80 shadow-sm shadow-black/20 overflow-hidden"
+        class="tool-card"
         :class="['border-border', toolStyle(entry.name).barClass]"
       >
         <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" @click="toggle(i)">
@@ -1449,7 +1450,7 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
       <!-- ToolSearch: the search query + matched tools. -->
       <div
         v-else-if="entry.kind === 'tool' && isToolSearchTool(entry.name)"
-        class="rounded-lg border border-l-[3px] bg-card/80 shadow-sm shadow-black/20 overflow-hidden"
+        class="tool-card"
         :class="entry.result?.is_error ? 'border-border border-l-destructive/70' : ['border-border', toolStyle(entry.name).barClass]"
       >
         <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" @click="toggle(i)">
@@ -1472,7 +1473,7 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
       <!-- WebFetch / WebSearch: fetched content rendered as markdown. -->
       <div
         v-else-if="entry.kind === 'tool' && isWebTool(entry.name)"
-        class="rounded-lg border border-l-[3px] bg-card/80 shadow-sm shadow-black/20 overflow-hidden"
+        class="tool-card"
         :class="entry.result?.is_error ? 'border-border border-l-destructive/70' : ['border-border', toolStyle(entry.name).barClass]"
       >
         <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" @click="toggle(i)">
@@ -1499,7 +1500,7 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
       <!-- ExitPlanMode: Claude's proposed plan, rendered as markdown. -->
       <div
         v-else-if="entry.kind === 'tool' && isPlanTool(entry.name)"
-        class="rounded-lg border border-l-[3px] bg-card/80 shadow-sm shadow-black/20 overflow-hidden"
+        class="tool-card"
         :class="['border-border', toolStyle(entry.name).barClass]"
       >
         <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" @click="toggle(i)">
@@ -1521,7 +1522,7 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
       <!-- MCP tool / elicitation: server + action are surfaced up front. -->
       <div
         v-else-if="entry.kind === 'tool' && isMcpTool(entry.name)"
-        class="rounded-lg border border-l-[3px] bg-card/80 shadow-sm shadow-black/20 overflow-hidden"
+        class="tool-card"
         :class="entry.result?.is_error ? 'border-border border-l-destructive/70' : ['border-border', toolStyle(entry.name).barClass]"
       >
         <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" @click="toggle(i)">
@@ -1567,7 +1568,7 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
       <!-- Tool call -->
       <div
         v-else-if="entry.kind === 'tool'"
-        class="rounded-lg border border-l-[3px] bg-card/80 shadow-sm shadow-black/20 overflow-hidden"
+        class="tool-card"
         :class="entry.result?.is_error
           ? 'border-border border-l-destructive/70'
           : ['border-border', toolStyle(entry.name).barClass]"

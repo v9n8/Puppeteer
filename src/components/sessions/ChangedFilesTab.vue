@@ -10,6 +10,7 @@ import { useI18n } from 'vue-i18n'
 import { AlertTriangle, FileDiff, RefreshCw, SquareArrowOutUpRight } from 'lucide-vue-next'
 import DiffView from '@/components/DiffView.vue'
 import { AppSelect, Button } from '@/components/ui'
+import { DIFF_ADD_STAT, DIFF_DEL_STAT } from '@/lib/diffTone'
 import { useSessionTabsStore } from '@/stores/sessionTabs'
 import { useChangedFiles } from './useChangedFiles'
 import { useDiffComments } from './useDiffComments'
@@ -165,8 +166,8 @@ function openFile(path: string) {
             <span class="shrink-0 font-mono text-2xs">
               <span v-if="f.unknown" class="text-muted-foreground">+?</span>
               <template v-else>
-                <span v-if="f.added" class="text-emerald-600 dark:text-emerald-400/80">+{{ f.added }}</span>
-                <span v-if="f.removed" class="ml-1 text-red-600 dark:text-red-400/80">−{{ f.removed }}</span>
+                <span v-if="f.added" :class="DIFF_ADD_STAT">+{{ f.added }}</span>
+                <span v-if="f.removed" class="ml-1" :class="DIFF_DEL_STAT">−{{ f.removed }}</span>
               </template>
             </span>
           </button>
@@ -180,8 +181,8 @@ function openFile(path: string) {
           <span class="shrink-0 font-mono text-2xs">
             <span v-if="selected.unknown" class="text-muted-foreground">+?</span>
             <template v-else>
-              <span class="text-emerald-600 dark:text-emerald-400/80">+{{ selected.added }}</span>
-              <span class="ml-1 text-red-600 dark:text-red-400/80">−{{ selected.removed }}</span>
+              <span :class="DIFF_ADD_STAT">+{{ selected.added }}</span>
+              <span class="ml-1" :class="DIFF_DEL_STAT">−{{ selected.removed }}</span>
             </template>
           </span>
           <Button variant="ghost" size="sm" class="shrink-0" @click="openFile(selected.path)">
