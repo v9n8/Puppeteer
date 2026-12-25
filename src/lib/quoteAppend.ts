@@ -6,8 +6,8 @@
 // The sender therefore names ONE writer: the run's session pop-out when it is
 // open (it shows that run's composer), else the main window. Every window
 // listens (installQuoteAppend, from main.ts); only the named one writes. The
-// side chat window (SE-41) sends its "Bring back" cards the same way, as
-// `quote:append-draft` with the card already built.
+// side chat window (SE-41) sends its "Quote to main session" cards the same
+// way, as `quote:append-draft` with the card already built.
 //
 // FE-only: the event goes through `plugin:event|emit`.
 import { WebviewWindow, getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
@@ -30,7 +30,7 @@ export interface QuoteAppend {
   writer: string
 }
 
-/** A card built in another window (the side chat window's "Bring back", SE-41), for one writer. */
+/** A card built in another window (the side chat window's "Quote to main session", SE-41), for one writer. */
 export const DRAFT_QUOTE_APPEND = 'quote:append-draft'
 
 export interface DraftQuoteAppend {
@@ -45,7 +45,7 @@ export interface DraftQuoteAppend {
 export interface QuoteComposer {
   runId: () => string | null
   append: (text: string, source: QuoteSource, note?: string, focus?: boolean) => void
-  /** A quote built elsewhere in this window (a side chat's "Bring back", TU-09). */
+  /** A quote built elsewhere in this window (a side chat's "Quote to main session", TU-09). */
   add?: (q: DraftQuote) => void
   /** Focus its textarea (a side chat tab added to the composer, SE-09). */
   focus?: () => void

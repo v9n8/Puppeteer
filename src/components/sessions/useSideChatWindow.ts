@@ -71,7 +71,7 @@ export function useSideChatWindow(session: RunSession) {
     else await focusSideChatWindow(id)
   }
 
-  /** "Bring back": a quote card in the main session's composer, in whichever window writes it. */
+  /** "Quote to main session": a quote card in the main session's composer, in whichever window writes it. */
   function quoteToMain(id: string, q: DraftQuote, focus = false) {
     if (!inWindow) return appendDraftQuote(id, q, focus)
     sendDraftQuote(id, q, focus).catch((e) => {

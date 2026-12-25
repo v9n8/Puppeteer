@@ -1,8 +1,8 @@
 // Side chat (TU-09): a quick question beside a session, on a hidden fork of it
 // (`runs::side_chat` in Rust). Which sessions offer one, what its refusals mean,
-// what the panel does next, and the "Bring back" quote it hands the main
-// composer. Kept free of Vue / Tauri / `@/` imports so it can be unit-tested
-// with `node --test`.
+// what the panel does next, and the "Quote to main session" (was Bring back)
+// quote it hands the main composer. Kept free of Vue / Tauri / `@/` imports so
+// it can be unit-tested with `node --test`.
 import { effectiveEffort } from './composerChips'
 import { resolvePermissionMode, type EffortLevel } from './engineOptions'
 import { firstEnabled, isModelOff, type EnabledModels } from './enabledModels'
@@ -478,8 +478,9 @@ export function sideChatQuote(
 }
 
 /**
- * "Add to session" (SE-09): a tab's finished turns as one Bring back card text,
- * ≤ `limit` with `cutNote` at the end when cut; null when no turn finished.
+ * "Add to session" (SE-09): a tab's finished turns as one "Quote to main
+ * session" card text, ≤ `limit` with `cutNote` at the end when cut; null when
+ * no turn finished.
  */
 export function sideChatDigestText(
   entries: readonly StreamEntry[],
