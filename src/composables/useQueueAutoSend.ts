@@ -100,12 +100,14 @@ export function useQueueAutoSend() {
     sessionName: (runId, projectId) => runDisplayName(runId, projectId).name,
     toastError: (text) => toast.error(text),
     t: (key, params) => (params ? t(key, params) : t(key)),
-    // The session's own side chats resolve too (SE-40), its panel opened or not.
-    referenceBlocks: async (projectId, text, runId) => [
+    // The session's own side chats resolve too (SE-40), its panel opened or not; chips first (SE-46).
+    referenceBlocks: async (projectId, text, runId, sideChats = []) => [
       ...prReferenceBlocks(
         text, usableCachedPrs(features.isOn('code_hosting.pr_inbox'), prInbox.items, myPrs.items), projectStore.projects.find((p) => p.id === projectId),
       ),
-      ...sessionReferenceBlocks(text, await sessionsWithSideChats(projectSessions(runsStore.runMeta.values(), projectId, runId), runId, text)),
+      ...sessionReferenceBlocks(
+        text, await sessionsWithSideChats(projectSessions(runsStore.runMeta.values(), projectId, runId), runId, text, sideChats), sideChats,
+      ),
     ],
   })
 }

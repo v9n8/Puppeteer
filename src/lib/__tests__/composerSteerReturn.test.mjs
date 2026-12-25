@@ -100,7 +100,7 @@ async function setup({ answer = 'returned', draft = '', picks = null } = {}) {
   const deps = {
     turnBusy: computed(() => turnBusy.value), sendingFollowUp: ref(false), editingMessage: computed(() => null),
     mentionOpen: ref(false), slashOpen: ref(false), followUpInput: ref(draft),
-    pendingImages: ref([]), pendingFiles: ref([]), draftQuotes: ref([quote]),
+    pendingImages: ref([]), pendingFiles: ref([]), draftQuotes: ref([quote]), draftSideChats: ref([]),
     sendMessage: async (id, take, steer = false) => { sent.push({ id, steer, message: take() }); return answer },
     budgetIsOver: async () => false, showQuotaNotice: async () => false, focusComposer: () => {},
     queuePicks: () => picks,
@@ -152,6 +152,30 @@ test('from the composer, back into it when it is empty (its own quote cards asid
   }])
   assert.deepEqual(s.queue().items, [])
   assert.deepEqual(s.toasts, ['run.steerReturnedComposer'])
+})
+
+test('side chat chips: a queued draft takes them; a returned message brings its own back, or takes them along', async () => {
+  const s = await setup()
+  s.deps.draftSideChats.value = ['side-1']
+  await queueDraft(s)
+  assert.deepEqual(s.queue().items[0].draft.sideChats, ['side-1'])
+  assert.deepEqual(s.deps.draftSideChats.value, [], 'cleared from the composer with the rest')
+
+  // Its own chip still shows while it was sent: the composer counts as empty, the chip comes back with it.
+  const back = await setup()
+  back.deps.draftQuotes.value = []
+  back.deps.draftSideChats.value = ['side-1']
+  await back.q.returnMessage('run-1', { ...message(), quotes: [], sideChats: ['side-1'] }, 'steer')
+  assert.deepEqual(back.applied.map((d) => d.sideChats), [['side-1']])
+
+  // A new chip added meanwhile keeps the composer: the message is a chip, its own side chat leaves with it.
+  const busy = await setup()
+  busy.deps.draftQuotes.value = []
+  busy.deps.draftSideChats.value = ['side-1', 'side-2']
+  await busy.q.returnMessage('run-1', { ...message(), quotes: [], sideChats: ['side-1'] }, 'steer')
+  assert.deepEqual(busy.applied, [])
+  assert.deepEqual(busy.deps.draftSideChats.value, ['side-2'])
+  assert.deepEqual(busy.queue().items[0].draft.sideChats, ['side-1'])
 })
 
 test('from the composer with a new draft typed meanwhile: the draft stays, the message is the first chip, held', async () => {

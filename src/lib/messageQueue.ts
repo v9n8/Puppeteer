@@ -4,11 +4,12 @@
 // sends what `onTurnEnd` hands back.
 //
 // A queued item is a snapshot of the composer draft at the moment it was queued
-// (text, pasted images, attached files, structured quotes — UX-29). Its pasted
-// images are saved to files first (`save_pasted_image`), so the persisted queue
-// holds paths, not megabytes of base64 that overflow localStorage; they are read
-// back when the message is sent.
+// (text, pasted images, attached files, structured quotes — UX-29, side chat
+// chips — SE-46). Its pasted images are saved to files first
+// (`save_pasted_image`), so the persisted queue holds paths, not megabytes of
+// base64 that overflow localStorage; they are read back when the message is sent.
 import type { ChatDraft, DraftImage } from '@/stores/chatDrafts'
+import { sanitizeSideChatIds, sideChatsField } from './draftSideChats.ts'
 import { sanitizeDraftQuotes } from './quote.ts'
 import { sanitizePicks, type QueuedPicks } from './queuedPicks.ts'
 
@@ -79,12 +80,12 @@ export function emptyQueue(): MessageQueue {
 }
 
 function draftIsEmpty(d: QueuedDraft): boolean {
-  return !d.text.trim() && d.images.length === 0 && d.files.length === 0 && !d.quotes?.length
+  return !d.text.trim() && d.images.length === 0 && d.files.length === 0 && !d.quotes?.length && !d.sideChats?.length
 }
 
 function copyDraft(d: QueuedDraft): QueuedDraft {
   const quotes = d.quotes?.length ? d.quotes.map((q) => ({ ...q })) : undefined
-  return { text: d.text, images: [...d.images], files: [...d.files], ...(quotes ? { quotes } : {}) }
+  return { text: d.text, images: [...d.images], files: [...d.files], ...(quotes ? { quotes } : {}), ...sideChatsField(d.sideChats) }
 }
 
 const picksOf = (picks: QueuedPicks | null | undefined) => (picks ? { picks } : {})
@@ -383,7 +384,10 @@ function sanitizeDraft(raw: unknown): QueuedDraft | null {
       ).map((f) => ({ name: f.name, path: f.path }))
     : []
   const quotes = sanitizeDraftQuotes(obj.quotes)
-  const draft = { text: typeof obj.text === 'string' ? obj.text : '', images, files, ...(quotes.length ? { quotes } : {}) }
+  const draft = {
+    text: typeof obj.text === 'string' ? obj.text : '', images, files, ...(quotes.length ? { quotes } : {}),
+    ...sideChatsField(sanitizeSideChatIds(obj.sideChats)),
+  }
   return draftIsEmpty(draft) ? null : draft
 }
 
@@ -446,6 +450,7 @@ export interface QueuedOutgoing {
   images: DraftImage[]
   filePaths: string[]
   quotes: NonNullable<QueuedDraft['quotes']>
+  sideChats?: string[]
 }
 
 /**
@@ -463,8 +468,10 @@ export async function queuedOutgoing(
     images: loaded.images,
     filePaths: item.draft.files.map((f) => f.path),
     quotes: item.draft.quotes ?? [],
+    ...sideChatsField(item.draft.sideChats),
   }
   const empty = !message.text && !message.images.length && !message.filePaths.length && !message.quotes.length
+    && !message.sideChats?.length
   return { message: empty ? null : message, missing: loaded.missing }
 }
 

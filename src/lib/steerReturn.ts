@@ -4,6 +4,7 @@
 // read it): the message must then go out as a normal follow-up or come back to
 // the user, never be lost. Free of Vue / `@/` imports so it can be unit-tested
 // with `node --test`.
+import { sideChatsField } from './draftSideChats.ts'
 
 /**
  * `steered`: the engine took it into the turn in flight. `no_turn`: the session
@@ -50,24 +51,27 @@ export function returnPlace(at: { fromQueue: boolean; sameRunOnScreen: boolean; 
 }
 
 /** A message as the composer handed it over, as a draft again: file paths become attached files. */
-export function returnedDraft<I, Q>(msg: { text: string; images: I[]; filePaths: string[]; quotes: Q[] }) {
+export function returnedDraft<I, Q>(msg: { text: string; images: I[]; filePaths: string[]; quotes: Q[]; sideChats?: string[] }) {
   return {
     text: msg.text,
     images: [...msg.images],
     files: msg.filePaths.map((path) => ({ name: path.split(/[\\/]/).filter(Boolean).pop() ?? path, path })),
     quotes: [...msg.quotes],
+    ...sideChatsField(msg.sideChats),
   }
 }
 
 /**
- * The composer holds nothing new. The sent message's own quote cards don't
- * count: they still show while it sends, until it is known to be sent.
+ * The composer holds nothing new. The sent message's own quote cards and side
+ * chat chips don't count: they still show while it sends, until it is known to be sent.
  */
 export function composerEmptyBesides(
-  draft: { text: string; images: unknown[]; files: unknown[]; quotes: { id: string }[] },
+  draft: { text: string; images: unknown[]; files: unknown[]; quotes: { id: string }[]; sideChats?: string[] },
   sentQuoteIds: ReadonlySet<string>,
+  sentSideChats: ReadonlySet<string> = new Set(),
 ): boolean {
   return !draft.text.trim() && !draft.images.length && !draft.files.length && draft.quotes.every((q) => sentQuoteIds.has(q.id))
+    && (draft.sideChats ?? []).every((id) => sentSideChats.has(id))
 }
 
 /**

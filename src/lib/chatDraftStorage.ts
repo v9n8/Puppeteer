@@ -10,6 +10,7 @@
 // whose last write did not land in full (images left out, or nothing saved) is
 // memory-only here until a write works again, as in lib/messageQueueStorage.
 import type { ChatDraft, DraftFile, DraftImage } from '@/stores/chatDrafts'
+import { sanitizeSideChatIds, sideChatsField } from './draftSideChats.ts'
 import { sanitizeDraftQuotes } from './quote.ts'
 
 export type DraftsBackend = Pick<Storage, 'getItem' | 'setItem'>
@@ -18,7 +19,7 @@ export type DraftsBackend = Pick<Storage, 'getItem' | 'setItem'>
 export type DraftsSaveResult = 'saved' | 'textOnly' | 'failed'
 
 export function isEmptyDraft(d: ChatDraft): boolean {
-  return !d.text && d.images.length === 0 && d.files.length === 0 && !d.quotes?.length
+  return !d.text && d.images.length === 0 && d.files.length === 0 && !d.quotes?.length && !d.sideChats?.length
 }
 
 /** The well-formed parts of a stored draft, even when nothing is left. */
@@ -43,7 +44,7 @@ function normalizeDraft(raw: unknown): ChatDraft | null {
         .map((f) => ({ name: f.name, path: f.path }))
     : []
   const quotes = sanitizeDraftQuotes(obj.quotes)
-  return { text, images, files, ...(quotes.length ? { quotes } : {}) }
+  return { text, images, files, ...(quotes.length ? { quotes } : {}), ...sideChatsField(sanitizeSideChatIds(obj.sideChats)) }
 }
 
 /** A stored draft with only its well-formed parts, or null when nothing is left. */
@@ -72,7 +73,7 @@ export function saveDrafts(backend: Pick<Storage, 'setItem'>, key: string, draft
 /** True when `stored` is `memory` as a `textOnly` write left it: the same draft minus its images. */
 function isStrippedCopy(stored: ChatDraft, memory: ChatDraft): boolean {
   if (stored.images.length || !memory.images.length) return false
-  const rest = (d: ChatDraft) => JSON.stringify([d.text, d.files, d.quotes ?? []])
+  const rest = (d: ChatDraft) => JSON.stringify([d.text, d.files, d.quotes ?? [], d.sideChats ?? []])
   const mem = normalizeDraft(memory)
   return !!mem && rest(stored) === rest(mem)
 }

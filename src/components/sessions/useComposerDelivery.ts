@@ -47,6 +47,8 @@ export interface OutgoingMessage {
   filePaths: string[]
   /** Sent ahead of the text as blockquotes, and saved as cards (UX-29). */
   quotes: DraftQuote[]
+  /** Side chat chips: their block is built at send (SE-46). */
+  sideChats?: string[]
   /** Set when it goes as a steer: the name its held copy keeps (`withdrawLateSteer`). */
   steerId?: string
 }

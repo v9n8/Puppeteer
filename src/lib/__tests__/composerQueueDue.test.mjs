@@ -113,7 +113,7 @@ async function setup({ shown = 'run-1', queued = ['first', 'second'], owner = 'm
   const deps = {
     turnBusy: computed(() => busy.value), sendingFollowUp: ref(false), editingMessage: computed(() => null),
     mentionOpen: ref(false), slashOpen: ref(false), followUpInput: ref(''), pendingImages: ref([]),
-    pendingFiles: ref([]), draftQuotes: ref([]),
+    pendingFiles: ref([]), draftQuotes: ref([]), draftSideChats: ref([]),
     sendMessage: async (id, take, _steer, sentWith) => { sent.push([id, take().text]); sentPicks.push(sentWith); return 'sent' },
     budgetIsOver: async () => budgetOver, showQuotaNotice: async () => false, focusComposer: () => {},
     queuePicks: () => nowPicks, openForSlash: () => true, askFromSlash: () => {},

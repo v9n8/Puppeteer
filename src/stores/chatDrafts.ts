@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { reactive } from 'vue'
 import type { DraftQuote } from '@/lib/quote'
 import { createDraftStorage, isEmptyDraft, type DraftsBackend, type DraftsSaveResult } from '@/lib/chatDraftStorage'
+import { sideChatsField } from '@/lib/draftSideChats'
 import { useToast } from '@/composables/useToast'
 import { i18n } from '@/i18n'
 
@@ -12,7 +13,8 @@ import { i18n } from '@/i18n'
  * own draft instead of sharing one project-wide slot that the next session would
  * clobber. Persisting here — and mirroring to localStorage — lets the composer
  * survive session switches and reloads. We keep the typed text, pasted images
- * (base64), attached files (by path) and structured quotes (UX-29, lib/quote).
+ * (base64), attached files (by path), structured quotes (UX-29, lib/quote) and
+ * side chat chips (SE-46, lib/draftSideChats).
  * The key is an opaque string, so any stable id works.
  *
  * Every webview (main window, session pop-outs) has its own copy of this store
@@ -38,6 +40,8 @@ export interface ChatDraft {
   files: DraftFile[]
   /** Quote cards above the composer; absent = none. */
   quotes?: DraftQuote[]
+  /** Side chat chips beside the attachments, full run ids (SE-46); absent = none. */
+  sideChats?: string[]
 }
 
 const STORAGE_KEY = 'puppeteer.chatDrafts'
@@ -48,7 +52,7 @@ function emptyDraft(): ChatDraft {
 
 function copy(d: ChatDraft): ChatDraft {
   const quotes = d.quotes?.length ? d.quotes.map((q) => ({ ...q })) : undefined
-  return { text: d.text, images: [...d.images], files: [...d.files], ...(quotes ? { quotes } : {}) }
+  return { text: d.text, images: [...d.images], files: [...d.files], ...(quotes ? { quotes } : {}), ...sideChatsField(d.sideChats) }
 }
 
 /** localStorage, or (where even touching it throws) one that never saves. */

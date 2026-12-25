@@ -98,7 +98,7 @@ async function setup({ onRead = () => {} } = {}) {
   const deps = {
     turnBusy: computed(() => busy.value), sendingFollowUp: ref(false), editingMessage: computed(() => null),
     mentionOpen: ref(false), slashOpen: ref(false), followUpInput: ref(''), pendingImages: ref([]),
-    pendingFiles: ref([]), draftQuotes: ref([]),
+    pendingFiles: ref([]), draftQuotes: ref([]), draftSideChats: ref([]),
     sendMessage: async (_id, take) => { sent.push(take()); return 'sent' },
     budgetIsOver: async () => false, showQuotaNotice: async () => false, focusComposer: () => {},
     queuePicks: () => null,

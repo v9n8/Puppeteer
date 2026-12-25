@@ -44,10 +44,10 @@ export interface QueueAutoSendDeps {
   toastError(text: string): void
   t(key: string, params?: Record<string, unknown>): string
   /**
-   * Blocks the prompt gets after the text (the PRs and sessions it names), as the
-   * composer adds them; `runId` is the session sending, which it never references.
+   * Blocks the prompt gets after the text (the PRs and sessions it names, its side
+   * chat chips), as the composer adds them; `runId` is the session sending, which it never references.
    */
-  referenceBlocks?(projectId: string, text: string, runId: string): string[] | Promise<string[]>
+  referenceBlocks?(projectId: string, text: string, runId: string, sideChats?: readonly string[]): string[] | Promise<string[]>
 }
 
 export function createQueueAutoSend(deps: QueueAutoSendDeps) {
@@ -85,7 +85,7 @@ export function createQueueAutoSend(deps: QueueAutoSendDeps) {
       return turnEnded(runId, projectId, 'done')
     }
     // Read before the checks below, so no wait sits between them and the send.
-    const refs = await deps.referenceBlocks?.(projectId, message.text, runId)
+    const refs = await deps.referenceBlocks?.(projectId, message.text, runId, message.sideChats)
     // Another send (typed, remote, a conductor wake) already started the next
     // turn: this one waits for that turn to end.
     if (deps.isRunning(runId)) {

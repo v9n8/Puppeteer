@@ -22,6 +22,7 @@ import { draftQuoteLink, type DraftQuoteLink } from '@/lib/quote'
 import ComposerQuoteBlock from './ComposerQuoteBlock.vue'
 import ComposerMentionOverlay from './ComposerMentionOverlay.vue'
 import ComposerRefList from './ComposerRefList.vue'
+import ComposerSideChatChips from './ComposerSideChatChips.vue'
 import { COMPOSER_TEXT } from './composerTextStyle'
 import ComposerModelPicker from './modelPicker/ComposerModelPicker.vue'
 import RunComposerChips from './RunComposerChips.vue'
@@ -67,8 +68,10 @@ function unwatchQueued(itemId: string) {
 // A read-only chip pencil's description: set only while read-only, so an editable pencil is not described.
 const editOtherWindowId = useId()
 
-// `#` PR mentions: the popup's state, the chips, and the rows the draft's references get.
-const { popup: mentionPopup, isPrRef, isForeignPr, refRows, openPrInbox, sessionDropZone, sessionDropActive } = mentionRefs
+// `#` PR mentions: the popup's state, the chips, and the rows the draft's references get; side chat chips (SE-46).
+const {
+  popup: mentionPopup, isPrRef, isForeignPr, refRows, sideChatChips, openPrInbox, sessionDropZone, sessionDropActive,
+} = mentionRefs
 const draftRefRows = computed(() => refRows(followUpInput.value))
 // The `@` popup's "Sessions" header goes above its first session row.
 const firstSessionRow = computed(() => mentionItems.value.findIndex((item) => item.kind === 'session'))
@@ -549,8 +552,8 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
         </div>
       </div>
 
-      <!-- Attached files referenced by path (drag-dropped non-images) -->
-      <div v-if="pendingFiles.length" class="flex flex-wrap gap-1.5 mb-2">
+      <!-- Attached files referenced by path (drag-dropped non-images) and side chat chips (SE-46) -->
+      <div v-if="pendingFiles.length || sideChatChips.length" class="flex flex-wrap gap-1.5 mb-2">
         <div
           v-for="file in pendingFiles"
           :key="file.id"
@@ -567,6 +570,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
             <X class="h-2.5 w-2.5" />
           </button>
         </div>
+        <ComposerSideChatChips :chips="sideChatChips" />
       </div>
 
       <!-- A synced session is the CLI's: Send forks it first (useMirroredSend) -->

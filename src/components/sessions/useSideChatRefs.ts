@@ -1,6 +1,6 @@
-// The session composer's side chats (SE-40, lib/sideChatRefs): the ones a
-// `@session:` token may name, read from the panel's live tabs and from the
-// backend (`side_chat_refs`: closed ones too, and with the panel never opened).
+// The session composer's side chats (SE-40, lib/sideChatRefs): the ones a chip
+// (SE-46) or a `@session:` token may name, read from the panel's live tabs and
+// from the backend (`side_chat_refs`: closed ones too, and with the panel never opened).
 // Also the "Attach summary" fallback when the agent cannot read a referenced
 // side chat: its finished turns as one quote card, as "Add to session" made.
 import { computed, ref, watch, type ComputedRef } from 'vue'
@@ -12,8 +12,13 @@ import type { SessionMention } from '@/lib/sessionMentions'
 import { useSideChatsStore } from '@/stores/sideChats'
 import type { RunSessionCore } from './useRunSessionCore'
 
-/** The side chats of the session on screen a reference may name; none when not `enabled`. */
-export function useSideChatRefs(core: RunSessionCore, enabled: boolean): { sources: ComputedRef<SideChatRef[]> } {
+/**
+ * The side chats of the session on screen a reference may name; none when not
+ * `enabled`. `loaded`: the backend's list for that session is in.
+ */
+export function useSideChatRefs(
+  core: RunSessionCore, enabled: boolean,
+): { sources: ComputedRef<SideChatRef[]>; loaded: ComputedRef<boolean> } {
   const { currentRunId } = core
   const store = useSideChatsStore()
   // A panel in its own window (SE-41): its mirror here still names its side chats.
@@ -43,16 +48,20 @@ export function useSideChatRefs(core: RunSessionCore, enabled: boolean): { sourc
     const refs = listed.value?.mainRunId === id ? listed.value.refs : []
     return sideChatRefSources(tabsOf(id), refs)
   })
-  return { sources }
+  const loaded = computed(() => enabled && !!currentRunId.value && listed.value?.mainRunId === currentRunId.value)
+  return { sources, loaded }
 }
 
 /**
- * `sessions` with the side chats of `mainRunId` when `text` may name one, read
- * afresh: a queued send (its composer may not be on screen, its panel never
- * opened), or a composer send the shown list cannot serve (lib/sideChatRefs `sessionBlocksFor`).
+ * `sessions` with the side chats of `mainRunId` when the message has a chip or
+ * its `text` may name one, read afresh: a queued send (its composer may not be
+ * on screen, its panel never opened), or a composer send the shown list cannot
+ * serve (lib/sideChatRefs `sessionBlocksFor`).
  */
-export async function sessionsWithSideChats(sessions: SessionMention[], mainRunId: string, text: string): Promise<SessionMention[]> {
-  if (!text.includes('@session:')) return sessions
+export async function sessionsWithSideChats(
+  sessions: SessionMention[], mainRunId: string, text: string, sideChats: readonly string[] = [],
+): Promise<SessionMention[]> {
+  if (!sideChats.length && !text.includes('@session:')) return sessions
   const store = useSideChatsStore()
   let listed: SideChatRef[] = []
   try {

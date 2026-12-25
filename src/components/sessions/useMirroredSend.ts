@@ -26,9 +26,13 @@ export interface MirroredSendDeps {
   /** Give a message that was not sent back (useComposerQueue): into the composer, else the run's first chip. */
   returnMessage: (runId: string, message: OutgoingMessage, hold: 'failed') => Promise<void>
   draftQuotes: Ref<DraftQuote[]>
+  draftSideChats: Ref<string[]>
   /** The composer's busy flag: set for the whole fork-and-send, as for any send. */
   sendingFollowUp: Ref<boolean>
-  mentionRefs: { referenceBlocks: (text: string, opts?: { sideChats?: boolean }) => string[]; sideChatRefCount: (text: string) => number }
+  mentionRefs: {
+    referenceBlocks: (text: string, opts?: { sideChats?: boolean }) => string[]
+    sideChatRefCount: (text: string, sideChats?: readonly string[]) => number
+  }
 }
 
 export function useMirroredSend(
@@ -118,15 +122,17 @@ export function useMirroredSend(
       toast.info(t('mirroredSession.leftDuringFork'))
       return
     }
-    const message = take()
+    // Its side chat chips stay behind: the fork cannot read them.
+    const { sideChats, ...message } = take()
     // Only the quotes that went with it (as a follow-up does).
     const taken = new Set(message.quotes.map((q) => q.id))
     deps.draftQuotes.value = deps.draftQuotes.value.filter((q) => !taken.has(q.id))
+    deps.draftSideChats.value = []
     // Stored too: opening the fork below switches the composer before its draft
     // watcher would save the emptied one under the synced session.
     draftsStore.clear(run.id)
     // The fork is another session: the synced session's side chats are not its own, `session_read` refuses them.
-    if (deps.mentionRefs.sideChatRefCount(message.text)) toast.info(t('run.sideChat.refDroppedOnFork'))
+    if (deps.mentionRefs.sideChatRefCount(message.text, sideChats)) toast.info(t('run.sideChat.refDroppedOnFork'))
     const prompt = outgoingPrompt(message, t('run.attachFileLabel'), deps.mentionRefs.referenceBlocks(message.text, { sideChats: false }))
     await sendToFork(fork.id, message, prompt, override, picks)
   }

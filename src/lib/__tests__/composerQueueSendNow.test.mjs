@@ -93,7 +93,7 @@ async function setup({ busy = true, steerOn = true, picks = null, engine = 'clau
     turnBusy: computed(() => turnBusy.value), sendingFollowUp: ref(false), editingMessage: computed(() => null),
     mentionOpen: ref(false), slashOpen: ref(false), followUpInput: ref('fix the test'),
     pendingImages: ref([{ ...png, url: 'blob:x' }]), pendingFiles: ref([{ name: 'a.ts', path: '/repo/a.ts' }]),
-    draftQuotes: ref([quote]),
+    draftQuotes: ref([quote]), draftSideChats: ref([]),
     sendMessage: async (id, take, steer = false, sentWith) => { sent.push({ id, steer, message: take(), picks: sentWith }); return 'sent' },
     budgetIsOver: async () => { onBudget(); return false }, showQuotaNotice: async () => false, focusComposer: () => {},
     queuePicks: () => picks, openForSlash: (cmd) => opened.push(cmd), askFromSlash: (text) => asked.push(text),

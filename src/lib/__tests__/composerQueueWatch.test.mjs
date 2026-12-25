@@ -108,13 +108,14 @@ async function scheduler({ status = 'done' } = {}) {
   const kept = { id: 'q-other', kind: 'text', excerpt: 'stays' }
   const sentQuote = { id: 'q1', kind: 'text', excerpt: 'goes' }
   const draftQuotes = ref([sentQuote, kept])
+  const draftSideChats = ref(['side-sent', 'side-kept'])
   let taken = 0
   const take = () => {
     taken++
-    return { text: 'fix it later', images: [png], filePaths: ['/repo/a.ts'], quotes: [sentQuote] }
+    return { text: 'fix it later', images: [png], filePaths: ['/repo/a.ts'], quotes: [sentQuote], sideChats: ['side-sent'] }
   }
-  const { offerSchedule } = useQueueSchedule(core, { picksNow: () => picks }, draftQuotes)
-  return { offerSchedule, take, draftQuotes, kept, selection, taken: () => taken }
+  const { offerSchedule } = useQueueSchedule(core, { picksNow: () => picks }, draftQuotes, draftSideChats)
+  return { offerSchedule, take, draftQuotes, draftSideChats, kept, selection, taken: () => taken }
 }
 
 test('Send at keeps the whole message as one held chip with its time; nothing is sent', async () => {
@@ -138,9 +139,11 @@ test('Send at keeps the whole message as one held chip with its time; nothing is
   assert.equal(chip.draft.text, 'fix it later')
   assert.deepEqual(chip.draft.files, [{ name: 'a.ts', path: '/repo/a.ts' }])
   assert.deepEqual(chip.draft.quotes.map((x) => x.id), ['q1'])
+  assert.deepEqual(chip.draft.sideChats, ['side-sent'])
   assert.deepEqual(chip.draft.images, [{ media_type: 'image/png', path: '/pastes/run-1/image.png' }])
-  // Its quote card left the composer; the TR-06 arm of the run is cancelled.
+  // Its quote card and side chat chip left the composer; the TR-06 arm of the run is cancelled.
   assert.deepEqual(s.draftQuotes.value, [s.kept])
+  assert.deepEqual(s.draftSideChats.value, ['side-kept'])
   assert.ok(calls.some(([cmd, args]) => cmd === 'cancel_limit_resume' && args.runId === 'run-1'))
 })
 
@@ -245,7 +248,7 @@ async function composer({ over = true, watch = { at: inAnHour() }, hold = 'budge
   const deps = {
     turnBusy: computed(() => false), sendingFollowUp: ref(false), editingMessage: computed(() => null),
     mentionOpen: ref(false), slashOpen: ref(false), followUpInput: ref(''), pendingImages: ref([]), pendingFiles: ref([]),
-    draftQuotes: ref([]),
+    draftQuotes: ref([]), draftSideChats: ref([]),
     sendMessage: async (...a) => { sent.push(a); return 'sent' },
     budgetIsOver: async () => budgetOver.value,
     showQuotaNotice: async (engine, runId, info) => { notices.push(info); return false },

@@ -22,8 +22,8 @@ export interface ComposerMentionDeps {
   composerEl: Ref<HTMLTextAreaElement | null>
   followUpInput: Ref<string>
   historyEntries: Ref<StreamEntry[]>
-  /** The session composer: its own side chats join the `@session` list (SE-40). */
-  ownSideChats?: boolean
+  /** The session composer's side chat chips (SE-46); set: its own side chats join the `@session` list (SE-40). */
+  sideChats?: Ref<string[]>
 }
 
 /** A row of the `@` popup (a skill / MCP server, a session, a project file or folder) or the `#` popup (a PR). */
@@ -55,7 +55,7 @@ export function useComposerMention(core: RunSessionCore, deps: ComposerMentionDe
   const mentionMode = ref<'at' | 'pr'>('at')
   const MENTION_LIMIT = 50
   const prMention = useComposerPrMention(core, mentionOpen, mentionMode)
-  const sessionMention = useComposerSessionMention(core, { composerEl, followUpInput, ownSideChats: !!deps.ownSideChats })
+  const sessionMention = useComposerSessionMention(core, { composerEl, followUpInput, sideChats: deps.sideChats ?? null })
 
   async function ensureProjectFiles(force = false) {
     // `force` is passed when a new @-mention session starts or a turn ends, so
@@ -228,6 +228,16 @@ export function useComposerMention(core: RunSessionCore, deps: ComposerMentionDe
     const text = followUpInput.value
     const before = text.slice(0, mentionStart.value)
     const after = text.slice(caret)
+    // A side chat is a chip beside the attachments (SE-46): the typed `@query` goes, no token comes.
+    if (item.kind === 'session' && item.session.sideOf) {
+      followUpInput.value = before + after
+      mentionOpen.value = false
+      sessionMention.addSideChatChip(item.session.id)
+      nextTick(() => {
+        if (el) { el.focus(); el.setSelectionRange(before.length, before.length) }
+      })
+      return
+    }
     const insert = item.kind === 'pr' ? `${prToken(item.pr)} `
       : item.kind === 'session' ? `${sessionToken(item.session)} `
       : item.kind === 'file' ? `@${item.path}${item.is_dir ? '/' : ''} ` : `@${item.name} `
@@ -268,11 +278,11 @@ export function useComposerMention(core: RunSessionCore, deps: ComposerMentionDe
     refRows: (text: string) => [...prMention.refRows(text), ...sessionMention.refRows(text)],
     referenceBlocks: (text: string, opts?: { sideChats?: boolean }) =>
       [...prMention.referenceBlocks(text), ...sessionMention.referenceBlocks(text, opts)],
-    sideChatRefCount: sessionMention.sideChatRefCount,
+    sideChatRefCount: sessionMention.sideChatRefCount, sideChatChips: sessionMention.sideChatChips,
     // A send's blocks for its run; the PRs read before any wait, for the session the send began on.
-    blocksFor: async (runId: string, text: string) => {
+    blocksFor: async (runId: string, text: string, sideChats: readonly string[] = []) => {
       const pr = prMention.referenceBlocks(text)
-      return [...pr, ...await sessionMention.blocksFor(runId, text)]
+      return [...pr, ...await sessionMention.blocksFor(runId, text, sideChats)]
     },
     openPrInbox: prMention.openPrInbox,
     sessionDropZone: sessionMention.sessionDrop.zone, sessionDropActive: sessionMention.sessionDrop.active,

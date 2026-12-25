@@ -655,6 +655,7 @@
     "refClosed": "đã đóng",
     "refClosedToast": "Side chat này đã đóng",
     "refOpen": "Mở Side chat này",
+    "refRemove": "Gỡ tham chiếu Side chat này",
     "refDroppedOnFork": "Đã bỏ tham chiếu Side chat: bản fork mới không đọc được Side chat của Session này",
     "nothingToSummarize": "Side chat này chưa có câu trả lời nào xong để tóm tắt",
     "addToSessionCut": "… (đã rút gọn, xem Side chat)",

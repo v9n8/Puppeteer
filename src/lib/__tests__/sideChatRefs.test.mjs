@@ -5,9 +5,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
-  appendRefToken, canReferenceSideChat, createSideChatRefLoader, draftNamesRun, hasUnresolvedRef, sessionBlocksFor, sideChatRefCount,
-  sideChatRefRowText, sideChatRefSources, withSideChats,
+  canReferenceSideChat, createSideChatRefLoader, hasUnresolvedRef, liftSideChatTokens, sessionBlocksFor, sideChatChips, sideChatRefCount,
+  sideChatRefSources, withSideChats,
 } from '../sideChatRefs.ts'
+import { addSideChatChip } from '../draftSideChats.ts'
 import { findSessionRefs, sessionOf } from '../sessionMentions.ts'
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
@@ -72,36 +73,38 @@ test('canReferenceSideChat: once it has a prompt of its own (an image-only one c
   assert.equal(canReferenceSideChat({ prompt: 'why?' }), true)
 })
 
-test('appendRefToken: at the end, one space before, one after; the text is kept', () => {
-  assert.equal(appendRefToken('', '@session:x'), '@session:x ')
-  assert.equal(appendRefToken('abc', '@session:x'), 'abc @session:x ')
-  assert.equal(appendRefToken('abc ', '@session:x'), 'abc @session:x ')
-  assert.equal(appendRefToken('abc\n', '@session:x'), 'abc\n@session:x ')
+test('a side chat reference is a chip at the end of the draft\'s list; the text is not touched', () => {
+  assert.deepEqual(addSideChatChip([], 'side-x'), ['side-x'])
+  assert.deepEqual(addSideChatChip(['side-a'], 'side-x'), ['side-a', 'side-x'])
+  assert.equal(addSideChatChip(['side-x'], 'side-x'), null, 'already a chip')
 })
 
-test('draftNamesRun: the full id or a prefix, sentence punctuation cut; another id is not it', () => {
+test('an old token naming the side chat (full id or a prefix, punctuation cut) becomes its chip; another id stays text', () => {
   const id = 'abcdefgh-1234-side'
-  assert.equal(draftNamesRun(`see @session:${id}`, id), true)
-  assert.equal(draftNamesRun('see @session:abcdefgh.', id), true)
-  assert.equal(draftNamesRun('see @session:abcdefgh-12, ok', id), true)
-  assert.equal(draftNamesRun('see @session:zzzzzzzz', id), false)
-  assert.equal(draftNamesRun(`see session:${id}`, id), false)
-  assert.equal(draftNamesRun('', id), false)
+  const { list } = withSideChats([], [ref(id)], 'main-run')
+  assert.deepEqual(liftSideChatTokens(`see @session:${id}`, list), { text: 'see', ids: [id] })
+  assert.deepEqual(liftSideChatTokens('see @session:abcdefgh.', list), { text: 'see.', ids: [id] })
+  assert.deepEqual(liftSideChatTokens('see @session:abcdefgh-12, ok', list), { text: 'see, ok', ids: [id] })
+  assert.deepEqual(liftSideChatTokens('see @session:zzzzzzzz', list), { text: 'see @session:zzzzzzzz', ids: [] })
+  assert.deepEqual(liftSideChatTokens(`see session:${id}`, list), { text: `see session:${id}`, ids: [] })
 })
 
-test('sideChatRefCount: only the side chats the draft names', () => {
+test('sideChatRefCount: the side chats the draft names and its chips, each once', () => {
   const { list } = withSideChats([session('sess0000-1')], [ref('side0000-1'), ref('side1111-2')], 'main-run')
   assert.equal(sideChatRefCount('@session:sess0000 @session:side0000', list), 1)
   assert.equal(sideChatRefCount('@session:side0000 @session:side1111 @session:side0000', list), 2)
   assert.equal(sideChatRefCount('@session:sess0000', list), 0)
+  assert.equal(sideChatRefCount('@session:side0000', list, ['side0000-1', 'side1111-2']), 2)
   assert.equal(findSessionRefs('@session:side1111', list)[0].sideOf, 'main-run')
 })
 
-test('sideChatRefRowText: the title, else untitled; a closed one says so', () => {
-  const labels = { untitled: 'New side chat', closed: 'closed' }
-  assert.equal(sideChatRefRowText({ id: 'a', short: 'a', title: 'Why slow?', archived: false }, labels), 'Why slow?')
-  assert.equal(sideChatRefRowText({ id: 'a', short: 'a', title: null, archived: false }, labels), 'New side chat')
-  assert.equal(sideChatRefRowText({ id: 'a', short: 'a', title: 'Why slow?', archived: true }, labels), 'Why slow? · closed')
+test('sideChatChips: the title (null = untitled); a closed one says so', () => {
+  const { list } = withSideChats([], [ref('side0000-1', { prompt: 'Why slow?' }), ref('side1111-2', { prompt: null }), ref('side2222-3', { archived: true, prompt: 'Why slow?' })], 'main-run')
+  assert.deepEqual(sideChatChips(['side0000-1', 'side1111-2', 'side2222-3'], list, true), [
+    { id: 'side0000-1', title: 'Why slow?', archived: false },
+    { id: 'side1111-2', title: null, archived: false },
+    { id: 'side2222-3', title: 'Why slow?', archived: true },
+  ])
 })
 
 test('withSideChats: the sessions-only part keeps the merged shorts, so a picked session token resolves', () => {
@@ -178,70 +181,149 @@ test('sessionBlocksFor: a token the shown list lacks (list not loaded, or failed
   assert.ok(blocks[0].includes('run id side0000-9'))
 })
 
-test('wiring: only the session composer lists its side chats', () => {
-  assert.match(read('../../components/sessions/useRunComposer.ts'), /useComposerMention\(core, \{ composerEl, followUpInput, historyEntries, ownSideChats: true \}\)/)
+test('wiring: only the session composer has side chat chips and lists its side chats', () => {
+  assert.match(read('../../components/sessions/useRunComposer.ts'), /useComposerMention\(core, \{ composerEl, followUpInput, historyEntries, sideChats: draftSideChats \}\)/)
   const side = read('../../components/sessions/SideChatComposer.vue')
-  assert.ok(!side.includes('ownSideChats'))
-  assert.match(read('../../components/sessions/useComposerMention.ts'), /useComposerSessionMention\(core, \{ composerEl, followUpInput, ownSideChats: !!deps\.ownSideChats \}\)/)
+  assert.ok(!side.includes('sideChats:') && !side.includes('ownSideChats'))
+  assert.match(read('../../components/sessions/useComposerMention.ts'), /useComposerSessionMention\(core, \{ composerEl, followUpInput, sideChats: deps\.sideChats \?\? null \}\)/)
 })
 
-test('wiring: the session mention resolves side chats, drag and drop keeps sessions only, open where the side chat lives', () => {
+test('wiring: the session mention resolves side chats, drag and drop keeps sessions only, a chip opens where the side chat lives', () => {
   const m = read('../../components/sessions/useComposerSessionMention.ts')
-  assert.match(m, /const sides = useSideChatRefs\(core, deps\.ownSideChats\)/)
+  assert.match(m, /const own = !!deps\.sideChats/)
+  assert.match(m, /const sides = useSideChatRefs\(core, own\)/)
   assert.match(m, /withSideChats\(sessions\.value, sides\.sources\.value, currentRunId\.value \?\? ''\)/)
   assert.match(m, /useComposerSessionDrop\(core, \{\s*composerEl: deps\.composerEl, followUpInput: deps\.followUpInput, sessions: sessionList, blocked:/)
   assert.match(m, /const sessionList = computed\(\(\) => merged\.value\.list\.filter\(\(m\) => !m\.sideOf\)\)/)
   assert.match(m, /matchSessionMentions\(sessionList\.value, query\)/)
   assert.match(m, /sessionOf\(raw, merged\.value\.list\)/)
-  assert.match(m, /findSessionRefs\(text, merged\.value\.list\)/)
+  // No row under the textarea for a side chat: it is a chip.
+  assert.match(m, /findSessionRefs\(text, merged\.value\.list\)\.filter\(\(s\) => !s\.sideOf\)\.map\(/)
+  assert.ok(!m.includes('sideChatRow') && !m.includes('appendRefToken'))
   // A pop-out asks the main window, which shows it in the side chat's own window (SE-41).
-  assert.match(m, /open: \{/)
   assert.match(m, /m\.archived \? toast\.info\(t\('run\.sideChat\.refClosedToast'\)\) : openSideChatRefAnywhere\(mainRunId, m\.id, projectId\.value\)/)
-  assert.match(m, /warning: blockedWarning\.value,\s*action: blockedWarning\.value\s*\? \{ label: t\('run\.sessionDrop\.attachSummary'\), run: \(\) => void digest\.attach\(m, fromOf\(m\.id\)\) \}/)
+  assert.match(m, /attach: blockedWarning\.value\s*\? \(\) => void digest\.attach\(\{ id: m\.id, short: m\.id, title: m\.title, archived: m\.archived \}, fromOf\(m\.id\)\)/)
+  assert.match(m, /remove: \(\) => \{ chips\.value = removeSideChatChip\(chips\.value, m\.id\) \}/)
+  assert.match(m, /label: `@\$\{title\}`/)
+  assert.match(m, /m\.archived \? `\$\{title\} · \$\{t\('run\.sideChat\.refClosed'\)\}` : title/)
   assert.match(m, /opts\?\.sideChats === false \? merged\.value\.list\.filter\(\(m\) => !m\.sideOf\) : merged\.value\.list/)
-  assert.match(m, /if \(deps\.ownSideChats\) onBeforeUnmount\(registerSideChatRefComposer\(\{ runId: \(\) => currentRunId\.value, add: addSideChatRef \}\)\)/)
+  assert.match(m, /if \(own\) onBeforeUnmount\(registerSideChatRefComposer\(\{ runId: \(\) => currentRunId\.value, add: addSideChatRef \}\)\)/)
+  // "Add to session" adds a chip, the text is not touched.
+  const add = m.slice(m.indexOf('function addSideChatRef('))
+  assert.match(add, /if \(addSideChatChip\(sideRunId\) === 'already'\) return 'already'/)
+  assert.ok(!add.slice(0, add.indexOf('\n  }\n')).includes('followUpInput.value ='))
 })
 
-test('wiring: a send builds its blocks for its own run before the running read', () => {
+test('wiring: the `@` popup adds a side chat as a chip, a session as a token', () => {
+  const mention = read('../../components/sessions/useComposerMention.ts')
+  const select = mention.slice(mention.indexOf('function selectMention('))
+  const branch = select.slice(select.indexOf("if (item.kind === 'session' && item.session.sideOf) {"), select.indexOf('const insert ='))
+  assert.ok(branch.length > 0, 'a side chat branch before the token insert')
+  assert.match(branch, /followUpInput\.value = before \+ after/)
+  assert.match(branch, /sessionMention\.addSideChatChip\(item\.session\.id\)/)
+  assert.match(branch, /return\n/)
+  assert.match(select, /item\.kind === 'session' \? `\$\{sessionToken\(item\.session\)\} `/)
+})
+
+test('wiring: old and pasted side chat tokens become chips, never while typing', () => {
+  const lift = read('../../components/sessions/useSideChatTokenLift.ts')
+  assert.match(lift, /inputType !== 'insertFromPaste'/)
+  assert.match(lift, /watch\(\[currentRunId, loaded\], \(\[id, ok\]\) => \{\s*if \(!id \|\| !ok \|\| lifted\.has\(id\)\) return/)
+  assert.match(lift, /liftSideChatTokens\(text, list\.value\)/)
+  const m = read('../../components/sessions/useComposerSessionMention.ts')
+  assert.match(m, /useSideChatTokenLift\(\{[\s\S]*?loaded: sides\.loaded, currentRunId, addChip: addSideChatChip,/)
+  assert.match(read('../../components/sessions/useSideChatRefs.ts'), /const loaded = computed\(\(\) => enabled && !!currentRunId\.value && listed\.value\?\.mainRunId === currentRunId\.value\)/)
+})
+
+test('wiring: the chips are part of the draft and leave with the message that took them', () => {
+  const composer = read('../../components/sessions/useRunComposer.ts')
+  assert.match(composer, /const draftSideChats = ref<string\[\]>\(\[\]\)/)
+  assert.match(composer, /draftSideChats\.value = draft\?\.sideChats \?\? \[\]/)
+  assert.match(composer, /quotes: draftQuotes\.value,\n\s*sideChats: draftSideChats\.value,\n\s*\}/)
+  assert.match(composer, /\[followUpInput, pendingImages, pendingFiles, draftQuotes, draftSideChats\]/)
+  assert.match(composer, /\|\| !!draftQuotes\.value\.length \|\| !!draftSideChats\.value\.length/)
+  assert.match(composer, /takePendingFilePaths\(\), quotes, sideChats \}\)/)
+  assert.match(composer, /draftSideChats\.value = draftSideChats\.value\.filter\(\(s\) => !sideChats\.includes\(s\)\)/)
+  assert.match(composer, /useQuotaNotice\(core, chips, runUsageKey, draftQuotes, draftSideChats\)/)
+  assert.match(composer, /draftQuotes, draftSideChats, sendMessage,/)
+  assert.match(composer, /preflightBudget, returnMessage, draftQuotes, draftSideChats, sendingFollowUp, mentionRefs,/)
+  assert.match(read('../../components/sessions/useQuotaNotice.ts'), /useQueueSchedule\(core, chips, draftQuotes, draftSideChats\)/)
+  const queue = read('../../components/sessions/useComposerQueue.ts')
+  const park = queue.slice(queue.indexOf('function handleQueue('))
+  assert.match(park, /sideChats: draftSideChats\.value,/)
+  assert.match(park, /draftSideChats\.value = \[\]\n\s*return true/)
+})
+
+test('wiring: a send builds its blocks for its own run and chips before the running read', () => {
   const composer = read('../../components/sessions/useRunComposer.ts')
   const send = composer.slice(composer.indexOf('async function sendMessage('))
-  const blocks = send.indexOf('const refs = await mentionRefs.blocksFor(id, message.text)')
+  const blocks = send.indexOf('const refs = await mentionRefs.blocksFor(id, message.text, message.sideChats)')
   assert.ok(blocks > 0 && blocks < send.indexOf("outgoingPrompt(message, t('run.attachFileLabel'), refs)"), 'built before the prompt')
   assert.ok(blocks < send.indexOf('const running = isRunningNow('), 'no wait between the running read and the send')
   const mention = read('../../components/sessions/useComposerMention.ts')
-  assert.match(mention, /const pr = prMention\.referenceBlocks\(text\)\s*\n\s*return \[\.\.\.pr, \.\.\.await sessionMention\.blocksFor\(runId, text\)\]/)
+  assert.match(mention, /const pr = prMention\.referenceBlocks\(text\)\s*\n\s*return \[\.\.\.pr, \.\.\.await sessionMention\.blocksFor\(runId, text, sideChats\)\]/)
   const m = read('../../components/sessions/useComposerSessionMention.ts')
   assert.match(m, /sessionBlocksFor\(runId, text, \{ runId: currentRunId\.value, list: merged\.value\.list \}/)
-  assert.match(m, /sessionsWithSideChats\(projectSessions\(runsStore\.runMeta\.values\(\), projectOfRun, id\), id, text\)/)
+  assert.match(m, /sessionsWithSideChats\(projectSessions\(runsStore\.runMeta\.values\(\), projectOfRun, id\), id, text, sideChats\)\n\s*\}, sideChats\)/)
 })
 
-test('wiring: a mirrored send leaves side chats out and says so; the queue reads them', () => {
+test('wiring: a mirrored send leaves side chats out and says so; the queue reads its chips', () => {
   const mirrored = read('../../components/sessions/useMirroredSend.ts')
-  assert.match(mirrored, /if \(deps\.mentionRefs\.sideChatRefCount\(message\.text\)\) toast\.info\(t\('run\.sideChat\.refDroppedOnFork'\)\)/)
+  assert.match(mirrored, /const \{ sideChats, \.\.\.message \} = take\(\)/)
+  assert.match(mirrored, /deps\.draftSideChats\.value = \[\]/)
+  assert.match(mirrored, /if \(deps\.mentionRefs\.sideChatRefCount\(message\.text, sideChats\)\) toast\.info\(t\('run\.sideChat\.refDroppedOnFork'\)\)/)
   assert.match(mirrored, /deps\.mentionRefs\.referenceBlocks\(message\.text, \{ sideChats: false \}\)/)
   const queue = read('../../composables/useQueueAutoSend.ts')
-  assert.match(queue, /referenceBlocks: async \(projectId, text, runId\) =>/)
-  assert.match(queue, /await sessionsWithSideChats\(projectSessions\(runsStore\.runMeta\.values\(\), projectId, runId\), runId, text\)/)
+  assert.match(queue, /referenceBlocks: async \(projectId, text, runId, sideChats = \[\]\) =>/)
+  assert.match(queue, /await sessionsWithSideChats\(projectSessions\(runsStore\.runMeta\.values\(\), projectId, runId\), runId, text, sideChats\), sideChats,/)
   const lib = read('../queueAutoSend.ts')
+  assert.match(lib, /await deps\.referenceBlocks\?\.\(projectId, message\.text, runId, message\.sideChats\)/)
   // Read before the running / composer checks: nothing waits between them and the send.
   assert.ok(lib.indexOf('await deps.referenceBlocks?.(') < lib.indexOf('if (deps.isRunning(runId))'))
 })
 
-test('wiring: the ref row opens its side chat from a button; the actions; the fallback summary', () => {
+test('wiring: no side chat row to click; the actions add a chip; the fallback summary', () => {
   const list = read('../../components/sessions/ComposerRefList.vue')
-  assert.match(list, /<button\s+v-if="row\.open"[\s\S]*?@click="row\.open\.run\(\)"/)
-  assert.match(list, /<span v-else class="truncate" :title="row\.title">/)
+  assert.ok(!list.includes('row.open'))
+  assert.match(list, /<span class="truncate" :title="row\.title">/)
+  assert.ok(!read('../../components/sessions/useComposerPrMention.ts').includes('open?:'))
   const actions = read('../sideChatRefActions.ts')
   assert.match(actions, /useSideChatsStore\(\)\.reveal\(mainRunId, sideRunId\)/)
-  assert.match(actions, /if \(draftNamesRun\(d\.text, sideRunId\)\) return 'already'/)
-  assert.match(actions, /drafts\.set\(mainRunId, \{ \.\.\.d, text: appendRefToken\(d\.text, `@session:\$\{sideRunId\}`\) \}\)/)
+  assert.match(actions, /const next = addSideChatChip\(d\.sideChats \?\? \[\], sideRunId\)\n\s*if \(!next\) return 'already'/)
+  assert.match(actions, /drafts\.set\(mainRunId, \{ \.\.\.d, sideChats: next \}\)/)
+  assert.ok(!actions.includes('text:'))
   const refs = read('../../components/sessions/useSideChatRefs.ts')
   assert.match(refs, /sideChatDigestText\([\s\S]*?t\('run\.sideChat\.addToSessionCut'\)\)/)
   assert.match(refs, /appendDraftQuote\(runId, sideChatQuote\(crypto\.randomUUID\(\), text, m\.id, null\), true\)/)
   assert.match(refs, /toast\.info\(t\('run\.sideChat\.nothingToSummarize'\)\)/)
   assert.match(refs, /watch\(\[currentRunId, tabIds\][\s\S]*?\{ immediate: true \}\)/)
+  assert.match(refs, /if \(!sideChats\.length && !text\.includes\('@session:'\)\) return sessions/)
   assert.match(read('../../stores/sideChats.ts'), /invoke<SideChatRef\[\]>\('side_chat_refs', \{ mainRunId \}\)/)
   assert.match(read('../../../src-tauri/src/handlers.rs'), /runs::side_chat::side_chat_refs,/)
+})
+
+test('the chip row: side chat chips beside the file chips, above the prompt card, styled apart', () => {
+  const composer = read('../../components/sessions/RunComposer.vue')
+  const row = composer.indexOf('<div v-if="pendingFiles.length || sideChatChips.length" class="flex flex-wrap gap-1.5 mb-2">')
+  const files = composer.indexOf('v-for="file in pendingFiles"')
+  const chips = composer.indexOf('<ComposerSideChatChips :chips="sideChatChips" />')
+  assert.ok(row > 0 && row < files && files < chips, 'in the file chips\' row, after them')
+  assert.ok(chips < composer.indexOf('ref="sessionDropZone"'), 'above the prompt card')
+  assert.match(composer, /sideChatChips, openPrInbox/)
+  const fileChip = composer.slice(files, chips)
+  assert.match(fileChip, /bg-muted/)
+  assert.match(fileChip, /<FileText /)
+  assert.match(fileChip, /font-mono/)
+  const chip = read('../../components/sessions/ComposerSideChatChips.vue')
+  assert.match(chip, /<MessagesSquare /)
+  assert.match(chip, /border-primary\/20 bg-primary\/10/)
+  assert.ok(!chip.includes('font-mono'))
+  assert.match(chip, /@click="chip\.open\(\)"/)
+  assert.match(chip, /@click="chip\.remove\(\)"/)
+  assert.match(chip, /t\('run\.sideChat\.refRemove'\)/)
+  assert.match(chip, /<InfoTip :text="chip\.warning">/)
+  assert.match(chip, /v-if="chip\.attach"[\s\S]*?t\('run\.sessionDrop\.attachSummary'\)[\s\S]*?@click="chip\.attach\(\)"/)
+  assert.match(chip, /v-if="chip\.closed"[^>]*>· \{\{ t\('run\.sideChat\.refClosed'\) \}\}/)
 })
 
 test('wiring: the `@` popup marks a side chat row', () => {

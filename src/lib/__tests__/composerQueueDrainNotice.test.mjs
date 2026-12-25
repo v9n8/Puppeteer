@@ -101,7 +101,7 @@ async function setup({ text = 'fix the test', images = [png] } = {}) {
   const deps = {
     turnBusy: computed(() => turnBusy.value), sendingFollowUp: ref(false), editingMessage: computed(() => null),
     mentionOpen: ref(false), slashOpen: ref(false), followUpInput: ref(text),
-    pendingImages: ref(images.map((img) => ({ ...img, url: 'blob:x' }))), pendingFiles: ref([]), draftQuotes: ref([]),
+    pendingImages: ref(images.map((img) => ({ ...img, url: 'blob:x' }))), pendingFiles: ref([]), draftQuotes: ref([]), draftSideChats: ref([]),
     sendMessage: async (id, take) => { sent.push(take().text); return 'sent' },
     budgetIsOver: () => { on.budget(); return on.over() }, showQuotaNotice: async () => false, focusComposer: () => {},
     queuePicks: () => null, openForSlash: () => true, askFromSlash: () => {},

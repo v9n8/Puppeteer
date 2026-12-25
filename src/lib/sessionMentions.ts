@@ -132,9 +132,14 @@ export function sideChatReferenceBlock(refs: readonly SessionMention[]): string 
   return `Referenced side chats:\n${lines.join('\n')}`
 }
 
-/** `outgoingPrompt`'s reference blocks for a message: [] when it names no session. */
-export function sessionReferenceBlocks(text: string, list: readonly SessionMention[]): string[] {
-  const refs = findSessionRefs(text, list)
+/**
+ * `outgoingPrompt`'s reference blocks for a message: [] when it names no session.
+ * `sideChats`: its side chat chips (SE-46), ahead of what its text names; an id
+ * `list` lacks (a trashed side chat) is left out.
+ */
+export function sessionReferenceBlocks(text: string, list: readonly SessionMention[], sideChats: readonly string[] = []): string[] {
+  const chips = sideChats.map((id) => list.find((m) => m.id === id)).filter((m): m is SessionMention => !!m)
+  const refs = [...new Set([...chips, ...findSessionRefs(text, list)])]
   return [
     sessionReferenceBlock(refs.filter((s) => !s.sideOf)),
     sideChatReferenceBlock(refs.filter((s) => s.sideOf)),

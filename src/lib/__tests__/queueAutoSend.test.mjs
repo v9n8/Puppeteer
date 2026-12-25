@@ -253,6 +253,24 @@ test('background: reference blocks read asynchronously (a side chat list) still 
   assert.equal(sends[0].prompt, 'see @session:side-1\n\nReferenced side chats:\n- «Why slow» — a side chat of this session (run id side-1).')
 })
 
+test('background: a queued message\'s side chat chips reach the blocks; its text has no token', async () => {
+  stored.clear()
+  const asked = []
+  const { store, sends, turnEnd } = background({
+    referenceBlocks: async (projectId, text, runId, sideChats) => {
+      asked.push(sideChats)
+      return sideChats?.length ? [`Referenced side chats:\n- «Why slow» — a side chat of this session (run id ${sideChats[0]}).`] : []
+    },
+  })
+  store.remove('run-1', store.get('run-1').items[0].id)
+  store.enqueue('run-1', draft('look at it', { sideChats: ['side-1'] }), picks)
+  store.remove('run-1', store.get('run-1').items[0].id)
+  store.markTurnEnd('run-1', 'done')
+  await turnEnd()
+  assert.deepEqual(asked, [['side-1']])
+  assert.equal(sends[0].prompt, 'look at it\n\nReferenced side chats:\n- «Why slow» — a side chat of this session (run id side-1).')
+})
+
 test('background: no reference blocks (none named, or no dep) leave the prompt as it was', async () => {
   const none = background({ referenceBlocks: () => [] })
   await none.turnEnd()

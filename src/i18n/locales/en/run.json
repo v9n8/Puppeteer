@@ -655,6 +655,7 @@
     "refClosed": "closed",
     "refClosedToast": "This side chat is closed",
     "refOpen": "Open this side chat",
+    "refRemove": "Remove this side chat reference",
     "refDroppedOnFork": "Side chat references were left out: the new fork cannot read this session's side chats",
     "nothingToSummarize": "This side chat has no finished answer to summarize yet",
     "addToSessionCut": "… (shortened, see the side chat)",

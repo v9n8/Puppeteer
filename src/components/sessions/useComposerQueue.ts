@@ -39,6 +39,8 @@ export interface ComposerQueueDeps {
   pendingImages: Attachments['pendingImages']
   pendingFiles: Attachments['pendingFiles']
   draftQuotes: Ref<DraftQuote[]>
+  /** The composer's side chat chips (SE-46): they go with the message like its quotes. */
+  draftSideChats: Ref<string[]>
   sendMessage: (
     id: string, take: () => OutgoingMessage, steer?: boolean, picks?: QueuedPicks,
   ) => Promise<'sent' | 'declined' | 'failed' | 'returned'>
@@ -61,8 +63,8 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
   } = core
   const {
     turnBusy, sendingFollowUp, editingMessage, mentionOpen, slashOpen, followUpInput, pendingImages, pendingFiles,
-    draftQuotes, sendMessage, budgetIsOver, showQuotaNotice, focusComposer, applyComposerDraft, queuePicks, openForSlash,
-    askFromSlash,
+    draftQuotes, draftSideChats, sendMessage, budgetIsOver, showQuotaNotice, focusComposer, applyComposerDraft, queuePicks,
+    openForSlash, askFromSlash,
   } = deps
 
   // ── Message queue (UX-25) ─────────────────────────────────────────────────
@@ -215,8 +217,9 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
       images: pendingImages.value.map(({ media_type, data }) => ({ media_type, data })),
       files: pendingFiles.value.map(({ name, path }) => ({ name, path })),
       quotes: draftQuotes.value,
+      sideChats: draftSideChats.value,
     }
-    if (!draft.text.trim() && !draft.images.length && !draft.files.length && !draft.quotes.length) return
+    if (!draft.text.trim() && !draft.images.length && !draft.files.length && !draft.quotes.length && !draft.sideChats.length) return
     if (refusedSlash(draft.text)) return
     // One at a time, so a message without images can't overtake one still saving.
     // Its picks are read now: they may change while its images save.
@@ -226,6 +229,7 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     pendingImages.value = []
     pendingFiles.value = []
     draftQuotes.value = []
+    draftSideChats.value = []
     return true
   }
 
@@ -255,16 +259,22 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     const sameRunOnScreen = currentRunId.value === runId
     const sentQuoteIds = new Set(message.quotes.map((q) => q.id))
     const composerEmpty = composerEmptyBesides(
-      { text: followUpInput.value, images: pendingImages.value, files: pendingFiles.value, quotes: draftQuotes.value },
-      sentQuoteIds,
+      {
+        text: followUpInput.value, images: pendingImages.value, files: pendingFiles.value, quotes: draftQuotes.value,
+        sideChats: draftSideChats.value,
+      },
+      sentQuoteIds, new Set(message.sideChats),
     )
     if (returnPlace({ fromQueue: !!item, sameRunOnScreen, composerEmpty }) === 'composer') {
       applyComposerDraft(returnedDraft(message))
       if (hold === 'steer') toast.info(t('run.steerReturnedComposer'))
       return
     }
-    // Its quote cards leave the composer with it.
-    if (!item && sameRunOnScreen) draftQuotes.value = draftQuotes.value.filter((q) => !sentQuoteIds.has(q.id))
+    // Its quote cards and side chat chips leave the composer with it.
+    if (!item && sameRunOnScreen) {
+      draftQuotes.value = draftQuotes.value.filter((q) => !sentQuoteIds.has(q.id))
+      draftSideChats.value = draftSideChats.value.filter((s) => !message.sideChats?.includes(s))
+    }
     const picks = item ? null : queuePicks(runId)
     const fresh = { id: crypto.randomUUID(), draft: returnedDraft(message), ...(picks ? { picks } : {}) }
     const back = withSteerId(item ?? fresh, message.steerId)

@@ -222,6 +222,8 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   const followUpInput = ref('')
   // Quote cards above the composer (UX-29): part of the draft, sent ahead of the text.
   const draftQuotes = ref<DraftQuote[]>([])
+  // Side chat chips beside the attachments (SE-46): run ids, part of the draft.
+  const draftSideChats = ref<string[]>([])
   const sendingFollowUp = ref(false)
   // "Edit and resend" (UX-30): the sent message the composer holds, and the
   // draft set aside for it. `rewindingEdit`: its Send is rewinding (or the
@@ -302,7 +304,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     })
   }
   // `preflightBudget`: the budget dialog every send and launch asks first.
-  const { preflightBudget, showQuotaNotice } = useQuotaNotice(core, chips, runUsageKey, draftQuotes)
+  const { preflightBudget, showQuotaNotice } = useQuotaNotice(core, chips, runUsageKey, draftQuotes, draftSideChats)
 
   // ── Pasted / attached images and dragged-in files: useComposerAttachments ──
   const {
@@ -327,6 +329,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     pendingFiles.value = []
     followUpInput.value = draft?.text ?? ''
     draftQuotes.value = draft?.quotes ?? []
+    draftSideChats.value = draft?.sideChats ?? []
     for (const img of draft?.images ?? []) pushPendingImage(img.media_type, img.data)
     for (const f of draft?.files ?? []) addPendingFile(f.path)
     nextTick(() => { restoringDraft = false })
@@ -338,6 +341,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
       images: pendingImages.value.map(({ media_type, data }) => ({ media_type, data })),
       files: pendingFiles.value.map(({ name, path }) => ({ name, path })),
       quotes: draftQuotes.value,
+      sideChats: draftSideChats.value,
     }
   }
 
@@ -355,7 +359,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   // While an edit is in the composer the stored draft is the one set aside for
   // it, so a reload in the middle still finds that draft.
   watch(
-    [followUpInput, pendingImages, pendingFiles, draftQuotes],
+    [followUpInput, pendingImages, pendingFiles, draftQuotes, draftSideChats],
     () => {
       if (restoringDraft || !currentRunId.value || editingMessage.value) return
       draftsStore.set(currentRunId.value, composerDraft())
@@ -540,7 +544,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
 
   function hasComposerInput(): boolean {
     return !!followUpInput.value.trim() || !!pendingImages.value.length || !!pendingFiles.value.length
-      || !!draftQuotes.value.length
+      || !!draftQuotes.value.length || !!draftSideChats.value.length
   }
 
   // One entry point for the footer's primary button: cancel while running is a
@@ -644,7 +648,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   const {
     fileListVersion, mentionOpen, mentionIndex, ensureProjectFiles, pathChecker, fileMatcher,
     mentionChipResolve, fileExists, openFile, mentionItems, detectMention, selectMention, mentionFileInComposer, mentionRefs,
-  } = useComposerMention(core, { composerEl, followUpInput, historyEntries, ownSideChats: true })
+  } = useComposerMention(core, { composerEl, followUpInput, historyEntries, sideChats: draftSideChats })
 
   // ── Slash-command palette: useComposerSlash ──────────────────────────────
   const slash = useComposerSlash(core, { composerEl, followUpInput, historyEntries, openForSlash, editingMessage })
@@ -714,14 +718,14 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     if (!hasComposerInput() || !currentRunId.value || sendingFollowUp.value) return
     if (steer && queueUnfitSteer()) return
     if (refusedSlash(text)) return
-    const quotes = draftQuotes.value
+    const quotes = draftQuotes.value, sideChats = draftSideChats.value
     const id = currentRunId.value
     let taken: OutgoingMessage | undefined
     const draft = followUpInput.value
     const take = () => {
       // Cleared once taken, not after the resume and send: those can take a while.
       followUpInput.value = ''
-      return (taken = { text, images: takePendingImages(), filePaths: takePendingFilePaths(), quotes })
+      return (taken = { text, images: takePendingImages(), filePaths: takePendingFilePaths(), quotes, sideChats })
     }
     if (await mirrored.intercept(take)) return
     const result = await sendMessage(id, take, steer, undefined, !steer)
@@ -734,6 +738,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
       // Quotes added while it was sending stay for the next message.
       const sentIds = new Set(quotes.map((q) => q.id))
       draftQuotes.value = draftQuotes.value.filter((q) => !sentIds.has(q.id))
+      draftSideChats.value = draftSideChats.value.filter((s) => !sideChats.includes(s))
       return true
     } else if (back) {
       await returnMessage(id, back.message, back.hold)
@@ -806,7 +811,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     const quotes = draftQuotes.value
     const result = await sendMessage(
       runId,
-      () => ({ text, images: takePendingImages(), filePaths: takePendingFilePaths(), quotes }),
+      () => ({ text, images: takePendingImages(), filePaths: takePendingFilePaths(), quotes, sideChats: draftSideChats.value }),
     )
     if (result === 'sent' && editing.value === edit) {
       editing.value = null
@@ -837,7 +842,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
       const override = await preflightBudget(runEngine, schedule && take)
       if (override === null || !sameSelection(choice, selection.value)) return 'declined'
       const message = take(), { images, quotes } = message
-      const refs = await mentionRefs.blocksFor(id, message.text)
+      const refs = await mentionRefs.blocksFor(id, message.text, message.sideChats)
       // Read now, not before the dialog: the turn may have ended while it was open.
       const running = isRunningNow(live.get(id)?.status, runsStore.runs, id)
       if (steer) message.steerId = crypto.randomUUID() // a held copy's name (`withdrawLateSteer`)
@@ -908,10 +913,12 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     composerSteerHeld, queueUnfitSteer,
   } = useComposerQueue(core, {
     turnBusy, sendingFollowUp, editingMessage, mentionOpen, slashOpen, followUpInput, pendingImages, pendingFiles,
-    draftQuotes, sendMessage, budgetIsOver, showQuotaNotice, focusComposer, applyComposerDraft, queuePicks: chips.picksNow,
+    draftQuotes, draftSideChats, sendMessage, budgetIsOver, showQuotaNotice, focusComposer, applyComposerDraft, queuePicks: chips.picksNow,
     openForSlash, askFromSlash,
   })
-  const mirrored = useMirroredSend(core, log, chips, { preflightBudget, returnMessage, draftQuotes, sendingFollowUp, mentionRefs })
+  const mirrored = useMirroredSend(core, log, chips, {
+    preflightBudget, returnMessage, draftQuotes, draftSideChats, sendingFollowUp, mentionRefs,
+  })
   // Codex async question cards (AsyncQuestionCard.vue).
   const { answerQuestion } = useQuestionAnswer(core, { turnBusy, sendingFollowUp, sendMessage })
 

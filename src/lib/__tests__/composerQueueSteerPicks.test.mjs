@@ -101,7 +101,7 @@ async function setup({ busy = true, steerOn = true, sending = false, turn = { mo
   const deps = {
     turnBusy: computed(() => turnBusy.value), sendingFollowUp: ref(sending), editingMessage: computed(() => null),
     mentionOpen: ref(false), slashOpen: ref(false), followUpInput: ref(''),
-    pendingImages: ref([]), pendingFiles: ref([]), draftQuotes: ref([]),
+    pendingImages: ref([]), pendingFiles: ref([]), draftQuotes: ref([]), draftSideChats: ref([]),
     sendMessage: async (id, take, steer = false, sentWith) => { sent.push({ id, steer, text: take().text, picks: sentWith }); return 'sent' },
     budgetIsOver: async () => false, showQuotaNotice: async () => false, focusComposer: () => {},
     queuePicks: () => composer.value,

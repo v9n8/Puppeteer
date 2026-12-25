@@ -1,8 +1,10 @@
-// A side chat referenced from its main session's composer (SE-40): "Add to
-// session" puts the same `@session:<id>` token a session gets, and the `@`
-// popup offers the session's own side chats. The side chats join the session
-// list here, so the chip, the row under the textarea and the prompt's block
-// resolve them as any session; `sideOf` marks them (lib/sessionMentions).
+// A side chat referenced from its main session's composer (SE-40): the `@`
+// popup offers the session's own side chats, and the side chats join the
+// session list here, so the prompt's block resolves them as any session;
+// `sideOf` marks them (lib/sessionMentions). The reference is a chip beside the
+// attachments (SE-46, lib/draftSideChats); a `@session:` token naming a side
+// chat comes only from an old draft, a paste or typing, and becomes a chip
+// (`liftSideChatTokens`).
 // Relative imports only: node --test loads this file as is.
 import { TRAILING_PUNCT } from './fileLinks.ts'
 import { findSessionRefs, sessionOf, sessionReferenceBlocks, shortIds, type SessionMention } from './sessionMentions.ts'
@@ -64,34 +66,68 @@ export function canReferenceSideChat(side: { prompt: string | null } | null | un
   return side?.prompt != null
 }
 
-/** `text` with `token` added at its end, separated by one space, and a space after it for typing on. */
-export function appendRefToken(text: string, token: string): string {
-  if (!text) return `${token} `
-  return /\s$/.test(text) ? `${text}${token} ` : `${text} ${token} `
+/** How many side chats the message references: its chips and the side chats of `list` its text names. */
+export function sideChatRefCount(text: string, list: readonly SessionMention[], sideChats: readonly string[] = []): number {
+  return new Set([...sideChats, ...findSessionRefs(text, list).filter((m) => m.sideOf).map((m) => m.id)]).size
 }
 
-/** The draft names run `runId` with a `@session:` token (its full id or a prefix of it). */
-export function draftNamesRun(text: string, runId: string): boolean {
-  return findSessionRefs(text, [{ id: runId, short: runId, title: null, archived: false }]).length > 0
-}
-
-/** How many side chats of `list` the draft references. */
-export function sideChatRefCount(text: string, list: readonly SessionMention[]): number {
-  return findSessionRefs(text, list).filter((m) => m.sideOf).length
-}
-
-/** The row's text under the textarea: the side chat's title, marked when it is closed. */
-export function sideChatRefRowText(m: SessionMention, labels: { untitled: string; closed: string }): string {
-  const title = m.title || labels.untitled
-  return m.archived ? `${title} · ${labels.closed}` : title
-}
-
-/** The text has a `@session:` token `list` does not resolve (yet: a side chat list still loading). */
-export function hasUnresolvedRef(text: string, list: readonly SessionMention[]): boolean {
+/**
+ * A chip or a `@session:` token `list` does not resolve (yet: a side chat list
+ * still loading).
+ */
+export function hasUnresolvedRef(text: string, list: readonly SessionMention[], sideChats: readonly string[] = []): boolean {
+  if (sideChats.some((id) => !list.some((m) => m.id === id))) return true
   if (!text.includes('@session:')) return false
   return text.split(/\s+/).some((word) => {
     const token = word.replace(TRAILING_PUNCT, '')
     return token.startsWith('@session:') && !sessionOf(token.slice(1), list)
+  })
+}
+
+const TOKEN_RE = /(?<=^|\s)\S+/g
+const isBlank = (c: string | undefined) => c === ' ' || c === '\t'
+
+/**
+ * `text` without its tokens naming a side chat of `list`, and those side chats'
+ * ids (text order, each once). A removed token takes one space with it (the
+ * one after, else the one before); its trailing punctuation, sessions, tokens
+ * `list` does not resolve and line breaks stay as typed.
+ */
+export function liftSideChatTokens(text: string, list: readonly SessionMention[]): { text: string; ids: string[] } {
+  if (!text.includes('@session:')) return { text, ids: [] }
+  const ids: string[] = []
+  let out = ''
+  let kept = 0 // text before this index is in `out` or removed
+  for (const m of text.matchAll(TOKEN_RE)) {
+    const token = m[0].replace(TRAILING_PUNCT, '')
+    if (!token.startsWith('@session:')) continue
+    const side = sessionOf(token.slice(1), list)
+    if (!side?.sideOf) continue
+    if (!ids.includes(side.id)) ids.push(side.id)
+    let start = m.index
+    let end = start + token.length
+    if (isBlank(text[end])) end++
+    else if (start > kept && isBlank(text[start - 1])) start--
+    out += text.slice(kept, start)
+    kept = end
+  }
+  return { text: out + text.slice(kept), ids }
+}
+
+/**
+ * What each chip shows: its side chat's title and whether it is closed. An id
+ * the list lacks is untitled while the list loads, then closed (trashed, or
+ * kept as a session since: no longer a side chat of this session).
+ */
+export function sideChatChips(
+  ids: readonly string[],
+  list: readonly SessionMention[],
+  loaded: boolean,
+): { id: string; title: string | null; archived: boolean }[] {
+  return ids.map((id) => {
+    const m = list.find((s) => s.id === id)
+    if (m?.sideOf) return { id, title: m.title, archived: m.archived }
+    return loaded ? { id, title: m?.title ?? null, archived: true } : { id, title: null, archived: false }
   })
 }
 
@@ -122,16 +158,19 @@ export function createSideChatRefLoader(
 
 /**
  * The session reference blocks of a message sent to `runId`. While the
- * composer still shows `runId` and resolves every token: from its list at
- * once. Else (another session on screen since the send began, a side chat list
- * not loaded yet or failed): from `load(runId)`, a fresh list for that run.
+ * composer still shows `runId` and resolves every token and chip: from its
+ * list at once. Else (another session on screen since the send began, a side
+ * chat list not loaded yet or failed): from `load(runId)`, a fresh list for that run.
  */
 export async function sessionBlocksFor(
   runId: string,
   text: string,
   shown: { runId: string | null; list: readonly SessionMention[] },
   load: (runId: string) => Promise<SessionMention[]>,
+  sideChats: readonly string[] = [],
 ): Promise<string[]> {
-  if (shown.runId === runId && !hasUnresolvedRef(text, shown.list)) return sessionReferenceBlocks(text, shown.list)
-  return sessionReferenceBlocks(text, await load(runId))
+  if (shown.runId === runId && !hasUnresolvedRef(text, shown.list, sideChats)) {
+    return sessionReferenceBlocks(text, shown.list, sideChats)
+  }
+  return sessionReferenceBlocks(text, await load(runId), sideChats)
 }

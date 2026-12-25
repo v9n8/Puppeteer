@@ -23,6 +23,7 @@ export function useQueueSchedule(
   core: RunSessionCore,
   chips: Pick<ReturnType<typeof useComposerChips>, 'picksNow'>,
   draftQuotes: Ref<DraftQuote[]>,
+  draftSideChats: Ref<string[]>,
 ) {
   const { t, toast, currentRunId, currentStatus, projectId, selection } = core
   const { locale } = useI18n()
@@ -69,9 +70,10 @@ export function useQueueSchedule(
   async function scheduleMessage(runId: string, message: OutgoingMessage, at: string) {
     const draft = returnedDraft(message)
     const id = queueStore.schedule(runId, draft, chips.picksNow(runId), at)
-    // Its quote cards leave the composer with it.
+    // Its quote cards and side chat chips leave the composer with it.
     const kept = new Set(message.quotes.map((q) => q.id))
     draftQuotes.value = draftQuotes.value.filter((q) => !kept.has(q.id))
+    draftSideChats.value = draftSideChats.value.filter((s) => !message.sideChats?.includes(s))
     // The user's own message goes at the reset: TR-06's fixed "Continue" must not go too.
     invoke('cancel_limit_resume', { runId }).catch((e) => console.warn('[queueSchedule] could not cancel the continue', runId, e))
     if (!draft.images.length) return

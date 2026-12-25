@@ -31,11 +31,13 @@ export function useQuotaNotice(
   runUsageKey: (engine: string) => string,
   /** The composer's quote cards: a message kept for the quota reset takes its own (SE-15). */
   draftQuotes: Ref<DraftQuote[]>,
+  /** Its side chat chips, taken the same way (SE-46). */
+  draftSideChats: Ref<string[]>,
 ) {
   const { t, currentRun, currentRunId, projectId, runsStore, claudeStore, codexStore, toast } = core
   const { notify, confirm } = useConfirm()
   const { locale } = useI18n()
-  const { offerSchedule } = useQueueSchedule(core, chips, draftQuotes)
+  const { offerSchedule } = useQueueSchedule(core, chips, draftQuotes, draftSideChats)
 
   // Only the run's own engine: a started run cannot move to another engine's account.
   async function quotaFacts(engine: string): Promise<QuotaFacts | null> {
