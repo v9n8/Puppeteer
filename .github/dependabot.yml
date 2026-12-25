@@ -11,3 +11,24 @@ updates:
     groups:
       github-actions:
         patterns: ['*']
+  # Security updates only: limit 0 stops version-bump PRs, but security PRs still open.
+  # Needs "Dependabot alerts" and "Dependabot security updates" on in the repo's Code security settings.
+  - package-ecosystem: npm
+    directories:
+      - /
+      - /sidecar
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    cooldown:
+      default-days: 7
+  - package-ecosystem: cargo
+    directories:
+      - /src-tauri
+      - /relay
+      - /remote-e2e
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    cooldown:
+      default-days: 7
