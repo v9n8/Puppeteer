@@ -53,6 +53,7 @@ import { codexCaps, rewindMethods, turnsToDrop, unknownMethod } from './codex-ca
 import { waitExit, watchChild } from './codex-child.mjs'
 import { codexLaunch } from './codex-launch.mjs'
 import { createContextUsage } from './context-usage.mjs'
+import { createLateTurns } from './late-turns.mjs'
 import { addTokens, mapCodexUsage, subTokens, tokenBreakdown } from './token-usage.mjs'
 import { createAgentUsage } from './agent-usage.mjs'
 import { githubBrokerConfig } from './github-broker-config.mjs'
@@ -406,16 +407,14 @@ const RPC_TIMEOUT_MS = {
   'config/read': 10_000,
   'account/read': 10_000,
 }
-const RPC_TIMEOUT_SCALE = Number(process.env.PUPPETEER_CODEX_RPC_TIMEOUT_SCALE) > 0 ? Number(process.env.PUPPETEER_CODEX_RPC_TIMEOUT_SCALE) : 1
+const late = createLateTurns(flow, request, note, () => threadId, RPC_TIMEOUT_MS, process.env)
 function request(method, params) {
   const id = rpcId++
-  const ms = Math.round((RPC_TIMEOUT_MS[method] ?? 60_000) * RPC_TIMEOUT_SCALE)
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
+    pending.set(id, late.arm({ resolve, reject, started: context.start(method, params, modelName || MODEL) }, id, method, (s) => {
       pending.delete(id)
-      reject(new Error(withStderrTail(`${method} timed out after ${ms / 1000}s`)))
-    }, ms)
-    pending.set(id, { resolve, reject, timer, started: context.start(method, params, modelName || MODEL) })
+      reject(new Error(withStderrTail(`${method} timed out after ${s}s`)))
+    }))
     codex.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n')
   })
 }
@@ -1026,7 +1025,7 @@ function onServerMessage(msg) {
   // response to one of our RPC requests
   if (msg.id != null && ('result' in msg || 'error' in msg)) {
     const waiter = pending.get(msg.id)
-    if (waiter) { pending.delete(msg.id); clearTimeout(waiter.timer); waiter.resolve(msg) }
+    if (waiter) { pending.delete(msg.id); clearTimeout(waiter.timer); waiter.resolve(msg) } else late.reply(msg)
     // A held completion ends the turn at its reply.
     const p = waiter?.started?.(msg)
     if (p && !modelFallback.retry(p)) turnEnded(p)
@@ -1039,6 +1038,7 @@ function onServerMessage(msg) {
     guardMcp(msg.method, p)
     subs.note(msg)
     title.note(msg)
+    if (late.drop(msg, turnActive)) return
     // A notification naming another thread (a sub-agent's) is not streamed
     // into this one.
     const source = p.threadId ?? p.thread_id

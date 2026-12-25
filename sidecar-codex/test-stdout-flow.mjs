@@ -224,6 +224,39 @@ await check('three false writes: one drain listener, one pause; drain → one re
   process.off('warning', onWarning)
   assert.ok(!warnings.some((w) => w.name === 'MaxListenersExceededWarning'))
 })
+// A request timer (late-turns.mjs) must not count the time codex's stdout was
+// paused: its reply may be waiting behind that pause.
+await check('paused / pausedMs / whenFlowing follow the pause', () => {
+  let clock = 1000
+  const out = fakeStream({ ok: false })
+  const source = fakeSource()
+  const { flow } = harness([out], { now: () => clock })
+  flow.setSource(source)
+  assert.equal(flow.paused(), false)
+  assert.equal(flow.pausedMs(), 0)
+  let ran = 0
+  flow.whenFlowing(() => { ran++ })
+  assert.equal(ran, 1, 'not paused: runs at once')
+  flow.out({ a: 1 })
+  assert.equal(flow.paused(), true)
+  clock += 40
+  assert.equal(flow.pausedMs(), 40, 'grows while paused')
+  flow.whenFlowing(() => { ran++ })
+  flow.whenFlowing(() => { ran++ })
+  assert.equal(ran, 1, 'paused: waits for drain')
+  clock += 10
+  out.emit('drain')
+  assert.equal(flow.paused(), false)
+  assert.equal(ran, 3, 'drain runs each waiting callback once')
+  assert.equal(source.resumed, 1)
+  clock += 500
+  assert.equal(flow.pausedMs(), 50, 'stops growing after drain')
+  flow.out({ a: 2 })
+  clock += 5
+  assert.equal(flow.pausedMs(), 55, 'a second pause adds up')
+  out.emit('drain')
+  assert.equal(ran, 3, 'callbacks already run stay run')
+})
 
 await check('idle source: afterSource is setImmediate', async () => {
   const { flow, timers } = harness([fakeStream()])

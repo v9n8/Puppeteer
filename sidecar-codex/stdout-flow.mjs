@@ -40,9 +40,12 @@ export function capFileChange(item, max = TOOL_OUTPUT_MAX_CHARS) {
 /**
  * `out` / `ctrl` write one line; `exit(code)` exits once stdout and stderr
  * wrote what they hold (a hard limit ends a wait that never ends).
+ * `paused()` / `pausedMs()` / `whenFlowing(cb)` tell a request timer how long
+ * codex's stdout was held back, so a reply waiting behind it is not timed out.
  * @returns {{ out: (obj: unknown) => void, ctrl: (type: string, extra?: object) => void,
  *   setSource: <S extends import('node:stream').Readable>(s: S) => S,
- *   afterSource: (cb: () => void) => void, exit: (code: number, final?: unknown) => void }}
+ *   afterSource: (cb: () => void) => void, exit: (code: number, final?: unknown) => void,
+ *   paused: () => boolean, pausedMs: () => number, whenFlowing: (cb: () => void) => void }}
  */
 export function createStdoutFlow({
   stdout = process.stdout,
@@ -52,6 +55,7 @@ export function createStdoutFlow({
   sourceWaitMs = SOURCE_END_WAIT_MS,
   setTimer = setTimeout,
   clearTimer = clearTimeout,
+  now = Date.now,
 } = {}) {
   let source = null
   let draining = false
@@ -59,6 +63,9 @@ export function createStdoutFlow({
   let seq = 0
   let latest = 0
   let finalCode = null
+  let pausedAt = 0
+  let pausedTotal = 0
+  const flowing = []
 
   // Backpressure: while our stdout holds more than its buffer, stop reading
   // codex. One flag and one listener, however many writes return false.
@@ -66,8 +73,14 @@ export function createStdoutFlow({
     const ok = stdout.write(JSON.stringify(obj) + '\n')
     if (ok || draining || !source) return
     draining = true
+    pausedAt = now()
     source.pause()
-    stdout.once('drain', () => { draining = false; source?.resume() })
+    stdout.once('drain', () => {
+      draining = false
+      pausedTotal += now() - pausedAt
+      source?.resume()
+      for (const cb of flowing.splice(0)) cb()
+    })
   }
 
   // Run `cb` once codex's stdout was read to its end: lines still waiting in a
@@ -112,5 +125,14 @@ export function createStdoutFlow({
   }
 
   // setSource returns the stream, so the line that sets it up can name it.
-  return { out, ctrl: (type, extra = {}) => out({ type, ...extra }), setSource: (s) => (source = s), afterSource, exit: exitAfterDrain }
+  return {
+    out,
+    ctrl: (type, extra = {}) => out({ type, ...extra }),
+    setSource: (s) => (source = s),
+    afterSource,
+    exit: exitAfterDrain,
+    paused: () => draining,
+    pausedMs: () => pausedTotal + (draining ? now() - pausedAt : 0),
+    whenFlowing: (cb) => { if (draining) flowing.push(cb); else cb() },
+  }
 }

@@ -3,7 +3,8 @@
 // tests), with PUPPETEER_FIXTURE_USAGE for test-usage.mjs,
 // test-turn-outcome.mjs, test-max-turns.mjs, test-verify-on-stop.mjs,
 // test-compact-limit.mjs and test-extra-roots.mjs, with PUPPETEER_FIXTURE_RPC for
-// test-rpc-timeout.mjs, with PUPPETEER_FIXTURE_ITEMS (or _ITEMS_FILE) for test-items.mjs (plus
+// test-rpc-timeout.mjs and test-late-turn-start.mjs, with PUPPETEER_FIXTURE_ITEMS
+// (or _ITEMS_FILE) for test-items.mjs (plus
 // PUPPETEER_FIXTURE_SLASH, _UNKNOWN and _REFUSE for test-slash.mjs, _LISTS for
 // test-slash-catalog.mjs), and
 // with PUPPETEER_FIXTURE_USER_INPUT for test-user-input.mjs. With no mode,
@@ -173,7 +174,15 @@ function handleUsage(message) {
 //   silent-initialize      never answers initialize;
 //   exit-on-thread-start   exits (code 3) on thread/start, without answering;
 //   silent-turn-start      never answers turn/start;
-//   long-turn              a turn runs until a turn/interrupt request ends it.
+//   long-turn              a turn runs until a turn/interrupt request ends it;
+//   late-turn-start        the first turn/start is answered only when the second
+//                          one comes, followed at once by that first (ghost)
+//                          turn's items and turn/completed; the second turn's
+//                          reply comes 100 ms later, then its turn;
+//   late-turn-started      the first turn/start's turn/started and a delta come
+//                          after 1 s, its reply after 1.3 s;
+//   flood-turn             the turn streams 400 deltas of 2 KB, then runs until a
+//                          turn/interrupt request ends it.
 // Writes one stderr line at start, for the sidecar's error tail.
 const rpcMode = process.env.PUPPETEER_FIXTURE_RPC || null
 if (rpcMode) process.stderr.write(`fixture: mode ${rpcMode}\n`)
@@ -187,13 +196,53 @@ function handleRpc(message) {
     if (rpcMode === 'exit-on-thread-start') process.exit(3)
     reply({ thread: { id: 'fixture-thread' }, model: 'fixture' })
   } else if (message.method === 'turn/start') {
-    if (rpcMode !== 'silent-turn-start') reply({ turn: { id: 'fixture-turn' } })
+    turnStarts++
+    if (rpcMode === 'late-turn-start') lateTurnStart(message, reply)
+    else if (rpcMode === 'late-turn-started') lateTurnStarted(message)
+    else if (rpcMode !== 'silent-turn-start') reply({ turn: { id: 'fixture-turn' } })
+    if (rpcMode === 'flood-turn') setTimeout(flood, 30)
   } else if (message.method === 'turn/interrupt') {
     reply({})
-    send({ jsonrpc: '2.0', method: 'turn/completed', params: { threadId: 'fixture-thread', turn: { id: message.params.turnId, status: 'interrupted' } } })
+    // The ghost of late-turn-start already completed on its own.
+    if (rpcMode !== 'late-turn-start') send({ jsonrpc: '2.0', method: 'turn/completed', params: { threadId: 'fixture-thread', turn: { id: message.params.turnId, status: 'interrupted' } } })
   } else {
     reply({})
   }
+}
+
+let turnStarts = 0
+let lateStartId = null
+const notify = (method, params) => send({ jsonrpc: '2.0', method, params: { threadId: 'fixture-thread', ...params } })
+const agentText = (turnId, id, text) => notify('item/completed', { turnId, item: { id, type: 'agentMessage', text } })
+
+function lateTurnStart(message, reply) {
+  if (turnStarts === 1) { lateStartId = message.id; return }
+  send({ jsonrpc: '2.0', id: lateStartId, result: { turn: { id: 'ghost-turn' } } })
+  notify('item/started', { turnId: 'ghost-turn', item: { id: 'ghost-item', type: 'agentMessage', text: '' } })
+  notify('item/agentMessage/delta', { turnId: 'ghost-turn', itemId: 'ghost-item', delta: 'ghost text' })
+  agentText('ghost-turn', 'ghost-item', 'ghost text')
+  notify('turn/completed', { turn: { id: 'ghost-turn', status: 'completed' } })
+  setTimeout(() => {
+    reply({ turn: { id: 'turn-2' } })
+    setTimeout(() => {
+      notify('turn/started', { turn: { id: 'turn-2' } })
+      agentText('turn-2', 'second-item', 'second text')
+      notify('turn/completed', { turn: { id: 'turn-2', status: 'completed' } })
+    }, 30)
+  }, 100)
+}
+
+function lateTurnStarted(message) {
+  setTimeout(() => {
+    notify('turn/started', { turn: { id: 'ghost-turn' } })
+    notify('item/agentMessage/delta', { turnId: 'ghost-turn', itemId: 'ghost-item', delta: 'ghost text' })
+  }, 1000)
+  setTimeout(() => send({ jsonrpc: '2.0', id: message.id, result: { turn: { id: 'ghost-turn' } } }), 1300)
+}
+
+function flood() {
+  const delta = 'f'.repeat(2048)
+  for (let i = 0; i < 400; i++) notify('item/agentMessage/delta', { turnId: 'fixture-turn', itemId: 'flood', delta })
 }
 
 // Items mode: PUPPETEER_FIXTURE_ITEMS is a JSON array of messages (notifications
