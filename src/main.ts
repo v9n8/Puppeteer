@@ -1,7 +1,6 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
-import { VueQueryPlugin } from '@tanstack/vue-query'
 import router from './router'
 import { i18n, setLocale } from './i18n'
 import './assets/app.css'
@@ -38,7 +37,6 @@ function mountApp() {
   app.use(createPinia())
   app.use(router)
   app.use(i18n)
-  app.use(VueQueryPlugin)
   // The run log's desktop-only parts (the phone controller renders it without them).
   app.provide(STREAM_LOG_DESKTOP, streamLogDesktop)
   // Before mount: an error while the first screen renders must be logged too.

@@ -58,8 +58,6 @@
       "allow": [{ "path": "$HOME/**" }, { "path": "$HOME/.puppeteer/**" }, { "path": "$HOME/.puppeteer-dev/**" }]
     },
     "dialog:default",
-    "fs:default",
-    "shell:default",
     "notification:default"
   ]
 }

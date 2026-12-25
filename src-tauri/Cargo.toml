@@ -22,8 +22,6 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = ["protocol-asset", "macos-private-api", "tray-icon", "image-png"] }
 tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
-tauri-plugin-fs = "2"
-tauri-plugin-shell = "2"
 tauri-plugin-notification = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2"
@@ -38,7 +36,6 @@ sqlx = { version = "0.8", features = ["sqlite", "runtime-tokio", "migrate", "mac
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
 anyhow = "1"
 async-trait = "0.1"
-thiserror = "2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tracing-appender = "0.2"
@@ -47,7 +44,6 @@ pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
 hex = "0.4"
 chrono = { version = "0.4", features = ["serde"] }
 uuid = { version = "1", features = ["v4"] }
-unicode-normalization = "0.1"
 notify = "6"
 notify-rust = "4"
 walkdir = "2"

@@ -851,9 +851,9 @@ pub async fn start_file_drag(
 
 /// Read an image at an arbitrary absolute path and return it as base64.
 ///
-/// The frontend `plugin-fs` scope is deliberately narrow (app dirs only), so
-/// reading an image dropped from Finder/Desktop must go through the backend,
-/// which has full filesystem access. We validate that the path is an image by
+/// The webview has no filesystem access of its own (no fs plugin), so reading
+/// an image dropped from Finder/Desktop must go through the backend, which
+/// has full filesystem access. We validate that the path is an image by
 /// extension and cap the size.
 #[tauri::command]
 pub async fn read_file_base64(
