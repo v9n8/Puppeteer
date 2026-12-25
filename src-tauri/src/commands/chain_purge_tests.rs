@@ -410,3 +410,23 @@ async fn a_purge_waits_for_a_sync_in_progress() {
     purge.await.unwrap();
     assert_eq!(env.tombstones().await, tombstones_of(&[&a, &b]));
 }
+
+/// A chain tombstone cannot be written: the whole purge rolls back, the head's tombstone
+/// too, and the files stay. No card goes without every tombstone of its chain.
+#[tokio::test]
+async fn a_refused_chain_tombstone_rolls_the_purge_back() {
+    let env = Env::new().await;
+    let (a, _b) = chain_run(&env).await;
+    env.exec(&format!(
+        "CREATE TRIGGER refuse_tombstone BEFORE INSERT ON deleted_sessions WHEN NEW.session_id = '{a}' \
+         BEGIN SELECT RAISE(ABORT, 'refused'); END"
+    ))
+    .await;
+
+    let err = delete_run_tree(&env.db, &env.registry, None, "r1").await.unwrap_err();
+    assert!(err.contains("refused"), "{err}");
+    assert_eq!(env.count("SELECT COUNT(*) FROM runs").await, 1);
+    assert_eq!(env.count("SELECT COUNT(*) FROM run_transcript_chain").await, 1);
+    assert!(env.tombstones().await.is_empty());
+    assert!(env.file(0, &a).exists());
+}

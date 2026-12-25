@@ -83,20 +83,23 @@ impl ChainPurge {
         self.links.iter().map(|l| (l.session_id.as_str(), l.transcript_path.as_deref()))
     }
 
-    /// Tombstone every earlier session and every successor. The run's row is already gone
-    /// here, so a failure is logged rather than stopping the purge halfway.
-    pub(crate) async fn tombstone(&self, db: &SqlitePool, project_id: &str) {
+    /// Tombstone every earlier session and every successor, inside the purge's transaction:
+    /// an error rolls the run's delete back, so no card goes without its tombstones.
+    pub(crate) async fn tombstone(&self, conn: &mut sqlx::SqliteConnection, project_id: &str) -> Result<(), String> {
         let ids = self.links.iter().map(|l| l.session_id.as_str()).chain(self.successors.iter().map(String::as_str));
         for sid in ids {
-            if let Err(error) = tombstone(db, project_id, sid).await {
-                tracing::warn!(event = "chain_purge_tombstone_failed", project_id, session_id = sid, %error);
-            }
+            tombstone(&mut *conn, project_id, sid).await?;
         }
+        Ok(())
     }
 }
 
 /// Record Claude session `session_id` as deleted in the project: no sync imports it again.
-pub(crate) async fn tombstone(db: &SqlitePool, project_id: &str, session_id: &str) -> Result<(), String> {
+pub(crate) async fn tombstone<'e>(
+    db: impl sqlx::SqliteExecutor<'e>,
+    project_id: &str,
+    session_id: &str,
+) -> Result<(), String> {
     sqlx::query(
         "INSERT OR IGNORE INTO deleted_sessions (project_id, session_id, engine, deleted_at) VALUES (?, ?, 'claude', ?)",
     )

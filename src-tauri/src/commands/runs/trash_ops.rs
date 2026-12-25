@@ -382,40 +382,46 @@ async fn delete_single_run(
     )
     .await?;
 
+    // One transaction: a run never goes without its tombstones (a sync would import its
+    // session again). Only `tx` inside it, never the pool.
+    let mut tx = db.begin_with("BEGIN IMMEDIATE").await.map_err(|e| e.to_string())?;
     sqlx::query("DELETE FROM runs WHERE id = ?")
         .bind(run_id)
-        .execute(db)
+        .execute(&mut *tx)
         .await
         .map_err(|e| e.to_string())?;
 
     // Every top-level run owns a conductor session row (events cascade). Drop it
     // so a deleted run is not re-registered on every startup.
-    let _ = sqlx::query("DELETE FROM conductor_sessions WHERE id = ?")
+    sqlx::query("DELETE FROM conductor_sessions WHERE id = ?")
         .bind(run_id)
-        .execute(db)
-        .await;
-
-    // Slack threads linked to this session (no FK to runs in this DB).
-    let _ = crate::slack_threads::run_links::delete_for_run(db, run_id).await;
-    let _ = crate::item_links::delete_for_run(db, run_id).await;
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?;
 
     // Tombstone the session so the reconcile/watcher can't re-import it from the
     // still-present shared transcript on the next launch. Only session runs are
     // mirrored, so only they can come back — but recording any run with a
     // session_id is harmless and future-proof.
     if let Some(sid) = session_id.as_deref() {
-        let _ = sqlx::query(
+        sqlx::query(
             "INSERT OR IGNORE INTO deleted_sessions (project_id, session_id, engine, deleted_at) VALUES (?, ?, ?, ?)",
         )
         .bind(&project_id)
         .bind(sid)
         .bind(&engine)
         .bind(chrono::Utc::now().to_rfc3339())
-        .execute(db)
-        .await;
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?;
     }
-    chain.tombstone(db, &project_id).await;
+    chain.tombstone(&mut tx, &project_id).await?;
+    tx.commit().await.map_err(|e| e.to_string())?;
     drop(walks);
+
+    // Slack threads linked to this session (no FK to runs in this DB).
+    let _ = crate::slack_threads::run_links::delete_for_run(db, run_id).await;
+    let _ = crate::item_links::delete_for_run(db, run_id).await;
 
     // Usage rows are an independent ledger: keep them, just flag that their
     // originating run no longer exists (so the UI can't link back to it).

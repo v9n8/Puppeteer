@@ -347,3 +347,19 @@ async fn purging_a_session_deletes_every_side_chat_before_it() {
     assert_eq!(fx.count("SELECT COUNT(*) FROM runs WHERE id = 'side_s'").await, 1);
     assert!(fx.log("side_s").exists(), "a side chat of another session keeps its log");
 }
+
+/// The tombstone cannot be written (e.g. another writer holds the lock past the busy
+/// timeout): the delete rolls back, so the run is never gone without its tombstone.
+#[tokio::test]
+async fn a_refused_tombstone_keeps_the_run_and_returns_the_error() {
+    let fx = fx().await;
+    fx.exec("UPDATE runs SET session_id = 'sid-other' WHERE id = 'other'").await;
+    fx.exec("INSERT INTO conductor_sessions (id, project_id, goal, status, max_workers, created_at) VALUES ('other', 'p1', '', 'done', 3, 'c')").await;
+    fx.exec("CREATE TRIGGER refuse_tombstone BEFORE INSERT ON deleted_sessions BEGIN SELECT RAISE(ABORT, 'refused'); END").await;
+
+    let err = delete_run_inner(&fx.db, &fx.registry, "other").await.unwrap_err();
+    assert!(err.contains("refused"), "{err}");
+    assert_eq!(fx.count("SELECT COUNT(*) FROM runs WHERE id = 'other'").await, 1);
+    assert_eq!(fx.count("SELECT COUNT(*) FROM conductor_sessions WHERE id = 'other'").await, 1);
+    assert!(fx.log("other").exists(), "nothing after the transaction ran");
+}
