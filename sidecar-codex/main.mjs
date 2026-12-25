@@ -1103,6 +1103,7 @@ function onServerMessage(msg) {
           emitRetryStatus(p.error)
           break
         }
+        if (!ownThread) { note(subs.warning(source, text), 'warn'); break }
         if (turnActive && ownThread && modelFallback.holds(p.error)) break
         if (turnActive) turnErrorReported = true
         ctrl('_puppeteer_error', { error: text, ...authCode(p.error) })

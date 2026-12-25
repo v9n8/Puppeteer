@@ -42,5 +42,11 @@ export function createSubAgents() {
       if (!id || !mainThreadId || id === mainThreadId) return { agent_id: null, agent_name: null }
       return { agent_id: id, agent_name: labels.get(id) ?? null }
     },
+    // A sub-agent's error is a warning of the run, not its failure: the
+    // broker would keep a `_puppeteer_error` as the run's unresolved error.
+    warning(threadId, text) {
+      const name = labels.get(threadId)
+      return `⚠ Codex sub-agent${name ? ` (${name})` : ''}: ${text}`
+    },
   }
 }
