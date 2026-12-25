@@ -2,19 +2,30 @@
 //! `set_feature` and `reset_features` change it. None is reachable from the
 //! phone Controller.
 
-use super::{apply, default_rows, entry, owner, resolve, turned_off, ModuleState};
+use super::{apply, default_rows, entry, owner, resolve, turned_off, ModuleState, MODULES};
 use crate::commands::settings::set_setting;
 use crate::db::Db;
+use sqlx::{QueryBuilder, Sqlite};
 use std::collections::HashMap;
 use std::future::Future;
 use tauri::{AppHandle, State};
 
+/// Every `settings` key the registry owns: module keys, prop keys, legacy keys.
+fn owned_keys() -> impl Iterator<Item = String> {
+    MODULES.iter().flat_map(|m| std::iter::once(m.key()).chain(m.props.iter().map(move |p| p.key(m))))
+}
+
 /// The resolved tree from the `settings` table.
 pub(crate) async fn load(db: &Db) -> Result<Vec<ModuleState>, String> {
-    let rows: Vec<(String, String)> = sqlx::query_as("SELECT key, value FROM settings")
-        .fetch_all(db)
-        .await
-        .map_err(|e| e.to_string())?;
+    // Only the registry's rows: every gate reads this, some in background
+    // loops, and the table also holds large values no switch needs.
+    let mut query = QueryBuilder::<Sqlite>::new("SELECT key, value FROM settings WHERE key IN (");
+    let mut keys = query.separated(", ");
+    for key in owned_keys() {
+        keys.push_bind(key);
+    }
+    query.push(")");
+    let rows: Vec<(String, String)> = query.build_query_as().fetch_all(db).await.map_err(|e| e.to_string())?;
     let rows: HashMap<String, String> = rows.into_iter().filter(|(k, _)| owner(k).is_some()).collect();
     Ok(resolve(&rows))
 }
@@ -126,6 +137,32 @@ mod tests {
 
     fn effective(tree: &[ModuleState], id: &str) -> bool {
         tree.iter().flat_map(|m| &m.props).find(|p| p.id == id).unwrap().effective
+    }
+
+    #[tokio::test]
+    async fn load_reads_only_owned_rows_and_resolves_as_before() {
+        let db = db().await;
+        let big = "x".repeat(1 << 20);
+        for (key, value) in [
+            ("feature.productivity", "false"),
+            ("feature.integrations.inbox_api", "false"),
+            ("inbox_api_enabled", "true"),
+            ("mcp_builtin_puppeteer_enabled", "false"),
+            ("feature.security.secret_vault", "true"),
+            ("feature.gone.prop", "true"),
+            ("big_blob", big.as_str()),
+        ] {
+            set_setting(&db, key, value).await.unwrap();
+        }
+        // The read before the narrowing: the whole table, kept by owner.
+        let all: Vec<(String, String)> = sqlx::query_as("SELECT key, value FROM settings").fetch_all(&db).await.unwrap();
+        let old = resolve(&all.into_iter().filter(|(k, _)| owner(k).is_some()).collect());
+
+        let tree = load(&db).await.unwrap();
+        assert_eq!(tree, old);
+        assert!(effective(&tree, "integrations.inbox_api"), "the legacy key wins over feature.*");
+        assert!(!effective(&tree, "library.builtin_mcp_puppeteer"));
+        assert!(!tree.iter().find(|m| m.module == "productivity").unwrap().enabled);
     }
 
     #[tokio::test]

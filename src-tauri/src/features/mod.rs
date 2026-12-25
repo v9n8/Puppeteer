@@ -16,6 +16,8 @@
 
 pub mod apply;
 pub mod commands;
+#[cfg(test)]
+mod ids_tests;
 pub mod seed;
 
 use crate::db::Db;
@@ -321,6 +323,9 @@ where
     F: FnMut() -> Fut,
     Fut: std::future::Future<Output = Result<Vec<ModuleState>, String>>,
 {
+    // A typo or a stale id would read as off for good; `ids_tests` scans the
+    // sources, this catches an id built at run time.
+    debug_assert!(entry(id).is_some(), "unknown feature id: {id}");
     let mut last = String::new();
     for attempt in 1..=2 {
         match load().await {
@@ -762,7 +767,6 @@ mod tests {
             (&[("feature.productivity", "false")], "productivity.notes", off("productivity.notes")),
             (&[("feature.usage", "false")], "usage", off("usage")),
             (&[("feature.sessions.core", "false")], "sessions.core", Ok(())),
-            (&[], "nope", off("nope")),
         ];
         for (rows, id, want) in cases {
             assert_eq!(&require(&db_with(rows).await, id).await, want, "{id} with {rows:?}");
