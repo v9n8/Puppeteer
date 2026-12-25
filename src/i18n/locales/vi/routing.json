@@ -1,6 +1,11 @@
 {
   "title": "Định tuyến model",
   "hint": "Cách session chọn model và effort cho việc giao cho sub-agent và worker. Session mới đọc một chính sách định tuyến ngắn; app ghi lại mỗi lựa chọn và kết quả của nó.",
+  "tabs": {
+    "config": "Cấu hình",
+    "report": "Hiệu quả",
+    "history": "Lịch sử"
+  },
   "switches": {
     "policy": "Dùng chính sách định tuyến cho session mới",
     "policyHint": "Session Claude mới nhận chính sách hiện hành trong system prompt, session Codex mới nhận trong chỉ dẫn của nó khi chính sách đã có phần Codex; rồi đặt model, effort theo loại việc. Session đang mở giữ chính sách lúc bắt đầu.",

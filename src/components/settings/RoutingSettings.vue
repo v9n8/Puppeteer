@@ -1,10 +1,10 @@
 <script setup lang="ts">
-// Settings → "Routing" (QO-06): the three routing switches (`routing.*` keys of
-// the settings form), the routing table in force (RoutingPolicyTable), the
-// routing report of the last 7 / 30 days
+// Settings → "Routing" (QO-06), in three tabs (QO-T51). Configuration: the three
+// routing switches (`routing.*` keys of the settings form) and the routing table in
+// force (RoutingPolicyTable). Performance: the routing report of the last 7 / 30 days
 // (`get_routing_report`, src-tauri/src/runs/routing/report.rs) with each line's
-// cost per accepted result (`get_routing_costs`, routing/cost.rs), the plan
-// window calibration (RoutingCostCalibration), then the policy versions
+// cost per accepted result (`get_routing_costs`, routing/cost.rs), and the plan
+// window calibration (RoutingCostCalibration). History: the policy versions
 // (RoutingPolicyVersions).
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -24,6 +24,12 @@ import RoutingPolicyTable from './RoutingPolicyTable.vue'
 import RoutingCostCalibration from './RoutingCostCalibration.vue'
 
 const { t, te } = useI18n()
+
+// Tabs keep the page about one screen tall. The choice is not saved: the page opens on Configuration.
+export type RoutingTab = 'config' | 'report' | 'history'
+const TABS: RoutingTab[] = ['config', 'report', 'history']
+const tab = defineModel<RoutingTab>('tab', { default: 'config' })
+
 const { settings, load: reloadSettings } = useSettingsForm()
 const appSettings = useAppSettingsStore()
 
@@ -120,77 +126,99 @@ const TEXT_COLUMNS = 4
 
 <template>
   <div class="max-w-4xl space-y-4">
-    <Card body-class="p-4 space-y-4">
-      <template #header>
-        <Route class="h-3.5 w-3.5 text-muted-foreground" />
-        <span class="text-xs font-semibold">{{ t('routing.title') }}</span>
-        <InfoTip :text="t('routing.hint')" />
-      </template>
-      <SettingsRow v-for="s in SWITCHES" :key="s.key" :search-id="s.id" :label="t(s.label)" :hint="t(s.hint)">
-        <div class="flex min-[901px]:justify-end">
-          <ToggleSwitch size="md" :checked="switchOn(settings[s.key])" :label="t(s.label)" @toggle="flip(s.key)" />
+    <div class="flex flex-wrap items-end gap-1 border-b border-border" role="tablist" :aria-label="t('routing.title')">
+      <button
+        v-for="id in TABS"
+        :key="id"
+        type="button"
+        role="tab"
+        :aria-selected="tab === id"
+        class="-mb-px inline-flex h-9 cursor-pointer items-center border-b-2 px-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        :class="tab === id ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'"
+        @click="tab = id"
+      >
+        {{ t(`routing.tabs.${id}`) }}
+      </button>
+    </div>
+
+    <!-- v-show, not v-if: a table draft survives a tab switch and every card loads as before. -->
+    <div v-show="tab === 'config'" class="space-y-4">
+      <Card body-class="p-4 space-y-4">
+        <template #header>
+          <Route class="h-3.5 w-3.5 text-muted-foreground" />
+          <span class="text-xs font-semibold">{{ t('routing.title') }}</span>
+          <InfoTip :text="t('routing.hint')" />
+        </template>
+        <SettingsRow v-for="s in SWITCHES" :key="s.key" :search-id="s.id" :label="t(s.label)" :hint="t(s.hint)">
+          <div class="flex min-[901px]:justify-end">
+            <ToggleSwitch size="md" :checked="switchOn(settings[s.key])" :label="t(s.label)" @toggle="flip(s.key)" />
+          </div>
+        </SettingsRow>
+      </Card>
+
+      <RoutingPolicyTable @changed="onPolicyWritten" />
+    </div>
+
+    <div v-show="tab === 'report'" class="space-y-4">
+      <Card body-class="p-4 space-y-3">
+        <template #header>
+          <ChartBar class="h-3.5 w-3.5 text-muted-foreground" />
+          <span class="text-xs font-semibold">{{ t('routing.report.title') }}</span>
+          <InfoTip :text="t('routing.report.hint')" />
+        </template>
+        <div class="flex flex-wrap items-center gap-3">
+          <div data-settings-id="routing-report" class="w-48">
+            <SegmentedControl v-model="period" :options="periodOptions" radio :aria-label="t('routing.report.title')" />
+          </div>
+          <div class="flex items-center gap-1.5">
+            <SegmentedControl v-model="unit" :options="unitOpts" :stretch="false" radio :aria-label="t('routing.cost.unit.label')" />
+            <InfoTip :text="t('routing.cost.estimateHint', { accounts: referenceNames })" />
+          </div>
         </div>
-      </SettingsRow>
-    </Card>
-
-    <RoutingPolicyTable @changed="onPolicyWritten" />
-
-    <Card body-class="p-4 space-y-3">
-      <template #header>
-        <ChartBar class="h-3.5 w-3.5 text-muted-foreground" />
-        <span class="text-xs font-semibold">{{ t('routing.report.title') }}</span>
-        <InfoTip :text="t('routing.report.hint')" />
-      </template>
-      <div class="flex flex-wrap items-center gap-3">
-        <div data-settings-id="routing-report" class="w-48">
-          <SegmentedControl v-model="period" :options="periodOptions" radio :aria-label="t('routing.report.title')" />
+        <p v-if="loadError" class="text-2xs text-destructive">{{ loadError }}</p>
+        <p v-else-if="report && !rows.length" class="text-2xs text-muted-foreground">{{ t('routing.report.empty') }}</p>
+        <div v-else-if="rows.length" class="overflow-x-auto">
+          <table class="data-table w-full text-xs whitespace-nowrap">
+            <thead class="text-muted-foreground">
+              <tr>
+                <th
+                  v-for="(c, i) in COLUMNS"
+                  :key="c"
+                  class="font-medium"
+                  :class="i < TEXT_COLUMNS ? 'text-left' : 'text-right'"
+                >{{ columnLabel(c) }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="r in rows" :key="r.key">
+                <td class="py-1 font-mono">{{ r.engine }}</td>
+                <td class="py-1 font-mono">{{ r.kind }}</td>
+                <td class="py-1 font-mono">{{ r.model }}</td>
+                <td class="py-1">{{ effortLabel(r.effort) }}</td>
+                <td class="py-1 text-right tabular-nums">{{ r.runs }}</td>
+                <td class="py-1 text-right tabular-nums">{{ r.strong }}</td>
+                <td class="py-1 text-right tabular-nums">{{ r.success }}</td>
+                <td class="py-1 text-right tabular-nums">{{ r.avgTokens }}</td>
+                <td class="py-1 text-right tabular-nums">{{ r.cpa }}</td>
+                <td class="py-1 text-right tabular-nums">{{ r.rounds }}</td>
+                <td class="py-1 text-right tabular-nums whitespace-nowrap">{{ r.resolved }}</td>
+                <td class="py-1 text-right tabular-nums">{{ r.retried }}</td>
+                <td class="py-1 text-right tabular-nums">{{ r.byAgent }}</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
-        <div class="flex items-center gap-1.5">
-          <SegmentedControl v-model="unit" :options="unitOpts" :stretch="false" radio :aria-label="t('routing.cost.unit.label')" />
-          <InfoTip :text="t('routing.cost.estimateHint', { accounts: referenceNames })" />
-        </div>
-      </div>
-      <p v-if="loadError" class="text-2xs text-destructive">{{ loadError }}</p>
-      <p v-else-if="report && !rows.length" class="text-2xs text-muted-foreground">{{ t('routing.report.empty') }}</p>
-      <div v-else-if="rows.length" class="overflow-x-auto">
-        <table class="data-table w-full text-xs whitespace-nowrap">
-          <thead class="text-muted-foreground">
-            <tr>
-              <th
-                v-for="(c, i) in COLUMNS"
-                :key="c"
-                class="font-medium"
-                :class="i < TEXT_COLUMNS ? 'text-left' : 'text-right'"
-              >{{ columnLabel(c) }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="r in rows" :key="r.key">
-              <td class="py-1 font-mono">{{ r.engine }}</td>
-              <td class="py-1 font-mono">{{ r.kind }}</td>
-              <td class="py-1 font-mono">{{ r.model }}</td>
-              <td class="py-1">{{ effortLabel(r.effort) }}</td>
-              <td class="py-1 text-right tabular-nums">{{ r.runs }}</td>
-              <td class="py-1 text-right tabular-nums">{{ r.strong }}</td>
-              <td class="py-1 text-right tabular-nums">{{ r.success }}</td>
-              <td class="py-1 text-right tabular-nums">{{ r.avgTokens }}</td>
-              <td class="py-1 text-right tabular-nums">{{ r.cpa }}</td>
-              <td class="py-1 text-right tabular-nums">{{ r.rounds }}</td>
-              <td class="py-1 text-right tabular-nums whitespace-nowrap">{{ r.resolved }}</td>
-              <td class="py-1 text-right tabular-nums">{{ r.retried }}</td>
-              <td class="py-1 text-right tabular-nums">{{ r.byAgent }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <p v-if="costError" class="text-2xs text-destructive">{{ costError }}</p>
-      <p v-if="report && adoption" class="text-2xs text-muted-foreground leading-relaxed">
-        {{ t('routing.report.adoption', { calls: report.adoption.calls, model: adoption.model, effort: adoption.effort, both: adoption.both }) }}
-      </p>
-    </Card>
+        <p v-if="costError" class="text-2xs text-destructive">{{ costError }}</p>
+        <p v-if="report && adoption" class="text-2xs text-muted-foreground leading-relaxed">
+          {{ t('routing.report.adoption', { calls: report.adoption.calls, model: adoption.model, effort: adoption.effort, both: adoption.both }) }}
+        </p>
+      </Card>
 
-    <RoutingCostCalibration :calibration="costs?.calibration ?? []" />
+      <RoutingCostCalibration :calibration="costs?.calibration ?? []" />
+    </div>
 
-    <RoutingPolicyVersions :auto-update="switchOn(settings['routing.auto_update'])" @reverted="onPolicyWritten" />
+    <div v-show="tab === 'history'">
+      <RoutingPolicyVersions :auto-update="switchOn(settings['routing.auto_update'])" @reverted="onPolicyWritten" />
+    </div>
   </div>
 </template>

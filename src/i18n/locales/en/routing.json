@@ -1,6 +1,11 @@
 {
   "title": "Routing",
   "hint": "How sessions pick a model and effort for the work they hand to sub-agents and workers. New sessions read a short routing policy; the app records each choice and how it ended.",
+  "tabs": {
+    "config": "Configuration",
+    "report": "Performance",
+    "history": "History"
+  },
   "switches": {
     "policy": "Use the routing policy in new sessions",
     "policyHint": "New Claude sessions get the current policy in their system prompt, and new Codex sessions in their instructions once the policy has a Codex section; they set a model and effort for each task kind. Sessions already open keep what they started with.",

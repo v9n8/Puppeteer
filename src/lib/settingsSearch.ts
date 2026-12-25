@@ -21,6 +21,7 @@ export const TAB_LABEL_KEY: Partial<Record<SettingsSectionId, Record<string, str
     unattended: 'settings.sessions.unattendedTitle',
     notify: 'settings.sessions.notifyTitle',
   },
+  routing: { config: 'routing.tabs.config', report: 'routing.tabs.report', history: 'routing.tabs.history' },
 }
 
 interface SectionLike {

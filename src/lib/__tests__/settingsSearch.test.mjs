@@ -106,6 +106,35 @@ test('resultPath: Group › Section, plus the tab of a row inside a tab', () => 
   assert.equal(resultPath(font, t).split(' › ').length, 2)
 })
 
+test('routing rows open the tab that holds them', () => {
+  const tabs = Object.fromEntries(SETTINGS_SEARCH_ROWS.routing.map((r) => [r.id, r.tab]))
+  assert.deepEqual(tabs, {
+    'routing-policy': 'config',
+    'routing-escalation': 'config',
+    'routing-autoUpdate': 'config',
+    'routing-table': 'config',
+    'routing-report': 'report',
+    'routing-updateNow': 'history',
+  })
+  const report = index.find((e) => e.id === 'routing-report')
+  assert.equal(resultPath(report, t), `${t('settings.groups.ai')} › ${t('settings.sections.routing')} › ${t('routing.tabs.report')}`)
+})
+
+test('searching a routing row finds it with its tab, in vi and en', () => {
+  const cases = [
+    ['Bảng định tuyến', 'routing-table', 'config'],
+    ['Routing table', 'routing-table', 'config'],
+    ['Báo cáo định tuyến', 'routing-report', 'report'],
+    ['Cập nhật ngay', 'routing-updateNow', 'history'],
+    ['Update now', 'routing-updateNow', 'history'],
+  ]
+  for (const [q, id, tab] of cases) {
+    const hit = find(q).find((e) => e.id === id)
+    assert.ok(hit, `${q}: ${id} not found`)
+    assert.equal(hit.tab, tab, q)
+  }
+})
+
 test('search terms of the acceptance list all find something', () => {
   const words = [
     'font', 'theme', 'phím', 'shortcut', 'ghim', 'MCP', 'flag', 'model', 'quota', 'giới hạn', 'relay',

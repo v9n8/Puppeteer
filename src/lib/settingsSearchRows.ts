@@ -99,12 +99,12 @@ export const SETTINGS_SEARCH_ROWS: Record<SettingsSectionId, SearchRow[]> = {
     { id: 'limits-notify', labelKey: 'settings.sessions.notifyTitle', tab: 'notify', keywordsKey: kw('notify') },
   ],
   routing: [
-    { id: 'routing-policy', labelKey: 'routing.switches.policy', keywordsKey: kw('routing') },
-    { id: 'routing-escalation', labelKey: 'routing.switches.escalation', keywordsKey: kw('routing') },
-    { id: 'routing-autoUpdate', labelKey: 'routing.switches.autoUpdate', keywordsKey: kw('routing') },
-    { id: 'routing-table', labelKey: 'routing.table.name', keywordsKey: kw('routing') },
-    { id: 'routing-report', labelKey: 'routing.report.title', keywordsKey: kw('routing') },
-    { id: 'routing-updateNow', labelKey: 'routing.update.now', keywordsKey: kw('routing') },
+    { id: 'routing-policy', labelKey: 'routing.switches.policy', tab: 'config', keywordsKey: kw('routing') },
+    { id: 'routing-escalation', labelKey: 'routing.switches.escalation', tab: 'config', keywordsKey: kw('routing') },
+    { id: 'routing-autoUpdate', labelKey: 'routing.switches.autoUpdate', tab: 'config', keywordsKey: kw('routing') },
+    { id: 'routing-table', labelKey: 'routing.table.name', tab: 'config', keywordsKey: kw('routing') },
+    { id: 'routing-report', labelKey: 'routing.report.title', tab: 'report', keywordsKey: kw('routing') },
+    { id: 'routing-updateNow', labelKey: 'routing.update.now', tab: 'history', keywordsKey: kw('routing') },
   ],
   connections: [
     { id: 'connections-list', labelKey: 'settings.connections.title', keywordsKey: kw('connections') },

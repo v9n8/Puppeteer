@@ -24,7 +24,7 @@ import SessionDefaultsSettings from '@/components/settings/SessionDefaultsSettin
 import TranslateSettings from '@/components/settings/TranslateSettings.vue'
 import LimitsSettings, { type LimitsTab } from '@/components/settings/LimitsSettings.vue'
 import StorageSettings from '@/components/settings/StorageSettings.vue'
-import RoutingSettings from '@/components/settings/RoutingSettings.vue'
+import RoutingSettings, { type RoutingTab } from '@/components/settings/RoutingSettings.vue'
 import SettingsSearch from '@/components/settings/SettingsSearch.vue'
 import { revealSettingsRow } from '@/components/settings/revealSettingsRow'
 import ResponseStylesSettings from '@/components/settings/ResponseStylesSettings.vue'
@@ -88,12 +88,15 @@ const connectionsFilter = ref<ConnectionFilter>('all')
 const channelsFilter = ref<ChannelFilter>('all')
 // The Limits tab is not in the URL: the search sets it before it opens the section.
 const limitsTab = ref<LimitsTab>('context')
+// Same for Routing; it is unmounted when another section opens but this ref is not, so reset it there.
+const routingTab = ref<RoutingTab>('config')
 watch(place, (p) => {
   if (p.devicesTab) devicesTab.value = p.devicesTab
   if (p.shortcutsTab) shortcutsTab.value = p.shortcutsTab
   if (p.connectionsFilter) connectionsFilter.value = p.connectionsFilter
   // An unknown or missing `?type=` lands on All, not on the last filter.
   if (p.section === 'channels') channelsFilter.value = p.channelsFilter ?? 'all'
+  if (p.section !== 'routing') routingTab.value = 'config'
 }, { immediate: true })
 // The window's MCP selection (the route carries `?id=` / `?new=1` in the main window).
 const mcpSelection = computed(() =>
@@ -211,8 +214,11 @@ async function openSearchResult(entry: SearchEntry): Promise<void> {
     if (entry.section === 'devices') next.devicesTab = entry.tab as 'remote' | 'backup'
     if (entry.section === 'shortcuts') next.shortcutsTab = entry.tab as 'palette' | 'keymap'
     if (entry.section === 'limits') limitsTab.value = entry.tab as LimitsTab
+    if (entry.section === 'routing') routingTab.value = entry.tab as RoutingTab
   }
   await openPlace(next)
+  // A refused leave (unsaved draft, user stays) must not leave the search tab behind for the next visit.
+  if (entry.section === 'routing' && activeSection.value !== 'routing') routingTab.value = 'config'
   if (!entry.isSection && activeSection.value === entry.section) {
     await nextTick()
     revealSettingsRow(entry.id)
@@ -317,7 +323,7 @@ const mergePath = computed(() => settingsHref(settingsLocation(currentPlace.valu
         <FlagsSettings v-if="activeSection === 'flags'" />
         <TranslateSettings v-show="activeSection === 'translate'" />
         <LimitsSettings v-show="activeSection === 'limits'" v-model:tab="limitsTab" />
-        <RoutingSettings v-if="activeSection === 'routing'" />
+        <RoutingSettings v-if="activeSection === 'routing'" v-model:tab="routingTab" />
         <StorageSettings v-if="activeSection === 'storage'" />
 
         </div>
