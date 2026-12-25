@@ -242,16 +242,26 @@ function claudeChangeText(c: RoutingChange): string | null {
   return moved ? `${move}, ${floor}` : `${c.kind} ${floor}`
 }
 
+/** The Codex part: its move (none when only its floor moved), then its new floor; a floor that goes with its cell is not repeated. */
+function codexChangeText(m: RoutingCodexMove): { move: string | null; floor: string | null } {
+  const floor = m.floor && m.to ? `≥ ${tierText(m.floor.to)}` : null
+  const moved = tierText(m.from) !== tierText(m.to)
+  return { move: moved || !floor ? `${tierText(m.from)} → ${tierText(m.to)}` : null, floor }
+}
+
 /**
  * `test: sonnet/medium → sonnet/low`; a new floor reads `implement ≥ opus/medium`,
  * after the move when the tier moved too, and a removed one `docs ≥ —`; a Codex move reads
- * `implement (codex): gpt-5/medium → gpt-5/high`, after the Claude part when both moved.
+ * `implement (codex): gpt-5/medium → gpt-5/high`, after the Claude part when both moved,
+ * and its floor the same way: `implement (codex) ≥ gpt-5/medium`, `…, ≥ gpt-5/medium`.
  */
 export function changeText(c: RoutingChange): string {
   const claude = claudeChangeText(c)
   if (!c.codex) return claude ?? ''
-  const codex = `${tierText(c.codex.from)} → ${tierText(c.codex.to)}`
-  return claude ? `${claude}, codex ${codex}` : `${c.kind} (codex): ${codex}`
+  const { move, floor } = codexChangeText(c.codex)
+  if (claude) return `${claude}, codex ${[move, floor].filter(Boolean).join(', ')}`
+  if (!move) return `${c.kind} (codex) ${floor}`
+  return floor ? `${c.kind} (codex): ${move}, ${floor}` : `${c.kind} (codex): ${move}`
 }
 
 /** The `{summary}` of the update toast: every move, `; ` between. */
@@ -441,15 +451,20 @@ export function rowProblems(table: RoutingKindRule[], o: RoutingTableOptions): R
 function rowProblem(r: RoutingKindRule, o: RoutingTableOptions): RoutingRowProblem | null {
   if ([r.tier, r.floor].some((t) => t && !o.claude.includes(t.model))) return 'model_off'
   if (!r.codex || !o.codex.length) return null
-  const rung = o.codex.find((c) => c.slug === r.codex?.model)
+  return codexProblem(r.codex, o) ?? (r.codex_floor ? codexProblem(r.codex_floor, o) : null)
+}
+
+/** A Codex cell or floor on a slug that is not on, or with an effort the slug does not take. */
+function codexProblem(t: RoutingTier, o: RoutingTableOptions): RoutingRowProblem | null {
+  const rung = o.codex.find((c) => c.slug === t.model)
   if (!rung) return 'codex_off'
-  return rung.efforts.includes(r.codex.effort) ? null : 'codex_effort'
+  return rung.efforts.includes(t.effort) ? null : 'codex_effort'
 }
 
 /**
  * Rows below the app's floor (tier or floor missing or lower: the floor is what
- * keeps a recompute from going below it) or below the Codex floor (another slug
- * than its head, or a lower effort; the next automatic update raises those).
+ * keeps a recompute from going below it) or below the app's Codex floor (another
+ * slug than the list's head, or a lower effort).
  */
 export function floorWarnings(
   table: RoutingKindRule[],
@@ -469,15 +484,16 @@ export function floorWarnings(
   return out
 }
 
-/** Row by row; a Codex cell absent equals none. */
+/** Row by row; a Codex cell or floor absent equals none. */
 export function sameTable(a: RoutingKindRule[], b: RoutingKindRule[]): boolean {
-  const key = (r: RoutingKindRule) => [r.kind, tierValue(r.tier), tierValue(r.floor), tierValue(r.codex)].join('|')
+  const key = (r: RoutingKindRule) =>
+    [r.kind, tierValue(r.tier), tierValue(r.floor), tierValue(r.codex), tierValue(r.codex_floor)].join('|')
   return a.length === b.length && a.every((r, i) => key(r) === key(b[i]))
 }
 
 const TABLE_ERROR_CODES = [
   'routing_table_invalid', 'routing_kind_unknown', 'routing_kind_duplicate', 'routing_kind_missing', 'routing_model_off',
-  'routing_below_floor', 'routing_codex_off', 'routing_codex_effort', 'routing_base_missing',
+  'routing_below_floor', 'routing_codex_off', 'routing_codex_effort', 'routing_codex_below_floor', 'routing_base_missing',
 ]
 
 /** The backend's `"<code>:<kind>: …"` (or `"<code>: …"`) of a refused save / reset, as an i18n key; else null. */

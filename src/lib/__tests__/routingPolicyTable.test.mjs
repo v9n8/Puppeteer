@@ -41,7 +41,14 @@ test('the cells: a dot readers can reach, invalid cells, names per column', () =
   assert.match(cells, /routing\.table\.columns\.model/)
   assert.match(cells, /routing\.table\.columns\.effort/)
   assert.match(cells, /\blocked\b/)
-  assert.match(card, /:locked="/, 'the Codex Minimum stays locked until it is stored')
+})
+
+test('the Codex Minimum is a real side: locked only on a row without Codex, kept or cleared with its Default', () => {
+  assert.doesNotMatch(card, /\slocked\b(?!=)/, 'no unbound locked prop')
+  assert.match(card, /:locked="lockedSide\(r, s\)"/)
+  assert.match(card, /function lockedSide[\s\S]*?engine\.value === 'codex' && s === 'floor' && !r\.codex/)
+  assert.match(card, /codexKeepOrClear\(/)
+  assert.match(card, /keepInRow\(/)
 })
 
 test('theme tokens only, files stay small', () => {

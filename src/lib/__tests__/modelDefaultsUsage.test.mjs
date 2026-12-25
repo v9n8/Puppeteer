@@ -85,12 +85,16 @@ test('the save dialog words each routing move as Settings › Routing does', () 
       move('implement', tier('opus', 'medium'), tier('sonnet', 'medium')),
       move('docs', tier('sonnet', 'medium'), null),
       move('plan', null, null, { codex: { from: tier('gpt-b', 'medium'), to: tier('gpt-a', 'medium') } }),
+      move('review', null, null, {
+        codex: { from: tier('gpt-x', 'high'), to: tier('gpt-y', 'high'), floor: { from: tier('gpt-x', 'medium'), to: tier('gpt-y', 'medium') } },
+      }),
     ]),
     [
       'search ≥ sonnet/low',
       'implement: opus/medium → sonnet/medium',
       'docs: sonnet/medium → —',
       'plan (codex): gpt-b/medium → gpt-a/medium',
+      'review (codex): gpt-x/high → gpt-y/high, ≥ gpt-y/medium',
     ],
   )
   // Nothing moves: the dialog hides the section.

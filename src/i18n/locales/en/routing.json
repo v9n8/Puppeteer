@@ -43,7 +43,7 @@
     "changedIn": "Changed in v{n} · {source}",
     "changedBefore": "before: {value}",
     "changedLegend": "cell changed in this version",
-    "codexUnknown": "No Codex model is on, or Codex has not listed its models yet (Settings › Model): a Codex cell can only be kept or cleared to “No Codex”. If every Codex model is off, a kept cell makes Save fail.",
+    "codexUnknown": "No Codex model is on, or Codex has not listed its models yet (Settings › Model): the Codex cells can only be kept or cleared. If every Codex model is off, a kept cell makes Save fail.",
     "edit": "Edit",
     "save": "Save",
     "cancel": "Cancel",
@@ -56,7 +56,7 @@
     "saveTitle": "Save the routing table?",
     "saveMessage": "A new version is made with this table, for new sessions.\nAutomatic updates are switched off, so the next update does not undo your edit.",
     "warnApp": "{kind}: below the app's Minimum {floor}.",
-    "warnCodex": "{kind}: Codex below its Minimum {floor}. Once automatic updates are back on, the next one raises it.",
+    "warnCodex": "{kind}: Codex below the app's Minimum {floor}.",
     "saved": "Created v{n}. Automatic updates are off.",
     "unchanged": "Nothing changed: v{n} stays in use.",
     "resetTitle": "Reset to the app's table?",
@@ -74,6 +74,7 @@
       "routing_below_floor": "The {kind} row's Default is below its Minimum.",
       "routing_codex_off": "The {kind} row's Codex model is turned off in Settings › Model or not listed.",
       "routing_codex_effort": "The {kind} row's Codex model does not take that effort.",
+      "routing_codex_below_floor": "The {kind} row's Codex Default is below its Minimum.",
       "routing_base_missing": "There is no table made by the app to go back to."
     }
   },

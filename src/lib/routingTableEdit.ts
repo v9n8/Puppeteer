@@ -6,7 +6,9 @@
 // be unit-tested with `node --test`.
 
 import type { RoutingKindRule, RoutingPolicyVersion, RoutingTableOptions, RoutingTier } from './routing.ts'
-import { CLAUDE_EFFORTS, CLAUDE_FAMILIES, CODEX_LEVELS, codexEffortChoices, codexEffortFor, codexSlugChoices, tierText } from './routing.ts'
+import {
+  CLAUDE_EFFORTS, CLAUDE_FAMILIES, CODEX_LEVELS, codexEffortChoices, codexEffortFor, codexSlugChoices, parseTierValue, tierText,
+} from './routing.ts'
 
 /** "Choose…": a cell the user must pick (again); draft-only, never saved. */
 export const CHOOSE = null
@@ -14,7 +16,7 @@ export type Cell = string | null
 /** One side of one engine; null = empty (Agent picks / No minimum / No Codex). */
 export type SideDraft = { model: Cell; effort: Cell } | null
 /** Row fields the table edits; every rule below walks this list. */
-export const EDITED_FIELDS = ['tier', 'floor', 'codex'] as const
+export const EDITED_FIELDS = ['tier', 'floor', 'codex', 'codex_floor'] as const
 export type EditedField = (typeof EDITED_FIELDS)[number]
 /** `base` = the row as loaded; saving overlays the edited fields on it, so fields the table does not edit survive. */
 export type RowDraft = { kind: string; base: RoutingKindRule } & Record<EditedField, SideDraft>
@@ -56,10 +58,10 @@ export interface CellDot {
 /** Select values: NONE = the empty side's option; CHOOSE_VALUE matches no option, so AppSelect shows its placeholder. */
 export const NONE = ''
 export const CHOOSE_VALUE = '\u0000choose'
-/** Engine → its Default / Minimum row fields; null = the engine has no such side yet (shown locked). */
-export const ENGINE_FIELDS: Record<Engine, { tier: EditedField; floor: EditedField | null }> = {
+/** Engine → its Default / Minimum row fields. */
+export const ENGINE_FIELDS: Record<Engine, { tier: EditedField; floor: EditedField }> = {
   claude: { tier: 'tier', floor: 'floor' },
-  codex: { tier: 'codex', floor: null },
+  codex: { tier: 'codex', floor: 'codex_floor' },
 }
 
 const rankIn = (list: readonly string[], value: string): number | null => {
@@ -115,7 +117,14 @@ export function rowDraft(r: RoutingKindRule, o?: RoutingTableOptions): RowDraft 
   const claudeOn = o ? o.claude : null
   // An empty Codex list may only mean "never listed": the cell is kept or cleared, not re-picked.
   const codexOn = o?.codex.length ? codexSlugChoices(o) : null
-  return { kind: r.kind, base: r, tier: sideDraft(r.tier, claudeOn), floor: sideDraft(r.floor, claudeOn), codex: sideDraft(r.codex, codexOn) }
+  return {
+    kind: r.kind,
+    base: r,
+    tier: sideDraft(r.tier, claudeOn),
+    floor: sideDraft(r.floor, claudeOn),
+    codex: sideDraft(r.codex, codexOn),
+    codex_floor: sideDraft(r.codex_floor, codexOn),
+  }
 }
 
 const complete = (s: SideDraft): s is { model: string; effort: string } => !!s && s.model !== CHOOSE && s.effort !== CHOOSE
@@ -197,6 +206,16 @@ export function codexEffortAfter(o: RoutingTableOptions): (slug: string, prev: C
   return (slug, prev) => codexEffortFor(codexEffortChoices(o, slug), prev)
 }
 
+/**
+ * The Codex Minimum's effort after a model pick: an empty Minimum put on the
+ * Default's slug starts at the Default's effort, so it is not derived above it
+ * and cleared at once; otherwise as `codexEffortAfter`.
+ */
+function codexFloorEffortAfter(o: RoutingTableOptions, tier: SideDraft): (slug: string, prev: Cell) => Cell {
+  const derive = codexEffortAfter(o)
+  return (slug, prev) => (prev === CHOOSE && complete(tier) && slug === tier.model ? tier.effort : derive(slug, prev))
+}
+
 /** Whether the Default sits below the Minimum as far as known: models first, efforts only on the same model. */
 function defaultBelow(l: Ladder, tier: SideDraft, floor: SideDraft): boolean {
   if (!tier || !floor || tier.model === CHOOSE || floor.model === CHOOSE) return false
@@ -240,22 +259,39 @@ export function pickCell(
   return { pair: next, cleared: null }
 }
 
-/** `pickCell` on a row's fields for one engine; returns a new row (the draft's rows are replaced, not mutated). */
+/**
+ * `pickCell` on a row's fields for one engine; returns a new row (the draft's
+ * rows are replaced, not mutated). A Codex Minimum lives only with a Codex
+ * Default: a first Codex model brings a Minimum equal to it (never below what
+ * was picked), "No Codex" drops it. The Claude Minimum stays when the agent picks.
+ */
 export function pickInRow(row: RowDraft, engine: Engine, at: PickAt, value: string, o: RoutingTableOptions): RowPickResult {
   const f = ENGINE_FIELDS[engine]
-  const pair: SidePair = { tier: row[f.tier], floor: f.floor ? row[f.floor] : null }
-  const effortAfter = engine === 'claude' ? keepEffort : codexEffortAfter(o)
+  const pair: SidePair = { tier: row[f.tier], floor: row[f.floor] }
+  let effortAfter = keepEffort
+  if (engine === 'codex') effortAfter = at.side === 'floor' ? codexFloorEffortAfter(o, row.codex) : codexEffortAfter(o)
   const done = pickCell(ladderFor(engine, o), pair, at, value, effortAfter)
-  const next: RowDraft = { ...row, [f.tier]: done.pair.tier }
-  if (f.floor) next[f.floor] = done.pair.floor
+  const next: RowDraft = { ...row, [f.tier]: done.pair.tier, [f.floor]: done.pair.floor }
+  if (engine === 'codex' && at.side === 'tier' && at.cell === 'model') {
+    if (!next.codex) next.codex_floor = null
+    else if (!row.codex) return { row: { ...next, codex_floor: { ...next.codex } }, cleared: null }
+  }
   return { row: next, cleared: done.cleared }
+}
+
+/** A Codex cell while the Codex list is unknown: kept (`slug/effort`) or cleared (''); a cleared Default drops its Minimum. */
+export function keepInRow(row: RowDraft, field: 'codex' | 'codex_floor', value: string): RowDraft {
+  const kept = sideFromTier(parseTierValue(value))
+  return field === 'codex' && !kept ? { ...row, codex: null, codex_floor: null } : { ...row, [field]: kept }
 }
 
 /**
  * The dots of the current version's changes, by kind: a Claude move marks the
  * Default (its old value is known), a new floor marks the Minimum (the old one
  * is not stored), a Codex move marks the Codex Default. `diff` stores a removed
- * floor as no move and no floor, so that shape marks the Minimum too.
+ * floor as no move and no floor, so that shape marks the Minimum too. A Codex
+ * floor move marks the Codex Minimum with its old value; it keeps the Codex
+ * tier as `from == to` when only the floor moved, which marks no Codex Default.
  */
 export function changedCells(v: RoutingPolicyVersion | undefined): Record<string, Partial<Record<EditedField, CellDot>>> {
   const out: Record<string, Partial<Record<EditedField, CellDot>>> = {}
@@ -264,7 +300,8 @@ export function changedCells(v: RoutingPolicyVersion | undefined): Record<string
     const moved = tierText(c.from) !== tierText(c.to)
     if (moved) cells.tier = { before: c.from }
     if (c.floor || (!moved && !c.codex)) cells.floor = {}
-    if (c.codex) cells.codex = { before: c.codex.from }
+    if (c.codex && tierText(c.codex.from) !== tierText(c.codex.to)) cells.codex = { before: c.codex.from }
+    if (c.codex?.floor) cells.codex_floor = { before: c.codex.floor.from }
   }
   return out
 }

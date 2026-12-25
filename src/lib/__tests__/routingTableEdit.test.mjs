@@ -20,7 +20,7 @@ register(
 const {
   CHOOSE, CHOOSE_VALUE, ENGINE_FIELDS, NONE, changedCells, chooseCount, claudeLadder, codexLadder, compareTiers,
   disabledMinimumEfforts, disabledMinimumModels, draftTable, effortChoices, modelChoices, pickCell, pickInRow, rowDraft,
-  rowRule, selectValue, sideText, keepEffort,
+  rowRule, selectValue, sideText, keepEffort, keepInRow, EDITED_FIELDS,
 } = await import('../routingTableEdit.ts')
 
 const tier = (model, effort) => ({ model, effort })
@@ -134,7 +134,6 @@ test('a model on an empty side asks for its effort; Codex derives it', () => {
   r = pickInRow(codexRow(tier('gpt-b', 'xhigh')), 'codex', at('tier', 'model'), NONE, o)
   assert.equal(r.row.codex, null)
   assert.equal(r.cleared, null)
-  assert.equal(ENGINE_FIELDS.codex.floor, null, 'no Codex Minimum yet')
   r = pickInRow(codexRow(tier('gpt-b', 'xhigh')), 'codex', at('tier', 'effort'), 'low', o)
   assert.deepEqual(r.row.codex, side('gpt-b', 'low'))
   assert.deepEqual(r.row.tier, side('opus', 'medium'), 'the Claude cells are left alone')
@@ -159,8 +158,8 @@ test('cells to choose block the table on both engines', () => {
   const full = [{ ...a, floor: side('sonnet', 'low') }, { ...b, codex: side('gpt-b', 'high') }]
   assert.equal(chooseCount(full), 0)
   assert.deepEqual(draftTable(full), [
-    row('review', tier('opus', 'medium'), tier('sonnet', 'low'), tier('gpt-a', 'high')),
-    row('plan', tier('opus', 'medium'), null, tier('gpt-b', 'high')),
+    { ...row('review', tier('opus', 'medium'), tier('sonnet', 'low'), tier('gpt-a', 'high')), codex_floor: null },
+    { ...row('plan', tier('opus', 'medium'), null, tier('gpt-b', 'high')), codex_floor: null },
   ])
 })
 
@@ -180,12 +179,11 @@ test('editing starts a model that is off at "Choose…"', () => {
   assert.deepEqual([other.tier, other.floor, other.codex], [null, null, null])
 })
 
-test('saving keeps the row fields the table does not edit', () => {
+test('saving writes the Codex Minimum with the other edited fields', () => {
   const extra = { model: 'gpt-a', effort: 'medium' }
   const out = rowRule(rowDraft({ ...row('plan', tier('opus', 'medium'), null, tier('gpt-a', 'high')), codex_floor: extra }, options()))
-  assert.deepEqual(out.codex_floor, extra)
   assert.deepEqual(out, { kind: 'plan', tier: tier('opus', 'medium'), floor: null, codex: tier('gpt-a', 'high'), codex_floor: extra })
-  assert.deepEqual(rowRule(rowDraft(row('other', null, null))), { kind: 'other', tier: null, floor: null, codex: null })
+  assert.deepEqual(rowRule(rowDraft(row('other', null, null))), { kind: 'other', tier: null, floor: null, codex: null, codex_floor: null })
 })
 
 test('select values and side text', () => {
@@ -246,10 +244,134 @@ test('the toasts, warnings and the refused save read as agreed', () => {
   assert.equal(fill(en.clearedMinimumEffort, { kind: 'review', value: 'high' }), 'review: cleared the Minimum effort high because it is above the Default effort. Pick it again to save.')
   assert.equal(vi.warnApp, '{kind}: thấp hơn mức Tối thiểu của app {floor}.')
   assert.equal(en.warnApp, "{kind}: below the app's Minimum {floor}.")
-  assert.equal(vi.warnCodex, '{kind}: Codex thấp hơn mức Tối thiểu {floor}. Khi bật lại tự cập nhật, lần cập nhật kế tiếp sẽ nâng nó lên.')
-  assert.equal(en.warnCodex, '{kind}: Codex below its Minimum {floor}. Once automatic updates are back on, the next one raises it.')
   assert.equal(vi.errors.routing_below_floor, 'Mức Mặc định của dòng {kind} thấp hơn mức Tối thiểu của nó.')
   assert.equal(en.errors.routing_below_floor, "The {kind} row's Default is below its Minimum.")
   assert.equal(vi.chooseLeft, 'Còn {n} ô chưa chọn | Còn {n} ô chưa chọn')
   assert.equal(en.chooseLeft, '{n} cell left to choose | {n} cells left to choose')
+})
+
+// ---- The Codex Minimum (per-row Codex floor) ----
+
+const codexOptions = () =>
+  options({
+    codex: [
+      { slug: 'gpt-a', efforts: ['medium', 'high'] },
+      { slug: 'gpt-b', efforts: ['low', 'medium', 'high', 'xhigh'] },
+      { slug: 'gpt-c', efforts: ['low', 'medium', 'high', 'xhigh'] },
+    ],
+  })
+const codexDraft = (codex, codexFloor, o = options()) =>
+  rowDraft({ ...row('review', tier('opus', 'medium'), null, codex), codex_floor: codexFloor }, o)
+
+test('the Codex Minimum is an edited field of the Codex engine', () => {
+  assert.ok(EDITED_FIELDS.includes('codex_floor'))
+  assert.equal(ENGINE_FIELDS.codex.floor, 'codex_floor')
+})
+
+test('editing starts a Codex Minimum that is off at "Choose…", unless the list is unknown', () => {
+  assert.deepEqual(codexDraft(tier('gpt-a', 'high'), tier('gpt-off', 'medium')).codex_floor, side(CHOOSE, 'medium'))
+  assert.deepEqual(codexDraft(tier('gpt-a', 'high'), tier('gpt-off', 'medium'), options({ codex: [] })).codex_floor, side('gpt-off', 'medium'))
+  assert.deepEqual(rowDraft({ ...row('review', null, null, tier('gpt-a', 'high')), codex_floor: tier('gpt-off', 'medium') }).codex_floor, side('gpt-off', 'medium'), 'view')
+  assert.equal(rowDraft(row('review', null, null, tier('gpt-a', 'high'))).codex_floor, null, 'absent')
+})
+
+test('a Codex Minimum to choose blocks the save and is counted', () => {
+  const d = { ...codexDraft(tier('gpt-a', 'high'), tier('gpt-a', 'medium')), codex_floor: side('gpt-b', CHOOSE) }
+  assert.equal(rowRule(d), null)
+  assert.equal(chooseCount([d]), 1)
+  assert.deepEqual(rowRule(codexDraft(tier('gpt-a', 'high'), tier('gpt-a', 'medium'))).codex_floor, tier('gpt-a', 'medium'))
+})
+
+test('the Codex Minimum is limited by the Codex Default on the list order', () => {
+  const o = codexOptions()
+  const l = codexLadder(o)
+  const models = modelChoices('codex', o)
+  assert.deepEqual(disabledMinimumModels(l, side('gpt-b', 'high'), models), ['gpt-a'])
+  assert.deepEqual(disabledMinimumEfforts(l, side('gpt-a', 'medium'), side('gpt-a', null), effortChoices('codex', o, 'gpt-a')), ['high'])
+  assert.deepEqual(disabledMinimumEfforts(l, side('gpt-b', 'medium'), side('gpt-b', 'low'), effortChoices('codex', o, 'gpt-b')), ['high', 'xhigh'])
+  assert.deepEqual(disabledMinimumModels(l, side('gpt-off', 'medium'), models), [], 'a Default slug not listed')
+})
+
+test('a Codex pick clears a Minimum the new Default is below', () => {
+  let o = options()
+  let r = pickInRow(codexDraft(tier('gpt-a', 'high'), tier('gpt-a', 'medium'), o), 'codex', at('tier', 'model'), 'gpt-b', o)
+  assert.deepEqual(r.row.codex_floor, side(CHOOSE, CHOOSE))
+  assert.deepEqual(r.cleared, { what: 'pair', before: 'gpt-a / medium' })
+  o = codexOptions()
+  r = pickInRow(codexDraft(tier('gpt-b', 'medium'), tier('gpt-c', 'xhigh'), o), 'codex', at('floor', 'model'), 'gpt-b', o)
+  assert.deepEqual(r.row.codex_floor, side('gpt-b', CHOOSE))
+  assert.deepEqual(r.cleared, { what: 'effort', before: 'xhigh' })
+  r = pickInRow(codexDraft(tier('gpt-b', 'medium'), tier('gpt-off', 'xhigh'), o), 'codex', at('tier', 'effort'), 'low', o)
+  assert.equal(r.cleared, null, 'a Minimum slug not listed cannot be compared')
+})
+
+test('a new Codex Default brings its Minimum; no Codex drops it', () => {
+  const o = options()
+  let r = pickInRow(codexDraft(null, null, o), 'codex', at('tier', 'model'), 'gpt-a', o)
+  assert.deepEqual(r.row.codex, side('gpt-a', 'medium'))
+  assert.deepEqual(r.row.codex_floor, side('gpt-a', 'medium'))
+  assert.notEqual(r.row.codex_floor, r.row.codex, 'a copy')
+  assert.equal(r.cleared, null)
+  r = pickInRow(codexDraft(tier('gpt-b', 'high'), tier('gpt-b', 'medium'), o), 'codex', at('tier', 'model'), NONE, o)
+  assert.deepEqual([r.row.codex, r.row.codex_floor], [null, null])
+  r = pickInRow(codexDraft(tier('gpt-b', 'high'), tier('gpt-b', 'medium'), o), 'codex', at('tier', 'model'), 'gpt-a', o)
+  assert.deepEqual(r.row.codex_floor, side('gpt-b', 'medium'), 'a higher Default leaves the Minimum')
+  assert.equal(r.cleared, null)
+})
+
+test('an empty Codex Minimum on the Default slug takes the Default effort', () => {
+  const o = codexOptions()
+  let r = pickInRow(codexDraft(tier('gpt-b', 'low'), null, o), 'codex', at('floor', 'model'), 'gpt-b', o)
+  assert.deepEqual(r.row.codex_floor, side('gpt-b', 'low'))
+  assert.equal(r.cleared, null)
+  r = pickInRow(codexDraft(tier('gpt-b', 'low'), null, o), 'codex', at('floor', 'model'), 'gpt-c', o)
+  assert.deepEqual(r.row.codex_floor, side('gpt-c', 'medium'))
+  assert.equal(r.cleared, null)
+})
+
+test('with the Codex list unknown a Codex cell is kept or cleared, the Minimum with its Default', () => {
+  const d = codexDraft(tier('gpt-a', 'high'), tier('gpt-a', 'medium'), options({ codex: [] }))
+  let r = keepInRow(d, 'codex', '')
+  assert.deepEqual([r.codex, r.codex_floor], [null, null])
+  r = keepInRow(d, 'codex_floor', '')
+  assert.deepEqual([r.codex, r.codex_floor], [side('gpt-a', 'high'), null])
+  r = keepInRow(r, 'codex_floor', 'gpt-a/medium')
+  assert.deepEqual(r.codex_floor, side('gpt-a', 'medium'))
+  assert.deepEqual(d.codex_floor, side('gpt-a', 'medium'), 'the row kept from is not changed')
+})
+
+test('the dots mark a Codex Minimum move and a Codex Default only when it moved', () => {
+  const c = tier('gpt-6.3-astra', 'medium')
+  const T = tier('opus', 'medium')
+  const version = (changes) => ({ version: 4, created_at: '', source: 'app', text: '', changes })
+  const floorOnly = (kind) => ({ kind, from: T, to: T, basis: null, codex: { from: c, to: c, floor: { from: null, to: c } } })
+  assert.deepEqual(changedCells(version([floorOnly('implement')])), { implement: { codex_floor: { before: null } } })
+  const both = { kind: 'review', from: null, to: null, basis: null, codex: { from: tier('gpt-x', 'high'), to: tier('gpt-y', 'high'), floor: { from: tier('gpt-x', 'medium'), to: tier('gpt-y', 'medium') } } }
+  assert.deepEqual(changedCells(version([both])), { review: { codex: { before: tier('gpt-x', 'high') }, codex_floor: { before: tier('gpt-x', 'medium') } } })
+  const moveOnly = { kind: 'plan', from: null, to: null, basis: null, codex: { from: tier('gpt-x', 'high'), to: tier('gpt-y', 'high') } }
+  assert.deepEqual(changedCells(version([moveOnly])), { plan: { codex: { before: tier('gpt-x', 'high') } } })
+  // A dev database after the startup seeding: seeded rows have from == to.
+  const seeded = { kind: 'review', from: null, to: null, basis: null, codex: { from: c, to: c, floor: { from: null, to: c } } }
+  assert.deepEqual(changedCells(version([floorOnly('implement'), seeded, { ...seeded, kind: 'plan' }])), {
+    implement: { codex_floor: { before: null } },
+    review: { codex_floor: { before: null } },
+    plan: { codex_floor: { before: null } },
+  })
+})
+
+test('the Codex Minimum wording: refused save, the app-floor warning, the unknown list', () => {
+  const vi = locale('vi').table
+  const en = locale('en').table
+  assert.equal(vi.errors.routing_codex_below_floor, 'Mức Mặc định Codex của dòng {kind} thấp hơn mức Tối thiểu của nó.')
+  assert.equal(en.errors.routing_codex_below_floor, "The {kind} row's Codex Default is below its Minimum.")
+  assert.equal(vi.warnCodex, '{kind}: Codex thấp hơn mức Tối thiểu của app {floor}.')
+  assert.equal(en.warnCodex, "{kind}: Codex below the app's Minimum {floor}.")
+  assert.equal(
+    vi.codexUnknown,
+    'Không có model Codex nào đang bật, hoặc Codex chưa liệt kê model (Cài đặt › Model): các ô Codex chỉ giữ nguyên hoặc xoá. Nếu mọi model Codex đều tắt, giữ ô Codex sẽ khiến Lưu bị từ chối.',
+  )
+  assert.equal(
+    en.codexUnknown,
+    'No Codex model is on, or Codex has not listed its models yet (Settings › Model): the Codex cells can only be kept or cleared. If every Codex model is off, a kept cell makes Save fail.',
+  )
 })

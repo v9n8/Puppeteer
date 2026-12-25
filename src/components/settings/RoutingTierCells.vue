@@ -3,8 +3,8 @@
 // and Effort cells, as text in view mode and as selects in edit mode. Renders
 // two <td>. A cell still to choose (CHOOSE) shows "Choose…" with the error
 // border; values the other side rules out stay listed but dimmed. `locked` is a
-// side the engine does not store yet ("—"); `keep` is a Codex side while the
-// Codex list is unknown, which can only be kept or cleared.
+// side that cannot hold a value ("—": a Codex Minimum without a Codex Default);
+// `keep` is a Codex side while the Codex list is unknown, kept or cleared only.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AppSelect } from '@/components/ui'

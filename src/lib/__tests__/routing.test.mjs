@@ -442,3 +442,65 @@ test('with no Codex model on, a Codex cell can only be kept or cleared', () => {
   assert.deepEqual(codexKeepOrClear(null), [], 'no cell: nothing to keep')
   assert.deepEqual(codexKeepOrClear(undefined), [])
 })
+
+// ---- The per-row Codex floor (Codex Minimum) ----
+
+test('a Codex floor move reads after the Codex part, in symbols', () => {
+  const c = tier('gpt-6.3-astra', 'medium')
+  const opus = tier('opus', 'medium')
+  const floorMove = (from, to) => ({ from, to })
+  assert.equal(
+    changeText({ ...change('implement', opus, opus), codex: { from: c, to: c, floor: floorMove(null, c) } }),
+    'implement (codex) ≥ gpt-6.3-astra/medium',
+    'floor only (startup seeding, a save)',
+  )
+  assert.equal(
+    changeText({
+      ...change('review', null, null),
+      codex: { from: tier('gpt-x', 'high'), to: tier('gpt-y', 'high'), floor: floorMove(tier('gpt-x', 'medium'), tier('gpt-y', 'medium')) },
+    }),
+    'review (codex): gpt-x/high → gpt-y/high, ≥ gpt-y/medium',
+    'a model turned off moves both',
+  )
+  assert.equal(changeText({ ...change('docs', opus, opus), codex: { from: c, to: c, floor: floorMove(c, null) } }), 'docs (codex) ≥ —', 'removed')
+  const g5 = tier('gpt-5', 'medium')
+  assert.equal(
+    changeText({ ...change('implement', opus, opus), floor: opus, codex: { from: null, to: g5, floor: floorMove(null, g5) } }),
+    'implement ≥ opus/medium, codex — → gpt-5/medium, ≥ gpt-5/medium',
+    'a new Codex section merged into the app floor change',
+  )
+  assert.equal(
+    changeText({ ...change('plan', opus, opus), floor: tier('sonnet', 'medium'), codex: { from: g5, to: null, floor: floorMove(g5, null) } }),
+    'plan ≥ sonnet/medium, codex gpt-5/medium → —',
+    'the floor goes with its Codex cell',
+  )
+  const seeded = { ...change('review', null, null), codex: { from: c, to: c, floor: floorMove(null, c) } }
+  assert.equal(
+    noticeSummary([{ ...change('implement', null, null), codex: seeded.codex }, seeded]),
+    'implement (codex) ≥ gpt-6.3-astra/medium; review (codex) ≥ gpt-6.3-astra/medium',
+  )
+})
+
+test('a Codex floor edit is a table change', () => {
+  const a = [{ ...row('plan', tier('opus', 'medium'), null, tier('gpt-a', 'high')), codex_floor: tier('gpt-a', 'medium') }]
+  const b = [{ ...row('plan', tier('opus', 'medium'), null, tier('gpt-a', 'high')), codex_floor: tier('gpt-b', 'high') }]
+  assert.equal(sameTable(a, b), false)
+  assert.equal(sameTable([row('plan', null, null, tier('gpt-a', 'high'))], [{ ...row('plan', null, null, tier('gpt-a', 'high')), codex_floor: null }]), true, 'absent is none')
+})
+
+test('a Codex row below its own floor reads as a refused save', () => {
+  assert.deepEqual(
+    routingTableErrorKey("routing_codex_below_floor:review: The review row's Codex tier gpt-a / medium is below its Codex floor gpt-a / high."),
+    { key: 'routing.table.errors.routing_codex_below_floor', kind: 'review' },
+  )
+})
+
+test('a Codex floor on a slug that is off or an effort it lacks blocks the save', () => {
+  const o = options()
+  const r = (codexFloor, codex = tier('gpt-a', 'high')) => ({ ...row('plan', tier('opus', 'medium'), null, codex), codex_floor: codexFloor })
+  assert.deepEqual(rowProblems([r(tier('gpt-off', 'medium'))], o), { plan: 'codex_off' })
+  assert.deepEqual(rowProblems([r(tier('gpt-a', 'low'))], o), { plan: 'codex_effort' })
+  assert.deepEqual(rowProblems([r(tier('gpt-off', 'medium'))], options({ codex: [] })), {}, 'an unknown list')
+  assert.deepEqual(rowProblems([r(tier('gpt-b', 'low'))], o), {})
+  assert.deepEqual(rowProblems([r(tier('gpt-off', 'medium'), tier('gpt-a', 'low'))], o), { plan: 'codex_effort' }, 'the cell first')
+})

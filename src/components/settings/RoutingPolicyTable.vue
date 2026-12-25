@@ -22,14 +22,14 @@ import { SETTINGS_CHANGED, type SettingsChanged } from '@/lib/settingsSync'
 import { useToast } from '@/composables/useToast'
 import { useConfirm } from '@/composables/useConfirm'
 import {
-  ROUTING_UPDATED_EVENT, codexKeepOrClear, floorWarnings, noticeSummary, parseTierValue, routingTableErrorKey, rowProblems,
+  ROUTING_UPDATED_EVENT, codexKeepOrClear, floorWarnings, noticeSummary, routingTableErrorKey, rowProblems,
   sameTable, sourceLabelKey, tierText,
   type RoutingKindRule, type RoutingPolicies, type RoutingPolicyVersion, type RoutingTableReset, type RoutingTableSaved,
   type RoutingTableState,
 } from '@/lib/routing'
 import {
   ENGINE_FIELDS, changedCells, chooseCount, claudeLadder, disabledMinimumEfforts, disabledMinimumModels, draftTable, effortChoices,
-  ladderFor, modelChoices, pickInRow, rowDraft, rowRule, sideFromTier, sideText,
+  keepInRow, ladderFor, modelChoices, pickInRow, rowDraft, rowRule, sideText,
   type CellName, type EditedField, type Engine, type RowDraft, type SideName,
 } from '@/lib/routingTableEdit'
 
@@ -125,10 +125,11 @@ function sourceLabel(source: string): string {
   return key ? t(key) : source
 }
 
-const fieldOf = (s: SideName): EditedField | null => ENGINE_FIELDS[engine.value][s]
-const sideOf = (r: RowDraft, s: SideName) => {
-  const f = fieldOf(s)
-  return f ? r[f] : null
+const fieldOf = (s: SideName): EditedField => ENGINE_FIELDS[engine.value][s]
+const sideOf = (r: RowDraft, s: SideName) => r[fieldOf(s)]
+// A row without Codex has no Codex Minimum: only its Default model can be picked.
+function lockedSide(r: RowDraft, s: SideName): boolean {
+  return engine.value === 'codex' && s === 'floor' && !r.codex
 }
 function noneLabel(s: SideName): string {
   if (s === 'floor') return t('routing.table.noFloor')
@@ -144,13 +145,11 @@ const disabledEfforts = (r: RowDraft, s: SideName) =>
   s === 'floor' ? disabledMinimumEfforts(ladder.value, sideOf(r, 'tier'), sideOf(r, 'floor'), efforts(r, s)) : []
 // The stored cell, so clearing it can be undone in the same edit.
 function keepOrClear(r: RowDraft, s: SideName): string[] | undefined {
-  const f = fieldOf(s)
-  if (engine.value !== 'codex' || codexEditable.value || !f) return undefined
-  return codexKeepOrClear(state.value?.table.find((x) => x.kind === r.kind)?.[f])
+  if (engine.value !== 'codex' || codexEditable.value) return undefined
+  return codexKeepOrClear(state.value?.table.find((x) => x.kind === r.kind)?.[fieldOf(s)])
 }
 function dotText(r: RowDraft, s: SideName): string | undefined {
-  const f = fieldOf(s)
-  const dot = f ? dots.value[r.kind]?.[f] : undefined
+  const dot = dots.value[r.kind]?.[fieldOf(s)]
   if (!dot || !state.value) return undefined
   const changed = t('routing.table.changedIn', { n: state.value.version, source: sourceLabel(state.value.source) })
   if (dot.before === undefined) return changed
@@ -170,7 +169,7 @@ function onPick(i: number, s: SideName, cell: CellName, value: string) {
 }
 function onKeep(i: number, s: SideName, value: string) {
   const f = fieldOf(s)
-  if (f) draft.value[i] = { ...draft.value[i], [f]: sideFromTier(parseTierValue(value)) }
+  if (f === 'codex' || f === 'codex_floor') draft.value[i] = keepInRow(draft.value[i], f, value)
 }
 
 function startEdit() {
@@ -325,7 +324,7 @@ async function reset() {
                   :efforts="efforts(r, s)"
                   :disabled-models="disabledModels(r, s)"
                   :disabled-efforts="disabledEfforts(r, s)"
-                  :locked="!fieldOf(s)"
+                  :locked="lockedSide(r, s)"
                   :keep="keepOrClear(r, s)"
                   :dot="editing ? undefined : dotText(r, s)"
                   @pick="(cell, value) => onPick(i, s, cell, value)"
