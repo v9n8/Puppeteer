@@ -5,7 +5,7 @@
 // tab a sidebar row belongs to, the Suggestions folders, the count on the tab, and
 // the tab's place in the URL (`?tab=suggested`, so other screens can link to it).
 import { type RowGroup } from './listGroups.ts'
-import { rowAction, type DiscoveryRow } from './mcpDiscovery.ts'
+import { rowAction, type DiscoveryRow, type DiscoveryView, type GoneCopy } from './mcpDiscovery.ts'
 import { serverLine, type McpRow, type McpServerTransport } from './mcpRows.ts'
 
 export type McpTab = 'managed' | 'suggested'
@@ -125,6 +125,11 @@ export function changedCopies<R extends Pick<DiscoveryRow, 'state' | 'serverId'>
     if (r.state === 'changed' && r.serverId && !out.has(r.serverId)) out.set(r.serverId, r)
   }
   return out
+}
+
+/** Managed copies whose source file is gone, by server id. */
+export function goneCopies(view: Pick<DiscoveryView, 'gone'> | null | undefined): Map<string, GoneCopy> {
+  return new Map((view?.gone ?? []).map((g) => [g.serverId, g]))
 }
 
 /** `?tab=` of the URL; null when it names no tab (keep the current one). */

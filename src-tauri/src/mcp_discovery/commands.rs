@@ -220,6 +220,9 @@ async fn view(db: &Db, cache: &DiscoveryCache, project_id: Option<&str>) -> Resu
     view.scanned_at = snap.scanned_at;
     view.probed_at = snap.probed_at;
     view.probing = snap.probing;
+    if project_id.is_none() {
+        view.gone = super::gone::gone_copies(&managed, crate::home::home_dir().as_deref(), &|p| p.is_file());
+    }
     Ok(view)
 }
 

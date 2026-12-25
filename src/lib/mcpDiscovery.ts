@@ -103,6 +103,16 @@ export interface DiscoveryView {
   probedAt: string | null
   /** Engine probes (connectors, plugin and managed servers) still running. */
   probing: boolean
+  /** Managed copies whose source file no longer exists (Settings' view only). */
+  gone?: GoneCopy[]
+}
+
+/** A managed copy imported from a file that is gone; it keeps running. */
+export interface GoneCopy {
+  serverId: string
+  name: string
+  /** The missing file, HOME shown as `~`. */
+  originLabel: string
 }
 
 /** One answer of `import_discovered_mcp` (the import's outcome shape). */

@@ -20,6 +20,9 @@ use super::state::CLAUDEAI_KIND;
 use crate::commands::mcp::McpServer;
 use crate::commands::mcp_sources::source_of;
 use crate::db::Db;
+use crate::runs::mcp_blocked::{
+    McpSkip, SKIP_CONNECTOR_NAME_TAKEN, SKIP_CONNECTOR_UNAVAILABLE, SKIP_ENGINE_UNSUPPORTED,
+};
 use tauri::{AppHandle, State};
 
 pub const ACCESS_FULL: &str = "full";
@@ -39,8 +42,8 @@ pub fn run_profile<'a>(engine: &str, claude_account: Option<&'a str>) -> Option<
 #[derive(Debug, PartialEq)]
 pub enum RunEntry {
     Include(String, serde_json::Value),
-    /// Left out with this note.
-    Skip(String),
+    /// Left out: its skip code (`runs::mcp_blocked::SKIP_*`) and the log note.
+    Skip(&'static str, String),
     /// A row of another profile: not this run's business.
     OtherProfile,
 }
@@ -48,18 +51,18 @@ pub enum RunEntry {
 /// The run entry of connector row `server` for a run of `profile` (see [`run_profile`]).
 pub async fn run_entry(db: &Db, profile: Option<&str>, server: &McpServer) -> RunEntry {
     let Some(profile) = profile else {
-        return RunEntry::Skip("Codex runs do not take claude.ai connectors".to_string());
+        return RunEntry::Skip(SKIP_ENGINE_UNSUPPORTED, "Codex runs do not take claude.ai connectors".to_string());
     };
     let source = match source_of(db, &server.id).await {
         Ok(Some(source)) if source.kind == CLAUDEAI_KIND => source,
-        Ok(_) => return RunEntry::Skip("not linked to a claude.ai connector".to_string()),
-        Err(e) => return RunEntry::Skip(format!("its connector could not be read: {e}")),
+        Ok(_) => return RunEntry::Skip(SKIP_CONNECTOR_UNAVAILABLE, "not linked to a claude.ai connector".to_string()),
+        Err(e) => return RunEntry::Skip(SKIP_CONNECTOR_UNAVAILABLE, format!("its connector could not be read: {e}")),
     };
     if source.connector_account.as_deref() != Some(profile) {
         return RunEntry::OtherProfile;
     }
     let Some(name) = source.name else {
-        return RunEntry::Skip("not linked to a claude.ai connector".to_string());
+        return RunEntry::Skip(SKIP_CONNECTOR_UNAVAILABLE, "not linked to a claude.ai connector".to_string());
     };
     let key = connector_key(&name);
     let clash: Result<Option<i64>, _> = sqlx::query_scalar("SELECT 1 FROM mcp_servers WHERE name = ? COLLATE NOCASE AND id <> ? AND deleted_at IS NULL")
@@ -69,8 +72,8 @@ pub async fn run_entry(db: &Db, profile: Option<&str>, server: &McpServer) -> Ru
         .await;
     match clash {
         Ok(None) => {}
-        Ok(Some(_)) => return RunEntry::Skip(format!("another MCP server is named {key}")),
-        Err(e) => return RunEntry::Skip(format!("its connector could not be read: {e}")),
+        Ok(Some(_)) => return RunEntry::Skip(SKIP_CONNECTOR_NAME_TAKEN, format!("another MCP server is named {key}")),
+        Err(e) => return RunEntry::Skip(SKIP_CONNECTOR_UNAVAILABLE, format!("its connector could not be read: {e}")),
     }
     let cached: Result<Option<(String, String)>, _> =
         sqlx::query_as("SELECT connector_id, url FROM claude_connectors WHERE account_ref = ? AND name = ?")
@@ -87,8 +90,8 @@ pub async fn run_entry(db: &Db, profile: Option<&str>, server: &McpServer) -> Ru
             }
             RunEntry::Include(key, entry)
         }
-        Ok(None) => RunEntry::Skip("the profile's last probe did not report this connector".to_string()),
-        Err(e) => RunEntry::Skip(format!("its connector could not be read: {e}")),
+        Ok(None) => RunEntry::Skip(SKIP_CONNECTOR_UNAVAILABLE, "the profile's last probe did not report this connector".to_string()),
+        Err(e) => RunEntry::Skip(SKIP_CONNECTOR_UNAVAILABLE, format!("its connector could not be read: {e}")),
     }
 }
 
@@ -99,19 +102,21 @@ pub async fn add_to_run(
     profile: Option<&str>,
     server: &McpServer,
     map: &mut serde_json::Map<String, serde_json::Value>,
-    skipped: &mut Vec<String>,
+    skipped: &mut Vec<McpSkip>,
 ) {
-    let note = match run_entry(db, profile, server).await {
-        RunEntry::Include(key, _) if map.contains_key(&key) => format!("another MCP server of the run is named {key}"),
+    let (reason, note) = match run_entry(db, profile, server).await {
+        RunEntry::Include(key, _) if map.contains_key(&key) => {
+            (SKIP_CONNECTOR_NAME_TAKEN, format!("another MCP server of the run is named {key}"))
+        }
         RunEntry::Include(key, entry) => {
             map.insert(key, entry);
             return;
         }
         RunEntry::OtherProfile => return,
-        RunEntry::Skip(note) => note,
+        RunEntry::Skip(reason, note) => (reason, note),
     };
     tracing::warn!(event = "mcp_connector_skipped", server = %server.name, note = %note);
-    skipped.push(server.name.clone());
+    skipped.push(McpSkip::new(server.name.clone(), reason));
 }
 
 /// The Claude profile of run `run_id` as its next start would resolve it
@@ -293,7 +298,8 @@ mod tests {
     /// The run's MCP map, as the launch builds it.
     async fn run_map(db: &Db, run_id: &str, engine: &str, account: Option<&str>) -> (serde_json::Value, Vec<String>) {
         let selection = run_mcp_selection(db, "p1", run_id).await.unwrap();
-        resolve_run_mcp_servers(db, &selection.servers, engine, &launch(), run_profile(engine, account)).await
+        let (map, skipped) = resolve_run_mcp_servers(db, &selection.servers, engine, &launch(), run_profile(engine, account)).await;
+        (map, skipped.into_iter().map(|s| s.server).collect())
     }
 
     #[tokio::test]
@@ -350,7 +356,7 @@ mod tests {
         };
         assert_eq!(
             run_entry(&db, Some("acc-a"), &server).await,
-            RunEntry::Skip("the profile's last probe did not report this connector".into())
+            RunEntry::Skip(SKIP_CONNECTOR_UNAVAILABLE, "the profile's last probe did not report this connector".into())
         );
         assert_eq!(run_entry(&db, Some("acc-b"), &server).await, RunEntry::OtherProfile);
     }

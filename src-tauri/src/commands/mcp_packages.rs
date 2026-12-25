@@ -13,11 +13,18 @@
 //! background once the install is older than `REFRESH_AFTER`; the current
 //! install keeps being used meanwhile. Anything this module doesn't fully
 //! understand (unknown npx flags, `-p`, git/path specs) is left to `npx`.
+//!
+//! A spec npm refused to install (npm ran and exited non-zero, e.g. an unknown
+//! package), with no earlier install to fall back on, is remembered in memory
+//! ([`failed_spec`]): the run start leaves that server out with `install_failed`
+//! (its `npx` would fail the same way, silently) and retries the install after
+//! [`RETRY_AFTER`] until one succeeds. A failure `npx` need not share (npm could
+//! not start, the timeout, the folder swap) is only logged: the run keeps `npx`.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
-use std::time::{Duration, SystemTime};
+use std::sync::{LazyLock, Mutex, OnceLock};
+use std::time::{Duration, Instant, SystemTime};
 use crate::procs::HideConsole;
 
 /// Re-install a floating spec in the background once its install is this old.
@@ -30,6 +37,12 @@ static ROOT: OnceLock<PathBuf> = OnceLock::new();
 
 /// Specs with an install in flight, so concurrent runs don't race npm.
 static INSTALLING: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+
+/// A failed install is tried again by a run start once it is this old.
+const RETRY_AFTER: Duration = Duration::from_secs(5 * 60);
+
+/// Specs whose last install failed, and when. Not stored: an app restart tries again.
+static FAILED: LazyLock<Mutex<HashMap<String, Instant>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// Set once at startup to `<app data>/mcp-packages`.
 pub fn set_root(dir: PathBuf) {
@@ -181,6 +194,7 @@ fn schedule_install(spec: String, dir: PathBuf) {
     tokio::spawn(async move {
         let result = install(&spec, &dir).await;
         installing.lock().unwrap().remove(&spec);
+        note_install_result(&spec, &result);
         match result {
             Ok(()) => tracing::info!(event = "mcp_package_installed", spec = %spec),
             Err(e) => {
@@ -190,10 +204,68 @@ fn schedule_install(spec: String, dir: PathBuf) {
     });
 }
 
+/// Why an install failed.
+#[derive(Debug)]
+enum InstallError {
+    /// npm ran and exited non-zero: the run's `npx` would hit the same refusal.
+    Refused(String),
+    /// npm could not start or timed out, or the folder could not be written or
+    /// swapped: this app's problem, not one `npx` shares.
+    Local(String),
+}
+
+impl std::fmt::Display for InstallError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            InstallError::Refused(e) | InstallError::Local(e) => f.write_str(e),
+        }
+    }
+}
+
+/// Remember an install of `spec` that npm refused, until one succeeds. A local
+/// failure leaves the memory as it is.
+fn note_install_result(spec: &str, result: &Result<(), InstallError>) {
+    let mut failed = FAILED.lock().unwrap_or_else(|e| e.into_inner());
+    match result {
+        Ok(()) => {
+            failed.remove(spec);
+        }
+        Err(InstallError::Refused(_)) => {
+            failed.insert(spec.to_string(), Instant::now());
+        }
+        Err(InstallError::Local(_)) => {}
+    }
+}
+
+/// The npm spec of an `npx` server whose install failed and that has no
+/// earlier install to launch instead; None otherwise (not `npx`, installed,
+/// never failed).
+pub fn failed_spec(command: &str, args: &[String]) -> Option<String> {
+    let call = parse_npx(command, args)?;
+    if !FAILED.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&call.spec) {
+        return None;
+    }
+    let installed = ROOT.get().is_some_and(|root| installed_bin(&install_dir(root, &call.spec), &call).is_some());
+    (!installed).then_some(call.spec)
+}
+
+/// Install a failed `spec` again once its failure is [`RETRY_AFTER`] old, so a
+/// later start can take the server again.
+pub fn retry_failed(spec: &str) {
+    let due = FAILED
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(spec)
+        .is_some_and(|at| at.elapsed() >= RETRY_AFTER);
+    if let (true, Some(root)) = (due, ROOT.get()) {
+        schedule_install(spec.to_string(), install_dir(root, spec));
+    }
+}
+
 /// Install into a fresh staging dir, then swap it in, so a run spawning
 /// mid-install never sees a half-written tree (it falls back to `npx` during the
 /// brief swap). Servers already running keep their open files.
-async fn install(spec: &str, dir: &Path) -> Result<(), String> {
+async fn install(spec: &str, dir: &Path) -> Result<(), InstallError> {
     let stamp = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .map(|d| d.as_millis())
@@ -206,9 +278,9 @@ async fn install(spec: &str, dir: &Path) -> Result<(), String> {
     let result = install_into(spec, &staging).await.and_then(|()| {
         let old = sibling("old");
         if dir.exists() {
-            std::fs::rename(dir, &old).map_err(|e| e.to_string())?;
+            std::fs::rename(dir, &old).map_err(|e| InstallError::Local(e.to_string()))?;
         }
-        std::fs::rename(&staging, dir).map_err(|e| e.to_string())?;
+        std::fs::rename(&staging, dir).map_err(|e| InstallError::Local(e.to_string()))?;
         let _ = std::fs::remove_dir_all(&old);
         Ok(())
     });
@@ -216,8 +288,8 @@ async fn install(spec: &str, dir: &Path) -> Result<(), String> {
     result
 }
 
-async fn install_into(spec: &str, dir: &Path) -> Result<(), String> {
-    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+async fn install_into(spec: &str, dir: &Path) -> Result<(), InstallError> {
+    std::fs::create_dir_all(dir).map_err(|e| InstallError::Local(e.to_string()))?;
     let mut cmd = tokio::process::Command::new("npm");
     cmd.hide_console();
     cmd.arg("install")
@@ -230,10 +302,16 @@ async fn install_into(spec: &str, dir: &Path) -> Result<(), String> {
         .stderr(std::process::Stdio::piped())
         .kill_on_drop(true);
     crate::runs::sidecar::augment_command_path(&mut cmd);
-    let out = tokio::time::timeout(Duration::from_secs(300), cmd.output())
-        .await
-        .map_err(|_| "npm install timed out".to_string())?
-        .map_err(|e| format!("npm not runnable: {e}"))?;
+    let run = tokio::time::timeout(Duration::from_secs(300), cmd.output()).await.ok();
+    npm_outcome(run)?;
+    std::fs::write(dir.join(MARKER), spec).map_err(|e| InstallError::Local(e.to_string()))
+}
+
+/// What one `npm install` run (`None` = timed out) means for the install.
+fn npm_outcome(run: Option<std::io::Result<std::process::Output>>) -> Result<(), InstallError> {
+    let out = run
+        .ok_or_else(|| InstallError::Local("npm install timed out".to_string()))?
+        .map_err(|e| InstallError::Local(format!("npm not runnable: {e}")))?;
     if !out.status.success() {
         let stderr = String::from_utf8_lossy(&out.stderr);
         let last = stderr
@@ -241,9 +319,9 @@ async fn install_into(spec: &str, dir: &Path) -> Result<(), String> {
             .rev()
             .find(|l| !l.trim().is_empty())
             .unwrap_or("");
-        return Err(format!("npm install exited with {}: {}", out.status, last));
+        return Err(InstallError::Refused(format!("npm install exited with {}: {}", out.status, last)));
     }
-    std::fs::write(dir.join(MARKER), spec).map_err(|e| e.to_string())
+    Ok(())
 }
 
 #[cfg(test)]
@@ -252,6 +330,51 @@ mod tests {
 
     fn s(v: &[&str]) -> Vec<String> {
         v.iter().map(|x| x.to_string()).collect()
+    }
+
+    /// An npm run that ended with `code`.
+    fn ran(code: i32) -> Option<std::io::Result<std::process::Output>> {
+        #[cfg(unix)]
+        let status = <std::process::ExitStatus as std::os::unix::process::ExitStatusExt>::from_raw(code << 8);
+        #[cfg(windows)]
+        let status = <std::process::ExitStatus as std::os::windows::process::ExitStatusExt>::from_raw(code as u32);
+        Some(Ok(std::process::Output { status, stdout: Vec::new(), stderr: b"npm ERR! 404 Not Found\n".to_vec() }))
+    }
+
+    #[test]
+    fn only_an_install_npm_refused_is_remembered() {
+        let spec = "cg09-kinds-mcp@1.0.0";
+        let args = s(&["-y", spec]);
+        let not_found = || Some(Err(std::io::Error::new(std::io::ErrorKind::NotFound, "program not found")));
+        // npm could not start (Windows resolves only `npm.exe`) or timed out: the run keeps `npx`.
+        for (run, what) in [(not_found(), "spawn failure"), (None, "timeout")] {
+            let outcome = npm_outcome(run);
+            assert!(matches!(outcome, Err(InstallError::Local(_))), "{what}: {outcome:?}");
+            note_install_result(spec, &outcome);
+            assert_eq!(failed_spec("npx", &args), None, "{what}");
+        }
+        note_install_result(spec, &Err(InstallError::Local("rename failed".into())));
+        assert_eq!(failed_spec("npx", &args), None, "folder swap");
+        assert!(npm_outcome(ran(0)).is_ok());
+        // npm ran and refused: `npx` would fail the same way.
+        let refused = npm_outcome(ran(1));
+        assert!(matches!(&refused, Err(InstallError::Refused(e)) if e.ends_with("npm ERR! 404 Not Found")), "{refused:?}");
+        note_install_result(spec, &refused);
+        assert_eq!(failed_spec("npx", &args).as_deref(), Some(spec), "non-zero exit");
+        note_install_result(spec, &Err(InstallError::Local("npm install timed out".into())));
+        assert_eq!(failed_spec("npx", &args).as_deref(), Some(spec), "a later local failure keeps it");
+        note_install_result(spec, &Ok(()));
+    }
+
+    #[test]
+    fn a_failed_install_is_remembered_until_one_succeeds() {
+        let args = s(&["-y", "cg09-remembered-mcp@1.0.0"]);
+        assert_eq!(failed_spec("npx", &args), None, "never failed");
+        note_install_result("cg09-remembered-mcp@1.0.0", &Err(InstallError::Refused("npm ERR! 404".into())));
+        assert_eq!(failed_spec("npx", &args).as_deref(), Some("cg09-remembered-mcp@1.0.0"));
+        assert_eq!(failed_spec("node", &args), None, "only npx servers are installed");
+        note_install_result("cg09-remembered-mcp@1.0.0", &Ok(()));
+        assert_eq!(failed_spec("npx", &args), None, "a later install succeeded");
     }
 
     #[test]

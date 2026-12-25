@@ -722,11 +722,16 @@ pub(crate) async fn start_run_inner(
 
         // Codex app-server does not support legacy SSE. When such servers are dropped,
         // surface a one-line note in the run log so the user knows what/why.
-        if !mcp_skipped.is_empty() {
+        let unsupported: Vec<&str> = mcp_skipped
+            .iter()
+            .filter(|s| s.reason == crate::runs::mcp_blocked::SKIP_ENGINE_UNSUPPORTED)
+            .map(|s| s.server.as_str())
+            .collect();
+        if !unsupported.is_empty() {
             let text = format!(
                 "Bỏ qua {} MCP server SSE vì Codex chỉ hỗ trợ stdio/streamable HTTP: {}",
-                mcp_skipped.len(),
-                mcp_skipped.join(", ")
+                unsupported.len(),
+                unsupported.join(", ")
             );
             // `note`: not a prompt the engine got (Rewind counts those).
             let note = serde_json::json!({

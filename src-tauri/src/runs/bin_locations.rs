@@ -130,7 +130,7 @@ pub(crate) fn path_exts(os: Os, pathext: Option<&str>) -> Vec<String> {
     out
 }
 
-fn is_absolute_text(os: Os, path: &str) -> bool {
+pub(crate) fn is_absolute_text(os: Os, path: &str) -> bool {
     if os != Os::Windows {
         return path.starts_with('/');
     }

@@ -10,6 +10,7 @@ import {
   GROUP_PROJECT_PREFIX,
   changedCopies,
   findFoundRow,
+  goneCopies,
   foundIdOf,
   foundRows,
   groupSuggestions,
@@ -186,4 +187,13 @@ test('changedCopies: a managed copy whose source changed maps to its source row,
   assert.deepEqual([...copies.keys()], ['s1'])
   assert.equal(copies.get('s1')?.id, 'S2|a|x', 'the first row wins')
   assert.equal(changedCopies([]).size, 0)
+})
+
+test('goneCopies: managed copies whose source file is gone, by server id', () => {
+  const view = { gone: [{ serverId: 's1', name: 'jira', originLabel: '~/.mcp.json' }, { serverId: 's2', name: 'pw', originLabel: '/x/.mcp.json' }] }
+  const gone = goneCopies(view)
+  assert.deepEqual([...gone.keys()], ['s1', 's2'])
+  assert.equal(gone.get('s1')?.originLabel, '~/.mcp.json')
+  assert.equal(goneCopies(null).size, 0, 'no view yet')
+  assert.equal(goneCopies({}).size, 0, 'an older backend sent no list')
 })

@@ -2,12 +2,26 @@
 // `run:mcp_blocked:{id}`): the sidecar denied a call to one of its tools, or the
 // engine still started it. The servers Puppeteer meant to pass but left out at
 // start (`skipped`, e.g. a claude.ai connector whose profile's last check did not
-// report it) come as one list per start on `run:mcp_skipped:{id}`, the newest
-// replacing the one before. The session shows them in a small notice; these pure
+// report it, a stdio server whose command is not on this machine) come as one
+// list per start on `run:mcp_skipped:{id}`, the newest replacing the one before,
+// each with why (`skip_reason`, plus the command or package in `detail`). The session shows them in a small notice; these pure
 // helpers keep the list it reads. Free of Vue / `@/` imports so they can be
 // unit-tested with `node --test`.
 
 export type McpBlockedReason = 'call' | 'no_provenance' | 'loaded' | 'skipped'
+
+/** Why a server was left out at start (backend `runs::mcp_blocked::SKIP_*`). */
+export type McpSkipReason = 'command_missing' | 'install_failed' | 'engine_unsupported' | 'connector_name_taken' | 'connector_unavailable'
+
+const SKIP_REASONS: readonly McpSkipReason[] = ['command_missing', 'install_failed', 'engine_unsupported', 'connector_name_taken', 'connector_unavailable']
+
+interface McpBlockedReport {
+  server: string
+  source: string
+  reason: McpBlockedReason
+  skipReason?: McpSkipReason
+  detail?: string
+}
 
 export interface McpBlockedEntry {
   /** Server name as the other tool's config wrote it (untrusted text). */
@@ -18,21 +32,37 @@ export interface McpBlockedEntry {
   calls: number
   /** A server Puppeteer manages, left out of the session at start. */
   skipped?: true
+  /** Why it was left out; absent from an older app. */
+  skipReason?: McpSkipReason
+  /** The command or npm package the reason names. */
+  detail?: string
   /** Its calls were denied because the Claude CLI did not say where the server
    *  came from (an older CLI blocks every MCP tool, Puppeteer's own included). */
   noProvenance?: true
 }
 
 /** The backend's report as the store keeps it; null when unusable. */
-export function readMcpBlocked(raw: unknown): { server: string; source: string; reason: McpBlockedReason } | null {
+export function readMcpBlocked(raw: unknown): McpBlockedReport | null {
   if (!raw || typeof raw !== 'object') return null
   const o = raw as Record<string, unknown>
   if (typeof o.server !== 'string' || !o.server) return null
-  return {
+  const report: McpBlockedReport = {
     server: o.server,
     source: typeof o.source === 'string' && o.source ? o.source : 'unknown',
     reason: o.reason === 'loaded' || o.reason === 'skipped' || o.reason === 'no_provenance' ? o.reason : 'call',
   }
+  if (report.reason !== 'skipped') return report
+  const skipReason = SKIP_REASONS.find((r) => r === o.skip_reason)
+  if (skipReason) report.skipReason = skipReason
+  if (typeof o.detail === 'string' && o.detail) report.detail = o.detail
+  return report
+}
+
+/** The i18n key saying why `entry` was left out; null when the backend sent no reason. */
+export function skipReasonKey(entry: Pick<McpBlockedEntry, 'skipReason' | 'detail'>): string | null {
+  if (!entry.skipReason) return null
+  if (entry.skipReason === 'command_missing' && !entry.detail) return 'run.mcpSkipReason.commandEmpty'
+  return `run.mcpSkipReason.${entry.skipReason}`
 }
 
 /** `list` with one more report: one entry per server and source, in the order
@@ -46,6 +76,8 @@ export function addMcpBlocked(list: McpBlockedEntry[], raw: unknown): McpBlocked
   if (at < 0) {
     const entry: McpBlockedEntry = { server: report.server, source: report.source, calls: call }
     if (report.reason === 'skipped') entry.skipped = true
+    if (report.skipReason) entry.skipReason = report.skipReason
+    if (report.detail) entry.detail = report.detail
     if (noProvenance) entry.noProvenance = true
     return [...list, entry]
   }

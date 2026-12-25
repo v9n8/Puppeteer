@@ -94,7 +94,7 @@ async fn trashed_server_is_not_injected_for_claude_or_codex() {
     for engine in ["claude", "codex"] {
         let (map, skipped) = resolve_run_mcp_servers(&db, &ids, engine, &launch(), None).await;
         assert!(map.get("slack").is_none() && map.get("alpha").is_some(), "{engine}: {map}");
-        assert!(!skipped.contains(&"slack".to_string()), "{engine}: not even named");
+        assert!(!skipped.iter().any(|s| s.server == "slack"), "{engine}: not even named");
     }
     let only_live: HashSet<String> = ["live".to_string()].into();
     assert_eq!(servers_on(&db, None).await.unwrap(), only_live);

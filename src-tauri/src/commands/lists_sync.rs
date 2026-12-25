@@ -54,6 +54,7 @@ mod tests {
         let catalog = "emit_changed(&app, ListKind::ModelCatalog);";
         let files = [
             (include_str!("mcp.rs"), &["create_mcp_server", "update_mcp_server", "delete_mcp_server", "import_mcp_server"][..], mcp),
+            (include_str!("mcp_impact.rs"), &["disable_mcp_server"], mcp),
             (include_str!("../mcp_discovery/commands.rs"), &["import_discovered_mcp", "sync_discovered_mcp"], mcp),
             (include_str!("../mcp_discovery/connectors.rs"), &["set_mcp_connector_enabled", "set_mcp_connector_access"], mcp),
             (include_str!("response_styles.rs"), &["create_response_style", "update_response_style", "delete_response_style", "restore_builtin_styles"], styles),

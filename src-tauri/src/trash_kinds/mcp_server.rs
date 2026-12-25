@@ -1,7 +1,9 @@
 //! MCP servers in the Trash (`mcp_servers.deleted_at`). A trashed server keeps its stored
-//! secrets, project links and session overrides until a purge, so a restore brings it back
-//! whole; meanwhile every read that lists, loads, runs or backs up a server skips it, so its
-//! secrets reach no run (Claude or Codex), export, backup, broker or token lookup.
+//! secrets until a purge, so a restore brings it back with them; its project links and session
+//! overrides are dropped when it is moved here (`commands::mcp_impact`, shown before the move),
+//! and a restore does not bring those back. Meanwhile every read that lists, loads, runs or
+//! backs up a server skips it, so its secrets reach no run (Claude or Codex), export, backup,
+//! broker or token lookup.
 //!
 //! `name` stays UNIQUE over every row (it is a column constraint), so a create or rename onto
 //! a trashed server's name is refused with [`shared::name_in_trash`] instead of a raw clash.
@@ -64,9 +66,16 @@ pub(crate) async fn list(db: &Db) -> Result<Vec<TrashItem>, String> {
         .collect())
 }
 
-/// Moves a live one to the Trash; `false` when there is none to move.
-pub(crate) async fn trash(db: &Db, id: &str) -> Result<bool, String> {
-    shared::stamp(db, TABLE, id).await
+/// Moves a live one to the Trash; `false` when there is none to move. Takes a transaction too:
+/// the delete unbinds the server's projects and sessions in the same one (`commands::mcp_impact`).
+pub(crate) async fn trash<'e>(conn: impl sqlx::SqliteExecutor<'e>, id: &str) -> Result<bool, String> {
+    let done = sqlx::query("UPDATE mcp_servers SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL")
+        .bind(shared::now())
+        .bind(id)
+        .execute(conn)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(done.rows_affected() > 0)
 }
 
 pub(crate) async fn restore(db: &Db, id: &str) -> Result<(), String> {

@@ -7,6 +7,8 @@
 
 use super::lists_sync::mcp_changed;
 use crate::db::Db;
+use crate::impact::ImpactPlan;
+use crate::runs::mcp_blocked::{McpSkip, SKIP_ENGINE_UNSUPPORTED};
 use crate::secrets;
 use crate::trash_kinds::mcp_server;
 use crate::procs::HideConsole;
@@ -390,13 +392,14 @@ pub async fn update_mcp_server(
 }
 
 #[tauri::command]
-pub async fn delete_mcp_server(app: AppHandle, db: State<'_, Db>, id: String) -> Result<(), String> {
-    // To the Trash: secrets and project links stay until a purge (`trash_kinds::mcp_server`).
-    if mcp_server::trash(db.inner(), &id).await? {
+pub async fn delete_mcp_server(app: AppHandle, db: State<'_, Db>, id: String, expected_fingerprint: Option<String>) -> Result<ImpactPlan, String> {
+    // To the Trash, unbound first; secrets stay until a purge.
+    let (plan, moved) = super::mcp_impact::delete_server(&app, db.inner(), &id, expected_fingerprint.as_deref()).await?;
+    if moved {
         mcp_changed(&app);
         super::trash::emit_changed(&app);
     }
-    Ok(())
+    Ok(plan)
 }
 
 /// Trim + null-out fields irrelevant to the chosen transport, so the DB stays clean.
@@ -1157,7 +1160,7 @@ pub(crate) fn sh_quote(s: &str) -> String {
 /// Returns `(value, skipped)`:
 /// - `value` is a `Record<name, config>` JSON object, or `Value::Null` when no
 ///   server applies.
-/// - `skipped` lists server names dropped for the engine (Codex + unsupported transports).
+/// - `skipped` lists the servers dropped for the engine (Codex + SSE, connectors), with why.
 ///
 /// Only servers with `enabled = 1` that are in `server_ids` (the run's set,
 /// `run_mcp::run_mcp_selection`) count.
@@ -1170,7 +1173,7 @@ pub async fn resolve_run_mcp_servers(
     engine: &str,
     launch: &McpLaunch,
     claude_profile: Option<&str>,
-) -> (serde_json::Value, Vec<String>) {
+) -> (serde_json::Value, Vec<McpSkip>) {
     let rows = match sqlx::query(&format!(
         "SELECT {} FROM mcp_servers WHERE enabled = 1 AND deleted_at IS NULL ORDER BY name",
         SELECT_COLS
@@ -1228,7 +1231,7 @@ pub async fn resolve_run_mcp_servers(
             "sse" => {
                 if engine == "codex" {
                     // Codex app-server supports stdio + streamable HTTP MCP; legacy SSE is Claude-only.
-                    skipped.push(server.name.clone());
+                    skipped.push(McpSkip::new(server.name.clone(), SKIP_ENGINE_UNSUPPORTED));
                     continue;
                 }
                 let mut cfg = serde_json::json!({

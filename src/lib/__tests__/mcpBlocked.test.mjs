@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { addMcpBlocked, addMcpBlockedAll, blockedFix, readMcpBlocked, readMcpSkipped, replaceMcpSkipped } from '../mcpBlocked.ts'
+import { addMcpBlocked, addMcpBlockedAll, blockedFix, readMcpBlocked, readMcpSkipped, replaceMcpSkipped, skipReasonKey } from '../mcpBlocked.ts'
 
 test('reads a report, defaulting source and reason', () => {
   assert.deepEqual(readMcpBlocked({ server: 'claude_ai_Slack', source: 'claudeai', reason: 'loaded' }), {
@@ -145,4 +145,45 @@ test('blockedFix: a managed server of the same name is switched on for the proje
   assert.equal(fix('notion'), null)
   // Left out at start: Puppeteer's own, nothing to offer.
   assert.equal(fix('playwright', true), null)
+})
+
+test('a left-out server keeps why: its skip reason and the command or package it names', () => {
+  assert.deepEqual(readMcpBlocked({ server: 'jira', source: 'puppeteer', reason: 'skipped', skip_reason: 'command_missing', detail: 'jira-mcp' }), {
+    server: 'jira',
+    source: 'puppeteer',
+    reason: 'skipped',
+    skipReason: 'command_missing',
+    detail: 'jira-mcp',
+  })
+  // An unknown reason or a non-text detail is dropped; a block report never takes either.
+  assert.deepEqual(readMcpBlocked({ server: 'x', reason: 'skipped', skip_reason: 'nope', detail: 7 }), { server: 'x', source: 'unknown', reason: 'skipped' })
+  assert.deepEqual(readMcpBlocked({ server: 'x', reason: 'call', skip_reason: 'install_failed', detail: 'p' }), { server: 'x', source: 'unknown', reason: 'call' })
+  const list = replaceMcpSkipped([], [
+    { server: 'jira', source: 'puppeteer', reason: 'skipped', skip_reason: 'command_missing', detail: 'jira-mcp' },
+    { server: 'pw', source: 'puppeteer', reason: 'skipped', skip_reason: 'install_failed', detail: '@playwright/mcp@latest' },
+    { server: 'old', source: 'puppeteer', reason: 'skipped' },
+  ])
+  assert.deepEqual(list, [
+    { server: 'jira', source: 'puppeteer', calls: 0, skipped: true, skipReason: 'command_missing', detail: 'jira-mcp' },
+    { server: 'pw', source: 'puppeteer', calls: 0, skipped: true, skipReason: 'install_failed', detail: '@playwright/mcp@latest' },
+    { server: 'old', source: 'puppeteer', calls: 0, skipped: true },
+  ])
+})
+
+test('skipReasonKey names the sentence for each reason', () => {
+  assert.equal(skipReasonKey({ skipReason: 'command_missing', detail: 'jira-mcp' }), 'run.mcpSkipReason.command_missing')
+  assert.equal(skipReasonKey({ skipReason: 'command_missing' }), 'run.mcpSkipReason.commandEmpty')
+  for (const r of ['install_failed', 'engine_unsupported', 'connector_name_taken', 'connector_unavailable']) {
+    assert.equal(skipReasonKey({ skipReason: r }), `run.mcpSkipReason.${r}`)
+  }
+  assert.equal(skipReasonKey({}), null, 'an older app sent no reason')
+})
+
+test('every skip reason sentence exists in en and vi', () => {
+  for (const locale of ['en', 'vi']) {
+    const run = JSON.parse(readFileSync(new URL(`../../i18n/locales/${locale}/run.json`, import.meta.url), 'utf8'))
+    for (const key of ['command_missing', 'commandEmpty', 'install_failed', 'engine_unsupported', 'connector_name_taken', 'connector_unavailable']) {
+      assert.equal(typeof run.mcpSkipReason?.[key], 'string', `${locale}: run.mcpSkipReason.${key}`)
+    }
+  }
 })

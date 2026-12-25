@@ -279,7 +279,15 @@
   "mcpBlockedNextSession": "on for this project — a new session gets it",
   "mcpBlockedDismiss": "Dismiss",
   "mcpSkippedTitle": "Turned on in Puppeteer, but left out of this session:",
-  "mcpSkippedHint": "Settings › Connections › MCP shows why (for a claude.ai connector: its name is taken, or the last check of its account did not report it).",
+  "mcpSkippedHint": "Fix it in Settings › Connections › MCP, then start a new session.",
+  "mcpSkipReason": {
+    "command_missing": "command `{detail}` not found",
+    "commandEmpty": "no command set",
+    "install_failed": "its package {detail} could not be installed; tried again at a later start",
+    "engine_unsupported": "this engine cannot use this kind of server",
+    "connector_name_taken": "another server already has its name",
+    "connector_unavailable": "its claude.ai account did not report it, or it could not be read"
+  },
   "mcpNoProvenanceHint": "This Claude CLI does not report which MCP server a tool comes from, so Puppeteer blocks every MCP tool, its own included. Update the Claude CLI (or the one set in PUPPETEER_CLAUDE_PATH) to use MCP tools.",
   "steer": "Steer",
   "steerTitle": "Steer: add this to the running turn. The agent reads it at its next step, without a new turn.\nQueue (Enter): wait for the running turn to end, then send it.",

@@ -5,6 +5,7 @@ import { startListsSync } from '@/lib/listsSync'
 import { ref } from 'vue'
 import { isConnectorServer, type ConnectorAccess } from '@/lib/mcpDiscovery'
 import { TRASH_COMMANDS } from '@/lib/trashKinds'
+import type { ImpactPlan } from '@/lib/impactPlan'
 
 export type McpTransport = 'stdio' | 'http' | 'sse'
 /** `claudeai`: a managed claude.ai connector — no command / url, its description is the
@@ -189,9 +190,25 @@ export const useMcpServersStore = defineStore('mcpServers', () => {
     return server
   }
 
-  /** Moves it to the Trash; `restoreServer` (the toast's Undo) brings it back. */
-  async function deleteServer(id: string): Promise<void> {
-    await invoke('delete_mcp_server', { id })
+  /** What moving it to the Trash unlinks: projects, sessions' own switches. */
+  function previewDelete(id: string): Promise<ImpactPlan> {
+    return invoke<ImpactPlan>('preview_delete_mcp_server', { id })
+  }
+
+  /** Moves it to the Trash; `restoreServer` (the toast's Undo) brings it back, not its links. */
+  async function deleteServer(id: string, expectedFingerprint?: string): Promise<void> {
+    await invoke('delete_mcp_server', { id, expectedFingerprint })
+    await fetchServers()
+  }
+
+  /** Who keeps a link to it while it is off app-wide. */
+  function previewDisable(id: string): Promise<ImpactPlan> {
+    return invoke<ImpactPlan>('preview_disable_mcp_server', { id })
+  }
+
+  /** Off app-wide; turning it on again goes through `updateServer`. */
+  async function disableServer(id: string, expectedFingerprint?: string): Promise<void> {
+    await invoke('disable_mcp_server', { id, expectedFingerprint })
     await fetchServers()
   }
 
@@ -269,7 +286,10 @@ export const useMcpServersStore = defineStore('mcpServers', () => {
     getServer,
     createServer,
     updateServer,
+    previewDelete,
     deleteServer,
+    previewDisable,
+    disableServer,
     restoreServer,
     listForProject,
     setForProject,

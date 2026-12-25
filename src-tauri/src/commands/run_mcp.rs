@@ -23,7 +23,7 @@ use std::collections::{HashMap, HashSet};
 use tauri::State;
 
 /// `server_key` of a user server: this prefix and its `mcp_servers.id`.
-const SERVER_KEY: &str = "server:";
+pub(crate) const SERVER_KEY: &str = "server:";
 /// `server_key` of a built-in server: this prefix and its name.
 const BUILTIN_KEY: &str = "builtin:";
 

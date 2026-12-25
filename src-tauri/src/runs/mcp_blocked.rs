@@ -15,9 +15,11 @@
 //! The servers Puppeteer meant to pass but left out at start (reason `skipped`,
 //! source `puppeteer`) go on `run:mcp_skipped:{run_id}`, as one list per start:
 //! a claude.ai connector whose run key another server has or whose profile's
-//! last probe did not report it, a server the engine cannot take. Each was
-//! logged where it was skipped; the session shows the names so a missing tool
-//! is not silent. Each start's list replaces the one before (a later start may
+//! last probe did not report it, a server the engine cannot take, a stdio server
+//! whose command is not on this machine or whose package failed to install. Each
+//! was logged where it was skipped; the session shows the names and why
+//! (`skip_reason`, plus the command or package in `detail`) so a missing tool is
+//! not silent. Each start's list replaces the one before (a later start may
 //! pass a server the last one left out), so it carries a start number the view
 //! keeps the newest of. The start sends it before the sidecar runs, so a session
 //! whose listener attaches later (a conductor worker, a schedule, a Remote
@@ -42,6 +44,44 @@ pub struct McpBlocked {
     pub source: String,
     /// `call`, `no_provenance`, `loaded` or `skipped`.
     pub reason: &'static str,
+    /// Why a `skipped` server was left out (one of the `SKIP_*` codes); absent on a block report.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub skip_reason: Option<&'static str>,
+    /// The command (`command_missing`) or npm package (`install_failed`) it names; never args
+    /// or env, which may carry tokens.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+
+/// Its stdio command is empty or not found on this machine.
+pub const SKIP_COMMAND_MISSING: &str = "command_missing";
+/// Its npm package failed to install in the background; retried at a later start.
+pub const SKIP_INSTALL_FAILED: &str = "install_failed";
+/// The run's engine cannot take this kind of server (Codex: SSE, claude.ai connectors).
+pub const SKIP_ENGINE_UNSUPPORTED: &str = "engine_unsupported";
+/// Another server of the run already has the connector's run key.
+pub const SKIP_CONNECTOR_NAME_TAKEN: &str = "connector_name_taken";
+/// The connector is not linked, could not be read, or its profile's last probe did not report it.
+pub const SKIP_CONNECTOR_UNAVAILABLE: &str = "connector_unavailable";
+
+/// A server left out of a run at start, and why.
+#[derive(Clone, Debug, PartialEq)]
+pub struct McpSkip {
+    pub server: String,
+    /// One of the `SKIP_*` codes.
+    pub reason: &'static str,
+    pub detail: Option<String>,
+}
+
+impl McpSkip {
+    pub fn new(server: impl Into<String>, reason: &'static str) -> Self {
+        Self { server: server.into(), reason, detail: None }
+    }
+
+    pub fn detail(mut self, detail: impl Into<String>) -> Self {
+        self.detail = Some(detail.into());
+        self
+    }
 }
 
 /// `text` without control characters (a newline would forge a log line),
@@ -62,15 +102,23 @@ pub fn parse(v: &Value) -> McpBlocked {
             Some("no_provenance") => "no_provenance",
             _ => "call",
         },
+        skip_reason: None,
+        detail: None,
     }
 }
 
 /// The reports for the servers left out of a run at start (`skipped` of
 /// `resolve_run_mcp_servers`).
-fn skipped_reports(servers: &[String]) -> Vec<McpBlocked> {
+fn skipped_reports(servers: &[McpSkip]) -> Vec<McpBlocked> {
     servers
         .iter()
-        .map(|server| McpBlocked { server: clean(server), source: "puppeteer".to_string(), reason: "skipped" })
+        .map(|skip| McpBlocked {
+            server: clean(&skip.server),
+            source: "puppeteer".to_string(),
+            reason: "skipped",
+            skip_reason: Some(skip.reason),
+            detail: skip.detail.as_deref().map(clean),
+        })
         .collect()
 }
 
@@ -127,13 +175,13 @@ pub fn forget_skipped(run_id: &str) {
 
 /// Tell the session view which servers were left out of the run at start.
 /// Each was already logged where it was skipped.
-pub fn on_skipped(app: &AppHandle, run_id: &str, servers: &[String]) {
+pub fn on_skipped(app: &AppHandle, run_id: &str, servers: &[McpSkip]) {
     let skipped = remember_skipped(run_id, skipped_reports(servers));
     let _ = app.emit(&format!("run:mcp_skipped:{run_id}"), &skipped);
 }
 
 /// The servers a run's last start left out, for a session view that attached
-/// after the start sent them. Names only, like the event.
+/// after the start sent them. Names and reasons, like the event.
 #[tauri::command]
 pub async fn list_run_mcp_skipped(run_id: String) -> Result<McpSkipped, String> {
     Ok(skipped_of(&run_id))
@@ -185,13 +233,16 @@ mod tests {
 
     #[test]
     fn a_skipped_server_is_reported_by_name_only() {
-        let reports = skipped_reports(&["claude_ai_Slack-global".to_string(), "bad\nname".to_string()]);
+        let reports = skipped_reports(&[
+            McpSkip::new("claude_ai_Slack-global", SKIP_CONNECTOR_UNAVAILABLE),
+            McpSkip::new("bad\nname", SKIP_ENGINE_UNSUPPORTED),
+        ]);
         let out = serde_json::to_value(&reports).unwrap();
         assert_eq!(
             out,
             json!([
-                { "server": "claude_ai_Slack-global", "source": "puppeteer", "reason": "skipped" },
-                { "server": "badname", "source": "puppeteer", "reason": "skipped" },
+                { "server": "claude_ai_Slack-global", "source": "puppeteer", "reason": "skipped", "skip_reason": "connector_unavailable" },
+                { "server": "badname", "source": "puppeteer", "reason": "skipped", "skip_reason": "engine_unsupported" },
             ])
         );
         // A sidecar cannot claim `skipped`: only the start reports it.
@@ -205,11 +256,11 @@ mod tests {
         // A start that leaves nothing out, with nothing before it, keeps nothing.
         remember_skipped(run, Vec::new());
         assert_eq!(skipped_of(run).start, 0);
-        let first = remember_skipped(run, skipped_reports(&["claude_ai_Slack-global".to_string()]));
+        let first = remember_skipped(run, skipped_reports(&[McpSkip::new("claude_ai_Slack-global", SKIP_CONNECTOR_UNAVAILABLE)]));
         let out = serde_json::to_value(skipped_of(run)).unwrap();
         assert_eq!(
             out,
-            json!({ "start": first.start, "servers": [{ "server": "claude_ai_Slack-global", "source": "puppeteer", "reason": "skipped" }] })
+            json!({ "start": first.start, "servers": [{ "server": "claude_ai_Slack-global", "source": "puppeteer", "reason": "skipped", "skip_reason": "connector_unavailable" }] })
         );
         // A resume that leaves nothing out replaces the list, under a newer start.
         let second = remember_skipped(run, Vec::new());
@@ -252,12 +303,33 @@ mod tests {
     #[test]
     fn a_call_denied_for_missing_provenance_keeps_its_reason() {
         let blocked = parse(&json!({ "server": "pms", "source": "unknown", "reason": "no_provenance" }));
-        assert_eq!(blocked, McpBlocked { server: "pms".into(), source: "unknown".into(), reason: "no_provenance" });
+        assert_eq!(blocked, McpBlocked { server: "pms".into(), source: "unknown".into(), reason: "no_provenance", skip_reason: None, detail: None });
     }
 
     #[test]
     fn fills_missing_fields() {
         let blocked = parse(&json!({ "reason": "something-else", "server": 7 }));
-        assert_eq!(blocked, McpBlocked { server: "unknown".into(), source: "unknown".into(), reason: "call" });
+        assert_eq!(blocked, McpBlocked { server: "unknown".into(), source: "unknown".into(), reason: "call", skip_reason: None, detail: None });
+    }
+
+    #[test]
+    fn a_skipped_server_carries_its_skip_reason() {
+        let reports = skipped_reports(&[
+            McpSkip::new("jira", SKIP_COMMAND_MISSING).detail("jira-mcp\nevent=forged"),
+            McpSkip::new("pw", SKIP_INSTALL_FAILED).detail("@playwright/mcp@latest"),
+            McpSkip::new("empty", SKIP_COMMAND_MISSING),
+        ]);
+        let out = serde_json::to_value(&reports).unwrap();
+        assert_eq!(
+            out,
+            json!([
+                { "server": "jira", "source": "puppeteer", "reason": "skipped", "skip_reason": "command_missing", "detail": "jira-mcpevent=forged" },
+                { "server": "pw", "source": "puppeteer", "reason": "skipped", "skip_reason": "install_failed", "detail": "@playwright/mcp@latest" },
+                { "server": "empty", "source": "puppeteer", "reason": "skipped", "skip_reason": "command_missing" },
+            ])
+        );
+        // A block report keeps exactly its three fields.
+        let block = serde_json::to_value(parse(&json!({ "server": "x", "source": "user", "reason": "loaded" }))).unwrap();
+        assert_eq!(block, json!({ "server": "x", "source": "user", "reason": "loaded" }));
     }
 }

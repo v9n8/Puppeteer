@@ -209,6 +209,7 @@
     "synced": "Đã đồng bộ \"{name}\"",
     "syncDirty": "Lưu hoặc bỏ các thay đổi trước: lưu sau khi đồng bộ sẽ ghi đè bản vừa đồng bộ.",
     "changedNotice": "Nguồn đã đổi từ lúc nhập. Đồng bộ sẽ chép lại từ nguồn; các công tắc bật/tắt giữ nguyên.",
+    "goneNotice": "File đã nhập server này không còn nữa ({origin}). Server vẫn chạy với cấu hình cuối; xoá nó nếu không cần nữa.",
     "blockedNotice": "Chỉ liệt kê và bị chặn: loại server này không nhập được.",
     "problemLine": "Không đọc được: {message}",
     "state": {
@@ -216,7 +217,8 @@
       "managed": "Đã quản lý",
       "changed": "Đã đổi từ lúc nhập",
       "blocked": "Bị chặn, không nhập được",
-      "unreadable": "Không đọc được"
+      "unreadable": "Không đọc được",
+      "gone": "Nguồn không còn"
     },
     "source": {
       "S1": "Connector claude.ai",
@@ -279,5 +281,13 @@
     "noKeys": "Không có",
     "keysHint": "Chỉ hiện tên: giá trị không bao giờ hiện ra, và khi nhập thì được chuyển thẳng vào vault.",
     "conflicts": "Xung đột"
+  },
+  "impact": {
+    "deleteOp": "Đưa vào Thùng rác",
+    "disableOp": "Tắt",
+    "unbind": "{label} sẽ không còn server này",
+    "clearOverrides": "{label}: Session tự bật/tắt server này sẽ mất lựa chọn riêng ({count})",
+    "offInProject": "Project này đang bật: các Session của nó không nhận server này cho tới khi bạn bật lại.",
+    "overridesIdle": "Session tự bật/tắt server này ({count}): lựa chọn riêng bị bỏ qua khi server đang tắt."
   }
 }

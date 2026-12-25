@@ -15,7 +15,7 @@ import { useRouter } from 'vue-router'
 import { ArrowRight, X } from 'lucide-vue-next'
 import { Banner, Button } from '@/components/ui'
 import { useToast } from '@/composables/useToast'
-import { blockedFix, type BlockedFix, type McpBlockedEntry } from '@/lib/mcpBlocked'
+import { blockedFix, skipReasonKey, type BlockedFix, type McpBlockedEntry } from '@/lib/mcpBlocked'
 import { settingsLocation } from '@/lib/settingsSections'
 import { useMcpServersStore, type ProjectMcpServer } from '@/stores/mcpServers'
 import { useRunMcpBlockedStore } from '@/stores/runMcpBlocked'
@@ -49,6 +49,12 @@ async function loadProjectServers() {
   }
 }
 watch(() => [props.projectId, blocked.value.length, mcpStore.revision], () => void loadProjectServers(), { immediate: true })
+
+/** Why a server was left out at start; null from an app that sent no reason. */
+function skipReasonText(entry: McpBlockedEntry): string | null {
+  const key = skipReasonKey(entry)
+  return key ? t(key, { detail: entry.detail ?? '' }) : null
+}
 
 function fixOf(entry: McpBlockedEntry): BlockedFix {
   return blockedFix(entry, projectServers.value)
@@ -112,7 +118,10 @@ function openSuggestion(server: string) {
     <template v-if="skipped.length">
       <p :class="{ 'mt-1': blocked.length }">{{ t('run.mcpSkippedTitle') }}</p>
       <ul class="mt-0.5 space-y-0.5">
-        <li v-for="b in skipped" :key="`${b.source}:${b.server}`" class="font-mono">{{ b.server }}</li>
+        <li v-for="b in skipped" :key="`${b.source}:${b.server}`">
+          <span class="font-mono">{{ b.server }}</span>
+          <span v-if="skipReasonText(b)" class="text-muted-foreground"> · {{ skipReasonText(b) }}</span>
+        </li>
       </ul>
       <p class="mt-0.5 text-muted-foreground">{{ t('run.mcpSkippedHint') }}</p>
     </template>

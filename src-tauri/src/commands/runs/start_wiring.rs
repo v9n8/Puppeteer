@@ -182,7 +182,8 @@ fn prepend_shim_path(cmd: &mut Command, shim_dir: &Path) -> Result<(), String> {
 /// earlier, by `ensure_conductor_launch`, so the server, framing and token agree.
 /// Credentials are left to the broker (see `McpLaunch`), so the map is safe to
 /// put on a command line.
-/// Returns the map (`Null` when empty) and the servers skipped for the engine.
+/// Returns the map (`Null` when empty) and the servers left out: those that
+/// cannot run on this machine (`mcp_preflight`) and those the engine cannot take.
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn assemble_run_mcp(
     app: &AppHandle,
@@ -195,7 +196,7 @@ pub(super) async fn assemble_run_mcp(
     is_conductor: bool,
     permission_mode: &str,
     claude_account: Option<&str>,
-) -> Result<(serde_json::Value, Vec<String>), String> {
+) -> Result<(serde_json::Value, Vec<crate::runs::mcp_blocked::McpSkip>), String> {
     use crate::commands::mcp;
     let launch = mcp::McpLaunch {
         node_bin: node_bin.to_string(),
@@ -224,7 +225,10 @@ pub(super) async fn assemble_run_mcp(
             Default::default()
         });
     let profile = crate::mcp_discovery::connectors::run_profile(engine, claude_account);
-    let (map, skipped) = mcp::resolve_run_mcp_servers(db, &selection.servers, engine, &launch, profile).await;
+    // A stdio server whose command is missing is left out and reported; the session still starts.
+    let (kept, mut skipped) = crate::commands::mcp_preflight::runnable(db, &selection.servers).await;
+    let (map, engine_skipped) = mcp::resolve_run_mcp_servers(db, &kept, engine, &launch, profile).await;
+    skipped.extend(engine_skipped);
     crate::runs::mcp_blocked::on_skipped(app, run_id, &skipped);
     let map = if gates.puppeteer && selection.builtins.contains("puppeteer") {
         mcp::with_builtin_puppeteer(

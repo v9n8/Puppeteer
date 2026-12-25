@@ -176,6 +176,8 @@ pub struct DiscoveryView {
     pub probed_at: Option<String>,
     /// Engine probes (connectors, plugin and managed servers) still running.
     pub probing: bool,
+    /// Managed copies whose source file no longer exists (`gone`); Settings view only.
+    pub gone: Vec<super::gone::GoneCopy>,
 }
 
 /// What a view is built from.

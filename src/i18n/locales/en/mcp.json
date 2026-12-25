@@ -209,6 +209,7 @@
     "synced": "Synced \"{name}\"",
     "syncDirty": "Save or discard your edits first: a save after the sync would undo it.",
     "changedNotice": "Its source changed since the import. Sync copies the source over again; the on/off switches stay as they are.",
+    "goneNotice": "The file it was imported from no longer exists ({origin}). It keeps running with its last settings; delete it if you no longer need it.",
     "blockedNotice": "Listed and blocked: this kind of server cannot be imported.",
     "problemLine": "Could not read it: {message}",
     "state": {
@@ -216,7 +217,8 @@
       "managed": "Managed",
       "changed": "Changed since import",
       "blocked": "Blocked, not importable",
-      "unreadable": "Unreadable"
+      "unreadable": "Unreadable",
+      "gone": "Source gone"
     },
     "source": {
       "S1": "claude.ai connector",
@@ -279,5 +281,13 @@
     "noKeys": "None",
     "keysHint": "Names only: values are never shown, and an import moves them straight into the vault.",
     "conflicts": "Conflicts"
+  },
+  "impact": {
+    "deleteOp": "Move to Trash",
+    "disableOp": "Turn off",
+    "unbind": "{label} will no longer have this server",
+    "clearOverrides": "{label}: sessions that switched it themselves lose that switch ({count})",
+    "offInProject": "This project has it on: its sessions stop getting it until you turn it back on.",
+    "overridesIdle": "Sessions that switched it themselves ({count}): their choice is ignored while it is off."
   }
 }

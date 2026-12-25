@@ -48,6 +48,7 @@ import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useTrashToast } from '@/composables/useTrashToast'
+import { useImpactConfirm } from '@/composables/useImpactConfirm'
 import { isFormServer, useMcpServersStore, type FormMcpServer, type McpServer, type PastedServer } from '@/stores/mcpServers'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useFeaturesStore } from '@/stores/features'
@@ -61,6 +62,7 @@ import {
   FOUND_PREFIX,
   LEGACY_GLOBAL_ID,
   changedCopies,
+  goneCopies,
   findFoundRow,
   foundIdOf,
   foundRows,
@@ -120,6 +122,7 @@ const { confirm } = useConfirm()
 const { toast } = useToast()
 const { toastError } = useFeatureErrorToast()
 const { movedToTrash } = useTrashToast()
+const { confirmImpact } = useImpactConfirm()
 const { t } = useI18n()
 
 const deletingId = ref<string | null>(null)
@@ -249,6 +252,8 @@ const foundSettled = computed(() => !!discoveryView.value || !!discovery.errors[
 const found = computed(() => (discoveryView.value ? [...discoveryView.value.global, ...discoveryView.value.project] : []))
 /** Managed copies whose source changed since the import. */
 const changed = computed(() => changedCopies(found.value))
+/** Managed copies whose source file is gone. */
+const gone = computed(() => goneCopies(discoveryView.value))
 const projects = useProjectsStore()
 function projectName(id: string | null): string {
   return (id && projects.projects.find((p) => p.id === id)?.name) || id || ''
@@ -522,12 +527,21 @@ async function handleExport(server: McpServer) {
   }
 }
 
-// No confirm: it goes to the Trash with an Undo. Only unsaved edits of the open server ask.
+// It goes to the Trash with an Undo. Only unsaved edits of the open server ask, and the
+// projects / sessions it would be unlinked from (the Undo does not link them again).
 async function handleDelete(server: McpServer) {
   if (selectedId.value === server.id && !(await confirmDiscard())) return
   deletingId.value = server.id
   try {
-    await store.deleteServer(server.id)
+    const r = await confirmImpact({
+      preview: () => store.previewDelete(server.id),
+      apply: (fp) => store.deleteServer(server.id, fp),
+      opLabel: t('mcp.impact.deleteOp'),
+      danger: true,
+    })
+    // The dialog toasts a failure itself.
+    if (r.status === 'cancelled' || r.status === 'failed') return
+    if (r.status === 'empty') await store.deleteServer(server.id)
     if (selectedId.value === server.id) setSelection(null)
     movedToTrash(server.name, () => store.restoreServer(server.id))
   } catch (e) {
@@ -549,6 +563,16 @@ function saveFailedToast(e: unknown, summary: string) {
 async function handleToggleEnabled(server: FormMcpServer) {
   togglingId.value = server.id
   try {
+    if (server.enabled) {
+      // Switching off rewrites no project or session choice; the dialog lists who keeps one.
+      const r = await confirmImpact({
+        preview: () => store.previewDisable(server.id),
+        apply: (fp) => store.disableServer(server.id, fp),
+        opLabel: t('mcp.impact.disableOp'),
+      })
+      if (r.status === 'applied') toast.success(t('mcp.list.toast.disabled'))
+      if (r.status !== 'empty') return
+    }
     await store.updateServer({
       id: server.id,
       name: server.name,
@@ -734,7 +758,7 @@ function dotClass(row: McpRow): string {
           {{ row.line || '—' }}
         </span>
         <span
-          v-if="(row.transport === 'sse' && defaultIsCodex) || ((row.kind === 'catalog' || row.kind === 'found') && row.transport) || changed.has(row.id)"
+          v-if="(row.transport === 'sse' && defaultIsCodex) || ((row.kind === 'catalog' || row.kind === 'found') && row.transport) || changed.has(row.id) || gone.has(row.id)"
           class="mt-1 flex min-w-0 flex-wrap items-center gap-1 pl-3"
         >
           <span
@@ -750,6 +774,13 @@ function dotClass(row: McpRow): string {
             :title="t('mcp.discovery.changedNotice')"
           >
             {{ t('mcp.discovery.state.changed') }}
+          </span>
+          <span
+            v-if="gone.has(row.id)"
+            class="shrink-0 rounded bg-warning/15 px-1 text-2xs font-semibold text-warning"
+            :title="t('mcp.discovery.goneNotice', { origin: gone.get(row.id)?.originLabel ?? '' })"
+          >
+            {{ t('mcp.discovery.state.gone') }}
           </span>
           <span
             v-if="(row.kind === 'catalog' || row.kind === 'found') && row.transport"
