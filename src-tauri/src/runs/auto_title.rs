@@ -7,8 +7,10 @@
 use crate::commands::sessions::{claude_sessions_dirs, pick_claude_transcript, truncate, TITLE_MAX_CHARS};
 use crate::db::Db;
 use serde_json::Value;
-use std::io::BufRead;
+use std::collections::HashMap;
+use std::io::{BufRead, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, Mutex};
 use tauri::{AppHandle, Emitter};
 
 /// App event for a run's new automatic title: `{ run_id, title }`. Global, not
@@ -71,29 +73,82 @@ async fn store_codex_title(db: &Db, run_id: &str, event: &Value) -> Option<Strin
 /// would follow), read on the blocking pool: a transcript can be tens of MB.
 async fn claude_title(dirs: &[PathBuf], session_id: &str, tracked: Option<&str>) -> Option<String> {
     let file = pick_claude_transcript(dirs, session_id, tracked.map(Path::new), None)?;
-    tokio::task::spawn_blocking(move || last_ai_title(&file)).await.ok().flatten()
+    tokio::task::spawn_blocking(move || last_ai_title_since_last_read(&file)).await.ok().flatten()
 }
 
-/// The last non-empty `{"type":"ai-title","aiTitle":…}` line of a Claude
-/// transcript, cut like any title. The CLI rewrites it as the talk moves on.
-pub(crate) fn last_ai_title(file: &Path) -> Option<String> {
-    let reader = std::io::BufReader::new(std::fs::File::open(file).ok()?);
-    let mut last = None;
-    for line in reader.lines() {
-        let Ok(line) = line else { continue };
-        // Cheap filter: nearly every line is a turn that holds no title.
-        if !line.contains("\"ai-title\"") {
-            continue;
+/// The title of one transcript line, when it is a non-empty
+/// `{"type":"ai-title","aiTitle":…}`. The CLI rewrites it as the talk moves on.
+fn title_of_line(line: &str) -> Option<String> {
+    // Cheap filter: nearly every line is a turn that holds no title.
+    if !line.contains("\"ai-title\"") {
+        return None;
+    }
+    let v = serde_json::from_str::<Value>(line).ok()?;
+    if v.get("type").and_then(|t| t.as_str()) != Some("ai-title") {
+        return None;
+    }
+    v.get("aiTitle").and_then(|t| t.as_str()).filter(|t| !t.trim().is_empty()).map(str::to_string)
+}
+
+/// Transcript → (bytes read so far, the last `ai-title` in them). A session
+/// with no title yet is looked at after every turn; each look reads only what
+/// the CLI appended since. Starts over past [`SCANNED_MAX`] files (a read from
+/// the top is still right, only slower).
+static SCANNED: LazyLock<Mutex<HashMap<PathBuf, (u64, Option<String>)>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+const SCANNED_MAX: usize = 128;
+
+/// One read of a transcript from an offset.
+#[derive(Debug, PartialEq)]
+struct Scan {
+    /// Where the read began: the offset asked for, or 0 when the file is now
+    /// shorter than that (rewritten).
+    start: u64,
+    /// Just after the last complete line: a last line the CLI is still writing
+    /// (no newline yet) is read, but read again whole next time.
+    end: u64,
+    /// The last `ai-title` in what was read, cut like any title.
+    title: Option<String>,
+}
+
+/// The last `ai-title` of a Claude transcript from byte `from` on. None when
+/// it cannot be read.
+fn ai_title_from(file: &Path, from: u64) -> Option<Scan> {
+    let mut f = std::fs::File::open(file).ok()?;
+    let start = if from > f.metadata().ok()?.len() { 0 } else { from };
+    f.seek(SeekFrom::Start(start)).ok()?;
+    let mut reader = std::io::BufReader::new(f);
+    let (mut end, mut title, mut buf) = (start, None, Vec::new());
+    loop {
+        buf.clear();
+        let n = reader.read_until(b'\n', &mut buf).ok()?;
+        if n == 0 {
+            break;
         }
-        let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
-        if v.get("type").and_then(|t| t.as_str()) != Some("ai-title") {
-            continue;
+        if buf.ends_with(b"\n") {
+            end += n as u64;
         }
-        if let Some(t) = v.get("aiTitle").and_then(|t| t.as_str()).filter(|t| !t.trim().is_empty()) {
-            last = Some(t.to_string());
+        if let Some(t) = std::str::from_utf8(&buf).ok().and_then(|l| title_of_line(l.trim_end())) {
+            title = Some(t);
         }
     }
-    last.map(|t| truncate(&t, TITLE_MAX_CHARS))
+    Some(Scan { start, end, title: title.map(|t| truncate(&t, TITLE_MAX_CHARS)) })
+}
+
+/// The last `ai-title` of `file`, read on from where the previous look stopped.
+fn last_ai_title_since_last_read(file: &Path) -> Option<String> {
+    let (offset, known) = SCANNED.lock().unwrap_or_else(|e| e.into_inner()).get(file).cloned().unwrap_or_default();
+    let scan = ai_title_from(file, offset)?;
+    // Read from the top: what was known came from the file before it was rewritten.
+    let title = if scan.start == 0 { scan.title } else { scan.title.or(known) };
+    let mut scanned = SCANNED.lock().unwrap_or_else(|e| e.into_inner());
+    // A look that ran meanwhile and read further keeps its result.
+    if scanned.get(file).is_none_or(|(end, _)| scan.start == 0 || *end <= scan.end) {
+        if scanned.len() >= SCANNED_MAX && !scanned.contains_key(file) {
+            scanned.clear();
+        }
+        scanned.insert(file.to_path_buf(), (scan.end, title.clone()));
+    }
+    title
 }
 
 /// Replace an app-set title during transcript sync or after a Claude turn.
@@ -167,6 +222,10 @@ mod tests {
         dir
     }
 
+    fn last_ai_title(file: &Path) -> Option<String> {
+        ai_title_from(file, 0)?.title
+    }
+
     fn ai_title(t: &str) -> String {
         serde_json::json!({ "type": "ai-title", "aiTitle": t, "sessionId": "s" }).to_string()
     }
@@ -186,6 +245,80 @@ mod tests {
         std::fs::write(&file, user("no title yet")).unwrap();
         assert_eq!(last_ai_title(&file), None);
         assert_eq!(last_ai_title(&dir.join("missing.jsonl")), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn append(file: &Path, text: &str) {
+        use std::io::Write;
+        std::fs::OpenOptions::new().append(true).open(file).unwrap().write_all(text.as_bytes()).unwrap();
+    }
+
+    fn len(file: &Path) -> u64 {
+        std::fs::metadata(file).unwrap().len()
+    }
+
+    #[test]
+    fn a_read_resumes_after_the_last_complete_line() {
+        let dir = temp_dir();
+        let file = dir.join("s.jsonl");
+        std::fs::write(&file, format!("{}\n{}\n", user("hi"), ai_title("A"))).unwrap();
+        let first = ai_title_from(&file, 0).unwrap();
+        assert_eq!(first, Scan { start: 0, end: len(&file), title: Some("A".into()) });
+
+        append(&file, &format!("{}\n", ai_title("B")));
+        let second = ai_title_from(&file, first.end).unwrap();
+        assert_eq!(second, Scan { start: first.end, end: len(&file), title: Some("B".into()) });
+
+        // Only the bytes after the offset are read: the part already read now
+        // holds another title (same length), which is not seen.
+        let read = std::fs::read_to_string(&file).unwrap();
+        std::fs::write(&file, read.replace("\"aiTitle\":\"A\"", "\"aiTitle\":\"Z\"")).unwrap();
+        append(&file, &format!("{}\n", user("more")));
+        let third = ai_title_from(&file, second.end).unwrap();
+        assert_eq!((third.start, third.title), (second.end, None));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_shorter_file_is_read_again_from_the_top() {
+        let dir = temp_dir();
+        let file = dir.join("s.jsonl");
+        std::fs::write(&file, format!("{}\n{}\n{}\n", user("a long first turn"), ai_title("Old"), user("more"))).unwrap();
+        let old = ai_title_from(&file, 0).unwrap();
+        std::fs::write(&file, format!("{}\n", ai_title("C"))).unwrap();
+        assert!(len(&file) < old.end);
+        assert_eq!(ai_title_from(&file, old.end).unwrap(), Scan { start: 0, end: len(&file), title: Some("C".into()) });
+        assert_eq!(ai_title_from(&dir.join("missing.jsonl"), 0), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // The CLI may be mid-write: a last line without its newline counts, but is
+    // read again whole next time.
+    #[test]
+    fn a_partial_last_line_is_read_but_not_consumed() {
+        let dir = temp_dir();
+        let file = dir.join("s.jsonl");
+        std::fs::write(&file, format!("{}\n{}", user("hi"), ai_title("D"))).unwrap();
+        let before = (user("hi").len() + 1) as u64;
+        assert_eq!(ai_title_from(&file, 0).unwrap(), Scan { start: 0, end: before, title: Some("D".into()) });
+        append(&file, "\n");
+        assert_eq!(ai_title_from(&file, before).unwrap(), Scan { start: before, end: len(&file), title: Some("D".into()) });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn each_turn_reads_on_from_the_last_one() {
+        let dir = temp_dir();
+        let file = dir.join("s.jsonl");
+        std::fs::write(&file, format!("{}\n", user("no title yet"))).unwrap();
+        assert_eq!(last_ai_title_since_last_read(&file), None);
+        append(&file, &format!("{}\n", ai_title("E")));
+        assert_eq!(last_ai_title_since_last_read(&file).as_deref(), Some("E"));
+        // Nothing new: the title found before still stands.
+        assert_eq!(last_ai_title_since_last_read(&file).as_deref(), Some("E"));
+        assert_eq!(SCANNED.lock().unwrap().get(&file).map(|(end, _)| *end), Some(len(&file)));
+        append(&file, &format!("{}\n{}\n", ai_title("F"), user("next")));
+        assert_eq!(last_ai_title_since_last_read(&file).as_deref(), Some("F"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

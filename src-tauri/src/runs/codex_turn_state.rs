@@ -17,13 +17,22 @@ use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
 
 /// Codex run → (generation of its live spawn, cwd). One small entry per run,
-/// overwritten by its next spawn.
+/// overwritten by its next spawn, removed when its drain ends ([`untrack`]).
 static TRACKED: LazyLock<Mutex<HashMap<String, (u64, PathBuf)>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// The Codex spawn `generation` of `run_id` works in `cwd`: its turns get the block.
 pub fn track(run_id: &str, generation: u64, cwd: impl AsRef<Path>) {
     let mut tracked = TRACKED.lock().unwrap_or_else(|e| e.into_inner());
     tracked.insert(run_id.to_string(), (generation, cwd.as_ref().to_path_buf()));
+}
+
+/// The drain of `run_id`'s spawn `generation` ended: forget it, unless a newer
+/// spawn of the run already took the entry over.
+pub fn untrack(run_id: &str, generation: u64) {
+    let mut tracked = TRACKED.lock().unwrap_or_else(|e| e.into_inner());
+    if tracked.get(run_id).is_some_and(|(g, _)| *g == generation) {
+        tracked.remove(run_id);
+    }
 }
 
 fn cwd_of(run_id: &str, generation: u64) -> Option<PathBuf> {
@@ -104,6 +113,18 @@ mod tests {
         assert!(parse(&prompt_line("turn-state-c", 4, "x", vec![]).await).get("state").is_none());
         track("turn-state-c", 5, &dir);
         assert!(parse(&prompt_line("turn-state-c", 3, "x", vec![]).await).get("state").is_none());
+    }
+
+    // An older drain's end leaves a newer spawn's entry; its own drain end removes it.
+    #[test]
+    fn a_drain_end_untracks_only_its_own_generation() {
+        let dir = std::env::temp_dir();
+        track("turn-state-u", 3, &dir);
+        untrack("turn-state-u", 2);
+        assert_eq!(cwd_of("turn-state-u", 3), Some(dir.clone()));
+        untrack("turn-state-u", 3);
+        assert_eq!(cwd_of("turn-state-u", 3), None);
+        assert!(!TRACKED.lock().unwrap().contains_key("turn-state-u"));
     }
 
     fn section<'a>(src: &'a str, from: &str, to: &str) -> &'a str {

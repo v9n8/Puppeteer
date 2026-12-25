@@ -333,6 +333,26 @@ async fn a_reset_is_auto_armed_once_and_a_far_one_is_not_believed() {
     assert_eq!(armed(&db, "l2-far").await, None);
 }
 
+/// `fired()` keeps a reset only while an arm for it could still send: one
+/// more than [`MAX_LATE`] old goes when the next continue is recorded, and an
+/// arm for it would be a silent too-late skip, so it cannot fire twice.
+#[test]
+fn old_fired_resets_are_forgotten_and_could_not_fire() {
+    let now = t();
+    let mut fired = HashMap::from([
+        ("a".to_string(), now - Duration::from_secs(25 * 3600)),
+        ("b".to_string(), now - Duration::from_secs(3600)),
+        ("c".to_string(), now - MAX_LATE),
+    ]);
+    forget_old_fired(&mut fired, now);
+    let mut kept: Vec<_> = fired.keys().cloned().collect();
+    kept.sort();
+    assert_eq!(kept, ["b", "c"]);
+    let arm = ArmRow { at: now - Duration::from_secs(25 * 3600), archived: false, trashed: false, mode: Some("default".into()) };
+    assert_eq!(fire_decision(&arm, false, now), Err(Skip::TooLate));
+    assert!(!Skip::TooLate.loud());
+}
+
 /// The body of `fn <name>` in `src` (up to the next `\n}\n`). A Windows checkout has CRLF.
 fn body(src: &str, name: &str) -> String {
     let src = src.replace("\r\n", "\n");

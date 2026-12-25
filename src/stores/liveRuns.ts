@@ -960,6 +960,7 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
     toolIndexes.delete(runId)
     lastTouched.delete(runId)
     activeRunIds.delete(runId)
+    activatedGenerations.delete(runId)
     seenPermissionIds.delete(runId)
   }
 

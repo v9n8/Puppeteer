@@ -116,4 +116,74 @@ pub(super) async fn on_watchdog_tick(
                         *exit_deadline = Some(tokio::time::Instant::now() + SIDECAR_EXIT_GRACE);
                     }
                 }
+                // Input closed (after a `result`, a refused turn, a Stop's close)
+                // but the process lives on: `session_over` never fires for it. A
+                // turn still running after its input closed (`end_run_input`) is
+                // not a hang.
+                let closed_alive = !turn_active
+                    && exit_deadline.is_none()
+                    && registry.lock().await.own_mut(run_id, generation)
+                        .is_some_and(|h| h.stdin.is_none() && matches!(h.child.try_wait(), Ok(None)));
+                if exit_overdue(&mut liveness.exit_wait, closed_alive, tokio::time::Instant::now()) {
+                    watchdog_line(app, log_buf, remote_bus, run_id, "warn", EXIT_WAIT_NOTICE).await;
+                }
+}
+
+/// How long a sidecar may take to exit after its input closed before the run
+/// says so. It is not stopped: as with every liveness notice, only the user can
+/// tell a slow MCP shutdown from a hung one.
+pub(super) const EXIT_WAIT_NOTICE_AFTER: std::time::Duration = std::time::Duration::from_secs(60);
+const EXIT_WAIT_NOTICE: &str = "⚠ The session's input was closed a minute ago, but its process has not exited yet (an MCP server or a tool it started may be hanging). The run stays open until it exits; Stop ends it.";
+
+/// `wait`: when the input was first seen closed with the process alive, and
+/// whether that was told. True exactly once, [`EXIT_WAIT_NOTICE_AFTER`] later;
+/// cleared when that state ends (input back on a warm adopt, process gone).
+pub(super) fn exit_overdue(wait: &mut Option<(tokio::time::Instant, bool)>, closed_alive: bool, now: tokio::time::Instant) -> bool {
+    if !closed_alive {
+        *wait = None;
+        return false;
+    }
+    let (since, told) = wait.get_or_insert((now, false));
+    if *told || now.duration_since(*since) < EXIT_WAIT_NOTICE_AFTER {
+        return false;
+    }
+    *told = true;
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{exit_overdue, EXIT_WAIT_NOTICE_AFTER};
+    use std::time::Duration;
+    use tokio::time::Instant;
+
+    #[test]
+    fn a_closed_input_with_a_live_process_is_told_once_after_a_minute() {
+        let t0 = Instant::now();
+        let mut wait = None;
+        assert!(!exit_overdue(&mut wait, false, t0));
+        assert!(wait.is_none(), "an open input starts no wait");
+        assert!(!exit_overdue(&mut wait, true, t0));
+        assert!(!exit_overdue(&mut wait, true, t0 + EXIT_WAIT_NOTICE_AFTER - Duration::from_secs(1)));
+        assert!(exit_overdue(&mut wait, true, t0 + EXIT_WAIT_NOTICE_AFTER));
+        assert!(!exit_overdue(&mut wait, true, t0 + EXIT_WAIT_NOTICE_AFTER + Duration::from_secs(15)), "told once");
+
+        // Input back (a warm adopt) or the process gone: the wait starts over.
+        assert!(!exit_overdue(&mut wait, false, t0 + Duration::from_secs(80)));
+        assert!(wait.is_none());
+        let t1 = t0 + Duration::from_secs(90);
+        assert!(!exit_overdue(&mut wait, true, t1));
+        assert!(!exit_overdue(&mut wait, true, t0 + EXIT_WAIT_NOTICE_AFTER + Duration::from_secs(60)));
+        assert!(exit_overdue(&mut wait, true, t1 + EXIT_WAIT_NOTICE_AFTER));
+    }
+
+    /// The tick needs a live drain, so its wiring is checked in the source: a
+    /// turn still running after `end_run_input` closed the input never counts.
+    #[test]
+    fn a_running_turn_never_waits_for_the_exit() {
+        let src = include_str!("drain_tick.rs").replace("\r\n", "\n");
+        let tick = &src[src.find("pub(super) async fn on_watchdog_tick(").unwrap()..src.find("#[cfg(test)]").unwrap()];
+        assert!(tick.contains("let closed_alive = !turn_active\n                    && exit_deadline.is_none()\n"));
+        assert!(tick.contains("if exit_overdue(&mut liveness.exit_wait, closed_alive, "));
+    }
 }

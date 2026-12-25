@@ -11,6 +11,8 @@ Every message used to start a new sidecar and a new `claude` CLI. That start-up 
 - **Switching in place never runs a turn on old settings.** The sidecar applies the change with the SDK's setters and answers `_puppeteer_reconfigured`. A refusal, an error or no answer within 5 s closes the process and spawns a new one. Clearing a model or effort back to the default, and crossing `bypassPermissions` (its permission callback is wired at spawn), cannot be done in place.
 - **Only turns that ended well park.** Claude engine only, a user turn with a `success` result, not a Stop, in a session somebody watches. Anything else closes as before.
 - **A parked process closes at once** on an account switch, archive, trash, rewind, fork, app quit, or engine traffic while parked. Its drain then ends quietly because the park already said everything.
+- **Engine traffic** means a line that could start or continue a turn. Ignored while parked: the sidecar's own `_puppeteer_*` lines, a `system` line of subtype `status` or `commands_changed`, a `prompt_suggestion`, and a `rate_limit_event` within 30 s of the park (`RATE_LIMIT_GRACE`); a later one is a request the session made by itself, so it counts. See `warm_idle::engine_traffic`.
+- **Lines after `result` go out app-wide.** `run:done` is announced at the park, so the window has already dropped the run's own listeners when the prompt suggestion arrives, about a second after `result`. It reaches the window through the app-wide `run:suggestion` event, like `run:context`.
 - **Kill switch:** `PUPPETEER_CLAUDE_KEEP_WARM=0` in the environment, or the setting `claude_keep_warm` set to `0`. There is no UI toggle.
 
 ## Not covered here

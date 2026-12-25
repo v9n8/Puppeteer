@@ -76,7 +76,8 @@ fn set_offer(run_id: &str, at: Option<DateTime<Utc>>) {
 
 /// Run → the reset its automatic continue already went out for: a turn the
 /// plan rejects again with that same reset (a stale or skewed time) is offered
-/// again, never re-armed by itself, so it cannot loop.
+/// again, never re-armed by itself, so it cannot loop. Entries more than a day
+/// old go ([`forget_old_fired`]).
 fn fired() -> &'static Mutex<HashMap<String, DateTime<Utc>>> {
     static FIRED: OnceLock<Mutex<HashMap<String, DateTime<Utc>>>> = OnceLock::new();
     FIRED.get_or_init(Default::default)
@@ -84,6 +85,13 @@ fn fired() -> &'static Mutex<HashMap<String, DateTime<Utc>>> {
 
 fn fired_for(run_id: &str, at: DateTime<Utc>) -> bool {
     fired().lock().unwrap_or_else(|e| e.into_inner()).get(run_id) == Some(&at)
+}
+
+/// Drop the entries whose reset is more than [`MAX_LATE`] old: an arm for such
+/// a time never sends ([`fire_decision`] skips it as too late), so forgetting
+/// it cannot let a continue go out twice for one reset.
+fn forget_old_fired(fired: &mut HashMap<String, DateTime<Utc>>, now: DateTime<Utc>) {
+    fired.retain(|_, at| now <= *at + MAX_LATE);
 }
 
 fn wake() -> &'static Notify {
@@ -338,7 +346,9 @@ where
             Err(skip) => Outcome::Skipped(skip),
             Ok(mode) => match send(id.clone(), MESSAGE, mode).await {
                 Ok(()) => {
-                    fired().lock().unwrap_or_else(|e| e.into_inner()).insert(id.clone(), at);
+                    let mut fired = fired().lock().unwrap_or_else(|e| e.into_inner());
+                    forget_old_fired(&mut fired, now);
+                    fired.insert(id.clone(), at);
                     Outcome::Sent
                 }
                 Err(e) if e.starts_with("BUDGET_EXCEEDED") => Outcome::Skipped(Skip::Budget(e)),

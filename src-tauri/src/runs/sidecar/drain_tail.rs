@@ -23,6 +23,7 @@ pub(super) async fn finish_drain(
     closed_signal: Option<String>,
     stop_reason: Option<String>,
 ) {
+    crate::runs::codex_turn_state::untrack(&run_id, generation);
     // The process has exited, so its transcript tail is on disk: mirrored.
     if let Some(changed) = crate::commands::transcript_baseline::release(&db_pool, &run_id, generation).await {
         crate::runs::log_changed::announce(&app, &run_id, &changed);
@@ -255,5 +256,15 @@ mod tests {
         let body = &src[src.find("pub(super) async fn finish_drain(").unwrap()..src.find("#[cfg(test)]").unwrap()];
         let release = body.find("transcript_baseline::release(").expect("the drain end releases");
         assert!(release < body.find("take_quiet(").unwrap());
+    }
+
+    /// Every drain end, a parked process' quiet one included, drops its Codex
+    /// turn-state entry (a no-op for another generation or a Claude run).
+    #[test]
+    fn every_drain_end_forgets_its_codex_turn_state() {
+        let src = include_str!("drain_tail.rs");
+        let body = &src[src.find("pub(super) async fn finish_drain(").unwrap()..src.find("#[cfg(test)]").unwrap()];
+        let untrack = body.find("crate::runs::codex_turn_state::untrack(&run_id, generation);").expect("the drain end untracks");
+        assert!(untrack < body.find("take_quiet(").unwrap());
     }
 }

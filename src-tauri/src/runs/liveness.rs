@@ -206,6 +206,9 @@ pub struct Liveness {
     unmonitored_next: Duration,
     long_tools_noticed: HashSet<String>,
     permissions: HashMap<String, PermissionWait>,
+    /// The drain's "input closed, process still alive" wait: since when, and
+    /// whether it was told (`drain_tick::exit_overdue`).
+    pub(crate) exit_wait: Option<(Instant, bool)>,
 }
 
 impl Liveness {
@@ -222,6 +225,7 @@ impl Liveness {
             unmonitored_next: QUIET_NOTICE_AFTER,
             long_tools_noticed: HashSet::new(),
             permissions: HashMap::new(),
+            exit_wait: None,
         }
     }
 
