@@ -40,7 +40,7 @@ test('the side chat registers "Ask on the side" in the main window only, on the 
   assert.ok(reg, 'registration sits under !isSessionWindow')
   assert.match(reg[0], /surface: selectionSurface\.surface/)
   assert.match(reg[0], /available: \(\) => available\.value/)
-  assert.match(reg[0], /await selectionQuote\(id, text, anchor\)/)
+  assert.match(reg[0], /ask: async \(text, anchor, note\) =>[\s\S]*?await selectionQuote\(id, text, anchor, note\)/)
   assert.match(reg[0], /if \(!id \|\| !available\.value\) return 'failed'/)
   assert.match(reg[0], /currentRunId\.value !== id\) return 'skipped'/)
   assert.match(reg[0], /return openDraft\(q\)/)
@@ -58,7 +58,13 @@ test('the toolbar shows it through canAskSideOn and toasts only for an unreporte
   assert.match(src, /askSide: canAskSideOn\(selectionAskSide\.value, surface\) \? selectionAskSide\.value : null/)
   assert.match(src, /canAskSide: b\.askSide !== null/)
   assert.match(src, /askSide: MessagesSquare/)
-  assert.match(src, /case 'askSide':[\s\S]*?askSideFailedToast\(await b\.askSide\.ask\(b\.text, anchorFromRange\(b\.range\)\)\)\) toast\.error\(t\('selection\.askSideFailed'\)\)[\s\S]*?break/)
+  // SE-49: it opens the Quote popover first; only Save asks for the tab, with the note.
+  const askCase = src.match(/case 'askSide':([\s\S]*?)break/)
+  assert.ok(askCase, 'askSide case')
+  assert.match(askCase[1], /quoteNote\.value = \{/)
+  assert.match(askCase[1], /target: askSideQuoteTarget\(b\.askSide, t\('run\.sideChat\.untitled'\), \(\) => toast\.error\(t\('selection\.askSideFailed'\)\)\)/)
+  assert.match(askCase[1], /anchor: anchorFromRange\(b\.range\)/)
+  assert.doesNotMatch(askCase[1], /\.ask\(/, 'no tab before Save')
 })
 
 test('the side chat panel and the fullscreen view never offer it (surfaces of their own)', () => {

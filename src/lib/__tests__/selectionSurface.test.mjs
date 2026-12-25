@@ -6,6 +6,7 @@ import {
   ACTION_FEATURES,
   SELECTION_ACTIONS,
   askSideFailedToast,
+  askSideQuoteTarget,
   canAskSideOn,
   canTranslate,
   copyMdText,
@@ -187,6 +188,45 @@ test('askSideFailedToast: only a failure nobody reported gets the bar\'s toast',
   assert.equal(askSideFailedToast('failed'), true)
   // The side chat already said why (its list failed), a tab was made, or another session came on screen.
   for (const result of ['reported', 'made', 'skipped']) assert.equal(askSideFailedToast(result), false, result)
+})
+
+test('askSideQuoteTarget: nothing is asked until the Quote popover saves; then the note goes along', async () => {
+  const calls = []
+  const owner = { ask: async (...args) => (calls.push(args), 'made') }
+  let failed = 0
+  const target = askSideQuoteTarget(owner, 'New side chat', () => failed++)
+  assert.equal(target.label, 'New side chat')
+  assert.deepEqual(calls, [])
+  const anchor = { kind: 'log', turn: 2 }
+  target.append('picked text', anchor, 'why is this?')
+  await new Promise((r) => setTimeout(r, 0))
+  assert.deepEqual(calls, [['picked text', anchor, 'why is this?']])
+  assert.equal(failed, 0)
+  target.append('no anchor', undefined, 'n')
+  await new Promise((r) => setTimeout(r, 0))
+  assert.deepEqual(calls[1], ['no anchor', null, 'n'])
+})
+
+test('askSideQuoteTarget: only a failure nobody reported calls onFailed', async () => {
+  for (const [result, expected] of [['failed', 1], ['reported', 0], ['made', 0], ['skipped', 0]]) {
+    let failed = 0
+    askSideQuoteTarget({ ask: async () => result }, 'x', () => failed++).append('t', null, 'n')
+    await new Promise((r) => setTimeout(r, 0))
+    assert.equal(failed, expected, result)
+  }
+})
+
+test('askSideQuoteTarget: an ask that throws calls onFailed once', async () => {
+  const warn = console.warn
+  console.warn = () => {}
+  try {
+    let failed = 0
+    askSideQuoteTarget({ ask: async () => { throw new Error('x') } }, 'x', () => failed++).append('t', null, 'n')
+    await new Promise((r) => setTimeout(r, 0))
+    assert.equal(failed, 1)
+  } finally {
+    console.warn = warn
+  }
 })
 
 test('Quote needs a target', () => {

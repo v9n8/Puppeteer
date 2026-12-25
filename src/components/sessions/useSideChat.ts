@@ -697,10 +697,10 @@ export function provideSideChat(session: RunSession) {
     const askSide: SelectionAskSide = {
       surface: selectionSurface.surface,
       available: () => available.value,
-      ask: async (text, anchor) => {
+      ask: async (text, anchor, note) => {
         const id = currentRunId.value
         if (!id || !available.value) return 'failed'
-        const q = await selectionQuote(id, text, anchor)
+        const q = await selectionQuote(id, text, anchor, note)
         // A prompt's scan can outlast a switch: the side chat on screen is another session's then.
         if (currentRunId.value !== id) return 'skipped'
         if (win.isAway(id)) return win.forward(id, { kind: 'draft', quote: q, picks: picksNow() }).then(() => 'made' as const)

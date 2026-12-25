@@ -143,8 +143,8 @@ export interface SelectionAskSide {
   surface: SelectionSurface
   /** The session on screen can take a side chat now. */
   available: () => boolean
-  /** A new side chat tab with the text as a quote card in its composer; never sends. */
-  ask: (text: string, anchor: QuoteAnchor | PromptAnchor | null) => Promise<AskSideResult>
+  /** A new side chat tab with the text as a quote card (with the note typed in the Quote popover) in its composer; never sends. */
+  ask: (text: string, anchor: QuoteAnchor | PromptAnchor | null, note?: string) => Promise<AskSideResult>
 }
 
 /** Surfaces declared in this window, in mount order. */

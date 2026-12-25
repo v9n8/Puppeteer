@@ -93,6 +93,32 @@ export function askSideFailedToast(result: AskSideResult): boolean {
 }
 
 /**
+ * "Ask on the side" as the Quote popover's target (SE-49): the popover takes the
+ * note first, and only its Save asks the side chat for the tab, note included.
+ * Cancel never calls `append`, so no tab is made.
+ */
+export function askSideQuoteTarget<A>(
+  owner: { ask: (text: string, anchor: A | null, note?: string) => Promise<AskSideResult> },
+  label: string,
+  onFailed: () => void,
+): { label: string; append: (text: string, anchor?: A | null, note?: string) => void } {
+  return {
+    label,
+    append: (text, anchor, note) => {
+      owner.ask(text, anchor ?? null, note).then(
+        (result) => {
+          if (askSideFailedToast(result)) onFailed()
+        },
+        (e) => {
+          console.warn('ask on the side failed', e)
+          onFailed()
+        },
+      )
+    },
+  }
+}
+
+/**
  * Whether a selection on `surface` gets "Ask on the side" (SE-14): only in the
  * log of the session the side chat sits beside, while it can fork that session.
  * Its own panel, the message fullscreen view and every other surface are

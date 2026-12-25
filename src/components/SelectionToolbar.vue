@@ -16,7 +16,7 @@ import { useToast } from '@/composables/useToast'
 import { openItemCreateWindow } from '@/lib/itemWindow'
 import { anchorFromRange } from '@/lib/quoteAnchor'
 import {
-  askSideFailedToast,
+  askSideQuoteTarget,
   canAskSideOn,
   canTranslate,
   copyMdText,
@@ -190,9 +190,17 @@ async function run(action: SelectionAction) {
       }
       break
     case 'askSide':
-      // The anchor is read off the selection now, before the new tab's composer takes the focus.
-      // No tab made: the selection is still on screen, so nothing else is kept for it.
-      if (b.askSide && askSideFailedToast(await b.askSide.ask(b.text, anchorFromRange(b.range)))) toast.error(t('selection.askSideFailed'))
+      // The same Quote popover, aimed at a new side chat: the tab is made only
+      // when the note is saved, so a cancelled popover leaves nothing behind.
+      if (b.askSide) {
+        quoteNote.value = {
+          surface: b.surface,
+          target: askSideQuoteTarget(b.askSide, t('run.sideChat.untitled'), () => toast.error(t('selection.askSideFailed'))),
+          text: b.text,
+          anchor: anchorFromRange(b.range),
+          at: { left: at.x, top: at.y, bottom: at.y },
+        }
+      }
       break
     case 'translate':
       translation.value = { surface: b.surface, text: b.text, runId: b.runId, ...at }
