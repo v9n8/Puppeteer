@@ -32,6 +32,7 @@ mod secret_paths;
 mod secret_vault;
 mod secrets;
 mod slack_threads;
+mod startup_error;
 mod storage_cleanup;
 mod webkit_env;
 
@@ -131,8 +132,17 @@ pub fn run() {
             tauri::async_runtime::spawn_blocking(commands::files::quicklook::prune_at_startup);
 
             let db_path = app_data_dir.join("data.db");
-            let db = tauri::async_runtime::block_on(db::init_db(&db_path))
-                .expect("Failed to initialize database");
+            let logs_dir = app_data_dir.join("logs");
+            let db = match tauri::async_runtime::block_on(db::init_db(&db_path)) {
+                Ok(db) => db,
+                Err(e) => {
+                    // `{e:#}`: anyhow's cause chain (e.g. sqlx's missing-migration text).
+                    let error = format!("{e:#}");
+                    startup_error::fail(app.handle(), "startup_db_failed", "open its database", &error, &db_path, &logs_dir);
+                    // Not `Err`: `.build(..).expect(..)` would panic before the dialog shows.
+                    return Ok(());
+                }
+            };
             // Before any banner: a restart keeps a "Pause notifications" deadline.
             tauri::async_runtime::block_on(commands::notifications::pause::load(&db));
             tauri::async_runtime::block_on(asset_scope::refresh(app.handle(), &db));
@@ -231,7 +241,7 @@ pub fn run() {
                 approvals.clone(),
                 broker_runs.clone(),
             ));
-            let broker_handle = tauri::async_runtime::block_on(start_broker(
+            let broker_handle = match tauri::async_runtime::block_on(start_broker(
                 db.clone(),
                 BrokerConfig {
                     // Tách socket theo build để bản dev và bản đã cài không
@@ -249,8 +259,13 @@ pub fn run() {
                         tf_store: Some(db.clone()),
                     },
                 },
-            ))
-            .expect("Failed to start credential broker");
+            )) {
+                Ok(h) => h,
+                Err(e) => {
+                    startup_error::fail(app.handle(), "startup_broker_failed", "start its credential broker", &e, &db_path, &logs_dir);
+                    return Ok(());
+                }
+            };
             // Conductor registry (managed below); the proxy reaches the conductor for its runs.
             let conductor_state = conductor::ConductorState::new();
             // git's loopback auth-injecting proxy (AU-08), MCP headers / Google (AU-09).
