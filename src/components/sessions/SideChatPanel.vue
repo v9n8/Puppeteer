@@ -24,6 +24,7 @@ import { useRunPanes } from './useRunPanes'
 import { useRunSession } from './useRunSession'
 import { useSideChat } from './useSideChat'
 import { useSideChatFollow } from './useSideChatFollow'
+import { useSideChatSentQuotes } from './useSideChatSentQuotes'
 
 const { t } = useI18n()
 // `fill`: its own window (SE-41), the panel takes the whole width.
@@ -32,6 +33,8 @@ const { renderText, fileMatcher, fileExists, pathChecker, fileListVersion, openF
 const { state, tab, side, sideRunning, entries, contextLost, bringBack, quoteHere, quoteReveal } = useSideChat()
 // Beside the session its width is the user's, dragged on its left edge.
 const panes = useRunPanes()
+// Sent messages' quote cards: the side log works out their links itself (the rows' offsets are the side log's).
+const { quoteSets, followSentQuote } = useSideChatSentQuotes()
 
 const panelEl = ref<HTMLElement | null>(null)
 const logEl = ref<HTMLElement | null>(null)
@@ -102,9 +105,11 @@ const { onLogScroll } = useSideChatFollow(logEl, () => tab.value?.key, () => ent
         :path-checker="pathChecker"
         :project-path="project?.path"
         :quote-reveal="quoteReveal"
+        :quote-sets="quoteSets"
         group-steps
         @open-file="openFile"
         @open-url="onOpenUrl"
+        @quote-jump="followSentQuote"
       />
     </div>
 

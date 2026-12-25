@@ -345,6 +345,8 @@ export interface QuoteCard {
   quote: RunQuote
   /** An entry or prompt quote whose source is still in the log, or a file quote. */
   jumpable: boolean
+  /** No link by rule (the side chat's log), not a missing source: not shown as gone. */
+  linkless?: boolean
 }
 
 /** One prompt's quotes as the message bubble shows them. */

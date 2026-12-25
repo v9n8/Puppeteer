@@ -5,8 +5,9 @@
 // text so it can be selected (WebKit selects nothing inside a <button>); only
 // the arrow icon leads to the source, when it is still there. Its hover tint is
 // `foreground/5`, not `accent`: in the dark theme `accent` is the bubble's own
-// colour, so it did not show. A gone source is dashed. Both buttons are 28px
-// targets; negative margins keep them from spreading the card.
+// colour, so it did not show. A gone source is dashed; a card with no link by
+// rule (the side chat's log) is neither dashed nor labelled. Both buttons are
+// 28px targets; negative margins keep them from spreading the card.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowUpRight, ChevronDown, CornerDownRight, FileSymlink, FileText, Unlink } from 'lucide-vue-next'
@@ -19,7 +20,7 @@ const emit = defineEmits<{ open: [] }>()
 const { t } = useI18n()
 
 const isFile = computed(() => props.card.quote.kind === 'file')
-const gone = computed(() => (props.card.quote.kind === 'entry' || props.card.quote.kind === 'prompt') && !props.card.jumpable)
+const gone = computed(() => (props.card.quote.kind === 'entry' || props.card.quote.kind === 'prompt') && !props.card.jumpable && !props.card.linkless)
 const title = computed(() => (isFile.value ? t('streamLog.quotes.openFile') : t('streamLog.quotes.goToSource')))
 const sourceLabel = computed(() => {
   const q = props.card.quote
