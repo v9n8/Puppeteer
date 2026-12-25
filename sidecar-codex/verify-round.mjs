@@ -1,5 +1,5 @@
 // Verify before done on Codex, the twin of the Claude sidecar's `Stop` hook
-// (sidecar/main.mjs verifyOnStopHooks). Codex has no hook the sidecar can
+// (sidecar/run-options.mjs verifyOnStopHooks). Codex has no hook the sidecar can
 // block a turn's end with, so when a user turn changed files and ran no check,
 // the sidecar holds that turn's `result` and starts one more turn on the same
 // thread with VERIFY_REASON (the verify round). The user turn then ends once,
