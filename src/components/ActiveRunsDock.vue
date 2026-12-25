@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { Activity, ChevronDown, ChevronUp } from 'lucide-vue-next'
@@ -26,6 +27,9 @@ const router = useRouter()
 const { t } = useI18n()
 const { displayRows, waitingCount, doneCount, activeRunId, isFailure, failureLabel, label, projectName, open } =
   useActiveRunRows()
+// Read out and shown on hover, so the amber / green counts are not a bare number.
+const waitingLabel = computed(() => t('misc.activeRuns.waitingCount', { n: waitingCount.value }, waitingCount.value))
+const doneLabel = computed(() => t('misc.activeRuns.doneCount', { n: doneCount.value }, doneCount.value))
 
 function seeAll() {
   router.push('/running').catch(() => {})
@@ -49,11 +53,19 @@ function seeAll() {
           <span
             v-if="waitingCount > 0"
             class="flex h-4 min-w-[16px] items-center justify-center rounded-full bg-warning px-1 text-2xs font-medium text-warning-foreground leading-none"
-          >{{ waitingCount }}</span>
+            :title="waitingLabel"
+          >
+            <span aria-hidden="true">{{ waitingCount }}</span>
+            <span class="sr-only">{{ waitingLabel }}</span>
+          </span>
           <span
             v-else-if="doneCount > 0"
             class="flex h-4 min-w-[16px] items-center justify-center rounded-full bg-success px-1 text-2xs font-medium text-success-foreground leading-none"
-          >{{ doneCount }}</span>
+            :title="doneLabel"
+          >
+            <span aria-hidden="true">{{ doneCount }}</span>
+            <span class="sr-only">{{ doneLabel }}</span>
+          </span>
         </button>
       </ActiveRunsPopup>
       <button
@@ -75,11 +87,19 @@ function seeAll() {
         <span
           v-if="waitingCount > 0"
           class="flex h-4 min-w-[16px] items-center justify-center rounded-full bg-warning px-1 text-2xs font-medium text-warning-foreground leading-none"
-        >{{ waitingCount }}</span>
+          :title="waitingLabel"
+        >
+          <span aria-hidden="true">{{ waitingCount }}</span>
+          <span class="sr-only">{{ waitingLabel }}</span>
+        </span>
         <span
           v-else-if="doneCount > 0"
           class="flex h-4 min-w-[16px] items-center justify-center rounded-full bg-success px-1 text-2xs font-medium text-success-foreground leading-none"
-        >{{ doneCount }}</span>
+          :title="doneLabel"
+        >
+          <span aria-hidden="true">{{ doneCount }}</span>
+          <span class="sr-only">{{ doneLabel }}</span>
+        </span>
         <button
           type="button"
           class="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"

@@ -322,12 +322,16 @@ async function jumpTo(projectId: string) {
         </span>
 
         <!-- pending-permission badge (summed across the project's runs) -->
-        <CountPill v-if="stateOf(tab.projectId).pending > 0" tone="warning">{{ stateOf(tab.projectId).pending }}</CountPill>
+        <CountPill
+          v-if="stateOf(tab.projectId).pending > 0"
+          tone="warning"
+          :label="t('misc.tabs.waiting', { n: stateOf(tab.projectId).pending }, stateOf(tab.projectId).pending)"
+        >{{ stateOf(tab.projectId).pending }}</CountPill>
         <!-- unread sessions: the info colour of History's unread dot, not the warning above -->
         <CountPill
           v-if="unreadCounts.get(tab.projectId)"
           tone="info"
-          :title="t('misc.tabs.unread', { n: unreadCounts.get(tab.projectId) }, unreadCounts.get(tab.projectId) ?? 0)"
+          :label="t('misc.tabs.unread', { n: unreadCounts.get(tab.projectId) }, unreadCounts.get(tab.projectId) ?? 0)"
         >{{ unreadCounts.get(tab.projectId) }}</CountPill>
 
         <!-- close -->

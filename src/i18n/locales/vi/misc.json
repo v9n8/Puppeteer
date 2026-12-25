@@ -52,7 +52,8 @@
     "clearColor": "Bỏ màu",
     "clearIcon": "Bỏ biểu tượng",
     "allTabs": "Mọi tab đang mở",
-    "unread": "{n} Session chưa đọc"
+    "unread": "{n} Session chưa đọc",
+    "waiting": "{n} run đang chờ quyền | {n} run đang chờ quyền"
   },
   "translate": {
     "heading": "Bản dịch",
@@ -80,6 +81,8 @@
     "collapse": "Thu gọn dock",
     "expand": "Mở rộng dock",
     "compactLabel": "{n} run đang chạy | {n} run đang chạy",
+    "waitingCount": "{n} run đang chờ quyền | {n} run đang chờ quyền",
+    "doneCount": "{n} run đã xong | {n} run đã xong",
     "popupSummary": "{n} · {w} chờ bạn",
     "seeAll": "Xem tất cả ở màn Đang chạy",
     "seeAllCount": "Xem tất cả ({n})",

@@ -52,7 +52,8 @@
     "clearColor": "Clear color",
     "clearIcon": "Clear icon",
     "allTabs": "All open tabs",
-    "unread": "{n} unread Session | {n} unread Sessions"
+    "unread": "{n} unread Session | {n} unread Sessions",
+    "waiting": "{n} run waiting for permission | {n} runs waiting for permission"
   },
   "translate": {
     "heading": "Translation",
@@ -80,6 +81,8 @@
     "collapse": "Collapse dock",
     "expand": "Expand dock",
     "compactLabel": "{n} run active | {n} runs active",
+    "waitingCount": "{n} run waiting for permission | {n} runs waiting for permission",
+    "doneCount": "{n} run done | {n} runs done",
     "popupSummary": "{n} · {w} waiting for you",
     "seeAll": "See all in Running",
     "seeAllCount": "See all ({n})",
