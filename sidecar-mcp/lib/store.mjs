@@ -517,11 +517,13 @@ export function listServers({ scope = 'project' } = {}) {
       .prepare(
         `SELECT ${cols}, ps.role AS role FROM servers s
          JOIN project_servers ps ON ps.server_id = s.id
-         WHERE ps.project_id = ? ORDER BY ps.role, s.label`,
+         WHERE ps.project_id = ? AND s.deleted_at IS NULL ORDER BY ps.role, s.label`,
       )
       .all(projectId);
   }
-  return db().prepare(`SELECT ${cols}, NULL AS role FROM servers s ORDER BY s.label`).all();
+  return db()
+    .prepare(`SELECT ${cols}, NULL AS role FROM servers s WHERE s.deleted_at IS NULL ORDER BY s.label`)
+    .all();
 }
 
 // ---- Git accounts -------------------------------------------------------------
@@ -587,7 +589,7 @@ export function getServer(id) {
   return db()
     .prepare(
       `SELECT id, label, host, port, username, auth_method, private_key_path, tags, status, last_checked_at
-       FROM servers WHERE id = ?`,
+       FROM servers WHERE id = ? AND deleted_at IS NULL`,
     )
     .get(id);
 }

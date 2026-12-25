@@ -12,13 +12,7 @@
     },
     "statusLegend": "Kết quả kiểm tra",
     "testTitle": "Kiểm tra kết nối",
-    "confirmDelete": {
-      "title": "Xóa server",
-      "message": "Xóa server \"{label}\"? Thao tác này cũng xóa passphrase đã lưu. Không thể hoàn tác.",
-      "impact": "{count} Project đang bật máy chủ này sẽ không còn nó: {names}."
-    },
     "toast": {
-      "deleted": "Đã xóa",
       "testAllSummary": "{online} trực tuyến / {offline} ngoại tuyến"
     },
     "searchPlaceholder": "Tìm nhãn, host, user, thẻ",

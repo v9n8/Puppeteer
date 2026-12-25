@@ -92,8 +92,3 @@ export function serverDot(status: ServerStatus, testing: boolean): ServerDot {
   }[status]
   return { tone: status, labelKey }
 }
-
-/** Project names for the Delete box ("A, B"); '' when no project uses the server. */
-export function deleteImpactNames(projects: ReadonlyArray<{ name: string }>): string {
-  return projects.map((p) => p.name).join(', ')
-}

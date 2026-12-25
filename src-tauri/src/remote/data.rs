@@ -268,7 +268,7 @@ pub async fn project_toggles(db: &Db, project_id: &str) -> Result<StreamPayload,
         db,
         "SELECT s.id, s.label AS name, EXISTS(SELECT 1 FROM project_servers p \
          WHERE p.project_id = ? AND p.server_id = s.id) AS enabled \
-         FROM servers s ORDER BY s.label COLLATE NOCASE",
+         FROM servers s WHERE s.deleted_at IS NULL ORDER BY s.label COLLATE NOCASE",
         project_id,
     )
     .await?;
@@ -299,6 +299,16 @@ async fn exists(db: &Db, table: &str, id: &str) -> bool {
         .ok()
         .flatten()
         .is_some()
+}
+
+/// A server in the Trash is gone to the phone: a stale tap is `not_found`,
+/// not a failed write.
+async fn live_server_id(db: &Db, item_id: Option<&str>) -> Result<String, RejectReason> {
+    let id = valid_id(item_id)?;
+    vps_servers::require_live_server(db, &id)
+        .await
+        .map_err(|_| RejectReason::NotFound)?;
+    Ok(id)
 }
 
 // ---- Dispatch ----------------------------------------------------------------
@@ -520,10 +530,7 @@ async fn toggle_set(ctx: &HandlerCtx, cmd: &CmdPayload) -> DataResult {
             }
         }
         ToggleKind::Server => {
-            let id = valid_id(cmd.item_id.as_deref())?;
-            if !exists(db, "servers", &id).await {
-                return Err(RejectReason::NotFound.into());
-            }
+            let id = live_server_id(db, cmd.item_id.as_deref()).await?;
             vps_servers::set_project_server_enabled(db, &pid, &id, enabled).await
         }
         ToggleKind::GithubAccount
@@ -706,6 +713,52 @@ mod tests {
         for bad in [None, Some(""), Some("account"), Some("MCP")] {
             assert_eq!(ToggleKind::parse(bad), Err(RejectReason::Malformed));
         }
+    }
+
+    #[tokio::test]
+    async fn project_toggles_skip_trashed_servers() {
+        let db = crate::slack_threads::tests::memory_db().await;
+        for sql in [
+            "INSERT INTO servers \
+             (id, label, host, port, username, auth_method, created_at, deleted_at) \
+             VALUES ('v1', 'prod', 'h1', 22, 'root', 'agent', 'c', NULL), \
+                    ('v2', 'old', 'h2', 22, 'root', 'agent', 'c', 'x')",
+            "INSERT INTO project_servers (project_id, server_id, role, created_at) \
+             VALUES ('p1', 'v2', 'staging', 'c')",
+        ] {
+            sqlx::query(sql).execute(&db).await.unwrap();
+        }
+        let v = serde_json::to_value(project_toggles(&db, "p1").await.unwrap()).unwrap();
+        assert_eq!(
+            v["servers"],
+            json!([{ "id": "v1", "name": "prod", "enabled": false }])
+        );
+    }
+
+    #[tokio::test]
+    async fn a_trashed_server_toggle_is_not_found() {
+        let db = crate::slack_threads::tests::memory_db().await;
+        sqlx::query(
+            "INSERT INTO servers \
+             (id, label, host, port, username, auth_method, created_at, deleted_at) \
+             VALUES ('v1', 'prod', 'h1', 22, 'root', 'agent', 'c', NULL), \
+                    ('v2', 'old', 'h2', 22, 'root', 'agent', 'c', 'x')",
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        assert_eq!(live_server_id(&db, Some("v1")).await, Ok("v1".into()));
+        for id in ["v2", "nope"] {
+            assert_eq!(
+                live_server_id(&db, Some(id)).await,
+                Err(RejectReason::NotFound),
+                "{id}"
+            );
+        }
+        assert_eq!(
+            live_server_id(&db, None).await,
+            Err(RejectReason::Malformed)
+        );
     }
 
     /// Collect every object key in a JSON tree.

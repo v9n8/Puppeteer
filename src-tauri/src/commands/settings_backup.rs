@@ -61,6 +61,7 @@ mod gate;
 mod home_remap;
 mod items;
 mod retired_settings;
+mod vps;
 #[path = "session_defaults_backup.rs"]
 mod sd_backup;
 #[cfg(test)]
@@ -1046,12 +1047,10 @@ async fn collect(
     }
 
     let mut vps_entries = Vec::new();
-    for row in sqlx::query(
-        "SELECT id, label, host, port, username, auth_method, private_key_path, tags FROM servers ORDER BY label",
-    )
-    .fetch_all(db)
-    .await
-    .map_err(err)?
+    for row in sqlx::query(vps::EXPORT_SERVERS_SQL)
+        .fetch_all(db)
+        .await
+        .map_err(err)?
     {
         let id: String = row.get("id");
         let key_path: Option<String> = row.get("private_key_path");
@@ -1499,20 +1498,17 @@ async fn collect_projects(db: &Db) -> Result<Vec<ProjectEntry>, String> {
              WHERE pa.project_id = ? ORDER BY a.label",
         )
         .await?;
-        let servers = sqlx::query(
-            "SELECT s.label, ps.role FROM project_servers ps JOIN servers s ON s.id = ps.server_id \
-             WHERE ps.project_id = ? ORDER BY ps.role, s.label",
-        )
-        .bind(&id)
-        .fetch_all(db)
-        .await
-        .map_err(err)?
-        .iter()
-        .map(|r| ProjectServerEntry {
-            server: r.get("label"),
-            role: r.get("role"),
-        })
-        .collect();
+        let servers = sqlx::query(vps::PROJECT_LINKS_SQL)
+            .bind(&id)
+            .fetch_all(db)
+            .await
+            .map_err(err)?
+            .iter()
+            .map(|r| ProjectServerEntry {
+                server: r.get("label"),
+                role: r.get("role"),
+            })
+            .collect();
         let session_defaults = collect_session_defaults(db, &id).await?;
         let tool_permissions = crate::commands::tool_permissions::list(db, Some(&id))
             .await?
@@ -2286,18 +2282,10 @@ async fn import_vps(
     secret: Option<&ServerSecretEntry>,
 ) -> Result<Upsert, String> {
     validate_vps_entry(entry)?;
-    let local = sqlx::query("SELECT id, private_key_path FROM servers WHERE label = ? LIMIT 1")
-        .bind(&entry.label)
-        .fetch_optional(db)
-        .await
-        .map_err(|e| e.to_string())?;
-    let (id, local_key, created) = match local {
-        Some(row) => (
-            row.get::<String, _>("id"),
-            row.get::<Option<String>, _>("private_key_path"),
-            false,
-        ),
-        None => (free_server_id(db, &entry.id).await, None, true),
+    // A server in the Trash with this label is brought back (written over like a live one).
+    let (id, local_key, created, trashed) = match vps::local_server(db, &entry.label).await? {
+        Some(l) => (l.id, l.private_key_path, false, l.trashed),
+        None => (free_server_id(db, &entry.id).await, None, true, false),
     };
 
     // Managed key: restore it from the secrets, or keep whatever this machine already has.
@@ -2371,7 +2359,12 @@ async fn import_vps(
         .map_err(|e| e.to_string())?
         .rows_affected()
             > 0;
-        if changed {
+        let revived = trashed && vps::revive(db, &id).await?;
+        if revived {
+            // Out of the Trash: the Trash screen and the Servers list refetch.
+            crate::commands::trash::emit_changed(app);
+        }
+        if revived || changed {
             Upsert::Updated
         } else {
             Upsert::Unchanged
@@ -3337,7 +3330,7 @@ async fn import_project(
     }
 
     for link in &entry.servers {
-        match id_by(db, "servers", "label", &link.server).await? {
+        match vps::live_server_id(db, &link.server).await? {
             Some(server_id) => {
                 touched |= sqlx::query(
                     "INSERT OR IGNORE INTO project_servers (project_id, server_id, role, created_at) \

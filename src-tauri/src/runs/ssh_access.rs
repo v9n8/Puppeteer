@@ -216,7 +216,7 @@ async fn mapped_servers_for_project(
                 servers.auth_method AS auth_method, servers.private_key_path AS private_key_path \
          FROM project_servers ps \
          JOIN servers ON servers.id = ps.server_id \
-         WHERE ps.project_id = ? \
+         WHERE ps.project_id = ? AND servers.deleted_at IS NULL \
          ORDER BY servers.label",
     )
     .bind(project_id)
@@ -782,7 +782,7 @@ mod tests {
             .expect("mem db");
         sqlx::query(
             "CREATE TABLE servers (id TEXT PRIMARY KEY, label TEXT, host TEXT, port INTEGER, \
-             username TEXT, auth_method TEXT, private_key_path TEXT)",
+             username TEXT, auth_method TEXT, private_key_path TEXT, deleted_at TEXT)",
         )
         .execute(&pool)
         .await
@@ -862,6 +862,37 @@ mod tests {
             .unwrap();
         let list = mapped_servers_for_project(&db, "p1").await.unwrap();
         assert_eq!(list.len(), 1, "multi-role mapping must de-dupe to one server");
+    }
+
+    #[tokio::test]
+    async fn trashed_server_gets_no_ssh_access() {
+        let db = mem_db().await;
+        sqlx::query(
+            "INSERT INTO servers \
+             (id, label, host, port, username, auth_method, private_key_path, deleted_at) \
+             VALUES ('s1','Web','h1',22,'deploy','agent',NULL,NULL), \
+                    ('s2','Old','h2',22,'root','agent',NULL,'2026-12-25T00:00:00+00:00')",
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO project_servers (project_id, server_id, role) \
+             VALUES ('p1','s1','production'),('p1','s2','production')",
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        let ids: Vec<String> = granted_servers(&db, "p1")
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|m| m.server_id)
+            .collect();
+        assert_eq!(ids, ["s1"], "a server in the Trash gets no ssh config");
+        let ctx = build_project_ssh_context(&db, "p1").await;
+        assert!(ctx.contains("h1"));
+        assert!(!ctx.contains("h2"), "nor a context line");
     }
 
     #[tokio::test]

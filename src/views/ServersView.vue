@@ -16,11 +16,13 @@ import ServerDetail,{ type ServerPrefill } from '@/components/servers/ServerDeta
 import { useActivatedRefresh } from '@/composables/useActivatedRefresh'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
+import { useTrashToast } from '@/composables/useTrashToast'
 import { errorText } from '@/lib/featureGate'
+import { invoke } from '@/lib/tauri'
+import { TRASH_COMMANDS } from '@/lib/trashKinds'
 import {
   allServerTags,
   filterServers,
-  deleteImpactNames,
   groupServers,
   serverDot,
   serverStatus,
@@ -38,6 +40,7 @@ const router = useRouter()
 const store = useServersStore()
 const { confirm } = useConfirm()
 const { toast } = useToast()
+const trashToast = useTrashToast()
 const { t } = useI18n()
 
 // ── Sidebar ─────────────────────────────────────────────────────────────────
@@ -242,23 +245,16 @@ async function testAll() {
 
 const deletingId = ref<string | null>(null)
 
+// No confirm: the server goes to the Trash (links and passphrase kept), and the toast undoes it.
 async function handleDelete(server: VpsServer) {
-  // Read fresh on every open; a failed read must not block the Delete box.
-  const users = await store.listProjectsOf(server.id).catch(() => [])
-  const impact = users.length > 0
-    ? ` ${t('servers.list.confirmDelete.impact', { count: users.length, names: deleteImpactNames(users) }, users.length)}`
-    : ''
-  if (!(await confirm({
-    title: t('servers.list.confirmDelete.title'),
-    message: t('servers.list.confirmDelete.message', { label: server.label }) + impact,
-    confirmLabel: t('common.delete'),
-  }))) return
   deletingId.value = server.id
   try {
     await store.deleteServer(server.id)
     testResults.delete(server.id)
     if (selectedId.value === server.id) navigate({ kind: 'none' })
-    toast.success(t('servers.list.toast.deleted'))
+    trashToast.movedToTrash(server.label, () =>
+      invoke(TRASH_COMMANDS.restore, { kind: 'vps_server', id: server.id }),
+    )
   } catch (e) {
     toast.error(String(e))
   } finally {

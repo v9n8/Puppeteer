@@ -363,12 +363,16 @@ fn row_to_server(row: &sqlx::sqlite::SqliteRow) -> VpsServer {
     }
 }
 
+/// A live server by id; one in the Trash is "not found" (no test, no edit).
 async fn fetch_server(db: &Db, id: &str) -> Result<VpsServer, String> {
-    let row = sqlx::query(&format!("SELECT {} FROM servers WHERE id = ?", SELECT_COLS))
-        .bind(id)
-        .fetch_one(db)
-        .await
-        .map_err(|e| format!("Server not found: {}", e))?;
+    let row = sqlx::query(&format!(
+        "SELECT {} FROM servers WHERE id = ? AND deleted_at IS NULL",
+        SELECT_COLS
+    ))
+    .bind(id)
+    .fetch_one(db)
+    .await
+    .map_err(|e| format!("Server not found: {}", e))?;
     Ok(row_to_server(&row))
 }
 
@@ -376,11 +380,16 @@ async fn fetch_server(db: &Db, id: &str) -> Result<VpsServer, String> {
 
 #[tauri::command]
 pub async fn list_vps_servers(db: State<'_, Db>) -> Result<Vec<VpsServer>, String> {
+    list_servers(db.inner()).await
+}
+
+/// Every server not in the Trash, by label.
+pub(crate) async fn list_servers(db: &Db) -> Result<Vec<VpsServer>, String> {
     let rows = sqlx::query(&format!(
-        "SELECT {} FROM servers ORDER BY label",
+        "SELECT {} FROM servers WHERE deleted_at IS NULL ORDER BY label",
         SELECT_COLS
     ))
-    .fetch_all(db.inner())
+    .fetch_all(db)
     .await
     .map_err(|e| e.to_string())?;
     Ok(rows.iter().map(row_to_server).collect())
@@ -459,11 +468,12 @@ pub async fn update_vps_server(
     crate::features::require(db.inner(), FEATURE).await?;
     // Ensure the server exists and keep its existing key path as the default
     // when the user edits other fields without selecting a replacement key.
-    let existing = sqlx::query("SELECT private_key_path FROM servers WHERE id = ?")
-        .bind(&payload.id)
-        .fetch_one(db.inner())
-        .await
-        .map_err(|e| format!("Server not found: {}", e))?;
+    let existing =
+        sqlx::query("SELECT private_key_path FROM servers WHERE id = ? AND deleted_at IS NULL")
+            .bind(&payload.id)
+            .fetch_one(db.inner())
+            .await
+            .map_err(|e| format!("Server not found: {}", e))?;
     let existing_private_key_path: Option<String> = existing.get("private_key_path");
     let effective_private_key_path = trimmed_optional(&payload.private_key_path)
         .or_else(|| trimmed_optional(&existing_private_key_path));
@@ -490,7 +500,7 @@ pub async fn update_vps_server(
 
     sqlx::query(
         "UPDATE servers SET label = ?, host = ?, port = ?, username = ?, auth_method = ?, \
-         private_key_path = ?, tags = ? WHERE id = ?",
+         private_key_path = ?, tags = ? WHERE id = ? AND deleted_at IS NULL",
     )
     .bind(payload.label.trim())
     .bind(payload.host.trim())
@@ -522,20 +532,53 @@ pub async fn update_vps_server(
     fetch_server(db.inner(), &payload.id).await
 }
 
+/// Moves the server to the Trash. Its project links, passphrase and key
+/// folder stay until it is deleted for good ([`hard_delete_server`]).
 #[tauri::command]
 pub async fn delete_vps_server(
+    app: AppHandle,
     db: State<'_, Db>,
     id: String,
 ) -> Result<(), String> {
-    // Remove the Keychain secret alongside the row.
-    let _ = secrets::delete_server_secret(&id);
-    remove_imported_private_keys(&id);
-    sqlx::query("DELETE FROM servers WHERE id = ?")
-        .bind(&id)
-        .execute(db.inner())
+    if crate::trash_kinds::vps_server::trash(db.inner(), &id).await? {
+        crate::trash_kinds::vps_server::changed(&app);
+        crate::commands::trash::emit_changed(&app);
+    }
+    Ok(())
+}
+
+/// Deletes a server for good: the row and its project links first, then the
+/// passphrase and the managed key folder, so a failed DB delete never leaves a
+/// row without its secret. Returns the key folder if it could not be removed.
+pub(crate) async fn hard_delete_server(db: &Db, id: &str) -> Result<Vec<String>, String> {
+    let mut tx = db.begin().await.map_err(|e| e.to_string())?;
+    // Guarded in the tx: an Undo or Restore landing after the caller's Trash
+    // check must not purge a live server.
+    let deleted = sqlx::query("DELETE FROM servers WHERE id = ? AND deleted_at IS NOT NULL")
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?
+        .rows_affected();
+    if deleted == 0 {
+        return Err(crate::trash_kinds::shared::NOT_IN_TRASH.to_string());
+    }
+    sqlx::query("DELETE FROM project_servers WHERE server_id = ?")
+        .bind(id)
+        .execute(&mut *tx)
         .await
         .map_err(|e| e.to_string())?;
-    Ok(())
+    tx.commit().await.map_err(|e| e.to_string())?;
+    if let Err(e) = secrets::delete_server_secret(id) {
+        tracing::warn!(event = "server_secret_delete_failed", server_id = %id, error = %e);
+    }
+    let mut leftovers = Vec::new();
+    if let Some(dir) = server_key_dir_path(id).filter(|dir| dir.exists()) {
+        if fs::remove_dir_all(&dir).is_err() {
+            leftovers.push(dir.to_string_lossy().into_owned());
+        }
+    }
+    Ok(leftovers)
 }
 
 // ---- Test connection -------------------------------------------------------
@@ -690,14 +733,19 @@ pub async fn list_project_servers(
     db: State<'_, Db>,
     project_id: String,
 ) -> Result<Vec<ProjectServer>, String> {
+    project_servers_of(db.inner(), &project_id).await
+}
+
+/// The project's servers not in the Trash (their links stay until a purge).
+async fn project_servers_of(db: &Db, project_id: &str) -> Result<Vec<ProjectServer>, String> {
     let rows = sqlx::query(&format!(
         "SELECT {}, ps.role AS role FROM project_servers ps \
          JOIN servers ON servers.id = ps.server_id \
-         WHERE ps.project_id = ? ORDER BY ps.role, servers.label",
+         WHERE ps.project_id = ? AND servers.deleted_at IS NULL ORDER BY ps.role, servers.label",
         PROJECT_SERVER_SELECT_COLS
     ))
-    .bind(&project_id)
-    .fetch_all(db.inner())
+    .bind(project_id)
+    .fetch_all(db)
     .await
     .map_err(|e| e.to_string())?;
     Ok(rows.iter().map(row_to_project_server).collect())
@@ -745,7 +793,7 @@ async fn server_projects(db: &Db, server_id: &str) -> Result<Vec<ServerProject>,
 }
 
 /// V3-52: the live Projects that have `server_id` switched on (Trash excluded), for the
-/// server's detail and the Delete box. Read-only. No project → `[]`.
+/// server's detail. Read-only. No project → `[]`.
 #[tauri::command]
 pub async fn list_server_projects(
     db: State<'_, Db>,
@@ -766,6 +814,7 @@ pub async fn map_server_to_project(
     role: String,
 ) -> Result<(), String> {
     crate::features::require(db.inner(), FEATURE).await?;
+    require_live_server(db.inner(), &server_id).await?;
     let role = role.trim();
     let role = if role.is_empty() { "production" } else { role };
     let now = chrono::Utc::now().to_rfc3339();
@@ -791,6 +840,7 @@ pub async fn set_project_server_enabled(
     server_id: &str,
     enabled: bool,
 ) -> Result<(), String> {
+    require_live_server(db, server_id).await?;
     if enabled {
         crate::features::require(db, FEATURE).await?;
         sqlx::query(
@@ -814,8 +864,18 @@ pub async fn set_project_server_enabled(
     Ok(())
 }
 
-/// Remove exactly the (project, server, role) triple.
-/// Other mappings of the same server/project are untouched.
+/// A server in the Trash takes no new or dropped project link, so a restore
+/// brings back exactly the links it had.
+pub(crate) async fn require_live_server(db: &Db, id: &str) -> Result<(), String> {
+    sqlx::query("SELECT 1 FROM servers WHERE id = ? AND deleted_at IS NULL")
+        .bind(id)
+        .fetch_optional(db)
+        .await
+        .map_err(|e| e.to_string())?
+        .map(|_| ())
+        .ok_or_else(|| "Server not found".to_string())
+}
+
 #[tauri::command]
 pub async fn unmap_server(
     db: State<'_, Db>,
@@ -823,11 +883,23 @@ pub async fn unmap_server(
     server_id: String,
     role: String,
 ) -> Result<(), String> {
+    unmap_server_role(db.inner(), &project_id, &server_id, &role).await
+}
+
+/// Remove exactly the (project, server, role) triple.
+/// Other mappings of the same server/project are untouched.
+pub(crate) async fn unmap_server_role(
+    db: &Db,
+    project_id: &str,
+    server_id: &str,
+    role: &str,
+) -> Result<(), String> {
+    require_live_server(db, server_id).await?;
     sqlx::query("DELETE FROM project_servers WHERE project_id = ? AND server_id = ? AND role = ?")
-        .bind(&project_id)
-        .bind(&server_id)
-        .bind(&role)
-        .execute(db.inner())
+        .bind(project_id)
+        .bind(server_id)
+        .bind(role)
+        .execute(db)
         .await
         .map_err(|e| e.to_string())?;
     Ok(())
@@ -946,6 +1018,38 @@ mod tests {
         assert_eq!(got[0].roles, ["production", "staging"]);
         assert_eq!(got[1].roles, ["production"]);
         assert!(server_projects(&db, "v2").await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn trashed_server_is_gone_from_lists_and_by_id() {
+        let db = crate::slack_threads::tests::memory_db().await;
+        for sql in [
+            "INSERT INTO servers \
+             (id, label, host, port, username, auth_method, created_at, deleted_at) \
+             VALUES ('v1', 'prod', 'example.com', 22, 'root', 'agent', 'c', NULL), \
+                    ('v2', 'old', 'example.org', 22, 'root', 'agent', 'c', 'x')",
+            "INSERT INTO project_servers (project_id, server_id, role, created_at) \
+             VALUES ('p1', 'v1', 'production', 'c'), ('p1', 'v2', 'production', 'c')",
+        ] {
+            sqlx::query(sql).execute(&db).await.unwrap();
+        }
+        let ids: Vec<String> = list_servers(&db)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|s| s.id)
+            .collect();
+        assert_eq!(ids, ["v1"]);
+        let ids: Vec<String> = project_servers_of(&db, "p1")
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|s| s.id)
+            .collect();
+        assert_eq!(ids, ["v1"], "the link stays but the server is hidden");
+        assert!(fetch_server(&db, "v1").await.is_ok());
+        let err = fetch_server(&db, "v2").await.unwrap_err();
+        assert!(err.starts_with("Server not found"), "{err}");
     }
 
     /// The phone's server switch (`project_toggle_set`) maps through here: it

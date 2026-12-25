@@ -12,13 +12,7 @@
     },
     "statusLegend": "Check result",
     "testTitle": "Test connection",
-    "confirmDelete": {
-      "title": "Delete server",
-      "message": "Delete server \"{label}\"? This also removes its stored passphrase. This cannot be undone.",
-      "impact": "{count} project that has this server switched on will lose it: {names}. | {count} projects that have this server switched on will lose it: {names}."
-    },
     "toast": {
-      "deleted": "Deleted",
       "testAllSummary": "{online} online / {offline} offline"
     },
     "searchPlaceholder": "Search label, host, user, tag",
