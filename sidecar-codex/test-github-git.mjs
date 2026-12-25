@@ -259,6 +259,8 @@ function plantSubmodule({ root, work, local, bare }) {
   evilConfig('core.fsmonitor', `touch '${slash(markers.fsmonitor)}'; true`)
   evilConfig('core.alternateRefsCommand', `touch '${slash(markers.alternateRefs)}'; true`)
   writeFileSync(join(evil, 'objects', 'info', 'alternates'), `${slash(join(subsrc, '.git', 'objects'))}\n`)
+  // Removed first: Git for Windows hides the `.git` file, and overwriting a hidden file fails with EPERM there.
+  rmSync(join(work, 'sub', '.git'))
   writeFileSync(join(work, 'sub', '.git'), `gitdir: ${slash(evil)}\n`)
   // The same commands in the repo's own config (which the sandbox keeps read-only).
   local('config', 'core.fsmonitor', `touch '${slash(markers.topFsmonitor)}'; true`)
