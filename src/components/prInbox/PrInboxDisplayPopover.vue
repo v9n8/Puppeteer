@@ -24,7 +24,7 @@ import {
   REREVIEW_PROMPT_MODE_SETTING, REREVIEW_PROMPT_MODES, parseRereviewMode, type RereviewPromptMode,
 } from '@/lib/prInboxRereview'
 import { AUTO_DONE_SETTING, parseAutoDone } from '@/lib/autoDone'
-import { Button, DropdownLabel, SegmentedControl } from '@/components/ui'
+import { Button, DropdownLabel, SegmentedControl, ToggleSwitch } from '@/components/ui'
 import PrInboxHiddenPrs from '@/components/prInbox/PrInboxHiddenPrs.vue'
 import { Check, CircleCheck, Eye, KeyRound, SlidersHorizontal, ChevronRight, Pencil } from 'lucide-vue-next'
 
@@ -207,15 +207,7 @@ function manageBots() {
             <span class="block text-sm text-foreground">{{ t('prInbox.autoDone.label') }}</span>
             <span class="block text-2xs text-muted-foreground">{{ t('prInbox.autoDone.hint') }}</span>
           </span>
-          <span
-            class="relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
-            :class="autoDone ? 'bg-primary' : 'bg-muted'"
-          >
-            <span
-              class="inline-block h-4 w-4 rounded-full bg-white shadow transition-transform"
-              :class="autoDone ? 'translate-x-4' : 'translate-x-0.5'"
-            />
-          </span>
+          <ToggleSwitch indicator class="mt-0.5" :checked="autoDone" />
         </button>
       </div>
 
@@ -279,15 +271,7 @@ function manageBots() {
         >
           <Eye class="h-4 w-4 shrink-0 text-muted-foreground" />
           <span class="min-w-0 flex-1 text-sm text-foreground">{{ t('prInbox.reviewedElsewhere.toggle') }}</span>
-          <span
-            class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
-            :class="store.showReviewedElsewhere ? 'bg-primary' : 'bg-muted'"
-          >
-            <span
-              class="inline-block h-4 w-4 rounded-full bg-white shadow transition-transform"
-              :class="store.showReviewedElsewhere ? 'translate-x-4' : 'translate-x-0.5'"
-            />
-          </span>
+          <ToggleSwitch indicator :checked="store.showReviewedElsewhere" />
         </button>
       </div>
     </div>

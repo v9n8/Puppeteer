@@ -142,7 +142,9 @@ Every icon-only button needs `:title` and `:aria-label`.
 - **Dropdowns**: `AppSelect` for values, `DropdownMenu` + `DropdownItem` for actions.
 - **Dialogs**: `Modal`, `ConfirmModal`, `PromptModal`, `Drawer` — never a custom overlay.
 - **On/off**: `ToggleSwitch` — `size="sm"` in list rows/cards, `size="md"` in
-  settings rows; `:checked="'mixed'"` for partially-enabled groups.
+  settings rows; `:checked="'mixed'"` for partially-enabled groups; `indicator` draws
+  only the track when the whole row is the `role="switch"` control (a popover option).
+  Never a hand-drawn track + knob.
 - **Tick boxes**: `Checkbox` (16px, `v-model`; in a `<label>` the text toggles it) —
   `indicator` draws only the box when the whole row is the control (a menu item,
   a permission option), `round` for single choice. Never a hand-drawn box + `Check`.

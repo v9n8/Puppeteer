@@ -7,6 +7,8 @@
 // - The click area is 4px wider on every side (an invisible `before:` layer, so the box
 //   in the layout keeps its size): 28px+ high, as the touch-target rule asks.
 // - `checked: 'mixed'` = some members on (group toggles) — knob in the middle.
+// - `indicator`: draw the track only (hidden from screen readers, not focusable, no
+//   click), for a row that is itself the <button role="switch">, e.g. a popover option.
 import { computed, inject, useAttrs } from 'vue'
 import { SETTINGS_ROW_LABEL, rowLabelledBy } from '@/lib/settingsRowLabel'
 import Spinner from './Spinner.vue'
@@ -18,11 +20,13 @@ const props = withDefaults(defineProps<{
   loading?: boolean
   label?: string
   size?: 'sm' | 'md'
+  indicator?: boolean
 }>(), {
   disabled: false,
   loading: false,
   label: undefined,
   size: 'sm',
+  indicator: false,
 })
 
 const emit = defineEmits<{ toggle: [] }>()
@@ -40,10 +44,27 @@ const labelledBy = computed(() =>
 )
 
 const state = computed(() => (props.checked === 'mixed' ? 'mixed' : props.checked ? 'on' : 'off'))
+const trackClass = computed(() => [
+  props.size === 'md' ? 'h-6 w-11' : 'h-5 w-9',
+  state.value === 'on' ? 'bg-primary' : state.value === 'mixed' ? 'bg-primary/40' : 'bg-muted-foreground/30',
+])
+const knobClass = computed(() => [KNOB[props.size].box, KNOB[props.size][state.value]])
 </script>
 
 <template>
+  <span
+    v-if="indicator"
+    aria-hidden="true"
+    class="ui-switch relative inline-flex shrink-0 items-center rounded-full transition-colors"
+    :class="trackClass"
+  >
+    <span
+      class="ui-switch-knob inline-flex transform items-center justify-center rounded-full bg-white shadow transition-transform"
+      :class="knobClass"
+    />
+  </span>
   <button
+    v-else
     type="button"
     role="switch"
     :aria-checked="checked === 'mixed' ? 'mixed' : checked"
@@ -52,15 +73,12 @@ const state = computed(() => (props.checked === 'mixed' ? 'mixed' : props.checke
     :title="label"
     :disabled="disabled || loading"
     class="ui-switch relative inline-flex shrink-0 before:absolute before:-inset-1 before:content-[''] cursor-pointer items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 disabled:cursor-not-allowed disabled:opacity-50"
-    :class="[
-      size === 'md' ? 'h-6 w-11' : 'h-5 w-9',
-      state === 'on' ? 'bg-primary' : state === 'mixed' ? 'bg-primary/40' : 'bg-muted-foreground/30',
-    ]"
+    :class="trackClass"
     @click="emit('toggle')"
   >
     <span
       class="ui-switch-knob inline-flex transform items-center justify-center rounded-full bg-white shadow transition-transform"
-      :class="[KNOB[size].box, KNOB[size][state]]"
+      :class="knobClass"
     >
       <Spinner v-if="loading" size="xs" class="text-primary" />
     </span>

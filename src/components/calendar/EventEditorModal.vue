@@ -8,7 +8,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Plus, X, Video, CalendarClock } from 'lucide-vue-next'
-import { Modal, Button, InfoTip, Input, Textarea, Badge, AppSelect } from '@/components/ui'
+import { Modal, Button, InfoTip, Input, Textarea, Badge, AppSelect, ToggleSwitch } from '@/components/ui'
 import DatePicker from '@/components/ui/DatePicker.vue'
 import {
   useGoogleCalendarStore,
@@ -382,15 +382,7 @@ const isEdit = computed(() => props.mode === 'edit')
       >
         <CalendarClock class="h-4 w-4 shrink-0 text-muted-foreground" />
         <span class="min-w-0 flex-1 text-sm text-foreground">{{ t('calendar.editor.allDay') }}</span>
-        <span
-          class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
-          :class="form.allDay ? 'bg-primary' : 'bg-muted'"
-        >
-          <span
-            class="inline-block h-4 w-4 rounded-full bg-white shadow transition-transform"
-            :class="form.allDay ? 'translate-x-4' : 'translate-x-0.5'"
-          />
-        </span>
+        <ToggleSwitch indicator :checked="form.allDay" />
       </button>
 
       <!-- Start / end -->
@@ -521,15 +513,7 @@ const isEdit = computed(() => props.mode === 'edit')
       >
         <Video class="h-4 w-4 shrink-0 text-muted-foreground" />
         <span class="min-w-0 flex-1 text-sm text-foreground">{{ t('calendar.editor.addMeet') }}</span>
-        <span
-          class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
-          :class="form.addMeet ? 'bg-primary' : 'bg-muted'"
-        >
-          <span
-            class="inline-block h-4 w-4 rounded-full bg-white shadow transition-transform"
-            :class="form.addMeet ? 'translate-x-4' : 'translate-x-0.5'"
-          />
-        </span>
+        <ToggleSwitch indicator :checked="form.addMeet" />
       </button>
     </div>
 

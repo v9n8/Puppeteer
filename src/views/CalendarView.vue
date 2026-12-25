@@ -16,7 +16,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { useFloatingWindow } from '@/composables/useFloatingWindow'
 import { CALENDAR_PATH, CALENDAR_WINDOW_OPEN_ROUTE, calendarTarget, type CalendarWindowOpenRoute } from '@/lib/calendarWindow'
 import { translateText } from '@/lib/translate'
-import { Button, Badge, Drawer, DropdownLabel, AppSelect, Modal, PageHeader, Spinner } from '@/components/ui'
+import { Button, Badge, Drawer, DropdownLabel, AppSelect, Modal, PageHeader, Spinner, ToggleSwitch } from '@/components/ui'
 import { useGoogleCalendarStore, type CalEvent } from '@/stores/googleCalendar'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useConfirm } from '@/composables/useConfirm'
@@ -485,15 +485,7 @@ function openForAccount(url: string) {
                 <span class="min-w-0 flex-1">
                   <span class="block text-sm text-foreground">{{ t('calendar.view.lunarCalendar') }}</span>
                 </span>
-                <span
-                  class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
-                  :class="store.lunarEnabled ? 'bg-primary' : 'bg-muted'"
-                >
-                  <span
-                    class="inline-block h-4 w-4 rounded-full bg-white shadow transition-transform"
-                    :class="store.lunarEnabled ? 'translate-x-4' : 'translate-x-0.5'"
-                  />
-                </span>
+                <ToggleSwitch indicator :checked="store.lunarEnabled" />
               </button>
             </div>
 
@@ -542,16 +534,7 @@ function openForAccount(url: string) {
                   <span class="block text-sm text-foreground">{{ t('calendar.view.autoTranslate') }}</span>
                 </span>
                 <Spinner v-if="store.translating" class="shrink-0 text-muted-foreground" size="sm" />
-                <!-- toggle track -->
-                <span
-                  class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
-                  :class="store.autoTranslate ? 'bg-primary' : 'bg-muted'"
-                >
-                  <span
-                    class="inline-block h-4 w-4 rounded-full bg-white shadow transition-transform"
-                    :class="store.autoTranslate ? 'translate-x-4' : 'translate-x-0.5'"
-                  />
-                </span>
+                <ToggleSwitch indicator :checked="store.autoTranslate" />
               </button>
             </div>
 
@@ -568,15 +551,7 @@ function openForAccount(url: string) {
                 <span class="min-w-0 flex-1">
                   <span class="block text-sm text-foreground">{{ t('calendar.view.eventReminders') }}</span>
                 </span>
-                <span
-                  class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
-                  :class="store.reminderEnabled ? 'bg-primary' : 'bg-muted'"
-                >
-                  <span
-                    class="inline-block h-4 w-4 rounded-full bg-white shadow transition-transform"
-                    :class="store.reminderEnabled ? 'translate-x-4' : 'translate-x-0.5'"
-                  />
-                </span>
+                <ToggleSwitch indicator :checked="store.reminderEnabled" />
               </button>
               <div v-if="store.reminderEnabled" class="mt-2 flex items-center gap-2 px-1">
                 <span class="text-2xs text-muted-foreground">{{ t('calendar.view.remindBefore') }}</span>
