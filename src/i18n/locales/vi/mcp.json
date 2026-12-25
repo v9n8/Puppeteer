@@ -179,7 +179,6 @@
     }
   },
   "discovery": {
-    "globalTitle": "Kết nối từ global",
     "globalHint": "Mọi MCP server được cài trên máy này bên ngoài Puppeteer: file cấu hình Claude và Codex, connector claude.ai, plugin, cấu hình managed và các app khác. Run của Puppeteer chỉ nạp server được quản lý ở đây; mọi server khác đều bị chặn. Nhập một server để quản lý nó: nhập xong nó bật toàn app, nhưng chỉ chạy trong project nào bật nó.",
     "projectTitle": "Kết nối từ project và global",
     "projectHint": "Mọi MCP server mà một run trong Project này có thể nạp: file cấu hình riêng của Project và các server global. Run chỉ nạp server khi Puppeteer đã quản lý nó và Project này đã bật nó ở thẻ phía trên; mọi server khác đều bị chặn.",
@@ -248,7 +247,6 @@
     }
   },
   "tabs": {
-    "label": "Danh sách MCP",
     "managed": "Đang quản lý",
     "suggested": "Đề xuất",
     "suggestedCount": "Đề xuất ({count})"

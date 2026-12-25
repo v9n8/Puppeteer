@@ -83,7 +83,6 @@
   "mcpRequest": "MCP request",
   "denied": "denied",
   "status": "status",
-  "failed": "Failed",
   "turns": "{count} turns",
   "tokensSuffix": "{tokens} tok",
   "estimatedCost": "Estimated (subscription run)",

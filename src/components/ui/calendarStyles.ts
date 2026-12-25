@@ -60,11 +60,6 @@ const cellBase =
   'data-[today]:after:w-1 data-[today]:after:rounded-full data-[today]:after:bg-primary ' +
   'data-[selected]:data-[today]:after:bg-primary-foreground '
 
-/** Single-date cell. */
-export const dayCell =
-  cellBase +
-  'rounded-md data-[selected]:bg-primary data-[selected]:text-primary-foreground data-[selected]:hover:bg-primary'
-
 /**
  * Range cell: tinted band between the endpoints, solid endpoints. Spill-over
  * days are hidden — with two months side by side they'd duplicate the band.

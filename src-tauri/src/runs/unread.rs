@@ -10,7 +10,7 @@
 //!
 //! The project tabs, the Dock badge and the palette's "next unread session"
 //! need every project's unread runs, not only the loaded ones (UX-107):
-//! `list_unread_runs`. History's "Mark all as read" is `mark_project_runs_read`.
+//! `list_unread_runs`.
 //!
 //! The state stays on this machine: no settings backup. The phone
 //! app shows the mark in its run browser and reads a run it opens ([`mark_read`],
@@ -141,23 +141,6 @@ pub(crate) async fn list_unread(db: &Db) -> Result<Vec<UnreadRun>, String> {
     .map_err(|e| e.to_string())
 }
 
-/// "Mark all as read" in History: clear every unread run of one project.
-/// Returns one payload per run it cleared.
-pub(crate) async fn mark_project_read(db: &Db, project_id: &str) -> Result<Vec<UnreadPayload>, String> {
-    let ids: Vec<String> = sqlx::query_scalar(
-        "UPDATE runs SET unread_at = NULL WHERE project_id = ? AND unread_at IS NOT NULL AND deleted_at IS NULL \
-         RETURNING id",
-    )
-    .bind(project_id)
-    .fetch_all(db)
-    .await
-    .map_err(|e| e.to_string())?;
-    Ok(ids
-        .into_iter()
-        .map(|run_id| UnreadPayload { run_id, project_id: project_id.to_string(), unread: false, unread_at: None, held: false })
-        .collect())
-}
-
 fn emit(app: &AppHandle, payload: UnreadPayload) {
     if let Err(e) = app.emit(UNREAD_EVENT, payload) {
         tracing::warn!(event = "run_unread_emit_failed", error = %e);
@@ -175,14 +158,6 @@ pub async fn set_run_unread(app: AppHandle, db: State<'_, Db>, run_id: String, u
 #[tauri::command]
 pub async fn list_unread_runs(db: State<'_, Db>) -> Result<Vec<UnreadRun>, String> {
     list_unread(db.inner()).await
-}
-
-#[tauri::command]
-pub async fn mark_project_runs_read(app: AppHandle, db: State<'_, Db>, project_id: String) -> Result<(), String> {
-    for payload in mark_project_read(db.inner(), &project_id).await? {
-        emit(&app, payload);
-    }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -337,23 +312,6 @@ mod tests {
         let ids: Vec<String> = list_unread(&db).await.unwrap().into_iter().map(|r| r.run_id).collect();
         assert_eq!(ids, ["c", "s"]);
         assert!(unread_at(&db, "t").await.is_some(), "un-archiving brings the dot back");
-    }
-
-    #[tokio::test]
-    async fn mark_all_read_clears_only_the_chosen_project() {
-        let db = test_db().await;
-        seed_more(&db).await;
-        let mut cleared = mark_project_read(&db, "p1").await.unwrap();
-        cleared.sort_by(|a, b| a.run_id.cmp(&b.run_id));
-        let ids: Vec<&str> = cleared.iter().map(|p| p.run_id.as_str()).collect();
-        assert_eq!(ids, ["c", "s", "w"]);
-        assert!(cleared.iter().all(|p| !p.unread && p.unread_at.is_none() && p.project_id == "p1"));
-        for id in ["s", "c", "w"] {
-            assert_eq!(unread_at(&db, id).await, None, "{id}");
-        }
-        assert!(unread_at(&db, "t").await.is_some(), "another project keeps its marks");
-        assert!(unread_at(&db, "lost").await.is_some());
-        assert_eq!(mark_project_read(&db, "p1").await.unwrap(), Vec::new(), "nothing left to clear");
     }
 
     #[tokio::test]

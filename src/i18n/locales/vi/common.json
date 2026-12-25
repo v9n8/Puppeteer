@@ -31,8 +31,7 @@
   "date": {
     "pick": "Chọn ngày",
     "pickRange": "Chọn khoảng ngày",
-    "today": "Hôm nay",
-    "yesterday": "Hôm qua"
+    "today": "Hôm nay"
   },
   "status": {
     "running": "Đang chạy",

@@ -611,7 +611,6 @@ macro_rules! register_commands {
             commands::run_archive::set_run_archived,
             runs::unread::set_run_unread,
             runs::unread::list_unread_runs,
-            runs::unread::mark_project_runs_read,
             commands::session_defaults::set_project_session_defaults,
             commands::paste_as_file::set_project_paste_as_file,
             commands::paste_as_file::save_pasted_text,

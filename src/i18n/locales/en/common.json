@@ -31,8 +31,7 @@
   "date": {
     "pick": "Pick a date",
     "pickRange": "Pick a date range",
-    "today": "Today",
-    "yesterday": "Yesterday"
+    "today": "Today"
   },
   "status": {
     "running": "Running",

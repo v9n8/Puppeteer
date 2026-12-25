@@ -33,10 +33,6 @@ export function startOfMonth(d: Date): Date {
   return new Date(d.getFullYear(), d.getMonth(), 1)
 }
 
-export function endOfMonth(d: Date): Date {
-  return new Date(d.getFullYear(), d.getMonth() + 1, 0)
-}
-
 /** [start, endExclusive) of the 6 × 7 month grid around `anchor`: 42 days, so the loaded range is what shows. */
 export function monthGridBounds(anchor: Date, ws: WeekStart): { start: Date; end: Date } {
   const start = startOfWeek(startOfMonth(anchor), ws)

@@ -20,7 +20,6 @@ export type ScriptPhase = 'setup' | 'cleanup'
 export const PHASES: readonly ScriptPhase[] = ['setup', 'cleanup']
 
 export const DEFAULT_TIMEOUT_S: Record<ScriptPhase, number> = { setup: 600, cleanup: 120 }
-export const MAX_TIMEOUT_S = 900
 /** Commands per phase (as the backend allows). */
 export const MAX_PER_PHASE = 20
 /** Runs the list keeps (as the backend does). */
