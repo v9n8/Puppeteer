@@ -685,10 +685,10 @@
     "untitled": "New side chat",
     "newTab": "New side chat tab",
     "running": "Running",
-    "trash": "Close and archive this side chat",
+    "trash": "Close this side chat",
     "actions": "Side chat actions",
     "trashTitle": "Close this side chat?",
-    "trashMessage": "Its tab closes and the conversation is archived (it stays hidden). A running answer is stopped first.",
+    "trashMessage": "Its tab closes and can't be reopened. A running answer is stopped first. To keep the conversation, use “Open as new session” before closing.",
     "trashConfirm": "Close side chat",
     "closeTab": "Close this tab",
     "errors": {

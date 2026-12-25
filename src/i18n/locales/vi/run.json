@@ -685,10 +685,10 @@
     "untitled": "Side chat mới",
     "newTab": "Mở tab Side chat mới",
     "running": "Đang chạy",
-    "trash": "Đóng và lưu trữ Side chat này",
+    "trash": "Đóng Side chat này",
     "actions": "Thao tác Side chat",
     "trashTitle": "Đóng Side chat này?",
-    "trashMessage": "Tab sẽ đóng và hội thoại được lưu trữ (vẫn ẩn). Câu trả lời đang chạy sẽ bị dừng trước.",
+    "trashMessage": "Tab sẽ đóng và không mở lại được. Câu trả lời đang chạy sẽ bị dừng trước. Muốn giữ hội thoại, hãy dùng “Tách thành Session mới” trước khi đóng.",
     "trashConfirm": "Đóng Side chat",
     "closeTab": "Đóng tab này",
     "errors": {
