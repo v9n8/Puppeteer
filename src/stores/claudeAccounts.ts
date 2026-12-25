@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { listen } from '@tauri-apps/api/event'
 import { invoke } from '@/lib/tauri'
 import { startAccountsSync } from '@/lib/accountsSync'
+import type { ImpactPlan } from '@/lib/impactPlan'
 import type { QuotaWarnWindow } from '@/lib/quotaWarn'
 import { ref } from 'vue'
 
@@ -133,9 +134,15 @@ export const useClaudeAccountsStore = defineStore('claudeAccounts', () => {
     return account
   }
 
-  async function remove(id: string): Promise<void> {
-    await invoke('delete_claude_account', { id })
+  /** `expectedFingerprint`: the plan the user agreed to; null = no plan shown, not checked. */
+  async function remove(id: string, expectedFingerprint: string | null = null): Promise<void> {
+    await invoke('delete_claude_account', { id, expectedFingerprint })
     await fetch()
+  }
+
+  /** What deleting the account changes (projects, sessions, the default), read only. */
+  function previewRemove(id: string): Promise<ImpactPlan> {
+    return invoke<ImpactPlan>('preview_delete_claude_account', { id })
   }
 
   // Live-probe /usage for one account, then re-read its snapshot. Backs the
@@ -195,5 +202,5 @@ export const useClaudeAccountsStore = defineStore('claudeAccounts', () => {
     return result
   }
 
-  return { accounts, loaded, balance, loading, error, budgets, refreshingUsage, usageErrors, fetch, fetchBudget, fetchBalance, refreshUsage, probeOtherAccountsUsageOnce, create, rename, remove, setDefault, login, submitLoginCode, cancelLogin, validate }
+  return { accounts, loaded, balance, loading, error, budgets, refreshingUsage, usageErrors, fetch, fetchBudget, fetchBalance, refreshUsage, probeOtherAccountsUsageOnce, create, rename, remove, previewRemove, setDefault, login, submitLoginCode, cancelLogin, validate }
 })

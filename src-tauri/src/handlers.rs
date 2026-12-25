@@ -22,6 +22,7 @@ macro_rules! register_commands {
             list_azure_subscriptions, set_project_azure_account, update_azure_account,
             validate_azure_account,
         };
+        use crate::commands::account_delete_impact::{preview_delete_claude_account, preview_delete_codex_account};
         use crate::commands::claude_accounts::{
             create_claude_account, delete_claude_account, get_claude_balance, list_claude_accounts,
             cancel_claude_account_login, login_claude_account, rename_claude_account,
@@ -255,6 +256,7 @@ macro_rules! register_commands {
             create_claude_account,
             rename_claude_account,
             delete_claude_account,
+            preview_delete_claude_account,
             set_default_claude_account,
             login_claude_account,
             submit_claude_login_code,
@@ -266,6 +268,7 @@ macro_rules! register_commands {
             create_codex_account,
             rename_codex_account,
             delete_codex_account,
+            preview_delete_codex_account,
             set_default_codex_account,
             get_codex_balance,
             login_codex_account,

@@ -8,9 +8,9 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
-use super::{codex_command, delete_account_row, login_session};
-use crate::commands::account_default::DefaultChanged;
+use super::{codex_command, delete_account_row, login_session, signed_out};
 use crate::commands::account_delete::{ensure_not_running, retry_io, FS_GAP, FS_TRIES};
+use crate::commands::account_delete_impact::{check_unchanged, Deleted};
 use crate::commands::cli_login::TreeGuard;
 use crate::db::Db;
 use crate::runs::account_switch::Engine;
@@ -27,20 +27,22 @@ pub(super) const LOGOUT_TIMEOUT: Duration = Duration::from_secs(30);
 /// reconcile could see "trash + row" mid-delete and move the home back.
 pub(super) static HOME_MOVES: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-/// The body of `delete_codex_account`. The run check comes first, so a refused
-/// delete changes nothing, not even a login in flight. Returns the default's
-/// hand-over when the account was the default.
+/// The body of `delete_codex_account`. The run check and the preview's
+/// `expected` fingerprint come first, so a refused delete changes nothing, not
+/// even a login in flight. Returns the applied plan and the default's hand-over.
 pub(super) async fn delete_inner(
     db: &Db,
     registry: &RunRegistry,
     root: &Path,
     id: &str,
-) -> Result<Option<DefaultChanged>, String> {
+    expected: Option<&str>,
+) -> Result<Deleted, String> {
     ensure_not_running(registry, Engine::Codex, id, ACCOUNT_IN_USE).await?;
+    check_unchanged(db, Engine::Codex, id, expected).await?;
     if let Some(session) = login_session(id) {
         session.notify_one();
     }
-    remove_account(db, root, id, LOGOUT_TIMEOUT).await
+    remove_account(db, root, id, LOGOUT_TIMEOUT, expected).await
 }
 
 /// What deleting the account does to its home.
@@ -69,14 +71,15 @@ async fn remove_account(
     root: &Path,
     id: &str,
     logout_timeout: Duration,
-) -> Result<Option<DefaultChanged>, String> {
+    expected: Option<&str>,
+) -> Result<Deleted, String> {
     let home: Option<String> = sqlx::query_scalar("SELECT home_dir FROM codex_accounts WHERE id = ?")
         .bind(id)
         .fetch_optional(db)
         .await
         .map_err(|e| e.to_string())?;
     let Some(home) = home.map(PathBuf::from) else {
-        return delete_account_row(db, id).await;
+        return delete_account_row(db, id, expected).await;
     };
     let plan = plan(root, &home, id, home.join("auth.json").is_file());
     if plan.logout {
@@ -93,12 +96,18 @@ async fn remove_account(
         }
         _ => None,
     };
-    let change = match delete_account_row(db, id).await {
-        Ok(change) => change,
+    let deleted = match delete_account_row(db, id, expected).await {
+        Ok(deleted) => deleted,
         Err(e) => {
             if let Some(trash) = &trash {
                 if let Err(restore) = retry_io(FS_TRIES, FS_GAP, || std::fs::rename(trash, &home)).await {
                     tracing::warn!(event = "codex_account_restore_failed", account = %id, error = %restore);
+                }
+            }
+            // Kept after its logout (the plan changed since the preview…): it needs a new login.
+            if plan.logout {
+                if let Err(mark) = signed_out::mark_needs_login(db, id).await {
+                    tracing::warn!(event = "codex_account_status_failed", account = %id, error = %mark);
                 }
             }
             return Err(e);
@@ -111,7 +120,7 @@ async fn remove_account(
             tracing::warn!(event = "codex_account_trash_failed", account = %id, error = %e);
         }
     }
-    Ok(change)
+    Ok(deleted)
 }
 
 /// `codex logout` under the account's home. Never fails the delete: a missing

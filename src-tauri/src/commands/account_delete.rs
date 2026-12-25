@@ -17,6 +17,12 @@ pub(crate) fn uses_account<'a>(spawned: impl IntoIterator<Item = Option<&'a str>
     spawned.into_iter().any(|account| account == Some(id))
 }
 
+/// Whether a live run of `engine` uses account `id`.
+pub(crate) async fn is_running(registry: &RunRegistry, engine: Engine, id: &str) -> bool {
+    let runs = registry.lock().await;
+    uses_account(runs.values().map(|handles| engine.spawned_with(handles)), id)
+}
+
 /// `Err(refusal)` while a live run of `engine` uses account `id`. The refusal
 /// is the caller's coded error, kept a literal in its own engine's file.
 pub(crate) async fn ensure_not_running(
@@ -25,8 +31,7 @@ pub(crate) async fn ensure_not_running(
     id: &str,
     refusal: &str,
 ) -> Result<(), String> {
-    let runs = registry.lock().await;
-    if uses_account(runs.values().map(|handles| engine.spawned_with(handles)), id) {
+    if is_running(registry, engine, id).await {
         return Err(refusal.to_string());
     }
     Ok(())

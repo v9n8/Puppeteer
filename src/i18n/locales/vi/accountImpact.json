@@ -1,0 +1,18 @@
+{
+  "op": "Xoá tài khoản",
+  "project": "{label}: bỏ ghim tài khoản, sẽ dùng {to}",
+  "projectGlobal": "{label}: bỏ ghim tài khoản, sẽ dùng đăng nhập toàn cục",
+  "trashedProjects": "Project trong Thùng rác bị bỏ ghim tài khoản: {count}",
+  "runs": "Session ghim tài khoản này: {count}, khi tiếp tục sẽ dùng {to}",
+  "runsGlobal": "Session ghim tài khoản này: {count}, khi tiếp tục sẽ dùng đăng nhập toàn cục",
+  "trashedRuns": "Session trong Thùng rác bị bỏ ghim tài khoản: {count}",
+  "default": "Tài khoản {engine} mặc định: {from} → {to}",
+  "defaultNone": "Tài khoản {engine} mặc định: {from} → không còn, Project dùng đăng nhập toàn cục",
+  "needsLoginRow": "Mặc định mới: {label}",
+  "needsLogin": "Cần đăng nhập lại trước khi Session chạy được trên tài khoản này",
+  "followersRow": "Project và lịch hẹn theo tài khoản mặc định",
+  "followers": "Project không ghim tài khoản: {n}, lịch hẹn: {m}, sẽ dùng {to}",
+  "followersGlobal": "Project không ghim tài khoản: {n}, lịch hẹn: {m}, sẽ dùng đăng nhập toàn cục",
+  "liveRunRow": "Một Session đang chạy",
+  "liveRun": "Một Session đang chạy dùng tài khoản này. Dừng nó rồi xoá tài khoản."
+}

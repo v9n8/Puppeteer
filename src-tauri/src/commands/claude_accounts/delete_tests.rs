@@ -157,7 +157,7 @@ async fn an_account_a_live_run_uses_is_not_touched() {
     };
     let session = login_in_flight(&id);
 
-    let err = delete_inner(&db, &live(&id).await, &root, &id).await.unwrap_err();
+    let err = delete_inner(&db, &live(&id).await, &root, &id, None).await.unwrap_err();
     assert!(err.starts_with("claude_account_in_use: "), "{err}");
     assert!(dir.join(".claude.json").is_file());
     assert!(exists(&db, &id).await);
@@ -177,7 +177,7 @@ async fn a_run_on_another_account_does_not_stop_the_delete() {
     no_cli(&db, &root).await;
     let session = login_in_flight(&id);
 
-    delete_inner(&db, &live("other").await, &root, &id).await.unwrap();
+    delete_inner(&db, &live("other").await, &root, &id, None).await.unwrap();
     assert!(!dir.exists());
     assert!(!exists(&db, &id).await);
     assert!(cancelled(&session).await, "the login in flight is cancelled");
@@ -191,7 +191,7 @@ async fn delete_goes_on_without_a_cli() {
     let root = scratch("no_cli");
     let dir = account(&db, &root, "a").await;
     no_cli(&db, &root).await;
-    remove_account(&db, &idle(), &root, "a", NOW).await.unwrap();
+    remove_account(&db, &idle(), &root, "a", NOW, None).await.unwrap();
     assert!(!dir.exists());
     assert!(!exists(&db, "a").await);
     cleanup(&root);
@@ -216,7 +216,7 @@ async fn the_folder_goes_but_the_global_config_it_links_to_stays() {
     }
     no_cli(&db, &root).await;
 
-    remove_account(&db, &idle(), &root, "a", NOW).await.unwrap();
+    remove_account(&db, &idle(), &root, "a", NOW, None).await.unwrap();
     assert!(!dir.exists());
     assert_eq!(std::fs::read_to_string(global.join("skills/s/SKILL.md")).unwrap(), "s");
     assert_eq!(std::fs::read_to_string(global.join("settings.json")).unwrap(), "{}");
@@ -238,7 +238,7 @@ async fn a_folder_holding_a_runs_transcript_is_kept() {
         .unwrap();
     no_cli(&db, &root).await;
 
-    remove_account(&db, &idle(), &root, "a", NOW).await.unwrap();
+    remove_account(&db, &idle(), &root, "a", NOW, None).await.unwrap();
     assert!(transcript.is_file(), "the run can still resume");
     assert!(!exists(&db, "a").await);
     assert_eq!(account_of(&db, "runs", "r1").await, None);
@@ -253,7 +253,7 @@ async fn a_folder_outside_the_root_is_left_alone() {
     account_at(&db, "x", &elsewhere, "c", false).await;
     no_cli(&db, &root).await;
 
-    remove_account(&db, &idle(), &root, "x", NOW).await.unwrap();
+    remove_account(&db, &idle(), &root, "x", NOW, None).await.unwrap();
     assert!(elsewhere.join(".claude.json").is_file());
     assert!(!exists(&db, "x").await);
     cleanup(&root);
@@ -273,7 +273,7 @@ async fn a_failed_row_delete_rolls_everything_back() {
         .unwrap();
     no_cli(&db, &root).await;
 
-    let err = remove_account(&db, &idle(), &root, "a", NOW).await.unwrap_err();
+    let err = remove_account(&db, &idle(), &root, "a", NOW, None).await.unwrap_err();
     assert!(err.contains("boom"), "{err}");
     assert_eq!(account_of(&db, "projects", "p1").await.as_deref(), Some("a"));
     assert_eq!(account_of(&db, "runs", "r1").await.as_deref(), Some("a"));
@@ -291,7 +291,7 @@ async fn deleting_the_default_makes_the_oldest_left_the_default() {
     account_at(&db, "b", &root.join("b"), "2026-02-01", false).await;
     no_cli(&db, &root).await;
 
-    remove_account(&db, &idle(), &root, "a", NOW).await.unwrap();
+    remove_account(&db, &idle(), &root, "a", NOW, None).await.unwrap();
     let left = list_accounts(&db).await.unwrap();
     let defaults: Vec<_> = left.iter().filter(|a| a.is_default).map(|a| a.id.as_str()).collect();
     assert_eq!(defaults, ["b"]);
@@ -306,7 +306,7 @@ async fn with_no_default_deleting_an_account_makes_none_up() {
     account_at(&db, "b", &root.join("b"), "2026-02-01", false).await;
     no_cli(&db, &root).await;
 
-    remove_account(&db, &idle(), &root, "a", NOW).await.unwrap();
+    remove_account(&db, &idle(), &root, "a", NOW, None).await.unwrap();
     let left = list_accounts(&db).await.unwrap();
     assert_eq!(left.len(), 1);
     assert!(left.iter().all(|a| !a.is_default), "projects stay on the global login");
@@ -323,7 +323,7 @@ async fn a_folder_that_cannot_go_is_retried_then_left_with_the_row_gone() {
     std::fs::write(root.join("a"), "").unwrap();
 
     let started = Instant::now();
-    remove_account(&db, &idle(), &root, "a", NOW).await.unwrap();
+    remove_account(&db, &idle(), &root, "a", NOW, None).await.unwrap();
     assert!(started.elapsed() >= FS_GAP * (FS_TRIES - 1), "retried");
     assert!(root.join("a").is_file());
     assert!(!exists(&db, "a").await);
@@ -340,7 +340,7 @@ async fn deleting_the_row_waits_for_a_concurrent_writer() {
     app.exec("INSERT INTO projects (id, name, path, created_at, claude_account_id) VALUES ('p1', 'a', '/a', 'c', 'acc')").await;
     app.exec("INSERT INTO runs (id, project_id, type, created_at, claude_account_id) VALUES ('r1', 'p1', 'session', 'c', 'acc')").await;
 
-    app.under_concurrent_writer(delete_account_row(&app.db, "acc")).await.unwrap();
+    app.under_concurrent_writer(delete_account_row(&app.db, "acc", None)).await.unwrap();
     assert!(!exists(&app.db, "acc").await);
     assert_eq!(account_of(&app.db, "projects", "p1").await, None);
     assert_eq!(account_of(&app.db, "runs", "r1").await, None);
@@ -381,7 +381,7 @@ mod unix {
         let (bin, log) = fake_cli(&root, "exit 0");
         set_claude_path(&db, &bin).await;
 
-        remove_account(&db, &idle(), &root, "a", NOW).await.unwrap();
+        remove_account(&db, &idle(), &root, "a", NOW, None).await.unwrap();
         assert_eq!(calls(&log), format!("auth logout|{}\n", dir.display()));
         assert!(!dir.exists());
         assert!(!exists(&db, "a").await);
@@ -398,7 +398,7 @@ mod unix {
             set_claude_path(&db, &bin).await;
 
             let started = Instant::now();
-            remove_account(&db, &idle(), &root, "a", Duration::from_secs(1)).await.unwrap();
+            remove_account(&db, &idle(), &root, "a", Duration::from_secs(1), None).await.unwrap();
             assert!(started.elapsed() < Duration::from_secs(10), "{name}");
             assert!(calls(&log).starts_with("auth logout|"), "{name}");
             assert!(!dir.exists(), "{name}");
@@ -426,7 +426,7 @@ mod unix {
             })
         };
 
-        let err = remove_account(&db, &registry, &root, "a", NOW).await.unwrap_err();
+        let err = remove_account(&db, &registry, &root, "a", NOW, None).await.unwrap_err();
         starter.await.unwrap();
         assert!(err.starts_with("claude_account_in_use: "), "{err}");
         assert!(calls(&log).starts_with("auth logout|"), "signed out first");
@@ -451,7 +451,7 @@ mod unix {
         let (bin, log) = fake_cli(&root, "exit 0");
         set_claude_path(&db, &bin).await;
 
-        remove_account(&db, &idle(), &root, "a", NOW).await.unwrap();
+        remove_account(&db, &idle(), &root, "a", NOW, None).await.unwrap();
         assert!(!log.exists(), "no CLI call");
         assert!(target.join(".claude.json").is_file());
         assert!(!exists(&db, "a").await);
@@ -467,7 +467,7 @@ mod unix {
         let (bin, log) = fake_cli(&root, "exit 0");
         set_claude_path(&db, &bin).await;
 
-        remove_account(&db, &idle(), &root, "x", NOW).await.unwrap();
+        remove_account(&db, &idle(), &root, "x", NOW, None).await.unwrap();
         assert!(!log.exists(), "no CLI call");
         assert!(elsewhere.join(".claude.json").is_file());
         assert!(!exists(&db, "x").await);
@@ -503,7 +503,7 @@ async fn a_deleted_default_hands_over_to_the_oldest_ready_account() {
     row(&db, "b", "needs_login", "2", false).await;
     row(&db, "c", "ready", "3", false).await;
     row(&db, "d", "ready", "4", false).await;
-    delete_account_row(&db, "a").await.unwrap();
+    delete_account_row(&db, "a", None).await.unwrap();
     assert_eq!(default_id(&db).await.as_deref(), Some("c"), "a signed-out account is passed over");
 }
 
@@ -513,7 +513,7 @@ async fn with_no_ready_account_the_oldest_takes_over() {
     row(&db, "a", "ready", "1", true).await;
     row(&db, "c", "unknown", "3", false).await;
     row(&db, "b", "needs_login", "2", false).await;
-    delete_account_row(&db, "a").await.unwrap();
+    delete_account_row(&db, "a", None).await.unwrap();
     assert_eq!(default_id(&db).await.as_deref(), Some("b"));
 }
 
@@ -524,7 +524,7 @@ async fn the_hand_over_is_the_account_next_default_names() {
     row(&db, "b", "needs_login", "2", false).await;
     row(&db, "c", "ready", "3", false).await;
     let preview = crate::commands::account_default::next_default(&db, Engine::Claude, "a").await.unwrap().unwrap();
-    let change = delete_account_row(&db, "a").await.unwrap().expect("the default moved");
+    let change = delete_account_row(&db, "a", None).await.unwrap().change.expect("the default moved");
     assert_eq!(change.to_id(), Some(preview.id.as_str()));
     assert_eq!(default_id(&db).await, Some(preview.id));
 }
@@ -534,7 +534,7 @@ async fn deleting_another_account_announces_nothing() {
     let db = db().await;
     row(&db, "a", "needs_login", "1", true).await;
     row(&db, "b", "ready", "2", false).await;
-    assert_eq!(delete_account_row(&db, "b").await.unwrap(), None);
+    assert_eq!(delete_account_row(&db, "b", None).await.unwrap().change, None);
     assert_eq!(default_id(&db).await.as_deref(), Some("a"));
 }
 
@@ -542,7 +542,81 @@ async fn deleting_another_account_announces_nothing() {
 async fn deleting_the_last_account_leaves_no_default() {
     let db = db().await;
     row(&db, "a", "ready", "1", true).await;
-    let change = delete_account_row(&db, "a").await.unwrap().expect("the default went");
+    let change = delete_account_row(&db, "a", None).await.unwrap().change.expect("the default went");
     assert_eq!(change.to_id(), None);
     assert_eq!(default_id(&db).await, None);
+}
+
+/// A project pinned between the preview and the delete: the delete refuses
+/// (early, before the login is cancelled, and in its transaction) and writes nothing.
+#[tokio::test]
+async fn a_stale_preview_deletes_nothing() {
+    use crate::commands::account_delete_impact::preview_inner;
+    let db = db().await;
+    let root = scratch("stale_preview");
+    row(&db, "a", "ready", "1", true).await;
+    row(&db, "b", "ready", "2", false).await;
+    let preview = preview_inner(&db, &idle(), Engine::Claude, "a").await.unwrap();
+    assert!(preview.items.iter().any(|i| i.id == "default_claude_account"));
+    sqlx::query("UPDATE projects SET claude_account_id = 'a' WHERE id = 'p1'").execute(&db).await.unwrap();
+    let session = login_in_flight("a");
+
+    let early = delete_inner(&db, &idle(), &root, "a", Some(&preview.fingerprint)).await.unwrap_err();
+    let in_tx = delete_account_row(&db, "a", Some(&preview.fingerprint)).await.unwrap_err();
+    for err in [early, in_tx] {
+        assert!(err.starts_with("impact_changed: "), "{err}");
+    }
+    assert!(!cancelled(&session).await, "the login goes on");
+    assert!(exists(&db, "a").await);
+    assert_eq!(account_of(&db, "projects", "p1").await.as_deref(), Some("a"));
+    assert_eq!(default_id(&db).await.as_deref(), Some("a"));
+
+    let fresh = preview_inner(&db, &idle(), Engine::Claude, "a").await.unwrap();
+    let deleted = delete_account_row(&db, "a", Some(&fresh.fingerprint)).await.unwrap();
+    assert_eq!(deleted.plan, fresh, "the plan applied is the one previewed");
+    assert_eq!(account_of(&db, "projects", "p1").await, None);
+    assert_eq!(default_id(&db).await.as_deref(), Some("b"));
+    login_sessions().lock().unwrap().remove("a");
+    cleanup(&root);
+}
+
+/// A live run: the preview says blocked, and the delete still refuses with its code.
+#[tokio::test]
+async fn a_live_run_blocks_the_preview_and_the_delete() {
+    use crate::commands::account_delete_impact::preview_inner;
+    let db = db().await;
+    let root = scratch("live_preview");
+    let id = format!("live-preview-{}", uuid::Uuid::new_v4());
+    account(&db, &root, &id).await;
+    sqlx::query("UPDATE projects SET claude_account_id = ? WHERE id = 'p1'").bind(&id).execute(&db).await.unwrap();
+    let registry = live(&id).await;
+
+    let preview = preview_inner(&db, &registry, Engine::Claude, &id).await.unwrap();
+    assert!(preview.blocked);
+    let err = delete_inner(&db, &registry, &root, &id, Some(&preview.fingerprint)).await.unwrap_err();
+    assert!(err.starts_with("claude_account_in_use: "), "{err}");
+    assert!(exists(&db, &id).await);
+    assert_eq!(account_of(&db, "projects", "p1").await.as_deref(), Some(id.as_str()));
+    cleanup(&root);
+}
+
+/// The plan changed after the logout already ran: the transaction refuses, and
+/// the account stays with its folder, shown as needing a login.
+#[tokio::test]
+async fn a_stale_preview_after_the_logout_keeps_the_account_signed_out() {
+    use crate::commands::account_delete_impact::preview_inner;
+    let db = db().await;
+    let root = scratch("stale_after_logout");
+    let dir = account(&db, &root, "a").await;
+    no_cli(&db, &root).await;
+    let preview = preview_inner(&db, &idle(), Engine::Claude, "a").await.unwrap();
+    sqlx::query("UPDATE projects SET claude_account_id = 'a' WHERE id = 'p1'").execute(&db).await.unwrap();
+
+    let err = remove_account(&db, &idle(), &root, "a", NOW, Some(&preview.fingerprint)).await.unwrap_err();
+    assert!(err.starts_with("impact_changed: "), "{err}");
+    assert!(exists(&db, "a").await);
+    assert!(dir.join(".claude.json").is_file(), "the folder stays");
+    let status: String = sqlx::query_scalar("SELECT status FROM claude_accounts WHERE id = 'a'").fetch_one(&db).await.unwrap();
+    assert_eq!(status, STATUS_NEEDS_LOGIN);
+    cleanup(&root);
 }

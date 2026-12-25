@@ -10,6 +10,7 @@ import { backendErrorText } from '@/lib/backendError'
 import { ArrowRightLeft, LogIn, Pencil, Plus, Star, Trash2, UserCircle } from 'lucide-vue-next'
 import { Badge, Banner, Button, Card, InfoTip, Input, ToggleSwitch } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
+import { useImpactConfirm } from '@/composables/useImpactConfirm'
 import { useToast } from '@/composables/useToast'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useClaudeAccountsStore } from '@/stores/claudeAccounts'
@@ -21,11 +22,14 @@ import AccountLoginProgress from './AccountLoginProgress.vue'
 import AddAccountDialog from './AddAccountDialog.vue'
 import RenameAccountModal from './RenameAccountModal.vue'
 import { accountRows, type AccountKind, type AccountRow } from '@/lib/engineAccounts'
+import { deleteWithImpact } from '@/lib/accountDelete'
+import { isImpactChanged } from '@/lib/impactPlan'
 import { balanceSuggestion, isAutoBalanceOn, showsAutoBalance } from '@/lib/autoBalance'
 import { useAccountLogin } from './useAccountLogin'
 
 const { t } = useI18n()
 const { confirm } = useConfirm()
+const { confirmImpact } = useImpactConfirm()
 const { toast } = useToast()
 const { toastError } = useFeatureErrorToast()
 const budget = useBudgetStore()
@@ -118,18 +122,36 @@ async function setDefault(row: AccountRow) {
   }
 }
 
+// Pinned projects / sessions or the default first show what the delete
+// changes (lib/accountDelete); an account nothing depends on keeps the plain confirm.
 async function remove(row: AccountRow) {
   const claude = row.kind === 'claude'
-  if (!(await confirm({
-    title: claude ? t('settings.claude.deleteTitle') : t('settings.accounts.deleteCodexTitle'),
-    message: claude ? t('settings.claude.deleteMessage') : t('settings.accounts.deleteCodexMessage'),
-    confirmLabel: t('common.delete'),
-  }))) return
-  try {
+  const store = storeOf(row.kind)
+  const apply = async (fingerprint: string | null) => {
     await login.stop(row.kind, row.id)
-    await storeOf(row.kind).remove(row.id)
+    await store.remove(row.id, fingerprint)
     login.clear(row.kind, row.id)
-    toast.success(t('settings.github.accountDeleted'))
+  }
+  try {
+    const outcome = await deleteWithImpact({
+      confirmImpact,
+      preview: () => store.previewRemove(row.id),
+      apply: async (fingerprint) => {
+        try {
+          await apply(fingerprint)
+        } catch (e) {
+          // The dialog previews again on impact_changed; anything else it toasts as given.
+          throw isImpactChanged(e) ? e : new Error(backendErrorText(e, t))
+        }
+      },
+      confirmPlain: () => confirm({
+        title: claude ? t('settings.claude.deleteTitle') : t('settings.accounts.deleteCodexTitle'),
+        message: claude ? t('settings.claude.deleteMessage') : t('settings.accounts.deleteCodexMessage'),
+        confirmLabel: t('common.delete'),
+      }),
+      opLabel: t('accountImpact.op'),
+    })
+    if (outcome === 'deleted') toast.success(t('settings.github.accountDeleted'))
   } catch (e) {
     toast.error(backendErrorText(e, t))
   }

@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { listen } from '@tauri-apps/api/event'
 import { invoke } from '@/lib/tauri'
 import { startAccountsSync } from '@/lib/accountsSync'
+import type { ImpactPlan } from '@/lib/impactPlan'
 import { ref } from 'vue'
 import type { AccountBudget, BalanceRecommendation } from '@/stores/claudeAccounts'
 
@@ -122,9 +123,15 @@ export const useCodexAccountsStore = defineStore('codexAccounts', () => {
     return account
   }
 
-  async function remove(id: string): Promise<void> {
-    await invoke('delete_codex_account', { id })
+  /** `expectedFingerprint`: the plan the user agreed to; null = no plan shown, not checked. */
+  async function remove(id: string, expectedFingerprint: string | null = null): Promise<void> {
+    await invoke('delete_codex_account', { id, expectedFingerprint })
     await fetch()
+  }
+
+  /** What deleting the account changes (projects, sessions, the default), read only. */
+  function previewRemove(id: string): Promise<ImpactPlan> {
+    return invoke<ImpactPlan>('preview_delete_codex_account', { id })
   }
 
   async function setDefault(id: string): Promise<void> {
@@ -154,6 +161,6 @@ export const useCodexAccountsStore = defineStore('codexAccounts', () => {
 
   return {
     accounts, loaded, balance, loading, error, budgets, refreshingUsage, usageErrors,
-    fetch, fetchBudget, fetchBalance, refreshUsage, probeAccountsUsageOnce, create, rename, remove, setDefault, login, cancelLogin, validate,
+    fetch, fetchBudget, fetchBalance, refreshUsage, probeAccountsUsageOnce, create, rename, remove, previewRemove, setDefault, login, cancelLogin, validate,
   }
 })

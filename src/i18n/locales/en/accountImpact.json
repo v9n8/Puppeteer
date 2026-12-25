@@ -1,0 +1,18 @@
+{
+  "op": "Delete account",
+  "project": "{label}: account link removed, will use {to}",
+  "projectGlobal": "{label}: account link removed, will use the global login",
+  "trashedProjects": "Projects in the Trash that lose the account link: {count}",
+  "runs": "Sessions pinned to this account: {count}, will use {to} when resumed",
+  "runsGlobal": "Sessions pinned to this account: {count}, will use the global login when resumed",
+  "trashedRuns": "Sessions in the Trash that lose the account link: {count}",
+  "default": "Default {engine} account: {from} → {to}",
+  "defaultNone": "Default {engine} account: {from} → none, projects use the global login",
+  "needsLoginRow": "New default: {label}",
+  "needsLogin": "It needs a new login before sessions can run on it",
+  "followersRow": "Projects and schedules that follow the default",
+  "followers": "Projects without an account link: {n}, schedules: {m}, will use {to}",
+  "followersGlobal": "Projects without an account link: {n}, schedules: {m}, will use the global login",
+  "liveRunRow": "A running session",
+  "liveRun": "A running session uses this account. Stop it, then delete the account."
+}

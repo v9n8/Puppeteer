@@ -10,8 +10,9 @@ use std::process::Stdio;
 use std::time::Duration;
 
 use super::{claude_command, login_session, STATUS_NEEDS_LOGIN};
-use crate::commands::account_default::{take_over, trace_default_changed, DefaultChanged};
+use crate::commands::account_default::{take_over, trace_default_changed};
 use crate::commands::account_delete::{ensure_not_running, retry_io, FS_GAP, FS_TRIES};
+use crate::commands::account_delete_impact::{check_unchanged, plan_in_tx, Deleted};
 use crate::commands::cli_login::TreeGuard;
 use crate::db::Db;
 use crate::runs::account_switch::Engine;
@@ -25,23 +26,26 @@ const ACCOUNT_IN_USE: &str =
 /// `claude auth logout` only removes the stored login; past this the delete goes on.
 const LOGOUT_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// The body of `delete_claude_account`. The run check comes first, so a refused
-/// delete changes nothing: no parked process closed, no login cancelled. Returns
-/// the default's hand-over when the account was the default.
+/// The body of `delete_claude_account`. The run check and the preview's
+/// `expected` fingerprint come first, so a refused delete changes nothing: no
+/// parked process closed, no login cancelled. Returns the applied plan and the
+/// default's hand-over.
 pub(super) async fn delete_inner(
     db: &Db,
     registry: &RunRegistry,
     root: &Path,
     id: &str,
-) -> Result<Option<DefaultChanged>, String> {
+    expected: Option<&str>,
+) -> Result<Deleted, String> {
     ensure_not_running(registry, Engine::Claude, id, ACCOUNT_IN_USE).await?;
+    check_unchanged(db, Engine::Claude, id, expected).await?;
     // Parked processes are out of the registry, so they are no live run. They
     // close before the logout so none holds the folder or outlives its login.
     warm_idle::close_account(id).await;
     if let Some(session) = login_session(id) {
         session.cancel.notify_one();
     }
-    remove_account(db, registry, root, id, LOGOUT_TIMEOUT).await
+    remove_account(db, registry, root, id, LOGOUT_TIMEOUT, expected).await
 }
 
 /// Only a folder of `root` is signed out or removed, so a tampered row can't
@@ -57,7 +61,8 @@ async fn remove_account(
     root: &Path,
     id: &str,
     logout_timeout: Duration,
-) -> Result<Option<DefaultChanged>, String> {
+    expected: Option<&str>,
+) -> Result<Deleted, String> {
     let dir: Option<String> = sqlx::query_scalar("SELECT config_dir FROM claude_accounts WHERE id = ?")
         .bind(id)
         .fetch_optional(db)
@@ -81,11 +86,20 @@ async fn remove_account(
         }
         return Err(e);
     }
-    let change = delete_account_row(db, id).await?;
+    // A row that can't go (the plan changed since the preview…) keeps the account, signed out.
+    let deleted = match delete_account_row(db, id, expected).await {
+        Ok(deleted) => deleted,
+        Err(e) => {
+            if signing_out.is_some() {
+                mark_signed_out(db, id).await;
+            }
+            return Err(e);
+        }
+    };
     if let Some(dir) = dir {
         remove_dir_best_effort(db, root, &dir, id).await;
     }
-    Ok(change)
+    Ok(deleted)
 }
 
 /// The row of an account kept after its logout says so, so Settings asks for a
@@ -104,10 +118,11 @@ async fn mark_signed_out(db: &Db, id: &str) {
 /// Projects and runs on the account fall back to the default (unset); when it
 /// was the default, another account takes over (`account_default::take_over`).
 /// With no default at all, projects run on the global login, so none is made
-/// up. All or nothing.
-async fn delete_account_row(db: &Db, id: &str) -> Result<Option<DefaultChanged>, String> {
+/// up. All or nothing, and nothing when the plan differs from `expected`.
+async fn delete_account_row(db: &Db, id: &str, expected: Option<&str>) -> Result<Deleted, String> {
     // IMMEDIATE: it reads before it writes, and a deferred BEGIN fails at once when another writer holds the lock.
     let mut tx = db.begin_with("BEGIN IMMEDIATE").await.map_err(|e| e.to_string())?;
+    let plan = plan_in_tx(&mut tx, Engine::Claude, id, expected).await?;
     let row: Option<(String, bool)> = sqlx::query_as("SELECT label, is_default FROM claude_accounts WHERE id = ?")
         .bind(id)
         .fetch_optional(&mut *tx)
@@ -132,7 +147,7 @@ async fn delete_account_row(db: &Db, id: &str) -> Result<Option<DefaultChanged>,
     if let Some(change) = &change {
         trace_default_changed(change);
     }
-    Ok(change)
+    Ok(Deleted { plan, change })
 }
 
 /// `claude auth logout` under the account's folder, built like `auth_status`.

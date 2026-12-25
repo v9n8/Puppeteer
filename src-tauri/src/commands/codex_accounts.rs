@@ -6,7 +6,8 @@
 //! its shape is Codex's to own. As for Claude, the first account is the default;
 //! the global `~/.codex` login is used only while there is no account.
 
-use super::account_default::{take_over, trace_default_changed, DefaultChanged};
+use super::account_default::{take_over, trace_default_changed};
+use super::account_delete_impact::{plan_in_tx, Deleted};
 use super::accounts_sync::{emit_changed, AccountKind};
 use super::cli_login;
 mod delete;
@@ -213,27 +214,38 @@ pub async fn delete_codex_account(
     db: State<'_, Db>,
     registry: State<'_, RunRegistry>,
     id: String,
+    expected_fingerprint: Option<String>,
 ) -> Result<(), String> {
     let root = codex_accounts_root(&app)?;
-    // A failed delete (refused while in use included) leaves the account as it
-    // was, so its cached models stay and there is no change to announce.
-    let change = delete::delete_inner(db.inner(), registry.inner(), &root, &id).await?;
+    // A failed delete keeps the account and its cached models. It is still
+    // announced: a refusal after the logout leaves the account signed out.
+    let deleted = match delete::delete_inner(db.inner(), registry.inner(), &root, &id, expected_fingerprint.as_deref()).await {
+        Ok(deleted) => deleted,
+        Err(e) => {
+            emit_changed(&app, AccountKind::Codex);
+            return Err(e);
+        }
+    };
     super::models::invalidate(db.inner(), "codex", &id).await?;
     emit_changed(&app, AccountKind::Codex);
-    if let Some(change) = change {
-        super::account_default::emit_default_changed(&app, &change);
+    if let Some(change) = &deleted.change {
+        super::account_default::emit_default_changed(&app, change);
     }
+    // Only the desktop UI reaches this command, after showing the plan.
+    crate::impact::notify_applied(&app, crate::impact::Origin::Desktop, &deleted.plan);
+    crate::config_health::request_scan(&app, "account_deleted");
     // The deleted default hands over to another account, whose list may lack a slug.
     crate::runs::routing::update::model_off::reconcile_soon(&app);
     Ok(())
 }
 
 /// Projects and runs on the account fall back to the default (unset); when it
-/// was the default, another account takes over, as for Claude. The home is
-/// `delete`'s to handle.
-async fn delete_account_row(db: &Db, id: &str) -> Result<Option<DefaultChanged>, String> {
+/// was the default, another account takes over, as for Claude; nothing when
+/// the plan differs from `expected`. The home is `delete`'s to handle.
+async fn delete_account_row(db: &Db, id: &str, expected: Option<&str>) -> Result<Deleted, String> {
     // IMMEDIATE: it reads before it writes, and a deferred BEGIN fails at once when another writer holds the lock.
     let mut tx = db.begin_with("BEGIN IMMEDIATE").await.map_err(|e| e.to_string())?;
+    let plan = plan_in_tx(&mut tx, Engine::Codex, id, expected).await?;
     let row: Option<(String, bool)> = sqlx::query_as("SELECT label, is_default FROM codex_accounts WHERE id = ?")
         .bind(id)
         .fetch_optional(&mut *tx)
@@ -258,7 +270,7 @@ async fn delete_account_row(db: &Db, id: &str) -> Result<Option<DefaultChanged>,
     if let Some(change) = &change {
         trace_default_changed(change);
     }
-    Ok(change)
+    Ok(Deleted { plan, change })
 }
 
 #[tauri::command]

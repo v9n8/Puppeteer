@@ -313,12 +313,13 @@ pub async fn delete_claude_account(
     db: State<'_, Db>,
     registry: State<'_, RunRegistry>,
     id: String,
+    expected_fingerprint: Option<String>,
 ) -> Result<(), String> {
     let root = claude_accounts_root()?;
     // A failed delete keeps the account and its cached models. It is still
     // announced: a refusal after the logout leaves the account signed out.
-    let change = match delete::delete_inner(db.inner(), registry.inner(), &root, &id).await {
-        Ok(change) => change,
+    let deleted = match delete::delete_inner(db.inner(), registry.inner(), &root, &id, expected_fingerprint.as_deref()).await {
+        Ok(deleted) => deleted,
         Err(e) => {
             emit_changed(&app, AccountKind::Claude);
             return Err(e);
@@ -326,9 +327,12 @@ pub async fn delete_claude_account(
     };
     super::models::invalidate(db.inner(), "claude", &id).await?;
     emit_changed(&app, AccountKind::Claude);
-    if let Some(change) = change {
-        super::account_default::emit_default_changed(&app, &change);
+    if let Some(change) = &deleted.change {
+        super::account_default::emit_default_changed(&app, change);
     }
+    // Only the desktop UI reaches this command, after showing the plan.
+    crate::impact::notify_applied(&app, crate::impact::Origin::Desktop, &deleted.plan);
+    crate::config_health::request_scan(&app, "account_deleted");
     Ok(())
 }
 
