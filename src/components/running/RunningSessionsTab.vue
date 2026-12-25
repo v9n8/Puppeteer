@@ -248,7 +248,7 @@ defineExpose({ canStopAll, stopAll })
       <div class="flex-1 overflow-auto p-6" @keydown="onTableKey">
         <div class="rounded-[10px] border border-border bg-card">
           <!-- Header -->
-          <div class="flex min-w-0 items-center gap-2 rounded-t-[10px] border-b border-border bg-muted px-3 text-[13px] font-semibold" style="height: 36px">
+          <div class="flex min-w-0 items-center gap-2 rounded-t-[10px] border-b border-border bg-muted px-3 text-sm font-semibold" style="height: 36px">
             <label class="-mx-1.5 flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center">
               <input
                 type="checkbox"
@@ -288,7 +288,7 @@ defineExpose({ canStopAll, stopAll })
                   @change="toggle(r.runId)"
                 />
               </label>
-              <span class="flex w-[108px] shrink-0 items-center gap-1.5 text-[13px] font-medium max-[901px]:w-5" :class="STATUS_TONE[r.status]" :title="statusLabel(r)">
+              <span class="flex w-[108px] shrink-0 items-center gap-1.5 text-xs font-medium max-[901px]:w-5" :class="STATUS_TONE[r.status]" :title="statusLabel(r)">
                 <component :is="STATUS_ICON[r.status]" class="h-4 w-4 shrink-0" :class="r.status === 'run' && 'animate-spin'" />
                 <span class="truncate max-[901px]:hidden">{{ statusLabel(r) }}</span>
               </span>
@@ -299,7 +299,7 @@ defineExpose({ canStopAll, stopAll })
                 </span>
                 <span class="block truncate text-2xs text-muted-foreground" :title="subtitle(r)">{{ subtitle(r) }}</span>
               </span>
-              <span class="w-[230px] min-w-0 shrink text-[13px] max-[901px]:w-[150px]">
+              <span class="w-[230px] min-w-0 shrink text-sm max-[901px]:w-[150px]">
                 <template v-if="r.doing.kind === 'permission'">
                   <span class="block truncate" :title="r.doing.arg">
                     <span class="font-medium text-warning">{{ t('processes.running.doing.permission', { tool: r.doing.name }) }}</span>
@@ -317,9 +317,9 @@ defineExpose({ canStopAll, stopAll })
                 </span>
                 <span v-else class="text-muted-foreground">—</span>
               </span>
-              <span class="w-[72px] shrink-0 text-right text-[13px] tabular-nums text-muted-foreground">{{ age(r) }}</span>
-              <span class="w-[84px] shrink-0 whitespace-nowrap text-[13px] max-[901px]:hidden" :class="r.waitingOn === 'user' ? 'font-medium text-warning' : 'text-muted-foreground'">{{ waitingText(r) }}</span>
-              <span class="flex w-[64px] shrink-0 items-center justify-end gap-1 text-[13px] text-muted-foreground max-[901px]:hidden">
+              <span class="w-[72px] shrink-0 text-right text-xs tabular-nums text-muted-foreground">{{ age(r) }}</span>
+              <span class="w-[84px] shrink-0 whitespace-nowrap text-xs max-[901px]:hidden" :class="r.waitingOn === 'user' ? 'font-medium text-warning' : 'text-muted-foreground'">{{ waitingText(r) }}</span>
+              <span class="flex w-[64px] shrink-0 items-center justify-end gap-1 text-xs text-muted-foreground max-[901px]:hidden">
                 <template v-if="r.workers.length > 0"><Network class="h-3.5 w-3.5" />{{ r.workers.length }}</template>
               </span>
               <span class="flex w-[132px] shrink-0 items-center justify-end gap-1 max-[901px]:w-[96px]">
@@ -357,7 +357,7 @@ defineExpose({ canStopAll, stopAll })
               :key="w.runId"
               class="flex min-h-[44px] min-w-0 items-center gap-2 border-t border-border py-1.5 pl-12 pr-3 hover:bg-accent/50"
             >
-              <span class="flex w-[108px] shrink-0 items-center gap-1.5 text-[13px] font-medium max-[901px]:w-5" :class="STATUS_TONE[w.status]" :title="statusLabel(w)">
+              <span class="flex w-[108px] shrink-0 items-center gap-1.5 text-xs font-medium max-[901px]:w-5" :class="STATUS_TONE[w.status]" :title="statusLabel(w)">
                 <component :is="STATUS_ICON[w.status]" class="h-4 w-4 shrink-0" :class="w.status === 'run' && 'animate-spin'" />
                 <span class="truncate max-[901px]:hidden">{{ statusLabel(w) }}</span>
               </span>
@@ -365,7 +365,7 @@ defineExpose({ canStopAll, stopAll })
                 <span class="block truncate text-sm" :title="w.title">{{ w.title }}</span>
                 <span class="block truncate text-2xs text-muted-foreground">{{ subtitle(w) }}</span>
               </span>
-              <span class="w-[230px] min-w-0 shrink truncate text-[13px] max-[901px]:w-[150px]">
+              <span class="w-[230px] min-w-0 shrink truncate text-sm max-[901px]:w-[150px]">
                 <template v-if="w.doing.kind === 'permission' || w.doing.kind === 'tool'">
                   <span class="font-medium" :class="w.doing.kind === 'permission' && 'text-warning'">
                     {{ w.doing.kind === 'permission' ? t('processes.running.doing.permission', { tool: w.doing.name }) : w.doing.name }}
@@ -374,7 +374,7 @@ defineExpose({ canStopAll, stopAll })
                 </template>
                 <span v-else class="text-muted-foreground">—</span>
               </span>
-              <span class="w-[72px] shrink-0 text-right text-[13px] tabular-nums text-muted-foreground">{{ age(w) }}</span>
+              <span class="w-[72px] shrink-0 text-right text-xs tabular-nums text-muted-foreground">{{ age(w) }}</span>
               <span class="w-[84px] shrink-0 max-[901px]:hidden" />
               <span class="w-[64px] shrink-0 max-[901px]:hidden" />
               <span class="flex w-[132px] shrink-0 items-center justify-end gap-1 max-[901px]:w-[96px]">
@@ -396,7 +396,7 @@ defineExpose({ canStopAll, stopAll })
 
           <!-- Finished, not opened yet (the dock's "done" notification rule). -->
           <template v-if="finished.length > 0">
-            <div class="flex min-h-[36px] items-center border-t border-border px-3 text-[13px] font-semibold">
+            <div class="flex min-h-[36px] items-center border-t border-border px-3 text-sm font-semibold">
               {{ t('processes.running.finished', { n: finished.length }) }}
             </div>
             <div
@@ -405,7 +405,7 @@ defineExpose({ canStopAll, stopAll })
               class="flex min-h-[52px] min-w-0 items-center gap-2 border-t border-border px-3 py-1.5 text-muted-foreground hover:bg-accent/50"
             >
               <span class="h-4 w-4 shrink-0" />
-              <span class="flex w-[108px] shrink-0 items-center gap-1.5 text-[13px] font-medium max-[901px]:w-5" :class="STATUS_TONE[r.status]" :title="statusLabel(r)">
+              <span class="flex w-[108px] shrink-0 items-center gap-1.5 text-xs font-medium max-[901px]:w-5" :class="STATUS_TONE[r.status]" :title="statusLabel(r)">
                 <component :is="STATUS_ICON[r.status]" class="h-4 w-4 shrink-0" />
                 <span class="truncate max-[901px]:hidden">{{ statusLabel(r) }}</span>
               </span>
@@ -414,7 +414,7 @@ defineExpose({ canStopAll, stopAll })
                 <span class="block truncate text-2xs" :title="subtitle(r)">{{ subtitle(r) }}</span>
               </span>
               <span class="w-[230px] shrink max-[901px]:w-[150px]" />
-              <span class="w-[72px] shrink-0 text-right text-[13px] tabular-nums">{{ age(r) }}</span>
+              <span class="w-[72px] shrink-0 text-right text-xs tabular-nums">{{ age(r) }}</span>
               <span class="w-[84px] shrink-0 max-[901px]:hidden" />
               <span class="w-[64px] shrink-0 max-[901px]:hidden" />
               <span class="flex w-[132px] shrink-0 justify-end max-[901px]:w-[96px]">

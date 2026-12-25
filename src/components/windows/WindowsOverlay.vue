@@ -428,7 +428,7 @@ onBeforeUnmount(() => {
             ref="filterInput"
             v-model="query"
             type="text"
-            class="min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground"
+            class="min-w-0 flex-1 bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground"
             :placeholder="t('windows.filter')"
             :aria-label="t('windows.filterLabel')"
           />
@@ -451,7 +451,6 @@ onBeforeUnmount(() => {
         <Button
           variant="outline"
           size="sm"
-          class="text-[13px]"
           :disabled="!canMergeAny"
           :title="`${t('windows.mergeAll')} · ${t('windows.mergeAllTip')}`"
           @click="mergeAllWindows"
@@ -463,7 +462,6 @@ onBeforeUnmount(() => {
         <Button
           variant="outline"
           size="sm"
-          class="text-[13px]"
           :disabled="!canCloseAny"
           :title="`${t('windows.closeAll')} · ${t('windows.closeAllTip')}`"
           @click="confirmClose = 'all'"
@@ -479,12 +477,12 @@ onBeforeUnmount(() => {
 
       <div
         v-if="store.thumbsFailed"
-        class="flex flex-wrap items-center gap-2 border-b border-border bg-muted px-4 py-2 text-[13px] text-muted-foreground"
+        class="flex flex-wrap items-center gap-2 border-b border-border bg-muted px-4 py-2 text-xs text-muted-foreground"
         role="status"
       >
         <TriangleAlert class="h-4 w-4 shrink-0" aria-hidden="true" />
         <span class="min-w-0 flex-1">{{ t('windows.thumb.failed') }}</span>
-        <Button variant="outline" size="sm" class="text-[13px]" @click="store.refreshThumbs()">{{ t('windows.thumb.retry') }}</Button>
+        <Button variant="outline" size="sm" @click="store.refreshThumbs()">{{ t('windows.thumb.retry') }}</Button>
       </div>
 
       <div
@@ -496,7 +494,7 @@ onBeforeUnmount(() => {
         <p v-if="total === 0" class="py-10 text-center text-sm text-muted-foreground">{{ t('windows.empty') }}</p>
         <p v-else-if="flat.length === 0" class="py-10 text-center text-sm text-muted-foreground">
           {{ t('windows.noMatch', { query: query.trim() }) }}
-          <Button variant="ghost" size="sm" class="text-[13px]" @click="query = ''">{{ t('windows.clearFilter') }}</Button>
+          <Button variant="ghost" size="sm" @click="query = ''">{{ t('windows.clearFilter') }}</Button>
         </p>
         <template v-else>
         <WindowsDropStrip :dragged="dragged.length" :mergeable="dragged.filter((c) => c.canMerge).length" :name="dragLead?.title ?? ''" />
@@ -550,7 +548,7 @@ onBeforeUnmount(() => {
       />
       <!-- A rule between hints. The row is pulled left by one gap under a clipping box, so the
            rule before the first hint of each line (the footer wraps at 900) is cut off. -->
-      <footer v-else class="border-t border-border px-4 py-2 text-[13px] text-muted-foreground">
+      <footer v-else class="border-t border-border px-4 py-2 text-xs text-muted-foreground">
         <div class="overflow-hidden">
           <div class="-ml-[11px] flex flex-wrap items-center gap-y-1 [&>span]:border-l [&>span]:border-border [&>span]:px-2.5">
             <span><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> {{ t('windows.foot.select') }}</span>
@@ -605,12 +603,12 @@ onBeforeUnmount(() => {
     <div v-if="confirmClose" class="absolute inset-0 z-10 flex items-center justify-center bg-black/40" @click.self="confirmClose = null">
       <div class="w-[420px] max-w-[calc(100%-24px)] rounded-xl border border-border bg-background p-5 shadow-2xl" role="alertdialog" :aria-label="confirmTitle">
         <h3 class="text-sm font-semibold">{{ confirmTitle }}</h3>
-        <p class="mt-2 text-[13px] text-muted-foreground">
+        <p class="mt-2 text-sm text-muted-foreground">
           {{ t(closeLabels.includes(store.here) ? 'windows.confirm.bodyHere' : 'windows.confirm.body', { count: closeLabels.length }, closeLabels.length) }}
         </p>
         <div class="mt-4 flex justify-end gap-2">
-          <Button variant="outline" size="sm" class="text-[13px]" @click="confirmClose = null">{{ t('windows.confirm.cancel') }}</Button>
-          <Button variant="destructive" size="sm" class="bg-destructive text-[13px] text-white hover:bg-destructive hover:opacity-90" @click="closeWindows">{{ t('windows.confirm.action', { count: closeLabels.length }, closeLabels.length) }}</Button>
+          <Button variant="outline" size="sm" @click="confirmClose = null">{{ t('windows.confirm.cancel') }}</Button>
+          <Button variant="destructive" size="sm" class="bg-destructive text-white hover:bg-destructive hover:opacity-90" @click="closeWindows">{{ t('windows.confirm.action', { count: closeLabels.length }, closeLabels.length) }}</Button>
         </div>
       </div>
     </div>

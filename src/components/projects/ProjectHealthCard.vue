@@ -138,7 +138,7 @@ function openLink(row: HealthRow) {
 }
 
 const lineText = (line: HealthLine) => (line.key ? t(line.key, line.params ?? {}) : (line.text ?? ''))
-const LINK_CLASS = 'inline-flex min-h-7 shrink-0 cursor-pointer items-center rounded-md px-2 text-[13px] text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+const LINK_CLASS = 'inline-flex min-h-7 shrink-0 cursor-pointer items-center rounded-md px-2 text-xs text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
 </script>
 
 <template>
@@ -153,11 +153,11 @@ const LINK_CLASS = 'inline-flex min-h-7 shrink-0 cursor-pointer items-center rou
           <button
             v-if="row.key === 'conflicts' && row.link"
             type="button"
-            class="min-h-7 cursor-pointer break-words rounded text-left text-[13px] font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            class="min-h-7 cursor-pointer break-words rounded text-left text-sm font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             @click="openLink(row)"
           >{{ t(row.title.key, row.title.params ?? {}) }}</button>
-          <p v-else class="break-words text-[13px] font-medium">{{ t(row.title.key, row.title.params ?? {}) }}</p>
-          <p v-for="(line, i) in row.subs" :key="i" class="mt-0.5 break-words text-[13px] text-muted-foreground">{{ lineText(line) }}</p>
+          <p v-else class="break-words text-sm font-medium">{{ t(row.title.key, row.title.params ?? {}) }}</p>
+          <p v-for="(line, i) in row.subs" :key="i" class="mt-0.5 break-words text-xs text-muted-foreground">{{ lineText(line) }}</p>
         </div>
         <div class="flex shrink-0 flex-wrap items-center gap-1">
           <button v-if="row.link" type="button" :class="LINK_CLASS" @click="openLink(row)">{{ t(row.link.labelKey) }}</button>
@@ -165,7 +165,7 @@ const LINK_CLASS = 'inline-flex min-h-7 shrink-0 cursor-pointer items-center rou
             v-if="row.action === 'recheck'"
             variant="outline"
             size="xs"
-            class="min-h-7 text-[13px]"
+            class="min-h-7"
             :disabled="rechecking"
             :title="t('projectDetail.checkAgainTitle')"
             @click="recheck"

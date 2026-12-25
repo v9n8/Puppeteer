@@ -567,12 +567,6 @@
      168
     ]
    },
-   "text-[13px]": {
-    "count": 1,
-    "lines": [
-     168
-    ]
-   },
    "text-muted-foreground": {
     "count": 1,
     "lines": [
@@ -1277,32 +1271,10 @@
      613
     ]
    },
-   "text-[13px]": {
-    "count": 6,
-    "lines": [
-     454,
-     466,
-     487,
-     499,
-     612,
-     613
-    ]
-   },
    "text-white": {
     "count": 1,
     "lines": [
      613
-    ]
-   }
-  },
-  "src/components/windows/WindowsSelectionBar.vue": {
-   "text-[13px]": {
-    "count": 4,
-    "lines": [
-     34,
-     38,
-     42,
-     46
     ]
    }
   },

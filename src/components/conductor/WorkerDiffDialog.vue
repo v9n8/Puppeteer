@@ -75,7 +75,7 @@ async function merge() {
     :title="t('conductor.merge.dialogTitle', { id: shortWorkerId(workerId) })"
     @close="emit('close')"
   >
-    <div class="flex flex-col gap-3 px-4 py-3 text-[13px]">
+    <div class="flex flex-col gap-3 px-4 py-3 text-xs">
       <div v-if="loading" class="flex items-center gap-2 text-muted-foreground">
         <Spinner />
         <span>{{ t('conductor.merge.loading') }}</span>

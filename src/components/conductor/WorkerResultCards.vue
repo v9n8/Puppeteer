@@ -40,7 +40,7 @@ const cards = computed(() => props.workers.map((w) => ({
     <div
       v-for="(c, i) in cards"
       :key="c.w.id"
-      class="rounded-[10px] border border-border bg-background px-3 py-2.5 text-[13px]"
+      class="rounded-[10px] border border-border bg-background px-3 py-2.5 text-xs"
     >
       <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
         <Network class="h-4 w-4 shrink-0 text-foreground/60" />

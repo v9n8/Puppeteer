@@ -121,7 +121,7 @@ async function close() {
           :class="i + 1 === step ? 'text-foreground font-medium' : 'text-muted-foreground'"
         >
           <span
-            class="inline-flex h-4 w-4 items-center justify-center rounded-full border text-[10px] tabular-nums"
+            class="inline-flex h-5 w-5 items-center justify-center rounded-full border text-2xs tabular-nums"
             :class="i + 1 <= step ? 'border-primary bg-primary text-primary-foreground' : 'border-border'"
           >{{ i + 1 }}</span>
           {{ name }}

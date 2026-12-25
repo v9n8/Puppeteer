@@ -164,7 +164,7 @@ function unlistedWorkers(s: TrashSession): number {
               <Trash2 class="h-3.5 w-3.5" />
             </Button>
           </div>
-          <ul v-if="workersOpen.has(s.run.id)" class="space-y-1 border-t border-border/40 bg-muted/30 py-2 pl-10 pr-3 text-[13px]">
+          <ul v-if="workersOpen.has(s.run.id)" class="space-y-1 border-t border-border/40 bg-muted/30 py-2 pl-10 pr-3 text-xs">
             <li v-for="w in s.workers" :key="w.id" class="flex items-center gap-2">
               <component
                 :is="runStatusIcon(w.status)"

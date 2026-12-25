@@ -108,7 +108,7 @@ const badge = computed(() => {
       <component :is="icon" v-else class="h-8 w-8" aria-hidden="true" />
       <span v-if="badge" class="absolute bottom-1.5 left-1.5 rounded-full bg-card">
         <span
-          class="inline-flex h-[22px] items-center rounded-full px-2 text-[13px] font-medium"
+          class="inline-flex h-[22px] items-center rounded-full px-2 text-2xs font-medium"
           :class="badge.cls"
         >{{ badge.text }}</span>
       </span>
@@ -137,7 +137,7 @@ const badge = computed(() => {
       </button>
       <span
         v-if="card.isHere"
-        class="absolute left-8 top-1.5 inline-flex h-[22px] items-center rounded-full bg-primary/12 px-2 text-[13px] font-medium text-primary"
+        class="absolute left-8 top-1.5 inline-flex h-[22px] items-center rounded-full bg-primary/12 px-2 text-2xs font-medium text-primary"
       >{{ t('windows.here') }}</span>
       <button
         v-if="card.canClose"

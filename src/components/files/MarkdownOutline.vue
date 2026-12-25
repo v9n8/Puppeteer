@@ -133,7 +133,7 @@ function go(f: Found) {
 <template>
   <nav ref="navEl" class="md-outline sticky top-0 shrink-0 flex flex-col gap-0.5 px-2 py-3 border-r border-border overflow-y-auto" :style="maxHeight !== null ? { maxHeight: `${maxHeight}px` } : undefined" :aria-label="t('files.outline.title')">
     <div class="mx-2 mb-1 flex items-center justify-between gap-1">
-      <p class="min-w-0 truncate text-[13px] font-semibold text-foreground">{{ t('files.outline.title') }}</p>
+      <p class="min-w-0 truncate text-sm font-semibold text-foreground">{{ t('files.outline.title') }}</p>
       <Button variant="ghost" size="icon-sm" class="shrink-0" :title="t('files.outline.hide')" :aria-label="t('files.outline.hide')" @click="ui.setFileOutlineOpen(false)">
         <X class="h-3.5 w-3.5" />
       </Button>
@@ -142,7 +142,7 @@ function go(f: Found) {
       v-for="f in found"
       :key="f.item.slug"
       type="button"
-      class="flex items-center min-h-[28px] rounded-md px-2 text-left text-[13px] cursor-pointer hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+      class="flex items-center min-h-[28px] rounded-md px-2 text-left text-sm cursor-pointer hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
       :class="active === f.item.slug ? 'bg-accent text-foreground' : 'text-muted-foreground'"
       :style="{ paddingLeft: `${8 + (f.item.level - 1) * 12}px` }"
       :aria-current="active === f.item.slug ? 'location' : undefined"

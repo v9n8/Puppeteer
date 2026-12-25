@@ -294,7 +294,7 @@ function compareTab(tab: FileTab) {
       <template #trigger>
         <button
           type="button"
-          class="mx-1.5 inline-flex h-7 items-center gap-0.5 rounded-md border border-input bg-card pl-2 pr-1.5 text-[13px] text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          class="mx-1.5 inline-flex h-7 items-center gap-0.5 rounded-md border border-input bg-card pl-2 pr-1.5 text-xs text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           :title="t('run.sessionTabs.hiddenTip', { n: hidden.length })"
           :aria-label="t('run.sessionTabs.hiddenTip', { n: hidden.length })"
         >
