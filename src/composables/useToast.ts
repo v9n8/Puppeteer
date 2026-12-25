@@ -26,7 +26,15 @@ export interface ToastItem {
 }
 
 const state = reactive<{ items: ToastItem[] }>({ items: [] })
-const timers = new Map<number, ReturnType<typeof setTimeout>>()
+// `handle === null` means paused (pointer or focus on the toast); `remaining` is
+// what is left of the duration so a resume does not restart the full countdown.
+interface ToastTimer {
+  handle: ReturnType<typeof setTimeout> | null
+  remaining: number
+  startedAt: number
+}
+
+const timers = new Map<number, ToastTimer>()
 let seq = 0
 
 function dismiss(id: number) {
@@ -34,29 +42,48 @@ function dismiss(id: number) {
   if (i >= 0) state.items.splice(i, 1)
   const timer = timers.get(id)
   if (timer) {
-    clearTimeout(timer)
+    if (timer.handle !== null) clearTimeout(timer.handle)
     timers.delete(id)
   }
+}
+
+function pause(id: number) {
+  const timer = timers.get(id)
+  if (!timer || timer.handle === null) return
+  clearTimeout(timer.handle)
+  timer.handle = null
+  timer.remaining = Math.max(0, timer.remaining - (Date.now() - timer.startedAt))
+}
+
+function resume(id: number) {
+  const timer = timers.get(id)
+  if (!timer || timer.handle !== null) return
+  timer.startedAt = Date.now()
+  timer.handle = setTimeout(() => dismiss(id), timer.remaining)
 }
 
 function show(message: string, variant: ToastVariant, duration: number, action?: ToastAction): number {
   const id = ++seq
   state.items.push({ id, message, variant, action })
   if (duration > 0) {
-    timers.set(id, setTimeout(() => dismiss(id), duration))
+    timers.set(id, { handle: setTimeout(() => dismiss(id), duration), remaining: duration, startedAt: Date.now() })
   }
   return id
 }
 
-// Errors linger a little longer than success/info so they're readable.
+// Errors stay long enough to read and copy; a shorter caller duration is raised
+// to this floor (0 still means "never auto-close").
+export const ERROR_TOAST_MIN_MS = 8000
+
 const toast = {
   show: (message: string, variant: ToastVariant = 'info', duration = 2500) =>
     show(message, variant, duration),
   success: (message: string, duration = 2500, action?: ToastAction) => show(message, 'success', duration, action),
-  error: (message: string, duration = 4000, action?: ToastAction) => show(message, 'error', duration, action),
+  error: (message: string, duration = ERROR_TOAST_MIN_MS, action?: ToastAction) =>
+    show(message, 'error', duration > 0 ? Math.max(duration, ERROR_TOAST_MIN_MS) : duration, action),
   info: (message: string, duration = 2500, action?: ToastAction) => show(message, 'info', duration, action),
 }
 
 export function useToast() {
-  return { state, toast, dismiss }
+  return { state, toast, dismiss, pause, resume }
 }

@@ -5,11 +5,27 @@ import { useI18n } from 'vue-i18n'
 import { CheckCircle2, XCircle, Info, X } from 'lucide-vue-next'
 
 const { t: tr } = useI18n()
-const { state, dismiss } = useToast()
+const { state, dismiss, pause, resume } = useToast()
 
 function runAction(id: number, action: ToastAction) {
   dismiss(id)
   action.run()
+}
+
+// Resume only once neither the pointer nor focus is on the toast, so tabbing
+// out while hovering (or moving the mouse away while focused) keeps it paused.
+function onMouseLeave(id: number, e: MouseEvent) {
+  const el = e.currentTarget
+  if (el instanceof HTMLElement && el.matches(':focus-within')) return
+  resume(id)
+}
+
+function onFocusOut(id: number, e: FocusEvent) {
+  const el = e.currentTarget
+  if (!(el instanceof HTMLElement)) return resume(id)
+  if (e.relatedTarget instanceof Node && el.contains(e.relatedTarget)) return
+  if (el.matches(':hover')) return
+  resume(id)
 }
 
 const ICONS = { success: CheckCircle2, error: XCircle, info: Info }
@@ -34,9 +50,12 @@ const TONES: Record<ToastVariant, string> = {
         <div
           v-for="t in state.items"
           :key="t.id"
-          class="ui-toast pointer-events-auto flex items-center gap-2 min-w-56 max-w-sm bg-card border border-border rounded-lg shadow-md px-3.5 py-2.5 text-xs cursor-pointer"
-          role="status"
-          @click="dismiss(t.id)"
+          class="ui-toast pointer-events-auto flex items-center gap-2 min-w-56 max-w-sm bg-card border border-border rounded-lg shadow-md px-3.5 py-2.5 text-xs"
+          :role="t.variant === 'error' ? 'alert' : 'status'"
+          @mouseenter="pause(t.id)"
+          @mouseleave="onMouseLeave(t.id, $event)"
+          @focusin="pause(t.id)"
+          @focusout="onFocusOut(t.id, $event)"
         >
           <component
             :is="ICONS[t.variant]"
@@ -47,13 +66,12 @@ const TONES: Record<ToastVariant, string> = {
           <button
             v-if="t.action"
             type="button"
-            class="inline-flex min-h-7 shrink-0 items-center rounded-md border border-border px-2 py-1 font-medium text-primary hover:bg-accent"
+            class="inline-flex min-h-7 shrink-0 items-center rounded-md border border-border px-2 py-1 font-medium text-primary hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             @click.stop="runAction(t.id, t.action)"
           >
             {{ t.action.label }}
           </button>
           <button
-            v-if="t.action"
             type="button"
             class="shrink-0 rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             :aria-label="tr('common.close')"
