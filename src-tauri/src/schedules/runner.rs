@@ -101,7 +101,7 @@ where
                 // Conditional like the claim below: a switch-off or an edit in between wins.
                 let moved = sqlx::query(
                     "UPDATE schedules SET next_run_at = ?
-                     WHERE id = ? AND enabled = 1 AND proposed = 0 AND next_run_at = ?",
+                     WHERE id = ? AND enabled = 1 AND proposed = 0 AND next_run_at = ? AND deleted_at IS NULL",
                 )
                 .bind(stamp(due))
                 .bind(&s.id)
@@ -124,10 +124,11 @@ where
             continue;
         }
         let next = s.timing.as_ref().and_then(|t| next_run(t, &now));
-        // Conditional on the row read above: a switch-off or an edit in between wins.
+        // Conditional on the row read above: a switch-off, an edit or a move to
+        // the Trash in between wins.
         let claimed = sqlx::query(
             "UPDATE schedules SET next_run_at = ?, enabled = ?, updated_at = ?
-             WHERE id = ? AND enabled = 1 AND proposed = 0 AND next_run_at = ?",
+             WHERE id = ? AND enabled = 1 AND proposed = 0 AND next_run_at = ? AND deleted_at IS NULL",
         )
         .bind(next.map(stamp))
         .bind(next.is_some())
@@ -311,7 +312,7 @@ pub async fn reanchor(db: &Db, now: DateTime<Local>) -> Result<(), String> {
             continue;
         }
         let next = s.timing.as_ref().and_then(|t| next_run(t, &now));
-        sqlx::query("UPDATE schedules SET next_run_at = ?, enabled = ? WHERE id = ? AND enabled = 1")
+        sqlx::query("UPDATE schedules SET next_run_at = ?, enabled = ? WHERE id = ? AND enabled = 1 AND deleted_at IS NULL")
             .bind(next.map(stamp))
             .bind(next.is_some())
             .bind(&s.id)
@@ -567,6 +568,40 @@ mod tests {
         assert!(tick(&db, now(), fire).await.unwrap().is_empty());
         assert!(seen.lock().unwrap().is_empty());
         assert_eq!(get(&db, &id).await.unwrap().next_run_at.as_deref(), Some("2020-01-01T00:00:00Z"));
+    }
+
+    #[tokio::test]
+    async fn a_trashed_schedule_fires_nothing_and_keeps_its_slot() {
+        let db = db().await;
+        switch(&db, true).await;
+        let id = due_schedule(&db, "2020-01-01T00:00:00Z").await;
+        assert!(crate::trash_kinds::schedule::trash(&db, &id).await.unwrap());
+        let (seen, fire) = recorder();
+        assert!(tick(&db, now(), fire).await.unwrap().is_empty());
+        assert!(seen.lock().unwrap().is_empty());
+        reanchor(&db, now()).await.unwrap();
+        let slot: Option<String> = sqlx::query_scalar("SELECT next_run_at FROM schedules WHERE id = ?")
+            .bind(&id)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        assert_eq!(slot.as_deref(), Some("2020-01-01T00:00:00Z"), "neither the tick nor a re-anchor touches it");
+    }
+
+    #[tokio::test]
+    async fn a_restored_schedule_does_not_fire_what_it_missed() {
+        let db = db().await;
+        switch(&db, true).await;
+        let id = due_schedule(&db, "2020-01-01T00:00:00Z").await;
+        crate::trash_kinds::schedule::trash(&db, &id).await.unwrap();
+        let t = now();
+        crate::trash_kinds::schedule::restore_at(&db, &id, &t).await.unwrap();
+        let s = get(&db, &id).await.unwrap();
+        assert!(s.enabled);
+        assert!(parse_stamp(s.next_run_at.as_deref().unwrap()).unwrap() > t.with_timezone(&Utc), "next slot from the restore");
+        let (seen, fire) = recorder();
+        assert!(tick(&db, t, fire).await.unwrap().is_empty());
+        assert!(seen.lock().unwrap().is_empty());
     }
 
     #[tokio::test]

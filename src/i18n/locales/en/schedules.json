@@ -17,8 +17,6 @@
   },
   "edit": "Edit",
   "delete": "Delete",
-  "deleteTitle": "Delete this schedule?",
-  "deleteMessage": "\"{name}\" stops running. Sessions it already opened are kept.",
   "newTitle": "New schedule",
   "editTitle": "Edit schedule",
   "cancel": "Cancel",

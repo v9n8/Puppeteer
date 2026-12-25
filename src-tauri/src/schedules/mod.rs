@@ -128,11 +128,11 @@ pub fn next_run<Tz: TimeZone>(timing: &Timing, from: &DateTime<Tz>) -> Option<Da
 }
 
 /// How instants are stored (`next_run_at`, `last_run_at`).
-fn stamp(t: DateTime<Utc>) -> String {
+pub(crate) fn stamp(t: DateTime<Utc>) -> String {
     t.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
 }
 
-fn parse_stamp(s: &str) -> Option<DateTime<Utc>> {
+pub(crate) fn parse_stamp(s: &str) -> Option<DateTime<Utc>> {
     DateTime::parse_from_rfc3339(s).ok().map(|t| t.with_timezone(&Utc))
 }
 
@@ -182,11 +182,11 @@ fn from_row(r: &sqlx::sqlite::SqliteRow) -> Schedule {
 }
 
 pub async fn list(db: &Db) -> Result<Vec<Schedule>, String> {
-    // A project in the trash keeps its schedules for a restore, but they neither
-    // show nor fire meanwhile.
+    // A schedule in the Trash, or of a project in the trash, is kept for a
+    // restore, but neither shows nor fires meanwhile.
     let rows = sqlx::query(&format!(
         "SELECT {COLUMNS} FROM schedules \
-         WHERE project_id IN (SELECT id FROM projects WHERE deleted_at IS NULL) \
+         WHERE deleted_at IS NULL AND project_id IN (SELECT id FROM projects WHERE deleted_at IS NULL) \
          ORDER BY created_at, id"
     ))
         .fetch_all(db)
@@ -196,7 +196,7 @@ pub async fn list(db: &Db) -> Result<Vec<Schedule>, String> {
 }
 
 pub async fn get(db: &Db, id: &str) -> Result<Schedule, String> {
-    sqlx::query(&format!("SELECT {COLUMNS} FROM schedules WHERE id = ?"))
+    sqlx::query(&format!("SELECT {COLUMNS} FROM schedules WHERE id = ? AND deleted_at IS NULL"))
         .bind(id)
         .fetch_optional(db)
         .await
@@ -286,7 +286,7 @@ pub async fn save<Tz: TimeZone>(
             sqlx::query(
                 "UPDATE schedules SET project_id = ?, name = ?, prompt = ?, engine = ?, permission_mode = ?, timing = ?,
                     proposed = 0, enabled = ?, next_run_at = ?, updated_at = ?
-                 WHERE id = ?",
+                 WHERE id = ? AND deleted_at IS NULL",
             )
             .bind(&input.project_id)
             .bind(input.name.trim())
@@ -326,7 +326,7 @@ pub async fn set_enabled<Tz: TimeZone>(
     } else {
         None
     };
-    sqlx::query("UPDATE schedules SET enabled = ?, next_run_at = ?, updated_at = ? WHERE id = ?")
+    sqlx::query("UPDATE schedules SET enabled = ?, next_run_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL")
         .bind(enabled)
         .bind(next.map(stamp))
         .bind(Utc::now().to_rfc3339())
@@ -335,15 +335,6 @@ pub async fn set_enabled<Tz: TimeZone>(
         .await
         .map_err(|e| e.to_string())?;
     get(db, id).await
-}
-
-pub async fn delete(db: &Db, id: &str) -> Result<(), String> {
-    sqlx::query("DELETE FROM schedules WHERE id = ?")
-        .bind(id)
-        .execute(db)
-        .await
-        .map_err(|e| e.to_string())?;
-    Ok(())
 }
 
 #[cfg(test)]

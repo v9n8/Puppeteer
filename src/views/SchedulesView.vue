@@ -12,15 +12,15 @@ import { CalendarClock, Pencil, Play, Plus, RotateCw, Trash2, RefreshCw } from '
 import { AppSelect, Badge, Banner, Button, EmptyState, InfoTip, Input, Modal, PageHeader, Textarea, ToggleSwitch } from '@/components/ui'
 import { invoke } from '@/lib/tauri'
 import { errorText } from '@/lib/featureGate'
-import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
+import { useTrashToast } from '@/composables/useTrashToast'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useProjectsStore } from '@/stores/projects'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { composerDefaults } from '@/lib/composerChips'
+import { EVT_TRASH_CHANGED } from '@/lib/trash'
 import { projectDefaultSelect, projectValueForPick } from '@/lib/defaultMark'
 import {
-  CMD_DELETE_SCHEDULE,
   CMD_LIST_SCHEDULES,
   CMD_SAVE_SCHEDULE,
   CMD_RUN_SCHEDULE_NOW,
@@ -36,6 +36,7 @@ import {
   runNowToast,
   timingSummary,
   toggleWeekday,
+  trashSchedule,
   type RunNowOutcome,
   type Schedule,
   type ScheduleForm,
@@ -47,8 +48,8 @@ const { t, locale } = useI18n()
 const router = useRouter()
 const projects = useProjectsStore()
 const appSettings = useAppSettingsStore()
-const { confirm } = useConfirm()
 const { toast } = useToast()
+const { movedToTrash } = useTrashToast()
 const { toastError } = useFeatureErrorToast()
 
 const schedules = shallowRef<Schedule[]>([])
@@ -96,18 +97,22 @@ async function load() {
   }
 }
 
-let unlisten: UnlistenFn | null = null
+let unlisten: UnlistenFn[] = []
 let disposed = false
 onMounted(async () => {
   if (projects.projects.length === 0) projects.fetchProjects().catch(() => {})
   void load()
-  const un = await listen(EVT_SCHEDULES_CHANGED, () => void load())
-  if (disposed) un()
-  else unlisten = un
+  const uns = await Promise.all([
+    listen(EVT_SCHEDULES_CHANGED, () => void load()),
+    // A restore from the Trash brings one back.
+    listen(EVT_TRASH_CHANGED, () => void load()),
+  ])
+  if (disposed) uns.forEach((un) => un())
+  else unlisten = uns
 })
 onBeforeUnmount(() => {
   disposed = true
-  unlisten?.()
+  unlisten.forEach((un) => un())
 })
 
 function dayName(day: number): string {
@@ -207,9 +212,8 @@ async function save() {
 }
 
 async function remove(s: Schedule) {
-  if (!(await confirm({ title: t('schedules.deleteTitle'), message: t('schedules.deleteMessage', { name: s.name }) }))) return
   try {
-    await invoke(CMD_DELETE_SCHEDULE, { id: s.id })
+    await trashSchedule({ invoke, movedToTrash }, s)
     await load()
   } catch (e) {
     error.value = errorText(e, t)

@@ -15,6 +15,7 @@ import {
   timingFromForm,
   timingSummary,
   toggleWeekday,
+  trashSchedule,
 } from '../schedules.ts'
 
 const filled = (patch = {}) => ({ ...emptyForm('p1'), name: ' Morning PRs ', prompt: ' Review PRs ', ...patch })
@@ -178,4 +179,29 @@ test('liveRuns emits schedules:changed after a schedule write tool result', () =
   )
   const view = readFileSync(new URL('../../views/SchedulesView.vue', import.meta.url), 'utf8')
   assert.match(view, /listen\(EVT_SCHEDULES_CHANGED, \(\) => void load\(\)\)/)
+  assert.match(view, /listen\(EVT_TRASH_CHANGED, \(\) => void load\(\)\)/, 'a restore from the Trash shows up')
+})
+
+test('trashSchedule moves it to the Trash without asking, and Undo restores it', async () => {
+  const calls = []
+  const invoke = async (cmd, args) => {
+    calls.push([cmd, args])
+  }
+  let shown
+  await trashSchedule({ invoke, movedToTrash: (name, undo) => (shown = { name, undo }) }, { id: 's1', name: 'Morning PRs' })
+  assert.deepEqual(calls, [['delete_schedule', { id: 's1' }]])
+  assert.equal(shown.name, 'Morning PRs')
+  await shown.undo()
+  assert.deepEqual(calls[1], ['restore_item', { kind: 'schedule', id: 's1' }])
+  const view = readFileSync(new URL('../../views/SchedulesView.vue', import.meta.url), 'utf8')
+  assert.doesNotMatch(view, /confirm\(/, 'no confirm before a delete that can be undone')
+})
+
+test('trashSchedule shows no toast when the delete fails', async () => {
+  let shown = false
+  const invoke = async () => {
+    throw new Error('Feature off')
+  }
+  await assert.rejects(trashSchedule({ invoke, movedToTrash: () => (shown = true) }, { id: 's1', name: 'n' }), /Feature off/)
+  assert.equal(shown, false)
 })

@@ -2,6 +2,7 @@
 // and the editor form, as pure functions (tested in __tests__/schedules.test.mjs).
 
 import { formatDateTime } from './dateFormat.ts'
+import { TRASH_COMMANDS, type Invoke } from './trashKinds.ts'
 
 export const CMD_LIST_SCHEDULES = 'list_schedules'
 export const CMD_SAVE_SCHEDULE = 'save_schedule'
@@ -183,6 +184,18 @@ export function canRunNow(s: Pick<Schedule, 'proposed'>): boolean {
 /** The toast after "Run now": its variant and the i18n key (under `schedules.runNow`). */
 export function runNowToast(o: RunNowOutcome): { variant: 'success' | 'error'; key: 'started' | 'stillRunning' } {
   return o.status === 'started' ? { variant: 'success', key: 'started' } : { variant: 'error', key: 'stillRunning' }
+}
+
+/** What {@link trashSchedule} needs, passed in so it runs without Tauri. */
+export interface TrashScheduleDeps {
+  invoke: Invoke
+  movedToTrash: (name: string, undo: () => Promise<unknown>) => unknown
+}
+
+/** Moves a schedule to the Trash (no confirm: the toast's Undo restores it). */
+export async function trashSchedule({ invoke, movedToTrash }: TrashScheduleDeps, s: Pick<Schedule, 'id' | 'name'>): Promise<void> {
+  await invoke(CMD_DELETE_SCHEDULE, { id: s.id })
+  movedToTrash(s.name, () => invoke(TRASH_COMMANDS.restore, { kind: 'schedule', id: s.id }))
 }
 
 /** Toggle a day (0 = Sunday) in a weekday list, kept sorted. */

@@ -134,6 +134,10 @@ db.prepare("INSERT INTO projects (id, name, path, created_at, deleted_at) VALUES
 db.prepare("UPDATE schedules SET project_id = 'gone' WHERE id = (SELECT id FROM schedules WHERE proposed = 1 LIMIT 1)").run();
 out = await drive([['after-trash', 'schedule_propose', { name: 'n', prompt: 'p', every_minutes: 60 }]]);
 check(!out['after-trash']?.result?.isError && count() === MAX_PENDING_PROPOSALS + 2, 'cap: a proposal in the trash frees a slot');
+// A proposal moved to the Trash itself is hidden too, so it frees its slot.
+db.prepare('UPDATE schedules SET deleted_at = ? WHERE id = (SELECT id FROM schedules WHERE proposed = 1 AND project_id = ? LIMIT 1)').run(T0, PROJECT);
+out = await drive([['after-own-trash', 'schedule_propose', { name: 'n', prompt: 'p', every_minutes: 60 }]]);
+check(!out['after-own-trash']?.result?.isError && count() === MAX_PENDING_PROPOSALS + 3, 'cap: a proposal in the Trash frees a slot');
 
 db.close();
 rmSync(appData, { recursive: true, force: true });

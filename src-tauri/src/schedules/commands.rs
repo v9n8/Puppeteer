@@ -6,7 +6,7 @@ use crate::db::Db;
 use chrono::Local;
 use tauri::{AppHandle, Emitter, State};
 
-fn changed(app: &AppHandle) {
+pub(crate) fn changed(app: &AppHandle) {
     let _ = app.emit(CHANGED_EVENT, ());
 }
 
@@ -24,11 +24,15 @@ pub async fn save_schedule(app: AppHandle, db: State<'_, Db>, input: ScheduleInp
     Ok(saved)
 }
 
+/// Moves it to the Trash (the name is kept for the callers): it stops firing
+/// until restored.
 #[tauri::command]
 pub async fn delete_schedule(app: AppHandle, db: State<'_, Db>, id: String) -> Result<(), String> {
     crate::features::require(db.inner(), FEATURE).await?;
-    super::delete(db.inner(), &id).await?;
-    changed(&app);
+    if crate::trash_kinds::schedule::trash(db.inner(), &id).await? {
+        changed(&app);
+        crate::commands::trash::emit_changed(&app);
+    }
     Ok(())
 }
 

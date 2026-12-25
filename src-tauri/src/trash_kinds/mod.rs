@@ -320,8 +320,8 @@ mod tests {
         let db = migrated_db().await;
         let app_data = std::env::temp_dir();
         assert!(list_trash_items_inner(&db).await.unwrap().is_empty());
-        // Filled kinds have their own tests (`thread_tests.rs`).
-        for kind in TrashKind::ALL.into_iter().filter(|k| *k != TrashKind::Thread) {
+        // Filled kinds have their own tests (`<kind>_tests.rs`).
+        for kind in TrashKind::ALL.into_iter().filter(|k| !matches!(k, TrashKind::Thread | TrashKind::Schedule)) {
             assert_eq!(
                 restore_item_inner(&db, kind, "x").await,
                 Err(shared::NOT_SUPPORTED.to_string()),

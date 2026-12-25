@@ -17,8 +17,6 @@
   },
   "edit": "Sửa",
   "delete": "Xoá",
-  "deleteTitle": "Xoá lịch này?",
-  "deleteMessage": "\"{name}\" sẽ ngừng chạy. Các Session nó đã mở vẫn được giữ.",
   "newTitle": "Lịch mới",
   "editTitle": "Sửa lịch",
   "cancel": "Huỷ",
