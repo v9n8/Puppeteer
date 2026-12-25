@@ -385,7 +385,7 @@ const mergePath = computed(() => settingsHref(settingsLocation(currentPlace.valu
              a visit to another section (the Save dialog links to them); it re-reads the lists
              each time it is shown, and ⌘S saves only while it is. -->
         <div v-if="!loading && !loadError" v-show="activeSection === 'model'" class="max-w-4xl">
-          <ModelSettings :active="activeSection === 'model'" @open-section="openPlace({ section: $event })" />
+          <ModelSettings :active="activeSection === 'model'" />
         </div>
 
         <!-- Version, updates and release notes. Mounted only while shown, so `?release=` scrolls on open. -->

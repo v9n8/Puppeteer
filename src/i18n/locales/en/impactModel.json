@@ -1,0 +1,35 @@
+{
+  "op": {
+    "saveList": "Save models",
+    "saveProjectList": "Save project models",
+    "globalDefault": "Change the default"
+  },
+  "move": {
+    "claude_model": "Claude new session default: {from} → {to}",
+    "codex_model": "Codex new session default: {from} → {to}",
+    "translate_model": "Claude translation model: {from} → {to}",
+    "translate_codex_model": "Codex translation model: {from} → {to}",
+    "claude_fallback_model": "Claude fallback model: {from} → {to}",
+    "project_claude": "Claude default model: {from} → {to}",
+    "project_codex": "Codex default model: {from} → {to}"
+  },
+  "clear": {
+    "claude_model": "Claude new session default: {from} → Default (engine decides)",
+    "codex_model": "Codex new session default: {from} → Default (engine decides)",
+    "translate_model": "Claude translation model: {from} → Default (engine decides)",
+    "translate_codex_model": "Codex translation model: {from} → Default (engine decides)",
+    "claude_fallback_model": "Claude fallback model: {from} → Off",
+    "codex_fallback_model": "Codex fallback model: {from} → Off",
+    "claude_subagent_model": "Sub-agent model: {from} → Same as the session",
+    "project_claude": "Claude default model: {from} → follows Settings",
+    "project_codex": "Codex default model: {from} → follows Settings"
+  },
+  "routing": "Routing table rows that move to the nearest model still on: {n}",
+  "routingReason": "Saved as a new version of the routing table (Settings › Routing)",
+  "sessions": "Sessions on {models} that continue on another model when resumed: {n}",
+  "sessionsReason": "The session's log notes the model it continues on",
+  "followedOff": "{model} is this project's default model, taken from Settings, and this list turns it off",
+  "followedOffReason": "New sessions here will be refused until you turn it on or pick another default model",
+  "followerBlocked": "Follows this default, but its own model list (Project › Model) turns {model} off",
+  "followerBlockedReason": "New sessions there will be refused until you change one of them"
+}

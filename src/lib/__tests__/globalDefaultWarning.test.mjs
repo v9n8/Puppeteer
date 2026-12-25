@@ -1,12 +1,9 @@
-// Saving a global engine or default model warns about the projects that follow
+// Saving a global engine or default model first shows the projects that follow
 // it but whose own model list (Project › Model) turns it off.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { blockedFollowers, namesShown } from '../globalDefaultWarning.ts'
+import { blockedFollowers, followerNoticePlan } from '../globalDefaultWarning.ts'
 import { ALL_MODELS_ON, intersectEnabled } from '../enabledModels.ts'
-
-const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
 
 const NEW_MODEL = 'claude-opus-5-5[1m]'
 // Lists of each project's own models (Settings has every model on).
@@ -63,23 +60,44 @@ test('a project blocked through another default is not named for this one', () =
   assert.deepEqual(blockedFollowers(pinned, { ...settings, default_engine: 'codex' }, enabledFor, ['codex_model']), [])
 })
 
-test('up to three names are shown, then how many more', () => {
-  assert.deepEqual(namesShown(['A', 'B']), { names: 'A, B', more: 0 })
-  assert.deepEqual(namesShown(['A', 'B', 'C', 'D', 'E']), { names: 'A, B, C', more: 2 })
+test('followerNoticePlan: one notice per blocked follower, before the save', () => {
+  const projects = [
+    { id: 'c', name: 'C', session_defaults: {} },
+    { id: 'd', name: 'D', session_defaults: { model_claude: 'claude-sonnet-4-6' } },
+  ]
+  const plan = followerNoticePlan(projects, settings, enabledFor, MODEL)
+  assert.equal(plan.op, 'global_default_model')
+  assert.equal(plan.target_label, NEW_MODEL)
+  assert.deepEqual(plan.items, [
+    {
+      kind: 'project',
+      id: 'c',
+      label: 'C',
+      project_id: 'c',
+      action: { type: 'notice', reason_key: 'impactModel.followerBlockedReason' },
+      detail_key: 'impactModel.followerBlocked',
+      params: { model: NEW_MODEL },
+    },
+  ])
+  assert.equal(plan.blocked, false)
+  // Nothing written by the dialog itself: no fingerprint to check.
+  assert.equal(plan.fingerprint, '')
 })
 
-test('the settings auto-save warns after "Saved", from the store\'s live projects only', () => {
-  const form = read('../../components/settings/useSettingsForm.ts')
-  const saved = form.indexOf("toast.success(t('settings.toast.saved'))")
-  // Only the keys that were saved (one refused key no longer holds back the others).
-  assert.ok(saved > 0 && form.indexOf('warnBlockedFollowers(saved, settings.value)') > saved)
-  const warn = read('../../components/settings/warnBlockedFollowers.ts')
-  // `list_projects` leaves the Trash out, so a trashed project is never named.
-  assert.match(warn, /if \(!projects\.projects\.length\) await projects\.fetchProjects\(\)/)
-  assert.match(warn, /toast\.info\(t\('settings\.ai\.followersBlocked', \{ names \}\), 8000\)/)
-  for (const lang of ['en', 'vi']) {
-    const ai = JSON.parse(read(`../../i18n/locales/${lang}/settings.json`)).ai
-    assert.match(ai.followersBlocked, /\{names\}/, lang)
-    assert.match(ai.followersMore, /\{names\}.*\{count\}/, lang)
-  }
+test('followerNoticePlan: pinned, unblocked or a key no project follows give no item', () => {
+  const pinned = [{ id: 'd', name: 'D', session_defaults: { model_claude: 'claude-sonnet-4-6' } }]
+  assert.deepEqual(followerNoticePlan(pinned, settings, enabledFor, MODEL).items, [])
+  const free = [{ id: 'free', name: 'Free', session_defaults: {} }]
+  assert.deepEqual(followerNoticePlan(free, settings, enabledFor, MODEL).items, [])
+  const c = [{ id: 'c', name: 'C', session_defaults: {} }]
+  assert.deepEqual(followerNoticePlan(c, settings, enabledFor, ['translate_model']).items, [])
+})
+
+test('followerNoticePlan: a new global engine names the Codex model the follower would start on', () => {
+  const projects = [{ id: 'e', name: 'E', session_defaults: {} }]
+  const codex = { ...settings, default_engine: 'codex' }
+  const plan = followerNoticePlan(projects, codex, enabledFor, ENGINE)
+  assert.equal(plan.target_label, 'codex')
+  assert.equal(plan.items.length, 1)
+  assert.deepEqual(plan.items[0].params, { model: 'gpt-5.5' })
 })

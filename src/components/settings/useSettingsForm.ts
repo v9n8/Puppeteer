@@ -16,7 +16,8 @@ import { DEFAULT_WORKER_CAP } from '@/lib/workerCap'
 import { DEFAULT_COMPACT_WINDOW } from '@/lib/compactWindow'
 import { WEEK_START_SETTING } from '@/lib/weekStart'
 import { isUnsavedEdit, normalizeFormSetting, settingsToFollow } from '@/lib/settingsFollow'
-import { useWarnBlockedFollowers } from './warnBlockedFollowers'
+import { FOLLOWED_MODEL_KEYS } from '@/lib/globalDefaultWarning'
+import { useConfirmBlockedFollowers } from './confirmBlockedFollowers'
 
 // Read by other windows (Notes / capture calendars); Settings may be another window.
 const NOTIFIED_KEYS = [WEEK_START_SETTING]
@@ -98,7 +99,7 @@ export function createSettingsForm(): SettingsForm {
   const { t } = useI18n()
   const { toast } = useToast()
   const appSettings = useAppSettingsStore()
-  const warnBlockedFollowers = useWarnBlockedFollowers()
+  const confirmBlockedFollowers = useConfirmBlockedFollowers()
 
   const settings = ref<AppSettings>({
     default_engine: 'claude',
@@ -162,6 +163,8 @@ export function createSettingsForm(): SettingsForm {
   // Shared-store reads numbered up to this one started before the form's own last
   // read or save answered: they may carry the old value, so the follow skips them.
   let readFence = 0
+  // The follower dialog is open: a debounced save waits for it instead of asking again.
+  let confirming = false
 
   async function load() {
     // The shared store's listener (re-read on `settings:changed`) starts with its
@@ -177,10 +180,28 @@ export function createSettingsForm(): SettingsForm {
 
   async function persistChanges() {
     if (!lastSaved) return
-    const changed = Object.entries(settings.value).filter(
+    let changed = Object.entries(settings.value).filter(
       ([k, v]) => String(v) !== String(lastSaved![k as keyof AppSettings]),
     )
     if (!changed.length) return
+    // A new engine or default model may leave following projects on a model their own
+    // list turns off: the user agrees before it is written, or it goes back.
+    if (changed.some(([k]) => FOLLOWED_MODEL_KEYS.includes(k))) {
+      if (confirming) {
+        scheduleSave()
+        return
+      }
+      confirming = true
+      const ok = await confirmBlockedFollowers(changed.map(([k]) => k), settings.value).finally(() => {
+        confirming = false
+      })
+      if (!ok) {
+        const followed = changed.filter(([k]) => FOLLOWED_MODEL_KEYS.includes(k)).map(([k]) => k as keyof AppSettings)
+        for (const key of followed) Object.assign(settings.value, { [key]: lastSaved[key] })
+        changed = changed.filter(([k]) => !FOLLOWED_MODEL_KEYS.includes(k))
+        if (!changed.length) return
+      }
+    }
     // Key by key: one refused key must not hold back the others on every later save.
     const saved: string[] = []
     const failures: unknown[] = []
@@ -205,14 +226,17 @@ export function createSettingsForm(): SettingsForm {
     const notified = saved.filter((key) => NOTIFIED_KEYS.includes(key))
     if (notified.length) void appSettings.notifyChanged(notified)
     if (!failures.length) toast.success(t('settings.toast.saved'))
-    warnBlockedFollowers(saved, settings.value).catch((e) => console.warn('[settings] follower check failed', e))
+  }
+
+  function scheduleSave() {
+    if (saveTimer) clearTimeout(saveTimer)
+    saveTimer = setTimeout(persistChanges, 400)
   }
 
   // Auto-save: persist (debounced) whenever a setting changes.
   watch(settings, () => {
     if (loading.value || !lastSaved) return
-    if (saveTimer) clearTimeout(saveTimer)
-    saveTimer = setTimeout(persistChanges, 400)
+    scheduleSave()
   }, { deep: true })
 
   // Follow a setting saved elsewhere: another window or a backup import (the

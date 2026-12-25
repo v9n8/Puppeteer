@@ -1,6 +1,6 @@
 // Project › Model and the global default model: a default the new list moves onto
-// the global one follows it, and the save warns when the project takes its default
-// model from Settings while the new list turns that model off.
+// the global one follows it, and the save's impact dialog warns when the project
+// takes its default model from Settings while the new list turns that model off.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -29,17 +29,14 @@ test('a list that turns off the default model a following project starts on is c
   assert.deepEqual(blockedFollowers(following, settings, keeps, FOLLOWED_MODEL_KEYS), [])
 })
 
-test('Project › Model saves moves through the follow rule and warns in the confirm dialog', () => {
+test('Project › Model saves through the impact plan; the backend moves defaults by the follow rule', () => {
   const src = read('../../components/projects/ProjectModels.vue')
-  assert.match(src, /projectValueForPick\(m\.to, globalModels\[m\.engine\]\) \|\| null/)
-  assert.doesNotMatch(src, /= m\.to \|\| null/)
-  assert.match(src, /lines\.push\(t\('projectDetail\.model\.confirmFollowedOff', \{ model: followedOff \}\)\)/)
-  // Nothing is saved before the global settings (list and default model) are known.
-  assert.match(src, /if \(!changeCount\.value \|\| busy\.value \|\| !appSettings\.settings\) return/)
-  // The dialog shows for a move or for the warning, before anything is written.
-  assert.ok(src.indexOf('if (lines.length)') < src.indexOf('await projectStore.setSessionDefaults'))
-  for (const lang of ['en', 'vi']) {
-    const model = JSON.parse(read(`../../i18n/locales/${lang}/projectDetail.json`)).model
-    assert.match(model.confirmFollowedOff, /\{model\}/, lang)
-  }
+  assert.match(src, /confirmImpact\(\{ preview, apply, opLabel: t\('impactModel\.op\.saveProjectList'\) \}\)/)
+  assert.match(src, /projectStore\.previewEnabledModels\(projectId, lists\)/)
+  assert.match(src, /projectStore\.saveEnabledModels\(projectId, lists, fingerprint\)/)
+  // The moves and the warning are the backend's now: no list maths, no second confirm.
+  assert.doesNotMatch(src, /setSessionDefaults|useConfirm\b|confirm\(\{|blockedFollowers|projectValueForPick/)
+  // Landing on the global default model stores NULL (follows it), as projectValueForPick does.
+  const rust = read('../../../src-tauri/src/model_policy/save.rs')
+  assert.match(rust, /filter\(\|v\| !v\.is_empty\(\) && \*v != global\.as_str\(\)\)/)
 })

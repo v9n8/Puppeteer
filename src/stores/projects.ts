@@ -6,6 +6,8 @@ import type { GroupApplyOutcome, GroupDisableOutcome, GroupKind, ProjectGroupSta
 import type { ProjectColor, ProjectIcon } from '@/lib/projectAppearance'
 import type { ProjectSessionDefaults } from '@/lib/composerChips'
 import type { PasteAsFileSetting } from '@/lib/pasteAsFile'
+import type { EnabledModels } from '@/lib/enabledModels'
+import type { ImpactPlan } from '@/lib/impactPlan'
 
 export interface Project {
   id: string
@@ -421,6 +423,18 @@ export const useProjectsStore = defineStore('projects', () => {
     return project
   }
 
+  /** What saving the project's list of models (null = follow Settings) would move, for the impact dialog. */
+  async function previewEnabledModels(project_id: string, value: EnabledModels | null): Promise<ImpactPlan> {
+    return invoke<ImpactPlan>('preview_save_project_enabled_models', { projectId: project_id, value })
+  }
+
+  /** Save the project's list of models and the moves of the previewed plan (`impact_changed:` when it changed). */
+  async function saveEnabledModels(project_id: string, value: EnabledModels | null, expectedFingerprint: string): Promise<Project> {
+    const project = await invoke<Project>('save_project_enabled_models', { projectId: project_id, value, expectedFingerprint })
+    await fetchProjects()
+    return project
+  }
+
   /** Replace the project's "long paste as a file" setting (RT-26). */
   async function setPasteAsFile(project_id: string, setting: PasteAsFileSetting): Promise<Project> {
     const project = await invoke<Project>('set_project_paste_as_file', { projectId: project_id, setting })
@@ -523,7 +537,7 @@ export const useProjectsStore = defineStore('projects', () => {
     fetchProjects, reorder, detectProjectInfo, addProject, removeProject, restoreProject, updateProject, updateAppearance,
     listRepos, addRepo, updateRepo, removeRepo, restoreRepo,
     getAppliedSkills, applySkill, removeSkillFromProject,
-    setProjectAccount, setProjectGitAccountEnabled, setProjectGitlabAccount, setProjectAwsAccount, setProjectAzureAccount, setProjectCloudAccountEnabled, setProjectClaudeAccount, setSessionDefaults, setPasteAsFile, fetchConflicts, resolveConflict,
+    setProjectAccount, setProjectGitAccountEnabled, setProjectGitlabAccount, setProjectAwsAccount, setProjectAzureAccount, setProjectCloudAccountEnabled, setProjectClaudeAccount, setSessionDefaults, previewEnabledModels, saveEnabledModels, setPasteAsFile, fetchConflicts, resolveConflict,
     openInVscode, openInFolder, openInTerminal,
     getAppliedRules, applyRule, removeRuleFromProject,
     fetchRuleConflicts, resolveRuleConflict, getInstructionWarnings,

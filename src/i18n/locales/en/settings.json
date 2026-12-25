@@ -282,8 +282,6 @@
     "otherSessionDefaults": "Other session defaults",
     "openSection": "Open {section}",
     "modelDefault": "Default (engine decides)",
-    "followersBlocked": "{names} follow this default, but their own model list (Project › Model) turns it off. New sessions there will be refused until you change one of them.",
-    "followersMore": "{names} and {count} more",
     "defaultEngine": "Engine",
     "defaultClaudeModel": "Claude model",
     "claudeFallbackModel": "Claude fallback model",
@@ -611,12 +609,8 @@
       "title": "Save model changes?",
       "turnOn": "Turn on {ids}",
       "turnOff": "turn off {ids}",
-      "moved": "{from} is the {place} model. After saving, {place} uses {to} until you pick another model.",
-      "followSettings": "the default in Settings",
-      "open": "Open {place}",
       "confirm": "Save",
-      "saving": "Saving…",
-      "routing": "Routing table (Settings › Routing): these rows move to the nearest model still on, as a new version:"
+      "saving": "Saving…"
     }
   },
   "shortcuts": {

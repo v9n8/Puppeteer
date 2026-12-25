@@ -4,10 +4,11 @@
 // list, no prompt; Codex: `refresh_codex_models`), the "Available" / "Turned
 // off" blocks drawn from the SAVED list, and switches that only change a draft
 // until "Save" (so a row does not jump while it is being changed). Saving goes
-// through `save_enabled_models`: a dry run first, whose moved defaults and
-// routing table rows the dialog lists (ModelSaveDialog), then the write;
-// Settings, the shared settings and the projects are reloaded after it, since
-// the save may move their defaults.
+// through the impact dialog (useImpactConfirm): `preview_save_enabled_models`
+// lists the defaults, routing table rows and sessions the save moves, then
+// `save_enabled_models` writes exactly that plan. When nothing moves, the old
+// on/off summary (ModelSaveDialog) asks instead. Settings, the shared settings
+// and the projects are reloaded after it, since the save may move their defaults.
 import { formatDateTime } from '@/lib/dateFormat'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -18,27 +19,27 @@ import { Badge, Banner, Button, InfoTip, Spinner, ToggleSwitch } from '@/compone
 import { invoke } from '@/lib/tauri'
 import { errorText } from '@/lib/featureGate'
 import { useToast } from '@/composables/useToast'
+import { useImpactConfirm } from '@/composables/useImpactConfirm'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
 import { useProjectsStore } from '@/stores/projects'
 import { discoveredOptions } from '@/lib/engineOptions'
 import { draftOn, draftSummary, engineListToSave, modelBlocks, parseEnabledModels, type ModelRow } from '@/lib/enabledModels'
-import { modelDefaultsUsage, type DefaultChange, type ModelEngine, type ModelMoves } from '@/lib/modelDefaultsUsage'
-import type { RoutingChange } from '@/lib/routing'
-import { projectPageQuery, sectionFromQuery } from '@/lib/projectSections'
+import { modelDefaultsUsage, type ModelEngine } from '@/lib/modelDefaultsUsage'
+import type { ImpactPlan } from '@/lib/impactPlan'
+import { sectionFromQuery } from '@/lib/projectSections'
 import { SCREEN_OPEN_ROUTE, type ScreenOpenRoute } from '@/lib/detachedScreens'
-import type { SettingsSectionId } from '@/lib/settingsSections'
 import ModelSaveDialog from './ModelSaveDialog.vue'
 
 const props = defineProps<{
   /** The section is on screen: ⌘S saves, and opening it reloads the lists. */
   active: boolean
 }>()
-const emit = defineEmits<{ openSection: [id: SettingsSectionId] }>()
 
 const { t, locale } = useI18n()
 const mod = modKey()
 const { toast } = useToast()
+const { confirmImpact } = useImpactConfirm()
 const appSettings = useAppSettingsStore()
 const modelCatalog = useModelCatalogStore()
 const projects = useProjectsStore()
@@ -155,12 +156,8 @@ function fmtWhen(iso: string | null): string {
 
 // ── Save ──
 const busy = ref(false)
-const pending = ref<{
-  value: string
-  summary: { on: string[]; off: string[] }
-  changes: DefaultChange[]
-  routing: RoutingChange[]
-} | null>(null)
+/** The on/off summary asked for when the save moves nothing; `fingerprint` is that empty plan's. */
+const pending = ref<{ value: string; summary: { on: string[]; off: string[] }; fingerprint: string } | null>(null)
 
 async function startSave() {
   if (!changeCount.value || busy.value || pending.value) return
@@ -170,14 +167,28 @@ async function startSave() {
       ENGINES.map((e) => [e, engineListToSave(ids(e), saved.value[e], flippedIn(e))]),
     )
     const value = JSON.stringify(lists)
-    const moves = await invoke<ModelMoves>('save_enabled_models', { value, dryRun: true })
-    const summary = { on: [] as string[], off: [] as string[] }
-    for (const e of ENGINES) {
-      const s = draftSummary(ids(e), saved.value[e], flippedIn(e))
-      summary.on.push(...s.on)
-      summary.off.push(...s.off)
+    // The empty plan's fingerprint goes with the summary dialog's save.
+    const last = { fingerprint: '' }
+    const r = await confirmImpact({
+      preview: async () => {
+        const plan = await invoke<ImpactPlan>('preview_save_enabled_models', { value })
+        last.fingerprint = plan.fingerprint
+        return plan
+      },
+      apply: (fingerprint) => invoke('save_enabled_models', { value, expectedFingerprint: fingerprint }),
+      opLabel: t('impactModel.op.saveList'),
+    })
+    // 'cancelled' leaves the draft; 'failed' was already toasted by the dialog.
+    if (r.status === 'applied') await afterSave()
+    else if (r.status === 'empty') {
+      const summary = { on: [] as string[], off: [] as string[] }
+      for (const e of ENGINES) {
+        const s = draftSummary(ids(e), saved.value[e], flippedIn(e))
+        summary.on.push(...s.on)
+        summary.off.push(...s.off)
+      }
+      pending.value = { value, summary, fingerprint: last.fingerprint }
     }
-    pending.value = { value, summary, changes: moves.defaults, routing: moves.routing }
   } catch (e) {
     toast.error(errorText(e, t))
   } finally {
@@ -189,14 +200,10 @@ async function confirmSave() {
   if (!pending.value || busy.value) return
   busy.value = true
   try {
-    await invoke('save_enabled_models', { value: pending.value.value, dryRun: false })
+    // A move that appeared since the preview fails with `impact_changed:`; saving again shows it.
+    await invoke('save_enabled_models', { value: pending.value.value, expectedFingerprint: pending.value.fingerprint })
     pending.value = null
-    discard()
-    // The save may have moved defaults: reload everything that shows them.
-    // The open form follows the shared store (settingsToFollow) without losing its unsaved fields.
-    await Promise.all([appSettings.refresh(), projects.fetchProjects()])
-    void appSettings.notifyChanged(['enabled_models'])
-    toast.success(t('settings.model.saved'))
+    await afterSave()
   } catch (e) {
     toast.error(errorText(e, t))
   } finally {
@@ -204,14 +211,13 @@ async function confirmSave() {
   }
 }
 
-function openSectionFromDialog(id: SettingsSectionId) {
-  pending.value = null
-  emit('openSection', id)
-}
-function openProject(id: string) {
-  pending.value = null
-  const path = `/projects?${new URLSearchParams(projectPageQuery(id, 'session'))}`
-  void emitEvent(SCREEN_OPEN_ROUTE, { path } satisfies ScreenOpenRoute)
+async function afterSave() {
+  discard()
+  // The save may have moved defaults: reload everything that shows them.
+  // The open form follows the shared store (settingsToFollow) without losing its unsaved fields.
+  await Promise.all([appSettings.refresh(), projects.fetchProjects()])
+  void appSettings.notifyChanged(['enabled_models'])
+  toast.success(t('settings.model.saved'))
 }
 
 // Project › Model (V3-64) narrows the list per project; the line shows once that section exists.
@@ -377,13 +383,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
     <ModelSaveDialog
       :open="!!pending"
       :summary="pending?.summary ?? { on: [], off: [] }"
-      :changes="pending?.changes ?? []"
-      :routing="pending?.routing ?? []"
       :busy="busy"
       @cancel="pending = null"
       @confirm="confirmSave"
-      @open-section="openSectionFromDialog"
-      @open-project="openProject"
     />
   </div>
 </template>

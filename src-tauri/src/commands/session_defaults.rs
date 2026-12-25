@@ -304,7 +304,7 @@ async fn check_effort_for_engine(db: &Db, checked: &ProjectSessionDefaults) -> R
 
 /// A project's list of models, trimmed and deduplicated like the global one, each id
 /// a model of its own engine.
-fn check_enabled_models(list: EnabledModels) -> Result<EnabledModels, String> {
+pub(crate) fn check_enabled_models(list: EnabledModels) -> Result<EnabledModels, String> {
     let list = EnabledModels::parse(Some(&list.to_json()));
     for engine in ENGINES {
         for id in list.list(engine).unwrap_or_default() {

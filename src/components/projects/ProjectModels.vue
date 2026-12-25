@@ -1,31 +1,27 @@
 <script setup lang="ts">
 // Project › Model (V3-64): "Follow Settings" (the project's list is NULL) or "Choose
 // for this project", a switch per model available in Settings › Model. The choice and
-// the switches only change a draft until Save (⌘S). Save writes the list through
-// `set_project_session_defaults` in one call with the project's default model when the
-// new list turns that model off: it moves to the first model on in both lists, which
-// the confirm dialog names first; a move onto the global default model stores "follow".
-// The dialog also warns when the project takes its default model from Settings and the
-// new list turns that model off. The backend checks the pair again.
+// the switches only change a draft until Save (⌘S). Save goes through the impact dialog
+// (useImpactConfirm): `preview_save_project_enabled_models` lists the project's default
+// models the new list turns off (each moves to the first model on in both lists; onto
+// the global default it stores "follow"), a default taken from Settings that the list
+// turns off, and the sessions that continue on another model; then
+// `save_project_enabled_models` writes exactly that plan.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { modKey } from '@/lib/platformLabels'
 import { RouterLink } from 'vue-router'
 import { ArrowUpRight, Boxes, CircleDot, Info } from 'lucide-vue-next'
 import { Button, Card, ToggleSwitch } from '@/components/ui'
-import { useConfirm } from '@/composables/useConfirm'
+import { useImpactConfirm } from '@/composables/useImpactConfirm'
 import { useToast } from '@/composables/useToast'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
 import { useProjectsStore, type Project } from '@/stores/projects'
 import { discoveredOptions } from '@/lib/engineOptions'
 import { composerDefaults, type ProjectSessionDefaults } from '@/lib/composerChips'
-import {
-  ALL_MODELS_ON, draftOn, engineListToSave, firstEnabled, intersectEnabled, isModelOff, projectModelRows,
-  type EnabledModels,
-} from '@/lib/enabledModels'
-import { projectValueForPick } from '@/lib/defaultMark'
-import { FOLLOWED_MODEL_KEYS, blockedFollowers } from '@/lib/globalDefaultWarning'
+import { ALL_MODELS_ON, draftOn, engineListToSave, projectModelRows, type EnabledModels } from '@/lib/enabledModels'
+import type { ImpactPlan } from '@/lib/impactPlan'
 import type { ModelEngine } from '@/lib/modelDefaultsUsage'
 import type { ProjectSectionId } from '@/lib/projectSections'
 
@@ -34,7 +30,7 @@ const emit = defineEmits<{ open: [section: ProjectSectionId] }>()
 
 const { t } = useI18n()
 const mod = modKey()
-const { confirm } = useConfirm()
+const { confirmImpact } = useImpactConfirm()
 const { toast } = useToast()
 const projectStore = useProjectsStore()
 const appSettings = useAppSettingsStore()
@@ -121,59 +117,40 @@ function draftLists(): EnabledModels | null {
   }
 }
 
-/** The project's own default models the new lists turn off, and where each moves. */
-function movesFor(lists: EnabledModels | null): { engine: ModelEngine; from: string; to: string }[] {
-  const on = intersectEnabled(modelCatalog.enabled, lists)
-  return ENGINES.flatMap((engine) => {
-    const from = (engine === 'claude' ? own.value.model_claude : own.value.model_codex)?.trim() ?? ''
-    return from && isModelOff(engine, from, on) ? [{ engine, from, to: firstEnabled(engine, on) }] : []
-  })
-}
-
 const busy = ref(false)
-/** The global default model a project following Settings would start on, when `lists` turns it off. */
-function followedModelOff(next: ProjectSessionDefaults, lists: EnabledModels | null): string | null {
-  const settings = appSettings.settings
-  if (!settings) return null
-  const on = intersectEnabled(modelCatalog.enabled, lists)
-  if (!blockedFollowers([{ ...props.project, session_defaults: next }], settings, () => on, FOLLOWED_MODEL_KEYS).length) return null
-  const d = composerDefaults({ settings, project: next })
-  return d.models[d.engine as ModelEngine]
+
+/** The default model each Move item of a project plan moves to, per engine (`<project>:<engine>`). */
+function movedTo(plan: ImpactPlan): Partial<Record<ModelEngine, string>> {
+  const out: Partial<Record<ModelEngine, string>> = {}
+  for (const item of plan.items) {
+    const engine = ENGINES.find((e) => item.id === `${props.project.id}:${e}`)
+    if (!engine) continue
+    if (item.action.type === 'move') out[engine] = item.action.to
+    else if (item.action.type === 'clear') out[engine] = ''
+  }
+  return out
 }
 
 async function save() {
-  // Until the global settings load, neither Settings' list nor the global default
-  // model is known, so the moves and the warning would be guessed.
-  if (!changeCount.value || busy.value || !appSettings.settings) return
+  if (!changeCount.value || busy.value) return
   const lists = draftLists()
-  const moves = movesFor(lists)
-  const globalModels = composerDefaults({ settings: appSettings.settings }).models
-  const next: ProjectSessionDefaults = { ...own.value, enabled_models: lists }
-  // Like Settings › Model: landing on the global default model follows it.
-  for (const m of moves) next[m.engine === 'claude' ? 'model_claude' : 'model_codex'] = projectValueForPick(m.to, globalModels[m.engine]) || null
-  const followedOff = followedModelOff(next, lists)
-  const lines = moves.map((m) => t('projectDetail.model.confirmMove', { from: m.from, to: modelName(m.to) }))
-  if (followedOff !== null) lines.push(t('projectDetail.model.confirmFollowedOff', { model: followedOff }))
-  if (lines.length) {
-    const message = lines.join('\n')
-    const ok = await confirm({
-      title: t('projectDetail.model.confirmTitle'),
-      message,
-      confirmLabel: t('projectDetail.model.save'),
-      cancelLabel: t('projectDetail.model.cancel'),
-      variant: 'primary',
-    })
-    if (!ok) return
-  }
+  const projectId = props.project.id
   const done = lists
     ? t('projectDetail.model.savedOwn', { project: props.project.name, claude: onCount('claude'), codex: onCount('codex') })
     : t('projectDetail.model.savedFollow', { project: props.project.name })
   busy.value = true
   try {
-    await projectStore.setSessionDefaults(props.project.id, next)
+    // A list that moves nothing saves without a dialog, with that empty plan's fingerprint.
+    const last = { plan: null as ImpactPlan | null }
+    const preview = async () => (last.plan = await projectStore.previewEnabledModels(projectId, lists))
+    const apply = (fingerprint: string) => projectStore.saveEnabledModels(projectId, lists, fingerprint)
+    const r = await confirmImpact({ preview, apply, opLabel: t('impactModel.op.saveProjectList') })
+    // 'cancelled' keeps the draft; 'failed' was already toasted by the dialog.
+    if (r.status !== 'applied' && r.status !== 'empty') return
+    if (r.status === 'empty') await apply(last.plan?.fingerprint ?? '')
     flipped.value = { claude: new Set(), codex: new Set() }
     mode.value = savedMode.value
-    moved.value = Object.fromEntries(moves.map((m) => [m.engine, m.to]))
+    moved.value = last.plan ? movedTo(last.plan) : {}
     toast.success(done)
   } catch (e) {
     toast.error(String(e))

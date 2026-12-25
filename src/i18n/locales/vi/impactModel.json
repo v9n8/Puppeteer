@@ -1,0 +1,35 @@
+{
+  "op": {
+    "saveList": "Lưu danh sách model",
+    "saveProjectList": "Lưu model của project",
+    "globalDefault": "Đổi mặc định"
+  },
+  "move": {
+    "claude_model": "Mặc định Session Claude: {from} → {to}",
+    "codex_model": "Mặc định Session Codex: {from} → {to}",
+    "translate_model": "Model dịch Claude: {from} → {to}",
+    "translate_codex_model": "Model dịch Codex: {from} → {to}",
+    "claude_fallback_model": "Model dự phòng Claude: {from} → {to}",
+    "project_claude": "Model mặc định Claude: {from} → {to}",
+    "project_codex": "Model mặc định Codex: {from} → {to}"
+  },
+  "clear": {
+    "claude_model": "Mặc định Session Claude: {from} → Mặc định (engine tự chọn)",
+    "codex_model": "Mặc định Session Codex: {from} → Mặc định (engine tự chọn)",
+    "translate_model": "Model dịch Claude: {from} → Mặc định (engine tự chọn)",
+    "translate_codex_model": "Model dịch Codex: {from} → Mặc định (engine tự chọn)",
+    "claude_fallback_model": "Model dự phòng Claude: {from} → Tắt",
+    "codex_fallback_model": "Model dự phòng Codex: {from} → Tắt",
+    "claude_subagent_model": "Model sub-agent: {from} → Giống session",
+    "project_claude": "Model mặc định Claude: {from} → theo Cài đặt",
+    "project_codex": "Model mặc định Codex: {from} → theo Cài đặt"
+  },
+  "routing": "Số dòng bảng định tuyến dời sang model gần nhất còn bật: {n}",
+  "routingReason": "Lưu thành một phiên bản mới của bảng định tuyến (Cài đặt › Định tuyến model)",
+  "sessions": "Số session trên {models} sẽ chạy tiếp bằng model khác khi tiếp tục: {n}",
+  "sessionsReason": "Log của session ghi lại model nó chạy tiếp",
+  "followedOff": "{model} là model mặc định của project này, lấy từ Cài đặt, và danh sách này tắt nó",
+  "followedOffReason": "Session mới ở đây sẽ bị từ chối cho tới khi bạn bật lại hoặc chọn model mặc định khác",
+  "followerBlocked": "Đang theo mặc định này, nhưng danh sách model riêng (Project › Model) tắt {model}",
+  "followerBlockedReason": "Session mới ở đó sẽ bị từ chối cho tới khi bạn đổi một trong hai bên"
+}

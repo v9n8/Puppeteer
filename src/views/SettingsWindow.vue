@@ -18,6 +18,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { emit, listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { installCloseGuard } from '@/lib/windowClose'
 import { ConfirmModal, PromptModal, ToastHost } from '@/components/ui'
+import ImpactConfirmDialog from '@/components/ui/ImpactConfirmDialog.vue'
 import { refreshTray } from '@/lib/tray'
 import { SETTINGS_WINDOW_OPEN_SECTION, SETTINGS_WINDOW_READY } from '@/lib/settingsWindow'
 import { settingsCrumbKeys, settingsPlaceFromRoute, type SettingsPlace } from '@/lib/settingsSections'
@@ -87,6 +88,8 @@ onBeforeUnmount(() => {
   <div class="app-shell flex h-screen w-screen flex-col overflow-hidden bg-background text-foreground">
     <SettingsView ref="view" v-model:place="place" windowed class="min-h-0 flex-1" />
     <ConfirmModal />
+    <!-- Settings › Model and the default model ask through it (useImpactConfirm). -->
+    <ImpactConfirmDialog />
     <PromptModal />
     <ToastHost />
   </div>

@@ -7,9 +7,10 @@ use serde::Serialize;
 use sqlx::{Row, SqliteConnection};
 use tauri::State;
 
-use super::{first_enabled, intersect, is_disabled, load_aliases, load_catalog, resolve_allowed, EnabledModels, SETTING};
+use super::{first_enabled, intersect, is_disabled, load_aliases, load_catalog, resolve_allowed, save_impact, EnabledModels, SETTING};
 use crate::commands::settings::DEFAULT_CLAUDE_FALLBACK_MODEL;
 use crate::db::Db;
+use crate::impact::{self, ImpactPlan, Origin};
 use crate::runs::routing::update::{self, model_off, Change};
 use crate::runs::subagent_env::INHERIT;
 
@@ -148,7 +149,7 @@ pub fn reassign_defaults(current: &DefaultSlots, enabled: &EnabledModels) -> Vec
     out
 }
 
-async fn read_slots(conn: &mut SqliteConnection) -> Result<DefaultSlots, String> {
+pub(super) async fn read_slots(conn: &mut SqliteConnection) -> Result<DefaultSlots, String> {
     let rows = sqlx::query(
         "SELECT key, value FROM settings WHERE key IN \
          ('claude_model', 'codex_model', 'claude_fallback_model', 'translate_model', 'translate_codex_model', \
@@ -193,14 +194,14 @@ async fn read_slots(conn: &mut SqliteConnection) -> Result<DefaultSlots, String>
 
 /// The global default model of each engine (Claude, Codex) once `changes` are
 /// written: its own move, else today's value.
-fn global_models_after(slots: &DefaultSlots, changes: &[DefaultChange]) -> [String; 2] {
+pub(super) fn global_models_after(slots: &DefaultSlots, changes: &[DefaultChange]) -> [String; 2] {
     let after = |place: &str, now: &str| {
         changes.iter().find(|c| c.place == place).map_or_else(|| now.trim().to_string(), |c| c.to.clone())
     };
     [after("claude_model", &slots.claude_model), after("codex_model", &slots.codex_model)]
 }
 
-async fn write_change(
+pub(super) async fn write_change(
     conn: &mut SqliteConnection,
     change: &DefaultChange,
     globals: &[String; 2],
@@ -232,6 +233,18 @@ async fn write_change(
 /// the routing table rows it turns off. `dry_run` only reports the moves.
 /// Nothing is written when any write fails.
 pub async fn save(db: &Db, value: &str, dry_run: bool) -> Result<ModelMoves, String> {
+    save_planned(db, value, dry_run, None).await.map(|(moves, _)| moves)
+}
+
+/// [`save`] plus the impact plan of the same moves, built from the same reads, so
+/// the preview lists exactly what the save writes. A real save whose plan no
+/// longer matches `expected` fails with `impact_changed:` before any write.
+pub async fn save_planned(
+    db: &Db,
+    value: &str,
+    dry_run: bool,
+    expected: Option<&str>,
+) -> Result<(ModelMoves, ImpactPlan), String> {
     if !serde_json::from_str::<serde_json::Value>(value).is_ok_and(|v| v.is_object()) {
         return Err(format!("{SETTING} must be a JSON object"));
     }
@@ -240,7 +253,8 @@ pub async fn save(db: &Db, value: &str, dry_run: bool) -> Result<ModelMoves, Str
     let claude = crate::commands::models::replacement(db, "claude", &enabled).await?;
     let codex = crate::commands::models::replacement(db, "codex", &enabled).await?;
     // Where a fallback with nothing left goes once the `sonnet` alias is off too.
-    let fallback = resolve_allowed("claude", DEFAULT_CLAUDE_FALLBACK_MODEL, &enabled, &load_catalog(db, "claude").await);
+    let catalogs = [load_catalog(db, "claude").await, load_catalog(db, "codex").await];
+    let fallback = resolve_allowed("claude", DEFAULT_CLAUDE_FALLBACK_MODEL, &enabled, &catalogs[0]);
     // A save holds the routing lock from the table read to the commit, so no other version lands in
     // between; lock first, then the write lock, as every routing writer does.
     let _one_at_a_time = if dry_run { None } else { Some(update::LOCK.lock().await) };
@@ -267,9 +281,12 @@ pub async fn save(db: &Db, value: &str, dry_run: bool) -> Result<ModelMoves, Str
             change.to = id.clone();
         }
     }
+    let plan = save_impact::plan(&mut tx, &enabled, &slots, &changes, &routing.changes, &catalogs).await?;
     if dry_run {
-        return Ok(ModelMoves { defaults: changes, routing: routing.changes, routing_version: None });
+        return Ok((ModelMoves { defaults: changes, routing: routing.changes, routing_version: None }, plan));
     }
+    // Dropping `tx` rolls back: nothing is written.
+    impact::ensure_applicable(&plan, expected)?;
     let globals = global_models_after(&slots, &changes);
     sqlx::query("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)")
         .bind(SETTING)
@@ -283,25 +300,25 @@ pub async fn save(db: &Db, value: &str, dry_run: bool) -> Result<ModelMoves, Str
     let routing_version = model_off::write(&mut tx, &routing).await?;
     tx.commit().await.map_err(|e| e.to_string())?;
     tracing::info!(event = "enabled_models_saved", moved = changes.len(), routing_moved = routing.changes.len());
-    Ok(ModelMoves { defaults: changes, routing: routing.changes, routing_version })
+    Ok((ModelMoves { defaults: changes, routing: routing.changes, routing_version }, plan))
 }
 
-/// Settings › Model "Save" (V3-63).
+/// Settings › Model "Save" (V3-63), after the dialog showed
+/// `save_impact::preview_save_enabled_models`; `expected_fingerprint` is its plan's.
 #[tauri::command]
 pub async fn save_enabled_models(
     app: tauri::AppHandle,
     db: State<'_, Db>,
     value: String,
-    dry_run: bool,
+    expected_fingerprint: Option<String>,
 ) -> Result<ModelMoves, String> {
-    let moves = save(db.inner(), &value, dry_run).await?;
-    if !dry_run {
-        super::notify_changed(&app);
-    }
+    let (moves, plan) = save_planned(db.inner(), &value, false, expected_fingerprint.as_deref()).await?;
+    super::notify_changed(&app);
     // No notice: the user saw the moves in the dialog.
     if let Some(version) = moves.routing_version {
         crate::runs::routing::commands::announce(&app, version);
     }
+    impact::notify_applied(&app, Origin::Desktop, &plan);
     Ok(moves)
 }
 

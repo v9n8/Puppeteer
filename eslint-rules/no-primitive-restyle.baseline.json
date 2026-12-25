@@ -1078,14 +1078,6 @@
     ]
    }
   },
-  "src/components/settings/ModelSaveDialog.vue": {
-   "text-sm": {
-    "count": 1,
-    "lines": [
-     65
-    ]
-   }
-  },
   "src/components/settings/ResponseStyleModal.vue": {
    "font-mono": {
     "count": 1,

@@ -1,9 +1,10 @@
 // Saving a global engine or default model (Settings › Defaults for new sessions)
 // carries every project that follows it; a project whose own model list
-// (Project › Model) turns the new model off would then refuse a new session.
-// Pure, so tests cover it.
+// (Project › Model) turns the new model off would then refuse a new session, so
+// the save asks first (followerNoticePlan). Pure, so tests cover it.
 import { composerDefaults, type DefaultSettings, type ProjectSessionDefaults } from './composerChips.ts'
 import { isModelOff, type EnabledModels } from './enabledModels.ts'
+import type { ImpactItem, ImpactPlan } from './impactPlan.ts'
 
 const ENGINES = ['claude', 'codex']
 
@@ -44,7 +45,38 @@ export function blockedFollowers(
     .map((p) => ({ id: p.id, name: p.name }))
 }
 
-/** Up to `max` names joined with ", ", and how many are left out. */
-export function namesShown(names: readonly string[], max = 3): { names: string; more: number } {
-  return { names: names.slice(0, max).join(', '), more: Math.max(0, names.length - max) }
+/**
+ * The impact plan shown before such a save (useImpactConfirm): one notice per
+ * blocked follower. The dialog writes nothing itself, so there is no fingerprint;
+ * the save that follows is the plain settings write.
+ */
+export function followerNoticePlan(
+  projects: readonly ProjectRow[],
+  settings: DefaultSettings,
+  enabledFor: (projectId: string) => EnabledModels,
+  changed: readonly string[],
+): ImpactPlan {
+  const blocked = new Set(blockedFollowers(projects, settings, enabledFor, changed).map((p) => p.id))
+  const items: ImpactItem[] = projects
+    .filter((p) => blocked.has(p.id))
+    .map((p) => {
+      const d = composerDefaults({ settings, project: p.session_defaults })
+      return {
+        kind: 'project',
+        id: p.id,
+        label: p.name,
+        project_id: p.id,
+        action: { type: 'notice', reason_key: 'impactModel.followerBlockedReason' },
+        detail_key: 'impactModel.followerBlocked',
+        params: { model: d.models[d.engine as 'claude' | 'codex'] },
+      }
+    })
+  return {
+    op: 'global_default_model',
+    target_label: FOLLOWED_MODEL_KEYS.filter((k) => changed.includes(k)).map((k) => settings[k as keyof DefaultSettings] ?? '').join(', '),
+    items,
+    blocked: false,
+    fingerprint: '',
+    restore_note: false,
+  }
 }

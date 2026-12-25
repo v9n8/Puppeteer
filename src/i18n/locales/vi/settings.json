@@ -282,8 +282,6 @@
     "otherSessionDefaults": "Mặc định khác cho session",
     "openSection": "Mở {section}",
     "modelDefault": "Mặc định (engine tự chọn)",
-    "followersBlocked": "{names} đang theo mặc định này, nhưng danh sách model riêng (Project › Model) của chúng đã tắt model đó. Session mới ở đó sẽ bị từ chối cho tới khi bạn đổi một trong hai.",
-    "followersMore": "{names} và {count} project khác",
     "defaultEngine": "Engine",
     "defaultClaudeModel": "Model Claude",
     "claudeFallbackModel": "Model dự phòng của Claude",
@@ -611,12 +609,8 @@
       "title": "Lưu thay đổi model?",
       "turnOn": "Bật {ids}",
       "turnOff": "tắt {ids}",
-      "moved": "{from} đang là model {place}. Sau khi lưu, {place} dùng {to} cho tới khi bạn chọn model khác.",
-      "followSettings": "mặc định ở Cài đặt",
-      "open": "Mở {place}",
       "confirm": "Lưu",
-      "saving": "Đang lưu…",
-      "routing": "Bảng định tuyến (Cài đặt › Định tuyến model): các dòng này dời sang model gần nhất còn bật, thành một phiên bản mới:"
+      "saving": "Đang lưu…"
     }
   },
   "shortcuts": {
