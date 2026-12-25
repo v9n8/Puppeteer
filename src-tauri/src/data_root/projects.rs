@@ -3,7 +3,7 @@
 //!
 //! - **Legacy**: in the project itself, `<project>/.puppeteer/{tasks,exports,dev-servers}`;
 //! - **Home**: `<root>/projects/<slug>/{tasks,exports,dev-servers}`, `<slug>` being the
-//!   project path as Claude names its session folders ([`project_slug`]).
+//!   project path with every character but an ASCII letter or digit as `-` ([`project_slug`]).
 //!
 //! The project's `.puppeteer/dev-servers.json` stays in the repo in both layouts: the user
 //! writes it there.
@@ -24,10 +24,11 @@ const EXPORTS_DIR: &str = "exports";
 const DEV_SERVERS_DIR: &str = "dev-servers";
 
 /// The folder name of `project` under `<root>/projects`: every character that is not an ASCII
-/// letter or digit becomes `-`, as Claude names its per-project session folders. Two paths
-/// that differ only there share a folder, as they do in Claude.
+/// letter or digit becomes `-`. Two paths that differ only there share a folder. This is the
+/// app's own name and stays as it is for every path: Claude's folder counts UTF-16 units and cuts
+/// long names (`commands::claude_project_dir`), and following it would rename existing Home data.
 pub fn project_slug(project: &str) -> String {
-    crate::commands::sessions::encode_project_dir(project)
+    project.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect()
 }
 
 /// [`DataRoot::dev_server_log_base`] of the current root.

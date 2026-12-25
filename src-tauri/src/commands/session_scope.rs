@@ -24,7 +24,8 @@
 //! resume runs there ([`run_cwd`]): Claude only finds the transcript again
 //! under that folder, and Codex goes on in the folder the thread worked in.
 
-use super::sessions::{encode_project_dir, upsert_claude_session_in, SyncOutcome};
+use super::claude_project_dir::{name_may_match, store_dirs};
+use super::sessions::{upsert_claude_session_in, SyncOutcome};
 use std::collections::{HashMap, HashSet};
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
@@ -80,10 +81,10 @@ pub(crate) async fn store_roots(db: &sqlx::SqlitePool) -> Vec<PathBuf> {
     roots
 }
 
-/// The existing transcript folders, one per store, of a session started in `cwd`.
+/// The existing transcript folders of a session started in `cwd`, in store order
+/// (several in one store only for a name the CLI cut).
 pub(crate) fn session_dirs(stores: &[PathBuf], cwd: &str) -> Vec<PathBuf> {
-    let encoded = encode_project_dir(cwd);
-    stores.iter().map(|s| s.join(&encoded)).filter(|d| d.is_dir()).collect()
+    stores.iter().flat_map(|s| store_dirs(s, cwd)).collect()
 }
 
 /// The folder a session of this run was started in, when it is not the project's.
@@ -195,7 +196,7 @@ pub(crate) fn project_may_hold(dir_name: &str, project: &str) -> bool {
 /// Cheap pre-check on a transcript folder's name: it can only hold sessions of
 /// a root whose encoded path it starts with. Never the decision (module docs).
 fn may_hold(dir_name: &str, roots: &[Root]) -> bool {
-    roots.iter().any(|r| r.path.to_str().is_some_and(|p| dir_name.starts_with(&encode_project_dir(p))))
+    roots.iter().any(|r| r.path.to_str().is_some_and(|p| name_may_match(dir_name, p)))
 }
 
 pub(crate) async fn projects(db: &sqlx::SqlitePool) -> Result<Vec<Project>, String> {
@@ -311,6 +312,7 @@ pub(crate) async fn reconcile(db: &sqlx::SqlitePool, project: &Project, stores: 
 
 #[cfg(test)]
 mod tests {
+    use super::super::claude_project_dir::encode_project_dir;
     use super::*;
     use std::fs;
 
@@ -395,6 +397,19 @@ mod tests {
         // Nothing new the second time; the run now answers for the session.
         assert_eq!(reconcile(&db, &project("p1", &proj), &[store]).await, Ok(0));
         assert_eq!(owner_of_file(&db, &file, "s1").await, Some((project("p1", &proj), None)));
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn a_long_project_path_finds_the_folder_the_cli_cut() {
+        let base = temp_root("long");
+        let (proj, store) = (s(&base.join("a".repeat(240))), base.join("store"));
+        // The CLI cuts a name over 200 and appends a hash this module does not recompute.
+        let cut = format!("{}-abc123", &encode_project_dir(&proj)[..200]);
+        fs::create_dir_all(store.join(&cut)).unwrap();
+
+        assert_eq!(session_dirs(&[store.clone()], &proj), [store.join(&cut)]);
+        assert!(project_may_hold(&cut, &proj));
         let _ = fs::remove_dir_all(&base);
     }
 

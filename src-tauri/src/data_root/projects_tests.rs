@@ -28,6 +28,14 @@ fn a_project_is_named_as_claude_names_its_session_folder() {
 }
 
 #[test]
+fn a_path_with_an_emoji_keeps_the_app_folder_name() {
+    // Claude's folder name counts UTF-16 units and cuts past 200; the app's own folder must not
+    // follow it, or an existing Home folder would be renamed.
+    assert_eq!(project_slug("/a/\u{1f680}b"), "-a--b");
+    assert_eq!(project_slug(&format!("/{}", "a".repeat(300))).len(), 301);
+}
+
+#[test]
 fn a_project_path_as_typed_or_normalized_names_one_folder() {
     let tree = TempTree::new("projects");
     let (legacy, home) = roots(tree.path(), RELEASE_ROOT);

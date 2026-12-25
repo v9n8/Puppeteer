@@ -15,6 +15,8 @@
 //! is mostly: filter to those lines, re-emit them into a `.puppeteer/runs/<id>.log`,
 //! and create a run row pointing at the captured `session_id`.
 
+pub(crate) use super::claude_project_dir::encode_project_dir;
+use super::claude_project_dir::store_dirs;
 use super::transcript_chain::{parse_off_runtime, parse_run};
 use super::transcript_lines::{MirrorLog, UserLine};
 use crate::db::Db;
@@ -28,22 +30,9 @@ use uuid::Uuid;
 /// Feature switch for mirroring the Claude transcript stores.
 pub(crate) const CLAUDE_MIRROR: &str = "sessions.mirror_claude";
 
-/// Encode an absolute path the way Claude Code names its per-project session
-/// directory: every non-alphanumeric character becomes `-`
-/// (e.g. `/Users/x/Tools/puppeteer` → `-Users-x-Tools-puppeteer`).
-pub(crate) fn encode_project_dir(path: &str) -> String {
-    path.chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
-        .collect()
-}
-
 pub(crate) fn claude_sessions_dir(project_path: &str) -> Option<PathBuf> {
-    let home = crate::home::home_dir()?;
-    let dir = Path::new(&home)
-        .join(".claude")
-        .join("projects")
-        .join(encode_project_dir(project_path));
-    dir.is_dir().then_some(dir)
+    let store = crate::home::home_dir()?.join(".claude").join("projects");
+    store_dirs(&store, project_path).into_iter().next()
 }
 
 /// All existing transcript dirs for a session's cwd: the global `~/.claude`

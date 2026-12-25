@@ -1,0 +1,126 @@
+//! The folder the Claude CLI files a project's transcripts under in a `projects/` store.
+//!
+//! Mirrors the SDK (`al()` in claude-agent-sdk's `sdk.mjs`): every UTF-16 unit that is not an
+//! ASCII letter or digit becomes `-` (its regex has no `u` flag, so an emoji gives `--`), and a
+//! name longer than 200 is cut to `<first 200>-<hash of the path>`. The hash is not recomputed,
+//! as a CLI build may hash differently: a cut folder is found by its prefix, and the caller's
+//! session-id / cwd check decides.
+
+use std::path::{Path, PathBuf};
+
+/// The CLI cuts a longer folder name and appends `-<hash>`.
+const CLI_NAME_MAX: usize = 200;
+
+/// `/Users/x/Tools/puppeteer` → `-Users-x-Tools-puppeteer`. The result is ASCII, so slicing it
+/// by byte is safe.
+pub(crate) fn encode_project_dir(path: &str) -> String {
+    path.encode_utf16()
+        .map(|u| char::from_u32(u32::from(u)).filter(char::is_ascii_alphanumeric).unwrap_or('-'))
+        .collect()
+}
+
+/// The existing folders of a session started in `cwd` in `store`: the folder itself, or for a
+/// cut name every folder named `<first 200>-…`, sorted so the first is stable across OSes.
+pub(crate) fn store_dirs(store: &Path, cwd: &str) -> Vec<PathBuf> {
+    let name = encode_project_dir(cwd);
+    if name.len() <= CLI_NAME_MAX {
+        let dir = store.join(name);
+        return if dir.is_dir() { vec![dir] } else { Vec::new() };
+    }
+    let prefix = format!("{}-", &name[..CLI_NAME_MAX]);
+    // A store that does not exist (an account that never ran Claude) holds nothing, as before.
+    let Ok(entries) = std::fs::read_dir(store) else { return Vec::new() };
+    let mut dirs: Vec<PathBuf> = entries
+        .flatten()
+        .filter(|e| e.file_name().to_str().is_some_and(|n| has_cut_prefix(n, &prefix, cfg!(windows))))
+        .map(|e| e.path())
+        .filter(|p| p.is_dir())
+        .collect();
+    dirs.sort();
+    dirs
+}
+
+/// `name` starts with the cut-name `prefix`, ignoring ASCII case when `fold`: on Windows the SDK
+/// lowercases both sides of this scan, as NTFS ignores case (`C:\` vs `c:\` in a stored cwd).
+fn has_cut_prefix(name: &str, prefix: &str, fold: bool) -> bool {
+    if !fold {
+        return name.starts_with(prefix);
+    }
+    // `get` is `None` mid-character, and an ASCII prefix cannot match there anyway.
+    name.get(..prefix.len()).is_some_and(|head| head.eq_ignore_ascii_case(prefix))
+}
+
+/// A folder can only hold sessions started in `path` or below it when its name starts with the
+/// first `min(200, len)` characters of `path`'s name.
+pub(crate) fn name_may_match(dir_name: &str, path: &str) -> bool {
+    let name = encode_project_dir(path);
+    dir_name.starts_with(&name[..name.len().min(CLI_NAME_MAX)])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    fn temp_store(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("puppeteer-cpd-{name}-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_character_outside_the_bmp_takes_two_dashes_as_in_the_cli() {
+        assert_eq!(encode_project_dir("/a/\u{1f680}b"), "-a---b");
+        // NFC and NFD forms of `/Dự án`, as the SDK's regex encodes them.
+        assert_eq!(encode_project_dir("/D\u{1ef1} \u{e1}n"), "-D---n");
+        assert_eq!(encode_project_dir("/Du\u{31b}\u{323} a\u{301}n"), "-Du---a-n");
+        assert_eq!(encode_project_dir("/Users/x/Tools/puppeteer"), "-Users-x-Tools-puppeteer");
+    }
+
+    #[test]
+    fn a_name_up_to_200_is_the_folder_itself() {
+        let store = temp_store("exact");
+        let cwd = format!("/{}", "a".repeat(199));
+        assert_eq!(store_dirs(&store, &cwd), Vec::<PathBuf>::new());
+        let dir = store.join(encode_project_dir(&cwd));
+        fs::create_dir_all(&dir).unwrap();
+        assert_eq!(store_dirs(&store, &cwd), [dir]);
+        let _ = fs::remove_dir_all(&store);
+    }
+
+    #[test]
+    fn a_longer_name_finds_every_folder_cut_to_its_first_200() {
+        let store = temp_store("cut");
+        let cwd = format!("/{}", "b".repeat(249));
+        let head = &encode_project_dir(&cwd)[..CLI_NAME_MAX];
+        for dir in [format!("{head}-zz9"), format!("{head}-abc123"), format!("{head}x")] {
+            fs::create_dir_all(store.join(dir)).unwrap();
+        }
+        // A file is no transcript folder.
+        fs::write(store.join(format!("{head}-f")), "").unwrap();
+        assert_eq!(store_dirs(&store, &cwd), [store.join(format!("{head}-abc123")), store.join(format!("{head}-zz9"))]);
+        // A store that does not exist holds nothing.
+        assert_eq!(store_dirs(&store.join("missing"), &cwd), Vec::<PathBuf>::new());
+        let _ = fs::remove_dir_all(&store);
+    }
+
+    #[test]
+    fn a_cut_name_ignores_ascii_case_only_where_the_cli_does() {
+        assert!(has_cut_prefix("C--Users-X-abc-1x", "c--users-x-abc-", true));
+        assert!(!has_cut_prefix("C--Users-X-abc-1x", "c--users-x-abc-", false));
+        assert!(has_cut_prefix("c--users-x-abc-1x", "c--users-x-abc-", false));
+        assert!(!has_cut_prefix("c--users", "c--users-x-abc-", true));
+        assert!(!has_cut_prefix("\u{e9}-x", "e-", true));
+    }
+
+    #[test]
+    fn a_folder_name_may_match_its_first_200_characters() {
+        let long = format!("/{}", "c".repeat(249));
+        let head = encode_project_dir(&long)[..CLI_NAME_MAX].to_string();
+        assert!(name_may_match(&format!("{head}-abc123"), &long));
+        assert!(name_may_match("-x-app-tasks", "/x/app"));
+        assert!(!name_may_match("-x-other", "/x/app"));
+        let other = format!("{}d{}-abc123", &head[..150], &head[151..]);
+        assert!(!name_may_match(&other, &long));
+    }
+}
