@@ -232,7 +232,6 @@ test('UR-37: remaining screens put their explanations behind an InfoTip and drop
     ['views/SchedulesView.vue', 'schedules.hint'],
     ['views/TrashView.vue', 'trash.hint'],
     ['views/TrashView.vue', 'trash.search.hint'],
-    ['views/TrashView.vue', 'trash.content.hint'],
     ['components/running/BackgroundProcessesTab.vue', 'processes.subtitle'],
     ['components/running/BackgroundProcessesTab.vue', 'processes.sections.servicesHint'],
     ['components/processes/DevServersCard.vue', 'processes.devServers.hint'],

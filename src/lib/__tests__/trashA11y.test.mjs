@@ -12,17 +12,18 @@ test('Trash group card: project-name button and worker badge are >= 28px tall', 
   assert.match(workers, /min-h-7/)
 })
 
-test('Trash toolbar: Search button label follows its text and is 32px wide when icon-only', () => {
+test('Trash toolbar: one search box by name, no mode switch and no Search button', () => {
   const src = read('TrashToolbar.vue')
-  assert.match(src, /:aria-label="searching \? t\('trash\.search\.searching'\) : t\('trash\.search\.submit'\)"/)
-  assert.match(src, /max-\[901px\]:w-8/)
-  assert.match(src, /max-\[901px\]:px-0/)
+  assert.doesNotMatch(src, /SegmentedControl/)
+  assert.doesNotMatch(src, /trash\.search\.(submit|searching|mode|by|placeholderContent)|trash\.content\./)
+  assert.match(src, /:placeholder="t\('trash\.search\.placeholder'\)"/)
+  assert.match(src, /@keydown\.enter="enterUnlessIme\(\$event, \(\) => emit\('submit'\)\)"/)
 })
 
-test('Trash toolbar: search mode is the shared SegmentedControl in radio mode, content option disabled + titled when locked', () => {
-  const src = read('TrashToolbar.vue')
-  assert.match(src, /<SegmentedControl\s+radio/)
-  assert.doesNotMatch(src, /role="radiogroup"/)
-  assert.match(src, /disabled: locked/)
-  assert.match(src, /title: locked \? t\('trash\.content\.locked'\)/)
+test('Trash screen: no content search left (no trash-scope session search, no snippets)', () => {
+  const view = readFileSync(new URL('../../views/TrashView.vue', import.meta.url), 'utf8')
+  assert.doesNotMatch(view, /scope: 'trash'|CMD_SEARCH_SESSIONS|trashSearchMode|contentFilter/)
+  assert.match(view, /filterTrash\(groups\.value, appliedQuery\.value, runLabel\)/)
+  const card = read('TrashGroupCard.vue')
+  assert.doesNotMatch(card, /TrashSnippets|contentHits|contentQuery/)
 })

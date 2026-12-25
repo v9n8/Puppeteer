@@ -236,10 +236,6 @@ async fn the_trash_hides_id_matches_archive_does_not_and_the_project_filter_appl
     exec(&db, "UPDATE runs SET deleted_at = 'x' WHERE id IN ('r1', 'main')").await;
     exec(&db, "UPDATE projects SET deleted_at = 'x' WHERE id = 'p2'").await;
     assert!(found(&db, "facade00").await.is_empty());
-
-    // The Trash screen gets no id matches.
-    let trash = search(&db, "facade00", None, Scope::Trash, MAX_HITS).await.unwrap();
-    assert!(trash.id_matches.is_empty());
     let _ = (std::fs::remove_dir_all(&d1), std::fs::remove_dir_all(&d2));
 }
 

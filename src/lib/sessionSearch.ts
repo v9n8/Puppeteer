@@ -49,7 +49,7 @@ export interface SessionSearch {
   hits: SessionSearchHit[]
   /** More records matched than were returned. */
   truncated: boolean
-  /** Runs found by id, most recently active first; empty for the Trash scope and non-id queries. */
+  /** Runs found by id, most recently active first; empty for non-id queries. */
   id_matches: SessionIdMatch[]
 }
 

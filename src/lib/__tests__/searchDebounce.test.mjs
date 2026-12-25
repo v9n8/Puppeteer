@@ -239,15 +239,15 @@ const WIRING = [
   },
   {
     file: '../../views/TrashView.vue',
-    applies: [/nameSearching\.value \? appliedQuery\.value/, /nameSearching = computed\(\(\) => mode\.value === 'name' && appliedQuery\.value/, /searchedQuery\.value : appliedQuery\.value/],
-    notTyped: [/nameSearching\.value \? query\.value/, /mode\.value === 'name' \? query\.value/, /searchedQuery\.value : query\.value/],
-    enter: [/@submit="mode === 'name' \? applyQuery\(\) : runContentSearch\(\)"/],
+    applies: [/filterTrash\(groups\.value, appliedQuery\.value/, /searching = computed\(\(\) => appliedQuery\.value/, /query: appliedQuery\.value\.trim\(\)/],
+    notTyped: [/filterTrash\(groups\.value, query\.value/, /searching = computed\(\(\) => query\.value/, /query: query\.value/],
+    enter: [/@submit="applyQuery"/],
   },
   {
     file: '../../components/trash/TrashToolbar.vue',
     applies: [],
     notTyped: [],
-    enter: [/if \(props\.mode === 'name' \|\| !props\.searching\) emit\('submit'\)/],
+    enter: [/@keydown\.enter="enterUnlessIme\(\$event, \(\) => emit\('submit'\)\)"/],
   },
   ...['../../components/sessions/LinkedSessionsMenu.vue', '../../components/files/CompareFilePicker.vue', '../../components/ImageCompareHost.vue'].map((file) => ({
     file,
@@ -285,7 +285,6 @@ test('no hand-rolled search timer is left', () => {
 test('stale-answer guards are kept', () => {
   assert.match(read('../../views/SessionSearchView.vue'), /mine !== seq/)
   assert.match(read('../../components/stats/SessionsTab.vue'), /ticket/)
-  assert.match(read('../../views/TrashView.vue'), /contentSeq/)
 })
 
 test('static UI searches stay instant', () => {

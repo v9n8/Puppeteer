@@ -65,22 +65,19 @@ pub struct SessionSearch {
     pub id_matches: Vec<SessionIdMatch>,
 }
 
-/// Which runs a search looks in. The index keeps runs in the Trash, so the
-/// scope only changes the row filter.
+/// Which runs a search looks in. The index keeps runs in the Trash (a restore
+/// finds them again), so the scope is a row filter; only `live` is left.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 enum Scope {
     /// Runs that are not in the Trash (History, Search).
     #[default]
     Live,
-    /// Runs in the Trash: their own stamp or their project's (Trash screen).
-    Trash,
 }
 
 impl Scope {
     fn parse(value: Option<&str>) -> Result<Self, String> {
         match value {
             None | Some("live") => Ok(Self::Live),
-            Some("trash") => Ok(Self::Trash),
             Some(other) => Err(format!("unknown search scope: {other}")),
         }
     }
@@ -89,14 +86,13 @@ impl Scope {
         match self {
             // A side chat (TU-09) is found once kept as a session.
             Self::Live => "r.deleted_at IS NULL AND p.deleted_at IS NULL AND r.side_of_run_id IS NULL",
-            Self::Trash => "(r.deleted_at IS NOT NULL OR p.deleted_at IS NOT NULL)",
         }
     }
 }
 
 /// Find `query` (a literal substring, case-insensitive) in every indexed run,
-/// most recently active runs first. `scope` is `live` (default) or `trash`.
-/// In `live`, an id-shaped query also finds runs by id ([`ids::find`]).
+/// most recently active runs first. `scope` is `live` (the default and only
+/// value). An id-shaped query also finds runs by id ([`ids::find`]).
 /// Read-only, like `list_runs`.
 #[tauri::command]
 pub async fn search_sessions(
@@ -135,7 +131,7 @@ async fn search(
         let escaped = query.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_");
         ("s.body LIKE ?1 ESCAPE '\\'", format!("%{escaped}%"))
     };
-    let id_matches = if scope == Scope::Live { ids::find(db, query, project_id).await? } else { Vec::new() };
+    let id_matches = ids::find(db, query, project_id).await?;
     let scope_cond = scope.condition();
     let sql = format!(
         "SELECT s.run_id, s.log_offset, s.body, r.project_id, p.name AS project_name, r.title,
@@ -765,31 +761,13 @@ mod tests {
         let _ = fs::remove_dir_all(&two);
     }
 
-    #[tokio::test]
-    async fn trash_scope_finds_only_trashed_runs() {
-        let db = db().await;
-        let one = project(&db, "p1", &[("r1", "2026-01-01"), ("r2", "2026-01-02")]).await;
-        let two = project(&db, "p2", &[("r3", "2026-01-03")]).await;
-        for (dir, run) in [(&one, "r1"), (&one, "r2"), (&two, "r3")] {
-            write_log(dir, run, &user(&format!("needle in {run}")));
-        }
-        catch_up(&db).await;
-        sqlx::query("UPDATE runs SET deleted_at = 'd' WHERE id = 'r1'").execute(&db).await.unwrap();
-        sqlx::query("UPDATE projects SET deleted_at = 'd' WHERE id = 'p2'").execute(&db).await.unwrap();
-        // Both paths: the trigram index and the short-query scan.
-        for query in ["needle", "ne"] {
-            let hits = search(&db, query, None, Scope::Trash, MAX_HITS).await.unwrap().hits;
-            let mut runs: Vec<_> = hits.iter().map(|h| h.run_id.as_str()).collect();
-            runs.sort();
-            assert_eq!(runs, ["r1", "r3"], "{query}");
-            assert_eq!(find(&db, query).await.len(), 1, "{query}: live scope is unchanged");
-        }
+    #[test]
+    fn scope_parse_accepts_live_only() {
         assert_eq!(Scope::parse(None), Ok(Scope::Live));
         assert_eq!(Scope::parse(Some("live")), Ok(Scope::Live));
-        assert_eq!(Scope::parse(Some("trash")), Ok(Scope::Trash));
+        // The Trash screen's content search is gone; its scope is now unknown.
+        assert!(Scope::parse(Some("trash")).is_err());
         assert!(Scope::parse(Some("all")).is_err());
-        let _ = fs::remove_dir_all(&one);
-        let _ = fs::remove_dir_all(&two);
     }
 
     #[tokio::test]
