@@ -102,6 +102,9 @@ const precompact = computed(() => settings.value.claude_precompact_before_expiry
 // Verify-on-stop for a watched Claude run (runs::verify_on_stop): off until turned on.
 const verifyOnStop = computed(() => settings.value.claude_verify_on_stop_watched === 'true')
 
+// The user's own hooks in a Claude run (runs::user_hooks): blocked unless the row is "false".
+const blockUserHooks = computed(() => settings.value.claude_block_user_hooks?.trim() !== 'false')
+
 // The worker cap is typed into a draft and saved clamped once the field is left,
 // so "0" or "500" is stored as 1 or 100 and a half-typed number never auto-saves.
 const maxWorkersDraft = ref('')
@@ -255,6 +258,16 @@ const styleOptions = computed(() => {
             :checked="verifyOnStop"
             :label="t('settings.ai.verifyOnStop')"
             @toggle="settings.claude_verify_on_stop_watched = verifyOnStop ? 'false' : 'true'"
+          />
+        </div>
+      </SettingsRow>
+      <SettingsRow search-id="ai-blockUserHooks" :label="t('settings.ai.blockUserHooks')" :hint="t('settings.ai.blockUserHooksHint')">
+        <div class="flex min-[901px]:justify-end">
+          <ToggleSwitch
+            size="md"
+            :checked="blockUserHooks"
+            :label="t('settings.ai.blockUserHooks')"
+            @toggle="settings.claude_block_user_hooks = blockUserHooks ? 'false' : 'true'"
           />
         </div>
       </SettingsRow>

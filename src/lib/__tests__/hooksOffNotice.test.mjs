@@ -1,5 +1,5 @@
-// Unit tests for lib/hooksOffNotice.ts (the hooks-off notice: once per session
-// log, never in the side chat, a fixed chip in the session bar).
+// Unit tests for lib/hooksOffNotice.ts (the hooks-off notice, full or partial:
+// once per session log, never in the side chat, a fixed chip in the session bar).
 // Run: node --test src/lib/__tests__/hooksOffNotice.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -17,13 +17,14 @@ register(
         }
       }`),
 )
-const { hasHooksOff, hooksOffRepeats, hooksOffSeenRun, isHooksOffLog, withHooksOffRepeats } =
+const { hasHooksOff, hooksNoticeKind, hooksOffKind, hooksOffRepeats, hooksOffSeenRun, isHooksOffLog, withHooksOffRepeats } =
   await import('../hooksOffNotice.ts')
 const { parseStreamLog } = await import('../streamEvents.ts')
 // The sidecar's own text: the app must know the notice the sidecar sends.
-const { HOOKS_OFF_TEXT } = await import('../../../sidecar/run-settings.mjs')
+const { HOOKS_OFF_TEXT, HOOKS_PARTIAL_TEXT } = await import('../../../sidecar/run-settings.mjs')
 
 const warn = { kind: 'log', level: 'warn', text: HOOKS_OFF_TEXT }
+const partial = { kind: 'log', level: 'warn', text: HOOKS_PARTIAL_TEXT }
 const user = (text) => ({ kind: 'user', text })
 const reply = (text) => ({ kind: 'text', text })
 // A saved log starts with its init record (parseStreamLog wants a JSON head).
@@ -78,4 +79,36 @@ test('the chip stays on for the run once seen, and resets on another run', () =>
   assert.equal(hooksOffSeenRun('r1', 'r2', [warn]), 'r2')
   assert.equal(hooksOffSeenRun('r1', null, [warn]), null)
   assert.equal(hooksOffSeenRun(null, 'r3', codex), null)
+})
+
+test('the partial notice has opening words of its own', () => {
+  const opening = (text) => text.slice(0, text.indexOf(':'))
+  assert.ok(!HOOKS_PARTIAL_TEXT.startsWith(opening(HOOKS_OFF_TEXT)))
+  assert.ok(!HOOKS_OFF_TEXT.startsWith(opening(HOOKS_PARTIAL_TEXT)))
+})
+
+test('a notice reads as full or partial, also as a forwarded raw line', () => {
+  assert.equal(hooksNoticeKind(warn), 'full')
+  assert.equal(hooksNoticeKind({ kind: 'log', level: 'info', text: `[log:warn] ${HOOKS_OFF_TEXT}` }), 'full')
+  assert.equal(hooksNoticeKind(partial), 'partial')
+  assert.equal(hooksNoticeKind({ kind: 'log', level: 'info', text: `[log:warn] ${HOOKS_PARTIAL_TEXT}` }), 'partial')
+  assert.equal(hooksNoticeKind(reply(HOOKS_PARTIAL_TEXT)), null)
+  assert.equal(hooksNoticeKind({ kind: 'log', level: 'warn', text: 'something else' }), null)
+  for (const e of codex) assert.equal(hooksNoticeKind(e), null)
+})
+
+test('partial notices are hidden after the first and kept out of the side chat', () => {
+  const entries = [partial, user('a'), { ...partial }, reply('b'), { ...partial }]
+  assert.deepEqual([...hooksOffRepeats(entries)], [2, 4])
+  assert.deepEqual([...withHooksOffRepeats(new Set([1]), entries)].sort(), [1, 2, 4])
+  assert.equal(isHooksOffLog(partial), true) // what lib/sideChat.ts filters on
+  assert.equal(hasHooksOff([user('a'), partial]), true)
+})
+
+test('the chip names the kind of the last notice; a Codex log has none', () => {
+  assert.equal(hooksOffKind([warn, user('a')]), 'full')
+  assert.equal(hooksOffKind([warn, user('a'), partial]), 'partial')
+  assert.equal(hooksOffKind([partial, warn]), 'full')
+  assert.equal(hooksOffKind([user('a')]), null)
+  assert.equal(hooksOffKind(codex), null)
 })

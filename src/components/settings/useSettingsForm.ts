@@ -44,6 +44,7 @@ export interface AppSettings {
   claude_auto_compact_window: string
   claude_precompact_before_expiry: string
   claude_verify_on_stop_watched: string
+  claude_block_user_hooks: string
   /** QO-06 routing switches (Settings › Routing): "true" | "false". */
   'routing.policy_enabled': string
   'routing.escalation_enabled': string
@@ -122,6 +123,7 @@ export function createSettingsForm(): SettingsForm {
     claude_auto_compact_window: DEFAULT_COMPACT_WINDOW,
     claude_precompact_before_expiry: 'false',
     claude_verify_on_stop_watched: 'false',
+    claude_block_user_hooks: 'true',
     'routing.policy_enabled': 'true',
     'routing.escalation_enabled': 'true',
     'routing.auto_update': 'true',

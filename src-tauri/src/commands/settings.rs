@@ -56,6 +56,9 @@ pub struct AppSettings {
     /// "true" = a Claude run somebody watches gets the verify-on-stop hook too;
     /// unset / "false" = only workers and unattended turns. See `runs::verify_on_stop`.
     pub claude_verify_on_stop_watched: String,
+    /// "false" = a Claude run runs the command hooks of the user settings file;
+    /// unset / anything else = blocked (default "true"). See `runs::user_hooks`.
+    pub claude_block_user_hooks: String,
     /// QO-06 routing switches (Settings › Routing): "true" | "false"; unset = on.
     /// See `runs::routing::policy`, `runs::routing::escalate`, `runs::routing::update`.
     #[serde(rename = "routing.policy_enabled")]
@@ -305,6 +308,7 @@ pub(crate) async fn read_settings(db: &Db) -> Result<AppSettings, String> {
         claude_auto_compact_window: crate::runs::compact_window::DEFAULT.to_string(),
         claude_precompact_before_expiry: "false".to_string(),
         claude_verify_on_stop_watched: "false".to_string(),
+        claude_block_user_hooks: "true".to_string(),
         routing_policy_enabled: "true".to_string(),
         routing_escalation_enabled: "true".to_string(),
         routing_auto_update: "true".to_string(),
@@ -373,6 +377,7 @@ pub(crate) async fn read_settings(db: &Db) -> Result<AppSettings, String> {
             "claude_auto_compact_window" => settings.claude_auto_compact_window = value,
             crate::runs::precompact::SETTING => settings.claude_precompact_before_expiry = value,
             crate::runs::verify_on_stop::SETTING => settings.claude_verify_on_stop_watched = value,
+            crate::runs::user_hooks::SETTING => settings.claude_block_user_hooks = value,
             "routing.policy_enabled" => settings.routing_policy_enabled = value,
             "routing.escalation_enabled" => settings.routing_escalation_enabled = value,
             "routing.auto_update" => settings.routing_auto_update = value,

@@ -11,7 +11,9 @@
 // (settings file, skill, agent) calls an MCP tool itself, never through the
 // guard, even on a server the guard blocks: only `disableAllHooks` stops it. It
 // turns off the user's own hooks too, so the user is told; Puppeteer's hooks
-// are SDK-host callbacks and keep running.
+// are SDK-host callbacks and keep running. Opted in (PUPPETEER_RUN_USER_HOOKS),
+// the command hooks of the user settings file run as such callbacks too
+// (user-hooks.mjs), and the notice names only what still does not run.
 //
 // Pinned env (PINNED_ENV_KEYS): a project's `.claude/settings*.json` `env`
 // could otherwise pick where API requests go, and so where the token goes, or
@@ -39,6 +41,7 @@ import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'n
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { GUARD_ENV } from './mcp-guard.mjs'
+import { USER_HOOKS_AT_START, withUserHooks } from './user-hooks.mjs'
 
 export const NO_ATTRIBUTION_SETTINGS = {
   attribution: { commit: '', pr: '', sessionUrl: false },
@@ -53,6 +56,8 @@ export const PINNED_ENV_KEYS = [
 export const MIN_INITIALIZE_CLI = [2, 1, 327]
 // The app knows this notice by its opening words (src/lib/hooksOffNotice.ts): keep them, or change both.
 export const HOOKS_OFF_TEXT = "Your Claude Code hooks are off in this Puppeteer session: hooks from settings, plugins, skills or agents are not run, as they could call an MCP tool past Puppeteer's guard."
+// The same with the user's command hooks on; its opening words are its own too.
+export const HOOKS_PARTIAL_TEXT = "Some of your Claude Code hooks are off in this Puppeteer session: your command hooks from the user settings file run, but hooks from project settings, plugins, skills or agents, and hooks that are not commands, are not run, as they could call an MCP tool past Puppeteer's guard or come with the repo."
 
 function readSettings(file) {
   try {
@@ -193,8 +198,9 @@ function projectSources(cwd) {
 // later file winning (user < project < local < git root local; probed on CLI
 // 2.1.346, the last step with `env` keys). A plugin's hooks
 // can sit in its hooks/hooks.json, its manifest or its marketplace entry, so an
-// enabled plugin counts as one that may have hooks.
-export function hasOwnHooks(cwd, env = process.env) {
+// enabled plugin counts as one that may have hooks. `userFileRuns`: every hook
+// of the user settings file runs (user-hooks.mjs), so its `hooks` do not count.
+export function hasOwnHooks(cwd, env = process.env, { userFileRuns = false } = {}) {
   const config = env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
   const root = resolve(cwd || process.cwd())
   const project = join(root, '.claude')
@@ -208,7 +214,7 @@ export function hasOwnHooks(cwd, env = process.env) {
     if (isObject(settings.enabledPlugins)) Object.assign(plugins, settings.enabledPlugins)
   }
   if (allOff) return false
-  return files.some((settings) => isObject(settings.hooks) && Object.values(settings.hooks).some((h) => h?.length))
+  return (userFileRuns ? files.slice(1) : files).some((settings) => isObject(settings.hooks) && Object.values(settings.hooks).some((h) => h?.length))
     || Object.values(plugins).includes(true)
     || [config, ...dirs].some(skillsOrAgentsHaveHooks)
 }
@@ -225,8 +231,11 @@ function pinnedEnv(env) {
 
 // A side task (noTools) keeps its bare setup: no settings files, no hooks, no
 // MCP lockdown (it has walls of its own). Merged: the AGENTS.md switch and the thinking summaries may
-// already sit in `settings`. `env` is what the CLI inherits.
-export function applyRunSettings(options, opts, send, env = process.env) {
+// already sit in `settings`. `env` is what the CLI inherits. `userHooks`: the
+// snapshot of user-hooks.mjs, null when the user's hooks stay blocked; checked
+// against `env` too, so a caller with an env of its own gets no snapshot.
+// Called after every Puppeteer hook is in place, so the user's come last.
+export function applyRunSettings(options, opts, send, env = process.env, userHooks = env.PUPPETEER_RUN_USER_HOOKS === '1' ? USER_HOOKS_AT_START : null) {
   if (opts?.noTools === true) return
   options.settings = {
     ...options.settings,
@@ -235,7 +244,15 @@ export function applyRunSettings(options, opts, send, env = process.env) {
     disableAllHooks: true,
   }
   for (const key of Object.keys(GUARD_ENV)) delete env[key]
-  if (hasOwnHooks(options.cwd, env)) send({ type: '_puppeteer_log', level: 'warn', text: HOOKS_OFF_TEXT })
+  if (userHooks?.hooks.length) {
+    const ctx = { cwd: options.cwd || process.cwd(), env, settingsEnv: options.settings.env, send }
+    options.hooks = withUserHooks(options.hooks, userHooks, ctx)
+  }
+  // The partial notice says the user's command hooks run: only true when one is
+  // registered (not with allowManagedHooksOnly, non-command or unknown-event hooks only).
+  if (hasOwnHooks(options.cwd, env, { userFileRuns: !!userHooks?.complete })) {
+    send({ type: '_puppeteer_log', level: 'warn', text: userHooks?.hooks.length ? HOOKS_PARTIAL_TEXT : HOOKS_OFF_TEXT })
+  }
 }
 
 // `claude --version` prints "2.1.346 (Claude Code)": the first x.y.z, or null.

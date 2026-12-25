@@ -562,6 +562,7 @@ pub(crate) async fn resume_run_with(
         }
         // A resume is never unattended (AC-23 marks fresh starts only).
         crate::runs::verify_on_stop::apply(db.inner(), &mut cmd, is_worker, false).await;
+        crate::runs::user_hooks::apply(db.inner(), &mut cmd).await;
         // Re-inject MCP on resume (see the Codex branch above). The sidecar reads
         // PUPPETEER_MCP_SERVERS as a fallback when the first prompt carries no options.
         // A resumed conductor keeps its `session_*` control tools: its session
@@ -719,6 +720,7 @@ async fn warm_spawn_env(db: &Db, project_id: &str, account: Option<&str>, fallba
     probe.env("PUPPETEER_USAGE_CAPTURE_MODE", claude_usage_capture_mode(db, account).await);
     // A process that may be adopted is no worker's and not unattended.
     crate::runs::verify_on_stop::apply(db, &mut probe, false, false).await;
+    crate::runs::user_hooks::apply(db, &mut probe).await;
     crate::runs::warm_idle::spawn_env_of(&probe)
 }
 

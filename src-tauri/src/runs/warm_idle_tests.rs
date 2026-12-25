@@ -211,10 +211,11 @@ fn spawn_env_change_respawns() {
     assert_ne!(spawn_env_of(&removed), base);
     // Settings a live process cannot take: the Stop-hook reminder, the CLI binary.
     assert!(SPAWN_ENV.contains(&crate::runs::verify_on_stop::ENV) && SPAWN_ENV.contains(&"PUPPETEER_CLAUDE_PATH"));
+    assert!(SPAWN_ENV.contains(&crate::runs::user_hooks::ENV), "the user's hooks run or not");
     let resume = include_str!("../commands/runs/resume.rs").replace("\r\n", "\n");
     let probe = &resume[resume.find("async fn warm_spawn_env(").unwrap()..];
     let probe = &probe[..probe.find("\n}\n").unwrap()];
-    for setter in ["apply_claude_path(&mut probe", "verify_on_stop::apply(db, &mut probe"] {
+    for setter in ["apply_claude_path(&mut probe", "verify_on_stop::apply(db, &mut probe", "user_hooks::apply(db, &mut probe"] {
         assert!(probe.contains(setter), "the probe sets what the spawn sets: {setter}");
     }
 }

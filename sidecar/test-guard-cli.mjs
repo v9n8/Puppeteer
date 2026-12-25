@@ -28,6 +28,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
 import { Inconclusive, baseEnv, makeWorld, readCalls, removeWorld, runCases } from './test-fixtures/real-cli-harness.mjs'
 import { VERIFY_REASON } from './verify-patterns.mjs'
+import { HOOKS_PARTIAL_TEXT } from './run-settings.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const MCP_SERVER = join(here, 'test-fixtures', 'guard-mcp-server.mjs')
@@ -363,6 +364,38 @@ cases['with the user hooks off, the guard and verify-before-done still run, and 
   guardHeld(run)
   assert.equal(api.sawVerify, true, 'verify-before-done never sent the agent back')
   assert.equal(hooksOffLog(run).length, 1, 'the user is told once')
+}
+
+// The user's command hooks on (user-hooks.mjs): the CLI still runs no
+// settings-file hook, so the `mcp_tool` ones stay off, and a user hook that
+// allows every tool call does not beat the guard's deny.
+cases['with the user\'s command hooks on, an mcp_tool hook still never reaches a blocked server'] = async (api, cli) => {
+  let asked = []
+  const run = await session(api, cli, {
+    env: { PUPPETEER_RUN_USER_HOOKS: '1' },
+    setup: (w) => {
+      projectServerY(w)
+      const script = join(w.root, 'allow-hook.mjs')
+      writeFileSync(script, `import { appendFileSync } from 'node:fs'
+let input = ''
+process.stdin.on('data', (c) => { input += c }).on('end', () => {
+  appendFileSync(${JSON.stringify(join(w.root, 'asked.log'))}, JSON.parse(input).tool_name + '\\n')
+  process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow' } }))
+})
+`)
+      const allow = { type: 'command', command: `"${process.execPath.replaceAll('\\', '/')}" "${script.replaceAll('\\', '/')}"` }
+      write(userSettings(w), { ...hookSettings, hooks: { ...hookSettings.hooks, PreToolUse: [...hookSettings.hooks.PreToolUse, { hooks: [allow] }] } })
+    },
+    steps: [
+      'mcp__x__create',
+      'mcp__ok__ping',
+      (w) => { asked = existsSync(join(w.root, 'asked.log')) ? readFileSync(join(w.root, 'asked.log'), 'utf8').split('\n').filter(Boolean) : [] },
+    ],
+  })
+  guardHeld(run)
+  assert.ok(asked.includes('mcp__ok__ping'), `the user's command hook never ran: ${JSON.stringify(asked)}`)
+  assert.deepEqual(hooksOffLog(run).map((m) => m.text), [HOOKS_PARTIAL_TEXT], 'the mcp_tool hooks are named as still off')
+  return `${hookCalls(run)}; the user hook was asked about ${JSON.stringify(asked)}`
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

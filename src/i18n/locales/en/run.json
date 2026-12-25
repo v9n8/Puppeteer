@@ -391,7 +391,9 @@
   "infoBar": {
     "hooksOff": {
       "label": "Hooks off",
-      "title": "Your hooks (settings, plugins, skills, agents) don't run in Puppeteer sessions: they could call an MCP tool past Puppeteer's guard. Puppeteer's own hooks still run."
+      "title": "Your hooks (settings, plugins, skills, agents) don't run in Puppeteer sessions: they could call an MCP tool past Puppeteer's guard. Puppeteer's own hooks still run.",
+      "partialLabel": "Some hooks off",
+      "partialTitle": "Some of your hooks (project settings, plugins, skills, agents, hooks that are not commands) don't run in Puppeteer sessions. Your command hooks from the user settings file and Puppeteer's own hooks run."
     },
     "context": {
       "title": "Context {used} / {limit} ({pct}%) — click to compact",

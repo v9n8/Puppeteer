@@ -391,7 +391,9 @@
   "infoBar": {
     "hooksOff": {
       "label": "Hook tắt",
-      "title": "Hook của bạn (Cài đặt, plugin, skill, agent) không chạy trong session Puppeteer vì có thể gọi MCP tool vượt qua guard của Puppeteer. Hook riêng của Puppeteer vẫn chạy."
+      "title": "Hook của bạn (Cài đặt, plugin, skill, agent) không chạy trong session Puppeteer vì có thể gọi MCP tool vượt qua guard của Puppeteer. Hook riêng của Puppeteer vẫn chạy.",
+      "partialLabel": "Một số hook tắt",
+      "partialTitle": "Một số hook của bạn (cài đặt project, plugin, skill, agent, hook không phải dạng lệnh) không chạy trong session Puppeteer. Hook dạng lệnh trong file cài đặt người dùng và hook riêng của Puppeteer vẫn chạy."
     },
     "context": {
       "title": "Context {used} / {limit} ({pct}%) — bấm để nén",

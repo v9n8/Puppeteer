@@ -113,6 +113,7 @@ pub mod turns;
 pub mod unattended;
 pub mod unread;
 pub mod usage_cost;
+pub mod user_hooks;
 pub mod verify_on_stop;
 pub mod warm_context;
 pub mod warm_idle;

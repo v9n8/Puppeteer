@@ -72,6 +72,7 @@ export const SETTINGS_SEARCH_ROWS: Record<SettingsSectionId, SearchRow[]> = {
     { id: 'ai-compactWindow', labelKey: 'settings.ai.compactWindow' },
     { id: 'ai-precompact', labelKey: 'precompact.settingLabel' },
     { id: 'ai-verifyOnStop', labelKey: 'settings.ai.verifyOnStop' },
+    { id: 'ai-blockUserHooks', labelKey: 'settings.ai.blockUserHooks' },
   ],
   styles: [
     { id: 'styles-mine', labelKey: 'responseStyles.mineTitle' },

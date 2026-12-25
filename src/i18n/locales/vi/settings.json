@@ -347,7 +347,9 @@
     "compactWindowHint": "Claude Code và Codex tự nén hội thoại của session khi context gần tới mức này, nên session dài gửi ít hơn ở mỗi lần gọi. Mỗi lần nén mất bớt chi tiết và tốn khoảng hai phút. Áp dụng từ lượt kế tiếp của session.",
     "compactWindowOff": "Tắt (mặc định của engine)",
     "verifyOnStop": "Kiểm trước khi xong",
-    "verifyOnStopHint": "Lượt có sửa file mà chưa chạy lệnh kiểm (test, lint, build) thì agent được nhắc một lần chạy rồi báo kết quả trước khi xong. Tốn thêm tối đa một vòng cho lượt đó. Worker và lượt không người xem luôn có. Áp dụng từ lượt kế tiếp của session."
+    "verifyOnStopHint": "Lượt có sửa file mà chưa chạy lệnh kiểm (test, lint, build) thì agent được nhắc một lần chạy rồi báo kết quả trước khi xong. Tốn thêm tối đa một vòng cho lượt đó. Worker và lượt không người xem luôn có. Áp dụng từ lượt kế tiếp của session.",
+    "blockUserHooks": "Chặn hook của tôi trong session Claude",
+    "blockUserHooksHint": "Bật: hook Claude Code của bạn không chạy trong session Puppeteer. Tắt: hook dạng lệnh trong file cài đặt người dùng (~/.claude/settings.json) chạy trong session Claude như ở CLI thường, nên có thể chặn và cũng có thể duyệt lệnh gọi tool. Hook của project, plugin, skill, agent và hook không phải dạng lệnh vẫn không chạy. Chỉ cho Claude: Codex tự chạy hook của nó. Áp dụng từ lượt kế tiếp của session."
   },
   "translate": {
     "title": "Dịch",
