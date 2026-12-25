@@ -206,6 +206,7 @@ pub async fn update_github_account(
             .await
             .map_err(|e| e.to_string())?;
         secrets::set_account_pat(&id, pat).map_err(|e| e.to_string())?;
+        crate::pr_inbox::gql_scopes::forget_account(&id);
     } else {
         sqlx::query("UPDATE github_accounts SET label = ? WHERE id = ?")
             .bind(&label)
@@ -230,6 +231,7 @@ pub async fn update_github_account(
 #[tauri::command]
 pub async fn delete_github_account(app: AppHandle, db: State<'_, Db>, id: String) -> Result<(), String> {
     let _ = secrets::delete_account_pat(&id);
+    crate::pr_inbox::gql_scopes::forget_account(&id);
     // projects.github_account_id is ON DELETE SET NULL and project_github_accounts
     // cascades, so linked projects simply unlink; a project that used it as the
     // default falls back to another enabled account.
@@ -254,6 +256,8 @@ pub async fn validate_github_account(
 ) -> Result<PatValidation, String> {
     let pat = secrets::get_account_pat(&id).map_err(|e| format!("No PAT stored: {}", e))?;
     let validation = validate_token(&pat).await?;
+    // The scopes may have been edited on github.com: PR Inbox tries team fields again.
+    crate::pr_inbox::gql_scopes::forget_account(&id);
 
     // Refresh cached username/scopes from the live check.
     let scopes_str = validation.scopes.join(", ");

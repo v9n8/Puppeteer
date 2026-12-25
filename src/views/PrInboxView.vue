@@ -19,6 +19,7 @@ import {
 } from '@/components/ui'
 import PrInboxCard from '@/components/prInbox/PrInboxCard.vue'
 import MyPrList from '@/components/prInbox/MyPrList.vue'
+import PrInboxAccountErrors from '@/components/prInbox/PrInboxAccountErrors.vue'
 import PrInboxSectionHeader from '@/components/prInbox/PrInboxSectionHeader.vue'
 import PrInboxFiltersPopover, { type PrFilterDimension } from '@/components/prInbox/PrInboxFiltersPopover.vue'
 import PrInboxDisplayPopover from '@/components/prInbox/PrInboxDisplayPopover.vue'
@@ -603,9 +604,7 @@ async function reviewAll(group: PrGroup) {
              "some accounts failed, try refresh" rather than "no PRs". -->
         <Banner v-if="store.warnings.length > 0" tone="warning" class="mb-4">
           <p class="font-medium text-warning">{{ t('prInbox.partialFailTitle', store.warnings.length) }}</p>
-          <p class="mt-0.5 text-muted-foreground">
-            {{ store.warnings.map(w => w.account_label).join(', ') }} — {{ t('prInbox.partialFailBody') }}
-          </p>
+          <PrInboxAccountErrors :errors="store.warnings" />
           <template #actions>
             <Button
               variant="ghost"

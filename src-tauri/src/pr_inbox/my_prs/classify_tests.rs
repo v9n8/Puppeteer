@@ -367,3 +367,16 @@ fn a_thread_without_a_readable_first_comment_is_not_counted() {
     n["reviewThreads"]["nodes"] = json!([{ "isResolved": false, "comments": { "nodes": [{ "author": null }] } }]);
     assert_eq!(parsed(&n).open_threads, 1);
 }
+
+/// The query without team fields (token lacking `read:org`) returns a team
+/// reviewer as a bare `__typename`.
+#[test]
+fn a_team_reviewer_without_a_slug_is_left_out() {
+    let mut n = node();
+    n["reviewRequests"]["nodes"] = json!([
+        { "requestedReviewer": { "__typename": "Team" } },
+        { "requestedReviewer": { "__typename": "User", "login": "bob" } }
+    ]);
+    let logins: Vec<String> = parsed(&n).reviewers.into_iter().map(|r| r.login).collect();
+    assert_eq!(logins, vec!["bob"]);
+}

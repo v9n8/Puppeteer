@@ -9,7 +9,7 @@
   "aiReview": "AI Review",
   "addToPuppeteer": "Add to puppeteer",
   "partialFailTitle": "{count} account failed to load review requests | {count} accounts failed to load review requests",
-  "partialFailBody": "some PRs may be missing. Try refreshing.",
+  "partialFailBody": "Some PRs may be missing. Try refreshing.",
   "justNow": "just now",
   "minsAgo": "{mins} min ago",
   "hoursAgo": "{hours} hr ago",

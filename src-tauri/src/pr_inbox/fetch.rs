@@ -3,6 +3,7 @@
 //! reviewers lookup at the same time. [`merge`] then folds the outcomes in
 //! account order, so the result never depends on which account answered first.
 
+use super::gql_scopes::{self, ReducedQuery};
 use super::stats::{self, PrStats};
 use super::{link, rereview};
 use super::types::{PrInboxAccountError, PrInboxItem, PrInboxResult, PrInboxReviewerAccount, PrRequestedReviewer};
@@ -13,7 +14,7 @@ use octocrab::Octocrab;
 use reqwest::header::{HeaderMap, HeaderValue, ETAG, IF_MODIFIED_SINCE, IF_NONE_MATCH, LAST_MODIFIED};
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex};
 
 /// Accounts fetched at the same time.
 pub(super) const MAX_IN_FLIGHT: usize = 4;
@@ -247,27 +248,39 @@ pub(super) fn parse_review_requests_page(
 /// call): 100 + 100 × (20 + 1 + 20 + 20) = 6,200 — `fetch_tests` guards it.
 pub(super) const GQL: &str = "query($q:String!,$cursor:String){ search(type:ISSUE, query:$q, first:100, after:$cursor){ pageInfo{ hasNextPage endCursor } nodes{ ... on PullRequest{ number headRefOid additions deletions changedFiles reviewDecision commits(last:1){ nodes{ commit{ statusCheckRollup{ state } } } } timelineItems(last:20, itemTypes:[REVIEW_REQUESTED_EVENT]){ nodes{ ... on ReviewRequestedEvent{ createdAt requestedReviewer{ ... on User{ login } } } } } latestReviews(first:20){ nodes{ state submittedAt author{ login } } } repository{ nameWithOwner } reviewRequests(first:20){ nodes{ requestedReviewer{ __typename ... on User{ login avatarUrl } ... on Bot{ login avatarUrl } ... on Mannequin{ login avatarUrl } ... on Team{ slug combinedSlug avatarUrl } ... on EnterpriseTeam{ slug combinedSlug } } } } } } } }";
 
+/// [`GQL`] for a token GitHub refuses team slugs to (no `read:org`).
+pub(super) static GQL_NO_TEAMS: LazyLock<String> = LazyLock::new(|| gql_scopes::without_team_fields(GQL));
+
 /// Pending reviewers, head commit and stats for every PR matched by `query`, via GraphQL search — one
 /// call per 100 PRs (capped at 5 pages), not one per PR. Best-effort: on any
-/// failure the pages fetched so far are kept and the rest is skipped.
+/// failure the pages fetched so far are kept and the rest is skipped. A scope
+/// refusal is not a failure: the same page is asked again without team fields
+/// (not counted as a page), and `reduced` remembers it for later rounds.
 /// `POST /graphql` has no conditional requests, so this always asks again.
 async fn fetch_requested_reviewers(
     client: &Octocrab,
     query: &str,
     exclude_logins: &HashSet<String>,
+    account_id: &str,
+    reduced: &ReducedQuery,
 ) -> HashMap<String, PrGraphInfo> {
+    let ask = |gql: &str, cursor: &Option<String>| {
+        let payload = serde_json::json!({ "query": gql, "variables": { "q": query, "cursor": cursor } });
+        async move { client.graphql::<serde_json::Value>(&payload).await.map_err(|e| e.to_string()) }
+    };
+    let mut full = !reduced.needs(account_id);
     let mut map = HashMap::new();
     let mut cursor: Option<String> = None;
     for _ in 0..5 {
-        let payload = serde_json::json!({ "query": GQL, "variables": { "q": query, "cursor": cursor } });
-        let resp: serde_json::Value = match client.graphql(&payload).await {
-            Ok(v) => v,
-            Err(e) => {
-                tracing::warn!("PR inbox: requested-reviewers lookup failed: {e}");
-                break;
-            }
-        };
-        match parse_review_requests_page(&resp, exclude_logins) {
+        let gql = if full { GQL } else { GQL_NO_TEAMS.as_str() };
+        let mut resp = ask(gql, &cursor).await;
+        if full && resp.as_ref().is_ok_and(gql_scopes::lacks_scopes) {
+            tracing::info!("PR inbox: account {account_id} lacks read:org; asking without team reviewers");
+            reduced.mark(account_id);
+            full = false;
+            resp = ask(GQL_NO_TEAMS.as_str(), &cursor).await;
+        }
+        match resp.and_then(|r| parse_review_requests_page(&r, exclude_logins)) {
             Ok((page, next)) => {
                 map.extend(page);
                 match next {
@@ -377,11 +390,12 @@ pub(super) async fn fetch_with_client(
     account: &Account,
     own_logins: &HashSet<String>,
     etags: &EtagStore,
+    reduced: &ReducedQuery,
 ) -> AccountOutcome {
     // Non-fatal: a failed lookup only leaves `requested_reviewers` empty and `head_sha` unknown.
     let (search, graph) = tokio::join!(
         search_with_retry(client, &account.id, etags),
-        fetch_requested_reviewers(client, QUERY, own_logins),
+        fetch_requested_reviewers(client, QUERY, own_logins, &account.id, reduced),
     );
     match search {
         Ok(hits) => AccountOutcome::Fetched {
@@ -406,7 +420,7 @@ async fn fetch_one(account: Account, own_logins: &HashSet<String>, etags: &EtagS
         return AccountOutcome::Skipped;
     }
     match github::client_for_account(&account.id) {
-        Ok(client) => fetch_with_client(&client, &account, own_logins, etags).await,
+        Ok(client) => fetch_with_client(&client, &account, own_logins, etags, &gql_scopes::REDUCED).await,
         Err(e) => AccountOutcome::Failed(PrInboxAccountError {
             account_id: account.id,
             account_label: account.label,

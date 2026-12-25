@@ -8,6 +8,7 @@ import { useMyPrsStore } from '@/stores/myPrs'
 import { groupLabelKey, groupMyPrs } from '@/lib/myPrs'
 import { Banner, Button, EmptyState, Skeleton } from '@/components/ui'
 import MyPrRow from './MyPrRow.vue'
+import PrInboxAccountErrors from './PrInboxAccountErrors.vue'
 import { GitPullRequest, RefreshCw } from 'lucide-vue-next'
 
 defineProps<{
@@ -35,9 +36,7 @@ const groups = computed(() => groupMyPrs(store.items).flatMap((g) => {
     <!-- Some accounts failed: the PRs listed may not be all of them. -->
     <Banner v-if="store.warnings.length > 0" tone="warning" class="mb-4">
       <p class="font-medium text-warning">{{ t('prInbox.mine.partialFailTitle', store.warnings.length) }}</p>
-      <p class="mt-0.5 text-muted-foreground">
-        {{ store.warnings.map(w => w.account_label).join(', ') }} — {{ t('prInbox.partialFailBody') }}
-      </p>
+      <PrInboxAccountErrors :errors="store.warnings" />
       <template #actions>
         <Button
           variant="ghost"

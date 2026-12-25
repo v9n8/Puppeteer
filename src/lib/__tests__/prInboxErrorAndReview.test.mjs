@@ -22,6 +22,24 @@ test('the error banner stands alone with a retry, outside the list chain', () =>
   assert.match(template, /<EmptyState\s+v-else-if="store\.items\.length === 0 && !store\.error"/)
 })
 
+test("the review banner lists each failed account with GitHub's message", () => {
+  const banner = template.match(/<Banner v-if="store\.warnings\.length > 0"[^>]*>([\s\S]*?)<\/Banner>/)
+  assert.ok(banner, 'review warning banner not found')
+  assert.match(banner[1], /<PrInboxAccountErrors :errors="store\.warnings"\s*\/>/)
+  assert.doesNotMatch(template, /\.map\(w => w\.account_label\)\.join/)
+})
+
+test('the account list shows one truncated line per account, the full text in its title', () => {
+  const src = read('../../components/prInbox/PrInboxAccountErrors.vue')
+  const item = src.match(/<li\s+v-for="w in errors"[^>]*>([\s\S]*?)<\/li>/)
+  assert.ok(item, 'account line not found')
+  assert.match(item[0], /:key="w\.account_id"/)
+  assert.match(item[0], /class="truncate"/)
+  assert.match(item[0], /:title="`\$\{w\.account_label\}: \$\{w\.message\}`"/)
+  assert.match(item[1], /\{\{ w\.account_label \}\}[\s\S]*\{\{ w\.message \}\}/)
+  assert.match(src, /t\('prInbox\.partialFailBody'\)/)
+})
+
 test('startReview links the fetched run before starting it', () => {
   const body = view.match(/async function startReview\(item: PrInboxItem\)[^{]*\{([\s\S]*?)\n\}/)
   assert.ok(body, 'startReview not found')

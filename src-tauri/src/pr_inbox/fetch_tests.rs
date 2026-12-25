@@ -362,7 +362,7 @@ fn server_error() -> axum::response::Response {
 }
 
 async fn round(origin: &str, etags: &EtagStore) -> AccountOutcome {
-    fetch_with_client(&client(origin), &account(), &HashSet::new(), etags).await
+    fetch_with_client(&client(origin), &account(), &HashSet::new(), etags, &ReducedQuery::new()).await
 }
 
 fn hit_numbers(outcome: &AccountOutcome) -> Vec<u64> {
@@ -538,4 +538,128 @@ async fn a_failed_later_page_fails_the_account_and_clears_its_validator() {
     // The next round asks without a validator, so a 304 cannot pin a partial list.
     round(&origin, &etags).await;
     assert_eq!(*sent.lock().unwrap(), vec![Some("\"old\"".to_string()), None]);
+}
+
+// --- Tokens without read:org -------------------------------------------------
+
+/// GitHub's answer to a query selecting team slugs with a token lacking `read:org`.
+pub(crate) fn scope_error() -> serde_json::Value {
+    serde_json::json!({ "errors": [{
+        "type": "INSUFFICIENT_SCOPES",
+        "message": "Your token has not been granted the required scopes to execute this query."
+    }] })
+}
+
+/// A fake `/graphql` answering a query that selects team slugs with `full`, any
+/// other with `reduced`; returns the route and every query it received.
+pub(crate) fn graphql_by_query(
+    full: serde_json::Value,
+    reduced: serde_json::Value,
+) -> (axum::routing::MethodRouter, Arc<Mutex<Vec<String>>>) {
+    let sent = Arc::new(Mutex::new(Vec::new()));
+    let seen = sent.clone();
+    let route = post(move |axum::Json(body): axum::Json<serde_json::Value>| {
+        let (seen, full, reduced) = (seen.clone(), full.clone(), reduced.clone());
+        async move {
+            let query = body["query"].as_str().unwrap_or_default().to_string();
+            let answer = if query.contains("slug") { full } else { reduced };
+            seen.lock().unwrap().push(query);
+            axum::Json(answer)
+        }
+    });
+    (route, sent)
+}
+
+#[test]
+fn the_queries_without_team_fields_drop_only_the_team_fragments() {
+    assert!(GQL.contains(gql_scopes::TEAM_FIELDS));
+    assert!(!GQL_NO_TEAMS.contains("slug"));
+    assert!(GQL_NO_TEAMS.contains("... on User{ login avatarUrl }"));
+    assert_eq!(graphql_node_count(&GQL_NO_TEAMS), 6_200);
+}
+
+#[test]
+fn a_scope_error_is_told_apart_from_other_graphql_errors() {
+    assert!(gql_scopes::lacks_scopes(&serde_json::json!({ "errors": [{ "type": "INSUFFICIENT_SCOPES", "message": "x" }] })));
+    // The text logged on 2026-12-25, without a type.
+    let logged = "Your token has not been granted the required scopes to execute this query. The 'slug' field requires one of the following scopes: ['read:org', 'read:discussion']";
+    assert!(gql_scopes::lacks_scopes(&serde_json::json!({ "errors": [{ "message": logged }] })));
+    assert!(!gql_scopes::lacks_scopes(&serde_json::json!({ "data": null, "errors": [{ "message": "rate limited" }] })));
+    let partial = serde_json::json!({
+        "data": { "search": { "pageInfo": { "hasNextPage": false }, "nodes": [] } },
+        "errors": [{ "type": "INSUFFICIENT_SCOPES", "message": "x" }]
+    });
+    assert!(!gql_scopes::lacks_scopes(&partial));
+}
+
+#[test]
+fn the_reduced_query_is_remembered_per_account_until_forgotten() {
+    let reduced = ReducedQuery::new();
+    reduced.mark("A");
+    assert!(reduced.needs("A"));
+    assert!(!reduced.needs("B"));
+    reduced.forget("A");
+    assert!(!reduced.needs("A"));
+}
+
+#[test]
+fn parse_review_requests_page_skips_a_team_without_slug() {
+    let resp = serde_json::json!({ "data": { "search": {
+        "pageInfo": { "hasNextPage": false, "endCursor": null },
+        "nodes": [{ "number": 7, "repository": { "nameWithOwner": "acme/web" }, "reviewRequests": { "nodes": [
+            { "requestedReviewer": { "__typename": "Team" } },
+            { "requestedReviewer": { "__typename": "User", "login": "bob" } }
+        ] } }]
+    } } });
+    let (map, _) = parse_review_requests_page(&resp, &HashSet::new()).unwrap();
+    let names: Vec<&str> = map[&pr_map_key("acme", "web", 7)].reviewers.iter().map(|r| r.login_or_slug.as_str()).collect();
+    assert_eq!(names, vec!["bob"]);
+}
+
+/// PR 7 with its size, CI and review decision, as the query without team fields answers.
+fn enriched_page() -> serde_json::Value {
+    serde_json::json!({ "data": { "search": {
+        "pageInfo": { "hasNextPage": false, "endCursor": null },
+        "nodes": [{
+            "number": 7, "headRefOid": "abc", "repository": { "nameWithOwner": "acme/web" },
+            "additions": 12, "deletions": 3, "changedFiles": 2, "reviewDecision": "APPROVED",
+            "commits": { "nodes": [{ "commit": { "statusCheckRollup": { "state": "SUCCESS" } } }] },
+            "reviewRequests": { "nodes": [{ "requestedReviewer": { "__typename": "Team" } }] }
+        }]
+    } } })
+}
+
+async fn round_without_org_read(reduced: &ReducedQuery) -> (AccountOutcome, Vec<String>) {
+    let (graphql, sent) = graphql_by_query(scope_error(), enriched_page());
+    let router = axum::Router::new()
+        .route("/search/issues", get(|| async { axum::Json(search_body(&[7])) }))
+        .route("/graphql", graphql);
+    let origin = serve(router).await;
+    let outcome = fetch_with_client(&client(&origin), &account(), &HashSet::new(), &EtagStore::default(), reduced).await;
+    let sent = sent.lock().unwrap().clone();
+    (outcome, sent)
+}
+
+#[tokio::test]
+async fn a_scope_error_on_enrichment_retries_without_team_fields() {
+    let reduced = ReducedQuery::new();
+    let (outcome, sent) = round_without_org_read(&reduced).await;
+    let AccountOutcome::Fetched { graph, .. } = outcome else { panic!("not fetched") };
+    let stats = &graph[&pr_map_key("acme", "web", 7)].stats;
+    assert_eq!((stats.additions, stats.deletions, stats.changed_files), (Some(12), Some(3), Some(2)));
+    assert_eq!(stats.review_decision.as_deref(), Some("APPROVED"));
+    assert_eq!(stats.ci_state.as_deref(), Some("SUCCESS"));
+    assert_eq!(sent.len(), 2);
+    assert!(sent[0].contains("slug") && !sent[1].contains("slug"));
+    assert!(reduced.needs("A"));
+}
+
+#[tokio::test]
+async fn an_account_known_to_lack_scopes_sends_only_the_reduced_enrichment() {
+    let reduced = ReducedQuery::new();
+    reduced.mark("A");
+    let (outcome, sent) = round_without_org_read(&reduced).await;
+    assert_eq!(hit_numbers(&outcome), vec![7]);
+    assert_eq!(sent.len(), 1);
+    assert!(!sent[0].contains("slug"));
 }

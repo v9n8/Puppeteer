@@ -61,6 +61,14 @@ test('My PRs list: its own banner title, a skeleton until a round arrives, no em
   assert.match(list, /<Banner v-if="store\.error"[^>]*>[\s\S]*?common\.retry[\s\S]*?<\/Banner>/)
 })
 
+test("the My PRs banner lists each failed account with GitHub's message", () => {
+  const list = templateOf(read('../../components/prInbox/MyPrList.vue'))
+  const banner = list.match(/<Banner v-if="store\.warnings\.length > 0"[^>]*>([\s\S]*?)<\/Banner>/)
+  assert.ok(banner, 'My PRs warning banner not found')
+  assert.match(banner[1], /<PrInboxAccountErrors :errors="store\.warnings"\s*\/>/)
+  assert.doesNotMatch(list, /\.map\(w => w\.account_label\)\.join/)
+})
+
 test('a row passes the thread count as the plural choice', () => {
   const row = read('../../components/prInbox/MyPrRow.vue')
   assert.match(row, /t\(\s*'prInbox\.mine\.threads'\s*,\s*\{\s*count:\s*item\.open_threads\s*\}\s*,\s*item\.open_threads\s*\)/)

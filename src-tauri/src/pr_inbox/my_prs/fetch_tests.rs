@@ -1,5 +1,5 @@
 use super::*;
-use crate::pr_inbox::fetch::tests::{client, graphql_node_count, serve};
+use crate::pr_inbox::fetch::tests::{client, graphql_by_query, graphql_node_count, scope_error, serve};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
@@ -59,7 +59,7 @@ where
 }
 
 async fn fetch(origin: &str) -> AccountOutcome {
-    fetch_account(&client(origin), &account("A"), &own(), Duration::ZERO).await
+    fetch_account(&client(origin), &account("A"), &own(), Duration::ZERO, &ReducedQuery::new()).await
 }
 
 fn numbers(outcome: &AccountOutcome) -> Vec<u64> {
@@ -82,6 +82,14 @@ fn the_my_prs_query_stays_within_the_graphql_node_limit() {
     assert!(GQL.contains("search(type:ISSUE, query:$q, first:100,"), "page size stays 100");
     assert_eq!(graphql_node_count(GQL), 12_200);
     assert!(graphql_node_count(GQL) <= 500_000);
+}
+
+#[test]
+fn the_my_prs_query_without_team_fields_drops_only_the_team_fragments() {
+    assert!(GQL.contains(gql_scopes::TEAM_FIELDS));
+    assert!(!GQL_NO_TEAMS.contains("slug"));
+    assert!(GQL_NO_TEAMS.contains("... on User{ login avatarUrl }"));
+    assert_eq!(graphql_node_count(&GQL_NO_TEAMS), 12_200);
 }
 
 #[test]
@@ -200,4 +208,54 @@ async fn a_closed_pr_is_simply_not_listed() {
     let listed: Vec<&str> = r.items.iter().map(|i| i.key.as_str()).collect();
     assert_eq!(listed, vec!["acme/web#1"]);
     assert_eq!(r.fetched_accounts, vec!["A"]);
+}
+
+/// A fake GitHub refusing team slugs (no `read:org`) and listing PRs 1 and 2
+/// to the query without them; returns the outcome and the queries sent.
+async fn fetch_without_org_read(reduced: &ReducedQuery) -> (AccountOutcome, Vec<String>) {
+    let (graphql, sent) = graphql_by_query(scope_error(), page_json(&[1, 2], false));
+    let origin = serve(axum::Router::new().route("/graphql", graphql)).await;
+    let outcome = fetch_account(&client(&origin), &account("A"), &own(), Duration::ZERO, reduced).await;
+    let sent = sent.lock().unwrap().clone();
+    (outcome, sent)
+}
+
+#[tokio::test]
+async fn a_scope_error_switches_to_the_query_without_team_fields() {
+    let reduced = ReducedQuery::new();
+    let (outcome, sent) = fetch_without_org_read(&reduced).await;
+    assert_eq!(numbers(&outcome), vec![1, 2]);
+    assert_eq!(sent.len(), 2, "one refused call, not three");
+    assert!(sent[0].contains("slug") && !sent[1].contains("slug"));
+    assert!(reduced.needs("A"));
+}
+
+#[tokio::test]
+async fn an_account_known_to_lack_scopes_skips_the_full_query() {
+    let reduced = ReducedQuery::new();
+    reduced.mark("A");
+    let (outcome, sent) = fetch_without_org_read(&reduced).await;
+    assert_eq!(numbers(&outcome), vec![1, 2]);
+    assert_eq!(sent.len(), 1);
+    assert!(!sent[0].contains("slug"));
+}
+
+#[tokio::test]
+async fn a_forgotten_account_tries_the_full_query_again() {
+    let reduced = ReducedQuery::new();
+    reduced.mark("A");
+    reduced.forget("A");
+    let (_, sent) = fetch_without_org_read(&reduced).await;
+    assert!(sent[0].contains("slug"));
+}
+
+/// The query without team fields is refused too: the account fails with
+/// GitHub's message instead of looping.
+#[tokio::test]
+async fn a_scope_error_on_the_reduced_query_fails_the_account() {
+    let (graphql, sent) = graphql_by_query(scope_error(), scope_error());
+    let origin = serve(axum::Router::new().route("/graphql", graphql)).await;
+    let outcome = fetch_account(&client(&origin), &account("A"), &own(), Duration::ZERO, &ReducedQuery::new()).await;
+    assert!(failure(outcome).message.contains("required scopes"));
+    assert_eq!(sent.lock().unwrap().len(), 2);
 }

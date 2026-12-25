@@ -27,6 +27,7 @@
 pub(crate) mod auto_done;
 mod fetch;
 pub(crate) mod for_project;
+pub(crate) mod gql_scopes;
 pub(crate) mod link;
 mod my_prs;
 mod notify;

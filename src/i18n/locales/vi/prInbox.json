@@ -9,7 +9,7 @@
   "aiReview": "AI Review",
   "addToPuppeteer": "Thêm vào puppeteer",
   "partialFailTitle": "{count} tài khoản tải review request thất bại",
-  "partialFailBody": "một số PR có thể bị thiếu. Thử làm mới lại.",
+  "partialFailBody": "Một số PR có thể bị thiếu. Thử làm mới lại.",
   "justNow": "vừa xong",
   "minsAgo": "{mins} phút trước",
   "hoursAgo": "{hours} giờ trước",
