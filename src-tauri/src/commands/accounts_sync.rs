@@ -29,6 +29,7 @@ struct Changed {
 /// Best effort: the write already succeeded, a missed event only delays a list.
 pub fn emit_changed(app: &AppHandle, kind: AccountKind) {
     let _ = app.emit(CHANGED_EVENT, Changed { kind });
+    crate::config_health::request_scan(app, "accounts_changed");
 }
 
 #[cfg(test)]

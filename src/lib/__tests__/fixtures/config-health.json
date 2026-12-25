@@ -1,0 +1,77 @@
+{
+  "report": {
+    "issues": [
+      {
+        "id": "account_project_pin_missing:p1:claude",
+        "check": "account_project_pin_missing",
+        "severity": "error",
+        "project_id": "p1",
+        "entity": { "kind": "project", "id": "p1", "label": "Shop" },
+        "message_key": "configHealth.issue.account_project_pin_missing",
+        "params": { "account": "acc-gone", "engine": "claude" },
+        "fix": {
+          "kind": "clear_project_account_pin",
+          "label_key": "configHealth.fix.clear_project_account_pin",
+          "impact": true
+        },
+        "open_target": "/projects/p1/settings?section=accounts"
+      },
+      {
+        "id": "style_default_missing:global",
+        "check": "style_default_missing",
+        "severity": "warn",
+        "project_id": null,
+        "entity": { "kind": "setting", "id": "default_style", "label": "terse" },
+        "message_key": "configHealth.issue.style_default_missing_global",
+        "params": { "in_trash": "false", "style": "terse" },
+        "fix": {
+          "kind": "clear_default_style",
+          "label_key": "configHealth.fix.clear_default_style",
+          "impact": false
+        },
+        "open_target": "/settings/styles"
+      },
+      {
+        "id": "schedule_paused:s1",
+        "check": "schedule_paused",
+        "severity": "warn",
+        "project_id": "p2",
+        "entity": { "kind": "schedule", "id": "s1", "label": "Nightly" },
+        "message_key": "configHealth.issue.schedule_paused",
+        "params": { "last_message": "Model not available", "project": "Docs", "reason": "repeated_failures", "schedule": "Nightly" },
+        "fix": null,
+        "open_target": "/schedules"
+      },
+      {
+        "id": "dangling_project_ref:old-p",
+        "check": "dangling_project_ref",
+        "severity": "info",
+        "project_id": null,
+        "entity": { "kind": "project", "id": "old-p", "label": "old-p" },
+        "message_key": "configHealth.issue.dangling_project_ref",
+        "params": { "notes": "2", "threads": "1" },
+        "fix": {
+          "kind": "clear_dangling_project_refs",
+          "label_key": "configHealth.fix.clear_dangling_project_refs",
+          "impact": false
+        },
+        "open_target": null
+      }
+    ],
+    "scanned_at": "2026-12-25T10:00:00+00:00",
+    "new_error_ids": ["account_project_pin_missing:p1:claude"]
+  },
+  "fix_result": {
+    "issue_id": "account_run_pin_missing:r1",
+    "applied": {
+      "op": "clear_run_account_pin",
+      "target_label": "Fix login bug",
+      "items": [],
+      "blocked": false,
+      "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "restore_note": false
+    },
+    "report": { "issues": [], "scanned_at": "2026-12-25T10:05:00+00:00", "new_error_ids": [] }
+  },
+  "changed": { "errors": 1, "warns": 2, "infos": 1, "new_error_ids": ["account_project_pin_missing:p1:claude"], "manual": false }
+}

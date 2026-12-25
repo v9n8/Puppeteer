@@ -127,6 +127,7 @@ pub(super) async fn apply(
         }
     };
     refresh::emit(app, &refresh::plan(&report, &written, &settings));
+    crate::config_health::request_scan(app, "backup_import");
     let needs_sign_in = match crate::data_root::root_dir() {
         Ok(root) => accounts::needs_sign_in(db, &labels, &root, &mut report.warnings).await,
         Err(e) => {

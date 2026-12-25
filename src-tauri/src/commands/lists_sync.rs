@@ -26,6 +26,7 @@ struct Changed {
 /// Best effort: the write already succeeded, a missed event only delays a list.
 pub fn emit_changed(app: &AppHandle, kind: ListKind) {
     let _ = app.emit(CHANGED_EVENT, Changed { kind });
+    crate::config_health::request_scan(app, "lists_changed");
 }
 
 /// The MCP server list changed (short on purpose: `commands/mcp.rs` is over the file-size cap).

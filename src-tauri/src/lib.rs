@@ -3,6 +3,7 @@ mod aws_sandbox;
 mod azure_sandbox;
 mod commands;
 mod conductor;
+mod config_health;
 mod data_root;
 mod db;
 mod db_slow;
@@ -356,6 +357,7 @@ pub fn run() {
             // Scheduled prompts (schedules::runner): a 30 s tick while the app runs;
             // it fires nothing while `orchestration.schedules` is off.
             schedules::runner::start(app.handle().clone(), app.state::<db::Db>().inner().clone());
+            config_health::triggers::start(app.handle().clone(), app.state::<db::Db>().inner().clone());
             // PR Inbox: the cache every window reads, and its poller (first round after 10 s).
             app.manage(pr_inbox::PrInboxState::default());
             pr_inbox::poller::start(app.handle().clone(), app.state::<db::Db>().inner().clone());
