@@ -16,6 +16,9 @@ import { withRoutingCeiling } from './routing-hook.mjs'
 import { onElicitation } from './elicitation.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
+// A shell inside a Puppeteer session carries the session's env (fallback model, routing…), which
+// the spawned sidecars and the in-process reconfigure would read: start clean.
+for (const k of Object.keys(process.env)) if (/^PUPPETEER_|^GIT_CONFIG_(COUNT|PARAMETERS|KEY_\d+|VALUE_\d+)$/.test(k)) delete process.env[k]
 
 // A session started with `options`, then each of `changes` sent once the one
 // before was answered. Resolves with the replies and the SDK setter calls.

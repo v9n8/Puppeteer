@@ -21,6 +21,9 @@ const SERVER = join(HERE, 'index.mjs');
 const MIGRATIONS = join(HERE, '..', 'src-tauri', 'migrations');
 const PROJECT = 'proj-1';
 const T0 = '2026-01-01T00:00:00Z';
+// A shell inside a Puppeteer session carries the broker's GIT_CONFIG_* (an insteadOf rewrite of
+// https://github.com/) and maybe no PUPPETEER_GIT_CONFIG_BASE: start clean, each case sets its own.
+for (const k of Object.keys(process.env)) if (/^PUPPETEER_|^GIT_CONFIG_(COUNT|PARAMETERS|KEY_\d+|VALUE_\d+)$/.test(k)) delete process.env[k];
 
 const failures = [];
 const check = (ok, label) => {

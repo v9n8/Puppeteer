@@ -13,6 +13,8 @@ import assert from 'node:assert/strict'
 import { clampModel } from './routing-hook.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
+// A shell inside a Puppeteer session carries the session's env (resume id, effort…): start clean.
+for (const k of Object.keys(process.env)) if (/^PUPPETEER_|^GIT_CONFIG_(COUNT|PARAMETERS|KEY_\d+|VALUE_\d+)$/.test(k)) delete process.env[k]
 
 // Spawn the sidecar under `scenario`; `onMessage(msg, ctl)` drives it. Resolves
 // with every message once the process exits (or rejects on timeout = a hang).

@@ -36,8 +36,10 @@ check('refusal without the field name -> no resend', !(await resends('Invalid pa
 function runSidecar(name, env, prompts) {
   const work = mkdtempSync(join(tmpdir(), `puppeteer-codex-summary-${name}-`))
   const rpcOut = join(work, 'rpc.ndjson')
+  // None of the caller's PUPPETEER_* / GIT_CONFIG_*: a shell inside a Puppeteer session carries
+  // the session's own (resume id, extra folders…).
   const childEnv = { ...process.env }
-  for (const k of ['PUPPETEER_RESUME_SESSION', 'PUPPETEER_CODEX_EFFORT', 'PUPPETEER_CODEX_MCP', 'PUPPETEER_CODEX_NO_TOOLS']) delete childEnv[k]
+  for (const k of Object.keys(childEnv)) if (/^PUPPETEER_|^GIT_CONFIG_(COUNT|PARAMETERS|KEY_\d+|VALUE_\d+)$/.test(k)) delete childEnv[k]
   return new Promise((resolve) => {
     const child = spawn('node', [join(here, 'index.mjs')], {
       cwd: work,

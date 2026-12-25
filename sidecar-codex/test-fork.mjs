@@ -21,13 +21,10 @@ const fixture = join(here, 'test-fixture-framing.mjs')
 function runSidecar(name, env) {
   const work = mkdtempSync(join(tmpdir(), `puppeteer-codex-fork-${name}-`))
   const rpcOut = join(work, 'rpc.ndjson')
+  // None of the caller's PUPPETEER_* / GIT_CONFIG_*: a shell inside a Puppeteer session carries
+  // the session's own (resume id, extra folders…).
   const childEnv = { ...process.env }
-  for (const k of [
-    'PUPPETEER_RESUME_SESSION', 'PUPPETEER_ROLLBACK_TURNS', 'PUPPETEER_FORK_SESSION', 'PUPPETEER_FORK_KEEP_TURNS',
-    'PUPPETEER_FIXTURE_TURNS', 'PUPPETEER_FIXTURE_FORK_SAME_ID', 'PUPPETEER_FIXTURE_FORK_BUSY', 'PUPPETEER_CODEX_DEVELOPER_INSTRUCTIONS',
-    'PUPPETEER_CODEX_SEED_FRAMING', 'PUPPETEER_CODEX_MCP', 'PUPPETEER_CODEX_VERSION', 'PUPPETEER_FIXTURE_CODEX',
-    'PUPPETEER_FIXTURE_HISTORY_MODE', 'PUPPETEER_FIXTURE_THREAD_TITLE', 'PUPPETEER_FIXTURE_THREAD_TITLE_UPDATE',
-  ]) delete childEnv[k]
+  for (const k of Object.keys(childEnv)) if (/^PUPPETEER_|^GIT_CONFIG_(COUNT|PARAMETERS|KEY_\d+|VALUE_\d+)$/.test(k)) delete childEnv[k]
   return new Promise((resolve) => {
     const child = spawn('node', [join(here, 'index.mjs')], {
       cwd: work,
