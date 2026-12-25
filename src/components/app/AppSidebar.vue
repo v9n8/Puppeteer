@@ -7,12 +7,13 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { getVersion } from '@tauri-apps/api/app'
-import { PanelLeft, Trash2 } from 'lucide-vue-next'
+import { HeartPulse, PanelLeft, Trash2 } from 'lucide-vue-next'
 import { useProjectsStore } from '@/stores/projects'
 import { useFeaturesStore } from '@/stores/features'
 import { useUILayoutStore } from '@/stores/uiLayout'
 import { usePrInboxStore } from '@/stores/prInbox'
 import { useGithubMentionsStore } from '@/stores/githubMentions'
+import { useConfigHealthStore } from '@/stores/configHealth'
 import ActiveRunsDock from '@/components/ActiveRunsDock.vue'
 import BackgroundProcessesDock from '@/components/processes/BackgroundProcessesDock.vue'
 import RemoteIndicator from '@/components/RemoteIndicator.vue'
@@ -26,6 +27,7 @@ import { navActive, sidebarGroups, type SidebarSource } from '@/lib/sidebarNav'
 import { prInboxBadgeCount } from '@/lib/prInboxFilters'
 import { PR_INBOX_PATH } from '@/lib/prInboxWindow'
 import { MENTIONS_PATH, mentionBadgeCount } from '@/lib/githubMentions'
+import { healthBadge } from '@/lib/configHealth'
 import { useOpenModes } from '@/composables/useOpenModes'
 
 const props = defineProps<{
@@ -40,6 +42,7 @@ const features = useFeaturesStore()
 const uiLayout = useUILayoutStore()
 const prInbox = usePrInboxStore()
 const mentions = useGithubMentionsStore()
+const configHealth = useConfigHealthStore()
 const { t } = useI18n()
 const { isInOwnWindow } = useOpenModes()
 
@@ -69,8 +72,9 @@ interface Entry extends SidebarSource {
 }
 
 // Secret notes is the Secret scope of Notes (⌘K and the Window menu still name it).
-// Trash is reached from here and the palette.
+// Trash is reached from here and the palette; Config health from here and its popup.
 const extras = computed<Entry[]>(() => [
+  { id: '/health', group: 'foot', label: t('nav.configHealth'), icon: HeartPulse, to: '/health' },
   { id: '/trash', group: 'foot', label: t('nav.trash'), icon: Trash2, to: '/trash' },
 ])
 
@@ -102,6 +106,7 @@ function badgeFor(id: string): NavBadge | null {
   }
   // Mentions not opened yet; hidden with the nav item while its switch is off.
   if (id === MENTIONS_PATH) return { count: mentionBadgeCount(mentions.rows), tone: 'default' }
+  if (id === '/health') return healthBadge(configHealth.issues)
   return null
 }
 
@@ -109,7 +114,10 @@ function badgeFor(id: string): NavBadge | null {
 function badgeTip(id: string): string | undefined {
   const b = badgeFor(id)
   if (!b || b.count <= 0) return undefined
-  const key = id === PR_INBOX_PATH ? 'nav.rail.prInbox' : id === MENTIONS_PATH ? 'nav.rail.githubMentions' : 'nav.rail.conflicts'
+  const key = id === PR_INBOX_PATH ? 'nav.rail.prInbox'
+    : id === MENTIONS_PATH ? 'nav.rail.githubMentions'
+    : id === '/health' ? 'nav.rail.configHealth'
+    : 'nav.rail.conflicts'
   return t(key, { n: b.count }, b.count)
 }
 </script>
@@ -185,7 +193,9 @@ function badgeTip(id: string): string | undefined {
           :action="item.action"
           :active="navActive(item.id, route.path)"
           :in-own-window="!!item.screen && isInOwnWindow(item.screen)"
+          :badge="badgeFor(item.id)"
           :compact="rail"
+          :badge-tip="badgeTip(item.id)"
         />
       </div>
 

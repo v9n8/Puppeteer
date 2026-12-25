@@ -216,7 +216,10 @@
     "reposLoadError": "Could not read the repositories",
     "accountLoadError": "Could not read the accounts",
     "mcpLoadError": "Could not read the MCP servers",
-    "serversLoadError": "Could not read the servers"
+    "serversLoadError": "Could not read the servers",
+    "configIssues": "{count} configuration issue(s)",
+    "configOk": "Configuration fine",
+    "linkConfigHealth": "View"
   },
   "model": {
     "title": "Model",

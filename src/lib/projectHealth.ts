@@ -28,7 +28,8 @@ export interface HealthLine {
   text?: string
 }
 
-export type HealthLink = { target: ProjectSectionId | 'repos'; labelKey: string }
+/** `health`: the app-wide /health page, filtered to this project. */
+export type HealthLink = { target: ProjectSectionId | 'repos' | 'health'; labelKey: string }
 
 export interface HealthRow {
   key: string
@@ -49,6 +50,8 @@ export interface HealthInput {
   conflicts: Pick<ProjectSyncConflict, 'id' | 'name' | 'kind'>[]
   /** Label of each server enabled for the project. */
   servers: Source<string[]>
+  /** Errors + warnings of the app-wide config health scan for this project; null / unset = not scanned yet. */
+  configIssues?: number | null
 }
 
 const SEP = ' · '
@@ -153,6 +156,16 @@ function serverRows(servers: Source<string[]>): HealthRow[] {
   }]
 }
 
+function configHealthRows(count: number | null | undefined): HealthRow[] {
+  if (count === null || count === undefined) return []
+  if (count === 0) return [{ key: 'config-health', tone: 'ok', title: { key: 'projectDetail.health.configOk' }, subs: [] }]
+  return [{
+    key: 'config-health', tone: 'warn',
+    title: { key: 'projectDetail.health.configIssues', params: { count } }, subs: [],
+    link: { target: 'health', labelKey: 'projectDetail.health.linkConfigHealth' },
+  }]
+}
+
 /** The card's rows, top to bottom. A source still loading adds no row, so nothing flashes. */
 export function healthRows(input: HealthInput): HealthRow[] {
   return [
@@ -161,5 +174,6 @@ export function healthRows(input: HealthInput): HealthRow[] {
     ...mcpRows(input.mcp),
     ...conflictRows(input.conflicts),
     ...serverRows(input.servers),
+    ...configHealthRows(input.configIssues),
   ]
 }

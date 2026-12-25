@@ -36,7 +36,9 @@
     "runs": "Active runs · {n}",
     "runsWaiting": "Active runs · {n}, {waiting} waiting for you",
     "prInbox": "{n} PR waiting for your review | {n} PRs waiting for your review",
-    "githubMentions": "{n} new mention | {n} new mentions"
+    "githubMentions": "{n} new mention | {n} new mentions",
+    "configHealth": "{n} configuration issue | {n} configuration issues"
   },
-  "running": "Running"
+  "running": "Running",
+  "configHealth": "Config health"
 }

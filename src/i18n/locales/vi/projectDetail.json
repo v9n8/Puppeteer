@@ -216,7 +216,10 @@
     "reposLoadError": "Không đọc được repository",
     "accountLoadError": "Không đọc được tài khoản",
     "mcpLoadError": "Không đọc được MCP",
-    "serversLoadError": "Không đọc được máy chủ"
+    "serversLoadError": "Không đọc được máy chủ",
+    "configIssues": "{count} vấn đề cấu hình",
+    "configOk": "Cấu hình ổn",
+    "linkConfigHealth": "Xem"
   },
   "model": {
     "title": "Model",

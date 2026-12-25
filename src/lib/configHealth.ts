@@ -1,0 +1,256 @@
+// App-wide configuration health as the backend scans it (src-tauri/src/config_health):
+// the issue shapes, the /health page's grouping and filters, the sidebar badge,
+// the one detection popup and the fix flow. Field names follow the Rust serde
+// shape exactly; src/lib/__tests__/fixtures/config-health.json pins it on both
+// sides. Type-only imports, so node --test loads it directly.
+import type { ImpactPlan } from '@/lib/impactPlan'
+import type { ImpactConfirmOptions, ImpactResult } from '@/composables/useImpactConfirm'
+
+export type Severity = 'error' | 'warn' | 'info'
+
+export interface HealthEntity { kind: string; id: string; label: string }
+
+export interface FixAction { kind: string; label_key: string; impact: boolean }
+
+export interface HealthIssue {
+  id: string
+  check: string
+  severity: Severity
+  project_id: string | null
+  entity: HealthEntity
+  /** `configHealth.issue.<variant>`: the strings are `.title` and `.impact` under it. */
+  message_key: string
+  params: Record<string, string>
+  fix: FixAction | null
+  /** Route of the setting to change. */
+  open_target: string | null
+}
+
+export interface HealthReport {
+  issues: HealthIssue[]
+  scanned_at: string
+  /** Errors not shown to the user yet (`config_health_mark_seen`). */
+  new_error_ids: string[]
+}
+
+/** Payload of `config_health:changed`, sent after every scan. */
+export interface HealthChanged {
+  errors: number
+  warns: number
+  infos: number
+  new_error_ids: string[]
+  manual: boolean
+}
+
+export interface FixResult { issue_id: string; applied: ImpactPlan; report: HealthReport }
+
+export const CONFIG_HEALTH_CHANGED_EVENT = 'config_health:changed'
+
+export type SeverityFilter = 'all' | Severity
+
+/** `projectId` null = the app-wide group; `name` null = no project name resolved. */
+export interface IssueGroup { projectId: string | null; name: string | null; issues: HealthIssue[] }
+
+export interface ProjectRef { id: string; name: string }
+
+export function counts(issues: readonly HealthIssue[]): Record<Severity, number> {
+  const out: Record<Severity, number> = { error: 0, warn: 0, info: 0 }
+  for (const i of issues) out[i.severity] += 1
+  return out
+}
+
+export function filterBySeverity(issues: readonly HealthIssue[], filter: SeverityFilter): HealthIssue[] {
+  return filter === 'all' ? [...issues] : issues.filter((i) => i.severity === filter)
+}
+
+function byName(a: IssueGroup, b: IssueGroup): number {
+  if (a.name !== null && b.name !== null) return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
+  if (a.name !== null) return -1
+  if (b.name !== null) return 1
+  return (a.projectId ?? '').localeCompare(b.projectId ?? '')
+}
+
+/** App-wide issues first, then projects by name (case-insensitive), then unnamed projects by id. Issue order is kept. */
+export function groupIssues(issues: readonly HealthIssue[], projects: readonly ProjectRef[]): IssueGroup[] {
+  const names = new Map(projects.map((p) => [p.id, p.name]))
+  const appWide: HealthIssue[] = []
+  const byProject = new Map<string, HealthIssue[]>()
+  for (const issue of issues) {
+    if (issue.project_id === null) appWide.push(issue)
+    else byProject.set(issue.project_id, [...(byProject.get(issue.project_id) ?? []), issue])
+  }
+  const groups = [...byProject]
+    .map(([projectId, list]): IssueGroup => ({ projectId, name: names.get(projectId) ?? null, issues: list }))
+    .sort(byName)
+  return appWide.length > 0 ? [{ projectId: null, name: null, issues: appWide }, ...groups] : groups
+}
+
+/** `?project=<id>`: that project's group only (none when it has no issue); no id keeps every group. */
+export function filterByProject(groups: IssueGroup[], projectId: string | null | undefined): IssueGroup[] {
+  return projectId ? groups.filter((g) => g.projectId === projectId) : groups
+}
+
+const counted = (i: HealthIssue) => i.severity !== 'info'
+
+/** Errors + warnings of one project: the project card's row (info only shows on the page). */
+export function projectIssueCount(issues: readonly HealthIssue[], projectId: string): number {
+  return issues.filter((i) => i.project_id === projectId && counted(i)).length
+}
+
+/** Sidebar badge: errors + warnings (hidden at 0), red when any error. */
+export function healthBadge(issues: readonly HealthIssue[]): { count: number; tone: 'danger' | 'warning' } {
+  return { count: issues.filter(counted).length, tone: issues.some((i) => i.severity === 'error') ? 'danger' : 'warning' }
+}
+
+/** Errors stay until fixed (the backend refuses to dismiss them too). */
+export function canDismiss(issue: HealthIssue): boolean {
+  return issue.severity !== 'error'
+}
+
+// --- The detection popup ---
+
+export interface PopupState {
+  /** Error ids the open popup lists; empty = closed. */
+  pending: string[]
+  /** Every id already listed this session, so it never shows twice even if mark_seen failed. */
+  shown: string[]
+}
+
+export const emptyPopup = (): PopupState => ({ pending: [], shown: [] })
+
+export function shouldPopup(event: Pick<HealthChanged, 'manual' | 'new_error_ids'>): boolean {
+  return !event.manual && event.new_error_ids.length > 0
+}
+
+/** New ids join the one popup; a state with nothing new is returned as is. */
+export function mergePopup(state: PopupState, event: Pick<HealthChanged, 'manual' | 'new_error_ids'>): PopupState {
+  if (!shouldPopup(event)) return state
+  const fresh = event.new_error_ids.filter((id) => !state.shown.includes(id))
+  if (fresh.length === 0) return state
+  return { pending: [...state.pending, ...fresh], shown: [...state.shown, ...fresh] }
+}
+
+/** Closing (any path): the ids to mark seen, once. */
+export function takePending(state: PopupState): { next: PopupState; ids: string[] } {
+  return { next: { ...state, pending: [] }, ids: state.pending }
+}
+
+/** The event arrives before the refresh that loads its issues: wait for it (or
+ * for every scan to end, e.g. a failed one), so the popup never opens empty. Once
+ * a row is loaded it stays open while later scans run. */
+export function popupReady(pending: readonly string[], issues: readonly HealthIssue[], scanning: boolean): boolean {
+  if (pending.length === 0) return false
+  return !scanning || issues.some((i) => pending.includes(i.id))
+}
+
+/** Popup rows: the pending errors grouped, at most `max`; the rest (and ids whose issue is not loaded yet) are counted. */
+export function popupSummary(
+  pending: readonly string[], issues: readonly HealthIssue[], projects: readonly ProjectRef[], max: number,
+): { groups: IssueGroup[]; hidden: number } {
+  const wanted = new Set(pending)
+  let left = max
+  const groups: IssueGroup[] = []
+  for (const g of groupIssues(issues.filter((i) => wanted.has(i.id)), projects)) {
+    if (left === 0) break
+    const rows = g.issues.slice(0, left)
+    left -= rows.length
+    groups.push({ ...g, issues: rows })
+  }
+  return { groups, hidden: pending.length - (max - left) }
+}
+
+// --- Strings ---
+
+export interface TextKey { key: string; params: Record<string, string> }
+
+// Engine / provider ids the checks put in params, as the UI names them.
+const DISPLAY_NAMES: Record<string, string> = {
+  claude: 'Claude', codex: 'Codex', github: 'GitHub', gitlab: 'GitLab', aws: 'AWS', azure: 'Azure',
+}
+
+/** The issue's two lines. `has` = the i18n `te`: an unknown variant gets a generic line naming the check. */
+export function issueKeys(issue: HealthIssue, has: (key: string) => boolean): { title: TextKey; impact: TextKey } {
+  const base = issue.message_key
+  if (!has(`${base}.title`)) {
+    const params = { check: issue.check }
+    return { title: { key: 'configHealth.unknown.title', params }, impact: { key: 'configHealth.unknown.impact', params } }
+  }
+  const params: Record<string, string> = { label: issue.entity.label, ...issue.params }
+  for (const k of ['engine', 'provider']) if (params[k]) params[k] = DISPLAY_NAMES[params[k]] ?? params[k]
+  // A missing default style still in the Trash can be restored there instead of cleared.
+  const inTrash = issue.params.in_trash === 'true' && has(`${base}.impactInTrash`)
+  return { title: { key: `${base}.title`, params }, impact: { key: `${base}.${inTrash ? 'impactInTrash' : 'impact'}`, params } }
+}
+
+// --- Fix flow ---
+
+/** Tauri rejects invoke with the backend's plain string; other code throws an Error. */
+export function errorText(e: unknown): string {
+  return e instanceof Error ? e.message : String(e)
+}
+
+/** The issue went away before the fix ran (another window, a rescan). */
+export function isIssueResolved(e: unknown): boolean {
+  return errorText(e).startsWith('issue_resolved:')
+}
+
+export type FixOutcome =
+  | { status: 'applied'; result: FixResult }
+  | { status: 'resolved' }
+  | { status: 'cancelled' }
+  /** `shown`: the impact dialog already toasted it. */
+  | { status: 'failed'; error: string; shown: boolean }
+
+export interface FixDeps {
+  preview: (issueId: string) => Promise<ImpactPlan>
+  fix: (issueId: string, fingerprint: string | null) => Promise<FixResult>
+  confirmImpact: (options: ImpactConfirmOptions<FixResult | null>) => Promise<ImpactResult<FixResult | null>>
+  opLabel: string
+}
+
+const EMPTY_PLAN: ImpactPlan = { op: '', target_label: '', items: [], blocked: false, fingerprint: '', restore_note: false }
+
+async function fixDirect(issueId: string, deps: FixDeps): Promise<FixOutcome> {
+  try {
+    return { status: 'applied', result: await deps.fix(issueId, null) }
+  } catch (e) {
+    return isIssueResolved(e) ? { status: 'resolved' } : { status: 'failed', error: errorText(e), shown: false }
+  }
+}
+
+/** A fix with dependents shows the impact dialog first; one without (or with an empty plan) applies directly. */
+export async function fixIssue(issue: HealthIssue, deps: FixDeps): Promise<FixOutcome> {
+  if (!issue.fix) return { status: 'cancelled' }
+  if (!issue.fix.impact) return fixDirect(issue.id, deps)
+  // issue_resolved is an outcome, not an error: keep it out of the dialog's error toast.
+  let resolved = false
+  const result = await deps.confirmImpact({
+    preview: async () => {
+      try {
+        return await deps.preview(issue.id)
+      } catch (e) {
+        if (!isIssueResolved(e)) throw e
+        resolved = true
+        return EMPTY_PLAN
+      }
+    },
+    apply: async (fingerprint) => {
+      try {
+        return await deps.fix(issue.id, fingerprint)
+      } catch (e) {
+        if (!isIssueResolved(e)) throw e
+        resolved = true
+        return null
+      }
+    },
+    opLabel: deps.opLabel,
+    danger: false,
+  })
+  if (resolved) return { status: 'resolved' }
+  switch (result.status) {
+    case 'empty': return fixDirect(issue.id, deps)
+    case 'applied': return result.result ? { status: 'applied', result: result.result } : { status: 'resolved' }
+    case 'cancelled': return { status: 'cancelled' }
+    case 'failed': return { status: 'failed', error: result.error, shown: true }
+  }
+}

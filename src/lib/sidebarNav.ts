@@ -19,7 +19,7 @@ const ORDER: readonly string[] = [
   '/session', '/board', '/projects', '/running', '/schedules',
   '/notes', '/calendar', '/pr-inbox', '/mentions', '/slack',
   '/library', '/servers',
-  '/stats', '/trash', '/settings',
+  '/stats', '/health', '/trash', '/settings',
 ]
 
 export interface SidebarSource {

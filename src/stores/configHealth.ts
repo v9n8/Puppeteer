@@ -1,0 +1,174 @@
+import { defineStore } from 'pinia'
+import { listen } from '@tauri-apps/api/event'
+import { ref } from 'vue'
+import { invoke } from '@/lib/tauri'
+import { i18n } from '@/i18n'
+import { useToast } from '@/composables/useToast'
+import { useImpactConfirm } from '@/composables/useImpactConfirm'
+import type { ImpactPlan } from '@/lib/impactPlan'
+import {
+  CONFIG_HEALTH_CHANGED_EVENT,
+  emptyPopup,
+  errorText,
+  fixIssue,
+  isIssueResolved,
+  mergePopup,
+  takePending,
+  type FixResult,
+  type HealthChanged,
+  type HealthIssue,
+  type HealthReport,
+} from '@/lib/configHealth'
+
+/** The backend's config health scan (src-tauri/src/config_health), shared by
+ * the /health page, the sidebar badge, the project card and the detection popup.
+ * Main window only (App.vue starts it). */
+export const useConfigHealthStore = defineStore('configHealth', () => {
+  const issues = ref<HealthIssue[]>([])
+  // RFC 3339 of the scan shown; null before the first (the card adds no row).
+  const scannedAt = ref<string | null>(null)
+  const scanning = ref(false)
+  const popup = ref(emptyPopup())
+  // Issues whose fix / dismiss is running (buttons off).
+  const busy = ref<Set<string>>(new Set())
+
+  function apply(report: HealthReport) {
+    issues.value = report.issues
+    scannedAt.value = report.scanned_at
+  }
+
+  let inFlight = 0
+  async function runScan(manual: boolean): Promise<HealthReport> {
+    inFlight += 1
+    scanning.value = true
+    try {
+      const report = await invoke<HealthReport>('config_health_scan', { manual })
+      apply(report)
+      return report
+    } finally {
+      inFlight -= 1
+      scanning.value = inFlight > 0
+    }
+  }
+
+  /** Rescan button: shows the result; a manual scan never opens the popup. */
+  async function scan() {
+    try {
+      await runScan(true)
+    } catch (e) {
+      useToast().toast.error(errorText(e))
+    }
+  }
+
+  // Every scan emits the event, so a refresh is a manual scan: an automatic one
+  // here would emit `manual: false` again and loop. One in flight, one queued.
+  let refreshing: Promise<void> | null = null
+  let queued = false
+  function refresh() {
+    if (refreshing) {
+      queued = true
+      return
+    }
+    refreshing = (async () => {
+      do {
+        queued = false
+        try {
+          await runScan(true)
+        } catch (e) {
+          console.warn('[configHealth] refresh failed', e)
+        }
+      } while (queued)
+    })().finally(() => { refreshing = null })
+  }
+
+  function onChanged(payload: HealthChanged) {
+    // Only this UI starts manual scans, and it already holds their report.
+    if (payload.manual) return
+    popup.value = mergePopup(popup.value, payload)
+    refresh()
+  }
+
+  let started: Promise<void> | null = null
+  /** Once per window: listen first, then read the current state with one
+   * automatic scan, since the startup scan may have emitted before the UI listened. */
+  function start(): Promise<void> {
+    started ??= (async () => {
+      try {
+        await listen<HealthChanged>(CONFIG_HEALTH_CHANGED_EVENT, (ev) => onChanged(ev.payload))
+      } catch (e) {
+        console.debug('config_health:changed listener unavailable', e)
+      }
+      try {
+        const report = await runScan(false)
+        popup.value = mergePopup(popup.value, { manual: false, new_error_ids: report.new_error_ids })
+      } catch (e) {
+        console.warn('[configHealth] startup scan failed', e)
+      }
+    })()
+    return started
+  }
+
+  /** Any close path of the popup: its ids are seen, once. */
+  function closePopup() {
+    const { next, ids } = takePending(popup.value)
+    popup.value = next
+    if (ids.length === 0) return
+    invoke('config_health_mark_seen', { ids }).catch((e) => {
+      // The session still never shows them again (`shown`); the next start may.
+      console.warn('[configHealth] mark_seen failed for', ids.length, 'issues', e)
+    })
+  }
+
+  function setBusy(id: string, on: boolean) {
+    const next = new Set(busy.value)
+    if (on) next.add(id)
+    else next.delete(id)
+    busy.value = next
+  }
+
+  async function fix(issue: HealthIssue) {
+    if (!issue.fix || busy.value.has(issue.id)) return
+    const { t } = i18n.global
+    const { toast } = useToast()
+    setBusy(issue.id, true)
+    try {
+      const outcome = await fixIssue(issue, {
+        preview: (issueId) => invoke<ImpactPlan>('preview_config_health_fix', { issueId }),
+        fix: (issueId, fingerprint) => invoke<FixResult>('config_health_fix', { issueId, expectedFingerprint: fingerprint }),
+        confirmImpact: useImpactConfirm().confirmImpact,
+        opLabel: t(issue.fix.label_key),
+      })
+      if (outcome.status === 'applied') {
+        apply(outcome.result.report)
+        toast.success(t('configHealth.toast.fixed'))
+      } else if (outcome.status === 'resolved') {
+        toast.info(t('configHealth.toast.resolved'))
+        refresh()
+      } else if (outcome.status === 'failed' && !outcome.shown) {
+        toast.error(outcome.error)
+      }
+    } finally {
+      setBusy(issue.id, false)
+    }
+  }
+
+  async function dismiss(issue: HealthIssue) {
+    if (busy.value.has(issue.id)) return
+    const { t } = i18n.global
+    const { toast } = useToast()
+    setBusy(issue.id, true)
+    try {
+      await invoke('config_health_dismiss', { issueId: issue.id })
+      issues.value = issues.value.filter((i) => i.id !== issue.id)
+      toast.success(t('configHealth.toast.dismissed'))
+    } catch (e) {
+      if (isIssueResolved(e)) toast.info(t('configHealth.toast.resolved'))
+      else toast.error(errorText(e))
+    } finally {
+      setBusy(issue.id, false)
+    }
+    // No refresh here: the dismiss command rescans and emits, and onChanged refreshes.
+  }
+
+  return { issues, scannedAt, scanning, popup, busy, start, scan, refresh, fix, dismiss, closePopup }
+})

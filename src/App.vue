@@ -23,6 +23,8 @@ import { useProjectSwitcher } from '@/composables/useProjectSwitcher'
 import { ConfirmModal, PromptModal, ToastHost } from '@/components/ui'
 // Not in the ui index: the phone controller imports that index and has no impact dialog.
 import ImpactConfirmDialog from '@/components/ui/ImpactConfirmDialog.vue'
+import ConfigHealthPopup from '@/components/configHealth/ConfigHealthPopup.vue'
+import { useConfigHealthStore } from '@/stores/configHealth'
 import ImageCompareHost from '@/components/ImageCompareHost.vue'
 import SelectionToolbar from '@/components/SelectionToolbar.vue'
 import AppPopoutHost from '@/components/app/AppPopoutHost.vue'
@@ -494,6 +496,8 @@ onMounted(async () => {
   void startProjectDefaultsToast()
   // An older data folder still beside the home root (shown once).
   void startDataRootNotice()
+  // Config health: listen, then one automatic scan (the startup one may have emitted already).
+  void useConfigHealthStore().start()
 
   // Load projects up front so app-wide UI (e.g. permission notifications) can
   // resolve project names without waiting for the Projects view to open.
@@ -601,6 +605,9 @@ onMounted(async () => {
 
     <!-- App-wide impact-confirm dialog host (see useImpactConfirm) -->
     <ImpactConfirmDialog />
+
+    <!-- New config health errors (see stores/configHealth) -->
+    <ConfigHealthPopup />
 
     <!-- App-wide text-input dialog host (see usePrompt) -->
     <PromptModal />

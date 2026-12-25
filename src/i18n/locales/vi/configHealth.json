@@ -1,0 +1,139 @@
+{
+  "title": "Sức khoẻ cấu hình",
+  "scannedAt": "Quét lúc {time}",
+  "notScanned": "Chưa quét",
+  "rescan": "Quét lại",
+  "filter": {
+    "label": "Mức độ",
+    "all": "Tất cả",
+    "error": "Lỗi",
+    "warn": "Cảnh báo",
+    "info": "Thông tin"
+  },
+  "counts": {
+    "error": "{n} lỗi | {n} lỗi",
+    "warn": "{n} cảnh báo | {n} cảnh báo",
+    "info": "{n} thông tin | {n} thông tin"
+  },
+  "severity": {
+    "error": "Lỗi",
+    "warn": "Cảnh báo",
+    "info": "Thông tin"
+  },
+  "group": {
+    "app": "Toàn app",
+    "unknownProject": "Project {id}",
+    "openProject": "Mở Project {name}"
+  },
+  "filtering": "Đang lọc: {name}",
+  "clearFilter": "Bỏ lọc theo Project",
+  "action": {
+    "openSetting": "Mở cài đặt",
+    "dismiss": "Bỏ qua",
+    "dismissTitle": "Ẩn cảnh báo này cho tới khi nó thay đổi"
+  },
+  "empty": "Mọi cấu hình đều ổn",
+  "emptyHint": "Puppeteer kiểm tra lại khi mở app, mỗi 30 phút và sau mỗi thay đổi.",
+  "emptyFiltered": "Không có mục nào khớp bộ lọc",
+  "toast": {
+    "fixed": "Đã sửa",
+    "resolved": "Đã ổn",
+    "dismissed": "Đã bỏ qua"
+  },
+  "live": {
+    "scanning": "Đang quét cấu hình…",
+    "done": "Quét xong: {errors} lỗi, {warns} cảnh báo, {infos} thông tin"
+  },
+  "popup": {
+    "title": "Phát hiện cấu hình có vấn đề",
+    "lead": "Các cài đặt này trỏ tới thứ không còn nữa, nên run dùng chúng có thể lỗi.",
+    "more": "và {n} lỗi khác | và {n} lỗi khác",
+    "open": "Mở trang Sức khoẻ cấu hình",
+    "later": "Để sau"
+  },
+  "unknown": {
+    "title": "Mục kiểm tra {check} phát hiện vấn đề",
+    "impact": "Mở cài đặt liên quan và kiểm tra lại."
+  },
+  "issue": {
+    "account_project_pin_missing": {
+      "title": "Ghim một tài khoản {engine} không còn tồn tại",
+      "impact": "Run của Project không chạy được bằng tài khoản đó. Bỏ ghim thì run dùng tài khoản {engine} mặc định."
+    },
+    "account_run_pin_missing": {
+      "title": "Session “{label}” ghim một tài khoản {engine} không còn tồn tại",
+      "impact": "Tiếp tục Session này sẽ lỗi. Bỏ ghim thì nó chạy tiếp bằng tài khoản {engine} mặc định."
+    },
+    "account_default_unhealthy": {
+      "title": "Tài khoản {engine} mặc định “{label}” cần đăng nhập lại",
+      "impact": "Mọi run dùng tài khoản mặc định sẽ lỗi cho tới khi bạn đăng nhập lại hoặc chọn tài khoản mặc định khác."
+    },
+    "git_project_default_ambiguous": {
+      "title": "{count} tài khoản {provider}, chưa có tài khoản mặc định",
+      "impact": "Thao tác git không biết dùng danh tính {provider} nào. Hãy chọn một tài khoản mặc định."
+    },
+    "cloud_project_unbound": {
+      "title": "Đang bật {count} tài khoản {provider}, chưa có tài khoản mặc định",
+      "impact": "Session của Project không có danh tính {provider}. Hãy chọn một tài khoản mặc định."
+    },
+    "model_project_default_unlisted": {
+      "title": "Model {engine} mặc định {model} không còn được cung cấp",
+      "impact": "Session mới sẽ âm thầm chạy bằng Model khác. Bỏ nó để theo Model của app."
+    },
+    "model_project_list_empty": {
+      "title": "Danh sách Model {engine} của Project không còn Model nào trùng với Cài đặt",
+      "impact": "Session chỉ còn “Mặc định (engine tự chọn)”. Hãy cập nhật danh sách Model của Project."
+    },
+    "engine_project_override_unavailable": {
+      "title": "Cố định Engine {engine}, nhưng Engine này không chạy được",
+      "impact": "Session mới không bắt đầu được: Engine không rõ hoặc không có Model nào được dùng. Bỏ cố định để theo Engine của app."
+    },
+    "style_default_missing_global": {
+      "title": "Phong cách trả lời mặc định “{style}” không còn tồn tại",
+      "impact": "Run sẽ bỏ qua nó. Xoá cài đặt thì quay về không dùng phong cách nào.",
+      "impactInTrash": "Nó đang ở Thùng rác: khôi phục ở đó, hoặc xoá cài đặt để quay về không dùng phong cách nào."
+    },
+    "style_default_missing_project": {
+      "title": "Phong cách trả lời mặc định “{style}” của Project không còn tồn tại",
+      "impact": "Run sẽ bỏ qua nó. Xoá thì Project theo phong cách của app.",
+      "impactInTrash": "Nó đang ở Thùng rác: khôi phục ở đó, hoặc xoá để Project theo phong cách của app."
+    },
+    "effort_project_unsupported": {
+      "title": "{engine} không hỗ trợ Effort {effort}",
+      "impact": "Engine sẽ dùng Effort mặc định của nó."
+    },
+    "project_folder_missing": {
+      "title": "Thư mục của Project không còn",
+      "impact": "Không Session nào bắt đầu được ở {path}. Đưa thư mục về chỗ cũ hoặc đổi thư mục của Project."
+    },
+    "schedule_paused": {
+      "title": "Lịch chạy “{schedule}” đã bị tạm dừng sau nhiều lần lỗi",
+      "impact": "Nó sẽ không chạy cho tới khi bạn bật lại. Lỗi gần nhất: {last_message}"
+    },
+    "mcp_command_missing": {
+      "title": "MCP server “{label}”: không tìm thấy lệnh {command}",
+      "impact": "Mọi Session nạp server này sẽ có một server không khởi động được."
+    },
+    "mcp_source_gone": {
+      "title": "MCP server “{label}”: file nguồn không còn",
+      "impact": "Bản sao không còn theo {source}. Sửa trực tiếp ở đây hoặc xoá nó."
+    },
+    "dangling_project_ref": {
+      "title": "Ghi chú và Slack thread trỏ tới một Project đã xoá hẳn",
+      "impact": "{notes} ghi chú và {threads} thread không thuộc Project nào. Xoá liên kết thì chúng thành chưa gán."
+    },
+    "health_check_failed": {
+      "title": "Không chạy được mục kiểm tra {check}",
+      "impact": "{error}"
+    }
+  },
+  "fix": {
+    "clear_project_account_pin": "Bỏ ghim tài khoản",
+    "clear_run_account_pin": "Bỏ ghim tài khoản",
+    "clear_project_default_model": "Bỏ Model mặc định",
+    "clear_project_engine_override": "Theo Engine của app",
+    "clear_default_style": "Xoá phong cách mặc định",
+    "clear_project_effort": "Bỏ Effort",
+    "clear_dangling_project_refs": "Bỏ gán"
+  }
+}

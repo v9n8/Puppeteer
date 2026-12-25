@@ -1,0 +1,139 @@
+{
+  "title": "Config health",
+  "scannedAt": "Scanned at {time}",
+  "notScanned": "Not scanned yet",
+  "rescan": "Rescan",
+  "filter": {
+    "label": "Severity",
+    "all": "All",
+    "error": "Errors",
+    "warn": "Warnings",
+    "info": "Info"
+  },
+  "counts": {
+    "error": "{n} error | {n} errors",
+    "warn": "{n} warning | {n} warnings",
+    "info": "{n} info | {n} info"
+  },
+  "severity": {
+    "error": "Error",
+    "warn": "Warning",
+    "info": "Info"
+  },
+  "group": {
+    "app": "App-wide",
+    "unknownProject": "Project {id}",
+    "openProject": "Open the Project {name}"
+  },
+  "filtering": "Filtering: {name}",
+  "clearFilter": "Clear the Project filter",
+  "action": {
+    "openSetting": "Open setting",
+    "dismiss": "Dismiss",
+    "dismissTitle": "Hide this warning until it changes"
+  },
+  "empty": "Every setting looks fine",
+  "emptyHint": "Puppeteer checks again on start, every 30 minutes and after changes.",
+  "emptyFiltered": "Nothing matches this filter",
+  "toast": {
+    "fixed": "Fixed",
+    "resolved": "Already fine",
+    "dismissed": "Dismissed"
+  },
+  "live": {
+    "scanning": "Scanning the configuration…",
+    "done": "Scan done: {errors} errors, {warns} warnings, {infos} info"
+  },
+  "popup": {
+    "title": "Configuration problems found",
+    "lead": "These settings point at something that is gone, so runs that use them can fail.",
+    "more": "and {n} more error | and {n} more errors",
+    "open": "Open Config health",
+    "later": "Later"
+  },
+  "unknown": {
+    "title": "The check {check} found a problem",
+    "impact": "Open the setting it points to and check it."
+  },
+  "issue": {
+    "account_project_pin_missing": {
+      "title": "Pins a {engine} account that no longer exists",
+      "impact": "Its runs cannot start on that account. Clearing the pin makes them use the {engine} default account."
+    },
+    "account_run_pin_missing": {
+      "title": "Session “{label}” pins a {engine} account that no longer exists",
+      "impact": "Resuming it would fail. Clearing the pin lets it resume on the {engine} default account."
+    },
+    "account_default_unhealthy": {
+      "title": "The default {engine} account “{label}” needs a new sign-in",
+      "impact": "Every run that uses the default account fails until you sign in again or pick another default."
+    },
+    "git_project_default_ambiguous": {
+      "title": "{count} {provider} accounts, none is the default",
+      "impact": "Git actions cannot tell which {provider} identity to use. Pick a default."
+    },
+    "cloud_project_unbound": {
+      "title": "{count} {provider} accounts on, none is the default",
+      "impact": "Its sessions get no {provider} identity. Pick a default."
+    },
+    "model_project_default_unlisted": {
+      "title": "The default {engine} Model {model} is no longer offered",
+      "impact": "New sessions silently start on another Model. Clear it to follow the app's Model."
+    },
+    "model_project_list_empty": {
+      "title": "The Project's {engine} Model list shares no Model with Settings",
+      "impact": "Its sessions only get “Default (engine picks)”. Update the Project's Model list."
+    },
+    "engine_project_override_unavailable": {
+      "title": "Fixed to the Engine {engine}, which cannot start",
+      "impact": "New sessions cannot start: the Engine is unknown or has no Model it may use. Clear it to follow the app's Engine."
+    },
+    "style_default_missing_global": {
+      "title": "The default response style “{style}” no longer exists",
+      "impact": "Runs skip it. Clearing the setting goes back to no style.",
+      "impactInTrash": "It is in the Trash: restore it there, or clear the setting to go back to no style."
+    },
+    "style_default_missing_project": {
+      "title": "The Project's default response style “{style}” no longer exists",
+      "impact": "Runs skip it. Clearing it makes the Project follow the app's style.",
+      "impactInTrash": "It is in the Trash: restore it there, or clear it to follow the app's style."
+    },
+    "effort_project_unsupported": {
+      "title": "Effort {effort} is not supported by {engine}",
+      "impact": "The Engine's own default Effort is used instead."
+    },
+    "project_folder_missing": {
+      "title": "The Project folder is gone",
+      "impact": "No session can start in {path}. Move the folder back or change the Project folder."
+    },
+    "schedule_paused": {
+      "title": "Schedule “{schedule}” was paused after repeated failures",
+      "impact": "It will not run until you resume it. Last error: {last_message}"
+    },
+    "mcp_command_missing": {
+      "title": "MCP server “{label}”: command {command} not found",
+      "impact": "Every session that loads it gets a server that fails to start."
+    },
+    "mcp_source_gone": {
+      "title": "MCP server “{label}”: its source file is gone",
+      "impact": "The copy no longer follows {source}. Edit it here or remove it."
+    },
+    "dangling_project_ref": {
+      "title": "Notes and Slack threads point at a purged Project",
+      "impact": "{notes} notes and {threads} threads show under no Project. Clearing the link files them as unassigned."
+    },
+    "health_check_failed": {
+      "title": "The check {check} could not run",
+      "impact": "{error}"
+    }
+  },
+  "fix": {
+    "clear_project_account_pin": "Clear the account pin",
+    "clear_run_account_pin": "Clear the account pin",
+    "clear_project_default_model": "Clear the default Model",
+    "clear_project_engine_override": "Follow the app's Engine",
+    "clear_default_style": "Clear the default style",
+    "clear_project_effort": "Clear the Effort",
+    "clear_dangling_project_refs": "Unassign them"
+  }
+}

@@ -4,6 +4,7 @@
 // fixed, and the conflict row can scan the disk again.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { AlertTriangle, CheckCircle2 } from 'lucide-vue-next'
 import { Button, Spinner } from '@/components/ui'
@@ -11,11 +12,13 @@ import { useMcpHealth } from '@/composables/useMcpHealth'
 import { useToast } from '@/composables/useToast'
 import { composerDefaults } from '@/lib/composerChips'
 import { healthRows, type HealthLine, type HealthRow, type Source } from '@/lib/projectHealth'
+import { projectIssueCount } from '@/lib/configHealth'
 import type { ProjectSectionId } from '@/lib/projectSections'
 import { scanMessage, scanOutcome } from '@/lib/syncConflicts'
 import { EVT_TRASH_CHANGED } from '@/lib/trash'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useClaudeAccountsStore } from '@/stores/claudeAccounts'
+import { useConfigHealthStore } from '@/stores/configHealth'
 import { useCodexAccountsStore } from '@/stores/codexAccounts'
 import { useProjectsStore, type Project, type Repo } from '@/stores/projects'
 import { useServersStore } from '@/stores/servers'
@@ -30,6 +33,8 @@ const appSettings = useAppSettingsStore()
 const claudeStore = useClaudeAccountsStore()
 const codexStore = useCodexAccountsStore()
 const serversStore = useServersStore()
+const configHealth = useConfigHealthStore()
+const router = useRouter()
 
 const projectId = computed(() => props.project.id)
 
@@ -123,6 +128,8 @@ const rows = computed(() => healthRows({
   mcp: mcp.value,
   conflicts: conflicts.value,
   servers: servers.value,
+  // Not scanned yet (store not started, first scan running): no row.
+  configIssues: configHealth.scannedAt ? projectIssueCount(configHealth.issues, props.project.id) : null,
 }))
 
 const rechecking = ref(false)
@@ -144,6 +151,10 @@ function openLink(row: HealthRow) {
   // The Repository block is on this page: scroll to it instead of changing section.
   if (link.target === 'repos') {
     document.getElementById('project-repositories')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    return
+  }
+  if (link.target === 'health') {
+    router.push({ path: '/health', query: { project: props.project.id } }).catch(() => {})
     return
   }
   emit('open', link.target)

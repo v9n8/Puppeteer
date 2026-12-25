@@ -97,6 +97,7 @@ const router = createRouter({
     { path: '/search', name: 'session-search', component: () => import('../views/SessionSearchView.vue') },
     { path: '/schedules', name: 'schedules', component: () => import('../views/SchedulesView.vue') },
     { path: '/trash', name: 'trash', component: () => import('../views/TrashView.vue') },
+    { path: '/health', name: 'config-health', component: () => import('../views/ConfigHealthView.vue') },
     // PR Inbox, Calendar, Notes and Slack are screens of the main window or of
     // their own window (the saved choice, the main window by default; lib/windowPlacement).
     // `?project=` / `?id=` carry over to the window when that is where they live.

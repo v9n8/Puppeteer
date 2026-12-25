@@ -36,7 +36,9 @@
     "runs": "Run đang hoạt động · {n}",
     "runsWaiting": "Run đang hoạt động · {n}, {waiting} chờ bạn",
     "prInbox": "{n} PR chờ bạn review | {n} PR chờ bạn review",
-    "githubMentions": "{n} mention mới | {n} mention mới"
+    "githubMentions": "{n} mention mới | {n} mention mới",
+    "configHealth": "{n} vấn đề cấu hình | {n} vấn đề cấu hình"
   },
-  "running": "Đang chạy"
+  "running": "Đang chạy",
+  "configHealth": "Sức khoẻ cấu hình"
 }

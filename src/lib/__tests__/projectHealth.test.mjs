@@ -118,3 +118,17 @@ test('sources still loading add no row', () => {
   const rows = healthRows({ ...base, repos: { state: 'loading' }, account: { state: 'loading' } })
   assert.deepEqual(keys(rows), [])
 })
+
+test('config health row: N issues warn with a link to /health; 0 is ok; not scanned yet adds no row', () => {
+  const warn = healthRows({ ...base, configIssues: 2 })
+  const last = warn[warn.length - 1]
+  assert.equal(last.key, 'config-health')
+  assert.equal(last.tone, 'warn')
+  assert.deepEqual(last.title, { key: 'projectDetail.health.configIssues', params: { count: 2 } })
+  assert.deepEqual(last.link, { target: 'health', labelKey: 'projectDetail.health.linkConfigHealth' })
+  const ok = healthRows({ ...base, configIssues: 0 })
+  assert.deepEqual(keys(ok).slice(-1), ['config-health:ok'])
+  assert.equal(ok[ok.length - 1].title.key, 'projectDetail.health.configOk')
+  assert.deepEqual(keys(healthRows({ ...base, configIssues: null })), keys(healthRows(base)))
+  assert.deepEqual(keys(healthRows(base)), ['repos:warn', 'account:warn'])
+})
