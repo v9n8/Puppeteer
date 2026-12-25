@@ -10,6 +10,8 @@
 @source "../components/AppSelect.vue";
 @source "../components/IdeContextChip.vue";
 @source "../components/SentQuoteCard.vue";
+@source "../components/SentRefGroup.vue";
+@source "../components/useSentPromptBlocks.ts";
 @source "../components/QuoteExcerpt.vue";
 @source "../components/streamLogDesktop.ts";
 @source "../components/sessions";

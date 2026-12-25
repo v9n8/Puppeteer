@@ -622,7 +622,11 @@
     "digestEmpty": "Session «{title}» has no finished turn to summarize",
     "digestRefused": "Only a session of this project can be attached",
     "digestRefusedSideChat": "A side chat cannot be attached as a summary",
-    "digestAdded": "Summary attached"
+    "digestAdded": "Summary attached",
+    "sentSessions": "Sessions:",
+    "sentSideChats": "Side chats:",
+    "sessionGone": "This session is not on this device or was deleted",
+    "sideChatGone": "This side chat is closed, deleted or not on this device"
   },
   "digest": {
     "question": "Question",

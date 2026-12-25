@@ -16,6 +16,7 @@ import { toolFileTarget, toolFileTargets } from '@/lib/toolFiles'
 import { toolStyle as toolLook, type ToolIconName } from '@/lib/toolStyle'
 import IdeContextChip from './IdeContextChip.vue'
 import SentQuoteCard from './SentQuoteCard.vue'
+import SentRefGroup from './SentRefGroup.vue'
 import DiffView from './DiffView.vue'
 import MsgActions, { type MsgActionsState } from './sessions/MsgActions.vue'
 import TurnActivityHeader from './sessions/TurnActivityHeader.vue'
@@ -50,13 +51,14 @@ import { thinkingFindHits } from '@/lib/thinkingFold'
 import { applyStepsCommand } from '@/lib/stepsCommand'
 import { hasThinkingText } from '@/lib/turnModel'
 import { sentBubbleView, type QuoteCard, type QuoteSetView, type RunQuote } from '@/lib/quote'
-import { bubbleBlocks } from '@/lib/userBubbleBlocks'
+import { useSentPromptBlocks } from './useSentPromptBlocks'
 import { QUOTE_BLOCK_ATTR, QUOTE_PROMPT_ATTR, QUOTE_SRC_ATTR, type QuoteAnchor } from '@/lib/quoteAnchor'
 import { codePathCandidate, findPlainPaths, hrefFileRef, linkPlainPaths, parseLineRef, splitLineRef, type PathChecker } from '@/lib/fileLinks'
 import { useStreamLogDesktop } from './streamLogDesktop'
 
 const { t, locale } = useI18n()
 const desktop = useStreamLogDesktop()
+const promptBlocks = useSentPromptBlocks()
 const vInlineHtml: Directive = desktop?.inlineHtml ?? {}
 
 const props = defineProps<{
@@ -1112,10 +1114,10 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
           />
           <CollapsibleMessage v-if="bubbleOf(entry).text" :max-height="256" fade="hsl(var(--secondary))" :disabled="expandedMessageIndices.has(i)">
             <div :[QUOTE_PROMPT_ATTR]="i" class="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]"><div
-                v-for="(blk, bi) in bubbleBlocks(bubbleOf(entry).text)"
+                v-for="(blk, bi) in promptBlocks(bubbleOf(entry).text)"
                 :key="bi"
-                :class="{ 'user-quote': blk.quote }"
-              ><template
+                :class="{ 'user-quote': blk.quote, 'mt-3 first:mt-0': blk.refs }"
+              ><SentRefGroup v-if="blk.refs" :group="blk.refs" :run-id="runId" @open-file="(p, l) => emit('open-file', p, l)" /><template
                 v-for="(seg, si) in userSegments(blk.text)"
                 :key="si"
               ><span

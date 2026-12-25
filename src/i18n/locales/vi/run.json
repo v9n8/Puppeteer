@@ -622,7 +622,11 @@
     "digestEmpty": "Session «{title}» chưa có lượt nào xong để tóm tắt",
     "digestRefused": "Chỉ đính kèm được session của project này",
     "digestRefusedSideChat": "Không đính kèm được tóm tắt của side chat",
-    "digestAdded": "Đã đính kèm tóm tắt"
+    "digestAdded": "Đã đính kèm tóm tắt",
+    "sentSessions": "Session:",
+    "sentSideChats": "Side chat:",
+    "sessionGone": "Session này không có trên máy này hoặc đã bị xoá",
+    "sideChatGone": "Side chat này đã đóng, đã bị xoá hoặc không có trên máy này"
   },
   "digest": {
     "question": "Hỏi",

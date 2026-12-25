@@ -4,6 +4,7 @@
 // take these parts from the app instead of importing them: src/main.ts provides
 // them (streamLogDesktopParts.ts), the controller provides nothing.
 import { inject, type Component, type Directive, type InjectionKey } from 'vue'
+import type { SentRunRef } from '@/lib/sentPromptRefs'
 
 /** What the run log tells the Render buttons of an answer's ```html blocks. */
 export interface InlineHtmlBinding {
@@ -29,6 +30,8 @@ export interface StreamLogDesktop {
   fileSrc(path: string): string
   /** Render buttons for an answer's ```html blocks (components/inlineHtml). */
   inlineHtml: Directive<HTMLElement, InlineHtmlBinding>
+  /** Show a session or side chat a sent prompt references (SE-48, lib/sentRunRefOpen). */
+  openRunRef(ref: SentRunRef, fromRunId: string | null): void
 }
 
 export const STREAM_LOG_DESKTOP: InjectionKey<StreamLogDesktop> = Symbol('streamLogDesktop')

@@ -2,6 +2,7 @@
 // so the phone controller's bundle never pulls these Tauri-bound modules in.
 import { convertFileSrc } from '@tauri-apps/api/core'
 import { cachedLogPath } from '@/lib/runAssets'
+import { openSentRunRef } from '@/lib/sentRunRefOpen'
 import { useRunsStore } from '@/stores/runs'
 import FileLinkMenu from './FileLinkMenu.vue'
 import BashLiveOutput from './sessions/BashLiveOutput.vue'
@@ -19,4 +20,5 @@ export const streamLogDesktop: StreamLogDesktop = {
   runLogPath: (runId) => cachedLogPath(runId, useRunsStore().getRunLogPath),
   fileSrc: (path) => convertFileSrc(path),
   inlineHtml: vInlineHtml,
+  openRunRef: openSentRunRef,
 }
