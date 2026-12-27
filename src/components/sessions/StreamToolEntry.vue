@@ -83,7 +83,7 @@ function taskProgressText(task: TaskProgress): string {
     class="tool-card"
     :class="entry.result?.is_error ? 'border-border border-l-destructive/70' : ['border-border', toolStyle(entry.name).barClass]"
   >
-    <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" @click="emit('toggle')">
+    <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" :aria-expanded="!!open" @click="emit('toggle')">
       <ChevronRight class="h-3 w-3 text-foreground/40 transition-transform shrink-0" :class="{ 'rotate-90': open }" />
       <Bot class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
       <span class="text-xs font-mono font-semibold shrink-0 text-foreground/80">{{ agentInfo(entry.input).subagent || t('streamLog.agent') }}</span>
@@ -126,7 +126,7 @@ function taskProgressText(task: TaskProgress): string {
     class="tool-card"
     :class="entry.result?.is_error ? 'border-border border-l-destructive/70' : ['border-border', toolStyle(entry.name).barClass]"
   >
-    <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" @click="emit('toggle')">
+    <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" :aria-expanded="!!open" @click="emit('toggle')">
       <ChevronRight class="h-3 w-3 text-foreground/40 transition-transform shrink-0" :class="{ 'rotate-90': open }" />
       <MessageCircleQuestion class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
       <span class="text-xs font-mono font-semibold shrink-0 text-foreground/80">{{ t('streamLog.question') }}</span>
@@ -155,7 +155,7 @@ function taskProgressText(task: TaskProgress): string {
     class="tool-card"
     :class="['border-border', toolStyle(entry.name).barClass]"
   >
-    <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" @click="emit('toggle')">
+    <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" :aria-expanded="!!open" @click="emit('toggle')">
       <ChevronRight class="h-3 w-3 text-foreground/40 transition-transform shrink-0" :class="{ 'rotate-90': open }" />
       <ListTodo class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
       <span class="text-xs font-mono font-semibold shrink-0 text-foreground/80">{{ t('streamLog.todos') }}</span>
@@ -183,7 +183,7 @@ function taskProgressText(task: TaskProgress): string {
     class="tool-card"
     :class="entry.result?.is_error ? 'border-border border-l-destructive/70' : ['border-border', toolStyle(entry.name).barClass]"
   >
-    <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" @click="emit('toggle')">
+    <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" :aria-expanded="!!open" @click="emit('toggle')">
       <ChevronRight class="h-3 w-3 text-foreground/40 transition-transform shrink-0" :class="{ 'rotate-90': open }" />
       <Search class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
       <span class="text-xs font-mono font-semibold shrink-0 text-foreground/80">{{ t('streamLog.toolSearch') }}</span>
@@ -206,7 +206,7 @@ function taskProgressText(task: TaskProgress): string {
     class="tool-card"
     :class="entry.result?.is_error ? 'border-border border-l-destructive/70' : ['border-border', toolStyle(entry.name).barClass]"
   >
-    <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" @click="emit('toggle')">
+    <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" :aria-expanded="!!open" @click="emit('toggle')">
       <ChevronRight class="h-3 w-3 text-foreground/40 transition-transform shrink-0" :class="{ 'rotate-90': open }" />
       <Globe class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
       <span class="text-xs font-mono font-semibold shrink-0 text-foreground/80">{{ entry.name.toLowerCase() === 'websearch' ? t('streamLog.webSearch') : t('streamLog.webFetch') }}</span>
@@ -233,7 +233,7 @@ function taskProgressText(task: TaskProgress): string {
     class="tool-card"
     :class="['border-border', toolStyle(entry.name).barClass]"
   >
-    <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" @click="emit('toggle')">
+    <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" :aria-expanded="!!open" @click="emit('toggle')">
       <ChevronRight class="h-3 w-3 text-foreground/40 transition-transform shrink-0" :class="{ 'rotate-90': open }" />
       <ClipboardList class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
       <span class="text-xs font-mono font-semibold shrink-0 text-foreground/80">{{ t('streamLog.plan') }}</span>
@@ -255,7 +255,7 @@ function taskProgressText(task: TaskProgress): string {
     class="tool-card"
     :class="entry.result?.is_error ? 'border-border border-l-destructive/70' : ['border-border', toolStyle(entry.name).barClass]"
   >
-    <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" @click="emit('toggle')">
+    <button class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer" :aria-expanded="!!open" @click="emit('toggle')">
       <ChevronRight class="h-3 w-3 text-foreground/40 transition-transform shrink-0" :class="{ 'rotate-90': open }" />
       <Server class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
       <span class="text-xs font-mono font-semibold shrink-0 text-foreground/80">{{ t('streamLog.mcp') }}</span>
@@ -304,7 +304,7 @@ function taskProgressText(task: TaskProgress): string {
       : ['border-border', toolStyle(entry.name).barClass]"
   >
     <div class="relative flex items-center gap-2 px-3 py-1.5 hover:bg-foreground/[0.07] transition-colors">
-      <button class="flex items-center gap-2 cursor-pointer after:absolute after:inset-0" @click="emit('toggle')">
+      <button class="flex items-center gap-2 cursor-pointer after:absolute after:inset-0" :aria-expanded="!!open" @click="emit('toggle')">
         <ChevronRight
           class="h-3 w-3 text-foreground/40 transition-transform shrink-0"
           :class="{ 'rotate-90': open }"

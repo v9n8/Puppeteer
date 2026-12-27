@@ -61,6 +61,7 @@ function bashHeadline(name: string, input: unknown): string {
   >
     <button
       class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-foreground/[0.07] transition-colors cursor-pointer"
+      :aria-expanded="!!open"
       @click="emit('toggle')"
     >
       <ChevronRight
@@ -126,7 +127,7 @@ function bashHeadline(name: string, input: unknown): string {
       : ['border-border', toolStyle(entry.name).barClass]"
   >
     <div class="relative flex items-center gap-2 h-8 px-2.5 bg-muted hover:bg-accent transition-colors">
-      <button class="flex items-center gap-2 cursor-pointer after:absolute after:inset-0" @click="emit('toggle')">
+      <button class="flex items-center gap-2 cursor-pointer after:absolute after:inset-0" :aria-expanded="!!open" @click="emit('toggle')">
         <ChevronRight
           class="h-3 w-3 text-foreground/40 transition-transform shrink-0"
           :class="{ 'rotate-90': open }"

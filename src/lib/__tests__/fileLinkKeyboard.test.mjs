@@ -142,6 +142,14 @@ test('StreamLog: path controls are real buttons, never nested in another button'
   }
 })
 
+test('tool cards: every open/close toggle tells screen readers whether it is open', () => {
+  // templates[0] is StreamLog itself; its own toggles are out of scope here.
+  const toggles = templates.slice(1).flatMap((template) => tags(template)).filter((t) => t.includes(`emit('toggle')`))
+  assert.equal(toggles.length, 10)
+  // `!!` because `open` is optional and Vue drops an undefined attribute.
+  for (const tag of toggles) assert.match(tag, /:aria-expanded="!!open"/, tag)
+})
+
 test('StreamLog: prose containers listen for Enter once, from mounted', () => {
   const links = readFileSync(new URL('../../composables/useStreamLogLinks.ts', import.meta.url), 'utf8')
   const directive = links.slice(links.indexOf('const vFileLinks'), links.indexOf('function linkFiles'))
