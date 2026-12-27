@@ -152,7 +152,7 @@ pub(crate) fn write_text(path: &Path, content: &str) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{read_within, write_within, FileContent, MAX_FILE_BYTES};
+    use super::super::{read_within, write_confined, FileContent, MAX_FILE_BYTES};
     use super::*;
     use encoding_rs::{EUC_JP, SHIFT_JIS, WINDOWS_1252};
 
@@ -262,7 +262,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("puppeteer-enc-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("f.csv"), before).unwrap();
-        let res = write_within(dir.to_str().unwrap(), "f.csv", content);
+        let res = write_confined(dir.to_str().unwrap(), "f.csv", content);
         let after = std::fs::read(dir.join("f.csv"));
         let _ = std::fs::remove_dir_all(&dir);
         res.unwrap();

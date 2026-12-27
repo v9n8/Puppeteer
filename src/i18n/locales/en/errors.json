@@ -36,5 +36,6 @@
   "trashNameInTrash": "\"{name}\" belongs to an item in the Trash. Restore it or delete it permanently first.",
   "trashProjectInTrash": "Project \"{name}\" is in the Trash. Restore the project first.",
   "projectSettingsUntrusted": "This Project's own Claude settings need your approval first. Start again to review them.",
-  "projectSettingsChanged": "The Project's Claude settings changed after they were shown. Start again to review them."
+  "projectSettingsChanged": "The Project's Claude settings changed after they were shown. Start again to review them.",
+  "writeRootNotAllowed": "This file can only be saved inside a Project folder or a worker's worktree."
 }

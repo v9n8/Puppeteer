@@ -30,6 +30,14 @@ test('a Codex account in use gives its message key, in both languages', () => {
   for (const lang of ['en', 'vi']) assert.ok(messages(lang).codexAccountInUse, lang)
 })
 
+test('a save outside any Project gives its message key, in both languages', () => {
+  assert.equal(
+    backendErrorText("write_root_not_allowed: Files can only be saved inside a Project folder or a worker's worktree.", t),
+    'errors.writeRootNotAllowed',
+  )
+  for (const lang of ['en', 'vi']) assert.ok(messages(lang).writeRootNotAllowed, lang)
+})
+
 test('a Claude account in use gives its message key, in both languages', () => {
   assert.equal(
     backendErrorText('claude_account_in_use: A running session uses this Claude account. Stop it, then delete the account.', t),
@@ -135,6 +143,7 @@ test('every code is one the backend sends', () => {
     'src-tauri/src/trash_kinds/repo.rs',
     'src-tauri/src/runs/project_trust.rs',
     'src-tauri/src/commands/infra_delete/mod.rs',
+    'src-tauri/src/commands/files_write_root.rs',
   ].map(read).join('\n')
   for (const code of Object.keys(BACKEND_ERRORS)) {
     if (code === 'mirrored_fork_required') continue // its own test below

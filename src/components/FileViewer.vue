@@ -14,6 +14,7 @@ import {
   FileCode2, AArrowDown, AArrowUp, ExternalLink, FileQuestion, FolderOpen, Pencil, Save, X, Search, ZoomIn, ZoomOut, Columns2,
 } from 'lucide-vue-next'
 import { convertFileSrc } from '@/lib/tauri'
+import { backendErrorText } from '@/lib/backendError'
 import { openPath, revealItemInDir } from '@tauri-apps/plugin-opener'
 import { Button, SegmentedControl } from '@/components/ui'
 import ViewerFileName from '@/components/files/ViewerFileName.vue'
@@ -161,7 +162,7 @@ async function saveEdit() {
     // The preview renders the file on disk, so it must re-fetch after a save.
     if (isHtml.value) assetUrl.value = pageUrl(absPath.value)
   } catch (e) {
-    saveError.value = String(e)
+    saveError.value = backendErrorText(e, t)
   } finally {
     saving.value = false
   }

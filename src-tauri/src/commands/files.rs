@@ -20,10 +20,13 @@ pub(crate) mod range;
 pub(crate) mod quicklook;
 #[path = "files_sqlite.rs"]
 pub(crate) mod sqlite;
+#[path = "files_write_root.rs"]
+mod write_root;
 #[cfg(test)]
 #[path = "files_write_tests.rs"]
 mod write_tests;
 use worktrees::WorkTrees;
+use write_root::write_within;
 
 /// Hard ceiling so huge repos can't flood the IPC channel or the picker.
 /// Paths are tiny (just relative strings), so this can be generous — the old
@@ -243,19 +246,20 @@ fn read_as(project_path: &str, file_path: &str, encoding: Option<&str>) -> Resul
 /// `file_path` may be absolute or relative to the project root, but the resolved
 /// path must stay inside the project, one of its worktrees or system temp
 /// (`write_allows`; reads also reach HOME). The file must already exist and be
-/// a regular file — the editor edits, it does not create.
+/// a regular file — the editor edits, it does not create. The root itself must be
+/// a live Project or a known run's worktree, never the disk root or HOME (`write_root`).
 #[tauri::command]
 pub async fn write_project_file(
+    db: tauri::State<'_, crate::db::Db>,
     project_path: String,
     file_path: String,
     content: String,
 ) -> Result<(), String> {
-    tokio::task::spawn_blocking(move || write_within(&project_path, &file_path, &content))
-        .await
-        .map_err(|e| format!("join error: {e}"))?
+    write_within(&db, &project_path, &file_path, &content).await
 }
 
-fn write_within(project_path: &str, file_path: &str, content: &str) -> Result<(), String> {
+/// The root must already be vetted (`write_root::write_within`); only that and tests call this.
+fn write_confined(project_path: &str, file_path: &str, content: &str) -> Result<(), String> {
     let root = Path::new(project_path)
         .canonicalize()
         .map_err(|e| format!("invalid project path: {e}"))?;

@@ -116,7 +116,7 @@ fn linked_tree(entry: &Path, common: &Path) -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{read_within, stat_within, write_within};
+    use super::super::{read_within, stat_within, write_confined};
     use super::*;
     use std::process::Command;
 
@@ -302,7 +302,7 @@ mod tests {
         let file = base.join("wt/report.md").to_string_lossy().into_owned();
         assert_eq!(read_within(repo_s, &file).unwrap().content, "report");
         assert_eq!(stat_within(repo_s, &[file.clone()]).unwrap(), [true]);
-        write_within(repo_s, &file, "edited").unwrap();
+        write_confined(repo_s, &file, "edited").unwrap();
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "edited");
         let _ = std::fs::remove_dir_all(&base);
     }
