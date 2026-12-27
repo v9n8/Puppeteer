@@ -169,7 +169,9 @@ async fn a_copy_that_vacuum_into_cannot_write_stops_the_migration() {
     let missing = dir.join("missing");
     let err = before_migrate(&pool, &missing.join("data.db"), &MIGRATOR).await.expect_err("no copy, no Ok");
     pool.close().await;
-    assert!(format!("{err:#}").contains("VACUUM INTO"), "{err:#}");
+    // The metadata error below VACUUM INTO also names it: only the VACUUM INTO failure itself passes.
+    let err = format!("{err:#}");
+    assert!(err.starts_with("VACUUM INTO ") && !err.contains("missing after"), "{err}");
     assert!(!missing.exists(), "nothing was created");
     let _ = std::fs::remove_dir_all(&dir);
 }

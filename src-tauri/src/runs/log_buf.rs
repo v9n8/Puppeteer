@@ -281,7 +281,7 @@ mod tests {
     /// `LiveRecords::flush`), never under the buffer's guard.
     #[test]
     fn the_drain_flushes_only_through_the_helper() {
-        let drain = concat!(include_str!("sidecar.rs"), include_str!("sidecar/drain_tick.rs"), include_str!("sidecar/drain_line.rs"), include_str!("sidecar/drain_result.rs"), include_str!("sidecar/drain_tail.rs"));
+        let drain = concat!(include_str!("sidecar.rs"), include_str!("sidecar/drain_tick.rs"), include_str!("sidecar/drain_line.rs"), include_str!("sidecar/drain_result.rs"), include_str!("sidecar/drain_tail.rs"), include_str!("sidecar/drain_warm.rs"));
         assert!(!drain.contains("log_file.flush("));
         assert!(!drain.contains("log_buf::flush("));
         // The 4th is the tail's flush of the `no_result` line, after `settle`.

@@ -390,6 +390,9 @@ mod unix {
 
     #[tokio::test]
     async fn a_failed_or_hung_logout_does_not_stop_the_delete() {
+        // The first spawn probes the login shell (up to 10 s, `runs::shell_env`): done
+        // here, so the clock below times only the logout.
+        tokio::task::spawn_blocking(crate::runs::sidecar::augmented_path).await.unwrap();
         for (name, on_logout) in [("logout_fails", "exit 1"), ("logout_hangs", "exec sleep 30")] {
             let db = db().await;
             let root = scratch(name);
