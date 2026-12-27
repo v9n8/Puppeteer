@@ -6,8 +6,8 @@ import { onBeforeUnmount, onMounted, type Ref } from 'vue'
 
 export function useEntryHeights(rootEl: Readonly<Ref<HTMLElement | null>>) {
   // An entry may only be skipped off-screen once we know how tall it really is;
-  // see the `.stream-entry[data-measured]` rule. One shared ResizeObserver across
-  // every StreamLog instance measures each entry while it is rendered and records
+  // see the `.stream-entry[data-measured]` rule. Each StreamLog instance has its
+  // own ResizeObserver, which measures each entry while it is rendered and records
   // that height on the element itself, so the placeholder it leaves behind is the
   // exact size it occupied — scrollHeight then stays put as entries scroll in and
   // out, and re-reading a long run no longer jumps.

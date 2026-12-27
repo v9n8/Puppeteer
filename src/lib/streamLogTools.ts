@@ -2,7 +2,7 @@
 // components/sessions): which card a tool gets and what it shows from its input.
 // Kept free of Vue / Tauri / `@/` imports so it can run under `node --test`.
 import type { StreamEntry } from './streamEvents.ts'
-import { toolFileTarget, toolFileTargets } from './toolFiles.ts'
+import { asObj, toolFileTarget, toolFileTargets } from './toolFiles.ts'
 
 // Return the file path a tool acts on, or null when the tool isn't file-based.
 // Engine-agnostic: Claude's `file_path` and Codex's `fileChange` / `apply_patch`
@@ -64,10 +64,9 @@ export function isEditTool(name: string): boolean {
   return EDIT_TOOLS.has((name || '').toLowerCase())
 }
 
-// Small helpers for structured tool inputs below.
-export function asObj(v: unknown): Record<string, unknown> {
-  return v && typeof v === 'object' ? (v as Record<string, unknown>) : {}
-}
+// Small helpers for structured tool inputs below. `asObj` is re-exported for
+// the tool cards that import it from here.
+export { asObj } from './toolFiles.ts'
 export function asStr(v: unknown): string {
   return typeof v === 'string' ? v : ''
 }
