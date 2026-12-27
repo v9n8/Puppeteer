@@ -22,6 +22,7 @@ import { useFileTreeStore } from '@/stores/fileTree'
 import { useToast } from '@/composables/useToast'
 import { usePrompt } from '@/composables/usePrompt'
 import { invoke } from '@/lib/tauri'
+import { backendErrorText } from '@/lib/backendError'
 import { latestOnly } from '@/lib/latestOnly'
 import type { DirEntry } from '@/stores/runs'
 import { dropHover, nativeDropPoint, outboundDrag, treeDrag, treeDropTargetAt } from '@/lib/fileTreeDnd'
@@ -187,7 +188,7 @@ async function promptCreate(kind: 'file' | 'folder', dir: string) {
       await store.createDir(props.projectPath, dir, name)
       toast.success(t('files.tree.toastFolderCreated'))
     }
-  } catch (e) { toast.error(String(e)) }
+  } catch (e) { toast.error(backendErrorText(e, t)) }
 }
 function newFile() { const dir = containerDir(); closeMenu(); promptCreate('file', dir) }
 function newFolder() { const dir = containerDir(); closeMenu(); promptCreate('folder', dir) }
@@ -264,7 +265,7 @@ async function importDropped(dropped: string[], dir: string) {
     if (dropped.length === 0) return
     const added = await store.importExternal(props.projectPath, dropped, dir)
     toast.success(t('files.tree.toastImported', { count: added.length }))
-  } catch (err) { toast.error(String(err)) }
+  } catch (err) { toast.error(backendErrorText(err, t)) }
 }
 
 onMounted(async () => {

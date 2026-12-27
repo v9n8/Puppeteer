@@ -14,6 +14,7 @@ import { useToast } from '@/composables/useToast'
 import type { DirEntry } from '@/stores/runs'
 import { dropHover, outboundDrag, parentDir, startTreeDrag, treeDrag } from '@/lib/fileTreeDnd'
 import { invoke } from '@/lib/tauri'
+import { backendErrorText } from '@/lib/backendError'
 import { enterUnlessIme, escUnlessIme, isImeKey } from '@/lib/imeKey'
 
 const props = defineProps<{
@@ -108,7 +109,7 @@ async function finish(commit: boolean) {
     else store.cancelRename(props.projectPath)
   } catch (e) {
     store.cancelRename(props.projectPath)
-    toast.error(String(e))
+    toast.error(backendErrorText(e, t))
   }
 }
 
@@ -136,7 +137,7 @@ function onPointerDown(e: PointerEvent) {
       try {
         await store.moveInto(props.projectPath, props.entry.path, dir)
       } catch (err) {
-        toast.error(String(err))
+        toast.error(backendErrorText(err, t))
       }
     },
     () => void dragOut(),
@@ -153,7 +154,7 @@ async function dragOut() {
   try {
     await invoke('start_file_drag', { projectPath: props.projectPath, relPaths: [props.entry.path] })
   } catch (err) {
-    toast.error(String(err))
+    toast.error(backendErrorText(err, t))
   } finally {
     outboundDrag.value = false
   }
