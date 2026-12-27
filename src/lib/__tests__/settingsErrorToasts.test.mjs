@@ -1,10 +1,11 @@
 // Settings screens show a translated "what failed" line for an error and keep the
-// raw error text as the toast's detail line (toastError with `summary`), instead
-// of the raw text alone. Static check: the repo has no component-mount tests.
+// error as the toast's detail line (toastError with `summary`), instead of the
+// raw text alone. Mostly static: the repo has no component-mount tests.
 // Run: node --test src/lib/__tests__/settingsErrorToasts.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { errorText } from '../featureGate.ts'
 
 const USE = 'const { toastError } = useFeatureErrorToast()'
 
@@ -97,7 +98,17 @@ test('ResponseStylesSettings gets toastError before its immediate watch runs', (
   assert.ok(use > 0 && use < src.indexOf('watch('))
 })
 
-test('toastError puts the raw error in the detail line when a summary is given', () => {
+test('toastError puts the error in the detail line when a summary is given', () => {
   const src = read('composables/useFeatureErrorToast.ts')
-  assert.ok(src.includes('toast.error(opts.summary, opts.duration, undefined, String(err))'))
+  assert.ok(src.includes('toast.error(opts.summary, opts.duration, undefined, errorText(err, t))'))
+})
+
+test('the detail line of a database_busy error is the translated reason, not the raw text', () => {
+  const en = JSON.parse(read('i18n/locales/en/features.json'))
+  const t = (key) => key.split('.').slice(1).reduce((o, k) => o[k], en)
+  assert.equal(
+    errorText('database_busy: pool timed out while waiting for an open connection', t),
+    'The database is busy. Try again in a few seconds.',
+  )
+  assert.equal(errorText('Permission denied (os error 13)', t), 'Permission denied (os error 13)')
 })
