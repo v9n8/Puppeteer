@@ -12,11 +12,12 @@ import type { RouteHit } from '@/lib/sessionSearch'
 import { useTurnNavigator, turnLabel } from '@/composables/useTurnNavigator'
 import { isAwayFromTop, navList, promptsBefore, windowFirstSeq } from '@/lib/turnPosition'
 import { useScrollMemory } from '@/composables/useScrollMemory'
-import { bookmarkKey, placeBookmarks, type RunBookmark } from '@/lib/bookmarks'
+import { bookmarkKey } from '@/lib/bookmarks'
 import { toggleBookmarkAt } from '@/lib/bookmarkToggle'
 import { useUndoToast } from '@/composables/useUndoToast'
 import { pendingRunQuotes, quoteSetViews, type DraftQuote, type RunQuote } from '@/lib/quote'
 import { useQuoteSources } from './useQuoteSources'
+import { useRunBookmarks } from './useRunBookmarks'
 import { useQuoteSetRefresh } from './useQuoteSetRefresh'
 import type { TurnSide } from '@/lib/turnActions'
 import { openSessionWindow } from '@/lib/sessionWindow'
@@ -769,34 +770,9 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
   }
 
   // ── Bookmarks ────────────────────────────────────────────────────────────────
-  // Anchored on the session's prompt list (`sessionTurns`: byte offset + label of
-  // each prompt record), never on the DOM, which only holds a window of the log.
-  const bookmarks = shallowRef<RunBookmark[]>([])
+  const { bookmarks, loadBookmarks, placedBookmarks, bookmarkByTurn } =
+    useRunBookmarks((id) => runsStore.listBookmarks(id), currentRunId, sessionTurns)
   const { undoable } = useUndoToast()
-
-  async function loadBookmarks(runId: string | null) {
-    if (!runId) return
-    try {
-      const rows = await runsStore.listBookmarks(runId)
-      if (currentRunId.value === runId) bookmarks.value = rows
-    } catch {
-      if (currentRunId.value === runId) bookmarks.value = []
-    }
-  }
-
-  watch(
-    currentRunId,
-    (id) => {
-      bookmarks.value = []
-      void loadBookmarks(id)
-    },
-    { immediate: true },
-  )
-
-  const placedBookmarks = computed(() => placeBookmarks(bookmarks.value, sessionTurns.value))
-  const bookmarkByTurn = computed(
-    () => new Map(placedBookmarks.value.map((p) => [bookmarkKey(p.seq, p.bookmark.side), p.bookmark])),
-  )
 
   // The session prompt a row's turn starts with: loaded entry `promptAt`, or the
   // prompt just before the loaded window (-1). Null until the scan of the log
