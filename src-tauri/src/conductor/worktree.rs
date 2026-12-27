@@ -58,6 +58,7 @@ pub fn branch_for(worker_id: &str) -> String {
     format!("puppeteer/worker-{worker_id}")
 }
 
+/// `git -C dir` with the safe config ([`crate::gitx::command`]): the sweep runs it unasked.
 fn git<I, S>(dir: &Path, args: I) -> Result<String, String>
 where
     I: IntoIterator<Item = S>,
@@ -72,17 +73,16 @@ where
     I: IntoIterator<Item = S>,
     S: AsRef<OsStr>,
 {
-    let mut cmd = Command::new("git");
-    cmd.hide_console();
-    if let Some(index) = index {
-        cmd.env("GIT_INDEX_FILE", index);
-    }
-    let out = cmd
-        .arg("-C")
-        .arg(dir)
-        .args(args)
-        .output()
-        .map_err(|e| format!("git: {e}"))?;
+    crate::gitx::command(dir, index)?.args(args).output().map_err(|e| format!("git: {e}")).and_then(answer)
+}
+
+/// The user's own config (hooks, filters): the merge and its rescue commit write what the user keeps.
+fn git_as_user(dir: &Path, args: &[&str]) -> Result<std::process::Output, String> {
+    Command::new("git").hide_console().arg("-C").arg(dir).args(args).output().map_err(|e| format!("git: {e}"))
+}
+
+/// A git command's trimmed stdout, or its trimmed stderr when it failed.
+fn answer(out: std::process::Output) -> Result<String, String> {
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
     } else {
@@ -206,11 +206,9 @@ pub(crate) fn remove(root: &Path, worktree: &Path) {
     }
     if let (Some(common), Some(name)) = (common, worktree.file_name()) {
         // `-d`: a branch with commits not merged into HEAD is kept.
-        let _ = Command::new("git").hide_console()
-            .arg("--git-dir")
-            .arg(common)
-            .args(["branch", "-d", &branch_for(&name.to_string_lossy())])
-            .output();
+        let branch = branch_for(&name.to_string_lossy());
+        let args: [&OsStr; 5] = ["--git-dir".as_ref(), common.as_ref(), "branch".as_ref(), "-d".as_ref(), branch.as_ref()];
+        let _ = git(Path::new(&common), args);
     }
 }
 
@@ -222,12 +220,19 @@ pub(crate) fn remove(root: &Path, worktree: &Path) {
 /// in `<worktree>/<subfolder>`.
 pub(crate) const KEPT_IGNORED: [&str; 2] = [":(glob)**/.puppeteer/scratch/**", ":(glob)**/.puppeteer/exports/**"];
 
-/// Uncommitted changes in `worktree`, or files in [`KEPT_IGNORED`]. A git
-/// failure answers yes: unknown work is kept.
+/// Uncommitted changes in `worktree`, files in [`KEPT_IGNORED`], or a `HEAD`
+/// no ref holds. A git failure answers yes: unknown work is kept.
 pub(crate) fn has_unsaved_work(worktree: &Path) -> bool {
     let empty = |args: &[&str]| git(worktree, args).is_ok_and(|out| out.is_empty());
     let ignored = ["status", "--porcelain", "--ignored", "--", KEPT_IGNORED[0], KEPT_IGNORED[1]];
-    !(empty(&["status", "--porcelain"]) && empty(&ignored))
+    !(empty(&["status", "--porcelain"]) && empty(&ignored)) || head_in_no_ref(worktree)
+}
+
+/// A detached `HEAD` with commits of its own: lost once the worktree goes (for
+/// good at the next `git gc`). A git failure answers yes.
+fn head_in_no_ref(worktree: &Path) -> bool {
+    let refs = git(worktree, ["for-each-ref", "--count=1", "--format=%(refname)", "--contains", "HEAD"]);
+    refs.map_or(true, |refs| refs.is_empty())
 }
 
 /// Startup cleanup: remove every worktree under `root` that no live worker
@@ -393,11 +398,12 @@ fn commit_pending(worktree: &Path, worker_id: &str) -> Result<bool, String> {
     if git(worktree, ["status", "--porcelain"])?.is_empty() {
         return Ok(false);
     }
-    git(worktree, ["add", "-A"])?;
+    // The user's config, so its clean filters (git-crypt, LFS) store the files.
+    git_as_user(worktree, &["add", "-A"]).and_then(answer)?;
     // The worker's branch, not the user's own commit: a hook or a signing
-    // prompt must not block it. The merge commit follows the user's config.
+    // prompt must not block it.
     let message = format!("Uncommitted work of worker {worker_id}");
-    git(worktree, ["commit", "--no-verify", "--no-gpg-sign", "-q", "-m", &message])?;
+    git_as_user(worktree, &["commit", "--no-verify", "--no-gpg-sign", "-q", "-m", &message]).and_then(answer)?;
     Ok(true)
 }
 
@@ -430,12 +436,7 @@ pub fn merge(project: &Path, worktree: &Path, worker_id: &str) -> Result<MergeOu
     };
 
     let message = format!("Merge worker branch {branch}");
-    let out = Command::new("git").hide_console()
-        .arg("-C")
-        .arg(&top)
-        .args(["merge", "--no-edit", "-m", &message, &branch])
-        .output()
-        .map_err(|e| format!("git: {e}"))?;
+    let out = git_as_user(&top, &["merge", "--no-edit", "-m", &message, &branch])?;
     if out.status.success() {
         let commit = git(&top, ["rev-parse", "HEAD"])?;
         return Ok(MergeOutcome::Merged { commit, rescued });
@@ -451,7 +452,8 @@ pub fn merge(project: &Path, worktree: &Path, worker_id: &str) -> Result<MergeOu
         .lines()
         .map(str::to_string)
         .collect();
-    git(&top, ["merge", "--abort"])
+    git_as_user(&top, &["merge", "--abort"])
+        .and_then(answer)
         .map_err(|e| format!("The merge conflicted and could not be aborted, finish it by hand: {e}"))?;
     if files.is_empty() {
         // Nothing in conflict: a hook (`pre-merge-commit`, `commit-msg`)
@@ -496,6 +498,10 @@ pub async fn worker_merge(db: &Db, worker_id: &str) -> Result<MergeOutcome, Stri
     let id = worker_id.to_string();
     tokio::task::spawn_blocking(move || merge(&project, &worktree, &id)).await.map_err(|e| e.to_string())?
 }
+
+#[cfg(test)]
+#[path = "worktree_safety_tests.rs"]
+mod safety_tests;
 
 #[cfg(test)]
 mod tests {
