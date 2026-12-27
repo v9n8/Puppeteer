@@ -219,8 +219,9 @@ pub enum StreamPayload {
         once_only: bool,
     },
     /// The run finished (`run:done`). `end_reason` is `runs.end_reason`
-    /// (`app_closed`, `quota`), absent when the run ended on its own or the user
-    /// stopped it, so an older Controller sees the frame it always did.
+    /// (`app_closed`, `quota`, `account_switch`, `no_result`), absent when the
+    /// run ended on its own or the user stopped it, so an older Controller sees
+    /// the frame it always did.
     Done {
         run_id: String,
         status: String,
@@ -701,7 +702,8 @@ pub struct RunInfo {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub worker: bool,
     /// Why the run ended when the user did not end it (`runs.end_reason`):
-    /// `app_closed` or `quota`. Lets the Inbox tell those apart from a Stop.
+    /// `app_closed`, `quota`, `account_switch` or `no_result`. Lets the Inbox
+    /// tell those apart from a Stop.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub end_reason: Option<String>,
     /// Archived on the desktop (`runs.archived_at`, CA-08): the Inbox leaves it

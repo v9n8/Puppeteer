@@ -75,7 +75,9 @@ pub struct RunRecord {
     #[serde(default)]
     pub forked_from_run_id: Option<String>,
     /// Why the run ended when the user did not end it (`runs.end_reason`,
-    /// HD-04): `"app_closed"` when the app exited mid-run. None otherwise, and
+    /// HD-04): `"app_closed"` (the app exited mid-run), `"quota"` (stopped at a
+    /// quota limit), `"account_switch"` (stopped to change account) or
+    /// `"no_result"` (the turn was cut without a result). None otherwise, and
     /// again once the run runs a turn. Only `list_runs` fills it.
     #[serde(default)]
     pub end_reason: Option<String>,

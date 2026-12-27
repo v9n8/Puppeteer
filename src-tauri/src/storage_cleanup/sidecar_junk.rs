@@ -15,7 +15,8 @@ use sqlx::Row;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-/// The model check's whole prompt (`sidecar/main.mjs`, `startValidateModel`).
+/// The whole prompt of the old model check (removed in MV-01): its transcripts
+/// can still sit in a config dir, so the cleanup keeps matching them.
 const MODEL_CHECK_PROMPT: &str = "say ok";
 /// How translate's prompt starts (`build_prompt`, `commands/translate.rs`).
 const TRANSLATE_PROMPT_START: &str = "You are a professional translator.";

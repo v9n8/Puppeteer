@@ -12,8 +12,6 @@
 //! A plan that changed between preview and apply (another window, a run that
 //! started) fails with `impact_changed:` and writes nothing; the UI previews
 //! again.
-// No caller until the operations are wired to it; drop once one is.
-#![allow(dead_code)]
 
 use std::collections::BTreeMap;
 
