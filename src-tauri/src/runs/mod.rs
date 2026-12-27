@@ -122,7 +122,7 @@ pub mod warm_idle;
 pub mod warm_reconfigure;
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex as StdMutex};
+use std::sync::{Arc, Mutex as StdMutex, PoisonError};
 use tokio::process::Child;
 use tokio::sync::{oneshot, watch, Mutex};
 
@@ -278,6 +278,15 @@ pub struct BrokerRunCtx {
     pub ended: Option<watch::Receiver<()>>,
 }
 
+impl BrokerRunCtx {
+    /// Whether this entry is the one the registration owning `ended` put in the
+    /// map: a resume registers the same run id again, and the older guard or
+    /// approver must not act on the newer entry.
+    pub(crate) fn registered_by(&self, ended: &watch::Receiver<()>) -> bool {
+        self.ended.as_ref().is_some_and(|own| own.same_channel(ended))
+    }
+}
+
 /// Live runs known to the singleton broker, keyed by `run_id`. Presence in this
 /// map == "this run is alive, its `Ask` modal can be shown". Absence == the run
 /// ended → the broker fail-closed denies every request naming it. A plain `std::sync::Mutex` (not tokio) so
@@ -295,6 +304,9 @@ pub fn new_broker_runs() -> BrokerRuns {
 pub struct BrokerRunGuard {
     runs: BrokerRuns,
     run_id: String,
+    /// The end signal this guard put in its entry: tells its own entry apart
+    /// from a newer registration of the same run id.
+    registration: watch::Receiver<()>,
     /// Dropped after `drop` ran (fields drop last), so the run's waiting `Ask`s
     /// wake only once it is gone from `BrokerRuns`.
     _ended: watch::Sender<()>,
@@ -304,11 +316,15 @@ impl BrokerRunGuard {
     /// Register `run_id` (with its context) as alive and return the guard.
     pub fn register(runs: BrokerRuns, run_id: String, mut ctx: BrokerRunCtx) -> Self {
         let (ended_tx, ended_rx) = watch::channel(());
-        ctx.ended = Some(ended_rx);
+        ctx.ended = Some(ended_rx.clone());
         if let Ok(mut map) = runs.lock() {
             map.insert(run_id.clone(), ctx);
+            // A new registration (a resume of the run) asks again: the older
+            // one's guard no longer owns the entry, so it will not forget what
+            // was allowed for it.
+            broker::approver::run_memory::forget(&run_id);
         }
-        Self { runs, run_id, _ended: ended_tx }
+        Self { runs, run_id, registration: ended_rx, _ended: ended_tx }
     }
 }
 
@@ -326,10 +342,17 @@ pub fn set_broker_mode(runs: &BrokerRuns, run_id: &str, mode: &str) {
 
 impl Drop for BrokerRunGuard {
     fn drop(&mut self) {
-        if let Ok(mut map) = self.runs.lock() {
-            map.remove(&self.run_id);
+        // A panic elsewhere must not keep the run registered.
+        let mut map = self.runs.lock().unwrap_or_else(PoisonError::into_inner);
+        // A newer registration of this run id (a resume) owns the entry now:
+        // its context, its remembered answers and its tool children stay.
+        if !map.get(&self.run_id).is_some_and(|ctx| ctx.registered_by(&self.registration)) {
+            return;
         }
-        // "Allow for this run" ends with the run.
+        map.remove(&self.run_id);
+        // "Allow for this run" ends with the run, under the map lock, so an
+        // approver that checks the run is still its own before it remembers
+        // cannot write after this.
         broker::approver::run_memory::forget(&self.run_id);
         // So do the tool children the broker spawned for it.
         broker::exec::children::kill_all(&self.run_id);

@@ -22,6 +22,8 @@ use tauri::{AppHandle, Emitter};
 
 mod reason;
 pub mod run_memory;
+#[cfg(test)]
+mod tests_resume;
 
 /// Decides whether an `Ask` request should proceed. Must be `Send + Sync` so it
 /// can be shared across the accept loop's spawned tasks via `Arc`.
@@ -84,6 +86,8 @@ pub struct ModalApprover {
     app: AppHandle,
     run_id: String,
     approvals: BrokerApprovals,
+    /// Live runs, to check the run is still this approver's before remembering.
+    runs: BrokerRuns,
     /// Project path, surfaced as the request's `cwd` for the modal.
     cwd: Option<String>,
     /// The run's end signal (`BrokerRunCtx::ended`).
@@ -95,10 +99,11 @@ impl ModalApprover {
         app: AppHandle,
         run_id: String,
         approvals: BrokerApprovals,
+        runs: BrokerRuns,
         cwd: Option<String>,
         ended: Option<watch::Receiver<()>>,
     ) -> Self {
-        Self { app, run_id, approvals, cwd, ended }
+        Self { app, run_id, approvals, runs, cwd, ended }
     }
 
     /// The run ended after the resolver found it (its guard dropped).
@@ -191,11 +196,34 @@ impl Approver for ModalApprover {
         let answer = await_answer(rx, self.ended.clone()).await;
         if answer.allow && answer.for_run {
             if let Some(key) = key {
-                run_memory::remember(&self.run_id, key);
+                remember_for_run(&self.runs, &self.run_id, self.ended.as_ref(), key);
             }
         }
         answer.allow
     }
+}
+
+/// "Allow for this run", recorded only while `run_id`'s entry is still the one
+/// the approver was built from. Checked and written under the `BrokerRuns` lock,
+/// which `BrokerRunGuard::drop` holds while it removes the entry and forgets the
+/// run, so an answer landing as the run ends cannot outlive it. Returns whether
+/// it was recorded.
+fn remember_for_run(
+    runs: &BrokerRuns,
+    run_id: &str,
+    ended: Option<&watch::Receiver<()>>,
+    key: run_memory::MemoryKey,
+) -> bool {
+    let Ok(map) = runs.lock() else { return false };
+    let owned = match (map.get(run_id), ended) {
+        (Some(ctx), Some(ended)) => ctx.registered_by(ended),
+        // The run ended, or its context was put in the map without a guard (tests).
+        _ => false,
+    };
+    if owned {
+        run_memory::remember(run_id, key);
+    }
+    owned
 }
 
 /// The user's answer, or a deny once the run ended (its guard dropped the end
@@ -319,6 +347,7 @@ impl ApproverResolver for ModalApproverResolver {
             self.app.clone(),
             run_id.to_string(),
             self.approvals.clone(),
+            self.runs.clone(),
             ctx.cwd,
             ctx.ended,
         )))
