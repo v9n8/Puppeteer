@@ -138,11 +138,19 @@ fn assignment(s: &[u8], i: usize) -> Option<(usize, String)> {
         return None;
     }
     let mut start = name_end + 1;
-    let quote = s.get(start).copied().filter(|b| *b == b'"' || *b == b'\'');
-    if quote.is_some() {
+    let is_quote = |b: Option<&u8>| matches!(b, Some(b'"' | b'\''));
+    // JSON-escaped text quotes a value as `\"…\"`: without this the value is only the `\`,
+    // and the `\` of the closing `\"` is not part of the value either.
+    let escaped = s.get(start) == Some(&b'\\') && is_quote(s.get(start + 1));
+    if escaped {
+        start += 2;
+    } else if is_quote(s.get(start)) {
         start += 1;
     }
-    let end = run_of(s, start, MAX_VALUE, |b| !b.is_ascii_whitespace() && b != b'"' && b != b'\'');
+    let mut end = run_of(s, start, MAX_VALUE, |b| !b.is_ascii_whitespace() && b != b'"' && b != b'\'');
+    if escaped && end > start && s[end - 1] == b'\\' && is_quote(s.get(end)) {
+        end -= 1;
+    }
     let end = before_pem(s, start, end);
     let value = &s[start..end];
     if value.is_empty()
@@ -556,6 +564,26 @@ mod tests {
                  MIIEsecret\n-----END PRIVATE KEY-----",
                 "t=[redacted][redacted private key]",
             ),
+        ];
+        for (input, want) in cases {
+            assert_eq!(redact(input), want, "{input}");
+        }
+    }
+
+    #[test]
+    fn redact_reads_a_json_escaped_quoted_value() {
+        let cases = [
+            ("DB_PASSWORD=\\\"hunter2!\\\"", "DB_PASSWORD=\\\"[redacted]\\\""),
+            ("API_KEY=\\'abc123xyz\\' next", "API_KEY=\\'[redacted]\\' next"),
+            (
+                "{\"cmd\":\"export DB_PASSWORD=\\\"hunter2!\\\" && go\"}",
+                "{\"cmd\":\"export DB_PASSWORD=\\\"[redacted]\\\" && go\"}",
+            ),
+            (
+                "PRIVATE_KEY=\\\"-----BEGIN RSA PRIVATE KEY-----\\nMIIEsecret\\n-----END RSA PRIVATE KEY-----\\\"",
+                "PRIVATE_KEY=\\\"[redacted private key]\\\"",
+            ),
+            ("PASSWORD=\\\"$DB_PASSWORD\\\"", "PASSWORD=\\\"$DB_PASSWORD\\\""),
         ];
         for (input, want) in cases {
             assert_eq!(redact(input), want, "{input}");
