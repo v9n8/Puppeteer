@@ -6,6 +6,70 @@ What changed in each Puppeteer release, newest first. Each line is in English, w
 
 Những gì thay đổi qua từng bản Puppeteer, bản mới nhất ở trên. Mỗi dòng có tiếng Anh, tiếng Việt ở ngay bên dưới.
 
+## 3.1.0 — 2026-12-28
+
+### New · Mới
+
+- Config health: a new page that scans your setup (accounts, MCP servers, Models, response styles) and flags what is broken. A badge in the sidebar shows the count, and many problems have a one-click fix.
+  - Sức khoẻ cấu hình: trang mới quét thiết lập của bạn (tài khoản, MCP server, Model, response style) và báo mục nào đang hỏng. Huy hiệu ở thanh bên cho biết số lượng, và nhiều lỗi sửa được bằng một cú bấm.
+- Trash now also holds deleted notes, Threads, schedules, MCP servers, VPS servers, response styles, Session flags and removed Project repos. The Trash screen has a tab for each kind, and you can restore from it.
+  - Thùng rác giờ còn giữ cả ghi chú, Thread, lịch chạy, MCP server, VPS server, response style, Session flag và repo của Project đã gỡ. Màn hình Thùng rác có một tab cho mỗi loại, và bạn khôi phục được từ đó.
+- Before you delete an account, an MCP server or a response style, or save a Model list, a dialog shows what will change (Projects, Sessions, schedules). It warns you if something changed since the preview.
+  - Trước khi xoá một tài khoản, MCP server hay response style, hoặc lưu danh sách Model, một hộp thoại cho bạn xem điều gì sẽ đổi (Project, Session, lịch chạy). Hộp thoại cảnh báo nếu có gì đổi kể từ lúc xem trước.
+- Settings has a switch, "Block my own hooks in Claude sessions": turn it off to let the command Hooks in your own user settings run in Claude Sessions, as in the plain CLI. The Hooks off chip now opens a popup that explains what is off and links to that setting.
+  - Cài đặt có công tắc "Chặn hook của tôi trong session Claude": tắt nó đi để Hook dạng command trong thiết lập người dùng của bạn chạy trong Session Claude như ở CLI thường. Chip Hooks off giờ mở một popup giải thích mục nào đang tắt và dẫn tới thiết lập đó.
+- Settings has a switch to turn off the Suggested next prompt, so each turn no longer costs one more small request.
+  - Cài đặt có công tắc tắt Gợi ý câu hỏi tiếp theo, để mỗi lượt không tốn thêm một request nhỏ.
+- PR Inbox has an All tab, refreshes when you open it, and lets you hide a single PR and bring it back. A Hide bots toggle skips bot PRs, and section counts are named.
+  - PR Inbox có thêm tab Tất cả, tự làm mới khi mở, và cho ẩn riêng một PR rồi khôi phục lại. Công tắc Ẩn bot bỏ qua PR của bot, và số đếm của từng mục đã có tên.
+
+### Improved · Cải thiện
+
+- The routing table is split by engine, with a Default and a Minimum Model and Effort for each task kind. The Codex minimum is set per row and shows in history. The page has tabs for configuration, performance and history.
+  - Bảng routing được tách theo Engine, mỗi loại tác vụ có Model và Effort Mặc định và Tối thiểu. Mức tối thiểu của Codex đặt riêng cho từng dòng và hiện trong lịch sử. Trang có các tab cấu hình, hiệu năng và lịch sử.
+- Side chat: Quote to main session sends an answer to the main Prompt, you can quote inside the Side chat itself, quote cards show on sent messages, and the notes popover opens before you ask.
+  - Side chat: Quote vào Session chính đưa câu trả lời sang Prompt chính, bạn có thể Quote ngay trong Side chat, thẻ Quote hiện trên tin đã gửi, và popover ghi chú mở ra trước khi bạn hỏi.
+- The Model list now comes from the CLI scan only. A working Model is no longer hidden after a timeout or rate limit.
+  - Danh sách Model giờ chỉ lấy từ lần quét của CLI. Model đang dùng được không còn bị ẩn sau khi hết thời gian chờ hoặc bị giới hạn tốc độ.
+- When a Session asks for an Effort its Engine or Model does not take, it is lowered to the nearest level and the log says so. Models the CLI dropped are replaced in Sessions and Project defaults.
+  - Khi một Session xin Effort mà Engine hoặc Model không hỗ trợ, mức đó được hạ xuống mức gần nhất và log ghi rõ. Model mà CLI đã bỏ được thay trong Session và mặc định của Project.
+- Deleting the default account hands the default to a ready account and tells you. An account is marked signed out when a run fails to authenticate, and a Project whose account link is gone follows the default.
+  - Xoá tài khoản mặc định giờ chuyển mặc định sang một tài khoản sẵn sàng và báo cho bạn. Tài khoản được đánh dấu đã đăng xuất khi một lượt chạy lỗi xác thực, và Project mất liên kết tài khoản sẽ theo tài khoản mặc định.
+- Keyboard and screen readers work better: close workspace tabs from the keyboard, open transcript file links with a key, hover-only buttons show on focus and touch, and secondary text has more contrast. Settings rows, count pills and tool rows have clear labels.
+  - Bàn phím và trình đọc màn hình dùng tốt hơn: đóng tab workspace bằng phím, mở link file trong Transcript bằng phím, nút chỉ hiện khi rê chuột giờ cũng hiện khi focus và chạm, và chữ phụ có độ tương phản cao hơn. Các dòng Cài đặt, số đếm và dòng tool có nhãn rõ ràng.
+- Error toasts stay until you read them and pause while you hover. Many errors now show in your language, starting with Settings and the file tree.
+  - Toast báo lỗi giữ nguyên cho tới khi bạn đọc và dừng khi rê chuột vào. Nhiều lỗi giờ hiện bằng ngôn ngữ của bạn, bắt đầu từ Cài đặt và cây file.
+- With no tab open, the Session entry in the sidebar opens the last Project's Session. If the app cannot open its database at startup, it now shows a dialog with the reason and the log folder instead of closing silently.
+  - Khi chưa mở tab nào, mục Session ở thanh bên mở Session của Project gần nhất. Nếu app không mở được cơ sở dữ liệu lúc khởi động, giờ có hộp thoại nêu lý do và thư mục log thay vì tự đóng không báo.
+- The live transcript scrolls and updates faster, and long Sessions and the Running table use less work. A backup of your data is taken before the app applies a database update.
+  - Transcript trực tiếp cuộn và cập nhật mượt hơn, các Session dài và bảng Running tốn ít việc hơn. App sao lưu dữ liệu trước khi áp dụng một bản cập nhật cơ sở dữ liệu.
+
+### Changed · Thay đổi
+
+- A Project's own Claude settings (.claude/settings.json) now run only after you approve them once. If the file changes, you are asked again.
+  - Cài đặt Claude riêng của Project (.claude/settings.json) giờ chỉ chạy sau khi bạn duyệt một lần. Nếu file đổi, bạn sẽ được hỏi lại.
+- Previewed HTML files now open without scripts. Press Run scripts to allow them for that file.
+  - File HTML xem trước giờ mở không có script. Bấm Chạy script để cho phép script cho riêng file đó.
+- Runs of a Project in the Trash or with a missing folder are refused with a clear message. A schedule that fails three times in a row switches itself off and shows the reason.
+  - Lượt chạy của Project nằm trong Thùng rác hoặc mất thư mục giờ bị từ chối kèm thông báo rõ ràng. Lịch chạy lỗi ba lần liên tiếp tự tắt và hiện lý do.
+- With several Git or cloud accounts and no default, a run no longer picks one silently: it uses the default or the only enabled account, or asks you to choose.
+  - Khi có nhiều tài khoản Git hoặc cloud mà không có mặc định, lượt chạy không còn tự chọn ngầm: nó dùng tài khoản mặc định hoặc tài khoản duy nhất đang bật, hoặc yêu cầu bạn chọn.
+
+### Fixed · Đã sửa
+
+- A Session whose Engine stops mid-turn without an answer now ends as failed, not done. Codex sub-agent errors show as warnings, Codex /review and permission mode are reported correctly, and Codex overload retries work.
+  - Session có Engine dừng giữa lượt mà không có câu trả lời giờ kết thúc ở trạng thái lỗi, không còn là xong. Lỗi sub-agent của Codex hiện như cảnh báo, /review và chế độ quyền của Codex được báo đúng, và việc thử lại khi Codex quá tải hoạt động đúng.
+- Usage and quota numbers are more accurate: Forked and Rewound Claude Sessions no longer count history twice, a quota reset is picked up right away, and Codex usage checks no longer run inside Project folders.
+  - Số liệu usage và quota chính xác hơn: Session Claude đã Fork hoặc Rewind không còn đếm lịch sử hai lần, việc quota được reset được nhận ngay, và kiểm tra usage của Codex không còn chạy trong thư mục Project.
+- Remote and Controller are steadier: replays no longer skip or reorder lines, the phone gets late updates after a reconnect, and the phone inbox separates Always allow from Allow.
+  - Remote và Controller ổn định hơn: phần phát lại không còn bỏ sót hay đảo dòng, điện thoại nhận được cập nhật đến muộn sau khi kết nối lại, và hộp thư trên điện thoại tách Luôn cho phép khỏi Cho phép.
+- Stopping Sessions and timed-out checks now ends their whole process group, and leftovers from a cut login, a cancelled worker or a quit are cleaned up. A cancelled worker's unsaved work is kept at startup.
+  - Dừng Session và các lần kiểm tra quá thời gian giờ kết thúc cả nhóm tiến trình, và phần còn sót từ lần đăng nhập bị ngắt, worker bị huỷ hay lúc thoát app được dọn sạch. Việc chưa lưu của worker bị huỷ được giữ lại khi khởi động.
+- Storage cleanup is safer and more honest: it only removes files the app wrote, sizes links correctly, trims old audit rows, and the labels say what is removed.
+  - Dọn dẹp Dung lượng an toàn và rõ ràng hơn: chỉ xoá file do app tạo, tính đúng kích thước của link, dọn bớt các dòng audit cũ, và nhãn nói rõ mục nào bị xoá.
+- Secrets are hidden in more places: PEM keys, JSON-escaped values, hook warnings, Translate errors and usage errors. The editor refuses to save outside a real Project folder, and dependency advisories are patched.
+  - Thông tin bí mật được ẩn ở nhiều chỗ hơn: khoá PEM, giá trị JSON được escape, cảnh báo của Hook, lỗi Translate và lỗi usage. Trình soạn thảo từ chối lưu ra ngoài thư mục Project thật, và các cảnh báo bảo mật của thư viện đã được vá.
+
 ## 3.0.0 — 2026-12-25
 
 ### New · Mới
