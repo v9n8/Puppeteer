@@ -11,7 +11,7 @@
 // Usage: node sidecar-mcp/test-git-tools.mjs
 
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gitDiff, gitStatus } from './lib/project.mjs';
@@ -99,6 +99,94 @@ try {
 }
 check(/cannot be turned off/.test(refused), `a filter named with "=" is refused (got: ${refused || 'no error'})`);
 check(!existsSync(marker('clean-eq')), "the repo's clean-eq command did not run");
+
+// A driver name that is not valid UTF-8: in a UTF-8 locale `--get-regexp`
+// skips its key, and a lossy name would blank another driver. Refused too.
+git('config', '--unset', 'filter.a=b.clean');
+const repoConfig = readFileSync(join(repo, '.git', 'config'));
+const ffClean = command('clean-ff').replace(/"/g, '\\"');
+appendFileSync(join(repo, '.git', 'config'), Buffer.concat([Buffer.from('[filter "'), Buffer.from([0xff]), Buffer.from(`"]\n\tclean = ${ffClean}\n`)]));
+writeFileSync(join(repo, '.gitattributes'), Buffer.concat([Buffer.from('*.txt filter='), Buffer.from([0xff]), Buffer.from('\n')]));
+for (const [label, call] of [['git_status', () => gitStatus()], ['git_diff', () => gitDiff()]]) {
+  let error = '';
+  try {
+    call();
+  } catch (e) {
+    error = e.message;
+  }
+  check(/cannot be turned off/.test(error) && error.includes('\\xff'), `${label}: a filter named \\xff is refused (got: ${error || 'no error'})`);
+}
+check(!existsSync(marker('clean-ff')), "the repo's clean-ff command did not run");
+
+// A valid UTF-8 name that is not ASCII is blanked, not refused.
+writeFileSync(join(repo, '.git', 'config'), repoConfig);
+git('config', 'filter.\u00e9.clean', command('clean-e'));
+writeFileSync(join(repo, '.gitattributes'), '*.txt filter=\u00e9\n');
+let eDiff = '';
+try {
+  eDiff = gitDiff();
+} catch (e) {
+  eDiff = `error: ${e.message}`;
+}
+check(/-one\n\+two/.test(eDiff), `a filter named \u00e9 is blanked, the diff still shows (got: ${eDiff.slice(0, 120)})`);
+check(!existsSync(marker('clean-e')), "the repo's clean-e command did not run");
+
+// A name starting with a UTF-8 BOM: decoded without it, the blanked name
+// would not be the driver git runs.
+const bom = Buffer.from([0xef, 0xbb, 0xbf]);
+writeFileSync(join(repo, '.git', 'config'), Buffer.concat([repoConfig, Buffer.from('[filter "'), bom, Buffer.from(`bom"]\n\tclean = ${command('clean-bom').replace(/"/g, '\\"')}\n`)]));
+writeFileSync(join(repo, '.gitattributes'), Buffer.concat([Buffer.from('*.txt filter='), bom, Buffer.from('bom\n')]));
+let bomDiff = '';
+try {
+  bomDiff = gitDiff();
+} catch (e) {
+  bomDiff = `error: ${e.message}`;
+}
+check(/-one\n\+two/.test(bomDiff), `a filter named <BOM>bom is blanked, the diff still shows (got: ${bomDiff.slice(0, 120)})`);
+check(!existsSync(marker('clean-bom')), "the repo's clean-bom command did not run");
+
+// A repo with no filter anywhere still works (no global or system config).
+const plain = join(tmp, 'plain');
+execFileSync('git', ['init', '-q', plain], { stdio: 'pipe', windowsHide: true });
+subGit(plain, 'commit', '--allow-empty', '-q', '-m', 'plain');
+const emptyConfig = join(tmp, 'empty.gitconfig');
+writeFileSync(emptyConfig, '');
+process.env.GIT_CONFIG_GLOBAL = emptyConfig;
+process.env.GIT_CONFIG_NOSYSTEM = '1';
+process.env.PUPPETEER_PROJECT_PATH = plain;
+let plainStatus = '';
+try {
+  plainStatus = gitStatus();
+} catch (e) {
+  plainStatus = `error: ${e.message}`;
+}
+check(/## git status\n## [^\n]+\n\n## recent commits\n\w+ plain$/.test(plainStatus), `a repo without filters still works (got: ${plainStatus.slice(0, 160)})`);
+
+// One planted config at a time in that repo (`\xff` written as the byte):
+// which ones refuse the call. `null`: the call works.
+const plainConfig = join(plain, '.git', 'config');
+const plainLocal = readFileSync(plainConfig);
+for (const [scope, text, expected] of [
+  ['local', '[filter "\\xff"]\n\tsmudge = x\n', /cannot be turned off/],
+  ['local', '[filter "\\xff"]\n\tprocess = x\n', /cannot be turned off/],
+  ['local', '[filter "a.\\xff"]\n\tclean = x\n', /named "a\.\\xff"/],
+  ['local', '[filter "\\xff"]\n\trequired = true\n', null],
+  ['local', '[core "\\xff"]\n\tclean = x\n', null],
+  ['global', '[filter "\\xff"]\n\tclean = x\n', null],
+  ['local', '[filter\n', /git rev-parse failed: .*bad config/],
+]) {
+  const bytes = Buffer.from(text.replace(/\\xff/g, '\xff'), 'latin1');
+  const file = scope === 'local' ? plainConfig : emptyConfig;
+  writeFileSync(file, scope === 'local' ? Buffer.concat([plainLocal, bytes]) : bytes);
+  let error = null;
+  try {
+    gitStatus();
+  } catch (e) {
+    error = e.message;
+  }
+  check(expected ? expected.test(error) : error === null, `${scope} ${JSON.stringify(text)}: ${expected ? 'refused' : 'works'} (got: ${error || 'no error'})`);
+  writeFileSync(file, scope === 'local' ? plainLocal : '');
+}
 
 rmSync(tmp, { recursive: true, force: true });
 if (failures.length) {

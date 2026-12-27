@@ -82,7 +82,8 @@ function git(args) {
       windowsHide: true,
     }).trim();
   } catch (e) {
-    const msg = (e && (e.stderr || e.message)) || String(e);
+    // By length: filterOverrides' stderr is a Buffer, truthy even when empty.
+    const msg = (e && (e.stderr?.length ? e.stderr : e.message)) || String(e);
     throw new Error(`git ${args[0]} failed: ${String(msg).split('\n')[0]}`);
   }
 }
@@ -90,33 +91,74 @@ function git(args) {
 // A clean / process filter (`filter.<name>.*`, picked by `.gitattributes`) is a
 // command too, so each driver the repo's config defines is blanked. Only the
 // user's own (system, global, `-c`) ones stay, e.g. git-lfs. Reading config
-// runs nothing. The name is the repo's data: `-c` splits at the first `=`, so
-// a name holding one could not be blanked and the call is refused.
+// runs nothing. The name is the repo's data: `-c` splits at the first `=`, and
+// a name that is not valid UTF-8 would be blanked under another (lossy) name,
+// so a name like either could not be blanked and the call is refused. Same
+// rule as `config_overrides` in src-tauri/src/gitx.rs.
 function filterOverrides(cwd) {
-  let listed;
-  try {
-    listed = execFileSync('git', ['config', '--show-scope', '--null', '--name-only', '--get-regexp', '^filter\\..*\\.(clean|smudge|process)$'], {
-      cwd,
-      encoding: 'utf8',
-      timeout: 10000,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: true,
-    });
-  } catch (e) {
-    if (e && e.status === 1) return []; // no filter configured
-    throw e;
-  }
-  const parts = listed.split('\0');
+  // Not `--get-regexp`: in a UTF-8 locale its regexp skips a key that is not
+  // valid UTF-8, so that filter would stay on. Read as bytes, filtered here.
+  const listed = execFileSync('git', ['config', '--show-scope', '--null', '--name-only', '--list'], {
+    cwd,
+    timeout: 10000,
+    maxBuffer: 4 * 1024 * 1024,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+  });
+  const parts = splitAtNul(listed);
   const names = new Set();
   for (let i = 0; i + 1 < parts.length; i += 2) {
-    if (['system', 'global', 'command'].includes(parts[i])) continue;
-    names.add(parts[i + 1].replace(/^filter\./, '').replace(/\.[^.]+$/, ''));
+    if (['system', 'global', 'command'].includes(parts[i].toString('latin1'))) continue;
+    const driver = filterDriver(parts[i + 1]);
+    if (!driver) continue;
+    let name;
+    try {
+      name = utf8.decode(driver);
+    } catch {
+      throw filterRefused(driver);
+    }
+    if (name.includes('=')) throw filterRefused(driver);
+    names.add(name);
   }
-  return [...names].flatMap((name) => {
-    if (name.includes('=')) throw new Error(`the repo configures a filter named ${JSON.stringify(name)}, which cannot be turned off`);
+  return [...names].flatMap((name) =>
     // A required filter that did not run would fail the command.
-    return ['clean=', 'process=', 'smudge=', 'required=false'].flatMap((kv) => ['-c', `filter.${name}.${kv}`]);
-  });
+    ['clean=', 'process=', 'smudge=', 'required=false'].flatMap((kv) => ['-c', `filter.${name}.${kv}`]),
+  );
+}
+
+// ignoreBOM: by default the decoder drops a leading U+FEFF, and the blanked
+// name would not be the driver git runs.
+const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+const FILTER_PREFIX = Buffer.from('filter.');
+
+function filterRefused(driver) {
+  return new Error(`the repo configures a filter named "${escapeBytes(driver)}", which cannot be turned off`);
+}
+
+function splitAtNul(buf) {
+  const parts = [];
+  let from = 0;
+  for (let nul = buf.indexOf(0); nul !== -1; nul = buf.indexOf(0, from)) {
+    parts.push(buf.subarray(from, nul));
+    from = nul + 1;
+  }
+  parts.push(buf.subarray(from));
+  return parts;
+}
+
+// The driver name of a `filter.<driver>.clean|smudge|process` key, as bytes.
+function filterDriver(key) {
+  if (!key.subarray(0, FILTER_PREFIX.length).equals(FILTER_PREFIX)) return null;
+  const rest = key.subarray(FILTER_PREFIX.length);
+  const dot = rest.lastIndexOf(0x2e);
+  if (dot === -1) return null;
+  return ['clean', 'smudge', 'process'].includes(rest.subarray(dot + 1).toString('latin1')) ? rest.subarray(0, dot) : null;
+}
+
+// Printable ASCII as is, except `"` and `\`; those and every other byte as
+// `\xNN` (close to Rust's escape_ascii), so the message stays one readable line.
+function escapeBytes(bytes) {
+  return [...bytes].map((b) => (b >= 0x20 && b < 0x7f && b !== 0x22 && b !== 0x5c ? String.fromCharCode(b) : `\\x${b.toString(16).padStart(2, '0')}`)).join('');
 }
 
 export function gitStatus() {
