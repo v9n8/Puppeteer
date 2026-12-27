@@ -2,7 +2,7 @@
 // A Slack-style rounded-square avatar: the cached image (asset protocol), or the
 // sender's initials on a tone picked from their id when there is none / it fails.
 import { computed, ref, watch } from 'vue'
-import { convertFileSrc } from '@tauri-apps/api/core'
+import { convertFileSrc } from '@/lib/tauri'
 import { avatarTone, initials } from '@/lib/slackThreadUtils'
 
 const props = withDefaults(

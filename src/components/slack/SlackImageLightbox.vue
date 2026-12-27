@@ -4,7 +4,7 @@
 // file to the OS (open_slack_file) — or shows it in its folder when its extension is executable.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { convertFileSrc } from '@tauri-apps/api/core'
+import { convertFileSrc } from '@/lib/tauri'
 import { revealItemInDir } from '@tauri-apps/plugin-opener'
 import { ChevronLeft, ChevronRight, ExternalLink, FolderOpen, X } from 'lucide-vue-next'
 import { Button } from '@/components/ui'

@@ -1,6 +1,6 @@
 // The desktop app's side of streamLogDesktop.ts. Imported only by src/main.ts,
 // so the phone controller's bundle never pulls these Tauri-bound modules in.
-import { convertFileSrc } from '@tauri-apps/api/core'
+import { convertFileSrc } from '@/lib/tauri'
 import { cachedLogPath } from '@/lib/runAssets'
 import { openSentRunRef } from '@/lib/sentRunRefOpen'
 import { useRunsStore } from '@/stores/runs'

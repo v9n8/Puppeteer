@@ -13,7 +13,7 @@ import { useI18n } from 'vue-i18n'
 import {
   FileCode2, AArrowDown, AArrowUp, ExternalLink, FileQuestion, FolderOpen, Pencil, Save, X, Search, ZoomIn, ZoomOut, Columns2,
 } from 'lucide-vue-next'
-import { convertFileSrc } from '@tauri-apps/api/core'
+import { convertFileSrc } from '@/lib/tauri'
 import { openPath, revealItemInDir } from '@tauri-apps/plugin-opener'
 import { Button, SegmentedControl } from '@/components/ui'
 import ViewerFileName from '@/components/files/ViewerFileName.vue'

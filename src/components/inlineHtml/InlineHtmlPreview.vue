@@ -6,7 +6,7 @@
 // (`.file-link[data-file-path]` → open-file), so the file viewer previews it.
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { convertFileSrc } from '@tauri-apps/api/core'
+import { convertFileSrc } from '@/lib/tauri'
 import SandboxedHtmlFrame from '@/components/SandboxedHtmlFrame.vue'
 import { inlineHtmlErrorKey } from '@/lib/htmlFence'
 import { writeInlineHtml } from './inlineHtmlApi'

@@ -22,6 +22,19 @@ export default defineConfigWithVueTs(
       '@typescript-eslint/no-unused-vars': ['error', { ignoreRestSiblings: true }],
     },
   },
+  // Tauri's core API goes through src/lib/tauri.ts: the .mjs tests stub '@/lib/tauri'.
+  {
+    files: ['src/**/*.ts', 'src/**/*.vue'],
+    ignores: ['src/lib/tauri.ts'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        paths: [{
+          name: '@tauri-apps/api/core',
+          message: "Import invoke / convertFileSrc from '@/lib/tauri'.",
+        }],
+      }],
+    },
+  },
   // Accessibility. Every plugin rule gets an explicit level instead of the
   // plugin's flat/recommended preset, which would make all of them errors and
   // add browser globals. Levels follow the hit counts measured over src/ when

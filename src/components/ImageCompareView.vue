@@ -5,7 +5,7 @@
 import { ref, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ZoomIn, ZoomOut, ArrowLeftRight, X } from 'lucide-vue-next'
-import { convertFileSrc } from '@tauri-apps/api/core'
+import { convertFileSrc } from '@/lib/tauri'
 import { Button, InfoTip } from '@/components/ui'
 import { isAbsolute } from '@/lib/fileLinks'
 
