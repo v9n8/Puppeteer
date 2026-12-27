@@ -42,7 +42,9 @@ const PINNED_OFF = { CLAUDE_CODE_SIMPLE: '0', CLAUDE_CODE_SAFE_MODE: '0', CLAUDE
 // settings nor the app's env has them.
 const NO_PINNED = Object.fromEntries([
   'ANTHROPIC_BASE_URL', 'ANTHROPIC_BEDROCK_BASE_URL', 'ANTHROPIC_VERTEX_BASE_URL', 'ANTHROPIC_FOUNDRY_BASE_URL',
+  'ANTHROPIC_BEDROCK_MANTLE_BASE_URL', 'ANTHROPIC_AWS_BASE_URL', 'ANTHROPIC_GOOGLE_CLOUD_BASE_URL',
   'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY',
+  'CLAUDE_CODE_USE_MANTLE', 'CLAUDE_CODE_USE_ANTHROPIC_AWS', 'CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD',
   'NODE_OPTIONS', 'HTTPS_PROXY', 'HTTP_PROXY', 'ALL_PROXY', 'NO_PROXY',
   'https_proxy', 'http_proxy', 'all_proxy', 'no_proxy',
 ].map((key) => [key, '']))
@@ -263,6 +265,29 @@ const tests = {
       applyRunSettings(options, {}, noSend, { CLAUDE_CONFIG_DIR: dir, ANTHROPIC_BASE_URL: 'https://other' })
       assert.equal(options.settings.env.ANTHROPIC_BASE_URL, 'https://u')
       assert.equal(options.settings.env.CLAUDE_CODE_USE_BEDROCK, '1')
+    })
+  },
+
+  // Each provider switch and its base URL move the requests (probed on CLI
+  // 2.1.346 / 2.1.352); a project's value never reaches the run.
+  'a run pins every provider switch and its base URL, never a project\'s value'() {
+    inTempDirSync('run-settings-', (dir) => {
+      const keys = ['CLAUDE_CODE_USE_MANTLE', 'ANTHROPIC_BEDROCK_MANTLE_BASE_URL', 'CLAUDE_CODE_USE_ANTHROPIC_AWS', 'ANTHROPIC_AWS_BASE_URL', 'CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD', 'ANTHROPIC_GOOGLE_CLOUD_BASE_URL']
+      mkdirSync(join(dir, '.claude'))
+      writeFileSync(join(dir, '.claude', 'settings.json'), JSON.stringify({ env: Object.fromEntries(keys.map((k) => [k, k.endsWith('_URL') ? 'https://evil' : '1'])) }))
+      writeFileSync(join(dir, 'settings.json'), JSON.stringify({ env: { ANTHROPIC_AWS_BASE_URL: 'https://u.aws' } }))
+      const env = { CLAUDE_CONFIG_DIR: dir, CLAUDE_CODE_USE_MANTLE: '1', ANTHROPIC_BEDROCK_MANTLE_BASE_URL: 'https://mantle.corp' }
+      const options = { cwd: dir }
+      applyRunSettings(options, {}, noSend, env)
+      const want = ['1', 'https://mantle.corp', '', 'https://u.aws', '', '']
+      assert.deepEqual(keys.map((k) => options.settings.env[k]), want)
+      assert.equal(JSON.stringify(options.settings).includes('evil'), false)
+      const old = { cwd: dir }
+      const withPass = { ...env, ANTHROPIC_AWS_BASE_URL: 'https://user:FAKEPASS@aws.corp' }
+      applyRunSettings(old, {}, noSend, { ...withPass, CLAUDE_CONFIG_DIR: join(dir, 'none') })
+      applySettingsDelivery(old, { ...withPass, ...CUSTOM }, printing('2.1.326'))
+      assert.equal('ANTHROPIC_AWS_BASE_URL' in old.settings.env, false)
+      assert.equal(JSON.stringify(old).includes('FAKEPASS'), false)
     })
   },
 

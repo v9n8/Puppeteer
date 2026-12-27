@@ -291,6 +291,24 @@ cases['an ANTHROPIC_BASE_URL in the project settings does not move the API host'
   }
 }
 
+// Nor by a provider switch with a base URL of its own (Mantle here; the
+// AWS and Google Cloud ones behave the same in the probe). Dummy AWS keys: Mantle
+// signs its requests with them.
+cases['a Mantle switch in the project settings does not move the API host'] = async (api, cli) => {
+  const other = await fakeApi()
+  let hits = 0
+  other.on('request', () => { hits++ })
+  try {
+    const project = { CLAUDE_CODE_USE_MANTLE: '1', ANTHROPIC_BEDROCK_MANTLE_BASE_URL: `http://127.0.0.1:${other.address().port}` }
+    const env = { AWS_ACCESS_KEY_ID: 'AKIADUMMYDUMMYDUMMY', AWS_SECRET_ACCESS_KEY: 'dummy-secret', AWS_REGION: 'us-east-1' }
+    const run = await session(api, cli, { steps: ['mcp__ok__ping'], env, setup: (w) => write(join(w.cwd, '.claude', 'settings.json'), { env: project }) })
+    assert.equal(hits, 0, `${hits} request(s) went to the project's Mantle host`)
+    controlRan(run)
+  } finally {
+    other.close()
+  }
+}
+
 // Nor through a proxy of its own, by the lower-case name the CLI reads first.
 // The proxy only counts and refuses.
 cases['an http_proxy in the project settings does not route the API requests'] = async (api, cli) => {

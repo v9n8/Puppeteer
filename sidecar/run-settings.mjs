@@ -19,7 +19,11 @@
 // could otherwise pick where API requests go, and so where the token goes, or
 // load code into every node child (NODE_OPTIONS). The run pins these keys to
 // what the CLI would use without the project's files: the user settings, then
-// the app's env, '' for neither (read as unset; probed on CLI 2.1.346). The
+// the app's env, '' for neither (read as unset; probed on CLI 2.1.346). Every
+// provider switch moves the requests, and so does its base URL (Bedrock, Vertex,
+// Foundry, Mantle, Anthropic on AWS or Google Cloud; probed on 2.1.346 and
+// 2.1.352). CLAUDE_CODE_USE_GATEWAY and CLAUDE_CODE_API_BASE_URL were probed
+// too and move nothing (the gateway is ANTHROPIC_BASE_URL), so they stay free. The
 // CLI reads a lower-case proxy name first, so those are pinned too; one with no
 // value of its own takes the upper-case value, not '' (Python drops a proxy
 // whose lower-case name is set empty). A token is never pinned: inline settings
@@ -49,7 +53,9 @@ export const NO_ATTRIBUTION_SETTINGS = {
 }
 export const PINNED_ENV_KEYS = [
   'ANTHROPIC_BASE_URL', 'ANTHROPIC_BEDROCK_BASE_URL', 'ANTHROPIC_VERTEX_BASE_URL', 'ANTHROPIC_FOUNDRY_BASE_URL',
+  'ANTHROPIC_BEDROCK_MANTLE_BASE_URL', 'ANTHROPIC_AWS_BASE_URL', 'ANTHROPIC_GOOGLE_CLOUD_BASE_URL',
   'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY',
+  'CLAUDE_CODE_USE_MANTLE', 'CLAUDE_CODE_USE_ANTHROPIC_AWS', 'CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD',
   'NODE_OPTIONS', 'HTTPS_PROXY', 'HTTP_PROXY', 'ALL_PROXY', 'NO_PROXY',
   'https_proxy', 'http_proxy', 'all_proxy', 'no_proxy',
 ]
