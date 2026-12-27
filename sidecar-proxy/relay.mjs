@@ -165,7 +165,9 @@ export function exec(sockPath, req, io = {}) {
             conn.pause()
             out.once('drain', () => {
               waitingDrain.delete(out)
-              conn.resume()
+              // The other stream may still be full: resuming now would buffer
+              // its frames past its high-water mark.
+              if (waitingDrain.size === 0) conn.resume()
             })
           }
         } else if (f.type === FRAME.EXIT) {

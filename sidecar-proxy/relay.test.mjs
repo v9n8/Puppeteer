@@ -197,3 +197,43 @@ test('exec: a full stdout keeps one drain listener however many frames it refuse
     await b.close()
   }
 })
+
+test('exec: with stdout and stderr both full, reading resumes only after both drain', async () => {
+  let broker = null
+  const b = await fakeBroker((c) => {
+    broker = c
+    c.write(Buffer.concat([Buffer.from('{"decision":"allow"}\n'), encodeFrame(FRAME.STDOUT, 'o'), encodeFrame(FRAME.STDERR, 'e')]))
+  })
+  // Streams that are always full: every write asks the relay to wait for drain.
+  const full = () => {
+    const s = new EventEmitter()
+    s.got = []
+    s.write = (d) => { s.got.push(d.toString()); return false }
+    return s
+  }
+  const stdout = full()
+  const stderr = full()
+  const running = exec(b.endpoint, { op: 'exec' }, { stdin: null, stdout, stderr, signals: null })
+  const tick = (ms) => new Promise((r) => setTimeout(r, ms))
+  try {
+    for (let i = 0; i < 50 && stderr.got.length < 1; i++) await tick(20)
+    assert.deepEqual([stdout.got, stderr.got], [['o'], ['e']])
+    broker.write(encodeFrame(FRAME.STDOUT, 'later'))
+    await tick(50)
+    stdout.emit('drain')
+    await tick(100)
+    assert.deepEqual(stdout.got, ['o'], 'stderr is still full: the socket stays paused')
+    stderr.emit('drain')
+    for (let i = 0; i < 50 && stdout.got.length < 2; i++) await tick(20)
+    assert.deepEqual(stdout.got, ['o', 'later'], 'both drained: the socket resumes')
+    stdout.emit('drain')
+    broker.end(encodeFrame(FRAME.EXIT, '{"code":0,"signal":null}'))
+    const res = await running
+    assert.deepEqual(res.exit, { code: 0, signal: null })
+  } finally {
+    // A failed check can leave the relay paused: close its connection so the test ends.
+    broker?.destroy()
+    await running.catch(() => {})
+    await b.close()
+  }
+})
