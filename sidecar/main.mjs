@@ -587,6 +587,9 @@ function startUsageProbe(opts = {}) {
   }
   if (opts.cwd) options.cwd = opts.cwd
   if (process.env.PUPPETEER_CLAUDE_PATH) options.pathToClaudeCodeExecutable = process.env.PUPPETEER_CLAUDE_PATH
+  // Same pinned env as a run: a settings file must not move the probe's API host.
+  applyRunSettings(options, opts, send)
+  applySettingsDelivery(options, process.env)
 
   ;(async () => {
     try {

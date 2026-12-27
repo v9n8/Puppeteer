@@ -11,6 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { dirname, join } from 'node:path'
 import assert from 'node:assert/strict'
 import { clampModel } from './routing-hook.mjs'
+import { PINNED_ENV_KEYS } from './run-settings.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 // A shell inside a Puppeteer session carries the session's env (resume id, effort…): start clean.
@@ -242,16 +243,19 @@ const tests = {
   },
 
   // The plan-usage probe starts a CLI too: it loads no MCP server at all, so
-  // the account's connectors and user-scope servers never start.
-  async 'usage probe loads no MCP server'() {
+  // the account's connectors and user-scope servers never start, and it gets
+  // the run's pinned env, so no settings file moves its API host.
+  async 'usage probe loads no MCP server and pins the run env'() {
     const { messages, code } = await runSidecar('echo', (msg, ctl) => {
       if (msg.type === '_puppeteer_ready') ctl.send({ type: 'usage_probe', options: {} })
       // The app kills the probe once it has the usage; `abort` stands in for that.
       if (msg.type === '_puppeteer_closed') ctl.send({ type: 'abort' })
-    })
+    }, 10_000, { PUPPETEER_CLAUDE_PATH: '' })
     const o = messages.find((m) => m.type === 'system' && m.subtype === 'init').mock_options
     assert.deepEqual(o.mcpServers, {})
     assert.equal(o.strictMcpConfig, true)
+    assert.deepEqual(PINNED_ENV_KEYS.filter((key) => !(key in (o.settings?.env ?? {}))), [])
+    assert.equal(o.settingsDelivery, 'initialize')
     assert.equal(code, 0)
   },
 
