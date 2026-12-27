@@ -38,6 +38,16 @@ test('the tool-open watcher fires on a swapped array and resumes from the entrie
   assert.match(watcher, /expanded\.value = streamEntryMemo\.openToolCards\(toolsSeen, toolsSeenLength, list, expanded\.value\)/)
 })
 
+test('the tool-open watcher also clears the other index-keyed state when the array does not extend the old one', () => {
+  const log = read('../../components/StreamLog.vue')
+  const watcher = block(log, 'watch(\n  [() => props.entries, () => props.entries.length],', '{ immediate: true }')
+  // Same rule as `expanded`: after a prepended page or a jump the old indices name other entries.
+  const reset = block(watcher, 'if (!streamEntryMemo.extendsSeen(toolsSeen, toolsSeenLength, list)) {', '\n    }')
+  assert.match(reset, /expandedCompacts\.value = new Set\(\)/)
+  assert.match(reset, /copiedCmd\.value = \{\}/)
+  assert.ok(watcher.indexOf('extendsSeen(') < watcher.indexOf('openToolCards('), 'checked before toolsSeen moves on')
+})
+
 test('the Controller scrolls on resize once per frame, and drops that frame on unmount', () => {
   const view = read('../../controller/components/SessionView.vue')
   const observer = block(view, 'new ResizeObserver(', '\n    })')

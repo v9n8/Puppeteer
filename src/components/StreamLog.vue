@@ -144,6 +144,10 @@ watch(
   [() => props.entries, () => props.entries.length],
   () => {
     const list = toRaw(props.entries)
+    if (!streamEntryMemo.extendsSeen(toolsSeen, toolsSeenLength, list)) {
+      expandedCompacts.value = new Set()
+      copiedCmd.value = {}
+    }
     expanded.value = streamEntryMemo.openToolCards(toolsSeen, toolsSeenLength, list, expanded.value)
     toolsSeen = list
     toolsSeenLength = list.length

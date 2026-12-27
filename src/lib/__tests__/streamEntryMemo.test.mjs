@@ -22,7 +22,7 @@ register(
         }
       }`),
 )
-const { entryFolded, entryMemo, entryStepClass, openToolCards, scanStart } = await import('../streamEntryMemo.ts')
+const { entryFolded, entryMemo, entryStepClass, extendsSeen, openToolCards, scanStart } = await import('../streamEntryMemo.ts')
 const { applyStreamEvent, createStreamState, parseStreamLog } = await import('../streamEvents.ts')
 const { subagentFindHits, turnActivity } = await import('../turnActivity.ts')
 const { subagentGroups } = await import('../subagentGroups.ts')
@@ -321,6 +321,17 @@ test('scanStart: the tool watcher resumes near what it saw, also in a new array 
   assert.equal(scanStart([-1, ...a], 120, a), 0)
   assert.equal(scanStart([], 0, a), 0)
   assert.equal(scanStart(a, 140, a), 0)
+})
+
+test('extendsSeen: StreamLog keeps its index-keyed state for the same or an extending array, resets it for a prepend, a jump or a swap', () => {
+  const a = [{ id: 0 }, { id: 1 }, { id: 2 }]
+  assert.equal(extendsSeen(a, 3, a), true)
+  assert.equal(extendsSeen(a, 3, [...a, { id: 3 }]), true)
+  assert.equal(extendsSeen(a, 3, [{ id: -1 }, ...a]), false)
+  assert.equal(extendsSeen(a, 3, [{ id: 7 }, { id: 8 }, { id: 9 }]), false)
+  assert.equal(extendsSeen(a, 3, [a[0], a[1], { id: 2 }]), false)
+  assert.equal(extendsSeen(a, 3, a.slice(0, 2)), false)
+  assert.equal(extendsSeen(null, 0, a), false)
 })
 
 test('openToolCards: another array of the same length re-reads every card from a fresh map', () => {

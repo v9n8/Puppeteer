@@ -138,8 +138,10 @@ export function entryMemo(v: EntryMemoView, entry: StreamEntry, i: number): unkn
  * same array (changed in place), or a new one that only appends (the
  * side chat rebuilds its array on every streamed entry; "show later history"
  * appends a page). Checks the two ends only, so it stays O(1) per update.
+ * StreamLog clears its other index-keyed state (open dividers, "copied"
+ * flashes) when this is false, the same moment `openToolCards` resets.
  */
-function extendsSeen(seen: readonly unknown[] | null, seenLength: number, list: readonly unknown[]): boolean {
+export function extendsSeen(seen: readonly unknown[] | null, seenLength: number, list: readonly unknown[]): boolean {
   if (seen === list) return true
   return !!seen && seenLength > 0 && list.length >= seenLength && list[0] === seen[0] && list[seenLength - 1] === seen[seenLength - 1]
 }
