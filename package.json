@@ -73,5 +73,10 @@
     "vite": "^6.4.6",
     "vite-plugin-vue-inspector": "^7.0.0",
     "vue-tsc": "^2.1.10"
+  },
+  "pnpm": {
+    "overrides": {
+      "minimatch@<11.0.8": "^11.0.8"
+    }
   }
 }
