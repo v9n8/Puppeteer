@@ -350,10 +350,12 @@ fn old_logs_are_pruned_by_their_own_time() {
 // ---- Source guards -----------------------------------------------------------
 
 /// The body of `fn <name>` in `src`, up to the next top-level item.
-fn body_of<'a>(src: &'a str, name: &str) -> &'a str {
+fn body_of(src: &str, name: &str) -> String {
+    // A CRLF checkout (Windows) has no "\n}\n", so the body would run to the end of the file.
+    let src = src.replace("\r\n", "\n");
     let start = src.find(&format!("fn {name}(")).unwrap_or_else(|| panic!("fn {name} is gone"));
     let rest = &src[start..];
-    &rest[..rest.find("\n}\n").map_or(rest.len(), |end| end + 2)]
+    rest[..rest.find("\n}\n").map_or(rest.len(), |end| end + 2)].to_string()
 }
 
 #[test]
