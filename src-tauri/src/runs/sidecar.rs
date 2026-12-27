@@ -796,9 +796,11 @@ fn ready_declares_heartbeat(ready: &Value) -> bool {
 /// [`is_wake_activity`], messages of subagents (`parent_tool_use_id` set) don't
 /// count: background subagents keep streaming after the parent turn's `result`
 /// (seen in real logs), and treating that as an active turn would block the
-/// drain-close forever and flag a finished turn as "quiet".
+/// drain-close forever and flag a finished turn as "quiet". Codex marks a
+/// sub-agent thread's lines `foreign_thread` instead (collab-input.mjs).
 fn is_main_turn_activity(value: &Value) -> bool {
-    let main_thread = matches!(value.get("parent_tool_use_id"), None | Some(Value::Null));
+    let main_thread = matches!(value.get("parent_tool_use_id"), None | Some(Value::Null))
+        && value.get("foreign_thread").and_then(Value::as_bool) != Some(true);
     match value.get("type").and_then(|t| t.as_str()) {
         Some("assistant") | Some("user") | Some("stream_event") => main_thread,
         Some("system") => value.get("subtype").and_then(|s| s.as_str()) == Some("init"),

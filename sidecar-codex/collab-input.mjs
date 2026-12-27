@@ -38,6 +38,23 @@ export function markForeign(params, sessionThread) {
   return item && foreign ? { ...item, nested: true } : item
 }
 
+// Lines a sub-agent's thread makes (its item/completed) carry
+// `foreign_thread: true`, as Claude's carry `parent_tool_use_id` (Codex gives
+// no spawning tool-use id per thread): the app does not count them as the main
+// turn's progress (runs/sidecar.rs is_main_turn_activity), so a late one
+// cannot reopen a finished turn.
+export function createForeignLines(out) {
+  let foreign = false
+  return {
+    out: (line) => out(foreign ? { ...line, foreign_thread: true } : line),
+    // `emit` is synchronous: every line it writes is the foreign thread's.
+    run(isForeign, emit) {
+      foreign = isForeign
+      try { emit() } finally { foreign = false }
+    },
+  }
+}
+
 const nestedOf = (item) => (item.nested ? { nested: true } : {})
 
 export function collabTaskInput(item) {

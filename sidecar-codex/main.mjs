@@ -69,7 +69,7 @@ import { authCode, bringUpFailure, checkAccount } from './account-check.mjs'
 import { createPlanApproval } from './plan-approval.mjs'
 import { sendSlash, shownItem, slashCall, steerNotice } from './slash.mjs'
 import { createSubAgents } from './sub-agents.mjs'
-import { activityResult, activityToolUse, collabResult, collabTaskInput, markForeign } from './collab-input.mjs'
+import { activityResult, activityToolUse, collabResult, collabTaskInput, createForeignLines, markForeign } from './collab-input.mjs'
 import { createTurnReply } from './turn-reply.mjs'
 import { agentMessageMeta } from './async-question.mjs'
 import { createTurnSummary } from './turn-summary.mjs'
@@ -183,7 +183,9 @@ const KEEP_OPEN = process.env.PUPPETEER_CODEX_KEEP_OPEN === '1'
 // model request) and the turn is interrupted once it has made that many.
 const MAX_TURNS = Math.max(0, Number.parseInt(process.env.PUPPETEER_MAX_TURNS, 10) || 0)
 
-const { out, ctrl, ...flow } = createStdoutFlow()
+const { out: rawOut, ctrl, ...flow } = createStdoutFlow()
+const foreignLines = createForeignLines(rawOut)
+const out = foreignLines.out
 const title = threadTitle(ctrl)
 
 // --- Global safety net -------------------------------------------------------
@@ -1041,7 +1043,7 @@ function onServerMessage(msg) {
         }
         verify.item(p.item)
         if (ownThread) plan.noteItem(p.item)
-        emitItem(turnReply.note(shownItem(markForeign(p, threadId)), ownThread))
+        foreignLines.run(!ownThread, () => emitItem(turnReply.note(shownItem(markForeign(p, threadId)), ownThread)))
         break
       case 'item/agentMessage/delta':
         if (ownThread) streamDelta(p.itemId, 'text', p.delta)

@@ -372,6 +372,31 @@ fn subagent_messages_are_not_main_turn_activity() {
     assert!(!is_main_turn_activity(&drain));
 }
 
+// Codex has no spawning tool-use id per thread: the sidecar marks a sub-agent
+// thread's lines `foreign_thread` instead, and a late one must not reopen the
+// finished main turn.
+#[test]
+fn codex_sub_agent_lines_are_not_main_turn_activity() {
+    let text = serde_json::json!({
+        "type": "assistant", "foreign_thread": true,
+        "message": { "role": "assistant", "content": [{ "type": "text", "text": "Verification: FAIL" }] },
+    });
+    assert!(!is_main_turn_activity(&text));
+    let result = serde_json::json!({
+        "type": "user", "foreign_thread": true,
+        "message": { "role": "user", "content": [{ "type": "tool_result", "tool_use_id": "k8", "content": "" }] },
+    });
+    assert!(!is_main_turn_activity(&result));
+
+    let main = serde_json::json!({
+        "type": "assistant",
+        "message": { "role": "assistant", "content": [{ "type": "text", "text": "Done." }] },
+    });
+    assert!(is_main_turn_activity(&main));
+    let unmarked = serde_json::json!({ "type": "user", "foreign_thread": false, "message": {} });
+    assert!(is_main_turn_activity(&unmarked));
+}
+
 // Deferred drain-close (fix for "AbortError: Stream closed"): when a background
 // task drains to 0, the drain event often arrives just BEFORE the CLI's
 // in-process wake-up turn starts. Closing stdin on it kills that turn's

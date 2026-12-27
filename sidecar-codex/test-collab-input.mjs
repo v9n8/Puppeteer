@@ -4,9 +4,10 @@
 // copied to the description, no other prompt text. Other collab calls keep
 // today's input; their result carries only a finished agent's `Verdict:` line.
 // A v2 spawn (`subAgentActivity`) goes out the same way.
-// A spawn from another thread is marked `nested`. collab-input.mjs, pure.
+// A spawn from another thread is marked `nested`; every line another thread's
+// item writes carries `foreign_thread`. collab-input.mjs, pure.
 import assert from 'node:assert/strict'
-import { activityResult, activityTaskInput, activityToolUse, activityToolUseResult, collabResult, collabTaskInput, collabToolUseResult, markForeign, promptMarker } from './collab-input.mjs'
+import { activityResult, activityTaskInput, activityToolUse, activityToolUseResult, collabResult, collabTaskInput, collabToolUseResult, createForeignLines, markForeign, promptMarker } from './collab-input.mjs'
 
 // What goes out on stdout: undefined fields are dropped.
 const wire = (value) => JSON.parse(JSON.stringify(value))
@@ -118,5 +119,22 @@ assert.equal(markForeign({ threadId: 'T' }, 'T'), undefined, 'no item')
 // Own items carry no `nested` field on the wire.
 assert.equal('nested' in collabTaskInput(spawn), false)
 assert.equal('nested' in activityTaskInput(activity), false)
+
+// Lines written while another thread's item is emitted carry
+// `foreign_thread: true`; any other line is passed through as it is.
+const written = []
+const lines = createForeignLines((line) => written.push(line))
+const plain = { type: 'assistant', message: {} }
+lines.out(plain)
+lines.run(false, () => lines.out(plain))
+lines.run(true, () => { lines.out(plain); lines.out({ type: 'user', message: {} }) })
+assert.equal(written[0], plain, 'outside run: the same line')
+assert.equal(written[1], plain, 'own thread: the same line')
+assert.deepEqual(written.slice(2), [{ type: 'assistant', message: {}, foreign_thread: true }, { type: 'user', message: {}, foreign_thread: true }])
+assert.equal('foreign_thread' in plain, false, 'the line itself is not changed')
+// A throwing emit still clears the mark.
+assert.throws(() => lines.run(true, () => { throw new Error('boom') }), /boom/)
+lines.out(plain)
+assert.equal(written.at(-1), plain, 'cleared after a throw')
 
 console.log(JSON.stringify({ pass: true }))

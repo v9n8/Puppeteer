@@ -258,6 +258,24 @@ check('toolResults', () => {
   assert.equal(result('d1').content, 'hit')
 })
 
+// Every line another thread's item makes is marked, so the app does not count
+// it as the main turn's progress; the main thread's lines, spawns with a
+// foreign sender among them, are not.
+check('foreignLines', () => {
+  const about = (m) => m.message?.content?.[0]?.id ?? m.message?.content?.[0]?.tool_use_id ?? m.message?.content?.[0]?.text
+  const marked = out.filter((m) => m.type === 'assistant' || m.type === 'user')
+  for (const key of ['k8', 'v8', 'Verification: FAIL']) {
+    const of = marked.filter((m) => about(m) === key)
+    assert.ok(of.length > 0, key)
+    for (const m of of) assert.equal(m.foreign_thread, true, key)
+  }
+  for (const key of ['k1', 'v1', 'k7', 'k9', 'c1', 'Done.']) {
+    const of = marked.filter((m) => about(m) === key)
+    assert.ok(of.length > 0, key)
+    for (const m of of) assert.equal('foreign_thread' in m, false, key)
+  }
+})
+
 // Codex's phase goes out on the message when it has one; a null phase adds no field.
 check('phase', () => {
   const message = (text) => out.find((m) => m.type === 'assistant' && m.message.content[0]?.text === text)?.message
