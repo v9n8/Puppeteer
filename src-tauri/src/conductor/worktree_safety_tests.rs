@@ -123,7 +123,7 @@ fn a_worktree_whose_filter_cannot_be_turned_off_counts_as_unsaved() {
 
 #[test]
 fn worktree_git_calls_go_through_the_safe_config() {
-    let source = include_str!("worktree.rs");
+    let source = include_str!("worktree.rs").replace("\r\n", "\n");
     let production = &source[..source.find("#[cfg(test)]").unwrap()];
     let own: Vec<usize> = production.match_indices("Command::new(\"git\")").map(|(at, _)| at).collect();
     assert_eq!(own.len(), 1, "own git commands outside the safe config: {own:?}");

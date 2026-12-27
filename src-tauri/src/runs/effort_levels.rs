@@ -237,8 +237,8 @@ mod tests {
     #[test]
     fn the_table_matches_the_sidecar() {
         let quoted = |ids: &[&str]| ids.iter().map(|i| format!("'{i}'")).collect::<Vec<_>>().join(", ");
-        let sidecar = include_str!("../../../sidecar/effort-levels.mjs");
-        let ui = include_str!("../../../src/lib/engineOptions.ts");
+        let sidecar = include_str!("../../../sidecar/effort-levels.mjs").replace("\r\n", "\n");
+        let ui = include_str!("../../../src/lib/engineOptions.ts").replace("\r\n", "\n");
         for (js, ts, ids) in [
             ("NO_EFFORT_MODELS", "CLAUDE_NO_EFFORT", NO_EFFORT_MODELS),
             ("NO_XHIGH_MODELS", "CLAUDE_NO_XHIGH", NO_XHIGH_MODELS),
