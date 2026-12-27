@@ -148,9 +148,11 @@ pub(crate) fn window_of(status: &crate::commands::stats::BudgetStatus) -> Window
 }
 
 /// The DB side of [`on_run_end`]: the detected reset of a blocked run, now
-/// offered, and armed when the setting is on. `None` (not blocked, or no
-/// reset time anywhere) also withdraws an earlier offer.
-pub async fn settle_end(db: &Db, run_id: &str, end_reason: Option<&str>) -> Option<DateTime<Utc>> {
+/// offered, and armed when the setting is on, unless it is more than
+/// [`MAX_LATE`] old (such an arm could only be skipped as too late, taking the
+/// offer with it). `None` (not blocked, or no reset time anywhere) also
+/// withdraws an earlier offer.
+pub async fn settle_end(db: &Db, run_id: &str, end_reason: Option<&str>, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
     let observed = limit_detect::take(run_id).unwrap_or_default();
     // Most runs end unblocked: no snapshot read for them.
     if !observed.blocked() && end_reason != Some(crate::runs::quota_stop::END_REASON) {
@@ -164,10 +166,10 @@ pub async fn settle_end(db: &Db, run_id: &str, end_reason: Option<&str>) -> Opti
         .filter(|s| s.source == "plan")
         .map(|s| window_of(&s));
     let reset = limit_detect::detect(&observed, &engine, end_reason, window.as_ref())
-        .filter(|at| *at <= Utc::now() + MAX_AHEAD);
+        .filter(|at| *at <= now + MAX_AHEAD);
     set_offer(run_id, reset);
     let at = reset?;
-    if is_enabled(db).await && !fired_for(run_id, at) {
+    if now <= at + MAX_LATE && is_enabled(db).await && !fired_for(run_id, at) {
         let mode = crate::runs::auto_send::ran_mode(db, run_id).await;
         if let Err(e) = arm(db, run_id, at, mode.as_deref()).await {
             tracing::warn!(event = "limit_resume_arm_failed", run_id = %run_id, error = %e);
@@ -179,7 +181,7 @@ pub async fn settle_end(db: &Db, run_id: &str, end_reason: Option<&str>) -> Opti
 /// At a sidecar's exit, before its `run:done`: so the quota notice that
 /// `run:done` opens already knows the reset.
 pub async fn on_run_end(app: &AppHandle, db: &Db, run_id: &str, end_reason: Option<&str>) {
-    if settle_end(db, run_id, end_reason).await.is_some() {
+    if settle_end(db, run_id, end_reason, Utc::now()).await.is_some() {
         emit_changed(Some(app), run_id);
     }
 }

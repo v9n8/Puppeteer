@@ -87,7 +87,7 @@ async fn claude_rejected_event_arms_at_its_reset() {
     let db = db(&[("ac15", "claude", "failed")]).await;
     setting(&db, true).await;
     claude_rejected("ac15", Some(t().timestamp()));
-    assert_eq!(settle_end(&db, "ac15", None).await, Some(t()));
+    assert_eq!(settle_end(&db, "ac15", None, t()).await, Some(t()));
     assert_eq!(armed(&db, "ac15").await.as_deref(), Some(T));
 }
 
@@ -95,7 +95,7 @@ async fn claude_rejected_event_arms_at_its_reset() {
 async fn setting_off_only_offers_the_reset() {
     let db = db(&[("ac16", "claude", "failed")]).await;
     claude_rejected("ac16", Some(t().timestamp()));
-    assert_eq!(settle_end(&db, "ac16", None).await, Some(t()));
+    assert_eq!(settle_end(&db, "ac16", None, t()).await, Some(t()));
     assert_eq!(armed(&db, "ac16").await, None);
     let info = info(&db, "ac16").await.unwrap();
     assert_eq!(info, LimitResumeInfo { resume_at: None, reset_at: Some(T.into()) });
@@ -187,11 +187,11 @@ async fn no_reset_anywhere_means_no_offer() {
     let db = db(&[("ac81", "claude", "failed"), ("ac81-codex", "codex", "failed")]).await;
     setting(&db, true).await;
     claude_rejected("ac81", None);
-    assert_eq!(settle_end(&db, "ac81", None).await, None);
+    assert_eq!(settle_end(&db, "ac81", None, t()).await, None);
     assert_eq!(info(&db, "ac81").await.unwrap(), LimitResumeInfo::default());
     // Codex 429 with neither a spent window nor a parsed time.
     observe("ac81-codex", "codex", &json!({ "type": "result", "is_error": true, "limit_blocked": true }));
-    assert_eq!(settle_end(&db, "ac81-codex", None).await, None);
+    assert_eq!(settle_end(&db, "ac81-codex", None, t()).await, None);
     assert_eq!(info(&db, "ac81-codex").await.unwrap(), LimitResumeInfo::default());
 }
 
@@ -208,8 +208,8 @@ async fn a_quota_stop_arms_at_the_over_window_reset() {
     });
     crate::commands::settings::set_setting(&db, "plan_usage", &snapshot.to_string()).await.unwrap();
     // Not blocked by the plan, and not a quota stop: nothing.
-    assert_eq!(settle_end(&db, "ac82", None).await, None);
-    assert_eq!(settle_end(&db, "ac82", Some(crate::runs::quota_stop::END_REASON)).await, parse(&reset));
+    assert_eq!(settle_end(&db, "ac82", None, Utc::now()).await, None);
+    assert_eq!(settle_end(&db, "ac82", Some(crate::runs::quota_stop::END_REASON), Utc::now()).await, parse(&reset));
     assert_eq!(armed(&db, "ac82").await, Some(reset));
 }
 
@@ -243,7 +243,7 @@ async fn two_arms_are_one_arm_and_one_send() {
     let db = db(&[("ac84", "claude", "failed")]).await;
     setting(&db, true).await;
     claude_rejected("ac84", Some(t().timestamp()));
-    settle_end(&db, "ac84", None).await;
+    settle_end(&db, "ac84", None, t()).await;
     // The click after the setting armed it, then a second click.
     arm(&db, "ac84", offer("ac84").unwrap(), Some("plan")).await.unwrap();
     arm(&db, "ac84", offer("ac84").unwrap(), Some("plan")).await.unwrap();
@@ -262,7 +262,7 @@ async fn a_plan_run_with_a_wider_default_continues_in_plan() {
     // Claude: the mode its sidecar was launched in.
     crate::runs::auto_send::note_launch("h2-claude", "plan");
     claude_rejected("h2-claude", Some(t().timestamp()));
-    settle_end(&db, "h2-claude", None).await;
+    settle_end(&db, "h2-claude", None, t()).await;
     assert_eq!(armed_mode(&db, "h2-claude").await.as_deref(), Some("plan"));
     // Codex: the mode its last turn ran in wins over the launch (a chip change on a live thread).
     crate::runs::auto_send::note_launch("h2-codex", "acceptEdits");
@@ -283,7 +283,7 @@ async fn an_unknown_mode_is_a_loud_skip_never_a_default() {
     setting(&db, true).await;
     assert_eq!(crate::runs::auto_send::ran_mode(&db, "h2-unknown").await, None);
     claude_rejected("h2-unknown", Some(t().timestamp()));
-    settle_end(&db, "h2-unknown", None).await;
+    settle_end(&db, "h2-unknown", None, t()).await;
     assert_eq!(armed(&db, "h2-unknown").await.as_deref(), Some(T));
     assert_eq!(armed_mode(&db, "h2-unknown").await, None);
     let (out, sent) = fire(&db, t() + Duration::from_secs(61), Ok(())).await;
@@ -318,19 +318,37 @@ async fn a_reset_is_auto_armed_once_and_a_far_one_is_not_believed() {
     setting(&db, true).await;
     crate::runs::auto_send::note_launch("l2", "plan");
     claude_rejected("l2", Some(t().timestamp()));
-    settle_end(&db, "l2", None).await;
+    settle_end(&db, "l2", None, t()).await;
     let (out, _) = fire(&db, t() + Duration::from_secs(61), Ok(())).await;
     assert_eq!(out, vec![("l2".to_string(), Outcome::Sent)]);
     // The plan rejects the continue with the same (stale) reset: offered, not re-armed.
     claude_rejected("l2", Some(t().timestamp()));
-    assert_eq!(settle_end(&db, "l2", None).await, Some(t()));
+    assert_eq!(settle_end(&db, "l2", None, t()).await, Some(t()));
     assert_eq!(armed(&db, "l2").await, None);
     assert_eq!(info(&db, "l2").await.unwrap().reset_at.as_deref(), Some(T));
     // A reset weeks away is no reset.
     let far = Utc::now() + Duration::from_secs(30 * 24 * 3600);
     claude_rejected("l2-far", Some(far.timestamp()));
-    assert_eq!(settle_end(&db, "l2-far", None).await, None);
+    assert_eq!(settle_end(&db, "l2-far", None, t()).await, None);
     assert_eq!(armed(&db, "l2-far").await, None);
+}
+
+/// A reset already more than [`MAX_LATE`] old is offered, never armed (the
+/// arm could only be skipped as too late); an hour-old one still arms.
+#[tokio::test]
+async fn a_reset_past_the_late_limit_is_offered_not_armed() {
+    let db = db(&[("fu17-old", "claude", "failed"), ("fu17-hour", "claude", "failed")]).await;
+    setting(&db, true).await;
+    let now = Utc::now();
+    let old = parse(&fmt(now - Duration::from_secs(25 * 3600))).unwrap();
+    claude_rejected("fu17-old", Some(old.timestamp()));
+    assert_eq!(settle_end(&db, "fu17-old", None, now).await, Some(old));
+    assert_eq!(armed(&db, "fu17-old").await, None);
+    assert_eq!(info(&db, "fu17-old").await.unwrap().reset_at, Some(fmt(old)));
+    let hour = parse(&fmt(now - Duration::from_secs(3600))).unwrap();
+    claude_rejected("fu17-hour", Some(hour.timestamp()));
+    assert_eq!(settle_end(&db, "fu17-hour", None, now).await, Some(hour));
+    assert_eq!(armed(&db, "fu17-hour").await, Some(fmt(hour)));
 }
 
 /// `fired()` keeps a reset only while an arm for it could still send: one
