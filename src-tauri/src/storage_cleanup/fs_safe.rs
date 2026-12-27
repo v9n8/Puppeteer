@@ -96,15 +96,25 @@ pub fn newest_mtime(path: &Path) -> Option<SystemTime> {
 }
 
 /// Bytes and files under `path` (a file counts as one), links not followed.
+/// Not even when `path` itself is a link: cleanup removes only the link, so
+/// walkdir's default of walking into a linked root folder would size the target.
 pub fn size_of(path: &Path) -> (u64, u64) {
     WalkDir::new(path)
         .follow_links(false)
+        .follow_root_links(false)
         .into_iter()
         .filter_map(|e| e.ok())
         .filter(|e| !e.file_type().is_dir())
         .fold((0, 0), |(bytes, files), e| {
             (bytes + e.metadata().map(|m| m.len()).unwrap_or(0), files + 1)
         })
+}
+
+/// [`size_of`] for a category folder (`<app data>/logs`, ...). Cleanup removes
+/// the items inside it and resolves the folder through a link, so a linked
+/// category folder is sized by its target.
+pub fn size_of_root(path: &Path) -> (u64, u64) {
+    size_of(&path.canonicalize().unwrap_or_else(|_| path.to_path_buf()))
 }
 
 #[cfg(test)]
@@ -226,6 +236,25 @@ pub(crate) mod tests {
         write(&root.join("a/b/new.txt"));
         assert!(newest_mtime(&root.join("a")).unwrap() > old + std::time::Duration::from_secs(86_400));
         fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn size_of_counts_a_symlink_as_the_link_itself() {
+        let base = temp_dir("fs-size-link");
+        let big = base.join("target/big.jsonl");
+        write(&big);
+        fs::write(&big, vec![b'x'; 4096]).unwrap();
+        write(&base.join("target/other.txt"));
+        std::os::unix::fs::symlink(&big, base.join("file-link")).unwrap();
+        std::os::unix::fs::symlink(base.join("target"), base.join("dir-link")).unwrap();
+        for name in ["file-link", "dir-link"] {
+            let link = base.join(name);
+            let own = fs::symlink_metadata(&link).unwrap().len();
+            assert_eq!(size_of(&link), (own, 1), "{name}");
+        }
+        assert_eq!(size_of_root(&base.join("dir-link")), (4097, 2), "a category folder is sized through the link");
+        fs::remove_dir_all(&base).unwrap();
     }
 
     /// Set the modification time of a file or a folder (Windows opens a folder

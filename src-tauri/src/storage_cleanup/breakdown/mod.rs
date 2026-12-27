@@ -250,7 +250,7 @@ pub async fn breakdown(ctx: &Ctx, scope: &Scope) -> Result<StorageBreakdown, Str
             out.push(sized(ROW_CODEX_ACCOUNTS, codex_accounts_size(&app_data)));
         }
         if scan(CAT_WORKTREES) {
-            out.push(sized(CAT_WORKTREES, super::fs_safe::size_of(&app_data.join("worktrees"))));
+            out.push(sized(CAT_WORKTREES, super::fs_safe::size_of_root(&app_data.join("worktrees"))));
         }
         out
     })

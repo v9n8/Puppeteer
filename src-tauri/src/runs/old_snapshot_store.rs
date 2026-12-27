@@ -22,7 +22,7 @@ fn remove(data_root: &Path) -> Result<Option<(u64, u64)>, String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(e.to_string()),
     };
-    // `size_of` would walk into a linked root: a link is not ours to measure.
+    // A link is removed as a link: it frees nothing worth counting.
     let freed = if meta.is_dir() { fs_safe::size_of(&store) } else { (0, 0) };
     fs_safe::remove_under(data_root, &store)?;
     Ok(Some(freed))
