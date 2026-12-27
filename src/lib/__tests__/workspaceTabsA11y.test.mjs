@@ -1,7 +1,8 @@
 // Workspace tabs must be closable from the keyboard: the close X is its own <button> beside the
-// tab button (not nested inside it), Delete / Backspace on a tab closes it, and the open tab is
-// announced as the current page. Drag-reorder measures and moves the wrapper, so tab + X move
-// together. Source checks on the template (the wiring, not the rendered tree).
+// tab button (not nested inside it), Delete / Backspace on a tab closes it and leaves focus on the
+// tab now in its place, and the open tab is announced as the current page. Drag-reorder measures
+// and moves the wrapper, so tab + X move together. Source checks on the template (the wiring, not
+// the rendered tree).
 // Run: node --test src/lib/__tests__/workspaceTabsA11y.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -54,7 +55,15 @@ test('the tab button marks the open tab and closes on Delete / Backspace', () =>
   const tag = tagOf('@click="onTabClick(')
   assert.ok(tag.startsWith('<button'), tag)
   assert.match(tag, /:aria-current="tab\.projectId === activeProjectId \? 'page' : undefined"/)
-  assert.match(tag, /@keydown\.delete(\.prevent)?="closeTab\(tab\.projectId\)"/)
+  assert.match(tag, /@keydown\.delete(\.prevent)?="closeTabByKey\(tab\.projectId\)"/)
+})
+
+test('closing a tab from the keyboard moves focus to the tab now in its place, not to <body>', () => {
+  const body = raw.slice(raw.indexOf('async function closeTabByKey('), raw.indexOf('async function closeTabs('))
+  assert.match(body, /await closeTab\(projectId\)/)
+  assert.match(body, /if \(tabsStore\.has\(projectId\)\) return/)
+  assert.match(body, /await nextTick\(\)/)
+  assert.match(body, /\[Math\.min\(index, tabButtons\.length - 1\)\]\?\.focus\(\)/)
 })
 
 test('the drag handle is the wrapper that holds both the tab button and the X', () => {

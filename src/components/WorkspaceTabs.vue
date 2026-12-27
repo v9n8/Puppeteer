@@ -148,6 +148,17 @@ async function closeTab(projectId: string, e?: MouseEvent) {
   }
 }
 
+/** Delete on a focused tab: focus moves to the tab taking its place (the previous one if it was last), not to <body>. */
+async function closeTabByKey(projectId: string) {
+  const index = tabsStore.tabs.findIndex((tab) => tab.projectId === projectId)
+  await closeTab(projectId)
+  if (tabsStore.has(projectId)) return
+  await nextTick()
+  const tabButtons = stripRef.value?.querySelectorAll<HTMLElement>('[data-drag-index] > button:first-of-type')
+  if (!tabButtons?.length) return
+  tabButtons[Math.min(index, tabButtons.length - 1)]?.focus()
+}
+
 /** Close other / right / all tabs. Losing the tab on screen lands on the one right-clicked. */
 async function closeTabs(projectId: string, scope: TabCloseScope) {
   const ids = tabsToClose(tabsStore.tabs.map((tab) => tab.projectId), projectId, scope)
@@ -305,7 +316,7 @@ async function jumpTo(projectId: string) {
           @mousedown.middle.prevent
           @auxclick.middle="closeTab(tab.projectId, $event)"
           @contextmenu.prevent="openMenu(tab.projectId, $event)"
-          @keydown.delete.prevent="closeTab(tab.projectId)"
+          @keydown.delete.prevent="closeTabByKey(tab.projectId)"
         >
           <!-- project colour dot; amber = awaiting permission, ping = running -->
           <span class="relative flex h-2 w-2 shrink-0">

@@ -166,6 +166,10 @@ export function useDragSort(options: UseDragSortOptions) {
     dragTo.value = null
     dragX.value = 0
     dragY.value = 0
+    // The click a drop fires comes right after pointerup, before this timer, so
+    // it is still swallowed; a drag released where no click follows (off the
+    // item, or cancelled) must not eat the next keyboard Enter/Space instead.
+    if (dragged) setTimeout(() => { dragged = false }, 0)
   }
 
   function end() {
