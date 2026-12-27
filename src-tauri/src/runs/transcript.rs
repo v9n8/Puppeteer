@@ -163,16 +163,19 @@ pub fn redact(text: &str) -> String {
     let mut out: Vec<u8> = Vec::with_capacity(s.len());
     let mut i = 0;
     while i < s.len() {
-        let hit = url_credentials(s, i).or_else(|| {
-            if i > 0 && is_token_byte(s[i - 1]) {
-                return None;
-            }
-            pem_block(s, i)
-                .map(|end| (end, "[redacted private key]".to_string()))
-                .or_else(|| prefixed_token(s, i).or_else(|| jwt(s, i)).map(|end| (end, REDACTED.to_string())))
-                .or_else(|| bearer(s, i))
-                .or_else(|| assignment(s, i))
-        });
+        // A PEM header is tried at every byte: keys follow `-----` or a JSON `\n` escape.
+        let hit = url_credentials(s, i)
+            .or_else(|| pem_block(s, i).map(|end| (end, "[redacted private key]".to_string())))
+            .or_else(|| {
+                if i > 0 && is_token_byte(s[i - 1]) {
+                    return None;
+                }
+                prefixed_token(s, i)
+                    .or_else(|| jwt(s, i))
+                    .map(|end| (end, REDACTED.to_string()))
+                    .or_else(|| bearer(s, i))
+                    .or_else(|| assignment(s, i))
+            });
         match hit {
             Some((end, replacement)) => {
                 out.extend_from_slice(replacement.as_bytes());
@@ -474,6 +477,31 @@ mod tests {
             (
                 "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXk\n-----END OPENSSH PRIVATE KEY-----\nafter",
                 "[redacted private key]\nafter",
+            ),
+        ];
+        for (input, want) in cases {
+            assert_eq!(redact(input), want, "{input}");
+        }
+    }
+
+    #[test]
+    fn redact_hides_a_key_glued_to_the_text_before_it() {
+        let cases = [
+            (
+                "{\"tls\":\"-----BEGIN CERTIFICATE-----\\nMIIC\\n-----END CERTIFICATE-----\\n\
+                 -----BEGIN PRIVATE KEY-----\\nMIIEsecret\\n-----END PRIVATE KEY-----\\n\"}",
+                "{\"tls\":\"-----BEGIN CERTIFICATE-----\\nMIIC\\n-----END CERTIFICATE-----\\n\
+                 [redacted private key]\\n\"}",
+            ),
+            (
+                "-----BEGIN CERTIFICATE-----\nMIIC\n-----END CERTIFICATE----------BEGIN RSA PRIVATE KEY-----\n\
+                 MIIEsecret\n-----END RSA PRIVATE KEY-----\nafter",
+                "-----BEGIN CERTIFICATE-----\nMIIC\n-----END CERTIFICATE-----[redacted private key]\nafter",
+            ),
+            (
+                "-----BEGIN PRIVATE KEY-----a1-----END PRIVATE KEY----------BEGIN PRIVATE KEY-----b2\
+                 -----END PRIVATE KEY----------BEGIN PRIVATE KEY-----c3-----END PRIVATE KEY-----",
+                "[redacted private key][redacted private key][redacted private key]",
             ),
         ];
         for (input, want) in cases {
