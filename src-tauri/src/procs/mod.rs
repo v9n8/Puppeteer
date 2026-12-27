@@ -22,6 +22,8 @@ pub mod quit;
 mod hide_console_tests;
 #[cfg(test)]
 mod stop_tests;
+#[cfg(unix)]
+mod stop_wait;
 mod win_ps;
 
 pub(crate) use win_ps::cli_tree::CliTree;
@@ -572,7 +574,9 @@ fn signal_group(pgid: u32, sig: libc::c_int) -> bool {
 
 /// Stop processes: SIGTERM (SIGKILL when `force`), wait up to `wait` for them
 /// to exit, then SIGKILL whatever is left. Identity is re-checked against a
-/// fresh `ps` snapshot before every signal, so a recycled pid is never hit.
+/// fresh `ps` snapshot before every signal while `ps` works; if the last poll
+/// failed, the deadline SIGKILL goes to the set last verified (a small
+/// pid-reuse window, accepted so a process ignoring SIGTERM is not left alive).
 /// Returns how many processes were signalled. Windows has no graceful phase:
 /// the processes are terminated, then waited for (`win_ps`).
 pub async fn terminate(
@@ -626,25 +630,22 @@ pub fn terminate_blocking(
         if force {
             return live.len();
         }
-        let deadline = Instant::now() + wait;
-        loop {
-            std::thread::sleep(Duration::from_millis(150));
-            let Some(rows) = ps::snapshot() else { break };
-            let (left, left_groups) = still_ours(&rows);
-            if left.is_empty() {
-                break;
-            }
-            if Instant::now() >= deadline {
-                for g in &left_groups {
+        let count = live.len();
+        stop_wait::wait_then_kill(
+            (live, live_groups),
+            wait,
+            Duration::from_millis(150),
+            || ps::snapshot().map(|rows| still_ours(&rows)),
+            |left, left_groups| {
+                for g in left_groups {
                     signal_group(*g, libc::SIGKILL);
                 }
-                for p in &left {
+                for p in left {
                     signal_pid(*p, libc::SIGKILL);
                 }
-                break;
-            }
-        }
-        live.len()
+            },
+        );
+        count
     }
     #[cfg(not(unix))]
     {
