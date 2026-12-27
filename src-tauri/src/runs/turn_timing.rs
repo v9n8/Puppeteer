@@ -53,8 +53,11 @@ impl TurnTiming {
     }
 
     /// A raw engine message: `system/init`, or the turn's first output.
+    /// Sub-agent lines don't count: Claude sets `parent_tool_use_id` on them,
+    /// Codex marks them `foreign_thread` (as in `is_main_turn_activity`).
     pub fn on_event(&mut self, now: Instant, value: &Value) {
-        let main_thread = matches!(value.get("parent_tool_use_id"), None | Some(Value::Null));
+        let main_thread = matches!(value.get("parent_tool_use_id"), None | Some(Value::Null))
+            && value.get("foreign_thread").and_then(Value::as_bool) != Some(true);
         match value.get("type").and_then(Value::as_str) {
             Some("system") if value.get("subtype").and_then(Value::as_str) == Some("init") => {
                 if self.spawn.is_some() {
@@ -225,6 +228,23 @@ mod tests {
         let record = timing.finish(at(t0, 300), Some(at(t0, 100)), "claude");
         assert!(record["first_token_ms"].is_null());
         assert_eq!(record["fresh_process"], true);
+    }
+
+    #[test]
+    fn codex_subagent_lines_are_not_the_first_token() {
+        let t0 = Instant::now();
+        let mut timing = TurnTiming::new(marks(t0, None));
+        timing.on_event(at(t0, 150), &json!({ "type": "assistant", "foreign_thread": true, "message": {} }));
+        timing.on_event(at(t0, 400), &json!({ "type": "assistant", "foreign_thread": false, "message": {} }));
+        let record = timing.finish(at(t0, 500), Some(at(t0, 100)), "codex");
+        assert_eq!(record["first_token_ms"], 300);
+
+        // A late sub-agent line after the turn's end must not leave a mark
+        // for the next turn either.
+        timing.on_event(at(t0, 600), &json!({ "type": "assistant", "foreign_thread": true }));
+        timing.on_event(at(t0, 800), &json!({ "type": "assistant", "message": {} }));
+        let record = timing.finish(at(t0, 900), Some(at(t0, 700)), "codex");
+        assert_eq!(record["first_token_ms"], 100);
     }
 
     #[test]
