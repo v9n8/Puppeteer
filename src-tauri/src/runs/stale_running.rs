@@ -10,14 +10,16 @@
 //! then ends the row so the resume's conditional mark can win.
 
 use crate::db::Db;
+use crate::remote::RemoteBus;
 use crate::runs::{claim, final_write, finishing, RunRegistry};
 
 /// Ends a stale `running` row: with the final write parked for the retry
 /// when there is one and it lands (`final_write`), else as `cancelled`; `end_reason` is
 /// left as it is (the resume's mark rewrites it). Refused with
 /// [`claim::ALREADY_ACTIVE`] while the run is registered or a drain of it is
-/// alive (a Stop before its tail: that drain ends it).
-pub(crate) async fn repair(db: &Db, registry: &RunRegistry, run_id: &str) -> Result<(), String> {
+/// alive (a Stop before its tail: that drain ends it). Announces a log change
+/// on `bus` when it ends the row.
+pub(crate) async fn repair(db: &Db, registry: &RunRegistry, run_id: &str, bus: Option<&RemoteBus>) -> Result<(), String> {
     let (table, pending) = {
         let reg = registry.lock().await;
         if reg.contains_key(run_id) || finishing::drain_alive(&reg, run_id) {
@@ -37,13 +39,22 @@ pub(crate) async fn repair(db: &Db, registry: &RunRegistry, run_id: &str) -> Res
     };
     // No parked write, or one that landed on nothing (a newer turn's start is
     // past its guard): the row still has to stop reading `running`.
-    if !landed {
+    let cancelled = if landed {
+        false
+    } else {
         sqlx::query("UPDATE runs SET status = 'cancelled', finished_at = ? WHERE id = ? AND status = 'running'")
             .bind(crate::conductor::turn_key::stamp())
             .bind(run_id)
             .execute(db)
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| e.to_string())?
+            .rows_affected()
+            > 0
+    };
+    // A Remote replay parked on this run waits for its turn's end, which a
+    // stale row never sends: announce the change, as a landed final write does.
+    if landed || cancelled {
+        crate::runs::log_changed::publish(bus, run_id);
     }
     tracing::info!(event = "run_stale_running_repaired", run_id = %run_id, pending = pending.is_some());
     Ok(())
@@ -52,6 +63,7 @@ pub(crate) async fn repair(db: &Db, registry: &RunRegistry, run_id: &str) -> Res
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::remote::RemoteRunEvent;
     use crate::runs::busy_db_tests::{busy_db, running_row};
     use crate::runs::final_write::FinalWrite;
     use crate::runs::new_registry;
@@ -71,7 +83,7 @@ mod tests {
         running_row(&busy.db, "sr-stale").await;
         let registry = new_registry();
         let _claim = claim::take(&registry, "sr-stale").await.unwrap();
-        repair(&busy.db, &registry, "sr-stale").await.unwrap();
+        repair(&busy.db, &registry, "sr-stale", None).await.unwrap();
         let (status, finished_at): (String, Option<String>) =
             sqlx::query_as("SELECT status, finished_at FROM runs WHERE id = 'sr-stale'").fetch_one(&busy.db).await.unwrap();
         assert_eq!(status, "cancelled");
@@ -96,7 +108,7 @@ mod tests {
         };
         static SLOW: [Duration; 1] = [Duration::from_millis(200)];
         let task = final_write::spawn_retry(busy.db.clone(), registry.clone(), table, "sr-pending".into(), 7, write, &SLOW, None);
-        repair(&busy.db, &registry, "sr-pending").await.unwrap();
+        repair(&busy.db, &registry, "sr-pending", None).await.unwrap();
         assert_eq!(status_of(&busy.db, "sr-pending").await, "done");
         assert!(finishing::pending(&*registry.lock().await, "sr-pending").is_none());
         tokio::time::timeout(Duration::from_secs(1), task).await.expect("the task ends").unwrap();
@@ -119,7 +131,7 @@ mod tests {
         let table = claim::table_of(&*registry.lock().await);
         let write = FinalWrite { status: "done", finished_at: guard_at.clone(), output_path: "/tmp/sr.log".into(), guard_at, end_reason: None };
         finishing::park_pending(table, "sr-superseded", 9, write);
-        repair(&busy.db, &registry, "sr-superseded").await.unwrap();
+        repair(&busy.db, &registry, "sr-superseded", None).await.unwrap();
         assert_eq!(status_of(&busy.db, "sr-superseded").await, "cancelled");
         assert!(finishing::pending(&*registry.lock().await, "sr-superseded").is_none());
         assert_eq!(claim::won(sqlx::query(MARK).bind("sr-superseded").execute(&busy.db).await), Ok(()));
@@ -133,7 +145,7 @@ mod tests {
         running_row(&busy.db, "sr-live").await;
         let registry = new_registry();
         let life = finishing::begin(&registry, "sr-live", 8).await;
-        assert_eq!(repair(&busy.db, &registry, "sr-live").await, Err(claim::ALREADY_ACTIVE.to_string()));
+        assert_eq!(repair(&busy.db, &registry, "sr-live", None).await, Err(claim::ALREADY_ACTIVE.to_string()));
         assert_eq!(status_of(&busy.db, "sr-live").await, "running");
         drop(life);
     }
@@ -149,7 +161,7 @@ mod tests {
         let resume = async {
             let _claim = claim::take(&registry, "sr-resume").await?;
             if status_of(&busy.db, "sr-resume").await == "running" {
-                repair(&busy.db, &registry, "sr-resume").await?;
+                repair(&busy.db, &registry, "sr-resume", None).await?;
             }
             claim::won(sqlx::query(MARK).bind("sr-resume").execute(&busy.db).await)?;
             spawned.fetch_add(1, Ordering::SeqCst);
@@ -158,6 +170,54 @@ mod tests {
         assert_eq!(resume.await, Ok(()));
         assert_eq!(spawned.load(Ordering::SeqCst), 1);
         assert_eq!(status_of(&busy.db, "sr-resume").await, "running");
+    }
+
+    /// The run ids of the `LogChanged` events `rx` holds.
+    fn log_changes(rx: &mut tokio::sync::broadcast::Receiver<RemoteRunEvent>) -> Vec<String> {
+        std::iter::from_fn(|| rx.try_recv().ok())
+            .filter_map(|ev| match ev {
+                RemoteRunEvent::LogChanged { run_id } => Some(run_id),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// A Remote replay parked on the run waits for its turn's end, which a
+    /// stale row never sends: a repair that ends the row (cancelled, or its
+    /// parked final write landed) announces a log change; one that changes
+    /// nothing, or is refused, announces none.
+    #[tokio::test]
+    async fn a_repair_that_ends_the_row_announces_a_log_change() {
+        let busy = busy_db(Duration::from_secs(1)).await;
+        let registry = new_registry();
+        let bus = RemoteBus::new();
+        let mut rx = bus.subscribe();
+
+        running_row(&busy.db, "sr-announce").await;
+        repair(&busy.db, &registry, "sr-announce", Some(&bus)).await.unwrap();
+        assert_eq!(status_of(&busy.db, "sr-announce").await, "cancelled");
+        assert_eq!(log_changes(&mut rx), ["sr-announce"]);
+
+        running_row(&busy.db, "sr-announce-landed").await;
+        let table = claim::table_of(&*registry.lock().await);
+        let now = chrono::Utc::now().to_rfc3339();
+        let write = FinalWrite { status: "done", finished_at: now.clone(), output_path: "/tmp/sr.log".into(), guard_at: now, end_reason: None };
+        finishing::park_pending(table, "sr-announce-landed", 11, write);
+        repair(&busy.db, &registry, "sr-announce-landed", Some(&bus)).await.unwrap();
+        assert_eq!(status_of(&busy.db, "sr-announce-landed").await, "done");
+        assert_eq!(log_changes(&mut rx), ["sr-announce-landed"], "one change for the landed write");
+
+        // The row no longer reads `running` (ended meanwhile): nothing changed.
+        running_row(&busy.db, "sr-announce-ended").await;
+        sqlx::query("UPDATE runs SET status = 'done' WHERE id = 'sr-announce-ended'").execute(&busy.db).await.unwrap();
+        repair(&busy.db, &registry, "sr-announce-ended", Some(&bus)).await.unwrap();
+        assert!(log_changes(&mut rx).is_empty(), "no row changed");
+
+        running_row(&busy.db, "sr-announce-live").await;
+        let life = finishing::begin(&registry, "sr-announce-live", 12).await;
+        assert!(repair(&busy.db, &registry, "sr-announce-live", Some(&bus)).await.is_err());
+        assert!(log_changes(&mut rx).is_empty(), "a refused repair announces nothing");
+        drop(life);
     }
 
     /// Resume needs an AppHandle, so check in the source that it repairs a
@@ -169,7 +229,7 @@ mod tests {
         let body = &src[src.find("pub(crate) async fn resume_run_with(").unwrap()..];
         let body = &body[..body.find("\n}\n").unwrap()];
         let claim = body.find("let claim = crate::runs::claim::take(&registry, &run_id).await?;").expect("claim");
-        let repair = body.find("crate::runs::stale_running::repair(db.inner(), &registry, &run_id).await?;").expect("repair");
+        let repair = body.find("crate::runs::stale_running::repair(db.inner(), &registry, &run_id, app.try_state::<crate::remote::RemoteBus>().as_deref()).await?;").expect("repair");
         let mark = body.find("sqlx::query(&mark_running)").expect("mark");
         assert!(claim < repair && repair < mark);
         assert!(body[..repair].ends_with("if status == \"running\" {\n        "), "only for a `running` row");

@@ -515,7 +515,7 @@ async fn a_parked_drain_is_no_live_turn() {
     let _parked_drain = finishing::begin(&registry, "wi-stale", generation).await;
     let lease = lease(&registry, "wi-stale").await.expect("leased");
     assert!(!finishing::drain_alive(&*registry.lock().await, "wi-stale"));
-    crate::runs::stale_running::repair(&db, &registry, "wi-stale").await.expect("not already active");
+    crate::runs::stale_running::repair(&db, &registry, "wi-stale", None).await.expect("not already active");
     assert_eq!(row(&db, "wi-stale").await.0, "cancelled");
     drop(lease);
     let (live_generation, _live_echo) = live(&registry, "wi-stale-live").await;

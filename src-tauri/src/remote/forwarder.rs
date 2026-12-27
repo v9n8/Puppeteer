@@ -319,6 +319,9 @@ pub async fn forward_loop(
             }
             Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
                 tracing::warn!(event = "remote_forward_lagged", skipped = n);
+                // A parked run's `Done` may be among the dropped events: let
+                // the replay worker read those runs' status again.
+                replays.wake_parked();
                 // Events were dropped from the bus ring before we read them, so
                 // the Controller's transcript now has a silent hole. Tell it, so
                 // it can backfill with request_history instead of

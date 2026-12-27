@@ -87,7 +87,8 @@ impl Coalescer {
     }
 
     /// A run that was mid-turn at a fire: set aside, its status not read again
-    /// until its turn ends ([`Self::ended`]) or its log changes again.
+    /// until its turn ends ([`Self::ended`]), its log changes again, or the bus
+    /// lags ([`Self::wake_parked`]).
     pub(crate) fn park(&mut self, run_id: String) {
         self.busy.insert(run_id);
     }
@@ -98,12 +99,21 @@ impl Coalescer {
             self.note(run_id.to_string(), at);
         }
     }
+
+    /// The bus dropped events (a lag): a parked run's `Done` may be among
+    /// them, so every parked run is due again; one still mid-turn is parked again.
+    pub(crate) fn wake_parked(&mut self, at: Instant) {
+        for run_id in std::mem::take(&mut self.busy) {
+            self.note(run_id, at);
+        }
+    }
 }
 
 /// What the forward loop tells the worker.
 enum Change {
     Log(String),
     Ended(String),
+    WakeParked,
 }
 
 /// Where a fire sends its frames.
@@ -146,6 +156,11 @@ impl Replays {
         let _ = self.tx.send((Change::Ended(run_id), Instant::now()));
     }
 
+    /// The forward loop lagged: every parked run is due again. Never waits.
+    pub(crate) fn wake_parked(&self) {
+        let _ = self.tx.send((Change::WakeParked, Instant::now()));
+    }
+
     #[cfg(test)]
     fn abort_handle(&self) -> tokio::task::AbortHandle {
         self.task.abort_handle()
@@ -166,6 +181,7 @@ async fn worker(sink: Sink, mut rx: mpsc::UnboundedReceiver<(Change, Instant)>) 
             changed = rx.recv() => match changed {
                 Some((Change::Log(run_id), at)) => co.note(run_id, at),
                 Some((Change::Ended(run_id), at)) => co.ended(&run_id, at),
+                Some((Change::WakeParked, at)) => co.wake_parked(at),
                 None => return,
             },
             _ = async {
@@ -213,7 +229,16 @@ async fn fire(sink: &Sink, co: &mut Coalescer) {
         }
         if let Some(path) = crate::remote::handler::resolve_run_log(db, &run_id).await {
             let log = replay_live::live_log(&scope.registry, &run_id).await;
-            let sent = replay_held(&turn, session, room_id, &run_id, &path, log, out, seq).await;
+            let (total, batches) = replay_live::replay_batches(path, log).await;
+            // A turn that started during the read streamed live frames ahead
+            // of our first batch, which the Controller would drop: set the run
+            // aside, so its `Done` replays it whole.
+            if is_running(db, &run_id).await {
+                co.park(run_id);
+                busy += 1;
+                continue;
+            }
+            let sent = send_batches(&turn, session, room_id, &run_id, total, batches, out, seq);
             tracing::debug!(event = "remote_log_replay", run_id = %run_id, lines = sent);
         }
         drop(turn);
@@ -248,12 +273,13 @@ async fn is_running(db: &Db, run_id: &str) -> bool {
     }
 }
 
-/// `forwarder::replay_history` (test-only) under a turn
-/// its caller already holds, so the caller can check the run in between (a
-/// turn that starts while it waits is seen).
+/// Reads and sends one replay of `run_id` under a turn its caller already
+/// holds: [`spawn_replay`] and the test-only `forwarder::replay_history`. The
+/// unsolicited replay ([`fire`]) reads and sends in two steps instead, so it
+/// can read the status in between.
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn replay_held(
-    _turn: &MutexGuard<'static, ()>,
+    turn: &MutexGuard<'static, ()>,
     session: &RoomSession,
     room_id: &str,
     run_id: &str,
@@ -263,7 +289,22 @@ pub(crate) async fn replay_held(
     seq: &SeqCounter,
 ) -> usize {
     let (total, batches) = replay_live::replay_batches(log_path.to_path_buf(), log).await;
+    send_batches(turn, session, room_id, run_id, total, batches, out, seq)
+}
 
+/// Sends a read replay (`replay_live::replay_batches`) as one history stream,
+/// under the turn its caller holds: `total` lines sent.
+#[allow(clippy::too_many_arguments)]
+fn send_batches(
+    _turn: &MutexGuard<'static, ()>,
+    session: &RoomSession,
+    room_id: &str,
+    run_id: &str,
+    total: usize,
+    batches: Vec<Vec<String>>,
+    out: &OutboundTx,
+    seq: &SeqCounter,
+) -> usize {
     let mut chunks = batches.into_iter().peekable();
     if chunks.peek().is_none() {
         // No history — still signal completion so the Controller stops waiting.

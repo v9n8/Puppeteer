@@ -116,7 +116,14 @@ struct Fx {
 async fn fixture(multi_run: bool, open: &[&str], runs: &[(&str, &str, Option<&str>)]) -> Fx {
     let project = TempTree::new("log-replay");
     std::fs::create_dir_all(project.path()).unwrap();
-    let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+    // One connection holds the whole DB: no liveness ping that an aborted task
+    // could cancel and so drop it (as in `slack_threads` tests' `memory_db`).
+    let db = sqlx::sqlite::SqlitePoolOptions::new()
+        .max_connections(1)
+        .test_before_acquire(false)
+        .connect("sqlite::memory:")
+        .await
+        .unwrap();
     sqlx::migrate!("./migrations").run(&db).await.unwrap();
     sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'fixture', ?, 'c')")
         .bind(project.path().to_string_lossy().to_string())
@@ -221,6 +228,27 @@ impl Fx {
             let payload = self.open(env.expect("channel open"));
             assert!(!matches!(payload, StreamPayload::History { .. }), "unexpected {payload:?}");
         }
+    }
+
+    /// Registers `run_id` as live, its buffer holding `unwritten` (a line not
+    /// flushed to the file yet). Returns the buffer.
+    #[cfg(unix)]
+    async fn register_live(&self, run_id: &str, unwritten: &str) -> Arc<tokio::sync::Mutex<crate::runs::LogBuf>> {
+        use crate::runs::{LogBuf, RunHandles, TurnGate};
+        let mut buf = LogBuf::new();
+        buf.push_str(&format!("{unwritten}\n"));
+        let log_buf = Arc::new(tokio::sync::Mutex::new(buf));
+        let child = tokio::process::Command::new("sleep").arg("30").kill_on_drop(true).spawn().unwrap();
+        self.registry.lock().await.insert(
+            run_id.into(),
+            RunHandles {
+                proc: None, pgid: None, child, stdin: None, broker_run: None, ssh_access: None,
+                session_id: Arc::new(tokio::sync::Mutex::new(None)),
+                log_buf: log_buf.clone(),
+                claude_account_id: None, codex_account_id: None, turn_gate: TurnGate::default(), generation: 0,
+            },
+        );
+        log_buf
     }
 
     async fn run_list(&mut self) -> Vec<String> {
@@ -387,6 +415,92 @@ async fn a_turn_that_starts_while_the_fire_waits_gets_no_replay() {
     drop(replay_turn().await);
     assert!(timeout(ms(300), fx.rx.recv()).await.is_err(), "no history, no list");
     fx.task.abort();
+}
+
+/// A turn that starts while the fire reads the log (after its status read,
+/// before its first batch) streams live frames ahead of that batch, which the
+/// Controller drops: the run is set aside instead, and replayed whole once at
+/// its `Done`.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_turn_that_starts_during_the_read_is_replayed_once_at_its_end() {
+    let mut fx = fixture(true, &["r1"], &[("r1", "claude", None)]).await;
+    let file = claude_log(1);
+    fx.write_log("r1", &file);
+    let unwritten = r#"{"type":"assistant","message":{"id":"m9","role":"assistant","content":[{"type":"text","text":"late"}]}}"#;
+    let log_buf = fx.register_live("r1", unwritten).await;
+    // The read takes the buffer first (`replay_live::replay_lines`), so holding
+    // it stops the fire there. The fire's clone of the buffer (`live_log`, after
+    // its status read) shows it got that far: no sleep, since the turn is
+    // shared with other tests and may hold the fire up for any time.
+    let held = log_buf.lock().await;
+    fx.bus.publish(changed("r1"));
+    let read_started = async {
+        while Arc::strong_count(&log_buf) < 3 {
+            tokio::time::sleep(ms(5)).await;
+        }
+    };
+    timeout(WAIT, read_started).await.expect("the fire reaches the read");
+    sqlx::query("UPDATE runs SET status = 'running' WHERE id = 'r1'").execute(&fx.db).await.unwrap();
+    drop(held);
+    fx.no_history_for(MIN_GAP).await;
+    sqlx::query("UPDATE runs SET status = 'done' WHERE id = 'r1'").execute(&fx.db).await.unwrap();
+    fx.bus.publish(RemoteRunEvent::Done { run_id: "r1".into(), status: "done".into(), worker: false, end_reason: None });
+    let mut expected = file.clone();
+    expected.push(unwritten.to_string());
+    assert_eq!(fx.history_after_others("r1").await, expected);
+    assert_eq!(fx.run_list().await, ["r1"]);
+    fx.no_history_for(MIN_GAP + ms(300)).await;
+    fx.task.abort();
+}
+
+/// A bus lag can drop a parked run's `Done`: the lag makes the parked run due
+/// again, so it is replayed once, and not again.
+#[tokio::test]
+async fn a_lag_wakes_a_parked_run_for_one_replay() {
+    let mut fx = fixture(true, &["r1", "r2"], &[("r1", "claude", None), ("r2", "claude", None)]).await;
+    fx.write_log("r1", &claude_log(1));
+    fx.write_log("r2", &claude_log(2));
+    sqlx::query("UPDATE runs SET status = 'running' WHERE id = 'r1'").execute(&fx.db).await.unwrap();
+    // One fire takes both in order: `r2`'s replay shows `r1` is parked by then.
+    fx.bus.publish(changed("r1"));
+    fx.bus.publish(changed("r2"));
+    assert_eq!(fx.history("r2").await, claude_log(2));
+    fx.run_list().await;
+    sqlx::query("UPDATE runs SET status = 'done' WHERE id = 'r1'").execute(&fx.db).await.unwrap();
+    // Its `Done` is lost: more events than the bus ring holds (1024), with no
+    // await between them for the loop to read, make it lag.
+    for i in 0..1100 {
+        fx.bus.publish(RemoteRunEvent::Output { run_id: "r_other".into(), line: format!("line {i}"), is_stderr: false });
+    }
+    assert_eq!(fx.history_after_others("r1").await, claude_log(1));
+    let mut listed = fx.run_list().await;
+    listed.sort();
+    assert_eq!(listed, ["r1", "r2"], "the run browser gets every run");
+    fx.no_history_for(MIN_GAP + ms(300)).await;
+    fx.task.abort();
+}
+
+#[test]
+fn a_lag_makes_every_parked_run_due_once() {
+    let t = Instant::now();
+    let mut co = Coalescer::default();
+    co.note("a".into(), t);
+    co.note("b".into(), t);
+    assert_eq!(co.take(t + SETTLE), ["a", "b"]);
+    co.park("a".into());
+    co.park("b".into());
+    let fired = t + SETTLE;
+    co.fired(fired);
+    assert_eq!(co.deadline(), None);
+    co.wake_parked(fired + ms(100));
+    assert_eq!(co.deadline(), Some(fired + MIN_GAP), "due, a gap after the last fire");
+    assert_eq!(co.take(fired + MIN_GAP), ["a", "b"]);
+    co.fired(fired + MIN_GAP);
+    co.ended("a", fired + MIN_GAP + ms(1));
+    assert_eq!(co.deadline(), None, "no longer parked");
+    co.wake_parked(fired + MIN_GAP + ms(2));
+    assert_eq!(co.deadline(), None, "nothing parked, nothing due");
 }
 
 /// A room for detached replays (`spawn_replay`): each one's `then` waits
@@ -647,23 +761,11 @@ async fn nothing_is_replayed_without_a_forward_loop() {
 #[cfg(unix)]
 #[tokio::test]
 async fn a_run_still_in_the_registry_replays_its_unwritten_lines_once() {
-    use crate::runs::{LogBuf, RunHandles, TurnGate};
     let mut fx = fixture(true, &["r1"], &[("r1", "claude", None)]).await;
     let file = claude_log(1);
     fx.write_log("r1", &file);
     let unwritten = r#"{"type":"assistant","message":{"id":"m9","role":"assistant","content":[{"type":"text","text":"late"}]}}"#;
-    let mut buf = LogBuf::new();
-    buf.push_str(&format!("{unwritten}\n"));
-    let child = tokio::process::Command::new("sleep").arg("30").kill_on_drop(true).spawn().unwrap();
-    fx.registry.lock().await.insert(
-        "r1".into(),
-        RunHandles {
-            proc: None, pgid: None, child, stdin: None, broker_run: None, ssh_access: None,
-            session_id: Arc::new(tokio::sync::Mutex::new(None)),
-            log_buf: Arc::new(tokio::sync::Mutex::new(buf)),
-            claude_account_id: None, codex_account_id: None, turn_gate: TurnGate::default(), generation: 0,
-        },
-    );
+    fx.register_live("r1", unwritten).await;
     fx.bus.publish(changed("r1"));
     let mut expected = file.clone();
     expected.push(unwritten.to_string());
