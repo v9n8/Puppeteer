@@ -9,6 +9,7 @@ use super::accounts::{canonical, transcript_paths};
 use super::breakdown::Window;
 use super::{fs_safe, Category, Ctx, Item, CAT_SIDECAR_JUNK};
 use crate::commands::sessions::encode_project_dir;
+use crate::db::Db;
 use serde_json::Value;
 use sqlx::Row;
 use std::io::Read;
@@ -27,15 +28,21 @@ pub(super) async fn plan(ctx: &Ctx) -> Result<Category, String> {
 
 /// Entries last changed within `window`.
 pub(super) async fn plan_with(ctx: &Ctx, window: Window) -> Result<Category, String> {
-    let mut config_dirs: Vec<PathBuf> = ctx.home.iter().map(|h| h.join(".claude")).collect();
-    for row in sqlx::query("SELECT config_dir FROM claude_accounts").fetch_all(&ctx.db).await.map_err(|e| e.to_string())? {
+    pick(&ctx.db, ctx.home.as_deref(), &ctx.temp, window).await
+}
+
+/// What a cleanup within `window` takes. Also sizes the stats row
+/// (`stats::junk_size`), so the row and the cleanup share one set of rules.
+pub(super) async fn pick(db: &Db, home: Option<&Path>, temp: &Path, window: Window) -> Result<Category, String> {
+    let mut config_dirs: Vec<PathBuf> = home.iter().map(|h| h.join(".claude")).collect();
+    for row in sqlx::query("SELECT config_dir FROM claude_accounts").fetch_all(db).await.map_err(|e| e.to_string())? {
         let dir: String = row.try_get("config_dir").map_err(|e| e.to_string())?;
         if !dir.trim().is_empty() {
             config_dirs.push(PathBuf::from(dir));
         }
     }
-    let transcripts = transcript_paths(&ctx.db).await?;
-    let slugs = temp_slugs(&ctx.temp);
+    let transcripts = transcript_paths(db).await?;
+    let slugs = temp_slugs(temp);
     tokio::task::spawn_blocking(move || {
         let mut category = Category::new(CAT_SIDECAR_JUNK);
         let mut seen = std::collections::HashSet::new();
@@ -316,6 +323,43 @@ mod tests {
         let [auto, manual] = picked_auto_and_manual(&base, &home, &temp).await;
         assert_eq!(auto, want);
         assert_eq!(manual, want);
+        remove_db_dir(&base);
+    }
+
+    /// The stats row counts exactly what "Clean now" takes, and nothing once it ran.
+    #[tokio::test]
+    async fn the_stats_row_counts_only_what_cleanup_takes() {
+        use crate::storage_cleanup::stats::junk_size;
+        let base = temp_dir("junk-stats");
+        let temp = base.join("tmp");
+        std::fs::create_dir_all(&temp).unwrap();
+        let home = base.join("home");
+        let junk = home.join(".claude/projects").join(&temp_slugs(&temp)[0]);
+        transcript(&junk.join("ok.jsonl"), json!("say ok"));
+        transcript(&junk.join("tr.jsonl"), json!(TRANSLATE));
+        transcript(&junk.join("s1.jsonl"), json!("say ok"));
+        write(&junk.join("s1/tool-results/x.txt"));
+        transcript(&junk.join("user.jsonl"), json!("fix the bug"));
+        write(&junk.join("memory/MEMORY.md"));
+        age(&home);
+        transcript(&junk.join("new.jsonl"), json!("say ok"));
+
+        let want = ["ok.jsonl", "tr.jsonl", "s1.jsonl", "s1"].iter().fold((0, 0), |(b, f), name| {
+            let (bytes, files) = fs_safe::size_of(&junk.join(name));
+            (b + bytes, f + files)
+        });
+        assert_eq!(want.1, 4);
+        let db = test_db(&base).await;
+        assert_eq!(junk_size(&db, Some(&home), &temp, chrono::Utc::now()).await, want);
+
+        let ctx = Ctx { home: Some(home.clone()), temp: temp.clone(), manual: true, ..Ctx::new(db.clone(), base.clone(), 30, crate::runs::new_registry(), None) };
+        let outcome = apply(&ctx, Plan { categories: vec![plan(&ctx).await.unwrap()] }).await;
+        assert_eq!(outcome.errors, 0);
+        assert_eq!(junk_size(&db, Some(&home), &temp, chrono::Utc::now()).await, (0, 0));
+        for kept in [junk.join("user.jsonl"), junk.join("memory/MEMORY.md"), junk.join("new.jsonl")] {
+            assert!(kept.exists(), "{}", kept.display());
+        }
+        db.close().await;
         remove_db_dir(&base);
     }
 }
