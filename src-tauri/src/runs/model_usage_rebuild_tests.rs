@@ -1,5 +1,5 @@
 //! The ledger rebuild from logs against the app's real database file: waiting for another
-//! writer, and retrying a run whose rebuild failed.
+//! writer, retrying a run whose rebuild failed, and leaving a run without per-model usage alone.
 
 use super::*;
 use crate::db::test_support::AppDb;
@@ -9,6 +9,9 @@ const LOG: &str = concat!(
     "\n",
     r#"{"type":"result","total_cost_usd":1.0,"num_turns":1,"usage":{"input_tokens":10},"modelUsage":{"opus":{"cacheReadInputTokens":100,"costUSD":1.0}}}"#,
 );
+
+/// A result from a CLI that predates `modelUsage`: it had a legacy row but has no per-model split.
+const RESULT_NO_MODEL_USAGE: &str = r#"{"type":"result","total_cost_usd":1.0,"num_turns":1,"usage":{"input_tokens":10}}"#;
 
 async fn legacy_row(db: &SqlitePool, run: &str) {
     sqlx::query(
@@ -24,6 +27,14 @@ async fn legacy_row(db: &SqlitePool, run: &str) {
 
 async fn setting(db: &SqlitePool, key: &str) -> Option<String> {
     sqlx::query_scalar("SELECT value FROM settings WHERE key = ?").bind(key).fetch_optional(db).await.unwrap()
+}
+
+async fn usage_rows(db: &SqlitePool, run: &str) -> Vec<(String, String, i64, f64, String)> {
+    sqlx::query_as("SELECT id, model, total_tokens, cost_usd, created_at FROM run_usage WHERE run_id = ? ORDER BY rowid")
+        .bind(run)
+        .fetch_all(db)
+        .await
+        .unwrap()
 }
 
 /// A Claude run `BAD` with one legacy ledger row and a log with one result, whose rebuild
@@ -89,6 +100,46 @@ async fn the_rebuild_is_closed_after_three_failed_passes() {
     rebuild_from_logs(&app.db).await.unwrap();
     assert!(setting(&app.db, REBUILD_KEY).await.is_some(), "a run that always fails stops the retries");
     assert!(load_baseline(&app.db, "BAD").await.is_none());
+
+    let _ = std::fs::remove_file(log);
+    app.close().await;
+}
+
+/// A log without per-model usage has nothing to replace the legacy row with: the run keeps it.
+#[tokio::test]
+async fn a_log_without_per_model_usage_keeps_the_legacy_rows() {
+    let app = AppDb::open().await;
+    legacy_row(&app.db, "R").await;
+    let before = usage_rows(&app.db, "R").await;
+    let log = [r#"{"type":"system","subtype":"init","claude_code_version":"2.1.288"}"#, RESULT_NO_MODEL_USAGE].join("\n");
+    let (turns, base) = turns_from_log(&log);
+    assert!(!rebuild_run(&app.db, "R", &turns, base.as_ref()).await.unwrap());
+    assert_eq!(before.len(), 1);
+    assert_eq!(usage_rows(&app.db, "R").await, before);
+    assert!(load_baseline(&app.db, "R").await.is_none());
+    app.close().await;
+}
+
+/// One result lacking per-model usage leaves the whole run as it was, and the pass still closes.
+#[tokio::test]
+async fn a_log_with_one_result_lacking_per_model_usage_is_left_whole() {
+    let app = AppDb::open().await;
+    let log = std::env::temp_dir().join(format!("puppeteer-usage-log-{}.txt", uuid::Uuid::new_v4()));
+    std::fs::write(&log, [LOG, RESULT_NO_MODEL_USAGE].join("\n")).unwrap();
+    app.exec("INSERT INTO projects (id, name, path, created_at) VALUES ('p', 'proj', '/w/proj', 'c')").await;
+    sqlx::query("INSERT INTO runs (id, project_id, type, engine, output_path, created_at) VALUES ('M', 'p', 'session', 'claude', ?, 'c')")
+        .bind(log.to_string_lossy().to_string())
+        .execute(&app.db)
+        .await
+        .unwrap();
+    legacy_row(&app.db, "M").await;
+    legacy_row(&app.db, "M").await;
+    let before = usage_rows(&app.db, "M").await;
+
+    rebuild_from_logs(&app.db).await.unwrap();
+    assert_eq!(usage_rows(&app.db, "M").await, before);
+    assert!(load_baseline(&app.db, "M").await.is_none());
+    assert!(setting(&app.db, REBUILD_KEY).await.is_some(), "a skipped run does not keep the rebuild open");
 
     let _ = std::fs::remove_file(log);
     app.close().await;

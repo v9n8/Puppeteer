@@ -396,8 +396,9 @@ const REBUILD_MAX_ATTEMPTS: i64 = 3;
 /// main-loop-only, single-model rows (and the heuristic cumulative-cost repair)
 /// with exact per-model rows. Log results are lined up with the existing rows
 /// to keep each turn's timestamp; a run is left untouched when they don't line
-/// up, when it has estimated rows (transcript rebuilds own those), when its log
-/// is gone, or when it already has a baseline (live-captured since).
+/// up, when a lined-up result has no per-model usage, when it has estimated rows
+/// (transcript rebuilds own those), when its log is gone, or when it already has
+/// a baseline (live-captured since).
 /// Resumable: rebuilt runs get a baseline, so a rerun skips them. A pass with a failed run
 /// leaves the rebuild open for the next start, up to [`REBUILD_MAX_ATTEMPTS`] passes.
 pub async fn rebuild_from_logs(db: &SqlitePool) -> anyhow::Result<()> {
@@ -482,9 +483,12 @@ async fn rebuild_run(
     .fetch_all(&mut *tx)
     .await?;
     let legacy: Vec<&LogTurn> = turns.iter().filter(|t| t.legacy_row).collect();
+    // A result without per-model usage (an older CLI) writes no row: rebuilding would
+    // delete its legacy row and lose that usage.
     if rows.is_empty()
         || rows.len() != legacy.len()
         || rows.iter().any(|r| r.get::<i64, _>("cost_estimated") != 0)
+        || legacy.iter().any(|t| t.per_model.is_empty())
     {
         return Ok(false);
     }
