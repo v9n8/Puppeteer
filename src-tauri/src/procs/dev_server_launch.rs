@@ -158,11 +158,15 @@ mod tests {
         assert_eq!(child_path(&[]), None);
     }
 
-    // No shell in the dev-server launch path: no `cmd /c` with a joined string.
+    // No shell in the dev-server or MCP-install launch path: no `cmd /c` with a joined string.
     #[test]
     fn launch_sources_never_go_through_cmd() {
         let slash_c = ['"', '/'].iter().collect::<String>();
-        for src in [include_str!("dev_server_launch.rs"), include_str!("dev_servers.rs")] {
+        for src in [
+            include_str!("dev_server_launch.rs"),
+            include_str!("dev_servers.rs"),
+            include_str!("../commands/mcp_packages.rs"),
+        ] {
             for flag in ["C\"", "c\"", "S\""] {
                 assert!(!src.contains(&format!("{slash_c}{flag}")), "a cmd switch in the launch path");
             }

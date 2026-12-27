@@ -22,9 +22,11 @@
 //! not start, the timeout, the folder swap) is only logged: the run keeps `npx`.
 
 use std::collections::{HashMap, HashSet};
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
+use crate::procs::dev_server_launch::{resolve_launch, Launch};
 use crate::procs::HideConsole;
 
 /// Re-install a floating spec in the background once its install is this old.
@@ -288,11 +290,30 @@ async fn install(spec: &str, dir: &Path) -> Result<(), InstallError> {
     result
 }
 
+/// npm as this OS starts it. On Windows `npm` is `npm.cmd`, which
+/// `Command::new("npm")` never finds (std only tries `.exe`): look it up on the
+/// child's PATH with PATHEXT; a shim runs as node + its script or as the `.cmd`
+/// through std, never `cmd /c`. Elsewhere the PATH hit, as before.
+fn npm_launch(path_var: Option<&OsStr>, exts: &[String]) -> Result<Launch, InstallError> {
+    // A miss is the helper's only failure, and its text names the dev server's PATH.
+    resolve_launch("npm", path_var, exts)
+        .map_err(|_| InstallError::Local("npm not runnable: `npm` was not found on PATH".to_string()))
+}
+
 async fn install_into(spec: &str, dir: &Path) -> Result<(), InstallError> {
     std::fs::create_dir_all(dir).map_err(|e| InstallError::Local(e.to_string()))?;
-    let mut cmd = tokio::process::Command::new("npm");
+    // npm is looked up on the same PATH the child gets (`augment_command_path`'s),
+    // since a command's program is fixed before its env is set.
+    let path = crate::runs::sidecar::augmented_path();
+    let exts = crate::runs::bin_locations::path_exts_here();
+    let npm = npm_launch(path.clone().or_else(|| std::env::var_os("PATH")).as_deref(), &exts)?;
+    let mut cmd = tokio::process::Command::new(&npm.program);
     cmd.hide_console();
-    cmd.arg("install")
+    // No `--ignore-scripts`: the `npx -y` fallback runs the same install scripts,
+    // and without them native packages (`sharp`) install broken, so a refusal we
+    // could remember turns into a failure at launch.
+    cmd.args(&npm.pre_args)
+        .arg("install")
         .arg("--prefix")
         .arg(dir)
         .args(["--no-audit", "--no-fund", "--omit=dev", "--loglevel=error"])
@@ -301,7 +322,9 @@ async fn install_into(spec: &str, dir: &Path) -> Result<(), InstallError> {
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::piped())
         .kill_on_drop(true);
-    crate::runs::sidecar::augment_command_path(&mut cmd);
+    if let Some(p) = &path {
+        cmd.env("PATH", p);
+    }
     let run = tokio::time::timeout(Duration::from_secs(300), cmd.output()).await.ok();
     npm_outcome(run)?;
     std::fs::write(dir.join(MARKER), spec).map_err(|e| InstallError::Local(e.to_string()))
@@ -346,7 +369,7 @@ mod tests {
         let spec = "cg09-kinds-mcp@1.0.0";
         let args = s(&["-y", spec]);
         let not_found = || Some(Err(std::io::Error::new(std::io::ErrorKind::NotFound, "program not found")));
-        // npm could not start (Windows resolves only `npm.exe`) or timed out: the run keeps `npx`.
+        // npm could not start (not on PATH) or timed out: the run keeps `npx`.
         for (run, what) in [(not_found(), "spawn failure"), (None, "timeout")] {
             let outcome = npm_outcome(run);
             assert!(matches!(outcome, Err(InstallError::Local(_))), "{what}: {outcome:?}");
@@ -364,6 +387,74 @@ mod tests {
         note_install_result(spec, &Err(InstallError::Local("npm install timed out".into())));
         assert_eq!(failed_spec("npx", &args).as_deref(), Some(spec), "a later local failure keeps it");
         note_install_result(spec, &Ok(()));
+    }
+
+    /// Node's own `npm.cmd`: it names its script through variables, so no
+    /// script can be read out of it.
+    const NODE_NPM_CMD: &str = "@ECHO OFF\r\nSETLOCAL\r\nSET \"NODE_EXE=%~dp0\\node.exe\"\r\nIF NOT EXIST \"%NODE_EXE%\" (\r\n  SET \"NODE_EXE=node\"\r\n)\r\nSET \"NPM_PREFIX_JS=%~dp0\\node_modules\\npm\\bin\\npm-prefix.js\"\r\nSET \"NPM_CLI_JS=%~dp0\\node_modules\\npm\\bin\\npm-cli.js\"\r\nFOR /F \"delims=\" %%F IN ('CALL \"%NODE_EXE%\" \"%NPM_PREFIX_JS%\"') DO (\r\n  SET \"NPM_PREFIX_NPM_CLI_JS=%%F\\node_modules\\npm\\bin\\npm-cli.js\"\r\n)\r\nIF EXIST \"%NPM_PREFIX_NPM_CLI_JS%\" (\r\n  SET \"NPM_CLI_JS=%NPM_PREFIX_NPM_CLI_JS%\"\r\n)\r\n\"%NODE_EXE%\" \"%NPM_CLI_JS%\" %*\r\n";
+    /// A cmd-shim style `npm.cmd` (nvm-windows, a global `npm i -g npm`).
+    const SHIM_NPM_CMD: &str = "@ECHO off\r\nSETLOCAL\r\nIF EXIST \"%dp0%\\node.exe\" (\r\n  SET \"_prog=%dp0%\\node.exe\"\r\n) ELSE (\r\n  SET \"_prog=node\"\r\n)\r\n\"%_prog%\"  \"%dp0%\\node_modules\\npm\\bin\\npm-cli.js\" %*\r\n";
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("puppeteer mcp_packages {}_{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// An executable file (the mode bit matters off Windows).
+    fn exe(path: &Path, text: &str) -> PathBuf {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        path.to_path_buf()
+    }
+
+    /// PATHEXT as Windows has it, passed in so the test runs on every OS.
+    fn windows_exts() -> Vec<String> {
+        s(&[".EXE", ".CMD", ""])
+    }
+
+    #[test]
+    fn npm_resolves_through_pathext_to_the_cmd_shim() {
+        let root = scratch("pathext");
+        let empty = root.join("empty");
+        std::fs::create_dir_all(&empty).unwrap();
+        let nodejs = root.join("nodejs");
+        let path = std::env::join_paths([&empty, &nodejs]).unwrap();
+
+        // Laid out like Node's installer, so the scripts its `SET` lines name exist.
+        let node = exe(&nodejs.join("node.exe"), "");
+        let script = exe(&nodejs.join("node_modules/npm/bin/npm-cli.js"), "");
+        exe(&nodejs.join("node_modules/npm/bin/npm-prefix.js"), "");
+
+        // Node's own `npm.cmd` names no script it runs, so std runs the `.cmd`.
+        let cmd = exe(&nodejs.join("npm.CMD"), NODE_NPM_CMD);
+        let npm = npm_launch(Some(&path), &windows_exts()).unwrap();
+        assert_eq!(npm, Launch { program: cmd, pre_args: vec![] });
+
+        // A cmd-shim: node and its script, no batch file in between.
+        exe(&nodejs.join("npm.CMD"), SHIM_NPM_CMD);
+        let npm = npm_launch(Some(&path), &windows_exts()).unwrap();
+        assert_eq!(npm, Launch { program: node, pre_args: vec![script] });
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn npm_missing_from_path_is_a_local_failure() {
+        let root = scratch("missing");
+        let path = std::env::join_paths([&root]).unwrap();
+        let npm = npm_launch(Some(&path), &windows_exts());
+        // Not remembered (see `note_install_result`): the run keeps `npx`.
+        assert!(
+            matches!(&npm, Err(InstallError::Local(e)) if e == "npm not runnable: `npm` was not found on PATH"),
+            "{npm:?}"
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
