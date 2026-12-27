@@ -6,7 +6,7 @@ import type { LiveStatus, StreamEntry } from '@/lib/streamEvents'
 import { vMermaid } from '@/lib/mermaid'
 import { vCopyCode } from '@/lib/copyCode'
 import { vLiveHtml } from '@/lib/liveHtml'
-import { bashInfo, isBash, isEditTool, isPlanTool } from '@/lib/streamLogTools'
+import { bashInfo, isBash, isEditTool } from '@/lib/streamLogTools'
 import IdeContextChip from './IdeContextChip.vue'
 import SentQuoteCard from './SentQuoteCard.vue'
 import SentRefGroup from './SentRefGroup.vue'
@@ -141,19 +141,12 @@ let toolsSeen: readonly StreamEntry[] | null = null
 let toolsSeenLength = 0
 
 watch(
-  () => props.entries.length,
-  (len) => {
+  [() => props.entries, () => props.entries.length],
+  () => {
     const list = toRaw(props.entries)
-    for (let i = streamEntryMemo.scanStart(toolsSeen, toolsSeenLength, list); i < len; i++) {
-      const e = props.entries[i]
-      if (e.kind === 'tool' && expanded.value[i] === undefined) {
-        // Plans are meant to be read — show them open; other tools start collapsed
-        // unless they errored.
-        expanded.value[i] = isPlanTool(e.name) || isEditTool(e.name) || !!e.result?.is_error
-      }
-    }
+    expanded.value = streamEntryMemo.openToolCards(toolsSeen, toolsSeenLength, list, expanded.value)
     toolsSeen = list
-    toolsSeenLength = len
+    toolsSeenLength = list.length
   },
   { immediate: true }
 )

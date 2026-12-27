@@ -1,7 +1,7 @@
 // Static checks that StreamLog's frames and timers stop with it, that its
-// tool-open watcher scans new entries only, and that the Controller scrolls once
-// per frame while text streams. The repo has no component-mount tests, so the
-// sources are read.
+// tool-open watcher scans new entries only (all of a swapped array), and that
+// the Controller scrolls once per frame while text streams. The repo has no
+// component-mount tests, so the sources are read.
 // Run: node --test src/lib/__tests__/streamLogTimers.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -31,10 +31,11 @@ test('StreamingText reveals on frames it cancels on unmount, and at once under r
   assert.match(src, /matchMedia\?\.\('\(prefers-reduced-motion: reduce\)'\)/)
 })
 
-test('the tool-open watcher resumes from the entries it already saw', () => {
+test('the tool-open watcher fires on a swapped array and resumes from the entries it already saw', () => {
   const log = read('../../components/StreamLog.vue')
-  const watcher = block(log, 'watch(\n  () => props.entries.length,', '{ immediate: true }')
-  assert.match(watcher, /streamEntryMemo\.scanStart\(/)
+  // The array itself is a source: one of the same length would not change `length`.
+  const watcher = block(log, 'watch(\n  [() => props.entries, () => props.entries.length],', '{ immediate: true }')
+  assert.match(watcher, /expanded\.value = streamEntryMemo\.openToolCards\(toolsSeen, toolsSeenLength, list, expanded\.value\)/)
 })
 
 test('the Controller scrolls on resize once per frame, and drops that frame on unmount', () => {

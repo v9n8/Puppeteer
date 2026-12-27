@@ -22,7 +22,7 @@ register(
         }
       }`),
 )
-const { entryFolded, entryMemo, entryStepClass, scanStart } = await import('../streamEntryMemo.ts')
+const { entryFolded, entryMemo, entryStepClass, openToolCards, scanStart } = await import('../streamEntryMemo.ts')
 const { applyStreamEvent, createStreamState, parseStreamLog } = await import('../streamEvents.ts')
 const { subagentFindHits, turnActivity } = await import('../turnActivity.ts')
 const { subagentGroups } = await import('../subagentGroups.ts')
@@ -312,13 +312,54 @@ test('StreamLog: the typewriter is out of memoView; the renderer sample is its o
   assert.doesNotMatch(log, /revealTick|displayText|shownLength/)
 })
 
-test('scanStart: the tool watcher resumes near what it saw; another or a shorter list from 0', () => {
+test('scanStart: the tool watcher resumes near what it saw, also in a new array that extends it; another or a shorter list from 0', () => {
   const a = Array.from({ length: 130 }, (_, i) => i)
   assert.equal(scanStart(null, 0, a), 0)
   assert.equal(scanStart(a, 120, a), 70)
   assert.equal(scanStart(a, 30, a), 0)
-  assert.equal(scanStart([...a], 120, a), 0)
+  assert.equal(scanStart(a.slice(0, 120), 120, a), 70)
+  assert.equal(scanStart([-1, ...a], 120, a), 0)
+  assert.equal(scanStart([], 0, a), 0)
   assert.equal(scanStart(a, 140, a), 0)
+})
+
+test('openToolCards: another array of the same length re-reads every card from a fresh map', () => {
+  const tool = (name, isError = false) => ({ kind: 'tool', id: name, name, input: {}, result: { content: '', is_error: isError } })
+  const a = [{ kind: 'user', text: 'go' }, tool('Bash'), tool('Edit')]
+  const open = openToolCards(null, 0, a, {})
+  assert.deepEqual(open, { 1: false, 2: true })
+  open[1] = true // the user opens the Bash card
+  const b = [{ kind: 'user', text: 'go' }, tool('Bash'), tool('Read', true)]
+  const next = openToolCards(a, a.length, b, open)
+  assert.notEqual(next, open)
+  assert.deepEqual(next, { 1: false, 2: true })
+  // The same array growing in place keeps the user's toggle.
+  b.push(tool('ExitPlanMode'))
+  next[1] = true
+  assert.equal(openToolCards(b, 3, b, next), next)
+  assert.deepEqual(next, { 1: true, 2: true, 3: true })
+})
+
+test('openToolCards: a new array that extends the old one keeps toggles and opens new default cards; a prepend resets', () => {
+  const tool = (name, isError = false) => ({ kind: 'tool', id: name, name, input: {}, result: { content: '', is_error: isError } })
+  const a = [{ kind: 'user', text: 'go' }, tool('Bash'), tool('Edit')]
+  const open = openToolCards(null, 0, a, {})
+  open[1] = true // the user opens the Bash card
+  // The side chat and "show later history" hand over a new array with the same entries first.
+  const b = [...a, tool('Read', true), tool('Grep')]
+  const next = openToolCards(a, a.length, b, open)
+  assert.equal(next, open)
+  assert.deepEqual(next, { 1: true, 2: true, 3: true, 4: false })
+  // The same array shortened in place (a fold splices the tail) keeps them too.
+  const d = [...b]
+  d.splice(3)
+  assert.equal(openToolCards(d, b.length, d, next), next)
+  assert.deepEqual(next, { 1: true, 2: true, 3: true, 4: false })
+  // "Show earlier history" puts entries in front: every old index now names another entry.
+  const c = [tool('Glob'), ...b]
+  const reset = openToolCards(b, b.length, c, next)
+  assert.notEqual(reset, next)
+  assert.deepEqual(reset, { 0: false, 2: false, 3: true, 4: true, 5: false })
 })
 
 test('the old last step loses its rail end when its block grows', () => {

@@ -8,6 +8,7 @@ import type { QuoteSetView } from './quote.ts'
 import { footerMemoKey, type TurnFooter } from './turnActions.ts'
 import type { FailureRows } from './turnFailureRows.ts'
 import { isTaskCardTool } from './taskToolCard.ts'
+import { isEditTool, isPlanTool } from './streamLogTools.ts'
 
 /** What StreamLog's entries read: its props and state, as one value per render. */
 export interface EntryMemoView {
@@ -133,11 +134,40 @@ export function entryMemo(v: EntryMemoView, entry: StreamEntry, i: number): unkn
 }
 
 /**
+ * Whether `list` still holds the entries of `seen` at the same indices: the
+ * same array (changed in place), or a new one that only appends (the
+ * side chat rebuilds its array on every streamed entry; "show later history"
+ * appends a page). Checks the two ends only, so it stays O(1) per update.
+ */
+function extendsSeen(seen: readonly unknown[] | null, seenLength: number, list: readonly unknown[]): boolean {
+  if (seen === list) return true
+  return !!seen && seenLength > 0 && list.length >= seenLength && list[0] === seen[0] && list[seenLength - 1] === seen[seenLength - 1]
+}
+
+/**
  * Where StreamLog's tool-open watcher resumes: past the `seenLength` entries of
  * `seen`, less `back` (a fold can splice an entry out of the tail, shifting an
- * unseen one below); 0 for another array (history paging) or a shorter one.
+ * unseen one below); 0 for a list that does not extend `seen` (a prepended
+ * page, a jump, another run, a shorter list).
  */
 export function scanStart(seen: readonly unknown[] | null, seenLength: number, list: readonly unknown[], back = 50): number {
-  if (seen !== list || list.length < seenLength) return 0
+  if (list.length < seenLength || !extendsSeen(seen, seenLength, list)) return 0
   return Math.max(0, seenLength - back)
+}
+
+/**
+ * StreamLog's tool-open watcher: each tool card from `scanStart` on gets its
+ * default open state unless the user set one. Plans are meant to be read and
+ * edits show their diff, so both start open; other tools only when they
+ * errored. A list that does not extend `seen` (a prepended page, a jump, or
+ * another array of the same length) starts from an empty map: the old indices
+ * name other entries. Returns the map to keep.
+ */
+export function openToolCards(seen: readonly StreamEntry[] | null, seenLength: number, list: readonly StreamEntry[], expanded: Record<number, boolean>): Record<number, boolean> {
+  const open = extendsSeen(seen, seenLength, list) ? expanded : {}
+  for (let i = scanStart(seen, seenLength, list); i < list.length; i++) {
+    const e = list[i]
+    if (e.kind === 'tool' && open[i] === undefined) open[i] = isPlanTool(e.name) || isEditTool(e.name) || !!e.result?.is_error
+  }
+  return open
 }
