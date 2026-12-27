@@ -380,3 +380,14 @@ fn the_usage_probe_runs_outside_every_project() {
     assert!(!probe.contains("FROM projects"), "no project folder as the probe's cwd");
     assert!(probe.contains("data_root::root_dir()"), "a fixed folder of the app data");
 }
+
+#[tokio::test]
+async fn the_trust_commands_refuse_a_project_in_the_trash() {
+    let db = memory_db().await;
+    let p = Project::new();
+    sqlx::query("UPDATE projects SET path = ? WHERE id = 'p1'").bind(p.dir().to_string_lossy().to_string()).execute(&db).await.unwrap();
+    assert_eq!(project_dir(&db, "p1").await, Ok(p.dir()), "a live project's folder");
+    sqlx::query("UPDATE projects SET deleted_at = 'd' WHERE id = 'p1'").execute(&db).await.unwrap();
+    let err = project_dir(&db, "p1").await.unwrap_err();
+    assert!(err.starts_with("project_trashed: project 'shop' is in the Trash"), "{err}");
+}

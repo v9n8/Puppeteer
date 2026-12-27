@@ -251,7 +251,10 @@ pub async fn approve(db: &Db, secret: &SecretPaths, project_id: &str, dir: &Path
 }
 
 /// The folder of every watched start: a run works elsewhere only in a worker's worktree.
+/// Refused like a start for a project in the Trash or without its folder, so the dialog
+/// never asks for a project that cannot run.
 async fn project_dir(db: &Db, project_id: &str) -> Result<PathBuf, String> {
+    crate::commands::runs::preflight::check_project_ready(db, project_id).await?;
     sqlx::query_scalar::<_, String>("SELECT path FROM projects WHERE id = ?")
         .bind(project_id)
         .fetch_optional(db)
