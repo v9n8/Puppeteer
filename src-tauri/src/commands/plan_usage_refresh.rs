@@ -132,13 +132,7 @@ pub(crate) async fn refresh_claude_usage(
                     }
                 }
                 Some("_puppeteer_done") | Some("_puppeteer_closed") => return Ok(false),
-                Some("_puppeteer_error") => {
-                    let err = value
-                        .get("error")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("usage probe failed");
-                    return Err(err.to_string());
-                }
+                Some("_puppeteer_error") => return Err(probe_error(&value, "usage probe failed")),
                 _ => {}
             }
         }
@@ -242,13 +236,7 @@ pub(crate) async fn refresh_codex_usage(
                     }
                 }
                 Some("_puppeteer_done") | Some("_puppeteer_closed") => return Ok(false),
-                Some("_puppeteer_error") => {
-                    let err = value
-                        .get("error")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("codex usage probe failed");
-                    return Err(err.to_string());
-                }
+                Some("_puppeteer_error") => return Err(probe_error(&value, "codex usage probe failed")),
                 _ => {}
             }
         }
@@ -266,6 +254,15 @@ pub(crate) async fn refresh_codex_usage(
         Ok(Ok(false)) => Err("codex usage probe completed without a fresh usage snapshot".to_string()),
         Ok(Err(e)) => Err(e),
         Err(_) => Err("codex usage probe timed out".to_string()),
+    }
+}
+
+/// The message of a probe's `_puppeteer_error`, or `fallback` when it has none.
+/// The CLI's error text goes to the UI, so it is redacted here, once.
+fn probe_error(value: &serde_json::Value, fallback: &str) -> String {
+    match value.get("error").and_then(|v| v.as_str()) {
+        Some(err) => crate::runs::transcript::redact(err),
+        None => fallback.to_string(),
     }
 }
 
@@ -287,6 +284,34 @@ mod tests {
         let body = &src[start..start + src[start..].find("\n}\n").unwrap()];
         assert!(!body.contains("FROM projects"), "no project folder as the probe's cwd");
         assert!(body.contains("codex_probe_dir(&crate::data_root::root_dir()"), "a fixed folder of the app data");
+    }
+
+    #[test]
+    fn a_probe_error_is_redacted_before_it_reaches_the_ui() {
+        let value = serde_json::json!({
+            "type": "_puppeteer_error",
+            "error": "auth failed for key sk-ant-api03-AbCdEf0123456789xyz",
+        });
+        for fallback in ["usage probe failed", "codex usage probe failed"] {
+            let msg = probe_error(&value, fallback);
+            assert_eq!(msg, "auth failed for key [redacted]");
+        }
+    }
+
+    #[test]
+    fn a_probe_error_without_text_keeps_the_default_message() {
+        let value = serde_json::json!({ "type": "_puppeteer_error" });
+        assert_eq!(probe_error(&value, "usage probe failed"), "usage probe failed");
+        assert_eq!(probe_error(&value, "codex usage probe failed"), "codex usage probe failed");
+    }
+
+    #[test]
+    fn both_probe_error_arms_go_through_the_redacting_helper() {
+        let src = include_str!("plan_usage_refresh.rs").replace("\r\n", "\n");
+        let raw = ["return Err(err", ".to_string());"].concat();
+        assert!(!src.contains(&raw), "no raw sidecar error returned to the UI");
+        let arm = [r#"Some("_puppeteer_error") => "#, "return Err(probe_error(&value, "].concat();
+        assert_eq!(src.matches(&arm).count(), 2, "the Claude and the Codex arm");
     }
 
     #[test]
