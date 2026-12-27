@@ -10,6 +10,8 @@ use serde::Serialize;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+use crate::db::Db;
+
 #[path = "files_worktrees.rs"]
 pub(crate) mod worktrees;
 #[path = "files_encoding.rs"]
@@ -26,7 +28,7 @@ mod write_root;
 #[path = "files_write_tests.rs"]
 mod write_tests;
 use worktrees::WorkTrees;
-use write_root::write_within;
+use write_root::{with_write_root, write_within};
 
 /// Hard ceiling so huge repos can't flood the IPC channel or the picker.
 /// Paths are tiny (just relative strings), so this can be generous — the old
@@ -185,7 +187,7 @@ fn preview_allows(root: &Path, path: &Path, trees: &WorkTrees) -> bool {
 /// files it links). HOME and the transcript stores stay preview-only, so a save
 /// can never overwrite a dotfile such as `~/.zshrc`.
 fn write_allows(root: &Path, path: &Path, trees: &WorkTrees) -> bool {
-    path.starts_with(root) || temp_root_allows(path) || trees.allows(path)
+    path.starts_with(root) || temp_root_allows(path) || trees.allows_write(path)
 }
 
 /// Resolve `file_path` (absolute, or relative to the canonical `root`) to the
@@ -607,12 +609,16 @@ pub(crate) fn copy_recursive(src: &Path, dest: &Path) -> Result<(), String> {
 /// Create an empty directory `name` inside `rel_dir`. Returns the new rel path.
 #[tauri::command]
 pub async fn create_dir(
+    db: tauri::State<'_, Db>,
     project_path: String,
     rel_dir: String,
     name: String,
 ) -> Result<String, String> {
-    tokio::task::spawn_blocking(move || {
-        let root = canonical_root(&project_path)?;
+    create_dir_in(&db, project_path, rel_dir, name).await
+}
+
+async fn create_dir_in(db: &Db, project_path: String, rel_dir: String, name: String) -> Result<String, String> {
+    with_write_root(db, &project_path, move |root| {
         let name = validate_name(&name)?;
         let parent = resolve_dir(&root, &rel_dir)?;
         let target = parent.join(&name);
@@ -623,18 +629,21 @@ pub async fn create_dir(
         Ok(rel_of(&root, &target))
     })
     .await
-    .map_err(|e| format!("join error: {e}"))?
 }
 
 /// Create an empty file `name` inside `rel_dir`. Returns the new rel path.
 #[tauri::command]
 pub async fn create_file(
+    db: tauri::State<'_, Db>,
     project_path: String,
     rel_dir: String,
     name: String,
 ) -> Result<String, String> {
-    tokio::task::spawn_blocking(move || {
-        let root = canonical_root(&project_path)?;
+    create_file_in(&db, project_path, rel_dir, name).await
+}
+
+async fn create_file_in(db: &Db, project_path: String, rel_dir: String, name: String) -> Result<String, String> {
+    with_write_root(db, &project_path, move |root| {
         let name = validate_name(&name)?;
         let parent = resolve_dir(&root, &rel_dir)?;
         let target = parent.join(&name);
@@ -653,18 +662,21 @@ pub async fn create_file(
         Ok(rel_of(&root, &target))
     })
     .await
-    .map_err(|e| format!("join error: {e}"))?
 }
 
 /// Rename an entry in place (same parent). Returns the new rel path.
 #[tauri::command]
 pub async fn rename_entry(
+    db: tauri::State<'_, Db>,
     project_path: String,
     rel_path: String,
     new_name: String,
 ) -> Result<String, String> {
-    tokio::task::spawn_blocking(move || {
-        let root = canonical_root(&project_path)?;
+    rename_entry_in(&db, project_path, rel_path, new_name).await
+}
+
+async fn rename_entry_in(db: &Db, project_path: String, rel_path: String, new_name: String) -> Result<String, String> {
+    with_write_root(db, &project_path, move |root| {
         let new_name = validate_name(&new_name)?;
         let src = resolve_existing(&root, &rel_path)?;
         let parent = src
@@ -681,17 +693,20 @@ pub async fn rename_entry(
         Ok(rel_of(&root, &dest))
     })
     .await
-    .map_err(|e| format!("join error: {e}"))?
 }
 
 /// Move an entry to the OS trash (recoverable) rather than deleting permanently.
 #[tauri::command]
 pub async fn delete_entry(
+    db: tauri::State<'_, Db>,
     project_path: String,
     rel_path: String,
 ) -> Result<(), String> {
-    tokio::task::spawn_blocking(move || {
-        let root = canonical_root(&project_path)?;
+    delete_entry_in(&db, project_path, rel_path).await
+}
+
+async fn delete_entry_in(db: &Db, project_path: String, rel_path: String) -> Result<(), String> {
+    with_write_root(db, &project_path, move |root| {
         let target = resolve_existing(&root, &rel_path)?;
         if target == root {
             return Err("Cannot delete the project root".to_string());
@@ -700,18 +715,21 @@ pub async fn delete_entry(
         Ok(())
     })
     .await
-    .map_err(|e| format!("join error: {e}"))?
 }
 
 /// Copy an entry into `dest_dir` (auto-renames on collision). Returns new rel path.
 #[tauri::command]
 pub async fn copy_entry(
+    db: tauri::State<'_, Db>,
     project_path: String,
     src_rel: String,
     dest_dir: String,
 ) -> Result<String, String> {
-    tokio::task::spawn_blocking(move || {
-        let root = canonical_root(&project_path)?;
+    copy_entry_in(&db, project_path, src_rel, dest_dir).await
+}
+
+async fn copy_entry_in(db: &Db, project_path: String, src_rel: String, dest_dir: String) -> Result<String, String> {
+    with_write_root(db, &project_path, move |root| {
         let src = resolve_existing(&root, &src_rel)?;
         let dir = resolve_dir(&root, &dest_dir)?;
         if src.is_dir() && dir.starts_with(&src) {
@@ -726,18 +744,21 @@ pub async fn copy_entry(
         Ok(rel_of(&root, &dest))
     })
     .await
-    .map_err(|e| format!("join error: {e}"))?
 }
 
 /// Move an entry into `dest_dir`. Returns the new rel path.
 #[tauri::command]
 pub async fn move_entry(
+    db: tauri::State<'_, Db>,
     project_path: String,
     src_rel: String,
     dest_dir: String,
 ) -> Result<String, String> {
-    tokio::task::spawn_blocking(move || {
-        let root = canonical_root(&project_path)?;
+    move_entry_in(&db, project_path, src_rel, dest_dir).await
+}
+
+async fn move_entry_in(db: &Db, project_path: String, src_rel: String, dest_dir: String) -> Result<String, String> {
+    with_write_root(db, &project_path, move |root| {
         let src = resolve_existing(&root, &src_rel)?;
         let dir = resolve_dir(&root, &dest_dir)?;
         if src.is_dir() && dir.starts_with(&src) {
@@ -758,19 +779,27 @@ pub async fn move_entry(
         Ok(rel_of(&root, &dest))
     })
     .await
-    .map_err(|e| format!("join error: {e}"))?
 }
 
 /// Copy entries dropped from outside the app (absolute paths from Finder etc.)
 /// into `dest_dir`, auto-renaming on collision. Returns the new rel paths.
 #[tauri::command]
 pub async fn import_external_entries(
+    db: tauri::State<'_, Db>,
     project_path: String,
     src_paths: Vec<String>,
     dest_dir: String,
 ) -> Result<Vec<String>, String> {
-    tokio::task::spawn_blocking(move || {
-        let root = canonical_root(&project_path)?;
+    import_external_entries_in(&db, project_path, src_paths, dest_dir).await
+}
+
+async fn import_external_entries_in(
+    db: &Db,
+    project_path: String,
+    src_paths: Vec<String>,
+    dest_dir: String,
+) -> Result<Vec<String>, String> {
+    with_write_root(db, &project_path, move |root| {
         let dir = resolve_dir(&root, &dest_dir)?;
         let mut out = Vec::with_capacity(src_paths.len());
         for raw in &src_paths {
@@ -791,7 +820,6 @@ pub async fn import_external_entries(
         Ok(out)
     })
     .await
-    .map_err(|e| format!("join error: {e}"))?
 }
 
 /// Start a native OS drag of project entries out of the window (to Finder,

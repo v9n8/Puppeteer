@@ -95,18 +95,64 @@ fn drop_home_folder(dir: &Path) {
     let _ = std::fs::remove_dir(dir.parent().unwrap());
 }
 
+fn refused_all(results: &[(&'static str, Result<String, String>)]) {
+    let wrong: Vec<_> = results.iter().filter(|(_, r)| *r != Err(WRITE_ROOT_NOT_ALLOWED.to_string())).collect();
+    assert!(wrong.is_empty(), "not refused: {wrong:?}");
+}
+
+/// Every entry under `dir`, sorted: `rel/path=content` for a file, `rel/` for a folder.
+fn listing(dir: &Path) -> Vec<String> {
+    fn walk(base: &Path, dir: &Path, out: &mut Vec<String>) {
+        for entry in std::fs::read_dir(dir).unwrap().flatten() {
+            let path = entry.path();
+            let rel = path.strip_prefix(base).unwrap().to_string_lossy().replace('\\', "/");
+            if path.is_dir() {
+                out.push(format!("{rel}/"));
+                walk(base, &path, out);
+            } else {
+                out.push(format!("{rel}={}", read(&path)));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(dir, dir, &mut out);
+    out.sort();
+    out
+}
+
+/// The file tree's seven write commands on the folder `rel` of `root` (holding `f.txt` and
+/// `sub/`), each tagged with its name; the import drops `outside/f.txt`. `delete_entry` gets a
+/// missing entry: let through, it stops at "Not found" and never reaches the OS trash.
+async fn every_command(db: &Db, root: &str, rel: &Path, outside: &Path) -> Vec<(&'static str, Result<String, String>)> {
+    let root = root.to_string();
+    let dir = s(rel).to_string();
+    let at = |name: &str| s(&rel.join(name)).to_string();
+    let dropped = vec![s(&outside.join("f.txt")).to_string()];
+    vec![
+        ("create_dir", create_dir_in(db, root.clone(), dir.clone(), "new-dir".into()).await),
+        ("create_file", create_file_in(db, root.clone(), dir.clone(), "new.txt".into()).await),
+        ("rename_entry", rename_entry_in(db, root.clone(), at("f.txt"), "renamed.txt".into()).await),
+        ("delete_entry", delete_entry_in(db, root.clone(), at("missing.txt")).await.map(|()| String::new())),
+        ("copy_entry", copy_entry_in(db, root.clone(), at("f.txt"), at("sub")).await),
+        ("move_entry", move_entry_in(db, root.clone(), at("f.txt"), at("sub")).await),
+        ("import_external_entries", import_external_entries_in(db, root, dropped, dir).await.map(|v| v.join(","))),
+    ]
+}
+
 /// The project lives in the HOME folder too, outside temp, so the project root itself (not the
 /// temp root) must allow its own save.
 #[tokio::test]
 async fn a_file_in_home_outside_the_project_is_not_written() {
-    let Some((_, dir)) = home_folder() else { return };
+    let Some((home, dir)) = home_folder() else { return };
+    let home = home.canonicalize().unwrap();
     let file = dir.join("h.txt");
     let project_dir = dir.join("project");
     std::fs::create_dir_all(&project_dir).unwrap();
     std::fs::write(project_dir.join("p.txt"), "old").unwrap();
-    // HOME itself a git working tree (a dotfiles repo): its worktree is a write root.
-    if !worktrees::list(&project_dir.canonicalize().unwrap()).is_empty() {
-        eprintln!("skip: HOME is inside a git working tree");
+    // A git working tree around the project that does not hold HOME (say, a repository at
+    // `~/.cache`) is a write root, so the save would land.
+    if worktrees::list(&project_dir.canonicalize().unwrap()).iter().any(|t| !home.starts_with(t)) {
+        eprintln!("skip: a git working tree that does not hold HOME surrounds the project");
         drop_home_folder(&dir);
         return;
     }
@@ -353,4 +399,109 @@ async fn a_missing_root_keeps_its_own_error() {
     let _ = std::fs::remove_dir_all(&dir);
 
     assert!(res.as_ref().is_err_and(|e| e.starts_with("invalid project path: ")), "{res:?}");
+}
+
+/// HOME is no root for the file tree either, a Project row at HOME included: every command is
+/// refused before it touches the disk.
+#[tokio::test]
+async fn every_file_command_refuses_home_as_the_root() {
+    let Some((home, dir)) = home_folder() else { return };
+    std::fs::write(dir.join("f.txt"), "keep").unwrap();
+    std::fs::create_dir(dir.join("sub")).unwrap();
+    let outside = folder_with_file("home-outside");
+    let db = db().await;
+    project(&db, "home", s(&home), false).await;
+
+    let before = listing(&dir);
+    let results = every_command(&db, s(&home), dir.strip_prefix(&home).unwrap(), &outside).await;
+    let after = (listing(&dir), listing(&outside));
+    drop_home_folder(&dir);
+    let _ = std::fs::remove_dir_all(&outside);
+
+    refused_all(&results);
+    assert_eq!(after.0, before);
+    assert_eq!(after.1, ["f.txt=keep"]);
+}
+
+/// A folder above HOME (a Project at `/Users`) holds HOME's own entries: no write goes through it.
+#[tokio::test]
+async fn a_project_above_home_is_refused() {
+    let Some((home, dir)) = home_folder() else { return };
+    let Some(above) = home.parent().map(Path::to_path_buf) else {
+        drop_home_folder(&dir);
+        return;
+    };
+    std::fs::write(dir.join("f.txt"), "keep").unwrap();
+    std::fs::create_dir(dir.join("sub")).unwrap();
+    let outside = folder_with_file("above-outside");
+    let db = db().await;
+    project(&db, "above", s(&above), false).await;
+
+    let before = listing(&dir);
+    let results = every_command(&db, s(&above), dir.strip_prefix(&above).unwrap(), &outside).await;
+    let save = write_within(&db, s(&above), s(&dir.join("h.txt")), "x").await;
+    let after = (listing(&dir), listing(&outside));
+    drop_home_folder(&dir);
+    let _ = std::fs::remove_dir_all(&outside);
+
+    refused_all(&results);
+    assert_eq!(save, refused());
+    assert_eq!(after.0, before);
+    assert_eq!(after.1, ["f.txt=keep"]);
+}
+
+#[tokio::test]
+async fn every_file_command_refuses_the_disk_root() {
+    let disk = std::env::temp_dir().canonicalize().unwrap().ancestors().last().unwrap().to_path_buf();
+    let dir = folder_with_file("disk-ops");
+    std::fs::create_dir(dir.join("sub")).unwrap();
+    let outside = folder_with_file("disk-outside");
+    let db = db().await;
+    project(&db, "disk", s(&disk), false).await;
+
+    let before = listing(&dir);
+    let rel = dir.canonicalize().unwrap().strip_prefix(&disk).unwrap().to_path_buf();
+    let results = every_command(&db, s(&disk), &rel, &outside).await;
+    let after = (listing(&dir), listing(&outside));
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&outside);
+
+    refused_all(&results);
+    assert_eq!(after.0, before);
+    assert_eq!(after.1, ["f.txt=keep"]);
+}
+
+/// A live Project (its raw path, as stored) and a live run's worktree keep every command.
+#[tokio::test]
+async fn the_file_commands_work_in_a_live_project() {
+    let dir = folder_with_file("ops");
+    std::fs::create_dir(dir.join("sub")).unwrap();
+    let outside = folder_with_file("ops-outside");
+    let repo = scratch("ops-repo");
+    let tree = scratch("ops-tree");
+    let db = db().await;
+    project(&db, "p", s(&dir), false).await;
+    project(&db, "q", s(&repo), false).await;
+    run(&db, "r", "q", s(&tree), false).await;
+
+    let root = || s(&dir).to_string();
+    let results = [
+        create_dir_in(&db, root(), "".into(), "d".into()).await,
+        create_file_in(&db, root(), "".into(), "n.txt".into()).await,
+        rename_entry_in(&db, root(), "f.txt".into(), "r.txt".into()).await,
+        copy_entry_in(&db, root(), "r.txt".into(), "d".into()).await,
+        move_entry_in(&db, root(), "n.txt".into(), "d".into()).await,
+        import_external_entries_in(&db, root(), vec![s(&outside.join("f.txt")).into()], "".into()).await.map(|v| v.join(",")),
+        delete_entry_in(&db, root(), "missing.txt".into()).await.map(|()| String::new()),
+        create_file_in(&db, s(&tree).into(), "".into(), "t.txt".into()).await,
+    ];
+    let after = (listing(&dir), listing(&tree));
+    for d in [&dir, &outside, &repo, &tree] {
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    let expected = [Ok("d"), Ok("n.txt"), Ok("r.txt"), Ok("d/r.txt"), Ok("d/n.txt"), Ok("f.txt"), Err("Not found: missing.txt"), Ok("t.txt")];
+    assert_eq!(results, expected.map(|r| r.map(String::from).map_err(String::from)));
+    assert_eq!(after.0, ["d/", "d/n.txt=", "d/r.txt=keep", "f.txt=keep", "r.txt=keep", "sub/"]);
+    assert_eq!(after.1, ["t.txt="]);
 }

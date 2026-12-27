@@ -34,8 +34,24 @@ impl<'a> WorkTrees<'a> {
 
     /// True when the canonical `path` lies inside one of the working trees.
     pub(super) fn allows(&self, path: &Path) -> bool {
-        self.trees.get_or_init(|| list(self.root)).iter().any(|t| path.starts_with(t))
+        self.trees().iter().any(|t| path.starts_with(t))
     }
+
+    /// [`Self::allows`] for a save: never through a tree that holds HOME ([`allows_write_in`]).
+    pub(super) fn allows_write(&self, path: &Path) -> bool {
+        let home = crate::home::home_dir().and_then(|h| h.canonicalize().ok());
+        allows_write_in(self.trees(), path, home.as_deref())
+    }
+
+    fn trees(&self) -> &[PathBuf] {
+        self.trees.get_or_init(|| list(self.root))
+    }
+}
+
+/// A tree that holds HOME (a dotfiles repository at `~`, or one above it) is no save target:
+/// through it every dotfile would be. Reads keep it: HOME is a preview root anyway.
+fn allows_write_in(trees: &[PathBuf], path: &Path, home: Option<&Path>) -> bool {
+    trees.iter().any(|t| path.starts_with(t) && !home.is_some_and(|h| h.starts_with(t)))
 }
 
 /// Canonical working trees of the repository holding `root`; empty when there
@@ -304,6 +320,31 @@ mod tests {
         assert_eq!(stat_within(repo_s, &[file.clone()]).unwrap(), [true]);
         write_confined(repo_s, &file, "edited").unwrap();
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "edited");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// A dotfiles repository at a simulated HOME (or above it) is listed, and reads still go
+    /// through it, but no save does; a linked tree elsewhere stays a save target.
+    #[test]
+    fn a_repository_at_or_above_home_is_no_write_tree() {
+        let base = std::env::temp_dir().canonicalize().unwrap().join(format!("puppeteer-wt-home-{}", uuid::Uuid::new_v4()));
+        let home = base.join("home");
+        std::fs::create_dir_all(home.join("proj")).unwrap();
+        std::fs::write(home.join(".zshrc"), "rc").unwrap();
+        sh(&home, &["init", "-q"]);
+        sh(&home, &["add", ".zshrc"]);
+        sh(&home, &["commit", "-qm", "init"]);
+        sh(&home, &["worktree", "add", "-q", "-b", "side", "../wt"]);
+        let proj = home.join("proj");
+        let trees = list(&proj);
+        assert_eq!(trees, [home.clone(), base.join("wt")]);
+
+        let rc = home.join(".zshrc");
+        assert!(!allows_write_in(&trees, &rc, Some(home.as_path())));
+        assert!(!allows_write_in(&trees, &home.join("u/.zshrc"), Some(home.join("u").as_path())));
+        assert!(allows_write_in(&trees, &base.join("wt/a.txt"), Some(home.as_path())));
+        assert!(allows_write_in(&trees, &rc, None));
+        assert!(WorkTrees::new(&proj).allows(&rc));
         let _ = std::fs::remove_dir_all(&base);
     }
 }

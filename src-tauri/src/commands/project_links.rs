@@ -114,7 +114,7 @@ pub(crate) fn tracked_names(root: &Path, rel: &str) -> HashSet<String> {
 /// Whether `root` is the user's HOME, symlinks resolved. Its `.claude/skills` & co. are the global
 /// folders every CLI reads, holding the user's own items: never managed as a project's.
 pub fn is_home(root: &Path) -> bool {
-    std::env::home_dir().is_some_and(|home| same_file(root, &home))
+    crate::home::home_dir().is_some_and(|home| same_file(root, &home))
 }
 
 fn require_project_dir(root: &Path) -> Result<(), String> {
@@ -832,7 +832,7 @@ mod tests {
     #[test]
     fn home_is_never_a_project_root() {
         if !symlinks_or_skip("home_is_never_a_project_root") { return; }
-        let Some(home) = std::env::home_dir() else { return };
+        let Some(home) = crate::home::home_dir() else { return };
         let err = require_project_dir(&home).unwrap_err();
         assert!(err.contains("home folder"), "{err}");
         // Reached through a symlink it is still HOME; any other folder is a project.

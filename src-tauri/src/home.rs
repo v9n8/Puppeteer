@@ -147,9 +147,10 @@ mod tests {
 
     /// Built with concat! so this file does not match its own needles. `var_os(` also
     /// catches `use std::env::var_os`; bare `var("HOME")` is not a needle (seam closures
-    /// are named `var`).
+    /// are named `var`). std's `home_dir` ignores `HOME` on Windows; its needle has no `(`
+    /// so a `use` of it counts too.
     fn offending(src: &str) -> Vec<usize> {
-        let needles = [concat!("env::var", "(\"HOME\")"), concat!("var_os", "(\"HOME\")")];
+        let needles = [concat!("env::var", "(\"HOME\")"), concat!("var_os", "(\"HOME\")"), concat!("env::home", "_dir")];
         production_lines(src).into_iter().filter(|(_, l)| needles.iter().any(|n| l.contains(n))).map(|(n, _)| n).collect()
     }
 
@@ -160,6 +161,8 @@ mod tests {
         assert_eq!(offending(concat!("let h = std::env::var", "(\"HOME\");")), vec![1]);
         assert_eq!(offending(concat!("let h = std::env::var_os", "(\"HOME\");")), vec![1]);
         assert!(offending(concat!("let h = var", "(\"HOME\");")).is_empty());
+        assert_eq!(offending(concat!("let h = std::env::home", "_dir();")), vec![1]);
+        assert!(offending("let h = crate::home::home_dir();").is_empty());
     }
 
     #[test]
