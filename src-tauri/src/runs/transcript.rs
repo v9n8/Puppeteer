@@ -56,6 +56,13 @@ fn find(s: &[u8], from: usize, needle: &[u8]) -> Option<usize> {
     s.get(from..)?.windows(needle.len()).position(|w| w == needle).map(|p| from + p)
 }
 
+/// `end`, or where a PEM header found in `s[from..]` starts if it starts at or before `end`. A
+/// run that takes `-----BEGIN` (all token bytes) ends there, so `pem_block` sees the whole block
+/// next instead of a body left behind its header. `+ 11` finds a header that a capped run cut.
+fn before_pem(s: &[u8], from: usize, end: usize) -> usize {
+    find(&s[..s.len().min(end + 11)], from, b"-----BEGIN ").unwrap_or(end)
+}
+
 /// A PEM private key block starting at `i`, to its END line (or the text's end).
 fn pem_block(s: &[u8], i: usize) -> Option<usize> {
     if !s[i..].starts_with(b"-----BEGIN ") {
@@ -77,7 +84,7 @@ fn prefixed_token(s: &[u8], i: usize) -> Option<usize> {
         if !s[i..].starts_with(p.as_bytes()) {
             return None;
         }
-        let end = run_of(s, body, MAX_VALUE, is_token_byte);
+        let end = before_pem(s, body, run_of(s, body, MAX_VALUE, is_token_byte));
         (end - body >= TOKEN_MIN_BODY && s[body..end].iter().any(u8::is_ascii_digit)).then_some(end)
     })
 }
@@ -95,7 +102,10 @@ fn jwt(s: &[u8], i: usize) -> Option<usize> {
             }
             end += 1;
         }
-        let next = run_of(s, end, MAX_VALUE, is_token_byte);
+        let mut next = run_of(s, end, MAX_VALUE, is_token_byte);
+        if part == 2 {
+            next = before_pem(s, end, next);
+        }
         if next - end < 8 {
             return None;
         }
@@ -111,6 +121,7 @@ fn bearer(s: &[u8], i: usize) -> Option<(usize, String)> {
         return None;
     }
     let end = run_of(s, i + 7, MAX_VALUE, |b| is_token_byte(b) || b"._~+/=".contains(&b));
+    let end = before_pem(s, i + 7, end);
     (end - (i + 7) >= TOKEN_MIN_BODY).then(|| (end, format!("{}{REDACTED}", String::from_utf8_lossy(word))))
 }
 
@@ -132,6 +143,7 @@ fn assignment(s: &[u8], i: usize) -> Option<(usize, String)> {
         start += 1;
     }
     let end = run_of(s, start, MAX_VALUE, |b| !b.is_ascii_whitespace() && b != b'"' && b != b'\'');
+    let end = before_pem(s, start, end);
     let value = &s[start..end];
     if value.is_empty()
         || value[0] == b'$'
@@ -502,6 +514,47 @@ mod tests {
                 "-----BEGIN PRIVATE KEY-----a1-----END PRIVATE KEY----------BEGIN PRIVATE KEY-----b2\
                  -----END PRIVATE KEY----------BEGIN PRIVATE KEY-----c3-----END PRIVATE KEY-----",
                 "[redacted private key][redacted private key][redacted private key]",
+            ),
+        ];
+        for (input, want) in cases {
+            assert_eq!(redact(input), want, "{input}");
+        }
+    }
+
+    #[test]
+    fn redact_hides_a_key_inside_an_assignment_or_after_a_token() {
+        // A token run capped at MAX_VALUE in the middle of the header.
+        let long_token = format!("sk-{}-----BEGIN PRIVATE KEY-----\nMIIEsecret\n-----END PRIVATE KEY-----", "a1".repeat(2046));
+        let cases = [
+            (
+                "PRIVATE_KEY=\"-----BEGIN RSA PRIVATE KEY-----\\nMIIEsecret\\n-----END RSA PRIVATE KEY-----\"",
+                "PRIVATE_KEY=\"[redacted private key]\"",
+            ),
+            (
+                "PRIVATE_KEY=-----BEGIN PRIVATE KEY-----\nMIIEsecret\n-----END PRIVATE KEY-----\nafter",
+                "PRIVATE_KEY=[redacted private key]\nafter",
+            ),
+            (
+                "sk-ant-api03-AbCdEf0123456789-----BEGIN PRIVATE KEY-----\nMIIEsecret\n-----END PRIVATE KEY-----\nafter",
+                "[redacted][redacted private key]\nafter",
+            ),
+            (
+                "PRIVATE_KEY=\"\\n-----BEGIN RSA PRIVATE KEY-----\\nMIIEsecret\\n-----END RSA PRIVATE KEY-----\"",
+                "PRIVATE_KEY=\"[redacted][redacted private key]\"",
+            ),
+            (
+                "PRIVATE_KEY=abc123-----BEGIN PRIVATE KEY-----\nMIIEsecret\n-----END PRIVATE KEY-----\nafter",
+                "PRIVATE_KEY=[redacted][redacted private key]\nafter",
+            ),
+            (long_token.as_str(), "[redacted][redacted private key]"),
+            (
+                "Authorization: Bearer abcdef0123456789-----BEGIN PRIVATE KEY-----\nMIIEsecret\n-----END PRIVATE KEY-----",
+                "Authorization: Bearer [redacted][redacted private key]",
+            ),
+            (
+                "t=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVm-----BEGIN PRIVATE KEY-----\n\
+                 MIIEsecret\n-----END PRIVATE KEY-----",
+                "t=[redacted][redacted private key]",
             ),
         ];
         for (input, want) in cases {
