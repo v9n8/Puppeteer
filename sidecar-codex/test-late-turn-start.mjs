@@ -1,4 +1,4 @@
-// Late turn/start replies and RPC timeouts under backpressure (late-turns.mjs).
+// Late turn/start and review/start replies and RPC timeouts under backpressure (late-turns.mjs).
 //   - A turn/start that timed out is abandoned when codex still starts it: its
 //     late reply (or, with no turn active, its turn/started) gets a
 //     turn/interrupt, and its notifications never reach the run nor end the
@@ -126,6 +126,20 @@ await check('e: error reply, unknown id or a timed-out steer → no interrupt', 
   late.reply({ id: 99, result: { turn: { id: 'h' } } })
   late.reply({ id: 6, result: { turn: { id: 'k' } } })
   assert.deepEqual(interrupts, [])
+})
+// review/start starts a turn too, and its reply names it; 0.154's
+// thread/compact/start replies {} (no turn to interrupt).
+await check('e2: late review/start reply → one interrupt; late compact reply → none', async () => {
+  const { late, interrupts } = harness()
+  rpc(late, 10, 'review/start')
+  rpc(late, 11, 'thread/compact/start')
+  await sleep(late.timeoutMs('review/start') + 60)
+  late.reply({ id: 11, result: {} })
+  assert.deepEqual(interrupts, [])
+  late.reply({ id: 10, result: { reviewThreadId: 'thr', turn: { id: 'rv' } } })
+  assert.deepEqual(interrupts, [{ method: 'turn/interrupt', params: { threadId: 'thr', turnId: 'rv' } }])
+  assert.equal(late.drop(own('item/agentMessage/delta', { turnId: 'rv', itemId: 'i', delta: 'x' }), true), true)
+  assert.equal(late.drop(own('turn/completed', { turn: { id: 'rv', status: 'completed' } }), true), true)
 })
 await check('f: turn/started with no turn active and a late start pending → abandoned once', async () => {
   const { late, interrupts } = harness()
