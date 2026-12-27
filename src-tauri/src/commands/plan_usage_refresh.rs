@@ -195,16 +195,9 @@ pub(crate) async fn refresh_codex_usage(
         }
     }
 
-    let cwd: String = sqlx::query_scalar("SELECT path FROM projects WHERE deleted_at IS NULL ORDER BY created_at DESC LIMIT 1")
-        .fetch_optional(db)
-        .await
-        .ok()
-        .flatten()
-        .unwrap_or_else(|| {
-            std::env::current_dir()
-                .map(|p| p.to_string_lossy().into_owned())
-                .unwrap_or_else(|_| ".".to_string())
-        });
+    // As the Claude probe: the rate-limits read needs no project, and in a project's folder
+    // the app-server could pick up that repo's `.codex/` or `AGENTS.md` unasked.
+    let cwd = codex_probe_dir(&crate::data_root::root_dir().map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
 
     let codex = crate::runs::codex_bin::resolve_codex(&codex_path).await?;
     let (node_bin, sidecar_script) = resolve_codex_sidecar(&app, &node_path, &codex_sidecar_path)?;
@@ -273,5 +266,37 @@ pub(crate) async fn refresh_codex_usage(
         Ok(Ok(false)) => Err("codex usage probe completed without a fresh usage snapshot".to_string()),
         Ok(Err(e)) => Err(e),
         Err(_) => Err("codex usage probe timed out".to_string()),
+    }
+}
+
+/// The Codex probe's cwd: a fixed folder of the app data, created if missing.
+fn codex_probe_dir(root: &std::path::Path) -> std::io::Result<std::path::PathBuf> {
+    let dir = root.join("codex-usage-probe");
+    std::fs::create_dir_all(&dir)?;
+    Ok(dir)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_codex_probe_runs_outside_every_project() {
+        let src = include_str!("plan_usage_refresh.rs").replace("\r\n", "\n");
+        let start = src.find("async fn refresh_codex_usage(").unwrap();
+        let body = &src[start..start + src[start..].find("\n}\n").unwrap()];
+        assert!(!body.contains("FROM projects"), "no project folder as the probe's cwd");
+        assert!(body.contains("codex_probe_dir(&crate::data_root::root_dir()"), "a fixed folder of the app data");
+    }
+
+    #[test]
+    fn the_codex_probe_folder_is_created_under_the_data_root() {
+        let root = std::env::temp_dir().join(format!("puppeteer-codex-probe-{}", uuid::Uuid::new_v4()));
+        let dir = codex_probe_dir(&root).unwrap();
+        assert_eq!(dir, root.join("codex-usage-probe"));
+        assert!(dir.is_dir(), "created when missing");
+        // An existing folder is reused.
+        assert_eq!(codex_probe_dir(&root).unwrap(), dir);
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }
