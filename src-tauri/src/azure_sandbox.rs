@@ -70,24 +70,42 @@ pub fn empty_azure_dir(app_data_dir: &Path) -> PathBuf {
 /// into later runs.
 pub fn ensure_empty_sandbox(app_data_dir: &Path) {
     let dir = empty_azure_dir(app_data_dir);
-    let _ = std::fs::remove_dir_all(&dir);
-    let _ = std::fs::create_dir_all(&dir);
+    if let Err(e) = remove_dir_if_present(&dir) {
+        tracing::warn!(event = "azure_empty_sandbox_reset_failed", error = %e);
+    }
+    if let Err(e) = std::fs::create_dir_all(&dir) {
+        tracing::warn!(event = "azure_empty_sandbox_create_failed", error = %e);
+    }
 }
 
-/// Create the account dir (owner-only on unix). Idempotent.
+/// Create the account dir (owner-only on unix). Idempotent. Fails when the
+/// mode cannot be set: the dir will hold az's token cache.
 pub fn create_account_dir(dir: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
     }
     Ok(())
 }
 
-/// Remove an account dir (on account deletion / failed creation).
+/// Remove an account dir (on account deletion / failed creation). Best-effort,
+/// but a failure is logged: the dir may still hold az's token cache. Only the
+/// account folder name is logged, never the full path.
 pub fn remove_account_dir(dir: &Path) {
-    let _ = std::fs::remove_dir_all(dir);
+    if let Err(e) = remove_dir_if_present(dir) {
+        let account = dir.file_name().unwrap_or_default().to_string_lossy();
+        tracing::warn!(event = "azure_account_dir_remove_failed", account = %account, error = %e);
+    }
+}
+
+/// `remove_dir_all` where an already-missing dir counts as removed.
+fn remove_dir_if_present(dir: &Path) -> std::io::Result<()> {
+    match std::fs::remove_dir_all(dir) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        other => other,
+    }
 }
 
 /// Cheap "is this dir signed in?" check: `azureProfile.json` lists at least one
@@ -112,7 +130,9 @@ pub fn is_logged_in(dir: &Path) -> bool {
 /// Startup: record the account root and reset the shared empty sandbox.
 pub fn sync_all(app_data_dir: &Path) {
     init_accounts_root(app_data_dir);
-    let _ = std::fs::create_dir_all(accounts_root(app_data_dir));
+    if let Err(e) = std::fs::create_dir_all(accounts_root(app_data_dir)) {
+        tracing::warn!(event = "azure_accounts_root_create_failed", error = %e);
+    }
     ensure_empty_sandbox(app_data_dir);
 }
 
@@ -152,6 +172,35 @@ mod tests {
         )
         .unwrap();
         assert!(is_logged_in(&dir));
-        let _ = std::fs::remove_dir_all(&dir);
+        remove_account_dir(&dir);
+    }
+
+    #[test]
+    fn remove_dir_if_present_ignores_missing_and_removes_full_dirs() {
+        let dir = std::env::temp_dir().join(format!("puppeteer-az-test-{}", uuid::Uuid::new_v4()));
+        assert!(
+            remove_dir_if_present(&dir).is_ok(),
+            "missing dir is not an error"
+        );
+        create_account_dir(&dir).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&dir).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o700, "token dir is owner-only");
+        }
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("sub/msal_token_cache.json"), b"{}").unwrap();
+        assert!(remove_dir_if_present(&dir).is_ok());
+        assert!(!dir.exists());
+        remove_account_dir(&dir);
+    }
+
+    #[test]
+    fn fs_errors_are_not_silently_dropped() {
+        // These dirs hold az's token cache: a failed fs call must surface, not vanish.
+        let src = include_str!("azure_sandbox.rs");
+        let prod = src.split("#[cfg(test)]").next().unwrap();
+        assert!(!prod.contains(concat!("let _ = std::", "fs::")));
     }
 }

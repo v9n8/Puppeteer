@@ -634,7 +634,7 @@ pub async fn update_azure_account(
                         None => false,
                     };
                     if !restored {
-                        let _ = sqlx::query(
+                        let recorded = sqlx::query(
                             "UPDATE azure_accounts SET subscription_id = ?, subscription_name = NULL \
                              WHERE id = ?",
                         )
@@ -642,6 +642,9 @@ pub async fn update_azure_account(
                         .bind(&payload.id)
                         .execute(db.inner())
                         .await;
+                        if let Err(db_err) = recorded {
+                            tracing::warn!(event = "azure_subscription_fallback_failed", account = %payload.id, error = %db_err);
+                        }
                     }
                     return Err(e);
                 }
@@ -936,6 +939,7 @@ mod tests {
         let check = update.find("azure_label_taken(").expect("update checks the label");
         assert!(check < update.find("az_account_set(").unwrap());
         assert!(update.contains("label != current.label"));
+        assert!(!update.contains("let _ = sqlx::query("), "a failed fallback UPDATE is logged");
     }
 
     #[tokio::test]
