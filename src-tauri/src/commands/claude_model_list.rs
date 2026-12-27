@@ -7,7 +7,7 @@
 //! list and records the error.
 
 use super::lists_sync::{emit_changed, ListKind};
-use super::models::{refresh, Discovery, ModelCacheEntry, ModelOption};
+use super::models::{output_or_kill_group, refresh, Discovery, ModelCacheEntry, ModelOption};
 use crate::db::Db;
 use crate::mcp_discovery::probe::ProbeSpawn;
 use crate::model_policy::AliasMap;
@@ -94,9 +94,9 @@ async fn run_model_list(spawn: &ProbeSpawn, config_dir: Option<&str>) -> Result<
     let child = cmd.spawn().map_err(|e| format!("could not start the Claude model list: {e}"))?;
     crate::runs::process_tree::adopt(child.id());
     let _proc = crate::procs::track(crate::procs::ProcSpec::new(crate::procs::ProcKind::Probe, "Claude model list"), child.id());
-    let output = tokio::time::timeout(spawn.timeout, child.wait_with_output())
+    let output = output_or_kill_group(child, spawn.timeout)
         .await
-        .map_err(|_| format!("the Claude model list gave no answer within {} ms", spawn.timeout.as_millis()))?
+        .ok_or_else(|| format!("the Claude model list gave no answer within {} ms", spawn.timeout.as_millis()))?
         .map_err(|e| format!("the Claude model list failed: {e}"))?;
     parse_model_list(&String::from_utf8_lossy(&output.stdout))
 }
@@ -229,4 +229,13 @@ mod tests {
         assert_eq!(parse_model_list(cut).unwrap_err(), "the model list ended without an answer");
     }
 
+    /// The CLI the script starts is a grandchild in its group: a timeout must not leave it running.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_timed_out_model_list_takes_its_whole_group() {
+        use crate::mcp_discovery::probe::timeout_tests::{group_gone, sleeper};
+        let spawn = sleeper(Duration::from_millis(200));
+        assert_eq!(run_model_list(&spawn, None).await.err().unwrap(), "the Claude model list gave no answer within 200 ms");
+        assert!(group_gone(&spawn.cwd).await, "the model list's grandchild still runs");
+    }
 }

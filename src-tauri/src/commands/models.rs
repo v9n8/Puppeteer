@@ -182,7 +182,7 @@ async fn discover_codex_models(codex_path: &str, home: Option<&str>) -> Result<D
 /// `child`'s output, or None after `limit`. On timeout its whole process group
 /// goes: `kill_on_drop` reaches only the child, and a grandchild (the binary an
 /// npm shim starts) would live on.
-async fn output_or_kill_group(
+pub(crate) async fn output_or_kill_group(
     child: tokio::process::Child,
     limit: Duration,
 ) -> Option<std::io::Result<std::process::Output>> {

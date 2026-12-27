@@ -17,6 +17,7 @@
 
 use super::claude_sources::GLOBAL_PROFILE;
 use super::{DiscoveredServer, DiscoveryInputs, DiscoveryProblem, DiscoveryScope, Scan, SourceId, Found};
+use crate::commands::models::output_or_kill_group;
 use crate::db::Db;
 use crate::import::{read_config, Scope};
 use crate::runs::sidecar::{apply_claude_config_dir, augment_command_path, detach_sidecar_process_group};
@@ -117,9 +118,9 @@ pub async fn run_probe(spawn: &ProbeSpawn, config_dir: Option<&str>) -> Result<V
     let child = cmd.spawn().map_err(|e| format!("could not start the MCP probe: {e}"))?;
     crate::runs::process_tree::adopt(child.id());
     let _proc = crate::procs::track(crate::procs::ProcSpec::new(crate::procs::ProcKind::Probe, "MCP probe"), child.id());
-    let output = tokio::time::timeout(spawn.timeout, child.wait_with_output())
+    let output = output_or_kill_group(child, spawn.timeout)
         .await
-        .map_err(|_| format!("the MCP probe gave no answer within {} ms", spawn.timeout.as_millis()))?
+        .ok_or_else(|| format!("the MCP probe gave no answer within {} ms", spawn.timeout.as_millis()))?
         .map_err(|e| format!("the MCP probe failed: {e}"))?;
     parse_output(&String::from_utf8_lossy(&output.stdout))
 }
@@ -564,3 +565,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
     }
 }
+
+#[cfg(all(test, unix))]
+#[path = "probe_timeout_tests.rs"]
+pub(crate) mod timeout_tests;
