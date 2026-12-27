@@ -131,14 +131,92 @@ test('freed, then a live frame, then a replay: each entry shows once', () => {
   assert.deepEqual(view(store).entries, expected(next, text('m3', 'three')))
 })
 
-test('leaving mid-load then reopening shows the log once', () => {
-  const store = createRunStore()
+/** Opens r1, takes the first batches of its replay, leaves it, then opens it again. */
+function reopenMidLoad(store, cutFirst = false) {
   store.setActiveRun('r1')
   store.beginHistory('r1')
   store.apply(history('r1', log.slice(0, 3), false))
   store.clearActiveRun()
-  store.apply(history('r1', log.slice(3), true))
+  if (cutFirst) store.apply(history('r1', log.slice(3), true))
   store.setActiveRun('r1')
+  store.beginHistory('r1')
+}
+/** The rest of the replay cut by leaving, which the Host sends before the reopen's own. */
+function cutRest(store) {
+  store.apply(history('r1', log.slice(3, 4), false))
+  store.apply(history('r1', log.slice(4), true))
+}
+
+test('leaving mid-load then reopening shows the log once', () => {
+  for (const cutFirst of [true, false]) {
+    const store = createRunStore()
+    reopenMidLoad(store, cutFirst)
+    if (!cutFirst) {
+      cutRest(store)
+      // Never the tail alone: the view waits for the reopen's replay.
+      assertFreed(view(store))
+    }
+    replay(store, 'r1', log, 2)
+    assert.deepEqual(view(store).entries, expected(log), cutFirst ? 'cut replay ended first' : 'reopened first')
+  }
+})
+
+test('a replay that began after the run was left is dropped to its end on a reopen', () => {
+  const store = createRunStore()
+  store.setActiveRun('r1')
+  store.beginHistory('r1')
+  store.clearActiveRun()
+  store.apply(history('r1', log.slice(0, 3), false))
+  store.setActiveRun('r1')
+  store.beginHistory('r1')
+  store.apply(history('r1', log.slice(3), true))
+  assertFreed(view(store))
+  replay(store, 'r1', log, 2)
+  assert.deepEqual(view(store).entries, expected(log))
+})
+
+test('a forwarder replay between the cut one and the reopen one shows the whole log', () => {
+  // The Host keeps a room's requested replays in order, but a forwarder re-replay (fire, parked
+  // wake) may land between two of them, never inside one.
+  const store = createRunStore()
+  reopenMidLoad(store)
+  cutRest(store)
+  assertFreed(view(store))
+  replay(store, 'r1', log, 2)
+  assert.deepEqual(view(store).entries, expected(log))
+  replay(store, 'r1', log, 3)
+  assert.deepEqual(view(store).entries, expected(log))
+})
+
+test('a live frame between the cut replay and the reopen one stays on top of the log', () => {
+  const store = createRunStore()
+  reopenMidLoad(store)
+  // Before the cut replay ends: the reopen's log, read after it, holds this one.
+  store.apply(stream('r1', text('m2', 'two')))
+  cutRest(store)
+  // Published after the Host read the reopen's log: only the live frame carries it.
+  store.apply(stream('r1', text('m3', 'three')))
+  const next = [...log, text('m2', 'two')]
+  replay(store, 'r1', next, 2)
+  assert.deepEqual(view(store).entries, expected(next, text('m3', 'three')))
+})
+
+test('a request answered with no replay does not drop the next one', () => {
+  // open_run of a run with no log sends no history frame at all.
+  const store = createRunStore()
+  store.setActiveRun('r1')
+  store.beginHistory('r1')
+  store.clearActiveRun()
+  store.setActiveRun('r1')
+  store.beginHistory('r1')
+  replay(store, 'r1', log, 2)
+  assert.deepEqual(view(store).entries, expected(log))
+})
+
+test('a new session ends the wait for the rest of a cut replay', () => {
+  const store = createRunStore()
+  reopenMidLoad(store)
+  store.dropCutHistory()
   store.beginHistory('r1')
   replay(store, 'r1', log, 2)
   assert.deepEqual(view(store).entries, expected(log))

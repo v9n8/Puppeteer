@@ -97,6 +97,10 @@ interface RunView {
   released?: boolean
   /** Left by the user: a replay still coming for it is dropped while it is off screen. */
   dropHistory?: boolean
+  /** A history stream came in part (kept or dropped): the rest of it is still coming. */
+  loading?: boolean
+  /** Reopened while a replay cut by leaving still comes: its rest, the tail alone, is dropped. */
+  dropUntilDone?: boolean
 }
 
 /** Coerce a claude.ai `resets_at` (ISO string or epoch secs/ms) to ISO. */
@@ -531,10 +535,15 @@ export function createRunStore() {
 
   function applyHistory(runId: string, lines: string[], done: boolean): void {
     const run = ensureRun(runId)
+    run.loading = !done
     // The Host ends a replay before it reads the `close_run` that follows: what comes after
     // the user left would rebuild the log just freed. Opening the run replays it anyway.
-    if (run.dropHistory && runId !== state.activeRunId) {
-      if (done) holds.settle(runId, [])
+    if (run.dropUntilDone || (run.dropHistory && runId !== state.activeRunId)) {
+      if (!done) return
+      holds.settle(runId, [])
+      run.dropUntilDone = false
+      // The reopen's replay comes next: keep the live events it may lack from now.
+      if (runId === state.activeRunId) holds.open(runId)
       return
     }
     const reset = run.historyDone || !!run.released
@@ -652,7 +661,9 @@ export function createRunStore() {
    * run has not streamed anything yet, so history can be requested into it. */
   function setActiveRun(runId: string): void {
     if (state.activeRunId !== runId) releaseRun(state.activeRunId)
-    ensureRun(runId).dropHistory = false
+    const run = ensureRun(runId)
+    if (run.dropHistory && run.loading) run.dropUntilDone = true
+    run.dropHistory = false
     if (state.activeRunId !== runId) state.runMeta = metas.of(runId)
     state.activeRunId = runId
     syncProjectFiles()
@@ -680,7 +691,7 @@ export function createRunStore() {
   /** A new session: replays cut under the last one never go on, so nothing is left to drop. */
   function dropCutHistory(): void {
     dropCutReplays(state.runs, holds)
-    for (const run of Object.values(state.runs)) run.dropHistory = false
+    for (const run of Object.values(state.runs)) run.dropHistory = run.loading = run.dropUntilDone = false
   }
 
   /** Return to the run browser (home). */
