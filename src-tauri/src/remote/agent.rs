@@ -1202,6 +1202,7 @@ async fn try_authenticate_first_frame(
         push,
         push_session_tag: crate::remote::push::session_tag(&session_secret),
         msg_claims: deps.msg_claims.clone(),
+        replays: Default::default(),
     });
     *room_ctx = Some(ctx.clone());
 

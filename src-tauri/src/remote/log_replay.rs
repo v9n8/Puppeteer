@@ -15,10 +15,13 @@ use crate::remote::outbound::OutboundTx;
 use crate::remote::protocol::StreamPayload;
 use crate::remote::replay_live::{self, LiveLog};
 use crate::remote::room_session::RoomSession;
+use futures_util::FutureExt;
 use std::collections::BTreeSet;
 use std::future::Future;
+use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Weak};
+use std::pin::Pin;
+use std::sync::{Arc, OnceLock, Weak};
 use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, MutexGuard};
 use tokio::task::JoinHandle;
@@ -350,33 +353,106 @@ impl ReplayTo {
     }
 }
 
-/// Replay `run_id` (when it has a log) in a task of its own, then run
+type Tail = Pin<Box<dyn Future<Output = ()> + Send>>;
+type Then<C> = Box<dyn FnOnce(Arc<C>, usize) -> Tail + Send>;
+
+/// One queued detached replay ([`spawn_replay`]).
+struct Job<C> {
+    to: ReplayTo,
+    run_id: String,
+    path: Option<PathBuf>,
+    log: LiveLog,
+    then: Then<C>,
+}
+
+/// A room's detached replays, served one at a time in the order they were
+/// queued: a send on an unbounded channel never waits, so the command loop
+/// queues them in its own order, which tasks spawned in a row and racing for
+/// the turn do not keep. Its worker starts with the room's first replay and
+/// ends with the room: its sender drops with it, and a replay still queued
+/// finds the room gone.
+pub(crate) struct ReplayQueue<C> {
+    tx: OnceLock<mpsc::UnboundedSender<Job<C>>>,
+    #[cfg(test)]
+    worker: OnceLock<tokio::task::AbortHandle>,
+}
+
+impl<C> Default for ReplayQueue<C> {
+    fn default() -> Self {
+        ReplayQueue {
+            tx: OnceLock::new(),
+            #[cfg(test)]
+            worker: OnceLock::new(),
+        }
+    }
+}
+
+#[cfg(test)]
+impl<C> ReplayQueue<C> {
+    fn worker(&self) -> tokio::task::AbortHandle {
+        self.worker.get().expect("a replay was queued").clone()
+    }
+}
+
+/// Replay `run_id` (when it has a log) on the room's replay worker, then run
 /// `then(room, lines sent)` under the same turn. A command answered meanwhile
 /// (an Allow on the phone) does not wait behind a 2 MB replay or another
-/// replay's turn. Detached replays keep their order among themselves, with what
-/// follows each (`plan_usage` has no run id, so the last open's must land last).
-/// `room` is held weakly: its relay connection outlives a kicked or dropped
-/// room and still takes frames, so a gone room stops the task instead.
-pub(crate) fn spawn_replay<C, F, Fut>(room: &Arc<C>, to: ReplayTo, run_id: String, path: Option<PathBuf>, log: LiveLog, then: F) -> JoinHandle<()>
+/// replay's turn. A room's replays are served in the order queued, each with
+/// what follows it (`plan_usage` has no run id, so the last open's must land
+/// last). `queue` is `room`'s own.
+pub(crate) fn spawn_replay<C, F, Fut>(room: &Arc<C>, queue: &ReplayQueue<C>, to: ReplayTo, run_id: String, path: Option<PathBuf>, log: LiveLog, then: F)
 where
     C: Send + Sync + 'static,
     F: FnOnce(Arc<C>, usize) -> Fut + Send + 'static,
     Fut: Future<Output = ()> + Send + 'static,
 {
-    let room: Weak<C> = Arc::downgrade(room);
-    tokio::spawn(async move {
-        let turn = replay_turn().await;
-        if room.strong_count() == 0 {
-            return;
+    let tx = queue.tx.get_or_init(|| {
+        let (tx, rx) = mpsc::unbounded_channel();
+        let task = tokio::spawn(serve(Arc::downgrade(room), rx));
+        #[cfg(test)]
+        let _ = queue.worker.set(task.abort_handle());
+        drop(task);
+        tx
+    });
+    let then: Then<C> = Box::new(move |room, sent| -> Tail { Box::pin(then(room, sent)) });
+    if let Err(mpsc::error::SendError(job)) = tx.send(Job { to, run_id, path, log, then }) {
+        // Only when its worker is gone: the room is gone (and queues nothing
+        // more) or the runtime is shutting down.
+        tracing::debug!(event = "remote_log_replay_worker_gone", run_id = %job.run_id);
+    }
+}
+
+/// Serves a room's queued replays. `room` is held weakly: its relay connection
+/// outlives a kicked or dropped room and still takes frames, so a gone room
+/// stops the worker instead.
+async fn serve<C: Send + Sync + 'static>(room: Weak<C>, mut rx: mpsc::UnboundedReceiver<Job<C>>) {
+    while let Some(job) = rx.recv().await {
+        let run_id = job.run_id.clone();
+        // As with a task per replay, a panic (in a tail) loses that replay
+        // only, not the room's later ones; the turn is released on the way out.
+        match AssertUnwindSafe(serve_one(&room, job)).catch_unwind().await {
+            Ok(true) => {}
+            Ok(false) => return,
+            Err(_) => tracing::warn!(event = "remote_log_replay_panicked", run_id = %run_id),
         }
-        let sent = match path {
-            Some(path) => replay_held(&turn, &to.session, &to.room_id, &run_id, &path, log, &to.out, &to.seq).await,
-            None => 0,
-        };
-        let Some(room) = room.upgrade() else { return };
-        then(room, sent).await;
-        drop(turn);
-    })
+    }
+}
+
+/// One replay under the turn, from its read to the end of its tail. `false`:
+/// the room is gone.
+async fn serve_one<C>(room: &Weak<C>, Job { to, run_id, path, log, then }: Job<C>) -> bool {
+    let turn = replay_turn().await;
+    if room.strong_count() == 0 {
+        return false;
+    }
+    let sent = match path {
+        Some(path) => replay_held(&turn, &to.session, &to.room_id, &run_id, &path, log, &to.out, &to.seq).await,
+        None => 0,
+    };
+    let Some(alive) = room.upgrade() else { return false };
+    then(alive, sent).await;
+    drop(turn);
+    true
 }
 
 #[cfg(test)]

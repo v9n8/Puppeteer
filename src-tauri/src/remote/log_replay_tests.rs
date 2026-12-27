@@ -503,9 +503,9 @@ fn a_lag_makes_every_parked_run_due_once() {
     assert_eq!(co.deadline(), None, "nothing parked, nothing due");
 }
 
-/// A room for detached replays (`spawn_replay`): each one's `then` waits
-/// `tail` (an await, like the real tails' DB reads), then sends a notice
-/// `after:<tag>:<lines sent>`.
+/// A room's link for detached replays (`spawn_replay`): each one's `then`
+/// waits `tail` (an await, like the real tails' DB reads), then sends a notice
+/// `after:<tag>:<lines sent>`. The room and its queue are the test's.
 struct Detached {
     dir: TempTree,
     session: RoomSession,
@@ -530,10 +530,13 @@ impl Detached {
         path
     }
 
-    fn spawn(&self, room: &Arc<()>, run_id: &str, path: Option<std::path::PathBuf>, tag: &str, tail: Duration) -> JoinHandle<()> {
-        let to = ReplayTo { session: self.session.clone(), room_id: "rm_1".into(), out: self.out.clone(), seq: self.seq.clone() };
+    fn to(&self) -> ReplayTo {
+        ReplayTo { session: self.session.clone(), room_id: "rm_1".into(), out: self.out.clone(), seq: self.seq.clone() }
+    }
+
+    fn spawn(&self, room: &Arc<()>, queue: &ReplayQueue<()>, run_id: &str, path: Option<std::path::PathBuf>, tag: &str, tail: Duration) {
         let (session, out, seq, tag) = (self.session.clone(), self.out.clone(), self.seq.clone(), tag.to_string());
-        spawn_replay(room, to, run_id.into(), path, None, move |_room, sent| async move {
+        spawn_replay(room, queue, self.to(), run_id.into(), path, None, move |_room, sent| async move {
             tokio::time::sleep(tail).await;
             let notice = StreamPayload::Notice { run_id: None, text: format!("after:{tag}:{sent}") };
             out.send(crate::remote::forwarder::seal_stream(&session, "rm_1", &notice, seq.next()).unwrap()).unwrap();
@@ -570,6 +573,16 @@ impl Detached {
     }
 }
 
+/// Waits for a replay worker to end on its own (nothing aborts it).
+async fn ended(worker: tokio::task::AbortHandle) {
+    let ended = async {
+        while !worker.is_finished() {
+            tokio::task::yield_now().await
+        }
+    };
+    timeout(WAIT, ended).await.expect("the replay worker ends");
+}
+
 /// What `request_history` / `open_run` hand off: the caller is free at once,
 /// and what follows the replay still comes after its `done` batch.
 #[tokio::test]
@@ -577,15 +590,14 @@ async fn a_detached_replay_frees_the_caller_and_sends_its_tail_after_done() {
     let mut d = Detached::new();
     let log = claude_log(3);
     let path = d.log("r1", &log);
-    let room = Arc::new(());
+    let (room, queue) = (Arc::new(()), ReplayQueue::default());
     let turn = replay_turn().await;
-    let task = d.spawn(&room, "r1", Some(path), "r1", Duration::ZERO);
+    d.spawn(&room, &queue, "r1", Some(path), "r1", Duration::ZERO);
     assert!(timeout(ms(300), d.rx.recv()).await.is_err(), "nothing while another replay holds the turn");
-    assert!(!task.is_finished());
+    assert!(!queue.worker().is_finished());
     drop(turn);
     assert_eq!(d.history("r1").await, log);
     assert_eq!(d.notice().await, format!("after:r1:{}", log.len()));
-    timeout(WAIT, task).await.unwrap().unwrap();
 }
 
 /// A kicked or dropped room: its relay connection still takes frames, so the
@@ -594,12 +606,12 @@ async fn a_detached_replay_frees_the_caller_and_sends_its_tail_after_done() {
 async fn a_detached_replay_of_a_gone_room_sends_nothing() {
     let mut d = Detached::new();
     let path = d.log("r1", &claude_log(3));
-    let room = Arc::new(());
+    let (room, queue) = (Arc::new(()), ReplayQueue::default());
     let turn = replay_turn().await;
-    let task = d.spawn(&room, "r1", Some(path), "r1", Duration::ZERO);
+    d.spawn(&room, &queue, "r1", Some(path), "r1", Duration::ZERO);
     drop(room);
     drop(turn);
-    timeout(WAIT, task).await.unwrap().unwrap();
+    ended(queue.worker()).await;
     assert!(d.rx.try_recv().is_err(), "no history, no tail");
 }
 
@@ -610,17 +622,85 @@ async fn detached_replays_keep_their_order_with_their_tails() {
     let mut d = Detached::new();
     let log = claude_log(500);
     let path = d.log("a", &log);
-    let room = Arc::new(());
+    let (room, queue) = (Arc::new(()), ReplayQueue::default());
     let turn = replay_turn().await;
     // A's tail awaits: were the turn dropped before it, B's tail would overtake.
-    let a = d.spawn(&room, "a", Some(path), "a", ms(200));
-    let b = d.spawn(&room, "b", None, "b", Duration::ZERO);
+    d.spawn(&room, &queue, "a", Some(path), "a", ms(200));
+    d.spawn(&room, &queue, "b", None, "b", Duration::ZERO);
     assert!(timeout(ms(300), d.rx.recv()).await.is_err(), "the run without a log waits its turn too");
     drop(turn);
     assert_eq!(d.history("a").await, log);
     assert_eq!(d.notice().await, format!("after:a:{}", log.len()));
     assert_eq!(d.notice().await, "after:b:0");
-    timeout(WAIT, async { (a.await.unwrap(), b.await.unwrap()) }).await.unwrap();
+}
+
+/// Three opens sent back to back from the room's command loop (a task): their
+/// histories and tails keep that order, on a runtime where tasks spawned in a
+/// row may start in any order.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn replays_of_a_room_keep_their_request_order() {
+    let (a_log, c_log) = (claude_log(40), claude_log(3));
+    for _ in 0..50 {
+        let d = Detached::new();
+        let (a, c) = (d.log("a", &a_log), d.log("c", &c_log));
+        let (room, queue) = (Arc::new(()), ReplayQueue::default());
+        let (mut d, _room, _queue) = tokio::spawn(async move {
+            d.spawn(&room, &queue, "a", Some(a), "a", Duration::ZERO);
+            d.spawn(&room, &queue, "b", None, "b", Duration::ZERO);
+            d.spawn(&room, &queue, "c", Some(c), "c", Duration::ZERO);
+            (d, room, queue)
+        })
+        .await
+        .unwrap();
+        assert_eq!(d.history("a").await, a_log);
+        assert_eq!(d.notice().await, format!("after:a:{}", a_log.len()));
+        assert_eq!(d.notice().await, "after:b:0");
+        assert_eq!(d.history("c").await, c_log);
+        assert_eq!(d.notice().await, format!("after:c:{}", c_log.len()));
+    }
+}
+
+/// A closed room ends its replay worker: replays still queued send nothing and
+/// free the turn, and an idle worker ends with the queue (the room's sender).
+#[tokio::test]
+async fn a_closed_room_ends_its_replay_worker() {
+    let mut d = Detached::new();
+    let path = d.log("r1", &claude_log(3));
+    let (room, queue) = (Arc::new(()), ReplayQueue::default());
+    let turn = replay_turn().await;
+    for tag in ["1", "2", "3"] {
+        d.spawn(&room, &queue, "r1", Some(path.clone()), tag, Duration::ZERO);
+    }
+    let worker = queue.worker();
+    drop((room, queue));
+    drop(turn);
+    ended(worker).await;
+    assert!(d.rx.try_recv().is_err(), "no history, no tail");
+    drop(timeout(WAIT, replay_turn()).await.expect("the turn is free"));
+
+    let (room, queue) = (Arc::new(()), ReplayQueue::default());
+    d.spawn(&room, &queue, "r1", None, "idle", Duration::ZERO);
+    assert_eq!(d.notice().await, "after:idle:0");
+    let worker = queue.worker();
+    drop(queue);
+    ended(worker).await;
+    drop(room);
+}
+
+/// A tail that panics loses its own replay only: the room's next one, queued
+/// behind it, is still served by the same worker.
+#[tokio::test]
+async fn a_panicking_tail_does_not_stop_the_rooms_later_replays() {
+    let mut d = Detached::new();
+    let (room, queue) = (Arc::new(()), ReplayQueue::default());
+    spawn_replay(&room, &queue, d.to(), "r0".into(), None, None, |_room, sent| async move {
+        if sent == 0 {
+            panic!("a failing tail (expected in this test)");
+        }
+    });
+    d.spawn(&room, &queue, "r1", None, "r1", Duration::ZERO);
+    assert_eq!(d.notice().await, "after:r1:0");
+    assert!(!queue.worker().is_finished());
 }
 
 /// The handlers need a live room (`HandlerCtx` holds an `AppHandle`), so the
@@ -637,6 +717,7 @@ fn history_and_open_run_replay_off_the_command_loop() {
     let open = body("async fn handle_open_run(");
     for b in [&history, &open] {
         assert!(b.contains("spawn_replay(") && !b.contains("replay_history("));
+        assert!(b.contains("spawn_replay(ctx, &ctx.replays,"), "the room's own queue");
         assert!(!b.contains("}).await"), "the replay is not awaited");
     }
     assert!(at(&history, "spawn_replay(") < at(&history, r#"accept(&ctx, action, Some(&run_id), Some(&format!("replayed={sent}")))"#));
