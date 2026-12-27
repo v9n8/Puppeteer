@@ -65,7 +65,21 @@ async function inTempDir(fn) {
   try {
     return await fn(dir)
   } finally {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+    await removeDir(dir)
+  }
+}
+
+// rmSync's maxRetries never covers the folder itself being busy: Node's rimraf
+// throws a first EBUSY on it at once. On Windows a killed hook's shell may
+// still hold it as its working folder for a moment after taskkill, so that is
+// waited out here, bounded so a shell that never dies still fails the test.
+async function removeDir(dir) {
+  for (const end = Date.now() + 5000; ; await sleep(100)) {
+    try {
+      return rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+    } catch (e) {
+      if (e.code !== 'EBUSY' || Date.now() >= end) throw e
+    }
   }
 }
 
@@ -313,14 +327,17 @@ process.stdout.write(JSON.stringify(Object.fromEntries(Object.entries(options.ho
   async 'a hook over its timeout is killed and skipped'() {
     await inTempDir(async (dir) => {
       const pidFile = join(dir, 'pid')
-      const command = hookScript(dir, `writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setTimeout(() => {}, 10000)`)
+      const command = hookScript(dir, `writeFileSync(${JSON.stringify(pidFile)}, JSON.stringify([process.pid, process.ppid])); setTimeout(() => {}, 10000)`)
       const started = Date.now()
       const { out, sent } = await run(dir, 'PreToolUse', command, { timeoutS: 1 })
       assert.ok(Date.now() - started < 2000, `resolved after ${Date.now() - started} ms`)
       assert.deepEqual(out, {})
       assert.equal(warnings(sent).length, 1)
       assert.match(warnings(sent)[0], /\(PreToolUse\) timed out after 1 s; it was skipped\.$/)
-      assert.ok(await goneWithin(Number(readFileSync(pidFile, 'utf8')), 1500), 'the hook still runs')
+      const [hook, shell] = JSON.parse(readFileSync(pidFile, 'utf8'))
+      assert.ok(await goneWithin(hook, 1500), 'the hook still runs')
+      // cmd.exe stays the hook's parent; a POSIX sh may exec the hook (its parent is then this process).
+      if (shell !== process.pid) assert.ok(await goneWithin(shell, 1500), 'the hook\'s shell still runs')
     })
   },
 
