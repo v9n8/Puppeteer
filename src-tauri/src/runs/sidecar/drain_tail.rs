@@ -13,6 +13,7 @@ pub(super) async fn finish_drain(
     life: crate::runs::finishing::DrainLife,
     stdout_reader: tokio::io::Lines<BufReader<ChildStdout>>,
     mut stderr_reader: tokio::io::Lines<BufReader<ChildStderr>>,
+    mut stderr_redactor: StderrRedactor,
     mut queued_starts: crate::runs::queued_turn::QueuedStarts,
     mut live: crate::runs::live_records::LiveRecords,
     mut log_file: crate::runs::log_flusher::LogFlusher,
@@ -60,7 +61,7 @@ pub(super) async fn finish_drain(
     drop(stdout_reader);
     drop(stderr_reader);
     for l in trailing {
-        let l = redacted_stderr(&l);
+        let l = stderr_redactor.line(&l);
         append_log(&log_buf, &format!("[stderr] {}\n", l)).await;
         if let Some(bus) = &remote_bus {
             bus.publish_stream(|| crate::remote::RemoteRunEvent::Output {
@@ -199,11 +200,108 @@ pub(super) fn redacted_stderr(line: &str) -> String {
     crate::runs::transcript::redact(line)
 }
 
+/// Stderr arrives a line at a time, so a PEM private key spans lines and
+/// `redact` alone would hide only its BEGIN line. One per stderr stream: the
+/// live loop and the tail after stdout closed share it.
+#[derive(Default)]
+pub(super) struct StderrRedactor {
+    in_key: bool,
+}
+
+impl StderrRedactor {
+    pub(super) fn line(&mut self, line: &str) -> String {
+        if self.in_key {
+            // An END line can also open the next key (two key files printed back to back).
+            self.in_key = !line.contains("-----END ") || opens_private_key(line);
+            return "[redacted]".to_string();
+        }
+        self.in_key = opens_private_key(line);
+        redacted_stderr(line)
+    }
+}
+
+/// The line leaves a private-key block open: no END follows its last
+/// private-key header (the header rule of `transcript::pem_block`:
+/// `-----BEGIN …PRIVATE KEY…-----`, header under 80 bytes). Other headers
+/// after it (a certificate) do not close it.
+fn opens_private_key(line: &str) -> bool {
+    line.rmatch_indices("-----BEGIN ")
+        .find_map(|(i, _)| {
+            let rest = &line[i + 11..];
+            let h = rest.find("-----").filter(|&h| h < 69 && rest[..h].contains("PRIVATE KEY"))?;
+            Some(!rest[h + 5..].contains("-----END "))
+        })
+        .unwrap_or(false)
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
     fn stderr_lines_are_redacted() {
         assert_eq!(super::redacted_stderr("key sk-ant-api03-AbCdEf0123456789xyz end"), "key [redacted] end");
+    }
+
+    const BODY: [&str; 3] = ["MIIEvQIBADANBgkqhkiG9w0BAQEFAASC", "BKcwggSjAgEAAoIBAQC7VJTUt9Us8cKj", "MgrWK7BCdw7XwUHGw0rF1Ri5dFv0Lqzb"];
+
+    fn redact_all(lines: &[&str]) -> Vec<String> {
+        let mut r = super::StderrRedactor::default();
+        lines.iter().map(|l| r.line(l)).collect()
+    }
+
+    #[test]
+    fn a_multi_line_private_key_is_hidden_whole() {
+        let mut lines = vec!["before", "key: -----BEGIN PRIVATE KEY-----"];
+        lines.extend(BODY);
+        lines.extend(["-----END PRIVATE KEY-----", "after"]);
+        let out = redact_all(&lines);
+        assert_eq!(out.len(), lines.len());
+        assert_eq!(out[0], "before");
+        assert_eq!(out[1], "key: [redacted private key]");
+        assert!(out[2..6].iter().all(|l| l == "[redacted]"), "{out:?}");
+        assert_eq!(out[6], "after");
+    }
+
+    #[test]
+    fn a_key_without_end_hides_the_rest_of_the_stream() {
+        let out = redact_all(&["-----BEGIN RSA PRIVATE KEY-----", BODY[0], BODY[1], "plain text"]);
+        assert_eq!(out[0], "[redacted private key]");
+        assert!(out[1..].iter().all(|l| l == "[redacted]"), "{out:?}");
+    }
+
+    #[test]
+    fn a_key_opened_on_the_end_line_of_the_last_stays_hidden() {
+        // Two key files printed back to back, the first without a trailing newline.
+        let joint = "-----END PRIVATE KEY----------BEGIN PRIVATE KEY-----";
+        let out = redact_all(&["-----BEGIN PRIVATE KEY-----", BODY[0], joint, BODY[1], "-----END PRIVATE KEY-----", "after"]);
+        assert!(out[1..5].iter().all(|l| l == "[redacted]"), "{out:?}");
+        assert_eq!(out[5], "after");
+    }
+
+    #[test]
+    fn an_open_key_followed_by_another_header_stays_hidden() {
+        let out = redact_all(&["-----BEGIN PRIVATE KEY----- -----BEGIN CERTIFICATE-----", BODY[0], BODY[1], "-----END PRIVATE KEY-----", "after"]);
+        assert_eq!(out[0], "[redacted private key]");
+        assert!(out[1..4].iter().all(|l| l == "[redacted]"), "{out:?}");
+        assert_eq!(out[4], "after");
+    }
+
+    #[test]
+    fn plain_stderr_lines_are_unchanged() {
+        let lines = [
+            "warn: retrying in 2s",
+            "one line -----BEGIN PRIVATE KEY----- abc -----END PRIVATE KEY----- done",
+            "still plain",
+            "-----BEGIN PUBLIC KEY-----",
+            "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A",
+            "-----BEGIN CERTIFICATE-----",
+            "the end",
+        ];
+        let out = redact_all(&lines);
+        let expected: Vec<String> = lines.iter().map(|l| super::redacted_stderr(l)).collect();
+        assert_eq!(out, expected);
+        assert_eq!(out[0], lines[0]);
+        assert_eq!(out[1], "one line [redacted private key] done");
+        assert_eq!(out[2..], lines[2..]);
     }
 
     /// Every stderr text redacts once, before the log, the phone and the UI see
@@ -212,12 +310,14 @@ mod tests {
     #[test]
     fn every_stderr_path_redacts_once() {
         let sidecar = include_str!("../sidecar.rs").replace("\r\n", "\n");
-        assert_eq!(sidecar.matches("redacted_stderr(").count(), 1);
-        assert!(sidecar.contains("if let Ok(Some(l)) = line {\n                    let l = drain_tail::redacted_stderr(&l);"));
+        assert_eq!(sidecar.matches("redacted_stderr(").count(), 0);
+        assert_eq!(sidecar.matches("stderr_redactor.line(").count(), 1);
+        assert!(sidecar.contains("if let Ok(Some(l)) = line {\n                    let l = stderr_redactor.line(&l);"));
+        assert!(sidecar.contains("stdout_reader, stderr_reader, stderr_redactor, queued_starts,"), "the tail goes on in the same block");
         let src = include_str!("drain_tail.rs").replace("\r\n", "\n");
         let body = &src[src.find("pub(super) async fn finish_drain(").unwrap()..src.find("#[cfg(test)]").unwrap()];
-        assert_eq!(body.matches("redacted_stderr(").count(), 2, "the call and the helper");
-        assert!(body.contains("for l in trailing {\n        let l = redacted_stderr(&l);"));
+        assert_eq!(body.matches("redacted_stderr(").count(), 2, "the helper and the redactor's call");
+        assert!(body.contains("for l in trailing {\n        let l = stderr_redactor.line(&l);"));
         let line = include_str!("drain_line.rs").replace("\r\n", "\n");
         let relay = &line[..line.find("#[cfg(test)]").unwrap()];
         assert_eq!(relay.matches("redacted_stderr(").count(), 2);

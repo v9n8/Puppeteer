@@ -683,9 +683,9 @@ fn route_message(r: &mut TurnRouting, v: &Value) -> (Vec<(u64, TurnEvent)>, bool
             let msg = v
                 .get("error")
                 .and_then(|e| e.as_str())
-                .unwrap_or(ERR_FAILED)
-                .to_string();
-            r.error = Some(msg);
+                .unwrap_or(ERR_FAILED);
+            // CLI error text can echo a key or a URL with a password, and it is shown in the Translate UI.
+            r.error = Some(crate::runs::transcript::redact(msg));
         }
         Some("rate_limit_event") => fallback::observe(r, v),
         // Turn finished → resolve the front turn (a quota block goes to its fallback).

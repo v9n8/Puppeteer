@@ -13,6 +13,7 @@
 use super::accounts_sync::{emit_changed, AccountKind};
 use crate::commands::{claude_accounts, codex_accounts, plan_usage_refresh, settings, stats};
 use crate::db::Db;
+use crate::runs::transcript::redact;
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use sqlx::Row;
@@ -440,7 +441,7 @@ where
         if let Some(id) = stale_target(&accounts, &decide(&accounts, &s, at).action, s.limits, at) {
             match tokio::time::timeout(timeout, refresh(id.clone())).await {
                 Ok(Ok(())) => {}
-                Ok(Err(e)) => tracing::warn!(event = "auto_balance_refresh_failed", engine = ?engine, account_id = %id, error = %e),
+                Ok(Err(e)) => tracing::warn!(event = "auto_balance_refresh_failed", engine = ?engine, account_id = %id, error = %redact(&e)),
                 Err(_) => tracing::warn!(event = "auto_balance_refresh_timed_out", engine = ?engine, account_id = %id),
             }
         }
@@ -493,7 +494,7 @@ pub fn request_eval(app: &AppHandle, engine: BalanceEngine) {
         g.clear_schedule().await;
         let db = app.state::<Db>().inner().clone();
         if let Err(e) = evaluate_and_maybe_swap(&app, &db, engine).await {
-            tracing::warn!(event = "auto_balance_eval_failed", engine = ?engine, error = %e);
+            tracing::warn!(event = "auto_balance_eval_failed", engine = ?engine, error = %redact(&e));
         }
     });
 }
@@ -548,7 +549,7 @@ pub(crate) async fn refresh_before_codex_start(
     match evaluate_with(db, g, BalanceEngine::Codex, now).await {
         Ok(swapped) => swapped.is_some(),
         Err(e) => {
-            tracing::warn!(event = "codex_auto_balance_before_start_failed", error = %e);
+            tracing::warn!(event = "codex_auto_balance_before_start_failed", error = %redact(&e));
             false
         }
     }

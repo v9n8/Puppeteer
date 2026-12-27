@@ -520,6 +520,7 @@ pub async fn drain_sidecar(
     let mut exit_deadline: Option<tokio::time::Instant> = None;
     // stderr reached EOF: its arm is off, or the closed pipe wins every poll.
     let mut stderr_done = false;
+    let mut stderr_redactor = drain_tail::StderrRedactor::default();
     // The exit code the sidecar reported with `_puppeteer_closed` (codex: the
     // app-server's code; claude: whether the session loop failed).
     let mut closed_code: Option<i64> = None;
@@ -673,7 +674,7 @@ pub async fn drain_sidecar(
             line = stderr_reader.next_line(), if !stderr_done => {
                 stderr_done = super::drain_watch::stderr_ended(&line);
                 if let Ok(Some(l)) = line {
-                    let l = drain_tail::redacted_stderr(&l);
+                    let l = stderr_redactor.line(&l);
                     let actions = liveness.on_output(tokio::time::Instant::now());
                     apply_liveness(actions, &app, &log_buf, &remote_bus, &run_id).await;
                     append_log(&log_buf, &format!("[stderr] {}\n", l)).await;
@@ -698,7 +699,7 @@ pub async fn drain_sidecar(
     routing.hold_if_failed(&app);
     drain_tail::finish_drain(
         app, run_id, db_pool, registry, generation, log_buf, log_path, remote_bus, life,
-        stdout_reader, stderr_reader, queued_starts, live, log_file,
+        stdout_reader, stderr_reader, stderr_redactor, queued_starts, live, log_file,
         detached, unresolved_error, gate_marked, closed_code, closed_signal, stop_reason,
     )
     .await;

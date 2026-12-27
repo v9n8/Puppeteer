@@ -109,6 +109,28 @@ async fn a_failed_or_slow_refresh_falls_back_to_the_stored_numbers() {
     let _ = (std::fs::remove_dir_all(root), std::fs::remove_dir_all(root2));
 }
 
+/// The probe's error is CLI text and can echo a key. Current-thread test: the capture is thread-local.
+#[tokio::test]
+async fn a_failed_refresh_logs_its_error_redacted() {
+    let (db, root) = stale_c2("refresh_err_log").await;
+    let failing = |_: String| async { Err::<(), String>("probe failed: sk-ant-api03-AbCdEf0123456789xyz".into()) };
+    let (lines, guard) = crate::log_capture::at(tracing::Level::WARN).with_second_dispatcher().start();
+    eval_refreshing(&db, failing).await;
+    drop(guard);
+    let text = lines.text();
+    assert!(text.contains("auto_balance_refresh_failed") && text.contains("probe failed: [redacted]"), "{text}");
+    assert!(!text.contains("sk-ant-api03"), "{text}");
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn auto_balance_errors_are_logged_redacted() {
+    let src = include_str!("../account_balance.rs").replace("\r\n", "\n");
+    let code = &src[..src.find("#[cfg(test)]").unwrap()];
+    assert!(!code.contains("error = %e"), "every auto-balance error goes through redact");
+    assert_eq!(code.matches("error = %redact(&e)").count(), 3);
+}
+
 #[tokio::test]
 async fn concurrent_evaluations_probe_a_stale_target_once() {
     // A usage write landing while the tick's refresh runs: the second

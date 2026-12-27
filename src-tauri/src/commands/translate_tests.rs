@@ -158,6 +158,24 @@ async fn drain_reports_sidecar_error_at_result() {
     );
 }
 
+/// The sidecar's error text is the CLI's and can echo a key; the Translate UI
+/// gets it both at a turn's `result` and when the session closes with turns pending.
+#[tokio::test]
+async fn drain_redacts_the_sidecar_error_text() {
+    let error = r#"{"type":"_puppeteer_error","error":"auth failed: sk-ant-api03-AbCdEf0123456789xyz"}"#;
+    let lines = vec![
+        error.to_string(),
+        r#"{"type":"result"}"#.to_string(),
+        error.to_string(),
+        r#"{"type":"_puppeteer_closed"}"#.to_string(),
+    ];
+    let (mut rxs, emitted, _) = drive(&[1, 2], &lines).await;
+    let redacted = TurnEvent::Error("auth failed: [redacted]".into());
+    assert_eq!(collect(&mut rxs[0]), vec![redacted.clone()]);
+    assert_eq!(collect(&mut rxs[1]), vec![redacted.clone()]);
+    assert_eq!(emitted, vec![(1, redacted.clone()), (2, redacted)]);
+}
+
 #[tokio::test]
 async fn drain_fails_pending_turns_when_stdout_closes() {
     let lines = vec![
