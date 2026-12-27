@@ -2,9 +2,10 @@
 // the issue shapes, the /health page's grouping and filters, the sidebar badge,
 // the one detection popup and the fix flow. Field names follow the Rust serde
 // shape exactly; src/lib/__tests__/fixtures/config-health.json pins it on both
-// sides. Type-only imports, so node --test loads it directly.
+// sides. Imports only types and the pure impactPlan, so node --test loads it directly.
 import type { ImpactPlan } from '@/lib/impactPlan'
 import type { ImpactConfirmOptions, ImpactResult } from '@/composables/useImpactConfirm'
+import { isImpactChanged } from './impactPlan.ts'
 
 export type Severity = 'error' | 'warn' | 'info'
 
@@ -210,9 +211,10 @@ export interface FixDeps {
 
 const EMPTY_PLAN: ImpactPlan = { op: '', target_label: '', items: [], blocked: false, fingerprint: '', restore_note: false }
 
-async function fixDirect(issueId: string, deps: FixDeps): Promise<FixOutcome> {
+/** `fingerprint` null: nothing was previewed, the backend does not check it. */
+async function fixDirect(issueId: string, deps: FixDeps, fingerprint: string | null = null): Promise<FixOutcome> {
   try {
-    return { status: 'applied', result: await deps.fix(issueId, null) }
+    return { status: 'applied', result: await deps.fix(issueId, fingerprint) }
   } catch (e) {
     return isIssueResolved(e) ? { status: 'resolved' } : { status: 'failed', error: errorText(e), shown: false }
   }
@@ -224,7 +226,7 @@ export async function fixIssue(issue: HealthIssue, deps: FixDeps): Promise<FixOu
   if (!issue.fix.impact) return fixDirect(issue.id, deps)
   // issue_resolved is an outcome, not an error: keep it out of the dialog's error toast.
   let resolved = false
-  const result = await deps.confirmImpact({
+  const options: ImpactConfirmOptions<FixResult | null> = {
     preview: async () => {
       try {
         return await deps.preview(issue.id)
@@ -245,10 +247,21 @@ export async function fixIssue(issue: HealthIssue, deps: FixDeps): Promise<FixOu
     },
     opLabel: deps.opLabel,
     danger: false,
-  })
+  }
+  const result = await deps.confirmImpact(options)
   if (resolved) return { status: 'resolved' }
+  if (result.status !== 'empty') return fromDialog(result)
+  const direct = await fixDirect(issue.id, deps, result.fingerprint)
+  if (direct.status !== 'failed' || !isImpactChanged(direct.error)) return direct
+  // Something got linked since the empty preview (another window, the phone, MCP):
+  // show the new plan instead of applying it blind. Once; a second refusal fails.
+  const again = await deps.confirmImpact(options)
+  if (resolved) return { status: 'resolved' }
+  return again.status === 'empty' ? fixDirect(issue.id, deps, again.fingerprint) : fromDialog(again)
+}
+
+function fromDialog(result: Exclude<ImpactResult<FixResult | null>, { status: 'empty' }>): FixOutcome {
   switch (result.status) {
-    case 'empty': return fixDirect(issue.id, deps)
     case 'applied': return result.result ? { status: 'applied', result: result.result } : { status: 'resolved' }
     case 'cancelled': return { status: 'cancelled' }
     case 'failed': return { status: 'failed', error: result.error, shown: true }

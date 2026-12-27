@@ -49,6 +49,7 @@ import { useToast } from '@/composables/useToast'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useTrashToast } from '@/composables/useTrashToast'
 import { useImpactConfirm } from '@/composables/useImpactConfirm'
+import { deleteWithImpact } from '@/lib/accountDelete'
 import { isFormServer, useMcpServersStore, type FormMcpServer, type McpServer, type PastedServer } from '@/stores/mcpServers'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useFeaturesStore } from '@/stores/features'
@@ -533,15 +534,14 @@ async function handleDelete(server: McpServer) {
   if (selectedId.value === server.id && !(await confirmDiscard())) return
   deletingId.value = server.id
   try {
-    const r = await confirmImpact({
+    const outcome = await deleteWithImpact({
+      confirmImpact,
       preview: () => store.previewDelete(server.id),
       apply: (fp) => store.deleteServer(server.id, fp),
       opLabel: t('mcp.impact.deleteOp'),
-      danger: true,
     })
     // The dialog toasts a failure itself.
-    if (r.status === 'cancelled' || r.status === 'failed') return
-    if (r.status === 'empty') await store.deleteServer(server.id)
+    if (outcome !== 'deleted') return
     if (selectedId.value === server.id) setSelection(null)
     movedToTrash(server.name, () => store.restoreServer(server.id))
   } catch (e) {

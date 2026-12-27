@@ -13,6 +13,7 @@ import { useConfirm } from '@/composables/useConfirm'
 import { useImpactConfirm } from '@/composables/useImpactConfirm'
 import { useToast } from '@/composables/useToast'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
+import { deleteWithImpact } from '@/lib/accountDelete'
 import {
   useAwsAccountsStore, isSsoLoginRequired,
   type AwsAccountPayload, type AwsProfileInfo, type AwsValidation,
@@ -181,23 +182,20 @@ async function handleAwsSsoLogin(id: string) {
 
 async function handleDeleteAwsAccount(id: string) {
   // Projects that use the account: show what changes and apply exactly that.
-  const impact = await confirmImpact({
-    preview: () => awsStore.previewRemove(id),
-    apply: (fingerprint) => awsStore.remove(id, fingerprint),
-    opLabel: t('cloudAccounts.aws.deleteTitle'),
-    danger: true,
-  })
-  if (impact.status === 'applied') toast.success(t('settings.github.accountDeleted'))
-  // Cancelled, or failed (the dialog already said why).
-  if (impact.status !== 'empty') return
-  if (!(await confirm({
-    title: t('cloudAccounts.aws.deleteTitle'),
-    message: t('cloudAccounts.aws.deleteMessage'),
-    confirmLabel: t('common.delete'),
-  }))) return
   try {
-    await awsStore.remove(id)
-    toast.success(t('settings.github.accountDeleted'))
+    const outcome = await deleteWithImpact({
+      confirmImpact,
+      preview: () => awsStore.previewRemove(id),
+      apply: (fingerprint) => awsStore.remove(id, fingerprint),
+      confirmPlain: () => confirm({
+        title: t('cloudAccounts.aws.deleteTitle'),
+        message: t('cloudAccounts.aws.deleteMessage'),
+        confirmLabel: t('common.delete'),
+      }),
+      opLabel: t('cloudAccounts.aws.deleteTitle'),
+    })
+    // Cancelled, or failed (the dialog already said why).
+    if (outcome === 'deleted') toast.success(t('settings.github.accountDeleted'))
   } catch (e) {
     toastError(e, { summary: t('settings.accounts.deleteFailed') })
   }

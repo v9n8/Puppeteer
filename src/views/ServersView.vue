@@ -18,6 +18,7 @@ import { useConfirm } from '@/composables/useConfirm'
 import { useImpactConfirm } from '@/composables/useImpactConfirm'
 import { useToast } from '@/composables/useToast'
 import { useTrashToast } from '@/composables/useTrashToast'
+import { deleteWithImpact } from '@/lib/accountDelete'
 import { errorText } from '@/lib/featureGate'
 import { invoke } from '@/lib/tauri'
 import { TRASH_COMMANDS } from '@/lib/trashKinds'
@@ -252,15 +253,14 @@ const deletingId = ref<string | null>(null)
 async function handleDelete(server: VpsServer) {
   deletingId.value = server.id
   try {
-    const impact = await confirmImpact({
+    const outcome = await deleteWithImpact({
+      confirmImpact,
       preview: () => store.previewDeleteServer(server.id),
       apply: (fingerprint) => store.deleteServer(server.id, fingerprint),
       opLabel: t('infraImpact.op.trashServer'),
-      danger: true,
     })
     // Cancelled, or failed (the dialog already said why).
-    if (impact.status === 'cancelled' || impact.status === 'failed') return
-    if (impact.status === 'empty') await store.deleteServer(server.id)
+    if (outcome !== 'deleted') return
     testResults.delete(server.id)
     if (selectedId.value === server.id) navigate({ kind: 'none' })
     trashToast.movedToTrash(server.label, () =>

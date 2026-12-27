@@ -47,11 +47,12 @@ function flow(plans, apply) {
 
 beforeEach(() => { globalThis.__toasts = [] })
 
-test('an empty plan resolves empty without opening the dialog or applying', async () => {
+test('an empty plan resolves empty with its fingerprint, without opening the dialog or applying', async () => {
   let opened = false
   const { calls, pending } = flow([plan([])], () => 'x')
   opened = state.open
-  assert.deepEqual(await pending, { status: 'empty' })
+  // The plain write sends it, so a plan that grew since the preview is refused.
+  assert.deepEqual(await pending, { status: 'empty', fingerprint: 'fp1' })
   assert.equal(opened || state.open, false)
   assert.equal(calls.apply.length, 0)
 })

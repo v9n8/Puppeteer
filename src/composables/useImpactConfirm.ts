@@ -8,7 +8,8 @@
 //     apply: (fingerprint) => invoke('<op>', { id, expectedFingerprint: fingerprint }),
 //     opLabel: t('…'), danger: true,
 //   })
-//   if (r.status === 'empty') { /* nothing depends on it: keep the old confirm */ }
+//   if (r.status === 'empty') { /* nothing depends on it: keep the old confirm, then write
+//     with expectedFingerprint: r.fingerprint (lib/accountDelete does it for a delete) */ }
 //
 // The composable toasts a failure itself (`failed`): callers must not toast again.
 import { reactive } from 'vue'
@@ -27,7 +28,8 @@ export interface ImpactConfirmOptions<T> {
 export type ImpactResult<T> =
   | { status: 'applied'; result: T }
   | { status: 'cancelled' }
-  | { status: 'empty' }
+  /** `fingerprint`: send it with the plain write, so a plan that grew since the preview is refused. */
+  | { status: 'empty'; fingerprint: string }
   | { status: 'failed'; error: string }
 
 interface ImpactState {
@@ -101,7 +103,7 @@ async function confirmImpact<T>(options: ImpactConfirmOptions<T>): Promise<Impac
   }
   if (isEmpty(plan)) {
     active = false
-    return { status: 'empty' }
+    return { status: 'empty', fingerprint: plan.fingerprint }
   }
   retried = false
   current = options as ImpactConfirmOptions<unknown>

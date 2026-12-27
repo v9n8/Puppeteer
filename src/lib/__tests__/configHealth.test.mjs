@@ -124,7 +124,7 @@ function stubs({ preview = async () => plan([anItem]), fix = async () => fixture
       if (confirmStatus) return { status: confirmStatus }
       let p
       try { p = await opts.preview() } catch (e) { return { status: 'failed', error: String(e) } }
-      if (p.items.length === 0) return { status: 'empty' }
+      if (p.items.length === 0) return { status: 'empty', fingerprint: p.fingerprint }
       if (!agree) return { status: 'cancelled' }
       try { return { status: 'applied', result: await opts.apply(p.fingerprint) } } catch (e) { return { status: 'failed', error: String(e) } }
     },
@@ -152,10 +152,59 @@ test('fix with impact goes through the impact dialog and applies with its finger
   assert.deepEqual(calls.fix, [['account_project_pin_missing:p1:claude', fixture.fix_result.applied.fingerprint]])
 })
 
-test('fix with impact and an empty plan applies without a dialog', async () => {
+test('fix with impact and an empty plan applies without a dialog, with the empty plan\'s fingerprint', async () => {
   const { calls, deps } = stubs({ preview: async () => plan([]) })
   assert.equal((await fixIssue(withFix(true), deps)).status, 'applied')
-  assert.deepEqual(calls.fix, [['account_project_pin_missing:p1:claude', null]])
+  assert.deepEqual(calls.fix, [['account_project_pin_missing:p1:claude', fixture.fix_result.applied.fingerprint]])
+})
+
+// The empty plan's fix is refused once (something got linked since the preview); the
+// next preview returns `next`.
+function racedFix(next, { fixAgain = async () => fixture.fix_result, agree = true } = {}) {
+  let previews = 0
+  return stubs({
+    agree,
+    preview: async () => (previews++ === 0 ? plan([]) : next),
+    fix: async (id, fp) => {
+      if (fp === fixture.fix_result.applied.fingerprint) throw 'impact_changed: the plan changed'
+      return fixAgain(id, fp)
+    },
+  })
+}
+
+test('impact_changed on the empty plan\'s fix shows the dialog again with the new plan', async () => {
+  const id = 'account_project_pin_missing:p1:claude'
+  const { calls, deps } = racedFix({ ...plan([anItem]), fingerprint: 'fp-new' })
+  assert.equal((await fixIssue(withFix(true), deps)).status, 'applied')
+  assert.equal(calls.confirm, 2)
+  assert.deepEqual(calls.fix, [[id, fixture.fix_result.applied.fingerprint], [id, 'fp-new']])
+})
+
+test('a second empty plan fixes with its own fingerprint; a second refusal is a plain failure', async () => {
+  const id = 'account_project_pin_missing:p1:claude'
+  const again = racedFix({ ...plan([]), fingerprint: 'fp-empty-2' })
+  assert.equal((await fixIssue(withFix(true), again.deps)).status, 'applied')
+  assert.deepEqual(again.calls.fix, [[id, fixture.fix_result.applied.fingerprint], [id, 'fp-empty-2']])
+
+  const twice = racedFix({ ...plan([]), fingerprint: 'fp-empty-2' }, { fixAgain: async () => { throw 'impact_changed: again' } })
+  assert.deepEqual(await fixIssue(withFix(true), twice.deps), { status: 'failed', error: 'impact_changed: again', shown: false })
+  assert.equal(twice.calls.confirm, 2)
+})
+
+test('empty plan: issue_resolved or another error of the fix is no re-run; a cancelled re-run fixes nothing more', async () => {
+  const id = 'account_project_pin_missing:p1:claude'
+  const gone = stubs({ preview: async () => plan([]), fix: async () => { throw 'issue_resolved: gone' } })
+  assert.deepEqual(await fixIssue(withFix(true), gone.deps), { status: 'resolved' })
+  assert.equal(gone.calls.confirm, 1)
+
+  const boom = stubs({ preview: async () => plan([]), fix: async () => { throw 'db locked' } })
+  assert.deepEqual(await fixIssue(withFix(true), boom.deps), { status: 'failed', error: 'db locked', shown: false })
+  assert.equal(boom.calls.confirm, 1)
+
+  const cancelled = racedFix({ ...plan([anItem]), fingerprint: 'fp-new' }, { agree: false })
+  assert.deepEqual(await fixIssue(withFix(true), cancelled.deps), { status: 'cancelled' })
+  assert.equal(cancelled.calls.confirm, 2)
+  assert.deepEqual(cancelled.calls.fix, [[id, fixture.fix_result.applied.fingerprint]])
 })
 
 test('issue_resolved from the preview or from the fix ends as resolved, no raw error', async () => {

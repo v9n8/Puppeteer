@@ -12,6 +12,7 @@ import { useImpactConfirm } from '@/composables/useImpactConfirm'
 import { useToast } from '@/composables/useToast'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useGithubAccountsStore, type PatValidation } from '@/stores/githubAccounts'
+import { deleteWithImpact } from '@/lib/accountDelete'
 import { enterUnlessIme } from '@/lib/imeKey'
 
 const { t } = useI18n()
@@ -89,23 +90,20 @@ async function handleValidate(id: string) {
 
 async function handleDeleteAccount(id: string) {
   // Projects that use the account: show what changes and apply exactly that.
-  const impact = await confirmImpact({
-    preview: () => ghStore.previewRemove(id),
-    apply: (fingerprint) => ghStore.remove(id, fingerprint),
-    opLabel: t('settings.github.deleteTitle'),
-    danger: true,
-  })
-  if (impact.status === 'applied') toast.success(t('settings.github.accountDeleted'))
-  // Cancelled, or failed (the dialog already said why).
-  if (impact.status !== 'empty') return
-  if (!(await confirm({
-    title: t('settings.github.deleteTitle'),
-    message: t('settings.github.deleteMessage'),
-    confirmLabel: t('common.delete'),
-  }))) return
   try {
-    await ghStore.remove(id)
-    toast.success(t('settings.github.accountDeleted'))
+    const outcome = await deleteWithImpact({
+      confirmImpact,
+      preview: () => ghStore.previewRemove(id),
+      apply: (fingerprint) => ghStore.remove(id, fingerprint),
+      confirmPlain: () => confirm({
+        title: t('settings.github.deleteTitle'),
+        message: t('settings.github.deleteMessage'),
+        confirmLabel: t('common.delete'),
+      }),
+      opLabel: t('settings.github.deleteTitle'),
+    })
+    // Cancelled, or failed (the dialog already said why).
+    if (outcome === 'deleted') toast.success(t('settings.github.accountDeleted'))
   } catch (e) {
     toastError(e, { summary: t('settings.accounts.deleteFailed') })
   }

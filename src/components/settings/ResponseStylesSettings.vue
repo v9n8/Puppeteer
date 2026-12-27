@@ -14,6 +14,7 @@ import { useToast } from '@/composables/useToast'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useTrashToast } from '@/composables/useTrashToast'
 import { useResponseStylesStore } from '@/stores/responseStyles'
+import { deleteWithImpact } from '@/lib/accountDelete'
 import { type ResponseStyle, missingSamples, styleText } from '@/lib/responseStyles'
 import ResponseStyleModal from './ResponseStyleModal.vue'
 
@@ -49,19 +50,14 @@ function openEditor(style?: ResponseStyle) {
 // composable toasts its own failures). Nothing uses it: no confirm. Either way
 // the style goes to the Trash and the toast undoes it.
 async function removeStyle(style: ResponseStyle, name: string) {
-  const impact = await confirmImpact({
-    preview: () => store.previewRemove(style.id),
-    apply: (fingerprint) => store.remove(style.id, fingerprint),
-    opLabel: t('impact.op.delete_response_style'),
-    danger: true,
-  })
-  if (impact.status === 'applied') {
-    if (editing.value?.id === style.id) editorOpen.value = false
-    trashToast.movedToTrash(name, () => store.restore(style.id))
-  }
-  if (impact.status !== 'empty') return
   try {
-    await store.remove(style.id)
+    const outcome = await deleteWithImpact({
+      confirmImpact,
+      preview: () => store.previewRemove(style.id),
+      apply: async (fingerprint) => { await store.remove(style.id, fingerprint) },
+      opLabel: t('impact.op.delete_response_style'),
+    })
+    if (outcome !== 'deleted') return
     if (editing.value?.id === style.id) editorOpen.value = false
     trashToast.movedToTrash(name, () => store.restore(style.id))
   } catch (e) {
