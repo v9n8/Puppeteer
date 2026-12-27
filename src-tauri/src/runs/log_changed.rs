@@ -24,6 +24,7 @@ pub(crate) fn publish(bus: Option<&RemoteBus>, run_id: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_sources::sources;
     use std::path::Path;
 
     #[test]
@@ -37,18 +38,6 @@ mod tests {
         }
         publish(None, "r1");
         assert!(rx.try_recv().is_err(), "no bus, nothing published");
-    }
-
-    fn sources(dir: &Path, out: &mut Vec<(String, String)>) {
-        for entry in std::fs::read_dir(dir).unwrap().flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                sources(&path, out);
-            } else if path.extension().is_some_and(|e| e == "rs") {
-                let rel = path.strip_prefix(env!("CARGO_MANIFEST_DIR")).unwrap().to_string_lossy().replace('\\', "/");
-                out.push((rel, std::fs::read_to_string(&path).unwrap()));
-            }
-        }
     }
 
     /// Every host-side `sessions:changed` goes through `announce`, with the

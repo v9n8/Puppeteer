@@ -773,16 +773,7 @@ mod tests {
     /// an AppHandle, so the source is checked: each one must clear the mark.
     #[test]
     fn every_switch_to_running_clears_the_interrupted_mark() {
-        fn sources(dir: &Path, out: &mut Vec<(String, String)>) {
-            for entry in std::fs::read_dir(dir).unwrap().flatten() {
-                let path = entry.path();
-                if path.is_dir() {
-                    sources(&path, out);
-                } else if path.extension().is_some_and(|e| e == "rs") {
-                    out.push((path.display().to_string(), std::fs::read_to_string(&path).unwrap()));
-                }
-            }
-        }
+        use crate::test_sources::sources;
         let mut files = Vec::new();
         sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut files);
         // Split so this test does not find itself. Test fixtures that only set

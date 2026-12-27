@@ -3,20 +3,8 @@
 //! without a word: [`effective`] reads an unknown id as off.
 
 use super::*;
+use crate::test_sources::sources;
 use std::path::Path;
-
-fn sources(dir: &Path, out: &mut Vec<(String, String)>) {
-    for entry in std::fs::read_dir(dir).unwrap().flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            sources(&path, out);
-        } else if path.extension().is_some_and(|e| e == "rs") {
-            // `/` on every OS, so the suffixes below match on Windows too.
-            let name = path.display().to_string().replace('\\', "/");
-            out.push((name, std::fs::read_to_string(&path).unwrap()));
-        }
-    }
-}
 
 /// Consts named like a feature id that are something else: (path suffix,
 /// value, why).

@@ -39,6 +39,8 @@ mod slack_threads;
 mod startup_error;
 mod startup_timing;
 mod storage_cleanup;
+#[cfg(test)]
+mod test_sources;
 mod trash_kinds;
 mod webkit_env;
 

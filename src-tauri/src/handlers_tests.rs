@@ -1,16 +1,6 @@
+use crate::test_sources::sources;
 use std::collections::BTreeSet;
 use std::path::Path;
-
-fn sources(dir: &Path, out: &mut Vec<(String, String)>) {
-    for entry in std::fs::read_dir(dir).unwrap().flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            sources(&path, out);
-        } else if path.extension().is_some_and(|e| e == "rs") {
-            out.push((path.display().to_string(), std::fs::read_to_string(&path).unwrap()));
-        }
-    }
-}
 
 /// Names of every fn marked `#[tauri::command]` in the crate.
 fn defined_commands() -> BTreeSet<String> {
