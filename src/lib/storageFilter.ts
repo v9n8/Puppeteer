@@ -93,6 +93,7 @@ export const ROW_PATHS: Record<string, string> = {
   puppeteer_task_orphans: '<project>/.puppeteer/tasks',
   sidecar_junk: '~/.claude/projects/<temp dir>',
   deleted_accounts: '<app data>/claude-accounts',
+  azure_orphans: '<app data>/azure-accounts',
   app_logs: '<app data>/logs',
   trash: '<app data>',
   database: '<app data>/data.db',

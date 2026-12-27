@@ -11,6 +11,8 @@ pub(super) const T1: &str = "11111111-1111-1111-1111-111111111111";
 pub(super) const T2: &str = "22222222-2222-2222-2222-222222222222";
 pub(super) const T3: &str = "33333333-3333-3333-3333-333333333333";
 pub(super) const T4: &str = "44444444-4444-4444-4444-444444444444";
+/// An Azure account folder with no row: a sign-in that never finished.
+pub(super) const AZ_ORPHAN: &str = "55555555-5555-5555-5555-555555555555";
 
 /// A machine with one item of every kind, all 40 days old, in project `p1`.
 pub(super) struct Machine {
@@ -54,6 +56,7 @@ impl Machine {
         sql(&db, "INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'p1', ?, 'c'), ('p2', 'p2', ?, 'c')", &[s(&proj), s(&base.join("proj2"))]).await;
         sql(&db, "INSERT INTO claude_accounts (id, label, config_dir, created_at) VALUES ('a1', 'a', ?, 'c')", &[s(&account)]).await;
         sql(&db, "INSERT INTO codex_accounts (id, label, home_dir, created_at) VALUES ('c1', 'c', ?, 'c')", &[s(&codex_home)]).await;
+        sql(&db, "INSERT INTO azure_accounts (id, label, created_at) VALUES ('az1', 'a', 'c')", &[]).await;
         // Joined part by part: the stored input path must equal what a walk returns on Windows too.
         let task = proj.join(".puppeteer").join("tasks").join("t").join("issue-1").join("issue.md");
         let old = ago(40);
@@ -84,13 +87,16 @@ impl Machine {
         write(&proj.join(".puppeteer/tasks/t/issue-2/issue.md"));
         write_text(&home.join(".claude/projects").join(&temp_slugs(&temp)[0]).join("j.jsonl"), r#"{"type":"user","message":{"role":"user","content":"say ok"}}"#);
         write(&data.join("claude-accounts/gone/.claude.json"));
+        write(&data.join("azure-accounts").join(AZ_ORPHAN).join("azureProfile.json"));
+        // A live Azure account's folder: it has a row, so no Storage row counts it.
+        write(&data.join("azure-accounts/az1/azureProfile.json"));
         write(&data.join("logs/puppeteer.log.2020-01-01"));
         write(&data.join(format!("logs/puppeteer.log.{}", Utc::now().format("%Y-%m-%d"))));
         // Shown only.
         write(&account.join(".claude.json"));
         write(&codex_home.join("auth.json"));
         write(&data.join("worktrees/w1/a.txt"));
-        for path in [&proj, &home, &data.join("pastes"), &data.join("claude-accounts/gone"), &codex_home] {
+        for path in [&proj, &home, &data.join("pastes"), &data.join("claude-accounts/gone"), &data.join("azure-accounts"), &codex_home] {
             age(path);
         }
         backdate(&data.join("logs/puppeteer.log.2020-01-01"), days_ago(40));
@@ -130,7 +136,7 @@ async fn each_row_counts_its_own_data_once() {
     let machine = Machine::new().await;
     let table = machine.table(StorageFilter::default()).await;
     let groups: Vec<_> = table.groups.iter().map(|g| (g.id, g.rows.len())).collect();
-    assert_eq!(groups, [(GROUP_SESSIONS, 2), (GROUP_NOT_LINKED, 8), (GROUP_SHOWN_ONLY, 4)]);
+    assert_eq!(groups, [(GROUP_SESSIONS, 2), (GROUP_NOT_LINKED, 9), (GROUP_SHOWN_ONLY, 4)]);
     assert_eq!(
         files(&table),
         [
@@ -143,6 +149,8 @@ async fn each_row_counts_its_own_data_once() {
             (CAT_TASK_ORPHANS, 1),
             (CAT_SIDECAR_JUNK, 1),
             (CAT_DELETED_ACCOUNTS, 1),
+            // The orphan only: `az1` has a row.
+            (CAT_AZURE_ORPHANS, 1),
             (CAT_APP_LOGS, 1),
             (CAT_TRASH, 1),
             (ROW_ACCOUNT_OTHER, 1),
@@ -193,7 +201,7 @@ async fn a_kept_session_is_counted_with_its_reason_and_left_out_of_the_size() {
 async fn a_project_filter_disables_the_rows_with_no_project() {
     let machine = Machine::new().await;
     let table = machine.table(project("p1")).await;
-    for id in [ROW_ORPHAN_ATTACHMENTS, CAT_SIDECAR_JUNK, CAT_DELETED_ACCOUNTS, CAT_APP_LOGS, ROW_DATABASE, ROW_ACCOUNT_OTHER, ROW_CODEX_ACCOUNTS, CAT_WORKTREES] {
+    for id in [ROW_ORPHAN_ATTACHMENTS, CAT_SIDECAR_JUNK, CAT_DELETED_ACCOUNTS, CAT_AZURE_ORPHANS, CAT_APP_LOGS, ROW_DATABASE, ROW_ACCOUNT_OTHER, ROW_CODEX_ACCOUNTS, CAT_WORKTREES] {
         let r = row(&table, id);
         assert_eq!((r.enabled, r.disabled_reason, r.file_count), (false, Some(NO_PROJECT), 0), "{id}");
     }
@@ -213,7 +221,7 @@ async fn a_project_filter_disables_the_rows_with_no_project() {
 async fn an_engine_filter_disables_the_rows_with_no_engine_and_empties_the_other_engine() {
     let machine = Machine::new().await;
     let table = machine.table(engine(ENGINE_CODEX)).await;
-    for id in [ROW_ORPHAN_ATTACHMENTS, CAT_TASK_ORPHANS, CAT_APP_LOGS, ROW_DATABASE, CAT_WORKTREES] {
+    for id in [ROW_ORPHAN_ATTACHMENTS, CAT_TASK_ORPHANS, CAT_AZURE_ORPHANS, CAT_APP_LOGS, ROW_DATABASE, CAT_WORKTREES] {
         assert_eq!((row(&table, id).enabled, row(&table, id).disabled_reason), (false, Some(NO_ENGINE)), "{id}");
     }
     for id in [ROW_CLAUDE_SESSIONS, ROW_CLAUDE_UNLINKED, CAT_SIDECAR_JUNK, CAT_DELETED_ACCOUNTS, ROW_ACCOUNT_OTHER, CAT_TRASH] {
@@ -234,7 +242,7 @@ async fn a_window_takes_only_what_was_last_active_inside_it() {
     let bound = |days| Some(ago(days));
     let over_30 = machine.table(StorageFilter { to: bound(30), ..Default::default() }).await;
     let between = machine.table(StorageFilter { from: bound(30), to: bound(15), ..Default::default() }).await;
-    for id in [ROW_CLAUDE_SESSIONS, ROW_CODEX_SESSIONS, ROW_CLAUDE_UNLINKED, ROW_CODEX_UNLINKED, ROW_ORPHAN_ATTACHMENTS, CAT_TASK_ORPHANS, CAT_SIDECAR_JUNK, CAT_DELETED_ACCOUNTS, CAT_APP_LOGS, CAT_TRASH] {
+    for id in [ROW_CLAUDE_SESSIONS, ROW_CODEX_SESSIONS, ROW_CLAUDE_UNLINKED, ROW_CODEX_UNLINKED, ROW_ORPHAN_ATTACHMENTS, CAT_TASK_ORPHANS, CAT_SIDECAR_JUNK, CAT_DELETED_ACCOUNTS, CAT_AZURE_ORPHANS, CAT_APP_LOGS, CAT_TRASH] {
         assert!(row(&over_30, id).file_count > 0, "{id} over 30 days");
         assert_eq!(row(&between, id).file_count, 0, "{id} 15–30 days");
     }

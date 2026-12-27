@@ -52,6 +52,7 @@ export const CLEANUP_ORDER = [
   'trash',
   'worktrees',
   'deleted_accounts',
+  'azure_orphans',
   'sidecar_junk',
   'puppeteer_task_orphans',
   'pastes',

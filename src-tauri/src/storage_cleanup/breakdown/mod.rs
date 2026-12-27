@@ -25,7 +25,7 @@ pub use session_trash::trash_storage_sessions;
 pub use filter::{Scope, StorageFilter, Window, ENGINE_CLAUDE, ENGINE_CODEX};
 
 use super::stats::{account_sizes, codex_accounts_size, database_size};
-use super::{Ctx, CAT_APP_LOGS, CAT_DELETED_ACCOUNTS, CAT_SIDECAR_JUNK, CAT_TASK_ORPHANS, CAT_TRASH, CAT_WORKTREES};
+use super::{Ctx, CAT_APP_LOGS, CAT_AZURE_ORPHANS, CAT_DELETED_ACCOUNTS, CAT_SIDECAR_JUNK, CAT_TASK_ORPHANS, CAT_TRASH, CAT_WORKTREES};
 use crate::db::Db;
 use serde::Serialize;
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -57,7 +57,7 @@ pub const ROW_ACCOUNT_OTHER: &str = "account_other";
 /// Managed Codex accounts without their rollouts.
 pub const ROW_CODEX_ACCOUNTS: &str = "codex_accounts";
 // The other rows reuse the auto-clean's category ids: `puppeteer_task_orphans`,
-// `sidecar_junk`, `deleted_accounts`, `app_logs`, `trash`, `worktrees`.
+// `sidecar_junk`, `deleted_accounts`, `azure_orphans`, `app_logs`, `trash`, `worktrees`.
 
 /// Why a row is disabled: a project filter is set and its data has no project.
 pub const NO_PROJECT: &str = "no_project";
@@ -167,6 +167,7 @@ const SPECS: &[Spec] = &[
     spec(CAT_TASK_ORPHANS, GROUP_NOT_LINKED, true, Engine::None),
     spec(CAT_SIDECAR_JUNK, GROUP_NOT_LINKED, false, Engine::Of(ENGINE_CLAUDE)),
     spec(CAT_DELETED_ACCOUNTS, GROUP_NOT_LINKED, false, Engine::Of(ENGINE_CLAUDE)),
+    spec(CAT_AZURE_ORPHANS, GROUP_NOT_LINKED, false, Engine::None),
     spec(CAT_APP_LOGS, GROUP_NOT_LINKED, false, Engine::None),
     spec(CAT_TRASH, GROUP_NOT_LINKED, true, Engine::Each),
     spec(ROW_DATABASE, GROUP_SHOWN_ONLY, false, Engine::None),
@@ -268,6 +269,9 @@ pub async fn breakdown(ctx: &Ctx, scope: &Scope) -> Result<StorageBreakdown, Str
     }
     if scan(CAT_DELETED_ACCOUNTS) {
         rows.insert(CAT_DELETED_ACCOUNTS, orphans::accounts_row(ctx, window).await?);
+    }
+    if scan(CAT_AZURE_ORPHANS) {
+        rows.insert(CAT_AZURE_ORPHANS, orphans::azure_row(ctx, window).await?);
     }
     if scan(CAT_APP_LOGS) {
         rows.insert(CAT_APP_LOGS, orphans::logs_row(ctx, window).await?);

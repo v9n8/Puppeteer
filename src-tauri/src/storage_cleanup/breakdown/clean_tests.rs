@@ -1,4 +1,4 @@
-use super::super::tests::{ago, row, sql, Machine, T1, T2, T4};
+use super::super::tests::{ago, row, sql, Machine, AZ_ORPHAN, T1, T2, T4};
 use super::*;
 use crate::storage_cleanup::breakdown::{ROW_ACCOUNT_OTHER, ROW_DATABASE};
 use crate::storage_cleanup::CAT_WORKTREES;
@@ -14,6 +14,7 @@ const CLEANABLE: &[&str] = &[
     CAT_TASK_ORPHANS,
     CAT_SIDECAR_JUNK,
     CAT_DELETED_ACCOUNTS,
+    CAT_AZURE_ORPHANS,
     CAT_APP_LOGS,
     CAT_TRASH,
 ];
@@ -90,6 +91,7 @@ async fn every_cleanable_row_goes_the_way_its_owner_removes_it() {
         proj.join(".puppeteer/runs/gone-run"),
         proj.join(".puppeteer/tasks/t/issue-2/issue.md"),
         data.join("claude-accounts/gone"),
+        data.join("azure-accounts").join(AZ_ORPHAN),
         data.join("logs/puppeteer.log.2020-01-01"),
     ] {
         assert!(!gone.exists(), "{}", gone.display());
@@ -98,7 +100,7 @@ async fn every_cleanable_row_goes_the_way_its_owner_removes_it() {
     let junk = home.join(".claude/projects").join(&crate::storage_cleanup::sidecar_junk::temp_slugs(&machine.ctx.temp)[0]);
     assert!(!junk.join("j.jsonl").exists());
     // Shown-only data and today's log stay.
-    for kept in [account.join(".claude.json"), codex_home.join("auth.json"), data.join("worktrees/w1/a.txt")] {
+    for kept in [account.join(".claude.json"), codex_home.join("auth.json"), data.join("worktrees/w1/a.txt"), data.join("azure-accounts/az1/azureProfile.json")] {
         assert!(kept.exists(), "{}", kept.display());
     }
     assert!(data.join(format!("logs/puppeteer.log.{}", chrono::Utc::now().format("%Y-%m-%d"))).exists());

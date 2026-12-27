@@ -5,7 +5,7 @@
 use super::filter::{Scope, Window};
 use super::{Row, ROW_ORPHAN_ATTACHMENTS};
 use crate::storage_cleanup::fs_safe::{newest_mtime, size_of};
-use crate::storage_cleanup::{accounts, logs, pastes, sidecar_junk, tasks, trash, Category, Ctx, Item};
+use crate::storage_cleanup::{accounts, azure_accounts, logs, pastes, sidecar_junk, tasks, trash, Category, Ctx, Item};
 use std::collections::{BTreeSet, HashSet};
 use std::path::PathBuf;
 use std::time::SystemTime;
@@ -76,6 +76,11 @@ pub(super) async fn junk_row(ctx: &Ctx, window: Window) -> Result<Row, String> {
 pub(super) async fn accounts_row(ctx: &Ctx, window: Window) -> Result<Row, String> {
     let planned = accounts::plan_with(ctx, window).await?;
     Ok(from_category(planned.id, &planned, Some(KEPT_TRANSCRIPT)))
+}
+
+pub(super) async fn azure_row(ctx: &Ctx, window: Window) -> Result<Row, String> {
+    let planned = azure_accounts::plan_with(ctx, window).await?;
+    Ok(from_category(planned.id, &planned, Some(KEPT_RECENT)))
 }
 
 pub(super) async fn logs_row(ctx: &Ctx, window: Window) -> Result<Row, String> {

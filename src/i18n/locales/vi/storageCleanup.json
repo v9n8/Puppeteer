@@ -24,6 +24,10 @@
       "label": "Tài khoản Claude đã xoá",
       "description": "Thư mục của các tài khoản Claude đã gỡ. Được giữ nếu còn transcript của một Session bên trong."
     },
+    "azure_orphans": {
+      "label": "Đăng nhập Azure chưa hoàn tất",
+      "description": "Thư mục Azure CLI không thuộc tài khoản Azure nào, còn sót khi một lần đăng nhập bị ngắt giữa chừng. Thư mục thay đổi trong 1 giờ qua được giữ lại."
+    },
     "sidecar_junk": {
       "label": "Transcript của kiểm tra model và dịch",
       "description": "Transcript mà việc kiểm tra model và dịch để lại (đã tính trong Claude CLI sessions). Không bao giờ được resume."
@@ -153,6 +157,10 @@
       "deleted_accounts": {
         "label": "Tài khoản Claude đã xoá",
         "description": "Thư mục của các tài khoản Claude đã gỡ. Được giữ nếu còn transcript của một Session bên trong."
+      },
+      "azure_orphans": {
+        "label": "Đăng nhập Azure chưa hoàn tất",
+        "description": "Thư mục Azure CLI không thuộc tài khoản Azure nào, còn sót khi một lần đăng nhập bị ngắt giữa chừng. Thư mục thay đổi trong 1 giờ qua được giữ lại vì có thể vẫn đang đăng nhập."
       },
       "app_logs": {
         "label": "Log của app",

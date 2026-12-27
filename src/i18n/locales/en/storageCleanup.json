@@ -24,6 +24,10 @@
       "label": "Deleted Claude accounts",
       "description": "Folders of Claude accounts that were removed. Kept while a Session's transcript is still inside."
     },
+    "azure_orphans": {
+      "label": "Unfinished Azure sign-ins",
+      "description": "Azure CLI folders no Azure account owns, left when a sign-in was interrupted. Folders changed in the last hour are kept."
+    },
     "sidecar_junk": {
       "label": "Model check and translation transcripts",
       "description": "Transcripts the model check and translation left behind (already counted in Claude CLI sessions). They are never resumed."
@@ -153,6 +157,10 @@
       "deleted_accounts": {
         "label": "Deleted Claude accounts",
         "description": "Folders of Claude accounts that were removed. Kept while a Session's transcript is still inside."
+      },
+      "azure_orphans": {
+        "label": "Unfinished Azure sign-ins",
+        "description": "Azure CLI folders no Azure account owns, left when a sign-in was interrupted. A folder changed in the last hour is kept: the sign-in may still be running."
       },
       "app_logs": {
         "label": "App logs",

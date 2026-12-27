@@ -9,6 +9,7 @@
 
 pub(crate) mod accounts;
 pub mod archive_auto;
+mod azure_accounts;
 pub mod breakdown;
 pub mod commands;
 pub mod compact;
@@ -69,6 +70,7 @@ pub const CAT_APP_LOGS: &str = "app_logs";
 pub const CAT_PASTES: &str = "pastes";
 pub const CAT_TASK_ORPHANS: &str = "puppeteer_task_orphans";
 pub const CAT_DELETED_ACCOUNTS: &str = "deleted_accounts";
+pub const CAT_AZURE_ORPHANS: &str = "azure_orphans";
 pub const CAT_SIDECAR_JUNK: &str = "sidecar_junk";
 pub const CAT_TRASH: &str = "trash";
 pub const CAT_WORKTREES: &str = "worktrees";
@@ -229,6 +231,7 @@ pub async fn plan(ctx: &Ctx) -> Plan {
     take(&mut categories, CAT_PASTES, pastes::plan(ctx).await);
     take(&mut categories, CAT_TASK_ORPHANS, tasks::plan(ctx).await);
     take(&mut categories, CAT_DELETED_ACCOUNTS, accounts::plan(ctx).await);
+    take(&mut categories, CAT_AZURE_ORPHANS, azure_accounts::plan(ctx).await);
     take(&mut categories, CAT_SIDECAR_JUNK, sidecar_junk::plan(ctx).await);
     take(&mut categories, CAT_TRASH, trash::plan(ctx).await);
     take(&mut categories, CAT_WORKTREES, worktrees::plan(ctx).await);
@@ -374,7 +377,7 @@ pub(crate) mod tests {
         let ctx = Ctx { home: None, temp: app_data.join("no-tmp"), ..Ctx::new(db.clone(), app_data.clone(), 30, crate::runs::new_registry(), None) };
         let planned = plan(&ctx).await;
         let summary: Vec<_> = planned.categories.iter().map(|c| (c.id, c.summary().items)).collect();
-        assert_eq!(summary, [(CAT_APP_LOGS, 1), (CAT_PASTES, 1), (CAT_TASK_ORPHANS, 1), (CAT_DELETED_ACCOUNTS, 0), (CAT_SIDECAR_JUNK, 0), (CAT_TRASH, 0), (CAT_WORKTREES, 0)]);
+        assert_eq!(summary, [(CAT_APP_LOGS, 1), (CAT_PASTES, 1), (CAT_TASK_ORPHANS, 1), (CAT_DELETED_ACCOUNTS, 0), (CAT_AZURE_ORPHANS, 0), (CAT_SIDECAR_JUNK, 0), (CAT_TRASH, 0), (CAT_WORKTREES, 0)]);
         let outcome = apply(&ctx, planned).await;
         assert_eq!((outcome.files, outcome.errors), (3, 0));
         assert!(!app_data.join("logs/puppeteer.log.2020-01-01").exists());

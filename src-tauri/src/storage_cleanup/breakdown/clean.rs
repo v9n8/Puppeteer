@@ -16,8 +16,8 @@ use super::{ROW_CLAUDE_SESSIONS, ROW_CLAUDE_UNLINKED, ROW_CODEX_SESSIONS, ROW_CO
 use crate::db::Db;
 use crate::storage_cleanup::commands::{context, LastCleanup, BUSY, CLEANED_EVENT};
 use crate::storage_cleanup::fs_safe::{newest_mtime, size_of};
-use crate::storage_cleanup::{accounts, logs, remove_items, sidecar_junk, tasks, trash, Category, Ctx, Item, Target};
-use crate::storage_cleanup::{CAT_APP_LOGS, CAT_DELETED_ACCOUNTS, CAT_SIDECAR_JUNK, CAT_TASK_ORPHANS, CAT_TRASH, DEFAULT_DAYS, LAST_SETTING, LOCK};
+use crate::storage_cleanup::{accounts, azure_accounts, logs, remove_items, sidecar_junk, tasks, trash, Category, Ctx, Item, Target};
+use crate::storage_cleanup::{CAT_APP_LOGS, CAT_AZURE_ORPHANS, CAT_DELETED_ACCOUNTS, CAT_SIDECAR_JUNK, CAT_TASK_ORPHANS, CAT_TRASH, DEFAULT_DAYS, LAST_SETTING, LOCK};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -238,6 +238,7 @@ async fn plan(ctx: &Ctx, scope: &Scope, id: &'static str) -> Result<Plan, String
         CAT_TASK_ORPHANS => files(tasks::plan_with(ctx, window, scope.project_id.as_deref()).await?, "", Check::NoTaskUser),
         CAT_SIDECAR_JUNK => files(sidecar_junk::plan_with(ctx, window).await?, "", Check::Nothing),
         CAT_DELETED_ACCOUNTS => files(accounts::plan_with(ctx, window).await?, orphans::KEPT_TRANSCRIPT, Check::Nothing),
+        CAT_AZURE_ORPHANS => files(azure_accounts::plan_with(ctx, window).await?, KEPT_RECENT, Check::Nothing),
         CAT_APP_LOGS => files(logs::plan_with(ctx, window).await?, "", Check::Nothing),
         CAT_TRASH => {
             let planned = trash::plan_with(ctx, scope.clone()).await?;
