@@ -7,6 +7,7 @@ import { Columns2, X } from 'lucide-vue-next'
 import { Button } from '@/components/ui'
 import DiffView from '@/components/DiffView.vue'
 import { useRunsStore } from '@/stores/runs'
+import { backendErrorText } from '@/lib/backendError'
 
 const props = defineProps<{
   projectPath: string
@@ -35,7 +36,7 @@ async function loadOther() {
     if (res.truncated) error.value = t('files.compare.tooLarge', { name: wanted })
     else otherContent.value = res.content
   } catch (e) {
-    if (wanted === props.other) error.value = String(e)
+    if (wanted === props.other) error.value = backendErrorText(e, t)
   } finally {
     if (wanted === props.other) loading.value = false
   }

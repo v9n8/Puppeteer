@@ -15,6 +15,7 @@ import type { PickerAccountRow, PickerEffortRow, PickerEngine, PickerModelRow } 
 import { accountLock, offeredPickerRows, type SessionSelection } from '@/lib/sessionSelection'
 import { defaultEffortChoices } from '@/lib/sessionDefaults'
 import { engineLabel } from '@/lib/skillRows'
+import { backendErrorText } from '@/lib/backendError'
 import { useRunSession } from './useRunSession'
 import { useSideChat } from './useSideChat'
 
@@ -130,7 +131,7 @@ export function useSideChatPicker() {
       at.account = pick.pick
       toast.success(t(accountSwitchToastKey(pick.engine, outcome)))
     } catch (e) {
-      toast.error(t(pick.engine === 'codex' ? 'run.codexAccountUpdateFailed' : 'run.claudeAccountUpdateFailed', { error: String(e) }))
+      toast.error(t(pick.engine === 'codex' ? 'run.codexAccountUpdateFailed' : 'run.claudeAccountUpdateFailed', { error: backendErrorText(e, t) }))
     } finally {
       savingAccount.value = false
     }

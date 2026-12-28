@@ -15,10 +15,12 @@ import { FILE_DELETED_EVENT, FILE_MOVED_EVENT } from '@/lib/fileEvents'
 import { openFileWindow } from '@/lib/fileWindow'
 import { treePathIn } from '@/lib/sessionPaths'
 import { sendQuote } from '@/lib/quoteAppend'
+import { backendErrorText } from '@/lib/backendError'
 import type { QuoteSource } from '@/lib/quote'
 import type { FileTab } from '@/lib/sessionTabs'
 import { useSessionTabsStore } from '@/stores/sessionTabs'
 import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { pruneTabDirty, setTabDirty, useTabDiscard } from '@/composables/useTabDiscard'
 import { useRunSession } from './useRunSession'
 
@@ -26,6 +28,7 @@ import { useRunSession } from './useRunSession'
 const props = defineProps<{ activeId: string }>()
 const { t } = useI18n()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const { currentRunId, currentRun, project, runLabel, sessionRoot, sessionRootSettled } = useRunSession()
 const tabsStore = useSessionTabsStore()
 const { confirmDiscard } = useTabDiscard()
@@ -57,7 +60,7 @@ const quoteTarget = computed(() => {
   return {
     label: runLabel(run),
     append: (text: string, source: QuoteSource, note?: string) => {
-      sendQuote(run.id, text, source, note, true).catch((e) => toast.error(String(e)))
+      sendQuote(run.id, text, source, note, true).catch((e) => toastError(e, { summary: t('errors.session.quoteFailed') }))
     },
   }
 })
@@ -100,7 +103,7 @@ function onOpenFile(path: string, line: number | null) {
   tabsStore.open(runId.value, path, line, sessionRoot.value)
 }
 function onOpenUrl(url: string) {
-  openUrl(url).catch((e) => toast.error(String(e)))
+  openUrl(url).catch((e) => toast.error(t('common.openLinkFailed'), undefined, undefined, backendErrorText(e, t)))
 }
 
 async function detach(tab: FileTab) {
@@ -111,7 +114,7 @@ async function detach(tab: FileTab) {
     await openFileWindow(projectPath.value, tab.path, tab.line, id, sessionRoot.value)
     tabsStore.close(id, tab.id)
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('errors.files.openWindowFailed') })
   }
 }
 </script>

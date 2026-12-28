@@ -6,6 +6,8 @@
 // file grows under Tail; `refresh()` re-runs on demand.
 import { ref, watch, onScopeDispose, type Ref } from 'vue'
 import { invoke } from '@/lib/tauri'
+import { backendErrorText } from '@/lib/backendError'
+import { i18n } from '@/i18n'
 import { stepMatch } from '@/lib/pageFind'
 import type { PageFind } from '@/composables/usePageFind'
 
@@ -81,7 +83,7 @@ export function useLargeFind(
     } catch (e) {
       if (s !== seq) return
       clear()
-      error.value = String(e)
+      error.value = backendErrorText(e, i18n.global.t)
     }
   }
 

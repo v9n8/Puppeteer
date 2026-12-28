@@ -9,6 +9,7 @@ import { Banner } from '@/components/ui'
 import DetailSection from '@/components/listDetail/DetailSection.vue'
 import { projectIcon, projectTileClass } from '@/lib/projectAppearance'
 import { projectPageQuery } from '@/lib/projectSections'
+import { backendErrorText } from '@/lib/backendError'
 import { useServersStore, type ServerProject } from '@/stores/servers'
 
 const props = defineProps<{ serverId: string }>()
@@ -30,7 +31,7 @@ async function load(id: string) {
   } catch (e) {
     if (id !== props.serverId) return
     projects.value = []
-    error.value = String(e)
+    error.value = backendErrorText(e, t)
   } finally {
     if (id === props.serverId) loading.value = false
   }

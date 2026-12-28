@@ -22,6 +22,7 @@ import DetailHeader from '@/components/listDetail/DetailHeader.vue'
 import DetailSection from '@/components/listDetail/DetailSection.vue'
 import McpSlackDm from '@/components/mcp/McpSlackDm.vue'
 import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { backendErrorText } from '@/lib/backendError'
 import {
   isFormServer,
@@ -69,6 +70,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const store = useMcpServersStore()
 const features = useFeaturesStore()
 
@@ -152,7 +154,7 @@ async function handleTest() {
       headers: p.headers,
     })
   } catch (e) {
-    testResult.value = { ok: false, message: String(e) }
+    testResult.value = { ok: false, message: backendErrorText(e, t) }
   } finally {
     testing.value = false
   }
@@ -181,7 +183,7 @@ async function save() {
     }
     toast.success(t('mcp.editor.toast.saved'))
   } catch (e) {
-    toast.error(backendErrorText(e, t))
+    toastError(e, { summary: t('errors.mcp.saveFailed') })
   } finally {
     saving.value = false
   }

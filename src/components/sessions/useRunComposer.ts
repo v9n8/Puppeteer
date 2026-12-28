@@ -24,6 +24,7 @@ import { useCodexContext } from './useCodexContext'
 import type { TurnSide } from '@/lib/turnActions'
 import { resendEdit } from './useAutoSendEdit'
 import { canForkRun } from '@/lib/runFork'
+import { errorText } from '@/lib/featureGate'
 import { accountSwitchToastKey, engineAccountChoices, type AccountChoice } from '@/lib/accountMenu'
 import { currentUsageKey } from '@/lib/usageRing'
 import {
@@ -117,7 +118,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     // issue/PR prompt (empty goal). A fresh session can't get here without a goal
     // — primaryDisabled blocks the empty Run.
     if (currentStatus.value === 'fetched') {
-      await launchConductor(id, '', [], override, trust).catch(e => toast.error(String(e)))
+      await launchConductor(id, '', [], override, trust).catch(e => toastError(e, { summary: t('errors.session.launchFailed') }))
       return
     }
 
@@ -149,7 +150,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     } catch (e) {
       live.setStatus(id, 'failed')
       setLocalRunStatus(id, 'failed')
-      live.appendOutput(id, `Error: ${String(e)}`)
+      live.appendOutput(id, `Error: ${errorText(e, t)}`)
     }
   }
 
@@ -169,7 +170,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
       await loadRunLog(run.id)
       focusComposer()
     } catch (e) {
-      toast.error(t('run.createSessionFailed', { error: String(e) }))
+      toast.error(t('run.createSessionFailed', { error: errorText(e, t) }))
     } finally {
       creatingSession.value = false
     }
@@ -302,7 +303,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
       toast.success(t(accountSwitchToastKey(codex ? 'codex' : 'claude', outcome)))
       return true
     } catch (e) {
-      toast.error(t(codex ? 'run.codexAccountUpdateFailed' : 'run.claudeAccountUpdateFailed', { error: String(e) }))
+      toast.error(t(codex ? 'run.codexAccountUpdateFailed' : 'run.claudeAccountUpdateFailed', { error: errorText(e, t) }))
       return false
     } finally {
       savingAccount.value = false
@@ -717,7 +718,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     const runId = currentRunId.value
     if (!runId) return
     linkTargetRun(target, runId, 'picker').catch((e) =>
-      toastError(e, { fallback: t('sessionLink.pickerLinkFailed', { error: String(e) }) }),
+      toastError(e, { fallback: t('sessionLink.pickerLinkFailed', { error: errorText(e, t) }) }),
     )
   }
 
@@ -872,7 +873,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
           await launchConductor(id, prompt, images, override, trust)
         } catch (e) {
           // The draft keeps no echo of this message; the composer gets it back.
-          toast.error(String(e))
+          toastError(e, { summary: t('errors.session.launchFailed') })
           return 'failed'
         }
         return 'sent'
@@ -892,8 +893,8 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
       scrollOutputToBottom()
       return await deliver(id, { prompt, images, quotes, override, steer, steerId: message.steerId, running, sent, runEngine, picks })
     } catch (e) {
-      live.appendOutput(id, t('run.sendFailed', { error: String(e) }))
-      toastError(e, { fallback: t('run.sendFailed', { error: String(e) }) })
+      live.appendOutput(id, t('run.sendFailed', { error: errorText(e, t) }))
+      toastError(e, { fallback: t('run.sendFailed', { error: errorText(e, t) }) })
       return 'failed'
     } finally {
       sendingFollowUp.value = false
@@ -987,7 +988,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
       live.setStatus(id, 'cancelled')
       setLocalRunStatus(id, 'cancelled')
     } catch (e) {
-      toast.error(String(e))
+      toastError(e, { summary: t('errors.session.stopFailed') })
     } finally {
       if (stoppingRunId.value === id) stoppingRunId.value = null
     }

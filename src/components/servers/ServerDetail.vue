@@ -23,6 +23,7 @@ import ServerProjects from '@/components/servers/ServerProjects.vue'
 import { splitTags } from '@/lib/listGroups'
 import { addTags, joinTags, serverStatus, sshCommand } from '@/lib/serverRows'
 import { agentStatusWanted, ENABLE_AGENT_COMMAND, showAgentWarning, type SshAgentStatus } from '@/lib/sshAgentWarning'
+import { backendErrorText } from '@/lib/backendError'
 import {
   useServersStore,
   type AuthMethod,
@@ -262,7 +263,7 @@ async function handleSave() {
       emit('saved', created, true)
     }
   } catch (e) {
-    toastError(e, { fallback: String(e) })
+    toastError(e, { summary: t('errors.servers.saveFailed') })
   } finally {
     saving.value = false
   }
@@ -295,7 +296,7 @@ async function copySsh() {
     await navigator.clipboard.writeText(sshCommand(props.server))
     toast.success(t('servers.detail.sshCopied'))
   } catch (e) {
-    toast.error(String(e))
+    toast.error(t('common.copyFailed'), undefined, undefined, backendErrorText(e, t))
   }
 }
 

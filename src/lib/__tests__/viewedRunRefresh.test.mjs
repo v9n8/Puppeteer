@@ -3,11 +3,24 @@
 // the prompt list once; an unchanged log, a live pane or a switched run read
 // nothing. The composables run over Vue refs; the RunLog side is a fixture.
 // Run: node --test src/lib/__tests__/viewedRunRefresh.test.mjs
-import { test } from 'node:test'
+import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { ref, shallowRef } from 'vue'
 import { useViewedRunRefresh } from '../../components/sessions/useViewedRunRefresh.ts'
-import { useSessionSync } from '../../components/sessions/useSessionSync.ts'
+
+// useSessionSync imports '@/lib/backendError', which node cannot resolve: load a
+// copy with that import (and 'vue') made absolute.
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'viewed-run-refresh-'))
+after(() => fs.rmSync(tmp, { recursive: true, force: true }))
+const syncFile = path.join(tmp, 'useSessionSync.ts')
+fs.writeFileSync(syncFile, fs.readFileSync(new URL('../../components/sessions/useSessionSync.ts', import.meta.url), 'utf8')
+  .replace("from '@/lib/backendError'", `from '${new URL('../backendError.ts', import.meta.url).href}'`)
+  .replace("from 'vue'", `from '${new URL('../../../node_modules/vue/index.mjs', import.meta.url).href}'`))
+const { useSessionSync } = await import(pathToFileURL(syncFile).href)
 
 // What loadRunLog does to the pane.
 const swap = (core, log) => { log.historyEntries.value = [{ kind: 'user', text: 'p12' }] }

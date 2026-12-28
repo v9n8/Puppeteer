@@ -7,15 +7,14 @@ import { useI18n } from 'vue-i18n'
 import { ThumbsDown, ThumbsUp } from 'lucide-vue-next'
 import { Button } from '@/components/ui'
 import { invoke } from '@/lib/tauri'
-import { errorText } from '@/lib/featureGate'
-import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { nextRating, ratingOf, ratingTitleKey, type RatingButton, type RoutingRating } from '@/lib/routingFeedback'
 
 // Exactly one of toolUseId (a sub-agent's Agent call) and workerRunId (a worker).
 const props = defineProps<{ runId: string; toolUseId?: string; workerRunId?: string }>()
 
 const { t } = useI18n()
-const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 
 const rating = ref<RoutingRating | undefined>()
 const busy = ref(false)
@@ -44,7 +43,7 @@ async function rate(button: RatingButton) {
     })
     rating.value = { ...current, value: value === 0 ? null : value }
   } catch (e) {
-    toast.error(errorText(e, t))
+    toastError(e, { summary: t('errors.session.ratingFailed') })
   } finally {
     busy.value = false
   }

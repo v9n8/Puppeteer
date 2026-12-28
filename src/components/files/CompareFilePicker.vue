@@ -9,6 +9,7 @@ import { Button } from '@/components/ui'
 import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import { compareKind } from '@/lib/markdownOutline'
 import { enterUnlessIme } from '@/lib/imeKey'
+import { backendErrorText } from '@/lib/backendError'
 import { useRunsStore } from '@/stores/runs'
 
 const props = defineProps<{
@@ -42,7 +43,7 @@ onMounted(async () => {
       .map(e => e.path)
       .sort((a, b) => a.localeCompare(b))
   } catch (e) {
-    error.value = String(e)
+    error.value = backendErrorText(e, t)
   } finally {
     loading.value = false
   }

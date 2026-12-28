@@ -11,7 +11,7 @@ import { Check } from 'lucide-vue-next'
 import { DropdownItem, DropdownSeparator } from '@/components/ui'
 import { useRunsStore } from '@/stores/runs'
 import { useSessionFlagsStore } from '@/stores/sessionFlags'
-import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useUndoToast } from '@/composables/useUndoToast'
 import { flagLabel, flagMenuGroups } from '@/lib/sessionFlags'
 import { swatchClass } from '@/lib/projectAppearance'
@@ -30,7 +30,7 @@ const props = defineProps<{
 const { t } = useI18n()
 const runsStore = useRunsStore()
 const flagsStore = useSessionFlagsStore()
-const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const { undoable } = useUndoToast()
 const { canOpenProjectFlags, openProjectFlags } = useFlagTargets()
 
@@ -56,7 +56,7 @@ async function choose(flagId: string | null) {
     })
   } catch (e) {
     // The flag may have been hidden or deleted in another window: show why and re-read the list.
-    toast.error(String(e))
+    toastError(e, { summary: t('errors.session.flagFailed') })
     flagsStore.load(props.projectId).catch((err) => console.warn('[sessionFlags] reload failed', err))
   }
 }

@@ -7,12 +7,13 @@ import { onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { parseStreamLogWindow, type StreamEntry } from '@/lib/streamEvents'
 import { isActive, type SubagentRow } from '@/lib/subagentList'
 import { visibleInterval } from '@/lib/visibleInterval'
+import { backendErrorText } from '@/lib/backendError'
 import { useRunSession } from './useRunSession'
 
 const POLL_MS = 10_000
 
 export function useSubagentTranscript(row: () => SubagentRow, wanted: () => boolean) {
-  const { runsStore, currentRunId } = useRunSession()
+  const { t, runsStore, currentRunId } = useRunSession()
   const entries = shallowRef<StreamEntry[]>([])
   const loading = ref(false)
   const error = ref('')
@@ -30,7 +31,7 @@ export function useSubagentTranscript(row: () => SubagentRow, wanted: () => bool
       entries.value = parseStreamLogWindow(records).entries
       error.value = ''
     } catch (e) {
-      if (mine === seq) error.value = String(e)
+      if (mine === seq) error.value = backendErrorText(e, t)
     } finally {
       if (mine === seq) loading.value = false
     }

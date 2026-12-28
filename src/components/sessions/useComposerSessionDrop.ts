@@ -13,6 +13,7 @@ import {
   insertSessionTokens, readSessionDigest, type DropRejectReason,
 } from '@/lib/sessionContextDrop'
 import { sessionToken, type SessionMention } from '@/lib/sessionMentions'
+import { backendErrorText } from '@/lib/backendError'
 import { useSideChatsStore } from '@/stores/sideChats'
 import type { RunSessionCore } from './useRunSessionCore'
 
@@ -109,7 +110,7 @@ export function useComposerSessionDrop(core: RunSessionCore, deps: {
       appendDraftQuote(runId, entryOrTextQuote(crypto.randomUUID(), excerpt, null, null))
       toast.success(t('run.sessionDrop.digestAdded'))
     } catch (e) {
-      toast.error(String(e))
+      toast.error(t('errors.session.digestFailed'), undefined, undefined, backendErrorText(e, t))
     }
   }
 

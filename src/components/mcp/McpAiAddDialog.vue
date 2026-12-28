@@ -60,7 +60,7 @@ watch(
       codexStore.accounts.length ? null : codexStore.fetch(),
       modelCatalog.ensureLoaded(),
     ]).catch((e) => {
-      error.value = String(e)
+      error.value = backendErrorText(e, t)
     })
     pickEngine(composerDefaults({ settings: appSettings.settings }).engine === 'codex' ? 'codex' : 'claude')
   },

@@ -4,6 +4,7 @@
 import { ref } from 'vue'
 import { invoke } from '@/lib/tauri'
 import { clipboardImageError, isLinuxAgent, wantsNativeImage } from '@/lib/clipboardImage'
+import { backendErrorText } from '@/lib/backendError'
 import { open as openFileDialog } from '@tauri-apps/plugin-dialog'
 import type { ImageAttachment } from '@/lib/streamEvents'
 import type { RunSessionCore } from './useRunSessionCore'
@@ -81,7 +82,7 @@ export function useComposerAttachments(core: RunSessionCore) {
           const img = await invoke<{ media_type: string; data: string }>('read_file_base64', { path })
           pushPendingImage(img.media_type, img.data)
         } catch (e) {
-          toast.info(t('run.imageAttachedByPath', { error: String(e) }))
+          toast.info(t('run.imageAttachedByPath', { error: backendErrorText(e, t) }))
           addPendingFile(path)
         }
       } else {
@@ -144,7 +145,7 @@ export function useComposerAttachments(core: RunSessionCore) {
       const kind = clipboardImageError(e)
       if (kind === 'tooLarge') toast.error(t('run.imageTooLarge', { size: MAX_IMAGE_BYTES / 1024 / 1024 }))
       else if (kind === 'timeout') toast.error(t('run.clipboardImageTimeout'))
-      else toast.error(t('run.pasteAsFile.readFailed', { error: String(e) }))
+      else toast.error(t('run.pasteAsFile.readFailed', { error: backendErrorText(e, t) }))
     }
   }
 

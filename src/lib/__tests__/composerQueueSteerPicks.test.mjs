@@ -44,6 +44,7 @@ const composerFile = write('useComposerQueue.ts', fs.readFileSync(path.join(root
   .replace("from '@/lib/messageQueue'", `from '${u('src/lib/messageQueue.ts')}'`)
   .replace("from '@/lib/steerReturn'", `from '${u('src/lib/steerReturn.ts')}'`)
   .replace("from '@/lib/steerPicks'", `from '${u('src/lib/steerPicks.ts')}'`)
+  .replace("from '@/lib/backendError'", `from '${u('src/lib/backendError.ts')}'`)
   .replace("from '@/lib/backgroundTasks'", `from '${f(bgStub)}'`)
   .replace("from '@/lib/slashCommand'", `from '${u('src/lib/slashCommand.ts')}'`)
   .replace("from '@/lib/limitResume'", `from '${u('src/lib/limitResume.ts')}'`)

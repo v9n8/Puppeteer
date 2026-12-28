@@ -14,6 +14,7 @@ import { formatSize } from '@/lib/formatSize'
 import {
   MAX_SCROLL_PX, charIndex, missingRanges, scrollTopFor, scrollWindow, tailByDefault, tailStep, trimLineCache, type Stat,
 } from '@/lib/largeText'
+import { backendErrorText } from '@/lib/backendError'
 import { useFileViewer } from '../context'
 
 interface IndexInfo {
@@ -134,7 +135,7 @@ async function fetchVisible() {
       setLines(next)
     }
   } catch (err) {
-    if (e === epoch) notice.value = { text: String(err), tail: false }
+    if (e === epoch) notice.value = { text: backendErrorText(err, t), tail: false }
   } finally {
     fetching = false
     if (fetchAgain && !disposed) { fetchAgain = false; void fetchVisible() }
@@ -199,7 +200,7 @@ async function open(resetTail: boolean) {
   } catch (e) {
     if (g !== gen) return
     info.value = null
-    error.value = String(e)
+    error.value = backendErrorText(e, t)
   } finally {
     opening--
   }
@@ -246,7 +247,7 @@ async function tick() {
     if (following) scrollToEnd()
     void fetchVisible()
   } catch (e) {
-    if (g === gen) notice.value = { text: String(e), tail: true }
+    if (g === gen) notice.value = { text: backendErrorText(e, t), tail: true }
   } finally {
     ticking = false
   }

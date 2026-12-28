@@ -70,6 +70,7 @@ import {
 } from '@/lib/threadSources'
 import type { ThreadSource } from '@/lib/channelTypes'
 import { peerOfChannelId } from '@/lib/telegramImport'
+import { backendErrorText } from '@/lib/backendError'
 import {
   SLACK_THREADS_CHANGED,
   SLACK_THREADS_PROGRESS,
@@ -261,7 +262,7 @@ async function commitRename(title: string) {
 
 function openInSlack() {
   const url = view.value?.threadUrl
-  if (url) openUrl(url).catch((e) => toast.error(String(e)))
+  if (url) openUrl(url).catch((e) => toast.error(t('common.openLinkFailed'), undefined, undefined, backendErrorText(e, t)))
 }
 
 async function onProjectChange(next: string | null) {
@@ -286,7 +287,7 @@ async function removeThread() {
       ...trashToast,
     })
   } catch (e) {
-    toastError(e, { fallback: String(e) })
+    toastError(e, { summary: t('errors.slack.trashFailed') })
   }
 }
 
@@ -357,7 +358,7 @@ function newSession() {
     projectId: v.projectId,
     text: linkReference('slack', v.id, v.title.trim() || t('slackThread.untitled')),
     target: { kind: 'slack', id: v.id },
-  } satisfies WindowNewSession).catch((e) => toast.error(String(e)))
+  } satisfies WindowNewSession).catch((e) => toast.error(t('errors.slack.newSessionFailed'), undefined, undefined, backendErrorText(e, t)))
 }
 
 function openMcp() {

@@ -18,6 +18,7 @@ import { IS_MAC } from '@/lib/appMenu'
 import { SCREEN_OPEN_ROUTE, type ScreenOpenRoute } from '@/lib/detachedScreens'
 import { projectPageQuery } from '@/lib/projectSections'
 import { isInvertPasteKey, pasteAction, pasteFileName } from '@/lib/pasteAsFile'
+import { backendErrorText } from '@/lib/backendError'
 import type { RunSessionCore } from './useRunSessionCore'
 
 export function usePasteAsFile(core: RunSessionCore, addPendingFile: (path: string) => void) {
@@ -47,7 +48,7 @@ export function usePasteAsFile(core: RunSessionCore, addPendingFile: (path: stri
         { label: t('common.edit'), run: openSetting },
       )
     } catch (e) {
-      toast.error(t('run.pasteAsFile.failed', { error: String(e) }))
+      toast.error(t('run.pasteAsFile.failed', { error: backendErrorText(e, t) }))
       insertIntoDraft(el, text)
     }
   }
@@ -89,7 +90,7 @@ export function usePasteAsFile(core: RunSessionCore, addPendingFile: (path: stri
     try {
       text = await invoke<string | null>('read_clipboard_text')
     } catch (e) {
-      toast.error(t('run.pasteAsFile.readFailed', { error: String(e) }))
+      toast.error(t('run.pasteAsFile.readFailed', { error: backendErrorText(e, t) }))
       return
     }
     if (text) place(text, true, el, true)

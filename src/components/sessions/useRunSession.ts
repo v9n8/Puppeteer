@@ -28,6 +28,7 @@ import { useRunComposer, type RunComposer } from './useRunComposer'
 import { useSessionLeaveGuard } from './useSessionLeaveGuard'
 import { linkedIssueNumber } from '@/lib/fetchInput'
 import { droppedViewReload } from '@/lib/liveEviction'
+import { backendErrorText } from '@/lib/backendError'
 import { RUN_SESSION } from './runSessionContext'
 
 export { useRunSessionOptional } from './runSessionContext'
@@ -117,7 +118,7 @@ export function useRunSession(): RunSession {
 function useRunViewLifecycle(s: RunSession) {
   const {
     route, projectStore, runsStore, conductorStore, ghStore, glStore, awsStore, azureStore,
-    claudeStore, codexStore, appSettings, modelCatalog, toast, projectId, activeRunId,
+    claudeStore, codexStore, appSettings, modelCatalog, t, toast, projectId, activeRunId,
     currentRunId, loadMarkdown, scrollMemory, onTurnNavKey, onWindowPointerUp, openRouteSearchHit,
     loadRunLog, refreshViewedRun, loadProjectServers, repos, handleNewSession,
     isDraggingFile, addDroppedPaths, composerVisible, autoResizeComposer, ensureProjectFiles,
@@ -200,7 +201,7 @@ function useRunViewLifecycle(s: RunSession) {
         isDraggingFile.value = false
       } else if (p.type === 'drop') {
         isDraggingFile.value = false
-        if (!elsewhere) void addDroppedPaths(p.paths).catch((e) => toast.error(String(e)))
+        if (!elsewhere) void addDroppedPaths(p.paths).catch((e) => toast.error(t('errors.session.attachFailed'), undefined, undefined, backendErrorText(e, t)))
       }
     }))
     if (disposed) return

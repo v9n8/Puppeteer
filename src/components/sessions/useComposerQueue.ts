@@ -4,6 +4,7 @@
 import { ref, computed, onUnmounted, watch, type ComputedRef, type Ref } from 'vue'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { invoke } from '@/lib/tauri'
+import { backendErrorText } from '@/lib/backendError'
 import type { DraftQuote } from '@/lib/quote'
 import { composerWindowLabel } from '@/lib/quoteAppend'
 import { useQueueSender } from './useQueueSender'
@@ -224,7 +225,7 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     // One at a time, so a message without images can't overtake one still saving.
     // Its picks are read now: they may change while its images save.
     const picks = queuePicks(id)
-    parking = parking.then(() => park(id, draft, picks)).catch((e) => { toast.error(String(e)) })
+    parking = parking.then(() => park(id, draft, picks)).catch((e) => { toast.error(t('errors.session.queueFailed'), undefined, undefined, backendErrorText(e, t)) })
     followUpInput.value = ''
     pendingImages.value = []
     pendingFiles.value = []

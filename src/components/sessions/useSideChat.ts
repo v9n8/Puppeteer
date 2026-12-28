@@ -32,6 +32,7 @@ import {
 } from '@/lib/sideChat'
 import type { StreamEntry } from '@/lib/streamEvents'
 import { EVT_TRASH_CHANGED } from '@/lib/trash'
+import { backendErrorText } from '@/lib/backendError'
 import { useChatDraftsStore } from '@/stores/chatDrafts'
 import { useSideChatsStore, type SideChatState } from '@/stores/sideChats'
 import type { RunSession } from './useRunSession'
@@ -122,7 +123,7 @@ export function provideSideChat(session: RunSession) {
 
   function showError(e: unknown) {
     const key = sideChatErrorKey(e)
-    toast.error(key ? t(key) : String(e))
+    toast.error(t(key ?? 'errors.session.sideChatFailed'), undefined, undefined, key ? undefined : backendErrorText(e, t))
   }
 
   // One read of the backend's open side chats per main session, however many ask meanwhile.

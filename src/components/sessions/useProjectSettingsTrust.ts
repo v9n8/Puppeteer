@@ -45,7 +45,7 @@ export function useProjectSettingsTrust(core: RunSessionCore) {
       await invoke('approve_project_settings', { projectId, contentHash: status.hash })
       return undefined
     } catch (e) {
-      toast.error(backendErrorText(e, t))
+      toast.error(t('errors.session.projectSettingsApproveFailed'), undefined, undefined, backendErrorText(e, t))
       return null
     }
   }

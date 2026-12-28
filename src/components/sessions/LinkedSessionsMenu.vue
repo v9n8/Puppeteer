@@ -22,6 +22,7 @@ import { runStatusDot, type SessionLink } from '@/lib/sessionLinks'
 import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import { useSessionText } from '@/composables/useSessionText'
 import { enterUnlessIme } from '@/lib/imeKey'
+import { backendErrorText } from '@/lib/backendError'
 import type { RunRecord } from '@/stores/runs'
 
 const props = defineProps<{
@@ -108,7 +109,7 @@ async function load() {
     const list = await invoke<RunRecord[]>('list_runs', { projectId: pid })
     if (seq === loadSeq) runs.value = list
   } catch (e) {
-    if (seq === loadSeq) loadError.value = String(e)
+    if (seq === loadSeq) loadError.value = backendErrorText(e, t)
   } finally {
     if (seq === loadSeq) loading.value = false
   }

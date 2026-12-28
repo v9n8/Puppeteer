@@ -8,6 +8,7 @@ import { useToast } from '@/composables/useToast'
 import { selectionQuoteNote, useSelectionSurface, type QuoteTarget, type SelectionSurface } from '@/composables/useSelectionSurface'
 import { diffLineText, diffQuote, type DiffLineKind, type DiffLineRef, type DiffQuote } from '@/lib/diffAnchor'
 import { sendQuote } from '@/lib/quoteAppend'
+import { backendErrorText } from '@/lib/backendError'
 import { useRunSession } from './useRunSession'
 
 const KINDS: readonly string[] = ['add', 'del', 'ctx']
@@ -19,7 +20,7 @@ export function useDiffComments(opts: { el: Ref<HTMLElement | null>; realLines: 
   commentOnLine: (lineEl: HTMLElement) => void
 } {
   const { toast } = useToast()
-  const { currentRun, runLabel } = useRunSession()
+  const { t, currentRun, runLabel } = useRunSession()
 
   const num = (v: string | undefined) => (v ? Number(v) : null)
 
@@ -58,7 +59,7 @@ export function useDiffComments(opts: { el: Ref<HTMLElement | null>; realLines: 
     return {
       label: runLabel(run),
       append: (_text, _anchor, note) => {
-        sendQuote(run.id, q.excerpt, source, note, true).catch((e) => toast.error(String(e)))
+        sendQuote(run.id, q.excerpt, source, note, true).catch((e) => toast.error(t('errors.session.quoteFailed'), undefined, undefined, backendErrorText(e, t)))
       },
     }
   }

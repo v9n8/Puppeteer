@@ -39,5 +39,47 @@
   "projectSettingsChanged": "Thiết lập Claude của Project đã đổi sau khi được hiển thị. Hãy bắt đầu lại để xem lại.",
   "writeRootNotAllowed": "Chỉ lưu được file nằm trong thư mục Project hoặc worktree của worker.",
   "archiveFailed": "Không lưu trữ hoặc bỏ lưu trữ được Session.",
-  "openSessionFailed": "Không mở được Session đó."
+  "openSessionFailed": "Không mở được Session đó.",
+  "session": {
+    "quoteFailed": "Không thêm được quote vào tin nhắn.",
+    "attachFailed": "Không đính kèm được file.",
+    "queueFailed": "Không xếp hàng được tin nhắn.",
+    "digestFailed": "Không thêm được tóm tắt của Session.",
+    "flagFailed": "Không đổi được flag.",
+    "limitResumeArmFailed": "Không hẹn được giờ tiếp tục Session.",
+    "limitResumeCancelFailed": "Không huỷ được lịch tiếp tục.",
+    "loadSessionsFailed": "Không tải được danh sách Session.",
+    "loadLogFailed": "Không tải được log của Session.",
+    "launchFailed": "Không chạy được Session.",
+    "stopFailed": "Không dừng được Session.",
+    "forkFailed": "Không fork được Session.",
+    "sideChatFailed": "Side chat bị lỗi.",
+    "bookmarkFailed": "Không đổi được bookmark.",
+    "renameFailed": "Không đổi được tên Session.",
+    "unreadFailed": "Không đổi được trạng thái đã đọc / chưa đọc.",
+    "resyncFailed": "Không đồng bộ lại được Session.",
+    "pinFailed": "Không ghim hoặc bỏ ghim được Session.",
+    "protectFailed": "Không bảo vệ hoặc bỏ bảo vệ được Session.",
+    "deleteFailed": "Không chuyển được Session vào Thùng rác.",
+    "ratingFailed": "Không lưu được đánh giá.",
+    "projectSettingsApproveFailed": "Không duyệt được thiết lập Claude của Project."
+  },
+  "files": {
+    "openWindowFailed": "Không mở được file trong cửa sổ riêng.",
+    "revealFailed": "Không mở được thư mục chứa file."
+  },
+  "mcp": {
+    "slackDmSaveFailed": "Không đổi được việc đọc thread DM.",
+    "enableFailed": "Không bật được MCP server cho Project này.",
+    "saveFailed": "Không lưu được MCP server.",
+    "connectorToggleFailed": "Không bật hoặc tắt được connector.",
+    "connectorAccessFailed": "Không đổi được quyền truy cập của connector."
+  },
+  "servers": {
+    "saveFailed": "Không lưu được server."
+  },
+  "slack": {
+    "trashFailed": "Không chuyển được thread vào Thùng rác.",
+    "newSessionFailed": "Không tạo được Session từ thread."
+  }
 }

@@ -16,6 +16,7 @@ import { formatActivityDuration } from '@/lib/turnActivity'
 import { formatClock } from '@/lib/slackThreadUtils'
 import { engineLabel } from '@/lib/skillRows'
 import { openPermissionWindow } from '@/lib/permissionWindow'
+import { backendErrorText } from '@/lib/backendError'
 import { useRunsStore } from '@/stores/runs'
 import { useToast } from '@/composables/useToast'
 import { useTurnStatus } from './useTurnStatus'
@@ -172,7 +173,7 @@ async function stopTask(taskId: string) {
     const next = new Set(stoppingTasks.value)
     next.delete(taskId)
     stoppingTasks.value = next
-    toast.error(t('run.turnStatus.stopTaskFailed', { error: String(e) }))
+    toast.error(t('run.turnStatus.stopTaskFailed', { error: backendErrorText(e, t) }))
   }
 }
 

@@ -39,6 +39,7 @@ import { useSelectionSurface } from '@/composables/useSelectionSurface'
 import { SCREEN_SELECTION } from '@/lib/selectionScreens'
 import FindBar from '@/components/FindBar.vue'
 import { canReply, canRetryFailed, showsOriginal } from '@/lib/threadTranslate'
+import { backendErrorText } from '@/lib/backendError'
 
 const props = defineProps<{
   view: SlackThreadView
@@ -148,9 +149,9 @@ function onLegacyClick(e: MouseEvent) {
   if (file?.filePath && (action === 'open' || action === 'reveal')) {
     // An executable is shown in its folder, never run from one click.
     const opened = action === 'open' ? openSlackFile(file.id) : revealItemInDir(file.filePath)
-    opened.catch((err) => toastError(err, { fallback: t('slackThread.file.openFailed', { error: String(err) }) }))
+    opened.catch((err) => toastError(err, { fallback: t('slackThread.file.openFailed', { error: backendErrorText(err, t) }) }))
   } else if (/^(https?:|mailto:)/i.test(href)) {
-    openUrl(href).catch((err) => toast.error(String(err)))
+    openUrl(href).catch((err) => toast.error(t('common.openLinkFailed'), undefined, undefined, backendErrorText(err, t)))
   }
 }
 

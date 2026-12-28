@@ -10,6 +10,7 @@ import { Server, RotateCcw } from 'lucide-vue-next'
 import { Badge, InfoTip, ToggleSwitch } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { useMcpServersStore, type RunMcpEntry } from '@/stores/mcpServers'
+import { backendErrorText } from '@/lib/backendError'
 
 const props = defineProps<{ runId: string; running: boolean }>()
 
@@ -33,7 +34,7 @@ async function load() {
     const list = await mcpStore.listForRun(runId)
     if (runId === props.runId) entries.value = list
   } catch (e) {
-    error.value = t('run.mcpLoadFailed', { error: String(e) })
+    error.value = t('run.mcpLoadFailed', { error: backendErrorText(e, t) })
   } finally {
     loading.value = false
   }
@@ -46,7 +47,7 @@ async function toggle(entry: RunMcpEntry) {
   try {
     entries.value = await mcpStore.setRunOverride(props.runId, entry.key, !entry.enabled)
   } catch (e) {
-    error.value = t('run.mcpSaveFailed', { error: String(e) })
+    error.value = t('run.mcpSaveFailed', { error: backendErrorText(e, t) })
   } finally {
     saving.value = null
   }
@@ -74,7 +75,7 @@ async function resetToProject() {
       entries.value = await mcpStore.setRunOverride(props.runId, entry.key, null)
     }
   } catch (e) {
-    error.value = t('run.mcpSaveFailed', { error: String(e) })
+    error.value = t('run.mcpSaveFailed', { error: backendErrorText(e, t) })
   } finally {
     saving.value = null
   }

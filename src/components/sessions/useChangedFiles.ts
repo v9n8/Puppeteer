@@ -8,6 +8,8 @@
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { changedFiles, isWriteTool, mergeLiveEdits, type ChangedFile } from '@/lib/editStats'
 import { parseStreamLogWindow, type StreamEntry } from '@/lib/streamEvents'
+import { backendErrorText } from '@/lib/backendError'
+import { i18n } from '@/i18n'
 import { useRunsStore } from '@/stores/runs'
 import { useRunSession } from './useRunSession'
 
@@ -34,7 +36,7 @@ async function scan(runId: string, load: (id: string) => Promise<{ records: stri
     error.value = null
   } catch (e) {
     if (seq !== scanSeq) return
-    error.value = String(e)
+    error.value = backendErrorText(e, i18n.global.t)
   } finally {
     if (seq === scanSeq) loading.value = false
   }

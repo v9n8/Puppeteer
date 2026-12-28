@@ -8,6 +8,7 @@ import { appendDraftQuote } from '@/lib/quoteAppend'
 import { sideChatDigestText, sideChatEntries, sideChatQuote, sideChatVisibleEntries } from '@/lib/sideChat'
 import { readLogFrom, SIDE_CHAT_PAGE_LIMIT } from '@/lib/sideChatHistory'
 import { createSideChatRefLoader, sideChatRefSources, withSideChats, type SideChatRef } from '@/lib/sideChatRefs'
+import { backendErrorText } from '@/lib/backendError'
 import type { SessionMention } from '@/lib/sessionMentions'
 import { useSideChatsStore } from '@/stores/sideChats'
 import type { RunSessionCore } from './useRunSessionCore'
@@ -94,7 +95,7 @@ export function useSideChatDigest(core: RunSessionCore): { attach: (m: SessionMe
       }
       appendDraftQuote(runId, sideChatQuote(crypto.randomUUID(), text, m.id, null), true)
     } catch (e) {
-      toast.error(String(e))
+      toast.error(t('errors.session.quoteFailed'), undefined, undefined, backendErrorText(e, t))
     } finally {
       reading.delete(m.id)
     }

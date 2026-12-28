@@ -30,6 +30,7 @@ import { useRunSelection } from './useRunSelection'
 import { resyncConfirmOptions, resyncRun } from '@/lib/runResync'
 import { linkedIssueNumber } from '@/lib/fetchInput'
 import { trashAsksFirst } from '@/lib/trashConfirm'
+import { backendErrorText } from '@/lib/backendError'
 import type { RunSessionCore } from './useRunSessionCore'
 import type { RunConductor } from './useRunConductor'
 import type { RunLog } from './useRunLog'
@@ -357,12 +358,11 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
       fetchOpen.value = false
       await loadInputContent(run.id)
     } catch (e) {
-      const msg = String(e)
-      if (target.kind === 'pr' && msg.includes('NO_LINKED_ISSUE')) {
+      if (target.kind === 'pr' && String(e).includes('NO_LINKED_ISSUE')) {
         needsLinkedIssue.value = true
         fetchError.value = t('run.prNoLinkedIssue')
       } else {
-        fetchError.value = msg
+        fetchError.value = backendErrorText(e, t)
       }
     } finally {
       fetching.value = false
@@ -427,7 +427,7 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
       await navigator.clipboard.writeText(path)
       toast.success(t('run.logPathCopied'))
     } catch (e) {
-      toast.error(String(e))
+      toast.error(t('common.copyFailed'), undefined, undefined, backendErrorText(e, t))
     }
   }
 
@@ -438,7 +438,7 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
       if (!path) { toast.info(t('run.noLogFileYet')); return }
       await revealItemInDir(path)
     } catch (e) {
-      toast.error(String(e))
+      toast.error(t('errors.files.revealFailed'), undefined, undefined, backendErrorText(e, t))
     }
   }
 
@@ -449,7 +449,7 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
       await navigator.clipboard.writeText(run.id)
       toast.success(t('run.sessionIdCopied'))
     } catch (e) {
-      toast.error(String(e))
+      toast.error(t('common.copyFailed'), undefined, undefined, backendErrorText(e, t))
     }
   }
 
@@ -476,7 +476,7 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
       await runsStore.renameRun(runId, title)
       toast.success(t('run.runRenamed'))
     } catch (err) {
-      toast.error(String(err))
+      toast.error(t('errors.session.renameFailed'), undefined, undefined, backendErrorText(err, t))
     }
   }
 
@@ -528,7 +528,7 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
       toggleArchive: () => toggleArchive(run, { running: run.status === 'running' || runIsRunning(run) }),
       delete: () => handleDeleteRun(run.id),
       toggleUnread: () => {
-        unreadRuns.setUnread(run.id, !unreadRuns.isUnread(run.id)).catch((e) => toast.error(String(e)))
+        unreadRuns.setUnread(run.id, !unreadRuns.isUnread(run.id)).catch((e) => toast.error(t('errors.session.unreadFailed'), undefined, undefined, backendErrorText(e, t)))
       },
     }
   }
@@ -554,7 +554,7 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
       }
       toast.success(t('run.resync.done'))
     } catch (err) {
-      toast.error(String(err))
+      toast.error(t('errors.session.resyncFailed'), undefined, undefined, backendErrorText(err, t))
     } finally {
       resyncingRunId.value = null
     }
@@ -567,7 +567,7 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
       await runsStore.setRunPinned(run.id, willPin)
       undoable(willPin ? t('run.runPinned') : t('run.runUnpinned'), () => runsStore.setRunPinned(run.id, !willPin))
     } catch (err) {
-      toast.error(String(err))
+      toast.error(t('errors.session.pinFailed'), undefined, undefined, backendErrorText(err, t))
     } finally {
       pinningRunId.value = null
     }
@@ -580,7 +580,7 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
       await runsStore.setRunProtected(run.id, willProtect)
       undoable(willProtect ? t('run.runProtected') : t('run.runUnprotected'), () => runsStore.setRunProtected(run.id, !willProtect))
     } catch (err) {
-      toast.error(String(err))
+      toast.error(t('errors.session.protectFailed'), undefined, undefined, backendErrorText(err, t))
     } finally {
       protectingRunId.value = null
     }
@@ -637,7 +637,7 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
         router.replace(`/projects/${projectId.value}`)
       }
     } catch (err) {
-      toast.error(String(err))
+      toast.error(t('errors.session.deleteFailed'), undefined, undefined, backendErrorText(err, t))
     } finally {
       deletingRunId.value = null
     }

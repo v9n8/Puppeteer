@@ -12,6 +12,7 @@ import { runBudgetIsOver } from '@/lib/runBudget'
 import { noticeChoice, timeLabel, type LimitResumeInfo } from '@/lib/limitResume'
 import { quotaAlternatives, quotaNoticeText, type QuotaAccount, type QuotaNoticeParts } from '@/lib/quotaNotice'
 import { isMirroredRun } from '@/lib/mirroredSession'
+import { backendErrorText } from '@/lib/backendError'
 import { useConfirm } from '@/composables/useConfirm'
 import type { DraftQuote } from '@/lib/quote'
 import type { RunSessionCore } from './useRunSessionCore'
@@ -131,7 +132,7 @@ export function useQuotaNotice(
         cancelLabel: t('common.close'),
         variant: 'primary',
       })
-      if (take) await invoke('arm_limit_resume', { runId }).catch((e) => toast.error(String(e)))
+      if (take) await invoke('arm_limit_resume', { runId }).catch((e) => toast.error(t('errors.session.limitResumeArmFailed'), undefined, undefined, backendErrorText(e, t)))
       return true
     }
     await notify({

@@ -13,6 +13,7 @@ import { outgoingPrompt } from '@/lib/outgoingPrompt'
 import { resumeArgsOf, type QueuedPicks } from '@/lib/queuedPicks'
 import type { DraftQuote } from '@/lib/quote'
 import { forkErrorKey } from '@/lib/runFork'
+import { backendErrorText } from '@/lib/backendError'
 import type { StreamEntry } from '@/lib/streamEvents'
 import type { ForkOutcome, RunRecord } from '@/stores/runs'
 import { useComposerDelivery, type OutgoingMessage } from './useComposerDelivery'
@@ -142,7 +143,7 @@ export function useMirroredSend(
     try {
       await runsStore.fetchRuns(projectId.value)
     } catch (e) {
-      toast.error(String(e))
+      toast.error(t('errors.session.loadSessionsFailed'), undefined, undefined, backendErrorText(e, t))
     }
   }
 
@@ -164,7 +165,7 @@ export function useMirroredSend(
         runEngine: picks.engine, picks,
       })
     } catch (e) {
-      toast.error(t('run.sendFailed', { error: String(e) }))
+      toast.error(t('run.sendFailed', { error: backendErrorText(e, t) }))
       // Nothing lost: it waits in the fork's composer (or first chip) for another try.
       await deps.returnMessage(forkId, message, 'failed')
     }
@@ -174,7 +175,7 @@ export function useMirroredSend(
     const continued = continuedElsewhere(e)
     if (!continued) {
       const key = forkErrorKey(e)
-      toast.error(key ? t(key) : String(e))
+      toast.error(t(key ?? 'errors.session.forkFailed'), undefined, undefined, key ? undefined : backendErrorText(e, t))
       return
     }
     const { message, openRunId } = continuedDialog(continued, !isSessionWindow)
@@ -190,7 +191,7 @@ export function useMirroredSend(
       cancelLabel: t('common.close'),
       variant: 'primary',
     })
-    if (open) await log.loadRunLog(openRunId).catch((err) => toast.error(String(err)))
+    if (open) await log.loadRunLog(openRunId).catch((err) => toast.error(t('errors.session.loadLogFailed'), undefined, undefined, backendErrorText(err, t)))
   }
 
   return { intercept, refusesCommand }

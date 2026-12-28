@@ -4,6 +4,7 @@
 import { ref, computed, watch } from 'vue'
 import { defaultWorkerCap } from '@/lib/workerCap'
 import { workerSectionVisible } from '@/lib/agentsPanel'
+import { backendErrorText } from '@/lib/backendError'
 import type { RunSessionCore } from './useRunSessionCore'
 
 export function useRunConductor(core: RunSessionCore) {
@@ -113,7 +114,7 @@ export function useRunConductor(core: RunSessionCore) {
     try {
       await conductorStore.setMaxWorkers(id, next)
     } catch (e) {
-      toast.error(t('conductor.setMaxWorkersFailed', { error: String(e) }))
+      toast.error(t('conductor.setMaxWorkersFailed', { error: backendErrorText(e, t) }))
     } finally {
       savingWorkerCap.value = false
     }

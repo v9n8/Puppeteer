@@ -7,6 +7,7 @@ import {
   sameRunLogRevision, type RunLogRevision, type RunLogHit, type RewindOutcome, type RunRecord,
 } from '@/stores/runs'
 import { forkErrorKey } from '@/lib/runFork'
+import { errorText } from '@/lib/featureGate'
 import { usePageFind } from '@/composables/usePageFind'
 import type { RouteHit } from '@/lib/sessionSearch'
 import { useTurnNavigator, turnLabel } from '@/composables/useTurnNavigator'
@@ -810,7 +811,7 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
       await toggleBookmarkAt({ add: runsStore.addBookmark, remove: runsStore.deleteBookmark, undoable, t, reload: () => loadBookmarks(runId) },
         existing, { runId, offset: anchor.turn.offset, side, label: anchor.turn.label })
     } catch (e) {
-      toast.error(String(e))
+      toast.error(t('errors.session.bookmarkFailed'), undefined, undefined, errorText(e, t))
     }
     await loadBookmarks(runId)
   }
@@ -954,7 +955,7 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
       if (!isSessionWindow) await loadRunLog(outcome.run.id)
     } catch (e) {
       const key = forkErrorKey(e)
-      toast.error(key ? t(key) : String(e))
+      toast.error(t(key ?? 'errors.session.forkFailed'), undefined, undefined, key ? undefined : errorText(e, t))
     } finally {
       forking.value = false
     }
@@ -1143,7 +1144,7 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
       const text = await runsStore.readRunInput(runId)
       if (inputContentRunId.value === runId) inputContent.value = text
     } catch (e) {
-      if (inputContentRunId.value === runId) inputContentError.value = String(e)
+      if (inputContentRunId.value === runId) inputContentError.value = errorText(e, t)
     } finally {
       if (inputContentRunId.value === runId) inputContentLoading.value = false
     }
@@ -1301,7 +1302,7 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
         }
       }
     } catch (e) {
-      if (current()) viewingLog.value = String(e)
+      if (current()) viewingLog.value = errorText(e, t)
     } finally {
       if (current()) historyLoading.value = false
     }

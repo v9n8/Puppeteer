@@ -10,7 +10,9 @@ import { AlertCircle, AlertTriangle, CheckCircle2, XCircle } from 'lucide-vue-ne
 import { InfoTip, Spinner, ToggleSwitch } from '@/components/ui'
 import DetailSection from '@/components/listDetail/DetailSection.vue'
 import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { invoke } from '@/lib/tauri'
+import { backendErrorText } from '@/lib/backendError'
 
 /** One token's answer — mirrors the Rust `DmScopeResult` (never the token). */
 interface DmScopeResult {
@@ -22,6 +24,7 @@ interface DmScopeResult {
 
 const { t } = useI18n()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 
 const on = ref(false)
 const saving = ref(false)
@@ -53,7 +56,7 @@ async function toggle() {
     on.value = next
     toast.success(t('mcp.slackDm.saved'))
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('errors.mcp.slackDmSaveFailed') })
     return
   } finally {
     saving.value = false
@@ -68,7 +71,7 @@ async function checkScopes() {
   try {
     results.value = await invoke<DmScopeResult[]>('check_slack_dm_scopes')
   } catch (e) {
-    checkError.value = t('mcp.slackDm.checkFailed', { error: String(e) })
+    checkError.value = t('mcp.slackDm.checkFailed', { error: backendErrorText(e, t) })
   } finally {
     checking.value = false
   }

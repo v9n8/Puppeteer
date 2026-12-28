@@ -5,6 +5,8 @@
 // restarts cleanly instead of drawing to a canvas already in use.
 import { nextTick, ref, type Ref } from 'vue'
 import { loadPdfjs } from '@/lib/pdfjsLoader'
+import { backendErrorText } from '@/lib/backendError'
+import { i18n } from '@/i18n'
 
 export function usePdf(zoom: Readonly<Ref<number>>) {
   const pdfPageCount = ref(0)
@@ -62,7 +64,7 @@ export function usePdf(zoom: Readonly<Ref<number>>) {
       await nextTick()
       await scheduleRenderPdf()
     } catch (e) {
-      pdfError.value = String(e)
+      pdfError.value = backendErrorText(e, i18n.global.t)
       pdfLoading.value = false
     }
   }

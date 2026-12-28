@@ -11,12 +11,12 @@ import { AlarmClock, X } from 'lucide-vue-next'
 import { Button } from '@/components/ui'
 import { invoke } from '@/lib/tauri'
 import { timeLabel, type LimitResumeInfo } from '@/lib/limitResume'
-import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 
 const props = defineProps<{ runId: string }>()
 
 const { t, locale } = useI18n()
-const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const info = ref<LimitResumeInfo | null>(null)
 const time = computed(() => timeLabel(info.value?.resume_at, locale.value))
 
@@ -31,7 +31,7 @@ async function cancel() {
     await invoke('cancel_limit_resume', { runId: props.runId })
     info.value = null
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('errors.session.limitResumeCancelFailed') })
   }
 }
 

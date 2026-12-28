@@ -14,7 +14,7 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { ArrowRight, X } from 'lucide-vue-next'
 import { Banner, Button } from '@/components/ui'
-import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { blockedFix, skipReasonKey, type BlockedFix, type McpBlockedEntry } from '@/lib/mcpBlocked'
 import { settingsLocation } from '@/lib/settingsSections'
 import { useMcpServersStore, type ProjectMcpServer } from '@/stores/mcpServers'
@@ -23,7 +23,7 @@ import { useRunMcpBlockedStore } from '@/stores/runMcpBlocked'
 const props = defineProps<{ runId: string | null; projectId: string | null }>()
 const { t } = useI18n()
 const router = useRouter()
-const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const store = useRunMcpBlockedStore()
 const mcpStore = useMcpServersStore()
 // A session opened after its run ended (or after a reload) has no live listener.
@@ -75,7 +75,7 @@ async function enableForProject(serverId: string) {
     await mcpStore.setForProject(props.projectId, [...ids, serverId])
     await loadProjectServers()
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('errors.mcp.enableFailed') })
   } finally {
     enabling.value = null
   }

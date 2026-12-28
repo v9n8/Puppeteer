@@ -12,7 +12,7 @@ import { Button, InfoTip, SegmentedControl, ToggleSwitch, type SegmentedOption }
 import DetailHeader from '@/components/listDetail/DetailHeader.vue'
 import DetailSection from '@/components/listDetail/DetailSection.vue'
 import { useToast } from '@/composables/useToast'
-import { errorText } from '@/lib/featureGate'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { connectorAccessOf, type ConnectorAccess } from '@/lib/mcpDiscovery'
 import { useMcpDiscoveryStore } from '@/stores/mcpDiscovery'
 import type { McpServer } from '@/stores/mcpServers'
@@ -22,6 +22,7 @@ const emit = defineEmits<{ delete: [] }>()
 
 const { t } = useI18n()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const discovery = useMcpDiscoveryStore()
 
 /** The discovery row of this copy (Settings' view, loaded by the sidebar entry). */
@@ -34,7 +35,7 @@ async function toggle() {
     await discovery.setConnectorEnabled(props.server.id, on)
     toast.success(on ? t('mcp.list.toast.enabled') : t('mcp.list.toast.disabled'))
   } catch (e) {
-    toast.error(errorText(e, t))
+    toastError(e, { summary: t('errors.mcp.connectorToggleFailed') })
   }
 }
 
@@ -48,7 +49,7 @@ async function setAccess(access: ConnectorAccess) {
   try {
     await discovery.setConnectorAccess(props.server.id, access)
   } catch (e) {
-    toast.error(errorText(e, t))
+    toastError(e, { summary: t('errors.mcp.connectorAccessFailed') })
   }
 }
 </script>

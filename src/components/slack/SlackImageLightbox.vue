@@ -15,6 +15,7 @@ import { trackDialogFocus } from '@/lib/dialogFocus'
 import { openFocusTarget } from '@/lib/dialogTrap'
 import { trapTab } from '@/lib/dialogTrapDom'
 import { isTopModal, pushModal, removeModal } from '@/lib/modalStack'
+import { backendErrorText } from '@/lib/backendError'
 import { openSlackFile, type SlackFile } from '@/stores/slackThreads'
 
 const props = defineProps<{
@@ -46,7 +47,7 @@ async function openDefault() {
     if (slackFileAction(f) === 'open') await openSlackFile(f.id)
     else await revealItemInDir(f.filePath)
   } catch (e) {
-    toastError(e, { fallback: t('slackThread.file.openFailed', { error: String(e) }) })
+    toastError(e, { fallback: t('slackThread.file.openFailed', { error: backendErrorText(e, t) }) })
   }
 }
 

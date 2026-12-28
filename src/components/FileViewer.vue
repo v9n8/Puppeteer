@@ -266,7 +266,7 @@ async function load() {
     if (isSqlite) {
       sqliteMagic.value = true
       kind.value = 'other'
-    } else error.value = String(e)
+    } else error.value = backendErrorText(e, t)
   } finally {
     loading.value = false
   }
@@ -327,7 +327,7 @@ async function reload() {
     showRead(res)
     clearDiskChange()
   } catch (e) {
-    error.value = String(e)
+    error.value = backendErrorText(e, t)
   } finally {
     reloading.value = false
   }

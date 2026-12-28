@@ -29,6 +29,7 @@ import {
   giveBackSideChatDraft, overSideChat, registerSideChatComposer, sideChatHidesSlash, sideChatOutgoing, sideChatSlashAction,
   type SideChatSentDraft,
 } from '@/lib/sideChatComposer'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useChatDraftsStore } from '@/stores/chatDrafts'
 import ComposerMentionOverlay from './ComposerMentionOverlay.vue'
 import ComposerQuoteBlock from './ComposerQuoteBlock.vue'
@@ -49,6 +50,7 @@ const props = defineProps<{ draftKey: string }>()
 const MAX_HEIGHT_SHARE = 0.4
 
 const { t } = useI18n()
+const { toastError } = useFeatureErrorToast()
 const session = useRunSession()
 const { toast, currentRun, shownHasMessage, jumpToQuote, openFile } = session
 const { state, tab, side, sideRunning, send, stop, inWindow, quoteSideChats, jumpToSideChatQuote } = useSideChat()
@@ -272,7 +274,7 @@ onMounted(async () => {
       isDraggingFile.value = false
     } else if (p.type === 'drop') {
       isDraggingFile.value = false
-      if (over) void att.addDroppedPaths(p.paths).catch((e) => toast.error(String(e)))
+      if (over) void att.addDroppedPaths(p.paths).catch((e) => toastError(e, { summary: t('errors.session.attachFailed') }))
     }
   }).catch((e) => {
     console.warn('[side chat] file drop listener failed', e)

@@ -10,6 +10,7 @@ import { useI18n } from 'vue-i18n'
 import { ChevronLeft, ChevronRight } from 'lucide-vue-next'
 import { Badge, Button } from '@/components/ui'
 import { SQLITE_PAGE, cellView, nextOffset, openError, pageRange, prevOffset, rowsError, shortName, type RowsErrorKey } from '@/lib/sqliteView'
+import { backendErrorText } from '@/lib/backendError'
 import { useFileViewer } from '../context'
 import { sqliteRows, sqliteSchema, type SqliteRows, type SqliteTable } from '../sqliteApi'
 import FallbackRenderer from './FallbackRenderer.vue'
@@ -36,7 +37,7 @@ const openFailureText = computed(() => {
   const failure = openError(openFailure.value)
   if (failure.key === 'notSqlite') return ''
   if (failure.key === 'fileChanged') return t('files.viewer.sqlite.fileChanged')
-  return t('files.viewer.sqlite.openFailed', { reason: failure.reason })
+  return t('files.viewer.sqlite.openFailed', { reason: backendErrorText(failure.reason, t) })
 })
 const pageErrorText = computed(() => {
   const failure = pageError.value
@@ -45,7 +46,7 @@ const pageErrorText = computed(() => {
   if (failure.key === 'unknownTable') return t('files.viewer.sqlite.unknownTable')
   if (failure.key === 'notSqlite') return t('files.viewer.sqlite.notSqliteNow')
   if (failure.key === 'fileChanged') return t('files.viewer.sqlite.fileChanged')
-  return t('files.viewer.sqlite.rowsFailed', { reason: failure.reason })
+  return t('files.viewer.sqlite.rowsFailed', { reason: backendErrorText(failure.reason, t) })
 })
 const cells = computed(() => page.value?.rows.map((row) => row.map(cellView)) ?? [])
 const range = computed(() => pageRange(offset.value, cells.value.length))

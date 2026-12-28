@@ -22,6 +22,7 @@ import { isActive, subagentRows, type SubagentRow } from '@/lib/subagentList'
 import { diskRowsRunning, withDiskRows } from '@/lib/subagentDisk'
 import { nextSeen, withQuiet, type Seen } from '@/lib/subagentQuiet'
 import { visibleInterval } from '@/lib/visibleInterval'
+import { backendErrorText } from '@/lib/backendError'
 import type { RunSessionCore } from './useRunSessionCore'
 import type { RunConductor } from './useRunConductor'
 import type { RunLog } from './useRunLog'
@@ -212,7 +213,7 @@ export function useRunSubagents(core: RunSessionCore, conductor: RunConductor, l
       const next = new Set(stoppingSubagents.value)
       next.delete(taskId)
       stoppingSubagents.value = next
-      toast.error(t('run.turnStatus.stopTaskFailed', { error: String(e) }))
+      toast.error(t('run.turnStatus.stopTaskFailed', { error: backendErrorText(e, t) }))
     }
   }
 

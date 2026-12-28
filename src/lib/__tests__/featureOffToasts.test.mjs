@@ -1,7 +1,7 @@
 // Commands a feature switch can refuse show the refusal toast (short text and a
 // "Turn on in Features" button) through toastError; every other error keeps
-// the exact text it showed before, passed as the fallback. Static check: the
-// repo has no component-mount tests.
+// the text it showed before as the fallback, or a translated summary. Static
+// check: the repo has no component-mount tests.
 // Run: node --test src/lib/__tests__/featureOffToasts.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -10,12 +10,12 @@ import { readFileSync } from 'node:fs'
 const USE = 'const { toastError } = useFeatureErrorToast()'
 
 // [before, after, keep]: `after` is the new call, its fallback the old toast
-// argument character for character; `before` (the old call) may stay only
-// `keep` times, at the sites that are not command refusals.
+// argument (a raw error in it now translated, rawErrorText.test.mjs) or a
+// translated summary; `before` (the old call) may stay only `keep` times, at
+// the sites that are not command refusals.
 const FILES = {
   'components/servers/ServerDetail.vue': [
-    // The clipboard copy keeps its toast.
-    ['toast.error(String(e))', 'toastError(e, { fallback: String(e) })', 1],
+    ['toast.error(String(e))', "toastError(e, { summary: t('errors.servers.saveFailed') })"],
   ],
   // The old text was the raw error alone: these now name what failed (rawErrorText.test.mjs).
   'components/projects/ProjectServers.vue': [
@@ -27,12 +27,12 @@ const FILES = {
   'components/sessions/useRunComposer.ts': [
     [
       "toast.error(t('sessionLink.pickerLinkFailed', { error: String(e) }))",
-      "toastError(e, { fallback: t('sessionLink.pickerLinkFailed', { error: String(e) }) })",
+      "toastError(e, { fallback: t('sessionLink.pickerLinkFailed', { error: errorText(e, t) }) })",
     ],
     ['toast.error(rewindErrorMessage(e, t))', 'toastError(e, { fallback: rewindErrorMessage(e, t) })'],
     [
       "toast.error(t('run.sendFailed', { error: String(e) }))",
-      "toastError(e, { fallback: t('run.sendFailed', { error: String(e) }) })",
+      "toastError(e, { fallback: t('run.sendFailed', { error: errorText(e, t) }) })",
     ],
   ],
   'components/notes/RegularNoteCreate.vue': [
@@ -79,23 +79,24 @@ const FILES = {
   'components/slack/SlackMessageFiles.vue': [
     [
       "toast.error(t('slackThread.file.openFailed', { error: String(e) }))",
-      "toastError(e, { fallback: t('slackThread.file.openFailed', { error: String(e) }) })",
+      "toastError(e, { fallback: t('slackThread.file.openFailed', { error: backendErrorText(e, t) }) })",
     ],
   ],
   'components/slack/SlackThreadPane.vue': [
     [
       "toast.error(t('slackThread.file.openFailed', { error: String(err) }))",
-      "toastError(err, { fallback: t('slackThread.file.openFailed', { error: String(err) }) })",
+      "toastError(err, { fallback: t('slackThread.file.openFailed', { error: backendErrorText(err, t) }) })",
     ],
   ],
   'components/slack/SlackImageLightbox.vue': [
     [
       "toast.error(t('slackThread.file.openFailed', { error: String(e) }))",
-      "toastError(e, { fallback: t('slackThread.file.openFailed', { error: String(e) }) })",
+      "toastError(e, { fallback: t('slackThread.file.openFailed', { error: backendErrorText(e, t) }) })",
     ],
   ],
-  // openUrl and the new-session event are not commands.
-  'components/slack/SlackThreadsPane.vue': [['toast.error(String(e))', 'toastError(e, { fallback: String(e) })', 2]],
+  'components/slack/SlackThreadsPane.vue': [
+    ['toast.error(String(e))', "toastError(e, { summary: t('errors.slack.trashFailed') })"],
+  ],
 }
 
 // How many times the new line appears where one old line text covered several sites.

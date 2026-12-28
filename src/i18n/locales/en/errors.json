@@ -39,5 +39,47 @@
   "projectSettingsChanged": "The Project's Claude settings changed after they were shown. Start again to review them.",
   "writeRootNotAllowed": "This file can only be saved inside a Project folder or a worker's worktree.",
   "archiveFailed": "Couldn't archive or unarchive the Session.",
-  "openSessionFailed": "Couldn't open that Session."
+  "openSessionFailed": "Couldn't open that Session.",
+  "session": {
+    "quoteFailed": "Couldn't add the quote to the message.",
+    "attachFailed": "Couldn't attach the files.",
+    "queueFailed": "Couldn't queue the message.",
+    "digestFailed": "Couldn't add the Session's summary.",
+    "flagFailed": "Couldn't change the flag.",
+    "limitResumeArmFailed": "Couldn't set the Session to continue later.",
+    "limitResumeCancelFailed": "Couldn't cancel continuing later.",
+    "loadSessionsFailed": "Couldn't load the Sessions.",
+    "loadLogFailed": "Couldn't load the Session log.",
+    "launchFailed": "Couldn't start the Session.",
+    "stopFailed": "Couldn't stop the Session.",
+    "forkFailed": "Couldn't fork the Session.",
+    "sideChatFailed": "Side chat failed.",
+    "bookmarkFailed": "Couldn't change the bookmark.",
+    "renameFailed": "Couldn't rename the Session.",
+    "unreadFailed": "Couldn't change read or unread.",
+    "resyncFailed": "Couldn't resync the Session.",
+    "pinFailed": "Couldn't pin or unpin the Session.",
+    "protectFailed": "Couldn't protect or unprotect the Session.",
+    "deleteFailed": "Couldn't move the Session to the Trash.",
+    "ratingFailed": "Couldn't save the rating.",
+    "projectSettingsApproveFailed": "Couldn't approve the Project's Claude settings."
+  },
+  "files": {
+    "openWindowFailed": "Couldn't open the file in its own window.",
+    "revealFailed": "Couldn't show the file in its folder."
+  },
+  "mcp": {
+    "slackDmSaveFailed": "Couldn't change reading DM threads.",
+    "enableFailed": "Couldn't turn the MCP server on for this Project.",
+    "saveFailed": "Couldn't save the MCP server.",
+    "connectorToggleFailed": "Couldn't turn the connector on or off.",
+    "connectorAccessFailed": "Couldn't change the connector's access."
+  },
+  "servers": {
+    "saveFailed": "Couldn't save the server."
+  },
+  "slack": {
+    "trashFailed": "Couldn't move the thread to the Trash.",
+    "newSessionFailed": "Couldn't start a Session from the thread."
+  }
 }

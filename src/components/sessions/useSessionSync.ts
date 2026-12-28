@@ -6,6 +6,7 @@
 // activity (UX-170), which background refreshes leave as it was; with both
 // mirrors off that is all it does.
 import { computed, ref } from 'vue'
+import { backendErrorText } from '@/lib/backendError'
 import type { RunSessionCore } from './useRunSessionCore'
 import type { ViewedRunRefresh } from './useViewedRunRefresh'
 
@@ -38,7 +39,7 @@ export function useSessionSync(s: Deps) {
       const errors: string[] = []
       for (const r of results) {
         if (r.status === 'fulfilled') changed += r.value
-        else errors.push(String(r.reason))
+        else errors.push(backendErrorText(r.reason, s.t))
       }
       if (changed > 0) {
         await s.runsStore.fetchRuns(projectId)
