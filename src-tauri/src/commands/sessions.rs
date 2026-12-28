@@ -731,7 +731,7 @@ pub(crate) async fn upsert_claude_session_in(
     let Some(file) = pick_claude_transcript(dirs, session_id, tracked.as_deref().map(Path::new), changed) else {
         return Ok(SyncOutcome::Skipped);
     };
-    let outcome = upsert_session_run_core(
+    upsert_session_run_core(
         db,
         project_id,
         project_name,
@@ -744,8 +744,7 @@ pub(crate) async fn upsert_claude_session_in(
         defer_when_busy,
         false,
     )
-    .await;
-    super::claude_window_reading::after_sync(db, outcome).await
+    .await
 }
 
 /// The copy of a Claude session's transcript to mirror (RT-01). One session can

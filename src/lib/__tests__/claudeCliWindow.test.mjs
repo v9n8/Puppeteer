@@ -2,7 +2,7 @@
 // FU-55 appended a line with a window probed in a CLI unlike the session's (RT-76), which
 // could read 1M for a session the CLI ran at 400k. Desktop and Remote Control no longer take
 // that line as a window: the limit stays the unmeasured estimate, the tokens are unchanged.
-// The fixture is the exact line those syncs wrote.
+// The fixture is the exact line those syncs wrote (the probe was removed in FU-56).
 // Run: node --test src/lib/__tests__/claudeCliWindow.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

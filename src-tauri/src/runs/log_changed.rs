@@ -55,7 +55,6 @@ mod tests {
         let text = |name: &str| &files.iter().find(|(n, _)| n == name).unwrap().1;
         for name in [
             "src/runs/session_watcher.rs",
-            "src/commands/claude_window_reading.rs",
             "src/lib.rs",
             "src/runs/sidecar/drain_tail.rs",
             "src/conductor/wake.rs",
