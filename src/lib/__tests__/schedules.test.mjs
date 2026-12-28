@@ -213,3 +213,17 @@ test('trashSchedule shows no toast when the delete fails', async () => {
   await assert.rejects(trashSchedule({ invoke, movedToTrash: () => (shown = true) }, { id: 's1', name: 'n' }), /Feature off/)
   assert.equal(shown, false)
 })
+
+test('the empty Schedules list offers New, or Projects when there is no project', () => {
+  const view = readFileSync(new URL('../../views/SchedulesView.vue', import.meta.url), 'utf8')
+  const empty = view.match(/<EmptyState[\s\S]*?<\/EmptyState>/)?.[0] ?? ''
+  assert.match(empty, /:hint="t\(noProjects \? 'schedules\.needProject' : 'schedules\.emptyHint'\)"/)
+  assert.match(empty, /@click="openNew"/)
+  assert.match(empty, /@click="router\.push\('\/projects'\)"/)
+  assert.match(empty, /t\('schedules\.openProjects'\)/)
+  assert.match(view, /:disabled="noProjects" :title="noProjects \? t\('schedules\.needProject'\) : undefined"/, 'the disabled New says why')
+  for (const lang of ['en', 'vi']) {
+    const msgs = JSON.parse(readFileSync(new URL(`../../i18n/locales/${lang}/schedules.json`, import.meta.url), 'utf8'))
+    for (const k of ['emptyHint', 'needProject', 'openProjects']) assert.ok(msgs[k]?.trim(), `${lang} schedules.${k}`)
+  }
+})

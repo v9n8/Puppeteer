@@ -68,6 +68,8 @@ const formErr = ref<string | null>(null)
 
 const projectName = (id: string) => projects.projects.find((p) => p.id === id)?.name ?? id
 const projectOptions = computed(() => projects.projects.map((p) => ({ value: p.id, label: p.name })))
+// A schedule runs in a project: with none, the empty list points to Projects instead of New.
+const noProjects = computed(() => projects.projects.length === 0)
 // No engine of its own: the run uses the project's default engine, else the
 // global one; the select shows it and ★ marks it. Picking ★ keeps following
 // that default when it fires; the other engine is the schedule's own.
@@ -231,7 +233,7 @@ async function remove(s: Schedule) {
         <Button variant="ghost" size="icon-xs" :disabled="loading" :title="t('schedules.refresh')" :aria-label="t('schedules.refresh')" @click="load">
           <RefreshCw class="h-3.5 w-3.5" :class="loading && 'animate-spin'" />
         </Button>
-        <Button size="xs" :disabled="projects.projects.length === 0" @click="openNew">
+        <Button size="xs" :disabled="noProjects" :title="noProjects ? t('schedules.needProject') : undefined" @click="openNew">
           <Plus class="h-3.5 w-3.5" />
           {{ t('schedules.new') }}
         </Button>
@@ -247,7 +249,10 @@ async function remove(s: Schedule) {
           </template>
         </Banner>
 
-        <EmptyState v-if="!loading && !error && schedules.length === 0" :icon="CalendarClock" :title="t('schedules.empty')" />
+        <EmptyState v-if="!loading && !error && schedules.length === 0" :icon="CalendarClock" :title="t('schedules.empty')" :hint="t(noProjects ? 'schedules.needProject' : 'schedules.emptyHint')">
+          <Button v-if="noProjects" variant="outline" size="sm" class="mt-2" @click="router.push('/projects')">{{ t('schedules.openProjects') }}</Button>
+          <Button v-else size="sm" class="mt-2" @click="openNew"><Plus class="h-3.5 w-3.5" />{{ t('schedules.new') }}</Button>
+        </EmptyState>
 
         <div v-if="schedules.length > 0" class="rounded-card border border-border bg-card">
           <div v-for="s in schedules" :key="s.id" class="flex items-start gap-3 px-3.5 py-3 text-xs">

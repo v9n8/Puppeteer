@@ -270,7 +270,7 @@ export function provideSideChat(session: RunSession) {
       }
       now.phase = 'error'
       const msg = sideChatErrorKey(e)
-      now.error = msg ? t(msg) : String(e)
+      now.error = msg ? t(msg) : backendErrorText(e, t)
     }
   }
 

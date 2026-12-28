@@ -11,7 +11,7 @@ import { useI18n } from 'vue-i18n'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { AlertTriangle, Hourglass } from 'lucide-vue-next'
 import StreamLog from '@/components/StreamLog.vue'
-import { Spinner } from '@/components/ui'
+import { Button, Spinner } from '@/components/ui'
 import ListPaneResizer from '@/components/listDetail/ListPaneResizer.vue'
 import { useSelectionSurface } from '@/composables/useSelectionSurface'
 import { focusIfLost } from '@/lib/focusReturn'
@@ -30,7 +30,7 @@ const { t } = useI18n()
 // `fill`: its own window (SE-41), the panel takes the whole width.
 const props = defineProps<{ fill?: boolean }>()
 const { renderText, fileMatcher, fileExists, pathChecker, fileListVersion, openFile, project, composerEl } = useRunSession()
-const { state, tab, side, sideRunning, entries, contextLost, bringBack, quoteHere, quoteReveal } = useSideChat()
+const { state, tab, side, sideRunning, entries, contextLost, bringBack, quoteHere, quoteReveal, show } = useSideChat()
 // Beside the session its width is the user's, dragged on its left edge.
 const panes = useRunPanes()
 // Sent messages' quote cards: the side log works out their links itself (the rows' offsets are the side log's).
@@ -91,7 +91,11 @@ const { onLogScroll } = useSideChatFollow(logEl, () => tab.value?.key, () => ent
       <p v-else-if="tab?.phase === 'opening'" class="flex items-center gap-1.5 px-1 py-2 text-xs text-muted-foreground">
         <Spinner size="xs" class="shrink-0" />{{ t('run.sideChat.opening') }}
       </p>
-      <p v-else-if="tab?.phase === 'error'" class="px-1 py-2 text-xs text-destructive">{{ tab.error }}</p>
+      <!-- Retry goes through show(), whose open step retries a failed open (sideChatOpenStep). -->
+      <div v-else-if="tab?.phase === 'error'" role="alert" class="flex flex-wrap items-center gap-2 px-1 py-2 text-xs">
+        <span class="text-destructive">{{ tab.error }}</span>
+        <Button variant="outline" size="xs" @click="show()">{{ t('common.retry') }}</Button>
+      </div>
       <p v-else-if="!entries.length" class="px-1 py-2 text-xs text-muted-foreground">{{ t('run.sideChat.empty') }}</p>
       <StreamLog
         v-if="side && entries.length"

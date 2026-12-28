@@ -120,9 +120,6 @@ const RAW_ERROR_PATTERNS = [
   /toast\.error\(\w+\.error\)/,
 ]
 
-// Hits another change fixes on its own (the side chat's open error); remove the entry with it.
-const PENDING = new Set(['components/sessions/useSideChat.ts: now.error = msg ? t(msg) : String(e)'])
-
 // Raw text kept on purpose: never shown as is.
 const KEPT = new Set([
   // Translated when read, by localizedError (a store with a translating getter follows it).
@@ -130,7 +127,7 @@ const KEPT = new Set([
   // Only compared with 'unsupported' (lib/windowThumbs.ts shouldShowBanner), never shown.
   'stores/openWindows.ts: res = { label, error: String(e) }',
 ])
-const skipped = (path, line) => PENDING.has(`${path}: ${line.trim()}`) || KEPT.has(`${path}: ${line.trim()}`)
+const skipped = (path, line) => KEPT.has(`${path}: ${line.trim()}`)
 
 const src = (path) => new URL(`../../${path}`, import.meta.url)
 const read = (path) => readFileSync(src(path), 'utf8')
