@@ -433,11 +433,11 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
             />
             <template v-else>
               <span class="truncate">{{ msg.label || t('run.queuedAttachmentsOnly') }}</span>
-              <span v-if="msg.picksLabel" class="max-w-28 shrink-0 truncate text-2xs opacity-70">{{ msg.picksLabel }}</span>
-              <span v-if="msg.watchLabel" class="flex shrink-0 items-center gap-0.5 text-2xs opacity-70">
+              <span v-if="msg.picksLabel" class="max-w-28 shrink-0 truncate text-2xs">{{ msg.picksLabel }}</span>
+              <span v-if="msg.watchLabel" class="flex shrink-0 items-center gap-0.5 text-2xs">
                 <AlarmClock class="h-3 w-3" />{{ msg.watchLabel }}
               </span>
-              <span v-if="msg.attachments" class="flex shrink-0 items-center gap-0.5 opacity-70">
+              <span v-if="msg.attachments" class="flex shrink-0 items-center gap-0.5">
                 <Paperclip class="h-3 w-3" />{{ msg.attachments }}
               </span>
               <!-- Only the window that sends the Queue edits a chip; elsewhere the tip says where (also on keyboard focus). -->

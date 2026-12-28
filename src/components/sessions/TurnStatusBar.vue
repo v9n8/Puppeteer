@@ -265,7 +265,7 @@ const todoIconClass = { completed: 'text-success', in_progress: 'text-primary', 
         <X v-else-if="status.kind === 'error'" class="h-3.5 w-3.5 shrink-0" />
         <Ban v-else-if="status.kind === 'cancelled'" class="h-3.5 w-3.5 shrink-0 text-foreground/50" />
         <span class="shrink-0 truncate" :class="status.kind === 'tool' || status.kind === 'thinking' || status.kind === 'done' || status.kind === 'background' ? 'max-w-[60%]' : 'max-w-[50%]'">{{ parts.text }}</span>
-        <code v-if="parts.detail" class="min-w-0 flex-1 truncate font-mono opacity-80">{{ parts.detail }}</code>
+        <code v-if="parts.detail" class="min-w-0 flex-1 truncate font-mono">{{ parts.detail }}</code>
         <span v-else class="flex-1" />
         <span v-if="parts.extra" class="shrink-0 truncate font-mono tabular-nums text-muted-foreground">{{ parts.extra }}</span>
         <span v-if="parts.todo" class="shrink-0 truncate font-mono tabular-nums text-muted-foreground max-[1000px]:hidden">· {{ parts.todo }}</span>

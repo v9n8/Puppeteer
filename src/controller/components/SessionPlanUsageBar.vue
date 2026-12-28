@@ -157,7 +157,7 @@ const TEXT: Record<Row['tone'], string> = {
       />
       <span
         class="w-16 shrink-0 truncate font-medium"
-        :class="r.active ? 'opacity-95' : 'opacity-60'"
+        :class="r.active ? 'text-foreground' : 'text-muted-foreground'"
         :title="r.title"
       >{{ r.label }}</span>
 
@@ -178,10 +178,10 @@ const TEXT: Record<Row['tone'], string> = {
             :style="{ width: r.percent + '%' }"
           />
         </div>
-        <span class="w-11 shrink-0 text-right font-mono tabular-nums opacity-60">{{ r.reset }}</span>
+        <span class="w-11 shrink-0 text-right font-mono tabular-nums text-muted-foreground">{{ r.reset }}</span>
       </template>
 
-      <span v-else class="flex-1 truncate font-mono opacity-50">{{ t('controller.planBar.noPlanData') }}</span>
+      <span v-else class="flex-1 truncate font-mono text-muted-foreground">{{ t('controller.planBar.noPlanData') }}</span>
     </div>
   </div>
 </template>
