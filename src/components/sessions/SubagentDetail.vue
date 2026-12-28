@@ -110,17 +110,17 @@ function onResultClick(e: MouseEvent) {
       <div class="flex min-w-0 items-center gap-1.5 text-xs">
         <SubagentStateIcon :state="row.state" />
         <span class="shrink-0 font-mono font-semibold text-foreground/80">{{ row.type || t('streamLog.agent') }}</span>
-        <span class="text-2xs text-foreground/50">{{ t(`agents.state.${row.state}`) }}</span>
-        <span v-if="tierLabel(row)" class="ml-auto truncate font-mono text-2xs text-foreground/50" :title="row.model">{{ tierLabel(row) }}</span>
+        <span class="text-2xs text-muted-foreground">{{ t(`agents.state.${row.state}`) }}</span>
+        <span v-if="tierLabel(row)" class="ml-auto truncate font-mono text-2xs text-muted-foreground" :title="row.model">{{ tierLabel(row) }}</span>
       </div>
       <p class="text-xs text-foreground/80">{{ row.description }}</p>
-      <p v-if="row.doing" class="text-2xs text-foreground/60">{{ row.doing.text }}</p>
+      <p v-if="row.doing" class="text-2xs text-muted-foreground">{{ row.doing.text }}</p>
       <p v-if="row.quietMs" class="text-2xs text-warning">{{ t('agents.quietFor', { time: formatActivityDuration(row.quietMs) }) }}</p>
       <!-- The agents window (UX-119) has no transcript to jump to. -->
       <button
         v-if="row.card !== undefined && !IS_AGENTS_WINDOW"
         type="button"
-        class="flex w-fit items-center gap-1 text-2xs text-foreground/60 transition-colors cursor-pointer hover:text-foreground"
+        class="flex w-fit items-center gap-1 text-2xs text-muted-foreground transition-colors cursor-pointer hover:text-foreground"
         @click="jumpToAgentCard(row.card)"
       >
         <LocateFixed class="h-3 w-3 shrink-0" />
@@ -131,7 +131,7 @@ function onResultClick(e: MouseEvent) {
     <div v-if="prompt" class="border-t border-border px-3 py-1.5">
       <button
         type="button"
-        class="flex w-fit items-center gap-1.5 text-2xs text-foreground/50 transition-colors cursor-pointer hover:text-foreground"
+        class="flex w-fit items-center gap-1.5 text-2xs text-muted-foreground transition-colors cursor-pointer hover:text-foreground"
         :aria-expanded="promptOpen"
         @click="promptOpen = !promptOpen"
       >
@@ -153,7 +153,7 @@ function onResultClick(e: MouseEvent) {
     />
     <div v-if="result" class="border-t border-border px-3 py-2">
       <div class="mb-1 flex items-center gap-2">
-        <span class="text-2xs uppercase tracking-wider text-foreground/40">{{ result.is_error ? t('streamLog.error') : t('streamLog.result') }}</span>
+        <span class="text-2xs uppercase tracking-wider text-muted-foreground">{{ result.is_error ? t('streamLog.error') : t('streamLog.result') }}</span>
         <RoutingRating v-if="rateable" :key="row.key" class="ml-auto" :run-id="currentRunId!" :tool-use-id="row.key" />
       </div>
       <div

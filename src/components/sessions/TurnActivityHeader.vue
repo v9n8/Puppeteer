@@ -34,18 +34,18 @@ const { t } = useI18n()
     <ListTree class="h-3.5 w-3.5 shrink-0 text-foreground/40" />
     <span class="shrink-0 whitespace-nowrap">{{ t('streamLog.activity.steps', block.steps) }}</span>
     <template v-if="block.filesEdited">
-      <span class="text-foreground/25">·</span>
+      <span class="text-muted-foreground">·</span>
       <span class="shrink-0 whitespace-nowrap">{{ t('streamLog.activity.filesEdited', block.filesEdited) }}</span>
     </template>
     <template v-if="block.errors">
-      <span class="text-foreground/25">·</span>
+      <span class="text-muted-foreground">·</span>
       <span class="shrink-0 whitespace-nowrap text-destructive/80">{{ t('streamLog.activity.errors', block.errors) }}</span>
     </template>
     <span v-if="block.running && block.preview" class="ml-1 min-w-0 flex-1 truncate text-warning/80">{{ block.preview }}</span>
     <span v-else-if="block.running" class="ml-auto shrink-0 text-2xs text-warning/80 animate-pulse">
       {{ t('streamLog.activity.working') }}
     </span>
-    <span v-else-if="block.durationMs" class="ml-auto shrink-0 text-2xs font-mono tabular-nums text-foreground/40">
+    <span v-else-if="block.durationMs" class="ml-auto shrink-0 text-2xs font-mono tabular-nums text-muted-foreground">
       {{ formatActivityDuration(block.durationMs) }}
     </span>
   </button>

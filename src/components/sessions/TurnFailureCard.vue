@@ -10,6 +10,7 @@ import { AlertTriangle, Check, CircleStop, Copy, XCircle } from 'lucide-vue-next
 import type { StreamEntry } from '@/lib/streamEvents'
 import type { TurnCut, TurnCutReason } from '@/lib/turnCut'
 import { describeTurnFailure, sdkErrorResultText, splitStack } from '@/lib/turnFailure'
+import { backendErrorText } from '@/lib/backendError'
 import { formatDuration, formatTokens } from '@/lib/turnFailureRows'
 import { useToast } from '@/composables/useToast'
 import { useStreamLogDesktop } from '@/components/streamLogDesktop'
@@ -49,8 +50,8 @@ let copiedTimer: ReturnType<typeof setTimeout> | null = null
 async function copyDetails() {
   try {
     await navigator.clipboard.writeText(details.value)
-  } catch {
-    toast.error(t('common.copyFailed'))
+  } catch (e) {
+    toast.error(t('common.copyFailed'), undefined, undefined, backendErrorText(e, t))
     return
   }
   copied.value = true
@@ -72,7 +73,7 @@ onBeforeUnmount(() => {
     <div v-if="result" class="flex items-center gap-2">
       <XCircle class="h-4 w-4 text-destructive" />
       <span class="text-xs font-medium text-destructive">{{ t(view.titleKey) }}</span>
-      <div class="ml-auto flex items-center gap-3 text-2xs font-mono text-foreground/40">
+      <div class="ml-auto flex items-center gap-3 text-2xs font-mono text-muted-foreground">
         <span v-if="result.duration_ms">{{ formatDuration(result.duration_ms) }}</span>
         <span v-if="result.num_turns">{{ t('streamLog.turns', { count: result.num_turns }) }}</span>
         <span v-if="result.total_tokens">{{ t('streamLog.tokensSuffix', { tokens: formatTokens(result.total_tokens) }) }}</span>
@@ -93,12 +94,12 @@ onBeforeUnmount(() => {
       <component :is="desktop.OpenAccountsButton" />
     </div>
     <details v-if="details" class="rounded-md bg-foreground/5 border border-border" :class="{ 'mt-2': result }">
-      <summary class="px-3 py-2 text-xs text-foreground/60 cursor-pointer select-none">{{ t('streamLog.failure.details') }}</summary>
+      <summary class="px-3 py-2 text-xs text-muted-foreground cursor-pointer select-none">{{ t('streamLog.failure.details') }}</summary>
       <div class="flex items-start gap-1 px-3 pb-2">
         <pre class="min-w-0 flex-1 text-2xs font-mono text-foreground/70 whitespace-pre-wrap break-words max-h-80 overflow-auto">{{ details }}</pre>
         <button
           type="button"
-          class="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded text-foreground/60 hover:bg-accent hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          class="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           :title="copied ? t('common.copied') : t('streamLog.failure.copyDetails')"
           :aria-label="copied ? t('common.copied') : t('streamLog.failure.copyDetails')"
           @click="copyDetails"

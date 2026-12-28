@@ -66,7 +66,7 @@ function onClick() {
 </script>
 
 <template>
-  <div class="search-skip my-1 flex w-fit max-w-full min-w-0 items-center gap-1.5 text-2xs text-foreground/50">
+  <div class="search-skip my-1 flex w-fit max-w-full min-w-0 items-center gap-1.5 text-2xs text-muted-foreground">
     <button
       type="button"
       class="flex min-w-0 items-center gap-1.5 hover:text-foreground transition-colors cursor-pointer"

@@ -41,9 +41,9 @@ const step = computed(() => {
   <li class="flex min-h-7 min-w-0 items-center gap-2 text-2xs">
     <Hourglass class="h-3.5 w-3.5 shrink-0 text-primary" />
     <span class="w-20 shrink-0 truncate text-foreground/70">{{ task.subagentType || task.taskType }}</span>
-    <code class="min-w-0 flex-1 truncate font-mono text-foreground/60" :title="task.description">{{ taskLabel(task) }}</code>
-    <span v-if="elapsed" class="shrink-0 font-mono tabular-nums text-foreground/50" :title="t('run.turnStatus.bgElapsedTitle')">{{ elapsed }}</span>
-    <span v-if="step" class="max-w-[40%] shrink-0 truncate font-mono text-foreground/50" :title="doing?.isSummary ? doing.text : t('run.turnStatus.bgStepTitle')">· {{ step }}</span>
+    <code class="min-w-0 flex-1 truncate font-mono text-muted-foreground" :title="task.description">{{ taskLabel(task) }}</code>
+    <span v-if="elapsed" class="shrink-0 font-mono tabular-nums text-muted-foreground" :title="t('run.turnStatus.bgElapsedTitle')">{{ elapsed }}</span>
+    <span v-if="step" class="max-w-[40%] shrink-0 truncate font-mono text-muted-foreground" :title="doing?.isSummary ? doing.text : t('run.turnStatus.bgStepTitle')">· {{ step }}</span>
     <button
       type="button"
       class="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded border border-border px-2 text-foreground/80 hover:bg-muted disabled:cursor-default disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"

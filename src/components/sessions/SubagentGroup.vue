@@ -55,7 +55,7 @@ function toggleRow(k: number) {
   <div class="px-3 py-1.5 border-t border-border">
     <button
       type="button"
-      class="flex w-fit items-center gap-1.5 text-2xs text-foreground/50 hover:text-foreground transition-colors cursor-pointer"
+      class="flex w-fit items-center gap-1.5 text-2xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
       :aria-expanded="open"
       :title="open ? t('streamLog.subagent.collapse') : t('streamLog.subagent.expand')"
       @click="choice = !open"
@@ -79,7 +79,7 @@ function toggleRow(k: number) {
           <Brain v-else-if="e.kind === 'thinking'" class="h-3 w-3 shrink-0 text-foreground/40" />
           <BookOpen v-else-if="e.kind === 'injected'" class="h-3 w-3 shrink-0 text-foreground/40" />
           <MessageSquare v-else class="h-3 w-3 shrink-0 text-foreground/40" />
-          <span class="min-w-0 truncate text-foreground/60" :class="{ italic: e.kind === 'thinking' }">{{ subagentStepLine(e) }}</span>
+          <span class="min-w-0 truncate text-muted-foreground" :class="{ italic: e.kind === 'thinking' }">{{ subagentStepLine(e) }}</span>
           <XCircle
             v-if="e.kind === 'tool' && e.result?.is_error"
             class="ml-auto h-3 w-3 shrink-0 text-destructive"

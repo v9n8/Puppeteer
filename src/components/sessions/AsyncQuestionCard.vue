@@ -65,7 +65,7 @@ function pick(k: number, label: string) {
 
 <template>
   <div v-if="card && question" class="rounded-lg border border-border bg-card px-3 py-2.5 space-y-2.5">
-    <div class="flex items-center gap-1.5 text-2xs text-foreground/50">
+    <div class="flex items-center gap-1.5 text-2xs text-muted-foreground">
       <MessageCircleQuestion class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       <span class="font-semibold uppercase tracking-wider">{{ t('streamLog.asyncQuestion.title') }}</span>
       <span v-if="card.state === 'answered'" class="text-success/80">· {{ t('streamLog.asyncQuestion.answered') }}</span>
@@ -85,7 +85,7 @@ function pick(k: number, label: string) {
           @click="pick(k, label)"
         >{{ label }}</button>
       </div>
-      <ul v-else-if="card.state === 'expired'" class="pl-4 list-disc text-xs text-foreground/50">
+      <ul v-else-if="card.state === 'expired'" class="pl-4 list-disc text-xs text-muted-foreground">
         <li v-for="(label, j) in q.options" :key="j">{{ label }}</li>
       </ul>
       <input

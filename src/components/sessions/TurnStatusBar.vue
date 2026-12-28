@@ -189,7 +189,7 @@ const todoIconClass = { completed: 'text-success', in_progress: 'text-primary', 
       class="absolute inset-x-0 bottom-full z-20 grid max-h-72 min-w-0 grid-cols-1 gap-x-4 gap-y-3 overflow-y-auto border-t border-popover-border bg-card p-3 shadow-lg lg:grid-cols-2"
     >
       <section v-if="bgTasks.length" class="min-w-0 lg:col-span-2">
-        <h3 class="mb-1.5 text-2xs font-medium uppercase tracking-wide text-foreground/50">
+        <h3 class="mb-1.5 text-2xs font-medium uppercase tracking-wide text-muted-foreground">
           {{ t('run.turnStatus.bgTitle', { count: bgTasks.length }) }}
         </h3>
         <ul class="space-y-0.5">
@@ -205,24 +205,24 @@ const todoIconClass = { completed: 'text-success', in_progress: 'text-primary', 
         </ul>
       </section>
       <section class="min-w-0">
-        <h3 class="mb-1.5 text-2xs font-medium uppercase tracking-wide text-foreground/50">{{ stepsTitle }}</h3>
-        <p v-if="!steps.length" class="text-2xs text-foreground/50">{{ t('run.turnStatus.noSteps') }}</p>
+        <h3 class="mb-1.5 text-2xs font-medium uppercase tracking-wide text-muted-foreground">{{ stepsTitle }}</h3>
+        <p v-if="!steps.length" class="text-2xs text-muted-foreground">{{ t('run.turnStatus.noSteps') }}</p>
         <ul v-else class="space-y-0.5">
           <li v-for="s in steps" :key="s.at" class="flex min-h-7 min-w-0 items-center gap-2 text-2xs">
             <Spinner v-if="s.state === 'running'" class="shrink-0 text-primary" size="sm" />
             <X v-else-if="s.state === 'error'" class="h-3.5 w-3.5 shrink-0 text-destructive" />
             <Check v-else class="h-3.5 w-3.5 shrink-0 text-success" />
             <span class="w-14 shrink-0 truncate text-foreground/70">{{ s.kind === 'other' ? s.name : t(`run.turnStatus.kind.${s.kind}`) }}</span>
-            <code class="min-w-0 flex-1 truncate font-mono text-foreground/60" :title="s.detail">{{ s.detail }}</code>
-            <span class="shrink-0 font-mono tabular-nums text-foreground/50">{{ stepTime(s) }}</span>
+            <code class="min-w-0 flex-1 truncate font-mono text-muted-foreground" :title="s.detail">{{ s.detail }}</code>
+            <span class="shrink-0 font-mono tabular-nums text-muted-foreground">{{ stepTime(s) }}</span>
           </li>
         </ul>
       </section>
       <section class="min-w-0">
-        <h3 class="mb-1.5 text-2xs font-medium uppercase tracking-wide text-foreground/50">
+        <h3 class="mb-1.5 text-2xs font-medium uppercase tracking-wide text-muted-foreground">
           {{ t('run.turnStatus.todoTitle', todo) }}
         </h3>
-        <p v-if="!todos.length" class="text-2xs text-foreground/50">{{ t('run.turnStatus.noTodo') }}</p>
+        <p v-if="!todos.length" class="text-2xs text-muted-foreground">{{ t('run.turnStatus.noTodo') }}</p>
         <ul v-else class="space-y-0.5">
           <li v-for="(item, i) in todos" :key="i" class="flex min-h-7 min-w-0 items-center gap-2 text-2xs">
             <Check
@@ -240,7 +240,7 @@ const todoIconClass = { completed: 'text-success', in_progress: 'text-primary', 
               :class="['h-3.5 w-3.5 shrink-0', todoIconClass.pending]"
               :aria-label="t('run.turnStatus.todoPending')"
             />
-            <span class="min-w-0 flex-1 truncate" :class="item.status === 'completed' ? 'text-foreground/45 line-through' : 'text-foreground/80'" :title="item.content">
+            <span class="min-w-0 flex-1 truncate" :class="item.status === 'completed' ? 'text-muted-foreground line-through' : 'text-foreground/80'" :title="item.content">
               {{ item.content }}
             </span>
           </li>
@@ -267,8 +267,8 @@ const todoIconClass = { completed: 'text-success', in_progress: 'text-primary', 
         <span class="shrink-0 truncate" :class="status.kind === 'tool' || status.kind === 'thinking' || status.kind === 'done' || status.kind === 'background' ? 'max-w-[60%]' : 'max-w-[50%]'">{{ parts.text }}</span>
         <code v-if="parts.detail" class="min-w-0 flex-1 truncate font-mono opacity-80">{{ parts.detail }}</code>
         <span v-else class="flex-1" />
-        <span v-if="parts.extra" class="shrink-0 truncate font-mono tabular-nums text-foreground/55">{{ parts.extra }}</span>
-        <span v-if="parts.todo" class="shrink-0 truncate font-mono tabular-nums text-foreground/55 max-[1000px]:hidden">· {{ parts.todo }}</span>
+        <span v-if="parts.extra" class="shrink-0 truncate font-mono tabular-nums text-muted-foreground">{{ parts.extra }}</span>
+        <span v-if="parts.todo" class="shrink-0 truncate font-mono tabular-nums text-muted-foreground max-[1000px]:hidden">· {{ parts.todo }}</span>
         <ChevronUp
           v-if="!action"
           class="h-3.5 w-3.5 shrink-0 text-foreground/45 transition-transform"

@@ -63,7 +63,7 @@ function openNote(id: string) {
       <div class="max-h-[24rem] overflow-y-auto">
         <!-- Slack threads: only when there are some -->
         <template v-if="enabled.slack && linked.threads.value.length">
-          <div class="px-2.5 pb-0.5 pt-1.5 text-2xs font-medium text-muted-foreground/70">
+          <div class="px-2.5 pb-0.5 pt-1.5 text-2xs font-medium text-muted-foreground">
             {{ t('run.infoBar.links.slackGroup', { n: linked.threads.value.length }) }}
           </div>
           <DropdownItem
@@ -82,7 +82,7 @@ function openNote(id: string) {
 
         <!-- Notes -->
         <template v-if="enabled.notes">
-          <div class="px-2.5 pb-0.5 pt-1.5 text-2xs font-medium text-muted-foreground/70">
+          <div class="px-2.5 pb-0.5 pt-1.5 text-2xs font-medium text-muted-foreground">
             {{ t('run.infoBar.links.noteGroup', { n: linked.notes.value.length }) }}
           </div>
           <p v-if="!linked.notes.value.length" class="px-2.5 py-1.5 text-2xs text-muted-foreground" @click.stop>

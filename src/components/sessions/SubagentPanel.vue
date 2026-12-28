@@ -82,7 +82,7 @@ const railTitle = (r: SubagentRow) =>
   <section v-else class="flex min-h-0 flex-1 flex-col">
     <div class="flex h-7 shrink-0 items-center gap-1.5 border-b border-border/40 px-3 text-2xs">
       <Bot class="h-3 w-3 shrink-0 text-foreground/40" />
-      <span class="font-medium uppercase tracking-wide text-foreground/60">{{ t('agents.subagents') }}</span>
+      <span class="font-medium uppercase tracking-wide text-muted-foreground">{{ t('agents.subagents') }}</span>
       <span class="ml-auto truncate text-muted-foreground">{{ countText }}</span>
     </div>
     <SubagentDetail v-if="openSubagent" :row="openSubagent" @back="showSubagent(null)" />
@@ -98,12 +98,12 @@ const railTitle = (r: SubagentRow) =>
           <span class="flex min-w-0 items-center gap-1.5 text-xs">
             <SubagentStateIcon :state="r.state" />
             <span class="shrink-0 font-mono font-semibold text-foreground/80">{{ typeOf(r) }}</span>
-            <span class="min-w-0 flex-1 truncate text-foreground/60">{{ r.description }}</span>
-            <span v-if="timeOf(r)" class="shrink-0 font-mono text-2xs tabular-nums text-foreground/50">{{ timeOf(r) }}</span>
+            <span class="min-w-0 flex-1 truncate text-muted-foreground">{{ r.description }}</span>
+            <span v-if="timeOf(r)" class="shrink-0 font-mono text-2xs tabular-nums text-muted-foreground">{{ timeOf(r) }}</span>
           </span>
-          <span v-if="doingLine(r)" class="truncate pl-[18px] text-2xs" :class="r.quietMs ? 'text-warning' : 'text-foreground/60'" :title="r.doing?.text">{{ doingLine(r) }}</span>
+          <span v-if="doingLine(r)" class="truncate pl-[18px] text-2xs" :class="r.quietMs ? 'text-warning' : 'text-muted-foreground'" :title="r.doing?.text">{{ doingLine(r) }}</span>
         </button>
-        <div v-if="metaOf(r) || r.background" class="flex min-w-0 items-center gap-1.5 pb-1.5 pl-[30px] pr-3 text-2xs text-foreground/45">
+        <div v-if="metaOf(r) || r.background" class="flex min-w-0 items-center gap-1.5 pb-1.5 pl-[30px] pr-3 text-2xs text-muted-foreground">
           <span class="min-w-0 truncate">{{ metaOf(r) }}</span>
           <span v-if="r.background" class="shrink-0 rounded border border-border px-1 leading-4" :title="t('agents.backgroundTitle')">{{ t('agents.background') }}</span>
           <button

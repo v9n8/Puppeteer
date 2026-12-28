@@ -28,10 +28,10 @@ function toggle() {
 </script>
 
 <template>
-  <div class="text-xs italic text-foreground/40 border-l-2 border-foreground/10 pl-3 py-1">
+  <div class="text-xs italic text-muted-foreground border-l-2 border-foreground/10 pl-3 py-1">
     <button
       type="button"
-      class="flex w-full min-w-0 items-center gap-1 text-left cursor-pointer hover:text-foreground/70 transition-colors"
+      class="flex w-full min-w-0 items-center gap-1 text-left cursor-pointer hover:text-foreground transition-colors"
       :aria-expanded="open"
       :title="open ? t('streamLog.hideThinking') : t('streamLog.showThinking')"
       @click="toggle"

@@ -67,11 +67,11 @@ const open = ref(false)
         aria-hidden="true"
       />
       <span class="text-xs font-mono font-semibold shrink-0 text-foreground/80">{{ t(`streamLog.taskTool.${view.action}`) }}</span>
-      <span v-if="view.action === 'list' && rows.length" class="text-2xs text-foreground/50 tabular-nums shrink-0">{{ done }}/{{ rows.length }}</span>
+      <span v-if="view.action === 'list' && rows.length" class="text-2xs text-muted-foreground tabular-nums shrink-0">{{ done }}/{{ rows.length }}</span>
       <span
         v-else
         class="text-xs min-w-0 truncate"
-        :class="view.action === 'completed' || view.action === 'deleted' ? 'line-through text-foreground/45' : 'text-foreground/75'"
+        :class="view.action === 'completed' || view.action === 'deleted' ? 'line-through text-muted-foreground' : 'text-foreground/75'"
       >{{ view.subject }}</span>
       <span v-if="failed" class="text-2xs text-destructive shrink-0">{{ t('streamLog.taskTool.failed') }}</span>
     </component>
@@ -81,7 +81,7 @@ const open = ref(false)
         <CircleDot v-else-if="row.status === 'in_progress'" class="h-3.5 w-3.5 mt-0.5 shrink-0 text-warning" aria-hidden="true" />
         <Circle v-else class="h-3.5 w-3.5 mt-0.5 shrink-0 text-foreground/30" aria-hidden="true" />
         <span class="min-w-0 [overflow-wrap:anywhere]" :class="{
-          'line-through text-foreground/40': row.status === 'completed',
+          'line-through text-muted-foreground': row.status === 'completed',
           'text-foreground/85 font-medium': row.status === 'in_progress',
           'text-foreground/70': row.status === 'pending',
         }">{{ row.subject }}</span>

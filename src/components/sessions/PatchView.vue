@@ -54,7 +54,7 @@ function commentOn(e: MouseEvent) {
   </p>
   <div v-else :data-diff-path="file.path" class="overflow-hidden rounded-md border border-border font-mono text-2xs leading-relaxed">
     <template v-for="(hunk, hi) in file.hunks" :key="hi">
-      <div class="bg-foreground/3 px-3 py-0.5 text-foreground/45 select-none [overflow-wrap:anywhere]">{{ hunk.header }}</div>
+      <div class="bg-foreground/3 px-3 py-0.5 text-muted-foreground select-none [overflow-wrap:anywhere]">{{ hunk.header }}</div>
       <div
         v-for="(row, li) in hunk.lines"
         :key="li"
@@ -67,8 +67,8 @@ function commentOn(e: MouseEvent) {
         :data-hit="`${hi}-${li}`"
         v-bind="lineAttrs(row, hi, li)"
       >
-        <span class="w-10 shrink-0 px-1 text-right tabular-nums text-foreground/30 select-none">{{ row.oldNo ?? '' }}</span>
-        <span class="w-10 shrink-0 border-r border-border px-1 text-right tabular-nums text-foreground/30 select-none">{{ row.newNo ?? '' }}</span>
+        <span class="w-10 shrink-0 px-1 text-right tabular-nums text-muted-foreground select-none">{{ row.oldNo ?? '' }}</span>
+        <span class="w-10 shrink-0 border-r border-border px-1 text-right tabular-nums text-muted-foreground select-none">{{ row.newNo ?? '' }}</span>
         <span
           class="relative w-4 shrink-0 text-center select-none"
           :class="{
@@ -90,8 +90,8 @@ function commentOn(e: MouseEvent) {
           :class="{
             [DIFF_ADD_TEXT]: row.kind === 'add',
             [DIFF_DEL_TEXT]: row.kind === 'del',
-            'text-foreground/60': row.kind === 'ctx',
-            'italic text-foreground/40': row.kind === 'note',
+            'text-muted-foreground': row.kind === 'ctx',
+            'italic text-muted-foreground': row.kind === 'note',
           }"
         >{{ row.text || ' ' }}</span>
       </div>

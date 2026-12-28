@@ -53,14 +53,14 @@ onBeforeUnmount(() => {
     >
       <Terminal class="h-3 w-3 shrink-0 text-foreground/50" />
       <span class="shrink-0 font-mono font-medium text-foreground/75">{{ name }}</span>
-      <span v-if="args" class="min-w-0 truncate font-mono text-foreground/55" :title="args">{{ args }}</span>
+      <span v-if="args" class="min-w-0 truncate font-mono text-muted-foreground" :title="args">{{ args }}</span>
     </div>
     <!-- role=button, not <button>: WebKit won't line-clamp a button. -->
     <div
       v-if="stdout && !isBlock"
       role="button"
       tabindex="0"
-      class="max-w-full cursor-pointer whitespace-pre-wrap break-all text-2xs font-mono text-foreground/45 hover:text-foreground/70 transition-colors"
+      class="max-w-full cursor-pointer whitespace-pre-wrap break-all text-2xs font-mono text-muted-foreground hover:text-foreground transition-colors"
       :class="{ 'line-clamp-3': !expanded }"
       :title="expanded ? t('streamLog.hideOutput') : t('streamLog.showOutput')"
       :aria-expanded="expanded"
@@ -73,7 +73,7 @@ onBeforeUnmount(() => {
       /></div>
     <div
       v-if="stdoutMore && expanded && !isBlock"
-      class="max-w-full whitespace-pre-wrap break-all text-2xs font-mono text-foreground/45"
+      class="max-w-full whitespace-pre-wrap break-all text-2xs font-mono text-muted-foreground"
     >{{ stdoutMore }}</div>
     <!-- self-stretch: the root centres the slim mark; the block takes the log's width. -->
     <div v-if="isBlock" class="relative w-full self-stretch rounded-md border border-border bg-muted/40 px-3 py-2">
@@ -84,7 +84,7 @@ onBeforeUnmount(() => {
       >{{ stdoutMore }}</div>
       <button
         type="button"
-        class="absolute right-1.5 top-1.5 inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded text-foreground/60 hover:bg-accent hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        class="absolute right-1.5 top-1.5 inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         :title="copied ? t('common.copied') : t('common.copy')"
         :aria-label="copied ? t('common.copied') : t('common.copy')"
         @click="copyOutput"
@@ -94,7 +94,7 @@ onBeforeUnmount(() => {
       <button
         v-if="foldable"
         type="button"
-        class="mt-1 cursor-pointer text-2xs text-foreground/60 hover:text-foreground"
+        class="mt-1 cursor-pointer text-2xs text-muted-foreground hover:text-foreground"
         :aria-expanded="expanded"
         @click="expanded = !expanded"
       >{{ expanded ? t('streamLog.hideOutput') : t('streamLog.showOutput') }}</button>

@@ -144,14 +144,14 @@ function onOpenUrl(url: string) {
            header, so all three border lines meet up. -->
       <div class="flex items-center gap-2 px-3 h-8 bg-card border-b border-border shrink-0">
         <FileText class="h-3.5 w-3.5 text-foreground/40" />
-        <span class="text-2xs font-mono text-foreground/60">{{ t('run.content') }}</span>
+        <span class="text-2xs font-mono text-muted-foreground">{{ t('run.content') }}</span>
       </div>
       <div class="flex-1 min-h-0 overflow-auto p-4">
         <template v-if="!currentRunId">
           <div class="flex items-center justify-center h-full">
             <div class="text-center">
               <FileText class="h-8 w-8 text-foreground/20 mx-auto mb-3" />
-              <p class="text-xs text-foreground/30 font-mono">{{ t('run.fetchToBegin') }}</p>
+              <p class="text-xs text-muted-foreground font-mono">{{ t('run.fetchToBegin') }}</p>
             </div>
           </div>
         </template>
@@ -164,7 +164,7 @@ function onOpenUrl(url: string) {
         <template v-else-if="inputContentError">
           <div class="text-xs text-destructive">
             <p class="font-medium mb-1">{{ t('run.couldNotLoadContent') }}</p>
-            <p class="text-foreground/60">{{ inputContentError }}</p>
+            <p class="text-muted-foreground">{{ inputContentError }}</p>
           </div>
         </template>
         <template v-else-if="inputContent">
@@ -178,7 +178,7 @@ function onOpenUrl(url: string) {
           />
         </template>
         <template v-else>
-          <p class="text-xs text-foreground/40">{{ t('run.noContentAvailable') }}</p>
+          <p class="text-xs text-muted-foreground">{{ t('run.noContentAvailable') }}</p>
         </template>
       </div>
     </div>
@@ -227,7 +227,7 @@ function onOpenUrl(url: string) {
         <div v-if="logSearchActive" class="w-0 min-w-full rounded-md border border-popover-border bg-card text-xs shadow-lg shadow-black/30">
           <div
             v-if="logSearching || !logHits.length"
-            class="px-2.5 py-1.5 text-2xs text-foreground/50"
+            class="px-2.5 py-1.5 text-2xs text-muted-foreground"
           >
             <template v-if="logSearching">{{ t('find.searchingSession') }}</template>
             <template v-else>{{ t('find.noSessionMatches') }}</template>
@@ -240,9 +240,9 @@ function onOpenUrl(url: string) {
               class="w-full px-2.5 py-1 text-left text-foreground/80 break-words line-clamp-2 transition-colors hover:bg-accent/60 hover:text-foreground cursor-pointer"
               @click="isViewingHistory ? jumpToLogHit(hit) : jumpToLiveHit(hit)"
             >
-              <span v-if="logHitTurns[i] !== null" class="mr-1.5 font-medium text-foreground/50">{{ t('find.sessionHitTurn', { n: logHitTurns[i] }) }} ·</span>{{ hit.snippet }}
+              <span v-if="logHitTurns[i] !== null" class="mr-1.5 font-medium text-muted-foreground">{{ t('find.sessionHitTurn', { n: logHitTurns[i] }) }} ·</span>{{ hit.snippet }}
             </button>
-            <div v-if="logHitsTruncated" class="px-2.5 py-1 text-2xs text-foreground/50">
+            <div v-if="logHitsTruncated" class="px-2.5 py-1 text-2xs text-muted-foreground">
               {{ t('find.sessionHitsTruncated', { n: logHits.length }) }}
             </div>
           </div>
@@ -407,11 +407,11 @@ function onOpenUrl(url: string) {
             <p class="text-xs font-medium text-warning/80 font-mono mb-1">{{ t('run.notRun') }}</p>
             <!-- A fresh session needs a typed goal; an issue/PR can Run on its
                  default prompt. -->
-            <p class="text-2xs text-foreground/40 leading-relaxed">
+            <p class="text-2xs text-muted-foreground leading-relaxed">
               {{ currentIsSession ? t('run.notRunSessionHint') : t('run.notRunHint') }}
             </p>
           </template>
-          <p v-else class="text-xs text-foreground/30 font-mono">
+          <p v-else class="text-xs text-muted-foreground font-mono">
             {{ t('run.fetchIssueOrPrThenRun') }}
           </p>
         </div>
@@ -481,11 +481,11 @@ function onOpenUrl(url: string) {
               >
                 <span
                   class="mt-px flex h-4 min-w-4 shrink-0 items-center justify-center rounded px-1 text-2xs font-mono tabular-nums"
-                  :class="ti === activeTurnSeq ? 'bg-primary/15 text-primary' : 'bg-muted text-foreground/45'"
+                  :class="ti === activeTurnSeq ? 'bg-primary/15 text-primary' : 'bg-muted text-muted-foreground'"
                 >{{ ti + 1 }}</span>
                 <span
                   class="min-w-0 flex-1 whitespace-normal break-words leading-snug line-clamp-2"
-                  :class="turn.label ? '' : 'italic text-foreground/40'"
+                  :class="turn.label ? '' : 'italic text-muted-foreground'"
                 >{{ turn.label || t('run.promptNoText') }}</span>
               </DropdownItem>
             </div>

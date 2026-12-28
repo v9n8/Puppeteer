@@ -96,7 +96,7 @@ function onError(i: number) {
       />
       <div
         v-else
-        class="flex h-16 max-w-48 items-center gap-1.5 rounded-md border border-dashed border-border bg-foreground/5 px-2.5 text-2xs text-foreground/55"
+        class="flex h-16 max-w-48 items-center gap-1.5 rounded-md border border-dashed border-border bg-foreground/5 px-2.5 text-2xs text-muted-foreground"
         role="img"
         :aria-label="t('streamLog.resultImages.alt')"
       >

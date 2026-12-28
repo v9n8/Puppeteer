@@ -133,7 +133,7 @@ if (props.detached) onBeforeUnmount(registerMergeBack(dock))
       <div v-if="showWorkerPanel" class="flex min-h-0 flex-1 flex-col">
         <div class="flex h-7 shrink-0 items-center gap-1.5 border-b border-border/40 px-3 text-2xs">
           <Network class="h-3 w-3 shrink-0 text-foreground/40" />
-          <span class="font-medium uppercase tracking-wide text-foreground/60">{{ t('conductor.workers') }}</span>
+          <span class="font-medium uppercase tracking-wide text-muted-foreground">{{ t('conductor.workers') }}</span>
           <!-- Live count / editable cap. Click the cap to raise or lower the
                running conductor's worker limit live. Rendered as a compact
                pill (running / limit) with the pencil revealed on hover. -->

@@ -757,7 +757,7 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
       <span class="thinking-icon inline-flex">
         <Sparkles class="h-3 w-3 text-info" />
       </span>
-      <span v-if="liveStatusText" :class="liveStatus?.kind === 'retry' ? 'text-warning' : 'text-foreground/60'">{{ liveStatusText }}</span>
+      <span v-if="liveStatusText" :class="liveStatus?.kind === 'retry' ? 'text-warning' : 'text-muted-foreground'">{{ liveStatusText }}</span>
       <span v-else class="thinking-text">{{ t('streamLog.thinking') }}</span>
       <span class="thinking-dots" aria-hidden="true">
         <span class="thinking-dot"></span>

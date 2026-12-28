@@ -35,7 +35,7 @@ function whenLabel(createdAt: string): string {
       </Button>
     </template>
     <div class="max-h-96 w-[26rem] max-w-[80vw] overflow-y-auto">
-      <div class="px-2.5 pt-1 pb-1.5 text-2xs font-medium text-foreground/40">
+      <div class="px-2.5 pt-1 pb-1.5 text-2xs font-medium text-muted-foreground">
         {{ t('run.bookmarks.count', { n: placedBookmarks.length }) }}
       </div>
       <DropdownItem
@@ -44,7 +44,7 @@ function whenLabel(createdAt: string): string {
         :title="placed.bookmark.label || t('run.promptNoText')"
         @click="jumpToSessionTurn(placed.seq, true)"
       >
-        <span class="flex h-5 min-w-5 shrink-0 items-center justify-center rounded bg-muted px-1 text-2xs font-mono tabular-nums text-foreground/45">{{ placed.seq + 1 }}</span>
+        <span class="flex h-5 min-w-5 shrink-0 items-center justify-center rounded bg-muted px-1 text-2xs font-mono tabular-nums text-muted-foreground">{{ placed.seq + 1 }}</span>
         <span
           class="flex shrink-0"
           role="img"
@@ -53,14 +53,14 @@ function whenLabel(createdAt: string): string {
         >
           <component
             :is="placed.bookmark.side === 'question' ? User : Sparkles"
-            class="h-3.5 w-3.5 text-foreground/50"
+            class="h-3.5 w-3.5 text-muted-foreground"
           />
         </span>
         <span
           class="min-w-0 flex-1 truncate"
-          :class="placed.bookmark.label ? '' : 'italic text-foreground/40'"
+          :class="placed.bookmark.label ? '' : 'italic text-muted-foreground'"
         >{{ placed.bookmark.label || t('run.promptNoText') }}</span>
-        <span class="shrink-0 text-2xs tabular-nums text-foreground/45">{{ whenLabel(placed.bookmark.created_at) }}</span>
+        <span class="shrink-0 text-2xs tabular-nums text-muted-foreground">{{ whenLabel(placed.bookmark.created_at) }}</span>
       </DropdownItem>
     </div>
   </DropdownMenu>

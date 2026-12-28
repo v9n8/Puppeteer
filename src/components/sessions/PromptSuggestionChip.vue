@@ -39,7 +39,7 @@ const key = computed(() => `${props.runId}\n${props.text}`)
     </button>
     <button
       type="button"
-      class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-foreground/50 hover:bg-accent/60 hover:text-foreground transition-colors cursor-pointer"
+      class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent/60 hover:text-foreground transition-colors cursor-pointer"
       :title="t('run.suggestionDismiss')"
       :aria-label="t('run.suggestionDismiss')"
       @click="hidden.add(key)"

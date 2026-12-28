@@ -74,7 +74,7 @@ function bashHeadline(name: string, input: unknown): string {
       <span class="text-xs text-foreground/80 truncate">{{ bashHeadline(entry.name, entry.input) }}</span>
       <span
         v-if="bashInfo(entry.input).background"
-        class="text-2xs uppercase tracking-wider text-foreground/40 border border-border rounded px-1 shrink-0"
+        class="text-2xs uppercase tracking-wider text-muted-foreground border border-border rounded px-1 shrink-0"
       >{{ t('streamLog.bgBadge') }}</span>
       <span v-if="entry.result?.is_error" class="ml-auto text-2xs text-destructive shrink-0 flex items-center gap-0.5">
         <XCircle class="h-3 w-3" />{{ t('streamLog.error') }}
@@ -105,7 +105,7 @@ function bashHeadline(name: string, input: unknown): string {
       <component :is="desktop.BashLiveOutput" v-if="runId && desktop" :run-id="runId" :tool-use-id="entry.id" />
       <!-- Command output (stdout/stderr). -->
       <div v-if="entry.result" class="px-3 py-2 border-t border-border">
-        <div class="text-2xs uppercase tracking-wider text-foreground/40 mb-1">
+        <div class="text-2xs uppercase tracking-wider text-muted-foreground mb-1">
           {{ entry.result.is_error ? t('streamLog.error') : t('streamLog.output') }}
         </div>
         <pre
@@ -113,7 +113,7 @@ function bashHeadline(name: string, input: unknown): string {
           class="text-2xs font-mono whitespace-pre-wrap break-words max-h-96 overflow-auto"
           :class="entry.result.is_error ? 'text-destructive' : 'text-foreground/70'"
         >{{ entry.result.content }}</pre>
-        <div v-else class="text-2xs font-mono text-foreground/30 italic">{{ t('streamLog.noOutput') }}</div>
+        <div v-else class="text-2xs font-mono text-muted-foreground italic">{{ t('streamLog.noOutput') }}</div>
       </div>
     </div>
   </div>
@@ -148,7 +148,7 @@ function bashHeadline(name: string, input: unknown): string {
       <!-- One Codex patch can span several files; the rest are listed below. -->
       <span
         v-if="extraFileCount(entry.input)"
-        class="relative z-[1] text-2xs font-mono text-foreground/45 shrink-0"
+        class="relative z-[1] text-2xs font-mono text-muted-foreground shrink-0"
         :title="toolFileTargets(entry.input).join('\n')"
       >{{ t('streamLog.moreFiles', { count: extraFileCount(entry.input) }) }}</span>
       <!-- +added / −removed stat badge -->
@@ -180,7 +180,7 @@ function bashHeadline(name: string, input: unknown): string {
         <DiffView :before="part.before" :after="part.after" />
       </template>
       <div v-if="entry.result?.is_error" class="px-1">
-        <div class="text-2xs uppercase tracking-wider text-foreground/40 mb-1">{{ t('streamLog.error') }}</div>
+        <div class="text-2xs uppercase tracking-wider text-muted-foreground mb-1">{{ t('streamLog.error') }}</div>
         <pre class="text-2xs font-mono text-destructive whitespace-pre-wrap break-words max-h-60 overflow-auto">{{ entry.result.content }}</pre>
       </div>
     </div>

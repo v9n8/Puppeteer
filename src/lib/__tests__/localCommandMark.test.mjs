@@ -12,7 +12,7 @@ const src = read('../../components/sessions/LocalCommandMark.vue')
 
 test('one line of output keeps the slim mark', () => {
   assert.match(src, /v-if="stdout && !isBlock"/)
-  assert.match(src, /whitespace-pre-wrap break-all text-2xs font-mono text-foreground\/45/)
+  assert.match(src, /whitespace-pre-wrap break-all text-2xs font-mono text-muted-foreground(?!\/)/)
   assert.match(src, /:class="\{ 'line-clamp-3': !expanded \}"/)
 })
 
