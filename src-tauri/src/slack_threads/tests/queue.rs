@@ -157,6 +157,39 @@ async fn running_job_gets_a_single_rerun() {
     let _ = std::fs::remove_dir_all(&app_data);
 }
 
+/// A panicking job frees its thread: no stuck `running` mark, an error row, and the
+/// next request queues a job again.
+#[tokio::test]
+async fn a_panicking_job_frees_its_thread() {
+    let (lines, _guard) = crate::log_capture::at(tracing::Level::INFO).with_second_dispatcher().start();
+    let db = memory_db().await;
+    let app_data = temp_dir("panic");
+    let tokens = Tokens::default();
+    tokens.set(&db, "s", TOKEN).await;
+    let st = offline_state(&db, &app_data, &tokens);
+    st.add_thread(LINK, None, None, false).await.unwrap();
+    let (id, _) = st.pop().unwrap();
+    assert!(st.is_running(&id));
+    st.refresh(&id).await.unwrap();
+    assert!(st.queue.lock().unwrap().rerun.contains_key(&id));
+
+    st.run_guarded(&id, async { panic!("job boom") }).await;
+    assert!(!st.is_running(&id));
+    {
+        let q = st.queue.lock().unwrap();
+        assert!(!q.rerun.contains_key(&id) && !q.modes.contains_key(&id) && !q.started.contains_key(&id));
+    }
+    let s = store::get_summary(&db, &id).await.unwrap();
+    assert_eq!((s.fetch_status.as_str(), s.fetch_error_code.as_deref()), ("error", Some("internal")));
+    let out = lines.text();
+    assert!(out.contains("slack_job_panicked") && out.contains(&id), "{out}");
+
+    st.enqueue(&id, false);
+    assert_eq!(st.queue.lock().unwrap().pending, [id.clone()]);
+    assert_eq!(st.pop().map(|(i, _)| i), Some(id));
+    let _ = std::fs::remove_dir_all(&app_data);
+}
+
 /// Equal `updated_at` duplicates pick the same survivor (smaller id),
 /// even when both jobs run at once.
 #[tokio::test]
@@ -289,6 +322,45 @@ async fn startup_recover_resets_and_cleans_orphans() {
         .unwrap();
     assert_eq!(n, 0);
     assert_eq!(env.state.queue.lock().unwrap().pending.len(), 4);
+}
+
+/// Writes that fail at startup are logged with their error, and recovery goes on.
+#[tokio::test]
+async fn startup_recover_logs_failed_writes() {
+    let (lines, _guard) = crate::log_capture::at(tracing::Level::INFO).with_second_dispatcher().start();
+    let env = Env::new("recover-fail").await;
+    sqlx::query(
+        "INSERT INTO slack_threads (id, created_at, updated_at, fetch_status, legacy) VALUES \
+         ('a', '2026', '2026', 'fetching', 0), ('e', '2026', '2026', 'error', 1)",
+    )
+    .execute(&env.db)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO slack_legacy_orphans (id) VALUES ('gone')")
+        .execute(&env.db)
+        .await
+        .unwrap();
+    for sql in [
+        "CREATE TRIGGER no_update BEFORE UPDATE ON slack_threads BEGIN SELECT RAISE(ABORT, 'update boom'); END",
+        "CREATE TRIGGER no_delete BEFORE DELETE ON slack_legacy_orphans BEGIN SELECT RAISE(ABORT, 'delete boom'); END",
+    ] {
+        sqlx::query(sql).execute(&env.db).await.unwrap();
+    }
+    std::fs::create_dir_all(env.app_data.join("slack-threads/gone")).unwrap();
+
+    env.state.startup_recover().await;
+    let out = lines.text();
+    for needle in [
+        "slack_recover_unfinished_reset_failed",
+        "slack_recover_error_retry_failed",
+        "slack_recover_orphan_delete_failed",
+        "update boom",
+        "delete boom",
+    ] {
+        assert!(out.contains(needle), "{needle}: {out}");
+    }
+    // Later steps still ran: the orphan's folder is gone even though its row stayed.
+    assert!(!env.app_data.join("slack-threads/gone").exists());
 }
 
 #[tokio::test]

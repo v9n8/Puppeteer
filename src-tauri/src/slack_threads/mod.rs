@@ -58,8 +58,10 @@ use crate::db::Db;
 use crate::features::{self, apply::Change};
 use api::HttpConfig;
 use async_trait::async_trait;
+use futures_util::FutureExt;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::panic::AssertUnwindSafe;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -81,6 +83,8 @@ pub const NOTIFICATION_CLICKED_EVENT: &str = "capture-notification-clicked";
 pub const API_RECEIVED_EVENT: &str = "slack-threads://api-received";
 
 const MAX_PARALLEL_JOBS: usize = 2;
+/// Error banner text after a job panicked (the panic itself is in puppeteer.log).
+const PANIC_DETAIL: &str = "the job stopped unexpectedly; details are in puppeteer.log";
 /// Warm translate session recycled after this many batches.
 const TRANSLATE_RECYCLE_AFTER: u32 = 6;
 const BATCH_TIMEOUT: Duration = Duration::from_secs(180);
@@ -535,11 +539,57 @@ impl SlackThreadsState {
                 };
                 let st = st.clone();
                 tokio::spawn(async move {
-                    st.run_one(&id, from_api).await;
+                    st.run_guarded(&id, st.run_one(&id, from_api)).await;
                     drop(permit);
                 });
             }
         });
+    }
+
+    /// Await `job` (`id`'s [`Self::run_one`]). A panic in it would leave `id`
+    /// in `running`, where every later request only flags a re-run: the row
+    /// ends as an `internal` error instead.
+    async fn run_guarded(&self, id: &str, job: impl std::future::Future<Output = ()>) {
+        if AssertUnwindSafe(job).catch_unwind().await.is_err() {
+            self.after_panic(id).await;
+        }
+    }
+
+    /// Forget `id`'s queue state (a re-run asked for meanwhile is dropped; the
+    /// next Refresh / poll queues it) and show the row as failed.
+    async fn after_panic(&self, id: &str) {
+        tracing::warn!(event = "slack_job_panicked", id = %id);
+        if let Ok(mut q) = self.queue.lock() {
+            q.running.remove(id);
+            q.rerun.remove(id);
+            q.modes.remove(id);
+            q.started.remove(id);
+            q.from_api.remove(id);
+        }
+        let r = sqlx::query(
+            "UPDATE slack_threads SET fetch_status = 'error', fetch_error_code = 'internal', \
+             fetch_error = ? WHERE id = ? AND deleted_at IS NULL",
+        )
+        .bind(PANIC_DETAIL)
+        .bind(id)
+        .execute(&self.ctx.db)
+        .await;
+        match r {
+            Ok(r) if r.rows_affected() > 0 => {
+                self.ctx.emit_changed(id, "updated");
+                self.ctx.emit_progress(SlackThreadProgress {
+                    id: id.to_string(),
+                    status: "error".into(),
+                    phase: "done".into(),
+                    done: 0,
+                    total: None,
+                    error_code: Some("internal".into()),
+                    error: Some(PANIC_DETAIL.into()),
+                });
+            }
+            Ok(_) => {} // The row is gone: nothing to show.
+            Err(e) => tracing::warn!(event = "slack_job_panic_status_failed", id = %id, error = %e),
+        }
     }
 
     /// Run one job and handle its follow-ups (notification, merge, re-run).
@@ -629,29 +679,38 @@ impl SlackThreadsState {
     /// errors retried, merged-away legacy dirs removed, then [`Self::resume`].
     pub async fn startup_recover(&self) {
         let db = &self.ctx.db;
-        let _ = sqlx::query(
+        if let Err(e) = sqlx::query(
             "UPDATE slack_threads SET fetch_status = 'pending' \
              WHERE fetch_status IN ('fetching', 'translating')",
         )
         .execute(db)
-        .await;
+        .await
+        {
+            tracing::warn!(event = "slack_recover_unfinished_reset_failed", error = %e);
+        }
         let codes = TRANSIENT_CODES.map(|c| format!("'{c}'")).join(", ");
-        let _ = sqlx::query(&format!(
+        if let Err(e) = sqlx::query(&format!(
             "UPDATE slack_threads SET fetch_status = 'pending' WHERE fetch_status = 'error' \
              AND (legacy = 1 OR fetch_error_code IN ({codes}))"
         ))
         .execute(db)
-        .await;
+        .await
+        {
+            tracing::warn!(event = "slack_recover_error_retry_failed", error = %e);
+        }
         let orphans: Vec<String> = sqlx::query_scalar("SELECT id FROM slack_legacy_orphans")
             .fetch_all(db)
             .await
             .unwrap_or_default();
         for id in orphans {
             store::remove_thread_dir(&self.ctx.app_data, &id);
-            let _ = sqlx::query("DELETE FROM slack_legacy_orphans WHERE id = ?")
+            if let Err(e) = sqlx::query("DELETE FROM slack_legacy_orphans WHERE id = ?")
                 .bind(&id)
                 .execute(db)
-                .await;
+                .await
+            {
+                tracing::warn!(event = "slack_recover_orphan_delete_failed", id = %id, error = %e);
+            }
         }
         self.resume().await;
     }
