@@ -51,13 +51,13 @@ for (const [file, ns] of Object.entries(COMPOSERS)) {
   })
 }
 
-test('controller file remove button has an aria-label and a 24 px hit area', () => {
+test('controller file remove button has an aria-label and a 32 px hit area', () => {
   const tag = buttonTags(read('controller/components/SessionComposer.vue')).find((t) =>
     t.includes("t('controller.composer.removeFile')"),
   )
   assert.ok(tag, 'file remove button not found')
   assert.match(tag, /:aria-label="t\('controller\.composer\.removeFile'\)"/)
-  assert.ok(classOf(tag).split(/\s+/).includes('before:-inset-1'), tag)
+  assert.ok(classOf(tag).split(/\s+/).includes('before:-inset-2'), tag)
 })
 
 test('no hardcoded alt="attachment" in any .vue file', () => {

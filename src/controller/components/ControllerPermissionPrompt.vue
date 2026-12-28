@@ -303,7 +303,8 @@ const inputPreview = computed(() => {
             v-model="other[qi]"
             type="text"
             :placeholder="t('permission.otherPlaceholder')"
-            class="w-full rounded-md border border-border bg-foreground/5 px-3 py-2 text-sm text-foreground placeholder:text-foreground/40 focus:border-primary focus:outline-none"
+            :aria-label="t('permission.otherPlaceholder')"
+            class="w-full rounded-md border border-border bg-foreground/5 px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
           />
         </div>
       </div>

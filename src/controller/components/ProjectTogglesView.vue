@@ -169,7 +169,7 @@ function isDefaultAccount(item: ToggleItem | ClaudeAccountToggle): boolean {
                       ? t('controller.projectToggles.disable', { name: t('controller.projectToggles.builtin') })
                       : t('controller.projectToggles.enable', { name: t('controller.projectToggles.builtin') })
                   "
-                  class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+                  class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 before:absolute before:-inset-2.5 before:content-['']"
                   :class="current.builtin_puppeteer.enabled ? 'bg-success' : 'bg-muted'"
                   @click="emit('set', 'builtin_mcp', null, !current.builtin_puppeteer.enabled)"
                 >
@@ -207,7 +207,7 @@ function isDefaultAccount(item: ToggleItem | ClaudeAccountToggle): boolean {
                       ? t('controller.projectToggles.disable', { name: item.name })
                       : t('controller.projectToggles.enable', { name: item.name })
                   "
-                  class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+                  class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 before:absolute before:-inset-2.5 before:content-['']"
                   :class="item.enabled ? 'bg-success' : 'bg-muted'"
                   @click="emit('set', s.kind, item.id, !item.enabled)"
                 >

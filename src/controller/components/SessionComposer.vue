@@ -850,7 +850,7 @@ function onKeydown(e: KeyboardEvent): void {
           <FileText class="h-3.5 w-3.5 shrink-0 opacity-60" />
           <span class="truncate font-mono">{{ file.name }}</span>
           <button
-            class="relative h-4 w-4 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-background cursor-pointer shrink-0 before:absolute before:-inset-1 before:content-['']"
+            class="relative h-4 w-4 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-background cursor-pointer shrink-0 before:absolute before:-inset-2 before:content-['']"
             :title="t('controller.composer.removeFile')"
             :aria-label="t('controller.composer.removeFile')"
             @click="removePendingFile(file.id)"
