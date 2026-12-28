@@ -23,7 +23,6 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use super::link_fallback;
-use crate::procs::HideConsole;
 
 static BACKUP_ROOT: OnceLock<PathBuf> = OnceLock::new();
 
@@ -79,21 +78,22 @@ fn in_puppeteer_library(path: &Path) -> bool {
 }
 
 /// Whether git tracks anything at `dest` (a file, or files under a folder) in the project's repo.
+/// Through gitx, so the repo's own fsmonitor / filters never run. When git cannot answer safely (a
+/// filter gitx cannot turn off, no git), the answer is yes: never overwrite what may be the team's.
 pub(crate) fn git_tracked(root: &Path, dest: &Path) -> bool {
     let Ok(rel) = dest.strip_prefix(root) else { return false };
-    std::process::Command::new("git").hide_console()
-        .arg("-C")
-        .arg(root)
-        .args(["ls-files", "-z", "--"])
-        .arg(rel)
-        .output()
-        .is_ok_and(|o| o.status.success() && !o.stdout.is_empty())
+    let Ok(mut cmd) = crate::gitx::command(root, None) else { return true };
+    match cmd.args(["ls-files", "-z", "--"]).arg(rel).output() {
+        Ok(o) => o.status.success() && !o.stdout.is_empty(),
+        Err(_) => true,
+    }
 }
 
 /// Top-level names under `rel` that git tracks anything in, with one `git ls-files` for the folder.
-/// Not a repo, or `rel` behind a symlink: none.
+/// Not a repo, `rel` behind a symlink, or a repo gitx refuses: none.
 pub(crate) fn tracked_names(root: &Path, rel: &str) -> HashSet<String> {
-    let Ok(out) = std::process::Command::new("git").hide_console().arg("-C").arg(root).args(["ls-files", "-z", "--", rel]).output()
+    let Ok(out) = crate::gitx::command(root, None)
+        .and_then(|mut c| c.args(["ls-files", "-z", "--", rel]).output().map_err(|e| e.to_string()))
     else {
         return HashSet::new();
     };
@@ -858,5 +858,31 @@ mod tests {
         let root = tmp("missing");
         let err = ensure_symlink(&root, &root.join("d"), &root.join("nope"), no_copies).unwrap_err();
         assert!(err.contains("Source not found"), "{err}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn tracked_checks_never_run_the_repos_fsmonitor() {
+        let repo = crate::gitx::spawn_tests::fsmonitor_repo(&[".claude/skills/s/SKILL.md"]);
+        fs::write(repo.dir.join(".claude/skills/own.md"), "mine").unwrap();
+        assert!(git_tracked(&repo.dir, &repo.dir.join(".claude/skills/s")));
+        assert!(!git_tracked(&repo.dir, &repo.dir.join(".claude/skills/own.md")));
+        assert_eq!(tracked_names(&repo.dir, ".claude/skills"), HashSet::from(["s".to_string()]));
+        assert!(!repo.marker.exists(), "ls-files ran the repository's core.fsmonitor");
+    }
+
+    #[test]
+    fn a_refused_repo_counts_as_tracked() {
+        let repo = crate::gitx::spawn_tests::refused_filter_repo(&[".claude/skills/s/SKILL.md"]);
+        let dest = repo.dir.join(".claude/rules/own.md");
+        fs::create_dir_all(dest.parent().unwrap()).unwrap();
+        fs::write(&dest, "mine").unwrap();
+        let src = tmp("refused-lib").join("own.md");
+        fs::write(&src, "lib").unwrap();
+        // git cannot answer safely: never overwrite what may be the team's.
+        assert!(git_tracked(&repo.dir, &dest));
+        assert!(tracked_names(&repo.dir, ".claude/skills").is_empty());
+        assert_eq!(ensure_symlink(&repo.dir, &dest, &src, |_: &Path| true).unwrap(), Linked::TrackedByGit);
+        assert_eq!(fs::read_to_string(&dest).unwrap(), "mine");
     }
 }

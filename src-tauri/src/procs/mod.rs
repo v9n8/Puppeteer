@@ -19,7 +19,7 @@ pub mod dev_servers;
 pub mod ps;
 pub mod quit;
 #[cfg(test)]
-mod hide_console_tests;
+pub(crate) mod hide_console_tests;
 #[cfg(test)]
 mod stop_tests;
 #[cfg(unix)]

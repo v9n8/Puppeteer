@@ -144,7 +144,7 @@ fn is_fn_item(line: &str) -> bool {
 }
 
 /// (file under `src/`, production lines) of every non-test source file.
-fn production_sources() -> Vec<(String, Vec<(usize, String)>)> {
+pub(crate) fn production_sources() -> Vec<(String, Vec<(usize, String)>)> {
     let root = src_dir();
     let mut paths = Vec::new();
     rust_files(&root, &mut paths);

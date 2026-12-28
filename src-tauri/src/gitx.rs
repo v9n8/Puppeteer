@@ -638,3 +638,7 @@ pub fn default_base(dir: &Path) -> Result<Option<String>, String> {
 #[cfg(test)]
 #[path = "gitx_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "gitx_spawn_tests.rs"]
+pub(crate) mod spawn_tests;

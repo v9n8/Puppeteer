@@ -6,11 +6,9 @@
 //! could be committed. They only warn — nothing here changes the project.
 
 use crate::db::Db;
-use crate::procs::HideConsole;
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use tauri::State;
 
 /// [`get_instruction_warnings`] is refused while it is off (`features::require`).
@@ -92,16 +90,13 @@ pub async fn get_instruction_warnings(
 }
 
 /// Which of `candidates` (relative paths) git tracks anything at, in one `git ls-files` call.
+/// Through gitx: the project's own fsmonitor / filters never run. A repo gitx refuses: none.
 fn tracked_paths(project: &Path, candidates: &[String]) -> Vec<String> {
     if candidates.is_empty() {
         return Vec::new();
     }
-    let Ok(output) = Command::new("git").hide_console()
-        .arg("-C")
-        .arg(project)
-        .args(["ls-files", "-z", "--"])
-        .args(candidates)
-        .output()
+    let Ok(output) = crate::gitx::command(project, None)
+        .and_then(|mut c| c.args(["ls-files", "-z", "--"]).args(candidates).output().map_err(|e| e.to_string()))
     else {
         return Vec::new();
     };
@@ -233,13 +228,9 @@ fn first_symlink(dir: &Path) -> Option<PathBuf> {
 /// True when `rel` (relative to `project`) sits in a git work tree and is not ignored, i.e. could
 /// be committed. Relative so a project path reached through a symlink still resolves.
 fn git_tracks_path(project: &Path, rel: &Path) -> bool {
-    let output = Command::new("git").hide_console()
-        .arg("-C")
-        .arg(project)
-        .args(["check-ignore", "-q", "--"])
-        .arg(rel)
-        .output();
-    // 0 = ignored, 1 = not ignored, 128 = not a repo / error.
+    let output = crate::gitx::command(project, None)
+        .and_then(|mut c| c.args(["check-ignore", "-q", "--"]).arg(rel).output().map_err(|e| e.to_string()));
+    // 0 = ignored, 1 = not ignored, 128 = not a repo / error; Err = gitx refused the repo.
     matches!(output, Ok(o) if o.status.code() == Some(1))
 }
 
@@ -305,5 +296,23 @@ mod tests {
     fn plain_mention_of_agents_md_is_not_an_import() {
         assert!(!imports_agents_md("Codex reads AGENTS.md, Claude does not."));
         assert!(imports_agents_md("@./AGENTS.md"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn index_reads_never_run_the_repos_fsmonitor() {
+        let repo = crate::gitx::spawn_tests::fsmonitor_repo(&[".claude/rules/a.md", "x/l"]);
+        let candidates = [".claude/rules/a.md".to_string(), ".claude/rules/b.md".to_string()];
+        assert_eq!(tracked_paths(&repo.dir, &candidates), [".claude/rules/a.md"]);
+        assert!(!repo.marker.exists(), "ls-files ran the repository's core.fsmonitor");
+        assert!(git_tracks_path(&repo.dir, Path::new("x/l")));
+        assert!(!repo.marker.exists(), "check-ignore ran the repository's core.fsmonitor");
+    }
+
+    #[test]
+    fn a_refused_repo_reads_as_nothing_tracked() {
+        let repo = crate::gitx::spawn_tests::refused_filter_repo(&[".claude/rules/a.md"]);
+        assert!(tracked_paths(&repo.dir, &[".claude/rules/a.md".to_string()]).is_empty());
+        assert!(!git_tracks_path(&repo.dir, Path::new(".claude/rules/a.md")));
     }
 }
