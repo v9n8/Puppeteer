@@ -22,6 +22,12 @@
 //! with a window reset later than stored is newer as a whole and lands, a
 //! lower % with an unmoved reset included; one with a window reset earlier
 //! is an old answer as a whole and keeps every stored window.
+//!
+//! AG-31: a stored `blocked` window is the one exception to RT-31. A read of
+//! its own reset at under half the stored % is a quota reset in place, not a
+//! late answer (those are a few % lower; a reset drops near 0): the read lands
+//! and the block goes, in `merge_prior_window_status` and here alike, logged at
+//! info. Otherwise a `budget_week_percent` user stays refused until the week ends.
 
 use chrono::{DateTime, Utc};
 use serde_json::Value;
@@ -75,6 +81,30 @@ pub(crate) const SAME_WINDOW_SLACK_SECS: i64 = 300;
 fn reset_secs(window: &Value) -> Option<i64> {
     let reset = window.get("resets_at").and_then(Value::as_str)?;
     Some(DateTime::parse_from_rfc3339(reset).ok()?.timestamp())
+}
+
+/// Both windows end at one reset, give or take a read's slack.
+fn same_reset(a: &Value, b: &Value) -> bool {
+    matches!((reset_secs(a), reset_secs(b)), (Some(a), Some(b)) if (a - b).abs() <= SAME_WINDOW_SLACK_SECS)
+}
+
+/// A read of a stored `blocked` window's own reset at under half its %:
+/// Anthropic reset the quota in place, so neither the block nor the stored %
+/// holds any more. A late answer is a few % lower; a reset drops near 0. A
+/// missing % on either side is never a reset.
+pub(crate) fn reset_in_place(stored: &Value, fresh: &Value) -> bool {
+    let percent = |w: &Value| w.get("utilization").and_then(Value::as_f64);
+    let blocked = stored.get("status").and_then(Value::as_str) == Some("blocked");
+    let halved = matches!((percent(stored), percent(fresh)), (Some(old), Some(new)) if new < old / 2.0);
+    blocked && halved && same_reset(stored, fresh)
+}
+
+/// A window whose block a read lifted (`reset_in_place`): both numbers.
+#[derive(serde::Serialize)]
+struct ResetInPlace {
+    window: String,
+    stored_percent: f64,
+    fresh_percent: f64,
 }
 
 /// A window whose fresh read the guard replaced: what the server said, what was kept.
@@ -138,15 +168,13 @@ fn keep_stored_percent(snapshot: &mut Value, prior: Option<&Value>) -> Vec<Kept>
         };
         let stored_percent = stored.get("utilization").and_then(Value::as_f64);
         let fresh_percent = fresh.get("utilization").and_then(Value::as_f64);
-        let same_window = match (reset_secs(stored), reset_secs(fresh)) {
-            (Some(stored_reset), Some(fresh_reset)) => (fresh_reset - stored_reset).abs() <= SAME_WINDOW_SLACK_SECS,
-            _ => false,
-        };
+        let same_window = same_reset(stored, fresh);
         let stale = match (age, stored_percent) {
             // An old answer: the stored window stands, whatever it holds.
             (ReadAge::Older, _) => true,
-            // Same: a window with both resets is the stored one.
-            (_, Some(stored)) => same_window && fresh_percent.is_none_or(|p| p < stored),
+            // Same: a window with both resets is the stored one, unless its
+            // quota was reset in place.
+            (_, Some(old)) => same_window && fresh_percent.is_none_or(|p| p < old) && !reset_in_place(stored, fresh),
             (_, None) => false,
         };
         if !stale {
@@ -165,6 +193,29 @@ fn keep_stored_percent(snapshot: &mut Value, prior: Option<&Value>) -> Vec<Kept>
         }
     }
     kept
+}
+
+/// The windows of the snapshot about to be stored whose block a read lifted.
+/// Judged after `keep_stored_percent`: an old answer had every window put
+/// back, so it has none.
+fn resets_in_place(snapshot: &Value, prior: Option<&Value>) -> Vec<ResetInPlace> {
+    let (Some(windows), Some(prior_windows)) = (
+        snapshot.get("windows").and_then(Value::as_object),
+        prior.and_then(|p| p.get("windows")).and_then(Value::as_object),
+    ) else {
+        return Vec::new();
+    };
+    windows
+        .iter()
+        .filter_map(|(key, fresh)| {
+            let stored = prior_windows.get(key).filter(|stored| reset_in_place(stored, fresh))?;
+            Some(ResetInPlace {
+                window: key.clone(),
+                stored_percent: stored["utilization"].as_f64()?,
+                fresh_percent: fresh["utilization"].as_f64()?,
+            })
+        })
+        .collect()
 }
 
 /// Write `snapshot` under `key` unless `prior` is newer; true when written.
@@ -220,6 +271,17 @@ async fn store(
             id = origin.id.unwrap_or(""),
             fetched_at = %origin.fetched_at.to_rfc3339(),
             windows = %serde_json::json!(kept),
+        );
+    }
+    let resets = if keep_stored { resets_in_place(&snapshot, prior) } else { Vec::new() };
+    if !resets.is_empty() {
+        tracing::info!(
+            event = "plan_usage_reset_in_place",
+            key = %key,
+            source = origin.source,
+            id = origin.id.unwrap_or(""),
+            fetched_at = %origin.fetched_at.to_rfc3339(),
+            windows = %serde_json::json!(resets),
         );
     }
     snapshot["fetched_at"] = Value::String(origin.fetched_at.to_rfc3339());
@@ -730,3 +792,7 @@ mod tests {
         assert_eq!(stored(&db).await, Some(62.0));
     }
 }
+
+#[cfg(test)]
+#[path = "plan_usage_order_reset_tests.rs"]
+mod reset_tests;

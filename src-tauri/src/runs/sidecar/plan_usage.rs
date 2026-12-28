@@ -32,7 +32,8 @@ pub(super) async fn load_plan_usage_snapshot(db_pool: &sqlx::SqlitePool, key: &s
 /// Copy the live `status`/`status_at` per window from a prior snapshot onto a
 /// freshly-built one. The `/usage` control response and `system/init` carry
 /// `utilization` but no status, while `rate_limit_event`s carry live status —
-/// so a `/usage` write must keep the status an event left.
+/// so a `/usage` write must keep the status an event left — except a block
+/// the quota was reset in place (`plan_usage_order::reset_in_place`).
 pub(super) fn merge_prior_window_status(snapshot: &mut Value, prior: &Option<Value>) {
     let Some(prior_windows) = prior
         .as_ref()
@@ -43,6 +44,10 @@ pub(super) fn merge_prior_window_status(snapshot: &mut Value, prior: &Option<Val
     };
     if let Some(windows) = snapshot.get_mut("windows").and_then(|v| v.as_object_mut()) {
         for (key, win) in windows.iter_mut() {
+            // The block belonged to the quota that was reset in place.
+            if prior_windows.get(key).is_some_and(|p| crate::runs::plan_usage_order::reset_in_place(p, win)) {
+                continue;
+            }
             let (Some(obj), Some(prior_win)) = (
                 win.as_object_mut(),
                 prior_windows.get(key).and_then(|v| v.as_object()),
@@ -241,6 +246,34 @@ mod plan_usage_tests {
         }));
         merge_prior_window_status(&mut fresh, &prior);
         assert_eq!(fresh["windows"]["five_hour"]["status"].as_str(), Some("blocked"));
+    }
+
+    #[test]
+    fn merge_drops_a_block_the_quota_was_reset_in_place() {
+        // 2026-12-25: the week hit its limit, then Anthropic reset the quota
+        // and kept the week's reset; `/usage` reads it at 0%.
+        let merge = |percent: f64| {
+            let mut fresh = serde_json::json!({
+                "windows": {
+                    "seven_day": { "utilization": percent, "resets_at": "2026-12-30T11:00:00+00:00", "status": null, "status_at": null },
+                    "seven_day_opus": { "utilization": percent, "resets_at": "2026-12-30T11:00:00+00:00", "status": null, "status_at": null },
+                }
+            });
+            let blocked = serde_json::json!({ "utilization": 100.0, "resets_at": "2026-12-30T11:00:00+00:00", "status": "blocked", "status_at": "2026-12-25T07:04:58Z" });
+            let prior = Some(serde_json::json!({ "windows": { "seven_day": blocked, "seven_day_opus": blocked } }));
+            merge_prior_window_status(&mut fresh, &prior);
+            fresh["windows"].clone()
+        };
+        let reset = merge(0.0);
+        for key in ["seven_day", "seven_day_opus"] {
+            assert_eq!(reset[key]["utilization"].as_f64(), Some(0.0));
+            assert!(reset[key]["status"].is_null(), "{key}");
+            assert!(reset[key]["status_at"].is_null(), "{key}");
+        }
+        // A few % lower is a late answer: the block stays.
+        let late = merge(95.0);
+        assert_eq!(late["seven_day"]["status"].as_str(), Some("blocked"));
+        assert_eq!(late["seven_day_opus"]["status_at"].as_str(), Some("2026-12-25T07:04:58Z"));
     }
 
     #[test]
