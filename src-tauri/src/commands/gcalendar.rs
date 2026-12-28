@@ -65,6 +65,7 @@ pub struct CalEvent {
     pub account_label: String,
     pub calendar_id: String,
     pub calendar_summary: String,
+    /// Empty when the event has no title; the UI shows its translated placeholder.
     pub title: String,
     /// RFC3339 datetime for timed events, or `YYYY-MM-DD` for all-day events.
     pub start: String,
@@ -546,7 +547,7 @@ fn map_event_entry(
         account_label: account_label.to_string(),
         calendar_id: calendar_id.to_string(),
         calendar_summary: calendar_summary.to_string(),
-        title: ev.summary.unwrap_or_else(|| "(no title)".to_string()),
+        title: ev.summary.unwrap_or_default(),
         start,
         end,
         all_day: all_day_s,
@@ -801,3 +802,7 @@ fn urlencoding_component(s: &str) -> String {
     }
     out
 }
+
+#[cfg(test)]
+#[path = "gcalendar_tests.rs"]
+mod tests;

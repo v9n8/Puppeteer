@@ -24,6 +24,8 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
+const titleOf = (ev: CalEvent) => ev.title || t('calendar.noTitle')
+
 const HOUR_HEIGHT = 44 // px per hour
 
 /** Click an empty spot in a day column → create an event at that hour. */
@@ -181,9 +183,9 @@ onMounted(() => {
             type="button"
             class="truncate rounded px-1 py-0.5 text-left text-2xs"
             :style="{ backgroundColor: colorFor(p.ev.account_id), color: readableTextOn(colorFor(p.ev.account_id)) }"
-            :title="p.ev.title"
+            :title="titleOf(p.ev)"
             @click="emit('select', p.ev)"
-          >{{ p.ev.title }}</button>
+          >{{ titleOf(p.ev) }}</button>
         </div>
       </div>
     </div>
@@ -250,10 +252,10 @@ onMounted(() => {
                 backgroundColor: colorFor(b.ev.account_id),
                 color: readableTextOn(colorFor(b.ev.account_id)),
               }"
-              :title="b.ev.title"
+              :title="titleOf(b.ev)"
               @click.stop="emit('select', b.ev)"
             >
-              <div class="font-medium truncate">{{ b.ev.title }}</div>
+              <div class="font-medium truncate">{{ titleOf(b.ev) }}</div>
               <div class="truncate">
                 {{ hhmm(b.start) }}<span v-if="isOngoing(b.ev, today)" class="font-medium"> · {{ t('calendar.view.ongoing') }}</span>
               </div>

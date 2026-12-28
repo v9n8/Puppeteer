@@ -6,6 +6,7 @@
   "connectInSettings": "Kết nối trong Cài đặt",
   "missingWriteWarning": "Các tài khoản chưa cấp quyền ghi lịch:",
   "missingWriteHint": "Cần kết nối lại (xóa rồi thêm lại trong Cài đặt) để tạo/sửa/xóa sự kiện.",
+  "noTitle": "(Không có tiêu đề)",
   "view": {
     "displayOptions": "Tùy chọn hiển thị",
     "viewMode": "Chế độ xem",
@@ -123,6 +124,10 @@
     "sat": "T7",
     "sun": "CN",
     "more": "+{n} nữa"
+  },
+  "reminder": {
+    "startingNow": "đang bắt đầu",
+    "startsIn": "bắt đầu sau {n} phút | bắt đầu sau {n} phút"
   },
   "window": {
     "title": "Lịch"

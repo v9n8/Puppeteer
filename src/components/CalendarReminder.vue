@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, onBeforeUnmount, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { isPermissionGranted, requestPermission } from '@tauri-apps/plugin-notification'
 import { invoke } from '@/lib/tauri'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
@@ -17,6 +18,7 @@ import { parseEventTime } from '@/lib/calendar'
  */
 
 const store = useGoogleCalendarStore()
+const { t } = useI18n()
 
 const FETCH_INTERVAL_MS = 15 * 60 * 1000 // re-pull the reminder window every 15 min
 const SAFETY_MARGIN_MS = 5 * 60 * 1000 // extra buffer so a late/failed fetch can't miss a reminder
@@ -78,10 +80,10 @@ function fireDue() {
 
     const start = parseEventTime(ev).start
     const mins = Math.max(0, Math.round((startMs - now) / 60000))
-    const when = mins <= 0 ? 'starting now' : `starts in ${mins} min`
+    const when = mins <= 0 ? t('calendar.reminder.startingNow') : t('calendar.reminder.startsIn', { n: mins }, mins)
     const body = `${fmtTime(start)} · ${when}${ev.account_label ? ` · ${ev.account_label}` : ''}`
     invoke('show_calendar_reminder', {
-      title: ev.title || 'Event',
+      title: ev.title || t('calendar.noTitle'),
       body,
       eventId: ev.id,
     }).catch(() => { /* ignore — best-effort */ })

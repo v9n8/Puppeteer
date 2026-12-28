@@ -19,6 +19,7 @@ import {
   type EventReminderOverride,
 } from '@/stores/googleCalendar'
 import { useToast } from '@/composables/useToast'
+import { backendErrorText } from '@/lib/backendError'
 import { parseEventTime, fmtLocal, addDays } from '@/lib/calendar'
 import { enterUnlessIme } from '@/lib/imeKey'
 
@@ -129,7 +130,7 @@ function reset() {
   if (props.mode === 'edit' && props.event) {
     const ev = props.event
     const p = parseEventTime(ev)
-    form.title = ev.title === '(no title)' ? '' : ev.title
+    form.title = ev.title
     form.accountId = ev.account_id
     form.calendarId = ev.calendar_id
     form.allDay = p.allDay
@@ -328,7 +329,7 @@ async function submit() {
     toast.error(
       isAuthError(msg)
         ? t('calendar.editor.saveAuthError')
-        : t('calendar.editor.saveFailed', { msg }),
+        : t('calendar.editor.saveFailed', { msg: backendErrorText(e, t) }),
     )
   } finally {
     submitting.value = false

@@ -112,6 +112,7 @@ export interface CalEvent {
   account_label: string
   calendar_id: string
   calendar_summary: string
+  /** Empty when the event has no title; the UI shows its translated placeholder. */
   title: string
   start: string
   end: string

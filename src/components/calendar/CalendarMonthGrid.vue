@@ -122,7 +122,7 @@ function hhmm(d: Date) {
             :key="ev.id + ev.calendar_id"
             type="button"
             class="flex items-center gap-1 rounded px-1 py-0.5 text-left text-2xs leading-tight hover:bg-accent transition-colors"
-            :title="ev.title"
+            :title="ev.title || t('calendar.noTitle')"
             @click="emit('select', ev)"
           >
             <span
@@ -130,7 +130,7 @@ function hhmm(d: Date) {
               :style="{ backgroundColor: colorFor(ev.account_id) }"
             />
             <span class="truncate">
-              <span v-if="!allDay" class="text-muted-foreground">{{ hhmm(start) }} </span>{{ ev.title }}
+              <span v-if="!allDay" class="text-muted-foreground">{{ hhmm(start) }} </span>{{ ev.title || t('calendar.noTitle') }}
             </span>
           </button>
           <button

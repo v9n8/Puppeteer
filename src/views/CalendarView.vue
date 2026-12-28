@@ -21,6 +21,7 @@ import { useGoogleCalendarStore, type CalEvent } from '@/stores/googleCalendar'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
+import { backendErrorText } from '@/lib/backendError'
 import { isAuthError } from '@/stores/googleCalendar'
 import { parseEventTime, sameDay, addDays } from '@/lib/calendar'
 import { solarToLunar } from '@/lib/lunar'
@@ -151,7 +152,7 @@ async function confirmDelete() {
   if (!ev) return
   const ok = await confirm({
     title: t('calendar.view.deleteTitle'),
-    message: t('calendar.view.deleteMessage', { name: ev.title }),
+    message: t('calendar.view.deleteMessage', { name: ev.title || t('calendar.noTitle') }),
     confirmLabel: t('common.delete'),
     cancelLabel: t('common.cancel'),
     variant: 'destructive',
@@ -166,7 +167,7 @@ async function confirmDelete() {
     toast.error(
       isAuthError(msg)
         ? t('calendar.view.deleteAuthError')
-        : t('calendar.view.deleteFailed', { msg }),
+        : t('calendar.view.deleteFailed', { msg: backendErrorText(e, t) }),
     )
   }
 }
@@ -624,7 +625,7 @@ function openForAccount(url: string) {
             :style="{ backgroundColor: store.colorFor(selected.account_id) }"
           />
           <div class="pl-3">
-            <h2 class="text-lg font-semibold leading-snug break-words">{{ store.translated(selected.title) }}</h2>
+            <h2 class="text-lg font-semibold leading-snug break-words">{{ store.translated(selected.title) || t('calendar.noTitle') }}</h2>
             <div class="mt-2 flex flex-wrap items-center gap-1.5">
               <Badge :tone="selectedParsed.allDay ? 'info' : 'primary'" size="sm">
                 {{ selectedParsed.allDay ? t('calendar.view.allDay') : t('calendar.view.timed') }}
@@ -797,7 +798,7 @@ function openForAccount(url: string) {
             :style="{ backgroundColor: store.colorFor(ev.account_id) }"
           />
           <span class="w-14 shrink-0 text-xs tabular-nums text-muted-foreground">{{ eventTimeShort(ev) }}</span>
-          <span class="min-w-0 flex-1 truncate text-sm text-foreground">{{ store.translated(ev.title) }}</span>
+          <span class="min-w-0 flex-1 truncate text-sm text-foreground">{{ store.translated(ev.title) || t('calendar.noTitle') }}</span>
         </button>
       </div>
     </Modal>
