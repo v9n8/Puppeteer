@@ -114,6 +114,13 @@ export interface TestConnectionResult {
   message: string
 }
 
+/** `import_mcp_server` result — mirrors the Rust `McpImport`: the new server, and the env / header
+ *  keys whose value the file left empty (env first, each part sorted). */
+export interface McpImport {
+  server: McpServer
+  empty_value_keys: string[]
+}
+
 /** One env var / header of a pasted draft — mirrors the Rust `PastedValue`. */
 export interface PastedValue {
   key: string
@@ -269,14 +276,15 @@ export const useMcpServersStore = defineStore('mcpServers', () => {
     })
   }
 
-  async function exportServer(id: string, path: string): Promise<void> {
-    await invoke('export_mcp_server', { id, path })
+  /** Without `includeSecrets` the file keeps the key names with empty values. */
+  async function exportServer(id: string, path: string, includeSecrets = false): Promise<void> {
+    await invoke('export_mcp_server', { id, path, includeSecrets })
   }
 
-  async function importServer(path: string): Promise<McpServer> {
-    const server = await invoke<McpServer>('import_mcp_server', { path })
+  async function importServer(path: string): Promise<McpImport> {
+    const imported = await invoke<McpImport>('import_mcp_server', { path })
     await fetchServers()
-    return server
+    return imported
   }
 
   return {

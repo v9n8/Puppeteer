@@ -503,8 +503,9 @@ async function handleImport() {
   if (!selected) return
   importing.value = true
   try {
-    const server = await store.importServer(selected as string)
-    toast.success(t('mcp.list.toast.imported'))
+    const { server, empty_value_keys: emptyKeys } = await store.importServer(selected as string)
+    if (emptyKeys.length) toast.info(t('mcp.list.toast.importedNeedsValues', { keys: emptyKeys.join(', ') }), 8000)
+    else toast.success(t('mcp.list.toast.imported'))
     void select(server.id)
   } catch (e) {
     toastError(e, { summary: t('mcp.list.toast.importFailed') })
@@ -513,14 +514,14 @@ async function handleImport() {
   }
 }
 
-async function handleExport(server: McpServer) {
+async function handleExport(server: McpServer, includeSecrets: boolean) {
   const destPath = await save({
     defaultPath: `${server.name}.json`,
     filters: [{ name: 'JSON', extensions: ['json'] }],
   })
   if (!destPath) return
   try {
-    await store.exportServer(server.id, destPath)
+    await store.exportServer(server.id, destPath, includeSecrets)
     toast.success(t('mcp.list.toast.exported'))
   } catch (e) {
     toastError(e, { summary: t('mcp.list.toast.exportFailed') })
@@ -832,7 +833,7 @@ function dotClass(row: McpRow): string {
         :toggling="togglingId === selectedServer.id"
         @saved="onSaved"
         @toggle-enabled="handleToggleEnabled(selectedServer)"
-        @export="handleExport(selectedServer)"
+        @export="handleExport(selectedServer, $event)"
         @duplicate="handleDuplicate(selectedServer)"
         @delete="handleDelete(selectedServer)"
       />

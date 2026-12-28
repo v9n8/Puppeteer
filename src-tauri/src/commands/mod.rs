@@ -51,6 +51,7 @@ pub mod lists_sync;
 pub(crate) mod log_carry;
 pub mod mcp;
 pub mod mcp_effective;
+pub mod mcp_export;
 pub mod mcp_impact;
 pub mod mcp_packages;
 pub mod mcp_preflight;

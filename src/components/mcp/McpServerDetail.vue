@@ -63,7 +63,8 @@ const emit = defineEmits<{
   /** Saved; a created server reports its new id. */
   saved: [id: string]
   toggleEnabled: []
-  export: []
+  /** `true`: the file carries the secret values too. */
+  export: [includeSecrets: boolean]
   duplicate: []
   delete: []
 }>()
@@ -255,9 +256,13 @@ defineExpose({ dirty })
               <MoreHorizontal class="h-3.5 w-3.5" />
             </Button>
           </template>
-          <DropdownItem @click="emit('export')">
+          <DropdownItem @click="emit('export', false)">
             <Download class="h-3.5 w-3.5" />
             {{ t('mcp.list.exportTitle') }}
+          </DropdownItem>
+          <DropdownItem :title="t('mcp.list.exportWithSecretsHint')" @click="emit('export', true)">
+            <Download class="h-3.5 w-3.5" />
+            {{ t('mcp.list.exportWithSecrets') }}
           </DropdownItem>
           <DropdownItem @click="emit('duplicate')">
             <Copy class="h-3.5 w-3.5" />

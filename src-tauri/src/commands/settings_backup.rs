@@ -927,23 +927,25 @@ async fn resolve_project(db: &Db, project: &Option<ProjectRef>) -> Option<String
         .flatten()
 }
 
-fn write_private_file(path: &str, data: &[u8]) -> Result<(), String> {
+/// 0600 before a byte goes in (`mode` only covers a new file); a failed chmod keeps the old content.
+/// Windows has no mode bits: the file takes the folder's inherited ACL.
+pub(crate) fn write_private_file(path: &str, data: &[u8]) -> Result<(), String> {
     use std::io::Write;
     let mut options = std::fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
+    options.write(true).create(true).truncate(false);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
     }
     let mut file = options.open(path).map_err(|e| format!("{path}: {e}"))?;
-    file.write_all(data).map_err(|e| format!("{path}: {e}"))?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+        file.set_permissions(std::fs::Permissions::from_mode(0o600)).map_err(|e| format!("{path}: {e}"))?;
     }
-    Ok(())
+    file.set_len(0).map_err(|e| format!("{path}: {e}"))?;
+    file.write_all(data).map_err(|e| format!("{path}: {e}"))
 }
 
 fn read_bundle(path: &str) -> Result<Bundle, String> {

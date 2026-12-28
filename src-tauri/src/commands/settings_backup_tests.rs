@@ -974,3 +974,32 @@ async fn id_by_folds_case_for_azure_labels_only() {
     assert_eq!(id_by(&db, "aws_accounts", "label", "main").await.unwrap().as_deref(), Some("aw1"));
     assert_eq!(id_by(&db, "aws_accounts", "label", "MAIN").await.unwrap(), None);
 }
+
+// The writer reopens an existing file without truncating it (the chmod comes first), so it must
+// still drop every old byte, and an old 0644 file ends owner-only.
+#[cfg(unix)]
+#[test]
+fn a_private_file_is_owner_only_and_fully_replaced() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("puppeteer-backup-private-{}", Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("old.puppeteer-backup");
+    std::fs::write(&path, "an older and longer backup body").unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+    write_private_file(&path.to_string_lossy(), b"new").unwrap();
+    assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+    assert_eq!(std::fs::read(&path).unwrap(), b"new");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+// The end state above is the same for a writer that writes first and chmods after, so the order is
+// guarded on the source: 0600 before a byte goes in, and a failed chmod is not ignored.
+#[test]
+fn the_private_writer_chmods_before_it_writes() {
+    let src = include_str!("settings_backup.rs").replace("\r\n", "\n");
+    let body = crate::commands::accounts_sync::tests::fn_body(&src, "write_private_file");
+    let at = |needle: &str| body.find(needle).unwrap_or_else(|| panic!("{needle} not in:\n{body}"));
+    assert!(at("set_permissions(") < at("write_all("), "{body}");
+    assert!(at("set_permissions(") < at("set_len(0)"), "{body}");
+    assert!(!body.contains("let _ ="), "{body}");
+}

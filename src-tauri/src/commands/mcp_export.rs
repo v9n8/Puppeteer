@@ -1,0 +1,238 @@
+//! An MCP server as a portable JSON file, and back. People share that file (chat, a repo), so by
+//! default it keeps the env / header KEY names with empty values; the values go in only when the
+//! user picks the export that says so. Either way the file is owner-only (0600 on Unix; Windows has
+//! no mode bits, so it takes the folder's inherited ACL). Moving machines with the secrets: the
+//! password-sealed settings backup (settings_backup.rs).
+
+use super::lists_sync::mcp_changed;
+use super::mcp::{get_mcp_server, insert_export, McpServer, McpServerExport};
+use super::settings_backup::write_private_file;
+use crate::db::Db;
+use crate::secrets;
+use serde::Serialize;
+use std::collections::HashMap;
+use tauri::{AppHandle, State};
+
+/// (env, headers) KEY → VALUE, as the Keychain holds them.
+type SecretValues = (HashMap<String, String>, HashMap<String, String>);
+
+/// What an import made, and the keys whose value the file left empty (env first, each part
+/// sorted), so the UI can ask the user to fill them in.
+#[derive(Debug, Serialize)]
+pub struct McpImport {
+    pub server: McpServer,
+    pub empty_value_keys: Vec<String>,
+}
+
+/// `server` in the file shape. `values` `None` → every value `""`. The keys come from the server
+/// row either way, so a Keychain entry the server no longer uses never reaches the file.
+pub(crate) fn export_file(server: McpServer, values: Option<SecretValues>) -> McpServerExport {
+    let (env, headers) = values.unwrap_or_default();
+    let pick = |keys: &[String], from: &HashMap<String, String>| -> HashMap<String, String> {
+        keys.iter()
+            .map(|k| (k.clone(), from.get(k).cloned().unwrap_or_default()))
+            .collect()
+    };
+    McpServerExport {
+        env: pick(&server.env_keys, &env),
+        headers: pick(&server.header_keys, &headers),
+        name: server.name,
+        description: server.description,
+        transport: server.transport,
+        command: server.command,
+        args: server.args,
+        url: server.url,
+        enabled: server.enabled,
+    }
+}
+
+fn write_export(path: &str, export: &McpServerExport) -> Result<(), String> {
+    let json = serde_json::to_string_pretty(export).map_err(|e| e.to_string())?;
+    write_private_file(path, json.as_bytes())
+}
+
+pub(crate) fn empty_value_keys(export: &McpServerExport) -> Vec<String> {
+    let empty = |values: &HashMap<String, String>| {
+        let mut keys: Vec<String> = values
+            .iter()
+            .filter(|(_, v)| v.is_empty())
+            .map(|(k, _)| k.clone())
+            .collect();
+        keys.sort();
+        keys
+    };
+    let mut keys = empty(&export.env);
+    keys.extend(empty(&export.headers));
+    keys
+}
+
+/// `include_secrets` missing (an older caller) → the file without values.
+#[tauri::command]
+pub async fn export_mcp_server(
+    db: State<'_, Db>,
+    id: String,
+    path: String,
+    include_secrets: Option<bool>,
+) -> Result<(), String> {
+    let server = get_mcp_server(db, id.clone()).await?;
+    // The Keychain is read only when the user picked the export with values.
+    let values = include_secrets.unwrap_or(false).then(|| {
+        let secret = secrets::get_mcp_secrets(&id);
+        (secret.env, secret.headers)
+    });
+    write_export(&path, &export_file(server, values))
+}
+
+#[tauri::command]
+pub async fn import_mcp_server(app: AppHandle, db: State<'_, Db>, path: String) -> Result<McpImport, String> {
+    let raw = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    let mut export: McpServerExport =
+        serde_json::from_str(&raw).map_err(|e| format!("Invalid MCP export file: {}", e))?;
+
+    // Unique name: append a suffix if taken, so import never clobbers.
+    export.name = unique_name(db.inner(), &export.name).await?;
+    let id = insert_export(db.inner(), &export).await?;
+
+    // An empty value is stored as "", like a key added in the editor without one: the editor then
+    // shows the key with an empty field to fill.
+    secrets::set_mcp_secrets(&id, &export.env, &export.headers)
+        .map_err(|e| format!("Failed to store secrets: {}", e))?;
+    mcp_changed(&app);
+
+    let server = get_mcp_server(db, id).await?;
+    Ok(McpImport { server, empty_value_keys: empty_value_keys(&export) })
+}
+
+async fn unique_name(db: &Db, base: &str) -> Result<String, String> {
+    let mut candidate = base.to_string();
+    let mut n = 1;
+    loop {
+        let hit = sqlx::query("SELECT id FROM mcp_servers WHERE name = ?")
+            .bind(&candidate)
+            .fetch_optional(db)
+            .await
+            .map_err(|e| e.to_string())?;
+        if hit.is_none() {
+            return Ok(candidate);
+        }
+        n += 1;
+        candidate = format!("{}-{}", base, n);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn map(pairs: &[(&str, &str)]) -> HashMap<String, String> {
+        pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+    }
+
+    fn server() -> McpServer {
+        McpServer {
+            id: "s1".into(),
+            name: "docs".into(),
+            description: "Docs search".into(),
+            transport: "http".into(),
+            command: None,
+            args: vec![],
+            url: Some("https://mcp.example.test/mcp".into()),
+            env_keys: vec!["A".into(), "B".into()],
+            header_keys: vec!["Authorization".into()],
+            enabled: true,
+            created_at: "c".into(),
+            proposal: Default::default(),
+            connector_access: None,
+        }
+    }
+
+    fn temp_dir() -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("puppeteer-mcp-export-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_default_export_keeps_the_keys_and_blanks_every_value() {
+        let export = export_file(server(), None);
+        assert_eq!(export.env, map(&[("A", ""), ("B", "")]));
+        assert_eq!(export.headers, map(&[("Authorization", "")]));
+        assert_eq!(export.name, "docs");
+        assert_eq!(export.url.as_deref(), Some("https://mcp.example.test/mcp"));
+    }
+
+    #[test]
+    fn an_export_with_secrets_carries_the_stored_values() {
+        // "stale" is in the Keychain map but no longer a key of the server: it stays out.
+        let env = map(&[("A", "fake-sk-1"), ("stale", "fake-old")]);
+        let headers = map(&[("Authorization", "Bearer fake-token")]);
+        let export = export_file(server(), Some((env, headers)));
+        assert_eq!(export.env, map(&[("A", "fake-sk-1"), ("B", "")]));
+        assert_eq!(export.headers, map(&[("Authorization", "Bearer fake-token")]));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_file_is_owner_only_new_or_overwritten() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = temp_dir();
+        let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+
+        let fresh = dir.join("new.json");
+        write_export(&fresh.to_string_lossy(), &export_file(server(), None)).unwrap();
+        assert_eq!(mode(&fresh), 0o600);
+
+        let old = dir.join("old.json");
+        std::fs::write(&old, "x".repeat(4096)).unwrap();
+        std::fs::set_permissions(&old, std::fs::Permissions::from_mode(0o644)).unwrap();
+        write_export(&old.to_string_lossy(), &export_file(server(), None)).unwrap();
+        assert_eq!(mode(&old), 0o600);
+        let back: McpServerExport = serde_json::from_str(&std::fs::read_to_string(&old).unwrap()).unwrap();
+        assert_eq!(back.name, "docs");
+
+        let missing = dir.join("no-such-dir").join("x.json");
+        let err = write_export(&missing.to_string_lossy(), &export_file(server(), None)).unwrap_err();
+        assert!(err.contains("no-such-dir"), "{err}");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    // The owner-only order lives in `write_private_file` (guarded in settings_backup's tests); an
+    // export that writes the file any other way would skip it.
+    #[test]
+    fn the_export_goes_through_the_owner_only_writer() {
+        let src = include_str!("mcp_export.rs").replace("\r\n", "\n");
+        let body = crate::commands::accounts_sync::tests::fn_body(&src, "write_export");
+        assert!(body.contains("write_private_file(path,"), "{body}");
+        assert!(!body.contains("fs::write") && !body.contains("File::create"), "{body}");
+    }
+
+    #[tokio::test]
+    async fn an_import_of_a_valueless_file_keeps_the_key_names() {
+        let db = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+
+        let json = serde_json::to_string_pretty(&export_file(server(), None)).unwrap();
+        let export: McpServerExport = serde_json::from_str(&json).unwrap();
+        let id = insert_export(&db, &export).await.unwrap();
+        let row = crate::trash_kinds::mcp_server::live_server(&db, &id).await.unwrap();
+        let mut env_keys = row.env_keys.clone();
+        env_keys.sort();
+        assert_eq!(env_keys, ["A", "B"]);
+        assert_eq!(row.header_keys, ["Authorization"]);
+        assert_eq!(empty_value_keys(&export), ["A", "B", "Authorization"]);
+
+        let full = export_file(
+            server(),
+            Some((map(&[("A", "fake-1"), ("B", "fake-2")]), map(&[("Authorization", "Bearer fake")]))),
+        );
+        assert!(empty_value_keys(&full).is_empty());
+
+        // A server without secrets (e.g. stdio) has nothing to fill in.
+        let bare = McpServerExport { env: HashMap::new(), headers: HashMap::new(), ..full };
+        assert!(empty_value_keys(&bare).is_empty());
+    }
+}

@@ -110,8 +110,8 @@ pub struct TestConnectionResult {
     pub message: String,
 }
 
-/// Portable export/import shape — INCLUDES secret VALUEs (user action to a
-/// file of their choice; the UI warns the file contains secrets).
+/// Portable export/import shape (`mcp_export.rs`). Secret VALUEs are `""` unless the user
+/// picked the export with values.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct McpServerExport {
     pub name: String,
@@ -552,44 +552,6 @@ pub fn parse_mcp_setup_text(text: String) -> Result<Vec<crate::import::paste::Pa
     Ok(crate::import::paste::parse(&text))
 }
 
-#[tauri::command]
-pub async fn export_mcp_server(db: State<'_, Db>, id: String, path: String) -> Result<(), String> {
-    let server = get_mcp_server(db, id.clone()).await?;
-    // Export INCLUDES secret VALUEs (user-initiated to a chosen file).
-    let secret = secrets::get_mcp_secrets(&id);
-    let export = McpServerExport {
-        name: server.name,
-        description: server.description,
-        transport: server.transport,
-        command: server.command,
-        args: server.args,
-        url: server.url,
-        env: secret.env,
-        headers: secret.headers,
-        enabled: server.enabled,
-    };
-    let json = serde_json::to_string_pretty(&export).map_err(|e| e.to_string())?;
-    std::fs::write(&path, json).map_err(|e| e.to_string())?;
-    Ok(())
-}
-
-#[tauri::command]
-pub async fn import_mcp_server(app: AppHandle, db: State<'_, Db>, path: String) -> Result<McpServer, String> {
-    let raw = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
-    let mut export: McpServerExport =
-        serde_json::from_str(&raw).map_err(|e| format!("Invalid MCP export file: {}", e))?;
-
-    // Unique name: append a suffix if taken, so import never clobbers.
-    export.name = unique_name(db.inner(), &export.name).await?;
-    let id = insert_export(db.inner(), &export).await?;
-
-    secrets::set_mcp_secrets(&id, &export.env, &export.headers)
-        .map_err(|e| format!("Failed to store secrets: {}", e))?;
-    mcp_changed(&app);
-
-    get_mcp_server(db, id).await
-}
-
 /// Validate `export` and insert it as a new server under its own name, returning the new id. Only
 /// the env / header KEY names reach SQLite; the caller stores the VALUEs in the Keychain.
 pub(crate) async fn insert_export(db: &Db, export: &McpServerExport) -> Result<String, String> {
@@ -752,23 +714,6 @@ pub(crate) async fn import_backup_mcp(
         }
     }
     Ok((outcome, note))
-}
-
-async fn unique_name(db: &Db, base: &str) -> Result<String, String> {
-    let mut candidate = base.to_string();
-    let mut n = 1;
-    loop {
-        let hit = sqlx::query("SELECT id FROM mcp_servers WHERE name = ?")
-            .bind(&candidate)
-            .fetch_optional(db)
-            .await
-            .map_err(|e| e.to_string())?;
-        if hit.is_none() {
-            return Ok(candidate);
-        }
-        n += 1;
-        candidate = format!("{}-{}", base, n);
-    }
 }
 
 // ---- Test connection -------------------------------------------------------

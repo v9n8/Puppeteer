@@ -58,7 +58,7 @@ macro_rules! register_commands {
             update_gitlab_account, validate_gitlab_account,
         };
         use crate::commands::mcp::{
-            create_mcp_server, delete_mcp_server, export_mcp_server, get_mcp_server, import_mcp_server, parse_mcp_setup_text,
+            create_mcp_server, delete_mcp_server, get_mcp_server, parse_mcp_setup_text,
             list_mcp_servers, list_project_builtin_mcp, list_project_mcp_servers, set_builtin_mcp_enabled,
             set_project_builtin_mcp_enabled, set_project_mcp_servers, test_mcp_connection, update_mcp_server,
         };
@@ -237,8 +237,8 @@ macro_rules! register_commands {
             set_project_builtin_mcp_enabled,
             set_builtin_mcp_enabled,
             test_mcp_connection,
-            export_mcp_server,
-            import_mcp_server,
+            commands::mcp_export::export_mcp_server,
+            commands::mcp_export::import_mcp_server,
             parse_mcp_setup_text,
             commands::mcp_setup::draft_mcp_servers,
             list_google_accounts,
