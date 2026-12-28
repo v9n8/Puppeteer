@@ -46,8 +46,8 @@ const EVIDENCE = {
   cliBroker: {
     github: [['src-tauri/src/runs/broker/token.rs', 'FROM github_accounts']],
     gitlab: [['src-tauri/src/runs/broker/token.rs', 'FROM gitlab_accounts']],
-    aws: [['src-tauri/src/runs/broker/token.rs', 'FROM aws_accounts']],
-    azure: [['src-tauri/src/runs/broker/token.rs', 'FROM azure_accounts']],
+    aws: [['src-tauri/src/runs/broker/cloud_token.rs', 'FROM aws_accounts']],
+    azure: [['src-tauri/src/runs/broker/cloud_token.rs', 'FROM azure_accounts']],
   },
   prInbox: {
     github: [['src-tauri/src/pr_inbox/fetch.rs', 'FROM github_accounts WHERE username IS NOT NULL'], ['src/views/PrInboxView.vue', 'useGithubAccountsStore']],

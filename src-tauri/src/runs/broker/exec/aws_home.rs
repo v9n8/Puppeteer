@@ -113,7 +113,7 @@ fn for_grant_in(
     prepare_in(parent, &new_name(), &mode).map(Some).map_err(failed)
 }
 
-/// The app's own `aws configure export-credentials` (`token.rs`): a profile
+/// The app's own `aws configure export-credentials` (`cloud_token.rs`): a profile
 /// home with the user's real `~/.aws/config` and `credentials` (an app-env
 /// override of those is ignored there, as before).
 pub fn for_export() -> Result<AwsHome, String> {

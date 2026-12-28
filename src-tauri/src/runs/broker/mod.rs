@@ -15,6 +15,7 @@
 
 pub mod approver;
 pub mod audit;
+mod cloud_token;
 pub mod exec;
 pub mod github_inbox;
 pub(crate) mod git_pick;
