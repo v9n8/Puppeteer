@@ -10,9 +10,9 @@ import type { StreamEntry, StreamState } from './streamEvents'
 // What an engine turn the engine ran on its own (after a steer) is made of. A
 // prompt, an injected nudge, worker results or anything else means something
 // else started it.
-const ENGINE_TURN_KINDS = new Set(['system', 'text', 'thinking', 'tool', 'log', 'error', 'model-fallback'])
+const ENGINE_TURN_KINDS = new Set(['system', 'text', 'thinking', 'tool', 'log', 'error', 'model-fallback', 'notice'])
 // What may sit between a steer the engine did not use and its turn's result.
-const UNUSED_STEER_TAIL_KINDS = new Set(['text', 'thinking', 'log', 'error', 'system', 'model-fallback'])
+const UNUSED_STEER_TAIL_KINDS = new Set(['text', 'thinking', 'log', 'error', 'system', 'model-fallback', 'notice'])
 
 /**
  * Call right after a `result` is pushed. When the engine turn it closes was

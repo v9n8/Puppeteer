@@ -130,6 +130,7 @@
     "retryNowStatus": "Retrying ({attempt}/{max}) · error {status}",
     "compacting": "Compacting the conversation…"
   },
+  "engineNotice": "Claude Code: {text}",
   "activity": {
     "steps": "{count} step | {count} steps",
     "filesEdited": "{count} file edited | {count} files edited",

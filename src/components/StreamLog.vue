@@ -25,6 +25,7 @@ import LocalCommandMark from './sessions/LocalCommandMark.vue'
 import PromptImages from './sessions/PromptImages.vue'
 import StreamBashEditCard from './sessions/StreamBashEditCard.vue'
 import StreamToolEntry from './sessions/StreamToolEntry.vue'
+import EngineNoticeLine from './sessions/EngineNoticeLine.vue'
 import { CollapsibleMessage } from '@/components/ui'
 import { pickSurface, quoteTargetFor } from '@/lib/selectionSurface'
 import { selectionHost, selectionQuoteNote, selectionSurfaces, surfaceEls } from '@/composables/useSelectionSurface'
@@ -699,6 +700,8 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
         >{{ entry.level }}</span>
         <span class="whitespace-pre-wrap break-all">{{ entry.text }}</span>
       </div>
+
+      <EngineNoticeLine v-else-if="entry.kind === 'notice'" :level="entry.level" :text="entry.text" />
 
       <!-- the turn went on on the fallback model (AC-17) -->
       <div

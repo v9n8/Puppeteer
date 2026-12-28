@@ -152,6 +152,11 @@ export type StreamEntry = (
    * overloaded or unavailable. The next turn tries `model` again.
    */
   | { kind: 'model-fallback'; model: string; fallback: string }
+  /**
+   * A plain-text line the engine shows the user (`system` / `informational`): a hook's
+   * block reason, hook feedback, a notice. `level` as the engine sends it.
+   */
+  | { kind: 'notice'; level: string; text: string; toolUseId?: string }
 ) & { turnEndAt?: number; turnDurationMs?: number }
 
 /** Progress of a task (subagent, background shell…) as of its latest `task_*` event. */
@@ -222,6 +227,28 @@ function applyCompactBoundary(entries: StreamEntry[], e: Record<string, unknown>
   } else {
     entries.push({ kind: 'compact', summary: '', ...tokens })
   }
+}
+
+/**
+ * An `informational` line (a hook's block reason, hook feedback, a notice) as
+ * plain text; one without text adds nothing. The engine repeats a tool's
+ * progress line under one `tool_use_id`: the newest replaces the older line.
+ */
+function applyNotice(entries: StreamEntry[], e: Record<string, unknown>): void {
+  const text = typeof e.content === 'string' ? e.content.trim() : ''
+  if (!text) return
+  const level = typeof e.level === 'string' ? e.level : 'info'
+  const toolUseId = typeof e.tool_use_id === 'string' ? e.tool_use_id : undefined
+  const entry: StreamEntry = { kind: 'notice', level, text, ...(toolUseId ? { toolUseId } : {}) }
+  // A loop, not findLastIndex: tsconfig's lib is ES2020.
+  let at = -1
+  for (let i = entries.length - 1; toolUseId && i >= 0; i--) {
+    const x = entries[i]
+    if (x.kind === 'notice' && x.toolUseId === toolUseId) { at = i; break }
+  }
+  // A new object either way: StreamLog's v-memo keys on the entry's identity.
+  if (at >= 0) entries[at] = entry
+  else entries.push(entry)
 }
 
 /**
@@ -350,6 +377,12 @@ export function applyStreamEvent(
     const str = (v: unknown) => (typeof v === 'string' ? v : '')
     const fallback = str(e.fallback_model) || str(e.fallbackModel)
     if (fallback) state.entries.push({ kind: 'model-fallback', model: str(e.original_model) || str(e.originalModel), fallback })
+    return
+  }
+
+  // A hook's block reason and other engine notices (SDKInformationalMessage). Same key in a saved log.
+  if (type === 'system' && e.subtype === 'informational') {
+    applyNotice(state.entries, e)
     return
   }
 

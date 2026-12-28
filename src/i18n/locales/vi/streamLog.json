@@ -130,6 +130,7 @@
     "retryNowStatus": "Đang thử lại ({attempt}/{max}) · lỗi {status}",
     "compacting": "Đang nén hội thoại…"
   },
+  "engineNotice": "Claude Code báo: {text}",
   "activity": {
     "steps": "{count} bước | {count} bước",
     "filesEdited": "sửa {count} file | sửa {count} file",
