@@ -9,8 +9,9 @@
 // (`<CLAUDE_CONFIG_DIR or ~/.claude>/settings.json`), the one hasOwnHooks
 // reads. A project's files come with the repo, and plugins, skills and agents
 // may hold `mcp_tool` hooks: none of them run. The file is read once, when the
-// sidecar starts (USER_HOOKS_AT_START): an agent that writes a hook into it
-// mid-session gets nothing run in that session.
+// sidecar starts (USER_HOOKS_AT_START): a hook written into it mid-session is
+// not run by this sidecar; the next fresh sidecar of the session (a non-warm
+// turn, `runs::warm_idle`) reads the file again, as `claude --resume` does.
 //
 // A hook runs as the CLI runs one: through the shell, the hook input as JSON on
 // stdin, in the session folder, CLAUDE_PROJECT_DIR set, killed after its

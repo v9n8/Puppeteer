@@ -28,10 +28,10 @@ test('Settings › New sessions has the switch, on until turned off, and saves "
   assert.ok(SETTINGS_SEARCH_ROWS.ai.some((r) => r.id === 'ai-blockUserHooks' && r.labelKey === 'settings.ai.blockUserHooks'))
 })
 
-test('both languages say: Claude only, Codex runs its own, command hooks of the user file, they can approve, next turn', () => {
+test('both languages say: Claude only, Codex runs its own, command hooks of the user file, they can approve, SessionStart and SessionEnd never run, next turn', () => {
   for (const [lang, words] of [
-    ['en', ['Claude', 'Codex', 'command hooks', 'user settings file', 'approve', "session's next turn"]],
-    ['vi', ['Claude', 'Codex', 'hook dạng lệnh', 'file cài đặt người dùng', 'duyệt', 'lượt kế tiếp']],
+    ['en', ['Claude', 'Codex', 'command hooks', 'user settings file', 'approve', 'SessionStart and SessionEnd hooks', "session's next turn"]],
+    ['vi', ['Claude', 'Codex', 'hook dạng lệnh', 'file cài đặt người dùng', 'duyệt', 'hook SessionStart và SessionEnd', 'lượt kế tiếp']],
   ]) {
     const ai = JSON.parse(read(`../../i18n/locales/${lang}/settings.json`)).ai
     assert.ok(ai.blockUserHooks.includes('Claude'), lang)
