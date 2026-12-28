@@ -45,6 +45,16 @@ Exceptions (raw palette is OK): `Badge` `info` tone (violet), chart series color
 calendar event colors, decorations — data-driven palettes, not UI state. Text on a
 calendar colour is black or white, picked by `readableTextOn` (`lib/calendar.ts`).
 
+### Status, diff and chart tones
+
+Shared maps: import them instead of picking a colour per screen.
+
+| What | Source | Tones |
+|---|---|---|
+| Run status | `lib/runStatusTone.ts`: `runStatusTone(status)`, classes from `runStatusTextClass` / `runStatusBgClass` | running (phone: `streaming`) `info` · done `success` · failed (phone: `error`) `destructive` · cancelled `warning` · fetched `tag-violet` · other `muted-foreground` |
+| Diff add / delete | `lib/diffTone.ts`: `DIFF_ADD_*` / `DIFF_DEL_*` (row, text, stat, block, gutter, line) | raw emerald / red (data, like chart series), in every diff view and +N / −N count |
+| Chart text | `lib/chartTheme.ts` (`chartTheme`), read in a component through `useChartTheme()` (`composables/useChartTheme.ts`) | ticks `--muted-foreground`, grid `--border` at 60%, `--warning`, 13px × text scale; follows dark mode, colour theme and text size |
+
 ### Radius
 
 `rounded-sm` (6px) nav items, tabs, chips, dock rows, small icon buttons · `rounded-md`
@@ -151,14 +161,37 @@ Every icon-only button needs `:title` and `:aria-label`.
   a permission option), `round` for single choice. Never a hand-drawn box + `Check`.
 - **Loading**: `Spinner size="xs|sm|md|lg"` (12 / 14 / 16 / 24px) — never a bare
   `Loader2` + `animate-spin`.
-- **Status pill**: `Badge` (22px, 4px radius, 1px tone border, transparent fill) / `StatusBadge`; count pill: the one in `PageHeader`
-  (`#leading` slot for a back button or page icon).
+- **Status pill**: `Badge` (22px, 4px radius, 1px tone border, transparent fill) / `StatusBadge`; count pill: `CountPill` (see below; `PageHeader`
+  draws one for its `count`, and its `#leading` slot holds a back button or page icon).
 - **Key label**: `Kbd` — 20px chip, 12px / 500, 1px `border-border`, 4px radius; the one text size below 13px (Settings search hotkey).
 - **Panels**: `Card` — 10px radius, solid `border-border`; `#header` is a 44px
   transparent row (`px-3.5`) with a solid divider.
 - **Inline messages**: `Banner tone="destructive|warning|success|info"` (+ `#actions`
   slot for retry/dismiss) — `bg-card` with a solid 1px tone border, `px-3 py-2`;
   never a hand-copied tinted box.
+
+### Other primitives
+
+One row per primitive not covered above; the comment at the top of each file is
+its API. A new primitive in `src/components/ui/` gets a row here
+(`designSystemCoverage.test.mjs` fails otherwise).
+
+| Primitive | Use when |
+|---|---|
+| `CountPill` | a number beside a title, tab or sidebar row; `tone` `default` / `warning` / `danger` / `info`, `label` names the count for the tooltip and screen readers |
+| `Skeleton` | content is loading and its layout is known: compose blocks that mirror it (icon, text lines, badges); size and rounding by class |
+| `Textarea` | multi-line text: Input's look and sizes (§2) plus vertical resize |
+| `TimePicker` | a time of day (`HH:mm`, hours and minutes), the partner of `DatePicker` |
+| `DateRangePicker` | a from–to date range in one trigger (`v-model:from` / `v-model:to`) |
+| `CalendarMonth` | inside `DatePicker` only: its month grid, first column follows the locale's week start |
+| `ContextMenu` | a menu anchored to a point (right-click); same panel and items as `DropdownMenu` |
+| `DropdownSubmenu` | a menu row that opens a menu of its own beside it |
+| `DropdownLabel` | a group heading inside a menu or popover (sentence case) |
+| `DropdownSeparator` | the divider between groups of items in any menu |
+| `InfoTip` | ⓘ beside a label, for an explanation that would otherwise be a paragraph under the field; the `trigger` slot puts it on another control |
+| `CollapsibleMessage` | over-long message content: clamps the height behind a fade and a Show more / Show less toggle |
+| `ToastHost` | mounted once in `App.vue`; show toasts through `useToast`, never mount another |
+| `ImpactConfirmDialog` | mounted once in `App.vue`; before an operation that moves, clears or pauses things across projects, ask through `useImpactConfirm().confirmImpact()` |
 
 ## 5. Remote controller (`src/controller/`, phones)
 
