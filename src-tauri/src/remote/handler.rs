@@ -509,6 +509,8 @@ async fn handle_respond_permission(ctx: &HandlerCtx, cmd: &CmdPayload) {
         reason: None,
         // AskUserQuestion answers ride alongside an allow_once decision.
         answers: cmd.answers.clone(),
+        // The phone sends no picks: the sidecar splits its answer text.
+        picks: None,
         response: None,
         // Always from the phone is the desktop's Always: the engine may cache
         // the approval for the session (codex `acceptForSession`).

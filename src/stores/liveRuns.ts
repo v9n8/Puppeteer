@@ -786,7 +786,7 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
     runId: string,
     req: PermissionRequest,
     decision: 'allow' | 'deny' | 'ask',
-    opts: { reason?: string; remember?: boolean; answers?: Record<string, string>; autoRule?: boolean } = {},
+    opts: { reason?: string; remember?: boolean; answers?: Record<string, string>; picks?: Record<string, string[]>; autoRule?: boolean } = {},
   ): Promise<boolean> {
     if (respondingIds.has(req.request_id)) return false
     respondingIds.add(req.request_id)
@@ -794,6 +794,7 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
       await useRunsStore().respondPermission(req.run_id, req.request_id, decision, opts.reason, {
         remember: opts.remember,
         answers: opts.answers,
+        picks: opts.picks,
         autoRule: opts.autoRule,
       })
       answeredIds.add(`${runId}:${req.request_id}`)

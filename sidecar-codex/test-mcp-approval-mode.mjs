@@ -12,7 +12,7 @@ import { elicitationContentFromAnswers, elicitationQuestions } from './mcp-elici
 const here = dirname(fileURLToPath(import.meta.url))
 const fixture = join(here, 'test-fixture-app-server.mjs')
 
-function runCase(mode, env) {
+function runCase(mode, env, answer = { decision: 'deny' }) {
   return new Promise((resolve) => {
     const work = mkdtempSync(join(tmpdir(), 'puppeteer-codex-mcp-mode-'))
     const replyFile = join(work, 'reply')
@@ -50,7 +50,7 @@ function runCase(mode, env) {
         if (message.type === '_puppeteer_permission_request') {
           asked = true
           req = message
-          child.stdin.write(JSON.stringify({ type: 'permission_response', requestId: message.requestId, decision: 'deny', origin: 'local' }) + '\n')
+          child.stdin.write(JSON.stringify({ type: 'permission_response', requestId: message.requestId, ...answer, origin: 'local' }) + '\n')
         }
         if (message.type === 'result') setTimeout(finish, 100)
       }
@@ -108,3 +108,45 @@ assert.deepEqual(city('Paris, FR, Rome'), ['Paris, FR', 'Rome'])
 assert.deepEqual(city('Rome, Other text'), ['Rome', 'Other text'])
 assert.deepEqual(city('a, b'), ['a', 'b'])
 console.log('ok   a multi-select keeps a label that holds a comma')
+
+// The desktop card also sends a multi-select's picks as a list: labels that
+// read as one comma label stay apart, and the "Other" text comes after them.
+// A list that is not all labels, or does not match the text, is ignored.
+// The MCP shape: the choices sit under `items`.
+const cities = ['Paris', 'FR', 'Paris, FR', 'Rome']
+const enumKeys = elicitationQuestions({ requestedSchema: { properties: { city: { type: 'array', items: { type: 'string', enum: cities } } } } }).answerKeys
+assert.deepEqual(enumKeys.city.labels, cities)
+const picked = (text, picks, keys = enumKeys) => elicitationContentFromAnswers({ city: text }, keys, picks).city
+assert.deepEqual(picked('Paris, FR', { city: ['Paris', 'FR'] }), ['Paris', 'FR'])
+// Titled choices (`items.anyOf`): the value is `const`, the title only describes it.
+const titled = elicitationQuestions({ requestedSchema: { properties: { city: { type: 'array', items: { anyOf: cities.map((c) => ({ const: c, title: `City ${c}` })) } } } } })
+assert.deepEqual(titled.questions[0].options.map((o) => o.label), cities)
+assert.equal(titled.questions[0].multiSelect, true)
+assert.deepEqual(picked('Paris, FR', { city: ['Paris', 'FR'] }, titled.answerKeys), ['Paris', 'FR'])
+// An enum on the array itself still works.
+const flatKeys = elicitationQuestions({ requestedSchema: { properties: { city: { type: 'array', enum: cities } } } }).answerKeys
+assert.deepEqual(picked('Paris, FR', { city: ['Paris', 'FR'] }, flatKeys), ['Paris', 'FR'])
+assert.deepEqual(picked('Paris, FR'), ['Paris, FR'])
+assert.deepEqual(picked('Paris, FR', { city: ['Paris, FR'] }), ['Paris, FR'])
+assert.deepEqual(picked('FR, my town', { city: ['FR'] }), ['FR', 'my town'])
+assert.deepEqual(picked('Paris, x, y', { city: ['Paris'] }), ['Paris', 'x', 'y'])
+assert.deepEqual(picked('FR, , x', { city: ['FR'] }), ['FR', 'x'])
+// The "Other" text keeps a label that holds a comma.
+assert.deepEqual(picked('Paris, FR', { city: [] }), ['Paris, FR'])
+assert.deepEqual(picked('Rome, Paris, FR', { city: ['Rome'] }), ['Rome', 'Paris, FR'])
+for (const bad of [{ city: ['Paris', 'Lyon'] }, { city: 'Paris' }, { city: [1] }, { city: ['FR', 'Paris'] }, { other: ['Paris', 'FR'] }, null, 'x']) {
+  assert.deepEqual(picked('Paris, FR', bad), ['Paris, FR'], JSON.stringify(bad))
+}
+assert.deepEqual(picked('ParisX', { city: ['Paris'] }), ['ParisX'])
+// Only the answer's own entry counts, never one it inherits.
+assert.deepEqual(picked('Paris, FR', Object.create({ city: ['Paris', 'FR'] })), ['Paris, FR'])
+console.log('ok   a multi-select takes the card\'s picks list when it matches the text')
+
+// End to end: the picks of a permission_response reach the form content.
+const form = { PUPPETEER_MCP_PERMISSION_KEY_TEST: '1', PUPPETEER_MCP_ELICITATION_MODE: 'form', PUPPETEER_MCP_ELICITATION_SCHEMA: JSON.stringify({ properties: { city: { type: 'array', items: { type: 'string', enum: cities } } } }) }
+r = await runCase('default', form, { decision: 'allow', answers: { city: 'Paris, FR' }, picks: { city: ['Paris', 'FR'] } })
+assert.equal(r.asked, true)
+assert.deepEqual(r.reply?.content, { city: ['Paris', 'FR'] })
+r = await runCase('default', form, { decision: 'allow', answers: { city: 'Paris, FR' } })
+assert.deepEqual(r.reply?.content, { city: ['Paris, FR'] })
+console.log('ok   a form answer sends the picks list to the MCP server')

@@ -34,7 +34,7 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
   decide: [decision: 'allow' | 'deny', remember: boolean]
-  answer: [answers: Record<string, string>]
+  answer: [answers: Record<string, string>, picks?: Record<string, string[]>]
 }>()
 
 function asObject(v: unknown): Record<string, unknown> {
@@ -236,10 +236,14 @@ const canSubmit = computed(
 function submitAnswers() {
   if (!canSubmit.value) return
   const answers: Record<string, string> = {}
+  // A multi-select's labels also go as a list: `answers` joins them with ", ",
+  // and a label may hold ", " itself. The "Other" text stays in `answers` only.
+  const picks: Record<string, string[]> = {}
   questions.value.forEach((q, i) => {
     answers[q.question] = answerFor(i)
+    if (q.multiSelect) picks[q.question] = [...(selected.value[i] ?? [])]
   })
-  emit('answer', answers)
+  emit('answer', answers, Object.keys(picks).length ? picks : undefined)
 }
 
 // UX-129: a tool request's title says what it is for, short; the tool and its

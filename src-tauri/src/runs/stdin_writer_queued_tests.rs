@@ -161,6 +161,7 @@ async fn a_permission_answer_whose_ack_times_out_is_not_shown_again() {
         decision: "allow".into(),
         reason: None,
         answers: None,
+        picks: None,
         response: None,
         remember: false,
         auto_rule: false,

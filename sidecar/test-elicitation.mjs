@@ -247,6 +247,46 @@ const tests = {
     assert.deepEqual(content('a, b'), ['a', 'b'])
   },
 
+  async 'U4 a multi-select takes the card\'s picks list when it matches the text'() {
+    const { elicitationQuestions, elicitationContentFromAnswers, onElicitation } = await import('./elicitation.mjs')
+    // The MCP shape: the choices sit under `items`.
+    const cities = ['Paris', 'FR', 'Paris, FR', 'Rome']
+    const requestedSchema = { properties: { city: { type: 'array', items: { type: 'string', enum: cities } } } }
+    const { answerKeys } = elicitationQuestions({ requestedSchema })
+    assert.deepEqual(answerKeys.city.labels, cities)
+    const picked = (text, picks, keys = answerKeys) => elicitationContentFromAnswers({ city: text }, keys, picks).city
+    assert.deepEqual(picked('Paris, FR', { city: ['Paris', 'FR'] }), ['Paris', 'FR'])
+    // Titled choices (`items.anyOf`): the value is `const`, the title only describes it.
+    const titled = elicitationQuestions({ requestedSchema: { properties: { city: { type: 'array', items: { anyOf: cities.map((c) => ({ const: c, title: `City ${c}` })) } } } } })
+    assert.deepEqual(titled.questions[0].options.map((o) => o.label), cities)
+    assert.equal(titled.questions[0].multiSelect, true)
+    assert.deepEqual(picked('Paris, FR', { city: ['Paris', 'FR'] }, titled.answerKeys), ['Paris', 'FR'])
+    // An enum on the array itself still works.
+    const flat = elicitationQuestions({ requestedSchema: { properties: { city: { type: 'array', enum: cities } } } })
+    assert.deepEqual(picked('Paris, FR', { city: ['Paris', 'FR'] }, flat.answerKeys), ['Paris', 'FR'])
+    assert.deepEqual(picked('Paris, FR'), ['Paris, FR'])
+    assert.deepEqual(picked('Paris, FR', { city: ['Paris, FR'] }), ['Paris, FR'])
+    // Labels first, the "Other" text after them, split on commas as before.
+    assert.deepEqual(picked('FR, my town', { city: ['FR'] }), ['FR', 'my town'])
+    // ... and keeps a label that holds a comma.
+    assert.deepEqual(picked('Paris, FR', { city: [] }), ['Paris, FR'])
+    assert.deepEqual(picked('Rome, Paris, FR', { city: ['Rome'] }), ['Rome', 'Paris, FR'])
+    // A list that is not all labels, or does not match the text, is ignored.
+    for (const bad of [{ city: ['Paris', 'Lyon'] }, { city: 'Paris' }, { city: [1] }, { city: ['FR', 'Paris'] }, { other: ['Paris', 'FR'] }, null]) {
+      assert.deepEqual(picked('Paris, FR', bad), ['Paris, FR'], JSON.stringify(bad))
+    }
+    assert.deepEqual(picked('ParisX', { city: ['Paris'] }), ['ParisX'])
+    assert.deepEqual(picked('Paris, FR', Object.create({ city: ['Paris', 'FR'] })), ['Paris, FR'])
+
+    // The picks of the user's answer reach the form content.
+    const sent = []
+    const pending = new Map()
+    const handle = onElicitation('default', pending, (m) => sent.push(m), () => false)
+    const result = handle({ serverName: 's', message: 'm', requestedSchema }, { signal: new AbortController().signal })
+    pending.get(sent[0].requestId)({ decision: 'allow', answers: { city: 'Paris, FR' }, picks: { city: ['Paris', 'FR'] } })
+    assert.deepEqual(await result, { action: 'accept', content: { city: ['Paris', 'FR'] } })
+  },
+
   async 'U2 a server\'s own title / displayName never hide which server asks'() {
     const { onElicitation } = await import('./elicitation.mjs')
     const sent = []

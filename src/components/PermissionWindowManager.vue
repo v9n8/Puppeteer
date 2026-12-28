@@ -92,8 +92,8 @@ function decide(runId: string, requestId: string, decision: 'allow' | 'deny', re
   })
 }
 
-function answerQuestion(runId: string, requestId: string, answers: Record<string, string>) {
-  void answerPermission(live, runId, requestId, answers).then((ok) => {
+function answerQuestion(runId: string, requestId: string, answers: Record<string, string>, picks?: Record<string, string[]>) {
+  void answerPermission(live, runId, requestId, answers, picks).then((ok) => {
     if (!ok) sync(runId)
   })
 }
@@ -117,11 +117,11 @@ function listenRun(runId: string): Promise<UnlistenFn[]> {
           decide(runId, e.payload.request_id, e.payload.decision, e.payload.remember)
         },
       ),
-      listen<{ request_id: string; answers: Record<string, string>; fromWindow?: boolean }>(
+      listen<{ request_id: string; answers: Record<string, string>; picks?: Record<string, string[]>; fromWindow?: boolean }>(
         `permission:answer:${runId}`,
         (e) => {
           noteAnswer(runId, e.payload)
-          answerQuestion(runId, e.payload.request_id, e.payload.answers)
+          answerQuestion(runId, e.payload.request_id, e.payload.answers, e.payload.picks)
         },
       ),
     ])

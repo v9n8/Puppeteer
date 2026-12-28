@@ -19,6 +19,7 @@ fn payload(run_id: &str, request_id: &str, decision: &str, remember: bool) -> Re
         decision: decision.to_string(),
         reason: None,
         answers: None,
+        picks: None,
         response: None,
         remember,
         auto_rule: false,
@@ -99,6 +100,21 @@ fn the_sidecar_line_says_where_the_answer_came_from() {
         assert_eq!(v["decision"], "deny");
         assert_eq!(v["origin"], want, "{origin:?}");
     }
+}
+
+#[test]
+fn the_sidecar_line_carries_picks_only_when_given() {
+    let parse = |p: &RespondPermissionPayload| -> serde_json::Value {
+        serde_json::from_str(permission_response_line(p, Origin::Local).trim_end()).unwrap()
+    };
+    let picks = serde_json::json!({ "Q": ["Paris", "FR"] });
+    let with = RespondPermissionPayload { picks: Some(picks.clone()), ..payload("run", "req-1", "allow", false) };
+    assert_eq!(parse(&with)["picks"], picks);
+    assert_eq!(parse(&payload("run", "req-1", "allow", false)).get("picks"), Some(&serde_json::Value::Null));
+    // An older desktop (and the phone) sends no picks at all.
+    let old: RespondPermissionPayload =
+        serde_json::from_value(serde_json::json!({ "run_id": "r", "request_id": "q", "decision": "allow" })).unwrap();
+    assert_eq!(old.picks, None);
 }
 
 #[test]

@@ -58,6 +58,7 @@ async fn answer(registry: &RunRegistry, run_id: &str, request_id: &str, decision
         decision: decision.into(),
         reason: None,
         answers: None,
+        picks: None,
         response: None,
         remember: false,
         auto_rule: false,

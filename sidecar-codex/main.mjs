@@ -49,7 +49,7 @@ import { mkdirSync, readFileSync, writeFileSync, writeSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { createBgTerminals } from './bg-terminals.mjs'
-import { codexCaps, rewindMethods, turnsToDrop, unknownMethod } from './codex-caps.mjs'
+import { codexCaps, forkCutError, rewindMethods, turnsToDrop, unknownMethod } from './codex-caps.mjs'
 import { waitExit, watchChild } from './codex-child.mjs'
 import { codexLaunch } from './codex-launch.mjs'
 import { createContextUsage } from './context-usage.mjs'
@@ -483,7 +483,7 @@ function emitPermission(rpcReqId, { tool_name, tool_input, agent, ...shown }, wa
 
 // Answer a pending codex approval / elicitation / question (from the user's
 // response, or declined by us when the input channel closed).
-function settleWaiter(requestId, accept, { answers, remember, origin } = {}) {
+function settleWaiter(requestId, accept, { answers, picks, remember, origin } = {}) {
   const w = permWaiters.get(requestId)
   if (!w) return false
   permWaiters.delete(requestId)
@@ -494,7 +494,7 @@ function settleWaiter(requestId, accept, { answers, remember, origin } = {}) {
     return true
   }
   if (w.kind === 'mcp_elicitation_form') {
-    const content = accept ? elicitationContentFromAnswers(answers, w.answerKeys) : null
+    const content = accept ? elicitationContentFromAnswers(answers, w.answerKeys, picks) : null
     emitMcpToolResult(w.toolUseId, accept)
     rpcRespond(w.rpcId, { action: accept ? 'accept' : 'decline', content, _meta: null })
     return true
@@ -1291,7 +1291,7 @@ async function bringUp() {
     // turns goes on whole, with a warning (turnsToDrop).
     const drop = turnsToDrop(result?.thread?.turns, FORK_KEEP_TURNS, ROLLBACK_TURNS)
     if (drop.warn) note(drop.warn, 'warn')
-    if (drop.numTurns > 0) await dropLastTurns(result.thread, drop.numTurns)
+    if (drop.numTurns > 0) await dropLastTurns(result.thread, drop.numTurns).catch((e) => { throw FORK ? forkCutError(e, threadId) : e })
   } else {
     const startParams = { cwd: CWD, approvalPolicy, sandbox, ...rootsConfig(roots) }
     if (MODEL) startParams.model = MODEL
@@ -1591,7 +1591,7 @@ function handleCommand(cmd) {
       steerTurn(cmd.text, cmd.images, cmd.id)
       break
     case 'permission_response':
-      settleWaiter(cmd.requestId, cmd.decision === 'allow', { answers: cmd.answers, remember: cmd.remember, origin: cmd.origin })
+      settleWaiter(cmd.requestId, cmd.decision === 'allow', { answers: cmd.answers, picks: cmd.picks, remember: cmd.remember, origin: cmd.origin })
       break
     case 'interrupt':
       plan.withdraw('the session was stopped')

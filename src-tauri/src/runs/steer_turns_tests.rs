@@ -69,6 +69,7 @@ async fn a_steer_taken_at_turn_end_keeps_the_session_open_for_its_turn() {
         decision: "allow".into(),
         reason: None,
         answers: None,
+        picks: None,
         response: None,
         remember: false,
         auto_rule: false,

@@ -12,7 +12,7 @@ export interface PermissionDecisionStore {
     runId: string,
     req: PermissionRequest,
     decision: 'allow' | 'deny' | 'ask',
-    opts?: { remember?: boolean; answers?: Record<string, string> },
+    opts?: { remember?: boolean; answers?: Record<string, string>; picks?: Record<string, string[]> },
   ): Promise<boolean>
 }
 
@@ -48,8 +48,9 @@ export async function answerPermission(
   runId: string,
   requestId: string,
   answers: Record<string, string>,
+  picks?: Record<string, string[]>,
 ): Promise<boolean> {
   const req = headIf(live, runId, requestId)
   if (!req) return false
-  return live.respondPermission(runId, req, 'allow', { answers })
+  return live.respondPermission(runId, req, 'allow', picks ? { answers, picks } : { answers })
 }

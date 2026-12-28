@@ -108,6 +108,14 @@ const wholeFork = (r, warns) => r.methods.join(',') === 'thread/fork,turn/start'
 const fork = { PUPPETEER_RESUME_SESSION: 'thr-src', PUPPETEER_FORK_SESSION: '1' }
 const unlistedOk = wholeFork(await runSidecar('unlisted', { ...fork, PUPPETEER_FORK_KEEP_TURNS: '2' }), 1)
 const emptyOk = wholeFork(await runSidecar('empty', { ...fork, PUPPETEER_FORK_KEEP_TURNS: '2', PUPPETEER_FIXTURE_TURNS: '0' }), 1)
+// A cut refused after thread/fork made the copy: no init, no turn, and the
+// error names the copy left in Codex. A plain resume's refused cut does not.
+const cut = await runSidecar('cut', { ...fork, PUPPETEER_FORK_KEEP_TURNS: '2', PUPPETEER_FIXTURE_TURNS: '5', PUPPETEER_FIXTURE_CUT_ERROR: 'rollback refused' })
+const cutOk = cut.methods.join(',') === 'thread/fork,thread/rollback' && cut.init === null &&
+  cut.errors.some((e) => e.includes('thread/rollback failed: rollback refused') && e.includes('the forked Codex thread `fork-of-thr-src` was left in Codex'))
+const cutPlain = await runSidecar('cut-plain', { PUPPETEER_RESUME_SESSION: 'thr-src', PUPPETEER_ROLLBACK_TURNS: '1', PUPPETEER_FIXTURE_TURNS: '3', PUPPETEER_FIXTURE_CUT_ERROR: 'rollback refused' })
+const cutPlainOk = cutPlain.methods.join(',') === 'thread/resume,thread/rollback' && cutPlain.init === null &&
+  cutPlain.errors.some((e) => e.includes('thread/rollback failed: rollback refused')) && !cutPlain.errors.some((e) => e.includes('forked Codex thread'))
 // Keeping 0 turns, or more than the copy lists, needs no cut: no warning.
 const keep0Ok = wholeFork(await runSidecar('keep0-empty', { ...fork, PUPPETEER_FORK_KEEP_TURNS: '0', PUPPETEER_FIXTURE_TURNS: '0' }), 0) &&
   wholeFork(await runSidecar('keep0-unlisted', { ...fork, PUPPETEER_FORK_KEEP_TURNS: '0' }), 0)
@@ -120,6 +128,6 @@ assert.deepEqual(c.titles, [])
 assert.deepEqual(d.titles, [['fixture-thread', 'fixture-thread', 'Updated title'], ['fixture-thread', 'fixture-thread', 'Updated title']])
 assert.deepEqual(e.titles, [['thr-src', 'thr-src', 'Resumed title'], ['thr-src', 'thr-src', 'Live title']])
 
-const pass = !!(keepOk && wholeOk && refusedOk && freshOk && plainOk && headOk && headWholeOk && busyOk && unlistedOk && emptyOk && keep0Ok && overOk)
-console.log(JSON.stringify({ keepOk, wholeOk, refusedOk, freshOk, plainOk, headOk, headWholeOk, busyOk, unlistedOk, emptyOk, keep0Ok, overOk, methods: [a.methods, b.methods, c.methods, d.methods, e.methods, h.methods, busy.methods], pass }))
+const pass = !!(keepOk && wholeOk && refusedOk && freshOk && plainOk && headOk && headWholeOk && busyOk && unlistedOk && emptyOk && keep0Ok && overOk && cutOk && cutPlainOk)
+console.log(JSON.stringify({ keepOk, wholeOk, refusedOk, freshOk, plainOk, headOk, headWholeOk, busyOk, unlistedOk, emptyOk, keep0Ok, overOk, cutOk, cutPlainOk, methods: [a.methods, b.methods, c.methods, d.methods, e.methods, h.methods, busy.methods], pass }))
 process.exit(pass ? 0 : 1)

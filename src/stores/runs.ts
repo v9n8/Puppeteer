@@ -433,7 +433,7 @@ export const useRunsStore = defineStore('runs', () => {
     request_id: string,
     decision: 'allow' | 'deny' | 'ask',
     reason?: string,
-    extra?: { answers?: Record<string, string>; response?: string; remember?: boolean; autoRule?: boolean },
+    extra?: { answers?: Record<string, string>; picks?: Record<string, string[]>; response?: string; remember?: boolean; autoRule?: boolean },
   ): Promise<void> {
     await invoke('respond_permission', {
       payload: {
@@ -442,6 +442,8 @@ export const useRunsStore = defineStore('runs', () => {
         decision,
         reason: reason ?? null,
         answers: extra?.answers ?? null,
+        // A multi-select's labels as a list: `answers` joins them with ", ".
+        picks: extra?.picks ?? null,
         response: extra?.response ?? null,
         // "Always" — lets an engine with its own session approval cache (codex)
         // stop re-asking instead of round-tripping to the UI every time.

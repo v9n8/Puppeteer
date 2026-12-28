@@ -193,6 +193,11 @@ pub struct RespondPermissionPayload {
     /// tool's `updatedInput` by the sidecar so the model receives the selection.
     #[serde(default)]
     pub answers: Option<serde_json::Value>,
+    /// A multi-select's picked labels (question text -> labels), from the
+    /// desktop card: `answers` joins them with ", ", which a label may hold too.
+    /// Passed through as is; the sidecar checks them against the form's labels.
+    #[serde(default)]
+    pub picks: Option<serde_json::Value>,
     /// Optional freeform text the user typed instead of a structured option.
     #[serde(default)]
     pub response: Option<String>,
@@ -307,6 +312,7 @@ fn permission_response_line(payload: &RespondPermissionPayload, origin: audit::O
             "decision": payload.decision,
             "reason": payload.reason,
             "answers": payload.answers,
+            "picks": payload.picks,
             "response": payload.response,
             "remember": payload.remember,
             "origin": origin,

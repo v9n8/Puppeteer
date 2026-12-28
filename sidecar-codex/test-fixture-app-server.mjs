@@ -399,6 +399,8 @@ process.stdin.on('data', (chunk) => {
             serverName: 'Google Drive',
             ...(mcpOmitToolName ? {} : { toolName: 'list_files' }),
             mode: process.env.PUPPETEER_MCP_ELICITATION_MODE || 'permission',
+            // A form's fields (test-mcp-approval-mode.mjs), as JSON.
+            ...(process.env.PUPPETEER_MCP_ELICITATION_SCHEMA ? { requestedSchema: JSON.parse(process.env.PUPPETEER_MCP_ELICITATION_SCHEMA) } : {}),
             message: 'Allow listing Drive files?',
           },
         })

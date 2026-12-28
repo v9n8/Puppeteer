@@ -21,6 +21,8 @@
 // as { data } and `terminate` removes by processId (PUPPETEER_FIXTURE_BG_LISTS_LEFT:
 // the terminals end on their own after that many lists); `unknown` (no such
 // methods) or `error` (both fail).
+// PUPPETEER_FIXTURE_CUT_ERROR: refuse thread/rollback and thread/revert with
+// that message (a cut that fails after thread/fork made the copy).
 import { appendFileSync } from 'node:fs'
 
 // A session reads codex's configured MCP servers first (mcp-guard.mjs): none.
@@ -63,6 +65,8 @@ process.stdin.on('data', (chunk) => {
     if (!known(m.method)) {
       // How the app-server refuses a method it does not have.
       send({ jsonrpc: '2.0', id: m.id, error: { code: -32600, message: `Invalid request: unknown variant \`${m.method}\`, expected one of \`initialize\`` } })
+    } else if (process.env.PUPPETEER_FIXTURE_CUT_ERROR && (m.method === 'thread/rollback' || m.method === 'thread/revert')) {
+      send({ jsonrpc: '2.0', id: m.id, error: { code: -32000, message: process.env.PUPPETEER_FIXTURE_CUT_ERROR } })
     } else if (m.method?.startsWith('thread/backgroundTerminals/')) {
       if (bgMode === 'error') {
         send({ jsonrpc: '2.0', id: m.id, error: { code: -32000, message: 'boom' } })

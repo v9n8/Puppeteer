@@ -75,3 +75,10 @@ export function turnsToDrop(turns, forkKeep, rollback) {
   if (!held) return { numTurns: 0, warn: forkKeep > 0 ? FORK_UNLISTED : null }
   return { numTurns: Math.max(0, held - forkKeep), warn: null }
 }
+
+// A fork's copy exists in Codex once thread/fork answered. A cut that fails
+// stops the run before system.init, so the broker never learns the copy's id:
+// the error names it, or every retry leaves an orphan nobody can find.
+export function forkCutError(err, forkedId) {
+  return new Error(`${err?.message || err} (the forked Codex thread \`${forkedId}\` was left in Codex)`, { cause: err })
+}

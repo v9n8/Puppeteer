@@ -62,14 +62,14 @@ function onDecide(decision: 'allow' | 'deny', remember: boolean) {
   synced.value = { ...synced.value, request: null } // the next sync brings the next request
 }
 
-function onAnswer(answers: Record<string, string>) {
+function onAnswer(answers: Record<string, string>, picks?: Record<string, string[]>) {
   const req = request.value
   if (!req) return
   if (!IS_SESSION_WINDOW) {
-    void answerPermission(live, props.runId, req.request_id, answers)
+    void answerPermission(live, props.runId, req.request_id, answers, picks)
     return
   }
-  void emit(`permission:answer:${props.runId}`, { request_id: req.request_id, answers })
+  void emit(`permission:answer:${props.runId}`, { request_id: req.request_id, answers, picks })
   synced.value = { ...synced.value, request: null }
 }
 

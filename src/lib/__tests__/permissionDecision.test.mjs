@@ -69,3 +69,9 @@ test('answers go to the head question, stale ones are dropped', async () => {
   assert.equal(await answerPermission(s, 'r1', 'q', { Q: 'x' }), true)
   assert.deepEqual(s.calls.responded, [{ id: 'q', decision: 'allow', opts: { answers: { Q: 'x' } } }])
 })
+
+test('a multi-select answer also sends its picks list', async () => {
+  const s = fakeStore({ queue: [req('q', 'AskUserQuestion')] })
+  assert.equal(await answerPermission(s, 'r1', 'q', { Q: 'Paris, FR' }, { Q: ['Paris', 'FR'] }), true)
+  assert.deepEqual(s.calls.responded, [{ id: 'q', decision: 'allow', opts: { answers: { Q: 'Paris, FR' }, picks: { Q: ['Paris', 'FR'] } } }])
+})

@@ -155,10 +155,10 @@ function onDecide(decision: 'allow' | 'deny', remember: boolean) {
   queue.value = queue.value.slice(1)
 }
 
-function onAnswer(answers: Record<string, string>) {
+function onAnswer(answers: Record<string, string>, picks?: Record<string, string[]>) {
   const req = request.value
   if (!req) return
-  emit(`permission:answer:${runId}`, tagFromWindow({ request_id: req.request_id, answers }))
+  emit(`permission:answer:${runId}`, tagFromWindow({ request_id: req.request_id, answers, picks }))
   request.value = null
   queue.value = queue.value.slice(1)
 }

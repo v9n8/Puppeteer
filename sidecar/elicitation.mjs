@@ -44,6 +44,11 @@ function enumOptions(schema) {
       description: String(opt?.description ?? opt?.title ?? ''),
     })).filter((opt) => opt.label)
   }
+  // An MCP multi-select lists its choices under `items`: `enum`, or `anyOf`
+  // of { const, title } (read like `oneOf`).
+  if (schema?.type === 'array' && schema.items && typeof schema.items === 'object') {
+    return enumOptions(Array.isArray(schema.items.anyOf) ? { oneOf: schema.items.anyOf } : schema.items)
+  }
   return []
 }
 
@@ -82,10 +87,21 @@ export function elicitationQuestions(params) {
 // The card joins a multi-select's picks with ", " (its "Other" text last), and a
 // label may hold ", " itself: known labels come off the front first, longest
 // first; only the rest is split on commas.
-function splitPicks(text, labels = []) {
+function splitPicks(text, labels = [], chosen) {
+  let rest = String(text).trim()
+  // The desktop card also sends its picks as a list, exact even when a label
+  // holds ", ". Taken only when every pick is a label and the text starts with
+  // them; anything else (the phone, an older desktop) is split as below, and
+  // so is the "Other" text left after the picks (it may name a label too).
+  if (Array.isArray(chosen) && chosen.every((c) => typeof c === 'string' && labels.includes(c))) {
+    const head = chosen.join(', ')
+    if (!chosen.length || rest === head || rest.startsWith(`${head}, `)) {
+      const otherText = chosen.length ? rest.slice(head.length + 2) : rest
+      return [...chosen, ...splitPicks(otherText, labels)]
+    }
+  }
   const known = labels.filter(Boolean).sort((a, b) => b.length - a.length)
   const picks = []
-  let rest = String(text).trim()
   for (let hit; (hit = known.find((l) => rest === l || rest.startsWith(`${l}, `)));) {
     picks.push(hit)
     rest = rest.slice(hit.length + 2)
@@ -94,24 +110,25 @@ function splitPicks(text, labels = []) {
 }
 
 // The card answers in text (multi-select joined with ", "); the schema wants typed values.
-function coerceElicitationAnswer(value, type, labels) {
+function coerceElicitationAnswer(value, type, labels, chosen) {
   if (type === 'boolean') return String(value).trim().toLowerCase() === 'true'
   if (type === 'number' || type === 'integer') {
     const n = Number(value)
     return Number.isFinite(n) ? n : value
   }
   if (type === 'array') {
-    return splitPicks(value, labels)
+    return splitPicks(value, labels, chosen)
   }
   return value
 }
 
-export function elicitationContentFromAnswers(answers, answerKeys) {
+export function elicitationContentFromAnswers(answers, answerKeys, picks) {
   const content = {}
   for (const [question, value] of Object.entries(answers || {})) {
     const meta = answerKeys?.[question]
     if (!meta) continue
-    content[meta.key] = coerceElicitationAnswer(value, meta.type, meta.labels)
+    const chosen = Object.hasOwn(Object(picks), question) ? picks[question] : undefined
+    content[meta.key] = coerceElicitationAnswer(value, meta.type, meta.labels, chosen)
   }
   return content
 }
@@ -202,6 +219,6 @@ export function onElicitation(mode, pending, send, closed = () => process.stdin.
     })
     if (answer === WITHDRAWN) return { action: 'cancel' }
     if (answer?.decision !== 'allow') return { action: 'decline' }
-    return isForm ? { action: 'accept', content: elicitationContentFromAnswers(answer.answers, answerKeys) } : { action: 'accept' }
+    return isForm ? { action: 'accept', content: elicitationContentFromAnswers(answer.answers, answerKeys, answer.picks) } : { action: 'accept' }
   }
 }
