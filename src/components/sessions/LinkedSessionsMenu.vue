@@ -14,7 +14,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Link2, Search, X } from 'lucide-vue-next'
-import { Button, DropdownItem, DropdownLabel, DropdownMenu, DropdownSeparator } from '@/components/ui'
+import { Button, CountPill, DropdownItem, DropdownLabel, DropdownMenu, DropdownSeparator } from '@/components/ui'
 import { invoke } from '@/lib/tauri'
 import { relativeAge } from '@/lib/itemText'
 import { formatFullDate } from '@/lib/slackThreadUtils'
@@ -143,12 +143,9 @@ watch(
       >
         <Link2 class="h-3.5 w-3.5" />
         {{ t('sessionLink.button') }}
-        <span
-          class="absolute -right-1 -top-1 flex h-3.5 min-w-[14px] items-center justify-center rounded-full px-0.5 text-2xs font-semibold leading-none"
-          :class="links.length ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'"
-        >
+        <CountPill size="sm" :tone="links.length ? 'primary' : 'default'" class="absolute -right-1 -top-1">
           {{ links.length }}
-        </span>
+        </CountPill>
       </Button>
     </template>
     <div class="w-[22rem]">
@@ -200,6 +197,7 @@ watch(
               type="text"
               class="h-8 w-full rounded border border-border bg-background pl-7 pr-2 text-xs text-foreground outline-none focus:ring-1 focus:ring-ring"
               :placeholder="t('sessionLink.searchSessions')"
+              :aria-label="t('sessionLink.searchSessions')"
               @keydown.enter="enterUnlessIme($event, flush)"
             >
           </div>

@@ -80,3 +80,19 @@ test('the small count chips are CountPill size="sm"', () => {
   const rail = tagsOf(read('components/app/SidebarRailRuns.vue'), /<CountPill\b/g)
   assert.ok(rail.some((tag) => tag.includes(`:tone="waitingCount > 0 ? 'warning' : 'primary'"`)))
 })
+
+test('the Notes rail and linked-session counts are CountPill size="sm", not hand-written chips', () => {
+  const handChip = /<span\b[^>]*class="[^"]*rounded-full[^"]*text-2xs/
+  for (const file of ['components/notes/RailSection.vue', 'components/sessions/LinkedSessionsMenu.vue']) {
+    const src = read(file)
+    assert.doesNotMatch(src, handChip, file)
+    assert.ok(tagsOf(src, /<CountPill\b/g).every((tag) => /\bsize="sm"/.test(tag)), file)
+  }
+  const rail = tagsOf(read('components/notes/RailSection.vue'), /<CountPill\b/g)
+  assert.equal(rail.length, 2)
+  assert.ok(rail.some((tag) => /\btone="primary"/.test(tag)))
+  // Neutral at 0 links keeps the "nothing linked" look; the chip stays on the button corner.
+  const [link] = tagsOf(read('components/sessions/LinkedSessionsMenu.vue'), /<CountPill\b/g)
+  assert.ok(link?.includes(`:tone="links.length ? 'primary' : 'default'"`))
+  assert.match(link, /\babsolute -right-1 -top-1\b/)
+})

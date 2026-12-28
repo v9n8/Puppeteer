@@ -5,6 +5,7 @@
 // on a vertical guide line.
 import type { Component } from 'vue'
 import { ChevronDown, ChevronRight } from 'lucide-vue-next'
+import { CountPill } from '@/components/ui'
 
 defineProps<{
   level: 1 | 2
@@ -31,18 +32,13 @@ const open = defineModel<boolean>('open', { required: true })
       <component :is="open ? ChevronDown : ChevronRight" class="h-3 w-3 shrink-0 text-muted-foreground" />
       <component :is="icon" v-if="icon" class="h-3.5 w-3.5 shrink-0" />
       <span class="min-w-0 flex-1 truncate">{{ label }}</span>
-      <span
-        v-if="level === 1 && badge"
-        class="flex h-4.5 min-w-4.5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-2xs font-medium normal-case tracking-normal tabular-nums text-primary-foreground"
-      >
+      <CountPill v-if="level === 1 && badge" size="sm" tone="primary" class="tracking-normal">
         {{ badge }}
-      </span>
-      <span
-        v-else-if="level === 2 && pill"
-        class="flex h-4 shrink-0 items-center rounded-full bg-primary/15 px-1.5 text-2xs font-semibold tabular-nums text-primary"
-      >
+      </CountPill>
+      <!-- Level 2 stays neutral so it reads quieter than the solid level-1 badge. -->
+      <CountPill v-else-if="level === 2 && pill" size="sm">
         {{ pill }}
-      </span>
+      </CountPill>
     </button>
     <div v-if="open" :class="level === 1 ? 'mt-1 flex flex-col gap-0.5' : 'mb-1.5 ml-[17px] mt-px flex flex-col gap-px border-l border-border pl-2'">
       <slot />
