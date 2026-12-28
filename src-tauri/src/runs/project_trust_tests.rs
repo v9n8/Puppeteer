@@ -69,7 +69,7 @@ async fn start(db: &Db, p: &Project, engine: &str, watched: bool, choice: Option
     for_start(db, &secret(), "p1", &p.dir(), engine, watched, choice).await
 }
 
-async fn resume(db: &Db, p: &Project) -> Mode {
+async fn resume(db: &Db, p: &Project) -> (Mode, Option<&'static str>) {
     for_resume(db, &secret(), "p1", &p.dir(), "claude").await
 }
 
@@ -219,21 +219,42 @@ async fn codex_runs_are_not_gated() {
     let p = Project::new();
     p.write(SETTINGS, ALLOW);
     assert_eq!(start(&db, &p, "codex", true, None).await, Ok(Mode::Trusted));
-    assert_eq!(for_resume(&db, &secret(), "p1", &p.dir(), "codex").await, Mode::Trusted);
+    assert_eq!(for_resume(&db, &secret(), "p1", &p.dir(), "codex").await, (Mode::Trusted, None));
 }
 
 #[tokio::test]
 async fn a_resume_follows_the_stored_decision() {
     let db = memory_db().await;
     let p = Project::new();
-    assert_eq!(resume(&db, &p).await, Mode::Trusted, "nothing to ask");
+    assert_eq!(resume(&db, &p).await, (Mode::Trusted, None), "nothing to ask");
     p.write(SETTINGS, ALLOW);
-    assert_eq!(resume(&db, &p).await, Mode::Untrusted, "not approved");
+    assert_eq!(resume(&db, &p).await, (Mode::Untrusted, Some(UNAPPROVED_NOTE)), "not approved");
     let hash = hash_of(&status(&db, &p).await);
     approve(&db, &secret(), "p1", &p.dir(), &hash).await.unwrap();
-    assert_eq!(resume(&db, &p).await, Mode::Trusted, "approved");
+    assert_eq!(resume(&db, &p).await, (Mode::Trusted, None), "approved");
     p.write(SETTINGS, &ALLOW.replace("Bash(x)", "Bash(z)"));
-    assert_eq!(resume(&db, &p).await, Mode::Untrusted, "edited after the approval");
+    assert_eq!(resume(&db, &p).await, (Mode::Untrusted, Some(UNAPPROVED_NOTE)), "edited after the approval");
+}
+
+#[tokio::test]
+async fn a_resume_that_cannot_read_the_db_writes_no_note() {
+    let db = memory_db().await;
+    let p = Project::new();
+    p.write(SETTINGS, ALLOW);
+    db.close().await;
+    assert_eq!(resume(&db, &p).await, (Mode::Untrusted, None));
+}
+
+#[test]
+fn a_resume_note_names_no_key_file_or_value() {
+    assert_ne!(UNAPPROVED_NOTE, UNREADABLE_NOTE);
+    for note in [UNAPPROVED_NOTE, UNREADABLE_NOTE] {
+        assert!(note.starts_with("[log:warn] ") && note.ends_with('\n'), "{note}");
+        assert_eq!(note.matches('\n').count(), 1, "{note}");
+        for word in SENSITIVE_KEYS.iter().chain(&[".claude", ".json", "settings.", SETTINGS, LOCAL, "Bash(x)", "tok-"]) {
+            assert!(!note.contains(word), "{note} names {word}");
+        }
+    }
 }
 
 #[tokio::test]
@@ -243,12 +264,14 @@ async fn an_unreadable_file_runs_untrusted_without_a_question() {
     p.write(SETTINGS, "{");
     assert_eq!(status(&db, &p).await, Check::Unreadable);
     assert_eq!(start(&db, &p, "claude", true, None).await, Ok(Mode::Untrusted));
+    assert_eq!(resume(&db, &p).await, (Mode::Untrusted, Some(UNREADABLE_NOTE)), "bad JSON");
     #[cfg(unix)]
     {
         fs::write(p.root.join("outside.json"), ALLOW).unwrap();
         fs::remove_file(p.dir().join(SETTINGS)).unwrap();
         std::os::unix::fs::symlink(p.root.join("outside.json"), p.dir().join(SETTINGS)).unwrap();
         assert_eq!(status(&db, &p).await, Check::Unreadable, "a link out of the project");
+        assert_eq!(resume(&db, &p).await, (Mode::Untrusted, Some(UNREADABLE_NOTE)), "a link out of the project");
     }
 }
 
@@ -278,6 +301,15 @@ fn resume_reads_the_decision_before_the_warm_adopt_and_flags_both_spawns() {
     let probe = &probe[..probe.find("\n}\n").unwrap()];
     assert!(probe.contains("trust.apply(&mut probe)"), "the warm probe sets what the spawn sets");
     assert!(before(&resume, "trust.apply(&mut cmd)", "host_session_env::scrub(&mut cmd)"));
+}
+
+#[test]
+fn the_resume_writes_the_trust_note_into_the_log() {
+    let resume = source(include_str!("../commands/runs/resume.rs"));
+    let push = "buf.push_str(trust_note.unwrap_or_default());";
+    assert!(before(&resume, "let (trust, trust_note) = crate::runs::project_trust::for_resume(", "let mut buf = log_buf.lock().await;"));
+    assert!(before(&resume, "let mut buf = log_buf.lock().await;", push), "seeded with the resume marker");
+    assert_eq!(resume.matches(push).count(), 1);
 }
 
 #[test]

@@ -39,6 +39,11 @@ pub const SENSITIVE_KEYS: [&str; 13] = [
 
 const CHANGED: &str = "project_settings_changed: The project's Claude settings changed after they were shown.";
 
+/// Run-log lines of a resume that ignores the project's settings, so the user learns why
+/// approved tools ask again. English like the other `[log:*]` lines; no key, file or value.
+const UNAPPROVED_NOTE: &str = "[log:warn] The project's Claude settings are not applied to this turn: their content is not approved (it changed after the approval, or was never approved). Start a new session in this project to review and approve them.\n";
+const UNREADABLE_NOTE: &str = "[log:warn] The project's Claude settings are not applied to this turn: a settings file could not be read (a link out of the project, or invalid JSON).\n";
+
 /// What a start must do about the project's settings. Names only, never a value.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
@@ -210,17 +215,20 @@ pub async fn for_start(
     })
 }
 
-/// A resume carries no choice: the stored decision, never a question or an error.
-pub async fn for_resume(db: &Db, secret: &SecretPaths, project_id: &str, cwd: &Path, engine: &str) -> Mode {
+/// A resume carries no choice: the stored decision, never a question or an error. An
+/// untrusted decision comes with the run-log line that says why; none when the DB read
+/// failed, which is logged here and says nothing about the files.
+pub async fn for_resume(db: &Db, secret: &SecretPaths, project_id: &str, cwd: &Path, engine: &str) -> (Mode, Option<&'static str>) {
     if engine != "claude" {
-        return Mode::Trusted;
+        return (Mode::Trusted, None);
     }
     match check(db, secret, project_id, cwd).await {
-        Ok(Check::NoQuestion | Check::Trusted) => Mode::Trusted,
-        Ok(_) => Mode::Untrusted,
+        Ok(Check::NoQuestion | Check::Trusted) => (Mode::Trusted, None),
+        Ok(Check::MustAsk { .. }) => (Mode::Untrusted, Some(UNAPPROVED_NOTE)),
+        Ok(Check::Unreadable) => (Mode::Untrusted, Some(UNREADABLE_NOTE)),
         Err(error) => {
             tracing::warn!(event = "project_trust_read_failed", project_id, error = %error);
-            Mode::Untrusted
+            (Mode::Untrusted, None)
         }
     }
 }

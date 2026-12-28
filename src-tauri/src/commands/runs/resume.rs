@@ -224,7 +224,7 @@ pub(crate) async fn resume_run_with(
     // transcript by that folder.
     let cwd = crate::commands::session_scope::run_cwd(&project_path, worktree_path, session_cwd, &run_id).await?;
     let secret = crate::secret_paths::SecretPaths::for_app(&app);
-    let trust = crate::runs::project_trust::for_resume(db.inner(), &secret, &project_id, std::path::Path::new(&cwd), &engine).await;
+    let (trust, trust_note) = crate::runs::project_trust::for_resume(db.inner(), &secret, &project_id, std::path::Path::new(&cwd), &engine).await;
     let runs_dir = crate::data_root::get().runs_dir(&project_path);
     fs::create_dir_all(&runs_dir).map_err(|e| e.to_string())?;
     let log_path = runs_dir.join(format!("{}.log", run_id));
@@ -664,6 +664,7 @@ pub(crate) async fn resume_run_with(
         buf.push_str(&model_moved.as_ref().map(|m| m.note()).unwrap_or_default());
         buf.push_str(&model_replaced.as_ref().map(|r| r.note()).unwrap_or_default());
         buf.push_str(&effort_clamped.as_ref().map(|c| c.note()).unwrap_or_default());
+        buf.push_str(trust_note.unwrap_or_default());
     }
 
     let generation = crate::runs::generation::next();
