@@ -89,11 +89,23 @@ pub fn run() {
             use tauri::Manager;
             let app_started = std::time::SystemTime::now();
             let setup_started = std::time::Instant::now();
-            let app_data_dir = data_root::init(app.handle()).expect("Failed to get app data dir");
-            std::fs::create_dir_all(app_data_dir.join("skills"))
-                .expect("Failed to create skills dir");
-            std::fs::create_dir_all(app_data_dir.join("rules"))
-                .expect("Failed to create rules dir");
+            // Before the log exists (it is written into this folder): the dialog is the only report.
+            // Not `Err`: `.build(..).expect(..)` would panic before the dialog shows.
+            let app_data_dir = match data_root::init(app.handle()) {
+                Ok(dir) => dir,
+                Err(e) => {
+                    let text = startup_error::data_folder_message(&e, None);
+                    startup_error::show_and_exit(app.handle(), startup_error::DATA_FOLDER, text);
+                    return Ok(());
+                }
+            };
+            for dir in [app_data_dir.join("skills"), app_data_dir.join("rules")] {
+                if let Err(e) = std::fs::create_dir_all(&dir) {
+                    let text = startup_error::data_folder_message(&e.to_string(), Some(&dir));
+                    startup_error::show_and_exit(app.handle(), startup_error::DATA_FOLDER, text);
+                    return Ok(());
+                }
+            }
             commands::project_links::set_backup_root(app_data_dir.join("legacy-backups"));
             commands::mcp_packages::set_root(app_data_dir.join("mcp-packages"));
             commands::paste_as_file::set_root(app_data_dir.join("pastes"));

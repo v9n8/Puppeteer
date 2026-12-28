@@ -1,6 +1,6 @@
-//! A startup step the app cannot run without (its database, its credential broker) failed: tell
-//! the user in a native dialog, then exit. Before this an `.expect` panicked and the app vanished
-//! without a word (e.g. an older build opening a `data.db` a newer one had migrated).
+//! A startup step the app cannot run without (its data folder, its database, its credential broker)
+//! failed: tell the user in a native dialog, then exit. Before this an `.expect` panicked and the app
+//! vanished without a word (e.g. an older build opening a `data.db` a newer one had migrated).
 
 use std::path::Path;
 use tauri::{AppHandle, Manager};
@@ -47,9 +47,22 @@ pub(crate) fn show_and_exit(app: &AppHandle, what: &str, message: String) {
         .show(|_| std::process::exit(1));
 }
 
+/// The step named in the dialog title when the data folder cannot be prepared.
+pub(crate) const DATA_FOLDER: &str = "prepare its data folder";
+
+/// The dialog's text for a data folder failure: the error, and the folder when it is known (the
+/// data root's own error already names it). No log path: the log lives in that folder.
+pub(crate) fn data_folder_message(error: &str, path: Option<&Path>) -> String {
+    let mut text = format!("Puppeteer could not {DATA_FOLDER}.\n\n{error}");
+    if let Some(path) = path {
+        text.push_str(&format!("\n\nFolder: {}", path.display()));
+    }
+    text
+}
+
 #[cfg(test)]
 mod tests {
-    use super::message;
+    use super::{data_folder_message, message};
     use std::path::Path;
 
     #[test]
@@ -81,5 +94,33 @@ mod tests {
         for src in [lib, include_str!("startup_error.rs")] {
             assert!(!src.contains(blocking), "a blocking dialog on the main thread never draws");
         }
+    }
+
+    #[test]
+    fn the_data_folder_message_names_the_error_and_the_folder() {
+        let text = data_folder_message("File exists (os error 17)", Some(Path::new("/h/.puppeteer-dev/skills")));
+        for part in ["prepare its data folder", "File exists (os error 17)", "/h/.puppeteer-dev/skills"] {
+            assert!(text.contains(part), "{part:?} missing from {text:?}");
+        }
+        // The data root's own error already names the folder.
+        let text = data_folder_message("/h/.puppeteer-dev: Not a directory (os error 20)", None);
+        assert!(text.contains("/h/.puppeteer-dev: Not a directory (os error 20)"), "{text:?}");
+        assert!(!text.contains("Folder:"), "{text:?}");
+    }
+
+    #[test]
+    fn a_data_folder_failure_shows_the_dialog_before_the_database() {
+        let lib = include_str!("lib.rs").replace("\r\n", "\n");
+        for gone in [
+            ".expect(\"Failed to get app data dir\")",
+            ".expect(\"Failed to create skills dir\")",
+            ".expect(\"Failed to create rules dir\")",
+        ] {
+            assert!(!lib.contains(gone), "{gone} panics before any dialog");
+        }
+        let setup = &lib[lib.find(".setup(|app|").expect("setup")..];
+        let before_db = &setup[..setup.find("db::init_db(").expect("init_db")];
+        assert!(before_db.matches("startup_error::show_and_exit(").count() >= 2, "root and sub-folder failures");
+        assert!(before_db.contains("startup_error::DATA_FOLDER"));
     }
 }
