@@ -32,3 +32,4 @@ Page names follow the English UI text (`src/i18n/locales/en`).
 - [Warm sidecar](internals/warm-sidecar.md)
 - [Continue after a quota reset](internals/quota-resume.md)
 - [Credential broker](internals/credential-broker.md)
+- [Quitting while runs are live](internals/quit-stop.md)
