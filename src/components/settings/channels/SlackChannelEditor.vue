@@ -8,6 +8,7 @@ import { useI18n } from 'vue-i18n'
 import { AlertCircle, AlertTriangle, CheckCircle2, Server, XCircle } from 'lucide-vue-next'
 import { Button, Spinner } from '@/components/ui'
 import { invoke } from '@/lib/tauri'
+import { backendErrorText } from '@/lib/backendError'
 import { projectsLine, type ChannelSourceLike } from '@/lib/channelTypes'
 import type { SettingsPlace } from '@/lib/settingsSections'
 
@@ -49,7 +50,7 @@ onMounted(async () => {
     const all = await invoke<DmScopeResult[]>('check_slack_dm_scopes')
     dm.value = all.find((r) => r.serverId === props.source.serverId) ?? null
   } catch (e) {
-    checkError.value = t('mcp.slackDm.checkFailed', { error: String(e) })
+    checkError.value = t('mcp.slackDm.checkFailed', { error: backendErrorText(e, t) })
   } finally {
     checking.value = false
   }

@@ -16,6 +16,7 @@ import { openUrl } from '@tauri-apps/plugin-opener'
 import { Check, Copy, Languages } from 'lucide-vue-next'
 import { Button } from '@/components/ui'
 import { useToast } from '@/composables/useToast'
+import { backendErrorText } from '@/lib/backendError'
 import { emojiFor } from '@/lib/slackEmoji'
 import { mrkdwnToPlain, renderSlackMrkdwn, type MrkdwnContext } from '@/lib/slackMrkdwn'
 import { formatClock, formatFullDate } from '@/lib/slackThreadUtils'
@@ -73,8 +74,8 @@ async function copy() {
     copied.value = true
     setTimeout(() => (copied.value = false), 1500)
     toast.success(t('slackThread.message.copied'))
-  } catch {
-    toast.error(t('common.copyFailed'))
+  } catch (e) {
+    toast.error(t('common.copyFailed'), undefined, undefined, backendErrorText(e, t))
   }
 }
 

@@ -20,9 +20,9 @@ import { Button, ContextMenu } from '@/components/ui'
 import type { FileTarget } from '@/lib/fileActions'
 import { useFileTreeStore } from '@/stores/fileTree'
 import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { usePrompt } from '@/composables/usePrompt'
 import { invoke } from '@/lib/tauri'
-import { backendErrorText } from '@/lib/backendError'
 import { latestOnly } from '@/lib/latestOnly'
 import type { DirEntry } from '@/stores/runs'
 import { dropHover, nativeDropPoint, outboundDrag, treeDrag, treeDropTargetAt } from '@/lib/fileTreeDnd'
@@ -44,6 +44,7 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const store = useFileTreeStore()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const { prompt } = usePrompt()
 const tree = computed(() => store.treeFor(props.projectPath))
 const rootEntries = computed(() => tree.value.children[''] ?? [])
@@ -188,7 +189,7 @@ async function promptCreate(kind: 'file' | 'folder', dir: string) {
       await store.createDir(props.projectPath, dir, name)
       toast.success(t('files.tree.toastFolderCreated'))
     }
-  } catch (e) { toast.error(backendErrorText(e, t)) }
+  } catch (e) { toastError(e, { summary: t('errors.files.createFailed') }) }
 }
 function newFile() { const dir = containerDir(); closeMenu(); promptCreate('file', dir) }
 function newFolder() { const dir = containerDir(); closeMenu(); promptCreate('folder', dir) }
@@ -265,7 +266,7 @@ async function importDropped(dropped: string[], dir: string) {
     if (dropped.length === 0) return
     const added = await store.importExternal(props.projectPath, dropped, dir)
     toast.success(t('files.tree.toastImported', { count: added.length }))
-  } catch (err) { toast.error(backendErrorText(err, t)) }
+  } catch (err) { toastError(err, { summary: t('errors.files.importFailed') }) }
 }
 
 onMounted(async () => {

@@ -21,6 +21,7 @@ import FindBar from '@/components/FindBar.vue'
 import LinkedSessionsMenu from '@/components/sessions/LinkedSessionsMenu.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
+import { backendErrorText } from '@/lib/backendError'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useTrashToast } from '@/composables/useTrashToast'
 import { usePageFind } from '@/composables/usePageFind'
@@ -266,8 +267,8 @@ async function copyId() {
     copiedId.value = true
     setTimeout(() => (copiedId.value = false), 1500)
     toast.success(t('item.idCopied'))
-  } catch {
-    toast.error(t('common.copyFailed'))
+  } catch (e) {
+    toast.error(t('common.copyFailed'), undefined, undefined, backendErrorText(e, t))
   }
 }
 

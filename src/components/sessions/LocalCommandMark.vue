@@ -10,6 +10,7 @@ import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Check, ChevronRight, Copy, Terminal } from 'lucide-vue-next'
 import { useToast } from '@/composables/useToast'
+import { backendErrorText } from '@/lib/backendError'
 
 const props = defineProps<{ name: string; args?: string; stdout?: string; stdoutMore?: string }>()
 const { t } = useI18n()
@@ -32,8 +33,8 @@ let copiedTimer: ReturnType<typeof setTimeout> | null = null
 async function copyOutput() {
   try {
     await navigator.clipboard.writeText([props.stdout, expanded.value ? props.stdoutMore : ''].filter(Boolean).join('\n'))
-  } catch {
-    toast.error(t('common.copyFailed'))
+  } catch (e) {
+    toast.error(t('common.copyFailed'), undefined, undefined, backendErrorText(e, t))
     return
   }
   copied.value = true

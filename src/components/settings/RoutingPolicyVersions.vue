@@ -12,8 +12,8 @@ import { useI18n } from 'vue-i18n'
 import { History, RefreshCw } from 'lucide-vue-next'
 import { Badge, Button, Card, InfoTip, Modal } from '@/components/ui'
 import { invoke } from '@/lib/tauri'
-import { errorText } from '@/lib/featureGate'
 import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useConfirm } from '@/composables/useConfirm'
 import {
   ROUTING_UPDATED_EVENT, changeText, costStepParams, heldReasonKey, proposalHintKey, recomputedToastKey, scheduleParts,
@@ -27,6 +27,7 @@ const emit = defineEmits<{ reverted: [] }>()
 
 const { t } = useI18n()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const { confirm } = useConfirm()
 
 const policies = ref<RoutingPolicies | null>(null)
@@ -37,7 +38,7 @@ async function load() {
   try {
     policies.value = await invoke<RoutingPolicies>('list_routing_policies')
   } catch (e) {
-    toast.error(errorText(e, t))
+    toastError(e, { summary: t('errors.routing.loadFailed') })
   }
 }
 onMounted(load)
@@ -73,7 +74,7 @@ async function updateNow() {
     const key = recomputedToastKey(done)
     if (key) toast.info(t(key))
   } catch (e) {
-    toast.error(errorText(e, t))
+    toastError(e, { summary: t('errors.routing.updateFailed') })
   } finally {
     // Reload on failure too: the backend stores the recompute time before steps that can still fail.
     await load()
@@ -96,7 +97,7 @@ async function goBack(v: RoutingPolicyVersion) {
     emit('reverted')
     await load()
   } catch (e) {
-    toast.error(errorText(e, t))
+    toastError(e, { summary: t('errors.routing.revertFailed') })
   } finally {
     busy.value = false
   }

@@ -7,7 +7,6 @@ import { useI18n } from 'vue-i18n'
 import { ArrowDown, ArrowUp, Command, Eye, EyeOff, Pin, PinOff, RotateCcw, Search } from 'lucide-vue-next'
 import { Button, Card, InfoTip, Kbd, ToggleSwitch } from '@/components/ui'
 import { IS_MAC, effectiveKeymap, isMenuActionBound, runMenuAction } from '@/lib/appMenu'
-import { errorText } from '@/lib/featureGate'
 import {
   defaultPaletteConfig,
   moveGroup,
@@ -21,13 +20,13 @@ import {
 import { PALETTE_ACTION, formatAccelerator } from '@/lib/keymap'
 import { useCommandPaletteStore } from '@/stores/commandPalette'
 import { usePaletteItems } from '@/composables/usePaletteItems'
-import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useConfirm } from '@/composables/useConfirm'
 
 const { t } = useI18n()
 const palette = useCommandPaletteStore()
 const { items } = usePaletteItems()
-const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const { confirm } = useConfirm()
 
 const config = computed(() => palette.config)
@@ -75,7 +74,7 @@ async function save(next: PaletteConfig) {
   try {
     await palette.save(next)
   } catch (e) {
-    toast.error(errorText(e, t))
+    toastError(e, { summary: t('errors.palette.saveFailed') })
   }
 }
 </script>

@@ -14,8 +14,8 @@ import DetailHeader from '@/components/listDetail/DetailHeader.vue'
 import DetailSection from '@/components/listDetail/DetailSection.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { backendErrorText } from '@/lib/backendError'
-import { errorText } from '@/lib/featureGate'
 import { conflictTone, rowAction, type ClaudeProfile, type ConflictCode, type DiscoveryRow } from '@/lib/mcpDiscovery'
 import { serverLine } from '@/lib/mcpRows'
 import { useMcpDiscoveryStore } from '@/stores/mcpDiscovery'
@@ -36,6 +36,7 @@ const emit = defineEmits<{
 const { t, te } = useI18n()
 const { confirm } = useConfirm()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const store = useMcpDiscoveryStore()
 const servers = useMcpServersStore()
 
@@ -87,13 +88,13 @@ async function importRow() {
   try {
     const [outcome] = await store.importRows([props.row.id])
     if (!outcome || outcome.status === 'failed') {
-      toast.error(backendErrorText(outcome?.message ?? t('configImport.outcome.failed'), t))
+      toast.error(t('mcp.list.toast.importFailed'), undefined, undefined, backendErrorText(outcome?.message ?? t('configImport.outcome.failed'), t))
       return
     }
     const copy = servers.items.find((s) => s.name === outcome.name)
     if (copy) emit('imported', copy.id)
   } catch (e) {
-    toast.error(errorText(e, t))
+    toastError(e, { summary: t('mcp.list.toast.importFailed') })
   }
 }
 </script>

@@ -35,6 +35,7 @@ import RegularNoteCreate from '@/components/notes/RegularNoteCreate.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useNoteStatusChange } from '@/composables/useNoteStatusChange'
 import { useToast } from '@/composables/useToast'
+import { backendErrorText } from '@/lib/backendError'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useRegularNoteRows } from '@/composables/useRegularNoteRows'
 import { useProjectsStore } from '@/stores/projects'
@@ -96,7 +97,15 @@ const contextProjectId = ref<string | null>(props.projectId || null)
 
 function errText(e: unknown): string {
   const { code, wait } = vaultError(e)
-  return code ? t(`secretNotes.errors.${code}`, { n: wait ?? 0 }) : String(e)
+  return code ? t(`secretNotes.errors.${code}`, { n: wait ?? 0 }) : backendErrorText(e, t)
+}
+
+// A vault refusal has its own message; any other error gets the translated summary
+// with the error as its detail line.
+function vaultToast(e: unknown, summaryKey: string) {
+  const { code, wait } = vaultError(e)
+  if (code) toastError(e, { fallback: t(`secretNotes.errors.${code}`, { n: wait ?? 0 }) })
+  else toastError(e, { summary: t(summaryKey) })
 }
 
 // ── Vault state ──────────────────────────────────────────────────────────────
@@ -211,7 +220,7 @@ async function reorder(ids: string[]) {
   try {
     await secretNotesReorder(ids)
   } catch (e) {
-    toastError(e, { fallback: errText(e) })
+    vaultToast(e, 'errors.secretNotes.reorderFailed')
     await refresh()
   }
 }
@@ -374,7 +383,7 @@ async function reveal() {
       if (hideIn.value === 0) hideContent()
     }, 1000)
   } catch (e) {
-    toastError(e, { fallback: errText(e) })
+    vaultToast(e, 'errors.secretNotes.revealFailed')
     await refresh()
   } finally {
     revealing.value = false
@@ -387,7 +396,7 @@ async function copy() {
     const secs = await secretNoteCopy(selectedId.value)
     toast.success(t('secretNotes.copied', { n: secs }))
   } catch (e) {
-    toastError(e, { fallback: errText(e) })
+    vaultToast(e, 'errors.secretNotes.copyFailed')
     await refresh()
   }
 }
@@ -537,7 +546,7 @@ async function startEdit() {
     editing.value = true
     focusEditor()
   } catch (e) {
-    toastError(e, { fallback: errText(e) })
+    vaultToast(e, 'errors.secretNotes.editFailed')
     await refresh()
   }
 }
@@ -564,7 +573,7 @@ async function save() {
     clearDraft()
     await refresh()
   } catch (e) {
-    toastError(e, { fallback: errText(e) })
+    vaultToast(e, 'errors.secretNotes.saveFailed')
     if (vaultError(e).code === 'vault_locked') await refresh()
   } finally {
     saving.value = false
@@ -590,7 +599,7 @@ async function setProject(projectId: string | null) {
     await secretNoteSetProject(id, projectId)
     await refresh()
   } catch (e) {
-    toastError(e, { fallback: errText(e) })
+    vaultToast(e, 'errors.secretNotes.moveFailed')
   }
 }
 
@@ -642,7 +651,7 @@ async function remove() {
     selectKey(next)
     await refresh()
   } catch (e) {
-    toastError(e, { fallback: errText(e) })
+    vaultToast(e, 'errors.secretNotes.deleteFailed')
   }
 }
 
@@ -660,7 +669,7 @@ async function merge() {
     toast.success(t('secretNotes.merge.done', { n }))
     await refresh()
   } catch (e) {
-    toastError(e, { fallback: errText(e) })
+    vaultToast(e, 'errors.secretNotes.mergeFailed')
   } finally {
     merging.value = false
   }
@@ -699,7 +708,7 @@ async function setAutoLock(minutes: number) {
     await vaultSetAutoLock(minutes)
     await refresh()
   } catch (e) {
-    toast.error(errText(e))
+    vaultToast(e, 'errors.secretNotes.autoLockFailed')
   }
 }
 

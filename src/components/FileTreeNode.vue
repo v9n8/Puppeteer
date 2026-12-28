@@ -10,11 +10,10 @@ import { useI18n } from 'vue-i18n'
 import { ChevronRight, ChevronDown, Folder, FolderOpen, File } from 'lucide-vue-next'
 import { Spinner } from '@/components/ui'
 import { useFileTreeStore } from '@/stores/fileTree'
-import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import type { DirEntry } from '@/stores/runs'
 import { dropHover, outboundDrag, parentDir, startTreeDrag, treeDrag } from '@/lib/fileTreeDnd'
 import { invoke } from '@/lib/tauri'
-import { backendErrorText } from '@/lib/backendError'
 import { enterUnlessIme, escUnlessIme, isImeKey } from '@/lib/imeKey'
 
 const props = defineProps<{
@@ -38,7 +37,7 @@ const emit = defineEmits<{
 }>()
 
 const store = useFileTreeStore()
-const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const { t } = useI18n()
 const tree = computed(() => store.treeFor(props.projectPath))
 
@@ -109,7 +108,7 @@ async function finish(commit: boolean) {
     else store.cancelRename(props.projectPath)
   } catch (e) {
     store.cancelRename(props.projectPath)
-    toast.error(backendErrorText(e, t))
+    toastError(e, { summary: t('errors.files.renameFailed') })
   }
 }
 
@@ -137,7 +136,7 @@ function onPointerDown(e: PointerEvent) {
       try {
         await store.moveInto(props.projectPath, props.entry.path, dir)
       } catch (err) {
-        toast.error(backendErrorText(err, t))
+        toastError(err, { summary: t('errors.files.moveFailed') })
       }
     },
     () => void dragOut(),
@@ -154,7 +153,7 @@ async function dragOut() {
   try {
     await invoke('start_file_drag', { projectPath: props.projectPath, relPaths: [props.entry.path] })
   } catch (err) {
-    toast.error(backendErrorText(err, t))
+    toastError(err, { summary: t('errors.files.dragOutFailed') })
   } finally {
     outboundDrag.value = false
   }

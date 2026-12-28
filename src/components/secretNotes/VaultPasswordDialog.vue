@@ -45,11 +45,6 @@ watch(
   },
 )
 
-function errText(e: unknown): string {
-  const { code, wait } = vaultError(e)
-  return code ? t(`secretNotes.errors.${code}`, { n: wait ?? 0 }) : String(e)
-}
-
 async function save() {
   if (saving.value || passwordProblem(newPw.value, newPw2.value)) return
   if (!props.forced && !currentPw.value) return
@@ -59,7 +54,9 @@ async function save() {
     toast.success(t('secretNotes.password.changed'))
     emit('changed', key)
   } catch (e) {
-    toastError(e, { fallback: errText(e) })
+    const { code, wait } = vaultError(e)
+    if (code) toastError(e, { fallback: t(`secretNotes.errors.${code}`, { n: wait ?? 0 }) })
+    else toastError(e, { summary: t('errors.secretNotes.passwordFailed') })
     emit('failed')
   } finally {
     saving.value = false

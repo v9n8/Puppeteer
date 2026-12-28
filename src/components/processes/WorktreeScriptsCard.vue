@@ -3,6 +3,7 @@
 // state, what failed, and the log tail. Shown only once a run exists in this app session.
 import { reactive } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { backendErrorText } from '@/lib/backendError'
 import { FileText, FolderGit2 } from 'lucide-vue-next'
 import { Badge, Button, Card, InfoTip } from '@/components/ui'
 import { invoke } from '@/lib/tauri'
@@ -31,7 +32,7 @@ async function toggleLog(r: ScriptRunView) {
   try {
     logs.set(r.id, await invoke<ScriptLog>(CMD_WORKTREE_SCRIPT_LOG, { id: r.id }))
   } catch (e) {
-    logs.set(r.id, { error: String(e) })
+    logs.set(r.id, { error: backendErrorText(e, t) })
   }
 }
 

@@ -7,7 +7,7 @@ import { useI18n } from 'vue-i18n'
 import { RefreshCw } from 'lucide-vue-next'
 import { Banner, Button } from '@/components/ui'
 import { useToast } from '@/composables/useToast'
-import { errorText } from '@/lib/featureGate'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useMcpDiscoveryStore } from '@/stores/mcpDiscovery'
 
 const props = defineProps<{
@@ -18,6 +18,7 @@ const props = defineProps<{
 
 const { t } = useI18n()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const store = useMcpDiscoveryStore()
 
 async function sync() {
@@ -25,7 +26,7 @@ async function sync() {
     const server = await store.sync(props.serverId)
     toast.success(t('mcp.discovery.synced', { name: server.name }))
   } catch (e) {
-    toast.error(errorText(e, t))
+    toastError(e, { summary: t('errors.mcp.syncFailed') })
   }
 }
 </script>

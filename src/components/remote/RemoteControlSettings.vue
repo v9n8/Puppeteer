@@ -49,7 +49,7 @@ async function load() {
   try {
     await store.refreshAll()
   } catch (e) {
-    toast.error(errorText(e, t))
+    toastError(e, { summary: t('errors.remote.loadFailed') })
   }
 }
 
@@ -98,7 +98,7 @@ async function toggleKeepAwake() {
   try {
     await store.setKeepAwake(!keepAwake.value)
   } catch (e) {
-    toast.error(errorText(e, t))
+    toastError(e, { summary: t('errors.remote.saveFailed') })
   } finally {
     savingKeepAwake.value = false
   }
@@ -122,7 +122,7 @@ async function clearAudit() {
         : t('remote.settings.toast.auditAlreadyEmpty'),
     )
   } catch (e) {
-    toast.error(errorText(e, t))
+    toastError(e, { summary: t('errors.remote.auditClearFailed') })
   } finally {
     clearingAudit.value = false
   }

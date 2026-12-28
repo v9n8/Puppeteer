@@ -78,8 +78,8 @@ async function copy(what: 'url' | 'token') {
       if (copied.value === what) copied.value = null
     }, 1500)
     toast.success(t('settings.inboxApi.copied'))
-  } catch {
-    toast.error(t('settings.inboxApi.copyFailed'))
+  } catch (e) {
+    toast.error(t('settings.inboxApi.copyFailed'), undefined, undefined, backendErrorText(e, t))
   }
 }
 

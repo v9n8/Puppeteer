@@ -18,6 +18,7 @@ import { useI18n } from 'vue-i18n'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { Modal, Button, Spinner } from '@/components/ui'
 import { useToast } from '@/composables/useToast'
+import { backendErrorText } from '@/lib/backendError'
 import { useRemoteControlStore, type SessionLink } from '@/stores/remoteControl'
 import PairingQr from './PairingQr.vue'
 import {
@@ -118,8 +119,8 @@ async function copyLinkOrFields() {
     copied.value = true
     if (copyTimer) clearTimeout(copyTimer)
     copyTimer = setTimeout(() => (copied.value = false), 2000)
-  } catch {
-    toast.error(t('remote.session.copyFailed'))
+  } catch (e) {
+    toast.error(t('remote.session.copyFailed'), undefined, undefined, backendErrorText(e, t))
   }
 }
 

@@ -9,7 +9,6 @@ import { Keyboard, RotateCcw, X } from 'lucide-vue-next'
 import { Button, Card, InfoTip, ToggleSwitch } from '@/components/ui'
 import { invoke } from '@/lib/tauri'
 import { IS_MAC, effectiveKeymap, menuActionGroups, menuActions, suspendAccelerators } from '@/lib/appMenu'
-import { errorText } from '@/lib/featureGate'
 import { SEND_AND_NEXT_SETTING_KEY, sendAndNextOn } from '@/lib/composerKeys'
 import {
   KEYMAP_SETTING_KEY,
@@ -26,12 +25,12 @@ import {
 } from '@/lib/keymap'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useConfirm } from '@/composables/useConfirm'
-import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 
 const { t } = useI18n()
 const appSettings = useAppSettingsStore()
 const { confirm } = useConfirm()
-const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 
 const actions = computed(() => menuActions())
 const groups = computed(() => menuActionGroups())
@@ -54,7 +53,7 @@ async function toggleSendAndNext() {
     await invoke('update_setting', { key: SEND_AND_NEXT_SETTING_KEY, value })
   } catch (e) {
     await appSettings.refresh().catch(() => {})
-    toast.error(errorText(e, t))
+    toastError(e, { summary: t('errors.keymap.saveFailed') })
   }
 }
 
@@ -69,7 +68,7 @@ async function save(next: Keymap) {
     await invoke('update_setting', { key: KEYMAP_SETTING_KEY, value })
   } catch (e) {
     await appSettings.refresh().catch(() => {})
-    toast.error(errorText(e, t))
+    toastError(e, { summary: t('errors.keymap.saveFailed') })
   }
 }
 

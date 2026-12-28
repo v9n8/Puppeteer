@@ -41,7 +41,7 @@ const SITES = {
     ['mcp.list.toast.importFailed', 1],
     ['mcp.list.toast.exportFailed', 1],
     ['mcp.list.toast.deleteFailed', 1],
-    ['mcp.list.toast.toggleFailed', 1],
+    ['mcp.list.toast.toggleFailed', 2],
     ['mcp.list.toast.addFailed', 1],
   ],
   'components/settings/AboutSettings.vue': [['about.autoUpdateFailed', 1]],

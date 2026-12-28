@@ -22,6 +22,8 @@ import { TERMINAL_STATUSES, planEviction, trimOutputLines, transcriptReset, type
 import { EVT_SCHEDULES_CHANGED, SCHEDULE_WRITE_TOOL } from '@/lib/schedules'
 import { queueFlush } from '@/lib/flushSchedule'
 import type { PermissionRequest } from '@/lib/permissionRequest'
+import { backendErrorText } from '@/lib/backendError'
+import { i18n } from '@/i18n'
 import { useRunsStore } from './runs'
 import { useToolPermissionsStore } from './toolPermissions'
 import { useProjectsStore } from './projects'
@@ -807,7 +809,7 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
     } catch (e) {
       const s = sessions.get(runId)
       if (s && !s.permissionQueue.some((p) => p.request_id === req.request_id)) s.permissionQueue.push(req)
-      const line = `⚠ Couldn't send the permission answer for ${req.tool_name}: ${String(e)}. The request is still open — answer it again to retry, or stop the session.`
+      const line = i18n.global.t('run.permissionAnswerFailed', { tool: req.tool_name, error: backendErrorText(e, i18n.global.t) })
       if (s) {
         pushOutputLine(s, line, true)
         if (s.hasStreamEvents) s.entries.push({ kind: 'error', text: line })

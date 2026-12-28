@@ -5,9 +5,8 @@
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppSettingsStore } from '@/stores/appSettings'
-import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { invoke } from '@/lib/tauri'
-import { errorText } from '@/lib/featureGate'
 import { REREVIEW_PROMPT_SETTING } from '@/lib/prInboxRereview'
 import { Modal, Button, Textarea } from '@/components/ui'
 
@@ -16,7 +15,7 @@ const emit = defineEmits<{ close: [] }>()
 
 const { t } = useI18n()
 const appSettings = useAppSettingsStore()
-const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const draft = ref('')
 const saving = ref(false)
 
@@ -36,7 +35,7 @@ async function save() {
     void appSettings.notifyChanged([REREVIEW_PROMPT_SETTING])
     emit('close')
   } catch (e) {
-    toast.error(errorText(e, t))
+    toastError(e, { summary: t('errors.settings.rereviewPromptSaveFailed') })
   } finally {
     saving.value = false
   }

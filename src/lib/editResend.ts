@@ -5,6 +5,7 @@
 // free of Vue / Tauri / `@/` imports so it can be unit-tested with `node --test`.
 
 import { draftFromSentPrompt, type DraftQuote, type RunQuote } from './quote.ts'
+import { backendErrorText } from './backendError.ts'
 
 interface EditableRun {
   status: string
@@ -117,7 +118,7 @@ export function rewindErrorKey(error: unknown): string | null {
 /** Any rewind refusal as text: its own message when known, else as it came. */
 export function rewindErrorMessage(error: unknown, t: Translate): string {
   const key = rewindErrorKey(error)
-  return key ? t(key) : String(error)
+  return key ? t(key) : backendErrorText(error, t)
 }
 
 /** Why an edited message's Send cannot rewind (the toast), or null when it can. */

@@ -35,7 +35,7 @@ const FILES = {
     ],
   ],
   'components/sessions/useComposerEditResend.ts': [
-    ['toast.error(rewindErrorMessage(e, t))', 'toastError(e, { fallback: rewindErrorMessage(e, t) })'],
+    ['toast.error(rewindErrorMessage(e, t))', "else toastError(e, { summary: t('errors.session.rewindFailed') })"],
   ],
   'components/notes/RegularNoteCreate.vue': [
     [
@@ -67,16 +67,18 @@ const FILES = {
     ],
   ],
   'components/secretNotes/SecretNotesPane.vue': [
-    // Auto-lock is not behind a switch.
-    ['toast.error(errText(e))', 'toastError(e, { fallback: errText(e) })', 1],
+    // A vault refusal keeps its own message, any other error a translated summary (vaultToast).
+    ['toast.error(errText(e))', "else toastError(e, { summary: t(summaryKey) })"],
     [
       "toast.error(t('noteFields.saveFailed', { error: errText(e) }))",
       "toastError(e, { fallback: t('noteFields.saveFailed', { error: errText(e) }) })",
     ],
   ],
-  'components/secretNotes/VaultGate.vue': [['toast.error(errText(e))', 'toastError(e, { fallback: errText(e) })']],
+  'components/secretNotes/VaultGate.vue': [
+    ['toast.error(errText(e))', "else toastError(e, { summary: t('errors.secretNotes.setupFailed') })"],
+  ],
   'components/secretNotes/VaultPasswordDialog.vue': [
-    ['toast.error(errText(e))', 'toastError(e, { fallback: errText(e) })'],
+    ['toast.error(errText(e))', "else toastError(e, { summary: t('errors.secretNotes.passwordFailed') })"],
   ],
   'components/slack/SlackMessageFiles.vue': [
     [
@@ -103,7 +105,7 @@ const FILES = {
 
 // How many times the new line appears where one old line text covered several sites.
 const COUNTS = {
-  'components/secretNotes/SecretNotesPane.vue': { 'toastError(e, { fallback: errText(e) })': 8 },
+  'components/secretNotes/SecretNotesPane.vue': { "vaultToast(e, 'errors.secretNotes.": 9 },
 }
 
 const read = (rel) => readFileSync(new URL(`../../${rel}`, import.meta.url), 'utf8')

@@ -1,4 +1,5 @@
-// Source test: file-tree error toasts show the translated backend error (FU-45).
+// Source test: file-tree error toasts say what failed in the UI language, with the
+// backend error (translated when it has a code) as the detail line (FU-45).
 // Run: node --test src/lib/__tests__/fileTreeErrorToast.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -11,11 +12,10 @@ for (const name of ['FileTree.vue', 'FileTreeNode.vue']) {
     assert.doesNotMatch(src, /toast\.error\(String\(/)
   })
 
-  test(`${name}: error toasts go through backendErrorText(e, t)`, () => {
-    assert.match(src, /import \{ backendErrorText \} from '@\/lib\/backendError'/)
-    // Every error toast must be the wrapped form (a `.message` or `String()` variant would slip past a lone match).
-    const all = src.match(/toast\.error\(/g)?.length ?? 0
-    const wrapped = src.match(/toast\.error\(backendErrorText\((e|err), t\)\)/g)?.length ?? 0
+  test(`${name}: error toasts carry a translated summary`, () => {
+    // Every error toast must be the summary form (a bare error toast would slip past a lone match).
+    const all = (src.match(/toast\.error\(/g)?.length ?? 0) + (src.match(/toastError\(/g)?.length ?? 0)
+    const wrapped = src.match(/toastError\((e|err), \{ summary: t\('errors\.files\.\w+'\) \}\)/g)?.length ?? 0
     assert.ok(all > 0)
     assert.equal(wrapped, all)
   })

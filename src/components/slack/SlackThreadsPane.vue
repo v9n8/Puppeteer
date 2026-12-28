@@ -306,8 +306,8 @@ async function copyId() {
     copiedId.value = true
     setTimeout(() => (copiedId.value = false), 1500)
     toast.success(t('item.idCopied'))
-  } catch {
-    toast.error(t('common.copyFailed'))
+  } catch (e) {
+    toast.error(t('common.copyFailed'), undefined, undefined, backendErrorText(e, t))
   }
 }
 

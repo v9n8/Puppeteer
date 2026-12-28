@@ -55,7 +55,6 @@ import { useAppSettingsStore } from '@/stores/appSettings'
 import { useFeaturesStore } from '@/stores/features'
 import { useMcpDiscoveryStore } from '@/stores/mcpDiscovery'
 import { useProjectsStore } from '@/stores/projects'
-import { errorText } from '@/lib/featureGate'
 import { backendErrorMessage } from '@/lib/backendError'
 import { settingsLocation } from '@/lib/settingsSections'
 import { IMPORT_FEATURE } from '@/lib/configImport'
@@ -647,7 +646,7 @@ async function handleToggleBuiltin(b: Builtin) {
     await appSettings.refresh()
     toast.success(b.enabled ? t('mcp.list.toast.disabled') : t('mcp.list.toast.enabled'))
   } catch (e) {
-    toast.error(errorText(e, t))
+    toastError(e, { summary: t('mcp.list.toast.toggleFailed') })
   } finally {
     togglingId.value = null
   }

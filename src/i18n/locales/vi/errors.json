@@ -62,18 +62,25 @@
     "protectFailed": "Không bảo vệ hoặc bỏ bảo vệ được Session.",
     "deleteFailed": "Không chuyển được Session vào Thùng rác.",
     "ratingFailed": "Không lưu được đánh giá.",
-    "projectSettingsApproveFailed": "Không duyệt được thiết lập Claude của Project."
+    "projectSettingsApproveFailed": "Không duyệt được thiết lập Claude của Project.",
+    "rewindFailed": "Không Rewind được Session."
   },
   "files": {
     "openWindowFailed": "Không mở được file trong cửa sổ riêng.",
-    "revealFailed": "Không mở được thư mục chứa file."
+    "revealFailed": "Không mở được thư mục chứa file.",
+    "createFailed": "Không tạo được file hoặc thư mục.",
+    "importFailed": "Không thêm được các file vừa thả vào.",
+    "renameFailed": "Không đổi được tên file hoặc thư mục.",
+    "moveFailed": "Không chuyển được file hoặc thư mục.",
+    "dragOutFailed": "Không kéo được file ra ngoài app."
   },
   "mcp": {
     "slackDmSaveFailed": "Không đổi được việc đọc thread DM.",
     "enableFailed": "Không bật được MCP server cho Project này.",
     "saveFailed": "Không lưu được MCP server.",
     "connectorToggleFailed": "Không bật hoặc tắt được connector.",
-    "connectorAccessFailed": "Không đổi được quyền truy cập của connector."
+    "connectorAccessFailed": "Không đổi được quyền truy cập của connector.",
+    "syncFailed": "Không đồng bộ được MCP server."
   },
   "servers": {
     "saveFailed": "Không lưu được server."
@@ -81,5 +88,54 @@
   "slack": {
     "trashFailed": "Không chuyển được thread vào Thùng rác.",
     "newSessionFailed": "Không tạo được Session từ thread."
+  },
+  "palette": {
+    "runFailed": "Không chạy được lệnh.",
+    "saveFailed": "Không lưu được thiết lập của bảng lệnh nhanh."
+  },
+  "keymap": {
+    "saveFailed": "Không lưu được phím tắt."
+  },
+  "settings": {
+    "saveFailed": "Không lưu được thiết lập.",
+    "rereviewPromptSaveFailed": "Không lưu được prompt review lại."
+  },
+  "remote": {
+    "loadFailed": "Không tải được thiết lập Remote.",
+    "saveFailed": "Không lưu được thiết lập Remote.",
+    "masterClearFailed": "Không xoá được mật khẩu chính.",
+    "auditClearFailed": "Không xoá được nhật ký kiểm toán.",
+    "pushLoadFailed": "Không tải được thiết lập thông báo điện thoại.",
+    "pushSaveFailed": "Không lưu được thiết lập thông báo điện thoại.",
+    "pushRemoveFailed": "Không gỡ được thiết bị."
+  },
+  "models": {
+    "saveFailed": "Không lưu được danh sách model."
+  },
+  "routing": {
+    "loadFailed": "Không tải được các phiên bản của bảng định tuyến.",
+    "updateFailed": "Không cập nhật được bảng định tuyến.",
+    "revertFailed": "Không khôi phục được bảng định tuyến."
+  },
+  "githubMentions": {
+    "markOpenedFailed": "Không đánh dấu được mention là đã mở.",
+    "checkFailed": "Không kiểm tra được mention.",
+    "muteFailed": "Không đổi được danh sách đã ẩn."
+  },
+  "secretNotes": {
+    "reorderFailed": "Không lưu được thứ tự mới của ghi chú bí mật.",
+    "revealFailed": "Không hiện được ghi chú bí mật.",
+    "copyFailed": "Không sao chép được ghi chú bí mật.",
+    "editFailed": "Không mở được ghi chú bí mật để sửa.",
+    "saveFailed": "Không lưu được ghi chú bí mật.",
+    "moveFailed": "Không chuyển được ghi chú bí mật sang Project khác.",
+    "deleteFailed": "Không xoá được ghi chú bí mật.",
+    "mergeFailed": "Không gộp được kho.",
+    "autoLockFailed": "Không đổi được thời gian tự khoá.",
+    "setupFailed": "Không tạo được kho ghi chú bí mật.",
+    "passwordFailed": "Không đổi được mật khẩu của kho."
+  },
+  "impact": {
+    "failed": "Không áp dụng được thay đổi."
   }
 }

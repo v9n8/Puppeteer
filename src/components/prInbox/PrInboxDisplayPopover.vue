@@ -15,9 +15,8 @@ import { useEscapeClose } from '@/composables/useEscapeClose'
 import { usePopoverFocus } from '@/composables/usePopoverFocus'
 import { usePrInboxStore, type PrInboxDensity } from '@/stores/prInbox'
 import { useAppSettingsStore } from '@/stores/appSettings'
-import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { invoke } from '@/lib/tauri'
-import { errorText } from '@/lib/featureGate'
 import { PR_GROUP_BY_OPTIONS } from '@/lib/prInboxGrouping'
 import { POLL_MINUTES_SETTING, POLL_MINUTE_OPTIONS, parsePollMinutes, type PollMinutes } from '@/lib/prInboxPoll'
 import {
@@ -33,7 +32,7 @@ const emit = defineEmits<{ 'manage-bots': []; 'edit-rereview-prompt': [] }>()
 const { t } = useI18n()
 const store = usePrInboxStore()
 const appSettings = useAppSettingsStore()
-const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 
 const open = ref(false)
 const wrap = ref<HTMLElement | null>(null)
@@ -84,7 +83,7 @@ async function saveSetting(
     void appSettings.notifyChanged([key])
   } catch (e) {
     await appSettings.refresh().catch(() => {})
-    toast.error(errorText(e, t))
+    toastError(e, { summary: t('errors.settings.saveFailed') })
   }
 }
 

@@ -6,6 +6,7 @@
 // (`created` carries the library it was made in).
 import { computed, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { backendErrorText } from '@/lib/backendError'
 import { Plus } from 'lucide-vue-next'
 import { Button, DropdownItem, DropdownMenu, Input, Modal } from '@/components/ui'
 import { invoke } from '@/lib/tauri'
@@ -72,7 +73,7 @@ async function create() {
   } catch (e) {
     serverError.value = isLibraryExists(e)
       ? t('library.newExists', { kind: t(`library.kindOne.${picked}`) })
-      : String(e)
+      : backendErrorText(e, t)
   } finally {
     creating.value = false
   }

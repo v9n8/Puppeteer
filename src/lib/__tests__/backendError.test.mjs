@@ -240,7 +240,7 @@ test('a name an item in the Trash holds blocks a create, in both languages', () 
 test('the import screens show a failed outcome through the map', () => {
   // An import onto a name in the Trash fails with that code in the outcome, not a thrown error.
   const found = read('src/components/settings/McpFoundDetail.vue')
-  assert.match(found, /toast\.error\(backendErrorText\(outcome\?\.message \?\? /)
+  assert.match(found, /undefined, backendErrorText\(outcome\?\.message \?\? /)
   const dialog = read('src/components/import/ConfigImportDialog.vue')
   assert.match(dialog, /return backendErrorText\(o\.message \?\? /)
 })

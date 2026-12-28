@@ -149,7 +149,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     } catch (e) {
       live.setStatus(id, 'failed')
       setLocalRunStatus(id, 'failed')
-      live.appendOutput(id, `Error: ${errorText(e, t)}`)
+      live.appendOutput(id, t('run.launchError', { error: errorText(e, t) }))
     }
   }
 

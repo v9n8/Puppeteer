@@ -266,6 +266,7 @@
   "attentionUnresponsive": "The session bridge has not responded for {mins} minutes (not even its heartbeat). It may be frozen — stop the session if it doesn't recover.",
   "attentionNotStarted": "The session has not started after {secs} seconds. Stop it and try again if it doesn't come up.",
   "attentionPermissionWaiting": "A permission request for {tool} has been waiting for your answer for {mins} minutes. The session is paused until you answer or stop it.",
+  "permissionAnswerFailed": "⚠ Couldn't send the permission answer for {tool}: {error}. The request is still open — answer it again to retry, or stop the session.",
   "attentionUnmonitored": "No activity from the session for {mins} minutes, and this session can't report whether it is still alive. It may be working or stuck — stop it if it should have finished.",
   "attentionInputStalled": "The session is not reading its input (a message to it has been waiting). It may be busy or stuck — stop the session if it doesn't recover.",
   "attentionStop": "Stop session",
@@ -728,5 +729,6 @@
       "popout": "The side chat is only in the main window.",
       "list": "The side chats of this session could not be read. Try again."
     }
-  }
+  },
+  "launchError": "Error: {error}"
 }

@@ -14,6 +14,8 @@
 // The composable toasts a failure itself (`failed`): callers must not toast again.
 import { reactive } from 'vue'
 import { useToast } from '@/composables/useToast'
+import { i18n } from '@/i18n'
+import { backendErrorText } from '@/lib/backendError'
 import { errorText, isEmpty, isImpactChanged, type ImpactAppliedPayload, type ImpactPlan } from '@/lib/impactPlan'
 
 export interface ImpactConfirmOptions<T> {
@@ -84,7 +86,8 @@ function finish(result: ImpactResult<unknown>) {
 
 function fail(e: unknown): ImpactResult<never> {
   const error = errorText(e)
-  useToast().toast.error(error)
+  const t = i18n.global.t
+  useToast().toast.error(t('errors.impact.failed'), undefined, undefined, backendErrorText(error, t))
   return { status: 'failed', error }
 }
 

@@ -9,6 +9,7 @@ import { openUrl } from '@tauri-apps/plugin-opener'
 import { Check, Circle, Copy } from 'lucide-vue-next'
 import { Banner, Button, Input, Spinner } from '@/components/ui'
 import { useToast } from '@/composables/useToast'
+import { backendErrorText } from '@/lib/backendError'
 import {
   claudeManualLogin,
   deviceLoginDetails,
@@ -62,8 +63,8 @@ async function openPage() {
   if (!url) return
   try {
     await openUrl(url)
-  } catch {
-    toast.error(t('settings.accounts.login.openFailed', { url }))
+  } catch (e) {
+    toast.error(t('settings.accounts.login.openFailed', { url }), undefined, undefined, backendErrorText(e, t))
   }
 }
 
@@ -79,8 +80,8 @@ async function copyText(which: 'url' | 'code', value: string | null) {
     await navigator.clipboard.writeText(value)
     copied.value = which
     setTimeout(() => { if (copied.value === which) copied.value = null }, 1500)
-  } catch {
-    toast.error(t(which === 'url' ? 'accountLogin.copyLinkFailed' : 'settings.accounts.login.copyFailed'))
+  } catch (e) {
+    toast.error(t(which === 'url' ? 'accountLogin.copyLinkFailed' : 'settings.accounts.login.copyFailed'), undefined, undefined, backendErrorText(e, t))
   }
 }
 </script>

@@ -62,18 +62,25 @@
     "protectFailed": "Couldn't protect or unprotect the Session.",
     "deleteFailed": "Couldn't move the Session to the Trash.",
     "ratingFailed": "Couldn't save the rating.",
-    "projectSettingsApproveFailed": "Couldn't approve the Project's Claude settings."
+    "projectSettingsApproveFailed": "Couldn't approve the Project's Claude settings.",
+    "rewindFailed": "Couldn't rewind the Session."
   },
   "files": {
     "openWindowFailed": "Couldn't open the file in its own window.",
-    "revealFailed": "Couldn't show the file in its folder."
+    "revealFailed": "Couldn't show the file in its folder.",
+    "createFailed": "Couldn't create the file or folder.",
+    "importFailed": "Couldn't add the dropped files.",
+    "renameFailed": "Couldn't rename the file or folder.",
+    "moveFailed": "Couldn't move the file or folder.",
+    "dragOutFailed": "Couldn't drag the file out of the app."
   },
   "mcp": {
     "slackDmSaveFailed": "Couldn't change reading DM threads.",
     "enableFailed": "Couldn't turn the MCP server on for this Project.",
     "saveFailed": "Couldn't save the MCP server.",
     "connectorToggleFailed": "Couldn't turn the connector on or off.",
-    "connectorAccessFailed": "Couldn't change the connector's access."
+    "connectorAccessFailed": "Couldn't change the connector's access.",
+    "syncFailed": "Couldn't sync the MCP server."
   },
   "servers": {
     "saveFailed": "Couldn't save the server."
@@ -81,5 +88,54 @@
   "slack": {
     "trashFailed": "Couldn't move the thread to the Trash.",
     "newSessionFailed": "Couldn't start a Session from the thread."
+  },
+  "palette": {
+    "runFailed": "Couldn't run the command.",
+    "saveFailed": "Couldn't save the command palette settings."
+  },
+  "keymap": {
+    "saveFailed": "Couldn't save the keyboard shortcuts."
+  },
+  "settings": {
+    "saveFailed": "Couldn't save the setting.",
+    "rereviewPromptSaveFailed": "Couldn't save the re-review prompt."
+  },
+  "remote": {
+    "loadFailed": "Couldn't load the Remote settings.",
+    "saveFailed": "Couldn't save the Remote settings.",
+    "masterClearFailed": "Couldn't clear the master password.",
+    "auditClearFailed": "Couldn't clear the audit log.",
+    "pushLoadFailed": "Couldn't load the phone notification settings.",
+    "pushSaveFailed": "Couldn't save the phone notification settings.",
+    "pushRemoveFailed": "Couldn't remove the device."
+  },
+  "models": {
+    "saveFailed": "Couldn't save the model list."
+  },
+  "routing": {
+    "loadFailed": "Couldn't load the routing policy versions.",
+    "updateFailed": "Couldn't update the routing policy.",
+    "revertFailed": "Couldn't revert the routing policy."
+  },
+  "githubMentions": {
+    "markOpenedFailed": "Couldn't mark the mention as opened.",
+    "checkFailed": "Couldn't check the mention.",
+    "muteFailed": "Couldn't change what is muted."
+  },
+  "secretNotes": {
+    "reorderFailed": "Couldn't save the new order of the secret notes.",
+    "revealFailed": "Couldn't show the secret note.",
+    "copyFailed": "Couldn't copy the secret note.",
+    "editFailed": "Couldn't open the secret note for editing.",
+    "saveFailed": "Couldn't save the secret note.",
+    "moveFailed": "Couldn't move the secret note to another Project.",
+    "deleteFailed": "Couldn't delete the secret note.",
+    "mergeFailed": "Couldn't merge the vault.",
+    "autoLockFailed": "Couldn't change the auto-lock time.",
+    "setupFailed": "Couldn't create the vault.",
+    "passwordFailed": "Couldn't change the vault password."
+  },
+  "impact": {
+    "failed": "Couldn't apply the change."
   }
 }

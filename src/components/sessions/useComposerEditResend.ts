@@ -3,7 +3,7 @@
 // which hands in the edit state, the draft and the send.
 import type { ComputedRef, Ref } from 'vue'
 import {
-  beginEdit, editDraftOf, editResendRefusal, endEdit, rewindErrorMessage,
+  beginEdit, editDraftOf, editResendRefusal, endEdit, rewindErrorKey,
   type EditSession, type SentMessage,
 } from '@/lib/editResend'
 import type { ChatDraft } from '@/stores/chatDrafts'
@@ -81,7 +81,9 @@ export function useComposerEditResend(core: RunSessionCore, log: Pick<RunLog, 'p
       await onRewound(outcome, { runId, turn, settle: (ok) => { rewound = ok } })
       return rewound
     } catch (e) {
-      toastError(e, { fallback: rewindErrorMessage(e, t) })
+      const key = rewindErrorKey(e)
+      if (key) toastError(e, { fallback: t(key) })
+      else toastError(e, { summary: t('errors.session.rewindFailed') })
       return false
     }
   }

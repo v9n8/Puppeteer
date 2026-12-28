@@ -10,9 +10,9 @@ import { useRouter } from 'vue-router'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { useGithubMentionsStore } from '@/stores/githubMentions'
 import { showEmpty, splitErrors, visibleMentions, type MentionRow as Row } from '@/lib/githubMentions'
-import { backendErrorText } from '@/lib/backendError'
 import { visibleInterval } from '@/lib/visibleInterval'
 import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { Banner, Button, EmptyState, PageHeader, Skeleton } from '@/components/ui'
 import MentionRow from '@/components/githubMentions/MentionRow.vue'
 import MentionsDisplayPopover from '@/components/githubMentions/MentionsDisplayPopover.vue'
@@ -21,6 +21,7 @@ import { AtSign, RefreshCw } from 'lucide-vue-next'
 const { t } = useI18n()
 const router = useRouter()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const store = useGithubMentionsStore()
 
 // Shared clock for the rows' relative times, so a long-open screen moves on.
@@ -38,18 +39,18 @@ const rows = computed(() => visibleMentions(store.rows))
 const warnings = computed(() => splitErrors(store.errors))
 const empty = computed(() => store.fetchedAt !== null && showEmpty(store.rows, store.errors, store.error))
 
-function failToast(e: unknown) {
-  toast.error(backendErrorText(e, t))
+function failToast(summaryKey: string) {
+  return (e: unknown) => toastError(e, { summary: t(summaryKey) })
 }
 
 function openOnGithub(row: Row) {
   openUrl(row.html_url).catch(() => { /* opener unavailable */ })
-  store.markOpened(row.key).catch(failToast)
+  store.markOpened(row.key).catch(failToast('errors.githubMentions.markOpenedFailed'))
 }
 
 async function checkOrView(row: Row) {
   if (row.run_id && row.run_project_id) {
-    store.markOpened(row.key).catch(failToast)
+    store.markOpened(row.key).catch(failToast('errors.githubMentions.markOpenedFailed'))
     router.push(`/projects/${row.run_project_id}/run/${row.run_id}`)
     return
   }
@@ -63,7 +64,7 @@ async function checkOrView(row: Row) {
       router.push(`/projects/${answer.project_id}/run/${answer.run_id}`)
     }
   } catch (e) {
-    failToast(e)
+    failToast('errors.githubMentions.checkFailed')(e)
   }
 }
 
@@ -72,11 +73,11 @@ function mute(row: Row, scope: 'thread' | 'repo') {
   const [key, label] = scope === 'repo'
     ? [`repo:${repo}`.toLowerCase(), repo]
     : [row.thread_key, `${repo}${row.number ? `#${row.number}` : ''} · ${row.title}`]
-  store.mute(scope, key, label).catch(failToast)
+  store.mute(scope, key, label).catch(failToast('errors.githubMentions.muteFailed'))
 }
 
 function unmute(key: string) {
-  store.unmute(key).catch(failToast)
+  store.unmute(key).catch(failToast('errors.githubMentions.muteFailed'))
 }
 </script>
 

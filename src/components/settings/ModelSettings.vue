@@ -19,6 +19,7 @@ import { Badge, Banner, Button, InfoTip, Spinner, ToggleSwitch } from '@/compone
 import { invoke } from '@/lib/tauri'
 import { errorText } from '@/lib/featureGate'
 import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useImpactConfirm } from '@/composables/useImpactConfirm'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
@@ -39,6 +40,7 @@ const props = defineProps<{
 const { t, locale } = useI18n()
 const mod = modKey()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const { confirmImpact } = useImpactConfirm()
 const appSettings = useAppSettingsStore()
 const modelCatalog = useModelCatalogStore()
@@ -190,7 +192,7 @@ async function startSave() {
       pending.value = { value, summary, fingerprint: last.fingerprint }
     }
   } catch (e) {
-    toast.error(errorText(e, t))
+    toastError(e, { summary: t('errors.models.saveFailed') })
   } finally {
     busy.value = false
   }
@@ -205,7 +207,7 @@ async function confirmSave() {
     pending.value = null
     await afterSave()
   } catch (e) {
-    toast.error(errorText(e, t))
+    toastError(e, { summary: t('errors.models.saveFailed') })
   } finally {
     busy.value = false
   }

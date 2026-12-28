@@ -8,6 +8,7 @@ import { useI18n } from 'vue-i18n'
 import { Check, Copy } from 'lucide-vue-next'
 import { Button, Input } from '@/components/ui'
 import { useToast } from '@/composables/useToast'
+import { backendErrorText } from '@/lib/backendError'
 import { canSubmitPaste } from '@/lib/googleOauth'
 import { enterUnlessIme } from '@/lib/imeKey'
 import type { GoogleOauth } from './useGoogleOauth'
@@ -29,8 +30,8 @@ async function copyLink() {
     await navigator.clipboard.writeText(url)
     copied.value = true
     setTimeout(() => { copied.value = false }, 1500)
-  } catch {
-    toast.error(t('accountLogin.copyLinkFailed'))
+  } catch (e) {
+    toast.error(t('accountLogin.copyLinkFailed'), undefined, undefined, backendErrorText(e, t))
   }
 }
 

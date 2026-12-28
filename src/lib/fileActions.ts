@@ -88,8 +88,8 @@ export function useFileActions() {
     try {
       await navigator.clipboard.writeText(text)
       toast.success(t(okKey))
-    } catch {
-      toast.error(t('files.tree.toastFailedCopyPath'))
+    } catch (e) {
+      toast.error(t('files.tree.toastFailedCopyPath'), undefined, undefined, backendErrorText(e, t))
     }
   }
 

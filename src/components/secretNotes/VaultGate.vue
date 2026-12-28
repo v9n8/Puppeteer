@@ -9,6 +9,7 @@ import { useI18n } from 'vue-i18n'
 import { KeyRound, Loader2, LockKeyhole, ShieldCheck } from 'lucide-vue-next'
 import { Button, Input, Spinner } from '@/components/ui'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
+import { backendErrorText } from '@/lib/backendError'
 import { featureErrorMessage } from '@/lib/featureGate'
 import {
   passwordProblem,
@@ -39,7 +40,7 @@ const { toastError } = useFeatureErrorToast()
 
 function errText(e: unknown): string {
   const { code, wait } = vaultError(e)
-  return code ? t(`secretNotes.errors.${code}`, { n: wait ?? 0 }) : String(e)
+  return code ? t(`secretNotes.errors.${code}`, { n: wait ?? 0 }) : backendErrorText(e, t)
 }
 
 // ── Setup ────────────────────────────────────────────────────────────────────
@@ -57,7 +58,9 @@ async function setup() {
     setupPw2.value = ''
     emit('created', key)
   } catch (e) {
-    toastError(e, { fallback: errText(e) })
+    const { code, wait } = vaultError(e)
+    if (code) toastError(e, { fallback: t(`secretNotes.errors.${code}`, { n: wait ?? 0 }) })
+    else toastError(e, { summary: t('errors.secretNotes.setupFailed') })
   } finally {
     settingUp.value = false
   }

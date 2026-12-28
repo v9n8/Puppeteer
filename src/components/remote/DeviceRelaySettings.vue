@@ -7,6 +7,7 @@ import { useI18n } from 'vue-i18n'
 import { Button, Input, Card, InfoTip, ToggleSwitch } from '@/components/ui'
 import SettingsRow from '@/components/settings/SettingsRow.vue'
 import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useConfirm } from '@/composables/useConfirm'
 import { useRemoteControlStore } from '@/stores/remoteControl'
 import { DEVICE_ALIAS_RE } from '@/lib/remoteLogin'
@@ -23,6 +24,7 @@ const MIN_MASTER_PASSWORD_LEN = 12
 const store = useRemoteControlStore()
 const { t } = useI18n()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const { confirm } = useConfirm()
 
 const relayUrl = ref('')
@@ -49,7 +51,7 @@ onMounted(async () => {
     await store.refreshStatus()
     fill()
   } catch (e) {
-    toast.error(errorText(e, t))
+    toastError(e, { summary: t('errors.remote.loadFailed') })
   }
 })
 
@@ -84,7 +86,7 @@ async function saveConfig() {
     }
     toast.success(t('remote.settings.toast.settingsSaved'))
   } catch (e) {
-    toast.error(errorText(e, t))
+    toastError(e, { summary: t('errors.remote.saveFailed') })
   } finally {
     savingConfig.value = false
   }
@@ -114,7 +116,7 @@ async function toggleLegacySalt() {
   try {
     await store.setLegacyLoginSalt(!legacySalt.value.checked)
   } catch (e) {
-    toast.error(errorText(e, t))
+    toastError(e, { summary: t('errors.remote.saveFailed') })
   } finally {
     savingLegacySalt.value = false
   }
@@ -135,7 +137,7 @@ async function clearMasterPassword() {
     masterPassword.value = ''
     toast.success(t('remote.settings.toast.masterCleared'))
   } catch (e) {
-    toast.error(errorText(e, t))
+    toastError(e, { summary: t('errors.remote.masterClearFailed') })
   } finally {
     savingMasterPw.value = false
   }

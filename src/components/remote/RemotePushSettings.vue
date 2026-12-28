@@ -57,7 +57,7 @@ async function load() {
     awayOnly.value = o.away_only
     loaded.value = true
   } catch (e) {
-    toast.error(errorText(e, t))
+    toastError(e, { summary: t('errors.remote.pushLoadFailed') })
   }
 }
 
@@ -78,7 +78,7 @@ async function toggleKind(kind: (typeof KINDS)[number]) {
     await invoke('remote_push_set_events', { events: next })
   } catch (e) {
     events.value = prev
-    toast.error(errorText(e, t))
+    toastError(e, { summary: t('errors.remote.pushSaveFailed') })
   }
 }
 
@@ -89,7 +89,7 @@ async function toggleAwayOnly() {
     await invoke('remote_push_set_away_only', { on: next })
   } catch (e) {
     awayOnly.value = !next
-    toast.error(errorText(e, t))
+    toastError(e, { summary: t('errors.remote.pushSaveFailed') })
   }
 }
 
@@ -124,7 +124,7 @@ async function remove(d: PushDevice) {
     devices.value = devices.value.filter((x) => x.id !== d.id)
     toast.success(t('remote.push.toast.removed', { label: d.label || t('remote.push.unnamed') }))
   } catch (e) {
-    toast.error(errorText(e, t))
+    toastError(e, { summary: t('errors.remote.pushRemoveFailed') })
   } finally {
     busyId.value = null
   }

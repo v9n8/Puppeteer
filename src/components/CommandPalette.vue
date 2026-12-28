@@ -15,7 +15,6 @@ import { useRouter } from 'vue-router'
 import { EyeOff, Pin, PinOff, Search } from 'lucide-vue-next'
 import { DropdownLabel, Modal } from '@/components/ui'
 import { IS_MAC, effectiveKeymap, hasNativeMenu, menuAccelerator, registerMenuAction } from '@/lib/appMenu'
-import { errorText } from '@/lib/featureGate'
 import { hideItem, paletteSections, searchAllSection, togglePinned } from '@/lib/commandPalette'
 import { PALETTE_ACTION, formatAccelerator, matchesAccelerator } from '@/lib/keymap'
 import { listboxOptionId, pointerTracker, type PointerPoint } from '@/lib/composerListbox'
@@ -23,7 +22,7 @@ import { useFeaturesStore } from '@/stores/features'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useCommandPaletteStore } from '@/stores/commandPalette'
 import { usePaletteItems, type PaletteCommand } from '@/composables/usePaletteItems'
-import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -31,7 +30,7 @@ const features = useFeaturesStore()
 const appSettings = useAppSettingsStore()
 const palette = useCommandPaletteStore()
 const { items } = usePaletteItems()
-const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 
 const open = ref(false)
 const query = ref('')
@@ -132,14 +131,14 @@ function close() {
 function run(item: PaletteCommand | undefined) {
   if (!item) return
   close()
-  void Promise.resolve(item.run()).catch((e) => toast.error(errorText(e, t)))
+  void Promise.resolve(item.run()).catch((e) => toastError(e, { summary: t('errors.palette.runFailed') }))
 }
 
 async function saveConfig(next: Parameters<typeof palette.save>[0]) {
   try {
     await palette.save(next)
   } catch (e) {
-    toast.error(errorText(e, t))
+    toastError(e, { summary: t('errors.palette.saveFailed') })
   }
   inputEl.value?.focus()
 }

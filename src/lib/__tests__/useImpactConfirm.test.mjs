@@ -1,7 +1,7 @@
 // The impact confirm flow (useImpactConfirm): preview, empty plan, apply with the
 // shown fingerprint, one re-preview on `impact_changed`, errors to a toast.
 // Loads the real composable with its imports rewritten to absolute paths and a
-// toast stub.
+// toast stub (it records the toast's line and detail, the key as the line).
 // Run: node --test src/lib/__tests__/useImpactConfirm.test.mjs
 import { test, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
@@ -16,11 +16,14 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'impact-confirm-'))
 after(() => fs.rmSync(tmp, { recursive: true, force: true }))
 const write = (name, src) => { const p = path.join(tmp, name); fs.writeFileSync(p, src); return pathToFileURL(p).href }
 
-const toastStub = write('toast.mjs', 'export const useToast = () => ({ toast: { error: (m) => globalThis.__toasts.push(m) } })')
+const toastStub = write('toast.mjs', 'export const useToast = () => ({ toast: { error: (m, _d, _a, detail) => globalThis.__toasts.push(`${m} | ${detail}`) } })')
+const i18nStub = write('i18n.mjs', 'export const i18n = { global: { t: (key) => key } }')
 const file = write('useImpactConfirm.ts', fs.readFileSync(path.join(root, 'src/composables/useImpactConfirm.ts'), 'utf8')
   .replace("from 'vue'", `from '${u('node_modules/vue/index.mjs')}'`)
   .replace("from '@/lib/impactPlan'", `from '${u('src/lib/impactPlan.ts')}'`)
-  .replace("from '@/composables/useToast'", `from '${toastStub}'`))
+  .replace("from '@/composables/useToast'", `from '${toastStub}'`)
+  .replace("from '@/i18n'", `from '${i18nStub}'`)
+  .replace("from '@/lib/backendError'", `from '${u('src/lib/backendError.ts')}'`))
 const { useImpactConfirm } = await import(file)
 const { state, confirmImpact, showAppliedImpact, agree, cancel } = useImpactConfirm()
 
@@ -106,17 +109,17 @@ test('a second impact_changed fails with one error toast and closes', async () =
   await agree()
   assert.deepEqual(await pending, { status: 'failed', error: 'impact_changed: again' })
   assert.equal(calls.preview, 2)
-  assert.deepEqual(globalThis.__toasts, ['impact_changed: again'])
+  assert.deepEqual(globalThis.__toasts, ['errors.impact.failed | impact_changed: again'])
   assert.equal(state.open, false)
 })
 
-test('another apply error fails with a toast of its message and closes', async () => {
+test('another apply error fails with a translated toast, its message as detail, and closes', async () => {
   const { calls, pending } = flow([plan([item('a')])], () => { throw 'db_locked: busy' })
   await flush()
   await agree()
   assert.deepEqual(await pending, { status: 'failed', error: 'db_locked: busy' })
   assert.equal(calls.preview, 1)
-  assert.deepEqual(globalThis.__toasts, ['db_locked: busy'])
+  assert.deepEqual(globalThis.__toasts, ['errors.impact.failed | db_locked: busy'])
   assert.equal(state.open, false)
 })
 
@@ -124,7 +127,7 @@ test('a failed preview toasts and never opens the dialog', async () => {
   const pending = confirmImpact({ preview: async () => { throw 'project_missing: gone' }, apply: async () => 'x', opLabel: 'Op' })
   assert.deepEqual(await pending, { status: 'failed', error: 'project_missing: gone' })
   assert.equal(state.open, false)
-  assert.deepEqual(globalThis.__toasts, ['project_missing: gone'])
+  assert.deepEqual(globalThis.__toasts, ['errors.impact.failed | project_missing: gone'])
 })
 
 test('a second confirm while one is active resolves cancelled at once and leaves the first alone', async () => {

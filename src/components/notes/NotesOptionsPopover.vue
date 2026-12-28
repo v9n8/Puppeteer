@@ -16,10 +16,9 @@ import { Bell, BellOff, Check } from 'lucide-vue-next'
 import { Button, DropdownLabel } from '@/components/ui'
 import { useEscapeClose } from '@/composables/useEscapeClose'
 import { usePopoverFocus } from '@/composables/usePopoverFocus'
-import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { invoke } from '@/lib/tauri'
-import { errorText } from '@/lib/featureGate'
 import {
   REMINDER_LEAD_CHOICES,
   REMINDER_LEAD_SETTING,
@@ -36,7 +35,7 @@ defineProps<{
 
 const { t } = useI18n()
 const appSettings = useAppSettingsStore()
-const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 
 const open = ref(false)
 const wrap = ref<HTMLElement | null>(null)
@@ -84,7 +83,7 @@ async function setLead(m: ReminderLeadSetting) {
     void appSettings.notifyChanged([REMINDER_LEAD_SETTING])
   } catch (e) {
     await appSettings.refresh().catch(() => {})
-    toast.error(errorText(e, t))
+    toastError(e, { summary: t('errors.settings.saveFailed') })
   }
 }
 </script>

@@ -3,90 +3,14 @@
 // `summary`, or toast.error(summary, …, backendErrorText(e, t)) outside setup), and a
 // banner shows backendErrorText(e, t). The raw error text alone is what this scan
 // rejects. Static, like settingsErrorToasts.test.mjs: the repo has no mount tests.
-// Extend: append the files (paths from src/) of a newly covered area to SCOPES; a path
-// ending in `/` covers every .ts and .vue file under that folder. The first shapes
-// (BASIC_PATTERNS: a raw toast or banner) are rejected in every file of src/.
+// Every .ts and .vue file of src/ is scanned (tests and comment lines aside); a line
+// kept on purpose goes in KEPT with its reason.
 // Run: node --test src/lib/__tests__/rawErrorText.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 
-const SCOPES = [
-  // Views, projects, library, trash and the screens around them.
-  'App.vue',
-  'components/PermissionPrompt.vue',
-  'components/ProjectSessionDefaults.vue',
-  'components/ProjectSwitcher.vue',
-  'components/QuickCaptureForm.vue',
-  'components/TranslatePopover.vue',
-  'components/WorkspaceTabs.vue',
-  'components/board/useBoardGroupDrop.ts',
-  'components/board/useBoardRunActions.ts',
-  'components/items/RegularNoteDetail.vue',
-  'components/library/LibraryConfigDetail.vue',
-  'components/library/LibraryEntryDetail.vue',
-  'components/library/LibraryMaterializeDialog.vue',
-  'components/library/SkillProposals.vue',
-  'components/processes/QuitProcessesDialog.vue',
-  'components/processes/WorktreeScriptLogModal.vue',
-  'components/projects/ProjectAccounts.vue',
-  'components/projects/ProjectConflicts.vue',
-  'components/projects/ProjectDetailPane.vue',
-  'components/projects/ProjectFlags.vue',
-  'components/projects/ProjectHealthCard.vue',
-  'components/projects/ProjectLibrary.vue',
-  'components/projects/ProjectMcp.vue',
-  'components/projects/ProjectModels.vue',
-  'components/projects/ProjectOverview.vue',
-  'components/projects/ProjectServers.vue',
-  'components/projects/ProjectSharedFlagRow.vue',
-  'components/projects/ProjectSlackDm.vue',
-  'components/projects/ProjectWorktreeScripts.vue',
-  'components/stats/StorageCleanupDialog.vue',
-  'components/trash/useTrashActions.ts',
-  'composables/useRunArchiveAction.ts',
-  'composables/useUpdateCheck.ts',
-  'lib/fileActions.ts',
-  'lib/sentRunRefOpen.ts',
-  'lib/undoToast.ts',
-  'views/LibraryView.vue',
-  'views/PrInboxView.vue',
-  'views/ProjectsView.vue',
-  'views/ServersView.vue',
-  'views/StatsView.vue',
-  'views/TrashView.vue',
-  // Sessions, files, MCP, servers and Slack.
-  'components/FileViewer.vue',
-  'components/fileViewer/',
-  'components/files/',
-  'components/mcp/',
-  'components/servers/',
-  'components/sessions/',
-  'components/slack/',
-  // Stores and the remaining Settings screens.
-  'components/AwsProfilePicker.vue',
-  'components/AzureAccountsSettings.vue',
-  'components/FeaturesSettings.vue',
-  'components/InboxApiSettings.vue',
-  'components/flags/FlagEditorModal.vue',
-  'components/running/',
-  'components/settings/AddAccountDialog.vue',
-  'components/settings/AwsAccountsSettings.vue',
-  'components/settings/AwsProfileImport.vue',
-  'components/settings/EngineAccountsCard.vue',
-  'components/settings/FlagsSettings.vue',
-  'components/settings/GithubAccountsSettings.vue',
-  'components/settings/GitlabAccountsSettings.vue',
-  'components/settings/GoogleAccountsSettings.vue',
-  'components/settings/MemorySettings.vue',
-  'components/settings/ResponseStyleModal.vue',
-  'components/settings/useAccountLogin.ts',
-  'components/settings/useGoogleOauth.ts',
-  'composables/useMcpHealth.ts',
-  'stores/',
-]
-
-const BASIC_PATTERNS = [
+const RAW_ERROR_PATTERNS = [
   // A toast whose only line is the raw error.
   /toast\.error\(String\(/,
   // toastError's fallback replaces the translated summary with the raw error.
@@ -95,10 +19,6 @@ const BASIC_PATTERNS = [
   /(?:\.value|\]|\.error)\s*=\s*String\((?:e|err|error)\)(?!\s*===)/,
   // A per-row banner map entry set to the raw error (`{ ...errors, [key]: String(e) }`).
   /\[\w+\]:\s*String\((?:e|err|error)\)/,
-]
-
-const RAW_ERROR_PATTERNS = [
-  ...BASIC_PATTERNS,
   // A ternary whose other arm is the raw error alone (`code ? t(…) : String(e)`);
   // the `)` before the `:` keeps `t('…', { error: String(e) })` out.
   /\?[^:?]*\)\s*:\s*String\((?:e|err|error)\)/,
@@ -108,7 +28,10 @@ const RAW_ERROR_PATTERNS = [
   // A notice or result object whose `text` / `message` field a template shows.
   /\b(?:text|message):\s*String\((?:e|err|error)\)/,
   // A toast whose only line is the error, translated only when it has a code.
-  /toast\.error\((?:backendErrorText|errorText)\(/,
+  /toast\.error\((?:backendErrorText|errorText|errText)\(/,
+  // toastError's fallback is the toast's only line: a helper that gives back the raw
+  // error when it has no code must not fill it (use `summary`, the error goes below).
+  /fallback:\s*(?:backendErrorText|errorText|errText|rewindErrorMessage)\((?:e|err|error)\b/,
   // A settled promise's raw rejection, kept for a message (`String(r.reason)`); a check
   // such as `String(r.reason).includes(…)` goes on with `.` and is left out.
   /String\(\w+\.reason\)(?!\.)/,
@@ -118,6 +41,12 @@ const RAW_ERROR_PATTERNS = [
   /(?<!(?:const|let|var)\s+)\bmessage\s*=\s*String\((?:e|err|error)\)/,
   // A failed outcome's raw error as a toast's only line.
   /toast\.error\(\w+\.error\)/,
+  // A multi-line ternary's other arm on its own line (`  : String(e)`).
+  /^\s*:\s*String\((?:e|err|error)\)/,
+  // A Map entry whose `error` a template shows (`logs.set(id, { error: String(e) })`).
+  /\.set\([^,]+,\s*\{\s*error:\s*String\((?:e|err|error)\)/,
+  // A hard-coded English line around the error (`Error: ${…}`, `⚠ Couldn't … ${…}`).
+  /`(?:⚠ )?(?:Error:|Couldn't) [^`]*\$\{/,
 ]
 
 // Raw text kept on purpose: never shown as is.
@@ -135,26 +64,50 @@ const files = (scope) => scope && !scope.endsWith('/') ? [scope]
   : readdirSync(src(scope), { recursive: true }).filter((f) => /\.(ts|vue)$/.test(f)).sort().map((f) => scope + f.replaceAll('\\', '/'))
 const isComment = (line) => /^\s*(?:\/\/|\*|\/\*)/.test(line)
 
-test('covered files show no raw error text in toasts or banners', () => {
+test('no file in src shows a raw error as a toast or banner', () => {
   const hits = []
-  for (const path of SCOPES.flatMap(files)) {
+  for (const path of files('').filter((f) => !f.startsWith('lib/__tests__/'))) {
     read(path).split('\n').forEach((line, i) => {
-      if (skipped(path, line)) return
+      if (isComment(line) || skipped(path, line)) return
       if (RAW_ERROR_PATTERNS.some((re) => re.test(line))) hits.push(`${path}:${i + 1}: ${line.trim()}`)
     })
   }
   assert.deepEqual(hits, [])
 })
 
-test('no file in src shows a raw error as a toast or banner', () => {
+// A failed copy to the clipboard (or link open) says why: the error is the toast's detail line.
+const DETAIL_TOASTS = [
+  'components/InboxApiSettings.vue',
+  'components/items/RegularNoteDetail.vue',
+  'components/remote/RemoteSessionModal.vue',
+  'components/sessions/LocalCommandMark.vue',
+  'components/settings/AccountLoginProgress.vue',
+  'components/settings/GoogleOauthPanel.vue',
+  'components/slack/SlackMessage.vue',
+  'components/slack/SlackThreadsPane.vue',
+  'lib/fileActions.ts',
+]
+
+test('a failed copy or open toast keeps the error as its detail', () => {
   const hits = []
-  for (const path of files('').filter((f) => !f.startsWith('lib/__tests__/'))) {
-    read(path).split('\n').forEach((line, i) => {
-      if (isComment(line) || skipped(path, line)) return
-      if (BASIC_PATTERNS.some((re) => re.test(line))) hits.push(`${path}:${i + 1}: ${line.trim()}`)
-    })
+  for (const path of DETAIL_TOASTS) {
+    const toasts = read(path).split('\n').filter((line) => /toast\.error\(t\([^\n]*(?:[cC]opy\w*Failed|FailedCopy|openFailed)/.test(line))
+    if (!toasts.length) hits.push(`${path}: no copy / open toast found`)
+    for (const line of toasts) if (!line.includes(', undefined, undefined, backendErrorText(e, t))')) hits.push(`${path}: ${line.trim()}`)
   }
   assert.deepEqual(hits, [])
+})
+
+test('the Slack DM scope check shows the translated error inside its sentence', () => {
+  const src = read('components/settings/channels/SlackChannelEditor.vue')
+  assert.match(src, /t\('mcp\.slackDm\.checkFailed', \{ error: backendErrorText\(e, t\) \}\)/)
+  assert.doesNotMatch(src, /error: (?:String\(e\)|e\.message)/)
+})
+
+test('a failed impact apply toasts a translated line with the error as detail', () => {
+  const src = read('composables/useImpactConfirm.ts')
+  assert.match(src, /toast\.error\(t\('errors\.impact\.failed'\), undefined, undefined, backendErrorText\(error, t\)\)/)
+  assert.doesNotMatch(src, /toast\.error\(error\)/)
 })
 
 test('the patterns catch the raw shapes and leave an error inside a translated message alone', () => {
@@ -179,6 +132,14 @@ test('the patterns catch the raw shapes and leave an error inside a translated m
     "Object.assign(live(), { phase: 'error', error: String(e) })",
     'message = String(e)',
     'toast.error(outcome.error)',
+    'toastError(e, { fallback: errText(e) })',
+    'toastError(e, { fallback: backendErrorText(e, t) })',
+    'toastError(e, { fallback: rewindErrorMessage(e, t) })',
+    'toast.error(errText(e))',
+    '      : String(e)',
+    'logs.set(r.id, { error: String(e) })',
+    'live.appendOutput(id, `Error: ${errorText(e, t)}`)',
+    "const line = `⚠ Couldn't send the permission answer for ${req.tool_name}: ${String(e)}.`",
   ]) assert.ok(raw(line), line)
   for (const line of [
     "toastError(e, { summary: t('library.saveFailed') })",
@@ -187,6 +148,10 @@ test('the patterns catch the raw shapes and leave an error inside a translated m
     "actionMsg.value = t('stats.action.backfillFailed', { error: String(e) })",
     "error.value = String(e) === 'busy' ? t('storageCleanup.busy') : t('storageCleanup.failed')",
     'const message = String(e)',
+    "toastError(e, { fallback: t(`secretNotes.errors.${code}`) })",
+    "checkError.value = t('mcp.slackDm.checkFailed', { error: String(e) })",
+    'toastError(e, { fallback: errorText(code, detail) })',
     "if (String(r.reason).includes('busy')) continue",
+    'throw new HandshakeError(`Failed to derive session key: ${(e as Error).message}`)',
   ]) assert.ok(!raw(line), line)
 })

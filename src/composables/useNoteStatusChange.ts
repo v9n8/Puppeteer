@@ -7,6 +7,7 @@ import type { Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { emit } from '@tauri-apps/api/event'
 import { useToast } from '@/composables/useToast'
+import { backendErrorText } from '@/lib/backendError'
 import { ITEM_CHANGED } from '@/lib/itemWindow'
 import { secretNoteSetFields, type SecretNoteMeta } from '@/lib/secretVault'
 import { vaultError } from '@/lib/secretVaultCore'
@@ -37,7 +38,7 @@ export function useNoteStatusChange(secretNotes?: Ref<SecretNoteMeta[]>) {
       return null
     } catch (e) {
       const { code, wait } = vaultError(e)
-      return code ? t(`secretNotes.errors.${code}`, { n: wait ?? 0 }) : String(e)
+      return code ? t(`secretNotes.errors.${code}`, { n: wait ?? 0 }) : backendErrorText(e, t)
     }
   }
 
