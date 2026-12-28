@@ -64,7 +64,7 @@ const liveSuggestion = computed(() => (liveHasStream.value && !liveFallbackCut.v
 const NAV_BTN =
   'flex h-6 w-6 items-center justify-center rounded-full text-foreground/70 transition-colors hover:bg-accent/60 hover:text-foreground cursor-pointer'
 const JUMP_BTN =
-  'pointer-events-auto flex h-8 w-8 items-center justify-center rounded-full border border-border bg-card text-foreground/80 shadow-md transition-[opacity,color] hover:text-foreground cursor-pointer'
+  'pointer-events-auto flex h-8 w-8 items-center justify-center rounded-full border border-popover-border bg-card text-foreground/80 shadow-md transition-[opacity,color] hover:text-foreground cursor-pointer'
 const JUMP_OFF = 'pointer-events-none opacity-0'
 // Open look of the Side chat button; bg-card stays so the log never shows through it.
 const JUMP_ON = '!border-primary/50 !text-primary'
@@ -217,14 +217,14 @@ function onOpenUrl(url: string) {
         <div
           v-if="zenFindCount"
           role="status"
-          class="flex items-center gap-2 self-end rounded-md border border-border bg-card px-2.5 py-1.5 text-2xs text-foreground/70 shadow-lg shadow-black/30"
+          class="flex items-center gap-2 self-end rounded-md border border-popover-border bg-card px-2.5 py-1.5 text-2xs text-foreground/70 shadow-lg shadow-black/30"
         >
           <span>{{ t('streamLog.zen.hiddenMatches', { n: zenFindCount }, zenFindCount) }}</span>
           <button type="button" class="font-medium text-primary hover:underline cursor-pointer" @click="uiLayout.toggleZen()">
             {{ t('streamLog.zen.showAll') }}
           </button>
         </div>
-        <div v-if="logSearchActive" class="w-0 min-w-full rounded-md border border-border bg-card text-xs shadow-lg shadow-black/30">
+        <div v-if="logSearchActive" class="w-0 min-w-full rounded-md border border-popover-border bg-card text-xs shadow-lg shadow-black/30">
           <div
             v-if="logSearching || !logHits.length"
             class="px-2.5 py-1.5 text-2xs text-foreground/50"
@@ -446,7 +446,7 @@ function onOpenUrl(url: string) {
         </button>
         <div
           v-if="showTurnNav"
-          class="pointer-events-auto flex min-w-8 flex-col items-center rounded-full px-0.5 border border-border bg-card py-0.5 shadow-md"
+          class="pointer-events-auto flex min-w-8 flex-col items-center rounded-full px-0.5 border border-popover-border bg-card py-0.5 shadow-md"
           role="group"
           :aria-label="t('run.promptNav')"
         >

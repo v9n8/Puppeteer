@@ -25,20 +25,39 @@ const STRINGS = /class="([^"]*)"|'([^'\n]*)'|"([^"\n]*)"|`([^`]*)`/g
 const base = (tok) => tok.slice(tok.lastIndexOf(':') + 1)
 const isPopoverBg = (tok) => /^bg-popover(\/\d+)?$/.test(base(tok))
 const isDividerBorder = (tok) => /^border-border(\/\d+)?$/.test(base(tok))
+const isCardBg = (tok) => /^bg-(card|background)(\/\d+)?$/.test(base(tok))
+const isFloatShadow = (tok) => /^shadow-(md|lg|xl|2xl)$/.test(base(tok))
 
-function findPopoverDividerBorders(src) {
+// Lines of the static class strings whose tokens satisfy `match`.
+function findClassStrings(src, match) {
   const hits = []
   for (const m of src.matchAll(STRINGS)) {
     const value = m[1] ?? m[2] ?? m[3] ?? m[4]
     // Quotes, brackets and commas also split, so the literals inside a `:class`
     // ternary / array / object binding are scanned as class tokens.
     const tokens = value.split(/[\s'"`,[\]{}()]+/)
-    if (tokens.some(isPopoverBg) && tokens.some(isDividerBorder)) {
-      hits.push(src.slice(0, m.index).split('\n').length)
-    }
+    if (match(tokens)) hits.push(src.slice(0, m.index).split('\n').length)
   }
   return hits
 }
+
+function findPopoverDividerBorders(src) {
+  return findClassStrings(src, (tokens) => tokens.some(isPopoverBg) && tokens.some(isDividerBorder))
+}
+
+// A bg-card / bg-background layer with a floating shadow is a floating layer too
+// (toast, banner, find bar); light-theme --card equals --popover, so the same edge fades.
+function findFloatingCardDividerBorders(src) {
+  return findClassStrings(
+    src,
+    (tokens) => tokens.some(isCardBg) && tokens.some(isDividerBorder) && tokens.some(isFloatShadow),
+  )
+}
+
+// Not floating layers: the dragged workspace tab keeps the border of the selected tab
+// next to it; a board card's `:class` ternary puts shadow-md only on the lifted branch,
+// which uses border-primary (border-border is the resting branch, without a shadow).
+const FLOATING_CARD_ALLOW = new Set(['components/WorkspaceTabs.vue', 'components/board/BoardCard.vue'])
 
 test('the guard catches bg-popover with border-border or border-border/<n>, and nothing else', () => {
   assert.deepEqual(findPopoverDividerBorders('<div class="bg-popover border border-border">'), [1])
@@ -60,4 +79,24 @@ test('no floating layer in src pairs bg-popover with the divider border', () => 
     }
   }
   assert.deepEqual(offenders, [], 'use border-popover-border on bg-popover layers')
+})
+
+test('the guard catches bg-card / bg-background floating layers with the divider border', () => {
+  assert.deepEqual(findFloatingCardDividerBorders('<div class="fixed bg-card border border-border shadow-md">'), [1])
+  assert.deepEqual(findFloatingCardDividerBorders("\nconst c = 'bg-background/95 border-t border-border/60 shadow-2xl'"), [2])
+  assert.deepEqual(findFloatingCardDividerBorders('<div class="bg-card border border-popover-border shadow-md">'), [])
+  assert.deepEqual(findFloatingCardDividerBorders('<div class="bg-card border border-border shadow-sm">'), [])
+  assert.deepEqual(findFloatingCardDividerBorders('<div class="bg-card border-border">'), [])
+})
+
+test('no bg-card / bg-background floating layer in src uses the divider border', () => {
+  const offenders = []
+  for (const file of sourceFiles(SRC)) {
+    const rel = relative(SRC, file)
+    if (FLOATING_CARD_ALLOW.has(rel)) continue
+    for (const line of findFloatingCardDividerBorders(readFileSync(file, 'utf8'))) {
+      offenders.push(`${rel}:${line}`)
+    }
+  }
+  assert.deepEqual(offenders, [], 'use border-popover-border on floating bg-card / bg-background layers')
 })

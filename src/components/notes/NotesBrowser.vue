@@ -382,7 +382,7 @@ defineExpose({
         <!-- Narrow overlay covers the list only, so the toolbar and chips stay reachable. -->
         <div
           v-if="!locked && narrow && panelOpen"
-          class="absolute inset-y-0 right-0 z-20 flex w-[400px] min-w-0 max-w-full border-l border-border bg-card shadow-xl shadow-black/30"
+          class="absolute inset-y-0 right-0 z-20 flex w-[400px] min-w-0 max-w-full border-l border-popover-border bg-card shadow-xl shadow-black/30"
         >
           <slot name="panel" />
         </div>

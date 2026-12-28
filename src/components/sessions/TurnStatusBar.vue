@@ -186,7 +186,7 @@ const todoIconClass = { completed: 'text-success', in_progress: 'text-primary', 
     <div
       v-if="open"
       :id="listId"
-      class="absolute inset-x-0 bottom-full z-20 grid max-h-72 min-w-0 grid-cols-1 gap-x-4 gap-y-3 overflow-y-auto border-t border-border bg-card p-3 shadow-lg lg:grid-cols-2"
+      class="absolute inset-x-0 bottom-full z-20 grid max-h-72 min-w-0 grid-cols-1 gap-x-4 gap-y-3 overflow-y-auto border-t border-popover-border bg-card p-3 shadow-lg lg:grid-cols-2"
     >
       <section v-if="bgTasks.length" class="min-w-0 lg:col-span-2">
         <h3 class="mb-1.5 text-2xs font-medium uppercase tracking-wide text-foreground/50">

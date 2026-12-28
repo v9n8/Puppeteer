@@ -345,7 +345,7 @@ onUnmounted(() => {
       </main>
       <button
         v-if="!stickToBottom && entries.length"
-        class="absolute bottom-3 left-1/2 -translate-x-1/2 inline-flex items-center gap-1 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground shadow-md hover:bg-accent transition-colors cursor-pointer"
+        class="absolute bottom-3 left-1/2 -translate-x-1/2 inline-flex items-center gap-1 rounded-full border border-popover-border bg-card px-3 py-1.5 text-xs font-medium text-foreground shadow-md hover:bg-accent transition-colors cursor-pointer"
         @click="jumpToNewest"
       >
         <ArrowDown class="h-3.5 w-3.5" /> {{ t('controller.session.newest') }}

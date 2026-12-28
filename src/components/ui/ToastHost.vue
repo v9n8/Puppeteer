@@ -50,7 +50,7 @@ const TONES: Record<ToastVariant, string> = {
         <div
           v-for="t in state.items"
           :key="t.id"
-          class="ui-toast pointer-events-auto flex items-center gap-2 min-w-56 max-w-sm bg-card border border-border rounded-lg shadow-md px-3.5 py-2.5 text-xs"
+          class="ui-toast pointer-events-auto flex items-center gap-2 min-w-56 max-w-sm bg-card border border-popover-border rounded-lg shadow-md px-3.5 py-2.5 text-xs"
           :role="t.variant === 'error' ? 'alert' : 'status'"
           @mouseenter="pause(t.id)"
           @mouseleave="onMouseLeave(t.id, $event)"

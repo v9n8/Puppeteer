@@ -46,7 +46,7 @@ const kinds = computed(() => {
       aria-modal="true"
       :aria-label="t('controller.push.title')"
       tabindex="-1"
-      class="relative rounded-t-2xl border-t border-border bg-card px-4 pt-2.5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl outline-none"
+      class="relative rounded-t-2xl border-t border-popover-border bg-card px-4 pt-2.5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl outline-none"
     >
       <div class="mx-auto mb-3 h-1.5 w-10 rounded-full bg-foreground/20" />
       <p class="mb-2 text-sm font-semibold">{{ t('controller.push.title') }}</p>

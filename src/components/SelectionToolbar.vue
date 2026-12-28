@@ -280,7 +280,7 @@ onUnmounted(() => {
     <div
       v-if="bar && actions.length"
       ref="barEl"
-      class="fixed z-[65] flex items-center gap-px overflow-hidden rounded-md border border-border bg-card shadow-lg shadow-black/30"
+      class="fixed z-[65] flex items-center gap-px overflow-hidden rounded-md border border-popover-border bg-card shadow-lg shadow-black/30"
       :style="{ left: position.x + 'px', top: position.y + 'px' }"
     >
       <template v-for="(action, i) in actions" :key="action">

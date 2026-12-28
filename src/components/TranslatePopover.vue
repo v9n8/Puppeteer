@@ -202,7 +202,7 @@ watch(() => props.text, () => runTranslate())
   <Teleport to="body">
     <div
       ref="rootEl"
-      class="fixed z-[70] rounded-xl border border-border bg-card shadow-xl shadow-black/30 overflow-hidden flex flex-col"
+      class="fixed z-[70] rounded-xl border border-popover-border bg-card shadow-xl shadow-black/30 overflow-hidden flex flex-col"
       :style="style"
     >
       <!-- Header -->

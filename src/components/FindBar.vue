@@ -23,7 +23,7 @@ const { query, caseSensitive, count, current, inputEl } = props.find
 
 <template>
   <div
-    class="flex flex-wrap items-center gap-1 rounded-md border border-border bg-card px-1.5 py-1 shadow-lg shadow-black/30"
+    class="flex flex-wrap items-center gap-1 rounded-md border border-popover-border bg-card px-1.5 py-1 shadow-lg shadow-black/30"
   >
     <Search class="h-3.5 w-3.5 text-foreground/40 shrink-0" />
     <input

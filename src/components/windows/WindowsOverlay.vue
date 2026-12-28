@@ -601,7 +601,7 @@ onBeforeUnmount(() => {
     </ContextMenu>
 
     <div v-if="confirmClose" class="absolute inset-0 z-10 flex items-center justify-center bg-black/40" @click.self="confirmClose = null">
-      <div class="w-[420px] max-w-[calc(100%-24px)] rounded-xl border border-border bg-background p-5 shadow-2xl" role="alertdialog" :aria-label="confirmTitle">
+      <div class="w-[420px] max-w-[calc(100%-24px)] rounded-xl border border-popover-border bg-background p-5 shadow-2xl" role="alertdialog" :aria-label="confirmTitle">
         <h3 class="text-sm font-semibold">{{ confirmTitle }}</h3>
         <p class="mt-2 text-sm text-muted-foreground">
           {{ t(closeLabels.includes(store.here) ? 'windows.confirm.bodyHere' : 'windows.confirm.body', { count: closeLabels.length }, closeLabels.length) }}
