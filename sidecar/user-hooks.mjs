@@ -22,13 +22,14 @@
 // (`watcher &`) moves to init once the shell exits, out of that tree; it is
 // only ended by the broker's group kill (stop, quit) or main.mjs's orphan
 // teardown, and the hook's pipes are closed so it cannot hold the hook open.
-// Exit 0 prints JSON hook output, or plain
-// text that UserPromptSubmit / SessionStart add as context (also output that
-// starts with `{` but is not JSON, with a warning); exit 2 blocks, with
+// Exit 0 prints JSON hook output, or plain text that UserPromptSubmit adds
+// as context (SessionStart too, should a later CLI call it back; also output
+// that starts with `{` but is not JSON, with a warning); exit 2 blocks, with
 // stderr as the reason. Anything else is skipped with one warning that names
 // the hook by a short command only (never its env, input or output). A hook
 // never fails the turn. Not supported (the CLI's own extras): `once`, and the
 // wake-up of an `asyncRewake` hook, which runs in the background like `async`.
+// Nor SessionStart / SessionEnd hooks (UNSUPPORTED_SDK_EVENTS).
 
 import { execFile, execFileSync, spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
@@ -47,6 +48,11 @@ export const SDK_HOOK_EVENTS = Object.freeze([
   'ConfigChange', 'WorktreeCreate', 'WorktreeRemove', 'InstructionsLoaded', 'CwdChanged', 'FileChanged',
   'DirectoryAdded', 'MessageDisplay', 'PreSkillShellCommand',
 ])
+// Events the SDK takes but the CLI never calls back for: a probe on CLI
+// 2.1.346 and 2.1.352 (2026-12-28) saw no SessionStart or SessionEnd callback
+// over a start and two resumes, while UserPromptSubmit and Stop ran each turn.
+// Their hooks are not loaded, so the file is incomplete and the notice says so.
+const UNSUPPORTED_SDK_EVENTS = ['SessionStart', 'SessionEnd']
 export const DEFAULT_TIMEOUT_S = 60
 // The SDK's own limit on a matcher (seconds) sits past ours, so our kill and
 // warning come first.
@@ -88,7 +94,7 @@ export function loadUserHooks(env = process.env) {
       if (matchers?.length) complete = false
       continue
     }
-    const known = SDK_HOOK_EVENTS.includes(event)
+    const known = SDK_HOOK_EVENTS.includes(event) && !UNSUPPORTED_SDK_EVENTS.includes(event)
     for (const entry of matchers) {
       for (const hook of Array.isArray(entry?.hooks) ? entry.hooks : []) {
         if (!known || hook?.type !== 'command' || typeof hook.command !== 'string' || !hook.command.trim()) {

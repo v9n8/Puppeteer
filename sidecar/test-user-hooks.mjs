@@ -179,6 +179,16 @@ const tests = {
     })
   },
 
+  // The CLI never calls the SDK callback of these two (AG-03 probe, CLI 2.1.346 / 2.1.352).
+  'SessionStart and SessionEnd hooks are not loaded and leave the file incomplete'() {
+    return inTempDir((dir) => {
+      writeJson(join(dir, 'settings.json'), { hooks: { ...commandHooks('SessionStart', 'echo s').hooks, ...commandHooks('UserPromptSubmit', 'echo u').hooks } })
+      assert.deepEqual(loadUserHooks({ CLAUDE_CONFIG_DIR: dir }), { hooks: [{ event: 'UserPromptSubmit', command: 'echo u', timeoutS: 60 }], complete: false })
+      writeJson(join(dir, 'settings.json'), commandHooks('SessionEnd', 'echo e'))
+      assert.deepEqual(loadUserHooks({ CLAUDE_CONFIG_DIR: dir }), { hooks: [], complete: false })
+    })
+  },
+
   'a file that turns hooks off, or a missing or broken file, gives no hook'() {
     return inTempDir((dir) => {
       const file = join(dir, 'settings.json')
@@ -583,6 +593,9 @@ await runCommandHook({ event: 'Stop', command: 'sleep 30 & echo $! > bg.pid; ech
       assert.deepEqual(notices(() => writeJson(join(config, 'settings.json'), { hooks: { Stop: [{ hooks: [{ type: 'command', command: 'a' }, { type: 'mcp_tool', server: 's', tool: 't' }] }] } })), partial, 'not a command')
       assert.deepEqual(notices(() => writeJson(join(config, 'settings.json'), { hooks: { Stop: [{ hooks: [{ type: 'command', command: 'a' }] }], NotAnEvent: [{ hooks: [{ type: 'command', command: 'a' }] }] } })), partial, 'unknown event')
       assert.deepEqual(notices(() => writeJson(join(config, 'settings.json'), { ...commandHooks('Stop', 'a'), enabledPlugins: { 'p@m': true } })), partial, 'enabled plugin')
+      assert.deepEqual(notices(() => writeJson(join(config, 'settings.json'), { hooks: { ...commandHooks('Stop', 'a').hooks, ...commandHooks('SessionStart', 'b').hooks } })), partial, 'SessionStart')
+      assert.ok(HOOKS_PARTIAL_TEXT.startsWith('Some of your Claude Code hooks are off in this Puppeteer session:'))
+      assert.match(HOOKS_PARTIAL_TEXT, /SessionStart and SessionEnd hooks are not run/)
       assert.deepEqual(notices(() => {
         mkdirSync(join(config, 'skills', 's'), { recursive: true })
         writeFileSync(join(config, 'skills', 's', 'SKILL.md'), '---\nhooks:\n  Stop: []\n---\n')
@@ -611,6 +624,7 @@ await runCommandHook({ event: 'Stop', command: 'sleep 30 & echo $! > bg.pid; ech
       assert.deepEqual(notice({ allowManagedHooksOnly: true, ...commandHooks('PreToolUse', 'block-secrets.sh') }), off, 'allowManagedHooksOnly')
       assert.deepEqual(notice({ hooks: { Stop: [{ hooks: [{ type: 'mcp_tool', server: 's', tool: 't' }] }] } }), off, 'not a command only')
       assert.deepEqual(notice({ hooks: { NotAnEvent: [{ hooks: [{ type: 'command', command: 'a' }] }] } }), off, 'unknown event only')
+      assert.deepEqual(notice(commandHooks('SessionEnd', 'a')), off, 'SessionEnd only')
     })
   },
 }

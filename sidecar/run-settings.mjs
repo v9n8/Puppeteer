@@ -63,7 +63,7 @@ export const MIN_INITIALIZE_CLI = [2, 1, 327]
 // The app knows this notice by its opening words (src/lib/hooksOffNotice.ts): keep them, or change both.
 export const HOOKS_OFF_TEXT = "Your Claude Code hooks are off in this Puppeteer session: hooks from settings, plugins, skills or agents are not run, as they could call an MCP tool past Puppeteer's guard."
 // The same with the user's command hooks on; its opening words are its own too.
-export const HOOKS_PARTIAL_TEXT = "Some of your Claude Code hooks are off in this Puppeteer session: your command hooks from the user settings file run, but hooks from project settings, plugins, skills or agents, and hooks that are not commands, are not run, as they could call an MCP tool past Puppeteer's guard or come with the repo."
+export const HOOKS_PARTIAL_TEXT = "Some of your Claude Code hooks are off in this Puppeteer session: your command hooks from the user settings file run, but hooks from project settings, plugins, skills or agents, and hooks that are not commands, are not run, as they could call an MCP tool past Puppeteer's guard or come with the repo; SessionStart and SessionEnd hooks are not run either."
 
 function readSettings(file) {
   try {
