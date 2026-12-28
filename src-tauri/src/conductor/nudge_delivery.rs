@@ -250,33 +250,59 @@ pub fn failed(conductor_run_id: &str) -> bool {
 /// workers finished. Logged like the other wake failures, and shown as an OS
 /// notification, since the conductor's sidecar is gone and has no live log to
 /// write into.
-pub fn report_lost(app: &tauri::AppHandle, conductor_run_id: &str, why: &str) {
+pub async fn report_lost(app: &tauri::AppHandle, conductor_run_id: &str, why: &str) {
     tracing::warn!(event = "conductor_nudge_lost", run_id = %conductor_run_id, reason = %why);
-    let id: String = conductor_run_id.chars().take(8).collect();
+    let lang = crate::runs::language_prompt::app_language(&super::wake::db_from(app)).await;
+    let (title, body) = lost_notice(lang, conductor_run_id);
     use tauri_plugin_notification::NotificationExt;
-    let _ = app
-        .notification()
-        .builder()
-        .title("Conductor missed a worker update")
-        .body(format!(
-            "Conductor {id} was not told that a worker finished: its auto-resume failed twice. Open it and ask it to read its workers."
-        ))
-        .show();
+    if let Err(error) = app.notification().builder().title(title).body(body).show() {
+        tracing::warn!(event = "conductor_nudge_lost_notify_failed", run_id = %conductor_run_id, %error);
+    }
+}
+
+/// Title and body of the "nudge lost twice" notification in `lang`.
+fn lost_notice(lang: &str, conductor_run_id: &str) -> (String, String) {
+    let id: String = conductor_run_id.chars().take(8).collect();
+    if lang == "vi" {
+        (
+            "Conductor bỏ lỡ cập nhật của Worker".into(),
+            format!(
+                "Conductor {id} chưa được báo là một Worker đã xong: tự tiếp tục (auto-resume) lỗi hai lần. Mở Conductor và nhờ nó đọc lại các Worker."
+            ),
+        )
+    } else {
+        (
+            "Conductor missed a worker update".into(),
+            format!(
+                "Conductor {id} was not told that a worker finished: its auto-resume failed twice. Open it and ask it to read its workers."
+            ),
+        )
+    }
 }
 
 /// Tell the user a wake was refused by the session checks (its model left
 /// the account's list, or no model is left): a retry cannot help, so this is
 /// shown at once rather than after a second lost nudge.
-pub fn report_refused(app: &tauri::AppHandle, conductor_run_id: &str, why: &str) {
+pub async fn report_refused(app: &tauri::AppHandle, conductor_run_id: &str, why: &str) {
     tracing::warn!(event = "conductor_wake_refused", run_id = %conductor_run_id, reason = %why);
+    let lang = crate::runs::language_prompt::app_language(&super::wake::db_from(app)).await;
+    let (title, body) = refused_notice(lang, conductor_run_id, why);
     use tauri_plugin_notification::NotificationExt;
-    let _ = app.notification().builder().title("Conductor could not resume").body(refused_text(conductor_run_id, why)).show();
+    if let Err(error) = app.notification().builder().title(title).body(body).show() {
+        tracing::warn!(event = "conductor_wake_refused_notify_failed", run_id = %conductor_run_id, %error);
+    }
 }
 
-fn refused_text(conductor_run_id: &str, why: &str) -> String {
+/// Title and body of the "wake refused" notification in `lang`; the backend's
+/// reason stays as written, minus its code.
+fn refused_notice(lang: &str, conductor_run_id: &str, why: &str) -> (String, String) {
     let id: String = conductor_run_id.chars().take(8).collect();
     let detail = why.split_once(": ").map_or(why, |(_, detail)| detail);
-    format!("Conductor {id} was not told that a worker finished: {detail}")
+    if lang == "vi" {
+        ("Conductor không tiếp tục được".into(), format!("Conductor {id} chưa được báo là một Worker đã xong: {detail}"))
+    } else {
+        ("Conductor could not resume".into(), format!("Conductor {id} was not told that a worker finished: {detail}"))
+    }
 }
 
 #[cfg(test)]
@@ -285,8 +311,38 @@ mod tests {
 
     #[test]
     fn a_refused_wake_names_the_reason_without_its_code() {
-        let text = refused_text("abcdef123456", "session_no_model: No model is available for 'claude' on this account.");
+        let text = refused_notice("en", "abcdef123456", "session_no_model: No model is available for 'claude' on this account.").1;
         assert_eq!(text, "Conductor abcdef12 was not told that a worker finished: No model is available for 'claude' on this account.");
+    }
+
+    #[test]
+    fn the_lost_notice_follows_the_app_language() {
+        let (title, body) = lost_notice("en", "abcdef123456");
+        assert_eq!(title, "Conductor missed a worker update");
+        assert_eq!(
+            body,
+            "Conductor abcdef12 was not told that a worker finished: its auto-resume failed twice. Open it and ask it to read its workers."
+        );
+        let (title, body) = lost_notice("vi", "abcdef123456");
+        assert_eq!(title, "Conductor bỏ lỡ cập nhật của Worker");
+        assert!(body.starts_with("Conductor abcdef12 chưa được báo là một Worker đã xong"), "{body}");
+    }
+
+    #[test]
+    fn a_refused_notice_follows_the_app_language() {
+        let why = "session_no_model: No model is available for 'claude' on this account.";
+        assert_eq!(refused_notice("en", "abcdef123456", why).0, "Conductor could not resume");
+        let (title, body) = refused_notice("vi", "abcdef123456", why);
+        assert_eq!(title, "Conductor không tiếp tục được");
+        assert_eq!(body, "Conductor abcdef12 chưa được báo là một Worker đã xong: No model is available for 'claude' on this account.");
+    }
+
+    /// A refused OS notification is logged, not dropped with `let _ =`.
+    #[test]
+    fn a_refused_os_notification_is_logged() {
+        let src = include_str!("nudge_delivery.rs");
+        let dropped = src.split(concat!("let _", " =")).skip(1).any(|rest| rest.split(';').next().unwrap_or("").contains(".show()"));
+        assert!(!dropped, "an OS notification error is dropped");
     }
     use crate::conductor::worker_results::NUDGE_OPENING;
 

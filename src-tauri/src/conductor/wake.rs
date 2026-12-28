@@ -35,7 +35,7 @@ pub async fn on_run_finished(app: &tauri::AppHandle, run_id: &str) {
         }
         let (lost, wake) = conductor_exited(&db_from(app), &cst, run_id, stop_asked).await;
         if lost == super::nudge_delivery::Lost::GaveUp {
-            super::nudge_delivery::report_lost(app, run_id, "its sidecar exited before the turn started");
+            super::nudge_delivery::report_lost(app, run_id, "its sidecar exited before the turn started").await;
         }
         if wake {
             wake_conductor(app, &cst, run_id).await;
@@ -256,9 +256,9 @@ pub(super) async fn wake_conductor(
         // its way out, its exit (`run:done`) delivers it via a resume instead.
         tracing::warn!(event = "conductor_wake_failed", run_id = %conductor_run_id, error = %e);
         if crate::commands::runs::session_selection::is_refusal(&e) {
-            super::nudge_delivery::report_refused(app, conductor_run_id, &e);
+            super::nudge_delivery::report_refused(app, conductor_run_id, &e).await;
         } else if lost_twice(&db, conductor_run_id).await {
-            super::nudge_delivery::report_lost(app, conductor_run_id, &e);
+            super::nudge_delivery::report_lost(app, conductor_run_id, &e).await;
         }
         cst.turn_ended(conductor_run_id);
         if alive {

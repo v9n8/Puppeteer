@@ -43,6 +43,16 @@ pub fn message(avail: u64, path: &str) -> String {
     )
 }
 
+/// Title and body of the OS notification, in the app's language (`en` | `vi`).
+pub fn notice_text(lang: &str, avail: u64, path: &str) -> (String, String) {
+    let gb = avail as f64 / 1024f64.powi(3);
+    if lang == "vi" {
+        ("Ổ đĩa sắp đầy".into(), format!("Còn {gb:.1} GB trên ổ đĩa chứa {path}. Các Session đang chạy sẽ lỗi khi ổ đầy."))
+    } else {
+        ("Disk almost full".into(), format!("{gb:.1} GB left on the disk that holds {path}. Running sessions fail once it is full."))
+    }
+}
+
 /// The disk holding `path` (its device id on unix, its volume serial on
 /// Windows) and the bytes left on it for an unprivileged process. `None` when
 /// it cannot be read.
@@ -142,6 +152,7 @@ async fn tick(app: &tauri::AppHandle, db: &crate::db::Db, warned: &mut HashMap<u
         }
     }
     let left: HashMap<u64, u64> = disks.iter().map(|(dev, (avail, _, _))| (*dev, *avail)).collect();
+    let lang = crate::runs::language_prompt::app_language(db).await;
     for dev in plan(&left, warned, Instant::now()) {
         let Some((avail, path, runs)) = disks.remove(&dev) else { continue };
         let line = message(avail, &path);
@@ -150,15 +161,10 @@ async fn tick(app: &tauri::AppHandle, db: &crate::db::Db, warned: &mut HashMap<u
             warn_run(app, registry.inner(), run_id, &line).await;
         }
         use tauri_plugin_notification::NotificationExt;
-        let _ = app
-            .notification()
-            .builder()
-            .title("Disk almost full")
-            .body(format!(
-                "{:.1} GB left on the disk that holds {path}. Running sessions fail once it is full.",
-                avail as f64 / 1024f64.powi(3)
-            ))
-            .show();
+        let (title, body) = notice_text(lang, avail, &path);
+        if let Err(error) = app.notification().builder().title(title).body(body).show() {
+            tracing::warn!(event = "disk_space_notify_failed", path = %path, %error);
+        }
     }
 }
 
@@ -252,6 +258,25 @@ mod tests {
         let m = message(3 * 1024 * 1024 * 1024 + 300 * 1024 * 1024, "/Users/me/proj");
         assert!(m.starts_with("⚠ Low disk space: 3.3 GB left on the disk that holds /Users/me/proj."));
         assert!(m.contains("ENOSPC"));
+    }
+
+    #[test]
+    fn the_notice_follows_the_app_language() {
+        let avail = 3 * 1024 * 1024 * 1024 + 300 * 1024 * 1024;
+        let (title, body) = notice_text("en", avail, "/Users/me/proj");
+        assert_eq!(title, "Disk almost full");
+        assert_eq!(body, "3.3 GB left on the disk that holds /Users/me/proj. Running sessions fail once it is full.");
+        let (title, body) = notice_text("vi", avail, "/Users/me/proj");
+        assert_eq!(title, "Ổ đĩa sắp đầy");
+        assert!(body.starts_with("Còn 3.3 GB trên ổ đĩa chứa /Users/me/proj."), "{body}");
+    }
+
+    /// A refused OS notification is logged, not dropped with `let _ =`.
+    #[test]
+    fn a_refused_notice_is_logged() {
+        let src = include_str!("disk_space.rs");
+        let dropped = src.split(concat!("let _", " =")).skip(1).any(|rest| rest.split(';').next().unwrap_or("").contains(".show()"));
+        assert!(!dropped, "an OS notification error is dropped");
     }
 
     #[cfg(unix)]
