@@ -26,6 +26,8 @@ pub mod commands;
 pub mod data;
 pub mod forwarder;
 pub mod handler;
+#[cfg(test)]
+pub(crate) mod lock_scan;
 pub mod log_replay;
 pub mod login;
 pub mod login_flow;
@@ -48,6 +50,7 @@ pub mod room_gate;
 pub mod room_session;
 pub mod run_account;
 pub mod session;
+pub mod session_store;
 pub mod shed_gap;
 pub mod side_scope;
 

@@ -32,7 +32,7 @@ use crate::remote::protocol::{
     CmdPayload, Envelope, FrameType, HandshakePayload, StreamPayload, FEATURE_MULTI_RUN,
     FEATURE_OUTPUT_BATCH,
 };
-use crate::remote::{room_gate, session::BoundSession};
+use crate::remote::{room_gate, session::BoundSession, session_store};
 use crate::runs::{BrokerApprovals, RunRegistry};
 use futures_util::{SinkExt, StreamExt};
 use remote_e2e::{host_fingerprint, Session};
@@ -591,7 +591,7 @@ async fn ensure_grantable_session(deps: &AgentDeps) -> Option<StreamPayload> {
     let current_run = {
         let bound = deps.bound.lock().await;
         match bound.as_ref() {
-            Some(b) if !b.link_secret.is_empty() => return Some(grant_of(b)),
+            Some(b) if !b.link_secret.is_empty() => return Some(session_store::grant_of(b)),
             Some(b) => Some(b.run_id.clone()),
             None => None,
         }
@@ -601,9 +601,11 @@ async fn ensure_grantable_session(deps: &AgentDeps) -> Option<StreamPayload> {
         None => latest_run_id(&deps.db).await?,
     };
     let fresh = crate::remote::session::generate(&run_id).ok()?;
-    let _ = crate::secrets::delete_remote_session();
-    let grant = grant_of(&fresh);
-    *deps.bound.lock().await = Some(fresh);
+    let (grant, bound_fresh) = session_store::bind_unless_grantable(&mut *deps.bound.lock().await, fresh);
+    if bound_fresh {
+        // The replaced session's stored token (`bound` is released by now).
+        session_store::forget().await;
+    }
     Some(grant)
 }
 
@@ -619,17 +621,6 @@ pub(crate) async fn latest_run_id(db: &Db) -> Option<String> {
     .await
     .ok()
     .flatten()
-}
-
-fn grant_of(b: &BoundSession) -> StreamPayload {
-    StreamPayload::LoginGranted {
-        host_fingerprint: b.host_fingerprint.clone(),
-        rendezvous_code: b.rendezvous_code.clone(),
-        run_id: b.run_id.clone(),
-        link_secret: b.link_secret.clone(),
-        token: b.session_secret.clone(),
-        login_identity: None,
-    }
 }
 
 /// Forget the current room (authenticated or mid-handshake): stop forwarding,
@@ -691,25 +682,29 @@ async fn kick_room(
 /// If nothing is bound, rebuild a bound session from a persisted, non-expired
 /// session token so a controller can reconnect without an OTP.
 async fn rehydrate_bound_if_empty(deps: &AgentDeps) {
-    let mut bound = deps.bound.lock().await;
-    if bound.is_some() {
+    if deps.bound.lock().await.is_some() {
         return;
     }
-    let Some(cred) = crate::secrets::get_remote_session() else {
+    let Some(cred) = session_store::load().await else {
         return;
     };
     if cred.idle_expires_at <= now_unix() {
         // Idle window elapsed: drop the token so the controller falls back to OTP.
-        let _ = crate::secrets::delete_remote_session();
-        let _ = deps
-            .app
-            .emit("remote://session-expired", SessionExpired { run_id: cred.run_id });
+        session_store::forget().await;
+        // A link the desktop made meanwhile is live: no "expired" for it.
+        if deps.bound.lock().await.is_none() {
+            let _ = deps.app.emit("remote://session-expired", SessionExpired { run_id: cred.run_id });
+        }
         return;
     }
     match crate::remote::session::rehydrate(&cred) {
         Ok(b) => {
-            tracing::info!(event = "remote_session_rehydrated", run_id = %b.run_id);
-            *bound = Some(b);
+            let mut bound = deps.bound.lock().await;
+            // A link the desktop made while the Keychain was read wins.
+            if bound.is_none() {
+                tracing::info!(event = "remote_session_rehydrated", run_id = %b.run_id);
+                *bound = Some(b);
+            }
         }
         Err(e) => tracing::warn!(event = "remote_session_rehydrate_failed", error = %e),
     }
@@ -1036,25 +1031,17 @@ async fn try_authenticate_first_frame(
     let idle_expires = now_unix() + IDLE_TTL_SECS;
     idle.store(idle_expires, Ordering::SeqCst);
 
-    let (token, rendezvous_code) = {
+    let (token, rendezvous_code, cred) = {
         let mut bound = deps.bound.lock().await;
         let Some(b) = bound.as_mut() else { return false; };
         b.authenticated = true;
-        // Persist the session token credential (reconnect without OTP).
-        let cred = crate::secrets::RemoteSession {
-            run_id: b.run_id.clone(),
-            rendezvous_code: b.rendezvous_code.clone(),
-            session_secret: b.session_secret.clone(),
-            host_pub: crate::remote::pairing_hex(&b.keypair.public),
-            host_secret: crate::remote::pairing_hex(&b.keypair.secret),
-            idle_expires_at: idle_expires,
-            link_secret: b.link_secret.clone(),
-        };
-        let _ = crate::secrets::set_remote_session(&cred);
+        let cred = session_store::credential_of(b, idle_expires);
         // The opaque token is the session_secret (bearer for the controller); it
         // is only meaningful combined with the controller-held link_secret.
-        (b.session_secret.clone(), b.rendezvous_code.clone())
+        (b.session_secret.clone(), b.rendezvous_code.clone(), cred)
     };
+    // Persist the session token credential (reconnect without OTP).
+    session_store::persist_if_still_bound(&deps.bound, cred).await;
 
     // Send the session token (sealed).
     let token_payload = StreamPayload::SessionToken {
