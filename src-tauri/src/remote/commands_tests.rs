@@ -1,0 +1,62 @@
+use crate::remote::lock_scan;
+
+const LOCK: &str = "bound.lock().await";
+
+/// A Keychain call can sit behind a macOS prompt for as long as the user leaves it open; holding
+/// `bound` over it would freeze every other Remote command (`remote_status` waits on `bound`).
+#[test]
+fn no_keychain_call_while_bound_is_held_in_commands() {
+    let src = include_str!("commands.rs");
+    let held = lock_scan::held_regions(src, LOCK).len();
+    assert!(held >= 6, "the scan found only {held} `bound` guards in commands.rs");
+    let bad = lock_scan::keychain_calls_under(src, LOCK);
+    assert!(bad.is_empty(), "Keychain call while `bound` is held:\n{}", bad.join("\n---\n"));
+
+    // The scan sees a wrapper call put back inside the sign-out rotation.
+    let planted = src.replacen("b.rotate_session_secret();", "b.rotate_session_secret(); session_store::forget().await;", 1);
+    assert_ne!(planted, src, "the planted line's anchor is gone from commands.rs");
+    assert_eq!(lock_scan::keychain_calls_under(&planted, LOCK).len(), 1);
+}
+
+/// A failed Keychain write or delete is logged by `session_store`, never dropped in silence.
+#[test]
+fn remote_keychain_errors_are_not_dropped() {
+    for (name, src) in [("commands.rs", include_str!("commands.rs")), ("handler.rs", include_str!("handler.rs"))] {
+        assert!(!src.contains("let _ = crate::secrets::"), "{name} drops a Keychain error");
+    }
+}
+
+/// The handler runs on an async worker: its Keychain calls go through `session_store`, which runs
+/// them on the blocking pool.
+#[test]
+fn handler_keeps_keychain_calls_off_the_async_worker() {
+    assert!(!include_str!("handler.rs").contains("crate::secrets::"));
+}
+
+/// Where `remote_create_session_link` binds the new link and drops the old credential, in its body.
+fn bind_and_forget_offsets(src: &str) -> (Option<usize>, Option<usize>) {
+    let start = src.find("pub async fn remote_create_session_link").expect("remote_create_session_link is gone");
+    let body = &src[start..];
+    let body = &body[..body.find("#[tauri::command]").unwrap_or(body.len())];
+    (body.find("*state.bound.lock().await = Some(bound);"), body.find("session_store::forget()"))
+}
+
+/// The old credential is dropped only once the new link is bound: a credential the agent stores for
+/// the old session in between would otherwise survive the supersede.
+#[test]
+fn a_new_link_is_bound_before_the_old_credential_is_forgotten() {
+    let src = include_str!("commands.rs");
+    let (bind, forget) = bind_and_forget_offsets(src);
+    let (bind, forget) = (bind.expect("bind line is gone"), forget.expect("forget call is gone"));
+    assert!(bind < forget, "remote_create_session_link forgets the credential before binding the new link");
+
+    // The check sees the old order (forget first).
+    let forget_line = "    session_store::forget().await;\n";
+    let reverted = src.replacen(forget_line, "", 1).replacen(
+        "    let bound = session::generate(&run_id)?;",
+        &format!("{forget_line}    let bound = session::generate(&run_id)?;"),
+        1,
+    );
+    let (bind, forget) = bind_and_forget_offsets(&reverted);
+    assert!(forget.unwrap() < bind.unwrap());
+}

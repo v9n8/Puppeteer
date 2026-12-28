@@ -1185,6 +1185,7 @@ async fn try_authenticate_first_frame(
         rate: rate.clone(),
         idem: idem.clone(),
         idle: idle.clone(),
+        bound: deps.bound.clone(),
         data,
         push,
         push_session_tag: crate::remote::push::session_tag(&session_secret),

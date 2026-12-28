@@ -15,7 +15,7 @@
 
 use crate::db::Db;
 use crate::remote::agent::{now_unix, IdleClock, IDLE_TTL_SECS};
-use crate::remote::{attachments, audit};
+use crate::remote::{attachments, audit, session_store};
 use crate::remote::permission_ceiling as ceiling;
 use crate::remote::command::{
     data_action_permitted, is_allowed_action, is_data_action, is_push_action, map_remote_decision,
@@ -31,6 +31,7 @@ use crate::remote::{FocusRun, RunSubscriptions};
 use crate::remote::protocol::{CmdPayload, StreamPayload};
 use crate::runs::{BrokerApprovals, RunRegistry};
 use crate::remote::room_session::RoomSession;
+use crate::remote::session::BoundSession;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Instant;
@@ -92,6 +93,9 @@ pub struct HandlerCtx {
     pub idem: Arc<TokioMutex<IdempotencyGuard>>,
     /// Sliding idle deadline (Unix secs). Bumped on each accepted command.
     pub idle: IdleClock,
+    /// The bound session, so an idle refresh that raced a sign-out or an ended
+    /// session does not write the stale credential back.
+    pub bound: Arc<TokioMutex<Option<BoundSession>>>,
     /// The Controller manages notes / project switches ([`FEATURE_DATA`]).
     ///
     /// [`FEATURE_DATA`]: crate::remote::protocol::FEATURE_DATA
@@ -122,13 +126,8 @@ impl HandlerCtx {
         if deadline.saturating_sub(prev) < 60 {
             return;
         }
-        if let Some(mut cred) = crate::secrets::get_remote_session() {
-            // The credential is per SESSION, keyed by the link's run.
-            if cred.run_id == self.initial_run_id {
-                cred.idle_expires_at = deadline;
-                let _ = crate::secrets::set_remote_session(&cred);
-            }
-        }
+        // Off this worker: a Keychain prompt must not hold up the command.
+        tokio::spawn(session_store::refresh_idle(self.bound.clone(), self.initial_run_id.clone(), deadline));
     }
 
     /// `None` for a multi-run Controller (list every run), otherwise the single

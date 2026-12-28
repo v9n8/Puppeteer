@@ -6,6 +6,7 @@
 use crate::remote::protocol::StreamPayload;
 use crate::remote::session::BoundSession;
 use crate::secrets::RemoteSession;
+use std::sync::Arc;
 use tokio::sync::Mutex;
 use tokio::task::{spawn_blocking, JoinError};
 
@@ -33,8 +34,6 @@ pub(crate) async fn persist(cred: RemoteSession) -> bool {
 /// A writer that changes `bound` and then writes the Keychain, after the re-check, writes after this
 /// write completed, so its value wins. One that changes it before the re-check may lose its value to
 /// `forget()`: the controller then signs in again (OTP / password), never resumes a stale session.
-/// Exception: `remote_create_session_link` deletes the credential before it binds the new link, so a
-/// stale credential written in between survives until the next link (order issue older than this).
 pub(crate) async fn persist_if_still_bound(bound: &Mutex<Option<BoundSession>>, cred: RemoteSession) -> bool {
     let (code, secret) = (cred.rendezvous_code.clone(), cred.session_secret.clone());
     if !persist(cred).await {
@@ -50,6 +49,23 @@ pub(crate) async fn persist_if_still_bound(bound: &Mutex<Option<BoundSession>>, 
 /// Whether `bound` is still the session a credential with this room code and secret was built from.
 fn is_same_session(bound: Option<&BoundSession>, rendezvous_code: &str, session_secret: &str) -> bool {
     bound.is_some_and(|b| b.rendezvous_code == rendezvous_code && b.session_secret == session_secret)
+}
+
+/// Move the stored credential's idle deadline to `deadline`, so a reconnect within the idle window
+/// skips the OTP. Written through [`persist_if_still_bound`]: a sign-out rotation or an ended
+/// session between the read and the write must not get the old credential back.
+pub(crate) async fn refresh_idle(bound: Arc<Mutex<Option<BoundSession>>>, run_id: String, deadline: u64) {
+    let Some(cred) = load().await.and_then(|c| idle_refreshed(c, &run_id, deadline)) else { return };
+    persist_if_still_bound(&bound, cred).await;
+}
+
+/// `cred` with its idle deadline moved to `deadline`; `None` when it belongs to another run (the
+/// credential is per SESSION, keyed by the link's run).
+fn idle_refreshed(mut cred: RemoteSession, run_id: &str, deadline: u64) -> Option<RemoteSession> {
+    (cred.run_id == run_id).then(|| {
+        cred.idle_expires_at = deadline;
+        cred
+    })
 }
 
 /// Drop the stored credential. A failure is logged: the old token may still open the gate.
@@ -107,7 +123,7 @@ pub(crate) fn grant_of(b: &BoundSession) -> StreamPayload {
 
 #[cfg(test)]
 mod tests {
-    use super::{bind_unless_grantable, credential_of, failure, is_same_session};
+    use super::{bind_unless_grantable, credential_of, failure, idle_refreshed, is_same_session};
     use crate::remote::lock_scan;
     use crate::remote::protocol::StreamPayload;
     use crate::remote::session::generate;
@@ -167,6 +183,27 @@ mod tests {
         assert!(!is_same_session(Some(&other), &code, &secret), "new link");
         b.rotate_session_secret();
         assert!(!is_same_session(Some(&b), &code, &secret), "sign-out rotation");
+    }
+
+    #[test]
+    fn an_idle_refresh_keeps_only_its_run_and_is_dropped_once_the_session_changed() {
+        let mut b = generate("r_1").unwrap();
+        assert!(idle_refreshed(credential_of(&b, 42), "r_other", 99).is_none());
+        let fresh = idle_refreshed(credential_of(&b, 42), "r_1", 99).unwrap();
+        assert_eq!((fresh.idle_expires_at, fresh.session_secret.as_str()), (99, b.session_secret.as_str()));
+
+        // The re-check `refresh_idle` writes through: a credential read before a sign-out rotation
+        // or an ended session no longer matches `bound`, so it is forgotten, not kept.
+        let (code, secret) = (fresh.rendezvous_code.clone(), fresh.session_secret.clone());
+        assert!(is_same_session(Some(&b), &code, &secret));
+        b.rotate_session_secret();
+        assert!(!is_same_session(Some(&b), &code, &secret), "sign-out rotation");
+        assert!(!is_same_session(None, &code, &secret), "ended session");
+
+        // And it does write through that re-check, not a bare `persist`.
+        let src = include_str!("session_store.rs");
+        let body = &src[src.find("async fn refresh_idle").unwrap()..src.find("fn idle_refreshed").unwrap()];
+        assert!(body.contains("persist_if_still_bound(") && !body.contains(" persist("), "{body}");
     }
 
     #[test]

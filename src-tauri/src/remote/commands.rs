@@ -9,7 +9,7 @@
 use crate::db::Db;
 use crate::remote::audit::{self, AuditEntry};
 use crate::remote::protocol::LinkPayload;
-use crate::remote::{self, session, RemoteState};
+use crate::remote::{self, session, session_store, RemoteState};
 use crate::runs::{BrokerApprovals, RunRegistry};
 use serde::Serialize;
 use tauri::{AppHandle, State};
@@ -114,12 +114,13 @@ pub async fn remote_disable(
 
 /// Start (or supersede) a per-session remote link for `run_id`. Mints a fresh
 /// [`session::BoundSession`] and returns the [`LinkPayload`] the desktop encodes
-/// as a QR / copy-link. The `link_secret` is ONLY in the return value — it is
-/// never persisted server-side and never sent to the relay.
+/// as a QR / copy-link. The `link_secret` is never sent to the relay; on the
+/// host it is stored only inside the Keychain session credential
+/// ([`session_store::credential_of`]).
 ///
-/// Superseding an existing session tears the old one down first: its relay room
-/// is queued for revoke and its persisted session credential deleted, so exactly
-/// ONE session is ever bound (single-session invariant).
+/// Superseding an existing session tears the old one down: its relay room is
+/// queued for revoke and its persisted session credential deleted once the new
+/// one is bound, so exactly ONE session is ever bound (single-session invariant).
 #[tauri::command]
 pub async fn remote_create_session_link(
     db: State<'_, Db>,
@@ -141,11 +142,6 @@ pub async fn remote_create_session_link(
             .ok_or_else(|| "start a session first: the controller opens on a run".to_string())?,
     };
 
-    // Supersede any existing bound session: the agent switches its relay listen
-    // to the new code (which drops the old code's room), and the old persisted
-    // credential is deleted BEFORE binding the new one.
-    let _ = crate::secrets::delete_remote_session();
-
     let bound = session::generate(&run_id)?;
     let link = LinkPayload {
         relay_url,
@@ -155,6 +151,11 @@ pub async fn remote_create_session_link(
         link_secret: bound.link_secret.clone(),
     };
     *state.bound.lock().await = Some(bound);
+    // Supersede any existing bound session: the agent switches its relay listen
+    // to the new code (which drops the old code's room), and the old persisted
+    // credential is deleted AFTER binding the new one, so a credential the agent
+    // stores for the old session meanwhile cannot outlive it.
+    session_store::forget().await;
     // Wake the agent so it announces the persistent rendezvous now.
     state.announce_signal.notify_one();
     state.connected.store(false, std::sync::atomic::Ordering::SeqCst);
@@ -180,10 +181,10 @@ pub async fn remote_end_session(
     state: State<'_, RemoteState>,
 ) -> Result<(), String> {
     let bound = state.bound.lock().await.take();
-    let secret = bound
-        .as_ref()
-        .map(|b| b.session_secret.clone())
-        .or_else(|| crate::secrets::get_remote_session().map(|c| c.session_secret));
+    let secret = match bound.as_ref() {
+        Some(b) => Some(b.session_secret.clone()),
+        None => session_store::load().await.map(|c| c.session_secret),
+    };
     let run_id = bound.map(|b| b.run_id);
     // The devices that subscribed through this session stop being notified.
     if let Some(secret) = secret {
@@ -191,7 +192,7 @@ pub async fn remote_end_session(
     }
     // The agent sees no bound session and revokes its relay listen + room.
     state.announce_signal.notify_one();
-    let _ = crate::secrets::delete_remote_session();
+    session_store::forget().await;
     state.subscriptions.lock().await.clear();
     *state.focus_run_id.lock().await = None;
     state
@@ -253,17 +254,18 @@ pub async fn remote_reveal_otp(state: State<'_, RemoteState>) -> Result<Option<O
 /// session token no longer opens the gate. Its holder has to sign in again with
 /// the OTP or the master password, which hands out the new token. A controller
 /// attached right now keeps its live room until it is kicked or reconnects.
+///
+/// Only the rotation holds `bound`; the Keychain is read and written after it
+/// (see [`session_store`]), so a credential stored meanwhile is still rotated.
 async fn sign_out_controllers(state: &RemoteState) {
-    let mut bound = state.bound.lock().await;
-    if let Some(b) = bound.as_mut() {
+    if let Some(b) = state.bound.lock().await.as_mut() {
         b.rotate_session_secret();
     }
-    if let Some(cred) = crate::secrets::get_remote_session() {
-        let cred = session::rotated_credential(cred, bound.as_ref());
-        // Failing to persist must not leave the old secret resumable.
-        if crate::secrets::set_remote_session(&cred).is_err() {
-            let _ = crate::secrets::delete_remote_session();
-        }
+    let Some(cred) = session_store::load().await else { return };
+    let cred = session::rotated_credential(cred, state.bound.lock().await.as_ref());
+    // Failing to persist must not leave the old secret resumable.
+    if !session_store::persist(cred).await {
+        session_store::forget().await;
     }
 }
 
@@ -417,3 +419,7 @@ pub async fn remote_status(
         session_idle_expires_at,
     })
 }
+
+#[cfg(test)]
+#[path = "commands_tests.rs"]
+mod tests;

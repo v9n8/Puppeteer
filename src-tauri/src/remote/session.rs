@@ -171,10 +171,9 @@ pub fn generate(run_id: &str) -> Result<BoundSession, String> {
 
 /// Rebuild a [`BoundSession`] from a persisted [`crate::secrets::RemoteSession`]
 /// on agent start, so the controller can reconnect (via the session_secret) with
-/// no OTP. The `link_secret` is NOT persisted (the controller holds it), so this
-/// leaves it empty — reconnect uses `KDF(link_secret, session_secret)` where the
-/// controller supplies `link_secret`; the host only needs `session_secret` to
-/// try the reconnect key (both sides recompute the same key from their halves).
+/// no OTP. The `link_secret` is persisted with it (empty only in a credential
+/// stored before it was), so reconnect can use `KDF(link_secret, session_secret)`:
+/// both sides recompute the same key from the link's secret and the session's.
 ///
 /// # Errors
 /// Returns an error if the stored keypair hex is malformed.
