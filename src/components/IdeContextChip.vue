@@ -37,7 +37,7 @@ function baseName(path: string): string {
         :is="item.kind === 'selection' ? TextSelect : FileCode"
         class="h-3 w-3 shrink-0 opacity-60"
       />
-      <span class="uppercase tracking-wide text-2xs font-semibold opacity-70">{{
+      <span class="uppercase tracking-wide text-2xs font-semibold">{{
         item.kind === 'selection' ? t('misc.ide.selected') : t('misc.ide.opened')
       }}</span>
       <span
@@ -45,7 +45,7 @@ function baseName(path: string): string {
         class="font-mono truncate decoration-dotted underline-offset-2 group-hover:underline group-hover:text-info transition-colors"
         :class="variant === 'inside' ? 'text-foreground/80' : 'text-foreground/70'"
       >{{ baseName(item.path) }}</span>
-      <span v-if="item.detail" class="font-mono opacity-70">{{ item.detail }}</span>
+      <span v-if="item.detail" class="font-mono">{{ item.detail }}</span>
     </button>
   </div>
 </template>

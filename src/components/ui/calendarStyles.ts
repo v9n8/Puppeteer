@@ -45,14 +45,14 @@ export const monthDay = (d: { selected: boolean; today: boolean; inMonth: boolea
     ? 'bg-primary text-primary-foreground hover:bg-primary'
     : [
         'hover:bg-accent',
-        d.today ? 'font-semibold text-primary ring-1 ring-inset ring-primary' : d.inMonth ? 'text-foreground' : 'text-muted-foreground/45',
+        d.today ? 'font-semibold text-primary ring-1 ring-inset ring-primary' : d.inMonth ? 'text-foreground' : 'text-muted-foreground',
       ],
 ]
 
 const cellBase =
   'relative inline-flex h-8 w-8 items-center justify-center text-xs text-foreground transition-colors cursor-pointer ' +
   'hover:bg-accent focus:outline-none focus-visible:ring-1 focus-visible:ring-ring ' +
-  'data-[outside-view]:text-muted-foreground/40 ' +
+  'data-[outside-view]:text-muted-foreground ' +
   'data-[disabled]:text-muted-foreground/30 data-[disabled]:pointer-events-none ' +
   'data-[unavailable]:line-through data-[unavailable]:text-muted-foreground/30 ' +
   // Today: small dot under the number (flips to foreground colour when selected).
