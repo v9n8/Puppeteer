@@ -2,6 +2,8 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { invoke } from '@/lib/tauri'
+import { i18n } from '@/i18n'
+import { backendErrorText } from '@/lib/backendError'
 import { visibleInterval } from '@/lib/visibleInterval'
 import {
   CMD_KILL,
@@ -61,7 +63,7 @@ export const useBackgroundProcessesStore = defineStore('backgroundProcesses', ()
         counts.value = snap.counts
         error.value = null
       } catch (e) {
-        error.value = String(e)
+        error.value = backendErrorText(e, i18n.global.t)
       } finally {
         loading.value = false
         inflight = null

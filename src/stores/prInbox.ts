@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia'
 import { listen } from '@tauri-apps/api/event'
 import { invoke } from '@/lib/tauri'
+import { i18n } from '@/i18n'
+import { backendErrorText } from '@/lib/backendError'
 import { ref } from 'vue'
 import { PR_INBOX_UPDATED_EVENT } from '@/lib/prInboxWindow'
 import { useFeaturesStore } from '@/stores/features'
@@ -249,7 +251,7 @@ export const usePrInboxStore = defineStore('prInbox', () => {
     try {
       apply(await invoke<CachedPrInbox>('refresh_pr_inbox'))
     } catch (e) {
-      error.value = String(e)
+      error.value = backendErrorText(e, i18n.global.t)
     } finally {
       loading.value = false
     }

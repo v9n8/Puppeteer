@@ -2,6 +2,8 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { invoke } from '@/lib/tauri'
+import { i18n } from '@/i18n'
+import { backendErrorText } from '@/lib/backendError'
 import {
   DISCOVERY_CHANGED_EVENT,
   DISCOVERY_COMMANDS,
@@ -52,7 +54,7 @@ export const useMcpDiscoveryStore = defineStore('mcpDiscovery', () => {
       })
       if (tickets.get(key) === mine) views.value = { ...views.value, [key]: view }
     } catch (e) {
-      if (tickets.get(key) === mine) errors.value = { ...errors.value, [key]: String(e) }
+      if (tickets.get(key) === mine) errors.value = { ...errors.value, [key]: backendErrorText(e, i18n.global.t) }
     } finally {
       if (tickets.get(key) === mine) loading.value = { ...loading.value, [key]: false }
     }

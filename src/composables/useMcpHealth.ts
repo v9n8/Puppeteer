@@ -1,4 +1,6 @@
 import { computed, ref, watch, type Ref } from 'vue'
+import { i18n } from '@/i18n'
+import { backendErrorText } from '@/lib/backendError'
 import { mcpToTest, type McpFailure, type McpHealth, type Source } from '@/lib/projectHealth'
 import { isFormServer, useMcpServersStore, type FormMcpServer, type ProjectMcpServer } from '@/stores/mcpServers'
 
@@ -45,7 +47,7 @@ async function check(projectId: string, isCurrent: () => boolean) {
     try {
       list = await store.listForProject(projectId)
     } catch (e) {
-      Object.assign(live(), { phase: 'error', error: String(e) })
+      Object.assign(live(), { phase: 'error', error: backendErrorText(e, i18n.global.t) })
       return
     }
     const servers = mcpToTest(list)
@@ -65,7 +67,7 @@ async function check(projectId: string, isCurrent: () => boolean) {
         ({ ok, message } = await store.testConnection(testPayload(s)))
       } catch (e) {
         ok = false
-        message = String(e)
+        message = backendErrorText(e, i18n.global.t)
       }
       live().tested.push(s.name)
       if (!ok) live().failures.push({ name: s.name, message, at: Date.now() })

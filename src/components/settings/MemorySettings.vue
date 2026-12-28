@@ -6,6 +6,7 @@
 // it. A save is refused when the file changed on disk since it was opened.
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { backendErrorText } from '@/lib/backendError'
 import { Brain, Link2, RefreshCw } from 'lucide-vue-next'
 import { Banner, Button, Card, InfoTip, SegmentedControl } from '@/components/ui'
 import SkillEditor from '@/components/SkillEditor.vue'
@@ -53,7 +54,7 @@ async function load() {
   } catch (e) {
     file.value = null
     content.value = ''
-    loadError.value = String(e)
+    loadError.value = backendErrorText(e, t)
   } finally {
     loading.value = false
   }

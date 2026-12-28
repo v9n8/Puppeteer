@@ -17,7 +17,10 @@ const SITES = {
     ['settings.backup.importFailed', 1],
   ],
   'components/settings/NotificationPauseRow.vue': [['tray.pause.failed', 1]],
-  'components/settings/EngineAccountsCard.vue': [['settings.accounts.setDefaultFailed', 3]],
+  'components/settings/EngineAccountsCard.vue': [
+    ['settings.accounts.setDefaultFailed', 3],
+    ['settings.accounts.deleteFailed', 1],
+  ],
   'components/settings/AwsAccountsSettings.vue': [['settings.accounts.deleteFailed', 1]],
   'components/settings/GitlabAccountsSettings.vue': [['settings.accounts.deleteFailed', 1]],
   'components/settings/GithubAccountsSettings.vue': [['settings.accounts.deleteFailed', 1]],
@@ -52,6 +55,12 @@ const SITES = {
     ['memory.saveFailed', 1],
     ['memory.overwriteFailed', 1],
   ],
+  'components/AzureAccountsSettings.vue': [['settings.accounts.deleteFailed', 1]],
+  'components/FeaturesSettings.vue': [
+    ['features.settings.saveFailed', 1],
+    ['features.settings.resetFailed', 1],
+  ],
+  'components/InboxApiSettings.vue': [['settings.inboxApi.regenerateFailed', 1]],
 }
 
 const read = (rel) => readFileSync(new URL(`../../${rel}`, import.meta.url), 'utf8')

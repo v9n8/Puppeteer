@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { invoke } from '@/lib/tauri'
+import { i18n } from '@/i18n'
+import { backendErrorText } from '@/lib/backendError'
 import { TRASH_COMMANDS } from '@/lib/trashKinds'
 import { linkTargetRun, type SessionLink, type SessionLinkSource } from '@/lib/sessionLinks'
 
@@ -244,7 +246,7 @@ export const useSlackThreadsStore = defineStore('slackThreads', () => {
       loaded.value = true
       error.value = null
     } catch (e) {
-      if (seq === listSeq) error.value = String(e)
+      if (seq === listSeq) error.value = backendErrorText(e, i18n.global.t)
     } finally {
       if (seq === listSeq) loading.value = false
     }
@@ -289,7 +291,7 @@ export const useSlackThreadsStore = defineStore('slackThreads', () => {
         links.value = []
         selectedId.value = null
       } else {
-        viewError.value = String(e)
+        viewError.value = backendErrorText(e, i18n.global.t)
       }
     }
   }

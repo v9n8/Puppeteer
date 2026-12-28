@@ -22,7 +22,9 @@
     "resetTitle": "Restore the default features?",
     "resetMessage": "Every switch goes back to its fresh-install value. These will be turned off:\n{list}",
     "resetNothingOff": "Every switch goes back to its fresh-install value. Nothing that is on now will be turned off.",
-    "resetDone": "Default features restored"
+    "resetDone": "Default features restored",
+    "saveFailed": "Couldn't change the feature.",
+    "resetFailed": "Couldn't restore the default features."
   },
   "hint": {
     "turnOn": "Turn on in Features",

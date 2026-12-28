@@ -5,6 +5,7 @@
 // (the nav badge counts it too).
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { backendErrorText } from '@/lib/backendError'
 import { AlertTriangle, Github, Info, Pencil, Plus, ShieldAlert, Trash2 } from 'lucide-vue-next'
 import { Banner, Button, Card, InfoTip, Input } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
@@ -49,7 +50,7 @@ async function handleAddAccount() {
     toast.success(t('settings.github.accountAdded'))
     emit('added', account.id)
   } catch (e) {
-    addError.value = String(e)
+    addError.value = backendErrorText(e, t)
   } finally {
     adding.value = false
   }
@@ -69,7 +70,7 @@ async function handleSaveEdit(id: string) {
     editing.value = null
     toast.success(t('settings.github.accountUpdated'))
   } catch (e) {
-    accountError.value[id] = String(e)
+    accountError.value[id] = backendErrorText(e, t)
   } finally {
     busyAccount.value = null
   }
@@ -82,7 +83,7 @@ async function handleValidate(id: string) {
   try {
     validations.value[id] = await ghStore.validate(id)
   } catch (e) {
-    accountError.value[id] = String(e)
+    accountError.value[id] = backendErrorText(e, t)
   } finally {
     busyAccount.value = null
   }

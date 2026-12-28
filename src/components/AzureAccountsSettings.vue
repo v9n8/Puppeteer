@@ -15,7 +15,9 @@ import { AppSelect, Banner, Button, Card, InfoTip, Input, Spinner } from '@/comp
 import { useConfirm } from '@/composables/useConfirm'
 import { useImpactConfirm } from '@/composables/useImpactConfirm'
 import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { deleteWithImpact } from '@/lib/accountDelete'
+import { backendErrorText } from '@/lib/backendError'
 import { enterUnlessIme } from '@/lib/imeKey'
 import {
   useAzureAccountsStore, isAzureLoginRequired,
@@ -23,6 +25,7 @@ import {
 } from '@/stores/azureAccounts'
 
 const { t } = useI18n()
+const { toastError } = useFeatureErrorToast()
 const { confirm } = useConfirm()
 const { confirmImpact } = useImpactConfirm()
 const { toast } = useToast()
@@ -63,7 +66,7 @@ async function runValidate(id: string) {
     validations.value[id] = await store.validate(id)
   } catch (e) {
     if (isAzureLoginRequired(e)) loginNeeded.value[id] = true
-    else accountError.value[id] = String(e)
+    else accountError.value[id] = backendErrorText(e, t)
   }
 }
 
@@ -89,7 +92,7 @@ async function handleLogin(id: string) {
     // Re-validate straight away so a successful login turns the row green.
     await runValidate(id)
   } catch (e) {
-    accountError.value[id] = String(e)
+    accountError.value[id] = backendErrorText(e, t)
   } finally {
     loggingIn.value[id] = false
     busy.value[id] = false
@@ -115,7 +118,7 @@ async function handleDelete(id: string) {
     // Cancelled, or failed (the dialog already said why).
     if (outcome === 'deleted') toast.success(t('settings.github.accountDeleted'))
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('settings.accounts.deleteFailed') })
   } finally {
     delete busy.value[id]
   }
@@ -148,7 +151,7 @@ async function loadSubscriptions(id: string) {
   } catch (e) {
     subscriptionsFailed.value[id] = true
     if (isAzureLoginRequired(e)) loginNeeded.value[id] = true
-    else accountError.value[id] = String(e)
+    else accountError.value[id] = backendErrorText(e, t)
   } finally {
     if (subscriptionsLoading.value === id) subscriptionsLoading.value = null
   }
@@ -179,7 +182,7 @@ async function handleSaveEdit(id: string) {
     toast.success(t('settings.github.accountUpdated'))
   } catch (e) {
     if (isAzureLoginRequired(e)) loginNeeded.value[id] = true
-    accountError.value[id] = String(e)
+    accountError.value[id] = backendErrorText(e, t)
   } finally {
     busy.value[id] = false
   }
@@ -212,7 +215,7 @@ async function handleAdd() {
     toast.success(t('cloudAccounts.azure.accountAdded'))
     emit('added', account.id)
   } catch (e) {
-    addError.value = isAzureLoginRequired(e) ? t('cloudAccounts.azure.addLoginFailed') : String(e)
+    addError.value = isAzureLoginRequired(e) ? t('cloudAccounts.azure.addLoginFailed') : backendErrorText(e, t)
   } finally {
     adding.value = false
   }

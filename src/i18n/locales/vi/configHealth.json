@@ -38,7 +38,10 @@
   "toast": {
     "fixed": "Đã sửa",
     "resolved": "Đã ổn",
-    "dismissed": "Đã bỏ qua"
+    "dismissed": "Đã bỏ qua",
+    "scanFailed": "Không quét được cấu hình.",
+    "dismissFailed": "Không bỏ qua được vấn đề.",
+    "fixFailed": "Không áp dụng được bản sửa."
   },
   "live": {
     "scanning": "Đang quét cấu hình…",

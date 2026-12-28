@@ -97,7 +97,7 @@ export const useModelCatalogStore = defineStore('modelCatalog', () => {
   let lastFocusReconcile = 0
   function reconcile() {
     return load(true).catch((e) => {
-      loadError.value = String(e)
+      loadError.value = backendErrorText(e, i18n.global.t)
       console.warn('[modelCatalog] reconcile failed', e)
     })
   }

@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia'
 import { listen } from '@tauri-apps/api/event'
 import { invoke } from '@/lib/tauri'
+import { i18n } from '@/i18n'
+import { backendErrorText } from '@/lib/backendError'
 import { startListsSync } from '@/lib/listsSync'
 import { ref } from 'vue'
 import { isConnectorServer, type ConnectorAccess } from '@/lib/mcpDiscovery'
@@ -168,7 +170,7 @@ export const useMcpServersStore = defineStore('mcpServers', () => {
     try {
       items.value = await invoke<McpServer[]>('list_mcp_servers')
     } catch (e) {
-      error.value = String(e)
+      error.value = backendErrorText(e, i18n.global.t)
     } finally {
       loading.value = false
     }

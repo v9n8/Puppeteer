@@ -14,6 +14,7 @@ import { revealSettingsRows } from '@/components/settings/revealSettingsRow'
 import { Badge, Button, Card, InfoTip, Spinner, ToggleSwitch } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { invoke } from '@/lib/tauri'
 import {
   CMD_RESET_FEATURES,
@@ -35,6 +36,7 @@ const props = defineProps<{
 const { t } = useI18n()
 const { confirm } = useConfirm()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const features = useFeaturesStore()
 
 const rows = computed(() => featureRows(features.tree))
@@ -79,10 +81,6 @@ function reasonText(p: PropRow): string {
   return p.reasonKey ? t(p.reasonKey, { deps: p.degraded.map(nameOf).join(', ') }) : ''
 }
 
-function showError(e: unknown) {
-  toast.error(String(e))
-}
-
 async function setFeature(id: string, enabled: boolean) {
   if (busy.value) return
   busy.value = id
@@ -93,7 +91,7 @@ async function setFeature(id: string, enabled: boolean) {
     }
     features.tree = await invoke<FeatureTree>(CMD_SET_FEATURE, { id, enabled })
   } catch (e) {
-    showError(e)
+    toastError(e, { summary: t('features.settings.saveFailed') })
   } finally {
     busy.value = null
   }
@@ -116,7 +114,7 @@ async function resetDefaults() {
     await features.refresh()
     toast.success(t('features.settings.resetDone'))
   } catch (e) {
-    showError(e)
+    toastError(e, { summary: t('features.settings.resetFailed') })
   } finally {
     busy.value = null
   }

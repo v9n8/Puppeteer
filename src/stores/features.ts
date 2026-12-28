@@ -2,6 +2,8 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { listen } from '@tauri-apps/api/event'
 import { invoke } from '@/lib/tauri'
+import { i18n } from '@/i18n'
+import { backendErrorText } from '@/lib/backendError'
 import {
   CMD_GET_FEATURES,
   EVT_FEATURES_CHANGED,
@@ -36,7 +38,7 @@ export const useFeaturesStore = defineStore('features', () => {
       if (seen === version) tree.value = next
       error.value = null
     } catch (e) {
-      error.value = String(e)
+      error.value = backendErrorText(e, i18n.global.t)
     } finally {
       // Even on failure: an empty tree hides gated entries instead of leaving
       // the sidebar waiting forever.

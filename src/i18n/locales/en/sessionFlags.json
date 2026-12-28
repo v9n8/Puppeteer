@@ -61,7 +61,8 @@
     "previewEmpty": "Flag name",
     "addProjectFlag": "Add flag",
     "projectOnly": "Only usable in this project · {name}",
-    "runsFollow": "{n} Sessions with this flag change right away."
+    "runsFollow": "{n} Sessions with this flag change right away.",
+    "saveFailed": "Couldn't save the flag."
   },
   "project": {
     "sharedTitle": "Shared flags",

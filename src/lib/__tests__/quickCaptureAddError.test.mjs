@@ -18,6 +18,6 @@ for (const [name, file] of Object.entries(STORES)) {
     const caught = add[0].match(/\} catch \(e\) \{([\s\S]*?)\n    \}/)
     assert.ok(caught, 'catch block of add() not found')
     // `error` must be set after the refetch, which clears it.
-    assert.match(caught[1], /await fetch\w+\(\)[\s\S]*error\.value = String\(e\)[\s\S]*throw e/)
+    assert.match(caught[1], /await fetch\w+\(\)[\s\S]*error\.value = backendErrorText\(e, i18n\.global\.t\)[\s\S]*throw e/)
   })
 }

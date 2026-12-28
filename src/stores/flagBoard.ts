@@ -2,6 +2,8 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { listen } from '@tauri-apps/api/event'
 import { invoke } from '@/lib/tauri'
+import { i18n } from '@/i18n'
+import { backendErrorText } from '@/lib/backendError'
 import type { SessionFlag } from '@/lib/sessionFlags'
 import { dropUnlistedFlags, type HiddenMark } from '@/lib/flagBoard'
 import { useRunsStore, type RunRecord } from '@/stores/runs'
@@ -64,7 +66,7 @@ export const useFlagBoardStore = defineStore('flagBoard', () => {
         loaded = true
       }
     } catch (e) {
-      if (mine === ticket) error.value = String(e)
+      if (mine === ticket) error.value = backendErrorText(e, i18n.global.t)
     } finally {
       if (mine === ticket) loading.value = false
     }

@@ -38,7 +38,10 @@
   "toast": {
     "fixed": "Fixed",
     "resolved": "Already fine",
-    "dismissed": "Dismissed"
+    "dismissed": "Dismissed",
+    "scanFailed": "Couldn't scan the configuration.",
+    "dismissFailed": "Couldn't dismiss the problem.",
+    "fixFailed": "Couldn't apply the fix."
   },
   "live": {
     "scanning": "Scanning the configuration…",

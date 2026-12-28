@@ -442,7 +442,8 @@
     "regenerateMessage": "The current token stops working immediately; the extension must be updated with the new one. Continue?",
     "regenerated": "New token generated",
     "regenerateHint": "Invalidates the old token immediately.",
-    "usage": "Request format"
+    "usage": "Request format",
+    "regenerateFailed": "Couldn't regenerate the token."
   },
   "backup": {
     "title": "File backup",

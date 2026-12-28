@@ -61,7 +61,8 @@
     "previewEmpty": "Tên flag",
     "addProjectFlag": "Thêm flag",
     "projectOnly": "Chỉ dùng được trong Project này · {name}",
-    "runsFollow": "{n} Session đang gắn flag này đổi theo ngay."
+    "runsFollow": "{n} Session đang gắn flag này đổi theo ngay.",
+    "saveFailed": "Không lưu được flag."
   },
   "project": {
     "sharedTitle": "Flag chung",

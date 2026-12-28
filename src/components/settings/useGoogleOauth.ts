@@ -8,6 +8,7 @@ import { onMounted, onUnmounted, reactive } from 'vue'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { useI18n } from 'vue-i18n'
 import { invoke } from '@/lib/tauri'
+import { backendErrorText } from '@/lib/backendError'
 import { canSubmitPaste, googleOauthErrorKey, isCurrentAttempt } from '@/lib/googleOauth'
 
 export interface GoogleOauthState {
@@ -57,7 +58,7 @@ export function useGoogleOauth() {
     } catch (e) {
       // The sign-in keeps waiting: the user may paste again.
       const key = googleOauthErrorKey(e)
-      state.error = key ? t(key) : String(e)
+      state.error = key ? t(key) : backendErrorText(e, t)
     } finally {
       state.submitting = false
     }

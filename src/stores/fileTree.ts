@@ -1,4 +1,6 @@
 import { defineStore } from 'pinia'
+import { i18n } from '@/i18n'
+import { backendErrorText } from '@/lib/backendError'
 import { reactive } from 'vue'
 import { emit, listen } from '@tauri-apps/api/event'
 import { useRunsStore, type DirEntry } from '@/stores/runs'
@@ -61,7 +63,7 @@ export const useFileTreeStore = defineStore('fileTree', () => {
     try {
       t.children[relDir] = await runs.listDir(projectPath, relDir)
     } catch (e) {
-      t.error[relDir] = String(e)
+      t.error[relDir] = backendErrorText(e, i18n.global.t)
     } finally {
       t.loading.delete(relDir)
     }

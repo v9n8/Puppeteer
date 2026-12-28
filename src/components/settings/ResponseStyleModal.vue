@@ -6,6 +6,7 @@
 // A failed save stays in the dialog with the reason.
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { backendErrorText } from '@/lib/backendError'
 import { Button, Input, Modal, Textarea } from '@/components/ui'
 import { useToast } from '@/composables/useToast'
 import { useProjectsStore } from '@/stores/projects'
@@ -58,7 +59,7 @@ async function save() {
     toast.success(t('responseStyles.saved'))
     emit('update:open', false)
   } catch (e) {
-    saveError.value = String(e)
+    saveError.value = backendErrorText(e, t)
   } finally {
     saving.value = false
   }

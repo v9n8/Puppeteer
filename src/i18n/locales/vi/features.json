@@ -22,7 +22,9 @@
     "resetTitle": "Khôi phục tính năng mặc định?",
     "resetMessage": "Mọi công tắc trở về giá trị của bản cài mới. Những mục sau sẽ bị tắt:\n{list}",
     "resetNothingOff": "Mọi công tắc trở về giá trị của bản cài mới. Không mục nào đang bật bị tắt.",
-    "resetDone": "Đã khôi phục tính năng mặc định"
+    "resetDone": "Đã khôi phục tính năng mặc định",
+    "saveFailed": "Không đổi được tính năng.",
+    "resetFailed": "Không khôi phục được tính năng mặc định."
   },
   "hint": {
     "turnOn": "Bật trong Tính năng",

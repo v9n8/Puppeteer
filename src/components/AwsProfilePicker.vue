@@ -2,6 +2,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { AppSelect } from '@/components/ui'
 import { useI18n } from 'vue-i18n'
+import { backendErrorText } from '@/lib/backendError'
 import { useAwsAccountsStore, type AwsProfileInfo } from '@/stores/awsAccounts'
 
 // Simple profile picker: scans ~/.aws/config, lists the profiles found, and emits
@@ -41,7 +42,7 @@ async function load() {
   try {
     profiles.value = await store.listProfiles()
   } catch (e) {
-    error.value = String(e)
+    error.value = backendErrorText(e, t)
   } finally {
     loading.value = false
   }

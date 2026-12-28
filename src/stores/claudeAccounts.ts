@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia'
 import { listen } from '@tauri-apps/api/event'
 import { invoke } from '@/lib/tauri'
+import { i18n } from '@/i18n'
+import { backendErrorText } from '@/lib/backendError'
 import { startAccountsSync } from '@/lib/accountsSync'
 import type { ImpactPlan } from '@/lib/impactPlan'
 import type { QuotaWarnWindow } from '@/lib/quotaWarn'
@@ -99,7 +101,7 @@ export const useClaudeAccountsStore = defineStore('claudeAccounts', () => {
       await Promise.all(list.map(a => fetchBudget(a.id)))
       await fetchBalance()
     } catch (e) {
-      if (mine === generation) error.value = String(e)
+      if (mine === generation) error.value = backendErrorText(e, i18n.global.t)
     } finally {
       if (mine === generation) loading.value = false
     }
@@ -154,7 +156,7 @@ export const useClaudeAccountsStore = defineStore('claudeAccounts', () => {
     try {
       await invoke('refresh_plan_usage', { accountId: id })
     } catch (e) {
-      usageErrors.value[id] = String(e)
+      usageErrors.value[id] = backendErrorText(e, i18n.global.t)
       // Probe is best-effort; fall back to the latest stored snapshot below.
     } finally {
       refreshingUsage.value[id] = false

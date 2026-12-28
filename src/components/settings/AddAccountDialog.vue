@@ -6,6 +6,7 @@
 // empty account behind.
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { backendErrorText } from '@/lib/backendError'
 import { Button, InfoTip, Input, Modal } from '@/components/ui'
 import { useClaudeAccountsStore } from '@/stores/claudeAccounts'
 import { useCodexAccountsStore } from '@/stores/codexAccounts'
@@ -74,7 +75,7 @@ async function createAndSignIn() {
     step.value = 3
     void props.login.start(kind.value, acc.id)
   } catch (e) {
-    createError.value = String(e)
+    createError.value = backendErrorText(e, t)
   } finally {
     creating.value = false
   }

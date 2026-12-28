@@ -2,6 +2,8 @@ import { defineStore } from 'pinia'
 import { listen } from '@tauri-apps/api/event'
 import { ref } from 'vue'
 import { invoke } from '@/lib/tauri'
+import { i18n } from '@/i18n'
+import { backendErrorText } from '@/lib/backendError'
 import { composerDefaults } from '@/lib/composerChips'
 import {
   MENTIONS_FEATURE,
@@ -50,7 +52,7 @@ export const useGithubMentionsStore = defineStore('githubMentions', () => {
     try {
       apply(await invoke<CachedMentions>('refresh_github_mentions'))
     } catch (e) {
-      error.value = String(e)
+      error.value = backendErrorText(e, i18n.global.t)
     } finally {
       loading.value = false
     }

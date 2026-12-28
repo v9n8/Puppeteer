@@ -6,7 +6,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Button, Input, Modal } from '@/components/ui'
 import ColorSwatchGrid from '@/components/ColorSwatchGrid.vue'
-import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useSessionFlagsStore } from '@/stores/sessionFlags'
 import { swatchClass, type ProjectColor } from '@/lib/projectAppearance'
 import { backendNameErrorKey, validateFlagName } from '@/lib/flagEditor'
@@ -23,7 +23,7 @@ const props = defineProps<{
 const emit = defineEmits<{ close: [] }>()
 
 const { t } = useI18n()
-const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const store = useSessionFlagsStore()
 
 const name = ref('')
@@ -75,7 +75,7 @@ async function save() {
     const message = String(e)
     const key = backendNameErrorKey(message)
     if (key) backendError.value = t(key, { max: FLAG_NAME_MAX })
-    else toast.error(message)
+    else toastError(e, { summary: t('sessionFlags.editor.saveFailed') })
   } finally {
     saving.value = false
   }

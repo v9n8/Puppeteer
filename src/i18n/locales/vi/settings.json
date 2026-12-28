@@ -442,7 +442,8 @@
     "regenerateMessage": "Token hiện tại sẽ mất hiệu lực ngay lập tức; cần cập nhật token mới cho extension. Tiếp tục?",
     "regenerated": "Đã tạo token mới",
     "regenerateHint": "Token cũ mất hiệu lực ngay.",
-    "usage": "Định dạng request"
+    "usage": "Định dạng request",
+    "regenerateFailed": "Không tạo lại được token."
   },
   "backup": {
     "title": "Sao lưu ra file",

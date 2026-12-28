@@ -3,13 +3,13 @@ import { listen } from '@tauri-apps/api/event'
 import { ref } from 'vue'
 import { invoke } from '@/lib/tauri'
 import { i18n } from '@/i18n'
+import { backendErrorText } from '@/lib/backendError'
 import { useToast } from '@/composables/useToast'
 import { useImpactConfirm } from '@/composables/useImpactConfirm'
 import type { ImpactPlan } from '@/lib/impactPlan'
 import {
   CONFIG_HEALTH_CHANGED_EVENT,
   emptyPopup,
-  errorText,
   fixIssue,
   isIssueResolved,
   mergePopup,
@@ -56,7 +56,8 @@ export const useConfigHealthStore = defineStore('configHealth', () => {
     try {
       await runScan(true)
     } catch (e) {
-      useToast().toast.error(errorText(e))
+      const { t } = i18n.global
+      useToast().toast.error(t('configHealth.toast.scanFailed'), undefined, undefined, backendErrorText(e, t))
     }
   }
 
@@ -145,7 +146,7 @@ export const useConfigHealthStore = defineStore('configHealth', () => {
         toast.info(t('configHealth.toast.resolved'))
         refresh()
       } else if (outcome.status === 'failed' && !outcome.shown) {
-        toast.error(outcome.error)
+        toast.error(t('configHealth.toast.fixFailed'), undefined, undefined, backendErrorText(outcome.error, t))
       }
     } finally {
       setBusy(issue.id, false)
@@ -163,7 +164,7 @@ export const useConfigHealthStore = defineStore('configHealth', () => {
       toast.success(t('configHealth.toast.dismissed'))
     } catch (e) {
       if (isIssueResolved(e)) toast.info(t('configHealth.toast.resolved'))
-      else toast.error(errorText(e))
+      else toast.error(t('configHealth.toast.dismissFailed'), undefined, undefined, backendErrorText(e, t))
     } finally {
       setBusy(issue.id, false)
     }

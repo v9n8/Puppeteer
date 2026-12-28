@@ -6,6 +6,7 @@
 // badge counts it).
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { backendErrorText } from '@/lib/backendError'
 import { Cloud, LogIn, Pencil, Plus, RefreshCw, ShieldAlert, Trash2 } from 'lucide-vue-next'
 import { Banner, Button, Card, InfoTip, Input } from '@/components/ui'
 import AwsProfilePicker from '@/components/AwsProfilePicker.vue'
@@ -53,7 +54,7 @@ async function loadAwsProfiles() {
   try {
     awsProfiles.value = await awsStore.listProfiles()
   } catch (e) {
-    awsAddError.value = String(e)
+    awsAddError.value = backendErrorText(e, t)
   } finally {
     awsProfilesLoading.value = false
   }
@@ -87,7 +88,7 @@ async function handleQuickAddProfile(p: AwsProfileInfo) {
     emit('added', account.id)
   } catch (e) {
     if (isSsoLoginRequired(e)) awsSsoLoginProfile.value = p.name
-    else awsAddError.value = String(e)
+    else awsAddError.value = backendErrorText(e, t)
   } finally {
     awsAddingProfile.value = null
   }
@@ -105,7 +106,7 @@ async function handleQuickAddSsoLogin(p: AwsProfileInfo) {
     emit('added', account.id)
   } catch (e) {
     if (isSsoLoginRequired(e)) awsSsoLoginProfile.value = p.name
-    else awsAddError.value = String(e)
+    else awsAddError.value = backendErrorText(e, t)
   } finally {
     awsAddingProfile.value = null
   }
@@ -140,7 +141,7 @@ async function handleSaveAwsEdit(id: string) {
     awsEditing.value = null
     toast.success(t('settings.github.accountUpdated'))
   } catch (e) {
-    awsAccountError.value[id] = String(e)
+    awsAccountError.value[id] = backendErrorText(e, t)
   } finally {
     awsBusyAccount.value = null
   }
@@ -158,7 +159,7 @@ async function handleValidateAws(id: string) {
     if (isSsoLoginRequired(e)) {
       awsSsoLoginNeeded.value[id] = true
     } else {
-      awsAccountError.value[id] = String(e)
+      awsAccountError.value[id] = backendErrorText(e, t)
     }
   } finally {
     awsBusyAccount.value = null
@@ -174,7 +175,7 @@ async function handleAwsSsoLogin(id: string) {
     // Re-validate straight away so a successful login turns the row green.
     await handleValidateAws(id)
   } catch (e) {
-    awsAccountError.value[id] = String(e)
+    awsAccountError.value[id] = backendErrorText(e, t)
   } finally {
     if (awsBusyAccount.value === id) awsBusyAccount.value = null
   }

@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { invoke } from '@/lib/tauri'
+import { i18n } from '@/i18n'
+import { backendErrorText } from '@/lib/backendError'
 import { takeQuotaWarnCrossings, type QuotaWarnRow, type QuotaWarnWindow } from '@/lib/quotaWarn'
 
 type PlanRefreshReason = 'startup' | 'manual'
@@ -136,7 +138,7 @@ export const useBudgetStore = defineStore('budget', () => {
       await invoke('refresh_plan_usage')
       lastFailedPlanProbeAt.value = 0
     } catch (e) {
-      refreshError.value = String(e)
+      refreshError.value = backendErrorText(e, i18n.global.t)
       lastFailedPlanProbeAt.value = Date.now()
       // Probe is best-effort; fall back to the latest stored snapshot.
     } finally {
@@ -168,7 +170,7 @@ export const useBudgetStore = defineStore('budget', () => {
       await invoke('refresh_codex_plan_usage')
       lastFailedCodexProbeAt.value = 0
     } catch (e) {
-      codexRefreshError.value = String(e)
+      codexRefreshError.value = backendErrorText(e, i18n.global.t)
       lastFailedCodexProbeAt.value = Date.now()
     } finally {
       refreshingCodexPlan.value = false

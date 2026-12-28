@@ -1,5 +1,7 @@
 import { defineStore } from 'pinia'
 import { invoke } from '@/lib/tauri'
+import { i18n } from '@/i18n'
+import { backendErrorText } from '@/lib/backendError'
 import { TRASH_COMMANDS } from '@/lib/trashKinds'
 import { ref } from 'vue'
 import type { GroupApplyOutcome, GroupDisableOutcome, GroupKind, ProjectGroupState } from '@/lib/projectGroups'
@@ -229,7 +231,7 @@ export const useProjectsStore = defineStore('projects', () => {
     try {
       projects.value = await invoke<Project[]>('list_projects')
     } catch (e) {
-      error.value = String(e)
+      error.value = backendErrorText(e, i18n.global.t)
     } finally {
       loading.value = false
     }
@@ -246,7 +248,7 @@ export const useProjectsStore = defineStore('projects', () => {
     try {
       await invoke('reorder_projects', { ids: projects.value.map(p => p.id) })
     } catch (e) {
-      error.value = String(e)
+      error.value = backendErrorText(e, i18n.global.t)
       projects.value = snapshot
     }
   }

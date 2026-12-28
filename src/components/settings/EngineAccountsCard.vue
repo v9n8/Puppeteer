@@ -82,7 +82,7 @@ async function saveEdit(row: AccountRow, label: string) {
     renaming.value = null
     toast.success(t('settings.github.accountUpdated'))
   } catch (e) {
-    renameError.value = String(e)
+    renameError.value = backendErrorText(e, t)
   } finally {
     renameBusy.value = false
   }
@@ -153,7 +153,7 @@ async function remove(row: AccountRow) {
     })
     if (outcome === 'deleted') toast.success(t('settings.github.accountDeleted'))
   } catch (e) {
-    toast.error(backendErrorText(e, t))
+    toastError(e, { summary: t('settings.accounts.deleteFailed') })
   }
 }
 

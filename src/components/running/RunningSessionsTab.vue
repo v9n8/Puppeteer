@@ -5,6 +5,7 @@
 // and per worker so a failure is reported for that one alone.
 import { computed, onUnmounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { backendErrorText } from '@/lib/backendError'
 import { useRouter } from 'vue-router'
 import {
   Activity, AlertTriangle, ArrowUpRight, CircleCheck, CircleSlash, CircleStop, CircleX, Ellipsis,
@@ -107,7 +108,7 @@ async function cancelAll(targets: RunningRow[]): Promise<Set<string>> {
     stopping.delete(targets[i].runId)
     if (res.status === 'fulfilled') return
     failed.add(targets[i].runId)
-    toast.error(t('processes.running.toast.failed', { label: targets[i].title, error: String(res.reason) }))
+    toast.error(t('processes.running.toast.failed', { label: targets[i].title, error: backendErrorText(res.reason, t) }))
   })
   const ok = targets.length - failed.size
   if (ok > 0) toast.success(t('processes.running.toast.stopped', { n: ok }, ok))

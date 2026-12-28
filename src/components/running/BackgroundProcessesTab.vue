@@ -8,6 +8,7 @@
 // the timer ends on unmount.
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { backendErrorText } from '@/lib/backendError'
 import { useRouter } from 'vue-router'
 import { ChevronRight, Cpu, RefreshCw, Trash2 } from 'lucide-vue-next'
 import { Button, Card, Banner, EmptyState, InfoTip } from '@/components/ui'
@@ -100,7 +101,7 @@ async function run(ids: string[], force: boolean) {
   try {
     reportStopped(await store.stopEntries(ids, force))
   } catch (e) {
-    toast.error(t('processes.toast.failed', { error: String(e) }))
+    toast.error(t('processes.toast.failed', { error: backendErrorText(e, t) }))
   } finally {
     ids.forEach((id) => busy.delete(id))
   }
@@ -133,7 +134,7 @@ async function killPid(e: BgEntry, pid: number) {
   try {
     await store.killProcess(pid)
   } catch (err) {
-    toast.error(t('processes.toast.failed', { error: String(err) }))
+    toast.error(t('processes.toast.failed', { error: backendErrorText(err, t) }))
   } finally {
     busy.delete(e.id)
   }

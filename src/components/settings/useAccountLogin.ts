@@ -102,7 +102,7 @@ export function useAccountLogin() {
     try {
       await claudeStore.submitLoginCode(id, code.trim())
     } catch (e) {
-      run.error = String(e)
+      run.error = backendErrorText(e, t)
     }
   }
 

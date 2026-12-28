@@ -6,6 +6,7 @@
 // on the add form (OAuth client, consent, available tools).
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { backendErrorText } from '@/lib/backendError'
 import {
   AlertTriangle, CheckCircle2, HardDrive, LogIn, Pencil, Plus, ShieldAlert, Star, Trash2,
 } from 'lucide-vue-next'
@@ -86,7 +87,7 @@ async function removeGoogleAccount(acc: GoogleAccount) {
     await invoke('delete_google_account', { id: acc.id })
     await loadGoogleStatus()
     toast.success(t('cloudAccounts.google.accountRemoved'))
-  } catch (e) { googleAccountError.value[acc.id] = String(e) }
+  } catch (e) { googleAccountError.value[acc.id] = backendErrorText(e, t) }
 }
 async function saveGoogleRename(acc: GoogleAccount) {
   const label = googleEditLabel.value.trim()
@@ -96,14 +97,14 @@ async function saveGoogleRename(acc: GoogleAccount) {
     await invoke('rename_google_account', { id: acc.id, label })
     googleEditing.value = null
     await loadGoogleStatus()
-  } catch (e) { googleAccountError.value[acc.id] = String(e) }
+  } catch (e) { googleAccountError.value[acc.id] = backendErrorText(e, t) }
 }
 async function makeGoogleDefault(acc: GoogleAccount) {
   googleAccountError.value[acc.id] = ''
   try {
     await invoke('set_default_google_account', { id: acc.id })
     await loadGoogleStatus()
-  } catch (e) { googleAccountError.value[acc.id] = String(e) }
+  } catch (e) { googleAccountError.value[acc.id] = backendErrorText(e, t) }
 }
 async function forgetGoogleClient() {
   if (!(await confirm({ title: t('cloudAccounts.google.forgetTitle'), message: t('cloudAccounts.google.forgetMessage') }))) return
@@ -114,7 +115,7 @@ async function forgetGoogleClient() {
     showGoogleClientForm.value = false
     await loadGoogleStatus()
     toast.success(t('cloudAccounts.google.credsRemoved'))
-  } catch (e) { googleError.value = String(e) }
+  } catch (e) { googleError.value = backendErrorText(e, t) }
 }
 
 // --- Google validate / re-login (mirrors the AWS section) ---

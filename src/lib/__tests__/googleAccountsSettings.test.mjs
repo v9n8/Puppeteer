@@ -18,7 +18,7 @@ for (const name of ['removeGoogleAccount', 'saveGoogleRename', 'makeGoogleDefaul
   test(`${name} reports its error on the account row, not the add form`, () => {
     const fn = body(name)
     assert.ok(!fn.includes('googleError.value ='), 'no googleError write')
-    assert.ok(fn.includes('googleAccountError.value[acc.id] = String(e)'), 'writes the row error')
+    assert.ok(fn.includes('googleAccountError.value[acc.id] = backendErrorText(e, t)'), 'writes the row error')
     assert.ok(fn.includes("googleAccountError.value[acc.id] = ''"), 'clears the old row error')
   })
 }

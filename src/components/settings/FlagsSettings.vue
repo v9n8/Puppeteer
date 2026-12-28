@@ -5,6 +5,7 @@
 // which reloads this list and tells the other windows.
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { backendErrorText } from '@/lib/backendError'
 import { Flag, Plus, RotateCcw } from 'lucide-vue-next'
 import { Banner, Button, Card, InfoTip } from '@/components/ui'
 import FlagRow from './FlagRow.vue'
@@ -43,7 +44,7 @@ async function load() {
     await store.load(null)
     loaded.value = true
   } catch (e) {
-    loadError.value = String(e)
+    loadError.value = backendErrorText(e, t)
   }
 }
 onMounted(() => {

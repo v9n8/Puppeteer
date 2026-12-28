@@ -12,6 +12,7 @@ import SettingsRow from '@/components/settings/SettingsRow.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
+import { backendErrorText } from '@/lib/backendError'
 import { useInboxApiStore, type InboxApiInfo } from '@/stores/inboxApi'
 
 const { t } = useI18n()
@@ -46,7 +47,7 @@ async function load() {
   try {
     info.value = await store.getInboxApiInfo()
   } catch (e) {
-    error.value = String(e)
+    error.value = backendErrorText(e, t)
   } finally {
     loading.value = false
   }
@@ -97,7 +98,7 @@ async function regenerate() {
     info.value = await store.regenerateInboxApiToken()
     toast.success(t('settings.inboxApi.regenerated'))
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('settings.inboxApi.regenerateFailed') })
   } finally {
     regenerating.value = false
   }

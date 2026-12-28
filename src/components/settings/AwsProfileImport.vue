@@ -4,6 +4,7 @@
 // offers the existing SSO sign-in. Hidden while the AWS accounts feature is off.
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { backendErrorText } from '@/lib/backendError'
 import { FilePlus, Loader2, LogIn } from 'lucide-vue-next'
 import { Badge, Button, Checkbox, InfoTip } from '@/components/ui'
 import { useFeaturesStore } from '@/stores/features'
@@ -66,7 +67,7 @@ async function load() {
   } catch (e) {
     if (request !== latest) return
     rows.value = []
-    loadError.value = String(e)
+    loadError.value = backendErrorText(e, t)
   }
 }
 
@@ -93,7 +94,7 @@ async function apply() {
     result.value = answer
     await load()
   } catch (e) {
-    if (path === props.path) loadError.value = String(e)
+    if (path === props.path) loadError.value = backendErrorText(e, t)
   } finally {
     applying.value = false
   }
@@ -105,7 +106,7 @@ async function signIn(name: string) {
   try {
     await awsAccounts.ssoLoginProfile(name)
   } catch (e) {
-    signInErrors.value = { ...signInErrors.value, [name]: String(e) }
+    signInErrors.value = { ...signInErrors.value, [name]: backendErrorText(e, t) }
   } finally {
     signingIn.value = { ...signingIn.value, [name]: false }
   }

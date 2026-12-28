@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia'
 import { listen } from '@tauri-apps/api/event'
 import { invoke } from '@/lib/tauri'
+import { i18n } from '@/i18n'
+import { backendErrorText } from '@/lib/backendError'
 import type { ImpactPlan } from '@/lib/impactPlan'
 import { startAccountsSync } from '@/lib/accountsSync'
 import { ref } from 'vue'
@@ -75,7 +77,7 @@ export const useAzureAccountsStore = defineStore('azureAccounts', () => {
     try {
       accounts.value = await invoke<AzureAccount[]>('list_azure_accounts')
     } catch (e) {
-      error.value = String(e)
+      error.value = backendErrorText(e, i18n.global.t)
     } finally {
       loading.value = false
     }

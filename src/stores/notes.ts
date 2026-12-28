@@ -1,5 +1,7 @@
 import { defineStore } from 'pinia'
 import { invoke } from '@/lib/tauri'
+import { i18n } from '@/i18n'
+import { backendErrorText } from '@/lib/backendError'
 import { ref } from 'vue'
 import type { NoteFieldsPatch, NoteWorkFields } from '@/lib/noteWork'
 
@@ -39,7 +41,7 @@ export const useNotesStore = defineStore('notes', () => {
       notes.value = await invoke<Note[]>('list_notes', { projectId: projectId ?? null })
       loaded.value = true
     } catch (e) {
-      error.value = String(e)
+      error.value = backendErrorText(e, i18n.global.t)
     } finally {
       loading.value = false
     }
@@ -65,10 +67,10 @@ export const useNotesStore = defineStore('notes', () => {
       notes.value.unshift(note)
       return note
     } catch (e) {
-      error.value = String(e)
+      error.value = backendErrorText(e, i18n.global.t)
       await fetchNotes()
       // The refetch clears `error`; restore it, and rethrow so quick capture keeps the draft.
-      error.value = String(e)
+      error.value = backendErrorText(e, i18n.global.t)
       throw e
     }
   }
@@ -87,7 +89,7 @@ export const useNotesStore = defineStore('notes', () => {
       await invoke('update_note', { id, title: t, content: c })
       if (n) n.updated_at = new Date().toISOString()
     } catch (e) {
-      error.value = String(e)
+      error.value = backendErrorText(e, i18n.global.t)
       if (n && prev) {
         n.title = prev.title
         n.content = prev.content
@@ -102,7 +104,7 @@ export const useNotesStore = defineStore('notes', () => {
     try {
       await invoke('set_note_project', { id, projectId })
     } catch (e) {
-      error.value = String(e)
+      error.value = backendErrorText(e, i18n.global.t)
       if (n) n.project_id = prev
     }
   }
@@ -132,7 +134,7 @@ export const useNotesStore = defineStore('notes', () => {
       if (cur) Object.assign(cur, saved)
       return true
     } catch (e) {
-      error.value = String(e)
+      error.value = backendErrorText(e, i18n.global.t)
       if (n && prev) Object.assign(n, prev)
       return false
     }
@@ -145,7 +147,7 @@ export const useNotesStore = defineStore('notes', () => {
     try {
       await invoke('delete_note', { id })
     } catch (e) {
-      error.value = String(e)
+      error.value = backendErrorText(e, i18n.global.t)
       notes.value.splice(i, 0, removed)
     }
   }
@@ -159,7 +161,7 @@ export const useNotesStore = defineStore('notes', () => {
     try {
       await invoke('delete_notes', { ids })
     } catch (e) {
-      error.value = String(e)
+      error.value = backendErrorText(e, i18n.global.t)
       notes.value = snapshot
     }
   }
@@ -177,7 +179,7 @@ export const useNotesStore = defineStore('notes', () => {
     try {
       await invoke('reorder_notes', { ids })
     } catch (e) {
-      error.value = String(e)
+      error.value = backendErrorText(e, i18n.global.t)
       notes.value = snapshot
     }
   }

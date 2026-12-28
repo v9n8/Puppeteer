@@ -1,5 +1,7 @@
 import { defineStore } from 'pinia'
 import { invoke } from '@/lib/tauri'
+import { i18n } from '@/i18n'
+import { backendErrorText } from '@/lib/backendError'
 import { translateText } from '@/lib/translate'
 import { ref, computed, watch } from 'vue'
 import { emit, listen } from '@tauri-apps/api/event'
@@ -385,7 +387,7 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
       // Default: every account visible.
       visibleAccountIds.value = new Set(accounts.value.map(a => a.id))
     } catch (e) {
-      error.value = String(e)
+      error.value = backendErrorText(e, i18n.global.t)
     }
   }
 
@@ -397,7 +399,7 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
       })
       calendars.value = res.calendars
     } catch (e) {
-      error.value = String(e)
+      error.value = backendErrorText(e, i18n.global.t)
     }
   }
 
@@ -463,7 +465,7 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
       errors.value = res.errors
       ingestForReminders(res.events, start, end)
     } catch (e) {
-      error.value = String(e)
+      error.value = backendErrorText(e, i18n.global.t)
     } finally {
       loading.value = false
     }
@@ -509,7 +511,7 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
         ingestForReminders(merged, start, end)
       }
     } catch (e) {
-      error.value = String(e)
+      error.value = backendErrorText(e, i18n.global.t)
     } finally {
       const next = new Set(retrying.value)
       next.delete(accountId)
