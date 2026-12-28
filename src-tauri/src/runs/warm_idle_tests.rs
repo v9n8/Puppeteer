@@ -90,6 +90,8 @@ async fn row(db: &sqlx::SqlitePool, run_id: &str) -> (String, Option<String>) {
 
 #[path = "warm_idle_bookkeeping_tests.rs"]
 mod bookkeeping;
+#[path = "warm_idle_cap_tests.rs"]
+mod cap;
 
 #[test]
 fn park_decision_table() {

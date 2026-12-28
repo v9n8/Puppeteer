@@ -11,8 +11,9 @@
 //! resume would spawn it, or closes the process and spawns a new one.
 //!
 //! A parked process closes after [`IDLE`], or at once on an account switch,
-//! archive, trash, rewind or fork (any claim of the run), app quit, or engine
-//! traffic while parked. Its drain then ends quietly ([`take_quiet`]): the row
+//! archive, trash, rewind or fork (any claim of the run), app quit, engine
+//! traffic while parked, or a park over the cap ([`MAX_ENV`]; the oldest
+//! goes). Its drain then ends quietly ([`take_quiet`]): the row
 //! and the announcements were already done at the park.
 //!
 //! Rows are keyed like claims (`claim::table_of`); generations are unique for
@@ -46,6 +47,11 @@ const RATE_LIMIT_GRACE: Duration = if cfg!(test) { Duration::from_millis(300) } 
 /// Kill switch: "0" in the env or in the settings row turns parking off.
 pub const ENV: &str = "PUPPETEER_CLAUDE_KEEP_WARM";
 pub const SETTING: &str = "claude_keep_warm";
+
+/// Cap on parked processes that hold a sidecar: one more closes the oldest. A
+/// whole number of 1 or more in the env; anything else is the default.
+pub const MAX_ENV: &str = "PUPPETEER_CLAUDE_KEEP_WARM_MAX";
+const DEFAULT_MAX: usize = 4;
 
 /// The spawn env that changes how the session runs and that a running process
 /// cannot pick up. A list, not the whole env: a start and a resume set
@@ -186,6 +192,15 @@ pub async fn enabled(db: &sqlx::SqlitePool) -> bool {
     enabled_from(std::env::var(ENV).ok().as_deref(), setting.as_deref())
 }
 
+pub fn max_from(env: Option<&str>) -> usize {
+    env.and_then(|v| v.trim().parse::<usize>().ok()).filter(|n| *n >= 1).unwrap_or(DEFAULT_MAX)
+}
+
+/// Read at each park, like [`enabled`] reads the kill switch.
+fn max_parked() -> usize {
+    max_from(std::env::var(MAX_ENV).ok().as_deref())
+}
+
 /// Park instead of closing: a Claude user turn that ended well, where today's
 /// code closes the input (`closing`), not on a Stop, on a process spawned for
 /// a session somebody watches, whose key has a context (without one,
@@ -253,6 +268,10 @@ pub fn spawned_key(generation: u64) -> Option<WarmKey> {
 /// follow-up came meanwhile; `stdin` is then dropped, which closes as today.
 /// Some: the park's token, for its idle deadline.
 pub async fn park(registry: &RunRegistry, run_id: &str, generation: u64, stdin: SidecarInput) -> Option<u64> {
+    park_capped(registry, run_id, generation, stdin, max_parked()).await
+}
+
+async fn park_capped(registry: &RunRegistry, run_id: &str, generation: u64, stdin: SidecarInput, max: usize) -> Option<u64> {
     let mut reg = registry.lock().await;
     let idle = reg.own(run_id, generation).is_some_and(|h| {
         h.stdin.is_none() && !h.turn_gate.busy && !h.turn_gate.stopping && h.turn_gate.queued.is_empty()
@@ -268,13 +287,40 @@ pub async fn park(registry: &RunRegistry, run_id: &str, generation: u64, stdin: 
     let key = st.spawned.get(&generation).cloned().unwrap_or_default();
     st.quiet.insert(generation);
     let parked = Parked { generation, handles: Some(handles), key, token, announced: false, at: std::time::Instant::now() };
-    let older = st.parked.insert((table, run_id.to_string()), parked);
+    let slot = (table, run_id.to_string());
+    let older = st.parked.insert(slot.clone(), parked);
+    // A process a resume holds (no handles) is that resume's to decide.
+    let others: Vec<_> = st
+        .parked
+        .iter()
+        .filter(|(s, p)| p.handles.is_some() && **s != slot)
+        .map(|(s, p)| (p.at, p.generation, s.clone()))
+        .collect();
+    let count = others.len() + 1;
+    let evicted: Vec<(String, Parked)> =
+        over_cap(others, max).into_iter().filter_map(|s| st.parked.remove(&s).map(|p| (s.1, p))).collect();
     drop(st);
     drop(reg);
     if let Some(handles) = older.and_then(|p| p.handles) {
         close_later(handles);
     }
+    // Their generations stay quiet: the drains end silently, as after an idle timeout.
+    for (id, p) in evicted {
+        tracing::info!(event = "warm_evicted", run_id = %id, generation = p.generation, parked = count, max);
+        if let Some(handles) = p.handles {
+            close_later(handles);
+        }
+    }
     Some(token)
+}
+
+/// Of the other parked processes that hold one, the slots to close so that at
+/// most `max` hold one with the one just parked: the oldest first, by park time
+/// then generation (unique, increasing).
+fn over_cap(mut others: Vec<(std::time::Instant, u64, (usize, String))>, max: usize) -> Vec<(usize, String)> {
+    let extra = (others.len() + 1).saturating_sub(max);
+    others.sort();
+    others.into_iter().take(extra).map(|(_, _, slot)| slot).collect()
 }
 
 /// The park's `run:done` is out: a waiting lease may take the process.
