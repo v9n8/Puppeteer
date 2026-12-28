@@ -462,9 +462,15 @@ function codexProblem(t: RoutingTier, o: RoutingTableOptions): RoutingRowProblem
 }
 
 /**
+ * Kinds whose Codex tier the app seeds lighter than its Codex floor, so they are
+ * not held to it. Kept in step with `LIGHT_KINDS` in `src-tauri/src/runs/routing/app_version.rs`.
+ */
+export const LIGHT_CODEX_KINDS = ['search', 'docs']
+
+/**
  * Rows below the app's floor (tier or floor missing or lower: the floor is what
  * keeps a recompute from going below it) or below the app's Codex floor (another
- * slug than the list's head, or a lower effort).
+ * slug than the list's head, or a lower effort; not on {@link LIGHT_CODEX_KINDS}).
  */
 export function floorWarnings(
   table: RoutingKindRule[],
@@ -476,7 +482,7 @@ export function floorWarnings(
     const floor = appFloor[r.kind]
     const below = (t: RoutingTier | null) => !t || tierRank(t) < tierRank(floor)
     if (floor && (below(r.tier) || below(r.floor))) out.push({ kind: r.kind, engine: 'claude', floor })
-    const c = r.codex
+    const c = LIGHT_CODEX_KINDS.includes(r.kind) ? null : r.codex
     if (codexFloor && c && (c.model !== codexFloor.model || codexLevelRank(c.effort) < codexLevelRank(codexFloor.effort))) {
       out.push({ kind: r.kind, engine: 'codex', floor: codexFloor })
     }

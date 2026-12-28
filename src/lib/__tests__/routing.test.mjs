@@ -399,6 +399,10 @@ test('below the app or Codex floor only warns', () => {
   assert.deepEqual(warn([row('test', tier('sonnet', 'low'), null, tier('gpt-a', 'low'))]), [{ kind: 'test', engine: 'codex', floor: codexFloor }])
   assert.deepEqual(warn([row('test', tier('sonnet', 'low'), null, tier('gpt-a', 'xhigh'))]), [])
   assert.deepEqual(warn([row('test', tier('sonnet', 'low'), null, tier('gpt-b', 'low'))], null), [], 'no Codex floor')
+  for (const kind of ['search', 'docs']) {
+    assert.deepEqual(warn([row(kind, tier('sonnet', 'low'), null, tier('gpt-a', 'low'))]), [], `${kind}: the app seeds it below the Codex floor`)
+    assert.deepEqual(warn([row(kind, tier('sonnet', 'low'), null, tier('gpt-b', 'high'))]), [], kind)
+  }
 })
 
 test('an unchanged draft is the same table', () => {

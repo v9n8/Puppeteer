@@ -49,6 +49,8 @@ pub const LEVELS: [&str; 4] = ["low", "medium", "high", "xhigh"];
 const UNKNOWN_MODEL_LEVELS: [&str; 3] = ["low", "medium", "high"];
 /// The lowest effort of the app's Codex floor.
 const FLOOR_EFFORT: &str = "medium";
+/// The lowest effort of the app's light Codex tier (kinds that only look things up).
+const LIGHT_EFFORT: &str = "low";
 
 fn rank(level: &str) -> Option<usize> {
     LEVELS.iter().position(|l| *l == level.trim())
@@ -79,8 +81,21 @@ fn ranked(levels: &[String]) -> Vec<usize> {
 /// itself when its levels are not known). `None`: no list, or a head that
 /// lists no such level. A row's own floor is [`super::policy::KindRule::codex_floor`].
 pub fn floor(list: &[Rung]) -> Option<(String, String)> {
+    head_at_least(list, FLOOR_EFFORT)
+}
+
+/// The app's light Codex tier, seeded on [`super::app_version::LIGHT_KINDS`]:
+/// the head of the live list at its lowest listed level at or above
+/// [`LIGHT_EFFORT`] (that level when its levels are not known). `None`: no list.
+pub fn light(list: &[Rung]) -> Option<(String, String)> {
+    head_at_least(list, LIGHT_EFFORT)
+}
+
+/// The head of `list` at its lowest listed level at or above `level` (`level`
+/// itself when its levels are not known); `None`: no list, or no such level.
+fn head_at_least(list: &[Rung], level: &str) -> Option<(String, String)> {
     let head = list.first()?;
-    let at_least = rank(FLOOR_EFFORT)?;
+    let at_least = rank(level)?;
     let levels = ranked(&head.efforts);
     let effort = if levels.is_empty() { Some(at_least) } else { levels.into_iter().find(|r| *r >= at_least) }?;
     Some((head.slug.clone(), LEVELS[effort].to_string()))
@@ -214,6 +229,23 @@ mod tests {
         assert_eq!(floor(&[rung("head", &[])]), Some(("head".into(), "medium".into())), "levels not known");
         assert_eq!(floor(&[rung("head", &["low"])]), None);
         assert_eq!(floor(&[]), None);
+    }
+
+    /// The app's light Codex tier is the head of the list at `low` or above;
+    /// the floor on the same lists does not move.
+    #[test]
+    fn the_light_tier_is_the_head_at_its_lowest_level_from_low() {
+        let at = |e: &str| Some(("head".to_string(), e.to_string()));
+        let three = [rung("head", &["low", "medium", "high"]), rung("w", &ALL)];
+        assert_eq!(light(&three), at("low"));
+        assert_eq!(floor(&three), at("medium"));
+        let from_medium = [rung("head", &["medium", "high"])];
+        assert_eq!(light(&from_medium), at("medium"), "its lowest level above");
+        assert_eq!(floor(&from_medium), at("medium"));
+        assert_eq!(light(&[rung("head", &[])]), at("low"), "levels not known");
+        assert_eq!(light(&[rung("head", &["minimal"])]), at("low"), "no level a run takes: not known");
+        assert_eq!(floor(&[rung("head", &["minimal"])]), at("medium"));
+        assert_eq!(light(&[]), None);
     }
 
     /// Model first by list position, then effort; a slug off the list or an

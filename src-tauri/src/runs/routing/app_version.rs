@@ -21,6 +21,16 @@
 //! version's Codex text names `task_name`. A table with no Codex section has
 //! no Codex text, so it waits for one; a version made later from this code
 //! already has the rules.
+//!
+//! The light Codex tier on `search` / `docs` (so their sub-agents do not run on
+//! the session's model and effort) arrives the same way too: each such kind
+//! with no Codex tier gets the head of the live list at its lowest level from
+//! `low`, once = the `routing.codex_light_seeded` setting, set when the seed
+//! ran or found both cells filled. Not a table rule: a table cannot tell "the
+//! user emptied the cell" from "never seeded", and a revert must not bring the
+//! seed back. It needs the list and a table with a Codex section (it never
+//! starts one, so the floor kinds keep their seed), else it waits for a later
+//! startup.
 
 use super::codex_ladder::{self, Rung};
 use super::policy::{CodexTier, KindRule};
@@ -31,6 +41,12 @@ use crate::db::Db;
 /// The kinds whose work must not drop below Opus. Accepted cost:
 /// they can no longer step down on their own.
 pub(super) const FLOOR_KINDS: [&str; 3] = ["implement", "review", "plan"];
+
+/// The kinds that only look things up: their Codex tier is the light one.
+pub(super) const LIGHT_KINDS: [&str; 2] = ["search", "docs"];
+
+/// Set once the light Codex tier was seeded (or found filled); internal, not portable.
+const LIGHT_SETTING: &str = "routing.codex_light_seeded";
 
 pub(super) fn app_floor() -> Tier {
     Tier::new(Model::Opus, Effort::Medium)
@@ -99,6 +115,28 @@ pub fn with_codex_floor_from_cell(table: &[KindRule]) -> (Vec<KindRule>, Vec<Cha
     (table, changes)
 }
 
+/// Pure: `table` with the light Codex tier as Codex tier and Codex floor on
+/// the [`LIGHT_KINDS`] that have no Codex tier, and one change per kind
+/// seeded. Nothing when `list` gives no tier.
+pub fn with_light_codex_tier(table: &[KindRule], list: &[Rung]) -> (Vec<KindRule>, Vec<Change>) {
+    let Some((model, effort)) = codex_ladder::light(list) else { return (table.to_vec(), Vec::new()) };
+    let seed = CodexTier { model, effort };
+    let mut changes = Vec::new();
+    let table = table
+        .iter()
+        .map(|rule| {
+            if !LIGHT_KINDS.contains(&rule.kind.as_str()) || rule.codex.is_some() {
+                return rule.clone();
+            }
+            let floor = Some(CodexFloorMove { from: None, to: Some(seed.clone()) });
+            let codex = Some(CodexMove { from: None, to: Some(seed.clone()), floor });
+            changes.push(Change { kind: rule.kind.clone(), from: None, to: None, basis: None, floor: None, codex, cost: None, held: None });
+            KindRule { codex: Some(seed.clone()), codex_floor: Some(seed.clone()), ..rule.clone() }
+        })
+        .collect();
+    (table, changes)
+}
+
 /// Each seeded Codex move into the kind's app floor change, or a change of its own.
 fn merge_codex(changes: &mut Vec<Change>, seeded: Vec<Change>) {
     for seed in seeded {
@@ -113,10 +151,18 @@ async fn exists(db: &Db, query: &str) -> Result<bool, String> {
     sqlx::query_scalar(query).fetch_one(db).await.map_err(|e| e.to_string())
 }
 
+async fn light_seeded(db: &Db) -> Result<bool, String> {
+    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM settings WHERE key = ?)")
+        .bind(LIGHT_SETTING)
+        .fetch_one(db)
+        .await
+        .map_err(|e| e.to_string())
+}
+
 /// Make the app version when none exists yet, a Codex section when no
 /// version has one and the live Codex list is known, the Codex floors when no
-/// version has one, or the Codex text's newer rules when no version has them;
-/// returns the version made.
+/// version has one, the Codex text's newer rules when no version has them, or
+/// the light Codex tier when not seeded yet; returns the version made.
 /// The user hears of it like an automatic update (the pending notice).
 pub async fn ensure_app_version(db: &Db) -> Result<Option<i64>, String> {
     let list = Rung::from_options(&crate::commands::models::active_discovered_models(db).await);
@@ -131,7 +177,8 @@ async fn ensure_with(db: &Db, list: &[Rung]) -> Result<Option<i64>, String> {
     let codex_rules_made = exists(db, "SELECT EXISTS (SELECT 1 FROM routing_policies WHERE codex_text LIKE '%task_name%')").await?;
     // Written only for a kind with a Codex floor; `"codex":` above does not match it.
     let codex_floor_made = exists(db, r#"SELECT EXISTS (SELECT 1 FROM routing_policies WHERE table_json LIKE '%"codex_floor":%')"#).await?;
-    if floors_made && codex_made && codex_rules_made && codex_floor_made {
+    let light_made = light_seeded(db).await?;
+    if floors_made && codex_made && codex_rules_made && codex_floor_made && light_made {
         return Ok(None);
     }
     let (_, current) = update::current_table(db).await?;
@@ -139,15 +186,26 @@ async fn ensure_with(db: &Db, list: &[Rung]) -> Result<Option<i64>, String> {
     let (table, seeded) = if codex_made { (table, Vec::new()) } else { with_codex_floor(&table, list) };
     // A cell seeded just above already has its floor, so a fresh install makes one version.
     let (table, floored) = if codex_floor_made { (table, Vec::new()) } else { with_codex_floor_from_cell(&table) };
+    // Only into a Codex section that exists (seeded just above or before).
+    let light_due = !light_made && table.iter().any(|rule| rule.codex.is_some()) && codex_ladder::light(list).is_some();
+    let (table, light) = if light_due { with_light_codex_tier(&table, list) } else { (table, Vec::new()) };
     let codex_rules_due = !codex_rules_made && table.iter().any(|rule| rule.codex.is_some());
-    if floors_made && seeded.is_empty() && floored.is_empty() && !codex_rules_due {
+    if floors_made && seeded.is_empty() && floored.is_empty() && light.is_empty() && !codex_rules_due {
+        if light_due {
+            // Both cells were filled already: nothing to seed, ever.
+            crate::commands::settings::set_setting(db, LIGHT_SETTING, "1").await?;
+        }
         return Ok(None);
     }
     merge_codex(&mut changes, seeded);
     merge_codex(&mut changes, floored);
+    merge_codex(&mut changes, light);
     // The first one is made even with no floor to move: it brings rules 5–6.
     let version = update::create_version(db, "app", &table, &changes).await?;
     crate::commands::settings::set_setting(db, update::NOTICE_SETTING, &version.to_string()).await?;
+    if light_due {
+        crate::commands::settings::set_setting(db, LIGHT_SETTING, "1").await?;
+    }
     Ok(Some(version))
 }
 
@@ -263,7 +321,12 @@ mod tests {
             assert_eq!(rule(&v2, kind).codex_floor.as_ref(), Some(&head), "{kind}: its Codex floor is the seeded cell");
             assert_eq!(rule(&v2, kind).floor, Some(Tier::new(Opus, Medium)), "{kind}");
         }
-        assert!(codex_of(&v2).iter().filter(|(k, _)| !FLOOR_KINDS.contains(k)).all(|(_, c)| c.is_none()));
+        let light = CodexTier { model: "gpt-head".into(), effort: "low".into() };
+        for kind in LIGHT_KINDS {
+            assert_eq!((rule(&v2, kind).codex.as_ref(), rule(&v2, kind).codex_floor.as_ref()), (Some(&light), Some(&light)), "{kind}");
+        }
+        let seeded = |k: &&str| FLOOR_KINDS.contains(k) || LIGHT_KINDS.contains(k);
+        assert!(codex_of(&v2).iter().filter(|(k, _)| !seeded(k)).all(|(_, c)| c.is_none()));
         let codex_text = policy::codex_text_of(&db, 2).await.unwrap();
         assert!(codex_text.contains("- implement: gpt-head / medium (minimum gpt-head / medium)\n"), "{codex_text}");
         assert!(policy::text_of(&db, 2).await.unwrap().contains("7. For a Codex worker"));
@@ -273,7 +336,7 @@ mod tests {
             Some(Tier::new(Opus, Medium)),
             Some(CodexMove { from: None, to: Some(head.clone()), floor: Some(CodexFloorMove { from: None, to: Some(head) }) })
         ));
-        assert_eq!(notice.changes.len(), 3, "one change per kind");
+        assert_eq!(notice.changes.len(), 5, "one change per kind");
         assert_eq!(ensure_with(&db, &list()).await.unwrap(), None);
         assert_eq!(versions(&db).await.len(), 2);
     }
@@ -312,6 +375,8 @@ mod tests {
     #[tokio::test]
     async fn the_codex_rules_reach_an_older_codex_text_once() {
         let db = db().await;
+        // The light tier has a test of its own; here it is done already.
+        crate::commands::settings::set_setting(&db, LIGHT_SETTING, "1").await.unwrap();
         let (floors, _) = with_app_floor(&v1_table());
         let (table, _) = with_codex_floor(&floors, &list());
         let old_text = |version: i64, source: &'static str| {
@@ -348,6 +413,8 @@ mod tests {
     #[tokio::test]
     async fn old_codex_cells_get_their_codex_floor_once() {
         let db = db().await;
+        // The light tier has a test of its own; here it is done already.
+        crate::commands::settings::set_setting(&db, LIGHT_SETTING, "1").await.unwrap();
         let astra = CodexTier { model: "gpt-6.3-astra".into(), effort: "medium".into() };
         let (mut old, _) = with_app_floor(&v1_table());
         for rule in old.iter_mut().filter(|r| FLOOR_KINDS.contains(&r.kind.as_str())) {
@@ -394,6 +461,135 @@ mod tests {
         update::revert(&db, 2).await.unwrap();
         assert_eq!(ensure_with(&db, &list()).await.unwrap(), None, "the user went back: no new Codex floors");
         assert_eq!(versions(&db).await.len(), 4);
+    }
+
+    /// `gpt-head` with `head` levels, then `gpt-mini`.
+    fn head_with(head: &[&str]) -> Vec<Rung> {
+        let levels = |l: &[&str]| l.iter().map(|e| e.to_string()).collect::<Vec<_>>();
+        vec![Rung { slug: "gpt-head".into(), efforts: levels(head) }, Rung { slug: "gpt-mini".into(), efforts: levels(&["low", "high"]) }]
+    }
+
+    fn tier_of(model: &str, effort: &str) -> CodexTier {
+        CodexTier { model: model.into(), effort: effort.into() }
+    }
+
+    /// Insert `table` as `version`, with its Codex text.
+    async fn insert_version(db: &Db, version: i64, source: &str, table: &[KindRule]) {
+        sqlx::query("INSERT INTO routing_policies (version, created_at, source, table_json, text, codex_text) VALUES (?, 'c', ?, ?, 'V', ?)")
+            .bind(version)
+            .bind(source)
+            .bind(serde_json::to_string(table).unwrap())
+            .bind(policy::codex_policy_text(version, table))
+            .execute(db)
+            .await
+            .unwrap();
+    }
+
+    /// A table with the app floors and the floor kinds' Codex cells; once a
+    /// test stores it as an `app` version, only the light tier is due.
+    fn floors_and_codex(list: &[Rung]) -> Vec<KindRule> {
+        let (floors, _) = with_app_floor(&v1_table());
+        with_codex_floor(&floors, list).0
+    }
+
+    /// `search` and `docs` get the head at its lowest level from `low` as
+    /// their Codex tier and Codex floor, once; `test` and `other` stay unset.
+    #[tokio::test]
+    async fn the_light_codex_tier_seeds_search_and_docs_once() {
+        let db = db().await;
+        let list = head_with(&["low", "medium", "high"]);
+        assert_eq!(ensure_with(&db, &list).await.unwrap(), Some(2));
+        let v2 = table_of(&db, 2).await;
+        let light = tier_of("gpt-head", "low");
+        for kind in LIGHT_KINDS {
+            assert_eq!((rule(&v2, kind).codex.as_ref(), rule(&v2, kind).codex_floor.as_ref()), (Some(&light), Some(&light)), "{kind}");
+        }
+        for kind in ["test", "other"] {
+            assert_eq!(rule(&v2, kind).codex, None, "{kind}");
+        }
+        let codex_text = policy::codex_text_of(&db, 2).await.unwrap();
+        for line in ["- search: gpt-head / low (minimum gpt-head / low)\n", "- docs: gpt-head / low (minimum gpt-head / low)\n", "- test, other: leave both unset\n"] {
+            assert!(codex_text.contains(line), "{line}{codex_text}");
+        }
+        let notice = update::take_notice(&db).await.unwrap().unwrap();
+        let seeded = Some(CodexMove { from: None, to: Some(light.clone()), floor: Some(CodexFloorMove { from: None, to: Some(light) }) });
+        for kind in LIGHT_KINDS {
+            assert_eq!(notice.changes.iter().filter(|c| c.kind == kind).map(|c| c.codex.clone()).collect::<Vec<_>>(), vec![seeded.clone()], "{kind}");
+        }
+        assert!(light_seeded(&db).await.unwrap());
+
+        // A second startup.
+        assert_eq!(ensure_with(&db, &list).await.unwrap(), None);
+        assert_eq!(versions(&db).await.len(), 2);
+    }
+
+    /// A cell the user filled stays; once seeded, a cell the user emptied stays
+    /// empty.
+    #[tokio::test]
+    async fn a_filled_light_cell_is_kept_and_an_emptied_one_stays_empty() {
+        let db = db().await;
+        let list = list();
+        let mut table = floors_and_codex(&list);
+        let mine = tier_of("gpt-mini", "high");
+        table.iter_mut().find(|r| r.kind == "search").unwrap().codex = Some(mine.clone());
+        insert_version(&db, 2, "app", &table).await;
+
+        assert_eq!(ensure_with(&db, &list).await.unwrap(), Some(3));
+        let mut v3 = table_of(&db, 3).await;
+        assert_eq!((rule(&v3, "search").codex.as_ref(), rule(&v3, "search").codex_floor.as_ref()), (Some(&mine), None), "kept");
+        assert_eq!(rule(&v3, "docs").codex, Some(tier_of("gpt-head", "low")));
+        let notice = update::take_notice(&db).await.unwrap().unwrap();
+        assert_eq!(notice.changes.iter().map(|c| c.kind.as_str()).collect::<Vec<_>>(), vec!["docs"]);
+
+        let search = v3.iter_mut().find(|r| r.kind == "search").unwrap();
+        (search.codex, search.codex_floor) = (None, None);
+        insert_version(&db, 4, "manual", &v3).await;
+        assert_eq!(ensure_with(&db, &list).await.unwrap(), None, "emptied by the user: not seeded again");
+        assert_eq!(versions(&db).await.len(), 4);
+    }
+
+    /// Both cells filled: no version, and the seed counts as done.
+    #[tokio::test]
+    async fn both_light_cells_filled_make_no_version_and_count_as_done() {
+        let db = db().await;
+        let list = list();
+        let mut table = floors_and_codex(&list);
+        for rule in table.iter_mut().filter(|r| LIGHT_KINDS.contains(&r.kind.as_str())) {
+            rule.codex = Some(tier_of("gpt-mini", "low"));
+        }
+        insert_version(&db, 2, "app", &table).await;
+        assert_eq!(ensure_with(&db, &list).await.unwrap(), None);
+        assert_eq!(versions(&db).await.len(), 2);
+        assert!(light_seeded(&db).await.unwrap());
+    }
+
+    /// With no Codex list the light tier waits; a later startup that knows the
+    /// list seeds it.
+    #[tokio::test]
+    async fn the_light_tier_waits_for_the_list() {
+        let db = db().await;
+        let list = list();
+        let table = floors_and_codex(&list);
+        insert_version(&db, 2, "app", &table).await;
+        assert_eq!(ensure_with(&db, &[]).await.unwrap(), None);
+        assert!(!light_seeded(&db).await.unwrap());
+
+        assert_eq!(ensure_with(&db, &list).await.unwrap(), Some(3));
+        let v3 = table_of(&db, 3).await;
+        assert!(LIGHT_KINDS.iter().all(|k| rule(&v3, k).codex == Some(tier_of("gpt-head", "low"))));
+        assert!(light_seeded(&db).await.unwrap());
+    }
+
+    /// A head that lists only `low` gives no Codex floor, so no Codex section;
+    /// the light tier does not start one on its own.
+    #[tokio::test]
+    async fn a_table_without_a_codex_section_gets_no_light_tier() {
+        let db = db().await;
+        let list = head_with(&["low"]);
+        assert_eq!(ensure_with(&db, &list).await.unwrap(), Some(2));
+        assert!(codex_of(&table_of(&db, 2).await).iter().all(|(_, c)| c.is_none()));
+        assert_eq!(policy::codex_text_of(&db, 2).await, None);
+        assert!(!light_seeded(&db).await.unwrap());
     }
 
     #[tokio::test]
