@@ -33,10 +33,11 @@ pub trait Approver: Send + Sync {
     async fn approve(&self, req: &BrokerRequest, reason: &str) -> bool;
 }
 
-/// Default: deny every `Ask` (fail-closed). Used when no modal is wired.
-#[allow(dead_code)] // default approver, selected once the broker is wired
+/// Deny every `Ask` (fail-closed). Only tests use it.
+#[cfg(test)]
 pub struct DenyAllApprover;
 
+#[cfg(test)]
 #[async_trait]
 impl Approver for DenyAllApprover {
     async fn approve(&self, _req: &BrokerRequest, _reason: &str) -> bool {
@@ -46,9 +47,10 @@ impl Approver for DenyAllApprover {
 
 /// Test-only fixed-decision approver, used to exercise both branches of the
 /// socket round-trip.
-#[allow(dead_code)]
+#[cfg(test)]
 pub struct FixedApprover(pub bool);
 
+#[cfg(test)]
 #[async_trait]
 impl Approver for FixedApprover {
     async fn approve(&self, _req: &BrokerRequest, _reason: &str) -> bool {

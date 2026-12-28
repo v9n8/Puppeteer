@@ -20,20 +20,20 @@ use sqlx::Row;
 /// NOTE: this type intentionally does NOT derive `Serialize`/
 /// `Deserialize` — the `token` field is a secret and must never be serialized by
 /// accident. The socket contract is carried by `BrokerResponse` (in `mod.rs`),
-/// which is unchanged. `expires_at` is metadata for the ephemeral-token cache
-/// layer only; the broker never reads it, so response bytes are unchanged.
+/// which is unchanged. `expires_at` is provider metadata only; the broker never
+/// reads it, so response bytes are unchanged.
 pub struct ResolvedToken {
     pub token: String,
     pub host: String,
-    // Read by the broker's audit/log path; kept on the struct as the
-    // resolved account identity. Not read in the unit-test build.
+    // The resolved account identity, kept for diagnostics; nothing reads it
+    // yet, hence the allow.
     #[allow(dead_code)]
     pub account_label: String,
     /// Account username (NOT a secret). Used as the git credential `username`
     /// field. `None` when the account row has no username stored.
     pub username: Option<String>,
-    /// Absolute expiry (unix seconds). `None` = never expires (PAT). Metadata for
-    /// the TTL cache layer; not forwarded to the shim (broker never reads it).
+    /// Absolute expiry (unix seconds). `None` = never expires (PAT). Not forwarded
+    /// to the shim (broker never reads it); only the provider-seam tests do.
     #[allow(dead_code)]
     pub expires_at: Option<i64>,
 }
@@ -62,6 +62,7 @@ pub struct AwsRuntimeMetadata {
 /// Resolved AWS credential for a project. Secret fields must never be logged.
 pub struct ResolvedAwsCredentials {
     pub account_label: String,
+    // Account metadata the broker does not use; only the unit tests read it.
     #[allow(dead_code)]
     pub auth_method: String,
     #[allow(dead_code)]
@@ -76,22 +77,20 @@ pub struct ResolvedAwsCredentials {
 }
 
 // ============================================================================
-// Ephemeral-token seam + TTL cache (buildable/testable core).
+// Token-provider seam (buildable/testable core).
 //
 // This section introduces a `TokenProvider` seam WRAPPING the existing
 // PAT-in-Keychain lookup. The default provider (`PatTokenProvider`) preserves
 // the exact current behavior (fail-closed `Err(_) => Ok(None)`). The resolver's
 // public signature is unchanged; an internal `*_with(provider, ...)` variant
-// takes a provider to enable mock injection in tests. App-token providers are
-// scaffolded (return `Unsupported`) but NOT wired into the resolver.
+// takes a provider to enable mock injection in tests.
 //
 // SECURITY: `ProviderToken.token` is a secret. No type below derives a `Debug`
 // that would print the token.
 // ============================================================================
 
-/// Scope identifying which token to fetch. Contains NO secret. Used as the
-/// cache key. Excludes `project_id` on purpose: an ephemeral token is tied to
-/// the account+host, so multiple projects sharing an account reuse it.
+/// Scope identifying which token to fetch. Contains NO secret. Excludes
+/// `project_id` on purpose: a token belongs to the account+host, not a project.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TokenScope {
     /// Normalized provider kind: `"github"` | `"gitlab"` (NOT alias gh/glab).
@@ -114,14 +113,8 @@ pub struct ProviderToken {
 }
 
 /// Provider-layer error. Messages must NEVER contain a secret.
-///
-/// `Fetch` is the live PAT path's failure; `Unsupported` comes only from the
-/// App-token scaffolds (not wired live), hence the allow.
 #[derive(Debug)]
-#[allow(dead_code)]
 pub enum TokenError {
-    /// Provider not configured / App not registered (the scaffolds return this).
-    Unsupported,
     /// A genuine fetch failure (Keychain error, mint failure). No secret inside.
     Fetch(String),
 }
@@ -129,10 +122,7 @@ pub enum TokenError {
 /// Supplies a token for a resolved `(provider_kind, account_id, host)` scope.
 ///
 /// SYNC by design: the PAT path is synchronous (`secrets::get_*_pat`), so
-/// a sync trait avoids an extra async layer and keeps cache/clock tests trivial.
-/// DEBT (release-gate): App-token providers mint over HTTP and will need async;
-/// when wired live, either switch this trait to async or wrap the mint in
-/// `tokio::task::block_in_place`.
+/// a sync trait avoids an extra async layer.
 pub trait TokenProvider: Send + Sync {
     fn fetch(&self, scope: &TokenScope) -> Result<Option<ProviderToken>, TokenError>;
 }
@@ -163,138 +153,6 @@ impl TokenProvider for PatTokenProvider {
                 .to_string(),
             )),
         }
-    }
-}
-
-/// Injectable clock so the TTL cache is deterministically testable.
-pub trait Clock: Send + Sync {
-    fn now_unix(&self) -> i64;
-}
-
-/// Production clock backed by the system wall clock (chrono, already a dep).
-/// Used once `CachingTokenProvider` is wired live (release-gate).
-#[allow(dead_code)]
-pub struct SystemClock;
-impl Clock for SystemClock {
-    fn now_unix(&self) -> i64 {
-        chrono::Utc::now().timestamp()
-    }
-}
-
-struct CachedEntry {
-    token: String,
-    username: Option<String>,
-    expires_at: i64,
-}
-
-/// TTL-aware caching wrapper around any `TokenProvider`.
-///
-/// Behavior:
-/// - Expiring tokens (`Some(exp)`) are cached per `TokenScope`; refetched when
-///   within `skew_secs` of expiry (refresh early).
-/// - PAT tokens (`expires_at == None`) BYPASS the cache: fetched fresh every
-///   time. A PAT is cheap (Keychain) and immortal; caching it in RAM adds
-///   secret-retention surface with no benefit, and keeps parity with today's
-///   fetch-every-time behavior.
-/// - `Ok(None)` and `Err(_)` are never cached (fail-closed stays intact).
-///
-/// The internal lock is a plain `std::sync::Mutex`; it is never held across an
-/// `.await` (the inner provider is sync).
-pub struct CachingTokenProvider<P: TokenProvider, C: Clock> {
-    inner: P,
-    clock: C,
-    skew_secs: i64,
-    store: std::sync::Mutex<std::collections::HashMap<TokenScope, CachedEntry>>,
-}
-
-impl<P: TokenProvider, C: Clock> CachingTokenProvider<P, C> {
-    #[allow(dead_code)] // wired live at release-gate; kept exercised via tests
-    pub fn new(inner: P, clock: C, skew_secs: i64) -> Self {
-        Self {
-            inner,
-            clock,
-            skew_secs,
-            store: std::sync::Mutex::new(std::collections::HashMap::new()),
-        }
-    }
-}
-
-impl<P: TokenProvider, C: Clock> TokenProvider for CachingTokenProvider<P, C> {
-    fn fetch(&self, scope: &TokenScope) -> Result<Option<ProviderToken>, TokenError> {
-        let now = self.clock.now_unix();
-        // 1. Try a fresh cache entry (short lock, no await while held).
-        if let Ok(store) = self.store.lock() {
-            if let Some(entry) = store.get(scope) {
-                if entry.expires_at - now > self.skew_secs {
-                    return Ok(Some(ProviderToken {
-                        token: entry.token.clone(),
-                        expires_at: Some(entry.expires_at),
-                        username: entry.username.clone(),
-                    }));
-                }
-            }
-        }
-        // 2. Miss/stale → ask the inner provider.
-        match self.inner.fetch(scope)? {
-            Some(pt) => match pt.expires_at {
-                Some(exp) => {
-                    if let Ok(mut store) = self.store.lock() {
-                        store.insert(
-                            scope.clone(),
-                            CachedEntry {
-                                token: pt.token.clone(),
-                                username: pt.username.clone(),
-                                expires_at: exp,
-                            },
-                        );
-                    }
-                    Ok(Some(pt))
-                }
-                // PAT → bypass cache entirely.
-                None => Ok(Some(pt)),
-            },
-            None => Ok(None),
-        }
-    }
-}
-
-// ---- App-token provider scaffolds ------------------------------------------
-// NOT wired into the resolver. Return `Unsupported` until App credentials
-// exist. Compiled + exercised by unit tests to avoid dead-code warnings.
-
-/// SCAFFOLD — GitHub App installation token provider (NOT wired live).
-///
-/// TODO(release-gate — DEBT): requires registering a GitHub App OUTSIDE this
-/// code: App ID, private key (PEM), installation id per org/repo. Mint an
-/// installation access token via
-/// `POST /app/installations/{id}/access_tokens` (JWT signed by the private
-/// key) → ~1h token, narrow repo scope. On success, set
-/// `expires_at = Some(exp)` so `CachingTokenProvider` auto-refreshes it.
-#[allow(dead_code)]
-pub struct GithubAppTokenProvider {
-    // config handle (App id / key / installation id) added at release-gate.
-}
-
-impl TokenProvider for GithubAppTokenProvider {
-    fn fetch(&self, _scope: &TokenScope) -> Result<Option<ProviderToken>, TokenError> {
-        Err(TokenError::Unsupported) // not configured
-    }
-}
-
-/// SCAFFOLD — GitLab project/group access token provider (NOT wired live).
-///
-/// TODO(release-gate — DEBT): requires a root token with permission to create
-/// project/group access tokens via `POST /projects/:id/access_tokens`
-/// (day-scale `expires_at`), or a CI job-token pattern. The creating token must
-/// be registered OUTSIDE this code.
-#[allow(dead_code)]
-pub struct GitlabProjectTokenProvider {
-    // config handle (host / project id / creating token) added at release-gate.
-}
-
-impl TokenProvider for GitlabProjectTokenProvider {
-    fn fetch(&self, _scope: &TokenScope) -> Result<Option<ProviderToken>, TokenError> {
-        Err(TokenError::Unsupported)
     }
 }
 
@@ -962,7 +820,7 @@ async fn resolve_github_account(
     };
     let pt = match provider.fetch(&scope) {
         Ok(Some(pt)) => pt,
-        Ok(None) | Err(TokenError::Unsupported) => return Ok(None),
+        Ok(None) => return Ok(None),
         Err(TokenError::Fetch(kind)) => return Err(format!("{GIT_TOKEN_UNAVAILABLE}: {kind}")),
     };
     // Label/username are best-effort; default label to the account id if absent.
@@ -1090,7 +948,7 @@ fn resolve_gitlab_account(
     };
     let pt = match provider.fetch(&scope) {
         Ok(Some(pt)) => pt,
-        Ok(None) | Err(TokenError::Unsupported) => return Ok(None),
+        Ok(None) => return Ok(None),
         Err(TokenError::Fetch(kind)) => return Err(format!("{GIT_TOKEN_UNAVAILABLE}: {kind}")),
     };
     Ok(Some(ResolvedToken {

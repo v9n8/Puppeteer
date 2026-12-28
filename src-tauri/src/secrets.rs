@@ -592,7 +592,6 @@ pub fn set_server_secret(server_id: &str, passphrase: &str) -> Result<()> {
 ///
 /// Foundation API: the app stores the passphrase; the reader is consumed by the
 /// later AI-deploy phase that actually opens the SSH session.
-#[allow(dead_code)]
 pub fn get_server_secret(server_id: &str) -> ServerSecrets {
     let mut guard = match CACHE.lock() {
         Ok(g) => g,

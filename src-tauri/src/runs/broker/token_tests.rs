@@ -292,146 +292,31 @@ async fn resolved_token_carries_username() {
     assert_eq!(username.as_deref(), Some("ghuser"));
 }
 
-// ---- provider seam + TTL cache + scaffolds ----
+// ---- provider seam ----
 
-use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
-
-/// Deterministic clock for cache tests.
-struct MockClock {
-    t: AtomicI64,
-}
-impl MockClock {
-    fn new(t: i64) -> Self {
-        Self {
-            t: AtomicI64::new(t),
-        }
-    }
-    fn advance(&self, secs: i64) {
-        self.t.fetch_add(secs, Ordering::SeqCst);
-    }
-}
-impl Clock for MockClock {
-    fn now_unix(&self) -> i64 {
-        self.t.load(Ordering::SeqCst)
-    }
-}
-
-/// Provider that counts fetch calls and returns a scripted result.
+/// Provider that returns a scripted result.
 struct MockProvider {
-    calls: AtomicUsize,
-    // "some_expiring" | "some_pat" | "none" | "err"
+    // "some_expiring" | "some_pat" | "err"
     mode: &'static str,
     expires_at: Option<i64>,
 }
 impl MockProvider {
     fn new(mode: &'static str, expires_at: Option<i64>) -> Self {
-        Self {
-            calls: AtomicUsize::new(0),
-            mode,
-            expires_at,
-        }
-    }
-    fn call_count(&self) -> usize {
-        self.calls.load(Ordering::SeqCst)
+        Self { mode, expires_at }
     }
 }
 impl TokenProvider for MockProvider {
     fn fetch(&self, _scope: &TokenScope) -> Result<Option<ProviderToken>, TokenError> {
-        self.calls.fetch_add(1, Ordering::SeqCst);
         match self.mode {
             "some_expiring" | "some_pat" => Ok(Some(ProviderToken {
                 token: "tok".to_string(),
                 expires_at: self.expires_at,
                 username: None,
             })),
-            "none" => Ok(None),
             "err" => Err(TokenError::Fetch("boom".to_string())),
             _ => unreachable!("unknown mock mode"),
         }
     }
-}
-
-fn scope() -> TokenScope {
-    TokenScope {
-        provider_kind: "github".to_string(),
-        account_id: "acc1".to_string(),
-        host: "github.com".to_string(),
-    }
-}
-
-#[test]
-fn cache_hit_when_fresh() {
-    let inner = MockProvider::new("some_expiring", Some(1_000 + 3600));
-    let clock = MockClock::new(1_000);
-    let cache = CachingTokenProvider::new(inner, clock, 60);
-    let s = scope();
-    let r1 = cache.fetch(&s).unwrap().unwrap();
-    assert_eq!(r1.token, "tok");
-    let _r2 = cache.fetch(&s).unwrap().unwrap();
-    assert_eq!(cache.inner.call_count(), 1, "second call must hit cache");
-}
-
-#[test]
-fn refetch_when_expired() {
-    let inner = MockProvider::new("some_expiring", Some(1_000 + 100));
-    let clock = MockClock::new(1_000);
-    let cache = CachingTokenProvider::new(inner, clock, 60);
-    let s = scope();
-    let _ = cache.fetch(&s).unwrap();
-    cache.clock.advance(200); // now 1_200 > exp 1_100
-    let _ = cache.fetch(&s).unwrap();
-    assert_eq!(cache.inner.call_count(), 2, "expired token must refetch");
-}
-
-#[test]
-fn refetch_within_skew() {
-    // exp = now+30, skew = 60 → considered stale immediately.
-    let inner = MockProvider::new("some_expiring", Some(1_000 + 30));
-    let clock = MockClock::new(1_000);
-    let cache = CachingTokenProvider::new(inner, clock, 60);
-    let s = scope();
-    let _ = cache.fetch(&s).unwrap();
-    let _ = cache.fetch(&s).unwrap(); // same now, but within skew → refetch
-    assert_eq!(
-        cache.inner.call_count(),
-        2,
-        "within-skew token refreshes early"
-    );
-}
-
-#[test]
-fn pat_none_not_cached() {
-    let inner = MockProvider::new("some_pat", None); // PAT: no expiry
-    let clock = MockClock::new(1_000);
-    let cache = CachingTokenProvider::new(inner, clock, 60);
-    let s = scope();
-    for _ in 0..3 {
-        let r = cache.fetch(&s).unwrap().unwrap();
-        assert!(r.expires_at.is_none());
-    }
-    assert_eq!(cache.inner.call_count(), 3, "PAT must bypass cache");
-}
-
-#[test]
-fn error_not_cached() {
-    let inner = MockProvider::new("err", None);
-    let clock = MockClock::new(1_000);
-    let cache = CachingTokenProvider::new(inner, clock, 60);
-    let s = scope();
-    assert!(cache.fetch(&s).is_err());
-    assert!(cache.fetch(&s).is_err());
-    assert_eq!(cache.inner.call_count(), 2, "errors must not be cached");
-}
-
-#[test]
-fn none_not_cached() {
-    let inner = MockProvider::new("none", None);
-    let clock = MockClock::new(1_000);
-    let cache = CachingTokenProvider::new(inner, clock, 60);
-    let s = scope();
-    assert!(cache.fetch(&s).unwrap().is_none());
-    assert!(cache.fetch(&s).unwrap().is_none());
-    assert_eq!(cache.inner.call_count(), 2, "None must not be cached");
 }
 
 // ---- PatTokenProvider behavior + expires_at ----
@@ -511,21 +396,6 @@ async fn resolve_with_injected_provider_error_is_reported() {
         .err()
         .expect("provider error must be reported");
     assert!(e.starts_with(GIT_TOKEN_UNAVAILABLE), "{e}");
-}
-
-// ---- App-token provider scaffolds ----
-
-#[test]
-fn app_scaffolds_return_unsupported() {
-    let s = scope();
-    assert!(matches!(
-        GithubAppTokenProvider {}.fetch(&s),
-        Err(TokenError::Unsupported)
-    ));
-    assert!(matches!(
-        GitlabProjectTokenProvider {}.fetch(&s),
-        Err(TokenError::Unsupported)
-    ));
 }
 
 // ---- AWS profile/SSO credential minting (pure helpers) ----

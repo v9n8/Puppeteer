@@ -168,15 +168,6 @@ pub struct BrokerHandle {
     task: tokio::task::JoinHandle<()>,
 }
 
-impl BrokerHandle {
-    /// Explicit stop: abort the loop and remove the socket file.
-    #[allow(dead_code)] // used once the broker is wired into the run path
-    pub fn stop(self) {
-        // Dropping runs the same cleanup.
-        drop(self);
-    }
-}
-
 impl Drop for BrokerHandle {
     fn drop(&mut self) {
         self.task.abort();

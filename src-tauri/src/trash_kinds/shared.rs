@@ -26,8 +26,6 @@ pub(crate) fn name_taken(name: &str) -> String {
 }
 
 /// A create, rename or import blocked by a row in the Trash with the same name.
-// Used once the kind tasks (TB-04…TB-10) check names against the Trash.
-#[allow(dead_code)]
 pub(crate) fn name_in_trash(name: &str) -> String {
     format!(
         "trash_name_in_trash: '{name}' belongs to an item in the Trash. \
@@ -37,8 +35,6 @@ pub(crate) fn name_in_trash(name: &str) -> String {
 
 /// Moves the live row `id` of `table` to the Trash; `false` when there is no
 /// such live row (gone, or in the Trash already).
-// Used once the kind tasks (TB-04…TB-10) make their delete commands trash.
-#[allow(dead_code)]
 pub(crate) async fn stamp(db: &Db, table: &'static str, id: &str) -> Result<bool, String> {
     let sql = format!("UPDATE {table} SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL");
     let r = sqlx::query(&sql)
@@ -51,8 +47,6 @@ pub(crate) async fn stamp(db: &Db, table: &'static str, id: &str) -> Result<bool
 }
 
 /// Whether the row `id` of `table` is in the Trash (a purge refuses any other).
-// Used once the kind tasks (TB-04…TB-10) fill their `purge`.
-#[allow(dead_code)]
 pub(crate) async fn in_trash(db: &Db, table: &'static str, id: &str) -> Result<bool, String> {
     let sql = format!("SELECT 1 FROM {table} WHERE id = ? AND deleted_at IS NOT NULL");
     let found: Option<i64> = sqlx::query_scalar(&sql)
@@ -67,8 +61,6 @@ pub(crate) async fn in_trash(db: &Db, table: &'static str, id: &str) -> Result<b
 /// row's id) returns the row's name when a live row already uses it; the
 /// restore is then refused with [`name_taken`]. A row not in the Trash is
 /// refused with [`NOT_IN_TRASH`].
-// Used once the kind tasks (TB-04…TB-10) fill their `restore`.
-#[allow(dead_code)]
 pub(crate) async fn restore_checked(
     db: &Db,
     table: &'static str,

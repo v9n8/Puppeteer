@@ -130,8 +130,9 @@ impl OutboundRx {
         Some(env)
     }
 
-    /// Take an already-queued frame without awaiting. Exercised by the tests.
-    #[allow(dead_code, clippy::result_unit_err)]
+    /// Take an already-queued frame without awaiting. Only the tests use it.
+    #[cfg(test)]
+    #[allow(clippy::result_unit_err)]
     pub fn try_recv(&mut self) -> Result<Envelope, ()> {
         match self.rx.try_recv() {
             Ok(env) => {
@@ -446,7 +447,8 @@ impl RoomRegistry {
         notices
     }
 
-    /// Whether `conn` is currently a member of `room_id` (tests/introspection).
+    /// Whether `conn` is currently a member of `room_id`. Only the tests use it.
+    #[cfg(test)]
     pub fn in_room(&self, room_id: &str, conn: ConnId) -> bool {
         self.rooms
             .get(room_id)

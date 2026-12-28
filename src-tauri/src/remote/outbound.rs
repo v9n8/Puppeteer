@@ -166,7 +166,7 @@ impl OutboundTx {
 
     /// Total sheddable frames dropped on this connection. Exercised by the unit
     /// tests; the running agent reports it through the shed warning instead.
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub fn shed_count(&self) -> u64 {
         self.shed.load(Ordering::Relaxed)
     }
@@ -182,8 +182,8 @@ impl OutboundRx {
     }
 
     /// Take an already-queued frame without awaiting. `Err(())` when the queue is
-    /// empty (or closed and drained).
-    #[allow(dead_code)]
+    /// empty (or closed and drained). Only the unit tests use it.
+    #[cfg(test)]
     pub fn try_recv(&mut self) -> Result<Envelope, ()> {
         match self.rx.try_recv() {
             Ok(frame) => {

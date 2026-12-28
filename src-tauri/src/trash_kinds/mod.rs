@@ -55,8 +55,6 @@ impl TrashKind {
 
 /// A row of one kind in the Trash.
 #[derive(Debug, Serialize, PartialEq)]
-// Built by the kind files once TB-04…TB-10 fill them; every kind is a stub until then.
-#[allow(dead_code)]
 pub struct TrashItem {
     pub kind: TrashKind,
     pub id: String,
@@ -72,8 +70,6 @@ pub struct TrashItem {
 
 /// What a purge could not remove from disk (paths), so the UI can warn about it.
 #[derive(Debug, Default, Serialize, PartialEq)]
-// Built by the kind files' `purge` once TB-04…TB-10 fill them.
-#[allow(dead_code)]
 pub struct PurgeOutcome {
     pub leftovers: Vec<String>,
 }
