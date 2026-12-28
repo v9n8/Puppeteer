@@ -440,7 +440,7 @@ pub(crate) async fn start_run_inner(
         if let Some(limits) = &unattended {
             limits.apply_env(&mut cmd);
         }
-        crate::runs::verify_on_stop::apply(db, &mut cmd, is_worker, unattended.is_some()).await;
+        crate::runs::verify_on_stop::apply(db, &mut cmd, is_worker, unattended.is_some(), false).await;
         crate::runs::user_hooks::apply(db, &mut cmd).await;
         trust.apply(&mut cmd);
         crate::runs::host_session_env::scrub(&mut cmd);

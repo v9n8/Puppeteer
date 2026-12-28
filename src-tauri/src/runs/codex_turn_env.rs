@@ -13,7 +13,7 @@ use crate::db::Db;
 /// Give a Codex turn's sidecar both (the fallback within `project_id`'s models);
 /// returns the run-log line to add when the ceiling setting holds no size.
 pub async fn apply(db: &Db, cmd: &mut Command, project_id: &str, worker: bool, unattended: bool) -> Option<String> {
-    crate::runs::verify_on_stop::apply(db, cmd, worker, unattended).await;
+    crate::runs::verify_on_stop::apply(db, cmd, worker, unattended, false).await;
     crate::runs::codex_fallback::apply(db, cmd, project_id).await;
     crate::runs::compact_window::apply_codex(db, cmd).await
 }

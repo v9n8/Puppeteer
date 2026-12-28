@@ -17,7 +17,9 @@
 //! started from a Puppeteer session) never reaches the sidecar.
 //! [`SUGGESTIONS_OFF_ENV`] turns the suggestion off for a watched run too
 //! ([`SUGGESTIONS_SETTING`], on by default); it is in `warm_idle::SPAWN_ENV`,
-//! so a parked process spawned with the other value is not reused.
+//! so a parked process spawned with the other value is not reused. A side
+//! chat's turn (`runs.side_of_run_id` set at spawn) always gets it, as its panel
+//! draws no chip; the warm probe of that resume passes the same value.
 //!
 //! The key is portable. It costs at most one more round per turn that changed files.
 
@@ -58,13 +60,15 @@ fn set_flag(cmd: &mut Command, key: &str, on: bool) {
     }
 }
 
-/// Give a turn's sidecar its flags. The rows are only read for a watched turn.
-pub async fn apply(db: &Db, cmd: &mut Command, worker: bool, unattended: bool) {
+/// Give a turn's sidecar its flags. The rows are only read for a watched turn
+/// (the suggestion row only when it is not a side chat's).
+pub async fn apply(db: &Db, cmd: &mut Command, worker: bool, unattended: bool, side_chat: bool) {
     let unwatched = worker || unattended;
     set_flag(cmd, UNWATCHED_ENV, unwatched);
     set_flag(cmd, ENV, unwatched || row_is(db, SETTING, "true").await);
-    // An unwatched turn asks for no suggestion anyway (`UNWATCHED_ENV`).
-    set_flag(cmd, SUGGESTIONS_OFF_ENV, !unwatched && row_is(db, SUGGESTIONS_SETTING, "false").await);
+    // An unwatched turn asks for no suggestion anyway (`UNWATCHED_ENV`); a side
+    // chat's panel shows no chip, so it never asks for one.
+    set_flag(cmd, SUGGESTIONS_OFF_ENV, !unwatched && (side_chat || row_is(db, SUGGESTIONS_SETTING, "false").await));
 }
 
 #[cfg(test)]
@@ -93,7 +97,7 @@ mod tests {
     async fn flags(db: &Db, worker: bool, unattended: bool) -> (Option<String>, Option<String>) {
         let mut cmd = Command::new("x");
         cmd.env(ENV, "inherited").env(UNWATCHED_ENV, "inherited");
-        apply(db, &mut cmd, worker, unattended).await;
+        apply(db, &mut cmd, worker, unattended, false).await;
         (flag(&cmd, ENV), flag(&cmd, UNWATCHED_ENV))
     }
 
@@ -146,10 +150,10 @@ mod tests {
     }
 
     /// The suggestion flag for a turn, from a command that already carries it.
-    async fn suggestions_off(db: &Db, worker: bool, unattended: bool) -> Option<String> {
+    async fn suggestions_off(db: &Db, worker: bool, unattended: bool, side_chat: bool) -> Option<String> {
         let mut cmd = Command::new("x");
         cmd.env(SUGGESTIONS_OFF_ENV, "inherited");
-        apply(db, &mut cmd, worker, unattended).await;
+        apply(db, &mut cmd, worker, unattended, side_chat).await;
         flag(&cmd, SUGGESTIONS_OFF_ENV)
     }
 
@@ -158,15 +162,34 @@ mod tests {
     #[tokio::test]
     async fn a_watched_turn_drops_the_suggestion_only_with_the_setting_off() {
         let db = db().await;
-        assert_eq!(suggestions_off(&db, false, false).await, None);
+        assert_eq!(suggestions_off(&db, false, false, false).await, None);
         set_setting(&db, SUGGESTIONS_SETTING, "true").await.unwrap();
-        assert_eq!(suggestions_off(&db, false, false).await, None);
+        assert_eq!(suggestions_off(&db, false, false, false).await, None);
         for off in ["false", " false "] {
             set_setting(&db, SUGGESTIONS_SETTING, off).await.unwrap();
-            assert_eq!(suggestions_off(&db, false, false).await, one(), "{off:?}");
+            assert_eq!(suggestions_off(&db, false, false, false).await, one(), "{off:?}");
             for (worker, unattended) in [(true, false), (false, true)] {
-                assert_eq!(suggestions_off(&db, worker, unattended).await, None, "{worker} {unattended}");
+                assert_eq!(suggestions_off(&db, worker, unattended, false).await, None, "{worker} {unattended}");
             }
+        }
+    }
+
+    /// A side chat's panel draws no chip, so its turn never asks for a
+    /// suggestion, whatever the setting; an unwatched turn still relies on
+    /// `UNWATCHED_ENV`, and any other watched turn follows the setting.
+    #[tokio::test]
+    async fn a_side_chat_turn_drops_the_suggestion_whatever_the_setting() {
+        let db = db().await;
+        for saved in [None, Some("true"), Some("false")] {
+            if let Some(v) = saved {
+                set_setting(&db, SUGGESTIONS_SETTING, v).await.unwrap();
+            }
+            assert_eq!(suggestions_off(&db, false, false, true).await, one(), "{saved:?}");
+            for (worker, unattended) in [(true, false), (false, true)] {
+                assert_eq!(suggestions_off(&db, worker, unattended, true).await, None, "{saved:?} {worker} {unattended}");
+            }
+            let main = if saved == Some("false") { one() } else { None };
+            assert_eq!(suggestions_off(&db, false, false, false).await, main, "{saved:?}");
         }
     }
 
@@ -194,20 +217,25 @@ mod tests {
         let src = concat!(include_str!("../commands/runs/start.rs"), include_str!("../commands/runs/start_wiring.rs"), include_str!("../commands/runs/cancel.rs"), include_str!("../commands/runs/send.rs"), include_str!("../commands/runs/account.rs"), include_str!("../commands/runs/resume.rs"), include_str!("../commands/runs/log_page.rs"), include_str!("../commands/runs/log_records.rs"), include_str!("../commands/runs/trash_ops.rs"), include_str!("../commands/runs.rs")).replace("\r\n", "\n");
         let call = "crate::runs::verify_on_stop::apply(";
         let codex_call = "crate::runs::codex_turn_env::apply(";
-        for (from, to, args, codex_from, codex_to) in [
+        // Only a resume can be a side chat's turn (a side chat is a fork the UI resumes);
+        // the Codex helper also takes the run's project (its fallback model is checked
+        // against its list) and has no suggestion to drop.
+        for (from, to, args, codex_from, codex_to, codex_args) in [
             (
                 "pub(crate) async fn start_run_inner(",
                 "#[tauri::command]",
-                "db, &mut cmd, is_worker, unattended.is_some()",
+                "db, &mut cmd, is_worker, unattended.is_some(), false",
                 "// ---- Codex: drive the `codex app-server` sidecar",
                 "let mut child = cmd",
+                "db, &mut cmd, &project_id, is_worker, unattended.is_some()",
             ),
             (
                 "pub(crate) async fn resume_run_with(",
                 "\n}\n",
-                "db.inner(), &mut cmd, is_worker, false",
+                "db.inner(), &mut cmd, is_worker, false, side_chat",
                 "if let Some(codex) = &codex {",
                 "} else {",
+                "db.inner(), &mut cmd, &project_id, is_worker, false",
             ),
         ] {
             let body = section(&src, from, to);
@@ -218,12 +246,17 @@ mod tests {
             assert!(claude.contains(call), "{from}: not on the Claude path");
             assert_eq!(body.matches(codex_call).count(), 1, "{from}: once on the Codex path");
             let codex = section(body, codex_from, codex_to);
-            // The Codex helper also takes the run's project (its fallback model is checked against its list).
-            let codex_args = args.replacen("&mut cmd, ", "&mut cmd, &project_id, ", 1);
             assert!(codex.contains(&format!("{codex_call}{codex_args}).await")), "{from}: not on the Codex path");
         }
+        // The side chat mark is read with the run and goes to the warm probe too, so
+        // a side chat's parked process is still adopted (`warm_idle::SPAWN_ENV`).
+        let resume = section(&src, "pub(crate) async fn resume_run_with(", "\n}\n");
+        assert!(resume.contains("r.side_of_run_id") && resume.contains("let side_chat = row.get::<Option<String>, _>(\"side_of_run_id\").is_some();"));
+        assert!(resume.contains("trust, side_chat).await"), "the probe gets the same value");
+        let probe = section(&src, "async fn warm_spawn_env(", "\n}\n");
+        assert!(probe.contains("side_chat: bool") && probe.contains("crate::runs::verify_on_stop::apply(db, &mut probe, false, false, side_chat).await;"));
         let helper = include_str!("codex_turn_env.rs");
-        assert!(helper.contains("crate::runs::verify_on_stop::apply(db, cmd, worker, unattended).await;"));
+        assert!(helper.contains("crate::runs::verify_on_stop::apply(db, cmd, worker, unattended, false).await;"));
         assert!(!src.contains(ENV) && !src.contains(UNWATCHED_ENV) && !src.contains(SUGGESTIONS_OFF_ENV), "set here only");
     }
 }

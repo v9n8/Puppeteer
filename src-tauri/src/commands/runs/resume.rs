@@ -28,7 +28,7 @@ pub(crate) async fn resume_run_with(
 
     let row = sqlx::query(
         "SELECT r.engine, r.status, r.session_id, r.transcript_path, r.project_id, r.claude_account_id, r.codex_account_id,
-                r.worktree_path, r.session_cwd, r.style, r.model, r.effort, r.role, r.unattended, p.path as project_path
+                r.worktree_path, r.session_cwd, r.style, r.model, r.effort, r.role, r.unattended, r.side_of_run_id, p.path as project_path
          FROM runs r JOIN projects p ON p.id = r.project_id
          WHERE r.id = ?",
     )
@@ -52,6 +52,7 @@ pub(crate) async fn resume_run_with(
     let previous_effort: Option<String> = row.get("effort");
     let is_worker = row.get::<Option<String>, _>("role").as_deref() == Some("worker");
     let unattended = row.get::<i64, _>("unattended") != 0;
+    let side_chat = row.get::<Option<String>, _>("side_of_run_id").is_some();
     // Before anything else is checked or written: a coded error rather than a raw OS one.
     super::preflight::check_project_ready(db.inner(), &project_id).await?;
 
@@ -434,7 +435,7 @@ pub(crate) async fn resume_run_with(
     // ones would cut the warm process off.
     if let Some(lease) = warm {
         let account = claude_account.as_ref().map(|a| a.id.as_str());
-        let spawn_env = warm_spawn_env(db.inner(), &project_id, account, claude_fallback_model.as_deref(), claude_bin.as_deref(), trust).await;
+        let spawn_env = warm_spawn_env(db.inner(), &project_id, account, claude_fallback_model.as_deref(), claude_bin.as_deref(), trust, side_chat).await;
         let key = crate::runs::warm_idle::WarmKey { spawn_env, ..warm_key.clone() };
         let resumable = resume_session && fork.is_none() && rewind.is_none();
         match crate::runs::warm_idle::try_adopt(&registry, lease, &key, resumable).await {
@@ -570,7 +571,7 @@ pub(crate) async fn resume_run_with(
             cmd.env("PUPPETEER_EFFORT", e);
         }
         // A resume is never unattended (AC-23 marks fresh starts only).
-        crate::runs::verify_on_stop::apply(db.inner(), &mut cmd, is_worker, false).await;
+        crate::runs::verify_on_stop::apply(db.inner(), &mut cmd, is_worker, false, side_chat).await;
         crate::runs::user_hooks::apply(db.inner(), &mut cmd).await;
         trust.apply(&mut cmd);
         // Re-inject MCP on resume (see the Codex branch above). The sidecar reads
@@ -729,6 +730,7 @@ async fn warm_spawn_env(
     fallback: Option<&str>,
     claude_bin: Option<&std::path::Path>,
     trust: crate::runs::project_trust::Mode,
+    side_chat: bool,
 ) -> u64 {
     let mut probe = Command::new("warm-probe");
     probe.hide_console();
@@ -737,8 +739,9 @@ async fn warm_spawn_env(
     crate::runs::subagent_env::apply(db, project_id, &mut probe).await;
     crate::runs::compact_window::apply(db, &mut probe).await;
     probe.env("PUPPETEER_USAGE_CAPTURE_MODE", claude_usage_capture_mode(db, account).await);
-    // A process that may be adopted is no worker's and not unattended.
-    crate::runs::verify_on_stop::apply(db, &mut probe, false, false).await;
+    // A process that may be adopted is no worker's and not unattended, and a
+    // side chat's asks for no suggestion, as its spawn does.
+    crate::runs::verify_on_stop::apply(db, &mut probe, false, false, side_chat).await;
     crate::runs::user_hooks::apply(db, &mut probe).await;
     trust.apply(&mut probe);
     crate::runs::warm_idle::spawn_env_of(&probe)
