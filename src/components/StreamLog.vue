@@ -752,7 +752,7 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
       class="thinking-indicator flex items-center gap-2 text-xs font-mono"
     >
       <span class="thinking-icon inline-flex">
-        <Sparkles class="h-3 w-3 text-emerald-400" />
+        <Sparkles class="h-3 w-3 text-info" />
       </span>
       <span v-if="liveStatusText" :class="liveStatus?.kind === 'retry' ? 'text-warning' : 'text-foreground/60'">{{ liveStatusText }}</span>
       <span v-else class="thinking-text">{{ t('streamLog.thinking') }}</span>
@@ -831,92 +831,5 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
 }
 .turn-step:not(.turn-step-last) {
   padding-block-end: 0.75rem;
-}
-
-/* Icon: gentle breathing glow + subtle rotation to feel "alive". */
-.thinking-icon {
-  animation: thinking-icon-pulse 1.8s ease-in-out infinite;
-  transform-origin: center;
-}
-
-@keyframes thinking-icon-pulse {
-  0%, 100% {
-    opacity: 0.55;
-    transform: scale(0.92) rotate(-6deg);
-    filter: drop-shadow(0 0 0 rgba(52, 211, 153, 0));
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.08) rotate(6deg);
-    filter: drop-shadow(0 0 4px rgba(52, 211, 153, 0.5));
-  }
-}
-
-/* Text: animated shimmer sweeping across the word. */
-.thinking-text {
-  background: linear-gradient(
-    100deg,
-    rgba(148, 163, 184, 0.45) 30%,
-    rgba(52, 211, 153, 0.95) 50%,
-    rgba(148, 163, 184, 0.45) 70%
-  );
-  background-size: 220% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: thinking-shimmer 2s linear infinite;
-}
-
-@keyframes thinking-shimmer {
-  0% { background-position: 180% 0; }
-  100% { background-position: -80% 0; }
-}
-
-/* Trailing dots that bounce in sequence. */
-.thinking-dots {
-  display: inline-flex;
-  align-items: flex-end;
-  gap: 3px;
-  margin-left: -2px;
-  padding-bottom: 1px;
-}
-
-.thinking-dot {
-  width: 3px;
-  height: 3px;
-  border-radius: 9999px;
-  background-color: rgb(52, 211, 153);
-  animation: thinking-bounce 1.4s ease-in-out infinite;
-}
-
-.thinking-dot:nth-child(2) {
-  animation-delay: 0.2s;
-}
-
-.thinking-dot:nth-child(3) {
-  animation-delay: 0.4s;
-}
-
-@keyframes thinking-bounce {
-  0%, 80%, 100% {
-    transform: translateY(0);
-    opacity: 0.4;
-  }
-  40% {
-    transform: translateY(-4px);
-    opacity: 1;
-  }
-}
-
-/* Respect reduced-motion preferences: keep it readable, drop the motion. */
-@media (prefers-reduced-motion: reduce) {
-  .thinking-icon,
-  .thinking-text,
-  .thinking-dot {
-    animation: none;
-  }
-  .thinking-text {
-    color: rgba(148, 163, 184, 0.7);
-  }
 }
 </style>
