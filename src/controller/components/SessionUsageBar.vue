@@ -3,15 +3,16 @@
  * Controller usage/context bar — mirrors the desktop context chip + result usage
  * badge, but standalone (no Pinia / appSettings): every value is derived on the
  * controller from the same stream events the desktop uses. Renders:
- *   • a context-window meter (tokens / limit, %),
+ *   • a context-window meter (tokens / limit, %; the tokens alone while Claude's limit
+ *     is not measured, FU-55),
  *   • a per-turn usage badge (engine · tokens · cost),
  *   • the claude.ai 5-hour window hint when reported.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { codexReadingLabels, type CodexReading } from '@/lib/codexContext'
-import { claudeSourceLabel, type ClaudeLimit } from '@/lib/claudeContext'
-import { resolveContextLimit, formatTokensShort } from '@/lib/contextLimits'
+import { claudeSourceLabel, isMeasuredLimit, type ClaudeLimit } from '@/lib/claudeContext'
+import { formatTokensShort } from '@/lib/contextLimits'
 import type { RateLimitWindows } from '@/stores/liveRuns'
 import type { UsageInfo } from '../runStore'
 
@@ -19,9 +20,9 @@ const props = defineProps<{
   /** Context-window occupancy in tokens (0 = nothing yet). */
   tokens: number
   codexReading: CodexReading | null
-  /** Claude's limit: the window its engine reported, else the model-name estimate. */
+  /** Claude's limit: the window its engine reported, else the model-name estimate (not shown). */
   claudeLimit?: ClaudeLimit | null
-  /** Model id from system.init (resolves the context limit). */
+  /** Model id from system.init. */
   model: string | null
   /** Engine id from the composer selection (`claude` | `codex`). */
   engine: string
@@ -34,8 +35,10 @@ const props = defineProps<{
 const { t } = useI18n()
 const WARN_PERCENT = 80
 
-const limit = computed(() => props.claudeLimit?.limit ?? resolveContextLimit(props.model, null))
-const claudeSource = computed(() => props.claudeLimit ? claudeSourceLabel(props.claudeLimit, t) : '')
+const measured = computed(() => isMeasuredLimit(props.claudeLimit))
+const limit = computed(() => isMeasuredLimit(props.claudeLimit) ? props.claudeLimit.limit : 0)
+const claudeSource = computed(() => props.claudeLimit ? claudeSourceLabel(props.claudeLimit, t)
+  : t('run.infoBar.context.unmeasured'))
 const ratio = computed(() => (limit.value > 0 ? props.tokens / limit.value : 0))
 const percent = computed(() => Math.min(100, Math.round(ratio.value * 100)))
 const isWarn = computed(() => percent.value >= WARN_PERCENT)
@@ -101,6 +104,10 @@ const show = computed(() => !!props.codexReading || props.tokens > 0 || !!fiveHo
       <span v-if="codexLabels.source" class="text-muted-foreground">{{ codexLabels.source }}</span>
       <span v-if="codexReading.stale" class="text-muted-foreground">{{ t('run.infoBar.context.staleLine') }}</span>
     </div>
+    <template v-else-if="tokens > 0 && !measured">
+      <span class="font-mono shrink-0 text-muted-foreground">{{ formatTokensShort(tokens) }}</span>
+      <span class="shrink-0 text-muted-foreground">{{ claudeSource }}</span>
+    </template>
     <template v-else-if="tokens > 0">
       <span class="font-mono shrink-0" :class="textClass">
         {{ formatTokensShort(tokens) }} / {{ formatTokensShort(limit) }}

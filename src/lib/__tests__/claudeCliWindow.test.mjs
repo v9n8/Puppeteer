@@ -1,7 +1,8 @@
-// A Claude session synced from the CLI: its log is the mirrored transcript, then the line
-// the sync appends with the window the CLI reports (`src-tauri/src/commands/claude_window_reading.rs`).
-// Desktop and Remote Control fold it as the window the engine reported, with no new code.
-// The fixture is the exact line the Rust test asserts `window_line` writes.
+// A Claude session synced from the CLI: its log is the mirrored transcript. Syncs before
+// FU-55 appended a line with a window probed in a CLI unlike the session's (RT-76), which
+// could read 1M for a session the CLI ran at 400k. Desktop and Remote Control no longer take
+// that line as a window: the limit stays the unmeasured estimate, the tokens are unchanged.
+// The fixture is the exact line those syncs wrote.
 // Run: node --test src/lib/__tests__/claudeCliWindow.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -20,7 +21,7 @@ register('data:text/javascript,' + encodeURIComponent(`
     return next(spec, ctx)
   }
 `))
-const { claudeSourceLabel, resolveClaudeLimit } = await import('../claudeContext.ts')
+const { claudeSourceLabel, isMeasuredLimit, resolveClaudeLimit } = await import('../claudeContext.ts')
 const { parseStreamLog } = await import('../streamEvents.ts')
 const { createRunStore } = await import('../../controller/runStore.ts')
 const { parseStreamPayload } = await import('../../controller/protocol.ts')
@@ -71,45 +72,34 @@ test('the fixture is one context_usage line with a null token count and no categ
   assert.equal(LINE.includes('\n'), false)
 })
 
-test('desktop: the appended line turns the estimate into the measured window, nothing else changes', () => {
+test('desktop: an old probe line leaves the limit unmeasured, nothing else changes', () => {
   const raw = ndjson(mirror())
   const before = desktop(raw)
   assert.deepEqual(before.limit, { limit: 400000, source: 'estimate' })
-  assert.notEqual(claudeSourceLabel(before.limit, t), '')
+  assert.equal(isMeasuredLimit(before.limit), false)
 
-  const after = desktop(`${raw}\n${LINE}\n`)
-  assert.deepEqual(after.limit, { limit: 400000, source: 'session' })
-  assert.equal(claudeSourceLabel(after.limit, t), '')
-  // The record's null totalTokens and missing categories leave the occupancy to the newest reply.
-  assert.equal(after.state.contextTokens, 2000 + 10 + 1000)
-  assert.equal(after.state.contextTokens, before.state.contextTokens)
-  assert.deepEqual(after.state.entries, before.state.entries)
-})
-
-test('Controller: the history line gives the same measured window', () => {
-  const before = controller(mirror().map((e) => JSON.stringify(e)))
-  assert.equal(before.limit.source, 'estimate')
-  const after = controller([...mirror().map((e) => JSON.stringify(e)), LINE])
-  assert.deepEqual(after.limit, { limit: 400000, source: 'session' })
-  assert.equal(after.run.contextTokens, 2000 + 10 + 1000)
-})
-
-test('a newer line for the same model replaces the window, both ways', () => {
-  // The line a refresh appends when the CLI now reports another window (the Rust test ties it).
-  const NEWER = LINE.replace('"maxTokens":400000', '"maxTokens":1000000')
-  assert.notEqual(NEWER, LINE)
-  const raw = ndjson(mirror())
-  const mirrored = mirror().map((e) => JSON.stringify(e))
-  for (const [first, last, limit] of [[LINE, NEWER, 1000000], [NEWER, LINE, 400000]]) {
-    const onDesktop = desktop(`${raw}\n${first}\n${last}\n`).limit
-    assert.deepEqual(onDesktop, { limit, source: 'session' })
-    assert.equal(claudeSourceLabel(onDesktop, t), '')
-    assert.deepEqual(controller([...mirrored, first, last]).limit, { limit, source: 'session' })
+  for (const line of [LINE, LINE.replace('"maxTokens":400000', '"maxTokens":1000000')]) {
+    const after = desktop(`${raw}\n${line}\n`)
+    assert.deepEqual(after.limit, before.limit)
+    assert.equal(claudeSourceLabel(after.limit, t), '<run.infoBar.context.unmeasured>')
+    assert.equal(after.state.contextTokens, 2000 + 10 + 1000)
+    assert.deepEqual(after.state.entries, before.state.entries)
   }
 })
 
-test('a line for another model than the newest reply stays an estimate', () => {
-  const lines = [...mirror(SONNET).map((e) => JSON.stringify(e)), LINE]
-  assert.equal(desktop(lines.join('\n')).limit.source, 'estimate')
-  assert.equal(controller(lines).limit.source, 'estimate')
+test('Controller: an old probe line leaves the limit unmeasured', () => {
+  const mirrored = mirror().map((e) => JSON.stringify(e))
+  const before = controller(mirrored)
+  assert.equal(before.limit.source, 'estimate')
+  const after = controller([...mirrored, LINE.replace('"maxTokens":400000', '"maxTokens":1000000')])
+  assert.deepEqual(after.limit, before.limit)
+  assert.equal(after.run.contextTokens, 2000 + 10 + 1000)
+})
+
+test('a live record without the probe source still measures the window', () => {
+  const live = LINE.replace(',"source":"cli-probe"', '')
+  assert.notEqual(live, LINE)
+  const raw = ndjson(mirror())
+  assert.deepEqual(desktop(`${raw}\n${live}\n`).limit, { limit: 400000, source: 'session' })
+  assert.deepEqual(controller([...mirror().map((e) => JSON.stringify(e)), live]).limit, { limit: 400000, source: 'session' })
 })

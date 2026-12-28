@@ -15,7 +15,7 @@ register('data:text/javascript,' + encodeURIComponent(`
 `))
 const { createCodexContext, foldCodexContext, mergeCodexHistory, reconcileCodexContext, isCodexContext } =
   await import('../codexContext.ts')
-const { EMPTY_CLAUDE_WINDOW, mergeClaudeWindow, measuredAfterCompact, resolveClaudeLimit, claudeSourceLabel } =
+const { EMPTY_CLAUDE_WINDOW, mergeClaudeWindow, measuredAfterCompact, resolveClaudeLimit, claudeSourceLabel, isMeasuredLimit } =
   await import('../claudeContext.ts')
 const { parseStreamLogWindow } = await import('../streamEvents.ts')
 const { mergeContextModel } = await import('../contextLimits.ts')
@@ -78,10 +78,10 @@ test('no record gives the name-rule estimate', () => {
   const events = [E.init('sess-1'), E.usage('m1', E.C2.tokens), E.result()]
   for (const state of [live(events), replay(events).codexContext]) {
     assert.deepEqual(shown(state, { tokens: E.C2.tokens }),
-      { limit: 400000, source: 'estimate', label: '<run.infoBar.context.estimated>', raw: '35.6', pct: 36 })
+      { limit: 400000, source: 'estimate', label: '<run.infoBar.context.unmeasured>', raw: '35.6', pct: 36 })
     // With a [1m] pick before the first record.
     assert.deepEqual(shown(state, { tokens: E.C2.tokens, pick: 'opus[1m]' }),
-      { limit: 1000000, source: 'estimate', label: '<run.infoBar.context.estimated>', raw: '14.2', pct: 14 })
+      { limit: 1000000, source: 'estimate', label: '<run.infoBar.context.unmeasured>', raw: '14.2', pct: 14 })
   }
   assert.equal(shown(createCodexContext()).source, 'estimate')
 })
@@ -108,7 +108,7 @@ test('unusable records leave the limit unchanged', () => {
 test('model change drops the limit', () => {
   let state = live([...E.measuredTurn('sess-1', E.C2), E.init('sess-1', E.SONNET)])
   assert.deepEqual(shown(state, { tokens: E.C2.tokens }),
-    { limit: 200000, source: 'estimate', label: '<run.infoBar.context.estimated>', raw: '71.1', pct: 71 })
+    { limit: 200000, source: 'estimate', label: '<run.infoBar.context.unmeasured>', raw: '71.1', pct: 71 })
   state = live([E.usage('m2', E.C4.tokens, E.SONNET), E.result(), E.record(E.C4)], state)
   assert.deepEqual(shown(state, { tokens: E.C4.tokens }), { limit: 200000, source: 'session', label: '', raw: '71.1', pct: 71 })
 })
@@ -358,4 +358,14 @@ test('a tail\'s measurement after /compact does not survive a live init for anot
   // The same model live keeps it.
   assert.equal(measuredAfterCompact(mergeCodexHistory(tail, live([E.init('sess-1')])).claude), E.MEASURED)
   assert.equal(measuredAfterCompact(mergeClaudeWindow(tail.claude, EMPTY_CLAUDE_WINDOW)), E.MEASURED)
+})
+
+test('only an override or a reported window is a limit the meter divides by (FU-55)', () => {
+  assert.equal(isMeasuredLimit({ limit: 400000, source: 'session' }), true)
+  assert.equal(isMeasuredLimit({ limit: 123000, source: 'override' }), true)
+  assert.equal(isMeasuredLimit({ limit: 400000, source: 'estimate' }), false)
+  assert.equal(isMeasuredLimit(null), false)
+  assert.equal(isMeasuredLimit(undefined), false)
+  // What resolveClaudeLimit gives before any record is the estimate.
+  assert.equal(isMeasuredLimit(resolveClaudeLimit(EMPTY_CLAUDE_WINDOW, { model: 'claude-opus-5-5' })), false)
 })

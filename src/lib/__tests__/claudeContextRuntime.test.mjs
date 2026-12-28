@@ -37,8 +37,9 @@ const E = await import('./codexContextRuntime/claudeEvents.mjs')
 const FIXTURE_CONNECTION = fileURLToPath(new URL('./codexContextRuntime/connection.mjs', import.meta.url))
 const REAL_CONNECTION = fileURLToPath(new URL('../../controller/connection.ts', import.meta.url))
 const T = { timeout: 120_000 }
-const ESTIMATE = 'Estimated from model name'
-const ESTIMATE_VI = 'Ước tính theo tên Model'
+// Before a record the limit is not measured (FU-55): the tokens alone, and this note.
+const UNMEASURED = 'Limit not measured yet'
+const UNMEASURED_VI = 'Chưa đo được trần'
 
 let vite, desktop, controller
 before(async () => {
@@ -66,6 +67,7 @@ function chip(d) {
 }
 const title = (used, limit, pct, source) =>
   [`Context ${used} / ${limit} (${pct}%) — click to compact`, source].filter(Boolean).join(' · ')
+const unmeasured = (used, note = UNMEASURED) => `Context ${used} · ${note}`
 async function menuText(d) {
   await d.openMenu()
   const text = d.menuText()
@@ -141,20 +143,20 @@ test('D Claude history and fallback: reopen C2, log without window, [1m] pick, C
   }
   try {
     assert.deepEqual(chip(d), { text: '142.2k/400k', title: title('142.2k', '400k', 36), fill: '36%', level: 'ok', dimmed: false })
-    assert.doesNotMatch(await menuText(d), new RegExp(ESTIMATE))
+    assert.doesNotMatch(await menuText(d), new RegExp(UNMEASURED))
     assert.equal((await view('run-cl-c1')).title, title('115.5k', '400k', 29))
     assert.deepEqual(await view('run-cl-c3'), { text: '142.2k/1M', title: title('142.2k', '1M', 14), fill: '14%', level: 'ok', dimmed: false })
     assert.deepEqual(await view('run-cl-c4'), { text: '142.2k/200k', title: title('142.2k', '200k', 71), fill: '71%', level: 'ok', dimmed: false })
 
-    // No usable window in the log: the name rule, labelled as an estimate.
+    // No usable window in the log: the tokens alone, no bar, no warning line.
     assert.deepEqual(await view('run-cl-none'), {
-      text: '142.2k/400k', title: title('142.2k', '400k', 36, ESTIMATE), fill: '36%', level: 'ok', dimmed: false,
+      text: '142.2k', title: unmeasured('142.2k'), fill: null, level: 'ok', dimmed: false,
     })
-    assert.match(await menuText(d), /^Context 142\.2k \/ 400k · 36%Estimated from model nameWarns from 80%/)
+    assert.match(await menuText(d), /^Context 142\.2kLimit not measured yet(?!Warns)/)
 
-    // A [1m] pick: the estimate follows it before a record, the reported window wins after one.
+    // A [1m] pick: no limit before a record, the reported window wins after one.
     d.session.selectModel('run-cl-1m-none', 'claude', 'opus[1m]')
-    assert.equal((await view('run-cl-1m-none')).title, title('142.2k', '1M', 14, ESTIMATE))
+    assert.equal((await view('run-cl-1m-none')).title, unmeasured('142.2k'))
     d.session.selectModel('run-cl-1m', 'claude', 'opus[1m]')
     assert.equal((await view('run-cl-1m')).title, title('142.2k', '400k', 36))
     noErrors(d)
@@ -182,18 +184,18 @@ test('D Claude model change, late record, fork and another run', T, async () => 
     assert.equal(chip(d).title, title('142.2k', '400k', 36))
     // The run moves to Sonnet: Opus's window stops applying.
     await emitAll(d, 'run-cl-1', [E.init('sess-1', E.SONNET)])
-    assert.equal(chip(d).title, title('142.2k', '200k', 71, ESTIMATE))
+    assert.equal(chip(d).title, unmeasured('142.2k'))
     // A late Opus record changes nothing.
     await emitAll(d, 'run-cl-1', [E.live(E.C2)])
-    assert.equal(chip(d).title, title('142.2k', '200k', 71, ESTIMATE))
+    assert.equal(chip(d).title, unmeasured('142.2k'))
     await emitAll(d, 'run-cl-1', [E.usage('m-s', E.C4.tokens, E.SONNET), E.result(), E.live(E.C4), E.live(E.C2)])
     assert.deepEqual(chip(d), { text: '142.2k/200k', title: title('142.2k', '200k', 71), fill: '71%', level: 'ok', dimmed: false })
 
-    // A fork log copies the parent's measured prefix; another run has its own log. Neither inherits its window: both show the estimate.
+    // A fork log copies the parent's measured prefix; another run has its own log. Neither inherits its window: both show the tokens alone.
     for (const runId of ['run-cl-fork', 'run-cl-b']) {
       await d.session.loadRunLog(runId)
       await settle()
-      assert.equal(chip(d).title, title('142.2k', '400k', 36, ESTIMATE), runId)
+      assert.equal(chip(d).title, unmeasured('142.2k'), runId)
     }
     noErrors(d)
   } finally {
@@ -247,10 +249,10 @@ test('D Claude settings (VI): override set/clear/invalid, warn 30/36, full windo
     await d.session.loadRunLog('run-cl-400')
     await settle()
     assert.deepEqual([chip(d).text, chip(d).fill, chip(d).level], ['400k/400k', '100%', 'over'])
-    // The estimate label in VI.
+    // The unmeasured note in VI.
     await d.session.loadRunLog('run-cl-none')
     await settle()
-    assert.equal(chip(d).title, vi('142.2k', '400k', 36, ESTIMATE_VI))
+    assert.equal(chip(d).title, unmeasured('142.2k', UNMEASURED_VI))
     noErrors(d)
   } finally {
     await d.unmount()
@@ -281,7 +283,7 @@ test('D Claude late record after a warm park: reload, next turn, model switch, o
     await d.live.startListening('run-cl-b', PROJECT)
     await emitAll(d, 'run-cl-b', [E.init('sess-b'), E.usage('m-b', E.C4.tokens)])
     await emitAll(d, 'run-cl-1', [E.init('sess-1'), E.usage('m2', E.C2.tokens), E.result()])
-    assert.equal(chip(d).title, title('142.2k', '400k', 36, ESTIMATE))
+    assert.equal(chip(d).title, unmeasured('142.2k'))
     d.tauri.emit('run:done:run-cl-1', { run_id: 'run-cl-1', status: 'done' })
     await settle()
     assert.equal(d.live.isListening('run-cl-1'), false)
@@ -309,12 +311,12 @@ test('D Claude late record after a warm park: reload, next turn, model switch, o
     await emitAll(d, 'run-cl-1', [E.init('sess-1'), E.usage('m3', 30000)])
     assert.equal(chip(d).title, title('30k', '400k', 8))
     await emitAll(d, 'run-cl-1', [E.init('sess-1', E.SONNET)])
-    assert.equal(chip(d).title, title('30k', '200k', 15, ESTIMATE))
+    assert.equal(chip(d).title, unmeasured('30k'))
     d.tauri.emit('run:done:run-cl-1', { run_id: 'run-cl-1', status: 'done' })
     await settle()
     // A late Opus record after the switch changes nothing.
     await lateRecord(d, 'run-cl-1', E.live(E.C2))
-    assert.equal(chip(d).title, title('30k', '200k', 15, ESTIMATE))
+    assert.equal(chip(d).title, unmeasured('30k'))
     noErrors(d)
   } finally {
     await d.unmount()
@@ -327,8 +329,8 @@ test('D Claude record before the end (no park): applied once through the run cha
   try {
     await d.live.startListening('run-cl-1', PROJECT)
     await emitAll(d, 'run-cl-1', [E.init('sess-1'), E.usage('m2', E.C2.tokens), E.result(), E.compact(E.POST_COMPACT), E.compactResult()])
-    assert.equal(chip(d).text, '~25.7k/400k')
-    assert.match(chip(d).title, new RegExp(ESTIMATE))
+    assert.equal(chip(d).text, '~25.7k')
+    assert.match(chip(d).title, new RegExp(UNMEASURED))
     const ctx = () => contextOf(d, 'run-cl-1')
     const ignoredAppWide = ctx()
     // While the run listens, the app-wide copy is skipped; the buffered run event folds it.
@@ -365,7 +367,7 @@ test('D Claude after /compact: live and reopened log read the measured record; a
     await d.live.startListening('run-cl-1', PROJECT)
     await emitAll(d, 'run-cl-1', [...E.measuredTurn('sess-1', E.C2, E.live), E.compact(E.POST_COMPACT), E.compactResult()])
     assert.equal(chip(d).text, '~25.7k/400k')
-    assert.doesNotMatch(chip(d).title, new RegExp(ESTIMATE))
+    assert.doesNotMatch(chip(d).title, new RegExp(UNMEASURED))
     await emitAll(d, 'run-cl-1', [E.live(E.C2, { totalTokens: E.MEASURED })])
     assert.deepEqual(chip(d), { text: '88k/400k', title: title('88k', '400k', 22), fill: '22%', level: 'ok', dimmed: false })
     assert.doesNotMatch(await menuText(d), /Re-measuring/)
@@ -380,7 +382,7 @@ test('D Claude after /compact: live and reopened log read the measured record; a
     // No init in the tail and no live init: the Sonnet reply names the model, so the late Opus window does not apply.
     await d.session.loadRunLog('run-cl-tail')
     await settle()
-    assert.equal(chip(d).title, title('142.2k', '200k', 71, ESTIMATE))
+    assert.equal(chip(d).title, unmeasured('142.2k'))
     noErrors(d)
   } finally {
     await d.unmount()
@@ -413,9 +415,9 @@ test('P Claude: frames → SessionUsageBar live, history, fallback and VI', T, a
   const runs = [['run-cl-1', 'running', E.OPUS]]
   const p = await C.mountController(controller, { runId: 'run-cl-1', host: controllerHost(runs) })
   try {
-    // Before the first record: the name rule, labelled.
+    // Before the first record: the tokens alone, with the note.
     await p.deliver(...stream('run-cl-1', [E.init('sess-1'), E.usage('m1', E.C1.tokens), E.result()]))
-    assert.deepEqual(bar(p), { text: `115.5k / 400k29%${ESTIMATE}`, warn: false })
+    assert.deepEqual(bar(p), { text: `115.5k${UNMEASURED}`, warn: false })
     await p.deliver(...stream('run-cl-1', [E.live(E.C1)]))
     assert.deepEqual(bar(p), { text: '115.5k / 400k29%', warn: false })
     await p.deliver(...stream('run-cl-1', [E.usage('m2', E.C2.tokens), E.result(), E.live(E.C2)]))
@@ -431,9 +433,9 @@ test('P Claude: frames → SessionUsageBar live, history, fallback and VI', T, a
     [E.measuredTurn('sess-h', E.C1), 'en', '115.5k / 400k29%'],
     [E.measuredTurn('sess-h', E.C3), 'en', '142.2k / 1M14%'],
     [E.measuredTurn('sess-h', E.C4), 'en', '142.2k / 200k71%'],
-    [[E.init('sess-h'), E.usage('m-h', E.C2.tokens), E.result()], 'en', `142.2k / 400k36%${ESTIMATE}`],
+    [[E.init('sess-h'), E.usage('m-h', E.C2.tokens), E.result()], 'en', `142.2k${UNMEASURED}`],
     [E.measuredTurn('sess-h', E.C2), 'vi', '142.2k / 400k36%'],
-    [[E.init('sess-h'), E.usage('m-h', E.C2.tokens), E.result()], 'vi', `142.2k / 400k36%${ESTIMATE_VI}`],
+    [[E.init('sess-h'), E.usage('m-h', E.C2.tokens), E.result()], 'vi', `142.2k${UNMEASURED_VI}`],
   ]
   for (const [history, locale, expected] of cases) {
     const runId = 'run-cl-h'
@@ -463,9 +465,9 @@ test('P Claude: model change, late record, compact reset, desktop override ignor
     assert.deepEqual(bar(p), { text: '30k / 400k8%', warn: false })
     // Model change, then a late Opus record, then Sonnet's own window.
     await p.deliver(...stream('run-cl-1', [E.init('sess-1', E.SONNET)]))
-    assert.equal(bar(p).text, `30k / 200k15%${ESTIMATE}`)
+    assert.equal(bar(p).text, `30k${UNMEASURED}`)
     await p.deliver(...stream('run-cl-1', [E.live(E.C2)]))
-    assert.equal(bar(p).text, `30k / 200k15%${ESTIMATE}`)
+    assert.equal(bar(p).text, `30k${UNMEASURED}`)
     await p.deliver(...stream('run-cl-1', [E.live(E.C4)]))
     assert.equal(bar(p).text, '30k / 200k15%')
     assert.deepEqual(p.errors, [])
@@ -496,7 +498,7 @@ test('P Claude after /compact: live and history read the measured record; a tail
   const cases = [
     [measuredAfterCompact('sess-h'), E.OPUS, '88k / 400k22%'],
     [compacted('sess-h'), E.OPUS, '25.7k / 400k6%'],
-    [sonnetTail, E.SONNET, `142.2k / 200k71%${ESTIMATE}`],
+    [sonnetTail, E.SONNET, `142.2k${UNMEASURED}`],
   ]
   for (const [history, model, expected] of cases) {
     const runId = 'run-cl-h'
@@ -507,5 +509,35 @@ test('P Claude after /compact: live and history read the measured record; a tail
     } finally {
       await q.unmount()
     }
+  }
+})
+
+test('D Claude synced from the CLI: an old probe window ignored, tokens at any width, no compact (FU-55)', T, async () => {
+  // The line syncs before FU-55 appended: a window probed in a CLI unlike the session's.
+  const probe = { type: 'context_usage', engine: 'claude', model: E.OPUS, maxTokens: 1000000, totalTokens: null, source: 'cli-probe' }
+  const logs = {
+    'run-cl-sync': [E.usage('m-s', E.C2.tokens), probe],
+    'run-cl-app': [E.usage('m-a', E.C2.tokens), probe],
+  }
+  const runs = [
+    claudeRun('run-cl-sync', { session_id: 'sess-s', mirrored: true }),
+    claudeRun('run-cl-app', { session_id: 'sess-a' }),
+  ]
+  const backend = createBackend({ runs, logs, settings: { default_engine: 'claude' } })
+  const d = await mountDesktop(desktop, { backend, runId: 'run-cl-sync' })
+  try {
+    assert.deepEqual(chip(d), { text: '142.2k', title: unmeasured('142.2k'), fill: null, level: 'ok', dimmed: false })
+    // No bar takes the number's place on a narrow window, so the number stays.
+    const figure = findAll(d.chip(), (n) => /font-mono/.test(n.attrs?.class ?? ''))[0]
+    assert.doesNotMatch(figure.attrs.class, /max-\[901px\]:hidden/)
+    // A synced session refuses /compact: the menu does not offer it.
+    assert.doesNotMatch(await menuText(d), /Compact context/)
+    await d.session.loadRunLog('run-cl-app')
+    await settle()
+    assert.equal(chip(d).title, unmeasured('142.2k'))
+    assert.match(await menuText(d), /Compact context/)
+    noErrors(d)
+  } finally {
+    await d.unmount()
   }
 })

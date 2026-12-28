@@ -54,6 +54,8 @@ export function foldClaudeWindow(state: ClaudeWindow, record: Record<string, unk
     return reply === state.reply && !state.compacted ? state : { ...state, reply, compacted: null }
   }
   if (record.type !== 'context_usage' || record.engine !== 'claude') return state
+  // Older syncs appended a window probed in a CLI unlike the session's (FU-55): it measured nothing.
+  if (record.source === 'cli-probe') return state
   const model = id(record.model)
   const limit = count(record.maxTokens)
   const scope = state.model ?? state.reply
@@ -123,8 +125,17 @@ export function resolveClaudeLimit(
   return { limit: resolveContextLimit(named, null), source: 'estimate' }
 }
 
-/** A measured window needs no note; a guessed or manual one says so. */
+/**
+ * A limit the meter may divide by: set by hand or reported by the engine. A model-name
+ * estimate is not shown (FU-55): the same model runs with 400k or 1M, and a session synced
+ * from the CLI never reports one, so only the tokens used are known.
+ */
+export function isMeasuredLimit(limit: ClaudeLimit | null | undefined): limit is ClaudeLimit {
+  return !!limit && limit.source !== 'estimate'
+}
+
+/** A measured window needs no note; an unmeasured or manual one says so. */
 export function claudeSourceLabel(limit: ClaudeLimit, t: (key: string) => string): string {
   if (limit.source === 'override') return t('run.infoBar.context.override')
-  return limit.source === 'estimate' ? t('run.infoBar.context.estimated') : ''
+  return limit.source === 'estimate' ? t('run.infoBar.context.unmeasured') : ''
 }
