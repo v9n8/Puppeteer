@@ -8,6 +8,7 @@ import FileLinkMenu from './FileLinkMenu.vue'
 import BashLiveOutput from './sessions/BashLiveOutput.vue'
 import WorkerResultCardsDesktop from './conductor/WorkerResultCardsDesktop.vue'
 import MessageFullscreen from './sessions/MessageFullscreen.vue'
+import OpenAccountsButton from './sessions/OpenAccountsButton.vue'
 import { vInlineHtml } from './inlineHtml/vInlineHtml'
 import type { StreamLogDesktop } from './streamLogDesktop'
 
@@ -16,6 +17,7 @@ export const streamLogDesktop: StreamLogDesktop = {
   BashLiveOutput,
   WorkerResultCards: WorkerResultCardsDesktop,
   MessageFullscreen,
+  OpenAccountsButton,
   // The store is looked up per call: Pinia is installed after this module loads.
   runLogPath: (runId) => cachedLogPath(runId, useRunsStore().getRunLogPath),
   fileSrc: (path) => convertFileSrc(path),

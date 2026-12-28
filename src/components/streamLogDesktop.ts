@@ -24,6 +24,8 @@ export interface StreamLogDesktop {
    *  scoped slot `log`: `FullscreenLogProps` of sessions/useFullscreenTools.ts). Its ⌘F bar and
    *  the steps state are desktop-only. */
   MessageFullscreen: Component
+  /** "Open Accounts" of a not-signed-in turn failure: opens Settings › Engines. */
+  OpenAccountsButton: Component
   /** The run's log path, which tool-result images saved in the run folder sit beside. */
   runLogPath(runId: string): Promise<string | null>
   /** A local file as a URL the webview can load. */

@@ -173,6 +173,7 @@
     "unknown": "This turn failed",
     "details": "Technical details",
     "copyDetails": "Copy details",
+    "openAccounts": "Open Accounts",
     "hint": {
       "retry": "Send another message to try again.",
       "network": "Check your connection, then send again.",

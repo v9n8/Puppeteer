@@ -173,6 +173,7 @@
     "unknown": "Lượt này bị lỗi",
     "details": "Chi tiết kỹ thuật",
     "copyDetails": "Sao chép chi tiết",
+    "openAccounts": "Mở Accounts",
     "hint": {
       "retry": "Gửi tin nhắn tiếp để chạy lại.",
       "network": "Kiểm tra mạng rồi gửi lại.",

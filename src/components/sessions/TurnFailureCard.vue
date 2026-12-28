@@ -12,6 +12,7 @@ import type { TurnCut, TurnCutReason } from '@/lib/turnCut'
 import { describeTurnFailure, sdkErrorResultText, splitStack } from '@/lib/turnFailure'
 import { formatDuration, formatTokens } from '@/lib/turnFailureRows'
 import { useToast } from '@/composables/useToast'
+import { useStreamLogDesktop } from '@/components/streamLogDesktop'
 import TurnCutMark from './TurnCutMark.vue'
 
 const props = defineProps<{
@@ -21,6 +22,8 @@ const props = defineProps<{
 }>()
 const { t } = useI18n()
 const { toast } = useToast()
+// The phone controller has no Settings to open: null there, so no button.
+const desktop = useStreamLogDesktop()
 
 const NO_CUT: TurnCut = { reason: '', at: '' }
 
@@ -86,6 +89,9 @@ onBeforeUnmount(() => {
       <span class="min-w-0 whitespace-pre-wrap break-all">{{ errorTitle }}</span>
     </div>
     <p v-if="result && view.hintKey" class="mt-2 text-xs text-foreground/70">{{ t(view.hintKey) }}</p>
+    <div v-if="desktop && view.kind === 'not_signed_in'" :class="{ 'mt-2': result }">
+      <component :is="desktop.OpenAccountsButton" />
+    </div>
     <details v-if="details" class="rounded-md bg-foreground/5 border border-border" :class="{ 'mt-2': result }">
       <summary class="px-3 py-2 text-xs text-foreground/60 cursor-pointer select-none">{{ t('streamLog.failure.details') }}</summary>
       <div class="flex items-start gap-1 px-3 pb-2">

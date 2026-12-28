@@ -14,6 +14,8 @@
 // survive, so listeners stay valid and we just re-apply the saved transform to
 // the fresh <svg>. State lives in a WeakMap keyed by the diagram element.
 
+import { i18n } from '@/i18n/core'
+
 export interface ZoomOptions {
   /** Plain wheel zooms: for a view with nothing behind it to scroll. */
   wheelZoom?: boolean
@@ -121,10 +123,10 @@ export function enableMermaidZoom(block: HTMLElement, opts: ZoomOptions = {}): v
     const rect = target.getBoundingClientRect()
     zoomAt(block, target, getState(block).scale * factor, rect.width / 2, rect.height / 2)
   }
-  controls.appendChild(makeButton(ZOOM_IN_ICON, 'Zoom in (Shift + scroll)', () => zoomByButton(BUTTON_STEP)))
-  controls.appendChild(makeButton(ZOOM_OUT_ICON, 'Zoom out (Shift + scroll)', () => zoomByButton(1 / BUTTON_STEP)))
+  controls.appendChild(makeButton(ZOOM_IN_ICON, i18n.global.t('common.mermaid.zoomIn'), () => zoomByButton(BUTTON_STEP)))
+  controls.appendChild(makeButton(ZOOM_OUT_ICON, i18n.global.t('common.mermaid.zoomOut'), () => zoomByButton(1 / BUTTON_STEP)))
   controls.appendChild(
-    makeButton(RESET_ICON, 'Reset zoom', () => {
+    makeButton(RESET_ICON, i18n.global.t('common.mermaid.resetZoom'), () => {
       const s = getState(block)
       s.scale = 1
       s.tx = 0

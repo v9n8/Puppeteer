@@ -247,6 +247,22 @@ test('without the expand option the toolbar keeps its three buttons', () => {
   assert.equal(buttons(block).length, 3)
 })
 
+test('the zoom buttons are labelled in the UI language', () => {
+  const block = renderedBlock()
+  enableMermaidZoom(block)
+  const keys = ['common.mermaid.zoomIn', 'common.mermaid.zoomOut', 'common.mermaid.resetZoom']
+  assert.deepEqual(buttons(block).map((b) => b.getAttribute('aria-label')), keys)
+  assert.deepEqual(buttons(block).map((b) => b.title), keys)
+  const src = read('../mermaidZoom.ts')
+  for (const english of ['Zoom in (Shift + scroll)', 'Zoom out (Shift + scroll)', 'Reset zoom']) {
+    assert.ok(!src.includes(`'${english}'`), english)
+  }
+  for (const lang of ['en', 'vi']) {
+    const { mermaid } = JSON.parse(read(`../../i18n/locales/${lang}/common.json`))
+    for (const key of ['zoomIn', 'zoomOut', 'resetZoom']) assert.equal(typeof mermaid?.[key], 'string', `${lang} ${key}`)
+  }
+})
+
 test('a diagram that failed to render gets no toolbar', () => {
   const block = renderedBlock({ withSvg: false })
   enableMermaidZoom(block, { expand: { label: 'Expand', open: () => assert.fail('no button expected') } })

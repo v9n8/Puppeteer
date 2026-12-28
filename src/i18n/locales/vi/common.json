@@ -8,6 +8,11 @@
   "new": "Mới",
   "close": "Đóng",
   "expand": "Mở rộng",
+  "mermaid": {
+    "zoomIn": "Phóng to (Shift + cuộn)",
+    "zoomOut": "Thu nhỏ (Shift + cuộn)",
+    "resetZoom": "Đặt lại thu phóng"
+  },
   "closeEsc": "Đóng (Esc)",
   "clear": "Xóa hết",
   "resizeList": "Đổi chiều rộng danh sách",

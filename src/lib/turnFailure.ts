@@ -51,6 +51,9 @@ const TEXT_PATTERNS: ReadonlyArray<readonly [RegExp, TurnFailureKind]> = [
   [/^No message found with message\.uuid of\b/, 'resume_point_missing'], // CLI: resume at a message that no longer exists
   [/^Claude Code process terminated by signal\b/, 'process_crashed'], // SDK: the CLI was killed (SIGKILL, SIGTERM…)
   [/^Claude Code process exited with code\b/, 'process_exited'], // SDK: the CLI exited non-zero
+  // Not anchored: the CLI names the reason first ("Invalid API key", …) and the stable part last.
+  [/\bPlease run \/login\b/, 'not_signed_in'], // CLI: "Invalid API key · Please run /login" (claude_accounts/signed_out_tests.rs)
+  [/^Codex is not signed in\b/, 'not_signed_in'], // Puppeteer: the Codex sidecar's sign-in check (sidecar-codex/account-check.mjs)
 ]
 
 const HINTS: Readonly<Partial<Record<TurnFailureKind, string>>> = {

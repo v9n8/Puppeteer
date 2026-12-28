@@ -104,6 +104,63 @@ test('an exited process is named, for any exit code and with a stack', () => {
   assert.equal(kindOf(`Error: Claude Code process exited with code 1\n${FRAMES}`), 'process_exited')
 })
 
+// Login failures, worded as in the repo: the CLI (src-tauri/src/commands/claude_accounts/signed_out_tests.rs)
+// and the Codex sidecar's sign-in check (sidecar-codex/account-check.mjs). No real login involved.
+const CLAUDE_LOGIN = 'Invalid API key · Please run /login'
+const CODEX_LOGIN = 'Codex is not signed in on this account, or its login expired. Sign in to it again in Settings.'
+
+test('a Claude login failure is not signed in, bare, wrapped by the SDK or with "Error: "', () => {
+  assert.equal(kindOf(CLAUDE_LOGIN), 'not_signed_in')
+  assert.equal(kindOf(`Claude Code returned an error result: ${CLAUDE_LOGIN}`), 'not_signed_in')
+  assert.equal(kindOf(`Error: Claude Code returned an error result: ${CLAUDE_LOGIN}\n${FRAMES}`), 'not_signed_in')
+  assert.equal(kindOf(`Error: ${CLAUDE_LOGIN}`), 'not_signed_in')
+  assert.equal(kindOf(`Error: ${CLAUDE_LOGIN}\n${FRAMES}`), 'not_signed_in')
+  // An unknown Codex code falls back to the text rules.
+  assert.equal(kindOf(CLAUDE_LOGIN, { errorCode: 'weird' }), 'not_signed_in')
+})
+
+test('the Codex sign-in check is not signed in; the code and the usage limit keep their kinds', () => {
+  assert.equal(kindOf(CODEX_LOGIN), 'not_signed_in')
+  assert.equal(kindOf(`Error: ${CODEX_LOGIN}`), 'not_signed_in')
+  assert.equal(kindOf('x', { errorCode: 'unauthorized' }), 'not_signed_in')
+  assert.equal(kindOf("You've hit your 5-hour limit · resets 3pm"), 'usage_limit')
+  assert.equal(kindOf(`the log said ${CODEX_LOGIN}`), 'unknown')
+})
+
+test('a login text is classified on the first line only, and a cut mark still wins', () => {
+  assert.equal(kindOf(`something odd happened\n${CLAUDE_LOGIN}`), 'unknown')
+  assert.equal(kindOf(`something odd happened\n    at login (Please run /login)`), 'unknown')
+  const cut = describeTurnFailure({ text: CLAUDE_LOGIN, cut: '' })
+  assert.equal(cut.kind, 'interrupted')
+  assert.equal(cut.tone, 'stopped')
+})
+
+test('a not-signed-in card offers Accounts on the desktop only, for a result and an error line', () => {
+  const card = read('src/components/sessions/TurnFailureCard.vue')
+  // The phone controller renders the card too, without a router: the button is a desktop part.
+  assert.doesNotMatch(card, /vue-router|OpenAccountsButton\.vue/)
+  assert.match(card, /useStreamLogDesktop\(\)/)
+  const button = card.match(/<component :is="desktop\.OpenAccountsButton"[^>]*>/)
+  assert.ok(button, 'the card renders the desktop button')
+  // The branch is gated on the kind, never on `result`, so the stderr line shows it too.
+  const gate = card.match(/v-if="([^"]*)"[^>]*>\s*<component :is="desktop\.OpenAccountsButton"/)
+  assert.ok(gate, 'the button sits in a v-if wrapper')
+  assert.match(gate[1], /desktop && view\.kind === 'not_signed_in'/)
+  assert.doesNotMatch(gate[1], /result/)
+
+  const src = read('src/components/sessions/OpenAccountsButton.vue')
+  assert.match(src, /settingsLocation\(\{ section: 'engines' \}\)/)
+  assert.match(src, /t\('streamLog\.failure\.openAccounts'\)/)
+  assert.match(src, /\.catch\(\(e\) => console\.error\('\[turnFailure\][^']*', e\)\)/)
+  assert.match(read('src/components/streamLogDesktop.ts'), /OpenAccountsButton: Component/)
+  assert.match(read('src/components/streamLogDesktopParts.ts'), /^\s+OpenAccountsButton,$/m)
+  for (const lang of ['vi', 'en']) {
+    const label = messages(lang).failure.openAccounts
+    assert.equal(typeof label, 'string', lang)
+    assert.ok(label.includes('Accounts'), `${lang}: ${label}`)
+  }
+})
+
 test('a pattern in the middle of a text does not match', () => {
   assert.equal(kindOf('the log said Claude Code process exited with code 1'), 'unknown')
 })
@@ -176,6 +233,8 @@ test('every kind gets its title and hint key, and both exist in vi and en', () =
     [{ text: 'Claude Code process exited with code 1' }, 'process_exited', 'streamLog.failure.hint.retry'],
     [{ text: 'x', errorCode: 'contextWindowExceeded' }, 'context_window', 'streamLog.failure.hint.context_window'],
     [{ text: 'x', errorCode: 'unauthorized' }, 'not_signed_in', 'streamLog.failure.hint.not_signed_in'],
+    [{ text: CLAUDE_LOGIN }, 'not_signed_in', 'streamLog.failure.hint.not_signed_in'],
+    [{ text: CODEX_LOGIN }, 'not_signed_in', 'streamLog.failure.hint.not_signed_in'],
     [{ text: 'x', errorCode: 'serverOverloaded' }, 'overloaded', 'streamLog.failure.hint.retry'],
     [{ text: 'x' }, 'unknown', 'streamLog.failure.hint.retry'],
   ]
@@ -198,7 +257,7 @@ test('vi and en have the same failure keys, including the ones the UI uses direc
     Object.entries(node).flatMap(([k, v]) => (typeof v === 'object' ? keys(v, `${prefix}${k}.`) : [`${prefix}${k}`]))
   const vi = keys(messages('vi').failure).sort()
   assert.deepEqual(vi, keys(messages('en').failure).sort())
-  for (const key of ['stopped', 'details', 'copyDetails']) assert.ok(vi.includes(key), key)
+  for (const key of ['stopped', 'details', 'copyDetails', 'openAccounts']) assert.ok(vi.includes(key), key)
 })
 
 test('the resume hint quotes the real Fork button label of its locale', () => {

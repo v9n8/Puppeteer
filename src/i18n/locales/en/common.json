@@ -8,6 +8,11 @@
   "new": "New",
   "close": "Close",
   "expand": "Expand",
+  "mermaid": {
+    "zoomIn": "Zoom in (Shift + scroll)",
+    "zoomOut": "Zoom out (Shift + scroll)",
+    "resetZoom": "Reset zoom"
+  },
   "closeEsc": "Close (Esc)",
   "clear": "Clear",
   "resizeList": "Resize the list",
