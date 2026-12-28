@@ -98,7 +98,9 @@ mod tests {
     #[test]
     fn no_keychain_call_while_the_agent_lock_is_held() {
         const LOCK: &str = "agent.lock().await";
-        let src = include_str!("mod.rs");
+        // A Windows checkout has CRLF endings; the anchors below are written with `\n`.
+        let src = include_str!("mod.rs").replace("\r\n", "\n");
+        let src = src.as_str();
         assert!(lock_scan::held_regions(src, LOCK).len() >= 4, "the scan lost the agent guards in mod.rs");
         let bad = lock_scan::keychain_calls_under(src, LOCK);
         assert!(bad.is_empty(), "Keychain call while the agent lock is held:\n{}", bad.join("\n---\n"));

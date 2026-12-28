@@ -111,7 +111,7 @@ async fn optimize_gives_the_unread_list_its_index() {
     assert!(runs_stats(&db).await > 0);
     // Sliced from the source so the test follows `list_unread` if its SQL changes; the Rust
     // string's `\`-newline continuations are joined back into one line.
-    let src = include_str!("runs/unread.rs");
+    let src = include_str!("runs/unread.rs").replace("\r\n", "\n");
     let start = src.find("SELECT r.id AS run_id").expect("unread SQL in runs/unread.rs");
     let len = src[start..].find('"').unwrap();
     let body: Vec<&str> = src[start..start + len].split("\\\n").map(str::trim_start).collect();
