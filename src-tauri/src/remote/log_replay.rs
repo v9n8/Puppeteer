@@ -16,7 +16,7 @@ use crate::remote::protocol::StreamPayload;
 use crate::remote::replay_live::{self, LiveLog};
 use crate::remote::room_session::RoomSession;
 use futures_util::FutureExt;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
 use std::future::Future;
 use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
@@ -356,12 +356,42 @@ impl ReplayTo {
 type Tail = Pin<Box<dyn Future<Output = ()> + Send>>;
 type Then<C> = Box<dyn FnOnce(Arc<C>, usize) -> Tail + Send>;
 
+/// What a detached replay answers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ReplayKind {
+    /// `open_run`: dropped at its turn when the run was closed since, or opened
+    /// again further down the queue.
+    OpenRun,
+    /// `request_history`: always served (the reconnect gate, a backfill after
+    /// `stream_gap`).
+    History,
+}
+
+/// What the replay worker asks the room at a job's turn, not when it was
+/// queued: a phone that switches runs fast queues opens it no longer shows.
+pub(crate) trait ReplayRoom: Send + Sync + 'static {
+    /// Whether the Controller still has `run_id` open (asked for an open only).
+    fn subscribes(&self, run_id: &str) -> impl Future<Output = bool> + Send;
+    /// The run's buffer now: a run that resumed while the job waited has a new one.
+    fn live_log(&self, run_id: &str) -> impl Future<Output = LiveLog> + Send;
+}
+
+impl ReplayRoom for HandlerCtx {
+    async fn subscribes(&self, run_id: &str) -> bool {
+        self.subscriptions.lock().await.contains(run_id)
+    }
+
+    async fn live_log(&self, run_id: &str) -> LiveLog {
+        replay_live::live_log(&self.registry, run_id).await
+    }
+}
+
 /// One queued detached replay ([`spawn_replay`]).
 struct Job<C> {
     to: ReplayTo,
     run_id: String,
     path: Option<PathBuf>,
-    log: LiveLog,
+    kind: ReplayKind,
     then: Then<C>,
 }
 
@@ -399,10 +429,12 @@ impl<C> ReplayQueue<C> {
 /// (an Allow on the phone) does not wait behind a 2 MB replay or another
 /// replay's turn. A room's replays are served in the order queued, each with
 /// what follows it (`plan_usage` has no run id, so the last open's must land
-/// last). `queue` is `room`'s own.
-pub(crate) fn spawn_replay<C, F, Fut>(room: &Arc<C>, queue: &ReplayQueue<C>, to: ReplayTo, run_id: String, path: Option<PathBuf>, log: LiveLog, then: F)
+/// last). `queue` is `room`'s own. An open the room closed, or opened again
+/// later in the queue, is dropped at its turn with its tail: the phone would
+/// throw that replay away, after waiting for it on mobile data.
+pub(crate) fn spawn_replay<C, F, Fut>(room: &Arc<C>, queue: &ReplayQueue<C>, to: ReplayTo, run_id: String, path: Option<PathBuf>, kind: ReplayKind, then: F)
 where
-    C: Send + Sync + 'static,
+    C: ReplayRoom,
     F: FnOnce(Arc<C>, usize) -> Fut + Send + 'static,
     Fut: Future<Output = ()> + Send + 'static,
 {
@@ -415,7 +447,7 @@ where
         tx
     });
     let then: Then<C> = Box::new(move |room, sent| -> Tail { Box::pin(then(room, sent)) });
-    if let Err(mpsc::error::SendError(job)) = tx.send(Job { to, run_id, path, log, then }) {
+    if let Err(mpsc::error::SendError(job)) = tx.send(Job { to, run_id, path, kind, then }) {
         // Only when its worker is gone: the room is gone (and queues nothing
         // more) or the runtime is shutting down.
         tracing::debug!(event = "remote_log_replay_worker_gone", run_id = %job.run_id);
@@ -425,12 +457,22 @@ where
 /// Serves a room's queued replays. `room` is held weakly: its relay connection
 /// outlives a kicked or dropped room and still takes frames, so a gone room
 /// stops the worker instead.
-async fn serve<C: Send + Sync + 'static>(room: Weak<C>, mut rx: mpsc::UnboundedReceiver<Job<C>>) {
-    while let Some(job) = rx.recv().await {
+async fn serve<C: ReplayRoom>(room: Weak<C>, mut rx: mpsc::UnboundedReceiver<Job<C>>) {
+    // Jobs taken off the channel ahead of their turn, still in queue order. It
+    // lives here, so a panic in one job's tail keeps the jobs behind it.
+    let mut later = VecDeque::new();
+    loop {
+        let job = match later.pop_front() {
+            Some(job) => job,
+            None => match rx.recv().await {
+                Some(job) => job,
+                None => return,
+            },
+        };
         let run_id = job.run_id.clone();
         // As with a task per replay, a panic (in a tail) loses that replay
         // only, not the room's later ones; the turn is released on the way out.
-        match AssertUnwindSafe(serve_one(&room, job)).catch_unwind().await {
+        match AssertUnwindSafe(serve_one(&room, job, &mut rx, &mut later)).catch_unwind().await {
             Ok(true) => {}
             Ok(false) => return,
             Err(_) => tracing::warn!(event = "remote_log_replay_panicked", run_id = %run_id),
@@ -440,11 +482,30 @@ async fn serve<C: Send + Sync + 'static>(room: Weak<C>, mut rx: mpsc::UnboundedR
 
 /// One replay under the turn, from its read to the end of its tail. `false`:
 /// the room is gone.
-async fn serve_one<C>(room: &Weak<C>, Job { to, run_id, path, log, then }: Job<C>) -> bool {
+async fn serve_one<C: ReplayRoom>(
+    room: &Weak<C>,
+    Job { to, run_id, path, kind, then }: Job<C>,
+    rx: &mut mpsc::UnboundedReceiver<Job<C>>,
+    later: &mut VecDeque<Job<C>>,
+) -> bool {
     let turn = replay_turn().await;
-    if room.strong_count() == 0 {
-        return false;
+    let Some(alive) = room.upgrade() else { return false };
+    // What was queued while this job waited for the turn decides whether it
+    // is still wanted.
+    while let Ok(job) = rx.try_recv() {
+        later.push_back(job);
     }
+    let reopened = later.iter().any(|job| job.kind == ReplayKind::OpenRun && job.run_id == run_id);
+    if let Some(reason) = stale(&*alive, kind, &run_id, reopened).await {
+        tracing::debug!(event = "remote_log_replay_skipped", run_id = %run_id, reason);
+        return true;
+    }
+    let log = match path {
+        Some(_) => alive.live_log(&run_id).await,
+        None => None,
+    };
+    // Not held through the read: a room dropped meanwhile runs no tail.
+    drop(alive);
     let sent = match path {
         Some(path) => replay_held(&turn, &to.session, &to.room_id, &run_id, &path, log, &to.out, &to.seq).await,
         None => 0,
@@ -453,6 +514,22 @@ async fn serve_one<C>(room: &Weak<C>, Job { to, run_id, path, log, then }: Job<C
     then(alive, sent).await;
     drop(turn);
     true
+}
+
+/// Why an open is no longer worth its replay at its turn: opened again further
+/// down the queue (`reopened`: only the last one's tail must land last), or
+/// closed since.
+async fn stale(room: &impl ReplayRoom, kind: ReplayKind, run_id: &str, reopened: bool) -> Option<&'static str> {
+    if kind == ReplayKind::History {
+        return None;
+    }
+    if reopened {
+        return Some("superseded");
+    }
+    if !room.subscribes(run_id).await {
+        return Some("closed");
+    }
+    None
 }
 
 #[cfg(test)]

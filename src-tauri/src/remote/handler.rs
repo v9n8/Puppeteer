@@ -25,9 +25,8 @@ use crate::remote::forwarder::{
     run_log_path, send_engine_model_options, send_plan_usage,
     seal_stream, send_project_file_list, send_project_list, send_run_list, send_slash_command_list, SeqCounter,
 };
-use crate::remote::log_replay::{spawn_replay, ReplayQueue, ReplayTo};
+use crate::remote::log_replay::{spawn_replay, ReplayKind, ReplayQueue, ReplayTo};
 use crate::remote::outbound::OutboundTx;
-use crate::remote::replay_live::live_log;
 use crate::remote::{FocusRun, RunSubscriptions};
 use crate::remote::protocol::{CmdPayload, StreamPayload};
 use crate::runs::{BrokerApprovals, RunRegistry};
@@ -927,9 +926,8 @@ async fn handle_request_history(ctx: &Arc<HandlerCtx>, cmd: &CmdPayload) {
         reject(ctx, action, Some(&run_id), RejectReason::Malformed).await;
         return;
     };
-    let log = live_log(&ctx.registry, &run_id).await;
     // The audit row still follows the last batch; the command loop does not wait for it.
-    spawn_replay(ctx, &ctx.replays, ReplayTo::of(ctx), run_id.clone(), Some(path), log, move |ctx, sent| async move {
+    spawn_replay(ctx, &ctx.replays, ReplayTo::of(ctx), run_id.clone(), Some(path), ReplayKind::History, move |ctx, sent| async move {
         accept(&ctx, action, Some(&run_id), Some(&format!("replayed={sent}"))).await;
     });
 }
@@ -1006,8 +1004,7 @@ async fn handle_open_run(ctx: &Arc<HandlerCtx>, cmd: &CmdPayload) {
     // Replay first so the live stream that follows lands on top of real context,
     // on the room's replay worker so a command sent meanwhile is not held up.
     let path = resolve_run_log(&ctx.db, &run_id).await;
-    let log = live_log(&ctx.registry, &run_id).await;
-    spawn_replay(ctx, &ctx.replays, ReplayTo::of(ctx), run_id.clone(), path, log, move |ctx, _| async move {
+    spawn_replay(ctx, &ctx.replays, ReplayTo::of(ctx), run_id.clone(), path, ReplayKind::OpenRun, move |ctx, _| async move {
         send_run_meta_for(&ctx, &run_id).await;
         send_plan_usage(&ctx.db, &ctx.session, &ctx.room_id, &ctx.out, &ctx.seq, &run_id).await;
         send_project_file_list(&ctx.db, &ctx.session, &ctx.room_id, &ctx.out, &ctx.seq, &run_id).await;

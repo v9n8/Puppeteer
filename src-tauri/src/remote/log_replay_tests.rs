@@ -536,7 +536,7 @@ impl Detached {
 
     fn spawn(&self, room: &Arc<()>, queue: &ReplayQueue<()>, run_id: &str, path: Option<std::path::PathBuf>, tag: &str, tail: Duration) {
         let (session, out, seq, tag) = (self.session.clone(), self.out.clone(), self.seq.clone(), tag.to_string());
-        spawn_replay(room, queue, self.to(), run_id.into(), path, None, move |_room, sent| async move {
+        spawn_replay(room, queue, self.to(), run_id.into(), path, ReplayKind::OpenRun, move |_room, sent| async move {
             tokio::time::sleep(tail).await;
             let notice = StreamPayload::Notice { run_id: None, text: format!("after:{tag}:{sent}") };
             out.send(crate::remote::forwarder::seal_stream(&session, "rm_1", &notice, seq.next()).unwrap()).unwrap();
@@ -570,6 +570,17 @@ impl Detached {
             StreamPayload::Notice { text, .. } => text,
             other => panic!("expected the tail, got {other:?}"),
         }
+    }
+}
+
+/// The plain test room: every run open, none live (the file only).
+impl ReplayRoom for () {
+    async fn subscribes(&self, _run_id: &str) -> bool {
+        true
+    }
+
+    async fn live_log(&self, _run_id: &str) -> LiveLog {
+        None
     }
 }
 
@@ -693,7 +704,7 @@ async fn a_closed_room_ends_its_replay_worker() {
 async fn a_panicking_tail_does_not_stop_the_rooms_later_replays() {
     let mut d = Detached::new();
     let (room, queue) = (Arc::new(()), ReplayQueue::default());
-    spawn_replay(&room, &queue, d.to(), "r0".into(), None, None, |_room, sent| async move {
+    spawn_replay(&room, &queue, d.to(), "r0".into(), None, ReplayKind::History, |_room, sent| async move {
         if sent == 0 {
             panic!("a failing tail (expected in this test)");
         }
@@ -909,3 +920,6 @@ async fn concurrent_replays_of_a_run_do_not_interleave() {
     }
     assert_eq!(dones, [i / 2 - 1, i - 1], "one replay, then the other");
 }
+
+#[path = "log_replay_stale_tests.rs"]
+mod stale;
