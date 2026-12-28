@@ -340,7 +340,7 @@ const isEdit = computed(() => props.mode === 'edit')
 </script>
 
 <template>
-  <Modal :open="open" :title="modalTitle" size="lg" scroll-body @close="emit('close')">
+  <Modal :open="open" :title="modalTitle" size="lg" scroll-body :dismiss-on-overlay="false" @close="emit('close')">
     <div class="flex flex-col gap-3 p-4">
       <!-- Title -->
       <div class="flex flex-col gap-1.5">
