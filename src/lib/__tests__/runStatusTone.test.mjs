@@ -25,6 +25,9 @@ const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), '
 
 const CASES = [
   ['running', 'info'],
+  // The phone controller's raw names for running / failed.
+  ['streaming', 'info'],
+  ['error', 'destructive'],
   ['done', 'success'],
   ['failed', 'destructive'],
   ['cancelled', 'warning'],

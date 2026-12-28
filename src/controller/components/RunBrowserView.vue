@@ -22,6 +22,7 @@ import { AlertTriangle, ChevronRight, FolderGit2 } from 'lucide-vue-next'
 import FabButton from './FabButton.vue'
 import SearchField from './SearchField.vue'
 import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
+import { runStatusBgClass, runStatusTone } from '@/lib/runStatusTone'
 import type { ConnStatus } from '../connection'
 import type { ProjectInfo, RunInfo } from '../protocol'
 
@@ -122,13 +123,10 @@ const visibleRuns = computed(() => {
 /** Project list is the view only when nothing is selected and nothing is typed. */
 const showingProjects = computed(() => !searching.value && !props.selectedProjectId)
 
-const RUNNING_STATUSES = new Set(['running', 'streaming'])
-const FAILED_STATUSES = new Set(['failed', 'error', 'cancelled'])
-
+/** Same tones as the desktop (running = pulsing info, done = success, …). */
 function statusDotClass(run: RunInfo): string {
-  if (RUNNING_STATUSES.has(run.status)) return 'bg-success animate-pulse'
-  if (FAILED_STATUSES.has(run.status)) return 'bg-destructive'
-  return 'bg-foreground/25'
+  const bg = runStatusBgClass(run.status)
+  return runStatusTone(run.status) === 'info' ? `${bg} animate-pulse` : bg
 }
 
 </script>

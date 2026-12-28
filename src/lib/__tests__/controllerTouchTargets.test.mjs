@@ -42,15 +42,12 @@ test('ControllerPermissionPrompt placeholders use the muted token and the inputs
 })
 
 // The switch controls are 24 px tall; the hit area grows to 44 px inside the py-2.5 row.
+// ToggleSwitch draws the `before:absolute` layer at -inset-1; the `!` makes this inset win.
 test('ProjectTogglesView switches have a 44 px hit area', () => {
-  const switches = tagsOf(read('controller/components/ProjectTogglesView.vue'), 'button').filter((t) =>
-    t.includes('role="switch"'),
-  )
+  const switches = tagsOf(read('controller/components/ProjectTogglesView.vue'), 'ToggleSwitch')
   assert.equal(switches.length, 2)
-  for (const tag of switches) {
-    const cls = classesOf(tag)
-    assert.ok(cls.includes('before:absolute') && cls.includes('before:-inset-2.5'), tag)
-  }
+  for (const tag of switches) assert.ok(classesOf(tag).includes('before:-inset-2.5!'), tag)
+  assert.match(read('components/ui/ToggleSwitch.vue'), /before:absolute before:-inset-1 /)
 })
 
 test('SessionComposer file remove button has a 32 px hit area', () => {

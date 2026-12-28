@@ -15,7 +15,7 @@
 import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { X } from 'lucide-vue-next'
-import { Banner, Button, Spinner } from '@/components/ui'
+import { Banner, Button, Spinner, ToggleSwitch } from '@/components/ui'
 import type { ClaudeAccountToggle, ProjectInfo, ProjectTogglesKind, ToggleItem, ToggleKind } from '../protocol'
 
 const props = defineProps<{
@@ -160,24 +160,18 @@ function isDefaultAccount(item: ToggleItem | ClaudeAccountToggle): boolean {
                     }}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  role="switch"
-                  :aria-checked="current.builtin_puppeteer.enabled"
-                  :aria-label="
+                <!-- Rows are 44 px tall: widen the shared switch's hit area to fill them. -->
+                <ToggleSwitch
+                  size="md"
+                  class="before:-inset-2.5!"
+                  :checked="current.builtin_puppeteer.enabled"
+                  :label="
                     current.builtin_puppeteer.enabled
                       ? t('controller.projectToggles.disable', { name: t('controller.projectToggles.builtin') })
                       : t('controller.projectToggles.enable', { name: t('controller.projectToggles.builtin') })
                   "
-                  class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 before:absolute before:-inset-2.5 before:content-['']"
-                  :class="current.builtin_puppeteer.enabled ? 'bg-success' : 'bg-muted'"
-                  @click="emit('set', 'builtin_mcp', null, !current.builtin_puppeteer.enabled)"
-                >
-                  <span
-                    class="inline-block h-5 w-5 rounded-full bg-white shadow transition-transform"
-                    :class="current.builtin_puppeteer.enabled ? 'translate-x-[22px]' : 'translate-x-0.5'"
-                  />
-                </button>
+                  @toggle="emit('set', 'builtin_mcp', null, !current.builtin_puppeteer.enabled)"
+                />
               </div>
 
               <p
@@ -198,24 +192,17 @@ function isDefaultAccount(item: ToggleItem | ClaudeAccountToggle): boolean {
                     {{ t('controller.projectToggles.defaultAccount') }}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  role="switch"
-                  :aria-checked="item.enabled"
-                  :aria-label="
+                <ToggleSwitch
+                  size="md"
+                  class="before:-inset-2.5!"
+                  :checked="item.enabled"
+                  :label="
                     item.enabled
                       ? t('controller.projectToggles.disable', { name: item.name })
                       : t('controller.projectToggles.enable', { name: item.name })
                   "
-                  class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 before:absolute before:-inset-2.5 before:content-['']"
-                  :class="item.enabled ? 'bg-success' : 'bg-muted'"
-                  @click="emit('set', s.kind, item.id, !item.enabled)"
-                >
-                  <span
-                    class="inline-block h-5 w-5 rounded-full bg-white shadow transition-transform"
-                    :class="item.enabled ? 'translate-x-[22px]' : 'translate-x-0.5'"
-                  />
-                </button>
+                  @toggle="emit('set', s.kind, item.id, !item.enabled)"
+                />
               </div>
 
               <p

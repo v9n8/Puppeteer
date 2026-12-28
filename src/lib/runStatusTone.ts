@@ -1,16 +1,19 @@
 // One place that maps a run status to its semantic colour (DESIGN_SYSTEM.md):
 // running = info (as StatusBadge and the agent strip), done = success, failed =
 // destructive, cancelled = warning, fetched = tag-violet (Badge's violet "info"
-// tone), anything else muted. No imports, so node tests can load it.
+// tone), anything else muted. `streaming` / `error` are the phone controller's raw
+// names for running / failed. No imports, so node tests can load it.
 
 export type RunStatusTone = 'info' | 'success' | 'destructive' | 'warning' | 'tag-violet' | 'muted-foreground'
 
 export function runStatusTone(status: string): RunStatusTone {
   // A switch, not an object lookup, so 'constructor' / 'toString' fall to muted.
   switch (status) {
-    case 'running': return 'info'
+    case 'running':
+    case 'streaming': return 'info'
     case 'done': return 'success'
-    case 'failed': return 'destructive'
+    case 'failed':
+    case 'error': return 'destructive'
     case 'cancelled': return 'warning'
     case 'fetched': return 'tag-violet'
     default: return 'muted-foreground'
