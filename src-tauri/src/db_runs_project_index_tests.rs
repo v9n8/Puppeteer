@@ -71,9 +71,76 @@ async fn both_indexes_exist_and_old_rows_stay() {
     .await
     .unwrap();
     assert_eq!(names, ["idx_runs_project", "idx_runs_unread"]);
-    // The unread plan is not asserted: SQLite picks `idx_runs_unread` only once
-    // `sqlite_stat1` exists, and the app never runs ANALYZE.
+    // SQLite picks `idx_runs_unread` only once `sqlite_stat1` exists:
+    // see `optimize_gives_the_unread_list_its_index`.
 
     let ids: Vec<String> = sqlx::query_scalar("SELECT id FROM runs ORDER BY id").fetch_all(&db).await.unwrap();
     assert_eq!(ids, ["deleted", "plain", "unread"]);
+}
+
+/// Rows `sqlite_stat1` holds for `runs`; 0 when no ANALYZE ever ran (no table yet).
+async fn runs_stats(db: &super::Db) -> i64 {
+    let has_table: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sqlite_master WHERE name = 'sqlite_stat1'")
+        .fetch_one(db)
+        .await
+        .unwrap();
+    if has_table == 0 {
+        return 0;
+    }
+    sqlx::query_scalar("SELECT COUNT(*) FROM sqlite_stat1 WHERE tbl = 'runs'").fetch_one(db).await.unwrap()
+}
+
+#[tokio::test]
+async fn optimize_gives_the_unread_list_its_index() {
+    let db = migrated_with_old_rows().await;
+    // `PRAGMA optimize` flag 0x10000 (every table) exists since SQLite 3.46.
+    let version: String = sqlx::query_scalar("SELECT sqlite_version()").fetch_one(&db).await.unwrap();
+    let mut parts = version.split('.').map(|p| p.parse::<u32>().unwrap());
+    assert!((parts.next().unwrap(), parts.next().unwrap()) >= (3, 46), "SQLite {version}");
+    // Enough read runs that the partial index is the clear choice once SQLite has statistics.
+    for i in 0..20 {
+        sqlx::query("INSERT INTO runs (id, project_id, type, status, engine, created_at) VALUES (?, 'p1', 'session', 'done', 'claude', 'c')")
+            .bind(format!("read{i}"))
+            .execute(&db)
+            .await
+            .unwrap();
+    }
+
+    crate::db::optimize(&db).await;
+
+    assert!(runs_stats(&db).await > 0);
+    // Sliced from the source so the test follows `list_unread` if its SQL changes; the Rust
+    // string's `\`-newline continuations are joined back into one line.
+    let src = include_str!("runs/unread.rs");
+    let start = src.find("SELECT r.id AS run_id").expect("unread SQL in runs/unread.rs");
+    let len = src[start..].find('"').unwrap();
+    let body: Vec<&str> = src[start..start + len].split("\\\n").map(str::trim_start).collect();
+    let sql = format!("EXPLAIN QUERY PLAN {}", body.join(" "));
+    let details: Vec<String> =
+        sqlx::query(&sql).fetch_all(&db).await.unwrap().iter().map(|r| r.get::<String, _>("detail")).collect();
+    assert!(details.iter().any(|d| d.contains("idx_runs_unread")), "{details:?}");
+}
+
+/// The first start sees an empty `runs`; only a later start's optimize can analyze it, so the
+/// statistics come from the optimize every start runs after its migrations.
+#[tokio::test]
+async fn every_startup_refreshes_the_statistics() {
+    let dir = std::env::temp_dir().join(format!("puppeteer-optimize-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("data.db");
+    let db = crate::db::init_db(&path).await.unwrap();
+    for sql in [
+        "INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'shop', '/w/shop', 'c')",
+        "INSERT INTO runs (id, project_id, type, status, created_at) VALUES ('r1', 'p1', 'session', 'done', 'c')",
+        "INSERT INTO runs (id, project_id, type, status, created_at, unread_at) VALUES ('r2', 'p1', 'session', 'done', 'c', 'u')",
+    ] {
+        sqlx::query(sql).execute(&db).await.unwrap();
+    }
+    assert_eq!(runs_stats(&db).await, 0);
+    db.close().await;
+
+    let db = crate::db::init_db(&path).await.unwrap();
+    assert!(runs_stats(&db).await > 0);
+    db.close().await;
+    let _ = std::fs::remove_dir_all(&dir);
 }

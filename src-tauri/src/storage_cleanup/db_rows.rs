@@ -1,6 +1,7 @@
 //! Database rows the automatic cleanup prunes: Remote audit entries past their
 //! retention and routing decisions of runs that no longer exist. Rows only; files
-//! are the categories' job. A manual cleanup prunes nothing here.
+//! are the categories' job. The automatic cleanup also refreshes the query
+//! planner's statistics. A manual cleanup does neither.
 
 use super::Ctx;
 use crate::db::Db;
@@ -41,13 +42,13 @@ pub(super) async fn prune(db: &Db, now: DateTime<Utc>, days: u32) -> Result<(u64
     Ok((audit, routing))
 }
 
-/// After an automatic cleanup: [`prune`], logged; a failure never fails the
-/// cleanup. `None` for a manual one.
+/// After an automatic cleanup: [`prune`], logged, then [`crate::db::optimize`];
+/// a failure never fails the cleanup. `None` for a manual one.
 pub(super) async fn after_cleanup(ctx: &Ctx) -> Option<(u64, u64)> {
     if ctx.manual {
         return None;
     }
-    match prune(&ctx.db, ctx.now, ctx.days).await {
+    let pruned = match prune(&ctx.db, ctx.now, ctx.days).await {
         Ok((audit, routing)) => {
             tracing::info!(event = "storage_cleanup_rows_pruned", audit, routing);
             Some((audit, routing))
@@ -56,7 +57,10 @@ pub(super) async fn after_cleanup(ctx: &Ctx) -> Option<(u64, u64)> {
             tracing::warn!(event = "storage_cleanup_rows_prune_failed", %error);
             None
         }
-    }
+    };
+    // Statistics do not depend on the prune: a failed prune still refreshes them.
+    crate::db::optimize(&ctx.db).await;
+    pruned
 }
 
 #[cfg(test)]
@@ -202,6 +206,16 @@ mod tests {
         assert_eq!(after_cleanup(&ctx(&db, false)).await, Some((1, 1)));
         assert!(ids(&db, "remote_audit").await.is_empty());
         assert!(ids(&db, "routing_decisions").await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn only_an_automatic_cleanup_refreshes_the_statistics() {
+        let db = db().await;
+        let stats = "SELECT COUNT(*) FROM sqlite_master WHERE name = 'sqlite_stat1'";
+        after_cleanup(&ctx(&db, true)).await;
+        assert_eq!(sqlx::query_scalar::<_, i64>(stats).fetch_one(&db).await.unwrap(), 0);
+        after_cleanup(&ctx(&db, false)).await;
+        assert_eq!(sqlx::query_scalar::<_, i64>(stats).fetch_one(&db).await.unwrap(), 1);
     }
 
     #[tokio::test]

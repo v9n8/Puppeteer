@@ -58,6 +58,8 @@ pub async fn init_db(db_path: &Path) -> Result<Db> {
         .await
         .context("snapshot failed before migrations; data.db was left unchanged")?;
     MIGRATOR.run(&pool).await?;
+    // After migrations: a new index gets its statistics before the first query uses it.
+    optimize(&pool).await;
     crate::conductor::relay_origin::attach(&pool);
     // Before the startup code reads settings: the Inbox API listener must
     // already see a fresh install's switch off.
@@ -110,6 +112,17 @@ pub(crate) async fn reconcile_interrupted_runs(pool: &Db) -> Result<()> {
     .execute(pool)
     .await?;
     Ok(())
+}
+
+/// Refreshes the query planner's statistics (`sqlite_stat1`): without them SQLite skips the
+/// partial `idx_runs_unread` and scans `runs` for the unread list. `0x10000`: every table, not
+/// only the ones this pooled connection queried; `0x10`: SQLite's analysis row limit (unset,
+/// ANALYZE reads whole tables); `0x02`: ANALYZE only tables never analyzed or grown / shrunk 10x.
+/// Best effort: stale statistics must not keep the app from starting or fail a cleanup.
+pub(crate) async fn optimize(db: &Db) {
+    if let Err(e) = sqlx::query("PRAGMA optimize=0x10012").execute(db).await {
+        tracing::warn!(event = "db_optimize_failed", error = %e);
+    }
 }
 
 #[cfg(test)]
