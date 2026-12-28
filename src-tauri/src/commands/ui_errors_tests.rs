@@ -84,3 +84,26 @@ fn report_deserializes_from_the_frontend_shape() {
     assert_eq!(r.route.as_deref(), Some("/odd"));
     assert!(r.stack.is_none());
 }
+
+#[test]
+fn render_line_redacts_credentials_in_every_field() {
+    let mut r = report("fatal: unable to access 'https://user:tok123@github.com/x'");
+    r.stack = Some("Error: push\n    at p (ghp_abcdefghijklmnopqrstuvwxyz0123456789)".into());
+    r.info = Some("Authorization: Bearer abcdefgh.ijkl-1234567890XYZ".into());
+    let line = render_line(&r);
+    for secret in ["tok123", "ghp_", "1234567890XYZ"] {
+        assert!(!line.contains(secret), "{secret} left in {line}");
+    }
+    assert!(line.contains("https://[redacted]@github.com/x"), "{line}");
+    assert!(line.contains("Bearer [redacted]"), "{line}");
+}
+
+#[test]
+fn render_line_redacts_before_it_clips() {
+    // Clipped first, the token would end inside its body as `ghp_abcdefghijklmno`: no digit, so
+    // `redact` would no longer see a token there.
+    let token = "ghp_abcdefghijklmnopqrstuvwxyz0123456789";
+    let message = format!("{} {token}", "x".repeat(MAX_FIELD - 20));
+    let line = render_line(&report(&message));
+    assert!(!line.contains("ghp_"), "{line}");
+}

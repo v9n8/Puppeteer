@@ -22,6 +22,7 @@ mod item_links;
 mod lifecycle;
 #[cfg(test)]
 mod log_capture;
+mod log_level;
 mod mcp_discovery;
 mod model_policy;
 mod nav_guard;
@@ -118,7 +119,8 @@ pub fn run() {
             // Before this, no `tracing` subscriber was installed, so every
             // `tracing::*` call (including `puppeteer::broker::audit`) was dropped and
             // broker failures could not be diagnosed after the fact. Rolls daily;
-            // override verbosity with RUST_LOG. The non-blocking worker guard is
+            // override verbosity with RUST_LOG or a `log-level` file in the data
+            // root (`log_level`). The non-blocking worker guard is
             // parked in a process-lifetime static so the writer never shuts down
             // early. SECURITY: broker audit is token-free by construction, so no
             // secret reaches these files.
@@ -127,17 +129,22 @@ pub fn run() {
                 use tracing_appender::non_blocking::WorkerGuard;
                 static LOG_GUARD: OnceLock<WorkerGuard> = OnceLock::new();
                 let logs_dir = app_data_dir.join("logs");
-                let _ = std::fs::create_dir_all(&logs_dir);
+                // No subscriber yet, so stderr: without the folder the file logger writes nowhere.
+                if let Err(e) = std::fs::create_dir_all(&logs_dir) {
+                    eprintln!("event=logs_dir_create_failed path={} error={e}", logs_dir.display());
+                }
                 let file_appender = tracing_appender::rolling::daily(&logs_dir, "puppeteer.log");
                 let (non_blocking, guard) = tracing_appender::non_blocking(file_appender);
-                let filter = tracing_subscriber::EnvFilter::try_from_default_env()
-                    .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
+                let (filter, filter_warning) = log_level::filter_for(&app_data_dir, std::env::var("RUST_LOG").ok());
                 let _ = tracing_subscriber::fmt()
                     .with_env_filter(filter)
                     .with_ansi(false)
                     .with_writer(non_blocking)
                     .try_init();
                 let _ = LOG_GUARD.set(guard);
+                if let Some(reason) = filter_warning {
+                    tracing::warn!(event = "log_level_ignored", %reason);
+                }
             }
             panic_log::install();
             data_root::pin::log_start();

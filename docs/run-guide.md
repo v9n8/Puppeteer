@@ -102,6 +102,8 @@ Dev và app thật khác thư mục (`-dev` hoặc identifier `.dev`), nên **d�
 
 Log của BE nằm cùng chỗ với `data.db`, trong thư mục `logs/` (file xoay theo ngày `puppeteer.log*`; xem `logs_dir` ở `src-tauri/src/lib.rs`).
 
+Bật log debug (cả bản đã cài, không cần terminal): tạo file `log-level` trong thư mục dữ liệu (cùng chỗ với `data.db`), ghi một dòng, ví dụ `debug` hoặc `puppeteer=debug,info`, rồi mở lại app. Xoá file để về `info`. `RUST_LOG` (khi chạy từ terminal) thắng file này. Nội dung không hợp lệ thì app dùng `info` và ghi một dòng `log_level_ignored` vào log (xem `src-tauri/src/log_level.rs`).
+
 ### Migration
 
 - Migration nằm ở `src-tauri/migrations/` (có 80+ file `NNNN_*.sql`; số kế tiếp = số lớn nhất hiện có + 1).
