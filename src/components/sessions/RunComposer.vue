@@ -34,6 +34,7 @@ import { useSideChatIfProvided } from './useSideChat'
 import { useComposerModelPicker } from './useComposerModelPicker'
 import { useMessageQueueStore } from '@/stores/messageQueue'
 import RunMcpBlockedNotice from './RunMcpBlockedNotice.vue'
+import RunSignInNotice from './RunSignInNotice.vue'
 import { enterUnlessIme, escUnlessIme } from '@/lib/imeKey'
 import { IS_MAC } from '@/lib/appMenu'
 import { formatAccelerator } from '@/lib/keymap'
@@ -273,6 +274,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
       @stop="handleCancel"
     />
     <RunMcpBlockedNotice :run-id="currentRunId" :project-id="projectId" />
+    <RunSignInNotice />
     <div class="relative">
       <!-- Slash-command palette (anchored above the textarea) -->
       <div

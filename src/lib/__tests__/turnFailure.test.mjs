@@ -151,7 +151,7 @@ test('a not-signed-in card offers Accounts on the desktop only, for a result and
   const src = read('src/components/sessions/OpenAccountsButton.vue')
   assert.match(src, /settingsLocation\(\{ section: 'engines' \}\)/)
   assert.match(src, /t\('streamLog\.failure\.openAccounts'\)/)
-  assert.match(src, /\.catch\(\(e\) => console\.error\('\[turnFailure\][^']*', e\)\)/)
+  assert.match(src, /\.catch\(\(e\) => console\.error\('\[openAccounts\][^']*', e\)\)/)
   assert.match(read('src/components/streamLogDesktop.ts'), /OpenAccountsButton: Component/)
   assert.match(read('src/components/streamLogDesktopParts.ts'), /^\s+OpenAccountsButton,$/m)
   for (const lang of ['vi', 'en']) {

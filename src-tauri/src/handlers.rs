@@ -274,6 +274,7 @@ macro_rules! register_commands {
             login_codex_account,
             cancel_codex_account_login,
             validate_codex_account,
+            crate::commands::sign_in_check::check_engine_sign_in,
             list_google_calendars,
             list_google_calendar_events,
             create_google_calendar_event,

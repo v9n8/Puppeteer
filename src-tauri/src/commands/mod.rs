@@ -104,6 +104,7 @@ pub(crate) mod transcript_copies;
 pub(crate) mod transcript_lines;
 pub mod settings;
 pub mod settings_backup;
+pub(crate) mod sign_in_check;
 pub mod channels_backup;
 pub mod channels_backup_discord;
 pub(crate) mod settings_backup_threads;

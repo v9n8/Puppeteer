@@ -159,6 +159,10 @@
     "app_closed": "· app tắt lúc {time}",
     "appClosedHint": "Thời điểm phát hiện khi mở lại app: {time}"
   },
+  "signInCheck": {
+    "claude": "Claude CLI chưa đăng nhập trên máy này (hoặc cho tài khoản này). Hãy đăng nhập trước khi gửi.",
+    "codex": "Codex chưa đăng nhập trên máy này (hoặc cho tài khoản này). Hãy đăng nhập trước khi gửi."
+  },
   "failure": {
     "stopped": "Đã dừng giữa chừng",
     "interrupted": "Lượt này đã bị dừng trước khi xong",

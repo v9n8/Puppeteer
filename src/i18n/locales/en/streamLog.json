@@ -159,6 +159,10 @@
     "app_closed": "· the app was closed at {time}",
     "appClosedHint": "Time the app noticed on reopening: {time}"
   },
+  "signInCheck": {
+    "claude": "Claude CLI is not signed in on this machine (or for this account). Sign in before you send.",
+    "codex": "Codex is not signed in on this machine (or for this account). Sign in before you send."
+  },
   "failure": {
     "stopped": "Stopped mid-turn",
     "interrupted": "This turn was stopped before it finished",

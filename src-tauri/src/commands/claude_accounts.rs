@@ -22,7 +22,7 @@ pub(crate) mod signed_out;
 
 const STATUS_UNKNOWN: &str = "unknown";
 pub(crate) const STATUS_READY: &str = "ready";
-const STATUS_NEEDS_LOGIN: &str = "needs_login";
+pub(crate) const STATUS_NEEDS_LOGIN: &str = "needs_login";
 const STATUS_ERROR: &str = "error";
 
 /// What an account's config dir shares with the global Claude config, so a

@@ -1,6 +1,7 @@
 <script setup lang="ts">
-// "Open Accounts" of a not-signed-in turn failure (TurnFailureCard): the Claude
-// and Codex accounts live in Settings › Engines. A desktop part of the run log
+// "Open Accounts" of a not-signed-in turn failure (TurnFailureCard) and of the
+// composer's sign-in check (RunSignInNotice): the Claude and Codex accounts live
+// in Settings › Engines. A desktop part of the run log
 // (streamLogDesktop.ts): the phone controller has no router, so it never gets it.
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -15,7 +16,7 @@ const router = useRouter()
 function openAccounts() {
   router
     .push(settingsLocation({ section: 'engines' }))
-    .catch((e) => console.error('[turnFailure] cannot open Settings › Engines', e))
+    .catch((e) => console.error('[openAccounts] cannot open Settings › Engines', e))
 }
 </script>
 

@@ -38,7 +38,7 @@ use uuid::Uuid;
 
 const STATUS_UNKNOWN: &str = "unknown";
 pub(crate) const STATUS_READY: &str = "ready";
-const STATUS_NEEDS_LOGIN: &str = "needs_login";
+pub(crate) const STATUS_NEEDS_LOGIN: &str = "needs_login";
 
 #[derive(Debug, Serialize, Clone)]
 pub struct CodexAccount {
@@ -534,6 +534,12 @@ pub async fn validate_codex_account(app: AppHandle, db: State<'_, Db>, id: Strin
 }
 
 pub(super) async fn login_status(db: &Db, home: Option<&str>) -> Result<(bool, Option<String>), String> {
+    let (success, text) = login_status_output(db, home).await?;
+    Ok(parse_login_status(success, &text))
+}
+
+/// `codex login status` under `home`: whether it exited 0, and its output.
+pub(super) async fn login_status_output(db: &Db, home: Option<&str>) -> Result<(bool, String), String> {
     let mut cmd = codex_command(db, home).await?;
     cmd.arg("login")
         .arg("status")
@@ -557,7 +563,7 @@ pub(super) async fn login_status(db: &Db, home: Option<&str>) -> Result<(bool, O
             return Err(error);
         }
     }
-    Ok(parse_login_status(output.status.success(), &text))
+    Ok((output.status.success(), text))
 }
 
 pub async fn validate_codex_account_inner(db: &Db, id: &str) -> Result<CodexValidation, String> {
@@ -590,7 +596,7 @@ pub async fn validate_codex_account_inner(db: &Db, id: &str) -> Result<CodexVali
 
 /// `codex login status`: exit 0 with "Logged in using ChatGPT" (or "an API
 /// key - sk-…" / "access token"); exit 1 with "Not logged in".
-fn parse_login_status(success: bool, text: &str) -> (bool, Option<String>) {
+pub(super) fn parse_login_status(success: bool, text: &str) -> (bool, Option<String>) {
     let Some(line) = text.lines().map(str::trim).find(|l| l.starts_with("Logged in using")) else {
         return (false, None);
     };

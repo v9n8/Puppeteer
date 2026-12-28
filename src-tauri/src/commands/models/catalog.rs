@@ -4,7 +4,7 @@
 use super::*;
 use super::project_defaults;
 use crate::commands::lists_sync::{emit_changed, ListKind};
-use crate::commands::{claude_accounts, claude_model_list, codex_accounts, session_defaults};
+use crate::commands::{claude_model_list, session_defaults};
 use crate::model_policy::{self, EnabledModels};
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
@@ -138,15 +138,7 @@ async fn profiles(db: &Db, engine: &'static str) -> Result<(String, Vec<Source>)
 /// `Ok(false)` only when the CLI answered "signed out"; a check that could not
 /// run or answer is an `Err`, which must not erase a verified list.
 async fn signed_in(db: &Db, source: &Source) -> Result<bool, String> {
-    let dir = source.dir.as_deref();
-    if source.engine == "codex" {
-        return codex_accounts::login_status(db, dir).await.map(|(logged_in, _)| logged_in);
-    }
-    match claude_accounts::auth_status(db, dir).await? {
-        (false, _, _) => Ok(false),
-        (true, true, _) => Ok(true),
-        (true, false, _) => Err("Claude auth status failed".into()),
-    }
+    crate::commands::sign_in_check::cli_signed_in(db, source.engine, source.dir.as_deref()).await
 }
 
 pub(super) async fn write_map<T: Serialize>(db: &Db, key: &str, map: &T) -> Result<(), String> {
