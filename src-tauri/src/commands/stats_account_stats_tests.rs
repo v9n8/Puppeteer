@@ -165,6 +165,26 @@ async fn quota_warn_never_blocks_and_blocking_ignores_it() {
     assert!(status.is_quota_warn && !status.is_over);
 }
 
+/// A weekly window the server marks `blocked` trips the guard even when another weekly
+/// window shows a higher % below the block tier.
+#[tokio::test]
+async fn a_blocked_weekly_window_trips_the_guard_below_the_threshold() {
+    let db = db().await;
+    let future = (Utc::now() + Duration::hours(48)).to_rfc3339();
+    let snapshot = serde_json::json!({
+        "captured_at": Utc::now().to_rfc3339(),
+        "rate_limits_available": true,
+        "windows": {
+            "seven_day": { "utilization": 60.0, "resets_at": future, "status": "allowed" },
+            "seven_day_opus": { "utilization": 40.0, "resets_at": future, "status": "blocked" },
+        },
+    });
+    let set = crate::commands::settings::set_setting;
+    set(&db, "plan_usage", &snapshot.to_string()).await.unwrap();
+    set(&db, "budget_week_percent", "90").await.unwrap();
+    assert!(budget_status_for(&db, "claude", None).await.unwrap().is_over);
+}
+
 /// Each Codex login has its own snapshot: the shared `~/.codex` keeps the
 /// old key, an account gets its own, and only the run's one gates it.
 #[tokio::test]
@@ -216,4 +236,40 @@ async fn codex_usage_and_blocking_are_per_account() {
     assert_eq!(account("cx-new").await.as_deref(), Some("x2"), "not started: the default");
     sqlx::query("UPDATE projects SET codex_account_id = 'x1' WHERE id = 'p'").execute(&db).await.unwrap();
     assert_eq!(account("cx-new").await.as_deref(), Some("x1"), "not started: the project's");
+}
+
+async fn count(db: &Db, table: &str) -> i64 {
+    sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {table}")).fetch_one(db).await.unwrap()
+}
+
+#[tokio::test]
+async fn reset_clears_the_ledger_and_the_baselines() {
+    let db = db().await;
+    usage(&db, "u1", "r1", "claude", 10).await;
+    usage(&db, "u2", "r2", "claude", 20).await;
+    sqlx::query("INSERT INTO run_usage_baseline (run_id, model_usage, carries_over, updated_at) VALUES ('r1', '{}', 0, 'c')")
+        .execute(&db)
+        .await
+        .unwrap();
+    assert_eq!(clear_usage_ledger(&db).await, Ok(2));
+    assert_eq!((count(&db, "run_usage").await, count(&db, "run_usage_baseline").await), (0, 0));
+}
+
+/// A baseline left behind would make the next live turn difference against a wiped ledger:
+/// a failed baseline delete fails the reset and keeps the ledger.
+#[tokio::test]
+async fn a_failed_baseline_delete_fails_the_reset_and_keeps_the_ledger() {
+    let db = db().await;
+    usage(&db, "u1", "r1", "claude", 10).await;
+    sqlx::query("INSERT INTO run_usage_baseline (run_id, model_usage, carries_over, updated_at) VALUES ('r1', '{}', 0, 'c')")
+        .execute(&db)
+        .await
+        .unwrap();
+    sqlx::query("CREATE TRIGGER no_clear BEFORE DELETE ON run_usage_baseline BEGIN SELECT RAISE(ABORT, 'locked'); END")
+        .execute(&db)
+        .await
+        .unwrap();
+    let err = clear_usage_ledger(&db).await.unwrap_err();
+    assert!(err.contains("locked"), "{err}");
+    assert_eq!((count(&db, "run_usage").await, count(&db, "run_usage_baseline").await), (1, 1));
 }

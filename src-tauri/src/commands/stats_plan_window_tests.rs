@@ -72,7 +72,7 @@ fn weekly_window_picks_highest_utilization() {
             "seven_day_opus": { "utilization": 71.0, "resets_at": future },
         },
     });
-    let v = weekly_window(&snap, 120).expect("weekly window");
+    let v = weekly_window(&snap, 120, true).expect("weekly window");
     assert_eq!(v.utilization.round() as i64, 71);
 }
 
@@ -131,4 +131,54 @@ fn badge_status_reports_quota_warn_without_touching_is_over() {
     let off = plan_display_status(Some(&snap), 120, 0);
     assert!(!off.is_quota_warn && off.quota_warn_windows.is_empty());
     assert_eq!((off.is_warning, off.is_over), (status.is_warning, status.is_over));
+}
+
+fn weekly(seven_day: serde_json::Value, opus: serde_json::Value) -> serde_json::Value {
+    serde_json::json!({
+        "captured_at": Utc::now().to_rfc3339(),
+        "rate_limits_available": true,
+        "windows": { "seven_day": seven_day, "seven_day_opus": opus },
+    })
+}
+
+/// The server's `blocked` is the binding verdict even when another weekly window shows a higher %.
+#[test]
+fn weekly_window_prefers_a_blocked_window_over_a_higher_one() {
+    let future = (Utc::now() + Duration::hours(48)).to_rfc3339();
+    let snap = weekly(
+        serde_json::json!({ "utilization": 60.0, "resets_at": future, "status": "allowed" }),
+        serde_json::json!({ "utilization": 40.0, "resets_at": future, "status": "blocked" }),
+    );
+    let v = weekly_window(&snap, 120, true).expect("weekly window");
+    assert_eq!((v.status.as_deref(), v.utilization.round() as i64), (Some("blocked"), 40));
+    // Two blocked windows: the higher % wins.
+    let both = weekly(
+        serde_json::json!({ "utilization": 70.0, "resets_at": future, "status": "blocked" }),
+        serde_json::json!({ "utilization": 40.0, "resets_at": future, "status": "blocked" }),
+    );
+    assert_eq!(weekly_window(&both, 120, true).expect("weekly window").utilization.round() as i64, 70);
+}
+
+/// A rolled-over `blocked` predates its reset: it does not outrank a live window.
+#[test]
+fn weekly_window_ignores_a_rolled_over_block() {
+    let future = (Utc::now() + Duration::hours(48)).to_rfc3339();
+    let past = (Utc::now() - Duration::minutes(5)).to_rfc3339();
+    let snap = weekly(
+        serde_json::json!({ "utilization": 30.0, "resets_at": future, "status": "allowed" }),
+        serde_json::json!({ "utilization": 90.0, "resets_at": past, "status": "blocked" }),
+    );
+    let v = weekly_window(&snap, 120, true).expect("weekly window");
+    assert_eq!((v.status.as_deref(), v.utilization.round() as i64), (Some("allowed"), 30));
+}
+
+/// The % warning tier stays on the highest weekly %; the block itself shows through `status`.
+#[test]
+fn quota_warn_keeps_the_highest_weekly_window() {
+    let future = (Utc::now() + Duration::hours(48)).to_rfc3339();
+    let snap = weekly(
+        serde_json::json!({ "utilization": 85.0, "resets_at": future, "status": "allowed" }),
+        serde_json::json!({ "utilization": 82.0, "resets_at": future, "status": "blocked" }),
+    );
+    assert_eq!(periods(&quota_warn_windows(&snap, 120, 80)), vec![("week", 85)]);
 }

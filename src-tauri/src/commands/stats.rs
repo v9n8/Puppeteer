@@ -471,22 +471,23 @@ pub async fn reset_usage_stats(
         }
     }
 
-    let res = sqlx::query("DELETE FROM run_usage")
-        .execute(db.inner())
-        .await
-        .map_err(|e| e.to_string())?;
-    let _ = sqlx::query("DELETE FROM run_usage_baseline")
-        .execute(db.inner())
-        .await;
+    let usage_cleared = clear_usage_ledger(db.inner()).await?;
 
     if runs_deleted > 0 {
         crate::slack_threads::emit_all_changed(&app);
         crate::item_links::emit_changed(&app, None);
     }
-    Ok(ResetResult {
-        runs_deleted,
-        usage_cleared: res.rows_affected(),
-    })
+    Ok(ResetResult { runs_deleted, usage_cleared })
+}
+
+/// Empty the usage ledger and every run's baseline in one transaction (a baseline left over a
+/// wiped ledger skews the next live turn); returns the ledger rows removed.
+async fn clear_usage_ledger(db: &Db) -> Result<u64, String> {
+    let mut tx = db.begin().await.map_err(|e| e.to_string())?;
+    let res = sqlx::query("DELETE FROM run_usage").execute(&mut *tx).await.map_err(|e| e.to_string())?;
+    sqlx::query("DELETE FROM run_usage_baseline").execute(&mut *tx).await.map_err(|e| e.to_string())?;
+    tx.commit().await.map_err(|e| e.to_string())?;
+    Ok(res.rows_affected())
 }
 
 // ── Run-blocking budget guardrail ──────────────────────────────────────────
@@ -671,11 +672,16 @@ fn window_key_to_period(key: &str) -> &'static str {
 
 /// Highest-utilization weekly window (all-models `seven_day` plus the per-model
 /// weekly windows when present) — the binding weekly constraint for the guardrail.
-fn weekly_window(snapshot: &serde_json::Value, stale_secs: i64) -> Option<PlanWindowView> {
+/// `blocked_first`: a window the server marks `blocked` (not rolled over) wins over a
+/// higher % that is not, so the guardrail sees the block.
+fn weekly_window(snapshot: &serde_json::Value, stale_secs: i64, blocked_first: bool) -> Option<PlanWindowView> {
+    let rank = |v: &PlanWindowView| {
+        (blocked_first && !v.rolled_over && v.status.as_deref() == Some("blocked"), v.utilization)
+    };
     let mut best: Option<PlanWindowView> = None;
     for k in ["seven_day", "seven_day_opus", "seven_day_sonnet"] {
         if let Some(v) = plan_window_by_key(k, snapshot, stale_secs) {
-            let better = best.as_ref().map(|b| v.utilization > b.utilization).unwrap_or(true);
+            let better = best.as_ref().map(|b| rank(&v) > rank(b)).unwrap_or(true);
             if better {
                 best = Some(v);
             }
@@ -689,15 +695,16 @@ pub(crate) fn parse_quota_warn_percent(value: &str) -> i64 {
     value.trim().parse::<i64>().unwrap_or(0).clamp(0, 100)
 }
 
-/// The windows the guardrail checks (rolling 5h, binding weekly) that reached
-/// `warn_percent`. A rolled-over window is skipped: its % predates the reset.
+/// The windows the guardrail checks (rolling 5h, highest weekly %: a % tier, so a
+/// `blocked` status does not reorder it) that reached `warn_percent`. A rolled-over
+/// window is skipped: its % predates the reset.
 fn quota_warn_windows(snapshot: &serde_json::Value, stale_secs: i64, warn_percent: i64) -> Vec<QuotaWarnWindow> {
     if warn_percent <= 0 {
         return Vec::new();
     }
     [
         (plan_window_by_key("five_hour", snapshot, stale_secs), "5h"),
-        (weekly_window(snapshot, stale_secs), "week"),
+        (weekly_window(snapshot, stale_secs, false), "week"),
     ]
     .into_iter()
     .filter_map(|(view, period)| {
@@ -938,7 +945,7 @@ pub async fn budget_status_for(
         .and_then(|j| serde_json::from_str::<serde_json::Value>(j).ok())
     {
         let five = plan_window_by_key("five_hour", &snapshot, stale_secs);
-        let week = weekly_window(&snapshot, stale_secs);
+        let week = weekly_window(&snapshot, stale_secs, true);
         if five.is_some() || week.is_some() {
             let mut is_over = false;
             let mut is_warning = false;

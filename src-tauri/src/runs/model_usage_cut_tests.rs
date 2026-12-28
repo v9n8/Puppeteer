@@ -154,3 +154,24 @@ async fn a_fresh_session_is_all_new_after_an_earlier_result_in_its_process() {
     let cur = opus(300, 3.5);
     assert_eq!(live_turn_usage(&db, "R", &cur, Some("2.1.288"), 1).await, Some(LiveTurn::Usage(cur)));
 }
+
+#[tokio::test]
+async fn clearing_a_baseline_deletes_it() {
+    let db = db().await;
+    set(&db, "R", &Baseline::fresh()).await;
+    clear_baseline(&db, "R").await;
+    assert_eq!(load_baseline(&db, "R").await, None);
+}
+
+/// A delete that fails leaves the stale baseline, so it must show in the log. Current-thread test:
+/// the capture is thread-local.
+#[tokio::test]
+async fn a_failed_baseline_clear_is_logged() {
+    let db = db().await;
+    db.close().await;
+    let (lines, guard) = crate::log_capture::at(tracing::Level::WARN).with_second_dispatcher().start();
+    clear_baseline(&db, "R").await;
+    drop(guard);
+    let text = lines.text();
+    assert!(text.contains("usage_baseline_clear_failed") && text.contains("run_id=R"), "{text}");
+}

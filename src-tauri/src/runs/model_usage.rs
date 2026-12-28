@@ -428,10 +428,11 @@ pub async fn commit_live_turn(
 /// Forget a run's baseline — when its ledger is replaced by a transcript
 /// rebuild, the next live turn has to start over the legacy way.
 pub async fn clear_baseline(db: &SqlitePool, run_id: &str) {
-    let _ = sqlx::query("DELETE FROM run_usage_baseline WHERE run_id = ?")
-        .bind(run_id)
-        .execute(db)
-        .await;
+    // Callers are cleaning up after a rebuild and cannot do better than log; a stale baseline
+    // left here skews the next live turn, so it must show.
+    if let Err(e) = sqlx::query("DELETE FROM run_usage_baseline WHERE run_id = ?").bind(run_id).execute(db).await {
+        tracing::warn!(event = "usage_baseline_clear_failed", run_id = %run_id, error = %e);
+    }
 }
 
 const REBUILD_KEY: &str = "run_usage_rebuilt_from_logs_v1";
