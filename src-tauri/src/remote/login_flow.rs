@@ -29,7 +29,7 @@ pub async fn offer(db: &Db) -> Option<(Keypair, Option<Vec<u8>>, String)> {
     let salt = crate::remote::login::login_salt(db).await;
     let alias = crate::remote::device_alias(db).await;
     let code = crate::remote::login::login_code(alias.as_deref());
-    let login_identity = login_identity::identity().map(|id| sign_offer(&id, &code, &keypair.public, salt.as_deref()));
+    let login_identity = login_identity::identity().await.map(|id| sign_offer(&id, &code, &keypair.public, salt.as_deref()));
     let offer = HandshakePayload::HsOffer {
         host_pub: pairing_hex(&keypair.public),
         host_fingerprint: fingerprint,

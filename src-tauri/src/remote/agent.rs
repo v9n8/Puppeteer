@@ -219,7 +219,7 @@ async fn connect_once(
     // cannot keep up, so a slow phone never grows Host memory without bound.
     let (out_tx, mut out_rx) = crate::remote::outbound::channel();
     use crate::remote::relay_proof as rp;
-    let (proof, mut proof_w) = rp::ListenProof::start(crate::remote::login_identity::identity(), &rp::LOGIN_SLOT_TAKEN);
+    let (proof, mut proof_w) = rp::ListenProof::start(crate::remote::login_identity::identity().await, &rp::LOGIN_SLOT_TAKEN);
     let writer = tokio::spawn(async move {
         while let Some(env) = out_rx.recv().await {
             let env = proof_w.attach(env).await;
@@ -445,7 +445,7 @@ async fn sync_login_listen(
     login_listening: &mut Option<String>,
     login: &mut Option<LoginPending>,
 ) {
-    let want = if crate::secrets::has_remote_master_password() {
+    let want = if crate::remote::keychain::has_master_password().await {
         let alias = crate::remote::device_alias(&deps.db).await;
         Some(crate::remote::login::login_code(alias.as_deref()))
     } else {
@@ -543,7 +543,7 @@ async fn handle_login_frame(
                 *login = None;
                 return;
             }
-            let Some(password) = crate::secrets::get_remote_master_password() else { return };
+            let Some(password) = crate::remote::keychain::master_password().await else { return };
             let opened = crate::remote::login::open_login(&deps.db, password, l.salt.clone(), |psk| {
                 Session::new(psk, &l.keypair, &controller_pub).ok().and_then(|s| s.open(&cipher).ok().map(|pt| (s, pt)))
             })
@@ -977,7 +977,7 @@ async fn try_authenticate_first_frame(
 
     // Reconnect secret, then master password, then OTP (`room_gate::secrets`);
     // the gate frame's version byte picks v2 or the outdated-controller refusal.
-    let master_password = crate::secrets::get_remote_master_password();
+    let master_password = crate::remote::keychain::master_password().await;
     let tried = room_gate::secrets(&session_secret, master_password.as_deref(), &otp, otp_expired, attempts_left);
     let opened = match room_gate::open(&link_secret, &keypair, &controller_pub, room_nonce.as_ref(), &tried, cipher) {
         room_gate::GateOpen::V2(s, p) => Some((s, p)),

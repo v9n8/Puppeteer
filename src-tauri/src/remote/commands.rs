@@ -9,7 +9,7 @@
 use crate::db::Db;
 use crate::remote::audit::{self, AuditEntry};
 use crate::remote::protocol::LinkPayload;
-use crate::remote::{self, session, session_store, RemoteState};
+use crate::remote::{self, keychain, session, session_store, RemoteState};
 use crate::runs::{BrokerApprovals, RunRegistry};
 use serde::Serialize;
 use tauri::{AppHandle, State};
@@ -79,7 +79,7 @@ pub async fn remote_set_config(
     remote::set_setting(db.inner(), remote::KEY_RELAY_URL, relay_url).await?;
     if let Some(token) = auth_token {
         if !token.trim().is_empty() {
-            crate::secrets::set_remote_auth_token(token.trim()).map_err(|e| e.to_string())?;
+            keychain::set_auth_token(token.trim().to_string()).await?;
         }
     }
     let _ = remote::ensure_device_id(db.inner()).await;
@@ -186,13 +186,15 @@ pub async fn remote_end_session(
         None => session_store::load().await.map(|c| c.session_secret),
     };
     let run_id = bound.map(|b| b.run_id);
+    // Before the DB wait: with nothing bound, the agent's next connect rehydrates whatever credential
+    // is still stored, and would bring this session back.
+    session_store::forget().await;
     // The devices that subscribed through this session stop being notified.
     if let Some(secret) = secret {
         crate::remote::push::forget_session(db.inner(), &secret).await;
     }
     // The agent sees no bound session and revokes its relay listen + room.
     state.announce_signal.notify_one();
-    session_store::forget().await;
     state.subscriptions.lock().await.clear();
     *state.focus_run_id.lock().await = None;
     state
@@ -282,7 +284,7 @@ pub async fn remote_set_master_password(
     state: State<'_, RemoteState>,
     password: String,
 ) -> Result<(), String> {
-    crate::secrets::set_remote_master_password(&password).map_err(|e| e.to_string())?;
+    keychain::set_master_password(password.clone()).await?;
     sign_out_controllers(state.inner()).await;
     // Password login is available exactly while a master password is set.
     state.announce_signal.notify_one();
@@ -387,8 +389,7 @@ pub async fn remote_status(
             None => (None, false),
         }
     };
-    let session_idle_expires_at =
-        crate::secrets::get_remote_session().map(|s| s.idle_expires_at);
+    let session_idle_expires_at = session_store::load().await.map(|s| s.idle_expires_at);
     // Only meaningful while a controller is actually attached; a stale focus
     // from a closed session would make the desktop mark the wrong run as live.
     let (focus_run_id, subscribed_run_ids) = if session_authenticated {
@@ -404,8 +405,8 @@ pub async fn remote_status(
         connected: state.connected.load(std::sync::atomic::Ordering::SeqCst),
         reconnecting: state.reconnecting.load(std::sync::atomic::Ordering::SeqCst),
         relay_url,
-        has_auth_token: crate::secrets::has_remote_auth_token(),
-        has_master_password: crate::secrets::has_remote_master_password(),
+        has_auth_token: keychain::has_auth_token().await,
+        has_master_password: keychain::has_master_password().await,
         has_login_salt: remote::login::stored_salt(db.inner()).await.is_some(),
         login_legacy_salt: remote::login::legacy_salt_accepted(db.inner()).await,
         login_slot_taken: remote::relay_proof::LOGIN_SLOT_TAKEN.load(std::sync::atomic::Ordering::SeqCst),

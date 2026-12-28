@@ -91,7 +91,7 @@ pub(crate) fn credential_of(b: &BoundSession, idle_expires_at: u64) -> RemoteSes
 
 /// The error of a Keychain write run on the blocking pool: the write's own, or its task's panic.
 /// Only the error text, never the credential.
-fn failure(done: Result<anyhow::Result<()>, JoinError>) -> Option<String> {
+pub(crate) fn failure(done: Result<anyhow::Result<()>, JoinError>) -> Option<String> {
     match done {
         Ok(Ok(())) => None,
         Ok(Err(e)) => Some(e.to_string()),

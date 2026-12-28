@@ -60,3 +60,22 @@ fn a_new_link_is_bound_before_the_old_credential_is_forgotten() {
     let (bind, forget) = bind_and_forget_offsets(&reverted);
     assert!(forget.unwrap() < bind.unwrap());
 }
+
+/// Where `remote_end_session` drops the stored credential and where it waits on the DB for the push
+/// rows, in its body.
+fn end_session_offsets(src: &str) -> (Option<usize>, Option<usize>) {
+    let start = src.find("pub async fn remote_end_session").expect("remote_end_session is gone");
+    let body = &src[start..];
+    let body = &body[..body.find("#[tauri::command]").unwrap_or(body.len())];
+    (body.find("session_store::forget()"), body.find("push::forget_session("))
+}
+
+/// Once the session is out of `bound`, the agent's connect-time rehydrate reads the stored credential:
+/// it must be gone before the DB wait, or the ended session comes back.
+#[test]
+fn an_ended_session_is_forgotten_before_the_db_wait() {
+    let src = include_str!("commands.rs");
+    let (forget, db) = end_session_offsets(src);
+    let (forget, db) = (forget.expect("forget call is gone"), db.expect("forget_session call is gone"));
+    assert!(forget < db, "remote_end_session waits on the DB before it forgets the credential");
+}

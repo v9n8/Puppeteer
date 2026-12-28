@@ -150,9 +150,10 @@ pub async fn remote_check_relay(
     relay_url: String,
     auth_token: Option<String>,
 ) -> Result<RelayCheck, String> {
-    let token = auth_token
-        .filter(|t| !t.trim().is_empty())
-        .or_else(crate::secrets::get_remote_auth_token);
+    let token = match auth_token.filter(|t| !t.trim().is_empty()) {
+        Some(t) => Some(t),
+        None => remote::keychain::auth_token().await,
+    };
     // Not `ensure_device_id`: this check must not write a setting.
     let device_id = remote::get_setting(db.inner(), remote::KEY_DEVICE_ID)
         .await

@@ -37,8 +37,16 @@ pub struct IdentityPin {
 
 /// This Host's login identity, made and stored on first need. `None` when the
 /// keychain cannot keep it: the Host then runs without one (no relay proof, no
-/// signed offers) rather than with a key that vanishes on restart.
-pub fn identity() -> Option<Identity> {
+/// signed offers) rather than with a key that vanishes on restart. Read on the
+/// blocking pool: a keychain prompt must not stall an async worker.
+pub async fn identity() -> Option<Identity> {
+    tokio::task::spawn_blocking(load_identity).await.unwrap_or_else(|e| {
+        tracing::warn!(event = "remote_login_identity_unavailable", reason = "task_failed", panicked = e.is_panic());
+        None
+    })
+}
+
+fn load_identity() -> Option<Identity> {
     let seed = crate::secrets::get_or_create_remote_login_identity(|| {
         tracing::info!(event = "remote_login_identity_generated");
         pairing_hex(&Identity::generate_seed())
@@ -82,7 +90,7 @@ pub fn pin_of(id: &Identity, login_code: String) -> IdentityPin {
 /// even without a master password, so already-paired controllers are pinned
 /// before their first password login.
 pub async fn pin(db: &Db) -> Option<IdentityPin> {
-    let id = identity()?;
+    let id = identity().await?;
     let alias = crate::remote::device_alias(db).await;
     Some(pin_of(&id, crate::remote::login::login_code(alias.as_deref())))
 }
@@ -128,8 +136,8 @@ mod tests {
 
     #[test]
     fn the_identity_is_made_once_and_kept() {
-        let a = identity().expect("the test keychain keeps it");
-        let b = identity().expect("second read");
+        let a = load_identity().expect("the test keychain keeps it");
+        let b = load_identity().expect("second read");
         assert_eq!(a.public, b.public);
     }
 

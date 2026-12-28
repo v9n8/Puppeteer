@@ -150,8 +150,13 @@ impl PushHub {
     }
 }
 
-/// The VAPID key, generated and stored in the Keychain on first use.
-pub fn vapid_key() -> Result<SecretKey, String> {
+/// The VAPID key, generated and stored in the Keychain on first use. Read on the
+/// blocking pool: a Keychain prompt must not stall an async worker.
+pub async fn vapid_key() -> Result<SecretKey, String> {
+    tokio::task::spawn_blocking(load_vapid_key).await.unwrap_or_else(|e| Err(e.to_string()))
+}
+
+fn load_vapid_key() -> Result<SecretKey, String> {
     let b64 = crate::secrets::get_or_create_remote_vapid_key(|| {
         tracing::info!(event = "remote_push_vapid_generated");
         crypto::b64url(&crypto::generate_secret_key().to_bytes())
@@ -164,7 +169,14 @@ pub fn vapid_key() -> Result<SecretKey, String> {
 
 /// The VAPID key only if one exists (the dispatcher never mints one: without
 /// it there can be no subscription to send to).
-fn existing_vapid_key() -> Option<SecretKey> {
+async fn existing_vapid_key() -> Option<SecretKey> {
+    tokio::task::spawn_blocking(load_existing_vapid_key).await.unwrap_or_else(|e| {
+        tracing::warn!(event = "remote_push_vapid_read_failed", error = %e);
+        None
+    })
+}
+
+fn load_existing_vapid_key() -> Option<SecretKey> {
     crate::secrets::get_remote_vapid_key()
         .and_then(|b64| crypto::b64url_decode(&b64))
         .and_then(|b| SecretKey::from_slice(&b).ok())
@@ -337,7 +349,7 @@ async fn release_waiting(hub: &PushHub, gate: &mut DeskGate) -> Option<BurstCoun
 
 /// Send one burst to every device that opted into what happened, all at once.
 async fn flush(hub: &PushHub, db: &Db, counts: BurstCounts) {
-    let Some(vapid) = existing_vapid_key() else { return };
+    let Some(vapid) = existing_vapid_key().await else { return };
     // A row subscribed with another key can never verify: drop, not retry.
     store::remove_other_keys(db, &vapid_public_key(&vapid)).await;
     let subs = match store::list(db).await {
@@ -357,7 +369,7 @@ async fn flush(hub: &PushHub, db: &Db, counts: BurstCounts) {
 
 /// Send the test notification to one device.
 pub async fn send_test(hub: &PushHub, db: &Db, sub: &store::Subscription) -> send::Outcome {
-    let vapid = match vapid_key() {
+    let vapid = match vapid_key().await {
         Ok(k) => k,
         Err(e) => return send::Outcome::Failed(e),
     };

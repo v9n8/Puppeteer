@@ -117,7 +117,7 @@ fn hub(ctx: &HandlerCtx) -> Option<super::PushHub> {
 
 /// Reply with the VAPID key (minted on first use) and this device's state.
 async fn send_config(ctx: &HandlerCtx, endpoint: Option<&str>) -> Result<(), &'static str> {
-    let key = super::vapid_key().map_err(|e| {
+    let key = super::vapid_key().await.map_err(|e| {
         tracing::warn!(event = "remote_push_vapid_unavailable", error = %e);
         "push_unavailable"
     })?;
@@ -158,7 +158,7 @@ fn visibility(ctx: &HandlerCtx, cmd: &CmdPayload) -> Result<(), &'static str> {
 
 async fn subscribe(ctx: &HandlerCtx, cmd: &CmdPayload) -> Result<(), &'static str> {
     let sub = validate_subscribe(cmd).map_err(RejectReason::as_str)?;
-    let key = super::vapid_key().map_err(|_| "push_unavailable")?;
+    let key = super::vapid_key().await.map_err(|_| "push_unavailable")?;
     let vapid_public = super::vapid_public_key(&key);
     let now = chrono::Utc::now().to_rfc3339();
     let row = store::NewRow {

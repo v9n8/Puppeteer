@@ -27,6 +27,7 @@ pub mod data;
 pub mod forward_reads;
 pub mod forwarder;
 pub mod handler;
+pub(crate) mod keychain;
 #[cfg(test)]
 pub(crate) mod lock_scan;
 pub mod log_replay;
@@ -199,12 +200,15 @@ impl RemoteState {
         registry: &RunRegistry,
         broker_approvals: &BrokerApprovals,
     ) -> Result<(), String> {
+        // Read before the agent lock (see `start_locked`), and only when a start
+        // will happen: a running agent or a disabled Remote never prompts.
+        let auth_token = if !self.is_running().await && features::is_on(db, FEATURE).await { keychain::auth_token().await } else { None };
         let mut slot = self.agent.lock().await;
         // Checked under the agent lock: a switch turned off meanwhile has its
         // `follow` wait here, and it stops what this starts.
         features::require(db, FEATURE).await?;
         set_setting(db, KEY_ENABLED, "true").await?;
-        self.start_locked(&mut slot, app, db, registry, broker_approvals).await
+        self.start_locked(&mut slot, app, db, registry, broker_approvals, auth_token).await
     }
 
     /// Stop the agent task if running and wait for it to tear down its room.
@@ -223,21 +227,24 @@ impl RemoteState {
         registry: &RunRegistry,
         broker_approvals: &BrokerApprovals,
     ) {
+        // Read before the agent lock (see `start_locked`), and only when a start
+        // will happen: a running agent or a disabled Remote never prompts. A
+        // write that turns it on meanwhile runs its own `follow` / `enable`.
+        let auth_token = if !self.is_running().await && agent_wanted(db).await { keychain::auth_token().await } else { None };
         let mut slot = self.agent.lock().await;
-        let enabled = get_setting(db, KEY_ENABLED).await.is_some_and(|v| v == "true");
-        // A failed read counts as off, as in `features::is_on`.
-        let tree = features::commands::load(db).await.unwrap_or_default();
-        if !wants_agent(enabled, &tree) {
+        if !agent_wanted(db).await {
             self.stop_locked(&mut slot).await;
             return;
         }
-        if let Err(e) = self.start_locked(&mut slot, app, db, registry, broker_approvals).await {
+        if let Err(e) = self.start_locked(&mut slot, app, db, registry, broker_approvals, auth_token).await {
             tracing::warn!(event = "remote_autostart_failed", error = %e);
         }
     }
 
     /// Spawn the agent unless it runs, and run its Web Push dispatcher while
-    /// [`PUSH_FEATURE`] is on. Caller holds the agent lock.
+    /// [`PUSH_FEATURE`] is on. Caller holds the agent lock, so the caller reads
+    /// `auth_token` before taking it: `is_running` (the Remote panel, the
+    /// keep-awake tick) waits on that lock, and a Keychain prompt can stay open.
     async fn start_locked(
         &self,
         slot: &mut Option<AgentControl>,
@@ -245,6 +252,7 @@ impl RemoteState {
         db: &Db,
         registry: &RunRegistry,
         broker_approvals: &BrokerApprovals,
+        auth_token: Option<String>,
     ) -> Result<(), String> {
         if slot.is_none() {
             let relay_url = get_setting(db, KEY_RELAY_URL).await.unwrap_or_default();
@@ -252,8 +260,8 @@ impl RemoteState {
                 return Err("relay URL is not configured".to_string());
             }
             check_relay_url(&relay_url)?;
-            let auth_token = crate::secrets::get_remote_auth_token()
-                .ok_or_else(|| "relay auth token is not set (enable requires a token)".to_string())?;
+            let auth_token =
+                auth_token.ok_or_else(|| "relay auth token is not set (enable requires a token)".to_string())?;
             let device_id = ensure_device_id(db).await?;
 
             let (stop_tx, stop_rx) = tokio::sync::watch::channel(false);
@@ -309,6 +317,14 @@ impl RemoteState {
             .store(false, std::sync::atomic::Ordering::SeqCst);
         relay_proof::LOGIN_SLOT_TAKEN.store(false, std::sync::atomic::Ordering::SeqCst);
     }
+}
+
+/// [`wants_agent`] over the settings as stored now.
+async fn agent_wanted(db: &Db) -> bool {
+    let enabled = get_setting(db, KEY_ENABLED).await.is_some_and(|v| v == "true");
+    // A failed read counts as off, as in `features::is_on`.
+    let tree = features::commands::load(db).await.unwrap_or_default();
+    wants_agent(enabled, &tree)
 }
 
 /// Whether the relay agent should run: the owner turned Remote Control on

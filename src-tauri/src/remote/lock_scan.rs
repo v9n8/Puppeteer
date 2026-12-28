@@ -21,7 +21,7 @@
 
 /// Text of a Keychain call: the `secrets` module itself and the `session_store` wrappers around it.
 pub(crate) const KEYCHAIN_CALLS: &[&str] =
-    &["secrets::", "session_store::load", "session_store::persist", "session_store::forget"];
+    &["secrets::", "session_store::load", "session_store::persist", "session_store::forget", "keychain::"];
 
 /// One held region: the 1-based line of the lock and the (blanked) source it covers.
 pub(crate) struct Held {
@@ -61,6 +61,28 @@ pub(crate) fn regions_containing(src: &str, lock: &str, needle: &str) -> Vec<Str
         .filter(|h| h.text.contains(needle))
         .map(|h| format!("line {}: {}", h.line, h.text))
         .collect()
+}
+
+/// Every `secrets::` call inside an `async fn` body of `src` that is not handed to `spawn_blocking`
+/// on the same line, formatted for an assertion message. A Keychain call there blocks the async
+/// worker (and every task queued on it) while a macOS prompt is open.
+pub(crate) fn secrets_calls_in_async_fns(src: &str) -> Vec<String> {
+    let code = blank(src);
+    let mut out = Vec::new();
+    let mut at = 0;
+    while let Some(start) = find(&code, b"async fn ", at) {
+        let open = open_brace(&code, start);
+        let end = block_close(&code, open + 1);
+        let first_line = code[..open].iter().filter(|&&c| c == b'\n').count() + 1;
+        let body = String::from_utf8_lossy(&code[open..end.min(code.len())]).into_owned();
+        for (n, line) in body.lines().enumerate() {
+            if line.contains("secrets::") && !line.contains("spawn_blocking(") {
+                out.push(format!("line {}: {}", first_line + n, line.trim()));
+            }
+        }
+        at = end.max(start + 1);
+    }
+    out
 }
 
 fn region_end(code: &[u8], at: usize, after: usize) -> usize {
