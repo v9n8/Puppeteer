@@ -22,7 +22,7 @@ test('the file tab asks for focus, the file window does not', () => {
 })
 
 test('takeQuote focuses the composer only when asked', () => {
-  const src = read('../../components/sessions/useRunComposer.ts')
+  const src = read('../../components/sessions/useComposerDraft.ts')
   const start = src.indexOf('function takeQuote(')
   const body = src.slice(start, src.indexOf('\n  }\n', start))
   assert.match(body, /focus\?: boolean/)

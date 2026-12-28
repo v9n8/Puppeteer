@@ -18,8 +18,9 @@ test('UR-55: the account menu lists names only — no usage figures, email, "Def
   assert.match(menu, /t\('run\.accountMenu\.expiredShort'\)/)
   assert.doesNotMatch(menu, /accountUsage|followsProject|run\.accountMenu\.manage|a\.detail/)
   assert.match(read('../../components/sessions/useComposerModelPicker.ts'), /accountMenuRows\(/)
-  const composer = read('../../components/sessions/useRunComposer.ts')
-  assert.doesNotMatch(composer, /defaultClaudeAccountLabel|claudeAccountDefaultWith/)
+  for (const file of ['useRunComposer.ts', 'useComposerAccount.ts']) {
+    assert.doesNotMatch(read(`../../components/sessions/${file}`), /defaultClaudeAccountLabel|claudeAccountDefaultWith/, file)
+  }
   assert.doesNotMatch(read('../../components/sessions/useComposerChips.ts'), /accountUsage/)
   for (const lang of ['en', 'vi']) {
     const run = json(`../../i18n/locales/${lang}/run.json`)

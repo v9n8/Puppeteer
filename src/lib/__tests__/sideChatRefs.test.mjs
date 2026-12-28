@@ -238,9 +238,10 @@ test('wiring: old and pasted side chat tokens become chips, never while typing',
 test('wiring: the chips are part of the draft and leave with the message that took them', () => {
   const composer = read('../../components/sessions/useRunComposer.ts')
   assert.match(composer, /const draftSideChats = ref<string\[\]>\(\[\]\)/)
-  assert.match(composer, /draftSideChats\.value = draft\?\.sideChats \?\? \[\]/)
-  assert.match(composer, /quotes: draftQuotes\.value,\n\s*sideChats: draftSideChats\.value,\n\s*\}/)
-  assert.match(composer, /\[followUpInput, pendingImages, pendingFiles, draftQuotes, draftSideChats\]/)
+  const draft = read('../../components/sessions/useComposerDraft.ts')
+  assert.match(draft, /draftSideChats\.value = draft\?\.sideChats \?\? \[\]/)
+  assert.match(draft, /quotes: draftQuotes\.value,\n\s*sideChats: draftSideChats\.value,\n\s*\}/)
+  assert.match(draft, /\[followUpInput, pendingImages, pendingFiles, draftQuotes, draftSideChats\]/)
   assert.match(composer, /\|\| !!draftQuotes\.value\.length \|\| !!draftSideChats\.value\.length/)
   assert.match(composer, /takePendingFilePaths\(\), quotes, sideChats \}\)/)
   assert.match(composer, /draftSideChats\.value = draftSideChats\.value\.filter\(\(s\) => !sideChats\.includes\(s\)\)/)

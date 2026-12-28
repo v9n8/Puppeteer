@@ -143,7 +143,7 @@ test('the composer notice: checked off the send path, never blocks Send', () => 
   assert.match(notice, /:aria-label="t\('common\.close'\)"/)
   assert.doesNotMatch(notice, /disabled/)
   assert.match(read('src/components/sessions/RunComposer.vue'), /<RunSignInNotice \/>/)
-  for (const sendPath of ['src/stores/runs.ts', 'src/components/sessions/useRunComposer.ts']) {
+  for (const sendPath of ['src/stores/runs.ts', 'src/components/sessions/useRunComposer.ts', 'src/components/sessions/useComposerEditResend.ts']) {
     assert.doesNotMatch(read(sendPath), /check_engine_sign_in|signInCheck/, sendPath)
   }
 })

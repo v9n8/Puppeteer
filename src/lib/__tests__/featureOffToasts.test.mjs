@@ -29,11 +29,13 @@ const FILES = {
       "toast.error(t('sessionLink.pickerLinkFailed', { error: String(e) }))",
       "toastError(e, { fallback: t('sessionLink.pickerLinkFailed', { error: errorText(e, t) }) })",
     ],
-    ['toast.error(rewindErrorMessage(e, t))', 'toastError(e, { fallback: rewindErrorMessage(e, t) })'],
     [
       "toast.error(t('run.sendFailed', { error: String(e) }))",
       "toastError(e, { fallback: t('run.sendFailed', { error: errorText(e, t) }) })",
     ],
+  ],
+  'components/sessions/useComposerEditResend.ts': [
+    ['toast.error(rewindErrorMessage(e, t))', 'toastError(e, { fallback: rewindErrorMessage(e, t) })'],
   ],
   'components/notes/RegularNoteCreate.vue': [
     [

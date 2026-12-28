@@ -134,8 +134,8 @@ test('a session window opens or docks back only after the drafts are flushed', (
 })
 
 test('the composer flushes on a session switch and when it unmounts', () => {
+  assert.match(read('../../components/sessions/useComposerDraft.ts'), /watch\(currentRunId, \(id\) => \{ draftsStore\.flush\(\); restoreDraftFor\(id\) \}/)
   const src = read('../../components/sessions/useRunComposer.ts')
-  assert.match(src, /watch\(currentRunId, \(id\) => \{ draftsStore\.flush\(\); restoreDraftFor\(id\) \}/)
   const unmount = src.slice(src.indexOf('onUnmounted('))
   assert.match(unmount.slice(0, unmount.indexOf('\n  })')), /draftsStore\.flush\(\)/)
 })

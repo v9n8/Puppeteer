@@ -8,12 +8,12 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { useSelectionSurface } from '@/composables/useSelectionSurface'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { transcriptMarkdownSources } from '@/lib/selectionSurface'
-import { fileQuote, type DraftQuote, type QuoteSource } from '@/lib/quote'
+import type { DraftQuote } from '@/lib/quote'
 import { outgoingPrompt } from '@/lib/outgoingPrompt'
 import { runBudgetIsOver } from '@/lib/runBudget'
 import { resumeArgsOf, type QueuedPicks } from '@/lib/queuedPicks'
 import type { PromptAnchor, QuoteAnchor } from '@/lib/quoteAnchor'
-import { appendDraftQuote, registerQuoteComposer } from '@/lib/quoteAppend'
+import { registerQuoteComposer } from '@/lib/quoteAppend'
 import { composerStatus, turnBusy as isTurnBusy } from '@/lib/backgroundTasks'
 import { resumeStyleFor, slashCommandAction, slashCommandMessage } from '@/lib/slashCommand'
 import { linkTargetRun, type LinkTarget } from '@/lib/sessionLinks'
@@ -25,12 +25,8 @@ import type { TurnSide } from '@/lib/turnActions'
 import { resendEdit } from './useAutoSendEdit'
 import { canForkRun } from '@/lib/runFork'
 import { errorText } from '@/lib/featureGate'
-import { accountSwitchToastKey, engineAccountChoices, type AccountChoice } from '@/lib/accountMenu'
 import { currentUsageKey } from '@/lib/usageRing'
-import {
-  beginEdit, canEditResend, canRewind, editDraftOf, editResendRefusal, endEdit, rewindErrorMessage,
-  type EditSession, type SentMessage,
-} from '@/lib/editResend'
+import { canEditResend, canRewind, type EditSession, type SentMessage } from '@/lib/editResend'
 import { isRunningNow, unsentSteer, wasScheduled } from '@/lib/steerReturn'
 import type { ChatDraft } from '@/stores/chatDrafts'
 import { FILE_MENTION_EVENT } from '@/lib/fileEvents'
@@ -48,6 +44,9 @@ import { useComposerAttachments } from './useComposerAttachments'
 import { useComposerMention } from './useComposerMention'
 import { useComposerSlash } from './useComposerSlash'
 import { useComposerQueue } from './useComposerQueue'
+import { useComposerDraft } from './useComposerDraft'
+import { useComposerEditResend } from './useComposerEditResend'
+import { useComposerAccount } from './useComposerAccount'
 import { useSideChatSlash } from './useSideChatSlash'
 import { useQuestionAnswer } from './useQuestionAnswer'
 import { useComposerKeys } from './useComposerKeys'
@@ -59,7 +58,7 @@ import { useRunSettingsSlash } from './useRunSettingsSlash'
 export function useRunComposer(core: RunSessionCore, conductor: RunConductor, log: RunLog, header: RunHeaderInfo) {
   const {
     t, runsStore, live, conductorStore, draftsStore, claudeStore, codexStore, modelCatalog,
-    toast, projectId, project, accountDefaults, selection,
+    toast, projectId, project, selection,
     effectiveEngine, permissionMode, currentRunId, currentRun, currentIsSession, session,
     liveEntries, liveOutputLines, liveHasStream, currentStatus, currentSessionId, runLabel, uiLayout,
   } = core
@@ -71,7 +70,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     outputEl, historyEl, viewingLog, historyEntries, historyHasStream,
     isViewingHistory, stickToBottom,
     scrollOutputToBottom, scrollMemory, bookmarkState, toggleBookmark, rewindTarget,
-    clearHistoryView, loadRunLog, loadQuotes, noteSentQuotes, forkRun, onRewound, promptNumber,
+    clearHistoryView, loadRunLog, loadQuotes, noteSentQuotes, forkRun,
     seedLiveFromHistory, selectionQuote,
   } = log
   const {
@@ -246,69 +245,12 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   const editing = ref<EditSession<ChatDraft> | null>(null)
   const editingMessage = computed(() => (editing.value && editing.value.runId === currentRunId.value ? editing.value : null))
   const rewindingEdit = ref(false)
-  const savingAccount = ref(false)
 
-  const effectiveProjectClaudeAccountId = computed(() => accountDefaults.value.claude ?? '')
-  const selectedClaudeAccountId = computed(() => {
-    const run = currentRun.value
-    if (!run) return ''
-    // Empty = no pick (follows project/global). Only a run-level
-    // override pins a concrete account for this session.
-    return run.claude_account_id || ''
-  })
-  const showClaudeAccountSelect = computed(() =>
-    !!currentRun.value
-    && effectiveEngine.value === 'claude'
-    && (claudeStore.accounts.length > 0 || !!currentRun.value.claude_account_id),
-  )
-  // Codex works like Claude: no pick follows project → default account.
-  const effectiveProjectCodexAccountId = computed(() => accountDefaults.value.codex ?? '')
-  // The picked row of the Account tab, for either engine.
-  const selectedAccountId = computed(() =>
-    effectiveEngine.value === 'codex' ? currentRun.value?.codex_account_id || '' : selectedClaudeAccountId.value,
-  )
-  // The account menu's accounts (UR-55; ✓ / ★ / locked rows: lib/accountMenu).
-  // `value` null: the native Claude login, shown but not a choice.
-  const accountChoices = computed<AccountChoice[]>(() => {
-    const codex = effectiveEngine.value === 'codex'
-    if (!codex && !showClaudeAccountSelect.value) return [{ value: null, label: t('run.globalClaudeAccount'), usageKey: 'claude' }]
-    const run = currentRun.value
-    return engineAccountChoices(codex ? 'codex' : 'claude', (codex ? codexStore : claudeStore).accounts,
-      (codex ? run?.codex_account_id : run?.claude_account_id) ?? null,
-      t(codex ? 'run.missingCodexAccount' : 'run.missingClaudeAccount'), picker.lockOf)
-  })
-  // Allowed while a turn runs: the switch is stored and the next turn resumes
-  // under the new account (set_run_*_account copies nothing mid-turn).
-  const accountSelectDisabled = computed(() => sendingFollowUp.value || savingAccount.value)
-
-  async function handleAccountChange(value: string) {
-    const run = currentRun.value
-    if (!run) return
-    const next = value.trim() || null
-    const codex = effectiveEngine.value === 'codex'
-    if (((codex ? run.codex_account_id : run.claude_account_id) ?? null) === next) return
-    await switchRunAccount(run.id, codex ? 'codex' : 'claude', next ?? '')
-  }
-
-  // Put run `runId` on another `engine` account ('' = follow the default, for
-  // both engines). False when it did not change.
-  async function switchRunAccount(runId: string, engine: string, value: string): Promise<boolean> {
-    if (savingAccount.value) return false
-    const codex = engine === 'codex'
-    savingAccount.value = true
-    try {
-      const outcome = codex
-        ? await runsStore.setRunCodexAccount(runId, value || null)
-        : await runsStore.setRunClaudeAccount(runId, value || null)
-      toast.success(t(accountSwitchToastKey(codex ? 'codex' : 'claude', outcome)))
-      return true
-    } catch (e) {
-      toast.error(t(codex ? 'run.codexAccountUpdateFailed' : 'run.claudeAccountUpdateFailed', { error: errorText(e, t) }))
-      return false
-    } finally {
-      savingAccount.value = false
-    }
-  }
+  // ── Claude / Codex account: useComposerAccount ─────────────────────────────
+  const {
+    savingAccount, effectiveProjectClaudeAccountId, effectiveProjectCodexAccountId, selectedAccountId, accountChoices,
+    accountSelectDisabled, handleAccountChange, switchRunAccount,
+  } = useComposerAccount(core, { picker, sendingFollowUp })
 
   // ── Quota reached: the notice text lives in useQuotaNotice (V3-36) ────────
   // The usage row of the account this session runs `engine` on, as the chip
@@ -329,59 +271,13 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     takePendingImages,
   } = useComposerAttachments(core)
 
-  // ── Draft persistence ─────────────────────────────────────────────────────
-  // The composer's unsent draft (text, pasted images and attached files) is kept
-  // PER SESSION, keyed by run id: switching between sessions — or leaving the
-  // screen and coming back (the run reopens from the route / most-recent) —
-  // restores exactly that session's draft instead of a shared, easily-clobbered
-  // project-wide one. Mirrored to localStorage so it also survives app reloads.
-  // `restoringDraft` guards the persist watcher while we swap a session's draft in.
-  let restoringDraft = false
-
-  /** Put `draft` into the composer without saving it as the session's draft. */
-  function applyComposerDraft(draft: ChatDraft | null) {
-    restoringDraft = true
-    pendingImages.value = []
-    pendingFiles.value = []
-    followUpInput.value = draft?.text ?? ''
-    draftQuotes.value = draft?.quotes ?? []
-    draftSideChats.value = draft?.sideChats ?? []
-    for (const img of draft?.images ?? []) pushPendingImage(img.media_type, img.data)
-    for (const f of draft?.files ?? []) addPendingFile(f.path)
-    nextTick(() => { restoringDraft = false })
-  }
-
-  function composerDraft(): ChatDraft {
-    return {
-      text: followUpInput.value,
-      images: pendingImages.value.map(({ media_type, data }) => ({ media_type, data })),
-      files: pendingFiles.value.map(({ name, path }) => ({ name, path })),
-      quotes: draftQuotes.value,
-      sideChats: draftSideChats.value,
-    }
-  }
-
-  function restoreDraftFor(runId: string | null) {
-    // An edit in progress (UX-30) ends with its session; that session's draft
-    // never left the store.
-    editing.value = null
-    applyComposerDraft(runId ? draftsStore.get(runId) : null)
-  }
-
-  // Load the focused session's draft whenever it changes (initial open, session
-  // switch, new session). The persist watcher below then tracks edits for it.
-  watch(currentRunId, (id) => { draftsStore.flush(); restoreDraftFor(id) }, { immediate: true })
-
-  // While an edit is in the composer the stored draft is the one set aside for
-  // it, so a reload in the middle still finds that draft.
-  watch(
-    [followUpInput, pendingImages, pendingFiles, draftQuotes, draftSideChats],
-    () => {
-      if (restoringDraft || !currentRunId.value || editingMessage.value) return
-      draftsStore.set(currentRunId.value, composerDraft())
-    },
-    { deep: true },
-  )
+  // ── Draft persistence and quote cards: useComposerDraft ────────────────────
+  const {
+    applyComposerDraft, composerDraft, takeQuote, takeDraftQuote, addDraftQuote, removeDraftQuote, setDraftQuoteNote,
+  } = useComposerDraft(core, {
+    followUpInput, draftQuotes, draftSideChats, sendingFollowUp, editing, editingMessage,
+    pendingImages, pendingFiles, pushPendingImage, addPendingFile, focusComposer,
+  })
 
   // Selected text in the output (live or history) gets the shared selection
   // toolbar: quote it into this run's composer, translate it, copy it as the
@@ -463,39 +359,6 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     mirrored: () => !!currentRun.value?.mirrored,
   })
 
-  // A quote sent from a file window (lib/quoteAppend) for the run on screen goes
-  // into the composer, not the stored draft the watcher above would overwrite.
-  // Focus only when asked (a file tab of this window, RT-19): from a file window
-  // the user is still reading there.
-  function takeQuote(text: string, source: QuoteSource, note?: string, focus?: boolean) {
-    if (focus) focusComposer()
-    takeDraftQuote(fileQuote(crypto.randomUUID(), text, source, note))
-  }
-  function takeDraftQuote(q: DraftQuote) {
-    if (!sendingFollowUp.value) {
-      addDraftQuote(q)
-      return
-    }
-    // The send clears the composer when it returns: add the quote after that.
-    const runId = currentRunId.value
-    if (!runId) return
-    const stop = watch(sendingFollowUp, (busy) => {
-      if (busy) return
-      stop()
-      if (currentRunId.value === runId) addDraftQuote(q)
-      else appendDraftQuote(runId, q)
-    })
-  }
-
-  function addDraftQuote(q: DraftQuote) {
-    if (q.excerpt.trim()) draftQuotes.value = [...draftQuotes.value, q]
-  }
-  function removeDraftQuote(id: string) {
-    draftQuotes.value = draftQuotes.value.filter((q) => q.id !== id)
-  }
-  function setDraftQuoteNote(id: string, note: string) {
-    draftQuotes.value = draftQuotes.value.map((q) => (q.id === id ? { ...q, note } : q))
-  }
   onBeforeUnmount(registerQuoteComposer({ runId: () => currentRunId.value, append: takeQuote, add: takeDraftQuote, focus: focusComposer }))
 
   const chatEligible = computed(() => {
@@ -765,75 +628,12 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     return wasScheduled(result, taken) // "Send at" queued it: handled
   }
 
-  // ── Edit and resend (UX-30) ───────────────────────────────────────────────
-  // The message goes into the composer; the draft waits in the store. Send
-  // rewinds to just before it, then sends the edit. A refused or failed rewind
-  // sends nothing and keeps the edit; Cancel puts the old draft back.
-  function startEditResend(runId: string, turn: number, promptAt: number, sent: SentMessage) {
-    if (currentRunId.value !== runId || sendingFollowUp.value || rewindingEdit.value) return
-    if (!editingMessage.value) draftsStore.set(runId, composerDraft())
-    editing.value = beginEdit(editing.value, { runId, turn, number: promptNumber(promptAt) }, composerDraft())
-    const edit = editDraftOf(sent, () => crypto.randomUUID())
-    applyComposerDraft({ text: edit.text, images: edit.images, files: [], quotes: edit.quotes })
-    mentionOpen.value = false
-    slashOpen.value = false
-    focusComposer()
-  }
-
-  function cancelEditResend() {
-    const edit = editingMessage.value
-    if (!edit || sendingFollowUp.value || rewindingEdit.value) return
-    editing.value = null
-    applyComposerDraft(endEdit(edit))
-  }
-
-  // True once the conversation went back to just before the message.
-  async function rewindForEdit(runId: string, turn: number): Promise<boolean> {
-    try {
-      const preview = await runsStore.previewRewind(runId, turn)
-      const refused = editResendRefusal(preview, t)
-      if (refused) {
-        toast.error(refused)
-        return false
-      }
-      const outcome = await runsStore.rewindRun(runId, turn, preview.fingerprint)
-      let rewound = false
-      await onRewound(outcome, { runId, turn, settle: (ok) => { rewound = ok } })
-      return rewound
-    } catch (e) {
-      toastError(e, { fallback: rewindErrorMessage(e, t) })
-      return false
-    }
-  }
-
-  async function sendEditResend(edit: EditSession<ChatDraft>) {
-    mentionOpen.value = false
-    if (!hasComposerInput() || sendingFollowUp.value || rewindingEdit.value) return
-    const runId = edit.runId
-    if (!edit.rewound) {
-      rewindingEdit.value = true
-      let rewound = false
-      try {
-        rewound = await rewindForEdit(runId, edit.turn)
-      } finally {
-        rewindingEdit.value = false
-      }
-      if (!rewound || editing.value !== edit) return
-      // Not rewound again if the send below fails or is declined.
-      edit.rewound = true
-    }
-    if (currentRunId.value !== runId) return
-    const text = followUpInput.value.trim()
-    const quotes = draftQuotes.value
-    const result = await sendMessage(
-      runId,
-      () => ({ text, images: takePendingImages(), filePaths: takePendingFilePaths(), quotes, sideChats: draftSideChats.value }),
-    )
-    if (result === 'sent' && editing.value === edit) {
-      editing.value = null
-      applyComposerDraft(endEdit(edit))
-    }
-  }
+  // ── Edit and resend (UX-30): useComposerEditResend ─────────────────────────
+  const { startEditResend, cancelEditResend, sendEditResend } = useComposerEditResend(core, log, {
+    editing, editingMessage, rewindingEdit, sendingFollowUp, mentionOpen, slashOpen, followUpInput, draftQuotes,
+    draftSideChats, takePendingImages, takePendingFilePaths, composerDraft, applyComposerDraft, hasComposerInput,
+    focusComposer, sendMessage,
+  })
 
   // Send one message to the run on screen: the first message of a fetched run,
   // a follow-up (resuming a finished run), or a steer. `take` hands over the
