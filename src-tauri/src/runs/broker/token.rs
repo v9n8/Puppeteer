@@ -318,8 +318,9 @@ pub async fn gitlab_accounts_for(db: &Db, project_id: &str) -> Result<Vec<GitAcc
         .collect())
 }
 
-/// The project's default account column (`github_account_id` /
-/// `gitlab_account_id`). `None` when unset or the project is unknown.
+/// The project's default account column (`github_account_id`,
+/// `gitlab_account_id`, `aws_account_id` or `azure_account_id`). `None` when
+/// unset or the project is unknown.
 pub(super) async fn project_default_account(
     db: &Db,
     project_id: &str,

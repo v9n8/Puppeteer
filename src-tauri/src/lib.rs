@@ -67,7 +67,9 @@ pub fn run() {
             use tauri::Manager;
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.unminimize();
-                let _ = w.show();
+                if let Err(error) = w.show() {
+                    tracing::warn!(event = "single_instance_show_failed", %error);
+                }
                 let _ = w.set_focus();
             }
         }))

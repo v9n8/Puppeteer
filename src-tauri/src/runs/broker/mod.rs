@@ -847,7 +847,9 @@ fn notify_login_required(app: Option<&AppHandle>, key: &str, title: &str, body: 
         guard.insert(key.to_string(), now);
     }
     use tauri_plugin_notification::NotificationExt;
-    let _ = app.notification().builder().title(title).body(body).show();
+    if let Err(error) = app.notification().builder().title(title).body(body).show() {
+        tracing::warn!(event = "login_required_notify_show_failed", key, %error);
+    }
 }
 
 /// Tools whose credentials are AWS / Azure accounts.

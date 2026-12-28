@@ -74,8 +74,9 @@ pub struct HandlerCtx {
     pub broker_approvals: BrokerApprovals,
     pub session: RoomSession,
     pub room_id: String,
-    /// The run the session link was minted for. Always subscribed, and the only
-    /// run a legacy (non-`multi_run`) Controller may touch.
+    /// The run the session link was minted for. Subscribed when the session
+    /// starts (a multi-run Controller may close it like any other run), and the
+    /// only run a legacy (non-`multi_run`) Controller may touch.
     pub initial_run_id: String,
     /// Whether the Controller can drive runs beyond `initial_run_id`
     /// ([`FEATURE_MULTI_RUN`]).

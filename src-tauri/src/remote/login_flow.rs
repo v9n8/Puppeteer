@@ -90,7 +90,9 @@ pub fn alert_text(streak: u32) -> (&'static str, String) {
 fn notify_owner(app: &tauri::AppHandle, title: &str, body: &str) {
     use tauri_plugin_notification::NotificationExt;
     tracing::warn!(event = "remote_login_alert");
-    let _ = app.notification().builder().title(title).body(body).show();
+    if let Err(error) = app.notification().builder().title(title).body(body).show() {
+        tracing::warn!(event = "remote_login_alert_show_failed", %error);
+    }
 }
 
 /// The grant to send after a correct password, carrying the login identity pin.

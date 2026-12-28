@@ -178,7 +178,9 @@ fn ask(app: &AppHandle) -> bool {
     };
     qs.set_pending(true);
     let _ = main.unminimize();
-    let _ = main.show();
+    if let Err(error) = main.show() {
+        tracing::warn!(event = "quit_prompt_show_failed", %error);
+    }
     let _ = main.set_focus();
     if main
         .emit(QUIT_REQUESTED_EVENT, QuitRequest { counts, entries })

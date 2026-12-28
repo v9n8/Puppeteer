@@ -239,7 +239,9 @@ fn on_menu_event(app: &AppHandle, event: tauri::menu::MenuEvent) {
     if id == PROCS_ID {
         if let Some(win) = app.get_webview_window("main") {
             let _ = win.unminimize();
-            let _ = win.show();
+            if let Err(error) = win.show() {
+                tracing::warn!(event = "tray_procs_show_failed", %error);
+            }
             let _ = win.set_focus();
         }
         let _ = app.emit_to("main", OPEN_PROCS_EVENT, ());
@@ -248,7 +250,9 @@ fn on_menu_event(app: &AppHandle, event: tauri::menu::MenuEvent) {
     if let Some(label) = id.strip_prefix(WIN_PREFIX) {
         if let Some(win) = app.get_webview_window(label) {
             let _ = win.unminimize();
-            let _ = win.show();
+            if let Err(error) = win.show() {
+                tracing::warn!(event = "tray_window_show_failed", label, %error);
+            }
             let _ = win.set_focus();
         }
         return;
@@ -295,7 +299,9 @@ fn on_tray_icon_event<R: Runtime>(tray: &tauri::tray::TrayIcon<R>, event: TrayIc
     }
     if let Some(win) = tray.app_handle().get_webview_window("main") {
         let _ = win.unminimize();
-        let _ = win.show();
+        if let Err(error) = win.show() {
+            tracing::warn!(event = "tray_icon_show_failed", %error);
+        }
         let _ = win.set_focus();
     }
 }

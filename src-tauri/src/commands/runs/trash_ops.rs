@@ -294,7 +294,9 @@ pub(crate) fn notify_trash_changed(app: &AppHandle) {
 /// Drop the Remote Control audit entries of deleted runs.
 pub(crate) async fn prune_run_audit(db: &sqlx::SqlitePool, run_ids: &[String]) {
     for id in run_ids {
-        let _ = crate::remote::audit::delete_for_run(db, id).await;
+        if let Err(error) = crate::remote::audit::delete_for_run(db, id).await {
+            tracing::warn!(event = "run_audit_prune_failed", run_id = %id, %error);
+        }
     }
 }
 

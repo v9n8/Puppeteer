@@ -227,7 +227,9 @@ fn show_notification(
                             // main window explicitly before routing.
                             if let Some(win) = app.get_webview_window("main") {
                                 let _ = win.unminimize();
-                                let _ = win.show();
+                                if let Err(error) = win.show() {
+                                    tracing::warn!(event = "notification_click_show_failed", %error);
+                                }
                                 let _ = win.set_focus();
                             }
                             on_click(&app);

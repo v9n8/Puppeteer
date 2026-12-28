@@ -247,7 +247,9 @@ pub fn show_main(app: &AppHandle) {
 fn raise_window(app: &AppHandle, label: &str) {
     if let Some(win) = app.get_webview_window(label) {
         let _ = win.unminimize();
-        let _ = win.show();
+        if let Err(error) = win.show() {
+            tracing::warn!(event = "raise_window_show_failed", label, %error);
+        }
         let _ = win.set_focus();
     }
 }

@@ -150,8 +150,8 @@ const OUTPUT_COALESCE_MAX_LINES: usize = 256;
 pub struct ForwardScope {
     /// Runs whose live transcript is streamed; mutated by `open_run`/`close_run`.
     pub subscriptions: crate::remote::RunSubscriptions,
-    /// The run the session link was minted for. Always present in
-    /// `subscriptions`, and — for a legacy Controller — the only run at all.
+    /// The run the session link was minted for. Seeded in `subscriptions`
+    /// (`close_run` may drop it); for a legacy Controller, the only run at all.
     pub initial_run_id: String,
     /// Whether the Controller can see runs beyond `initial_run_id`
     /// ([`FEATURE_MULTI_RUN`]).
