@@ -2,7 +2,8 @@
 //! folders the SDK may read, `additionalDirectories`) and the built-in MCP server's env.
 //!
 //! Each list is the run hooks' part (`runs.rs`) followed by the project hooks' part
-//! (`projects.rs`). The extra-folders variable is set only when there is a folder to add, which
+//! (`projects.rs`); the run hooks add no sidecar variable of their own, only extra folders.
+//! The extra-folders variable is set only when there is a folder to add, which
 //! Legacy never has: its SDK options stay byte-identical.
 
 use super::{get, DataRoot, Layout};
@@ -26,8 +27,7 @@ pub const ADDITIONAL_DIRS_ENV: &str = "PUPPETEER_ADDITIONAL_DIRS";
 impl DataRoot {
     /// The sidecar's env for this run.
     pub fn sidecar_env(&self, ctx: &RunCtx) -> Vec<(&'static str, OsString)> {
-        let mut env = self.runs_sidecar_env(ctx);
-        env.extend(self.projects_sidecar_env(ctx));
+        let mut env = self.projects_sidecar_env(ctx);
         let dirs: Vec<PathBuf> = self.runs_sdk_dirs(ctx).into_iter().chain(self.projects_sdk_dirs(ctx)).collect();
         if !dirs.is_empty() {
             let dirs: Vec<String> = dirs.iter().map(|d| d.to_string_lossy().into_owned()).collect();

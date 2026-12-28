@@ -60,7 +60,6 @@ import { query } from '@anthropic-ai/claude-agent-sdk'
 import { randomUUID } from 'node:crypto'
 import readline from 'node:readline'
 import { withRoutingCeiling } from './routing-hook.mjs'
-import { largeMcpResultOptions, withLargeMcpResults } from './large-result-hook.mjs'
 import { applyMcpLockdown } from './mcp-guard.mjs'
 import { createTaskOutputTail } from './task-output-tail.mjs'
 import { additionalDirectoriesFrom } from './run-dirs.mjs'
@@ -444,9 +443,6 @@ function startQuery(firstText, opts = {}, firstImages) {
   if (process.env.PUPPETEER_UNWATCHED !== '1' && process.env.PUPPETEER_PROMPT_SUGGESTIONS_OFF !== '1' && opts.noTools !== true) options.promptSuggestions = true
   // Sub-agent ceiling (QO-06): no `Agent` call above the session's model family.
   if (process.env.PUPPETEER_ROUTING_CEILING === '1' && opts.noTools !== true) options.hooks = withRoutingCeiling(options.hooks, liveModel, send)
-  // Large MCP results (CA-37): preview + file, off unless the broker sets the limit.
-  const largeMcp = opts.noTools !== true && largeMcpResultOptions(process.env)
-  if (largeMcp) options.hooks = withLargeMcpResults(options.hooks, largeMcp)
   const extraDirs = opts.noTools !== true ? additionalDirectoriesFrom(process.env) : []
   if (extraDirs.length) options.additionalDirectories = extraDirs
   if (opts.cwd) options.cwd = opts.cwd

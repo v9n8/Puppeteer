@@ -434,8 +434,7 @@ fn storage_hints_keep_todays_text_in_legacy_and_name_the_home_root() {
 
 /// What the combinators must give for any root, whatever the hooks return.
 fn assert_composed(root: &DataRoot, ctx: &RunCtx) {
-    let mut env = root.runs_sidecar_env(ctx);
-    env.extend(root.projects_sidecar_env(ctx));
+    let mut env = root.projects_sidecar_env(ctx);
     let dirs: Vec<String> =
         root.runs_sdk_dirs(ctx).into_iter().chain(root.projects_sdk_dirs(ctx)).map(|d| d.to_string_lossy().into_owned()).collect();
     if !dirs.is_empty() {

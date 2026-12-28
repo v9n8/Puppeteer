@@ -572,7 +572,6 @@ pub(crate) async fn resume_run_with(
         apply_claude_fallback_model(&mut cmd, claude_fallback_model.as_deref());
         subagent_note = crate::runs::subagent_env::apply(db.inner(), &project_id, &mut cmd).await;
         compact_note = crate::runs::compact_window::apply(db.inner(), &mut cmd).await;
-        crate::runs::mcp_result_limit::apply(&mut cmd);
         crate::runs::todo_tools::apply(&mut cmd);
         crate::runs::current_state::apply(&mut cmd, &cwd).await;
         if let Some(e) = &effort {

@@ -260,8 +260,8 @@ pub(crate) async fn reanchor(db: &sqlx::SqlitePool, report: &MergeReport, old_lo
 
 /// File left in a merged card's pastes folder and run folder, naming the run its
 /// conversation now lives in. Their files stay where they are: B's transcript, now part of
-/// the kept run's chain, names them by path (a paste the CLI read, a large MCP result it
-/// was pointed at). Storage cleanup counts such a folder as that run's ([`merged_owner`]);
+/// the kept run's chain, names them by path (a paste the CLI read). Storage cleanup counts
+/// such a folder as that run's ([`merged_owner`]);
 /// once that run is gone too, the folder is an orphan the cleanup takes.
 const MERGED_INTO: &str = ".merged-into";
 

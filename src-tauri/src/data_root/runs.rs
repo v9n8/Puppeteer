@@ -1,7 +1,7 @@
 //! Run data (logs, run folders) and what a run's processes need to reach it.
 //!
 //! - **Legacy**: each project keeps its runs in `<project>/.puppeteer/runs/`: `<id>.log`, the
-//!   run folder `<id>/` (`images/`, `mcp-results/`).
+//!   run folder `<id>/` (`images/`).
 //! - **Home**: every run is in `<root>/runs/`: `<id>.log` and `<id>/`.
 //!
 //! Callers always pass the project (or the run's cwd); Home ignores it. Neither layout looks in
@@ -9,11 +9,8 @@
 
 use super::run_env::RunCtx;
 use super::{DataRoot, Layout, RUNS_DIR};
-use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-/// Absolute folder the sidecar's large-MCP-result hook writes to (`sidecar/large-result-hook.mjs`).
-pub const MCP_RESULTS_ENV: &str = "PUPPETEER_MCP_RESULTS_DIR";
 /// Home's runs folder, for the built-in MCP server's transcript reader
 /// (`sidecar-mcp/lib/transcript.mjs`).
 pub const RUNS_DIR_ENV: &str = "PUPPETEER_RUNS_DIR";
@@ -34,7 +31,7 @@ impl DataRoot {
         self.runs_dir(project).join(format!("{run_id}.log"))
     }
 
-    /// A run's own folder (`images/`, `mcp-results/`).
+    /// A run's own folder (`images/`).
     pub fn run_dir(&self, project: impl AsRef<Path>, run_id: &str) -> PathBuf {
         self.runs_dir(project).join(run_id)
     }
@@ -46,12 +43,6 @@ impl DataRoot {
             Layout::Legacy => self.run_dir(project.as_ref().canonicalize().ok()?, run_id),
             Layout::Home => self.root().canonicalize().ok()?.join(RUNS_DIR).join(run_id),
         })
-    }
-
-    /// Where the large MCP results of run `run_id` in `cwd` are saved. Legacy: under the cwd (a
-    /// worker's worktree), where the hook put them on its own before.
-    pub fn run_mcp_results_dir(&self, cwd: impl AsRef<Path>, run_id: &str) -> PathBuf {
-        self.run_dir(cwd, run_id).join("mcp-results")
     }
 
     /// The runs folders storage stats and cleanup look in: each project's (Legacy), or the
@@ -81,13 +72,8 @@ impl DataRoot {
         )
     }
 
-    /// The sidecar's env for run data: the absolute `mcp-results` folder, in both layouts.
-    pub(crate) fn runs_sidecar_env(&self, ctx: &RunCtx) -> Vec<(&'static str, OsString)> {
-        vec![(MCP_RESULTS_ENV, self.run_mcp_results_dir(ctx.cwd, ctx.run_id).into_os_string())]
-    }
-
-    /// Run-data folders the SDK may read outside the cwd: in Home this run's own folder (its
-    /// `mcp-results`), never the runs folder or the root.
+    /// Run-data folders the SDK may read outside the cwd: in Home this run's own folder, never
+    /// the runs folder or the root.
     pub(crate) fn runs_sdk_dirs(&self, ctx: &RunCtx) -> Vec<PathBuf> {
         match self.layout() {
             Layout::Legacy => Vec::new(),
@@ -97,7 +83,7 @@ impl DataRoot {
 
     /// Home: create this run's [`Self::runs_sdk_dirs`] before its CLI starts, which drops an
     /// extra folder that does not exist yet (the run folder otherwise appears with its first
-    /// image or large result). A failure is logged; the run still starts. Legacy: nothing.
+    /// image). A failure is logged; the run still starts. Legacy: nothing.
     pub(crate) fn prepare_run_dirs(&self, ctx: &RunCtx) {
         for dir in self.runs_sdk_dirs(ctx) {
             if let Err(error) = std::fs::create_dir_all(&dir) {

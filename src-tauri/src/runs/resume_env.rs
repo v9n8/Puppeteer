@@ -30,7 +30,7 @@ pub const RESUME_ENV: [&str; 5] = [
 
 /// A run's own values, as a session's sidecar has them in its env (seen in a
 /// session's shell). Set per spawn by the app, never meant to be inherited.
-pub const RUN_ENV: [&str; 16] = [
+pub const RUN_ENV: [&str; 15] = [
     "PUPPETEER_MODEL",
     "PUPPETEER_EFFORT",
     "PUPPETEER_FALLBACK_MODEL",
@@ -40,7 +40,6 @@ pub const RUN_ENV: [&str; 16] = [
     "PUPPETEER_USAGE_CAPTURE_MODE",
     "PUPPETEER_USAGE_POLL_MS",
     "PUPPETEER_ADDITIONAL_DIRS",
-    "PUPPETEER_MCP_RESULTS_DIR",
     "PUPPETEER_PROJECT_PATH",
     "PUPPETEER_PROJECT_ID",
     "PUPPETEER_RUN_ID",

@@ -431,7 +431,6 @@ pub(crate) async fn start_run_inner(
         if let Some(note) = crate::runs::compact_window::apply(db, &mut cmd).await {
             log_buf.lock().await.push_str(&note);
         }
-        crate::runs::mcp_result_limit::apply(&mut cmd);
         crate::runs::todo_tools::apply(&mut cmd);
         crate::runs::current_state::apply(&mut cmd, &cwd).await;
         if let Some(e) = &effort {

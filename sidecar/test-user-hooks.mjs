@@ -25,7 +25,6 @@ import {
 } from './user-hooks.mjs'
 import { HOOKS_OFF_TEXT, HOOKS_PARTIAL_TEXT, applyRunSettings } from './run-settings.mjs'
 import { withRoutingCeiling } from './routing-hook.mjs'
-import { withLargeMcpResults } from './large-result-hook.mjs'
 import { applyMcpLockdown } from './mcp-guard.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -554,10 +553,9 @@ await runCommandHook({ event: 'Stop', command: 'sleep 30 & echo $! > bg.pid; ech
       const env = { CLAUDE_CONFIG_DIR: dir }
       const own = async () => ({})
       // What main.mjs puts in place before applyRunSettings: verify-on-stop,
-      // the routing ceiling, large MCP results, then the MCP guard.
+      // the routing ceiling, then the MCP guard.
       const options = { cwd: dir, hooks: { PreToolUse: [{ hooks: [own] }], PostToolUse: [{ hooks: [own] }], Stop: [{ hooks: [own] }] } }
       options.hooks = withRoutingCeiling(options.hooks, () => 'claude-sonnet-4-5', noSend, undefined)
-      options.hooks = withLargeMcpResults(options.hooks, { dir: join(dir, 'mcp-results'), maxChars: 100 })
       applyMcpLockdown(options, noSend, () => null)
       const before = Object.fromEntries(Object.entries(options.hooks).map(([e, list]) => [e, [...list]]))
       const sent = []

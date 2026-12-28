@@ -4,6 +4,7 @@ use crate::data_root::run_env::{RunCtx, ADDITIONAL_DIRS_ENV};
 use crate::data_root::test_support::{legacy_fixture, snapshot, temp_base, ScopedRoot, TempTree};
 use crate::data_root::{get, resolve, DEBUG_ROOT, LEGACY_IDS, RELEASE_ROOT};
 use crate::secret_paths::SecretPaths;
+use std::ffi::OsString;
 use std::fs;
 
 const RUN: &str = "0b7c1d2e-3f40-4a5b-8c6d-7e8f90a1b2c3";
@@ -49,7 +50,6 @@ fn legacy_run_paths_are_todays_byte_for_byte() {
     assert_eq!(root.run_dir(&project, RUN).as_os_str(), at(&[RUN]));
     let images = crate::runs::image_assets::images_dir(&root.run_log(&project, RUN), RUN);
     assert_eq!(images.as_os_str(), at(&[RUN, "images"]));
-    assert_eq!(root.run_mcp_results_dir(&project, RUN).as_os_str(), at(&[RUN, "mcp-results"]));
     assert_eq!(root.home_runs_dir(), None);
 }
 
@@ -66,7 +66,6 @@ fn home_run_paths_are_in_the_roots_runs_folder_whatever_the_project() {
             assert_eq!(root.run_dir(&project, RUN).as_os_str(), spelled(&r, &["runs", RUN]));
             let images = crate::runs::image_assets::images_dir(&root.run_log(&project, RUN), RUN);
             assert_eq!(images.as_os_str(), spelled(&r, &["runs", RUN, "images"]));
-            assert_eq!(root.run_mcp_results_dir(&project, RUN).as_os_str(), spelled(&r, &["runs", RUN, "mcp-results"]));
         }
         assert_eq!(root.home_runs_dir(), Some(r.join("runs")));
     }
@@ -198,24 +197,18 @@ async fn a_log_is_read_only_from_its_own_layouts_place() {
 }
 
 #[test]
-fn the_sidecar_gets_the_runs_results_folder_and_in_home_only_its_run_folder() {
+fn the_sidecar_gets_in_home_only_its_run_folder() {
     let base = temp_base("runs");
     let cwd = base.join("proj");
     let cwd_str = cwd.to_string_lossy().into_owned();
     let ctx = RunCtx { cwd: &cwd_str, run_id: RUN, input_path: None };
     let legacy = DataRoot::legacy(base.join(LEGACY_IDS[0]));
-    // The folder the hook joined on its own: `<project path>/.puppeteer/runs/<id>/mcp-results`.
-    let today = spelled(&cwd, &[".puppeteer", "runs", RUN, "mcp-results"]);
-    assert_eq!(legacy.runs_sidecar_env(&ctx), [(MCP_RESULTS_ENV, today.clone())]);
-    assert!(legacy.sidecar_env(&ctx).contains(&(MCP_RESULTS_ENV, today)));
     assert!(legacy.runs_sdk_dirs(&ctx).is_empty());
     assert!(legacy.sidecar_env(&ctx).iter().all(|(k, _)| *k != ADDITIONAL_DIRS_ENV));
     assert!(legacy.runs_mcp_env(&cwd_str).is_empty());
     for name in [RELEASE_ROOT, DEBUG_ROOT] {
         let r = base.join("home").join(name);
         let home = DataRoot::home(r.clone(), legacy.root().to_path_buf());
-        let results = spelled(&r, &["runs", RUN, "mcp-results"]);
-        assert_eq!(home.runs_sidecar_env(&ctx), [(MCP_RESULTS_ENV, results)]);
         let run_dir = r.join("runs").join(RUN);
         assert_eq!(home.runs_sdk_dirs(&ctx), [run_dir.clone()]);
         let env = home.sidecar_env(&ctx);
@@ -331,7 +324,7 @@ async fn the_runs_sdk_folder_exists_before_the_cli_starts_in_home_only() {
         fs::remove_dir_all(r.join("runs")).unwrap();
         fs::write(r.join("runs"), "not a folder").unwrap();
         let env = crate::data_root::run_env::run_env(&db, RUN, &cwd).await;
-        assert!(env.iter().any(|(k, _)| *k == MCP_RESULTS_ENV), "{name}");
+        assert!(env.iter().any(|(k, _)| *k == ADDITIONAL_DIRS_ENV), "{name}");
     }
     db.close().await;
 }
