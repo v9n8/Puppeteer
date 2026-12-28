@@ -112,19 +112,3 @@ export function projectTileClass(value: string | null | undefined): string {
 export function visibleProjects<T extends { hidden: boolean }>(projects: T[], showHidden: boolean): T[] {
   return showHidden ? projects : projects.filter((p) => !p.hidden)
 }
-
-/**
- * A drag from `from` to `to` in the shown list, as indexes into the full list
- * (hidden projects included) that the store reorders. The moved project lands
- * just before or after the one it was dropped on, the same as in the shown list;
- * hidden projects in between keep their place relative to the others.
- */
-export function fullListMove(
-  all: { id: string }[],
-  shown: { id: string }[],
-  from: number,
-  to: number,
-): [number, number] {
-  const index = (i: number) => all.findIndex((p) => p.id === shown[i]?.id)
-  return [index(from), index(to)]
-}

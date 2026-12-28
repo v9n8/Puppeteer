@@ -25,12 +25,6 @@ export function syncedStartTime(timeOrigin: number): number {
   return -timeOrigin
 }
 
-/** Where in its cycle (ms, in [0, duration)) an animation is at `localTime`. */
-export function animationPhase(localTime: number, duration: number, delay = 0): number {
-  if (!(duration > 0)) return 0
-  return (((localTime - delay) % duration) + duration) % duration
-}
-
 let installed = false
 
 /** Listen (once per window) for looping loading animations and align them. */

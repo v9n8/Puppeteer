@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
-  DEFAULT_FLAG_KEYS, FLAG_NAME_MAX, flagById, flagLabel, flagMenuGroups, flagNameError, missingDefaultFlags, usableFlagIds,
+  DEFAULT_FLAG_KEYS, FLAG_NAME_MAX, flagById, flagLabel, flagMenuGroups, flagNameError, missingDefaultFlags,
 } from '../sessionFlags.ts'
 
 const flag = (id, extra = {}) => ({
@@ -39,7 +39,6 @@ test('the menu offers shared then own flags, without the hidden ones', () => {
   const groups = flagMenuGroups(flags)
   assert.deepEqual(groups.shared.map((f) => f.id), ['a', 'c'])
   assert.deepEqual(groups.project.map((f) => f.id), ['own'])
-  assert.deepEqual([...usableFlagIds(flags)], ['a', 'c', 'own'])
   assert.deepEqual(flagMenuGroups([]), { shared: [], project: [] })
 })
 

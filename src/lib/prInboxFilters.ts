@@ -328,11 +328,6 @@ export function isStale(updatedAt: string, now: number, days: number = STALE_AFT
   return Number.isFinite(t) && now - t > days * 86_400_000
 }
 
-/** First `max` labels plus how many are left over (shown as "+N"). */
-export function splitLabels(labels: readonly string[], max = 3): { shown: string[]; extra: number } {
-  return { shown: labels.slice(0, max), extra: Math.max(0, labels.length - max) }
-}
-
 // ---------------------------------------------------------------------------
 // Bulk review
 // ---------------------------------------------------------------------------

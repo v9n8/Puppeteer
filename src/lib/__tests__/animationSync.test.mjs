@@ -5,7 +5,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { animationPhase, shouldSync, syncedStartTime } from '../animationSync.ts'
+import { shouldSync, syncedStartTime } from '../animationSync.ts'
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
 
@@ -28,8 +28,8 @@ test('two windows started apart show the same phase at the same instant', () => 
   // An animation's local time is its timeline's time minus its start time.
   const localA = (epoch - originA) - startA
   const localB = (epoch - originB) - startB
-  assert.ok(Math.abs(animationPhase(localA, 1000) - animationPhase(localB, 1000)) < 1e-6)
-  assert.ok(Math.abs(animationPhase(localA, 1400, 200) - animationPhase(localB, 1400, 200)) < 1e-6)
+  // The same local time means the same phase for any duration and delay.
+  assert.ok(Math.abs(localA - localB) < 1e-6)
 })
 
 test('two elements of one window mounted apart spin in step', () => {
@@ -37,13 +37,7 @@ test('two elements of one window mounted apart spin in step', () => {
   // The start time does not depend on when the element mounted.
   assert.equal(syncedStartTime(origin), syncedStartTime(origin))
   const local = 30_000 - syncedStartTime(origin)
-  assert.equal(animationPhase(local, 1000), (origin + 30_000) % 1000)
-})
-
-test('animationPhase: the stagger delay of a dot is kept, and wraps into [0, duration)', () => {
-  assert.equal(animationPhase(1000, 1400, 200), 800)
-  assert.equal(animationPhase(100, 1400, 200), 1300)
-  assert.equal(animationPhase(0, 0), 0)
+  assert.equal(local, origin + 30_000)
 })
 
 test('the sync is installed in the app and controller entries', () => {

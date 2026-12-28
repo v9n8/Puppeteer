@@ -23,7 +23,6 @@ import {
   reviewStatusOf,
   sanitizeBotLogins,
   sanitizeFilters,
-  splitLabels,
 } from '../prInboxFilters.ts'
 import { AVATAR_TONES, avatarTone } from '../slackThreadUtils.ts'
 
@@ -248,13 +247,11 @@ test('applyFilters ANDs dimensions and ORs values; account matches any reviewer 
   assert.deepEqual(applyFilters(items, f({}), String(b.number), statusOf), [b])
 })
 
-test('isStale after 7 days; splitLabels caps at 3', () => {
+test('isStale after 7 days', () => {
   const now = Date.parse('2026-10-20T00:00:00Z')
   assert.equal(isStale('2026-10-12T23:00:00+00:00', now), true)
   assert.equal(isStale('2026-10-14T00:00:00+00:00', now), false)
   assert.equal(isStale('not a date', now), false)
-  assert.deepEqual(splitLabels(['a', 'b', 'c', 'd', 'e']), { shown: ['a', 'b', 'c'], extra: 2 })
-  assert.deepEqual(splitLabels(['a']), { shown: ['a'], extra: 0 })
 })
 
 test('bulkReviewCandidates: mapped, no run, not reviewing; capped', () => {

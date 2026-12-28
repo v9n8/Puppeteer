@@ -4,7 +4,6 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   AGENT_TRANSIENT_MS,
-  deriveAgentState,
   detectAgentTransient,
   mergeAgentTransient,
   resolveAgentState,
@@ -75,13 +74,6 @@ test('resolve: waiting outranks a flash; a flash outranks running/idle', () => {
   assert.equal(resolveAgentState('idle', 'error'), 'error')
   assert.equal(resolveAgentState('running', null), 'running')
   assert.equal(resolveAgentState('idle', null), 'idle')
-})
-
-test('derive: combines steady + transient', () => {
-  assert.deepEqual(
-    deriveAgentState([run('a', 'running'), run('b', 'running')], [run('a', 'done'), run('b', 'running')]),
-    { steady: 'running', transient: 'done' },
-  )
 })
 
 test('transient durations: error lingers longer than done', () => {

@@ -84,29 +84,3 @@ export const TRASH_KIND_LABEL_KEY: Readonly<Record<TrashKind, string>> = {
 }
 
 export type Invoke = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>
-
-export interface PurgeAllOutcome {
-  count: number
-  leftovers: string[]
-  /** Kinds, or items of a kind, whose purge failed; the rest were still purged. */
-  failures: { kind: TrashKind; error: string }[]
-}
-
-/**
- * Empties the Trash of every kind, one kind after the other (no parallel deletes).
- * A failing kind does not stop the others; it is reported in `failures`.
- */
-export async function purgeAllKinds(invoke: Invoke): Promise<PurgeAllOutcome> {
-  const outcome: PurgeAllOutcome = { count: 0, leftovers: [], failures: [] }
-  for (const kind of TRASH_KINDS) {
-    try {
-      const purged = await invoke<PurgeKindOutcome>(TRASH_COMMANDS.purgeKind, { kind })
-      outcome.count += purged.count
-      outcome.leftovers.push(...purged.leftovers)
-      for (const error of purged.errors) outcome.failures.push({ kind, error })
-    } catch (e) {
-      outcome.failures.push({ kind, error: String(e) })
-    }
-  }
-  return outcome
-}

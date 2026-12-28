@@ -76,11 +76,3 @@ export function resolveAgentState(
   if (steady === 'waiting') return 'waiting'
   return transient ?? steady
 }
-
-/** One-shot convenience: steady state + the transient this change triggers. */
-export function deriveAgentState(
-  prev: readonly AgentRunSnapshot[],
-  curr: readonly AgentRunSnapshot[],
-): { steady: AgentSteadyState; transient: AgentTransient | null } {
-  return { steady: steadyAgentState(curr), transient: detectAgentTransient(prev, curr) }
-}

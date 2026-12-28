@@ -47,11 +47,6 @@ export function flagMenuGroups<F extends MenuFlag>(flags: readonly F[]): { share
   return { shared: shown.filter((f) => f.project_id === null), project: shown.filter((f) => f.project_id !== null) }
 }
 
-/** Ids a session of the listed project may be given (what `set_run_flag` accepts). */
-export function usableFlagIds(flags: readonly Pick<SessionFlag, 'id' | 'hidden'>[]): Set<string> {
-  return new Set(flags.filter((f) => !f.hidden).map((f) => f.id))
-}
-
 /** The defaults deleted from `flags`: what "Restore default flags" puts back (none: the button is off). */
 export function missingDefaultFlags(flags: readonly Pick<SessionFlag, 'builtin_key'>[]): DefaultFlagKey[] {
   return DEFAULT_FLAG_KEYS.filter((k) => !flags.some((f) => f.builtin_key === k))

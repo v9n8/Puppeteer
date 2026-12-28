@@ -9,7 +9,6 @@ import {
   conflictTone,
   isBlockedRow,
   isConnectorServer,
-  outcomeCounts,
   projectSections,
   rowAction,
   rowConflicts,
@@ -149,16 +148,12 @@ test('a project view groups Project then Global, each with its own problems', ()
   )
 })
 
-test('connector servers, view keys and import counts', () => {
+test('connector servers and view keys', () => {
   assert.equal(isConnectorServer({ transport: 'claudeai' }), true)
   assert.equal(isConnectorServer({ transport: 'stdio' }), false)
   assert.equal(viewKey(null), '')
   assert.equal(viewKey(undefined), '')
   assert.equal(viewKey('p1'), 'p1')
-  assert.deepEqual(
-    outcomeCounts([{ status: 'imported' }, { status: 'imported' }, { status: 'skipped' }, { status: 'failed' }]),
-    { imported: 2, skipped: 1, failed: 1 },
-  )
 })
 
 test('connectorAccessOf: null / missing → full; read → read', () => {

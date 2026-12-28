@@ -4,7 +4,6 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { markDefault, projectDefaultSelect } from '../defaultMark.ts'
-import { composerModelChoices, shownModel } from '../composerChips.ts'
 import { FOLLOW_HOST, overrideForPick } from '../controllerAppearance.ts'
 import { sessionModelGroups } from '../sessionSelection.ts'
 
@@ -336,25 +335,6 @@ test('UR-22: a default-value select shows a real value and stars the default, ne
   assert.deepEqual(projectDefaultSelect(levels, 'high', '').options.map((o) => [o.value, !!o.isDefault]), [['', true], ['high', false]])
   // Header rows are never starred.
   assert.equal(markDefault([{ value: 'x', label: 'X', header: true }, { value: 'x', label: 'X' }], 'x')[1].isDefault, true)
-})
-
-test('UR-22: the composer model list shows the model in force once and stars the project default', () => {
-  const opts = [
-    { value: '', label: 'Default' },
-    { value: '__group:claude', label: 'Claude', header: true },
-    { value: 'opus', label: 'opus' },
-    { value: 'sonnet', label: 'sonnet' },
-  ]
-  const listed = composerModelChoices(opts, 'opus', 'sonnet')
-  assert.deepEqual(listed.map((o) => o.value), ['__group:claude', 'opus', 'sonnet'])
-  assert.deepEqual(listed.filter((o) => o.isDefault).map((o) => o.value), ['sonnet'])
-  assert.equal(shownModel('', 'opus', listed), 'opus')
-  assert.equal(shownModel('sonnet', 'opus', listed), 'sonnet')
-  // No model configured anywhere: the Default row stays, shown and starred.
-  const none = composerModelChoices(opts, '', '')
-  assert.equal(none[0].value, '')
-  assert.equal(none[0].isDefault, true)
-  assert.equal(shownModel('', '', none), '')
 })
 
 test('UR-22: AppSelect stars isDefault rows; the project page and composer chips use it', () => {

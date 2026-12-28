@@ -260,13 +260,3 @@ export function connectorAccessOf(server: { connector_access?: string | null }):
 export function viewKey(projectId: string | null | undefined): string {
   return projectId ?? ''
 }
-
-/** Counts per status of an import, for the summary toast. */
-export function outcomeCounts(outcomes: readonly Pick<DiscoveryImportOutcome, 'status'>[]): {
-  imported: number
-  skipped: number
-  failed: number
-} {
-  const count = (s: DiscoveryImportOutcome['status']) => outcomes.filter((o) => o.status === s).length
-  return { imported: count('imported'), skipped: count('skipped'), failed: count('failed') }
-}

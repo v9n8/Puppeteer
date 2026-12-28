@@ -9,11 +9,6 @@ export function noteDisplayTitle(note: { title: string; content: string }): stri
   return note.title.trim() || (plainLines(note.content)[0] ?? '')
 }
 
-/** A one-paragraph plain preview of a note body (Markdown markers dropped). */
-export function notePreview(content: string, max = 160): string {
-  return clip(plainLines(content).join(' '), max)
-}
-
 /** The list preview of a note: its body, minus the first plain line when that
  * line already serves as the title. */
 export function noteListPreview(note: { title: string; content: string }, max = 160): string {
