@@ -114,10 +114,36 @@ Model (deliberately minimal — reconnect = re-join):
 | `RELAY_MAX_ROOMS` | no | `256` | Ceiling on listeners + rooms. Everything dies with its connection; this only guards against a misbehaving Host. |
 | `RELAY_BINDING_TTL_SECS` | no | `2592000` | How long a code stays bound to a Host login identity after that Host stopped listening on it (30 days). Memory only. |
 | `RELAY_MAX_BINDINGS` | no | `4096` | Ceiling on code bindings. When full, new bindings are refused (the listen still works, unbound). |
-| `RELAY_MAX_MESSAGE_BYTES` | no | `33554432` | Largest WebSocket message accepted (32 MiB). Must stay above the worst legitimate frame: a 10 MiB image base64'd into the payload and then again into the ciphertext lands near 18 MiB. |
+| `RELAY_MAX_MESSAGE_BYTES` | no | `33554432` | Largest WebSocket message accepted (32 MiB), on every connection including unauthenticated ones (see [Message size limit and memory](#message-size-limit-and-memory)). Must stay above the worst legitimate frame: a 10 MiB image base64'd into the payload and then again into the ciphertext lands near 18 MiB. |
 | `RUST_LOG` | no | `info` | Log level (metadata only; payloads never logged). |
 
 No secret is ever hardcoded or committed.
+
+## Message size limit and memory
+
+`RELAY_MAX_MESSAGE_BYTES` (default 32 MiB) is set on every WebSocket when it is
+accepted, before the relay knows who is on the other end. So a connection that
+has not authenticated can still send one message up to that size, and the relay
+buffers it: about three copies at peak (the read buffer, the message text, the
+parsed frame), and the read buffer stays allocated while the socket is open.
+
+Budget: `MemoryMax >= limit_conn x 3 x RELAY_MAX_MESSAGE_BYTES + base`.
+
+With the deploy samples: `4 x 3 x 32 MiB = 384 MiB`, plus about 128 MiB base
+= `512M` (`deploy/relay.service`, `deploy/nginx-relay.conf.example`,
+`deploy/relay.env.example`). Change one number and recompute the others.
+
+What this does not cover:
+
+- `limit_conn` is per IP. Many IPs can still make the relay hit `MemoryMax`;
+  systemd then kills it, every room drops and every code binding is lost (they
+  live in memory only). Nothing in the samples stops that.
+- The full fix is to give a connection with no role only small messages and send
+  images in several frames. That changes the Host and Controller protocol and
+  must stay compatible with older controllers, so it is not done yet.
+- Until then, keep the relay URL private, and lower `RELAY_MAX_MESSAGE_BYTES`
+  if no phone sends images (~18 MiB is the floor for one 10 MiB image in a message; leave headroom if
+  phones attach several images in one turn).
 
 ## Build
 

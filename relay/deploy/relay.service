@@ -40,7 +40,13 @@ Restart=always
 RestartSec=2s
 
 # Resource limits: keep the relay small.
-MemoryMax=128M
+# MemoryMax must cover limit_conn x 3 x RELAY_MAX_MESSAGE_BYTES + base: every
+# socket may send one max-size message before it authenticates, and parsing it
+# holds about three copies (read buffer, text, parsed frame). With the nginx
+# sample (limit_conn 4) and the default 32 MiB: 4 x 3 x 32 MiB = 384 MiB, plus
+# ~128 MiB base = 512M. Change one, change the others (see relay/README.md,
+# "Message size limit and memory").
+MemoryMax=512M
 CPUQuota=50%
 TasksMax=256
 LimitNOFILE=8192
