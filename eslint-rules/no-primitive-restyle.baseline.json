@@ -505,12 +505,6 @@
     "lines": [
      168
     ]
-   },
-   "hover:shadow-[0_1px_3px_0_rgb(0_0_0/0.08)]": {
-    "count": 1,
-    "lines": [
-     168
-    ]
    }
   },
   "src/components/prInbox/PrInboxSearchBar.vue": {

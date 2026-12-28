@@ -165,7 +165,7 @@ function relativeTime(iso: string): string {
 
 <template>
   <Card
-    class="group relative flex flex-row items-center animate-fade-rise transition-all duration-150 hover:border-primary/40 hover:shadow-[0_1px_3px_0_rgb(0_0_0/0.08)]"
+    class="group relative flex flex-row items-center animate-fade-rise transition-colors duration-150 hover:border-primary/40"
     :style="{ animationDelay: `${Math.min(index, 12) * 40}ms` }"
     :body-class="`flex flex-row items-center flex-1 min-w-0 ${compact ? 'gap-2.5 px-3 py-1.5' : grouped ? 'gap-3 p-3' : 'gap-3 p-4'}`"
     @contextmenu.prevent="emit('menu', item, $event.clientX, $event.clientY)"
