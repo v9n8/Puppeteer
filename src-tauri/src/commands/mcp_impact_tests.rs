@@ -151,3 +151,15 @@ async fn no_fingerprint_still_applies() {
     assert!(moved);
     assert_eq!((count(&db, LINKS).await, count(&db, TRASHED).await), (0, 1));
 }
+
+/// Another writer commits between the plan's reads and the unbinds: the delete waits for it
+/// (BEGIN IMMEDIATE) instead of failing with "database is locked".
+#[tokio::test]
+async fn a_delete_waits_for_a_concurrent_writer() {
+    let app = crate::db::test_support::AppDb::open().await;
+    app.exec("INSERT INTO mcp_servers (id, name, transport, command, enabled, created_at) VALUES ('jira', 'jira', 'stdio', 'jira-mcp', 1, 'c')").await;
+
+    let (_, moved) = app.under_concurrent_writer(apply_delete(&app.db, "jira", None)).await.unwrap();
+    assert!(moved);
+    app.close().await;
+}

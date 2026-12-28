@@ -91,12 +91,13 @@ pub async fn plan_delete(conn: &mut SqliteConnection, id: &str) -> Result<Impact
 }
 
 /// Move style `id` to the Trash and clear what pointed at it, in one
-/// transaction. A plan that changed since the preview (`expected`) writes nothing.
+/// transaction (IMMEDIATE: it reads first). A plan that changed since the
+/// preview (`expected`) writes nothing.
 pub async fn apply_delete(db: &Db, id: &str, expected: Option<&str>) -> Result<ImpactPlan, String> {
     if id == DEFAULT_STYLE_KEY {
         return Err("\"No style\" cannot be deleted".into());
     }
-    let mut tx = db.begin().await.map_err(|e| e.to_string())?;
+    let mut tx = db.begin_with("BEGIN IMMEDIATE").await.map_err(|e| e.to_string())?;
     let plan = plan_delete(&mut tx, id).await?;
     impact::ensure_applicable(&plan, expected)?;
     sqlx::query("UPDATE runs SET style = ? WHERE style = ?")

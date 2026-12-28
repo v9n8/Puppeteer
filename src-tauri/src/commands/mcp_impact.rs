@@ -102,10 +102,11 @@ pub async fn plan_disable(conn: &mut SqliteConnection, id: &str) -> Result<Impac
     plan_for(conn, id, OP_DISABLE).await
 }
 
-/// In one transaction: the plan, the fingerprint check, the unbinds, then the
-/// move to the Trash. Returns the applied plan and whether the row moved.
+/// In one transaction (IMMEDIATE: it reads first): the plan, the fingerprint
+/// check, the unbinds, then the move to the Trash. Returns the applied plan and
+/// whether the row moved.
 async fn apply_delete(db: &Db, id: &str, expected: Option<&str>) -> Result<(ImpactPlan, bool), String> {
-    let mut tx = db.begin().await.map_err(|e| e.to_string())?;
+    let mut tx = db.begin_with("BEGIN IMMEDIATE").await.map_err(|e| e.to_string())?;
     let plan = plan_delete(&mut tx, id).await?;
     ensure_applicable(&plan, expected)?;
     // The FK cascade and the delete trigger never fire on a soft delete: unbind by hand.
@@ -124,10 +125,11 @@ async fn apply_delete(db: &Db, id: &str, expected: Option<&str>) -> Result<(Impa
     Ok((plan, moved))
 }
 
-/// In one transaction: the plan, the fingerprint check, then `enabled = 0`.
+/// In one transaction (IMMEDIATE: it reads first): the plan, the fingerprint
+/// check, then `enabled = 0`.
 /// Project links and session switches stay (see the module doc).
 async fn apply_disable(db: &Db, id: &str, expected: Option<&str>) -> Result<ImpactPlan, String> {
-    let mut tx = db.begin().await.map_err(|e| e.to_string())?;
+    let mut tx = db.begin_with("BEGIN IMMEDIATE").await.map_err(|e| e.to_string())?;
     let plan = plan_disable(&mut tx, id).await?;
     ensure_applicable(&plan, expected)?;
     sqlx::query("UPDATE mcp_servers SET enabled = 0 WHERE id = ? AND deleted_at IS NULL AND transport <> ?")

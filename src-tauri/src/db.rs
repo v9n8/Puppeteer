@@ -210,6 +210,10 @@ mod schedule_pause_tests;
 mod project_settings_trust_tests;
 
 #[cfg(test)]
+#[path = "db_begin_guard_tests.rs"]
+mod begin_guard_tests;
+
+#[cfg(test)]
 #[path = "db_test_support.rs"]
 pub(crate) mod test_support;
 

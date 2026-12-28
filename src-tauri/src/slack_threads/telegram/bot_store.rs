@@ -161,9 +161,10 @@ async fn upsert_chat(
         .await
 }
 
-/// Apply one `getUpdates` answer in order and move the offset past it, in one transaction.
+/// Apply one `getUpdates` answer in order and move the offset past it, in one transaction
+/// (IMMEDIATE: it reads first).
 pub async fn apply_batch(db: &Db, bot_id: &str, updates: &[Value], now: DateTime<Utc>) -> sqlx::Result<Vec<Changed>> {
-    let mut tx = db.begin().await?;
+    let mut tx = db.begin_with("BEGIN IMMEDIATE").await?;
     let mut last: Option<i64> = None;
     let mut changed = Vec::new();
     let mut capped = 0usize;
