@@ -149,7 +149,7 @@ onUnmounted(() => {
       <div class="flex items-center justify-between mb-3">
         <h2 class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
           <Eye class="h-3.5 w-3.5" /> {{ t('storageCleanup.viewOnly.title') }}
-          <span v-if="storage" class="text-muted-foreground/60">
+          <span v-if="storage" class="text-muted-foreground">
             {{ t('stats.storage.totalSuffix', { bytes: fmtBytes(viewBytes) }) }}
           </span>
           <InfoTip :text="t('storageCleanup.viewOnly.note')" />
@@ -186,7 +186,7 @@ onUnmounted(() => {
       <div v-else-if="storage" class="overflow-x-auto">
         <table class="data-table w-full text-xs">
           <thead>
-            <tr class="text-muted-foreground/70 text-left">
+            <tr class="text-muted-foreground text-left">
               <th class="font-normal">{{ t('stats.storage.category') }}</th>
               <th class="font-normal text-right">{{ t('stats.storage.files') }}</th>
               <th class="font-normal text-right">{{ t('stats.storage.size') }}</th>
@@ -201,7 +201,7 @@ onUnmounted(() => {
                   <span>{{ rowText(c, 'label') }}</span>
                   <InfoTip v-if="rowText(c, 'description')" :text="rowText(c, 'description')" />
                 </div>
-                <p class="font-mono text-2xs text-muted-foreground/60 mt-0.5">{{ paths[c.id] ?? c.path }}</p>
+                <p class="font-mono text-2xs text-muted-foreground mt-0.5">{{ paths[c.id] ?? c.path }}</p>
               </td>
               <td class="py-2 text-right tabular-nums text-muted-foreground align-top">{{ fmtNum(c.file_count) }}</td>
               <td class="py-2 text-right tabular-nums align-top">{{ fmtBytes(c.size_bytes) }}</td>

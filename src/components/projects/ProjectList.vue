@@ -123,7 +123,7 @@ function onListClickCapture(e: MouseEvent) {
       </div>
       <div v-else-if="emptyStore && !error" class="px-3 py-8 text-center">
         <p class="text-xs text-muted-foreground">{{ t('projects.emptyTitle') }}</p>
-        <p class="mt-1 text-2xs text-muted-foreground/70">{{ t('projects.emptyHint') }}</p>
+        <p class="mt-1 text-2xs text-muted-foreground">{{ t('projects.emptyHint') }}</p>
       </div>
       <div v-else-if="projects.length === 0 && !error" class="px-3 py-8 text-center">
         <p class="text-xs text-muted-foreground">{{ t('projects.allHiddenTitle') }}</p>
@@ -186,7 +186,7 @@ function onListClickCapture(e: MouseEvent) {
             </button>
             <button
               type="button"
-              class="flex h-6 w-6 shrink-0 cursor-grab touch-none items-center justify-center self-center rounded-md text-muted-foreground/60 transition-opacity hover:bg-foreground/10 hover:text-foreground focus-visible:opacity-100 group-hover/row:opacity-100 active:cursor-grabbing"
+              class="flex h-6 w-6 shrink-0 cursor-grab touch-none items-center justify-center self-center rounded-md text-muted-foreground transition-opacity hover:bg-foreground/10 hover:text-foreground focus-visible:opacity-100 group-hover/row:opacity-100 active:cursor-grabbing"
               :class="dragFrom === index ? 'opacity-100' : 'opacity-0'"
               :title="t('projects.dragToReorder')"
               :aria-label="t('projects.dragToReorder')"

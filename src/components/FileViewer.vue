@@ -499,7 +499,7 @@ defineExpose({ onRevealInFolder, onOpenInApp })
         >
           <AArrowDown class="h-3.5 w-3.5" />
         </button>
-        <span class="px-1.5 text-2xs tabular-nums text-foreground/50 border-x border-border select-none">{{ fontSize }}</span>
+        <span class="px-1.5 text-2xs tabular-nums text-muted-foreground border-x border-border select-none">{{ fontSize }}</span>
         <button
           class="flex items-center justify-center h-7 w-7 text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default"
           :title="t('files.viewer.largerFont')"
@@ -634,7 +634,7 @@ defineExpose({ onRevealInFolder, onOpenInApp })
         <FileQuestion class="h-10 w-10 text-foreground/30" />
         <div>
           <p class="text-sm font-medium text-destructive mb-1">{{ t('files.viewer.couldNotOpen') }}</p>
-          <p class="text-xs text-foreground/50 font-mono break-all max-w-md">{{ error }}</p>
+          <p class="text-xs text-muted-foreground font-mono break-all max-w-md">{{ error }}</p>
         </div>
         <div class="flex gap-2">
           <Button size="sm" @click="onOpenInApp">

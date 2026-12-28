@@ -460,7 +460,7 @@ function onKeydown(e: KeyboardEvent) {
               </template>
             </span>
           </p>
-          <p v-if="isPlan" class="text-xs text-foreground/60 mt-0.5">
+          <p v-if="isPlan" class="text-xs text-muted-foreground mt-0.5">
             {{ t('permission.planReviewHint') }}
           </p>
         </div>
@@ -475,7 +475,7 @@ function onKeydown(e: KeyboardEvent) {
               v-if="currentQuestion.header"
               class="text-2xs uppercase tracking-wider rounded bg-info/15 text-info px-1.5 py-0.5"
             >{{ currentQuestion.header }}</span>
-            <span class="text-2xs uppercase tracking-wider text-foreground/40">
+            <span class="text-2xs uppercase tracking-wider text-muted-foreground">
               {{ currentQuestion.multiSelect ? t('permission.selectAll') : t('permission.selectOne') }}
             </span>
           </div>
@@ -506,7 +506,7 @@ function onKeydown(e: KeyboardEvent) {
               />
               <span class="min-w-0 flex-1">
                 <span class="block text-sm text-foreground">{{ opt.label }}</span>
-                <span v-if="opt.description" class="block text-xs text-foreground/60 mt-0.5">
+                <span v-if="opt.description" class="block text-xs text-muted-foreground mt-0.5">
                   {{ opt.description }}
                 </span>
                 <pre
@@ -558,7 +558,7 @@ function onKeydown(e: KeyboardEvent) {
         </div>
         <div class="flex flex-col gap-2">
           <!-- A permission prompt shows its keys on the buttons instead (UX-129). -->
-          <span v-if="!isToolRequest" class="hidden text-2xs text-foreground/40 @[26rem]/footer:block">
+          <span v-if="!isToolRequest" class="hidden text-2xs text-muted-foreground @[26rem]/footer:block">
             <template v-if="isQuestions">{{ t('permission.hintQuestions') }}</template>
             <template v-else>{{ t('permission.hintPlan') }}</template>
           </span>
@@ -567,7 +567,7 @@ function onKeydown(e: KeyboardEvent) {
             <template v-if="isQuestions">
               <span
                 v-if="stepCount > 1"
-                class="self-center text-2xs font-medium text-foreground/50 tabular-nums"
+                class="self-center text-2xs font-medium text-muted-foreground tabular-nums"
               >{{ step + 1 }}/{{ stepCount }}</span>
               <Button
                 v-if="stepCount > 1"

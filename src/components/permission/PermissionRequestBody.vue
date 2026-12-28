@@ -66,7 +66,7 @@ function splitLines(s: string): string[] {
   <div class="space-y-3">
     <!-- Diff view for Edit / MultiEdit / Write -->
     <div v-if="hasDiff" class="space-y-2">
-      <p v-if="filePath" class="truncate font-mono text-xs text-foreground/50" :title="filePath">{{ filePath }}</p>
+      <p v-if="filePath" class="truncate font-mono text-xs text-muted-foreground" :title="filePath">{{ filePath }}</p>
       <div
         v-for="(part, i) in diffParts"
         :key="i"
@@ -94,7 +94,7 @@ function splitLines(s: string): string[] {
         <button
           v-if="commandLines.length > MAX_LINES && !showAll"
           type="button"
-          class="mt-1 inline-flex h-7 cursor-pointer items-center gap-1 rounded px-2 text-2xs text-foreground/60 hover:bg-accent hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          class="mt-1 inline-flex h-7 cursor-pointer items-center gap-1 rounded px-2 text-2xs text-muted-foreground hover:bg-accent hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           @click="showAll = true"
         >
           <ChevronsUpDown class="h-3 w-3" />
@@ -104,7 +104,7 @@ function splitLines(s: string): string[] {
       <!-- After "show all" in the DOM so Tab goes Show all → Copy. -->
       <button
         type="button"
-        class="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded text-foreground/60 hover:bg-accent hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        class="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         :title="copied ? t('common.copied') : t('permission.copy')"
         :aria-label="copied ? t('common.copied') : t('permission.copy')"
         @click="copyCommand"

@@ -253,9 +253,9 @@ function resultTone(r: string): 'success' | 'error' | 'neutral' {
               <td class="px-3 py-1.5 font-mono">{{ a.action }}</td>
               <td class="px-3 py-1.5">
                 <Badge :tone="resultTone(a.result)" size="xs">{{ a.result }}</Badge>
-                <span v-if="a.reason" class="ml-1 text-muted-foreground/70">{{ a.reason }}</span>
+                <span v-if="a.reason" class="ml-1 text-muted-foreground">{{ a.reason }}</span>
               </td>
-              <td class="px-3 py-1.5 font-mono text-muted-foreground/70">
+              <td class="px-3 py-1.5 font-mono text-muted-foreground">
                 {{ a.run_id ? a.run_id.slice(0, 8) : '—' }}
               </td>
             </tr>

@@ -50,7 +50,7 @@ const { t } = useI18n()
     </span>
     <span class="min-w-0 flex-1">
       <span class="block truncate text-sm">{{ label }}</span>
-      <span class="block truncate text-2xs text-muted-foreground/70">{{ project }}</span>
+      <span class="block truncate text-2xs text-muted-foreground">{{ project }}</span>
     </span>
     <span
       v-if="item.row.stuck"

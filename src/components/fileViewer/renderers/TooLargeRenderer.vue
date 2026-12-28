@@ -15,7 +15,7 @@ const { openInVscode, revealInFolder } = useFileViewer()
     <FileWarning class="h-12 w-12 text-warning/70" />
     <div>
       <p class="text-sm font-medium text-foreground/80 mb-1">{{ t('files.viewer.tooLarge') }}</p>
-      <p class="text-xs text-foreground/50 max-w-md">{{ t('files.viewer.tooLargeHint') }}</p>
+      <p class="text-xs text-muted-foreground max-w-md">{{ t('files.viewer.tooLargeHint') }}</p>
     </div>
     <div class="flex gap-2">
       <Button size="sm" @click="openInVscode">

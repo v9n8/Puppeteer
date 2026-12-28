@@ -97,7 +97,7 @@ async function merge() {
             >
               <span class="min-w-0 flex-1 font-mono text-xs [overflow-wrap:anywhere]">{{ f.path }}</span>
               <span
-                class="shrink-0 font-mono text-xs text-foreground/60"
+                class="shrink-0 font-mono text-xs text-muted-foreground"
                 :title="f.added === null ? t('conductor.merge.binary') : undefined"
               >{{ diffFileStat(f) }}</span>
             </li>

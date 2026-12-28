@@ -79,7 +79,7 @@ function openPr() {
         <MessageSquare class="h-3 w-3" aria-hidden="true" />
         {{ t('prInbox.mine.threads', { count: item.open_threads }, item.open_threads) }}
       </span>
-      <span v-if="updated" class="shrink-0 text-muted-foreground/70">{{ updated }}</span>
+      <span v-if="updated" class="shrink-0 text-muted-foreground">{{ updated }}</span>
     </div>
 
     <div v-if="reviewers.length > 0" class="flex min-w-0 flex-wrap items-center gap-1.5">

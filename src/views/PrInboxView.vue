@@ -840,7 +840,7 @@ async function reviewAll(group: PrGroup) {
         >
           <EyeOff class="h-3.5 w-3.5 shrink-0" />
           <span>{{ t('prInbox.reviewedElsewhere.summary', elsewhere.hiddenCount) }}</span>
-          <span class="text-muted-foreground/50">·</span>
+          <span class="text-muted-foreground">·</span>
           <button
             type="button"
             class="font-medium text-primary hover:underline cursor-pointer"

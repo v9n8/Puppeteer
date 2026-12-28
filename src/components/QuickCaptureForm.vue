@@ -147,7 +147,7 @@ defineExpose({ submit, canSubmit, saving, focus: focusFirstField })
           size="sm"
           :placeholder="t('item.noProject')"
         />
-        <p v-if="effectiveRunId" class="text-2xs text-muted-foreground/80">
+        <p v-if="effectiveRunId" class="text-2xs text-muted-foreground">
           {{ t('item.runLinked') }}
         </p>
       </template>

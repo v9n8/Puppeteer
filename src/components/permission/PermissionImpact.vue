@@ -52,20 +52,20 @@ const rows = computed<Row[]>(() => {
       :aria-expanded="open"
       @click="open = !open"
     >
-      <component :is="open ? ChevronDown : ChevronRight" class="h-3.5 w-3.5 shrink-0 text-foreground/50" />
+      <component :is="open ? ChevronDown : ChevronRight" class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
       <span class="font-medium text-foreground">{{ t('permission.details') }}</span>
     </button>
 
     <div v-if="open" class="space-y-2.5 border-t border-border px-3 py-2.5 text-xs">
       <dl v-if="rows.length" class="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1.5">
         <template v-for="r in rows" :key="r.label">
-          <dt class="text-foreground/50">{{ r.label }}</dt>
+          <dt class="text-muted-foreground">{{ r.label }}</dt>
           <dd class="min-w-0" :class="r.mono ? 'truncate font-mono' : ''" :title="r.value">{{ r.value }}</dd>
         </template>
       </dl>
 
       <div v-if="impact.commands.length > 1" class="space-y-1">
-        <p class="text-foreground/50">{{ t('permission.impact.commands') }}</p>
+        <p class="text-muted-foreground">{{ t('permission.impact.commands') }}</p>
         <div v-for="(c, ci) in impact.commands" :key="ci" class="flex flex-wrap items-center gap-x-2 gap-y-1">
           <code class="min-w-0 flex-1 basis-40 truncate font-mono text-foreground" :title="c.cmd">{{ c.cmd }}</code>
           <span class="flex shrink-0 items-center gap-1"><PermissionRiskBadges :risks="c.risks" /></span>
@@ -73,7 +73,7 @@ const rows = computed<Row[]>(() => {
       </div>
 
       <div class="space-y-1">
-        <p class="text-foreground/50">{{ t('permission.fullInput') }}</p>
+        <p class="text-muted-foreground">{{ t('permission.fullInput') }}</p>
         <pre class="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded border border-border bg-card px-2.5 py-2 font-mono text-2xs text-foreground/70">{{ inputPreview }}</pre>
       </div>
     </div>

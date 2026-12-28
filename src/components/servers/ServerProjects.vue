@@ -72,7 +72,7 @@ function open(projectId: string) {
               {{ project.roles.join(', ') }}
             </span>
           </span>
-          <span class="block truncate font-mono text-2xs text-muted-foreground/80" :title="project.path">
+          <span class="block truncate font-mono text-2xs text-muted-foreground" :title="project.path">
             {{ project.path }}
           </span>
         </span>

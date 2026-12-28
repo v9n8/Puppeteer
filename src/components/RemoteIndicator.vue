@@ -91,7 +91,7 @@ onBeforeUnmount(() => stopWatch?.())
     <PopoverTrigger as-child>
       <button
         type="button"
-        class="flex items-center gap-1.5 rounded px-1 text-2xs text-muted-foreground/70 hover:text-foreground"
+        class="flex items-center gap-1.5 rounded px-1 text-2xs text-muted-foreground hover:text-foreground"
         :title="tooltip"
         :aria-label="tooltip"
       >

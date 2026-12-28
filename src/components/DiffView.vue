@@ -46,7 +46,7 @@ function commentOn(e: MouseEvent) {
     <div v-for="(row, i) in splitRows" :key="i" class="flex">
       <span
         v-if="row.type === 'fold'"
-        class="w-full bg-foreground/2 px-3 py-0.5 text-center text-2xs text-foreground/35 select-none"
+        class="w-full bg-foreground/2 px-3 py-0.5 text-center text-2xs text-muted-foreground select-none"
       >{{ t('misc.diff.unchangedLines', { count: row.count }) }}</span>
       <template v-else>
         <div
@@ -60,7 +60,7 @@ function commentOn(e: MouseEvent) {
             cell?.type === 'del' ? DIFF_DEL_ROW : '',
           ]"
         >
-          <span class="relative w-9 shrink-0 px-1 text-right tabular-nums text-foreground/30 select-none">{{ cell?.no ?? '' }}<button
+          <span class="relative w-9 shrink-0 px-1 text-right tabular-nums text-muted-foreground select-none">{{ cell?.no ?? '' }}<button
             v-if="commentable && path && cell"
             type="button"
             class="absolute inset-0 flex items-center justify-center bg-card text-primary opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
@@ -75,7 +75,7 @@ function commentOn(e: MouseEvent) {
             :class="{
               [DIFF_ADD_TEXT]: cell?.type === 'add',
               [DIFF_DEL_TEXT]: cell?.type === 'del',
-              'text-foreground/60': cell?.type === 'ctx',
+              'text-muted-foreground': cell?.type === 'ctx',
             }"
           >{{ cell ? (cell.text || ' ') : ' ' }}</span>
         </div>
@@ -96,21 +96,21 @@ function commentOn(e: MouseEvent) {
     >
       <!-- Fold marker for collapsed unchanged runs -->
       <template v-if="row.type === 'fold'">
-        <span class="w-full px-3 py-0.5 text-center text-2xs text-foreground/35 select-none">
+        <span class="w-full px-3 py-0.5 text-center text-2xs text-muted-foreground select-none">
           {{ t('misc.diff.unchangedLines', { count: row.count }) }}
         </span>
       </template>
       <template v-else>
         <!-- Old / new line-number gutters -->
-        <span class="w-9 shrink-0 px-1 text-right tabular-nums text-foreground/30 select-none">{{ row.oldNo ?? '' }}</span>
-        <span class="w-9 shrink-0 px-1 text-right tabular-nums text-foreground/30 select-none border-r border-border">{{ row.newNo ?? '' }}</span>
+        <span class="w-9 shrink-0 px-1 text-right tabular-nums text-muted-foreground select-none">{{ row.oldNo ?? '' }}</span>
+        <span class="w-9 shrink-0 px-1 text-right tabular-nums text-muted-foreground select-none border-r border-border">{{ row.newNo ?? '' }}</span>
         <!-- +/- marker -->
         <span
           class="relative w-4 shrink-0 text-center select-none"
           :class="{
             [DIFF_ADD_STAT]: row.type === 'add',
             [DIFF_DEL_STAT]: row.type === 'del',
-            'text-foreground/20': row.type === 'ctx',
+            'text-muted-foreground': row.type === 'ctx',
           }"
         >{{ row.type === 'add' ? '+' : row.type === 'del' ? '−' : '' }}<button
           v-if="commentable && path"
@@ -128,7 +128,7 @@ function commentOn(e: MouseEvent) {
           :class="{
             [DIFF_ADD_TEXT]: row.type === 'add',
             [DIFF_DEL_TEXT]: row.type === 'del',
-            'text-foreground/60': row.type === 'ctx',
+            'text-muted-foreground': row.type === 'ctx',
           }"
         >{{ row.text || ' ' }}</span>
       </template>

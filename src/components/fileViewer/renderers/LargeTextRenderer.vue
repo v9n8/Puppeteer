@@ -322,7 +322,7 @@ function marked(n: number, text: string): [string, string, string] | null {
         :style="{ top: win.top + (r.n - win.first) * rowH + 'px', height: rowH + 'px', lineHeight: rowH + 'px' }"
       >
         <span
-          class="sticky left-0 select-none text-right tabular-nums shrink-0 pr-3 pl-2 border-r border-border bg-card text-foreground/30"
+          class="sticky left-0 select-none text-right tabular-nums shrink-0 pr-3 pl-2 border-r border-border bg-card text-muted-foreground"
           :style="{ width: gutterWidth }"
         >{{ r.n + 1 }}</span>
         <span v-if="r.line" class="px-3 whitespace-pre">

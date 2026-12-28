@@ -239,7 +239,7 @@ async function togglePin() {
           </template>
         </div>
         <div class="flex shrink-0 flex-col gap-2 border-t border-border px-5 py-3">
-          <p class="text-2xs text-foreground/40">{{ t('permission.viewOnly') }}</p>
+          <p class="text-2xs text-muted-foreground">{{ t('permission.viewOnly') }}</p>
           <Button variant="primary" @click="viewIndex = 0">
             <ArrowLeft class="h-3.5 w-3.5" /> {{ t('permission.backToPending') }}
           </Button>
@@ -257,7 +257,7 @@ async function togglePin() {
       />
       <div v-else class="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
         <Inbox class="h-8 w-8 text-foreground/20" />
-        <p class="text-xs text-foreground/40">
+        <p class="text-xs text-muted-foreground">
           {{ t('permission.window.emptyTitle') }}<br />
           {{ t('permission.window.emptyBody') }}
         </p>

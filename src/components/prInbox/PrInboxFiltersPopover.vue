@@ -103,7 +103,7 @@ function toggle(dimension: PrFilterDimension, value: string) {
       <div class="min-h-0 flex-1 overflow-y-auto p-3">
         <section v-for="s in sections" :key="s.key" class="mb-3 last:mb-0">
           <DropdownLabel class="mb-1.5">{{ s.title }}</DropdownLabel>
-          <p v-if="s.empty" class="px-1 text-2xs text-muted-foreground/70">{{ t('prInbox.filters.noOptions') }}</p>
+          <p v-if="s.empty" class="px-1 text-2xs text-muted-foreground">{{ t('prInbox.filters.noOptions') }}</p>
           <template v-else>
             <Input
               v-if="s.searchable"
@@ -124,7 +124,7 @@ function toggle(dimension: PrFilterDimension, value: string) {
                 <span class="min-w-0 flex-1 truncate text-xs">{{ optionLabel(s.key, o) }}</span>
                 <span class="shrink-0 text-2xs text-muted-foreground tabular-nums">{{ o.count }}</span>
               </label>
-              <p v-if="s.options.length === 0" class="px-1.5 py-1 text-2xs text-muted-foreground/70">
+              <p v-if="s.options.length === 0" class="px-1.5 py-1 text-2xs text-muted-foreground">
                 {{ t('prInbox.filters.noMatchSection') }}
               </p>
             </div>

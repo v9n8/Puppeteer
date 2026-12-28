@@ -14,7 +14,7 @@ const { openInApp, revealInFolder } = useFileViewer()
     <FileQuestion class="h-12 w-12 text-foreground/30" />
     <div>
       <p class="text-sm font-medium text-foreground/80 mb-1">{{ t('files.viewer.previewNotAvailable') }}</p>
-      <p class="text-xs text-foreground/50">{{ t('files.viewer.previewNotAvailableHint') }}</p>
+      <p class="text-xs text-muted-foreground">{{ t('files.viewer.previewNotAvailableHint') }}</p>
     </div>
     <div class="flex gap-2">
       <Button size="sm" @click="openInApp">

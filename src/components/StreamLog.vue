@@ -515,12 +515,12 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
       <!-- System init banner -->
       <div
         v-if="entry.kind === 'system'"
-        class="flex items-center gap-2 text-2xs font-mono text-foreground/40 border-b border-border pb-2"
+        class="flex items-center gap-2 text-2xs font-mono text-muted-foreground border-b border-border pb-2"
       >
         <Cpu class="h-3 w-3" />
         <span>{{ t('streamLog.session') }}</span>
         <span v-if="entry.model" class="text-foreground/70">{{ entry.model }}</span>
-        <span v-if="entry.tools?.length" class="text-foreground/30">· {{ t('streamLog.tools', { count: entry.tools.length }) }}</span>
+        <span v-if="entry.tools?.length" class="text-muted-foreground">· {{ t('streamLog.tools', { count: entry.tools.length }) }}</span>
       </div>
 
       <!-- User follow-up — right-aligned chat bubble -->
@@ -576,10 +576,10 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
 
       <!-- Compaction summary: a divider, expandable -->
       <div v-else-if="entry.kind === 'compact'" class="my-3">
-        <div class="flex items-center gap-2 text-foreground/40">
+        <div class="flex items-center gap-2 text-muted-foreground">
           <span class="h-px flex-1 bg-border" />
           <button
-            class="inline-flex items-center gap-1.5 text-2xs font-medium uppercase tracking-wide hover:text-foreground/70 transition-colors"
+            class="inline-flex items-center gap-1.5 text-2xs font-medium uppercase tracking-wide hover:text-foreground transition-colors"
             :title="entry.summary ? (expandedCompacts.has(i) ? t('streamLog.hideSummary') : t('streamLog.showSummary')) : undefined"
             @click="entry.summary && toggleCompact(i)"
           >
@@ -609,7 +609,7 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
       <!-- Harness-injected message (skill, nudge, meta): a slim marker the user can expand. -->
       <div v-else-if="entry.kind === 'injected'" class="my-1.5 flex flex-col items-start gap-1">
         <button
-          class="inline-flex items-center gap-1.5 rounded-full bg-muted/60 border border-border px-2.5 py-1 text-2xs text-foreground/60 hover:text-foreground/80 transition-colors"
+          class="inline-flex items-center gap-1.5 rounded-full bg-muted/60 border border-border px-2.5 py-1 text-2xs text-muted-foreground hover:text-foreground transition-colors"
           :title="expandedCompacts.has(i) ? t('streamLog.hideInjected') : t('streamLog.showInjected')"
           @click="toggleCompact(i)"
         >
@@ -691,7 +691,7 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
       <!-- diagnostic log line (codex tracing / sidecar notes) -->
       <div
         v-else-if="entry.kind === 'log'"
-        class="flex items-start gap-2 text-2xs font-mono text-foreground/45 leading-relaxed"
+        class="flex items-start gap-2 text-2xs font-mono text-muted-foreground leading-relaxed"
       >
         <Info class="h-3 w-3 mt-0.75 shrink-0 opacity-50" />
         <span

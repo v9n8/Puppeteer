@@ -66,7 +66,7 @@ function ariaLabel(tab: TrashTab, count: number | null): string {
       <span
         v-if="counts[tab] !== null"
         class="font-mono text-xs"
-        :class="counts[tab] === 0 && 'text-muted-foreground/60'"
+        :class="counts[tab] === 0 && 'text-muted-foreground'"
         aria-hidden="true"
       >{{ counts[tab] }}</span>
     </button>

@@ -20,7 +20,7 @@ const counts = computed(() => impactLineCounts(impact.value))
 
 <template>
   <div class="flex min-w-0 flex-wrap items-center gap-1.5 text-xs">
-    <span class="text-foreground/60">{{ t('permission.tool') }}:</span>
+    <span class="text-muted-foreground">{{ t('permission.tool') }}:</span>
     <span class="mr-0.5 min-w-0 break-all font-mono text-primary">{{ tool }}</span>
     <PermissionRiskBadges :risks="impact.risks" :host="host" />
     <template v-if="counts">

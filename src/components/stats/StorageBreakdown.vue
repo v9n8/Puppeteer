@@ -325,7 +325,7 @@ onUnmounted(() => {
     <div class="flex items-center justify-between gap-2 mb-3">
       <h2 class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
         {{ t('storageCleanup.selection.title') }}
-        <span v-if="breakdown" class="text-muted-foreground/60">
+        <span v-if="breakdown" class="text-muted-foreground">
           {{ t('stats.storage.totalSuffix', { bytes: fmtBytes(treeBytes) }) }}
         </span>
         <InfoTip :text="t('storageCleanup.selection.note')" />
@@ -353,7 +353,7 @@ onUnmounted(() => {
     <div v-else-if="breakdown" class="-mx-1 overflow-x-auto px-1">
       <table class="data-table w-full text-xs" :class="loading && 'opacity-60'">
         <thead>
-          <tr class="text-muted-foreground/70 text-left">
+          <tr class="text-muted-foreground text-left">
             <th class="font-normal">
               <span class="flex items-center gap-1.5">
                 <!-- Lines the select-all box up with the group boxes, which follow a chevron. -->
@@ -431,7 +431,7 @@ onUnmounted(() => {
                       <span>{{ rowText(r.id, 'label') }}</span>
                       <InfoTip v-if="rowText(r.id, 'description')" :text="rowText(r.id, 'description')" />
                     </div>
-                    <p v-if="paths[r.id]" class="font-mono text-2xs text-muted-foreground/60 mt-0.5">{{ paths[r.id] }}</p>
+                    <p v-if="paths[r.id]" class="font-mono text-2xs text-muted-foreground mt-0.5">{{ paths[r.id] }}</p>
                     <p v-if="r.enabled && RESUME_WARNING_ROWS.has(r.id)" class="flex items-start gap-1 text-2xs text-warning mt-0.5">
                       <TriangleAlert class="h-3 w-3 shrink-0 mt-px" />
                       {{ t('storageCleanup.selection.resumeWarning') }}

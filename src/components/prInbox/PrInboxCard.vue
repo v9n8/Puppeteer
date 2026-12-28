@@ -211,7 +211,7 @@ function relativeTime(iso: string): string {
         :class="compact ? 'max-w-[45%]' : 'mt-1'"
       >
         <span class="min-w-0 font-mono truncate" :title="fullRef">
-          <template v-if="showRepoName">{{ repoText }} </template><span class="text-muted-foreground/70">#{{ item.number }}</span>
+          <template v-if="showRepoName">{{ repoText }} </template><span class="text-muted-foreground">#{{ item.number }}</span>
         </span>
         <span
           v-if="ciDot"
@@ -244,7 +244,7 @@ function relativeTime(iso: string): string {
              signal worth the space. sr-only text so it isn't colour-only. -->
         <span
           class="shrink-0"
-          :class="stale ? 'text-warning' : 'hidden @[38rem]/list:inline text-muted-foreground/60'"
+          :class="stale ? 'text-warning' : 'hidden @[38rem]/list:inline text-muted-foreground'"
           :title="stale ? t('prInbox.staleTitle', { days: STALE_AFTER_DAYS }) : undefined"
         >
           {{ relativeTime(item.updated_at) }}

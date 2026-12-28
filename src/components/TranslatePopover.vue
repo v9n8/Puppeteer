@@ -215,7 +215,7 @@ watch(() => props.text, () => runTranslate())
           :class="phase === 'error' ? 'order-last basis-full justify-between' : 'ml-2 flex-1 justify-end'"
           aria-live="polite"
         >
-          <span v-if="phase === 'loading'" class="flex items-center gap-1 text-foreground/50">
+          <span v-if="phase === 'loading'" class="flex items-center gap-1 text-muted-foreground">
             <Spinner size="xs" />{{ t('misc.translate.translating') }}
           </span>
           <template v-else-if="phase === 'error'">
@@ -239,7 +239,7 @@ watch(() => props.text, () => runTranslate())
         />
         <button
           v-if="phase === 'done'"
-          class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-foreground/50 hover:bg-foreground/5 hover:text-foreground cursor-pointer"
+          class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-foreground/5 hover:text-foreground cursor-pointer"
           :title="copied ? t('misc.translate.copied') : t('misc.translate.copy')"
           :aria-label="t('misc.translate.copy')"
           @click="copyResult"
@@ -247,7 +247,7 @@ watch(() => props.text, () => runTranslate())
           <component :is="copied ? Check : Copy" class="h-3.5 w-3.5" />
         </button>
         <button
-          class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-foreground/40 hover:bg-foreground/5 hover:text-foreground/80 transition-colors cursor-pointer"
+          class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-foreground/5 hover:text-foreground transition-colors cursor-pointer"
           :title="t('misc.translate.close')"
           :aria-label="t('misc.translate.close')"
           @click="emit('close')"
@@ -264,7 +264,7 @@ watch(() => props.text, () => runTranslate())
           <div class="h-3 w-5/6 animate-pulse rounded bg-foreground/10" />
           <div class="h-3 w-2/3 animate-pulse rounded bg-foreground/10" />
         </div>
-        <p v-else-if="phase === 'error'" class="py-2 text-xs text-foreground/50">{{ t('misc.translate.empty') }}</p>
+        <p v-else-if="phase === 'error'" class="py-2 text-xs text-muted-foreground">{{ t('misc.translate.empty') }}</p>
         <div
           v-else
           v-html="renderedHtml"

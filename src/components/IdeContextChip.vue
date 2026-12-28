@@ -27,9 +27,7 @@ function baseName(path: string): string {
       class="group inline-flex items-center gap-1.5 max-w-full text-2xs transition-colors"
       :class="[
         item.path ? 'cursor-pointer' : 'cursor-default',
-        variant === 'inside'
-          ? 'text-foreground/55 hover:text-foreground/80'
-          : 'text-foreground/45 hover:text-foreground/70',
+        'text-muted-foreground hover:text-foreground',
       ]"
       :title="item.path ? t('misc.ide.openFile', { path: item.path }) : undefined"
       :disabled="!item.path"

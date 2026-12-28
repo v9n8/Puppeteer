@@ -314,7 +314,7 @@ async function handleDelete(server: VpsServer) {
           <ServerStatusDot :dot="dotOf(row)" />
           <span class="min-w-0 truncate text-sm font-medium leading-snug">{{ row.label }}</span>
         </span>
-        <span class="mt-1 truncate pl-4 font-mono text-2xs text-muted-foreground/70">
+        <span class="mt-1 truncate pl-4 font-mono text-2xs text-muted-foreground">
           {{ row.username }}@{{ row.host }}:{{ row.port }}
         </span>
       </template>

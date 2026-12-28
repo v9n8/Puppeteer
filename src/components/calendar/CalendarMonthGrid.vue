@@ -96,7 +96,7 @@ function hhmm(d: Date) {
           <span
             class="text-sm font-semibold leading-none"
             :class="[
-              d.getMonth() !== currentMonth ? 'text-muted-foreground/60' : 'text-foreground',
+              d.getMonth() !== currentMonth ? 'text-muted-foreground' : 'text-foreground',
               sameDay(d, today)
                 ? 'flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground'
                 : '',
@@ -110,7 +110,7 @@ function hhmm(d: Date) {
             class="text-2xs leading-none tabular-nums"
             :class="lunarInfo(d).highlight
               ? 'font-bold text-red-500 dark:text-red-400'
-              : 'font-normal text-muted-foreground/60'"
+              : 'font-normal text-muted-foreground'"
           >
             {{ lunarInfo(d).label }}
           </span>

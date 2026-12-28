@@ -126,7 +126,7 @@ async function close() {
             :class="i + 1 <= step ? 'border-primary bg-primary text-primary-foreground' : 'border-border'"
           >{{ i + 1 }}</span>
           {{ name }}
-          <span v-if="i < STEPS.length - 1" class="text-muted-foreground/50">·</span>
+          <span v-if="i < STEPS.length - 1" class="text-muted-foreground">·</span>
         </li>
       </ol>
 

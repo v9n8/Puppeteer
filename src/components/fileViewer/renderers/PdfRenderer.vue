@@ -26,7 +26,7 @@ onUnmounted(destroyPdf)
     <div v-if="pdfError" class="p-10 flex items-center justify-center text-sm text-destructive">
       {{ pdfError }}
     </div>
-    <div v-else-if="pdfLoading" class="p-10 flex items-center justify-center text-sm text-foreground/50">
+    <div v-else-if="pdfLoading" class="p-10 flex items-center justify-center text-sm text-muted-foreground">
       {{ t('files.viewer.loadingPdf') }}
     </div>
     <div v-else class="flex flex-col items-center gap-3 p-4">

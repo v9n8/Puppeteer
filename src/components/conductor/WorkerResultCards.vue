@@ -52,13 +52,13 @@ const cards = computed(() => props.workers.map((w) => ({
           {{ t(`conductor.result.status.${c.status.label}`) }}
         </span>
       </div>
-      <div v-if="c.line" class="mt-1 min-w-0 text-foreground/60 [overflow-wrap:anywhere]">{{ c.line }}</div>
-      <div v-if="c.retried" class="mt-1 min-w-0 text-foreground/60 [overflow-wrap:anywhere]">{{ c.retried }}</div>
+      <div v-if="c.line" class="mt-1 min-w-0 text-muted-foreground [overflow-wrap:anywhere]">{{ c.line }}</div>
+      <div v-if="c.retried" class="mt-1 min-w-0 text-muted-foreground [overflow-wrap:anywhere]">{{ c.retried }}</div>
       <slot name="actions" :worker="c.w" :index="i" />
     </div>
-    <div v-if="nudge" class="text-xs text-foreground/55">
+    <div v-if="nudge" class="text-xs text-muted-foreground">
       <button
-        class="inline-flex min-h-7 items-center gap-1 hover:text-foreground/80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+        class="inline-flex min-h-7 items-center gap-1 hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
         @click="showNudge = !showNudge"
       >
         <ChevronRight class="h-3 w-3 transition-transform" :class="{ 'rotate-90': showNudge }" />

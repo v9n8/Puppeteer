@@ -220,7 +220,7 @@ async function dragOut() {
 
   <!-- Children (recursive) -->
   <div v-if="entry.is_dir && expanded" role="group">
-    <div v-if="!loading && children.length === 0" class="py-0.5 text-2xs text-muted-foreground/60" :style="{ paddingLeft: `${(depth + 1) * 12 + 22}px` }">
+    <div v-if="!loading && children.length === 0" class="py-0.5 text-2xs text-muted-foreground" :style="{ paddingLeft: `${(depth + 1) * 12 + 22}px` }">
       {{ t('files.tree.empty') }}
     </div>
     <FileTreeNode

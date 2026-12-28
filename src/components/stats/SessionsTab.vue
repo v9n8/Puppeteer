@@ -281,7 +281,7 @@ onUnmounted(() => {
       <div class="-mx-1 overflow-x-auto px-1">
         <table class="data-table w-full text-xs" :class="loading && 'opacity-60'">
           <thead>
-            <tr class="text-muted-foreground/70 text-left">
+            <tr class="text-muted-foreground text-left">
               <th class="font-normal w-6">
                 <Checkbox
                   :model-value="pageState === 'all'"

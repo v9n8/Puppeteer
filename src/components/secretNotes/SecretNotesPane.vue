@@ -816,7 +816,7 @@ onBeforeUnmount(() => {
       <template #empty>
         <div class="px-3 py-8 text-center">
           <p class="text-xs text-muted-foreground">{{ t('secretNotes.empty') }}</p>
-          <p class="mt-1 text-2xs text-muted-foreground/70">{{ t('secretNotes.emptyHint') }}</p>
+          <p class="mt-1 text-2xs text-muted-foreground">{{ t('secretNotes.emptyHint') }}</p>
         </div>
       </template>
 

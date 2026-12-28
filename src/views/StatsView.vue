@@ -632,7 +632,7 @@ async function doReset() {
         >
           <Coins class="h-8 w-8 text-muted-foreground/40 mb-3" />
           <p class="text-sm text-muted-foreground">{{ t('stats.empty.title') }}</p>
-          <p class="text-xs text-muted-foreground/70 mt-1">
+          <p class="text-xs text-muted-foreground mt-1">
             {{ t('stats.empty.hint') }}
           </p>
         </div>
@@ -645,7 +645,7 @@ async function doReset() {
                 <Coins class="h-3.5 w-3.5" /> {{ t('stats.summary.totalTokens') }}
               </div>
               <p class="text-stat font-semibold tabular-nums">{{ fmtNum(stats.summary.total_tokens) }}</p>
-              <p class="text-2xs text-muted-foreground/70 mt-1">
+              <p class="text-2xs text-muted-foreground mt-1">
                 {{ t('stats.summary.tokensBreakdown', { input: fmtCompact(stats.summary.total_input), output: fmtCompact(stats.summary.total_output), cache: fmtCompact(stats.summary.total_cache) }) }}
               </p>
             </Card>
@@ -657,7 +657,7 @@ async function doReset() {
                 </span>
               </div>
               <p class="text-stat font-semibold tabular-nums">{{ fmtCost(stats.summary.total_cost) }}</p>
-              <p class="text-2xs text-muted-foreground/70 mt-1">
+              <p class="text-2xs text-muted-foreground mt-1">
                 {{ t('stats.summary.estimated', { cost: fmtCost(stats.summary.estimated_cost) }) }}
               </p>
             </Card>
@@ -717,7 +717,7 @@ async function doReset() {
               <div class="overflow-x-auto">
                 <table class="data-table w-full text-xs">
                   <thead>
-                    <tr class="text-muted-foreground/70 text-left">
+                    <tr class="text-muted-foreground text-left">
                       <th class="font-normal">{{ t('stats.table.project') }}</th>
                       <th class="font-normal text-right">{{ t('stats.table.tokens') }}</th>
                       <th class="font-normal text-right">{{ t('stats.table.cost') }}</th>
@@ -745,7 +745,7 @@ async function doReset() {
             <div class="overflow-x-auto">
               <table class="data-table w-full text-xs">
                 <thead>
-                  <tr class="text-muted-foreground/70 text-left">
+                  <tr class="text-muted-foreground text-left">
                     <th class="font-normal">{{ t('stats.table.account') }}</th>
                     <th class="font-normal text-right">{{ t('stats.table.tokens') }}</th>
                     <th class="font-normal text-right">{{ t('stats.table.cost') }}</th>
@@ -756,7 +756,7 @@ async function doReset() {
                 <tbody>
                   <tr v-for="a in stats.by_account" :key="`${a.engine}:${a.account_id ?? 'none'}`">
                     <td class="py-1.5 truncate max-w-[200px]">{{ accountName(a) }}
-                      <span v-if="a.engine === 'codex' && a.account_id" class="ml-1 text-muted-foreground/70">{{ t('stats.account.codexTag') }}</span>
+                      <span v-if="a.engine === 'codex' && a.account_id" class="ml-1 text-muted-foreground">{{ t('stats.account.codexTag') }}</span>
                     </td>
                     <td class="py-1.5 text-right tabular-nums">{{ fmtNum(a.tokens) }}</td>
                     <td class="py-1.5 text-right tabular-nums text-muted-foreground">{{ fmtCost(a.cost) }}</td>
@@ -776,7 +776,7 @@ async function doReset() {
             <div class="overflow-x-auto">
               <table class="data-table w-full text-xs">
                 <thead>
-                  <tr class="text-muted-foreground/70 text-left">
+                  <tr class="text-muted-foreground text-left">
                     <th class="font-normal">{{ t('stats.table.model') }}</th>
                     <th class="font-normal text-right">{{ t('stats.table.tokens') }}</th>
                     <th class="font-normal text-right">{{ t('stats.table.cost') }}</th>

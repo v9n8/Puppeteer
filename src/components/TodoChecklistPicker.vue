@@ -101,12 +101,12 @@ function onApplyClick(e: MouseEvent) {
               v-model="row.content"
               type="text"
               class="h-7 min-w-0 flex-1 rounded border border-transparent bg-transparent px-1.5 text-xs text-foreground outline-none hover:border-border focus:border-border focus:ring-1 focus:ring-ring"
-              :class="{ 'line-through text-foreground/50': row.status === 'completed' }"
+              :class="{ 'line-through text-muted-foreground': row.status === 'completed' }"
               :placeholder="t('run.checklist.itemPlaceholder')"
             >
             <button
               type="button"
-              class="h-6 w-6 shrink-0 flex items-center justify-center rounded text-muted-foreground/60 hover:text-destructive hover:bg-destructive/10 cursor-pointer"
+              class="h-6 w-6 shrink-0 flex items-center justify-center rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10 cursor-pointer"
               :title="t('run.checklist.removeItem')"
               :aria-label="t('run.checklist.removeItem')"
               @click="rows.splice(i, 1)"

@@ -277,7 +277,7 @@ async function remove(s: Schedule) {
               <p class="text-2xs text-muted-foreground">
                 {{ timingText(s) }}<template v-if="s.enabled"> · {{ t('schedules.next', { at: when(s.next_run_at) }) }}</template>
               </p>
-              <p class="line-clamp-2 text-2xs text-muted-foreground/80">{{ s.prompt }}</p>
+              <p class="line-clamp-2 text-2xs text-muted-foreground">{{ s.prompt }}</p>
               <p v-if="s.proposed" class="text-2xs text-warning">{{ t('schedules.proposedHint') }}</p>
               <p v-if="lastText(s)" class="text-2xs" :class="s.last_status === 'error' ? 'text-destructive' : 'text-muted-foreground'">
                 {{ lastText(s) }}

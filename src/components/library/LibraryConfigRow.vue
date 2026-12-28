@@ -34,7 +34,7 @@ const description = computed(() => (isHooksOffNotice(props.item) ? t('library.co
   </span>
   <span
     v-if="description"
-    class="mt-1 truncate text-2xs text-muted-foreground/70"
+    class="mt-1 truncate text-2xs text-muted-foreground"
     :class="item.hook && item.description && 'font-mono'"
     :title="description"
   >

@@ -108,7 +108,7 @@ watch(scrollLine, scrollToLine, { flush: 'post' })
       <span
         class="search-skip sticky left-0 select-none text-right tabular-nums shrink-0 pr-3 pl-2 border-r border-border bg-card"
         :style="{ width: gutterWidth }"
-        :class="idx + 1 === curLine ? 'text-primary' : 'text-foreground/30'"
+        :class="idx + 1 === curLine ? 'text-primary' : 'text-muted-foreground'"
       >{{ idx + 1 }}</span>
       <span class="px-3 whitespace-pre flex-1">
         <template v-if="highlightedLines && highlightedLines[idx] && highlightedLines[idx].length">

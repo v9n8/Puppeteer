@@ -380,7 +380,7 @@ function outcomeText(o: ImportOutcome): string {
               <p v-else-if="c.description && c.description !== c.name" class="line-clamp-2 text-2xs text-muted-foreground">
                 {{ c.description }}
               </p>
-              <p class="truncate font-mono text-2xs text-muted-foreground/70" :title="c.origin">{{ c.origin }}</p>
+              <p class="truncate font-mono text-2xs text-muted-foreground" :title="c.origin">{{ c.origin }}</p>
             </div>
           </div>
         </div>

@@ -51,7 +51,7 @@ const csvColumnCount = computed(() =>
 
 <template>
   <div class="p-4 overflow-auto">
-    <p v-if="!csvRows.length" class="text-xs text-foreground/50">
+    <p v-if="!csvRows.length" class="text-xs text-muted-foreground">
       {{ t('files.viewer.csvEmpty') }}
     </p>
     <table
@@ -62,7 +62,7 @@ const csvColumnCount = computed(() =>
       <thead>
         <tr>
           <th
-            class="sticky top-0 z-[1] select-none text-right tabular-nums px-2 py-1 border border-border bg-card text-foreground/30"
+            class="sticky top-0 z-[1] select-none text-right tabular-nums px-2 py-1 border border-border bg-card text-muted-foreground"
           ></th>
           <th
             v-for="col in csvColumnCount"
@@ -74,7 +74,7 @@ const csvColumnCount = computed(() =>
       <tbody>
         <tr v-for="(r, ri) in csvRows.slice(1)" :key="ri" class="even:bg-muted/20">
           <td
-            class="select-none text-right tabular-nums px-2 py-1 border border-border bg-card text-foreground/30"
+            class="select-none text-right tabular-nums px-2 py-1 border border-border bg-card text-muted-foreground"
           >{{ ri + 1 }}</td>
           <td
             v-for="col in csvColumnCount"

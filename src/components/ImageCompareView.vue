@@ -111,16 +111,16 @@ function onDblClick() {
     <div class="flex items-center gap-2 border-b border-border bg-card px-4 py-2.5 shrink-0">
       <span class="text-xs font-semibold text-foreground/90 shrink-0">{{ t('files.compare.title') }}</span>
       <InfoTip :text="t('files.compare.hint')" />
-      <div class="flex-1 min-w-0 flex items-center gap-2 text-2xs font-mono text-foreground/60">
+      <div class="flex-1 min-w-0 flex items-center gap-2 text-2xs font-mono text-muted-foreground">
         <span class="truncate flex-1 text-right" :title="left">{{ basename(left) }}</span>
-        <span class="text-foreground/30 shrink-0">↔</span>
+        <span class="text-muted-foreground shrink-0">↔</span>
         <span class="truncate flex-1" :title="right">{{ basename(right) }}</span>
       </div>
 
       <!-- Zoom controls (shared) -->
       <div class="flex items-center rounded-md border border-border overflow-hidden shrink-0">
         <button
-          class="flex items-center justify-center h-7 w-7 text-foreground/60 hover:text-foreground hover:bg-accent transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default"
+          class="flex items-center justify-center h-7 w-7 text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default"
           :title="t('files.viewer.zoomOut')"
           :disabled="zoom <= ZOOM_MIN"
           @click="zoomOut"
@@ -128,12 +128,12 @@ function onDblClick() {
           <ZoomOut class="h-3.5 w-3.5" />
         </button>
         <button
-          class="px-1.5 h-7 text-2xs tabular-nums text-foreground/60 hover:text-foreground border-x border-border select-none cursor-pointer min-w-[3rem]"
+          class="px-1.5 h-7 text-2xs tabular-nums text-muted-foreground hover:text-foreground border-x border-border select-none cursor-pointer min-w-[3rem]"
           :title="t('files.viewer.resetZoom')"
           @click="resetZoom"
         >{{ Math.round(zoom * 100) }}%</button>
         <button
-          class="flex items-center justify-center h-7 w-7 text-foreground/60 hover:text-foreground hover:bg-accent transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default"
+          class="flex items-center justify-center h-7 w-7 text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default"
           :title="t('files.viewer.zoomIn')"
           :disabled="zoom >= ZOOM_MAX"
           @click="zoomIn"

@@ -333,7 +333,7 @@ onBeforeUnmount(onDragEnd)
             <span
               v-if="density !== 'comfortable'"
               class="shrink-0 font-mono text-2xs"
-              :class="isRunning(w) ? 'text-info/80' : 'text-muted-foreground/70'"
+              :class="isRunning(w) ? 'text-info/80' : 'text-muted-foreground'"
             >{{ workerTime(w) }}</span>
           </div>
           <!-- Running: its current tool and how recent its last event is. -->
@@ -348,14 +348,14 @@ onBeforeUnmount(onDragEnd)
           <!-- Compact: "account · model" (model without "claude-"). -->
           <p
             v-if="density === 'compact'"
-            class="mt-0.5 pl-5 truncate text-2xs leading-tight text-muted-foreground/70"
+            class="mt-0.5 pl-5 truncate text-2xs leading-tight text-muted-foreground"
           >
             {{ workerAccountModel(w) }}
           </p>
           <!-- Comfortable meta: account + model badges + short id. -->
           <div
             v-else-if="density === 'comfortable'"
-            class="mt-2 pl-6 pr-3 flex items-center gap-1.5 text-2xs text-muted-foreground/70"
+            class="mt-2 pl-6 pr-3 flex items-center gap-1.5 text-2xs text-muted-foreground"
           >
             <span
               v-if="workerAccountLabel(w)"
@@ -410,7 +410,7 @@ onBeforeUnmount(onDragEnd)
           class="flex-1 min-w-0 truncate text-2xs text-foreground/70"
           :title="`${formatWhen(latestEvent.ts)} ${eventSummary(latestEvent)}`"
         >
-          · <span class="font-mono text-muted-foreground/70">{{ formatWhen(latestEvent.ts) }}</span>
+          · <span class="font-mono text-muted-foreground">{{ formatWhen(latestEvent.ts) }}</span>
           {{ eventSummary(latestEvent) }}
         </span>
       </button>
@@ -423,7 +423,7 @@ onBeforeUnmount(onDragEnd)
           {{ t('conductor.noEvents') }}
         </p>
         <div v-for="(e, i) in events" :key="i" class="flex items-start gap-2 text-2xs">
-          <span class="font-mono text-muted-foreground/70 shrink-0">{{ formatWhen(e.ts) }}</span>
+          <span class="font-mono text-muted-foreground shrink-0">{{ formatWhen(e.ts) }}</span>
           <span class="min-w-0 text-foreground/80 [overflow-wrap:anywhere]">{{ eventSummary(e) }}</span>
         </div>
       </div>

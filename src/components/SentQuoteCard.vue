@@ -82,7 +82,7 @@ onBeforeUnmount(() => ro?.disconnect())
       <button
         v-if="clipped"
         type="button"
-        class="-mb-2 -ml-1 inline-flex h-7 items-center gap-1 rounded-sm px-1 text-xs text-foreground/50 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        class="-mb-2 -ml-1 inline-flex h-7 items-center gap-1 rounded-sm px-1 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         :aria-expanded="expanded"
         @click="expanded = !expanded"
       >

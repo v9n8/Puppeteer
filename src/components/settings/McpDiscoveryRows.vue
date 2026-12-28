@@ -150,7 +150,7 @@ function sourceText(row: DiscoveryRow): string {
               >{{ t(`mcp.discovery.conflict.${code}`) }}</Badge>
             </div>
             <p class="mt-0.5 truncate text-2xs text-muted-foreground" :title="sourceText(row)">{{ sourceText(row) }}</p>
-            <p class="mt-0.5 text-2xs" :class="row.loadedInRuns ? 'text-success' : 'text-muted-foreground/70'">
+            <p class="mt-0.5 text-2xs" :class="row.loadedInRuns ? 'text-success' : 'text-muted-foreground'">
               {{ row.loadedInRuns ? t('mcp.discovery.loaded') : t('mcp.discovery.notLoaded') }}
             </p>
             <p v-if="rowAction(row) === 'problem'" class="mt-1 break-words text-2xs text-destructive">

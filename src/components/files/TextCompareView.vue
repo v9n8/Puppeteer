@@ -57,10 +57,10 @@ watch(() => [props.projectPath, props.other], loadOther, { immediate: true })
         {{ t('files.compare.close') }}
       </Button>
     </div>
-    <p v-if="content === null" class="text-sm text-foreground/60">{{ t('files.compare.sourceUnavailable') }}</p>
-    <p v-else-if="loading" class="text-sm text-foreground/50">{{ t('common.loading') }}</p>
+    <p v-if="content === null" class="text-sm text-muted-foreground">{{ t('files.compare.sourceUnavailable') }}</p>
+    <p v-else-if="loading" class="text-sm text-muted-foreground">{{ t('common.loading') }}</p>
     <p v-else-if="error" class="text-sm text-destructive break-all">{{ error }}</p>
-    <p v-else-if="otherContent === content" class="text-sm text-foreground/60">{{ t('files.compare.identical') }}</p>
+    <p v-else-if="otherContent === content" class="text-sm text-muted-foreground">{{ t('files.compare.identical') }}</p>
     <DiffView v-else-if="otherContent !== null" :before="content" :after="otherContent" />
   </div>
 </template>

@@ -150,7 +150,7 @@ onBeforeUnmount(stopListening)
     role="region"
     :aria-label="t('permission.inline.aria')"
   >
-    <div v-if="count > 1" class="shrink-0 bg-card px-5 pt-2 text-2xs font-medium tabular-nums text-foreground/50">
+    <div v-if="count > 1" class="shrink-0 bg-card px-5 pt-2 text-2xs font-medium tabular-nums text-muted-foreground">
       1/{{ count }}
     </div>
     <PermissionPrompt

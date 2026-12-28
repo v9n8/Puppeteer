@@ -36,7 +36,7 @@ const { query, caseSensitive, count, current, inputEl } = props.find
       @keydown.shift.enter="enterUnlessIme($event, () => find.step(-1))"
       @keydown.esc="escUnlessIme($event, () => find.closeFind())"
     />
-    <span class="text-2xs tabular-nums text-foreground/50 select-none shrink-0 min-w-[3rem] text-right">
+    <span class="text-2xs tabular-nums text-muted-foreground select-none shrink-0 min-w-[3rem] text-right">
       {{ query ? `${current}/${count}` : '' }}
     </span>
     <Button

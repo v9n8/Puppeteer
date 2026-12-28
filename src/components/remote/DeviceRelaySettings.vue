@@ -207,7 +207,7 @@ async function clearMasterPassword() {
             <button
               type="button"
               :disabled="savingMasterPw"
-              class="shrink-0 text-2xs text-muted-foreground/80 hover:text-destructive transition-colors disabled:opacity-50"
+              class="shrink-0 text-2xs text-muted-foreground hover:text-destructive transition-colors disabled:opacity-50"
               @click="clearMasterPassword"
             >
               {{ t('common.clear') }}
@@ -244,7 +244,7 @@ async function clearMasterPassword() {
         <Button variant="outline" data-settings-id="devices-checkRelay" :disabled="savingConfig || checkingRelay || !relayUrl.trim()" @click="checkRelay">
           {{ checkingRelay ? t('remote.settings.checkingRelay') : t('remote.settings.checkRelay') }}
         </Button>
-        <span v-if="status?.device_id" class="ml-auto text-2xs text-muted-foreground/60 font-mono">
+        <span v-if="status?.device_id" class="ml-auto text-2xs text-muted-foreground font-mono">
           {{ t('remote.settings.hostLabel', { id: status.device_id.slice(0, 8) }) }}
         </span>
       </div>

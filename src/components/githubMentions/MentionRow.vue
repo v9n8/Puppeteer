@@ -45,7 +45,7 @@ const hint = computed(() =>
     <div class="flex min-w-0 items-center gap-1.5 text-2xs text-muted-foreground">
       <span class="min-w-0 truncate font-mono" :title="repoName">{{ repoName }}</span>
       <Badge tone="neutral" size="xs" class="shrink-0">{{ kindLabel }}</Badge>
-      <span class="shrink-0 text-muted-foreground/70">{{ when }}</span>
+      <span class="shrink-0 text-muted-foreground">{{ when }}</span>
       <span class="ml-auto min-w-0 truncate" :title="row.account_label">{{ t('githubMentions.taggedAs', { account: row.account_label }) }}</span>
     </div>
 

@@ -80,7 +80,7 @@ const problems = computed(() => {
           <AlertTriangle class="mt-px h-3 w-3 shrink-0" />
           <span class="min-w-0 break-words">{{ p.text }}</span>
         </p>
-        <p class="pt-2 text-xs text-muted-foreground/70">{{ t('mcp.suggestions.noSelection') }}</p>
+        <p class="pt-2 text-xs text-muted-foreground">{{ t('mcp.suggestions.noSelection') }}</p>
       </div>
     </div>
   </section>

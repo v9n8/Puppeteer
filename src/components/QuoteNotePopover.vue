@@ -151,7 +151,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
       </div>
       <!-- Visible grip (UX-65): the note field fills the popover, so this corner sizes it. -->
       <div
-        class="absolute bottom-0 right-0 flex h-4 w-4 cursor-nwse-resize items-end justify-end p-0.5 text-muted-foreground/60 hover:text-foreground"
+        class="absolute bottom-0 right-0 flex h-4 w-4 cursor-nwse-resize items-end justify-end p-0.5 text-muted-foreground hover:text-foreground"
         :title="t('selection.quoteNote.resize')"
         @pointerdown="startResize"
       >
