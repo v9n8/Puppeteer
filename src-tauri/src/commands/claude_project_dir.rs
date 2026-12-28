@@ -51,10 +51,15 @@ fn has_cut_prefix(name: &str, prefix: &str, fold: bool) -> bool {
 }
 
 /// A folder can only hold sessions started in `path` or below it when its name starts with the
-/// first `min(200, len)` characters of `path`'s name.
+/// first `min(200, len)` characters of `path`'s name; ASCII case is ignored on Windows, as in
+/// `store_dirs`.
 pub(crate) fn name_may_match(dir_name: &str, path: &str) -> bool {
+    name_may_match_with(dir_name, path, cfg!(windows))
+}
+
+fn name_may_match_with(dir_name: &str, path: &str, fold: bool) -> bool {
     let name = encode_project_dir(path);
-    dir_name.starts_with(&name[..name.len().min(CLI_NAME_MAX)])
+    has_cut_prefix(dir_name, &name[..name.len().min(CLI_NAME_MAX)], fold)
 }
 
 #[cfg(test)]
@@ -111,6 +116,14 @@ mod tests {
         assert!(has_cut_prefix("c--users-x-abc-1x", "c--users-x-abc-", false));
         assert!(!has_cut_prefix("c--users", "c--users-x-abc-", true));
         assert!(!has_cut_prefix("\u{e9}-x", "e-", true));
+    }
+
+    #[test]
+    fn a_folder_name_ignores_ascii_case_only_with_windows_fold() {
+        assert!(name_may_match_with("c--Users-An-Repo", r"C:\Users\An\Repo", true));
+        assert!(!name_may_match_with("c--Users-An-Repo", r"C:\Users\An\Repo", false));
+        assert!(name_may_match_with("c--users-an-repo-sub", r"C:\Users\An\Repo", true));
+        assert!(!name_may_match_with("c--Users-Other", r"C:\Users\An\Repo", true));
     }
 
     #[test]

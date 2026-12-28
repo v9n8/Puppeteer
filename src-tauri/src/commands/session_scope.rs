@@ -177,9 +177,24 @@ fn pick<'a>(cwd: &Path, claimants: &[(&'a Project, Vec<Root>)]) -> Option<&'a Pr
     claimants
         .iter()
         .flat_map(|(p, roots)| roots.iter().map(move |r| (*p, r)))
-        .filter(|(_, r)| r.path.parent().is_some() && cwd.starts_with(&r.path))
+        .filter(|(_, r)| r.path.parent().is_some() && starts_with_folded(cwd, &r.path, cfg!(windows)))
         .max_by_key(|(_, r)| (r.path.components().count(), r.own, r.main))
         .map(|(p, _)| p)
+}
+
+/// `path` is `root` or below it, comparing whole components like `Path::starts_with`; on
+/// Windows (`fold`) ASCII case is ignored, as NTFS does (`c:\users\…` vs `C:\Users\…`).
+fn starts_with_folded(path: &Path, root: &Path, fold: bool) -> bool {
+    if !fold {
+        return path.starts_with(root);
+    }
+    let mut parts = path.components();
+    root.components().all(|r| {
+        parts.next().is_some_and(|p| match (p.as_os_str().to_str(), r.as_os_str().to_str()) {
+            (Some(a), Some(b)) => a.eq_ignore_ascii_case(b),
+            _ => p == r,
+        })
+    })
 }
 
 /// [`pick`] over every project, reading roots again once when none claims `cwd`.
@@ -411,6 +426,17 @@ mod tests {
         assert_eq!(session_dirs(&[store.clone()], &proj), [store.join(&cut)]);
         assert!(project_may_hold(&cut, &proj));
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn a_cwd_under_a_root_ignores_ascii_case_only_with_windows_fold() {
+        let root = Path::new("/Users/An/Repo");
+        assert!(starts_with_folded(Path::new("/users/an/repo/sub"), root, true));
+        assert!(!starts_with_folded(Path::new("/users/an/repo/sub"), root, false));
+        assert!(starts_with_folded(Path::new("/users/an/repo"), root, true));
+        // Whole components, not a string prefix.
+        assert!(!starts_with_folded(Path::new("/users/an/repository"), root, true));
+        assert!(!starts_with_folded(Path::new("/users/an"), root, true));
     }
 
     #[tokio::test]
