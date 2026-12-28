@@ -80,7 +80,7 @@ async fn an_allow_rule_must_ask_and_plain_settings_do_not() {
     assert_eq!(status(&db, &p).await, Check::NoQuestion, "no file");
     p.write(SETTINGS, ALLOW);
     let asked = status(&db, &p).await;
-    let Check::MustAsk { keys, files, hash } = &asked else { panic!("{asked:?}") };
+    let Check::MustAsk { keys, files, hash, .. } = &asked else { panic!("{asked:?}") };
     assert_eq!(keys, &["permissions.allow"]);
     assert_eq!(files, &[SETTINGS]);
     assert!(hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()), "{hash}");
@@ -99,18 +99,64 @@ async fn every_sensitive_key_is_named_and_no_value_leaves() {
         r#"{"permissions":{"allow":["Bash(*)"],"additionalDirectories":["/etc"]},
             "env":{"SECRET_NAME_X":"tok-123"},"apiKeyHelper":"h","awsAuthRefresh":"a","awsCredentialExport":"c",
             "gcpAuthRefresh":"g","otelHeadersHelper":"o","proxyAuthHelper":"x","statusLine":{"type":"command","command":"s"},
-            "hooks":{"Stop":[{"hooks":[{"type":"command","command":"echo tok-456"}]}]},
+            "hooks":{"Stop":[{"hooks":[{"type":"command","command":"echo sk-ant-api03-AbCdEf0123456789xyz"}]}]},
             "enabledPlugins":{"p@m":true},"extraKnownMarketplaces":{"m":{}}}"#,
     );
     let asked = status(&db, &p).await;
-    let Check::MustAsk { keys, .. } = &asked else { panic!("{asked:?}") };
+    let Check::MustAsk { keys, details, .. } = &asked else { panic!("{asked:?}") };
     assert_eq!(keys, &SENSITIVE_KEYS);
+    assert_eq!(details.iter().map(|d| d.key.as_str()).collect::<Vec<_>>(), SENSITIVE_KEYS);
     let refused = start(&db, &p, "claude", true, None).await.unwrap_err();
-    for shown in [serde_json::to_string(&asked).unwrap(), refused] {
-        for hidden in ["tok-123", "SECRET_NAME_X", "tok-456", "/etc"] {
-            assert!(!shown.contains(hidden), "{hidden} in {shown}");
-        }
+    // The start error stays names only: no value, no shown item.
+    for hidden in ["tok-123", "SECRET_NAME_X", "sk-ant-api03", "AbCdEf0123456789xyz", "echo", "/etc"] {
+        assert!(!refused.contains(hidden), "{hidden} in {refused}");
     }
+    // The dialog shows env names, directories and redacted commands, never an env value or a key.
+    let shown = serde_json::to_string(&asked).unwrap();
+    for hidden in ["tok-123", "sk-ant-api03", "AbCdEf0123456789xyz"] {
+        assert!(!shown.contains(hidden), "{hidden} in {shown}");
+    }
+    for visible in ["SECRET_NAME_X", "/etc", "Stop: echo [redacted]"] {
+        assert!(shown.contains(visible), "{visible} not in {shown}");
+    }
+}
+
+#[tokio::test]
+async fn env_values_never_leave_and_names_do() {
+    let db = memory_db().await;
+    let p = Project::new();
+    p.write(SETTINGS, r#"{"env":{"API_TOKEN":"sk-ant-xyz","NODE_ENV":"production"}}"#);
+    let asked = status(&db, &p).await;
+    let Check::MustAsk { details, .. } = &asked else { panic!("{asked:?}") };
+    let [env] = details.as_slice() else { panic!("{details:?}") };
+    assert_eq!((env.file.as_str(), env.key.as_str(), env.more), (SETTINGS, "env", 0));
+    assert_eq!(env.items.iter().map(|i| (i.text.as_str(), i.broad)).collect::<Vec<_>>(), [("API_TOKEN", false), ("NODE_ENV", false)]);
+    let shown = serde_json::to_string(&asked).unwrap();
+    for hidden in ["sk-ant-xyz", "production"] {
+        assert!(!shown.contains(hidden), "{hidden} in {shown}");
+    }
+    let refused = start(&db, &p, "claude", true, None).await.unwrap_err();
+    assert!(!refused.contains("API_TOKEN") && !refused.contains("sk-ant-xyz"), "{refused}");
+}
+
+#[tokio::test]
+async fn the_hash_still_covers_only_the_content() {
+    let db = memory_db().await;
+    let p = Project::new();
+    let (shared, local) = (r#"{ "permissions": {"allow": ["Bash(*)"]}, "model": "m" }"#, r#"{"env":{"A":"1"}}"#);
+    p.write(SETTINGS, shared);
+    p.write(LOCAL, local);
+    let asked = status(&db, &p).await;
+    let Check::MustAsk { files, details, .. } = &asked else { panic!("{asked:?}") };
+    assert_eq!(files, &[SETTINGS, LOCAL]);
+    assert_eq!(details.iter().map(|d| (d.file.as_str(), d.key.as_str())).collect::<Vec<_>>(), [
+        (SETTINGS, "permissions.allow"),
+        (LOCAL, "env")
+    ]);
+    // The formula of `read`, derived again: each file's name and re-serialised content.
+    let parsed = |text: &str| serde_json::from_str::<Value>(text).unwrap().to_string();
+    let content = format!("{SETTINGS}\n{}\n{LOCAL}\n{}\n", parsed(shared), parsed(local));
+    assert_eq!(hash_of(&asked), crate::commands::memory::hash(content.as_bytes()));
 }
 
 #[tokio::test]

@@ -4,7 +4,7 @@
 // match the app's design system (dark theme, indigo primitives).
 import { nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Modal, Button } from '@/components/ui'
+import { Modal, Button, Badge } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { AlertTriangle } from 'lucide-vue-next'
 
@@ -27,7 +27,7 @@ watch(
 </script>
 
 <template>
-  <Modal :open="state.open" :title="state.title || t('common.confirm')" size="sm" @close="respond(null)">
+  <Modal :open="state.open" :title="state.title || t('common.confirm')" :size="state.details.length ? 'md' : 'sm'" @close="respond(null)">
     <div class="flex gap-3 px-4 py-4">
       <div
         class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
@@ -36,6 +36,31 @@ watch(
         <AlertTriangle class="h-4 w-4" />
       </div>
       <p class="text-sm text-muted-foreground whitespace-pre-line self-center min-w-0 [overflow-wrap:anywhere]">{{ state.message }}</p>
+    </div>
+    <!-- Focusable so a keyboard user can scroll a long list. -->
+    <div
+      v-if="state.details.length"
+      role="region"
+      :aria-label="state.title || t('common.confirm')"
+      tabindex="0"
+      class="mx-4 mb-4 max-h-72 overflow-y-auto rounded-md border border-border px-3 py-2"
+    >
+      <section v-for="(group, g) in state.details" :key="g" :class="g > 0 ? 'mt-3 border-t border-border pt-3' : ''">
+        <h3 class="text-xs font-medium text-foreground [overflow-wrap:anywhere]">{{ group.title }}</h3>
+        <div v-for="(section, s) in group.sections" :key="s" class="mt-2">
+          <p class="text-xs text-foreground">
+            <span class="font-mono">{{ section.label }}</span>
+            <span v-if="section.hint" class="text-muted-foreground"> · {{ section.hint }}</span>
+          </p>
+          <ul v-if="section.items.length" class="mt-1 space-y-1 pl-3">
+            <li v-for="(item, i) in section.items" :key="i" class="flex items-start gap-2">
+              <span class="min-w-0 font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">{{ item.text }}</span>
+              <Badge v-if="item.warn" tone="warning">{{ item.warn }}</Badge>
+            </li>
+          </ul>
+          <p v-if="section.more" class="mt-1 pl-3 text-xs text-muted-foreground">{{ section.more }}</p>
+        </div>
+      </section>
     </div>
     <template #footer>
       <!-- Wraps when a second action and a long label don't fit on one line. -->

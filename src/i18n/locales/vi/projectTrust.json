@@ -1,6 +1,9 @@
 {
   "title": "Tin cấu hình Claude của repo này?",
-  "message": "{files} của Project này đặt: {keys}.\nCác thiết lập này có thể tự duyệt công cụ, đặt biến môi trường hoặc chạy lệnh mà không hỏi bạn. Chỉ tin khi bạn biết rõ repo này.\nKhi các file này thay đổi, bạn sẽ được hỏi lại.",
+  "message": "Cấu hình Claude của repo này cấp các quyền liệt kê bên dưới. Chúng có thể tự duyệt công cụ, đặt biến môi trường hoặc chạy lệnh mà không hỏi bạn. Chỉ tin khi bạn biết rõ repo này.\nKhi các file này thay đổi, bạn sẽ được hỏi lại.",
   "trust": "Tin repo này",
-  "decline": "Chạy không dùng cấu hình của repo"
+  "decline": "Chạy không dùng cấu hình của repo",
+  "broad": "rộng",
+  "more": "và {n} mục nữa",
+  "envNote": "Chỉ hiện tên; không hiện giá trị"
 }

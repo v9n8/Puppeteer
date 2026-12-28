@@ -1,6 +1,9 @@
 {
   "title": "Trust this repo's Claude configuration?",
-  "message": "This Project's {files} sets: {keys}.\nThese settings can approve tools, set environment variables or run commands without asking you. Trust them only if you know this repo.\nWhen the files change, you are asked again.",
+  "message": "This repo's Claude settings grant what is listed below. They can approve tools, set environment variables or run commands without asking you. Trust them only if you know this repo.\nWhen the files change, you are asked again.",
   "trust": "Trust this repo",
-  "decline": "Run without the repo's configuration"
+  "decline": "Run without the repo's configuration",
+  "broad": "broad",
+  "more": "and {n} more",
+  "envNote": "Names only; values are not shown"
 }

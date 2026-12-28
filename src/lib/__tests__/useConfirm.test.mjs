@@ -46,3 +46,16 @@ test('focusConfirm is kept when asked for and off again on the next plain confir
   respond(null)
   return second
 })
+
+test('details are kept when given and empty again on the next plain confirm', async () => {
+  const { state, choose, confirm, respond } = useConfirm()
+  const details = [{ title: 'f', sections: [{ label: 'env', items: [{ text: 'A' }] }] }]
+  const first = choose({ message: 'x', altLabel: 'alt', details })
+  assert.deepEqual(state.details, details)
+  respond(null)
+  await first
+  const second = confirm('y')
+  assert.deepEqual(state.details, [])
+  respond(null)
+  return second
+})

@@ -27,6 +27,14 @@ export interface ConfirmOptions {
   focusCancel?: boolean
   /** Focus the confirm button on open, so Enter confirms (off by default; for a choice that changes nothing). */
   focusConfirm?: boolean
+  /** Lists shown under the message, already translated by the caller (none by default). */
+  details?: ConfirmDetailGroup[]
+}
+
+/** One titled block of the details list, e.g. one settings file. */
+export interface ConfirmDetailGroup {
+  title: string
+  sections: { label: string; hint?: string; items: { text: string; warn?: string }[]; more?: string }[]
 }
 
 export interface ChoiceOptions extends ConfirmOptions {
@@ -54,6 +62,7 @@ const state = reactive<ConfirmState>({
   variant: 'destructive',
   focusCancel: false,
   focusConfirm: false,
+  details: [],
   altLabel: '',
   single: false,
 })
@@ -71,6 +80,7 @@ function openDialog(opts: ConfirmOptions, altLabel: string, single = false): Pro
   state.variant = opts.variant ?? 'destructive'
   state.focusCancel = opts.focusCancel ?? false
   state.focusConfirm = opts.focusConfirm ?? false
+  state.details = opts.details ?? []
   state.altLabel = altLabel
   state.single = single
   state.open = true

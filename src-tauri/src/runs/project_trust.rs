@@ -15,6 +15,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, State};
 
+#[path = "project_trust_details.rs"]
+mod details;
+pub use details::KeyDetail;
+
 /// Under it no persisted workspace trust counts, so the CLI ignores the project's settings.
 pub const ENV: &str = "CLAUDE_CODE_IGNORE_PERSISTED_TRUST";
 
@@ -44,7 +48,8 @@ const CHANGED: &str = "project_settings_changed: The project's Claude settings c
 const UNAPPROVED_NOTE: &str = "[log:warn] The project's Claude settings are not applied to this turn: their content is not approved (it changed after the approval, or was never approved). Start a new session in this project to review and approve them.\n";
 const UNREADABLE_NOTE: &str = "[log:warn] The project's Claude settings are not applied to this turn: a settings file could not be read (a link out of the project, or invalid JSON).\n";
 
-/// What a start must do about the project's settings. Names only, never a value.
+/// What a start must do about the project's settings. `details` shows what each key grants
+/// for the dialog: env names only, never a value; every text redacted and capped.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum Check {
@@ -53,7 +58,7 @@ pub enum Check {
     /// The content the user approved, unchanged.
     Trusted,
     /// Sensitive keys the user has not approved in this content.
-    MustAsk { keys: Vec<String>, files: Vec<String>, hash: String },
+    MustAsk { keys: Vec<String>, files: Vec<String>, hash: String, details: Vec<KeyDetail> },
     /// A file Puppeteer won't or can't read (a link out of the project, bad JSON): nothing
     /// safe to show, so the run ignores the project's settings.
     Unreadable,
@@ -88,12 +93,15 @@ fn grants(value: &Value) -> bool {
     }
 }
 
-fn holds(map: &Map<String, Value>, key: &str) -> bool {
-    let value = match key.split_once('.') {
+fn value_at<'a>(map: &'a Map<String, Value>, key: &str) -> Option<&'a Value> {
+    match key.split_once('.') {
         Some((outer, inner)) => map.get(outer).and_then(Value::as_object).and_then(|o| o.get(inner)),
         None => map.get(key),
-    };
-    value.is_some_and(grants)
+    }
+}
+
+fn holds(map: &Map<String, Value>, key: &str) -> bool {
+    value_at(map, key).is_some_and(grants)
 }
 
 /// The folder whose `settings.local.json` the CLI applies on top of the run folder's own
@@ -145,11 +153,13 @@ fn read(dir: &Path, secret: &SecretPaths) -> Check {
     }
     let mut keys: Vec<&str> = Vec::new();
     let mut files = Vec::new();
+    let mut details = Vec::new();
     // serde_json re-serialises the parsed map, so a whitespace edit keeps the hash and any
     // value change asks again.
     let mut content = String::new();
     for (shown, rel, map) in layers {
         let found: Vec<&str> = SENSITIVE_KEYS.iter().copied().filter(|k| holds(&map, k)).collect();
+        details.extend(details::for_keys(&shown, &map, &found));
         if !found.is_empty() {
             files.push(shown);
         }
@@ -163,7 +173,7 @@ fn read(dir: &Path, secret: &SecretPaths) -> Check {
         return Check::NoQuestion;
     }
     let keys = SENSITIVE_KEYS.iter().filter(|k| keys.contains(k)).map(|k| k.to_string()).collect();
-    Check::MustAsk { keys, files, hash: crate::commands::memory::hash(content.as_bytes()) }
+    Check::MustAsk { keys, files, hash: crate::commands::memory::hash(content.as_bytes()), details }
 }
 
 /// The files of `dir` against the row `project_id` holds.

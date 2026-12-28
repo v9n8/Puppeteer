@@ -306,8 +306,9 @@ test('a start refused over the project settings gives its message key, in both l
   )
   for (const lang of ['en', 'vi']) {
     const trust = JSON.parse(read(`src/i18n/locales/${lang}/projectTrust.json`))
-    for (const key of ['title', 'message', 'trust', 'decline']) assert.ok(trust[key], `${lang} ${key}`)
-    assert.match(trust.message, /\{files\}/, lang)
-    assert.match(trust.message, /\{keys\}/, lang)
+    for (const key of ['title', 'message', 'trust', 'decline', 'broad', 'more', 'envNote']) assert.ok(trust[key], `${lang} ${key}`)
+    // The dialog lists files and keys under the message (projectTrustDetails).
+    assert.doesNotMatch(trust.message, /\{files\}|\{keys\}/, lang)
+    assert.match(trust.more, /\{n\}/, lang)
   }
 })
