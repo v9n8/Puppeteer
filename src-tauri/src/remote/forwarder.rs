@@ -199,6 +199,9 @@ pub async fn forward_loop(
 ) {
     let mut rx = bus.subscribe();
     let replays = super::log_replay::Replays::start(session.clone(), room_id.clone(), out.clone(), seq.clone(), db.clone(), scope.clone());
+    // Lists go out off this loop; a side-chat cache miss and plan usage still await here.
+    let lists = super::forward_reads::ListRefresher::start(session.clone(), room_id.clone(), out.clone(), seq.clone(), db.clone(), scope.list_filter());
+    let mut side_cache = super::forward_reads::SideCache::default();
     // Buffered output lines per run, each in emission order.
     let mut buffered: HashMap<String, Vec<OutputLine>> = HashMap::new();
     let mut flush_at: Option<tokio::time::Instant> = None;
@@ -234,10 +237,10 @@ pub async fn forward_loop(
             Ok(RemoteRunEvent::ListsChanged) => {
                 // A run or project went to / came back from the Trash: fresh
                 // snapshots drop (or bring back) it on the Controller.
-                send_run_list(&db, &session, &room_id, &out, &seq, scope.list_filter()).await;
-                send_project_list(&db, &session, &room_id, &out, &seq).await;
+                side_cache.clear();
+                lists.lists_changed();
             }
-            Ok(RemoteRunEvent::ModelOptionsChanged) => send_engine_model_options(&db, &session, &room_id, &out, &seq).await,
+            Ok(RemoteRunEvent::ModelOptionsChanged) => lists.models_changed(),
             Ok(RemoteRunEvent::LogChanged { run_id }) => replays.changed(run_id),
             Ok(ev) => {
                 let run_id = ev.run_id().to_string();
@@ -257,7 +260,7 @@ pub async fn forward_loop(
                     continue;
                 }
                 // A side chat stays on the computer (the phone cannot list it).
-                if !is_transcript && crate::remote::side_scope::is_side_chat(&db, &run_id).await {
+                if !is_transcript && side_cache.is_side(&db, &run_id).await {
                     continue;
                 }
 
@@ -314,7 +317,7 @@ pub async fn forward_loop(
                     }
                     // A finished run changes the browse list; refresh it so the
                     // Controller's run list does not show a stale status.
-                    send_run_list(&db, &session, &room_id, &out, &seq, scope.list_filter()).await;
+                    lists.run_ended();
                 }
             }
             Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
@@ -322,6 +325,9 @@ pub async fn forward_loop(
                 // A parked run's `Done` may be among the dropped events: let
                 // the replay worker read those runs' status again.
                 replays.wake_parked();
+                // So may a `ListsChanged` (a kept side chat) or a `Done`.
+                side_cache.clear();
+                lists.lists_changed();
                 // Events were dropped from the bus ring before we read them, so
                 // the Controller's transcript now has a silent hole. Tell it, so
                 // it can backfill with request_history instead of

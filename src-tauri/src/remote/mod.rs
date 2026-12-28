@@ -24,6 +24,7 @@ pub mod bus;
 pub mod command;
 pub mod commands;
 pub mod data;
+pub mod forward_reads;
 pub mod forwarder;
 pub mod handler;
 #[cfg(test)]

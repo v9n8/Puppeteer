@@ -151,6 +151,12 @@ impl OutboundTx {
         self.depth.load(Ordering::Relaxed) <= OUTBOUND_HIGH_WATER / 2
     }
 
+    /// The writer is gone (room closed): a sender whose `send` result is not
+    /// checked (the list helpers) learns it here.
+    pub fn is_closed(&self) -> bool {
+        self.tx.is_closed()
+    }
+
     /// Current queue depth (frames enqueued but not yet written to the socket).
     /// Only the unit tests read it.
     #[cfg(test)]
@@ -235,7 +241,9 @@ mod tests {
     #[tokio::test]
     async fn both_paths_report_a_closed_writer() {
         let (tx, rx) = channel();
+        assert!(!tx.is_closed());
         drop(rx);
+        assert!(tx.is_closed());
         assert!(tx.send(frame(1)).is_err());
         assert_eq!(tx.depth(), 0, "a frame that was not queued is not counted");
         assert!(tx.send_lossy(frame(2)).is_err());
