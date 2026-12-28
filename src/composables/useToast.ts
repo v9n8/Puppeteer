@@ -4,7 +4,7 @@
 //   import { useToast } from '@/composables/useToast'
 //   const { toast } = useToast()
 //   toast.success('Saved')
-//   toast.error(String(e))
+//   toast.error(summary, undefined, undefined, backendErrorText(e, t))
 //
 // Mirrors the useConfirm pattern (shared reactive state + one host) so toast
 // styling/behaviour lives in exactly one place and stays consistent everywhere.

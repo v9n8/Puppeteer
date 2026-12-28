@@ -61,5 +61,7 @@
   "panel": {
     "close": "Đóng panel (Esc)",
     "editing": "Đang sửa"
-  }
+  },
+  "noteSaveFailed": "Không lưu được ghi chú.",
+  "newSessionFailed": "Không mở được session từ ghi chú này."
 }

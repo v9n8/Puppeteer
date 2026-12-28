@@ -251,8 +251,10 @@ async function makeSecret() {
     if (code === 'vault_locked' || code === 'vault_missing') {
       toast.info(t(`secretNotes.makeSecret.${code === 'vault_locked' ? 'needUnlock' : 'needVault'}`))
       emit('openSecret', null)
+    } else if (code) {
+      toastError(e, { fallback: t(`secretNotes.errors.${code}`) })
     } else {
-      toastError(e, { fallback: code ? t(`secretNotes.errors.${code}`) : String(e) })
+      toastError(e, { summary: t('secretNotes.makeSecret.failed') })
     }
   }
 }
@@ -313,7 +315,7 @@ function newSession() {
     projectId: it.project_id,
     text: linkReference(kind, it.id, title),
     target: { kind, id: it.id },
-  } satisfies WindowNewSession).catch((e) => toast.error(String(e)))
+  } satisfies WindowNewSession).catch((e) => toastError(e, { summary: t('item.newSessionFailed') }))
 }
 
 onMounted(() => void loadLinks())

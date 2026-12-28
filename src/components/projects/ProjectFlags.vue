@@ -12,10 +12,11 @@ import ProjectOwnFlagRow from '@/components/projects/ProjectOwnFlagRow.vue'
 import FlagEditorModal from '@/components/flags/FlagEditorModal.vue'
 import { useFlagTargets } from '@/components/sessions/useFlagTargets'
 import { useDragSort } from '@/composables/useDragSort'
-import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useTrashToast } from '@/composables/useTrashToast'
 import { useSessionFlagsStore } from '@/stores/sessionFlags'
 import type { Project } from '@/stores/projects'
+import { backendErrorText } from '@/lib/backendError'
 import { keyboardMove, moveId } from '@/lib/flagEditor'
 import { flagLabel, type SessionFlag } from '@/lib/sessionFlags'
 
@@ -24,7 +25,7 @@ const ROW_PX = 44
 const props = defineProps<{ project: Project }>()
 
 const { t } = useI18n()
-const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const trashToast = useTrashToast()
 const store = useSessionFlagsStore()
 const { canManage, openManage } = useFlagTargets()
@@ -39,7 +40,7 @@ async function load() {
     await store.load(props.project.id)
     loaded.value = true
   } catch (e) {
-    loadError.value = String(e)
+    loadError.value = backendErrorText(e, t)
   }
 }
 onMounted(load)
@@ -71,7 +72,7 @@ async function commitOrder(ids: string[]) {
   try {
     await store.reorder(props.project.id, ids)
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('sessionFlags.settings.reorderFailed') })
   } finally {
     localIds.value = null
   }
@@ -113,7 +114,7 @@ async function removeFlag(flag: SessionFlag) {
     await store.remove(flag)
     trashToast.movedToTrash(flagLabel(flag), () => store.restore(flag))
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('sessionFlags.settings.deleteFailed') })
   }
 }
 </script>

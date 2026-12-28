@@ -11,6 +11,7 @@
 // A Codex agent is TOML: its preview shows the file as is.
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { backendErrorText } from '@/lib/backendError'
 import { modKey } from '@/lib/platformLabels'
 import { CopyPlus, Eye, Link2, Pencil, Trash2 } from 'lucide-vue-next'
 import { Badge, Banner, Button, SegmentedControl } from '@/components/ui'
@@ -23,6 +24,7 @@ import { useMarkdown } from '@/lib/markdown'
 import { noteLinkTarget } from '@/lib/noteLinks'
 import { vMermaid } from '@/lib/mermaid'
 import { vCopyCode } from '@/lib/copyCode'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useToast } from '@/composables/useToast'
 import { useIsDark } from '@/composables/useIsDark'
 import {
@@ -56,6 +58,7 @@ const { t } = useI18n()
 const mod = modKey()
 const isDark = useIsDark()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const { renderText, loadMarkdown } = useMarkdown()
 
 const file = ref<DiskFile | MemoryFile | null>(null)
@@ -117,7 +120,7 @@ function onMarkdownLinkClick(e: MouseEvent) {
   if (!anchor) return
   e.preventDefault()
   const target = noteLinkTarget(anchor.getAttribute('href') ?? '')
-  if (target?.kind === 'url') openUrl(target.url).catch((err) => toast.error(String(err)))
+  if (target?.kind === 'url') openUrl(target.url).catch((err) => toastError(err, { summary: t('common.openLinkFailed') }))
 }
 
 function readFile(): Promise<DiskFile | MemoryFile> {
@@ -139,7 +142,7 @@ async function load() {
     if (missing.value || props.editOnOpen) mode.value = 'edit'
   } catch (e) {
     file.value = null
-    loadError.value = String(e)
+    loadError.value = backendErrorText(e, t)
   } finally {
     loading.value = false
   }
@@ -174,7 +177,7 @@ async function write(expectedHash: string | null) {
     emit('saved', saved)
   } catch (e) {
     if (isLibraryConflict(e) || isMemoryConflict(e)) conflict.value = true
-    else toast.error(String(e))
+    else toastError(e, { summary: t('library.saveFailed') })
   } finally {
     saving.value = false
   }
@@ -190,7 +193,7 @@ async function overwrite() {
     const current = await readFile()
     await write(current.hash)
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('library.saveFailed') })
   }
 }
 
@@ -210,7 +213,7 @@ async function openDiff() {
     const current = await readFile()
     diskSide.value = { label, path: props.item.path, content: current.content, error: null }
   } catch (e) {
-    diskSide.value = { label, path: props.item.path, content: null, error: String(e) }
+    diskSide.value = { label, path: props.item.path, content: null, error: backendErrorText(e, t) }
   } finally {
     diffLoading.value = false
   }

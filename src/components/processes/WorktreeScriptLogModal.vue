@@ -4,6 +4,7 @@
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Banner, Modal } from '@/components/ui'
+import { backendErrorText } from '@/lib/backendError'
 import { invoke } from '@/lib/tauri'
 import { CMD_WORKTREE_SCRIPT_LOG, type ScriptLog } from '@/lib/worktreeScripts'
 
@@ -23,7 +24,7 @@ watch(
     try {
       log.value = await invoke<ScriptLog>(CMD_WORKTREE_SCRIPT_LOG, { id })
     } catch (e) {
-      error.value = String(e)
+      error.value = backendErrorText(e, t)
     }
   },
   { immediate: true },

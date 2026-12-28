@@ -8,6 +8,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Server } from 'lucide-vue-next'
 import { Badge, Banner, Card, ToggleSwitch } from '@/components/ui'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useToast } from '@/composables/useToast'
 import { composerDefaults } from '@/lib/composerChips'
 import { type Project } from '@/stores/projects'
@@ -33,6 +34,7 @@ const props = defineProps<{ project: Project }>()
 
 const { t } = useI18n()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const mcpStore = useMcpServersStore()
 const appSettings = useAppSettingsStore()
 const features = useFeaturesStore()
@@ -88,7 +90,7 @@ async function handleToggleBuiltinMcp(item: ProjectBuiltinMcp) {
     toast.success(t('projectDetail.toastSaved'))
   } catch (e) {
     item.enabled_for_project = !next
-    toast.error(String(e))
+    toastError(e, { summary: t('projectDetail.mcpFailed') })
   } finally {
     togglingBuiltin.value = null
   }
@@ -105,7 +107,7 @@ async function handleToggleMcpServer(server: ProjectMcpServer) {
     toast.success(t('projectDetail.toastSaved'))
   } catch (e) {
     server.enabled_for_project = !next
-    toast.error(String(e))
+    toastError(e, { summary: t('projectDetail.mcpFailed') })
   } finally {
     savingMcp.value = false
     togglingMcpId.value = null

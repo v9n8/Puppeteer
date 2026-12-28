@@ -8,6 +8,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { MessageSquareLock } from 'lucide-vue-next'
 import { Card, ToggleSwitch } from '@/components/ui'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useToast } from '@/composables/useToast'
 import { invoke } from '@/lib/tauri'
 import { parentLock, switchView } from '@/lib/configLock'
@@ -17,6 +18,7 @@ const props = defineProps<{ project: Project }>()
 
 const { t } = useI18n()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const projects = useProjectsStore()
 
 /** null until loaded: the switch waits instead of flashing locked. */
@@ -47,7 +49,7 @@ async function toggleProject() {
     await projects.fetchProjects()
     toast.success(t('projectDetail.toastSaved'))
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('projectDetail.slackDm.saveFailed') })
   } finally {
     saving.value = false
   }

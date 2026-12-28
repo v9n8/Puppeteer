@@ -69,7 +69,12 @@
     "removedMany": "Removed the flag from {n} Sessions",
     "undoneMany": "Put {n} Sessions back",
     "blockedMany": "{n} Sessions can't be dropped on “{column}” and stay in their column: {names}. {reason}",
-    "failedMany": "Could not save the flag of {n} Sessions: {error}"
+    "failedMany": "Could not save the flag of {n} Sessions: {error}",
+    "setFailed": "Couldn't save the flag.",
+    "undoFailed": "Couldn't put the flag back.",
+    "actionFailed": "Couldn't finish that on the Session.",
+    "logFailed": "Couldn't open the Session log.",
+    "renameFailed": "Couldn't rename the Session."
   },
   "empty": {
     "title": "No column selected",

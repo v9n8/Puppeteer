@@ -6,6 +6,8 @@
 // reads it. Ids are matched whole, never split on `.`: a prop id may itself
 // contain dots (`text_tools.selection.translate`).
 
+import { backendErrorMessage } from './backendError.ts'
+
 export const CMD_GET_FEATURES = 'get_features'
 /** `{ id, enabled }` → the new tree. */
 export const CMD_SET_FEATURE = 'set_feature'
@@ -291,7 +293,7 @@ export function featureErrorMessage(err: unknown, t: Translate): string | null {
   return t('features.error.disabled', { name: ids.map((id) => t(featureLabelKey(id))).join(', ') })
 }
 
-/** {@link featureErrorMessage}, else the error as it came. */
+/** {@link featureErrorMessage}, else a coded backend error's message ({@link backendErrorMessage}), else the error as it came. */
 export function errorText(err: unknown, t: Translate): string {
-  return featureErrorMessage(err, t) ?? String(err)
+  return featureErrorMessage(err, t) ?? backendErrorMessage(err, t) ?? String(err)
 }

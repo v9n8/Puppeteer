@@ -7,6 +7,7 @@
 import { emit } from '@tauri-apps/api/event'
 import { useToast } from '@/composables/useToast'
 import { i18n } from '@/i18n'
+import { backendErrorText } from '@/lib/backendError'
 import { WINDOW_OPEN_RUN, type WindowOpenRun } from '@/lib/sessionLinks'
 import type { SentRunRef } from '@/lib/sentPromptRefs'
 import { openSideChatRefAnywhere } from '@/lib/sideChatWindowHost'
@@ -46,6 +47,6 @@ async function open(ref: SentRunRef, fromRunId: string | null): Promise<void> {
 export function openSentRunRef(ref: SentRunRef, fromRunId: string | null): void {
   open(ref, fromRunId).catch((e) => {
     console.warn('sent prompt: opening a referenced run failed', ref.runId, e)
-    useToast().toast.error(String(e))
+    useToast().toast.error(i18n.global.t('errors.openSessionFailed'), undefined, undefined, backendErrorText(e, i18n.global.t))
   })
 }

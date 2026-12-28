@@ -110,7 +110,13 @@
     "openInDefaultApp": "Mở bằng ứng dụng mặc định",
     "toastContentCopied": "Đã chép nội dung",
     "revealInExplorer": "Hiện trong File Explorer",
-    "revealInFolder": "Mở thư mục chứa"
+    "revealInFolder": "Mở thư mục chứa",
+    "toastRevealFailed": "Không mở được trong trình quản lý tệp.",
+    "toastOpenVscodeFailed": "Không mở được bằng VS Code.",
+    "toastOpenChromeFailed": "Không mở được bằng Chrome.",
+    "toastPasteFailed": "Không dán được.",
+    "toastDuplicateFailed": "Không nhân bản được.",
+    "toastTrashFailed": "Không chuyển được vào Thùng rác."
   },
   "compare": {
     "title": "So sánh ảnh",

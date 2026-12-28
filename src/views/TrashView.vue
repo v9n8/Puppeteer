@@ -13,6 +13,7 @@ import TrashKindTabs from '@/components/trash/TrashKindTabs.vue'
 import TrashSessionsTab from '@/components/trash/TrashSessionsTab.vue'
 import TrashToolbar from '@/components/trash/TrashToolbar.vue'
 import { useTrashActions } from '@/components/trash/useTrashActions'
+import { backendErrorText } from '@/lib/backendError'
 import { invoke } from '@/lib/tauri'
 import {
   CMD_LIST_TRASH,
@@ -111,7 +112,7 @@ async function loadSessions() {
     listing.value = await invoke<TrashListing>(CMD_LIST_TRASH)
     sessionsError.value = null
   } catch (e) {
-    sessionsError.value = String(e)
+    sessionsError.value = backendErrorText(e, t)
   } finally {
     sessionsLoading.value = false
   }
@@ -122,7 +123,7 @@ async function loadItems() {
     items.value = await invoke<TrashItem[]>(TRASH_COMMANDS.list)
     itemsError.value = null
   } catch (e) {
-    itemsError.value = String(e)
+    itemsError.value = backendErrorText(e, t)
   } finally {
     itemsLoading.value = false
   }

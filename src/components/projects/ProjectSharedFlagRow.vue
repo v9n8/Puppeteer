@@ -6,7 +6,7 @@ import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Badge, ToggleSwitch } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
-import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useSessionFlagsStore } from '@/stores/sessionFlags'
 import { sharedFlagSubline } from '@/lib/flagEditor'
 import { swatchClass } from '@/lib/projectAppearance'
@@ -16,7 +16,7 @@ const props = defineProps<{ flag: SessionFlag; projectId: string; projectName: s
 
 const { t } = useI18n()
 const { confirm } = useConfirm()
-const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const store = useSessionFlagsStore()
 const busy = ref(false)
 
@@ -39,7 +39,7 @@ async function toggle() {
   try {
     await store.setHidden(props.projectId, props.flag.id, !props.flag.hidden)
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('sessionFlags.project.hideFailed') })
   } finally {
     busy.value = false
   }

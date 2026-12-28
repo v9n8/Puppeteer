@@ -17,6 +17,7 @@
 import { ref } from 'vue'
 import { emit, listen } from '@tauri-apps/api/event'
 import { openPath, revealItemInDir } from '@tauri-apps/plugin-opener'
+import { backendErrorText } from '@/lib/backendError'
 import { invoke } from '@/lib/tauri'
 import { openInDefault, revealIn } from '@/lib/fileActionsCore'
 import { useToast } from '@/composables/useToast'
@@ -108,7 +109,7 @@ export function useFileActions() {
       await navigator.clipboard.writeText(res.content ?? '')
       toast.success(t('files.tree.toastContentCopied'))
     } catch (e) {
-      toast.error(String(e))
+      toast.error(t('common.copyFailed'), undefined, undefined, backendErrorText(e, t))
     }
   }
 
@@ -128,7 +129,7 @@ export function useFileActions() {
       }
       await revealIn({ openPath, revealItemInDir }, absDir)
     } catch (e) {
-      toast.error(String(e))
+      toast.error(t('files.tree.toastRevealFailed'), undefined, undefined, backendErrorText(e, t))
     }
   }
 
@@ -143,7 +144,7 @@ export function useFileActions() {
       if (target.isDir) await invoke('open_in_vscode', { path: abs, file: null })
       else await invoke('open_in_vscode', { path: projectPath, file: abs })
     } catch (e) {
-      toast.error(String(e))
+      toast.error(t('files.tree.toastOpenVscodeFailed'), undefined, undefined, backendErrorText(e, t))
     }
   }
 
@@ -151,7 +152,7 @@ export function useFileActions() {
     try {
       await invoke('open_in_chrome', { path: absPath(projectPath, target.path) })
     } catch (e) {
-      toast.error(String(e))
+      toast.error(t('files.tree.toastOpenChromeFailed'), undefined, undefined, backendErrorText(e, t))
     }
   }
 
@@ -195,7 +196,7 @@ export function useFileActions() {
       }
       toast.success(t('files.tree.toastPasted'))
     } catch (e) {
-      toast.error(String(e))
+      toast.error(t('files.tree.toastPasteFailed'), undefined, undefined, backendErrorText(e, t))
     }
   }
 
@@ -204,7 +205,7 @@ export function useFileActions() {
       await store.duplicate(projectPath, target.path)
       toast.success(t('files.tree.toastDuplicated'))
     } catch (e) {
-      toast.error(String(e))
+      toast.error(t('files.tree.toastDuplicateFailed'), undefined, undefined, backendErrorText(e, t))
     }
   }
 
@@ -222,7 +223,7 @@ export function useFileActions() {
       toast.success(t('files.tree.toastMovedToTrash'))
       return true
     } catch (e) {
-      toast.error(String(e))
+      toast.error(t('files.tree.toastTrashFailed'), undefined, undefined, backendErrorText(e, t))
       return false
     }
   }

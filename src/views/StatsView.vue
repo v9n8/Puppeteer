@@ -176,7 +176,7 @@ async function load() {
     if (!isLatest()) return
     // The old numbers belong to the previous filter: show the error alone.
     stats.value = null
-    error.value = String(e)
+    error.value = errorText(e, t)
   } finally {
     if (isLatest()) loading.value = false
   }
@@ -436,7 +436,7 @@ async function doBackfill() {
     actionMsg.value = t('stats.action.backfilled', { inserted: r.inserted, scanned: r.runs_scanned })
     await load()
   } catch (e) {
-    actionMsg.value = t('stats.action.backfillFailed', { error: String(e) })
+    actionMsg.value = t('stats.action.backfillFailed', { error: errorText(e, t) })
   } finally {
     backfilling.value = false
   }

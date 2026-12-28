@@ -15,6 +15,7 @@ import ColorSwatchGrid from '@/components/ColorSwatchGrid.vue'
 import DetailSection from '@/components/listDetail/DetailSection.vue'
 import ProjectHealthCard from '@/components/projects/ProjectHealthCard.vue'
 import { useConfirm } from '@/composables/useConfirm'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useToast } from '@/composables/useToast'
 import { useTrashToast } from '@/composables/useTrashToast'
 import { composerDefaults } from '@/lib/composerChips'
@@ -54,6 +55,7 @@ const router = useRouter()
 const features = useFeaturesStore()
 const { confirm } = useConfirm()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const { movedToTrash } = useTrashToast()
 const store = useProjectsStore()
 const appSettings = useAppSettingsStore()
@@ -131,7 +133,7 @@ async function saveName(id: string, name: string) {
     await store.updateProject({ id, name })
     toast.success(t('projectDetail.toastSaved'))
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('projectDetail.renameFailed') })
   }
 }
 
@@ -159,7 +161,7 @@ async function setAppearance(patch: { color?: ProjectColor | null; icon?: Projec
     await store.updateAppearance(props.project, patch)
     toast.success(t('projectDetail.toastSaved'))
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('projects.appearanceFailed') })
   }
 }
 
@@ -279,7 +281,7 @@ async function handleAddRepo() {
     await loadRepos(id)
     toast.success(t('projectDetail.toastRepoAdded'))
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('projectDetail.repoAddFailed') })
   } finally {
     addingRepo.value = false
   }
@@ -295,7 +297,7 @@ async function handleRemoveRepo(repo: Repo) {
       movedToTrash,
     }, repo)
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('projectDetail.repoRemoveFailed') })
   }
 }
 
@@ -327,7 +329,7 @@ async function remove() {
       toast.success(t('trash.toast.projectRestored', { name: project.name }))
     })
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('projects.trashFailed') })
   }
 }
 </script>

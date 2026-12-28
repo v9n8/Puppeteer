@@ -61,5 +61,7 @@
   "panel": {
     "close": "Close panel (Esc)",
     "editing": "Editing"
-  }
+  },
+  "noteSaveFailed": "Couldn't save the note.",
+  "newSessionFailed": "Couldn't start a session from this note."
 }

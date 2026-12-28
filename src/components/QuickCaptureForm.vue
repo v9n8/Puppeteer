@@ -12,6 +12,7 @@
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Input, AppSelect } from '@/components/ui'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useToast } from '@/composables/useToast'
 import { useNotesStore } from '@/stores/notes'
 import { useProjectsStore } from '@/stores/projects'
@@ -31,6 +32,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const notes = useNotesStore()
 const projects = useProjectsStore()
 const { noteTitle, noteContent, projectId, contextProjectId, runId, clearDraft } = useQuickCapture()
@@ -90,7 +92,7 @@ async function submit() {
     // No refocus: the host closes the window once `saved` is announced.
     emit('saved')
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('item.noteSaveFailed') })
   } finally {
     saving.value = false
   }

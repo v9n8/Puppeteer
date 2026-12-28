@@ -10,12 +10,12 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { Button, Checkbox, Modal } from '@/components/ui'
 import ProcessEntrySummary from './ProcessEntrySummary.vue'
-import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useBackgroundProcessesStore } from '@/stores/backgroundProcesses'
 import { EVT_QUIT_REQUESTED, type QuitAction, type QuitRequest } from '@/lib/backgroundProcesses'
 
 const { t } = useI18n()
-const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const store = useBackgroundProcessesStore()
 
 const request = ref<QuitRequest | null>(null)
@@ -68,7 +68,7 @@ async function answer(action: QuitAction) {
     await store.resolveQuit(action, action !== 'cancel' && remember.value)
     request.value = null
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('processes.quit.failed') })
   } finally {
     resolving.value = false
   }

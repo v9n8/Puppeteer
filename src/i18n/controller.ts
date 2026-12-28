@@ -16,7 +16,7 @@ export { i18n } from './core'
 registerMessages(
   'en',
   import.meta.glob(
-    './locales/en/{agents,common,conductor,controller,dateTimePicker,errors,features,item,misc,permission,precompact,run,settings,streamLog}.json',
+    './locales/en/{agents,common,conductor,controller,dateTimePicker,errors,features,infraImpact,item,misc,permission,precompact,run,settings,streamLog}.json',
     { eager: true },
   ) as LocaleFiles,
 )

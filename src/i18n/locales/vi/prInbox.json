@@ -173,5 +173,6 @@
     "conflict": "Có conflict",
     "empty": "Bạn không có PR nào đang mở.",
     "partialFailTitle": "{count} tài khoản tải PR của bạn thất bại"
-  }
+  },
+  "reviewFailed": "Không bắt đầu được review."
 }

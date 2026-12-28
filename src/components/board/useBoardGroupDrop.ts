@@ -7,7 +7,9 @@
 import { computed, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useFlagBoardStore, type BoardRun } from '@/stores/flagBoard'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useToast } from '@/composables/useToast'
+import { errorText } from '@/lib/featureGate'
 import { cardTitle, dropFlagId, planGroupDrop, type BoardColumn, type HiddenMark } from '@/lib/flagBoard'
 import { UNDO_TOAST_MS } from '@/lib/undoToast'
 import type { BoardDragState } from './useBoardDrag'
@@ -24,6 +26,7 @@ export function useBoardGroupDrop(options: {
 }) {
   const { t } = useI18n()
   const { toast } = useToast()
+  const { toastError } = useFeatureErrorToast()
   const board = useFlagBoardStore()
   const { columnLabel } = options
 
@@ -70,8 +73,8 @@ export function useBoardGroupDrop(options: {
       if (r.status === 'fulfilled') moved.push({ run: plan.move[i], before: r.value })
       else errors.push(r.reason)
     })
-    if (errors.length === 1) toast.error(String(errors[0]))
-    else if (errors.length > 1) toast.error(t('board.toast.failedMany', { n: errors.length, error: String(errors[0]) }))
+    if (errors.length === 1) toastError(errors[0], { summary: t('board.toast.setFailed') })
+    else if (errors.length > 1) toast.error(t('board.toast.failedMany', { n: errors.length, error: errorText(errors[0], t) }))
     // The success toast tells only what was saved.
     if (moved.length === 1) {
       const { run, before } = moved[0]
@@ -93,7 +96,7 @@ export function useBoardGroupDrop(options: {
       await board.setFlag(run, before)
       toast.success(t('board.toast.undone', { name }))
     } catch (e) {
-      toast.error(String(e))
+      toastError(e, { summary: t('board.toast.undoFailed') })
     }
   }
 
@@ -104,7 +107,7 @@ export function useBoardGroupDrop(options: {
     if (back.length === 1) toast.success(t('board.toast.undone', { name: cardTitle(back[0].run, t) }))
     else if (back.length > 1) toast.success(t('board.toast.undoneMany', { n: back.length }))
     const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected')
-    if (failed) toast.error(String(failed.reason))
+    if (failed) toastError(failed.reason, { summary: t('board.toast.undoFailed') })
   }
 
   return { overPlan, blockReasonFor, dropGroup }

@@ -87,7 +87,8 @@
     "unused": "Not used",
     "footer": "The Set flag menu of {project} Sessions has two groups: Shared flags (minus the hidden ones) and This project.",
     "loadError": "Could not load flags.",
-    "retry": "Try again"
+    "retry": "Try again",
+    "hideFailed": "Couldn't hide or show the flag in this project."
   },
   "toast": {
     "changed": "Flag updated"

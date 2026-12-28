@@ -37,5 +37,7 @@
   "trashProjectInTrash": "Project \"{name}\" đang ở Thùng rác. Hãy khôi phục Project trước.",
   "projectSettingsUntrusted": "Thiết lập Claude riêng của Project này cần bạn duyệt trước. Hãy bắt đầu lại để xem và duyệt.",
   "projectSettingsChanged": "Thiết lập Claude của Project đã đổi sau khi được hiển thị. Hãy bắt đầu lại để xem lại.",
-  "writeRootNotAllowed": "Chỉ lưu được file nằm trong thư mục Project hoặc worktree của worker."
+  "writeRootNotAllowed": "Chỉ lưu được file nằm trong thư mục Project hoặc worktree của worker.",
+  "archiveFailed": "Không lưu trữ hoặc bỏ lưu trữ được Session.",
+  "openSessionFailed": "Không mở được Session đó."
 }

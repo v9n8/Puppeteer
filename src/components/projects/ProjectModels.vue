@@ -14,6 +14,7 @@ import { RouterLink } from 'vue-router'
 import { ArrowUpRight, Boxes, CircleDot, Info } from 'lucide-vue-next'
 import { Button, Card, ToggleSwitch } from '@/components/ui'
 import { useImpactConfirm } from '@/composables/useImpactConfirm'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useToast } from '@/composables/useToast'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
@@ -32,6 +33,7 @@ const { t } = useI18n()
 const mod = modKey()
 const { confirmImpact } = useImpactConfirm()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const projectStore = useProjectsStore()
 const appSettings = useAppSettingsStore()
 const modelCatalog = useModelCatalogStore()
@@ -153,7 +155,7 @@ async function save() {
     moved.value = last.plan ? movedTo(last.plan) : {}
     toast.success(done)
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('projectDetail.model.saveFailed') })
   } finally {
     busy.value = false
   }

@@ -9,6 +9,7 @@ import { Banner, Button, Card, InfoTip } from '@/components/ui'
 import FeatureOffHint from '@/components/FeatureOffHint.vue'
 import WorktreeScriptRow from '@/components/projects/WorktreeScriptRow.vue'
 import { useToast } from '@/composables/useToast'
+import { backendErrorText } from '@/lib/backendError'
 import { invoke } from '@/lib/tauri'
 import {
   CMD_WORKTREE_SCRIPTS_GET,
@@ -54,7 +55,7 @@ async function load() {
       saveError[phase] = null
     }
   } catch (e) {
-    if (id === props.project.id) loadError.value = String(e)
+    if (id === props.project.id) loadError.value = backendErrorText(e, t)
   }
 }
 onMounted(load)
@@ -98,7 +99,7 @@ async function save(phase: ScriptPhase) {
     drafts[phase] = fromScripts(saved)
     toast.success(t('projectDetail.worktreeScripts.saved'))
   } catch (e) {
-    saveError[phase] = String(e)
+    saveError[phase] = backendErrorText(e, t)
   } finally {
     saving[phase] = false
   }

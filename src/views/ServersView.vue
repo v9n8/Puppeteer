@@ -16,6 +16,7 @@ import ServerDetail,{ type ServerPrefill } from '@/components/servers/ServerDeta
 import { useActivatedRefresh } from '@/composables/useActivatedRefresh'
 import { useConfirm } from '@/composables/useConfirm'
 import { useImpactConfirm } from '@/composables/useImpactConfirm'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useToast } from '@/composables/useToast'
 import { useTrashToast } from '@/composables/useTrashToast'
 import { deleteWithImpact } from '@/lib/accountDelete'
@@ -42,6 +43,7 @@ const router = useRouter()
 const store = useServersStore()
 const { confirm } = useConfirm()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const trashToast = useTrashToast()
 const { confirmImpact } = useImpactConfirm()
 const { t } = useI18n()
@@ -267,7 +269,7 @@ async function handleDelete(server: VpsServer) {
       invoke(TRASH_COMMANDS.restore, { kind: 'vps_server', id: server.id }),
     )
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('servers.list.toast.trashFailed') })
   } finally {
     deletingId.value = null
   }

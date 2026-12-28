@@ -7,6 +7,7 @@ import { Button, DropdownLabel } from '@/components/ui'
 import AddProjectModal from '@/components/projects/AddProjectModal.vue'
 import { useProjectsStore, type DetectedProjectInfo, type DetectedRepo } from '@/stores/projects'
 import { useWorkspaceTabsStore } from '@/stores/workspaceTabs'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useToast } from '@/composables/useToast'
 import { useProjectSwitcher } from '@/composables/useProjectSwitcher'
 import { IS_MAC, effectiveKeymap } from '@/lib/appMenu'
@@ -24,6 +25,7 @@ import { stepIndex, switcherRows, wasRestored } from '@/lib/projectSwitcher'
 
 const { t } = useI18n()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const projects = useProjectsStore()
 const tabs = useWorkspaceTabsStore()
 const { open, currentProjectId, openProject } = useProjectSwitcher()
@@ -76,7 +78,7 @@ async function startAdd() {
     // The modal sits above the page, not inside the popover.
     close()
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('projects.detectFailed') })
   } finally {
     detecting.value = false
   }
@@ -113,7 +115,8 @@ async function confirmAdd({ name, repos }: { name: string; repos: DetectedRepo[]
     pending.value = null
     choose(project.id)
   } catch (e) {
-    toast.error(String(e).includes('project_is_home') ? t('projects.errorHomeFolder') : String(e))
+    if (String(e).includes('project_is_home')) toast.error(t('projects.errorHomeFolder'))
+    else toastError(e, { summary: t('projects.addFailed') })
   } finally {
     adding.value = false
   }

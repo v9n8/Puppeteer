@@ -17,11 +17,12 @@ const FILES = {
     // The clipboard copy keeps its toast.
     ['toast.error(String(e))', 'toastError(e, { fallback: String(e) })', 1],
   ],
+  // The old text was the raw error alone: these now name what failed (rawErrorText.test.mjs).
   'components/projects/ProjectServers.vue': [
-    ['toast.error(String(e))', 'toastError(e, { fallback: String(e) })'],
+    ['toast.error(String(e))', "toastError(e, { summary: t('projectDetail.serversFailed') })"],
   ],
   'components/projects/ProjectAccounts.vue': [
-    ['toast.error(String(e))', 'toastError(e, { fallback: String(e) })'],
+    ['toast.error(String(e))', "toastError(e, { summary: t('projectDetail.accountFailed') })"],
   ],
   'components/sessions/useRunComposer.ts': [
     [
@@ -52,7 +53,7 @@ const FILES = {
     ],
     [
       'toast.error(code ? t(`secretNotes.errors.${code}`) : String(e))',
-      'toastError(e, { fallback: code ? t(`secretNotes.errors.${code}`) : String(e) })',
+      'toastError(e, { fallback: t(`secretNotes.errors.${code}`) })',
     ],
     [
       "toast.error(t('sessionLink.unlinkFailed', { error: errorCode(e).detail }))",

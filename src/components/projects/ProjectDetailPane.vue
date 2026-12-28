@@ -16,6 +16,7 @@ import ProjectConnections from '@/components/projects/ProjectConnections.vue'
 import ProjectLibrary from '@/components/projects/ProjectLibrary.vue'
 import ProjectServers from '@/components/projects/ProjectServers.vue'
 import ProjectWorktreeScripts from '@/components/projects/ProjectWorktreeScripts.vue'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useToast } from '@/composables/useToast'
 import { invoke } from '@/lib/tauri'
 import { projectIcon, projectTileClass } from '@/lib/projectAppearance'
@@ -38,6 +39,7 @@ defineSlots<{
 
 const { t } = useI18n()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const store = useProjectsStore()
 const tabsStore = useWorkspaceTabsStore()
 
@@ -64,7 +66,7 @@ async function openWith(action: () => Promise<void>) {
   try {
     await action()
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('projects.openFailed') })
   }
 }
 const openInVscode = () => openWith(() => store.openInVscode(props.project.path))
@@ -83,7 +85,7 @@ async function toggleHidden() {
     if (hidden) tabsStore.close(project.id)
     toast.success(t(hidden ? 'projects.toastHidden' : 'projects.toastShown', { name: project.name }))
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('projects.hideFailed') })
   }
 }
 </script>

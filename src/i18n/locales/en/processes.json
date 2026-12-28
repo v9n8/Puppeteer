@@ -82,7 +82,8 @@
     "stopAllQuit": "Stop all & quit",
     "keepQuit": "Quit, keep background processes",
     "cancel": "Cancel",
-    "dontAsk": "Don't ask again"
+    "dontAsk": "Don't ask again",
+    "failed": "Couldn't apply your choice."
   },
   "devServers": {
     "title": "Dev servers",

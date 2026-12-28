@@ -106,7 +106,7 @@ async function run(account: AccountLike, action: () => Promise<void>, successKey
     await action()
     toast.success(t(successKey, { name: account.label }))
   } catch (e) {
-    toastError(e, { fallback: String(e) })
+    toastError(e, { summary: t('projectDetail.accountFailed') })
   } finally {
     busyId.value = null
   }

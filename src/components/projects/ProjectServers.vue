@@ -98,7 +98,7 @@ async function handleToggleDeployServer(server: VpsServer) {
     await loadProjectServers()
     toast.success(t('projectDetail.toastSaved'))
   } catch (e) {
-    toastError(e, { fallback: String(e) })
+    toastError(e, { summary: t('projectDetail.serversFailed') })
   } finally {
     togglingServerId.value = null
   }

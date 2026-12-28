@@ -10,7 +10,7 @@ import { FolderOpen } from 'lucide-vue-next'
 import { Badge, Banner, Button } from '@/components/ui'
 import DetailHeader from '@/components/listDetail/DetailHeader.vue'
 import DetailSection from '@/components/listDetail/DetailSection.vue'
-import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { isHooksOffNotice, knowsInstall, pluginPartGroups, pluginState, sourceHintKey, type ConfigItem } from '@/lib/libraryConfig'
 import { platformOf, revealLabelKey } from '@/lib/sessionPaths'
 
@@ -19,7 +19,7 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
-const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const revealKey = revealLabelKey(platformOf(navigator.userAgent))
 
 const hook = computed(() => props.item.hook)
@@ -33,7 +33,7 @@ async function reveal(path: string) {
   try {
     await revealItemInDir(path)
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('library.revealFailed') })
   }
 }
 

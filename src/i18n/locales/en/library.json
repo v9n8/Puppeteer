@@ -207,6 +207,11 @@
     "reject": "Reject",
     "approved": "Applied to {skill}.",
     "approvedWithFailures": "Applied to {skill}. These projects could not be refreshed: {projects}",
-    "rejected": "Change rejected."
-  }
+    "rejected": "Change rejected.",
+    "answerFailed": "Couldn't apply or reject the change."
+  },
+  "revealFailed": "Couldn't show it in the file manager.",
+  "saveFailed": "Couldn't save the file.",
+  "deleteFailed": "Couldn't delete it.",
+  "duplicateFailed": "Couldn't duplicate it."
 }

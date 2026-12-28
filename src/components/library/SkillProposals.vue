@@ -8,6 +8,7 @@ import { ChevronDown, ChevronRight, ShieldAlert } from 'lucide-vue-next'
 import { Badge, Button, CountPill, Modal } from '@/components/ui'
 import DiffView from '@/components/DiffView.vue'
 import { invoke } from '@/lib/tauri'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useToast } from '@/composables/useToast'
 import {
   CMD_SKILL_PROPOSALS_LIST,
@@ -28,6 +29,7 @@ const props = defineProps<{ kind: SkillProposalKind }>()
 const emit = defineEmits<{ applied: [] }>()
 const { t } = useI18n()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 
 const all = ref<SkillProposal[]>([])
 const proposals = computed(() => proposalsOfKind(all.value, props.kind))
@@ -62,7 +64,7 @@ async function decide(approve: boolean) {
     }
     openId.value = null
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('library.proposals.answerFailed') })
   } finally {
     busy.value = false
     await load()

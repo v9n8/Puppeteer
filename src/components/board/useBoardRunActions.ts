@@ -14,6 +14,7 @@ import { useWorkspaceTabsStore } from '@/stores/workspaceTabs'
 import type { BoardRun } from '@/stores/flagBoard'
 import { useConfirm } from '@/composables/useConfirm'
 import { usePrompt } from '@/composables/usePrompt'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useToast } from '@/composables/useToast'
 import { useUndoToast } from '@/composables/useUndoToast'
 import { useTrashToast } from '@/composables/useTrashToast'
@@ -39,6 +40,7 @@ export function useBoardRunActions(onChanged: () => void) {
   const { confirm } = useConfirm()
   const { prompt } = usePrompt()
   const { toast } = useToast()
+  const { toastError } = useFeatureErrorToast()
   const { undoable } = useUndoToast()
   const { movedToTrash } = useTrashToast()
   const { restoreTrashedRun } = useRunRestore()
@@ -92,7 +94,7 @@ export function useBoardRunActions(onChanged: () => void) {
     try {
       await work()
     } catch (e) {
-      toast.error(String(e))
+      toastError(e, { summary: t('board.toast.actionFailed') })
     } finally {
       busy.value = null
     }
@@ -103,7 +105,7 @@ export function useBoardRunActions(onChanged: () => void) {
       await navigator.clipboard.writeText(text)
       toast.success(t(doneKey))
     } catch (e) {
-      toast.error(String(e))
+      toastError(e, { summary: t('common.copyFailed') })
     }
   }
 
@@ -119,7 +121,7 @@ export function useBoardRunActions(onChanged: () => void) {
       if (!path) toast.info(t('run.noLogFileYet'))
       else await use(path)
     } catch (e) {
-      toast.error(String(e))
+      toastError(e, { summary: t('board.toast.logFailed') })
     }
   }
 
@@ -138,7 +140,7 @@ export function useBoardRunActions(onChanged: () => void) {
       toast.success(t('run.runRenamed'))
       onChanged()
     } catch (e) {
-      toast.error(String(e))
+      toastError(e, { summary: t('board.toast.renameFailed') })
     }
   }
 

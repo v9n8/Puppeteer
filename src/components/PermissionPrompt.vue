@@ -12,11 +12,11 @@ import { brokerAccounts, brokerHeadline, brokerReasonText, isBrokerRequest } fro
 import { engineLabel, permissionOriginParts } from '@/lib/permissionOrigin'
 import PermissionRequestBody from '@/components/permission/PermissionRequestBody.vue'
 import PermissionToolRow from '@/components/permission/PermissionToolRow.vue'
-import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import type { PermissionRequest } from '@/lib/permissionRequest'
 
 const { t, te, locale } = useI18n()
-const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 
 const props = withDefaults(defineProps<{
   request: PermissionRequest
@@ -78,7 +78,7 @@ function onMarkdownLinkClick(e: MouseEvent) {
   if (!anchor) return
   e.preventDefault()
   const target = noteLinkTarget(anchor.getAttribute('href') ?? '')
-  if (target?.kind === 'url') openUrl(target.url).catch((err) => toast.error(String(err)))
+  if (target?.kind === 'url') openUrl(target.url).catch((err) => toastError(err, { summary: t('common.openLinkFailed') }))
 }
 
 interface QuestionOption {

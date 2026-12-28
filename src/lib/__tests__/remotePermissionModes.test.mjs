@@ -116,7 +116,8 @@ test('a refused default reads in the UI language and does not wedge the settings
   assert.match(persist, /toast\.error\(featureErrorMessage\(failures\[0\], t\) \?\? backendErrorText\(failures\[0\], t\)\)/)
   const project = read('src/components/ProjectSessionDefaults.vue')
   const save = project.slice(project.indexOf('async function save('))
-  assert.match(save.slice(0, 700), /toast\.error\(backendErrorText\(e, t\)\)/)
+  // The summary names what failed; toastError's detail line translates the coded refusal (errorText).
+  assert.match(save.slice(0, 700), /toastError\(e, \{ summary: t\('projectDetail\.sessionDefaults\.saveFailed'\) \}\)/)
 })
 
 test('the other bridge-reachable starts show the refusal in the UI language', () => {

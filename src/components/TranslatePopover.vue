@@ -14,14 +14,14 @@ import { openUrl } from '@tauri-apps/plugin-opener'
 import { invoke } from '@/lib/tauri'
 import { useMarkdown } from '@/lib/markdown'
 import { noteLinkTarget } from '@/lib/noteLinks'
-import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { errorText } from '@/lib/featureGate'
-import { backendErrorMessage, backendErrorText } from '@/lib/backendError'
+import { backendErrorText } from '@/lib/backendError'
 import { engineName } from '@/lib/permissionOrigin'
 import AppSelect from '@/components/AppSelect.vue'
 
 const { t } = useI18n()
-const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 
 const props = defineProps<{
   text: string
@@ -76,7 +76,7 @@ function onMarkdownLinkClick(e: MouseEvent) {
   if (!anchor) return
   e.preventDefault()
   const target = noteLinkTarget(anchor.getAttribute('href') ?? '')
-  if (target?.kind === 'url') openUrl(target.url).catch((err) => toast.error(String(err)))
+  if (target?.kind === 'url') openUrl(target.url).catch((err) => toastError(err, { summary: t('common.openLinkFailed') }))
 }
 
 // Streamed translation events (shared channel; filtered by turn id).
@@ -97,7 +97,7 @@ async function runTranslate() {
     const early = fallbacks.get(turn)
     if (early) onFallback(turn, early.used, early.blocked)
   } catch (e) {
-    errorMsg.value = backendErrorMessage(e, t) ?? errorText(e, t)
+    errorMsg.value = errorText(e, t)
     phase.value = 'error'
   }
 }

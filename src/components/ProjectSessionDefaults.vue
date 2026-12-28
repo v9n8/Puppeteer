@@ -12,6 +12,7 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { ClipboardPaste, ShieldAlert, SlidersHorizontal } from 'lucide-vue-next'
 import { AppSelect, Card, InfoTip, Input, ToggleSwitch } from '@/components/ui'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useToast } from '@/composables/useToast'
 import { useProjectsStore, type Project } from '@/stores/projects'
 import { useAppSettingsStore } from '@/stores/appSettings'
@@ -25,7 +26,6 @@ import { composerDefaults, composerStyleChoices, type ProjectSessionDefaults } f
 import { defaultEffortChoices } from '@/lib/sessionDefaults'
 import { NO_STYLE, shownStyles } from '@/lib/responseStyles'
 import { projectDefaultSelect, projectValueForPick } from '@/lib/defaultMark'
-import { backendErrorText } from '@/lib/backendError'
 import { PASTE_MAX_MAX_CHARS, parseMaxChars, pasteSetting, type PasteAsFileSetting } from '@/lib/pasteAsFile'
 import { IS_MAC } from '@/lib/appMenu'
 import { enterUnlessIme } from '@/lib/imeKey'
@@ -36,6 +36,7 @@ const props = defineProps<{ project: Project }>()
 
 const { t } = useI18n()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const projectStore = useProjectsStore()
 const appSettings = useAppSettingsStore()
 const claudeStore = useClaudeAccountsStore()
@@ -66,7 +67,7 @@ async function save(field: Exclude<keyof ProjectSessionDefaults, 'enabled_models
     await projectStore.setSessionDefaults(props.project.id, { ...own.value, [field]: next })
     toast.success(t('projectDetail.sessionDefaults.saved'))
   } catch (e) {
-    toast.error(backendErrorText(e, t))
+    toastError(e, { summary: t('projectDetail.sessionDefaults.saveFailed') })
   } finally {
     saving.value = false
   }
@@ -164,7 +165,7 @@ async function savePaste(next: PasteAsFileSetting) {
     await projectStore.setPasteAsFile(props.project.id, next)
     toast.success(t('projectDetail.pasteAsFile.saved'))
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('projectDetail.pasteAsFile.saveFailed') })
   } finally {
     pasteSaving.value = false
   }
@@ -196,7 +197,7 @@ async function selectClaudeAccount(accountId: string) {
     await projectStore.setProjectClaudeAccount(props.project.id, accountId || null)
     toast.success(t('projectDetail.toastClaudeLinked'))
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('projectDetail.claudeLinkFailed') })
   }
 }
 </script>

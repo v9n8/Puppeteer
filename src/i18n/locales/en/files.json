@@ -110,7 +110,13 @@
     "openInDefaultApp": "Open in default app",
     "toastContentCopied": "Content copied",
     "revealInExplorer": "Reveal in Explorer",
-    "revealInFolder": "Open containing folder"
+    "revealInFolder": "Open containing folder",
+    "toastRevealFailed": "Couldn't show it in the file manager.",
+    "toastOpenVscodeFailed": "Couldn't open it in VS Code.",
+    "toastOpenChromeFailed": "Couldn't open it in Chrome.",
+    "toastPasteFailed": "Couldn't paste.",
+    "toastDuplicateFailed": "Couldn't duplicate it.",
+    "toastTrashFailed": "Couldn't move it to the Trash."
   },
   "compare": {
     "title": "Image comparison",

@@ -474,6 +474,11 @@ test('errorText keeps any other error as it came', () => {
   assert.equal(errorText('feature_disabled: usage.stats', t), 'features.error.disabled{"name":"features.prop.usage.stats"}')
 })
 
+test('errorText translates a coded backend error', () => {
+  assert.equal(errorText('write_root_not_allowed: /x', t), 'errors.writeRootNotAllowed')
+  assert.equal(errorText("trash_name_taken: name 'a' is taken", t), 'errors.trashNameTaken{"name":"a"}')
+})
+
 test('the feature error messages exist in en and vi', () => {
   for (const locale of ['en', 'vi']) {
     const messages = JSON.parse(read(`../../i18n/locales/${locale}/features.json`))

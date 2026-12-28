@@ -9,6 +9,7 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RefreshCw } from 'lucide-vue-next'
 import { Badge, Banner, Button, Modal } from '@/components/ui'
+import { backendErrorText } from '@/lib/backendError'
 import { invoke } from '@/lib/tauri'
 import {
   CMD_LIBRARY_MATERIALIZE, CMD_LIBRARY_MATERIALIZE_PREVIEW, materializeCounts, materializePaths,
@@ -37,7 +38,7 @@ async function load() {
     error.value = null
   } catch (e) {
     plan.value = []
-    error.value = String(e)
+    error.value = backendErrorText(e, t)
   } finally {
     loading.value = false
   }
@@ -61,7 +62,7 @@ async function apply() {
     outcome.value = await invoke<MaterializeOutcome>(CMD_LIBRARY_MATERIALIZE, { paths: paths.value })
     if (outcome.value.done.length > 0) emit('changed')
   } catch (e) {
-    applyError.value = String(e)
+    applyError.value = backendErrorText(e, t)
   } finally {
     applying.value = false
   }

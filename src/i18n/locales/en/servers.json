@@ -13,7 +13,8 @@
     "statusLegend": "Check result",
     "testTitle": "Test connection",
     "toast": {
-      "testAllSummary": "{online} online / {offline} offline"
+      "testAllSummary": "{online} online / {offline} offline",
+      "trashFailed": "Couldn't move the server to the Trash."
     },
     "searchPlaceholder": "Search label, host, user, tag",
     "allTags": "All tags",

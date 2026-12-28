@@ -24,6 +24,7 @@ import ProjectDetailPane from '@/components/projects/ProjectDetailPane.vue'
 import AddProjectModal from '@/components/projects/AddProjectModal.vue'
 import AddProjectIntro from '@/components/projects/AddProjectIntro.vue'
 import { useWorkspaceTabsStore } from '@/stores/workspaceTabs'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useToast } from '@/composables/useToast'
 
 const { t } = useI18n()
@@ -36,6 +37,7 @@ const awsStore = useAwsAccountsStore()
 const azureStore = useAzureAccountsStore()
 const tabs = useWorkspaceTabsStore()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const adding = ref(false)
 const detecting = ref(false)
 
@@ -128,7 +130,7 @@ async function handleAdd() {
     const info = await store.detectProjectInfo(selected)
     pending.value = info
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('projects.detectFailed') })
   } finally {
     detecting.value = false
   }
@@ -164,7 +166,8 @@ async function confirmAdd({ name, repos: edited }: { name: string; repos: Detect
     tabs.touch(project.id)
     router.push({ name: 'project-run', params: { projectId: project.id } })
   } catch (e) {
-    toast.error(String(e).includes('project_is_home') ? t('projects.errorHomeFolder') : String(e))
+    if (String(e).includes('project_is_home')) toast.error(t('projects.errorHomeFolder'))
+    else toastError(e, { summary: t('projects.addFailed') })
   } finally {
     adding.value = false
   }

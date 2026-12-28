@@ -57,5 +57,12 @@
     "removeHint": "Chuyển Project và các Session của nó vào Thùng rác. File trên đĩa vẫn giữ nguyên."
   },
   "addIntro": "Chưa có Project nào đang mở. Session chạy trong thư mục của một Project, nên thêm Project trước.",
-  "chooseFolder": "Chọn thư mục"
+  "chooseFolder": "Chọn thư mục",
+  "detectFailed": "Không đọc được thư mục này.",
+  "addFailed": "Không thêm được project.",
+  "openFailed": "Không mở được project.",
+  "openFolderFailed": "Không mở được thư mục.",
+  "hideFailed": "Không ẩn/hiện được project.",
+  "appearanceFailed": "Không đổi được màu hoặc biểu tượng của project.",
+  "trashFailed": "Không chuyển được project vào Thùng rác."
 }

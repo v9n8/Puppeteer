@@ -41,5 +41,6 @@
   "zoom": "Phóng to",
   "commandPalette": "Bảng lệnh nhanh…",
   "zenMode": "Bật/tắt chế độ Zen",
-  "sideChat": "Side chat"
+  "sideChat": "Side chat",
+  "openLogsFailed": "Không mở được thư mục log."
 }

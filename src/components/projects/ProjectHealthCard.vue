@@ -9,7 +9,9 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { AlertTriangle, CheckCircle2 } from 'lucide-vue-next'
 import { Button, Spinner } from '@/components/ui'
 import { useMcpHealth } from '@/composables/useMcpHealth'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useToast } from '@/composables/useToast'
+import { backendErrorText } from '@/lib/backendError'
 import { composerDefaults } from '@/lib/composerChips'
 import { healthRows, type HealthLine, type HealthRow, type Source } from '@/lib/projectHealth'
 import { projectIssueCount } from '@/lib/configHealth'
@@ -28,6 +30,7 @@ const emit = defineEmits<{ open: [section: ProjectSectionId] }>()
 
 const { t } = useI18n()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const store = useProjectsStore()
 const appSettings = useAppSettingsStore()
 const claudeStore = useClaudeAccountsStore()
@@ -52,7 +55,7 @@ async function loadRepos(id: string) {
   try {
     next = { state: 'ready', value: (await store.listRepos(id)).map(repoName) }
   } catch (e) {
-    next = { state: 'error', error: String(e) }
+    next = { state: 'error', error: backendErrorText(e, t) }
   }
   // A slower answer for a project the user already left is dropped.
   if (projectId.value === id) repos.value = next
@@ -63,7 +66,7 @@ async function loadServers(id: string) {
   try {
     next = { state: 'ready', value: (await serversStore.listForProject(id)).map((s) => s.label) }
   } catch (e) {
-    next = { state: 'error', error: String(e) }
+    next = { state: 'error', error: backendErrorText(e, t) }
   }
   if (projectId.value === id) servers.value = next
 }
@@ -139,7 +142,7 @@ async function recheck() {
     const report = await store.checkProjectConflicts(props.project.id)
     toast.success(scanMessage(scanOutcome(report), (key, params) => t(key, params ?? {})))
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('projectDetail.checkFailed') })
   } finally {
     rechecking.value = false
   }

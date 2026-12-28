@@ -173,5 +173,6 @@
     "conflict": "Has conflicts",
     "empty": "You have no open PRs.",
     "partialFailTitle": "{count} account failed to load your PRs | {count} accounts failed to load your PRs"
-  }
+  },
+  "reviewFailed": "Couldn't start the review."
 }

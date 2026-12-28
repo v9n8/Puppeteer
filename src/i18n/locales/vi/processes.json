@@ -82,7 +82,8 @@
     "stopAllQuit": "Dừng tất cả & thoát",
     "keepQuit": "Thoát, giữ tiến trình nền",
     "cancel": "Huỷ",
-    "dontAsk": "Không hỏi lại"
+    "dontAsk": "Không hỏi lại",
+    "failed": "Không áp dụng được lựa chọn."
   },
   "devServers": {
     "title": "Dev server",

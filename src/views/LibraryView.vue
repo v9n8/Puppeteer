@@ -36,8 +36,10 @@ import LibraryNewMenu from '@/components/library/LibraryNewMenu.vue'
 import LibraryConfigDetail from '@/components/library/LibraryConfigDetail.vue'
 import LibraryConfigRow from '@/components/library/LibraryConfigRow.vue'
 import SkillProposals from '@/components/library/SkillProposals.vue'
+import { backendErrorText } from '@/lib/backendError'
 import { invoke } from '@/lib/tauri'
 import { useConfirm } from '@/composables/useConfirm'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useToast } from '@/composables/useToast'
 import { useCodexAccountsStore } from '@/stores/codexAccounts'
 import { useProjectsStore } from '@/stores/projects'
@@ -65,6 +67,7 @@ const projectsStore = useProjectsStore()
 const projectsReady = projectsStore.fetchProjects()
 const { confirm } = useConfirm()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 
 const codexAccounts = useCodexAccountsStore()
 const HOST_CODEX = 'host'
@@ -202,7 +205,7 @@ async function scan() {
       // Its failure shows in its own tabs and leaves the files listed.
       invoke<ConfigItem[]>(CMD_LIBRARY_CONFIG_SCAN, args).then(
         (rows) => rows.map((c) => ({ ...c, engine: loc.engine })),
-        (e) => configScanErrorRows(String(e), t(loc.engine === 'codex' ? 'library.config.scanFailedCodex' : 'library.config.scanFailed'), pid ? 'project' : 'user'),
+        (e) => configScanErrorRows(backendErrorText(e, t), t(loc.engine === 'codex' ? 'library.config.scanFailedCodex' : 'library.config.scanFailed'), pid ? 'project' : 'user'),
       ),
     ])
     const list = [...disk, memory]
@@ -217,7 +220,7 @@ async function scan() {
     if (seq !== scanSeq) return
     items.value = []
     configItems.value = []
-    error.value = String(e)
+    error.value = backendErrorText(e, t)
   } finally {
     if (seq === scanSeq) loading.value = false
   }
@@ -231,7 +234,7 @@ function scanMemory(loc: LibraryLocation): Promise<DiskItem> {
   if (!target) return Promise.resolve(memoryItem(kind, root, t('library.noProjects')))
   return invoke<MemoryFile>(CMD_MEMORY_READ, { target }).then(
     (file) => memoryItem(kind, root, file),
-    (e) => memoryItem(kind, root, String(e)),
+    (e) => memoryItem(kind, root, backendErrorText(e, t)),
   )
 }
 
@@ -383,7 +386,7 @@ async function remove(item: DiskItem) {
     setPlace({ path: null })
     await scan()
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('library.deleteFailed') })
   } finally {
     deleting.value = false
   }
@@ -409,7 +412,7 @@ async function duplicate(item: DiskItem) {
     }
     toast.success(t('library.duplicated', { path: copy.path }))
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('library.duplicateFailed') })
   } finally {
     duplicating.value = false
   }

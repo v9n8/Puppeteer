@@ -52,5 +52,7 @@
     "title": "Phần này gặp lỗi",
     "body": "Phần còn lại của app vẫn dùng được. Lỗi đã được ghi vào log.",
     "retry": "Thử lại"
-  }
+  },
+  "openLinkFailed": "Không mở được liên kết.",
+  "undoFailed": "Không hoàn tác được."
 }

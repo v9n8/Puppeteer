@@ -106,7 +106,8 @@
     "title": "Slack DM threads",
     "project": "Read DM threads in this project",
     "projectHint": "Off by default. Turn on to add and fetch Slack threads in direct messages for this project.",
-    "lockedGlobal": "Off for every project — turn on \"Read DM threads (all projects)\" on the Slack server in Settings › Connections › MCP"
+    "lockedGlobal": "Off for every project — turn on \"Read DM threads (all projects)\" on the Slack server in Settings › Connections › MCP",
+    "saveFailed": "Couldn't change DM thread reading for this project."
   },
   "toLinkHere": "to link it here.",
   "selectAccountPlaceholder": "Select an account…",
@@ -177,7 +178,8 @@
     "hint": "What a new session of this project starts with, unless it picks its own. ★ marks the value from",
     "saved": "Session defaults saved",
     "noAccount": "None (global ~/.claude)",
-    "claudeAccount": "Claude account"
+    "claudeAccount": "Claude account",
+    "saveFailed": "Couldn't save the session defaults."
   },
   "pasteAsFile": {
     "title": "Long pastes",
@@ -186,7 +188,8 @@
     "maxChars": "Longer than (characters)",
     "invalid": "Enter a whole number from 1 to {max}.",
     "saved": "Long paste setting saved",
-    "shortcutHint": "{key} pastes the other way, whatever the length: into the message while this is on, as a .txt file while it is off."
+    "shortcutHint": "{key} pastes the other way, whatever the length: into the message while this is on, as a .txt file while it is off.",
+    "saveFailed": "Couldn't save the long paste setting."
   },
   "libraryKindEmpty": "This project has no {kind} yet.",
   "libraryRetry": "Retry",
@@ -248,7 +251,8 @@
     "footAfter": "must be a model that is on here",
     "footNow": " (currently {id})",
     "footMoved": " (changed to {id})",
-    "lockedAppWide": "{id} is off in Settings › Model — turn it on there to use it in projects"
+    "lockedAppWide": "{id} is off in Settings › Model — turn it on there to use it in projects",
+    "saveFailed": "Couldn't save the model list."
   },
   "worktreeScripts": {
     "intro": "Commands that prepare a Conductor worker's own worktree before the worker starts, and clean it before it is removed. They are stored in Puppeteer, never read from the repository.",
@@ -280,5 +284,15 @@
     "slowSpawnHint": "Setup runs inside the Conductor's spawn call, and other workers of this app wait for it. Setup is stopped after 14 minutes in total, so that call still gets an answer before it times out; the worker is then not started.",
     "loadError": "Couldn't load the worktree scripts.",
     "retry": "Retry"
-  }
+  },
+  "renameFailed": "Couldn't rename the project.",
+  "claudeLinkFailed": "Couldn't change the Claude account.",
+  "accountFailed": "Couldn't change the account for this project.",
+  "serversFailed": "Couldn't change the servers of this project.",
+  "mcpFailed": "Couldn't save the MCP servers of this project.",
+  "repoAddFailed": "Couldn't add the repository.",
+  "repoRemoveFailed": "Couldn't remove the repository.",
+  "checkFailed": "Couldn't check for conflicts.",
+  "resolveFailed": "Couldn't resolve the conflict.",
+  "diffFailed": "Couldn't load the two versions."
 }

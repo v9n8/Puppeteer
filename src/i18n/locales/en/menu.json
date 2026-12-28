@@ -41,5 +41,6 @@
   "zoom": "Zoom",
   "commandPalette": "Command Palette…",
   "zenMode": "Toggle Zen Mode",
-  "sideChat": "Side Chat"
+  "sideChat": "Side Chat",
+  "openLogsFailed": "Couldn't open the logs folder."
 }

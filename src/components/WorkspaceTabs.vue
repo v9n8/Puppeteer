@@ -11,7 +11,7 @@ import { useProjectsStore } from '@/stores/projects'
 import { useRunsStore } from '@/stores/runs'
 import { useDragSort } from '@/composables/useDragSort'
 import { useProjectSwitcher } from '@/composables/useProjectSwitcher'
-import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useTabDiscard } from '@/composables/useTabDiscard'
 import { useUnseenCounts } from '@/composables/useUnseenRuns'
 import {
@@ -39,7 +39,7 @@ import { NEW_SESSION_ACTION, formatAccelerator } from '@/lib/keymap'
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
-const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const tabsStore = useWorkspaceTabsStore()
 const live = useLiveRunsStore()
 const projectsStore = useProjectsStore()
@@ -220,7 +220,7 @@ async function setColor(color: ProjectColor | null) {
     // Saves and refetches the projects, so the tab and the Projects list repaint at once.
     await projectsStore.updateAppearance(project, { color })
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('projects.appearanceFailed') })
   }
 }
 
@@ -230,7 +230,7 @@ async function setIcon(icon: ProjectIcon | null) {
   try {
     await projectsStore.updateAppearance(project, { icon })
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('projects.appearanceFailed') })
   }
 }
 
@@ -238,7 +238,7 @@ async function openInFolder(path: string) {
   try {
     await projectsStore.openInFolder(path)
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('projects.openFolderFailed') })
   }
 }
 

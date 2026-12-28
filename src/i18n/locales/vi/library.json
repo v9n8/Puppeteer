@@ -207,6 +207,11 @@
     "reject": "Từ chối",
     "approved": "Đã áp vào {skill}.",
     "approvedWithFailures": "Đã áp vào {skill}. Không làm mới được các project: {projects}",
-    "rejected": "Đã từ chối thay đổi."
-  }
+    "rejected": "Đã từ chối thay đổi.",
+    "answerFailed": "Không áp dụng hoặc từ chối được thay đổi."
+  },
+  "revealFailed": "Không mở được trong trình quản lý tệp.",
+  "saveFailed": "Không lưu được tệp.",
+  "deleteFailed": "Không xoá được.",
+  "duplicateFailed": "Không nhân bản được."
 }

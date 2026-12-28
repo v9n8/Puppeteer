@@ -6,6 +6,7 @@ import { ref } from 'vue'
 import { listen } from '@tauri-apps/api/event'
 import { i18n } from '@/i18n'
 import { useRunsStore, type RunRecord } from '@/stores/runs'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useToast } from '@/composables/useToast'
 import { useUndoToast } from '@/composables/useUndoToast'
 import { RUN_ARCHIVED_EVENT, RUN_UNARCHIVED_EVENT, isArchived, type ArchiveOutcome, type RunUnarchivedPayload } from '@/lib/runArchive'
@@ -40,6 +41,7 @@ export function listenRunUnarchived(): Promise<void> {
 export function useRunArchiveAction() {
   const runs = useRunsStore()
   const { toast } = useToast()
+  const { toastError } = useFeatureErrorToast()
   const { undoable } = useUndoToast()
   const t = i18n.global.t
   /** The run whose archive change is in flight (its menu item is disabled). */
@@ -69,7 +71,7 @@ export function useRunArchiveAction() {
       }
       undoable(t('run.archive.archived'), () => setArchived(run.id, false, opts.onChanged))
     } catch (e) {
-      toast.error(String(e))
+      toastError(e, { summary: t('errors.archiveFailed') })
     } finally {
       archivingRunId.value = null
     }

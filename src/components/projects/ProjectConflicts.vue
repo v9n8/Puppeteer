@@ -8,6 +8,7 @@ import { useI18n } from 'vue-i18n'
 import { GitMerge, CheckCircle2 } from 'lucide-vue-next'
 import { Badge, Button, Card } from '@/components/ui'
 import SyncDiffModal from '@/components/SyncDiffModal.vue'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useToast } from '@/composables/useToast'
 import { conflictPlace, scanMessage, scanOutcome, sortConflicts, truncateMiddle } from '@/lib/syncConflicts'
 import { useProjectsStore, type Project, type ProjectSyncConflict, type SyncConflictSides } from '@/stores/projects'
@@ -16,6 +17,7 @@ const props = defineProps<{ project: Project }>()
 
 const { t } = useI18n()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const store = useProjectsStore()
 
 const cards = computed(() => sortConflicts(store.projectConflicts[props.project.id] ?? []))
@@ -30,7 +32,7 @@ async function checkAgain() {
     const report = await store.checkProjectConflicts(props.project.id)
     toast.success(scanMessage(scanOutcome(report), (key, params) => t(key, params ?? {})))
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('projectDetail.checkFailed') })
   } finally {
     checking.value = false
   }
@@ -45,7 +47,7 @@ async function resolve(c: ProjectSyncConflict, overwrite: boolean): Promise<bool
     await store.checkProjectConflicts(props.project.id)
     return true
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('projectDetail.resolveFailed') })
     return false
   } finally {
     resolving.value = null
@@ -65,7 +67,7 @@ async function openDiff(c: ProjectSyncConflict) {
     const result = await store.readSyncConflictSides(c.kind, c.id)
     if (diffOf.value?.id === c.id) sides.value = result
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('projectDetail.diffFailed') })
     if (diffOf.value?.id === c.id) diffOf.value = null
   } finally {
     loadingSides.value = false

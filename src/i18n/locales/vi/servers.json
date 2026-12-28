@@ -13,7 +13,8 @@
     "statusLegend": "Kết quả kiểm tra",
     "testTitle": "Kiểm tra kết nối",
     "toast": {
-      "testAllSummary": "{online} trực tuyến / {offline} ngoại tuyến"
+      "testAllSummary": "{online} trực tuyến / {offline} ngoại tuyến",
+      "trashFailed": "Không chuyển được server vào Thùng rác."
     },
     "searchPlaceholder": "Tìm nhãn, host, user, thẻ",
     "allTags": "Tất cả thẻ",

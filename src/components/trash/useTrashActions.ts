@@ -3,6 +3,7 @@
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { invoke } from '@/lib/tauri'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useToast } from '@/composables/useToast'
 import type { TrashGroup } from '@/lib/trash'
 import { TRASH_COMMANDS, type PurgeKindOutcome, type TrashKind } from '@/lib/trashKinds'
@@ -11,6 +12,7 @@ import { purgeNotices, type TrashPurgeReport, type TrashTab } from '@/lib/trashT
 export function useTrashActions(reload: () => Promise<void>) {
   const { t } = useI18n()
   const { toast } = useToast()
+  const { toastError } = useFeatureErrorToast()
   /** An action is running: every button waits for it. */
   const busy = ref(false)
 
@@ -21,7 +23,7 @@ export function useTrashActions(reload: () => Promise<void>) {
     try {
       await work()
     } catch (e) {
-      toast.error(String(e))
+      toastError(e, { summary: t('trash.toast.actionFailed') })
     } finally {
       busy.value = false
       void reload()

@@ -106,7 +106,8 @@
     "title": "Thread Slack trong DM",
     "project": "Đọc thread DM trong project này",
     "projectHint": "Mặc định tắt. Bật để thêm và tải thread Slack trong tin nhắn trực tiếp cho project này.",
-    "lockedGlobal": "Đang tắt cho mọi project — bật \"Đọc thread DM (mọi project)\" ở Slack server trong Cài đặt › Kết nối › MCP"
+    "lockedGlobal": "Đang tắt cho mọi project — bật \"Đọc thread DM (mọi project)\" ở Slack server trong Cài đặt › Kết nối › MCP",
+    "saveFailed": "Không đổi được việc đọc thread DM của project này."
   },
   "toLinkHere": "để liên kết ở đây.",
   "selectAccountPlaceholder": "Chọn một tài khoản…",
@@ -177,7 +178,8 @@
     "hint": "Giá trị một session mới của Project này dùng khi bắt đầu, trừ khi nó tự chọn giá trị riêng. ★ đánh dấu giá trị lấy từ",
     "saved": "Đã lưu mặc định session",
     "noAccount": "Không có (~/.claude chung)",
-    "claudeAccount": "Tài khoản Claude"
+    "claudeAccount": "Tài khoản Claude",
+    "saveFailed": "Không lưu được mặc định session."
   },
   "pasteAsFile": {
     "title": "Đoạn dán dài",
@@ -186,7 +188,8 @@
     "maxChars": "Dài hơn (ký tự)",
     "invalid": "Nhập số nguyên từ 1 đến {max}.",
     "saved": "Đã lưu cài đặt đoạn dán dài",
-    "shortcutHint": "{key} dán theo cách ngược lại, bất kể độ dài: khi bật thì đưa vào tin nhắn, khi tắt thì lưu thành file .txt."
+    "shortcutHint": "{key} dán theo cách ngược lại, bất kể độ dài: khi bật thì đưa vào tin nhắn, khi tắt thì lưu thành file .txt.",
+    "saveFailed": "Không lưu được cài đặt đoạn dán dài."
   },
   "libraryKindEmpty": "Project này chưa có {kind} nào.",
   "libraryRetry": "Thử lại",
@@ -248,7 +251,8 @@
     "footAfter": "phải là model đang bật ở đây",
     "footNow": " (đang là {id})",
     "footMoved": " (đã đổi sang {id})",
-    "lockedAppWide": "{id} đang tắt ở Cài đặt › Model — bật lại ở đó để dùng trong project"
+    "lockedAppWide": "{id} đang tắt ở Cài đặt › Model — bật lại ở đó để dùng trong project",
+    "saveFailed": "Không lưu được danh sách model."
   },
   "worktreeScripts": {
     "intro": "Các lệnh chuẩn bị worktree riêng của worker Conductor trước khi worker chạy, và dọn worktree trước khi xoá. Lệnh được lưu trong Puppeteer, không bao giờ đọc từ repository.",
@@ -280,5 +284,15 @@
     "slowSpawnHint": "Phần chuẩn bị chạy bên trong lời gọi spawn của Conductor, và các worker khác của ứng dụng phải chờ nó. Phần chuẩn bị bị dừng sau tổng cộng 14 phút, để lời gọi đó vẫn nhận được câu trả lời trước khi hết thời gian chờ; khi đó worker không được khởi động.",
     "loadError": "Không tải được script worktree.",
     "retry": "Thử lại"
-  }
+  },
+  "renameFailed": "Không đổi được tên project.",
+  "claudeLinkFailed": "Không đổi được tài khoản Claude.",
+  "accountFailed": "Không đổi được tài khoản của project này.",
+  "serversFailed": "Không đổi được server của project này.",
+  "mcpFailed": "Không lưu được MCP server của project này.",
+  "repoAddFailed": "Không thêm được repository.",
+  "repoRemoveFailed": "Không gỡ được repository.",
+  "checkFailed": "Không kiểm tra được xung đột.",
+  "resolveFailed": "Không xử lý được xung đột.",
+  "diffFailed": "Không tải được hai phiên bản."
 }

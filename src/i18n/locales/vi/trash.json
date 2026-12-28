@@ -74,7 +74,8 @@
     "emptySkipped": "Đã dọn Thùng rác, trừ {tabs}: không tải được nên vẫn ở lại trong Thùng rác.",
     "skipped": "{tabs} không tải được nên vẫn ở lại trong Thùng rác.",
     "moved": "Đã chuyển \"{name}\" vào Thùng rác",
-    "movedMany": "Đã chuyển {count} mục vào Thùng rác"
+    "movedMany": "Đã chuyển {count} mục vào Thùng rác",
+    "actionFailed": "Không thực hiện được thao tác trong Thùng rác."
   },
   "sortLabel": "Sắp xếp: {sort}",
   "restoreMatched": "Khôi phục {count} Session khớp | Khôi phục {count} Session khớp",

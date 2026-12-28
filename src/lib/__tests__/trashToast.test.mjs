@@ -12,7 +12,7 @@ function setup() {
   const calls = { success: [], error: [] }
   const toast = {
     success: (message, duration, action) => calls.success.push({ message, duration, action }),
-    error: (message) => calls.error.push(message),
+    error: (message, _duration, _action, detail) => calls.error.push({ message, detail }),
   }
   return { calls, ...createTrashToast({ toast, t }) }
 }
@@ -47,7 +47,7 @@ test('an undo blocked by a taken name shows the translated error', async () => {
   )
   calls.success[0].action.run()
   await tick()
-  assert.deepEqual(calls.error, ['errors.trashNameTaken {"name":"Terse"}'])
+  assert.deepEqual(calls.error, [{ message: 'common.undoFailed', detail: 'errors.trashNameTaken {"name":"Terse"}' }])
 })
 
 test('any other undo error shows as it came', async () => {
@@ -55,5 +55,5 @@ test('any other undo error shows as it came', async () => {
   movedToTrashMany(2, () => Promise.reject('database is locked'))
   calls.success[0].action.run()
   await tick()
-  assert.deepEqual(calls.error, ['database is locked'])
+  assert.deepEqual(calls.error, [{ message: 'common.undoFailed', detail: 'database is locked' }])
 })

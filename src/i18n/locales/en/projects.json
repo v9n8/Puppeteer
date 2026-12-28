@@ -57,5 +57,12 @@
     "removeHint": "Moves the project and its sessions to the Trash. Files on disk stay."
   },
   "addIntro": "No project is open. A session runs in a project's folder, so add a project first.",
-  "chooseFolder": "Choose folder"
+  "chooseFolder": "Choose folder",
+  "detectFailed": "Couldn't read that folder.",
+  "addFailed": "Couldn't add the project.",
+  "openFailed": "Couldn't open the project.",
+  "openFolderFailed": "Couldn't open the folder.",
+  "hideFailed": "Couldn't hide or show the project.",
+  "appearanceFailed": "Couldn't change the project's colour or icon.",
+  "trashFailed": "Couldn't move the project to the Trash."
 }

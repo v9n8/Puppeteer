@@ -13,6 +13,7 @@ import { useConductorStore } from '@/stores/conductor'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useGithubAccountsStore } from '@/stores/githubAccounts'
 import { composerDefaults } from '@/lib/composerChips'
+import { backendErrorText } from '@/lib/backendError'
 import { useProjectsStore } from '@/stores/projects'
 import {
   Button, Skeleton, ContextMenu, DropdownItem, DropdownSeparator, EmptyState, PageHeader, Banner, SegmentedControl,
@@ -54,6 +55,7 @@ import {
   type PrFilterOption,
   type PrFilters,
 } from '@/lib/prInboxFilters'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useToast } from '@/composables/useToast'
 import { useConfirm } from '@/composables/useConfirm'
 import { useFloatingWindow } from '@/composables/useFloatingWindow'
@@ -93,6 +95,7 @@ const appSettings = useAppSettingsStore()
 const projectsStore = useProjectsStore()
 const githubAccounts = useGithubAccountsStore()
 const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const { confirm } = useConfirm()
 
 // Shared clock for relative times + the stale badge, ticking once a minute so
@@ -432,7 +435,7 @@ async function handleReview(item: PrInboxItem) {
       toast.success(t('prInbox.reviewing', { repo: item.repo, number: item.number }))
     }
   } catch (e) {
-    toast.error(String(e))
+    toastError(e, { summary: t('prInbox.reviewFailed') })
   }
 }
 
@@ -477,7 +480,7 @@ async function reviewAll(group: PrGroup) {
           if (await startReview(item)) started += 1
         } catch (e) {
           failed += 1
-          toast.error(t('prInbox.bulk.itemFailed', { repo: item.repo, number: item.number, error: String(e) }))
+          toast.error(t('prInbox.bulk.itemFailed', { repo: item.repo, number: item.number, error: backendErrorText(e, t) }))
         }
       }
       progress.done += 1

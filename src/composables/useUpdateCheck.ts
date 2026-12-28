@@ -66,7 +66,7 @@ async function check(): Promise<void> {
   } catch (e) {
     // Offline, or the release has no manifest yet: the dialog stays quiet, the card shows it.
     console.warn('check_update failed', e)
-    checkError.value = String(e)
+    checkError.value = describeUpdateError(String(e), i18n.global.t)
   } finally {
     lastCheckedAt.value = Date.now()
     checking.value = false

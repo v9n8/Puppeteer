@@ -33,7 +33,7 @@ for (const [path, html] of views) {
     const fn = handler(src)
     assert.match(fn, /closest\('a'\)/)
     assert.match(fn, /e\.preventDefault\(\)/)
-    assert.match(fn, /if \(target\?\.kind === 'url'\) openUrl\(target\.url\)\.catch\(\(err\) => toast\.error\(String\(err\)\)\)/)
+    assert.match(fn, /if \(target\?\.kind === 'url'\) openUrl\(target\.url\)\.catch\(\(err\) => toastError\(err, \{ summary: t\('common\.openLinkFailed'\) \}\)\)/)
     // A relative href is dropped: nothing else in the handler can move the webview.
     assert.equal(fn.match(/openUrl\(/g).length, 1)
     assert.doesNotMatch(fn, /location|router\.push|window\.open/)

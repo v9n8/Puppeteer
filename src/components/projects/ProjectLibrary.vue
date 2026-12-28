@@ -8,6 +8,7 @@ import { AlertCircle, Library } from 'lucide-vue-next'
 import { Badge, Banner, Button, Card } from '@/components/ui'
 import LibraryKindTabs from '@/components/library/LibraryKindTabs.vue'
 import ProjectConflicts from '@/components/projects/ProjectConflicts.vue'
+import { backendErrorText } from '@/lib/backendError'
 import { invoke } from '@/lib/tauri'
 import { CMD_LIBRARY_SCAN, DISK_ITEM_KINDS, libraryQuery, type DiskItem, type LibraryEngine, type LibraryItemKind } from '@/lib/libraryDisk'
 import { kindCounts, pickTab, tabRows } from '@/lib/libraryTabs'
@@ -40,7 +41,7 @@ async function loadFiles() {
   } catch (e) {
     if (id !== projectId.value) return
     files.value = []
-    filesError.value = String(e)
+    filesError.value = backendErrorText(e, t)
   } finally {
     loadingFiles.value = false
   }

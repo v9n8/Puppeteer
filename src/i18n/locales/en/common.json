@@ -52,5 +52,7 @@
     "title": "This part ran into an error",
     "body": "The rest of the app still works. The error was written to the log.",
     "retry": "Try again"
-  }
+  },
+  "openLinkFailed": "Couldn't open the link.",
+  "undoFailed": "Couldn't undo."
 }

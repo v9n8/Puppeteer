@@ -33,7 +33,7 @@ import AppTitlebar from '@/components/app/AppTitlebar.vue'
 import AgentStatusStrip from '@/components/app/AgentStatusStrip.vue'
 import AppSidebar from '@/components/app/AppSidebar.vue'
 import { openSlackWindow } from '@/lib/slackWindow'
-import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useRouteCaptureContext } from '@/composables/useRouteCaptureContext'
 import { useMainWindowEvents } from '@/composables/useMainWindowEvents'
 import { useRoutingNotice } from '@/composables/useRoutingNotice'
@@ -108,7 +108,7 @@ const features = useFeaturesStore()
 const noteRemindersOn = computed(() =>
   shouldRunReminders(appSettings.loaded, appSettings.settings?.[REMINDER_LEAD_SETTING]),
 )
-const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const { t, locale } = useI18n()
 
 // Session pop-out: drive the router to the run as early as possible (in setup,
@@ -351,7 +351,7 @@ function bindGlobalMenuActions() {
         const dir = await invoke<string>('app_log_dir')
         await openPath(dir)
       } catch (e) {
-        toast.error(String(e))
+        toastError(e, { summary: t('menu.openLogsFailed') })
       }
     }),
     registerMenuAction('help.reload', () => window.location.reload()),

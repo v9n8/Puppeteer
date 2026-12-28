@@ -8,7 +8,7 @@ function setup() {
   const calls = { success: [], error: [] }
   const toast = {
     success: (message, duration, action) => calls.success.push({ message, duration, action }),
-    error: (message) => calls.error.push(message),
+    error: (message, _duration, _action, detail) => calls.error.push({ message, detail }),
   }
   return { calls, undoable: createUndoable({ toast, t: (key) => `<${key}>` }) }
 }
@@ -36,10 +36,10 @@ test('pressing Undo runs the undo once and shows no error when it succeeds', asy
   assert.deepEqual(calls.error, [])
 })
 
-test('a failing undo shows one error toast', async () => {
+test('a failing undo shows one error toast, the error as its detail line', async () => {
   const { calls, undoable } = setup()
   undoable('x', async () => { throw new Error('gone from the Trash') })
   calls.success[0].action.run()
   await tick()
-  assert.deepEqual(calls.error, ['Error: gone from the Trash'])
+  assert.deepEqual(calls.error, [{ message: '<common.undoFailed>', detail: 'Error: gone from the Trash' }])
 })
