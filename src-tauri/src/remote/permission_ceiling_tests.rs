@@ -207,34 +207,26 @@ fn every_launch_site_is_reviewed() {
         ("schedules/runner.rs", 1, "schedules: switching one on is local-only"),
         ("runs/auto_send.rs", 1, "continue after a quota reset: the stored mode, armed locally (limit_resume); /compact before the cache expires: local-only setting (precompact)"),
     ];
-    fn walk(dir: &std::path::Path, root: &std::path::Path, out: &mut Vec<(String, usize)>) {
-        for entry in std::fs::read_dir(dir).unwrap().flatten() {
-            let path = entry.path();
-            let name = path.to_string_lossy().replace('\\', "/");
-            if path.is_dir() {
-                walk(&path, root, out);
-                continue;
-            }
-            if !name.ends_with(".rs") || name.ends_with("_tests.rs") || name.contains("_tests_") {
-                continue;
-            }
-            let src = fix(&std::fs::read_to_string(&path).unwrap());
-            // The code before the first test module (`mod tests {`, `mod mirror_tests {`, …).
-            let is_test_mod = |l: &str| l.trim_start().starts_with("mod ") && (l.contains("tests {") || l.contains("tests;"));
-            let code = src.lines().take_while(|l| !is_test_mod(l));
-            let calls = code
-                .filter(|l| l.contains("start_run_inner(") || l.contains("resume_run_with("))
-                .filter(|l| !l.trim_start().starts_with("//") && !l.contains("fn start_run_inner(") && !l.contains("fn resume_run_with("))
-                .count();
-            if calls > 0 {
-                let rel = path.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/");
-                out.push((rel, calls));
-            }
+    let mut files = Vec::new();
+    crate::test_sources::sources(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut files);
+    let mut found = Vec::new();
+    for (name, text) in files {
+        if name.ends_with("_tests.rs") || name.contains("_tests_") {
+            continue;
+        }
+        let src = fix(&text);
+        // The code before the first test module (`mod tests {`, `mod mirror_tests {`, …).
+        let is_test_mod = |l: &str| l.trim_start().starts_with("mod ") && (l.contains("tests {") || l.contains("tests;"));
+        let code = src.lines().take_while(|l| !is_test_mod(l));
+        let calls = code
+            .filter(|l| l.contains("start_run_inner(") || l.contains("resume_run_with("))
+            .filter(|l| !l.trim_start().starts_with("//") && !l.contains("fn start_run_inner(") && !l.contains("fn resume_run_with("))
+            .count();
+        if calls > 0 {
+            // `sources` names files from the crate root; the reviewed list names them from `src/`.
+            found.push((name.strip_prefix("src/").unwrap().to_string(), calls));
         }
     }
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let mut found = Vec::new();
-    walk(&root, &root, &mut found);
     found.sort();
     let mut expected: Vec<(String, usize)> = reviewed.iter().map(|(f, n, _)| (f.to_string(), *n)).collect();
     expected.sort();

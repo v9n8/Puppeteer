@@ -30,6 +30,7 @@ pub fn scrub(cmd: &mut tokio::process::Command) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_sources::sources;
     use std::path::Path;
 
     #[test]
@@ -86,17 +87,6 @@ mod tests {
         }
     }
 
-    fn rs_files(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
-        for entry in std::fs::read_dir(dir).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                rs_files(&path, out);
-            } else if path.extension().is_some_and(|e| e == "rs") {
-                out.push(path);
-            }
-        }
-    }
-
     /// Lines that call `needle`, wherever the call sits on the line. String
     /// literals and `//` comments are cut first: other tests quote the name.
     fn count_calls(text: &str, needle: &str) -> usize {
@@ -136,19 +126,18 @@ mod tests {
     fn every_claude_spawn_scrubs() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut files = Vec::new();
-        rs_files(&root, &mut files);
+        sources(&root, &mut files);
         let mut matched = 0;
-        for path in files {
-            if path.ends_with("runs/sidecar.rs") || path.ends_with("runs/host_session_env.rs") {
+        for (name, text) in files {
+            if name.ends_with("/runs/sidecar.rs") || name.ends_with("/runs/host_session_env.rs") {
                 continue;
             }
-            let text = std::fs::read_to_string(&path).unwrap();
             let spawns = count_calls(&text, "apply_claude_config_dir(");
             let scrubs = count_calls(&text, "host_session_env::scrub(");
             if spawns > 0 {
                 matched += 1;
             }
-            assert_eq!(spawns, scrubs, "{} must scrub before every Claude spawn", path.display());
+            assert_eq!(spawns, scrubs, "{name} must scrub before every Claude spawn");
         }
         assert!(matched >= 7, "expected at least 7 spawn files, found {matched}");
     }

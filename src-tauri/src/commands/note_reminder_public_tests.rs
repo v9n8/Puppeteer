@@ -263,23 +263,13 @@ async fn the_database_holds_no_title_content_project_or_id_of_a_public_note() {
 #[test]
 fn only_this_module_names_the_table() {
     // So the backup, the MCP tools and the remote controller never read or carry it.
-    fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
-        for entry in std::fs::read_dir(dir).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                walk(&path, out);
-            } else if path.extension().is_some_and(|e| e == "rs") {
-                out.push(path);
-            }
-        }
-    }
     let mut files = Vec::new();
-    walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut files);
+    crate::test_sources::sources(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut files);
     let allowed = ["note_reminder_public.rs", "note_reminder_public_tests.rs", "note_reminders_public_kind_tests.rs"];
     let naming: Vec<String> = files
         .iter()
-        .filter(|p| std::fs::read_to_string(p).unwrap_or_default().contains(TABLE))
-        .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+        .filter(|(_, text)| text.contains(TABLE))
+        .map(|(name, _)| name.rsplit('/').next().unwrap().to_string())
         .collect();
     assert!(naming.iter().all(|f| allowed.contains(&f.as_str())), "{naming:?}");
     assert!(naming.iter().any(|f| f == "note_reminder_public.rs"));

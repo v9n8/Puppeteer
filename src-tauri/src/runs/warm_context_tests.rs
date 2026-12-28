@@ -289,29 +289,17 @@ async fn context_for_key_is_none_when_the_key_is_never_reused() {
 fn every_warm_key_gets_its_context() {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut files = Vec::new();
-    rs_files(&src, &mut files);
+    crate::test_sources::sources(&src, &mut files);
     let mut matched = 0;
-    for path in files {
-        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+    for (path, text) in files {
+        let name = path.rsplit('/').next().unwrap();
         if name.starts_with("warm_idle") || name.starts_with("warm_context") || name.ends_with("tests.rs") {
             continue;
         }
-        let text = fs::read_to_string(&path).unwrap();
         if text.contains("warm_idle::record_spawn(") {
             matched += 1;
-            assert!(text.contains("warm_context::context_for_key("), "{} records a key without its context", path.display());
+            assert!(text.contains("warm_context::context_for_key("), "{path} records a key without its context");
         }
     }
     assert_eq!(matched, 2, "the start and the resume");
-}
-
-fn rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    for entry in fs::read_dir(dir).unwrap().flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            rs_files(&path, out);
-        } else if path.extension().is_some_and(|e| e == "rs") {
-            out.push(path);
-        }
-    }
 }
