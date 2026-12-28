@@ -94,14 +94,25 @@ pub(crate) async fn purge(db: &Db, _app_data: &Path, id: &str) -> Result<PurgeOu
     let Some(name) = name else {
         return Err(shared::NOT_IN_TRASH.to_string());
     };
-    sqlx::query("DELETE FROM mcp_servers WHERE id = ?")
-        .bind(id)
-        .execute(db)
-        .await
-        .map_err(|e| e.to_string())?;
+    delete_trashed_row(db, id).await?;
     let mut outcome = PurgeOutcome::default();
     outcome.leftovers.extend(secrets_leftover(id, &name, crate::secrets::delete_mcp_secrets(id)));
     Ok(outcome)
+}
+
+/// Deletes the row only while it is still in the Trash: a Restore landing after the purge's
+/// check keeps the server, and the purge stops before its secrets.
+async fn delete_trashed_row(db: &Db, id: &str) -> Result<(), String> {
+    let deleted = sqlx::query("DELETE FROM mcp_servers WHERE id = ? AND deleted_at IS NOT NULL")
+        .bind(id)
+        .execute(db)
+        .await
+        .map_err(|e| e.to_string())?
+        .rows_affected();
+    if deleted == 0 {
+        return Err(shared::NOT_IN_TRASH.to_string());
+    }
+    Ok(())
 }
 
 /// The purge leftover for server `id` (`name`) when removing its stored secrets failed. The

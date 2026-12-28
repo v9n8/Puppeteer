@@ -314,6 +314,27 @@ pub async fn delete_note_inner(db: &Db, id: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// The Trash purge: like [`delete_note_inner`], but only while the note is
+/// still in the Trash. A Restore landing after the caller's Trash check must
+/// not lose a live note or its links, so the guarded delete runs first and the
+/// links go in the same transaction.
+pub(crate) async fn purge_trashed_note(db: &Db, id: &str) -> Result<(), String> {
+    let mut tx = db.begin().await.map_err(|e| e.to_string())?;
+    let deleted = sqlx::query("DELETE FROM notes WHERE id = ? AND deleted_at IS NOT NULL")
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?
+        .rows_affected();
+    if deleted == 0 {
+        return Err(crate::trash_kinds::shared::NOT_IN_TRASH.to_string());
+    }
+    item_links::delete_for_items(&mut *tx, ItemKind::Note, id)
+        .await
+        .map_err(|e| e.to_string())?;
+    tx.commit().await.map_err(|e| e.to_string())
+}
+
 /// Moves notes to the Trash in a single transaction (a folder delete), so a
 /// failure mid-way leaves every note where it was.
 #[tauri::command]

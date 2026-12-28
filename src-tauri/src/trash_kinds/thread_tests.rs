@@ -196,3 +196,26 @@ async fn a_dir_that_cannot_be_removed_is_a_leftover() {
     assert_eq!(count(&db, "SELECT COUNT(*) FROM slack_threads WHERE id = ?", "t1").await, 0, "the row is gone");
     let _ = std::fs::remove_dir_all(&app_data);
 }
+
+/// A Restore landing between the purge's Trash check and its DELETE: the guarded
+/// delete keeps the live thread and every child row (the purge then skips the dir).
+#[tokio::test]
+async fn the_guarded_delete_keeps_a_live_thread_and_its_messages() {
+    let db = memory_db().await;
+    thread_row(&db, "t1", "A", "slack", None, None, None, None).await;
+    for sql in [
+        "INSERT INTO slack_messages (thread_id, ts, seq, src_hash) VALUES (?, '1.0', 0, 'h')",
+        "INSERT INTO runs (id, project_id, type, status, engine, created_at) \
+         VALUES ('r-' || ?1, 'p1', 'session', 'done', 'claude', 'c')",
+        "INSERT INTO slack_thread_runs (thread_id, run_id, project_id, source, linked_at) \
+         VALUES (?1, 'r-' || ?1, 'p1', 'manual', 'c')",
+    ] {
+        sqlx::query(sql).bind("t1").execute(&db).await.unwrap();
+    }
+
+    assert!(store::delete_rows(&db, &["t1".to_string()], true).await.unwrap().is_empty());
+    for (table, col) in [("slack_threads", "id"), ("slack_messages", "thread_id"), ("slack_thread_runs", "thread_id")] {
+        let sql = format!("SELECT COUNT(*) FROM {table} WHERE {col} = ?");
+        assert_eq!(count(&db, &sql, "t1").await, 1, "{table} of the live thread stays");
+    }
+}

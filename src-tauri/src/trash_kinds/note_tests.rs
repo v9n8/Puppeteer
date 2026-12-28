@@ -136,3 +136,25 @@ async fn purge_deletes_a_trashed_note_with_its_links_only() {
     assert_eq!(count(&db, "SELECT COUNT(*) FROM note_runs").await, 1, "only b's link is left");
     assert!(list_trash_items_inner(&db).await.unwrap().is_empty());
 }
+
+/// A Restore landing between the purge's Trash check and its DELETE: the guarded
+/// delete refuses the live note and keeps its links.
+#[tokio::test]
+async fn the_guarded_purge_keeps_a_live_note_and_its_links() {
+    let db = memory_db().await;
+    insert_run(&db, "r1").await;
+    let a = note(&db, "A").await;
+    link(&db, &a, "r1").await;
+
+    assert_eq!(
+        crate::commands::notes::purge_trashed_note(&db, &a).await,
+        Err(shared::NOT_IN_TRASH.to_string())
+    );
+    assert_eq!(count(&db, "SELECT COUNT(*) FROM notes").await, 1, "the live note stays");
+    assert_eq!(count(&db, "SELECT COUNT(*) FROM note_runs").await, 1, "and its link");
+
+    assert!(trash(&db, &a).await.unwrap());
+    assert_eq!(crate::commands::notes::purge_trashed_note(&db, &a).await, Ok(()));
+    assert_eq!(count(&db, "SELECT COUNT(*) FROM notes").await, 0);
+    assert_eq!(count(&db, "SELECT COUNT(*) FROM note_runs").await, 0);
+}

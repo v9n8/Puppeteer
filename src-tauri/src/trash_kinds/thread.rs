@@ -108,7 +108,10 @@ pub(crate) async fn purge(db: &Db, app_data: &Path, id: &str) -> Result<PurgeOut
     if !shared::in_trash(db, TABLE, id).await? {
         return Err(shared::NOT_IN_TRASH.to_string());
     }
-    store::delete_rows(db, &[id.to_string()]).await?;
+    // Restored since the check above: the guarded delete kept it, so keep its dir too.
+    if store::delete_rows(db, &[id.to_string()], true).await?.is_empty() {
+        return Err(shared::NOT_IN_TRASH.to_string());
+    }
     let mut outcome = PurgeOutcome::default();
     if let Err(e) = store::try_remove_thread_dir(app_data, id) {
         tracing::warn!(event = "slack_thread_dir_remove_failed", id = %id, error = %e);

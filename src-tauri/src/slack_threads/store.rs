@@ -952,7 +952,7 @@ pub async fn reorder(db: &Db, ids: &[String]) -> Result<(), CodedError> {
 /// Delete threads for good: [`delete_rows`], then each thread dir. The avatar
 /// cache is shared and kept. Returns the ids that existed.
 pub async fn delete(db: &Db, app_data: &Path, ids: &[String]) -> Result<Vec<String>, CodedError> {
-    let existed = delete_rows(db, ids).await?;
+    let existed = delete_rows(db, ids, false).await?;
     for id in ids {
         remove_thread_dir(app_data, id);
     }
@@ -960,8 +960,11 @@ pub async fn delete(db: &Db, app_data: &Path, ids: &[String]) -> Result<Vec<Stri
 }
 
 /// Delete thread rows and their children (incl. session links) in one
-/// transaction; the dirs stay. Returns the ids that existed.
-pub async fn delete_rows(db: &Db, ids: &[String]) -> Result<Vec<String>, CodedError> {
+/// transaction; the dirs stay. Returns the ids that existed. `trashed_only`
+/// (the Trash purge): every id must still be in the Trash; one that is not
+/// deletes nothing and returns an empty list.
+pub async fn delete_rows(db: &Db, ids: &[String], trashed_only: bool) -> Result<Vec<String>, CodedError> {
+    let guard = if trashed_only { " AND deleted_at IS NOT NULL" } else { "" };
     let mut existed = Vec::new();
     let mut tx = db.begin().await.map_err(internal)?;
     for id in ids {
@@ -980,13 +983,17 @@ pub async fn delete_rows(db: &Db, ids: &[String]) -> Result<Vec<String>, CodedEr
             .execute(&mut *tx)
             .await
             .map_err(internal)?;
-        let r = sqlx::query("DELETE FROM slack_threads WHERE id = ?")
+        let r = sqlx::query(&format!("DELETE FROM slack_threads WHERE id = ?{guard}"))
             .bind(id)
             .execute(&mut *tx)
             .await
             .map_err(internal)?;
         if r.rows_affected() > 0 {
             existed.push(id.clone());
+        } else if trashed_only {
+            // Restored meanwhile: roll back its child deletes too.
+            tx.rollback().await.map_err(internal)?;
+            return Ok(Vec::new());
         }
     }
     tx.commit().await.map_err(internal)?;

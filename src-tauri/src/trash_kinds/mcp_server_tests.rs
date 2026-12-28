@@ -378,3 +378,13 @@ async fn the_trash_commands_reach_this_kind() {
     purge_item_inner(&db, &std::env::temp_dir(), TrashKind::McpServer, &gone).await.unwrap();
     assert!(list_trash_items_inner(&db).await.unwrap().is_empty());
 }
+
+/// A Restore landing between the purge's Trash check and its DELETE: the guarded delete
+/// refuses the live server, so the purge never reaches its secrets.
+#[tokio::test]
+async fn the_guarded_delete_keeps_a_live_server_and_its_secrets() {
+    let Fx { db, gone } = fixture().await;
+    assert_eq!(delete_trashed_row(&db, &gone).await, Err(shared::NOT_IN_TRASH.to_string()));
+    assert_eq!(count(&db, "SELECT COUNT(*) FROM mcp_servers WHERE id = ?", &gone).await, 1, "a live one stays");
+    assert_eq!(secrets::get_mcp_secrets(&gone).env.len(), 1, "with its secrets");
+}

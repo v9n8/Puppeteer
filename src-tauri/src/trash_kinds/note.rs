@@ -79,7 +79,7 @@ pub(crate) async fn purge(db: &Db, _app_data: &Path, id: &str) -> Result<PurgeOu
     if !shared::in_trash(db, TABLE, id).await? {
         return Err(shared::NOT_IN_TRASH.to_string());
     }
-    crate::commands::notes::delete_note_inner(db, id).await?;
+    crate::commands::notes::purge_trashed_note(db, id).await?;
     Ok(PurgeOutcome::default())
 }
 
