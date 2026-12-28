@@ -1105,8 +1105,9 @@ pub(crate) async fn persist_plan_rate_limit_event(
 
 /// Live-capture usage at turn end, stamped with the current time. Claude
 /// results carry `modelUsage` — complete (subagents included) and per model —
-/// so the turn is recorded from it as one row per model; results without it
-/// (Codex) or runs without a baseline take the single-row legacy path.
+/// so the turn is recorded from it as one row per model (a fork's first turn: one
+/// estimated row from its own `usage`); results without it (Codex) or runs
+/// without a baseline take the single-row legacy path.
 #[allow(clippy::too_many_arguments)]
 async fn capture_usage(
     db_pool: &sqlx::SqlitePool,
@@ -1127,9 +1128,9 @@ async fn capture_usage(
         )
         .await;
     };
-    let per_model = mu::live_turn_usage(db_pool, run_id, &cur, cli_version, results_in_process).await;
+    let turn = mu::live_turn_usage(db_pool, run_id, &cur, cli_version, results_in_process).await;
     let mut recorded = false;
-    if per_model.is_none() {
+    if turn.is_none() {
         recorded = insert_usage_from_result(
             db_pool, run_id, project_id, project_name, engine, model, value, &created_at,
         )
@@ -1144,7 +1145,7 @@ async fn capture_usage(
         deleted_run: false,
     };
     let baseline = mu::Baseline { usage: cur, carries_over: mu::carries_over(cli_version) };
-    match mu::commit_live_turn(db_pool, &meta, per_model.as_ref(), value, &baseline).await {
+    match mu::commit_live_turn(db_pool, &meta, turn.as_ref(), value, model, &baseline).await {
         Ok(n) => recorded || n > 0,
         Err(e) => {
             tracing::warn!(event = "usage_turn_record_failed", run_id = %run_id, error = %e);

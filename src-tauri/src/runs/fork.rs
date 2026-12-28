@@ -735,21 +735,58 @@ mod tests {
     }
 
     /// A Claude fork goes on with running totals the run cannot know (real logs
-    /// could not tell which), so its first turn only sets the baseline.
+    /// could not tell which), so its first turn is recorded, estimated, from the
+    /// result's own `usage` only, never from the source's history.
     #[tokio::test]
-    async fn a_claude_fork_never_records_the_source_history_as_its_first_turn() {
+    async fn a_claude_fork_records_its_first_turn_from_its_own_usage_only() {
         use crate::runs::model_usage as mu;
+        use crate::runs::pricing::{estimate_cost, CacheWrites};
         let text = claude_log();
         let f = fixture(&text).await;
         let id = fork(&f.db, &f.registry, "src", Some(offset_of(&text, &prompt("two", Some(2))))).await.unwrap().run.id;
         let at = |cost: f64| mu::ModelUsage::from([("opus".to_string(), mu::Usage { cost, ..Default::default() })]);
         let first = mu::live_turn_usage(&f.db, &id, &at(3.5), Some("2.1.288"), 0).await;
-        assert_eq!(first, Some(mu::ModelUsage::new()), "the source's history is not the fork's turn");
+        assert_eq!(first, Some(mu::LiveTurn::FirstOfCopy), "the source's history is not the fork's turn");
         let meta = mu::RowMeta { run_id: &id, project_id: "p1", project_name: "a", engine: "claude", created_at: "c", deleted_run: false };
         let base = mu::Baseline { usage: at(3.5), carries_over: true };
-        assert_eq!(mu::commit_live_turn(&f.db, &meta, first.as_ref(), &json!({}), &base).await.unwrap(), 0);
-        let next = mu::live_turn_usage(&f.db, &id, &at(4.0), Some("2.1.288"), 0).await.unwrap();
-        assert!((next["opus"].cost - 0.5).abs() < 1e-9, "{next:?}");
+        let usage = json!({"input_tokens": 10, "output_tokens": 20, "cache_read_input_tokens": 1000});
+        let result = json!({"type": "result", "total_cost_usd": 3.5, "num_turns": 2, "duration_ms": 1500,
+            "usage": usage, "modelUsage": {"opus": {"costUSD": 3.5}}});
+        let commit = |turn: Option<mu::LiveTurn>, result: serde_json::Value, base: mu::Baseline| {
+            let (db, meta) = (&f.db, &meta);
+            async move { mu::commit_live_turn(db, meta, turn.as_ref(), &result, Some("claude-opus-4-8"), &base).await.unwrap() }
+        };
+        assert_eq!(commit(first, result.clone(), base.clone()).await, 1);
+        let row: (String, i64, i64, i64, i64, i64, f64, Option<f64>, i64, Option<i64>, Option<i64>) = sqlx::query_as(
+            "SELECT model, input_tokens, output_tokens, cache_creation_tokens, cache_read_tokens, total_tokens, \
+             cost_usd, cost_cumulative_usd, cost_estimated, num_turns, duration_ms FROM run_usage WHERE run_id = ?",
+        )
+        .bind(&id)
+        .fetch_one(&f.db)
+        .await
+        .unwrap();
+        let estimate = estimate_cost("claude-opus-4-8", 10, 20, CacheWrites::from_usage(Some(&usage)), 1000);
+        assert_eq!((row.0.as_str(), row.1, row.2, row.3, row.4, row.5), ("claude-opus-4-8", 10, 20, 0, 1000, 1030));
+        assert!((row.6 - estimate).abs() < 1e-12 && (row.6 - 3.5).abs() > 1e-6, "{row:?}");
+        assert_eq!((row.7, row.8, row.9, row.10), (None, 1, Some(2), Some(1500)));
+        assert_eq!(mu::load_baseline(&f.db, &id).await, Some(base.clone()));
+        // The same result again (a replay in the process) adds nothing.
+        let again = mu::live_turn_usage(&f.db, &id, &at(3.5), Some("2.1.288"), 1).await;
+        assert_eq!(again, Some(mu::LiveTurn::Usage(mu::ModelUsage::new())));
+        assert_eq!(commit(again, result, base).await, 0);
+        // The next turn, in the same process or a resumed one, is its own share only.
+        let half = |turn: &Option<mu::LiveTurn>| matches!(turn, Some(mu::LiveTurn::Usage(pm)) if (pm["opus"].cost - 0.5).abs() < 1e-9);
+        assert!(half(&mu::live_turn_usage(&f.db, &id, &at(4.0), Some("2.1.288"), 1).await));
+        let next = mu::live_turn_usage(&f.db, &id, &at(4.0), Some("2.1.288"), 0).await;
+        assert!(half(&next), "{next:?}");
+        assert_eq!(commit(next, json!({"type": "result"}), mu::Baseline { usage: at(4.0), carries_over: true }).await, 1);
+        let (rows, sum): (i64, f64) = sqlx::query_as("SELECT COUNT(*), SUM(cost_usd) FROM run_usage WHERE run_id = ?")
+            .bind(&id)
+            .fetch_one(&f.db)
+            .await
+            .unwrap();
+        assert_eq!(rows, 2);
+        assert!((sum - (estimate + 0.5)).abs() < 1e-9, "{sum}");
         // No session to carry: the fork starts a new one, whose first turn is all new.
         sqlx::query("UPDATE runs SET session_id = NULL WHERE id = 'src'").execute(&f.db).await.unwrap();
         let new = fork(&f.db, &f.registry, "src", None).await.unwrap();

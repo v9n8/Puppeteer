@@ -255,7 +255,8 @@ async fn usage_recorded(f: &Fixture, cost: f64) {
     use crate::runs::model_usage as mu;
     let meta = mu::RowMeta { run_id: "r1", project_id: "p1", project_name: "a", engine: "claude", created_at: "c", deleted_run: false };
     let base = mu::Baseline { usage: opus(cost), carries_over: true };
-    mu::commit_live_turn(&f.db, &meta, Some(&opus(cost)), &json!({}), &base).await.unwrap();
+    let turn = mu::LiveTurn::Usage(opus(cost));
+    mu::commit_live_turn(&f.db, &meta, Some(&turn), &json!({}), None, &base).await.unwrap();
 }
 
 fn opus(cost: f64) -> crate::runs::model_usage::ModelUsage {
@@ -263,8 +264,10 @@ fn opus(cost: f64) -> crate::runs::model_usage::ModelUsage {
 }
 
 async fn next_turn_cost(f: &Fixture, total: f64) -> f64 {
-    let turn = crate::runs::model_usage::live_turn_usage(&f.db, "r1", &opus(total), Some("2.1.288"), 0).await;
-    turn.expect("differenced, not the legacy path")["opus"].cost
+    use crate::runs::model_usage as mu;
+    let turn = mu::live_turn_usage(&f.db, "r1", &opus(total), Some("2.1.288"), 0).await;
+    let Some(mu::LiveTurn::Usage(pm)) = turn else { panic!("differenced, not the legacy path: {turn:?}") };
+    pm["opus"].cost
 }
 
 /// The CLI goes on from the session's last running totals after a cut in the

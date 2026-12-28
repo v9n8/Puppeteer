@@ -375,7 +375,7 @@ async fn save(
     super::quotes::copy_sets(&mut *tx, from, id, quote_sets).await?;
     // A Claude copy's running totals go on from a figure the run cannot know (the
     // kept part's last result or the source's later totals; real logs could not
-    // tell): its first turn sets the baseline only, never the source's history.
+    // tell): its first turn is recorded from its own `usage`, never the source's history.
     if src.engine == "claude" {
         use super::model_usage::{save_baseline, Baseline};
         let baseline = if conversation { Baseline::unknown() } else { Baseline::fresh() };

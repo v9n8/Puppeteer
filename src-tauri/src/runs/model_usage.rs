@@ -155,20 +155,24 @@ impl Baseline {
     }
 
     /// Totals that go on from a figure no result of the run shows (a fork): the
-    /// next carried-over turn only sets the baseline, rather than recording the
-    /// source's history as its own.
+    /// next carried-over turn is recorded from its own main-loop `usage` only
+    /// (`LiveTurn::FirstOfCopy`), never the source's history as its own.
     pub fn unknown() -> Self {
         Baseline { usage: ModelUsage::new(), carries_over: true }
     }
 }
 
-fn main_loop_tokens(v: &Value) -> i64 {
+/// A result's own `usage`: the main loop of that turn only, one model, no cost.
+fn main_loop_usage(v: &Value) -> Usage {
     let u = v.get("usage");
     let tok = |k: &str| u.and_then(|u| u.get(k)).and_then(|x| x.as_i64()).unwrap_or(0);
-    tok("input_tokens")
-        + tok("output_tokens")
-        + tok("cache_creation_input_tokens")
-        + tok("cache_read_input_tokens")
+    Usage {
+        input: tok("input_tokens"),
+        output: tok("output_tokens"),
+        cache_read: tok("cache_read_input_tokens"),
+        cache_creation: tok("cache_creation_input_tokens"),
+        cost: 0.0,
+    }
 }
 
 /// Derive per-turn usage from a Claude run log (stream-json lines). A result is
@@ -193,7 +197,7 @@ pub fn turns_from_log(content: &str) -> (Vec<LogTurn>, Option<Baseline>) {
             }
             Some("result") => {
                 let total_cost = v.get("total_cost_usd").and_then(|x| x.as_f64());
-                let legacy_row = main_loop_tokens(&v) != 0 || total_cost.unwrap_or(0.0) != 0.0;
+                let legacy_row = main_loop_usage(&v).total_tokens() != 0 || total_cost.unwrap_or(0.0) != 0.0;
                 let ver_carries = carries_over(version.as_deref());
                 let per_model = match parse_model_usage(&v) {
                     Some(cur) => {
@@ -280,6 +284,18 @@ pub async fn insert_turn_rows(
     num_turns: Option<i64>,
     duration_ms: Option<i64>,
 ) -> sqlx::Result<usize> {
+    insert_rows(tx, meta, per_model, total_cost, false, num_turns, duration_ms).await
+}
+
+async fn insert_rows(
+    tx: &mut Transaction<'_, Sqlite>,
+    meta: &RowMeta<'_>,
+    per_model: &ModelUsage,
+    total_cost: Option<f64>,
+    estimated: bool,
+    num_turns: Option<i64>,
+    duration_ms: Option<i64>,
+) -> sqlx::Result<usize> {
     let main = per_model
         .iter()
         .max_by(|a, b| a.1.cost.total_cmp(&b.1.cost).then(a.1.total_tokens().cmp(&b.1.total_tokens())))
@@ -292,7 +308,7 @@ pub async fn insert_turn_rows(
                 input_tokens, output_tokens, cache_creation_tokens, cache_read_tokens,
                 total_tokens, cost_usd, cost_cumulative_usd, cost_estimated, num_turns,
                 duration_ms, created_at, deleted_run
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)",
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(uuid::Uuid::new_v4().to_string())
         .bind(meta.run_id)
@@ -307,6 +323,7 @@ pub async fn insert_turn_rows(
         .bind(u.total_tokens())
         .bind(u.cost)
         .bind(total_cost)
+        .bind(estimated as i64)
         .bind(if is_main { num_turns } else { None })
         .bind(if is_main { duration_ms } else { None })
         .bind(meta.created_at)
@@ -315,6 +332,16 @@ pub async fn insert_turn_rows(
         .await?;
     }
     Ok(per_model.len())
+}
+
+/// What a live result adds to the ledger.
+#[derive(Debug, Clone, PartialEq)]
+pub enum LiveTurn {
+    /// Per-model rows: the difference against the baseline, or a fresh total.
+    Usage(ModelUsage),
+    /// The first carried-over turn of a copy (`Baseline::unknown`): its totals include the
+    /// source's history, so only the result's own main-loop `usage` is recorded, estimated.
+    FirstOfCopy,
 }
 
 /// Live turn: this result's per-model usage, differenced against the run's
@@ -328,16 +355,16 @@ pub async fn live_turn_usage(
     cur: &ModelUsage,
     cli_version: Option<&str>,
     results_in_process: usize,
-) -> Option<ModelUsage> {
+) -> Option<LiveTurn> {
     if let Some(b) = load_baseline(db, run_id).await {
         let cumulative = results_in_process > 0 || (carries_over(cli_version) && b.carries_over);
         // Saved live baselines are never empty (`parse_model_usage`): empty + carried over is
         // `Baseline::unknown`; empty + not carried over is `Baseline::fresh`, whose turns are all new.
         if cumulative && b.carries_over && b.usage.is_empty() {
-            tracing::info!(event = "usage_turn_baseline_only", run_id = %run_id, reason = "running total unknown after a fork");
-            return Some(ModelUsage::new());
+            tracing::info!(event = "usage_turn_first_of_copy", run_id = %run_id, reason = "running total unknown after a fork");
+            return Some(LiveTurn::FirstOfCopy);
         }
-        return Some(turn_usage(cur, Some(&b.usage), cumulative));
+        return Some(LiveTurn::Usage(turn_usage(cur, Some(&b.usage), cumulative)));
     }
     let has_rows: Option<i64> = sqlx::query_scalar("SELECT 1 FROM run_usage WHERE run_id = ? LIMIT 1")
         .bind(run_id)
@@ -345,30 +372,51 @@ pub async fn live_turn_usage(
         .await
         .ok()
         .flatten();
-    has_rows.is_none().then(|| turn_usage(cur, None, false))
+    has_rows.is_none().then(|| LiveTurn::Usage(turn_usage(cur, None, false)))
 }
 
-/// Persist a live turn: its per-model rows (when given) and the new baseline,
-/// atomically. Returns the number of rows written.
+/// A copy's first turn as one row from its own main-loop `usage` (an under-estimate: sub-agent
+/// calls are not in it). Its `total_cost_usd` and `costUSD` carry the source's history, so the
+/// cost is estimated from the tokens. Empty when the result has no tokens.
+fn first_turn_estimate(result: &Value, model: Option<&str>, totals: &ModelUsage) -> ModelUsage {
+    let u = main_loop_usage(result);
+    if u.total_tokens() == 0 {
+        return ModelUsage::new();
+    }
+    let model = [result.get("model").and_then(Value::as_str), model]
+        .into_iter()
+        .flatten()
+        .find(|m| !m.is_empty())
+        .map(str::to_string)
+        // No model named anywhere (not seen from Claude): the result's costliest model.
+        .or_else(|| totals.iter().max_by(|a, b| a.1.cost.total_cmp(&b.1.cost)).map(|(m, _)| m.clone()))
+        .unwrap_or_default();
+    let writes = crate::runs::pricing::CacheWrites::from_usage(result.get("usage"));
+    let cost = crate::runs::pricing::estimate_cost(&model, u.input, u.output, writes, u.cache_read);
+    ModelUsage::from([(model, Usage { cost, ..u })])
+}
+
+/// Persist a live turn: its rows (when given) and the new baseline, atomically.
+/// `model` is the one `system.init` named. Returns the number of rows written.
 pub async fn commit_live_turn(
     db: &SqlitePool,
     meta: &RowMeta<'_>,
-    per_model: Option<&ModelUsage>,
+    turn: Option<&LiveTurn>,
     result: &Value,
+    model: Option<&str>,
     baseline: &Baseline,
 ) -> anyhow::Result<usize> {
+    let num_turns = result.get("num_turns").and_then(|x| x.as_i64());
+    let duration_ms = result.get("duration_ms").and_then(|x| x.as_i64());
     let mut tx = db.begin().await?;
-    let n = match per_model {
-        Some(pm) => {
-            insert_turn_rows(
-                &mut tx,
-                meta,
-                pm,
-                result.get("total_cost_usd").and_then(|x| x.as_f64()),
-                result.get("num_turns").and_then(|x| x.as_i64()),
-                result.get("duration_ms").and_then(|x| x.as_i64()),
-            )
-            .await?
+    let n = match turn {
+        Some(LiveTurn::Usage(pm)) => {
+            let total_cost = result.get("total_cost_usd").and_then(|x| x.as_f64());
+            insert_rows(&mut tx, meta, pm, total_cost, false, num_turns, duration_ms).await?
+        }
+        Some(LiveTurn::FirstOfCopy) => {
+            let pm = first_turn_estimate(result, model, &baseline.usage);
+            insert_rows(&mut tx, meta, &pm, None, true, num_turns, duration_ms).await?
         }
         None => 0,
     };
@@ -751,12 +799,12 @@ mod tests {
         // First turn of a fresh run: the whole total.
         let cur1 = mu(&[("opus", 100, 1.0)]);
         let pm = live_turn_usage(&db, "L", &cur1, Some("2.1.288"), 0).await;
-        assert_eq!(pm, Some(cur1.clone()));
+        assert_eq!(pm, Some(LiveTurn::Usage(cur1.clone())));
         let b1 = Baseline { usage: cur1, carries_over: true };
-        commit_live_turn(&db, &meta, pm.as_ref(), &v, &b1).await.unwrap();
+        commit_live_turn(&db, &meta, pm.as_ref(), &v, None, &b1).await.unwrap();
         // Resumed turn: difference, subagent model included.
         let cur2 = mu(&[("opus", 130, 1.3), ("haiku", 20, 0.05)]);
-        let pm = live_turn_usage(&db, "L", &cur2, Some("2.1.288"), 0).await.unwrap();
+        let Some(LiveTurn::Usage(pm)) = live_turn_usage(&db, "L", &cur2, Some("2.1.288"), 0).await else { panic!() };
         assert_eq!(pm["opus"].cache_read, 30);
         assert_eq!(pm["haiku"].cache_read, 20);
     }

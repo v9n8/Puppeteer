@@ -8,12 +8,15 @@
 //! consumer SUMs it, so a turn's cost is the difference from the previous
 //! running total of the same run, kept in `run_usage.cost_cumulative_usd`.
 
+use crate::runs::model_usage::load_baseline;
 use crate::runs::pricing;
 use sqlx::{Row, SqlitePool};
 
 /// Latest ledger row of a run: `None` when the run has no rows yet;
 /// `Some(None)` when that row carries no running total (estimated, legacy
-/// per-turn or synthetic rebuild row); `Some(Some(total))` otherwise.
+/// per-turn or synthetic rebuild row), or when the run has no rows yet but a
+/// carried-over baseline (a copy: `Baseline::unknown`, or the baseline a copy's
+/// token-less first turn left); `Some(Some(total))` otherwise.
 pub type PrevTotal = Option<Option<f64>>;
 
 /// Per-turn cost for a result reporting running total `cumulative`.
@@ -35,13 +38,21 @@ pub fn turn_cost(prev: PrevTotal, cumulative: f64, turn_estimate: f64) -> (f64, 
 }
 
 pub async fn previous_total(db: &SqlitePool, run_id: &str) -> PrevTotal {
-    sqlx::query("SELECT cost_cumulative_usd FROM run_usage WHERE run_id = ? ORDER BY rowid DESC LIMIT 1")
+    let last = sqlx::query("SELECT cost_cumulative_usd FROM run_usage WHERE run_id = ? ORDER BY rowid DESC LIMIT 1")
         .bind(run_id)
         .fetch_optional(db)
         .await
         .ok()
         .flatten()
-        .map(|row| row.try_get::<Option<f64>, _>("cost_cumulative_usd").ok().flatten())
+        .map(|row| row.try_get::<Option<f64>, _>("cost_cumulative_usd").ok().flatten());
+    // A copy's running total goes on from the source's: until the copy has a row, its total holds
+    // the source's history (counted on the source's rows), so the turn is estimated from its
+    // tokens instead. Only a copy has a carried-over baseline and no rows: any other run's first
+    // live turn writes a row with its baseline, and a rewind to a new session saves a fresh one.
+    if last.is_none() && load_baseline(db, run_id).await.is_some_and(|b| b.carries_over) {
+        return Some(None);
+    }
+    last
 }
 
 /// Whether a legacy row's `cost` reads as a running total (given the previous
