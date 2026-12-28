@@ -1,5 +1,96 @@
 [
   {
+    "version": "3.2.0",
+    "date": "2026-12-29",
+    "items": [
+      {
+        "kind": "added",
+        "en": "Before the first turn, Puppeteer checks that Claude or Codex is signed in. If not, a warning with an Open Accounts button shows before you send, and a failed turn for the same reason points you to Accounts.",
+        "vi": "Trước lượt đầu tiên, Puppeteer kiểm tra Claude hoặc Codex đã đăng nhập chưa. Nếu chưa, một cảnh báo kèm nút Mở Accounts hiện ra trước khi bạn gửi, và lượt lỗi vì lý do này cũng dẫn bạn tới Accounts."
+      },
+      {
+        "kind": "added",
+        "en": "Exporting an MCP server now leaves secret values out by default and writes a file only you can read. A second menu item exports with the secret values when you need them.",
+        "vi": "Export MCP server giờ mặc định bỏ giá trị bí mật và ghi file chỉ bạn đọc được. Mục menu thứ hai export kèm giá trị bí mật khi bạn cần."
+      },
+      {
+        "kind": "added",
+        "en": "You can turn on debug logging by writing a level such as debug in a log-level file next to the database; the run guide explains how. Error text sent from the app to the log now has passwords and tokens removed.",
+        "vi": "Bạn bật được log debug bằng cách ghi một mức như debug vào file log-level cạnh cơ sở dữ liệu; hướng dẫn chạy có giải thích. Nội dung lỗi app ghi vào log giờ được bỏ mật khẩu và Token."
+      },
+      {
+        "kind": "improved",
+        "en": "Error messages from the backend are now translated across the app, including Calendar, MCP, servers, Slack, Trash and Settings. A Google Calendar account error now says what happened and offers Reconnect only when reconnecting helps.",
+        "vi": "Thông báo lỗi từ backend giờ được dịch khắp app, gồm Lịch, MCP, server, Slack, Thùng rác và Cài đặt. Lỗi tài khoản Google Calendar giờ nói rõ chuyện gì xảy ra và chỉ gợi ý Kết nối lại khi việc đó giúp được."
+      },
+      {
+        "kind": "improved",
+        "en": "Easier to read and use: secondary text has higher contrast everywhere, form fields in Calendar, MCP, Servers and Schedules have labels for screen readers, and tap targets on the phone controller are larger.",
+        "vi": "Dễ đọc và dễ dùng hơn: chữ phụ có độ tương phản cao hơn ở mọi nơi, ô nhập ở Lịch, MCP, Servers và Lịch chạy có nhãn cho trình đọc màn hình, và vùng chạm trên trang điều khiển điện thoại to hơn."
+      },
+      {
+        "kind": "improved",
+        "en": "The usage badge shows the most limited plan window, so a blocked weekly limit is no longer hidden behind a green 5-hour window, and auto-resume waits for the reset of the window that actually stopped the run.",
+        "vi": "Huy hiệu usage hiện cửa sổ gói đang bị giới hạn nặng nhất, nên giới hạn tuần đã chặn không còn bị che sau cửa sổ 5 giờ màu xanh, và tự chạy tiếp chờ đúng lần reset của cửa sổ đã làm run dừng."
+      },
+      {
+        "kind": "improved",
+        "en": "Hooks: when one of your Hooks blocks a Prompt, the transcript shows its reason, and SessionStart / SessionEnd Hooks, which never run in Puppeteer Sessions, are reported as not run.",
+        "vi": "Hook: khi một Hook của bạn chặn Prompt, transcript hiện lý do, và Hook SessionStart / SessionEnd, vốn không bao giờ chạy trong Session Puppeteer, được báo là không chạy."
+      },
+      {
+        "kind": "improved",
+        "en": "The trust dialog for a Project now shows what the Project's Claude settings allow, and the run log says when a resume ignores Project settings.",
+        "vi": "Hộp thoại tin cậy của Project giờ cho thấy thiết lập Claude của Project cho phép những gì, và run log báo khi một lần resume bỏ qua thiết lập Project."
+      },
+      {
+        "kind": "improved",
+        "en": "Lighter on memory and requests: at most four idle Claude processes stay warm, and side chat turns no longer ask for a suggested next Prompt.",
+        "vi": "Nhẹ hơn về bộ nhớ và request: tối đa bốn process Claude rảnh được giữ ấm, và lượt side chat không còn xin Gợi ý câu hỏi tiếp theo."
+      },
+      {
+        "kind": "improved",
+        "en": "Remote Control replays fewer stale updates and serves the live log, so the phone catches up faster; Keychain prompts no longer stall it.",
+        "vi": "Remote Control phát lại ít cập nhật cũ hơn và đọc log đang chạy, nên điện thoại bắt kịp nhanh hơn; hộp thoại Keychain không còn làm nó đứng."
+      },
+      {
+        "kind": "improved",
+        "en": "Importing a settings backup first saves a safety backup of your current settings. If the data folder cannot be prepared at startup, a dialog explains why instead of the app closing.",
+        "vi": "Nhập bản sao lưu cài đặt giờ lưu trước một bản an toàn của cài đặt hiện tại. Nếu không chuẩn bị được thư mục dữ liệu lúc khởi động, một hộp thoại giải thích lý do thay vì app tự đóng."
+      },
+      {
+        "kind": "improved",
+        "en": "Schedules shows a first action when the list is empty, side chat has a retry button, the routing table shows which Engine still has cells to pick, and narrow panes fold the context number and Notes header.",
+        "vi": "Lịch chạy hiện thao tác đầu tiên khi danh sách trống, side chat có nút thử lại, bảng routing cho biết Engine nào còn ô cần chọn, và khung hẹp thu gọn số Context và tiêu đề Notes."
+      },
+      {
+        "kind": "changed",
+        "en": "/compact and /review sent as a Codex Steer are refused with a warning, since they cannot run inside a turn; before, the model only read the word. Codex multi-select answers are sent as a list.",
+        "vi": "/compact và /review gửi dưới dạng Steer cho Codex giờ bị từ chối kèm cảnh báo, vì chúng không chạy được giữa một lượt; trước đây Model chỉ đọc chữ đó. Câu trả lời chọn nhiều cho Codex được gửi dưới dạng danh sách."
+      },
+      {
+        "kind": "fixed",
+        "en": "A turn is no longer shown as failed when auto mode only skipped checks, and the Claude Context limit stays hidden until the Engine has measured it.",
+        "vi": "Lượt không còn bị hiện là lỗi khi chế độ auto chỉ bỏ qua bước kiểm tra, và giới hạn Context của Claude được ẩn tới khi Engine đo xong."
+      },
+      {
+        "kind": "fixed",
+        "en": "On Windows, Sessions started from a terminal now show up even when the folder name is typed in different letter case, and resuming a Session in a deep folder works.",
+        "vi": "Trên Windows, Session mở từ terminal giờ hiện ra kể cả khi tên thư mục gõ khác hoa thường, và resume Session trong thư mục sâu hoạt động được."
+      },
+      {
+        "kind": "fixed",
+        "en": "A stored usage block is cleared when /usage shows the quota was reset, a Fork's first turn records its usage, and the Calendar event editor no longer closes on a stray click outside it.",
+        "vi": "Trạng thái bị chặn usage đã lưu được xoá khi /usage cho thấy hạn mức đã reset, lượt đầu của Fork ghi nhận usage, và trình sửa sự kiện Lịch không còn đóng khi lỡ bấm ra ngoài."
+      },
+      {
+        "kind": "fixed",
+        "en": "Rare data problems: emptying Trash while an item is being restored no longer deletes the live note, Thread or MCP server, a Session delete that fails is rolled back whole, and a Slack job that crashes no longer stays marked as running.",
+        "vi": "Lỗi dữ liệu hiếm gặp: dọn Thùng rác đúng lúc một mục đang được khôi phục không còn xoá mất ghi chú, Thread hay MCP server đang dùng, xoá Session thất bại được hoàn tác trọn vẹn, và job Slack bị lỗi không còn bị đánh dấu đang chạy mãi."
+      }
+    ]
+  },
+  {
     "version": "3.1.0",
     "date": "2026-12-28",
     "items": [
