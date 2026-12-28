@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Item counts of a settings backup about to be imported (file or LAN transfer).
+// Item counts of a settings backup file about to be imported.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { BACKUP_SECTION_KEYS, type BackupInfo } from '@/lib/settingsBackup'

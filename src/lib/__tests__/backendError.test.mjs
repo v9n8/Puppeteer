@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { BACKEND_ERRORS, backendErrorMessage, backendErrorText } from '../backendError.ts'
+import { errorText } from '../featureGate.ts'
 
 const read = (path) => readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8')
 const messages = (lang) => JSON.parse(read(`src/i18n/locales/${lang}/errors.json`))
@@ -144,6 +145,7 @@ test('every code is one the backend sends', () => {
     'src-tauri/src/runs/project_trust.rs',
     'src-tauri/src/commands/infra_delete/mod.rs',
     'src-tauri/src/commands/files_write_root.rs',
+    'src-tauri/src/commands/settings_backup/auto.rs',
   ].map(read).join('\n')
   for (const code of Object.keys(BACKEND_ERRORS)) {
     if (code === 'mirrored_fork_required') continue // its own test below
@@ -311,4 +313,17 @@ test('a start refused over the project settings gives its message key, in both l
     assert.doesNotMatch(trust.message, /\{files\}|\{keys\}/, lang)
     assert.match(trust.more, /\{n\}/, lang)
   }
+})
+
+test('an import refused because the safety backup failed gives its reason, in both languages', () => {
+  const err =
+    "safety_backup_failed: '/Users/O'Brien/Backups: No such file or directory (os error 2)' " +
+    'Nothing was imported: the current settings could not be backed up first.'
+  assert.equal(
+    backendErrorText(err, t),
+    'errors.safetyBackupFailed {"reason":"/Users/O\'Brien/Backups: No such file or directory (os error 2)"}',
+  )
+  // The import toast's detail line (toastError → errorText) is the same translated reason.
+  assert.equal(errorText(err, t), backendErrorText(err, t))
+  for (const lang of ['en', 'vi']) assert.match(messages(lang).safetyBackupFailed ?? '', /\{reason\}/, lang)
 })

@@ -7,7 +7,7 @@
 
 use super::{collect, seal, BackupInfo, Bundle, SecretPayload, MIN_PASSWORD_LEN};
 use crate::db::Db;
-use chrono::{DateTime, SecondsFormat, Utc};
+use chrono::{DateTime, SecondsFormat, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use std::collections::HashMap;
@@ -25,7 +25,7 @@ pub(super) mod auto_fs;
 mod tests;
 
 use auto_fs::Io;
-use auto_plan::{is_due, Interval, Problem, NO_FOLDER, OTHER, SECRET_STORE};
+use auto_plan::{backup_name, is_due, Interval, Problem, NO_FOLDER, OTHER, SECRET_STORE};
 
 const ENABLED: &str = "auto_backup_enabled";
 const DIR: &str = "auto_backup_dir";
@@ -246,6 +246,67 @@ async fn finish(mut bundle: Bundle, payload: SecretPayload, password: Option<Str
 pub(super) async fn build_backup(app: &AppHandle, db: &Db, password: Option<String>) -> Result<(Vec<u8>, BackupInfo), String> {
     let (bundle, payload) = collect(app, db, password.is_some()).await?;
     finish(bundle, payload, password).await
+}
+
+/// Under the data root when no automatic backup folder is live.
+const PRE_IMPORT_DIR: &str = "settings-backups";
+
+/// The configuration as it is, saved before an import overwrites it: no secrets, named and rotated
+/// like an automatic backup. In the automatic folder while automatic backup is on (a switched-off
+/// one may be gone, see `validate`), else in `<data_root>/settings-backups`, created here. Returns
+/// the file written; the error names the folder or the file.
+async fn pre_import_core<Fut>(
+    db: &Db,
+    io: &Io,
+    now: DateTime<Utc>,
+    data_root: &Path,
+    produce: impl FnOnce(bool) -> Fut,
+) -> Result<PathBuf, String>
+where
+    Fut: Future<Output = Result<(Bundle, SecretPayload), String>>,
+{
+    let cfg = read_config(db).await?;
+    let (dir, create) = match cfg.dir.filter(|_| cfg.enabled) {
+        Some(d) => (PathBuf::from(d), false),
+        None => (data_root.join(PRE_IMPORT_DIR), true),
+    };
+    let (bundle, payload) = produce(false).await?;
+    let (data, _) = finish(bundle, payload, None).await?;
+    let rand8: String = uuid::Uuid::new_v4().simple().to_string()[..8].to_string();
+    let (io, keep) = (io.clone(), cfg.keep as usize);
+    tokio::task::spawn_blocking(move || {
+        if create {
+            std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        }
+        auto_fs::check_dir(&io, &dir).map_err(|p| p.detail)?;
+        // `rename` replaces a file: a backup written in the same second stays.
+        let mut at = now;
+        while dir.join(backup_name(at)).exists() {
+            at += TimeDelta::seconds(1);
+        }
+        // A write error's detail starts with the file's name.
+        let stored = auto_fs::store(&io, &dir, at, &rand8, &data, keep)
+            .map_err(|p| dir.join(p.detail).display().to_string())?;
+        if let Some(p) = stored.prune.as_ref().or(stored.sweep.as_ref()) {
+            tracing::warn!(event = "pre_import_backup_rotation_failed", code = p.code);
+        }
+        Ok(dir.join(backup_name(at)))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The import's answer when the backup before it failed: nothing was written. Coded, so the UI
+/// shows it in its language (`backendError.ts`).
+fn refused(reason: String) -> String {
+    tracing::warn!(event = "pre_import_backup_failed", error = %reason);
+    format!("safety_backup_failed: '{reason}' Nothing was imported: the current settings could not be backed up first.")
+}
+
+/// [`pre_import_core`] on this machine.
+pub(super) async fn save_pre_import(app: &AppHandle, db: &Db) -> Result<PathBuf, String> {
+    let root = crate::data_root::root_dir().map_err(|e| refused(e.to_string()))?;
+    pre_import_core(db, &Io::system(), Utc::now(), &root, |with| collect(app, db, with)).await.map_err(refused)
 }
 
 /// What a successful run wrote.

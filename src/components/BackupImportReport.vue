@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// Result of a settings import (file or LAN transfer): per-section counts, secrets, warnings.
+// Result of a settings import from a backup file: per-section counts, secrets, warnings, and
+// where the settings it replaced were saved.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AlertTriangle, RefreshCw } from 'lucide-vue-next'
@@ -49,6 +50,9 @@ function reloadApp() {
       {{ report.secretsImported ? t('settings.backup.report.secretsImported') : t('settings.backup.report.secretsNotImported') }}
     </p>
     <p class="text-2xs text-muted-foreground">{{ t('settings.backup.report.reloginHint') }}</p>
+    <p v-if="report.safetyBackup" class="break-all text-2xs text-muted-foreground">
+      {{ t('backupImport.safetyBackup', { path: report.safetyBackup }) }}
+    </p>
     <BackupSignInList v-if="report.needsSignIn?.length" :items="report.needsSignIn" />
     <p v-if="report.skippedItems" class="text-2xs text-muted-foreground">
       {{ t('backupImport.skipped', { n: report.skippedItems }) }}

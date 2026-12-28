@@ -154,8 +154,26 @@ async fn the_report_carries_the_accounts_to_sign_in_in_camel_case() {
     }))
     .unwrap());
     let needs_sign_in = accounts::needs_sign_in(&db, &labels, Path::new("/no-azure"), &mut Vec::new()).await;
-    let report = Report { report: ImportReport::default(), skipped_features: vec![], needs_sign_in, skipped_items: 0 };
+    let report = Report {
+        report: ImportReport::default(),
+        skipped_features: vec![],
+        needs_sign_in,
+        skipped_items: 0,
+        safety_backup: "/b/x.puppeteer-backup".into(),
+    };
     let json = serde_json::to_value(&report).unwrap();
     assert_eq!(json["skippedFeatures"], serde_json::json!([]));
     assert_eq!(json["needsSignIn"], serde_json::json!([{ "kind": "codex", "id": "x-1", "label": "Work" }]));
+    assert_eq!(json["safetyBackup"], "/b/x.puppeteer-backup");
+}
+
+#[test]
+fn the_safety_backup_comes_before_any_write() {
+    let src = include_str!("gate.rs").replace("\r\n", "\n");
+    let body = &src[src.find("pub(super) async fn apply(").unwrap()..];
+    // `?`: a backup that failed returns before the import starts.
+    let saved = body.find("super::auto::save_pre_import(app, db).await?").expect("the safety backup");
+    for step in ["items::skip(", "hold_back(", "refresh::rows(", "apply_bundle("] {
+        assert!(saved < body.find(step).unwrap(), "{step}");
+    }
 }

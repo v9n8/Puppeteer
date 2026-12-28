@@ -47,6 +47,8 @@ export interface ImportReport {
   needsSignIn?: AccountToSignIn[]
   /** Entries left out because they were unticked; absent in older responses. */
   skippedItems?: number
+  /** The backup of the settings saved before the import; absent in older responses. */
+  safetyBackup?: string
 }
 
 export type SignInKind = 'claude' | 'codex' | 'azure'

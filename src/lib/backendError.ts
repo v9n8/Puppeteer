@@ -56,6 +56,7 @@ export const BACKEND_ERRORS: Readonly<Record<string, CodedError>> = {
   project_settings_untrusted: { key: 'errors.projectSettingsUntrusted' },
   project_settings_changed: { key: 'errors.projectSettingsChanged' },
   write_root_not_allowed: { key: 'errors.writeRootNotAllowed' },
+  safety_backup_failed: { key: 'errors.safetyBackupFailed', param: 'reason' },
 }
 
 /** The UI-language message of a coded backend error, or `null` for any other error. */

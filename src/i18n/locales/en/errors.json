@@ -38,6 +38,7 @@
   "projectSettingsUntrusted": "This Project's own Claude settings need your approval first. Start again to review them.",
   "projectSettingsChanged": "The Project's Claude settings changed after they were shown. Start again to review them.",
   "writeRootNotAllowed": "This file can only be saved inside a Project folder or a worker's worktree.",
+  "safetyBackupFailed": "Nothing was imported: your current settings could not be backed up first ({reason})",
   "archiveFailed": "Couldn't archive or unarchive the Session.",
   "openSessionFailed": "Couldn't open that Session.",
   "session": {

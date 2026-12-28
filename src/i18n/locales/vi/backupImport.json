@@ -13,6 +13,7 @@
     "unavailable": "Không so được với máy này: {error}"
   },
   "skipped": "Đã bỏ qua {n} mục bạn bỏ chọn",
+  "safetyBackup": "Cấu hình trước lần import này đã được lưu vào {path}",
   "aws": {
     "title": "Profile AWS",
     "help": "Chỉ thêm định nghĩa profile SSO còn thiếu vào cuối ~/.aws/config. Không có key, không sửa profile đang có.",

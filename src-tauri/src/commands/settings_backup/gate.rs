@@ -47,6 +47,8 @@ pub struct Report {
     needs_sign_in: Vec<AccountToSignIn>,
     /// Entries left out because the user unticked them (not counted as unchanged).
     skipped_items: usize,
+    /// The backup of this machine's settings saved before the import.
+    safety_backup: String,
 }
 
 fn needs_consent(m: &Module, p: &Prop) -> bool {
@@ -110,7 +112,9 @@ pub(super) async fn apply(
     enable_features: Option<Vec<String>>,
     skip_items: Option<Vec<String>>,
 ) -> Result<Report, String> {
-    // First, so an unticked entry reaches neither the import nor the sign-in list.
+    // Before anything is written: the way back if this was the wrong file.
+    let safety_backup = super::auto::save_pre_import(app, db).await?.display().to_string();
+    // Then, so an unticked entry reaches neither the import nor the sign-in list.
     let skipped = items::skip(&mut bundle, &mut secret, skip_items.as_deref().unwrap_or(&[]), items::local_home().as_deref());
     report.warnings.extend(skipped.warnings);
     let ticked = enable_features.unwrap_or_default();
@@ -136,5 +140,5 @@ pub(super) async fn apply(
         }
     };
     super::auto::mark_import(db).await;
-    Ok(Report { report, skipped_features, needs_sign_in, skipped_items: skipped.count })
+    Ok(Report { report, skipped_features, needs_sign_in, skipped_items: skipped.count, safety_backup })
 }

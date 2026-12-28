@@ -13,6 +13,7 @@
     "unavailable": "Could not compare with this computer: {error}"
   },
   "skipped": "Skipped {n} items you unticked",
+  "safetyBackup": "Your settings from before this import were saved to {path}",
   "aws": {
     "title": "AWS profiles",
     "help": "Only adds missing SSO profile definitions to the end of ~/.aws/config. No keys, existing profiles untouched.",

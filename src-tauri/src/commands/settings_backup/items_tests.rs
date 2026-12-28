@@ -459,7 +459,8 @@ fn skipped_codex_account_not_in_labels() {
     assert!(!labels.contains("Codex Work"), "{labels}");
     assert!(labels.contains("Claude Work"), "{labels}");
 
-    // `gate::apply` filters before it keeps the labels (and before anything else).
+    // `gate::apply` filters before it keeps the labels and writes anything (only the
+    // pre-import safety backup runs earlier).
     let src = include_str!("gate.rs").replace("\r\n", "\n");
     let body = &src[src.find("pub(super) async fn apply(").unwrap()..];
     let filtered = body.find("items::skip(").unwrap();
