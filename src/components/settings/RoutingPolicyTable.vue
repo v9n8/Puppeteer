@@ -19,7 +19,7 @@ import { formatDateTime } from '@/lib/dateFormat'
 import { isImeKey } from '@/lib/imeKey'
 import { startListsSync } from '@/lib/listsSync'
 import { SETTINGS_CHANGED, type SettingsChanged } from '@/lib/settingsSync'
-import { useToast } from '@/composables/useToast'
+import { ERROR_TOAST_MIN_MS, useToast } from '@/composables/useToast'
 import { useConfirm } from '@/composables/useConfirm'
 import {
   ROUTING_UPDATED_EVENT, codexKeepOrClear, floorWarnings, noticeSummary, routingTableErrorKey, rowProblems,
@@ -28,8 +28,8 @@ import {
   type RoutingTableState,
 } from '@/lib/routing'
 import {
-  ENGINE_FIELDS, changedCells, chooseCount, claudeLadder, disabledMinimumEfforts, disabledMinimumModels, draftTable, effortChoices,
-  keepInRow, ladderFor, modelChoices, pickInRow, rowDraft, rowRule, sideText,
+  ENGINE_FIELDS, changedCells, chooseCount, chooseCountByEngine, claudeLadder, disabledMinimumEfforts, disabledMinimumModels, draftChanged,
+  draftSnapshot, draftTable, effortChoices, keepInRow, ladderFor, modelChoices, pickInRow, rowDraft, rowRule, sideText,
   type CellName, type EditedField, type Engine, type RowDraft, type SideName,
 } from '@/lib/routingTableEdit'
 
@@ -51,6 +51,8 @@ const draft = ref<RowDraft[]>([])
 const engine = ref<Engine>('claude')
 // The version the edit started on: a newer one arriving meanwhile is overwritten by Save.
 const editedFrom = ref(0)
+// The draft as the edit opened, for Esc / Cancel to tell whether anything was changed.
+const editStart = ref('')
 const busy = ref(false)
 const actionsRef = ref<HTMLElement | null>(null)
 const tableRef = ref<HTMLElement | null>(null)
@@ -101,6 +103,9 @@ const rows = computed(() => (editing.value ? draft.value : (state.value?.table ?
 const table = computed(() => (editing.value ? draftTable(draft.value) : null))
 const left = computed(() => (editing.value ? chooseCount(draft.value) : 0))
 const leftText = computed(() => t('routing.table.chooseLeft', { n: left.value }, left.value))
+// Per engine: the table only shows the cells of the engine picked.
+const leftBy = computed(() => (editing.value ? chooseCountByEngine(draft.value) : { claude: 0, codex: 0 }))
+const toChoose = (e: Engine) => (leftBy.value[e] ? ` ${t('routing.table.engines.toChoose', { n: leftBy.value[e] }, leftBy.value[e])}` : '')
 // Options can change mid-edit (a model turned off elsewhere): rows still to choose wait for their cells.
 const problems = computed(() =>
   editing.value && state.value
@@ -114,8 +119,11 @@ const canSave = computed(
     && !sameTable(table.value, state.value.table),
 )
 const engineOptions = computed(() => [
-  { value: 'claude' as const, label: t('routing.table.engines.claude') },
-  { value: 'codex' as const, label: t('routing.table.engines.codex', { n: rows.value.filter((r) => r.codex).length, total: rows.value.length }) },
+  { value: 'claude' as const, label: t('routing.table.engines.claude') + toChoose('claude') },
+  {
+    value: 'codex' as const,
+    label: t('routing.table.engines.codex', { n: rows.value.filter((r) => r.codex).length, total: rows.value.length }) + toChoose('codex'),
+  },
 ])
 const ladder = computed(() => (state.value ? ladderFor(engine.value, state.value.options) : claudeLadder))
 const dots = computed(() => changedCells(versions.value.find((v) => v.version === state.value?.version)))
@@ -165,7 +173,7 @@ function onPick(i: number, s: SideName, cell: CellName, value: string) {
   if (!done.cleared) return
   const key = done.cleared.what === 'pair' ? 'routing.table.clearedMinimum' : 'routing.table.clearedMinimumEffort'
   // Long text: shown as long as an error toast.
-  toast.info(t(key, { kind: done.row.kind, value: done.cleared.before }), 4000)
+  toast.info(t(key, { kind: done.row.kind, value: done.cleared.before }), ERROR_TOAST_MIN_MS)
 }
 function onKeep(i: number, s: SideName, value: string) {
   const f = fieldOf(s)
@@ -177,6 +185,7 @@ function startEdit() {
   const stored = JSON.parse(JSON.stringify(state.value.table)) as RoutingKindRule[]
   draft.value = stored.map((r) => rowDraft(r, state.value?.options))
   editedFrom.value = state.value.version
+  editStart.value = draftSnapshot(draft.value)
   editing.value = true
   void nextTick(() => tableRef.value?.querySelector<HTMLElement>('[role="combobox"]:not(:disabled)')?.focus())
 }
@@ -190,7 +199,22 @@ function stopEdit() {
 
 // The Esc that closes an open list never gets here (useEscapeClose stops it first).
 function onEsc(e: KeyboardEvent) {
-  if (editing.value && !busy.value && !isImeKey(e)) stopEdit()
+  if (editing.value && !busy.value && !isImeKey(e)) void requestStop()
+}
+
+// Esc / Cancel: a changed draft is only thrown away once the user says so. Save leaves through stopEdit directly.
+async function requestStop() {
+  if (busy.value) return
+  if (!state.value || !draftChanged(draft.value, state.value.table, editStart.value)) return stopEdit()
+  const ok = await confirm({
+    title: t('routing.table.discardTitle'),
+    message: t('routing.table.discardMessage'),
+    confirmLabel: t('routing.table.discard'),
+    variant: 'destructive',
+    // Enter after a reflex Esc keeps the draft.
+    focusCancel: true,
+  })
+  if (ok) stopEdit()
 }
 
 function tableErrorText(e: unknown): string {
@@ -275,7 +299,7 @@ async function reset() {
         </template>
         <template v-else>
           <span v-if="left" role="status" class="self-center text-2xs text-destructive">{{ leftText }}</span>
-          <Button variant="ghost" size="xs" :disabled="busy" @click="stopEdit">{{ t('routing.table.cancel') }}</Button>
+          <Button variant="ghost" size="xs" :disabled="busy" @click="requestStop">{{ t('routing.table.cancel') }}</Button>
           <Button size="xs" :disabled="!canSave" :title="left ? leftText : undefined" @click="save">{{ t('routing.table.save') }}</Button>
         </template>
       </span>

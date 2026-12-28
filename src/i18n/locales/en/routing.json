@@ -30,7 +30,8 @@
     "engines": {
       "label": "Engine",
       "claude": "Claude",
-      "codex": "Codex · {n}/{total}"
+      "codex": "Codex · {n}/{total}",
+      "toChoose": "· {n} to choose | · {n} to choose"
     },
     "agentPicks": "Agent picks",
     "noFloor": "No minimum",
@@ -47,6 +48,9 @@
     "edit": "Edit",
     "save": "Save",
     "cancel": "Cancel",
+    "discardTitle": "Discard changes?",
+    "discardMessage": "The cells you changed in this edit will be lost.",
+    "discard": "Discard",
     "reset": "Reset to app",
     "problems": {
       "model_off": "Uses a model that is turned off. Pick one that is on.",

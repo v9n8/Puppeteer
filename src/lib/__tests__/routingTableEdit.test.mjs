@@ -20,7 +20,7 @@ register(
 const {
   CHOOSE, CHOOSE_VALUE, ENGINE_FIELDS, NONE, changedCells, chooseCount, claudeLadder, codexLadder, compareTiers,
   disabledMinimumEfforts, disabledMinimumModels, draftTable, effortChoices, modelChoices, pickCell, pickInRow, rowDraft,
-  rowRule, selectValue, sideText, keepEffort, keepInRow, EDITED_FIELDS,
+  rowRule, selectValue, sideText, keepEffort, keepInRow, EDITED_FIELDS, chooseCountByEngine, draftChanged, draftSnapshot,
 } = await import('../routingTableEdit.ts')
 
 const tier = (model, effort) => ({ model, effort })
@@ -374,4 +374,36 @@ test('the Codex Minimum wording: refused save, the app-floor warning, the unknow
     en.codexUnknown,
     'No Codex model is on, or Codex has not listed its models yet (Settings › Model): the Codex cells can only be kept or cleared. If every Codex model is off, a kept cell makes Save fail.',
   )
+})
+
+test('cells left to choose are counted per engine; the sum is the total', () => {
+  const codexRow = { kind: 'review', tier: tier('opus', 'high'), floor: null, codex: tier('gpt-a', 'high'), codex_floor: null }
+  const d = rowDraft(codexRow)
+  const rows = [
+    { ...d, tier: side(CHOOSE, 'high'), floor: side('sonnet', CHOOSE), codex: side(CHOOSE, 'high'), codex_floor: side('gpt-b', CHOOSE) },
+    rowDraft(row('plan', tier('sonnet', 'medium'))),
+  ]
+  assert.deepEqual(chooseCountByEngine(rows), { claude: 2, codex: 2 })
+  assert.equal(chooseCountByEngine(rows).claude + chooseCountByEngine(rows).codex, chooseCount(rows))
+  assert.deepEqual(chooseCountByEngine([rowDraft(codexRow)]), { claude: 0, codex: 0 })
+})
+
+test('a draft is changed only when it differs from what is stored, or from its start while a cell is to choose', () => {
+  const stored = [row('plan', tier('sonnet', 'medium'), tier('haiku', 'low')), row('review', tier('opus', 'high'))]
+  const start = (rows) => rows.map((r) => rowDraft(r))
+  const same = start(stored)
+  assert.equal(draftChanged(same, stored, ''), false, 'untouched complete draft')
+  const one = start(stored)
+  one[0] = { ...one[0], tier: side('opus', 'medium') }
+  assert.equal(draftChanged(one, stored, ''), true, 'one cell changed')
+  one[0] = { ...one[0], tier: side('sonnet', 'medium') }
+  assert.equal(draftChanged(one, stored, ''), false, 'changed back')
+  // A model turned off became CHOOSE at edit start: opening the edit is not a change.
+  const opened = start(stored)
+  opened[1] = { ...opened[1], tier: side(CHOOSE, 'high') }
+  const snap = draftSnapshot(opened)
+  assert.equal(draftChanged(opened, stored, snap), false, 'CHOOSE draft equal to its start')
+  const edited = opened.map((r) => ({ ...r }))
+  edited[0] = { ...edited[0], floor: null }
+  assert.equal(draftChanged(edited, stored, snap), true, 'CHOOSE draft with another cell changed')
 })

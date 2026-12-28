@@ -31,8 +31,31 @@ test('the Source column, the conflict line and the one-select cells are gone', (
 test('Save waits for every cell to be chosen and says why', () => {
   assert.match(card, /<Button[^>]*:title="[^"]+"[^>]*@click="save"/)
   assert.match(card, /t\('routing\.table\.chooseLeft', \{ n: left(\.value)? \}, left(\.value)?\)/)
-  assert.match(card, /toast\.info\([\s\S]*?, 4000\)/)
+  // Long text: as long as an error toast.
+  assert.match(card, /toast\.info\([\s\S]*?, ERROR_TOAST_MIN_MS\)/)
+  assert.doesNotMatch(card, /, 4000\)/)
   assert.match(card, /clearedMinimumEffort/)
+})
+
+test('each engine tab says how many of its cells are left to choose', () => {
+  assert.match(card, /chooseCountByEngine\(/)
+  assert.match(card, /routing\.table\.engines\.toChoose/)
+  const locale = (lang) => JSON.parse(readFileSync(new URL(`../../i18n/locales/${lang}/routing.json`, import.meta.url), 'utf8'))
+  for (const lang of ['en', 'vi']) {
+    const tbl = locale(lang).table
+    for (const v of [tbl.engines.toChoose, tbl.discardTitle, tbl.discardMessage, tbl.discard]) {
+      assert.ok(typeof v === 'string' && v.trim(), `${lang}: ${v}`)
+    }
+  }
+})
+
+test('Esc and Cancel ask before throwing a changed draft away', () => {
+  const esc = card.match(/function onEsc[\s\S]*?\n\}/)[0]
+  assert.doesNotMatch(esc, /stopEdit\(\)/)
+  assert.match(esc, /requestStop\(/)
+  assert.match(card, /<Button[^>]*@click="requestStop"[^>]*>\{\{ t\('routing\.table\.cancel'\)/)
+  assert.doesNotMatch(card, /@click="stopEdit"/)
+  assert.match(card, /function requestStop[\s\S]*?draftChanged\([\s\S]*?confirm\(\{[\s\S]*?routing\.table\.discardTitle[\s\S]*?variant: 'destructive',\s*focusCancel: true/)
 })
 
 test('the cells: a dot readers can reach, invalid cells, names per column', () => {

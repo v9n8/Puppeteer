@@ -7,7 +7,8 @@
 
 import type { RoutingKindRule, RoutingPolicyVersion, RoutingTableOptions, RoutingTier } from './routing.ts'
 import {
-  CLAUDE_EFFORTS, CLAUDE_FAMILIES, CODEX_LEVELS, codexEffortChoices, codexEffortFor, codexSlugChoices, parseTierValue, tierText,
+  CLAUDE_EFFORTS, CLAUDE_FAMILIES, CODEX_LEVELS, codexEffortChoices, codexEffortFor, codexSlugChoices, parseTierValue, sameTable,
+  tierText,
 } from './routing.ts'
 
 /** "Choose…": a cell the user must pick (again); draft-only, never saved. */
@@ -153,6 +154,27 @@ export function draftTable(rows: RowDraft[]): RoutingKindRule[] | null {
 /** Cells left to choose on every edited field of every row (both engines): Save waits for 0. */
 export function chooseCount(rows: RowDraft[]): number {
   return rows.reduce((n, r) => n + EDITED_FIELDS.reduce((m, f) => m + chooseCells(r[f]), 0), 0)
+}
+
+/** The same count split by engine, for the engine tabs: the table only shows one engine's cells. */
+export function chooseCountByEngine(rows: RowDraft[]): Record<Engine, number> {
+  const count = (e: Engine) => rows.reduce((n, r) => n + chooseCells(r[ENGINE_FIELDS[e].tier]) + chooseCells(r[ENGINE_FIELDS[e].floor]), 0)
+  return { claude: count('claude'), codex: count('codex') }
+}
+
+/** The edited cells only (`base` left out), to tell an edit that only opened from one that changed something. */
+export function draftSnapshot(rows: RowDraft[]): string {
+  return JSON.stringify(rows.map((r) => EDITED_FIELDS.map((f) => r[f])))
+}
+
+/**
+ * Whether leaving the edit throws work away. A complete draft is compared with the stored table; while a cell is
+ * to choose there is no table, so it is compared with `start` (its snapshot at edit start): models turned off
+ * become CHOOSE when the edit opens, and that alone is not a change.
+ */
+export function draftChanged(rows: RowDraft[], stored: RoutingKindRule[], start: string): boolean {
+  const table = draftTable(rows)
+  return table ? !sameTable(table, stored) : draftSnapshot(rows) !== start
 }
 
 /** NONE for an empty side, CHOOSE_VALUE for a cell to choose, else the value. */

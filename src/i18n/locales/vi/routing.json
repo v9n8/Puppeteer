@@ -30,7 +30,8 @@
     "engines": {
       "label": "Engine",
       "claude": "Claude",
-      "codex": "Codex · {n}/{total}"
+      "codex": "Codex · {n}/{total}",
+      "toChoose": "· còn {n} ô | · còn {n} ô"
     },
     "agentPicks": "Agent tự chọn",
     "noFloor": "Không giới hạn",
@@ -47,6 +48,9 @@
     "edit": "Sửa",
     "save": "Lưu",
     "cancel": "Hủy",
+    "discardTitle": "Bỏ thay đổi?",
+    "discardMessage": "Các ô bạn đã đổi trong lần sửa này sẽ mất.",
+    "discard": "Bỏ thay đổi",
     "reset": "Khôi phục theo app",
     "problems": {
       "model_off": "Dùng model đang tắt. Hãy chọn model đang bật.",
