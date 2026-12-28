@@ -80,6 +80,10 @@
     "headers": "Headers",
     "noHeaders": "Không có header",
     "authorizationPlaceholder": "Authorization",
+    "envKeyLabel": "Tên biến",
+    "envValueLabel": "Giá trị biến",
+    "headerKeyLabel": "Tên header",
+    "headerValueLabel": "Giá trị header",
     "testConnection": "Kiểm tra kết nối",
     "testing": "Đang kiểm tra…",
     "validation": {

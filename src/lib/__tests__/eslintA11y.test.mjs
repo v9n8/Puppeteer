@@ -52,3 +52,11 @@ test('eslintA11y: tree row markup passes', async () => {
     </div>`)
   assert.deepEqual(messages.map((m) => `${m.ruleId}:${m.line}`), [])
 })
+
+test('eslintA11y: a label wrapping its field passes, a detached label warns', async () => {
+  const lhf = async (template) => (await a11yMessages(template))
+    .filter((m) => m.ruleId === 'vuejs-accessibility/label-has-for').length
+  assert.equal(await lhf('<label><span>Name</span><input v-model="a"></label>'), 0, 'wrapped native input')
+  assert.equal(await lhf('<label><span>Name</span><Input v-model="a" /></label>'), 0, 'wrapped Input')
+  assert.equal(await lhf('<label>Name</label><input v-model="a">'), 1, 'detached label')
+})

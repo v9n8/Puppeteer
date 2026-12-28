@@ -80,6 +80,10 @@
     "headers": "Headers",
     "noHeaders": "No headers",
     "authorizationPlaceholder": "Authorization",
+    "envKeyLabel": "Variable name",
+    "envValueLabel": "Variable value",
+    "headerKeyLabel": "Header name",
+    "headerValueLabel": "Header value",
     "testConnection": "Test connection",
     "testing": "Testing…",
     "validation": {

@@ -69,6 +69,8 @@
     "allDay": "Cả ngày",
     "start": "Bắt đầu",
     "end": "Kết thúc",
+    "startTime": "Giờ bắt đầu",
+    "endTime": "Giờ kết thúc",
     "locationLabel": "Địa điểm",
     "locationPlaceholder": "Địa điểm (tùy chọn)",
     "descriptionLabel": "Mô tả",

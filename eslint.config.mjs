@@ -58,7 +58,8 @@ export default defineConfigWithVueTs(
       'vuejs-accessibility/role-has-required-aria-props': 'error',
       'vuejs-accessibility/tabindex-no-positive': 'error',
       // Existing hits across many components: warn until they are fixed file by file.
-      'vuejs-accessibility/label-has-for': 'warn',
+      // The default demands nesting AND `for`; a label wrapping its field is enough.
+      'vuejs-accessibility/label-has-for': ['warn', { required: { some: ['nesting', 'id'] } }],
       'vuejs-accessibility/no-static-element-interactions': 'warn',
       'vuejs-accessibility/form-control-has-label': 'warn',
       'vuejs-accessibility/click-events-have-key-events': 'warn',

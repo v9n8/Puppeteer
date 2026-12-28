@@ -69,6 +69,8 @@
     "allDay": "All day",
     "start": "Start",
     "end": "End",
+    "startTime": "Start time",
+    "endTime": "End time",
     "locationLabel": "Location",
     "locationPlaceholder": "Location (optional)",
     "descriptionLabel": "Description",

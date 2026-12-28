@@ -337,18 +337,19 @@ defineExpose({ dirty })
         <McpSlackDm v-if="server && isSlackServer(server) && features.isOn('integrations.slack')" />
 
         <DetailSection :title="t('mcp.editor.general')" :hint="t('mcp.detail.generalHint')">
-          <div class="space-y-1.5">
-            <label class="text-2xs font-medium text-muted-foreground">{{ t('mcp.editor.name') }}</label>
+          <label class="flex flex-col gap-1.5">
+            <span class="text-2xs font-medium text-muted-foreground">{{ t('mcp.editor.name') }}</span>
             <Input v-model="form.name" size="sm" :placeholder="t('mcp.editor.namePlaceholder')" class="font-mono" />
-          </div>
-          <div class="space-y-1.5">
-            <label class="text-2xs font-medium text-muted-foreground">{{ t('mcp.editor.description') }}</label>
+          </label>
+          <label class="flex flex-col gap-1.5">
+            <span class="text-2xs font-medium text-muted-foreground">{{ t('mcp.editor.description') }}</span>
             <Input v-model="form.description" size="sm" :placeholder="t('mcp.editor.descriptionPlaceholder')" />
-          </div>
+          </label>
           <div class="space-y-1.5">
-            <label class="text-2xs font-medium text-muted-foreground">{{ t('mcp.editor.transport') }}</label>
+            <span class="text-2xs font-medium text-muted-foreground">{{ t('mcp.editor.transport') }}</span>
             <AppSelect
               size="sm"
+              :aria-label="t('mcp.editor.transport')"
               :model-value="form.transport"
               :options="transportOptions"
               @update:model-value="(v: string) => (form.transport = v as McpTransport)"
@@ -363,19 +364,19 @@ defineExpose({ dirty })
         <!-- stdio: the process to spawn -->
         <template v-if="!remote">
           <DetailSection :title="t('mcp.editor.process')">
-            <div class="space-y-1.5">
-              <label class="text-2xs font-medium text-muted-foreground">{{ t('mcp.editor.command') }}</label>
+            <label class="flex flex-col gap-1.5">
+              <span class="text-2xs font-medium text-muted-foreground">{{ t('mcp.editor.command') }}</span>
               <Input v-model="form.command" size="sm" :placeholder="t('mcp.editor.commandPlaceholder')" class="font-mono" />
-            </div>
-            <div class="space-y-1.5">
-              <label class="text-2xs font-medium text-muted-foreground">{{ t('mcp.editor.args') }}</label>
+            </label>
+            <label class="flex flex-col gap-1.5">
+              <span class="text-2xs font-medium text-muted-foreground">{{ t('mcp.editor.args') }}</span>
               <Textarea
                 v-model="form.argsText"
                 rows="3"
                 placeholder="-y&#10;@modelcontextprotocol/server-filesystem"
                 class="font-mono"
               />
-            </div>
+            </label>
           </DetailSection>
 
           <DetailSection :title="t('mcp.editor.environment')" :hint="t('mcp.detail.secretsHint')">
@@ -387,12 +388,13 @@ defineExpose({ dirty })
             </template>
             <div v-if="form.envRows.length === 0" class="text-2xs text-muted-foreground">{{ t('mcp.editor.noEnv') }}</div>
             <div v-for="(row, i) in form.envRows" :key="i" class="flex items-center gap-1.5">
-              <Input v-model="row.key" size="sm" :placeholder="t('mcp.editor.keyPlaceholder')" class="flex-1 font-mono" />
+              <Input v-model="row.key" size="sm" :placeholder="t('mcp.editor.keyPlaceholder')" :aria-label="t('mcp.editor.envKeyLabel')" class="flex-1 font-mono" />
               <Input
                 v-model="row.value"
                 size="sm"
                 type="password"
                 autocomplete="off"
+                :aria-label="t('mcp.editor.envValueLabel')"
                 :placeholder="row.hint || (row.existing ? t('mcp.editor.unchangedPlaceholder') : t('mcp.editor.valuePlaceholder'))"
                 class="flex-1 font-mono"
               />
@@ -416,10 +418,10 @@ defineExpose({ dirty })
         <!-- http / sse: the endpoint -->
         <template v-else>
           <DetailSection :title="t('mcp.editor.endpoint')">
-            <div class="space-y-1.5">
-              <label class="text-2xs font-medium text-muted-foreground">{{ t('mcp.editor.url') }}</label>
+            <label class="flex flex-col gap-1.5">
+              <span class="text-2xs font-medium text-muted-foreground">{{ t('mcp.editor.url') }}</span>
               <Input v-model="form.url" size="sm" :placeholder="t('mcp.editor.urlPlaceholder')" class="font-mono" />
-            </div>
+            </label>
           </DetailSection>
 
           <DetailSection :title="t('mcp.editor.headers')" :hint="t('mcp.detail.secretsHint')">
@@ -431,12 +433,13 @@ defineExpose({ dirty })
             </template>
             <div v-if="form.headerRows.length === 0" class="text-2xs text-muted-foreground">{{ t('mcp.editor.noHeaders') }}</div>
             <div v-for="(row, i) in form.headerRows" :key="i" class="flex items-center gap-1.5">
-              <Input v-model="row.key" size="sm" :placeholder="t('mcp.editor.authorizationPlaceholder')" class="flex-1 font-mono" />
+              <Input v-model="row.key" size="sm" :placeholder="t('mcp.editor.authorizationPlaceholder')" :aria-label="t('mcp.editor.headerKeyLabel')" class="flex-1 font-mono" />
               <Input
                 v-model="row.value"
                 size="sm"
                 type="password"
                 autocomplete="off"
+                :aria-label="t('mcp.editor.headerValueLabel')"
                 :placeholder="row.hint || (row.existing ? t('mcp.editor.unchangedPlaceholder') : t('mcp.editor.valuePlaceholder'))"
                 class="flex-1 font-mono"
               />

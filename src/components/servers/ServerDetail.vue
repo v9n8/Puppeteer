@@ -6,7 +6,7 @@
 // the props and later store refreshes (e.g. a test updating the status) never
 // overwrite what is being typed. Tests and deletes go through the host, which
 // also remembers each server's last test result while the screen lives.
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useEventListener } from '@vueuse/core'
 import { open } from '@tauri-apps/plugin-dialog'
@@ -301,6 +301,8 @@ async function copySsh() {
 }
 
 const labelClass = 'text-2xs font-medium text-muted-foreground uppercase tracking-wider'
+// The key row has no input to label, so its caption names the whole group.
+const keyLabelId = useId()
 </script>
 
 <template>
@@ -339,25 +341,31 @@ const labelClass = 'text-2xs font-medium text-muted-foreground uppercase trackin
         <!-- Connection -->
         <DetailSection :title="t('servers.editor.connection')">
           <div class="space-y-1.5">
-            <label :class="labelClass">{{ t('servers.editor.label') }}</label>
-            <Input v-model="label" size="sm" :placeholder="t('servers.editor.labelPlaceholder')" />
+            <label class="flex flex-col gap-1.5">
+              <span :class="labelClass">{{ t('servers.editor.label') }}</span>
+              <Input v-model="label" size="sm" :placeholder="t('servers.editor.labelPlaceholder')" />
+            </label>
             <p v-if="fieldError('label')" class="text-2xs text-destructive">{{ fieldError('label') }}</p>
           </div>
           <div class="flex gap-3">
             <div class="flex-1 space-y-1.5">
-              <label :class="labelClass">{{ t('servers.editor.host') }}</label>
-              <Input v-model="host" size="sm" :placeholder="t('servers.editor.hostPlaceholder')" class="font-mono" />
+              <label class="flex flex-col gap-1.5">
+                <span :class="labelClass">{{ t('servers.editor.host') }}</span>
+                <Input v-model="host" size="sm" :placeholder="t('servers.editor.hostPlaceholder')" class="font-mono" />
+              </label>
               <p v-if="fieldError('host')" class="text-2xs text-destructive">{{ fieldError('host') }}</p>
             </div>
-            <div class="w-24 space-y-1.5">
-              <label :class="labelClass">{{ t('servers.editor.port') }}</label>
+            <label class="flex w-24 flex-col gap-1.5">
+              <span :class="labelClass">{{ t('servers.editor.port') }}</span>
               <Input v-model="port" size="sm" type="number" placeholder="22" class="font-mono" />
-            </div>
+            </label>
           </div>
           <p v-if="fieldError('port')" class="-mt-1.5 text-2xs text-destructive">{{ fieldError('port') }}</p>
           <div class="space-y-1.5">
-            <label :class="labelClass">{{ t('servers.editor.username') }}</label>
-            <Input v-model="username" size="sm" :placeholder="t('servers.editor.usernamePlaceholder')" class="font-mono" />
+            <label class="flex flex-col gap-1.5">
+              <span :class="labelClass">{{ t('servers.editor.username') }}</span>
+              <Input v-model="username" size="sm" :placeholder="t('servers.editor.usernamePlaceholder')" class="font-mono" />
+            </label>
             <p v-if="fieldError('username')" class="text-2xs text-destructive">{{ fieldError('username') }}</p>
           </div>
         </DetailSection>
@@ -370,9 +378,9 @@ const labelClass = 'text-2xs font-medium text-muted-foreground uppercase trackin
               <InfoTip v-if="!isKey" :text="t('servers.editor.agentHint')" />
             </div>
           </div>
-          <div v-if="isKey" class="space-y-1.5">
+          <div v-if="isKey" class="space-y-1.5" role="group" :aria-labelledby="keyLabelId">
             <div class="flex items-center gap-1.5">
-              <label :class="labelClass">{{ t('servers.editor.privateKeyFile') }}</label>
+              <span :id="keyLabelId" :class="labelClass">{{ t('servers.editor.privateKeyFile') }}</span>
               <InfoTip :text="t('servers.editor.keyCopiedHint')" />
             </div>
             <div class="flex items-center gap-2">
@@ -408,13 +416,14 @@ const labelClass = 'text-2xs font-medium text-muted-foreground uppercase trackin
           </div>
           <div v-if="isKey" class="space-y-1.5">
             <div class="flex items-center gap-1.5">
-              <label :class="labelClass">{{ t('servers.editor.passphrase') }}</label>
+              <span :class="labelClass">{{ t('servers.editor.passphrase') }}</span>
               <InfoTip :text="t('servers.editor.passphraseHint')" />
             </div>
             <Input
               v-model="passphrase"
               size="sm"
               type="password"
+              :aria-label="t('servers.editor.passphrase')"
               :placeholder="hasStoredPassphrase ? t('servers.editor.passphraseUnchanged') : t('servers.editor.passphraseOptional')"
               class="font-mono"
             />
@@ -451,6 +460,7 @@ const labelClass = 'text-2xs font-medium text-muted-foreground uppercase trackin
               v-model="tagInput"
               class="h-7 min-w-24 flex-1 bg-transparent px-1 text-xs outline-none placeholder:text-muted-foreground"
               :placeholder="tags.length ? '' : t('servers.detail.tagsPlaceholder')"
+              :aria-label="t('servers.editor.tags')"
               @keydown="onTagKeydown"
               @blur="commitTagInput"
             >
