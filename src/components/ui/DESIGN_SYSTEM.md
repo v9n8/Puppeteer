@@ -42,7 +42,8 @@ Question / plan prompts and the "ok" segment of usage meters use `info` (fixed h
 `main.css`), not the OS setting.
 
 Exceptions (raw palette is OK): `Badge` `info` tone (violet), chart series colors,
-calendar event colors, decorations — data-driven palettes, not UI state.
+calendar event colors, decorations — data-driven palettes, not UI state. Text on a
+calendar colour is black or white, picked by `readableTextOn` (`lib/calendar.ts`).
 
 ### Radius
 

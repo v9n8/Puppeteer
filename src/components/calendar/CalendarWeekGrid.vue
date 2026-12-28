@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { CalEvent } from '@/stores/googleCalendar'
-import { startOfWeek, addDays, sameDay, minutesOfDay, parseEventTime } from '@/lib/calendar'
+import { startOfWeek, addDays, sameDay, minutesOfDay, parseEventTime, readableTextOn } from '@/lib/calendar'
 import { lunarInfo } from '@/lib/lunar'
 import { isOngoing, nowLineTop } from '@/lib/calendarNow'
 import { allDayByDay } from '@/lib/calendarAllDay'
@@ -179,8 +179,8 @@ onMounted(() => {
             v-for="p in cell"
             :key="p.ev.id + p.ev.calendar_id"
             type="button"
-            class="truncate rounded px-1 py-0.5 text-left text-2xs text-white"
-            :style="{ backgroundColor: colorFor(p.ev.account_id) }"
+            class="truncate rounded px-1 py-0.5 text-left text-2xs"
+            :style="{ backgroundColor: colorFor(p.ev.account_id), color: readableTextOn(colorFor(p.ev.account_id)) }"
             :title="p.ev.title"
             @click="emit('select', p.ev)"
           >{{ p.ev.title }}</button>
@@ -240,7 +240,7 @@ onMounted(() => {
               v-for="b in timedBlocks(d)"
               :key="b.ev.id + b.ev.calendar_id"
               type="button"
-              class="absolute overflow-hidden rounded px-1 py-0.5 text-left text-2xs leading-tight text-white shadow-sm hover:brightness-110 transition"
+              class="absolute overflow-hidden rounded px-1 py-0.5 text-left text-2xs leading-tight shadow-sm hover:brightness-110 transition"
               :class="isOngoing(b.ev, today) ? 'ring-[1.5px] ring-info' : 'ring-1 ring-black/10'"
               :style="{
                 top: `${b.top}px`,
@@ -248,12 +248,13 @@ onMounted(() => {
                 left: `calc(${b.leftPct}% + 1px)`,
                 width: `calc(${b.widthPct}% - 2px)`,
                 backgroundColor: colorFor(b.ev.account_id),
+                color: readableTextOn(colorFor(b.ev.account_id)),
               }"
               :title="b.ev.title"
               @click.stop="emit('select', b.ev)"
             >
               <div class="font-medium truncate">{{ b.ev.title }}</div>
-              <div class="opacity-80 truncate">
+              <div class="truncate">
                 {{ hhmm(b.start) }}<span v-if="isOngoing(b.ev, today)" class="font-medium"> · {{ t('calendar.view.ongoing') }}</span>
               </div>
             </button>
