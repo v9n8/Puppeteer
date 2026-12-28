@@ -121,6 +121,7 @@
   },
   "runningFor": "running · {time}",
   "modelFallback": "This turn ran on {fallback} because {model} was unavailable",
+  "autoModeUnchecked": "Auto mode could not check some actions",
   "taskTools": "{count} tool use | {count} tool uses",
   "live": {
     "retry": "Retrying ({attempt}/{max}) — waiting {secs}s",

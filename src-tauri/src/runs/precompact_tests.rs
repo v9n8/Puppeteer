@@ -126,6 +126,20 @@ async fn setting_off_codex_worker_unattended_or_unknown_ttl_schedule_nothing() {
     assert!(is_interactive(Some("conductor"), false));
 }
 
+/// FU-58: a completed turn the CLI flagged only for auto-mode skips keeps the
+/// cache warm like any good turn; a real error next to them does not.
+#[tokio::test]
+async fn an_auto_mode_only_result_still_schedules() {
+    use crate::runs::auto_mode_unchecked::{result_failed, sample, SKIP};
+    let _map = MAP.lock().await;
+    let run = "precompact-auto-mode-only";
+    let skips = TurnEnd { failed: result_failed(&sample("success", &[SKIP])), ..end(big(Some(TTL_1H))) };
+    assert!(on_turn_end_with(run, &skips).is_some());
+    let mixed = TurnEnd { failed: result_failed(&sample("success", &[SKIP, "API Error: 500"])), ..end(big(Some(TTL_1H))) };
+    assert_eq!(on_turn_end_with(run, &mixed), None);
+    cancel(run);
+}
+
 #[tokio::test]
 async fn a_send_to_the_run_cancels_the_schedule() {
     let _map = MAP.lock().await;

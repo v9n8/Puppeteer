@@ -5,6 +5,7 @@ import { estimateCost } from './pricing'
 import { carriesOver, parseModelUsage, turnTotals } from './modelUsage'
 import { settlePartials } from './streamPartials'
 import { moveLateSteers } from './streamSteer'
+import { autoModeUncheckedReasons } from './autoModeUnchecked'
 import type { StreamEntry, StreamState } from './streamEvents'
 
 /** Fold one `type: 'result'` event into the entries (the `result` branch of `applyStreamEvent`). */
@@ -66,9 +67,12 @@ export function applyResultEvent(state: Pick<StreamState, 'entries' | 'toolIndex
   }
 
   const code = codexErrorCode(e.codex_error_info)
+  // FU-58: a completed turn the CLI flagged only for auto-mode skips is not a
+  // failure; its texts go to a muted note, not to the entry text.
+  const autoMode = autoModeUncheckedReasons(e)
   state.entries.push({
     kind: 'result',
-    text: isDuplicate ? '' : resultText || failedResultReasons(e),
+    text: isDuplicate ? '' : resultText || (autoMode ? '' : failedResultReasons(e)),
     cost_usd: costUsd,
     cost_estimated: costEstimated,
     total_tokens: turnTokens > 0 ? turnTokens : undefined,
@@ -76,8 +80,9 @@ export function applyResultEvent(state: Pick<StreamState, 'entries' | 'toolIndex
     cli_version: cliVersion ?? (sameProcess ? prev?.cli_version : undefined),
     duration_ms: typeof e.duration_ms === 'number' ? e.duration_ms : undefined,
     num_turns: typeof e.num_turns === 'number' ? e.num_turns : undefined,
-    is_error: !!e.is_error,
+    is_error: !!e.is_error && !autoMode,
     ...(code ? { error_code: code } : {}),
+    ...(autoMode ? { auto_mode_unchecked: autoMode } : {}),
   })
   moveLateSteers(state)
 }

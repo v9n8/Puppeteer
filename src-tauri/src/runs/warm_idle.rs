@@ -197,7 +197,7 @@ pub fn wants_park(engine: &str, result: &Value, closing: bool, stopping: bool, u
         && !stopping
         && origin_less
         && result.get("subtype").and_then(Value::as_str) == Some("success")
-        && result.get("is_error").and_then(Value::as_bool) != Some(true)
+        && !crate::runs::auto_mode_unchecked::result_failed(result)
         && !unresolved_error
         && key.is_some_and(|k| k.eligible && k.context.is_some())
 }

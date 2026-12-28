@@ -123,6 +123,14 @@ fn park_decision_table() {
     }
 }
 
+/// FU-58: a completed turn flagged only for auto-mode skips parks; a real error next to them does not.
+#[test]
+fn an_auto_mode_only_result_parks() {
+    use crate::runs::auto_mode_unchecked::{sample, SKIP};
+    assert!(wants_park("claude", &sample("success", &[SKIP]), true, false, false, Some(&key())));
+    assert!(!wants_park("claude", &sample("success", &[SKIP, "API Error: 500"]), true, false, false, Some(&key())));
+}
+
 #[tokio::test]
 async fn kill_switch_from_env_or_setting() {
     assert!(enabled_from(None, None));

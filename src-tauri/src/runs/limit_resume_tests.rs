@@ -456,6 +456,25 @@ fn detection_order_per_engine() {
     assert_eq!(detect(&c, "codex", None, Some(&half)), parsed);
 }
 
+/// FU-58: a completed turn flagged only for auto-mode skips ended well, so it
+/// clears an earlier limit block; a usage-limit error next to a skip does not.
+#[test]
+fn an_auto_mode_only_result_clears_a_limit_block() {
+    use crate::runs::auto_mode_unchecked::{sample, SKIP};
+    let limit = json!({ "type": "result", "is_error": true, "result": "Claude AI usage limit reached|1765292400" });
+    let mut o = Observed::default();
+    apply(&mut o, "claude", &limit);
+    assert!(o.blocked());
+    apply(&mut o, "claude", &sample("success", &[SKIP]));
+    assert_eq!(o, Observed::default());
+    // Mixed: still an error turn, its text read for a limit as before.
+    apply(&mut o, "claude", &limit);
+    let mut mixed = sample("success", &[SKIP, "other"]);
+    mixed["result"] = json!("Claude AI usage limit reached|1765292400");
+    apply(&mut o, "claude", &mixed);
+    assert!(o.blocked() && o.text_limit);
+}
+
 /// An automatic send (a continue, a `/compact`) that finds a turn running is
 /// refused, never queued: queued, it would run right after the user's turn.
 #[test]

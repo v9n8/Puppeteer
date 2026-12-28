@@ -139,6 +139,8 @@ export type StreamEntry = (
       is_error: boolean
       /** Codex: the failure's `codexErrorInfo` code, e.g. 'usageLimitExceeded' (lib/streamResult). */
       error_code?: string
+      /** FU-58: the CLI texts of auto-mode skips on a turn that ended well (lib/autoModeUnchecked), shown as a muted note. */
+      auto_mode_unchecked?: string[]
       /** The SDK's suggested next prompt, sent after this result (UX-104, lib/promptSuggestion). */
       suggestion?: string
     }

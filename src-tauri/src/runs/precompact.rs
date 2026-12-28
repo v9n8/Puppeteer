@@ -372,7 +372,7 @@ pub async fn on_turn_end(app: &AppHandle, db: &Db, run_id: &str, engine: &str, r
     } else {
         false
     };
-    let failed = result.get("is_error").and_then(Value::as_bool).unwrap_or(false);
+    let failed = crate::runs::auto_mode_unchecked::result_failed(result);
     let auto_compact = set_auto_turn(run_id, false);
     let end = TurnEnd { setting_on, claude, interactive, observed, auto_compact, failed };
     if let Some(entry) = on_turn_end_with(run_id, &end) {

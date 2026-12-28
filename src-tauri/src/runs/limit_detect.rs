@@ -82,7 +82,7 @@ pub fn apply(o: &mut Observed, engine: &str, v: &Value) {
             };
         }
         Some("result") => {
-            let is_error = v.get("is_error").and_then(Value::as_bool).unwrap_or(false);
+            let is_error = crate::runs::auto_mode_unchecked::result_failed(v);
             if !is_error {
                 // A turn that ended well: whatever blocked an earlier one is gone.
                 *o = Observed::default();

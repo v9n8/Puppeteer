@@ -2,6 +2,7 @@ pub mod account_snapshot;
 pub mod account_switch;
 #[cfg(test)]
 mod agent_context_budget_tests;
+pub mod auto_mode_unchecked;
 pub mod auto_send;
 pub mod auto_title;
 pub mod bg_tasks;

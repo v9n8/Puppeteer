@@ -19,6 +19,7 @@ import WorkerResultCards from './conductor/WorkerResultCards.vue'
 import TurnCutMark from './sessions/TurnCutMark.vue'
 import TurnFailureCard from './sessions/TurnFailureCard.vue'
 import AutoCompactMark from './sessions/AutoCompactMark.vue'
+import AutoModeUncheckedNote from './sessions/AutoModeUncheckedNote.vue'
 import ThinkingBlock from './sessions/ThinkingBlock.vue'
 import LocalCommandMark from './sessions/LocalCommandMark.vue'
 import PromptImages from './sessions/PromptImages.vue'
@@ -707,6 +708,8 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
         <AlertTriangle class="h-3 w-3 mt-0.5 shrink-0" />
         <span>{{ t('streamLog.modelFallback', { fallback: entry.fallback, model: entry.model }) }}</span>
       </div>
+      <!-- a turn that ended well, flagged only for auto-mode skips (FU-58) -->
+      <AutoModeUncheckedNote v-if="entry.kind === 'result' && entry.auto_mode_unchecked?.length" :reasons="entry.auto_mode_unchecked" />
       </div><!-- /block rail -->
 
       <!-- Row of buttons ending a turn: under the question bubble (aligned with
