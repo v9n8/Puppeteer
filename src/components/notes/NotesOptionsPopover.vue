@@ -3,7 +3,7 @@
 // window): how long before a note's deadline it is reminded, or Off
 // (`notes.reminder_lead_minutes`, read by components/NoteReminder.vue; travels with a backup).
 // The button shows the lead in effect so it can be read without opening it: the full label
-// in a wide main header, the short one below 901 px and in the Notes window; its aria-label
+// in a wide main header, the short one when it is under 50rem and in the Notes window; its aria-label
 // and title are always the full label. Off is stored as `off` in the same setting and stops
 // every note reminder (App.vue does not mount the scheduler then). Built like
 // PrInboxDisplayPopover so view options look the same on every screen. The choices are a
@@ -104,8 +104,8 @@ async function setLead(m: ReminderLeadSetting) {
     >
       <BellOff v-if="setting === REMINDER_OFF" class="h-4 w-4" aria-hidden="true" />
       <Bell v-else class="h-4 w-4" aria-hidden="true" />
-      <span class="max-[901px]:hidden">{{ t(labels.full) }}</span>
-      <span class="hidden max-[901px]:inline">{{ t(labels.short) }}</span>
+      <span class="@max-[50rem]/notesheader:hidden">{{ t(labels.full) }}</span>
+      <span class="hidden @max-[50rem]/notesheader:inline">{{ t(labels.short) }}</span>
     </Button>
     <Button
       v-else

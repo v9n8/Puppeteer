@@ -527,9 +527,9 @@ test('D Claude synced from the CLI: an old probe window ignored, tokens at any w
   const d = await mountDesktop(desktop, { backend, runId: 'run-cl-sync' })
   try {
     assert.deepEqual(chip(d), { text: '142.2k', title: unmeasured('142.2k'), fill: null, level: 'ok', dimmed: false })
-    // No bar takes the number's place on a narrow window, so the number stays.
+    // No bar takes the number's place on a narrow info bar, so the number stays.
     const figure = findAll(d.chip(), (n) => /font-mono/.test(n.attrs?.class ?? ''))[0]
-    assert.doesNotMatch(figure.attrs.class, /max-\[901px\]:hidden/)
+    assert.doesNotMatch(figure.attrs.class, /\/infobar:hidden/)
     // A synced session refuses /compact: the menu does not offer it.
     assert.doesNotMatch(await menuText(d), /Compact context/)
     await d.session.loadRunLog('run-cl-app')

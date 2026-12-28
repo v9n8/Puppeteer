@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // Context chip of the session info bar (V3-16): a small bar and "82k/200k" (the
-// number goes below 900px wide). The popover shows the same bar with its warning
-// threshold and "Compact context", which sends /compact. The bar turns warning
-// colour from the warn percent and destructive once the window is full.
+// number goes when the info bar is narrower than 22rem). The popover shows the same
+// bar with its warning threshold and "Compact context", which sends /compact. The
+// bar turns warning colour from the warn percent and destructive once the window is full.
 // After /compact, until a reply measures again, the figure is dimmed with a
 // "~" and the popover says it is re-measuring (RT-09).
 // Codex keeps the number when narrow: with an unknown operand there is no bar.
@@ -85,7 +85,7 @@ const title = computed(() => {
         <span v-if="percent !== null" class="relative h-1 w-12 shrink-0 overflow-hidden rounded-full bg-muted" :class="{ 'opacity-50': stale }">
           <span class="absolute inset-y-0 left-0 rounded-full transition-all" :class="barClass" :style="{ width: percent + '%' }" />
         </span>
-        <span class="font-mono tabular-nums" :class="[percent !== null && !codexReading && 'max-[901px]:hidden', stale ? 'text-muted-foreground' : textClass]">{{ stale ? '~' : '' }}{{ labels.used }}<template v-if="!unmeasured">/{{ labels.limit }}</template></span>
+        <span class="font-mono tabular-nums" :class="[percent !== null && !codexReading && '@max-[22rem]/infobar:hidden', stale ? 'text-muted-foreground' : textClass]">{{ stale ? '~' : '' }}{{ labels.used }}<template v-if="!unmeasured">/{{ labels.limit }}</template></span>
       </button>
     </template>
     <div class="w-[19rem]">

@@ -203,7 +203,7 @@ defineExpose({
 
 <template>
   <div class="flex h-full min-h-0 flex-col bg-background">
-    <PageHeader v-if="mode === 'main'" :title="t('item.navNotes')" :count="count">
+    <PageHeader v-if="mode === 'main'" :title="t('item.navNotes')" :count="count" class="@container/notesheader">
       <template #meta>
         <SegmentedControl
           v-if="options.length"
@@ -223,7 +223,7 @@ defineExpose({
       <template #actions>
         <Button v-if="vaultOpen" variant="outline" size="sm" :title="t('secretNotes.lockNow')" @click="vaultPane?.lockNow()">
           <Lock class="h-4 w-4" aria-hidden="true" />
-          <span class="max-[901px]:hidden">{{ t('secretNotes.lockNow') }}</span>
+          <span class="@max-[50rem]/notesheader:hidden">{{ t('secretNotes.lockNow') }}</span>
         </Button>
         <NotesOptionsPopover mode="main" />
         <Button size="sm" :disabled="!canCreate" @click="startCreate">
