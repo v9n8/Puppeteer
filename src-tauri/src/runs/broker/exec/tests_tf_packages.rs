@@ -135,7 +135,7 @@ async fn same_size_same_mtime_change_is_new_digest() {
         let db = store().await;
         let dir = planted(b"genuine-binary");
         let orig = package(&dir);
-        record(&db, &[orig.clone()], "init").await.unwrap();
+        record(&db, std::slice::from_ref(&orig), "init").await.unwrap();
         let known = check(&dir.to_string_lossy(), &argv(&["plan"]), Some(&db), HASH).await;
         assert!(known.unknown.is_empty() && known.unchecked.is_empty(), "{known:?}");
 
@@ -179,7 +179,7 @@ async fn address_version_os_arch_are_part_of_the_key() {
             Package { address: "registry.opentofu.org/hashicorp/aws".into(), ..p.clone() },
         ] {
             let db = store().await;
-            record(&db, &[other.clone()], "approval").await.unwrap();
+            record(&db, std::slice::from_ref(&other), "approval").await.unwrap();
             let c = check(&dir.to_string_lossy(), &argv(&["plan"]), Some(&db), HASH).await;
             assert_eq!(c.unknown, [AWS], "{other:?}");
         }

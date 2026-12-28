@@ -317,7 +317,7 @@ mod tests {
         let repo_s = repo.to_str().unwrap();
         let file = base.join("wt/report.md").to_string_lossy().into_owned();
         assert_eq!(read_within(repo_s, &file).unwrap().content, "report");
-        assert_eq!(stat_within(repo_s, &[file.clone()]).unwrap(), [true]);
+        assert_eq!(stat_within(repo_s, std::slice::from_ref(&file)).unwrap(), [true]);
         write_confined(repo_s, &file, "edited").unwrap();
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "edited");
         let _ = std::fs::remove_dir_all(&base);

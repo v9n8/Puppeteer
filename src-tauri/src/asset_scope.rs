@@ -439,7 +439,7 @@ mod tests {
         std::fs::create_dir_all(&elsewhere).unwrap();
         assert_eq!(run_inline_html_dir(&elsewhere), None);
         // Served: the run's pages only, not its log, MCP results or another run's pages.
-        let mut dirs = asset_dirs(&[tmp.root.clone()], None, no_trees);
+        let mut dirs = asset_dirs(std::slice::from_ref(&tmp.root), None, no_trees);
         dirs.push(html.clone());
         assert!(served(&dirs, &html.join("0123456789abcdef.html")));
         assert!(!served(&dirs, &runs.join(format!("{RUN}.log"))));

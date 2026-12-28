@@ -22,7 +22,7 @@ pub const SLOW_WRITE_TX: Duration = Duration::from_secs(1);
 /// Milliseconds since `started` when that is over `limit`, else `None`.
 pub fn over(started: Instant, limit: Duration) -> Option<u64> {
     let elapsed = started.elapsed();
-    (elapsed > limit).then(|| elapsed.as_millis() as u64)
+    (elapsed > limit).then_some(elapsed.as_millis() as u64)
 }
 
 #[cfg(test)]

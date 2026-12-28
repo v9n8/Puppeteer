@@ -443,35 +443,32 @@ async fn build_pr_markdown(
     md.push_str(&github_pr_files::render_files_sections(&files, pr.changed_files, files_error.as_deref()));
 
     // Fetch issue (general / conversation) comments — paginated.
-    match client
+    if let Ok(first_page) = client
         .issues(owner, repo)
         .list_comments(pr_number)
         .per_page(100)
         .send()
         .await
     {
-        Ok(first_page) => {
-            let all = match client.all_pages(first_page).await {
-                Ok(items) => items,
-                Err(_) => Vec::new(),
-            };
-            let human_comments: Vec<_> = all
-                .iter()
-                .filter(|c| !is_bot_user(c.user.login.as_str(), c.user.r#type.as_str()))
-                .collect();
-            if !human_comments.is_empty() {
-                md.push_str("## Comments\n\n");
-                for comment in human_comments {
-                    md.push_str(&format!(
-                        "**{}** ({}): {}\n\n",
-                        comment.user.login.as_str(),
-                        comment.created_at.to_string(),
-                        comment.body.as_deref().unwrap_or(""),
-                    ));
-                }
+        let all = match client.all_pages(first_page).await {
+            Ok(items) => items,
+            Err(_) => Vec::new(),
+        };
+        let human_comments: Vec<_> = all
+            .iter()
+            .filter(|c| !is_bot_user(c.user.login.as_str(), c.user.r#type.as_str()))
+            .collect();
+        if !human_comments.is_empty() {
+            md.push_str("## Comments\n\n");
+            for comment in human_comments {
+                md.push_str(&format!(
+                    "**{}** ({}): {}\n\n",
+                    comment.user.login.as_str(),
+                    comment.created_at,
+                    comment.body.as_deref().unwrap_or(""),
+                ));
             }
         }
-        Err(_) => {}
     }
 
     // Fetch PR reviews (the "pullrequestreview-*" entries: summary body +
@@ -538,7 +535,7 @@ async fn build_pr_markdown(
                 "**{}** on {} ({}):\n\n{}\n\n",
                 login,
                 location,
-                comment.created_at.to_string(),
+                comment.created_at,
                 comment.body.trim(),
             ));
         }

@@ -206,7 +206,7 @@ async fn a_half_written_last_line_is_read_once_complete() {
 async fn a_log_without_text_yet_is_read_whole() {
     let db = db().await;
     let dir = project(&db, "p1", &[("r1", "2026-01-01")]).await;
-    write_log(&dir, "r1", &"{\"type\":\"system\",\"subtype\":\"init\"}\n".to_string());
+    write_log(&dir, "r1", "{\"type\":\"system\",\"subtype\":\"init\"}\n");
     assert_eq!(pass(&db, "r1").await.records, 0);
     // No record to anchor on: read again from the start.
     append(&dir, "r1", &user("needle first text"));

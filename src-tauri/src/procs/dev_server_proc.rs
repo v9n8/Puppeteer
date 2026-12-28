@@ -26,7 +26,7 @@ pub(crate) struct TcpRow {
 
 /// The kernel prints each 32-bit word of the address as a host-order number.
 fn hex_words(hex: &str) -> Option<Vec<u8>> {
-    if hex.is_empty() || hex.len() % 8 != 0 || !hex.is_ascii() {
+    if hex.is_empty() || !hex.len().is_multiple_of(8) || !hex.is_ascii() {
         return None;
     }
     let mut bytes = Vec::with_capacity(hex.len() / 2);

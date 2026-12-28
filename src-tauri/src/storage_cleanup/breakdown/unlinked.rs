@@ -288,10 +288,10 @@ pub(super) mod tests {
         }
         let recent = rollout(&root, T4, None, "/p");
         let links = Links { codex: [T1.to_string()].into(), ..Default::default() };
-        let row = codex_row(&Rollouts::read(&[root.clone()]), &links, &Scope::default(), None, fresh());
+        let row = codex_row(&Rollouts::read(std::slice::from_ref(&root)), &links, &Scope::default(), None, fresh());
         assert_eq!((row.file_count, row.kept_items, row.kept_reason.as_deref()), (1, 1, Some(KEPT_RECENT)), "T3 goes, T4 is kept");
         let by_path = Links { transcripts: [recent.to_string_lossy().into_owned()].into(), ..links };
-        let row = codex_row(&Rollouts::read(&[root.clone()]), &by_path, &Scope::default(), None, fresh());
+        let row = codex_row(&Rollouts::read(std::slice::from_ref(&root)), &by_path, &Scope::default(), None, fresh());
         assert_eq!((row.file_count, row.kept_items), (1, 0), "a run's cached path owns it too");
         std::fs::remove_dir_all(&root).unwrap();
     }
@@ -314,11 +314,11 @@ pub(super) mod tests {
             transcripts: [slug.join("by-path.jsonl").to_string_lossy().into_owned()].into(),
             ..Default::default()
         };
-        let row = claude_row(&[store.clone()], &["-tmp".to_string()], &links, &Scope::default(), None, fresh());
+        let row = claude_row(std::slice::from_ref(&store), &["-tmp".to_string()], &links, &Scope::default(), None, fresh());
         assert_eq!((row.file_count, row.size_bytes), (2, 2), "gone.jsonl and its folder");
         assert_eq!((row.kept_items, row.kept_reason.as_deref()), (1, Some(KEPT_RECENT)), "new.jsonl");
         let window = Scope { window: crate::storage_cleanup::breakdown::Window::before(days_ago(50).into()), ..Default::default() };
-        assert_eq!(claude_row(&[store.clone()], &[], &links, &window, None, fresh()).file_count, 0, "older than the window");
+        assert_eq!(claude_row(std::slice::from_ref(&store), &[], &links, &window, None, fresh()).file_count, 0, "older than the window");
         std::fs::remove_dir_all(&store).unwrap();
     }
 

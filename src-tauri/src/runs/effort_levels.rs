@@ -21,7 +21,7 @@ const CODEX_LEVELS: &[&str] = &["low", "medium", "high", "xhigh"];
 fn strip_numbered(m: &str, marker: &str, digits: Option<usize>) -> String {
     if let Some(at) = m.rfind(marker) {
         let tail = &m[at + marker.len()..];
-        if !tail.is_empty() && tail.bytes().all(|b| b.is_ascii_digit()) && digits.map_or(true, |n| tail.len() == n) {
+        if !tail.is_empty() && tail.bytes().all(|b| b.is_ascii_digit()) && digits.is_none_or(|n| tail.len() == n) {
             return m[..at].to_string();
         }
     }
@@ -64,7 +64,7 @@ pub fn claude_levels(model: Option<&str>) -> Vec<&'static str> {
 /// when it lists any (`effortLevelsFor`), else every Codex level.
 pub fn codex_levels(model: Option<&str>, listed: &[ModelOption]) -> Vec<&'static str> {
     let narrowed = model.and_then(|m| listed.iter().find(|o| o.value == m)).map(|o| &o.effort_levels).filter(|l| !l.is_empty());
-    CODEX_LEVELS.iter().copied().filter(|l| narrowed.map_or(true, |n| n.iter().any(|x| x == l))).collect()
+    CODEX_LEVELS.iter().copied().filter(|l| narrowed.is_none_or(|n| n.iter().any(|x| x == l))).collect()
 }
 
 /// The levels a run on `engine` + `model` takes; `listed` is the Codex catalog.

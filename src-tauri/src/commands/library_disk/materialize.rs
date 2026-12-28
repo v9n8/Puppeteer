@@ -535,7 +535,7 @@ mod tests {
             let tester = planned.iter().flat_map(|p| &p.links).find(|l| l.name == "tester").unwrap();
             assert!(tester.error.is_some());
 
-            let outcome = apply(&fx.places, &fx.secret, &[tester.entry.clone()]);
+            let outcome = apply(&fx.places, &fx.secret, std::slice::from_ref(&tester.entry));
             assert!(outcome.done.is_empty() && outcome.failed.is_none());
             assert_eq!(outcome.skipped, vec![tester.entry.clone()]);
             assert!(fx.is_link("proj/.claude/agents/tester.md"));

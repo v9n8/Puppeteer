@@ -1145,7 +1145,7 @@ async fn try_authenticate_first_frame(
         &session,
         &room_id,
         out_tx,
-        &**seq,
+        seq,
         list_filter,
     )
     .await;
@@ -1156,7 +1156,7 @@ async fn try_authenticate_first_frame(
         use tauri::Manager;
         if let Some(store) = deps.app.try_state::<crate::remote::RunMetaStore>() {
             crate::remote::forwarder::send_run_meta(
-                &deps.db, &store, &session, &room_id, out_tx, &**seq, &run_id,
+                &deps.db, &store, &session, &room_id, out_tx, seq, &run_id,
             )
             .await;
         }
@@ -1164,10 +1164,10 @@ async fn try_authenticate_first_frame(
 
     // Push the initial subscription usage badges (Claude + Codex) so the
     // controller shows plan utilization from the first frame.
-    crate::remote::forwarder::send_plan_usage(&deps.db, &session, &room_id, out_tx, &**seq, &run_id).await;
+    crate::remote::forwarder::send_plan_usage(&deps.db, &session, &room_id, out_tx, seq, &run_id).await;
 
     // The desktop's theme, so the controller matches its colors.
-    crate::remote::forwarder::send_appearance(&deps.db, &session, &room_id, out_tx, &**seq).await;
+    crate::remote::forwarder::send_appearance(&deps.db, &session, &room_id, out_tx, seq).await;
 
     let ctx = Arc::new(HandlerCtx {
         app: deps.app.clone(),

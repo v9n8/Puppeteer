@@ -37,9 +37,7 @@ impl PrInboxEvents for Recorder {
     }
 }
 
-fn ok(result: PrInboxResult) -> impl Future<Output = Result<PrInboxResult, String>> {
-    async move { Ok(result) }
-}
+async fn ok(result: PrInboxResult) -> Result<PrInboxResult, String> { Ok(result) }
 
 /// A My PRs part with no account: the rounds that only test the review list.
 fn no_mine() -> std::future::Ready<Result<MyPrsResult, String>> {

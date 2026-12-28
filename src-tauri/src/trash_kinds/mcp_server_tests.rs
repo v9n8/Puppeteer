@@ -356,7 +356,7 @@ async fn saving_project_list_keeps_trashed_links() {
     trash(&db, &gone).await.unwrap();
     {
         let mut conn = db.acquire().await.unwrap();
-        clear_project_links(&mut *conn, "p1").await.unwrap();
+        clear_project_links(&mut conn, "p1").await.unwrap();
     }
     let left: Vec<String> = sqlx::query_scalar("SELECT server_id FROM project_mcp_servers WHERE project_id = 'p1'")
         .fetch_all(&db)

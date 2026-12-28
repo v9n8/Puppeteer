@@ -407,7 +407,7 @@ mod tests {
         let db = test_db(&[("p1", &proj)]).await;
 
         assert_eq!(owner_of_file(&db, &file, "s1").await, Some((project("p1", &proj), Some(s(&cwd)))));
-        assert_eq!(reconcile(&db, &project("p1", &proj), &[store.clone()]).await, Ok(1));
+        assert_eq!(reconcile(&db, &project("p1", &proj), std::slice::from_ref(&store)).await, Ok(1));
         assert_eq!(runs_of(&db, "s1").await, [("p1".to_string(), Some(s(&cwd)))]);
         // Nothing new the second time; the run now answers for the session.
         assert_eq!(reconcile(&db, &project("p1", &proj), &[store]).await, Ok(0));
@@ -423,7 +423,7 @@ mod tests {
         let cut = format!("{}-abc123", &encode_project_dir(&proj)[..200]);
         fs::create_dir_all(store.join(&cut)).unwrap();
 
-        assert_eq!(session_dirs(&[store.clone()], &proj), [store.join(&cut)]);
+        assert_eq!(session_dirs(std::slice::from_ref(&store), &proj), [store.join(&cut)]);
         assert!(project_may_hold(&cut, &proj));
         let _ = fs::remove_dir_all(&base);
     }
@@ -471,7 +471,7 @@ mod tests {
         transcript(&store, &inner, "s3");
         let db = test_db(&[("outer", &outer), ("inner", &inner)]).await;
 
-        assert_eq!(reconcile(&db, &project("outer", &outer), &[store.clone()]).await, Ok(1));
+        assert_eq!(reconcile(&db, &project("outer", &outer), std::slice::from_ref(&store)).await, Ok(1));
         assert_eq!(reconcile(&db, &project("inner", &inner), &[store]).await, Ok(2));
         assert_eq!(runs_of(&db, "s1").await, [("inner".to_string(), Some(s(&deep)))]);
         assert_eq!(runs_of(&db, "s2").await, [("outer".to_string(), Some(s(&beside)))]);
@@ -496,7 +496,7 @@ mod tests {
         fs::create_dir_all(own.join("x")).unwrap();
         let db = test_db(&[("p1", &main), ("p2", &own)]).await;
 
-        assert_eq!(reconcile(&db, &project("p1", &main), &[store.clone()]).await, Ok(1));
+        assert_eq!(reconcile(&db, &project("p1", &main), std::slice::from_ref(&store)).await, Ok(1));
         assert_eq!(runs_of(&db, "s1").await, [("p1".to_string(), Some(s(&in_tree)))]);
         assert!(runs_of(&db, "s2").await.is_empty());
         assert_eq!(reconcile(&db, &project("p2", &own), &[store]).await, Ok(1));
@@ -621,7 +621,7 @@ mod tests {
 
         assert_eq!(owner_of_session(&db, "t1", || Some(s(&sub))).await, Some((project("p1", &main), Some(s(&sub)))));
         assert_eq!(owner_of_session(&db, "t3", || Some(s(&sibling))).await, None);
-        assert_eq!(reconcile_codex_in(&db, &project("p1", &main), &[store.clone()]).await, Ok(3));
+        assert_eq!(reconcile_codex_in(&db, &project("p1", &main), std::slice::from_ref(&store)).await, Ok(3));
         assert_eq!(runs_of(&db, "t1").await, [("p1".to_string(), Some(s(&sub)))]);
         assert_eq!(runs_of(&db, "t2").await, [("p1".to_string(), Some(s(&in_tree)))]);
         assert!(runs_of(&db, "t3").await.is_empty());
@@ -654,7 +654,7 @@ mod tests {
         .await
         .unwrap();
 
-        assert_eq!(reconcile_codex_in(&db, &project("outer", &outer), &[store.clone()]).await, Ok(0));
+        assert_eq!(reconcile_codex_in(&db, &project("outer", &outer), std::slice::from_ref(&store)).await, Ok(0));
         assert_eq!(reconcile_codex_in(&db, &project("inner", &inner), &[store]).await, Ok(1));
         assert_eq!(runs_of(&db, "t1").await, [("inner".to_string(), Some(s(&inner.join("foo"))))]);
         assert_eq!(runs_of(&db, "t2").await, [("outer".to_string(), None)]);

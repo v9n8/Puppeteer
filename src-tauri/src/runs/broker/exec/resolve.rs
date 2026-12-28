@@ -134,7 +134,7 @@ pub fn child_search_dirs(path_value: &str, shim_dir: Option<&Path>) -> Vec<Strin
 
 /// The real `tool` on `dirs` of this machine.
 pub fn real_binary(tool: &str, dirs: &[String], pathext: Option<&str>) -> Result<PathBuf, ResolveError> {
-    find(tool, dirs, cfg!(windows), pathext, |c| is_runnable(c))
+    find(tool, dirs, cfg!(windows), pathext, is_runnable)
 }
 
 /// A stdio MCP server's configured command. It is the user's own saved

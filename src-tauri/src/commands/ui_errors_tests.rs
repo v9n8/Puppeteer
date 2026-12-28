@@ -36,7 +36,7 @@ fn clip_cuts_multibyte_text_on_a_char_boundary() {
     // Three-byte chars too.
     let text = "日".repeat(2000);
     let cut = clip(&text);
-    assert!(cut.len() <= MAX_FIELD && cut.len() % 3 == 0);
+    assert!(cut.len() <= MAX_FIELD && cut.len().is_multiple_of(3));
 }
 
 #[test]

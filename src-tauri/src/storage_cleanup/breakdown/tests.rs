@@ -62,7 +62,7 @@ impl Machine {
         let old = ago(40);
         sql(&db, "INSERT INTO runs (id, project_id, type, created_at, status, engine, session_id, input_path, last_activity_at) VALUES ('r1', 'p1', 'session', 'c', 'done', 'claude', 's1', ?, ?)", &[s(&task), old.clone()]).await;
         sql(&db, "INSERT INTO runs (id, project_id, type, created_at, status, engine, session_id, last_activity_at) VALUES ('r2', 'p1', 'session', 'c', 'done', 'codex', ?, ?)", &[T1.to_string(), old.clone()]).await;
-        sql(&db, "INSERT INTO runs (id, project_id, type, created_at, status, engine, deleted_at) VALUES ('r3', 'p1', 'session', 'c', 'done', 'claude', ?)", &[old.clone()]).await;
+        sql(&db, "INSERT INTO runs (id, project_id, type, created_at, status, engine, deleted_at) VALUES ('r3', 'p1', 'session', 'c', 'done', 'claude', ?)", std::slice::from_ref(&old)).await;
 
         let slug = home.join(".claude/projects").join(encode_project_dir(&s(&proj)));
         let cwd_line = serde_json::json!({ "cwd": s(&proj) }).to_string();

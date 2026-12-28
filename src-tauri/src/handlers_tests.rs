@@ -15,7 +15,7 @@ fn defined_commands() -> BTreeSet<String> {
                 continue;
             }
             let sig = lines.by_ref().find(|l| l.contains("fn ")).unwrap_or_else(|| panic!("{file}: no fn after {attr}"));
-            let name = sig.split("fn ").nth(1).unwrap().split(|c: char| c == '(' || c == '<').next().unwrap().trim();
+            let name = sig.split("fn ").nth(1).unwrap().split(['(', '<']).next().unwrap().trim();
             assert!(names.insert(name.to_string()), "{file}: command {name} defined twice");
         }
     }

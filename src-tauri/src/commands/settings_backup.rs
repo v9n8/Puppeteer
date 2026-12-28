@@ -1817,12 +1817,12 @@ async fn apply_bundle(
     import_settings(db, &bundle, &mut report).await;
 
     for entry in &bundle.skills {
-        let result = import_skill(&app, db, entry).await;
+        let result = import_skill(app, db, entry).await;
         record_with_sync(&mut report, "skills", &entry.name, result);
     }
     for entry in &bundle.rules {
         let result = rules::import_backup_rule(
-            &rules::rules_dir(&app),
+            &rules::rules_dir(app),
             db,
             &entry.id,
             &entry.name,
@@ -1855,7 +1855,7 @@ async fn apply_bundle(
     }
     crate::commands::mcp_sources::import(db, &bundle.mcp_sources, &mut report).await;
     for entry in &bundle.vps_servers {
-        let result = import_vps(&app, db, entry, secret.servers.get(&entry.id)).await;
+        let result = import_vps(app, db, entry, secret.servers.get(&entry.id)).await;
         report.record("vpsServers", &entry.label, result);
     }
     for entry in &bundle.github_accounts {
@@ -1871,7 +1871,7 @@ async fn apply_bundle(
         report.record("awsAccounts", &entry.label, result);
     }
     for entry in &bundle.azure_accounts {
-        let result = import_azure(&app, db, entry).await;
+        let result = import_azure(app, db, entry).await;
         report.record("azureAccounts", &entry.label, result);
     }
     if let Some(vault) = secret.secret_vault.clone() {
@@ -1895,11 +1895,11 @@ async fn apply_bundle(
         report.record("googleAccounts", &entry.label, result);
     }
     for entry in &bundle.claude_accounts {
-        let result = import_claude(&app, db, entry).await;
+        let result = import_claude(app, db, entry).await;
         report.record("claudeAccounts", &entry.label, result);
     }
     for entry in &bundle.codex_accounts {
-        let result = import_codex(&app, db, entry).await;
+        let result = import_codex(app, db, entry).await;
         report.record("codexAccounts", &entry.label, result);
     }
     // Projects before notes / threads so those can re-link to them.

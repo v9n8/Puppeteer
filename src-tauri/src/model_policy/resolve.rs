@@ -93,7 +93,7 @@ fn same_family(id: &str, on: &[String]) -> Option<String> {
 /// The entry of `listed` nearest to index `from` for which `is_on` holds, a tie
 /// going toward the head (the stronger model); `None` when none is on. The one
 /// "nearest Codex slug" rule: each caller decides where a slug `listed` lacks starts.
-pub fn nearest_slug<'a>(listed: &'a [String], from: usize, is_on: impl Fn(&str) -> bool) -> Option<&'a str> {
+pub fn nearest_slug(listed: &[String], from: usize, is_on: impl Fn(&str) -> bool) -> Option<&str> {
     listed
         .iter()
         .enumerate()

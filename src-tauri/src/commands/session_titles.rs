@@ -340,6 +340,6 @@ mod tests {
 
         // A transcript gone from disk is never picked, so its run is not synced.
         let gone = f.root.join("gone.jsonl");
-        assert_eq!(pick_claude_transcript(&[f.root.clone()], "gone", Some(&gone), None), None);
+        assert_eq!(pick_claude_transcript(std::slice::from_ref(&f.root), "gone", Some(&gone), None), None);
     }
 }

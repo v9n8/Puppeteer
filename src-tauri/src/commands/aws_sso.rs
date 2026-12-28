@@ -47,7 +47,7 @@ pub(crate) fn aws_config_path() -> Option<PathBuf> {
     // Always target the canonical `~/.aws/config`; ignore any AWS_CONFIG_FILE
     // override (it may be an ephemeral per-run sandbox config).
     let home = crate::home::home_dir()?;
-    Some(PathBuf::from(home).join(".aws").join("config"))
+    Some(home.join(".aws").join("config"))
 }
 
 fn read_config_text() -> String {
@@ -111,7 +111,7 @@ pub async fn list_aws_profiles() -> Result<Vec<AwsProfileInfo>, String> {
             }
         })
         .collect();
-    out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    out.sort_by_key(|a| a.name.to_lowercase());
     Ok(out)
 }
 

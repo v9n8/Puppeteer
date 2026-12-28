@@ -255,7 +255,7 @@ pub fn notify_changed(app: &tauri::AppHandle) {
 pub async fn wire(db: &Db) -> Option<crate::remote::protocol::EnabledModelsWire> {
     // The phone gets the list only, so the alias map is not read.
     let enabled = load_list(db).await;
-    (!enabled.all_on()).then(|| crate::remote::protocol::EnabledModelsWire {
+    (!enabled.all_on()).then_some(crate::remote::protocol::EnabledModelsWire {
         claude: enabled.claude,
         codex: enabled.codex,
     })

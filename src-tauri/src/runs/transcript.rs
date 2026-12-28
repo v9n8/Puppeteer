@@ -69,9 +69,7 @@ fn pem_block(s: &[u8], i: usize) -> Option<usize> {
         return None;
     }
     let header_end = find(s, i + 11, b"-----").filter(|e| e - i < 80)?;
-    if find(&s[..header_end], i, b"PRIVATE KEY").is_none() {
-        return None;
-    }
+    find(&s[..header_end], i, b"PRIVATE KEY")?;
     Some(match find(s, header_end + 5, b"-----END ") {
         Some(end) => find(s, end + 9, b"-----").map_or(s.len(), |e| e + 5),
         None => s.len(),

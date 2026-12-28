@@ -74,7 +74,7 @@ async fn a_round_while_another_runs_joins_it() {
 async fn a_round_past_its_deadline_fails_and_keeps_the_last_list() {
     let (db, state, events) = (switched_on().await, GithubMentionsState::default(), Recorder::default());
     let first = refresh(&state, &events, &db, || ok(vec![row("A", "acme", "web", 1)])).await.unwrap();
-    let late = refresh_within(&state, &events, &db, Duration::from_millis(20), || std::future::pending()).await;
+    let late = refresh_within(&state, &events, &db, Duration::from_millis(20), std::future::pending).await;
     assert_eq!(late, Err(TIMEOUT_MESSAGE.to_string()));
     let failed = refresh(&state, &events, &db, || std::future::ready(Err("boom".to_string()))).await;
     assert_eq!(failed, Err("boom".to_string()));

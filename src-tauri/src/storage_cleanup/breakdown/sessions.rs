@@ -226,9 +226,9 @@ pub(super) fn tree_purge_paths(run: &SessionRun, sessions: &Sessions, stores: &S
     let sides = sessions.sides.get(&run.id).map(Vec::as_slice).unwrap_or(&[]);
     // A side chat shares its session's task file: one that goes with it is no user that stays.
     let goes = |u: &str| goes(u) || sides.iter().any(|s| s.id == u);
-    let mut paths = purge_paths(run, sessions, stores, &goes);
+    let mut paths = purge_paths(run, sessions, stores, goes);
     for side in sides {
-        paths.extend(purge_paths(side, sessions, stores, &goes));
+        paths.extend(purge_paths(side, sessions, stores, goes));
     }
     paths
 }

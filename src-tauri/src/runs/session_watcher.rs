@@ -283,7 +283,7 @@ mod tests {
         assert!(watch(&[dir.join("missing")], |_| {}).is_none(), "nothing to watch");
 
         let (tx, rx) = std::sync::mpsc::channel::<PathBuf>();
-        let watcher = watch(&[dir.clone()], move |p| {
+        let watcher = watch(std::slice::from_ref(&dir), move |p| {
             let _ = tx.send(p);
         })
         .expect("watching");

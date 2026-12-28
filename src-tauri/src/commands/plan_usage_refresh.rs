@@ -46,7 +46,7 @@ pub(crate) async fn refresh_claude_usage(
     let cwd = crate::data_root::root_dir().map_err(|e| e.to_string())?.join("usage-probe");
     std::fs::create_dir_all(&cwd).map_err(|e| e.to_string())?;
 
-    let (node_bin, sidecar_script) = resolve_sidecar(&app, &node_path, &sidecar_path)?;
+    let (node_bin, sidecar_script) = resolve_sidecar(app, &node_path, &sidecar_path)?;
     let mut cmd = Command::new(&node_bin);
     cmd.hide_console();
     cmd.current_dir(&cwd).arg(&sidecar_script);
@@ -111,11 +111,10 @@ pub(crate) async fn refresh_claude_usage(
                             .and_then(|v| v.as_bool())
                             .unwrap_or(false)
                             && usage.get("rate_limits").and_then(|v| v.as_object()).is_some()
+                            && persist_plan_usage(&db_pool, &plan_usage_key, usage, &probe_origin).await
                         {
-                            if persist_plan_usage(&db_pool, &plan_usage_key, usage, &probe_origin).await {
-                                let _ = app.emit("plan_usage_updated", serde_json::json!({ "source": "probe" }));
-                                return Ok(true);
-                            }
+                            let _ = app.emit("plan_usage_updated", serde_json::json!({ "source": "probe" }));
+                            return Ok(true);
                         }
                     }
                 }
@@ -194,7 +193,7 @@ pub(crate) async fn refresh_codex_usage(
     let cwd = codex_probe_dir(&crate::data_root::root_dir().map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
 
     let codex = crate::runs::codex_bin::resolve_codex(&codex_path).await?;
-    let (node_bin, sidecar_script) = resolve_codex_sidecar(&app, &node_path, &codex_sidecar_path)?;
+    let (node_bin, sidecar_script) = resolve_codex_sidecar(app, &node_path, &codex_sidecar_path)?;
     let mut cmd = Command::new(&node_bin);
     cmd.hide_console();
     cmd.current_dir(&cwd).arg(&sidecar_script);
@@ -230,7 +229,7 @@ pub(crate) async fn refresh_codex_usage(
                     if let Some(rl) = value.get("usage").and_then(|u| u.get("rate_limits")) {
                         if crate::commands::codex_sessions::persist_codex_plan_usage(&db_pool, &plan_usage_key, rl).await {
                             let _ = app.emit("plan_usage_updated", serde_json::json!({ "provider": "codex", "source": "probe" }));
-                            super::account_balance::request_eval(&app, super::account_balance::BalanceEngine::Codex);
+                            super::account_balance::request_eval(app, super::account_balance::BalanceEngine::Codex);
                             return Ok(true);
                         }
                     }

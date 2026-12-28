@@ -477,7 +477,7 @@ fn skip_keys_equal_preview_keys() {
     for item in items {
         let mut b = bundle(incoming.clone());
         let before = total(&b);
-        let skipped = skip(&mut b, &mut SecretPayload::default(), &[item.key.clone()], Some(HERE));
+        let skipped = skip(&mut b, &mut SecretPayload::default(), std::slice::from_ref(&item.key), Some(HERE));
         assert_eq!(skipped.count, 1, "{}", item.key);
         assert_eq!(total(&b), before - 1, "{}", item.key);
         assert!(entries(&b, Some(HERE)).iter().all(|e| item_key(e.section, &e.id) != item.key));
@@ -496,7 +496,7 @@ fn skip_keys_equal_preview_keys_under_a_git_bash_home() {
     let project = items.iter().find(|i| i.section == "projects").unwrap();
     assert_eq!((project.key.as_str(), project.foreign_path), (r"projects:C:\Users\a\app", false));
     let mut b = bundle(incoming);
-    let skipped = skip(&mut b, &mut SecretPayload::default(), &[project.key.clone()], home);
+    let skipped = skip(&mut b, &mut SecretPayload::default(), std::slice::from_ref(&project.key), home);
     assert_eq!(skipped.count, 1);
     assert!(b.projects.is_empty());
 }

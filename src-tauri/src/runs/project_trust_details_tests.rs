@@ -51,7 +51,7 @@ fn every_shown_text_is_redacted() {
             "query": { "source": { "source": "url", "url": "https://host/m.json?token=abc123", "headersHelper": format!("get-token {KEY}") } },
             "repo": { "source": { "source": "github", "repo": format!("o/{KEY}") } },
             "path": { "source": { "source": "directory", "path": format!("/x/{KEY}") } },
-            "other": { "source": { "source": "npm", "package": format!("{KEY}") } },
+            "other": { "source": { "source": "npm", "package": KEY.to_string() } },
         },
     });
     let Value::Object(map) = settings else { unreachable!() };

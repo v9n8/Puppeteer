@@ -232,7 +232,7 @@ mod tests {
         let temp = temp_name(now, "0a1b2c3d");
         assert_eq!(temp, ".puppeteer-auto-20261222-100000Z.0a1b2c3d.tmp");
         assert_eq!(stamp_of(&temp), None);
-        assert!(to_prune(&[temp.clone()], 0).is_empty());
+        assert!(to_prune(std::slice::from_ref(&temp), 0).is_empty());
         assert!(!temp.contains(':'));
     }
 

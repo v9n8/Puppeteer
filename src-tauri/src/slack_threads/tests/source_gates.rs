@@ -191,7 +191,8 @@ fn every_thread_command_has_the_right_gate() {
         );
     }
     // Per-id Slack commands also hide rows of a source that is off.
-    for name in ["post_slack_thread_reply"] {
+    {
+        let name = "post_slack_thread_reply";
         assert!(body(threads, name).contains("slack_row(&state, &id)"), "{name}: no row gate");
     }
     let row_gate = &threads[threads.find("async fn slack_row(").unwrap()..];

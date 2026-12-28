@@ -492,7 +492,7 @@ pub async fn set_project_mcp_servers(
 ) -> Result<(), String> {
     super::mcp_effective::require_added_servers_on_app_wide(db.inner(), &project_id, &server_ids).await?;
     let mut tx = db.inner().begin().await.map_err(|e| e.to_string())?;
-    mcp_server::clear_project_links(&mut *tx, &project_id).await?;
+    mcp_server::clear_project_links(&mut tx, &project_id).await?;
     let now = chrono::Utc::now().to_rfc3339();
     for sid in &server_ids {
         sqlx::query(

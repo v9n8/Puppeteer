@@ -13,7 +13,7 @@ async fn db() -> SqlitePool {
 
 async fn add(db: &SqlitePool, run_id: &str, session_id: &str, path: Option<&str>) -> Result<(), String> {
     let mut conn = db.acquire().await.unwrap();
-    append(&mut *conn, run_id, session_id, path).await
+    append(&mut conn, run_id, session_id, path).await
 }
 
 fn link(session_id: &str, path: Option<&str>) -> ChainLink {

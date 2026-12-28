@@ -431,16 +431,16 @@ async fn step(s: &Scope<'_>, run_id: &str, apply: bool) -> Result<Step, String> 
             .await
             .map_err(|e| e.to_string())?;
         // Before the run takes `next`: the unique (project, engine, session) index.
-        let Some(report) = session_merge::merge_into(&mut *tx, run_id, &h.id).await? else {
+        let Some(report) = session_merge::merge_into(&mut tx, run_id, &h.id).await? else {
             let _ = tx.rollback().await;
             tracing::info!(event = "session_continuation_skipped", run_id, holder = %h.id, reason = "holder_changed");
             return Ok(Step::Done);
         };
         merge = Some(report);
     }
-    transcript_chain::append(&mut *tx, run_id, &head, head_file.to_str()).await?;
+    transcript_chain::append(&mut tx, run_id, &head, head_file.to_str()).await?;
     for (sid, path) in &taken_links {
-        transcript_chain::append(&mut *tx, run_id, sid, path.as_deref()).await?;
+        transcript_chain::append(&mut tx, run_id, sid, path.as_deref()).await?;
     }
     // A size of 0 makes the sync rebuild the log even when this pass stops before it. The
     // run's state is checked again in the transaction; a trashed run takes no card in.

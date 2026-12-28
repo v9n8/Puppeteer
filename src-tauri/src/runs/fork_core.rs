@@ -372,7 +372,7 @@ async fn save(
             .await
             .map_err(|e| e.to_string())?;
     }
-    super::quotes::copy_sets(&mut *tx, from, id, quote_sets).await?;
+    super::quotes::copy_sets(&mut tx, from, id, quote_sets).await?;
     // A Claude copy's running totals go on from a figure the run cannot know (the
     // kept part's last result or the source's later totals; real logs could not
     // tell): its first turn is recorded from its own `usage`, never the source's history.

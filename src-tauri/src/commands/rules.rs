@@ -63,8 +63,7 @@ pub(crate) fn applies_codex(target: &str) -> bool {
 /// Strip YAML frontmatter, returning only the markdown body (for Codex AGENTS.md, which has no
 /// frontmatter / path-scoping support). Claude keeps the whole file as-is.
 pub(crate) fn strip_frontmatter(content: &str) -> String {
-    if content.starts_with("---") {
-        let rest = &content[3..];
+    if let Some(rest) = content.strip_prefix("---") {
         if let Some(end) = rest.find("\n---") {
             // skip past the closing '---' line
             let after = &rest[end + 4..];
@@ -149,8 +148,7 @@ fn remove_codex_skill_source(source_path: &str, name: &str) {
 
 /// (name, description, target, codex_mode) from a rule's frontmatter.
 fn parse_rule_frontmatter_full(content: &str) -> (String, String, String, String) {
-    if content.starts_with("---") {
-        let rest = &content[3..];
+    if let Some(rest) = content.strip_prefix("---") {
         if let Some(end) = rest.find("\n---") {
             let fm = &rest[..end];
             let pick = |key: &str| -> String {

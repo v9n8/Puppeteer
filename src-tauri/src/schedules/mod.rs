@@ -122,7 +122,7 @@ pub fn next_run<Tz: TimeZone>(timing: &Timing, from: &DateTime<Tz>) -> Option<Da
                 // The day of the slot found, not of the day scanned: a skipped hour
                 // can push it past midnight.
                 let day = t.weekday().num_days_from_sunday() as u8;
-                (t > *from && days.map_or(true, |d| d.contains(&day))).then(|| t.with_timezone(&Utc))
+                (t > *from && days.is_none_or(|d| d.contains(&day))).then(|| t.with_timezone(&Utc))
             })
         }
     }

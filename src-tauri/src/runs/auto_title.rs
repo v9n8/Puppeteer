@@ -365,8 +365,8 @@ mod tests {
     async fn the_transcript_is_found_by_session_id_when_no_path_is_stored() {
         let dir = temp_dir();
         std::fs::write(dir.join("s-r1.jsonl"), ai_title("Found by id")).unwrap();
-        assert_eq!(claude_title(&[dir.clone()], "s-r1", None).await.as_deref(), Some("Found by id"));
-        assert_eq!(claude_title(&[dir.clone()], "s-other", None).await, None);
+        assert_eq!(claude_title(std::slice::from_ref(&dir), "s-r1", None).await.as_deref(), Some("Found by id"));
+        assert_eq!(claude_title(std::slice::from_ref(&dir), "s-other", None).await, None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

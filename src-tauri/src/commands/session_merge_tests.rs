@@ -30,7 +30,7 @@ async fn run(db: &SqlitePool, sql: &str) {
 
 async fn merge(db: &SqlitePool) -> MergeReport {
     let mut tx = db.begin().await.unwrap();
-    let report = merge_into(&mut *tx, "ra", "rb").await.unwrap().expect("card B merged");
+    let report = merge_into(&mut tx, "ra", "rb").await.unwrap().expect("card B merged");
     tx.commit().await.unwrap();
     report
 }
@@ -171,7 +171,7 @@ async fn a_failed_merge_keeps_both_cards() {
     let db = db().await;
     run(&db, "DROP TABLE remote_audit").await;
     let mut tx = db.begin().await.unwrap();
-    assert!(merge_into(&mut *tx, "ra", "rb").await.is_err());
+    assert!(merge_into(&mut tx, "ra", "rb").await.is_err());
     drop(tx);
     assert_eq!(one::<i64>(&db, "SELECT COUNT(*) FROM runs WHERE id IN ('ra', 'rb')").await, 2);
 }
@@ -200,7 +200,7 @@ async fn a_card_that_started_running_is_not_merged() {
         run(&db, "INSERT INTO run_bookmarks (id, run_id, log_offset, side, label, created_at) VALUES ('b1', 'rb', 0, 'question', 'x', 'c')").await;
         run(&db, &format!("UPDATE runs SET {change} WHERE id = 'rb'")).await;
         let mut tx = db.begin().await.unwrap();
-        assert!(merge_into(&mut *tx, "ra", "rb").await.unwrap().is_none(), "{change}");
+        assert!(merge_into(&mut tx, "ra", "rb").await.unwrap().is_none(), "{change}");
         tx.rollback().await.unwrap();
         assert_eq!(one::<i64>(&db, "SELECT COUNT(*) FROM runs WHERE id IN ('ra', 'rb')").await, 2);
         assert_eq!(one::<String>(&db, "SELECT run_id FROM run_bookmarks WHERE id = 'b1'").await, "rb");

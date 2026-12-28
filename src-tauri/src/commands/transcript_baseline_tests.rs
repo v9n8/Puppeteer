@@ -131,7 +131,7 @@ impl Fixture {
     }
 
     async fn record(&self) {
-        record_in(&self.db, &self.run_id, &[self.store.clone()]).await;
+        record_in(&self.db, &self.run_id, std::slice::from_ref(&self.store)).await;
     }
 
     async fn baseline(&self) -> (Option<String>, Option<i64>) {

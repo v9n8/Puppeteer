@@ -132,7 +132,7 @@ fn nudge_text_matches_across_string_and_block_content() {
     ]}})
     .to_string();
     let old = [user(&format!("{}\nmore\n", nudge("1"))), card("a")];
-    assert_eq!(carried(&old, &[blocks.clone()]), lines(&[blocks, card("a")]));
+    assert_eq!(carried(&old, std::slice::from_ref(&blocks)), lines(&[blocks, card("a")]));
 }
 
 #[test]
