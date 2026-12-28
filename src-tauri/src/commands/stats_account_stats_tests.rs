@@ -185,6 +185,50 @@ async fn a_blocked_weekly_window_trips_the_guard_below_the_threshold() {
     assert!(budget_status_for(&db, "claude", None).await.unwrap().is_over);
 }
 
+/// The reported period follows the window that drives `is_warning` / `is_over`, not only the
+/// highest % against its threshold.
+#[tokio::test]
+async fn the_reported_period_is_the_warning_window() {
+    let db = db().await;
+    let future = (Utc::now() + Duration::hours(48)).to_rfc3339();
+    let snapshot = serde_json::json!({
+        "captured_at": Utc::now().to_rfc3339(),
+        "rate_limits_available": true,
+        "windows": {
+            "five_hour": { "utilization": 70.0, "resets_at": future, "status": "allowed" },
+            "seven_day": { "utilization": 40.0, "resets_at": future, "status": "warning" },
+        },
+    });
+    let set = crate::commands::settings::set_setting;
+    set(&db, "plan_usage", &snapshot.to_string()).await.unwrap();
+    set(&db, "budget_5h_percent", "90").await.unwrap();
+    set(&db, "budget_week_percent", "90").await.unwrap();
+    let status = budget_status_for(&db, "claude", None).await.unwrap();
+    assert_eq!((status.period.as_str(), status.percent, status.is_warning), ("week", 40, true));
+}
+
+/// A window over its threshold by % outranks one the server only marks `warning`, so a quota
+/// stop resumes at the window that caused it.
+#[tokio::test]
+async fn the_reported_period_is_the_over_window() {
+    let db = db().await;
+    let future = (Utc::now() + Duration::hours(48)).to_rfc3339();
+    let snapshot = serde_json::json!({
+        "captured_at": Utc::now().to_rfc3339(),
+        "rate_limits_available": true,
+        "windows": {
+            "five_hour": { "utilization": 92.0, "resets_at": future },
+            "seven_day": { "utilization": 50.0, "resets_at": future, "status": "warning" },
+        },
+    });
+    let set = crate::commands::settings::set_setting;
+    set(&db, "plan_usage", &snapshot.to_string()).await.unwrap();
+    set(&db, "budget_5h_percent", "90").await.unwrap();
+    set(&db, "budget_week_percent", "90").await.unwrap();
+    let status = budget_status_for(&db, "claude", None).await.unwrap();
+    assert_eq!((status.period.as_str(), status.percent, status.is_over), ("5h", 92, true));
+}
+
 /// Each Codex login has its own snapshot: the shared `~/.codex` keeps the
 /// old key, an account gets its own, and only the run's one gates it.
 #[tokio::test]

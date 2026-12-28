@@ -825,21 +825,37 @@ async fn read_plan_snapshot(db: &Db, key: &str) -> Result<(Option<String>, i64, 
     Ok((plan_json, stale_secs, warn_percent))
 }
 
-/// Pick the SMALLEST available plan window, independent of any configured budget
-/// period. Preference order: rolling 5h first, then the weekly windows. So the
-/// badge always shows the 5h window when its data is present, and only falls
-/// back to weekly when it isn't. This is a real plan-usage glance, not the
-/// guardrail.
+/// Pick the MOST SEVERE available plan window, independent of any configured
+/// budget period: blocked (or 100%) > warning (or the amber %) > allowed, then the
+/// higher %; a full tie keeps the rolling 5h window. So a low 5h window never hides
+/// a blocked week. A rolled-over window's status predates its reset: tier 0. This
+/// is a real plan-usage glance, not the guardrail.
 fn plan_display_view(
     snapshot: &serde_json::Value,
     stale_secs: i64,
 ) -> Option<(String, PlanWindowView)> {
+    let rank = |v: &PlanWindowView| {
+        let (pct, status) = (v.utilization.round() as i64, v.status.as_deref());
+        let tier = if v.rolled_over {
+            0
+        } else if status == Some("blocked") || pct >= 100 {
+            2
+        } else if status == Some("warning") || pct >= PLAN_DISPLAY_WARN_PERCENT {
+            1
+        } else {
+            0
+        };
+        (tier, v.utilization)
+    };
+    let mut best: Option<(String, PlanWindowView)> = None;
     for k in ["five_hour", "seven_day", "seven_day_opus", "seven_day_sonnet"] {
         if let Some(v) = plan_window_by_key(k, snapshot, stale_secs) {
-            return Some((window_key_to_period(k).to_string(), v));
+            if best.as_ref().map(|(_, b)| rank(&v) > rank(b)).unwrap_or(true) {
+                best = Some((window_key_to_period(k).to_string(), v));
+            }
         }
     }
-    None
+    best
 }
 
 /// Build the badge verdict from a plan snapshot, independent of the Usage budget
@@ -949,23 +965,27 @@ pub async fn budget_status_for(
         if five.is_some() || week.is_some() {
             let mut is_over = false;
             let mut is_warning = false;
-            // Report the window nearest to (or furthest over) its threshold; a
+            // Report the window that sets is_over, then is_warning (so the period matches
+            // the reason), then the one nearest to (or furthest over) its threshold; a
             // configured window always outranks an unconfigured one.
-            let mut report: Option<(i64, &'static str, PlanWindowView)> = None;
+            let mut report: Option<((u8, i64), &'static str, PlanWindowView)> = None;
             for (view_opt, threshold, period) in [(five, block_5h, "5h"), (week, block_week, "week")] {
                 let Some(view) = view_opt else { continue };
                 let util = view.utilization.round() as i64;
                 let blocked = view.status.as_deref() == Some("blocked");
                 let warning_status = view.status.as_deref() == Some("warning");
+                let mut tier = 0;
                 if threshold > 0 && !view.rolled_over {
-                    if util >= threshold || blocked {
-                        is_over = true;
-                    }
                     if util as f64 >= threshold as f64 * GUARDRAIL_WARN_RATIO || warning_status || blocked {
                         is_warning = true;
+                        tier = 1;
+                    }
+                    if util >= threshold || blocked {
+                        is_over = true;
+                        tier = 2;
                     }
                 }
-                let rank = if threshold > 0 { util - threshold } else { util - 1000 };
+                let rank = if threshold > 0 { (tier, util - threshold) } else { (0, util - 1000) };
                 let better = report.as_ref().map(|(r, _, _)| rank > *r).unwrap_or(true);
                 if better {
                     report = Some((rank, period, view));

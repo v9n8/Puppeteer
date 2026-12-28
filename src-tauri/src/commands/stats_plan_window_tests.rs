@@ -182,3 +182,44 @@ fn quota_warn_keeps_the_highest_weekly_window() {
     );
     assert_eq!(periods(&quota_warn_windows(&snap, 120, 80)), vec![("week", 85)]);
 }
+
+fn badge(five_hour: serde_json::Value, seven_day: serde_json::Value) -> BudgetStatus {
+    let snap = serde_json::json!({
+        "captured_at": Utc::now().to_rfc3339(),
+        "rate_limits_available": true,
+        "windows": { "five_hour": five_hour, "seven_day": seven_day },
+    });
+    plan_display_status(Some(&snap.to_string()), 120, 0)
+}
+
+/// The badge shows the most severe window (blocked > warning > allowed, then the higher %),
+/// so a low 5h window can no longer hide a blocked week.
+#[test]
+fn badge_shows_the_most_severe_window() {
+    let future = (Utc::now() + Duration::hours(48)).to_rfc3339();
+    let w = |util: f64, status: &str| serde_json::json!({ "utilization": util, "resets_at": future, "status": status });
+    let blocked = badge(w(20.0, "allowed"), w(40.0, "blocked"));
+    assert_eq!((blocked.period.as_str(), blocked.status.as_deref()), ("week", Some("blocked")));
+    assert!(blocked.is_over);
+    let warning = badge(w(70.0, "allowed"), w(40.0, "warning"));
+    assert_eq!((warning.period.as_str(), warning.percent), ("week", 40));
+    // An amber 5h window (by the badge's own % tier) is not traded for a green `warning` one.
+    let amber = badge(w(85.0, "allowed"), w(18.0, "warning"));
+    assert_eq!((amber.period.as_str(), amber.percent, amber.is_warning), ("5h", 85, true));
+    let higher = badge(w(30.0, "allowed"), w(60.0, "allowed"));
+    assert_eq!((higher.period.as_str(), higher.percent), ("week", 60));
+    let tie = badge(w(50.0, "allowed"), w(50.0, "allowed"));
+    assert_eq!(tie.period, "5h", "a full tie keeps the 5h window");
+}
+
+/// A rolled-over `blocked` predates its reset: the live window stays on the badge.
+#[test]
+fn badge_ignores_a_rolled_over_block() {
+    let future = (Utc::now() + Duration::hours(2)).to_rfc3339();
+    let past = (Utc::now() - Duration::minutes(5)).to_rfc3339();
+    let status = badge(
+        serde_json::json!({ "utilization": 20.0, "resets_at": future, "status": "allowed" }),
+        serde_json::json!({ "utilization": 90.0, "resets_at": past, "status": "blocked" }),
+    );
+    assert_eq!((status.period.as_str(), status.percent), ("5h", 20));
+}
