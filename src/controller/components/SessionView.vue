@@ -80,8 +80,6 @@ const props = defineProps<{
   contextTokens: number
   codexReading: CodexReading | null
   claudeLimit: ClaudeLimit | null
-  /** Model id from system.init (resolves the context limit). */
-  contextModel: string | null
   /** claude.ai rate-limit windows, if reported. */
   rateLimit: RateLimitWindows | null
   /** Latest turn's usage (tokens + cost). */
@@ -359,8 +357,6 @@ onUnmounted(() => {
       :tokens="contextTokens"
       :codex-reading="codexReading"
       :claude-limit="claudeLimit"
-      :model="contextModel"
-      :engine="engine"
       :rate-limit="rateLimit"
       :usage="usage"
     />

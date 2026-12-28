@@ -1073,7 +1073,6 @@ function onRequestFiles(): void {
     :default-permission-mode="sessionDefaultPermissionMode"
     :sending="sending"
     :context-tokens="contextTokens"
-    :context-model="contextModel"
     :codex-reading="codexReading"
     :claude-limit="claudeLimit"
     :rate-limit="rateLimit"

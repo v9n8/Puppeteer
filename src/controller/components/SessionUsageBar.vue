@@ -22,10 +22,6 @@ const props = defineProps<{
   codexReading: CodexReading | null
   /** Claude's limit: the window its engine reported, else the model-name estimate (not shown). */
   claudeLimit?: ClaudeLimit | null
-  /** Model id from system.init. */
-  model: string | null
-  /** Engine id from the composer selection (`claude` | `codex`). */
-  engine: string
   /** claude.ai subscription rate-limit windows, if reported. */
   rateLimit?: RateLimitWindows | null
   /** Latest turn's usage (tokens + cost). */
@@ -35,7 +31,7 @@ const props = defineProps<{
 const { t } = useI18n()
 const WARN_PERCENT = 80
 
-const measured = computed(() => isMeasuredLimit(props.claudeLimit))
+// 0 while Claude's limit is not measured: then the tokens show alone.
 const limit = computed(() => isMeasuredLimit(props.claudeLimit) ? props.claudeLimit.limit : 0)
 const claudeSource = computed(() => props.claudeLimit ? claudeSourceLabel(props.claudeLimit, t)
   : t('run.infoBar.context.unmeasured'))
@@ -104,7 +100,7 @@ const show = computed(() => !!props.codexReading || props.tokens > 0 || !!fiveHo
       <span v-if="codexLabels.source" class="text-muted-foreground">{{ codexLabels.source }}</span>
       <span v-if="codexReading.stale" class="text-muted-foreground">{{ t('run.infoBar.context.staleLine') }}</span>
     </div>
-    <template v-else-if="tokens > 0 && !measured">
+    <template v-else-if="tokens > 0 && limit <= 0">
       <span class="font-mono shrink-0 text-muted-foreground">{{ formatTokensShort(tokens) }}</span>
       <span class="shrink-0 text-muted-foreground">{{ claudeSource }}</span>
     </template>
