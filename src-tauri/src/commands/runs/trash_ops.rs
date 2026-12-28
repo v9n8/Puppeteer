@@ -415,20 +415,25 @@ async fn delete_single_run(
         .await
         .map_err(|e| e.to_string())?;
     }
+    // Slack threads linked to this session (no FK to runs in this DB) and its note
+    // links: in the transaction, so a failed clean-up keeps the run instead of
+    // leaving links to a run that no longer exists.
+    crate::slack_threads::run_links::delete_for_run(&mut *tx, run_id)
+        .await
+        .map_err(|e| e.to_string())?;
+    crate::item_links::delete_for_run(&mut tx, run_id).await.map_err(|e| e.to_string())?;
+
+    // Usage rows are an independent ledger: keep them, just flag that their
+    // originating run no longer exists (so the UI can't link back to it).
+    sqlx::query("UPDATE run_usage SET deleted_run = 1 WHERE run_id = ?")
+        .bind(run_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?;
     chain.tombstone(&mut tx, &project_id).await?;
     tx.commit().await.map_err(|e| e.to_string())?;
     drop(walks);
 
-    // Slack threads linked to this session (no FK to runs in this DB).
-    let _ = crate::slack_threads::run_links::delete_for_run(db, run_id).await;
-    let _ = crate::item_links::delete_for_run(db, run_id).await;
-
-    // Usage rows are an independent ledger: keep them, just flag that their
-    // originating run no longer exists (so the UI can't link back to it).
-    let _ = sqlx::query("UPDATE run_usage SET deleted_run = 1 WHERE run_id = ?")
-        .bind(run_id)
-        .execute(db)
-        .await;
     crate::runs::model_usage::clear_baseline(db, run_id).await;
 
     let root = crate::data_root::get();

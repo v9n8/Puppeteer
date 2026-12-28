@@ -284,13 +284,14 @@ pub async fn items_of_run(db: &Db, run_id: &str) -> Result<Vec<RunLinkedItem>, C
         .collect())
 }
 
-/// Drop every note link of a deleted run; returns how many went.
-pub async fn delete_for_run(db: &Db, run_id: &str) -> Result<u64, sqlx::Error> {
+/// Drop every note link of a deleted run (on the run delete's transaction);
+/// returns how many went.
+pub async fn delete_for_run(conn: &mut sqlx::SqliteConnection, run_id: &str) -> Result<u64, sqlx::Error> {
     let mut n = 0;
     for kind in ItemKind::ALL {
         n += sqlx::query(&format!("DELETE FROM {} WHERE run_id = ?", kind.links()))
             .bind(run_id)
-            .execute(db)
+            .execute(&mut *conn)
             .await?
             .rows_affected();
     }
@@ -551,7 +552,7 @@ mod tests {
         crate::commands::runs::delete_run_inner(&db, &registry, "r2")
             .await
             .unwrap();
-        assert_eq!(delete_for_run(&db, "r1").await.unwrap(), 1);
+        assert_eq!(delete_for_run(&mut db.acquire().await.unwrap(), "r1").await.unwrap(), 1);
         assert_eq!(count(&db, "note_runs").await, 1);
 
         // Project removal (r3 is p2's).

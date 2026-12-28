@@ -176,10 +176,13 @@ pub async fn threads_of_run(db: &Db, run_id: &str) -> Result<Vec<SlackThreadSumm
 }
 
 /// Drop every link of a deleted run; returns the threads that lost one.
-pub async fn delete_for_run(db: &Db, run_id: &str) -> Result<Vec<String>, sqlx::Error> {
+pub async fn delete_for_run<'e, E>(exec: E, run_id: &str) -> Result<Vec<String>, sqlx::Error>
+where
+    E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+{
     sqlx::query_scalar("DELETE FROM slack_thread_runs WHERE run_id = ? RETURNING thread_id")
         .bind(run_id)
-        .fetch_all(db)
+        .fetch_all(exec)
         .await
 }
 
