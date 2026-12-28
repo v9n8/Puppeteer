@@ -8,7 +8,7 @@
 import { ref, onMounted, onUnmounted, computed, nextTick, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Languages, Copy, Check, X, RotateCw } from 'lucide-vue-next'
-import { Spinner } from '@/components/ui'
+import { Skeleton, Spinner } from '@/components/ui'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { invoke } from '@/lib/tauri'
@@ -260,9 +260,9 @@ watch(() => props.text, () => runTranslate())
       <div class="px-3 py-2.5 max-h-[50vh] overflow-auto">
         <p v-if="fallbackNote && phase !== 'error'" class="mb-1.5 text-2xs text-muted-foreground">{{ fallbackNote }}</p>
         <div v-if="phase === 'loading'" class="space-y-2 py-1" aria-hidden="true">
-          <div class="h-3 w-full animate-pulse rounded bg-foreground/10" />
-          <div class="h-3 w-5/6 animate-pulse rounded bg-foreground/10" />
-          <div class="h-3 w-2/3 animate-pulse rounded bg-foreground/10" />
+          <Skeleton class="h-3 w-full rounded" />
+          <Skeleton class="h-3 w-5/6 rounded" />
+          <Skeleton class="h-3 w-2/3 rounded" />
         </div>
         <p v-else-if="phase === 'error'" class="py-2 text-xs text-muted-foreground">{{ t('misc.translate.empty') }}</p>
         <div

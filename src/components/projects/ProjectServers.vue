@@ -4,7 +4,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CheckCircle2, Rocket, ShieldCheck, Trash2, XCircle } from 'lucide-vue-next'
-import { Badge, Button, Card, CountPill, InfoTip, ToggleSwitch } from '@/components/ui'
+import { Badge, Button, Card, CountPill, InfoTip, Skeleton, ToggleSwitch } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
@@ -123,10 +123,10 @@ watch(projectId, loadProjectServers, { immediate: true })
       <div v-if="loadingDeploy" class="divide-y divide-border/50">
         <div v-for="i in 2" :key="i" class="flex items-center gap-3 px-4 py-3">
           <div class="flex-1 space-y-1.5">
-            <div class="h-2.5 w-24 bg-muted animate-pulse rounded" />
-            <div class="h-2 w-36 bg-muted animate-pulse rounded" />
+            <Skeleton class="h-2.5 w-24 rounded" />
+            <Skeleton class="h-2 w-36 rounded" />
           </div>
-          <div class="h-6 w-11 rounded-full bg-muted animate-pulse shrink-0" />
+          <Skeleton class="h-6 w-11 shrink-0 rounded-full" />
         </div>
       </div>
 

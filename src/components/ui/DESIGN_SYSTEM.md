@@ -73,8 +73,9 @@ step is multiplied by Settings › General › font size (`--text-scale`).
 |---|---|
 | `text-2xs` (13px / 18px) | the floor: badges, count pills, Button `xs` text, meta lines, hints under fields, list secondary text, segmented controls, banners, kbd hints |
 | `text-xs` (13px / 18px) | default UI text: form fields, Button `sm`, list content |
-| `text-sm` (13px / 1.4) | page titles (`PageHeader`), list row primary titles, menu items, tabs, body copy |
+| `text-sm` (13px / 1.4) | list row primary titles, menu items, tabs, body copy |
 | `text-md` (14px / 1.4) | the few labels drawn a step larger: sidebar and Settings nav items, the session name, trash group names |
+| 15px | page title in `PageHeader` (15px / 21px) and the permission prompt title (`PermissionPrompt`): the mockup's size, written as a scaled arbitrary value (`calc(0.9375rem*var(--text-scale))`); nowhere else |
 | `text-base` (16px) | detail-pane title (`DetailHeader`) |
 | `text-lg`+ | empty states / About only |
 
@@ -160,7 +161,9 @@ Every icon-only button needs `:title` and `:aria-label`.
   `indicator` draws only the box when the whole row is the control (a menu item,
   a permission option), `round` for single choice. Never a hand-drawn box + `Check`.
 - **Loading**: `Spinner size="xs|sm|md|lg"` (12 / 14 / 16 / 24px) — never a bare
-  `Loader2` + `animate-spin`.
+  `Loader2` + `animate-spin`. A placeholder while data loads is `Skeleton` (size and
+  rounding by class, the lint allows them; its sweep stops under Reduce Motion) —
+  never a hand-written `animate-pulse` block (`skeletonPrimitive.test.mjs`).
 - **Status pill**: `Badge` (22px, 4px radius, 1px tone border, transparent fill) / `StatusBadge`; count pill: `CountPill` (see below; `PageHeader`
   draws one for its `count`, and its `#leading` slot holds a back button or page icon).
 - **Key label**: `Kbd` — 20px chip, 12px / 500, 1px `border-border`, 4px radius; the one text size below 13px (Settings search hotkey).
@@ -229,6 +232,8 @@ The agent state (`idle` · `running` · `waiting` · `error` · `done`) shows as
 ## 8. Lint: no restyling of primitives
 
 `puppeteer/no-primitive-restyle` (error, `src/**/*.vue` except `src/components/ui/`) reports a static `class` on a primitive tag (anything in `src/components/ui/`, PascalCase or kebab-case) that carries a visual class: `bg-*`, `text-*` colour or size, `border*`, `rounded*`, `shadow*`, `ring*`, padding (`p-`, `px-`, `pt-`, ...), `h-`, `min-h-`, `font-*`, also behind variants (`hover:`, `md:`) or `!`.
+
+Exception: on `Skeleton`, `h-*`, `min-h-*` and `rounded*` are its API (it has no size or shape of its own), so the rule allows them there; its colour classes are still reported.
 
 Allowed on a primitive: layout (`m*`, `w-`, `min-w-` / `max-w-`, `flex*`, `grow`, `shrink`, `basis-`, `self-`, `justify-`, `items-`, `gap-`, `order-`, `col-` / `row-`, `hidden`, `sr-only`, `truncate`) and text alignment (`text-left`, `text-center`, `text-wrap`, ...). A dynamic `:class` is not inspected, and native elements and `<component :is>` are never checked.
 

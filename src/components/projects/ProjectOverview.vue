@@ -10,7 +10,7 @@ import { openUrl } from '@tauri-apps/plugin-opener'
 import {
   AlertTriangle, BarChart3, Cloud, CloudCog, ExternalLink, Github, Gitlab, GitBranch, HardDrive, Plus, Trash2,
 } from 'lucide-vue-next'
-import { Badge, Button, InfoTip, Input } from '@/components/ui'
+import { Badge, Button, InfoTip, Input, Skeleton } from '@/components/ui'
 import ColorSwatchGrid from '@/components/ColorSwatchGrid.vue'
 import DetailSection from '@/components/listDetail/DetailSection.vue'
 import ProjectHealthCard from '@/components/projects/ProjectHealthCard.vue'
@@ -470,7 +470,7 @@ async function remove() {
         </div>
 
         <div v-if="!repos" class="space-y-2">
-          <div v-for="i in 2" :key="i" class="h-12 rounded-md bg-muted animate-pulse" />
+          <Skeleton v-for="i in 2" :key="i" class="h-12" />
         </div>
         <p v-else-if="repos.length === 0" class="text-2xs text-muted-foreground">{{ t('projects.overview.noRepos') }}</p>
         <ul v-else class="space-y-1.5">
@@ -515,7 +515,7 @@ async function remove() {
         <Badge v-for="chip in connections" :key="chip.key" :tone="chip.tone" class="max-w-[12rem]" :title="chip.title">
           <component :is="chip.icon" class="h-2.5 w-2.5 shrink-0" />
           <span class="truncate">{{ chip.label }}</span>
-          <span v-if="chip.extra > 0" class="shrink-0 opacity-70">+{{ chip.extra }}</span>
+          <span v-if="chip.extra > 0" class="shrink-0">+{{ chip.extra }}</span>
         </Badge>
       </div>
       <p v-else class="text-2xs text-muted-foreground">{{ t('projects.overview.noConnections') }}</p>

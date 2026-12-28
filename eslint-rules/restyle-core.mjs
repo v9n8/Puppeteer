@@ -24,6 +24,10 @@ const FORMAL = [
   /^font-/,
 ]
 
+// Why: a Skeleton has no size or shape of its own; its height and rounding are
+// its API (see Skeleton.vue), so on it these are not restyles.
+const SIZING_API = { Skeleton: [/^h-/, /^min-h-/, /^rounded(-|$)/] }
+
 /** Class string -> tokens (any whitespace, so CRLF checkouts behave alike). */
 export function splitClass(value) {
   return value.split(/\s+/).filter(Boolean)
@@ -69,12 +73,21 @@ export function loadPrimitives(root = repoRoot) {
  * the kebab form of AppSelect.
  */
 export function isPrimitiveTag(rawName, primitives) {
-  if (!rawName.includes('-')) return primitives.has(rawName)
-  const pascal = rawName
+  return primitives.has(primitiveName(rawName))
+}
+
+/** `app-select` -> `AppSelect`; a name without `-` keeps its casing. */
+function primitiveName(rawName) {
+  if (!rawName.includes('-')) return rawName
+  return rawName
     .split('-')
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join('')
-  return primitives.has(pascal)
+}
+
+function isSizingApi(rawName, token) {
+  const api = SIZING_API[primitiveName(rawName)]
+  return api !== undefined && api.some((re) => re.test(utilityOf(token)))
 }
 
 /** Repo-relative, `/`-separated path of a file; `platform` is for tests. */
@@ -95,7 +108,7 @@ export function restylesOf(element, primitives) {
   for (const attr of element.startTag.attributes) {
     if (attr.directive || attr.key.name !== 'class' || !attr.value) continue
     for (const token of splitClass(attr.value.value)) {
-      if (isFormalToken(token)) {
+      if (isFormalToken(token) && !isSizingApi(element.rawName, token)) {
         hits.push({ tag: element.rawName, token, line: attr.loc.start.line, attr })
       }
     }

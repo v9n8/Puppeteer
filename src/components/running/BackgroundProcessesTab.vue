@@ -11,7 +11,7 @@ import { useI18n } from 'vue-i18n'
 import { backendErrorText } from '@/lib/backendError'
 import { useRouter } from 'vue-router'
 import { ChevronRight, Cpu, RefreshCw, Trash2 } from 'lucide-vue-next'
-import { Button, Card, Banner, EmptyState, InfoTip } from '@/components/ui'
+import { Button, Card, Banner, EmptyState, InfoTip, Skeleton } from '@/components/ui'
 import ProcessEntryRow from '@/components/processes/ProcessEntryRow.vue'
 import DevServersCard from '@/components/processes/DevServersCard.vue'
 import DevServersOffCard from '@/components/processes/DevServersOffCard.vue'
@@ -224,7 +224,7 @@ const sections = computed(() => [
 
       <!-- Loading skeleton (first snapshot only) -->
       <div v-if="store.loading && !store.snapshot" class="max-w-4xl space-y-3">
-        <div v-for="i in 3" :key="i" class="h-20 rounded-lg border border-border bg-card animate-pulse" />
+        <Skeleton v-for="i in 3" :key="i" class="h-20 rounded-lg" />
       </div>
 
       <!-- Error with nothing to show -->

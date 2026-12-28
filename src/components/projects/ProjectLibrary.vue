@@ -5,7 +5,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AlertCircle, Library } from 'lucide-vue-next'
-import { Badge, Banner, Button, Card, CountPill } from '@/components/ui'
+import { Badge, Banner, Button, Card, CountPill, Skeleton } from '@/components/ui'
 import LibraryKindTabs from '@/components/library/LibraryKindTabs.vue'
 import ProjectConflicts from '@/components/projects/ProjectConflicts.vue'
 import { backendErrorText } from '@/lib/backendError'
@@ -113,8 +113,8 @@ watch(projectId, async () => {
       <div v-if="loadingFiles" class="divide-y divide-border/50">
         <div v-for="i in 2" :key="i" class="flex items-center gap-3 px-4 py-3">
           <div class="flex-1 space-y-1.5">
-            <div class="h-2.5 w-24 bg-muted animate-pulse rounded" />
-            <div class="h-2 w-36 bg-muted animate-pulse rounded" />
+            <Skeleton class="h-2.5 w-24 rounded" />
+            <Skeleton class="h-2 w-36 rounded" />
           </div>
         </div>
       </div>

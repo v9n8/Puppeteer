@@ -11,6 +11,7 @@ import {
   AppWindow, CalendarDays, Check, FileText, GitPullRequest,
   LockKeyhole, MessageSquare, Settings, ShieldQuestion, Slack, SquareArrowDownLeft, StickyNote, X,
 } from 'lucide-vue-next'
+import { Skeleton } from '@/components/ui'
 import type { Thumb } from '@/lib/windowThumbs'
 import type { WindowCard } from '@/lib/windowsOverlay'
 
@@ -104,7 +105,7 @@ const badge = computed(() => {
         class="absolute inset-0 h-full w-full object-cover object-top"
         draggable="false"
       />
-      <span v-else-if="thumb.kind === 'loading'" class="absolute inset-0 animate-pulse bg-muted" :aria-label="t('windows.thumb.loading')" />
+      <Skeleton v-else-if="thumb.kind === 'loading'" class="absolute inset-0 rounded-none" :aria-label="t('windows.thumb.loading')" />
       <component :is="icon" v-else class="h-8 w-8" aria-hidden="true" />
       <span v-if="badge" class="absolute bottom-1.5 left-1.5 rounded-full bg-card">
         <span

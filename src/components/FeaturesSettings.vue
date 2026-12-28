@@ -11,7 +11,7 @@ import { useI18n } from 'vue-i18n'
 import { ChevronRight, Lock, PowerOff, RotateCcw, ToggleRight, TriangleAlert } from 'lucide-vue-next'
 import SettingsSectionHead from '@/components/settings/SettingsSectionHead.vue'
 import { revealSettingsRows } from '@/components/settings/revealSettingsRow'
-import { Badge, Button, Card, InfoTip, Spinner, ToggleSwitch } from '@/components/ui'
+import { Badge, Button, Card, InfoTip, Skeleton, Spinner, ToggleSwitch } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
@@ -141,7 +141,7 @@ async function resetDefaults() {
       </Button>
     </template>
 
-    <div v-if="!features.loaded" class="h-24 animate-pulse rounded-md border border-border bg-card" />
+    <Skeleton v-if="!features.loaded" class="h-24" />
 
     <p v-else-if="!rows.length" class="text-2xs text-destructive">
       {{ t('features.settings.loadError', { error: features.error ?? '' }) }}

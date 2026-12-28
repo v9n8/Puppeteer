@@ -5,7 +5,7 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { PanelLeftClose, PanelLeftOpen, Search, X } from 'lucide-vue-next'
-import { Button, Input } from '@/components/ui'
+import { Button, Input, Skeleton } from '@/components/ui'
 import {
   listPaneClass,
   listPaneHeadClass,
@@ -93,7 +93,7 @@ const rows = computed(() => filterProjects(props.projects, search.value))
 
     <div class="min-h-0 flex-1 overflow-y-auto px-2 py-2">
       <div v-if="loading && projects.length === 0" class="space-y-1 px-1">
-        <div v-for="i in 4" :key="i" class="h-12 animate-pulse rounded-md bg-muted/60" />
+        <Skeleton v-for="i in 4" :key="i" class="h-12" />
       </div>
       <p v-else-if="projects.length === 0" class="px-3 py-8 text-center text-2xs text-muted-foreground">
         {{ t('library.noProjects') }}

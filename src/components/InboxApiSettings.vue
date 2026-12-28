@@ -7,7 +7,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Check, Copy, Eye, EyeOff, Inbox, Loader2, RefreshCw } from 'lucide-vue-next'
-import { Button, Card, InfoTip, ToggleSwitch } from '@/components/ui'
+import { Button, Card, InfoTip, Skeleton, ToggleSwitch } from '@/components/ui'
 import SettingsRow from '@/components/settings/SettingsRow.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
@@ -115,7 +115,7 @@ onMounted(load)
       <InfoTip :text="t('settings.inboxApi.help')" />
     </template>
 
-    <div v-if="loading" class="h-24 animate-pulse rounded-md border border-border bg-card" />
+    <Skeleton v-if="loading" class="h-24" />
 
     <p v-else-if="error" class="text-2xs text-destructive">{{ error }}</p>
 

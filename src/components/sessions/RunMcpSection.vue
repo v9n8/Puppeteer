@@ -7,7 +7,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Server, RotateCcw } from 'lucide-vue-next'
-import { Badge, InfoTip, ToggleSwitch } from '@/components/ui'
+import { Badge, InfoTip, Skeleton, ToggleSwitch } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { useMcpServersStore, type RunMcpEntry } from '@/stores/mcpServers'
 import { backendErrorText } from '@/lib/backendError'
@@ -106,7 +106,7 @@ watch(() => mcpStore.revision, load)
       </button>
     </div>
     <div v-if="loading && !entries.length" class="space-y-1.5 py-1">
-      <div v-for="i in 2" :key="i" class="h-3 w-full rounded bg-muted animate-pulse" />
+      <Skeleton v-for="i in 2" :key="i" class="h-3 w-full rounded" />
     </div>
     <p v-else-if="!entries.length && !error" class="text-2xs text-muted-foreground">{{ t('run.mcpEmpty') }}</p>
     <ul v-else class="max-h-44 overflow-y-auto -mx-1">

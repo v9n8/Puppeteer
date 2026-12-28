@@ -6,7 +6,7 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Eye, EyeOff, GripVertical, Plus, RotateCw, Search, X } from 'lucide-vue-next'
-import { Badge, Banner, Button, InfoTip, Input } from '@/components/ui'
+import { Badge, Banner, Button, InfoTip, Input, Skeleton } from '@/components/ui'
 import { listPaneHeadClass, rowClass, rowListClass, rowSubClass, rowTitleClass } from '@/components/listDetail/rowStyles'
 import { useDragSort } from '@/composables/useDragSort'
 import { projectIcon, projectTileClass } from '@/lib/projectAppearance'
@@ -119,7 +119,7 @@ function onListClickCapture(e: MouseEvent) {
       </Banner>
 
       <div v-if="loading && projects.length === 0" class="space-y-1 px-1">
-        <div v-for="i in 5" :key="i" class="h-12 animate-pulse rounded-md bg-muted/60" />
+        <Skeleton v-for="i in 5" :key="i" class="h-12" />
       </div>
       <div v-else-if="emptyStore && !error" class="px-3 py-8 text-center">
         <p class="text-xs text-muted-foreground">{{ t('projects.emptyTitle') }}</p>

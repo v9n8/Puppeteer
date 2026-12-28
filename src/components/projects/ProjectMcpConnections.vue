@@ -10,7 +10,7 @@ import { computed, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { ArrowRight, Globe, RefreshCw } from 'lucide-vue-next'
-import { Banner, Button, Card, CountPill } from '@/components/ui'
+import { Banner, Button, Card, CountPill, Skeleton } from '@/components/ui'
 import McpDiscoveryRows from '@/components/settings/McpDiscoveryRows.vue'
 import { blockedCountOf, projectSections } from '@/lib/mcpDiscovery'
 import { settingsLocation } from '@/lib/settingsSections'
@@ -84,7 +84,7 @@ const SUGGESTIONS = settingsLocation({ section: 'mcp' }, { tab: 'suggested' })
     <Banner v-if="error" tone="destructive" class="mx-4 my-2">{{ t('mcp.discovery.loadFailed', { error }) }}</Banner>
 
     <div v-if="!view && loading" class="space-y-1.5 px-4 py-3">
-      <div v-for="i in 2" :key="i" class="h-8 animate-pulse rounded bg-muted" />
+      <Skeleton v-for="i in 2" :key="i" class="h-8 rounded" />
     </div>
     <div v-for="section in sections" v-else :key="section.key" class="border-t border-border/50">
       <h3 class="flex items-center gap-1.5 px-4 pt-3 pb-1 text-2xs font-medium uppercase tracking-wide text-muted-foreground">

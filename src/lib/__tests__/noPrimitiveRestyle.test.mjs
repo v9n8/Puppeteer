@@ -106,6 +106,10 @@ ruleTester.run('no-primitive-restyle', rule, {
     { filename: file, code: tpl('<Button :class="\'bg-red-500\'">x</Button>') },
     { filename: file, code: tpl('<Button v-bind:class="[\'bg-red-500\']">x</Button>') },
     { filename: file, code: tpl('<Button class="cursor-pointer z-10">x</Button>') },
+    // Size and rounding are Skeleton's API, not a restyle.
+    { filename: file, code: tpl('<Skeleton class="h-28 w-full rounded-lg" />') },
+    { filename: file, code: tpl('<Skeleton class="min-h-4 rounded-full" />') },
+    { filename: file, code: tpl('<Skeleton class="h-2.5 w-24 rounded" />') },
     {
       // A baselined offender is allowed, wherever it sits in the file.
       filename: file,
@@ -158,6 +162,23 @@ ruleTester.run('no-primitive-restyle', rule, {
       filename: file,
       code: tpl('<DatePicker class="shadow-md" />'),
       errors: [msg('DatePicker', 'shadow-md')],
+    },
+    {
+      // Only size and rounding are Skeleton's API: its colour stays fixed.
+      filename: file,
+      code: tpl('<Skeleton class="bg-card" />'),
+      errors: [msg('Skeleton', 'bg-card')],
+    },
+    {
+      filename: file,
+      code: tpl('<Skeleton class="h-4 border rounded" />'),
+      errors: [msg('Skeleton', 'border')],
+    },
+    {
+      // The Skeleton exception does not leak to other primitives.
+      filename: file,
+      code: tpl('<Button class="h-8 rounded-lg">x</Button>'),
+      errors: [msg('Button', 'h-8'), msg('Button', 'rounded-lg')],
     },
     {
       // Same count as the baseline is fine, one more is reported.

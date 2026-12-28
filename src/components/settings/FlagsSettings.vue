@@ -7,7 +7,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { backendErrorText } from '@/lib/backendError'
 import { Flag, Plus, RotateCcw } from 'lucide-vue-next'
-import { Banner, Button, Card, InfoTip } from '@/components/ui'
+import { Banner, Button, Card, InfoTip, Skeleton } from '@/components/ui'
 import FlagRow from './FlagRow.vue'
 import FlagEditorModal from '@/components/flags/FlagEditorModal.vue'
 import { useFlagTargets } from '@/components/sessions/useFlagTargets'
@@ -150,12 +150,12 @@ async function restoreDefaults() {
     <SettingsSectionHead :title="t('settings.sections.flags')" :intro="t('sessionFlags.settings.description')" />
 
     <div v-if="!loaded && !loadError" class="space-y-4">
-      <div class="h-28 animate-pulse rounded-lg border border-border bg-card" />
+      <Skeleton class="h-28 rounded-lg" />
     </div>
 
     <Banner v-else-if="loadError" tone="destructive" live>
       <p class="font-medium">{{ t('sessionFlags.settings.loadError') }}</p>
-      <p class="break-words text-2xs opacity-80">{{ loadError }}</p>
+      <p class="break-words text-2xs text-muted-foreground">{{ loadError }}</p>
       <template #actions>
         <Button variant="outline" size="sm" @click="load">{{ t('sessionFlags.settings.retry') }}</Button>
       </template>

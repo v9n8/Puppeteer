@@ -15,7 +15,7 @@ import { useI18n } from 'vue-i18n'
 import { modKey } from '@/lib/platformLabels'
 import { emit as emitEvent } from '@tauri-apps/api/event'
 import { CircleDot, Folder, History, Loader2, RotateCw, ScanSearch } from 'lucide-vue-next'
-import { Badge, Banner, Button, InfoTip, Spinner, ToggleSwitch } from '@/components/ui'
+import { Badge, Banner, Button, InfoTip, Skeleton, Spinner, ToggleSwitch } from '@/components/ui'
 import { invoke } from '@/lib/tauri'
 import { errorText } from '@/lib/featureGate'
 import { useToast } from '@/composables/useToast'
@@ -250,13 +250,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
     <Banner v-if="loadError" tone="destructive" live>
       <p class="font-medium">{{ t('settings.model.loadError') }}</p>
-      <p class="break-words text-2xs opacity-80">{{ loadError }}</p>
+      <p class="break-words text-2xs text-muted-foreground">{{ loadError }}</p>
       <template #actions>
         <Button variant="outline" size="xs" @click="load">{{ t('settings.model.retry') }}</Button>
       </template>
     </Banner>
 
-    <div v-else-if="!loaded" class="h-28 animate-pulse rounded-lg border border-border bg-card" />
+    <Skeleton v-else-if="!loaded" class="h-28 rounded-lg" />
 
     <template v-else>
       <!-- Engine tabs: "Claude 5/8" = available / all -->

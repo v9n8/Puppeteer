@@ -11,7 +11,7 @@
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronDown, ChevronRight, Folder, Plus, RotateCw, Search, X } from 'lucide-vue-next'
-import { Banner, Button, Input, SegmentedControl } from '@/components/ui'
+import { Banner, Button, Input, SegmentedControl, Skeleton } from '@/components/ui'
 import { useListPaneWidth } from '@/composables/useListPaneWidth'
 import { LIST_PANE_DEFAULT } from '@/lib/listPaneWidth'
 import ListPaneResizer from './ListPaneResizer.vue'
@@ -185,7 +185,7 @@ function showHeaders(): boolean {
       </Banner>
 
       <div v-if="loading && groups.length === 0" class="space-y-1 px-1">
-        <div v-for="i in 5" :key="i" class="h-10 animate-pulse rounded-md bg-muted/60" />
+        <Skeleton v-for="i in 5" :key="i" class="h-10" />
       </div>
       <div v-else-if="emptyStore && !error" class="px-3 py-8 text-center">
         <p class="text-xs text-muted-foreground">{{ emptyTitle }}</p>

@@ -6,7 +6,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Flag, Plus, Settings } from 'lucide-vue-next'
-import { Banner, Button, Card, InfoTip } from '@/components/ui'
+import { Banner, Button, Card, InfoTip, Skeleton } from '@/components/ui'
 import ProjectSharedFlagRow from '@/components/projects/ProjectSharedFlagRow.vue'
 import ProjectOwnFlagRow from '@/components/projects/ProjectOwnFlagRow.vue'
 import FlagEditorModal from '@/components/flags/FlagEditorModal.vue'
@@ -121,11 +121,11 @@ async function removeFlag(flag: SessionFlag) {
 
 <template>
   <div class="max-w-2xl space-y-4">
-    <div v-if="!loaded && !loadError" class="h-28 animate-pulse rounded-lg border border-border bg-card" />
+    <Skeleton v-if="!loaded && !loadError" class="h-28 rounded-lg" />
 
     <Banner v-else-if="loadError" tone="destructive" live>
       <p class="font-medium">{{ t('sessionFlags.project.loadError') }}</p>
-      <p class="break-words text-2xs opacity-80">{{ loadError }}</p>
+      <p class="break-words text-2xs text-muted-foreground">{{ loadError }}</p>
       <template #actions>
         <Button variant="outline" size="sm" @click="load">{{ t('sessionFlags.project.retry') }}</Button>
       </template>

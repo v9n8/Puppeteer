@@ -5,7 +5,7 @@
 import { onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { FolderGit2, Plus } from 'lucide-vue-next'
-import { Banner, Button, Card, InfoTip } from '@/components/ui'
+import { Banner, Button, Card, InfoTip, Skeleton } from '@/components/ui'
 import FeatureOffHint from '@/components/FeatureOffHint.vue'
 import WorktreeScriptRow from '@/components/projects/WorktreeScriptRow.vue'
 import { useToast } from '@/composables/useToast'
@@ -117,11 +117,11 @@ async function save(phase: ScriptPhase) {
       </template>
     </Banner>
 
-    <div v-if="!view && !loadError" class="h-28 animate-pulse rounded-lg border border-border bg-card" />
+    <Skeleton v-if="!view && !loadError" class="h-28 rounded-lg" />
 
     <Banner v-else-if="loadError" tone="destructive" live>
       <p class="font-medium">{{ t('projectDetail.worktreeScripts.loadError') }}</p>
-      <p class="break-words text-2xs opacity-80">{{ loadError }}</p>
+      <p class="break-words text-2xs text-muted-foreground">{{ loadError }}</p>
       <template #actions>
         <Button variant="outline" size="sm" @click="load">{{ t('projectDetail.worktreeScripts.retry') }}</Button>
       </template>

@@ -436,27 +436,7 @@
     ]
    }
   },
-  "src/components/notes/NoteListPanel.vue": {
-   "h-8": {
-    "count": 1,
-    "lines": [
-     88
-    ]
-   },
-   "rounded": {
-    "count": 1,
-    "lines": [
-     88
-    ]
-   }
-  },
   "src/components/notes/NotesBrowser.vue": {
-   "h-8": {
-    "count": 1,
-    "lines": [
-     341
-    ]
-   },
    "pl-8": {
     "count": 1,
     "lines": [
@@ -467,35 +447,6 @@
     "count": 1,
     "lines": [
      257
-    ]
-   },
-   "rounded": {
-    "count": 1,
-    "lines": [
-     341
-    ]
-   }
-  },
-  "src/components/prInbox/MyPrList.vue": {
-   "h-2.5": {
-    "count": 2,
-    "lines": [
-     70,
-     71
-    ]
-   },
-   "h-3.5": {
-    "count": 1,
-    "lines": [
-     68
-    ]
-   },
-   "rounded": {
-    "count": 3,
-    "lines": [
-     68,
-     70,
-     71
     ]
    }
   },
@@ -613,20 +564,6 @@
     "lines": [
      319,
      356
-    ]
-   }
-  },
-  "src/components/running/RunningSessionsTab.vue": {
-   "h-[52px]": {
-    "count": 1,
-    "lines": [
-     203
-    ]
-   },
-   "rounded-lg": {
-    "count": 1,
-    "lines": [
-     203
     ]
    }
   },
@@ -1421,19 +1358,6 @@
      370
     ]
    },
-   "h-14": {
-    "count": 2,
-    "lines": [
-     379,
-     380
-    ]
-   },
-   "h-4": {
-    "count": 1,
-    "lines": [
-     377
-    ]
-   },
    "px-3": {
     "count": 1,
     "lines": [
@@ -1456,78 +1380,6 @@
     ]
    }
   },
-  "src/views/GithubMentionsView.vue": {
-   "h-2.5": {
-    "count": 2,
-    "lines": [
-     122,
-     124
-    ]
-   },
-   "h-3.5": {
-    "count": 1,
-    "lines": [
-     123
-    ]
-   },
-   "rounded": {
-    "count": 3,
-    "lines": [
-     122,
-     123,
-     124
-    ]
-   }
-  },
-  "src/views/PrInboxView.vue": {
-   "h-2.5": {
-    "count": 3,
-    "lines": [
-     618,
-     619,
-     620
-    ]
-   },
-   "h-3.5": {
-    "count": 1,
-    "lines": [
-     616
-    ]
-   },
-   "h-7": {
-    "count": 1,
-    "lines": [
-     623
-    ]
-   },
-   "h-9": {
-    "count": 1,
-    "lines": [
-     614
-    ]
-   },
-   "rounded": {
-    "count": 4,
-    "lines": [
-     616,
-     618,
-     619,
-     620
-    ]
-   },
-   "rounded-lg": {
-    "count": 1,
-    "lines": [
-     614
-    ]
-   },
-   "rounded-md": {
-    "count": 1,
-    "lines": [
-     623
-    ]
-   }
-  },
   "src/views/SessionSearchView.vue": {
    "pl-8": {
     "count": 1,
@@ -1539,14 +1391,6 @@
     "count": 1,
     "lines": [
      206
-    ]
-   }
-  },
-  "src/views/TrashView.vue": {
-   "h-14": {
-    "count": 1,
-    "lines": [
-     402
     ]
    }
   }

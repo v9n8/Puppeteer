@@ -12,7 +12,7 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { useI18n } from 'vue-i18n'
 import DetachButton from '@/components/app/DetachButton.vue'
 import MergeBackButton from '@/components/app/MergeBackButton.vue'
-import { Badge, Banner, Button, InfoTip } from '@/components/ui'
+import { Badge, Banner, Button, InfoTip, Skeleton } from '@/components/ui'
 import DevicesSettings, { type DevicesTab } from '@/components/DevicesSettings.vue'
 import InboxApiSettings from '@/components/InboxApiSettings.vue'
 import FeaturesSettings from '@/components/FeaturesSettings.vue'
@@ -314,7 +314,7 @@ const mergePath = computed(() => settingsHref(settingsLocation(currentPlace.valu
       <div class="flex-1 overflow-auto px-4 pt-4 pb-8 min-[901px]:px-6 min-[901px]:pt-5 min-w-0">
         <!-- Loading skeleton -->
         <div v-if="loading" class="max-w-[832px] space-y-4">
-          <div v-for="i in 3" :key="i" class="h-28 bg-card rounded-lg border border-border animate-pulse" />
+          <Skeleton v-for="i in 3" :key="i" class="h-28 rounded-lg" />
         </div>
 
         <Banner v-else-if="loadError" tone="destructive" class="max-w-[832px]">

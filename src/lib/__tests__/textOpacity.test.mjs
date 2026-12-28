@@ -31,10 +31,22 @@ function tagWith(source, marker) {
 const PLAN_BAR = 'src/controller/components/SessionPlanUsageBar.vue'
 const PLAN_BAR_TEXT = ['{{ r.label }}', '{{ r.reset }}', "t('controller.planBar.noPlanData')"]
 
+// The raw error under a destructive Banner's title: the Banner sets text-foreground,
+// so the detail line takes the muted token for its secondary weight.
+const LOAD_ERROR_DETAIL = [
+  'src/components/projects/ProjectFlags.vue',
+  'src/components/projects/ProjectWorktreeScripts.vue',
+  'src/components/settings/FlagsSettings.vue',
+  'src/components/settings/ModelSettings.vue',
+]
+
 const SITES = [
   ['src/components/sessions/RunComposer.vue', ['v-if="msg.picksLabel"', 'v-if="msg.watchLabel"', 'v-if="msg.attachments"']],
   ['src/components/sessions/TurnStatusBar.vue', ['v-if="parts.detail"']],
   [PLAN_BAR, PLAN_BAR_TEXT],
+  // The `+N` of a toned Badge keeps the Badge's tone colour at full strength.
+  ['src/components/projects/ProjectOverview.vue', ['+{{ chip.extra }}']],
+  ...LOAD_ERROR_DETAIL.map((file) => [file, ['{{ loadError }}']]),
 ]
 
 for (const [file, markers] of SITES) {
@@ -50,5 +62,11 @@ test('plan usage secondary text keeps a 4.5:1 token instead', () => {
   const source = read(PLAN_BAR)
   for (const marker of PLAN_BAR_TEXT) {
     assert.match(tagWith(source, marker), /\btext-muted-foreground\b/)
+  }
+})
+
+test('loadError detail under a Banner title keeps a 4.5:1 token instead', () => {
+  for (const file of LOAD_ERROR_DETAIL) {
+    assert.match(tagWith(read(file), '{{ loadError }}'), /\btext-muted-foreground\b/, file)
   }
 })

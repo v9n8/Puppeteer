@@ -7,6 +7,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ImageOff, Monitor } from 'lucide-vue-next'
+import { Skeleton } from '@/components/ui'
 import type { ToolResultImage } from '@/lib/toolResultImages'
 import { imageDataUrl } from '@/lib/promptImages'
 import { assetPath, canShowLocalFiles } from '@/lib/runAssets'
@@ -88,9 +89,9 @@ function onError(i: number) {
           @error="onError(ii)"
         />
       </button>
-      <div
+      <Skeleton
         v-else-if="tl.kind === 'pending'"
-        class="h-16 w-24 rounded-md border border-border bg-foreground/5 animate-pulse"
+        class="h-16 w-24"
         role="img"
         :aria-label="t('streamLog.resultImages.alt')"
       />
