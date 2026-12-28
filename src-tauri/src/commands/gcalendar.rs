@@ -25,6 +25,11 @@ use tokio::sync::Semaphore;
 use crate::db::Db;
 use crate::secrets;
 
+#[path = "gcalendar_error.rs"]
+mod error;
+pub use error::AccountErrorCode;
+use error::{check_reply, code_for_token_rejection, FetchError};
+
 /// Cap on simultaneous in-flight Google API requests (across all accounts and
 /// calendars) so a user with many calendars doesn't trip Google's rate limits.
 const MAX_CONCURRENCY: usize = 8;
@@ -95,7 +100,14 @@ pub struct CalAttachment {
 pub struct AccountError {
     pub account_id: String,
     pub account_label: String,
+    pub code: AccountErrorCode,
     pub message: String,
+}
+
+impl AccountError {
+    fn new(account_id: String, account_label: String, err: FetchError) -> Self {
+        Self { account_id, account_label, code: err.code, message: err.message }
+    }
 }
 
 #[derive(Serialize)]
@@ -302,6 +314,15 @@ pub(crate) async fn access_token_for(
     account_id: &str,
     force_refresh: bool,
 ) -> Result<String, String> {
+    access_token(client, account_id, force_refresh).await.map_err(|e| e.message)
+}
+
+/// [`access_token_for`] with the failure classified for the Calendar screen.
+async fn access_token(
+    client: &reqwest::Client,
+    account_id: &str,
+    force_refresh: bool,
+) -> Result<String, FetchError> {
     // Fast path: a still-valid cached token (unless the caller forces a refresh).
     if !force_refresh {
         if let Ok(cache) = token_cache().lock() {
@@ -313,10 +334,9 @@ pub(crate) async fn access_token_for(
         }
     }
 
-    let creds = secrets::get_google_client()
-        .ok_or_else(|| "No saved OAuth client credentials.".to_string())?;
-    let refresh_token = secrets::get_google_account_token(account_id)
-        .ok_or_else(|| "No stored token for this account.".to_string())?;
+    let creds = secrets::get_google_client().ok_or_else(FetchError::no_client_creds)?;
+    let refresh_token =
+        secrets::get_google_account_token(account_id).ok_or_else(FetchError::no_account_token)?;
 
     let token: TokenResponse = client
         .post(TOKEN_ENDPOINT)
@@ -328,12 +348,15 @@ pub(crate) async fn access_token_for(
         ])
         .send()
         .await
-        .map_err(|e| format!("Token refresh request failed: {e}"))?
+        .map_err(|e| FetchError::from_reqwest("Token refresh request failed", e))?
         .error_for_status()
-        .map_err(|e| format!("Token refresh rejected (reconnect the account?): {e}"))?
+        .map_err(|e| FetchError {
+            code: code_for_token_rejection(&e),
+            message: format!("Token refresh rejected (reconnect the account?): {e}"),
+        })?
         .json()
         .await
-        .map_err(|e| format!("Failed to parse token response: {e}"))?;
+        .map_err(|e| FetchError::from_reqwest("Failed to parse token response", e))?;
 
     // Cache for ~55 min (tokens are valid ~60).
     if let Ok(mut cache) = token_cache().lock() {
@@ -363,36 +386,47 @@ async fn send_authed<F>(
 where
     F: Fn(&str) -> reqwest::RequestBuilder,
 {
-    let token = access_token_for(client, account_id, false).await?;
+    send_authed_coded(client, account_id, build).await.map_err(|e| e.message)
+}
+
+/// [`send_authed`] with the failure classified for the Calendar screen.
+async fn send_authed_coded<F>(
+    client: &reqwest::Client,
+    account_id: &str,
+    build: F,
+) -> Result<reqwest::Response, FetchError>
+where
+    F: Fn(&str) -> reqwest::RequestBuilder,
+{
+    let token = access_token(client, account_id, false).await?;
     let resp = build(&token)
         .send()
         .await
-        .map_err(|e| format!("request failed: {e}"))?;
+        .map_err(|e| FetchError::from_reqwest("request failed", e))?;
     if resp.status() != reqwest::StatusCode::UNAUTHORIZED {
         return Ok(resp);
     }
-    let token = access_token_for(client, account_id, true).await?;
+    let token = access_token(client, account_id, true).await?;
     build(&token)
         .send()
         .await
-        .map_err(|e| format!("request failed: {e}"))
+        .map_err(|e| FetchError::from_reqwest("request failed", e))
 }
 
 async fn fetch_calendars(
     client: &reqwest::Client,
     account_id: &str,
-) -> Result<Vec<CalendarListEntry>, String> {
-    let resp: CalendarListResponse =
-        send_authed(client, account_id, |tok| {
-            client.get(CALENDAR_LIST_ENDPOINT).bearer_auth(tok)
-        })
-        .await
-        .map_err(|e| format!("calendarList request failed: {e}"))?
-        .error_for_status()
-        .map_err(|e| format!("calendarList rejected: {e}"))?
+) -> Result<Vec<CalendarListEntry>, FetchError> {
+    let resp = send_authed_coded(client, account_id, |tok| {
+        client.get(CALENDAR_LIST_ENDPOINT).bearer_auth(tok)
+    })
+    .await
+    .map_err(|e| e.context("calendarList request failed"))?;
+    let resp: CalendarListResponse = check_reply(resp, "calendarList rejected")
+        .await?
         .json()
         .await
-        .map_err(|e| format!("Failed to parse calendarList: {e}"))?;
+        .map_err(|e| FetchError::from_reqwest("Failed to parse calendarList", e))?;
     Ok(resp.items)
 }
 
@@ -443,11 +477,7 @@ pub async fn list_google_calendars(
                     });
                 }
             }
-            Err(message) => errors.push(AccountError {
-                account_id: id,
-                account_label: label,
-                message,
-            }),
+            Err(err) => errors.push(AccountError::new(id, label, err)),
         }
     }
 
@@ -462,12 +492,12 @@ async fn fetch_calendar_events(
     account_label: &str,
     time_min: &str,
     time_max: &str,
-) -> Result<Vec<CalEvent>, String> {
+) -> Result<Vec<CalEvent>, FetchError> {
     let url = format!(
         "https://www.googleapis.com/calendar/v3/calendars/{}/events",
         urlencoding_component(&cal.id)
     );
-    let resp: EventsResponse = send_authed(client, account_id, |tok| {
+    let resp = send_authed_coded(client, account_id, |tok| {
         client.get(&url).bearer_auth(tok).query(&[
             ("timeMin", time_min),
             ("timeMax", time_max),
@@ -477,12 +507,14 @@ async fn fetch_calendar_events(
         ])
     })
     .await
-    .map_err(|e| format!("events request failed for '{}': {e}", cal.summary))?
-    .error_for_status()
-    .map_err(|e| format!("events rejected for '{}': {e}", cal.summary))?
-    .json()
-    .await
-    .map_err(|e| format!("Failed to parse events for '{}': {e}", cal.summary))?;
+    .map_err(|e| e.context(&format!("events request failed for '{}'", cal.summary)))?;
+    let resp: EventsResponse = check_reply(resp, &format!("events rejected for '{}'", cal.summary))
+        .await?
+        .json()
+        .await
+        .map_err(|e| {
+            FetchError::from_reqwest(&format!("Failed to parse events for '{}'", cal.summary), e)
+        })?;
 
     let mut out = Vec::new();
     for ev in resp.items {
@@ -625,7 +657,7 @@ pub async fn list_google_calendar_events(
                 for r in per_cal {
                     out.extend(r?);
                 }
-                Ok::<Vec<CalEvent>, String>(out)
+                Ok::<Vec<CalEvent>, FetchError>(out)
             }
             .await;
             (id, label, res)
@@ -638,11 +670,7 @@ pub async fn list_google_calendar_events(
     for (id, label, res) in results {
         match res {
             Ok(mut evs) => events.append(&mut evs),
-            Err(message) => errors.push(AccountError {
-                account_id: id,
-                account_label: label,
-                message,
-            }),
+            Err(err) => errors.push(AccountError::new(id, label, err)),
         }
     }
 

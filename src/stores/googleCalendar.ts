@@ -132,9 +132,14 @@ export interface CalAttachment {
   icon_link: string | null
 }
 
+/** Why an account could not be read; decided by the backend from the HTTP status / error kind. */
+export type AccountErrorCode = 'auth' | 'scope' | 'network' | 'other'
+
 export interface AccountError {
   account_id: string
   account_label: string
+  code: AccountErrorCode
+  /** Raw backend text (English, HTTP detail): shown only behind the banner's ⓘ, never as the sentence. */
   message: string
 }
 

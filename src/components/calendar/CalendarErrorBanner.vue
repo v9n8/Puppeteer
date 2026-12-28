@@ -1,15 +1,28 @@
 <script setup lang="ts">
 // Warnings above the grid: accounts without calendar write scope, and one row
 // per account whose fetch failed. "Retry" re-fetches only that account;
-// "Reconnect" is offered only when the error is a permission one.
+// "Reconnect" is offered only when the error is a sign-in or permission one.
+// The sentence comes from the backend's `code`; the raw English / HTTP text
+// stays behind the ⓘ (hover or keyboard focus) for diagnosis.
 import { useI18n } from 'vue-i18n'
-import { Banner, Button, Spinner } from '@/components/ui'
-import { isAuthError, useGoogleCalendarStore } from '@/stores/googleCalendar'
+import { Banner, Button, InfoTip, Spinner } from '@/components/ui'
+import { useGoogleCalendarStore, type AccountErrorCode } from '@/stores/googleCalendar'
 
 defineEmits<{ reconnect: [] }>()
 
 const { t } = useI18n()
 const store = useGoogleCalendarStore()
+
+function errorText(code: AccountErrorCode): string {
+  switch (code) {
+    case 'auth': return t('calendar.accountError.auth')
+    case 'scope': return t('calendar.accountError.scope')
+    case 'network': return t('calendar.accountError.network')
+    default: return t('calendar.accountError.other')
+  }
+}
+
+const needsReconnect = (code: AccountErrorCode) => code === 'auth' || code === 'scope'
 </script>
 
 <template>
@@ -26,7 +39,8 @@ const store = useGoogleCalendarStore()
       </template>
     </Banner>
     <Banner v-for="err in store.errors" :key="err.account_id" tone="warning">
-      {{ err.account_label }}: {{ err.message }}
+      <b>{{ err.account_label }}</b>: {{ errorText(err.code) }}
+      <span class="ml-1 inline-flex align-middle"><InfoTip :text="err.message" /></span>
       <template #actions>
         <Button
           variant="outline"
@@ -37,7 +51,7 @@ const store = useGoogleCalendarStore()
           <Spinner v-if="store.retrying.has(err.account_id)" size="xs" />
           {{ t('calendar.view.retry') }}
         </Button>
-        <Button v-if="isAuthError(err.message)" variant="outline" size="xs" @click="$emit('reconnect')">
+        <Button v-if="needsReconnect(err.code)" variant="outline" size="xs" @click="$emit('reconnect')">
           {{ t('calendar.reconnect') }}
         </Button>
       </template>

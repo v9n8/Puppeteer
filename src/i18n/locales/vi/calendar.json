@@ -7,6 +7,12 @@
   "missingWriteWarning": "Các tài khoản chưa cấp quyền ghi lịch:",
   "missingWriteHint": "Cần kết nối lại (xóa rồi thêm lại trong Cài đặt) để tạo/sửa/xóa sự kiện.",
   "noTitle": "(Không có tiêu đề)",
+  "accountError": {
+    "auth": "Đăng nhập Google của tài khoản này đã hết hạn hoặc bị thu hồi. Hãy kết nối lại.",
+    "scope": "Google từ chối quyền truy cập lịch của tài khoản này. Hãy kết nối lại để cấp quyền lịch.",
+    "network": "Không kết nối được tới Google. Kiểm tra mạng rồi thử lại.",
+    "other": "Không tải được lịch của tài khoản này."
+  },
   "view": {
     "displayOptions": "Tùy chọn hiển thị",
     "viewMode": "Chế độ xem",
@@ -45,7 +51,7 @@
     "deleteTitle": "Xóa sự kiện",
     "deleteMessage": "Xóa \"{name}\"?",
     "deleteSuccess": "Đã xóa event.",
-    "deleteAuthError": "Không đủ quyền. Hãy kết nối lại tài khoản trong Settings.",
+    "deleteAuthError": "Không đủ quyền. Hãy kết nối lại tài khoản trong Cài đặt.",
     "deleteFailed": "Xóa thất bại: {msg}",
     "previousKey": "Trước (←)",
     "nextKey": "Sau (→)",
@@ -101,7 +107,7 @@
     "errRRule": "RRULE phải bắt đầu bằng 'RRULE:'.",
     "createSuccess": "Đã tạo event.",
     "updateSuccess": "Đã cập nhật event.",
-    "saveAuthError": "Không đủ quyền ghi lịch. Hãy kết nối lại tài khoản trong Settings.",
+    "saveAuthError": "Không đủ quyền ghi lịch. Hãy kết nối lại tài khoản trong Cài đặt.",
     "saveFailed": "Lưu thất bại: {msg}",
     "create": "Tạo",
     "save": "Lưu"
