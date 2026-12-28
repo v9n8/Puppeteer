@@ -15,9 +15,10 @@ Find old sessions, hide the ones you are done with, and recover or remove delete
 3. If there are too many hits, only the first ones are shown: narrow the query.
 
 **Trash**
-1. Deleted sessions and projects go to **Trash**. Nothing is removed from disk yet.
-2. **Restore** (or **Restore project**, **Restore all**) brings them back; **Delete permanently** or **Empty trash** removes them for good.
-3. Sort by deleted or created date.
+1. Everything you delete goes to **Trash** (in the sidebar). Nothing is removed from disk yet.
+2. The tabs group what was deleted: **Sessions & projects**, **Notes**, **Threads**, **Schedules** and **Configuration**. Each tab shows its count. **Configuration** mixes the rest: MCP server, VPS server, Response style, Session flag and Repository.
+3. The search box and the sort menu (deleted or created date, newest or oldest first) apply to the open tab.
+4. **Restore** (or **Restore project**, **Restore all**) brings an item back. **Delete permanently** removes one item for good; **Delete all in this tab permanently** empties the open tab; **Empty trash** empties every tab.
 
 ## Limits
 - Search is plain word matching over messages, not a semantic search.

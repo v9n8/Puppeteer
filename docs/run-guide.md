@@ -17,7 +17,7 @@ graph LR
 |---|---|---|
 | FE | `src/`, `index.html`, `controller.html` | Vite dev server, cổng **1420** (`vite.config.ts`, `strictPort: true`) |
 | BE | `src-tauri/` | Tauri tự build và mở cửa sổ app khi chạy `pnpm dev` |
-| DB | `src-tauri/migrations/` | File SQLite, BE tự tạo + tự chạy migration lúc khởi động (`src-tauri/src/db.rs:10`) |
+| DB | `src-tauri/migrations/` | File SQLite, BE tự tạo + tự chạy migration lúc khởi động (`MIGRATOR` trong `src-tauri/src/db.rs`) |
 | Sidecar | `sidecar/`, `sidecar-codex/`, `sidecar-mcp/`, `sidecar-proxy/` | Script Node, BE tự spawn khi có run. Không cần bật tay |
 | Relay (tuỳ chọn) | `relay/` | Crate Rust riêng, chỉ cần khi làm tính năng Remote Control |
 
@@ -26,7 +26,7 @@ graph LR
 | Công cụ | Phiên bản | Cách cài / kiểm tra |
 |---|---|---|
 | Xcode Command Line Tools | — | `xcode-select --install` |
-| Rust (stable) | stable | `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \| sh` rồi `cargo --version` |
+| Rust | Bản ghim trong `rust-toolchain.toml`; rustup tự cài khi chạy `cargo` trong repo | `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \| sh` rồi `cargo --version` |
 | Node.js | **≥ 22** | `node -v` |
 | pnpm | **9.15.9** (ghim trong `package.json` → `packageManager`) | `corepack enable` rồi `pnpm -v` |
 | `claude` CLI | — | Phải **đăng nhập sẵn** bằng subscription. App không dùng API key |
@@ -80,45 +80,55 @@ Cách này chỉ hợp để xem layout/CSS. Mình suy đoán là mọi thao tá
 
 ### File DB nằm ở đâu
 
-BE đặt DB ở `<app data dir>/data.db` (`src-tauri/src/lib.rs:237`). Trên macOS, app data dir của Tauri là `~/Library/Application Support/<identifier>`:
+Nơi đặt dữ liệu do `data_root::init` (gọi ở `src-tauri/src/lib.rs`, xem `src-tauri/src/data_root.rs`) chọn một lần lúc khởi động. Có hai layout:
 
-| Chế độ | Identifier | File DB |
+| Layout | Bản dev (`pnpm dev`, debug build) | Bản đã cài (release build) |
 |---|---|---|
-| Dev (`pnpm dev`) | `io.github.v9n8.puppeteer.dev` | `~/Library/Application Support/io.github.v9n8.puppeteer.dev/data.db` |
-| App đã cài (bản build) | `io.github.v9n8.puppeteer` | `~/Library/Application Support/io.github.v9n8.puppeteer/data.db` |
+| **Home** | `~/.puppeteer-dev/data.db` | `~/.puppeteer/data.db` |
+| **Legacy** (app data dir của Tauri) | `~/Library/Application Support/io.github.v9n8.puppeteer.dev/data.db` | `~/Library/Application Support/io.github.v9n8.puppeteer/data.db` |
 
-Vì identifier khác nhau nên **dữ liệu dev tách riêng khỏi app thật** đang dùng hằng ngày. Thoải mái thử nghiệm.
+BE dùng **Home** khi có file marker `.migrated` trong thư mục Home, hoặc khi app data dir cũ chưa có `data.db` (máy mới, cài mới). Máy đã chạy app từ trước khi có layout Home và chưa chuyển thì vẫn ở **Legacy**. Ở Legacy BE không tạo, ghi hay đọc gì dưới thư mục Home.
 
-> README đang ghi DB ở `~/.puppeteer/data.db`, nhưng code hiện tại dùng app data dir như bảng trên. Sau lần chạy `pnpm dev` đầu tiên, kiểm tra bằng `ls ~/Library/Application\ Support/io.github.v9n8.puppeteer.dev/`.
+Tự kiểm đang ở layout nào (bản dev):
 
-Log của BE nằm cùng chỗ, trong thư mục `logs/` (`src-tauri/src/lib.rs:223`, file xoay theo ngày `puppeteer.log*`).
+```bash
+ls ~/.puppeteer-dev/.migrated                                                  # có file: Home
+ls ~/Library/Application\ Support/io.github.v9n8.puppeteer.dev/data.db         # có file mà không có .migrated: Legacy
+```
+
+Dev và app thật khác thư mục (`-dev` hoặc identifier `.dev`), nên **dữ liệu dev tách riêng khỏi app thật** đang dùng hằng ngày. Thoải mái thử nghiệm.
+
+> README ghi DB ở `~/.puppeteer/data.db`: đúng với layout Home của bản release. Bản dev dùng `~/.puppeteer-dev` (Home) hoặc app data dir có đuôi `.dev` (Legacy).
+
+Log của BE nằm cùng chỗ với `data.db`, trong thư mục `logs/` (file xoay theo ngày `puppeteer.log*`; xem `logs_dir` ở `src-tauri/src/lib.rs`).
 
 ### Migration
 
-- Migration nằm ở `src-tauri/migrations/` (hiện có `0001_init.sql`).
-- BE tự chạy migration mỗi lần khởi động (`sqlx::migrate!` ở `src-tauri/src/db.rs:10`). Không có lệnh migrate riêng.
+- Migration nằm ở `src-tauri/migrations/` (có 80+ file `NNNN_*.sql`; số kế tiếp = số lớn nhất hiện có + 1).
+- BE tự chạy migration mỗi lần khởi động (`MIGRATOR` = `sqlx::migrate!` trong `src-tauri/src/db.rs`). Không có lệnh migrate riêng.
 - `sqlx::migrate!` nhúng file SQL vào binary lúc compile, nên thêm migration mới xong phải build lại (`pnpm dev` tự làm).
-- Muốn đổi schema: **thêm file mới** (ví dụ `0002_xxx.sql`), đừng sửa file migration đã chạy. sqlx lưu checksum của migration đã áp dụng, nên sửa file cũ sẽ làm app báo lỗi lúc khởi động.
+- Muốn đổi schema: **thêm file mới** (ví dụ `<số kế tiếp>_xxx.sql`), đừng sửa file migration đã chạy. sqlx lưu checksum của migration đã áp dụng, nên sửa file cũ sẽ làm app báo lỗi lúc khởi động.
 
 ### Xem dữ liệu
 
 ```bash
-sqlite3 ~/Library/Application\ Support/io.github.v9n8.puppeteer.dev/data.db
+sqlite3 ~/.puppeteer-dev/data.db        # layout Home; Legacy: đường dẫn ở bảng trên
 sqlite> .tables
 sqlite> SELECT id, status FROM runs ORDER BY rowid DESC LIMIT 5;
 ```
 
-Hoặc mở file đó bằng GUI như TablePlus hay DB Browser for SQLite.
+`sqlite3` mở một đường dẫn không tồn tại sẽ tạo file rỗng: kiểm đúng layout trước. Hoặc mở file đó bằng GUI như TablePlus hay DB Browser for SQLite.
 
 ### Reset DB dev
 
-Tắt app trước, rồi xoá file DB (cùng file `-wal`/`-shm` nếu có). Lần chạy sau app tạo lại DB trống:
+Tắt app trước, rồi xoá file DB (cùng file `-wal`/`-shm` nếu có) của layout đang dùng. Lần chạy sau app tạo lại DB trống:
 
 ```bash
-rm ~/Library/Application\ Support/io.github.v9n8.puppeteer.dev/data.db*
+rm ~/.puppeteer-dev/data.db*                                                    # layout Home
+rm ~/Library/Application\ Support/io.github.v9n8.puppeteer.dev/data.db*         # layout Legacy
 ```
 
-> Lệnh này xoá toàn bộ dữ liệu dev (project, run, setting…). Secret như PAT nằm ở Keychain chứ không nằm trong DB, nên không bị xoá theo.
+> Lệnh này chỉ xoá DB dev (project, run, setting… nằm trong DB). Ở layout Home, các thư mục `runs/` và `projects/<slug>/` cạnh DB vẫn còn. Secret như PAT nằm ở Keychain chứ không nằm trong DB, nên không bị xoá theo.
 
 ## 6. Relay cho Remote Control (tuỳ chọn)
 

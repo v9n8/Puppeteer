@@ -6,7 +6,17 @@ Workflow: [`.github/workflows/release.yml`](../.github/workflows/release.yml).
 
 ## Cắt một bản release
 
-### 1. Đổi version (4 chỗ phải khớp tag)
+### 1. Kiểm bản Claude CLI / SDK đi kèm
+
+Bản `claude` CLI trong app đi theo SDK `@anthropic-ai/claude-agent-sdk` (`sidecar/package.json`). Trước khi đổi version, xem có bản mới không:
+
+```bash
+cd sidecar && npm outdated @anthropic-ai/claude-agent-sdk
+```
+
+Nếu có và muốn nâng, nâng trong `sidecar/` rồi chạy test sidecar (job `sidecar` trong `ci.yml`) trước khi sang bước sau.
+
+### 2. Đổi version (4 chỗ phải khớp tag)
 
 CI (job `validate`) so 4 chỗ này với tag và dừng nếu lệch:
 
@@ -19,7 +29,7 @@ CI (job `validate`) so 4 chỗ này với tag và dừng nếu lệch:
 
 Viết số không có chữ `v` (ví dụ `0.2.0`). Chỉ tag mới có `v` (`v0.2.0`).
 
-### 2. Ghi "Có gì mới"
+### 3. Ghi "Có gì mới"
 
 Trong [`src/lib/releases.json`](../src/lib/releases.json) (mảng release, mới nhất ở đầu):
 
@@ -31,22 +41,22 @@ Entry này là nguồn cho mục "Có gì mới" trong Cài đặt › Giới th
 
 Sau đó chạy `pnpm changelog` để sinh lại [`CHANGELOG.md`](../CHANGELOG.md) (bản đọc trên GitHub, README link tới). Không sửa tay file này: test `whatsNew` fail khi nó lệch với JSON.
 
-### 3. Commit, tag, push
+### 4. Commit, tag, push
 
-Sửa xong bước 1 và 2 trong **một commit**:
+Sửa xong bước 2 và 3 trong **một commit**:
 
 ```bash
 git switch main && git pull
 # ... đổi version + ghi releases.json + pnpm changelog ...
 git commit -m "RL-xx: Release v0.2.0"
 git push origin main
-git tag v0.2.0           # dạng vX.Y.Z, khớp version ở bước 1
+git tag v0.2.0           # dạng vX.Y.Z, khớp version ở bước 2
 git push origin v0.2.0
 ```
 
 Tag sai dạng (ví dụ `v0.2`, `0.2.0`) không kích hoạt workflow.
 
-### 4. CI build và đăng Release
+### 5. CI build và đăng Release
 
 | Job | Chạy trên | Làm gì |
 |---|---|---|
@@ -58,7 +68,7 @@ Tag sai dạng (ví dụ `v0.2`, `0.2.0`) không kích hoạt workflow.
 
 - **macOS quyết định release.** Windows hoặc Linux lỗi thì run báo đỏ và thiếu file của OS đó, nhưng bản macOS vẫn được đăng. Một trong hai bản macOS lỗi thì không đăng release.
 - Release được **publish ngay**, không qua draft. Khi Release lên, app đã cài thấy bản mới ở lần mở kế tiếp.
-- Workflow release không chạy test. Hãy chắc CI (`ci.yml`) trên commit được tag đã xanh, ít nhất phần macOS.
+- Workflow release không chạy test. Hãy chắc CI (`ci.yml`) trên commit được tag đã xanh (job `ci-ok`). CI chạy khi push **không có leg macOS**: `rust-macos` chỉ chạy theo lịch hằng tuần hoặc `workflow_dispatch`, `continue-on-error`, và không nằm trong `ci-ok`. Vì vậy trước khi tag, chạy test Rust trên macOS bằng tay: `gh workflow run ci.yml` (`workflow_dispatch`, xem leg `rust-macos`) hoặc `cargo test --manifest-path src-tauri/Cargo.toml` ở máy macOS.
 
 File trên Release:
 
@@ -70,7 +80,7 @@ File trên Release:
 | Linux x64 | `.AppImage`, `.deb` |
 | Chung | `latest.json`: danh sách bản mới cho auto-update |
 
-### 5. Kiểm tra sau khi CI xong
+### 6. Kiểm tra sau khi CI xong
 
 ```bash
 gh run list --workflow release --limit 1
@@ -148,7 +158,7 @@ gh secret set MACOS_CERTIFICATE_PASSWORD < ~/.puppeteer-signing/puppeteer-signin
 | Hiện tượng | Nguyên nhân thường gặp | Cách xử lý |
 |---|---|---|
 | `validate` báo `... has version X, tag is Y` | Quên đổi một trong 4 chỗ version | Xoá tag (`git tag -d vX.Y.Z && git push origin :vX.Y.Z`), sửa, commit, tag lại |
-| `validate` báo `The first entry of src/lib/releases.json has no version` hoặc `... has version X, tag is Y` | Entry đầu của `src/lib/releases.json` còn `"version": ""`, hoặc chưa thêm entry cho bản này | Xoá tag (`git tag -d vX.Y.Z && git push origin :vX.Y.Z`), điền hoặc thêm entry (bước 2), commit, tag lại |
+| `validate` báo `The first entry of src/lib/releases.json has no version` hoặc `... has version X, tag is Y` | Entry đầu của `src/lib/releases.json` còn `"version": ""`, hoặc chưa thêm entry cho bản này | Xoá tag (`git tag -d vX.Y.Z && git push origin :vX.Y.Z`), điền hoặc thêm entry (bước 3), commit, tag lại |
 | `validate` báo lỗi updater key | Có pubkey mà thiếu secret, hoặc ngược lại | Thiếu secret: đặt secret rồi chạy lại run. Thiếu pubkey: xoá tag, thêm pubkey, commit, tag lại |
 | Linux báo `failed to run linuxdeploy` | linuxdeploy chạy `ldd` và patchelf trên mọi file ELF (file chạy trên Linux) trong `resources`. Nó lỗi khi không tìm được thư viện đi kèm (ví dụ Claude CLI bản musl cần `libc.musl-x86_64.so.1`), hoặc khi patchelf làm hỏng file (Claude CLI bản glibc là binary Bun) | Bản musl: xoá trước khi bundle. Claude CLI glibc: bước `Bundle AppImage` đóng AppImage với file rỗng thế chỗ, rồi đặt lại file gốc và đóng lại. Muốn thấy file nào lỗi: chạy linuxdeploy trong container `ubuntu:22.04` với `--verbosity 1` |
 | Chỉ Windows hoặc Linux đỏ | Lỗi riêng OS đó | Bản macOS vẫn ra. Sửa rồi ra bản vá `vX.Y.Z+1` |

@@ -22,8 +22,9 @@ For install and first run, see the [project README](../README.md).
 8. [Notes, reminders and secret notes](user/notes-and-vault.md)
 9. [Scheduled prompts](user/schedules.md)
 10. [Accounts and quota](user/accounts-and-quota.md): several accounts, auto-balance, continue after a quota reset
+11. [Config health](user/config-health.md): settings that point at something that is gone
 
-Every group can be turned off in **Settings → Features**; a feature that is off stops completely and keeps its data.
+Most features can be turned off in **Settings → Features**; core parts such as Sessions, Skills, Rules and MCP stay on. Config health and Trash are always on, in the sidebar footer. A feature that is off stops completely and keeps its data.
 Page names follow the English UI text (`src/i18n/locales/en`).
 
 ## Internals
