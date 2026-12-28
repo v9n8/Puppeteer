@@ -4,7 +4,7 @@
 // created off; an agent's proposal (MCP `schedule_propose`) must be opened and saved
 // before it can be switched on.
 import { formatDateTime } from '@/lib/dateFormat'
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
@@ -47,6 +47,8 @@ import {
 defineOptions({ name: 'SchedulesView' })
 
 const { t, locale } = useI18n()
+// The weekday <label for> points at its Checkbox button, so the day text toggles it.
+const dayIdBase = useId()
 const router = useRouter()
 const projects = useProjectsStore()
 const appSettings = useAppSettingsStore()
@@ -320,18 +322,18 @@ async function remove(s: Schedule) {
           <Input v-model="form.name" size="sm" />
         </label>
         <div class="grid grid-cols-3 gap-2">
-          <label class="block space-y-1">
+          <div class="space-y-1">
             <span class="text-muted-foreground">{{ t('schedules.field.project') }}</span>
-            <AppSelect v-model="form.project_id" :options="projectOptions" />
-          </label>
-          <label class="block space-y-1">
+            <AppSelect v-model="form.project_id" :aria-label="t('schedules.field.project')" :options="projectOptions" />
+          </div>
+          <div class="space-y-1">
             <span class="text-muted-foreground">{{ t('schedules.field.engine') }}</span>
-            <AppSelect :model-value="engineSelect.value" :options="engineSelect.options" @update:model-value="pickEngine" />
-          </label>
-          <label class="block space-y-1">
+            <AppSelect :model-value="engineSelect.value" :aria-label="t('schedules.field.engine')" :options="engineSelect.options" @update:model-value="pickEngine" />
+          </div>
+          <div class="space-y-1">
             <span class="text-muted-foreground">{{ t('schedules.field.mode') }}</span>
-            <AppSelect v-model="form.permission_mode" :options="modeOptions" />
-          </label>
+            <AppSelect v-model="form.permission_mode" :aria-label="t('schedules.field.mode')" :options="modeOptions" />
+          </div>
         </div>
         <p class="text-2xs text-muted-foreground">{{ t(`schedules.modeHint.${form.permission_mode}`) }}</p>
         <label class="block space-y-1">
@@ -339,10 +341,10 @@ async function remove(s: Schedule) {
           <Textarea v-model="form.prompt" rows="5" />
         </label>
         <div class="flex flex-wrap items-end gap-2">
-          <label class="block space-y-1">
+          <div class="space-y-1">
             <span class="text-muted-foreground">{{ t('schedules.field.kind') }}</span>
-            <AppSelect v-model="form.kind" :options="kindOptions" class="w-40" />
-          </label>
+            <AppSelect v-model="form.kind" :aria-label="t('schedules.field.kind')" :options="kindOptions" class="w-40" />
+          </div>
           <label v-if="form.kind === 'interval'" class="block space-y-1">
             <span class="text-muted-foreground">{{ t('schedules.field.everyMinutes') }}</span>
             <Input
@@ -363,8 +365,9 @@ async function remove(s: Schedule) {
           </label>
         </div>
         <div v-if="form.kind === 'weekly'" class="flex flex-wrap gap-1.5">
-          <label v-for="d in WEEK" :key="d" class="flex items-center gap-1 rounded border border-border px-2 py-1">
+          <label v-for="d in WEEK" :key="d" :for="`${dayIdBase}-${d}`" class="flex items-center gap-1 rounded border border-border px-2 py-1">
             <Checkbox
+              :id="`${dayIdBase}-${d}`"
               :model-value="form.weekdays.includes(d)"
               :label="dayName(d)"
               @update:model-value="form.weekdays = toggleWeekday(form.weekdays, d)"

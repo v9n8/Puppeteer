@@ -2,6 +2,7 @@
 // Calendar event; Esc, the X and Cancel still close the editor.
 // AG-41: every field of the Calendar, MCP and Servers forms has an accessible
 // name (screen readers read the label, not "edit text").
+// AG-79: the Schedules form selects read their field name, not the value.
 // Static checks: the repo has no component-mount tests.
 // Run: node --test src/lib/__tests__/calendarEditorA11y.test.mjs
 import { test } from 'node:test'
@@ -45,4 +46,17 @@ test('every label in the forms wraps the field it names', () => {
       assert.match(label, /<(Input|Textarea|input)\b/, `${path}: ${label.slice(0, 60)} wraps a field`)
     }
   }
+})
+
+test('the Schedules form selects carry the field name and the weekday labels point at their box', () => {
+  const tpl = template(read('views/SchedulesView.vue'))
+  const selects = tpl.match(/<AppSelect\b[^>]*>/g) ?? []
+  assert.equal(selects.length, 4, 'project, engine, mode, kind')
+  for (const tag of selects) {
+    assert.match(tag, /\s:aria-label="t\('schedules\.field\.\w+'\)"/, `${tag.slice(0, 40)} has aria-label`)
+  }
+  const day = tpl.match(/<label v-for="d in WEEK"[\s\S]*?<\/label>/)?.[0] ?? ''
+  const forAttr = day.match(/^<label\b[^>]*\s:for="([^"]+)"/)?.[1]
+  assert.ok(forAttr, 'the weekday label has :for')
+  assert.match(day, new RegExp(`<Checkbox\\b[^>]*\\s:id="${forAttr.replace(/[$()`{}]/g, '\\$&')}"`), 'the Checkbox id matches')
 })
