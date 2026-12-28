@@ -320,6 +320,12 @@ await check('U slashCall and shownItem', async () => {
   assert.deepEqual(slashCall('/btw', 't', {}), sideChat)
   assert.deepEqual(slashCall('/btw why is CI red?', 't', caps), sideChat)
   assert.equal(steerNotice('/btw why?'), sideChat.notice)
+  assert.equal(steerNotice('/model gpt-x'), runOptions('model').notice)
+  // /compact and /review start a turn of their own: a steer refuses them, naming the command.
+  for (const [text, name] of [['/compact', 'compact'], ['/compact keep tests', 'compact'], ['/review', 'review'], ['/review x', 'review']]) {
+    assert.match(steerNotice(text) ?? '', new RegExp(`/${name} cannot run inside a turn: send it again as a message`), text)
+  }
+  for (const text of ['please /compact', '/Compact', '/compactor', '/review-pr', 'hello']) assert.equal(steerNotice(text), null, text)
   for (const text of ['/btwx', '/BTW', 'hỏi /btw']) assert.equal(slashCall(text, 't', {}), null, text)
   assert.ok(slashCall('/review x', 't', {}, true).notice)
   assert.equal(slashCall('/compact', 't', {}, true).method, 'thread/compact/start')

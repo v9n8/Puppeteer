@@ -57,10 +57,13 @@ export function slashCall(text, threadId, caps = codexCaps(process.env.PUPPETEER
 
 // The notice a steer gets instead of turn/steer, or null. A notice-only command
 // (`/model`, `/usage`…) is answered as startTurn answers it, so the model never
-// reads it; `/compact` and `/review` still go as a steer, as before (caps `{}`
-// keeps them calls, not notices).
+// reads it. `/compact` and `/review` start a turn of their own, which cannot run
+// inside one, so the user resends them when the turn ends (caps `{}` keeps them
+// calls here, whatever this codex has).
 export function steerNotice(text) {
-  return slashCall(text, null, {})?.notice ?? null
+  const call = slashCall(text, null, {})
+  if (call?.method) return `⚠ /${call.name} cannot run inside a turn: send it again as a message when the turn ends.`
+  return call?.notice ?? null
 }
 
 // The notice that refuses a review under another mode than the prompt's, or
