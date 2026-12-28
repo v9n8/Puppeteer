@@ -167,3 +167,83 @@ async fn switching_account_mid_turn_stores_the_id_and_resume_copies_the_transcri
     assert_eq!(synced, None);
     let _ = fs::remove_dir_all(dir);
 }
+
+/// A project path whose folder name the CLI cuts to `<first 200>-<hash>`.
+fn long_project_path() -> (String, String) {
+    let path = format!("/tmp/{}", "p".repeat(240));
+    let head = crate::commands::claude_project_dir::encode_project_dir(&path)[..200].to_string();
+    (path, head)
+}
+
+#[tokio::test]
+async fn a_long_project_path_copies_into_the_folder_the_cli_cut() {
+    let dir = temp_dir("claude-mirror-long");
+    let db = db_with_accounts(dir.to_str().unwrap()).await;
+    let account = dir.join("account");
+    let (project_path, head) = long_project_path();
+    let cut = account.join("projects").join(format!("{head}-abc"));
+    fs::create_dir_all(&cut).unwrap();
+    let live = dir.join("live.jsonl");
+    fs::write(&live, "turn 1\n").unwrap();
+
+    let got = mirror_claude_transcript_for_account(&db, &project_path, "s1", live.to_str(), account.to_str())
+        .await
+        .unwrap();
+    let dest = cut.join("s1.jsonl");
+    assert_eq!(got.as_deref(), Some(dest.as_path()));
+    assert_eq!(fs::read_to_string(&dest).unwrap(), "turn 1\n");
+    assert!(!claude_transcript_cut_unknown(account.to_str(), &project_path));
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn a_long_project_path_without_a_cut_folder_copies_nothing() {
+    let dir = temp_dir("claude-mirror-long-none");
+    let db = db_with_accounts(dir.to_str().unwrap()).await;
+    let account = dir.join("account");
+    let (project_path, _) = long_project_path();
+    let live = dir.join("live.jsonl");
+    fs::write(&live, "turn 1\n").unwrap();
+
+    let got = mirror_claude_transcript_for_account(&db, &project_path, "s1", live.to_str(), account.to_str())
+        .await
+        .unwrap();
+    assert_eq!(got, None);
+    assert!(!account.join("projects").exists(), "no folder made under a guessed name");
+    assert!(claude_transcript_cut_unknown(account.to_str(), &project_path));
+    // A name the CLI does not cut is never "unknown", made or not.
+    assert!(!claude_transcript_cut_unknown(account.to_str(), "/tmp/puppeteer-mirror-project"));
+    // The resume's run log blames the long path only when there was a transcript to copy.
+    assert!(claude_transcript_too_long_to_copy(&db, &project_path, "s1", live.to_str(), account.to_str()).await);
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn a_long_project_path_whose_transcript_is_gone_is_not_called_too_long() {
+    let dir = temp_dir("claude-mirror-long-gone");
+    let db = db_with_accounts(dir.to_str().unwrap()).await;
+    let account = dir.join("account");
+    let (project_path, _) = long_project_path();
+    // Storage cleanup removed the recorded transcript: "no longer exists" is the reason, not the path.
+    let live = dir.join("live.jsonl");
+    let got = mirror_claude_transcript_for_account(&db, &project_path, "s1", live.to_str(), account.to_str())
+        .await
+        .unwrap();
+    assert_eq!(got, None);
+    assert!(claude_transcript_cut_unknown(account.to_str(), &project_path));
+    assert!(!claude_transcript_too_long_to_copy(&db, &project_path, "s1", live.to_str(), account.to_str()).await);
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_resume_says_why_a_long_path_was_not_copied() {
+    let resume = include_str!("resume.rs").replace("\r\n", "\n");
+    let at = |s: &str| resume.find(s).unwrap_or_else(|| panic!("missing {s}"));
+    let check = at("claude_transcript_too_long_to_copy(db.inner(), &cwd, sid, transcript_path.as_deref(), account_dir)");
+    assert!(at("mirror_claude_transcript_for_account(") < check, "checked after the mirror");
+    let (branch, generic) = (at("} else if path_too_long {"), at("no longer exists; started a new session"));
+    assert!(branch < generic, "before the generic missing-transcript line");
+    let line = &resume[branch..generic];
+    assert!(line.contains("path is too long to copy the session to the selected account"));
+    assert!(line.contains("earlier context is not available to the agent"));
+}

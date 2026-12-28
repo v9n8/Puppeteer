@@ -257,6 +257,14 @@ pub(crate) async fn resume_run_with(
             (mirrored.is_some(), mirrored)
         }
     };
+    // The CLI cut this path's folder name and the account has no such folder: nothing was copied.
+    let path_too_long = match session_id.as_deref() {
+        Some(sid) if engine == "claude" && !transcript_available => {
+            let account_dir = claude_account.as_ref().map(|a| a.config_dir.as_str());
+            claude_transcript_too_long_to_copy(db.inner(), &cwd, sid, transcript_path.as_deref(), account_dir).await
+        }
+        _ => false,
+    };
     // A Rewind (runs::rewind) left the engine a cut to apply at this resume: go
     // on from an earlier point of the session, or start a new one. A fork's
     // record already accounts for any cut in the part it copied.
@@ -647,6 +655,11 @@ pub(crate) async fn resume_run_with(
         } else if rewound_to_start {
             buf.push_str(&format!(
                 "[stderr] --- rewound to before the session's first turn; started a new session at {} ---\n",
+                started_at
+            ));
+        } else if path_too_long {
+            buf.push_str(&format!(
+                "[stderr] --- this project's path is too long to copy the session to the selected account; started a new session at {} (earlier context is not available to the agent) ---\n",
                 started_at
             ));
         } else {

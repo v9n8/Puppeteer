@@ -40,6 +40,17 @@ pub(crate) fn store_dirs(store: &Path, cwd: &str) -> Vec<PathBuf> {
     dirs
 }
 
+/// The folder a copy of a session started in `cwd` goes to in `store`: the name itself (the
+/// caller makes it), or for a cut name the first folder [`store_dirs`] finds. `None` for a cut
+/// name `store` has no folder for yet, as the CLI's hash is not recomputed (see the module doc).
+pub(crate) fn account_project_dir(store: &Path, cwd: &str) -> Option<PathBuf> {
+    let name = encode_project_dir(cwd);
+    if name.len() <= CLI_NAME_MAX {
+        return Some(store.join(name));
+    }
+    store_dirs(store, cwd).into_iter().next()
+}
+
 /// `name` starts with the cut-name `prefix`, ignoring ASCII case when `fold`: on Windows the SDK
 /// lowercases both sides of this scan, as NTFS ignores case (`C:\` vs `c:\` in a stored cwd).
 fn has_cut_prefix(name: &str, prefix: &str, fold: bool) -> bool {
@@ -135,5 +146,22 @@ mod tests {
         assert!(!name_may_match("-x-other", "/x/app"));
         let other = format!("{}d{}-abc123", &head[..150], &head[151..]);
         assert!(!name_may_match(&other, &long));
+    }
+
+    #[test]
+    fn an_account_folder_is_the_name_itself_or_the_cut_one_already_there() {
+        let store = temp_store("account");
+        // A name up to 200 is the folder itself, made or not.
+        let short = "/x/app";
+        assert_eq!(account_project_dir(&store, short), Some(store.join("-x-app")));
+        // A cut name has no folder until the CLI made one: its hash is not guessed.
+        let cwd = format!("/{}", "d".repeat(249));
+        assert_eq!(account_project_dir(&store, &cwd), None);
+        let head = &encode_project_dir(&cwd)[..CLI_NAME_MAX];
+        for dir in [format!("{head}-zz9"), format!("{head}-abc")] {
+            fs::create_dir_all(store.join(dir)).unwrap();
+        }
+        assert_eq!(account_project_dir(&store, &cwd), Some(store.join(format!("{head}-abc"))));
+        let _ = fs::remove_dir_all(&store);
     }
 }

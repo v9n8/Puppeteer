@@ -38,7 +38,7 @@ mod start_payload;
 pub use start_payload::StartRunPayload;
 mod start_wiring;
 mod trash_ops;
-use super::{sessions, skill_proposals, transcript_lines};
+use super::{claude_project_dir::account_project_dir, sessions, skill_proposals, transcript_lines};
 pub use account::{set_run_claude_account, set_run_claude_account_inner, set_run_codex_account};
 pub use cancel::*;
 pub use log_page::{get_run_log, get_run_log_forward, get_run_log_page, get_run_log_path, get_run_log_revision, LogSource, RunLogRevision};
@@ -819,31 +819,41 @@ pub async fn rename_run(db: State<'_, Db>, run_id: String, title: String) -> Res
     Ok(())
 }
 
-fn global_claude_transcript_path(project_path: &str, session_id: &str) -> Option<PathBuf> {
-    let home = crate::home::home_dir()?;
-    Some(
-        PathBuf::from(home)
-            .join(".claude")
-            .join("projects")
-            .join(crate::commands::sessions::encode_project_dir(project_path))
-            .join(format!("{session_id}.jsonl")),
-    )
+/// A Claude profile's transcript store: `<config>/projects`, or `~/.claude/projects` without one.
+fn claude_projects_store(config_dir: Option<&str>) -> Option<PathBuf> {
+    match config_dir.map(str::trim).filter(|v| !v.is_empty()) {
+        Some(dir) => Some(Path::new(dir).join("projects")),
+        None => Some(crate::home::home_dir()?.join(".claude").join("projects")),
+    }
 }
 
+/// `None` also for a project whose folder name the CLI cuts while the profile has no such folder yet.
 fn claude_transcript_path_for_account(
     config_dir: Option<&str>,
     project_path: &str,
     session_id: &str,
 ) -> Option<PathBuf> {
-    match config_dir.map(str::trim).filter(|v| !v.is_empty()) {
-        Some(dir) => Some(
-            Path::new(dir)
-                .join("projects")
-                .join(crate::commands::sessions::encode_project_dir(project_path))
-                .join(format!("{session_id}.jsonl")),
-        ),
-        None => global_claude_transcript_path(project_path, session_id),
-    }
+    let dir = account_project_dir(&claude_projects_store(config_dir)?, project_path)?;
+    Some(dir.join(format!("{session_id}.jsonl")))
+}
+
+/// The profile cannot take a copy of a session of `project_path`: the CLI cuts that folder name and
+/// appends a hash a copy cannot guess, and the profile has no such folder yet.
+fn claude_transcript_cut_unknown(config_dir: Option<&str>, project_path: &str) -> bool {
+    claude_projects_store(config_dir).is_some_and(|store| account_project_dir(&store, project_path).is_none())
+}
+
+/// A transcript of the session exists but was not copied for the reason above. A transcript
+/// that is gone (e.g. storage cleanup) is that, not a long path.
+async fn claude_transcript_too_long_to_copy(
+    db: &Db,
+    project_path: &str,
+    session_id: &str,
+    transcript_path: Option<&str>,
+    config_dir: Option<&str>,
+) -> bool {
+    claude_transcript_cut_unknown(config_dir, project_path)
+        && find_existing_claude_transcript(db, project_path, session_id, transcript_path).await.is_some()
 }
 
 /// The copy to resume from: the recorded one, unless a copy in another store has a
@@ -873,6 +883,10 @@ pub(crate) async fn mirror_claude_transcript_for_account(
     let Some(dest) =
         claude_transcript_path_for_account(target_config_dir, project_path, session_id)
     else {
+        if claude_transcript_too_long_to_copy(db, project_path, session_id, transcript_path, target_config_dir).await {
+            // An account switch has no run log; a resume also says so in its log.
+            tracing::warn!(event = "claude_transcript_not_copied", reason = "project_path_too_long");
+        }
         return Ok(None);
     };
     // The target profile may already hold an older copy (the run used this

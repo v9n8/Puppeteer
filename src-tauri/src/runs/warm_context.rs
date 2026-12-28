@@ -118,9 +118,16 @@ fn fingerprint_within(cwd: &Path, config_dir: Option<&Path>, max_entries: usize)
         }
     }
     if let Some(config_dir) = config_dir {
-        // The CLI's auto memory; the transcripts beside it change every turn.
-        let slug = crate::commands::sessions::encode_project_dir(&cwd.to_string_lossy());
-        walk_into(&config_dir.join("projects").join(slug).join("memory"), 0, &mut walk);
+        // The CLI's auto memory; the transcripts beside it change every turn. Only a memory
+        // folder that exists counts: for a cut name the folder appears with the first turn, and
+        // an absent memory must hash the same before and after.
+        let store = config_dir.join("projects");
+        let memory = crate::commands::claude_project_dir::account_project_dir(&store, &cwd.to_string_lossy())
+            .map(|dir| dir.join("memory"))
+            .filter(|memory| lookup(memory).is_some());
+        if let Some(memory) = memory {
+            walk_into(&memory, 0, &mut walk);
+        }
     }
     (!walk.over).then(|| walk.hasher.finish())
 }

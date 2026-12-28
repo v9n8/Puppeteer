@@ -122,6 +122,30 @@ fn memory_counts_and_transcripts_do_not() {
 }
 
 #[test]
+fn a_long_cwd_hashes_the_memory_of_the_folder_the_cli_cut() {
+    let t = Tree::new();
+    // Its folder name is over 200, so the CLI keeps it as `<first 200>-<hash>`.
+    let cwd = t.root.join("x".repeat(210));
+    let head = crate::commands::claude_project_dir::encode_project_dir(&cwd.to_string_lossy())[..200].to_string();
+    let memory = t.config.join("projects").join(format!("{head}-abc")).join("memory").join("MEMORY.md");
+    write(&memory, "one");
+    let base = context_fingerprint(&cwd, Some(&t.config));
+    write(&memory, "two, longer");
+    assert_ne!(base, context_fingerprint(&cwd, Some(&t.config)), "memory edited");
+}
+
+#[test]
+fn a_cut_folder_without_memory_keeps_the_fingerprint() {
+    let t = Tree::new();
+    let cwd = t.root.join("x".repeat(210));
+    let head = crate::commands::claude_project_dir::encode_project_dir(&cwd.to_string_lossy())[..200].to_string();
+    let base = context_fingerprint(&cwd, Some(&t.config));
+    // The CLI makes the cut folder in the first turn; no memory there yet.
+    fs::create_dir_all(t.config.join("projects").join(format!("{head}-abc"))).unwrap();
+    assert_eq!(base, context_fingerprint(&cwd, Some(&t.config)), "nothing the CLI reads changed");
+}
+
+#[test]
 fn an_mtime_alone_changes_it() {
     let t = Tree::new();
     let rule = t.cwd.join(".claude").join("rules").join("r.md");

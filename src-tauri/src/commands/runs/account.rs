@@ -70,7 +70,8 @@ pub async fn set_run_claude_account_inner(
 
     // The running turn is still writing its transcript under the old account,
     // so a copy now would miss its end. `resume_run` mirrors the transcript into
-    // the new profile before the next turn anyway.
+    // the new profile before the next turn, unless the CLI cuts the project's
+    // folder name and that profile has no such folder yet (its run log says so).
     if status == "running" {
         sqlx::query("UPDATE runs SET claude_account_id = ? WHERE id = ?")
             .bind(account_id)
