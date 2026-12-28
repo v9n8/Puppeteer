@@ -10,7 +10,7 @@ import { computed, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { ArrowRight, Globe, RefreshCw } from 'lucide-vue-next'
-import { Banner, Button, Card } from '@/components/ui'
+import { Banner, Button, Card, CountPill } from '@/components/ui'
 import McpDiscoveryRows from '@/components/settings/McpDiscoveryRows.vue'
 import { blockedCountOf, projectSections } from '@/lib/mcpDiscovery'
 import { settingsLocation } from '@/lib/settingsSections'
@@ -51,11 +51,12 @@ const SUGGESTIONS = settingsLocation({ section: 'mcp' }, { tab: 'suggested' })
     <template #header>
       <Globe class="h-3.5 w-3.5 text-muted-foreground" />
       <span class="text-xs font-semibold">{{ t('mcp.discovery.projectTitle') }}</span>
-      <span
+      <CountPill
         v-if="view && view.blockedCount > 0"
-        class="flex h-4 min-w-4 items-center justify-center rounded-full bg-warning/15 px-1 text-2xs font-semibold leading-none text-warning"
-        :title="t('mcp.discovery.blockedTitle')"
-      >{{ view.blockedCount }}</span>
+        size="sm"
+        tone="warning"
+        :label="t('mcp.discovery.blockedTitle')"
+      >{{ view.blockedCount }}</CountPill>
       <span v-if="view?.probing" class="truncate text-2xs text-muted-foreground">{{ t('mcp.discovery.probing') }}</span>
       <Button
         variant="ghost"

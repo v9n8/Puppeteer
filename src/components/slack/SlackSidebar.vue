@@ -24,7 +24,7 @@ import {
   Search,
   X,
 } from 'lucide-vue-next'
-import { AppSelect, Banner, Button, DropdownItem, DropdownMenu, Input, SegmentedControl } from '@/components/ui'
+import { AppSelect, Banner, Button, CountPill, DropdownItem, DropdownMenu, Input, SegmentedControl } from '@/components/ui'
 import { relativeAge } from '@/lib/itemText'
 import { enterUnlessIme } from '@/lib/imeKey'
 import { formatFullDate, groupThreads } from '@/lib/slackThreadUtils'
@@ -319,13 +319,14 @@ function rowAgeTitle(th: SlackThreadSummary): string {
                     <Link2 class="h-3 w-3" />
                     <template v-if="th.linkedRunCount > 1">{{ th.linkedRunCount }}</template>
                   </span>
-                  <span
+                  <CountPill
                     v-if="th.newCount > 0"
-                    class="flex h-4 min-w-[16px] shrink-0 items-center justify-center rounded-full bg-primary px-1 text-2xs font-semibold leading-none text-primary-foreground"
-                    :title="t('slackThread.sidebar.newCount', { count: th.newCount })"
+                    size="sm"
+                    tone="primary"
+                    :label="t('slackThread.sidebar.newCount', { count: th.newCount })"
                   >
                     {{ th.newCount }}
-                  </span>
+                  </CountPill>
                   <span
                     class="shrink-0 text-2xs tabular-nums text-muted-foreground/80"
                     :title="rowAgeTitle(th)"

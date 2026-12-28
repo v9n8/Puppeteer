@@ -7,6 +7,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { FileText, Inbox, MessageSquare, Settings2 } from 'lucide-vue-next'
+import { CountPill } from '@/components/ui'
 
 export type ControllerTab = 'inbox' | 'runs' | 'note' | 'project'
 
@@ -50,12 +51,14 @@ const visible = computed(() => TABS.filter((item) => !props.hidden?.includes(ite
     >
       <span class="relative">
         <component :is="item.icon" class="h-5 w-5" />
-        <span
+        <CountPill
           v-if="item.id === 'inbox' && inboxCount > 0"
-          class="absolute -top-1.5 -right-2.5 min-w-4 h-4 px-1 rounded-full bg-warning text-2xs leading-4 text-warning-foreground text-center"
+          size="sm"
+          tone="warning"
+          class="absolute -top-1.5 -right-2.5"
         >
           {{ inboxCount > 99 ? '99+' : inboxCount }}
-        </span>
+        </CountPill>
       </span>
       {{ t(`controller.tabs.${item.id}`) }}
     </button>

@@ -5,7 +5,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Plus, FolderOpen, GitBranch, Github, Gitlab, Trash2, AlertTriangle } from 'lucide-vue-next'
-import { Button, Input, Badge, Modal } from '@/components/ui'
+import { Button, Input, Badge, CountPill, Modal } from '@/components/ui'
 import type { DetectedProjectInfo, DetectedRepo } from '@/stores/projects'
 import { parseRepoUrl, repoKey } from '@/lib/repoUrl'
 import { enterUnlessIme } from '@/lib/imeKey'
@@ -128,10 +128,7 @@ function submit() {
                 <GitBranch class="h-3 w-3" />
                 {{ t('projects.repositories') }}
               </label>
-              <span
-                v-if="pendingRepos.length"
-                class="flex h-4 min-w-4 items-center justify-center rounded-full bg-muted px-1 text-2xs font-medium text-muted-foreground leading-none"
-              >{{ pendingRepos.length }}</span>
+              <CountPill v-if="pendingRepos.length" size="sm">{{ pendingRepos.length }}</CountPill>
               <span v-if="pending.repos.length > 0" class="text-2xs text-success font-medium">
                 {{ t('projects.autoDetected', { count: pending.repos.length }) }}
               </span>

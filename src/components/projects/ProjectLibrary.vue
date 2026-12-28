@@ -5,7 +5,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AlertCircle, Library } from 'lucide-vue-next'
-import { Badge, Banner, Button, Card } from '@/components/ui'
+import { Badge, Banner, Button, Card, CountPill } from '@/components/ui'
 import LibraryKindTabs from '@/components/library/LibraryKindTabs.vue'
 import ProjectConflicts from '@/components/projects/ProjectConflicts.vue'
 import { backendErrorText } from '@/lib/backendError'
@@ -101,10 +101,7 @@ watch(projectId, async () => {
       <template #header>
         <Library class="h-3.5 w-3.5 text-muted-foreground" />
         <span class="text-xs font-semibold">{{ t('library.subtitle') }}</span>
-        <span
-          v-if="files.length > 0"
-          class="flex h-4 min-w-4 items-center justify-center rounded-full bg-muted px-1 text-2xs font-medium text-muted-foreground leading-none"
-        >{{ files.length }}</span>
+        <CountPill v-if="files.length > 0" size="sm">{{ files.length }}</CountPill>
         <RouterLink
           :to="libraryLink()"
           class="ml-auto inline-flex min-h-7 shrink-0 items-center px-2 text-2xs text-primary hover:underline"

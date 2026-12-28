@@ -6,7 +6,7 @@ import { computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useMyPrsStore } from '@/stores/myPrs'
 import { groupLabelKey, groupMyPrs } from '@/lib/myPrs'
-import { Banner, Button, EmptyState, Skeleton } from '@/components/ui'
+import { Banner, Button, CountPill, EmptyState, Skeleton } from '@/components/ui'
 import MyPrRow from './MyPrRow.vue'
 import PrInboxAccountErrors from './PrInboxAccountErrors.vue'
 import { GitPullRequest, RefreshCw } from 'lucide-vue-next'
@@ -94,9 +94,9 @@ const groups = computed(() => groupMyPrs(store.items).flatMap((g) => {
       <section v-for="g in groups" :key="g.group" class="flex flex-col gap-2">
         <h2 class="flex min-h-8 items-center gap-2 text-md font-semibold">
           {{ g.label }}
-          <span class="flex h-4 min-w-4 items-center justify-center rounded-full bg-muted px-1.5 text-2xs font-medium text-muted-foreground">
+          <CountPill size="sm">
             {{ g.items.length }}
-          </span>
+          </CountPill>
         </h2>
         <MyPrRow v-for="item in g.items" :key="item.key" :item="item" :now="now" />
       </section>

@@ -4,6 +4,7 @@
 // holds controls beside the title (outside the heading, so not in its name).
 import { useI18n } from 'vue-i18n'
 import { ChevronRight } from 'lucide-vue-next'
+import { CountPill } from '@/components/ui'
 
 defineProps<{
   title: string
@@ -25,9 +26,9 @@ const { t } = useI18n()
         @click="emit('open')"
       >
         <span class="truncate group-hover/section:text-primary transition-colors">{{ title }}</span>
-        <span class="flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-muted px-1.5 text-2xs font-medium text-muted-foreground">
+        <CountPill size="sm">
           {{ count }}
-        </span>
+        </CountPill>
         <ChevronRight class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
       </button>
     </h2>

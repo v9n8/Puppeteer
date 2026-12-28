@@ -9,7 +9,7 @@ import { useI18n } from 'vue-i18n'
 import { onClickOutside } from '@vueuse/core'
 import { useEscapeClose } from '@/composables/useEscapeClose'
 import { usePopoverFocus } from '@/composables/usePopoverFocus'
-import { Button, Checkbox, DropdownLabel, Input } from '@/components/ui'
+import { Button, Checkbox, CountPill, DropdownLabel, Input } from '@/components/ui'
 import type { PrFilterOption, PrFilterOptions, PrFilters } from '@/lib/prInboxFilters'
 import { ListFilter } from 'lucide-vue-next'
 
@@ -88,12 +88,9 @@ function toggle(dimension: PrFilterDimension, value: string) {
     >
       <ListFilter class="h-3.5 w-3.5" />
       <span class="hidden @[30rem]/toolbar:inline">{{ t('prInbox.filters.button') }}</span>
-      <span
-        v-if="activeCount > 0"
-        class="flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-2xs font-medium text-primary-foreground"
-      >
+      <CountPill v-if="activeCount > 0" size="sm" tone="primary">
         {{ activeCount }}
-      </span>
+      </CountPill>
     </Button>
 
     <div

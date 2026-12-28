@@ -7,7 +7,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Server } from 'lucide-vue-next'
-import { Badge, Banner, Card, ToggleSwitch } from '@/components/ui'
+import { Badge, Banner, Card, CountPill, ToggleSwitch } from '@/components/ui'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useToast } from '@/composables/useToast'
 import { composerDefaults } from '@/lib/composerChips'
@@ -129,10 +129,7 @@ watch(() => mcpStore.revision, () => { void loadProjectMcpServers() })
     <template #header>
       <Server class="h-3.5 w-3.5 text-muted-foreground" />
       <span class="text-xs font-semibold">{{ t('projectDetail.mcpServers') }}</span>
-      <span
-        v-if="ownOnCount > 0"
-        class="flex h-4 min-w-4 items-center justify-center rounded-full bg-muted px-1 text-2xs font-medium text-muted-foreground leading-none"
-      >{{ ownOnCount }}</span>
+      <CountPill v-if="ownOnCount > 0" size="sm">{{ ownOnCount }}</CountPill>
       <RouterLink :to="MCP_ROUTE" class="ml-auto text-2xs text-primary hover:underline">{{ t('projectDetail.manage') }}</RouterLink>
     </template>
 

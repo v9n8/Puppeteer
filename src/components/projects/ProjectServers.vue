@@ -4,7 +4,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CheckCircle2, Rocket, ShieldCheck, Trash2, XCircle } from 'lucide-vue-next'
-import { Badge, Button, Card, InfoTip, ToggleSwitch } from '@/components/ui'
+import { Badge, Button, Card, CountPill, InfoTip, ToggleSwitch } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
@@ -115,10 +115,7 @@ watch(projectId, loadProjectServers, { immediate: true })
       <template #header>
         <Rocket class="h-3.5 w-3.5 text-muted-foreground" />
         <span class="text-xs font-semibold">{{ t('projectDetail.deployTargets') }}</span>
-        <span
-          v-if="projectServers.length > 0"
-          class="flex h-4 min-w-4 items-center justify-center rounded-full bg-muted px-1 text-2xs font-medium text-muted-foreground leading-none"
-        >{{ projectServers.length }}</span>
+        <CountPill v-if="projectServers.length > 0" size="sm">{{ projectServers.length }}</CountPill>
         <RouterLink to="/servers" class="ml-auto text-2xs text-primary hover:underline">{{ t('projectDetail.manage') }}</RouterLink>
       </template>
 

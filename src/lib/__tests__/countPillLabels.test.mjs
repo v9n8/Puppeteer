@@ -44,13 +44,16 @@ test('every count pill on a workspace tab carries a label, not a bare title', ()
   assert.match(src, /t\('misc\.tabs\.waiting', \{ n: stateOf\(tab\.projectId\)\.pending \}, stateOf\(tab\.projectId\)\.pending\)/)
 })
 
-test('the four dock counts carry a tooltip and screen-reader text, the number hidden from readers', () => {
+test('the four dock counts are small CountPills with a label, not a bare title', () => {
   const src = read('components/ActiveRunsDock.vue')
-  const counts = tagsOf(src, /<span\s+v-(?:else-)?if="(?:waitingCount|doneCount) > 0"/g)
+  const counts = tagsOf(src, /<CountPill\b/g)
   assert.equal(counts.length, 4)
-  for (const tag of counts) assert.match(tag, /:title="(?:waitingLabel|doneLabel)"/, tag)
-  assert.equal(src.match(/<span aria-hidden="true">\{\{ (?:waitingCount|doneCount) \}\}<\/span>/g)?.length, 4)
-  assert.equal(src.match(/<span class="sr-only">\{\{ (?:waitingLabel|doneLabel) \}\}<\/span>/g)?.length, 4)
+  for (const tag of counts) {
+    assert.match(tag, /\bsize="sm"/, tag)
+    assert.match(tag, /v-(?:else-)?if="(?:waitingCount|doneCount) > 0"/, tag)
+    assert.match(tag, /:label="(?:waitingLabel|doneLabel)"/, tag)
+    assert.doesNotMatch(tag, /:title="/, tag)
+  }
   assert.match(src, /t\('misc\.activeRuns\.waitingCount', \{ n: waitingCount\.value \}, waitingCount\.value\)/)
   assert.match(src, /t\('misc\.activeRuns\.doneCount', \{ n: doneCount\.value \}, doneCount\.value\)/)
 })

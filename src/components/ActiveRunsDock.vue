@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import { Activity, ChevronDown, ChevronUp } from 'lucide-vue-next'
 import ActiveRunRow from '@/components/activeRuns/ActiveRunRow.vue'
 import ActiveRunsPopup from '@/components/activeRuns/ActiveRunsPopup.vue'
+import { CountPill } from '@/components/ui'
 import { useActiveRunRows } from '@/composables/useActiveRunRows'
 import { DOCK_MAX_ROWS, type DockMode } from '@/lib/dockMode'
 
@@ -50,22 +51,8 @@ function seeAll() {
           <span class="min-w-0 flex-1 truncate text-xs">
             {{ t('misc.activeRuns.compactLabel', { n: displayRows.length }, displayRows.length) }}
           </span>
-          <span
-            v-if="waitingCount > 0"
-            class="flex h-4 min-w-[16px] items-center justify-center rounded-full bg-warning px-1 text-2xs font-medium text-warning-foreground leading-none"
-            :title="waitingLabel"
-          >
-            <span aria-hidden="true">{{ waitingCount }}</span>
-            <span class="sr-only">{{ waitingLabel }}</span>
-          </span>
-          <span
-            v-else-if="doneCount > 0"
-            class="flex h-4 min-w-[16px] items-center justify-center rounded-full bg-success px-1 text-2xs font-medium text-success-foreground leading-none"
-            :title="doneLabel"
-          >
-            <span aria-hidden="true">{{ doneCount }}</span>
-            <span class="sr-only">{{ doneLabel }}</span>
-          </span>
+          <CountPill v-if="waitingCount > 0" size="sm" tone="warning" :label="waitingLabel">{{ waitingCount }}</CountPill>
+          <CountPill v-else-if="doneCount > 0" size="sm" tone="success" :label="doneLabel">{{ doneCount }}</CountPill>
         </button>
       </ActiveRunsPopup>
       <button
@@ -84,22 +71,8 @@ function seeAll() {
         <span class="flex h-7 min-w-0 flex-1 items-center">
           <span class="truncate">{{ t('misc.activeRuns.heading') }}</span>
         </span>
-        <span
-          v-if="waitingCount > 0"
-          class="flex h-4 min-w-[16px] items-center justify-center rounded-full bg-warning px-1 text-2xs font-medium text-warning-foreground leading-none"
-          :title="waitingLabel"
-        >
-          <span aria-hidden="true">{{ waitingCount }}</span>
-          <span class="sr-only">{{ waitingLabel }}</span>
-        </span>
-        <span
-          v-else-if="doneCount > 0"
-          class="flex h-4 min-w-[16px] items-center justify-center rounded-full bg-success px-1 text-2xs font-medium text-success-foreground leading-none"
-          :title="doneLabel"
-        >
-          <span aria-hidden="true">{{ doneCount }}</span>
-          <span class="sr-only">{{ doneLabel }}</span>
-        </span>
+        <CountPill v-if="waitingCount > 0" size="sm" tone="warning" :label="waitingLabel">{{ waitingCount }}</CountPill>
+        <CountPill v-else-if="doneCount > 0" size="sm" tone="success" :label="doneLabel">{{ doneCount }}</CountPill>
         <button
           type="button"
           class="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"

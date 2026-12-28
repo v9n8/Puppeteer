@@ -16,7 +16,7 @@ import { composerDefaults } from '@/lib/composerChips'
 import { backendErrorText } from '@/lib/backendError'
 import { useProjectsStore } from '@/stores/projects'
 import {
-  Button, Skeleton, ContextMenu, DropdownItem, DropdownSeparator, EmptyState, PageHeader, Banner, SegmentedControl,
+  Button, Skeleton, ContextMenu, CountPill, DropdownItem, DropdownSeparator, EmptyState, PageHeader, Banner, SegmentedControl,
 } from '@/components/ui'
 import PrInboxCard from '@/components/prInbox/PrInboxCard.vue'
 import MyPrList from '@/components/prInbox/MyPrList.vue'
@@ -737,9 +737,9 @@ async function reviewAll(group: PrGroup) {
               >
                 {{ groupLabel(group) }}
               </span>
-              <span class="flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-muted px-1.5 text-2xs font-medium text-muted-foreground">
+              <CountPill size="sm">
                 {{ group.items.length }}
-              </span>
+              </CountPill>
               <span v-if="group.unreviewedCount > 0" class="hidden @[36rem]/list:inline shrink-0 text-2xs text-warning">
                 {{ t('prInbox.unreviewed', group.unreviewedCount) }}
               </span>

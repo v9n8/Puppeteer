@@ -27,7 +27,7 @@ import { computed, ref, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useEventListener, useMediaQuery } from '@vueuse/core'
 import { Folder, Kanban, List, ListFilter, RefreshCw, Search, Table2, X } from 'lucide-vue-next'
-import { AppSelect, Button, Drawer, InfoTip, Input, SegmentedControl, Skeleton } from '@/components/ui'
+import { AppSelect, Button, CountPill, Drawer, InfoTip, Input, SegmentedControl, Skeleton } from '@/components/ui'
 import NoteColumnsPopover from '@/components/notes/NoteColumnsPopover.vue'
 import NoteFilterChips from '@/components/notes/NoteFilterChips.vue'
 import NoteKanban from '@/components/notes/NoteKanban.vue'
@@ -254,12 +254,9 @@ defineExpose({
         <Button v-if="narrow" variant="outline" size="sm" class="shrink-0" @click="drawerOpen = true">
           <ListFilter class="h-3.5 w-3.5" />
           {{ t('noteList.filters') }}
-          <span
-            v-if="filterGroups"
-            class="flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-2xs font-medium tabular-nums text-primary-foreground"
-          >
+          <CountPill v-if="filterGroups" size="sm" tone="primary" class="tabular-nums">
             {{ filterGroups }}
-          </span>
+          </CountPill>
         </Button>
         <div class="relative min-w-0 flex-1">
           <Search

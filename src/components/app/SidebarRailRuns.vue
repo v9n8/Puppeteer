@@ -9,6 +9,7 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { Activity, Cog } from 'lucide-vue-next'
 import ActiveRunsPopup from '@/components/activeRuns/ActiveRunsPopup.vue'
+import { CountPill } from '@/components/ui'
 import { useActiveRunRows } from '@/composables/useActiveRunRows'
 import { useBackgroundProcessesStore } from '@/stores/backgroundProcesses'
 
@@ -35,12 +36,9 @@ const tip = computed(() =>
       :aria-label="tip"
     >
       <Activity class="h-4 w-4" />
-      <span
-        class="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-2xs font-medium leading-none"
-        :class="waitingCount > 0 ? 'bg-warning text-warning-foreground' : 'bg-primary text-primary-foreground'"
-      >
+      <CountPill size="sm" :tone="waitingCount > 0 ? 'warning' : 'primary'" class="absolute -right-0.5 -top-0.5">
         {{ total }}
-      </span>
+      </CountPill>
     </button>
   </ActiveRunsPopup>
   <RouterLink
@@ -51,8 +49,8 @@ const tip = computed(() =>
     :aria-label="t('processes.dock.label', { n: stray }, stray)"
   >
     <Cog class="h-4 w-4" />
-    <span class="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-warning px-1 text-2xs font-medium leading-none text-warning-foreground">
+    <CountPill size="sm" tone="warning" class="absolute -right-0.5 -top-0.5">
       {{ stray }}
-    </span>
+    </CountPill>
   </RouterLink>
 </template>

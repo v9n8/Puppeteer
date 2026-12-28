@@ -178,7 +178,7 @@ its API. A new primitive in `src/components/ui/` gets a row here
 
 | Primitive | Use when |
 |---|---|
-| `CountPill` | a number beside a title, tab or sidebar row; `tone` `default` / `warning` / `danger` / `info`, `label` names the count for the tooltip and screen readers |
+| `CountPill` | a number beside a title, tab or sidebar row; `tone` `default` / `warning` / `danger` / `info` / `success` / `primary`, `label` names the count for the tooltip and screen readers; `size="sm"` (16px, grows with the text size) on a sidebar rail icon, the runs dock, the phone tab bar, a group heading or a card header, never a hand-written `h-4` chip |
 | `Skeleton` | content is loading and its layout is known: compose blocks that mirror it (icon, text lines, badges); size and rounding by class |
 | `Textarea` | multi-line text: Input's look and sizes (§2) plus vertical resize |
 | `TimePicker` | a time of day (`HH:mm`, hours and minutes), the partner of `DatePicker` |
