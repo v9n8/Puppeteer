@@ -23,6 +23,7 @@ For install and first run, see the [project README](../README.md).
 9. [Scheduled prompts](user/schedules.md)
 10. [Accounts and quota](user/accounts-and-quota.md): several accounts, auto-balance, continue after a quota reset
 11. [Config health](user/config-health.md): settings that point at something that is gone
+12. [Settings backup](user/settings-backup.md): move your setup to another machine, automatic backups
 
 Most features can be turned off in **Settings → Features**; core parts such as Sessions, Skills, Rules and MCP stay on. Config health and Trash are always on, in the sidebar footer. A feature that is off stops completely and keeps its data.
 Page names follow the English UI text (`src/i18n/locales/en`).

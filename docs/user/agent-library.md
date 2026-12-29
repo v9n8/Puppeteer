@@ -7,7 +7,7 @@ The **Library** screen lists the skills, rules, slash commands, agents, hooks, p
 1. Open **Library**. Tab **Global** shows your home folder; **By project** shows a project's own files. Filter by kind (Skills, Rules, Commands, Agents, Hooks, Plugins, Memory) and engine.
 2. Select an item to preview or edit it; save with the shortcut. Each item shows where it lives: In git, a Puppeteer link, or a symlink.
 3. **Duplicate to Global** copies a project item into your global folder.
-4. **MCP**: add a server (stdio, or HTTP / SSE), then **Enable** it for a project. **Import** brings servers from other tools; export writes JSON that includes secrets.
+4. **MCP**: add a server (stdio, or HTTP / SSE), then **Enable** it for a project. **Import** brings servers from other tools. **Export JSON** writes the server with its env / header names but empty values; **Export JSON with secret values** also writes the values. The file is private to you on macOS and Linux (on Windows it takes the folder's permissions); keep it private.
 5. The **built-in Puppeteer MCP** gives agents your notes, past sessions, projects and a code index. The Google tools are off by default.
 
 ## Limits

@@ -9,6 +9,11 @@ Use several Claude (Pro / Max) and Codex (ChatGPT) subscriptions, spread usage a
 2. Link an account to a project to pin it. Running and resumed sessions keep the account they started with.
 3. **Auto-balance** points the default at the least-used ready account (Claude: minimum minutes between swaps and a swap threshold; Codex: one switch). It only changes the default; no session is moved.
 
+**Sign-in check**
+1. Before the first run of an engine, the composer asks that engine's CLI whether the login the run will use (the chosen account, or the CLI's global login) is signed in. It uses the CLI's status command only, so it costs no quota.
+2. If it is not signed in, a warning banner shows above the composer with an **Open Accounts** button (Settings → Engines & accounts) and a close button. **Send** still works.
+3. The answer is remembered until you close the app or sign in again in Settings, per engine and login. Closing the banner hides it for that login until the app restarts.
+
 **Quota**
 1. The usage view follows each engine's plan windows: a rolling 5-hour window and a weekly window. **Settings → Limits** sets a warning percent (a toast; it never blocks) and the budget guardrail.
 2. When the plan quota stops a session and the reset time is known, the quota notice offers **Continue at HH:MM**. Click it and the session sends `Continue where you left off.` a minute after the reset.
@@ -22,6 +27,7 @@ Use several Claude (Pro / Max) and Codex (ChatGPT) subscriptions, spread usage a
 - It resumes in the mode the session last ran in, not the defaults.
 - A scheduled message goes out only from the main window, once, and the budget is checked again then: still over, it moves to a later reset once, then stays queued and you are told. More than 24 hours late (the app was closed), it is not sent.
 - Without plan data (for example API-key sessions) the quota settings do nothing.
+- The sign-in check shows nothing when it cannot get an answer (no CLI, a timeout, an account without a login folder).
 
 ## Related settings
 Settings → Engines & accounts, Limits, Routing. Your global `~/.claude` and `~/.codex` logins are not touched by adding or removing accounts. Puppeteer never stores passwords or tokens itself: each CLI keeps its own sign-in token in the account's profile folder under the app data folder (`claude-accounts/<id>`, `codex-accounts/<id>`), so treat that folder as private.
@@ -29,4 +35,4 @@ Settings → Engines & accounts, Limits, Routing. Your global `~/.claude` and `~
 ## Claude and Codex, and OS
 Both engines have accounts, auto-balance and quota continue; the reset time comes from different signals per engine, see [Continue after a quota reset](../internals/quota-resume.md). Sign-in opens the default browser on all three OS.
 
-Code: `src-tauri/src/commands/claude_accounts.rs`, `codex_accounts.rs`, `account_balance.rs`, `src-tauri/src/runs/limit_resume.rs`.
+Code: `src-tauri/src/commands/claude_accounts.rs`, `codex_accounts.rs`, `account_balance.rs`, `src-tauri/src/runs/limit_resume.rs`, `src-tauri/src/commands/sign_in_check.rs`, `src/components/sessions/RunSignInNotice.vue`.

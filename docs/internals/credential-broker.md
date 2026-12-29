@@ -1,6 +1,6 @@
 # Credential broker
 
-Why agents never hold your tokens, and how the pieces fit. Modules: `src-tauri/src/runs/broker/` (`mod.rs`, `policy.rs`, `policy/`, `exec/`, `proxy/`, `approver.rs`, `approver/`, `run_secret.rs`, `token.rs`, `audit.rs`, `mcp_creds.rs`, `github_inbox.rs`, `pipe.rs`).
+Why agents never hold your tokens, and how the pieces fit. Modules: `src-tauri/src/runs/broker/` (`mod.rs`, `policy.rs`, `policy/`, `exec/`, `proxy/`, `approver.rs`, `approver/`, `run_secret.rs`, `token.rs`, `cloud_token.rs`, `git_pick.rs`, `audit.rs`, `mcp_creds.rs`, `github_inbox.rs`, `login_notice.rs`, `pipe.rs`).
 
 ## Why
 An agent that can run shell commands could print or leak a token it was handed. So the secret stays inside the app and the agent gets only the *result* of using it.

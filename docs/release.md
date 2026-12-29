@@ -36,6 +36,7 @@ Trong [`src/lib/releases.json`](../src/lib/releases.json) (mảng release, mới
 - Nếu đầu mảng có entry `"version": ""` (bản sắp phát hành), điền số version và ngày `YYYY-MM-DD` vào đó.
 - Nếu không có, thêm một entry mới ở **đầu** mảng.
 - Mỗi dòng ghi chú có `kind` (`added` / `improved` / `changed` / `fixed`), câu tiếng Anh `en` và câu tiếng Việt `vi`.
+- Phạm vi trong câu ghi chú phải khớp code: liệt kê đúng những màn / luồng đã làm, không viết "across the app" (khắp app) khi còn chỗ chưa làm (bản 3.2.0 ghi "translated across the app" trong khi còn hơn 300 `Err(format!(` chưa dịch).
 
 Entry này là nguồn cho mục "Có gì mới" trong Cài đặt › Giới thiệu, và cho toast hiện một lần khi người dùng mở bản mới. Bản không có entry thì không có toast.
 

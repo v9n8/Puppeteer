@@ -19,6 +19,9 @@ Finds settings that point at something that is gone (a deleted account, a missin
 ## Related settings
 The issue's **Open setting** button leads to the exact screen (Settings, Project settings, Schedules, MCP servers).
 
+## Debug logs
+If a problem is not in Config health, the app log can say more. Create a file named `log-level` in the app data folder (next to `data.db`), write one line such as `debug`, and reopen the app. Delete the file to go back to `info`. `RUST_LOG` wins when you start the app from a terminal. A line that is not a valid log filter is ignored (the app uses `info`). The logs are in the `logs/` folder next to it.
+
 ## Claude and Codex, and OS
 Both engines are checked (account pins, Models, Effort, Engine overrides). No OS difference.
 
