@@ -3,6 +3,7 @@
 // Run: node --test src/lib/__tests__/runningDuration.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { formatRunningDuration, subtitleShowsDuration, toolRunningSecs, toolTicks } from '../runningDuration.ts'
 import { formatActivityDuration } from '../turnActivity.ts'
 
@@ -72,4 +73,12 @@ test('an Agent card subtitle leaves its duration to the ticking right-hand span'
   assert.equal(subtitleShowsDuration(agent({ startedAt: 1_000, endedAt: 66_000 }), true), true)
   assert.equal(subtitleShowsDuration(agent({ startedAt: 1_000 }), false), true)
   assert.equal(subtitleShowsDuration(agent({ elapsedSecs: 7 }), true), true)
+})
+
+// The card's wiring can't run under node --test: pin that its subtitle asks the helper.
+test('StreamToolEntry subtitle drops its duration through subtitleShowsDuration', () => {
+  const src = readFileSync(new URL('../../components/sessions/StreamToolEntry.vue', import.meta.url), 'utf8')
+  const body = src.match(/function taskProgressText\([\s\S]*?\n\}/)?.[0]
+  assert.ok(body, 'taskProgressText not found')
+  assert.match(body, /subtitleShowsDuration\(entry, !!props\.running\)/)
 })
