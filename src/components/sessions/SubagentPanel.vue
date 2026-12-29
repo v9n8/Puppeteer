@@ -10,6 +10,7 @@ import { Bot, Square } from 'lucide-vue-next'
 import { Spinner } from '@/components/ui'
 import { elapsedLabel } from '@/lib/backgroundTasks'
 import { formatActivityDuration } from '@/lib/turnActivity'
+import { formatRunningDuration } from '@/lib/runningDuration'
 import { formatTokensShort } from '@/lib/contextLimits'
 import { isActive, type SubagentRow, type SubagentState } from '@/lib/subagentList'
 import { tierLabel } from '@/lib/subagentModel'
@@ -34,12 +35,14 @@ const countText = computed(() => {
 const typeOf = (r: SubagentRow) => r.type || t('streamLog.agent')
 function timeOf(r: SubagentRow): string {
   if (isActive(r.state) && r.startedAt !== undefined) return elapsedLabel(r.startedAt, subagentNow.value)
-  return r.durationMs ? formatActivityDuration(r.durationMs) : ''
+  if (!r.durationMs) return ''
+  // An active row without a call start shows the time it reported, still running.
+  return isActive(r.state) ? formatRunningDuration(r.durationMs) : formatActivityDuration(r.durationMs)
 }
 // Line 2: what it is doing — the model's summary, else its latest tool and tool count;
 // quiet for a while, how long first.
 function doingLine(r: SubagentRow): string {
-  const quiet = r.quietMs ? t('agents.quietFor', { time: formatActivityDuration(r.quietMs) }) : ''
+  const quiet = r.quietMs ? t('agents.quietFor', { time: formatRunningDuration(r.quietMs) }) : ''
   if (!r.doing) return quiet
   const doing = r.doing.isSummary || !r.toolUses ? r.doing.text : `${r.doing.text} · ${t('streamLog.taskTools', r.toolUses)}`
   return quiet ? `${quiet} · ${doing}` : doing

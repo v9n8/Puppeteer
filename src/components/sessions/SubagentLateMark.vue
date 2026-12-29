@@ -16,7 +16,7 @@ import { Bot, CornerLeftUp } from 'lucide-vue-next'
 import type { StreamEntry } from '@/lib/streamEvents'
 import { latestSubagentTool, subagentStepCount } from '@/lib/subagentGroups'
 import { taskDoing } from '@/lib/taskActivity'
-import { formatActivityDuration } from '@/lib/turnActivity'
+import { formatRunningDuration } from '@/lib/runningDuration'
 import { useRunSessionOptional } from './runSessionContext'
 
 const props = defineProps<{
@@ -53,7 +53,7 @@ const label = computed(() => {
   if (running.value) {
     const doing = taskDoing(task)?.text || latestSubagentTool(props.entries, props.children)
     const line = doing ? t('streamLog.subagent.lateDoing', { ...vars, doing }) : t('streamLog.subagent.lateRunning', vars)
-    return quietMs.value ? `${t('agents.quietFor', { time: formatActivityDuration(quietMs.value) })} · ${line}` : line
+    return quietMs.value ? `${t('agents.quietFor', { time: formatRunningDuration(quietMs.value) })} · ${line}` : line
   }
   if (task?.status === 'failed') return t('streamLog.subagent.lateFailed', vars)
   if (task?.status === 'stopped') return t('streamLog.subagent.lateStopped', vars)

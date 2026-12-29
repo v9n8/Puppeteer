@@ -14,6 +14,7 @@ import { taskDoing } from '@/lib/taskActivity'
 import { vMermaid } from '@/lib/mermaid'
 import { vCopyCode } from '@/lib/copyCode'
 import { formatActivityDuration } from '@/lib/turnActivity'
+import { formatRunningDuration } from '@/lib/runningDuration'
 import { formatTokens } from '@/lib/turnFailureRows'
 import { isAgentToolName as isAgentTool, latestSubagentTool } from '@/lib/subagentGroups'
 import { agentTierLabel } from '@/lib/subagentModel'
@@ -82,7 +83,8 @@ function taskProgressText(entry: Extract<StreamEntry, { kind: 'tool' }>): string
   if (task.toolUses) parts.push(t('streamLog.taskTools', task.toolUses))
   if (task.tokens) parts.push(t('streamLog.tokensSuffix', { tokens: formatTokens(task.tokens) }))
   const ms = ticking() ? runningElapsedMs(entry, now.value) : task.durationMs
-  if (ms) parts.push(formatActivityDuration(ms))
+  // Still running (ticking or not, e.g. a background agent): the running style.
+  if (ms) parts.push(!task.done && !entry.result ? formatRunningDuration(ms) : formatActivityDuration(ms))
   const doing = taskDoing(task)
   if (doing) parts.push(doing.text)
   return parts.join(' · ')

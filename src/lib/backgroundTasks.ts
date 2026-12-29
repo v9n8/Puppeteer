@@ -5,6 +5,7 @@
 // (`run:bg_tasks:{id}`, `get_background_tasks`) says which; these pure helpers
 // read it for the composer, the queue and the turn status bar. Free of Vue /
 // `@/` imports so they can be unit-tested with `node --test`.
+import { formatRunningDuration } from './runningDuration.ts'
 
 export interface BgTask {
   taskId: string
@@ -78,13 +79,8 @@ export function taskLabel(task: BgTask): string {
 
 /**
  * How long a task has run, as a ticking clock shows it: whole seconds ("9s",
- * "2m10s", "1h05m"), never negative.
+ * "2m 10s", "1h 05m"), never negative.
  */
 export function elapsedLabel(startedAt: number, now: number): string {
-  const secs = Math.max(0, Math.floor((now - startedAt) / 1000))
-  const pad = (n: number) => String(n).padStart(2, '0')
-  if (secs < 60) return `${secs}s`
-  const mins = Math.floor(secs / 60)
-  if (mins < 60) return `${mins}m${pad(secs % 60)}s`
-  return `${Math.floor(mins / 60)}h${pad(mins % 60)}m`
+  return formatRunningDuration(now - startedAt)
 }

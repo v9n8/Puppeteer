@@ -97,9 +97,9 @@ test('readSnapshot reads when the app first saw a task; an older snapshot withou
 test('elapsedLabel counts whole seconds, then minutes, then hours', () => {
   assert.equal(elapsedLabel(0, 0), '0s')
   assert.equal(elapsedLabel(0, 9_900), '9s')
-  assert.equal(elapsedLabel(0, 130_000), '2m10s')
-  assert.equal(elapsedLabel(0, 3_599_000), '59m59s')
-  assert.equal(elapsedLabel(0, 3_900_000), '1h05m')
+  assert.equal(elapsedLabel(0, 130_000), '2m 10s')
+  assert.equal(elapsedLabel(0, 3_599_000), '59m 59s')
+  assert.equal(elapsedLabel(0, 3_900_000), '1h 05m')
   // A clock a little behind the backend's never reads negative.
   assert.equal(elapsedLabel(5_000, 4_000), '0s')
 })

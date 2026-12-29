@@ -15,7 +15,7 @@ import {
 } from 'lucide-vue-next'
 import { toolStyle as toolLook, type ToolIconName } from '@/lib/toolStyle'
 import { hrefFileRef } from '@/lib/fileLinks'
-import { formatActivityDuration } from '@/lib/turnActivity'
+import { formatRunningDuration } from '@/lib/runningDuration'
 import { isActive, type SubagentRow } from '@/lib/subagentList'
 import { tierLabel } from '@/lib/subagentModel'
 import { transcriptAnswer, transcriptSteps } from '@/lib/subagentDisk'
@@ -115,7 +115,7 @@ function onResultClick(e: MouseEvent) {
       </div>
       <p class="text-xs text-foreground/80">{{ row.description }}</p>
       <p v-if="row.doing" class="text-2xs text-muted-foreground">{{ row.doing.text }}</p>
-      <p v-if="row.quietMs" class="text-2xs text-warning">{{ t('agents.quietFor', { time: formatActivityDuration(row.quietMs) }) }}</p>
+      <p v-if="row.quietMs" class="text-2xs text-warning">{{ t('agents.quietFor', { time: formatRunningDuration(row.quietMs) }) }}</p>
       <!-- The agents window (UX-119) has no transcript to jump to. -->
       <button
         v-if="row.card !== undefined && !IS_AGENTS_WINDOW"

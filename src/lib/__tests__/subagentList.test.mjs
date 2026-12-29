@@ -147,7 +147,7 @@ test('a sub-agent silent in one long tool call: the panel shows the real time, n
   const startedAt = 1798537566699
   const e = agent('a', {}, { startedAt, task: { taskId: 't1', durationMs: 861145 }, elapsedSecs: 1230 })
   const [r] = rows([e])
-  assert.equal(elapsedLabel(r.startedAt, startedAt + 1_231_000), '20m31s')
+  assert.equal(elapsedLabel(r.startedAt, startedAt + 1_231_000), '20m 31s')
 })
 
 test('without a call start a running row shows the larger of its progress time and its heartbeat', () => {
