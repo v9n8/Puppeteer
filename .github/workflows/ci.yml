@@ -469,6 +469,38 @@ jobs:
           save-cache: ${{ github.ref == 'refs/heads/main' }}
           skip-on-cache-hit: 'true'
 
+  # Weekly and on demand only, and not in ci-ok: an advisory published after a merge must not turn a
+  # later, unrelated push red. A red run here is the signal. Reads the lockfiles only (no install).
+  npm-audit:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      - name: Audit production dependencies
+        run: |
+          set -uo pipefail
+          failed=0
+          pnpm audit --prod --audit-level=high || failed=1
+          for dir in sidecar sidecar-codex sidecar-mcp sidecar-proxy; do
+            echo "::group::npm audit $dir"
+            (cd "$dir" && npm audit --omit=dev --audit-level=high) || failed=1
+            echo "::endgroup::"
+          done
+          exit "$failed"
+
   ci-ok:
     if: always()
     needs: [detect, workflow-lint, frontend, frontend-tests, lint-sidecar, sidecar, rust, crates]

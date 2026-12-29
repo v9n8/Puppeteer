@@ -1,4 +1,4 @@
-// Structure checks on .github/workflows/ci.yml: the opt-in macOS cache job and the `detect` frontend rule.
+// Structure checks on .github/workflows/ci.yml: the opt-in macOS cache job, the `detect` frontend rule and the weekly npm-audit job.
 // Run: node --test src/lib/__tests__/ciWorkflow.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -45,4 +45,36 @@ test('ci-ok does not wait for the release cache jobs', () => {
 test('detect counts CHANGELOG.md as a frontend change', () => {
   // whatsNew.test.mjs compares CHANGELOG.md with releases.json, so a changelog-only commit must run it.
   assert.match(jobBlock('detect'), /frontend=\$\(has '\^CHANGELOG/)
+})
+
+test('npm-audit runs on the weekly schedule and on demand only', () => {
+  const cond = line(jobBlock('npm-audit'), 'if')
+  assert.match(cond, /github\.event_name == 'schedule'/)
+  assert.match(cond, /github\.event_name == 'workflow_dispatch'/)
+  assert.doesNotMatch(cond, /push|pull_request/)
+})
+
+test('ci-ok does not wait for npm-audit', () => {
+  // A new advisory is not caused by the commit, so it must not turn an unrelated push red.
+  const needs = line(jobBlock('ci-ok'), 'needs')
+  assert.ok(needs, 'ci-ok needs line not found')
+  assert.doesNotMatch(needs, /npm-audit/)
+})
+
+test('npm-audit checks the root with pnpm and every sidecar with npm at the high level', () => {
+  const job = jobBlock('npm-audit')
+  assert.match(job, /pnpm audit --prod --audit-level=high/)
+  assert.match(job, /npm audit --omit=dev --audit-level=high/)
+  // The exact loop line: a per-name match would also hit `sidecar` inside `sidecar-codex`.
+  assert.match(job, /^ +for dir in sidecar sidecar-codex sidecar-mcp sidecar-proxy; do$/m)
+})
+
+test('npm-audit keeps going after a failure and takes no expression in its script', () => {
+  const job = jobBlock('npm-audit')
+  // No `set -e`, so each audit must set the flag itself or its failure is lost.
+  assert.match(job, /pnpm audit --prod --audit-level=high \|\| failed=1$/m)
+  assert.match(job, /npm audit --omit=dev --audit-level=high\) \|\| failed=1$/m)
+  assert.match(job, /exit "\$failed"/)
+  const run = job.slice(job.indexOf('run: |'))
+  assert.doesNotMatch(run, /\$\{\{/)
 })
