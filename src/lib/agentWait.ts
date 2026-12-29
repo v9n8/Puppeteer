@@ -34,9 +34,13 @@ export function waitsOnAgents(status: string | undefined, bg: Bg): boolean {
   return status === 'running' && !!bg?.turnDone && runningAgentCount(bg) > 0
 }
 
-/** Enter (and the primary button) queue the draft instead of sending it. */
-export function queuesOnEnter(status: string | undefined, bg: Bg): boolean {
-  return turnBusy(status, bg) || waitsOnAgents(status, bg)
+/**
+ * Enter (and the primary button) queue the draft instead of sending it. `idle`
+ * too: the head chip still waits for the wake turn, and a draft sent now would
+ * overtake it or land inside that turn.
+ */
+export function queuesOnEnter(status: string | undefined, bg: Bg, wait: AgentWait = 'none'): boolean {
+  return turnBusy(status, bg) || waitsOnAgents(status, bg) || (wait === 'idle' && status === 'running')
 }
 
 /**

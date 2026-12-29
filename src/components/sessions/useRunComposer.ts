@@ -15,7 +15,7 @@ import { resumeArgsOf, type QueuedPicks } from '@/lib/queuedPicks'
 import type { PromptAnchor, QuoteAnchor } from '@/lib/quoteAnchor'
 import { registerQuoteComposer } from '@/lib/quoteAppend'
 import { composerStatus, turnBusy as isTurnBusy } from '@/lib/backgroundTasks'
-import { queuesOnEnter, waitsOnAgents } from '@/lib/agentWait'
+import { queuesOnEnter } from '@/lib/agentWait'
 import { resumeStyleFor, slashCommandAction, slashCommandMessage } from '@/lib/slashCommand'
 import { linkTargetRun, type LinkTarget } from '@/lib/sessionLinks'
 import {
@@ -379,15 +379,15 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   // A turn is in progress. A live session whose turn is over (background
   // tasks keep it up, BG-03) takes a message at once instead.
   const turnBusy = computed(() => isTurnBusy(currentStatus.value, session.value?.background))
-  // Enter queues too while background subagents outlive the turn (BG-05): their
-  // results come back as a wake turn the message would race.
-  const queuesOnSend = computed(() => queuesOnEnter(currentStatus.value, session.value?.background))
+  // `queuesOnSend` (Enter and the primary button queue) is defined beside the Queue
+  // below, which knows whether the head chip still waits for a wake turn.
 
   const chatPlaceholder = computed(() => {
     if (currentStatus.value === 'running') {
+      // No turn runs but Enter queues: subagents run, or their wake turn is due.
       const key = turnBusy.value
         ? 'run.chatPlaceholderRunning'
-        : waitsOnAgents(currentStatus.value, session.value?.background) ? 'run.chatPlaceholderAgents' : 'run.chatPlaceholderTurnDone'
+        : queuesOnSend.value ? 'run.chatPlaceholderAgents' : 'run.chatPlaceholderTurnDone'
       return t(key, { engine: engineLabel.value })
     }
     if (currentStatus.value === 'fetched') {
@@ -404,6 +404,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   const chatSendLabel = computed(() => {
     if (sendingFollowUp.value) return t('run.sendLabelSending')
     if (editingMessage.value) return t(editingMessage.value.rewound ? 'run.editResend.sendRewound' : 'run.editResend.send')
+    if (primaryQueues.value) return t('run.queue')
     if (currentStatus.value === 'fetched') return t('run.sendLabelRun')
     if (!chatEligible.value) return t('run.sendLabelRun')
     if (currentStatus.value === 'running') return t('run.sendLabelSend')
@@ -438,7 +439,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   // kick off the default-prompt run when nothing was typed.
   function handlePrimaryAction() {
     if (editingMessage.value) { void handleSendFollowUp(); return }
-    if (queuesOnSend.value) { handleQueue(); return }
+    if (primaryQueues.value) { handleQueue(); return }
     if (!hasComposerInput() && (currentStatus.value === 'fetched' || !chatEligible.value)) {
       handleStartRun()
       return
@@ -734,12 +735,18 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   const {
     queueStore, queuedMessages, queueNotice, handleQueue, sendQueuedNow, removeQueuedMessage, chipsEditable, editingQueuedId,
     queuedEditText, startQueuedEdit, saveQueuedEdit, cancelQueuedEdit, refusedSlash, returnMessage,
-    composerSteerHeld, queueUnfitSteer,
+    composerSteerHeld, queueUnfitSteer, agentWait,
   } = useComposerQueue(core, {
     turnBusy, sendingFollowUp, editingMessage, mentionOpen, slashOpen, followUpInput, pendingImages, pendingFiles,
     draftQuotes, draftSideChats, sendMessage, budgetIsOver, showQuotaNotice, focusComposer, applyComposerDraft, queuePicks: chips.picksNow,
     openForSlash, askFromSlash,
   })
+  // Enter queues too while background subagents outlive the turn (BG-05), and
+  // once the last ended until its wake turn: the message would race that turn.
+  const queuesOnSend = computed(() => queuesOnEnter(currentStatus.value, session.value?.background, agentWait.value))
+  // The primary button queues exactly when its click does, so its label and
+  // title say Queue then (chatSendLabel, RunComposer's primaryTitle).
+  const primaryQueues = computed(() => !editingMessage.value && queuesOnSend.value)
   const mirrored = useMirroredSend(core, log, chips, {
     preflightBudget, returnMessage, draftQuotes, draftSideChats, sendingFollowUp, mentionRefs,
   })
@@ -817,7 +824,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     accountChoices, accountSelectDisabled, effectiveProjectClaudeAccountId,
     effectiveProjectCodexAccountId,
     handleAccountChange, switchRunAccount, pendingImages, pendingFiles, isDraggingFile, addDroppedPaths, removePendingFile, onPickFiles, onComposerPaste,
-    removePendingImage, chatEligible, chatPlaceholder, chatSendLabel, composerVisible,
+    removePendingImage, chatEligible, chatPlaceholder, chatSendLabel, primaryQueues, composerVisible,
     primaryDisabled, handlePrimaryAction, sendSlashCommand, autoResizeComposer,
     startComposerDrag, resetComposerHeight, commitComposerHeight, composerEl, mentionOpen, mentionIndex,
     onComposerInput, ensureProjectFiles, fileMatcher, mentionChipResolve, fileExists, pathChecker, fileListVersion, openFile, mentionItems,

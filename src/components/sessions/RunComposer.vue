@@ -46,7 +46,7 @@ const {
   features, projectId, session, currentStatus, currentRun, followUpInput,
   sendingFollowUp, pendingImages, pendingFiles, isDraggingFile,
   removePendingFile, onPickFiles, onComposerPaste, removePendingImage, chatEligible,
-  chatPlaceholder, chatSendLabel, primaryDisabled, handlePrimaryAction,
+  chatPlaceholder, chatSendLabel, primaryQueues, primaryDisabled, handlePrimaryAction,
   startComposerDrag, resetComposerHeight, composerEl, mentionOpen, mentionIndex, slashOpen,
   commitComposerHeight,
   slashIndex, slashItems, slashRows, selectSlash, onComposerInput, mentionItems, selectMention, mentionChipResolve, ensureProjectFiles,
@@ -82,11 +82,13 @@ const sendNextKeys = formatAccelerator('CmdOrCtrl+Enter', IS_MAC)
 // Its keys sit in the hover text of the buttons it acts like (send, queue), not beside them, to keep the toolbar quiet.
 const withSendNext = (title: string) => (sendAndNext.value ? `${title}\n${t('run.sendNext.hint', { keys: sendNextKeys })}` : title)
 const primaryTitle = computed(() => {
-  const base = currentStatus.value === 'fetched'
-    ? t('run.startRunEnter')
-    : currentStatus.value === 'running'
-      ? t('run.sendNowTitle')
-      : chatEligible.value ? t('run.resumeAndSend') : t('run.rerunWithDefault')
+  const base = primaryQueues.value
+    ? t('run.queueTitle')
+    : currentStatus.value === 'fetched'
+      ? t('run.startRunEnter')
+      : currentStatus.value === 'running'
+        ? t('run.sendNowTitle')
+        : chatEligible.value ? t('run.resumeAndSend') : t('run.rerunWithDefault')
   return withSendNext(base)
 })
 
@@ -734,7 +736,7 @@ const vFocus = { mounted: (el: HTMLTextAreaElement) => el.focus() }
               @click="handlePrimaryAction"
               :title="primaryTitle"
             >
-              <component :is="chatSendLabel === t('run.sendLabelRun') ? Play : Send" class="h-3.5 w-3.5" />
+              <component v-if="!primaryQueues" :is="chatSendLabel === t('run.sendLabelRun') ? Play : Send" class="h-3.5 w-3.5" />
               {{ chatSendLabel }}
             </Button>
           </div>

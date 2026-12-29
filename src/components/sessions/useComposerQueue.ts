@@ -520,6 +520,6 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
   return {
     queueStore, queuedMessages, queueNotice, handleQueue, sendQueuedNow, removeQueuedMessage, chipsEditable,
     editingQueuedId, queuedEditText, startQueuedEdit, saveQueuedEdit, cancelQueuedEdit, refusedSlash, returnMessage,
-    composerSteerHeld, queueUnfitSteer,
+    composerSteerHeld, queueUnfitSteer, agentWait,
   }
 }

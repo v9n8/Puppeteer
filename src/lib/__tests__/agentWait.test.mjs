@@ -52,6 +52,14 @@ test('Enter queues while a turn runs or subagents outlive it; with only other ta
   assert.equal(queuesOnEnter('done', done(agent)), false)
 })
 
+test('Enter queues in the idle window too: the last subagent ended and its wake turn has not started', () => {
+  assert.equal(queuesOnEnter('running', done(), 'idle'), true)
+  assert.equal(queuesOnEnter('running', done(bash), 'idle'), true)
+  assert.equal(queuesOnEnter('running', done(bash), 'none'), false)
+  assert.equal(queuesOnEnter('running', done(bash)), false)
+  assert.equal(queuesOnEnter('done', done(), 'idle'), false)
+})
+
 test('a turn end with a subagent left sends nothing and waits', () => {
   assert.deepEqual(walk([busy(agent), done(agent)]), { state: 'agents', drains: [false] })
   assert.deepEqual(walk([busy(), done(agent, bash)]), { state: 'agents', drains: [false] })

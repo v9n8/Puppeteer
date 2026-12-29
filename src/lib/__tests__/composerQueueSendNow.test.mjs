@@ -11,6 +11,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { queuesOnEnter } from '../agentWait.ts'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const u = (p) => pathToFileURL(path.join(root, p)).href
@@ -471,6 +472,48 @@ test('a turn end with a background subagent left waits for the wake turn, then s
   await snapshot(true, [bash])
   await snapshot(true, [bash])
   assert.deepEqual([r.sent.map((s) => [s.message.text, s.steer]), chipTexts(r.q)], [[['fix the test', false]], []])
+})
+
+// The idle window (the last subagent ended, no wake turn yet): Enter queues
+// behind the waiting head chip instead of overtaking it, and the chip's own Send
+// still goes at once as a plain follow-up.
+test('in the idle window Enter queues behind the head chip, and the chip Send still goes at once', async () => {
+  const r = await setup()
+  const agent = { taskId: 'a1', taskType: 'local_agent', description: 'qa', subagentType: 'g-qa' }
+  const snapshot = async (turnDone, tasks) => {
+    r.turnBusy.value = !turnDone
+    r.core.session.value = { status: 'running', background: { turnDone, tasks } }
+    await settle()
+  }
+  await snapshot(false, [agent])
+  await snapshot(true, [agent])
+  await snapshot(true, [])
+  assert.equal(r.q.agentWait.value, 'idle')
+  const { status, background } = r.core.session.value
+  assert.equal(queuesOnEnter(status, background, r.q.agentWait.value), true, 'Enter queues')
+  await sendNow(r.q)
+  assert.deepEqual([r.sent.map((s) => [s.message.text, s.steer]), chipTexts(r.q)], [[['fix the test', false]], []])
+  await snapshot(false, []) // the follow-up's turn starts: the fallback wait is off
+  assert.equal(r.q.agentWait.value, 'none')
+})
+
+// The primary button queues exactly when its click does, so its label and title
+// cannot say Send while the click queues (a turn runs, subagents run, or the idle window).
+test('the primary button says Queue exactly when its click queues', () => {
+  const src = fs.readFileSync(path.join(root, 'src/components/sessions/useRunComposer.ts'), 'utf8')
+  const vue = fs.readFileSync(path.join(root, 'src/components/sessions/RunComposer.vue'), 'utf8')
+  const block = (text, head) => {
+    const start = text.indexOf(head)
+    assert.ok(start > 0, `${head} not found`)
+    return text.slice(start, text.indexOf('\n\n', start))
+  }
+  assert.match(src, /const queuesOnSend = computed\(\(\) => queuesOnEnter\(currentStatus\.value, session\.value\?\.background, agentWait\.value\)\)/)
+  assert.match(src, /const primaryQueues = computed\(\(\) => !editingMessage\.value && queuesOnSend\.value\)/)
+  assert.match(block(src, 'function handlePrimaryAction()'), /if \(primaryQueues\.value\) \{ handleQueue\(\); return \}/)
+  assert.match(block(src, 'const chatSendLabel = computed('), /if \(primaryQueues\.value\) return t\('run\.queue'\)/)
+  assert.match(block(src, 'const chatPlaceholder = computed('), /queuesOnSend\.value \? 'run\.chatPlaceholderAgents'/)
+  assert.match(block(vue, 'const primaryTitle = computed('), /primaryQueues\.value\s*\?\s*t\('run\.queueTitle'\)/)
+  assert.match(src, /turnBusy: queuesOnSend, editingMessage/, 'Enter queues on the same predicate')
 })
 
 test('a turn end with only a background Bash left sends at once, as before', async () => {
