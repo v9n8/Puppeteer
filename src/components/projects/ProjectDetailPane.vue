@@ -2,7 +2,7 @@
 // Right column of the Projects page: the selected project's header, its tabs
 // (the five settings groups, UX-50) and, under each tab, a row of its sections.
 // Management only — nothing here opens a session.
-import { computed, watch } from 'vue'
+import { computed, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Code2, Eye, EyeOff, FolderOpen, SquareTerminal } from 'lucide-vue-next'
 import { Banner, Button } from '@/components/ui'
@@ -21,6 +21,7 @@ import { useToast } from '@/composables/useToast'
 import { invoke } from '@/lib/tauri'
 import { projectIcon, projectTileClass } from '@/lib/projectAppearance'
 import { PROJECT_TABS, type ProjectPlace } from '@/lib/projectList'
+import { onTablistKeydown } from '@/lib/tablistKeys'
 import {
   PROJECT_SECTIONS, projectNav, sectionGroup, tabSection, type ProjectSectionId,
 } from '@/lib/projectSections'
@@ -56,6 +57,8 @@ const sections = computed(() =>
   projectNav(PROJECT_SECTIONS, showConflicts.value).find(g => g.id === place.value.tab)!.sections,
 )
 const section = computed(() => tabSection(place.value.tab, place.value.section, showConflicts.value))
+// Per-instance prefix for the tab / tabpanel ids (aria-controls, aria-labelledby).
+const uid = useId()
 
 function openSection(id: ProjectSectionId) {
   place.value = { tab: sectionGroup(id), section: id }
@@ -128,13 +131,17 @@ async function toggleHidden() {
       </template>
     </DetailHeader>
 
-    <div class="flex shrink-0 gap-0.5 overflow-x-auto border-b border-border bg-card px-4 text-xs" role="tablist">
+    <!-- eslint-disable-next-line vuejs-accessibility/interactive-supports-focus -- the tabs are the focus stops (roving tabindex); a focusable tablist would add a second Tab stop -->
+    <div class="flex shrink-0 gap-0.5 overflow-x-auto border-b border-border bg-card px-4 text-xs" role="tablist" @keydown="onTablistKeydown">
       <button
         v-for="id in PROJECT_TABS"
+        :id="`${uid}-group-${id}`"
         :key="id"
         type="button"
         role="tab"
         :aria-selected="place.tab === id"
+        :aria-controls="place.tab === id ? `${uid}-group-panel` : undefined"
+        :tabindex="place.tab === id ? 0 : -1"
         class="shrink-0 cursor-pointer whitespace-nowrap border-b-2 px-2.5 py-2 font-medium transition-colors"
         :class="place.tab === id ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'"
         @click="place = { tab: id, section: null }"
@@ -143,11 +150,13 @@ async function toggleHidden() {
       </button>
     </div>
 
-    <div class="min-h-0 flex-1 overflow-y-auto px-5 pb-6">
+    <div :id="`${uid}-group-panel`" role="tabpanel" :aria-labelledby="`${uid}-group-${place.tab}`" class="min-h-0 flex-1 overflow-y-auto px-5 pb-6">
       <!-- Sections of the tab -->
-      <div class="flex flex-wrap gap-x-0.5 border-b border-border" role="tablist" :aria-label="t(`projectDetail.groups.${place.tab}`)">
+      <!-- eslint-disable-next-line vuejs-accessibility/interactive-supports-focus -- the tabs are the focus stops (roving tabindex); a focusable tablist would add a second Tab stop -->
+      <div class="flex flex-wrap gap-x-0.5 border-b border-border" role="tablist" :aria-label="t(`projectDetail.groups.${place.tab}`)" @keydown="onTablistKeydown">
         <button
           v-for="s in sections"
+          :id="`${uid}-section-${s.id}`"
           :key="s.id"
           type="button"
           role="tab"
@@ -157,6 +166,8 @@ async function toggleHidden() {
             section !== s.id && (s.id === 'conflicts' ? 'text-warning' : 'text-muted-foreground'),
           ]"
           :aria-selected="section === s.id"
+          :aria-controls="section === s.id ? `${uid}-section-panel` : undefined"
+          :tabindex="section === s.id ? 0 : -1"
           @click="place = { tab: place.tab, section: s.id }"
         >
           <component :is="s.icon" class="h-3.5 w-3.5 shrink-0" />
@@ -180,20 +191,22 @@ async function toggleHidden() {
         </template>
       </Banner>
 
-      <ProjectOverview v-if="section === 'overview'" :project="project" @open="openSection" />
-      <div v-else class="pt-4">
-        <!-- Session defaults (UX-19): engine, models, mode, effort, style, Claude account -->
-        <ProjectSessionDefaults v-if="section === 'session'" :project="project" />
-        <!-- This project's own response styles -->
-        <div v-else-if="section === 'styles'" class="max-w-lg">
-          <ResponseStylesSettings :project-id="project.id" />
+      <div :id="`${uid}-section-panel`" role="tabpanel" :aria-labelledby="`${uid}-section-${section}`">
+        <ProjectOverview v-if="section === 'overview'" :project="project" @open="openSection" />
+        <div v-else class="pt-4">
+          <!-- Session defaults (UX-19): engine, models, mode, effort, style, Claude account -->
+          <ProjectSessionDefaults v-if="section === 'session'" :project="project" />
+          <!-- This project's own response styles -->
+          <div v-else-if="section === 'styles'" class="max-w-lg">
+            <ResponseStylesSettings :project-id="project.id" />
+          </div>
+          <ProjectFlags v-else-if="section === 'flags'" :project="project" />
+          <ProjectModels v-else-if="section === 'model'" :project="project" @open="openSection" />
+          <ProjectConnections v-else-if="place.tab === 'connections'" :project="project" :section="section as 'accounts'" :account-type="place.type ?? null" />
+          <ProjectLibrary v-else-if="place.tab === 'library'" :project="project" :section="section as 'files'" />
+          <ProjectWorktreeScripts v-else-if="section === 'worktree'" :project="project" />
+          <ProjectServers v-else-if="place.tab === 'servers'" :project="project" :section="section as 'deploy'" />
         </div>
-        <ProjectFlags v-else-if="section === 'flags'" :project="project" />
-        <ProjectModels v-else-if="section === 'model'" :project="project" @open="openSection" />
-        <ProjectConnections v-else-if="place.tab === 'connections'" :project="project" :section="section as 'accounts'" :account-type="place.type ?? null" />
-        <ProjectLibrary v-else-if="place.tab === 'library'" :project="project" :section="section as 'files'" />
-        <ProjectWorktreeScripts v-else-if="section === 'worktree'" :project="project" />
-        <ProjectServers v-else-if="place.tab === 'servers'" :project="project" :section="section as 'deploy'" />
       </div>
     </div>
   </div>

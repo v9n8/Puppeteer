@@ -37,6 +37,7 @@ import { errorText } from '@/lib/featureGate'
 import { createLatestRead } from '@/lib/latestRead'
 import { localYmd } from '@/lib/dateFormat'
 import { enterUnlessIme } from '@/lib/imeKey'
+import { onTablistKeydown } from '@/lib/tablistKeys'
 import { visibleInterval } from '@/lib/visibleInterval'
 import { useChartTheme } from '@/composables/useChartTheme'
 import {
@@ -498,13 +499,17 @@ async function doReset() {
         <DetachButton v-else :target="detachTarget" />
       </template>
     </PageHeader>
-    <div class="flex shrink-0 gap-1 bg-card px-4" role="tablist">
+    <!-- eslint-disable-next-line vuejs-accessibility/interactive-supports-focus -- the tabs are the focus stops (roving tabindex); a focusable tablist would add a second Tab stop -->
+    <div class="flex shrink-0 gap-1 bg-card px-4" role="tablist" @keydown="onTablistKeydown">
       <button
         v-for="x in tabs"
+        :id="`stats-tab-${x.id}`"
         :key="x.id"
         type="button"
         role="tab"
         :aria-selected="tab === x.id"
+        :aria-controls="tab === x.id ? 'stats-panel' : undefined"
+        :tabindex="tab === x.id ? 0 : -1"
         class="-mb-px flex h-9 cursor-pointer items-center gap-1.5 border-b-2 px-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         :class="tab === x.id
           ? 'border-primary text-foreground'
@@ -516,7 +521,7 @@ async function doReset() {
     </div>
 
     <!-- Body -->
-    <div class="flex-1 overflow-auto p-6 space-y-5">
+    <div id="stats-panel" role="tabpanel" :aria-labelledby="`stats-tab-${tab}`" class="flex-1 overflow-auto p-6 space-y-5">
       <!-- Storage and Sessions keep their scan across tab switches; each mounts on first visit, so Usage never waits for it. -->
       <KeepAlive>
         <StorageTab v-if="tab === 'storage'" />

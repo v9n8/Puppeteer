@@ -13,6 +13,7 @@ import BackgroundProcessesTab from '@/components/running/BackgroundProcessesTab.
 import { useRunningRows } from '@/composables/useRunningRows'
 import { useBackgroundProcessesStore } from '@/stores/backgroundProcesses'
 import { runningCounts } from '@/lib/runningSessions'
+import { onTablistKeydown } from '@/lib/tablistKeys'
 
 defineOptions({ name: 'RunningView' })
 
@@ -62,13 +63,17 @@ function viewProcesses(runId: string) {
         </Button>
       </template>
     </PageHeader>
-    <div class="flex shrink-0 gap-1 bg-card px-4" role="tablist">
+    <!-- eslint-disable-next-line vuejs-accessibility/interactive-supports-focus -- the tabs are the focus stops (roving tabindex); a focusable tablist would add a second Tab stop -->
+    <div class="flex shrink-0 gap-1 bg-card px-4" role="tablist" @keydown="onTablistKeydown">
       <button
         v-for="x in tabs"
+        :id="`running-tab-${x.id}`"
         :key="x.id"
         type="button"
         role="tab"
         :aria-selected="tab === x.id"
+        :aria-controls="tab === x.id ? 'running-panel' : undefined"
+        :tabindex="tab === x.id ? 0 : -1"
         class="-mb-px flex h-9 cursor-pointer items-center gap-1.5 border-b-2 px-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         :class="tab === x.id
           ? 'border-primary text-foreground'
@@ -79,7 +84,7 @@ function viewProcesses(runId: string) {
         <CountPill>{{ x.count }}</CountPill>
       </button>
     </div>
-    <div class="min-h-0 flex-1">
+    <div id="running-panel" role="tabpanel" :aria-labelledby="`running-tab-${tab}`" class="min-h-0 flex-1">
       <RunningSessionsTab ref="sessionsTab" v-show="tab === 'session'" class="h-full" @view-processes="viewProcesses" />
       <BackgroundProcessesTab v-if="tab === 'processes'" :focus-run-id="focusRunId" class="h-full" />
     </div>
