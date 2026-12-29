@@ -64,7 +64,7 @@ async function save() {
     const patch = patchFor(EMPTY_WORK, fields.value)
     // The note is saved either way: a failed field write is reported.
     if (Object.keys(patch).length && !(await notes.setFields(note.id, patch))) {
-      toastError(notes.error, { fallback: t('noteFields.saveFailed', { error: notes.error }) })
+      toastError(notes.failure, { fallback: t('noteFields.saveFailed', { error: notes.error }) })
     }
     notes.error = null
     toast.success(t('item.noteSaved'))

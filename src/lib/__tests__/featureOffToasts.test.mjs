@@ -40,7 +40,7 @@ const FILES = {
   'components/notes/RegularNoteCreate.vue': [
     [
       "toast.error(t('noteFields.saveFailed', { error: notes.error }))",
-      "toastError(notes.error, { fallback: t('noteFields.saveFailed', { error: notes.error }) })",
+      "toastError(notes.failure, { fallback: t('noteFields.saveFailed', { error: notes.error }) })",
     ],
     [
       "toast.error(t('item.saveFailed', { error: String(e) }))",
@@ -48,10 +48,10 @@ const FILES = {
     ],
   ],
   'components/items/RegularNoteDetail.vue': [
-    ['toast.error(t(key, { error: notes.error }))', 'toastError(notes.error, { fallback: t(key, { error: notes.error }) })'],
+    ['toast.error(t(key, { error: notes.error }))', 'toastError(notes.failure, { fallback: t(key, { error: notes.error }) })'],
     [
       "toast.error(t('noteFields.saveFailed', { error: notes.error }))",
-      "toastError(notes.error, { fallback: t('noteFields.saveFailed', { error: notes.error }) })",
+      "toastError(notes.failure, { fallback: t('noteFields.saveFailed', { error: notes.error }) })",
     ],
     [
       'toast.error(code ? t(`secretNotes.errors.${code}`) : String(e))',

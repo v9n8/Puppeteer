@@ -171,7 +171,7 @@ function startRename() {
  */
 function toastWriteError(key: 'item.saveFailed' | 'item.deleteFailed'): boolean {
   if (!notes.error) return false
-  toastError(notes.error, { fallback: t(key, { error: notes.error }) })
+  toastError(notes.failure, { fallback: t(key, { error: notes.error }) })
   notes.error = null
   return true
 }
@@ -201,7 +201,7 @@ async function setFields(patch: Partial<Pick<Note, 'due_date' | 'due_time' | 'pr
   notes.error = null
   // On failure the store has put the old values back.
   if (!(await notes.setFields(it.id, patch))) {
-    toastError(notes.error, { fallback: t('noteFields.saveFailed', { error: notes.error }) })
+    toastError(notes.failure, { fallback: t('noteFields.saveFailed', { error: notes.error }) })
     notes.error = null
     return
   }

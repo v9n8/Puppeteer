@@ -33,15 +33,22 @@ export const useNotesStore = defineStore('notes', () => {
   /** True after the first successful fetch: empty `notes` alone can't tell "not loaded" from "none". */
   const loaded = ref(false)
   const error = ref<string | null>(null)
+  /**
+   * The raw rejection behind `error`, valid only while `error` is set (callers clear `error` alone):
+   * a toast reads it to tell a feature refusal (`feature_disabled: …`) apart.
+   */
+  const failure = ref<unknown>(null)
 
   async function fetchNotes(projectId?: string | null) {
     loading.value = true
     error.value = null
+    failure.value = null
     try {
       notes.value = await invoke<Note[]>('list_notes', { projectId: projectId ?? null })
       loaded.value = true
     } catch (e) {
       error.value = backendErrorText(e, i18n.global.t)
+      failure.value = e
     } finally {
       loading.value = false
     }
@@ -68,9 +75,11 @@ export const useNotesStore = defineStore('notes', () => {
       return note
     } catch (e) {
       error.value = backendErrorText(e, i18n.global.t)
+      failure.value = e
       await fetchNotes()
       // The refetch clears `error`; restore it, and rethrow so quick capture keeps the draft.
       error.value = backendErrorText(e, i18n.global.t)
+      failure.value = e
       throw e
     }
   }
@@ -90,6 +99,7 @@ export const useNotesStore = defineStore('notes', () => {
       if (n) n.updated_at = new Date().toISOString()
     } catch (e) {
       error.value = backendErrorText(e, i18n.global.t)
+      failure.value = e
       if (n && prev) {
         n.title = prev.title
         n.content = prev.content
@@ -105,6 +115,7 @@ export const useNotesStore = defineStore('notes', () => {
       await invoke('set_note_project', { id, projectId })
     } catch (e) {
       error.value = backendErrorText(e, i18n.global.t)
+      failure.value = e
       if (n) n.project_id = prev
     }
   }
@@ -135,6 +146,7 @@ export const useNotesStore = defineStore('notes', () => {
       return true
     } catch (e) {
       error.value = backendErrorText(e, i18n.global.t)
+      failure.value = e
       if (n && prev) Object.assign(n, prev)
       return false
     }
@@ -148,6 +160,7 @@ export const useNotesStore = defineStore('notes', () => {
       await invoke('delete_note', { id })
     } catch (e) {
       error.value = backendErrorText(e, i18n.global.t)
+      failure.value = e
       notes.value.splice(i, 0, removed)
     }
   }
@@ -162,6 +175,7 @@ export const useNotesStore = defineStore('notes', () => {
       await invoke('delete_notes', { ids })
     } catch (e) {
       error.value = backendErrorText(e, i18n.global.t)
+      failure.value = e
       notes.value = snapshot
     }
   }
@@ -180,9 +194,10 @@ export const useNotesStore = defineStore('notes', () => {
       await invoke('reorder_notes', { ids })
     } catch (e) {
       error.value = backendErrorText(e, i18n.global.t)
+      failure.value = e
       notes.value = snapshot
     }
   }
 
-  return { notes, loading, loaded, error, fetchNotes, add, update, setProject, setFields, remove, removeMany, reorderIds }
+  return { notes, loading, loaded, error, failure, fetchNotes, add, update, setProject, setFields, remove, removeMany, reorderIds }
 })
