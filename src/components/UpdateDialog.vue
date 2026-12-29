@@ -14,7 +14,9 @@ import { useI18n } from 'vue-i18n'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { ExternalLink } from 'lucide-vue-next'
 import { Badge, Button, Modal, Spinner } from '@/components/ui'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useUpdateCheck } from '@/composables/useUpdateCheck'
+import { logIgnored } from '@/lib/globalErrors'
 import { hasOpenModal } from '@/lib/modalStack'
 import { notesView, releaseUrl, sortedNotes } from '@/lib/updateNotes'
 import {
@@ -30,6 +32,7 @@ import { visibleInterval } from '@/lib/visibleInterval'
 import { KIND_TONE, noteText } from '@/lib/whatsNew'
 
 const { t, locale } = useI18n()
+const { toastError } = useFeatureErrorToast()
 const { state, working, reminded, remind, init, check, start, installStaged, restart, retry, skip } = useUpdateCheck()
 
 const open = ref(false)
@@ -121,7 +124,11 @@ function onButton(id: DialogButton['id']) {
 }
 
 function openRelease() {
-  if (releaseLink.value) void openUrl(releaseLink.value).catch(() => {})
+  if (!releaseLink.value) return
+  openUrl(releaseLink.value).catch((err) => {
+    logIgnored('update.releaseNotes', err)
+    toastError(err, { summary: t('common.openLinkFailed') })
+  })
 }
 
 function tryOpen() {

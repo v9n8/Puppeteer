@@ -7,7 +7,7 @@
 // never reach the log. The Rust side clips every field again (4 KB).
 import { describeError } from './errorBoundary'
 
-export type UiErrorSource = 'render' | 'vue' | 'router' | 'rejection' | 'window'
+export type UiErrorSource = 'render' | 'vue' | 'router' | 'rejection' | 'window' | 'ignored'
 
 export interface UiErrorReport {
   source: UiErrorSource

@@ -33,6 +33,7 @@ import AppTitlebar from '@/components/app/AppTitlebar.vue'
 import AgentStatusStrip from '@/components/app/AgentStatusStrip.vue'
 import AppSidebar from '@/components/app/AppSidebar.vue'
 import { openSlackWindow } from '@/lib/slackWindow'
+import { logIgnored } from '@/lib/globalErrors'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useRouteCaptureContext } from '@/composables/useRouteCaptureContext'
 import { useMainWindowEvents } from '@/composables/useMainWindowEvents'
@@ -342,8 +343,8 @@ function bindGlobalMenuActions() {
       const win = getCurrentWebviewWindow()
       await win.setFullscreen(!(await win.isFullscreen())).catch(() => {})
     }),
-    registerMenuAction('help.docs', () => void openUrl(DOCS_URL).catch(() => {})),
-    registerMenuAction('help.reportIssue', () => void openUrl(NEW_ISSUE_URL).catch(() => {})),
+    registerMenuAction('help.docs', () => openLink(DOCS_URL, 'help.docs')),
+    registerMenuAction('help.reportIssue', () => openLink(NEW_ISSUE_URL, 'help.reportIssue')),
     registerMenuAction('help.openLogs', async () => {
       try {
         // Same folder lib.rs points the tracing file appender at (the data
@@ -364,6 +365,13 @@ function bindGlobalMenuActions() {
 
 const DOCS_URL = 'https://github.com/v9n8/Puppeteer#readme'
 const NEW_ISSUE_URL = 'https://github.com/v9n8/Puppeteer/issues/new'
+
+function openLink(url: string, context: string): void {
+  openUrl(url).catch((err) => {
+    logIgnored(context, err)
+    toastError(err, { summary: t('common.openLinkFailed') })
+  })
+}
 
 let unbindMenuActions: (() => void) | null = null
 let unlistenMenu: UnlistenFn | null = null

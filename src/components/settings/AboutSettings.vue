@@ -12,6 +12,7 @@ import { openUrl } from '@tauri-apps/plugin-opener'
 import { ChevronRight, ExternalLink, RefreshCw } from 'lucide-vue-next'
 import { Badge, Button, Card, InfoTip, ToggleSwitch } from '@/components/ui'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
+import { logIgnored } from '@/lib/globalErrors'
 import { invoke } from '@/lib/tauri'
 import { CMD_SET_FEATURE, type FeatureTree } from '@/lib/featureGate'
 import { formatDate, formatDateTimeFull } from '@/lib/dateFormat'
@@ -23,6 +24,14 @@ import { KIND_TONE, RELEASES, kindCounts, noteText, type Release } from '@/lib/w
 const { t, locale } = useI18n()
 const { toastError } = useFeatureErrorToast()
 const REPO_URL = 'https://github.com/v9n8/Puppeteer'
+
+function openRepo() {
+  openUrl(REPO_URL).catch((err) => {
+    logIgnored('about.openRepo', err)
+    toastError(err, { summary: t('common.openLinkFailed') })
+  })
+}
+
 const props = defineProps<{ release?: string }>()
 const features = useFeaturesStore()
 const { state, lastCheckedAt, checking, checkError, working, init, check, start, installStaged, restart, retry } = useUpdateCheck()
@@ -139,7 +148,7 @@ function summary(r: Release): string {
         <h2 class="text-xl font-bold tracking-tight">Puppeteer</h2>
         <InfoTip :text="t('about.openRepo')">
           <template #trigger>
-            <Button variant="ghost" size="icon-xs" :aria-label="t('about.openRepo')" @click="openUrl(REPO_URL).catch(() => {})">
+            <Button variant="ghost" size="icon-xs" :aria-label="t('about.openRepo')" @click="openRepo">
               <ExternalLink class="h-3.5 w-3.5" />
             </Button>
           </template>

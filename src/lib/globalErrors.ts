@@ -48,6 +48,11 @@ export function reportUiError(source: UiErrorSource, err: unknown, extra: Report
   }
 }
 
+/** Log an error the caller handles on purpose (it shows its own toast or none) so it still reaches puppeteer.log. */
+export function logIgnored(context: string, err: unknown): void {
+  reportUiError('ignored', err, { info: context })
+}
+
 /**
  * Install the app's error handler and the window listeners. `target` is the
  * window; a parameter so tests can hand in their own event target.
