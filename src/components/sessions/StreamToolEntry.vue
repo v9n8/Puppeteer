@@ -97,8 +97,8 @@ function taskProgressText(task: TaskProgress): string {
       >{{ taskProgressText(entry.task) }}</span>
       <span v-else-if="!entry.result && latestSubagentTool(entries, children)" class="text-2xs font-mono text-muted-foreground truncate animate-pulse">{{ latestSubagentTool(entries, children) }}</span>
       <span v-if="entry.result?.is_error" class="ml-auto text-2xs text-destructive shrink-0 flex items-center gap-0.5"><XCircle class="h-3 w-3" />{{ t('streamLog.error') }}</span>
-      <span v-else-if="entry.result" class="ml-auto text-2xs text-success/80 shrink-0 flex items-center gap-0.5"><CheckCircle2 class="h-3 w-3" /></span>
-      <span v-else class="ml-auto text-2xs text-warning/80 animate-pulse shrink-0">{{ runningText(entry, t('streamLog.running')) }}</span>
+      <span v-else-if="entry.result" class="ml-auto text-2xs text-success shrink-0 flex items-center gap-0.5"><CheckCircle2 class="h-3 w-3" /></span>
+      <span v-else class="ml-auto text-2xs text-warning animate-pulse shrink-0">{{ runningText(entry, t('streamLog.running')) }}</span>
     </button>
     <div v-if="open || findRows" class="border-t border-border">
       <div v-if="agentInfo(entry.input).prompt" class="px-3 py-2 bg-black/20 dark:bg-black/25">
@@ -131,8 +131,8 @@ function taskProgressText(task: TaskProgress): string {
       <MessageCircleQuestion class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
       <span class="text-xs font-mono font-semibold shrink-0 text-foreground/80">{{ t('streamLog.question') }}</span>
       <span class="text-2xs text-muted-foreground truncate">{{ askQuestions(entry.input)[0]?.question }}</span>
-      <span v-if="entry.result" class="ml-auto text-2xs text-success/80 shrink-0 flex items-center gap-0.5"><CheckCircle2 class="h-3 w-3" /></span>
-      <span v-else class="ml-auto text-2xs text-warning/80 animate-pulse shrink-0">{{ t('streamLog.waiting') }}</span>
+      <span v-if="entry.result" class="ml-auto text-2xs text-success shrink-0 flex items-center gap-0.5"><CheckCircle2 class="h-3 w-3" /></span>
+      <span v-else class="ml-auto text-2xs text-warning animate-pulse shrink-0">{{ t('streamLog.waiting') }}</span>
     </button>
     <div v-if="open" class="border-t border-border px-3 py-2 space-y-3">
       <div v-for="(q, qi) in askQuestions(entry.input)" :key="qi" class="space-y-1.5">
@@ -189,8 +189,8 @@ function taskProgressText(task: TaskProgress): string {
       <span class="text-xs font-mono font-semibold shrink-0 text-foreground/80">{{ t('streamLog.toolSearch') }}</span>
       <span class="text-2xs font-mono text-muted-foreground truncate">{{ toolSearchQuery(entry.input) }}</span>
       <span v-if="entry.result?.is_error" class="ml-auto text-2xs text-destructive shrink-0 flex items-center gap-0.5"><XCircle class="h-3 w-3" />{{ t('streamLog.error') }}</span>
-      <span v-else-if="entry.result" class="ml-auto text-2xs text-success/80 shrink-0 flex items-center gap-0.5"><CheckCircle2 class="h-3 w-3" /></span>
-      <span v-else class="ml-auto text-2xs text-warning/80 animate-pulse shrink-0">{{ runningText(entry, t('streamLog.searching')) }}</span>
+      <span v-else-if="entry.result" class="ml-auto text-2xs text-success shrink-0 flex items-center gap-0.5"><CheckCircle2 class="h-3 w-3" /></span>
+      <span v-else class="ml-auto text-2xs text-warning animate-pulse shrink-0">{{ runningText(entry, t('streamLog.searching')) }}</span>
     </button>
     <div v-if="open" class="border-t border-border">
       <div v-if="entry.result" class="px-3 py-2">
@@ -212,8 +212,8 @@ function taskProgressText(task: TaskProgress): string {
       <span class="text-xs font-mono font-semibold shrink-0 text-foreground/80">{{ entry.name.toLowerCase() === 'websearch' ? t('streamLog.webSearch') : t('streamLog.webFetch') }}</span>
       <span class="text-2xs font-mono text-muted-foreground truncate">{{ previewInput(entry.input) }}</span>
       <span v-if="entry.result?.is_error" class="ml-auto text-2xs text-destructive shrink-0 flex items-center gap-0.5"><XCircle class="h-3 w-3" />{{ t('streamLog.error') }}</span>
-      <span v-else-if="entry.result" class="ml-auto text-2xs text-success/80 shrink-0 flex items-center gap-0.5"><CheckCircle2 class="h-3 w-3" /></span>
-      <span v-else class="ml-auto text-2xs text-warning/80 animate-pulse shrink-0">{{ runningText(entry, t('streamLog.loading')) }}</span>
+      <span v-else-if="entry.result" class="ml-auto text-2xs text-success shrink-0 flex items-center gap-0.5"><CheckCircle2 class="h-3 w-3" /></span>
+      <span v-else class="ml-auto text-2xs text-warning animate-pulse shrink-0">{{ runningText(entry, t('streamLog.loading')) }}</span>
     </button>
     <div v-if="open && entry.result" class="border-t border-border px-3 py-2">
       <div
@@ -265,8 +265,8 @@ function taskProgressText(task: TaskProgress): string {
       <span class="text-xs text-foreground/80 truncate">{{ mcpActionLabel(entry) }}</span>
       <span v-if="mcpSummary(entry)" class="text-2xs text-muted-foreground truncate">{{ mcpSummary(entry) }}</span>
       <span v-if="entry.result?.is_error" class="ml-auto text-2xs text-destructive shrink-0 flex items-center gap-0.5"><XCircle class="h-3 w-3" />{{ t('streamLog.denied') }}</span>
-      <span v-else-if="entry.result" class="ml-auto text-2xs text-success/80 shrink-0 flex items-center gap-0.5"><CheckCircle2 class="h-3 w-3" /></span>
-      <span v-else class="ml-auto text-2xs text-warning/80 animate-pulse shrink-0">{{ runningText(entry, t('streamLog.waiting')) }}</span>
+      <span v-else-if="entry.result" class="ml-auto text-2xs text-success shrink-0 flex items-center gap-0.5"><CheckCircle2 class="h-3 w-3" /></span>
+      <span v-else class="ml-auto text-2xs text-warning animate-pulse shrink-0">{{ runningText(entry, t('streamLog.waiting')) }}</span>
     </button>
     <div v-if="open" class="border-t border-border">
       <div class="grid grid-cols-[6rem_minmax(0,1fr)] gap-x-3 gap-y-1 px-3 py-2 bg-black/20 dark:bg-black/25 text-2xs">
@@ -319,7 +319,7 @@ function taskProgressText(task: TaskProgress): string {
       <!-- File-based tool: the path is clickable to preview the file. -->
       <button type="button"
         v-if="fileTarget(entry.input)"
-        class="relative z-[1] text-2xs font-mono text-info/90 truncate underline decoration-dotted underline-offset-2 hover:text-info cursor-pointer"
+        class="relative z-[1] text-2xs font-mono text-info truncate underline decoration-dotted underline-offset-2 cursor-pointer"
         :title="t('misc.ide.openFile', { path: fileTarget(entry.input) })"
         @click="emit('open-file', fileTarget(entry.input)!)"
       >{{ fileTarget(entry.input) }}</button>
@@ -327,10 +327,10 @@ function taskProgressText(task: TaskProgress): string {
       <span v-if="entry.result?.is_error" class="ml-auto text-2xs text-destructive shrink-0 flex items-center gap-0.5">
         <XCircle class="h-3 w-3" />{{ t('streamLog.error') }}
       </span>
-      <span v-else-if="entry.result" class="ml-auto text-2xs text-success/80 shrink-0 flex items-center gap-0.5">
+      <span v-else-if="entry.result" class="ml-auto text-2xs text-success shrink-0 flex items-center gap-0.5">
         <CheckCircle2 class="h-3 w-3" />
       </span>
-      <span v-else class="ml-auto text-2xs text-warning/80 animate-pulse shrink-0">{{ runningText(entry, t('streamLog.running')) }}</span>
+      <span v-else class="ml-auto text-2xs text-warning animate-pulse shrink-0">{{ runningText(entry, t('streamLog.running')) }}</span>
     </div>
     <div v-if="open" class="border-t border-border">
       <div class="px-3 py-2 bg-black/20 dark:bg-black/25">

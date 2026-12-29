@@ -333,13 +333,13 @@ onBeforeUnmount(onDragEnd)
             <span
               v-if="density !== 'comfortable'"
               class="shrink-0 font-mono text-2xs"
-              :class="isRunning(w) ? 'text-info/80' : 'text-muted-foreground'"
+              :class="isRunning(w) ? 'text-info' : 'text-muted-foreground'"
             >{{ workerTime(w) }}</span>
           </div>
           <!-- Running: its current tool and how recent its last event is. -->
           <p
             v-if="workerActivity(w)"
-            class="mt-0.5 truncate text-2xs leading-tight text-info/80"
+            class="mt-0.5 truncate text-2xs leading-tight text-info"
             :class="density === 'comfortable' ? 'pl-6' : 'pl-5'"
             :title="workerActivity(w)"
           >

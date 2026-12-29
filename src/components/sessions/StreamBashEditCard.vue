@@ -79,10 +79,10 @@ function bashHeadline(name: string, input: unknown): string {
       <span v-if="entry.result?.is_error" class="ml-auto text-2xs text-destructive shrink-0 flex items-center gap-0.5">
         <XCircle class="h-3 w-3" />{{ t('streamLog.error') }}
       </span>
-      <span v-else-if="entry.result" class="ml-auto text-2xs text-success/80 shrink-0 flex items-center gap-0.5">
+      <span v-else-if="entry.result" class="ml-auto text-2xs text-success shrink-0 flex items-center gap-0.5">
         <CheckCircle2 class="h-3 w-3" />
       </span>
-      <span v-else class="ml-auto text-2xs text-warning/80 animate-pulse shrink-0">{{ runningText(entry, t('streamLog.running')) }}</span>
+      <span v-else class="ml-auto text-2xs text-warning animate-pulse shrink-0">{{ runningText(entry, t('streamLog.running')) }}</span>
     </button>
     <div v-if="open" class="border-t border-border">
       <!-- Real command executed on the machine — terminal look + copy.
@@ -141,7 +141,7 @@ function bashHeadline(name: string, input: unknown): string {
       </button>
       <button type="button"
         v-if="fileTarget(entry.input)"
-        class="relative z-[1] text-2xs font-mono text-info/90 truncate underline decoration-dotted underline-offset-2 hover:text-info cursor-pointer"
+        class="relative z-[1] text-2xs font-mono text-info truncate underline decoration-dotted underline-offset-2 cursor-pointer"
         :title="t('streamLog.openFile', { path: fileTarget(entry.input) })"
         @click="emit('open-file', fileTarget(entry.input)!)"
       >{{ fileTarget(entry.input) }}</button>
@@ -162,10 +162,10 @@ function bashHeadline(name: string, input: unknown): string {
       <span v-if="entry.result?.is_error" class="ml-auto text-2xs text-destructive shrink-0 flex items-center gap-0.5">
         <XCircle class="h-3 w-3" />{{ t('streamLog.error') }}
       </span>
-      <span v-else-if="entry.result" class="ml-auto text-2xs text-success/80 shrink-0 flex items-center gap-0.5">
+      <span v-else-if="entry.result" class="ml-auto text-2xs text-success shrink-0 flex items-center gap-0.5">
         <CheckCircle2 class="h-3 w-3" />
       </span>
-      <span v-else class="ml-auto text-2xs text-warning/80 animate-pulse shrink-0">{{ runningText(entry, t('streamLog.running')) }}</span>
+      <span v-else class="ml-auto text-2xs text-warning animate-pulse shrink-0">{{ runningText(entry, t('streamLog.running')) }}</span>
     </div>
     <div v-if="open" class="border-t border-border p-2 space-y-2">
       <template v-for="(part, pi) in editParts(entry.name, entry.input)" :key="pi">
@@ -173,7 +173,7 @@ function bashHeadline(name: string, input: unknown): string {
              A single-file call already names it in the header. -->
         <button type="button"
           v-if="part.path && extraFileCount(entry.input) && part.path !== editParts(entry.name, entry.input)[pi - 1]?.path"
-          class="w-full text-left px-1 pt-1 text-2xs font-mono text-info/90 truncate underline decoration-dotted underline-offset-2 hover:text-info cursor-pointer"
+          class="w-full text-left px-1 pt-1 text-2xs font-mono text-info truncate underline decoration-dotted underline-offset-2 cursor-pointer"
           :title="t('streamLog.openFile', { path: part.path })"
           @click="emit('open-file', part.path!)"
         >{{ part.path }}</button>

@@ -31,7 +31,7 @@ export const calendarHeadCell = 'h-7 w-8 whitespace-nowrap text-2xs font-medium 
 export const calendarCell = 'p-0 text-center'
 
 /** Head cell of Sunday, wherever the week start puts it. */
-export const sundayHeadCell = 'text-destructive/70'
+export const sundayHeadCell = 'text-destructive'
 
 /** Typed field with an error (DatePicker, TimePicker). */
 export const fieldError = 'border-destructive focus:border-destructive focus:ring-destructive/15'

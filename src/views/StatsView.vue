@@ -804,7 +804,7 @@ async function doReset() {
         <p class="text-xs text-muted-foreground leading-relaxed mb-1">
           {{ t('stats.resetModal.line1') }}
         </p>
-        <p class="text-xs text-destructive/90 mb-4">{{ t('stats.resetModal.irreversible') }}</p>
+        <p class="text-xs text-destructive mb-4">{{ t('stats.resetModal.irreversible') }}</p>
         <label for="stats-reset-confirm" class="block text-xs text-muted-foreground">
           <span class="block mb-1.5">{{ t('stats.resetModal.typeToConfirm', { word: 'RESET' }) }}</span>
           <Input

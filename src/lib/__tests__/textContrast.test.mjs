@@ -3,9 +3,13 @@
 // and dark themes. Opacity variants of the text tokens fall below that on the
 // light background / muted surfaces from text-foreground/60 and
 // text-muted-foreground/80 down, so text uses text-muted-foreground (tested
-// in themeContrast.test.mjs). Icons need only 3:1 and may stay faint; classes
-// behind a state variant (hover:, placeholder:, data-[disabled]:, …) style
-// another state, while dark: and breakpoint variants style the same one.
+// in themeContrast.test.mjs). The semantic colours (info, warning, success,
+// destructive) fall below it from /80 on the light background (/90 still
+// passes, 4.9:1 or more); /90 is forbidden too so one rule covers every
+// case: their text carries no opacity at all. Icons need only 3:1 and may
+// stay faint; classes behind a state variant (hover:, placeholder:,
+// data-[disabled]:, …) style another state, while dark: and breakpoint
+// variants style the same one.
 // The guard is a source test, not an ESLint rule, because node --test runs in
 // CI and pnpm lint does not.
 // An `opacity-*` utility on a text tag is not checked: its text colour comes
@@ -21,12 +25,12 @@ import { fileURLToPath } from 'node:url'
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
 const SRC = join(ROOT, 'src')
 
-const MAX_OPACITY = { foreground: 60, 'muted-foreground': 80 }
+const MAX_OPACITY = { foreground: 60, 'muted-foreground': 80, info: 99, warning: 99, success: 99, destructive: 99 }
 // Optional variant chain (`hover:`, `data-[state=open]:`, `@[26rem]/footer:`,
 // `group-hover/item:`, …), then the class. The match must not start inside
 // another class name.
 const FAINT_TEXT =
-  /(?<![\w:/[\]@-])((?:@?(?:[\w-]+(?:\[[^\]\s]*\])?|\[[^\]\s]*\])(?:\/[\w-]+)?:)*)text-(foreground|muted-foreground)\/(\d+)/g
+  /(?<![\w:/[\]@-])((?:@?(?:[\w-]+(?:\[[^\]\s]*\])?|\[[^\]\s]*\])(?:\/[\w-]+)?:)*)text-(foreground|muted-foreground|info|warning|success|destructive)\/(\d+)/g
 // Variants that style another state of the element; dark:, sm:, first: … do not.
 const STATE_VARIANT =
   /^(?:hover|focus|focus-visible|focus-within|active|visited|disabled|enabled|checked|placeholder|read-only|invalid|open|(?:group|peer)-[\w-]+|(?:data|aria)-.+)$/
@@ -120,6 +124,10 @@ test('the scan flags faint text and spares icons and variants', () => {
     `  <button :class="on ? 'x' : 'text-muted-foreground/80'" @click="a > b">y</button>`,
     '  <td class="data-[disabled]:text-muted-foreground/30 dark:text-foreground/40 md:text-muted-foreground/50">z</td>',
     '  <em class="group-hover/item:text-foreground/40 @[26rem]/footer:text-foreground/40">w</em>',
+    '  <span class="text-success/80">v</span>',
+    '  <ChevronRight class="text-warning/80" />',
+    '  <a class="text-info/90 hover:text-info/90 text-destructive-foreground/80">u</a>',
+    '  <b class="text-success">full</b>',
     '</template>',
   ].join('\n')
   assert.deepEqual(findFaintText(sample), [
@@ -128,6 +136,8 @@ test('the scan flags faint text and spares icons and variants', () => {
     '11: <td> dark:text-foreground/40',
     '11: <td> md:text-muted-foreground/50',
     '12: <em> @[26rem]/footer:text-foreground/40',
+    '13: <span> text-success/80',
+    '15: <a> text-info/90',
   ])
 })
 
@@ -137,14 +147,16 @@ test('the .ts scan reads string literals only and spares state variants', () => 
     "export const sub = 'mt-1 text-muted-foreground/70'",
     '/* text-foreground/20 */ export const ok = "text-foreground/70 hover:text-foreground/40"',
     'export const day = (on: boolean) => `${on ? \'text-foreground\' : \'text-foreground/45\'} px-1`',
+    "export const sun = 'text-destructive/70'",
   ].join('\n')
   assert.deepEqual(findFaintTextInTs(sample), [
     '2: string text-muted-foreground/70',
     '4: string text-foreground/45',
+    '5: string text-destructive/70',
   ])
 })
 
-test('app text reaches 4.5:1 (no faint text-foreground / text-muted-foreground)', () => {
+test('app text reaches 4.5:1 (no faint foreground, muted or semantic-colour text)', () => {
   const files = sourceFiles(SRC, (name) => name.endsWith('.vue'))
   assert.ok(files.some((f) => f.includes(join('src', 'controller'))), 'no controller .vue files found')
   assert.ok(files.some((f) => f.includes(join('src', 'components'))), 'no desktop .vue files found')
@@ -158,5 +170,5 @@ test('app text reaches 4.5:1 (no faint text-foreground / text-muted-foreground)'
       findFaintTextInTs(readFileSync(file, 'utf8')).map((h) => `${relative(ROOT, file)}:${h}`),
     ),
   ]
-  assert.deepEqual(hits, [], `use text-muted-foreground for secondary text:\n${hits.join('\n')}`)
+  assert.deepEqual(hits, [], `use text-muted-foreground for secondary text and full-strength info / warning / success / destructive:\n${hits.join('\n')}`)
 })

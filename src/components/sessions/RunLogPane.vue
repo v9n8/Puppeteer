@@ -404,7 +404,7 @@ function onOpenUrl(url: string) {
         <div class="text-center max-w-xs">
           <Terminal class="h-8 w-8 text-foreground/20 mx-auto mb-3" />
           <template v-if="currentRunId && currentStatus === 'fetched'">
-            <p class="text-xs font-medium text-warning/80 font-mono mb-1">{{ t('run.notRun') }}</p>
+            <p class="text-xs font-medium text-warning font-mono mb-1">{{ t('run.notRun') }}</p>
             <!-- A fresh session needs a typed goal; an issue/PR can Run on its
                  default prompt. -->
             <p class="text-2xs text-muted-foreground leading-relaxed">

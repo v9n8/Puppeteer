@@ -68,7 +68,7 @@ function pick(k: number, label: string) {
     <div class="flex items-center gap-1.5 text-2xs text-muted-foreground">
       <MessageCircleQuestion class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       <span class="font-semibold uppercase tracking-wider">{{ t('streamLog.asyncQuestion.title') }}</span>
-      <span v-if="card.state === 'answered'" class="text-success/80">· {{ t('streamLog.asyncQuestion.answered') }}</span>
+      <span v-if="card.state === 'answered'" class="text-success">· {{ t('streamLog.asyncQuestion.answered') }}</span>
       <span v-else-if="card.state === 'expired'">· {{ t('streamLog.asyncQuestion.expired') }}</span>
     </div>
     <div v-for="(q, k) in question.questions" :key="k" class="space-y-1.5">
