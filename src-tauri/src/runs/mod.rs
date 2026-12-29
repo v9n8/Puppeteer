@@ -116,6 +116,7 @@ pub mod turns;
 pub mod unattended;
 pub mod unread;
 pub mod usage_cost;
+pub(crate) mod usage_insert;
 pub mod user_hooks;
 pub mod verify_on_stop;
 pub mod warm_context;

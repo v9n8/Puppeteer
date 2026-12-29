@@ -225,3 +225,88 @@ async fn the_watcher_follows_the_live_transcript_copy_and_never_drops_app_turns(
     assert!(log_text().contains("progress so far?"));
     let _ = fs::remove_dir_all(&root);
 }
+
+async fn usage_db() -> sqlx::SqlitePool {
+    let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+    sqlx::migrate!("./migrations").run(&db).await.unwrap();
+    sqlx::query(
+        "INSERT INTO run_usage (id, run_id, engine, total_tokens, created_at) \
+         VALUES ('old-1', 'r', 'claude', 5, 't0'), ('old-2', 'r', 'claude', 7, 't0')",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    db
+}
+
+/// One assistant turn with 160 tokens, its prompt in the log.
+fn one_turn(prompt: &str) -> ParsedTranscript {
+    ParsedTranscript {
+        log: exchange("/proj", prompt, "ok"),
+        title: prompt.to_string(),
+        ai_title: None,
+        model: Some("claude-sonnet-4-5".to_string()),
+        turn_count: 1,
+        usage: UsageTotals { input: 100, output: 50, cache_creation: 0, cache_read: 10 },
+        last_message_at: None,
+    }
+}
+
+async fn usage_ids(db: &sqlx::SqlitePool) -> Vec<String> {
+    sqlx::query_scalar("SELECT id FROM run_usage WHERE run_id = 'r' ORDER BY id").fetch_all(db).await.unwrap()
+}
+
+#[tokio::test]
+async fn a_failed_usage_rebuild_keeps_the_old_rows_and_logs() {
+    // The DELETE is rolled back with the failed INSERT: no empty ledger.
+    failed_rebuild_keeps_everything("CREATE TRIGGER no_usage BEFORE INSERT ON run_usage BEGIN SELECT RAISE(ABORT, 'x'); END")
+        .await;
+}
+
+#[tokio::test]
+async fn a_failed_usage_delete_writes_no_lump_beside_the_old_rows() {
+    // A DELETE that fails (busy timeout) must not let the lump commit next to the rows it
+    // replaces: that would count the session twice.
+    failed_rebuild_keeps_everything("CREATE TRIGGER no_delete BEFORE DELETE ON run_usage BEGIN SELECT RAISE(ABORT, 'x'); END")
+        .await;
+}
+
+async fn baselines(db: &sqlx::SqlitePool) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM run_usage_baseline WHERE run_id = 'r'").fetch_one(db).await.unwrap()
+}
+
+async fn seed_baseline(db: &sqlx::SqlitePool) {
+    sqlx::query("INSERT INTO run_usage_baseline (run_id, model_usage, carries_over, updated_at) VALUES ('r', '{}', 0, 't0')")
+        .execute(db)
+        .await
+        .unwrap();
+}
+
+/// With `trigger` failing the rebuild: the old rows and the baseline stay, and it is logged.
+async fn failed_rebuild_keeps_everything(trigger: &str) {
+    let db = usage_db().await;
+    seed_baseline(&db).await;
+    sqlx::query(trigger).execute(&db).await.unwrap();
+    let (lines, _guard) = crate::log_capture::at(tracing::Level::WARN).with_second_dispatcher().start();
+    sync_run_usage(&db, "r", "p", "proj", "claude", &one_turn("private prompt words"), "t1").await;
+    assert_eq!(usage_ids(&db).await, ["old-1", "old-2"]);
+    // The baseline is cleared only once the rebuild commits.
+    assert_eq!(baselines(&db).await, 1);
+    let text = lines.text();
+    assert!(text.contains("session_usage_sync_failed") && text.contains("run_id=r"), "{text}");
+    assert!(!text.contains("private prompt words"), "no transcript text in the log: {text}");
+}
+
+#[tokio::test]
+async fn a_usage_rebuild_leaves_one_lump_and_clears_the_baseline() {
+    let db = usage_db().await;
+    seed_baseline(&db).await;
+    sync_run_usage(&db, "r", "p", "proj", "claude", &one_turn("hi"), "t1").await;
+    let rows: Vec<(i64, Option<i64>, i64)> =
+        sqlx::query_as("SELECT total_tokens, num_turns, cost_estimated FROM run_usage WHERE run_id = 'r'")
+            .fetch_all(&db)
+            .await
+            .unwrap();
+    assert_eq!(rows, [(160, Some(1), 1)]);
+    assert_eq!(baselines(&db).await, 0);
+}

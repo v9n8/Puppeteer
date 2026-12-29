@@ -1169,85 +1169,36 @@ pub(crate) async fn insert_usage_from_result(
     value: &Value,
     created_at: &str,
 ) -> bool {
-    if value.get("type").and_then(|v| v.as_str()) != Some("result") {
+    let Some(row) = crate::runs::usage_insert::usage_row(value, model) else {
         return false;
-    }
-
-    let usage = value.get("usage");
-    let tok = |k: &str| -> i64 {
-        usage
-            .and_then(|u| u.get(k))
-            .and_then(|v| v.as_i64())
-            .unwrap_or(0)
     };
-    let input = tok("input_tokens");
-    let output = tok("output_tokens");
-    let cache_creation = tok("cache_creation_input_tokens");
-    let cache_read = tok("cache_read_input_tokens");
-    let total = input + output + cache_creation + cache_read;
-
-    // Effective model: explicit field on the event (codex sets it) else the
-    // model captured from `system.init`.
-    let eff_model = value
-        .get("model")
-        .and_then(|v| v.as_str())
-        .map(str::to_string)
-        .or_else(|| model.map(str::to_string));
-
-    let turn_estimate = crate::runs::pricing::estimate_cost(
-        eff_model.as_deref().unwrap_or(""),
-        input,
-        output,
-        crate::runs::pricing::CacheWrites::from_usage(usage),
-        cache_read,
-    );
-    let reported = value.get("total_cost_usd").and_then(|v| v.as_f64());
-    let (cost, estimated) = match reported {
+    let (cost, estimated) = match row.reported {
         Some(total) => {
             let prev = crate::runs::usage_cost::previous_total(db_pool, run_id).await;
-            let (c, est) = crate::runs::usage_cost::turn_cost(prev, total, turn_estimate);
+            let (c, est) = crate::runs::usage_cost::turn_cost(prev, total, row.estimate);
             (c, est as i64)
         }
-        None => (turn_estimate, 1_i64),
+        None => (row.estimate, 1_i64),
     };
 
-    if total == 0 && cost == 0.0 {
+    if row.total == 0 && cost == 0.0 {
         return false;
     }
 
-    let num_turns = value.get("num_turns").and_then(|v| v.as_i64());
-    let duration_ms = value.get("duration_ms").and_then(|v| v.as_i64());
-    let id = uuid::Uuid::new_v4().to_string();
-
-    let res = sqlx::query(
-        "INSERT INTO run_usage (
-            id, run_id, project_id, project_name, engine, model,
-            input_tokens, output_tokens, cache_creation_tokens, cache_read_tokens,
-            total_tokens, cost_usd, cost_cumulative_usd, cost_estimated, num_turns, duration_ms,
-            created_at, deleted_run
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)",
-    )
-    .bind(id)
-    .bind(run_id)
-    .bind(project_id)
-    .bind(project_name)
-    .bind(engine)
-    .bind(eff_model)
-    .bind(input)
-    .bind(output)
-    .bind(cache_creation)
-    .bind(cache_read)
-    .bind(total)
-    .bind(cost)
-    .bind(reported)
-    .bind(estimated)
-    .bind(num_turns)
-    .bind(duration_ms)
-    .bind(created_at.to_string())
-    .execute(db_pool)
+    let owner = crate::runs::usage_insert::RowOwner { run_id, project_id, project_name, engine, created_at };
+    let inserted: sqlx::Result<()> = async {
+        let mut conn = db_pool.acquire().await?;
+        crate::runs::usage_insert::insert_row(&mut conn, &owner, &row, cost, estimated).await
+    }
     .await;
-
-    res.is_ok()
+    // A busy database loses this turn's usage; callers only see `false`, so it must show here.
+    match inserted {
+        Ok(()) => true,
+        Err(e) => {
+            tracing::warn!(event = "usage_insert_failed", run_id = %run_id, error = %e);
+            false
+        }
+    }
 }
 
 #[cfg(test)]

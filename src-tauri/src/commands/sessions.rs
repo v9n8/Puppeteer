@@ -20,7 +20,7 @@ use super::claude_project_dir::store_dirs;
 use super::transcript_chain::{parse_off_runtime, parse_run};
 use super::transcript_lines::{MirrorLog, UserLine};
 use crate::db::Db;
-use crate::runs::sidecar::insert_usage_from_result;
+use crate::runs::usage_insert;
 use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -349,15 +349,6 @@ async fn sync_run_usage(
     if parsed.turn_count == 0 || total == 0 {
         return;
     }
-    // Safe to clear now: the synthetic carries real tokens, so the insert below
-    // is guaranteed to succeed (it only skips when total == 0 && cost == 0).
-    let _ = sqlx::query("DELETE FROM run_usage WHERE run_id = ?")
-        .bind(run_id)
-        .execute(db)
-        .await;
-    // The synthetic lump replaces every earlier turn, so the next live turn
-    // can't be differenced against the old baseline.
-    crate::runs::model_usage::clear_baseline(db, run_id).await;
     let synthetic = serde_json::json!({
         "type": "result",
         "usage": {
@@ -368,17 +359,28 @@ async fn sync_run_usage(
         },
         "num_turns": parsed.turn_count,
     });
-    let _ = insert_usage_from_result(
-        db,
-        run_id,
-        project_id,
-        project_name,
-        engine,
-        parsed.model.as_deref(),
-        &synthetic,
-        created_at,
-    )
+    // A `result` with no `total_cost_usd`: the cost is the estimate, and total > 0 means
+    // the row is always written.
+    let Some(row) = usage_insert::usage_row(&synthetic, parsed.model.as_deref()) else {
+        return;
+    };
+    let owner = usage_insert::RowOwner { run_id, project_id, project_name, engine, created_at };
+    // One transaction: a DELETE that times out on a busy database must not leave the old
+    // rows beside the lump (double count), and a failed INSERT must not leave the run with
+    // no usage at all. Write-first, so a deferred begin is enough.
+    let rebuilt: sqlx::Result<()> = async {
+        let mut tx = db.begin().await?;
+        sqlx::query("DELETE FROM run_usage WHERE run_id = ?").bind(run_id).execute(&mut *tx).await?;
+        usage_insert::insert_row(&mut tx, &owner, &row, row.estimate, 1).await?;
+        tx.commit().await
+    }
     .await;
+    match rebuilt {
+        // The lump replaces every earlier turn, so the next live turn can't be
+        // differenced against the old baseline.
+        Ok(()) => crate::runs::model_usage::clear_baseline(db, run_id).await,
+        Err(e) => tracing::warn!(event = "session_usage_sync_failed", run_id = %run_id, error = %e),
+    }
 }
 
 /// Write a rebuilt run log (it can be several MB) without blocking the async
