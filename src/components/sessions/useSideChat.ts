@@ -30,6 +30,7 @@ import {
   sideChatStep, sideChatMissingTabs, sideChatTabBack, sideChatTabsOnHide, sideChatVisibleEntries,
   type SideChat, type SideChatPicks, type SideChatTab,
 } from '@/lib/sideChat'
+import { sideSend, sideWithoutEcho } from '@/lib/sideChatSend'
 import { sideBgCount, sideTurn, sideTurnBusy, sideTurnSettled, type SideTurn } from '@/lib/sideChatTurn'
 import type { StreamEntry } from '@/lib/streamEvents'
 import { EVT_TRASH_CHANGED } from '@/lib/trash'
@@ -107,9 +108,9 @@ export function provideSideChat(session: RunSession) {
   // A reference needs a prompt of its own: before one it names nothing the agent could read.
   const canAddToSession = computed(() => canReferenceSideChat(side.value))
 
-  async function loadHistory(s: SideChat) {
+  async function loadHistory(s: SideChat, current = () => true) {
     const records = await readLogFrom((after) => runsStore.getRunLogForward(s.id, after, SIDE_CHAT_PAGE_LIMIT), s.from)
-    if (side.value?.id !== s.id) return
+    if (side.value?.id !== s.id || !current()) return
     liveMark = live.sessions.get(s.id)?.entries.length ?? 0
     history.value = sideChatEntries(records)
   }
@@ -385,19 +386,29 @@ export function provideSideChat(session: RunSession) {
     if (named) s.prompt = msg.text
     try {
       await live.startListening(s.id, s.project_id)
-      live.pushUser(s.id, s.project_id, text, msg.images)
-      if (before !== 'running') {
-        live.setStatus(s.id, 'running')
-        const levels = effortLevelsFor(s.engine, tab.model, { codex: modelCatalog.codexModels })
-        const a = sideChatResumeArgs(tab, levels, sessionDefaults.value.effort, text)
-        await runsStore.resumeRun(s.id, a.permissionMode, a.model, false, a.effort, a.style)
-      }
-      await runsStore.sendUserMessage(s.id, text, msg.images, undefined, msg.quotes)
-      // Sent into a live process waiting on background tasks: a turn runs from now.
-      if (before === 'running') live.noteTurnSent(s.id)
+      const sent = live.pushUser(s.id, s.project_id, text, msg.images)
+      await sideSend(before, {
+        status: () => live.sessions.get(s.id)?.status ?? s.status,
+        setStatus: (st) => live.setStatus(s.id, st),
+        onDone: (cb) => live.onDone(s.id, cb),
+        async resume() {
+          // Again after a run end, which stops the listening.
+          await live.startListening(s.id, s.project_id)
+          const levels = effortLevelsFor(s.engine, tab.model, { codex: modelCatalog.codexModels })
+          const a = sideChatResumeArgs(tab, levels, sessionDefaults.value.effort, text)
+          await runsStore.resumeRun(s.id, a.permissionMode, a.model, false, a.effort, a.style)
+        },
+        send: () => runsStore.sendUserMessage(s.id, text, msg.images, undefined, msg.quotes),
+        noteTurnSent: () => live.noteTurnSent(s.id),
+        dropEcho() {
+          const here = side.value?.id === s.id
+          const drop = sideWithoutEcho(live.sessions.get(s.id)?.entries ?? [], sent, here ? liveMark : 0)
+          if (drop && here) liveMark = drop.mark
+          if (drop) live.replaceEntries(s.id, drop.entries)
+        },
+      })
       return true
     } catch (e) {
-      live.setStatus(s.id, before)
       if (named) s.prompt = null
       showError(e)
       return false
@@ -688,12 +699,13 @@ export function provideSideChat(session: RunSession) {
 
   // A side turn ended, or its process closed after waiting on background tasks:
   // read its log again, the live copy only holds what follows. A turn begun
-  // before the settle delay is over reads it at its own end.
+  // before the settle delay is over, or while the log is read, reads it at its own end.
   watch(sideTurnNow, (now, was) => {
     const s = side.value
     if (!s || !sideTurnSettled(was, now)) return
     setTimeout(() => {
-      if (side.value?.id === s.id && sideTurnNow.value !== 'turn') void loadHistory(s)
+      const settled = () => sideTurnNow.value !== 'turn' && !tab.value?.sending
+      if (side.value?.id === s.id && settled()) void loadHistory(s, settled)
     }, SIDE_LOG_SETTLE_MS)
   })
 

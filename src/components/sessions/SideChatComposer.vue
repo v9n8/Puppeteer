@@ -296,7 +296,8 @@ onBeforeUnmount(() => {
     <!-- Turn over, only background tasks keep the side run live (SE-55): Send works; this ends them. -->
     <div v-if="sideTurnNow === 'waiting'" class="mb-1 flex items-center gap-2 text-xs text-muted-foreground">
       <span class="min-w-0 flex-1 truncate">{{ t('run.sideChat.waitingBackground', { count: sideBgTasks }) }}</span>
-      <Button variant="ghost" size="sm" class="shrink-0" :title="t('run.sideChat.stopBackgroundTip')" @click="stop">
+      <!-- Not while a Send goes out: the turn it starts would be killed. -->
+      <Button variant="ghost" size="sm" class="shrink-0" :title="t('run.sideChat.stopBackgroundTip')" :disabled="!!tab?.sending" @click="stop">
         {{ t('run.sideChat.stopBackground') }}
       </Button>
     </div>

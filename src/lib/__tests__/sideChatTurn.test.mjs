@@ -81,7 +81,8 @@ test('wiring: the composer swaps Stop for Send while waiting and offers one way 
   const line = composer.slice(composer.indexOf(`v-if="sideTurnNow === 'waiting'"`))
   assert.ok(line.length > 0 && composer.includes(`v-if="sideTurnNow === 'waiting'"`))
   assert.match(line, /^[^]*?t\('run\.sideChat\.waitingBackground', \{ count: sideBgTasks \}\)/)
-  assert.match(line, /^[^]*?:title="t\('run\.sideChat\.stopBackgroundTip'\)" @click="stop">\s*\{\{ t\('run\.sideChat\.stopBackground'\) \}\}/)
+  // Disabled while a Send goes out: a click then would kill the turn just started.
+  assert.match(line, /^[^]*?:title="t\('run\.sideChat\.stopBackgroundTip'\)"\s+:disabled="!!tab\?\.sending"\s+@click="stop"\s*>\s*\{\{ t\('run\.sideChat\.stopBackground'\) \}\}/)
   assert.match(composer, /:title="sideTurnNow === 'waiting' \? t\('run\.sendNowTitle'\) : t\('run\.sideChat\.keysHint'\)"/)
   assert.match(composer, /watch\(sideTurnNow, \(now, was\) => \{\s*if \(sideTurnSettled\(was, now\)\) void mention\.ensureProjectFiles\(true\)/)
   assert.doesNotMatch(composer, /\bsideRunning\.value\b|v-if="sideRunning"/)
@@ -92,8 +93,15 @@ test('wiring: the log is not "running" while waiting; useSideChat sends, re-read
   assert.match(panel, /:running="sideTurnNow === 'turn'"/)
   const chat = src('../../components/sessions/useSideChat.ts')
   assert.match(chat, /sideRunning: sideTurnBusy\(tabTurn\(tab\)\),/)
-  assert.match(chat, /await runsStore\.sendUserMessage\(s\.id, [^\n]*\n[^\n]*\n\s*if \(before === 'running'\) live\.noteTurnSent\(s\.id\)/)
-  assert.match(chat, /watch\(sideTurnNow, \(now, was\) => \{[\s\S]*?sideTurnSettled\(was, now\)[\s\S]*?setTimeout\([\s\S]*?sideTurnNow\.value !== 'turn'\) void loadHistory\(s\)[\s\S]*?SIDE_LOG_SETTLE_MS\)/)
+  // The send goes through sideSend (resume-and-retry, status restore): the noted turn is its job.
+  assert.match(chat, /await sideSend\(before, \{/)
+  assert.match(chat, /send: \(\) => runsStore\.sendUserMessage\(s\.id, /)
+  assert.match(chat, /noteTurnSent: \(\) => live\.noteTurnSent\(s\.id\)/)
+  assert.doesNotMatch(chat, /live\.setStatus\(s\.id, before\)/)
+  assert.match(chat, /const drop = sideWithoutEcho\(live\.sessions\.get\(s\.id\)\?\.entries \?\? \[\], sent, here \? liveMark : 0\)/)
+  // The delayed re-read is dropped when a message went out while it was read.
+  assert.match(chat, /watch\(sideTurnNow, \(now, was\) => \{[\s\S]*?sideTurnSettled\(was, now\)[\s\S]*?setTimeout\([\s\S]*?const settled = \(\) => sideTurnNow\.value !== 'turn' && !tab\.value\?\.sending[\s\S]*?if \(side\.value\?\.id === s\.id && settled\(\)\) void loadHistory\(s, settled\)[\s\S]*?SIDE_LOG_SETTLE_MS\)/)
+  assert.match(chat, /async function loadHistory\(s: SideChat, current = \(\) => true\) \{[\s\S]*?if \(side\.value\?\.id !== s\.id \|\| !current\(\)\) return/)
   assert.doesNotMatch(chat, /watch\(sideRunning,/)
   // Hide and trash still end a live side run, waiting or not: a hidden side chat keeps no background work.
   assert.match(chat, /for \(const at of st\.tabs\.filter\(tabRunning\)\) await stopTurn\(at\.side!\)/)

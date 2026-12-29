@@ -189,7 +189,8 @@ test('wiring: no "finished" notification for a side chat; the panel and a restor
   assert.match(composer, /if \(!canSendWith\(text\)\) return false/)
   assert.match(composer, /draft\.value = draftAfterSend\(sent\.text, false, draft\.value\)/)
   // Only its own send locks the box: a held message going out in the background does not.
-  assert.doesNotMatch(composer, /:disabled="!!tab\?\.sending"/)
+  // (Only "Stop background tasks" waits for a send: SE-55.)
+  assert.doesNotMatch(composer, /<textarea[^>]*:disabled="!!tab\?\.sending"/)
   assert.match(composer, /<textarea[^>]*:disabled="submitting"/)
   const chat = src('../../components/sessions/useSideChat.ts')
   // Every tab of a session coming back on screen: a held message goes out, a waiting open goes ahead.
