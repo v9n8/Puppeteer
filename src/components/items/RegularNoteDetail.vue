@@ -22,6 +22,7 @@ import LinkedSessionsMenu from '@/components/sessions/LinkedSessionsMenu.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { backendErrorText } from '@/lib/backendError'
+import { saveRescuedDraft } from '@/lib/noteDraftRescue'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useTrashToast } from '@/composables/useTrashToast'
 import { usePageFind } from '@/composables/usePageFind'
@@ -114,7 +115,7 @@ async function confirmDiscard(): Promise<boolean> {
 let removing = false
 
 // The note vanished (deleted elsewhere or by the AI). An unsaved draft is not
-// dropped silently: it goes to the clipboard.
+// dropped silently: it goes to the clipboard, else it is kept for the New note form.
 watch(item, (now, before) => {
   if (now || !before || removing) return
   if (editing.value && bodyRef.value?.dirty) void rescueDraft(bodyRef.value.draftText(), 'deleted')
@@ -123,14 +124,15 @@ watch(item, (now, before) => {
 })
 
 async function rescueDraft(text: string, why: 'deleted' | 'locked') {
-  const [copied, lost] = why === 'deleted'
-    ? ['item.deletedNoteDraftCopied', 'item.deletedNoteDraftLost']
-    : ['notesScope.lockedDraftCopied', 'notesScope.lockedDraftLost']
+  const [copied, kept, lost] = why === 'deleted'
+    ? ['item.deletedNoteDraftCopied', 'item.deletedNoteDraftKept', 'item.deletedNoteDraftLost']
+    : ['notesScope.lockedDraftCopied', 'notesScope.lockedDraftKept', 'notesScope.lockedDraftLost']
   try {
     await navigator.clipboard.writeText(text)
     toast.info(t(copied))
   } catch {
-    toast.error(t(lost))
+    // The webview refuses the clipboard to a window without focus: keep the text for the New note form.
+    toast.error(t(saveRescuedDraft(text, why) ? kept : lost))
   }
 }
 

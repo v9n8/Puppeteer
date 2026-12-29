@@ -7,5 +7,6 @@
   "scopeLabel": "Phạm vi",
   "searchHint": "Ghi chú bí mật chỉ tìm theo tiêu đề.",
   "lockedDraftCopied": "Kho đã khoá — nội dung ghi chú chưa lưu đã được chép vào clipboard.",
+  "lockedDraftKept": "Kho đã khoá và không chép được nội dung ghi chú chưa lưu vào clipboard. Nội dung đã được giữ lại: mở Ghi chú mới để khôi phục.",
   "lockedDraftLost": "Kho đã khoá và không chép được nội dung ghi chú chưa lưu."
 }

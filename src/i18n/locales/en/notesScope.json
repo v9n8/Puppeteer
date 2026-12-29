@@ -7,5 +7,6 @@
   "scopeLabel": "Show",
   "searchHint": "Secret notes are searched by title only.",
   "lockedDraftCopied": "The vault locked — your unsaved note text was copied to the clipboard.",
+  "lockedDraftKept": "The vault locked and the clipboard refused your unsaved note text. It was kept: open New Note to restore it.",
   "lockedDraftLost": "The vault locked and your unsaved note text could not be copied."
 }

@@ -50,6 +50,11 @@
   "saveFailed": "Không lưu được: {error}",
   "deleteFailed": "Không xóa được: {error}",
   "deletedNoteDraftCopied": "Ghi chú này đã bị xoá ở nơi khác — nội dung chưa lưu đã được chép vào clipboard.",
+  "deletedNoteDraftKept": "Ghi chú này đã bị xoá ở nơi khác và không chép được nội dung chưa lưu vào clipboard. Nội dung đã được giữ lại: mở Ghi chú mới để khôi phục.",
+  "rescuedDraft": {
+    "message": "Đã giữ lại nội dung ghi chú chưa lưu lúc {time}.",
+    "restore": "Khôi phục"
+  },
   "deletedNoteDraftLost": "Ghi chú này đã bị xoá ở nơi khác và không chép được nội dung chưa lưu.",
   "fieldProject": "Project",
   "deleteFolder": "Xóa thư mục",

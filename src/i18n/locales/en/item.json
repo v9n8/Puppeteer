@@ -50,6 +50,11 @@
   "saveFailed": "Could not save: {error}",
   "deleteFailed": "Could not delete: {error}",
   "deletedNoteDraftCopied": "This note was deleted elsewhere — your unsaved text was copied to the clipboard.",
+  "deletedNoteDraftKept": "This note was deleted elsewhere and the clipboard refused your unsaved text. It was kept: open New Note to restore it.",
+  "rescuedDraft": {
+    "message": "Unsaved note text from {time} was kept.",
+    "restore": "Restore"
+  },
   "deletedNoteDraftLost": "This note was deleted elsewhere and your unsaved text could not be copied.",
   "fieldProject": "Project",
   "deleteFolder": "Delete folder",
