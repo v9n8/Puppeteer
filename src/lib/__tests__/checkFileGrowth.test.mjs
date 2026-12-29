@@ -3,13 +3,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { verdict, inScope, isLocaleJson, measureFrom, SHIM_MAX, storedSize } from '../../../scripts/check-file-growth.mjs'
+import { verdict, inScope, isLocaleJson, measureFrom, SHIM_MAX, SIZE_CAP, storedSize, updateBaseline } from '../../../scripts/check-file-growth.mjs'
 
-const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'scripts', 'check-file-growth.mjs')
+const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
+const SCRIPT = join(REPO, 'scripts', 'check-file-growth.mjs')
+const BASELINE_PATH = 'scripts/file-size-baseline.json'
 
 const blocked = (before, after) => verdict({ before, after }).blocked
 
@@ -38,6 +40,30 @@ test('a file already over the cap is blocked when it grows 300 B', () => {
 test('a file over the cap that shrinks passes', () => {
   assert.equal(blocked(100_000, 90_000), false)
   assert.equal(blocked(100_000, 47_000), false)
+})
+
+const blockedAt = (before, after, baseline) => verdict({ before, after, baseline }).blocked
+
+test('baseline: +60 B on a file already 240 B past its baseline is blocked', () => {
+  assert.equal(blocked(100_240, 100_300), false) // the per-commit rule alone lets it through
+  assert.equal(blockedAt(100_240, 100_300, 100_000), true)
+  assert.equal(verdict({ before: 100_240, after: 100_300, baseline: 100_000 }).overBaseline, true)
+})
+
+test('baseline: baseline + 256 passes, + 257 is blocked, even when the step is small', () => {
+  assert.equal(blockedAt(100_246, 100_256, 100_000), false)
+  assert.equal(blockedAt(100_247, 100_257, 100_000), true)
+  assert.equal(blockedAt(100_000, 100_256, 100_000), false)
+})
+
+test('baseline: shrinking below the baseline passes; no baseline is the old rule', () => {
+  assert.equal(blockedAt(100_000, 99_000, 100_000), false)
+  assert.equal(blockedAt(100_000, 47_000, 100_000), false)
+  const cases = [[10_000, 30_000], [47_000, 49_000], [100_000, 100_200], [100_000, 100_300], [100_000, 90_000]]
+  for (const [before, after] of cases) {
+    assert.deepEqual(verdict({ before, after, baseline: undefined }), verdict({ before, after }))
+  }
+  assert.equal(verdict({ before: 100_000, after: 100_300 }).overBaseline, false)
 })
 
 test('size on disk counts CRLF as LF, so a Windows checkout measures like the stored blob', () => {
@@ -107,9 +133,10 @@ const SHIM = "// entry kept by name; the code moved to main.mjs\nawait import('.
 
 /**
  * Commit `before`, then `after` (path → content, null deletes), and run the
- * gate against the first commit. Resolves to its exit status and stderr.
+ * gate (with `args`) against the first commit. Returns its exit status,
+ * stderr, stdout and the baseline file's text after the run (null if absent).
  */
-function runGate(before, after, config = {}) {
+function runGate(before, after, config = {}, args = []) {
   const root = mkdtempSync(join(tmpdir(), 'file-growth-'))
   const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd: root, stdio: 'pipe' })
   const write = (files) => {
@@ -129,8 +156,14 @@ function runGate(before, after, config = {}) {
     write(before)
     const base = git('rev-parse', 'HEAD').toString().trim()
     write(after)
-    const r = spawnSync(process.execPath, [SCRIPT], { cwd: root, env: { ...process.env, BASE_SHA: base, GITHUB_ACTIONS: '' }, encoding: 'utf8' })
-    return { status: r.status, stderr: r.stderr }
+    const r = spawnSync(process.execPath, [SCRIPT, ...args], { cwd: root, env: { ...process.env, BASE_SHA: base, GITHUB_ACTIONS: '' }, encoding: 'utf8' })
+    let baseline = null
+    try {
+      baseline = readFileSync(join(root, BASELINE_PATH), 'utf8')
+    } catch (err) {
+      if (err.code !== 'ENOENT') throw err
+    }
+    return { status: r.status, stderr: r.stderr, stdout: r.stdout, baseline }
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
@@ -273,4 +306,126 @@ test('cli: the closest copy keeps the old size even when another copy is bigger'
   })
   assert.equal(r.status, 1)
   assert.deepEqual(blockedPaths(r.stderr), ['sidecar-x/b.mjs'])
+})
+
+// ── The fixed size baseline ───────────────────────────────────────────────
+
+const BIG_SIZE = Buffer.byteLength(BIG)
+/** Exactly `n` B of comment text (n ≥ 3). */
+const pad = (n) => '//' + 'x'.repeat(n - 3) + '\n'
+const baselineJson = (files) => JSON.stringify({ version: 1, files }, null, 2) + '\n'
+const ENTRY = 'sidecar-x/index.mjs'
+
+test('cli: small steps that add up past baseline + 256 B are blocked, and the old rule alone passes them', () => {
+  // The base commit already holds the file 200 B past its baseline; +100 B more passes the per-commit rule.
+  const before = { [ENTRY]: BIG + pad(200), [BASELINE_PATH]: baselineJson({ [ENTRY]: BIG_SIZE }) }
+  const r = runGate(before, { [ENTRY]: BIG + pad(300) })
+  assert.equal(r.status, 1)
+  assert.match(r.stderr, new RegExp(`${ENTRY}: ${BIG_SIZE + 200} B → ${BIG_SIZE + 300} B`))
+  assert.match(r.stderr, new RegExp(`baseline ${BIG_SIZE} B \\+ 256 B = ${BIG_SIZE + 256} B`))
+  const control = runGate({ [ENTRY]: BIG + pad(200) }, { [ENTRY]: BIG + pad(300) })
+  assert.equal(control.status, 0, control.stderr)
+})
+
+test('cli: a file that shrank but is still past baseline + 256 B shows a signed delta', () => {
+  const before = { [ENTRY]: BIG + pad(1_300), [BASELINE_PATH]: baselineJson({ [ENTRY]: BIG_SIZE }) }
+  const r = runGate(before, { [ENTRY]: BIG + pad(300) })
+  assert.equal(r.status, 1)
+  assert.match(r.stderr, /\(-1000 B\)/)
+  assert.doesNotMatch(r.stderr, /\+-/)
+})
+
+test('cli: a file within baseline + 256 B passes', () => {
+  const r = runGate({ [ENTRY]: BIG, [BASELINE_PATH]: baselineJson({ [ENTRY]: BIG_SIZE }) }, { [ENTRY]: BIG + pad(256) })
+  assert.equal(r.status, 0, r.stderr)
+})
+
+test('cli: a renamed file whose baseline key was not moved is blocked; with the key moved it passes', () => {
+  const before = { [ENTRY]: BIG, [BASELINE_PATH]: baselineJson({ [ENTRY]: BIG_SIZE }) }
+  const stale = runGate(before, { [ENTRY]: null, 'sidecar-x/main.mjs': BIG })
+  assert.equal(stale.status, 1)
+  assert.match(stale.stderr, /baseline key of sidecar-x\/index\.mjs not moved to sidecar-x\/main\.mjs/)
+  const moved = runGate(before, { [ENTRY]: null, 'sidecar-x/main.mjs': BIG, [BASELINE_PATH]: baselineJson({ 'sidecar-x/main.mjs': BIG_SIZE }) })
+  assert.equal(moved.status, 0, moved.stderr)
+})
+
+test('cli: a renamed file that ends under the cap needs no baseline key', () => {
+  const before = { [ENTRY]: BIG, [BASELINE_PATH]: baselineJson({ [ENTRY]: BIG_SIZE }) }
+  const small = lines('v', 1_000)
+  const r = runGate(before, { [ENTRY]: null, 'sidecar-x/main.mjs': small })
+  assert.equal(r.status, 0, r.stderr)
+})
+
+test('cli: a stale baseline only prints a note, the gate stays green', () => {
+  const baseline = baselineJson({ [ENTRY]: BIG_SIZE + 1_000, 'sidecar-x/gone.mjs': 60_000 })
+  const r = runGate({ [ENTRY]: BIG, [BASELINE_PATH]: baseline }, { 'docs/x.md': 'x' })
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stdout, new RegExp(`baseline lists ${ENTRY} at ${BIG_SIZE + 1_000} B, now ${BIG_SIZE} B`))
+  assert.match(r.stdout, /baseline lists sidecar-x\/gone\.mjs at 60000 B, now gone/)
+  assert.match(r.stdout, /--update/)
+})
+
+test('cli: a baseline that cannot be read fails the gate instead of switching the cap off', () => {
+  const r = runGate({ [ENTRY]: BIG, [BASELINE_PATH]: '{ "version": 2, "files": {} }\n' }, { [ENTRY]: BIG + pad(10) })
+  assert.equal(r.status, 1)
+  assert.match(r.stderr, /cannot read scripts\/file-size-baseline\.json/)
+  const bad = runGate({ [ENTRY]: BIG, [BASELINE_PATH]: baselineJson({ [ENTRY]: -5 }) }, { 'docs/x.md': 'x' })
+  assert.equal(bad.status, 1)
+  assert.match(bad.stderr, /cannot read/)
+})
+
+test('updateBaseline: lowers, drops gone and under-cap keys, never raises, never adds', () => {
+  const sizes = { 'a.rs': 70_000, 'b.rs': 60_000, 'c.rs': 40_000, 'd.rs': 90_000, 'new.rs': 80_000 }
+  const old = { 'a.rs': 100_000, 'b.rs': 50_000, 'c.rs': 100_000, 'gone.rs': 100_000, 'd.rs': 90_000 }
+  const { files, changes } = updateBaseline(old, Object.keys(sizes), (p) => sizes[p] ?? null)
+  assert.deepEqual(files, { 'a.rs': 70_000, 'b.rs': 50_000, 'd.rs': 90_000 })
+  assert.equal(changes.length, 3)
+  assert.match(changes.join('\n'), /lowered a\.rs 100000 → 70000 B/)
+  assert.match(changes.join('\n'), /removed c\.rs/)
+  assert.match(changes.join('\n'), /removed gone\.rs/)
+})
+
+test('updateBaseline: with no baseline yet it takes every in-scope tracked file over the cap, sorted', () => {
+  const sizes = { 'src-tauri/src/z.rs': 49_000, 'sidecar-x/a.mjs': SIZE_CAP + 1, 'src/small.ts': 100, 'docs/big.md': 90_000, 'src-tauri/build.rs': 90_000, 'src/exact.ts': SIZE_CAP }
+  const { files, changes } = updateBaseline(null, Object.keys(sizes), (p) => sizes[p] ?? null)
+  assert.deepEqual(Object.keys(files), ['sidecar-x/a.mjs', 'src-tauri/src/z.rs'])
+  assert.deepEqual(files, { 'sidecar-x/a.mjs': SIZE_CAP + 1, 'src-tauri/src/z.rs': 49_000 })
+  assert.equal(changes.length, 2)
+  assert.match(changes.join('\n'), /added sidecar-x\/a\.mjs 48001 B/)
+})
+
+test('cli --update: lowers the stored size and writes the canonical file', () => {
+  const r = runGate({ [ENTRY]: BIG, [BASELINE_PATH]: baselineJson({ [ENTRY]: BIG_SIZE + 500, 'sidecar-x/gone.mjs': 60_000 }) }, { 'docs/x.md': 'x' }, {}, ['--update'])
+  assert.equal(r.status, 0, r.stderr)
+  assert.equal(r.baseline, baselineJson({ [ENTRY]: BIG_SIZE }))
+  assert.match(r.stdout, new RegExp(`lowered ${ENTRY} ${BIG_SIZE + 500} → ${BIG_SIZE} B`))
+  assert.match(r.stdout, /removed sidecar-x\/gone\.mjs/)
+})
+
+test('cli --update: never raises a key, and an unchanged tree gives no diff', () => {
+  const text = baselineJson({ [ENTRY]: BIG_SIZE - 300 })
+  const r = runGate({ [ENTRY]: BIG, [BASELINE_PATH]: text }, { 'docs/x.md': 'x' }, {}, ['--update'])
+  assert.equal(r.status, 0, r.stderr)
+  assert.equal(r.baseline, text)
+  assert.match(r.stdout, /baseline already up to date/)
+})
+
+test('cli --update: with no baseline file it creates one from the tracked files over the cap', () => {
+  const r = runGate({ [ENTRY]: BIG, 'sidecar-x/small.mjs': SHIM, 'docs/big.md': BIG }, { 'docs/x.md': 'x' }, {}, ['--update'])
+  assert.equal(r.status, 0, r.stderr)
+  assert.equal(r.baseline, baselineJson({ [ENTRY]: BIG_SIZE }))
+  assert.match(r.stdout, new RegExp(`added ${ENTRY} ${BIG_SIZE} B`))
+})
+
+test('the committed baseline file: canonical text, in-scope keys, sorted, all over the cap', () => {
+  const text = readFileSync(join(REPO, BASELINE_PATH), 'utf8')
+  const data = JSON.parse(text)
+  assert.equal(data.version, 1)
+  const keys = Object.keys(data.files)
+  assert.deepEqual(keys, [...keys].sort())
+  for (const key of keys) {
+    assert.equal(inScope(key), true, key)
+    assert.equal(Number.isInteger(data.files[key]) && data.files[key] > SIZE_CAP, true, key)
+  }
+  assert.equal(text, baselineJson(data.files))
 })
