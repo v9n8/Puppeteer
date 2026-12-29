@@ -1,0 +1,6 @@
+# Source files are LF in every checkout, so tests that cut source text on "\n" behave the same on Windows.
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.icns binary
+*.woff2 binary
