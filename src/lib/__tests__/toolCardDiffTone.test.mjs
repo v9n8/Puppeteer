@@ -37,20 +37,20 @@ test('the COMMAND label on the dark command strip is white/60', () => {
   assert.doesNotMatch(log, /uppercase tracking-wider text-white\/40/)
 })
 
-test('diffTone keeps the add / delete classes the diffs used before', async () => {
+test('diffTone pins the add / delete classes (light text shades darkened, dark parts unchanged)', async () => {
   const tone = await import('../diffTone.ts')
   assert.deepEqual({ ...tone }, {
     DIFF_ADD_ROW: 'bg-emerald-500/10 dark:bg-emerald-500/8',
     DIFF_DEL_ROW: 'bg-red-500/10 dark:bg-red-500/8',
-    DIFF_ADD_TEXT: 'text-emerald-700 dark:text-emerald-100/90',
+    DIFF_ADD_TEXT: 'text-emerald-800 dark:text-emerald-100/90',
     DIFF_DEL_TEXT: 'text-red-700 dark:text-red-200/90',
-    DIFF_ADD_STAT: 'text-emerald-600 dark:text-emerald-400/80',
-    DIFF_DEL_STAT: 'text-red-600 dark:text-red-400/80',
+    DIFF_ADD_STAT: 'text-emerald-800 dark:text-emerald-400/80',
+    DIFF_DEL_STAT: 'text-red-700 dark:text-red-400/80',
     DIFF_ADD_BLOCK: 'bg-emerald-500/10 dark:bg-emerald-500/5',
     DIFF_DEL_BLOCK: 'bg-red-500/10 dark:bg-red-500/5',
-    DIFF_ADD_GUTTER: 'bg-emerald-500/15 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400/70',
-    DIFF_DEL_GUTTER: 'bg-red-500/15 text-red-600 dark:bg-red-500/10 dark:text-red-400/70',
-    DIFF_ADD_LINE: 'bg-emerald-500/10 text-emerald-700 dark:bg-emerald-500/5 dark:text-emerald-200/90',
+    DIFF_ADD_GUTTER: 'bg-emerald-500/15 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-400/70',
+    DIFF_DEL_GUTTER: 'bg-red-500/15 text-red-800 dark:bg-red-500/10 dark:text-red-400/70',
+    DIFF_ADD_LINE: 'bg-emerald-500/10 text-emerald-800 dark:bg-emerald-500/5 dark:text-emerald-200/90',
     DIFF_DEL_LINE: 'bg-red-500/10 text-red-700 dark:bg-red-500/5 dark:text-red-200/90',
   })
 })

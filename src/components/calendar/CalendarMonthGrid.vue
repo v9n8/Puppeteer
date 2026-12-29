@@ -109,7 +109,7 @@ function hhmm(d: Date) {
             v-if="showLunar"
             class="text-2xs leading-none tabular-nums"
             :class="lunarInfo(d).highlight
-              ? 'font-bold text-red-500 dark:text-red-400'
+              ? 'font-bold text-destructive'
               : 'font-normal text-muted-foreground'"
           >
             {{ lunarInfo(d).label }}
