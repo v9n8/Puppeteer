@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Header of the thread pane: the title (click → inline rename) over
+// Header of the thread pane: the title (click it or the pencil button → inline rename) over
 // `#channel · workspace`; on the right the thread's project + its "Sessions"
 // menu (linked sessions, link one — LinkedSessionsMenu), both bordered xs
 // controls, then the icon-only thread actions (label in tooltip + aria-label) —
@@ -15,7 +15,7 @@
 // truncates.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Check, ExternalLink, Languages, PencilLine, RefreshCcw, RefreshCw, RotateCcw } from 'lucide-vue-next'
+import { Check, ExternalLink, Languages, Pencil, PencilLine, RefreshCcw, RefreshCw, RotateCcw } from 'lucide-vue-next'
 import { Button, DropdownItem } from '@/components/ui'
 import InlineRenameInput from '@/components/InlineRenameInput.vue'
 import ProjectSelect from '@/components/ProjectSelect.vue'
@@ -97,6 +97,16 @@ const metaTitle = computed(() =>
           >
             {{ thread.title || t('slackThread.untitled') }}
           </h1>
+          <Button
+            variant="ghost"
+            size="icon"
+            class="shrink-0"
+            :title="t('slackThread.header.rename')"
+            :aria-label="t('slackThread.header.rename')"
+            @click="emit('startRename')"
+          >
+            <Pencil class="h-3.5 w-3.5" />
+          </Button>
           <span
             v-if="thread.titleCustom"
             class="shrink-0 text-muted-foreground"

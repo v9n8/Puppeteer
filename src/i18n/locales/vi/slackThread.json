@@ -122,6 +122,7 @@
     "openInDiscord": "Mở trên Discord",
     "openInTelegram": "Mở trên Telegram",
     "renameHint": "Nhấp để đổi tên",
+    "rename": "Đổi tên thread",
     "renamePlaceholder": "Tiêu đề thread…",
     "renamedHint": "Đã đổi tên — giữ nguyên khi làm mới",
     "fetchedAt": "Lấy lúc {date}",

@@ -122,6 +122,7 @@
     "openInDiscord": "Open in Discord",
     "openInTelegram": "Open in Telegram",
     "renameHint": "Click to rename",
+    "rename": "Rename thread",
     "renamePlaceholder": "Thread title…",
     "renamedHint": "Renamed — kept on refresh",
     "fetchedAt": "Fetched {date}",
