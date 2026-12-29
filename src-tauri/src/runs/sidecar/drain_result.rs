@@ -117,6 +117,15 @@ pub(super) async fn on_result(
                                     let closing = stopping
                                         || (!next_turn && result_should_close_stdin(v, live_bg_tasks, user_turn_ended_once)
                                             && !super::codex_plan_mode::holds_open(&run_id, generation));
+                                    // Held open only for a Codex plan review: say so in the
+                                    // log, once per review, so a resume after the app closed
+                                    // does not call the finished plan turn cut off. A review
+                                    // pending while background tasks run gets no mark.
+                                    if !closing && !next_turn && result_should_close_stdin(v, live_bg_tasks, user_turn_ended_once) {
+                                        if let Some(line) = crate::runs::plan_review_mark::first_hold(run_id, generation, chrono::Utc::now()) {
+                                            append_log(&log_buf, &line).await;
+                                        }
+                                    }
                                     // A Claude steer taken as the turn ended runs as a
                                     // turn of its own: keep the session open for it.
                                     let held = engine == "claude" && crate::runs::steer_turns::hold_at_result(registry, run_id, generation, closing).await;
@@ -198,5 +207,34 @@ mod tests {
         let before = &body[..body.find("*gate_marked = false;").expect("reset on result")];
         assert!(!before.contains("return"), "no exit before the reset");
         assert_eq!(before.matches('{').count(), before.matches('}').count(), "not inside a branch");
+    }
+
+    /// A `result` the drain leaves open only for a Codex plan review writes the
+    /// review's mark (`runs::plan_review_mark`), after the unchanged decision.
+    #[test]
+    fn the_drain_marks_a_session_held_for_a_plan_review() {
+        let src = include_str!("drain_result.rs").replace("\r\n", "\n");
+        let body = &src[src.find("pub(super) async fn on_result(").expect("on_result")..src.find("#[cfg(test)]").expect("tests")];
+        let decide = body.find("let closing = stopping\n").expect("the close decision");
+        let held = body.find("&& !super::codex_plan_mode::holds_open(&run_id, generation));").expect("held for a review");
+        let guard = body
+            .find("if !closing && !next_turn && result_should_close_stdin(v, live_bg_tasks, user_turn_ended_once) {")
+            .expect("the plan review branch");
+        assert!(decide < held && held < guard, "after the decision");
+        let block = &body[guard..];
+        let block = &block[..block.find("\n                                    }\n").expect("end of the branch")];
+        let mark = block.find("plan_review_mark::first_hold(").expect("marks once per review");
+        assert!(mark < block.find("append_log(").expect("into the log"));
+        assert!(guard < body.find("let held = engine == \"claude\"").expect("steer hold"), "before the steer hold rebinds `closing`");
+    }
+
+    /// The deferred drain-close (the last background task drained) does not
+    /// withdraw a Codex plan review the `result` left waiting for its answer.
+    #[test]
+    fn the_deferred_drain_close_keeps_a_held_plan_review() {
+        let src = include_str!("../sidecar.rs").replace("\r\n", "\n");
+        assert!(src.contains(
+            "if drain_should_close_stdin(live_bg_tasks, user_turn_ended_once, turn_active)\n                    && !super::codex_plan_mode::holds_open(&run_id, generation)\n                {"
+        ));
     }
 }

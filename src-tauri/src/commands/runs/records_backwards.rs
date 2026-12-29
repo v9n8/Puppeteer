@@ -13,7 +13,7 @@ use std::path::Path;
 /// runs to megabytes), so the walk always yields at least one complete record
 /// before the cap can stop it. Reading a fixed number of trailing bytes would
 /// have sliced such a record in half.
-pub(super) fn read_records_backwards(
+pub(crate) fn read_records_backwards(
     path: &Path,
     before: u64,
     max_records: usize,

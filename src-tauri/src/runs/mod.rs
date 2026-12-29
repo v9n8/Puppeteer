@@ -64,6 +64,7 @@ mod model_usage_cut_tests;
 pub mod noise_events;
 pub mod old_snapshot_store;
 pub mod permission;
+pub mod plan_review_mark;
 pub mod plan_usage_live;
 pub mod plan_usage_order;
 pub mod plan_usage_samples;

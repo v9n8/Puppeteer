@@ -26,7 +26,7 @@ mod cancel;
 mod log_page;
 mod log_records;
 mod records_backwards;
-use records_backwards::read_records_backwards;
+pub(crate) use records_backwards::read_records_backwards;
 mod resume;
 mod send;
 pub(crate) mod preflight;

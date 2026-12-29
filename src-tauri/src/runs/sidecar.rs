@@ -577,7 +577,10 @@ pub async fn drain_sidecar(
             // "running". Pends forever while unarmed so this arm never wins then.
             _ = super::deadline::sleep_until(drain_close_deadline) => {
                 drain_close_deadline = None;
-                if drain_should_close_stdin(live_bg_tasks, user_turn_ended_once, turn_active) {
+                // Nor while a Codex plan review waits for its answer (`codex_plan_mode`).
+                if drain_should_close_stdin(live_bg_tasks, user_turn_ended_once, turn_active)
+                    && !super::codex_plan_mode::holds_open(&run_id, generation)
+                {
                     let mut reg = registry.lock().await;
                     // A follow-up sent in the window has not streamed yet: its
                     // turn is coming, and its own `result` closes instead.

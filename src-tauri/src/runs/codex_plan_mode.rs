@@ -99,6 +99,7 @@ pub fn forget(run_id: &str) {
     crate::runs::codex_mode_origin::forget(run_id);
     crate::runs::codex_plan_approve::reset(run_id);
     codex_ran_mode::forget(run_id);
+    crate::runs::plan_review_mark::forget(run_id);
 }
 
 /// The mode `run_id`'s latest Codex turn ran in, if known.
@@ -124,12 +125,19 @@ fn is_codex_plan_review(p: &PendingPermission) -> bool {
     p.event.tool_name == PLAN_TOOL && p.event.engine.as_deref() == Some("codex")
 }
 
+/// The request id of the Codex plan review of the spawn `generation` that is
+/// waiting, if any.
+pub fn held_review(run_id: &str, generation: u64) -> Option<String> {
+    pending_for(run_id)
+        .into_iter()
+        .find(|p| p.generation == Some(generation) && is_codex_plan_review(p))
+        .map(|p| p.event.request_id)
+}
+
 /// Whether a Codex plan review of the spawn `generation` is waiting, so the
 /// turn's `result` must leave the session open for its answer.
 pub fn holds_open(run_id: &str, generation: u64) -> bool {
-    pending_for(run_id)
-        .iter()
-        .any(|p| p.generation == Some(generation) && is_codex_plan_review(p))
+    held_review(run_id, generation).is_some()
 }
 
 /// A permission answer was delivered. Approve (`allow`) on a Codex plan review
@@ -249,9 +257,12 @@ mod tests {
     fn only_a_pending_codex_plan_review_of_the_same_spawn_holds_the_session() {
         track_pending(request("cpm-hold", "a", "ExitPlanMode", "codex"), Some(4));
         assert!(holds_open("cpm-hold", 4));
+        assert_eq!(held_review("cpm-hold", 4).as_deref(), Some("a"));
         assert!(!holds_open("cpm-hold", 5), "another spawn's review");
+        assert_eq!(held_review("cpm-hold", 5), None);
         assert!(take_pending("cpm-hold", "a").is_some());
         assert!(!holds_open("cpm-hold", 4), "answered");
+        assert_eq!(held_review("cpm-hold", 4), None);
 
         track_pending(request("cpm-claude", "b", "ExitPlanMode", "claude"), Some(4));
         assert!(!holds_open("cpm-claude", 4), "Claude's plan review never holds a session");

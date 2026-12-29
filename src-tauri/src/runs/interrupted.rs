@@ -91,14 +91,23 @@ Check the files you were editing (they may be half-written). \
 An action that changes state (a commit, a migration, an API call) may have finished or may still be running: \
 confirm what it did before repeating it, and if you cannot tell, say so instead of running it again. Then continue the task.";
 
+/// A Codex plan turn that ended with its plan review still waiting
+/// (`plan_review_mark`): the turn finished, only the answer is missing.
+const PLAN_PENDING: &str = "[session] The app closed while your plan was waiting for the user's review, so it was not approved. \
+Your planning turn had finished, so it was not cut off. \
+Ask the user whether to approve the plan, and do not implement it before they do.";
+
 const WORKERS_NEXT: &str = "Call session_list() and session_read() before deciding; \
 resend work with session_send() only if it is still needed.";
 
 /// The message a resumed run gets: fixed English, like the conductor's wake,
-/// and shown in its log like any prompt.
-fn resume_message(cut_off: bool, worker_ids: &[String]) -> String {
+/// and shown in its log like any prompt. `plan_pending` (its log ends with a
+/// plan review still waiting) counts only for a run the app cut off itself.
+fn resume_message(cut_off: bool, plan_pending: bool, worker_ids: &[String]) -> String {
     let workers = worker_ids.join(", ");
     match (cut_off, worker_ids.is_empty()) {
+        (true, true) if plan_pending => PLAN_PENDING.to_string(),
+        (true, false) if plan_pending => format!("{PLAN_PENDING} Your workers {workers} were cut off and are now cancelled. {WORKERS_NEXT}"),
         (true, true) => CUT_OFF.to_string(),
         (true, false) => format!("{CUT_OFF} Your workers {workers} were cut off too and are now cancelled. {WORKERS_NEXT}"),
         (false, _) => format!(
@@ -233,7 +242,9 @@ where
             out.push(ResumeOutcome { run_id: id.clone(), ok: true, error: None });
             continue;
         }
-        let result = resume(id.clone(), resume_message(g.cut_off, &g.worker_ids)).await;
+        // Read at the click, before the resume writes to the log.
+        let plan_pending = g.cut_off && crate::runs::plan_review_mark::pending_in_log(db, id).await;
+        let result = resume(id.clone(), resume_message(g.cut_off, plan_pending, &g.worker_ids)).await;
         match &result {
             Ok(()) => {
                 if let Err(e) = clear(db, id).await {
@@ -350,15 +361,15 @@ mod tests {
     #[test]
     fn the_message_names_every_cut_off_worker() {
         assert_eq!(
-            resume_message(true, &[]),
+            resume_message(true, false, &[]),
             "[session] The app closed in the middle of your last turn, so it was cut off. Check the files you were editing (they may be half-written). An action that changes state (a commit, a migration, an API call) may have finished or may still be running: confirm what it did before repeating it, and if you cannot tell, say so instead of running it again. Then continue the task."
         );
         assert_eq!(
-            resume_message(true, &ids(&["w-1", "w-2"])),
+            resume_message(true, false, &ids(&["w-1", "w-2"])),
             "[session] The app closed in the middle of your last turn, so it was cut off. Check the files you were editing (they may be half-written). An action that changes state (a commit, a migration, an API call) may have finished or may still be running: confirm what it did before repeating it, and if you cannot tell, say so instead of running it again. Then continue the task. \
              Your workers w-1, w-2 were cut off too and are now cancelled. Call session_list() and session_read() before deciding; resend work with session_send() only if it is still needed."
         );
-        let idle = resume_message(false, &ids(&["w-1"]));
+        let idle = resume_message(false, false, &ids(&["w-1"]));
         assert!(idle.starts_with("[session] The app closed while your workers w-1 were running"), "{idle}");
         assert!(!idle.contains("your last turn"), "an idle conductor's own turn was not cut off: {idle}");
         // Byte for byte the text from before the confirm-before-repeating change.
@@ -375,10 +386,85 @@ mod tests {
         assert!(!CUT_OFF.contains('\n'));
         assert!(CUT_OFF.starts_with("[session] "));
         assert!(CUT_OFF.contains("half-written") && CUT_OFF.contains("before repeating"));
-        let with_workers = resume_message(true, &ids(&["w-1", "w-2"]));
+        let with_workers = resume_message(true, false, &ids(&["w-1", "w-2"]));
         assert_eq!(with_workers.matches("before repeating").count(), 1);
         assert!(with_workers.ends_with(WORKERS_NEXT), "{with_workers}");
         assert!(with_workers.contains("Your workers w-1, w-2 were cut off too and are now cancelled. "));
+    }
+
+    #[test]
+    fn a_pending_plan_gets_its_own_resume_message() {
+        let plan = resume_message(true, true, &[]);
+        assert_eq!(plan, PLAN_PENDING);
+        assert!(plan.starts_with("[session] ") && !plan.contains('\n') && plan.len() <= 400, "{plan}");
+        assert!(!plan.contains("half-written") && plan.contains("approve"), "{plan}");
+        assert_eq!(
+            plan,
+            "[session] The app closed while your plan was waiting for the user's review, so it was not approved. \
+             Your planning turn had finished, so it was not cut off. \
+             Ask the user whether to approve the plan, and do not implement it before they do."
+        );
+        // Its own turn was not cut off, its workers were: no "too", no "nothing".
+        let with_workers = resume_message(true, true, &ids(&["w-1", "w-2"]));
+        assert_eq!(
+            with_workers,
+            format!("{PLAN_PENDING} Your workers w-1, w-2 were cut off and are now cancelled. {WORKERS_NEXT}")
+        );
+        assert!(!with_workers.contains("nothing was cut off") && !with_workers.contains(" too "), "{with_workers}");
+        assert_eq!(resume_message(true, false, &[]), CUT_OFF);
+        // A conductor idle when the app closed had no plan turn of its own cut.
+        assert_eq!(resume_message(false, true, &ids(&["w-1"])), resume_message(false, false, &ids(&["w-1"])));
+    }
+
+    /// The log is read when the user clicks Resume, not when the banner lists.
+    #[test]
+    fn the_plan_flag_is_read_at_the_click() {
+        let own = include_str!("interrupted.rs").replace("\r\n", "\n");
+        let code = &own[..own.find("#[cfg(test)]").unwrap()];
+        assert_eq!(code.matches("plan_review_mark::pending_in_log(").count(), 1);
+        let each = &code[code.find("async fn resume_each<").unwrap()..];
+        let each = &each[..each.find("\n}\n").unwrap()];
+        let read = each.find("let plan_pending = g.cut_off && crate::runs::plan_review_mark::pending_in_log(db, id).await;").expect("read per row");
+        assert!(read < each.find("resume(id.clone(), resume_message(g.cut_off, plan_pending, &g.worker_ids))").expect("used"));
+    }
+
+    #[tokio::test]
+    async fn a_cut_off_plan_review_resumes_with_the_plan_message() {
+        let db = db().await;
+        let project = std::env::temp_dir().join(format!("puppeteer-plan-resume-{}", uuid::Uuid::new_v4()));
+        sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('p3', 'three', ?, 'c')")
+            .bind(project.to_string_lossy().to_string())
+            .execute(&db)
+            .await
+            .unwrap();
+        add(&db, &[("pl", "p3", "codex", "cancelled", None, None, true), ("cut", "p3", "codex", "cancelled", None, None, true)]).await;
+        add(&db, &[("out", "p3", "codex", "cancelled", None, None, true)]).await;
+        let turn = "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Plan it\"}}\n{\"type\":\"result\",\"subtype\":\"success\"}\n";
+        let mark = "{\"type\":\"_puppeteer_plan_review_pending\",\"at\":\"2026-12-29T10:00:00Z\"}\n";
+        let cut = "{\"type\":\"_puppeteer_turn_cut\",\"reason\":\"app_closed\",\"at\":\"2026-12-29T11:00:00Z\"}\n";
+        let log = |id: &str| crate::data_root::get().run_log(&project, id);
+        std::fs::create_dir_all(log("pl").parent().unwrap()).unwrap();
+        std::fs::write(log("pl"), format!("{turn}{mark}{cut}")).unwrap();
+        std::fs::write(log("cut"), format!("{turn}{cut}")).unwrap();
+        // Only the drain's own log counts: a marked output file does not.
+        let output = project.join("out.jsonl");
+        std::fs::write(&output, format!("{turn}{mark}{cut}")).unwrap();
+        sqlx::query("UPDATE runs SET output_path = ? WHERE id = 'out'")
+            .bind(output.to_string_lossy().to_string())
+            .execute(&db)
+            .await
+            .unwrap();
+
+        let mut calls: Vec<(String, String)> = Vec::new();
+        resume_each(&db, &ids(&["pl", "cut", "out"]), |id, message| {
+            calls.push((id, message));
+            async { Ok(()) }
+        })
+        .await
+        .unwrap();
+        let _ = std::fs::remove_dir_all(&project);
+        let got: Vec<(&str, &str)> = calls.iter().map(|(id, m)| (id.as_str(), m.as_str())).collect();
+        assert_eq!(got, [("pl", PLAN_PENDING), ("cut", CUT_OFF), ("out", CUT_OFF)]);
     }
 
     async fn db() -> Db {
@@ -574,8 +660,8 @@ mod tests {
         // Only the rows asked for, the stopped one not at all; the conductor
         // hears about both workers.
         assert_eq!(calls.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["q", "c"]);
-        assert_eq!(calls[0].1, resume_message(true, &[]));
-        assert_eq!(calls[1].1, resume_message(true, &ids(&["w2", "w1"])));
+        assert_eq!(calls[0].1, resume_message(true, false, &[]));
+        assert_eq!(calls[1].1, resume_message(true, false, &ids(&["w2", "w1"])));
 
         let pending: Vec<String> =
             sqlx::query_scalar("SELECT id FROM runs WHERE interrupted_pending = 1 ORDER BY id").fetch_all(&db).await.unwrap();
