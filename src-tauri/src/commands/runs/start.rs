@@ -186,6 +186,8 @@ pub(crate) async fn start_run_inner(
     };
     let resolved_account = claude_account.as_ref().map(|a| a.id.as_str()).or(codex_account.as_ref().map(|a| a.id.as_str()));
     crate::runs::account_snapshot::check(payload.expected_account_id.as_deref(), resolved_account)?;
+    // Not registered yet: the claim keeps a delete of the account off until it is.
+    claim.set_accounts(claude_account.as_ref().map(|a| a.id.as_str()), codex_account.as_ref().map(|a| a.id.as_str()));
     // The balancer may have moved an unpinned start: the model must be on that account too.
     if let Some(model) = session_model.take() {
         session_model = Some(super::session_selection::model(db, &engine, &project_id, resolved_account, Some(&model), None).await?);

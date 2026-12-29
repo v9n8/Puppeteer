@@ -1,12 +1,13 @@
-//! One start, resume, rewind or fork of a run at a time. Each of
+//! One start, resume, rewind, fork or side-chat close of a run at a time. Each of
 //! them read the run's status and then acted on it, so two resumes racing (the
 //! composer and a conductor wake) both passed the "already active" check, both
 //! marked the row `running` and both spawned a sidecar, the second registry
 //! insert orphaning the first CLI. A rewind or fork rewriting the run's files
 //! and log could be raced by a resume starting on them.
 //!
-//! Each path takes a [`RunClaim`] as its first statement and holds it to its
-//! end. It is taken under the registry lock and refused while the run is
+//! Start and resume take a [`RunClaim`] as their first statement; rewind, fork
+//! and a side chat's close take it before they touch the run. Each holds it to
+//! its end. It is taken under the registry lock and refused while the run is
 //! registered or claimed by another path. The `running` mark is conditional
 //! too ([`won`]), so exactly one caller changes the row.
 //!
@@ -19,6 +20,7 @@ use std::sync::{Mutex as StdMutex, OnceLock};
 
 use sqlx::sqlite::SqliteQueryResult;
 
+use crate::runs::account_switch::Engine;
 use crate::runs::{RunHandles, RunRegistry};
 
 type Map = HashMap<String, RunHandles>;
@@ -35,6 +37,11 @@ struct Taken {
     /// A Stop found no registry entry while this claim was held: the launch
     /// holding it must not start the run (`launch_cancel`).
     cancelled: bool,
+    /// The account the launch resolved ([`RunClaim::set_accounts`]): a delete
+    /// of it waits for this launch. None until then, and for a rewind, fork or
+    /// side-chat close.
+    claude_account: Option<String>,
+    codex_account: Option<String>,
 }
 
 fn claims() -> &'static StdMutex<HashMap<Key, Taken>> {
@@ -46,7 +53,7 @@ pub(super) fn table_of(reg: &Map) -> usize {
     reg as *const Map as usize
 }
 
-/// Held for a whole start / resume / rewind / fork; dropping it releases the run.
+/// Held for a whole start / resume / rewind / fork / side-chat close; dropping it releases the run.
 pub(crate) struct RunClaim {
     table: usize,
     run_id: String,
@@ -58,6 +65,16 @@ impl RunClaim {
     pub(crate) fn cancelled(&self) -> bool {
         let claims = claims().lock().unwrap_or_else(|e| e.into_inner());
         claims.get(&(self.table, self.run_id.clone())).is_some_and(|t| t.cancelled)
+    }
+
+    /// The accounts the start or resume resolved: a delete of either now waits
+    /// for this launch, which is not in the registry yet.
+    pub(crate) fn set_accounts(&self, claude: Option<&str>, codex: Option<&str>) {
+        let mut claims = claims().lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(t) = claims.get_mut(&(self.table, self.run_id.clone())) {
+            t.claude_account = claude.map(Into::into);
+            t.codex_account = codex.map(Into::into);
+        }
     }
 }
 
@@ -92,7 +109,13 @@ pub(crate) async fn take(registry: &RunRegistry, run_id: &str) -> Result<RunClai
     if reg.contains_key(run_id) || claims.contains_key(&key) {
         return Err(ALREADY_ACTIVE.into());
     }
-    let taken = Taken { at: chrono::Utc::now().to_rfc3339(), next_generation: super::generation::peek(), cancelled: false };
+    let taken = Taken {
+        at: chrono::Utc::now().to_rfc3339(),
+        next_generation: super::generation::peek(),
+        cancelled: false,
+        claude_account: None,
+        codex_account: None,
+    };
     claims.insert(key.clone(), taken);
     Ok(RunClaim { table: key.0, run_id: key.1, _registry: registry.clone() })
 }
@@ -129,6 +152,20 @@ pub(crate) fn claimed_in(reg: &Map) -> Vec<String> {
     let table = table_of(reg);
     let claims = claims().lock().unwrap_or_else(|e| e.into_inner());
     claims.keys().filter(|(t, _)| *t == table).map(|(_, id)| id.clone()).collect()
+}
+
+/// Under the registry lock: a start or resume of this registry resolved
+/// account `id` of `engine` and is still launching.
+pub(crate) fn account_claimed_in(reg: &Map, engine: Engine, id: &str) -> bool {
+    let table = table_of(reg);
+    let claims = claims().lock().unwrap_or_else(|e| e.into_inner());
+    claims.iter().filter(|((t, _), _)| *t == table).any(|(_, taken)| {
+        let account = match engine {
+            Engine::Claude => &taken.claude_account,
+            Engine::Codex => &taken.codex_account,
+        };
+        account.as_deref() == Some(id)
+    })
 }
 
 /// The `running` mark of a start or resume (`… AND status != 'running'`):
@@ -317,6 +354,30 @@ mod tests {
         assert!(!cancelled_in(&*registry.lock().await, "c-stop"));
     }
 
+    /// A launch's claim names its account to a delete check until it is dropped.
+    #[tokio::test]
+    async fn a_launch_holds_its_account_until_dropped() {
+        let registry = new_registry();
+        let claimed = |engine: Engine, id: &'static str| {
+            let registry = registry.clone();
+            async move { account_claimed_in(&*registry.lock().await, engine, id) }
+        };
+        let plain = take(&registry, "c-acc-plain").await.unwrap();
+        assert!(!claimed(Engine::Claude, "acc-a").await, "no account resolved yet");
+        let launch = take(&registry, "c-acc").await.unwrap();
+        launch.set_accounts(Some("acc-a"), None);
+        assert!(claimed(Engine::Claude, "acc-a").await);
+        assert!(!claimed(Engine::Codex, "acc-a").await, "another engine");
+        assert!(!claimed(Engine::Claude, "acc-b").await, "another account");
+        assert!(!account_claimed_in(&*new_registry().lock().await, Engine::Claude, "acc-a"), "another registry");
+        launch.set_accounts(None, Some("acc-c"));
+        assert!(claimed(Engine::Codex, "acc-c").await);
+        assert!(!claimed(Engine::Claude, "acc-a").await, "replaced");
+        drop(launch);
+        assert!(!claimed(Engine::Codex, "acc-c").await, "released with the claim");
+        drop(plain);
+    }
+
     fn body_of(src: &str, head: &str, end: &str) -> String {
         let from = src.find(head).unwrap_or_else(|| panic!("missing {head}"));
         let rest = &src[from..];
@@ -347,6 +408,12 @@ mod tests {
             assert_eq!(body.matches("WHERE id = ? AND status != 'running'\"").count(), marks, "{head}: conditional mark");
             assert!(body.contains("crate::runs::start_failed::arm(") && body.contains(", claim);"), "{head}: the guard holds the claim");
             assert!(!body.contains("reg.insert("), "{head}: inserts go through register");
+            // A delete of the resolved account waits for the launch (`account_claimed_in`).
+            assert_eq!(body.matches("claim.set_accounts(").count(), 1, "{head}");
+            let named = body.find("claim.set_accounts(").unwrap();
+            // Before the mark, so before every registry insert (a warm resume adopts without a spawn).
+            let marked = body.find("crate::runs::claim::won(marked)?;").unwrap();
+            assert!(at < named && named < marked, "{head}: accounts named before the mark");
         }
         assert_eq!(src.matches("crate::runs::launch_cancel::register(").count(), 3, "every spawn site registers");
         assert_eq!(src.matches("reg.register(").count(), 0, "only through launch_cancel, which honours a Stop");

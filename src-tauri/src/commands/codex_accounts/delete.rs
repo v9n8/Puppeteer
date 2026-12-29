@@ -42,7 +42,7 @@ pub(super) async fn delete_inner(
     if let Some(session) = login_session(id) {
         session.notify_one();
     }
-    remove_account(db, root, id, LOGOUT_TIMEOUT, expected).await
+    remove_account(db, registry, root, id, LOGOUT_TIMEOUT, expected).await
 }
 
 /// What deleting the account does to its home.
@@ -68,6 +68,7 @@ fn plan(root: &Path, home: &Path, id: &str, has_auth: bool) -> Plan {
 /// the row can't go, the home is moved back and the account stays whole.
 async fn remove_account(
     db: &Db,
+    registry: &RunRegistry,
     root: &Path,
     id: &str,
     logout_timeout: Duration,
@@ -84,6 +85,15 @@ async fn remove_account(
     let plan = plan(root, &home, id, home.join("auth.json").is_file());
     if plan.logout {
         logout_best_effort(db, &home, id, logout_timeout).await;
+    }
+    // A session may have started on the account while it was signing out:
+    // the account then stays, home and all, shown as needing a login.
+    if let Err(e) = ensure_not_running(registry, Engine::Codex, id, ACCOUNT_IN_USE).await {
+        tracing::warn!(event = "codex_account_delete_refused_late", account = %id);
+        if plan.logout {
+            mark_signed_out(db, id).await;
+        }
+        return Err(e);
     }
     let moves = HOME_MOVES.lock().await;
     let trash = match plan.trash {
@@ -106,9 +116,7 @@ async fn remove_account(
             }
             // Kept after its logout (the plan changed since the preview…): it needs a new login.
             if plan.logout {
-                if let Err(mark) = signed_out::mark_needs_login(db, id).await {
-                    tracing::warn!(event = "codex_account_status_failed", account = %id, error = %mark);
-                }
+                mark_signed_out(db, id).await;
             }
             return Err(e);
         }
@@ -121,6 +129,14 @@ async fn remove_account(
         }
     }
     Ok(deleted)
+}
+
+/// The row of an account kept after its logout says so, so Settings asks for a
+/// login instead of showing it ready.
+async fn mark_signed_out(db: &Db, id: &str) {
+    if let Err(mark) = signed_out::mark_needs_login(db, id).await {
+        tracing::warn!(event = "codex_account_status_failed", account = %id, error = %mark);
+    }
 }
 
 /// `codex logout` under the account's home. Never fails the delete: a missing

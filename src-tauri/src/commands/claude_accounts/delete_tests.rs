@@ -603,6 +603,29 @@ async fn a_live_run_blocks_the_preview_and_the_delete() {
     cleanup(&root);
 }
 
+/// A start or resume that resolved the account but is not registered yet: the
+/// preview says blocked and the delete refuses before any side effect.
+#[tokio::test]
+async fn a_starting_run_blocks_the_preview_and_the_delete() {
+    use crate::commands::account_delete_impact::preview_inner;
+    let db = db().await;
+    let root = scratch("starting");
+    let id = format!("starting-{}", uuid::Uuid::new_v4());
+    let dir = account(&db, &root, &id).await;
+    let registry = idle();
+    let launch = crate::runs::claim::take(&registry, "r1").await.unwrap();
+    launch.set_accounts(Some(id.as_str()), None);
+
+    assert!(preview_inner(&db, &registry, Engine::Claude, &id).await.unwrap().blocked);
+    let err = delete_inner(&db, &registry, &root, &id, None).await.unwrap_err();
+    assert!(err.starts_with("claude_account_in_use: "), "{err}");
+    assert!(dir.join(".claude.json").is_file());
+    assert!(exists(&db, &id).await);
+    drop(launch);
+    assert!(!preview_inner(&db, &registry, Engine::Claude, &id).await.unwrap().blocked);
+    cleanup(&root);
+}
+
 /// The plan changed after the logout already ran: the transaction refuses, and
 /// the account stays with its folder, shown as needing a login.
 #[tokio::test]

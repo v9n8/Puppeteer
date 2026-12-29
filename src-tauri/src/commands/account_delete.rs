@@ -17,10 +17,12 @@ pub(crate) fn uses_account<'a>(spawned: impl IntoIterator<Item = Option<&'a str>
     spawned.into_iter().any(|account| account == Some(id))
 }
 
-/// Whether a live run of `engine` uses account `id`.
+/// Whether a live run of `engine` uses account `id`, or a start / resume that
+/// resolved it is still launching (claimed, not registered yet).
 pub(crate) async fn is_running(registry: &RunRegistry, engine: Engine, id: &str) -> bool {
     let runs = registry.lock().await;
     uses_account(runs.values().map(|handles| engine.spawned_with(handles)), id)
+        || crate::runs::claim::account_claimed_in(&runs, engine, id)
 }
 
 /// `Err(refusal)` while a live run of `engine` uses account `id`. The refusal
@@ -69,6 +71,23 @@ mod tests {
         assert!(!uses_account([None, Some("b")], "a"));
         assert!(!uses_account([None, None], "a"), "runs on the global login hold no account");
         assert!(!uses_account(std::iter::empty(), "a"));
+    }
+
+    #[tokio::test]
+    async fn is_running_counts_a_launch_on_the_account() {
+        let registry = crate::runs::new_registry();
+        let plain = crate::runs::claim::take(&registry, "launch-plain").await.unwrap();
+        assert!(!is_running(&registry, Engine::Claude, "a").await, "a claim with no account yet");
+        let launch = crate::runs::claim::take(&registry, "launch-a").await.unwrap();
+        launch.set_accounts(Some("a"), None);
+        assert!(is_running(&registry, Engine::Claude, "a").await);
+        assert!(!is_running(&registry, Engine::Claude, "b").await);
+        assert!(!is_running(&registry, Engine::Codex, "a").await);
+        let refused = ensure_not_running(&registry, Engine::Claude, "a", "in_use").await;
+        assert_eq!(refused.unwrap_err(), "in_use");
+        drop(launch);
+        assert!(!is_running(&registry, Engine::Claude, "a").await, "released with the claim");
+        drop(plain);
     }
 
     #[tokio::test]

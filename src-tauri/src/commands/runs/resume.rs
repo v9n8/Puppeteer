@@ -89,6 +89,8 @@ pub(crate) async fn resume_run_with(
     } else {
         None
     };
+    // Not registered yet: the claim keeps a delete of the account off until it is.
+    claim.set_accounts(claude_account.as_ref().map(|a| a.id.as_str()), codex_account.as_ref().map(|a| a.id.as_str()));
 
     // Same budget guardrail as start_run — resuming a finished run starts a new
     // turn and consumes tokens, so it must be gated too. Checked against the
