@@ -10,7 +10,8 @@
 //! first is only known by name: every helper called first after a deferred `begin()` is listed in
 //! [`WRITE_FIRST`] (its first statement writes) or [`READ_FIRST`] (it reads, so its caller opens
 //! with BEGIN IMMEDIATE); one in neither list is reported as unclassified, and a [`WRITE_FIRST`]
-//! name no deferred `begin()` calls first any more is reported as stale.
+//! name no deferred `begin()` calls first any more is reported as stale; a [`READ_FIRST`] name
+//! no non-test file defines is reported as undefined.
 //!
 //! Known limits, read as fine: a query built from a variable (no known verb); a call that takes
 //! the transaction as a later argument (`f(id, &mut tx`); a `begin()` that rustfmt splits across
@@ -20,7 +21,7 @@ use crate::test_sources::sources;
 use std::path::Path;
 
 /// Helpers whose first statement is a read.
-const READ_FIRST: [&str; 5] = ["plan_delete", "plan_disable", "plan_detach", "plan_for", "upsert_chat"];
+const READ_FIRST: [&str; 4] = ["plan_delete", "plan_disable", "plan_for", "upsert_chat"];
 
 /// Helpers whose first statement is a write (each body checked).
 const WRITE_FIRST: [&str; 5] = ["clear_project_links", "insert_rows", "insert_turn_rows", "put", "save_baseline"];
@@ -45,8 +46,7 @@ fn first_statements(files: &[(String, String)]) -> Vec<(String, usize, Statement
             continue;
         }
         let text = text.replace("\r\n", "\n");
-        // Inline test modules come last; cutting there keeps the line numbers right.
-        let code = text.find("mod tests {").map_or(text.as_str(), |k| &text[..k]);
+        let code = before_inline_tests(&text);
         for (at, opened) in begins(code) {
             let rest = &code[opened..];
             let window = rest.find(".commit()").map_or(rest, |end| &rest[..end]);
@@ -105,6 +105,11 @@ fn begins(code: &str) -> Vec<(usize, usize)> {
     }
     out.sort_unstable();
     out
+}
+
+/// Inline test modules come last; cutting there keeps the line numbers right.
+fn before_inline_tests(text: &str) -> &str {
+    text.find("mod tests {").map_or(text, |k| &text[..k])
 }
 
 fn is_test_file(name: &str) -> bool {
@@ -176,6 +181,19 @@ fn no_deferred_transaction_reads_first() {
     assert!(found.is_empty(), "{}", found.join("\n"));
 }
 
+/// [`READ_FIRST`] names with no `fn name(` in a non-test file (outside its inline `mod tests {`).
+/// They are called after the opening `BEGIN IMMEDIATE`, so `first_statements` never sees them: a
+/// definition is what can still be checked.
+fn undefined_read_first(files: &[(String, String)]) -> Vec<&'static str> {
+    READ_FIRST
+        .into_iter()
+        .filter(|name| {
+            let def = format!("fn {name}(");
+            !files.iter().any(|(file, text)| !is_test_file(file) && before_inline_tests(text).contains(&def))
+        })
+        .collect()
+}
+
 /// A listed name nobody calls first any more is dead weight that would hide a rename: drop it.
 #[test]
 fn every_write_first_helper_is_still_called_first() {
@@ -184,6 +202,21 @@ fn every_write_first_helper_is_still_called_first() {
 
     let one = [("src/a.rs".to_string(), "let mut tx = db.begin().await?;\nput(&mut *tx, k).await?;".to_string())];
     assert_eq!(stale_write_first(&one), ["clear_project_links", "insert_rows", "insert_turn_rows", "save_baseline"]);
+}
+
+/// A name defined only in a test file (as `plan_detach` once was) does not guard any real helper.
+#[test]
+fn every_read_first_helper_is_defined_outside_tests() {
+    let missing = undefined_read_first(&crate_sources());
+    assert!(missing.is_empty(), "READ_FIRST names no non-test file defines: {}", missing.join(", "));
+
+    let defs = |name: &str| format!("async fn {name}(conn: &mut SqliteConnection) {{}}");
+    let real = READ_FIRST.map(|n| (format!("src/{n}.rs"), defs(n)));
+    assert!(undefined_read_first(&real).is_empty());
+    let in_test = READ_FIRST.map(|n| (format!("src/{n}/tests.rs"), defs(n)));
+    assert_eq!(undefined_read_first(&in_test), READ_FIRST);
+    let inline = READ_FIRST.map(|n| (format!("src/{n}.rs"), format!("fn f() {{}}\nmod tests {{\n{}\n}}", defs(n))));
+    assert_eq!(undefined_read_first(&inline), READ_FIRST);
 }
 
 /// The spec's mutation, in memory: one IMMEDIATE turned back into `begin()` is reported at its line.

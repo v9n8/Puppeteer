@@ -50,7 +50,13 @@ pub(crate) async fn google_tokens(rows: &[SqliteRow]) -> Option<Vec<bool>> {
 
 fn google_tokens_now(ids: &[String]) -> Option<Vec<bool>> {
     secrets::get_google_client()?;
-    Some(ids.iter().map(|id| secrets::get_google_account_token(id).is_some()).collect())
+    Some(token_flags(ids))
+}
+
+/// Whether each id has a stored token, in order. Apart from `google_tokens_now` so a test can check
+/// the flags without storing an OAuth client in the store the whole test binary shares.
+fn token_flags(ids: &[String]) -> Vec<bool> {
+    ids.iter().map(|id| secrets::get_google_account_token(id).is_some()).collect()
 }
 
 #[cfg(test)]
@@ -94,15 +100,12 @@ mod tests {
     /// `with_builtin_google` pairs these flags with its rows by position.
     #[test]
     fn google_token_flags_follow_the_ids_in_order() {
-        // Shared store: keep a client another test stored (the broker sweep sets its own).
-        if secrets::get_google_client().is_none() {
-            secrets::set_google_client("test-client.apps.googleusercontent.com", "test-value").unwrap();
-        }
+        // No Google client here: the store is shared, and the broker sweep keeps its own in it.
         let ids: Vec<String> = (0..3).map(|_| uuid::Uuid::new_v4().to_string()).collect();
         secrets::set_google_account_token(&ids[1], "test-value").unwrap();
-        let flags = google_tokens_now(&ids);
+        let flags = token_flags(&ids);
         secrets::delete_google_account_token(&ids[1]).unwrap();
-        assert_eq!(flags, Some(vec![false, true, false]));
+        assert_eq!(flags, [false, true, false]);
     }
 
     #[tokio::test]
