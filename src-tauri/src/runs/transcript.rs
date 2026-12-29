@@ -19,6 +19,10 @@ use tauri::State;
 
 use crate::db::Db;
 
+#[path = "transcript_quote.rs"]
+mod quote;
+use quote::closing_quote;
+
 const REDACTED: &str = "[redacted]";
 
 /// Credential prefixes recognised in text.
@@ -186,19 +190,25 @@ fn flag(s: &[u8], i: usize) -> Option<(usize, String)> {
 
 /// The secret value starting at `start` (bare, quoted or JSON-escaped quoted) as
 /// `(value_start, value_end)`, or `None` when it is empty, a variable (`$TOKEN`), a plain
-/// number or only letters.
+/// number or only letters. A quoted value runs to its closing quote on the line, spaces included.
 fn secret_value(s: &[u8], mut start: usize) -> Option<(usize, usize)> {
     let is_quote = |b: Option<&u8>| matches!(b, Some(b'"' | b'\''));
     // JSON-escaped text quotes a value as `\"…\"`: without this the value is only the `\`,
     // and the `\` of the closing `\"` is not part of the value either.
     let escaped = s.get(start) == Some(&b'\\') && is_quote(s.get(start + 1));
+    let quoted = !escaped && is_quote(s.get(start));
+    let open = start;
     if escaped {
         start += 2;
-    } else if is_quote(s.get(start)) {
+    } else if quoted {
         start += 1;
     }
-    let mut end = run_of(s, start, MAX_VALUE, |b| !b.is_ascii_whitespace() && b != b'"' && b != b'\'');
-    if escaped && end > start && s[end - 1] == b'\\' && is_quote(s.get(end)) {
+    let close = (escaped || quoted).then(|| closing_quote(s, start, &s[open..start])).flatten();
+    let mut end =
+        close.unwrap_or_else(|| run_of(s, start, MAX_VALUE, |b| !b.is_ascii_whitespace() && b != b'"' && b != b'\''));
+    // An odd run of `\` before a quote ends in that quote's escape; an even run is escaped `\`s.
+    let slashes = s[start..end].iter().rev().take_while(|b| **b == b'\\').count();
+    if !quoted && slashes % 2 == 1 && is_quote(s.get(end)) {
         end -= 1;
     }
     let end = before_pem(s, start, end);
@@ -207,6 +217,8 @@ fn secret_value(s: &[u8], mut start: usize) -> Option<(usize, usize)> {
         || value[0] == b'$'
         || value.iter().all(u8::is_ascii_digit)
         || value.iter().all(u8::is_ascii_alphabetic)
+        // `"set TOKEN=","n":1`: a `"` before only JSON punctuation ended the JSON string.
+        || (start > open && s[start - 1] == b'"' && value.iter().all(|b| b",}] \t".contains(b)))
     {
         return None;
     }
@@ -449,6 +461,10 @@ pub async fn export_run_transcript(db: State<'_, Db>, run_id: String) -> Result<
     tracing::info!(event = "run_transcript_exported", path = %path.display());
     Ok(path.to_string_lossy().into_owned())
 }
+
+#[cfg(test)]
+#[path = "transcript_redact_tests.rs"]
+mod redact_tests;
 
 #[cfg(test)]
 mod tests {
