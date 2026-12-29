@@ -21,7 +21,7 @@ use crate::db::Db;
 
 #[path = "transcript_quote.rs"]
 mod quote;
-use quote::closing_quote;
+use quote::{bare_end, closing_quote, past_inner_hit, starts_word};
 
 const REDACTED: &str = "[redacted]";
 
@@ -132,22 +132,40 @@ fn bearer(s: &[u8], i: usize) -> Option<(usize, String)> {
 /// that is a variable (`$TOKEN`), a plain number (`max_tokens=4096`) or only
 /// letters (a name, not a secret) is left alone.
 fn assignment(s: &[u8], i: usize) -> Option<(usize, String)> {
+    let (start, end) = secret_value(s, assignment_name(s, i)? + 1)?;
+    Some((end, format!("{}{REDACTED}", String::from_utf8_lossy(&s[i..start]))))
+}
+
+/// Where the secret `NAME` of an assignment at `i` ends, at its `=`.
+fn assignment_name(s: &[u8], i: usize) -> Option<usize> {
     let name_end = run_of(s, i, MAX_NAME + 1, |b| b.is_ascii_alphanumeric() || b == b'_');
     if name_end == i || name_end - i > MAX_NAME || s.get(name_end) != Some(&b'=') {
         return None;
     }
     let name = String::from_utf8_lossy(&s[i..name_end]).to_ascii_uppercase();
-    if !SECRET_NAMES.iter().any(|n| name.contains(n)) {
-        return None;
-    }
-    let (start, end) = secret_value(s, name_end + 1)?;
-    Some((end, format!("{}{REDACTED}", String::from_utf8_lossy(&s[i..start]))))
+    SECRET_NAMES.iter().any(|n| name.contains(n)).then_some(name_end)
 }
 
 /// `--api-key=…`, `-password=…` or `--token …`: a command-line flag whose name, with `-` read
 /// as `_`, names a secret. The flag is kept; its value follows `assignment`'s rules, so
 /// `--max-tokens 4096` or `--token $GH_TOKEN` stay.
 fn flag(s: &[u8], i: usize) -> Option<(usize, String)> {
+    let start = flag_value(s, i)?;
+    // A flag in a Markdown code span ends at the closing backtick, which stays.
+    let stop = find(&s[..s.len().min(start + MAX_VALUE + 2)], start, b"`").unwrap_or(s.len());
+    let (start, end) = secret_value(&s[..stop], start)?;
+    // Prose puts a sentence mark after the flag (`use the --token option.`): the skip rules
+    // judge the value without it, and it stays visible.
+    let end = start + s[start..end].iter().rposition(|b| !b".,:;)]}*".contains(b))? + 1;
+    let value = &s[start..end];
+    if value.iter().all(u8::is_ascii_digit) || value.iter().all(u8::is_ascii_alphabetic) {
+        return None;
+    }
+    Some((end, format!("{}{REDACTED}", String::from_utf8_lossy(&s[i..start]))))
+}
+
+/// Where the value of a secret flag at `i` starts: after its `=`, or after the spaces of `--token value`.
+fn flag_value(s: &[u8], i: usize) -> Option<usize> {
     // Three or more dashes are a PEM line or a rule, not a flag.
     let dashes = run_of(s, i, 3, |b| b == b'-') - i;
     let name_start = i + dashes;
@@ -166,26 +184,15 @@ fn flag(s: &[u8], i: usize) -> Option<(usize, String)> {
     // not `--token --verbose`, `--password-stdin < file` or `--token (see docs)`. `-p value`
     // never gets here: no secret name is one letter.
     let gap_end = run_of(s, name_end, 8, |b| b == b' ' || b == b'\t');
-    let start = match s.get(name_end) {
-        Some(b'=') => name_end + 1,
+    match s.get(name_end) {
+        Some(b'=') => Some(name_end + 1),
         Some(b' ' | b'\t')
             if !matches!(s.get(gap_end), None | Some(b'-' | b'<' | b'>' | b'|' | b'&' | b';' | b'(')) =>
         {
-            gap_end
+            Some(gap_end)
         }
-        _ => return None,
-    };
-    // A flag in a Markdown code span ends at the closing backtick, which stays.
-    let stop = find(&s[..s.len().min(start + MAX_VALUE + 2)], start, b"`").unwrap_or(s.len());
-    let (start, end) = secret_value(&s[..stop], start)?;
-    // Prose puts a sentence mark after the flag (`use the --token option.`): the skip rules
-    // judge the value without it, and it stays visible.
-    let end = start + s[start..end].iter().rposition(|b| !b".,:;)]}*".contains(b))? + 1;
-    let value = &s[start..end];
-    if value.iter().all(u8::is_ascii_digit) || value.iter().all(u8::is_ascii_alphabetic) {
-        return None;
+        _ => None,
     }
-    Some((end, format!("{}{REDACTED}", String::from_utf8_lossy(&s[i..start]))))
 }
 
 /// The secret value starting at `start` (bare, quoted or JSON-escaped quoted) as
@@ -204,11 +211,14 @@ fn secret_value(s: &[u8], mut start: usize) -> Option<(usize, usize)> {
         start += 1;
     }
     let close = (escaped || quoted).then(|| closing_quote(s, start, &s[open..start])).flatten();
-    let mut end =
-        close.unwrap_or_else(|| run_of(s, start, MAX_VALUE, |b| !b.is_ascii_whitespace() && b != b'"' && b != b'\''));
-    // An odd run of `\` before a quote ends in that quote's escape; an even run is escaped `\`s.
+    let mut end = close.unwrap_or_else(|| {
+        let run = run_of(s, start, MAX_VALUE, |b| !b.is_ascii_whitespace() && b != b'"' && b != b'\'');
+        bare_end(s, start, run)
+    });
+    // An odd run of `\` before a quote, or before a token byte where the run was cut (`\nPASSWORD=`
+    // or `\n--token` above, or the length cap), ends in an escape; an even run is escaped `\`s.
     let slashes = s[start..end].iter().rev().take_while(|b| **b == b'\\').count();
-    if !quoted && slashes % 2 == 1 && is_quote(s.get(end)) {
+    if slashes % 2 == 1 && (is_quote(s.get(end)) || s.get(end).is_some_and(|b| is_token_byte(*b))) {
         end -= 1;
     }
     let end = before_pem(s, start, end);
@@ -250,17 +260,16 @@ pub fn redact(text: &str) -> String {
         let hit = url_credentials(s, i)
             .or_else(|| pem_block(s, i).map(|end| (end, "[redacted private key]".to_string())))
             .or_else(|| {
-                if i > 0 && is_token_byte(s[i - 1]) {
-                    // A flag right after a JSON `\n` / `\t` / `\r` escape starts a new word.
-                    let after_escape = i >= 2 && s[i - 2] == b'\\' && matches!(s[i - 1], b'n' | b't' | b'r');
-                    return after_escape.then(|| flag(s, i)).flatten();
+                if i > 0 && !starts_word(s, i) {
+                    return None;
                 }
-                prefixed_token(s, i)
+                let (end, replacement) = prefixed_token(s, i)
                     .or_else(|| jwt(s, i))
                     .map(|end| (end, REDACTED.to_string()))
                     .or_else(|| bearer(s, i))
                     .or_else(|| assignment(s, i))
-                    .or_else(|| flag(s, i))
+                    .or_else(|| flag(s, i))?;
+                Some((past_inner_hit(s, i, end), replacement))
             });
         match hit {
             Some((end, replacement)) => {

@@ -107,3 +107,141 @@ fn redact_keeps_a_quoted_value_of_only_json_punctuation() {
         assert_eq!(redact(text), text);
     }
 }
+
+#[test]
+fn redact_ends_a_bare_value_at_the_next_secret_assignment() {
+    // A bare value stops before a later secret name whose value is quoted, so that value is hidden too.
+    let cases = [
+        (
+            r#"sed -i 's/PASSWORD=.*/PASSWORD="n3w!pass"/' cfg"#,
+            r#"sed -i 's/PASSWORD=[redacted]PASSWORD="[redacted]"/' cfg"#,
+        ),
+        (
+            r#"{"cmd":"sed -i 's/PASSWORD=.*/PASSWORD=\"n3w!pass\"/' cfg"}"#,
+            r#"{"cmd":"sed -i 's/PASSWORD=[redacted]PASSWORD=\"[redacted]\"/' cfg"}"#,
+        ),
+        (r#"TOKEN=abc1;PASSWORD="a b 1" go"#, r#"TOKEN=[redacted]PASSWORD="[redacted]" go"#),
+        ("--token abc1,API_KEY='k 3y'", "--token [redacted],API_KEY='[redacted]'"),
+        (r#"--token=a/--password="n3w!" x"#, r#"--token=[redacted]--password="[redacted]" x"#),
+        (r#"--password=.*/--password=\"n3w!\"/"#, r#"--password=[redacted]--password=\"[redacted]\"/"#),
+        // The JSON `\n` before the name stays whole.
+        (
+            r#"{"e":"TOKEN=abc123\nDB_PASSWORD=\"p@ss w0rd\"\n"}"#,
+            r#"{"e":"TOKEN=[redacted]\nDB_PASSWORD=\"[redacted]\"\n"}"#,
+        ),
+        (r#"--token=abc1\n--password=\"a b\" "#, r#"--token=[redacted]\n--password=\"[redacted]\" "#),
+        // A quoted value without its closing quote reads as a bare one.
+        (r#"TOKEN="abc;PASSWORD="x1" go"#, r#"TOKEN="[redacted]PASSWORD="[redacted]" go"#),
+        // The `\` of a JSON `\"` stays when a quoted value has no close.
+        (r#"{"a":"PASSWORD='ab1\"x"}"#, r#"{"a":"PASSWORD='[redacted]\"x"}"#),
+        // A JSON-escaped value may start with JSON punctuation.
+        (r#"TOKEN=a1/PASSWORD=\"]Zx9!kQ\""#, r#"TOKEN=[redacted]PASSWORD=\"[redacted]\""#),
+        // The value before the name may be empty: the name is then no hit of its own.
+        (r#"export TOKEN=PASSWORD="x y 1""#, r#"export TOKEN=PASSWORD="[redacted]""#),
+        (r"TOKEN=t1;API_KEY='PASSWORD=\'x9!pw", r"TOKEN=[redacted]API_KEY='PASSWORD=\'[redacted]"),
+        // A later value with no close stops before a flag glued to it, as a bare one does.
+        (
+            r#"{"cmd":"TOKEN=t1,PASSWORD=\"x1;--token s3cr3t9\";"}"#,
+            r#"{"cmd":"TOKEN=[redacted]PASSWORD=\"[redacted]--token [redacted]\";"}"#,
+        ),
+        ("TOKEN=t0k3n;PASSWORD='x1;--token s3cr3t9", "TOKEN=[redacted]PASSWORD='[redacted]--token [redacted]"),
+    ];
+    for (input, want) in cases {
+        assert_eq!(redact(input), want, "{input}");
+    }
+}
+
+#[test]
+fn redact_reads_on_over_a_name_with_no_quoted_value() {
+    let cases = [
+        // A bare value after the name is hidden with the value before it.
+        ("TOKEN=abc1;PASSWORD=x9!", "TOKEN=[redacted]"),
+        // A `"` before `,` `:` `}` `]` or the end closes the JSON string: nothing follows the name.
+        (r#"{"a":"TOKEN=a1/PASSWORD=","b":1}"#, r#"{"a":"TOKEN=[redacted]","b":1}"#),
+        (r#"{"TOKEN=a1/PASSWORD=":1}"#, r#"{"TOKEN=[redacted]":1}"#),
+        (r#"["TOKEN=a1/PASSWORD="]"#, r#"["TOKEN=[redacted]"]"#),
+        (r#"{"a":"PASSWORD=x1;TOKEN="}"#, r#"{"a":"PASSWORD=[redacted]"}"#),
+        (r#"PASSWORD=x1;TOKEN=""#, r#"PASSWORD=[redacted]""#),
+    ];
+    for (input, want) in cases {
+        assert_eq!(redact(input), want, "{input}");
+    }
+}
+
+#[test]
+fn redact_ends_a_bare_value_before_a_flag_or_bearer_token_glued_to_it() {
+    // The loop reads the flag or `Bearer` on its own, so the value after the space is hidden too.
+    let cases = [
+        ("PASSWORD=x1;--token s3cr3t9", "PASSWORD=[redacted]--token [redacted]"),
+        (r#"PASSWORD="x1;--token s3cr3t9"#, r#"PASSWORD="[redacted]--token [redacted]"#),
+        ("API_KEY=a1,Bearer abcdefghij0123456789", "API_KEY=[redacted]Bearer [redacted]"),
+        (r#"{"m":"PASSWORD=x1\n--token s3cr3t9"}"#, r#"{"m":"PASSWORD=[redacted]\n--token [redacted]"}"#),
+        ("TOKEN=--password s3cr3t1", "TOKEN=--password [redacted]"),
+        // A `"` before `,` `:` `}` `]` or the end closes the JSON string: no value follows the flag.
+        (r#"{"a":"PASSWORD=x1;--token ","b":1}"#, r#"{"a":"PASSWORD=[redacted] ","b":1}"#),
+        // So a name inside the flag's value shows a value that starts that way: reading it breaks valid JSON.
+        (r#"TOKEN=a1;--token API_KEY="]Zx9!kQ" go"#, r#"TOKEN=[redacted]--token [redacted]"]Zx9!kQ" go"#),
+    ];
+    for (input, want) in cases {
+        assert_eq!(redact(input), want, "{input}");
+    }
+}
+
+#[test]
+fn redact_reads_a_key_right_after_a_json_escape() {
+    let cases = [
+        (r#"{"m":"line\nsk-ant-api03-AbCdEf0123456789xyz"}"#, r#"{"m":"line\n[redacted]"}"#),
+        (r#"{"m":"see\tghp_abcdefghijklmnopqrstuvwxyz0123456789"}"#, r#"{"m":"see\t[redacted]"}"#),
+        (
+            r#"{"m":"t\neyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U"}"#,
+            r#"{"m":"t\n[redacted]"}"#,
+        ),
+        (r#"{"h":"Accept: */*\r\nBearer abcdefghij0123456789"}"#, r#"{"h":"Accept: */*\r\nBearer [redacted]"}"#),
+    ];
+    for (input, want) in cases {
+        assert_eq!(redact(input), want, "{input}");
+    }
+}
+
+#[test]
+fn redact_hides_a_value_that_starts_inside_a_token() {
+    // Read on its own, the loop hides that value; a token that takes its name hides it too.
+    let cases = [
+        ("Authorization: Bearer abc.def-1234567890/TOKEN=x1,y2", "Authorization: Bearer [redacted]"),
+        ("Authorization: Bearer abcdefghij0123456789/--password s3cr3t9", "Authorization: Bearer [redacted]"),
+        // A quoted value keeps its closing quote, as `assignment` keeps it.
+        (r#"Bearer abcdefghij0123456789/TOKEN="x y 1" go"#, r#"Bearer [redacted]" go"#),
+        (
+            "Authorization: Bearer abcdefghij0123456789.Bearer klmnopqrst0123456789/TOKEN=x1,y2",
+            "Authorization: Bearer [redacted]",
+        ),
+        // A `"` that closes a JSON string opens no value.
+        (r#"{"Bearer abcdefghij0123456789TOKEN=":{"b":""}}"#, r#"{"Bearer [redacted]":{"b":""}}"#),
+        // The last name holds no secret: the one before it still reads on.
+        ("Bearer abcdefghij0123456789/TOKEN=a1/TOKEN=$HOME;x9", "Bearer [redacted]"),
+        // A flag leaves out the `;` at its end; the name before it does not.
+        ("Bearer abcdefghij0123456789/TOKEN=a1/--token=b2;", "Bearer [redacted]"),
+        // A JSON-escaped quoted value runs on past the quote that ended the hit.
+        (r#"PASSWORD='a/TOKEN=\"x' y\" go"#, r#"PASSWORD='[redacted]\" go"#),
+    ];
+    for (input, want) in cases {
+        assert_eq!(redact(input), want, "{input}");
+    }
+}
+
+#[test]
+fn redact_hides_a_long_token_up_to_its_last_inner_value() {
+    // The token and each value in it stop at their length caps: the last value in it runs furthest,
+    // and the values in that one run on again.
+    let text = format!("Bearer {}", "TOKEN=b1/a".repeat(1000));
+    assert_eq!(redact(&text), "Bearer [redacted]");
+}
+
+#[test]
+fn redact_hides_a_key_cut_by_the_length_cap() {
+    // The value stops at its length cap inside the key; read on its own, the key is hidden whole.
+    let text = format!("TOKEN={}sk-{}", "a/".repeat(2045), "b1".repeat(20));
+    assert_eq!(redact(&text), "TOKEN=[redacted]");
+    let text = format!("TOKEN={}eyJabcdefghi.ijklmnop.qrstuvwx", "a/".repeat(2042));
+    assert_eq!(redact(&text), "TOKEN=[redacted]");
+}
