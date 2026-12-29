@@ -310,7 +310,7 @@ fn turn_two_on_an_adopted_process_is_not_fresh() {
     use crate::runs::turn_timing::{SpawnMarks, TurnTiming};
     let t0 = std::time::Instant::now();
     let at = |ms| t0 + Duration::from_millis(ms);
-    let mut timing = TurnTiming::new(SpawnMarks { command_at: t0, spawned_at: at(5), mcp_server_count: Some(0) });
+    let mut timing = TurnTiming::new(SpawnMarks { command_at: t0, spawned_at: at(5), mcp_server_count: Some(0), resumed: false });
     timing.on_event(at(30), &json!({ "type": "stream_event" }));
     assert_eq!(timing.finish(at(40), Some(at(10)), "claude")["fresh_process"], true);
     // Parked, then adopted: the same drain reads turn two.

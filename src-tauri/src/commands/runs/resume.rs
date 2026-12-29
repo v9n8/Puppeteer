@@ -724,7 +724,7 @@ pub(crate) async fn resume_run_with(
         log_buf,
         log_path,
         true,
-        SpawnMarks { command_at, spawned_at, mcp_server_count: Some(mcp_server_count) },
+        SpawnMarks { command_at, spawned_at, mcp_server_count: Some(mcp_server_count), resumed: true },
         // Unattended limits cover a fresh start only (`start_run_inner`).
         None,
         generation,

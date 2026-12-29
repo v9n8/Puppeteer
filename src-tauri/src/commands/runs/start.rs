@@ -593,7 +593,7 @@ pub(crate) async fn start_run_inner(
             log_buf.clone(),
             log_path,
             false,
-            SpawnMarks { command_at, spawned_at, mcp_server_count },
+            SpawnMarks { command_at, spawned_at, mcp_server_count, resumed: false },
             time_limit,
             generation,
         ));
@@ -780,7 +780,7 @@ pub(crate) async fn start_run_inner(
         log_buf.clone(),
         log_path,
         false,
-        SpawnMarks { command_at, spawned_at, mcp_server_count: Some(server_count(&codex_mcp)) },
+        SpawnMarks { command_at, spawned_at, mcp_server_count: Some(server_count(&codex_mcp)), resumed: false },
         time_limit,
         generation,
     ));
