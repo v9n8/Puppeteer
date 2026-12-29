@@ -12,8 +12,10 @@ use crate::db::Db;
 use crate::secret_paths::SecretPaths;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, Mutex};
 use tauri::{AppHandle, State};
 
 #[path = "project_trust_details.rs"]
@@ -51,6 +53,46 @@ const CHANGED: &str = "project_settings_changed: The project's Claude settings c
 /// approved tools ask again. English like the other `[log:*]` lines; no key, file or value.
 const UNAPPROVED_NOTE: &str = "[log:warn] The project's Claude settings are not applied to this turn: their content is not approved (it changed after the approval, or was never approved). Start a new session in this project to review and approve them.\n";
 const UNREADABLE_NOTE: &str = "[log:warn] The project's Claude settings are not applied to this turn: a settings or agent file could not be read (a link out of the project, invalid JSON, or an agent file that is not readable text).\n";
+
+/// Run → the settings hash whose [`UNAPPROVED_NOTE`] its log holds (a [`NoteClaim`] gives
+/// back a note that never reached a kept log). A run left
+/// untrusted resumes cold on most turns (the warm process lives ~2 min), and the same line
+/// every turn was noise: one per content is enough, new content gets its own. In memory
+/// only: after an app restart each run notes once more.
+static NOTED: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// Remember `hash` as noted for `run_id`; true when it differs from the last one.
+fn should_note(run_id: &str, hash: &str) -> bool {
+    let mut noted = NOTED.lock().unwrap_or_else(|e| e.into_inner());
+    noted.insert(run_id.to_string(), hash.to_string()).as_deref() != Some(hash)
+}
+
+fn forget_note(run_id: &str) {
+    NOTED.lock().unwrap_or_else(|e| e.into_inner()).remove(run_id);
+}
+
+/// The note a resume claimed in [`for_resume`]. A warm adopt, a stopped launch or an error
+/// writes no log line that stays, so dropping the claim hands the note to the next resume;
+/// [`NoteClaim::keep`] once the run's log is registered.
+pub struct NoteClaim(Option<String>);
+
+impl NoteClaim {
+    pub fn new(run_id: &str, claimed: bool) -> Self {
+        Self(claimed.then(|| run_id.to_string()))
+    }
+
+    pub fn keep(mut self) {
+        self.0 = None;
+    }
+}
+
+impl Drop for NoteClaim {
+    fn drop(&mut self) {
+        if let Some(run_id) = self.0.take() {
+            forget_note(&run_id);
+        }
+    }
+}
 
 /// What a start must do about the project's settings. `details` shows what each key grants
 /// for the dialog: env names only, never a value; every text redacted and capped.
@@ -234,14 +276,15 @@ pub async fn for_start(
 
 /// A resume carries no choice: the stored decision, never a question or an error. An
 /// untrusted decision comes with the run-log line that says why; none when the DB read
-/// failed, which is logged here and says nothing about the files.
-pub async fn for_resume(db: &Db, secret: &SecretPaths, project_id: &str, cwd: &Path, engine: &str) -> (Mode, Option<&'static str>) {
+/// failed, which is logged here and says nothing about the files. The unapproved note comes
+/// once per run and content (`should_note`).
+pub async fn for_resume(db: &Db, secret: &SecretPaths, run_id: &str, project_id: &str, cwd: &Path, engine: &str) -> (Mode, Option<&'static str>) {
     if engine != "claude" {
         return (Mode::Trusted, None);
     }
     match check(db, secret, project_id, cwd).await {
         Ok(Check::NoQuestion | Check::Trusted) => (Mode::Trusted, None),
-        Ok(Check::MustAsk { .. }) => (Mode::Untrusted, Some(UNAPPROVED_NOTE)),
+        Ok(Check::MustAsk { hash, .. }) => (Mode::Untrusted, should_note(run_id, &hash).then_some(UNAPPROVED_NOTE)),
         Ok(Check::Unreadable) => (Mode::Untrusted, Some(UNREADABLE_NOTE)),
         Err(error) => {
             tracing::warn!(event = "project_trust_read_failed", project_id, error = %error);

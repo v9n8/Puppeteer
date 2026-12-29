@@ -70,7 +70,8 @@ async fn start(db: &Db, p: &Project, engine: &str, watched: bool, choice: Option
 }
 
 async fn resume(db: &Db, p: &Project) -> (Mode, Option<&'static str>) {
-    for_resume(db, &secret(), "p1", &p.dir(), "claude").await
+    // Tests run in parallel and share the noted map: one run id per temp project.
+    for_resume(db, &secret(), &p.root.to_string_lossy(), "p1", &p.dir(), "claude").await
 }
 
 #[tokio::test]
@@ -265,7 +266,7 @@ async fn codex_runs_are_not_gated() {
     let p = Project::new();
     p.write(SETTINGS, ALLOW);
     assert_eq!(start(&db, &p, "codex", true, None).await, Ok(Mode::Trusted));
-    assert_eq!(for_resume(&db, &secret(), "p1", &p.dir(), "codex").await, (Mode::Trusted, None));
+    assert_eq!(for_resume(&db, &secret(), &p.root.to_string_lossy(), "p1", &p.dir(), "codex").await, (Mode::Trusted, None));
 }
 
 #[tokio::test]
@@ -280,6 +281,39 @@ async fn a_resume_follows_the_stored_decision() {
     assert_eq!(resume(&db, &p).await, (Mode::Trusted, None), "approved");
     p.write(SETTINGS, &ALLOW.replace("Bash(x)", "Bash(z)"));
     assert_eq!(resume(&db, &p).await, (Mode::Untrusted, Some(UNAPPROVED_NOTE)), "edited after the approval");
+}
+
+#[test]
+fn should_note_once_per_run_and_hash() {
+    assert!(should_note("ah40-r1", "H"));
+    assert!(!should_note("ah40-r1", "H"), "same run, same content");
+    assert!(should_note("ah40-r1", "H2"), "new content");
+    assert!(should_note("ah40-r2", "H"), "another run");
+    forget_note("ah40-r1");
+    assert!(should_note("ah40-r1", "H2"), "forgotten");
+}
+
+#[test]
+fn a_dropped_note_claim_gives_the_note_back_and_a_kept_one_does_not() {
+    assert!(should_note("ah40-c1", "H"));
+    drop(NoteClaim::new("ah40-c1", true));
+    assert!(should_note("ah40-c1", "H"), "dropped: the next resume notes again");
+    NoteClaim::new("ah40-c1", true).keep();
+    assert!(!should_note("ah40-c1", "H"), "kept: noted once");
+    drop(NoteClaim::new("ah40-c1", false));
+    assert!(!should_note("ah40-c1", "H"), "not claimed by this resume: an earlier note stays");
+}
+
+#[tokio::test]
+async fn a_resume_notes_once_per_settings_content() {
+    let db = memory_db().await;
+    let p = Project::new();
+    p.write(SETTINGS, ALLOW);
+    assert_eq!(resume(&db, &p).await, (Mode::Untrusted, Some(UNAPPROVED_NOTE)), "first resume");
+    assert_eq!(resume(&db, &p).await, (Mode::Untrusted, None), "same content");
+    p.write(SETTINGS, &ALLOW.replace("Bash(x)", "Bash(z)"));
+    assert_eq!(resume(&db, &p).await, (Mode::Untrusted, Some(UNAPPROVED_NOTE)), "new content");
+    assert_eq!(resume(&db, &p).await, (Mode::Untrusted, None), "new content again");
 }
 
 #[tokio::test]
@@ -356,6 +390,18 @@ fn the_resume_writes_the_trust_note_into_the_log() {
     assert!(before(&resume, "let (trust, trust_note) = crate::runs::project_trust::for_resume(", "let mut buf = log_buf.lock().await;"));
     assert!(before(&resume, "let mut buf = log_buf.lock().await;", push), "seeded with the resume marker");
     assert_eq!(resume.matches(push).count(), 1);
+}
+
+#[test]
+fn a_resume_keeps_the_note_only_once_its_log_is_registered() {
+    let resume = source(include_str!("../commands/runs/resume.rs"));
+    let claim = "let note_claim = crate::runs::project_trust::NoteClaim::new(&run_id, trust_note.is_some());";
+    let register = "if !crate::runs::launch_cancel::register(&registry, db.inner(), &run_id, handles).await? {\n        return Ok(());\n    }\n";
+    assert!(before(&resume, "let (trust, trust_note) = crate::runs::project_trust::for_resume(", claim), "claimed right after the decision");
+    assert!(before(&resume, claim, "warm_idle::try_adopt("), "a warm adopt drops the claim");
+    assert!(resume.contains(&format!("{register}    note_claim.keep();\n")), "kept right after a successful register");
+    assert_eq!(resume.matches("note_claim.keep();").count(), 1);
+    assert!(!resume.contains("forget_note("), "the guard alone gives the note back");
 }
 
 #[test]

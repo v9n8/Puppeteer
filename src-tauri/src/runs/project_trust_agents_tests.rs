@@ -243,7 +243,7 @@ async fn a_changed_mode_asks_again() {
     let refused = for_start(&db, &secret(), "p1", &dir, "claude", true, None).await.unwrap_err();
     assert!(refused.starts_with("project_settings_untrusted:") && refused.contains(KEY) && refused.contains(HELPER), "{refused}");
     assert_eq!(for_start(&db, &secret(), "p1", &dir, "claude", false, None).await, Ok(Mode::Untrusted));
-    assert_eq!(for_resume(&db, &secret(), "p1", &dir, "claude").await, (Mode::Untrusted, Some(UNAPPROVED_NOTE)));
+    assert_eq!(for_resume(&db, &secret(), &dir.to_string_lossy(), "p1", &dir, "claude").await, (Mode::Untrusted, Some(UNAPPROVED_NOTE)));
 }
 
 #[tokio::test]
@@ -396,7 +396,7 @@ async fn a_link_out_of_the_project_is_unreadable() {
     symlink(t.root.join("outside.md"), agents.join("out.md")).unwrap();
     assert_eq!(state(&dir), Check::Unreadable, "a file out of the project");
     assert_eq!(for_start(&db, &secret(), "p1", &dir, "claude", true, None).await, Ok(Mode::Untrusted));
-    assert_eq!(for_resume(&db, &secret(), "p1", &dir, "claude").await, (Mode::Untrusted, Some(UNREADABLE_NOTE)));
+    assert_eq!(for_resume(&db, &secret(), &dir.to_string_lossy(), "p1", &dir, "claude").await, (Mode::Untrusted, Some(UNREADABLE_NOTE)));
     fs::remove_file(agents.join("out.md")).unwrap();
     symlink(t.root.join("missing.md"), agents.join("x.md")).unwrap();
     assert_eq!(state(&dir), Check::Unreadable, "a broken agent link");
