@@ -288,3 +288,51 @@ fn preview_commands_are_not_remote() {
         assert!(!crate::remote::command::ALLOW_LIST.contains(&name), "{name}");
     }
 }
+
+#[tokio::test]
+async fn a_launching_run_is_live_until_its_claim_drops() {
+    let registry = crate::runs::new_registry();
+    let claim = crate::runs::claim::take(&registry, "launch-1").await.unwrap();
+    assert_eq!(live_run_ids(&registry).await, vec!["launch-1".to_string()]);
+    drop(claim);
+    assert!(live_run_ids(&registry).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_claim_of_another_registry_is_not_live() {
+    let registry = crate::runs::new_registry();
+    let other = crate::runs::new_registry();
+    let _claim = crate::runs::claim::take(&other, "launch-2").await.unwrap();
+    assert!(live_run_ids(&registry).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_launching_run_blocks_git_and_vps_delete() {
+    let db = db().await;
+    seed_github(&db).await;
+    seed_server(&db).await;
+    sql(&db, "INSERT INTO runs (id, project_id, type, created_at) VALUES ('r1', 'p1', 'session', 'c')").await;
+    let registry = crate::runs::new_registry();
+    let _claim = crate::runs::claim::take(&registry, "r1").await.unwrap();
+    let live = live_run_ids(&registry).await;
+
+    let err = apply_delete(&db, Target::Github, "A", &live, None).await.unwrap_err();
+    assert!(err.starts_with("git_account_in_use:"), "{err}");
+    assert_eq!(count(&db, "SELECT COUNT(*) FROM github_accounts WHERE id = 'A'").await, 1);
+    let err = apply_delete(&db, Target::Vps, "v1", &live, None).await.unwrap_err();
+    assert!(err.starts_with("server_in_use:"), "{err}");
+    assert_eq!(one(&db, "SELECT deleted_at FROM servers WHERE id = 'v1'").await, None);
+}
+
+// The stand-in sidecar behind a registry entry is `cat`, which Windows does not ship.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_run_claimed_and_registered_is_listed_once() {
+    use crate::runs::bg_tasks::stop_tests::insert_live;
+    let registry = crate::runs::new_registry();
+    let _claim = crate::runs::claim::take(&registry, "launch-3").await.unwrap();
+    // A start inserting its entry while it still holds the claim.
+    let _out = insert_live(&registry, "launch-3", crate::runs::TurnGate::default()).await;
+    assert_eq!(live_run_ids(&registry).await, vec!["launch-3".to_string()]);
+    registry.lock().await.remove("launch-3");
+}

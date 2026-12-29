@@ -99,9 +99,15 @@ pub(crate) struct Planned {
     pub found: bool,
 }
 
-/// Ids of the runs with a live process (the source `ensure_not_running` uses).
+/// Ids of the runs with a live process or a launch under way. A launching run
+/// holds its claim long before its registry insert (worktree, Setup, spawn) and
+/// is about to use the account / server, so it blocks the delete like a live one.
 pub(crate) async fn live_run_ids(registry: &RunRegistry) -> Vec<String> {
-    registry.lock().await.keys().cloned().collect()
+    let reg = registry.lock().await;
+    let mut ids: Vec<String> = reg.keys().cloned().collect();
+    // A start still holds its claim while it inserts: skip ids already listed.
+    ids.extend(crate::runs::claim::claimed_in(&reg).into_iter().filter(|id| !reg.contains_key(id)));
+    ids
 }
 
 async fn exec(conn: &mut sqlx::SqliteConnection, sql: &str, binds: &[&str]) -> Result<(), String> {

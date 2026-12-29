@@ -123,6 +123,14 @@ pub(crate) fn cancelled_in(reg: &Map, run_id: &str) -> bool {
     claims.get(&(table_of(reg), run_id.to_string())).is_some_and(|t| t.cancelled)
 }
 
+/// Under the registry lock: the runs of this registry a start, resume, rewind,
+/// fork or side chat holds a claim on.
+pub(crate) fn claimed_in(reg: &Map) -> Vec<String> {
+    let table = table_of(reg);
+    let claims = claims().lock().unwrap_or_else(|e| e.into_inner());
+    claims.keys().filter(|(t, _)| *t == table).map(|(_, id)| id.clone()).collect()
+}
+
 /// The `running` mark of a start or resume (`… AND status != 'running'`):
 /// exactly one caller changes the row, the other gets [`ALREADY_ACTIVE`].
 pub(crate) fn won(marked: Result<SqliteQueryResult, sqlx::Error>) -> Result<(), String> {
