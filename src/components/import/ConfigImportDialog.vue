@@ -298,7 +298,7 @@ function outcomeText(o: ImportOutcome): string {
         <span class="text-muted-foreground">{{ t('configImport.commandDestination') }}</span>
         <span class="ml-1 font-mono">{{ scan.command_destination }}</span>
       </p>
-      <Banner v-if="error" tone="destructive">{{ error }}</Banner>
+      <Banner v-if="error" tone="destructive" live>{{ error }}</Banner>
 
       <p v-if="!loadingSources && !error && sources.length === 0" class="text-xs text-muted-foreground">
         {{ into === 'mcp' ? t('configImport.noSourcesMcp') : t('configImport.noSourcesLibrary') }}

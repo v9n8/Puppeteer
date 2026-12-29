@@ -81,7 +81,7 @@ async function merge() {
         <Spinner />
         <span>{{ t('conductor.merge.loading') }}</span>
       </div>
-      <Banner v-else-if="error" tone="destructive">{{ error }}</Banner>
+      <Banner v-else-if="error" tone="destructive" live>{{ error }}</Banner>
       <template v-else-if="diff">
         <div class="min-w-0 text-foreground/70 [overflow-wrap:anywhere]">
           {{ t('conductor.merge.branchLine', { branch: diff.branch, base: diff.base.slice(0, 7) }) }}

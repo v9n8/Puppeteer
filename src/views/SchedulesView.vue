@@ -156,7 +156,7 @@ async function toggle(s: Schedule) {
     await invoke(CMD_SET_SCHEDULE_ENABLED, { id: s.id, enabled: !s.enabled })
     await load()
   } catch (e) {
-    error.value = errorText(e, t)
+    toastError(e)
   } finally {
     const next = new Set(toggling.value)
     next.delete(s.id)
@@ -222,7 +222,7 @@ async function remove(s: Schedule) {
     await trashSchedule({ invoke, movedToTrash }, s)
     await load()
   } catch (e) {
-    error.value = errorText(e, t)
+    toastError(e)
   }
 }
 </script>
@@ -379,7 +379,7 @@ async function remove(s: Schedule) {
           </label>
         </div>
         <p v-if="invalidField" class="text-2xs text-destructive">{{ t(`schedules.formError.${invalidField}`) }}</p>
-        <Banner v-if="formErr" tone="destructive">{{ formErr }}</Banner>
+        <Banner v-if="formErr" tone="destructive" live>{{ formErr }}</Banner>
         <p class="text-2xs text-muted-foreground">{{ t('schedules.saveHint') }}</p>
       </div>
       <template #footer>

@@ -33,7 +33,7 @@ watch(
 
 <template>
   <Modal :open="open" :title="title" size="wide" scroll-body @close="emit('close')">
-    <Banner v-if="error" tone="destructive">{{ error }}</Banner>
+    <Banner v-if="error" tone="destructive" live>{{ error }}</Banner>
     <template v-else-if="log">
       <p v-if="log.truncated" class="mb-1 text-2xs text-muted-foreground">{{ t('processes.worktreeScripts.logTruncated') }}</p>
       <pre class="max-h-[60vh] overflow-auto rounded bg-muted/50 p-2 font-mono text-2xs whitespace-pre-wrap">{{

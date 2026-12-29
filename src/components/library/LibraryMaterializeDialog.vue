@@ -101,7 +101,7 @@ function placeLabel(place: PlannedPlace): string {
     <div class="space-y-4 p-4">
       <p class="whitespace-pre-line text-xs text-muted-foreground">{{ t('library.materialize.intro') }}</p>
 
-      <Banner v-if="error" tone="destructive">{{ error }}</Banner>
+      <Banner v-if="error" tone="destructive" live>{{ error }}</Banner>
       <Banner v-if="applyError" tone="destructive" live>{{ applyError }}</Banner>
 
       <Banner v-if="outcome" :tone="outcome.failed ? 'warning' : 'success'" live>
