@@ -7,6 +7,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Check, X } from 'lucide-vue-next'
 import { Button } from '@/components/ui'
+import { returnFocusFrom } from '@/lib/dialogFocus'
 import { escUnlessIme } from '@/lib/imeKey'
 import { useRunSession } from './useRunSession'
 import { titleEditRequest } from './titleEditRequest'
@@ -27,6 +28,7 @@ const canRename = computed(() => !!currentRun.value && !isNew.value)
 const editing = ref(false)
 const draft = ref('')
 const inputEl = ref<HTMLInputElement | null>(null)
+const nameBtn = ref<HTMLButtonElement | null>(null)
 
 function start() {
   if (!canRename.value || !currentRun.value) return
@@ -39,16 +41,26 @@ function start() {
 }
 // The ⋯ menu's Rename (session window, no History row) asks for the same field.
 watch(titleEditRequest, start)
-function cancel() {
+// ✓ / ✕ / Enter / Esc remove the focused control, so focus falls to <body>: put it back on the
+// name button (only then — a click elsewhere keeps its own focus).
+function returnFocus() {
+  returnFocusFrom(null, nameBtn.value, document, { lostToBody: true })
+}
+function reset() {
   editing.value = false
 }
+function cancel() {
+  reset()
+  void nextTick(returnFocus)
+}
 // The header stays mounted when another Session of the same Project opens, so an
-// edit left open must not carry its draft over to that Session.
-watch(() => currentRun.value?.id, cancel)
+// edit left open must not carry its draft over to that Session (nor pull focus to it).
+watch(() => currentRun.value?.id, reset)
 async function save() {
   const run = currentRun.value
   if (!editing.value || !run) return
   editing.value = false
+  void nextTick(returnFocus)
   await applyRename(run.id, draft.value)
 }
 </script>
@@ -88,6 +100,7 @@ async function save() {
   <h1 v-else class="min-w-6 flex-1 text-md font-semibold">
     <button
       v-if="canRename"
+      ref="nameBtn"
       type="button"
       class="inline-flex h-8 max-w-full items-center gap-1.5 rounded-sm border border-transparent px-1.5 text-left font-semibold transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-text"
       :title="`${label} · ${t('run.sessionTitle.renameHint')}`"

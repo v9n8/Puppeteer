@@ -23,7 +23,7 @@ test('F-R2-2: the cut mark is skipped by page find', () => {
 
 test('F-R2-4 / F-U1-R2-1: title edit resets on Session change; button is 32px', () => {
   const s = read('SessionTitle.vue')
-  assert.match(s, /watch\(\(\) => currentRun\.value\?\.id, cancel\)/)
+  assert.match(s, /watch\(\(\) => currentRun\.value\?\.id, reset\)/)
   assert.match(s, /rounded-sm border border-transparent px-1.5 text-left/)
 })
 

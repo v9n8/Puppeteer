@@ -13,12 +13,14 @@
 //
 // Narrow pane: the title gives way first (down to 6rem), then the project name
 // truncates.
-import { computed } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Check, ExternalLink, Languages, Pencil, PencilLine, RefreshCcw, RefreshCw, RotateCcw } from 'lucide-vue-next'
 import { Button, DropdownItem } from '@/components/ui'
 import InlineRenameInput from '@/components/InlineRenameInput.vue'
 import ProjectSelect from '@/components/ProjectSelect.vue'
+import { returnFocusFrom } from '@/lib/dialogFocus'
+import { isImeKey } from '@/lib/imeKey'
 import { formatFullDate } from '@/lib/slackThreadUtils'
 import { notFetchedText, openLinkLabelKey, threadSourceOf } from '@/lib/threadSources'
 import { isBusy, type SlackThreadRunLink, type SlackThreadSummary } from '@/stores/slackThreads'
@@ -60,6 +62,24 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
+// Enter / Esc remove the focused rename input, so focus falls to <body>: put it back on the
+// pencil. A blur-commit means the user already picked another spot: leave focus there.
+const renameBtn = ref<{ $el: HTMLElement } | null>(null)
+let endedByKey = false
+function onTitleKeydown(e: KeyboardEvent) {
+  if (isImeKey(e)) return
+  if (e.key === 'Enter' || e.key === 'Escape') endedByKey = true
+}
+watch(() => props.renaming, (now) => {
+  if (now) {
+    endedByKey = false
+    return
+  }
+  const byKey = endedByKey
+  endedByKey = false
+  if (byKey) void nextTick(() => returnFocusFrom(null, renameBtn.value?.$el, document, { lostToBody: true }))
+})
+
 const busy = computed(() => props.refreshing || isBusy(props.thread.fetchStatus))
 // The link opens where the thread lives: never "Open in Slack" on a Discord thread.
 const openLabel = computed(() => openLinkLabelKey(threadSourceOf(props.thread)))
@@ -86,6 +106,7 @@ const metaTitle = computed(() =>
           class="w-full text-base font-bold leading-snug"
           :value="thread.title"
           :placeholder="t('slackThread.header.renamePlaceholder')"
+          @keydown="onTitleKeydown"
           @commit="emit('commitRename', $event)"
           @cancel="emit('cancelRename')"
         />
@@ -98,6 +119,7 @@ const metaTitle = computed(() =>
             {{ thread.title || t('slackThread.untitled') }}
           </h1>
           <Button
+            ref="renameBtn"
             variant="ghost"
             size="icon"
             class="shrink-0"
