@@ -781,12 +781,24 @@ pub async fn google_client_status() -> Result<GoogleClientStatus, String> {
 /// can't be refreshed without the client).
 #[tauri::command]
 pub async fn google_forget_client(app: AppHandle, db: State<'_, Db>) -> Result<(), String> {
-    sqlx::query("DELETE FROM google_accounts")
-        .execute(db.inner())
-        .await
-        .map_err(|e| e.to_string())?;
+    forget_accounts(db.inner(), secrets::delete_google_account_token).await?;
     emit_changed(&app, AccountKind::Google);
     secrets::delete_google_client().map_err(|e| format!("Failed to clear credentials: {e}"))
+}
+
+/// `google_forget_client`'s accounts, with the Keychain delete passed in (a test fails it). Each
+/// account's token is deleted on its own: whether the client delete also drops them is not known.
+/// Rows go first, as in `delete_account`.
+async fn forget_accounts<E>(db: &Db, mut delete_token: impl FnMut(&str) -> Result<(), E>) -> Result<(), String> {
+    let ids: Vec<String> =
+        sqlx::query_scalar("SELECT id FROM google_accounts").fetch_all(db).await.map_err(|e| e.to_string())?;
+    sqlx::query("DELETE FROM google_accounts").execute(db).await.map_err(|e| e.to_string())?;
+    for id in &ids {
+        if delete_token(id).is_err() {
+            tracing::warn!(event = "google_token_delete_failed", account_id = %id);
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
