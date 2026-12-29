@@ -448,11 +448,13 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   }
 
   // Send a slash command (e.g. /compact) on its own: the draft stays in the
-  // composer and nothing of it goes along (RT-02). Running → queued.
+  // composer and nothing of it goes along (RT-02). Running → queued; so too
+  // while the Queue waits on background subagents, as Enter does (BG-05).
   function sendSlashCommand(cmd: string) {
     const id = currentRunId.value
     if (!id || sendingFollowUp.value || mirrored.refusesCommand()) return
-    const action = slashCommandAction(composerStatus(currentStatus.value, session.value?.background), !!editingMessage.value)
+    const status = queuesOnSend.value ? 'running' : composerStatus(currentStatus.value, session.value?.background)
+    const action = slashCommandAction(status, !!editingMessage.value)
     if (action === 'blocked') return
     const hint = picker.selectionHint.value
     if (hint) {

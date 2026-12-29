@@ -66,7 +66,7 @@ test('the cache chip explains an unavailable saved model and sends after a new p
   const compact = runInNewContext(`${stripTypeScriptTypes(send)}\n${click}\ncompact`, {
     currentRunId: { value: run.id }, currentStatus: { value: run.status },
     session: { value: undefined }, sendingFollowUp: { value: false }, editingMessage: { value: null },
-    composerStatus, slashCommandAction, slashCommandMessage,
+    queuesOnSend: { value: false }, composerStatus, slashCommandAction, slashCommandMessage,
     picker: { selectionHint: { get value() { return selection.ready ? '' : unavailable } } },
     toast: { error: message => errors.push(message) },
     sendMessage: (id, take) => { if (selection.ready) sent.push([id, take()]) },
@@ -86,6 +86,32 @@ test('the cache chip explains an unavailable saved model and sends after a new p
   synced = true
   compact()
   assert.equal(sent.length, 1)
+})
+
+// BG-05: the turn is over but the Queue still waits on background subagents
+// (or on their wake turn): Compact queues like Enter instead of going ahead of
+// the waiting chips. With only other tasks left it still sends.
+test('sendSlashCommand queues while the queue waits on background agents', () => {
+  const composer = readFileSync(new URL('../../components/sessions/useRunComposer.ts', import.meta.url), 'utf8')
+  const send = composer.match(/^  function sendSlashCommand\([\s\S]*?^  \}/m)[0]
+  const compactWith = (queuesOnSend, tasks) => {
+    const sent = [], queued = []
+    runInNewContext(`${stripTypeScriptTypes(send)}\nsendSlashCommand('/compact')`, {
+      currentRunId: { value: 'run' }, currentStatus: { value: 'running' },
+      session: { value: { background: { turnDone: true, tasks } } },
+      sendingFollowUp: { value: false }, editingMessage: { value: null }, queuesOnSend: { value: queuesOnSend },
+      composerStatus, slashCommandAction, slashCommandMessage,
+      picker: { selectionHint: { value: '' } }, toast: { error: () => {} },
+      sendMessage: (id, take) => sent.push([id, take()]),
+      queueStore: { enqueue: (id, item) => queued.push([id, item.text]) },
+      mirrored: { refusesCommand: () => false },
+    })
+    return { sent, queued }
+  }
+  const agent = { taskId: 'a1', taskType: 'local_agent', description: 'qa', subagentType: 'g-qa' }
+  assert.deepEqual(compactWith(true, [agent]), { sent: [], queued: [['run', '/compact']] })
+  const bash = { taskId: 'b1', taskType: 'local_bash', description: 'dev server', subagentType: null }
+  assert.deepEqual(compactWith(false, [bash]), { sent: [['run', slashCommandMessage('/compact')]], queued: [] })
 })
 
 // FX-18: a changed style is seeded as text before the next message, and text
