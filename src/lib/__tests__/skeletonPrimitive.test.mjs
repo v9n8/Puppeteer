@@ -75,3 +75,14 @@ test('call-site size, rounding and position classes beat the Skeleton defaults',
   assert.match(layer, /\.skeleton \{[^}]*position: relative/)
   assert.doesNotMatch(css.replace(layer, ''), /^\.skeleton \{/m, 'no unlayered .skeleton rule left')
 })
+
+test('under Reduce Motion the still skeleton block stays visible, in the same layer', () => {
+  // The sweep is the only cue and stops there; the muted block alone is ~1.05:1.
+  const css = readFileSync(join(ROOT, 'src/assets/main.css'), 'utf8')
+  const layer = css.match(/@layer components \{\n([\s\S]*?)\n\}/g)?.find((block) => block.includes('.skeleton {'))
+  assert.ok(layer, '.skeleton is not inside @layer components')
+  assert.match(
+    layer,
+    /@media \(prefers-reduced-motion: reduce\) \{\s*\.skeleton \{\s*background: hsl\(var\(--foreground\) \/ 0\.1\);\s*\}\s*\}/,
+  )
+})

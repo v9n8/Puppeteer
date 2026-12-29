@@ -336,6 +336,10 @@
     );
     animation: skeleton-sweep 1.5s ease-in-out infinite;
   }
+  /* Reduce Motion stops the sweep, the only visible cue (the block alone is ~1.05:1). */
+  @media (prefers-reduced-motion: reduce) {
+    .skeleton { background: hsl(var(--foreground) / 0.1); }
+  }
 }
 
 @keyframes fade-rise {
