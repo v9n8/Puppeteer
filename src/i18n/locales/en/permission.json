@@ -13,6 +13,7 @@
   "selectAll": "Select all that apply",
   "selectOne": "Select one",
   "otherPlaceholder": "Other (type your own answer)…",
+  "answerPlaceholder": "Type your answer…",
   "noPlanDetails": "{engine} has no plan details to show.",
   "noPlanDetailsNoEngine": "There are no plan details to show.",
   "tool": "Tool",
@@ -168,7 +169,7 @@
     "questionTitle": "Claude has a question",
     "requestTitle": "Permission request",
     "questionHint": "Pick an answer below, then submit.",
-    "requestHint": "Allow or deny this tool call. \"Always\" remembers the choice for this tool in this project, as on the desktop.",
+    "requestHint": "Allow or deny this tool call. \"Always allow\" remembers the choice for this tool in this project, as on the desktop.",
     "cancel": "Cancel",
     "allowAlwaysFor": "Always allow {tool} for this project",
     "moreActions": "More actions"

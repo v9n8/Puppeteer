@@ -155,6 +155,10 @@ const showOther = computed(() => {
   const q = currentQuestion.value
   return !!q && (q.isOther || q.options.length === 0)
 })
+// An answer-only question has no "Other": the field is the answer itself.
+const otherLabel = computed(() =>
+  t(currentQuestion.value?.options.length ? 'permission.otherPlaceholder' : 'permission.answerPlaceholder'),
+)
 
 function isSelected(label: string): boolean {
   return (selected.value[step.value] ?? []).includes(label)
@@ -489,7 +493,10 @@ function onKeydown(e: KeyboardEvent) {
               v-if="currentQuestion.header"
               class="text-2xs uppercase tracking-wider rounded bg-info/15 text-info px-1.5 py-0.5"
             >{{ currentQuestion.header }}</span>
-            <span class="text-2xs uppercase tracking-wider text-muted-foreground">
+            <span
+              v-if="currentQuestion.options.length"
+              class="text-2xs uppercase tracking-wider text-muted-foreground"
+            >
               {{ currentQuestion.multiSelect ? t('permission.selectAll') : t('permission.selectOne') }}
             </span>
           </div>
@@ -536,8 +543,8 @@ function onKeydown(e: KeyboardEvent) {
             :type="currentQuestion.isSecret ? 'password' : 'text'"
             :autocomplete="currentQuestion.isSecret ? 'off' : undefined"
             :data-flat="otherIndex"
-            :placeholder="t('permission.otherPlaceholder')"
-            :aria-label="t('permission.otherPlaceholder')"
+            :placeholder="otherLabel"
+            :aria-label="otherLabel"
             class="w-full rounded-md border border-border bg-foreground/5 px-3 py-2 text-sm text-foreground placeholder:text-foreground/40 focus:border-primary focus:outline-none"
             :class="isOtherFocused() ? 'ring-2 ring-primary/60 ring-offset-1 ring-offset-card' : ''"
             @focus="focusedIndex = otherIndex"

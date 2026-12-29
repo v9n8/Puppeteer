@@ -1,6 +1,6 @@
 // A Settings row names its control for screen readers (the row label via aria-labelledby, unless the
-// control already has its own name), and the question "Other" field and the Controller's login fields
-// have names, with their errors announced. Pure helper + source checks on the wiring.
+// control already has its own name), and the question answer fields (desktop and phone) and the
+// Controller's login fields have names, with their errors announced. Pure helper + source checks on the wiring.
 // Run: node --test src/lib/__tests__/settingsRowLabel.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -77,9 +77,11 @@ test('AppSelect reads the row label and then the current value', () => {
   assert.match(select, /<span\s+:id="valueId"\s+class="truncate min-w-0"/)
 })
 
-test('the question Other field has a name', () => {
+test('the question answer fields have a name', () => {
   const prompt = source('../../components/PermissionPrompt.vue')
-  assert.match(tagWith(prompt, 'input', 'otherPlaceholder'), /:aria-label="t\('permission\.otherPlaceholder'\)"/)
+  assert.match(tagWith(prompt, 'input', 'v-model="other[step]"'), /:aria-label="otherLabel"/)
+  const ctrl = source('../../controller/components/ControllerPermissionPrompt.vue')
+  assert.match(tagWith(ctrl, 'input', 'v-model="other[qi]"'), /:aria-label="otherLabel\(q\)"/)
 })
 
 test('the Controller link page names its fields and announces its errors', () => {

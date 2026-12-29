@@ -76,6 +76,10 @@ interface Question {
   header: string
   multiSelect: boolean
   options: QuestionOption[]
+  /** Codex `isSecret`: the answer is a secret, so the field hides what is typed. */
+  isSecret: boolean
+  /** Codex `isOther`: false drops the free-text field (Claude questions never send it). */
+  isOther: boolean
 }
 
 const questions = computed<Question[]>(() => {
@@ -97,6 +101,8 @@ const questions = computed<Question[]>(() => {
       header: str(o['header']),
       multiSelect: o['multiSelect'] === true,
       options: opts,
+      isSecret: o['isSecret'] === true,
+      isOther: o['isOther'] !== false,
     }
   })
 })
@@ -135,6 +141,15 @@ function answerFor(qi: number): string {
   const free = (other.value[qi] ?? '').trim()
   if (free) parts.push(free)
   return parts.join(', ')
+}
+
+// A question without options keeps the field whatever `isOther` says: there is
+// nothing else to answer it with. Then the field is the answer, not an "Other".
+function showOther(q: Question): boolean {
+  return q.isOther || q.options.length === 0
+}
+function otherLabel(q: Question): string {
+  return t(q.options.length ? 'permission.otherPlaceholder' : 'permission.answerPlaceholder')
 }
 
 const canSubmit = computed(
@@ -266,7 +281,7 @@ const inputPreview = computed(() => {
             class="text-2xs uppercase tracking-wider rounded bg-info/15 text-info px-1.5 py-0.5"
             >{{ q.header }}</span
           >
-          <span class="text-2xs uppercase tracking-wider text-muted-foreground">
+          <span v-if="q.options.length" class="text-2xs uppercase tracking-wider text-muted-foreground">
             {{ q.multiSelect ? t('permission.selectAll') : t('permission.selectOne') }}
           </span>
         </div>
@@ -300,10 +315,12 @@ const inputPreview = computed(() => {
             </div>
           </button>
           <input
+            v-if="showOther(q)"
             v-model="other[qi]"
-            type="text"
-            :placeholder="t('permission.otherPlaceholder')"
-            :aria-label="t('permission.otherPlaceholder')"
+            :type="q.isSecret ? 'password' : 'text'"
+            :autocomplete="q.isSecret ? 'off' : undefined"
+            :placeholder="otherLabel(q)"
+            :aria-label="otherLabel(q)"
             class="w-full rounded-md border border-border bg-foreground/5 px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
           />
         </div>
