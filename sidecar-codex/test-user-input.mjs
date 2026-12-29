@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path'
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
+import { modalQuestion } from './user-input.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const fixture = join(here, 'test-fixture-app-server.mjs')
@@ -79,6 +80,8 @@ assert.deepEqual(answered.request.tool_input.questions, [
     question: 'Which color?',
     multiSelect: false,
     options: [{ label: 'Red', description: 'Warm' }, { label: 'Blue', description: 'Cool' }],
+    isSecret: false,
+    isOther: true,
   },
   {
     header: 'Approve app tool call?',
@@ -89,6 +92,8 @@ assert.deepEqual(answered.request.tool_input.questions, [
       { label: 'Allow for this session', description: 'Run the tool and remember this choice for this session.' },
       { label: 'Cancel', description: 'Cancel this tool call' },
     ],
+    isSecret: false,
+    isOther: false,
   },
 ])
 assert.deepEqual(answered.reply, {
@@ -104,3 +109,18 @@ const denied = await runCase(() => ({ decision: 'deny', origin: 'local' }))
 assert.ok(denied.request, 'no permission request was raised')
 assert.deepEqual(denied.reply, { answers: {} })
 console.log('ok   a denied question answers nothing')
+
+// Codex's flags reach the modal: a secret hides what is typed, `isOther: false`
+// drops the free-text field; a question without them keeps Claude's defaults.
+assert.deepEqual(modalQuestion({ id: 'tok', question: 'Token?', isSecret: true, isOther: false }, 'Token?'), {
+  header: '',
+  question: 'Token?',
+  multiSelect: false,
+  options: [],
+  isSecret: true,
+  isOther: false,
+})
+const plain = modalQuestion({ id: 'x', question: 'Q' }, 'Q')
+assert.equal(plain.isSecret, false)
+assert.equal(plain.isOther, true)
+console.log('ok   isSecret / isOther reach the modal, defaults otherwise')

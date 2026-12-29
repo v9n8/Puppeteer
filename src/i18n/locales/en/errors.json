@@ -39,6 +39,8 @@
   "projectSettingsChanged": "The Project's Claude settings changed after they were shown. Start again to review them.",
   "writeRootNotAllowed": "This file can only be saved inside a Project folder or a worker's worktree.",
   "safetyBackupFailed": "Nothing was imported: your current settings could not be backed up first ({reason})",
+  "budgetExceeded": "Usage is over the budget limit",
+  "interruptedSendFailed": "The session resumed, but its message was not sent ({error}). Send it a message yourself.",
   "archiveFailed": "Couldn't archive or unarchive the Session.",
   "openSessionFailed": "Couldn't open that Session.",
   "session": {

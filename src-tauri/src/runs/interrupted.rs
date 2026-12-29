@@ -108,6 +108,14 @@ fn resume_message(cut_off: bool, worker_ids: &[String]) -> String {
     }
 }
 
+/// The error of a resume whose session runs again but whose message did not go
+/// out: `resume_run_with` already cleared the mark, so the banner must say to
+/// send it by hand rather than look like a failed resume a retry would repeat.
+/// No auto-resend: a budget refusal would only fail again.
+fn send_failed(error: String) -> String {
+    format!("interrupted_send_failed: The session resumed, but its message was not sent: '{error}' Send it a message yourself.")
+}
+
 /// Runs waiting for the user, outside the Trash. A worker without a conductor
 /// stands as its own row rather than never being shown. A side chat is left out:
 /// it is hidden, and its panel runs its turns in its own mode.
@@ -286,6 +294,7 @@ async fn resume_and_send(app: AppHandle, run_id: String, message: String) -> Res
     ))
     .await
     .map(|_| ())
+    .map_err(send_failed)
 }
 
 #[tauri::command]
@@ -667,5 +676,49 @@ mod tests {
         let code = &own[..own.find("#[cfg(test)]").unwrap()];
         assert_eq!(code.matches("resume_each(&").count(), 1);
         assert_eq!(code.matches("resume_and_send(app.clone()").count(), 1);
+    }
+
+    #[test]
+    fn a_failed_send_after_resume_says_the_session_runs_again() {
+        let e = send_failed("Usage is over the quota block threshold".into());
+        assert!(e.starts_with("interrupted_send_failed: "), "{e}");
+        // The UI takes the text between the first and the last quote as the
+        // error: nothing after it may hold a quote.
+        let quoted = "'Usage is over the quota block threshold'";
+        assert!(e.contains(quoted), "{e}");
+        assert!(!e[e.find(quoted).unwrap() + quoted.len()..].contains('\''), "{e}");
+
+        // Only the send step maps its error: a failed resume keeps its own.
+        let own = include_str!("interrupted.rs").replace("\r\n", "\n");
+        let start = own.find("async fn resume_and_send(").expect("resume_and_send");
+        let body = &own[start..start + own[start..].find("\n}\n").expect("end of resume_and_send")];
+        assert_eq!(body.matches(".map_err(send_failed)").count(), 1);
+        assert!(body.find("send_user_message_inner").unwrap() < body.find(".map_err(send_failed)").unwrap());
+    }
+
+    #[tokio::test]
+    async fn a_send_that_failed_after_the_resume_reports_it_and_leaves_the_banner_mark_off() {
+        let db = scenario().await;
+        let outcomes = resume_each(&db, &ids(&["r"]), |id, _| {
+            let db = db.clone();
+            async move {
+                // What `resume_run_with` leaves once the session runs again.
+                sqlx::query("UPDATE runs SET status = ?, end_reason = NULL, interrupted_pending = 0 WHERE id = ?")
+                    .bind("running")
+                    .bind(&id)
+                    .execute(&db)
+                    .await
+                    .unwrap();
+                Err(send_failed("budget".into()))
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(outcomes.len(), 1);
+        assert!(!outcomes[0].ok);
+        let error = outcomes[0].error.as_deref().unwrap();
+        assert!(error.starts_with("interrupted_send_failed: "), "{error}");
+        let m = marks(&db).await;
+        assert_eq!(m.iter().find(|r| r.0 == "r").map(|r| r.2), Some(0));
     }
 }

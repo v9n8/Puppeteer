@@ -14,6 +14,8 @@ interface CodedError {
   key: string
   /** Name the message gives the value the detail quotes ('…'), if it takes one. */
   param?: string
+  /** The quoted value is itself a backend error: shown through {@link backendErrorText}. */
+  nested?: boolean
 }
 
 export const BACKEND_ERRORS: Readonly<Record<string, CodedError>> = {
@@ -60,16 +62,19 @@ export const BACKEND_ERRORS: Readonly<Record<string, CodedError>> = {
   project_settings_changed: { key: 'errors.projectSettingsChanged' },
   write_root_not_allowed: { key: 'errors.writeRootNotAllowed' },
   safety_backup_failed: { key: 'errors.safetyBackupFailed', param: 'reason' },
+  interrupted_send_failed: { key: 'errors.interruptedSendFailed', param: 'error', nested: true },
+  BUDGET_EXCEEDED: { key: 'errors.budgetExceeded' },
 }
 
 /** The UI-language message of a coded backend error, or `null` for any other error. */
 export function backendErrorMessage(err: unknown, t: Translate): string | null {
   const match = String(err).match(/^(\w+): (.*)$/s)
   if (!match || !Object.prototype.hasOwnProperty.call(BACKEND_ERRORS, match[1])) return null
-  const { key, param } = BACKEND_ERRORS[match[1]]
+  const { key, param, nested } = BACKEND_ERRORS[match[1]]
   if (!param) return t(key)
   // First to last quote, so a name like `Bob's style` is kept whole.
-  return t(key, { [param]: match[2].match(/'(.*)'/s)?.[1] ?? '' })
+  const value = match[2].match(/'(.*)'/s)?.[1] ?? ''
+  return t(key, { [param]: nested ? backendErrorText(value, t) : value })
 }
 
 /** A feature refusal or `database_busy` ({@link featureErrorMessage}), else {@link backendErrorMessage}, else the error as it came. */

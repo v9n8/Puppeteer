@@ -145,6 +145,8 @@ test('every code is one the backend sends', () => {
     'src-tauri/src/commands/infra_delete/mod.rs',
     'src-tauri/src/commands/files_write_root.rs',
     'src-tauri/src/commands/settings_backup/auto.rs',
+    'src-tauri/src/runs/interrupted.rs',
+    'src-tauri/src/commands/stats.rs',
   ].map(read).join('\n')
   for (const code of Object.keys(BACKEND_ERRORS)) {
     if (code === 'mirrored_fork_required') continue // its own test below
@@ -325,6 +327,21 @@ test('an import refused because the safety backup failed gives its reason, in bo
   // The import toast's detail line (toastError → errorText) is the same translated reason.
   assert.equal(errorText(err, t), backendErrorText(err, t))
   for (const lang of ['en', 'vi']) assert.match(messages(lang).safetyBackupFailed ?? '', /\{reason\}/, lang)
+})
+
+test('a resume that ran but did not send shows its own message, in both languages', () => {
+  const err =
+    "interrupted_send_failed: The session resumed, but its message was not sent: 'Usage is over' " +
+    'Send it a message yourself.'
+  assert.equal(backendErrorText(err, t), 'errors.interruptedSendFailed {"error":"Usage is over"}')
+  for (const lang of ['en', 'vi']) assert.match(messages(lang).interruptedSendFailed ?? '', /\{error\}/, lang)
+  // The usual send failure, the budget guard, is translated inside the sentence too.
+  const budget =
+    "interrupted_send_failed: The session resumed, but its message was not sent: 'BUDGET_EXCEEDED: claude usage at 96% of the weekly limit' " +
+    'Send it a message yourself.'
+  assert.equal(backendErrorText(budget, t), 'errors.interruptedSendFailed {"error":"errors.budgetExceeded"}')
+  assert.equal(backendErrorText('BUDGET_EXCEEDED: claude usage at 96% of the weekly limit', t), 'errors.budgetExceeded')
+  for (const lang of ['en', 'vi']) assert.ok(messages(lang).budgetExceeded, lang)
 })
 
 test('a busy database or a feature turned off reads as the feature message', () => {

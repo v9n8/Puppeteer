@@ -98,6 +98,16 @@ test('every History label and banner string exists in en and vi', () => {
   assert.equal(load('vi', 'common').status.appClosed, 'Bị ngắt khi app tắt')
 })
 
+// A failed invoke shows the translated backend error, not its raw text.
+test('the banner toasts show translated backend errors', () => {
+  const banner = readFileSync(new URL('../../components/InterruptedRunsBanner.vue', import.meta.url), 'utf8')
+  const script = banner.slice(0, banner.indexOf('</script>'))
+  assert.doesNotMatch(script, /String\(e\)/)
+  const toasts = script.match(/toast\.error\([^\n]*/g)
+  assert.equal(toasts.length, 2)
+  for (const line of toasts) assert.match(line, /\{ error: backendErrorText\(e, t\) \}/)
+})
+
 // Only a click resumes a cut-off run. The banner is the only caller
 // of the command, its call sits in one function, and only the two Resume
 // buttons reach that function (no mount hook, watcher or timer).

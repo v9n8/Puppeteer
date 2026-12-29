@@ -39,6 +39,8 @@
   "projectSettingsChanged": "Thiết lập Claude của Project đã đổi sau khi được hiển thị. Hãy bắt đầu lại để xem lại.",
   "writeRootNotAllowed": "Chỉ lưu được file nằm trong thư mục Project hoặc worktree của worker.",
   "safetyBackupFailed": "Chưa import gì: không sao lưu được cấu hình hiện tại trước khi import ({reason})",
+  "budgetExceeded": "Mức dùng đã vượt giới hạn ngân sách",
+  "interruptedSendFailed": "Session đã chạy lại nhưng tin nhắn dặn chưa gửi được ({error}). Hãy tự gửi tin cho nó.",
   "archiveFailed": "Không lưu trữ hoặc bỏ lưu trữ được Session.",
   "openSessionFailed": "Không mở được Session đó.",
   "session": {

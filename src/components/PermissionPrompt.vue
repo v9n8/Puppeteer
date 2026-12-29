@@ -91,6 +91,10 @@ interface Question {
   header: string
   multiSelect: boolean
   options: QuestionOption[]
+  /** Codex: hide what is typed in the free-text field. */
+  isSecret: boolean
+  /** Codex: false = no free-text "Other" field. Claude's questions leave both unset. */
+  isOther: boolean
 }
 
 const questions = computed<Question[]>(() => {
@@ -116,6 +120,8 @@ const questions = computed<Question[]>(() => {
       header: typeof o['header'] === 'string' ? (o['header'] as string) : '',
       multiSelect: o['multiSelect'] === true,
       options: opts,
+      isSecret: o['isSecret'] === true,
+      isOther: o['isOther'] !== false,
     }
   })
 })
@@ -145,19 +151,25 @@ const currentQuestion = computed<Question | undefined>(() => questions.value[ste
 const stepCount = computed(() => questions.value.length)
 const isLastStep = computed(() => step.value >= stepCount.value - 1)
 const otherIndex = computed(() => currentQuestion.value?.options.length ?? 0)
+// A question without options keeps the field whatever `isOther` says: there is
+// nothing else to answer it with.
+const showOther = computed(() => {
+  const q = currentQuestion.value
+  return !!q && (q.isOther || q.options.length === 0)
+})
 
 function isSelected(label: string): boolean {
   return (selected.value[step.value] ?? []).includes(label)
 }
 
 // --- Keyboard focus model (scoped to the current question) -----------------
-// Items = the current question's options (index 0..n-1) followed by its single
-// "Other" input (index n). ArrowUp/Down walk them, Space toggles, Enter advances.
+// Items = the current question's options (index 0..n-1) followed by its "Other"
+// input (index n) when `showOther`. ArrowUp/Down walk them, Space toggles, Enter advances.
 function isFocused(oi: number): boolean {
   return focusedIndex.value === oi && oi < otherIndex.value
 }
 function isOtherFocused(): boolean {
-  return focusedIndex.value === otherIndex.value
+  return showOther.value && focusedIndex.value === otherIndex.value
 }
 // After moving focus: scroll into view; the "Other" stop grabs DOM focus so the
 // user can type, otherwise blur any input and return focus to the panel so Space
@@ -178,7 +190,7 @@ function applyFocus() {
   })
 }
 function moveFocus(delta: number) {
-  const len = otherIndex.value + 1 // options + the Other input
+  const len = otherIndex.value + (showOther.value ? 1 : 0) // options + the Other input
   focusedIndex.value = Math.min(len - 1, Math.max(0, focusedIndex.value + delta))
   applyFocus()
 }
@@ -521,8 +533,10 @@ function onKeydown(e: KeyboardEvent) {
             </div>
           </button>
           <input
+            v-if="showOther"
             v-model="other[step]"
-            type="text"
+            :type="currentQuestion.isSecret ? 'password' : 'text'"
+            :autocomplete="currentQuestion.isSecret ? 'off' : undefined"
             :data-flat="otherIndex"
             :placeholder="t('permission.otherPlaceholder')"
             :aria-label="t('permission.otherPlaceholder')"

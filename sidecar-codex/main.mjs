@@ -78,6 +78,7 @@ import { isSideTask } from './side-task.mjs'
 import { threadTitle } from './thread-title.mjs'
 import { limitFields } from './limit-reset.mjs'
 import { verifyRound } from './verify-round.mjs'
+import { modalQuestion } from './user-input.mjs'
 
 // --- Orphan guard ------------------------------------------------------------
 // Puppeteer spawns this sidecar as the leader of its own process group and says so
@@ -637,14 +638,7 @@ function emitUserInput(rpcReqId, params) {
     if (!q || typeof q.id !== 'string') continue
     let question = String(q.question || q.header || q.id)
     if (answerKeys[question]) question = `${question} (${q.id})`
-    questions.push({
-      header: String(q.header || ''),
-      question,
-      multiSelect: false,
-      options: (Array.isArray(q.options) ? q.options : [])
-        .map((o) => ({ label: String(o?.label ?? ''), description: String(o?.description ?? '') }))
-        .filter((o) => o.label),
-    })
+    questions.push(modalQuestion(q, question))
     answerKeys[question] = q.id
   }
   // Only MCP tool approvals: settled by the mode like an MCP elicitation. A
