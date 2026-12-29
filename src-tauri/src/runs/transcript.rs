@@ -33,7 +33,8 @@ const TOKEN_PREFIXES: &[&str] = &[
 ];
 /// Shortest token body after a prefix: shorter is a word, not a key.
 const TOKEN_MIN_BODY: usize = 16;
-/// `NAME=value` assignments redacted when NAME (upper-cased) contains one of these.
+/// `NAME=value` assignments and `--name value` flags redacted when the name (upper-cased, `-`
+/// read as `_`) contains one of these.
 const SECRET_NAMES: &[&str] =
     &["TOKEN", "SECRET", "PASSWORD", "PASSWD", "API_KEY", "APIKEY", "PRIVATE_KEY", "ACCESS_KEY", "CREDENTIAL"];
 const MAX_NAME: usize = 64;
@@ -135,7 +136,58 @@ fn assignment(s: &[u8], i: usize) -> Option<(usize, String)> {
     if !SECRET_NAMES.iter().any(|n| name.contains(n)) {
         return None;
     }
-    let mut start = name_end + 1;
+    let (start, end) = secret_value(s, name_end + 1)?;
+    Some((end, format!("{}{REDACTED}", String::from_utf8_lossy(&s[i..start]))))
+}
+
+/// `--api-key=…`, `-password=…` or `--token …`: a command-line flag whose name, with `-` read
+/// as `_`, names a secret. The flag is kept; its value follows `assignment`'s rules, so
+/// `--max-tokens 4096` or `--token $GH_TOKEN` stay.
+fn flag(s: &[u8], i: usize) -> Option<(usize, String)> {
+    // Three or more dashes are a PEM line or a rule, not a flag.
+    let dashes = run_of(s, i, 3, |b| b == b'-') - i;
+    let name_start = i + dashes;
+    if !(1..=2).contains(&dashes) || !s.get(name_start).is_some_and(u8::is_ascii_alphanumeric) {
+        return None;
+    }
+    let name_end = run_of(s, name_start, MAX_NAME + 1, is_token_byte);
+    if name_end - name_start > MAX_NAME {
+        return None;
+    }
+    let name = String::from_utf8_lossy(&s[name_start..name_end]).to_ascii_uppercase().replace('-', "_");
+    if !SECRET_NAMES.iter().any(|n| name.contains(n)) {
+        return None;
+    }
+    // `--token value` (spaces or tabs, never a newline: that is prose or the next command), but
+    // not `--token --verbose`, `--password-stdin < file` or `--token (see docs)`. `-p value`
+    // never gets here: no secret name is one letter.
+    let gap_end = run_of(s, name_end, 8, |b| b == b' ' || b == b'\t');
+    let start = match s.get(name_end) {
+        Some(b'=') => name_end + 1,
+        Some(b' ' | b'\t')
+            if !matches!(s.get(gap_end), None | Some(b'-' | b'<' | b'>' | b'|' | b'&' | b';' | b'(')) =>
+        {
+            gap_end
+        }
+        _ => return None,
+    };
+    // A flag in a Markdown code span ends at the closing backtick, which stays.
+    let stop = find(&s[..s.len().min(start + MAX_VALUE + 2)], start, b"`").unwrap_or(s.len());
+    let (start, end) = secret_value(&s[..stop], start)?;
+    // Prose puts a sentence mark after the flag (`use the --token option.`): the skip rules
+    // judge the value without it, and it stays visible.
+    let end = start + s[start..end].iter().rposition(|b| !b".,:;)]}*".contains(b))? + 1;
+    let value = &s[start..end];
+    if value.iter().all(u8::is_ascii_digit) || value.iter().all(u8::is_ascii_alphabetic) {
+        return None;
+    }
+    Some((end, format!("{}{REDACTED}", String::from_utf8_lossy(&s[i..start]))))
+}
+
+/// The secret value starting at `start` (bare, quoted or JSON-escaped quoted) as
+/// `(value_start, value_end)`, or `None` when it is empty, a variable (`$TOKEN`), a plain
+/// number or only letters.
+fn secret_value(s: &[u8], mut start: usize) -> Option<(usize, usize)> {
     let is_quote = |b: Option<&u8>| matches!(b, Some(b'"' | b'\''));
     // JSON-escaped text quotes a value as `\"…\"`: without this the value is only the `\`,
     // and the `\` of the closing `\"` is not part of the value either.
@@ -158,7 +210,7 @@ fn assignment(s: &[u8], i: usize) -> Option<(usize, String)> {
     {
         return None;
     }
-    Some((end, format!("{}{REDACTED}", String::from_utf8_lossy(&s[i..start]))))
+    Some((start, end))
 }
 
 /// `scheme://user:password@host`: the user info redacted.
@@ -173,9 +225,10 @@ fn url_credentials(s: &[u8], i: usize) -> Option<(usize, String)> {
 }
 
 /// `text` with the credentials it shows replaced by `[redacted]`: known key
-/// prefixes, JWTs, bearer tokens, PEM private keys, passwords in URLs and
-/// secret-named `NAME=value` assignments. Bare high-entropy strings are kept:
-/// they are mostly hashes and ids, which a reader of the transcript needs.
+/// prefixes, JWTs, bearer tokens, PEM private keys, passwords in URLs,
+/// secret-named `NAME=value` assignments and command-line flags. Bare
+/// high-entropy strings are kept: they are mostly hashes and ids, which a
+/// reader of the transcript needs.
 pub fn redact(text: &str) -> String {
     let s = text.as_bytes();
     let mut out: Vec<u8> = Vec::with_capacity(s.len());
@@ -186,13 +239,16 @@ pub fn redact(text: &str) -> String {
             .or_else(|| pem_block(s, i).map(|end| (end, "[redacted private key]".to_string())))
             .or_else(|| {
                 if i > 0 && is_token_byte(s[i - 1]) {
-                    return None;
+                    // A flag right after a JSON `\n` / `\t` / `\r` escape starts a new word.
+                    let after_escape = i >= 2 && s[i - 2] == b'\\' && matches!(s[i - 1], b'n' | b't' | b'r');
+                    return after_escape.then(|| flag(s, i)).flatten();
                 }
                 prefixed_token(s, i)
                     .or_else(|| jwt(s, i))
                     .map(|end| (end, REDACTED.to_string()))
                     .or_else(|| bearer(s, i))
                     .or_else(|| assignment(s, i))
+                    .or_else(|| flag(s, i))
             });
         match hit {
             Some((end, replacement)) => {
@@ -598,6 +654,55 @@ mod tests {
             "sk-short1 and ghp_tooShort1",
             "Mật khẩu: không có ở đây — ghi chú tiếng Việt",
             "-----BEGIN PUBLIC KEY-----\nMFkw\n-----END PUBLIC KEY-----",
+        ] {
+            assert_eq!(redact(text), text);
+        }
+    }
+
+    #[test]
+    fn redact_hides_a_secret_passed_as_a_flag() {
+        let cases = [
+            ("run --api-key=abc123XYZ now", "run --api-key=[redacted] now"),
+            ("gh --token abc123XYZ", "gh --token [redacted]"),
+            ("-password=hunter2!", "-password=[redacted]"),
+            ("{\"args\":[\"--api-key=abc123XYZ\"]}", "{\"args\":[\"--api-key=[redacted]\"]}"),
+            ("--client-secret \"s3cret!\"", "--client-secret \"[redacted]\""),
+            ("--API_KEY=abc123", "--API_KEY=[redacted]"),
+            // A path is hidden too: base64 secrets hold `/`, and `TOKEN_FILE=path/x` is hidden already.
+            ("--token-file path/to/file", "--token-file [redacted]"),
+            ("--token abc123XYZ.", "--token [redacted]."),
+            ("consul acl -token abc123XYZ", "consul acl -token [redacted]"),
+            ("vault -password hunter2!", "vault -password [redacted]"),
+            ("--token  abc123XYZ", "--token  [redacted]"),
+            ("--token\tabc123XYZ", "--token\t[redacted]"),
+            ("--token 'abc123XYZ'", "--token '[redacted]'"),
+            ("{\"cmd\":\"gh --token \\\"abc123XYZ\\\"\"}", "{\"cmd\":\"gh --token \\\"[redacted]\\\"\"}"),
+            ("{\"cmd\":\"echo x\\n--token=abc123XYZ\"}", "{\"cmd\":\"echo x\\n--token=[redacted]\"}"),
+            ("Run `gh --token abc123XYZ` now", "Run `gh --token [redacted]` now"),
+            ("**--token abc123XYZ**", "**--token [redacted]**"),
+        ];
+        for (input, want) in cases {
+            assert_eq!(redact(input), want, "{input}");
+        }
+    }
+
+    #[test]
+    fn redact_keeps_flags_that_hold_no_secret() {
+        for text in [
+            "--max-tokens 4096",
+            "--max-tokens=4096",
+            "--token $GH_TOKEN",
+            "--api-key=placeholder",
+            "gh auth --token --verbose",
+            "docker login --password-stdin < pw.txt",
+            "pass the --token flag",
+            "use `--token`: see docs",
+            "-p abc123",
+            "--token\nabc123",
+            "Run `claude --max-tokens 4096` now",
+            "use the --token option.",
+            "--token (see docs)",
+            "**--max-tokens 4096** is enough",
         ] {
             assert_eq!(redact(text), text);
         }
