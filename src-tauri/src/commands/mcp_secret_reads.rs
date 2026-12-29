@@ -27,6 +27,32 @@ fn read_all(ids: &[String]) -> Vec<McpSecrets> {
     ids.iter().map(|id| secrets::get_mcp_secrets(id)).collect()
 }
 
+/// One server's stored secrets for the broker (each proxied MCP request, each stdio launch). A failed
+/// task is an error, so the broker refuses the request rather than send it without its credentials.
+pub(crate) async fn stored(id: String) -> Result<McpSecrets, String> {
+    tokio::task::spawn_blocking(move || secrets::get_mcp_secrets(&id)).await.map_err(|e| {
+        tracing::warn!(event = "mcp_broker_secrets_task_failed", error = %e);
+        "MCP server secrets could not be read".to_string()
+    })
+}
+
+/// Per Google account row (column `id`), in order, whether it has a stored token; `None` when no OAuth
+/// client is stored or the read task failed (logged): the run then starts without the built-in Google
+/// server.
+pub(crate) async fn google_tokens(rows: &[SqliteRow]) -> Option<Vec<bool>> {
+    use sqlx::Row;
+    let ids: Vec<String> = rows.iter().map(|r| r.get("id")).collect();
+    tokio::task::spawn_blocking(move || google_tokens_now(&ids)).await.unwrap_or_else(|e| {
+        tracing::warn!(event = "builtin_google_secrets_task_failed", error = %e);
+        None
+    })
+}
+
+fn google_tokens_now(ids: &[String]) -> Option<Vec<bool>> {
+    secrets::get_google_client()?;
+    Some(ids.iter().map(|id| secrets::get_google_account_token(id).is_some()).collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -63,6 +89,20 @@ mod tests {
 
     fn forget(id: &str) {
         secrets::delete_mcp_secrets(id).unwrap();
+    }
+
+    /// `with_builtin_google` pairs these flags with its rows by position.
+    #[test]
+    fn google_token_flags_follow_the_ids_in_order() {
+        // Shared store: keep a client another test stored (the broker sweep sets its own).
+        if secrets::get_google_client().is_none() {
+            secrets::set_google_client("test-client.apps.googleusercontent.com", "test-value").unwrap();
+        }
+        let ids: Vec<String> = (0..3).map(|_| uuid::Uuid::new_v4().to_string()).collect();
+        secrets::set_google_account_token(&ids[1], "test-value").unwrap();
+        let flags = google_tokens_now(&ids);
+        secrets::delete_google_account_token(&ids[1]).unwrap();
+        assert_eq!(flags, Some(vec![false, true, false]));
     }
 
     #[tokio::test]

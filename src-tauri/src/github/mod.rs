@@ -32,11 +32,14 @@ pub async fn client_for_project(db: &Db, project_id: &str) -> Result<Octocrab> {
         anyhow!("No GitHub account linked to this project. Link one in project settings.")
     })?;
 
-    let pat = secrets::get_account_pat(&account_id).map_err(|_| {
-        anyhow!("No PAT stored for the linked GitHub account. Re-enter it in Settings.")
-    })?;
-
+    // A shared helper: off the worker, so a future background caller cannot stall it behind a prompt.
+    let pat = off_worker(move || project_pat(&account_id)).await?;
     build_client(pat)
+}
+
+fn project_pat(account_id: &str) -> Result<String> {
+    secrets::get_account_pat(account_id)
+        .map_err(|_| anyhow!("No PAT stored for the linked GitHub account. Re-enter it in Settings."))
 }
 
 /// Build an Octocrab client directly from a GitHub account's stored PAT. Unlike

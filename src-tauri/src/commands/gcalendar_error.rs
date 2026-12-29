@@ -50,6 +50,13 @@ impl FetchError {
             message: "No stored token for this account.".into(),
         }
     }
+
+    pub(super) fn secrets_unread() -> Self {
+        Self {
+            code: AccountErrorCode::Other,
+            message: "Reading the saved Google credentials did not finish.".into(),
+        }
+    }
 }
 
 /// A Google API reply status. 401 is only seen after `send_authed_coded`

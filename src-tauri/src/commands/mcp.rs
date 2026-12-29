@@ -1413,9 +1413,6 @@ pub async fn with_builtin_google(
     if !builtin_mcp_globally_enabled(db, "google").await {
         return mcp;
     }
-    if secrets::get_google_client().is_none() {
-        return mcp;
-    }
     let rows = match sqlx::query(
         "SELECT id, label, email, is_default FROM google_accounts ORDER BY is_default DESC, label",
     )
@@ -1425,13 +1422,10 @@ pub async fn with_builtin_google(
         Ok(r) if !r.is_empty() => r,
         _ => return mcp,
     };
+    let Some(tokens) = super::mcp_secret_reads::google_tokens(&rows).await else { return mcp };
 
     let mut accounts = Vec::new();
-    for row in &rows {
-        let id: String = row.get("id");
-        if secrets::get_google_account_token(&id).is_none() {
-            continue;
-        }
+    for (row, _) in rows.iter().zip(tokens).filter(|(_, has)| *has) {
         accounts.push(serde_json::json!({
             "label": row.get::<String, _>("label"),
             "email": row.try_get::<String, _>("email").unwrap_or_default(),

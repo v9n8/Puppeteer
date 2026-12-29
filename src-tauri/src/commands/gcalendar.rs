@@ -334,15 +334,13 @@ async fn access_token(
         }
     }
 
-    let creds = secrets::get_google_client().ok_or_else(FetchError::no_client_creds)?;
-    let refresh_token =
-        secrets::get_google_account_token(account_id).ok_or_else(FetchError::no_account_token)?;
+    let (client_id, client_secret, refresh_token) = stored_secrets(account_id.to_string()).await?;
 
     let token: TokenResponse = client
         .post(TOKEN_ENDPOINT)
         .form(&[
-            ("client_id", creds.client_id.as_str()),
-            ("client_secret", creds.client_secret.as_str()),
+            ("client_id", client_id.as_str()),
+            ("client_secret", client_secret.as_str()),
             ("refresh_token", refresh_token.as_str()),
             ("grant_type", "refresh_token"),
         ])
@@ -367,6 +365,21 @@ async fn access_token(
     }
 
     Ok(token.access_token)
+}
+
+/// The OAuth client and the account's refresh token, read on the blocking pool: a Keychain read can
+/// wait behind a macOS prompt, and this runs on the broker's Google requests and the Calendar screen.
+async fn stored_secrets(account_id: String) -> Result<(String, String, String), FetchError> {
+    tokio::task::spawn_blocking(move || stored_secrets_now(&account_id)).await.unwrap_or_else(|e| {
+        tracing::warn!(event = "gcalendar_secrets_task_failed", error = %e);
+        Err(FetchError::secrets_unread())
+    })
+}
+
+fn stored_secrets_now(account_id: &str) -> Result<(String, String, String), FetchError> {
+    let creds = secrets::get_google_client().ok_or_else(FetchError::no_client_creds)?;
+    let refresh = secrets::get_google_account_token(account_id).ok_or_else(FetchError::no_account_token)?;
+    Ok((creds.client_id, creds.client_secret, refresh))
 }
 
 /// Send an authenticated Google API request, retrying ONCE with a force-refreshed

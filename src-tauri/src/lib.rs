@@ -19,6 +19,8 @@ mod impact;
 mod import;
 mod inbox_api;
 mod item_links;
+#[cfg(test)]
+mod keychain_guard_tests;
 mod lifecycle;
 #[cfg(test)]
 mod log_capture;

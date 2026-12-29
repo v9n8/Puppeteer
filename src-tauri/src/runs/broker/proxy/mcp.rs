@@ -93,7 +93,8 @@ async fn target(s: &Shared, run_id: &str, project: &str, server: &str) -> Result
         return Err("MCP server has no valid URL".into());
     }
     let origin = url.origin().ascii_serialization();
-    let mut inject: Vec<(String, String)> = crate::secrets::get_mcp_secrets(server).headers.into_iter().collect();
+    let mut inject: Vec<(String, String)> =
+        crate::commands::mcp_secret_reads::stored(server.to_string()).await?.headers.into_iter().collect();
     inject.sort();
     let sse_prefix = (saved.transport == "sse").then(|| format!("/mcp/{server}"));
     Ok(Target { origin, inject, sse_prefix })

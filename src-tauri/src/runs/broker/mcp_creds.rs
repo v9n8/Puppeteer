@@ -25,7 +25,6 @@ use super::exec::{self, Creds, Granted, McpCommand};
 use super::{audit, ApproverResolver, BrokerRequest, BrokerResponse};
 use crate::commands::mcp::McpServer;
 use crate::db::Db;
-use crate::secrets;
 
 /// `server` value that selects the conductor's loopback MCP server.
 pub const CONDUCTOR_SERVER: &str = "@conductor";
@@ -121,8 +120,8 @@ async fn stdio_command(req: &BrokerRequest, db: &Db) -> Result<McpCommand, Strin
     }
     let (command, args) =
         crate::commands::mcp_packages::direct_launch(&command, &server.args).unwrap_or((command, server.args.clone()));
-    let secret = secrets::get_mcp_secrets(id);
-    Ok(McpCommand { command, args, env: secret.env })
+    let env = crate::commands::mcp_secret_reads::stored(id.to_string()).await?.env;
+    Ok(McpCommand { command, args, env })
 }
 
 #[cfg(test)]

@@ -67,22 +67,60 @@ pub(crate) fn regions_containing(src: &str, lock: &str, needle: &str) -> Vec<Str
 /// on the same line, formatted for an assertion message. A Keychain call there blocks the async
 /// worker (and every task queued on it) while a macOS prompt is open.
 pub(crate) fn secrets_calls_in_async_fns(src: &str) -> Vec<String> {
+    async_fn_lines(src)
+        .into_iter()
+        .filter(|l| l.text.contains("secrets::") && !l.text.contains("spawn_blocking("))
+        .map(|l| format!("line {}: {}", l.line, l.text.trim()))
+        .collect()
+}
+
+/// One line of an `async fn` body (comments and literals blanked), with that fn's name.
+pub(crate) struct AsyncLine {
+    pub fn_name: String,
+    pub line: usize,
+    pub text: String,
+}
+
+/// Every body line of every `async fn` in `src`. A nested `async fn` counts as its outer one's; a
+/// signature without a body (a trait method) is skipped, so the next item is not read as its body.
+pub(crate) fn async_fn_lines(src: &str) -> Vec<AsyncLine> {
     let code = blank(src);
     let mut out = Vec::new();
     let mut at = 0;
     while let Some(start) = find(&code, b"async fn ", at) {
-        let open = open_brace(&code, start);
+        let name_at = start + "async fn ".len();
+        let name_at = name_at + code[name_at..].iter().take_while(|c| c.is_ascii_whitespace()).count();
+        let name_len = code[name_at..].iter().take_while(|c| c.is_ascii_alphanumeric() || **c == b'_').count();
+        let fn_name = String::from_utf8_lossy(&code[name_at..name_at + name_len]).into_owned();
+        let Some(open) = body_open(&code, start) else {
+            at = start + 1;
+            continue;
+        };
         let end = block_close(&code, open + 1);
         let first_line = code[..open].iter().filter(|&&c| c == b'\n').count() + 1;
         let body = String::from_utf8_lossy(&code[open..end.min(code.len())]).into_owned();
         for (n, line) in body.lines().enumerate() {
-            if line.contains("secrets::") && !line.contains("spawn_blocking(") {
-                out.push(format!("line {}: {}", first_line + n, line.trim()));
-            }
+            out.push(AsyncLine { fn_name: fn_name.clone(), line: first_line + n, text: line.to_string() });
         }
         at = end.max(start + 1);
     }
     out
+}
+
+/// The `{` opening the body of the fn whose signature starts at `from`, or `None` when a `;` outside
+/// parentheses / brackets ends the signature first.
+fn body_open(code: &[u8], from: usize) -> Option<usize> {
+    let mut depth = 0i32;
+    for (i, &c) in code.iter().enumerate().skip(from) {
+        match c {
+            b'(' | b'[' => depth += 1,
+            b')' | b']' => depth -= 1,
+            b'{' if depth <= 0 => return Some(i),
+            b';' if depth <= 0 => return None,
+            _ => {}
+        }
+    }
+    None
 }
 
 fn region_end(code: &[u8], at: usize, after: usize) -> usize {

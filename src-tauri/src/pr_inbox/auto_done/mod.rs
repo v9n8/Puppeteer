@@ -206,9 +206,12 @@ where
     Ok(Some(AutoDone { done_flag_id: done, runs: applied }))
 }
 
-/// One GraphQL call as `account_id`, through the PR Inbox's client.
+/// One GraphQL call as `account_id`, through the PR Inbox's client (its PAT read off the worker).
 async fn ask_github(account_id: String, payload: Value) -> Result<Value, String> {
-    let client = crate::github::client_for_account(&account_id).map_err(|e| e.to_string())?;
+    let client = crate::github::account_client(account_id)
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "No PAT stored for GitHub account. Re-enter it in Settings.".to_string())?;
     client.graphql::<Value>(&payload).await.map_err(|e| e.to_string())
 }
 

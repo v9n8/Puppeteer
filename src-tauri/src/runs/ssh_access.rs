@@ -24,6 +24,7 @@ use tokio::process::Command;
 
 mod agent_core;
 mod agent_leases;
+mod passphrases;
 pub(crate) mod owner_acl;
 pub(crate) mod win_agent;
 
@@ -226,11 +227,11 @@ async fn mapped_servers_for_project(
 
     let mut aliases: HashSet<String> = HashSet::new();
     let mut out = Vec::with_capacity(rows.len());
-    for row in &rows {
+    let has = passphrases::have(rows.iter().map(|r| r.get("id")).collect()).await;
+    for (row, has_passphrase) in rows.iter().zip(has) {
         let server_id: String = row.get("id");
         let label: String = row.get("label");
         let alias = slugify_alias(&label, &mut aliases);
-        let has_passphrase = crate::secrets::has_server_secret(&server_id);
         out.push(MappedServerWithId {
             server_id,
             server: MappedServer {
@@ -356,7 +357,9 @@ pub async fn prepare_ssh_access(
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     if cfg!(windows) {
         let user_sock = std::env::var("SSH_AUTH_SOCK").ok();
-        let secret = |id: &str| crate::secrets::get_server_secret(id).passphrase;
+        let ids = mapped.iter().filter(|m| m.server.has_passphrase).map(|m| m.server_id.clone()).collect();
+        let stored = passphrases::get_all(ids).await;
+        let secret = |id: &str| stored.get(id).cloned();
         let managed = |p: &str| crate::commands::vps_servers::is_managed_key_path(app, p);
         let w = win_agent::prepare_run(&dir, &mapped, user_sock.as_deref(), resolve_askpass(app), managed, secret).await?;
         cmd.env("PUPPETEER_SSH_CONFIG", &w.config_path);
@@ -480,8 +483,7 @@ fn parse_agent_pid(text: &str) -> Option<u32> {
 /// bounded by `SSH_ADD_TIMEOUT`, the child is killed when cut off.
 async fn add_key(app: &AppHandle, _db: &Db, sock_path: &std::path::Path, server_id: &str, key_path: &str) {
     // Read the passphrase from the Keychain-backed store at the last moment.
-    let secret = crate::secrets::get_server_secret(server_id);
-    let Some(passphrase) = secret.passphrase else {
+    let Some(passphrase) = passphrases::get(server_id.to_string()).await else {
         return; // has_passphrase was true but value missing → skip (fail-soft).
     };
 

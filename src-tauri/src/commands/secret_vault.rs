@@ -545,7 +545,11 @@ pub fn spawn_auto_lock(app: AppHandle) {
                 vault::lock_if_idle()
             };
             if locked {
-                changed(&app);
+                // The reminder refresh reads the vault (Keychain): off the async workers too.
+                let app = app.clone();
+                if let Err(e) = tokio::task::spawn_blocking(move || changed(&app)).await {
+                    tracing::warn!(event = "secret_vault_auto_lock_refresh_failed", error = %e);
+                }
             }
         }
     });
@@ -606,6 +610,16 @@ mod tests {
         let start = src.find(&format!("pub async fn {name}(")).unwrap_or_else(|| panic!("{name} not found"));
         let body = &src[start..];
         &body[..body.find("#[tauri::command]").unwrap_or(body.len())]
+    }
+
+    /// The auto-lock loop is an `async move` block the Keychain guard cannot see into.
+    #[test]
+    fn the_auto_lock_refreshes_off_the_async_workers() {
+        let src = include_str!("secret_vault.rs").replace("\r\n", "\n");
+        let start = src.find("pub fn spawn_auto_lock(").expect("spawn_auto_lock is gone");
+        let body = &src[start..start + src[start..].find("\n}\n").expect("end of spawn_auto_lock")];
+        assert!(body.contains("spawn_blocking(move || changed(&app))"), "{body}");
+        assert_eq!(body.matches("changed(&app)").count(), 1, "{body}");
     }
 
     #[test]
