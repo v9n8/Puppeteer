@@ -421,6 +421,22 @@ pub(super) async fn on_line(
                                 if is_wake_activity(v) {
                                     *drain_close_deadline = None;
                                 }
+                                // A Claude wake turn runs from its `system/init`, but its
+                                // first content can come seconds later (thinking). Busy
+                                // from here, so the snapshot stops saying the turn is done
+                                // and a follow-up sent meanwhile waits in the gate for the
+                                // wake turn's `result` instead of landing inside it.
+                                if starts_wake_turn(engine, v, *user_turn_ended_once) {
+                                    if let Some(handles) = registry
+                                        .lock()
+                                        .await
+                                        .own_mut(&run_id, generation)
+                                        .filter(|h| h.stdin.is_some() && !h.turn_gate.stopping)
+                                    {
+                                        handles.turn_gate.busy = true;
+                                    }
+                                    super::bg_tasks::publish(&app, &registry, &run_id, generation, &mut bg_last).await;
+                                }
                                 if is_main_turn_activity(v) {
                                     *turn_active = true;
                                     if !*gate_marked && is_main_turn_content(v) {
@@ -509,6 +525,17 @@ fn is_main_turn_content(v: &Value) -> bool {
     is_main_turn_activity(v) && v.get("type").and_then(Value::as_str) != Some("system")
 }
 
+/// A Claude wake turn starting: `system/init` after the user's turn ended. Its first
+/// content can take seconds (thinking), so the gate is busy from here (BG-05).
+/// Not Codex: its `system/init` is a start-up line. Not before the user's turn
+/// ended: that is the first turn's or a resume's start-up.
+fn starts_wake_turn(engine: &str, v: &Value, user_turn_ended: bool) -> bool {
+    engine == "claude"
+        && user_turn_ended
+        && v.get("type").and_then(Value::as_str) == Some("system")
+        && v.get("subtype").and_then(Value::as_str) == Some("init")
+}
+
 /// Whether a `_puppeteer_log` level is a developer diagnostic, kept out of the
 /// chat on every view (the desktop and log parser check `isDebugLogLevel`).
 fn is_debug_level(level: &str) -> bool {
@@ -528,7 +555,7 @@ fn late_suggestion(engine: &str, run_id: &str, v: &Value) -> Option<Value> {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_debug_level, is_main_turn_content, late_suggestion};
+    use super::{is_debug_level, is_main_turn_content, late_suggestion, starts_wake_turn};
     use serde_json::json;
 
     #[test]
@@ -574,6 +601,40 @@ mod tests {
         ] {
             assert!(!is_main_turn_content(&v), "{v}");
         }
+    }
+
+    /// A Claude `system/init` after the user's turn ended starts a wake turn;
+    /// nothing else does: not Codex's start-up init, not the first turn's or a
+    /// resume's init, not the task-change signal or other lines.
+    #[test]
+    fn only_a_claude_init_after_the_user_turn_starts_a_wake_turn() {
+        let init = json!({ "type": "system", "subtype": "init" });
+        assert!(starts_wake_turn("claude", &init, true));
+        assert!(!starts_wake_turn("codex", &init, true), "codex");
+        assert!(!starts_wake_turn("claude", &init, false), "before the user turn ended");
+        for v in [
+            json!({ "type": "system", "subtype": "background_tasks_changed", "tasks": [] }),
+            json!({ "type": "system", "subtype": "status", "status": "requesting" }),
+            json!({ "type": "assistant" }),
+            json!({ "type": "stream_event" }),
+            json!({ "type": "result" }),
+        ] {
+            assert!(!starts_wake_turn("claude", &v, true), "{v}");
+        }
+    }
+
+    /// The wake init marks the live, non-stopping gate busy and publishes the
+    /// snapshot (so `turnDone` turns false at once), before the content mark.
+    #[test]
+    fn wake_init_marks_the_gate_busy_and_publishes() {
+        let src = include_str!("drain_line.rs").replace("\r\n", "\n");
+        let start = src.find("if starts_wake_turn(engine, v, *user_turn_ended_once) {").unwrap();
+        let block = &src[start..start + src[start..].find("if is_main_turn_activity(v) {").unwrap()];
+        let filter = block.find(".filter(|h| h.stdin.is_some() && !h.turn_gate.stopping)").unwrap();
+        let busy = block.find("handles.turn_gate.busy = true;").unwrap();
+        let publish = block.find("super::bg_tasks::publish(&app, &registry, &run_id, generation, &mut bg_last).await;").unwrap();
+        assert!(filter < busy && busy < publish, "busy only on a live gate, then publish");
+        assert!(src.find("if is_wake_activity(v) {").unwrap() < start, "after the drain-close disarm");
     }
 
     #[test]
