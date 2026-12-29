@@ -89,9 +89,7 @@ pub async fn import_mcp_server(app: AppHandle, db: State<'_, Db>, path: String) 
     let mut export: McpServerExport =
         serde_json::from_str(&raw).map_err(|e| format!("Invalid MCP export file: {}", e))?;
 
-    // Unique name: append a suffix if taken, so import never clobbers.
-    export.name = unique_name(db.inner(), &export.name).await?;
-    let id = insert_export(db.inner(), &export).await?;
+    let id = insert_import(db.inner(), &mut export).await?;
 
     // An empty value is stored as "", like a key added in the editor without one: the editor then
     // shows the key with an empty field to fill.
@@ -101,6 +99,20 @@ pub async fn import_mcp_server(app: AppHandle, db: State<'_, Db>, path: String) 
 
     let server = get_mcp_server(db, id).await?;
     Ok(McpImport { server, empty_value_keys: empty_value_keys(&export) })
+}
+
+/// The import report line for a new server from a settings backup, which is saved turned off
+/// whatever the file says (mcp::import_backup_mcp); `None` when the file had it off already.
+pub(crate) fn new_server_off_note(on_in_file: bool) -> Option<String> {
+    on_in_file.then(|| "turned off: new from a backup, turn it on in MCP settings".to_string())
+}
+
+/// Saves `export` under a free name (append a suffix if taken, so import never clobbers), turned
+/// off: a file from someone else must not start with the next run because it says on.
+async fn insert_import(db: &Db, export: &mut McpServerExport) -> Result<String, String> {
+    export.name = unique_name(db, &export.name).await?;
+    export.enabled = false;
+    insert_export(db, export).await
 }
 
 async fn unique_name(db: &Db, base: &str) -> Result<String, String> {
@@ -234,5 +246,35 @@ mod tests {
         // A server without secrets (e.g. stdio) has nothing to fill in.
         let bare = McpServerExport { env: HashMap::new(), headers: HashMap::new(), ..full };
         assert!(empty_value_keys(&bare).is_empty());
+    }
+
+    /// A shared file must not start with the next run just because it says on.
+    #[tokio::test]
+    async fn an_imported_file_is_saved_turned_off() {
+        let db = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+
+        let mut export = export_file(server(), None);
+        assert!(export.enabled);
+        let id = insert_import(&db, &mut export).await.unwrap();
+        assert!(!crate::trash_kinds::mcp_server::live_server(&db, &id).await.unwrap().enabled);
+
+        sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'a', '/a', 'c')")
+            .execute(&db)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO project_mcp_servers (project_id, server_id, enabled_at) VALUES ('p1', ?, 'c')")
+            .bind(&id)
+            .execute(&db)
+            .await
+            .unwrap();
+        for project in [Some("p1"), None] {
+            let on = crate::commands::mcp_effective::servers_on(&db, project).await.unwrap();
+            assert!(!on.contains(&id), "{project:?}: {on:?}");
+        }
     }
 }

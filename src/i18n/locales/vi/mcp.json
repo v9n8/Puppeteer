@@ -27,8 +27,8 @@
     "adding": "Đang thêm…",
     "toast": {
       "added": "Đã thêm \"{name}\" — hoàn tất thiết lập tại đây",
-      "imported": "Đã nhập",
-      "importedNeedsValues": "Đã nhập. Hãy điền giá trị cho: {keys}",
+      "imported": "Đã nhập, đang tắt. Kiểm tra rồi bấm Bật",
+      "importedNeedsValues": "Đã nhập, đang tắt. Hãy điền giá trị cho: {keys}, rồi bấm Bật",
       "exported": "Đã xuất",
       "disabled": "Đã tắt",
       "enabled": "Đã bật",

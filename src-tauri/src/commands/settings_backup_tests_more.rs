@@ -480,6 +480,45 @@ async fn an_mcp_server_whose_command_changed_is_imported_turned_off() {
     assert_eq!(mcp_row(&db).await, ("bash".to_string(), 1));
 }
 
+/// A server the machine never had must not start with the next run just because the file says on:
+/// the dialog shows only its name, not what it launches.
+#[tokio::test]
+async fn a_new_mcp_server_from_a_backup_is_saved_turned_off() {
+    let db = test_db().await;
+    let (outcome, note) =
+        mcp::import_backup_mcp(&db, "m-backup", &mcp_server("npx", &["gh-mcp"]), None).await.unwrap();
+    assert_eq!(outcome, Upsert::Created);
+    assert_eq!(note.as_deref(), Some("turned off: new from a backup, turn it on in MCP settings"));
+    assert_eq!(mcp_row(&db).await, ("npx".to_string(), 0));
+
+    // Linked to a project, as a backup links them by name: still not in that project's run.
+    let id: String = sqlx::query_scalar("SELECT id FROM mcp_servers WHERE name = 'github'")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'shop', '/a/shop', 'c')")
+        .execute(&db)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO project_mcp_servers (project_id, server_id, enabled_at) VALUES ('p1', ?, 'c')")
+        .bind(&id)
+        .execute(&db)
+        .await
+        .unwrap();
+    let on = crate::commands::mcp_effective::servers_on(&db, Some("p1")).await.unwrap();
+    assert!(!on.contains(&id), "{on:?}");
+
+    // Off in the file already: nothing was switched, so nothing to report.
+    let off = McpServer { id: "m2".into(), name: "slack".into(), enabled: false, ..mcp_server("npx", &[]) };
+    let (outcome, note) = mcp::import_backup_mcp(&db, "m2", &off, None).await.unwrap();
+    assert_eq!((outcome, note), (Upsert::Created, None));
+    let enabled: i64 = sqlx::query_scalar("SELECT enabled FROM mcp_servers WHERE name = 'slack'")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(enabled, 0);
+}
+
 fn gitlab_entry(host: &str) -> GitlabEntry {
     GitlabEntry {
         id: "g-backup".into(),

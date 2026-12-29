@@ -27,8 +27,8 @@
     "adding": "Adding…",
     "toast": {
       "added": "Added \"{name}\" — finish its setup here",
-      "imported": "Imported",
-      "importedNeedsValues": "Imported. Fill in the values of: {keys}",
+      "imported": "Imported, turned off. Check it, then press Enable",
+      "importedNeedsValues": "Imported, turned off. Fill in the values of: {keys}, then press Enable",
       "exported": "Exported",
       "disabled": "Disabled",
       "enabled": "Enabled",

@@ -608,8 +608,8 @@ pub(crate) async fn insert_export(db: &Db, export: &McpServerExport) -> Result<S
 
 /// Create or overwrite (by name) an MCP server from a settings backup. `secrets` replaces the
 /// stored VALUEs when present; without it a new server gets its KEY names only and an existing
-/// one keeps its current VALUEs. An existing server whose launch (transport, command, args, url)
-/// changes is saved turned off, with a note for the import report: a backup from someone else
+/// one keeps its current VALUEs. A new server, or one whose launch (transport, command, args, url)
+/// changes, is saved turned off, with a note for the import report: a backup from someone else
 /// must not swap what the next run starts.
 pub(crate) async fn import_backup_mcp(
     db: &Db,
@@ -695,10 +695,11 @@ pub(crate) async fn import_backup_mcp(
                 &url,
                 &server.env_keys,
                 &server.header_keys,
-                server.enabled,
+                false,
                 &chrono::Utc::now().to_rfc3339(),
             )
             .await?;
+            note = super::mcp_export::new_server_off_note(server.enabled);
             (id, Upsert::Created)
         }
     };
