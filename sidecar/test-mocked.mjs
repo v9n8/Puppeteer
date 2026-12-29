@@ -12,7 +12,6 @@ import { dirname, join } from 'node:path'
 import assert from 'node:assert/strict'
 import { clampModel } from './routing-hook.mjs'
 import { PINNED_ENV_KEYS } from './run-settings.mjs'
-import { WAKE_TOOLS } from './run-options.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 // A shell inside a Puppeteer session carries the session's env (resume id, effort…): start clean.
@@ -279,13 +278,17 @@ const tests = {
   async 'background tasks off denies the wake tools, only when set'() {
     const denied = async (env) => {
       const { messages } = await runSidecar('permission', (msg, ctl) => {
-        if (msg.type === '_puppeteer_ready') ctl.send({ type: 'prompt', text: 'go', options: { permissionMode: 'default', noTools: true } })
-        if (msg.type === 'result') ctl.closeInput()
+        if (msg.type === '_puppeteer_ready') startPrompt(ctl)
+        if (msg.type === '_puppeteer_permission_request') {
+          ctl.send({ type: 'permission_response', requestId: msg.requestId, decision: 'allow' })
+          ctl.closeInput()
+        }
       }, 10_000, env)
       return messages.find((m) => m.type === 'system' && m.subtype === 'init').mock_options.disallowedTools
     }
     const on = await denied({ CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1' }), off = await denied({})
-    for (const tool of ['Monitor', 'ScheduleWakeup', ...WAKE_TOOLS]) {
+    // Named here, not read from WAKE_TOOLS: a name dropped there must fail this test.
+    for (const tool of ['Monitor', 'ScheduleWakeup', 'CronCreate', 'CronDelete', 'CronList']) {
       assert.ok(on.includes(tool), tool)
       assert.ok(!off.includes(tool), tool)
     }
