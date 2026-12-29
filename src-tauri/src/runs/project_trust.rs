@@ -4,7 +4,8 @@
 //! them even in a folder nobody trusted (AF-22 probe), so a cloned repo could run commands
 //! with no prompt. A run applies them only after the user approved that exact content;
 //! otherwise it starts with [`ENV`], under which the CLI ignores the project's files but
-//! still loads its CLAUDE.md, skills and commands.
+//! still loads its CLAUDE.md, skills and commands. A project agent's own `permissionMode`
+//! counts too (module `agents`): the CLI applies it in a run that is not untrusted.
 
 use crate::commands::library_disk::config::{read_project_settings, read_root_local_settings};
 use crate::db::Db;
@@ -18,6 +19,9 @@ use tauri::{AppHandle, State};
 #[path = "project_trust_details.rs"]
 mod details;
 pub use details::KeyDetail;
+
+#[path = "project_trust_agents.rs"]
+mod agents;
 
 /// Under it no persisted workspace trust counts, so the CLI ignores the project's settings.
 pub const ENV: &str = "CLAUDE_CODE_IGNORE_PERSISTED_TRUST";
@@ -46,7 +50,7 @@ const CHANGED: &str = "project_settings_changed: The project's Claude settings c
 /// Run-log lines of a resume that ignores the project's settings, so the user learns why
 /// approved tools ask again. English like the other `[log:*]` lines; no key, file or value.
 const UNAPPROVED_NOTE: &str = "[log:warn] The project's Claude settings are not applied to this turn: their content is not approved (it changed after the approval, or was never approved). Start a new session in this project to review and approve them.\n";
-const UNREADABLE_NOTE: &str = "[log:warn] The project's Claude settings are not applied to this turn: a settings file could not be read (a link out of the project, or invalid JSON).\n";
+const UNREADABLE_NOTE: &str = "[log:warn] The project's Claude settings are not applied to this turn: a settings or agent file could not be read (a link out of the project, invalid JSON, or an agent file that is not readable text).\n";
 
 /// What a start must do about the project's settings. `details` shows what each key grants
 /// for the dialog: env names only, never a value; every text redacted and capped.
@@ -135,11 +139,11 @@ fn worktree_main(root: &Path) -> Option<PathBuf> {
 /// The files the CLI applies in `dir`: their sensitive keys and the hash of their content.
 /// Never asks the DB.
 fn read(dir: &Path, secret: &SecretPaths) -> Check {
-    // (name shown, name hashed, content) of each file present, in the CLI's order.
-    let mut layers: Vec<(String, &str, Map<String, Value>)> = Vec::new();
+    // (name shown, name hashed, content, keys looked up) of each file present, in the CLI's order.
+    let mut layers: Vec<(String, String, Map<String, Value>, &[&str])> = Vec::new();
     for (rel, read) in read_project_settings(dir, secret) {
         let Ok(map) = read else { return Check::Unreadable };
-        layers.extend(map.map(|map| (rel.to_string(), rel, map)));
+        layers.extend(map.map(|map| (rel.to_string(), rel.to_string(), map, &SENSITIVE_KEYS[..])));
     }
     if let Some(root) = local_root(dir) {
         let (rel, read) = read_root_local_settings(&root, secret);
@@ -147,24 +151,27 @@ fn read(dir: &Path, secret: &SecretPaths) -> Check {
         // Hashed under the run folder's own name, and left out when it equals that file: a
         // worktree has no copy of the main checkout's gitignored file and the same copy of a
         // committed one, so a worker there matches what was approved in the project folder.
-        if let Some(map) = map.filter(|map| !layers.iter().any(|(_, r, own)| *r == rel && own == map)) {
-            layers.push((root.join(rel).display().to_string(), rel, map));
+        if let Some(map) = map.filter(|map| !layers.iter().any(|(_, r, own, _)| r == rel && own == map)) {
+            layers.push((root.join(rel).display().to_string(), rel.to_string(), map, &SENSITIVE_KEYS[..]));
         }
     }
+    // Last, so a project whose agents raise no mode hashes as it did before they counted.
+    let Some(agent_layers) = agents::layers(dir, secret) else { return Check::Unreadable };
+    layers.extend(agent_layers.into_iter().map(|(shown, rel, map)| (shown, rel, map, agents::KEYS)));
     let mut keys: Vec<&str> = Vec::new();
     let mut files = Vec::new();
     let mut details = Vec::new();
     // serde_json re-serialises the parsed map, so a whitespace edit keeps the hash and any
     // value change asks again.
     let mut content = String::new();
-    for (shown, rel, map) in layers {
-        let found: Vec<&str> = SENSITIVE_KEYS.iter().copied().filter(|k| holds(&map, k)).collect();
+    for (shown, rel, map, looked_up) in layers {
+        let found: Vec<&str> = looked_up.iter().copied().filter(|k| holds(&map, k)).collect();
         details.extend(details::for_keys(&shown, &map, &found));
         if !found.is_empty() {
             files.push(shown);
         }
         keys.extend(found);
-        content.push_str(rel);
+        content.push_str(&rel);
         content.push('\n');
         content.push_str(&Value::Object(map).to_string());
         content.push('\n');
@@ -172,7 +179,7 @@ fn read(dir: &Path, secret: &SecretPaths) -> Check {
     if keys.is_empty() {
         return Check::NoQuestion;
     }
-    let keys = SENSITIVE_KEYS.iter().filter(|k| keys.contains(k)).map(|k| k.to_string()).collect();
+    let keys = SENSITIVE_KEYS.iter().chain(agents::KEYS).filter(|k| keys.contains(k)).map(|k| k.to_string()).collect();
     Check::MustAsk { keys, files, hash: crate::commands::memory::hash(content.as_bytes()), details }
 }
 

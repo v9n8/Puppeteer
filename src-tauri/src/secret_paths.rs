@@ -276,6 +276,11 @@ impl SecretPaths {
         Self::with_data_root(home.as_deref(), &crate::data_root::get())
     }
 
+    /// The HOME this policy was built for, canonical.
+    pub(crate) fn home(&self) -> Option<&Path> {
+        self.home.as_deref()
+    }
+
     /// Whether `path` (already canonical) is or lies under a credential store:
     /// by name (also with the [`DATA_VOLUME`] prefix dropped) or by identity —
     /// the closest ancestor that is a store, or an allowed part of one, decides.

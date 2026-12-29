@@ -162,6 +162,9 @@ const tests = {
         assert.equal(hasOwnHooks(dir, env), false, `${name} without hooks`)
         writeJson(join(installPath, file), hooked)
         assert.equal(hasOwnHooks(dir, env), true, name)
+        setup(dir)
+        writeJson(join(installPath, file), hooked.replace('hooks:', '"hooks":'))
+        assert.equal(hasOwnHooks(dir, env), true, `${name} with a quoted key`)
       }
       // Only the head of a file is read: a big file with closed frontmatter is
       // told apart, frontmatter not closed within the head counts.

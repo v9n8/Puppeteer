@@ -270,6 +270,8 @@ jobs:
           # The MCP guard against the real CLI that npm ci installs, on a local
           # fake API: no login, no network (prints `skipped` without a CLI).
           run sidecar test-guard-cli.mjs
+          # A project agent's permissionMode against the same real CLI and fake API.
+          run sidecar test-agent-mode-cli.mjs
           run sidecar test-reconfigure.mjs
           run sidecar test-fatal-exit.mjs
           run sidecar test-error-text.mjs

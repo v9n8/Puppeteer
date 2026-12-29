@@ -77,7 +77,8 @@ function readSettings(file) {
 const isObject = (value) => value && typeof value === 'object' && !Array.isArray(value)
 
 const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---/
-const HOOKS_KEY = /^hooks\s*:/m
+// A YAML key may be quoted: `"hooks":` and `'hooks':` are the same key.
+const HOOKS_KEY = /^(["']?)hooks\1\s*:/m
 
 // A top-level `hooks:` key in the frontmatter of a skill or agent file.
 function frontmatterHasHooks(file) {

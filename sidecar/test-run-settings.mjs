@@ -435,6 +435,18 @@ const tests = {
           assert.equal(hasOwnHooks(cwd, env), true, file)
           put(file, withHooks.replaceAll('\n', '\r\n'))
           assert.equal(hasOwnHooks(cwd, env), true, `${file} with CRLF`)
+          for (const key of ['"hooks":', "'hooks':", '"hooks" :']) {
+            put(file, withHooks.replace('hooks:', key))
+            assert.equal(hasOwnHooks(cwd, env), true, `${file} with ${key}`)
+          }
+          put(file, withHooks.replace('hooks:', '"hooks":').replaceAll('\n', '\r\n'))
+          assert.equal(hasOwnHooks(cwd, env), true, `${file} with a quoted key and CRLF`)
+          for (const key of ['"hooksy":', '  "hooks":', '"hooks\':']) {
+            put(file, withHooks.replace('hooks:', key))
+            assert.equal(hasOwnHooks(cwd, env), false, `${file} with ${key}`)
+          }
+          put(file, `${plain}"hooks":\n  Stop: []\n`)
+          assert.equal(hasOwnHooks(cwd, env), false, `${file} with a quoted key in the body`)
           writeFileSync(join(config, 'settings.json'), JSON.stringify({ disableAllHooks: true }))
           assert.equal(hasOwnHooks(cwd, env), false, `${file}: all hooks off`)
           rmSync(join(config, 'settings.json'))
