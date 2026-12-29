@@ -37,6 +37,8 @@ test('the old Run options popover, its engine switch and the folded chips are go
   // Narrow toolbar: the style chip keeps its icon, not a menu of its own.
   assert.match(chips, /:trigger-label="props\.compact \? '' : styleChipLabel"/)
   assert.doesNotMatch(chips, /v-if="!compact"/)
+  // AppSelect appends the value to its aria-label: the label is the plain name, not "Style: X".
+  assert.match(chips, /:aria-label="t\('run\.chipStyle'\)"/)
   for (const file of readdirSync(SESSIONS).filter((f) => f.endsWith('.ts'))) {
     assert.doesNotMatch(read(file), /offerEngineSwitch|otherEngine|closeRunSettingsMenu|accountMenuOpen/, file)
   }

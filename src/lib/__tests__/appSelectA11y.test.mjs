@@ -42,8 +42,29 @@ test('AC-002 the trigger is a combobox pointing at the list and the highlighted 
     ':aria-expanded="isOpen"',
     ':aria-controls="listId"',
     ':aria-activedescendant="activeDescendant"',
-    ':aria-label="ariaLabel ?? displayLabel"',
+    ':aria-label="triggerName"',
   ]) assert.ok(tag.includes(attr), `${attr} in ${tag}`)
+})
+
+test('AH-33 the trigger name joins the field label and the chosen value', () => {
+  // Label only when nothing is chosen (no placeholder appended); no label: the value as before.
+  assert.match(
+    script,
+    /const triggerName = computed\(\(\) =>\s+props\.ariaLabel\s+\? \(selectedOption\.value \? `\$\{props\.ariaLabel\}: \$\{displayLabel\.value\}` : props\.ariaLabel\)\s+: displayLabel\.value,?\s+\)/,
+  )
+})
+
+test('AH-33 the four Stats usage filters carry a translated field label in en and vi', () => {
+  const view = readFileSync(new URL('../../views/StatsView.vue', import.meta.url), 'utf8')
+  const filters = view.match(/<AppSelect\b[^>]*>/g) ?? []
+  assert.equal(filters.length, 4, filters.join('\n'))
+  const keys = filters.map((tag) => (tag.match(/:aria-label="t\('stats\.filterLabel\.(range|engine|project|account)'\)"/) ?? [])[1])
+  assert.deepEqual(keys.sort(), ['account', 'engine', 'project', 'range'])
+  for (const lang of ['en', 'vi']) {
+    const json = JSON.parse(readFileSync(new URL(`../../i18n/locales/${lang}/stats.json`, import.meta.url), 'utf8'))
+    assert.deepEqual(Object.keys(json.filterLabel ?? {}).sort(), ['account', 'engine', 'project', 'range'], lang)
+    for (const v of Object.values(json.filterLabel)) assert.ok(typeof v === 'string' && v.trim(), lang)
+  }
 })
 
 test('AC-002 activeDescendant is set only while open on a selectable highlighted row', () => {

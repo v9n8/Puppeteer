@@ -127,6 +127,13 @@ const displayLabel = computed(() =>
   selectedOption.value?.label ?? (props.placeholder ?? t('common.select'))
 )
 
+// A field label alone hides the choice from a screen reader; "Account: Work" names both.
+const triggerName = computed(() =>
+  props.ariaLabel
+    ? (selectedOption.value ? `${props.ariaLabel}: ${displayLabel.value}` : props.ariaLabel)
+    : displayLabel.value,
+)
+
 function isSelectable(i: number): boolean {
   const o = props.options[i]
   return !o?.header && !o?.disabled
@@ -272,7 +279,7 @@ watch(isOpen, (val) => {
       :aria-expanded="isOpen"
       :aria-controls="listId"
       :aria-activedescendant="activeDescendant"
-      :aria-label="ariaLabel ?? displayLabel"
+      :aria-label="triggerName"
       :aria-labelledby="labelledBy"
       :aria-invalid="invalid || undefined"
       :title="displayLabel"

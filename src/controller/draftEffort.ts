@@ -30,7 +30,7 @@ export interface DraftEffortChoices {
   /** '' = Default. */
   shown: string
   options: { value: string; label: string }[]
-  /** "Effort: High": AppSelect's aria-label replaces the trigger's text, so it names the value too. */
+  /** The field name only: AppSelect appends the chosen value to its aria-label. */
   ariaLabel: string
 }
 
@@ -43,6 +43,5 @@ export function draftEffortChoices(t: (key: string) => string, pick: string, lev
     ...levels.map((l) => ({ value: l, label: t(`settings.ai.effort.${l}`) })),
   ]
   const shown = draftEffortToSend(pick, levels) ?? ''
-  const label = options.find((o) => o.value === shown)?.label ?? ''
-  return { shown, options, ariaLabel: `${t('settings.ai.defaultEffort')}: ${label}` }
+  return { shown, options, ariaLabel: t('settings.ai.defaultEffort') }
 }

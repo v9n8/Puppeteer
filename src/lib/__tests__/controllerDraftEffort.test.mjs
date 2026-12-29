@@ -82,10 +82,10 @@ test('a started run, or nothing resolved yet, has no select', () => {
   assert.deepEqual(draftEffortLevels(null, null, catalog()), [])
 })
 
-test('the select names its value for a screen reader', () => {
+test('the select label is the field name only (AppSelect adds the value)', () => {
   const levels = claudeEffortLevels('claude-opus-4-7')
-  assert.equal(draftEffortChoices(t, 'high', levels).ariaLabel, 't:settings.ai.defaultEffort: t:settings.ai.effort.high')
-  assert.equal(draftEffortChoices(t, '', levels).ariaLabel, 't:settings.ai.defaultEffort: t:controller.composer.modelDefault')
+  assert.equal(draftEffortChoices(t, 'high', levels).ariaLabel, 't:settings.ai.defaultEffort')
+  assert.equal(draftEffortChoices(t, '', levels).ariaLabel, 't:settings.ai.defaultEffort')
 })
 
 const APP = read('../../controller/App.vue')

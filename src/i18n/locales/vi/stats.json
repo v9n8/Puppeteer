@@ -29,6 +29,12 @@
     "codexShared": "Codex (dùng chung)",
     "default": "mặc định"
   },
+  "filterLabel": {
+    "range": "Khoảng thời gian",
+    "engine": "Engine",
+    "project": "Project",
+    "account": "Tài khoản"
+  },
   "plan": {
     "claudeTitle": "Sử dụng gói (thuê bao Claude)",
     "claudeDescPrefix": "Mức sử dụng",

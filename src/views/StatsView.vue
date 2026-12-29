@@ -526,10 +526,10 @@ async function doReset() {
       <template v-if="tab === 'usage'">
         <!-- Filters -->
         <div class="flex flex-wrap items-center gap-2">
-          <AppSelect v-model="range" :options="RANGE_OPTIONS" class="w-[150px]" />
-          <AppSelect v-model="engine" :options="engineOptions" class="w-[150px]" />
-          <AppSelect v-model="projectId" :options="projectOptions" class="w-[150px]" />
-          <AppSelect v-if="hasAccounts" v-model="accountId" :options="accountOptions" class="w-[150px]" />
+          <AppSelect v-model="range" :aria-label="t('stats.filterLabel.range')" :options="RANGE_OPTIONS" class="w-[150px]" />
+          <AppSelect v-model="engine" :aria-label="t('stats.filterLabel.engine')" :options="engineOptions" class="w-[150px]" />
+          <AppSelect v-model="projectId" :aria-label="t('stats.filterLabel.project')" :options="projectOptions" class="w-[150px]" />
+          <AppSelect v-if="hasAccounts" v-model="accountId" :aria-label="t('stats.filterLabel.account')" :options="accountOptions" class="w-[150px]" />
           <span v-if="loading" class="flex items-center gap-1.5 text-xs text-muted-foreground">
             <Spinner size="sm" /> {{ t('common.loading') }}
           </span>

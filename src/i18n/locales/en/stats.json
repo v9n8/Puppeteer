@@ -29,6 +29,12 @@
     "codexShared": "Codex (shared)",
     "default": "default"
   },
+  "filterLabel": {
+    "range": "Period",
+    "engine": "Engine",
+    "project": "Project",
+    "account": "Account"
+  },
   "plan": {
     "claudeTitle": "Plan usage (Claude subscription)",
     "claudeDescPrefix": "Your account's",
