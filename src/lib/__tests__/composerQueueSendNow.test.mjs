@@ -512,7 +512,8 @@ test('the primary button says Queue exactly when its click queues', () => {
   assert.match(block(src, 'function handlePrimaryAction()'), /if \(primaryQueues\.value\) \{ handleQueue\(\); return \}/)
   assert.match(block(src, 'const chatSendLabel = computed('), /if \(primaryQueues\.value\) return t\('run\.queue'\)/)
   assert.match(block(src, 'const chatPlaceholder = computed('), /queuesOnSend\.value \? 'run\.chatPlaceholderAgents'/)
-  assert.match(block(vue, 'const primaryTitle = computed('), /primaryQueues\.value\s*\?\s*t\('run\.queueTitle'\)/)
+  // A turn runs: its end; no turn (agents, idle window): the agents' results.
+  assert.match(block(vue, 'const primaryTitle = computed('), /primaryQueues\.value\s*\?\s*t\(turnBusy\.value \? 'run\.queueTitle' : 'run\.queueAgentsTitle'\)/)
   assert.match(src, /turnBusy: queuesOnSend, editingMessage/, 'Enter queues on the same predicate')
 })
 
@@ -556,5 +557,6 @@ test('the background agents notice counts them, in en and vi', () => {
     const run = JSON.parse(fs.readFileSync(path.join(root, `src/i18n/locales/${lang}/run.json`), 'utf8'))
     assert.match(run.queueWaitingAgents, /^[^|]*\{count\}[^|]* \| [^|]*\{count\}[^|]*$/, `${lang} queueWaitingAgents`)
     assert.ok(run.chatPlaceholderAgents.includes('{engine}'), `${lang} chatPlaceholderAgents`)
+    assert.ok(run.queueAgentsTitle && run.queueAgentsTitle !== run.queueTitle, `${lang} queueAgentsTitle`)
   }
 })

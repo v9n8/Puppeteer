@@ -287,6 +287,7 @@
   "steerHeldQueued": "Model hoặc Effort khác lượt đang chạy nên tin đã được xếp vào Queue, sẽ gửi khi lượt kết thúc.",
   "queue": "Queue",
   "queueTitle": "Gửi tin này khi lượt đang chạy kết thúc (Enter). Tin chờ nằm phía trên ô soạn, sửa hoặc xoá được",
+  "queueAgentsTitle": "Gửi tin này khi agent nền chạy xong và kết quả đã về (Enter). Tin chờ nằm phía trên ô soạn, sửa hoặc xoá được",
   "queuedEdit": "Sửa tin trong Queue",
   "queuedEditOtherWindow": "Sửa trong cửa sổ riêng của Session này: Queue được gửi từ đó",
   "queuedSendNow": "Gửi ngay — nếu đang có lượt chạy, tin được chèn vào lượt đó (Steer); khi Steer tắt, tin bắt đầu ngay sau lượt đó",

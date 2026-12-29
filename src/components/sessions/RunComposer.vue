@@ -82,8 +82,9 @@ const sendNextKeys = formatAccelerator('CmdOrCtrl+Enter', IS_MAC)
 // Its keys sit in the hover text of the buttons it acts like (send, queue), not beside them, to keep the toolbar quiet.
 const withSendNext = (title: string) => (sendAndNext.value ? `${title}\n${t('run.sendNext.hint', { keys: sendNextKeys })}` : title)
 const primaryTitle = computed(() => {
+  // No turn runs while it queues for background agents (BG-05): say what it waits for.
   const base = primaryQueues.value
-    ? t('run.queueTitle')
+    ? t(turnBusy.value ? 'run.queueTitle' : 'run.queueAgentsTitle')
     : currentStatus.value === 'fetched'
       ? t('run.startRunEnter')
       : currentStatus.value === 'running'

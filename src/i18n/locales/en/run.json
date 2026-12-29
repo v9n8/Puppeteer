@@ -287,6 +287,7 @@
   "steerHeldQueued": "The model or effort differs from the running turn, so the message was queued. It goes out when the turn ends.",
   "queue": "Queue",
   "queueTitle": "Send this once the running turn ends (Enter). It waits above the composer, where you can edit or remove it",
+  "queueAgentsTitle": "Send this once the background agents finish and their results come back (Enter). It waits above the composer, where you can edit or remove it",
   "queuedEdit": "Edit queued message",
   "queuedEditOtherWindow": "Edit in this Session's own window: its Queue is sent from there",
   "queuedSendNow": "Send now — while a turn runs, it goes into that turn (Steer); with Steer off, it starts right after that turn",
