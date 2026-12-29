@@ -246,6 +246,27 @@ async fn vps_plan_lists_projects_with_roles() {
     assert!(!again.found && again.plan.items.is_empty());
 }
 
+// The end state is the same when the stamp runs after the commit, so the order is guarded on the
+// source: the plan check and the stamp share one transaction.
+#[test]
+fn vps_trash_runs_before_the_commit() {
+    let src = include_str!("mod.rs").replace("\r\n", "\n");
+    let body = crate::commands::accounts_sync::tests::fn_body(&src, "apply_delete");
+    let at = |needle: &str| body.find(needle).unwrap_or_else(|| panic!("{needle} not in:\n{body}"));
+    assert!(at("vps_server::trash(") < at("tx.commit()"), "{body}");
+}
+
+#[tokio::test]
+async fn vps_delete_rolls_back_when_the_stamp_fails() {
+    let db = db().await;
+    seed_server(&db).await;
+    sql(&db, "CREATE TRIGGER no_stamp BEFORE UPDATE ON servers BEGIN SELECT RAISE(ABORT, 'locked'); END").await;
+    let err = apply_delete(&db, Target::Vps, "v1", &[], None).await.unwrap_err();
+    assert!(err.contains("locked"), "{err}");
+    assert_eq!(one(&db, "SELECT deleted_at FROM servers WHERE id = 'v1'").await, None);
+    assert_eq!(count(&db, "SELECT COUNT(*) FROM project_servers WHERE server_id = 'v1'").await, 3);
+}
+
 #[tokio::test]
 async fn unused_account_has_an_empty_plan() {
     let db = db().await;

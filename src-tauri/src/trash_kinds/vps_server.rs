@@ -42,9 +42,10 @@ pub(crate) async fn list(db: &Db) -> Result<Vec<TrashItem>, String> {
         .collect())
 }
 
-/// Moves a live one to the Trash; `false` when there is none to move.
-pub(crate) async fn trash(db: &Db, id: &str) -> Result<bool, String> {
-    shared::stamp(db, TABLE, id).await
+/// Moves a live one to the Trash; `false` when there is none to move. Takes a transaction too:
+/// the delete stamps it in the one that checked no run uses it (`commands::infra_delete`).
+pub(crate) async fn trash<'e>(conn: impl sqlx::SqliteExecutor<'e>, id: &str) -> Result<bool, String> {
+    shared::stamp(conn, TABLE, id).await
 }
 
 /// `label` is not unique, so nothing blocks a restore.

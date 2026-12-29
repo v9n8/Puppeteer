@@ -115,8 +115,8 @@ async fn exec(conn: &mut sqlx::SqliteConnection, sql: &str, binds: &[&str]) -> R
 
 /// Plans the delete again inside one transaction (IMMEDIATE: it reads first),
 /// refuses a changed or blocked plan, then applies it: every write succeeds or
-/// none does. A VPS server is only guarded here and then moved to the Trash (its
-/// links stay for a restore).
+/// none does. A VPS server is only guarded here and moved to the Trash in the
+/// same transaction (its links stay for a restore).
 pub(crate) async fn apply_delete(
     db: &Db,
     t: Target,
@@ -154,12 +154,14 @@ pub(crate) async fn apply_delete(
             }
         }
     }
+    // Before the commit: a run cannot start on the server between the check and the stamp.
+    let found = if t == Target::Vps && planned.found {
+        crate::trash_kinds::vps_server::trash(&mut *tx, id).await?
+    } else {
+        planned.found
+    };
     tx.commit().await.map_err(|e| e.to_string())?;
-    if t == Target::Vps && planned.found {
-        let trashed = crate::trash_kinds::vps_server::trash(db, id).await?;
-        return Ok(Planned { found: trashed, ..planned });
-    }
-    Ok(planned)
+    Ok(Planned { found, ..planned })
 }
 
 async fn preview(db: &Db, registry: &RunRegistry, t: Target, id: &str) -> Result<ImpactPlan, String> {

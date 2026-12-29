@@ -34,13 +34,18 @@ pub(crate) fn name_in_trash(name: &str) -> String {
 }
 
 /// Moves the live row `id` of `table` to the Trash; `false` when there is no
-/// such live row (gone, or in the Trash already).
-pub(crate) async fn stamp(db: &Db, table: &'static str, id: &str) -> Result<bool, String> {
+/// such live row (gone, or in the Trash already). Takes a transaction too, so a
+/// caller can stamp inside the one that checked the row.
+pub(crate) async fn stamp<'e>(
+    conn: impl sqlx::SqliteExecutor<'e>,
+    table: &'static str,
+    id: &str,
+) -> Result<bool, String> {
     let sql = format!("UPDATE {table} SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL");
     let r = sqlx::query(&sql)
         .bind(now())
         .bind(id)
-        .execute(db)
+        .execute(conn)
         .await
         .map_err(|e| e.to_string())?;
     Ok(r.rows_affected() > 0)
