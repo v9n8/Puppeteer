@@ -618,6 +618,7 @@ function onKeydown(e: KeyboardEvent) {
               <Button
                 variant="outline"
                 class="w-full @[26rem]/footer:w-auto"
+                aria-keyshortcuts="Escape"
                 @click="emit('decide', 'deny', false)"
               >
                 {{ t('permission.deny') }} <span class="font-normal opacity-60" aria-hidden="true">Esc</span>
@@ -633,8 +634,9 @@ function onKeydown(e: KeyboardEvent) {
               </Button>
               <Button
                 v-if="canRemember"
-                variant="primary"
+                variant="outline"
                 class="w-full @[26rem]/footer:w-auto"
+                aria-keyshortcuts="Shift+Enter"
                 @click="emit('decide', 'allow', true)"
                 :title="t('permission.allowAlwaysTitle')"
               >
@@ -653,6 +655,7 @@ function onKeydown(e: KeyboardEvent) {
               <Button
                 variant="primary"
                 class="w-full @[26rem]/footer:w-auto"
+                aria-keyshortcuts="Enter"
                 @click="emit('decide', 'allow', false)"
               >
                 {{ t('permission.allow') }} <span class="font-normal opacity-70" aria-hidden="true">↵</span>
