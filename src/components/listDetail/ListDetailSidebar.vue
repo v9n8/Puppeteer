@@ -141,6 +141,7 @@ function showHeaders(): boolean {
             type="button"
             class="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer text-muted-foreground hover:text-foreground"
             :title="t('common.clear')"
+            :aria-label="t('common.clear')"
             @click="search = ''"
           >
             <X class="h-3.5 w-3.5" />

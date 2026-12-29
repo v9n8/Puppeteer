@@ -6,12 +6,12 @@
 // (a `reset_features` dry run). A switch listed in `CONFIRM_ON` asks before it
 // goes on. A `?feature=` link (`reveal`) opens the groups of the switches it
 // names and lights their rows.
-import { computed, nextTick, ref, watch, type Component } from 'vue'
+import { computed, nextTick, ref, useId, watch, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronRight, Lock, PowerOff, RotateCcw, ToggleRight, TriangleAlert } from 'lucide-vue-next'
 import SettingsSectionHead from '@/components/settings/SettingsSectionHead.vue'
 import { revealSettingsRows } from '@/components/settings/revealSettingsRow'
-import { Badge, Button, Card, InfoTip, Skeleton, Spinner, ToggleSwitch } from '@/components/ui'
+import { BetaBadge, Button, Card, InfoTip, Skeleton, Spinner, ToggleSwitch } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
@@ -41,6 +41,8 @@ const features = useFeaturesStore()
 
 const rows = computed(() => featureRows(features.tree))
 const expanded = ref(new Set<string>())
+// The Remote row's Beta badge sits inside the expand button: it describes the button.
+const remoteBetaDescId = useId()
 /** Id being written, or `reset`. */
 const busy = ref<string | null>(null)
 
@@ -158,6 +160,7 @@ async function resetDefaults() {
             type="button"
             class="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
             :aria-expanded="expanded.has(m.module)"
+            :aria-describedby="m.module === 'remote' ? remoteBetaDescId : undefined"
             @click="toggleExpanded(m.module)"
           >
             <ChevronRight
@@ -170,13 +173,11 @@ async function resetDefaults() {
               class="shrink-0 rounded bg-muted px-1.5 py-px text-2xs text-muted-foreground"
             >{{ t('features.settings.core') }}</span>
             <!-- Every prop of `remote` goes through the relay, which is not deployed yet. -->
-            <Badge
+            <BetaBadge
               v-if="m.module === 'remote'"
-              tone="warning"
-              size="xs"
-              class="shrink-0"
-              :title="t('settings.devicesBeta.notice')"
-            >{{ t('settings.devicesBeta.badge') }}</Badge>
+              :tip="t('settings.devicesBeta.notice')"
+              :desc-id="remoteBetaDescId"
+            />
             <span class="ml-auto shrink-0 text-2xs tabular-nums text-muted-foreground">
               {{ t('features.settings.onCount', { on: m.onCount, total: m.props.length }) }}
             </span>

@@ -8,7 +8,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { HardDrive, RotateCw } from 'lucide-vue-next'
-import { AppSelect, Button } from '@/components/ui'
+import { AppSelect, BetaBadge, Button } from '@/components/ui'
 import ListDetailSidebar from '@/components/listDetail/ListDetailSidebar.vue'
 import DetailEmpty from '@/components/listDetail/DetailEmpty.vue'
 import ServerStatusDot from '@/components/servers/ServerStatusDot.vue'
@@ -305,6 +305,7 @@ async function handleDelete(server: VpsServer) {
         >
           <RotateCw class="h-3.5 w-3.5" :class="testingAll && 'animate-spin'" />
         </Button>
+        <BetaBadge />
       </template>
       <template #controls>
         <AppSelect v-model="tagFilter" size="sm" :options="tagOptions" />

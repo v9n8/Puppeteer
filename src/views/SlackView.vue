@@ -7,7 +7,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
-import { PageHeader } from '@/components/ui'
+import { BetaBadge, PageHeader } from '@/components/ui'
 import DetachButton from '@/components/app/DetachButton.vue'
 import SlackThreadsPane from '@/components/slack/SlackThreadsPane.vue'
 import ThreadsNoSource from '@/components/slack/ThreadsNoSource.vue'
@@ -66,6 +66,7 @@ const detachTarget = computed(() => ({
       :title="t('slackThread.nav')"
       :count="pageCount(store.loaded, store.error, store.threads.length)"
     >
+      <template #meta><BetaBadge /></template>
       <template #actions>
         <DetachButton :target="detachTarget" />
       </template>

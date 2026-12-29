@@ -32,7 +32,6 @@
     "backup": "Backup"
   },
   "devicesBeta": {
-    "badge": "Beta",
     "notice": "Beta: the relay and Remote Control (device pairing, Web Push) cannot be used yet. The relay is not deployed on a VPS and has not been tested."
   },
   "general": {

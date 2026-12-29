@@ -47,6 +47,11 @@ export interface NavRoute {
   sidebar?: false
   /** The screen whose saved open mode (lib/windowPlacement) marks the entry with ↗. */
   screen?: DetachableScreen
+  /**
+   * Unfinished screen: the sidebar row shows the Beta badge (⌘K and the Go menu do not). The
+   * screen's header places `<BetaBadge />` itself, so change both together.
+   */
+  beta?: true
 }
 
 export const NAV_ROUTES: NavRoute[] = [
@@ -55,16 +60,16 @@ export const NAV_ROUTES: NavRoute[] = [
   { path: '/board', labelKey: 'nav.board', icon: Kanban, group: 'work', feature: 'sessions.board', paletteLabelKey: 'board.nav' },
   { path: '/projects', labelKey: 'nav.projects', icon: FolderOpen, group: 'work' },
   { path: '/running', labelKey: 'nav.running', icon: Activity, group: 'work' },
-  { path: '/schedules', labelKey: 'nav.schedules', icon: CalendarClock, group: 'work', feature: 'orchestration.schedules' },
+  { path: '/schedules', labelKey: 'nav.schedules', icon: CalendarClock, group: 'work', feature: 'orchestration.schedules', beta: true },
   { path: '/search', labelKey: 'nav.search', icon: Search, group: 'work', sidebar: false, feature: 'sessions.cross_session_search' },
-    // The router's screen guard sends a screen to its own window when that is where the user keeps it.
+  // The router's screen guard sends a screen to its own window when that is where the user keeps it.
   { path: '/notes', labelKey: 'item.navNotes', icon: StickyNote, group: 'mine', feature: NOTES_SCREEN_FEATURE, screen: 'notes' },
-  { path: '/calendar', labelKey: 'nav.calendar', icon: CalendarDays, group: 'mine', feature: 'productivity.calendar', screen: 'calendar' },
+  { path: '/calendar', labelKey: 'nav.calendar', icon: CalendarDays, group: 'mine', feature: 'productivity.calendar', screen: 'calendar', beta: true },
   { path: '/pr-inbox', labelKey: 'nav.prInbox', icon: GitPullRequest, group: 'mine', feature: 'code_hosting.pr_inbox', screen: 'pr-inbox' },
   { path: '/mentions', labelKey: 'nav.githubMentions', icon: AtSign, group: 'mine', feature: 'code_hosting.mentions' },
-  { path: '/slack', labelKey: 'slackThread.nav', icon: MessagesSquare, group: 'mine', feature: CHANNELS_FEATURE, screen: 'slack' },
+  { path: '/slack', labelKey: 'slackThread.nav', icon: MessagesSquare, group: 'mine', feature: CHANNELS_FEATURE, screen: 'slack', beta: true },
   { path: '/library', labelKey: 'nav.library', icon: Library, group: 'agent' },
-  { path: '/servers', labelKey: 'nav.servers', icon: HardDrive, group: 'agent', feature: 'infra_access.vps' },
+  { path: '/servers', labelKey: 'nav.servers', icon: HardDrive, group: 'agent', feature: 'infra_access.vps', beta: true },
   { path: '/stats', labelKey: 'nav.stats', icon: BarChart3, group: 'foot', feature: 'usage.stats', screen: 'stats' },
   { path: '/settings', labelKey: 'nav.settings', icon: Settings, group: 'foot', screen: 'settings' },
 ]

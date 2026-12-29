@@ -16,7 +16,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { useFloatingWindow } from '@/composables/useFloatingWindow'
 import { CALENDAR_PATH, CALENDAR_WINDOW_OPEN_ROUTE, calendarTarget, type CalendarWindowOpenRoute } from '@/lib/calendarWindow'
 import { translateText } from '@/lib/translate'
-import { Button, Badge, Drawer, DropdownLabel, AppSelect, Modal, PageHeader, Spinner, ToggleSwitch } from '@/components/ui'
+import { Button, Badge, BetaBadge, Drawer, DropdownLabel, AppSelect, Modal, PageHeader, Spinner, ToggleSwitch } from '@/components/ui'
 import { useGoogleCalendarStore, type CalEvent } from '@/stores/googleCalendar'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useConfirm } from '@/composables/useConfirm'
@@ -429,6 +429,7 @@ function openForAccount(url: string) {
     <!-- Header: title + current range (left), settings popover (right) -->
     <PageHeader :title="t('calendar.title')" :count="store.accounts.length ? visibleCount : null">
       <template #meta>
+        <BetaBadge />
         <span v-if="store.accounts.length" class="text-md font-medium text-muted-foreground truncate">
           {{ rangeLabel }}
         </span>

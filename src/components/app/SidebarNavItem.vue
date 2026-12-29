@@ -4,10 +4,13 @@
 // current one gets the accent fill and the 2px primary bar on the left.
 // `compact` is the icon rail's version: a 36px icon button, the label (and the
 // badge's number) in the tooltip, ↗ on the icon's corner; no badge pill.
-import { computed, type Component } from 'vue'
+// `beta` (unfinished screen): the full row shows the Beta badge after the name, the
+// rail a dot on the icon's lower corner and "Beta" in the tooltip.
+import { computed, useId, type Component } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ArrowUpRight } from 'lucide-vue-next'
+import { BetaBadge } from '@/components/ui'
 import SidebarBadge, { type NavBadge } from './SidebarBadge.vue'
 
 const props = defineProps<{
@@ -25,9 +28,14 @@ const props = defineProps<{
   compact?: boolean
   /** Compact only: what the badge's number means, appended to the tooltip. */
   badgeTip?: string
+  /** Unfinished screen: Beta badge (full row) or dot (rail). */
+  beta?: boolean
 }>()
 
 const { t } = useI18n()
+// The row is the control, so the badge only describes it (BetaBadge `descId`).
+const betaDescId = useId()
+const describedBy = computed(() => (props.beta && !props.compact ? betaDescId : undefined))
 
 const ROW =
   'relative flex h-8 w-full items-center gap-2.5 rounded-sm px-2 text-md transition-colors cursor-pointer select-none ' +
@@ -43,6 +51,7 @@ const base = computed(() => (props.compact ? RAIL : ROW))
 const tip = computed(() => {
   const parts = [props.label]
   if (props.compact && props.badgeTip) parts.push(props.badgeTip)
+  if (props.compact && props.beta) parts.push(t('common.beta.badge'))
   return parts.join(' · ')
 })
 </script>
@@ -54,11 +63,15 @@ const tip = computed(() => {
     :class="[base, active ? CURRENT : IDLE]"
     :title="inOwnWindow ? `${tip} — ${t('nav.opensInWindow')}` : tip"
     :aria-label="compact ? tip : undefined"
+    :aria-describedby="describedBy"
     @click="action()"
   >
     <component :is="icon" class="h-4 w-4 shrink-0" />
     <template v-if="!compact">
-      <span class="flex-1 truncate text-left">{{ label }}</span>
+      <span class="flex min-w-0 flex-1 items-center gap-1.5">
+        <span class="truncate text-left">{{ label }}</span>
+        <BetaBadge v-if="beta" :desc-id="betaDescId" />
+      </span>
       <span v-if="inOwnWindow" class="shrink-0" :title="t('nav.openInWindow')" :aria-label="t('nav.openInWindow')">
         <ArrowUpRight class="h-4 w-4" />
       </span>
@@ -66,6 +79,7 @@ const tip = computed(() => {
     </template>
     <ArrowUpRight v-else-if="inOwnWindow" class="absolute right-px top-px h-3 w-3" />
     <span v-if="inOwnWindow" class="sr-only">({{ t('nav.opensInWindow') }})</span>
+    <span v-if="beta && compact" class="absolute bottom-1 right-1 h-1.5 w-1.5 rounded-full bg-warning" aria-hidden="true" />
   </button>
   <RouterLink
     v-else
@@ -73,6 +87,7 @@ const tip = computed(() => {
     :class="[base, active ? CURRENT : IDLE]"
     :title="compact ? tip : undefined"
     :aria-label="compact ? tip : undefined"
+    :aria-describedby="describedBy"
   >
     <span
       v-if="active"
@@ -80,12 +95,16 @@ const tip = computed(() => {
     />
     <component :is="icon" class="h-4 w-4 shrink-0" />
     <template v-if="!compact">
-      <span class="flex-1 truncate">{{ label }}</span>
+      <span class="flex min-w-0 flex-1 items-center gap-1.5">
+        <span class="truncate">{{ label }}</span>
+        <BetaBadge v-if="beta" :desc-id="betaDescId" />
+      </span>
       <span v-if="inOwnWindow" class="shrink-0" :title="t('nav.openInWindow')" :aria-label="t('nav.openInWindow')">
         <ArrowUpRight class="h-4 w-4" />
       </span>
       <SidebarBadge :badge="badge" />
     </template>
     <ArrowUpRight v-else-if="inOwnWindow" class="absolute right-px top-px h-3 w-3" />
+    <span v-if="beta && compact" class="absolute bottom-1 right-1 h-1.5 w-1.5 rounded-full bg-warning" aria-hidden="true" />
   </RouterLink>
 </template>

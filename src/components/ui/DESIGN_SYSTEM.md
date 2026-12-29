@@ -192,6 +192,7 @@ its API. A new primitive in `src/components/ui/` gets a row here
 | `DropdownLabel` | a group heading inside a menu or popover (sentence case) |
 | `DropdownSeparator` | the divider between groups of items in any menu |
 | `InfoTip` | ⓘ beside a label, for an explanation that would otherwise be a paragraph under the field; the `trigger` slot puts it on another control |
+| `BetaBadge` | the "Beta" mark of an unfinished screen or setting, with a tip that opens on hover / focus; `tip` swaps the text, `descId` inside a link or button (describes the parent instead of taking focus). Flag a screen in `NAV_ROUTES` / a section in `SETTINGS_SECTIONS` for its sidebar / nav row; in a header or section head put `<BetaBadge />` (don't hand-write a badge) |
 | `CollapsibleMessage` | over-long message content: clamps the height behind a fade and a Show more / Show less toggle |
 | `ToastHost` | mounted once in `App.vue`; show toasts through `useToast`, never mount another |
 | `ImpactConfirmDialog` | mounted once in `App.vue`; before an operation that moves, clears or pauses things across projects, ask through `useImpactConfirm().confirmImpact()` |

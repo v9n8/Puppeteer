@@ -6,13 +6,13 @@
 // window, the `place` model. Each section lives in components/settings/ (or
 // components/ for the older ones); the `settings` table form they share is
 // created here (useSettingsForm) so its auto-save stops when the screen goes.
-import { ref, nextTick, onMounted, onUnmounted, computed, provide, watch } from 'vue'
+import { ref, nextTick, onMounted, onUnmounted, computed, provide, useId, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { useI18n } from 'vue-i18n'
 import DetachButton from '@/components/app/DetachButton.vue'
 import MergeBackButton from '@/components/app/MergeBackButton.vue'
-import { Badge, Banner, Button, InfoTip, Skeleton } from '@/components/ui'
+import { Banner, BetaBadge, Button, InfoTip, Skeleton } from '@/components/ui'
 import DevicesSettings, { type DevicesTab } from '@/components/DevicesSettings.vue'
 import InboxApiSettings from '@/components/InboxApiSettings.vue'
 import FeaturesSettings from '@/components/FeaturesSettings.vue'
@@ -44,7 +44,7 @@ import { useClaudeAccountsStore } from '@/stores/claudeAccounts'
 import { useCodexAccountsStore } from '@/stores/codexAccounts'
 import { useFeaturesStore } from '@/stores/features'
 import {
-  SETTINGS_SECTIONS, resolveSettingsPlace, settingsCrumbKeys, settingsHref, settingsLocation, settingsNav, settingsPlaceFromRoute,
+  SETTINGS_SECTIONS, resolveSettingsPlace, sectionBeta, settingsCrumbKeys, settingsHref, settingsLocation, settingsNav, settingsPlaceFromRoute,
   type SettingsPlace, type SettingsSectionId,
 } from '@/lib/settingsSections'
 import { openSettingsWindow } from '@/lib/settingsWindow'
@@ -179,6 +179,9 @@ onUnmounted(() => {
 const features = useFeaturesStore()
 const nav = computed(() => settingsNav(SETTINGS_SECTIONS, features.tree))
 const visibleSections = computed(() => nav.value.flatMap((g) => g.sections))
+// A row's Beta badge only describes the row button, so it needs an id the button can point at.
+const betaIdBase = useId()
+const betaDescId = (id: SettingsSectionId) => `${betaIdBase}-${id}`
 watch([visibleSections, activeSection, () => features.loaded], ([list, active, loaded]) => {
   if (loaded && !list.some((s) => s.id === active)) void openPlace({ section: 'general' }, true)
 }, { immediate: true })
@@ -293,6 +296,7 @@ const mergePath = computed(() => settingsHref(settingsLocation(currentPlace.valu
               ? 'bg-accent text-foreground font-medium before:absolute before:left-0 before:inset-y-1.5 before:w-0.5 before:rounded-full before:bg-primary'
               : 'text-muted-foreground hover:bg-accent hover:text-foreground'"
             :aria-current="activeSection === s.id ? 'page' : undefined"
+            :aria-describedby="sectionBeta(s.id) ? betaDescId(s.id) : undefined"
             @click="openPlace({ section: s.id })"
           >
             <component
@@ -305,7 +309,12 @@ const mergePath = computed(() => settingsHref(settingsLocation(currentPlace.valu
               v-if="s.id === 'connections' && connectionsCount"
               class="ml-auto text-2xs tabular-nums text-muted-foreground"
             >{{ connectionsCount }}</span>
-            <Badge v-if="s.id === 'devices'" tone="warning" size="xs" class="ml-auto">{{ t('settings.devicesBeta.badge') }}</Badge>
+            <BetaBadge
+              v-if="sectionBeta(s.id)"
+              class="ml-auto"
+              :tip="sectionBeta(s.id) === 'remote' ? t('settings.devicesBeta.notice') : undefined"
+              :desc-id="betaDescId(s.id)"
+            />
           </button>
         </div>
       </nav>

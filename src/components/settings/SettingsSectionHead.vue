@@ -9,5 +9,6 @@ defineProps<{ title: string; intro?: string }>()
   <div class="flex items-center gap-1.5">
     <h3 class="text-lg font-semibold leading-[1.4]">{{ title }}</h3>
     <InfoTip v-if="intro" :text="intro" />
+    <slot />
   </div>
 </template>

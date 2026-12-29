@@ -32,7 +32,6 @@
     "backup": "Sao lưu"
   },
   "devicesBeta": {
-    "badge": "Beta",
     "notice": "Beta: relay và Điều khiển từ xa (ghép thiết bị, Web Push) chưa dùng được. Relay chưa được triển khai lên VPS và chưa được test."
   },
   "general": {

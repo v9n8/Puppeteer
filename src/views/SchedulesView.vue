@@ -9,7 +9,7 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { CalendarClock, Pencil, Play, Plus, RotateCw, Trash2, RefreshCw } from 'lucide-vue-next'
-import { AppSelect, Badge, Banner, Button, Checkbox, EmptyState, InfoTip, Input, Modal, PageHeader, Textarea, ToggleSwitch } from '@/components/ui'
+import { AppSelect, Badge, Banner, BetaBadge, Button, Checkbox, EmptyState, InfoTip, Input, Modal, PageHeader, Textarea, ToggleSwitch } from '@/components/ui'
 import { invoke } from '@/lib/tauri'
 import { errorText } from '@/lib/featureGate'
 import { backendErrorText } from '@/lib/backendError'
@@ -230,7 +230,10 @@ async function remove(s: Schedule) {
 <template>
   <div class="flex flex-col h-full">
     <PageHeader :title="t('schedules.title')" :count="schedules.length || null">
-      <template #meta><InfoTip :text="t('schedules.hint')" /></template>
+      <template #meta>
+        <BetaBadge />
+        <InfoTip :text="t('schedules.hint')" />
+      </template>
       <template #actions>
         <Button variant="ghost" size="icon-xs" :disabled="loading" :title="t('schedules.refresh')" :aria-label="t('schedules.refresh')" @click="load">
           <RefreshCw class="h-3.5 w-3.5" :class="loading && 'animate-spin'" />

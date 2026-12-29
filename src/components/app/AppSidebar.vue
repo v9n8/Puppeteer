@@ -69,6 +69,7 @@ interface Entry extends SidebarSource {
   /** Opens a window instead of navigating. */
   action?: () => unknown
   screen?: NavRoute['screen']
+  beta?: NavRoute['beta']
 }
 
 // Secret notes is the Secret scope of Notes (⌘K and the Window menu still name it).
@@ -90,6 +91,7 @@ const groups = computed(() => {
     icon: r.icon,
     to: r.path,
     screen: r.screen,
+    beta: r.beta,
   }))
   return sidebarGroups([...routes, ...extras.value], features.loaded ? features.tree : [])
 })
@@ -166,6 +168,7 @@ function badgeTip(id: string): string | undefined {
             :badge="badgeFor(item.id)"
             :compact="rail"
             :badge-tip="badgeTip(item.id)"
+            :beta="item.beta"
           />
         </section>
       </nav>
@@ -196,6 +199,7 @@ function badgeTip(id: string): string | undefined {
           :badge="badgeFor(item.id)"
           :compact="rail"
           :badge-tip="badgeTip(item.id)"
+          :beta="item.beta"
         />
       </div>
 

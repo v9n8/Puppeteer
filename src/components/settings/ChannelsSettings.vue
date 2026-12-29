@@ -17,7 +17,7 @@ import { AlertTriangle, CheckCircle2, MessagesSquare, Plus } from 'lucide-vue-ne
 import { invoke } from '@/lib/tauri'
 import SettingsSectionHead from './SettingsSectionHead.vue'
 import OffChoiceHint from './OffChoiceHint.vue'
-import { Button, Card, DropdownItem, DropdownMenu, Modal, SegmentedControl, Spinner, type SegmentedOption } from '@/components/ui'
+import { BetaBadge, Button, Card, DropdownItem, DropdownMenu, Modal, SegmentedControl, Spinner, type SegmentedOption } from '@/components/ui'
 import SlackChannelEditor from '@/components/settings/channels/SlackChannelEditor.vue'
 import SlackChannelAdd from '@/components/settings/channels/SlackChannelAdd.vue'
 import TelegramImportEditor from '@/components/settings/channels/TelegramImportEditor.vue'
@@ -182,7 +182,9 @@ function onImported() {
 
 <template>
   <div class="space-y-4">
-    <SettingsSectionHead :title="t('channels.section')" :intro="t('channels.intro')" />
+    <SettingsSectionHead :title="t('channels.section')" :intro="t('channels.intro')">
+      <BetaBadge />
+    </SettingsSectionHead>
     <Card body-class="p-4 space-y-4" data-settings-id="channels-list">
       <template #header>
         <MessagesSquare class="h-3.5 w-3.5 text-muted-foreground" />

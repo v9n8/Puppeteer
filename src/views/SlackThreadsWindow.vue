@@ -8,7 +8,7 @@
 import { computed, ref, watch } from 'vue'
 import { emit } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { ConfirmModal, ToastHost } from '@/components/ui'
+import { BetaBadge, ConfirmModal, ToastHost } from '@/components/ui'
 import MergeBackButton from '@/components/app/MergeBackButton.vue'
 import SlackThreadsPane from '@/components/slack/SlackThreadsPane.vue'
 import ThreadsNoSource from '@/components/slack/ThreadsNoSource.vue'
@@ -65,7 +65,10 @@ function openRoute(path: string) {
 <template>
   <div class="flex h-screen w-screen flex-col overflow-hidden bg-background text-foreground">
     <header class="flex h-10 shrink-0 items-center gap-2 border-b border-border/60 px-3">
-      <h1 class="min-w-0 flex-1 truncate text-sm font-semibold">{{ t('slackThread.nav') }}</h1>
+      <div class="flex min-w-0 flex-1 items-center gap-2">
+        <h1 class="min-w-0 truncate text-sm font-semibold">{{ t('slackThread.nav') }}</h1>
+        <BetaBadge />
+      </div>
       <MergeBackButton screen="slack" :path="mergePath" />
     </header>
     <SlackThreadsPane

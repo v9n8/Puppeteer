@@ -13,6 +13,10 @@
     "zoomOut": "Zoom out (Shift + scroll)",
     "resetZoom": "Reset zoom"
   },
+  "beta": {
+    "badge": "Beta",
+    "tip": "Experimental: not fully optimized or tested yet. It will keep improving in upcoming releases."
+  },
   "closeEsc": "Close (Esc)",
   "clear": "Clear",
   "resizeList": "Resize the list",

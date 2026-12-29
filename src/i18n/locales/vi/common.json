@@ -13,6 +13,10 @@
     "zoomOut": "Thu nhỏ (Shift + cuộn)",
     "resetZoom": "Đặt lại thu phóng"
   },
+  "beta": {
+    "badge": "Beta",
+    "tip": "Tính năng đang thử nghiệm: chưa được tối ưu và test đầy đủ. Sẽ tiếp tục được phát triển trong thời gian tới."
+  },
   "closeEsc": "Đóng (Esc)",
   "clear": "Xóa hết",
   "resizeList": "Đổi chiều rộng danh sách",

@@ -21,8 +21,10 @@ export type SettingsGroupId = (typeof SETTINGS_GROUPS)[number]['id']
  * Sections of the Settings screen, in nav order within their `group`. Shared by
  * SettingsView and the command palette's Settings group, so a section added here
  * is reachable from both. `feature`: hidden while that module or prop
- * (lib/featureGate) is off. Route: `/settings/<id>`; old `/settings?section=<id>`
- * links redirect there (settingsRedirect).
+ * (lib/featureGate) is off. `beta`: the nav row shows the Beta badge (`'remote'`: with the
+ * Remote notice as its tip); the Channels and Inbox API section heads place `<BetaBadge />`
+ * themselves, so change both together. Route: `/settings/<id>`;
+ * old `/settings?section=<id>` links redirect there (settingsRedirect).
  */
 export const SETTINGS_SECTIONS = [
   { id: 'general', group: 'general', labelKey: 'settings.sections.general', icon: Palette },
@@ -45,17 +47,23 @@ export const SETTINGS_SECTIONS = [
   // is gated inside the screen, and `?section=github` etc. open it filtered.
   { id: 'connections', group: 'connections', labelKey: 'settings.sections.connections', icon: Plug },
   // Where the Threads screen reads from (lib/channelTypes); `?type=slack` opens it filtered.
-  { id: 'channels', group: 'connections', labelKey: 'channels.section', icon: MessagesSquare, feature: CHANNELS_FEATURE },
+  { id: 'channels', group: 'connections', labelKey: 'channels.section', icon: MessagesSquare, feature: CHANNELS_FEATURE, beta: true },
   // MCP servers, defined once for the app (V3-51); per Project they are switched in Project > Connections.
   { id: 'mcp', group: 'connections', labelKey: 'settings.sections.mcp', icon: Server },
-  { id: 'inbox', group: 'connections', labelKey: 'settings.sections.inbox', icon: Inbox },
-  { id: 'devices', group: 'system', labelKey: 'settings.sections.devices', icon: Radio },
+  { id: 'inbox', group: 'connections', labelKey: 'settings.sections.inbox', icon: Inbox, beta: true },
+  { id: 'devices', group: 'system', labelKey: 'settings.sections.devices', icon: Radio, beta: 'remote' },
   // Auto-clean age of old files (storage_cleanup); the overview is on the Stats page.
   { id: 'storage', group: 'system', labelKey: 'settings.sections.storage', icon: HardDrive },
   { id: 'about', group: 'system', labelKey: 'settings.sections.about', icon: Info },
 ] as const
 
 export type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number]['id']
+
+/** A section's Beta mark: `true` (the shared tip), `'remote'` (the Remote / relay notice) or none. */
+export function sectionBeta(id: SettingsSectionId): true | 'remote' | undefined {
+  const s = SETTINGS_SECTIONS.find((x) => x.id === id)!
+  return 'beta' in s ? s.beta : undefined
+}
 
 /** i18n key of a group's heading. */
 export function groupLabelKey(group: SettingsGroupId): string {
