@@ -14,3 +14,31 @@ export function formatRunningDuration(ms: number): string {
   if (mins < 60) return `${mins}m ${pad(secs % 60)}s`
   return `${Math.floor(mins / 60)}h ${pad(mins % 60)}m`
 }
+
+/** The fields of a run-log entry the tool-card clock reads (lib/streamEvents StreamEntry). */
+export interface ToolLike {
+  kind: string
+  result?: unknown
+  /** Epoch ms from the call's step marks; engine-agnostic (Claude and Codex). */
+  startedAt?: number
+  endedAt?: number
+  /** The engine's own `tool_progress` count (Claude only). */
+  elapsedSecs?: number
+}
+
+/**
+ * A tool card counts up each second: the run is live and the call has a start
+ * mark but no result or end mark yet. History and a dead log never tick.
+ */
+export function toolTicks(e: ToolLike, live: boolean): boolean {
+  return live && e.kind === 'tool' && !e.result && e.endedAt === undefined && typeof e.startedAt === 'number'
+}
+
+/**
+ * Seconds a running tool card shows: from its start mark while it ticks, else
+ * the engine's progress; undefined (the card's idle word) when there is neither.
+ */
+export function toolRunningSecs(e: ToolLike, live: boolean, now: number): number | undefined {
+  if (toolTicks(e, live) && e.startedAt !== undefined) return Math.max(0, Math.floor((now - e.startedAt) / 1000))
+  return e.elapsedSecs || undefined
+}

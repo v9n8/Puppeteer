@@ -657,7 +657,7 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
            a prop, so the memo still decides when a card renders. -->
       <StreamBashEditCard
         v-else-if="entry.kind === 'tool' && (isBash(entry.name) || isEditTool(entry.name))"
-        :entry="entry" :open="expanded[i]" :copied="copiedCmd[i]" :run-id="runId" :desktop="desktop"
+        :entry="entry" :running="running" :open="expanded[i]" :copied="copiedCmd[i]" :run-id="runId" :desktop="desktop"
         @toggle="toggle(i)" @copy="copyCommand(i, entry.input)" @open-file="(p, l) => emit('open-file', p, l)"
       />
       <StreamToolEntry

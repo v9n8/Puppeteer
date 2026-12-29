@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // The Bash and Edit tool cards of the run log (components/StreamLog.vue): a
 // terminal with the command and its output, or the call's diff. They read only
-// their props and emit, so the log's v-memo still decides when a card renders.
+// their props and emit, so the log's v-memo still decides when a card renders;
+// a running call's own 1 s clock (useRunningClock) re-renders only that card.
 import { useI18n } from 'vue-i18n'
 import { ChevronRight, CheckCircle2, XCircle, Terminal, Copy, Check } from 'lucide-vue-next'
 import type { StreamEntry } from '@/lib/streamEvents'
@@ -9,12 +10,16 @@ import { editParts, editStats } from '@/lib/editStats'
 import { DIFF_ADD_STAT, DIFF_DEL_STAT } from '@/lib/diffTone'
 import { toolFileTargets } from '@/lib/toolFiles'
 import { asObj, asStr, bashInfo, extraFileCount, fileTarget, isBash } from '@/lib/streamLogTools'
+import { toolTicks } from '@/lib/runningDuration'
 import type { StreamLogDesktop } from '../streamLogDesktop'
 import DiffView from '../DiffView.vue'
 import { toolStyle, useRunningText } from './streamToolLook'
+import { useRunningClock } from './useRunningClock'
 
-defineProps<{
+const props = defineProps<{
   entry: Extract<StreamEntry, { kind: 'tool' }>
+  /** The run is live: a running call counts its time up from its start mark. */
+  running?: boolean
   open?: boolean
   /** The command was just copied: the button says so for a moment. */
   copied?: boolean
@@ -31,6 +36,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const runningText = useRunningText()
+const now = useRunningClock(() => toolTicks(props.entry, !!props.running))
 
 // The header's primary line: purpose (description) when available, else the
 // command itself. Shell-management tools (BashOutput / KillShell / KillBash)
@@ -82,7 +88,7 @@ function bashHeadline(name: string, input: unknown): string {
       <span v-else-if="entry.result" class="ml-auto text-2xs text-success shrink-0 flex items-center gap-0.5">
         <CheckCircle2 class="h-3 w-3" />
       </span>
-      <span v-else class="ml-auto text-2xs text-warning animate-pulse shrink-0">{{ runningText(entry, t('streamLog.running')) }}</span>
+      <span v-else class="ml-auto text-2xs text-warning animate-pulse shrink-0">{{ runningText(entry, t('streamLog.running'), !!running, now) }}</span>
     </button>
     <div v-if="open" class="border-t border-border">
       <!-- Real command executed on the machine — terminal look + copy.
@@ -165,7 +171,7 @@ function bashHeadline(name: string, input: unknown): string {
       <span v-else-if="entry.result" class="ml-auto text-2xs text-success shrink-0 flex items-center gap-0.5">
         <CheckCircle2 class="h-3 w-3" />
       </span>
-      <span v-else class="ml-auto text-2xs text-warning animate-pulse shrink-0">{{ runningText(entry, t('streamLog.running')) }}</span>
+      <span v-else class="ml-auto text-2xs text-warning animate-pulse shrink-0">{{ runningText(entry, t('streamLog.running'), !!running, now) }}</span>
     </div>
     <div v-if="open" class="border-t border-border p-2 space-y-2">
       <template v-for="(part, pi) in editParts(entry.name, entry.input)" :key="pi">

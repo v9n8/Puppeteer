@@ -2,8 +2,8 @@
 // The tool cards of the run log (components/StreamLog.vue) other than Bash and
 // Edit (StreamBashEditCard): Agent, question, todos, tasks, tool search, web,
 // plan, MCP and any other tool. They read only their props and emit, so the
-// log's v-memo still decides when a card renders; a running Agent card's own
-// 1 s clock (useRunningClock) re-renders only that card.
+// log's v-memo still decides when a card renders; a running card's own 1 s
+// clock (useRunningClock) re-renders only that card.
 import { useI18n } from 'vue-i18n'
 import {
   ChevronRight, CheckCircle2, XCircle, Search, Globe, ListTodo, Bot, MessageCircleQuestion, Circle, CircleDot, ClipboardList, Server,
@@ -14,7 +14,7 @@ import { taskDoing } from '@/lib/taskActivity'
 import { vMermaid } from '@/lib/mermaid'
 import { vCopyCode } from '@/lib/copyCode'
 import { formatActivityDuration } from '@/lib/turnActivity'
-import { formatRunningDuration } from '@/lib/runningDuration'
+import { formatRunningDuration, toolTicks } from '@/lib/runningDuration'
 import { formatTokens } from '@/lib/turnFailureRows'
 import { isAgentToolName as isAgentTool, latestSubagentTool } from '@/lib/subagentGroups'
 import { agentTierLabel } from '@/lib/subagentModel'
@@ -36,7 +36,7 @@ const props = defineProps<{
   entry: Extract<StreamEntry, { kind: 'tool' }>
   /** The entry's index in the log: the agents panel finds an Agent card by it. */
   at: number
-  /** The run is live: a running foreground Agent card counts its time up. */
+  /** The run is live: a running tool card (and a foreground Agent card) counts its time up. */
   running?: boolean
   open?: boolean
   entries: StreamEntry[]
@@ -72,9 +72,11 @@ function mcpActionLabel(entry: Extract<StreamEntry, { kind: 'tool' }>): string {
 
 // A running foreground sub-agent's last progress freezes while it sits in one
 // tool call, so its card counts from the call start instead (as the agents panel).
-const ticking = () => !!props.running && isAgentTool(props.entry.name) && !props.entry.result
+const agentTicks = () => !!props.running && isAgentTool(props.entry.name) && !props.entry.result
   && !!props.entry.task && !props.entry.task.done && !isBackgroundCall(props.entry)
-const now = useRunningClock(ticking)
+// Any other unfinished call of a live run counts up from its start mark too;
+// one clock per card serves both.
+const now = useRunningClock(() => agentTicks() || toolTicks(props.entry, !!props.running))
 
 function taskProgressText(entry: Extract<StreamEntry, { kind: 'tool' }>): string {
   const task = entry.task
@@ -82,7 +84,7 @@ function taskProgressText(entry: Extract<StreamEntry, { kind: 'tool' }>): string
   const parts: string[] = []
   if (task.toolUses) parts.push(t('streamLog.taskTools', task.toolUses))
   if (task.tokens) parts.push(t('streamLog.tokensSuffix', { tokens: formatTokens(task.tokens) }))
-  const ms = ticking() ? runningElapsedMs(entry, now.value) : task.durationMs
+  const ms = agentTicks() ? runningElapsedMs(entry, now.value) : task.durationMs
   // Still running (ticking or not, e.g. a background agent): the running style.
   if (ms) parts.push(!task.done && !entry.result ? formatRunningDuration(ms) : formatActivityDuration(ms))
   const doing = taskDoing(task)
@@ -114,7 +116,7 @@ function taskProgressText(entry: Extract<StreamEntry, { kind: 'tool' }>): string
       <span v-else-if="!entry.result && latestSubagentTool(entries, children)" class="text-2xs font-mono text-muted-foreground truncate animate-pulse">{{ latestSubagentTool(entries, children) }}</span>
       <span v-if="entry.result?.is_error" class="ml-auto text-2xs text-destructive shrink-0 flex items-center gap-0.5"><XCircle class="h-3 w-3" />{{ t('streamLog.error') }}</span>
       <span v-else-if="entry.result" class="ml-auto text-2xs text-success shrink-0 flex items-center gap-0.5"><CheckCircle2 class="h-3 w-3" /></span>
-      <span v-else class="ml-auto text-2xs text-warning animate-pulse shrink-0">{{ runningText(entry, t('streamLog.running')) }}</span>
+      <span v-else class="ml-auto text-2xs text-warning animate-pulse shrink-0">{{ runningText(entry, t('streamLog.running'), !!running, now) }}</span>
     </button>
     <div v-if="open || findRows" class="border-t border-border">
       <div v-if="agentInfo(entry.input).prompt" class="px-3 py-2 bg-black/20 dark:bg-black/25">
@@ -206,7 +208,7 @@ function taskProgressText(entry: Extract<StreamEntry, { kind: 'tool' }>): string
       <span class="text-2xs font-mono text-muted-foreground truncate">{{ toolSearchQuery(entry.input) }}</span>
       <span v-if="entry.result?.is_error" class="ml-auto text-2xs text-destructive shrink-0 flex items-center gap-0.5"><XCircle class="h-3 w-3" />{{ t('streamLog.error') }}</span>
       <span v-else-if="entry.result" class="ml-auto text-2xs text-success shrink-0 flex items-center gap-0.5"><CheckCircle2 class="h-3 w-3" /></span>
-      <span v-else class="ml-auto text-2xs text-warning animate-pulse shrink-0">{{ runningText(entry, t('streamLog.searching')) }}</span>
+      <span v-else class="ml-auto text-2xs text-warning animate-pulse shrink-0">{{ runningText(entry, t('streamLog.searching'), !!running, now) }}</span>
     </button>
     <div v-if="open" class="border-t border-border">
       <div v-if="entry.result" class="px-3 py-2">
@@ -229,7 +231,7 @@ function taskProgressText(entry: Extract<StreamEntry, { kind: 'tool' }>): string
       <span class="text-2xs font-mono text-muted-foreground truncate">{{ previewInput(entry.input) }}</span>
       <span v-if="entry.result?.is_error" class="ml-auto text-2xs text-destructive shrink-0 flex items-center gap-0.5"><XCircle class="h-3 w-3" />{{ t('streamLog.error') }}</span>
       <span v-else-if="entry.result" class="ml-auto text-2xs text-success shrink-0 flex items-center gap-0.5"><CheckCircle2 class="h-3 w-3" /></span>
-      <span v-else class="ml-auto text-2xs text-warning animate-pulse shrink-0">{{ runningText(entry, t('streamLog.loading')) }}</span>
+      <span v-else class="ml-auto text-2xs text-warning animate-pulse shrink-0">{{ runningText(entry, t('streamLog.loading'), !!running, now) }}</span>
     </button>
     <div v-if="open && entry.result" class="border-t border-border px-3 py-2">
       <div
@@ -282,7 +284,7 @@ function taskProgressText(entry: Extract<StreamEntry, { kind: 'tool' }>): string
       <span v-if="mcpSummary(entry)" class="text-2xs text-muted-foreground truncate">{{ mcpSummary(entry) }}</span>
       <span v-if="entry.result?.is_error" class="ml-auto text-2xs text-destructive shrink-0 flex items-center gap-0.5"><XCircle class="h-3 w-3" />{{ t('streamLog.denied') }}</span>
       <span v-else-if="entry.result" class="ml-auto text-2xs text-success shrink-0 flex items-center gap-0.5"><CheckCircle2 class="h-3 w-3" /></span>
-      <span v-else class="ml-auto text-2xs text-warning animate-pulse shrink-0">{{ runningText(entry, t('streamLog.waiting')) }}</span>
+      <span v-else class="ml-auto text-2xs text-warning animate-pulse shrink-0">{{ runningText(entry, t('streamLog.waiting'), !!running, now) }}</span>
     </button>
     <div v-if="open" class="border-t border-border">
       <div class="grid grid-cols-[6rem_minmax(0,1fr)] gap-x-3 gap-y-1 px-3 py-2 bg-black/20 dark:bg-black/25 text-2xs">
@@ -346,7 +348,7 @@ function taskProgressText(entry: Extract<StreamEntry, { kind: 'tool' }>): string
       <span v-else-if="entry.result" class="ml-auto text-2xs text-success shrink-0 flex items-center gap-0.5">
         <CheckCircle2 class="h-3 w-3" />
       </span>
-      <span v-else class="ml-auto text-2xs text-warning animate-pulse shrink-0">{{ runningText(entry, t('streamLog.running')) }}</span>
+      <span v-else class="ml-auto text-2xs text-warning animate-pulse shrink-0">{{ runningText(entry, t('streamLog.running'), !!running, now) }}</span>
     </div>
     <div v-if="open" class="border-t border-border">
       <div class="px-3 py-2 bg-black/20 dark:bg-black/25">

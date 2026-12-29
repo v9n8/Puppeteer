@@ -8,7 +8,7 @@ import {
 } from 'lucide-vue-next'
 import type { StreamEntry } from '@/lib/streamEvents'
 import { toolStyle as toolLook, type ToolIconName } from '@/lib/toolStyle'
-import { formatActivityDuration } from '@/lib/turnActivity'
+import { formatRunningDuration, toolRunningSecs } from '@/lib/runningDuration'
 
 // lib/toolStyle names each tool's icon; map the name to its lucide component.
 const TOOL_ICONS: Record<ToolIconName, Component> = {
@@ -19,14 +19,15 @@ export function toolStyle(name: string) {
   return { ...s, icon: TOOL_ICONS[s.iconName] }
 }
 
-// `tool_progress` counts whole seconds; `12.0s` would read as false precision.
-function formatElapsed(secs: number): string {
-  return secs < 60 ? `${secs}s` : formatActivityDuration(secs * 1000)
-}
-
-/** `runningText(e, idle)`: a running tool card's status, how long it has run once the engine says. */
+/**
+ * `runningText(e, idle, live, now)`: a running tool card's status — how long it
+ * has run, from its start mark while the run is live (the card's own clock
+ * gives `now`), else once the engine says; the idle word until then.
+ */
 export function useRunningText() {
   const { t } = useI18n()
-  return (e: StreamEntry, idle: string): string =>
-    e.kind === 'tool' && e.elapsedSecs ? t('streamLog.runningFor', { time: formatElapsed(e.elapsedSecs) }) : idle
+  return (e: StreamEntry, idle: string, live: boolean, now: number): string => {
+    const secs = e.kind === 'tool' ? toolRunningSecs(e, live, now) : undefined
+    return secs === undefined ? idle : t('streamLog.runningFor', { time: formatRunningDuration(secs * 1000) })
+  }
 }
