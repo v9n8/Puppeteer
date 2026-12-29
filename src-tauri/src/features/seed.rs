@@ -140,21 +140,38 @@ mod tests {
         let r = rows(&db).await;
         let tree = resolve(&r);
 
-        assert!(tree.iter().all(|m| m.enabled), "every module on, remote too");
+        assert!(tree.iter().all(|m| m.enabled != m.unavailable), "every module on but the one locked off");
         for p in tree.iter().flat_map(|m| &m.props) {
             let opt_in = crate::features::entry(&p.id).unwrap().1.unwrap().opt_in;
-            assert_eq!(p.effective, p.id != "library.builtin_mcp_puppeteer" && !opt_in, "{}", p.id);
+            assert_eq!(p.effective, p.id != "library.builtin_mcp_puppeteer" && !opt_in && !p.unavailable, "{}", p.id);
         }
         assert_eq!(r.get("mcp_builtin_puppeteer_enabled").map(String::as_str), Some("false"));
         // Not a registry key: the MCP page switch stays off.
         assert_eq!(r.get("mcp_builtin_google_enabled").map(String::as_str), Some("false"));
         assert!(crate::features::is_on(&db, crate::inbox_api::server::FEATURE).await);
-        // Remote is on as a feature, but the relay itself stays off.
+        // Remote is locked off for this release: none of its switches is written, nor the relay switch.
+        assert!(!r.keys().any(|k| k.starts_with("feature.remote")), "unavailable module");
         assert_eq!(r.get(crate::remote::KEY_ENABLED), None);
         // Only switches the registry has now get a row; later props keep their default.
         let feature_rows: Vec<&String> = r.keys().filter(|k| k.starts_with(crate::features::PREFIX)).collect();
         assert!(feature_rows.iter().all(|k| *k == SEEDED_KEY || default_rows().contains_key(*k)));
         assert!(!r.contains_key("feature.sessions"), "locked entries are not written");
+    }
+
+    /// A machine that used Remote keeps its saved switches, so they come back with Remote.
+    #[tokio::test]
+    async fn upgrade_keeps_the_saved_remote_switches() {
+        let db = db().await;
+        set_setting(&db, "feature.remote", "true").await.unwrap();
+        set_setting(&db, "feature.remote.web_push", "false").await.unwrap();
+        set_setting(&db, crate::remote::KEY_ENABLED, "true").await.unwrap();
+        let before = rows(&db).await;
+        seed(&db).await.unwrap();
+        let after = rows(&db).await;
+        for key in ["feature.remote", "feature.remote.web_push", crate::remote::KEY_ENABLED] {
+            assert_eq!(after.get(key), before.get(key), "{key}");
+        }
+        assert_eq!(after.get("feature.remote.remote_control"), None);
     }
 
     /// An upgrade keeps what the user had; the features that came after the

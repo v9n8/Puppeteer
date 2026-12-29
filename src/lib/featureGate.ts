@@ -20,6 +20,7 @@ export type FeatureReasonKey =
   | 'features.reason.locked'
   | 'features.reason.module_off'
   | 'features.reason.missing_dependency'
+  | 'features.reason.unavailable'
 
 export interface PropState {
   /** Full id, `module.prop`. */
@@ -28,17 +29,22 @@ export interface PropState {
   stored: boolean | null
   effective: boolean
   locked: boolean
+  /** Its module is locked off for this release (see {@link isFeatureUnavailable}). */
+  unavailable: boolean
   default: boolean
   /** Full ids of dependencies that are off, while this prop is on. */
   degraded: string[]
-  /** i18n key explaining a locked, module-off or degraded prop. */
+  /** i18n key explaining a locked, unavailable, module-off or degraded prop. */
   reason_key: FeatureReasonKey | null
 }
 
 export interface ModuleState {
   module: string
   enabled: boolean
+  /** Core: always on. */
   locked: boolean
+  /** Locked off for this release: off with every prop, whatever is stored. */
+  unavailable: boolean
   props: PropState[]
 }
 
@@ -70,6 +76,28 @@ export function isFeatureOn(tree: FeatureTree, id: string): boolean {
     if (prop) return prop.effective
   }
   return false
+}
+
+/**
+ * Whether a module or prop id is locked off for this release: no switch turns it
+ * on, so no entry point to it is shown. Unknown ids and a tree not loaded yet are not.
+ */
+export function isFeatureUnavailable(tree: FeatureTree, id: string): boolean {
+  for (const m of tree) {
+    if (m.module === id) return m.unavailable === true
+    const prop = m.props.find((p) => p.id === id)
+    if (prop) return prop.unavailable === true
+  }
+  return false
+}
+
+/**
+ * Whether `module` is in the tree and not locked off: what shows a module's own
+ * screens and rows. Fails closed: a tree not loaded yet, or that failed to load,
+ * offers nothing.
+ */
+export function isModuleAvailable(tree: FeatureTree, module: string): boolean {
+  return tree.some((m) => m.module === module && m.unavailable !== true)
 }
 
 /** Items without a `feature`, plus those whose feature is on (order kept). */
@@ -166,6 +194,8 @@ export interface ModuleRow {
   checked: boolean
   editable: boolean
   locked: boolean
+  /** Locked off for this release: the module and its props stay off. */
+  unavailable: boolean
   /** Props in effect, for the collapsed row. */
   onCount: number
   props: PropRow[]
@@ -188,12 +218,14 @@ export function featureRows(tree: FeatureTree): ModuleRow[] {
     return {
       module: m.module,
       checked: m.enabled,
-      editable: !m.locked,
+      editable: !m.locked && !m.unavailable,
       locked: m.locked,
+      unavailable: m.unavailable === true,
       onCount: props.filter((p) => p.effective).length,
       props: props.map((p) => ({
         id: p.id,
-        checked: p.locked || (p.stored ?? p.default),
+        // A stored "on" of a module locked off is kept for later, not shown as on.
+        checked: !p.unavailable && (p.locked || (p.stored ?? p.default)),
         editable: !p.locked && m.enabled,
         muted: p.locked || !m.enabled,
         reasonKey: p.reason_key,

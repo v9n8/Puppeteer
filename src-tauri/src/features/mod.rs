@@ -19,6 +19,8 @@ pub mod commands;
 #[cfg(test)]
 mod ids_tests;
 pub mod seed;
+#[cfg(test)]
+mod unavailable_tests;
 
 use crate::db::Db;
 use serde::Serialize;
@@ -32,6 +34,10 @@ pub struct Module {
     pub default: bool,
     /// Core: shown but always on.
     pub locked: bool,
+    /// Locked off for this release: off with every prop whatever is stored,
+    /// refused by `set_feature`, skipped by reset and the upgrade seed. Stored
+    /// values are kept, so clearing the flag brings the user's choices back.
+    pub unavailable: bool,
     pub props: &'static [Prop],
 }
 
@@ -75,6 +81,7 @@ pub static MODULES: &[Module] = &[
         id: "sessions",
         default: true,
         locked: true,
+        unavailable: false,
         props: &[
             core("core"),
             on("mirror_claude"),
@@ -95,6 +102,7 @@ pub static MODULES: &[Module] = &[
         id: "text_tools",
         default: true,
         locked: false,
+        unavailable: false,
         props: &[
             on("find_in_page"),
             on("selection.quote"),
@@ -107,6 +115,7 @@ pub static MODULES: &[Module] = &[
         id: "library",
         default: true,
         locked: true,
+        unavailable: false,
         props: &[
             core("skills"),
             core("rules"),
@@ -127,6 +136,7 @@ pub static MODULES: &[Module] = &[
         id: "orchestration",
         default: true,
         locked: false,
+        unavailable: false,
         props: &[
             on("conductor"),
             // Only workers of a conductor get a worktree.
@@ -141,6 +151,7 @@ pub static MODULES: &[Module] = &[
         id: "code_hosting",
         default: true,
         locked: false,
+        unavailable: false,
         // Reads every account's GitHub notifications, and needs a scope of its own: opt-in.
         props: &[core("issue_pr_runs"), on("pr_inbox"), opt_in("mentions")],
     },
@@ -148,6 +159,7 @@ pub static MODULES: &[Module] = &[
         id: "productivity",
         default: true,
         locked: false,
+        unavailable: false,
         props: &[
             on("notes"),
             Prop { depends_on: &["integrations.google"], ..off("calendar") },
@@ -160,6 +172,7 @@ pub static MODULES: &[Module] = &[
         id: "integrations",
         default: true,
         locked: false,
+        unavailable: false,
         props: &[
             // The `google` MCP also needs `mcp_builtin_google_enabled` (MCP page
             // switch); pointing the prop at it would drop the account with the MCP.
@@ -176,18 +189,23 @@ pub static MODULES: &[Module] = &[
         id: "infra_access",
         default: true,
         locked: false,
+        unavailable: false,
         props: &[off("vps"), off("aws"), off("azure")],
     },
     Module {
         id: "remote",
         default: false,
         locked: false,
+        // The relay is not deployed nor fully tested yet: Remote Control and
+        // Web Push stay off whatever is stored, imported or clicked.
+        unavailable: true,
         props: &[off("remote_control"), on("web_push")],
     },
     Module {
         id: "usage",
         default: true,
         locked: false,
+        unavailable: false,
         props: &[on("stats"), on("context_meter"), on("budget_guard")],
     },
     Module {
@@ -195,6 +213,7 @@ pub static MODULES: &[Module] = &[
         id: "files",
         default: true,
         locked: true,
+        unavailable: false,
         // Quick Look runs the system `qlmanage` (macOS only).
         props: &[on("quicklook")],
     },
@@ -202,6 +221,7 @@ pub static MODULES: &[Module] = &[
         id: "app",
         default: true,
         locked: false,
+        unavailable: false,
         props: &[
             on("auto_update"),
             on("whats_new"),
@@ -252,11 +272,14 @@ pub fn entry(id: &str) -> Option<(&'static Module, Option<&'static Prop>)> {
 }
 
 /// The fresh-install value of every switch that can be turned off, as the rows
-/// `reset_features` writes. Legacy keys get an explicit value too: builds
-/// before the registry read a missing `inbox_api_enabled` as on.
+/// `reset_features` writes (and the upgrade seed turns on). An unavailable
+/// module gets none: its stored values wait for it. Legacy keys get an
+/// explicit value too: builds before the registry read a missing
+/// `inbox_api_enabled` as on.
 pub fn default_rows() -> HashMap<String, String> {
     MODULES
         .iter()
+        .filter(|m| !m.unavailable)
         .flat_map(|m| {
             let module = (!m.locked).then(|| (m.key(), m.default));
             let props = m.props.iter().filter(|p| !p.locked).map(move |p| (p.key(m), p.default));
@@ -361,6 +384,8 @@ pub struct ModuleState {
     pub module: &'static str,
     pub enabled: bool,
     pub locked: bool,
+    /// [`Module::unavailable`].
+    pub unavailable: bool,
     pub props: Vec<PropState>,
 }
 
@@ -372,10 +397,12 @@ pub struct PropState {
     pub stored: Option<bool>,
     pub effective: bool,
     pub locked: bool,
+    /// Its module is [`Module::unavailable`].
+    pub unavailable: bool,
     pub default: bool,
     /// Full ids of dependencies that are off, while this prop is on.
     pub degraded: Vec<String>,
-    /// i18n key explaining a locked, module-off or degraded prop.
+    /// i18n key explaining a locked, unavailable, module-off or degraded prop.
     pub reason_key: Option<&'static str>,
 }
 
@@ -390,31 +417,33 @@ fn stored(rows: &HashMap<String, String>, key: &str) -> Option<bool> {
 
 /// Effective tree from the `settings` rows (rows the registry does not own are
 /// ignored). A module is on when locked or stored/default on; a prop is on
-/// when locked, or its module and itself are on. Turning a module off never
-/// touches its props' stored values, so turning it back on restores them.
+/// when locked, or its module and itself are on. An unavailable module and its
+/// props are off, locked or not. Turning a module off never touches its props'
+/// stored values, so turning it back on restores them.
 pub fn resolve(rows: &HashMap<String, String>) -> Vec<ModuleState> {
     let mut tree: Vec<ModuleState> = MODULES
         .iter()
         .map(|m| {
-            let enabled = m.locked || stored(rows, &m.key()).unwrap_or(m.default);
+            let enabled = !m.unavailable && (m.locked || stored(rows, &m.key()).unwrap_or(m.default));
             let props = m
                 .props
                 .iter()
                 .map(|p| {
                     let stored = stored(rows, &p.key(m));
-                    let effective = p.locked || (enabled && stored.unwrap_or(p.default));
+                    let effective = !m.unavailable && (p.locked || (enabled && stored.unwrap_or(p.default)));
                     PropState {
                         id: format!("{}.{}", m.id, p.id),
                         stored,
                         effective,
                         locked: p.locked,
+                        unavailable: m.unavailable,
                         default: p.default,
                         degraded: Vec::new(),
                         reason_key: None,
                     }
                 })
                 .collect();
-            ModuleState { module: m.id, enabled, locked: m.locked, props }
+            ModuleState { module: m.id, enabled, locked: m.locked, unavailable: m.unavailable, props }
         })
         .collect();
 
@@ -433,7 +462,9 @@ pub fn resolve(rows: &HashMap<String, String>) -> Vec<ModuleState> {
                     .map(|d| d.to_string())
                     .collect();
             }
-            p.reason_key = if p.locked {
+            p.reason_key = if p.unavailable {
+                Some("features.reason.unavailable")
+            } else if p.locked {
                 Some("features.reason.locked")
             } else if !m.enabled {
                 Some("features.reason.module_off")
@@ -658,6 +689,7 @@ mod tests {
                 assert!(!p.locked || p.default, "locked prop {} must default on", p.id);
             }
             assert!(!m.locked || m.default, "locked module {} must default on", m.id);
+            assert!(!(m.locked && m.unavailable), "module {} cannot be both always on and locked off", m.id);
         }
         for m in MODULES {
             for p in m.props {
@@ -691,7 +723,9 @@ mod tests {
         // Same switches; only `stored` differs.
         assert!(turned_off(&reset, &fresh).is_empty() && turned_off(&fresh, &reset).is_empty());
         assert_eq!(defaults.get("inbox_api_enabled").map(String::as_str), Some("false"));
-        assert_eq!(defaults.get("feature.remote").map(String::as_str), Some("false"));
+        assert_eq!(defaults.get("feature.text_tools").map(String::as_str), Some("true"));
+        // Locked off for this release: a reset keeps what the user saved.
+        assert!(!defaults.keys().any(|k| k.starts_with("feature.remote")), "unavailable module");
         assert!(!defaults.contains_key("feature.sessions"), "locked module");
         assert!(!defaults.contains_key("feature.code_hosting.issue_pr_runs"), "locked prop");
         assert!(defaults.keys().all(|k| owner(k).is_some()));
@@ -724,7 +758,9 @@ mod tests {
             assert!(remote.props.iter().all(|p| !p.id.ends_with(name)), "{name}");
             assert!(!effective(&tree, &format!("remote.{name}")), "{name}");
         }
-        assert!(prop(&tree, "remote.web_push").effective);
+        assert!(remote.props.iter().any(|p| p.id == "remote.web_push"));
+        // Remote is locked off for this release, so the prop that is left resolves off.
+        assert!(!prop(&tree, "remote.web_push").effective);
         // No owner in the registry, so a settings backup never carries them.
         for key in ["feature.remote.remote_desktop", "feature.remote.file_transfer", "feature._remote_desktop_off"] {
             assert!(owner(key).is_none(), "{key}");
@@ -735,11 +771,12 @@ mod tests {
 
     #[test]
     fn turned_off_lists_modules_and_props_that_go_off() {
-        let before = resolve(&rows(&[("feature.remote", "true"), ("feature.productivity.calendar", "true")]));
-        let after = resolve(&HashMap::new());
+        // On productivity: Remote is locked off for this release, so it cannot go off.
+        let before = resolve(&rows(&[("feature.productivity.calendar", "true")]));
+        let after = resolve(&rows(&[("feature.productivity", "false")]));
         assert_eq!(
             turned_off(&before, &after),
-            ["remote", "productivity.calendar", "remote.web_push"]
+            ["productivity", "productivity.notes", "productivity.calendar"]
         );
         assert!(turned_off(&after, &before).is_empty());
     }
@@ -813,7 +850,9 @@ mod tests {
             let (m, p) = entry(id).unwrap_or_else(|| panic!("{id} is not in the registry"));
             let key = p.unwrap().key(m);
             let on = db_with(&[(m.key().as_str(), "true"), (key.as_str(), "true")]).await;
-            assert_eq!(require(&on, id).await, Ok(()), "{id}");
+            // A module locked off for this release refuses even with every switch stored on.
+            let want = if m.unavailable { Err(format!("feature_disabled: {id}")) } else { Ok(()) };
+            assert_eq!(require(&on, id).await, want, "{id}");
             let off = db_with(&[(key.as_str(), "false")]).await;
             assert_eq!(require(&off, id).await, Err(format!("feature_disabled: {id}")), "{id}");
         }

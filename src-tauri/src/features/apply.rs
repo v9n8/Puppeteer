@@ -62,7 +62,9 @@ mod tests {
     #[test]
     fn hooks_get_the_states_before_and_after() {
         let before = resolve(&HashMap::new());
-        let after = resolve(&HashMap::from([("feature.remote".to_string(), "true".to_string())]));
+        // A real change: Remote, locked off for this release, would leave the two trees equal.
+        let after = resolve(&HashMap::from([("feature.productivity".to_string(), "false".to_string())]));
+        assert_ne!(before, after);
         run(&[record, record], &(), &Change { before: &before, after: &after });
         let seen = SEEN.lock().unwrap();
         assert_eq!(seen.len(), 2);

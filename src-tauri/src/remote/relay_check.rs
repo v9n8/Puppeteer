@@ -2,7 +2,8 @@
 //! with a token, close. Reports only what it saw. It starts no agent, changes
 //! no setting and stores no token, so it is safe to run while Remote Control is
 //! on (a relay does not drop the live Host for a register_host frame — it only
-//! compares the token and answers).
+//! compares the token and answers). Refused while the Remote Control feature is
+//! off: no relay traffic then.
 
 use crate::db::Db;
 use crate::remote::protocol::{Envelope, FrameType};
@@ -150,6 +151,7 @@ pub async fn remote_check_relay(
     relay_url: String,
     auth_token: Option<String>,
 ) -> Result<RelayCheck, String> {
+    crate::features::require(db.inner(), remote::FEATURE).await?;
     let token = match auth_token.filter(|t| !t.trim().is_empty()) {
         Some(t) => Some(t),
         None => remote::keychain::auth_token().await,

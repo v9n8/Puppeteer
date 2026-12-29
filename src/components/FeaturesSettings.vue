@@ -5,10 +5,11 @@
 // lacks), and "Restore defaults" first lists what it would turn off
 // (a `reset_features` dry run). A switch listed in `CONFIRM_ON` asks before it
 // goes on. A `?feature=` link (`reveal`) opens the groups of the switches it
-// names and lights their rows.
+// names and lights their rows. A module locked off for this release shows why
+// next to its locked switch.
 import { computed, nextTick, ref, useId, watch, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ChevronRight, Lock, PowerOff, RotateCcw, ToggleRight, TriangleAlert } from 'lucide-vue-next'
+import { Ban, ChevronRight, Lock, PowerOff, RotateCcw, ToggleRight, TriangleAlert } from 'lucide-vue-next'
 import SettingsSectionHead from '@/components/settings/SettingsSectionHead.vue'
 import { revealSettingsRows } from '@/components/settings/revealSettingsRow'
 import { BetaBadge, Button, Card, InfoTip, Skeleton, Spinner, ToggleSwitch } from '@/components/ui'
@@ -71,6 +72,7 @@ const REASON_ICONS: Record<FeatureReasonKey, Component> = {
   'features.reason.locked': Lock,
   'features.reason.module_off': PowerOff,
   'features.reason.missing_dependency': TriangleAlert,
+  'features.reason.unavailable': Ban,
 }
 
 /** Display name of a module or prop id. */
@@ -180,6 +182,9 @@ async function resetDefaults() {
             />
             <span class="ml-auto shrink-0 text-2xs tabular-nums text-muted-foreground">
               {{ t('features.settings.onCount', { on: m.onCount, total: m.props.length }) }}
+            </span>
+            <span v-if="m.unavailable" class="shrink-0 text-2xs text-muted-foreground">
+              {{ t('features.reason.unavailable') }}
             </span>
           </button>
           <ToggleSwitch

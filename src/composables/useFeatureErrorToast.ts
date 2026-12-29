@@ -1,6 +1,7 @@
 // Error toasts for commands a feature switch can refuse. A refusal
 // (`feature_disabled: …`) gets a short "{name} is turned off." and a
-// "Turn on in Features" button; every other error shows the caller's text,
+// "Turn on in Features" button (none for a feature locked off for this release,
+// which no switch turns on); every other error shows the caller's text,
 // exactly as before, or a translated `summary` with the error as the detail
 // line (its translated reason when it has one, e.g. `database_busy`, else
 // raw). Call in setup: useOpenFeatures reads the Settings screen's injected
@@ -24,10 +25,15 @@ export function useFeatureErrorToast() {
    * "what failed" line) shows with errorText(err) under it; else `fallback` (default errorText).
    */
   function toastError(err: unknown, opts: { fallback?: string; summary?: string; duration?: number } = {}): void {
-    const hit = featureDisabledToast(err, t)
+    const hit = featureDisabledToast(err, t, store.tree)
     if (!hit) {
       if (opts.summary) toast.error(opts.summary, opts.duration, undefined, errorText(err, t))
       else toast.error(opts.fallback ?? errorText(err, t), opts.duration)
+      return
+    }
+    // Locked off for this release: nothing in Features can turn it on.
+    if (!hit.featureIds.length) {
+      toast.error(hit.message, opts.duration)
       return
     }
     toast.error(hit.message, opts.duration, {

@@ -5,11 +5,13 @@
   },
   "error": {
     "disabled": "{name} is turned off. Turn it on in Settings → Features.",
-    "busy": "The database is busy. Try again in a few seconds."
+    "busy": "The database is busy. Try again in a few seconds.",
+    "unavailable": "{name} is turned off in this release."
   },
   "reason": {
     "locked": "Core feature, always on.",
     "module_off": "Off while its module is off. Turning the module back on restores it.",
+    "unavailable": "Turned off in this release.",
     "missing_dependency": "Runs degraded: missing {deps}."
   },
   "settings": {

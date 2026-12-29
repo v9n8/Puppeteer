@@ -17,7 +17,7 @@ use tauri::{AppHandle, State};
 /// Snapshot of Remote Control status for the UI badge.
 #[derive(Debug, Serialize)]
 pub struct RemoteStatus {
-    /// Whether the feature is enabled in settings.
+    /// The owner turned Remote Control on and its feature is on: the agent should run.
     pub enabled: bool,
     /// Whether the agent task is running.
     pub running: bool,
@@ -107,8 +107,18 @@ pub async fn remote_disable(
     db: State<'_, Db>,
     state: State<'_, RemoteState>,
 ) -> Result<(), String> {
-    remote::set_setting(db.inner(), remote::KEY_ENABLED, "false").await?;
+    persist_disabled(db.inner()).await?;
     state.stop().await;
+    Ok(())
+}
+
+/// Write `remote_enabled = "false"`, unless the feature is off: the agent cannot
+/// run then, and the owner's stored choice waits for the feature to come back (a
+/// stale window must not overwrite it).
+async fn persist_disabled(db: &Db) -> Result<(), String> {
+    if crate::features::is_on(db, remote::FEATURE).await {
+        remote::set_setting(db, remote::KEY_ENABLED, "false").await?;
+    }
     Ok(())
 }
 
@@ -127,6 +137,8 @@ pub async fn remote_create_session_link(
     state: State<'_, RemoteState>,
     run_id: Option<String>,
 ) -> Result<LinkPayload, String> {
+    // Refused by the switch itself, not only because the agent cannot run without it.
+    crate::features::require(db.inner(), remote::FEATURE).await?;
     let relay_url = remote::get_setting(db.inner(), remote::KEY_RELAY_URL)
         .await
         .ok_or_else(|| "relay URL is not configured".to_string())?;
@@ -373,10 +385,9 @@ pub async fn remote_status(
     db: State<'_, Db>,
     state: State<'_, RemoteState>,
 ) -> Result<RemoteStatus, String> {
-    let enabled = remote::get_setting(db.inner(), remote::KEY_ENABLED)
-        .await
-        .map(|v| v == "true")
-        .unwrap_or(false);
+    // Not the stored `remote_enabled` alone: with the feature off it would light the
+    // sidebar indicator as "on, not running".
+    let enabled = remote::agent_wanted(db.inner()).await;
     let relay_url = remote::get_setting(db.inner(), remote::KEY_RELAY_URL)
         .await
         .unwrap_or_default();

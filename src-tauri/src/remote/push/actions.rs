@@ -65,13 +65,18 @@ pub fn clean_label(raw: Option<&str>) -> String {
 }
 
 /// Whether `action` may run under the Web Push switch
-/// ([`crate::remote::PUSH_FEATURE`]). While it is off, only what neither sends
-/// nor adds a recipient runs: removing a device, and `push_visibility`, which
-/// the phone sends on a heartbeat and would otherwise be refused (audited and
-/// noticed) over and over.
+/// ([`crate::remote::PUSH_FEATURE`]), as stored now.
 pub async fn permitted(db: &crate::db::Db, action: &str) -> bool {
-    matches!(action, "push_unsubscribe" | "push_visibility")
-        || crate::features::is_on(db, crate::remote::PUSH_FEATURE).await
+    // What runs either way needs no read of the switch.
+    permitted_while(action, false) || crate::features::is_on(db, crate::remote::PUSH_FEATURE).await
+}
+
+/// [`permitted`] for a given state of the switch (`push_on`); reads nothing.
+/// While it is off, only what neither sends nor adds a recipient runs: removing
+/// a device, and `push_visibility`, which the phone sends on a heartbeat and
+/// would otherwise be refused (audited and noticed) over and over.
+fn permitted_while(action: &str, push_on: bool) -> bool {
+    push_on || matches!(action, "push_unsubscribe" | "push_visibility")
 }
 
 pub async fn handle(ctx: &HandlerCtx, cmd: &CmdPayload) {
@@ -330,21 +335,26 @@ mod tests {
         assert!(!counts_as_subscribed(None, "K"));
     }
 
+    #[test]
+    fn only_unsubscribing_and_visibility_run_while_web_push_is_off() {
+        for action in ["push_config", "push_subscribe", "push_test", "push_unsubscribe", "push_visibility"] {
+            assert!(permitted_while(action, true), "{action}");
+            assert_eq!(permitted_while(action, false), matches!(action, "push_unsubscribe" | "push_visibility"), "{action}");
+        }
+    }
+
+    // Remote is locked off for this release: Web Push stays off with every switch stored on.
     #[tokio::test]
-    async fn only_unsubscribing_and_visibility_run_while_web_push_is_off() {
+    async fn web_push_stays_off_while_remote_is_unavailable() {
         use crate::commands::settings::set_setting;
         let db = store::tests::mem_db().await;
-        set_setting(&db, "feature.remote", "true").await.unwrap();
-        set_setting(&db, "feature.remote.remote_control", "true").await.unwrap();
-        set_setting(&db, "feature.remote.web_push", "false").await.unwrap();
+        for key in ["feature.remote", "feature.remote.remote_control", "feature.remote.web_push"] {
+            set_setting(&db, key, "true").await.unwrap();
+        }
         for action in ["push_config", "push_subscribe", "push_test"] {
             assert!(!permitted(&db, action).await, "{action}");
         }
         for action in ["push_unsubscribe", "push_visibility"] {
-            assert!(permitted(&db, action).await, "{action}");
-        }
-        set_setting(&db, "feature.remote.web_push", "true").await.unwrap();
-        for action in ["push_config", "push_subscribe", "push_test", "push_unsubscribe", "push_visibility"] {
             assert!(permitted(&db, action).await, "{action}");
         }
     }

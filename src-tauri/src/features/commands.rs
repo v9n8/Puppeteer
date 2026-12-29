@@ -33,13 +33,17 @@ pub(crate) async fn load(db: &Db) -> Result<Vec<ModuleState>, String> {
 /// Write one switch (its legacy key when it has one); returns the trees before
 /// and after.
 async fn set(db: &Db, id: &str, enabled: bool) -> Result<(Vec<ModuleState>, Vec<ModuleState>), String> {
-    let (key, locked) = match entry(id) {
-        Some((m, None)) => (m.key(), m.locked),
-        Some((m, Some(p))) => (p.key(m), p.locked),
+    let (key, locked, unavailable) = match entry(id) {
+        Some((m, None)) => (m.key(), m.locked, m.unavailable),
+        Some((m, Some(p))) => (p.key(m), p.locked, m.unavailable),
         None => return Err(format!("unknown feature: {id}")),
     };
     if locked {
         return Err(format!("feature is locked: {id}"));
+    }
+    // Refused both ways: the stored value is kept for when the module comes back.
+    if unavailable {
+        return Err(format!("feature is unavailable: {id}"));
     }
     let before = load(db).await?;
     set_setting(db, &key, &enabled.to_string()).await?;
@@ -87,8 +91,8 @@ pub async fn get_features(db: State<'_, Db>) -> Result<Vec<ModuleState>, String>
     load(db.inner()).await
 }
 
-/// Turn a module or prop (full id) on or off; returns the new tree. Locked and
-/// unknown ids are refused.
+/// Turn a module or prop (full id) on or off; returns the new tree. Locked,
+/// unavailable and unknown ids are refused.
 #[tauri::command]
 pub async fn set_feature(
     app: AppHandle,
@@ -207,8 +211,46 @@ mod tests {
         assert!(effective(&before, "text_tools.selection.translate"));
         assert!(!effective(&after, "text_tools.selection.translate"));
 
-        set(&db, "remote", true).await.unwrap();
-        assert_eq!(value(&db, "feature.remote").await.as_deref(), Some("true"));
+        // A module. Remote, locked off for this release, is refused (next test).
+        set(&db, "productivity", false).await.unwrap();
+        assert_eq!(value(&db, "feature.productivity").await.as_deref(), Some("false"));
+    }
+
+    #[tokio::test]
+    async fn unavailable_ids_are_refused_and_write_nothing() {
+        let db = db().await;
+        for key in ["feature.remote", "feature.remote.remote_control", "feature.remote.web_push"] {
+            set_setting(&db, key, "true").await.unwrap();
+        }
+        let count = || sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM settings").fetch_one(&db);
+        let rows = count().await.unwrap();
+        for id in ["remote", "remote.remote_control", "remote.web_push"] {
+            for enabled in [true, false] {
+                assert_eq!(set(&db, id, enabled).await.unwrap_err(), format!("feature is unavailable: {id}"));
+            }
+        }
+        assert_eq!(count().await.unwrap(), rows, "a refused write leaves no row");
+        for key in ["feature.remote", "feature.remote.remote_control", "feature.remote.web_push"] {
+            assert_eq!(value(&db, key).await.as_deref(), Some("true"), "{key} is kept");
+        }
+    }
+
+    #[tokio::test]
+    async fn reset_leaves_the_unavailable_module_alone() {
+        let fresh = db().await;
+        let db = db().await;
+        for key in ["feature.remote", "feature.remote.remote_control", "feature.remote.web_push"] {
+            set_setting(&db, key, "true").await.unwrap();
+        }
+        let preview = turned_off(&load(&db).await.unwrap(), &resolve(&default_rows()));
+        assert!(!preview.iter().any(|id| id.starts_with("remote")), "{preview:?}");
+        reset(&db).await.unwrap();
+        for key in ["feature.remote", "feature.remote.remote_control", "feature.remote.web_push"] {
+            assert_eq!(value(&db, key).await.as_deref(), Some("true"), "{key} is kept");
+        }
+        // Never written on a machine that had no row.
+        reset(&fresh).await.unwrap();
+        assert_eq!(value(&fresh, "feature.remote").await, None);
     }
 
     #[tokio::test]
@@ -245,7 +287,8 @@ mod tests {
     async fn reset_writes_fresh_install_values_including_legacy_keys() {
         let db = db().await;
         for (key, value) in [
-            ("feature.remote", "true"),
+            // Remote is locked off for this release, so another module stands for "on, reset to off".
+            ("feature.infra_access.vps", "true"),
             ("feature.productivity.calendar", "true"),
             ("feature.productivity", "false"),
             ("inbox_api_enabled", "true"),
@@ -263,11 +306,11 @@ mod tests {
         let fresh = resolve(&HashMap::new());
         assert!(turned_off(&after, &fresh).is_empty() && turned_off(&fresh, &after).is_empty());
         assert_eq!(turned_off(&before, &after), preview);
-        assert!(preview.contains(&"remote".to_string()));
+        assert!(preview.contains(&"infra_access.vps".to_string()));
         assert!(preview.contains(&"integrations.inbox_api".to_string()));
         assert!(!preview.contains(&"productivity.calendar".to_string()), "already off: module was off");
 
-        assert_eq!(value(&db, "feature.remote").await.as_deref(), Some("false"));
+        assert_eq!(value(&db, "feature.infra_access.vps").await.as_deref(), Some("false"));
         assert_eq!(value(&db, "feature.productivity").await.as_deref(), Some("true"));
         assert_eq!(value(&db, "feature.productivity.calendar").await.as_deref(), Some("false"));
         assert_eq!(value(&db, "inbox_api_enabled").await.as_deref(), Some("false"));

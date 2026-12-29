@@ -5,11 +5,13 @@
   },
   "error": {
     "disabled": "{name} đang tắt. Bật lại trong Cài đặt → Tính năng.",
-    "busy": "Cơ sở dữ liệu đang bận, thử lại sau ít giây."
+    "busy": "Cơ sở dữ liệu đang bận, thử lại sau ít giây.",
+    "unavailable": "{name} đang tạm tắt trong bản này."
   },
   "reason": {
     "locked": "Phần lõi, luôn bật.",
     "module_off": "Đang tắt vì module của nó tắt. Bật lại module thì trở về như cũ.",
+    "unavailable": "Tạm tắt trong bản này.",
     "missing_dependency": "Chạy ở mức giảm: thiếu {deps}."
   },
   "settings": {

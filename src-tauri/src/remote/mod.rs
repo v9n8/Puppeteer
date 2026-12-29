@@ -452,18 +452,39 @@ mod tests {
 
     #[test]
     fn agent_runs_only_when_enabled_and_switched_on() {
+        // The registry locks Remote off for this release, so the "switched on" side is a hand-built tree.
+        let built = |on: bool| {
+            let prop = features::PropState {
+                id: FEATURE.into(),
+                stored: Some(on),
+                effective: on,
+                locked: false,
+                unavailable: false,
+                default: false,
+                degraded: Vec::new(),
+                reason_key: None,
+            };
+            vec![ModuleState { module: "remote", enabled: true, locked: false, unavailable: false, props: vec![prop] }]
+        };
+        assert!(wants_agent(true, &built(true)));
+        assert!(!wants_agent(false, &built(true)), "turning the module back on does not connect by itself");
+        assert!(!wants_agent(true, &built(false)));
+
         let tree = |pairs: &[(&str, &str)]| {
             features::resolve(&pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect::<HashMap<_, _>>())
         };
-        let on = tree(&[("feature.remote", "true"), ("feature.remote.remote_control", "true")]);
-        assert!(wants_agent(true, &on));
-        assert!(!wants_agent(false, &on), "turning the module back on does not connect by itself");
         // Fresh install: the module and the prop are off.
         assert!(!wants_agent(true, &tree(&[])));
         let module_off = tree(&[("feature.remote", "false"), ("feature.remote.remote_control", "true")]);
         assert!(!wants_agent(true, &module_off));
         let prop_off = tree(&[("feature.remote", "true"), ("feature.remote.remote_control", "false")]);
         assert!(!wants_agent(true, &prop_off));
+        let all_on = tree(&[
+            ("feature.remote", "true"),
+            ("feature.remote.remote_control", "true"),
+            ("feature.remote.web_push", "true"),
+        ]);
+        assert!(!wants_agent(true, &all_on), "locked off for this release");
     }
 
     #[tokio::test]
@@ -471,12 +492,28 @@ mod tests {
         let db = push::store::tests::mem_db().await;
         // Fresh install: module and prop are off.
         assert_eq!(features::require(&db, FEATURE).await.unwrap_err(), "feature_disabled: remote.remote_control");
-        set_setting(&db, "feature.remote", "true").await.unwrap();
-        assert!(features::require(&db, FEATURE).await.is_err(), "the prop is still off");
-        set_setting(&db, "feature.remote.remote_control", "true").await.unwrap();
-        assert_eq!(features::require(&db, FEATURE).await, Ok(()));
-        set_setting(&db, "feature.remote", "false").await.unwrap();
-        assert!(features::require(&db, FEATURE).await.is_err(), "module off wins over the prop");
+        // Locked off for this release: no stored switch turns it on. "Module off beats the prop"
+        // is covered on a module that can switch (`features::tests::module_switch_keeps_prop_choices`).
+        for module in ["true", "false"] {
+            for prop in ["true", "false"] {
+                set_setting(&db, "feature.remote", module).await.unwrap();
+                set_setting(&db, "feature.remote.remote_control", prop).await.unwrap();
+                let refused = features::require(&db, FEATURE).await.unwrap_err();
+                assert_eq!(refused, "feature_disabled: remote.remote_control", "module {module}, prop {prop}");
+            }
+        }
+    }
+
+    /// What `remote_status` reports as `enabled`: a stored `remote_enabled` alone
+    /// must not light the sidebar indicator while the feature is off.
+    #[tokio::test]
+    async fn the_agent_is_not_wanted_while_remote_is_unavailable() {
+        let db = push::store::tests::mem_db().await;
+        for key in [KEY_ENABLED, "feature.remote", "feature.remote.remote_control", "feature.remote.web_push"] {
+            set_setting(&db, key, "true").await.unwrap();
+        }
+        assert!(!agent_wanted(&db).await);
+        assert_eq!(get_setting(&db, KEY_ENABLED).await.as_deref(), Some("true"), "the owner's choice is kept");
     }
 
     #[tokio::test]

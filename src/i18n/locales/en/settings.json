@@ -32,7 +32,7 @@
     "backup": "Backup"
   },
   "devicesBeta": {
-    "notice": "Beta: the relay and Remote Control (device pairing, Web Push) cannot be used yet. The relay is not deployed on a VPS and has not been tested."
+    "notice": "Remote Control is turned off in this release: the relay is not deployed or fully tested yet. It will come back once ready. Backup works as usual."
   },
   "general": {
     "themeSystem": "System",

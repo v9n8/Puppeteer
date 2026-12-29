@@ -20,6 +20,8 @@ import {
   featureRows,
   filterByFeature,
   isFeatureOn,
+  isFeatureUnavailable,
+  isModuleAvailable,
   menuActionFeature,
   pickAvailable,
   popoutFeature,
@@ -126,6 +128,42 @@ test('unknown ids and an empty (not yet loaded) tree are off', () => {
   }
   assert.equal(isFeatureOn([], 'productivity'), false)
   assert.equal(isFeatureOn([], 'productivity.notes'), false)
+})
+
+// Shaped like resolve() for a module locked off for this release, every switch stored on.
+const remoteTree = [
+  {
+    module: 'remote',
+    enabled: false,
+    locked: false,
+    unavailable: true,
+    props: [
+      prop('remote.remote_control', false, { stored: true, unavailable: true, reason_key: 'features.reason.unavailable' }),
+      prop('remote.web_push', false, { stored: true, default: true, unavailable: true, reason_key: 'features.reason.unavailable' }),
+    ],
+  },
+  ...tree,
+]
+
+test('isFeatureUnavailable: a module locked off and its props; anything else, or no tree, is not', () => {
+  for (const id of ['remote', 'remote.remote_control', 'remote.web_push']) {
+    assert.equal(isFeatureUnavailable(remoteTree, id), true, id)
+    assert.equal(isFeatureOn(remoteTree, id), false, id)
+  }
+  for (const id of ['productivity', 'productivity.notes', 'code_hosting.pr_inbox', 'nope', '']) {
+    assert.equal(isFeatureUnavailable(remoteTree, id), false, id)
+  }
+  assert.equal(isFeatureUnavailable([], 'remote'), false, 'not loaded yet')
+  assert.equal(isFeatureUnavailable(tree, 'productivity'), false, 'a tree without the field')
+})
+
+test('isModuleAvailable fails closed: only a loaded module that is not locked off', () => {
+  assert.equal(isModuleAvailable(remoteTree, 'productivity'), true)
+  assert.equal(isModuleAvailable(remoteTree, 'code_hosting'), true, 'switched off is still offered: its switch can turn it on')
+  assert.equal(isModuleAvailable(remoteTree, 'remote'), false, 'locked off')
+  assert.equal(isModuleAvailable(remoteTree, 'nope'), false)
+  assert.equal(isModuleAvailable([], 'remote'), false, 'not loaded, or failed to load')
+  assert.equal(isModuleAvailable([{ ...remoteTree[0], unavailable: false }], 'remote'), true)
 })
 
 test('filterByFeature keeps ungated items and those whose feature is on', () => {
@@ -357,6 +395,22 @@ test('featureRows: a locked module edits nothing', () => {
   assert.deepEqual(featureRows([]), [])
 })
 
+test('featureRows: a module locked off shows every switch off and locked, stored values aside', () => {
+  const [remote] = featureRows(remoteTree)
+  assert.deepEqual(
+    { checked: remote.checked, editable: remote.editable, locked: remote.locked, unavailable: remote.unavailable, onCount: remote.onCount },
+    { checked: false, editable: false, locked: false, unavailable: true, onCount: 0 },
+  )
+  for (const p of remote.props) {
+    assert.deepEqual(
+      { checked: p.checked, editable: p.editable, muted: p.muted, reasonKey: p.reasonKey },
+      { checked: false, editable: false, muted: true, reasonKey: 'features.reason.unavailable' },
+      p.id,
+    )
+  }
+  assert.equal(featureRows(tree)[0].unavailable, false, 'any other module')
+})
+
 // Settings → Features names every module and prop; a missing label would show
 // the raw i18n key.
 test('every registry id has a label in en and vi', () => {
@@ -484,6 +538,8 @@ test('the feature error messages exist in en and vi', () => {
     const messages = JSON.parse(read(`../../i18n/locales/${locale}/features.json`))
     assert.match(messages.error.disabled, /\{name\}/, `${locale}: disabled names the feature`)
     assert.equal(typeof messages.error.busy, 'string', `${locale}: busy`)
+    assert.match(messages.error.unavailable, /\{name\}/, `${locale}: unavailable names the feature`)
+    assert.equal(typeof messages.reason.unavailable, 'string', `${locale}: reason.unavailable`)
   }
 })
 

@@ -8,7 +8,8 @@
 //      and for a labelKey / keywordsKey missing in en or vi;
 //   3. `labelKey` is a full i18n key (any namespace); `keywordsKey` points at a comma
 //      list of synonyms under settings.searchKeywords; `tab` is the tab of the section
-//      that holds the row (see TAB_LABEL_KEY in settingsSearch.ts).
+//      that holds the row (see TAB_LABEL_KEY in settingsSearch.ts); `module` is the feature
+//      module whose screen holds the row: the row is left out unless the tree offers that module.
 // Every section is also found by its own name, without being listed as a row.
 import type { SettingsSectionId } from './settingsSections.ts'
 
@@ -18,6 +19,8 @@ export interface SearchRow {
   labelKey: string
   tab?: string
   keywordsKey?: string
+  /** Feature module whose screen holds the row; left out unless the tree offers it. */
+  module?: string
 }
 
 const kw = (id: string) => `settings.searchKeywords.${id}`
@@ -122,13 +125,13 @@ export const SETTINGS_SEARCH_ROWS: Record<SettingsSectionId, SearchRow[]> = {
     { id: 'inbox-status', labelKey: 'settings.inboxApi.status', keywordsKey: kw('inbox') },
   ],
   devices: [
-    { id: 'devices-relayUrl', labelKey: 'remote.settings.relayUrl', keywordsKey: kw('relay') },
-    { id: 'devices-authToken', labelKey: 'remote.settings.authToken', keywordsKey: kw('relay') },
-    { id: 'devices-deviceName', labelKey: 'remote.settings.deviceName' },
-    { id: 'devices-masterPassword', labelKey: 'remote.settings.masterPassword' },
-    { id: 'devices-legacyLoginSalt', labelKey: 'remote.settings.legacySalt' },
-    { id: 'devices-remoteKeepAwake', labelKey: 'remote.settings.keepAwake', tab: 'remote' },
-    { id: 'devices-checkRelay', labelKey: 'remote.settings.checkRelay', keywordsKey: kw('relay') },
+    { id: 'devices-relayUrl', labelKey: 'remote.settings.relayUrl', keywordsKey: kw('relay'), module: 'remote' },
+    { id: 'devices-authToken', labelKey: 'remote.settings.authToken', keywordsKey: kw('relay'), module: 'remote' },
+    { id: 'devices-deviceName', labelKey: 'remote.settings.deviceName', module: 'remote' },
+    { id: 'devices-masterPassword', labelKey: 'remote.settings.masterPassword', module: 'remote' },
+    { id: 'devices-legacyLoginSalt', labelKey: 'remote.settings.legacySalt', module: 'remote' },
+    { id: 'devices-remoteKeepAwake', labelKey: 'remote.settings.keepAwake', tab: 'remote', module: 'remote' },
+    { id: 'devices-checkRelay', labelKey: 'remote.settings.checkRelay', keywordsKey: kw('relay'), module: 'remote' },
     { id: 'devices-backup', labelKey: 'settings.backup.title', tab: 'backup', keywordsKey: kw('backup') },
   ],
   storage: [

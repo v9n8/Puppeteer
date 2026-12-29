@@ -79,3 +79,39 @@ fn an_ended_session_is_forgotten_before_the_db_wait() {
     let (forget, db) = (forget.expect("forget call is gone"), db.expect("forget_session call is gone"));
     assert!(forget < db, "remote_end_session waits on the DB before it forgets the credential");
 }
+
+/// The body of the command `name` in `src`, up to the next command or the tests.
+fn command_body<'a>(src: &'a str, name: &str) -> &'a str {
+    let start = src.find(&format!("pub async fn {name}(")).unwrap_or_else(|| panic!("{name} is gone"));
+    let body = &src[start..];
+    let end = ["#[tauri::command]", "#[cfg(test)]"].iter().filter_map(|m| body.find(m)).min();
+    &body[..end.unwrap_or(body.len())]
+}
+
+/// Commands that reach the relay are refused by the feature switch itself, before they read the
+/// relay URL or the Keychain token, not only because the agent cannot run without it.
+#[test]
+fn relay_commands_check_the_feature_first() {
+    let gate = "crate::features::require(db.inner(), remote::FEATURE).await?;";
+    for (src, name, first_use) in [
+        (include_str!("commands.rs"), "remote_create_session_link", "remote::KEY_RELAY_URL"),
+        (include_str!("relay_check.rs"), "remote_check_relay", "remote::keychain::auth_token()"),
+    ] {
+        let body = command_body(src, name);
+        let at = body.find(gate).unwrap_or_else(|| panic!("{name} lost its feature gate"));
+        let used = body.find(first_use).unwrap_or_else(|| panic!("{name}: anchor {first_use} is gone"));
+        assert!(at < used, "{name} reaches the relay before checking the feature");
+    }
+}
+
+/// While the feature is off, a stale window's "disable" keeps the owner's stored choice.
+#[tokio::test]
+async fn disabling_while_the_feature_is_off_keeps_the_stored_choice() {
+    use crate::remote::{get_setting, set_setting, KEY_ENABLED};
+    let db = crate::remote::push::store::tests::mem_db().await;
+    for key in [KEY_ENABLED, "feature.remote", "feature.remote.remote_control"] {
+        set_setting(&db, key, "true").await.unwrap();
+    }
+    super::persist_disabled(&db).await.unwrap();
+    assert_eq!(get_setting(&db, KEY_ENABLED).await.as_deref(), Some("true"));
+}

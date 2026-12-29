@@ -3,7 +3,9 @@
 // imports (settingsSections.ts only brings its icons) so `node --test` can run it. The rows come from settingsSearchRows.ts;
 // each section is found by its own name on top of them, and each Features switch from the tree.
 import { foldText } from './commandPalette.ts'
-import { featureLabelKey, featureRows, filterByFeature, isFeatureOn, type FeatureTree } from './featureGate.ts'
+import {
+  featureLabelKey, featureRows, filterByFeature, isFeatureOn, isModuleAvailable, type FeatureTree,
+} from './featureGate.ts'
 import { featureRowId, switchesToFlip } from './featureHint.ts'
 import type { SearchRow } from './settingsSearchRows.ts'
 import { groupLabelKey, type SettingsGroupId, type SettingsSectionId } from './settingsSections.ts'
@@ -56,7 +58,9 @@ export interface SearchEntry {
 
 /**
  * Entries for every section (by name), every declared row and, right after the
- * rows of Features, every module and visible switch of `tree`.
+ * rows of Features, every module and visible switch of `tree`. A row of a module
+ * the tree does not offer (locked off, or the tree not loaded) is left out, as
+ * its screen does not show it.
  */
 export function settingsSearchIndex(
   sections: readonly SectionLike[],
@@ -78,6 +82,7 @@ export function settingsSearchIndex(
       extraFolded: '',
     })
     for (const r of rows[s.id] ?? []) {
+      if (r.module && !isModuleAvailable(tree, r.module)) continue
       const label = t(r.labelKey)
       out.push({
         ...base,

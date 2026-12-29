@@ -32,7 +32,7 @@
     "backup": "Sao lưu"
   },
   "devicesBeta": {
-    "notice": "Beta: relay và Điều khiển từ xa (ghép thiết bị, Web Push) chưa dùng được. Relay chưa được triển khai lên VPS và chưa được test."
+    "notice": "Điều khiển từ xa đang tắt trong bản này: relay chưa được triển khai và test đầy đủ. Tính năng sẽ được mở lại khi sẵn sàng. Sao lưu vẫn dùng bình thường."
   },
   "general": {
     "themeSystem": "Theo hệ thống",

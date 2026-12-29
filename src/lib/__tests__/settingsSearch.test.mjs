@@ -140,7 +140,10 @@ test('search terms of the acceptance list all find something', () => {
     'font', 'theme', 'phím', 'shortcut', 'ghim', 'MCP', 'flag', 'model', 'quota', 'giới hạn', 'relay',
     'xác thực tất cả', 'phiên bản', 'version', 'cập nhật', 'có gì mới', 'sao lưu', 'backup', 'memory', 'dịch',
   ]
-  for (const w of words) assert.ok(find(w).length > 0, `no result for "${w}"`)
+  // With Remote offered by the tree: its Relay rows are hidden otherwise (see the end of this file).
+  const tree = [...treeAll(true), { module: 'remote', enabled: true, locked: false, unavailable: false, props: [] }]
+  const idx = settingsSearchIndex(SETTINGS_SECTIONS, SETTINGS_SEARCH_ROWS, t, tEn, tree)
+  for (const w of words) assert.ok(searchSettings(idx, w, tree).length > 0, `no result for "${w}"`)
 })
 
 // ── The index is complete and true ──────────────────────────────────────────
@@ -304,4 +307,40 @@ test('with every switch on, old queries give the old results plus switch results
 test('the switch index still caps results', () => {
   const on = treeCh(true, true)
   assert.ok(searchSettings(idxFor(on), 'a', on).length <= MAX_SEARCH_RESULTS)
+})
+
+// ── A module locked off for this release ────────────────────────────────────
+
+const RELAY_ROWS = [
+  'devices-relayUrl', 'devices-authToken', 'devices-deviceName', 'devices-masterPassword',
+  'devices-legacyLoginSalt', 'devices-remoteKeepAwake', 'devices-checkRelay',
+]
+const remoteTree = (unavailable) => [
+  ...treeAll(true),
+  { module: 'remote', enabled: !unavailable, locked: false, unavailable, props: [prop('remote.remote_control', !unavailable)] },
+]
+
+test('Relay and Remote rows are left out unless the tree offers Remote; Backup stays', () => {
+  const off = ids(idxFor(remoteTree(true)))
+  for (const id of RELAY_ROWS) assert.ok(!off.includes(id), `${id} still listed`)
+  assert.ok(off.includes('devices-backup') && off.includes('section:devices'))
+  const hits = searchSettings(idxFor(remoteTree(true)), 'relay', remoteTree(true))
+  assert.ok(!hits.some((e) => e.tab === 'remote' || RELAY_ROWS.includes(e.id)), ids(hits).join(', '))
+  assert.ok(ids(searchSettings(idxFor(remoteTree(true)), 'backup', remoteTree(true))).includes('devices-backup'))
+
+  const on = ids(idxFor(remoteTree(false)))
+  for (const id of RELAY_ROWS) assert.ok(on.includes(id), `${id} missing while Remote is available`)
+  // Fails closed: before the tree loads (or when it failed to), the Devices page shows no Relay card.
+  for (const id of RELAY_ROWS) assert.ok(!ids(index).includes(id), `${id} listed before the tree loads`)
+  for (const id of RELAY_ROWS) assert.ok(!ids(idxFor(treeAll(true))).includes(id), `${id} listed with no remote module in the tree`)
+})
+
+test('a row module names a module of the backend registry', () => {
+  const src = readFileSync(new URL('../../../src-tauri/src/features/mod.rs', import.meta.url), 'utf8')
+  const registry = src.split('pub static MODULES')[1].split('\n];')[0]
+  const modules = new Set([...registry.matchAll(/Module \{\s*(?:\/\/[^\n]*\s*)*id: "(\w+)"/g)].map((m) => m[1]))
+  assert.ok(modules.has('remote') && modules.has('productivity'), 'registry parsed')
+  const rows = Object.values(SETTINGS_SEARCH_ROWS).flat().filter((r) => r.module)
+  assert.deepEqual(rows.map((r) => r.id).sort(), [...RELAY_ROWS].sort())
+  for (const r of rows) assert.ok(modules.has(r.module), `${r.id}: unknown module ${r.module}`)
 })
