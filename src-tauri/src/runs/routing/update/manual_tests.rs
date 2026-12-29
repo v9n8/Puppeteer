@@ -15,7 +15,7 @@ fn rung(slug: &str, efforts: &[&str]) -> Rung {
 }
 
 fn codex(model: &str, effort: &str) -> CodexTier {
-    CodexTier { model: model.into(), effort: effort.into() }
+    CodexTier { model: Some(model.into()), effort: effort.into() }
 }
 
 fn t(model: Model, effort: Effort) -> Option<Tier> {
@@ -392,4 +392,38 @@ async fn the_table_rows_carry_their_codex_floor() {
     let review = wire["table"].as_array().unwrap().iter().find(|r| r["kind"] == "review").unwrap().clone();
     assert_eq!(review["codex_floor"], json!({"model": "gpt-b", "effort": "low"}));
     assert!(wire["table"][0].get("codex_floor").is_none(), "absent when none");
+}
+
+fn effort_only(effort: &str) -> CodexTier {
+    CodexTier { model: None, effort: effort.into() }
+}
+
+/// An effort-only cell names no model, so nothing is off and the list need not
+/// be known; its Codex floor (and a floor naming no model) is dropped.
+#[test]
+fn an_effort_only_cell_saves_and_drops_its_codex_floor() {
+    let unknown = ActiveModels { claude: Model::ALL.to_vec(), ..ActiveModels::default() };
+    for active in [all_on(), unknown] {
+        let mut table = v1_table();
+        row(&mut table, "search").codex = Some(effort_only("low"));
+        row(&mut table, "implement").codex = Some(effort_only("xhigh"));
+        assert_eq!(validate(table.clone(), &v1_table(), &active), Ok(table.clone()), "{active:?}");
+
+        let mut floored = table.clone();
+        row(&mut floored, "search").codex_floor = Some(codex("gpt-b", "low"));
+        row(&mut floored, "implement").codex_floor = Some(effort_only("low"));
+        assert_eq!(validate(floored, &v1_table(), &active), Ok(table), "{active:?}");
+    }
+    let mut table = v1_table();
+    let review = row(&mut table, "review");
+    (review.codex, review.codex_floor) = (Some(codex("gpt-b", "high")), Some(effort_only("low")));
+    let saved = validate(table, &v1_table(), &all_on()).unwrap();
+    assert_eq!(saved.iter().find(|r| r.kind == "review").unwrap().codex_floor, None, "a floor names a slug");
+}
+
+#[test]
+fn an_effort_only_cell_with_an_unknown_effort_is_refused() {
+    let mut table = v1_table();
+    row(&mut table, "search").codex = Some(effort_only("minimal"));
+    assert!(validate(table, &v1_table(), &all_on()).unwrap_err().starts_with("routing_codex_effort:search: "));
 }

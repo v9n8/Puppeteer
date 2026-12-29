@@ -508,3 +508,41 @@ test('a Codex floor on a slug that is off or an effort it lacks blocks the save'
   assert.deepEqual(rowProblems([r(tier('gpt-b', 'low'))], o), {})
   assert.deepEqual(rowProblems([r(tier('gpt-off', 'medium'), tier('gpt-a', 'low'))], o), { plan: 'codex_effort' }, 'the cell first')
 })
+
+// ---- Effort-only Codex cells (no model: the sub-agent runs on the session's model) ----
+
+const { CODEX_LEVELS, CODEX_SESSION, CODEX_SESSION_TEXT } = await import('../routing.ts')
+const effortOnly = (effort) => ({ effort })
+
+test('an effort-only Codex move reads with the session token, never undefined or a bare effort', () => {
+  const head = tier('gpt-head', 'low')
+  const converted = { ...change('search', null, null), codex: { from: head, to: effortOnly('low'), floor: { from: head, to: null } } }
+  const text = changeText(converted)
+  assert.equal(text, 'search (codex): gpt-head/low → (session)/low, ≥ —')
+  assert.doesNotMatch(text, /undefined|[ >]\/low/)
+  assert.notEqual(text, changeText({ ...change('search', null, null), codex: { from: head, to: head, floor: { from: head, to: null } } }))
+  assert.equal(CODEX_SESSION_TEXT, '(session)')
+  assert.equal(noticeSummary([{ ...change('docs', null, null), codex: { from: null, to: effortOnly('low') } }]), 'docs (codex): — → (session)/low')
+})
+
+test('an effort-only cell is a table value of its own', () => {
+  assert.notEqual(tierValue(effortOnly('low')), tierValue(tier('gpt-head', 'low')))
+  assert.notEqual(tierValue(effortOnly('low')), '')
+  assert.deepEqual(parseTierValue(tierValue(effortOnly('low'))), effortOnly('low'))
+  const one = (codex) => [row('search', tier('sonnet', 'low'), null, codex)]
+  assert.equal(sameTable(one(effortOnly('low')), one(tier('gpt-head', 'low'))), false)
+  assert.equal(sameTable(one(effortOnly('low')), one(effortOnly('low'))), true)
+  assert.deepEqual(codexKeepOrClear(effortOnly('low')), [tierValue(effortOnly('low'))])
+})
+
+test('an effort-only cell is no row problem; an effort outside the levels is', () => {
+  const o = options()
+  assert.deepEqual(rowProblems([row('search', tier('sonnet', 'low'), null, effortOnly('low'))], o), {})
+  assert.deepEqual(rowProblems([row('implement', tier('opus', 'medium'), null, effortOnly('xhigh'))], o), {})
+  assert.deepEqual(rowProblems([row('search', tier('sonnet', 'low'), null, effortOnly('minimal'))], o), { search: 'codex_effort' })
+  const codexFloor = tier('gpt-a', 'medium')
+  const warn = (rows) => floorWarnings(rows, {}, codexFloor)
+  assert.deepEqual(warn([row('search', null, null, effortOnly('low')), row('docs', null, null, effortOnly('low'))]), [])
+  assert.deepEqual(warn([row('implement', null, null, effortOnly('high'))]), [{ kind: 'implement', engine: 'codex', floor: codexFloor }], 'a warning, not a block')
+  assert.deepEqual(codexEffortChoices(o, CODEX_SESSION), CODEX_LEVELS)
+})

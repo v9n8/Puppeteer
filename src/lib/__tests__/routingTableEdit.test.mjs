@@ -368,11 +368,11 @@ test('the Codex Minimum wording: refused save, the app-floor warning, the unknow
   assert.equal(en.warnCodex, "{kind}: Codex below the app's Minimum {floor}.")
   assert.equal(
     vi.codexUnknown,
-    'Không có model Codex nào đang bật, hoặc Codex chưa liệt kê model (Cài đặt › Model): các ô Codex chỉ giữ nguyên hoặc xoá. Nếu mọi model Codex đều tắt, giữ ô Codex sẽ khiến Lưu bị từ chối.',
+    'Không có model Codex nào đang bật, hoặc Codex chưa liệt kê model (Cài đặt › Model): các ô Codex chỉ giữ nguyên hoặc xoá. Nếu mọi model Codex đều tắt, giữ ô Codex có ghi model sẽ khiến Lưu bị từ chối.',
   )
   assert.equal(
     en.codexUnknown,
-    'No Codex model is on, or Codex has not listed its models yet (Settings › Model): the Codex cells can only be kept or cleared. If every Codex model is off, a kept cell makes Save fail.',
+    'No Codex model is on, or Codex has not listed its models yet (Settings › Model): the Codex cells can only be kept or cleared. If every Codex model is off, a kept cell that names a model makes Save fail.',
   )
 })
 
@@ -406,4 +406,64 @@ test('a draft is changed only when it differs from what is stored, or from its s
   const edited = opened.map((r) => ({ ...r }))
   edited[0] = { ...edited[0], floor: null }
   assert.equal(draftChanged(edited, stored, snap), true, 'CHOOSE draft with another cell changed')
+})
+
+// ---- Effort-only Codex cells ("Same as the session") ----
+
+const { CODEX_SESSION, codexKeepOrClear } = await import('../routing.ts')
+const { keepLabel } = await import('../routingTableEdit.ts')
+const effortOnly = (effort) => ({ effort })
+const SESSION = 'Same as the session'
+const searchRow = (codex) => ({ kind: 'search', tier: tier('sonnet', 'low'), floor: null, codex, codex_floor: null })
+
+test('an effort-only cell drafts as the session choice and saves without a model', () => {
+  for (const o of [undefined, options(), options({ codex: [] })]) {
+    assert.deepEqual(rowDraft(searchRow(effortOnly('low')), o).codex, side(CODEX_SESSION, 'low'))
+  }
+  const saved = rowRule(rowDraft(searchRow(effortOnly('low')), options()))
+  assert.deepEqual(saved.codex, effortOnly('low'))
+  assert.equal(saved.codex_floor, null)
+  assert.deepEqual(effortChoices('codex', options(), CODEX_SESSION), ['low', 'medium', 'high', 'xhigh'])
+})
+
+test('a slug turns an effort-only cell into a normal one; the session choice turns it back', () => {
+  const o = options()
+  let r = pickInRow(rowDraft(searchRow(effortOnly('low')), o), 'codex', at('tier', 'model'), 'gpt-b', o)
+  assert.deepEqual([r.row.codex, r.row.codex_floor], [side('gpt-b', 'low'), null], 'the Minimum stays empty')
+  r = pickInRow(r.row, 'codex', at('floor', 'model'), 'gpt-b', o)
+  assert.deepEqual(r.row.codex_floor, side('gpt-b', 'low'))
+  r = pickInRow(r.row, 'codex', at('tier', 'model'), CODEX_SESSION, o)
+  assert.deepEqual([r.row.codex, r.row.codex_floor, r.cleared], [side(CODEX_SESSION, 'low'), null, null])
+  assert.deepEqual(rowRule(r.row).codex, effortOnly('low'))
+  r = pickInRow(r.row, 'codex', at('tier', 'effort'), 'xhigh', o)
+  assert.deepEqual(rowRule(r.row).codex, effortOnly('xhigh'))
+  // An empty cell: effort medium, no Minimum.
+  r = pickInRow(rowDraft(row('test', tier('sonnet', 'medium')), o), 'codex', at('tier', 'model'), CODEX_SESSION, o)
+  assert.deepEqual([r.row.codex, r.row.codex_floor], [side(CODEX_SESSION, 'medium'), null])
+})
+
+test('the dots and the side text show an effort-only cell by the session label', () => {
+  const head = tier('gpt-head', 'low')
+  const change = { kind: 'search', from: null, to: null, basis: null, codex: { from: head, to: effortOnly('low'), floor: { from: head, to: null } } }
+  const version = { version: 5, created_at: '', source: 'app', text: '', changes: [change] }
+  assert.deepEqual(changedCells(version), { search: { codex: { before: head }, codex_floor: { before: head } } })
+  const back = { ...change, codex: { from: effortOnly('low'), to: head } }
+  assert.deepEqual(changedCells({ ...version, changes: [back] }), { search: { codex: { before: effortOnly('low') } } })
+  assert.equal(sideText(effortOnly('low'), SESSION), 'Same as the session / low')
+  assert.equal(sideText(side(CODEX_SESSION, 'low'), SESSION), 'Same as the session / low')
+  assert.equal(sideText(head, SESSION), 'gpt-head / low')
+})
+
+test('with the Codex list unknown an effort-only cell is kept or cleared, by the session label', () => {
+  const keep = codexKeepOrClear(effortOnly('low'))
+  assert.equal(keep.length, 1)
+  assert.equal(keepLabel(keep[0], SESSION), 'Same as the session / low')
+  assert.equal(keepLabel('gpt-a/high', SESSION), 'gpt-a/high')
+  const d = rowDraft(searchRow(effortOnly('low')), options({ codex: [] }))
+  let r = keepInRow(d, 'codex', '')
+  assert.deepEqual([r.codex, r.codex_floor], [null, null])
+  r = keepInRow(r, 'codex', keep[0])
+  assert.deepEqual(r.codex, side(CODEX_SESSION, 'low'))
+  assert.deepEqual(rowRule(r).codex, effortOnly('low'))
+  assert.deepEqual(codexKeepOrClear(null), [], 'an empty cell: nothing to create')
 })

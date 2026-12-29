@@ -86,7 +86,7 @@ async fn get_with(db: &Db, active: &ActiveModels) -> Result<RoutingTable, String
         auto_update: super::setting(db, AUTO_SETTING).await.as_deref().map(str::trim) != Some("false"),
         options: TableOptions { claude: active.claude.clone(), claude_efforts: Effort::ALL.to_vec(), codex: active.codex.clone() },
         app_floor: FLOOR_KINDS.iter().map(|kind| (kind.to_string(), app_floor())).collect(),
-        codex_floor: codex_ladder::floor(&active.codex).map(|(model, effort)| CodexTier { model, effort }),
+        codex_floor: codex_ladder::floor(&active.codex).map(|(model, effort)| CodexTier { model: Some(model), effort }),
         base: newest_app_made(db).await?.map(|(version, _)| version),
     })
 }
@@ -173,8 +173,10 @@ pub fn validate(mut submitted: Vec<KindRule>, current: &[KindRule], active: &Act
         return Err(format!("routing_kind_missing:{k}: Task kind {k} has no row."));
     }
     // The UI sends a row back whole, so a cleared Codex cell may leave its
-    // floor behind: the floor goes with the cell.
-    for rule in submitted.iter_mut().filter(|r| r.codex.is_none()) {
+    // floor behind: the floor goes with the cell. So does the floor of an
+    // effort-only cell (no slug to hold one on), and a floor naming no slug.
+    let names_a_model = |t: &Option<CodexTier>| t.as_ref().is_some_and(|t| t.model.is_some());
+    for rule in submitted.iter_mut().filter(|r| !names_a_model(&r.codex) || !names_a_model(&r.codex_floor)) {
         rule.codex_floor = None;
     }
     for rule in &submitted {
@@ -202,22 +204,30 @@ fn check_row(rule: &KindRule, current: &[KindRule], active: &ActiveModels) -> Re
         }
     }
     let Some(cell) = &rule.codex else { return Ok(()) };
+    // Effort only names no model, so nothing can be off: only the level is checked.
+    if cell.model.is_none() {
+        let e = &cell.effort;
+        if codex_ladder::LEVELS.contains(&e.as_str()) {
+            return Ok(());
+        }
+        return Err(format!("routing_codex_effort:{k}: The {k} row's Codex effort {e} is not one a Codex run takes."));
+    }
     let stored = current.iter().find(|r| r.kind == *k);
     if !codex_slug_ok(cell, stored.and_then(|r| r.codex.as_ref()), active) {
-        let m = &cell.model;
+        let m = cell.model.as_deref().unwrap_or_default();
         return Err(format!("routing_codex_off:{k}: The {k} row's Codex model {m} is turned off in Settings › Model or not listed."));
     }
     if active.codex_known() && !active.codex_on(cell) {
-        let (m, e) = (&cell.model, &cell.effort);
+        let (m, e) = (cell.model.as_deref().unwrap_or_default(), &cell.effort);
         return Err(format!("routing_codex_effort:{k}: The {k} row's Codex model {m} does not take effort {e}."));
     }
     let Some(floor) = &rule.codex_floor else { return Ok(()) };
     if !codex_slug_ok(floor, stored.and_then(|r| r.codex_floor.as_ref()), active) {
-        let m = &floor.model;
+        let m = floor.model.as_deref().unwrap_or_default();
         return Err(format!("routing_codex_off:{k}: The {k} row's Codex floor model {m} is turned off in Settings › Model or not listed."));
     }
     if active.codex_known() && !active.codex_on(floor) {
-        let (m, e) = (&floor.model, &floor.effort);
+        let (m, e) = (floor.model.as_deref().unwrap_or_default(), &floor.effort);
         return Err(format!("routing_codex_effort:{k}: The {k} row's Codex floor model {m} does not take effort {e}."));
     }
     // Not comparable (a slug off the list, or never listed) is accepted: no refusal on a guess.
@@ -232,7 +242,7 @@ fn check_row(rule: &KindRule, current: &[KindRule], active: &ActiveModels) -> Re
 /// be checked.
 fn codex_slug_ok(tier: &CodexTier, stored: Option<&CodexTier>, active: &ActiveModels) -> bool {
     if active.codex_known() {
-        active.codex.iter().any(|r| r.slug == tier.model)
+        active.codex.iter().any(|r| tier.model.as_deref() == Some(r.slug.as_str()))
     } else {
         stored == Some(tier)
     }

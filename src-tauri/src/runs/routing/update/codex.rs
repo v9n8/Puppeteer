@@ -23,6 +23,9 @@ pub fn recompute(table: &[KindRule], stats: &Stats, list: &[Rung]) -> Vec<Change
         .iter()
         .filter_map(|rule| {
             let current = rule.codex.as_ref()?;
+            // Effort only: it runs on the session's model, so no stats are keyed by
+            // a slug of its own and there is no slug to step from.
+            let model = current.model.as_deref()?;
             let change = |to: CodexTier, basis: Option<Basis>| Change {
                 kind: rule.kind.clone(),
                 from: None,
@@ -40,15 +43,15 @@ pub fn recompute(table: &[KindRule], stats: &Stats, list: &[Rung]) -> Vec<Change
             if let Some(floor) = rule.codex_floor.as_ref().filter(below) {
                 return Some(change(floor.clone(), None));
             }
-            let key = TierKey::Codex { model: current.model.clone(), effort: current.effort.clone() };
+            let key = TierKey::Codex { model: model.to_string(), effort: current.effort.clone() };
             let here = stats.get(&(rule.kind.clone(), key)).copied().unwrap_or_default();
             if !fails_too_often(here) {
                 return None;
             }
-            let step = codex_ladder::next_up(Some(&current.model), Some(&current.effort), list)?;
+            let step = codex_ladder::next_up(Some(model), Some(&current.effort), list)?;
             // A step up goes up the same order the floor compares on, so from a
             // tier at or above its floor it cannot land below it.
-            let to = CodexTier { model: step.model.unwrap_or_else(|| current.model.clone()), effort: step.effort };
+            let to = CodexTier { model: Some(step.model.unwrap_or_else(|| model.to_string())), effort: step.effort };
             Some(change(to, Some(here)))
         })
         .collect()
@@ -68,7 +71,7 @@ mod tests {
     }
 
     fn tier(model: &str, effort: &str) -> CodexTier {
-        CodexTier { model: model.into(), effort: effort.into() }
+        CodexTier { model: Some(model.into()), effort: effort.into() }
     }
 
     fn table(codex: CodexTier) -> Vec<KindRule> {
@@ -199,6 +202,19 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// An effort-only cell runs on the session's model: no stats are keyed by
+    /// it and it has no slug to step from, so it is left as it is.
+    #[test]
+    fn an_effort_only_cell_is_never_stepped_up_or_given_a_model() {
+        let list = [rung("head"), rung("mini")];
+        let effort_only = CodexTier { model: None, effort: "low".into() };
+        for stats in [reworked(5, "head", "low"), stats(&(0..5).map(|_| DecisionRow { reworked: 1, ..codex_row("implement", "", "low") }).collect::<Vec<_>>())] {
+            assert!(recompute(&table(effort_only.clone()), &stats, &list).is_empty());
+            assert!(recompute(&floored(effort_only.clone(), tier("head", "medium")), &stats, &list).is_empty(), "a floor it cannot be ranked against");
+        }
+        assert_eq!(codex_ladder::next_up(None, Some("low"), &list).and_then(|s| s.model), None);
     }
 
     /// A revert's log names a floor or a Codex tier that changed, not only a tier.

@@ -36,7 +36,7 @@ mod tests {
     const OLD_CHANGES: &str = r#"[{"kind":"implement","from":{"model":"opus","effort":"medium"},"to":{"model":"opus","effort":"medium"},"basis":null,"floor":{"model":"opus","effort":"medium"},"codex":{"from":null,"to":{"model":"gpt-6.3-astra","effort":"medium"}}}]"#;
 
     fn tier(model: &str, effort: &str) -> CodexTier {
-        CodexTier { model: model.into(), effort: effort.into() }
+        CodexTier { model: Some(model.into()), effort: effort.into() }
     }
 
     fn with_floors(floor: impl Fn(&str) -> Option<CodexTier>) -> Vec<KindRule> {
@@ -56,6 +56,24 @@ mod tests {
         let json = serde_json::to_string(&floored).unwrap();
         assert!(json.contains(r#""codex":{"model":"gpt-6.3-astra","effort":"medium"},"codex_floor":{"model":"gpt-x","effort":"high"}}"#), "{json}");
         assert_eq!(serde_json::from_str::<Vec<KindRule>>(&json).unwrap(), floored);
+    }
+
+    /// An effort-only cell writes no `model` key and reads back the same, in a
+    /// table and in a version's changes; a cell with a model keeps its bytes.
+    #[test]
+    fn an_effort_only_cell_round_trips_without_a_model_key() {
+        for cell in [r#"{"model":"x","effort":"low"}"#, r#"{"effort":"low"}"#] {
+            let json = format!(r#"[{{"kind":"search","tier":null,"floor":null,"codex":{cell}}}]"#);
+            let table: Vec<KindRule> = serde_json::from_str(&json).unwrap();
+            assert_eq!(serde_json::to_string(&table).unwrap(), json);
+        }
+        let table: Vec<KindRule> = serde_json::from_str(r#"[{"kind":"search","tier":null,"floor":null,"codex":{"effort":"low"}}]"#).unwrap();
+        assert_eq!(table[0].codex, Some(CodexTier { model: None, effort: "low".into() }));
+        let changes = r#"[{"kind":"search","from":null,"to":null,"basis":null,"codex":{"from":{"model":"gpt-head","effort":"low"},"to":{"effort":"low"},"floor":{"from":{"model":"gpt-head","effort":"low"},"to":null}}}]"#;
+        let read: Vec<Change> = serde_json::from_str(changes).unwrap();
+        let to = read[0].codex.as_ref().and_then(|m| m.to.clone());
+        assert_eq!(to, Some(CodexTier { model: None, effort: "low".into() }));
+        assert_eq!(serde_json::to_string(&read).unwrap(), changes);
     }
 
     #[test]

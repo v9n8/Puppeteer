@@ -187,7 +187,7 @@ mod tests {
     async fn with_codex(db: &Db, slug: &str) {
         let (_, mut table) = current_table(db).await.unwrap();
         let implement = table.iter_mut().find(|r| r.kind == "implement").unwrap();
-        implement.codex = Some(CodexTier { model: slug.into(), effort: "medium".into() });
+        implement.codex = Some(CodexTier { model: Some(slug.into()), effort: "medium".into() });
         create_version(db, "app", &table, &[]).await.unwrap();
     }
 
@@ -210,7 +210,7 @@ mod tests {
         let version = reconcile(&db).await.unwrap().expect("a version");
         let (_, source, table) = newest(&db).await;
         assert_eq!(source, SOURCE);
-        assert_eq!(implement_codex(&table), Some(CodexTier { model: "gpt-a".into(), effort: "medium".into() }));
+        assert_eq!(implement_codex(&table), Some(CodexTier { model: Some("gpt-a".into()), effort: "medium".into() }));
         assert_eq!(setting(&db, NOTICE_SETTING).await, Some(version.to_string()));
         assert_eq!(reconcile(&db).await.unwrap(), None);
     }
@@ -230,7 +230,7 @@ mod tests {
         assert_eq!(reconcile(&db).await.unwrap(), None, "the default lists gpt-b");
         crate::commands::codex_accounts::set_default_account(&db, "x2").await.unwrap();
         assert!(reconcile(&db).await.unwrap().is_some());
-        assert_eq!(implement_codex(&newest(&db).await.2), Some(CodexTier { model: "gpt-a".into(), effort: "medium".into() }));
+        assert_eq!(implement_codex(&newest(&db).await.2), Some(CodexTier { model: Some("gpt-a".into()), effort: "medium".into() }));
     }
 
     /// No test has an app handle: the paths that change the list, the catalog or the

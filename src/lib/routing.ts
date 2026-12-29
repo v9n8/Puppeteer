@@ -116,18 +116,24 @@ export interface RoutingBasis {
   objective_successes: number
 }
 
+/** A Codex tier: a model slug and an effort; no `model` = effort only (the sub-agent runs on the session's model). */
+export interface RoutingCodexTier {
+  model?: string
+  effort: string
+}
+
 /** A move of a kind's Codex tier (model slug, effort); null = none. */
 export interface RoutingCodexMove {
-  from: RoutingTier | null
-  to: RoutingTier | null
+  from: RoutingCodexTier | null
+  to: RoutingCodexTier | null
   /** The kind's Codex floor moved; absent = unchanged. */
   floor?: RoutingCodexFloorMove | null
 }
 
 /** A move of a kind's Codex floor; null = none. */
 export interface RoutingCodexFloorMove {
-  from: RoutingTier | null
-  to: RoutingTier | null
+  from: RoutingCodexTier | null
+  to: RoutingCodexTier | null
 }
 
 /** One task kind's move; `basis` is null for a version made by going back or by the app. */
@@ -225,9 +231,12 @@ export type RoutingRecomputed =
 /** Emitted by the backend when a recompute made a new version. */
 export const ROUTING_UPDATED_EVENT = 'routing:policy_updated'
 
-/** `sonnet/low`; a kind with no tier (`other`) reads `—`. */
-export function tierText(tier: RoutingTier | null): string {
-  return tier ? `${tier.model}/${tier.effort}` : '—'
+/** The model of an effort-only Codex tier in the compact text: never a slug (no slug has parentheses). */
+export const CODEX_SESSION_TEXT = '(session)'
+
+/** `sonnet/low`; an effort-only Codex tier `(session)/low`; a kind with no tier (`other`) reads `—`. */
+export function tierText(tier: RoutingCodexTier | null): string {
+  return tier ? `${tier.model ?? CODEX_SESSION_TEXT}/${tier.effort}` : '—'
 }
 
 /** The Claude part of a move; null when only the Codex tier moved. */
@@ -312,9 +321,9 @@ export interface RoutingKindRule {
   kind: string
   tier: RoutingTier | null
   floor: RoutingTier | null
-  codex?: RoutingTier | null
+  codex?: RoutingCodexTier | null
   /** The kind's Codex floor; absent or null = none (always none without `codex`). */
-  codex_floor?: RoutingTier | null
+  codex_floor?: RoutingCodexTier | null
 }
 
 /** A Codex slug that is on, with the efforts it takes (codex_ladder.rs `Rung`). */
@@ -376,14 +385,21 @@ export const CLAUDE_EFFORTS = ['low', 'medium', 'high']
 /** codex_ladder.rs `LEVELS`. */
 export const CODEX_LEVELS = ['low', 'medium', 'high', 'xhigh']
 
-/** A tier as a select value: `sonnet/low`; none = `''`. */
-export function tierValue(t: RoutingTier | null | undefined): string {
-  return t ? `${t.model}/${t.effort}` : ''
+/**
+ * The model value of an effort-only Codex cell ("Same as the session") in the
+ * draft and in a select: matches no slug and neither the empty nor the "Choose…" value.
+ */
+export const CODEX_SESSION = '\u0000session'
+
+/** A tier as a select value: `sonnet/low`, effort only `CODEX_SESSION/low`; none = `''`. */
+export function tierValue(t: RoutingCodexTier | null | undefined): string {
+  return t ? `${t.model ?? CODEX_SESSION}/${t.effort}` : ''
 }
 
-export function parseTierValue(v: string): RoutingTier | null {
+export function parseTierValue(v: string): RoutingCodexTier | null {
   const [model, effort] = v.split('/')
-  return model && effort ? { model, effort } : null
+  if (!model || !effort) return null
+  return model === CODEX_SESSION ? { effort } : { model, effort }
 }
 
 /** A Claude tier's step on the 9-step ladder (update.rs `rung`); -1 for a name it lacks. */
@@ -397,8 +413,9 @@ export function codexSlugChoices(o: RoutingTableOptions): string[] {
   return o.codex.map((r) => r.slug)
 }
 
-/** The efforts `slug` takes; none for a slug that is not on. */
+/** The efforts `slug` takes; none for a slug that is not on; every level for an effort-only cell (no slug to ask). */
 export function codexEffortChoices(o: RoutingTableOptions, slug: string): string[] {
+  if (slug === CODEX_SESSION) return CODEX_LEVELS
   return o.codex.find((r) => r.slug === slug)?.efforts ?? []
 }
 
@@ -407,7 +424,7 @@ export function codexEffortChoices(o: RoutingTableOptions, slug: string): string
  * "No Codex": only the cell it had. A kept cell is refused once every listed
  * slug is off, while clearing it is always accepted.
  */
-export function codexKeepOrClear(original: RoutingTier | null | undefined): string[] {
+export function codexKeepOrClear(original: RoutingCodexTier | null | undefined): string[] {
   return original ? [tierValue(original)] : []
 }
 
@@ -454,16 +471,18 @@ function rowProblem(r: RoutingKindRule, o: RoutingTableOptions): RoutingRowProbl
   return codexProblem(r.codex, o) ?? (r.codex_floor ? codexProblem(r.codex_floor, o) : null)
 }
 
-/** A Codex cell or floor on a slug that is not on, or with an effort the slug does not take. */
-function codexProblem(t: RoutingTier, o: RoutingTableOptions): RoutingRowProblem | null {
+/** A Codex cell or floor on a slug that is not on, or with an effort the slug does not take (effort only: one of the levels). */
+function codexProblem(t: RoutingCodexTier, o: RoutingTableOptions): RoutingRowProblem | null {
+  if (!t.model) return CODEX_LEVELS.includes(t.effort) ? null : 'codex_effort'
   const rung = o.codex.find((c) => c.slug === t.model)
   if (!rung) return 'codex_off'
   return rung.efforts.includes(t.effort) ? null : 'codex_effort'
 }
 
 /**
- * Kinds whose Codex tier the app seeds lighter than its Codex floor, so they are
- * not held to it. Kept in step with `LIGHT_KINDS` in `src-tauri/src/runs/routing/app_version.rs`.
+ * Kinds whose Codex tier the app seeds effort only (the session's model), so they
+ * are not held to its Codex floor. Kept in step with `LIGHT_KINDS` in
+ * `src-tauri/src/runs/routing/app_version.rs`.
  */
 export const LIGHT_CODEX_KINDS = ['search', 'docs']
 

@@ -62,7 +62,7 @@ fn rank(level: &str) -> Option<usize> {
 /// effort outside [`LEVELS`], so a caller never refuses, raises or lowers on a
 /// guess. Whether a slug takes the effort is not asked here.
 pub fn compare_tiers(a: &CodexTier, b: &CodexTier, list: &[Rung]) -> Option<Ordering> {
-    let at = |t: &CodexTier| list.iter().position(|r| r.slug == t.model.trim());
+    let at = |t: &CodexTier| list.iter().position(|r| Some(r.slug.as_str()) == t.model.as_deref().map(str::trim));
     let (at_a, at_b, rank_a, rank_b) = (at(a), at(b), rank(&a.effort), rank(&b.effort));
     Some(at_b?.cmp(&at_a?).then(rank_a?.cmp(&rank_b?)))
 }
@@ -85,10 +85,14 @@ pub fn floor(list: &[Rung]) -> Option<(String, String)> {
 }
 
 /// The app's light Codex tier, seeded on [`super::app_version::LIGHT_KINDS`]:
-/// the head of the live list at its lowest listed level at or above
-/// [`LIGHT_EFFORT`] (that level when its levels are not known). `None`: no list.
-pub fn light(list: &[Rung]) -> Option<(String, String)> {
-    head_at_least(list, LIGHT_EFFORT)
+/// effort only, the head of the live list's lowest listed level at or above
+/// [`LIGHT_EFFORT`] (that level when its levels are not known), and no model.
+/// Codex 0.179.0's `spawn_agent` text says its sub-agents "inherit your
+/// current model by default" ("Omit `model` to use that preferred default"),
+/// so a look-up sub-agent runs on the session's model, never a stronger one.
+/// `None`: no list.
+pub fn light(list: &[Rung]) -> Option<String> {
+    head_at_least(list, LIGHT_EFFORT).map(|(_, effort)| effort)
 }
 
 /// The head of `list` at its lowest listed level at or above `level` (`level`
@@ -231,19 +235,20 @@ mod tests {
         assert_eq!(floor(&[]), None);
     }
 
-    /// The app's light Codex tier is the head of the list at `low` or above;
-    /// the floor on the same lists does not move.
+    /// The app's light Codex tier is an effort only: the head's lowest level
+    /// at `low` or above, no slug; the floor on the same lists does not move.
     #[test]
     fn the_light_tier_is_the_head_at_its_lowest_level_from_low() {
         let at = |e: &str| Some(("head".to_string(), e.to_string()));
+        let effort = |e: &str| Some(e.to_string());
         let three = [rung("head", &["low", "medium", "high"]), rung("w", &ALL)];
-        assert_eq!(light(&three), at("low"));
+        assert_eq!(light(&three), effort("low"));
         assert_eq!(floor(&three), at("medium"));
         let from_medium = [rung("head", &["medium", "high"])];
-        assert_eq!(light(&from_medium), at("medium"), "its lowest level above");
+        assert_eq!(light(&from_medium), effort("medium"), "its lowest level above");
         assert_eq!(floor(&from_medium), at("medium"));
-        assert_eq!(light(&[rung("head", &[])]), at("low"), "levels not known");
-        assert_eq!(light(&[rung("head", &["minimal"])]), at("low"), "no level a run takes: not known");
+        assert_eq!(light(&[rung("head", &[])]), effort("low"), "levels not known");
+        assert_eq!(light(&[rung("head", &["minimal"])]), effort("low"), "no level a run takes: not known");
         assert_eq!(floor(&[rung("head", &["minimal"])]), at("medium"));
         assert_eq!(light(&[]), None);
     }
@@ -253,7 +258,7 @@ mod tests {
     #[test]
     fn codex_tiers_compare_by_list_position_then_effort() {
         use std::cmp::Ordering::*;
-        let tier = |m: &str, e: &str| CodexTier { model: m.into(), effort: e.into() };
+        let tier = |m: &str, e: &str| CodexTier { model: Some(m.into()), effort: e.into() };
         let list = [rung("head", &ALL), rung("mini", &ALL)];
         let cmp = |a: CodexTier, b: CodexTier| compare_tiers(&a, &b, &list);
         assert_eq!(cmp(tier("head", "low"), tier("mini", "xhigh")), Some(Greater), "model first");
@@ -266,6 +271,11 @@ mod tests {
         assert_eq!(cmp(tier("head", "minimal"), tier("head", "low")), None, "not a level");
         assert_eq!(cmp(tier("head", "low"), tier("mini", "turbo")), None, "an unknown effort, models apart");
         assert_eq!(compare_tiers(&tier("head", "low"), &tier("head", "low"), &[]), None, "no list");
+        // Effort only names no slug: never compared, so never refused or raised.
+        let effort_only = CodexTier { model: None, effort: "low".into() };
+        assert_eq!(cmp(effort_only.clone(), tier("head", "low")), None);
+        assert_eq!(cmp(tier("mini", "low"), effort_only.clone()), None);
+        assert_eq!(cmp(effort_only.clone(), effort_only), None);
         // The slug's own levels are not asked: `mini` lists no `xhigh` here.
         let list = [rung("head", &ALL), rung("mini", &["low"])];
         assert_eq!(compare_tiers(&tier("mini", "xhigh"), &tier("mini", "low"), &list), Some(Greater));

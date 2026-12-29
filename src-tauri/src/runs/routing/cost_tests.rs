@@ -179,7 +179,7 @@ fn a_step_down_without_enough_cost_data_is_held() {
     assert_eq!(tier_costs(&rows.0)[&key("test", SONNET_HIGH)].coverage_pct(), 85);
 
     let up = Change { from: Some(SONNET_HIGH), to: Some(OPUS_LOW), ..step_down("test", OPUS_LOW, SONNET_HIGH) };
-    let codex_tier = |effort: &str| Some(CodexTier { model: "gpt".into(), effort: effort.into() });
+    let codex_tier = |effort: &str| Some(CodexTier { model: Some("gpt".into()), effort: effort.into() });
     let codex = Change {
         from: None,
         to: None,

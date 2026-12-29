@@ -383,6 +383,19 @@ pub(crate) mod tests {
         assert_eq!(moves.apply[0].to, Some(Tier::new(Model::Opus, Effort::High)));
     }
 
+    /// A sub-agent of an effort-only Codex cell asks for no model: its row is
+    /// keyed by the model the result says it ran on; with none known it still
+    /// shows in the report, only outside the tier counts.
+    #[test]
+    fn an_effort_only_codex_sub_agent_row_counts_on_the_model_it_ran_on() {
+        let ran = DecisionRow { engine: "codex".into(), resolved_model: Some("gpt-session".into()), ..row("subagent", "search", None, Some("low")) };
+        assert_eq!(row_tier(&ran), Some(TierKey::Codex { model: "gpt-session".into(), effort: "low".into() }));
+        let unknown = DecisionRow { resolved_model: None, ..ran.clone() };
+        assert_eq!(row_tier(&unknown), None);
+        let groups: Vec<_> = build(&[ran, unknown], 7).groups.into_iter().map(|g| (g.task_kind, g.model, g.effort, g.runs)).collect();
+        assert_eq!(groups, [("search".into(), "gpt-session".into(), "low".into(), 1), ("search".into(), String::new(), "low".into(), 1)]);
+    }
+
     #[test]
     fn the_model_is_the_one_that_ran_as_a_family() {
         let mut r = row("subagent", "search", Some("sonnet"), Some("low"));

@@ -70,7 +70,7 @@ impl ActiveModels {
 
     /// The slug is on and takes the effort.
     pub fn codex_on(&self, tier: &CodexTier) -> bool {
-        self.codex.iter().any(|r| r.slug == tier.model && r.efforts.contains(&tier.effort))
+        self.codex.iter().any(|r| tier.model.as_deref() == Some(r.slug.as_str()) && r.efforts.contains(&tier.effort))
     }
 
     pub fn codex_known(&self) -> bool {
@@ -141,19 +141,19 @@ pub fn nearest_effort(effort: &str, levels: &[String]) -> Option<String> {
     levels.iter().min_by_key(|l| (level_rank(l).abs_diff(want), Reverse(level_rank(l)))).cloned()
 }
 
-/// Nearest on for one Codex tier: kept while the list is unknown (unknown is not off)
-/// or the tier is on; `None` when no slug is on. A slug the live list lacks starts
-/// from the head (the strongest, and the app's Codex floor).
+/// Nearest on for one Codex tier: kept while the list is unknown (unknown is not off),
+/// the tier is on or it is effort only (no model to be off); `None` when no slug is on.
+/// A slug the live list lacks starts from the head (the strongest, and the app's Codex floor).
 pub fn nearest_codex(tier: &CodexTier, active: &ActiveModels) -> Option<CodexTier> {
-    if !active.codex_known() || active.codex_on(tier) {
+    if tier.model.is_none() || !active.codex_known() || active.codex_on(tier) {
         return Some(tier.clone());
     }
     let listed = &active.codex_listed;
-    let from = listed.iter().position(|s| *s == tier.model).unwrap_or(0);
+    let from = listed.iter().position(|s| tier.model.as_deref() == Some(s.as_str())).unwrap_or(0);
     let slug = nearest_slug(listed, from, |s| active.codex.iter().any(|r| r.slug == s))?;
     let rung = active.codex.iter().find(|r| r.slug == slug)?;
     let effort = nearest_effort(&tier.effort, &rung.efforts)?;
-    Some(CodexTier { model: rung.slug.clone(), effort })
+    Some(CodexTier { model: Some(rung.slug.clone()), effort })
 }
 
 /// Nearest on for one row's Codex tier and floor: both move like
@@ -217,7 +217,7 @@ mod tests {
     }
 
     fn codex(model: &str, effort: &str) -> CodexTier {
-        CodexTier { model: model.into(), effort: effort.into() }
+        CodexTier { model: Some(model.into()), effort: effort.into() }
     }
 
     fn t(model: Model, effort: Effort) -> Option<Tier> {
@@ -444,6 +444,25 @@ mod tests {
         let active = ActiveModels { claude: Model::ALL.to_vec(), codex: vec![rung("a", &all), rung("b", &all)], codex_listed: levels(&["a", "b"]) };
         assert_eq!(reconcile(&table, &active), (table.clone(), vec![]));
         assert_eq!(nearest_codex_and_floor(table[3].codex.as_ref(), table[3].codex_floor.as_ref(), &active), (Some(codex("b", "high")), Some(codex("a", "medium"))));
+    }
+
+    /// An effort-only cell names no model, so a model turned off never moves
+    /// it, even with every slug off; the slug cells around it still move.
+    #[test]
+    fn model_off_reconcile_keeps_an_effort_only_cell() {
+        let effort_only = CodexTier { model: None, effort: "low".into() };
+        let mut table = v1_table();
+        table[0].codex = Some(effort_only.clone());
+        table[3].codex = Some(codex("gone", "medium"));
+        let some_on = ActiveModels { claude: Model::ALL.to_vec(), codex: vec![rung("a", &["medium"])], codex_listed: levels(&["x", "a"]) };
+        let (moved, changes) = reconcile(&table, &some_on);
+        assert_eq!((moved[0].codex.as_ref(), moved[0].codex_floor.as_ref()), (Some(&effort_only), None));
+        assert_eq!(moved[3].codex, Some(codex("a", "medium")));
+        assert_eq!(changes.iter().map(|c| c.kind.as_str()).collect::<Vec<_>>(), ["implement"]);
+        let none_on = ActiveModels { codex: vec![], ..some_on };
+        let (moved, changes) = reconcile(&table, &none_on);
+        assert_eq!(moved[0].codex, Some(effort_only));
+        assert_eq!(changes.iter().map(|c| c.kind.as_str()).collect::<Vec<_>>(), ["implement"]);
     }
 
     #[test]

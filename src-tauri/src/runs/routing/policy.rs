@@ -20,16 +20,18 @@ pub use codex::codex_policy_text;
 
 /// A tier on the Codex ladder: a live model slug and an effort of
 /// [`super::codex_ladder::LEVELS`]. Its floor is stored per row
-/// ([`KindRule::codex_floor`]).
+/// ([`KindRule::codex_floor`]). No `model` = effort only: the sub-agent
+/// inherits the session's model, so a cell never forces a stronger one.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct CodexTier {
-    pub model: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
     pub effort: String,
 }
 
 impl std::fmt::Display for CodexTier {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{} / {}", self.model, self.effort)
+        write!(f, "{} / {}", self.model.as_deref().unwrap_or("(session)"), self.effort)
     }
 }
 
@@ -106,7 +108,11 @@ const SIGNAL_RULES: &str = "5. When you hand a check (review, test) to a sub-age
 /// Rule 7, for a table with a Codex section: a Codex worker's model and effort
 /// come from the Codex tiers, not from the Claude ones. Empty otherwise.
 fn codex_worker_rule(table: &[KindRule]) -> String {
-    let tiers: String = table.iter().filter_map(|r| r.codex.as_ref().map(|c| format!("- {}: {c}\n", r.kind))).collect();
+    let line = |kind: &str, c: &CodexTier| match c.model {
+        Some(_) => format!("- {kind}: {c}\n"),
+        None => format!("- {kind}: effort {}, leave model unset\n", c.effort),
+    };
+    let tiers: String = table.iter().filter_map(|r| r.codex.as_ref().map(|c| line(&r.kind, c))).collect();
     if tiers.is_empty() {
         return String::new();
     }
@@ -398,7 +404,7 @@ Model and effort routing for delegated work. This is an explicit instruction fro
     fn a_codex_section_adds_rule_seven() {
         let (mut table, _) = crate::runs::routing::app_version::with_app_floor(&v1_table());
         for rule in table.iter_mut().filter(|r| ["implement", "review", "plan"].contains(&r.kind.as_str())) {
-            rule.codex = Some(CodexTier { model: "gpt-5.6-sol".into(), effort: "medium".into() });
+            rule.codex = Some(CodexTier { model: Some("gpt-5.6-sol".into()), effort: "medium".into() });
         }
         let text = policy_text(3, &table, &Model::ALL);
         assert!(

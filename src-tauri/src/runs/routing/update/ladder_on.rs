@@ -112,11 +112,11 @@ mod tests {
         // `a` is raised to it; with `a` off the floor is not comparable.
         let mut table = crate::runs::routing::policy::v1_table();
         let implement = table.iter_mut().find(|r| r.kind == "implement").unwrap();
-        implement.codex = Some(CodexTier { model: "c".into(), effort: "medium".into() });
-        implement.codex_floor = Some(CodexTier { model: "a".into(), effort: "medium".into() });
+        implement.codex = Some(CodexTier { model: Some("c".into()), effort: "medium".into() });
+        implement.codex_floor = Some(CodexTier { model: Some("a".into()), effort: "medium".into() });
         let raised = |slugs: &[&str]| {
             let changes = codex::recompute(&table, &Stats::default(), &codex_rungs_on(list(), &active(slugs)));
-            changes.into_iter().filter_map(|c| c.codex?.to).map(|t| t.model).collect::<Vec<_>>()
+            changes.into_iter().filter_map(|c| c.codex?.to).filter_map(|t| t.model).collect::<Vec<_>>()
         };
         assert_eq!(raised(&["a", "b", "c"]), ["a"]);
         assert!(raised(&["b", "c"]).is_empty(), "the floor's slug is off");

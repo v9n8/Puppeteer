@@ -5,10 +5,10 @@
 // Minimum can reuse every rule. Kept free of Vue / DOM / `@/` imports so it can
 // be unit-tested with `node --test`.
 
-import type { RoutingKindRule, RoutingPolicyVersion, RoutingTableOptions, RoutingTier } from './routing.ts'
+import type { RoutingCodexTier, RoutingKindRule, RoutingPolicyVersion, RoutingTableOptions, RoutingTier } from './routing.ts'
 import {
-  CLAUDE_EFFORTS, CLAUDE_FAMILIES, CODEX_LEVELS, codexEffortChoices, codexEffortFor, codexSlugChoices, parseTierValue, sameTable,
-  tierText,
+  CLAUDE_EFFORTS, CLAUDE_FAMILIES, CODEX_LEVELS, CODEX_SESSION, codexEffortChoices, codexEffortFor, codexSlugChoices, parseTierValue,
+  sameTable, tierText,
 } from './routing.ts'
 
 /** "Choose…": a cell the user must pick (again); draft-only, never saved. */
@@ -53,7 +53,7 @@ export interface Ladder {
 }
 /** A "just changed" dot; `before` absent = not known (no "before" line), null = the side was empty. */
 export interface CellDot {
-  before?: RoutingTier | null
+  before?: RoutingCodexTier | null
 }
 
 /** Select values: NONE = the empty side's option; CHOOSE_VALUE matches no option, so AppSelect shows its placeholder. */
@@ -103,13 +103,17 @@ export function compareTiers(l: Ladder, a: RoutingTier, b: RoutingTier): number 
   return ea === null || eb === null ? null : ea - eb
 }
 
-export function sideFromTier(t: RoutingTier | null | undefined): SideDraft {
-  return t ? { model: t.model, effort: t.effort } : null
+/** An effort-only Codex tier's model cell is CODEX_SESSION. */
+export function sideFromTier(t: RoutingCodexTier | null | undefined): SideDraft {
+  return t ? { model: t.model ?? CODEX_SESSION, effort: t.effort } : null
 }
 
-/** A stored model not in `on` (turned off) becomes CHOOSE, effort kept; `on` null = list unknown, kept as stored. */
-export function sideDraft(t: RoutingTier | null | undefined, on: string[] | null): SideDraft {
-  if (!t) return null
+/**
+ * A stored model not in `on` (turned off) becomes CHOOSE, effort kept; `on` null = list unknown, kept as stored.
+ * Effort only names no model, so nothing of it can be off.
+ */
+export function sideDraft(t: RoutingCodexTier | null | undefined, on: string[] | null): SideDraft {
+  if (!t?.model) return sideFromTier(t)
   return on && !on.includes(t.model) ? { model: CHOOSE, effort: t.effort } : { model: t.model, effort: t.effort }
 }
 
@@ -140,7 +144,9 @@ export function rowRule(d: RowDraft): RoutingKindRule | null {
   for (const f of EDITED_FIELDS) {
     const s = d[f]
     if (s && !complete(s)) return null
-    out[f] = s && { model: s.model, effort: s.effort }
+    const tier = s && { model: s.model, effort: s.effort }
+    if (f === 'codex' || f === 'codex_floor') out[f] = tier?.model === CODEX_SESSION ? { effort: tier.effort } : tier
+    else out[f] = tier
   }
   return out
 }
@@ -184,9 +190,11 @@ export function selectValue(s: SideDraft, cell: CellName): string {
   return v === CHOOSE ? CHOOSE_VALUE : v
 }
 
-/** `opus / medium`; only the cells that hold a value (`opus`, `high`); '' for an empty side. */
-export function sideText(s: SideDraft | RoutingTier): string {
-  return s ? [s.model, s.effort].filter((v) => v !== CHOOSE).join(' / ') : ''
+/** `opus / medium`; only the cells that hold a value (`opus`, `high`); '' for an empty side; effort only `{sessionLabel} / low`. */
+export function sideText(s: SideDraft | RoutingCodexTier, sessionLabel = ''): string {
+  if (!s) return ''
+  const model = s.model === undefined || s.model === CODEX_SESSION ? sessionLabel : s.model
+  return [model, s.effort].filter((v) => v !== CHOOSE).join(' / ')
 }
 
 export function modelChoices(engine: Engine, o: RoutingTableOptions): string[] {
@@ -295,10 +303,17 @@ export function pickInRow(row: RowDraft, engine: Engine, at: PickAt, value: stri
   const done = pickCell(ladderFor(engine, o), pair, at, value, effortAfter)
   const next: RowDraft = { ...row, [f.tier]: done.pair.tier, [f.floor]: done.pair.floor }
   if (engine === 'codex' && at.side === 'tier' && at.cell === 'model') {
-    if (!next.codex) next.codex_floor = null
+    // Effort only has no slug to be a Minimum: the Minimum goes, and stays empty when a slug is picked again.
+    if (!next.codex || next.codex.model === CODEX_SESSION) next.codex_floor = null
     else if (!row.codex) return { row: { ...next, codex_floor: { ...next.codex } }, cleared: null }
   }
   return { row: next, cleared: done.cleared }
+}
+
+/** A kept value's label: `slug/effort` as it is, effort only `{sessionLabel} / low`. */
+export function keepLabel(value: string, sessionLabel: string): string {
+  const kept = parseTierValue(value)
+  return kept && !kept.model ? sideText(kept, sessionLabel) : value
 }
 
 /** A Codex cell while the Codex list is unknown: kept (`slug/effort`) or cleared (''); a cleared Default drops its Minimum. */

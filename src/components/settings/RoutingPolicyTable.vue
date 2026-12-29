@@ -22,7 +22,7 @@ import { SETTINGS_CHANGED, type SettingsChanged } from '@/lib/settingsSync'
 import { ERROR_TOAST_MIN_MS, useToast } from '@/composables/useToast'
 import { useConfirm } from '@/composables/useConfirm'
 import {
-  ROUTING_UPDATED_EVENT, codexKeepOrClear, floorWarnings, noticeSummary, routingTableErrorKey, rowProblems,
+  CODEX_SESSION, ROUTING_UPDATED_EVENT, codexKeepOrClear, floorWarnings, noticeSummary, routingTableErrorKey, rowProblems,
   sameTable, sourceLabelKey, tierText,
   type RoutingKindRule, type RoutingPolicies, type RoutingPolicyVersion, type RoutingTableReset, type RoutingTableSaved,
   type RoutingTableState,
@@ -135,9 +135,14 @@ function sourceLabel(source: string): string {
 
 const fieldOf = (s: SideName): EditedField => ENGINE_FIELDS[engine.value][s]
 const sideOf = (r: RowDraft, s: SideName) => r[fieldOf(s)]
-// A row without Codex has no Codex Minimum: only its Default model can be picked.
+// A row without Codex has no Codex Minimum: only its Default model can be picked. Nor has an
+// effort-only Default (the session's model): no slug to hold a Minimum on.
 function lockedSide(r: RowDraft, s: SideName): boolean {
-  return engine.value === 'codex' && s === 'floor' && !r.codex
+  return engine.value === 'codex' && s === 'floor' && (!r.codex || r.codex.model === CODEX_SESSION)
+}
+// Only the Codex Default can be effort only.
+function sessionLabel(s: SideName): string | undefined {
+  return engine.value === 'codex' && s === 'tier' ? t('routing.table.sameAsSession') : undefined
 }
 function noneLabel(s: SideName): string {
   if (s === 'floor') return t('routing.table.noFloor')
@@ -161,7 +166,7 @@ function dotText(r: RowDraft, s: SideName): string | undefined {
   if (!dot || !state.value) return undefined
   const changed = t('routing.table.changedIn', { n: state.value.version, source: sourceLabel(state.value.source) })
   if (dot.before === undefined) return changed
-  const before = dot.before ? sideText(dot.before) : noneLabel(s)
+  const before = dot.before ? sideText(dot.before, t('routing.table.sameAsSession')) : noneLabel(s)
   return `${changed} · ${t('routing.table.changedBefore', { value: before })}`
 }
 const hasDots = computed(() => !editing.value && rows.value.some((r) => SIDES.some((s) => dotText(r, s))))
@@ -351,6 +356,7 @@ async function reset() {
                   :locked="lockedSide(r, s)"
                   :keep="keepOrClear(r, s)"
                   :dot="editing ? undefined : dotText(r, s)"
+                  :session-label="sessionLabel(s)"
                   @pick="(cell, value) => onPick(i, s, cell, value)"
                   @keep="(value) => onKeep(i, s, value)"
                 />

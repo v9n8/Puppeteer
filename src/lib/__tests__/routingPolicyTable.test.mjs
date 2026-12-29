@@ -69,9 +69,23 @@ test('the cells: a dot readers can reach, invalid cells, names per column', () =
 test('the Codex Minimum is a real side: locked only on a row without Codex, kept or cleared with its Default', () => {
   assert.doesNotMatch(card, /\slocked\b(?!=)/, 'no unbound locked prop')
   assert.match(card, /:locked="lockedSide\(r, s\)"/)
-  assert.match(card, /function lockedSide[\s\S]*?engine\.value === 'codex' && s === 'floor' && !r\.codex/)
+  assert.match(card, /function lockedSide[\s\S]*?engine\.value === 'codex' && s === 'floor' && \(?!r\.codex/)
   assert.match(card, /codexKeepOrClear\(/)
   assert.match(card, /keepInRow\(/)
+})
+
+test('the Codex Default offers "Same as the session"; its Minimum is locked for it', () => {
+  assert.match(cells, /sessionLabel\?: string/)
+  assert.match(cells, /value: CODEX_SESSION, label: props\.sessionLabel/)
+  assert.match(cells, /side\.model === CODEX_SESSION \? sessionLabel/, 'the view shows the label, not the sentinel')
+  assert.match(cells, /keepLabel\(/)
+  assert.match(card, /:session-label="sessionLabel\(s\)"/)
+  assert.match(card, /function sessionLabel[\s\S]*?engine\.value === 'codex' && s === 'tier'[\s\S]*?routing\.table\.sameAsSession/)
+  assert.match(card, /function lockedSide[\s\S]*?r\.codex\.model === CODEX_SESSION/)
+  assert.match(card, /sideText\(dot\.before, /)
+  const locale = (lang) => JSON.parse(readFileSync(new URL(`../../i18n/locales/${lang}/routing.json`, import.meta.url), 'utf8'))
+  assert.equal(locale('en').table.sameAsSession, 'Same as the session')
+  assert.equal(locale('vi').table.sameAsSession, 'Giống session')
 })
 
 test('theme tokens only, files stay small', () => {
