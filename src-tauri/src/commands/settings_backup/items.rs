@@ -147,7 +147,10 @@ pub(super) fn item_key(section: &str, id: &str) -> String {
 }
 
 /// Most characters of an [`ItemPreview::detail`]; a longer one ends with `…`.
-const DETAIL_MAX_CHARS: usize = 200;
+const DETAIL_MAX_CHARS: usize = 1_000;
+/// Most characters of an MCP server's `[env: …]` names: they come from the file too, and must not
+/// push its command past the cut.
+const ENV_MAX_CHARS: usize = 200;
 
 /// `s` with every invisible or bidi format character shown as `\u{FFFD}`: text from the file could
 /// otherwise hide a word or reverse how a command reads (Trojan Source). Emoji glue (ZWJ,
@@ -166,13 +169,59 @@ fn command_text(text: &str) -> Option<String> {
     Some(one_line(&redact(&line), DETAIL_MAX_CHARS)).filter(|t| !t.is_empty())
 }
 
-/// `command args` for a `stdio` server, its URL for the others.
+/// `[env: A, B] command args` for a `stdio` server (names only: the bundle holds no values, and an
+/// added `NODE_OPTIONS` changes what runs), its URL for the others ([`url_text`]).
 fn mcp_command(e: &McpServer) -> Option<String> {
     if e.transport != "stdio" {
-        return e.url.as_deref().and_then(command_text);
+        return e.url.as_deref().and_then(url_text);
     }
-    let parts: Vec<&str> = e.command.iter().chain(&e.args).map(String::as_str).collect();
-    command_text(&parts.join(" "))
+    let line = e.command.iter().chain(&e.args).map(String::as_str).collect::<Vec<_>>().join(" ");
+    if e.env_keys.is_empty() {
+        return command_text(&line);
+    }
+    // A name that is not a plain env name is quoted: `GH_HOST] npx …` would fake a launch line.
+    let plain = |k: &str| k.starts_with(|c: char| !c.is_ascii_digit())
+        && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    let names: Vec<String> = e.env_keys.iter().map(|k| if plain(k) { k.clone() } else { format!("{k:?}") }).collect();
+    command_text(&format!("[env: {}] {line}", one_line(&names.join(", "), ENV_MAX_CHARS)))
+}
+
+/// A server URL naming the host a client dials: the host part starts after `scheme:` (a `:` before any `?`/`#`)
+/// and its slashes (`https:/u:p@h` is valid), ends at the first `/`, `?` or `#`
+/// (`https://evil.example?a=b:c@good.example` dials evil.example), and up to its LAST `@` is userinfo, shown as
+/// `[redacted]@` (`redact` stops at a space, a quote or 256 bytes). The rest is masked.
+fn url_text(url: &str) -> Option<String> {
+    // An http(s) / ws(s) client drops tabs and line breaks and reads `\` as `/`.
+    let url: String = url.chars().filter(|c| !matches!(c, '\t' | '\n' | '\r'))
+        .map(|c| if c == '\\' { '/' } else { c }).collect();
+    let from = url.find([':', '?', '#']).filter(|&c| url[c..].starts_with(':'))
+        .map_or(0, |c| url.len() - url[c + 1..].trim_start_matches('/').len());
+    let end = url[from..].find(['/', '?', '#']).map_or(url.len(), |i| from + i);
+    let host = url[from..end].rfind('@').map_or(from, |at| from + at + 1);
+    let user = if host > from { "[redacted]@" } else { "" };
+    command_text(&format!("{}{user}{}{}", &url[..from], &url[host..end], mask_url_query(&url[end..])))
+}
+
+/// `url` with every query / fragment value as `[redacted]`, names kept (`?key=[redacted]`), a piece
+/// without `=` or with an `@` in its name as `[redacted]` (the `redact` in [`command_text`] would read
+/// `?a:b@x=` as credentials and hide the host): `redact` keeps letters-only values and names it does
+/// not know (`?key=abcdef`). Host and path still say which server it is.
+fn mask_url_query(url: &str) -> String {
+    let Some(start) = url.find(['?', '#']) else { return url.to_string() };
+    let (mut out, mut rest) = (url[..start].to_string(), &url[start..]);
+    // Every step starts on a delimiter (`?`, `#` or `&`, one byte each).
+    while let Some(delimiter) = rest.chars().next() {
+        let body = &rest[1..];
+        let end = body.find(['?', '#', '&']).unwrap_or(body.len());
+        out.push(delimiter);
+        match body[..end].split_once('=') {
+            Some((name, _)) if !name.contains('@') => out.push_str(&format!("{name}=[redacted]")),
+            _ if end > 0 => out.push_str("[redacted]"),
+            _ => {}
+        }
+        rest = &body[end..];
+    }
+    out
 }
 
 /// `program args`, a shell line (`use_shell`) after `$ `. Args show with a shell line too: the

@@ -84,11 +84,14 @@ test('skip list holds only unticked selectable keys in item order', () => {
   assert.deepEqual(skipList([item('skills', 'New', 'new')], {}), [])
 })
 
-test('a section over 20 items starts collapsed', () => {
-  const many = (n) => Array.from({ length: n }, (_, i) => item('skills', `s${i}`, 'new'))
+test('a section over 20 items starts collapsed, unless its entries run commands', () => {
+  const many = (n, section = 'skills') => Array.from({ length: n }, (_, i) => item(section, `s${i}`, 'new'))
   assert.equal(COLLAPSE_OVER, 20)
   assert.equal(startsCollapsed(groupItems(many(20))[0]), false)
   assert.equal(startsCollapsed(groupItems(many(21))[0]), true)
+  // What runs on this computer stays in view, however many there are.
+  assert.equal(startsCollapsed(groupItems(many(21, 'mcpServers'))[0]), false)
+  assert.equal(startsCollapsed(groupItems(many(21, 'worktreeScripts'))[0]), false)
 })
 
 test('no items (older backend or itemsError) gives an empty skip list', () => {
@@ -136,4 +139,16 @@ test('the counts grid lists every section the import writes, each named in en an
     const { backup } = JSON.parse(readFileSync(new URL(`../../i18n/locales/${lang}/settings.json`, import.meta.url), 'utf8'))
     for (const key of BACKUP_SECTION_KEYS) assert.equal(typeof backup.sections[key], 'string', `${lang}: ${key}`)
   }
+})
+
+test('every section Bundle::info counts has a key here', () => {
+  const rust = readFileSync(new URL('../../../src-tauri/src/commands/settings_backup.rs', import.meta.url), 'utf8')
+  const start = rust.indexOf('fn info(&self)')
+  const body = rust.slice(start, rust.indexOf('.into_iter()', start))
+  const keys = [...body.matchAll(/\("([A-Za-z]+)", self\./g)].map((m) => m[1])
+  // A changed Rust shape must fail here, not pass on an empty list.
+  assert.ok(start >= 0 && keys.length >= 20, `found ${keys.length} keys`)
+  for (const key of keys) assert.ok(BACKUP_SECTION_KEYS.includes(key), key)
+  // `secretNotes` is counted only at import, from the sealed part.
+  assert.deepEqual(BACKUP_SECTION_KEYS.filter((key) => !keys.includes(key)), ['secretNotes'])
 })

@@ -480,6 +480,28 @@ async fn an_mcp_server_whose_command_changed_is_imported_turned_off() {
     assert_eq!(mcp_row(&db).await, ("bash".to_string(), 1));
 }
 
+/// A new env name (`NODE_OPTIONS`) changes what runs like a new arg: off until the user looks.
+#[tokio::test]
+async fn an_mcp_server_that_gains_an_env_name_is_imported_turned_off() {
+    let db = test_db().await;
+    sqlx::query(
+        "INSERT INTO mcp_servers (id, name, transport, command, args, env_keys, header_keys, enabled, created_at) \
+         VALUES ('m1', 'github', 'stdio', 'npx', '[\"gh-mcp\"]', '[\"GH_HOST\"]', '[]', 1, 'c')",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+
+    let gained = McpServer { env_keys: vec!["NODE_OPTIONS".into(), "GH_HOST".into()], ..mcp_server("npx", &["gh-mcp"]) };
+    let (outcome, note) = mcp::import_backup_mcp(&db, "m-backup", &gained, None).await.unwrap();
+    assert_eq!((outcome, note.as_deref()), (Upsert::Updated, Some("turned off because its env changed")));
+    assert_eq!(mcp_row(&db).await, ("npx".to_string(), 0));
+
+    let (_, note) = mcp::import_backup_mcp(&db, "m-backup", &gained, None).await.unwrap();
+    assert_eq!(note, None);
+    assert_eq!(mcp_row(&db).await, ("npx".to_string(), 1));
+}
+
 /// A server the machine never had must not start with the next run just because the file says on:
 /// the dialog shows only its name, not what it launches.
 #[tokio::test]

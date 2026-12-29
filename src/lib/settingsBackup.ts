@@ -101,8 +101,11 @@ export function tickedFeatureIds(offered: string[], checked: Record<string, bool
   return offered.filter((id) => checked[id])
 }
 
-/** A section with more items than this starts collapsed in the import dialog. */
+/** A section with more items than this starts collapsed in the import dialog, unless its entries run commands: those must be seen. */
 export const COLLAPSE_OVER = 20
+
+/** Sections whose entries run commands on this computer. */
+const COMMAND_SECTIONS = new Set(['mcpServers', 'worktreeScripts'])
 
 export type StateCounts = Record<ItemState, number>
 
@@ -139,7 +142,7 @@ export function groupItems(items: ItemPreview[]): ItemGroup[] {
 }
 
 export function startsCollapsed(group: ItemGroup) {
-  return group.items.length > COLLAPSE_OVER
+  return group.items.length > COLLAPSE_OVER && !COMMAND_SECTIONS.has(group.section)
 }
 
 /** Every selectable item ticked: the import writes everything unless the user unticks it. */
@@ -152,9 +155,6 @@ export function skipList(items: ItemPreview[], ticks: Record<string, boolean>) {
   const keys = items.filter((item) => isSelectable(item.state) && ticks[item.key] === false).map((item) => item.key)
   return [...new Set(keys)]
 }
-
-/** Sections whose entries run commands on this computer. */
-const COMMAND_SECTIONS = new Set(['mcpServers', 'worktreeScripts'])
 
 /** True while a selectable MCP server or worktree script is still ticked (no tick entry counts as ticked, like the checkbox). */
 export function runsCommands(items: ItemPreview[], ticks: Record<string, boolean>) {

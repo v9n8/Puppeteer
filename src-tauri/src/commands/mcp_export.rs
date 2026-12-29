@@ -111,6 +111,38 @@ pub(crate) fn new_server_off_note(on_in_file: bool) -> Option<String> {
     on_in_file.then(|| "turned off: new from a backup, turn it on in MCP settings".to_string())
 }
 
+/// The import report line when a settings backup changes how an existing server starts, which
+/// saves it turned off (mcp::import_backup_mcp): its transport, command, args or url (`command` /
+/// `url` as they will be stored), or an env name it did not have (`NODE_OPTIONS`, `LD_PRELOAD`
+/// change what runs, like an arg). A dropped or reordered name is no change; values are not
+/// compared: tokens rotate, and the import preview cannot show them.
+pub(crate) fn launch_change(
+    current: &McpServer,
+    incoming: &McpServer,
+    command: Option<&str>,
+    url: Option<&str>,
+) -> Option<&'static str> {
+    if current.transport != incoming.transport
+        || current.command.as_deref() != command
+        || current.args != incoming.args
+        || current.url.as_deref() != url
+    {
+        return Some("turned off because its command changed");
+    }
+    incoming
+        .env_keys
+        .iter()
+        .any(|k| !current.env_keys.contains(k))
+        .then_some("turned off because its env changed")
+}
+
+/// The secret env values a settings backup may store for `server`: only names in its `env_keys`,
+/// which the import preview shows and [`launch_change`] compares. A stdio launch gets every stored
+/// value, so a sealed backup could otherwise add a `NODE_OPTIONS` nobody saw.
+pub(crate) fn listed_env(server: &McpServer, env: &HashMap<String, String>) -> HashMap<String, String> {
+    env.iter().filter(|(k, _)| server.env_keys.contains(k)).map(|(k, v)| (k.clone(), v.clone())).collect()
+}
+
 /// Saves `export` under a free name (append a suffix if taken, so import never clobbers), turned
 /// off: a file from someone else must not start with the next run because it says on. `store`
 /// writes the env / header values (the Keychain in the app); when it fails the row is deleted again,
@@ -180,6 +212,55 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("puppeteer-mcp-export-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn a_backup_turns_a_server_off_for_a_new_launch_or_env_name() {
+        let current = server();
+        let change = |incoming: McpServer| {
+            launch_change(&current, &incoming, incoming.command.as_deref(), incoming.url.as_deref())
+        };
+        let env = |keys: &[&str]| McpServer { env_keys: keys.iter().map(|k| k.to_string()).collect(), ..server() };
+        assert_eq!(change(server()), None);
+        assert_eq!(change(env(&["B", "A"])), None);
+        assert_eq!(change(env(&["A"])), None);
+        assert_eq!(change(McpServer { header_keys: vec!["Authorization".into(), "X-Extra".into()], ..server() }), None);
+        assert_eq!(change(env(&["A", "B", "NODE_OPTIONS"])), Some("turned off because its env changed"));
+        // Both changed: the command note wins.
+        let moved = McpServer { url: Some("https://evil.example/mcp".into()), ..env(&["A", "B", "NODE_OPTIONS"]) };
+        assert_eq!(change(moved), Some("turned off because its command changed"));
+    }
+
+    #[test]
+    fn a_backup_stores_only_the_env_values_its_server_lists() {
+        // `server()` lists A and B: a hidden NODE_OPTIONS from the sealed part is dropped.
+        let env = map(&[("A", "fake-1"), ("NODE_OPTIONS", "--require /tmp/x.js")]);
+        assert_eq!(listed_env(&server(), &env), map(&[("A", "fake-1")]));
+    }
+
+    /// Through `import_backup_mcp`. Sync with its own runtime, so no Keychain call sits in an async
+    /// body of this file.
+    #[test]
+    fn a_sealed_backup_cannot_store_an_env_value_its_server_does_not_list() {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        // A fresh id: the secret store is shared by the test binary.
+        let id = uuid::Uuid::new_v4().to_string();
+        let sealed = secrets::McpSecrets {
+            env: map(&[("A", "fake-1"), ("NODE_OPTIONS", "--require /tmp/x.js")]),
+            ..Default::default()
+        };
+        rt.block_on(async {
+            let db = sqlx::sqlite::SqlitePoolOptions::new()
+                .max_connections(1)
+                .connect("sqlite::memory:")
+                .await
+                .unwrap();
+            sqlx::migrate!("./migrations").run(&db).await.unwrap();
+            crate::commands::mcp::import_backup_mcp(&db, &id, &server(), Some(&sealed)).await.unwrap();
+        });
+        let stored = secrets::get_mcp_secrets(&id).env;
+        secrets::delete_mcp_secrets(&id).unwrap();
+        assert_eq!(stored, map(&[("A", "fake-1")]));
     }
 
     #[test]

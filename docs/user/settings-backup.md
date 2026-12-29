@@ -14,7 +14,7 @@ Open **Settings → Devices**. The backup is the **File backup** card (export an
 **Import**
 1. Press **Choose backup file**. Enter the password to restore the secrets, or leave it empty to import without them.
 2. **Items to import** lists every entry as **New**, **Will overwrite**, **Identical** or **Keeps this computer's newer copy**. Untick what you do not want.
-3. An MCP server or worktree script in the list shows the command it launches. Ticked ones can run commands on this computer: untick any you do not trust.
+3. An MCP server or worktree script in the list shows the command it launches, with its env names (never values); query values in a server URL are hidden. Ticked ones can run commands on this computer: untick any you do not trust.
 4. Press **Import**. The **Import result** shows what was **New**, **Updated** or **Same** per section, including sections such as Response styles, Archived Sessions and Channel bots, and the accounts to sign in again.
 
 **Automatic backup**
@@ -25,7 +25,7 @@ Open **Settings → Devices**. The backup is the **File backup** card (export an
 
 ## Limits
 - Import merges by name: an item with the same name is overwritten, a new one is added, nothing on this machine is deleted. Replaced Skill and Rule files are moved to the legacy backups.
-- A new MCP server from a backup is saved turned off, whatever the file says. Turn it on in MCP settings after you check it. A server whose command changed is turned off too.
+- A new MCP server from a backup is saved turned off, whatever the file says. Turn it on in MCP settings after you check it. A server whose command changed, or that gains an env name (such as `NODE_OPTIONS`), is turned off too.
 - Claude, Codex and Azure logins never travel in the file: sign in again. Validate AWS profiles on this machine.
 - Before an import changes anything, Puppeteer saves your current settings (without secrets) in the `settings-backups` folder of the app data folder. It keeps the newest ones, as many as **Backups to keep**, apart from the automatic backups, so one never deletes the other. If this copy cannot be written, nothing is imported. The import result shows the path.
 - The file holds your notes: keep it private.

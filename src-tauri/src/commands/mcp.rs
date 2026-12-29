@@ -607,10 +607,10 @@ pub(crate) async fn insert_export(db: &Db, export: &McpServerExport) -> Result<S
 }
 
 /// Create or overwrite (by name) an MCP server from a settings backup. `secrets` replaces the
-/// stored VALUEs when present; without it a new server gets its KEY names only and an existing
-/// one keeps its current VALUEs. A new server, or one whose launch (transport, command, args, url)
-/// changes, is saved turned off, with a note for the import report: a backup from someone else
-/// must not swap what the next run starts.
+/// stored VALUEs (env: only listed names) when present; without it a new server gets its KEY names
+/// only and an existing one keeps its current VALUEs. A new server, or one whose launch changes
+/// (`mcp_export::launch_change`), is saved turned off, with a note for the import report: a backup
+/// from someone else must not swap what the next run starts.
 pub(crate) async fn import_backup_mcp(
     db: &Db,
     id_hint: &str,
@@ -638,13 +638,11 @@ pub(crate) async fn import_backup_mcp(
         Some(row) => {
             let id: String = row.get("id");
             let current = row_to_server(&row);
-            let launch_changed = current.transport != server.transport
-                || current.command != command
-                || current.args != server.args
-                || current.url != url;
+            let off_note = super::mcp_export::launch_change(&current, server, command.as_deref(), url.as_deref());
+            let launch_changed = off_note.is_some();
             let enabled = server.enabled && !launch_changed;
-            if launch_changed && current.enabled {
-                note = Some("turned off because its command changed".to_string());
+            if current.enabled {
+                note = off_note.map(str::to_string);
             }
             let same = current.description == server.description
                 && !launch_changed
@@ -705,9 +703,10 @@ pub(crate) async fn import_backup_mcp(
     };
 
     if let Some(secret) = secret {
+        let env = super::mcp_export::listed_env(server, &secret.env);
         let current = secrets::get_mcp_secrets(&id);
-        if current.env != secret.env || current.headers != secret.headers {
-            secrets::set_mcp_secrets(&id, &secret.env, &secret.headers)
+        if current.env != env || current.headers != secret.headers {
+            secrets::set_mcp_secrets(&id, &env, &secret.headers)
                 .map_err(|e| format!("Failed to store secrets: {}", e))?;
             if outcome == Upsert::Unchanged {
                 return Ok((Upsert::Updated, note));

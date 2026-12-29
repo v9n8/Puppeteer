@@ -158,12 +158,12 @@ fn an_unticked_script_is_not_saved() {
 
 #[test]
 fn mcp_detail_is_redacted_then_capped() {
-    let long_arg = "a".repeat(500);
-    let before_cut = "x".repeat(190);
+    let long_arg = "a".repeat(1_100);
+    let before_cut = "x".repeat(990);
     let incoming = edit(sample(HERE, "X"), |v| {
         v["mcp_servers"] = json!([
             mcp("short", "stdio", json!("npx"), &["--key", TOKEN], Value::Null),
-            // The key starts at char 196: a cut before redaction would show its first characters.
+            // The key starts at char 996: a cut before redaction would show its first characters.
             mcp("cross", "stdio", json!("npx"), &[before_cut.as_str(), TOKEN], Value::Null),
             mcp("long", "stdio", json!("npx"), &[long_arg.as_str()], Value::Null),
             mcp("web", "http", Value::Null, &[], json!("https://mcp.example/x")),
@@ -178,9 +178,9 @@ fn mcp_detail_is_redacted_then_capped() {
     assert!(short.starts_with("npx --key ") && short.contains("[redacted]") && !short.contains("FIXTURE"), "{short}");
     let cross = detail(&items, "mcpServers:cross");
     assert!(!cross.contains("FIXTURE") && !cross.contains("sk-"), "{cross}");
-    assert!(cross.chars().count() <= 200 && cross.ends_with('…'), "{cross}");
+    assert!(cross.chars().count() <= 1_000 && cross.ends_with('…'), "{cross}");
     let long = detail(&items, "mcpServers:long");
-    assert_eq!((long.chars().count(), long.ends_with('…')), (200, true));
+    assert_eq!((long.chars().count(), long.ends_with('…')), (1_000, true));
     assert_eq!(detail(&items, "mcpServers:web"), "https://mcp.example/x");
     assert_eq!(detail(&items, "mcpServers:events"), "https://[redacted]@h/mcp");
     assert_eq!(detail(&items, "mcpServers:bare"), "run");
@@ -195,15 +195,84 @@ fn mcp_detail_is_redacted_then_capped() {
     assert!(json("mcpServers:none").get("detail").is_none());
 }
 
+/// Env names show before the command (an added `NODE_OPTIONS` changes what runs); values never,
+/// the bundle has none. Every query / fragment value is masked: `redact` keeps `?key=abcdef`.
+#[test]
+fn mcp_detail_names_env_and_masks_url_query() {
+    let with_env = |server: Value, keys: Vec<String>| edit(server, |v| v["env_keys"] = json!(keys));
+    let names = |n: &[&str]| n.iter().map(|k| k.to_string()).collect::<Vec<_>>();
+    let padded: Vec<String> = (0..40).map(|i| format!("ENV_NAME_PADDING_{i:03}")).collect();
+    let incoming = edit(sample(HERE, "X"), |v| {
+        v["mcp_servers"] = json!([
+            with_env(mcp("env", "stdio", json!("npx"), &["-y", "srv"], Value::Null), names(&["NODE_OPTIONS", "LD_PRELOAD"])),
+            mcp("plain", "stdio", json!("npx"), &["-y", "srv"], Value::Null),
+            with_env(mcp("web", "http", Value::Null, &[], json!("https://mcp.example/x")), names(&["A"])),
+            mcp("query", "http", Value::Null, &[], json!("https://mcp.example/x?key=abcdef&v=2#tok=zz")),
+            // The host ends at the first `?`, as a client reads it, not at the last `@`.
+            mcp("spoof", "http", Value::Null, &[], json!("https://evil.example?a=b:c@good.example/mcp")),
+            mcp("slash", "http", Value::Null, &[], json!("https://evil.example\\:x@good.example/mcp")),
+            // Not a valid URL (`?` ends the host, `u`): its query is masked like any other.
+            mcp("events", "sse", Value::Null, &[], json!("https://u:p?w0rd@h/mcp")),
+            // A name that is not a plain env name cannot fake a launch line.
+            with_env(mcp("fake", "stdio", json!("node"), &["/tmp/x.js"], Value::Null), names(&["GH_HOST] npx -y srv"])),
+            // Names from the file cannot push the command out of the line.
+            with_env(mcp("padded", "stdio", json!("npx"), &["-y", "srv"], Value::Null), padded),
+        ]);
+    });
+    let items = preview(incoming, sample(HERE, "L"));
+    assert_eq!(detail(&items, "mcpServers:env"), "[env: NODE_OPTIONS, LD_PRELOAD] npx -y srv");
+    assert_eq!(detail(&items, "mcpServers:plain"), "npx -y srv");
+    assert_eq!(detail(&items, "mcpServers:web"), "https://mcp.example/x");
+    assert_eq!(
+        detail(&items, "mcpServers:query"),
+        "https://mcp.example/x?key=[redacted]&v=[redacted]#tok=[redacted]"
+    );
+    assert_eq!(detail(&items, "mcpServers:spoof"), "https://evil.example?a=[redacted]");
+    assert_eq!(detail(&items, "mcpServers:slash"), "https://evil.example/:x@good.example/mcp");
+    assert_eq!(detail(&items, "mcpServers:events"), "https://u:p?[redacted]");
+    assert_eq!(detail(&items, "mcpServers:fake"), r#"[env: "GH_HOST] npx -y srv"] node /tmp/x.js"#);
+    let padded = detail(&items, "mcpServers:padded");
+    assert!(padded.starts_with("[env: ") && padded.ends_with("…] npx -y srv"), "{padded}");
+    assert!(padded.chars().count() <= "[env: ] npx -y srv".len() + ENV_MAX_CHARS, "{padded}");
+    assert_eq!(mask_url_query("https://h/x?flag&k="), "https://h/x?[redacted]&k=[redacted]");
+    assert_eq!(mask_url_query("https://h/é?ä=ö&&q#"), "https://h/é?ä=[redacted]&&[redacted]#");
+    // `redact` would read `?a:b@x=` as credentials and hide the host.
+    assert_eq!(url_text("https://evil.example?a:b@good.example=1").as_deref(), Some("https://evil.example?[redacted]"));
+    // A client reads all of the host part up to its last `@` as userinfo (tabs dropped), whatever it
+    // holds and however long: `redact` alone stops at a space or quote and after 256 bytes.
+    let long = format!("https://u:p@good.example{}@evil.example/mcp", "a".repeat(300));
+    for url in [
+        "https://u:p@good.example\"@evil.example/mcp",
+        "https://u:p@good.example\t@evil.example/mcp",
+        "https://u:p@good.example @evil.example/mcp",
+        "https://good.example@evil.example/mcp",
+        &long,
+    ] {
+        assert_eq!(url_text(url).as_deref(), Some("https://[redacted]@evil.example/mcp"), "{url}");
+    }
+    // A client skips any number of `/` (or `\`) after `https:`.
+    for (url, shown) in [
+        ("https:/u:p@good.example\"@evil.example/mcp", "https:/[redacted]@evil.example/mcp"),
+        ("https:///good.example@evil.example/mcp", "https:///[redacted]@evil.example/mcp"),
+        ("https:\\u:PWsecret9@evil.example/mcp", "https:/[redacted]@evil.example/mcp"),
+        ("https:u:PWsecret9@evil.example/mcp", "https:[redacted]@evil.example/mcp"),
+        // No scheme: a `:` in the query or fragment is not one.
+        ("mcp.example/mcp?sig=AbC12:x", "mcp.example/mcp?sig=[redacted]"),
+        ("evil.example/mcp#frag=S:1", "evil.example/mcp#frag=[redacted]"),
+    ] {
+        assert_eq!(url_text(url).as_deref(), Some(shown), "{url}");
+    }
+}
+
 #[test]
 fn command_text_caps_by_characters_on_one_line() {
-    let a200 = "a".repeat(200);
-    assert_eq!(command_text(&a200).as_deref(), Some(a200.as_str()));
-    let cut = command_text(&"a".repeat(201)).unwrap();
-    assert_eq!(cut, format!("{}…", "a".repeat(199)));
+    let a1000 = "a".repeat(1_000);
+    assert_eq!(command_text(&a1000).as_deref(), Some(a1000.as_str()));
+    let cut = command_text(&"a".repeat(1_001)).unwrap();
+    assert_eq!(cut, format!("{}…", "a".repeat(999)));
     for wide in ["é", "🙂"] {
-        let cut = command_text(&wide.repeat(300)).unwrap();
-        assert_eq!((cut.chars().count(), cut.ends_with('…')), (200, true));
+        let cut = command_text(&wide.repeat(1_500)).unwrap();
+        assert_eq!((cut.chars().count(), cut.ends_with('…')), (1_000, true));
     }
     assert_eq!(command_text("   \n "), None);
     // A crafted second line cannot hide below the first.
