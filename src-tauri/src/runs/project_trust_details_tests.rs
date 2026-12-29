@@ -112,7 +112,8 @@ fn interpreter_rules_and_risky_env_names_are_flagged() {
     // Every interpreter of the spec, copied here so dropping one from the code turns this red.
     for name in [
         "bash", "sh", "zsh", "dash", "fish", "python", "python3", "python3.12", "node", "npx", "bun", "bunx", "deno", "ruby", "perl", "env",
-        "xargs", "eval", "exec",
+        "xargs", "eval", "exec", "sudo", "doas", "nohup", "timeout", "nice", "command", "time", "stdbuf", "pwsh", "powershell", "cmd",
+        "tsx", "ts-node", "nodejs", "php", "lua", "awk", "gawk", "ksh", "osascript",
     ] {
         assert!(broad_rule(&format!("Bash({name}:*)")), "{name}");
     }
@@ -150,6 +151,62 @@ fn interpreter_rules_and_risky_env_names_are_flagged() {
     }
     for name in ["PATHX", "MY_PATH", "NODE_ENV", "ENVIRONMENT"] {
         assert!(!detail(json!({ "env": { name: "v" } }), "env").items[0].broad, "{name}");
+    }
+}
+
+#[test]
+fn launcher_chains_and_more_interpreter_forms_are_flagged() {
+    for rule in [
+        // Other launchers and runtimes, with and without their code flag.
+        "Bash(sudo:*)", "Bash(nohup:*)", "Bash(timeout:*)", "Bash(pwsh -Command:*)", "Bash(tsx:*)", "Bash(php -r:*)", "Bash(awk:*)",
+        "Bash(cmd /c:*)",
+        // A launcher that runs the next word: skip its arguments, read the rest as a new rule.
+        "Bash(env node:*)", "Bash(env FOO=1 node *)", "Bash(npx node:*)", "Bash(xargs sh -c:*)", "Bash(sudo python3:*)",
+        "Bash(timeout 30 node:*)", "Bash(timeout 1.5m node:*)", "Bash(sudo env node:*)",
+        // Pins of the bounds (3 launchers, 4 arguments each), not a safety claim.
+        "Bash(sudo nice nohup node:*)", "Bash(env A=1 B=2 C=3 D=4 node:*)",
+        // More inline-code forms.
+        "Bash(node -p:*)", "Bash(node --print:*)", "Bash(node --eval=*)", "Bash(node --print=*)", "Bash(deno eval:*)",
+        // Windows: a drive, either separator, an extension, any case.
+        "Bash(C:/tools/node:*)", "Bash(C:\\tools\\python.exe:*)", "Bash(node.exe:*)", "Bash(NODE.EXE:*)", "Bash(npx.cmd:*)",
+        // A wildcard glued to the start of a known name.
+        "Bash(python3.*)", "Bash(nod*)", "Bash(py*)", "Bash(node* -e:*)", "Bash(py* -c:*)",
+        // PowerShell and cmd flags are case-insensitive; also base64 code and `cmd /k`.
+        "Bash(pwsh -command:*)", "Bash(powershell -COMMAND *)", "Bash(pwsh.exe -EncodedCommand:*)", "Bash(cmd /C:*)", "Bash(cmd /k:*)",
+        "Bash(timeout 1d node:*)",
+        // PowerShell's usual form: value-less switches before the code flag.
+        "Bash(pwsh -NoProfile -Command:*)", "Bash(powershell -NoLogo -NonInteractive -command *)", "Bash(pwsh -noprofile -c:*)",
+        // Those switches run nothing, so a wildcard right after them is as wide as `pwsh:*`.
+        "Bash(pwsh -NoProfile:*)", "Bash(pwsh -NoProfile *)", "Bash(powershell -NoLogo -NoProfile:*)",
+        // Short forms, `-NoExit`, switches with a value, and base64 code by its short names.
+        "Bash(powershell -ExecutionPolicy Bypass -Command:*)", "Bash(powershell -ep Bypass -c:*)", "Bash(powershell -nop -w Hidden -c:*)",
+        "Bash(powershell -enc:*)", "Bash(pwsh -NoExit -noni -nol -ex Bypass -ec *)", "Bash(powershell -WindowStyle Hidden:*)",
+        // A value switch, then the wildcard: it covers the value and the code.
+        "Bash(powershell -ep:*)", "Bash(powershell -ExecutionPolicy *)", "Bash(powershell -ExecutionPolicy:Bypass -c:*)",
+        // Pin of the switch bound (6), not a safety claim.
+        "Bash(powershell -NoProfile -NonInteractive -NoLogo -ep Bypass -w Hidden -NoExit -c:*)",
+        // cmd's own switches before `/c`, any case.
+        "Bash(cmd /d /s /c:*)", "Bash(cmd /q /c:*)", "Bash(CMD.EXE /D /S /C *)", "Bash(cmd /d:*)",
+    ] {
+        assert!(broad_rule(rule), "{rule}");
+    }
+    for rule in [
+        "Bash(npx prettier:*)", "Bash(npx -y prettier:*)", "Bash(env FOO=1 make:*)", "Bash(timeout 30 make:*)",
+        "Bash(nice -n 10 make:*)", "Bash(timeout 5 ls)", "Bash(sudo -n true)", "Bash(command -v node)", "Bash(git*)", "Bash(npm*)",
+        "Bash(npm:*)", "Bash(node -print:*)", "Bash(rm -rf:*)", "Bash(node --eval=console.log(1))", "Bash(a:*)",
+        // Other shells keep case-sensitive flags (`sh -C` is noclobber); `-File` runs a script, not inline code.
+        "Bash(sh -C:*)", "Bash(pwsh -File:*)",
+        "Bash(pwsh -NoProfile -File:*)", "Bash(pwsh -NoProfile)", "Bash(sh -NoProfile -c:*)", "Bash(pwsh -NoProfileX -c:*)",
+        "Bash(pwsh -NoProfileX:*)", "Bash(powershell -ep Bypass)", "Bash(powershell -ep Bypass -File:*)",
+        // Each shell skips only its own switches.
+        "Bash(cmd -NoProfile /c:*)", "Bash(pwsh /d -c:*)", "Bash(sh /d -c:*)",
+        // Skipped switches still need a code flag and only wildcards; a switch is a whole word; a bare `:` is no value.
+        "Bash(cmd /d /s /c dir)", "Bash(cmd /dd /c:*)", "Bash(powershell -ep: -c:*)",
+        // One launcher, argument or switch past the bounds.
+        "Bash(sudo nice nohup timeout node:*)", "Bash(env A=1 B=2 C=3 D=4 E=5 node:*)",
+        "Bash(powershell -NoProfile -NonInteractive -NoLogo -ep Bypass -w Hidden -NoExit -nop -c:*)",
+    ] {
+        assert!(!broad_rule(rule), "{rule}");
     }
 }
 

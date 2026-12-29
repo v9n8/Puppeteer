@@ -13,18 +13,42 @@ pub const MAX_ITEMS: usize = 20;
 pub const MAX_CHARS: usize = 200;
 /// A rule for one of these with no specifier, or only a wildcard, lets the project run any
 /// command, fetch any URL or write any file without asking; so does `Bash` for an interpreter
-/// with any arguments.
+/// with any arguments, or for a launcher chain that ends in one.
 const BROAD_TOOLS: [&str; 6] = ["Bash", "WebFetch", "Edit", "Write", "MultiEdit", "NotebookEdit"];
 /// The ones whose rule takes a path.
 const FILE_TOOLS: [&str; 4] = ["Edit", "Write", "MultiEdit", "NotebookEdit"];
-/// Shells, runtimes and launchers: allowed with any arguments, one runs any code
-/// (`node -e …`, `sh -c …`), however narrow the rule looks.
-const INTERPRETERS: [&str; 18] = [
+/// Shells, runtimes and launchers (privilege, timeout and priority wrappers included): allowed
+/// with any arguments, one runs any code (`node -e …`, `sh -c …`, `sudo …`), however narrow the
+/// rule looks.
+const INTERPRETERS: [&str; 38] = [
     "bash", "sh", "zsh", "dash", "fish", "python", "python3", "node", "npx", "bun", "bunx", "deno", "ruby", "perl", "env", "xargs",
-    "eval", "exec",
+    "eval", "exec", "sudo", "doas", "nohup", "timeout", "nice", "command", "time", "stdbuf", "pwsh", "powershell", "cmd", "tsx",
+    "ts-node", "nodejs", "php", "lua", "awk", "gawk", "ksh", "osascript",
 ];
-/// The one flag an interpreter takes its code inline with; allowed before the wildcard.
-const CODE_FLAGS: [&str; 4] = ["-c", "-e", "-lc", "--eval"];
+/// Run their next word as the command: `env node …` grants what `node …` does.
+const LAUNCHERS: [&str; 13] =
+    ["env", "xargs", "exec", "sudo", "doas", "nohup", "timeout", "nice", "command", "time", "stdbuf", "npx", "bunx"];
+/// A rule is short, so the walk stops: at most this many launchers in a chain; a deeper one is rare
+/// enough to leave to the reader.
+const MAX_LAUNCHER_HOPS: usize = 3;
+/// Same reason: at most this many arguments skipped after each launcher.
+const MAX_LAUNCHER_ARGS: usize = 4;
+/// What an interpreter takes its code inline with (or `deno eval`); one is allowed before the wildcard,
+/// after the leading switches of `pwsh` / `powershell` / `cmd` ([`skip_switch`]).
+const CODE_FLAGS: [&str; 14] =
+    ["-c", "-e", "-lc", "--eval", "-p", "--print", "-r", "-Command", "-EncodedCommand", "-enc", "-ec", "/c", "/k", "eval"];
+/// Shells whose flags are case-insensitive (`-command`, `/C`); other shells' are not (`sh -C` is noclobber).
+const CASE_BLIND_SHELLS: [&str; 3] = ["pwsh", "powershell", "cmd"];
+/// `pwsh` / `powershell` switches that take no value and run nothing (with their usual short forms; an explicit
+/// list, not PowerShell's any-unique-prefix rule): `pwsh -NoProfile -Command …` is the usual form.
+const POWERSHELL_SWITCHES: [&str; 7] = ["-NoProfile", "-nop", "-NonInteractive", "-noni", "-NoLogo", "-nol", "-NoExit"];
+/// `pwsh` / `powershell` switches skipped together with their value: `-ep Bypass`, `-w Hidden`.
+const POWERSHELL_VALUE_SWITCHES: [&str; 5] = ["-ExecutionPolicy", "-ep", "-ex", "-WindowStyle", "-w"];
+/// `cmd`'s own switches before `/c` (Node runs `cmd.exe /d /s /c …` on Windows).
+const CMD_SWITCHES: [&str; 3] = ["/d", "/s", "/q"];
+/// At most this many switches skipped: `-NoProfile -NonInteractive -NoLogo -ep Bypass -w Hidden -NoExit` is
+/// about the longest real chain.
+const MAX_SHELL_SWITCHES: usize = 6;
 /// Env names that make the shell, the loader, node, python or git run code the project
 /// picks around every command. Upper case; matched case-insensitively.
 const RISKY_ENV: [&str; 12] = [
@@ -171,7 +195,7 @@ fn shown(text: &str) -> String {
 /// `Bash`, `Bash(*)`, `Bash(:*)`, `WebFetch(domain:*)` and the like: a broad tool with no
 /// specifier, or one made only of wildcards; or a file-writing tool over the whole disk
 /// (`Edit(//**)`) or the home folder (`Write(~/**)`); or `Bash` for an interpreter allowed any
-/// arguments (`Bash(node:*)`, [`interpreter_rule`]). The tool name is case-sensitive, like the
+/// arguments (`Bash(node:*)`, `Bash(env node:*)`, [`interpreter_rule`]). The tool name is case-sensitive, like the
 /// CLI's rules; the interpreter name is not (see [`interpreter_rule`]).
 fn broad_rule(rule: &str) -> bool {
     let rule = rule.trim();
@@ -191,21 +215,140 @@ fn broad_rule(rule: &str) -> bool {
             || (tool == "Bash" && interpreter_rule(spec)))
 }
 
-/// `Bash(node:*)`, `Bash(sh -c *)`, `Bash(/usr/bin/env:*)`, `Bash(python3.12*)`: an interpreter
-/// (named by its last path segment), then at most one inline-code flag, then only wildcards
-/// with at least one `*`. `Bash(node script.js)` or `Bash(npx prettier:*)` stay narrow, and so
-/// does `Bash(node)`: a rule without `*` matches only that exact command.
+/// `Bash(node:*)`, `Bash(sh -c *)`, `Bash(/usr/bin/env:*)`, `Bash(python3.12*)`, `Bash(env FOO=1 node *)`,
+/// `Bash(C:\tools\node.exe:*)`, `Bash(pwsh -NoProfile -Command:*)`: an interpreter (named by its last
+/// path segment), then (`pwsh` / `powershell` / `cmd` only) its leading switches, then at most one
+/// inline-code flag, then only wildcards with at least one `*`; or a launcher, its arguments and
+/// such a rule again ([`interpreter_at`]). `Bash(node script.js)` or `Bash(npx prettier:*)` stay
+/// narrow, and so does `Bash(node)`: a rule without `*` matches only that exact command.
 fn interpreter_rule(spec: &str) -> bool {
+    interpreter_at(spec, MAX_LAUNCHER_HOPS)
+}
+
+/// One command word, then: wildcards, (Windows shells) switches and wildcards, one code flag and
+/// wildcards, or (a launcher) its arguments and another rule, `hops` more times at most.
+fn interpreter_at(spec: &str, hops: usize) -> bool {
     let spec = spec.trim_start();
+    // The `:` of a drive (`C:/x`, `C:\x`) is part of the path, not the `:` of `cmd:*`.
+    let b = spec.as_bytes();
+    let drive = if b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'/' | b'\\') { 2 } else { 0 };
     // The command word ends at a space, the `:` of `cmd:*`, or a `*` glued to it (`node*`).
-    let end = spec.find(|c: char| c.is_whitespace() || c == ':' || c == '*').unwrap_or(spec.len());
+    let end = spec[drive..].find(|c: char| c.is_whitespace() || c == ':' || c == '*').map_or(spec.len(), |i| drive + i);
     let (word, rest) = spec.split_at(end);
-    // Case-insensitive: macOS' default file system runs `Node` as `node`.
-    let name = word.rsplit('/').next().unwrap_or(word).to_ascii_lowercase();
-    let known = INTERPRETERS.contains(&name.as_str())
-        || name.strip_prefix("python3.").is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
-    let wild = |s: &str| s.contains('*') && s.chars().all(|c| matches!(c, '*' | ':' | ' '));
-    known && (wild(rest) || CODE_FLAGS.iter().any(|flag| rest.trim_start().strip_prefix(flag).is_some_and(wild)))
+    let name = command_name(word);
+    (known(&name) && (only_wild(rest) || code_flag_then_wild(&name, rest)))
+        // `nod*`, `py*`, `python3.*`: the `*` glued to the start of a known name, then the same as above.
+        || (rest.starts_with('*')
+            && glob_prefix(&name)
+            && (only_wild(rest) || code_flag_then_wild(&name, rest.trim_start_matches('*'))))
+        || (hops > 0 && LAUNCHERS.contains(&name.as_str()) && launched(rest, hops - 1))
+}
+
+/// Wildcards and spaces only, with at least one `*`.
+fn only_wild(s: &str) -> bool {
+    s.contains('*') && s.chars().all(|c| matches!(c, '*' | ':' | ' '))
+}
+
+/// The last path segment (either separator), without a Windows extension. Case-insensitive:
+/// macOS' default file system runs `Node` as `node`.
+fn command_name(word: &str) -> String {
+    let name = word.rsplit(|c: char| matches!(c, '/' | '\\')).next().unwrap_or(word).to_ascii_lowercase();
+    [".exe", ".cmd", ".bat"].iter().find_map(|ext| name.strip_suffix(ext)).unwrap_or(&name).to_string()
+}
+
+/// Listed, or `python3.<digits>`.
+fn known(name: &str) -> bool {
+    INTERPRETERS.contains(&name) || name.strip_prefix("python3.").is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// The start of a listed name (or of `python3.<digits>`), so `nod*` can match `node`. Never empty:
+/// `Bash(//**)` has no name.
+fn glob_prefix(name: &str) -> bool {
+    !name.is_empty()
+        && (INTERPRETERS.iter().any(|i| i.starts_with(name))
+            || name.strip_prefix("python3.").is_some_and(|n| n.bytes().all(|b| b.is_ascii_digit())))
+}
+
+/// A code flag, then only wildcards; `--eval=*` and `--print=*` too. For `pwsh` / `powershell` / `cmd`
+/// their leading switches are skipped first ([`skip_switch`]); after at least one, only wildcards are
+/// enough too: `pwsh -NoProfile:*` grants what `pwsh:*` does.
+fn code_flag_then_wild(name: &str, rest: &str) -> bool {
+    let blind = CASE_BLIND_SHELLS.contains(&name);
+    let mut rest = rest.trim_start();
+    let mut skipped = false;
+    for _ in 0..MAX_SHELL_SWITCHES {
+        match skip_switch(name, rest) {
+            Some(after) => {
+                rest = after.trim_start();
+                skipped = true;
+            }
+            None => break,
+        }
+    }
+    if skipped && only_wild(rest) {
+        return true;
+    }
+    CODE_FLAGS.iter().any(|flag| {
+        let after = if blind {
+            rest.get(..flag.len()).filter(|head| head.eq_ignore_ascii_case(flag)).and_then(|_| rest.get(flag.len()..))
+        } else {
+            rest.strip_prefix(flag)
+        };
+        after.is_some_and(|after| only_wild(after) || (flag.starts_with("--") && after.strip_prefix('=').is_some_and(only_wild)))
+    })
+}
+
+/// What follows one leading switch of `pwsh` / `powershell` ([`POWERSHELL_SWITCHES`], or one of
+/// [`POWERSHELL_VALUE_SWITCHES`] and its value) or of `cmd` ([`CMD_SWITCHES`]); `None` for other names.
+/// Any case; a switch or value is a whole word that ends at a space, `:` or `*`, and a value follows a space
+/// or one glued `:` (`-ep:Bypass`; `-ep: -c:*` has none, so it stays narrow). A value switch with only
+/// wildcards after it (`powershell -ep:*`) gives them back, so the rule is broad: the wildcard covers the
+/// value and the code. `get` is `None` off a char boundary, so a multibyte word cannot panic here.
+fn skip_switch<'a>(name: &str, rest: &'a str) -> Option<&'a str> {
+    let powershell = matches!(name, "pwsh" | "powershell");
+    let plain: &[&str] = if powershell {
+        &POWERSHELL_SWITCHES
+    } else if name == "cmd" {
+        &CMD_SWITCHES
+    } else {
+        return None;
+    };
+    let valued: &[&str] = if powershell { &POWERSHELL_VALUE_SWITCHES } else { &[] };
+    let word_end = |c: char| c.is_whitespace() || c == ':' || c == '*';
+    let after = |sw: &&str| {
+        let head = rest.get(..sw.len()).filter(|h| h.eq_ignore_ascii_case(sw))?;
+        rest.get(head.len()..).filter(|tail| tail.starts_with(word_end))
+    };
+    plain.iter().find_map(after).or_else(|| {
+        let tail = valued.iter().find_map(after)?;
+        // `-ep:Bypass`: a value glued on with one `:`. A bare `:` (`-ep: -c:*`) is not one.
+        let value = tail.strip_prefix(':').filter(|v| !v.starts_with(word_end)).unwrap_or(tail).trim_start();
+        if only_wild(value) {
+            return Some(value);
+        }
+        let end = value.find(word_end).unwrap_or(value.len());
+        value.get(end..).filter(|_| end > 0)
+    })
+}
+
+/// Skip the launcher's own arguments, then read what is left as a new rule.
+fn launched(rest: &str, hops: usize) -> bool {
+    let mut rest = rest.trim_start();
+    for _ in 0..MAX_LAUNCHER_ARGS {
+        let (arg, tail) = rest.split_at(rest.find(char::is_whitespace).unwrap_or(rest.len()));
+        if !launcher_arg(arg) {
+            break;
+        }
+        rest = tail.trim_start();
+    }
+    !rest.is_empty() && interpreter_at(rest, hops)
+}
+
+/// `-n`, `--yes`, `FOO=1`, `30`, `5s`, `1.5m`, `1d`: an option, an env assignment or a duration.
+fn launcher_arg(arg: &str) -> bool {
+    let num = arg.strip_suffix(|c: char| matches!(c, 's' | 'm' | 'h' | 'd')).unwrap_or(arg);
+    let duration = num.bytes().any(|b| b.is_ascii_digit()) && num.bytes().all(|b| b.is_ascii_digit() || b == b'.');
+    !arg.is_empty() && (arg.starts_with('-') || arg.contains('=') || duration)
 }
 
 /// The whole disk (`/`, a Windows drive root such as `C:\`) or the home folder.
