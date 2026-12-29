@@ -73,7 +73,7 @@ function setPriority(value: string) {
       <slot name="project" />
     </div>
     <div class="min-w-0 space-y-1">
-      <label class="block text-2xs font-medium text-muted-foreground">{{ t('noteFields.status') }}</label>
+      <span class="block text-2xs font-medium text-muted-foreground">{{ t('noteFields.status') }}</span>
       <AppSelect
         :model-value="fields.status ?? NONE"
         :options="statusOptions"
@@ -85,7 +85,7 @@ function setPriority(value: string) {
       />
     </div>
     <div class="min-w-0 space-y-1">
-      <label class="block text-2xs font-medium text-muted-foreground">{{ t('noteFields.priority') }}</label>
+      <span class="block text-2xs font-medium text-muted-foreground">{{ t('noteFields.priority') }}</span>
       <AppSelect
         :model-value="fields.priority === null ? NONE : String(fields.priority)"
         :options="priorityOptions"
@@ -101,7 +101,7 @@ function setPriority(value: string) {
       </AppSelect>
     </div>
     <div class="col-span-2 min-w-0 space-y-1">
-      <label class="block text-2xs font-medium text-muted-foreground">{{ t('noteFields.deadline') }}</label>
+      <span class="block text-2xs font-medium text-muted-foreground">{{ t('noteFields.deadline') }}</span>
       <DeadlineField
         :due-date="fields.due_date"
         :due-time="fields.due_time"
