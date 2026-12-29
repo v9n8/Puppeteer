@@ -276,23 +276,32 @@ pub(crate) async fn resume_run_with(
     // new session rather than fail every resume.
     if let Some(cut) = rewind.as_mut().filter(|cut| engine == "claude" && !cut.fresh) {
         let at = cut.resume_at.clone().unwrap_or_default();
-        let found = mirrored_transcript
-            .as_ref()
-            .and_then(|p| fs::read(p).ok())
-            .is_some_and(|t| crate::runs::fork::resumable_at(&t, &at));
+        // The whole transcript is read and scanned on the blocking pool: a session of
+        // tens of MB would otherwise stall the async worker. A failed task counts as
+        // not found, as a failed read does.
+        let found = match mirrored_transcript.clone() {
+            Some(p) => tokio::task::spawn_blocking(move || {
+                fs::read(&p).ok().is_some_and(|t| crate::runs::fork::resumable_at(&t, &at))
+            })
+            .await
+            .unwrap_or(false),
+            None => false,
+        };
         cut.fresh = !found;
     }
     let rewound_to_start = rewind.as_ref().is_some_and(|cut| cut.fresh);
     // A fork copies the source session up to its last kept entry (Claude) or
     // turn count (Codex); without one the fork starts a new session, the source
     // is never resumed in place.
-    let fork_env = fork.as_ref().filter(|_| transcript_available).and_then(|f| {
-        let transcript = mirrored_transcript
-            .as_ref()
-            .filter(|_| engine == "claude")
-            .and_then(|p| fs::read(p).ok());
-        crate::runs::fork::resume_env(&engine, f, transcript.as_deref())
-    });
+    // Read on the blocking pool for the same reason as the rewind check above.
+    let fork_transcript = match mirrored_transcript.clone().filter(|_| fork.is_some() && transcript_available && engine == "claude") {
+        Some(p) => tokio::task::spawn_blocking(move || fs::read(&p).ok()).await.unwrap_or(None),
+        None => None,
+    };
+    let fork_env = fork
+        .as_ref()
+        .filter(|_| transcript_available)
+        .and_then(|f| crate::runs::fork::resume_env(&engine, f, fork_transcript.as_deref()));
     let forking = fork_env.is_some();
     let resume_session = transcript_available && !rewound_to_start && (fork.is_none() || forking);
     // The resumed CLI appends to the copy inside the resolved profile; point the

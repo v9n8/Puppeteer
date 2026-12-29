@@ -1091,3 +1091,6 @@ mod permission_audit_tests;
 
 #[cfg(test)]
 mod codex_account_resume_tests;
+
+#[cfg(test)]
+mod resume_transcript_read_tests;
