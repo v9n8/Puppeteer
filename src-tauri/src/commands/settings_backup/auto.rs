@@ -248,13 +248,14 @@ pub(super) async fn build_backup(app: &AppHandle, db: &Db, password: Option<Stri
     finish(bundle, payload, password).await
 }
 
-/// Under the data root when no automatic backup folder is live.
+/// Under the data root: the safety backup before an import always goes here, apart from the
+/// automatic backups, so its rotation never deletes one of them and an unplugged automatic folder
+/// never blocks an import.
 const PRE_IMPORT_DIR: &str = "settings-backups";
 
-/// The configuration as it is, saved before an import overwrites it: no secrets, named and rotated
-/// like an automatic backup. In the automatic folder while automatic backup is on (a switched-off
-/// one may be gone, see `validate`), else in `<data_root>/settings-backups`, created here. Returns
-/// the file written; the error names the folder or the file.
+/// The configuration as it is, saved before an import overwrites it: no secrets, named like an
+/// automatic backup. Always in `<data_root>/settings-backups`, created here and rotated there with
+/// the automatic `keep`. Returns the file written; the error names the folder or the file.
 async fn pre_import_core<Fut>(
     db: &Db,
     io: &Io,
@@ -266,18 +267,13 @@ where
     Fut: Future<Output = Result<(Bundle, SecretPayload), String>>,
 {
     let cfg = read_config(db).await?;
-    let (dir, create) = match cfg.dir.filter(|_| cfg.enabled) {
-        Some(d) => (PathBuf::from(d), false),
-        None => (data_root.join(PRE_IMPORT_DIR), true),
-    };
+    let dir = data_root.join(PRE_IMPORT_DIR);
     let (bundle, payload) = produce(false).await?;
     let (data, _) = finish(bundle, payload, None).await?;
     let rand8: String = uuid::Uuid::new_v4().simple().to_string()[..8].to_string();
     let (io, keep) = (io.clone(), cfg.keep as usize);
     tokio::task::spawn_blocking(move || {
-        if create {
-            std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-        }
+        std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         auto_fs::check_dir(&io, &dir).map_err(|p| p.detail)?;
         // `rename` replaces a file: a backup written in the same second stays.
         let mut at = now;

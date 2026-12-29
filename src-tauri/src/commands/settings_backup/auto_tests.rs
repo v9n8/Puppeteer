@@ -427,15 +427,14 @@ async fn an_import_saves_the_settings_it_replaces_first() {
     import_settings(&db, &theme_new(), &mut ImportReport::default()).await;
 
     assert_eq!(theme(&db).await.as_deref(), Some("new"));
-    assert_eq!(saved, d.0.join(backup_name(now())));
-    assert_eq!(auto_files(&d.0), vec![backup_name(now())]);
+    assert_eq!(saved, root.0.join("settings-backups").join(backup_name(now())));
     let file = read_bundle(&saved.to_string_lossy()).unwrap();
     assert_eq!(file.settings.get("theme").map(String::as_str), Some("old"));
-    assert!(!root.0.join("settings-backups").exists(), "the live automatic folder is used");
+    assert!(fs::read_dir(&d.0).unwrap().next().is_none(), "the live automatic folder is left alone");
 }
 
 #[tokio::test]
-async fn the_pre_import_backup_counts_in_the_rotation() {
+async fn the_pre_import_backup_never_rotates_the_automatic_folder() {
     for keep in [3u32, 1] {
         let db = test_db().await;
         let (d, root) = (dir(), dir());
@@ -454,10 +453,10 @@ async fn the_pre_import_backup_counts_in_the_rotation() {
         let saved = pre_import_core(&db, &Io::system(), now(), &root.0, spy).await.unwrap();
 
         let name = backup_name(now());
-        assert_eq!(saved, d.0.join(&name), "keep {keep}");
-        let mut want = seeded[1..].to_vec();
-        want.push(name);
-        assert_eq!(auto_files(&d.0), want, "keep {keep}: the oldest goes, the new one counts");
+        let folder = root.0.join("settings-backups");
+        assert_eq!(saved, folder.join(&name), "keep {keep}");
+        assert_eq!(auto_files(&d.0), seeded, "keep {keep}: the automatic backups all stay");
+        assert_eq!(auto_files(&folder), vec![name], "keep {keep}");
         assert_eq!(asked.get(), Some(false), "no secret is collected");
         assert!(!fs::read_to_string(&saved).unwrap().contains(PAT));
         assert!(read_bundle(&saved.to_string_lossy()).unwrap().secrets.is_none());
@@ -466,16 +465,37 @@ async fn the_pre_import_backup_counts_in_the_rotation() {
 }
 
 #[tokio::test]
-async fn without_a_live_folder_the_backup_goes_under_the_data_root() {
+async fn the_safety_folder_rotates_on_its_own() {
+    let db = test_db().await;
+    let (d, root) = (dir(), dir());
+    enabled(&db, &d.0).await;
+    set(&db, &[(KEEP, "1")]).await;
+    let folder = root.0.join("settings-backups");
+    fs::create_dir_all(&folder).unwrap();
+    let old = "puppeteer-auto-20261211-000000Z.puppeteer-backup";
+    fs::write(folder.join(old), "{}").unwrap();
+    fs::write(d.0.join(old), "{}").unwrap();
+
+    let saved = pre_import_core(&db, &Io::system(), now(), &root.0, produce).await.unwrap();
+    assert_eq!(saved, folder.join(backup_name(now())));
+    assert_eq!(auto_files(&folder), vec![backup_name(now())], "the older safety backup goes");
+    assert_eq!(auto_files(&d.0), vec![old.to_string()], "the automatic one stays");
+}
+
+#[tokio::test]
+async fn the_safety_backup_always_goes_under_the_data_root() {
     let d = dir();
     let missing = d.0.join("Unplugged");
     let (missing_s, existing_s) = (missing.to_string_lossy().into_owned(), d.0.to_string_lossy().into_owned());
-    // Nothing set; on without a folder; off with a folder that is gone; off with one that exists.
+    // Nothing set; on without a folder; off or on with a folder that is gone; off or on with one
+    // that exists. The safety backup never depends on the automatic folder.
     let cases: Vec<Vec<(&str, &str)>> = vec![
         vec![],
         vec![(ENABLED, "1")],
         vec![(ENABLED, "0"), (DIR, &missing_s)],
         vec![(ENABLED, "0"), (DIR, &existing_s)],
+        vec![(ENABLED, "1"), (DIR, &missing_s)],
+        vec![(ENABLED, "1"), (DIR, &existing_s)],
     ];
     for pairs in cases {
         let db = test_db().await;
@@ -490,7 +510,7 @@ async fn without_a_live_folder_the_backup_goes_under_the_data_root() {
         assert_eq!(again, folder.join(backup_name(now() + TimeDelta::seconds(1))), "{pairs:?}");
         assert_eq!(auto_files(&folder).len(), 2, "{pairs:?}");
     }
-    assert!(!missing.exists(), "a switched-off folder is never created");
+    assert!(!missing.exists(), "the automatic folder is never created");
     assert!(fs::read_dir(&d.0).unwrap().next().is_none(), "nor written to");
 }
 
@@ -516,46 +536,42 @@ impl auto_fs::Fs for FailingWrite {
 
 #[tokio::test]
 async fn a_backup_that_cannot_be_written_stops_the_import() {
-    let d = dir();
-    let gone = d.0.join("Gone");
+    let (d, root) = (dir(), dir());
+    let db = test_db().await;
     let failing = Io { fs: std::sync::Arc::new(FailingWrite), ..Io::system() };
-    // A live folder that is gone; a folder where the file cannot be written.
-    for (folder, io) in [(gone.clone(), Io::system()), (d.0.clone(), failing)] {
-        let db = test_db().await;
-        let root = dir();
-        enabled(&db, &folder).await;
-        set(&db, &[("theme", "old")]).await;
-        // As `gate::apply`: the import only once the backup is written.
-        let outcome = async {
-            let saved = pre_import_core(&db, &io, now(), &root.0, produce).await.map_err(refused)?;
-            import_settings(&db, &theme_new(), &mut ImportReport::default()).await;
-            Ok::<_, String>(saved)
-        }
-        .await;
-
-        let err = outcome.unwrap_err();
-        // Coded, so the toast shows the reason in the UI language (`backendError.ts`).
-        assert!(err.starts_with(&format!("safety_backup_failed: '{}", folder.display())), "{err}");
-        assert!(err.ends_with("' Nothing was imported: the current settings could not be backed up first."), "{err}");
-        assert_eq!(theme(&db).await.as_deref(), Some("old"), "{err}");
-        assert!(fs::read_dir(&root.0).unwrap().next().is_none(), "{err}");
+    enabled(&db, &d.0).await;
+    set(&db, &[("theme", "old")]).await;
+    // As `gate::apply`: the import only once the backup is written.
+    let outcome = async {
+        let saved = pre_import_core(&db, &failing, now(), &root.0, produce).await.map_err(refused)?;
+        import_settings(&db, &theme_new(), &mut ImportReport::default()).await;
+        Ok::<_, String>(saved)
     }
-    assert!(!gone.exists(), "never created");
-    assert!(fs::read_dir(&d.0).unwrap().next().is_none(), "no file, no temp file left");
+    .await;
+
+    let err = outcome.unwrap_err();
+    let folder = root.0.join("settings-backups");
+    // Coded, so the toast shows the reason in the UI language (`backendError.ts`).
+    assert!(err.starts_with(&format!("safety_backup_failed: '{}", folder.display())), "{err}");
+    assert!(err.ends_with("' Nothing was imported: the current settings could not be backed up first."), "{err}");
+    assert_eq!(theme(&db).await.as_deref(), Some("old"), "{err}");
+    assert!(fs::read_dir(&folder).unwrap().next().is_none(), "no file, no temp file left");
+    assert!(fs::read_dir(&d.0).unwrap().next().is_none(), "the automatic folder is left alone");
 }
 
 #[tokio::test]
 async fn a_backup_of_the_same_second_is_never_replaced() {
     let db = test_db().await;
-    let (d, root) = (dir(), dir());
-    enabled(&db, &d.0).await;
+    let root = dir();
+    let folder = root.0.join("settings-backups");
+    fs::create_dir_all(&folder).unwrap();
     for s in 0..2 {
-        fs::write(d.0.join(backup_name(now() + TimeDelta::seconds(s))), format!("old {s}")).unwrap();
+        fs::write(folder.join(backup_name(now() + TimeDelta::seconds(s))), format!("old {s}")).unwrap();
     }
     let saved = pre_import_core(&db, &Io::system(), now(), &root.0, produce).await.unwrap();
-    assert_eq!(saved, d.0.join(backup_name(now() + TimeDelta::seconds(2))));
+    assert_eq!(saved, folder.join(backup_name(now() + TimeDelta::seconds(2))));
     assert!(read_bundle(&saved.to_string_lossy()).is_ok());
     for s in 0..2 {
-        assert_eq!(fs::read_to_string(d.0.join(backup_name(now() + TimeDelta::seconds(s)))).unwrap(), format!("old {s}"));
+        assert_eq!(fs::read_to_string(folder.join(backup_name(now() + TimeDelta::seconds(s)))).unwrap(), format!("old {s}"));
     }
 }
