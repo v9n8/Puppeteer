@@ -57,7 +57,8 @@ pub fn refusal_frames(room_id: &str) -> Vec<Envelope> {
 /// Refuse a login frame: count the failure (notifying the owner when due),
 /// audit it, and close the room.
 pub async fn refuse(deps: &AgentDeps, out_tx: &OutboundTx, controller_pub: &[u8], room_id: &str, why: Refusal) {
-    count_failure_with(&FAILURES, controller_pub, Instant::now(), |title, body| notify_owner(&deps.app, title, body));
+    let lang = crate::runs::language_prompt::app_language(&deps.db).await;
+    count_failure_with(&FAILURES, controller_pub, Instant::now(), lang, |title, body| notify_owner(&deps.app, title, body));
     tracing::warn!(event = "remote_login_failed", room_id = %room_id, reason = audit_reason(why));
     audit::audit(&deps.db, None, Some(room_id), None, "login", audit::RESULT_REJECTED, Some(audit_reason(why))).await;
     for env in refusal_frames(room_id) {
@@ -66,18 +67,33 @@ pub async fn refuse(deps: &AgentDeps, out_tx: &OutboundTx, controller_pub: &[u8]
 }
 
 /// Record one failure in `limiter` and call `notify` when the owner is due an
-/// alert.
-pub fn count_failure_with(limiter: &Mutex<FailureLimiter>, key: &[u8], now: Instant, notify: impl FnOnce(&str, &str)) {
+/// alert, written in `lang`.
+pub fn count_failure_with(
+    limiter: &Mutex<FailureLimiter>,
+    key: &[u8],
+    now: Instant,
+    lang: &str,
+    notify: impl FnOnce(&str, &str),
+) {
     let due = limiter.lock().ok().and_then(|mut l| l.record_failure(key, now));
     if let Some(streak) = due {
-        let (title, body) = alert_text(streak);
+        let (title, body) = alert_text(lang, streak);
         notify(title, &body);
     }
 }
 
-/// The owner alert. Plain English like the app's other OS notifications; it
-/// names no password, salt, key, room or code.
-pub fn alert_text(streak: u32) -> (&'static str, String) {
+/// The owner alert, in the app's language like the app's other OS
+/// notifications; it names no password, salt, key, room or code.
+pub fn alert_text(lang: &str, streak: u32) -> (&'static str, String) {
+    if lang == "vi" {
+        return (
+            "Đăng nhập Remote: sai mật khẩu",
+            format!(
+                "{streak} lần nhập sai mật khẩu chính liên tiếp vào đăng nhập Remote của Puppeteer này. \
+                 Đăng nhập bị làm chậm. Nếu không phải bạn, hãy đổi mật khẩu chính ở Cài đặt → Remote Control."
+            ),
+        );
+    }
     (
         "Remote sign-in: wrong passwords",
         format!(
@@ -127,24 +143,44 @@ mod tests {
 
     #[test]
     fn thirty_failures_in_an_hour_notify_the_owner_once() {
-        let limiter = Mutex::new(FailureLimiter::new());
-        let t0 = Instant::now();
-        let mut sent = Vec::new();
-        for i in 1..=30u32 {
-            let t = t0 + std::time::Duration::from_secs(u64::from(i) * 60);
-            count_failure_with(&limiter, &i.to_be_bytes(), t, |title, body| sent.push((title.to_string(), body.to_string())));
+        for lang in ["en", "vi"] {
+            let limiter = Mutex::new(FailureLimiter::new());
+            let t0 = Instant::now();
+            let mut sent = Vec::new();
+            for i in 1..=30u32 {
+                let t = t0 + std::time::Duration::from_secs(u64::from(i) * 60);
+                count_failure_with(&limiter, &i.to_be_bytes(), t, lang, |title, body| {
+                    sent.push((title.to_string(), body.to_string()))
+                });
+            }
+            assert_eq!(sent.len(), 1, "{lang}: one alert at the 10th failure, none for 11 to 30");
+            if lang == "en" {
+                assert_eq!(sent[0].0, "Remote sign-in: wrong passwords");
+                assert_eq!(
+                    sent[0].1,
+                    "10 wrong master passwords in a row were tried on this Puppeteer's remote sign-in. \
+                     Sign-in is slowed down. If this was not you, change the master password in Settings → Remote Control."
+                );
+            } else {
+                assert_eq!(sent[0].0, "Đăng nhập Remote: sai mật khẩu");
+                assert!(sent[0].1.starts_with("10 lần"), "{}", sent[0].1);
+            }
         }
-        assert_eq!(sent.len(), 1, "one alert at the 10th failure, none for 11 to 30");
-        assert!(sent[0].1.starts_with("10 wrong master passwords"));
     }
 
     #[test]
     fn the_alert_names_no_secret() {
-        let (title, body) = alert_text(10);
         let password = "puppeteer-test-password";
         let salt_hex = "000102030405060708090a0b0c0d0e0f";
         let identity_hex = "2543b92ff1095511476adc8369db6ddc933665a11978dda1404ee1066ca9559d";
-        for text in [title, body.as_str()] {
+        let texts: Vec<String> = ["en", "vi"]
+            .iter()
+            .flat_map(|lang| {
+                let (title, body) = alert_text(lang, 10);
+                [title.to_string(), body]
+            })
+            .collect();
+        for text in &texts {
             assert!(!text.contains("puppeteer-login-v1"), "no login code");
             assert!(!text.contains("rm_"), "no room id");
             assert!(!text.contains(password) && !text.contains(salt_hex) && !text.contains(identity_hex));

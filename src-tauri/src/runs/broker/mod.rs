@@ -19,6 +19,7 @@ mod cloud_token;
 pub mod exec;
 pub mod github_inbox;
 pub(crate) mod git_pick;
+mod login_notice;
 pub mod mcp_creds;
 #[cfg(windows)]
 mod pipe;
@@ -607,7 +608,7 @@ async fn process_line(
                 audit::audit_request(run_id, &req.tool, &req.argv, "deny", Some(reason));
                 BrokerResponse::deny(reason)
             }
-            Err(e) => aws_resolve_error_deny(app, &req, run_id, &e),
+            Err(e) => aws_resolve_error_deny(app, db, &req, run_id, &e).await,
         };
     }
 
@@ -622,7 +623,7 @@ async fn process_line(
                 audit::audit_request(run_id, &req.tool, &req.argv, "deny", Some(reason));
                 BrokerResponse::deny(reason)
             }
-            Err(e) => azure_resolve_error_deny(app, &req, run_id, &e),
+            Err(e) => azure_resolve_error_deny(app, db, &req, run_id, &e).await,
         };
     }
 
@@ -634,7 +635,7 @@ async fn process_line(
         let aws = if aws_on {
             match token::resolve_aws_credentials_for_project(db, &req.project_id, aws_sel.as_deref()).await {
                 Ok(v) => v,
-                Err(e) => return aws_resolve_error_deny(app, &req, run_id, &e),
+                Err(e) => return aws_resolve_error_deny(app, db, &req, run_id, &e).await,
             }
         } else {
             None
@@ -642,7 +643,7 @@ async fn process_line(
         let azure = if azure_on {
             match token::resolve_azure_for_project(db, &req.project_id, azure_sel.as_deref()).await {
                 Ok(v) => v,
-                Err(e) => return azure_resolve_error_deny(app, &req, run_id, &e),
+                Err(e) => return azure_resolve_error_deny(app, db, &req, run_id, &e).await,
             }
         } else {
             None
@@ -734,8 +735,9 @@ async fn az_subscription_guard(
 
 /// Deny for a failed AWS credential resolve. An expired SSO session gets an
 /// actionable, machine-detectable reason plus a user notification.
-fn aws_resolve_error_deny(
+async fn aws_resolve_error_deny(
     app: Option<&AppHandle>,
+    db: &Db,
     req: &BrokerRequest,
     run_id: &str,
     err: &str,
@@ -762,7 +764,7 @@ fn aws_resolve_error_deny(
         );
         // Alert the user mid-run so they can re-login from AWS settings
         // without hunting through the run output for the cause.
-        notify_sso_login_required(app, &req.project_id);
+        notify_sso_login_required(app, &req.project_id, crate::runs::language_prompt::app_language(db).await);
         return BrokerResponse::deny(reason);
     }
     let reason = "AWS credential resolve error";
@@ -772,8 +774,9 @@ fn aws_resolve_error_deny(
 
 /// Deny for a failed Azure account resolve. A dir without a signed-in session
 /// gets an actionable, machine-detectable reason plus a user notification.
-fn azure_resolve_error_deny(
+async fn azure_resolve_error_deny(
     app: Option<&AppHandle>,
+    db: &Db,
     req: &BrokerRequest,
     run_id: &str,
     err: &str,
@@ -795,12 +798,8 @@ fn azure_resolve_error_deny(
             "deny",
             Some(token::AZURE_LOGIN_REQUIRED),
         );
-        notify_login_required(
-            app,
-            &format!("azure:{}", req.project_id),
-            "Azure sign-in required",
-            "A run's Azure command was blocked. Open Puppeteer → Settings → Azure to sign in again.",
-        );
+        let (title, body) = login_notice::azure_notice(crate::runs::language_prompt::app_language(db).await);
+        notify_login_required(app, &format!("azure:{}", req.project_id), title, body);
         return BrokerResponse::deny(reason);
     }
     let reason = "Azure account resolve error";
@@ -811,14 +810,10 @@ fn azure_resolve_error_deny(
 /// Debounced OS notification prompting the user to refresh an expired AWS SSO
 /// session. Fires at most once per project per debounce window so a burst of
 /// failing `aws` calls in a run does not spam the user. No-op without an
-/// `AppHandle` (unit tests). Carries no secret — only a generic hint.
-fn notify_sso_login_required(app: Option<&AppHandle>, project_id: &str) {
-    notify_login_required(
-        app,
-        project_id,
-        "AWS SSO session expired",
-        "A run's aws command was blocked. Open Puppeteer → Settings → AWS to sign in again.",
-    );
+/// `AppHandle` (unit tests). Carries no secret — only a generic hint, in `lang`.
+fn notify_sso_login_required(app: Option<&AppHandle>, project_id: &str, lang: &str) {
+    let (title, body) = login_notice::aws_sso_notice(lang);
+    notify_login_required(app, project_id, title, body);
 }
 
 /// Debounced (per `key`) OS notification for a cloud session that needs a new
