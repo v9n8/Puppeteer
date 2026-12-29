@@ -44,7 +44,7 @@ function whenLabel(createdAt: string): string {
         :title="placed.bookmark.label || t('run.promptNoText')"
         @click="jumpToSessionTurn(placed.seq, true)"
       >
-        <span class="flex h-5 min-w-5 shrink-0 items-center justify-center rounded bg-muted px-1 text-2xs font-mono tabular-nums text-muted-foreground">{{ placed.seq + 1 }}</span>
+        <span class="flex min-h-5 min-w-5 shrink-0 items-center justify-center rounded bg-muted px-1 text-2xs font-mono tabular-nums text-muted-foreground">{{ placed.seq + 1 }}</span>
         <span
           class="flex shrink-0"
           role="img"

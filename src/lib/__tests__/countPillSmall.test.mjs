@@ -1,6 +1,8 @@
 // Small count chips (sidebar rail, runs dock, phone tab bar, group headings) use
 // `CountPill size="sm"` instead of hand-written 16px spans: one shape, named tones, and a
-// box that grows with the text size instead of clipping the digits. Source checks only.
+// box that grows with the text size instead of clipping the digits. Hand-written 16px / 20px
+// chips are banned outside CountPill; the few numbered badges that stay hand-written use
+// `min-h-*` so they grow too. Source checks only.
 // Run: node --test src/lib/__tests__/countPillSmall.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -28,11 +30,12 @@ function openTag(text, from) {
 }
 const tagsOf = (text, re) => [...text.matchAll(re)].map((m) => openTag(text, m.index))
 
-function vueFiles(dir) {
+// Class strings live in `.vue` templates and in `.ts` style tables (e.g. calendarStyles.ts).
+function sourceFiles(dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name)
-    if (entry.isDirectory()) return entry.name === '__tests__' ? [] : vueFiles(path)
-    return entry.name.endsWith('.vue') ? [path] : []
+    if (entry.isDirectory()) return entry.name === '__tests__' ? [] : sourceFiles(path)
+    return /\.(vue|ts)$/.test(entry.name) ? [path] : []
   })
 }
 
@@ -48,12 +51,46 @@ test('CountPill has a small size that grows with the text, and success / primary
   assert.match(src, /'border-primary bg-primary text-primary-foreground': tone === 'primary'/)
 })
 
-test('no hand-written 16px count chip is left (the turn number in RunLogPane is not a count)', () => {
-  const chip = /h-4 min-w-(4|\[16px\])|min-w-(4|\[16px\]) h-4/
-  const hits = vueFiles(SRC)
+// `(?<![\w-])` / `(?![\w-])`: `min-h-5 min-w-5` (the fixed chip) contains `h-5 min-w-5` as a
+// substring, so a plain `\b` would flag the very class this guard asks for.
+test('no hand-written 16px chip is left', () => {
+  const chip = /(?<![\w-])h-4 min-w-(4|\[16px\])(?![\w-])|(?<![\w-])min-w-(4|\[16px\]) h-4(?![\w-])/
+  const hits = sourceFiles(SRC)
     .filter((path) => chip.test(readFileSync(path, 'utf8')))
     .map((path) => relative(SRC, path))
-  assert.deepEqual(hits, ['components/sessions/RunLogPane.vue'])
+  assert.deepEqual(hits, [])
+})
+
+test('no hand-written 20px chip outside CountPill', () => {
+  const chip = /(?<![\w-])h-5 min-w-5(?![\w-])|(?<![\w-])min-w-5 h-5(?![\w-])/
+  const hits = sourceFiles(SRC)
+    .filter((path) => chip.test(readFileSync(path, 'utf8')))
+    .map((path) => relative(SRC, path))
+  assert.deepEqual(hits, ['components/ui/CountPill.vue'])
+})
+
+test('the numbered badges have a minimum height, not a fixed one, so they grow with the text', () => {
+  const badges = [
+    ['components/sessions/RunLogPane.vue', '{{ ti + 1 }}', 'min-h-4', 'min-w-4', true],
+    ['components/SentQuoteCard.vue', '{{ index + 1 }}', 'min-h-5', 'min-w-5', false],
+    ['components/sessions/ComposerQuoteBlock.vue', '{{ qi + 1 }}', 'min-h-5', 'min-w-5', false],
+    ['components/sessions/SessionBookmarksMenu.vue', '{{ placed.seq + 1 }}', 'min-h-5', 'min-w-5', false],
+  ]
+  for (const [file, digits, minH, minW, tightLine] of badges) {
+    const src = read(file)
+    const at = src.indexOf(digits)
+    assert.ok(at > 0, `${file}: number span not found`)
+    const tag = openTag(src, src.lastIndexOf('<span', at))
+    const has = (token) => new RegExp(`(?<![\\w-])${token}(?![\\w-])`).test(tag)
+    assert.ok(has(minH), `${file}: ${minH}`)
+    assert.ok(has(minW), `${file}: ${minW}`)
+    assert.ok(has('items-center') && has('justify-center'), `${file}: digits centred`)
+    assert.ok(!has('h-[45]'), `${file}: no fixed height`)
+    // `text-2xs` has an 18px line at the default size, taller than the 16px box: `leading-none`
+    // keeps that box at 16px and lets it grow only once the text outgrows it. The 20px
+    // badges sit above the line and need nothing.
+    assert.equal(has('leading-none'), tightLine, `${file}: leading-none`)
+  }
 })
 
 test('the small count chips are CountPill size="sm"', () => {

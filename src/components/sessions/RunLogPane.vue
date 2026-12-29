@@ -480,7 +480,7 @@ function onOpenUrl(url: string) {
                 @click="jumpToSessionTurn(ti, true)"
               >
                 <span
-                  class="mt-px flex h-4 min-w-4 shrink-0 items-center justify-center rounded px-1 text-2xs font-mono tabular-nums"
+                  class="mt-px flex min-h-4 min-w-4 shrink-0 items-center justify-center rounded px-1 text-2xs font-mono leading-none tabular-nums"
                   :class="ti === activeTurnSeq ? 'bg-primary/15 text-primary' : 'bg-muted text-muted-foreground'"
                 >{{ ti + 1 }}</span>
                 <span

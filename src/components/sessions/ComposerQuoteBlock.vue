@@ -329,7 +329,7 @@ const btn = 'flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center ro
           :class="linkOf(q) ? 'transition-colors hover:bg-accent' : ''"
         >
           <div class="flex min-h-8 items-center gap-2 pl-1.5 pr-0.5">
-            <span class="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-[4px] bg-muted px-1 text-2xs font-semibold text-muted-foreground">{{ qi + 1 }}</span>
+            <span class="flex min-h-5 min-w-5 shrink-0 items-center justify-center rounded-[4px] bg-muted px-1 text-2xs font-semibold text-muted-foreground">{{ qi + 1 }}</span>
             <component
               :is="linkOf(q) ? 'button' : 'div'"
               class="min-w-0 flex-1 rounded py-1 text-left"

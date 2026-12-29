@@ -54,7 +54,7 @@ onBeforeUnmount(() => ro?.disconnect())
     class="group flex w-full items-start gap-2 rounded-md border border-border bg-card px-2.5 py-2 text-left"
     :class="gone ? 'border-dashed' : ''"
   >
-    <span class="mt-0.5 flex h-5 min-w-5 shrink-0 items-center justify-center rounded-[4px] bg-muted px-1 text-2xs font-semibold text-muted-foreground">{{ index + 1 }}</span>
+    <span class="mt-0.5 flex min-h-5 min-w-5 shrink-0 items-center justify-center rounded-[4px] bg-muted px-1 text-2xs font-semibold text-muted-foreground">{{ index + 1 }}</span>
     <div class="min-w-0 flex-1">
       <div ref="textRef">
         <QuoteExcerpt
