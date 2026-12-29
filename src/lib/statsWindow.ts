@@ -10,6 +10,7 @@ import { placementOptions, trackWindowBounds } from '@/lib/windowBounds'
 import { awaitWindowCreated } from '@/lib/windowCreateGuard'
 import { useFeaturesStore } from '@/stores/features'
 import { statsTabQuery, type StatsOpen, type StatsTab } from '@/lib/statsTab'
+import { focusWindow } from '@/lib/windowFocus'
 
 /** Window label; src-tauri/capabilities/default.json grants it the app permissions. */
 export const STATS_WINDOW_LABEL = 'stats'
@@ -34,16 +35,6 @@ export const statsTarget: ScreenTarget = {
 // In-flight creation guard: two entries in quick succession would otherwise both
 // pass the getByLabel() null check and create 'stats' twice.
 let creating: Promise<WebviewWindow> | null = null
-
-async function focusWindow(win: WebviewWindow) {
-  try {
-    await win.unminimize()
-    await win.show()
-    await win.setFocus()
-  } catch {
-    /* window may be mid-teardown */
-  }
-}
 
 /**
  * `tab`: the tab to show; null keeps the one an open window shows (Usage in a new one).

@@ -9,6 +9,7 @@ import { trackWindowForTray } from '@/lib/tray'
 import { placementOptions, trackWindowBounds } from '@/lib/windowBounds'
 import { awaitWindowCreated } from '@/lib/windowCreateGuard'
 import { settingsLocation, type SettingsPlace } from '@/lib/settingsSections'
+import { focusWindow } from '@/lib/windowFocus'
 
 /** Window label; src-tauri/capabilities/default.json grants it (and `remote-settings`) the app permissions. */
 export const SETTINGS_WINDOW_LABEL = 'settings'
@@ -25,16 +26,6 @@ let creating: Promise<WebviewWindow> | null = null
 // Place asked for while the window was being created; handed over once it is ready.
 let pendingPlace: SettingsPlace | null = null
 let unlistenReady: UnlistenFn | null = null
-
-async function focusWindow(win: WebviewWindow) {
-  try {
-    await win.unminimize()
-    await win.show()
-    await win.setFocus()
-  } catch {
-    /* window may be mid-teardown */
-  }
-}
 
 /**
  * Opens the Settings window on `place`, or brings it forward and switches it

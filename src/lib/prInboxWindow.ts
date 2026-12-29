@@ -8,6 +8,7 @@ import type { ScreenTarget } from '@/lib/detachedScreens'
 import { placementOptions, trackWindowBounds } from '@/lib/windowBounds'
 import { awaitWindowCreated } from '@/lib/windowCreateGuard'
 import { useFeaturesStore } from '@/stores/features'
+import { focusWindow } from '@/lib/windowFocus'
 
 /** Window label; src-tauri/capabilities/default.json grants it the app permissions. */
 export const PR_INBOX_WINDOW_LABEL = 'pr-inbox'
@@ -59,16 +60,6 @@ export const PR_INBOX_NOTIFICATION_CLICKED = 'pr-inbox-notification-clicked'
 // click plus the Go menu item would otherwise both pass the getByLabel() null
 // check before either window exists, and create 'pr-inbox' twice.
 let creating: Promise<WebviewWindow> | null = null
-
-async function focusWindow(win: WebviewWindow) {
-  try {
-    await win.unminimize()
-    await win.show()
-    await win.setFocus()
-  } catch {
-    /* window may be mid-teardown */
-  }
-}
 
 export async function openPrInboxWindow(): Promise<WebviewWindow | null> {
   // Off: no window, whichever entry asked.

@@ -15,6 +15,7 @@ import { emit, listen } from '@tauri-apps/api/event'
 import { trackWindowForTray } from '@/lib/tray'
 import { nextCascadePosition } from '@/lib/windowCascade'
 import { needsFreshWindow, prefillAckWaiter, waitUntilGone, type PrefillAnswer } from '@/lib/itemPrefillAck'
+import { focusWindow } from '@/lib/windowFocus'
 
 /** What the item link commands (`link_item_run` …) and ITEM_CHANGED name. */
 export type ItemKind = 'note'
@@ -66,18 +67,6 @@ const GONE_POLL_MS = 50
 
 function hasPrefill(prefill?: ItemPrefill): prefill is ItemPrefill {
   return !!(prefill?.title?.trim() || prefill?.content?.trim())
-}
-
-/** Bring an existing window to the front. Returns false if it's mid-teardown. */
-async function focusWindow(win: WebviewWindow): Promise<boolean> {
-  try {
-    await win.unminimize()
-    await win.show()
-    await win.setFocus()
-    return true
-  } catch {
-    return false
-  }
 }
 
 /**

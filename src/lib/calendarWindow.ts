@@ -12,6 +12,7 @@ import { placementOptions, trackWindowBounds } from '@/lib/windowBounds'
 import type { CalEvent } from '@/stores/googleCalendar'
 import { useFeaturesStore } from '@/stores/features'
 import { awaitWindowCreated } from '@/lib/windowCreateGuard'
+import { focusWindow } from '@/lib/windowFocus'
 
 /** Window label; src-tauri/capabilities/default.json grants it the app permissions. */
 export const CALENDAR_WINDOW_LABEL = 'calendar'
@@ -57,16 +58,6 @@ let creating: Promise<WebviewWindow> | null = null
 // Event to hand to the window being created once it reports ready.
 let pendingEvent: CalEvent | null = null
 let unlistenReady: UnlistenFn | null = null
-
-async function focusWindow(win: WebviewWindow) {
-  try {
-    await win.unminimize()
-    await win.show()
-    await win.setFocus()
-  } catch {
-    /* window may be mid-teardown */
-  }
-}
 
 /**
  * Show the Calendar where the user keeps it, optionally on an event (a reminder

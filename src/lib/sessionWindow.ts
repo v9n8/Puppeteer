@@ -26,6 +26,7 @@ import { useToast } from '@/composables/useToast'
 import { useChatDraftsStore } from '@/stores/chatDrafts'
 import { i18n } from '@/i18n'
 import { WINDOW_OPEN_RUN, type WindowOpenRun } from '@/lib/sessionLinks'
+import { focusWindow } from '@/lib/windowFocus'
 
 // Small deterministic string hash (djb2) → a stable, label-safe window id per run.
 // The agents window's label keeps the `session-` prefix so the capability's
@@ -49,18 +50,6 @@ export function agentsWindowLabel(runId: string): string {
 /** The window label of a run's side chat window (SE-41), open or not. */
 export function sideChatWindowLabel(runId: string): string {
   return hashLabel(runId, 'session-sidechat-')
-}
-
-/** Bring an existing window to the front. Returns false if it's mid-teardown. */
-async function focusWindow(win: WebviewWindow): Promise<boolean> {
-  try {
-    await win.unminimize()
-    await win.show()
-    await win.setFocus()
-    return true
-  } catch {
-    return false
-  }
 }
 
 /**
