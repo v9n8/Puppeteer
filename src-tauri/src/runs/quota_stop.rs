@@ -262,6 +262,7 @@ mod tests {
             captured_at: None,
             is_stale: false,
             status: None,
+            window: None,
             rolled_over: false,
             is_quota_warn: false,
             quota_warn_windows: Vec::new(),

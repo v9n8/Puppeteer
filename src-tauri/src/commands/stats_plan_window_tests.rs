@@ -201,11 +201,13 @@ fn badge_shows_the_most_severe_window() {
     let blocked = badge(w(20.0, "allowed"), w(40.0, "blocked"));
     assert_eq!((blocked.period.as_str(), blocked.status.as_deref()), ("week", Some("blocked")));
     assert!(blocked.is_over);
+    assert_eq!(blocked.window.as_deref(), Some("seven_day"));
     let warning = badge(w(70.0, "allowed"), w(40.0, "warning"));
     assert_eq!((warning.period.as_str(), warning.percent), ("week", 40));
     // An amber 5h window (by the badge's own % tier) is not traded for a green `warning` one.
     let amber = badge(w(85.0, "allowed"), w(18.0, "warning"));
     assert_eq!((amber.period.as_str(), amber.percent, amber.is_warning), ("5h", 85, true));
+    assert_eq!(amber.window.as_deref(), Some("five_hour"));
     let higher = badge(w(30.0, "allowed"), w(60.0, "allowed"));
     assert_eq!((higher.period.as_str(), higher.percent), ("week", 60));
     let tie = badge(w(50.0, "allowed"), w(50.0, "allowed"));
@@ -222,4 +224,44 @@ fn badge_ignores_a_rolled_over_block() {
         serde_json::json!({ "utilization": 90.0, "resets_at": past, "status": "blocked" }),
     );
     assert_eq!((status.period.as_str(), status.percent), ("5h", 20));
+}
+
+/// A per-model week keeps period "week" but names its window, so the card can say which model.
+#[test]
+fn badge_names_the_per_model_week() {
+    let future = (Utc::now() + Duration::hours(48)).to_rfc3339();
+    let w = |util: f64, status: &str| serde_json::json!({ "utilization": util, "resets_at": future, "status": status });
+    let snap = weekly(w(60.0, "allowed"), w(100.0, "blocked"));
+    let opus = plan_display_status(Some(&snap.to_string()), 120, 0);
+    assert_eq!((opus.period.as_str(), opus.window.as_deref()), ("week", Some("seven_day_opus")));
+    assert!(opus.is_over);
+    assert_eq!(serde_json::to_value(&opus).unwrap()["window"], "seven_day_opus");
+    let snap = serde_json::json!({
+        "captured_at": Utc::now().to_rfc3339(),
+        "rate_limits_available": true,
+        "windows": { "seven_day": w(30.0, "allowed"), "seven_day_sonnet": w(90.0, "allowed") },
+    });
+    let sonnet = plan_display_status(Some(&snap.to_string()), 120, 0);
+    assert_eq!((sonnet.period.as_str(), sonnet.window.as_deref()), ("week", Some("seven_day_sonnet")));
+}
+
+/// The 5h window names itself; no plan window (disabled) has no window at all.
+#[test]
+fn badge_window_is_five_hour_or_none() {
+    let future = (Utc::now() + Duration::hours(2)).to_rfc3339();
+    let snap = snapshot(
+        serde_json::json!({ "utilization": 40.0, "resets_at": future, "status": "allowed" }),
+        &Utc::now().to_rfc3339(),
+    );
+    let five = plan_display_status(Some(&snap.to_string()), 120, 0);
+    assert_eq!((five.period.as_str(), five.window.as_deref()), ("5h", Some("five_hour")));
+    let empty = serde_json::json!({
+        "captured_at": Utc::now().to_rfc3339(),
+        "rate_limits_available": true,
+        "windows": {},
+    });
+    for status in [plan_display_status(None, 120, 0), plan_display_status(Some(&empty.to_string()), 120, 0)] {
+        assert_eq!((status.source.as_str(), status.window.as_deref()), ("disabled", None));
+        assert!(serde_json::to_value(&status).unwrap()["window"].is_null());
+    }
 }

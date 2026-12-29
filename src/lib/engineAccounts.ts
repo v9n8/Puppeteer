@@ -24,11 +24,15 @@ interface PlanVerdict {
   period: string
   is_warning: boolean
   is_over: boolean
+  /** Plan window behind `period` (badge verdicts only). */
+  window?: string | null
 }
 
 export interface AccountUsage {
   percent: number
   period: string
+  /** e.g. `seven_day_opus`. */
+  window: string | null
   warning: boolean
   over: boolean
 }
@@ -47,8 +51,16 @@ export interface AccountRow {
 
 function usageOf(v: PlanVerdict | null | undefined): AccountUsage | null {
   return v?.source === 'plan'
-    ? { percent: v.percent, period: v.period, warning: v.is_warning, over: v.is_over }
+    ? { percent: v.percent, period: v.period, window: v.window ?? null, warning: v.is_warning, over: v.is_over }
     : null
+}
+
+/** Per-model weekly windows with their own label (`settings.claude.period.<window>`). */
+const MODEL_WINDOWS = ['seven_day_opus', 'seven_day_sonnet']
+
+/** The `settings.claude.period.*` key of a usage line: a per-model week by name, else the period. */
+export function usagePeriodKey(usage: AccountUsage): string {
+  return usage.window && MODEL_WINDOWS.includes(usage.window) ? usage.window : usage.period
 }
 
 function row(kind: AccountKind, a: AccountLike, usage: AccountUsage | null): AccountRow {

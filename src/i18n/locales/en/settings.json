@@ -199,7 +199,9 @@
     "usagePercent": "{percent}% of {period}",
     "period": {
       "5h": "5h limit",
-      "week": "weekly limit"
+      "week": "weekly limit",
+      "seven_day_opus": "weekly Opus limit",
+      "seven_day_sonnet": "weekly Sonnet limit"
     },
     "balance": {
       "title": "Auto-balance Claude default",

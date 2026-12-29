@@ -30,6 +30,8 @@ interface BudgetStatus {
   captured_at: string | null
   is_stale: boolean
   status: 'allowed' | 'warning' | 'blocked' | null
+  /** Badge only: the plan window behind `period` (e.g. `seven_day_opus`). */
+  window?: string | null
   rolled_over: boolean
   /** A window reached the quota warning tier (`quota_warn_percent`); never blocks. */
   is_quota_warn?: boolean
@@ -57,7 +59,6 @@ export const useBudgetStore = defineStore('budget', () => {
   const hasPlan = computed(() => source.value === 'plan')
   /** True when a plan window backs the verdict (badge has a % to show). */
   const enabled = computed(() => source.value !== 'disabled')
-  const period = computed(() => status.value?.period ?? 'week')
   const percent = computed(() => status.value?.percent ?? 0)
   const isWarning = computed(() => status.value?.is_warning ?? false)
   const isOver = computed(() => status.value?.is_over ?? false)
@@ -75,7 +76,6 @@ export const useBudgetStore = defineStore('budget', () => {
   const codexSource = computed(() => codexStatus.value?.source ?? 'disabled')
   const codexHasPlan = computed(() => codexSource.value === 'plan')
   const codexEnabled = computed(() => codexSource.value !== 'disabled')
-  const codexPeriod = computed(() => codexStatus.value?.period ?? 'week')
   const codexPercent = computed(() => codexStatus.value?.percent ?? 0)
   const codexIsWarning = computed(() => codexStatus.value?.is_warning ?? false)
   const codexIsOver = computed(() => codexStatus.value?.is_over ?? false)
@@ -185,7 +185,6 @@ export const useBudgetStore = defineStore('budget', () => {
     source,
     hasPlan,
     enabled,
-    period,
     percent,
     isWarning,
     isOver,
@@ -205,7 +204,6 @@ export const useBudgetStore = defineStore('budget', () => {
     codexSource,
     codexHasPlan,
     codexEnabled,
-    codexPeriod,
     codexPercent,
     codexIsWarning,
     codexIsOver,

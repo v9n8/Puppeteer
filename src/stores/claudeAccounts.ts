@@ -39,6 +39,8 @@ export interface AccountBudget {
   captured_at: string | null
   is_stale: boolean
   status: 'allowed' | 'warning' | 'blocked' | null
+  /** Badge only: the plan window behind `period` (e.g. `seven_day_opus`). */
+  window?: string | null
   rolled_over: boolean
   /** A window reached the quota warning tier (`quota_warn_percent`); never blocks. */
   is_quota_warn?: boolean

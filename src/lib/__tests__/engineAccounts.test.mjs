@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
   accountKey, accountRows, claudeManualLogin, deviceLoginDetails, isCodexDeviceAuthRefusal, loginMessages, loginSteps,
-  offersAnotherMachine,
+  offersAnotherMachine, usagePeriodKey,
 } from '../engineAccounts.ts'
 
 const acc = (id, extra = {}) => ({
@@ -39,10 +39,29 @@ test('usage only from a plan verdict, per login of either kind', () => {
     codexBudgets: { y: plan(91, { is_over: true }) },
   })
   const by = Object.fromEntries(rows.map((r) => [r.key, r.usage]))
-  assert.deepEqual(by['claude:a'], { percent: 72, period: 'week', warning: true, over: false })
+  assert.deepEqual(by['claude:a'], { percent: 72, period: 'week', window: null, warning: true, over: false })
   assert.equal(by['claude:b'], null)
   assert.equal(by['codex:x'], null)
-  assert.deepEqual(by['codex:y'], { percent: 91, period: 'week', warning: false, over: true })
+  assert.deepEqual(by['codex:y'], { percent: 91, period: 'week', window: null, warning: false, over: true })
+})
+
+test('usage keeps the plan window and names a per-model week', () => {
+  const usageFor = (window, period = 'week') =>
+    rowsOf({ claude: [acc('a')], claudeBudgets: { a: plan(100, { period, window, is_over: true }) } })[0].usage
+  const opus = usageFor('seven_day_opus')
+  assert.equal(opus.window, 'seven_day_opus')
+  assert.equal(usagePeriodKey(opus), 'seven_day_opus')
+  assert.equal(usagePeriodKey(usageFor('seven_day_sonnet')), 'seven_day_sonnet')
+  assert.equal(usagePeriodKey(usageFor('seven_day')), 'week')
+  assert.equal(usagePeriodKey(usageFor('five_hour', '5h')), '5h')
+  for (const w of [null, undefined, 'seven_day_haiku']) assert.equal(usagePeriodKey(usageFor(w)), 'week', String(w))
+})
+
+test('locales: a label for each per-model week in en and vi', () => {
+  for (const lang of ['en', 'vi']) {
+    const settings = JSON.parse(readFileSync(new URL(`../../i18n/locales/${lang}/settings.json`, import.meta.url), 'utf8'))
+    for (const k of ['seven_day_opus', 'seven_day_sonnet']) assert.ok(settings.claude.period[k]?.trim(), `${lang} ${k}`)
+  }
 })
 
 test('detail: the e-mail, else the sign-in method', () => {

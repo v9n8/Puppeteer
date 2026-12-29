@@ -199,7 +199,9 @@
     "usagePercent": "{percent}% của {period}",
     "period": {
       "5h": "giới hạn 5h",
-      "week": "giới hạn tuần"
+      "week": "giới hạn tuần",
+      "seven_day_opus": "giới hạn tuần Opus",
+      "seven_day_sonnet": "giới hạn tuần Sonnet"
     },
     "balance": {
       "title": "Tự cân bằng mặc định Claude",

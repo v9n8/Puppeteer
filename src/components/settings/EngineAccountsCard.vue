@@ -21,7 +21,7 @@ import SettingsRow from './SettingsRow.vue'
 import AccountLoginProgress from './AccountLoginProgress.vue'
 import AddAccountDialog from './AddAccountDialog.vue'
 import RenameAccountModal from './RenameAccountModal.vue'
-import { accountRows, type AccountKind, type AccountRow } from '@/lib/engineAccounts'
+import { accountRows, usagePeriodKey, type AccountKind, type AccountRow } from '@/lib/engineAccounts'
 import { deleteWithImpact } from '@/lib/accountDelete'
 import { isImpactChanged } from '@/lib/impactPlan'
 import { balanceSuggestion, isAutoBalanceOn, showsAutoBalance } from '@/lib/autoBalance'
@@ -272,7 +272,7 @@ onMounted(() => {
               >
                 · {{ t('settings.claude.usagePercent', {
                   percent: row.usage.percent,
-                  period: t(`settings.claude.period.${row.usage.period}`),
+                  period: t(`settings.claude.period.${usagePeriodKey(row.usage)}`),
                 }) }}
               </span>
             </div>

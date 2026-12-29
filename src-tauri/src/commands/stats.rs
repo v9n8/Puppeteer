@@ -521,6 +521,10 @@ pub struct BudgetStatus {
     /// the newest rate_limit_event. None for token/disabled sources.
     #[serde(default)]
     pub status: Option<String>,
+    /// Badge only: the plan window behind `period` (e.g. `seven_day_opus`), so
+    /// the UI can name a per-model week. None for the guardrail and `disabled`.
+    #[serde(default)]
+    pub window: Option<String>,
     /// True when the active window's reset time has passed since the % was
     /// captured, so the displayed percent is a stale pre-reset value.
     #[serde(default)]
@@ -829,11 +833,11 @@ async fn read_plan_snapshot(db: &Db, key: &str) -> Result<(Option<String>, i64, 
 /// budget period: blocked (or 100%) > warning (or the amber %) > allowed, then the
 /// higher %; a full tie keeps the rolling 5h window. So a low 5h window never hides
 /// a blocked week. A rolled-over window's status predates its reset: tier 0. This
-/// is a real plan-usage glance, not the guardrail.
+/// is a real plan-usage glance, not the guardrail. Returns the window key with it.
 fn plan_display_view(
     snapshot: &serde_json::Value,
     stale_secs: i64,
-) -> Option<(String, PlanWindowView)> {
+) -> Option<(&'static str, PlanWindowView)> {
     let rank = |v: &PlanWindowView| {
         let (pct, status) = (v.utilization.round() as i64, v.status.as_deref());
         let tier = if v.rolled_over {
@@ -847,11 +851,11 @@ fn plan_display_view(
         };
         (tier, v.utilization)
     };
-    let mut best: Option<(String, PlanWindowView)> = None;
+    let mut best: Option<(&'static str, PlanWindowView)> = None;
     for k in ["five_hour", "seven_day", "seven_day_opus", "seven_day_sonnet"] {
         if let Some(v) = plan_window_by_key(k, snapshot, stale_secs) {
             if best.as_ref().map(|(_, b)| rank(&v) > rank(b)).unwrap_or(true) {
-                best = Some((window_key_to_period(k).to_string(), v));
+                best = Some((k, v));
             }
         }
     }
@@ -867,13 +871,13 @@ fn plan_display_status(plan_json: Option<&str>, stale_secs: i64, warn_percent: i
     if let Some(snapshot) =
         plan_json.and_then(|j| serde_json::from_str::<serde_json::Value>(j).ok())
     {
-        if let Some((period, view)) = plan_display_view(&snapshot, stale_secs) {
+        if let Some((key, view)) = plan_display_view(&snapshot, stale_secs) {
             let percent = view.utilization.round() as i64;
             let blocked = view.status.as_deref() == Some("blocked");
             let quota_warn = quota_warn_windows(&snapshot, stale_secs, warn_percent);
             return BudgetStatus {
                 source: "plan".into(),
-                period,
+                period: window_key_to_period(key).into(),
                 percent,
                 // Amber is driven purely by the DISPLAYED window's own %. The live
                 // `warning` status is deliberately NOT used here: Claude attaches
@@ -886,6 +890,7 @@ fn plan_display_status(plan_json: Option<&str>, stale_secs: i64, warn_percent: i
                 captured_at: view.captured_at,
                 is_stale: view.is_stale,
                 status: view.status,
+                window: Some(key.into()),
                 rolled_over: view.rolled_over,
                 is_quota_warn: !quota_warn.is_empty(),
                 quota_warn_windows: quota_warn,
@@ -902,6 +907,7 @@ fn plan_display_status(plan_json: Option<&str>, stale_secs: i64, warn_percent: i
         captured_at: None,
         is_stale: false,
         status: None,
+        window: None,
         rolled_over: false,
         is_quota_warn: false,
         quota_warn_windows: Vec::new(),
@@ -1003,6 +1009,7 @@ pub async fn budget_status_for(
                     captured_at: view.captured_at,
                     is_stale: view.is_stale,
                     status: view.status,
+                    window: None,
                     rolled_over: view.rolled_over,
                     is_quota_warn: !quota_warn.is_empty(),
                     quota_warn_windows: quota_warn,
@@ -1022,6 +1029,7 @@ pub async fn budget_status_for(
         captured_at: None,
         is_stale: false,
         status: None,
+        window: None,
         rolled_over: false,
         is_quota_warn: false,
         quota_warn_windows: Vec::new(),
