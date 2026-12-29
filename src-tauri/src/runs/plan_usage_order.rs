@@ -91,19 +91,21 @@ fn same_reset(a: &Value, b: &Value) -> bool {
 /// A read of a stored `blocked` window's own reset at under half its %:
 /// Anthropic reset the quota in place, so neither the block nor the stored %
 /// holds any more. A late answer is a few % lower; a reset drops near 0. A
-/// missing % on either side is never a reset.
+/// block stored without a % (an event without `unifiedWindows`) counts as
+/// full: a block means the quota ran out, so a read under 50 is a reset, while
+/// a late answer for a real block reads high. A missing fresh % is never one.
 pub(crate) fn reset_in_place(stored: &Value, fresh: &Value) -> bool {
     let percent = |w: &Value| w.get("utilization").and_then(Value::as_f64);
     let blocked = stored.get("status").and_then(Value::as_str) == Some("blocked");
-    let halved = matches!((percent(stored), percent(fresh)), (Some(old), Some(new)) if new < old / 2.0);
+    let halved = matches!((percent(stored).unwrap_or(100.0), percent(fresh)), (old, Some(new)) if new < old / 2.0);
     blocked && halved && same_reset(stored, fresh)
 }
 
-/// A window whose block a read lifted (`reset_in_place`): both numbers.
+/// A window whose block a read lifted (`reset_in_place`): both numbers; the stored one may be null.
 #[derive(serde::Serialize)]
 struct ResetInPlace {
     window: String,
-    stored_percent: f64,
+    stored_percent: Option<f64>,
     fresh_percent: f64,
 }
 
@@ -211,7 +213,7 @@ fn resets_in_place(snapshot: &Value, prior: Option<&Value>) -> Vec<ResetInPlace>
             let stored = prior_windows.get(key).filter(|stored| reset_in_place(stored, fresh))?;
             Some(ResetInPlace {
                 window: key.clone(),
-                stored_percent: stored["utilization"].as_f64()?,
+                stored_percent: stored["utilization"].as_f64(),
                 fresh_percent: fresh["utilization"].as_f64()?,
             })
         })

@@ -1,5 +1,6 @@
 //! A stored `blocked` window read at under half its % for the same reset: a
 //! quota reset in place lifts the block; every other lower read keeps RT-31.
+//! A block stored without a % lifts on a read under 50 for the same reset.
 use super::*;
 use crate::log_capture::{Guard, Lines};
 use crate::runs::sidecar::{persist_plan_init_rate_limits, persist_plan_rate_limit_event, persist_plan_usage};
@@ -86,7 +87,7 @@ fn assert_still_blocked(s: &Value) {
 }
 
 #[test]
-fn reset_in_place_needs_the_same_reset_a_block_and_under_half() {
+fn reset_in_place_needs_the_same_reset_a_block_and_under_half_or_50_without_a_stored_percent() {
     let blocked = |percent: Value, reset: &str| window(percent, reset, "blocked");
     let fresh = |percent: Value, reset: &str| json!({ "utilization": percent, "resets_at": reset });
     let yes = [
@@ -96,6 +97,8 @@ fn reset_in_place_needs_the_same_reset_a_block_and_under_half() {
         (blocked(json!(100.0), WEEK), fresh(json!(0.0), "2026-12-30T11:00:00.4+00:00")),
         (blocked(json!(100.0), "2026-12-30T10:59:59.98+00:00"), fresh(json!(0.0), "2026-12-30T11:00:00Z")),
         (blocked(json!(100.0), WEEK), fresh(json!(0.0), "2026-12-30T11:05:00+00:00")),
+        (blocked(Value::Null, WEEK), fresh(json!(0.0), WEEK)),
+        (blocked(Value::Null, WEEK), fresh(json!(49.9), WEEK)),
     ];
     for (stored, fresh) in &yes {
         assert!(reset_in_place(stored, fresh), "{stored} -> {fresh}");
@@ -107,12 +110,16 @@ fn reset_in_place_needs_the_same_reset_a_block_and_under_half() {
         (window(json!(100.0), WEEK, "warning"), fresh(json!(0.0), WEEK)),
         (json!({ "utilization": 100.0, "resets_at": WEEK }), fresh(json!(0.0), WEEK)),
         (blocked(json!(100.0), WEEK), fresh(Value::Null, WEEK)),
-        (blocked(Value::Null, WEEK), fresh(json!(0.0), WEEK)),
+        (blocked(Value::Null, WEEK), fresh(json!(50.0), WEEK)),
+        (blocked(Value::Null, WEEK), fresh(Value::Null, WEEK)),
+        (blocked(Value::Null, WEEK), fresh(json!(0.0), "2026-12-30T11:05:01+00:00")),
         (blocked(json!(0.0), WEEK), fresh(json!(0.0), WEEK)),
         (blocked(json!(100.0), WEEK), fresh(json!(0.0), "2026-12-30T11:05:01+00:00")),
         (blocked(json!(100.0), WEEK), fresh(json!(0.0), "2026-12-30T05:00:00+00:00")),
         (blocked(json!(100.0), WEEK), json!({ "utilization": 0.0 })),
         (json!({ "utilization": 100.0, "status": "blocked" }), fresh(json!(0.0), WEEK)),
+        (json!({ "utilization": null, "status": "blocked" }), fresh(json!(0.0), WEEK)),
+        (blocked(Value::Null, WEEK), json!({ "utilization": 0.0 })),
     ];
     for (stored, fresh) in &no {
         assert!(!reset_in_place(stored, fresh), "{stored} -> {fresh}");
@@ -242,13 +249,44 @@ async fn a_read_asked_for_before_the_block_lifts_nothing() {
 }
 
 #[tokio::test]
-async fn a_block_without_a_stored_percent_stays() {
+async fn a_block_without_a_stored_percent_lifts_on_a_low_read() {
     let db = db().await;
     // An event without `unifiedWindows` set the status before any % was known.
     seed(&db, &stored(Value::Null, "blocked")).await;
+    let (lines, guard) = capture();
     assert!(persist_plan_usage(&db, "plan_usage", &read(40.0, OLD_5H, 0.0), &probe(READ_AT)).await);
+    drop(guard);
+    assert_lifted(&snapshot(&db).await);
+    let logged = resets(&lines);
+    assert_eq!(logged.len(), 1, "{}", lines.text());
+    assert!(logged[0].contains(r#"[{"fresh_percent":0.0,"stored_percent":null,"window":"seven_day"}]"#), "{}", logged[0]);
+}
+
+#[tokio::test]
+async fn a_block_without_a_stored_percent_stays_on_a_high_read() {
+    let db = db().await;
+    seed(&db, &stored(Value::Null, "blocked")).await;
+    let (lines, guard) = capture();
+    assert!(persist_plan_usage(&db, "plan_usage", &read(40.0, OLD_5H, 60.0), &probe(READ_AT)).await);
+    drop(guard);
     let s = snapshot(&db).await;
     assert_eq!(s.pointer("/windows/seven_day/status"), Some(&json!("blocked")), "{s}");
+    assert_eq!(s.pointer("/windows/seven_day/utilization"), Some(&json!(60.0)), "{s}");
+    assert!(resets(&lines).is_empty(), "{}", lines.text());
+}
+
+#[tokio::test]
+async fn a_block_without_a_stored_percent_keeps_an_older_read() {
+    let db = db().await;
+    seed(&db, &stored(Value::Null, "blocked")).await;
+    let (lines, guard) = capture();
+    let old = read(0.0, "2026-12-25T02:30:00+00:00", 0.0);
+    assert!(persist_plan_usage(&db, "plan_usage", &old, &probe(READ_AT)).await);
+    drop(guard);
+    let s = snapshot(&db).await;
+    assert_eq!(s.pointer("/windows/seven_day/status"), Some(&json!("blocked")), "{s}");
+    assert_eq!(s.pointer("/windows/seven_day/utilization"), Some(&Value::Null), "{s}");
+    assert!(resets(&lines).is_empty(), "{}", lines.text());
 }
 
 #[tokio::test]
