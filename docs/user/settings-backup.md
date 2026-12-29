@@ -4,7 +4,7 @@
 Carry your whole Puppeteer setup to another machine in one file, and keep automatic copies of it.
 
 ## How to use
-Open **Settings → Devices**. The backup is the **File backup** card (export and import) and the **Automatic backup** card. The notice at the top of the page says the backup works as usual.
+Open **Settings → Devices**. The backup is the **File backup** card (export and import) and the **Automatic backup** card. The backup writes a local file and does not need Remote Control, so it works while Remote Control is turned off.
 
 **Export**
 1. Press **Export** and pick where to save the `*.puppeteer-backup` file.
