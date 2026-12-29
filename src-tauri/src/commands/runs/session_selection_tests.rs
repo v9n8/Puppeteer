@@ -244,7 +244,7 @@ fn every_entry_point_checks_before_it_writes() {
     before(start, "session_selection::checked_model(", &["resolve_runtime_account(", "codex_start_account(", "skill_proposals::set(", "start_mark::mark_running("]);
     let resume = include_str!("resume.rs").replace("\r\n", "\n");
     let resume = body(&resume, "pub(crate) async fn resume_run_with(");
-    before(resume, "session_selection::checked_resume_model(", &["effective_run_claude_account(", "run_codex_account(", "mirror_codex_rollout_for_account(", "mirror_claude_transcript_for_account(", "UPDATE runs SET"]);
+    before(resume, "session_selection::checked_resume_model(", &["effective_run_claude_account(", "run_codex_account(", "mirror_codex_rollout_for_account(", "mirror_claude_transcript(", "UPDATE runs SET"]);
     assert!(resume.contains("buf.push_str(&model_replaced.as_ref().map(|r| r.note()).unwrap_or_default());"));
     let claude = include_str!("account.rs").replace("\r\n", "\n");
     before(&claude, "session_selection::check_account(", &["if status == \"running\" {", "mirror_claude_transcript_for_account("]);

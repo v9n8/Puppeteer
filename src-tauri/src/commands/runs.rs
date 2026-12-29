@@ -843,25 +843,6 @@ fn claude_transcript_path_for_account(
     Some(dir.join(format!("{session_id}.jsonl")))
 }
 
-/// The profile cannot take a copy of a session of `project_path`: the CLI cuts that folder name and
-/// appends a hash a copy cannot guess, and the profile has no such folder yet.
-fn claude_transcript_cut_unknown(config_dir: Option<&str>, project_path: &str) -> bool {
-    claude_projects_store(config_dir).is_some_and(|store| account_project_dir(&store, project_path).is_none())
-}
-
-/// A transcript of the session exists but was not copied for the reason above. A transcript
-/// that is gone (e.g. storage cleanup) is that, not a long path.
-async fn claude_transcript_too_long_to_copy(
-    db: &Db,
-    project_path: &str,
-    session_id: &str,
-    transcript_path: Option<&str>,
-    config_dir: Option<&str>,
-) -> bool {
-    claude_transcript_cut_unknown(config_dir, project_path)
-        && find_existing_claude_transcript(db, project_path, session_id, transcript_path).await.is_some()
-}
-
 /// The copy to resume from: the recorded one, unless a copy in another store has a
 /// later last entry (CA-54) — a short copy would drop the later turns.
 async fn find_existing_claude_transcript(
@@ -886,14 +867,37 @@ pub(crate) async fn mirror_claude_transcript_for_account(
     transcript_path: Option<&str>,
     target_config_dir: Option<&str>,
 ) -> Result<Option<PathBuf>, String> {
+    Ok(mirror_claude_transcript(db, project_path, session_id, transcript_path, target_config_dir).await?.path)
+}
+
+/// What [`mirror_claude_transcript`] did. `too_long`: a transcript exists but was not copied, as
+/// the CLI cuts the project's folder name (adding a hash a copy cannot guess) and the profile has
+/// no such folder yet. A transcript that is gone (e.g. storage cleanup) is not that.
+pub(crate) struct ClaudeMirror {
+    pub(crate) path: Option<PathBuf>,
+    pub(crate) too_long: bool,
+}
+
+/// [`mirror_claude_transcript_for_account`], also saying why nothing was copied. The account
+/// folder is looked up once: for a cut name that reads every session file of the same-prefix folders.
+pub(crate) async fn mirror_claude_transcript(
+    db: &Db,
+    project_path: &str,
+    session_id: &str,
+    transcript_path: Option<&str>,
+    target_config_dir: Option<&str>,
+) -> Result<ClaudeMirror, String> {
     let Some(dest) =
         claude_transcript_path_for_account(target_config_dir, project_path, session_id)
     else {
-        if claude_transcript_too_long_to_copy(db, project_path, session_id, transcript_path, target_config_dir).await {
+        // Without a store (no home folder) there is nothing to blame on the path.
+        let too_long = claude_projects_store(target_config_dir).is_some()
+            && find_existing_claude_transcript(db, project_path, session_id, transcript_path).await.is_some();
+        if too_long {
             // An account switch has no run log; a resume also says so in its log.
             tracing::warn!(event = "claude_transcript_not_copied", reason = "project_path_too_long");
         }
-        return Ok(None);
+        return Ok(ClaudeMirror { path: None, too_long });
     };
     // The target profile may already hold an older copy (the run used this
     // account before and continued elsewhere since). Refresh it from the run's
@@ -912,16 +916,16 @@ pub(crate) async fn mirror_claude_transcript_for_account(
                 })?;
             }
         }
-        return Ok(Some(dest));
+        return Ok(ClaudeMirror { path: Some(dest), too_long: false });
     }
 
     let Some(src) =
         find_existing_claude_transcript(db, project_path, session_id, transcript_path).await
     else {
-        return Ok(None);
+        return Ok(ClaudeMirror { path: None, too_long: false });
     };
     if src == dest {
-        return Ok(Some(dest));
+        return Ok(ClaudeMirror { path: Some(dest), too_long: false });
     }
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
@@ -933,7 +937,7 @@ pub(crate) async fn mirror_claude_transcript_for_account(
             dest.display()
         )
     })?;
-    Ok(Some(dest))
+    Ok(ClaudeMirror { path: Some(dest), too_long: false })
 }
 
 /// The Claude account a run actually executes under. A run-level pick wins;

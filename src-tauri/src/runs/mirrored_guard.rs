@@ -181,7 +181,7 @@ mod tests {
                 "checked_resume_model(",
                 "effective_run_claude_account(",
                 "enforce_budget(",
-                "mirror_claude_transcript_for_account(",
+                "mirror_claude_transcript(",
                 ".spawn()",
                 "crate::runs::launch_cancel::register(",
             ],

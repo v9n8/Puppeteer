@@ -234,8 +234,10 @@ pub(crate) async fn resume_run_with(
     // storage cleanup wiped ~/.claude/projects or ~/.codex/sessions). Resuming a
     // missing session hard-fails in the CLI ("No conversation found"), so start a
     // fresh session in the same run instead; the earlier context is lost.
-    let (transcript_available, mirrored_transcript) = match session_id.as_deref() {
-        None => (false, None),
+    // `path_too_long`: the CLI cut this path's folder name and the account has no such folder,
+    // so nothing was copied.
+    let (transcript_available, mirrored_transcript, path_too_long) = match session_id.as_deref() {
+        None => (false, None, false),
         Some(sid) if engine == "codex" => {
             let rollout = mirror_codex_rollout_for_account(
                 db.inner(),
@@ -244,10 +246,10 @@ pub(crate) async fn resume_run_with(
                 codex_account.as_ref().map(|a| a.home_dir.as_str()),
             )
             .await?;
-            (rollout.is_some(), rollout)
+            (rollout.is_some(), rollout, false)
         }
         Some(sid) => {
-            let mirrored = mirror_claude_transcript_for_account(
+            let mirror = mirror_claude_transcript(
                 db.inner(),
                 &cwd,
                 sid,
@@ -255,16 +257,8 @@ pub(crate) async fn resume_run_with(
                 claude_account.as_ref().map(|a| a.config_dir.as_str()),
             )
             .await?;
-            (mirrored.is_some(), mirrored)
+            (mirror.path.is_some(), mirror.path, mirror.too_long)
         }
-    };
-    // The CLI cut this path's folder name and the account has no such folder: nothing was copied.
-    let path_too_long = match session_id.as_deref() {
-        Some(sid) if engine == "claude" && !transcript_available => {
-            let account_dir = claude_account.as_ref().map(|a| a.config_dir.as_str());
-            claude_transcript_too_long_to_copy(db.inner(), &cwd, sid, transcript_path.as_deref(), account_dir).await
-        }
-        _ => false,
     };
     // A Rewind (runs::rewind) left the engine a cut to apply at this resume: go
     // on from an earlier point of the session, or start a new one. A fork's

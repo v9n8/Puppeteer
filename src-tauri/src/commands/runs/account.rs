@@ -33,7 +33,8 @@ pub async fn set_run_claude_account_inner(
     });
 
     let row = sqlx::query(
-        "SELECT r.engine, r.status, r.session_id, r.transcript_path, r.project_id, p.path as project_path
+        "SELECT r.engine, r.status, r.session_id, r.transcript_path, r.project_id, r.worktree_path, r.session_cwd,
+                p.path as project_path
          FROM runs r JOIN projects p ON p.id = r.project_id
          WHERE r.id = ?",
     )
@@ -88,17 +89,37 @@ pub async fn set_run_claude_account_inner(
     let session_id: Option<String> = row.get("session_id");
     let transcript_path: Option<String> = row.get("transcript_path");
     let project_path: String = row.get("project_path");
-    let mirrored = if let Some(sid) = session_id.as_deref() {
-        mirror_claude_transcript_for_account(
-            db,
-            &project_path,
-            sid,
-            transcript_path.as_deref(),
-            account.as_ref().map(|a| a.config_dir.as_str()),
-        )
-        .await?
-    } else {
-        None
+    let worktree_path: Option<String> = row.get("worktree_path");
+    let session_cwd: Option<String> = row.get("session_cwd");
+    // Copy into the folder the next resume runs in (`run_cwd`, as `resume_run` does): the CLI finds
+    // the session by it, and a copy elsewhere would be left behind. A worker whose worktree is gone
+    // or being removed is left to the resume, which adds it back first: a switch never re-adds a worktree.
+    let worktree_gone = worktree_path.as_deref().map(Path::new).is_some_and(|w| {
+        !w.is_dir() || crate::conductor::worktree_scripts::is_removing(w)
+    });
+    let cwd = match session_id.as_deref() {
+        Some(_) if !worktree_gone => {
+            // The account still applies when the folder cannot be found (e.g. the project is no
+            // longer a git repository); the resume copies then, or says why it cannot.
+            crate::commands::session_scope::run_cwd(&project_path, worktree_path, session_cwd, &run_id)
+                .await
+                .map_err(|error| tracing::warn!(event = "account_switch_mirror_skipped", run_id = %run_id, %error))
+                .ok()
+        }
+        _ => None,
+    };
+    let mirrored = match (session_id.as_deref(), cwd) {
+        (Some(sid), Some(cwd)) => {
+            mirror_claude_transcript_for_account(
+                db,
+                &cwd,
+                sid,
+                transcript_path.as_deref(),
+                account.as_ref().map(|a| a.config_dir.as_str()),
+            )
+            .await?
+        }
+        _ => None,
     };
 
     if let Some(path) = mirrored {
