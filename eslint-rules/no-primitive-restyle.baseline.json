@@ -902,7 +902,7 @@
    }
   },
   "src/components/sessions/SubagentStateIcon.vue": {
-   "text-primary": {
+   "text-info": {
     "count": 1,
     "lines": [
      12

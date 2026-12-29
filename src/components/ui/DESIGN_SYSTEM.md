@@ -53,6 +53,7 @@ Shared maps: import them instead of picking a colour per screen.
 |---|---|---|
 | Run status | `lib/runStatusTone.ts`: `runStatusTone(status)`, classes from `runStatusTextClass` / `runStatusBgClass` | running (phone: `streaming`) `info` · done `success` · failed (phone: `error`) `destructive` · cancelled `warning` · fetched `tag-violet` · other `muted-foreground` |
 | Diff add / delete | `lib/diffTone.ts`: `DIFF_ADD_*` / `DIFF_DEL_*` (row, text, stat, block, gutter, line) | raw emerald / red (data, like chart series), in every diff view and +N / −N count |
+| Transcript in-progress | `SubagentPanel.vue` / `SubagentStateIcon.vue` (sub-agent), `StreamToolEntry.vue` (tool, todo) | sub-agent running `info` (same meaning as run status running) · tool / todo working inside the turn `warning`, on purpose: "busy in this turn", not a run state |
 | Chart text | `lib/chartTheme.ts` (`chartTheme`), read in a component through `useChartTheme()` (`composables/useChartTheme.ts`) | ticks `--muted-foreground`, grid `--border` at 60%, `--warning`, 13px × text scale; follows dark mode, colour theme and text size |
 
 ### Radius

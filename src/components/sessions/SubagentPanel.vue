@@ -54,7 +54,7 @@ function metaOf(r: SubagentRow): string {
 }
 const canStop = (r: SubagentRow) => r.background && isActive(r.state) && !!r.taskId
 const RAIL_CLASS: Record<SubagentState, string> = {
-  running: 'text-primary animate-pulse',
+  running: 'text-info animate-pulse',
   stale: 'text-warning',
   done: 'text-success/80',
   error: 'text-destructive',
