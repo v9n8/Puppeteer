@@ -4,15 +4,16 @@
 // right after setup or a password change, the recovery key (shown once, until
 // acknowledged). Centred like the windows' empty states: an icon tile, a title,
 // one line of help, then the form.
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { KeyRound, Loader2, LockKeyhole, ShieldCheck } from 'lucide-vue-next'
+import { Check, Copy, KeyRound, Loader2, LockKeyhole, ShieldCheck } from 'lucide-vue-next'
 import { Button, Input, Spinner } from '@/components/ui'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { backendErrorText } from '@/lib/backendError'
 import { featureErrorMessage } from '@/lib/featureGate'
 import {
   passwordProblem,
+  vaultCopyRecovery,
   vaultError,
   vaultSetup,
   vaultUnlock,
@@ -20,7 +21,7 @@ import {
   type VaultStatus,
 } from '@/lib/secretVault'
 
-defineProps<{
+const props = defineProps<{
   status: VaultStatus | null
   loadError: string
   /** Shown once after setup / a password change, until acknowledged. */
@@ -42,6 +43,45 @@ function errText(e: unknown): string {
   const { code, wait } = vaultError(e)
   return code ? t(`secretNotes.errors.${code}`, { n: wait ?? 0 }) : backendErrorText(e, t)
 }
+
+// ── Recovery key ─────────────────────────────────────────────────────────────
+// Copied in the backend, so the 30 s clear survives this window closing.
+const copiedSecs = ref<number | null>(null)
+let copiedTimer: ReturnType<typeof setTimeout> | undefined
+
+/** The "Copied" line holds only while the backend still holds the key on the clipboard. */
+function clearCopied() {
+  clearTimeout(copiedTimer)
+  copiedSecs.value = null
+}
+
+async function copyRecovery(key: string | null) {
+  if (!key) return
+  try {
+    const secs = await vaultCopyRecovery(key)
+    clearCopied()
+    copiedSecs.value = secs
+    copiedTimer = setTimeout(clearCopied, secs * 1000)
+  } catch (e) {
+    const { code, wait } = vaultError(e)
+    if (code) toastError(e, { fallback: t(`secretNotes.errors.${code}`, { n: wait ?? 0 }) })
+    else toastError(e, { summary: t('secretNotes.errors.clipboard_failed') })
+  }
+}
+
+function ackRecovery() {
+  clearCopied()
+  emit('ackRecovery')
+}
+
+// A lock clears the clipboard at once; this gate stays mounted through it.
+watch(
+  () => props.status?.unlocked,
+  (open) => {
+    if (!open) clearCopied()
+  },
+)
+onBeforeUnmount(clearCopied)
 
 // ── Setup ────────────────────────────────────────────────────────────────────
 const setupPw = ref('')
@@ -102,7 +142,7 @@ function toggleRecovery() {
   <div class="flex min-w-0 flex-1 items-center justify-center p-6">
     <!-- Loading / error -->
     <div v-if="!status" class="text-center text-xs">
-      <p v-if="loadError" class="text-destructive">{{ loadError }}</p>
+      <p v-if="loadError" role="alert" class="text-destructive">{{ loadError }}</p>
       <Spinner v-else class="mx-auto text-muted-foreground" size="md" />
     </div>
 
@@ -118,8 +158,16 @@ function toggleRecovery() {
       >
         {{ recoveryKey }}
       </p>
+      <Button variant="outline" size="sm" class="mt-2" @click="copyRecovery(recoveryKey)">
+        <component :is="copiedSecs === null ? Copy : Check" class="h-3.5 w-3.5" />
+        {{ t('secretNotes.copy') }}
+      </Button>
+      <!-- Always rendered: a live region added together with its text is often not read. -->
+      <p role="status" class="mt-1 min-h-4 text-2xs text-muted-foreground">
+        {{ copiedSecs === null ? '' : t('secretNotes.copied', { n: copiedSecs }) }}
+      </p>
       <p class="mt-2 text-2xs text-warning">{{ t('secretNotes.recovery.warning') }}</p>
-      <Button size="sm" class="mt-4" @click="emit('ackRecovery')">{{ t('secretNotes.recovery.done') }}</Button>
+      <Button size="sm" class="mt-4" @click="ackRecovery">{{ t('secretNotes.recovery.done') }}</Button>
     </div>
 
     <!-- No vault yet -->
@@ -133,9 +181,9 @@ function toggleRecovery() {
         {{ t('secretNotes.pending', { n: status.pending_count }) }}
       </p>
       <div class="mt-4 space-y-2 text-left">
-        <Input v-model="setupPw" type="password" autocomplete="new-password" :placeholder="t('secretNotes.setup.password')" />
-        <Input v-model="setupPw2" type="password" autocomplete="new-password" :placeholder="t('secretNotes.setup.confirm')" />
-        <p v-if="setupProblem" class="text-2xs text-destructive">{{ t(`secretNotes.password.${setupProblem}`) }}</p>
+        <Input v-model="setupPw" type="password" autocomplete="new-password" :placeholder="t('secretNotes.setup.password')" :aria-label="t('secretNotes.setup.password')" />
+        <Input v-model="setupPw2" type="password" autocomplete="new-password" :placeholder="t('secretNotes.setup.confirm')" :aria-label="t('secretNotes.setup.confirm')" />
+        <p v-if="setupProblem" role="alert" class="text-2xs text-destructive">{{ t(`secretNotes.password.${setupProblem}`) }}</p>
       </div>
       <Button type="submit" size="sm" class="mt-3 w-full" :disabled="settingUp || !!passwordProblem(setupPw, setupPw2)">
         <component
@@ -164,6 +212,7 @@ function toggleRecovery() {
           autocomplete="current-password"
           autofocus
           :placeholder="t('secretNotes.unlock.password')"
+          :aria-label="t('secretNotes.unlock.password')"
         />
         <Input
           v-else
@@ -172,8 +221,9 @@ function toggleRecovery() {
           spellcheck="false"
           class="font-mono"
           :placeholder="t('secretNotes.unlock.recovery')"
+          :aria-label="t('secretNotes.unlock.recovery')"
         />
-        <p v-if="unlockError" class="text-2xs text-destructive">{{ unlockError }}</p>
+        <p v-if="unlockError" role="alert" class="text-2xs text-destructive">{{ unlockError }}</p>
       </div>
       <Button
         type="submit"

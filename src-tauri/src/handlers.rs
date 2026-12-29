@@ -498,6 +498,7 @@ macro_rules! register_commands {
             secret_notes_list,
             secret_note_reveal,
             secret_note_copy,
+            crate::commands::secret_vault::recovery_copy::secret_vault_copy_recovery,
             secret_note_create,
             secret_note_update,
             secret_note_set_project,

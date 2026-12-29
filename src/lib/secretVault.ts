@@ -35,6 +35,8 @@ export const secretNotesList = () => invoke<SecretNoteMeta[]>('secret_notes_list
 export const secretNoteReveal = (id: string) => invoke<string>('secret_note_reveal', { id })
 /** Copies in the backend (content never reaches here); resolves to the seconds until it is cleared. */
 export const secretNoteCopy = (id: string) => invoke<number>('secret_note_copy', { id })
+/** Copies the recovery key shown once; the backend clears it like a note copy. Resolves to the seconds until then. */
+export const vaultCopyRecovery = (recoveryKey: string) => invoke<number>('secret_vault_copy_recovery', { recoveryKey })
 /** `fields`: the work fields sealed with the new note (null = none); `publicReminder`: its public deadline reminder. */
 export const secretNoteCreate = (
   title: string,

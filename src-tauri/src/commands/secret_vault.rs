@@ -16,6 +16,8 @@ use serde::Serialize;
 use sqlx::Row;
 use tauri::{AppHandle, Emitter, State, Webview};
 
+pub(crate) mod recovery_copy;
+
 pub const SECRET_VAULT_EVENT: &str = "secret-vault://changed";
 
 /// Every command that opens the vault is refused while it is off
@@ -350,13 +352,7 @@ pub async fn secret_note_copy(webview: Webview, db: State<'_, Db>, id: String) -
     local_only(&webview)?;
     crate::features::require(db.inner(), FEATURE).await?;
     let content = zeroize::Zeroizing::new(unlocked(false, |d, dek| vault::reveal(d, dek, &id))?);
-    let count = vault::clipboard_put(&content)?;
-    vault::clipboard_remember(count);
-    tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(vault::CLIPBOARD_CLEAR).await;
-        vault::clipboard_clear_if(count);
-    });
-    Ok(vault::CLIPBOARD_CLEAR.as_secs())
+    recovery_copy::copy_then_clear(&content)
 }
 
 #[tauri::command]
