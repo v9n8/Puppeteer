@@ -16,9 +16,13 @@ const ALLOWED: &[(&str, usize, &str)] = &[
     ("storage_cleanup/worktrees.rs", 1, "rev-parse / merge-base only: they do not read the index, so no fsmonitor (AUD2-C-01 probe)"),
     ("commands/projects.rs", 1, "remote get-url only: does not read the index, so no fsmonitor (AUD2-C-01 probe)"),
     ("conductor/worktree_scripts.rs", 1, "rev-parse --git-common-dir only: does not read the index, so no fsmonitor (AUD2-C-01 probe)"),
+    ("runs/broker/exec/plan.rs", 1, "remote get-url only: no index read, env_clear"),
+    ("runs/broker/exec/cli_config.rs", 1, "rev-parse --show-toplevel only: no index read, env_clear"),
 ];
 
-const MARKER: &str = "Command::new(\"git\")";
+/// The second marker catches git spawned through a binary resolved earlier
+/// (`let git = real_binary("git", …)` then `Command::new(git)`).
+const MARKERS: [&str; 2] = ["Command::new(\"git\")", "real_binary(\"git\""];
 
 type Sources = [(String, Vec<(usize, String)>)];
 type Allowed = [(&'static str, usize, &'static str)];
@@ -30,7 +34,8 @@ fn unlisted(sources: &Sources, allowed: &Allowed) -> (Vec<String>, Vec<String>) 
     let mut extra = Vec::new();
     let mut seen = vec![0; allowed.len()];
     for (file, lines) in sources {
-        let sites: Vec<usize> = lines.iter().filter(|(_, l)| l.contains(MARKER)).map(|(n, _)| *n).collect();
+        let is_site = |l: &str| MARKERS.iter().any(|m| l.contains(m));
+        let sites: Vec<usize> = lines.iter().filter(|(_, l)| is_site(l)).map(|(n, _)| *n).collect();
         let entry = allowed.iter().position(|(f, _, _)| f == file);
         if let Some(i) = entry {
             seen[i] = sites.len();
@@ -53,7 +58,7 @@ fn production_git_goes_through_gitx() {
     let (extra, stale) = unlisted(&production_sources(), ALLOWED);
     assert!(
         extra.is_empty(),
-        "raw Command::new(\"git\") (use crate::gitx::command, or allow-list with a reason):\n{}",
+        "raw git spawn: Command::new(\"git\") or real_binary(\"git\" (use crate::gitx::command, or allow-list with a reason):\n{}",
         extra.join("\n")
     );
     assert!(stale.is_empty(), "allow-list entries with fewer raw git spawns than listed: {stale:?}");
@@ -74,6 +79,10 @@ fn a_raw_git_spawn_outside_the_list_is_reported() {
 
     let (extra, stale) = unlisted(&[src("a.rs", &[(3, "x")])], allowed);
     assert_eq!((extra, stale), (vec![], vec!["a.rs: 0 of 1".to_string()]));
+
+    let resolved = "    let git = super::resolve::real_binary(\"git\", dirs, None).ok()?;";
+    let (extra, stale) = unlisted(&[src("a.rs", &[(3, spawn)]), src("broker.rs", &[(12, resolved)])], allowed);
+    assert_eq!((extra, stale), (vec!["broker.rs:12".to_string()], vec![]));
 }
 
 /// A repository in a temp folder, removed on drop. `marker` is where the
