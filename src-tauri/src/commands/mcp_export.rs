@@ -6,7 +6,7 @@
 
 use super::lists_sync::mcp_changed;
 use super::mcp::{get_mcp_server, insert_export, McpServer, McpServerExport};
-use super::settings_backup::write_private_file;
+use super::settings_backup::{user_path, write_private_file};
 use crate::db::Db;
 use crate::secrets;
 use serde::Serialize;
@@ -47,8 +47,14 @@ pub(crate) fn export_file(server: McpServer, values: Option<SecretValues>) -> Mc
 }
 
 fn write_export(path: &str, export: &McpServerExport) -> Result<(), String> {
+    let path = &user_path::for_write(path, "json")?;
     let json = serde_json::to_string_pretty(export).map_err(|e| e.to_string())?;
     write_private_file(path, json.as_bytes())
+}
+
+fn read_export(path: &str) -> Result<McpServerExport, String> {
+    let raw = std::fs::read_to_string(user_path::for_read(path, &["json"])?).map_err(|e| e.to_string())?;
+    serde_json::from_str(&raw).map_err(|e| format!("Invalid MCP export file: {}", e))
 }
 
 pub(crate) fn empty_value_keys(export: &McpServerExport) -> Vec<String> {
@@ -85,9 +91,7 @@ pub async fn export_mcp_server(
 
 #[tauri::command]
 pub async fn import_mcp_server(app: AppHandle, db: State<'_, Db>, path: String) -> Result<McpImport, String> {
-    let raw = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
-    let mut export: McpServerExport =
-        serde_json::from_str(&raw).map_err(|e| format!("Invalid MCP export file: {}", e))?;
+    let mut export = read_export(&path)?;
 
     // An empty value is stored as "", like a key added in the editor without one: the editor then
     // shows the key with an empty field to fill.
@@ -219,6 +223,67 @@ mod tests {
         let missing = dir.join("no-such-dir").join("x.json");
         let err = write_export(&missing.to_string_lossy(), &export_file(server(), None)).unwrap_err();
         assert!(err.contains("no-such-dir"), "{err}");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn an_export_to_a_dotfile_writes_beside_it() {
+        let dir = temp_dir();
+        let rc = dir.join(".zshrc");
+        std::fs::write(&rc, "export X=1\n").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&rc, std::fs::Permissions::from_mode(0o644)).unwrap();
+        }
+        write_export(&rc.to_string_lossy(), &export_file(server(), None)).unwrap();
+        assert_eq!(std::fs::read_to_string(&rc).unwrap(), "export X=1\n");
+        let beside = dir.join(".zshrc.json");
+        let back: McpServerExport = serde_json::from_str(&std::fs::read_to_string(&beside).unwrap()).unwrap();
+        assert_eq!(back.name, "docs");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode(&rc), 0o644);
+            assert_eq!(mode(&beside), 0o600);
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn an_export_to_another_kind_of_file_is_refused() {
+        let dir = temp_dir();
+        let notes = dir.join("notes.txt");
+        let err = write_export(&notes.to_string_lossy(), &export_file(server(), None)).unwrap_err();
+        assert!(err.contains("notes.txt"), "{err}");
+        assert!(!notes.exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_export_through_a_symlink_is_refused() {
+        let dir = temp_dir();
+        let real = dir.join("real");
+        std::fs::write(&real, "keep").unwrap();
+        let link = dir.join("out.json");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        assert!(write_export(&link.to_string_lossy(), &export_file(server(), None)).is_err());
+        assert_eq!(std::fs::read_to_string(&real).unwrap(), "keep");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn an_import_reads_only_a_json_file() {
+        let dir = temp_dir();
+        let json = serde_json::to_string(&export_file(server(), None)).unwrap();
+        let (config, upper) = (dir.join("config"), dir.join("s.JSON"));
+        std::fs::write(&config, &json).unwrap();
+        std::fs::write(&upper, &json).unwrap();
+        let err = read_export(&config.to_string_lossy()).unwrap_err();
+        assert!(err.contains("config"), "{err}");
+        assert_eq!(read_export(&upper.to_string_lossy()).unwrap().name, "docs");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -64,6 +64,7 @@ mod items;
 mod retired_settings;
 mod secret_reads;
 mod style_flags;
+pub(crate) mod user_path;
 mod vps;
 #[path = "session_defaults_backup.rs"]
 mod sd_backup;
@@ -931,7 +932,7 @@ async fn resolve_project(db: &Db, project: &Option<ProjectRef>) -> Option<String
 }
 
 /// 0600 before a byte goes in (`mode` only covers a new file); a failed chmod keeps the old content.
-/// Windows has no mode bits: the file takes the folder's inherited ACL.
+/// Windows has no mode bits: the file takes the folder's inherited ACL. O_NOFOLLOW: no write through a link.
 pub(crate) fn write_private_file(path: &str, data: &[u8]) -> Result<(), String> {
     use std::io::Write;
     let mut options = std::fs::OpenOptions::new();
@@ -939,7 +940,7 @@ pub(crate) fn write_private_file(path: &str, data: &[u8]) -> Result<(), String> 
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
+        options.mode(0o600).custom_flags(libc::O_NOFOLLOW);
     }
     let mut file = options.open(path).map_err(|e| format!("{path}: {e}"))?;
     #[cfg(unix)]
@@ -952,7 +953,7 @@ pub(crate) fn write_private_file(path: &str, data: &[u8]) -> Result<(), String> 
 }
 
 fn read_bundle(path: &str) -> Result<Bundle, String> {
-    let raw = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+    let raw = std::fs::read(user_path::for_read(path, &["puppeteer-backup", "json"])?).map_err(|e| format!("{path}: {e}"))?;
     let mut bundle: Bundle =
         serde_json::from_slice(&raw).map_err(|_| "Not a Puppeteer settings backup file".to_string())?;
     check_bundle(&bundle)?;
@@ -1711,7 +1712,7 @@ pub async fn export_settings_backup(
         ));
     }
     let (json, info) = auto::build_backup(&app, db.inner(), password).await?;
-    write_private_file(&path, &json)?;
+    write_private_file(&user_path::for_write(&path, "puppeteer-backup")?, &json)?;
     auto::mark_export(db.inner()).await;
     Ok(info)
 }
