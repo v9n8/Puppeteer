@@ -5,7 +5,6 @@
 import { reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
-import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener'
 import { useProjectsStore, type Repo } from '@/stores/projects'
 import { useRunsStore } from '@/stores/runs'
 import { useLiveRunsStore } from '@/stores/liveRuns'
@@ -15,6 +14,7 @@ import type { BoardRun } from '@/stores/flagBoard'
 import { useConfirm } from '@/composables/useConfirm'
 import { usePrompt } from '@/composables/usePrompt'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
+import { useOpenExternal } from '@/composables/useOpenExternal'
 import { useToast } from '@/composables/useToast'
 import { useUndoToast } from '@/composables/useUndoToast'
 import { useTrashToast } from '@/composables/useTrashToast'
@@ -41,6 +41,7 @@ export function useBoardRunActions(onChanged: () => void) {
   const { prompt } = usePrompt()
   const { toast } = useToast()
   const { toastError } = useFeatureErrorToast()
+  const { openLink, revealFile } = useOpenExternal()
   const { undoable } = useUndoToast()
   const { movedToTrash } = useTrashToast()
   const { restoreTrashedRun } = useRunRestore()
@@ -201,10 +202,10 @@ export function useBoardRunActions(onChanged: () => void) {
     return {
       popout: () => void openSessionWindow(run.project_id, run.id),
       copyLogPath: () => withLogPath(run, (path) => copyText(path, 'run.logPathCopied')),
-      revealLog: () => withLogPath(run, (path) => revealItemInDir(path)),
+      revealLog: () => withLogPath(run, (path) => revealFile(path, 'board.revealLog')),
       openGithub: () => {
         const url = githubUrl(run)
-        if (url) void openUrl(url)
+        if (url) openLink(url, 'board.openGithub')
       },
       copyId: () => copyText(run.id, 'run.sessionIdCopied'),
       resync: () => resync(run),

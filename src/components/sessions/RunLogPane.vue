@@ -3,7 +3,7 @@
 // (⌘F bar, history log or live output, jump buttons). State lives in useRunSession.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { openUrl } from '@tauri-apps/plugin-opener'
+import { useOpenExternal } from '@/composables/useOpenExternal'
 import {
   Terminal, FileText, MessageSquare, ChevronDown, ChevronUp,
   ChevronsUp, ChevronsDown, MessagesSquare,
@@ -28,6 +28,7 @@ import RunStatusAnnouncer from './RunStatusAnnouncer.vue'
 import { useUILayoutStore } from '@/stores/uiLayout'
 
 const { t } = useI18n()
+const { openLink } = useOpenExternal()
 const {
   currentRunId, currentRun, currentIsSession, liveEntries, liveHasStream, currentStatus,
   outputEl, historyEl, historyEntries, historyHasStream, historyLoading, HISTORY_PAGE_STEP,
@@ -114,7 +115,7 @@ function onProseClick(e: MouseEvent) {
 }
 
 function onOpenUrl(url: string) {
-  openUrl(url).catch(() => { /* opener unavailable */ })
+  openLink(url, 'runLog.openLink')
 }
 </script>
 

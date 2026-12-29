@@ -18,6 +18,7 @@ import { ref } from 'vue'
 import { emit, listen } from '@tauri-apps/api/event'
 import { openPath, revealItemInDir } from '@tauri-apps/plugin-opener'
 import { backendErrorText } from '@/lib/backendError'
+import { logIgnored } from '@/lib/globalErrors'
 import { invoke } from '@/lib/tauri'
 import { openInDefault, revealIn } from '@/lib/fileActionsCore'
 import { useToast } from '@/composables/useToast'
@@ -113,13 +114,21 @@ export function useFileActions() {
     }
   }
 
-  function revealInFolder(projectPath: string, target: FileTarget) {
-    return revealIn({ openPath, revealItemInDir }, absPath(projectPath, target.path))
-      .catch(() => { /* opener unavailable */ })
+  /** The failure of a user click on "show / open": log it and say so (nobody else will). */
+  function onOpenerFail(context: string, key: string) {
+    return (e: unknown) => {
+      logIgnored(context, e)
+      toast.error(t(key), undefined, undefined, backendErrorText(e, t))
+    }
   }
 
-  /** Show a folder in the OS file manager. Unlike `revealInFolder` it says so when
-   *  the folder is gone (a cleaned-up worktree) or the opener fails. */
+  function revealInFolder(projectPath: string, target: FileTarget) {
+    return revealIn({ openPath, revealItemInDir }, absPath(projectPath, target.path))
+      .catch(onOpenerFail('files.reveal', 'files.tree.toastRevealFailed'))
+  }
+
+  /** Show a folder in the OS file manager. Unlike `revealInFolder` it first checks the
+   *  folder still exists (a cleaned-up worktree) and says so. */
   async function revealDir(absDir: string) {
     try {
       const [stat] = await invoke<{ error: string | null }[]>('stat_local_files', { paths: [absDir] })
@@ -135,7 +144,7 @@ export function useFileActions() {
 
   function openInDefaultApp(projectPath: string, target: FileTarget) {
     return openInDefault({ openPath, revealItemInDir }, absPath(projectPath, target.path), target.isDir)
-      .catch(() => { /* opener unavailable */ })
+      .catch(onOpenerFail('files.openInApp', target.isDir ? 'files.tree.toastRevealFailed' : 'files.tree.toastOpenFailed'))
   }
 
   async function openInVscode(projectPath: string, target: FileTarget) {

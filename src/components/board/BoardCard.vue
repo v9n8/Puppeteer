@@ -5,7 +5,7 @@
 // can mark it, so it travels with the other marked cards.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { openUrl } from '@tauri-apps/plugin-opener'
+import { useOpenExternal } from '@/composables/useOpenExternal'
 import { Clock, GitPullRequest, Network, Pin } from 'lucide-vue-next'
 import { Spinner } from '@/components/ui'
 import { relativeAge } from '@/lib/runDisplay'
@@ -35,6 +35,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const { openLink } = useOpenExternal()
 const title = computed(() => cardTitle(props.run, t))
 const status = computed<CardStatus>(() => cardStatus(props.run, props.waiting))
 const statusTitle = computed(() =>
@@ -51,7 +52,7 @@ const DOT: Record<CardStatus, string> = {
 const age = computed(() => relativeAge(runActivityAt(props.run), t('run.relNow')))
 
 function openPr() {
-  if (props.run.pr_url) openUrl(props.run.pr_url).catch((e) => console.warn('[board] open PR failed', e))
+  if (props.run.pr_url) openLink(props.run.pr_url, 'board.openPr')
 }
 
 function onContextMenu(ev: MouseEvent) {

@@ -10,18 +10,17 @@ import { useI18n } from 'vue-i18n'
 import { Languages, Copy, Check, X, RotateCw } from 'lucide-vue-next'
 import { Skeleton, Spinner } from '@/components/ui'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
-import { openUrl } from '@tauri-apps/plugin-opener'
 import { invoke } from '@/lib/tauri'
 import { useMarkdown } from '@/lib/markdown'
 import { noteLinkTarget } from '@/lib/noteLinks'
-import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
+import { useOpenExternal } from '@/composables/useOpenExternal'
 import { errorText } from '@/lib/featureGate'
 import { backendErrorText } from '@/lib/backendError'
 import { engineName } from '@/lib/permissionOrigin'
 import AppSelect from '@/components/AppSelect.vue'
 
 const { t } = useI18n()
-const { toastError } = useFeatureErrorToast()
+const { openLink } = useOpenExternal()
 
 const props = defineProps<{
   text: string
@@ -76,7 +75,7 @@ function onMarkdownLinkClick(e: MouseEvent) {
   if (!anchor) return
   e.preventDefault()
   const target = noteLinkTarget(anchor.getAttribute('href') ?? '')
-  if (target?.kind === 'url') openUrl(target.url).catch((err) => toastError(err, { summary: t('common.openLinkFailed') }))
+  if (target?.kind === 'url') openLink(target.url, 'translate.openLink')
 }
 
 // Streamed translation events (shared channel; filtered by turn id).

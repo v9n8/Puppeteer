@@ -15,7 +15,9 @@ import {
 } from 'lucide-vue-next'
 import { convertFileSrc } from '@/lib/tauri'
 import { backendErrorText } from '@/lib/backendError'
-import { openPath, revealItemInDir } from '@tauri-apps/plugin-opener'
+import { useOpenExternal } from '@/composables/useOpenExternal'
+import { useToast } from '@/composables/useToast'
+import { logIgnored } from '@/lib/globalErrors'
 import { Button, SegmentedControl } from '@/components/ui'
 import ViewerFileName from '@/components/files/ViewerFileName.vue'
 import ViewerReloadButton from '@/components/files/ViewerReloadButton.vue'
@@ -72,6 +74,8 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const { toast } = useToast()
+const { openFileInApp, revealFile } = useOpenExternal()
 const runsStore = useRunsStore()
 const projectsStore = useProjectsStore()
 const features = useFeaturesStore()
@@ -294,13 +298,17 @@ function chooseEncoding(name: string | null) {
 }
 
 function onOpenInApp() {
-  if (absPath.value) openPath(absPath.value).catch(() => { /* opener unavailable */ })
+  if (absPath.value) openFileInApp(absPath.value, 'fileViewer.openInApp')
 }
 function onRevealInFolder() {
-  if (absPath.value) revealItemInDir(absPath.value).catch(() => { /* opener unavailable */ })
+  if (absPath.value) revealFile(absPath.value, 'fileViewer.reveal')
 }
 function onOpenInVscode() {
-  if (absPath.value) projectsStore.openInVscode(absPath.value).catch(() => { /* VS Code unavailable */ })
+  if (!absPath.value) return
+  projectsStore.openInVscode(absPath.value).catch((e) => {
+    logIgnored('fileViewer.openVscode', e)
+    toast.error(t('files.tree.toastOpenVscodeFailed'), undefined, undefined, backendErrorText(e, t))
+  })
 }
 
 // Re-read the file from disk, preserving the current view mode / font size /

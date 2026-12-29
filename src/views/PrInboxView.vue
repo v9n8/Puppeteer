@@ -4,7 +4,7 @@ import { emit as emitEvent } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
-import { openUrl } from '@tauri-apps/plugin-opener'
+import { useOpenExternal } from '@/composables/useOpenExternal'
 import { usePrInboxStore, prKey, type PrInboxItem } from '@/stores/prInbox'
 import { useMyPrsStore } from '@/stores/myPrs'
 import { useRunsStore } from '@/stores/runs'
@@ -96,6 +96,7 @@ const projectsStore = useProjectsStore()
 const githubAccounts = useGithubAccountsStore()
 const { toast } = useToast()
 const { toastError } = useFeatureErrorToast()
+const { openLink } = useOpenExternal()
 const { confirm } = useConfirm()
 
 // Shared clock for relative times + the stale badge, ticking once a minute so
@@ -337,7 +338,7 @@ function closeMenu() {
 }
 
 function openPr(item: PrInboxItem) {
-  openUrl(item.html_url).catch(() => { /* opener unavailable */ })
+  openLink(item.html_url, 'prInbox.openPrMenu')
 }
 
 // --- Review actions -------------------------------------------------------

@@ -12,7 +12,7 @@
 // mentions as @Name).
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { openUrl } from '@tauri-apps/plugin-opener'
+import { useOpenExternal } from '@/composables/useOpenExternal'
 import { Check, Copy, Languages } from 'lucide-vue-next'
 import { Button } from '@/components/ui'
 import { useToast } from '@/composables/useToast'
@@ -42,6 +42,7 @@ const props = defineProps<{
 const emit = defineEmits<{ toggleOriginal: []; openImage: [fileId: string] }>()
 
 const { t } = useI18n()
+const { openLink } = useOpenExternal()
 const { toast } = useToast()
 
 const isBot = computed(() => !!props.message.botId || !!props.user?.isBot)
@@ -86,9 +87,7 @@ function onBodyClick(e: MouseEvent) {
   e.preventDefault()
   const href = anchor.getAttribute('href') ?? ''
   if (/^(https?:|mailto:)/i.test(href)) {
-    openUrl(href).catch(() => {
-      /* opener unavailable */
-    })
+    openLink(href, 'slack.openLink')
   }
 }
 </script>

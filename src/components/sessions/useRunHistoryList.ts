@@ -5,7 +5,8 @@ import { ref, computed, nextTick, watch, type ComponentPublicInstance } from 'vu
 import type { Repo } from '@/stores/projects'
 import { engineAccountLabel } from '@/lib/runAccountLabel'
 import { runActivityAt, type RunRecord } from '@/stores/runs'
-import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener'
+import { revealItemInDir } from '@tauri-apps/plugin-opener'
+import { useOpenExternal } from '@/composables/useOpenExternal'
 import { closeThisWindow } from '@/lib/windowClose'
 import { GitPullRequest, Bug, Import, Loader2, CircleDashed, Hourglass } from 'lucide-vue-next'
 import { onClickOutside } from '@vueuse/core'
@@ -60,6 +61,7 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
     loadInputContent, clearHistoryView, forking, forkRun, loadRunLog, loadQuotes, loadSessionTurns, loadBookmarks,
   } = log
   const sessionTabs = useSessionTabsStore()
+  const { openLink } = useOpenExternal()
 
   const repos = ref<Repo[]>([])
 
@@ -327,9 +329,9 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
     return `https://github.com/${repo.github_owner}/${repo.github_repo}/${kind}/${run.ref_number}`
   }
 
-  async function openRunInBrowser(run: RunRecord) {
+  function openRunInBrowser(run: RunRecord) {
     const url = runGithubUrl(run)
-    if (url) await openUrl(url)
+    if (url) openLink(url, 'runHistory.openGithub')
   }
 
   async function handleFetch(linkedIssueOverride?: number) {

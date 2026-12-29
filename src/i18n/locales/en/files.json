@@ -111,6 +111,7 @@
     "revealInExplorer": "Reveal in Explorer",
     "revealInFolder": "Open containing folder",
     "toastRevealFailed": "Couldn't show it in the file manager.",
+    "toastOpenFailed": "Couldn't open it in its default app.",
     "toastOpenVscodeFailed": "Couldn't open it in VS Code.",
     "toastOpenChromeFailed": "Couldn't open it in Chrome.",
     "toastPasteFailed": "Couldn't paste.",

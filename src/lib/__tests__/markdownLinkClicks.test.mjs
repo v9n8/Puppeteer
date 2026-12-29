@@ -13,13 +13,25 @@ const handler = (src) => {
   return src.slice(start, src.indexOf('\n}\n', start) + 2)
 }
 
+// Two ways to open: the view calls the opener plugin itself and toasts a failure, or it goes
+// through useOpenExternal (which also logs it: see openerErrors.test.mjs).
+const direct = {
+  importRe: /import \{ openUrl \} from '@tauri-apps\/plugin-opener'/,
+  callRe: /if \(target\?\.kind === 'url'\) openUrl\(target\.url\)\.catch\(\(err\) => toastError\(err, \{ summary: t\('common\.openLinkFailed'\) \}\)\)/,
+  callName: /openUrl\(/g,
+}
+const shared = {
+  importRe: /import \{ useOpenExternal \} from '@\/composables\/useOpenExternal'/,
+  callRe: /if \(target\?\.kind === 'url'\) openLink\(target\.url, 'translate\.openLink'\)/,
+  callName: /openLink\(/g,
+}
 const views = [
-  ['components/PermissionPrompt.vue', 'planHtml'],
-  ['components/TranslatePopover.vue', 'renderedHtml'],
-  ['components/library/LibraryEntryDetail.vue', 'previewHtml'],
+  ['components/PermissionPrompt.vue', 'planHtml', direct],
+  ['components/TranslatePopover.vue', 'renderedHtml', shared],
+  ['components/library/LibraryEntryDetail.vue', 'previewHtml', direct],
 ]
 
-for (const [path, html] of views) {
+for (const [path, html, opener] of views) {
   test(`${path}: a link in the rendered markdown opens outside, never in the webview`, () => {
     const src = read(path)
     // The element carrying the v-html also carries the click handler (same tag).
@@ -27,15 +39,15 @@ for (const [path, html] of views) {
     assert.ok(tag, `element with v-html="${html}"`)
     assert.match(tag[0], /@click="onMarkdownLinkClick"/)
 
-    assert.match(src, /import \{ openUrl \} from '@tauri-apps\/plugin-opener'/)
+    assert.match(src, opener.importRe)
     assert.match(src, /import \{ noteLinkTarget \} from '@\/lib\/noteLinks'/)
 
     const fn = handler(src)
     assert.match(fn, /closest\('a'\)/)
     assert.match(fn, /e\.preventDefault\(\)/)
-    assert.match(fn, /if \(target\?\.kind === 'url'\) openUrl\(target\.url\)\.catch\(\(err\) => toastError\(err, \{ summary: t\('common\.openLinkFailed'\) \}\)\)/)
+    assert.match(fn, opener.callRe)
     // A relative href is dropped: nothing else in the handler can move the webview.
-    assert.equal(fn.match(/openUrl\(/g).length, 1)
+    assert.equal(fn.match(opener.callName).length, 1)
     assert.doesNotMatch(fn, /location|router\.push|window\.open/)
 
     assert.doesNotMatch(src, /catch\s*\(\s*\)\s*=>\s*\{\s*(\/\*[^*]*\*\/\s*)?\}/)

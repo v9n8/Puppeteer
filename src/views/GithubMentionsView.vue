@@ -7,7 +7,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
-import { openUrl } from '@tauri-apps/plugin-opener'
+import { useOpenExternal } from '@/composables/useOpenExternal'
 import { useGithubMentionsStore } from '@/stores/githubMentions'
 import { showEmpty, splitErrors, visibleMentions, type MentionRow as Row } from '@/lib/githubMentions'
 import { visibleInterval } from '@/lib/visibleInterval'
@@ -22,6 +22,7 @@ const { t } = useI18n()
 const router = useRouter()
 const { toast } = useToast()
 const { toastError } = useFeatureErrorToast()
+const { openLink } = useOpenExternal()
 const store = useGithubMentionsStore()
 
 // Shared clock for the rows' relative times, so a long-open screen moves on.
@@ -44,7 +45,7 @@ function failToast(summaryKey: string) {
 }
 
 function openOnGithub(row: Row) {
-  openUrl(row.html_url).catch(() => { /* opener unavailable */ })
+  openLink(row.html_url, 'githubMentions.open')
   store.markOpened(row.key).catch(failToast('errors.githubMentions.markOpenedFailed'))
 }
 

@@ -341,7 +341,7 @@ function bindGlobalMenuActions() {
     // Windows/Linux only — macOS uses the OS full-screen item (see appMenu.ts).
     registerMenuAction('view.toggleFullscreen', async () => {
       const win = getCurrentWebviewWindow()
-      await win.setFullscreen(!(await win.isFullscreen())).catch(() => {})
+      await win.setFullscreen(!(await win.isFullscreen())).catch((err) => logIgnored('view.toggleFullscreen', err))
     }),
     registerMenuAction('help.docs', () => openLink(DOCS_URL, 'help.docs')),
     registerMenuAction('help.reportIssue', () => openLink(NEW_ISSUE_URL, 'help.reportIssue')),

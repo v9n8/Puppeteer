@@ -10,7 +10,7 @@ import {
   Video, Paperclip, AlignLeft, Settings2, Check, Languages, Bell, Moon,
   Pencil, Trash2, Pin, PinOff,
 } from 'lucide-vue-next'
-import { openUrl } from '@tauri-apps/plugin-opener'
+import { useOpenExternal } from '@/composables/useOpenExternal'
 import { emit as emitEvent } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { useFloatingWindow } from '@/composables/useFloatingWindow'
@@ -49,6 +49,7 @@ const props = withDefaults(defineProps<{
 const store = useGoogleCalendarStore()
 const appSettings = useAppSettingsStore()
 const { t, locale } = useI18n()
+const { openLink } = useOpenExternal()
 const router = useRouter()
 
 // Map the app locale to a JS BCP-47 tag so Intl date formatting (weekday /
@@ -393,7 +394,7 @@ function goSettings() {
 function openExternal(url: string) {
   // In the Tauri webview `window.open` is a no-op; use the opener plugin so the
   // link opens in the user's real browser.
-  openUrl(url).catch(() => { /* opener unavailable (e.g. running in a plain browser) */ })
+  openLink(url, 'calendar.openLink')
 }
 
 /** Email of the account that owns the currently selected event. */

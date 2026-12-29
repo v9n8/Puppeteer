@@ -7,7 +7,7 @@
 // window" hands the file to that session as a tab (V3-24) and closes this window.
 import { computed, ref, onBeforeUnmount, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { openUrl } from '@tauri-apps/plugin-opener'
+import { useOpenExternal } from '@/composables/useOpenExternal'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { Pin, PinOff, SquareArrowDownLeft } from 'lucide-vue-next'
@@ -28,6 +28,7 @@ import { useProjectsStore } from '@/stores/projects'
 import { runActivityAt, type RunRecord } from '@/stores/runs'
 
 const { t } = useI18n()
+const { openLink } = useOpenExternal()
 // Floats above other apps while focused; pin to keep it on top deliberately.
 const { pinned, togglePin } = useFloatingWindow()
 
@@ -148,7 +149,7 @@ function onOpenFile(p: string, l: number | null) {
   openFileWindow(projectPath.value, p, l, originRunId.value, root)
 }
 function onOpenUrl(url: string) {
-  openUrl(url).catch(() => { /* opener unavailable */ })
+  openLink(url, 'fileViewer.openLink')
 }
 
 // Renamed or moved (here or anywhere else): follow the file rather than sit on

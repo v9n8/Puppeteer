@@ -5,7 +5,7 @@
 // only renders; the rules live in lib/myPrs and the backend's classify.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { openUrl } from '@tauri-apps/plugin-opener'
+import { useOpenExternal } from '@/composables/useOpenExternal'
 import type { MyPrItem } from '@/stores/myPrs'
 import { myPrCiDot, openThreadsShown, reviewStateLabelKey, reviewStateTone } from '@/lib/myPrs'
 import type { CiTone } from '@/lib/prInboxStats'
@@ -21,6 +21,7 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
+const { openLink } = useOpenExternal()
 
 // Same dot as PrInboxCard.
 const CI_DOT: Record<CiTone, string> = { success: 'bg-success', danger: 'bg-destructive', pending: 'bg-warning' }
@@ -45,7 +46,7 @@ const updated = computed(() => {
 })
 
 function openPr() {
-  openUrl(props.item.html_url).catch(() => { /* opener unavailable */ })
+  openLink(props.item.html_url, 'prInbox.openMyPr')
 }
 </script>
 

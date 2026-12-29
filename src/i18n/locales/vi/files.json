@@ -111,6 +111,7 @@
     "revealInExplorer": "Hiện trong File Explorer",
     "revealInFolder": "Mở thư mục chứa",
     "toastRevealFailed": "Không mở được trong trình quản lý tệp.",
+    "toastOpenFailed": "Không mở được bằng ứng dụng mặc định.",
     "toastOpenVscodeFailed": "Không mở được bằng VS Code.",
     "toastOpenChromeFailed": "Không mở được bằng Chrome.",
     "toastPasteFailed": "Không dán được.",

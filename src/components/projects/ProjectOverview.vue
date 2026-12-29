@@ -6,7 +6,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
-import { openUrl } from '@tauri-apps/plugin-opener'
+import { useOpenExternal } from '@/composables/useOpenExternal'
 import {
   AlertTriangle, BarChart3, Cloud, CloudCog, ExternalLink, Github, Gitlab, GitBranch, HardDrive, Plus, Trash2,
 } from 'lucide-vue-next'
@@ -56,6 +56,7 @@ const features = useFeaturesStore()
 const { confirm } = useConfirm()
 const { toast } = useToast()
 const { toastError } = useFeatureErrorToast()
+const { openLink } = useOpenExternal()
 const { movedToTrash } = useTrashToast()
 const store = useProjectsStore()
 const appSettings = useAppSettingsStore()
@@ -304,7 +305,7 @@ async function handleRemoveRepo(repo: Repo) {
 function handleOpenRepo(repo: Repo) {
   const url = repoWebUrl(repo)
   if (!url) return
-  openUrl(url).catch(() => { /* opener unavailable */ })
+  openLink(url, 'project.openRepo')
 }
 
 // Stats › Sessions, filtered to this project: size each Session, pick, move to the Trash.

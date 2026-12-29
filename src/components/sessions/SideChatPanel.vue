@@ -8,7 +8,7 @@
 // in useSideChat; the composer at the bottom is SideChatComposer.
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { openUrl } from '@tauri-apps/plugin-opener'
+import { useOpenExternal } from '@/composables/useOpenExternal'
 import { AlertTriangle, Hourglass } from 'lucide-vue-next'
 import StreamLog from '@/components/StreamLog.vue'
 import { Button, Spinner } from '@/components/ui'
@@ -27,6 +27,7 @@ import { useSideChatFollow } from './useSideChatFollow'
 import { useSideChatSentQuotes } from './useSideChatSentQuotes'
 
 const { t } = useI18n()
+const { openLink } = useOpenExternal()
 // `fill`: its own window (SE-41), the panel takes the whole width.
 const props = defineProps<{ fill?: boolean }>()
 const { renderText, fileMatcher, fileExists, pathChecker, fileListVersion, openFile, project, composerEl } = useRunSession()
@@ -52,7 +53,7 @@ useSelectionSurface({
 })
 
 function onOpenUrl(url: string) {
-  openUrl(url).catch(() => { /* opener unavailable */ })
+  openLink(url, 'sideChat.openLink')
 }
 
 // Hiding the panel (X, or its last tab closed or kept) unmounts the control that

@@ -8,7 +8,7 @@
 // (UX-113, useSubagentTranscript).
 import { computed, nextTick, onMounted, ref, watch, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { openUrl } from '@tauri-apps/plugin-opener'
+import { useOpenExternal } from '@/composables/useOpenExternal'
 import {
   ArrowLeft, Bot, ChevronRight, ClipboardList, FilePen, FilePlus2, FileText, Globe, ListTodo, LocateFixed,
   MessageCircleQuestion, Search, Server, Terminal, Wrench,
@@ -29,6 +29,7 @@ import { useSubagentTranscript } from './useSubagentTranscript'
 const props = defineProps<{ row: SubagentRow }>()
 defineEmits<{ back: [] }>()
 const { t } = useI18n()
+const { openLink } = useOpenExternal()
 const { subagentEntries, subagentChildren, subagentEntryOf, renderText, jumpToAgentCard, fileMatcher, openFile, currentRunId } = useRunSession()
 
 const entry = computed(() => subagentEntryOf(props.row))
@@ -87,7 +88,7 @@ function onResultClick(e: MouseEvent) {
   e.preventDefault()
   const href = a.getAttribute('href') ?? ''
   if (/^(https?:|mailto:)/i.test(href)) {
-    openUrl(href).catch(() => { /* opener unavailable */ })
+    openLink(href, 'subagent.openLink')
     return
   }
   const ref = hrefFileRef(href)

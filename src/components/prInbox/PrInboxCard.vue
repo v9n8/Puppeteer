@@ -17,7 +17,7 @@
 import { formatDate } from '@/lib/dateFormat'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { openUrl } from '@tauri-apps/plugin-opener'
+import { useOpenExternal } from '@/composables/useOpenExternal'
 import type { PrInboxItem } from '@/stores/prInbox'
 import type { PrGroupBy } from '@/lib/prInboxGrouping'
 import {
@@ -68,6 +68,7 @@ const emit = defineEmits<{
 }>()
 
 const { t, te } = useI18n()
+const { openLink } = useOpenExternal()
 
 const compact = computed(() => props.density === 'compact')
 
@@ -141,7 +142,7 @@ const rereviewEnabled = computed(() => canRereview(props.item, props.runStatus, 
 const actionLabelClass = computed(() => (compact.value ? 'hidden @[44rem]/list:inline' : 'hidden @[36rem]/list:inline'))
 
 function openPr() {
-  openUrl(props.item.html_url).catch(() => { /* opener unavailable */ })
+  openLink(props.item.html_url, 'prInbox.openPr')
 }
 
 function openMenuFromButton(e: MouseEvent) {
