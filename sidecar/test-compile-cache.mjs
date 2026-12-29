@@ -9,6 +9,7 @@
 // before they compiled), in the home side, and stdout must carry only NDJSON.
 //
 // Run: node test-compile-cache.mjs   (from the sidecar/ dir)
+import './test-env.mjs'
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import * as nodeModule from 'node:module'

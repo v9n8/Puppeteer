@@ -12,6 +12,7 @@
 //
 // Run: node test-run-settings.mjs   (from the sidecar/ dir)
 
+import './test-env.mjs'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

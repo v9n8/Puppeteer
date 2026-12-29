@@ -5,6 +5,7 @@
 //
 // Run: node test-mcp-guard.mjs   (from the sidecar/ dir)
 
+import './test-env.mjs'
 import { spawn } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { dirname, join } from 'node:path'

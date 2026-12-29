@@ -9,6 +9,7 @@
 // output, so a synchronous writer (Windows) cannot deadlock the test.
 //
 // Run: node test-fatal-exit.mjs   (from the sidecar/ dir)
+import './test-env.mjs'
 import { spawn } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { fileURLToPath, pathToFileURL } from 'node:url'

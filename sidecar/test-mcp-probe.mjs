@@ -5,6 +5,7 @@
 //
 // Run: node test-mcp-probe.mjs   (from the sidecar/ dir)
 
+import './test-env.mjs'
 import { spawn } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

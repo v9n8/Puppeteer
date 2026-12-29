@@ -11,6 +11,7 @@
 //
 // Run: node test-plugin-hooks.mjs   (from the sidecar/ dir)
 
+import './test-env.mjs'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'

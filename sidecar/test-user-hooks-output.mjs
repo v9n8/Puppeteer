@@ -7,6 +7,7 @@
 //
 // Run: node test-user-hooks-output.mjs   (from the sidecar/ dir)
 
+import './test-env.mjs'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

@@ -5,6 +5,7 @@
 //
 // Run: node test-mocked.mjs   (from the sidecar/ dir)
 
+import './test-env.mjs'
 import { spawn } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -14,8 +15,6 @@ import { clampModel } from './routing-hook.mjs'
 import { PINNED_ENV_KEYS } from './run-settings.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
-// A shell inside a Puppeteer session carries the session's env (resume id, effort…): start clean.
-for (const k of Object.keys(process.env)) if (/^PUPPETEER_|^CLAUDE_CODE_DISABLE_BACKGROUND_TASKS$|^GIT_CONFIG_(COUNT|PARAMETERS|KEY_\d+|VALUE_\d+)$/.test(k)) delete process.env[k]
 
 // Spawn the sidecar under `scenario`; `onMessage(msg, ctl)` drives it. Resolves
 // with every message once the process exits (or rejects on timeout = a hang).

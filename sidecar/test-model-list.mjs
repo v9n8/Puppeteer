@@ -5,6 +5,7 @@
 //
 // Run: node test-model-list.mjs   (from the sidecar/ dir)
 
+import './test-env.mjs'
 import { spawn } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
