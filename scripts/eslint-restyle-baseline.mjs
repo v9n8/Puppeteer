@@ -44,6 +44,18 @@ export function buildBaseline(offenders) {
   return { version: 1, files }
 }
 
+/**
+ * The file keeps only counts: the rule and --check compare by count and print the
+ * current lines, so stored line numbers would only drift and add noise to diffs.
+ */
+export function toCountsOnly(baseline) {
+  const files = {}
+  for (const [file, tokens] of Object.entries(baseline.files)) {
+    files[file] = Object.fromEntries(Object.entries(tokens).map(([token, { count }]) => [token, { count }]))
+  }
+  return { ...baseline, files }
+}
+
 /** `added`: more occurrences than the baseline allows; `stale`: the baseline lists more than exist. */
 export function compareToBaseline(offenders, baseline) {
   const current = buildBaseline(offenders).files
@@ -108,7 +120,7 @@ function main(args) {
     console.log(`restyle baseline ok: ${offenders.length} known offender(s).`)
     return
   }
-  const baseline = buildBaseline(offenders)
+  const baseline = toCountsOnly(buildBaseline(offenders))
   writeFileSync(BASELINE_FILE, `${JSON.stringify(baseline, null, 1)}\n`)
   const files = Object.keys(baseline.files).length
   console.log(`wrote baseline: ${offenders.length} offender(s) in ${files} file(s).`)

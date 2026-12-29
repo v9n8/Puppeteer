@@ -18,7 +18,7 @@ import {
 import rule from '../../../eslint-rules/no-primitive-restyle.mjs'
 import plugin from '../../../eslint-rules/index.mjs'
 import { vueParser } from '../../../eslint-rules/vue-parser.mjs'
-import { buildBaseline, compareToBaseline } from '../../../scripts/eslint-restyle-baseline.mjs'
+import { buildBaseline, compareToBaseline, toCountsOnly } from '../../../scripts/eslint-restyle-baseline.mjs'
 
 const root = new URL('../../../', import.meta.url)
 
@@ -231,6 +231,20 @@ describe('baseline script functions', () => {
     assert.deepEqual(baseline.files['src/a.vue'].rounded, { count: 2, lines: [4, 30] })
     assert.equal(JSON.stringify(buildBaseline([...offenders].reverse())), JSON.stringify(baseline))
     assert.equal(baseline.version, 1)
+  })
+
+  it('toCountsOnly drops the lines and keeps the counts, order and version', () => {
+    const written = toCountsOnly(buildBaseline(offenders))
+    assert.deepEqual(written.files['src/a.vue'].rounded, { count: 2 })
+    assert.deepEqual(written, {
+      version: 1,
+      files: {
+        'src/a.vue': { 'bg-red-500': { count: 1 }, rounded: { count: 2 } },
+        'src/b.vue': { 'p-2': { count: 1 } },
+      },
+    })
+    assert.equal(JSON.stringify(written).includes('lines'), false)
+    assert.deepEqual(toCountsOnly(buildBaseline([])), { version: 1, files: {} })
   })
 
   it('buildBaseline of nothing is an empty file map', () => {
