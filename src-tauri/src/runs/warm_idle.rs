@@ -56,7 +56,7 @@ const DEFAULT_MAX: usize = 4;
 /// The spawn env that changes how the session runs and that a running process
 /// cannot pick up. A list, not the whole env: a start and a resume set
 /// different envs (the resume's session id, the broker's per-spawn values).
-pub const SPAWN_ENV: [&str; 11] = [
+pub const SPAWN_ENV: [&str; 12] = [
     "PUPPETEER_FALLBACK_MODEL",
     crate::runs::subagent_env::MODEL_ENV,
     crate::runs::subagent_env::EFFORT_ENV,
@@ -65,6 +65,7 @@ pub const SPAWN_ENV: [&str; 11] = [
     crate::runs::compact_window::ENV,
     crate::runs::verify_on_stop::ENV,
     crate::runs::verify_on_stop::SUGGESTIONS_OFF_ENV,
+    crate::runs::verify_on_stop::NO_BACKGROUND_ENV,
     crate::runs::user_hooks::ENV,
     "PUPPETEER_CLAUDE_PATH",
     crate::runs::project_trust::ENV,

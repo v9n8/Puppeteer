@@ -20,6 +20,9 @@
 //! so a parked process spawned with the other value is not reused. A side
 //! chat's turn (`runs.side_of_run_id` set at spawn) always gets it, as its panel
 //! draws no chip; the warm probe of that resume passes the same value.
+//! [`NO_BACKGROUND_ENV`] is set for a side chat's turn only and removed for
+//! every other spawn (Codex too); it is in `warm_idle::SPAWN_ENV`, so a side
+//! chat's parked process is never adopted after "Open as new session".
 //!
 //! The key is portable. It costs at most one more round per turn that changed files.
 
@@ -37,6 +40,10 @@ pub const UNWATCHED_ENV: &str = "PUPPETEER_UNWATCHED";
 pub const SUGGESTIONS_SETTING: &str = "claude_prompt_suggestions";
 /// Set when that setting is off; the sidecar then leaves `promptSuggestions` out.
 pub const SUGGESTIONS_OFF_ENV: &str = "PUPPETEER_PROMPT_SUGGESTIONS_OFF";
+/// Claude Code's own switch: the CLI then rejects `run_in_background` on Bash.
+/// Set for a side chat's turn only; the side chat guidance stays for the tools
+/// it does not block.
+pub const NO_BACKGROUND_ENV: &str = "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS";
 
 /// Whether the row `key` holds `want`. No row or a failed read = no, so each
 /// setting keeps the behaviour from before it existed.
@@ -69,6 +76,9 @@ pub async fn apply(db: &Db, cmd: &mut Command, worker: bool, unattended: bool, s
     // An unwatched turn asks for no suggestion anyway (`UNWATCHED_ENV`); a side
     // chat's panel shows no chip, so it never asks for one.
     set_flag(cmd, SUGGESTIONS_OFF_ENV, !unwatched && (side_chat || row_is(db, SUGGESTIONS_SETTING, "false").await));
+    // A backgrounded wait on a main-session job keeps a side chat's turn alive; the
+    // CLI enforces this whatever is left in context after a compaction.
+    set_flag(cmd, NO_BACKGROUND_ENV, side_chat);
 }
 
 #[cfg(test)]
@@ -193,6 +203,43 @@ mod tests {
         }
     }
 
+    /// A side chat's turn is blocked from backgrounding Bash whatever its role and
+    /// the rows; every other turn has the variable removed, inherited or not.
+    #[tokio::test]
+    async fn a_side_chat_turn_blocks_background_tasks() {
+        let db = db().await;
+        for saved in [None, Some("true"), Some("false")] {
+            if let Some(v) = saved {
+                set_setting(&db, SUGGESTIONS_SETTING, v).await.unwrap();
+                set_setting(&db, SETTING, v).await.unwrap();
+            }
+            for (worker, unattended) in [(false, false), (true, false), (false, true)] {
+                for side_chat in [true, false] {
+                    let mut cmd = Command::new("x");
+                    cmd.env(NO_BACKGROUND_ENV, "inherited");
+                    apply(&db, &mut cmd, worker, unattended, side_chat).await;
+                    let want = if side_chat { one() } else { None };
+                    assert_eq!(flag(&cmd, NO_BACKGROUND_ENV), want, "{saved:?} {worker} {unattended} {side_chat}");
+                }
+            }
+        }
+    }
+
+    /// With suggestions off a side chat and a main turn set the same suggestion
+    /// flag, so only the background switch tells their parked processes apart.
+    #[tokio::test]
+    async fn a_kept_side_chat_never_adopts_its_parked_process() {
+        let db = db().await;
+        set_setting(&db, SUGGESTIONS_SETTING, "false").await.unwrap();
+        let mut hashes = Vec::new();
+        for side_chat in [true, false] {
+            let mut cmd = Command::new("x");
+            apply(&db, &mut cmd, false, false, side_chat).await;
+            hashes.push(crate::runs::warm_idle::spawn_env_of(&cmd));
+        }
+        assert_ne!(hashes[0], hashes[1]);
+    }
+
     #[tokio::test]
     async fn the_suggestion_key_is_portable_and_on_by_default() {
         use crate::commands::settings::{is_portable_setting, read_settings};
@@ -257,6 +304,6 @@ mod tests {
         assert!(probe.contains("side_chat: bool") && probe.contains("crate::runs::verify_on_stop::apply(db, &mut probe, false, false, side_chat).await;"));
         let helper = include_str!("codex_turn_env.rs");
         assert!(helper.contains("crate::runs::verify_on_stop::apply(db, cmd, worker, unattended, false).await;"));
-        assert!(!src.contains(ENV) && !src.contains(UNWATCHED_ENV) && !src.contains(SUGGESTIONS_OFF_ENV), "set here only");
+        assert!(!src.contains(ENV) && !src.contains(UNWATCHED_ENV) && !src.contains(SUGGESTIONS_OFF_ENV) && !src.contains(NO_BACKGROUND_ENV), "set here only");
     }
 }
