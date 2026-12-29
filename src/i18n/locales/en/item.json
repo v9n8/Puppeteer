@@ -40,7 +40,6 @@
   "moreActions": "More actions",
   "filterAll": "All",
   "filterLinked": "Linked to a session",
-  "filterLinkedTitle": "Filter by linked session",
   "metaUpdated": "Updated {age}",
   "newSessionNote": "New session from this note",
   "newSessionHint": "Open a new session in its project with this item referenced in the composer",

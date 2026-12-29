@@ -287,7 +287,6 @@
     "defaultClaudeModel": "Claude model",
     "claudeFallbackModel": "Claude fallback model",
     "fallbackOff": "Off",
-    "fallbackSonnetAlias": "The current Sonnet",
     "fallbackHint": "Takes over a turn while the Claude model is overloaded or unavailable; the next turn tries the model again. Its usage and limits apply to that turn.",
     "defaultCodexModel": "Codex model",
     "modelListsHint": "Choose the models offered, and scan the lists, in",
@@ -371,9 +370,6 @@
   },
   "sessions": {
     "title": "Limits",
-    "nowPrefix": "Now:",
-    "nowStale": "(old)",
-    "nowCaptured": "Captured {time}",
     "contextTitle": "Context",
     "contextHint": "Shows how full the current session's context window is. The bar turns amber past the warn threshold and offers a one-click /compact.",
     "warnAt": "Warn at (%)",
@@ -596,7 +592,6 @@
     "cancel": "Cancel",
     "saveTip": "Save ({mod}S)",
     "saved": "Model changes saved",
-    "turnedOff": "turned off",
     "projectLine": "Each Project can allow only some of the available models, in",
     "projectLink": "Project › Model",
     "usage": {
@@ -635,7 +630,6 @@
     "noneHint": "Try another word, for example “theme”, “MCP”, “shortcut”.",
     "clear": "Clear text (Esc)",
     "off": "Off",
-    "section": "Section",
     "rows": {
       "modelAllowed": "Models each engine may use",
       "mcpServers": "MCP servers",

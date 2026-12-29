@@ -1,9 +1,7 @@
 {
-  "title": "Projects",
   "detecting": "Detecting…",
   "adding": "Adding…",
   "addProject": "Add Project",
-  "error": "Something went wrong",
   "emptyTitle": "No projects yet",
   "emptyHint": "Add a folder to start a session in it.",
   "openInVscode": "Open project in VS Code",

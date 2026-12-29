@@ -21,9 +21,6 @@ export interface ContinuedElsewhereRefusal {
   run_id: string | null
 }
 
-/** What `invoke('fork_run')` rejects with. */
-export type ForkRefusal = string | ContinuedElsewhereRefusal
-
 type Translate = (key: string, params?: Record<string, unknown>) => string
 
 interface SyncedRun {

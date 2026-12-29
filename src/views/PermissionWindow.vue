@@ -58,7 +58,6 @@ const viewedTitle = computed(() => {
   if (isBrokerRequest(r)) return brokerHeadline(r, v.purpose, t).text
   return permissionHeadline(r, v.purpose)?.text || r.title || r.display_name || r.tool_name
 })
-const allowedTools = ref<string[]>([])
 // Mirrors the window's always-on-top flag (opened with alwaysOnTop: true).
 const pinned = ref(true)
 
@@ -79,7 +78,6 @@ interface SyncPayload {
   purpose?: string | null
   /** Every waiting request, head first (view only). */
   queue?: QueueItem[]
-  allowedTools: string[]
   session?: { name: string; project: string }
 }
 
@@ -120,7 +118,6 @@ onMounted(async () => {
     purpose.value = event.payload?.purpose ?? null
     queue.value = event.payload?.queue ?? (head ? [{ request: head, purpose: purpose.value }] : [])
     if (viewIndex.value >= queue.value.length) viewIndex.value = 0
-    allowedTools.value = event.payload?.allowedTools ?? []
     session.value = event.payload?.session ?? null
   })
 
@@ -250,7 +247,6 @@ async function togglePin() {
         :key="request.request_id"
         :request="request"
         :purpose="purpose"
-        :allowed-tools="allowedTools"
         :render-text="renderText"
         @decide="onDecide"
         @answer="onAnswer"

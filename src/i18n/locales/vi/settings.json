@@ -287,7 +287,6 @@
     "defaultClaudeModel": "Model Claude",
     "claudeFallbackModel": "Model dự phòng của Claude",
     "fallbackOff": "Tắt",
-    "fallbackSonnetAlias": "Sonnet bản hiện tại",
     "fallbackHint": "Chạy thay một lượt khi model Claude bị quá tải hoặc tạm không dùng được; lượt sau thử lại model đó. Lượt ấy tính mức dùng và hạn mức theo model dự phòng.",
     "defaultCodexModel": "Model Codex",
     "modelListsHint": "Chọn model được dùng và quét danh sách model ở",
@@ -371,9 +370,6 @@
   },
   "sessions": {
     "title": "Giới hạn",
-    "nowPrefix": "Bây giờ:",
-    "nowStale": "(cũ)",
-    "nowCaptured": "Chụp lúc {time}",
     "contextTitle": "Context",
     "contextHint": "Hiển thị cửa sổ Context của Session hiện tại đã đầy đến đâu. Thanh chuyển sang màu hổ phách khi vượt ngưỡng cảnh báo và có nút /compact chỉ một cú nhấp.",
     "warnAt": "Cảnh báo tại (%)",
@@ -596,7 +592,6 @@
     "cancel": "Hủy",
     "saveTip": "Lưu ({mod}S)",
     "saved": "Đã lưu thay đổi model",
-    "turnedOff": "đã tắt",
     "projectLine": "Mỗi Project có thể chỉ cho dùng một phần các model khả dụng, ở",
     "projectLink": "Project › Model",
     "usage": {
@@ -635,7 +630,6 @@
     "noneHint": "Thử từ khác, ví dụ “theme”, “MCP”, “phím”.",
     "clear": "Xoá chữ (Esc)",
     "off": "Đang tắt",
-    "section": "Mục",
     "rows": {
       "modelAllowed": "Model mỗi engine được dùng",
       "mcpServers": "Máy chủ MCP",

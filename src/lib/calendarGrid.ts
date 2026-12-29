@@ -4,7 +4,6 @@ import type { WeekStart } from './weekStart.ts'
 
 /** i18n keys of the short weekday labels; index = JS `Date#getDay()`. */
 export const WEEKDAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const
-export type WeekdayKey = (typeof WEEKDAY_KEYS)[number]
 
 /** A weekday as a 0–6 index. */
 export type DayIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6

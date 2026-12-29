@@ -29,8 +29,7 @@ const synced = ref<{
   request: PermissionRequest | null
   purpose: string | null
   count: number
-  allowedTools: string[]
-}>({ request: null, purpose: null, count: 0, allowedTools: [] })
+}>({ request: null, purpose: null, count: 0 })
 
 const session = computed(() => live.get(props.runId))
 const request = computed<PermissionRequest | null>(() =>
@@ -45,9 +44,6 @@ const purpose = computed(() =>
 )
 const count = computed(() =>
   IS_SESSION_WINDOW ? synced.value.count : session.value?.permissionQueue.length ?? 0,
-)
-const allowedTools = computed(() =>
-  IS_SESSION_WINDOW ? synced.value.allowedTools : session.value?.allowedTools ?? [],
 )
 
 function onDecide(decision: 'allow' | 'deny', remember: boolean) {
@@ -98,7 +94,7 @@ watch(
     if (!IS_SESSION_WINDOW) return
     stopListening()
     gotSync = false
-    synced.value = { request: null, purpose: null, count: 0, allowedTools: [] }
+    synced.value = { request: null, purpose: null, count: 0 }
     void startListening(id)
   },
 )
@@ -109,7 +105,6 @@ async function startListening(runId: string) {
     request: PermissionRequest | null
     purpose?: string | null
     queue?: unknown[]
-    allowedTools?: string[]
   }>(`permission:sync:${runId}`, (e) => {
     gotSync = true
     const p = e.payload
@@ -117,7 +112,6 @@ async function startListening(runId: string) {
       request: p?.request ?? null,
       purpose: p?.purpose ?? null,
       count: p?.queue?.length ?? (p?.request ? 1 : 0),
-      allowedTools: p?.allowedTools ?? [],
     }
   })
   if (seq !== subscribeSeq) {
@@ -157,7 +151,6 @@ onBeforeUnmount(stopListening)
       :key="request.request_id"
       :request="request"
       :purpose="purpose"
-      :allowed-tools="allowedTools"
       :render-text="renderText"
       layout="inline"
       :autofocus="false"

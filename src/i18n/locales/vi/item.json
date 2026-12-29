@@ -40,7 +40,6 @@
   "moreActions": "Thao tác khác",
   "filterAll": "Tất cả",
   "filterLinked": "Đã liên kết Session",
-  "filterLinkedTitle": "Lọc theo Session đã liên kết",
   "metaUpdated": "Cập nhật {age}",
   "newSessionNote": "Tạo Session mới từ ghi chú này",
   "newSessionHint": "Mở một Session mới trong Project của mục này, ô soạn tin đã chèn sẵn tham chiếu tới nó",

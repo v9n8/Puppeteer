@@ -79,7 +79,6 @@ function sync(runId: string) {
     request: headOf(runId),
     purpose: queue[0]?.purpose ?? null,
     queue,
-    allowedTools: s?.allowedTools ?? [],
     session: sessionOf(runId),
   })
 }

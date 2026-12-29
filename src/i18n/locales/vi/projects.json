@@ -1,9 +1,7 @@
 {
-  "title": "Project",
   "detecting": "Đang dò tìm…",
   "adding": "Đang thêm…",
   "addProject": "Thêm Project",
-  "error": "Đã có lỗi xảy ra",
   "emptyTitle": "Chưa có Project nào",
   "emptyHint": "Thêm một thư mục để bắt đầu Session trong đó.",
   "openInVscode": "Mở Project trong VS Code",

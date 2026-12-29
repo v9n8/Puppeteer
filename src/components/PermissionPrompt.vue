@@ -26,8 +26,6 @@ const props = withDefaults(defineProps<{
   layout?: 'window' | 'inline'
   /** Grab focus on mount so the hotkeys work; an inline host turns this off. */
   autofocus?: boolean
-  /** Names of tools the user already chose "allow always" for, this session. */
-  allowedTools?: string[]
   /** Markdown → HTML renderer (used to show the plan for ExitPlanMode). */
   renderText?: (md: string) => string
 }>(), { purpose: null, layout: 'window', autofocus: true })

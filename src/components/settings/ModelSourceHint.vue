@@ -16,7 +16,6 @@ const props = defineProps<{
   /** The saved model of the select, if any. */
   current?: string | null
   projectId?: string | null
-  accountId?: string | null
   /** The saved value is passed to runs as saved even when unlisted (fallback, sub-agent):
    * name it as such instead of a replacement. */
   passedAsSaved?: boolean
@@ -25,21 +24,21 @@ const props = defineProps<{
 const { t } = useI18n()
 const catalog = useModelCatalogStore()
 const engineName = computed(() => (props.engine === 'codex' ? 'Codex' : 'Claude'))
-const status = computed(() => catalog.status(props.engine, props.projectId, props.accountId))
-const error = computed(() => catalog.sourceError(props.engine, props.projectId, props.accountId))
-const checkError = computed(() => catalog.checkError(props.engine, props.projectId, props.accountId))
-const options = computed(() => catalog.offered(props.engine, null, props.projectId, props.accountId))
+const status = computed(() => catalog.status(props.engine, props.projectId))
+const error = computed(() => catalog.sourceError(props.engine, props.projectId))
+const checkError = computed(() => catalog.checkError(props.engine, props.projectId))
+const options = computed(() => catalog.offered(props.engine, null, props.projectId))
 const unlisted = computed(() => (status.value === 'ready' ? unlistedValue(props.current, options.value) : null))
 const replacement = computed(() => {
   const saved = props.current?.trim()
   if (props.passedAsSaved || !saved || status.value !== 'ready') return null
   if (options.value.some((o) => o.value === saved)) return null
-  return catalog.defaultModel(props.engine, props.projectId, props.accountId)
+  return catalog.defaultModel(props.engine, props.projectId)
 })
 const canRescan = computed(() =>
   status.value === 'failed' || status.value === 'empty' || (status.value === 'ready' && !!(error.value || checkError.value)))
 function rescan() {
-  void catalog.rescan(props.engine, catalog.sourceAccount(props.engine, props.projectId, props.accountId))
+  void catalog.rescan(props.engine, catalog.sourceAccount(props.engine, props.projectId))
 }
 </script>
 
