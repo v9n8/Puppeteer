@@ -6,6 +6,7 @@
 import type { Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { emit } from '@tauri-apps/api/event'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useToast } from '@/composables/useToast'
 import { backendErrorText } from '@/lib/backendError'
 import { ITEM_CHANGED } from '@/lib/itemWindow'
@@ -18,16 +19,22 @@ import { useNotesStore } from '@/stores/notes'
 export function useNoteStatusChange(secretNotes?: Ref<SecretNoteMeta[]>) {
   const { t } = useI18n()
   const { toast } = useToast()
+  const { toastError } = useFeatureErrorToast()
   const notes = useNotesStore()
 
-  async function saveRegular(id: string, status: ListRow['status']): Promise<string | null> {
+  /** `failure` is the raw rejection (notes.failure), so a feature refusal can offer "Turn on in Features". */
+  async function saveRegular(
+    id: string,
+    status: ListRow['status'],
+  ): Promise<{ error: string | null; failure: unknown }> {
     notes.error = null
     const ok = await notes.setFields(id, { status })
     const error = ok ? null : notes.error ?? ''
+    const failure = ok ? null : notes.failure
     notes.error = null
     // Tell the other webviews, as the panel does after a field change.
     if (ok) emit(ITEM_CHANGED, { kind: 'note' }).catch(() => {})
-    return error
+    return { error, failure }
   }
 
   async function saveSecret(id: string, status: ListRow['status']): Promise<string | null> {
@@ -46,9 +53,15 @@ export function useNoteStatusChange(secretNotes?: Ref<SecretNoteMeta[]>) {
   async function changeStatus(row: ListRow, to: StatusKey): Promise<boolean> {
     const status = to === 'none' ? null : to
     if (status === row.status) return true
-    const error = row.kind === 'secret' ? await saveSecret(row.id, status) : await saveRegular(row.id, status)
+    const secret = row.kind === 'secret'
+    const { error, failure } = secret
+      ? { error: await saveSecret(row.id, status), failure: null }
+      : await saveRegular(row.id, status)
     if (error !== null) {
-      toast.error(t('noteFields.saveFailed', { error }))
+      const fallback = t('noteFields.saveFailed', { error })
+      // A secret note's error is already a vault text; only a regular note can be a feature refusal.
+      if (secret) toast.error(fallback)
+      else toastError(failure, { fallback })
       return false
     }
     toast.success(t('noteList.kanban.moved', { status: t(`noteFields.statuses.${to}`) }))

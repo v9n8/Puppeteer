@@ -31,7 +31,7 @@ import RegularNoteDetail from '@/components/items/RegularNoteDetail.vue'
 import { NO_PROJECT, noteListRow, type ListRow, type RowGroup } from '@/lib/noteListView'
 import { pageCount } from '@/lib/pageCount'
 import { useNoteStatusChange } from '@/composables/useNoteStatusChange'
-import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useTrashToast } from '@/composables/useTrashToast'
 import { restoreNotes } from '@/lib/noteTrash'
 import { invoke } from '@/lib/tauri'
@@ -40,7 +40,7 @@ import { useNotesStore } from '@/stores/notes'
 import { ITEM_CHANGED, type ItemKind } from '@/lib/itemWindow'
 
 const { t } = useI18n()
-const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const trashToast = useTrashToast()
 const notes = useNotesStore()
 const projects = useProjectsStore()
@@ -85,7 +85,7 @@ async function reorder(ids: string[]) {
   notes.error = null
   await notes.reorderIds(ids)
   if (notes.error) {
-    toast.error(t('item.saveFailed', { error: notes.error }))
+    toastError(notes.failure, { fallback: t('item.saveFailed', { error: notes.error }) })
     notes.error = null
     return
   }
@@ -191,7 +191,7 @@ async function removeGroup(projectId: string | null) {
   if (openGoes) show(visibleRows.value.find((r) => !gone.has(r.id))?.id ?? null)
   notes.error = null
   await notes.removeMany(ids)
-  if (notes.error) toast.error(t('item.deleteFolderFailed', { error: notes.error }))
+  if (notes.error) toastError(notes.failure, { fallback: t('item.deleteFolderFailed', { error: notes.error }) })
   else trashToast.movedToTrashMany(ids.length, () => restoreNotes(invoke, ids))
   announce()
 }

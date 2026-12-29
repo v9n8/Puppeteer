@@ -83,7 +83,7 @@ async function submit() {
     // The note is saved either way: a failed field write is reported, and the draft
     // still clears so a retry can't create the note twice.
     if (note && Object.keys(patch).length && !(await notes.setFields(note.id, patch))) {
-      toast.error(t('noteFields.saveFailed', { error: notes.error }))
+      toastError(notes.failure, { fallback: t('noteFields.saveFailed', { error: notes.error }) })
       notes.error = null
     }
     toast.success(t('item.noteSaved'))

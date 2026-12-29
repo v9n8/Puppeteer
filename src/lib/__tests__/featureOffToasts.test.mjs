@@ -47,6 +47,32 @@ const FILES = {
       "toastError(e, { fallback: t('item.saveFailed', { error: backendErrorText(e, t) }) })",
     ],
   ],
+  'components/QuickCaptureForm.vue': [
+    [
+      "toast.error(t('noteFields.saveFailed', { error: notes.error }))",
+      "toastError(notes.failure, { fallback: t('noteFields.saveFailed', { error: notes.error }) })",
+    ],
+  ],
+  'components/items/ItemListPane.vue': [
+    [
+      "toast.error(t('item.saveFailed', { error: notes.error }))",
+      "toastError(notes.failure, { fallback: t('item.saveFailed', { error: notes.error }) })",
+    ],
+    [
+      "toast.error(t('item.deleteFolderFailed', { error: notes.error }))",
+      "toastError(notes.failure, { fallback: t('item.deleteFolderFailed', { error: notes.error }) })",
+    ],
+  ],
+  'components/items/ItemBody.vue': [
+    [
+      "toast.error(t('item.saveFailed', { error: notes.error }))",
+      "toastError(notes.failure, { fallback: t('item.saveFailed', { error: notes.error }) })",
+    ],
+  ],
+  'composables/useNoteStatusChange.ts': [
+    // A secret note keeps the plain toast (keep = 1): its errors are vault texts, never a refusal.
+    ["toast.error(fallback)", 'else toastError(failure, { fallback })', 1],
+  ],
   'components/items/RegularNoteDetail.vue': [
     ['toast.error(t(key, { error: notes.error }))', 'toastError(notes.failure, { fallback: t(key, { error: notes.error }) })'],
     [

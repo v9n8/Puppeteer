@@ -14,7 +14,7 @@ import InlineRenameInput from '@/components/InlineRenameInput.vue'
 import NoteEditorForm from '@/components/notes/NoteEditorForm.vue'
 import { useMarkdown } from '@/lib/markdown'
 import { firstLine } from '@/lib/itemText'
-import { useToast } from '@/composables/useToast'
+import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useNoteLinks } from '@/composables/useNoteLinks'
 import { useSelectionSurface } from '@/composables/useSelectionSurface'
 import { SCREEN_SELECTION } from '@/lib/selectionScreens'
@@ -39,7 +39,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const { toast } = useToast()
+const { toastError } = useFeatureErrorToast()
 const notes = useNotesStore()
 const { renderText, loadMarkdown } = useMarkdown({ taskLists: true })
 const { openLink } = useNoteLinks(() => props.item.project_id)
@@ -91,7 +91,7 @@ async function save() {
   try {
     await notes.update(props.item.id, title.value, content.value)
     if (notes.error) {
-      toast.error(t('item.saveFailed', { error: notes.error }))
+      toastError(notes.failure, { fallback: t('item.saveFailed', { error: notes.error }) })
       return
     }
     emit('saved')
