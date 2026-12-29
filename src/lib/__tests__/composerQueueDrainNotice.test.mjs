@@ -30,7 +30,6 @@ const storeFile = write('messageQueue.ts', fs.readFileSync(path.join(root, 'src/
 const tauriStub = write('tauri.mjs', 'export const invoke = (...a) => globalThis.__invoke(...a)')
 const webviewStub = write('webview.mjs', "export function getCurrentWebviewWindow() { throw new Error('no tauri') }")
 const quoteStub = write('quoteAppend.mjs', "export async function composerWindowLabel() { return 'main' }")
-const bgStub = write('backgroundTasks.mjs', 'export function turnJustEnded(prev, next) { return !!prev && !prev.turnDone && !!next?.turnDone }')
 // This window sends the queue (UX-210: only that window edits a chip).
 const senderStub = write('useQueueSender.mjs', `import { ref } from '${vue}'\nexport const useQueueSender = () => ref(true)`)
 const composerFile = write('useComposerQueue.ts', fs.readFileSync(path.join(root, 'src/components/sessions/useComposerQueue.ts'), 'utf8')
@@ -44,7 +43,7 @@ const composerFile = write('useComposerQueue.ts', fs.readFileSync(path.join(root
   .replace("from '@/lib/steerReturn'", `from '${u('src/lib/steerReturn.ts')}'`)
   .replace("from '@/lib/steerPicks'", `from '${u('src/lib/steerPicks.ts')}'`)
   .replace("from '@/lib/backendError'", `from '${u('src/lib/backendError.ts')}'`)
-  .replace("from '@/lib/backgroundTasks'", `from '${f(bgStub)}'`)
+  .replace("from '@/lib/agentWait'", `from '${u('src/lib/agentWait.ts')}'`)
   .replace("from '@/lib/slashCommand'", `from '${u('src/lib/slashCommand.ts')}'`)
   .replace("from '@/lib/limitResume'", `from '${u('src/lib/limitResume.ts')}'`)
   .replace("from '@/stores/messageQueue'", `from '${f(storeFile)}'`))

@@ -15,6 +15,7 @@ import { resumeArgsOf, type QueuedPicks } from '@/lib/queuedPicks'
 import type { PromptAnchor, QuoteAnchor } from '@/lib/quoteAnchor'
 import { registerQuoteComposer } from '@/lib/quoteAppend'
 import { composerStatus, turnBusy as isTurnBusy } from '@/lib/backgroundTasks'
+import { queuesOnEnter, waitsOnAgents } from '@/lib/agentWait'
 import { resumeStyleFor, slashCommandAction, slashCommandMessage } from '@/lib/slashCommand'
 import { linkTargetRun, type LinkTarget } from '@/lib/sessionLinks'
 import {
@@ -378,10 +379,16 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   // A turn is in progress. A live session whose turn is over (background
   // tasks keep it up, BG-03) takes a message at once instead.
   const turnBusy = computed(() => isTurnBusy(currentStatus.value, session.value?.background))
+  // Enter queues too while background subagents outlive the turn (BG-05): their
+  // results come back as a wake turn the message would race.
+  const queuesOnSend = computed(() => queuesOnEnter(currentStatus.value, session.value?.background))
 
   const chatPlaceholder = computed(() => {
     if (currentStatus.value === 'running') {
-      return t(turnBusy.value ? 'run.chatPlaceholderRunning' : 'run.chatPlaceholderTurnDone', { engine: engineLabel.value })
+      const key = turnBusy.value
+        ? 'run.chatPlaceholderRunning'
+        : waitsOnAgents(currentStatus.value, session.value?.background) ? 'run.chatPlaceholderAgents' : 'run.chatPlaceholderTurnDone'
+      return t(key, { engine: engineLabel.value })
     }
     if (currentStatus.value === 'fetched') {
       return currentIsSession.value
@@ -431,7 +438,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   // kick off the default-prompt run when nothing was typed.
   function handlePrimaryAction() {
     if (editingMessage.value) { void handleSendFollowUp(); return }
-    if (turnBusy.value) { handleQueue(); return }
+    if (queuesOnSend.value) { handleQueue(); return }
     if (!hasComposerInput() && (currentStatus.value === 'fetched' || !chatEligible.value)) {
       handleStartRun()
       return
@@ -742,7 +749,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
   // ── Keys (menus, Enter / Cmd+Enter send): useComposerKeys ─────────────────
   const { onComposerKeydown, sendAndNext } = useComposerKeys(core, {
     pasteAsFile, slashOpen, slashItems, slashIndex, selectSlash, mentionOpen, mentionItems, mentionIndex,
-    selectMention, mentionRefs, turnBusy, editingMessage, handleQueue, handleSendFollowUp,
+    selectMention, mentionRefs, turnBusy: queuesOnSend, editingMessage, handleQueue, handleSendFollowUp,
   })
 
   // Permission / question prompts are not handled in this composer: the global

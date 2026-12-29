@@ -40,7 +40,6 @@ const quoteStub = write('quoteAppend.mjs', `export async function composerWindow
   return typeof o === 'function' ? o() : o
 }`)
 const eventStub = write('event.mjs', 'export async function listen(name, cb) { (globalThis.__listeners[name] ??= []).push(cb); return () => {} }')
-const bgStub = write('backgroundTasks.mjs', 'export function turnJustEnded() { return false }')
 const senderFile = write('useQueueSender.ts', fs.readFileSync(path.join(root, 'src/components/sessions/useQueueSender.ts'), 'utf8')
   .replace(/^import type .*$/gm, '')
   .replace("from 'vue'", `from '${vue}'`)
@@ -59,7 +58,7 @@ const composerFile = write('useComposerQueue.ts', fs.readFileSync(path.join(root
   .replace("from '@/lib/steerReturn'", `from '${u('src/lib/steerReturn.ts')}'`)
   .replace("from '@/lib/steerPicks'", `from '${u('src/lib/steerPicks.ts')}'`)
   .replace("from '@/lib/backendError'", `from '${u('src/lib/backendError.ts')}'`)
-  .replace("from '@/lib/backgroundTasks'", `from '${f(bgStub)}'`)
+  .replace("from '@/lib/agentWait'", `from '${u('src/lib/agentWait.ts')}'`)
   .replace("from '@/lib/slashCommand'", `from '${u('src/lib/slashCommand.ts')}'`)
   .replace("from '@/lib/limitResume'", `from '${u('src/lib/limitResume.ts')}'`)
   .replace("from '@/stores/messageQueue'", `from '${f(storeFile)}'`))

@@ -27,6 +27,7 @@ export interface ComposerKeysDeps {
   mentionIndex: Mention['mentionIndex']
   selectMention: Mention['selectMention']
   mentionRefs: Mention['mentionRefs']
+  /** Enter queues: a turn runs, or background subagents outlive it (BG-05). */
   turnBusy: ComputedRef<boolean>
   editingMessage: ComputedRef<unknown>
   /** True once the draft is accepted for the queue. */

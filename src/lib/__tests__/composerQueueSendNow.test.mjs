@@ -30,7 +30,6 @@ const storeFile = write('messageQueue.ts', fs.readFileSync(path.join(root, 'src/
 const tauriStub = write('tauri.mjs', 'export const invoke = (...a) => globalThis.__invoke(...a)')
 const webviewStub = write('webview.mjs', "export function getCurrentWebviewWindow() { throw new Error('no tauri') }")
 const quoteStub = write('quoteAppend.mjs', "export async function composerWindowLabel() { return 'main' }")
-const bgStub = write('backgroundTasks.mjs', 'export function turnJustEnded(prev, next) { return !!prev && !prev.turnDone && !!next?.turnDone }')
 // This window sends the queue (UX-210: only that window edits a chip).
 const senderStub = write('useQueueSender.mjs', `import { ref } from '${vue}'\nexport const useQueueSender = () => ref(true)`)
 const composerFile = write('useComposerQueue.ts', fs.readFileSync(path.join(root, 'src/components/sessions/useComposerQueue.ts'), 'utf8')
@@ -44,7 +43,7 @@ const composerFile = write('useComposerQueue.ts', fs.readFileSync(path.join(root
   .replace("from '@/lib/steerReturn'", `from '${u('src/lib/steerReturn.ts')}'`)
   .replace("from '@/lib/steerPicks'", `from '${u('src/lib/steerPicks.ts')}'`)
   .replace("from '@/lib/backendError'", `from '${u('src/lib/backendError.ts')}'`)
-  .replace("from '@/lib/backgroundTasks'", `from '${f(bgStub)}'`)
+  .replace("from '@/lib/agentWait'", `from '${u('src/lib/agentWait.ts')}'`)
   .replace("from '@/lib/slashCommand'", `from '${u('src/lib/slashCommand.ts')}'`)
   .replace("from '@/lib/limitResume'", `from '${u('src/lib/limitResume.ts')}'`)
   .replace("from '@/stores/messageQueue'", `from '${f(storeFile)}'`))
@@ -446,4 +445,49 @@ test('a turn end with a chip edit open on /btw sends nothing and keeps the edit'
   await settle()
   assert.deepEqual([r.sent, r.asked, r.notices], [[], [], []])
   assert.deepEqual([r.q.editingQueuedId.value, r.q.queuedEditText.value], [r.q.queuedMessages.value[0].id, '/btw x'])
+})
+
+// A turn that ends while a background subagent still runs keeps the chips
+// (BG-05): the subagent's result opens a wake turn, and the chip goes at that
+// turn's end, once, with the notice saying why it waits meanwhile.
+test('a turn end with a background subagent left waits for the wake turn, then sends once', async () => {
+  const r = await setup()
+  const agent = { taskId: 'a1', taskType: 'local_agent', description: 'qa', subagentType: 'g-qa' }
+  const bash = { taskId: 'b1', taskType: 'local_bash', description: 'dev server', subagentType: null }
+  const snapshot = async (turnDone, tasks) => {
+    r.turnBusy.value = !turnDone
+    r.core.session.value = { status: 'running', background: { turnDone, tasks } }
+    await settle()
+  }
+  await snapshot(false, [agent, bash])
+  await snapshot(true, [agent, bash])
+  assert.deepEqual([r.sent, chipTexts(r.q)], [[], ['fix the test']], 'the turn end with the agent left')
+  assert.equal(r.q.queueNotice.value, 'run.queueWaitingAgents')
+  await snapshot(true, [bash])
+  assert.deepEqual([r.sent, chipTexts(r.q)], [[], ['fix the test']], 'the agent ended with no turn')
+  assert.equal(r.q.queueNotice.value, '')
+  await snapshot(false, [bash])
+  assert.deepEqual(r.sent, [], 'never into the wake turn')
+  await snapshot(true, [bash])
+  await snapshot(true, [bash])
+  assert.deepEqual([r.sent.map((s) => [s.message.text, s.steer]), chipTexts(r.q)], [[['fix the test', false]], []])
+})
+
+test('a turn end with only a background Bash left sends at once, as before', async () => {
+  const r = await setup()
+  const bash = { taskId: 'b1', taskType: 'local_bash', description: 'dev server', subagentType: null }
+  r.core.session.value = { status: 'running', background: { turnDone: false, tasks: [bash] } }
+  await settle()
+  r.turnBusy.value = false
+  r.core.session.value = { status: 'running', background: { turnDone: true, tasks: [bash] } }
+  await settle()
+  assert.deepEqual(r.sent.map((s) => s.message.text), ['fix the test'])
+})
+
+test('the background agents notice counts them, in en and vi', () => {
+  for (const lang of ['en', 'vi']) {
+    const run = JSON.parse(fs.readFileSync(path.join(root, `src/i18n/locales/${lang}/run.json`), 'utf8'))
+    assert.match(run.queueWaitingAgents, /^[^|]*\{count\}[^|]* \| [^|]*\{count\}[^|]*$/, `${lang} queueWaitingAgents`)
+    assert.ok(run.chatPlaceholderAgents.includes('{engine}'), `${lang} chatPlaceholderAgents`)
+  }
 })

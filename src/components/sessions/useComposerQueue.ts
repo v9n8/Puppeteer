@@ -15,7 +15,9 @@ import {
 import type { QueuedPicks } from '@/lib/queuedPicks'
 import { composerEmptyBesides, returnedDraft, returnPlace } from '@/lib/steerReturn'
 import { picksLabel, steerFits } from '@/lib/steerPicks'
-import { turnJustEnded } from '@/lib/backgroundTasks'
+import {
+  AGENT_WAIT_GRACE_MS, agentWaitGraceDue, agentWaitStep, runningAgentCount, waitsOnAgents, type AgentWait,
+} from '@/lib/agentWait'
 import { codexUnsupportedSlash, puppeteerOwnedSlash, sideChatSlash, type OwnedSlash } from '@/lib/slashCommand'
 import type { EditSession } from '@/lib/editResend'
 import { shouldNoticeQuota, timeLabel, type LimitResumeInfo } from '@/lib/limitResume'
@@ -134,6 +136,29 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
   // spends the mark but keeps this, so the notice stays while the run is shown.
   const editHeldTurnEnd = ref<string | null>(null)
   watch(turnBusy, (busy) => { if (busy) editHeldTurnEnd.value = null })
+  // Background subagents the Queue waits for on the run on screen (BG-05), and
+  // the fallback send armed once the last one ended with no turn running.
+  const agentWait = ref<AgentWait>('none')
+  let agentGrace: ReturnType<typeof setTimeout> | null = null
+  function clearAgentGrace() {
+    if (agentGrace) clearTimeout(agentGrace)
+    agentGrace = null
+  }
+  function setAgentWait(state: AgentWait) {
+    if (state === agentWait.value) return
+    agentWait.value = state
+    clearAgentGrace()
+    if (state !== 'idle') return
+    const runId = currentRunId.value
+    agentGrace = setTimeout(() => {
+      agentGrace = null
+      if (!runId || currentRunId.value !== runId) return
+      if (!agentWaitGraceDue(agentWait.value, session.value?.status, session.value?.background)) return
+      agentWait.value = 'none' // first, so nothing else sends this wait's chip again
+      void drainQueue(runId, 'done')
+    }, AGENT_WAIT_GRACE_MS)
+  }
+  onUnmounted(clearAgentGrace)
   // Turn ends this composer is draining, per run: until the head goes or the drain
   // gives up, the chips are not "waiting" (the Session is open). A count, not a flag:
   // one drain can start another (drainIfDue from its own save, the missing-image
@@ -149,6 +174,13 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
     if (hold === 'steer') return t('run.queueHeldSteer')
     if (drainsInFlight.value[currentRunId.value ?? '']) return ''
     if (editHeldTurnEnd.value === currentRunId.value) return t('run.queueWaitingEdit')
+    const bg = session.value?.background
+    if (waitsOnAgents(session.value?.status, bg)) {
+      const count = runningAgentCount(bg)
+      return t('run.queueWaitingAgents', { count }, count)
+    }
+    // The last agent just ended: the chip goes at the wake turn's end or soon after.
+    if (agentWait.value === 'idle') return ''
     return t('run.queueWaiting')
   })
 
@@ -376,9 +408,21 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
   // A turn that ends while background tasks keep the session up sends no
   // `run:done`: the backend's snapshot says the turn is over (BG-03). Only a
   // flip on the run already on screen, not a switch to one that waits.
-  watch([currentRunId, () => session.value?.background], ([id, bg], [prevId, prevBg]) => {
-    if (id && id === prevId && turnJustEnded(prevBg, bg)) void drainQueue(id, 'done')
-  })
+  // Background subagents hold that send (BG-05): their results come back as a
+  // wake turn, so the chip goes at that turn's end, at `run:done` (due path), or
+  // after a fallback wait when neither comes (lib/agentWait).
+  watch(
+    [currentRunId, () => session.value?.background, () => session.value?.status],
+    ([id, bg, status], [prevId, prevBg]) => {
+      if (!id || id !== prevId) {
+        setAgentWait('none')
+        return
+      }
+      const step = agentWaitStep(agentWait.value, status, prevBg, bg)
+      setAgentWait(step.state)
+      if (step.drain) void drainQueue(id, 'done')
+    },
+  )
 
   // A turn of the run on screen ended with its account over the quota: the
   // turn tipped it over (`run:budget_exceeded`), or the quota stop cancelled
