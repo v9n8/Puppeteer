@@ -4,7 +4,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { subagentGroups } from '../subagentGroups.ts'
-import { subagentRows } from '../subagentList.ts'
+import { reportedElapsedMs, runningElapsedMs, subagentRows } from '../subagentList.ts'
+import { elapsedLabel } from '../backgroundTasks.ts'
 
 const agent = (id, input = {}, extra = {}) => ({
   kind: 'tool', id, name: 'Agent', input: { subagent_type: 'Explore', description: `do ${id}`, prompt: 'go', ...input }, ...extra,
@@ -129,4 +130,60 @@ test('running rows first, then the newest first', () => {
   ]
   const bgTasks = [{ taskId: 'tx', taskType: 'local_agent', description: 'x', subagentType: 'Plan' }]
   assert.deepEqual(rows(entries, { bgTasks }).map((r) => r.key), ['task:tx', 'run', 'new', 'old'])
+})
+
+test('a running foreground sub-agent counts from its call start, not its last progress', () => {
+  const e = agent('a', {}, { startedAt: 1000, task: { taskId: 't1', durationMs: 9000 }, elapsedSecs: 30 })
+  const [r] = rows([e])
+  assert.equal(r.state, 'running')
+  assert.equal(r.startedAt, 1000, 'the panel ticks from the call start')
+  assert.equal(runningElapsedMs(e, 61_000), 60_000)
+  assert.equal(runningElapsedMs(e, 500), 0, 'never negative')
+})
+
+test('a sub-agent silent in one long tool call: the panel shows the real time, not the frozen progress', () => {
+  // From a run log: the call started at 16:46:06, its last progress said 861145 ms,
+  // the heartbeat at 17:06:37 said 1230 s.
+  const startedAt = 1798537566699
+  const e = agent('a', {}, { startedAt, task: { taskId: 't1', durationMs: 861145 }, elapsedSecs: 1230 })
+  const [r] = rows([e])
+  assert.equal(elapsedLabel(r.startedAt, startedAt + 1_231_000), '20m31s')
+})
+
+test('without a call start a running row shows the larger of its progress time and its heartbeat', () => {
+  const heartbeatAhead = agent('a', {}, { task: { taskId: 't1', durationMs: 861145 }, elapsedSecs: 1230 })
+  const [r] = rows([heartbeatAhead])
+  assert.equal(r.startedAt, undefined)
+  assert.equal(r.durationMs, 1_230_000)
+  const progressAhead = agent('b', {}, { task: { taskId: 't2', durationMs: 900_000 }, elapsedSecs: 60 })
+  assert.equal(rows([progressAhead])[0].durationMs, 900_000)
+  assert.equal(reportedElapsedMs(agent('c')), undefined, 'nothing reported: no time')
+  assert.equal(runningElapsedMs(heartbeatAhead, 5), 1_230_000, 'no call start: the reported time')
+})
+
+test('a finished foreground sub-agent keeps its final time', () => {
+  const extra = { startedAt: 1000, task: { taskId: 't1', durationMs: 9000 }, elapsedSecs: 600 }
+  const done = agent('a', {}, { ...extra, result: { content: 'ok' } })
+  const failed = agent('b', {}, { ...extra, result: { content: 'boom', is_error: true } })
+  const r = byKey(rows([done, failed]))
+  const [stopped] = rows([agent('c', {}, extra)], { live: false })
+  for (const row of [r.a, r.b, stopped]) {
+    assert.notEqual(row.state, 'running')
+    assert.equal(row.startedAt, undefined)
+    assert.equal(row.durationMs, 9000)
+  }
+})
+
+test('a background sub-agent keeps its task clock and reported time', () => {
+  const bgTasks = [{ taskId: 't1', taskType: 'local_agent', description: 'do a', subagentType: 'Explore', startedAt: 42 }]
+  const extra = { startedAt: 1000, task: { taskId: 't1', durationMs: 9000 }, elapsedSecs: 600 }
+  const asked = agent('a', { run_in_background: true }, extra)
+  const [r] = rows([asked], { bgTasks })
+  assert.equal(r.startedAt, 42)
+  assert.equal(r.durationMs, 9000)
+  const chosen = agent('b', {}, { ...extra, task: { taskId: 't1', durationMs: 9000, backgrounded: true } })
+  const [c] = rows([chosen], { bgTasks })
+  assert.equal(c.background, true)
+  assert.equal(c.startedAt, 42)
+  assert.equal(c.durationMs, 9000)
 })

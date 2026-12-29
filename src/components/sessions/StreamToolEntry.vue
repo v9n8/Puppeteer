@@ -2,12 +2,13 @@
 // The tool cards of the run log (components/StreamLog.vue) other than Bash and
 // Edit (StreamBashEditCard): Agent, question, todos, tasks, tool search, web,
 // plan, MCP and any other tool. They read only their props and emit, so the
-// log's v-memo still decides when a card renders.
+// log's v-memo still decides when a card renders; a running Agent card's own
+// 1 s clock (useRunningClock) re-renders only that card.
 import { useI18n } from 'vue-i18n'
 import {
   ChevronRight, CheckCircle2, XCircle, Search, Globe, ListTodo, Bot, MessageCircleQuestion, Circle, CircleDot, ClipboardList, Server,
 } from 'lucide-vue-next'
-import type { StreamEntry, TaskProgress } from '@/lib/streamEvents'
+import type { StreamEntry } from '@/lib/streamEvents'
 import type { PathChecker } from '@/lib/fileLinks'
 import { taskDoing } from '@/lib/taskActivity'
 import { vMermaid } from '@/lib/mermaid'
@@ -16,6 +17,7 @@ import { formatActivityDuration } from '@/lib/turnActivity'
 import { formatTokens } from '@/lib/turnFailureRows'
 import { isAgentToolName as isAgentTool, latestSubagentTool } from '@/lib/subagentGroups'
 import { agentTierLabel } from '@/lib/subagentModel'
+import { isBackgroundCall, runningElapsedMs } from '@/lib/subagentList'
 import { isTaskCardTool } from '@/lib/taskToolCard'
 import { isTodoTool, todoItems, todoStats } from '@/lib/todoWriteCard'
 import {
@@ -27,11 +29,14 @@ import SubagentGroup from './SubagentGroup.vue'
 import TaskToolCard from './TaskToolCard.vue'
 import ToolResultImages from './ToolResultImages.vue'
 import { toolStyle, useRunningText } from './streamToolLook'
+import { useRunningClock } from './useRunningClock'
 
 const props = defineProps<{
   entry: Extract<StreamEntry, { kind: 'tool' }>
   /** The entry's index in the log: the agents panel finds an Agent card by it. */
   at: number
+  /** The run is live: a running foreground Agent card counts its time up. */
+  running?: boolean
   open?: boolean
   entries: StreamEntry[]
   /** An Agent card's sub-agent entries (lib/subagentGroups), and those holding a ⌘F hit. */
@@ -64,11 +69,20 @@ function mcpActionLabel(entry: Extract<StreamEntry, { kind: 'tool' }>): string {
   return rawAction ? titleCaseWords(rawAction) : t('streamLog.mcpRequest')
 }
 
-function taskProgressText(task: TaskProgress): string {
+// A running foreground sub-agent's last progress freezes while it sits in one
+// tool call, so its card counts from the call start instead (as the agents panel).
+const ticking = () => !!props.running && isAgentTool(props.entry.name) && !props.entry.result
+  && !!props.entry.task && !props.entry.task.done && !isBackgroundCall(props.entry)
+const now = useRunningClock(ticking)
+
+function taskProgressText(entry: Extract<StreamEntry, { kind: 'tool' }>): string {
+  const task = entry.task
+  if (!task) return ''
   const parts: string[] = []
   if (task.toolUses) parts.push(t('streamLog.taskTools', task.toolUses))
   if (task.tokens) parts.push(t('streamLog.tokensSuffix', { tokens: formatTokens(task.tokens) }))
-  if (task.durationMs) parts.push(formatActivityDuration(task.durationMs))
+  const ms = ticking() ? runningElapsedMs(entry, now.value) : task.durationMs
+  if (ms) parts.push(formatActivityDuration(ms))
   const doing = taskDoing(task)
   if (doing) parts.push(doing.text)
   return parts.join(' · ')
@@ -90,11 +104,11 @@ function taskProgressText(task: TaskProgress): string {
       <span v-if="agentTierLabel(entry)" class="text-2xs font-mono shrink-0 text-muted-foreground">{{ agentTierLabel(entry) }}</span>
       <span class="text-2xs text-muted-foreground truncate">{{ agentInfo(entry.input).description }}</span>
       <span
-        v-if="entry.task && taskProgressText(entry.task)"
+        v-if="entry.task && taskProgressText(entry)"
         class="text-2xs font-mono tabular-nums text-muted-foreground truncate"
         :class="{ 'animate-pulse': !entry.task.done }"
         :title="entry.task.summary"
-      >{{ taskProgressText(entry.task) }}</span>
+      >{{ taskProgressText(entry) }}</span>
       <span v-else-if="!entry.result && latestSubagentTool(entries, children)" class="text-2xs font-mono text-muted-foreground truncate animate-pulse">{{ latestSubagentTool(entries, children) }}</span>
       <span v-if="entry.result?.is_error" class="ml-auto text-2xs text-destructive shrink-0 flex items-center gap-0.5"><XCircle class="h-3 w-3" />{{ t('streamLog.error') }}</span>
       <span v-else-if="entry.result" class="ml-auto text-2xs text-success shrink-0 flex items-center gap-0.5"><CheckCircle2 class="h-3 w-3" /></span>

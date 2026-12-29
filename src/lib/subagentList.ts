@@ -20,6 +20,8 @@ interface EntryLike {
   task?: TaskProgress
   elapsedSecs?: number
   agentModel?: string
+  /** Epoch ms of the call's step mark (lib/stepMarks), when the log has one. */
+  startedAt?: number
 }
 
 /** `stale`: running, but nothing about it changed for a while (lib/subagentQuiet). */
@@ -41,7 +43,7 @@ export interface SubagentRow {
   /** Runs in the background (`run_in_background`, or the CLI's own choice): it outlives its turn and can be stopped. */
   background: boolean
   taskId?: string
-  /** Epoch ms the app first saw its background task: a clock that survives a reload. */
+  /** Epoch ms the clock counts from: a background task's first sighting (survives a reload), else a running call's start. */
   startedAt?: number
   durationMs?: number
   steps: number
@@ -64,6 +66,8 @@ export interface SubagentListContext {
 }
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
+const inputOf = (e: Pick<EntryLike, 'input'>) =>
+  (e.input && typeof e.input === 'object' ? e.input : {}) as Record<string, unknown>
 const isSubagentTask = (t: BgTask) => t.subagentType !== null || t.taskType === 'local_agent'
 
 function stateOf(task: TaskProgress | undefined, e: EntryLike, background: boolean, live: boolean): SubagentState {
@@ -72,6 +76,24 @@ function stateOf(task: TaskProgress | undefined, e: EntryLike, background: boole
   if (background) return live ? 'running' : 'stopped'
   if (e.result) return e.result.is_error ? 'error' : 'done'
   return live ? 'running' : 'stopped'
+}
+
+/** Runs in the background: asked for, or the CLI's own choice — its task start says so (UX-115). */
+export const isBackgroundCall = (e: Pick<EntryLike, 'input' | 'task'>) =>
+  inputOf(e).run_in_background === true || e.task?.backgrounded === true
+
+/**
+ * The largest elapsed time the engine reported for a call: its last progress or
+ * its heartbeat. The CLI sends no progress while a sub-agent sits in one long
+ * tool call, so the heartbeat can be well ahead of it.
+ */
+export function reportedElapsedMs(e: Pick<EntryLike, 'task' | 'elapsedSecs'>): number | undefined {
+  return Math.max(e.task?.durationMs ?? 0, (e.elapsedSecs ?? 0) * 1000) || undefined
+}
+
+/** How long a running call has run: from its step mark, else what the engine last reported. */
+export function runningElapsedMs(e: Pick<EntryLike, 'startedAt' | 'task' | 'elapsedSecs'>, now: number): number | undefined {
+  return typeof e.startedAt === 'number' ? Math.max(0, now - e.startedAt) : reportedElapsedMs(e)
 }
 
 /** Running rows first, then the newest first (a row with no card loaded counts as newest). */
@@ -86,16 +108,17 @@ export function subagentRows(
   for (let i = 0; i < entries.length; i++) {
     const e = entries[i]
     if (e.kind !== 'tool' || !e.id || e.sub || groups.grouped.has(i) || !isAgentToolName(e.name)) continue
-    const input = (e.input && typeof e.input === 'object' ? e.input : {}) as Record<string, unknown>
+    const input = inputOf(e)
     const description = str(input.description)
-    // The CLI also backgrounds a call that did not ask: its task start says so (UX-115).
-    const background = input.run_in_background === true || e.task?.backgrounded === true
+    const background = isBackgroundCall(e)
     // Before its first progress a background card has no task id: its description finds the task.
     const bg = e.task?.taskId
       ? tasks.find((t) => t.taskId === e.task?.taskId)
       : background ? tasks.find((t) => !used.has(t.taskId) && t.description === description) : undefined
     if (bg) used.add(bg.taskId)
     const state = stateOf(e.task, e, background, live)
+    // A running foreground call counts from its start: its last progress freezes while it sits in one tool call.
+    const liveForeground = !background && isActive(state)
     const children = groups.childrenOf.get(i)
     const latest = state === 'running' ? latestSubagentTool(entries, children) : ''
     rows.push({
@@ -106,8 +129,10 @@ export function subagentRows(
       state,
       background,
       taskId: e.task?.taskId ?? bg?.taskId,
-      startedAt: bg?.startedAt,
-      durationMs: e.task?.durationMs ?? (e.elapsedSecs ? e.elapsedSecs * 1000 : undefined),
+      startedAt: background ? bg?.startedAt : liveForeground ? e.startedAt : undefined,
+      durationMs: liveForeground
+        ? reportedElapsedMs(e)
+        : e.task?.durationMs ?? (e.elapsedSecs ? e.elapsedSecs * 1000 : undefined),
       steps: children ? subagentStepCount(entries, children) : 0,
       toolUses: e.task?.toolUses,
       tokens: e.task?.tokens,

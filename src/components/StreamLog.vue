@@ -662,7 +662,7 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
       />
       <StreamToolEntry
         v-else-if="entry.kind === 'tool'"
-        :entry="entry" :at="i" :open="expanded[i]" :entries="entries"
+        :entry="entry" :at="i" :running="running" :open="expanded[i]" :entries="entries"
         :children="subagents.childrenOf.get(i)" :find-rows="subagentFind.get(i)"
         :run-id="runId" :render-text="renderText" :render-sample="renderSample" :file-list-version="fileListVersion"
         :file-matcher="fileMatcher" :path-checker="pathChecker" :file-exists="fileExists"
