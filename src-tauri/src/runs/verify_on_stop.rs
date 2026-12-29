@@ -42,7 +42,9 @@ pub const SUGGESTIONS_SETTING: &str = "claude_prompt_suggestions";
 pub const SUGGESTIONS_OFF_ENV: &str = "PUPPETEER_PROMPT_SUGGESTIONS_OFF";
 /// Claude Code's own switch: the CLI then rejects `run_in_background` on Bash.
 /// Set for a side chat's turn only; the side chat guidance stays for the tools
-/// it does not block.
+/// it does not block. The Claude sidecar also reads it to deny the tools that
+/// wake a session (`sidecar/run-options.mjs` `disallowedToolsFor`): renaming or
+/// dropping it changes both.
 pub const NO_BACKGROUND_ENV: &str = "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS";
 
 /// Whether the row `key` holds `want`. No row or a failed read = no, so each

@@ -1,7 +1,7 @@
 // Options main.mjs (startQuery) puts on a Claude session beyond the caller's: the
-// OS secret store deny rules, the text-only lockdown of a side task, the verify
-// before done `Stop` hook and the AGENTS.md fallback switch. They read no session
-// state and send nothing to the broker.
+// OS secret store deny rules, the wake tools a side chat loses, the text-only
+// lockdown of a side task, the verify before done `Stop` hook and the AGENTS.md
+// fallback switch. They read no session state and send nothing to the broker.
 import { readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { CHECK_COMMANDS, VERIFY_REASON, WRITE_COMMANDS } from './verify-patterns.mjs'
@@ -37,6 +37,19 @@ export const KEYCHAIN_DENY_RULES = [
   ...['Get-StoredCredential', 'CredRead', 'CredEnumerate', 'PasswordVault'].flatMap((api) =>
     [`Bash(*${api}*)`, `PowerShell(*${api}*)`]),
 ]
+
+// Tools that wake a session after its turn ends. CLAUDE_CODE_DISABLE_BACKGROUND_TASKS
+// (set by Puppeteer for a side chat only) blocks backgrounded Bash and Agent, but not
+// these: Monitor still starts a background task, ScheduleWakeup and the Cron tools
+// fire a new turn later. CronDelete / CronList are useless without CronCreate.
+export const WAKE_TOOLS = ['Monitor', 'ScheduleWakeup', 'CronCreate', 'CronDelete', 'CronList']
+
+// A session's deny list: the secret store rules always, plus the wake tools when
+// background tasks are off. The value is read once per process, so a parked
+// process keeps its list; the var is in the warm reuse key on the Rust side.
+export function disallowedToolsFor(env) {
+  return env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS === '1' ? [...KEYCHAIN_DENY_RULES, ...WAKE_TOOLS] : KEYCHAIN_DENY_RULES
+}
 
 // Lock a session's options down to text-only: no built-in tools, no MCP servers
 // (passed or from settings/plugins), no skills, and any tool call that still

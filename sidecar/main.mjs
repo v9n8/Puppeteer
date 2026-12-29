@@ -71,7 +71,7 @@ import { applyRunSettings, applySettingsDelivery } from './run-settings.mjs'
 import { canonicalClaudeModel, claudeEffortLevels } from './effort-levels.mjs'
 import { liveMode, liveModel, noteSession, reconfigure, switchEcho } from './reconfigure.mjs'
 import { MessageQueue, userMessage } from './message-queue.mjs'
-import { KEYCHAIN_DENY_RULES, applyNoTools, claudeMdOnly, puppeteerManagesAgentsMd, verifyOnStopHooks } from './run-options.mjs'
+import { applyNoTools, claudeMdOnly, disallowedToolsFor, puppeteerManagesAgentsMd, verifyOnStopHooks } from './run-options.mjs'
 
 // --- Orphan guard ------------------------------------------------------------
 // Puppeteer spawns this sidecar as the leader of its own process group and says so
@@ -418,7 +418,7 @@ function startQuery(firstText, opts = {}, firstImages) {
   // CLAUDE_SDK_CAN_USE_TOOL_SHADOWED warning without ever running. Only wire the
   // permission modal when the mode can actually gate a call.
   if (permissionMode !== 'bypassPermissions') options.canUseTool = canUseTool
-  options.disallowedTools = KEYCHAIN_DENY_RULES
+  options.disallowedTools = disallowedToolsFor(process.env)
   // Model: explicit per-turn option wins, else the broker-provided env default.
   if (opts.model) options.model = opts.model
   else if (process.env.PUPPETEER_MODEL) options.model = process.env.PUPPETEER_MODEL

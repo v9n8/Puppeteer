@@ -12,10 +12,11 @@ import { dirname, join } from 'node:path'
 import assert from 'node:assert/strict'
 import { clampModel } from './routing-hook.mjs'
 import { PINNED_ENV_KEYS } from './run-settings.mjs'
+import { WAKE_TOOLS } from './run-options.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 // A shell inside a Puppeteer session carries the session's env (resume id, effort…): start clean.
-for (const k of Object.keys(process.env)) if (/^PUPPETEER_|^GIT_CONFIG_(COUNT|PARAMETERS|KEY_\d+|VALUE_\d+)$/.test(k)) delete process.env[k]
+for (const k of Object.keys(process.env)) if (/^PUPPETEER_|^CLAUDE_CODE_DISABLE_BACKGROUND_TASKS$|^GIT_CONFIG_(COUNT|PARAMETERS|KEY_\d+|VALUE_\d+)$/.test(k)) delete process.env[k]
 
 // Spawn the sidecar under `scenario`; `onMessage(msg, ctl)` drives it. Resolves
 // with every message once the process exits (or rejects on timeout = a hang).
@@ -272,6 +273,23 @@ const tests = {
     }
     assert.equal((await sessionOptions({ PUPPETEER_NO_PERSIST: '1' })).persistSession, false)
     assert.equal((await sessionOptions({})).persistSession, undefined)
+  },
+
+  // A side chat (background tasks off) cannot wake itself later; others keep the tools.
+  async 'background tasks off denies the wake tools, only when set'() {
+    const denied = async (env) => {
+      const { messages } = await runSidecar('permission', (msg, ctl) => {
+        if (msg.type === '_puppeteer_ready') ctl.send({ type: 'prompt', text: 'go', options: { permissionMode: 'default', noTools: true } })
+        if (msg.type === 'result') ctl.closeInput()
+      }, 10_000, env)
+      return messages.find((m) => m.type === 'system' && m.subtype === 'init').mock_options.disallowedTools
+    }
+    const on = await denied({ CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1' }), off = await denied({})
+    for (const tool of ['Monitor', 'ScheduleWakeup', ...WAKE_TOOLS]) {
+      assert.ok(on.includes(tool), tool)
+      assert.ok(!off.includes(tool), tool)
+    }
+    for (const rule of ['Bash(security find-generic-password:*)', 'PowerShell(*CredRead*)']) assert.ok(on.includes(rule) && off.includes(rule), rule)
   },
 
   // Auto mode: a call the classifier could not approve is declined with a
