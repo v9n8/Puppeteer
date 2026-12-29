@@ -18,6 +18,7 @@ import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useNotesStore } from '@/stores/notes'
+import { backendErrorText } from '@/lib/backendError'
 import { formatDateTime } from '@/lib/dateFormat'
 import { ITEM_CHANGED } from '@/lib/itemWindow'
 import { clearRescuedDraft, readRescuedDraft, saveRescuedDraft, splitDraftText } from '@/lib/noteDraftRescue'
@@ -71,7 +72,7 @@ async function save() {
     emit('created', note.id)
   } catch (e) {
     // The store rethrows a failed add and keeps `error` set: the form stays, the toast says why.
-    toastError(e, { fallback: t('item.saveFailed', { error: String(e) }) })
+    toastError(e, { fallback: t('item.saveFailed', { error: backendErrorText(e, t) }) })
     notes.error = null
   } finally {
     saving.value = false

@@ -1,8 +1,9 @@
 // Error toasts and inline banners show the error in the UI language: a toast gets a
 // translated "what failed" line with the error as its detail (toastError with
 // `summary`, or toast.error(summary, …, backendErrorText(e, t)) outside setup), and a
-// banner shows backendErrorText(e, t). The raw error text alone is what this scan
-// rejects. Static, like settingsErrorToasts.test.mjs: the repo has no mount tests.
+// banner shows backendErrorText(e, t); a translated message's `{error}` is
+// backendErrorText(e, t) too. The raw error text alone is what this scan rejects.
+// Static, like settingsErrorToasts.test.mjs: the repo has no mount tests.
 // Every .ts and .vue file of src/ is scanned (tests and comment lines aside); a line
 // kept on purpose goes in KEPT with its reason.
 // Run: node --test src/lib/__tests__/rawErrorText.test.mjs
@@ -20,10 +21,10 @@ const RAW_ERROR_PATTERNS = [
   // A per-row banner map entry set to the raw error (`{ ...errors, [key]: String(e) }`).
   /\[\w+\]:\s*String\((?:e|err|error)\)/,
   // A ternary whose other arm is the raw error alone (`code ? t(…) : String(e)`);
-  // the `)` before the `:` keeps `t('…', { error: String(e) })` out.
+  // the `)` before the `:` keeps `t('…', { error: String(e) })` out (the `t(…, { error: … })` entry below takes it).
   /\?[^:?]*\)\s*:\s*String\((?:e|err|error)\)/,
   // A state object whose `error` field a template shows; `t('…', { error: String(e) })`
-  // closes its params with `})`, which the lookahead leaves out.
+  // closes its params with `})`, which the lookahead leaves out (the `t(…, { error: … })` entry below takes it).
   /\berror:\s*String\((?:e|err|error)\)\s*\}(?!\s*\))/,
   // A notice or result object whose `text` / `message` field a template shows.
   /\b(?:text|message):\s*String\((?:e|err|error)\)/,
@@ -45,6 +46,9 @@ const RAW_ERROR_PATTERNS = [
   /^\s*:\s*String\((?:e|err|error)\)/,
   // A Map entry whose `error` a template shows (`logs.set(id, { error: String(e) })`).
   /\.set\([^,]+,\s*\{\s*error:\s*String\((?:e|err|error)\)/,
+  // A translated message whose `{error}` param is the raw error: pass backendErrorText(e, t),
+  // which translates a coded error and gives the rest back as it came.
+  /\bt\([^,]+,\s*\{[^}]*\berror:\s*String\((?:e|err|error)\)/,
   // A hard-coded English line around the error (`Error: ${…}`, `⚠ Couldn't … ${…}`).
   /`(?:⚠ )?(?:Error:|Couldn't) [^`]*\$\{/,
 ]
@@ -55,6 +59,13 @@ const KEPT = new Set([
   'stores/modelCatalog.ts: thrown.value = String(e)',
   // Only compared with 'unsupported' (lib/windowThumbs.ts shouldShowBanner), never shown.
   'stores/openWindows.ts: res = { label, error: String(e) }',
+  // Opening a file or a window fails inside Tauri: no backend code, nothing to translate.
+  "composables/useNoteLinks.ts: toast.error(t('item.openFileFailed', { path: abs, error: String(err) }))",
+  "components/app/DetachButton.vue: if (!isWindowErrorReported(e)) toast.error(t('nav.windowOpenFailed', { error: String(e) }))",
+  "lib/windowCreateGuard.ts: useToast().toast.error(i18n.global.t('nav.windowOpenFailed', { error: String(e) }))",
+  "lib/sessionWindow.ts: useToast().toast.error(i18n.global.t('nav.windowOpenFailed', { error: String(e) }))",
+  // Remote is locked off for this release; its toast says nothing a user can reach.
+  "components/RemoteIndicator.vue: toast.error(t('misc.remoteIndicator.disconnectFailed', { error: String(e) }))",
 ])
 const skipped = (path, line) => KEPT.has(`${path}: ${line.trim()}`)
 
@@ -140,17 +151,19 @@ test('the patterns catch the raw shapes and leave an error inside a translated m
     'logs.set(r.id, { error: String(e) })',
     'live.appendOutput(id, `Error: ${errorText(e, t)}`)',
     "const line = `⚠ Couldn't send the permission answer for ${req.tool_name}: ${String(e)}.`",
-  ]) assert.ok(raw(line), line)
-  for (const line of [
-    "toastError(e, { summary: t('library.saveFailed') })",
     "toast.error(t('prInbox.bulk.itemFailed', { repo, number, error: String(e) }))",
     "toastError(e, { fallback: t('run.sendFailed', { error: String(e) }) })",
     "actionMsg.value = t('stats.action.backfillFailed', { error: String(e) })",
+    "checkError.value = t('mcp.slackDm.checkFailed', { error: String(e) })",
+  ]) assert.ok(raw(line), line)
+  for (const line of [
+    "toastError(e, { summary: t('library.saveFailed') })",
     "error.value = String(e) === 'busy' ? t('storageCleanup.busy') : t('storageCleanup.failed')",
     'const message = String(e)',
     "toastError(e, { fallback: t(`secretNotes.errors.${code}`) })",
-    "checkError.value = t('mcp.slackDm.checkFailed', { error: String(e) })",
     'toastError(e, { fallback: errorText(code, detail) })',
+    "toastError(e, { fallback: t('item.saveFailed', { error: backendErrorText(e, t) }) })",
+    "toast.error(t('selection.copyMdFailed', { error: e instanceof Error ? e.message : String(e) }))",
     "if (String(r.reason).includes('busy')) continue",
     'throw new HandshakeError(`Failed to derive session key: ${(e as Error).message}`)',
   ]) assert.ok(!raw(line), line)

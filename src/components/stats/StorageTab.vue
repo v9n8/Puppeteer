@@ -69,7 +69,7 @@ async function loadStorage() {
   try {
     storage.value = await getStorageStats()
   } catch (e) {
-    actionMsg.value = t('stats.action.storageReadFailed', { error: String(e) })
+    actionMsg.value = t('stats.action.storageReadFailed', { error: errorText(e, t) })
   } finally {
     storageLoading.value = false
   }

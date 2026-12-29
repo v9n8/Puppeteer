@@ -44,7 +44,7 @@ const FILES = {
     ],
     [
       "toast.error(t('item.saveFailed', { error: String(e) }))",
-      "toastError(e, { fallback: t('item.saveFailed', { error: String(e) }) })",
+      "toastError(e, { fallback: t('item.saveFailed', { error: backendErrorText(e, t) }) })",
     ],
   ],
   'components/items/RegularNoteDetail.vue': [

@@ -6,8 +6,6 @@
 // reads it. Ids are matched whole, never split on `.`: a prop id may itself
 // contain dots (`text_tools.selection.translate`).
 
-import { backendErrorMessage } from './backendError.ts'
-
 export const CMD_GET_FEATURES = 'get_features'
 /** `{ id, enabled }` → the new tree. */
 export const CMD_SET_FEATURE = 'set_feature'
@@ -290,42 +288,7 @@ export function confirmOnKey(id: string, enabled: boolean): string | null {
   return enabled ? (CONFIRM_ON[id] ?? null) : null
 }
 
-type Translate = (key: string, params?: Record<string, unknown>) => string
-
-/** i18n key of a module (`productivity`) or prop (`productivity.notes`) name. */
-export function featureLabelKey(id: string): string {
-  // Module ids have no dot; every prop id is `module.prop`.
-  return id.includes('.') ? `features.prop.${id}` : `features.module.${id}`
-}
-
-/** The backend could not read a switch (`database_busy`), so the feature may well be on. */
-function isFeatureSwitchBusy(err: unknown): boolean {
-  return String(err).includes('database_busy:')
-}
-
-/**
- * Ids of a backend feature refusal (`feature_disabled: a[, b]`), else null.
- * Shared by the inline text and the toast so both read the same errors.
- * `database_busy` gives null: the switch could not be read, so it may be on.
- */
-export function featureDisabledIds(err: unknown): string[] | null {
-  if (isFeatureSwitchBusy(err)) return null
-  return String(err).match(/feature_disabled: ([\w.]+(?:, [\w.]+)*)/)?.[1].split(', ') ?? null
-}
-
-/**
- * A readable message for the backend's feature refusals — `feature_disabled:
- * <id>[, <id>]` and `database_busy` (the switch could not be read, so the
- * feature may well be on) — or `null` for any other error.
- */
-export function featureErrorMessage(err: unknown, t: Translate): string | null {
-  if (isFeatureSwitchBusy(err)) return t('features.error.busy')
-  const ids = featureDisabledIds(err)
-  if (!ids) return null
-  return t('features.error.disabled', { name: ids.map((id) => t(featureLabelKey(id))).join(', ') })
-}
-
-/** {@link featureErrorMessage}, else a coded backend error's message ({@link backendErrorMessage}), else the error as it came. */
-export function errorText(err: unknown, t: Translate): string {
-  return featureErrorMessage(err, t) ?? backendErrorMessage(err, t) ?? String(err)
-}
+// Moved to featureErrors.ts so backendError.ts can read them without an import cycle; re-exported for the existing importers.
+export { featureDisabledIds, featureErrorMessage, featureLabelKey } from './featureErrors.ts'
+/** The old name of backendErrorText: feature refusals, then coded errors, else the error as it came. */
+export { backendErrorText as errorText } from './backendError.ts'

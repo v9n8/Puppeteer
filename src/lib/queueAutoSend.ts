@@ -9,6 +9,7 @@
 // one synchronous step on the same due mark, so it goes out once. A message
 // queued before picks were stored is never sent here: its permission mode is
 // unknown, and guessing one could loosen it. It waits for the composer.
+import { backendErrorText } from './backendError.ts'
 import { isDueToSend, queuedOutgoing, type MessageQueue, type QueueHold, type QueuedMessage, type QueuedOutgoing } from './messageQueue.ts'
 import { outgoingPrompt } from './outgoingPrompt.ts'
 import type { QueuedPicks } from './queuedPicks.ts'
@@ -110,7 +111,7 @@ export function createQueueAutoSend(deps: QueueAutoSendDeps) {
 
   function holdFailed(runId: string, projectId: string, item: QueuedMessage, e: unknown) {
     queue.requeue(runId, item, 'failed')
-    deps.toastError(t('run.queueAutoSendFailed', { session: deps.sessionName(runId, projectId), error: String(e) }))
+    deps.toastError(t('run.queueAutoSendFailed', { session: deps.sessionName(runId, projectId), error: backendErrorText(e, t) }))
   }
 
   return { turnEnded }

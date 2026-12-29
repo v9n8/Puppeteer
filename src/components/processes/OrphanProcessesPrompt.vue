@@ -11,6 +11,7 @@ import ProcessEntrySummary from './ProcessEntrySummary.vue'
 import { useToast } from '@/composables/useToast'
 import { claimOrphanPrompt, useBackgroundProcessesStore } from '@/stores/backgroundProcesses'
 import type { BgEntry } from '@/lib/backgroundProcesses'
+import { backendErrorText } from '@/lib/backendError'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -39,7 +40,7 @@ async function stopAll() {
     toast.success(t('processes.toast.stopped', { n }, n))
     open.value = false
   } catch (e) {
-    toast.error(t('processes.toast.failed', { error: String(e) }))
+    toast.error(t('processes.toast.failed', { error: backendErrorText(e, t) }))
   } finally {
     stopping.value = false
   }

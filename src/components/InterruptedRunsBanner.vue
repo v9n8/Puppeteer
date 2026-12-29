@@ -55,7 +55,7 @@ async function resume(ids: string[]) {
     rows.value = next.rows
     errors.value = next.errors
   } catch (e) {
-    toast.error(t('interruptedRuns.failed', { error: String(e) }))
+    toast.error(t('interruptedRuns.failed', { error: backendErrorText(e, t) }))
   } finally {
     busy.value = false
   }
@@ -88,7 +88,7 @@ async function dismiss() {
     rows.value = []
     errors.value = {}
   } catch (e) {
-    toast.error(t('interruptedRuns.failed', { error: String(e) }))
+    toast.error(t('interruptedRuns.failed', { error: backendErrorText(e, t) }))
   } finally {
     busy.value = false
   }

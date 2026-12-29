@@ -43,6 +43,7 @@ import { useQueueWatch } from '@/composables/useQueueWatch'
 import { useToast } from '@/composables/useToast'
 import { useTabDiscard } from '@/composables/useTabDiscard'
 import { runsLeftByRoute } from '@/lib/tabDiscard'
+import { backendErrorText } from '@/lib/backendError'
 import { useRunsStore } from '@/stores/runs'
 import { useConductorStore } from '@/stores/conductor'
 import { TRAY_OPEN_RUN, type TrayOpenRun } from '@/lib/tray'
@@ -200,7 +201,7 @@ export function useMainWindowEvents() {
       try {
         runId = (await runsStore.createSessionRun(projectId)).id
       } catch (e) {
-        toast.error(t('run.createSessionFailed', { error: String(e) }))
+        toast.error(t('run.createSessionFailed', { error: backendErrorText(e, t) }))
         return
       }
       draftsStore.set(runId, { text, images: [], files: [] })

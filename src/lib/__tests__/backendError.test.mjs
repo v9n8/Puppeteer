@@ -101,7 +101,6 @@ test('any other error comes back as it was', () => {
   for (const err of [
     'run not found',
     'Error: session_prompt_required: x',
-    'database_busy: pool timed out',
     'constructor: x',
     new Error('boom'),
   ]) {
@@ -326,4 +325,28 @@ test('an import refused because the safety backup failed gives its reason, in bo
   // The import toast's detail line (toastError → errorText) is the same translated reason.
   assert.equal(errorText(err, t), backendErrorText(err, t))
   for (const lang of ['en', 'vi']) assert.match(messages(lang).safetyBackupFailed ?? '', /\{reason\}/, lang)
+})
+
+test('a busy database or a feature turned off reads as the feature message', () => {
+  assert.equal(backendErrorText('database_busy: pool timed out', t), 'features.error.busy')
+  assert.equal(
+    backendErrorText('feature_disabled: productivity.notes', t),
+    'features.error.disabled {"name":"features.prop.productivity.notes"}',
+  )
+  // The coded-error map itself is unchanged: these two are not in it.
+  assert.equal(backendErrorMessage('database_busy: pool timed out', t), null)
+  for (const err of [
+    'database_busy: pool timed out',
+    'feature_disabled: productivity.notes',
+    'worker_not_startable: A worker cannot be started as a session.',
+    'run not found',
+  ]) assert.equal(errorText(err, t), backendErrorText(err, t), err)
+})
+
+test('the feature messages load without an import cycle', () => {
+  // featureGate.ts imports backendError.ts, so backendError.ts reads the feature refusals
+  // from a module that imports nothing.
+  assert.doesNotMatch(read('src/lib/featureErrors.ts'), /^import /m)
+  assert.match(read('src/lib/backendError.ts'), /from '\.\/featureErrors\.ts'/)
+  assert.doesNotMatch(read('src/lib/backendError.ts'), /featureGate/)
 })

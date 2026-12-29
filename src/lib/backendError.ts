@@ -1,7 +1,10 @@
+import { featureErrorMessage } from './featureErrors.ts'
+
 /**
  * Backend errors that come coded, `<code>: <English detail>`, shown in the UI
  * language. The detail is what a caller without this map (logs, an older
- * window) still reads.
+ * window) still reads. Feature refusals and a busy database come first
+ * (featureErrors.ts).
  */
 
 type Translate = (key: string, params?: Record<string, unknown>) => string
@@ -69,7 +72,7 @@ export function backendErrorMessage(err: unknown, t: Translate): string | null {
   return t(key, { [param]: match[2].match(/'(.*)'/s)?.[1] ?? '' })
 }
 
-/** {@link backendErrorMessage}, else the error as it came. */
+/** A feature refusal or `database_busy` ({@link featureErrorMessage}), else {@link backendErrorMessage}, else the error as it came. */
 export function backendErrorText(err: unknown, t: Translate): string {
-  return backendErrorMessage(err, t) ?? String(err)
+  return featureErrorMessage(err, t) ?? backendErrorMessage(err, t) ?? String(err)
 }

@@ -13,6 +13,7 @@ import { useTabDiscard } from '@/composables/useTabDiscard'
 import { runMenuAction } from '@/lib/appMenu'
 import { NEW_SESSION_ACTION } from '@/lib/keymap'
 import { previousProject } from '@/lib/projectSwitcher'
+import { backendErrorText } from '@/lib/backendError'
 
 // Module-level: one popover per window, opened from the menu as well as its button.
 const open = ref(false)
@@ -59,7 +60,7 @@ export function useProjectSwitcher() {
       drop()
       await router.push({ name: 'project-run-detail', params: { projectId, runId: run.id } })
     } catch (e) {
-      toast.error(t('run.createSessionFailed', { error: String(e) }))
+      toast.error(t('run.createSessionFailed', { error: backendErrorText(e, t) }))
     } finally {
       creating = false
     }
