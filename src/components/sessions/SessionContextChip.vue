@@ -1,11 +1,13 @@
 <script setup lang="ts">
 // Context chip of the session info bar (V3-16): a small bar and "82k/200k" (the
-// number goes when the info bar is narrower than 22rem). The popover shows the same
+// number goes when the info bar is narrower than 22rem, for Codex too while a
+// percent bar shows). The popover shows the same
 // bar with its warning threshold and "Compact context", which sends /compact. The
 // bar turns warning colour from the warn percent and destructive once the window is full.
 // After /compact, until a reply measures again, the figure is dimmed with a
 // "~" and the popover says it is re-measuring (RT-09).
-// Codex keeps the number when narrow: with an unknown operand there is no bar.
+// Without a percent (a Codex reading with an unknown operand) there is no bar, so
+// the number stays when narrow.
 // Claude divides by the window its engine reported, or a manual override; before one
 // it shows only the tokens used and says the limit is not measured (FU-55). A session
 // synced from the CLI offers no compact: it only takes prompts through a fork.
@@ -85,7 +87,7 @@ const title = computed(() => {
         <span v-if="percent !== null" class="relative h-1 w-12 shrink-0 overflow-hidden rounded-full bg-muted" :class="{ 'opacity-50': stale }">
           <span class="absolute inset-y-0 left-0 rounded-full transition-all" :class="barClass" :style="{ width: percent + '%' }" />
         </span>
-        <span class="font-mono tabular-nums" :class="[percent !== null && !codexReading && '@max-[22rem]/infobar:hidden', stale ? 'text-muted-foreground' : textClass]">{{ stale ? '~' : '' }}{{ labels.used }}<template v-if="!unmeasured">/{{ labels.limit }}</template></span>
+        <span class="font-mono tabular-nums" :class="[percent !== null && '@max-[22rem]/infobar:hidden', stale ? 'text-muted-foreground' : textClass]">{{ stale ? '~' : '' }}{{ labels.used }}<template v-if="!unmeasured">/{{ labels.limit }}</template></span>
       </button>
     </template>
     <div class="w-[19rem]">

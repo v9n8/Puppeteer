@@ -56,7 +56,7 @@ function openNote(id: string) {
     <template #trigger="{ open }">
       <button type="button" :class="INFO_CHIP" :title="title" :aria-label="title" aria-haspopup="menu" :aria-expanded="open">
         <Link2 class="h-3.5 w-3.5 shrink-0" />
-        <span v-if="summary.total" class="tabular-nums">{{ summary.total }}</span>
+        <span v-if="summary.total" class="tabular-nums @max-[13rem]/infobar:hidden">{{ summary.total }}</span>
       </button>
     </template>
     <div class="w-[22rem]">
