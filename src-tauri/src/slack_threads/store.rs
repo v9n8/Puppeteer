@@ -6,6 +6,7 @@
 use super::link::{parse_thread_link_any, ThreadLink};
 use super::mrkdwn::{self, Names};
 use super::CodedError;
+use crate::clock::now_rfc3339 as now;
 use crate::db::Db;
 use serde::Serialize;
 use sqlx::sqlite::SqliteRow;
@@ -214,10 +215,6 @@ pub async fn check_project(db: &Db, project_id: &str) -> Result<(), CodedError> 
             format!("unknown project id: {project_id}"),
         )),
     }
-}
-
-fn now() -> String {
-    chrono::Utc::now().to_rfc3339()
 }
 
 /// Record the Slack user behind a workspace token (`slack_identities`, one row

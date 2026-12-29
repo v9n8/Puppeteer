@@ -12,6 +12,7 @@
 //! The keys are portable (`commands::settings::PORTABLE_SETTING_KEYS`).
 
 use crate::commands::runs::EFFORT_LEVELS;
+use crate::commands::settings::get_setting as setting;
 use crate::db::Db;
 
 use super::DEFAULT_MAX_WORKERS;
@@ -46,15 +47,6 @@ pub enum EffortSource {
     WorkerSetting,
     /// Neither: the new-session default applies, decided at start.
     Unknown,
-}
-
-async fn setting(db: &Db, key: &str) -> Option<String> {
-    sqlx::query_scalar("SELECT value FROM settings WHERE key = ?")
-        .bind(key)
-        .fetch_optional(db)
-        .await
-        .ok()
-        .flatten()
 }
 
 /// A cap the user asked for, kept within [`MIN_MAX_WORKERS`]–[`MAX_MAX_WORKERS`].

@@ -10,6 +10,8 @@ pub(super) use catalog::{invalidate, refresh, Discovery};
 pub(crate) use catalog::tests as fixtures;
 
 use super::lists_sync::{emit_changed, ListKind};
+use crate::commands::settings::try_get_setting as read_setting;
+use crate::clock::now_rfc3339 as now_iso;
 use crate::db::Db;
 use crate::runs::sidecar::{augment_command_path, detach_process_group, kill_process_group};
 use crate::procs::HideConsole;
@@ -96,14 +98,6 @@ pub struct ModelCaches {
 
 // ── settings helpers ─────────────────────────────────────────────────────────
 
-async fn read_setting(db: &Db, key: &str) -> Result<Option<String>, String> {
-    sqlx::query_scalar::<_, String>("SELECT value FROM settings WHERE key = ?")
-        .bind(key)
-        .fetch_optional(db)
-        .await
-        .map_err(|e| e.to_string())
-}
-
 async fn write_setting(db: &Db, key: &str, value: &str) -> Result<(), String> {
     sqlx::query("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)")
         .bind(key)
@@ -121,10 +115,6 @@ pub(super) fn parse_cache_map(raw: Option<&str>) -> HashMap<String, ModelCacheEn
         return HashMap::new();
     };
     serde_json::from_str::<HashMap<String, ModelCacheEntry>>(raw).unwrap_or_default()
-}
-
-fn now_iso() -> String {
-    chrono::Utc::now().to_rfc3339()
 }
 
 // ── Codex discovery (`codex debug models` CLI) ────────────────────────────────

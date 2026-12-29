@@ -30,6 +30,7 @@ use super::cost::{self, CostCompare};
 use super::policy::{self, CodexTier, KindRule};
 use super::report::{self, DecisionRow, Outcome, TierKey};
 use super::tier::{Effort, Model, Tier};
+use crate::commands::settings::get_setting as setting;
 use crate::db::Db;
 
 mod codex;
@@ -313,10 +314,6 @@ pub enum Recomputed {
 
 // One recompute or revert at a time (the scheduler and a button can meet).
 pub(crate) static LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-
-async fn setting(db: &Db, key: &str) -> Option<String> {
-    sqlx::query_scalar("SELECT value FROM settings WHERE key = ?").bind(key).fetch_optional(db).await.ok().flatten()
-}
 
 async fn set(db: &Db, key: &str, value: &str) -> Result<(), String> {
     crate::commands::settings::set_setting(db, key, value).await

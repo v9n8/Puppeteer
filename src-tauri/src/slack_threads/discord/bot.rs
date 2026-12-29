@@ -12,6 +12,7 @@ use super::link::{self, DiscordLink};
 use super::token::{parse_token, TOKEN_OP};
 use super::{channel_key, snowflake_ts, DiscordDeps};
 use super::{INTENT_OFF, INVALID_LINK, INVALID_TOKEN, NOT_A_THREAD, NOT_IN_GUILD, NO_TOKEN, SECRET_STORE_UNAVAILABLE};
+use crate::clock::now_rfc3339 as now;
 use crate::db::Db;
 use crate::slack_threads::link::ThreadLink;
 use crate::slack_threads::store::{self, AddSlackThreadResult};
@@ -105,10 +106,6 @@ async fn check(deps: &DiscordDeps, token: &str) -> Result<DiscordBotInfo, Discor
         guilds_more: count >= GUILD_PAGE,
         intent_on: app.content_intent(),
     })
-}
-
-fn now() -> String {
-    chrono::Utc::now().to_rfc3339()
 }
 
 /// Replace every row by this bot (one bot per app), in one transaction.

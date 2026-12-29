@@ -16,6 +16,7 @@ use std::sync::{Mutex as StdMutex, OnceLock};
 use sqlx::Row;
 
 use crate::commands::stats::{claude_plan_usage_key, codex_plan_usage_key, guard_status, BudgetStatus};
+use crate::commands::settings::get_setting as setting;
 use crate::db::Db;
 use crate::runs::RunRegistry;
 
@@ -50,16 +51,6 @@ fn quota_key(engine: &str, account_id: Option<&str>) -> String {
 fn crossed(latch: &Latch, key: &str, is_over: bool) -> bool {
     let prev = latch.lock().unwrap_or_else(|e| e.into_inner()).insert(key.to_string(), is_over);
     is_over && prev == Some(false)
-}
-
-async fn setting(db: &Db, key: &str) -> Option<String> {
-    sqlx::query("SELECT value FROM settings WHERE key = ?")
-        .bind(key)
-        .fetch_optional(db)
-        .await
-        .ok()
-        .flatten()
-        .map(|row| row.get::<String, _>("value"))
 }
 
 pub async fn is_enabled(db: &Db) -> bool {

@@ -4,6 +4,7 @@
 //! the items of a session, and the clean-ups on run / project / item delete.
 //! Readers join `runs`, so a link whose run is gone is never listed.
 
+use crate::clock::now_rfc3339 as now;
 use crate::db::Db;
 use crate::slack_threads::run_links::LinkRunResult;
 use crate::slack_threads::CodedError;
@@ -107,10 +108,6 @@ pub struct RunLinkedItem {
 
 fn internal(e: impl std::fmt::Display) -> CodedError {
     CodedError::new("internal", e.to_string())
-}
-
-fn now() -> String {
-    chrono::Utc::now().to_rfc3339()
 }
 
 /// Emit `item:changed` (`kind` None = every kind).

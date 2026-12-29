@@ -11,10 +11,8 @@ use crate::db::Db;
 /// cannot wipe a live item (like `purge_run`).
 pub(crate) const NOT_IN_TRASH: &str = "Item is not in the Trash — move it there first";
 
-/// The `deleted_at` stamp: now, in RFC 3339 like the runs' and projects' one.
-pub(crate) fn now() -> String {
-    chrono::Utc::now().to_rfc3339()
-}
+// The `deleted_at` stamp: now, in RFC 3339 like the runs' and projects' one.
+pub(crate) use crate::clock::now_rfc3339 as now;
 
 /// A restore blocked by a live row with the same name. The detail after the
 /// quoted name holds no `'`: the UI takes the name from the first to the last one.

@@ -17,6 +17,7 @@ use crate::commands::lists_sync::mcp_changed;
 use crate::commands::mcp::McpServer;
 use crate::import::apply::{Outcome, Status};
 use std::collections::HashMap;
+use crate::clock::now_rfc3339 as now;
 use crate::db::Db;
 use std::sync::{Mutex, MutexGuard};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -104,10 +105,6 @@ impl DiscoveryCache {
             probing: cached.probing,
         }
     }
-}
-
-fn now() -> String {
-    chrono::Utc::now().to_rfc3339()
 }
 
 fn notify(app: &AppHandle) {

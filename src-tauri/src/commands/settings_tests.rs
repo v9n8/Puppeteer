@@ -69,3 +69,27 @@ async fn pr_inbox_auto_done_is_off_until_set_and_portable() {
     assert_eq!(read_settings(&db).await.unwrap().pr_inbox_auto_done, "true");
     assert!(is_portable_setting(AUTO_DONE_KEY));
 }
+
+#[tokio::test]
+async fn get_setting_reads_a_key_and_is_none_when_it_is_missing() {
+    let db = db().await;
+    set_setting(&db, "week_start", "sunday").await.unwrap();
+    assert_eq!(get_setting(&db, "week_start").await.as_deref(), Some("sunday"));
+    assert_eq!(get_setting(&db, "no_such_key").await, None);
+    assert_eq!(try_get_setting(&db, "week_start").await, Ok(Some("sunday".to_string())));
+    assert_eq!(try_get_setting(&db, "no_such_key").await, Ok(None));
+}
+
+/// A closed pool is unset for `get_setting` but logged; `try_get_setting` keeps the error.
+#[tokio::test]
+async fn get_setting_logs_a_failed_read_and_try_get_setting_returns_it() {
+    let db = db().await;
+    set_setting(&db, "week_start", "sunday").await.unwrap();
+    db.close().await;
+    let (lines, _guard) = crate::log_capture::at(tracing::Level::WARN).with_second_dispatcher().start();
+    assert_eq!(get_setting(&db, "week_start").await, None);
+    let text = lines.text();
+    assert!(text.contains("setting_read_failed") && text.contains("week_start"), "{text}");
+    assert!(!text.contains("sunday"), "{text}");
+    assert!(try_get_setting(&db, "week_start").await.is_err());
+}

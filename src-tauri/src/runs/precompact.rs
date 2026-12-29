@@ -27,6 +27,7 @@ use serde_json::Value;
 use sqlx::Row;
 use tauri::{AppHandle, Manager};
 
+use crate::commands::settings::get_setting as setting;
 use crate::db::Db;
 use crate::runs::pricing::CacheWrites;
 use crate::runs::RunRegistry;
@@ -341,15 +342,6 @@ pub fn decide(f: &Facts) -> Result<(), Skip> {
         return Err(Skip::Budget);
     }
     Ok(())
-}
-
-async fn setting(db: &Db, key: &str) -> Option<String> {
-    sqlx::query_scalar::<_, String>("SELECT value FROM settings WHERE key = ?")
-        .bind(key)
-        .fetch_optional(db)
-        .await
-        .ok()
-        .flatten()
 }
 
 async fn is_enabled(db: &Db) -> bool {

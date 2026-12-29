@@ -19,6 +19,7 @@
 //! The phone Controller cannot set either, so it cannot lift the limits of
 //! the runs it starts.
 
+use crate::commands::settings::get_setting as setting;
 use crate::db::Db;
 use crate::runs::generation::RegistryGen;
 use crate::runs::RunRegistry;
@@ -48,15 +49,6 @@ fn parse(value: Option<&str>, default: u32) -> u32 {
         .filter(|v| !v.is_empty())
         .and_then(|v| v.parse().ok())
         .unwrap_or(default)
-}
-
-async fn setting(db: &Db, key: &str) -> Option<String> {
-    sqlx::query_scalar("SELECT value FROM settings WHERE key = ?")
-        .bind(key)
-        .fetch_optional(db)
-        .await
-        .ok()
-        .flatten()
 }
 
 pub async fn load(db: &Db) -> Limits {

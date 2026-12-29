@@ -491,6 +491,27 @@ pub async fn set_setting(db: &Db, key: &str, value: &str) -> Result<(), String> 
     Ok(())
 }
 
+/// One setting, `None` when the key is missing. The error is kept for callers that
+/// must tell "unset" from "unreadable"; the rest use [`get_setting`].
+pub(crate) async fn try_get_setting(db: &Db, key: &str) -> Result<Option<String>, String> {
+    sqlx::query_scalar::<_, String>("SELECT value FROM settings WHERE key = ?")
+        .bind(key)
+        .fetch_optional(db)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Like [`try_get_setting`], but a failed read is logged and counts as unset.
+pub(crate) async fn get_setting(db: &Db, key: &str) -> Option<String> {
+    match try_get_setting(db, key).await {
+        Ok(value) => value,
+        Err(error) => {
+            tracing::warn!(event = "setting_read_failed", key, error = %error);
+            None
+        }
+    }
+}
+
 #[cfg(test)]
 #[path = "settings_tests.rs"]
 mod tests;

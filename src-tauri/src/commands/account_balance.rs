@@ -12,6 +12,7 @@
 
 use super::accounts_sync::{emit_changed, AccountKind};
 use crate::commands::{claude_accounts, codex_accounts, plan_usage_refresh, settings, stats};
+use crate::commands::settings::get_setting as setting_value;
 use crate::db::Db;
 use crate::runs::transcript::redact;
 use chrono::{DateTime, Utc};
@@ -254,15 +255,6 @@ pub(crate) fn decide(accounts: &[AccountInput], s: &BalanceSettings, now: DateTi
         accounts: loads,
     };
     Decision { rec, action }
-}
-
-async fn setting_value(db: &Db, key: &str) -> Option<String> {
-    sqlx::query_scalar::<_, String>("SELECT value FROM settings WHERE key = ?")
-        .bind(key)
-        .fetch_optional(db)
-        .await
-        .ok()
-        .flatten()
 }
 
 /// Off when unset, matching the setting default; a saved value other than

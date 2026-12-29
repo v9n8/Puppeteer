@@ -28,6 +28,7 @@
 
 use tokio::process::Command;
 
+use crate::commands::settings::get_setting as setting;
 use crate::db::Db;
 use crate::model_policy::{self, EnabledModels};
 
@@ -75,15 +76,6 @@ fn decide(model: Option<&str>, effort: Option<&str>, enabled: &EnabledModels) ->
         Some(_) => None,
     };
     SubagentEnv { model, effort, skipped_model }
-}
-
-async fn setting(db: &Db, key: &str) -> Option<String> {
-    sqlx::query_scalar("SELECT value FROM settings WHERE key = ?")
-        .bind(key)
-        .fetch_optional(db)
-        .await
-        .ok()
-        .flatten()
 }
 
 /// Read the settings and the models on for `project_id` (never cached).

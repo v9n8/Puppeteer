@@ -5,6 +5,7 @@
 
 use super::store::{self, internal, not_found, SlackThreadSummary};
 use super::CodedError;
+use crate::clock::now_rfc3339 as now;
 use crate::db::Db;
 use serde::Serialize;
 use sqlx::Row;
@@ -40,10 +41,6 @@ pub struct LinkRunResult {
     pub created: bool,
     /// The thread had no project and took the run's.
     pub project_set: bool,
-}
-
-fn now() -> String {
-    chrono::Utc::now().to_rfc3339()
 }
 
 /// Link a thread to a run. Re-linking is a no-op (the first source and time
