@@ -8,7 +8,7 @@ use super::stats::{self, PrStats};
 use super::{link, rereview};
 use super::types::{PrInboxAccountError, PrInboxItem, PrInboxResult, PrInboxReviewerAccount, PrRequestedReviewer};
 use crate::db::Db;
-use crate::{github, secrets};
+use crate::github;
 use futures_util::StreamExt;
 use octocrab::Octocrab;
 use reqwest::header::{HeaderMap, HeaderValue, ETAG, IF_MODIFIED_SINCE, IF_NONE_MATCH, LAST_MODIFIED};
@@ -416,11 +416,9 @@ pub(super) async fn fetch_with_client(
 
 async fn fetch_one(account: Account, own_logins: &HashSet<String>, etags: &EtagStore) -> AccountOutcome {
     // A PAT is required to build a client, so skip any account missing one.
-    if !secrets::has_account_pat(&account.id) {
-        return AccountOutcome::Skipped;
-    }
-    match github::client_for_account(&account.id) {
-        Ok(client) => fetch_with_client(&client, &account, own_logins, etags, &gql_scopes::REDUCED).await,
+    match github::account_client(account.id.clone()).await {
+        Ok(None) => AccountOutcome::Skipped,
+        Ok(Some(client)) => fetch_with_client(&client, &account, own_logins, etags, &gql_scopes::REDUCED).await,
         Err(e) => AccountOutcome::Failed(PrInboxAccountError {
             account_id: account.id,
             account_label: account.label,

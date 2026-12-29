@@ -221,13 +221,18 @@ async fn rebroadcast(state: &GithubMentionsState, events: &dyn MentionsEvents, d
     }
 }
 
+/// How the app reaches GitHub: the Keychain and the real client (`fetch_one` calls both on the
+/// blocking pool).
+fn app_access() -> fetch::Access<fn(&str) -> bool, fn(&str) -> Result<octocrab::Octocrab, String>> {
+    fetch::Access {
+        has_pat: crate::secrets::has_account_pat,
+        client_for: |id| crate::github::client_for_account(id).map_err(|e| e.to_string()),
+    }
+}
+
 /// A round against the real GitHub, as the app runs it.
 async fn fetch_now(db: &Db, state: &GithubMentionsState) -> Result<MentionsResult, String> {
-    let access = fetch::Access {
-        has_pat: crate::secrets::has_account_pat,
-        client_for: |id: &str| crate::github::client_for_account(id).map_err(|e| e.to_string()),
-    };
-    fetch::fetch_mentions(db, &state.memory, chrono::Utc::now(), access).await
+    fetch::fetch_mentions(db, &state.memory, chrono::Utc::now(), app_access()).await
 }
 
 /// One round now, or the one running (single flight, 120 s deadline), broadcast

@@ -26,6 +26,7 @@ use super::cloud_token::{
 use crate::db::Db;
 use crate::secrets;
 use sqlx::Row;
+use std::sync::Arc;
 
 /// A resolved credential for one project/tool. `token` is a secret — never log it.
 ///
@@ -104,7 +105,8 @@ pub enum TokenError {
 /// Supplies a token for a resolved `(provider_kind, account_id, host)` scope.
 ///
 /// SYNC by design: the PAT path is synchronous (`secrets::get_*_pat`), so
-/// a sync trait avoids an extra async layer.
+/// a sync trait avoids an extra async layer. `fetch` may block (Keychain), so
+/// async code calls it only through `fetch_off_worker`.
 pub trait TokenProvider: Send + Sync {
     fn fetch(&self, scope: &TokenScope) -> Result<Option<ProviderToken>, TokenError>;
 }
@@ -166,13 +168,14 @@ pub async fn resolve_token_for_project(
 ) -> Result<Option<ResolvedToken>, String> {
     // Delegate through the default PAT provider so the behavior is identical to
     // before the seam existed.
-    resolve_token_for_project_with(&PatTokenProvider, db, project_id, tool, host, sel).await
+    let provider: Arc<dyn TokenProvider> = Arc::new(PatTokenProvider);
+    resolve_token_for_project_with(&provider, db, project_id, tool, host, sel).await
 }
 
 /// Internal variant that takes a `TokenProvider`, enabling mock injection in
 /// tests. The dispatch and all DB/host/fail-closed logic are unchanged.
 async fn resolve_token_for_project_with(
-    provider: &dyn TokenProvider,
+    provider: &Arc<dyn TokenProvider>,
     db: &Db,
     project_id: &str,
     tool: &str,
@@ -183,7 +186,7 @@ async fn resolve_token_for_project_with(
         Some(acct) if acct.provider == "github" => {
             resolve_github_account(provider, db, &acct.id).await
         }
-        Some(acct) => resolve_gitlab_account(provider, &acct),
+        Some(acct) => resolve_gitlab_account(provider, &acct).await,
         None => Ok(None), // not linked / unknown host → fail-closed
     }
 }
@@ -373,10 +376,25 @@ async fn pick_github(
     Ok(pick_account(&accounts, default.as_deref(), &sel, "GitHub")?.cloned())
 }
 
+/// `provider.fetch` on the blocking pool: the PAT provider reads the Keychain, which can wait behind
+/// a macOS prompt, and every git request of every run passes here. Fail-closed: a failed task is a
+/// deny (`Err`), never `Ok(None)`.
+async fn fetch_off_worker(provider: &Arc<dyn TokenProvider>, scope: TokenScope) -> Result<Option<ProviderToken>, String> {
+    let provider = Arc::clone(provider);
+    match tokio::task::spawn_blocking(move || provider.fetch(&scope)).await {
+        Ok(Ok(found)) => Ok(found),
+        Ok(Err(TokenError::Fetch(kind))) => Err(format!("{GIT_TOKEN_UNAVAILABLE}: {kind}")),
+        Err(e) => {
+            tracing::warn!(event = "broker_token_task_failed", error = %e);
+            Err(format!("{GIT_TOKEN_UNAVAILABLE}: token lookup did not finish"))
+        }
+    }
+}
+
 /// Token + metadata for one GitHub account. `Err` prefixed
 /// [`GIT_TOKEN_UNAVAILABLE`] when its PAT cannot be read (still a deny).
 async fn resolve_github_account(
-    provider: &dyn TokenProvider,
+    provider: &Arc<dyn TokenProvider>,
     db: &Db,
     account_id: &str,
 ) -> Result<Option<ResolvedToken>, String> {
@@ -385,11 +403,7 @@ async fn resolve_github_account(
         account_id: account_id.to_string(),
         host: "github.com".to_string(),
     };
-    let pt = match provider.fetch(&scope) {
-        Ok(Some(pt)) => pt,
-        Ok(None) => return Ok(None),
-        Err(TokenError::Fetch(kind)) => return Err(format!("{GIT_TOKEN_UNAVAILABLE}: {kind}")),
-    };
+    let Some(pt) = fetch_off_worker(provider, scope).await? else { return Ok(None) };
     // Label/username are best-effort; default label to the account id if absent.
     let (label, username) = fetch_github_meta(db, account_id).await;
     // Prefer the account row username (unchanged); provider PAT supplies None.
@@ -504,8 +518,8 @@ async fn pick_gitlab(
 
 /// Token for one GitLab account. `Err` prefixed [`GIT_TOKEN_UNAVAILABLE`] when
 /// its PAT cannot be read (still a deny).
-fn resolve_gitlab_account(
-    provider: &dyn TokenProvider,
+async fn resolve_gitlab_account(
+    provider: &Arc<dyn TokenProvider>,
     acct: &GitAccount,
 ) -> Result<Option<ResolvedToken>, String> {
     let scope = TokenScope {
@@ -513,11 +527,7 @@ fn resolve_gitlab_account(
         account_id: acct.id.clone(),
         host: acct.host.clone(),
     };
-    let pt = match provider.fetch(&scope) {
-        Ok(Some(pt)) => pt,
-        Ok(None) => return Ok(None),
-        Err(TokenError::Fetch(kind)) => return Err(format!("{GIT_TOKEN_UNAVAILABLE}: {kind}")),
-    };
+    let Some(pt) = fetch_off_worker(provider, scope).await? else { return Ok(None) };
     Ok(Some(ResolvedToken {
         token: pt.token,
         host: acct.host.clone(),

@@ -301,8 +301,8 @@ struct MockProvider {
     expires_at: Option<i64>,
 }
 impl MockProvider {
-    fn new(mode: &'static str, expires_at: Option<i64>) -> Self {
-        Self { mode, expires_at }
+    fn new(mode: &'static str, expires_at: Option<i64>) -> Arc<dyn TokenProvider> {
+        Arc::new(Self { mode, expires_at })
     }
 }
 impl TokenProvider for MockProvider {
@@ -317,6 +317,51 @@ impl TokenProvider for MockProvider {
             _ => unreachable!("unknown mock mode"),
         }
     }
+}
+
+/// Provider that takes 200 ms (a Keychain read behind a macOS prompt) or panics.
+struct SlowProvider {
+    panics: bool,
+}
+impl TokenProvider for SlowProvider {
+    fn fetch(&self, _scope: &TokenScope) -> Result<Option<ProviderToken>, TokenError> {
+        assert!(!self.panics, "provider task failed");
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        Ok(Some(ProviderToken { token: "tok".to_string(), expires_at: None, username: None }))
+    }
+}
+
+async fn linked_db() -> Db {
+    let db = mem_db().await;
+    sqlx::query("INSERT INTO github_accounts (id, label, username) VALUES ('gh1','work','ghuser')").execute(&db).await.unwrap();
+    sqlx::query("INSERT INTO projects (id, github_account_id) VALUES ('p1','gh1')").execute(&db).await.unwrap();
+    db
+}
+
+/// Every git request of every run asks the provider: on the only worker a slow Keychain read
+/// would stall everything queued there.
+#[tokio::test(flavor = "current_thread")]
+async fn a_slow_provider_does_not_block_the_worker() {
+    let db = linked_db().await;
+    let provider: Arc<dyn TokenProvider> = Arc::new(SlowProvider { panics: false });
+    let started = std::time::Instant::now();
+    let resolve = resolve_token_for_project_with(&provider, &db, "p1", "gh", None, AccountSelect::default());
+    let outcome = tokio::time::timeout(std::time::Duration::from_millis(50), resolve).await;
+    let elapsed = started.elapsed();
+    assert!(outcome.is_err(), "the deadline must fire");
+    assert!(elapsed < std::time::Duration::from_millis(150), "the deadline fired late: {elapsed:?}");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_failed_provider_task_is_a_deny() {
+    let db = linked_db().await;
+    let provider: Arc<dyn TokenProvider> = Arc::new(SlowProvider { panics: true });
+    let e = resolve_token_for_project_with(&provider, &db, "p1", "gh", None, AccountSelect::default())
+        .await
+        .err()
+        .expect("a failed lookup must be a deny, not Ok(None)");
+    assert!(e.starts_with(GIT_TOKEN_UNAVAILABLE), "{e}");
+    assert!(!e.contains("provider task failed"), "{e}");
 }
 
 // ---- PatTokenProvider behavior + expires_at ----

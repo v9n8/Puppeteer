@@ -62,6 +62,7 @@ mod home_remap;
 mod import_values;
 mod items;
 mod retired_settings;
+mod secret_reads;
 mod style_flags;
 mod vps;
 #[path = "session_defaults_backup.rs"]
@@ -977,7 +978,7 @@ async fn collect(
     db: &Db,
     with_secrets: bool,
 ) -> Result<(Bundle, SecretPayload), String> {
-    let mut secret = SecretPayload::default();
+    let mut ids = secret_reads::SecretIds::default();
     let err = |e: sqlx::Error| e.to_string();
 
     let settings = collect_settings(db).await?;
@@ -1041,12 +1042,7 @@ async fn collect(
 
     let mut mcp_servers = Vec::new();
     for server in crate::commands::mcp_proposed::backup_servers(db).await? {
-        if with_secrets {
-            let s = secrets::get_mcp_secrets(&server.id);
-            if !s.env.is_empty() || !s.headers.is_empty() {
-                secret.mcp.insert(server.id.clone(), s);
-            }
-        }
+        ids.mcp.push(server.id.clone());
         mcp_servers.push(server);
     }
 
@@ -1061,24 +1057,7 @@ async fn collect(
         let managed = key_path
             .as_deref()
             .is_some_and(|p| vps_servers::is_managed_key_path(app, p));
-        if with_secrets {
-            let mut entry = ServerSecretEntry {
-                passphrase: secrets::get_server_secret(&id).passphrase,
-                ..Default::default()
-            };
-            if let Some(path) = key_path.as_deref().filter(|_| managed) {
-                if let Ok(data) = std::fs::read(path) {
-                    // Strip the "<uuid>-" prefix Puppeteer adds when it copies a key in.
-                    let file = Path::new(path).file_name().map(|f| f.to_string_lossy().into_owned());
-                    entry.key_file_name =
-                        file.map(|f| f.get(37..).filter(|s| !s.is_empty()).unwrap_or(f.as_str()).to_string());
-                    entry.key_data = Some(B64.encode(data));
-                }
-            }
-            if entry.passphrase.is_some() || entry.key_data.is_some() {
-                secret.servers.insert(id.clone(), entry);
-            }
-        }
+        ids.servers.push((id.clone(), key_path.clone().filter(|_| managed)));
         vps_entries.push(VpsEntry {
             id,
             label: row.get("label"),
@@ -1099,11 +1078,7 @@ async fn collect(
         .map_err(err)?
     {
         let id: String = row.get("id");
-        if with_secrets {
-            if let Ok(pat) = secrets::get_account_pat(&id) {
-                secret.github.insert(id.clone(), pat);
-            }
-        }
+        ids.github.push(id.clone());
         github_accounts.push(GithubEntry {
             id,
             label: row.get("label"),
@@ -1121,11 +1096,7 @@ async fn collect(
     .map_err(err)?
     {
         let id: String = row.get("id");
-        if with_secrets {
-            if let Ok(pat) = secrets::get_gitlab_account_pat(&id) {
-                secret.gitlab.insert(id.clone(), pat);
-            }
-        }
+        ids.gitlab.push(id.clone());
         gitlab_accounts.push(GitlabEntry {
             id,
             label: row.get("label"),
@@ -1181,11 +1152,7 @@ async fn collect(
     .map_err(err)?
     {
         let id: String = row.get("id");
-        if with_secrets {
-            if let Some(token) = secrets::get_google_account_token(&id) {
-                secret.google_accounts.insert(id.clone(), token);
-            }
-        }
+        ids.google_accounts.push(id.clone());
         google_accounts.push(GoogleEntry {
             id,
             label: row.get("label"),
@@ -1194,12 +1161,10 @@ async fn collect(
             is_default: row.get::<i64, _>("is_default") != 0,
         });
     }
-    if with_secrets {
-        secret.google_client = secrets::get_google_client();
-        secret.secret_vault = secrets::with_vault(false, |v| Ok(v.clone()))
-            .ok()
-            .filter(|v| v.header.is_some() || !v.old_headers.is_empty());
-    }
+    let mut secret = match with_secrets {
+        true => secret_reads::read(ids).await?,
+        false => SecretPayload::default(),
+    };
 
     let claude_accounts = sqlx::query("SELECT id, label FROM claude_accounts ORDER BY label")
         .fetch_all(db)

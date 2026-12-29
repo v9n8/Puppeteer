@@ -188,9 +188,10 @@ type Clients = HashMap<String, String>;
 
 /// One round with every account's client on `origin` (or its own in `per_account`).
 async fn round_at(db: &Db, memory: &FetchMemory, at: DateTime<Utc>, origin: &str, per_account: &Clients) -> MentionsResult {
+    let (per_account, origin) = (per_account.clone(), origin.to_string());
     let access = Access {
         has_pat: |id: &str| id != "nopat",
-        client_for: |id: &str| Ok(client(per_account.get(id).map_or(origin, String::as_str))),
+        client_for: move |id: &str| Ok(client(per_account.get(id).map_or(origin.as_str(), String::as_str))),
     };
     fetch_mentions(db, memory, at, access).await.unwrap()
 }
@@ -285,6 +286,48 @@ async fn an_account_without_username_or_pat_is_skipped_quietly() {
     let r = round(&db, &FetchMemory::default(), &origin).await;
     assert!(r.rows.is_empty() && r.errors.is_empty());
     assert_eq!(fake.requests.load(Ordering::SeqCst), 0);
+}
+
+/// The PAT check reads the Keychain, which waits behind a macOS prompt: on the only worker it would
+/// keep the round's deadline from firing (and the single-flight lock held).
+#[tokio::test(flavor = "current_thread")]
+async fn a_slow_pat_check_does_not_hold_the_round_past_its_deadline() {
+    let db = db().await;
+    add_account(&db, "A", Some("me"), "notifications").await;
+    let access = Access {
+        has_pat: |_: &str| {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            true
+        },
+        client_for: |_: &str| Err("unused".to_string()),
+    };
+    let memory = FetchMemory::default();
+    let started = std::time::Instant::now();
+    let round = tokio::time::timeout(std::time::Duration::from_millis(50), fetch_mentions(&db, &memory, now(), access)).await;
+    let elapsed = started.elapsed();
+    assert!(round.is_err(), "the deadline must fire");
+    assert!(elapsed < std::time::Duration::from_millis(150), "the deadline fired late: {elapsed:?}");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_panicking_pat_check_fails_only_that_account() {
+    let (origin, fake) = serve().await;
+    let db = db().await;
+    add_account(&db, "A", Some("me"), "notifications").await;
+    add_account(&db, "B", Some("me2"), "notifications").await;
+    *fake.pages.lock().unwrap() = vec![vec![notification("900", "Issue", 1, "mention", "2026-12-19T12:00:00Z")]];
+    set_thread(&fake, 1, one_comment(11, "alice", "@me2 hi", "2026-12-19T11:00:00Z"));
+    let access = Access {
+        has_pat: |id: &str| if id == "A" { panic!("boom") } else { true },
+        client_for: move |_: &str| Ok(client(&origin)),
+    };
+    let r = fetch_mentions(&db, &FetchMemory::default(), now(), access).await.unwrap();
+    assert_eq!(r.errors.len(), 1, "{:?}", r.errors);
+    assert_eq!((r.errors[0].account_id.as_str(), r.errors[0].code.as_deref()), ("A", None));
+    assert_eq!(r.errors[0].message, "Reading the GitHub token did not finish");
+    assert!(!r.errors[0].message.contains("boom"));
+    let keys: Vec<&str> = r.rows.iter().map(|row| row.key.as_str()).collect();
+    assert_eq!(keys, ["B|issue:acme/web#1"], "B still lists its mention");
 }
 
 #[tokio::test]

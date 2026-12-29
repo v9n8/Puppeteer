@@ -1134,13 +1134,7 @@ pub async fn resolve_run_mcp_servers(
     let mut map = serde_json::Map::new();
     let mut skipped = Vec::new();
 
-    for row in &rows {
-        let server = row_to_server(row);
-        if !server_ids.contains(&server.id) {
-            continue;
-        }
-        let secret = secrets::get_mcp_secrets(&server.id);
-
+    for (server, secret) in super::mcp_secret_reads::selected(&rows, server_ids).await {
         match server.transport.as_str() {
             "stdio" => {
                 if !secret.env.is_empty() {

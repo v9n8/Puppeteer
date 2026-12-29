@@ -8,7 +8,7 @@ use crate::db::Db;
 use crate::pr_inbox::fetch::{fetch_accounts, load_accounts, Account};
 use crate::pr_inbox::gql_scopes::{self, ReducedQuery};
 use crate::pr_inbox::types::PrInboxAccountError;
-use crate::{github, secrets};
+use crate::github;
 use octocrab::Octocrab;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -154,11 +154,9 @@ pub(super) async fn fetch_account(
 }
 
 async fn fetch_one(account: Account, own: &HashSet<String>) -> AccountOutcome {
-    if !secrets::has_account_pat(&account.id) {
-        return AccountOutcome::Skipped;
-    }
-    match github::client_for_account(&account.id) {
-        Ok(client) => fetch_account(&client, &account, own, BACKOFF, &gql_scopes::REDUCED).await,
+    match github::account_client(account.id.clone()).await {
+        Ok(None) => AccountOutcome::Skipped,
+        Ok(Some(client)) => fetch_account(&client, &account, own, BACKOFF, &gql_scopes::REDUCED).await,
         Err(e) => AccountOutcome::Failed(PrInboxAccountError {
             account_id: account.id,
             account_label: account.label,

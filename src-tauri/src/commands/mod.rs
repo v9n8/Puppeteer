@@ -57,6 +57,7 @@ pub mod mcp_packages;
 pub mod mcp_preflight;
 pub mod mcp_proposed;
 pub mod mcp_proxy;
+pub(crate) mod mcp_secret_reads;
 pub mod mcp_setup;
 pub mod mcp_sources;
 pub mod mcp_tool_groups;

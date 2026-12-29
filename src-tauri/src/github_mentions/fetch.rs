@@ -447,6 +447,13 @@ pub(super) struct Access<P, C> {
     pub client_for: C,
 }
 
+/// What the blocking part of `fetch_one` found, in the order it checks.
+enum Reach {
+    NoPat,
+    NoScope,
+    Client(Result<Octocrab, String>),
+}
+
 async fn fetch_one<P, C>(
     account: Account,
     own_logins: &HashSet<String>,
@@ -455,19 +462,31 @@ async fn fetch_one<P, C>(
     access: &Access<P, C>,
 ) -> AccountOutcome
 where
-    P: Fn(&str) -> bool,
-    C: Fn(&str) -> Result<Octocrab, String>,
+    P: Fn(&str) -> bool + Clone + Send + 'static,
+    C: Fn(&str) -> Result<Octocrab, String> + Clone + Send + 'static,
 {
-    if !(access.has_pat)(&account.id) {
-        return AccountOutcome::Skipped;
-    }
     // Scopes are re-read from the DB every round, so a Validate in Settings applies at once.
-    if !logic::has_notifications_scope(account.scopes.as_deref()) {
-        return account_error(&account, Some(SCOPE_CODE), "The token lacks the notifications scope".to_string());
-    }
-    let client = match (access.client_for)(&account.id) {
-        Ok(c) => c,
-        Err(e) => return account_error(&account, None, e),
+    let scoped = logic::has_notifications_scope(account.scopes.as_deref());
+    let (id, has_pat, client_for) = (account.id.clone(), access.has_pat.clone(), access.client_for.clone());
+    // The PAT check and the client read the Keychain, which waits behind a macOS prompt: on an async
+    // worker the round's deadline could not fire while the refresh lock stays held.
+    let reach = tokio::task::spawn_blocking(move || match has_pat(&id) {
+        false => Reach::NoPat,
+        true if !scoped => Reach::NoScope,
+        true => Reach::Client(client_for(&id)),
+    })
+    .await;
+    let client = match reach {
+        Ok(Reach::NoPat) => return AccountOutcome::Skipped,
+        Ok(Reach::NoScope) => {
+            return account_error(&account, Some(SCOPE_CODE), "The token lacks the notifications scope".to_string())
+        }
+        Ok(Reach::Client(Ok(c))) => c,
+        Ok(Reach::Client(Err(e))) => return account_error(&account, None, e),
+        Err(e) => {
+            tracing::warn!(event = "github_mentions_keychain_task_failed", account_id = %account.id, error = %e);
+            return account_error(&account, None, "Reading the GitHub token did not finish".to_string());
+        }
     };
     match read_threads(&client, &account.id, memory, now).await {
         Ok(threads) => AccountOutcome::Fetched(account_rows(&client, &account, threads, own_logins, memory, now).await),
@@ -512,8 +531,8 @@ pub(super) async fn fetch_mentions<P, C>(
     access: Access<P, C>,
 ) -> Result<MentionsResult, String>
 where
-    P: Fn(&str) -> bool,
-    C: Fn(&str) -> Result<Octocrab, String>,
+    P: Fn(&str) -> bool + Clone + Send + 'static,
+    C: Fn(&str) -> Result<Octocrab, String> + Clone + Send + 'static,
 {
     let accounts = load_accounts(db).await?;
     memory.keep_accounts(&accounts.iter().map(|a| a.id.as_str()).collect());
