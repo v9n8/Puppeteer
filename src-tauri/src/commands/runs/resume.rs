@@ -431,6 +431,9 @@ pub(crate) async fn resume_run_with(
         context,
         reseed: claude_env.iter().any(|(k, _)| *k == crate::runs::claude_prompt::SEED_STYLE_ENV),
     };
+    // After the warm key: the side chat's guidance rides each spawn's first
+    // prompt and never forces a respawn (a parked side chat process holds it).
+    let claude_env = crate::runs::side_chat_prompt::with_seed(claude_env, crate::runs::claude_prompt::SEED_STYLE_ENV, side_chat && engine == "claude");
     // Settled once, so the warm probe and the spawn hand over the same value.
     let claude_fallback_model = if engine == "claude" {
         crate::runs::claude_fallback::allowed(db.inner(), &project_id, claude_fallback_model).await
@@ -539,7 +542,7 @@ pub(crate) async fn resume_run_with(
         // (e.g. a legacy plain session) is seeded ONCE by prepending it to the
         // next turn's prompt. The sidecar reports `_puppeteer_framing_seeded`,
         // which sets runs.framing_seeded so later resumes don't repeat it.
-        if resume_session {
+        let resume_seed = if resume_session {
             if let Some(seed) = crate::conductor::codex_resume_seed(framing.as_deref(), framing_seeded) {
                 cmd.env("PUPPETEER_CODEX_SEED_FRAMING", seed);
             }
@@ -549,9 +552,15 @@ pub(crate) async fn resume_run_with(
             let style_seed =
                 crate::commands::response_styles::style_change_seed(previous_style.as_deref(), style.as_ref());
             let language_seed = crate::runs::language_prompt::resume_seed(db.inner(), &run_id).await;
-            if let Some(seed) = crate::runs::language_prompt::join_seeds(style_seed, language_seed) {
-                cmd.env("PUPPETEER_CODEX_SEED_STYLE", seed);
-            }
+            crate::runs::language_prompt::join_seeds(style_seed, language_seed)
+        } else {
+            None
+        };
+        // A side chat's guidance goes with every spawn, a fork or a fresh
+        // thread too: developer instructions would reach a resumed thread
+        // only at its next compact (runs::side_chat_prompt).
+        if let Some(seed) = crate::runs::side_chat_prompt::join(resume_seed, side_chat) {
+            cmd.env("PUPPETEER_CODEX_SEED_STYLE", seed);
         }
     } else {
         crate::runs::git_bash::apply(&mut cmd, &git_bash);
