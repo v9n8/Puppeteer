@@ -23,6 +23,7 @@ import { diskRowsRunning, withDiskRows } from '@/lib/subagentDisk'
 import { nextSeen, withQuiet, type Seen } from '@/lib/subagentQuiet'
 import { visibleInterval } from '@/lib/visibleInterval'
 import { backendErrorText } from '@/lib/backendError'
+import { useRunningClock } from './useRunningClock'
 import type { RunSessionCore } from './useRunSessionCore'
 import type { RunConductor } from './useRunConductor'
 import type { RunLog } from './useRunLog'
@@ -77,23 +78,7 @@ export function useRunSubagents(core: RunSessionCore, conductor: RunConductor, l
   onScopeDispose(stopDiskPoll)
 
   // A 1 s clock, only while a row runs: its time and how long it has been quiet.
-  const subagentNow = ref(Date.now())
-  let stopTimer: (() => void) | null = null
-  const stopClock = () => {
-    stopTimer?.()
-    stopTimer = null
-  }
-  watch(
-    () => baseRows.value.some((r) => r.state === 'running'),
-    (ticking) => {
-      stopClock()
-      if (!ticking) return
-      subagentNow.value = Date.now()
-      stopTimer = visibleInterval(() => { subagentNow.value = Date.now() }, 1000)
-    },
-    { immediate: true },
-  )
-  onScopeDispose(stopClock)
+  const subagentNow = useRunningClock(() => baseRows.value.some((r) => r.state === 'running'))
 
   const seen = shallowRef<Map<string, Seen>>(new Map())
   watch(baseRows, (rows) => { seen.value = nextSeen(seen.value, rows, Date.now()) }, { immediate: true })

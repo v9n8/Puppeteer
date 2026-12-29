@@ -161,9 +161,9 @@ const PAUSED_WHILE_HIDDEN = [
   'components/UpdateDialog.vue',
   'components/running/RunningSessionsTab.vue',
   'components/sessions/CacheExpiryChip.vue',
+  'components/sessions/useRunningClock.ts',
   'components/sessions/useRunSubagents.ts',
   'components/sessions/useSubagentTranscript.ts',
-  'components/sessions/useTurnStatus.ts',
   'components/remote/RemoteControlSettings.vue',
   'components/remote/RemotePushSettings.vue',
   'components/remote/RemoteSessionModal.vue',
@@ -177,4 +177,17 @@ test('background polls and clocks use visibleInterval, not setInterval', () => {
     assert.match(src, /visibleInterval\(/, file)
     assert.doesNotMatch(src, /setInterval\(/, file)
   }
+})
+
+// The agents panel and the turn status bar tick on the same composable as the
+// cards, so the three 1 s clocks can't drift apart. It cleans up on scope
+// dispose, which a composable called outside a component setup also gets.
+test('the 1 s clocks share useRunningClock', () => {
+  const read = (file) => readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8')
+  for (const file of ['components/sessions/useRunSubagents.ts', 'components/sessions/useTurnStatus.ts']) {
+    assert.match(read(file), /useRunningClock\(/, file)
+  }
+  const clock = read('components/sessions/useRunningClock.ts')
+  assert.match(clock, /onScopeDispose\(/)
+  assert.doesNotMatch(clock, /onBeforeUnmount/)
 })

@@ -2,14 +2,14 @@
 // taken from the entries RunLogPane shows (the on-disk log when one is open, else
 // the live ones) and the run's live state. The decision is lib/turnStatus; this
 // only feeds it, plus a 1 s clock that runs while a tool call is running.
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed } from 'vue'
 import {
   todoProgress, turnSteps, turnStatus, turnTodos, type TurnEntryLike,
 } from '@/lib/turnStatus'
 import { progressByTaskId } from '@/lib/bgTaskProgress'
 import type { TaskProgress } from '@/lib/streamEvents'
-import { visibleInterval } from '@/lib/visibleInterval'
 import { useRunSession } from './useRunSession'
+import { useRunningClock } from './useRunningClock'
 
 export function useTurnStatus() {
   const {
@@ -47,24 +47,10 @@ export function useTurnStatus() {
 
   // Ticks only while a tool call or a listed background task runs, so a bar in
   // the background costs no CPU.
-  const now = ref(Date.now())
-  let stopTimer: (() => void) | null = null
-  const stopClock = () => {
-    stopTimer?.()
-    stopTimer = null
-  }
-  watch(
+  const now = useRunningClock(
     () => status.value.kind === 'tool' || steps.value.some((s) => s.state === 'running')
       || bgTasks.value.some((task) => task.startedAt !== undefined),
-    (ticking) => {
-      stopClock()
-      if (!ticking) return
-      now.value = Date.now()
-      stopTimer = visibleInterval(() => { now.value = Date.now() }, 1000)
-    },
-    { immediate: true },
   )
-  onBeforeUnmount(stopClock)
 
   return { currentRunId, currentRun, status, steps, todos, todo, stoppedAt, now, bgTasks, bgProgress }
 }
