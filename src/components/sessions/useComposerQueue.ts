@@ -410,18 +410,22 @@ export function useComposerQueue(core: RunSessionCore, deps: ComposerQueueDeps) 
   // flip on the run already on screen, not a switch to one that waits.
   // Background subagents hold that send (BG-05): their results come back as a
   // wake turn, so the chip goes at that turn's end, at `run:done` (due path), or
-  // after a fallback wait when neither comes (lib/agentWait).
+  // after a fallback wait when neither comes (lib/agentWait). A run opened
+  // (mount, switch, reload) while its subagents run waits on them from the
+  // start; that first snapshot never sends.
   watch(
     [currentRunId, () => session.value?.background, () => session.value?.status],
-    ([id, bg, status], [prevId, prevBg]) => {
+    ([id, bg, status], old) => {
+      const [prevId, prevBg] = old ?? []
       if (!id || id !== prevId) {
-        setAgentWait('none')
+        setAgentWait(id ? agentWaitStep('none', status, null, bg).state : 'none')
         return
       }
       const step = agentWaitStep(agentWait.value, status, prevBg, bg)
       setAgentWait(step.state)
       if (step.drain) void drainQueue(id, 'done')
     },
+    { immediate: true },
   )
 
   // A turn of the run on screen ended with its account over the quota: the

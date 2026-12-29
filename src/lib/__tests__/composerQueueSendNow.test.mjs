@@ -64,8 +64,8 @@ const quote = { id: 'q1', kind: 'text', excerpt: 'quoted line' }
 const settle = () => new Promise((r) => setTimeout(r, 50))
 
 let n = 0
-/** The composer queue of run-1 with one queued message; `busy` = a turn is running; `onBudget` runs inside the drain's budget check. */
-async function setup({ busy = true, steerOn = true, picks = null, engine = 'claude', onBudget = () => {} } = {}) {
+/** The composer queue of run-1 with one queued message; `busy` = a turn is running; `onBudget` runs inside the drain's budget check; `session` = the run's state when the composer opens. */
+async function setup({ busy = true, steerOn = true, picks = null, engine = 'claude', onBudget = () => {}, session = null } = {}) {
   stored.clear()
   setActivePinia(createPinia())
   const files = new Map() // saved image path → base64
@@ -87,7 +87,7 @@ async function setup({ busy = true, steerOn = true, picks = null, engine = 'clau
     live: { onAnyDone: () => () => {} },
     features: { isOn: (id) => id === 'sessions.steer' && steerOn },
     currentRunId: ref('run-1'), currentRun: ref({ engine }), loadedRunEngine: ref(''),
-    effectiveEngine: ref(engine), session: ref(null),
+    effectiveEngine: ref(engine), session: ref(session),
     runsStore: { refreshMeta: async () => {} }, projectId: ref('p1'),
   }
   const deps = {
@@ -514,6 +514,30 @@ test('the primary button says Queue exactly when its click queues', () => {
   assert.match(block(src, 'const chatPlaceholder = computed('), /queuesOnSend\.value \? 'run\.chatPlaceholderAgents'/)
   assert.match(block(vue, 'const primaryTitle = computed('), /primaryQueues\.value\s*\?\s*t\('run\.queueTitle'\)/)
   assert.match(src, /turnBusy: queuesOnSend, editingMessage/, 'Enter queues on the same predicate')
+})
+
+// A session opened while its background subagent runs (mount, run switch,
+// reload) waits on it from the start: nothing goes at the opening, the notice
+// says why, and the chip goes once at the wake turn's end.
+test('opened while a background subagent runs, the queue waits for it, then sends once', async () => {
+  const agent = { taskId: 'a1', taskType: 'local_agent', description: 'qa', subagentType: 'g-qa' }
+  const bash = { taskId: 'b1', taskType: 'local_bash', description: 'dev server', subagentType: null }
+  const r = await setup({ busy: false, session: { status: 'running', background: { turnDone: true, tasks: [agent, bash] } } })
+  assert.equal(r.q.agentWait.value, 'agents')
+  assert.deepEqual([r.sent, chipTexts(r.q)], [[], ['fix the test']], 'nothing goes at the opening')
+  assert.equal(r.q.queueNotice.value, 'run.queueWaitingAgents')
+  const snapshot = async (turnDone, tasks) => {
+    r.turnBusy.value = !turnDone
+    r.core.session.value = { status: 'running', background: { turnDone, tasks } }
+    await settle()
+  }
+  await snapshot(true, [bash])
+  assert.equal(r.q.agentWait.value, 'idle')
+  assert.deepEqual([r.sent, chipTexts(r.q)], [[], ['fix the test']], 'the agent ended with no turn')
+  await snapshot(false, [bash])
+  assert.deepEqual(r.sent, [], 'never into the wake turn')
+  await snapshot(true, [bash])
+  assert.deepEqual([r.sent.map((s) => [s.message.text, s.steer]), chipTexts(r.q)], [[['fix the test', false]], []])
 })
 
 test('a turn end with only a background Bash left sends at once, as before', async () => {

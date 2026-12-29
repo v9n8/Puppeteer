@@ -47,7 +47,9 @@ export function queuesOnEnter(status: string | undefined, bg: Bg, wait: AgentWai
  * The next wait state on a new snapshot (or status) of the run on screen, and
  * whether the Queue sends its first chip now. Snapshots can come in either order
  * around a wake turn (the last agent gone, then the turn; or the turn first), so
- * only a turn end ever sends, never the last agent's end alone.
+ * only a turn end ever sends, never the last agent's end alone. Subagents seen
+ * after the turn wait from any state: a session opened (`prev` null) while they
+ * run waits on them too, yet that first snapshot never sends on its own.
  */
 export function agentWaitStep(
   state: AgentWait, status: string | undefined, prev: Bg, next: Bg,
@@ -58,9 +60,8 @@ export function agentWaitStep(
   // The process ended (`run:done` sends through the due path) or a turn runs (a
   // wake turn, a follow-up, or the backend closed the session's input).
   if (status !== 'running' || !next?.turnDone) return { state: 'none', drain: false }
-  const agents = runningAgentCount(next)
-  if (state === 'agents' && agents === 0) return { state: 'idle', drain: false }
-  if (state === 'idle' && agents > 0) return { state: 'agents', drain: false }
+  if (runningAgentCount(next) > 0) return { state: 'agents', drain: false }
+  if (state === 'agents') return { state: 'idle', drain: false }
   return { state, drain: false }
 }
 

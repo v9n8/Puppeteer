@@ -113,3 +113,23 @@ test('the fallback sends only while still idle with the session open and no suba
   assert.equal(agentWaitGraceDue('agents', 'running', done()), false)
   assert.equal(agentWaitGraceDue('none', 'running', done()), false)
 })
+
+// A session opened (mount, run switch, reload) while its subagents run: the
+// first snapshot (`prev` null) waits on them, but never sends on its own.
+test('a session opened while subagents run waits on them, and sends nothing then', () => {
+  assert.deepEqual(walk([null, done(agent)]), { state: 'agents', drains: [false] })
+  assert.deepEqual(walk([null, done(mainSession, bash)]), { state: 'agents', drains: [false] })
+  // No subagent left, or a turn running: as before, no wait and no send.
+  assert.deepEqual(walk([null, done()]), { state: 'none', drains: [false] })
+  assert.deepEqual(walk([null, done(bash)]), { state: 'none', drains: [false] })
+  assert.deepEqual(walk([null, busy(agent)]), { state: 'none', drains: [false] })
+  assert.deepEqual(agentWaitStep('none', 'done', null, done(agent)), { state: 'none', drain: false })
+})
+
+test('after opening mid-wait, the last subagent ending arms the fallback; a wake turn end sends once', () => {
+  const idle = walk([null, done(agent), done()])
+  assert.deepEqual(idle, { state: 'idle', drains: [false, false] })
+  assert.equal(agentWaitGraceDue(idle.state, 'running', done()), true)
+  const wake = walk([null, done(agent, bash), busy(bash), done(bash)])
+  assert.deepEqual(wake, { state: 'none', drains: [false, false, true] })
+})
