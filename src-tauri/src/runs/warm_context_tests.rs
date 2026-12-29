@@ -127,7 +127,10 @@ fn a_long_cwd_hashes_the_memory_of_the_folder_the_cli_cut() {
     // Its folder name is over 200, so the CLI keeps it as `<first 200>-<hash>`.
     let cwd = t.root.join("x".repeat(210));
     let head = crate::commands::claude_project_dir::encode_project_dir(&cwd.to_string_lossy())[..200].to_string();
-    let memory = t.config.join("projects").join(format!("{head}-abc")).join("memory").join("MEMORY.md");
+    let cut = t.config.join("projects").join(format!("{head}-abc"));
+    // The CLI's folder is the one holding a transcript of this cwd.
+    write(&cut.join("s.jsonl"), &serde_json::json!({ "cwd": cwd.to_string_lossy() }).to_string());
+    let memory = cut.join("memory").join("MEMORY.md");
     write(&memory, "one");
     let base = context_fingerprint(&cwd, Some(&t.config));
     write(&memory, "two, longer");

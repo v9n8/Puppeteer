@@ -3,8 +3,8 @@
 //! Mirrors the SDK (`al()` in claude-agent-sdk's `sdk.mjs`): every UTF-16 unit that is not an
 //! ASCII letter or digit becomes `-` (its regex has no `u` flag, so an emoji gives `--`), and a
 //! name longer than 200 is cut to `<first 200>-<hash of the path>`. The hash is not recomputed,
-//! as a CLI build may hash differently: a cut folder is found by its prefix, and the caller's
-//! session-id / cwd check decides.
+//! as a CLI build may hash differently: a cut folder is found by its prefix. Readers check the
+//! session id / cwd themselves; a copy goes only to a cut folder holding a transcript of its cwd.
 
 use std::path::{Path, PathBuf};
 
@@ -22,6 +22,10 @@ pub(crate) fn encode_project_dir(path: &str) -> String {
 /// The existing folders of a session started in `cwd` in `store`: the folder itself, or for a
 /// cut name every folder named `<first 200>-…`, sorted so the first is stable across OSes.
 pub(crate) fn store_dirs(store: &Path, cwd: &str) -> Vec<PathBuf> {
+    store_dirs_with(store, cwd, cfg!(windows))
+}
+
+fn store_dirs_with(store: &Path, cwd: &str, fold: bool) -> Vec<PathBuf> {
     let name = encode_project_dir(cwd);
     if name.len() <= CLI_NAME_MAX {
         let dir = store.join(name);
@@ -32,7 +36,7 @@ pub(crate) fn store_dirs(store: &Path, cwd: &str) -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir(store) else { return Vec::new() };
     let mut dirs: Vec<PathBuf> = entries
         .flatten()
-        .filter(|e| e.file_name().to_str().is_some_and(|n| has_cut_prefix(n, &prefix, cfg!(windows))))
+        .filter(|e| e.file_name().to_str().is_some_and(|n| has_cut_prefix(n, &prefix, fold)))
         .map(|e| e.path())
         .filter(|p| p.is_dir())
         .collect();
@@ -41,14 +45,33 @@ pub(crate) fn store_dirs(store: &Path, cwd: &str) -> Vec<PathBuf> {
 }
 
 /// The folder a copy of a session started in `cwd` goes to in `store`: the name itself (the
-/// caller makes it), or for a cut name the first folder [`store_dirs`] finds. `None` for a cut
-/// name `store` has no folder for yet, as the CLI's hash is not recomputed (see the module doc).
+/// caller makes it), or for a cut name the first folder [`store_dirs`] finds that holds a
+/// transcript started in `cwd`, as the CLI picks among folders sharing the prefix. `None` when
+/// none does: a cut folder without one may be another project's, and the CLI's hash is not
+/// recomputed (see the module doc). So a project's own cut folder with no transcript left is
+/// no target either.
 pub(crate) fn account_project_dir(store: &Path, cwd: &str) -> Option<PathBuf> {
+    account_project_dir_with(store, cwd, cfg!(windows))
+}
+
+fn account_project_dir_with(store: &Path, cwd: &str, fold: bool) -> Option<PathBuf> {
     let name = encode_project_dir(cwd);
     if name.len() <= CLI_NAME_MAX {
         return Some(store.join(name));
     }
-    store_dirs(store, cwd).into_iter().next()
+    store_dirs_with(store, cwd, fold).into_iter().find(|dir| holds_cwd(dir, cwd, fold))
+}
+
+/// `dir` holds a `*.jsonl` whose first `cwd` is `cwd`, ignoring ASCII case when `fold` (as
+/// [`has_cut_prefix`]). Stops at the first match.
+fn holds_cwd(dir: &Path, cwd: &str, fold: bool) -> bool {
+    let Ok(entries) = std::fs::read_dir(dir) else { return false };
+    entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "jsonl") && p.is_file())
+        .filter_map(|p| super::session_scope::transcript_cwd(&p))
+        .any(|c| if fold { c.eq_ignore_ascii_case(cwd) } else { c == cwd })
 }
 
 /// `name` starts with the cut-name `prefix`, ignoring ASCII case when `fold`: on Windows the SDK
@@ -82,6 +105,12 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("puppeteer-cpd-{name}-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    /// A transcript in `dir` whose first line records `cwd`, as the CLI writes it.
+    fn write_transcript(dir: &Path, file: &str, cwd: &str) {
+        fs::create_dir_all(dir).unwrap();
+        fs::write(dir.join(file), format!("{}\n", serde_json::json!({ "type": "user", "cwd": cwd }))).unwrap();
     }
 
     #[test]
@@ -161,7 +190,43 @@ mod tests {
         for dir in [format!("{head}-zz9"), format!("{head}-abc")] {
             fs::create_dir_all(store.join(dir)).unwrap();
         }
-        assert_eq!(account_project_dir(&store, &cwd), Some(store.join(format!("{head}-abc"))));
+        // Cut folders without a transcript of `cwd` may be another project's.
+        assert_eq!(account_project_dir(&store, &cwd), None);
+        // The one holding it wins, not the first by name.
+        write_transcript(&store.join(format!("{head}-zz9")), "s.jsonl", &cwd);
+        assert_eq!(account_project_dir(&store, &cwd), Some(store.join(format!("{head}-zz9"))));
+        let _ = fs::remove_dir_all(&store);
+    }
+
+    #[test]
+    fn a_cut_name_goes_to_the_folder_holding_its_cwd() {
+        let store = temp_store("holds");
+        // Two paths over 200 that share their first 200 encoded characters.
+        let (p1, p2) = (format!("/{}1", "d".repeat(249)), format!("/{}2", "d".repeat(249)));
+        let head = &encode_project_dir(&p1)[..CLI_NAME_MAX];
+        assert_eq!(head, &encode_project_dir(&p2)[..CLI_NAME_MAX]);
+        let (a, b) = (store.join(format!("{head}-a")), store.join(format!("{head}-b")));
+        write_transcript(&a, "s.jsonl", &p1);
+        // Only P1's folder: P2 has none, so nothing is copied.
+        assert_eq!(account_project_dir(&store, &p2), None);
+        // A file that is no transcript does not count.
+        fs::write(a.join("t.txt"), format!("{}\n", serde_json::json!({ "cwd": p2 }))).unwrap();
+        assert_eq!(account_project_dir(&store, &p2), None);
+        write_transcript(&b, "t.jsonl", &p2);
+        assert_eq!(account_project_dir(&store, &p2), Some(b));
+        assert_eq!(account_project_dir(&store, &p1), Some(a));
+        let _ = fs::remove_dir_all(&store);
+    }
+
+    #[test]
+    fn a_cut_folder_matches_a_cwd_of_other_case_only_with_fold() {
+        let store = temp_store("fold");
+        let cwd = format!(r"C:\{}", "e".repeat(249));
+        let head = &encode_project_dir(&cwd)[..CLI_NAME_MAX];
+        // The CLI recorded `c:\` where we ask for `C:\` (NTFS ignores case).
+        write_transcript(&store.join(format!("{head}-a")), "s.jsonl", &cwd.to_lowercase());
+        assert_eq!(account_project_dir_with(&store, &cwd, true), Some(store.join(format!("{head}-a"))));
+        assert_eq!(account_project_dir_with(&store, &cwd, false), None);
         let _ = fs::remove_dir_all(&store);
     }
 }

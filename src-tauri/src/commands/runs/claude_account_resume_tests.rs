@@ -181,17 +181,31 @@ async fn a_long_project_path_copies_into_the_folder_the_cli_cut() {
     let db = db_with_accounts(dir.to_str().unwrap()).await;
     let account = dir.join("account");
     let (project_path, head) = long_project_path();
-    let cut = account.join("projects").join(format!("{head}-abc"));
-    fs::create_dir_all(&cut).unwrap();
+    // Another long project with the same first 200, its folder sorting first: the CLI would not
+    // read our copy there.
+    let other = account.join("projects").join(format!("{head}-aaa"));
+    fs::create_dir_all(&other).unwrap();
+    let other_cwd = serde_json::json!({ "cwd": format!("{project_path}-other") });
+    fs::write(other.join("o.jsonl"), format!("{other_cwd}\n")).unwrap();
     let live = dir.join("live.jsonl");
     fs::write(&live, "turn 1\n").unwrap();
+    let got = mirror_claude_transcript_for_account(&db, &project_path, "s1", live.to_str(), account.to_str())
+        .await
+        .unwrap();
+    assert_eq!(got, None);
+    assert!(claude_transcript_cut_unknown(account.to_str(), &project_path));
 
+    // The CLI's folder for this project holds one of its transcripts.
+    let cut = account.join("projects").join(format!("{head}-abc"));
+    fs::create_dir_all(&cut).unwrap();
+    fs::write(cut.join("x.jsonl"), format!("{}\n", serde_json::json!({ "cwd": project_path }))).unwrap();
     let got = mirror_claude_transcript_for_account(&db, &project_path, "s1", live.to_str(), account.to_str())
         .await
         .unwrap();
     let dest = cut.join("s1.jsonl");
     assert_eq!(got.as_deref(), Some(dest.as_path()));
     assert_eq!(fs::read_to_string(&dest).unwrap(), "turn 1\n");
+    assert!(!other.join("s1.jsonl").exists(), "nothing in the other project's folder");
     assert!(!claude_transcript_cut_unknown(account.to_str(), &project_path));
     let _ = fs::remove_dir_all(dir);
 }
