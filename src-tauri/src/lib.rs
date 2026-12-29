@@ -258,7 +258,7 @@ pub fn run() {
             });
             // Azure: record the account-dir root for the broker and reset the
             // shared empty AZURE_CONFIG_DIR every run's sidecar points at.
-            azure_sandbox::sync_all(&app_data_dir);
+            startup_timing::phase("azure_sandbox_sync", || azure_sandbox::sync_all(&app_data_dir));
 
             // App-wide singleton credential broker. One Unix socket (a
             // named pipe on Windows, see runs::broker::pipe) serves
@@ -406,7 +406,7 @@ pub fn run() {
             }
             // Web page captures were removed: drop their leftover files (the
             // schema, `0001_init.sql`, has no tables for them).
-            inbox_api::remove_legacy_web_pages(&app_data_dir);
+            startup_timing::phase("legacy_web_pages", || inbox_api::remove_legacy_web_pages(&app_data_dir));
             // Inbox API: loopback HTTP API (127.0.0.1:47821..47830) the
             // Chrome extension sends Slack links to. The token is loaded
             // (or generated) synchronously so commands never see an empty one.
@@ -479,13 +479,13 @@ pub fn run() {
             // AppIndicator): a quick switcher for open windows. The menu
             // contents are pushed by the frontend (set_tray_menu); this only
             // installs the icon so it appears immediately at launch.
-            if let Err(e) = commands::tray::init(app.handle()) {
+            if let Err(e) = startup_timing::phase("tray_init", || commands::tray::init(app.handle())) {
                 tracing::warn!(event = "tray_init_failed", error = %e);
             }
 
             // Launch at login: keep the login item pointing at this executable,
             // and honour its "start minimized" flag.
-            commands::autostart::refresh(app.handle());
+            startup_timing::phase("autostart_refresh", || commands::autostart::refresh(app.handle()));
             if commands::autostart::launched_minimized() {
                 if let Some(w) = app.get_webview_window("main") {
                     let _ = w.minimize();

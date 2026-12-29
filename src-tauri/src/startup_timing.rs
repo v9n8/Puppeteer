@@ -67,16 +67,20 @@ mod tests {
             "worktree_sweep",
             "procs_install",
             "aws_sandbox_sync",
+            "azure_sandbox_sync",
             "start_broker",
             "start_proxy",
+            "legacy_web_pages",
             "inbox_token",
             "inbox_feature",
+            "tray_init",
+            "autostart_refresh",
         ] {
             let call = format!("startup_timing::phase(\"{name}\"");
             let found = setup[at..].find(&call).unwrap_or_else(|| panic!("{name} is not timed after the step before it"));
             at += found + call.len();
         }
-        assert_eq!(setup.matches("startup_timing::phase(").count(), 10, "one wrap per step");
+        assert_eq!(setup.matches("startup_timing::phase(").count(), 14, "one wrap per step");
         assert!(setup[at..].contains("startup_timing::done(setup_started);"), "the total comes last");
     }
 }
