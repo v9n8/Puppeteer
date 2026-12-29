@@ -198,7 +198,9 @@ pub(crate) async fn trash_run_tree(
         .fetch_all(db)
         .await
         .map_err(|e| e.to_string())?;
-    sqlx::query(&format!("UPDATE runs SET deleted_at = ?2 WHERE {TREE}"))
+    // The banner never lists a trashed run, so its "interrupted" mark could never be
+    // dismissed and would keep the tree "in use" for storage cleanup forever.
+    sqlx::query(&format!("UPDATE runs SET deleted_at = ?2, interrupted_pending = 0 WHERE {TREE}"))
         .bind(run_id)
         .bind(now)
         .execute(db)

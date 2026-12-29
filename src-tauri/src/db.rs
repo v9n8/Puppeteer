@@ -97,18 +97,28 @@ pub async fn init_db(db_path: &Path) -> Result<Db> {
 /// previous app session exited mid-run (a crash and a normal quit alike: the
 /// quit path never writes run status). Nothing from that session is driving
 /// them any more, so flip any leftover `running` rows to `cancelled` instead of
-/// leaving them stuck forever, marked `end_reason = 'app_closed'` and
-/// `interrupted_pending = 1` so they stay apart from runs the user stopped and
-/// wait for the user to resume or dismiss them; nothing is restarted here.
+/// leaving them stuck forever, marked `end_reason = 'app_closed'` so they stay
+/// apart from runs the user stopped; a main run also gets `interrupted_pending = 1`
+/// and waits for the user to resume or dismiss it; nothing is restarted here.
+/// A side chat gets no mark: the banner never lists one (`runs::interrupted`), so
+/// nobody could dismiss it, and a mark left set keeps the run "in use" for storage
+/// cleanup forever (`storage_cleanup::running_run_ids`). Marks set on a side chat
+/// or a trashed run before this rule are cleared for the same reason.
 /// Their processes did NOT necessarily die with the app: the
 /// background-process tracker (`procs::startup_sweep`) finds and stops or lists
 /// whatever is still alive.
 pub(crate) async fn reconcile_interrupted_runs(pool: &Db) -> Result<()> {
     sqlx::query(
-        "UPDATE runs SET status = 'cancelled', finished_at = ?, end_reason = 'app_closed', interrupted_pending = 1 \
-         WHERE status = 'running'",
+        "UPDATE runs SET status = 'cancelled', finished_at = ?, end_reason = 'app_closed', \
+         interrupted_pending = CASE WHEN side_of_run_id IS NULL THEN 1 ELSE 0 END WHERE status = 'running'",
     )
     .bind(chrono::Utc::now().to_rfc3339())
+    .execute(pool)
+    .await?;
+    sqlx::query(
+        "UPDATE runs SET interrupted_pending = 0 \
+         WHERE interrupted_pending = 1 AND (deleted_at IS NOT NULL OR side_of_run_id IS NOT NULL)",
+    )
     .execute(pool)
     .await?;
     Ok(())
@@ -212,6 +222,10 @@ mod project_settings_trust_tests;
 #[cfg(test)]
 #[path = "db_begin_guard_tests.rs"]
 mod begin_guard_tests;
+
+#[cfg(test)]
+#[path = "db_reconcile_interrupted_tests.rs"]
+mod reconcile_interrupted_tests;
 
 #[cfg(test)]
 #[path = "db_test_support.rs"]

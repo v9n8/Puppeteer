@@ -309,6 +309,30 @@ async fn trashing_a_session_takes_every_side_chat_along_and_restore_brings_them_
     assert!(archived.is_some(), "a closed side chat stays closed");
 }
 
+/// A tree cut off by an app quit: the banner never lists a trashed run, so the
+/// Trash clears the mark, or storage cleanup would keep the tree "in use" forever.
+#[tokio::test]
+async fn trashing_a_tree_clears_every_interrupted_mark() {
+    let fx = fx().await;
+    with_side_chats(&fx).await;
+    fx.exec(
+        "UPDATE runs SET status = 'cancelled', end_reason = 'app_closed', interrupted_pending = 1 \
+         WHERE id IN ('s', 'w1', 'side_s')",
+    )
+    .await;
+
+    trash_run_tree(&fx.db, &fx.registry, None, "s", NOW).await.unwrap();
+    for id in ["s", "w1", "side_s"] {
+        let (pending, reason, deleted): (i64, Option<String>, Option<String>) =
+            sqlx::query_as("SELECT interrupted_pending, end_reason, deleted_at FROM runs WHERE id = ?")
+                .bind(id)
+                .fetch_one(&fx.db)
+                .await
+                .unwrap();
+        assert_eq!((pending, reason.as_deref(), deleted.as_deref()), (0, Some("app_closed"), Some(NOW)), "{id}");
+    }
+}
+
 #[tokio::test]
 async fn a_running_side_chat_blocks_trash_delete_and_purge() {
     let fx = fx().await;

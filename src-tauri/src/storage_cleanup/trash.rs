@@ -279,6 +279,22 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_flagged_run_put_in_the_trash_is_purged_like_any_other() {
+        let base = temp_dir("trash-flagged");
+        let ctx = ctx_with(&base).await;
+        insert_project(&ctx, "p1", &base.join("proj"), None).await;
+        insert_run(&ctx, "pend", "p1", None, "UPDATE runs SET status = 'cancelled', interrupted_pending = 1 WHERE id = 'pend'").await;
+
+        crate::commands::runs::trash_run_tree(&ctx.db, &ctx.registry, None, "pend", &ago(40)).await.unwrap();
+        assert!(!running_run_ids(&ctx).await.unwrap().contains("pend"));
+        let category = plan_all(&ctx).await.categories.into_iter().find(|c| c.id == CAT_TRASH).unwrap();
+        let picked: Vec<_> = category.items.iter().map(|i| i.target.describe()).collect();
+        assert_eq!(picked, ["run pend"]);
+        ctx.db.close().await;
+        remove_db_dir(&base);
+    }
+
+    #[tokio::test]
     async fn an_old_trashed_session_takes_its_side_chats_in_one_item() {
         let base = temp_dir("trash-side-chats");
         let ctx = ctx_with(&base).await;
