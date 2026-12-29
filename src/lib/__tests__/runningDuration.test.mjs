@@ -3,7 +3,7 @@
 // Run: node --test src/lib/__tests__/runningDuration.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { formatRunningDuration, toolRunningSecs, toolTicks } from '../runningDuration.ts'
+import { formatRunningDuration, subtitleShowsDuration, toolRunningSecs, toolTicks } from '../runningDuration.ts'
 import { formatActivityDuration } from '../turnActivity.ts'
 
 test('formatRunningDuration counts whole seconds, then spaced minutes, then hours', () => {
@@ -17,13 +17,16 @@ test('formatRunningDuration counts whole seconds, then spaced minutes, then hour
   assert.equal(formatRunningDuration(-5_000), '0s')
 })
 
-test('from one minute on, a running label reads the same as the finished one', () => {
+test('from one minute on, a running label of whole seconds reads the same as the finished one', () => {
   // A foreground sub-agent that finishes at the time its row was counting.
   assert.equal(formatRunningDuration(861_145), '14m 21s')
   assert.equal(formatActivityDuration(861_145), '14m 21s')
   for (let s = 60; s < 7200; s++) {
     assert.equal(formatRunningDuration(s * 1000), formatActivityDuration(s * 1000), `${s}s`)
   }
+  // Between whole seconds running floors and finished rounds: at most 1 s apart.
+  assert.equal(formatRunningDuration(60_600), '1m 00s')
+  assert.equal(formatActivityDuration(60_600), '1m 01s')
 })
 
 const call = (extra = {}) => ({ kind: 'tool', name: 'Bash', ...extra })
@@ -56,4 +59,17 @@ test('a call stops ticking once its result or end mark lands', () => {
   assert.equal(toolRunningSecs(done, true, 60_000), 3)
   assert.equal(toolTicks(call({ startedAt: 1_000, endedAt: 4_000 }), true), false)
   assert.equal(toolTicks({ kind: 'text', startedAt: 1_000 }, true), false)
+})
+
+test('an Agent card subtitle leaves its duration to the ticking right-hand span', () => {
+  const agent = (extra = {}) => ({ kind: 'tool', name: 'Agent', task: { toolUses: 3 }, ...extra })
+  // Live and ticking: the right span carries the one live time.
+  assert.equal(subtitleShowsDuration(agent({ startedAt: 1_000 }), true), false)
+  // task.done but no tool_result yet: the right span still ticks, so still none.
+  assert.equal(subtitleShowsDuration(agent({ startedAt: 1_000, task: { toolUses: 3, done: true, durationMs: 65_000 } }), true), false)
+  // The tick stops (result, end mark, not live, no start mark): the subtitle shows it again.
+  assert.equal(subtitleShowsDuration(agent({ startedAt: 1_000, result: { content: 'ok', is_error: false } }), true), true)
+  assert.equal(subtitleShowsDuration(agent({ startedAt: 1_000, endedAt: 66_000 }), true), true)
+  assert.equal(subtitleShowsDuration(agent({ startedAt: 1_000 }), false), true)
+  assert.equal(subtitleShowsDuration(agent({ elapsedSecs: 7 }), true), true)
 })

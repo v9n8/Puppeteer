@@ -1,9 +1,10 @@
 // How a running counter shows a duration: a ticking clock (agents panel,
 // background tasks, the cards of a live run) or a running value the engine
 // reported. Whole seconds, floored like a clock, in the spaced style of
-// lib/turnActivity formatActivityDuration, so from one minute on a row reads
-// the same before and after it finishes. Free of Vue / `@/` imports so it can
-// be unit-tested with `node --test`.
+// lib/turnActivity formatActivityDuration. From one minute on a row of whole
+// seconds reads the same before and after it finishes; otherwise the finished
+// label rounds, so the two are at most 1 s apart. Free of Vue / `@/` imports so
+// it can be unit-tested with `node --test`.
 
 /** A running duration as a ticking counter shows it: "9s", "2m 10s", "1h 05m"; never negative. */
 export function formatRunningDuration(ms: number): string {
@@ -41,4 +42,13 @@ export function toolTicks(e: ToolLike, live: boolean): boolean {
 export function toolRunningSecs(e: ToolLike, live: boolean, now: number): number | undefined {
   if (toolTicks(e, live) && e.startedAt !== undefined) return Math.max(0, Math.floor((now - e.startedAt) / 1000))
   return e.elapsedSecs || undefined
+}
+
+/**
+ * An Agent card's subtitle shows its duration only once the card's tool clock
+ * stops: while it ticks, the right-hand "running · X" span carries the one live
+ * time (also between the sub-agent's done and its tool result).
+ */
+export function subtitleShowsDuration(e: ToolLike, live: boolean): boolean {
+  return !toolTicks(e, live)
 }
