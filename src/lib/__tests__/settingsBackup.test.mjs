@@ -3,8 +3,9 @@
 // Run: node --test src/lib/__tests__/settingsBackup.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import {
-  COLLAPSE_OVER, defaultTicks, featureLabelKey, featureRiskKey, groupItems, isSelectable, itemStateKey, runsCommands,
+  BACKUP_SECTION_KEYS, COLLAPSE_OVER, defaultTicks, featureLabelKey, featureRiskKey, groupItems, isSelectable, itemStateKey, runsCommands,
   signInKindKey, skipList, startsCollapsed, summaryCounts, tickedFeatureIds,
 } from '../settingsBackup.ts'
 
@@ -125,4 +126,14 @@ test('a worktree script kept here says it keeps this computer\'s commands', () =
   assert.equal(itemStateKey(item('worktreeScripts', 'app · setup', 'keepLocal')), 'backupImport.items.keepLocalCommands')
   assert.equal(itemStateKey(item('notes', 'n1', 'keepLocal')), 'backupImport.items.keepLocal')
   assert.equal(itemStateKey(item('worktreeScripts', 'app · setup', 'new')), 'backupImport.items.new')
+})
+
+test('the counts grid lists every section the import writes, each named in en and vi', () => {
+  for (const key of ['responseStyles', 'archivedSessions', 'channelBots', 'worktreeScripts']) {
+    assert.ok(BACKUP_SECTION_KEYS.includes(key), key)
+  }
+  for (const lang of ['en', 'vi']) {
+    const { backup } = JSON.parse(readFileSync(new URL(`../../i18n/locales/${lang}/settings.json`, import.meta.url), 'utf8'))
+    for (const key of BACKUP_SECTION_KEYS) assert.equal(typeof backup.sections[key], 'string', `${lang}: ${key}`)
+  }
 })

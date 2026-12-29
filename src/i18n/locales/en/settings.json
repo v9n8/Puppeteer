@@ -510,6 +510,7 @@
       "archivedSessions": "Archived Sessions",
       "slackThreads": "Slack threads",
       "projects": "Projects",
+      "responseStyles": "Response styles",
       "worktreeScripts": "Worktree scripts",
       "channelBots": "Channel bots"
     }

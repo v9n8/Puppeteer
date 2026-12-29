@@ -77,8 +77,8 @@ export const BACKUP_SECTION_KEYS = [
   'settings', 'skills', 'rules', 'skillGroups', 'ruleGroups', 'agents', 'commands',
   'mcpServers', 'vpsServers',
   'githubAccounts', 'gitlabAccounts', 'awsAccounts', 'azureAccounts', 'googleAccounts',
-  'claudeAccounts', 'codexAccounts', 'notes', 'secretNotes', 'bookmarks', 'sessionFlags', 'slackThreads', 'projects',
-  'worktreeScripts',
+  'claudeAccounts', 'codexAccounts', 'notes', 'secretNotes', 'bookmarks', 'sessionFlags',
+  'archivedSessions', 'slackThreads', 'channelBots', 'projects', 'responseStyles', 'worktreeScripts',
 ] as const
 
 export function formatExportedAt(value: string) {

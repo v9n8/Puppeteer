@@ -510,6 +510,7 @@
       "archivedSessions": "Session đã lưu trữ",
       "slackThreads": "Slack thread",
       "projects": "Project",
+      "responseStyles": "Phong cách trả lời",
       "worktreeScripts": "Script worktree",
       "channelBots": "Bot kênh chat"
     }
