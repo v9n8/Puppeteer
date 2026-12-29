@@ -164,4 +164,4 @@ gh secret set MACOS_CERTIFICATE_PASSWORD < ~/.puppeteer-signing/puppeteer-signin
 | Chỉ Windows hoặc Linux đỏ | Lỗi riêng OS đó | Bản macOS vẫn ra. Sửa rồi ra bản vá `vX.Y.Z+1` |
 | Release đã đăng nhưng bản lỗi | — | Không sửa tag đã đăng. Ra ngay bản vá với số lớn hơn: app đã cài sẽ nhận bản vá ở lần mở kế tiếp |
 
-Cache Rust: tag chỉ đọc được cache của nhánh `main`, nên job `release-cache` trong `ci.yml` giữ cache cho build release. Release đầu tiên sau khi đổi `Cargo.lock` sẽ chậm hơn nếu CI trên `main` chưa chạy xong.
+Cache Rust: tag chỉ đọc được cache của nhánh `main`, nên job `release-cache` trong `ci.yml` giữ cache cho build release. Release đầu tiên sau khi đổi `Cargo.lock` sẽ chậm hơn nếu CI trên `main` chưa chạy xong. Hai bản macOS (`aarch64`, `x86_64`) được giữ cache bởi job riêng `release-cache-macos`, chỉ chạy khi biến repo `HAS_MACOS_RUNNER` là `true` (Settings → Secrets and variables → Actions → Variables). Chưa đặt biến thì job bị bỏ qua, và bản build macOS trong release chạy không có cache ấm (chậm hơn).

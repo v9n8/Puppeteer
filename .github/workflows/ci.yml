@@ -60,9 +60,12 @@ jobs:
           if grep -q '^\.github/' <<<"$files"; then emit_all; exit 0; fi
 
           has() { grep -Eq "$1" <<<"$files" && echo true || echo false; }
+          # Anything outside the Rust/sidecar/standalone trees and docs counts as frontend, and so
+          # does CHANGELOG.md: whatsNew.test.mjs checks it against releases.json.
+          fe=$(grep -Ev '^(src-tauri/|sidecar[^/]*/|relay/|remote-e2e/|docs/)|\.md$' <<<"$files" || true)
+          if [[ -n "$fe" ]]; then frontend=true; else frontend=$(has '^CHANGELOG\.md$'); fi
           {
-            # Anything outside the Rust/sidecar/standalone trees and docs counts as frontend.
-            echo "frontend=$(grep -Ev '^(src-tauri/|sidecar[^/]*/|relay/|remote-e2e/|docs/)|\.md$' <<<"$files" | grep -q . && echo true || echo false)"
+            echo "frontend=$frontend"
             echo "rust=$(has '^(src-tauri/|remote-e2e/|rust-toolchain\.toml$)')"
             # sidecar-mcp tests apply the app's SQLite migrations.
             echo "sidecar=$(has '^(sidecar[^/]*/|src-tauri/migrations/)')"
@@ -403,6 +406,7 @@ jobs:
 
   # Builds the release binaries on main so release.yml (tag runs cannot share
   # caches with each other) restores a warm Rust cache. Not part of ci-ok.
+  # The macOS targets are in release-cache-macos.
   release-cache:
     needs: detect
     if: github.event_name != 'pull_request' && needs.detect.outputs.release-cache == 'true'
@@ -413,10 +417,6 @@ jobs:
       matrix:
         # The runner and target of each release.yml build: the cache key includes the OS.
         include:
-          - os: macos-latest
-            target: aarch64-apple-darwin
-          - os: macos-latest
-            target: x86_64-apple-darwin
           - os: windows-latest
             target: x86_64-pc-windows-msvc
           - os: ubuntu-22.04
@@ -435,6 +435,32 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             build-essential file pkg-config libssl-dev libdbus-1-dev libxdo-dev \
             libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+
+      - name: Build binary and save cache
+        uses: ./.github/actions/build-macos-binary
+        with:
+          target: ${{ matrix.target }}
+          save-cache: ${{ github.ref == 'refs/heads/main' }}
+          skip-on-cache-hit: 'true'
+
+  # Same warm-cache build for the two macOS targets, opt-in: hosted macOS arm64 runners
+  # sometimes go unassigned (run 46652200217), which left every Cargo change and weekly run
+  # red. Set the repository variable HAS_MACOS_RUNNER to "true" to run it. Skipped keeps the
+  # run green; not part of ci-ok.
+  release-cache-macos:
+    needs: detect
+    if: github.event_name != 'pull_request' && needs.detect.outputs.release-cache == 'true' && vars.HAS_MACOS_RUNNER == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [aarch64-apple-darwin, x86_64-apple-darwin]
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Build binary and save cache
         uses: ./.github/actions/build-macos-binary
