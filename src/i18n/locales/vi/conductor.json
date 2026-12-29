@@ -6,6 +6,8 @@
   "workers": "Worker",
   "noWorkers": "Chưa có worker nào được tạo.",
   "needsPermission": "Cần duyệt quyền",
+  "workerRow": "{title}, {status}",
+  "workerRowPending": "{title}, {status}, cần duyệt quyền",
   "backToConductor": "Quay lại Session",
   "collapse": "Thu gọn",
   "expand": "Mở rộng",

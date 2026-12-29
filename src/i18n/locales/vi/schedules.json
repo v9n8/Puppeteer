@@ -4,6 +4,7 @@
   "new": "Lịch mới",
   "hint": "Đến giờ, lịch mở một Session mới trong Project của nó và gửi prompt vào đó. Lịch chỉ chạy khi Puppeteer đang mở; các lượt bị lỡ lúc app đóng sẽ chạy bù một lần khi mở lại.",
   "empty": "Chưa có lịch nào. Tạo một lịch, hoặc nhờ agent trong một Session đề xuất.",
+  "emptyNoProject": "Chưa có lịch nào.",
   "emptyHint": "Lịch mở một Session trong Project và gửi prompt vào giờ bạn đặt.",
   "needProject": "Hãy thêm Project trước: lịch chạy trong một Project.",
   "openProjects": "Mở Project",

@@ -6,6 +6,8 @@
   "workers": "Workers",
   "noWorkers": "No workers spawned yet.",
   "needsPermission": "Needs permission",
+  "workerRow": "{title}, {status}",
+  "workerRowPending": "{title}, {status}, needs permission",
   "backToConductor": "Back to session",
   "collapse": "Collapse",
   "expand": "Expand",

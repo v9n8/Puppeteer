@@ -73,7 +73,7 @@ async function confirm() {
         </p>
         <p class="text-muted-foreground">{{ t('run.rewind.filesKept') }}</p>
       </template>
-      <p v-if="error" class="text-destructive">{{ error }}</p>
+      <p v-if="error" role="alert" class="text-destructive">{{ error }}</p>
     </div>
     <template #footer>
       <Button variant="outline" :disabled="busy" @click="emit('close')">{{ t('common.cancel') }}</Button>

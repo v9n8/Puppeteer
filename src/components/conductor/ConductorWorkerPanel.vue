@@ -161,6 +161,11 @@ function railTooltip(w: ConductorWorker): string {
   if (hasPending(w.worker_id)) parts.push(t('conductor.needsPermission'))
   return parts.join(' · ')
 }
+// Row name for screen readers: the status is otherwise only the icon's tooltip.
+function workerRowLabel(w: ConductorWorker): string {
+  const params = { title: workerTitle(w), status: statusTitle(w) }
+  return hasPending(w.worker_id) ? t('conductor.workerRowPending', params) : t('conductor.workerRow', params)
+}
 
 function eventSummary(e: ConductorEvent): string {
   const p = (e.payload ?? {}) as Record<string, unknown>
@@ -302,6 +307,7 @@ onBeforeUnmount(onDragEnd)
           class="w-full text-left px-3 cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
           :class="density === 'comfortable' ? 'py-3' : density === 'compact' ? 'py-2' : 'py-1.5'"
           :title="density === 'comfortable' ? undefined : workerTooltip(w)"
+          :aria-label="workerRowLabel(w)"
           @click="emit('openSession', w.worker_id)"
         >
           <!-- Title line: status icon (spins while running) · title · pending
@@ -383,9 +389,7 @@ onBeforeUnmount(onDragEnd)
       <div
         v-if="uiLayout.timelineOpen"
         class="h-1.5 -mt-px shrink-0 cursor-row-resize bg-transparent hover:bg-primary/30 active:bg-primary/40 transition-colors touch-none"
-        role="separator"
-        aria-orientation="horizontal"
-        :aria-label="t('conductor.resizeTimeline')"
+        aria-hidden="true"
         :title="t('conductor.resizeTimeline')"
         @pointerdown="onDragStart"
       />

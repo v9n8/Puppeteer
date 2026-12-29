@@ -254,7 +254,7 @@ async function remove(s: Schedule) {
           </template>
         </Banner>
 
-        <EmptyState v-if="!loading && !error && schedules.length === 0" :icon="CalendarClock" :title="t('schedules.empty')" :hint="t(noProjects ? 'schedules.needProject' : 'schedules.emptyHint')">
+        <EmptyState v-if="!loading && !error && schedules.length === 0" :icon="CalendarClock" :title="t(noProjects ? 'schedules.emptyNoProject' : 'schedules.empty')" :hint="t(noProjects ? 'schedules.needProject' : 'schedules.emptyHint')">
           <Button v-if="noProjects" variant="outline" size="sm" class="mt-2" @click="router.push('/projects')">{{ t('schedules.openProjects') }}</Button>
           <Button v-else size="sm" class="mt-2" @click="openNew"><Plus class="h-3.5 w-3.5" />{{ t('schedules.new') }}</Button>
         </EmptyState>
