@@ -1,5 +1,6 @@
 //! The per-item side of a backup import: before the import, every selectable entry of the file is
-//! compared with this machine (`new` / `overwrite` / `identical`, `keepLocal` for an older note);
+//! compared with this machine (`new` / `overwrite` / `identical`, `keepLocal` for an older note or
+//! a worktree script whose phase has commands here);
 //! at import, the entries the user unticked are taken out of the bundle before anything is
 //! written. Both sides build an entry's key with [`item_key`] from the same per-section rules,
 //! which copy how each `import_*` finds its local counterpart. A module of its own because
@@ -13,8 +14,13 @@ use super::gate::{self, Preview};
 use super::home_remap::{is_foreign, native_home};
 use super::notes_backup::is_newer;
 use super::{collect, read_bundle, remap_home, Bundle, ProjectRef, SecretPayload};
+use crate::commands::mcp::McpServer;
+use crate::commands::worktree_scripts_backup::ScriptEntry;
 use crate::db::Db;
 use crate::runs::bin_locations::{current_os, Os};
+use crate::runs::broker::policy::terraform_providers::is_invisible;
+use crate::runs::transcript::redact;
+use crate::slack_threads::untrusted::one_line;
 use serde::Serialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -31,12 +37,14 @@ pub(super) enum ItemState {
     New,
     Overwrite,
     Identical,
-    /// A note whose local copy is at least as new: the import leaves it.
+    /// A note whose local copy is at least as new, or a worktree script whose project here already
+    /// has commands for its phase: the import leaves it.
     KeepLocal,
 }
 
 /// One selectable entry of the backup as the import dialog lists it. No value, hash, file data or
-/// secret: only what the user needs to pick.
+/// secret: only what the user needs to pick, and for an entry that runs something (MCP server,
+/// worktree script) only its launch command, redacted and capped.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct ItemPreview {
@@ -48,6 +56,12 @@ pub(super) struct ItemPreview {
     pub(super) has_secret: bool,
     /// A project path shaped for another OS than this one.
     pub(super) foreign_path: bool,
+    /// That path for the badge's tooltip ([`visible`]); the key keeps it raw for `skip`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) foreign_path_text: Option<String>,
+    /// What the entry launches ([`command_text`]); absent for the other sections.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) detail: Option<String>,
 }
 
 /// What the import reports about the unticked entries.
@@ -132,6 +146,42 @@ pub(super) fn item_key(section: &str, id: &str) -> String {
     format!("{section}:{id}")
 }
 
+/// Most characters of an [`ItemPreview::detail`]; a longer one ends with `…`.
+const DETAIL_MAX_CHARS: usize = 200;
+
+/// `s` with every invisible or bidi format character shown as `\u{FFFD}`: text from the file could
+/// otherwise hide a word or reverse how a command reads (Trojan Source). Emoji glue (ZWJ,
+/// variation selectors, tag characters) stays: it cannot reorder or hide text, and `⚠️` needs it.
+fn visible(s: &str) -> String {
+    let glue = |c: char| matches!(c, '\u{200d}' | '\u{fe00}'..='\u{fe0f}' | '\u{e0020}'..='\u{e007f}');
+    s.chars().map(|c| if is_invisible(c) && !glue(c) { '\u{FFFD}' } else { c }).collect()
+}
+
+/// `text` on one line with invisible characters marked, then redacted, then capped. One line
+/// first: a line break inside `--token\nvalue` would hide the flag from `redact` and then fold
+/// into `--token value`, and a crafted break cannot push a second command out of the row. The cut
+/// comes last, on text that holds no credential any more. `None` when nothing is left.
+fn command_text(text: &str) -> Option<String> {
+    let line = one_line(&visible(text), usize::MAX);
+    Some(one_line(&redact(&line), DETAIL_MAX_CHARS)).filter(|t| !t.is_empty())
+}
+
+/// `command args` for a `stdio` server, its URL for the others.
+fn mcp_command(e: &McpServer) -> Option<String> {
+    if e.transport != "stdio" {
+        return e.url.as_deref().and_then(command_text);
+    }
+    let parts: Vec<&str> = e.command.iter().chain(&e.args).map(String::as_str).collect();
+    command_text(&parts.join(" "))
+}
+
+/// `program args`, a shell line (`use_shell`) after `$ `. Args show with a shell line too: the
+/// importer refuses that, but a crafted file may carry them.
+fn script_command(s: &ScriptEntry) -> Option<String> {
+    let line = std::iter::once(&s.program).chain(&s.args).map(String::as_str).collect::<Vec<_>>().join(" ");
+    command_text(&if s.use_shell { format!("$ {line}") } else { line })
+}
+
 /// One selectable bundle entry.
 pub(super) struct Entry {
     pub(super) section: &'static str,
@@ -150,6 +200,8 @@ pub(super) struct Entry {
     has_secret: bool,
     /// A project's path after the home remap.
     path: Option<String>,
+    /// [`ItemPreview::detail`].
+    detail: Option<String>,
 }
 
 fn to_value<T: Serialize>(entry: &T, drop: &[&str]) -> Value {
@@ -201,6 +253,7 @@ pub(super) fn entries(bundle: &Bundle, local_home: Option<&str>) -> Vec<Entry> {
             updated_at: None,
             has_secret,
             path: None,
+            detail: None,
         });
     };
 
@@ -267,6 +320,9 @@ pub(super) fn entries(bundle: &Bundle, local_home: Option<&str>) -> Vec<Entry> {
     for e in out.iter_mut().filter(|e| matches!(e.section, "skillGroups" | "ruleGroups")) {
         e.index = vec![e.label.clone()];
     }
+    for e in out.iter_mut().filter(|e| e.section == "mcpServers") {
+        e.detail = bundle.mcp_servers.get(e.pos).and_then(mcp_command);
+    }
 
     for (pos, e) in bundle.projects.iter().enumerate() {
         let path = remap_home(&e.path, from, local_home);
@@ -289,6 +345,7 @@ pub(super) fn entries(bundle: &Bundle, local_home: Option<&str>) -> Vec<Entry> {
             updated_at: None,
             has_secret: false,
             path: Some(path),
+            detail: None,
         });
     }
     for (pos, e) in bundle.notes.iter().enumerate() {
@@ -305,6 +362,7 @@ pub(super) fn entries(bundle: &Bundle, local_home: Option<&str>) -> Vec<Entry> {
             updated_at: Some(e.updated_at.clone()),
             has_secret: false,
             path: None,
+            detail: None,
         });
     }
     for (pos, e) in bundle.slack_threads.iter().enumerate() {
@@ -332,6 +390,24 @@ pub(super) fn entries(bundle: &Bundle, local_home: Option<&str>) -> Vec<Entry> {
             updated_at: None,
             has_secret: false,
             path: None,
+            detail: None,
+        });
+    }
+    for (pos, s) in bundle.worktree_scripts.scripts.iter().enumerate() {
+        let path = remap_home(&s.project.path, from, local_home);
+        out.push(Entry {
+            section: "worktreeScripts",
+            pos,
+            id: format!("{path}#{}#{}", s.phase.as_str(), s.position),
+            // Not found through the index: `script_state` follows the importer's own lookup.
+            lookup: Vec::new(),
+            index: Vec::new(),
+            label: format!("{} · {}", s.project.name, s.phase.as_str()),
+            value: Value::Null,
+            updated_at: None,
+            has_secret: false,
+            path: Some(path),
+            detail: script_command(s),
         });
     }
     out
@@ -357,6 +433,26 @@ enum Local {
 
 fn index_key(section: &str, key: &str) -> String {
     format!("{section}\u{0}{key}")
+}
+
+/// What `worktree_scripts_backup::import` does with `s` here, and the row's label when it lands on
+/// a local project (named as it is here: the file's name may differ from the project at its path).
+/// Its project is the live one at `path` (remapped), else the only live one with its name; never
+/// the name when a project has the path, so another project's commands cannot hide this script.
+/// Commands for the phase there: the import keeps them; else it saves the backup's.
+fn script_row(local: &Bundle, s: &ScriptEntry, path: &str) -> (ItemState, Option<String>) {
+    let target = local.projects.iter().find(|p| p.path == path).or_else(|| {
+        let mut named = local.projects.iter().filter(|p| p.name == s.project.name);
+        match (named.next(), named.next()) {
+            (Some(p), None) => Some(p),
+            _ => None,
+        }
+    });
+    let keeps = target.is_some_and(|p| {
+        local.worktree_scripts.scripts.iter().any(|l| l.project.path == p.path && l.phase == s.phase)
+    });
+    let state = if keeps { ItemState::KeepLocal } else { ItemState::New };
+    (state, target.map(|p| format!("{} · {}", p.name, s.phase.as_str())))
 }
 
 /// The preview of every selectable entry of `incoming` against `local` (this machine's `collect`).
@@ -390,26 +486,35 @@ pub(super) fn build(
         .filter(|e| !(e.section == "settings" && exclude_settings.contains(&e.id)))
         .map(|e| {
             let found = e.lookup.iter().find_map(|k| index.get(&index_key(e.section, k)).copied());
-            let local = match found {
+            let matched = match found {
                 Some(Local::Entry(i)) => Some(&locals[i]),
                 _ => None,
             };
+            let mut label = e.label;
             let state = match (found, e.section) {
+                (_, "worktreeScripts") => {
+                    let s = &incoming.worktree_scripts.scripts[e.pos];
+                    let (state, here) = script_row(local, s, e.path.as_deref().unwrap_or_default());
+                    label = here.unwrap_or(label);
+                    state
+                }
                 (Some(Local::Unexported), _) => ItemState::Overwrite,
                 (_, "notes") => classify_note(
-                    local.map(|l| (&l.value, l.updated_at.as_deref().unwrap_or_default())),
+                    matched.map(|l| (&l.value, l.updated_at.as_deref().unwrap_or_default())),
                     &e.value,
                     e.updated_at.as_deref().unwrap_or_default(),
                 ),
-                _ => classify(local.map(|l| &l.value), &e.value),
+                _ => classify(matched.map(|l| &l.value), &e.value),
             };
             ItemPreview {
                 section: e.section,
                 key: item_key(e.section, &e.id),
                 foreign_path: e.path.as_deref().is_some_and(|p| is_foreign(p, os)),
-                label: e.label,
+                foreign_path_text: e.path.as_deref().filter(|p| is_foreign(p, os)).map(visible),
+                label: visible(&label),
                 state,
                 has_secret: e.has_secret,
+                detail: e.detail,
             }
         })
         .collect()
@@ -496,6 +601,8 @@ pub(super) fn skip(
     count += take(&mut bundle.codex_accounts, at("codexAccounts")).len();
     count += take(&mut bundle.notes, at("notes")).len();
     count += take(&mut bundle.slack_threads, at("slackThreads")).len();
+    // Before the project `retain` below: `pos` counts the scripts as read.
+    count += take(&mut bundle.worktree_scripts.scripts, at("worktreeScripts")).len();
 
     // The bundle is not remapped yet: a project's own styles and scripts name its raw path.
     let projects: HashSet<String> =

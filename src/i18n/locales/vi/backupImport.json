@@ -5,11 +5,13 @@
     "overwrite": "Sẽ ghi đè",
     "identical": "Giống hệt",
     "keepLocal": "Giữ bản máy này (mới hơn)",
+    "keepLocalCommands": "Giữ lệnh của máy này",
     "hasSecret": "Có secret",
     "selectAll": "Chọn hết",
     "selectNone": "Bỏ hết",
     "summary": "{new} mới · {overwrite} ghi đè · {identical} giống hệt",
     "foreignPath": "Path của máy khác",
+    "runsCommands": "MCP server và script worktree đang chọn có thể chạy lệnh trên máy này. Bỏ chọn mục bạn không tin.",
     "unavailable": "Không so được với máy này: {error}"
   },
   "skipped": "Đã bỏ qua {n} mục bạn bỏ chọn",

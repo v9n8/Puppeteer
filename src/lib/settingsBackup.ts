@@ -29,6 +29,10 @@ export interface ItemPreview {
   hasSecret: boolean
   /** A project path shaped for another OS. */
   foreignPath: boolean
+  /** That path for the tooltip, invisible characters marked; absent when not foreign and in older responses. */
+  foreignPathText?: string
+  /** What an MCP server / worktree script launches, redacted and capped; absent for other sections and in older responses. */
+  detail?: string
 }
 
 export interface ImportCounts {
@@ -74,6 +78,7 @@ export const BACKUP_SECTION_KEYS = [
   'mcpServers', 'vpsServers',
   'githubAccounts', 'gitlabAccounts', 'awsAccounts', 'azureAccounts', 'googleAccounts',
   'claudeAccounts', 'codexAccounts', 'notes', 'secretNotes', 'bookmarks', 'sessionFlags', 'slackThreads', 'projects',
+  'worktreeScripts',
 ] as const
 
 export function formatExportedAt(value: string) {
@@ -146,4 +151,19 @@ export function defaultTicks(items: ItemPreview[]): Record<string, boolean> {
 export function skipList(items: ItemPreview[], ticks: Record<string, boolean>) {
   const keys = items.filter((item) => isSelectable(item.state) && ticks[item.key] === false).map((item) => item.key)
   return [...new Set(keys)]
+}
+
+/** Sections whose entries run commands on this computer. */
+const COMMAND_SECTIONS = new Set(['mcpServers', 'worktreeScripts'])
+
+/** True while a selectable MCP server or worktree script is still ticked (no tick entry counts as ticked, like the checkbox). */
+export function runsCommands(items: ItemPreview[], ticks: Record<string, boolean>) {
+  return items.some((item) => COMMAND_SECTIONS.has(item.section) && isSelectable(item.state) && ticks[item.key] !== false)
+}
+
+/** i18n key of an item's state badge: a worktree script kept local keeps this computer's commands, not a newer copy. */
+export function itemStateKey(item: ItemPreview) {
+  return item.section === 'worktreeScripts' && item.state === 'keepLocal'
+    ? 'backupImport.items.keepLocalCommands'
+    : `backupImport.items.${item.state}`
 }

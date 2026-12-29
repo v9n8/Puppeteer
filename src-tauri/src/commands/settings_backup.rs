@@ -779,6 +779,8 @@ impl Bundle {
             ("responseStyles", self.response_styles.len()),
             ("sessionFlags", self.session_flags.flags.len()),
             ("archivedSessions", self.archived_runs.len()),
+            ("worktreeScripts", self.worktree_scripts.scripts.len()),
+            ("channelBots", self.bots.count()),
         ]
         .into_iter()
         .map(|(k, v)| (k.to_string(), v))

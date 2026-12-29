@@ -4,8 +4,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  COLLAPSE_OVER, defaultTicks, featureLabelKey, featureRiskKey, groupItems, isSelectable, signInKindKey, skipList,
-  startsCollapsed, summaryCounts, tickedFeatureIds,
+  COLLAPSE_OVER, defaultTicks, featureLabelKey, featureRiskKey, groupItems, isSelectable, itemStateKey, runsCommands,
+  signInKindKey, skipList, startsCollapsed, summaryCounts, tickedFeatureIds,
 } from '../settingsBackup.ts'
 
 const offered = ['library.skills_global', 'orchestration.schedules', 'integrations.inbox_api']
@@ -94,4 +94,35 @@ test('no items (older backend or itemsError) gives an empty skip list', () => {
   assert.deepEqual(groupItems([]), [])
   assert.deepEqual(skipList([], {}), [])
   assert.deepEqual(defaultTicks([]), {})
+})
+
+// ---- Entries that run commands (MCP servers, worktree scripts) ----
+
+test('worktree scripts are listed right after projects', () => {
+  const groups = groupItems([item('future', 'x', 'new'), item('worktreeScripts', 'app · setup', 'new'), item('projects', 'app', 'new')])
+  assert.deepEqual(groups.map((g) => g.section), ['projects', 'worktreeScripts', 'future'])
+})
+
+test('runsCommands holds while a selectable MCP server or worktree script is ticked', () => {
+  const mcp = item('mcpServers', 'lint', 'new')
+  const script = item('worktreeScripts', 'app · setup', 'new')
+  const skill = item('skills', 'Writer', 'new')
+  const all = [mcp, script, skill]
+  assert.equal(runsCommands(all, defaultTicks(all)), true)
+  assert.equal(runsCommands(all, { [mcp.key]: false }), true)
+  assert.equal(runsCommands(all, { [mcp.key]: false, [script.key]: false }), false)
+  // No tick entry counts as ticked, like the checkbox.
+  assert.equal(runsCommands([script], {}), true)
+  // An overwriting server is selectable too.
+  assert.equal(runsCommands([item('mcpServers', 'fs', 'overwrite')], {}), true)
+  // Rows without a checkbox never write anything.
+  const kept = [item('worktreeScripts', 'app · setup', 'keepLocal'), item('mcpServers', 'fs', 'identical')]
+  assert.equal(runsCommands(kept, {}), false)
+  assert.equal(runsCommands([skill], {}), false)
+})
+
+test('a worktree script kept here says it keeps this computer\'s commands', () => {
+  assert.equal(itemStateKey(item('worktreeScripts', 'app · setup', 'keepLocal')), 'backupImport.items.keepLocalCommands')
+  assert.equal(itemStateKey(item('notes', 'n1', 'keepLocal')), 'backupImport.items.keepLocal')
+  assert.equal(itemStateKey(item('worktreeScripts', 'app · setup', 'new')), 'backupImport.items.new')
 })

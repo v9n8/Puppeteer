@@ -5,11 +5,13 @@
     "overwrite": "Will overwrite",
     "identical": "Identical",
     "keepLocal": "Keeps this computer's newer copy",
+    "keepLocalCommands": "Keeps this computer's commands",
     "hasSecret": "Has secrets",
     "selectAll": "Select all",
     "selectNone": "Select none",
     "summary": "{new} new · {overwrite} overwrite · {identical} identical",
     "foreignPath": "Path from another computer",
+    "runsCommands": "Ticked MCP servers and worktree scripts can run commands on this computer. Untick any you don't trust.",
     "unavailable": "Could not compare with this computer: {error}"
   },
   "skipped": "Skipped {n} items you unticked",

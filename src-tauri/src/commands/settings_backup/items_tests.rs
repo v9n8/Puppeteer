@@ -119,9 +119,11 @@ fn classify_note_keeps_newer_local() {
 fn round_trip_bundle_is_all_identical() {
     // Another machine's ids, timestamps and home: still the same items.
     let items = preview(sample("/Users/a", "X"), sample(HERE, "L"));
-    assert_eq!(items.len(), 19, "one item per selectable section");
+    assert_eq!(items.len(), 20, "one item per selectable section");
     for item in &items {
-        assert_eq!(item.state, ItemState::Identical, "{}", item.key);
+        // This machine's "app" has its own setup command: the import keeps it.
+        let want = if item.section == "worktreeScripts" { ItemState::KeepLocal } else { ItemState::Identical };
+        assert_eq!(item.state, want, "{}", item.key);
         assert!(!item.foreign_path);
     }
 }
@@ -131,7 +133,11 @@ fn edited_skill_is_overwrite_rest_identical() {
     let local = edit(sample(HERE, "L"), |v| v["skills"][0]["files"][1]["data"] = json!("eQ=="));
     let items = preview(sample(HERE, "X"), local);
     for item in &items {
-        let want = if item.key == "skills:Writer" { ItemState::Overwrite } else { ItemState::Identical };
+        let want = match (item.key.as_str(), item.section) {
+            ("skills:Writer", _) => ItemState::Overwrite,
+            (_, "worktreeScripts") => ItemState::KeepLocal,
+            _ => ItemState::Identical,
+        };
         assert_eq!(item.state, want, "{}", item.key);
     }
 }
@@ -360,7 +366,7 @@ fn preview_of_5mb_bundle_is_fast() {
     let items = build(&incoming, &local, &Unexported::default(), &[], Some(HERE), Os::Mac);
     let took = started.elapsed();
     assert!(items.len() > 6_000);
-    assert!(items.iter().all(|i| i.state == ItemState::Identical));
+    assert!(items.iter().all(|i| i.state == ItemState::Identical || i.section == "worktreeScripts"));
     assert!(took < std::time::Duration::from_secs(2), "preview took {took:?}");
 }
 
@@ -473,13 +479,15 @@ fn skipped_codex_account_not_in_labels() {
 fn skip_keys_equal_preview_keys() {
     let incoming = sample("/Users/a", "X");
     let items = build(&bundle(incoming.clone()), &bundle(empty()), &Unexported::default(), &[], Some(HERE), Os::Mac);
-    assert_eq!(items.len(), 19);
+    assert_eq!(items.len(), 20);
     for item in items {
         let mut b = bundle(incoming.clone());
         let before = total(&b);
         let skipped = skip(&mut b, &mut SecretPayload::default(), std::slice::from_ref(&item.key), Some(HERE));
         assert_eq!(skipped.count, 1, "{}", item.key);
-        assert_eq!(total(&b), before - 1, "{}", item.key);
+        // A project's own script entry leaves with it.
+        let gone = if item.section == "projects" { 2 } else { 1 };
+        assert_eq!(total(&b), before - gone, "{}", item.key);
         assert!(entries(&b, Some(HERE)).iter().all(|e| item_key(e.section, &e.id) != item.key));
     }
 }
@@ -510,3 +518,6 @@ fn unknown_skip_key_is_ignored() {
     assert_eq!((skipped.count, skipped.warnings.len()), (0, 0));
     assert_eq!(serde_json::to_vec(&b).unwrap(), before);
 }
+
+#[path = "items_scripts_tests.rs"]
+mod scripts;

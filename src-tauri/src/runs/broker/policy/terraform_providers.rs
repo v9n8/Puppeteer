@@ -95,7 +95,7 @@ pub(super) fn clean(s: &str) -> String {
     s.chars().filter(|c| !c.is_control() && !is_invisible(*c)).take(120).collect()
 }
 
-fn is_invisible(c: char) -> bool {
+pub(crate) fn is_invisible(c: char) -> bool {
     matches!(
         c,
         '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}' | '\u{180b}'..='\u{180f}'

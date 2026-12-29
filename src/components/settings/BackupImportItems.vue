@@ -1,14 +1,17 @@
 <script setup lang="ts">
 // The backup's entries in the import dialog, by section: each one new / will overwrite / identical
 // (keeps the local copy for an older note). New and overwriting entries can be unticked; the
-// dialog sends the unticked keys as `skipItems`.
+// dialog sends the unticked keys as `skipItems`. MCP servers and worktree scripts show what they
+// launch, with a warning while one is ticked.
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ChevronRight, KeyRound, MonitorSmartphone } from 'lucide-vue-next'
+import { AlertTriangle, ChevronRight, KeyRound, MonitorSmartphone } from 'lucide-vue-next'
 import { Badge, Checkbox } from '@/components/ui'
 import {
   groupItems,
   isSelectable,
+  itemStateKey,
+  runsCommands,
   startsCollapsed,
   summaryCounts,
   type ItemGroup,
@@ -22,6 +25,7 @@ const { t } = useI18n()
 
 const groups = computed(() => groupItems(props.items))
 const summary = computed(() => summaryCounts(props.items))
+const warnRuns = computed(() => runsCommands(props.items, ticks.value))
 
 // Sections the user opened or closed; the rest follow `startsCollapsed`.
 const toggled = ref<Record<string, boolean>>({})
@@ -58,6 +62,10 @@ const STATE_TONE: Record<ItemState, 'primary' | 'warning' | 'neutral' | 'info'> 
         {{ t('backupImport.items.summary', { new: summary.new, overwrite: summary.overwrite, identical: summary.identical }) }}
       </p>
     </div>
+    <p v-if="warnRuns" class="flex items-start gap-1.5 text-2xs text-warning">
+      <AlertTriangle class="mt-px h-3 w-3 shrink-0" />
+      {{ t('backupImport.items.runsCommands') }}
+    </p>
     <div class="max-h-72 overflow-y-auto rounded-md border border-border/60 divide-y divide-border/60">
       <section v-for="group in groups" :key="group.section" class="px-2 py-1.5">
         <div class="flex items-center gap-2">
@@ -89,11 +97,16 @@ const STATE_TONE: Record<ItemState, 'primary' | 'warning' | 'neutral' | 'info'> 
               @update:model-value="setOne(item, $event)"
             />
             <span v-else class="inline-block w-4" />
-            <span class="min-w-0 flex-1 truncate" :title="item.label">{{ item.label }}</span>
+            <span class="min-w-0 flex-1">
+              <span class="block truncate" :title="item.label">{{ item.label }}</span>
+              <span v-if="item.detail" class="block truncate font-mono text-2xs text-muted-foreground" :title="item.detail">
+                {{ item.detail }}
+              </span>
+            </span>
             <span
               v-if="item.foreignPath"
               class="flex shrink-0 items-center gap-0.5 text-2xs text-warning"
-              :title="item.key.slice(item.section.length + 1)"
+              :title="item.foreignPathText"
             >
               <MonitorSmartphone class="h-3 w-3" />
               {{ t('backupImport.items.foreignPath') }}
@@ -102,7 +115,7 @@ const STATE_TONE: Record<ItemState, 'primary' | 'warning' | 'neutral' | 'info'> 
               <KeyRound class="h-3 w-3" />
               {{ t('backupImport.items.hasSecret') }}
             </span>
-            <Badge :tone="STATE_TONE[item.state]" size="xs" class="shrink-0">{{ t(`backupImport.items.${item.state}`) }}</Badge>
+            <Badge :tone="STATE_TONE[item.state]" size="xs" class="shrink-0">{{ t(itemStateKey(item)) }}</Badge>
           </li>
         </ul>
       </section>

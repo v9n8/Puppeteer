@@ -29,6 +29,13 @@ pub struct Backup {
     pub discord_bot: Option<discord::DiscordBotEntry>,
 }
 
+impl Backup {
+    /// Bots in the backup (the Discord one counts once), for the import dialog's counts.
+    pub fn count(&self) -> usize {
+        self.telegram_bots.len() + usize::from(self.discord_bot.is_some())
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TelegramBotEntry {
