@@ -21,6 +21,9 @@ struct Faulty {
     renames: AtomicUsize,
     /// The next delete of this name fails with EACCES.
     remove_fails_once: Mutex<Option<String>>,
+    /// Every folder sync fails with this raw OS error.
+    sync_dir_fails: Option<i32>,
+    synced: Mutex<Vec<PathBuf>>,
 }
 
 impl Fs for Faulty {
@@ -50,6 +53,13 @@ impl Fs for Faulty {
     }
     fn file_names(&self, dir: &Path) -> io::Result<Vec<String>> {
         StdFs.file_names(dir)
+    }
+    fn sync_dir(&self, dir: &Path) -> io::Result<()> {
+        self.synced.lock().unwrap().push(dir.to_path_buf());
+        match self.sync_dir_fails {
+            Some(raw) => Err(io::Error::from_raw_os_error(raw)),
+            None => StdFs.sync_dir(dir),
+        }
     }
 }
 
@@ -129,6 +139,31 @@ fn a_rename_is_tried_five_times_on_windows_only() {
         assert_eq!(faulty.renames.load(Ordering::SeqCst), tries, "{os:?} {raw}");
         assert!(names(&d.0).is_empty());
     }
+}
+
+#[test]
+fn the_folder_is_synced_once_after_the_rename_only() {
+    let d = dir();
+    let faulty = Arc::new(Faulty::default());
+    let io = Io { fs: faulty.clone(), os: Os::Mac, gaps_ms: &[1] };
+    assert_eq!(write_atomic(&io, &d.0, "b", "t", b"xy").unwrap(), 2);
+    assert_eq!(*faulty.synced.lock().unwrap(), vec![d.0.clone()]);
+
+    // The rename fails: nothing new to make durable.
+    let faulty = Arc::new(Faulty { rename_fails: Some(13), ..Default::default() });
+    let io = Io { fs: faulty.clone(), os: Os::Mac, gaps_ms: &[1] };
+    assert!(write_atomic(&io, &d.0, "c", "t2", b"x").is_err());
+    assert!(faulty.synced.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_folder_sync_error_is_logged_and_the_backup_kept() {
+    let (lines, _guard) = crate::log_capture::at(tracing::Level::WARN).with_second_dispatcher().start();
+    let d = dir();
+    let io = io_with(Faulty { sync_dir_fails: Some(5), ..Default::default() }, Os::Mac);
+    assert_eq!(write_atomic(&io, &d.0, "b", "t", b"xyz").unwrap(), 3);
+    assert_eq!(names(&d.0), vec!["b".to_string()]);
+    assert!(lines.text().contains("auto_backup_dir_sync_failed"), "{}", lines.text());
 }
 
 #[test]

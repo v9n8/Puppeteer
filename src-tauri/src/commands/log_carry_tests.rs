@@ -354,6 +354,19 @@ async fn an_atomic_write_replaces_the_file_and_leaves_no_temp_file() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+#[test]
+fn the_temp_log_reaches_the_disk_before_the_rename() {
+    // A power loss cannot be staged in a test: check the source order instead.
+    let src = include_str!("log_carry.rs").replace("\r\n", "\n");
+    let start = src.find("pub(crate) async fn write_atomic(").unwrap();
+    let body = &src[start..start + src[start..].find("\n}\n").unwrap()];
+    // `flush` first: it is what returns a failed background write of tokio's `write_all`.
+    let flushed = body.find("flush().await?").expect("the temp file is flushed");
+    let synced = body.find("sync_all().await?").expect("the temp file is synced");
+    let renamed = body.find("tokio::fs::rename(").unwrap();
+    assert!(flushed < synced && synced < renamed, "flush, then sync_all, then the rename");
+}
+
 /// A rebuild reading the log while another one writes it must find it whole:
 /// the log is replaced, never cut in place, so a reader already in it keeps
 /// the old log's every byte. On Windows too: `std` opens files with delete

@@ -27,6 +27,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use serde_json::Value;
+use tokio::io::AsyncWriteExt;
 
 use crate::conductor::worker_results::RECORD_TYPE;
 
@@ -86,7 +87,16 @@ pub(crate) async fn write_atomic(path: &Path, contents: &str) -> io::Result<()> 
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let tmp = path.with_file_name(format!("{name}.tmp-{}", uuid::Uuid::new_v4()));
     let written = async {
-        tokio::fs::write(&tmp, contents).await?;
+        // On disk before the rename: the old log is the only copy of the cards, and a
+        // power loss right after the rename must not leave an empty or cut log in its place.
+        let mut file = tokio::fs::File::create(&tmp).await?;
+        file.write_all(contents.as_bytes()).await?;
+        // tokio's `write_all` only hands the bytes to a background write, and `sync_all` keeps
+        // that write's error to itself: `flush` is what returns it (a full disk, an I/O error).
+        file.flush().await?;
+        file.sync_all().await?;
+        // Every write is done: close our handle before the file takes the log's name.
+        drop(file);
         let may_clear = |e: &io::Error| rename_may_clear(std::env::consts::OS, e);
         rename_retrying(|| tokio::fs::rename(&tmp, path), may_clear, RENAME_RETRY_WAIT).await
     }

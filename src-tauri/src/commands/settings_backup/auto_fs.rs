@@ -26,6 +26,10 @@ pub trait Fs: Send + Sync {
     fn remove_file(&self, path: &Path) -> io::Result<()>;
     /// Names of the regular files in `dir`: folders and symlinks are left out.
     fn file_names(&self, dir: &Path) -> io::Result<Vec<String>>;
+    /// Flush `dir`'s entries to the disk, so a rename in it survives a power loss.
+    fn sync_dir(&self, _dir: &Path) -> io::Result<()> {
+        Ok(())
+    }
 }
 
 pub struct StdFs;
@@ -65,6 +69,12 @@ impl Fs for StdFs {
             }
         }
         Ok(names)
+    }
+
+    // Windows cannot open a folder as a file, so there it stays a no-op.
+    #[cfg(unix)]
+    fn sync_dir(&self, dir: &Path) -> io::Result<()> {
+        std::fs::File::open(dir)?.sync_all()
     }
 }
 
@@ -139,7 +149,8 @@ pub fn store(io: &Io, dir: &Path, now: DateTime<Utc>, rand8: &str, data: &[u8], 
 }
 
 /// Write `data` to `dir/temp`, then rename it to `dir/name`. On any error the temp file is
-/// removed, so no partial backup is left.
+/// removed, so no partial backup is left. The folder is synced after the rename: `prune` deletes
+/// older backups next, and a new name lost to a power loss would leave fewer than `keep`.
 pub fn write_atomic(io: &Io, dir: &Path, name: &str, temp: &str, data: &[u8]) -> Result<u64, Problem> {
     let temp_path = dir.join(temp);
     let written = match io.fs.write_new(&temp_path, data) {
@@ -148,7 +159,14 @@ pub fn write_atomic(io: &Io, dir: &Path, name: &str, temp: &str, data: &[u8]) ->
         written => written,
     };
     match written.and_then(|()| io.retry(|| io.fs.rename(&temp_path, &dir.join(name)))) {
-        Ok(()) => Ok(data.len() as u64),
+        Ok(()) => {
+            // The file is in place already; a folder that cannot be synced does not fail the run.
+            if let Err(e) = io.fs.sync_dir(dir) {
+                let code = classify(e.kind(), e.raw_os_error(), io.os).code;
+                tracing::warn!(event = "auto_backup_dir_sync_failed", code);
+            }
+            Ok(data.len() as u64)
+        }
         Err(e) => {
             // A temp file this fails to remove is swept by a later run once it is an hour old.
             if let Err(left) = io.remove(&temp_path) {
