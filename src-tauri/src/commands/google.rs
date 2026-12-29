@@ -32,6 +32,9 @@ use super::accounts_sync::{emit_changed, AccountKind};
 use super::google_oauth;
 #[path = "google_token_error.rs"]
 mod token_error;
+#[cfg(test)]
+#[path = "google_delete_tests.rs"]
+mod delete_tests;
 use crate::db::Db;
 use crate::secrets;
 
@@ -668,36 +671,56 @@ pub async fn reauth_google_account(
 /// oldest remaining account is promoted to default.
 #[tauri::command]
 pub async fn delete_google_account(app: AppHandle, db: State<'_, Db>, id: String) -> Result<(), String> {
+    let promoted = delete_account(db.inner(), &id, secrets::delete_google_account_token).await?;
+    // The row is gone even when the promote failed: other windows drop it either way.
+    emit_changed(&app, AccountKind::Google);
+    promoted
+}
+
+/// `delete_google_account` with the Keychain delete passed in (a test fails it). The row goes
+/// first, so a failed delete keeps the token of an account still in the list; once the row is
+/// gone the token goes too, even when the promote fails (the inner `Err`).
+async fn delete_account<E>(
+    db: &Db,
+    id: &str,
+    delete_token: impl FnOnce(&str) -> Result<(), E>,
+) -> Result<Result<(), String>, String> {
     let was_default: Option<i64> =
         sqlx::query_scalar("SELECT is_default FROM google_accounts WHERE id = ?")
-            .bind(&id)
-            .fetch_optional(db.inner())
+            .bind(id)
+            .fetch_optional(db)
             .await
             .map_err(|e| e.to_string())?;
 
-    let _ = secrets::delete_google_account_token(&id);
     sqlx::query("DELETE FROM google_accounts WHERE id = ?")
-        .bind(&id)
-        .execute(db.inner())
+        .bind(id)
+        .execute(db)
         .await
         .map_err(|e| e.to_string())?;
 
-    if was_default == Some(1) {
-        if let Some(next_id) =
-            sqlx::query_scalar::<_, String>("SELECT id FROM google_accounts ORDER BY created_at LIMIT 1")
-                .fetch_optional(db.inner())
-                .await
-                .map_err(|e| e.to_string())?
-        {
-            sqlx::query("UPDATE google_accounts SET is_default = 1 WHERE id = ?")
-                .bind(&next_id)
-                .execute(db.inner())
-                .await
-                .map_err(|e| e.to_string())?;
+    let promoted = async {
+        if was_default == Some(1) {
+            if let Some(next_id) =
+                sqlx::query_scalar::<_, String>("SELECT id FROM google_accounts ORDER BY created_at LIMIT 1")
+                    .fetch_optional(db)
+                    .await
+                    .map_err(|e| e.to_string())?
+            {
+                sqlx::query("UPDATE google_accounts SET is_default = 1 WHERE id = ?")
+                    .bind(&next_id)
+                    .execute(db)
+                    .await
+                    .map_err(|e| e.to_string())?;
+            }
         }
+        Ok::<(), String>(())
     }
-    emit_changed(&app, AccountKind::Google);
-    Ok(())
+    .await;
+    // Only the event and the id: the store's error text can quote what it held.
+    if delete_token(id).is_err() {
+        tracing::warn!(event = "google_token_delete_failed", account_id = %id);
+    }
+    Ok(promoted)
 }
 
 /// Rename an account's label.

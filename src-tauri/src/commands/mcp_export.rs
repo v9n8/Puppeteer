@@ -89,12 +89,12 @@ pub async fn import_mcp_server(app: AppHandle, db: State<'_, Db>, path: String) 
     let mut export: McpServerExport =
         serde_json::from_str(&raw).map_err(|e| format!("Invalid MCP export file: {}", e))?;
 
-    let id = insert_import(db.inner(), &mut export).await?;
-
     // An empty value is stored as "", like a key added in the editor without one: the editor then
     // shows the key with an empty field to fill.
-    secrets::set_mcp_secrets(&id, &export.env, &export.headers)
-        .map_err(|e| format!("Failed to store secrets: {}", e))?;
+    let id = insert_import(db.inner(), &mut export, |id, env, headers| {
+        secrets::set_mcp_secrets(id, env, headers).map_err(|e| e.to_string())
+    })
+    .await?;
     mcp_changed(&app);
 
     let server = get_mcp_server(db, id).await?;
@@ -108,11 +108,25 @@ pub(crate) fn new_server_off_note(on_in_file: bool) -> Option<String> {
 }
 
 /// Saves `export` under a free name (append a suffix if taken, so import never clobbers), turned
-/// off: a file from someone else must not start with the next run because it says on.
-async fn insert_import(db: &Db, export: &mut McpServerExport) -> Result<String, String> {
+/// off: a file from someone else must not start with the next run because it says on. `store`
+/// writes the env / header values (the Keychain in the app); when it fails the row is deleted again,
+/// since a server without its secrets would run with no token.
+async fn insert_import(
+    db: &Db,
+    export: &mut McpServerExport,
+    store: impl FnOnce(&str, &HashMap<String, String>, &HashMap<String, String>) -> Result<(), String>,
+) -> Result<String, String> {
     export.name = unique_name(db, &export.name).await?;
     export.enabled = false;
-    insert_export(db, export).await
+    let id = insert_export(db, export).await?;
+    if let Err(e) = store(&id, &export.env, &export.headers) {
+        // No error text in the log: the store's error can quote what it was given.
+        if sqlx::query("DELETE FROM mcp_servers WHERE id = ?").bind(&id).execute(db).await.is_err() {
+            tracing::warn!(event = "mcp_import_cleanup_failed", server_id = %id);
+        }
+        return Err(format!("Failed to store secrets: {e}"));
+    }
+    Ok(id)
 }
 
 async fn unique_name(db: &Db, base: &str) -> Result<String, String> {
@@ -260,7 +274,7 @@ mod tests {
 
         let mut export = export_file(server(), None);
         assert!(export.enabled);
-        let id = insert_import(&db, &mut export).await.unwrap();
+        let id = insert_import(&db, &mut export, |_, _, _| Ok(())).await.unwrap();
         assert!(!crate::trash_kinds::mcp_server::live_server(&db, &id).await.unwrap().enabled);
 
         sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'a', '/a', 'c')")
@@ -276,5 +290,66 @@ mod tests {
             let on = crate::commands::mcp_effective::servers_on(&db, project).await.unwrap();
             assert!(!on.contains(&id), "{project:?}: {on:?}");
         }
+    }
+
+    async fn migrated_db() -> sqlx::SqlitePool {
+        let db = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+        db
+    }
+
+    /// A row without its secrets would run with no token once turned on; the user imports again.
+    #[tokio::test]
+    async fn a_failed_secret_store_leaves_no_server_row() {
+        let db = migrated_db().await;
+        let mut export = export_file(server(), None);
+        let err = insert_import(&db, &mut export, |_, _, _| Err("locked".into())).await.unwrap_err();
+        assert_eq!(err, "Failed to store secrets: locked");
+        let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM mcp_servers").fetch_one(&db).await.unwrap();
+        assert_eq!(rows, 0);
+    }
+
+    #[tokio::test]
+    async fn a_stored_import_keeps_its_row_and_writes_the_secrets_once() {
+        let db = migrated_db().await;
+        let env = map(&[("A", "fake-1"), ("B", "")]);
+        let headers = map(&[("Authorization", "Bearer fake")]);
+        let mut export = export_file(server(), Some((env.clone(), headers.clone())));
+        let calls = std::cell::RefCell::new(Vec::new());
+        let id = insert_import(&db, &mut export, |id, env, headers| {
+            calls.borrow_mut().push((id.to_string(), env.clone(), headers.clone()));
+            Ok(())
+        })
+        .await
+        .unwrap();
+        assert_eq!(calls.into_inner(), [(id.clone(), env, headers)]);
+        assert_eq!(crate::trash_kinds::mcp_server::live_server(&db, &id).await.unwrap().name, "docs");
+    }
+
+    /// The cleanup's own failure is logged, and the user still sees why the import failed.
+    #[tokio::test]
+    async fn a_failed_cleanup_is_logged_and_keeps_the_store_error() {
+        let db = migrated_db().await;
+        sqlx::query("CREATE TRIGGER no_delete BEFORE DELETE ON mcp_servers BEGIN SELECT RAISE(ABORT, 'locked'); END")
+            .execute(&db)
+            .await
+            .unwrap();
+        let (lines, _guard) = crate::log_capture::at(tracing::Level::INFO).with_second_dispatcher().start();
+
+        let mut export = export_file(server(), None);
+        let err = insert_import(&db, &mut export, |_, _, _| Err("fake-secret".into())).await.unwrap_err();
+
+        assert_eq!(err, "Failed to store secrets: fake-secret");
+        let id: String = sqlx::query_scalar("SELECT id FROM mcp_servers").fetch_one(&db).await.unwrap();
+        let text = lines.text();
+        let warned: Vec<&str> = text.lines().filter(|l| l.contains("mcp_import_cleanup_failed")).collect();
+        assert_eq!(warned.len(), 1, "{text}");
+        assert!(warned[0].contains(&format!("server_id={id}")), "{text}");
+        // The store's error text can quote what it was given.
+        assert!(!text.contains("fake-secret"), "{text}");
     }
 }
