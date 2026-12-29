@@ -12,11 +12,29 @@ pub const MAX_ITEMS: usize = 20;
 /// Characters shown per item; a longer one ends with `…`.
 pub const MAX_CHARS: usize = 200;
 /// A rule for one of these with no specifier, or only a wildcard, lets the project run any
-/// command, fetch any URL or write any file without asking.
+/// command, fetch any URL or write any file without asking; so does `Bash` for an interpreter
+/// with any arguments.
 const BROAD_TOOLS: [&str; 6] = ["Bash", "WebFetch", "Edit", "Write", "MultiEdit", "NotebookEdit"];
 /// The ones whose rule takes a path.
 const FILE_TOOLS: [&str; 4] = ["Edit", "Write", "MultiEdit", "NotebookEdit"];
+/// Shells, runtimes and launchers: allowed with any arguments, one runs any code
+/// (`node -e …`, `sh -c …`), however narrow the rule looks.
+const INTERPRETERS: [&str; 18] = [
+    "bash", "sh", "zsh", "dash", "fish", "python", "python3", "node", "npx", "bun", "bunx", "deno", "ruby", "perl", "env", "xargs",
+    "eval", "exec",
+];
+/// The one flag an interpreter takes its code inline with; allowed before the wildcard.
+const CODE_FLAGS: [&str; 4] = ["-c", "-e", "-lc", "--eval"];
+/// Env names that make the shell, the loader, node, python or git run code the project
+/// picks around every command. Upper case; matched case-insensitively.
+const RISKY_ENV: [&str; 12] = [
+    "BASH_ENV", "ENV", "ZDOTDIR", "PATH", "LD_PRELOAD", "LD_LIBRARY_PATH", "DYLD_INSERT_LIBRARIES", "DYLD_LIBRARY_PATH",
+    "NODE_OPTIONS", "PYTHONSTARTUP", "GIT_SSH_COMMAND", "GIT_EXEC_PATH",
+];
 
+/// One shown entry. `broad`: it lets the project run any command or code, fetch any URL or
+/// write anywhere without asking (a wide rule or directory, or a risky env name); the dialog
+/// labels it and lists it first.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct TrustItem {
     pub text: String,
@@ -49,8 +67,9 @@ pub(super) fn for_keys(file: &str, map: &Map<String, Value>, keys: &[&str]) -> V
 fn raw_items(key: &str, value: &Value) -> Vec<(String, bool)> {
     let plain = |text: String| vec![(text, false)];
     match (key, value) {
-        // Only the names: an env value is never read into a string.
-        ("env", Value::Object(vars)) => vars.keys().map(|name| (name.clone(), false)).collect(),
+        // Only the names: an env value is never read into a string. A name that makes every
+        // command run the project's code ([`RISKY_ENV`]) is flagged.
+        ("env", Value::Object(vars)) => vars.keys().map(|name| (name.clone(), RISKY_ENV.contains(&name.to_ascii_uppercase().as_str()))).collect(),
         ("env", _) => Vec::new(),
         ("permissions.allow", Value::Array(rules)) => list(rules, broad_rule),
         ("permissions.additionalDirectories", Value::Array(dirs)) => list(dirs, broad_dir),
@@ -151,7 +170,9 @@ fn shown(text: &str) -> String {
 
 /// `Bash`, `Bash(*)`, `Bash(:*)`, `WebFetch(domain:*)` and the like: a broad tool with no
 /// specifier, or one made only of wildcards; or a file-writing tool over the whole disk
-/// (`Edit(//**)`) or the home folder (`Write(~/**)`). Case-sensitive, like the CLI's rules.
+/// (`Edit(//**)`) or the home folder (`Write(~/**)`); or `Bash` for an interpreter allowed any
+/// arguments (`Bash(node:*)`, [`interpreter_rule`]). The tool name is case-sensitive, like the
+/// CLI's rules; the interpreter name is not (see [`interpreter_rule`]).
 fn broad_rule(rule: &str) -> bool {
     let rule = rule.trim();
     let (tool, spec) = match rule.split_once('(') {
@@ -166,7 +187,25 @@ fn broad_rule(rule: &str) -> bool {
     BROAD_TOOLS.contains(&tool)
         && (spec.chars().all(|c| matches!(c, '*' | ':' | ' '))
             || (tool == "WebFetch" && spec.trim() == "domain:*")
-            || (FILE_TOOLS.contains(&tool) && whole_tree()))
+            || (FILE_TOOLS.contains(&tool) && whole_tree())
+            || (tool == "Bash" && interpreter_rule(spec)))
+}
+
+/// `Bash(node:*)`, `Bash(sh -c *)`, `Bash(/usr/bin/env:*)`, `Bash(python3.12*)`: an interpreter
+/// (named by its last path segment), then at most one inline-code flag, then only wildcards
+/// with at least one `*`. `Bash(node script.js)` or `Bash(npx prettier:*)` stay narrow, and so
+/// does `Bash(node)`: a rule without `*` matches only that exact command.
+fn interpreter_rule(spec: &str) -> bool {
+    let spec = spec.trim_start();
+    // The command word ends at a space, the `:` of `cmd:*`, or a `*` glued to it (`node*`).
+    let end = spec.find(|c: char| c.is_whitespace() || c == ':' || c == '*').unwrap_or(spec.len());
+    let (word, rest) = spec.split_at(end);
+    // Case-insensitive: macOS' default file system runs `Node` as `node`.
+    let name = word.rsplit('/').next().unwrap_or(word).to_ascii_lowercase();
+    let known = INTERPRETERS.contains(&name.as_str())
+        || name.strip_prefix("python3.").is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+    let wild = |s: &str| s.contains('*') && s.chars().all(|c| matches!(c, '*' | ':' | ' '));
+    known && (wild(rest) || CODE_FLAGS.iter().any(|flag| rest.trim_start().strip_prefix(flag).is_some_and(wild)))
 }
 
 /// The whole disk (`/`, a Windows drive root such as `C:\`) or the home folder.

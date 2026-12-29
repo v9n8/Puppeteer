@@ -101,6 +101,59 @@ fn broad_rules_are_flagged() {
 }
 
 #[test]
+fn interpreter_rules_and_risky_env_names_are_flagged() {
+    for rule in [
+        "Bash(node:*)", "Bash(sh -c:*)", "Bash(bash *)", "Bash(python3:*)", "Bash(/usr/bin/env:*)", "Bash(npx:*)", "Bash(xargs:*)",
+        "Bash(python3.12:*)", "Bash(bash -lc:*)", "Bash(node -e *)", "Bash(node --eval:*)", "Bash(node*)", "Bash(Node:*)",
+        "Bash( zsh:* )", "Bash(./node:*)",
+    ] {
+        assert!(broad_rule(rule), "{rule}");
+    }
+    // Every interpreter of the spec, copied here so dropping one from the code turns this red.
+    for name in [
+        "bash", "sh", "zsh", "dash", "fish", "python", "python3", "python3.12", "node", "npx", "bun", "bunx", "deno", "ruby", "perl", "env",
+        "xargs", "eval", "exec",
+    ] {
+        assert!(broad_rule(&format!("Bash({name}:*)")), "{name}");
+    }
+    // Narrow: a script or subcommand after the name, an unlisted name, no `*`, two flags.
+    for rule in [
+        "Bash(node script.js)", "Bash(python3 -m pytest:*)", "Bash(npx prettier:*)", "Bash(git:*)", "Bash(nodemon:*)", "Bash(node)",
+        "Bash(sh -c)", "Bash(sh -x:*)", "Bash(sh -c -e:*)", "Bash(python3.:*)", "Bash(python3-config:*)", "Bash(envsubst:*)",
+        "Bash(git -c:*)", "Bash(node -e console.log(1))", "bash(node:*)", "Read(node:*)", "WebFetch(node:*)",
+    ] {
+        assert!(!broad_rule(rule), "{rule}");
+    }
+    let d = allow(vec![json!("Bash(npm test)"), json!("Bash(node:*)")]);
+    assert_eq!(d.items.iter().map(|i| (i.text.as_str(), i.broad)).collect::<Vec<_>>(), [
+        ("Bash(node:*)", true),
+        ("Bash(npm test)", false)
+    ]);
+
+    let env = detail(json!({ "env": { "BASH_ENV": "x", "NODE_ENV": "y", "ld_preload": "z" } }), "env");
+    assert_eq!(env.items.iter().map(|i| (i.text.as_str(), i.broad)).collect::<Vec<_>>(), [
+        ("BASH_ENV", true),
+        ("ld_preload", true),
+        ("NODE_ENV", false)
+    ]);
+    let shown = serde_json::to_string(&env).unwrap();
+    for value in ["\"x\"", "\"y\"", "\"z\""] {
+        assert!(!shown.contains(value), "{value} in {shown}");
+    }
+    let risky = [
+        "BASH_ENV", "ENV", "ZDOTDIR", "PATH", "LD_PRELOAD", "LD_LIBRARY_PATH", "DYLD_INSERT_LIBRARIES", "DYLD_LIBRARY_PATH",
+        "NODE_OPTIONS", "PYTHONSTARTUP", "GIT_SSH_COMMAND", "GIT_EXEC_PATH",
+    ];
+    for name in risky.iter().flat_map(|n| [n.to_string(), n.to_ascii_lowercase()]) {
+        let d = detail(json!({ "env": { name.clone(): "v" } }), "env");
+        assert!(d.items[0].broad, "{name}");
+    }
+    for name in ["PATHX", "MY_PATH", "NODE_ENV", "ENVIRONMENT"] {
+        assert!(!detail(json!({ "env": { name: "v" } }), "env").items[0].broad, "{name}");
+    }
+}
+
+#[test]
 fn the_cap_never_hides_a_broad_rule() {
     let mut rules: Vec<Value> = (0..30).map(|n| json!(format!("Bash(task {n})"))).collect();
     rules.insert(25, json!("Bash(*)"));
@@ -174,7 +227,7 @@ fn each_key_reads_its_own_shape() {
     ] {
         assert!(texts(&hooks).contains(&want), "{want} not in {:?}", texts(&hooks));
     }
-    assert!(hooks.items.iter().all(|i| !i.broad), "only allow rules and directories are flagged");
+    assert!(hooks.items.iter().all(|i| !i.broad), "hooks are never flagged");
 
     let plugins = detail(json!({ "enabledPlugins": { "a@m": true, "b@m": false, "c@m": ["x"] } }), "enabledPlugins");
     assert_eq!(texts(&plugins), ["a@m", "c@m"]);
