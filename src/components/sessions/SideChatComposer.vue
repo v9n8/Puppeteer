@@ -24,6 +24,7 @@ import { quoteSourceLoadable } from '@/lib/liveQuoteJump'
 import { fileQuote, type DraftQuote, type DraftQuoteLink } from '@/lib/quote'
 import { registerQuoteComposer } from '@/lib/quoteAppend'
 import { draftAfterSend, sideChatCanSend } from '@/lib/sideChat'
+import { sideTurnBusy, sideTurnSettled } from '@/lib/sideChatTurn'
 import { sideChatDraftQuoteLink } from '@/lib/sideChatQuoteLink'
 import {
   giveBackSideChatDraft, overSideChat, registerSideChatComposer, sideChatHidesSlash, sideChatOutgoing, sideChatSlashAction,
@@ -53,7 +54,7 @@ const { t } = useI18n()
 const { toastError } = useFeatureErrorToast()
 const session = useRunSession()
 const { toast, currentRun, shownHasMessage, jumpToQuote, openFile } = session
-const { state, tab, side, sideRunning, send, stop, inWindow, quoteSideChats, jumpToSideChatQuote } = useSideChat()
+const { state, tab, side, sideTurnNow, sideBgTasks, send, stop, inWindow, quoteSideChats, jumpToSideChatQuote } = useSideChat()
 const { pickerProps, onModel, onEffort, onMode, onAccount } = useSideChatPicker()
 const drafts = useChatDraftsStore()
 
@@ -128,7 +129,7 @@ const engine = computed(() => side.value?.engine ?? currentRun.value?.engine ?? 
 const attachments = computed(() => pendingImages.value.length + pendingFiles.value.length + draftQuotes.value.length)
 const canSendWith = (text: string) => sideChatCanSend({
   hasSide: !!side.value, text, attachments: attachments.value, sending: !!tab.value?.sending,
-  sideRunning: sideRunning.value, held: tab.value?.held != null,
+  sideRunning: sideTurnBusy(sideTurnNow.value), held: tab.value?.held != null,
 })
 const canSend = computed(() => canSendWith(draft.value))
 // Where each quote card leads (SE-51): the side chat's own answer to its log,
@@ -233,9 +234,10 @@ watch(() => draft.value.includes('@'), (hasAt) => {
   if (hasAt) void mention.ensureProjectFiles()
 }, { immediate: true })
 // A side turn may have made or removed files: the `@` list picks them up (the
-// mention composable refreshes on the main turn's end only).
-watch(sideRunning, (running, was) => {
-  if (was && !running) void mention.ensureProjectFiles(true)
+// mention composable refreshes on the main turn's end only). At the turn's end,
+// not only when background tasks let the process close.
+watch(sideTurnNow, (now, was) => {
+  if (sideTurnSettled(was, now)) void mention.ensureProjectFiles(true)
 })
 
 // Keep each list's keyboard row in view.
@@ -291,6 +293,13 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="rootEl" class="shrink-0 border-t border-border p-2">
+    <!-- Turn over, only background tasks keep the side run live (SE-55): Send works; this ends them. -->
+    <div v-if="sideTurnNow === 'waiting'" class="mb-1 flex items-center gap-2 text-xs text-muted-foreground">
+      <span class="min-w-0 flex-1 truncate">{{ t('run.sideChat.waitingBackground', { count: sideBgTasks }) }}</span>
+      <Button variant="ghost" size="sm" class="shrink-0" :title="t('run.sideChat.stopBackgroundTip')" @click="stop">
+        {{ t('run.sideChat.stopBackground') }}
+      </Button>
+    </div>
     <div class="relative">
       <!-- Slash-command palette (anchored above the textarea) -->
       <div
@@ -518,10 +527,16 @@ onBeforeUnmount(() => {
             @select-mode="onMode"
           />
           <span class="flex-1" />
-          <Button v-if="sideRunning" variant="outline" class="shrink-0" @click="stop">
+          <Button v-if="sideTurnBusy(sideTurnNow)" variant="outline" class="shrink-0" @click="stop">
             <Square class="h-4 w-4" fill="currentColor" />{{ t('run.sideChat.stop') }}
           </Button>
-          <Button v-else class="shrink-0" :title="t('run.sideChat.keysHint')" :disabled="!canSend" @click="submit">
+          <Button
+            v-else
+            class="shrink-0"
+            :title="sideTurnNow === 'waiting' ? t('run.sendNowTitle') : t('run.sideChat.keysHint')"
+            :disabled="!canSend"
+            @click="submit"
+          >
             <Send class="h-3.5 w-3.5" />{{ t('run.sideChat.send') }}
           </Button>
         </div>

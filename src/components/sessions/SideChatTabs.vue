@@ -16,7 +16,7 @@ import { useSideChat } from './useSideChat'
 const { t } = useI18n()
 const { confirm } = useConfirm()
 const {
-  state, tabs, tab, side, canAddTab, canAddToSession, tabRunning, addTab, selectTab, hide, trash, keep, addToSession,
+  state, tabs, tab, side, canAddTab, canAddToSession, tabTurn, addTab, selectTab, hide, trash, keep, addToSession,
   inWindow, canMove, detach, dock,
 } = useSideChat()
 // The move waits for a tab being opened or sent (its fork or message would land in the other window).
@@ -33,6 +33,11 @@ function setTabEl(key: string, el: unknown) {
 
 function titleOf(at: SideChatTab): string {
   return sideChatTabTitle(at) ?? t('run.sideChat.untitled')
+}
+
+// The hover title also says when a tab only waits on background tasks (SE-55).
+function tabTitle(at: SideChatTab): string {
+  return tabTurn(at) === 'waiting' ? `${titleOf(at)} — ${t('run.waitingBackground')}` : titleOf(at)
 }
 
 // A tab whose fork failed, is still made or waits has no side chat: it closes without asking.
@@ -88,14 +93,15 @@ watch(() => state.value?.activeKey, (key) => {
         :aria-selected="at.key === state?.activeKey"
         :aria-controls="at.key === state?.activeKey ? SIDE_CHAT_TAB_PANEL_ID : undefined"
         :tabindex="at.key === tabStop ? 0 : -1"
-        :title="titleOf(at)"
+        :title="tabTitle(at)"
         class="flex max-w-[9rem] shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded px-2 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         :class="at.key === state?.activeKey ? 'bg-primary/15 font-semibold text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground'"
         @click="selectTab(at.key)"
         @keydown="onKeydown($event, at.key)"
       >
         <Spinner v-if="at.phase === 'opening'" size="xs" class="shrink-0" :aria-label="t('run.sideChat.opening')" />
-        <Spinner v-else-if="tabRunning(at)" size="xs" class="shrink-0" :aria-label="t('run.sideChat.running')" />
+        <Spinner v-else-if="tabTurn(at) === 'turn'" size="xs" class="shrink-0" :aria-label="t('run.sideChat.running')" />
+        <Hourglass v-else-if="tabTurn(at) === 'waiting'" class="h-3 w-3 shrink-0" role="img" :aria-label="t('run.waitingBackground')" />
         <Hourglass v-else-if="at.phase === 'wait' || at.held !== null" class="h-3 w-3 shrink-0" />
         <span class="truncate">{{ titleOf(at) }}</span>
       </button>

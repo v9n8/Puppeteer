@@ -30,7 +30,7 @@ const { t } = useI18n()
 // `fill`: its own window (SE-41), the panel takes the whole width.
 const props = defineProps<{ fill?: boolean }>()
 const { renderText, fileMatcher, fileExists, pathChecker, fileListVersion, openFile, project, composerEl } = useRunSession()
-const { state, tab, side, sideRunning, entries, contextLost, bringBack, quoteHere, quoteReveal, show } = useSideChat()
+const { state, tab, side, sideTurnNow, entries, contextLost, bringBack, quoteHere, quoteReveal, show } = useSideChat()
 // Beside the session its width is the user's, dragged on its left edge.
 const panes = useRunPanes()
 // Sent messages' quote cards: the side log works out their links itself (the rows' offsets are the side log's).
@@ -101,7 +101,7 @@ const { onLogScroll } = useSideChatFollow(logEl, () => tab.value?.key, () => ent
         v-if="side && entries.length"
         :entries="entries"
         :run-id="side.id"
-        :running="sideRunning"
+        :running="sideTurnNow === 'turn'"
         :render-text="renderText"
         :file-matcher="fileMatcher"
         :file-exists="fileExists"

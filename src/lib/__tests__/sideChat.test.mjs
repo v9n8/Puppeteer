@@ -185,7 +185,7 @@ test('wiring: no "finished" notification for a side chat; the panel and a restor
   assert.ok(at > 0 && notifier.indexOf('sideChats.ids.has(runId)', at) > at, 'notifyRunFinished skips side chats')
   const panel = src('../../components/sessions/SideChatPanel.vue')
   const composer = src('../../components/sessions/SideChatComposer.vue')
-  assert.match(composer, /sideRunning: sideRunning\.value, held: tab\.value\?\.held != null,/)
+  assert.match(composer, /sideRunning: sideTurnBusy\(sideTurnNow\.value\), held: tab\.value\?\.held != null,/)
   assert.match(composer, /if \(!canSendWith\(text\)\) return false/)
   assert.match(composer, /draft\.value = draftAfterSend\(sent\.text, false, draft\.value\)/)
   // Only its own send locks the box: a held message going out in the background does not.
@@ -494,7 +494,7 @@ test('wiring: the tab strip is a roving tab list; a tab being made says so, not 
   assert.match(tabs, /sideChatTabNeighbour\(tabs\.value, key, e\.key === 'ArrowRight' \? 1 : -1\)/)
   assert.match(tabs, /:aria-controls="at\.key === state\?\.activeKey \? SIDE_CHAT_TAB_PANEL_ID : undefined"/)
   assert.match(tabs, /<Spinner v-if="at\.phase === 'opening'"[^>]*t\('run\.sideChat\.opening'\)/)
-  assert.match(tabs, /<Spinner v-else-if="tabRunning\(at\)"[^>]*t\('run\.sideChat\.running'\)/)
+  assert.match(tabs, /<Spinner v-else-if="tabTurn\(at\) === 'turn'"[^>]*t\('run\.sideChat\.running'\)/)
   // Every tab has a trash: with a side chat it asks; without one it just closes the tab.
   assert.match(tabs, /v-if="trashStep === 'confirm'"/)
   assert.match(tabs, /v-else-if="trashStep === 'drop'"[\s\S]*?run\.sideChat\.closeTab/)

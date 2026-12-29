@@ -186,7 +186,7 @@ test('wiring: the panel holds only the composer; sends carry images and quotes; 
   assert.match(composer, /registerSideChatComposer\(\{ key: \(\) => props\.draftKey, restore: restoreSent \}\)/)
   // The height cap follows panel resizes; a side turn's end refreshes the `@` file list.
   assert.match(composer, /panelObserver\.observe\(panel\)/)
-  assert.match(composer, /if \(was && !running\) void mention\.ensureProjectFiles\(true\)/)
+  assert.match(composer, /if \(sideTurnSettled\(was, now\)\) void mention\.ensureProjectFiles\(true\)/)
   assert.match(composer, /overSideChat\(x, y\)/)
   const chat = src('../../components/sessions/useSideChat.ts')
   assert.match(chat, /live\.pushUser\(s\.id, s\.project_id, text, msg\.images\)/)
@@ -218,5 +218,5 @@ test('no key hint beside Send: the keys are in the Send button\'s hover text', a
   const composer = readFileSync(new URL('../../components/sessions/SideChatComposer.vue', import.meta.url), 'utf8')
   assert.doesNotMatch(composer, /⏎/)
   assert.equal(composer.match(/t\('run\.sideChat\.keysHint'\)/g)?.length, 1)
-  assert.match(composer, /<Button v-else class="shrink-0" :title="t\('run\.sideChat\.keysHint'\)" :disabled="!canSend" @click="submit">/)
+  assert.match(composer, /<Button\s+v-else\s+class="shrink-0"\s+:title="sideTurnNow === 'waiting' \? t\('run\.sendNowTitle'\) : t\('run\.sideChat\.keysHint'\)"\s+:disabled="!canSend"\s+@click="submit"\s*>/)
 })

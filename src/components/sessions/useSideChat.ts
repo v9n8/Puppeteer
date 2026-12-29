@@ -30,6 +30,7 @@ import {
   sideChatStep, sideChatMissingTabs, sideChatTabBack, sideChatTabsOnHide, sideChatVisibleEntries,
   type SideChat, type SideChatPicks, type SideChatTab,
 } from '@/lib/sideChat'
+import { sideBgCount, sideTurn, sideTurnBusy, sideTurnSettled, type SideTurn } from '@/lib/sideChatTurn'
 import type { StreamEntry } from '@/lib/streamEvents'
 import { EVT_TRASH_CHANGED } from '@/lib/trash'
 import { backendErrorText } from '@/lib/backendError'
@@ -43,6 +44,9 @@ import { useSideChatWindow } from './useSideChatWindow'
 const STOP_WAIT_MS = 5000
 // A Rewind holds the log for a few ms: the one retry of an open it refused waits this long.
 const OPEN_RETRY_MS = 300
+// The backend flushes the run log every 500 ms (runs/sidecar.rs), so a read right
+// at the snapshot's turn end could miss the turn's last rows.
+const SIDE_LOG_SETTLE_MS = 1000
 
 const SIDE_CHAT: InjectionKey<SideChatApi> = Symbol('sideChat')
 
@@ -71,6 +75,18 @@ export function provideSideChat(session: RunSession) {
     return !!at.side && (live.sessions.get(at.side.id)?.status ?? at.side.status) === 'running'
   }
   const sideRunning = computed(() => !!tab.value && tabRunning(tab.value))
+  // A live side run may only wait on background tasks its turn left (SE-55): the
+  // tab, the composer and the log read this; hide and trash keep `tabRunning`.
+  function tabTurn(at: SideChatTab): SideTurn {
+    if (!at.side) return 'idle'
+    const s = live.sessions.get(at.side.id)
+    return sideTurn(s?.status ?? at.side.status, s?.background)
+  }
+  const sideTurnNow = computed<SideTurn>(() => (tab.value ? tabTurn(tab.value) : 'idle'))
+  const sideBgTasks = computed(() => {
+    const s = side.value ? live.sessions.get(side.value.id) : undefined
+    return sideBgCount(s?.status ?? side.value?.status, s?.background)
+  })
 
   // The active tab's turns from its log, then what streamed since that read.
   const history = shallowRef<StreamEntry[]>([])
@@ -377,6 +393,8 @@ export function provideSideChat(session: RunSession) {
         await runsStore.resumeRun(s.id, a.permissionMode, a.model, false, a.effort, a.style)
       }
       await runsStore.sendUserMessage(s.id, text, msg.images, undefined, msg.quotes)
+      // Sent into a live process waiting on background tasks: a turn runs from now.
+      if (before === 'running') live.noteTurnSent(s.id)
       return true
     } catch (e) {
       live.setStatus(s.id, before)
@@ -393,7 +411,7 @@ export function provideSideChat(session: RunSession) {
     const s = tab.side
     const run = currentRun.value
     const can = sideChatCanSend({
-      hasSide: true, text: msg.prompt, attachments: msg.images.length, sending: tab.sending, sideRunning: tabRunning(tab),
+      hasSide: true, text: msg.prompt, attachments: msg.images.length, sending: tab.sending, sideRunning: sideTurnBusy(tabTurn(tab)),
       held: tab.held !== null,
     })
     if (!s || !run || !can) return false
@@ -668,9 +686,15 @@ export function provideSideChat(session: RunSession) {
     await sendHeld(id)
   })
 
-  // A side turn ended: read its log again, the live copy only holds what follows.
-  watch(sideRunning, (running, was) => {
-    if (!running && was && side.value) void loadHistory(side.value)
+  // A side turn ended, or its process closed after waiting on background tasks:
+  // read its log again, the live copy only holds what follows. A turn begun
+  // before the settle delay is over reads it at its own end.
+  watch(sideTurnNow, (now, was) => {
+    const s = side.value
+    if (!s || !sideTurnSettled(was, now)) return
+    setTimeout(() => {
+      if (side.value?.id === s.id && sideTurnNow.value !== 'turn') void loadHistory(s)
+    }, SIDE_LOG_SETTLE_MS)
   })
 
   /**
@@ -734,6 +758,7 @@ export function provideSideChat(session: RunSession) {
   const api = {
     ...quoteJump,
     state, tabs, tab, side, shown, available, canAddTab, canAddToSession, mainRunning, sideRunning, entries, contextLost, tabRunning,
+    tabTurn, sideTurnNow, sideBgTasks,
     toggle, show, newTab, openDraft, addTab, selectTab, send, ask, stop, hide, trash, keep, bringBack, quoteHere, addToSession,
     inWindow: win.inWindow, canMove: win.canMove, detach: win.detach, dock: win.dock,
   }
