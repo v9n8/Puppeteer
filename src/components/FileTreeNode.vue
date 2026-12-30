@@ -208,6 +208,7 @@ async function dragOut() {
       v-if="isEditing"
       ref="inputEl"
       v-model="draft"
+      :aria-label="t('files.tree.rename')"
       class="flex-1 min-w-0 bg-background border border-primary/60 rounded px-1 py-0 text-xs text-foreground outline-none focus:ring-1 focus:ring-ring"
       @click.stop
       @keydown.enter="enterUnlessIme($event, () => finish(true))"

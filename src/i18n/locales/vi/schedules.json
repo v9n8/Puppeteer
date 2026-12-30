@@ -69,7 +69,8 @@
     "kind": "Lặp lại",
     "everyMinutes": "Số phút",
     "time": "Giờ",
-    "onceAt": "Ngày giờ"
+    "onceAt": "Ngày giờ",
+    "weekdays": "Các ngày"
   },
   "formError": {
     "name": "Nhập tên (tối đa 200 ký tự).",

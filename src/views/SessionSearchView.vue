@@ -15,7 +15,7 @@ import { computed, nextTick, onActivated, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { Search, X } from 'lucide-vue-next'
-import { AppSelect, Banner, Button, Input, PageHeader } from '@/components/ui'
+import { AppSelect, Badge, Banner, Button, Input, PageHeader } from '@/components/ui'
 import { useActivatedRefresh } from '@/composables/useActivatedRefresh'
 import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import { useProjectsStore } from '@/stores/projects'
@@ -35,6 +35,7 @@ import {
 } from '@/lib/sessionSearch'
 import { moveCursor, type CursorKey } from '@/lib/listCursor'
 import { isImeKey } from '@/lib/imeKey'
+import { engineLabel } from '@/lib/skillRows'
 
 defineOptions({ name: 'SessionSearchView' })
 
@@ -225,7 +226,7 @@ function openHit(g: SessionHitGroup, offset: number) {
               <X class="h-3.5 w-3.5" />
             </Button>
           </div>
-          <AppSelect v-model="projectFilter" :options="projectOptions" class="w-40 shrink-0" />
+          <AppSelect v-model="projectFilter" size="md" :options="projectOptions" :aria-label="t('item.fieldProject')" class="w-40 shrink-0" />
         </div>
 
         <Banner v-if="error" tone="destructive">{{ error }}</Banner>
@@ -257,14 +258,14 @@ function openHit(g: SessionHitGroup, offset: number) {
                 <span class="flex items-center gap-2">
                   <span class="min-w-0 truncate font-semibold">{{ runLabel(m.title, m.run_type) }}</span>
                   <span class="ml-auto shrink-0 truncate text-2xs text-muted-foreground">{{ m.project_name }}</span>
-                  <span class="shrink-0 rounded bg-muted px-1.5 py-0.5 text-2xs capitalize text-muted-foreground">{{ m.engine }}</span>
+                  <Badge size="xs" class="shrink-0">{{ engineLabel(m.engine) }}</Badge>
                   <span class="shrink-0 text-2xs tabular-nums text-muted-foreground" :title="formatRunTimestamp(m.activity_at)">
                     {{ relativeAge(m.activity_at, t('run.relNow')) }}
                   </span>
                 </span>
                 <span class="mt-0.5 flex items-center gap-2 text-2xs text-muted-foreground">
                   <span class="min-w-0 truncate font-mono"><mark class="rounded-sm bg-primary/25 text-foreground">{{ m.matched_id.slice(0, m.prefix_len) }}</mark>{{ m.matched_id.slice(m.prefix_len) }}</span>
-                  <span v-if="m.via_side_chat" class="shrink-0 rounded bg-muted px-1.5 py-0.5">{{ t('sessionSearch.viaSideChat') }}</span>
+                  <Badge v-if="m.via_side_chat" size="xs" class="shrink-0">{{ t('sessionSearch.viaSideChat') }}</Badge>
                 </span>
               </button>
             </div>
@@ -282,7 +283,7 @@ function openHit(g: SessionHitGroup, offset: number) {
               <span class="min-w-0 truncate font-semibold" :title="runLabel(g.title, g.runType)">{{ runLabel(g.title, g.runType) }}</span>
               <span class="shrink-0 text-2xs text-muted-foreground">({{ g.hits.length }})</span>
               <span class="ml-auto shrink-0 truncate text-2xs text-muted-foreground">{{ g.projectName }}</span>
-              <span class="shrink-0 rounded bg-muted px-1.5 py-0.5 text-2xs capitalize text-muted-foreground">{{ g.engine }}</span>
+              <Badge size="xs" class="shrink-0">{{ engineLabel(g.engine) }}</Badge>
               <span class="shrink-0 text-2xs tabular-nums text-muted-foreground" :title="formatRunTimestamp(g.activityAt)">
                 {{ relativeAge(g.activityAt, t('run.relNow')) }}
               </span>

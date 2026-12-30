@@ -579,13 +579,13 @@ const stepClass = (i: number) => streamEntryMemo.entryStepClass(memoView.value, 
         <div class="flex items-center gap-2 text-muted-foreground">
           <span class="h-px flex-1 bg-border" />
           <button
-            class="inline-flex items-center gap-1.5 text-2xs font-medium uppercase tracking-wide hover:text-foreground transition-colors"
+            class="inline-flex items-center gap-1.5 text-2xs font-medium hover:text-foreground transition-colors"
             :title="entry.summary ? (expandedCompacts.has(i) ? t('streamLog.hideSummary') : t('streamLog.showSummary')) : undefined"
             @click="entry.summary && toggleCompact(i)"
           >
             <Archive class="h-3 w-3" />
             {{ t('streamLog.contextCompacted') }}
-            <span v-if="entry.preTokens" class="font-mono normal-case tracking-normal tabular-nums">{{ compactTokensText(entry) }}</span>
+            <span v-if="entry.preTokens" class="font-mono tabular-nums">{{ compactTokensText(entry) }}</span>
             <ChevronRight v-if="entry.summary" class="h-3 w-3 transition-transform" :class="expandedCompacts.has(i) ? 'rotate-90' : ''" />
           </button>
           <span class="h-px flex-1 bg-border" />

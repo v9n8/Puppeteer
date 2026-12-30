@@ -563,6 +563,7 @@ function openForAccount(url: string) {
                   :options="LEAD_OPTIONS"
                   size="sm"
                   class="w-28"
+                  :aria-label="t('calendar.view.remindBefore')"
                   @update:model-value="v => store.setReminderLeadMin(Number(v))"
                 />
               </div>
@@ -657,7 +658,7 @@ function openForAccount(url: string) {
               <CalendarRange class="h-4 w-4" />
             </div>
             <div class="min-w-0 flex-1">
-              <div class="text-2xs uppercase tracking-wide text-muted-foreground">{{ t('calendar.view.date') }}</div>
+              <div class="text-2xs text-muted-foreground">{{ t('calendar.view.date') }}</div>
               <div class="text-sm text-foreground">{{ dateLabel }}</div>
               <div v-if="lunarDateLabel" class="text-xs text-muted-foreground">{{ lunarDateLabel }}</div>
             </div>
@@ -669,7 +670,7 @@ function openForAccount(url: string) {
               <Clock class="h-4 w-4" />
             </div>
             <div class="min-w-0 flex-1">
-              <div class="text-2xs uppercase tracking-wide text-muted-foreground">{{ t('calendar.view.time') }}</div>
+              <div class="text-2xs text-muted-foreground">{{ t('calendar.view.time') }}</div>
               <div class="text-sm text-foreground flex items-center gap-2 flex-wrap">
                 <span>{{ timeLabel }}</span>
                 <span v-if="durationLabel" class="inline-flex items-center gap-1 text-xs text-muted-foreground">
@@ -690,7 +691,7 @@ function openForAccount(url: string) {
               <MapPin class="h-4 w-4" />
             </div>
             <div class="min-w-0 flex-1">
-              <div class="text-2xs uppercase tracking-wide text-muted-foreground">{{ t('calendar.view.location') }}</div>
+              <div class="text-2xs text-muted-foreground">{{ t('calendar.view.location') }}</div>
               <div class="text-sm text-primary group-hover:underline break-words">{{ store.translated(selected.location) }}</div>
             </div>
           </a>
@@ -701,7 +702,7 @@ function openForAccount(url: string) {
               <User class="h-4 w-4" />
             </div>
             <div class="min-w-0 flex-1">
-              <div class="text-2xs uppercase tracking-wide text-muted-foreground">{{ t('calendar.view.account') }}</div>
+              <div class="text-2xs text-muted-foreground">{{ t('calendar.view.account') }}</div>
               <div class="mt-0.5 flex flex-wrap items-center gap-1.5">
                 <span class="inline-flex items-center gap-1.5 text-sm text-foreground">
                   <span class="h-2 w-2 rounded-full" :style="{ backgroundColor: store.colorFor(selected.account_id) }" />
@@ -715,7 +716,7 @@ function openForAccount(url: string) {
 
         <!-- Description -->
         <div v-if="descSegments.length" class="px-5 py-4 border-t border-border/60">
-          <div class="mb-2 flex items-center gap-2 text-2xs uppercase tracking-wide text-muted-foreground">
+          <div class="mb-2 flex items-center gap-2 text-2xs text-muted-foreground">
             <AlignLeft class="h-3.5 w-3.5" />
             {{ t('calendar.view.description') }}
           </div>
@@ -734,7 +735,7 @@ function openForAccount(url: string) {
 
         <!-- Attachments -->
         <div v-if="selected.attachments.length" class="px-5 py-4 border-t border-border/60">
-          <div class="mb-2 flex items-center gap-2 text-2xs uppercase tracking-wide text-muted-foreground">
+          <div class="mb-2 flex items-center gap-2 text-2xs text-muted-foreground">
             <Paperclip class="h-3.5 w-3.5" />
             {{ t('calendar.view.attachments', { n: selected.attachments.length }) }}
           </div>

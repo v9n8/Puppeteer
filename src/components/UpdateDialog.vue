@@ -13,7 +13,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { ExternalLink } from 'lucide-vue-next'
-import { Badge, Button, Modal, Spinner } from '@/components/ui'
+import { Badge, Banner, Button, Modal, Spinner } from '@/components/ui'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useUpdateCheck } from '@/composables/useUpdateCheck'
 import { logIgnored } from '@/lib/globalErrors'
@@ -212,7 +212,7 @@ onBeforeUnmount(() => {
         <Spinner v-if="spinning" size="md" class="text-muted-foreground" />
       </div>
 
-      <p v-if="errorText" class="text-sm text-destructive break-words" role="alert">{{ errorText }}</p>
+      <Banner v-if="errorText" tone="destructive" live>{{ errorText }}</Banner>
     </div>
 
     <template #footer>

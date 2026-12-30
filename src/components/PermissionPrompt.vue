@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ShieldAlert, Check, FileEdit, HelpCircle, ChevronLeft, ChevronRight, ClipboardList, AlertTriangle, Bot, Info, MessageSquareText } from 'lucide-vue-next'
 import { openUrl } from '@tauri-apps/plugin-opener'
-import { Button, Checkbox, InfoTip } from '@/components/ui'
+import { Badge, Button, Checkbox, InfoTip } from '@/components/ui'
 import { noteLinkTarget } from '@/lib/noteLinks'
 import { canRememberPermission } from '@/lib/permissionMemory'
 import { isActivationTarget, keyGuard } from '@/lib/permissionKeys'
@@ -505,13 +505,10 @@ function onKeydown(e: KeyboardEvent) {
       <div v-if="isQuestions && currentQuestion" class="flex-1 min-h-0 flex flex-col">
         <div class="px-5 pt-3 pb-2.5 border-b border-border shrink-0 space-y-1">
           <div class="flex items-center gap-2 flex-wrap">
-            <span
-              v-if="currentQuestion.header"
-              class="text-2xs uppercase tracking-wider rounded bg-info/15 text-info px-1.5 py-0.5"
-            >{{ currentQuestion.header }}</span>
+            <Badge v-if="currentQuestion.header" tone="info" size="xs">{{ currentQuestion.header }}</Badge>
             <span
               v-if="currentQuestion.options.length"
-              class="text-2xs uppercase tracking-wider text-muted-foreground"
+              class="text-2xs text-muted-foreground"
             >
               {{ currentQuestion.multiSelect ? t('permission.selectAll') : t('permission.selectOne') }}
             </span>

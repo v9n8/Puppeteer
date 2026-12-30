@@ -103,6 +103,7 @@ function onApplyClick(e: MouseEvent) {
               class="h-7 min-w-0 flex-1 rounded border border-transparent bg-transparent px-1.5 text-xs text-foreground outline-none hover:border-border focus:border-border focus:ring-1 focus:ring-ring"
               :class="{ 'line-through text-muted-foreground': row.status === 'completed' }"
               :placeholder="t('run.checklist.itemPlaceholder')"
+              :aria-label="t('run.checklist.itemPlaceholder')"
             >
             <button
               type="button"

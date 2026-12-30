@@ -57,7 +57,8 @@ test('an answer-only question has no "Other" label and no "Select one" hint, in 
   const input = openTag(template, 'input', 'v-model="other[step]"')
   assert.match(input, /:placeholder="otherLabel"/)
   assert.match(input, /:aria-label="otherLabel"/)
-  assert.match(openTag(template, 'span', 'tracking-wider text-muted-foreground'), /v-if="currentQuestion\.options\.length"/)
+  const deskHint = template.match(/<span\b[^>]*>\s*\{\{ currentQuestion\.multiSelect/)?.[0] ?? ''
+  assert.match(deskHint, /v-if="currentQuestion\.options\.length"/)
 
   assert.match(ctrlScript, /function otherLabel\(q: Question\): string \{\s*return t\(q\.options\.length \? 'permission\.otherPlaceholder' : 'permission\.answerPlaceholder'\)/)
   const cin = openTag(ctrlTemplate, 'input', 'v-model="other[qi]"')

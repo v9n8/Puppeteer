@@ -69,7 +69,8 @@
     "kind": "Repeat",
     "everyMinutes": "Minutes",
     "time": "Time",
-    "onceAt": "Date and time"
+    "onceAt": "Date and time",
+    "weekdays": "Days"
   },
   "formError": {
     "name": "Enter a name (up to 200 characters).",

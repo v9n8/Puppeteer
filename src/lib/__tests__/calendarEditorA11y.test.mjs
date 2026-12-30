@@ -66,11 +66,23 @@ test('the Schedules form selects carry the field name and the weekday labels poi
   const tpl = template(read('views/SchedulesView.vue'))
   const selects = tpl.match(/<AppSelect\b[^>]*>/g) ?? []
   assert.equal(selects.length, 4, 'project, engine, mode, kind')
-  for (const tag of selects) {
-    assert.match(tag, /\s:aria-label="t\('schedules\.field\.\w+'\)"/, `${tag.slice(0, 40)} has aria-label`)
-  }
+  // Each select is the control of a FormField, which names it through its label.
+  const framed = tpl.match(/<FormField :label="t\('schedules\.field\.\w+'\)"[^>]*>\s*<AppSelect\b/g) ?? []
+  assert.equal(framed.length, 4, 'every select sits in a FormField')
   const day = tpl.match(/<label v-for="d in WEEK"[\s\S]*?<\/label>/)?.[0] ?? ''
   const forAttr = day.match(/^<label\b[^>]*\s:for="([^"]+)"/)?.[1]
   assert.ok(forAttr, 'the weekday label has :for')
   assert.match(day, new RegExp(`<Checkbox\\b[^>]*\\s:id="${forAttr.replace(/[$()`{}]/g, '\\$&')}"`), 'the Checkbox id matches')
+})
+
+test('the Schedules form shows its one error under the field it belongs to', () => {
+  const tpl = template(read('views/SchedulesView.vue'))
+  assert.doesNotMatch(tpl, /<p v-if="invalidField"/, 'no shared error line under the form')
+  for (const field of ['name', 'prompt', 'project', 'every_minutes', 'time', 'weekdays', 'once_at', 'once_past']) {
+    assert.match(tpl, new RegExp(`<FormField\\b[^>]*:error="[^"]*fieldError\\('${field}'\\)`), field)
+  }
+  for (const lang of ['en', 'vi']) {
+    const msgs = JSON.parse(read(`i18n/locales/${lang}/schedules.json`))
+    assert.ok(msgs.field.weekdays?.trim(), `${lang} schedules.field.weekdays`)
+  }
 })

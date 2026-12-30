@@ -14,6 +14,8 @@ const props = withDefaults(
     modelValue: string | null
     variant?: 'default' | 'outline'
     size?: 'xs' | 'sm'
+    /** Name of the select where no visible label (FormField) names it. */
+    ariaLabel?: string
   }>(),
   { variant: 'outline', size: 'sm' },
 )
@@ -38,6 +40,7 @@ const options = computed(() => [
     :size="size"
     :options="options"
     :placeholder="t('item.noProject')"
+    :aria-label="ariaLabel"
     @update:model-value="emit('update:modelValue', $event || null)"
   >
     <template #leading>

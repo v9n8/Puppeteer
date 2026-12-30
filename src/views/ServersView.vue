@@ -308,7 +308,7 @@ async function handleDelete(server: VpsServer) {
         <BetaBadge />
       </template>
       <template #controls>
-        <AppSelect v-model="tagFilter" size="sm" :options="tagOptions" />
+        <AppSelect v-model="tagFilter" size="sm" :options="tagOptions" :aria-label="t('servers.editor.tags')" />
       </template>
       <template #row="{ row }">
         <span class="flex min-w-0 items-center gap-2">

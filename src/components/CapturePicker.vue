@@ -295,6 +295,7 @@ onBeforeUnmount(() => {
             type="text"
             class="h-8 w-full rounded border border-border bg-background pl-7 pr-2 text-xs text-foreground outline-none focus:ring-1 focus:ring-ring"
             :placeholder="t('capture.picker.search')"
+            :aria-label="t('capture.picker.search')"
             @keydown="onSearchKeydown"
           >
         </div>

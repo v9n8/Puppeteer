@@ -61,8 +61,7 @@ test('doReset ignores a second trigger while a reset is in flight', () => {
 })
 
 test('the typed-word input has an associated label', () => {
+  // FormField renders the <label for> and points it at the Input's own id.
   const d = dialog()
-  const label = d.match(/<label[^>]*\bfor="([^"]+)"/)
-  assert.ok(label, 'label has for')
-  assert.ok(d.includes(`id="${label[1]}"`), 'Input carries the matching id')
+  assert.match(d, /<FormField :label="t\('stats\.resetModal\.typeToConfirm', \{ word: 'RESET' \}\)">\s*<Input\s+id="stats-reset-confirm"/)
 })

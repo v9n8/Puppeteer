@@ -18,7 +18,7 @@ test('the range uses local days and sends the UTC offset', () => {
 })
 
 test('the empty state is hidden while an error shows', () => {
-  assert.match(src, /<!-- Empty state -->\s*<div\s+v-if="!loading && !hasData && !error"/)
+  assert.match(src, /<!-- Empty state -->\s*<EmptyState\s+v-if="!loading && !hasData && !error"/)
 })
 
 test('only the newest load writes stats, error or loading', () => {

@@ -31,6 +31,7 @@ const { query, caseSensitive, count, current, inputEl } = props.find
       v-model="query"
       type="text"
       :placeholder="placeholder || t('find.placeholder')"
+      :aria-label="placeholder || t('find.placeholder')"
       class="w-44 bg-transparent text-xs text-foreground placeholder:text-foreground/40 outline-none"
       @keydown.enter.exact="enterUnlessIme($event, () => find.step(1))"
       @keydown.shift.enter="enterUnlessIme($event, () => find.step(-1))"

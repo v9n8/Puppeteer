@@ -16,7 +16,7 @@ import { composerDefaults } from '@/lib/composerChips'
 import { backendErrorText } from '@/lib/backendError'
 import { useProjectsStore } from '@/stores/projects'
 import {
-  Button, Skeleton, ContextMenu, CountPill, DropdownItem, DropdownSeparator, EmptyState, PageHeader, Banner, SegmentedControl,
+  Button, Skeleton, ContextMenu, CountPill, DropdownItem, DropdownSeparator, EmptyState, PageHeader, Banner, SegmentedControl, Spinner,
 } from '@/components/ui'
 import PrInboxCard from '@/components/prInbox/PrInboxCard.vue'
 import MyPrList from '@/components/prInbox/MyPrList.vue'
@@ -783,7 +783,7 @@ async function reviewAll(group: PrGroup) {
                 disabled
                 :title="t('prInbox.bulk.progress', { done: bulk.done, total: bulk.total })"
               >
-                <RefreshCw class="h-3 w-3 animate-spin" />
+                <Spinner size="xs" />
                 <span class="hidden @[44rem]/list:inline">{{ t('prInbox.bulk.progress', { done: bulk.done, total: bulk.total }) }}</span>
                 <span class="tabular-nums @[44rem]/list:hidden">{{ bulk.done }}/{{ bulk.total }}</span>
               </Button>

@@ -306,7 +306,7 @@ onBeforeUnmount(() => {
   <div class="flex flex-col h-full min-h-0">
     <!-- Header -->
     <div class="flex items-center justify-between gap-2 px-3 h-9 shrink-0 border-b border-border/60">
-      <span class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground truncate">{{ t('files.tree.explorer') }}</span>
+      <span class="text-2xs font-semibold text-muted-foreground truncate">{{ t('files.tree.explorer') }}</span>
       <div class="flex items-center gap-0.5 shrink-0">
         <Button
           variant="ghost"

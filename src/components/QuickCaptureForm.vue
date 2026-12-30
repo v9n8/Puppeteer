@@ -11,7 +11,7 @@
 // (notes/MarkdownField): rendered at rest, styled markdown while typed in.
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Input, AppSelect } from '@/components/ui'
+import { Input, AppSelect, FormField } from '@/components/ui'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useToast } from '@/composables/useToast'
 import { useNotesStore } from '@/stores/notes'
@@ -122,7 +122,7 @@ defineExpose({ submit, canSubmit, saving, focus: focusFirstField })
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col space-y-2.5" @keydown="onKeydown">
-    <Input ref="titleRef" v-model="noteTitle" :placeholder="t('item.noteTitlePlaceholder')" />
+    <Input ref="titleRef" v-model="noteTitle" :placeholder="t('item.noteTitlePlaceholder')" :aria-label="t('item.noteTitlePlaceholder')" />
     <MarkdownField
       ref="noteBodyRef"
       v-model="noteContent"
@@ -137,19 +137,15 @@ defineExpose({ submit, canSubmit, saving, focus: focusFirstField })
     <NoteFieldRow :fields="fields" class="shrink-0" @patch="applyFields">
       <!-- Project link (pre-selected from the capture context) -->
       <template #project>
-        <label class="block text-2xs font-medium text-muted-foreground">
-          {{ t('item.projectLabel') }}
-        </label>
-        <AppSelect
-          v-model="projectId"
-          :options="projectOptions"
-          variant="outline"
-          size="sm"
-          :placeholder="t('item.noProject')"
-        />
-        <p v-if="effectiveRunId" class="text-2xs text-muted-foreground">
-          {{ t('item.runLinked') }}
-        </p>
+        <FormField :label="t('item.projectLabel')" :hint="effectiveRunId ? t('item.runLinked') : undefined">
+          <AppSelect
+            v-model="projectId"
+            :options="projectOptions"
+            variant="outline"
+            size="sm"
+            :placeholder="t('item.noProject')"
+          />
+        </FormField>
       </template>
     </NoteFieldRow>
   </div>

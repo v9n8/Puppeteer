@@ -8,8 +8,8 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useId } from 'vu
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
-import { CalendarClock, Pencil, Play, Plus, RotateCw, Trash2, RefreshCw } from 'lucide-vue-next'
-import { AppSelect, Badge, Banner, BetaBadge, Button, Checkbox, EmptyState, InfoTip, Input, Modal, PageHeader, Textarea, ToggleSwitch } from '@/components/ui'
+import { CalendarClock, Pencil, Play, Plus, Trash2, RefreshCw } from 'lucide-vue-next'
+import { AppSelect, Badge, Banner, BetaBadge, Button, Checkbox, EmptyState, FormField, InfoTip, Input, Modal, PageHeader, Spinner, Textarea, ToggleSwitch } from '@/components/ui'
 import { invoke } from '@/lib/tauri'
 import { errorText } from '@/lib/featureGate'
 import { backendErrorText } from '@/lib/backendError'
@@ -90,6 +90,10 @@ const modeOptions = computed(() => PERMISSION_MODES.map((m) => ({ value: m, labe
 const kindOptions = computed(() => TIMING_KINDS.map((k) => ({ value: k, label: t(`schedules.kind.${k}`) })))
 const WEEK = [1, 2, 3, 4, 5, 6, 0]
 const invalidField = computed(() => (form.value ? formError(form.value) : null))
+/** The form's one error, shown under the field it belongs to. */
+function fieldError(field: NonNullable<typeof invalidField.value>): string | null {
+  return invalidField.value === field ? t(`schedules.formError.${field}`) : null
+}
 
 async function load() {
   loading.value = true
@@ -297,7 +301,7 @@ async function remove(s: Schedule) {
               :aria-label="t('schedules.runNow.title')"
               @click="runNow(s)"
             >
-              <RotateCw v-if="running.has(s.id)" class="h-3.5 w-3.5 animate-spin" />
+              <Spinner v-if="running.has(s.id)" size="sm" />
               <Play v-else class="h-3.5 w-3.5" />
             </Button>
             <Button variant="ghost" size="icon-sm" :title="t('schedules.edit')" :aria-label="t('schedules.edit')" @click="openEdit(s)">
@@ -320,36 +324,30 @@ async function remove(s: Schedule) {
       @close="form = null"
     >
       <div v-if="form" class="space-y-3 p-4 text-xs">
-        <label class="block space-y-1">
-          <span class="text-muted-foreground">{{ t('schedules.field.name') }}</span>
+        <FormField :label="t('schedules.field.name')" :error="fieldError('name')">
           <Input v-model="form.name" size="sm" />
-        </label>
-        <div class="grid grid-cols-3 gap-2">
-          <div class="space-y-1">
-            <span class="text-muted-foreground">{{ t('schedules.field.project') }}</span>
-            <AppSelect v-model="form.project_id" :aria-label="t('schedules.field.project')" :options="projectOptions" />
-          </div>
-          <div class="space-y-1">
-            <span class="text-muted-foreground">{{ t('schedules.field.engine') }}</span>
-            <AppSelect :model-value="engineSelect.value" :aria-label="t('schedules.field.engine')" :options="engineSelect.options" @update:model-value="pickEngine" />
-          </div>
-          <div class="space-y-1">
-            <span class="text-muted-foreground">{{ t('schedules.field.mode') }}</span>
-            <AppSelect v-model="form.permission_mode" :aria-label="t('schedules.field.mode')" :options="modeOptions" />
-          </div>
+        </FormField>
+        <div class="grid grid-cols-3 gap-3">
+          <FormField :label="t('schedules.field.project')" :error="fieldError('project')">
+            <AppSelect v-model="form.project_id" :options="projectOptions" />
+          </FormField>
+          <FormField :label="t('schedules.field.engine')">
+            <AppSelect :model-value="engineSelect.value" :options="engineSelect.options" @update:model-value="pickEngine" />
+          </FormField>
+          <FormField :label="t('schedules.field.mode')">
+            <AppSelect v-model="form.permission_mode" :options="modeOptions" />
+          </FormField>
         </div>
+        <!-- Visible, not a tip: for Accept edits / Bypass it warns that nobody watches a scheduled run. -->
         <p class="text-2xs text-muted-foreground">{{ t(`schedules.modeHint.${form.permission_mode}`) }}</p>
-        <label class="block space-y-1">
-          <span class="text-muted-foreground">{{ t('schedules.field.prompt') }}</span>
+        <FormField :label="t('schedules.field.prompt')" :error="fieldError('prompt')">
           <Textarea v-model="form.prompt" rows="5" />
-        </label>
-        <div class="flex flex-wrap items-end gap-2">
-          <div class="space-y-1">
-            <span class="text-muted-foreground">{{ t('schedules.field.kind') }}</span>
-            <AppSelect v-model="form.kind" :aria-label="t('schedules.field.kind')" :options="kindOptions" class="w-40" />
-          </div>
-          <label v-if="form.kind === 'interval'" class="block space-y-1">
-            <span class="text-muted-foreground">{{ t('schedules.field.everyMinutes') }}</span>
+        </FormField>
+        <div class="flex flex-wrap items-start gap-3">
+          <FormField :label="t('schedules.field.kind')">
+            <AppSelect v-model="form.kind" :options="kindOptions" class="w-40" />
+          </FormField>
+          <FormField v-if="form.kind === 'interval'" :label="t('schedules.field.everyMinutes')" :error="fieldError('every_minutes')">
             <Input
               :model-value="form.every_minutes"
               type="number"
@@ -357,28 +355,27 @@ async function remove(s: Schedule) {
               class="w-28"
               @update:model-value="form.every_minutes = Number($event)"
             />
-          </label>
-          <label v-if="form.kind === 'daily' || form.kind === 'weekly'" class="block space-y-1">
-            <span class="text-muted-foreground">{{ t('schedules.field.time') }}</span>
+          </FormField>
+          <FormField v-if="form.kind === 'daily' || form.kind === 'weekly'" :label="t('schedules.field.time')" :error="fieldError('time')">
             <Input v-model="form.time" type="time" size="sm" class="w-28" />
-          </label>
-          <label v-if="form.kind === 'once'" class="block space-y-1">
-            <span class="text-muted-foreground">{{ t('schedules.field.onceAt') }}</span>
+          </FormField>
+          <FormField v-if="form.kind === 'once'" :label="t('schedules.field.onceAt')" :error="fieldError('once_at') ?? fieldError('once_past')">
             <Input v-model="form.once_at" type="datetime-local" size="sm" class="w-52" />
-          </label>
+          </FormField>
         </div>
-        <div v-if="form.kind === 'weekly'" class="flex flex-wrap gap-1.5">
-          <label v-for="d in WEEK" :key="d" :for="`${dayIdBase}-${d}`" class="flex items-center gap-1 rounded border border-border px-2 py-1">
-            <Checkbox
-              :id="`${dayIdBase}-${d}`"
-              :model-value="form.weekdays.includes(d)"
-              :label="dayName(d)"
-              @update:model-value="form.weekdays = toggleWeekday(form.weekdays, d)"
-            />
-            {{ dayName(d) }}
-          </label>
-        </div>
-        <p v-if="invalidField" class="text-2xs text-destructive">{{ t(`schedules.formError.${invalidField}`) }}</p>
+        <FormField v-if="form.kind === 'weekly'" :label="t('schedules.field.weekdays')" :error="fieldError('weekdays')" group>
+          <div class="flex flex-wrap gap-1.5">
+            <label v-for="d in WEEK" :key="d" :for="`${dayIdBase}-${d}`" class="flex items-center gap-1 rounded border border-border px-2 py-1">
+              <Checkbox
+                :id="`${dayIdBase}-${d}`"
+                :model-value="form.weekdays.includes(d)"
+                :label="dayName(d)"
+                @update:model-value="form.weekdays = toggleWeekday(form.weekdays, d)"
+              />
+              {{ dayName(d) }}
+            </label>
+          </div>
+        </FormField>
         <Banner v-if="formErr" tone="destructive" live>{{ formErr }}</Banner>
         <p class="text-2xs text-muted-foreground">{{ t('schedules.saveHint') }}</p>
       </div>

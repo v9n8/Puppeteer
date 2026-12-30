@@ -28,9 +28,9 @@ import MergeBackButton from '@/components/app/MergeBackButton.vue'
 import { STATS_PATH, STATS_WINDOW_OPEN_TAB, openStatsWindow, statsTarget } from '@/lib/statsWindow'
 import { sessionsOpenKey, statsOpenFromPayload, statsProjectFromQuery, statsTabFromQuery, statsTabPath, statsTabQuery, type StatsTab } from '@/lib/statsTab'
 import {
-  Coins, DollarSign, Play, Repeat, RefreshCw, Trash2, Info, Gauge, Star,
+  Coins, DollarSign, Play, Repeat, RefreshCw, Trash2, Gauge, Star,
 } from 'lucide-vue-next'
-import { Button, Input, Card, AppSelect, PageHeader, Banner, InfoTip, Spinner, Modal } from '@/components/ui'
+import { Button, Input, Card, AppSelect, PageHeader, Banner, EmptyState, FormField, InfoTip, Spinner, Modal } from '@/components/ui'
 import { useProjectsStore } from '@/stores/projects'
 import { useClaudeAccountsStore } from '@/stores/claudeAccounts'
 import { errorText } from '@/lib/featureGate'
@@ -631,16 +631,12 @@ async function doReset() {
         </div>
 
         <!-- Empty state -->
-        <div
+        <EmptyState
           v-if="!loading && !hasData && !error"
-          class="flex flex-col items-center justify-center py-20 text-center"
-        >
-          <Coins class="h-8 w-8 text-muted-foreground/40 mb-3" />
-          <p class="text-sm text-muted-foreground">{{ t('stats.empty.title') }}</p>
-          <p class="text-xs text-muted-foreground mt-1">
-            {{ t('stats.empty.hint') }}
-          </p>
-        </div>
+          :icon="Coins"
+          :title="t('stats.empty.title')"
+          :hint="t('stats.empty.hint')"
+        />
 
         <template v-if="hasData && stats">
           <!-- Summary cards -->
@@ -657,9 +653,7 @@ async function doReset() {
             <Card body-class="px-3.5 py-3">
               <div class="flex items-center gap-1.5 text-xs text-muted-foreground mb-1">
                 <DollarSign class="h-3.5 w-3.5" /> {{ t('stats.summary.estCost') }}
-                <span :title="t('stats.summary.estCostTooltip')">
-                  <Info class="h-3 w-3 text-muted-foreground/50" />
-                </span>
+                <InfoTip :text="t('stats.summary.estCostTooltip')" />
               </div>
               <p class="text-stat font-semibold tabular-nums">{{ fmtCost(stats.summary.total_cost) }}</p>
               <p class="text-2xs text-muted-foreground mt-1">
@@ -810,8 +804,7 @@ async function doReset() {
           {{ t('stats.resetModal.line1') }}
         </p>
         <p class="text-xs text-destructive mb-4">{{ t('stats.resetModal.irreversible') }}</p>
-        <label for="stats-reset-confirm" class="block text-xs text-muted-foreground">
-          <span class="block mb-1.5">{{ t('stats.resetModal.typeToConfirm', { word: 'RESET' }) }}</span>
+        <FormField :label="t('stats.resetModal.typeToConfirm', { word: 'RESET' })">
           <Input
             id="stats-reset-confirm"
             v-model="resetConfirm"
@@ -820,7 +813,7 @@ async function doReset() {
             placeholder="RESET"
             @keydown.enter="enterUnlessIme($event, doReset)"
           />
-        </label>
+        </FormField>
       </div>
       <template #footer>
         <Button
