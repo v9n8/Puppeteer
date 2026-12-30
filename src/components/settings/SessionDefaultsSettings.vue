@@ -5,7 +5,7 @@
 // with, and whether a watched Claude run gets the verify-on-stop hook. The one
 // place these keys are edited; Settings › Model scans the model lists and picks
 // the models offered here. Translation has its own section (TranslateSettings).
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowUpRight, Sparkles } from 'lucide-vue-next'
 import { AppSelect, Button, Card, Input, ToggleSwitch } from '@/components/ui'
@@ -75,6 +75,7 @@ const compactWindowOptions = computed<SelectOption[]>(() => [
 const compactChoice = ref('')
 const compactDraft = ref('')
 const compactError = ref('')
+const compactErrorId = useId()
 watch(() => settings.value.claude_auto_compact_window, (v) => {
   compactChoice.value = compactWindowChoice(v)
   compactDraft.value = compactChoice.value === CUSTOM ? v : ''
@@ -239,9 +240,10 @@ const styleOptions = computed(() => {
             :placeholder="t('compactWindow.placeholder')"
             :aria-label="t('compactWindow.custom')"
             :aria-invalid="!!compactError"
+            :aria-describedby="compactError ? compactErrorId : undefined"
             @change="commitCompactWindow"
           />
-          <p v-if="compactError" class="text-2xs text-destructive">{{ compactError }}</p>
+          <p v-if="compactError" :id="compactErrorId" role="alert" class="text-2xs text-destructive">{{ compactError }}</p>
         </div>
       </SettingsRow>
       <SettingsRow search-id="ai-precompact" :label="t('precompact.settingLabel')" :hint="t('precompact.settingHint')">

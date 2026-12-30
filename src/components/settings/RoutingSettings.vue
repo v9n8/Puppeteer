@@ -9,7 +9,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Route, ChartBar } from 'lucide-vue-next'
-import { Card, InfoTip, SegmentedControl, ToggleSwitch, type SegmentedOption } from '@/components/ui'
+import { Banner, Card, InfoTip, SegmentedControl, ToggleSwitch, type SegmentedOption } from '@/components/ui'
 import { invoke } from '@/lib/tauri'
 import { errorText } from '@/lib/featureGate'
 import {
@@ -175,7 +175,7 @@ const TEXT_COLUMNS = 4
             <InfoTip :text="t('routing.cost.estimateHint', { accounts: referenceNames })" />
           </div>
         </div>
-        <p v-if="loadError" class="text-2xs text-destructive">{{ loadError }}</p>
+        <Banner v-if="loadError" tone="destructive" live>{{ loadError }}</Banner>
         <p v-else-if="report && !rows.length" class="text-2xs text-muted-foreground">{{ t('routing.report.empty') }}</p>
         <div v-else-if="rows.length" class="overflow-x-auto">
           <table class="data-table w-full text-xs whitespace-nowrap">
@@ -208,7 +208,7 @@ const TEXT_COLUMNS = 4
             </tbody>
           </table>
         </div>
-        <p v-if="costError" class="text-2xs text-destructive">{{ costError }}</p>
+        <Banner v-if="costError" tone="destructive" live>{{ costError }}</Banner>
         <p v-if="report && adoption" class="text-2xs text-muted-foreground leading-relaxed">
           {{ t('routing.report.adoption', { calls: report.adoption.calls, model: adoption.model, effort: adoption.effort, both: adoption.both }) }}
         </p>

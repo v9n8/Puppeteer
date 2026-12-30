@@ -6,7 +6,7 @@
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Check, Copy } from 'lucide-vue-next'
-import { Button, Input } from '@/components/ui'
+import { Banner, Button, Input } from '@/components/ui'
 import { useToast } from '@/composables/useToast'
 import { backendErrorText } from '@/lib/backendError'
 import { canSubmitPaste } from '@/lib/googleOauth'
@@ -78,6 +78,7 @@ async function submit() {
           size="sm"
           class="flex-1"
           :placeholder="t('accountLogin.googlePastePlaceholder')"
+          :aria-label="t('accountLogin.googlePasteLabel')"
           :disabled="oauth.state.finishing"
           @keydown.enter="enterUnlessIme($event, submit)"
         />
@@ -91,7 +92,7 @@ async function submit() {
         </Button>
       </div>
       <p v-if="oauth.state.finishing" class="text-muted-foreground">{{ t('accountLogin.googleFinishing') }}</p>
-      <p v-if="oauth.state.error" class="text-destructive">{{ oauth.state.error }}</p>
+      <Banner v-if="oauth.state.error" tone="destructive" live>{{ oauth.state.error }}</Banner>
     </template>
   </div>
 </template>

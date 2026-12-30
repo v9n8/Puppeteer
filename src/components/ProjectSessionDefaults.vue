@@ -10,8 +10,8 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
-import { ClipboardPaste, ShieldAlert, SlidersHorizontal } from 'lucide-vue-next'
-import { AppSelect, Card, InfoTip, Input, Kbd, ToggleSwitch } from '@/components/ui'
+import { ClipboardPaste, SlidersHorizontal } from 'lucide-vue-next'
+import { AppSelect, Card, FormField, InfoTip, Input, Kbd, ToggleSwitch } from '@/components/ui'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useToast } from '@/composables/useToast'
 import { useProjectsStore, type Project } from '@/stores/projects'
@@ -211,14 +211,10 @@ async function selectClaudeAccount(accountId: string) {
         <InfoTip :text="`${t('projectDetail.sessionDefaults.hint')} ${t('settings.ai.sessionDefaults')}.`" />
         <RouterLink to="/settings?section=ai" class="ml-auto inline-flex min-h-7 items-center px-1 text-2xs text-primary hover:underline">{{ t('settings.ai.sessionDefaults') }}</RouterLink>
       </template>
-      <div class="space-y-1.5">
-        <label class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">{{ t('settings.ai.defaultEngine') }}</label>
+      <FormField :label="t('settings.ai.defaultEngine')">
         <AppSelect size="sm" :model-value="engineSelect.value" :options="engineSelect.options" @update:model-value="save('engine', $event, global.engine)" />
-      </div>
-      <div class="space-y-1.5">
-        <label class="text-2xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-          {{ t('projectDetail.sessionDefaults.claudeAccount') }}<InfoTip :text="`${t('projectDetail.claudeAccountHint')} ${t('projectDetail.settings')}.`" />
-        </label>
+      </FormField>
+      <FormField :label="t('projectDetail.sessionDefaults.claudeAccount')" :tip="`${t('projectDetail.claudeAccountHint')} ${t('projectDetail.settings')}.`">
         <div v-if="claudeStore.accounts.length === 0" class="text-2xs text-muted-foreground">
           {{ t('projectDetail.noClaudeAccounts') }}
           <RouterLink to="/settings?section=claude" class="text-primary hover:underline">{{ t('projectDetail.addInSettings') }}</RouterLink>
@@ -237,36 +233,27 @@ async function selectClaudeAccount(accountId: string) {
           <span v-if="linkedClaudeAccount.email"> · {{ linkedClaudeAccount.email }}</span>
         </div>
         <div v-else-if="claudePinMissing" class="text-2xs text-warning">{{ t('projectDetail.accountPinMissing') }}</div>
-      </div>
-      <div class="space-y-1.5">
-        <label class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">{{ t('settings.ai.defaultClaudeModel') }}</label>
+      </FormField>
+      <FormField :label="t('settings.ai.defaultClaudeModel')">
         <AppSelect size="sm" :model-value="claudeModelSelect.value" :options="claudeModelSelect.options" @update:model-value="save('model_claude', $event, inherited('claude'))" />
         <ModelSourceHint engine="claude" :project-id="project.id" :current="own.model_claude" />
-      </div>
-      <div class="space-y-1.5">
-        <label class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">{{ t('settings.ai.defaultCodexModel') }}</label>
+      </FormField>
+      <FormField :label="t('settings.ai.defaultCodexModel')">
         <AppSelect size="sm" :model-value="codexModelSelect.value" :options="codexModelSelect.options" @update:model-value="save('model_codex', $event, inherited('codex'))" />
         <ModelSourceHint engine="codex" :project-id="project.id" :current="own.model_codex" />
-      </div>
-      <div class="space-y-1.5">
-        <label class="text-2xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-          <ShieldAlert class="h-3 w-3" />{{ t('settings.ai.defaultPermissionMode') }}
-        </label>
+      </FormField>
+      <FormField :label="t('settings.ai.defaultPermissionMode')">
         <AppSelect size="sm" :model-value="permissionSelect.value" :options="permissionSelect.options" @update:model-value="save('permission_mode', $event, global.permissionMode)" />
-      </div>
-      <div class="space-y-1.5">
-        <label class="text-2xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-          {{ t('settings.ai.defaultEffort') }}<InfoTip :text="t('settings.ai.effortHint')" />
-        </label>
+      </FormField>
+      <FormField :label="t('settings.ai.defaultEffort')" :tip="t('settings.ai.effortHint')">
         <template v-if="effortLevels.length || own.effort">
           <AppSelect size="sm" :model-value="effortSelect.value" :options="effortSelect.options" @update:model-value="save('effort', $event, global.effort)" />
         </template>
-        <p v-else class="text-2xs text-muted-foreground leading-relaxed">{{ t('settings.ai.effortNotTaken') }}</p>
-      </div>
-      <div class="space-y-1.5">
-        <label class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">{{ t('settings.ai.defaultStyle') }}</label>
+        <p v-else class="text-2xs text-muted-foreground">{{ t('settings.ai.effortNotTaken') }}</p>
+      </FormField>
+      <FormField :label="t('settings.ai.defaultStyle')">
         <AppSelect size="sm" :model-value="styleSelect.value" :options="styleSelect.options" @update:model-value="save('style', $event, globalStyle)" />
-      </div>
+      </FormField>
     </Card>
 
     <Card body-class="p-4 space-y-4">
@@ -298,10 +285,11 @@ async function selectClaudeAccount(accountId: string) {
           <template #key><Kbd>{{ pasteKeyLabel(true, IS_MAC) }}</Kbd></template>
         </i18n-t>
       </div>
-      <div class="space-y-1.5">
-        <label for="paste-as-file-max" class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">{{ t('projectDetail.pasteAsFile.maxChars') }}</label>
+      <FormField
+        :label="t('projectDetail.pasteAsFile.maxChars')"
+        :error="pasteInvalid ? t('projectDetail.pasteAsFile.invalid', { max: PASTE_MAX_MAX_CHARS }) : null"
+      >
         <Input
-          id="paste-as-file-max"
           v-model="pasteDraft"
           type="number"
           min="1"
@@ -309,12 +297,10 @@ async function selectClaudeAccount(accountId: string) {
           step="1"
           required
           :disabled="!paste.enabled"
-          :aria-invalid="pasteInvalid"
           @change="commitPasteMax"
           @keydown.enter="enterUnlessIme($event, commitPasteMax)"
         />
-        <p v-if="pasteInvalid" class="text-2xs text-destructive">{{ t('projectDetail.pasteAsFile.invalid', { max: PASTE_MAX_MAX_CHARS }) }}</p>
-      </div>
+      </FormField>
     </Card>
 
   </div>

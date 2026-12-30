@@ -7,7 +7,7 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { backendErrorText } from '@/lib/backendError'
 import { Gitlab, Pencil, Plus, ShieldAlert, Trash2 } from 'lucide-vue-next'
-import { Banner, Button, Card, InfoTip, Input } from '@/components/ui'
+import { Banner, Button, Card, FormField, InfoTip, Input, SectionLabel, Spinner } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { useImpactConfirm } from '@/composables/useImpactConfirm'
 import { useToast } from '@/composables/useToast'
@@ -171,7 +171,8 @@ async function handleDeleteGitlabAccount(id: string) {
                   :disabled="glBusyAccount === acc.id"
                   @click="handleValidateGitlab(acc.id)"
                 >
-                  {{ glBusyAccount === acc.id ? '…' : t('settings.gitlab.validate') }}
+                  <Spinner v-if="glBusyAccount === acc.id" size="xs" />
+                  {{ t('settings.gitlab.validate') }}
                 </Button>
                 <Button
                   variant="ghost"
@@ -207,28 +208,36 @@ async function handleDeleteGitlabAccount(id: string) {
 
           <!-- Edit mode -->
           <template v-else>
-            <Input
-              v-model="glEditLabel[acc.id]"
-              size="sm"
-              :placeholder="t('cloudAccounts.aws.labelPlaceholder')"
-            />
-            <Input
-              v-model="glEditHost[acc.id]"
-              size="sm"
-              placeholder="https://gitlab.com"
-            />
-            <Input
-              v-model="glEditEmail[acc.id]"
-              size="sm"
-              :placeholder="t('settings.gitlab.commitEmailPlaceholder')"
-            />
-            <Input
-              v-model="glEditPat[acc.id]"
-              type="password"
-              size="sm"
-              :placeholder="t('settings.gitlab.patPlaceholder')"
-              class="font-mono"
-            />
+            <FormField :label="t('settings.gitlab.accountLabel')">
+              <Input
+                v-model="glEditLabel[acc.id]"
+                size="sm"
+                :placeholder="t('cloudAccounts.aws.labelPlaceholder')"
+              />
+            </FormField>
+            <FormField :label="t('settings.gitlab.hostLabel')">
+              <Input
+                v-model="glEditHost[acc.id]"
+                size="sm"
+                placeholder="https://gitlab.com"
+              />
+            </FormField>
+            <FormField :label="t('settings.gitlab.commitEmailLabel')">
+              <Input
+                v-model="glEditEmail[acc.id]"
+                size="sm"
+                :placeholder="t('settings.gitlab.commitEmailPlaceholder')"
+              />
+            </FormField>
+            <FormField :label="t('settings.gitlab.tokenLabel')">
+              <Input
+                v-model="glEditPat[acc.id]"
+                type="password"
+                size="sm"
+                :placeholder="t('settings.gitlab.patPlaceholder')"
+                class="font-mono"
+              />
+            </FormField>
             <div class="flex items-center gap-2">
               <Button
                 :disabled="!glEditLabel[acc.id]?.trim() || glBusyAccount === acc.id"
@@ -245,46 +254,54 @@ async function handleDeleteGitlabAccount(id: string) {
             </div>
           </template>
 
-          <p v-if="glAccountError[acc.id]" class="text-2xs text-destructive">{{ glAccountError[acc.id] }}</p>
+          <Banner v-if="glAccountError[acc.id]" tone="destructive" live>{{ glAccountError[acc.id] }}</Banner>
         </div>
       </div>
 
       <!-- Add account -->
-      <div v-if="!accountId" class="border-t border-border/60 pt-3 space-y-2">
-        <div class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">{{ t('settings.gitlab.addAccount') }}</div>
-        <Input
-          v-model="glNewLabel"
-          size="sm"
-          :placeholder="t('settings.gitlab.labelPlaceholder')"
-        />
-        <Input
-          v-model="glNewHost"
-          size="sm"
-          placeholder="https://gitlab.com"
-        />
-        <Input
-          v-model="glNewEmail"
-          size="sm"
-          :placeholder="t('settings.gitlab.commitEmailPlaceholder')"
-        />
-        <div class="flex gap-2">
+      <div v-if="!accountId" class="border-t border-border/60 pt-3 space-y-3">
+        <SectionLabel as="h4">{{ t('settings.gitlab.addAccount') }}</SectionLabel>
+        <FormField :label="t('settings.gitlab.accountLabel')">
           <Input
-            v-model="glNewPat"
-            type="password"
+            v-model="glNewLabel"
             size="sm"
-            placeholder="glpat-…"
-            class="flex-1 font-mono"
-            @keydown.enter="enterUnlessIme($event, handleAddGitlabAccount)"
+            :placeholder="t('settings.gitlab.labelPlaceholder')"
           />
-          <Button
-            :disabled="!glNewLabel.trim() || !glNewPat.trim() || glAdding"
-            @click="handleAddGitlabAccount"
-          >
-            <Plus class="h-3.5 w-3.5" />
-            {{ glAdding ? t('settings.gitlab.adding') : t('common.add') }}
-          </Button>
-        </div>
-        <p v-if="glAddError" class="text-2xs text-destructive">{{ glAddError }}</p>
+        </FormField>
+        <FormField :label="t('settings.gitlab.hostLabel')">
+          <Input
+            v-model="glNewHost"
+            size="sm"
+            placeholder="https://gitlab.com"
+          />
+        </FormField>
+        <FormField :label="t('settings.gitlab.commitEmailLabel')">
+          <Input
+            v-model="glNewEmail"
+            size="sm"
+            :placeholder="t('settings.gitlab.commitEmailPlaceholder')"
+          />
+        </FormField>
+        <FormField :label="t('settings.gitlab.tokenLabel')">
+          <div class="flex gap-2">
+            <Input
+              v-model="glNewPat"
+              type="password"
+              size="sm"
+              placeholder="glpat-…"
+              class="flex-1 font-mono"
+              @keydown.enter="enterUnlessIme($event, handleAddGitlabAccount)"
+            />
+            <Button
+              :disabled="!glNewLabel.trim() || !glNewPat.trim() || glAdding"
+              @click="handleAddGitlabAccount"
+            >
+              <Plus class="h-3.5 w-3.5" />
+              {{ glAdding ? t('settings.gitlab.adding') : t('common.add') }}
+            </Button>
+          </div>
+        </FormField>
+        <Banner v-if="glAddError" tone="destructive" live>{{ glAddError }}</Banner>
       </div>
   </Card>
 </template>

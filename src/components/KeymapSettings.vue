@@ -208,7 +208,7 @@ onBeforeUnmount(stopRecording)
               </Button>
             </template>
           </div>
-          <p v-if="problem?.id === action.id" class="mt-1 text-2xs text-destructive">{{ problem.text }}</p>
+          <p v-if="problem?.id === action.id" role="alert" class="mt-1 text-2xs text-destructive">{{ problem.text }}</p>
         </div>
       </div>
     </section>

@@ -5,7 +5,7 @@
 // (`archive_auto_days`, `storage_cleanup::archive_auto`). Per machine: Remote Control cannot change it and a backup leaves it
 // out. What is on disk, and "Clean now", live on the Stats page.
 import { formatDateTime } from '@/lib/dateFormat'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { emit as emitEvent } from '@tauri-apps/api/event'
@@ -32,6 +32,9 @@ const off = computed(() => value.value === '0' || !features.isOn('app.storage_cl
 // The backend reads anything but 0 or 7–3650 as off.
 const archiveValue = computed(() => String(settings.value.archive_auto_days ?? '').trim())
 const archiveInvalid = computed(() => archiveValue.value !== '' && !isValidDays(archiveValue.value))
+// An invalid value is an error of its field (red, announced, the input marked invalid), not a grey hint.
+const daysErrorId = useId()
+const archiveErrorId = useId()
 
 const last = ref<LastCleanup | null>(null)
 const lastLoaded = ref(false)
@@ -77,10 +80,19 @@ onMounted(async () => {
     </template>
 
     <SettingsRow search-id="storage-days" :label="t('storageCleanup.settings.days')" :hint="t('storageCleanup.settings.daysHint')">
-      <Input v-model="settings.storage_cleanup_days" type="number" min="0" max="3650" placeholder="30" />
+      <Input
+        v-model="settings.storage_cleanup_days"
+        type="number"
+        min="0"
+        max="3650"
+        placeholder="30"
+        :aria-invalid="invalid || undefined"
+        :aria-describedby="invalid ? daysErrorId : undefined"
+      />
     </SettingsRow>
-    <p class="text-2xs leading-relaxed" :class="invalid ? 'text-warning' : 'text-muted-foreground'">
-      {{ invalid ? t('storageCleanup.settings.invalid') : off ? t('storageCleanup.settings.off') : t('storageCleanup.settings.range') }}
+    <p v-if="invalid" :id="daysErrorId" role="alert" class="text-2xs leading-relaxed text-destructive">{{ t('storageCleanup.settings.invalid') }}</p>
+    <p v-else class="text-2xs leading-relaxed text-muted-foreground">
+      {{ off ? t('storageCleanup.settings.off') : t('storageCleanup.settings.range') }}
     </p>
 
     <div class="space-y-1 text-xs" data-settings-id="storage-last">
@@ -91,10 +103,17 @@ onMounted(async () => {
     </div>
 
     <SettingsRow search-id="storage-archiveDays" :label="t('storageCleanup.settings.archiveDays')" :hint="t('storageCleanup.settings.archiveDaysHint')">
-      <Input v-model="settings.archive_auto_days" type="number" min="0" max="3650" placeholder="0" />
+      <Input
+        v-model="settings.archive_auto_days"
+        type="number"
+        min="0"
+        max="3650"
+        placeholder="0"
+        :aria-invalid="archiveInvalid || undefined"
+        :aria-describedby="archiveInvalid ? archiveErrorId : undefined"
+      />
     </SettingsRow>
-    <p class="text-2xs leading-relaxed" :class="archiveInvalid ? 'text-warning' : 'text-muted-foreground'">
-      {{ archiveInvalid ? t('storageCleanup.settings.archiveInvalid') : t('storageCleanup.settings.archiveRange') }}
-    </p>
+    <p v-if="archiveInvalid" :id="archiveErrorId" role="alert" class="text-2xs leading-relaxed text-destructive">{{ t('storageCleanup.settings.archiveInvalid') }}</p>
+    <p v-else class="text-2xs leading-relaxed text-muted-foreground">{{ t('storageCleanup.settings.archiveRange') }}</p>
   </Card>
 </template>

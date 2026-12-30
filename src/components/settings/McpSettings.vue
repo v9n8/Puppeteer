@@ -32,7 +32,7 @@ import { useElementSize } from '@vueuse/core'
 import { invoke } from '@/lib/tauri'
 import { open, save } from '@tauri-apps/plugin-dialog'
 import { ChevronLeft, Import, Server, Upload, RefreshCw } from 'lucide-vue-next'
-import { AppSelect, Button } from '@/components/ui'
+import { AppSelect, Badge, Button } from '@/components/ui'
 import ListDetailSidebar from '@/components/listDetail/ListDetailSidebar.vue'
 import DetailEmpty from '@/components/listDetail/DetailEmpty.vue'
 import McpServerDetail from '@/components/mcp/McpServerDetail.vue'
@@ -761,33 +761,41 @@ function dotClass(row: McpRow): string {
           v-if="(row.transport === 'sse' && defaultIsCodex) || ((row.kind === 'catalog' || row.kind === 'found') && row.transport) || changed.has(row.id) || gone.has(row.id)"
           class="mt-1 flex min-w-0 flex-wrap items-center gap-1 pl-3"
         >
-          <span
+          <Badge
             v-if="row.transport === 'sse' && defaultIsCodex"
-            class="shrink-0 rounded bg-warning/15 px-1 text-2xs font-semibold text-warning"
+            tone="warning"
+            size="xs"
+            class="shrink-0"
             :title="t('mcp.list.claudeOnlyTitle')"
           >
             {{ t('mcp.list.claudeOnly') }}
-          </span>
-          <span
+          </Badge>
+          <Badge
             v-if="changed.has(row.id)"
-            class="shrink-0 rounded bg-warning/15 px-1 text-2xs font-semibold text-warning"
+            tone="warning"
+            size="xs"
+            class="shrink-0"
             :title="t('mcp.discovery.changedNotice')"
           >
             {{ t('mcp.discovery.state.changed') }}
-          </span>
-          <span
+          </Badge>
+          <Badge
             v-if="gone.has(row.id)"
-            class="shrink-0 rounded bg-warning/15 px-1 text-2xs font-semibold text-warning"
+            tone="warning"
+            size="xs"
+            class="shrink-0"
             :title="t('mcp.discovery.goneNotice', { origin: gone.get(row.id)?.originLabel ?? '' })"
           >
             {{ t('mcp.discovery.state.gone') }}
-          </span>
-          <span
+          </Badge>
+          <Badge
             v-if="(row.kind === 'catalog' || row.kind === 'found') && row.transport"
-            class="shrink-0 rounded bg-muted px-1 text-2xs font-semibold uppercase tracking-wide text-muted-foreground"
+            tone="neutral"
+            size="xs"
+            class="shrink-0 uppercase tracking-wide"
           >
             {{ row.transport }}
-          </span>
+          </Badge>
         </span>
       </template>
     </ListDetailSidebar>

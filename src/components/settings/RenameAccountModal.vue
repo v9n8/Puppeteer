@@ -5,7 +5,7 @@
 // keeps the dialog open with the reason.
 import { nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Button, InfoTip, Input, Modal } from '@/components/ui'
+import { Banner, Button, FormField, Input, Modal } from '@/components/ui'
 
 const props = defineProps<{
   open: boolean
@@ -34,22 +34,20 @@ function submit() {
 
 <template>
   <Modal :open="open" :title="t('settings.accounts.rename.title')" size="sm" @update:open="emit('update:open', $event)">
-    <form class="p-4 space-y-1.5" @submit.prevent="submit">
-      <div class="flex items-center gap-1.5">
-        <label for="rename-account-label" class="text-xs font-medium">{{ t('settings.accounts.rename.label') }}</label>
-        <InfoTip :text="t('settings.accounts.rename.note')" />
-      </div>
-      <Input
-        id="rename-account-label"
-        ref="input"
-        v-model="draft"
-        size="sm"
-        :placeholder="t('settings.claude.labelPlaceholder')"
-      />
-      <p v-if="error" class="text-2xs text-destructive">{{ error }}</p>
+    <form class="p-4 space-y-3" @submit.prevent="submit">
+      <FormField :label="t('settings.accounts.rename.label')" :tip="t('settings.accounts.rename.note')">
+        <Input
+          id="rename-account-label"
+          ref="input"
+          v-model="draft"
+          size="sm"
+          :placeholder="t('settings.claude.labelPlaceholder')"
+        />
+      </FormField>
+      <Banner v-if="error" tone="destructive" live>{{ error }}</Banner>
     </form>
     <template #footer>
-      <Button variant="outline" :disabled="busy" @click="emit('update:open', false)">{{ t('common.cancel') }}</Button>
+      <Button variant="ghost" :disabled="busy" @click="emit('update:open', false)">{{ t('common.cancel') }}</Button>
       <Button :disabled="!draft.trim() || busy" @click="submit">
         {{ busy ? t('cloudAccounts.aws.saving') : t('common.save') }}
       </Button>

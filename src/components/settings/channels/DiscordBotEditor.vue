@@ -7,7 +7,7 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Trash2 } from 'lucide-vue-next'
-import { Button, Input } from '@/components/ui'
+import { Banner, Button, FormField, Input } from '@/components/ui'
 import { invoke } from '@/lib/tauri'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
@@ -92,11 +92,10 @@ async function remove() {
       <p v-else-if="problem" class="text-destructive">{{ errorText(problem.code, problem.detail) }}</p>
       <p v-else class="text-success">{{ t('channels.discord.ready') }}</p>
     </template>
-    <div class="space-y-1">
-      <p class="font-medium">{{ t('channels.discord.tokenLabel') }}</p>
-      <Input v-model="token" type="password" autocomplete="off" spellcheck="false" :aria-label="t('channels.discord.tokenLabel')" :disabled="busy" />
-    </div>
-    <p v-if="error" class="text-destructive">{{ error }}</p>
+    <FormField :label="t('channels.discord.tokenLabel')">
+      <Input v-model="token" type="password" autocomplete="off" spellcheck="false" :disabled="busy" />
+    </FormField>
+    <Banner v-if="error" tone="destructive" live>{{ error }}</Banner>
     <div class="flex items-center gap-2">
       <Button v-if="source" variant="outline" size="sm" type="button" :disabled="busy" @click="remove">
         <Trash2 class="h-3.5 w-3.5" />

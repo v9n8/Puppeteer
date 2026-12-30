@@ -17,7 +17,7 @@ import { AlertTriangle, CheckCircle2, MessagesSquare, Plus } from 'lucide-vue-ne
 import { invoke } from '@/lib/tauri'
 import SettingsSectionHead from './SettingsSectionHead.vue'
 import OffChoiceHint from './OffChoiceHint.vue'
-import { BetaBadge, Button, Card, DropdownItem, DropdownMenu, Modal, SegmentedControl, Spinner, type SegmentedOption } from '@/components/ui'
+import { Banner, BetaBadge, Button, Card, DropdownItem, DropdownMenu, Modal, SegmentedControl, Spinner, type SegmentedOption } from '@/components/ui'
 import SlackChannelEditor from '@/components/settings/channels/SlackChannelEditor.vue'
 import SlackChannelAdd from '@/components/settings/channels/SlackChannelAdd.vue'
 import TelegramImportEditor from '@/components/settings/channels/TelegramImportEditor.vue'
@@ -206,7 +206,7 @@ function onImported() {
 
       <p v-if="listState === 'noSource'" class="text-2xs text-muted-foreground">{{ t('channels.noSource') }}</p>
       <template v-else>
-        <p v-for="msg in failures" :key="msg" class="text-2xs text-destructive">{{ msg }}</p>
+        <Banner v-for="msg in failures" :key="msg" tone="destructive" live>{{ msg }}</Banner>
         <SegmentedControl v-if="showsTypeFilter(types)" :model-value="activeFilter" :options="filterOptions" @update:model-value="filter = $event" />
 
         <div v-if="listState === 'rows'" class="space-y-2">
@@ -260,7 +260,8 @@ function onImported() {
               :disabled="row.status !== 'ready' || checking[rowKey(row)]"
               @click.stop="validate(row)"
             >
-              {{ checking[rowKey(row)] ? '…' : t('settings.connections.validate') }}
+              <Spinner v-if="checking[rowKey(row)]" size="xs" />
+              {{ t('settings.connections.validate') }}
             </Button>
           </div>
         </div>

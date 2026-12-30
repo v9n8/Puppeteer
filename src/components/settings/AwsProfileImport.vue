@@ -5,8 +5,8 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { backendErrorText } from '@/lib/backendError'
-import { FilePlus, Loader2, LogIn } from 'lucide-vue-next'
-import { Badge, Button, Checkbox, InfoTip } from '@/components/ui'
+import { FilePlus, LogIn } from 'lucide-vue-next'
+import { Badge, Banner, Button, Checkbox, InfoTip, Spinner } from '@/components/ui'
 import { useFeaturesStore } from '@/stores/features'
 import { useAwsAccountsStore } from '@/stores/awsAccounts'
 import { invoke } from '@/lib/tauri'
@@ -119,7 +119,7 @@ async function signIn(name: string) {
       <p class="text-xs font-medium">{{ t('backupImport.aws.title') }}</p>
       <InfoTip :text="t('backupImport.aws.help')" />
     </div>
-    <p v-if="loadError" class="text-2xs text-destructive">{{ loadError }}</p>
+    <Banner v-if="loadError" tone="destructive" live>{{ loadError }}</Banner>
 
     <ul v-if="rows.length" class="rounded-md border border-border/60 divide-y divide-border/60">
       <li v-for="(row, i) in rows" :key="`${row.name}#${i}`" class="flex items-center gap-2 px-2 py-1.5 text-xs">
@@ -144,14 +144,15 @@ async function signIn(name: string) {
     </ul>
 
     <Button v-if="canApply" variant="outline" size="sm" :disabled="applying || !picked.length" @click="apply">
-      <component :is="applying ? Loader2 : FilePlus" class="h-3.5 w-3.5" :class="{ 'animate-spin': applying }" />
+      <Spinner v-if="applying" size="sm" />
+      <FilePlus v-else class="h-3.5 w-3.5" />
       {{ applying ? t('backupImport.aws.applying') : t('backupImport.aws.apply') }}
     </Button>
 
     <div v-if="result" class="space-y-1 text-2xs">
-      <p v-if="result.failure" class="text-destructive">
+      <Banner v-if="result.failure" tone="destructive" live>
         {{ t(errorKey(result.failure.code), { detail: result.failure.detail }) }}
-      </p>
+      </Banner>
       <template v-else>
         <p>
           {{ result.added.length ? t('backupImport.aws.added', { n: result.added.length }, result.added.length) : t('backupImport.aws.nothingAdded') }}
@@ -171,11 +172,8 @@ async function signIn(name: string) {
               </span>
             </span>
             <Button variant="ghost" size="sm" :disabled="signingIn[profile.name]" @click="signIn(profile.name)">
-              <component
-                :is="signingIn[profile.name] ? Loader2 : LogIn"
-                class="h-3.5 w-3.5"
-                :class="{ 'animate-spin': signingIn[profile.name] }"
-              />
+              <Spinner v-if="signingIn[profile.name]" size="sm" />
+              <LogIn v-else class="h-3.5 w-3.5" />
               {{ t('backupImport.aws.login') }}
             </Button>
           </li>

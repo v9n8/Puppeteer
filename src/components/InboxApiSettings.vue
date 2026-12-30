@@ -6,8 +6,8 @@
 // off (nothing listens on the port).
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Check, Copy, Eye, EyeOff, Inbox, Loader2, RefreshCw } from 'lucide-vue-next'
-import { BetaBadge, Button, Card, InfoTip, Skeleton, ToggleSwitch } from '@/components/ui'
+import { Check, Copy, Eye, EyeOff, Inbox, RefreshCw } from 'lucide-vue-next'
+import { Banner, BetaBadge, Button, Card, InfoTip, SectionLabel, Skeleton, Spinner, ToggleSwitch } from '@/components/ui'
 import SettingsRow from '@/components/settings/SettingsRow.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
@@ -118,7 +118,13 @@ onMounted(load)
 
     <Skeleton v-if="loading" class="h-24" />
 
-    <p v-else-if="error" class="text-2xs text-destructive">{{ error }}</p>
+    <!-- The Refresh button lives in the loaded view, so a failed load needs its own way back. -->
+    <Banner v-else-if="error" tone="destructive" live>
+      {{ error }}
+      <template #actions>
+        <Button variant="outline" size="xs" @click="load">{{ t('common.retry') }}</Button>
+      </template>
+    </Banner>
 
     <template v-else-if="info">
       <!-- Master on/off switch (same pattern as Remote Control settings). -->
@@ -216,11 +222,8 @@ onMounted(load)
           </div>
           <div class="mt-1.5 flex items-center gap-1.5">
             <Button variant="outline" size="xs" :disabled="regenerating" @click="regenerate">
-              <component
-                :is="regenerating ? Loader2 : RefreshCw"
-                class="h-3 w-3"
-                :class="{ 'animate-spin': regenerating }"
-              />
+              <Spinner v-if="regenerating" size="xs" />
+              <RefreshCw v-else class="h-3 w-3" />
               {{ t('settings.inboxApi.regenerate') }}
             </Button>
             <InfoTip :text="t('settings.inboxApi.regenerateHint')" />
@@ -229,7 +232,7 @@ onMounted(load)
 
         <!-- How the extension uses it -->
         <div class="rounded-md border border-border/60 bg-muted/30 p-3 space-y-1.5 text-2xs text-muted-foreground">
-          <div class="font-medium uppercase tracking-wider">{{ t('settings.inboxApi.usage') }}</div>
+          <SectionLabel>{{ t('settings.inboxApi.usage') }}</SectionLabel>
           <code class="block whitespace-pre-wrap break-all font-mono">{{ endpoints }}
 Authorization: Bearer &lt;token&gt;
 Content-Type: application/json

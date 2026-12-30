@@ -12,7 +12,7 @@ import { useI18n } from 'vue-i18n'
 import { Ban, ChevronRight, Lock, PowerOff, RotateCcw, ToggleRight, TriangleAlert } from 'lucide-vue-next'
 import SettingsSectionHead from '@/components/settings/SettingsSectionHead.vue'
 import { revealSettingsRows } from '@/components/settings/revealSettingsRow'
-import { BetaBadge, Button, Card, InfoTip, Skeleton, Spinner, ToggleSwitch } from '@/components/ui'
+import { Badge, Banner, BetaBadge, Button, Card, InfoTip, Skeleton, Spinner, ToggleSwitch } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
@@ -147,9 +147,9 @@ async function resetDefaults() {
 
     <Skeleton v-if="!features.loaded" class="h-24" />
 
-    <p v-else-if="!rows.length" class="text-2xs text-destructive">
+    <Banner v-else-if="!rows.length" tone="destructive" live>
       {{ t('features.settings.loadError', { error: features.error ?? '' }) }}
-    </p>
+    </Banner>
 
     <div v-else class="divide-y divide-border/60 overflow-hidden rounded-lg border border-border/60">
       <div v-for="m in rows" :key="m.module">
@@ -170,10 +170,7 @@ async function resetDefaults() {
               :class="expanded.has(m.module) && 'rotate-90'"
             />
             <span class="truncate text-sm font-medium text-foreground">{{ t(`features.module.${m.module}`) }}</span>
-            <span
-              v-if="m.locked"
-              class="shrink-0 rounded bg-muted px-1.5 py-px text-2xs text-muted-foreground"
-            >{{ t('features.settings.core') }}</span>
+            <Badge v-if="m.locked" tone="neutral" size="xs" class="shrink-0">{{ t('features.settings.core') }}</Badge>
             <!-- Every prop of `remote` goes through the relay, which is not deployed yet. -->
             <BetaBadge
               v-if="m.module === 'remote'"

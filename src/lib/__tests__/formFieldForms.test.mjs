@@ -35,7 +35,8 @@ test('the Google add-account form uses FormField, SectionLabel and a form-level 
   const tpl = template(src)
   assert.doesNotMatch(tpl, /<label\b/)
   assert.equal(tags(tpl, 'FormField').length, 3)
-  assert.equal(tags(tpl, 'SectionLabel').length, 1)
+  // The add form's heading, and the "Available tools" box below it.
+  assert.equal(tags(tpl, 'SectionLabel').length, 2)
   const addBlock = tpl.slice(tpl.indexOf('<!-- Add account -->'), tpl.indexOf('<GoogleOauthPanel v-if="googleAdding"'))
   // Under the Connections editor's Modal title (h3), with 12px between fields.
   assert.ok(addBlock.includes('<SectionLabel as="h4">'))

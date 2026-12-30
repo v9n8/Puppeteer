@@ -14,8 +14,8 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { modKey } from '@/lib/platformLabels'
 import { emit as emitEvent } from '@tauri-apps/api/event'
-import { CircleDot, Folder, History, Loader2, RotateCw, ScanSearch } from 'lucide-vue-next'
-import { Badge, Banner, Button, InfoTip, Skeleton, Spinner, ToggleSwitch } from '@/components/ui'
+import { CircleDot, Folder, History, RotateCw, ScanSearch } from 'lucide-vue-next'
+import { Badge, Banner, Button, EmptyState, InfoTip, Skeleton, Spinner, ToggleSwitch } from '@/components/ui'
 import { invoke } from '@/lib/tauri'
 import { errorText } from '@/lib/featureGate'
 import { useToast } from '@/composables/useToast'
@@ -277,17 +277,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       </div>
 
       <!-- Never scanned: nothing to show beyond "everything is allowed" -->
-      <div
+      <EmptyState
         v-if="neverScanned"
-        class="flex flex-col items-center gap-1.5 rounded-lg border border-dashed border-input px-4 py-7 text-center"
+        :icon="ScanSearch"
+        :title="t('settings.model.neverTitle')"
+        :hint="t('settings.model.neverHint')"
       >
-        <ScanSearch class="h-5 w-5 text-muted-foreground" />
-        <p class="text-sm font-medium">{{ t('settings.model.neverTitle') }}</p>
-        <p class="max-w-[54ch] text-2xs text-muted-foreground">{{ t('settings.model.neverHint') }}</p>
         <Button class="mt-1.5" :title="scanTip" @click="scan">
           <ScanSearch class="h-3.5 w-3.5" />{{ t('settings.model.scan') }}
         </Button>
-      </div>
+      </EmptyState>
 
       <template v-else>
         <!-- Scan line -->
@@ -303,7 +302,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           <InfoTip v-if="saved[tab] !== null" :text="t('modelSettings.newOff')" />
           <span class="flex-1" />
           <Button variant="outline" size="xs" :disabled="scanning" :title="scanTip" @click="scan">
-            <component :is="scanning ? Loader2 : ScanSearch" class="h-3.5 w-3.5" :class="scanning && 'animate-spin'" />
+            <Spinner v-if="scanning" size="sm" />
+            <ScanSearch v-else class="h-3.5 w-3.5" />
             {{ scanning ? t('settings.model.scanning') : t('settings.model.scan') }}
           </Button>
         </div>

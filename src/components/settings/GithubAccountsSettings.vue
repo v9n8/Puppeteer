@@ -7,7 +7,7 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { backendErrorText } from '@/lib/backendError'
 import { AlertTriangle, Github, Info, Pencil, Plus, ShieldAlert, Trash2 } from 'lucide-vue-next'
-import { Banner, Button, Card, InfoTip, Input } from '@/components/ui'
+import { Banner, Button, Card, FormField, InfoTip, Input, SectionLabel, Spinner } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { useImpactConfirm } from '@/composables/useImpactConfirm'
 import { useToast } from '@/composables/useToast'
@@ -152,7 +152,8 @@ async function handleDeleteAccount(id: string) {
                   :disabled="busyAccount === acc.id"
                   @click="handleValidate(acc.id)"
                 >
-                  {{ busyAccount === acc.id ? '…' : t('settings.github.validate') }}
+                  <Spinner v-if="busyAccount === acc.id" size="xs" />
+                  {{ t('settings.github.validate') }}
                 </Button>
                 <Button
                   variant="ghost"
@@ -196,18 +197,22 @@ async function handleDeleteAccount(id: string) {
 
           <!-- Edit mode -->
           <template v-else>
-            <Input
-              v-model="editLabel[acc.id]"
-              size="sm"
-              :placeholder="t('cloudAccounts.aws.labelPlaceholder')"
-            />
-            <Input
-              v-model="editPat[acc.id]"
-              type="password"
-              size="sm"
-              :placeholder="t('settings.github.patPlaceholder')"
-              class="font-mono"
-            />
+            <FormField :label="t('settings.github.accountLabel')">
+              <Input
+                v-model="editLabel[acc.id]"
+                size="sm"
+                :placeholder="t('cloudAccounts.aws.labelPlaceholder')"
+              />
+            </FormField>
+            <FormField :label="t('settings.github.tokenLabel')">
+              <Input
+                v-model="editPat[acc.id]"
+                type="password"
+                size="sm"
+                :placeholder="t('settings.github.patPlaceholder')"
+                class="font-mono"
+              />
+            </FormField>
             <div class="flex items-center gap-2">
               <Button
                 :disabled="!editLabel[acc.id]?.trim() || busyAccount === acc.id"
@@ -224,36 +229,40 @@ async function handleDeleteAccount(id: string) {
             </div>
           </template>
 
-          <p v-if="accountError[acc.id]" class="text-2xs text-destructive">{{ accountError[acc.id] }}</p>
+          <Banner v-if="accountError[acc.id]" tone="destructive" live>{{ accountError[acc.id] }}</Banner>
         </div>
       </div>
 
       <!-- Add account -->
-      <div v-if="!accountId" class="border-t border-border/60 pt-3 space-y-2">
-        <div class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">{{ t('settings.github.addAccount') }}</div>
-        <Input
-          v-model="newLabel"
-          size="sm"
-          :placeholder="t('settings.github.labelPlaceholder')"
-        />
-        <div class="flex gap-2">
+      <div v-if="!accountId" class="border-t border-border/60 pt-3 space-y-3">
+        <SectionLabel as="h4">{{ t('settings.github.addAccount') }}</SectionLabel>
+        <FormField :label="t('settings.github.accountLabel')">
           <Input
-            v-model="newPat"
-            type="password"
+            v-model="newLabel"
             size="sm"
-            placeholder="ghp_…"
-            class="flex-1 font-mono"
-            @keydown.enter="enterUnlessIme($event, handleAddAccount)"
+            :placeholder="t('settings.github.labelPlaceholder')"
           />
-          <Button
-            :disabled="!newLabel.trim() || !newPat.trim() || adding"
-            @click="handleAddAccount"
-          >
-            <Plus class="h-3.5 w-3.5" />
-            {{ adding ? t('settings.github.adding') : t('common.add') }}
-          </Button>
-        </div>
-        <p v-if="addError" class="text-2xs text-destructive">{{ addError }}</p>
+        </FormField>
+        <FormField :label="t('settings.github.tokenLabel')">
+          <div class="flex gap-2">
+            <Input
+              v-model="newPat"
+              type="password"
+              size="sm"
+              placeholder="ghp_…"
+              class="flex-1 font-mono"
+              @keydown.enter="enterUnlessIme($event, handleAddAccount)"
+            />
+            <Button
+              :disabled="!newLabel.trim() || !newPat.trim() || adding"
+              @click="handleAddAccount"
+            >
+              <Plus class="h-3.5 w-3.5" />
+              {{ adding ? t('settings.github.adding') : t('common.add') }}
+            </Button>
+          </div>
+        </FormField>
+        <Banner v-if="addError" tone="destructive" live>{{ addError }}</Banner>
       </div>
   </Card>
 </template>

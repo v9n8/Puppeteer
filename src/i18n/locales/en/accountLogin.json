@@ -6,6 +6,7 @@
   "deviceAuthOff": "This account may not have device code sign-in turned on. Turn it on in ChatGPT security settings and try again, or sign in on this machine instead.",
   "googleHint": "Open this link on the other machine and sign in. Its browser then fails to open a page starting with http://127.0.0.1 — copy that page's full address and paste it here.",
   "googlePastePlaceholder": "http://127.0.0.1:…/?state=…&code=…",
+  "googlePasteLabel": "Address from the browser",
   "googleSubmit": "Finish sign-in",
   "googleFinishing": "Finishing sign-in…",
   "googleBrowserFailed": "Could not open a browser on this machine. Sign in from another machine instead.",

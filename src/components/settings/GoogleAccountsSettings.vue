@@ -213,7 +213,8 @@ onMounted(loadGoogleStatus)
                 :disabled="googleRowLocked(googleBusyAccount, acc.id, !!reauthOauth.state.attempt)"
                 @click="handleValidateGoogle(acc.id)"
               >
-                {{ googleBusyAccount === acc.id ? '…' : t('cloudAccounts.google.validate') }}
+                <Spinner v-if="googleBusyAccount === acc.id" size="xs" />
+                {{ t('cloudAccounts.google.validate') }}
               </Button>
               <Button
                 v-if="googleLoginNeeded[acc.id] || googleValidations[acc.id]?.missing_scopes?.length"
@@ -261,12 +262,12 @@ onMounted(loadGoogleStatus)
         </template>
         <template v-else>
           <div class="flex items-center gap-2">
-            <Input v-model="googleEditLabel" size="sm" class="flex-1" @keydown.enter="enterUnlessIme($event, () => saveGoogleRename(acc))" />
+            <Input v-model="googleEditLabel" size="sm" class="flex-1" :aria-label="t('cloudAccounts.google.accountLabel')" @keydown.enter="enterUnlessIme($event, () => saveGoogleRename(acc))" />
             <Button size="sm" @click="saveGoogleRename(acc)">{{ t('common.save') }}</Button>
             <Button size="sm" variant="ghost" @click="googleEditing = null; googleAccountError[acc.id] = ''">{{ t('common.cancel') }}</Button>
           </div>
         </template>
-        <p v-if="googleAccountError[acc.id]" class="text-2xs text-destructive">{{ googleAccountError[acc.id] }}</p>
+        <Banner v-if="googleAccountError[acc.id]" tone="destructive" live>{{ googleAccountError[acc.id] }}</Banner>
       </div>
     </div>
 
@@ -317,7 +318,7 @@ onMounted(loadGoogleStatus)
     </div>
 
     <div v-if="!accountId" class="rounded-md border border-border/60 bg-muted/30 p-3 space-y-2">
-      <div class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">{{ t('cloudAccounts.google.availableTools') }}</div>
+      <SectionLabel as="h4">{{ t('cloudAccounts.google.availableTools') }}</SectionLabel>
       <div class="grid grid-cols-2 gap-x-4 gap-y-1 text-2xs text-muted-foreground">
         <span>📁 drive_list / search / read / download</span>
         <span>✏️ drive_create / upload / update / rename / move</span>

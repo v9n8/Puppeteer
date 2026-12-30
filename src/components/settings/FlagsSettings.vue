@@ -7,7 +7,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { backendErrorText } from '@/lib/backendError'
 import { Flag, Plus, RotateCcw } from 'lucide-vue-next'
-import { Banner, Button, Card, InfoTip, Skeleton } from '@/components/ui'
+import { Banner, Button, Card, EmptyState, InfoTip, Skeleton } from '@/components/ui'
 import FlagRow from './FlagRow.vue'
 import FlagEditorModal from '@/components/flags/FlagEditorModal.vue'
 import { useFlagTargets } from '@/components/sessions/useFlagTargets'
@@ -188,10 +188,13 @@ async function restoreDefaults() {
         >{{ t('sessionFlags.settings.projectLink') }}</button><template v-else>{{ t('sessionFlags.settings.projectLink') }}</template>{{ noteParts[1] }}
       </p>
 
-      <div v-if="!flags.length" class="px-4 py-8 text-center">
-        <p class="text-sm font-medium text-foreground">{{ t('sessionFlags.settings.emptyTitle') }}</p>
-        <p class="mx-auto mt-1 max-w-md text-xs text-muted-foreground">{{ t('sessionFlags.settings.emptyBody') }}</p>
-        <div class="mt-3 flex justify-center gap-2">
+      <EmptyState
+        v-if="!flags.length"
+        :icon="Flag"
+        :title="t('sessionFlags.settings.emptyTitle')"
+        :hint="t('sessionFlags.settings.emptyBody')"
+      >
+        <div class="mt-1.5 flex justify-center gap-2">
           <Button variant="outline" size="sm" @click="restoreDefaults">
             <RotateCcw class="h-3.5 w-3.5" />
             {{ t('sessionFlags.settings.restore') }}
@@ -201,7 +204,7 @@ async function restoreDefaults() {
             {{ t('sessionFlags.settings.add') }}
           </Button>
         </div>
-      </div>
+      </EmptyState>
 
       <div v-else ref="list" class="relative">
         <FlagRow

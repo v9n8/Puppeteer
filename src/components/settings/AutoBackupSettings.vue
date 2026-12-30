@@ -2,12 +2,12 @@
 // Settings → Devices → Backup → Automatic backup: the same file as a manual export, written on a
 // schedule into a folder the user picks. Every setting is per computer (never in a backup); the
 // password for the secrets lives in the OS secret store, never in the UI after it is set.
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { open } from '@tauri-apps/plugin-dialog'
 import { documentDir } from '@tauri-apps/api/path'
-import { FolderOpen, KeyRound, Loader2, RefreshCw } from 'lucide-vue-next'
-import { Button, InfoTip, Input, SegmentedControl, ToggleSwitch, type SegmentedOption } from '@/components/ui'
+import { FolderOpen, KeyRound, RefreshCw } from 'lucide-vue-next'
+import { Button, InfoTip, Input, SectionLabel, SegmentedControl, Spinner, ToggleSwitch, type SegmentedOption } from '@/components/ui'
 import SettingsRow from '@/components/settings/SettingsRow.vue'
 import { useToast } from '@/composables/useToast'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
@@ -46,13 +46,21 @@ const intervalOptions = computed<SegmentedOption<AutoBackupInterval>[]>(() => [
   { value: 'weekly', label: t('autoBackup.weekly') },
 ])
 
+const passwordProblemKind = computed(() => passwordError(password.value, passwordConfirm.value, MIN_PASSWORD))
 const passwordProblem = computed(() => {
-  switch (passwordError(password.value, passwordConfirm.value, MIN_PASSWORD)) {
+  switch (passwordProblemKind.value) {
     case 'tooShort': return t('autoBackup.passwordTooShort', { n: MIN_PASSWORD })
     case 'mismatch': return t('autoBackup.passwordMismatch')
     default: return ''
   }
 })
+// A FormField cannot sit in a SettingsRow (the row is the field frame), so the two fields wire the
+// error by hand: shown once a password is typed, on the field it is about.
+const passwordErrorId = useId()
+const shownPasswordProblem = computed(() => (password.value ? passwordProblem.value : ''))
+function passwordFieldInvalid(field: 'tooShort' | 'mismatch') {
+  return !!shownPasswordProblem.value && passwordProblemKind.value === field
+}
 
 function when(value: string | null) {
   if (!value) return ''
@@ -187,10 +195,10 @@ defineExpose({ refresh })
 
 <template>
   <section v-if="status" class="space-y-3">
-    <div class="flex items-center gap-1.5">
-      <label class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">{{ t('autoBackup.title') }}</label>
-      <InfoTip :text="`${t('autoBackup.help')}\n\n${t('autoBackup.oneFolderPerComputer')}`" />
-    </div>
+    <SectionLabel>
+      {{ t('autoBackup.title') }}
+      <template #actions><InfoTip :text="`${t('autoBackup.help')}\n\n${t('autoBackup.oneFolderPerComputer')}`" /></template>
+    </SectionLabel>
 
     <SettingsRow :label="t('autoBackup.enable')">
       <div class="flex min-[901px]:justify-end">
@@ -260,6 +268,8 @@ defineExpose({ refresh })
           autocomplete="new-password"
           :placeholder="t('autoBackup.passwordNew', { n: MIN_PASSWORD })"
           :aria-label="t('autoBackup.passwordNew', { n: MIN_PASSWORD })"
+          :aria-invalid="passwordFieldInvalid('tooShort') || undefined"
+          :aria-describedby="passwordFieldInvalid('tooShort') ? passwordErrorId : undefined"
         />
         <Input
           v-model="passwordConfirm"
@@ -267,8 +277,10 @@ defineExpose({ refresh })
           autocomplete="new-password"
           :placeholder="t('autoBackup.passwordConfirm')"
           :aria-label="t('autoBackup.passwordConfirm')"
+          :aria-invalid="passwordFieldInvalid('mismatch') || undefined"
+          :aria-describedby="passwordFieldInvalid('mismatch') ? passwordErrorId : undefined"
         />
-        <p v-if="passwordProblem && password" class="text-2xs text-destructive">{{ passwordProblem }}</p>
+        <p v-if="shownPasswordProblem" :id="passwordErrorId" role="alert" class="text-2xs text-destructive">{{ shownPasswordProblem }}</p>
         <Button size="sm" variant="outline" :disabled="!!passwordProblem" @click="setPassword">{{ t('autoBackup.setPassword') }}</Button>
       </div>
     </SettingsRow>
@@ -281,7 +293,8 @@ defineExpose({ refresh })
     </div>
 
     <Button size="sm" :disabled="running || !status.dir" @click="runNow">
-      <component :is="running ? Loader2 : RefreshCw" class="h-3.5 w-3.5" :class="{ 'animate-spin': running }" />
+      <Spinner v-if="running" size="sm" />
+      <RefreshCw v-else class="h-3.5 w-3.5" />
       {{ t('autoBackup.runNow') }}
     </Button>
   </section>

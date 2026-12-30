@@ -8,7 +8,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { backendErrorText } from '@/lib/backendError'
 import { Cloud, LogIn, Pencil, Plus, RefreshCw, ShieldAlert, Trash2 } from 'lucide-vue-next'
-import { Banner, Button, Card, InfoTip, Input } from '@/components/ui'
+import { Banner, Button, Card, FormField, InfoTip, Input, SectionLabel, Spinner } from '@/components/ui'
 import AwsProfilePicker from '@/components/AwsProfilePicker.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useImpactConfirm } from '@/composables/useImpactConfirm'
@@ -247,7 +247,8 @@ onMounted(() => {
                   :disabled="awsBusyAccount === acc.id"
                   @click="handleValidateAws(acc.id)"
                 >
-                  {{ awsBusyAccount === acc.id ? '…' : t('cloudAccounts.aws.validate') }}
+                  <Spinner v-if="awsBusyAccount === acc.id" size="xs" />
+                  {{ t('cloudAccounts.aws.validate') }}
                 </Button>
                 <Button
                   v-if="awsSsoLoginNeeded[acc.id]"
@@ -300,9 +301,15 @@ onMounted(() => {
               v-model="awsEditProfileName[acc.id]"
               @picked="onAwsEditProfilePicked(acc.id, $event)"
             />
-            <Input v-model="awsEditLabel[acc.id]" size="sm" :placeholder="t('cloudAccounts.aws.labelPlaceholder')" />
-            <Input v-model="awsEditRegion[acc.id]" size="sm" :placeholder="t('cloudAccounts.aws.regionPlaceholder')" class="font-mono" />
-            <Input v-model="awsEditTags[acc.id]" size="sm" :placeholder="t('cloudAccounts.aws.tagsPlaceholder')" />
+            <FormField :label="t('cloudAccounts.aws.accountLabel')">
+              <Input v-model="awsEditLabel[acc.id]" size="sm" :placeholder="t('cloudAccounts.aws.labelPlaceholder')" />
+            </FormField>
+            <FormField :label="t('cloudAccounts.aws.regionLabel')">
+              <Input v-model="awsEditRegion[acc.id]" size="sm" :placeholder="t('cloudAccounts.aws.regionPlaceholder')" class="font-mono" />
+            </FormField>
+            <FormField :label="t('cloudAccounts.aws.tagsLabel')">
+              <Input v-model="awsEditTags[acc.id]" size="sm" :placeholder="t('cloudAccounts.aws.tagsPlaceholder')" />
+            </FormField>
             <div class="flex items-center gap-2">
               <Button
                 :disabled="!awsEditLabel[acc.id]?.trim() || awsBusyAccount === acc.id"
@@ -314,18 +321,20 @@ onMounted(() => {
             </div>
           </template>
 
-          <p v-if="awsAccountError[acc.id]" class="text-2xs text-destructive">{{ awsAccountError[acc.id] }}</p>
+          <Banner v-if="awsAccountError[acc.id]" tone="destructive" live>{{ awsAccountError[acc.id] }}</Banner>
         </div>
       </div>
 
       <!-- Add account: one-click from the local ~/.aws profiles -->
       <div v-if="!accountId" class="border-t border-border/60 pt-3 space-y-2">
-        <div class="flex items-center justify-between">
-          <div class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">{{ t('cloudAccounts.aws.addFromProfile') }}</div>
-          <Button variant="ghost" size="icon-sm" :title="t('common.refresh')" :aria-label="t('common.refresh')" :disabled="awsProfilesLoading" @click="loadAwsProfiles">
-            <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': awsProfilesLoading }" />
-          </Button>
-        </div>
+        <SectionLabel as="h4">
+          {{ t('cloudAccounts.aws.addFromProfile') }}
+          <template #actions>
+            <Button variant="ghost" size="icon-sm" :title="t('common.refresh')" :aria-label="t('common.refresh')" :disabled="awsProfilesLoading" @click="loadAwsProfiles">
+              <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': awsProfilesLoading }" />
+            </Button>
+          </template>
+        </SectionLabel>
         <p v-if="awsProfilesLoading" class="text-2xs text-muted-foreground">{{ t('common.loading') }}</p>
         <p v-else-if="!addableAwsProfiles.length" class="text-2xs text-muted-foreground">{{ t('cloudAccounts.aws.profileAllAdded') }}</p>
         <div
@@ -357,7 +366,7 @@ onMounted(() => {
             {{ awsAddingProfile === p.name ? t('cloudAccounts.aws.adding') : t('common.add') }}
           </Button>
         </div>
-        <p v-if="awsAddError" class="text-2xs text-destructive">{{ awsAddError }}</p>
+        <Banner v-if="awsAddError" tone="destructive" live>{{ awsAddError }}</Banner>
       </div>
   </Card>
 </template>

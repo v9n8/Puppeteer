@@ -8,7 +8,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { backendErrorText } from '@/lib/backendError'
 import { ArrowRightLeft, LogIn, Pencil, Plus, Star, Trash2, UserCircle } from 'lucide-vue-next'
-import { Badge, Banner, Button, Card, InfoTip, Input, ToggleSwitch } from '@/components/ui'
+import { Badge, Banner, Button, Card, InfoTip, Input, Spinner, ToggleSwitch } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { useImpactConfirm } from '@/composables/useImpactConfirm'
 import { useToast } from '@/composables/useToast'
@@ -284,7 +284,8 @@ onMounted(() => {
               :disabled="busy === row.key"
               @click="validate(row)"
             >
-              {{ busy === row.key ? '…' : t('settings.claude.validate') }}
+              <Spinner v-if="busy === row.key" size="xs" />
+              {{ t('settings.claude.validate') }}
             </Button>
             <Button
               v-if="login.running(row.kind, row.id)"

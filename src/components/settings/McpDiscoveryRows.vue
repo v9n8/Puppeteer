@@ -10,8 +10,8 @@
 // other tools' files: rendered as text only.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { AlertTriangle, ArrowRight } from 'lucide-vue-next'
-import { Badge, Button } from '@/components/ui'
+import { AlertTriangle, ArrowRight, Server } from 'lucide-vue-next'
+import { Badge, Button, EmptyState, SectionLabel } from '@/components/ui'
 import {
   conflictTone,
   rowAction,
@@ -98,27 +98,25 @@ function sourceText(row: DiscoveryRow): string {
       <span class="min-w-0 break-words">{{ p.source }} · {{ t('mcp.discovery.sourceProblem', { label: p.label, message: p.message }) }}</span>
     </p>
 
-    <p v-if="!blocks.length && !split.problems.length" class="px-4 py-6 text-center text-xs text-muted-foreground">
-      {{ t('mcp.discovery.empty') }}
-    </p>
+    <EmptyState v-if="!blocks.length && !split.problems.length" :icon="Server" :hint="t('mcp.discovery.empty')" />
 
     <section v-for="block in blocks" :key="block.key" class="border-b border-border/50 last:border-b-0">
-      <h4
-        v-if="block.group || blocks.length > 1"
-        class="flex flex-wrap items-center gap-1.5 px-4 pt-3 pb-1 text-2xs font-medium uppercase tracking-wide text-muted-foreground"
-      >
-        <span>{{ block.group ? t('mcp.discovery.connectorGroup', { profile: profileName(block.group.profile) }) : t('mcp.discovery.configGroup') }}</span>
-        <template v-if="block.group">
-          <Badge
-            v-for="code in block.group.conflicts"
-            :key="code"
-            :tone="conflictTone(code)"
-            size="xs"
-            class="normal-case tracking-normal"
-            :title="conflictTitle(code, block.group, null)"
-          >{{ t(`mcp.discovery.conflict.${code}`) }}</Badge>
-        </template>
-      </h4>
+      <div v-if="block.group || blocks.length > 1" class="px-4 pt-3 pb-1">
+        <SectionLabel as="h4">
+          <span class="flex flex-wrap items-center gap-1.5">
+            <span>{{ block.group ? t('mcp.discovery.connectorGroup', { profile: profileName(block.group.profile) }) : t('mcp.discovery.configGroup') }}</span>
+            <template v-if="block.group">
+              <Badge
+                v-for="code in block.group.conflicts"
+                :key="code"
+                :tone="conflictTone(code)"
+                size="xs"
+                :title="conflictTitle(code, block.group, null)"
+              >{{ t(`mcp.discovery.conflict.${code}`) }}</Badge>
+            </template>
+          </span>
+        </SectionLabel>
+      </div>
       <template v-if="block.group">
         <p
           v-for="p in block.group.problems"

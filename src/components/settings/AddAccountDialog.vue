@@ -7,7 +7,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { backendErrorText } from '@/lib/backendError'
-import { Button, InfoTip, Input, Modal } from '@/components/ui'
+import { Banner, Button, FormField, Input, Modal } from '@/components/ui'
 import { useClaudeAccountsStore } from '@/stores/claudeAccounts'
 import { useCodexAccountsStore } from '@/stores/codexAccounts'
 import AccountLoginProgress from './AccountLoginProgress.vue'
@@ -150,20 +150,21 @@ async function close() {
       </div>
 
       <!-- 2. Name -->
-      <div v-else-if="step === 2" class="space-y-1.5">
-        <div class="flex items-center gap-1.5">
-          <label for="add-account-label" class="text-xs font-medium">{{ t('settings.accounts.add.stepName') }}</label>
-          <InfoTip :text="kind === 'claude' ? t('settings.accounts.add.claudeHint') : t('settings.accounts.add.codexHint')" />
-        </div>
-        <Input
-          id="add-account-label"
-          ref="labelInput"
-          v-model="label"
-          size="sm"
-          :placeholder="t('settings.claude.labelPlaceholder')"
-          @keydown.enter="enterUnlessIme($event, createAndSignIn)"
-        />
-        <p v-if="createError" class="text-2xs text-destructive">{{ createError }}</p>
+      <div v-else-if="step === 2" class="space-y-3">
+        <FormField
+          :label="t('settings.accounts.add.stepName')"
+          :tip="kind === 'claude' ? t('settings.accounts.add.claudeHint') : t('settings.accounts.add.codexHint')"
+        >
+          <Input
+            id="add-account-label"
+            ref="labelInput"
+            v-model="label"
+            size="sm"
+            :placeholder="t('settings.claude.labelPlaceholder')"
+            @keydown.enter="enterUnlessIme($event, createAndSignIn)"
+          />
+        </FormField>
+        <Banner v-if="createError" tone="destructive" live>{{ createError }}</Banner>
       </div>
 
       <!-- 3. Sign in -->
@@ -186,7 +187,7 @@ async function close() {
 
     <template #footer>
       <template v-if="step === 1">
-        <Button variant="outline" @click="close">{{ t('common.cancel') }}</Button>
+        <Button variant="ghost" @click="close">{{ t('common.cancel') }}</Button>
         <Button @click="toName">{{ t('settings.accounts.add.next') }}</Button>
       </template>
       <template v-else-if="step === 2">
@@ -197,7 +198,7 @@ async function close() {
       </template>
       <template v-else>
         <Button v-if="signedIn" @click="close">{{ t('settings.accounts.add.done') }}</Button>
-        <Button v-else variant="outline" :disabled="closing" @click="close">{{ t('common.cancel') }}</Button>
+        <Button v-else variant="ghost" :disabled="closing" @click="close">{{ t('common.cancel') }}</Button>
       </template>
     </template>
   </Modal>

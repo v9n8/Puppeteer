@@ -5,7 +5,7 @@
 // secret store. Nothing here stores, logs or echoes it.
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Button, Input } from '@/components/ui'
+import { Banner, Button, FormField, Input } from '@/components/ui'
 import { invoke } from '@/lib/tauri'
 import { errorCode } from '@/stores/slackThreads'
 import { useSlackText } from '@/components/slack/useSlackText'
@@ -39,11 +39,10 @@ async function submit() {
 <template>
   <form class="space-y-3 text-xs" @submit.prevent="submit">
     <p class="text-muted-foreground">{{ t('channels.telegramBot.privacyHint') }}</p>
-    <div class="space-y-1">
-      <p class="font-medium">{{ t('channels.telegramBot.tokenLabel') }}</p>
-      <Input v-model="token" type="password" autocomplete="off" spellcheck="false" :aria-label="t('channels.telegramBot.tokenLabel')" :disabled="saving" />
-    </div>
-    <p v-if="error" class="text-destructive">{{ error }}</p>
+    <FormField :label="t('channels.telegramBot.tokenLabel')">
+      <Input v-model="token" type="password" autocomplete="off" spellcheck="false" :disabled="saving" />
+    </FormField>
+    <Banner v-if="error" tone="destructive" live>{{ error }}</Banner>
     <div class="flex justify-end">
       <Button size="sm" type="submit" :disabled="!token.trim() || saving">{{ t('channels.telegramBot.add') }}</Button>
     </div>

@@ -6,7 +6,7 @@
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AlertTriangle, Trash2 } from 'lucide-vue-next'
-import { Button, Spinner } from '@/components/ui'
+import { Banner, Button, Spinner } from '@/components/ui'
 import { invoke } from '@/lib/tauri'
 import { formatDateTime } from '@/lib/dateFormat'
 import { useConfirm } from '@/composables/useConfirm'
@@ -120,7 +120,7 @@ onMounted(load)
         </p>
       </li>
     </ul>
-    <p v-if="error" class="text-destructive">{{ error }}</p>
+    <Banner v-if="error" tone="destructive" live>{{ error }}</Banner>
     <div class="flex justify-end">
       <Button size="xs" variant="destructive" :disabled="busy" :aria-label="`${t('channels.telegramBot.remove')} ${botLabel(source)}`" @click="remove">
         <Trash2 class="h-3 w-3" />

@@ -6,7 +6,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RotateCw } from 'lucide-vue-next'
-import { Button, Spinner } from '@/components/ui'
+import { Banner, Button, Spinner } from '@/components/ui'
 import TelegramImportPanel from '@/components/slack/TelegramImportPanel.vue'
 import { invoke } from '@/lib/tauri'
 import { peerOfChannelId } from '@/lib/telegramImport'
@@ -46,7 +46,7 @@ onMounted(async () => {
       <Spinner size="xs" />
       {{ t('channels.loading') }}
     </p>
-    <p v-else-if="loadError" class="text-destructive">{{ loadError }}</p>
+    <Banner v-else-if="loadError" tone="destructive" live>{{ loadError }}</Banner>
     <p v-else-if="!chatThreads.length" class="text-muted-foreground">{{ t('channels.telegram.noThreads') }}</p>
     <ul v-else class="max-h-60 space-y-1 overflow-y-auto">
       <li v-for="th in chatThreads" :key="th.id" class="flex items-center gap-2 rounded-md border border-border px-2 py-1.5">

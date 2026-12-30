@@ -11,7 +11,7 @@ import { useI18n } from 'vue-i18n'
 import {
   CloudCog, LogIn, Pencil, Plus, ShieldAlert, Trash2,
 } from 'lucide-vue-next'
-import { AppSelect, Banner, Button, Card, InfoTip, Input, Spinner } from '@/components/ui'
+import { AppSelect, Banner, Button, Card, FormField, InfoTip, Input, SectionLabel, Spinner } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { useImpactConfirm } from '@/composables/useImpactConfirm'
 import { useToast } from '@/composables/useToast'
@@ -242,7 +242,7 @@ onMounted(() => {
       </Banner>
     </template>
 
-    <p v-if="store.error" class="text-2xs text-destructive">{{ store.error }}</p>
+    <Banner v-if="store.error" tone="destructive" live>{{ store.error }}</Banner>
 
     <!-- Account list -->
     <div v-if="shown.length" class="space-y-2">
@@ -275,7 +275,8 @@ onMounted(() => {
                 :disabled="busy[acc.id]"
                 @click="handleValidate(acc.id)"
               >
-                {{ busy[acc.id] && !loggingIn[acc.id] ? '…' : t('cloudAccounts.azure.validate') }}
+                <Spinner v-if="busy[acc.id] && !loggingIn[acc.id]" size="xs" />
+                {{ t('cloudAccounts.azure.validate') }}
               </Button>
               <Button
                 v-if="loggingIn[acc.id] || needsLogin(acc)"
@@ -334,9 +335,10 @@ onMounted(() => {
         </template>
 
         <template v-else>
-          <Input v-model="editLabel[acc.id]" size="sm" :placeholder="t('cloudAccounts.azure.labelPlaceholder')" />
-          <div class="space-y-1.5">
-            <label class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">{{ t('cloudAccounts.azure.subscriptionLabel') }}</label>
+          <FormField :label="t('cloudAccounts.azure.accountLabel')">
+            <Input v-model="editLabel[acc.id]" size="sm" :placeholder="t('cloudAccounts.azure.labelPlaceholder')" />
+          </FormField>
+          <FormField :label="t('cloudAccounts.azure.subscriptionLabel')">
             <p v-if="subscriptionsLoading === acc.id" class="text-2xs text-muted-foreground">{{ t('cloudAccounts.azure.subscriptionsLoading') }}</p>
             <Input
               v-else-if="subscriptionsFailed[acc.id]"
@@ -352,8 +354,10 @@ onMounted(() => {
               :options="subscriptionOptions(acc.id)"
               :placeholder="t('cloudAccounts.azure.subscriptionSelectPlaceholder')"
             />
-          </div>
-          <Input v-model="editTags[acc.id]" size="sm" :placeholder="t('cloudAccounts.azure.tagsPlaceholder')" />
+          </FormField>
+          <FormField :label="t('cloudAccounts.azure.tagsLabel')">
+            <Input v-model="editTags[acc.id]" size="sm" :placeholder="t('cloudAccounts.azure.tagsPlaceholder')" />
+          </FormField>
           <div class="flex items-center gap-2">
             <Button
               :disabled="!editLabel[acc.id]?.trim() || busy[acc.id]"
@@ -365,26 +369,34 @@ onMounted(() => {
           </div>
         </template>
 
-        <p v-if="accountError[acc.id]" class="text-2xs text-destructive">{{ accountError[acc.id] }}</p>
+        <Banner v-if="accountError[acc.id]" tone="destructive" live>{{ accountError[acc.id] }}</Banner>
       </div>
     </div>
 
     <!-- Add account: browser az login into an isolated config dir -->
-    <div v-if="!accountId" class="border-t border-border/60 pt-3 space-y-2">
-      <div class="flex items-center gap-1.5">
-        <div class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">{{ t('cloudAccounts.azure.addAccount') }}</div>
-        <InfoTip :text="t('cloudAccounts.azure.addHint')" />
-      </div>
-      <Input
-        v-model="newLabel"
-        size="sm"
-        :disabled="adding"
-        :placeholder="t('cloudAccounts.azure.addLabelPlaceholder')"
-        @keydown.enter="enterUnlessIme($event, handleAdd)"
-      />
-      <Input v-model="newTenant" size="sm" :disabled="adding" :placeholder="t('cloudAccounts.azure.tenantPlaceholder')" class="font-mono" />
-      <Input v-model="newSubscription" size="sm" :disabled="adding" :placeholder="t('cloudAccounts.azure.subscriptionPlaceholder')" class="font-mono" />
-      <Input v-model="newTags" size="sm" :disabled="adding" :placeholder="t('cloudAccounts.azure.tagsPlaceholder')" />
+    <div v-if="!accountId" class="border-t border-border/60 pt-3 space-y-3">
+      <SectionLabel as="h4">
+        {{ t('cloudAccounts.azure.addAccount') }}
+        <template #actions><InfoTip :text="t('cloudAccounts.azure.addHint')" /></template>
+      </SectionLabel>
+      <FormField :label="t('cloudAccounts.azure.accountLabel')">
+        <Input
+          v-model="newLabel"
+          size="sm"
+          :disabled="adding"
+          :placeholder="t('cloudAccounts.azure.addLabelPlaceholder')"
+          @keydown.enter="enterUnlessIme($event, handleAdd)"
+        />
+      </FormField>
+      <FormField :label="t('cloudAccounts.azure.tenantLabel')">
+        <Input v-model="newTenant" size="sm" :disabled="adding" :placeholder="t('cloudAccounts.azure.tenantPlaceholder')" class="font-mono" />
+      </FormField>
+      <FormField :label="t('cloudAccounts.azure.subscriptionLabel')">
+        <Input v-model="newSubscription" size="sm" :disabled="adding" :placeholder="t('cloudAccounts.azure.subscriptionPlaceholder')" class="font-mono" />
+      </FormField>
+      <FormField :label="t('cloudAccounts.azure.tagsLabel')">
+        <Input v-model="newTags" size="sm" :disabled="adding" :placeholder="t('cloudAccounts.azure.tagsPlaceholder')" />
+      </FormField>
       <Banner v-if="adding" tone="warning" loading>
         {{ t('cloudAccounts.azure.addWaiting') }}
       </Banner>
@@ -395,7 +407,7 @@ onMounted(() => {
           {{ adding ? t('cloudAccounts.azure.loggingIn') : t('common.add') }}
         </Button>
       </div>
-      <p v-if="addError" class="text-2xs text-destructive">{{ addError }}</p>
+      <Banner v-if="addError" tone="destructive" live>{{ addError }}</Banner>
     </div>
   </Card>
 </template>

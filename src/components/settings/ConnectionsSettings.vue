@@ -12,7 +12,7 @@ import { AlertTriangle, CheckCircle2, KeyRound, LogIn, Plug, Plus, ShieldCheck }
 import { invoke } from '@/lib/tauri'
 import SettingsSectionHead from './SettingsSectionHead.vue'
 import OffChoiceHint from './OffChoiceHint.vue'
-import { Button, Card, DropdownItem, DropdownMenu, Modal, SegmentedControl, type SegmentedOption } from '@/components/ui'
+import { Button, Card, DropdownItem, DropdownMenu, Modal, SegmentedControl, Spinner, type SegmentedOption } from '@/components/ui'
 import GithubAccountsSettings from '@/components/settings/GithubAccountsSettings.vue'
 import GitlabAccountsSettings from '@/components/settings/GitlabAccountsSettings.vue'
 import AwsAccountsSettings from '@/components/settings/AwsAccountsSettings.vue'
@@ -240,7 +240,8 @@ watch([rows, types], () => {
           :disabled="checking[rowKey(row)]"
           @click.stop="validate(row)"
         >
-          {{ checking[rowKey(row)] ? '…' : t('settings.connections.validate') }}
+          <Spinner v-if="checking[rowKey(row)]" size="xs" />
+          {{ t('settings.connections.validate') }}
         </Button>
       </div>
     </div>

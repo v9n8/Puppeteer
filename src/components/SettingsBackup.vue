@@ -6,8 +6,8 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { open, save } from '@tauri-apps/plugin-dialog'
-import { ArchiveRestore, Download, FileUp, KeyRound, Loader2, Upload } from 'lucide-vue-next'
-import { Button, Card, Checkbox, InfoTip, Input, ToggleSwitch } from '@/components/ui'
+import { ArchiveRestore, Download, FileUp, KeyRound, Upload } from 'lucide-vue-next'
+import { Button, Card, Checkbox, FormField, InfoTip, Input, SectionLabel, Spinner, ToggleSwitch } from '@/components/ui'
 import SettingsRow from '@/components/settings/SettingsRow.vue'
 import BackupContents from '@/components/BackupContents.vue'
 import BackupImportReport from '@/components/BackupImportReport.vue'
@@ -49,6 +49,11 @@ const exportError = computed(() => {
   if (exportPassword.value.length < MIN_PASSWORD) return t('settings.backup.export.passwordTooShort', { n: MIN_PASSWORD })
   if (exportPassword.value !== exportPasswordConfirm.value) return t('settings.backup.export.passwordMismatch')
   return ''
+})
+// Shown once a password is typed, under the field it is about: too short under the password, a mismatch under the confirmation.
+const exportErrorField = computed(() => {
+  if (!exportError.value || !exportPassword.value) return null
+  return exportPassword.value.length < MIN_PASSWORD ? 'password' : 'confirm'
 })
 
 async function runExport() {
@@ -148,9 +153,7 @@ function cancelImport() {
 
     <!-- Export -->
     <section class="space-y-3">
-      <label class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">
-        {{ t('settings.backup.export.title') }}
-      </label>
+      <SectionLabel>{{ t('settings.backup.export.title') }}</SectionLabel>
 
       <SettingsRow :label="t('settings.backup.export.includeSecrets')" :hint="t('settings.backup.export.includeSecretsHint')">
         <div class="flex min-[901px]:justify-end">
@@ -163,29 +166,23 @@ function cancelImport() {
         </div>
       </SettingsRow>
 
-      <div v-if="includeSecrets" class="space-y-2">
-        <Input
-          v-model="exportPassword"
-          type="password"
-          autocomplete="new-password"
-          :placeholder="t('settings.backup.export.password')"
-        />
-        <Input
-          v-model="exportPasswordConfirm"
-          type="password"
-          autocomplete="new-password"
-          :placeholder="t('settings.backup.export.passwordConfirm')"
-        />
+      <div v-if="includeSecrets" class="space-y-3">
+        <FormField :label="t('settings.backup.export.password')" :error="exportErrorField === 'password' ? exportError : null">
+          <Input v-model="exportPassword" type="password" autocomplete="new-password" />
+        </FormField>
+        <FormField :label="t('settings.backup.export.passwordConfirm')" :error="exportErrorField === 'confirm' ? exportError : null">
+          <Input v-model="exportPasswordConfirm" type="password" autocomplete="new-password" />
+        </FormField>
         <p class="flex items-start gap-1.5 text-2xs text-warning">
           <KeyRound class="mt-px h-3 w-3 shrink-0" />
           {{ t('settings.backup.export.passwordWarning') }}
         </p>
-        <p v-if="exportError && exportPassword" class="text-2xs text-destructive">{{ exportError }}</p>
       </div>
       <p v-else class="text-2xs text-muted-foreground">{{ t('settings.backup.export.noSecretsHint') }}</p>
 
       <Button size="sm" :disabled="exporting || !!exportError" @click="runExport">
-        <component :is="exporting ? Loader2 : Download" class="h-3.5 w-3.5" :class="{ 'animate-spin': exporting }" />
+        <Spinner v-if="exporting" size="sm" />
+        <Download v-else class="h-3.5 w-3.5" />
         {{ t('settings.backup.export.button') }}
       </Button>
     </section>
@@ -194,12 +191,10 @@ function cancelImport() {
 
     <!-- Import -->
     <section class="space-y-3">
-      <div class="flex items-center gap-1.5">
-        <label class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">
-          {{ t('settings.backup.import.title') }}
-        </label>
-        <InfoTip :text="t('settings.backup.import.help')" />
-      </div>
+      <SectionLabel>
+        {{ t('settings.backup.import.title') }}
+        <template #actions><InfoTip :text="t('settings.backup.import.help')" /></template>
+      </SectionLabel>
 
       <Button v-if="!importInfo" variant="outline" size="sm" @click="chooseFile">
         <FileUp class="h-3.5 w-3.5" />
@@ -258,7 +253,8 @@ function cancelImport() {
 
         <div class="flex items-center gap-2">
           <Button size="sm" :disabled="importing" @click="runImport">
-            <component :is="importing ? Loader2 : Upload" class="h-3.5 w-3.5" :class="{ 'animate-spin': importing }" />
+            <Spinner v-if="importing" size="sm" />
+            <Upload v-else class="h-3.5 w-3.5" />
             {{ t('settings.backup.import.button') }}
           </Button>
           <Button variant="ghost" size="sm" :disabled="importing" @click="cancelImport">

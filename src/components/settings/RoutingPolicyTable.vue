@@ -310,7 +310,7 @@ async function reset() {
       </span>
     </template>
 
-    <p v-if="loadError" class="text-2xs text-destructive">{{ loadError }}</p>
+    <Banner v-if="loadError" tone="destructive" live>{{ loadError }}</Banner>
     <template v-if="state">
       <p class="text-2xs text-muted-foreground">{{ t('routing.table.appliesNew') }}</p>
       <Banner v-if="editing && state.version !== editedFrom" tone="warning">
