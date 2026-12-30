@@ -22,7 +22,7 @@ https://github.com/user-attachments/assets/e7a3f506-fc62-4511-a353-73028528445b
 
 **Trash**
 1. Everything you delete goes to **Trash** (in the sidebar). Nothing is removed from disk yet.
-2. The tabs group what was deleted: **Sessions & projects**, **Notes**, **Threads**, **Schedules** and **Configuration**. Each tab shows its count. **Configuration** mixes the rest: MCP server, VPS server, Response style, Session flag and Repository.
+2. The tabs group what was deleted: **Sessions & projects**, **Notes**, **Schedules** and **Configuration**. Each tab shows its count. **Configuration** mixes the rest: MCP server, VPS server, Response style, Session flag and Repository.
 3. The search box and the sort menu (deleted or created date, newest or oldest first) apply to the open tab.
 4. **Restore** (or **Restore project**, **Restore all**) brings an item back. **Delete permanently** removes one item for good; **Delete all in this tab permanently** empties the open tab; **Empty trash** empties every tab.
 
