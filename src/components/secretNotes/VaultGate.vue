@@ -152,6 +152,7 @@ function toggleRecovery() {
       class="w-full max-w-md"
       :icon="KeyRound"
       :title="t('secretNotes.recovery.title')"
+      title-as="h2"
       :hint="t('secretNotes.recovery.help')"
     >
       <div class="mt-3 w-full">
@@ -175,7 +176,12 @@ function toggleRecovery() {
 
     <!-- No vault yet -->
     <form v-else-if="!status.exists" class="w-full max-w-sm" @submit.prevent="setup">
-      <EmptyState :icon="ShieldCheck" :title="t('secretNotes.setup.title')" :hint="t('secretNotes.setup.help')">
+      <EmptyState
+        :icon="ShieldCheck"
+        :title="t('secretNotes.setup.title')"
+        title-as="h2"
+        :hint="t('secretNotes.setup.help')"
+      >
         <p v-if="status.pending_count" class="text-2xs text-warning">
           {{ t('secretNotes.pending', { n: status.pending_count }) }}
         </p>
@@ -206,6 +212,7 @@ function toggleRecovery() {
       <EmptyState
         :icon="LockKeyhole"
         :title="t('secretNotes.unlock.title')"
+        title-as="h2"
         :hint="t('secretNotes.unlock.help', { n: status.note_count })"
       >
         <div class="mt-3 w-full text-left">

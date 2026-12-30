@@ -156,7 +156,8 @@ Every icon-only button needs `:title` and `:aria-label`.
   `px-2 py-1.5`, solid `bg-accent` on hover / selection, no dividers between rows).
 - **Empty state**: `EmptyState` (48px muted icon tile, 13px semibold title, muted
   hint, actions in the slot; `fill` centres it in a whole page) — never a
-  hand-copied block.
+  hand-copied block. Set `title-as="h2"` when the empty state is the
+  page's main content and stands where a heading would be (vault gate steps).
 - **Switchers** (filters, view modes, auth method): `SegmentedControl` — 30px bordered track, 24px segments; `radio` gives a `radiogroup` (Trash search mode).
 - **Dropdowns**: `AppSelect` for values, `DropdownMenu` + `DropdownItem` for actions.
   `DropdownItem inset` indents a row under a `DropdownLabel` group heading; the label
