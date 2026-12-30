@@ -79,6 +79,11 @@ addRun('nolog', 'p1', { sideOf: 'mine', sideFrom: 0, transcript: leak });
 addRun('sib', 'p1', { sideOf: 'mine', sideFrom: Buffer.byteLength(copied), log: copied + own });
 addRun('w1', 'p1', { log: own });
 db.exec("UPDATE runs SET conductor_run_id = 'mine' WHERE id = 'w1'");
+// Unnamed side chats (SE-60 leaves the title empty): of a named main session, and of an unnamed one.
+addRun('unnamed', 'p1', { sideOf: 'mine', sideFrom: Buffer.byteLength(copied), log: copied + own });
+addRun('bare', 'p1', { log: copied });
+addRun('bareside', 'p1', { sideOf: 'bare', sideFrom: Buffer.byteLength(copied), log: copied + own });
+db.exec("UPDATE runs SET title = NULL WHERE id IN ('unnamed', 'bare', 'bareside')");
 addRun('theirs', 'p2', { log: copied });
 addRun('tside', 'p2', { sideOf: 'theirs', sideFrom: Buffer.byteLength(copied), log: copied + own });
 
@@ -133,6 +138,13 @@ check(ok(out.mid) && mid.includes('after-mid') && !mid.includes('partial-mid') &
 check(ok(out.closed) && ownTurns(text(out.closed)), 'a closed side chat still reads');
 check(text(out.nolog) === 'No transcript available for run nolog.', 'no run log: no transcript, no other source');
 check(!text(out.nolog).includes('leak-main-history'), 'no run log: the transcript path is never read');
+
+// An unnamed side chat is named after its main session, as "Keep as session" names it;
+// with no main title either, the engine/type fallback, still marked as a side chat.
+out = await drive([call('unnamed', 'session_read', { run_id: 'unnamed' })], { PUPPETEER_RUN_ID: 'mine' });
+check(ok(out.unnamed) && text(out.unnamed).startsWith('# Title mine (side chat)\n') && ownTurns(text(out.unnamed)), 'unnamed side chat: named after its main session');
+out = await drive([call('bareside', 'session_read', { run_id: 'bareside' })], { PUPPETEER_RUN_ID: 'bare' });
+check(ok(out.bareside) && text(out.bareside).startsWith('# claude session — side chat\n'), 'unnamed side chat of an unnamed session: the engine/type fallback');
 
 // Paging counts its own turns only.
 out = await drive(

@@ -12,6 +12,16 @@ import * as store from './store.mjs';
 import { pageTranscript, readRunTranscript } from './transcript.mjs';
 import { ownSideChat, readSideChatTranscript } from './side-chat-read.mjs';
 
+/**
+ * The heading title of side chat `run`: the user's name for it, marked as a side
+ * chat; unnamed (SE-60 leaves its title empty), the name "Keep as session" gives
+ * it (runs/side_chat.rs `keep`), which already says so. `titleOf` when neither has a title.
+ */
+function sideChatHeading(run, titleOf) {
+  if (!run.title && run.main_title) return `${run.main_title} (side chat)`;
+  return `${titleOf(run)} — side chat`;
+}
+
 /** The `session_read` tool; `titleOf(run)` is the server's display title. */
 export function sessionReadTool(titleOf) {
   return {
@@ -34,7 +44,7 @@ export function sessionReadTool(titleOf) {
         if (!run) return `No session ${a.run_id} in this project.`;
         const t = run.sideChat ? readSideChatTranscript(run, run.project_path) : readRunTranscript(run, run.project_path);
         if (!t) return `No transcript available for run ${a.run_id}.`;
-        const head = `# ${titleOf(run)}${run.sideChat ? ' — side chat' : ''}\n_${run.engine}/${run.status} · ${run.created_at} · ${run.project_name}_\n\n`;
+        const head = `# ${run.sideChat ? sideChatHeading(run, titleOf) : titleOf(run)}\n_${run.engine}/${run.status} · ${run.created_at} · ${run.project_name}_\n\n`;
         return head + pageTranscript(t.messages, {
           tail: a.tail === true,
           fromTurn: a.from_turn == null ? undefined : Number(a.from_turn),

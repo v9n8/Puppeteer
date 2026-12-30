@@ -17,15 +17,19 @@ import fs from 'node:fs';
 import { db, requireProject } from './store.mjs';
 import { parseTranscript, runLogPath } from './transcript.mjs';
 
-/** Side chat `runId` of the calling session, in the current project and not trashed; else null. */
+/**
+ * Side chat `runId` of the calling session, in the current project and not
+ * trashed; else null. `main_title`: its main session's title (`sideChatHeading`).
+ */
 export function ownSideChat(runId, env = process.env) {
   const caller = String(env.PUPPETEER_RUN_ID || '');
   if (!caller || typeof runId !== 'string' || !runId) return null;
   const row = db()
     .prepare(
       `SELECT r.id, r.title, r.type, r.engine, r.status, r.side_from, r.created_at,
-              p.name AS project_name, p.path AS project_path
+              p.name AS project_name, p.path AS project_path, m.title AS main_title
        FROM runs r JOIN projects p ON p.id = r.project_id
+       LEFT JOIN runs m ON m.id = r.side_of_run_id
        WHERE r.id = ? AND r.side_of_run_id = ? AND r.project_id = ?
          AND r.deleted_at IS NULL AND p.deleted_at IS NULL`,
     )
