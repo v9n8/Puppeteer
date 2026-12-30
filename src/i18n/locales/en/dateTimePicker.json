@@ -20,6 +20,11 @@
   "nextMonth": "Next month",
   "nextYear": "Next year",
   "dateInvalid": "Invalid date, use {format}",
+  "dateOutOfRange": {
+    "min": "Date can't be before {date}",
+    "max": "Date can't be after {date}",
+    "both": "Date must be from {min} to {max}"
+  },
   "timeInvalid": "Invalid time (00:00–23:59)",
   "weekStart": {
     "label": "Week starts on",

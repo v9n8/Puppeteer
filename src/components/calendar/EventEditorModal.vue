@@ -211,15 +211,23 @@ const RECURRENCE_OPTIONS = computed(() => [
 
 // ── Validation ────────────────────────────────────────────────────────────
 // A picker keeps its last good value while its typed text is invalid; Save must not send that.
-const badDate = reactive({ start: false, end: false })
+const badDate = reactive({ start: false, end: false, endBeforeStart: false })
 const badTime = reactive({ start: false, end: false })
+
+function onEndDateInvalid(bad: boolean, outOfRange: boolean) {
+  badDate.end = bad
+  badDate.endBeforeStart = outOfRange
+}
 
 const validationErrors = computed<string[]>(() => {
   const errs: string[] = []
   if (!form.calendarId) errs.push(t('calendar.editor.errChooseCalendar'))
 
-  if (badDate.start || badDate.end) {
+  if (badDate.start || (badDate.end && !badDate.endBeforeStart)) {
     errs.push(t('dateTimePicker.dateInvalid', { format: DATE_PATTERNS[dateFieldFormat(locale.value)] }))
+  } else if (badDate.end) {
+    // A real end date before the start (the End picker's `min`): the same rule as the stored dates.
+    errs.push(t('calendar.editor.errEndBeforeStartDate'))
   } else if (form.allDay) {
     if (form.endDate < form.startDate) {
       errs.push(t('calendar.editor.errEndBeforeStartDate'))
@@ -402,7 +410,7 @@ const isEdit = computed(() => props.mode === 'edit')
         </FormField>
         <FormField :label="t('calendar.editor.end')" group>
           <div class="flex items-start gap-2">
-            <DatePicker v-model="form.endDate" :min="form.startDate" :aria-label="t('calendar.editor.end')" class="min-w-0 flex-1" @invalid-change="badDate.end = $event" />
+            <DatePicker v-model="form.endDate" :min="form.startDate" :aria-label="t('calendar.editor.end')" class="min-w-0 flex-1" @invalid-change="onEndDateInvalid" />
             <TimePicker v-if="!form.allDay" v-model="form.endTime" :clearable="false" :aria-label="t('calendar.editor.endTime')" class="shrink-0" @invalid-change="badTime.end = $event" />
           </div>
         </FormField>

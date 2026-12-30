@@ -2,8 +2,8 @@
 // On-brand single-date field (replaces native <input type="date">, whose popup ignores
 // the app theme). v-model is a local `YYYY-MM-DD` string. The date is typed in the
 // language's format (vi DD/MM/YYYY, en YYYY-MM-DD) with a live mask, or picked in the
-// popover the field opens; a typed date is committed on Enter / blur. An impossible one
-// keeps the value and `invalidChange` tells the caller.
+// popover the field opens; a typed date is committed on Enter / blur. An impossible one, or one
+// outside `min` / `max`, keeps the value and `invalidChange` tells the caller.
 import { computed, onBeforeUnmount, ref, useAttrs, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { PopoverRoot, PopoverAnchor, PopoverPortal, PopoverContent } from 'radix-vue'
@@ -40,7 +40,7 @@ const props = withDefaults(defineProps<{
   clearable: false,
 })
 
-const emit = defineEmits<{ 'update:modelValue': [value: string]; invalidChange: [invalid: boolean] }>()
+const emit = defineEmits<{ 'update:modelValue': [value: string]; invalidChange: [invalid: boolean, outOfRange: boolean] }>()
 
 const { t, locale } = useI18n()
 const attrs = useAttrs()
@@ -52,9 +52,10 @@ const fmt = computed(() => dateFieldFormat(locale.value))
 const text = ref('')
 const invalid = ref(false)
 // A form gates its submit on this; sync, so it lands inside the blur that failed the commit.
-watch(invalid, (v) => emit('invalidChange', v), { flush: 'sync' })
+// A flagged text that parses failed only its bounds (`outOfRange`).
+watch(invalid, (v) => emit('invalidChange', v, v && !!typed.value), { flush: 'sync' })
 onBeforeUnmount(() => {
-  if (invalid.value) emit('invalidChange', false)
+  if (invalid.value) emit('invalidChange', false, false)
 })
 watch([() => props.modelValue, fmt], () => {
   text.value = formatDateInput(props.modelValue, fmt.value)
@@ -81,6 +82,20 @@ function commitText() {
   if (ymd && inYmdRange(ymd, props.min, props.max)) set(ymd)
   else invalid.value = true
 }
+
+// Moved bounds (End's `min` follows Start) re-check a date flagged only for them; a now-valid one is
+// committed, as its blur would have. Post: a modelValue change in the same tick has reset the flag.
+watch([() => props.min, () => props.max], () => {
+  if (invalid.value && typed.value) commitText()
+}, { flush: 'post' })
+
+const errorText = computed(() => {
+  if (!typed.value) return t('dateTimePicker.dateInvalid', { format: DATE_PATTERNS[fmt.value] })
+  const day = (ymd: string) => formatDateInput(ymd, fmt.value)
+  const { min, max } = props
+  if (min && max) return t('dateTimePicker.dateOutOfRange.both', { min: day(min), max: day(max) })
+  return min ? t('dateTimePicker.dateOutOfRange.min', { date: day(min) }) : t('dateTimePicker.dateOutOfRange.max', { date: day(max ?? '') })
+})
 
 // ── Popover ──────────────────────────────────────────────────────────────
 const open = ref(false)
@@ -178,7 +193,7 @@ const inputClass = computed(() => cn(
 </script>
 
 <template>
-  <span :class="cn('inline-flex w-40 flex-col gap-1', attrs.class as string | undefined)">
+  <span :class="cn('inline-flex w-40 flex-col', attrs.class as string | undefined)">
     <PopoverRoot v-model:open="open">
       <PopoverAnchor as-child>
         <span ref="field" class="relative inline-flex w-full">
@@ -245,8 +260,7 @@ const inputClass = computed(() => cn(
         </PopoverContent>
       </PopoverPortal>
     </PopoverRoot>
-    <span v-if="invalid" :class="s.fieldErrorText" role="alert">
-      {{ t('dateTimePicker.dateInvalid', { format: DATE_PATTERNS[fmt] }) }}
-    </span>
+    <!-- Always rendered (empty, no height): a live region inserted with its text is often not announced. -->
+    <span aria-live="polite" :class="cn(s.fieldErrorText, invalid && 'mt-1')">{{ invalid ? errorText : '' }}</span>
   </span>
 </template>

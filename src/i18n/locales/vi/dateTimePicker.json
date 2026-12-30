@@ -20,6 +20,11 @@
   "nextMonth": "Tháng sau",
   "nextYear": "Năm sau",
   "dateInvalid": "Ngày không hợp lệ, cần dạng {format}",
+  "dateOutOfRange": {
+    "min": "Ngày không được trước {date}",
+    "max": "Ngày không được sau {date}",
+    "both": "Ngày phải từ {min} đến {max}"
+  },
   "timeInvalid": "Giờ không hợp lệ (00:00–23:59)",
   "weekStart": {
     "label": "Tuần bắt đầu",

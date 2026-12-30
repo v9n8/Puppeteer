@@ -176,7 +176,7 @@ const cellClass = (selected: boolean) => cn(
 
 <template>
   <PopoverRoot v-model:open="open">
-    <span :class="cn('inline-flex w-28 flex-col gap-1', attrs.class as string | undefined)">
+    <span :class="cn('inline-flex w-28 flex-col', attrs.class as string | undefined)">
       <span class="relative inline-flex w-full">
         <PopoverTrigger as-child>
           <button
@@ -215,7 +215,8 @@ const cellClass = (selected: boolean) => cn(
           <X class="h-3.5 w-3.5" />
         </button>
       </span>
-      <span v-if="invalid" :class="s.fieldErrorText" role="alert">{{ t('dateTimePicker.timeInvalid') }}</span>
+      <!-- Always rendered (empty, no height): a live region inserted with its text is often not announced. -->
+      <span aria-live="polite" :class="cn(s.fieldErrorText, invalid && 'mt-1')">{{ invalid ? t('dateTimePicker.timeInvalid') : '' }}</span>
     </span>
     <PopoverPortal>
       <PopoverContent align="start" :side-offset="6" :class="s.popoverContent">
