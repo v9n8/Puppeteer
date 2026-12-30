@@ -373,7 +373,12 @@ type TitledTab = { side: { title?: string | null; prompt: string | null } | null
  * it, so sending it does not change the title.
  */
 export function sideChatTabTitle(tab: TitledTab, fileLabels: readonly string[]): string | null {
-  return sideChatDisplayTitle(tab.side?.title, tab.side?.prompt, fileLabels)
+  return sideChatDisplayTitle(tab.side?.title, null, fileLabels) ?? sideChatAutoTitle(tab, fileLabels)
+}
+
+/** The title the tab shows without a name (what a blank name goes back to); null = "New side chat". */
+export function sideChatAutoTitle(tab: TitledTab, fileLabels: readonly string[]): string | null {
+  return sideChatPromptTitle(tab.side?.prompt, fileLabels)
     ?? sideChatPromptTitle(tab.held && sideChatKeptPrompt(tab.held.prompt), fileLabels)
 }
 

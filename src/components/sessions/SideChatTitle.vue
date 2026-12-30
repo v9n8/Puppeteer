@@ -13,7 +13,7 @@ import { attachFileLabels } from '@/i18n/attachFileLabels'
 import { backendErrorText } from '@/lib/backendError'
 import { returnFocusFrom } from '@/lib/dialogFocus'
 import { escUnlessIme } from '@/lib/imeKey'
-import { sideChatNameDraft, sideChatRenameChanges, type SideChatTab } from '@/lib/sideChat'
+import { sideChatAutoTitle, sideChatNameDraft, sideChatRenameChanges, type SideChatTab } from '@/lib/sideChat'
 import { useSideChatsStore } from '@/stores/sideChats'
 import { useRunSession } from './useRunSession'
 
@@ -24,6 +24,8 @@ const store = useSideChatsStore()
 const { currentRunId } = useRunSession()
 
 const canRename = computed(() => !!props.tab.side)
+// An empty field shows what saving it leaves on the tab: the automatic title, not the name.
+const placeholder = computed(() => sideChatAutoTitle(props.tab, attachFileLabels()) ?? t('run.sideChat.untitled'))
 const editing = ref(false)
 const draft = ref('')
 const inputEl = ref<HTMLInputElement | null>(null)
@@ -77,7 +79,7 @@ defineExpose({ start })
       v-model="draft"
       type="text"
       class="h-6 min-w-0 flex-1 rounded border border-border bg-background px-1.5 text-xs font-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      :placeholder="t('run.sideChat.untitled')"
+      :placeholder="placeholder"
       :aria-label="t('run.rename')"
       @keydown.esc="escUnlessIme($event, cancel)"
     />

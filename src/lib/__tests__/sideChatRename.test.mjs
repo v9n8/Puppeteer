@@ -19,7 +19,7 @@ register(
         }
       }`),
 )
-const { sideChatNameDraft, sideChatRenameChanges, sideChatTabTitle } = await import('../sideChat.ts')
+const { sideChatAutoTitle, sideChatNameDraft, sideChatRenameChanges, sideChatTabTitle } = await import('../sideChat.ts')
 const { sideChatDisplayTitle, sideChatNameInput } = await import('../sideChatPromptTitle.ts')
 const { outgoingPrompt } = await import('../outgoingPrompt.ts')
 
@@ -57,6 +57,15 @@ test('the field starts with the name, else the title the tab shows, never the pl
   assert.equal(sideChatNameDraft(tabOf(null, null), []), '')
 })
 
+test('the automatic title ignores the name: what a blank save leaves on the tab', () => {
+  assert.equal(sideChatAutoTitle(tabOf('Login bug', 'why is it slow?'), []), 'why is it slow?')
+  assert.equal(sideChatAutoTitle(tabOf('Login bug', null, { prompt: 'held one' }), []), 'held one')
+  assert.equal(sideChatAutoTitle(tabOf('Login bug', null), []), null)
+  const named = tabOf('Login bug', 'why is it slow?')
+  const cleared = { ...named, side: { ...named.side, title: sideChatNameInput('   ') } }
+  assert.equal(sideChatTabTitle(cleared, []), sideChatAutoTitle(named, []))
+})
+
 test('a save changes the tab only when it names it differently', () => {
   const unnamed = tabOf(null, 'why?')
   // The untouched automatic title is not frozen as a name; blank on an unnamed one is nothing.
@@ -79,7 +88,9 @@ test('the title line: a button only with a side chat, an in-place field like Ses
   assert.match(src, /<span v-else class="min-w-0 flex-1 truncate text-xs font-semibold" :title="label">\{\{ label \}\}<\/span>/)
   assert.match(src, /@keydown\.esc="escUnlessIme\(\$event, cancel\)"/)
   assert.match(src, /returnFocusFrom\(null, nameBtn\.value, document, \{ lostToBody: true \}\)/)
-  assert.match(src, /:placeholder="t\('run\.sideChat\.untitled'\)"/)
+  // The empty field shows what a blank save leaves: the automatic title, else "New side chat".
+  assert.match(src, /const placeholder = computed\(\(\) => sideChatAutoTitle\(props\.tab, attachFileLabels\(\)\) \?\? t\('run\.sideChat\.untitled'\)\)/)
+  assert.match(src, /:placeholder="placeholder"/)
   // Another tab or another main session drops the draft.
   assert.match(src, /watch\(\[currentRunId, \(\) => props\.tab\.key, \(\) => props\.tab\.side\?\.id\], reset\)/)
   // A failed save keeps the old name (the store sets it only on success) and says so.
