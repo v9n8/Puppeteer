@@ -154,6 +154,10 @@ jobs:
       - name: Check primitive restyle baseline
         run: node scripts/eslint-restyle-baseline.mjs --check
 
+      # Same for puppeteer/no-raw-form-chrome: also fails on a stale baseline entry.
+      - name: Check form chrome baseline
+        run: node scripts/eslint-form-chrome-baseline.mjs --check
+
       - name: Run frontend unit tests
         run: node --test src/lib/__tests__/*.test.mjs
 

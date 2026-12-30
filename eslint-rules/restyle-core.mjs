@@ -6,14 +6,17 @@ import { fileURLToPath } from 'node:url'
 
 export const repoRoot = new URL('../', import.meta.url)
 
+// text-left / text-wrap and friends only align or wrap: layout. Shared with
+// no-raw-form-chrome's label check (form-chrome-core.mjs).
+export const TEXT_VISUAL = /^text-(?!(left|center|right|justify|start|end|wrap|nowrap|balance|pretty|ellipsis|clip)$)/
+
 // Formal = visual classes. Layout classes (margin, width, flex, gap, ...) and
 // anything unknown are not listed on purpose: a deny-list avoids false hits on
 // cursor-*, z-*, transition and custom classes. Anchored on `-` or the exact
 // word, so `hidden` or `pointer-events-none` cannot collide.
 const FORMAL = [
   /^bg-/,
-  // text-left / text-wrap and friends only align or wrap: layout.
-  /^text-(?!(left|center|right|justify|start|end|wrap|nowrap|balance|pretty|ellipsis|clip)$)/,
+  TEXT_VISUAL,
   /^border(-|$)/,
   /^rounded(-|$)/,
   /^shadow(-|$)/,
@@ -40,7 +43,7 @@ export function splitClass(value) {
 }
 
 /** Last segment after the variants (`md:hover:p-2` -> `p-2`); `:` inside `[...]` or `(...)` is not a variant. */
-function utilityOf(token) {
+export function utilityOf(token) {
   let depth = 0
   let start = 0
   for (let i = 0; i < token.length; i++) {

@@ -144,7 +144,11 @@ export default defineConfigWithVueTs(
       // The default demands nesting AND `for`; a label wrapping its field is enough.
       'vuejs-accessibility/label-has-for': ['warn', { required: { some: ['nesting', 'id'] } }],
       'vuejs-accessibility/no-static-element-interactions': 'warn',
-      'vuejs-accessibility/form-control-has-label': 'warn',
+      // A control inside FormField is labelled by it (lib/formFieldContext). The plugin
+      // takes any FormField ancestor as the label, also a `group` field or its #aside
+      // slot, which give the control no id: there each control keeps its own
+      // aria-label, and this rule no longer checks it.
+      'vuejs-accessibility/form-control-has-label': ['warn', { labelComponents: ['FormField'] }],
       'vuejs-accessibility/click-events-have-key-events': 'warn',
       'vuejs-accessibility/mouse-events-have-key-events': 'warn',
       'vuejs-accessibility/interactive-supports-focus': 'warn',
@@ -162,6 +166,15 @@ export default defineConfigWithVueTs(
     ignores: ['src/components/ui/**'],
     plugins: { puppeteer: localPlugin },
     rules: { 'puppeteer/no-primitive-restyle': 'error' },
+  },
+  // Forms keep one look: field labels come from FormField, group headings from
+  // SectionLabel, loading from Spinner. Kept offenders are in the rule's baseline
+  // JSON. The phone UI (src/controller) has its own touch styles (DESIGN_SYSTEM.md §5).
+  {
+    files: ['src/**/*.vue'],
+    ignores: ['src/components/ui/**', 'src/controller/**'],
+    plugins: { puppeteer: localPlugin },
+    rules: { 'puppeteer/no-raw-form-chrome': 'error' },
   },
   // UI primitives are one-word tags on purpose (`<Button>`, `<Card>`; DESIGN_SYSTEM.md),
   // so adding a variant to one does not trip lint-changed on its name.

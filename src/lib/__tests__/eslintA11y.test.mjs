@@ -60,3 +60,13 @@ test('eslintA11y: a label wrapping its field passes, a detached label warns', as
   assert.equal(await lhf('<label><span>Name</span><Input v-model="a" /></label>'), 0, 'wrapped Input')
   assert.equal(await lhf('<label>Name</label><input v-model="a">'), 1, 'detached label')
 })
+
+test('eslintA11y: a control inside FormField is labelled by it, a bare one warns', async () => {
+  const config = await eslint.calculateConfigForFile(resolve(root, 'src/App.vue'))
+  const entry = config.rules['vuejs-accessibility/form-control-has-label']
+  assert.equal(Array.isArray(entry) ? entry[0] : entry, 1, 'stays a warning')
+  const fchl = async (template) => (await a11yMessages(template))
+    .filter((m) => m.ruleId === 'vuejs-accessibility/form-control-has-label').length
+  assert.equal(await fchl('<FormField label="Name"><Textarea v-model="a" /></FormField>'), 0, 'inside FormField')
+  assert.equal(await fchl('<div><Textarea v-model="a" /></div>'), 1, 'no label at all')
+})

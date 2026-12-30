@@ -312,3 +312,13 @@ Allowed on a primitive: layout (`m*`, `w-`, `min-w-` / `max-w-`, `flex*`, `grow`
 When you want another look, add a variant or prop to the primitive (§2–§3) instead of a class at the call site.
 
 Offenders that existed when the rule landed are listed per file and token, by count, in `eslint-rules/no-primitive-restyle.baseline.json`; moving one to another line is fine, adding one is an error. The baseline only shrinks: after fixing offenders run `node scripts/eslint-restyle-baseline.mjs` and commit the smaller file, never regenerate it to hide a new one. `node scripts/eslint-restyle-baseline.mjs --check` (a CI step) walks all of `src/` and fails on a new offender or on a stale entry. An editor's ESLint server needs a restart to read a regenerated baseline.
+
+### Forms, headings, spinners
+
+`puppeteer/no-raw-form-chrome` (error, `src/**/*.vue` except `src/components/ui/` and `src/controller/`, whose phone UI has its own touch styles, §5) keeps forms on the primitives above. It reports (classes also behind variants or `!`):
+
+- a native `<label>` with typography (`text-*` size or colour, `font-*`, `uppercase`, `tracking-*`) in its static `class`: a field label is `FormField`'s `label` (Forms); a label that wraps a `Checkbox` or `ToggleSwitch` keeps its text style on an inner `<span>`;
+- `uppercase` together with `tracking-wider` / `tracking-widest` on any element: a group heading is `SectionLabel` (sentence case), a tag is `Badge`;
+- a `Loader2` / `LoaderCircle` icon (any lucide name or `as` alias, also through `<component :is>`) with `animate-spin`: use `Spinner` while loading (Loading).
+
+The last two also read a `:class`: its string literals and object keys (`:class="{ 'animate-spin': saving }"`, `:class="x ? 'uppercase tracking-wider' : ''"`), together with the static `class`; a label's `:class` is not read for typography. The labels kept when the rule landed (they wrap a `Checkbox` / `ToggleSwitch`, a radio card, a search-field frame, or the inline timeout field of a worktree script row) are counted per file and kind in `eslint-rules/no-raw-form-chrome.baseline.json`, with the same rules as above: the baseline only shrinks (`node scripts/eslint-form-chrome-baseline.mjs` after fixing one), and `node scripts/eslint-form-chrome-baseline.mjs --check` (a CI step) fails on a new offender or a stale entry.
