@@ -370,7 +370,7 @@ function manageFlags() {
         <Columns3 class="h-8 w-8 text-muted-foreground" />
         <p class="text-sm font-medium">{{ t('board.empty.title') }}</p>
         <p class="max-w-[320px] text-sm text-muted-foreground">{{ t('board.empty.body') }}</p>
-        <Button variant="outline" class="px-3 text-sm font-normal" @click="filterOpen = true">
+        <Button variant="outline" @click="filterOpen = true">
           <ListFilter class="h-3.5 w-3.5" />{{ t('board.empty.open') }}
         </Button>
       </div>

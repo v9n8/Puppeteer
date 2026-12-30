@@ -61,7 +61,7 @@ function onApplyClick(e: MouseEvent) {
       <Button
         variant="ghost"
         size="sm"
-        class="shrink-0 px-2"
+        class="shrink-0"
         :disabled="disabled"
         :title="t('run.checklist.title')"
         :aria-label="t('run.checklist.title')"

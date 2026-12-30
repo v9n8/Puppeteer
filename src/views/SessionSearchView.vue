@@ -210,7 +210,8 @@ function openHit(g: SessionHitGroup, offset: number) {
               :placeholder="t('sessionSearch.placeholder')"
               :aria-label="t('sessionSearch.placeholder')"
               size="md"
-              class="pl-8 pr-8"
+              leading-icon
+              trailing-action
               @keydown.esc="!isImeKey($event) && (query = '')"
               @keydown="onResultKey"
             />

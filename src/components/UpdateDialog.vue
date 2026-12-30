@@ -209,7 +209,7 @@ onBeforeUnmount(() => {
         >
           <div class="h-full bg-primary transition-[width]" :style="{ width: `${percent}%` }" />
         </div>
-        <Spinner v-if="spinning" size="md" class="text-muted-foreground" />
+        <Spinner v-if="spinning" size="md" tone="muted" />
       </div>
 
       <Banner v-if="errorText" tone="destructive" live>{{ errorText }}</Banner>

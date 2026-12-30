@@ -436,7 +436,7 @@ function openForAccount(url: string) {
         </span>
       </template>
       <template #actions>
-        <Spinner v-if="store.loading" class="text-muted-foreground" size="md" />
+        <Spinner v-if="store.loading" tone="muted" size="md" />
 
         <template v-if="store.accounts.length">
           <CalendarHeaderControls :can-create="hasWritableCalendar" @create="openCreate()" />
@@ -536,7 +536,7 @@ function openForAccount(url: string) {
                 <span class="min-w-0 flex-1">
                   <span class="block text-sm text-foreground">{{ t('calendar.view.autoTranslate') }}</span>
                 </span>
-                <Spinner v-if="store.translating" class="shrink-0 text-muted-foreground" size="sm" />
+                <Spinner v-if="store.translating" class="shrink-0" tone="muted" size="sm" />
                 <ToggleSwitch indicator :checked="store.autoTranslate" />
               </button>
             </div>
