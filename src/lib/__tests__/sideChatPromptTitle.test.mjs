@@ -136,7 +136,7 @@ test('a live tab and the same side chat after a restart read one title', () => {
 })
 
 // side_chat_list cuts the first prompt (src-tauri/src/runs/side_chat.rs `first_prompt`):
-// trimmed, then its first 2000 chars. The same cut, in Rust's terms: `str::trim`
+// trimmed, then its first 64 000 chars. The same cut, in Rust's terms: `str::trim`
 // strips the Unicode White_Space code points, listed here one by one.
 const RUST_WS = '\t\n\v\f\r \u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000'
 const rustTrim = (s) => {
@@ -147,27 +147,28 @@ const rustTrim = (s) => {
   while (b > a && RUST_WS.includes(cps[b - 1])) b--
   return cps.slice(a, b).join('')
 }
-const backendCut = (prompt) => Array.from(rustTrim(prompt)).slice(0, 2000).join('')
+const CAP = 64000
+const backendCut = (prompt) => Array.from(rustTrim(prompt)).slice(0, CAP).join('')
 
 test('a live tab keeps its first prompt as side_chat_list returns it, so a long one reads one title', () => {
-  assert.equal(SIDE_CHAT_PROMPT_MAX_CHARS, 2000)
-  assert.match(read('../../../src-tauri/src/runs/side_chat.rs'), /const TITLE_MAX_CHARS: usize = 2000;/)
+  assert.equal(SIDE_CHAT_PROMPT_MAX_CHARS, CAP)
+  assert.match(read('../../../src-tauri/src/runs/side_chat.rs'), /const TITLE_MAX_CHARS: usize = 64_000;/)
   assert.match(read('../../../src-tauri/src/runs/side_chat.rs'), /prompt_text\(&v\)\.trim\(\)\.chars\(\)\.take\(TITLE_MAX_CHARS\)/)
   // A long quote and its note: the note is past the cut, so live and restored read the excerpt.
-  const long = sent('', [quote('x'.repeat(2500), 'my note')])
+  const long = sent('', [quote('x'.repeat(CAP + 500), 'my note')])
   const kept = sideChatKeptPrompt(long)
   assert.equal(kept, backendCut(long))
   assert.equal(tabTitle(tabOf(kept)), tabTitle(tabOf(backendCut(long))))
-  // The cut counts the `> ` too: 1998 chars of the excerpt are left.
-  assert.ok(/^x{1998}$/.test(tabTitle(tabOf(kept))))
+  // The cut counts the `> ` too: CAP - 2 chars of the excerpt are left.
+  assert.equal(tabTitle(tabOf(kept)), 'x'.repeat(CAP - 2))
   // Typed text near the cut with a file: the cut files block is no files block either way.
-  const typed = sent('y'.repeat(1990), [], ['/tmp/a.png'])
+  const typed = sent('y'.repeat(CAP - 10), [], ['/tmp/a.png'])
   assert.equal(tabTitle(tabOf(sideChatKeptPrompt(typed))), tabTitle(tabOf(backendCut(typed))))
   // A held message reads as its send will keep it.
-  assert.ok(/^x{1998}$/.test(tabTitle({ side: null, held: { prompt: long, images: [] } })))
+  assert.equal(tabTitle({ side: null, held: { prompt: long, images: [] } }), 'x'.repeat(CAP - 2))
   // Code points, as Rust counts chars: an emoji is one char, two UTF-16 units.
-  const emoji = '😀'.repeat(2001)
-  assert.equal(Array.from(sideChatKeptPrompt(emoji)).length, 2000)
+  const emoji = '😀'.repeat(CAP + 1)
+  assert.equal(Array.from(sideChatKeptPrompt(emoji)).length, CAP)
   assert.equal(sideChatKeptPrompt(emoji), backendCut(emoji))
   assert.equal(sideChatKeptPrompt('  short \n'), 'short')
   // Trimmed as Rust trims: U+FEFF is no White_Space (it stays), U+0085 is (it goes).
@@ -178,16 +179,31 @@ test('a live tab keeps its first prompt as side_chat_list returns it, so a long 
   const nel = '\u0085 why? \u0085'
   assert.equal(sideChatKeptPrompt(nel), 'why?')
   assert.equal(sideChatKeptPrompt(nel), backendCut(nel))
-  assert.equal(sideChatKeptPrompt(`\u0085${'z'.repeat(2005)}`), backendCut(`\u0085${'z'.repeat(2005)}`))
+  assert.equal(sideChatKeptPrompt(`\u0085${'z'.repeat(CAP + 5)}`), backendCut(`\u0085${'z'.repeat(CAP + 5)}`))
   assert.equal(sideChatKeptPrompt(' \u0085\n\u3000 '), '')
   assert.equal(sideChatKeptPrompt('\uFEFF'), '\uFEFF')
   // A long inner run of spaces is trimmed in linear time (a `\s+$` regex took seconds).
   const run = `a${' '.repeat(100000)}b`
   const t0 = performance.now()
-  assert.equal(sideChatKeptPrompt(` ${run}\u0085`), `a${' '.repeat(1999)}`)
+  assert.equal(sideChatKeptPrompt(` ${run}\u0085`), `a${' '.repeat(CAP - 1)}`)
   assert.equal(sideChatKeptPrompt(`${' '.repeat(100000)}x`), 'x')
   assert.ok(performance.now() - t0 < 1000, 'sideChatKeptPrompt took too long')
   assert.equal(sideChatKeptPrompt(` ${run}\u0085`), backendCut(` ${run}\u0085`))
+})
+
+test('one maximum-size quote and its note: the note titles the tab, live and after a restart', () => {
+  // 20 000 chars of excerpt (QUOTE_EXCERPT_MAX_CHARS), plain and in its longest
+  // layout (one-char lines, each with its `> `), from a file and as text.
+  const plain = 'w'.repeat(20000)
+  const lines = 'a\n'.repeat(10000)
+  const file = fileQuote('q', lines, { path: 'src/a.ts', lines: { start: 1, end: 10000 } }, 'my note')
+  for (const prompt of [sent('', [quote(plain, 'my note')]), sent('', [quote(lines, 'my note')]), sent('', [file])]) {
+    assert.ok(prompt.length > 20000 && prompt.length <= CAP, `${prompt.length} chars`)
+    const live = sideChatKeptPrompt(prompt)
+    assert.equal(live, backendCut(prompt))
+    assert.equal(tabTitle(tabOf(live)), 'my note')
+    assert.equal(tabTitle({ side: { prompt: backendCut(prompt) }, held: null }), 'my note')
+  }
 })
 
 test('a quote-only side chat is still referenced, under the same title', () => {

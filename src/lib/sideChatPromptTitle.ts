@@ -19,9 +19,10 @@ const SOURCE_LINE = /^`[^`\s]+(?::\d+(?:-\d+)?)?(?: \(before\))?`$/
 /**
  * The longest first prompt `side_chat_list` returns, in chars (Unicode scalar
  * values): `TITLE_MAX_CHARS` in src-tauri/src/runs/side_chat.rs, which trims the
- * prompt and keeps its first 2000 chars.
+ * prompt and keeps its first 64 000 chars, enough for one maximum-size quote and
+ * its note (that is where its size comes from).
  */
-export const SIDE_CHAT_PROMPT_MAX_CHARS = 2000
+export const SIDE_CHAT_PROMPT_MAX_CHARS = 64_000
 
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
 

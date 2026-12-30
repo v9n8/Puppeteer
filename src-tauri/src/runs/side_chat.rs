@@ -78,8 +78,14 @@ const COLUMNS: &str = "SELECT r.id, r.project_id, r.engine, r.status, r.session_
      r.claude_account_id, r.codex_account_id
      FROM runs r JOIN projects p ON p.id = r.project_id";
 
-/// The longest tab title kept from a prompt; the tab shows one line of it.
-const TITLE_MAX_CHARS: usize = 2000;
+/// The longest first prompt kept, in chars. The tab title is read from it on
+/// the frontend (a quote's note follows the quote), so it must hold one
+/// maximum-size quote whole: 20 000 chars of excerpt, up to twice that once
+/// each line gets its `> `, then the note. Nothing bounds a whole prompt (50
+/// quotes, any typed text), so a cap still keeps a pasted megabyte out of
+/// `side_chat_list` / `side_chat_refs`. `SIDE_CHAT_PROMPT_MAX_CHARS` in
+/// src/lib/sideChatPromptTitle.ts mirrors it, so a live tab reads the same title.
+const TITLE_MAX_CHARS: usize = 64_000;
 
 fn side_chat(main_run_id: &str, row: Row) -> SideChat {
     let log = log_path(&row.project_path, &row.id);

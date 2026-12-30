@@ -507,8 +507,11 @@ fn first_prompt_skips_steers_notes_and_reads_blocks() {
     assert_eq!(first_prompt(log(&[image]).as_bytes()).unwrap().as_deref(), Some(""));
     assert_eq!(first_prompt(log(&[init("s1"), result()]).as_bytes()).unwrap(), None);
     assert_eq!(first_prompt(&b""[..]).unwrap(), None);
-    let long = "x".repeat(3000);
-    assert_eq!(first_prompt(log(&[prompt(&long, 1)]).as_bytes()).unwrap().map(|p| p.chars().count()), Some(2000));
+    let long = "x".repeat(70_000);
+    assert_eq!(first_prompt(log(&[prompt(&long, 1)]).as_bytes()).unwrap().map(|p| p.chars().count()), Some(64_000));
+    // One maximum-size quote (20 000 chars, each line with its `> `) and its note: kept whole.
+    let quoted = format!("{}\n\nmy note", "> a\n".repeat(10_000).trim_end());
+    assert_eq!(first_prompt(log(&[prompt(&quoted, 1)]).as_bytes()).unwrap().as_deref(), Some(quoted.as_str()));
 }
 
 #[tokio::test]
