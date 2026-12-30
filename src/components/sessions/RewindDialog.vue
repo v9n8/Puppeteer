@@ -68,10 +68,10 @@ async function confirm() {
       <p v-if="!preview && !error" class="text-muted-foreground">{{ t('run.rewind.loading') }}</p>
       <template v-if="preview">
         <p v-if="preview.conversation">{{ t('run.rewind.conversation') }}</p>
-        <p v-if="preview.conversation && preview.fresh" class="text-warning">{{ t('run.rewind.fresh') }}</p>
         <p v-else class="text-warning">
           {{ t('run.rewind.cannot', { reason: t(`run.rewind.reason.${preview.conversation_reason ?? 'not_in_log'}`) }) }}
         </p>
+        <p v-if="preview.conversation && preview.fresh" class="text-warning">{{ t('run.rewind.fresh') }}</p>
         <p class="text-muted-foreground">{{ t('run.rewind.filesKept') }}</p>
       </template>
       <p v-if="error" role="alert" class="text-destructive">{{ error }}</p>

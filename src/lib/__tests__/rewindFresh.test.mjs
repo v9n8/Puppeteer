@@ -28,6 +28,38 @@ test('the dialog shows the fresh line only when the conversation goes back to a 
   assert.ok(template.includes(`<p v-if="preview.conversation">{{ t('run.rewind.conversation') }}</p>`))
 })
 
+// Which lines the preview block shows, following Vue's v-if / v-else chain: a `v-else` belongs to the
+// `<p>` right before it, so a line put between a `v-if` and its `v-else` takes the `v-else` over.
+const shownLines = (preview) => {
+  const block = template.match(/<template v-if="preview">([\s\S]*?)<\/template>/)?.[1] ?? ''
+  const shown = []
+  let chain = null // null: no open chain; otherwise whether a branch of it was taken
+  for (const [, attrs, body] of block.matchAll(/<p\b([^>]*)>([\s\S]*?)<\/p>/g)) {
+    const key = body.match(/t\('run\.rewind\.(\w+)'/)?.[1]
+    const cond = attrs.match(/v-if="([^"]*)"/)?.[1]
+    const isElse = /\bv-else\b/.test(attrs)
+    if (cond !== undefined) {
+      chain = !!new Function('preview', `return (${cond})`)(preview)
+      if (chain) shown.push(key)
+    } else if (isElse) {
+      assert.notEqual(chain, null, 'a v-else follows a v-if')
+      if (!chain) shown.push(key)
+      chain = null
+    } else {
+      chain = null
+      shown.push(key)
+    }
+  }
+  return shown
+}
+
+test('the dialog shows the cannot line only when the conversation cannot go back', () => {
+  const base = { conversation_reason: null, fresh: false }
+  assert.deepEqual(shownLines({ ...base, conversation: false, conversation_reason: 'not_in_log' }), ['cannot', 'filesKept'])
+  assert.deepEqual(shownLines({ ...base, conversation: true }), ['conversation', 'filesKept'])
+  assert.deepEqual(shownLines({ ...base, conversation: true, fresh: true }), ['conversation', 'fresh', 'filesKept'])
+})
+
 test('the fresh line has a text in en and vi', () => {
   for (const lang of ['en', 'vi']) {
     const text = json(`../../i18n/locales/${lang}/run.json`).rewind?.fresh

@@ -164,7 +164,7 @@
     "title": "Rewind to here",
     "loading": "Reading the session log…",
     "conversation": "The conversation goes back to just before this message: the messages after it are removed, and the agent will not remember them.",
-    "fresh": "The agent starts a new session without the earlier messages: they stay on screen, but it will not remember them.",
+    "fresh": "The agent will start a new session and will not remember the earlier messages.",
     "filesKept": "Files are not changed: your code and every other file stay as they are now.",
     "cannot": "The conversation cannot go back to this message. {reason}",
     "reason": {

@@ -434,13 +434,13 @@ async fn a_refork_drops_the_bookmarks_and_quotes_of_the_cut_turns() {
     assert_eq!(sets, ["set-1"]);
     // The re-fork carries the source: its totals go on from a figure the run cannot know.
     let base = crate::runs::model_usage::load_baseline(&f.db, "r1").await.expect("a baseline");
-    assert!(base.carries_over);
+    assert_eq!(base, crate::runs::model_usage::Baseline::unknown());
 
     // Turn 1 carries nothing: a new session's totals start at zero.
     let f = fixture("claude", Some("F"), &text).await;
     f.rewound(&text, 1).await;
     let base = crate::runs::model_usage::load_baseline(&f.db, "r1").await.expect("a baseline");
-    assert!(!base.carries_over);
+    assert_eq!(base, crate::runs::model_usage::Baseline::fresh());
 }
 
 #[tokio::test]
