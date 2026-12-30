@@ -20,16 +20,12 @@ function sameValue(x: unknown, y: unknown): boolean {
   return Object.keys({ ...a, ...b }).every((k) => a[k] === b[k])
 }
 
-// Storage keeps neither a card's `origin` nor an empty note (sanitizeDraftQuotes):
-// a difference in those alone would only drop them from the composer.
+// Storage keeps no empty note (sanitizeDraftQuotes): a difference in that alone
+// would only drop it from the composer.
 function sameQuote(x: object, y: object): boolean {
   const a = x as Record<string, unknown>
   const b = y as Record<string, unknown>
-  return Object.keys({ ...a, ...b }).every((k) => {
-    if (k === 'origin') return true
-    if (k === 'note') return (a.note || '') === (b.note || '')
-    return sameValue(a[k], b[k])
-  })
+  return Object.keys({ ...a, ...b }).every((k) => (k === 'note' ? (a.note || '') === (b.note || '') : sameValue(a[k], b[k])))
 }
 
 /** True when the two drafts show something different (text, images, files, quote cards, side chat chips). */

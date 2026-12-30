@@ -71,11 +71,17 @@ test('draftsDiffer: same content is no difference, absent and empty lists alike'
     false,
     'a note absent on one side and undefined on the other',
   )
-  // Storage keeps neither (sanitizeDraftQuotes): the stored copy of a card is the same card.
+  // Storage keeps no empty note (sanitizeDraftQuotes): the stored copy of a card is the same card.
   assert.equal(
-    draftsDiffer({ ...empty, quotes: [entryQuote({ note: '', origin: 'side_chat' })] }, { ...empty, quotes: [entryQuote()] }),
+    draftsDiffer({ ...empty, quotes: [entryQuote({ note: '' })] }, { ...empty, quotes: [entryQuote()] }),
     false,
-    'an empty note and the side chat origin',
+    'an empty note',
+  )
+  // It keeps the side chat origin: the card's label and its jump depend on it.
+  assert.equal(
+    draftsDiffer({ ...empty, quotes: [entryQuote({ origin: 'side_chat' })] }, { ...empty, quotes: [entryQuote()] }),
+    true,
+    'the side chat origin',
   )
   // The file name is derived from the path: the path is what counts.
   assert.equal(

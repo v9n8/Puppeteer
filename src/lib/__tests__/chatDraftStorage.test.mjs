@@ -135,21 +135,21 @@ test('a quota-stripped copy keeps this window\'s images and is not reported as c
   assert.equal(memB.x.images.length, 1)
 })
 
-test('a card storage keeps without its side chat origin or empty note is not reported as changed', () => {
+test('a card storage keeps with its side chat origin and without its empty note is not reported as changed', () => {
   const backend = fakeBackend()
   const a = createDraftStorage(backend, KEY)
   const b = createDraftStorage(backend, KEY)
   const mine = { ...draft('with cards'), quotes: [{ id: 'q1', kind: 'text', excerpt: 'from the side chat', origin: 'side_chat', note: '' }] }
   const memB = { x: mine }
   b.write(memB, 'x')
-  // Another window writes another key: x comes back as its stored copy, read without them.
+  // Another window writes another key: x comes back as its stored copy, read without the empty note.
   a.write({ ...a.read(), k1: draft('from A') }, 'k1')
   const next = b.readSynced(memB)
-  assert.deepEqual(next.x.quotes, [{ id: 'q1', kind: 'text', excerpt: 'from the side chat' }])
+  assert.deepEqual(next.x.quotes, [{ id: 'q1', kind: 'text', excerpt: 'from the side chat', origin: 'side_chat' }])
   assert.equal(draftsDiffer(next.x, mine), false)
   const changed = applyIncomingDrafts(memB, next, () => false, (p, q) => !draftsDiffer(p, q))
   assert.deepEqual(changed, ['k1'])
-  assert.equal(memB.x, mine, 'the card here keeps its origin')
+  assert.equal(memB.x, mine, 'the object here is kept')
 })
 
 test('the next write that fits puts back the images a quota write left out', () => {

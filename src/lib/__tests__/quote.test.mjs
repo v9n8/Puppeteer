@@ -357,6 +357,18 @@ test('sanitizeDraftQuotes: keeps side "old", drops anything else', () => {
   assert.equal('side' in b, false)
 })
 
+test('sanitizeDraftQuotes: a card brought back from the side chat keeps its origin after a reload', () => {
+  const stored = JSON.parse(JSON.stringify([
+    { ...entryQ, origin: 'side_chat' },
+    { ...textQ, origin: 'side_chat' },
+    { ...entryQ, id: 'q9', origin: 'bogus' },
+  ]))
+  const [a, b, c] = sanitizeDraftQuotes(stored)
+  assert.deepEqual(a, { ...entryQ, origin: 'side_chat' })
+  assert.deepEqual(b, { ...textQ, origin: 'side_chat' })
+  assert.equal('origin' in c, false)
+})
+
 test('draftQuoteLink: an old-side quote opens the file at the top', () => {
   assert.deepEqual(draftQuoteLink(oldQ, () => false, false), { to: 'file', path: 'src/a.ts', line: null })
 })

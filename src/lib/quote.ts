@@ -443,7 +443,11 @@ export function sanitizeDraftQuotes(raw: unknown): DraftQuote[] {
     if (!r || typeof r !== 'object') continue
     const q = r as Record<string, unknown>
     if (typeof q.id !== 'string' || !q.id || typeof q.excerpt !== 'string' || !q.excerpt.trim()) continue
-    const base = { id: q.id, excerpt: q.excerpt, ...(typeof q.note === 'string' && q.note ? { note: q.note } : {}) }
+    const base = {
+      id: q.id, excerpt: q.excerpt, ...(typeof q.note === 'string' && q.note ? { note: q.note } : {}),
+      // A card brought back from the side chat keeps its label and its jump to the side chat after a reload.
+      ...(q.origin === 'side_chat' ? { origin: 'side_chat' as const } : {}),
+    }
     if (q.kind === 'entry' && typeof q.run_id === 'string' && typeof q.source_entry_id === 'string' && q.source_entry_id
       && int(q.block_index) && int(q.start) && int(q.end) && q.end >= q.start) {
       out.push({
