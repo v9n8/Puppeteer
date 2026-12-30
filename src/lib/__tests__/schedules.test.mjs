@@ -139,20 +139,21 @@ test('the Schedules editor shows an error only once its field is touched, and re
   const view = readFileSync(new URL('../../views/SchedulesView.vue', import.meta.url), 'utf8')
   assert.match(view, /shownFormError\(invalidField\.value, touched\.value\)/)
   assert.match(view, /return shownError\.value === field \? t\(/, 'fieldError reads the shown error, not the raw one')
-  // Run now says why it is locked on the wrapper (hover) and the Button (screen readers), and keeps its name.
+  // Run now says why it is locked in its title (Button shows it on hover while disabled) and keeps its name.
   assert.match(
     view,
-    /<span class="inline-flex" :title="runNowTitle\(s\)">\s*<Button\s+variant="ghost"\s+size="icon-sm"\s+:disabled="!canRunNow\(s\) \|\| running\.has\(s\.id\)"\s+:title="runNowTitle\(s\)"\s+:aria-label="t\('schedules\.runNow\.title'\)"/,
+    /<Button\s+variant="ghost"\s+size="icon-sm"\s+:disabled="!canRunNow\(s\) \|\| running\.has\(s\.id\)"\s+:title="runNowTitle\(s\)"\s+:aria-label="t\('schedules\.runNow\.title'\)"/,
   )
   const body = (fn) => view.match(new RegExp(`function ${fn}\\([^)]*\\) \\{[\\s\\S]*?\\n\\}`))?.[0] ?? ''
   assert.match(body('openNew'), /touched\.value = new Set\(\)/, 'openNew resets the touched fields')
   assert.match(body('openEdit'), /touched\.value = touchedAtOpen\(f\)/, 'openEdit starts from the stored error only')
   assert.doesNotMatch(view, /form\.value\?\.id \? invalidField/, 'no edit-mode bypass')
-  // Save stays disabled while invalid and says why: on a wrapper (a disabled button gets no pointer events) and on the Button.
+  // Save stays disabled while invalid and says why in its title (Button shows it on hover while disabled).
   assert.match(
     view,
-    /<span class="inline-flex" :title="invalidField \? t\(`schedules\.formError\.\$\{invalidField\}`\) : undefined">\s*<Button :disabled="!!invalidField \|\| saving" :title="invalidField \? t\(`schedules\.formError\.\$\{invalidField\}`\) : undefined" @click="save">/,
+    /<Button :disabled="!!invalidField \|\| saving" :title="invalidField \? t\(`schedules\.formError\.\$\{invalidField\}`\) : undefined" @click="save">/,
   )
+  assert.doesNotMatch(view, /<span class="inline-flex" :title=/, 'no hand-made title wrapper: Button has its own')
 })
 
 test('a saved schedule shows only the error its stored values have on open', () => {
@@ -271,8 +272,8 @@ test('the empty Schedules list offers New, or Projects when there is no project'
   assert.match(empty, /t\('schedules\.openProjects'\)/)
   assert.match(
     view,
-    /<span class="inline-flex" :title="noProjects \? t\('schedules\.needProject'\) : undefined">\s*<Button size="xs" :disabled="noProjects" :title="noProjects \? t\('schedules\.needProject'\) : undefined" @click="openNew">/,
-    'the disabled New says why: on the wrapper for hover, on the Button for screen readers',
+    /<Button size="xs" :disabled="noProjects" :title="noProjects \? t\('schedules\.needProject'\) : undefined" @click="openNew">/,
+    'the disabled New says why in its title (Button shows it on hover while disabled)',
   )
   for (const lang of ['en', 'vi']) {
     const msgs = JSON.parse(readFileSync(new URL(`../../i18n/locales/${lang}/schedules.json`, import.meta.url), 'utf8'))

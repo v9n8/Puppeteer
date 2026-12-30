@@ -143,6 +143,15 @@ Icon sizes are 28px with a 6px radius; every variant has a 1px transparent borde
 `ghost` text is `--foreground`. `destructive` stays tinted; `destructive-solid` (solid red) is only for emptying the Trash.
 `tinted` (primary tint, bold) is only for the "Turn on in Features" button (`FeatureOffHint`).
 Every icon-only button needs `:title` and `:aria-label`.
+A disabled Button has no pointer events, so a `title` on it alone never shows. A Button whose call
+site binds `disabled` (any value, even one that starts `undefined`) and a `title` renders inside a
+`span` with the same title, so hovering shows it while disabled. Do not wrap it by hand. The span is
+there while enabled too, so toggling never moves or swaps the button. Margin, flex / grid item and
+width classes (`ml-auto`, `shrink-0`, `w-full`, `max-w-*`…) go on the span; everything else stays
+on the button. A click on the disabled pair goes nowhere: a DropdownMenu trigger or a clickable row
+around it does not react. Put position and display classes (`absolute`, `hidden`…) on a parent
+element, not on such a Button: they stay on the button, so the span stays in the flow (with
+`hidden` on the button, the empty span still takes a flex `gap`).
 
 ## 4. Layout patterns
 

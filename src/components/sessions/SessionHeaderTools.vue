@@ -100,7 +100,6 @@ const tools = computed<Tool[]>(() => {
 <template>
   <div v-if="tools.length || writtenCount" class="flex shrink-0 items-center gap-1">
     <div class="hidden items-center gap-1 @[28rem]/header:flex">
-      <!-- Button drops pointer events when disabled; a disabled tool keeps hover so its tooltip says why. -->
       <Button
         v-for="tool in tools"
         :key="tool.key"
@@ -110,10 +109,7 @@ const tools = computed<Tool[]>(() => {
         :title="tool.tip"
         :aria-label="tool.label"
         :aria-pressed="tool.pressed"
-        :class="{
-          'bg-primary/15 text-primary hover:text-primary': tool.pressed,
-          'disabled:pointer-events-auto disabled:cursor-default disabled:active:scale-100': tool.disabled,
-        }"
+        :class="{ 'bg-primary/15 text-primary hover:text-primary': tool.pressed }"
         @click="tool.run()"
       >
         <component :is="tool.icon" class="h-3.5 w-3.5" aria-hidden="true" />

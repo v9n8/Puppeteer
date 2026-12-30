@@ -2,7 +2,7 @@
 // Shared button. Centralizes the many ad-hoc primary/outline/ghost button class
 // combos scattered across the app so sizing + hover stay consistent everywhere.
 // Pass any extra classes via `class` — they're tailwind-merged over the variant.
-import { computed, useAttrs } from 'vue'
+import { computed, getCurrentInstance, useAttrs } from 'vue'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 
@@ -64,14 +64,76 @@ const props = withDefaults(defineProps<{
   disabled: false,
 })
 
+// Classes that place the box in its parent (margin, flex / grid item, width). On a wrapped
+// Button they move to the wrapper, which takes the button's place; the look stays on the button.
+const PLACEMENT = /^(m[trblxyse]?-|flex-(1|auto|initial|none)$|grow|shrink|basis-|self-|justify-self-|place-self-|order-|col-|row-|w-|min-w-|max-w-)/
+
+/** Last segment after the variants (`sm:-ml-2` -> `ml-2`); a `:` inside `[...]` or `(...)` is not a variant. */
+function utilityOf(token: string): string {
+  let depth = 0
+  let start = 0
+  for (let i = 0; i < token.length; i++) {
+    if (token[i] === '[' || token[i] === '(') depth++
+    else if (token[i] === ']' || token[i] === ')') depth = Math.max(0, depth - 1)
+    else if (token[i] === ':' && depth === 0) start = i + 1
+  }
+  return token.slice(start).replace(/^!|!$/g, '').replace(/^-/, '')
+}
+
 const attrs = useAttrs()
-const classes = computed(() =>
-  cn('ui-btn', `ui-btn-${props.variant ?? 'primary'}`, button({ variant: props.variant, size: props.size }), attrs.class as string | undefined),
-)
+// Whether the call site binds `disabled` at all, read from the raw vnode props, not from the
+// value: Vue turns `:disabled="busy[id]"` that is still undefined into the default `false`.
+// A compiled template emits the same prop keys on every render of a call site, so the answer
+// never changes for a Button; it is read in render, from the vnode of that render.
+const instance = getCurrentInstance()
+const bindsDisabled = () => 'disabled' in (instance?.vnode.props ?? {})
+const split = computed(() => {
+  const own: string[] = []
+  const placement: string[] = []
+  for (const token of String(attrs.class ?? '').split(/\s+/)) {
+    if (token) (PLACEMENT.test(utilityOf(token)) ? placement : own).push(token)
+  }
+  return { own: own.join(' '), placement: placement.join(' ') }
+})
+const base = computed(() => ['ui-btn', `ui-btn-${props.variant ?? 'primary'}`, button({ variant: props.variant, size: props.size })])
+const classes = computed(() => cn(base.value, attrs.class as string | undefined))
+// Inside the wrapper the button stretches to the wrapper's one grid cell (a fixed size stays)
+// and may shrink with it (`min-w-0`), so the pair lays out like the bare button did.
+const wrappedClasses = computed(() => cn(base.value, split.value.own, 'min-w-0'))
+const wrapperClasses = computed(() => cn('inline-grid', split.value.placement))
+const wrapperTitle = computed(() => attrs.title as string | undefined)
+
+// The button has no pointer events while disabled, so a click lands on the wrapper. Stop it
+// there, as a browser drops a click on a disabled button: a DropdownMenu trigger or a
+// clickable row around it must not react.
+function stopWhileDisabled(e: MouseEvent) {
+  if (props.disabled) e.stopPropagation()
+}
 </script>
 
 <template>
+  <!-- A disabled button gets no pointer events, so its title never shows on hover. A Button
+       that binds `disabled` and has a title sits in a span with the same title (hover while
+       disabled); the button keeps its own (screen readers, hover while enabled). Keyed on the
+       bindings, not their values, so toggling never swaps the element (focus, transitions). -->
+  <!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions, vuejs-accessibility/click-events-have-key-events -- not an interaction: it only stops the click a disabled button lets through, which no key can send -->
+  <span
+    v-if="bindsDisabled() && 'title' in attrs"
+    :class="wrapperClasses"
+    :title="wrapperTitle"
+    @click="stopWhileDisabled"
+  >
+    <button
+      v-bind="{ ...attrs, class: undefined }"
+      :type="type"
+      :disabled="disabled"
+      :class="wrappedClasses"
+    >
+      <slot />
+    </button>
+  </span>
   <button
+    v-else
     v-bind="{ ...attrs, class: undefined }"
     :type="type"
     :disabled="disabled"

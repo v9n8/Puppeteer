@@ -255,14 +255,10 @@ async function remove(s: Schedule) {
         <Button variant="ghost" size="icon-xs" :disabled="loading" :title="t('schedules.refresh')" :aria-label="t('schedules.refresh')" @click="load">
           <RefreshCw class="h-3.5 w-3.5" :class="loading && 'animate-spin'" />
         </Button>
-        <!-- Same title twice: the span shows it on hover while the button is disabled (no pointer
-             events); the button's own is its description for screen readers and its tooltip when enabled. -->
-        <span class="inline-flex" :title="noProjects ? t('schedules.needProject') : undefined">
-          <Button size="xs" :disabled="noProjects" :title="noProjects ? t('schedules.needProject') : undefined" @click="openNew">
-            <Plus class="h-3.5 w-3.5" />
-            {{ t('schedules.new') }}
-          </Button>
-        </span>
+        <Button size="xs" :disabled="noProjects" :title="noProjects ? t('schedules.needProject') : undefined" @click="openNew">
+          <Plus class="h-3.5 w-3.5" />
+          {{ t('schedules.new') }}
+        </Button>
       </template>
     </PageHeader>
 
@@ -310,20 +306,17 @@ async function remove(s: Schedule) {
                 </button>
               </p>
             </div>
-            <!-- Span title = hover while disabled; Button title = description for screen readers + tooltip when enabled. -->
-            <span class="inline-flex" :title="runNowTitle(s)">
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                :disabled="!canRunNow(s) || running.has(s.id)"
-                :title="runNowTitle(s)"
-                :aria-label="t('schedules.runNow.title')"
-                @click="runNow(s)"
-              >
-                <Spinner v-if="running.has(s.id)" size="sm" />
-                <Play v-else class="h-3.5 w-3.5" />
-              </Button>
-            </span>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              :disabled="!canRunNow(s) || running.has(s.id)"
+              :title="runNowTitle(s)"
+              :aria-label="t('schedules.runNow.title')"
+              @click="runNow(s)"
+            >
+              <Spinner v-if="running.has(s.id)" size="sm" />
+              <Play v-else class="h-3.5 w-3.5" />
+            </Button>
             <Button variant="ghost" size="icon-sm" :title="t('schedules.edit')" :aria-label="t('schedules.edit')" @click="openEdit(s)">
               <Pencil class="h-3.5 w-3.5" />
             </Button>
@@ -401,11 +394,8 @@ async function remove(s: Schedule) {
       </div>
       <template #footer>
         <Button variant="ghost" @click="form = null">{{ t('schedules.cancel') }}</Button>
-        <!-- Disabled until valid; the title says why, also before that field's error shows. The span
-             shows it on hover while disabled (no pointer events); the button's is for screen readers. -->
-        <span class="inline-flex" :title="invalidField ? t(`schedules.formError.${invalidField}`) : undefined">
-          <Button :disabled="!!invalidField || saving" :title="invalidField ? t(`schedules.formError.${invalidField}`) : undefined" @click="save">{{ t('schedules.save') }}</Button>
-        </span>
+        <!-- Disabled until valid; the title says why, also before that field's error shows. -->
+        <Button :disabled="!!invalidField || saving" :title="invalidField ? t(`schedules.formError.${invalidField}`) : undefined" @click="save">{{ t('schedules.save') }}</Button>
       </template>
     </Modal>
   </div>

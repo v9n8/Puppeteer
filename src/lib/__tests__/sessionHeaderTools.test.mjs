@@ -29,8 +29,10 @@ test('the tools use the header button style and keep their tooltips, states and 
     'formatAccelerator', 'ZEN_ACTION', ':aria-pressed="tool.pressed"', 'run.fork.fromTitle', 'run.fork.fromGoneTitle',
     'streamLog.activity.expandAll', 'streamLog.activity.collapseAll', 'run.toggleContentPanel', "'bg-primary/15 text-primary hover:text-primary'",
   ]) assert.ok(src.includes(need), need)
-  // A disabled tool (fork in a pop-out, or its source gone) keeps hover, so its tooltip shows.
-  assert.match(src, /'disabled:pointer-events-auto disabled:cursor-default disabled:active:scale-100': tool\.disabled/)
+  // A disabled tool (fork in a pop-out, or its source gone) shows its tooltip through Button's own
+  // title wrapper (it binds `disabled` and a title); no hand-made pointer-events override.
+  assert.match(src, /:disabled="tool\.disabled"\s+:title="tool\.tip"/)
+  assert.doesNotMatch(src, /pointer-events-auto/)
   // A pop-out stays on its one session: the fork link is disabled there.
   assert.match(src, /forkLinkable = computed\(\(\) => !!forkSourceRun\.value && !isSessionWindow\)/)
   assert.match(src, /if \(forkedFrom\.value\)/)
