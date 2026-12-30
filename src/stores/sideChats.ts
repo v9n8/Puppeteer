@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, reactive } from 'vue'
 import { invoke } from '@/lib/tauri'
 import { sideChatIds, sideChatRestoredTabs, type SideChat, type SideChatPicks, type SideChatTab } from '@/lib/sideChat'
+import { sideChatNameInput } from '@/lib/sideChatPromptTitle'
 import { revealSideChatTab, sideChatPanels, sideChatPanelsWith, sideChatShowing } from '@/lib/sideChatNotify'
 import type { SideChatRef } from '@/lib/sideChatRefs'
 import type { SideChatAwayPanel, SideChatWindowAction } from '@/lib/sideChatWindow'
@@ -94,6 +95,17 @@ export const useSideChatsStore = defineStore('sideChats', () => {
     detached.delete(sideRunId)
   }
 
+  /**
+   * Name side chat `sideRunId` of `mainRunId` ('' clears the name). Its tabs show
+   * the name only once the backend took it, found by id: a relist meanwhile may
+   * have replaced the tab objects.
+   */
+  async function rename(mainRunId: string, sideRunId: string, name: string): Promise<void> {
+    await invoke<void>('rename_run', { runId: sideRunId, title: name })
+    const title = sideChatNameInput(name)
+    for (const tab of byMain.get(mainRunId)?.tabs ?? []) if (tab.side?.id === sideRunId) tab.side.title = title
+  }
+
   /** Record side chat `sideRunId` of `mainRunId`, re-attached after a reload before its panel is loaded. */
   function noteDetached(sideRunId: string, mainRunId: string) {
     detached.set(sideRunId, mainRunId)
@@ -137,7 +149,7 @@ export const useSideChatsStore = defineStore('sideChats', () => {
   }
 
   return {
-    byMain, away, returned, ids, panels, reveals, ensure, restore, findTab, list, refs, create, close, keep, noteDetached, byIds, existing, showing,
+    byMain, away, returned, ids, panels, reveals, ensure, restore, findTab, list, refs, create, close, keep, rename, noteDetached, byIds, existing, showing,
     showingAway, reveal, dropReveal,
   }
 })

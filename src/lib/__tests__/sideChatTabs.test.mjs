@@ -26,7 +26,7 @@ const {
 
 const picks = { model: 'claude-haiku-5', offModel: '', effort: 'low', account: 'acc-c', style: 'terse', mode: 'auto' }
 const side = (id, prompt = null, over = {}) => ({
-  id, main_run_id: 'm1', project_id: 'p1', engine: 'claude', status: 'done', session_id: null, title: 'Main (side chat)',
+  id, main_run_id: 'm1', project_id: 'p1', engine: 'claude', status: 'done', session_id: null, title: null,
   from: 10, conversation: true, prompt, claude_account_id: null, codex_account_id: null, ...over,
 })
 const tab = (key, over = {}) => ({ ...newSideChatTab(key, picks, null), phase: 'open', ...over })
@@ -94,8 +94,11 @@ test('title: the first prompt on one line, else the held message; none before ei
   assert.equal(sideChatTabTitle({ side: side('s', null), held: null }, []), null)
   // A prompt of images only has no text to show.
   assert.equal(sideChatTabTitle({ side: side('s', ''), held: null }, []), null)
-  // Never the fork's own title.
-  assert.equal(sideChatTabTitle({ side: side('s', null, { title: 'Main (side chat)' }), held: null }, []), null)
+  // The user's name for the side chat wins over its prompt and a held message, on one line (SE-60).
+  const named = { side: side('s', 'why?', { title: '  Login\n bug ' }), held: { prompt: 'held one' } }
+  assert.equal(sideChatTabTitle(named, []), 'Login bug')
+  assert.equal(sideChatTabTitle({ side: side('s', 'why?', { title: '   ' }), held: null }, []), 'why?')
+  assert.equal(sideChatTabTitle({ side: side('s', null, { title: null }), held: null }, []), null)
 })
 
 test('a tab has a turn once a prompt went out (even an image only), while it runs, sends or holds one', () => {

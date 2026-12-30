@@ -220,6 +220,10 @@ mod schedule_pause_tests;
 mod project_settings_trust_tests;
 
 #[cfg(test)]
+#[path = "db_side_chat_titles_tests.rs"]
+mod side_chat_titles_tests;
+
+#[cfg(test)]
 #[path = "db_begin_guard_tests.rs"]
 mod begin_guard_tests;
 

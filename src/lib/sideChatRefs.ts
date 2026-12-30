@@ -8,27 +8,29 @@
 // Relative imports only: node --test loads this file as is.
 import { TRAILING_PUNCT } from './fileLinks.ts'
 import { findSessionRefs, sessionOf, sessionReferenceBlocks, shortIds, type SessionMention } from './sessionMentions.ts'
-import { sideChatPromptTitle } from './sideChatPromptTitle.ts'
+import { sideChatDisplayTitle } from './sideChatPromptTitle.ts'
 
 /** A side chat of the main session a reference may name (the backend's `side_chat_refs`). */
 export interface SideChatRef {
   id: string
   /** Byte offset of its log where its own turns start. */
   from: number
-  /** The first prompt of its own turns: its title. '' = one with no text; null before any. */
+  /** The first prompt of its own turns: its title while unnamed. '' = one with no text; null before any. */
   prompt: string | null
+  /** The user's name for it (rename, SE-60); null: titled from `prompt`. */
+  title: string | null
   /** Closed: the reference still reads, its tab is gone. */
   archived: boolean
 }
 
 /** Live tabs of the main session's panel first (their prompt is current), then listed rows no tab shows. */
 export function sideChatRefSources(
-  tabs: readonly { side: { id: string; from: number; prompt: string | null } | null }[],
+  tabs: readonly { side: { id: string; from: number; prompt: string | null; title?: string | null } | null }[],
   listed: readonly SideChatRef[],
 ): SideChatRef[] {
   const out: SideChatRef[] = []
   for (const { side } of tabs) {
-    if (side && !out.some((r) => r.id === side.id)) out.push({ id: side.id, from: side.from, prompt: side.prompt, archived: false })
+    if (side && !out.some((r) => r.id === side.id)) out.push({ id: side.id, from: side.from, prompt: side.prompt, title: side.title ?? null, archived: false })
   }
   for (const r of listed) if (!out.some((o) => o.id === r.id)) out.push(r)
   return out
@@ -38,7 +40,7 @@ export function sideChatRefSources(
  * The project's sessions and the main session's side chats as one list, each
  * short id unique over both. A side chat already among the sessions was kept
  * as one and stays a session. `offered`: the side chats the `@` popup lists
- * (open, with a prompt). `fileLabels`: as lib/sideChatPromptTitle reads a title.
+ * (open, with a prompt), titled as their tabs. `fileLabels`: as lib/sideChatPromptTitle reads a title.
  */
 export function withSideChats(
   sessions: readonly SessionMention[],
@@ -53,7 +55,7 @@ export function withSideChats(
   const offered: SessionMention[] = []
   own.forEach((s, i) => {
     const m: SessionMention = {
-      id: s.id, short: shorts[sessions.length + i], title: sideChatPromptTitle(s.prompt, fileLabels), archived: s.archived, sideOf: mainRunId,
+      id: s.id, short: shorts[sessions.length + i], title: sideChatDisplayTitle(s.title, s.prompt, fileLabels), archived: s.archived, sideOf: mainRunId,
     }
     list.push(m)
     if (!s.archived && s.prompt != null) offered.push(m)

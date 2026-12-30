@@ -37,7 +37,8 @@ export const REPLY_MS = 2000
 
 /** A main session's panel as the main window mirrors it while it is in its own window. */
 export interface SideChatAwayPanel {
-  tabs: { key: string; side: { id: string; from: number; prompt: string | null } | null }[]
+  /** `side.title`: the user's name for it; a window from before it may leave it out (read as null). */
+  tabs: { key: string; side: { id: string; from: number; prompt: string | null; title: string | null } | null }[]
   activeKey: string | null
   visible: boolean
   /** The side chat window has the focus. */
@@ -119,7 +120,7 @@ export function sideChatFromBundle(b: SideChatBundle): SideChatPanelState {
 export function sideChatRoster(st: Omit<SideChatPanelState, 'focusSeq'> | null | undefined, focused: boolean): SideChatAwayPanel {
   return {
     tabs: (st?.tabs ?? []).map((tab) => ({
-      key: tab.key, side: tab.side ? { id: tab.side.id, from: tab.side.from, prompt: tab.side.prompt } : null,
+      key: tab.key, side: tab.side ? { id: tab.side.id, from: tab.side.from, prompt: tab.side.prompt, title: tab.side.title } : null,
     })),
     activeKey: st?.activeKey ?? null,
     visible: !!st?.visible,

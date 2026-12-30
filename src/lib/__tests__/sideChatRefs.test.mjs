@@ -12,19 +12,19 @@ import { addSideChatChip } from '../draftSideChats.ts'
 import { findSessionRefs, sessionOf } from '../sessionMentions.ts'
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
-const ref = (id, extra = {}) => ({ id, from: 10, prompt: `Q ${id}`, archived: false, ...extra })
+const ref = (id, extra = {}) => ({ id, from: 10, prompt: `Q ${id}`, title: null, archived: false, ...extra })
 const session = (id, short = id.slice(0, 8)) => ({ id, short, title: `Title ${id}`, archived: false })
 
 test('sideChatRefSources: live tabs first with their current prompt, then listed rows no tab shows', () => {
   const tabs = [
     { side: { id: 'side-open-1', from: 5, prompt: 'typed just now' } },
     { side: null },
-    { side: { id: 'side-open-2', from: 7, prompt: null } },
+    { side: { id: 'side-open-2', from: 7, prompt: null, title: 'Login bug' } },
   ]
   const listed = [ref('side-open-1', { prompt: null }), ref('side-closed', { archived: true }), ref('side-untabbed')]
   assert.deepEqual(sideChatRefSources(tabs, listed), [
-    { id: 'side-open-1', from: 5, prompt: 'typed just now', archived: false },
-    { id: 'side-open-2', from: 7, prompt: null, archived: false },
+    { id: 'side-open-1', from: 5, prompt: 'typed just now', title: null, archived: false },
+    { id: 'side-open-2', from: 7, prompt: null, title: 'Login bug', archived: false },
     ref('side-closed', { archived: true }),
     ref('side-untabbed'),
   ])
@@ -63,6 +63,22 @@ test('withSideChats: a kept side chat stays a session; offered = open ones with 
   assert.equal(list.find((m) => m.id === 'closed00-2').archived, true)
   // No side chats: the sessions as they were.
   assert.deepEqual(withSideChats(sessions, [], 'main-run', []), { list: sessions, offered: [] })
+})
+
+test('withSideChats: a named side chat is titled by its name, as its tab (SE-60); offered as before', () => {
+  const sides = [
+    ref('named000-1', { title: ' Login  bug ' }),
+    ref('unnamed0-2', { prompt: 'why so slow?' }),
+    ref('namednop-3', { prompt: null, title: 'No turn yet' }),
+    ref('namedcls-4', { archived: true, title: 'Slow query' }),
+  ]
+  const { list, offered } = withSideChats([], sides, 'main-run', [])
+  const titles = Object.fromEntries(list.map((m) => [m.id, m.title]))
+  assert.deepEqual(titles, {
+    'named000-1': 'Login bug', 'unnamed0-2': 'why so slow?', 'namednop-3': 'No turn yet', 'namedcls-4': 'Slow query',
+  })
+  // Nothing to reference before a turn, named or not; a closed one is not offered.
+  assert.deepEqual(offered.map((m) => m.id), ['named000-1', 'unnamed0-2'])
 })
 
 test('canReferenceSideChat: once it has a prompt of its own (an image-only one counts)', () => {

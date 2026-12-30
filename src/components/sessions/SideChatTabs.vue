@@ -1,19 +1,20 @@
 <script setup lang="ts">
 // The side chat panel's header (SE-08): a strip of tabs, one side chat each,
 // with "+" (a new one), its own window (SE-41: out, or back to the main window)
-// and X (hide the panel); under it the active tab's title
+// and X (hide the panel); under it the active tab's title (click to rename, SE-60)
 // and a ⋯ menu of its actions (a tab with no side chat yet: just X). A middle click
 // on a tab closes it as that menu would (SE-61). State lives in useSideChat.
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  ArrowLeftToLine, Hourglass, MoreHorizontal, Plus, SquareArrowDownLeft, SquareArrowOutUpRight, SquarePlus, Trash2, X,
+  ArrowLeftToLine, Hourglass, MoreHorizontal, Pencil, Plus, SquareArrowDownLeft, SquareArrowOutUpRight, SquarePlus, Trash2, X,
 } from 'lucide-vue-next'
 import { Button, DropdownItem, DropdownMenu, DropdownSeparator, Spinner } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { attachFileLabels } from '@/i18n/attachFileLabels'
 import { SIDE_CHAT_TAB_PANEL_ID, sideChatTabId, sideChatTabNeighbour, sideChatTabTitle, sideChatTrashStep, type SideChatTab } from '@/lib/sideChat'
 import { clip } from '@/lib/windowNames'
+import SideChatTitle from './SideChatTitle.vue'
 import { useSideChat } from './useSideChat'
 
 const { t } = useI18n()
@@ -47,6 +48,12 @@ function tabTitle(at: SideChatTab): string {
 
 // A tab whose fork failed, is still made or waits has no side chat: it closes without asking.
 const trashStep = computed(() => (tab.value ? sideChatTrashStep(tab.value) : null))
+
+// The menu hands focus back to its trigger as it closes; the field takes it after that (start focuses on nextTick).
+const titleEl = ref<InstanceType<typeof SideChatTitle> | null>(null)
+function onRename() {
+  titleEl.value?.start()
+}
 
 // The ⋯ menu and X close the active tab; a middle click closes the tab under the
 // pointer, maybe not the one shown, so the dialog names it (SE-61).
@@ -140,13 +147,16 @@ watch(() => state.value?.activeKey, (key) => {
   </div>
 
   <div v-if="tab" class="flex h-8 shrink-0 items-center gap-1 border-b border-border px-3">
-    <span class="min-w-0 flex-1 truncate text-xs font-semibold" :title="titleOf(tab)">{{ titleOf(tab) }}</span>
+    <SideChatTitle ref="titleEl" :tab="tab" :label="titleOf(tab)" />
     <DropdownMenu v-if="trashStep === 'confirm'" align="right" class="shrink-0">
       <template #trigger>
         <Button variant="ghost" size="icon-sm" :title="t('run.sideChat.actions')" :aria-label="t('run.sideChat.actions')">
           <MoreHorizontal class="h-3.5 w-3.5" />
         </Button>
       </template>
+      <DropdownItem @click="onRename">
+        <Pencil class="h-3.5 w-3.5" />{{ t('run.rename') }}
+      </DropdownItem>
       <DropdownItem :disabled="!canAddToSession" :title="t('run.sideChat.addToSessionHint')" @click="addToSession">
         <ArrowLeftToLine class="h-3.5 w-3.5" />{{ t('run.sideChat.addToSession') }}
       </DropdownItem>

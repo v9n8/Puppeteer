@@ -11,7 +11,7 @@ import { isHooksOffLog } from './hooksOffNotice'
 import { CONTINUED_ELSEWHERE } from './mirroredSession'
 import { QUOTE_EXCERPT_MAX_CHARS, entryOrTextQuote, type DraftQuote } from './quote'
 import { resumeStyleFor } from './slashCommand'
-import { sideChatKeptPrompt, sideChatPromptTitle } from './sideChatPromptTitle'
+import { sideChatDisplayTitle, sideChatKeptPrompt, sideChatNameInput, sideChatPromptTitle } from './sideChatPromptTitle'
 import { isContextLostMark, parseStreamLogWindow, type StreamEntry } from './streamEvents'
 import type { SideChatOutgoing } from './sideChatComposer'
 
@@ -23,12 +23,13 @@ export interface SideChat {
   engine: string
   status: string
   session_id: string | null
+  /** The user's name for it (rename, SE-60); null: titled from `prompt`. */
   title: string | null
   /** Byte offset of its log where its own turns start (before: the copied main session). */
   from: number
   /** False: the history is shown, but the model starts afresh. */
   conversation: boolean
-  /** First prompt of its own turns ('' without text): its tab's title; null before any. */
+  /** First prompt of its own turns ('' without text): its tab's title while unnamed; null before any. */
   prompt: string | null
   /** The side run's own accounts as its row stores them (null = the default): its turns run on them. */
   claude_account_id: string | null
@@ -363,16 +364,33 @@ export function sideChatTabNeighbour(tabs: readonly Keyed[], key: string, step: 
   return tabs[(at + step + tabs.length) % tabs.length].key
 }
 
+type TitledTab = { side: { title?: string | null; prompt: string | null } | null; held: { prompt: string } | null }
+
 /**
- * The tab's title: its first prompt's (or the held message's) words on one line
- * (lib/sideChatPromptTitle); null before any ("New side chat"). A held message
- * is read as its send will keep it, so sending it does not change the title.
+ * The tab's title: the user's name for its side chat, else its first prompt's
+ * (or the held message's) words on one line (lib/sideChatPromptTitle); null
+ * before any ("New side chat"). A held message is read as its send will keep
+ * it, so sending it does not change the title.
  */
-export function sideChatTabTitle(
-  tab: { side: { prompt: string | null } | null; held: { prompt: string } | null }, fileLabels: readonly string[],
-): string | null {
-  return sideChatPromptTitle(tab.side?.prompt, fileLabels)
+export function sideChatTabTitle(tab: TitledTab, fileLabels: readonly string[]): string | null {
+  return sideChatDisplayTitle(tab.side?.title, tab.side?.prompt, fileLabels)
     ?? sideChatPromptTitle(tab.held && sideChatKeptPrompt(tab.held.prompt), fileLabels)
+}
+
+/** The rename field's first text: the side chat's name, else the title its tab shows ('' for none). */
+export function sideChatNameDraft(tab: TitledTab, fileLabels: readonly string[]): string {
+  return tab.side?.title ?? sideChatTabTitle(tab, fileLabels) ?? ''
+}
+
+/**
+ * Whether saving `draft` changes what the tab shows: not when it is the name
+ * already stored, nor, for an unnamed side chat, the title the tab already
+ * shows (an untouched field must not freeze that title as a name).
+ */
+export function sideChatRenameChanges(tab: TitledTab, draft: string, fileLabels: readonly string[]): boolean {
+  const name = sideChatNameInput(draft)
+  const stored = tab.side?.title ?? null
+  return name !== stored && !(stored === null && name === sideChatTabTitle(tab, fileLabels))
 }
 
 /** Whether the tab ran a turn, runs one, or holds a message for one: hiding the panel keeps it. */

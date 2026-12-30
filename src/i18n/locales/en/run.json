@@ -715,6 +715,7 @@
     "trashMessage": "Its tab closes and can't be reopened. A running answer is stopped first. To keep the conversation, use “Open as new session” before closing.",
     "trashConfirm": "Close side chat",
     "closeTab": "Close this tab",
+    "renameFailed": "Couldn't rename the side chat.",
     "errors": {
       "run_active": "Stop the side chat first.",
       "run_trashed": "This session is in the Trash.",

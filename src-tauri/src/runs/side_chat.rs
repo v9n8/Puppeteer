@@ -7,7 +7,7 @@
 //! of every run list. A main session may have many open side chats, one per tab
 //! of its panel. Closing one (its tab's trash, or hiding a tab that never ran a
 //! turn) archives it; "Keep as session" clears the mark, so it shows in History
-//! as "<main title> (side chat)".
+//! under the user's name for it, else as "<main title> (side chat)".
 
 use std::io::{BufRead, BufReader, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -30,13 +30,15 @@ pub struct SideChat {
     pub engine: String,
     pub status: String,
     pub session_id: Option<String>,
+    /// The user's name for it (rename); None: titled from `prompt`.
     pub title: Option<String>,
     /// Byte offset of the side chat's log where its own turns start.
     pub from: u64,
     /// The engine conversation came along; false = the history is shown, the model starts afresh.
     pub conversation: bool,
-    /// Text of the first prompt of its own turns: its tab's title. "" for one
-    /// with no text (or a log that cannot be read); None before any.
+    /// Text of the first prompt of its own turns: its tab's title while the
+    /// side chat is unnamed. "" for one with no text (or a log that cannot be
+    /// read); None before any.
     pub prompt: Option<String>,
     /// The side run's own accounts (None = the project / global default): its
     /// turns run on them, so a tab rebuilt after a restart shows them.
@@ -253,7 +255,8 @@ pub(crate) async fn close(db: &Db, registry: &RunRegistry, run_id: &str) -> Resu
     Ok(())
 }
 
-/// Keep side chat `run_id` as a normal session: unhidden, named after its main session.
+/// Keep side chat `run_id` as a normal session: unhidden, keeping the user's
+/// name for it, else named after its main session.
 pub(crate) async fn keep(db: &Db, run_id: &str) -> Result<(), String> {
     let main = main_of(db, run_id).await?;
     let main_title: Option<String> = sqlx::query_scalar::<_, Option<String>>("SELECT title FROM runs WHERE id = ?")
@@ -263,7 +266,7 @@ pub(crate) async fn keep(db: &Db, run_id: &str) -> Result<(), String> {
         .map_err(|e| e.to_string())?
         .flatten();
     sqlx::query(
-        "UPDATE runs SET side_of_run_id = NULL, side_from = NULL, title = COALESCE(?, title)
+        "UPDATE runs SET side_of_run_id = NULL, side_from = NULL, title = COALESCE(title, ?)
          WHERE id = ? AND side_of_run_id IS NOT NULL",
     )
     .bind(main_title.map(|t| format!("{t} (side chat)")))
@@ -328,8 +331,11 @@ pub struct SideChatRef {
     pub id: String,
     /// Byte offset of its log where its own turns start.
     pub from: u64,
-    /// The first prompt of its own turns, as [`SideChat::prompt`]: the reference's title.
+    /// The first prompt of its own turns, as [`SideChat::prompt`]: the
+    /// reference's title while it is unnamed ([`Self::title`] None).
     pub prompt: Option<String>,
+    /// The user's name for it (rename); None: titled from `prompt`.
+    pub title: Option<String>,
     /// Closed (archived): the reference still reads, its tab is gone.
     pub archived: bool,
 }
@@ -338,6 +344,7 @@ pub struct SideChatRef {
 struct RefRow {
     id: String,
     side_from: Option<i64>,
+    title: Option<String>,
     archived: bool,
     project_path: String,
 }
@@ -347,7 +354,7 @@ struct RefRow {
 /// may still name a closed one, and the panel may never have been opened.
 pub(crate) async fn refs(db: &Db, main_run_id: &str) -> Result<Vec<SideChatRef>, String> {
     let rows: Vec<RefRow> = sqlx::query_as(
-        "SELECT r.id, r.side_from, r.archived_at IS NOT NULL AS archived, p.path AS project_path
+        "SELECT r.id, r.side_from, r.title, r.archived_at IS NOT NULL AS archived, p.path AS project_path
          FROM runs r JOIN projects p ON p.id = r.project_id
          WHERE r.side_of_run_id = ? AND r.deleted_at IS NULL ORDER BY r.created_at, r.rowid",
     )
@@ -360,7 +367,7 @@ pub(crate) async fn refs(db: &Db, main_run_id: &str) -> Result<Vec<SideChatRef>,
         .map(|row| {
             let from = row.side_from.unwrap_or(0).max(0) as u64;
             let prompt = first_prompt_at(&log_path(&row.project_path, &row.id), from);
-            SideChatRef { id: row.id, from, prompt, archived: row.archived }
+            SideChatRef { id: row.id, from, prompt, title: row.title, archived: row.archived }
         })
         .collect())
 }

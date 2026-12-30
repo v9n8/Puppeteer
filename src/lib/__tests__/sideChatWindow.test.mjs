@@ -78,9 +78,13 @@ test('the panel moves only with no tab opening or sending; a waiting tab with a 
 test('the roster carries only ids, titles and what is shown', () => {
   const st = { tabs: [tab('a'), { ...tab('o'), side: null, phase: 'opening' }], activeKey: 'a', focusSeq: 2, visible: true }
   assert.deepEqual(sideChatRoster(st, true), {
-    tabs: [{ key: 'a', side: { id: 'a', from: 7, prompt: 'why?' } }, { key: 'o', side: null }],
+    tabs: [{ key: 'a', side: { id: 'a', from: 7, prompt: 'why?', title: null } }, { key: 'o', side: null }],
     activeKey: 'a', visible: true, focused: true,
   })
+  // A named side chat's name goes with it: the main window's references title it so (SE-60).
+  const named = sideChatRoster({ tabs: [tab('n', { side: side('n', { title: 'Login bug' }) })], activeKey: 'n', visible: true }, false)
+  assert.deepEqual(named.tabs, [{ key: 'n', side: { id: 'n', from: 7, prompt: 'why?', title: 'Login bug' } }])
+  assert.equal(parseRoster({ mainRunId: 'm', label: 'l', panel: named }).panel.tabs[0].side.title, 'Login bug')
   assert.deepEqual(sideChatRoster(null, false), { tabs: [], activeKey: null, visible: false, focused: false })
 })
 

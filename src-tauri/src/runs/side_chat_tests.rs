@@ -125,6 +125,10 @@ async fn side_cols(db: &Db, id: &str) -> (Option<String>, Option<i64>, Option<St
         .unwrap()
 }
 
+async fn title_cols(db: &Db, id: &str) -> (Option<String>, i64) {
+    sqlx::query_as("SELECT title, title_auto FROM runs WHERE id = ?").bind(id).fetch_one(db).await.unwrap()
+}
+
 async fn count_runs(db: &Db) -> i64 {
     sqlx::query_scalar("SELECT COUNT(*) FROM runs").fetch_one(db).await.unwrap()
 }
@@ -138,10 +142,10 @@ async fn an_idle_main_session_is_copied_and_left_alone() {
     let side = create(&f.db, &f.registry, "src").await.unwrap();
     assert_eq!(
         (side.main_run_id.as_str(), side.title.as_deref(), side.from, side.status.as_str()),
-        ("src", Some("Refactor (side chat)"), text.len() as u64, "done")
+        ("src", None, text.len() as u64, "done")
     );
     assert!(side.conversation);
-    assert_eq!(side_cols(&f.db, &side.id).await, (Some("src".into()), Some(text.len() as i64), Some("Refactor (side chat)".into()), None));
+    assert_eq!(side_cols(&f.db, &side.id).await, (Some("src".into()), Some(text.len() as i64), None, None));
     let copied = f.read(&side.id);
     assert!(copied.starts_with(&text));
     let lines: Vec<String> = copied.lines().map(str::to_string).collect();
@@ -367,6 +371,26 @@ async fn closing_archives_only_that_side_chat() {
 }
 
 #[tokio::test]
+async fn a_new_side_chat_is_unnamed_and_never_titled_automatically() {
+    let f = fixture(&finished()).await;
+    let side = create(&f.db, &f.registry, "src").await.unwrap();
+    assert_eq!(title_cols(&f.db, &side.id).await, (None, 0));
+    // What a finished Claude turn (ai-title) or a transcript sync would write.
+    assert!(!crate::runs::auto_title::replace(&f.db, &side.id, "AI title").await);
+    assert_eq!(title_cols(&f.db, &side.id).await, (None, 0));
+}
+
+#[tokio::test]
+async fn kept_a_named_side_chat_keeps_its_name() {
+    let f = fixture(&finished()).await;
+    let side = create(&f.db, &f.registry, "src").await.unwrap();
+    // What rename_run writes.
+    set(&f.db, &format!("UPDATE runs SET title = 'Login bug', title_auto = 0 WHERE id = '{}'", side.id)).await;
+    keep(&f.db, &side.id).await.unwrap();
+    assert_eq!(side_cols(&f.db, &side.id).await, (None, None, Some("Login bug".into()), None));
+}
+
+#[tokio::test]
 async fn kept_it_is_a_session_in_history() {
     let f = fixture(&finished()).await;
     set(&f.db, "UPDATE runs SET title = 'Refactor login' WHERE id = 'src'").await;
@@ -541,12 +565,14 @@ async fn refs_name_open_and_closed_side_chats_not_trashed_or_kept() {
     close(&f.db, &f.registry, &closed.id).await.unwrap();
     keep(&f.db, &kept.id).await.unwrap();
     set(&f.db, &format!("UPDATE runs SET deleted_at = 'd' WHERE id = '{}'", trashed.id)).await;
+    set(&f.db, &format!("UPDATE runs SET title = 'Slow query' WHERE id = '{}'", closed.id)).await;
     let named = refs(&f.db, "src").await.unwrap();
+    let why = Some("why so slow?".into());
     assert_eq!(
         named,
         vec![
-            SideChatRef { id: open.id.clone(), from: open.from, prompt: None, archived: false },
-            SideChatRef { id: closed.id.clone(), from: closed.from, prompt: Some("why so slow?".into()), archived: true },
+            SideChatRef { id: open.id.clone(), from: open.from, prompt: None, title: None, archived: false },
+            SideChatRef { id: closed.id.clone(), from: closed.from, prompt: why, title: Some("Slow query".into()), archived: true },
         ]
     );
     assert!(refs(&f.db, "gone").await.unwrap().is_empty());

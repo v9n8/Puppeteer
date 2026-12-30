@@ -222,7 +222,8 @@ pub(crate) async fn fork_at(
             .map_err(|e| e.to_string())
             .and_then(|r| r)
     };
-    let title = src.title.as_deref().map(|t| format!("{t} ({})", if side { "side chat" } else { "fork" }));
+    // A side chat starts unnamed: its tab titles it from its first prompt until the user names it.
+    let title = (!side).then(|| src.title.as_deref().map(|t| format!("{t} (fork)"))).flatten();
     let side_of = side.then(|| (run_id, len.unwrap_or(0)));
     let saved = match written {
         Ok(()) => {

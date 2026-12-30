@@ -4,7 +4,8 @@
 // the typed text, the reference blocks, then the attached files. The tab, a
 // held message and a reference to the side chat all read it here, and a live
 // tab keeps the prompt as `side_chat_list` returns it after a restart
-// (`sideChatKeptPrompt`), so both get one title. Relative imports only: node
+// (`sideChatKeptPrompt`), so both get one title. A name the user gave the side
+// chat (SE-60) wins over it (`sideChatDisplayTitle`). Relative imports only: node
 // --test loads this file as is.
 import { PR_REF_HEAD } from './prMentions.ts'
 import { splitSentRefs } from './sentPromptRefs.ts'
@@ -45,6 +46,7 @@ function excerptOf(quoted: string): string {
 // Every White_Space code point is in the BMP, so one UTF-16 unit is one char here.
 const RUST_WS_START = /^(?:[^\S\uFEFF]|\u0085)+/
 const RUST_WS_UNIT = /^(?:[^\S\uFEFF]|\u0085)$/
+const RUST_WS_RUN = /(?:[^\S\uFEFF]|\u0085)+/g
 
 /** `text` trimmed as Rust trims. The end is walked back by hand: a `…+$` regex is quadratic on a long inner run. */
 function rustTrim(text: string): string {
@@ -82,4 +84,20 @@ export function sideChatPromptTitle(prompt: string | null | undefined, fileLabel
   if (written) return written
   const first = blocks.find((b) => b.quote)
   return (first && oneLine(excerptOf(first.text))) || null
+}
+
+/** The name `rename_run` stores for `draft`: trimmed as Rust trims; blank → null (no name). */
+export function sideChatNameInput(draft: string): string | null {
+  return rustTrim(draft) || null
+}
+
+/**
+ * A side chat's shown title: the user's name for it (`title`, on one line),
+ * else its first prompt's title; null = "New side chat". `fileLabels`: as
+ * sideChatPromptTitle reads it.
+ */
+export function sideChatDisplayTitle(
+  title: string | null | undefined, prompt: string | null | undefined, fileLabels: readonly string[],
+): string | null {
+  return sideChatNameInput(title ?? '')?.replace(RUST_WS_RUN, ' ') ?? sideChatPromptTitle(prompt, fileLabels)
 }

@@ -715,6 +715,7 @@
     "trashMessage": "Tab sẽ đóng và không mở lại được. Câu trả lời đang chạy sẽ bị dừng trước. Muốn giữ hội thoại, hãy dùng “Tách thành Session mới” trước khi đóng.",
     "trashConfirm": "Đóng Side chat",
     "closeTab": "Đóng tab này",
+    "renameFailed": "Không đổi được tên Side chat.",
     "errors": {
       "run_active": "Dừng Side chat trước đã.",
       "run_trashed": "Session này đang ở Thùng rác.",
