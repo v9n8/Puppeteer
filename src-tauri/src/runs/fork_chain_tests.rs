@@ -141,6 +141,16 @@ fn fork_records(text: &str) -> usize {
 async fn a_fork_at_a_copied_turn_carries_the_session_that_copied_it() {
     let text = chain_a();
     let f = fixture(&text, "claude", Some("P"), true).await;
+    // A bookmark in G's part and one past the cut: the owner rule must not change which are copied.
+    sqlx::query(
+        "INSERT INTO run_bookmarks (id, run_id, log_offset, side, label, created_at) VALUES
+            ('b1', 'src', ?, 'answer', 'two', 'c'), ('b2', 'src', ?, 'question', 'three', 'c')",
+    )
+    .bind(at(&text, 2) as i64)
+    .bind(at(&text, 3) as i64)
+    .execute(&f.db)
+    .await
+    .unwrap();
     let (id, conversation) = f.fork("src", Some(2), &text).await;
     assert!(conversation);
     assert_eq!(f.start_of(&id), claude("G", 2, "/t/G.jsonl"));
@@ -148,6 +158,12 @@ async fn a_fork_at_a_copied_turn_carries_the_session_that_copied_it() {
     let kept = &text[..at(&text, 3) as usize];
     assert_eq!(&copied[..copied.trim_end().rfind('\n').unwrap() + 1], kept);
     assert_eq!(fork_records(&copied), fork_records(kept) + 1);
+    let marks: Vec<(i64, String)> = sqlx::query_as("SELECT log_offset, side FROM run_bookmarks WHERE run_id = ?")
+        .bind(&id)
+        .fetch_all(&f.db)
+        .await
+        .unwrap();
+    assert_eq!(marks, vec![(at(&text, 2) as i64, "answer".into())]);
 }
 
 #[test]
