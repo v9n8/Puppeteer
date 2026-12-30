@@ -13,15 +13,9 @@ import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { invoke } from '@/lib/tauri'
 import { closeAppWindow } from '@/lib/windowClose'
 import { trackWindowForTray } from '@/lib/tray'
-import { dockRightOnCurrentMonitor } from '@/lib/windowCascade'
+import { currentMonitorBounds } from '@/lib/windowCascade'
 import { captureFocus, releaseFocus } from '@/lib/permissionFocus'
-
-const PERMISSION_WINDOW_WIDTH = 460
-// Cap the panel height so it doesn't stretch the full height of a large external
-// monitor — the prompt content is short, so a side panel this tall is plenty.
-const PERMISSION_WINDOW_MAX_HEIGHT = 720
-// Gap between stacked permission windows when more than one is open at once.
-const STACK_GAP = 12
+import { PERMISSION_WINDOW_WIDTH, permissionWindowPlacement } from '@/lib/permissionWindowSlot'
 
 // Small deterministic string hash (djb2) → a stable, label-safe window id per run.
 function hashLabel(s: string): string {
@@ -43,12 +37,12 @@ export function capturePermissionFocus(label: string): Promise<void> {
 /**
  * Open (or focus) the permission window for one run.
  *
- * `indexFromRight` stacks multiple permission windows leftward from the right edge
- * so they sit side by side instead of on top of each other.
+ * `slot` is the window's fixed place; slots fill the right edge leftward, then
+ * wrap into rows lower down on the same monitor.
  */
 export async function openPermissionWindow(
   runId: string,
-  indexFromRight = 0,
+  slot = 0,
   projectId?: string,
 ): Promise<WebviewWindow> {
   const label = permissionWindowLabel(runId)
@@ -67,12 +61,8 @@ export async function openPermissionWindow(
 
   // Dock against the right edge of the monitor the user is working on, spanning
   // its height — a side panel beside the main window, which is never resized.
-  const dock = await dockRightOnCurrentMonitor(
-    PERMISSION_WINDOW_WIDTH,
-    24,
-    PERMISSION_WINDOW_MAX_HEIGHT,
-  )
-  const shift = indexFromRight * (PERMISSION_WINDOW_WIDTH + STACK_GAP)
+  const monitor = await currentMonitorBounds()
+  const place = monitor ? permissionWindowPlacement(slot, monitor) : undefined
   const params = new URLSearchParams({ permissionWindow: '1', runId })
   await capturePermissionFocus(label)
   const win = new WebviewWindow(label, {
@@ -80,11 +70,11 @@ export async function openPermissionWindow(
     // Neutral until the window names the request it shows (UX-135).
     title: 'Puppeteer',
     width: PERMISSION_WINDOW_WIDTH,
-    height: dock?.height ?? 640,
+    height: place?.height ?? 640,
     minWidth: 360,
     minHeight: 320,
     alwaysOnTop: true,
-    ...(dock ? { x: dock.x - shift, y: dock.y } : {}),
+    ...(place ? { x: place.x, y: place.y } : {}),
   })
   win.once('tauri://error', (e) => {
     console.error('[permissionWindow] failed to open window', e)
