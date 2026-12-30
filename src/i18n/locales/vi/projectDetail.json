@@ -188,7 +188,8 @@
     "maxChars": "Dài hơn (ký tự)",
     "invalid": "Nhập số nguyên từ 1 đến {max}.",
     "saved": "Đã lưu cài đặt đoạn dán dài",
-    "shortcutHint": "{key} dán theo cách ngược lại, bất kể độ dài: khi bật thì đưa vào tin nhắn, khi tắt thì lưu thành file .txt.",
+    "shortcutOn": "Dán ngược lại: {key} — đang bật nên đưa thẳng vào tin nhắn, bất kể độ dài.",
+    "shortcutOff": "Dán ngược lại: {key} — đang tắt nên lưu thành file .txt, bất kể độ dài.",
     "saveFailed": "Không lưu được cài đặt đoạn dán dài."
   },
   "libraryKindEmpty": "Project này chưa có {kind} nào.",

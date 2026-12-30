@@ -91,7 +91,7 @@ export function useComposerAttachments(core: RunSessionCore) {
     }
   }
 
-  const pasteAsFile = usePasteAsFile(core, addPendingFile)
+  const pasteAsFile = usePasteAsFile(core, addPendingFile, removePendingPath)
 
   function addPendingFile(path: string) {
     if (pendingFiles.value.some((f) => f.path === path)) return // dedupe
@@ -101,6 +101,13 @@ export function useComposerAttachments(core: RunSessionCore) {
 
   function removePendingFile(id: string) {
     pendingFiles.value = pendingFiles.value.filter((f) => f.id !== id)
+  }
+
+  /** Removes the attachment at `path`; false when it is not attached (sent or removed). */
+  function removePendingPath(path: string): boolean {
+    const before = pendingFiles.value.length
+    pendingFiles.value = pendingFiles.value.filter((f) => f.path !== path)
+    return pendingFiles.value.length < before
   }
 
   // Attach files via the native picker (second entry point alongside drag-drop).

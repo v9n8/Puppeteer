@@ -23,7 +23,7 @@ export interface ToastItem {
   message: string
   variant: ToastVariant
   action?: ToastAction
-  /** Raw error text shown as a smaller second line under `message`. */
+  /** A smaller second line under `message`: raw error text, or a hint. */
   detail?: string
 }
 
@@ -80,7 +80,8 @@ export const ERROR_TOAST_MIN_MS = 8000
 const toast = {
   show: (message: string, variant: ToastVariant = 'info', duration = 2500) =>
     show(message, variant, duration),
-  success: (message: string, duration = 2500, action?: ToastAction) => show(message, 'success', duration, action),
+  success: (message: string, duration = 2500, action?: ToastAction, detail?: string) =>
+    show(message, 'success', duration, action, detail),
   error: (message: string, duration = ERROR_TOAST_MIN_MS, action?: ToastAction, detail?: string) =>
     show(message, 'error', duration > 0 ? Math.max(duration, ERROR_TOAST_MIN_MS) : duration, action, detail),
   info: (message: string, duration = 2500, action?: ToastAction) => show(message, 'info', duration, action),

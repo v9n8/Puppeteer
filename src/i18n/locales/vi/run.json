@@ -11,6 +11,9 @@
   "attachFileLabel": "Đính kèm file:",
   "pasteAsFile": {
     "saved": "Đoạn dán dài ({count} ký tự) đã lưu thành {name} và đính kèm",
+    "directHint": "Dán thẳng: {key}.",
+    "undo": "Dán vào tin nhắn",
+    "undoGone": "Không đưa được đoạn dán vào tin nhắn: file đã được gửi hoặc gỡ, hoặc ô soạn tin đã đổi. Không có gì thay đổi.",
     "failed": "Không lưu được đoạn dán thành file nên đã đưa vào tin nhắn: {error}",
     "needsRun": "Chỉ lưu đoạn dán thành file khi session đã bắt đầu, nên nội dung được đưa vào tin nhắn.",
     "readFailed": "Không đọc được clipboard: {error}"

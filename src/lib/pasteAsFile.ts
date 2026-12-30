@@ -72,6 +72,12 @@ export function isInvertPasteKey(
   return primary && e.shiftKey && !e.altKey && v && !e.isComposing
 }
 
+/** The label of the "paste the other way" key (`inverted`) or of the plain paste key. */
+export function pasteKeyLabel(inverted: boolean, mac: boolean): string {
+  if (mac) return inverted ? '⌘⇧V' : '⌘V'
+  return inverted ? 'Ctrl+Shift+V' : 'Ctrl+V'
+}
+
 /**
  * What the length field holds as a threshold: a whole number from 1 to
  * `PASTE_MAX_MAX_CHARS`, or null (empty, a fraction, a sign, letters, out of range).

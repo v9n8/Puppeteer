@@ -1,7 +1,9 @@
 // Long pastes as a `.txt` attachment (#16, RT-26). A text paste longer than the
 // project's threshold (Project › Session defaults) is written by the backend to
 // `<app data>/pastes/<run id>/paste-<time>.txt` (`save_pasted_text`, RT-25) and
-// attached like a picked file; a toast says so, with "Edit" opening that setting.
+// attached like a picked file. A toast says so, with a button that undoes it (the file
+// out, the text into the draft) and a second line naming the key that pastes into the
+// message next time (RT-89).
 //
 // - No run yet (a new session not started): the paste stays plain text. The file
 //   lives in the run's folder (removed with the session), and creating a run on a
@@ -12,24 +14,18 @@
 // ⌘⇧V (macOS) / Ctrl+Shift+V pastes the other way: the opposite of the setting,
 // whatever the length (`pasteAction`). macOS fires no `paste` event for it, so the
 // keydown reads the clipboard itself (`read_clipboard_text`).
-import { emit as emitEvent } from '@tauri-apps/api/event'
 import { invoke } from '@/lib/tauri'
 import { IS_MAC } from '@/lib/appMenu'
-import { SCREEN_OPEN_ROUTE, type ScreenOpenRoute } from '@/lib/detachedScreens'
-import { projectPageQuery } from '@/lib/projectSections'
-import { isInvertPasteKey, pasteAction, pasteFileName } from '@/lib/pasteAsFile'
+import { isInvertPasteKey, pasteAction, pasteFileName, pasteKeyLabel } from '@/lib/pasteAsFile'
 import { backendErrorText } from '@/lib/backendError'
 import type { RunSessionCore } from './useRunSessionCore'
 
-export function usePasteAsFile(core: RunSessionCore, addPendingFile: (path: string) => void) {
-  const { t, toast, router, project, projectId, currentRunId, isSessionWindow } = core
-
-  function openSetting() {
-    const path = `/projects?${new URLSearchParams(projectPageQuery(projectId.value, 'session'))}`
-    // A session pop-out keeps its one run: the main window opens the page.
-    if (isSessionWindow) void emitEvent(SCREEN_OPEN_ROUTE, { path } satisfies ScreenOpenRoute)
-    else void router.push(path)
-  }
+export function usePasteAsFile(
+  core: RunSessionCore,
+  addPendingFile: (path: string) => void,
+  removePendingPath: (path: string) => boolean,
+) {
+  const { t, toast, project, currentRunId } = core
 
   /** Put `text` into the textarea at its caret, as the paste would have. */
   function insertIntoDraft(el: HTMLTextAreaElement | null, text: string) {
@@ -38,14 +34,29 @@ export function usePasteAsFile(core: RunSessionCore, addPendingFile: (path: stri
     el.dispatchEvent(new Event('input', { bubbles: true })) // updates the v-model
   }
 
-  async function save(runId: string, text: string, el: HTMLTextAreaElement | null) {
+  /** The toast's button: the file attached for this paste comes off, its text goes into the draft. */
+  function undoToDraft(runId: string, path: string, text: string, el: HTMLTextAreaElement | null) {
+    // Another run in the composer, the composer gone, or the file sent / removed: the
+    // paste is no longer this attachment, so nothing is changed.
+    if (currentRunId.value !== runId || !el?.isConnected || !removePendingPath(path)) {
+      toast.info(t('run.pasteAsFile.undoGone'), 5000)
+      return
+    }
+    insertIntoDraft(el, text)
+    el.focus()
+  }
+
+  async function save(runId: string, text: string, el: HTMLTextAreaElement | null, inverted: boolean) {
     try {
       const path = await invoke<string>('save_pasted_text', { runId, text })
       addPendingFile(path)
       toast.success(
         t('run.pasteAsFile.saved', { name: pasteFileName(path), count: text.length }),
-        6000,
-        { label: t('common.edit'), run: openSetting },
+        8000,
+        { label: t('run.pasteAsFile.undo'), run: () => undoToDraft(runId, path, text, el) },
+        // The key that puts the next paste into the message: ⌘⇧V after a plain paste
+        // (setting on), the plain ⌘V after ⌘⇧V made the file (setting off).
+        t('run.pasteAsFile.directHint', { key: pasteKeyLabel(!inverted, IS_MAC) }),
       )
     } catch (e) {
       toast.error(t('run.pasteAsFile.failed', { error: backendErrorText(e, t) }))
@@ -64,7 +75,7 @@ export function usePasteAsFile(core: RunSessionCore, addPendingFile: (path: stri
     const runId = currentRunId.value
     const action = pasteAction(text, project.value?.paste_as_file, { inverted, hasRun: !!runId })
     if (action === 'file' && runId) {
-      void save(runId, text, el)
+      void save(runId, text, el, inverted)
       return true
     }
     if (action === 'draft_no_run') toast.info(t('run.pasteAsFile.needsRun'), 5000)

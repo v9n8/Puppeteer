@@ -188,7 +188,8 @@
     "maxChars": "Longer than (characters)",
     "invalid": "Enter a whole number from 1 to {max}.",
     "saved": "Long paste setting saved",
-    "shortcutHint": "{key} pastes the other way, whatever the length: into the message while this is on, as a .txt file while it is off.",
+    "shortcutOn": "Paste the other way: {key} — while this is on, it goes straight into the message, whatever the length.",
+    "shortcutOff": "Paste the other way: {key} — while this is off, it is saved as a .txt file, whatever the length.",
     "saveFailed": "Couldn't save the long paste setting."
   },
   "libraryKindEmpty": "This project has no {kind} yet.",

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
   DEFAULT_PASTE_AS_FILE, PASTE_DEFAULT_MAX_CHARS, PASTE_MAX_MAX_CHARS,
-  isInvertPasteKey, parseMaxChars, pasteAction, pasteFileName, pasteSetting, shouldPasteAsFile,
+  isInvertPasteKey, parseMaxChars, pasteAction, pasteFileName, pasteKeyLabel, pasteSetting, shouldPasteAsFile,
 } from '../pasteAsFile.ts'
 
 test('shouldPasteAsFile: only a paste longer than the threshold', () => {
@@ -54,7 +54,45 @@ test('composer: the paste handler hands text to usePasteAsFile (wiring)', () => 
   assert.match(src, /pasteAsFile\.onPaste\(e\)/)
   const hook = readFileSync(new URL('../../components/sessions/usePasteAsFile.ts', import.meta.url), 'utf8')
   assert.match(hook, /invoke<string>\('save_pasted_text'/)
-  assert.match(hook, /projectPageQuery\([^)]*'session'\)/)
+})
+
+// RT-89: the toast's button undoes the paste, and its second line names the key.
+test('toast: undo takes the file off and puts the text in the draft', () => {
+  const src = readFileSync(new URL('../../components/sessions/useComposerAttachments.ts', import.meta.url), 'utf8')
+  assert.match(src, /usePasteAsFile\(core, addPendingFile, removePendingPath\)/)
+  // False when the file is not attached: the guard below relies on it.
+  assert.match(src, /filter\(\(f\) => f\.path !== path\)\n\s*return pendingFiles\.value\.length < before/)
+  const hook = readFileSync(new URL('../../components/sessions/usePasteAsFile.ts', import.meta.url), 'utf8')
+  assert.match(hook, /label: t\('run\.pasteAsFile\.undo'\), run: \(\) => undoToDraft\(runId, path, text, el\)/)
+  // Only this run's composer, still on the page, with the file still attached.
+  assert.match(hook, /currentRunId\.value !== runId \|\| !el\?\.isConnected \|\| !removePendingPath\(path\)/)
+  assert.match(hook, /toast\.info\(t\('run\.pasteAsFile\.undoGone'\)/)
+  assert.match(hook, /t\('run\.pasteAsFile\.directHint', \{ key: pasteKeyLabel\(!inverted, IS_MAC\) \}\)/)
+  assert.match(hook, /8000,/)
+  assert.doesNotMatch(hook, /common\.edit/)
+})
+
+test('pasteKeyLabel: the other-way key or the plain one, per OS', () => {
+  assert.equal(pasteKeyLabel(true, true), '⌘⇧V')
+  assert.equal(pasteKeyLabel(false, true), '⌘V')
+  assert.equal(pasteKeyLabel(true, false), 'Ctrl+Shift+V')
+  assert.equal(pasteKeyLabel(false, false), 'Ctrl+V')
+})
+
+test('setting card: the key is shown in a Kbd chip, not a tooltip', () => {
+  const vue = readFileSync(new URL('../../components/ProjectSessionDefaults.vue', import.meta.url), 'utf8')
+  assert.match(vue, /paste\.enabled \? 'projectDetail\.pasteAsFile\.shortcutOn' : 'projectDetail\.pasteAsFile\.shortcutOff'/)
+  assert.match(vue, /aria-describedby="paste-as-file-shortcut"/)
+  assert.match(vue, /id="paste-as-file-shortcut"/)
+  assert.match(vue, /<Kbd>\{\{ pasteKeyLabel\(true, IS_MAC\) \}\}<\/Kbd>/)
+  assert.doesNotMatch(vue, /shortcutHint/)
+  for (const locale of ['en', 'vi']) {
+    const run = JSON.parse(readFileSync(new URL(`../../i18n/locales/${locale}/run.json`, import.meta.url), 'utf8'))
+    const page = JSON.parse(readFileSync(new URL(`../../i18n/locales/${locale}/projectDetail.json`, import.meta.url), 'utf8'))
+    for (const k of ['undo', 'undoGone', 'directHint']) assert.ok(run.pasteAsFile[k], `${locale} run.pasteAsFile.${k}`)
+    for (const k of ['shortcutOn', 'shortcutOff']) assert.match(page.pasteAsFile[k], /\{key\}/, `${locale} ${k}`)
+    assert.match(run.pasteAsFile.directHint, /\{key\}/)
+  }
 })
 
 test('the shortcut pastes the other way whatever the length', () => {

@@ -11,7 +11,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { ClipboardPaste, ShieldAlert, SlidersHorizontal } from 'lucide-vue-next'
-import { AppSelect, Card, InfoTip, Input, ToggleSwitch } from '@/components/ui'
+import { AppSelect, Card, InfoTip, Input, Kbd, ToggleSwitch } from '@/components/ui'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useToast } from '@/composables/useToast'
 import { useProjectsStore, type Project } from '@/stores/projects'
@@ -26,7 +26,7 @@ import { composerDefaults, composerStyleChoices, type ProjectSessionDefaults } f
 import { defaultEffortChoices } from '@/lib/sessionDefaults'
 import { NO_STYLE, shownStyles } from '@/lib/responseStyles'
 import { projectDefaultSelect, projectValueForPick } from '@/lib/defaultMark'
-import { PASTE_MAX_MAX_CHARS, parseMaxChars, pasteSetting, type PasteAsFileSetting } from '@/lib/pasteAsFile'
+import { PASTE_MAX_MAX_CHARS, parseMaxChars, pasteKeyLabel, pasteSetting, type PasteAsFileSetting } from '@/lib/pasteAsFile'
 import { IS_MAC } from '@/lib/appMenu'
 import { enterUnlessIme } from '@/lib/imeKey'
 import { isMissingPin, withMissingPinOption } from '@/lib/projectAccountPin'
@@ -275,18 +275,28 @@ async function selectClaudeAccount(accountId: string) {
         <span class="text-xs font-semibold">{{ t('projectDetail.pasteAsFile.title') }}</span>
         <InfoTip :text="t('projectDetail.pasteAsFile.hint')" />
       </template>
-      <div class="flex items-center justify-between gap-3">
-        <!-- Ctrl+Shift+V off macOS: checked on WebView2 and WebKitGTK (AU-33 QA). -->
-        <span class="flex items-center gap-1.5 text-xs">
-          {{ t('projectDetail.pasteAsFile.enabled') }}<InfoTip :text="t('projectDetail.pasteAsFile.shortcutHint', { key: IS_MAC ? '⌘⇧V' : 'Ctrl+Shift+V' })" />
-        </span>
-        <ToggleSwitch
-          size="md"
-          :checked="paste.enabled"
-          :loading="pasteSaving"
-          :label="t('projectDetail.pasteAsFile.enabled')"
-          @toggle="togglePaste"
-        />
+      <div class="space-y-1">
+        <div class="flex items-center justify-between gap-3">
+          <span class="text-xs">{{ t('projectDetail.pasteAsFile.enabled') }}</span>
+          <ToggleSwitch
+            size="md"
+            :checked="paste.enabled"
+            :loading="pasteSaving"
+            :label="t('projectDetail.pasteAsFile.enabled')"
+            aria-describedby="paste-as-file-shortcut"
+            @toggle="togglePaste"
+          />
+        </div>
+        <!-- Always shown, not in a tooltip, so the key is seen before it is needed (RT-89).
+             Ctrl+Shift+V off macOS: checked on WebView2 and WebKitGTK (AU-33 QA). -->
+        <i18n-t
+          id="paste-as-file-shortcut"
+          :keypath="paste.enabled ? 'projectDetail.pasteAsFile.shortcutOn' : 'projectDetail.pasteAsFile.shortcutOff'"
+          tag="p"
+          class="text-2xs leading-6 text-muted-foreground"
+        >
+          <template #key><Kbd>{{ pasteKeyLabel(true, IS_MAC) }}</Kbd></template>
+        </i18n-t>
       </div>
       <div class="space-y-1.5">
         <label for="paste-as-file-max" class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">{{ t('projectDetail.pasteAsFile.maxChars') }}</label>

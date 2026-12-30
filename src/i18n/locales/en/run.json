@@ -11,6 +11,9 @@
   "attachFileLabel": "Attached files:",
   "pasteAsFile": {
     "saved": "Long paste ({count} characters) saved as {name} and attached",
+    "directHint": "Paste inline: {key}.",
+    "undo": "Paste into message",
+    "undoGone": "Couldn't put the paste into the message: the file was sent or removed, or the composer changed. Nothing was changed.",
     "failed": "Could not save the paste as a file, so it went into the message: {error}",
     "needsRun": "A paste becomes a file only once the session has started, so it went into the message.",
     "readFailed": "Could not read the clipboard: {error}"
