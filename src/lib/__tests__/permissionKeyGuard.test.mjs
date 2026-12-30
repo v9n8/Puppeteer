@@ -93,10 +93,67 @@ test('re-arming moves focus off a decision button so a stray Enter/Space cannot 
   assert.match(script, /document\.visibilityState === 'visible'\)\s*rearmKeyGuard\(\)/)
 })
 
-test('mouse clicks on the buttons are not guarded', () => {
-  const clicks = [...template.matchAll(/@click="([^"]*)"/g)].map((m) => m[1])
-  assert.ok(clicks.length > 0)
-  for (const c of clicks) assert.doesNotMatch(c, /keyGuard|armedAt/, c)
+// --- click guard -------------------------------------------------------------
+// A window popping up under the cursor catches a click meant for what was there
+// before, so decision clicks are ignored for a moment after the prompt appears.
+
+// Body of `function <name>(...) { ... }` in the script, found by brace matching.
+function bodyOf(name) {
+  const start = script.indexOf(`function ${name}(`)
+  assert.ok(start >= 0, `${name} exists`)
+  const open = script.indexOf('{', script.indexOf(')', start))
+  let depth = 0
+  for (let i = open; i < script.length; i++) {
+    if (script[i] === '{') depth++
+    else if (script[i] === '}' && --depth === 0) return script.slice(open + 1, i)
+  }
+  throw new Error(`unbalanced ${name}`)
+}
+
+const clicks = [...template.matchAll(/@click="([^"]*)"/g)].map((m) => m[1])
+
+test('every decision button goes through the click guard', () => {
+  for (const c of clicks) assert.doesNotMatch(c, /emit\('decide'/, c)
+  assert.equal(clicks.filter((c) => c.startsWith('clickDecide(')).length, 8)
+  const body = bodyOf('clickDecide')
+  const guard = body.indexOf('keyGuard(performance.now(), clickArmedAt)')
+  assert.ok(guard >= 0, 'clickDecide checks the guard')
+  assert.match(body.slice(guard), /^keyGuard\(performance\.now\(\), clickArmedAt\) === 'blocked'\)\s*return/)
+  assert.ok(guard < body.indexOf("emit('decide'"), 'the guard runs before deciding')
+})
+
+test('submitting answers by click is guarded too', () => {
+  const body = bodyOf('submitAnswers')
+  const guard = body.indexOf("keyGuard(performance.now(), clickArmedAt) === 'blocked'")
+  assert.ok(guard >= 0, 'submitAnswers checks the click guard')
+  assert.ok(guard < body.indexOf("emit('answer'"), 'the guard runs before answering')
+})
+
+test('the click guard is armed on mount and on a new request', () => {
+  const mounted = script.slice(script.indexOf('onMounted('))
+  assert.match(mounted.slice(0, mounted.indexOf('})')), /armClickGuard\(\)/, 'armed on mount')
+  assert.match(script, /watch\(\s*\(\) => props\.request\.request_id,\s*armClickGuard\s*\)/, 'armed on a new request')
+  assert.match(read('../../views/PermissionWindow.vue'), /:key="request\.request_id"/, 'the window remounts the prompt per request')
+})
+
+test('focusing the window or showing it again does not re-arm the click guard', () => {
+  for (const name of ['armKeyGuard', 'rearmKeyGuard', 'onVisibility']) {
+    assert.doesNotMatch(bodyOf(name), /armClickGuard|clickArmedAt/, name)
+  }
+  for (const line of script.split('\n').filter((l) => /addEventListener/.test(l))) {
+    assert.doesNotMatch(line, /armClickGuard/, line)
+  }
+})
+
+test('clicks that decide nothing are never guarded', () => {
+  const others = clicks.filter((c) => /^(toggleOption\(|onMarkdownLinkClick|goPrev|goNext)/.test(c))
+  assert.equal(others.length, 4)
+  for (const c of others) assert.doesNotMatch(c, /clickDecide|clickArmedAt|keyGuard/, c)
+})
+
+test('the click guard arms only where the prompt grabs focus', () => {
+  assert.match(script, /function armClickGuard\(\)\s*\{\s*if \(props\.autofocus\) clickArmedAt = performance\.now\(\)/)
+  assert.match(script, /let clickArmedAt = Number\.NEGATIVE_INFINITY/)
 })
 
 test('only the pop-out window renders the prompt with autofocus', () => {

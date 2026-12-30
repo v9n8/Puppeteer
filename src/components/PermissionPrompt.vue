@@ -249,6 +249,7 @@ const canSubmit = computed(
 
 function submitAnswers() {
   if (!canSubmit.value) return
+  if (keyGuard(performance.now(), clickArmedAt) === 'blocked') return
   const answers: Record<string, string> = {}
   // A multi-select's labels also go as a list: `answers` joins them with ", ",
   // and a label may hold ", " itself. The "Other" text stays in `answers` only.
@@ -327,8 +328,22 @@ function onVisibility() {
 }
 watch(() => props.request.request_id, rearmKeyGuard)
 
+// A window popping up under the cursor catches a click meant for what was there.
+// Not re-armed on focus: clicking an unfocused window focuses it, so that first
+// deliberate click would always be lost.
+let clickArmedAt = Number.NEGATIVE_INFINITY
+function armClickGuard() {
+  if (props.autofocus) clickArmedAt = performance.now()
+}
+function clickDecide(decision: 'allow' | 'deny', remember: boolean) {
+  if (keyGuard(performance.now(), clickArmedAt) === 'blocked') return
+  emit('decide', decision, remember)
+}
+watch(() => props.request.request_id, armClickGuard)
+
 onMounted(() => {
   armKeyGuard()
+  armClickGuard()
   if (!props.autofocus) return
   rootEl.value?.focus()
   window.addEventListener('focus', rearmKeyGuard)
@@ -601,7 +616,7 @@ function onKeydown(e: KeyboardEvent) {
               >
                 <ChevronLeft class="h-3.5 w-3.5" /> {{ t('common.back') }}
               </Button>
-              <Button variant="outline" class="w-full @[26rem]/footer:w-auto" @click="emit('decide', 'deny', false)">
+              <Button variant="outline" class="w-full @[26rem]/footer:w-auto" @click="clickDecide('deny', false)">
                 {{ t('permission.controller.cancel') }}
               </Button>
               <Button
@@ -621,14 +636,14 @@ function onKeydown(e: KeyboardEvent) {
               <Button
                 variant="outline"
                 class="w-full @[26rem]/footer:w-auto"
-                @click="emit('decide', 'deny', false)"
+                @click="clickDecide('deny', false)"
               >
                 {{ t('permission.keepPlanning') }}
               </Button>
               <Button
                 variant="primary"
                 class="w-full @[26rem]/footer:w-auto"
-                @click="emit('decide', 'allow', false)"
+                @click="clickDecide('allow', false)"
               >
                 <Check class="h-3.5 w-3.5" /> {{ t('permission.approve') }}
               </Button>
@@ -638,7 +653,7 @@ function onKeydown(e: KeyboardEvent) {
                 variant="outline"
                 class="w-full @[26rem]/footer:w-auto"
                 aria-keyshortcuts="Escape"
-                @click="emit('decide', 'deny', false)"
+                @click="clickDecide('deny', false)"
               >
                 {{ t('permission.deny') }} <span class="font-normal opacity-60" aria-hidden="true">Esc</span>
               </Button>
@@ -646,7 +661,7 @@ function onKeydown(e: KeyboardEvent) {
                 v-if="canRemember"
                 variant="outline"
                 class="w-full @[26rem]/footer:w-auto"
-                @click="emit('decide', 'deny', true)"
+                @click="clickDecide('deny', true)"
                 :title="t('permission.denyAlwaysTitle')"
               >
                 {{ t('permission.denyAlways') }}
@@ -656,7 +671,7 @@ function onKeydown(e: KeyboardEvent) {
                 variant="outline"
                 class="w-full @[26rem]/footer:w-auto"
                 aria-keyshortcuts="Shift+Enter"
-                @click="emit('decide', 'allow', true)"
+                @click="clickDecide('allow', true)"
                 :title="t('permission.allowAlwaysTitle')"
               >
                 {{ t('permission.always') }} <span class="font-normal opacity-70" aria-hidden="true">⇧↵</span>
@@ -666,7 +681,7 @@ function onKeydown(e: KeyboardEvent) {
                 v-if="request.broker?.allow_for_run"
                 variant="outline"
                 class="w-full @[26rem]/footer:w-auto"
-                @click="emit('decide', 'allow', true)"
+                @click="clickDecide('allow', true)"
                 :title="t('permission.allowShapeTitle')"
               >
                 {{ t('permission.allowShape') }}
@@ -675,7 +690,7 @@ function onKeydown(e: KeyboardEvent) {
                 variant="primary"
                 class="w-full @[26rem]/footer:w-auto"
                 aria-keyshortcuts="Enter"
-                @click="emit('decide', 'allow', false)"
+                @click="clickDecide('allow', false)"
               >
                 {{ t('permission.allow') }} <span class="font-normal opacity-70" aria-hidden="true">↵</span>
               </Button>

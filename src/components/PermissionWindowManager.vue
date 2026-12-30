@@ -26,11 +26,15 @@ import { permissionPurpose } from '@/lib/permissionImpact'
 import { decidePermission, answerPermission } from '@/lib/permissionDecision'
 import { isNewHead, shouldBringBack, bringBackWithoutFocus } from '@/lib/permissionWindowRestore'
 import { answeredInWindow } from '@/lib/permissionFocus'
+import { firstFreeSlot } from '@/lib/permissionWindowSlot'
 
 const live = useLiveRunsStore()
 
 interface Tracked {
   win: WebviewWindow
+  // Stack slot from the right edge, fixed for the window's life: moving it would
+  // slide it under the cursor of a user about to click another window.
+  slot: number
   // True while WE are closing the window (queue emptied / teardown), so the
   // destroyed handler can tell an app-driven close apart from a user cancel.
   closingProgrammatically: boolean
@@ -45,7 +49,13 @@ const tracked = new Map<string, Tracked>()
 // Their label still resolves to the dying window, so reconcile must not reopen
 // (it would adopt the dying window, whose destroyed event then reads as a user
 // cancel) — it waits, and the destroyed handler re-runs reconcile instead.
-const closing = new Set<string>()
+// Maps to the window's slot: it is still on screen, so the slot stays taken.
+const closing = new Map<string, number>()
+
+// Slots held by open and still-closing windows.
+function usedSlots() {
+  return [...tracked.values()].map((t) => t.slot).concat([...closing.values()])
+}
 
 // runId → head request id, for every run with a pending permission request.
 const pending = computed(() => {
@@ -140,10 +150,11 @@ function unlistenRun(runId: string) {
   void p?.then((offs) => offs.forEach((off) => off()))
 }
 
-async function openFor(runId: string, indexFromRight: number) {
-  const win = await openPermissionWindow(runId, indexFromRight, live.get(runId)?.projectId || undefined)
+async function openFor(runId: string, slot: number) {
+  const win = await openPermissionWindow(runId, slot, live.get(runId)?.projectId || undefined)
   const entry: Tracked = {
     win,
+    slot,
     closingProgrammatically: false,
     lastHead: pending.value.get(runId) ?? null,
     answeredInWindow: false,
@@ -206,7 +217,7 @@ function closeFor(runId: string) {
   // window, not a sync to the dying one.
   entry.closingProgrammatically = true
   tracked.delete(runId)
-  closing.add(runId)
+  closing.set(runId, entry.slot)
   void closePermissionWindow(runId, entry.answeredInWindow).finally(() => {
     // Safety net: if the window vanished without a destroyed event reaching us,
     // don't leave the run blocked in `closing` forever.
@@ -248,7 +259,6 @@ async function reconcile() {
           unlistenRun(runId)
         }
       }
-      let index = tracked.size
       for (const runId of map.keys()) {
         await listenRun(runId)
         if (tracked.has(runId) || closing.has(runId)) {
@@ -258,8 +268,8 @@ async function reconcile() {
         } else {
           // One run failing to open must not stop the others from being shown.
           try {
-            await openFor(runId, index)
-            index++
+            // Read fresh each time: a window opened earlier in this pass is tracked already.
+            await openFor(runId, firstFreeSlot(usedSlots()))
           } catch (e) {
             console.error('[PermissionWindowManager] failed to open window', e)
             setTimeout(() => void reconcile(), 2000)
