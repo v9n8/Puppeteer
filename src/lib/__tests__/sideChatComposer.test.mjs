@@ -76,7 +76,7 @@ test('Send with a typed command: /btw asks here, owned and Codex-unsupported com
 
 test('the outgoing message: text only has no quotes; images go as they are, in order', () => {
   const text = sideChatOutgoing(draft({ text: 'why?' }), LABEL, [], 'set-1')
-  assert.deepEqual(text, { text: 'why?', prompt: 'why?', images: [] })
+  assert.deepEqual(text, { prompt: 'why?', images: [] })
   assert.equal('quotes' in text, false)
   const a = { media_type: 'image/png', data: 'AAA' }
   const b = { media_type: 'image/jpeg', data: 'BBB' }
@@ -94,15 +94,14 @@ test('the outgoing prompt is the main composer\'s: quotes as blockquotes, the te
   )
   const body = `${composeWithQuotes([q], 'explain')}\n\nPR #7: owner/repo`
   assert.equal(msg.prompt, `${body}\n\n${LABEL}\n- \`/p/a.log\`\n- \`/p/b.txt\``)
-  assert.equal(msg.text, 'explain')
   assert.deepEqual(msg.quotes, { set: 'set-1', items: [quoteInput(q)] })
   assert.equal(sideChatOutgoing(draft({ filePaths: ['/p/a.log'] }), LABEL, [], 's').prompt, `${LABEL}\n- \`/p/a.log\``)
 })
 
 test('a held message once its send settled: gone when it went out, kept whole (images too) when it did not', () => {
   const img = { media_type: 'image/png', data: 'AAA' }
-  const sent = { text: 'why?', prompt: 'why?', images: [img] }
-  const other = { text: 'next', prompt: 'next', images: [] }
+  const sent = { prompt: 'why?', images: [img] }
+  const other = { prompt: 'next', images: [] }
   assert.equal(sideChatHeldAfter(sent, true, null), null)
   assert.equal(sideChatHeldAfter(sent, true, other), other)
   assert.equal(sideChatHeldAfter(sent, false, null), sent)
@@ -207,9 +206,9 @@ test('wiring: the panel holds only the composer; sends carry images and quotes; 
   assert.match(chat, /listen\(EVT_TRASH_CHANGED, \(\) => void sweepDrafts\(\)\)/)
   assert.match(src('../../stores/sideChats.ts'), /invoke<string\[\]>\('side_chat_existing', \{ ids \}\)/)
   assert.match(src('../../../src-tauri/src/handlers.rs'), /runs::side_chat::side_chat_existing,/)
-  // /btw and the tab title: the text as typed.
-  assert.match(chat, /if \(named\) s\.prompt = msg\.text/)
-  assert.match(chat, /const msg = \{ text, prompt: text, images: \[\] \}/)
+  // /btw and the tab title: the prompt as sent.
+  assert.match(chat, /if \(named\) s\.prompt = sideChatKeptPrompt\(msg\.prompt\)/)
+  assert.match(chat, /const msg = \{ prompt: text, images: \[\] \}/)
   assert.match(src('../../components/sessions/useRunSession.ts'), /treeDropTargetAt\(x, y\) !== null \|\| overSideChat\(x, y\)/)
 })
 

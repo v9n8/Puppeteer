@@ -8,6 +8,7 @@
 // their own in the prompt. They are chips beside the attachments (SE-46), the
 // draft's `sideChats`; a chip opens its side chat.
 import { computed, nextTick, onBeforeUnmount, type Ref } from 'vue'
+import { attachFileLabels } from '@/i18n/attachFileLabels'
 import { addSideChatChip as withChip, removeSideChatChip } from '@/lib/draftSideChats'
 import {
   matchSessionMentions, projectSessions, sessionOf, sessionReadBlocked, sessionReferenceBlocks, sessionToken,
@@ -54,7 +55,7 @@ export function useComposerSessionMention(
     projectSessions(runsStore.runMeta.values(), projectId.value, currentRunId.value))
   const sides = useSideChatRefs(core, own)
   // Sessions and side chats, shorts unique over both: what the chips, rows and prompt resolve.
-  const merged = computed(() => withSideChats(sessions.value, sides.sources.value, currentRunId.value ?? ''))
+  const merged = computed(() => withSideChats(sessions.value, sides.sources.value, currentRunId.value ?? '', attachFileLabels()))
   // The sessions with those shorts: a pick or a drop inserts a token the merged list resolves.
   const sessionList = computed(() => merged.value.list.filter((m) => !m.sideOf))
   const digest = useSideChatDigest(core)

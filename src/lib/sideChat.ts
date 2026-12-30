@@ -11,6 +11,7 @@ import { isHooksOffLog } from './hooksOffNotice'
 import { CONTINUED_ELSEWHERE } from './mirroredSession'
 import { QUOTE_EXCERPT_MAX_CHARS, entryOrTextQuote, type DraftQuote } from './quote'
 import { resumeStyleFor } from './slashCommand'
+import { sideChatKeptPrompt, sideChatPromptTitle } from './sideChatPromptTitle'
 import { isContextLostMark, parseStreamLogWindow, type StreamEntry } from './streamEvents'
 import type { SideChatOutgoing } from './sideChatComposer'
 
@@ -362,10 +363,16 @@ export function sideChatTabNeighbour(tabs: readonly Keyed[], key: string, step: 
   return tabs[(at + step + tabs.length) % tabs.length].key
 }
 
-/** The tab's title: its first prompt (or the message it holds), on one line; null before any ("New side chat"). */
-export function sideChatTabTitle(tab: { side: { prompt: string | null } | null; held: { text: string } | null }): string | null {
-  const text = (tab.side?.prompt || tab.held?.text || '').replace(/\s+/g, ' ').trim()
-  return text || null
+/**
+ * The tab's title: its first prompt's (or the held message's) words on one line
+ * (lib/sideChatPromptTitle); null before any ("New side chat"). A held message
+ * is read as its send will keep it, so sending it does not change the title.
+ */
+export function sideChatTabTitle(
+  tab: { side: { prompt: string | null } | null; held: { prompt: string } | null }, fileLabels: readonly string[],
+): string | null {
+  return sideChatPromptTitle(tab.side?.prompt, fileLabels)
+    ?? sideChatPromptTitle(tab.held && sideChatKeptPrompt(tab.held.prompt), fileLabels)
 }
 
 /** Whether the tab ran a turn, runs one, or holds a message for one: hiding the panel keeps it. */

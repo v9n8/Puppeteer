@@ -21,6 +21,7 @@ import {
 import { readLogFrom, SIDE_CHAT_PAGE_LIMIT } from '@/lib/sideChatHistory'
 import { openKeptSession } from '@/lib/sideChatKeep'
 import { clearSideOfPrompts, sideChatRevealStep } from '@/lib/sideChatNotify'
+import { sideChatKeptPrompt } from '@/lib/sideChatPromptTitle'
 import { canReferenceSideChat } from '@/lib/sideChatRefs'
 import {
   SIDE_CHAT_ACTION, addSideChatTab, canSideChat, newSideChatTab, removeSideChatTab, selectSideChatTab, sideChatActiveTab,
@@ -381,9 +382,10 @@ export function provideSideChat(session: RunSession) {
     const text = msg.prompt
     tab.sending = true
     const before = live.sessions.get(s.id)?.status ?? s.status
-    // Its first prompt names the tab at once.
+    // Its first prompt names the tab at once: the prompt as sent (the typed text is
+    // '' when only a quote goes), kept as side_chat_list returns it after a restart.
     const named = s.prompt === null
-    if (named) s.prompt = msg.text
+    if (named) s.prompt = sideChatKeptPrompt(msg.prompt)
     try {
       await live.startListening(s.id, s.project_id)
       const sent = live.pushUser(s.id, s.project_id, text, msg.images)
@@ -464,7 +466,7 @@ export function provideSideChat(session: RunSession) {
     const step = sideChatAskStep({
       phase: now.phase, hasSide: !!now.side, held: now.held !== null, sending: now.sending, sideRunning: tabRunning(now),
     })
-    const msg = { text, prompt: text, images: [] }
+    const msg = { prompt: text, images: [] }
     if (step === 'send') return sendTo(now, msg)
     if (step === 'hold') {
       // The main turn's end opens the side chat, then sends it (the mainRunning watch below).

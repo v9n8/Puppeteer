@@ -9,9 +9,8 @@ import { quoteInput, type DraftQuote, type QuoteInput } from './quote.ts'
 import { SIDE_CHAT_SLASH, codexUnsupportedSlash, puppeteerOwnedSlash, sideChatSlash } from './slashCommand.ts'
 import type { ImageAttachment } from './streamEvents.ts'
 
-/** A side chat message as it goes out (or waits for the main turn): `text` as typed, `prompt` as sent. */
+/** A side chat message as it goes out (or waits for the main turn): `prompt` as sent. */
 export interface SideChatOutgoing {
-  text: string
   prompt: string
   images: ImageAttachment[]
   quotes?: { set: string; items: QuoteInput[] }
@@ -87,7 +86,7 @@ export function sideChatOutgoing(
   quoteSetId: string,
 ): SideChatOutgoing {
   const prompt = outgoingPrompt(draft, fileLabel, refBlocks)
-  const msg: SideChatOutgoing = { text: draft.text, prompt, images: draft.images }
+  const msg: SideChatOutgoing = { prompt, images: draft.images }
   if (draft.quotes.length) msg.quotes = { set: quoteSetId, items: draft.quotes.map(quoteInput) }
   return msg
 }

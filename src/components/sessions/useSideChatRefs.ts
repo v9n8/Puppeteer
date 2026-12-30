@@ -4,6 +4,7 @@
 // Also the "Attach summary" fallback when the agent cannot read a referenced
 // side chat: its finished turns as one quote card, as "Add to session" made.
 import { computed, ref, watch, type ComputedRef } from 'vue'
+import { attachFileLabels } from '@/i18n/attachFileLabels'
 import { appendDraftQuote } from '@/lib/quoteAppend'
 import { sideChatDigestText, sideChatEntries, sideChatQuote, sideChatVisibleEntries } from '@/lib/sideChat'
 import { readLogFrom, SIDE_CHAT_PAGE_LIMIT } from '@/lib/sideChatHistory'
@@ -71,7 +72,7 @@ export async function sessionsWithSideChats(
     console.warn('side chat refs: could not list for a queued send', e)
   }
   const tabs = store.byMain.get(mainRunId)?.tabs ?? store.away.get(mainRunId)?.tabs ?? []
-  return withSideChats(sessions, sideChatRefSources(tabs, listed), mainRunId).list
+  return withSideChats(sessions, sideChatRefSources(tabs, listed), mainRunId, attachFileLabels()).list
 }
 
 /** "Attach summary" for a referenced side chat the agent cannot read. */

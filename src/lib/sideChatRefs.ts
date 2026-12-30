@@ -8,6 +8,7 @@
 // Relative imports only: node --test loads this file as is.
 import { TRAILING_PUNCT } from './fileLinks.ts'
 import { findSessionRefs, sessionOf, sessionReferenceBlocks, shortIds, type SessionMention } from './sessionMentions.ts'
+import { sideChatPromptTitle } from './sideChatPromptTitle.ts'
 
 /** A side chat of the main session a reference may name (the backend's `side_chat_refs`). */
 export interface SideChatRef {
@@ -33,18 +34,17 @@ export function sideChatRefSources(
   return out
 }
 
-const oneLine = (text: string | null) => (text ?? '').replace(/\s+/g, ' ').trim() || null
-
 /**
  * The project's sessions and the main session's side chats as one list, each
  * short id unique over both. A side chat already among the sessions was kept
  * as one and stays a session. `offered`: the side chats the `@` popup lists
- * (open, with a prompt).
+ * (open, with a prompt). `fileLabels`: as lib/sideChatPromptTitle reads a title.
  */
 export function withSideChats(
   sessions: readonly SessionMention[],
   sides: readonly SideChatRef[],
   mainRunId: string,
+  fileLabels: readonly string[],
 ): { list: SessionMention[]; offered: SessionMention[] } {
   const own = sides.filter((s) => s.id !== mainRunId && !sessions.some((m) => m.id === s.id))
   if (!own.length) return { list: [...sessions], offered: [] }
@@ -53,7 +53,7 @@ export function withSideChats(
   const offered: SessionMention[] = []
   own.forEach((s, i) => {
     const m: SessionMention = {
-      id: s.id, short: shorts[sessions.length + i], title: oneLine(s.prompt), archived: s.archived, sideOf: mainRunId,
+      id: s.id, short: shorts[sessions.length + i], title: sideChatPromptTitle(s.prompt, fileLabels), archived: s.archived, sideOf: mainRunId,
     }
     list.push(m)
     if (!s.archived && s.prompt != null) offered.push(m)

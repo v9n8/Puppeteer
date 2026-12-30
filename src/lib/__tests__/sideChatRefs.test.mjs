@@ -33,7 +33,7 @@ test('sideChatRefSources: live tabs first with their current prompt, then listed
 
 test('withSideChats: shorts unique over sessions and side chats, both resolve', () => {
   const sessions = [session('abcdefgh-session'), session('zzzzzzzz-other')]
-  const { list } = withSideChats(sessions, [ref('abcdefgh-side')], 'main-run')
+  const { list } = withSideChats(sessions, [ref('abcdefgh-side')], 'main-run', [])
   const by = Object.fromEntries(list.map((m) => [m.id, m]))
   assert.equal(by['abcdefgh-session'].short, 'abcdefgh-se')
   assert.equal(by['abcdefgh-side'].short, 'abcdefgh-si')
@@ -54,7 +54,7 @@ test('withSideChats: a kept side chat stays a session; offered = open ones with 
     ref('imageonly-4', { prompt: '' }),
     ref('open0000-5', { prompt: 'line one\nline two' }),
   ]
-  const { list, offered } = withSideChats(sessions, sides, 'main-run')
+  const { list, offered } = withSideChats(sessions, sides, 'main-run', [])
   assert.equal(list.filter((m) => m.id === 'kept0000-1').length, 1)
   assert.equal(list.find((m) => m.id === 'kept0000-1').sideOf, undefined)
   assert.deepEqual(offered.map((m) => m.id), ['imageonly-4', 'open0000-5'])
@@ -62,7 +62,7 @@ test('withSideChats: a kept side chat stays a session; offered = open ones with 
   assert.equal(offered[1].title, 'line one line two')
   assert.equal(list.find((m) => m.id === 'closed00-2').archived, true)
   // No side chats: the sessions as they were.
-  assert.deepEqual(withSideChats(sessions, [], 'main-run'), { list: sessions, offered: [] })
+  assert.deepEqual(withSideChats(sessions, [], 'main-run', []), { list: sessions, offered: [] })
 })
 
 test('canReferenceSideChat: once it has a prompt of its own (an image-only one counts)', () => {
@@ -81,7 +81,7 @@ test('a side chat reference is a chip at the end of the draft\'s list; the text 
 
 test('an old token naming the side chat (full id or a prefix, punctuation cut) becomes its chip; another id stays text', () => {
   const id = 'abcdefgh-1234-side'
-  const { list } = withSideChats([], [ref(id)], 'main-run')
+  const { list } = withSideChats([], [ref(id)], 'main-run', [])
   assert.deepEqual(liftSideChatTokens(`see @session:${id}`, list), { text: 'see', ids: [id] })
   assert.deepEqual(liftSideChatTokens('see @session:abcdefgh.', list), { text: 'see.', ids: [id] })
   assert.deepEqual(liftSideChatTokens('see @session:abcdefgh-12, ok', list), { text: 'see, ok', ids: [id] })
@@ -90,7 +90,7 @@ test('an old token naming the side chat (full id or a prefix, punctuation cut) b
 })
 
 test('sideChatRefCount: the side chats the draft names and its chips, each once', () => {
-  const { list } = withSideChats([session('sess0000-1')], [ref('side0000-1'), ref('side1111-2')], 'main-run')
+  const { list } = withSideChats([session('sess0000-1')], [ref('side0000-1'), ref('side1111-2')], 'main-run', [])
   assert.equal(sideChatRefCount('@session:sess0000 @session:side0000', list), 1)
   assert.equal(sideChatRefCount('@session:side0000 @session:side1111 @session:side0000', list), 2)
   assert.equal(sideChatRefCount('@session:sess0000', list), 0)
@@ -99,7 +99,7 @@ test('sideChatRefCount: the side chats the draft names and its chips, each once'
 })
 
 test('sideChatChips: the title (null = untitled); a closed one says so', () => {
-  const { list } = withSideChats([], [ref('side0000-1', { prompt: 'Why slow?' }), ref('side1111-2', { prompt: null }), ref('side2222-3', { archived: true, prompt: 'Why slow?' })], 'main-run')
+  const { list } = withSideChats([], [ref('side0000-1', { prompt: 'Why slow?' }), ref('side1111-2', { prompt: null }), ref('side2222-3', { archived: true, prompt: 'Why slow?' })], 'main-run', [])
   assert.deepEqual(sideChatChips(['side0000-1', 'side1111-2', 'side2222-3'], list, true), [
     { id: 'side0000-1', title: 'Why slow?', archived: false },
     { id: 'side1111-2', title: null, archived: false },
@@ -108,7 +108,7 @@ test('sideChatChips: the title (null = untitled); a closed one says so', () => {
 })
 
 test('withSideChats: the sessions-only part keeps the merged shorts, so a picked session token resolves', () => {
-  const { list } = withSideChats([session('abcdefgh-session')], [ref('abcdefgh-side')], 'main-run')
+  const { list } = withSideChats([session('abcdefgh-session')], [ref('abcdefgh-side')], 'main-run', [])
   const [picked] = list.filter((m) => !m.sideOf)
   assert.equal(picked.short, 'abcdefgh-se')
   assert.equal(sessionOf(`session:${picked.short}`, list)?.id, 'abcdefgh-session')
@@ -149,7 +149,7 @@ test('createSideChatRefLoader: the newest read wins over a late answer of an old
   assert.deepEqual(warned, ['Error: db busy'])
 })
 
-const sideList = (main) => withSideChats([session('sess0000-1')], [ref('side0000-9')], main).list
+const sideList = (main) => withSideChats([session('sess0000-1')], [ref('side0000-9')], main, []).list
 
 test('sessionBlocksFor: the composer still on the run and every token resolved: its list, no read', async () => {
   let loads = 0
@@ -192,7 +192,10 @@ test('wiring: the session mention resolves side chats, drag and drop keeps sessi
   const m = read('../../components/sessions/useComposerSessionMention.ts')
   assert.match(m, /const own = !!deps\.sideChats/)
   assert.match(m, /const sides = useSideChatRefs\(core, own\)/)
-  assert.match(m, /withSideChats\(sessions\.value, sides\.sources\.value, currentRunId\.value \?\? ''\)/)
+  assert.match(m, /withSideChats\(sessions\.value, sides\.sources\.value, currentRunId\.value \?\? '', attachFileLabels\(\)\)/)
+  // The titles drop a files block in the label of each loaded language (SE-59).
+  assert.match(read('../../components/sessions/useSideChatRefs.ts'), /withSideChats\(sessions, sideChatRefSources\(tabs, listed\), mainRunId, attachFileLabels\(\)\)/)
+  assert.match(read('../../components/sessions/SideChatTabs.vue'), /sideChatTabTitle\(at, fileLabels\.value\)/)
   assert.match(m, /useComposerSessionDrop\(core, \{\s*composerEl: deps\.composerEl, followUpInput: deps\.followUpInput, sessions: sessionList, blocked:/)
   assert.match(m, /const sessionList = computed\(\(\) => merged\.value\.list\.filter\(\(m\) => !m\.sideOf\)\)/)
   assert.match(m, /matchSessionMentions\(sessionList\.value, query\)/)

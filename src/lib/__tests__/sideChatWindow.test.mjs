@@ -26,7 +26,7 @@ function bundleOf(st, drafts = {}, running = () => false, extra = {}) {
 }
 
 test('a bundle keeps tab order, the active tab, every pick and mode, held messages and both draft keys', () => {
-  const held = { text: 'later', prompt: 'later', images: [{ media_type: 'image/png', data: 'AAA' }], quotes: { set: 'q', items: [] } }
+  const held = { prompt: 'later', images: [{ media_type: 'image/png', data: 'AAA' }], quotes: { set: 'q', items: [] } }
   const st = {
     tabs: [tab('a'), tab('w', { side: side('w', { engine: 'codex' }), phase: 'wait', held })],
     activeKey: 'w', focusSeq: 9, visible: true,
@@ -71,7 +71,7 @@ test('a bundle round-trips into the same panel and honours visible', () => {
 test('the panel moves only with no tab opening or sending; a waiting tab with a held message moves', () => {
   assert.equal(sideChatCanMove([tab('a'), tab('b', { phase: 'opening' })]), false)
   assert.equal(sideChatCanMove([tab('a', { sending: true })]), false)
-  assert.equal(sideChatCanMove([tab('a', { phase: 'wait', held: { text: 'x' } }), tab('b')]), true)
+  assert.equal(sideChatCanMove([tab('a', { phase: 'wait', held: { prompt: 'x' } }), tab('b')]), true)
   assert.equal(sideChatCanMove([]), true)
 })
 
@@ -108,7 +108,7 @@ test('the host sends the frozen bundle once, queues actions until the window hol
 })
 
 test('a window gone before it took the panel gives back what the main window froze, and what was asked meanwhile', () => {
-  const b = bundleOf({ tabs: [tab('a', { phase: 'wait', held: { text: 'h', prompt: 'h', images: [] } })], activeKey: 'a', focusSeq: 1, visible: true })
+  const b = bundleOf({ tabs: [tab('a', { phase: 'wait', held: { prompt: 'h', images: [] } })], activeKey: 'a', focusSeq: 1, visible: true })
   const ask = { kind: 'ask', text: 'what is X', id: 'a1' }
   const reveal = { kind: 'reveal', sideRunId: 'a', id: 'a2' }
   // Crashed (no dock, `ran` unknown) before its first ready: the frozen bundle and the queue.

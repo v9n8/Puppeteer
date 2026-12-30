@@ -143,10 +143,13 @@ function prLine(pr: CachedPr, project: PrProjectAccounts | null | undefined): st
     + 'gh here may not be able to read it)'
 }
 
+// The block's head, shared with lib/sideChatPromptTitle, which leaves the block out of a side chat's title.
+export const PR_REF_HEAD = 'Referenced pull requests:'
+
 /** The prompt's block for the PRs the text names, or null when it names none. */
 export function prReferenceBlock(refs: readonly CachedPr[], project: PrProjectAccounts | null | undefined): string | null {
   if (!refs.length) return null
-  return `Referenced pull requests:\n${refs.map((pr) => prLine(pr, project)).join('\n')}`
+  return `${PR_REF_HEAD}\n${refs.map((pr) => prLine(pr, project)).join('\n')}`
 }
 
 /** `outgoingPrompt`'s reference blocks for a message: [] when it names no cached PR. */

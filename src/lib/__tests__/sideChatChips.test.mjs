@@ -20,7 +20,7 @@ const draft = (text, extra = {}) => ({ text, images: [], files: [], ...extra })
 const session = (id, short = id.slice(0, 8)) => ({ id, short, title: `Title ${id}`, archived: false })
 const side = (id, extra = {}) => ({ id, from: 10, prompt: `Q ${id}`, archived: false, ...extra })
 // One session and two side chats of `main`, shorts unique over all three.
-const list = withSideChats([session('sess0000-1')], [side('side0000-9'), side('side1111-9')], 'main').list
+const list = withSideChats([session('sess0000-1')], [side('side0000-9'), side('side1111-9')], 'main', []).list
 
 test('addSideChatChip: added at the end; one already there gives null', () => {
   assert.deepEqual(addSideChatChip([], 'a'), ['a'])
@@ -133,7 +133,7 @@ test('sessionReferenceBlocks: a chip and its token give one line; chip order fir
 })
 
 test('sessionReferenceBlocks: a kept side chat\'s chip names a session; an unknown one is left out', () => {
-  const kept = withSideChats([session('sess0000-1'), session('side0000-9')], [side('side0000-9')], 'main').list
+  const kept = withSideChats([session('sess0000-1'), session('side0000-9')], [side('side0000-9')], 'main', []).list
   const blocks = sessionReferenceBlocks('', kept, ['side0000-9'])
   assert.equal(blocks.length, 1)
   assert.ok(blocks[0].startsWith('Referenced sessions') && blocks[0].includes('run id side0000-9'))
@@ -181,11 +181,11 @@ test('liftSideChatTokens: sessions, unknown tokens, punctuation and line breaks 
 })
 
 test('sideChatChips: titles from the list; unknown ids untitled while loading, closed once loaded', () => {
-  const closed = withSideChats([], [side('side0000-9', { archived: true, prompt: 'Why slow?' })], 'main').list
+  const closed = withSideChats([], [side('side0000-9', { archived: true, prompt: 'Why slow?' })], 'main', []).list
   assert.deepEqual(sideChatChips(['side0000-9'], closed, true), [{ id: 'side0000-9', title: 'Why slow?', archived: true }])
   assert.deepEqual(sideChatChips(['side1111-9'], list, false), [{ id: 'side1111-9', title: 'Q side1111-9', archived: false }])
   assert.deepEqual(sideChatChips(['gone0000-1'], list, false), [{ id: 'gone0000-1', title: null, archived: false }])
   assert.deepEqual(sideChatChips(['gone0000-1'], list, true), [{ id: 'gone0000-1', title: null, archived: true }])
-  const kept = withSideChats([session('side0000-9')], [], 'main').list
+  const kept = withSideChats([session('side0000-9')], [], 'main', []).list
   assert.deepEqual(sideChatChips(['side0000-9'], kept, true), [{ id: 'side0000-9', title: 'Title side0000-9', archived: true }])
 })

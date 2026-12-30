@@ -11,6 +11,7 @@ import {
 } from 'lucide-vue-next'
 import { Button, DropdownItem, DropdownMenu, DropdownSeparator, Spinner } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
+import { attachFileLabels } from '@/i18n/attachFileLabels'
 import { SIDE_CHAT_TAB_PANEL_ID, sideChatTabId, sideChatTabNeighbour, sideChatTabTitle, sideChatTrashStep, type SideChatTab } from '@/lib/sideChat'
 import { clip } from '@/lib/windowNames'
 import { useSideChat } from './useSideChat'
@@ -33,8 +34,10 @@ function setTabEl(key: string, el: unknown) {
   else tabEls.delete(key)
 }
 
+const fileLabels = computed(attachFileLabels)
+
 function titleOf(at: SideChatTab): string {
-  return sideChatTabTitle(at) ?? t('run.sideChat.untitled')
+  return sideChatTabTitle(at, fileLabels.value) ?? t('run.sideChat.untitled')
 }
 
 // The hover title also says when a tab only waits on background tasks (SE-55).

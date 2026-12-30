@@ -148,7 +148,7 @@ test('keep as session: refused while a message waits for the main turn, so it is
   assert.equal(sideChatCanKeep(null), true)
   assert.equal(sideChatCanKeep({ held: null }), true)
   assert.equal(sideChatCanKeep({ held: 'why?' }), false)
-  assert.equal(sideChatCanKeep({ held: { text: 'why?', prompt: 'why?', images: [] } }), false)
+  assert.equal(sideChatCanKeep({ held: { prompt: 'why?', images: [] } }), false)
 })
 
 test('draft after a send: gone once it went out, back in front of anything typed meanwhile when it failed', () => {
