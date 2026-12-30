@@ -66,6 +66,7 @@ struct Source {
     deleted_at: Option<String>,
     side_of_run_id: Option<String>,
     mirrored: i64,
+    forked_at: Option<String>,
     project_path: String,
 }
 
@@ -100,7 +101,7 @@ pub(crate) async fn fork_at(
     let src: Source = sqlx::query_as(
         "SELECT r.project_id, r.repo_id, r.type, r.ref_number, r.status, r.engine, r.model, r.input_path, r.output_path,
                 r.session_id, r.transcript_path, r.transcript_synced_size, r.claude_account_id, r.codex_account_id, r.title, r.style, r.effort, r.system_instruction,
-                r.framing_seeded, r.claude_append, r.role, r.conductor_run_id, r.deleted_at, r.side_of_run_id, r.mirrored, p.path AS project_path
+                r.framing_seeded, r.claude_append, r.role, r.conductor_run_id, r.deleted_at, r.side_of_run_id, r.mirrored, r.forked_at, p.path AS project_path
          FROM runs r JOIN projects p ON p.id = r.project_id WHERE r.id = ?",
     )
     .bind(run_id)
@@ -140,6 +141,8 @@ pub(crate) async fn fork_at(
     let path = source_log.clone();
     let (engine, session, transcript) = (src.engine.clone(), src.session_id.clone(), src.transcript_path.clone());
     let synced = src.transcript_synced_size;
+    // Only a run made by a fork holds fork records: others skip the owner read.
+    let forked = src.forked_at.is_some();
     type LogCut = Result<(Option<super::fork::ForkCut>, Option<String>, Option<u64>), String>;
     let (cut, transcript, pinned) = tokio::task::spawn_blocking(move || -> LogCut {
         let open = || match open_log(&path, std::fs::OpenOptions::new().read(true)) {
@@ -167,11 +170,20 @@ pub(crate) async fn fork_at(
             }
         };
         let file = open()?;
-        // A fork not started yet has no session of its own: a fork of it copies
-        // the session that one will copy.
-        let (session, transcript) = match session {
-            Some(s) => (Some(s), transcript),
-            None => pending_in(&path).map_or((None, None), |f| (f.session_id, f.transcript_path)),
+        // A copied turn belongs to the session the first fork record after it
+        // forked, at any depth of the chain; a synced log keeps its own path.
+        let owner = if forked && !synced_log {
+            let log = BufReader::new(open()?.take(pinned.unwrap_or(u64::MAX)));
+            super::rewind_fork::kept_turn_owner(log, through).map_err(|e| e.to_string())?
+        } else {
+            None
+        };
+        // With no owner the turn is the run's own; a fork not started yet has no
+        // session of its own: a fork of it copies the session that one will copy.
+        let (session, transcript) = match (owner, session) {
+            (Some(o), _) => (o.session_id, o.transcript_path),
+            (None, Some(s)) => (Some(s), transcript),
+            (None, None) => pending_in(&path).map_or((None, None), |f| (f.session_id, f.transcript_path)),
         };
         let log = BufReader::new(file.take(pinned.unwrap_or(u64::MAX)));
         let mut cut = analyze(log, &engine, session.as_deref(), through).map_err(|e| e.to_string())?;
@@ -383,3 +395,7 @@ async fn save(
     }
     tx.commit().await.map_err(|e| e.to_string())
 }
+
+#[cfg(test)]
+#[path = "fork_chain_tests.rs"]
+mod chain_tests;

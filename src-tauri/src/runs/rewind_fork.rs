@@ -15,8 +15,11 @@
 //! part re-forks that ancestor. A cut at the log's first turn, an owner that
 //! started without a session, or a kept part [`fork::analyze`] cannot carry
 //! starts a new session.
+//!
+//! Fork and side chat take their source from the same owner record
+//! ([`kept_turn_owner`]), so a copy of an ancestor's turn carries that ancestor.
 
-use std::io::{BufReader, Read};
+use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
 
 use serde_json::Value;
@@ -81,6 +84,34 @@ impl ForkFacts {
     pub(super) fn loses_history(&self, new_session: bool) -> bool {
         new_session && (self.kept_prompt.is_some() || self.record.is_some())
     }
+}
+
+/// The owner of the turn whose prompt starts at byte `through` of `log` (the
+/// log's last turn when None): the first fork record after that prompt. None
+/// when no record follows it: the turn is the run's own.
+pub(super) fn kept_turn_owner(log: impl BufRead, through: Option<u64>) -> std::io::Result<Option<ForkStart>> {
+    // Any offset inside the kept prompt's line puts it before the cut and the
+    // next prompt after it.
+    let cut = through.map(|t| t + 1);
+    let mut facts = ForkFacts::default();
+    let mut offset = 0u64;
+    for line in log.split(b'\n') {
+        let line = line?;
+        let at = offset;
+        offset += line.len() as u64 + 1;
+        // No prompt after the cut resets the owner: once found, it is final.
+        if cut.is_some_and(|c| at >= c) && facts.owner.is_some() {
+            break;
+        }
+        if line.first() != Some(&b'{') {
+            continue;
+        }
+        let Ok(v) = serde_json::from_slice::<Value>(&line) else {
+            continue;
+        };
+        facts.see(at, &v, cut);
+    }
+    Ok(facts.owner)
 }
 
 /// The record a rewind to `cut` writes instead of its own: the owner's session
