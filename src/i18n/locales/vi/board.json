@@ -18,8 +18,11 @@
     "confirmTitle": "Áp dụng thay đổi bộ lọc?",
     "confirmBody": "Bạn đã đổi bộ lọc nhưng chưa bấm Áp dụng.",
     "discard": "Bỏ thay đổi",
-    "drag": "Kéo để đổi thứ tự",
-    "dragGroup": "Kéo để đổi thứ tự nhóm"
+    "drag": "Kéo, hoặc bấm ↑ ↓, để đổi thứ tự",
+    "dragGroup": "Kéo, hoặc bấm ↑ ↓, để đổi thứ tự nhóm",
+    "reorderGroup": "Đổi thứ tự nhóm {name}",
+    "reorderFlag": "Đổi thứ tự {name}",
+    "moved": "{name}: vị trí {pos} / {total}"
   },
   "refresh": "Làm mới",
   "manageFlags": "Quản lý flag",

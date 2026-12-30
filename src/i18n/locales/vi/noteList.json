@@ -34,6 +34,7 @@
     "other": "Khác",
     "linkedSecret": "Ghi chú bí mật không liên kết Session",
     "orderHint": "Kéo, hoặc bấm ↑ ↓, để đổi thứ tự",
+    "orderMoved": "{status}: vị trí {pos} / {total}",
     "reset": "Khôi phục",
     "setDefault": "Đặt mặc định",
     "forget": "Xoá mặc định của tôi, về mặc định gốc",
@@ -68,8 +69,9 @@
     }
   },
   "kanban": {
-    "hint": "Kéo tiêu đề cột để đổi thứ tự cột. Kéo thẻ sang cột khác để đổi trạng thái.",
-    "columnHint": "Kéo để đổi thứ tự cột",
+    "hint": "Kéo tiêu đề cột, hoặc chọn nó rồi bấm ← →, để đổi thứ tự cột. Kéo thẻ sang cột khác để đổi trạng thái.",
+    "columnHint": "Kéo, hoặc bấm ← →, để đổi thứ tự cột",
+    "columnMoved": "{status}: cột {pos} / {total}",
     "moved": "Đã chuyển sang \"{status}\""
   }
 }

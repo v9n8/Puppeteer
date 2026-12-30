@@ -18,8 +18,11 @@
     "confirmTitle": "Apply the filter changes?",
     "confirmBody": "You changed the filter but did not apply it.",
     "discard": "Discard",
-    "drag": "Drag to reorder",
-    "dragGroup": "Drag to reorder the group"
+    "drag": "Drag, or press ↑ ↓, to reorder",
+    "dragGroup": "Drag, or press ↑ ↓, to reorder the group",
+    "reorderGroup": "Reorder group {name}",
+    "reorderFlag": "Reorder {name}",
+    "moved": "{name}: position {pos} of {total}"
   },
   "refresh": "Refresh",
   "manageFlags": "Manage flags",

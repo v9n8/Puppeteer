@@ -17,7 +17,7 @@ const enqueueSave = cardSaveQueue<NoteStatus | null>()
 // 220px and the board scrolls sideways when the panel leaves less room; a card's chips and
 // deadline wrap instead of being cut. All drags are pointer-based (the webview swallows
 // HTML5 drag): columns via useDragSort, cards via useNoteCardDrag.
-import { computed, ref, toRef } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, toRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Folder, GripVertical, Lock, TriangleAlert } from 'lucide-vue-next'
 import { Badge, CountPill } from '@/components/ui'
@@ -25,7 +25,8 @@ import { useDragSort } from '@/composables/useDragSort'
 import { useNoteCardDrag } from '@/composables/useNoteCardDrag'
 import { deadlineLabel, deadlineState } from '@/lib/noteWork'
 import { kanbanColumns, queuedSaveFrom, settleMove } from '@/lib/noteViews'
-import { normalizeStatusOrder, type ListRow, type StatusKey } from '@/lib/noteListView'
+import { moveStatus, normalizeStatusOrder, type ListRow, type StatusKey } from '@/lib/noteListView'
+import { announce, clearAnnouncement } from '@/lib/liveAnnounce'
 
 const props = defineProps<{
   /** Filtered and sorted. */
@@ -87,6 +88,24 @@ const columnDrag = useDragSort({
   },
 })
 
+// The keyboard path of the column drag: ← / → on a focused header moves the column one slot.
+const moveNotice = ref('')
+onBeforeUnmount(() => clearAnnouncement(moveNotice))
+
+function onColumnKey(e: KeyboardEvent, status: StatusKey) {
+  const dir = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : null
+  if (dir === null || columnDrag.isDragging.value) return
+  e.preventDefault()
+  const order = columns.value.map((c) => c.status)
+  const next = moveStatus(order, status, dir)
+  if (next.join() === order.join()) return
+  emit('update:statusOrder', normalizeStatusOrder(next))
+  const label = t(`noteFields.statuses.${status}`)
+  announce(moveNotice, t('noteList.kanban.columnMoved', { status: label, pos: next.indexOf(status) + 1, total: next.length }))
+  // Vue moves the keyed columns, which can drop focus: put it back on the moved header.
+  void nextTick(() => board.value?.querySelector<HTMLElement>(`[data-kanban-status="${status}"] > h4`)?.focus())
+}
+
 function onCardClick(row: ListRow) {
   if (cards.consumeClick()) return
   emit('select', row)
@@ -135,9 +154,11 @@ const projectName = (r: ListRow) => (r.projectId ? props.projectNames[r.projectI
         :aria-label="t(`noteFields.statuses.${col.status}`)"
       >
         <h4
-          class="flex cursor-grab touch-none select-none items-center gap-1.5 rounded-sm p-1 text-2xs font-semibold hover:bg-accent"
+          class="flex cursor-grab touch-none select-none items-center gap-1.5 rounded-sm p-1 text-2xs font-semibold hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          tabindex="0"
           :title="t('noteList.kanban.columnHint')"
           @pointerdown="columnDrag.start(i, $event)"
+          @keydown="onColumnKey($event, col.status)"
         >
           <GripVertical class="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />
           <i class="h-2 w-2 shrink-0 rounded-full border-[1.5px]" :class="STATUS_RING[col.status]" />
@@ -188,6 +209,7 @@ const projectName = (r: ListRow) => (r.projectId ? props.projectNames[r.projectI
         </button>
       </section>
     </div>
+    <p class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ moveNotice }}</p>
 
     <!-- The dragged card, following the pointer (the card itself stays, faded). -->
     <Teleport to="body">

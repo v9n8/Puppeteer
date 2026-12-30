@@ -6,7 +6,7 @@
 // popover open · Discard · Apply). Groups and the flags inside a group are dragged by
 // their grip to set the column order (UR-62); "No flag" stays first. The rules live
 // in lib/boardFilter.
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { onClickOutside } from '@vueuse/core'
 import { CircleDashed, GripVertical, ListFilter, Undo2 } from 'lucide-vue-next'
@@ -14,7 +14,8 @@ import { Button, Checkbox } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { usePopoverFocus } from '@/composables/usePopoverFocus'
 import { useDragSort } from '@/composables/useDragSort'
-import { moveId } from '@/lib/flagEditor'
+import { keyboardMove, moveId } from '@/lib/flagEditor'
+import { announce, clearAnnouncement } from '@/lib/liveAnnounce'
 import { flagLabel, type SessionFlag } from '@/lib/sessionFlags'
 import { projectColor, swatchClass } from '@/lib/projectAppearance'
 import { NO_FLAG_COLUMN } from '@/lib/flagBoard'
@@ -122,6 +123,50 @@ function dropLine(list: HTMLElement | null, selector: string, from: number | nul
 const groupLine = computed(() => dropLine(groupList.value, '[data-group-index]', groupDrag.dragFrom.value, groupDrag.dragTo.value))
 const flagLine = computed(() => dropLine(flagList.value, '[data-flag-index]', flagDrag.dragFrom.value, flagDrag.dragTo.value))
 
+// The keyboard path of the same reorder: ↑ / ↓ on a focused grip moves it one slot in the draft.
+const moveNotice = ref('')
+const arrowDir = (e: KeyboardEvent): -1 | 1 | null => (e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : null)
+
+function onGroupKey(e: KeyboardEvent, index: number) {
+  // A button to assistive tech, but Space has nothing to do: it must not scroll the list.
+  if (e.key === ' ') {
+    e.preventDefault()
+    return
+  }
+  const dir = arrowDir(e)
+  if (dir === null || groupDrag.isDragging.value) return
+  e.preventDefault()
+  const ids = groups.value.map((g) => g.id)
+  const to = keyboardMove(ids, index, dir)
+  if (to === index) return
+  const name = groups.value[index].name
+  draft.value = reorderGroups(draft.value, moveId(ids, index, to))
+  afterKeyMove(`group:${ids[index]}`, name, to, ids.length)
+}
+
+function onFlagKey(e: KeyboardEvent, group: string, index: number) {
+  if (e.key === ' ') {
+    e.preventDefault()
+    return
+  }
+  const dir = arrowDir(e)
+  const g = groups.value.find((x) => x.id === group)
+  if (dir === null || !g || flagDrag.isDragging.value) return
+  e.preventDefault()
+  const ids = g.flags.map((f) => f.id)
+  const to = keyboardMove(ids, index, dir)
+  if (to === index) return
+  const name = flagLabel(g.flags[index])
+  draft.value = reorderFlags(draft.value, group, moveId(ids, index, to))
+  afterKeyMove(`flag:${ids[index]}`, name, to, ids.length)
+}
+
+function afterKeyMove(handle: string, name: string, to: number, total: number) {
+  announce(moveNotice, t('board.filter.moved', { name, pos: to + 1, total }))
+  // Vue moves the keyed rows, which can drop focus: put it back on the moved grip.
+  void nextTick(() => panel.value?.querySelector<HTMLElement>(`[data-reorder="${CSS.escape(handle)}"]`)?.focus())
+}
+
 // While the confirm box is up, clicks and Esc belong to it.
 const confirming = ref(false)
 
@@ -162,9 +207,16 @@ function onKey(e: KeyboardEvent) {
 }
 watch(open, (v) => {
   if (v) window.addEventListener('keydown', onKey, true)
-  else window.removeEventListener('keydown', onKey, true)
+  else {
+    window.removeEventListener('keydown', onKey, true)
+    // The live region goes with the panel: an old notice must not come back on reopen.
+    clearAnnouncement(moveNotice)
+  }
 })
-onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKey, true)
+  clearAnnouncement(moveNotice)
+})
 
 const ROW = 'flex h-8 cursor-pointer items-center gap-2 rounded pr-2 hover:bg-accent'
 </script>
@@ -214,8 +266,17 @@ const ROW = 'flex h-8 cursor-pointer items-center gap-2 rounded pr-2 hover:bg-ac
               :style="groupDrag.itemStyle(i)"
             >
               <div class="group flex items-center gap-1 pb-1 pl-0.5 pt-2">
-                <span class="cursor-grab touch-none" :title="t('board.filter.dragGroup')" @pointerdown="startGroupDrag(i, $event)">
-                  <GripVertical class="h-3.5 w-3.5 text-muted-foreground/50 group-hover:text-muted-foreground" />
+                <span
+                  class="cursor-grab touch-none rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  tabindex="0"
+                  role="button"
+                  :data-reorder="`group:${g.id}`"
+                  :title="t('board.filter.dragGroup')"
+                  :aria-label="t('board.filter.reorderGroup', { name: g.name })"
+                  @pointerdown="startGroupDrag(i, $event)"
+                  @keydown="onGroupKey($event, i)"
+                >
+                  <GripVertical class="h-3.5 w-3.5 text-muted-foreground/50 group-hover:text-muted-foreground" aria-hidden="true" />
                 </span>
                 <span class="inline-flex h-6 min-w-0 items-center gap-1.5 rounded-full bg-muted px-2.5 text-2xs text-muted-foreground">
                   <span class="h-2 w-2 shrink-0 rounded-full" :class="g.dot" aria-hidden="true" />
@@ -225,8 +286,18 @@ const ROW = 'flex h-8 cursor-pointer items-center gap-2 rounded pr-2 hover:bg-ac
               <ul class="relative">
                 <li v-for="(f, j) in g.flags" :key="f.id" :data-flag-index="j" :style="flagStyle(g.id, j)">
                   <label :class="[ROW, isLiftedFlag(g.id, j) && 'bg-popover shadow-lg shadow-black/20 ring-1 ring-border']" class="group pl-5">
-                    <span class="cursor-grab touch-none" :title="t('board.filter.drag')" @pointerdown="startFlagDrag(g.id, j, $event)" @click.prevent>
-                      <GripVertical class="h-3.5 w-3.5 text-muted-foreground/50 group-hover:text-muted-foreground" />
+                    <span
+                      class="cursor-grab touch-none rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                      tabindex="0"
+                      role="button"
+                      :data-reorder="`flag:${f.id}`"
+                      :title="t('board.filter.drag')"
+                      :aria-label="t('board.filter.reorderFlag', { name: flagLabel(f) })"
+                      @pointerdown="startFlagDrag(g.id, j, $event)"
+                      @click.prevent
+                      @keydown="onFlagKey($event, g.id, j)"
+                    >
+                      <GripVertical class="h-3.5 w-3.5 text-muted-foreground/50 group-hover:text-muted-foreground" aria-hidden="true" />
                     </span>
                     <Checkbox :model-value="isOn(f.id)" :label="flagLabel(f)" @update:model-value="toggle(f.id)" />
                     <span class="h-2.5 w-2.5 shrink-0 rounded-full" :class="swatchClass(f.color)" aria-hidden="true" />
@@ -246,6 +317,7 @@ const ROW = 'flex h-8 cursor-pointer items-center gap-2 rounded pr-2 hover:bg-ac
         </Button>
         <Button size="xs" :disabled="!dirty" @click="apply">{{ t('board.filter.apply') }}</Button>
       </div>
+      <p class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ moveNotice }}</p>
     </div>
   </div>
 </template>
