@@ -9,7 +9,7 @@ import { Plus, Settings2 } from 'lucide-vue-next'
 import { Badge, Button, InfoTip, ToggleSwitch } from '@/components/ui'
 import DetailHeader from '@/components/listDetail/DetailHeader.vue'
 import DetailSection from '@/components/listDetail/DetailSection.vue'
-import type { CatalogEntry, McpRow } from '@/lib/mcpRows'
+import { catalogEnvKeys, type CatalogEntry, type McpRow } from '@/lib/mcpRows'
 
 const props = defineProps<{
   row: McpRow
@@ -38,6 +38,7 @@ const isBuiltin = computed(() => props.row.kind === 'builtin')
 const meta = computed(() =>
   isBuiltin.value ? props.statusLabel : `${props.row.transport} · ${t('mcp.detail.notAdded')}`,
 )
+const envKeys = computed(() => (props.entry ? catalogEnvKeys(props.entry) : { secrets: [], presets: [] }))
 </script>
 
 <template>
@@ -102,10 +103,15 @@ const meta = computed(() =>
             <code class="block break-all rounded-md bg-muted/60 px-2.5 py-1.5 font-mono text-xs">{{ row.line }}</code>
           </DetailSection>
           <DetailSection v-if="entry.transport === 'stdio'" :title="t('mcp.detail.secretsToFill')">
-            <div v-if="entry.env?.length" class="flex flex-wrap gap-1">
-              <Badge v-for="key in entry.env" :key="key" tone="neutral" size="sm" mono>{{ key }}</Badge>
+            <div v-if="envKeys.secrets.length" class="flex flex-wrap gap-1">
+              <Badge v-for="key in envKeys.secrets" :key="key" tone="neutral" size="sm" mono>{{ key }}</Badge>
             </div>
             <p v-else class="text-2xs text-muted-foreground">{{ t('mcp.detail.noSecrets') }}</p>
+          </DetailSection>
+          <DetailSection v-if="envKeys.presets.length" :title="t('mcp.detail.presetValues')">
+            <div class="flex flex-wrap gap-1">
+              <Badge v-for="pair in envKeys.presets" :key="pair" tone="neutral" size="sm" mono>{{ pair }}</Badge>
+            </div>
           </DetailSection>
         </template>
       </div>

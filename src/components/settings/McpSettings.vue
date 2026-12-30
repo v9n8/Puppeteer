@@ -78,6 +78,7 @@ import {
   MCP_CATALOG,
   availableCatalog,
   builtinRow,
+  catalogEnv,
   catalogRow,
   copyName,
   duplicateForm,
@@ -609,8 +610,9 @@ function openPasted(server: PastedServer, byAi: boolean) {
   })
 }
 
-// One-click add from the catalog: a stub with empty secret values, selected
-// right away so the user finishes it in the detail pane.
+// One-click add from the catalog: a stub with empty secret values (non-secret
+// defaults filled in), selected right away so the user finishes it in the
+// detail pane.
 async function addFromCatalog(item: CatalogEntry) {
   addingName.value = item.name
   try {
@@ -621,7 +623,7 @@ async function addFromCatalog(item: CatalogEntry) {
       command: item.command ?? null,
       args: item.args ?? [],
       url: item.url ?? null,
-      env: (item.env ?? []).map(key => ({ key, value: '' })),
+      env: catalogEnv(item),
       headers: [],
       enabled: true,
     })

@@ -8,6 +8,8 @@ import {
   availableCatalog,
   blankForm,
   builtinRow,
+  catalogEnv,
+  catalogEnvKeys,
   catalogRow,
   copyName,
   duplicateForm,
@@ -68,7 +70,29 @@ test('availableCatalog hides names already taken', () => {
 })
 
 test('MCP_CATALOG lists everyday work channels first', () => {
-  assert.deepEqual(MCP_CATALOG.slice(0, 3).map((c) => c.name), ['telegram', 'slack', 'chrome-devtools'])
+  assert.deepEqual(MCP_CATALOG.slice(0, 4).map((c) => c.name), ['telegram', 'slack', 'discord', 'chrome-devtools'])
+  const discord = MCP_CATALOG.find((c) => c.name === 'discord')
+  assert.deepEqual(discord.args, ['-y', 'mcp-discord@latest'])
+  assert.deepEqual(discord.env, ['DISCORD_TOKEN'])
+})
+
+test('catalogEnv prefills non-secret defaults and leaves secrets blank', () => {
+  const telegram = MCP_CATALOG.find((c) => c.name === 'telegram')
+  assert.deepEqual(catalogEnv(telegram), [
+    { key: 'TELEGRAM_API_ID', value: '' },
+    { key: 'TELEGRAM_API_HASH', value: '' },
+    { key: 'MCP_TELEGRAM_READONLY', value: '1' },
+  ])
+  assert.deepEqual(catalogEnv(MCP_CATALOG.find((c) => c.name === 'context7')), [])
+})
+
+test('catalogEnvKeys keeps preset values out of the secrets to fill in', () => {
+  assert.deepEqual(catalogEnvKeys(MCP_CATALOG.find((c) => c.name === 'telegram')), {
+    secrets: ['TELEGRAM_API_ID', 'TELEGRAM_API_HASH'],
+    presets: ['MCP_TELEGRAM_READONLY=1'],
+  })
+  assert.deepEqual(catalogEnvKeys(MCP_CATALOG.find((c) => c.name === 'discord')), { secrets: ['DISCORD_TOKEN'], presets: [] })
+  assert.deepEqual(catalogEnvKeys(MCP_CATALOG.find((c) => c.name === 'context7')), { secrets: [], presets: [] })
 })
 
 test('matchesMcpRow searches name/line/description', () => {

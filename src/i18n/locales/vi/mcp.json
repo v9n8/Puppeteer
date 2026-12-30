@@ -120,6 +120,7 @@
     "command": "Lệnh",
     "secretsToFill": "Secret cần điền",
     "noSecrets": "Không cần secret",
+    "presetValues": "Giá trị cài sẵn",
     "addHint": "Thêm với giá trị secret rỗng; hoàn tất thiết lập tại đây.",
     "generalHint": "Định nghĩa một MCP server một lần, sau đó bật cho từng Project ở trang của Project đó.",
     "secretsHint": "Giá trị được lưu trong OS Keychain và không bao giờ hiển thị; để trống giá trị đã lưu để giữ nguyên.",

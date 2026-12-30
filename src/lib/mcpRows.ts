@@ -37,13 +37,18 @@ export interface CatalogEntry {
   args?: string[]
   url?: string
   env?: string[]
+  /** Non-secret values prefilled on add, e.g. a read-only switch; secrets stay blank. */
+  envDefaults?: Record<string, string>
 }
 
 // Listed in this order: day-to-day work channels (chat, browser) first, then
 // docs/issue trackers and design, then coding aids.
 export const MCP_CATALOG: CatalogEntry[] = [
-  { name: 'telegram', description: 'Read & send Telegram as your user account (api_id/api_hash from my.telegram.org; sign in once via the login tool).', transport: 'stdio', command: 'npx', args: ['-y', 'mcp-telegram@latest'], env: ['TELEGRAM_API_ID', 'TELEGRAM_API_HASH'] },
+  // Read-only by default: a session drafts replies, the user sends them, so a
+  // prompt-injected message can't post in the user's name.
+  { name: 'telegram', description: 'Read Telegram as your user account, read-only by default (api_id/api_hash from my.telegram.org; sign in once via the login tool).', transport: 'stdio', command: 'npx', args: ['-y', 'mcp-telegram@latest'], env: ['TELEGRAM_API_ID', 'TELEGRAM_API_HASH', 'MCP_TELEGRAM_READONLY'], envDefaults: { MCP_TELEGRAM_READONLY: '1' } },
   { name: 'slack', description: 'Read Slack channels & threads (user token, xoxp-).', transport: 'stdio', command: 'npx', args: ['-y', 'slack-mcp-server@latest', '--transport', 'stdio'], env: ['SLACK_MCP_XOXP_TOKEN'] },
+  { name: 'discord', description: 'Read Discord channels & threads with a bot token (grant it only View Channels + Read Message History).', transport: 'stdio', command: 'npx', args: ['-y', 'mcp-discord@latest'], env: ['DISCORD_TOKEN'] },
   { name: 'chrome-devtools', description: 'Inspect console, network & performance in a live Chrome.', transport: 'stdio', command: 'npx', args: ['-y', 'chrome-devtools-mcp@latest'] },
   { name: 'playwright', description: 'Drive a real browser for testing & scraping.', transport: 'stdio', command: 'npx', args: ['-y', '@playwright/mcp@latest'] },
   { name: 'notion', description: 'Search & edit Notion pages and databases (integration secret).', transport: 'stdio', command: 'npx', args: ['-y', '@notionhq/notion-mcp-server'], env: ['NOTION_TOKEN'] },
@@ -52,6 +57,27 @@ export const MCP_CATALOG: CatalogEntry[] = [
   { name: 'context7', description: 'Up-to-date library docs to reduce hallucinated APIs.', transport: 'http', url: 'https://mcp.context7.com/mcp' },
   { name: 'sequential-thinking', description: 'Structured step-by-step reasoning scratchpad.', transport: 'stdio', command: 'npx', args: ['-y', '@modelcontextprotocol/server-sequential-thinking'] },
 ]
+
+/** The env rows a catalog add creates: its defaults filled in, everything else blank. */
+export function catalogEnv(item: CatalogEntry): { key: string; value: string }[] {
+  return (item.env ?? []).map((key) => ({ key, value: item.envDefaults?.[key] ?? '' }))
+}
+
+/**
+ * A catalog entry's env keys as the detail pane shows them: secrets the user
+ * types, and preset `KEY=value` pairs kept apart so a read-only switch is not
+ * mistaken for a secret and overwritten.
+ */
+export function catalogEnvKeys(item: CatalogEntry): { secrets: string[]; presets: string[] } {
+  const secrets: string[] = []
+  const presets: string[] = []
+  for (const key of item.env ?? []) {
+    const value = item.envDefaults?.[key]
+    if (value === undefined) secrets.push(key)
+    else presets.push(`${key}=${value}`)
+  }
+  return { secrets, presets }
+}
 
 /** Catalog entries whose name is not taken yet (server names are unique). */
 export function availableCatalog(

@@ -120,6 +120,7 @@
     "command": "Command",
     "secretsToFill": "Secrets to fill in",
     "noSecrets": "No secrets needed",
+    "presetValues": "Preset values",
     "addHint": "Adds it with empty secret values; finish the setup here.",
     "generalHint": "Define an MCP server once, then enable it per project from the project's page.",
     "secretsHint": "Values live in the OS Keychain and are never shown; leave a stored one blank to keep it.",
