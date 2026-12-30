@@ -418,6 +418,7 @@ const isEdit = computed(() => props.mode === 'edit')
               <button
                 type="button"
                 class="ml-0.5 cursor-pointer hover:text-destructive"
+                :title="t('common.delete')"
                 :aria-label="t('common.delete')"
                 @click="removeAttendee(email)"
               >

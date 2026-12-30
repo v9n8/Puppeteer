@@ -5,6 +5,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Ban, ChevronsLeft, ChevronsRight, CircleDashed } from 'lucide-vue-next'
+import { Banner } from '@/components/ui'
 import { swatchClass } from '@/lib/projectAppearance'
 import type { BoardColumn } from '@/lib/flagBoard'
 import type { BoardRun } from '@/stores/flagBoard'
@@ -86,10 +87,9 @@ const emptyText = computed(() => {
       </header>
 
       <div data-board-cards class="min-h-0 flex-1 space-y-2 overflow-y-auto p-2">
-        <p v-if="drop === 'blocked'" class="flex items-start gap-1.5 rounded border border-destructive/30 bg-destructive/10 px-2 py-1.5 text-2xs text-destructive">
-          <Ban class="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          <span class="min-w-0 [overflow-wrap:anywhere]">{{ blockedReason }}</span>
-        </p>
+        <Banner v-if="drop === 'blocked'" tone="destructive" :icon="Ban">
+          <span class="[overflow-wrap:anywhere]">{{ blockedReason }}</span>
+        </Banner>
         <template v-for="card in cards" :key="card.id">
           <slot name="card" :card="card" />
         </template>

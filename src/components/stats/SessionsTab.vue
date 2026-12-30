@@ -8,7 +8,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronLeft, ChevronRight, ListX, RefreshCw, Trash2 } from 'lucide-vue-next'
-import { AppSelect, Badge, Button, Card, Checkbox, EmptyState, InfoTip, Input, Spinner } from '@/components/ui'
+import { AppSelect, Badge, Banner, Button, Card, Checkbox, EmptyState, InfoTip, Input, SectionLabel, Spinner } from '@/components/ui'
 import DatePicker from '@/components/ui/DatePicker.vue'
 import { errorText } from '@/lib/featureGate'
 import { enterUnlessIme } from '@/lib/imeKey'
@@ -211,9 +211,17 @@ onUnmounted(() => {
       <AppSelect v-model="runType" :options="typeOptions" class="w-[130px]" :aria-label="t('stats.sessions.filter.type')" />
       <AppSelect v-model="bucket" :options="bucketOptions" class="w-[170px]" :aria-label="t('storageCleanup.selection.filter.time')" />
       <template v-if="bucket === 'custom'">
-        <DatePicker v-model="customFrom" :placeholder="t('storageCleanup.selection.filter.from')" />
+        <DatePicker
+          v-model="customFrom"
+          :placeholder="t('storageCleanup.selection.filter.from')"
+          :aria-label="t('storageCleanup.selection.filter.from')"
+        />
         <span class="text-xs leading-8 text-muted-foreground">–</span>
-        <DatePicker v-model="customTo" :placeholder="t('storageCleanup.selection.filter.to')" />
+        <DatePicker
+          v-model="customTo"
+          :placeholder="t('storageCleanup.selection.filter.to')"
+          :aria-label="t('storageCleanup.selection.filter.to')"
+        />
       </template>
       <Input
         v-model="search"
@@ -224,15 +232,15 @@ onUnmounted(() => {
       />
       <AppSelect v-model="sort" :options="sortOptions" class="w-[150px]" :aria-label="t('stats.sessions.filter.sort')" />
     </div>
-    <p v-if="orderError" class="text-xs text-destructive mt-3">{{ t('storageCleanup.selection.filter.orderError') }}</p>
+    <Banner v-if="orderError" tone="destructive" live class="mt-3">{{ t('storageCleanup.selection.filter.orderError') }}</Banner>
   </Card>
 
   <Card body-class="p-4">
     <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-      <h2 class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-        {{ t('stats.sessions.title') }}
+      <div class="flex min-w-0 items-center gap-1.5">
+        <SectionLabel as="h2">{{ t('stats.sessions.title') }}</SectionLabel>
         <InfoTip :text="t('stats.sessions.note')" />
-      </h2>
+      </div>
       <div class="flex items-center gap-1">
         <Button variant="outline" size="sm" :disabled="!movable" @click="moveToTrash">
           <Spinner v-if="acting" size="sm" />
@@ -265,10 +273,12 @@ onUnmounted(() => {
       </Button>
     </div>
 
-    <div v-if="loadError" class="flex items-center gap-2 mb-3">
-      <p class="text-xs text-destructive">{{ loadError }}</p>
-      <Button variant="outline" size="xs" @click="load">{{ t('common.retry') }}</Button>
-    </div>
+    <Banner v-if="loadError" tone="destructive" live class="mb-3">
+      {{ loadError }}
+      <template #actions>
+        <Button variant="outline" size="xs" @click="load">{{ t('common.retry') }}</Button>
+      </template>
+    </Banner>
 
     <div v-if="!result && loading" class="flex items-center gap-2 text-xs text-muted-foreground py-4">
       <Spinner size="sm" />

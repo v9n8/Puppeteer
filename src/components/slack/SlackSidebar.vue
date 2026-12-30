@@ -147,6 +147,7 @@ function rowAgeTitle(th: SlackThreadSummary): string {
             v-model="search"
             class="pl-8 pr-7"
             :placeholder="t('slackThread.sidebar.search')"
+            :aria-label="t('common.search')"
             @keydown.enter="enterUnlessIme($event, () => emit('submit'))"
           />
           <button
@@ -154,6 +155,7 @@ function rowAgeTitle(th: SlackThreadSummary): string {
             type="button"
             class="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer text-muted-foreground hover:text-foreground"
             :title="t('item.clearSearch')"
+            :aria-label="t('item.clearSearch')"
             @click="search = ''"
           >
             <X class="h-3.5 w-3.5" />
@@ -186,7 +188,7 @@ function rowAgeTitle(th: SlackThreadSummary): string {
       </div>
       <div class="flex items-center gap-1.5">
         <div class="min-w-0 flex-1">
-          <AppSelect v-model="projectFilter" :options="projectOptions" size="sm">
+          <AppSelect v-model="projectFilter" :options="projectOptions" size="sm" :aria-label="t('item.fieldProject')">
             <template #leading>
               <Folder class="h-3.5 w-3.5 text-muted-foreground" />
             </template>
@@ -306,7 +308,7 @@ function rowAgeTitle(th: SlackThreadSummary): string {
                   </span>
                   <span
                     v-if="th.legacy"
-                    class="shrink-0 rounded border border-border px-1 text-2xs font-semibold uppercase text-muted-foreground"
+                    class="shrink-0 rounded border border-border px-1 text-2xs font-semibold text-muted-foreground"
                   >
                     {{ t('slackThread.legacy.badge') }}
                   </span>

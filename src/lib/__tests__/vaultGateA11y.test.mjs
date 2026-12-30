@@ -11,21 +11,21 @@ const gate = read('components/secretNotes/VaultGate.vue')
 const template = gate.slice(gate.indexOf('<template>'))
 const script = gate.slice(0, gate.indexOf('<template>'))
 
-test('every field is named by its placeholder text', () => {
-  const inputs = template.match(/<Input\b[^>]*>/g) ?? []
-  assert.equal(inputs.length, 4)
-  for (const input of inputs) {
-    const placeholder = input.match(/:placeholder="t\('(secretNotes\.[\w.]+)'\)"/)?.[1]
-    assert.ok(placeholder, `no placeholder key: ${input}`)
-    assert.match(input, new RegExp(`:aria-label="t\\('${placeholder.replace(/\./g, '\\.')}'\\)"`), input)
-  }
+test('every field is named by the label of its FormField', () => {
+  const fields = [...template.matchAll(/<FormField\b[^>]*:label="t\('(secretNotes\.[\w.]+)'\)"[^>]*>\s*<Input\b/g)]
+  assert.deepEqual(
+    fields.map((m) => m[1]),
+    ['secretNotes.setup.password', 'secretNotes.setup.confirm', 'secretNotes.unlock.password', 'secretNotes.unlock.recovery'],
+  )
+  assert.equal((template.match(/<Input\b/g) ?? []).length, 4, 'no Input outside a FormField')
 })
 
-test('the load, setup and unlock errors are alerts', () => {
-  for (const cond of ['loadError', 'setupProblem', 'unlockError']) {
-    const p = template.match(new RegExp(`<p v-if="${cond}"[^>]*>`))?.[0] ?? ''
-    assert.match(p, /role="alert"/, `${cond}: ${p}`)
-  }
+test('the load error is an alert, the setup and unlock errors are field errors', () => {
+  assert.match(template, /<Banner v-if="loadError" tone="destructive" live>/)
+  // FormField announces its error (aria-live) and marks the Input aria-invalid.
+  assert.match(template, /:error="setupProblem === 'short' \? t\('secretNotes\.password\.short'\) : null"/)
+  assert.match(template, /:error="setupProblem === 'mismatch' \? t\('secretNotes\.password\.mismatch'\) : null"/)
+  assert.equal((template.match(/:error="unlockError \|\| null"/g) ?? []).length, 2)
 })
 
 test('the recovery key has a Copy button that copies through the backend', () => {

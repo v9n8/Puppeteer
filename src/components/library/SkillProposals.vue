@@ -80,7 +80,8 @@ onBeforeUnmount(() => window.removeEventListener('focus', load))
 </script>
 
 <template>
-  <div v-if="proposals.length" class="mt-2 rounded-md border border-warning/40 bg-warning/5">
+  <!-- Banner's look (card fill, solid tone border); not a Banner: it is a disclosure with a list. -->
+  <div v-if="proposals.length" class="mt-2 rounded-md border border-warning bg-card">
     <button
       type="button"
       class="flex w-full items-center gap-1.5 px-2 py-1.5 text-left text-xs font-medium"
@@ -93,7 +94,7 @@ onBeforeUnmount(() => window.removeEventListener('focus', load))
       <span class="min-w-0 flex-1 truncate">{{ t('library.proposals.title') }}</span>
       <CountPill tone="warning">{{ proposals.length }}</CountPill>
     </button>
-    <ul v-if="open" class="max-h-56 overflow-y-auto border-t border-warning/30">
+    <ul v-if="open" class="max-h-56 overflow-y-auto border-t border-border">
       <li v-for="p in proposals" :key="p.id">
         <button
           type="button"

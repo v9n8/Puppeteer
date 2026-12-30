@@ -9,7 +9,7 @@
 // under the deadline (a secret note's public deadline reminder).
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { AppSelect } from '@/components/ui'
+import { AppSelect, FormField } from '@/components/ui'
 import DeadlineField from '@/components/notes/DeadlineField.vue'
 import {
   NOTE_PRIORITIES,
@@ -68,46 +68,43 @@ function setPriority(value: string) {
 </script>
 
 <template>
-  <div class="grid max-w-md grid-cols-2 gap-x-2.5 gap-y-2">
+  <div class="grid max-w-md grid-cols-2 gap-3">
     <div v-if="$slots.project" class="col-span-2 min-w-0 space-y-1">
       <slot name="project" />
     </div>
-    <div class="min-w-0 space-y-1">
-      <span class="block text-2xs font-medium text-muted-foreground">{{ t('noteFields.status') }}</span>
+    <FormField :label="t('noteFields.status')">
       <AppSelect
         :model-value="fields.status ?? NONE"
         :options="statusOptions"
         variant="outline"
         size="sm"
         :disabled="disabled"
-        :aria-label="t('noteFields.status')"
         @update:model-value="setStatus"
       />
-    </div>
-    <div class="min-w-0 space-y-1">
-      <span class="block text-2xs font-medium text-muted-foreground">{{ t('noteFields.priority') }}</span>
+    </FormField>
+    <FormField :label="t('noteFields.priority')">
       <AppSelect
         :model-value="fields.priority === null ? NONE : String(fields.priority)"
         :options="priorityOptions"
         variant="outline"
         size="sm"
         :disabled="disabled"
-        :aria-label="t('noteFields.priority')"
         @update:model-value="setPriority"
       >
         <template v-if="fields.priority !== null" #leading>
           <span class="h-2 w-2 shrink-0 rounded-full" :class="PRIORITY_DOT[fields.priority]" aria-hidden="true" />
         </template>
       </AppSelect>
-    </div>
+    </FormField>
     <div class="col-span-2 min-w-0 space-y-1">
-      <span class="block text-2xs font-medium text-muted-foreground">{{ t('noteFields.deadline') }}</span>
-      <DeadlineField
-        :due-date="fields.due_date"
-        :due-time="fields.due_time"
-        :disabled="disabled"
-        @change="change"
-      />
+      <FormField :label="t('noteFields.deadline')" group>
+        <DeadlineField
+          :due-date="fields.due_date"
+          :due-time="fields.due_time"
+          :disabled="disabled"
+          @change="change"
+        />
+      </FormField>
       <slot name="deadline-extra" />
     </div>
   </div>

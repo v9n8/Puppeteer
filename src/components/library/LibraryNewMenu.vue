@@ -8,7 +8,7 @@ import { computed, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { backendErrorText } from '@/lib/backendError'
 import { Plus } from 'lucide-vue-next'
-import { Button, DropdownItem, DropdownMenu, Input, Modal } from '@/components/ui'
+import { Button, DropdownItem, DropdownMenu, FormField, Input, Modal } from '@/components/ui'
 import { invoke } from '@/lib/tauri'
 import { enterUnlessIme } from '@/lib/imeKey'
 import {
@@ -97,21 +97,18 @@ async function create() {
   <Modal :open="!!target" :title="t('library.newTitle', { kind: kindLabel })" size="sm" @close="close">
     <div class="space-y-3 px-4 py-4" @keydown.esc.prevent="close">
       <p class="text-xs text-muted-foreground" data-testid="library-new-place">{{ place }}</p>
-      <div class="space-y-1.5">
-        <label class="block text-xs font-medium text-muted-foreground" for="library-new-name">{{ t('library.newName') }}</label>
+      <FormField :label="t('library.newName')" :error="nameError">
         <Input
-          id="library-new-name"
           ref="inputEl"
           v-model="name"
           class="font-mono"
           @update:model-value="serverError = null"
           @keydown.enter="enterUnlessIme($event, create)"
         />
-        <p v-if="nameError" class="text-xs text-destructive" role="alert">{{ nameError }}</p>
-      </div>
+      </FormField>
     </div>
     <template #footer>
-      <Button variant="outline" :disabled="creating" @click="close">{{ t('common.cancel') }}</Button>
+      <Button variant="ghost" :disabled="creating" @click="close">{{ t('common.cancel') }}</Button>
       <Button variant="primary" :disabled="!canCreate" @click="create">{{ t('library.newCreate') }}</Button>
     </template>
   </Modal>

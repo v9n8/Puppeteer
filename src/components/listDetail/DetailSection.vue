@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // A flat titled section of a list-detail screen's form (replaces stacked
-// Cards): small upper-case heading, optional hint (an ⓘ by the heading, or a
+// Cards): a SectionLabel heading, optional hint (an ⓘ by the heading, or a
 // line under it with `hintVisible` for a warning that must not hide), then the fields.
-import { InfoTip } from '@/components/ui'
+import { InfoTip, SectionLabel } from '@/components/ui'
 
 defineProps<{
   title: string
@@ -20,7 +20,7 @@ defineSlots<{
 <template>
   <section class="space-y-3 border-b border-border py-4 last:border-b-0">
     <div class="flex items-center gap-2">
-      <h2 class="text-2xs font-semibold uppercase tracking-wider text-muted-foreground">{{ title }}</h2>
+      <SectionLabel as="h2">{{ title }}</SectionLabel>
       <InfoTip v-if="hint && !hintVisible" :text="hint" />
       <span class="flex-1" />
       <slot name="actions" />

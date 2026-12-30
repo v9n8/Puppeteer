@@ -29,7 +29,7 @@ function add() {
   <Modal :open="open" :title="t('prInbox.botAccounts.title')" size="sm" @close="emit('close')">
     <div class="flex flex-col gap-3 px-4 py-4">
       <form class="flex items-center gap-2" @submit.prevent="add">
-        <Input v-model="draft" :placeholder="t('prInbox.botAccounts.placeholder')" class="flex-1" />
+        <Input v-model="draft" :placeholder="t('prInbox.botAccounts.placeholder')" :aria-label="t('prInbox.botAccounts.placeholder')" class="flex-1" />
         <Button type="submit" :disabled="!draft.trim()">
           <Plus class="h-3.5 w-3.5" />
           {{ t('prInbox.botAccounts.add') }}

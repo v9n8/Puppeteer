@@ -152,6 +152,7 @@ const metaTitle = computed(() =>
           :model-value="thread.projectId"
           variant="outline"
           size="sm"
+          :aria-label="t('item.fieldProject')"
           @update:model-value="emit('setProject', $event)"
         />
       </div>

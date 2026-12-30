@@ -68,12 +68,13 @@ const rows = computed(() => filterProjects(props.projects, search.value))
         <Search
           class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
         />
-        <Input v-model="search" class="pl-8 pr-7" :placeholder="t('projects.searchPlaceholder')" />
+        <Input v-model="search" class="pl-8 pr-7" :placeholder="t('projects.searchPlaceholder')" :aria-label="t('common.search')" />
         <button
           v-if="search"
           type="button"
           class="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer text-muted-foreground hover:text-foreground"
           :title="t('common.clear')"
+          :aria-label="t('common.clear')"
           @click="search = ''"
         >
           <X class="h-3.5 w-3.5" />

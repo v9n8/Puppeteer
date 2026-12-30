@@ -5,7 +5,7 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArchiveRestore, ChevronRight, FolderX, Trash2 } from 'lucide-vue-next'
-import { Badge, Button } from '@/components/ui'
+import { Badge, Button, Spinner } from '@/components/ui'
 import { formatRunTimestamp, runStatusColorClass, runStatusIcon, shortModelId } from '@/lib/runDisplay'
 import { groupActionTargets, highlightParts, type TrashEntry, type TrashRun, type TrashSession } from '@/lib/trash'
 
@@ -105,8 +105,10 @@ function unlistedWorkers(s: TrashSession): number {
       <div v-else>
         <div v-for="s in group.sessions" :key="s.run.id">
           <div class="flex items-center gap-2.5 px-3 py-1.5 text-sm leading-[1.4]">
+            <Spinner v-if="s.run.status === 'running'" size="sm" class="shrink-0" />
             <component
               :is="runStatusIcon(s.run.status)"
+              v-else
               class="h-3.5 w-3.5 shrink-0"
               :class="runStatusColorClass(s.run.status)"
             />
@@ -160,8 +162,10 @@ function unlistedWorkers(s: TrashSession): number {
           </div>
           <ul v-if="workersOpen.has(s.run.id)" class="space-y-1 border-t border-border/40 bg-muted/30 py-2 pl-10 pr-3 text-xs">
             <li v-for="w in s.workers" :key="w.id" class="flex items-center gap-2">
+              <Spinner v-if="w.status === 'running'" size="sm" class="shrink-0" />
               <component
                 :is="runStatusIcon(w.status)"
+                v-else
                 class="h-3.5 w-3.5 shrink-0"
                 :class="runStatusColorClass(w.status)"
               />

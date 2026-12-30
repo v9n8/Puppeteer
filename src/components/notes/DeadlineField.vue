@@ -38,6 +38,7 @@ function setTime(value: string) {
       :model-value="dueDate ?? ''"
       :disabled="disabled"
       :placeholder="t('noteFields.date')"
+      :aria-label="t('noteFields.date')"
       clearable
       @update:model-value="setDate"
     />

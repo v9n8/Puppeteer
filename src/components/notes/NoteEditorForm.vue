@@ -9,7 +9,7 @@
 // or an open menu already handled is left alone, and so is IME's.
 import { nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Button, Input, Spinner } from '@/components/ui'
+import { Banner, Button, Input, Spinner } from '@/components/ui'
 import MarkdownField from '@/components/notes/MarkdownField.vue'
 import { isImeKey } from '@/lib/imeKey'
 
@@ -87,7 +87,7 @@ defineExpose({
           @submit="emit('save')"
           @cancel="emit('cancel')"
         />
-        <p v-if="error" class="mt-2 text-2xs text-destructive">{{ error }}</p>
+        <Banner v-if="error" tone="destructive" live class="mt-2">{{ error }}</Banner>
       </div>
     </div>
     <div class="flex shrink-0 items-center gap-2 border-t border-border bg-card px-3 py-2.5">

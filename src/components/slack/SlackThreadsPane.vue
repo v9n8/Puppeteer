@@ -603,13 +603,15 @@ onBeforeUnmount(() => {
         class="min-w-0 flex-1"
         :hint="store.selectedId && store.viewError ? undefined : store.selectedId ? t('common.loading') : t('slackThread.noSelection')"
       >
-        <template v-if="store.selectedId && store.viewError">
-          <p class="max-w-sm text-xs text-destructive">{{ errorLine(store.viewError) }}</p>
-          <Button variant="outline" size="xs" class="mt-2" @click="store.reloadView()">
-            <RotateCw class="h-3 w-3" />
-            {{ t('slackThread.banner.retry') }}
-          </Button>
-        </template>
+        <Banner v-if="store.selectedId && store.viewError" tone="destructive" live class="max-w-sm">
+          {{ errorLine(store.viewError) }}
+          <template #actions>
+            <Button variant="outline" size="xs" @click="store.reloadView()">
+              <RotateCw class="h-3 w-3" />
+              {{ t('slackThread.banner.retry') }}
+            </Button>
+          </template>
+        </Banner>
       </EmptyState>
     </div>
 

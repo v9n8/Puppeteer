@@ -13,7 +13,7 @@ import ProjectSelect from '@/components/ProjectSelect.vue'
 import NoteEditorForm from '@/components/notes/NoteEditorForm.vue'
 import NoteFieldRow from '@/components/notes/NoteFieldRow.vue'
 import NotePanelHeader from '@/components/notes/NotePanelHeader.vue'
-import { Banner, Button } from '@/components/ui'
+import { Banner, Button, FormField } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
@@ -159,8 +159,9 @@ defineExpose({ hasUnsaved: () => hasText.value, confirmDiscard, rescueLocked })
         <div class="border-b border-border/60 px-5 py-3">
           <NoteFieldRow :fields="fields" @patch="fields = { ...fields, ...$event }">
             <template #project>
-              <span class="block text-2xs font-medium text-muted-foreground">{{ t('item.fieldProject') }}</span>
-              <ProjectSelect v-model="project" variant="outline" size="sm" :aria-label="t('item.fieldProject')" />
+              <FormField :label="t('item.fieldProject')">
+                <ProjectSelect v-model="project" variant="outline" size="sm" />
+              </FormField>
             </template>
           </NoteFieldRow>
         </div>

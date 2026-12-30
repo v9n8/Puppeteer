@@ -266,6 +266,7 @@ defineExpose({
             v-model="search"
             class="pl-8 pr-7"
             :placeholder="scope === 'secret' ? t('secretNotes.search') : t('item.searchPlaceholder')"
+            :aria-label="t('common.search')"
             @keydown.enter="enterUnlessIme($event, applySearch)"
           />
           <button
@@ -273,6 +274,7 @@ defineExpose({
             type="button"
             class="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer text-muted-foreground hover:text-foreground"
             :title="t('item.clearSearch')"
+            :aria-label="t('item.clearSearch')"
             @click="search = ''"
           >
             <X class="h-3.5 w-3.5" />
@@ -281,7 +283,7 @@ defineExpose({
         <!-- A secret note is found by its title only (its content is never listed). -->
         <InfoTip v-if="scope !== 'regular'" :text="t('notesScope.searchHint')" />
         <div class="w-48 min-w-0 shrink">
-          <AppSelect v-model="project" :options="projectOptions" size="sm">
+          <AppSelect v-model="project" :options="projectOptions" size="sm" :aria-label="t('item.fieldProject')">
             <template #leading>
               <Folder class="h-3.5 w-3.5 text-muted-foreground" />
             </template>

@@ -9,7 +9,7 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { ChevronDown, ChevronRight, RefreshCw, Trash2, TriangleAlert } from 'lucide-vue-next'
-import { AppSelect, Button, Card, Checkbox, InfoTip, Spinner } from '@/components/ui'
+import { AppSelect, Banner, Button, Card, Checkbox, InfoTip, SectionLabel, Spinner } from '@/components/ui'
 import DatePicker from '@/components/ui/DatePicker.vue'
 import { errorText } from '@/lib/featureGate'
 import { useConfirm } from '@/composables/useConfirm'
@@ -306,30 +306,38 @@ onUnmounted(() => {
 
 <template>
   <Card body-class="p-4">
-    <h2 class="text-xs font-medium text-muted-foreground mb-3">{{ t('storageCleanup.selection.filter.title') }}</h2>
+    <SectionLabel as="h2" class="mb-3">{{ t('storageCleanup.selection.filter.title') }}</SectionLabel>
     <!-- items-start: a date's error line under its field must not shift the other controls. -->
     <div class="flex flex-wrap items-start gap-2">
       <AppSelect v-model="engine" :options="engineOptions" class="w-[150px]" :aria-label="t('storageCleanup.selection.filter.engine')" />
       <AppSelect v-model="projectId" :options="projectOptions" class="w-[150px]" :aria-label="t('storageCleanup.selection.filter.project')" />
       <AppSelect v-model="bucket" :options="bucketOptions" class="w-[170px]" :aria-label="t('storageCleanup.selection.filter.time')" />
       <template v-if="bucket === 'custom'">
-        <DatePicker v-model="customFrom" :placeholder="t('storageCleanup.selection.filter.from')" />
+        <DatePicker
+          v-model="customFrom"
+          :placeholder="t('storageCleanup.selection.filter.from')"
+          :aria-label="t('storageCleanup.selection.filter.from')"
+        />
         <span class="text-xs leading-8 text-muted-foreground">–</span>
-        <DatePicker v-model="customTo" :placeholder="t('storageCleanup.selection.filter.to')" />
+        <DatePicker
+          v-model="customTo"
+          :placeholder="t('storageCleanup.selection.filter.to')"
+          :aria-label="t('storageCleanup.selection.filter.to')"
+        />
       </template>
     </div>
-    <p v-if="orderError" class="text-xs text-destructive mt-3">{{ t('storageCleanup.selection.filter.orderError') }}</p>
+    <Banner v-if="orderError" tone="destructive" live class="mt-3">{{ t('storageCleanup.selection.filter.orderError') }}</Banner>
   </Card>
 
   <Card body-class="p-4">
     <div class="flex items-center justify-between gap-2 mb-3">
-      <h2 class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-        {{ t('storageCleanup.selection.title') }}
-        <span v-if="breakdown" class="text-muted-foreground">
-          {{ t('stats.storage.totalSuffix', { bytes: fmtBytes(treeBytes) }) }}
-        </span>
+      <div class="flex min-w-0 items-center gap-1.5">
+        <SectionLabel as="h2">
+          {{ t('storageCleanup.selection.title') }}
+          <span v-if="breakdown">{{ t('stats.storage.totalSuffix', { bytes: fmtBytes(treeBytes) }) }}</span>
+        </SectionLabel>
         <InfoTip :text="t('storageCleanup.selection.note')" />
-      </h2>
+      </div>
       <div class="flex items-center gap-1">
         <Button variant="outline" size="sm" :disabled="!selected.length || cleaning || !tableCurrent" @click="cleanSelected">
           <Spinner v-if="cleaning" size="sm" />
@@ -344,7 +352,7 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <p v-if="loadError" class="text-xs text-destructive mb-3">{{ loadError }}</p>
+    <Banner v-if="loadError" tone="destructive" live class="mb-3">{{ loadError }}</Banner>
 
     <div v-if="!breakdown && loading" class="text-xs text-muted-foreground py-4">
       {{ t('stats.storage.scanning') }}
@@ -386,6 +394,7 @@ onUnmounted(() => {
                   type="button"
                   class="flex h-4 w-4 shrink-0 items-center justify-center rounded hover:bg-accent"
                   :aria-expanded="!collapsed.includes(g.id)"
+                  :title="t(`storageCleanup.selection.groupToggle.${collapsed.includes(g.id) ? 'expand' : 'collapse'}`, { group: groupLabel(g.id) })"
                   :aria-label="t(`storageCleanup.selection.groupToggle.${collapsed.includes(g.id) ? 'expand' : 'collapse'}`, { group: groupLabel(g.id) })"
                   @click="toggleCollapsed(g.id)"
                 >

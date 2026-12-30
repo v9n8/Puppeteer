@@ -13,9 +13,8 @@ const store = usePrInboxStore()
 
 <template>
   <Button
-    variant="outline"
+    :variant="store.hideBots ? 'primary' : 'outline'"
     class="shrink-0"
-    :class="store.hideBots ? 'bg-accent text-foreground' : ''"
     :aria-pressed="store.hideBots"
     :aria-label="t('prInbox.hideBots')"
     :title="store.hideBots ? t('prInbox.showBotsAction') : t('prInbox.hideBots')"

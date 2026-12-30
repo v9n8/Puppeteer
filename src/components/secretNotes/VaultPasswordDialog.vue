@@ -6,7 +6,7 @@
 // The typed passwords live here only and are cleared whenever the dialog closes.
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Button, Input, Modal } from '@/components/ui'
+import { Button, FormField, Input, Modal } from '@/components/ui'
 import { useToast } from '@/composables/useToast'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { passwordProblem, vaultChangePassword, vaultError } from '@/lib/secretVault'
@@ -73,20 +73,25 @@ async function save() {
     :title="forced ? t('secretNotes.password.afterRecovery') : t('secretNotes.password.title')"
     @close="emit('close')"
   >
-    <form class="space-y-2 p-4" @submit.prevent="save">
+    <form class="flex flex-col gap-3 p-4" @submit.prevent="save">
       <p class="text-xs text-muted-foreground">{{ t('secretNotes.password.help') }}</p>
-      <Input
-        v-if="!forced"
-        v-model="currentPw"
-        type="password"
-        autocomplete="current-password"
-        :placeholder="t('secretNotes.password.current')"
-      />
-      <Input v-model="newPw" type="password" autocomplete="new-password" :placeholder="t('secretNotes.setup.password')" />
-      <Input v-model="newPw2" type="password" autocomplete="new-password" :placeholder="t('secretNotes.setup.confirm')" />
-      <p v-if="newPwProblem" class="text-2xs text-destructive">{{ t(`secretNotes.password.${newPwProblem}`) }}</p>
+      <FormField v-if="!forced" :label="t('secretNotes.password.current')">
+        <Input v-model="currentPw" type="password" autocomplete="current-password" />
+      </FormField>
+      <FormField
+        :label="t('secretNotes.setup.password')"
+        :error="newPwProblem === 'short' ? t('secretNotes.password.short') : null"
+      >
+        <Input v-model="newPw" type="password" autocomplete="new-password" />
+      </FormField>
+      <FormField
+        :label="t('secretNotes.setup.confirm')"
+        :error="newPwProblem === 'mismatch' ? t('secretNotes.password.mismatch') : null"
+      >
+        <Input v-model="newPw2" type="password" autocomplete="new-password" />
+      </FormField>
       <div class="flex items-center justify-end gap-2 pt-2">
-        <Button v-if="!forced" variant="outline" size="sm" @click="emit('close')">
+        <Button v-if="!forced" variant="ghost" size="sm" @click="emit('close')">
           {{ t('common.cancel') }}
         </Button>
         <Button

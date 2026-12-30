@@ -5,7 +5,7 @@
 // Chat titles and message text are someone else's data: shown with {{ }} only.
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { AppSelect, Button, Input, Spinner } from '@/components/ui'
+import { AppSelect, Banner, Button, FormField, Input, Spinner } from '@/components/ui'
 import { invoke } from '@/lib/tauri'
 import { formatDateTime } from '@/lib/dateFormat'
 import { errorCode, type AddSlackThreadResult } from '@/stores/slackThreads'
@@ -105,24 +105,24 @@ function addTopic() {
 
 <template>
   <div class="space-y-3 text-xs">
-    <form class="space-y-1" @submit.prevent="linkOk && add({ link: link.trim() })">
-      <p class="text-muted-foreground">{{ t('slackThread.telegram.linkHint') }}</p>
-      <div class="flex gap-2">
-        <Input v-model="link" class="flex-1" placeholder="https://t.me/c/…" spellcheck="false" :aria-label="t('slackThread.telegram.linkHint')" />
-        <Button size="sm" type="submit" :disabled="!linkOk || adding">{{ t('slackThread.add.submit') }}</Button>
-      </div>
+    <form @submit.prevent="linkOk && add({ link: link.trim() })">
+      <FormField :label="t('slackThread.add.urlLabel')" :hint="t('slackThread.telegram.linkHint')">
+        <div class="flex gap-2">
+          <Input v-model="link" class="flex-1" placeholder="https://t.me/c/…" spellcheck="false" />
+          <Button size="sm" type="submit" :disabled="!linkOk || adding">{{ t('slackThread.add.submit') }}</Button>
+        </div>
+      </FormField>
     </form>
-    <p v-if="error" class="text-destructive">{{ error }}</p>
+    <Banner v-if="error" tone="destructive" live>{{ error }}</Banner>
 
     <p v-if="loading" class="flex items-center gap-1.5 text-muted-foreground">
       <Spinner size="xs" />
       {{ t('channels.loading') }}
     </p>
     <template v-else-if="watched.length">
-      <div class="space-y-1">
-        <p class="font-medium">{{ t('slackThread.telegram.recentChains') }}</p>
-        <AppSelect v-model="chatKey" :options="chatOptions" :aria-label="t('slackThread.telegram.pickChat')" />
-      </div>
+      <FormField :label="t('slackThread.telegram.recentChains')">
+        <AppSelect v-model="chatKey" :options="chatOptions" />
+      </FormField>
       <div v-if="recent?.topics.length" class="flex items-end gap-2">
         <AppSelect v-model="topicKey" class="flex-1" :options="topicOptions" :aria-label="t('slackThread.telegram.pickTopic')" />
         <Button v-if="topicId !== null" size="sm" variant="outline" :disabled="adding" @click="addTopic">

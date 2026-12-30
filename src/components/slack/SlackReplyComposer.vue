@@ -24,7 +24,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { modKey } from '@/lib/platformLabels'
 import { Languages, SendHorizontal } from 'lucide-vue-next'
-import { Button, Spinner, Textarea, ToggleSwitch } from '@/components/ui'
+import { Banner, Button, Spinner, Textarea, ToggleSwitch } from '@/components/ui'
 import { useToast } from '@/composables/useToast'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { errorCode, useSlackThreadsStore } from '@/stores/slackThreads'
@@ -183,6 +183,9 @@ function onKeydown(e: KeyboardEvent) {
       :placeholder="
         autoTranslate ? t('slackThread.reply.placeholder') : t('slackThread.reply.placeholderRaw')
       "
+      :aria-label="
+        autoTranslate ? t('slackThread.reply.placeholder') : t('slackThread.reply.placeholderRaw')
+      "
       :disabled="sending"
       @update:model-value="onSourceInput"
       @blur="translate"
@@ -198,15 +201,18 @@ function onKeydown(e: KeyboardEvent) {
         </span>
         <span v-else-if="stale && !translateError">{{ t('slackThread.reply.stale') }}</span>
       </div>
-      <p v-if="translateError" class="flex items-center gap-2 text-xs text-destructive">
+      <Banner v-if="translateError" tone="destructive" live>
         {{ translateError }}
-        <Button variant="ghost" size="xs" @click="translate">{{ t('slackThread.reply.retry') }}</Button>
-      </p>
+        <template #actions>
+          <Button variant="ghost" size="xs" @click="translate">{{ t('slackThread.reply.retry') }}</Button>
+        </template>
+      </Banner>
       <Textarea
         v-model="english"
         rows="2"
         class="max-h-48 min-h-[3.25rem]"
         :placeholder="t('slackThread.reply.englishPlaceholder')"
+        :aria-label="t('slackThread.reply.englishLabel')"
         :disabled="sending || translating"
       />
     </div>

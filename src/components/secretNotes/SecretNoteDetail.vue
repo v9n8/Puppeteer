@@ -10,6 +10,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Eye, Timer } from 'lucide-vue-next'
+import { FormField } from '@/components/ui'
 import ProjectSelect from '@/components/ProjectSelect.vue'
 import NoteEditorForm from '@/components/notes/NoteEditorForm.vue'
 import NoteFieldRow from '@/components/notes/NoteFieldRow.vue'
@@ -121,8 +122,9 @@ defineExpose({
         <div class="border-b border-border/60 px-5 py-3">
           <NoteFieldRow :fields="shownFields" @patch="patchFields">
             <template #project>
-              <label class="block text-2xs font-medium text-muted-foreground">{{ t('item.fieldProject') }}</label>
-              <ProjectSelect :model-value="projectId" @update:model-value="emit('setProject', $event)" />
+              <FormField :label="t('item.fieldProject')">
+                <ProjectSelect :model-value="projectId" @update:model-value="emit('setProject', $event)" />
+              </FormField>
             </template>
             <template #deadline-extra>
               <PublicReminderToggle v-if="shownFields.due_date" :checked="shownPublic" @toggle="togglePublic" />
@@ -145,8 +147,9 @@ defineExpose({
       <div class="border-b border-border/60 px-5 py-3">
         <NoteFieldRow :fields="shownFields" @patch="patchFields">
           <template #project>
-            <label class="block text-2xs font-medium text-muted-foreground">{{ t('item.fieldProject') }}</label>
-            <ProjectSelect :model-value="projectId" @update:model-value="emit('setProject', $event)" />
+            <FormField :label="t('item.fieldProject')">
+              <ProjectSelect :model-value="projectId" @update:model-value="emit('setProject', $event)" />
+            </FormField>
           </template>
           <template #deadline-extra>
             <PublicReminderToggle v-if="shownFields.due_date" :checked="shownPublic" @toggle="togglePublic" />

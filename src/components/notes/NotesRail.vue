@@ -169,6 +169,7 @@ const countClass = 'ml-auto shrink-0 pl-1 text-2xs font-normal tabular-nums text
             :to="range.to"
             size="xs"
             class="mt-1 w-full"
+            :aria-label="t('noteFields.deadline')"
             @update:from="pickFrom"
             @update:to="setRangeTo"
           />

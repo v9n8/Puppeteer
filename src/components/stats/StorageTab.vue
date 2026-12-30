@@ -10,7 +10,7 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { RefreshCw, Trash2, Eye, Database } from 'lucide-vue-next'
 import StorageBreakdown from '@/components/stats/StorageBreakdown.vue'
 import StorageCleanupDialog from '@/components/stats/StorageCleanupDialog.vue'
-import { Button, Card, InfoTip, Spinner } from '@/components/ui'
+import { Button, Card, InfoTip, SectionLabel, Spinner } from '@/components/ui'
 import { errorText } from '@/lib/featureGate'
 import { useConfirm } from '@/composables/useConfirm'
 import { type CleanupOutcome, type CleanupPreview, cleanOutsideCard, formatModified, freedBytes, previewRows } from '@/lib/storageCleanup'
@@ -147,13 +147,14 @@ onUnmounted(() => {
 
     <Card body-class="p-4">
       <div class="flex items-center justify-between mb-3">
-        <h2 class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-          <Eye class="h-3.5 w-3.5" /> {{ t('storageCleanup.viewOnly.title') }}
-          <span v-if="storage" class="text-muted-foreground">
-            {{ t('stats.storage.totalSuffix', { bytes: fmtBytes(viewBytes) }) }}
-          </span>
+        <div class="flex min-w-0 items-center gap-1.5">
+          <Eye class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          <SectionLabel as="h2">
+            {{ t('storageCleanup.viewOnly.title') }}
+            <span v-if="storage">{{ t('stats.storage.totalSuffix', { bytes: fmtBytes(viewBytes) }) }}</span>
+          </SectionLabel>
           <InfoTip :text="t('storageCleanup.viewOnly.note')" />
-        </h2>
+        </div>
         <div class="flex items-center gap-1">
           <Button variant="destructive" size="sm" :disabled="compacting || storageLoading || compactBytes <= 0" @click="compact">
             <Spinner v-if="compacting" size="sm" />

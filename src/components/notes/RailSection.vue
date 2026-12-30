@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // A collapsible section of the Notes rail (components/notes/NotesRail). Level 1
-// (Filters, Sort & group): upper-case bold with an icon and a badge. Level 2 (Status,
+// (Filters, Sort & group): small bold with an icon and a badge. Level 2 (Status,
 // Priority…): bold with a pill. The level-2 body — the options, level 3 — sits indented
 // on a vertical guide line.
 import type { Component } from 'vue'
@@ -25,14 +25,14 @@ const open = defineModel<boolean>('open', { required: true })
     <button
       type="button"
       class="flex w-full cursor-pointer items-center gap-1.5 rounded-sm p-1 text-left text-foreground hover:bg-accent"
-      :class="level === 1 ? 'text-2xs font-bold uppercase tracking-wider' : 'pl-2.5 text-xs font-semibold'"
+      :class="level === 1 ? 'text-2xs font-bold' : 'pl-2.5 text-xs font-semibold'"
       :aria-expanded="open"
       @click="open = !open"
     >
       <component :is="open ? ChevronDown : ChevronRight" class="h-3 w-3 shrink-0 text-muted-foreground" />
       <component :is="icon" v-if="icon" class="h-3.5 w-3.5 shrink-0" />
       <span class="min-w-0 flex-1 truncate">{{ label }}</span>
-      <CountPill v-if="level === 1 && badge" size="sm" tone="primary" class="tracking-normal">
+      <CountPill v-if="level === 1 && badge" size="sm" tone="primary">
         {{ badge }}
       </CountPill>
       <!-- Level 2 stays neutral so it reads quieter than the solid level-1 badge. -->

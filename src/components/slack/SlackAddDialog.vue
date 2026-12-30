@@ -7,7 +7,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Server } from 'lucide-vue-next'
-import { Banner, Button, InfoTip, Input, Modal } from '@/components/ui'
+import { Banner, Button, FormField, Input, Modal } from '@/components/ui'
 import ProjectSelect from '@/components/ProjectSelect.vue'
 import { checkThreadLink } from '@/lib/slackThreadUtils'
 import { isDiscordLink, parseDiscordLink } from '@/lib/discordLink'
@@ -128,22 +128,18 @@ function onKeydown(e: KeyboardEvent) {
 
 <template>
   <Modal :open="open" :title="t(discordOn ? 'slackThread.add.titleLink' : 'slackThread.add.title')" size="md" @close="emit('close')">
-    <div ref="formEl" class="space-y-3 px-4 py-4" @keydown="onKeydown">
-      <div class="space-y-1">
-        <div class="flex items-center gap-1.5">
-          <label class="text-xs font-medium text-foreground">{{ t('slackThread.add.urlLabel') }}</label>
-          <InfoTip :text="linkTexts.tipKeys.map((k) => t(k)).join('\n')" />
-        </div>
+    <div ref="formEl" class="flex flex-col gap-3 px-4 py-4" @keydown="onKeydown">
+      <FormField
+        :label="t('slackThread.add.urlLabel')"
+        :tip="linkTexts.tipKeys.map((k) => t(k)).join('\n')"
+        :error="serverError ?? clientError"
+      >
         <Input v-model="url" :placeholder="t(linkTexts.placeholderKey)" spellcheck="false" />
-        <p v-if="clientError || serverError" class="text-2xs text-destructive">
-          {{ serverError ?? clientError }}
-        </p>
-      </div>
+      </FormField>
 
-      <div class="space-y-1">
-        <label class="text-xs font-medium text-foreground">{{ t('slackThread.add.project') }}</label>
+      <FormField :label="t('slackThread.add.project')">
         <ProjectSelect v-model="projectId" variant="default" />
-      </div>
+      </FormField>
 
       <Banner v-if="noToken && slackOn && !isDiscord" tone="warning" class="text-xs">
         <div class="space-y-1.5">

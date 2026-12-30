@@ -103,5 +103,6 @@ test('both regular-note rescue paths keep the draft; the vault pane never touche
 
 test('the New note project picker is named "Project" for screen readers', () => {
   const create = read('../../components/notes/RegularNoteCreate.vue')
-  assert.match(create, /<ProjectSelect[^>]*:aria-label="t\('item\.fieldProject'\)"/)
+  // The FormField's <label> names the picker (it reaches the select through the field context).
+  assert.match(create, /<FormField :label="t\('item\.fieldProject'\)">\s*<ProjectSelect\b/)
 })

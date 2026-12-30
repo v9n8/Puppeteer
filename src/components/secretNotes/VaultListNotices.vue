@@ -32,6 +32,7 @@ const { t } = useI18n()
           autocomplete="off"
           size="xs"
           :placeholder="t('secretNotes.merge.password')"
+          :aria-label="t('secretNotes.merge.password')"
         />
         <Button type="submit" size="xs" class="shrink-0" :disabled="merging || !mergePassword">
           <Spinner v-if="merging" size="xs" />

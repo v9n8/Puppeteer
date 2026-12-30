@@ -242,7 +242,7 @@ onMounted(() => {
               v-for="b in timedBlocks(d)"
               :key="b.ev.id + b.ev.calendar_id"
               type="button"
-              class="absolute overflow-hidden rounded px-1 py-0.5 text-left text-2xs leading-tight shadow-sm hover:brightness-110 transition"
+              class="absolute overflow-hidden rounded px-1 py-0.5 text-left text-2xs leading-tight hover:brightness-110 transition"
               :class="isOngoing(b.ev, today) ? 'ring-[1.5px] ring-info' : 'ring-1 ring-black/10'"
               :style="{
                 top: `${b.top}px`,

@@ -13,7 +13,7 @@ import { useI18n } from 'vue-i18n'
 import { open } from '@tauri-apps/plugin-dialog'
 import { downloadDir } from '@tauri-apps/api/path'
 import { FileJson } from 'lucide-vue-next'
-import { AppSelect, Button, Checkbox, Spinner } from '@/components/ui'
+import { AppSelect, Banner, Button, Checkbox, FormField, Spinner } from '@/components/ui'
 import { invoke } from '@/lib/tauri'
 import { formatDateTime } from '@/lib/dateFormat'
 import { errorCode, type AddSlackThreadResult } from '@/stores/slackThreads'
@@ -131,22 +131,24 @@ async function submit() {
       <Spinner size="xs" />
       {{ t('slackThread.telegram.reading') }}
     </p>
-    <p v-if="error" class="text-destructive">{{ error }}</p>
+    <Banner v-if="error" tone="destructive" live>{{ error }}</Banner>
 
     <template v-if="file && !reading">
       <p v-if="file.skipped" class="text-warning">{{ t('slackThread.telegram.skipped', file.skipped) }}</p>
       <p v-if="!file.chats.length" class="text-muted-foreground">{{ t('slackThread.telegram.noChats') }}</p>
       <template v-else>
-        <div class="space-y-1">
-          <label class="font-medium">{{ t('slackThread.telegram.pickChat') }}</label>
-          <AppSelect v-model="chatKey" :options="chatOptions" :aria-label="t('slackThread.telegram.pickChat')" />
-        </div>
-        <div v-if="chat?.topics.length" class="space-y-1">
-          <label class="font-medium">{{ t('slackThread.telegram.pickTopic') }}</label>
-          <AppSelect v-model="topicKey" :options="topicOptions" :aria-label="t('slackThread.telegram.pickTopic')" />
+        <FormField :label="t('slackThread.telegram.pickChat')">
+          <AppSelect v-model="chatKey" :options="chatOptions" />
+        </FormField>
+        <div v-if="chat?.topics.length" class="space-y-1.5">
+          <FormField :label="t('slackThread.telegram.pickTopic')">
+            <AppSelect v-model="topicKey" :options="topicOptions" />
+          </FormField>
+          <!-- The box carries the name (a <label> alone may not name it in WebKit); the visible
+               text is hidden from screen readers so the name is not read twice. -->
           <label v-if="topicId !== null" class="flex items-center gap-2">
             <Checkbox v-model="wholeTopic" :label="t('slackThread.telegram.wholeTopic')" />
-            {{ t('slackThread.telegram.wholeTopic') }}
+            <span aria-hidden="true">{{ t('slackThread.telegram.wholeTopic') }}</span>
           </label>
         </div>
         <template v-if="!wholeTopic">

@@ -53,7 +53,15 @@ const errorDetail = computed(() => {
         <Spinner class="shrink-0 text-primary" size="sm" />
         <span class="truncate">{{ progressLabel(thread, progress) }}</span>
       </div>
-      <div class="mt-1.5 h-1 overflow-hidden rounded-full bg-muted">
+      <!-- No aria-valuenow while indeterminate (the count is not known yet). -->
+      <div
+        class="mt-1.5 h-1 overflow-hidden rounded-full bg-muted"
+        role="progressbar"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        :aria-valuenow="percent ?? undefined"
+        :aria-label="progressLabel(thread, progress)"
+      >
         <div
           v-if="percent !== null"
           class="h-full rounded-full bg-primary transition-[width] duration-300"

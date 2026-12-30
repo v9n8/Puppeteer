@@ -186,7 +186,7 @@ test('the Add dialog speaks for the sources that are on: Discord only reads Disc
   }
   const dialog = read('src/components/slack/SlackAddDialog.vue')
   assert.ok(dialog.includes(':placeholder="t(linkTexts.placeholderKey)"'))
-  assert.ok(dialog.includes(`<InfoTip :text="linkTexts.tipKeys.map((k) => t(k)).join('\\n')" />`))
+  assert.ok(dialog.includes(`:tip="linkTexts.tipKeys.map((k) => t(k)).join('\\n')"`))
   assert.ok(!dialog.includes("t('slackThread.add.urlPlaceholder')"), 'no fixed Slack placeholder left')
 })
 
