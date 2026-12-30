@@ -161,6 +161,7 @@
     "title": "Rewind về đây",
     "loading": "Đang đọc log của Session…",
     "conversation": "Hội thoại quay về ngay trước tin nhắn này: các tin nhắn sau đó bị xoá, và agent sẽ không nhớ chúng.",
+    "fresh": "Agent sẽ bắt đầu một Session mới không kèm các tin nhắn trước đó: chúng vẫn hiện trên màn hình, nhưng agent sẽ không nhớ chúng.",
     "filesKept": "File không bị thay đổi: code và mọi file khác giữ nguyên như hiện tại.",
     "cannot": "Hội thoại không quay về tin nhắn này được. {reason}",
     "reason": {

@@ -29,6 +29,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::State;
 
+use super::fork::ForkStart;
+use super::rewind_fork::ForkFacts;
 use super::turns::FEATURE;
 use super::RunRegistry;
 use crate::db::Db;
@@ -55,6 +57,9 @@ struct LogCut {
     conversation: Result<EngineCut, &'static str>,
     /// Quote sets (`runs::quotes`) of the prompts the cut drops.
     quote_sets: Vec<String>,
+    fork: ForkFacts,
+    /// A cut in a fork's copied part forks its source again (`runs::rewind_fork`).
+    refork: Option<ForkStart>,
 }
 
 pub(super) fn kind(v: &Value) -> Option<&str> {
@@ -108,6 +113,7 @@ fn analyze(log: impl BufRead, engine: &str, session: Option<&str>, turn: i64) ->
     // turns it drops are still in the engine and go with this cut too.
     let mut pending: Option<(u32, EngineCut)> = None;
     let mut quote_sets: Vec<String> = Vec::new();
+    let mut fork = ForkFacts::default();
 
     for line in log.split(b'\n') {
         let line = line?;
@@ -129,8 +135,10 @@ fn analyze(log: impl BufRead, engine: &str, session: Option<&str>, turn: i64) ->
             } else if let Some((uuid, sid)) = chain_entry(&v) {
                 last_entry = Some((uuid.to_string(), sid.map(str::to_string)));
             }
+            fork.see(at, &v, cut);
             continue;
         }
+        fork.see(at, &v, cut);
         quote_sets.extend(super::quotes::set_of(&v).map(str::to_string));
         if let Some(s) = init_session(&v) {
             pending = None;
@@ -173,7 +181,7 @@ fn analyze(log: impl BufRead, engine: &str, session: Option<&str>, turn: i64) ->
             }
         }
     };
-    Ok(Some(LogCut { offset, conversation, quote_sets }))
+    Ok(Some(LogCut { offset, conversation, quote_sets, fork, refork: None }))
 }
 
 /// The cut a resume must apply: the last `_puppeteer_rewind` record when no
@@ -206,11 +214,16 @@ pub(super) fn open_log(path: &Path, options: &mut std::fs::OpenOptions) -> std::
 
 /// Cut the log at `offset` and record the pending engine cut after it.
 fn cut_log(path: &Path, offset: u64, cut: &EngineCut, turn: i64) -> Result<(), String> {
-    use std::io::Write;
     let mut record = serde_json::to_value(cut).map_err(|e| e.to_string())?;
     record["type"] = Value::from(MARKER);
     record["turn"] = Value::from(turn);
     record["at"] = Value::from(chrono::Utc::now().to_rfc3339());
+    replace_tail(path, offset, &record)
+}
+
+/// Cut the log at `offset` and append `record` as its last line.
+pub(super) fn replace_tail(path: &Path, offset: u64, record: &Value) -> Result<(), String> {
+    use std::io::Write;
     let f = open_log(path, std::fs::OpenOptions::new().write(true)).map_err(|e| e.to_string())?;
     f.set_len(offset).map_err(|e| e.to_string())?;
     drop(f);
@@ -222,13 +235,16 @@ struct RunFacts {
     engine: String,
     session_id: Option<String>,
     log: PathBuf,
+    project_id: String,
+    /// A side chat's log is split at its copied length: never re-forked.
+    side_chat: bool,
 }
 
 async fn run_facts(db: &Db, registry: &RunRegistry, run_id: &str) -> Result<RunFacts, String> {
     crate::features::require(db, FEATURE).await?;
-    let (engine, status, session_id, project): (String, String, Option<String>, String) =
+    let (engine, status, session_id, project, project_id, side_chat): (String, String, Option<String>, String, String, bool) =
         sqlx::query_as(
-            "SELECT r.engine, r.status, r.session_id, p.path
+            "SELECT r.engine, r.status, r.session_id, p.path, r.project_id, r.side_of_run_id IS NOT NULL
              FROM runs r JOIN projects p ON p.id = r.project_id WHERE r.id = ?",
         )
         .bind(run_id)
@@ -239,18 +255,23 @@ async fn run_facts(db: &Db, registry: &RunRegistry, run_id: &str) -> Result<RunF
         return Err("run_active".into());
     }
     let log = crate::data_root::get().run_log(&project, run_id);
-    Ok(RunFacts { engine, session_id, log })
+    Ok(RunFacts { engine, session_id, log, project_id, side_chat })
 }
 
 async fn log_cut(facts: &RunFacts, turn: i64) -> Result<Option<LogCut>, String> {
-    let (path, engine, session) = (facts.log.clone(), facts.engine.clone(), facts.session_id.clone());
+    let (path, engine, session, side_chat) =
+        (facts.log.clone(), facts.engine.clone(), facts.session_id.clone(), facts.side_chat);
     tokio::task::spawn_blocking(move || {
         let file = match open_log(&path, std::fs::OpenOptions::new().read(true)) {
             Ok(f) => f,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(e) => return Err(e.to_string()),
         };
-        analyze(BufReader::new(file), &engine, session.as_deref(), turn).map_err(|e| e.to_string())
+        let mut cut = analyze(BufReader::new(file), &engine, session.as_deref(), turn).map_err(|e| e.to_string())?;
+        if let Some(c) = cut.as_mut().filter(|_| !side_chat) {
+            c.refork = super::rewind_fork::start(&path, &engine, &c.fork, c.offset).map_err(|e| e.to_string())?;
+        }
+        Ok(cut)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -260,7 +281,7 @@ async fn log_cut(facts: &RunFacts, turn: i64) -> Result<Option<LogCut>, String> 
 /// 'session_changed', or 'not_in_log' (the prompt's line was not found).
 fn conversation_of(cut: &Option<LogCut>) -> (bool, Option<&'static str>) {
     match cut {
-        Some(LogCut { conversation: Ok(_), .. }) => (true, None),
+        Some(LogCut { refork: Some(_), .. }) | Some(LogCut { conversation: Ok(_), .. }) => (true, None),
         Some(LogCut { conversation: Err(why), .. }) => (false, Some(why)),
         None => (false, Some("not_in_log")),
     }
@@ -268,9 +289,15 @@ fn conversation_of(cut: &Option<LogCut>) -> (bool, Option<&'static str>) {
 
 /// What the user confirmed: the whole analysed cut (where the engine resumes,
 /// or why it cannot) and where the log is cut. A prompt appended since raises
-/// `drop_turns`, a new session start turns it into `session_changed`.
+/// `drop_turns`, a new session start turns it into `session_changed`. A
+/// re-fork counts them itself: its start does not change with them.
 fn fingerprint(cut: &Option<LogCut>) -> String {
     use sha2::Digest;
+    if let Some(c @ LogCut { refork: Some(start), .. }) = cut {
+        let start = serde_json::to_string(start).unwrap_or_default();
+        let text = format!("{start}\n{}\n{}\n{}", c.fork.prompts_after, c.fork.inits_after, c.offset);
+        return hex::encode(sha2::Sha256::digest(text));
+    }
     let (conversation, offset) = match cut {
         Some(c) => (
             match &c.conversation {
@@ -289,6 +316,8 @@ pub struct RewindPreview {
     pub turn: i64,
     pub conversation: bool,
     pub conversation_reason: Option<&'static str>,
+    /// The agent starts a new session without history it had (shown on screen still).
+    pub fresh: bool,
     /// Hand back to [`rewind_run`]: it refuses when the log changed since.
     pub fingerprint: String,
 }
@@ -314,7 +343,17 @@ pub(crate) async fn preview(db: &Db, registry: &RunRegistry, run_id: &str, turn:
     let facts = run_facts(db, registry, run_id).await?;
     let cut = log_cut(&facts, turn).await?;
     let (conversation, conversation_reason) = conversation_of(&cut);
-    Ok(RewindPreview { turn, conversation, conversation_reason, fingerprint: fingerprint(&cut) })
+    let fresh = conversation && cut.as_ref().is_some_and(|c| c.fork.loses_history(new_session(c)));
+    Ok(RewindPreview { turn, conversation, conversation_reason, fresh, fingerprint: fingerprint(&cut) })
+}
+
+/// The next resume starts a new engine session.
+fn new_session(c: &LogCut) -> bool {
+    match (&c.refork, &c.conversation) {
+        (Some(start), _) => start.session_id.is_none(),
+        (None, Ok(e)) => e.fresh,
+        (None, Err(_)) => false,
+    }
 }
 
 /// Rewind as previewed: cut the log and leave the engine its cut for the next
@@ -347,23 +386,40 @@ pub(crate) async fn rewind(
     if self::fingerprint(&cut) != fingerprint {
         return Err("log_changed".into());
     }
-    let (_, why) = conversation_of(&cut);
-    let Some(LogCut { offset, conversation: Ok(engine_cut), quote_sets }) = cut else {
+    let (can, why) = conversation_of(&cut);
+    let Some(LogCut { offset, conversation, quote_sets, refork, .. }) = cut.filter(|_| can) else {
         return Err(format!("cannot_rewind: {}", why.unwrap_or("not_in_log")));
     };
     // The user undid turns: nothing may continue them by itself.
     crate::runs::auto_send::cancel_pending(db, run_id).await;
     let path = facts.log.clone();
-    let new_session = engine_cut.fresh;
-    tokio::task::spawn_blocking(move || cut_log(&path, offset, &engine_cut, turn))
-        .await
-        .map_err(|e| e.to_string())??;
+    let reforked = refork.is_some();
     // A new Claude session's running totals start at zero, so its first turn is not
     // differenced against the old ones. A cut in the same session keeps the baseline:
-    // the CLI goes on from the session's last totals (seen in real logs).
-    if facts.engine == "claude" && new_session {
-        let fresh = super::model_usage::Baseline::fresh();
-        if let Err(e) = super::model_usage::reset_baseline(db, run_id, &fresh).await {
+    // the CLI goes on from the session's last totals (seen in real logs). A re-fork
+    // that carries the source goes on from totals the run cannot know, as a fork does.
+    use super::model_usage::Baseline;
+    let baseline = match refork {
+        Some(start) => {
+            let carried = start.session_id.is_some();
+            tokio::task::spawn_blocking(move || super::rewind_fork::cut_log(&path, offset, &start, turn))
+                .await
+                .map_err(|e| e.to_string())??;
+            let session = facts.session_id.as_deref();
+            super::rewind_fork::leave_session(db, run_id, &facts.project_id, &facts.engine, session).await;
+            Some(if carried { Baseline::unknown() } else { Baseline::fresh() })
+        }
+        None => {
+            let engine_cut = conversation.map_err(|why| format!("cannot_rewind: {why}"))?;
+            let new_session = engine_cut.fresh;
+            tokio::task::spawn_blocking(move || cut_log(&path, offset, &engine_cut, turn))
+                .await
+                .map_err(|e| e.to_string())??;
+            new_session.then(Baseline::fresh)
+        }
+    };
+    if let Some(baseline) = baseline.filter(|_| facts.engine == "claude") {
+        if let Err(e) = super::model_usage::reset_baseline(db, run_id, &baseline).await {
             tracing::warn!(event = "run_usage_baseline_reset_failed", run_id = %run_id, error = %e);
         }
     }
@@ -376,7 +432,7 @@ pub(crate) async fn rewind(
     if let Err(e) = super::quotes::drop_sets(db, run_id, &quote_sets).await {
         tracing::warn!(event = "run_quotes_drop_failed", run_id = %run_id, error = %e);
     }
-    tracing::info!(event = "run_rewound", run_id = %run_id, turn, conversation = true);
+    tracing::info!(event = "run_rewound", run_id = %run_id, turn, conversation = true, refork = reforked);
     Ok(RewindOutcome { conversation: true })
 }
 
@@ -642,7 +698,13 @@ mod tests {
         let (target, log) = (dir.join("notes.txt"), dir.join("r1.log"));
         std::fs::write(&target, claude_log()).unwrap();
         std::os::unix::fs::symlink(&target, &log).unwrap();
-        let facts = RunFacts { engine: "claude".into(), session_id: Some("s1".into()), log: log.clone() };
+        let facts = RunFacts {
+            engine: "claude".into(),
+            session_id: Some("s1".into()),
+            log: log.clone(),
+            project_id: "p1".into(),
+            side_chat: false,
+        };
         assert!(log_cut(&facts, 2).await.is_err());
         let c = cut(&claude_log(), "claude", Some("s1"), 2).unwrap();
         assert!(cut_log(&log, c.offset, &c.conversation.unwrap(), 2).is_err());
@@ -654,3 +716,7 @@ mod tests {
 #[cfg(test)]
 #[path = "rewind_flow_tests.rs"]
 mod flow_tests;
+
+#[cfg(test)]
+#[path = "rewind_fork_tests.rs"]
+mod fork_tests;

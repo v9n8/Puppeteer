@@ -123,11 +123,10 @@ pub(crate) async fn resume_run_with(
     .map(|(records, _)| records)
     .unwrap_or_default();
     let fork = crate::runs::fork::pending(&last_records);
-    let session_id = session_id.or_else(|| fork.as_ref().and_then(|f| f.session_id.clone()));
+    let (session_id, transcript_path) = crate::runs::rewind_fork::resume_source(session_id, transcript_path, fork.as_ref());
     if session_id.is_none() && fork.is_none() {
         return Err("This run has no captured session id — cannot resume".to_string());
     }
-    let transcript_path = transcript_path.or_else(|| fork.as_ref().and_then(|f| f.transcript_path.clone()));
 
     // A resumed top-level run is (or becomes) a conductor: re-inject its
     // `conductor` MCP server on BOTH engines. The framing is sent again too: on

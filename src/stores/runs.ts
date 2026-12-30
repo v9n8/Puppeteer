@@ -80,6 +80,8 @@ export interface RewindPreview {
   /** The conversation can go back (else the rewind is refused, and why). */
   conversation: boolean
   conversation_reason: 'engine' | 'session_changed' | 'not_in_log' | null
+  /** The agent starts a new session and does not keep earlier messages (they stay on screen). */
+  fresh: boolean
   fingerprint: string
 }
 

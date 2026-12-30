@@ -247,7 +247,7 @@ async fn the_preview_is_the_conversation_only_and_its_fingerprint_is_stable() {
     let v = serde_json::to_value(&p).unwrap();
     let mut keys: Vec<&str> = v.as_object().unwrap().keys().map(String::as_str).collect();
     keys.sort();
-    assert_eq!(keys, ["conversation", "conversation_reason", "fingerprint", "turn"]);
+    assert_eq!(keys, ["conversation", "conversation_reason", "fingerprint", "fresh", "turn"]);
 }
 
 /// Run `r1` after a live turn whose running total cost `cost`: one ledger row and its baseline.
