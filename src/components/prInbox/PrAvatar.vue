@@ -1,10 +1,8 @@
 <script setup lang="ts">
 // Round GitHub-style avatar for the PR inbox: the remote avatar image, or the
 // login's initials on a stable tone when there is none / it fails to load.
-// SlackAvatar's sibling (same initials + avatarTone helpers), but takes a URL
-// rather than a cached file path and is round like GitHub's.
 import { computed, ref, watch } from 'vue'
-import { avatarTone, initials } from '@/lib/slackThreadUtils'
+import { avatarTone, initials } from '@/lib/avatarTone'
 
 const props = withDefaults(
   defineProps<{

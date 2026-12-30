@@ -35,8 +35,10 @@ test('parsePlacements keeps valid entries and drops unknown keys and modes; an o
       notes: { mode: 'floating' },
       bogus: { mode: 'window' },
       session: { mode: 'window', bounds: { x: 1, y: 2, width: 800, height: 600 } },
+      // The removed Threads screen.
+      slack: { mode: 'window', bounds: { x: 0, y: 0, width: 900, height: 700 } },
     },
-    remote: { slack: { mode: 'main' } },
+    remote: { calendar: { mode: 'main' } },
   })
   assert.deepEqual(parsePlacements(raw), {
     local: {
@@ -56,11 +58,11 @@ test('parsePlacements drops bounds with a negative / zero size, NaN or strings',
     null,
   ]
   for (const bounds of bad) {
-    const raw = JSON.stringify({ v: 1, local: { slack: { mode: 'window', bounds } } })
-    assert.deepEqual(parsePlacements(raw).local, { slack: { mode: 'window' } }, JSON.stringify(bounds))
+    const raw = JSON.stringify({ v: 1, local: { calendar: { mode: 'window', bounds } } })
+    assert.deepEqual(parsePlacements(raw).local, { calendar: { mode: 'window' } }, JSON.stringify(bounds))
   }
   // NaN / Infinity cannot be written as JSON; they arrive as null and are dropped too.
-  const raw = serializePlacements({ local: { slack: { bounds: { x: NaN, y: 0, width: Infinity, height: 1 } } } })
+  const raw = serializePlacements({ local: { calendar: { bounds: { x: NaN, y: 0, width: Infinity, height: 1 } } } })
   assert.deepEqual(parsePlacements(raw).local, {})
 })
 
@@ -78,7 +80,7 @@ test('openModeOf falls back to the default; secret notes defaults to its own win
   assert.equal(openModeOf({ calendar: { mode: 'window' } }, 'calendar'), 'window')
   assert.equal(openModeOf({ 'secret-notes': { mode: 'main' } }, 'secret-notes'), 'main')
   // Only bounds saved: the mode is still the default.
-  assert.equal(openModeOf({ slack: { bounds: MAIN } }, 'slack'), 'main')
+  assert.equal(openModeOf({ calendar: { bounds: MAIN } }, 'calendar'), 'main')
 })
 
 test('notesOpenMode: a saved Notes choice wins, then Secret notes saved as its own window, else main', () => {

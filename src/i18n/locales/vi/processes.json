@@ -16,7 +16,6 @@
   "kind": {
     "run": "Session",
     "translate": "Dịch",
-    "slack_translate": "Dịch Slack",
     "mcp_setup": "Thêm MCP bằng AI",
     "session_title": "Đặt tên Session",
     "probe": "Kiểm tra model",

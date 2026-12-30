@@ -1,4 +1,4 @@
-// A previewed .md file is untrusted (cloned repo, Slack attachment), and its
+// A previewed .md file is untrusted (e.g. from a cloned repo), and its
 // raw HTML lands in the app's own document. A `<style>` or `<link>` sheet, a
 // `style=""` or a utility `class=""` (Tailwind is global) could hide or fake
 // app UI, so the preview strips them. Only the mermaid placeholder classes

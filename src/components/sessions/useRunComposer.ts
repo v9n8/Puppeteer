@@ -548,7 +548,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     detectSlash()
   }
 
-  // A reference from CapturePicker (Slack / web / note) goes in at the
+  // A note reference from CapturePicker goes in at the
   // caret, appending when the composer isn't focused — same contract as
   // `mentionFileInComposer`. Deliberately does NOT send: the user reviews/edits first.
   function insertCaptureRef(text: string) {
@@ -583,7 +583,7 @@ export function useRunComposer(core: RunSessionCore, conductor: RunConductor, lo
     focusComposer()
   }
 
-  // A Slack thread / note picked into this session's composer gets linked
+  // A note picked into this session's composer gets linked
   // to the session (best-effort: the reference is already inserted, a failure only
   // warns). Every session is a run from the moment it is created, so there is
   // always an id here.

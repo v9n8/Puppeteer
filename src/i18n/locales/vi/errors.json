@@ -78,7 +78,6 @@
     "dragOutFailed": "Không kéo được file ra ngoài app."
   },
   "mcp": {
-    "slackDmSaveFailed": "Không đổi được việc đọc thread DM.",
     "enableFailed": "Không bật được MCP server cho Project này.",
     "saveFailed": "Không lưu được MCP server.",
     "connectorToggleFailed": "Không bật hoặc tắt được connector.",
@@ -87,10 +86,6 @@
   },
   "servers": {
     "saveFailed": "Không lưu được server."
-  },
-  "slack": {
-    "trashFailed": "Không chuyển được thread vào Thùng rác.",
-    "newSessionFailed": "Không tạo được Session từ thread."
   },
   "palette": {
     "runFailed": "Không chạy được lệnh.",

@@ -16,7 +16,6 @@
   "loadFailed": "Could not load the sessions: {error}",
   "needProject": "Pick a project first — the sessions listed here are that project’s.",
   "pickerLinkFailed": "Could not link it to this session: {error}",
-  "openSlack": "Open in the Slack threads window",
   "openNote": "Open in the Notes window",
   "linkedCount": "Linked to {n} session | Linked to {n} sessions",
   "emptyNotes": "No notes linked to this session yet."

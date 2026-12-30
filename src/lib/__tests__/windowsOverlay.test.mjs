@@ -46,7 +46,7 @@ test('kindOfLabel: kinds by label', () => {
 })
 
 test('canMergeBack: every window with its own Move back control', () => {
-  const yes = ['calendar', 'pr-inbox', 'settings', 'stats', 'slack-threads', 'secret-notes', 'session-1']
+  const yes = ['calendar', 'pr-inbox', 'settings', 'stats', 'secret-notes', 'session-1']
   for (const l of yes) assert.ok(canMergeBack(l), l)
   // The old Notes window (NT-06) is gone with its button.
   for (const l of ['quick-capture', 'item-create', 'item-list-note']) {

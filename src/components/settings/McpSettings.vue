@@ -190,7 +190,6 @@ const PUPPETEER_TOOL_GROUPS: { label: string; features?: string[] }[] = [
   { label: '☁️ cloud_accounts_list', features: ['infra_access.aws', 'infra_access.azure'] },
   { label: '🧩 skills_list / read / create / update / delete / list_files / read_file / write_file / delete_file' },
   { label: '📏 rules_list / read / create / update / delete' },
-  { label: '💬 slack_threads_list / read / search / rename / set_project / delete', features: ['integrations.slack', 'integrations.discord', 'integrations.telegram'] },
   { label: '🗓️ schedule_propose', features: ['orchestration.schedules'] },
   { label: '🚀 dev_server_list / start / logs / stop', features: ['orchestration.dev_servers'] },
   { label: '🔎 code_index', features: ['library.code_index'] },
@@ -388,7 +387,7 @@ watch(
   { immediate: true },
 )
 
-// The Settings window has no URL: a link's selection (Channels › "Open MCP server") comes as a prop.
+// The Settings window has no URL: a link's selection comes as a prop.
 watch(
   () => props.selection,
   async (sel) => {

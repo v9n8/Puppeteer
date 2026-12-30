@@ -5,8 +5,7 @@ import { calendarTarget } from '../lib/calendarWindow'
 import { STATS_PATH, openStatsWindow, statsTarget } from '../lib/statsWindow'
 import { statsProjectFromQuery, statsTabFromQuery } from '../lib/statsTab'
 import { notesTarget, openNotesWindow } from '../lib/secretNotesWindow'
-import { slackTarget, openSlackThreadsWindow } from '../lib/slackWindow'
-import { NOTES_PATH, SLACK_PATH, parseSlackQuery } from '../lib/screenRoutes'
+import { NOTES_PATH } from '../lib/screenRoutes'
 import { projectPageQuery } from '../lib/projectSections'
 import { NAV_ROUTES } from '../lib/navigation'
 import { FALLBACK_PATH, routeFeature } from '../lib/featureGate'
@@ -98,7 +97,7 @@ const router = createRouter({
     { path: '/schedules', name: 'schedules', component: () => import('../views/SchedulesView.vue') },
     { path: '/trash', name: 'trash', component: () => import('../views/TrashView.vue') },
     { path: '/health', name: 'config-health', component: () => import('../views/ConfigHealthView.vue') },
-    // PR Inbox, Calendar, Notes and Slack are screens of the main window or of
+    // PR Inbox, Calendar and Notes are screens of the main window or of
     // their own window (the saved choice, the main window by default; lib/windowPlacement).
     // `?project=` / `?id=` carry over to the window when that is where they live.
     {
@@ -124,15 +123,6 @@ const router = createRouter({
           vaultOn: features.isOn('productivity.secret_vault'),
         })
         return screenGuard({ ...notesTarget, openWindow: () => openNotesWindow(loc) })(to, from)
-      },
-    },
-    {
-      path: SLACK_PATH,
-      name: 'slack',
-      component: () => import('../views/SlackView.vue'),
-      beforeEnter: (to, from) => {
-        const { projectId, id, add } = parseSlackQuery(to.query)
-        return screenGuard({ ...slackTarget, openWindow: () => openSlackThreadsWindow({ projectId, id: id ?? undefined, add }) })(to, from)
       },
     },
     { path: '/projects/:projectId', name: 'project-run', component: () => import('../views/RunView.vue') },

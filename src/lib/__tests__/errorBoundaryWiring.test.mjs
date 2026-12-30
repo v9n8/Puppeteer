@@ -31,7 +31,7 @@ test('AppPopoutHost: every pop-out view and the session RouterView are wrapped',
   const src = squash(read('src/components/app/AppPopoutHost.vue'))
   const views = {
     FileViewerWindow: 'isFileWindow', PermissionWindow: 'isPermissionWindow', ItemWindow: 'isItemWindow',
-    SecretNotesWindow: 'isSecretNotesWindow', SlackThreadsWindow: 'isSlackWindow', PrInboxWindow: 'isPrInboxWindow',
+    SecretNotesWindow: 'isSecretNotesWindow', PrInboxWindow: 'isPrInboxWindow',
     CalendarWindow: 'isCalendarWindow', SettingsWindow: 'isSettingsWindow', StatsWindow: 'isStatsWindow',
   }
   for (const [view, flag] of Object.entries(views)) {

@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
-import { BACKEND_ERRORS, backendErrorMessage, backendErrorText } from '../backendError.ts'
+import { BACKEND_ERRORS, backendErrorMessage, backendErrorText, errorCode } from '../backendError.ts'
 import { errorText } from '../featureGate.ts'
 
 const read = (path) => readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8')
@@ -366,4 +366,9 @@ test('the feature messages load without an import cycle', () => {
   assert.doesNotMatch(read('src/lib/featureErrors.ts'), /^import /m)
   assert.match(read('src/lib/backendError.ts'), /from '\.\/featureErrors\.ts'/)
   assert.doesNotMatch(read('src/lib/backendError.ts'), /featureGate/)
+})
+
+test('errorCode splits a coded error and keeps any other message whole', () => {
+  assert.deepEqual(errorCode('trash_name_taken: x'), { code: 'trash_name_taken', detail: 'x' })
+  assert.deepEqual(errorCode(new Error('plain')), { code: null, detail: 'plain' })
 })

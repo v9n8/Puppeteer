@@ -21,7 +21,6 @@ const SITES = [
   ['components/sessions/SubagentDetail.vue', 'openLink', 'subagent.openLink'],
   ['components/sessions/SideChatPanel.vue', 'openLink', 'sideChat.openLink'],
   ['components/sessions/RunLogPane.vue', 'openLink', 'runLog.openLink'],
-  ['components/slack/SlackMessage.vue', 'openLink', 'slack.openLink'],
   ['components/prInbox/MyPrRow.vue', 'openLink', 'prInbox.openMyPr'],
   ['components/prInbox/PrInboxCard.vue', 'openLink', 'prInbox.openPr'],
   ['views/GithubMentionsView.vue', 'openLink', 'githubMentions.open'],

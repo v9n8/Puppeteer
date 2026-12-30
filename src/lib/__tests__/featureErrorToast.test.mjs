@@ -9,10 +9,10 @@ import { featureDisabledToast } from '../featureErrorToast.ts'
 const fakeT = (key, params) => (params ? `${key}:${JSON.stringify(params)}` : key)
 
 test('one prop id → that id, its name in the short message', () => {
-  assert.deepEqual(featureDisabledIds('feature_disabled: integrations.slack'), ['integrations.slack'])
-  assert.deepEqual(featureDisabledToast('feature_disabled: integrations.slack', fakeT), {
-    message: 'errors.featureDisabled:{"name":"features.prop.integrations.slack"}',
-    featureIds: ['integrations.slack'],
+  assert.deepEqual(featureDisabledIds('feature_disabled: integrations.google'), ['integrations.google'])
+  assert.deepEqual(featureDisabledToast('feature_disabled: integrations.google', fakeT), {
+    message: 'errors.featureDisabled:{"name":"features.prop.integrations.google"}',
+    featureIds: ['integrations.google'],
   })
 })
 

@@ -20,7 +20,6 @@ const props = defineProps<{
 
 const NAME_KEYS: Record<DetachableScreen, string> = {
   notes: 'nav.screenNames.notes',
-  slack: 'nav.screenNames.slack',
   calendar: 'nav.screenNames.calendar',
   'pr-inbox': 'nav.screenNames.prInbox',
   'secret-notes': 'nav.screenNames.secretNotes',

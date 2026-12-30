@@ -160,7 +160,7 @@ export function useRunHeaderInfo(core: RunSessionCore) {
     openItemCreateWindow(captureContext())
   }
 
-  // Slack threads / notes linked to this session, for the info bar's Links menu.
+  // Notes linked to this session, for the info bar's Links menu.
   const linked = useRunLinkedItems(currentRunId)
 
   // Keep the server chips in sync if the active project changes without a remount.

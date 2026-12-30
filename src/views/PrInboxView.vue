@@ -346,7 +346,7 @@ function openPr(item: PrInboxItem) {
 // Open the review session already linked to this PR.
 // From the standalone window this asks the main window to show the run — its
 // session pop-out if it has one, else the main window (WINDOW_OPEN_RUN, the
-// Slack / Notes windows' mechanism, handled in App.vue).
+// Notes window's mechanism, handled in App.vue).
 function openRun(item: PrInboxItem) {
   if (!item.project_id || !item.existing_run_id) return
   if (props.standalone) {
@@ -506,7 +506,7 @@ async function reviewAll(group: PrGroup) {
         <span class="truncate text-xs text-muted-foreground">{{ updatedLabel }}</span>
       </template>
       <template #actions>
-        <!-- Standalone window: pin on top (same control as the Slack window) -->
+        <!-- Standalone window: pin on top -->
         <Button
           v-if="floating"
           :variant="floating.pinned.value ? 'primary' : 'outline'"

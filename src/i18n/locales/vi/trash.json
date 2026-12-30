@@ -1,6 +1,6 @@
 {
   "title": "Thùng rác",
-  "hint": "Mọi thứ bạn xóa trong app (Session, Project, ghi chú, Thread, lịch hẹn và cấu hình) nằm ở đây cho tới khi bạn xóa vĩnh viễn. Trước lúc đó, chưa có gì bị xóa khỏi ổ đĩa.",
+  "hint": "Mọi thứ bạn xóa trong app (Session, Project, ghi chú, lịch hẹn và cấu hình) nằm ở đây cho tới khi bạn xóa vĩnh viễn. Trước lúc đó, chưa có gì bị xóa khỏi ổ đĩa.",
   "sort": {
     "deleted-desc": "Mới xóa trước",
     "deleted-asc": "Cũ xóa trước",
@@ -13,7 +13,6 @@
     "label": "Mục trong Thùng rác",
     "sessions": "Session & Project",
     "notes": "Ghi chú",
-    "threads": "Thread",
     "schedules": "Lịch hẹn",
     "config": "Cấu hình",
     "withCount": "{label}, {count} mục | {label}, {count} mục"
@@ -21,7 +20,6 @@
   "emptyTab": {
     "sessions": "Không có Session hay Project nào trong Thùng rác",
     "notes": "Không có ghi chú nào trong Thùng rác",
-    "threads": "Không có Thread nào trong Thùng rác",
     "schedules": "Không có lịch hẹn nào trong Thùng rác",
     "config": "Không có mục cấu hình nào trong Thùng rác"
   },
@@ -96,7 +94,6 @@
   },
   "kind": {
     "note": "Ghi chú",
-    "thread": "Thread",
     "schedule": "Lịch chạy",
     "mcp_server": "MCP server",
     "vps_server": "VPS",

@@ -4,7 +4,7 @@
 // - Inside SettingsView: its own `openPlace`, provided under SETTINGS_OPEN_PLACE.
 //   In the Settings window that is the only way to change the section (it has
 //   no route view), and in the main window it keeps the unsaved-changes check.
-// - Another pop-out (Notes, Slack, PR inbox…): no route view either, so the
+// - Another pop-out (Notes, PR inbox…): no route view either, so the
 //   main window is asked to open the path (SCREEN_OPEN_ROUTE).
 // - Main window or a session window: the router; settingsGuard opens Settings
 //   where the user keeps it, or hands the link on from a session window.

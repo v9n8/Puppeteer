@@ -9,7 +9,7 @@ import { computed, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   AppWindow, CalendarDays, Check, FileText, GitPullRequest,
-  LockKeyhole, MessageSquare, Settings, ShieldQuestion, Slack, SquareArrowDownLeft, StickyNote, X,
+  LockKeyhole, MessageSquare, Settings, ShieldQuestion, SquareArrowDownLeft, StickyNote, X,
 } from 'lucide-vue-next'
 import { Skeleton } from '@/components/ui'
 import type { Thumb } from '@/lib/windowThumbs'
@@ -54,7 +54,6 @@ const { t } = useI18n()
 const SCREEN_ICONS: Record<string, Component> = {
   calendar: CalendarDays,
   'pr-inbox': GitPullRequest,
-  'slack-threads': Slack,
   'item-create': StickyNote,
   settings: Settings,
 }

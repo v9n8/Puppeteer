@@ -13,7 +13,7 @@ import {
 } from 'lucide-vue-next'
 import { SectionLabel, Spinner } from '@/components/ui'
 import { formatActivityDuration } from '@/lib/turnActivity'
-import { formatClock } from '@/lib/slackThreadUtils'
+import { formatTime } from '@/lib/dateFormat'
 import { engineLabel } from '@/lib/skillRows'
 import { openPermissionWindow } from '@/lib/permissionWindow'
 import { backendErrorText } from '@/lib/backendError'
@@ -93,7 +93,7 @@ const parts = computed<{ text: string; detail: string; extra: string; todo: stri
     case 'error':
       return { text: s.titleKey ? `${t('run.turnStatus.failed')}: ${t(s.titleKey)}` : t('run.turnStatus.failed'), detail: '', extra: '', todo: '' }
     case 'cancelled': {
-      const at = stoppedAt.value ? formatClock(stoppedAt.value) : ''
+      const at = stoppedAt.value ? formatTime(stoppedAt.value) : ''
       return {
         text: at ? t('run.turnStatus.cancelledAt', { n: s.turn, time: at }) : t('run.turnStatus.cancelled', { n: s.turn }),
         detail: '',

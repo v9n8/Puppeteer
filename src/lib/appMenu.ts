@@ -209,7 +209,6 @@ function buildSpec(state: MenuState): MenuSpec {
   const featureWindows = gated([
     { kind: 'item', id: 'window.noteList', label: t('menu.noteList') },
     { kind: 'item', id: 'window.secretNotes', label: t('menu.secretNotes') },
-    { kind: 'item', id: 'window.slackThreads', label: t('menu.slackThreads') },
   ])
   const openWindows: ItemSpec = { kind: 'item', id: OPEN_WINDOWS_ACTION, label: t('windows.openWindows') }
   submenus.push({

@@ -1,10 +1,9 @@
-// The kinds of the Trash besides sessions and projects (notes, threads, …), as the
+// The kinds of the Trash besides sessions and projects (notes, schedules, …), as the
 // backend's `trash_kinds` module names them, and how the Trash screen shows them.
 
 /** Mirrors `TrashKind` of `src-tauri/src/trash_kinds/mod.rs`. */
 export type TrashKind =
   | 'note'
-  | 'thread'
   | 'schedule'
   | 'mcp_server'
   | 'vps_server'
@@ -15,7 +14,6 @@ export type TrashKind =
 /** Every kind, in the backend's order (`TrashKind::ALL`). */
 export const TRASH_KINDS: readonly TrashKind[] = [
   'note',
-  'thread',
   'schedule',
   'mcp_server',
   'vps_server',
@@ -58,11 +56,10 @@ export const TRASH_COMMANDS = {
 } as const
 
 /** The Trash tab that lists a kind. */
-export type TrashKindTab = 'notes' | 'threads' | 'schedules' | 'config'
+export type TrashKindTab = 'notes' | 'schedules' | 'config'
 
 export const TRASH_KIND_TAB: Readonly<Record<TrashKind, TrashKindTab>> = {
   note: 'notes',
-  thread: 'threads',
   schedule: 'schedules',
   mcp_server: 'config',
   vps_server: 'config',
@@ -74,7 +71,6 @@ export const TRASH_KIND_TAB: Readonly<Record<TrashKind, TrashKindTab>> = {
 /** i18n key of a kind's name. */
 export const TRASH_KIND_LABEL_KEY: Readonly<Record<TrashKind, string>> = {
   note: 'trash.kind.note',
-  thread: 'trash.kind.thread',
   schedule: 'trash.kind.schedule',
   mcp_server: 'trash.kind.mcp_server',
   vps_server: 'trash.kind.vps_server',

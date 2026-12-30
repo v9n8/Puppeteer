@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// One Trash tab of other data kinds (notes, threads, schedules, config): a flat
+// One Trash tab of other data kinds (notes, schedules, config): a flat
 // list where each item is restored (no confirm: nothing is lost) or deleted
 // permanently (confirm).
 import { useI18n } from 'vue-i18n'

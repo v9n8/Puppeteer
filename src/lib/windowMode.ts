@@ -25,7 +25,6 @@ export const IS_PERMISSION_WINDOW = params.get('permissionWindow') === '1'
 export const IS_ITEM_WINDOW = params.get('itemWindow') === '1'
 /** THE Notes window (lib/secretNotesWindow; the flag and label kept from the Secret notes window it replaced). */
 export const IS_SECRET_NOTES_WINDOW = params.get('secretNotesWindow') === '1'
-export const IS_SLACK_WINDOW = params.get('slackWindow') === '1'
 export const IS_PR_INBOX_WINDOW = params.get('prInboxWindow') === '1'
 export const IS_CALENDAR_WINDOW = params.get('calendarWindow') === '1'
 export const IS_SETTINGS_WINDOW = params.get('settingsWindow') === '1'
@@ -38,7 +37,6 @@ export const IS_POPOUT_WINDOW =
   IS_PERMISSION_WINDOW ||
   IS_ITEM_WINDOW ||
   IS_SECRET_NOTES_WINDOW ||
-  IS_SLACK_WINDOW ||
   IS_PR_INBOX_WINDOW ||
   IS_CALENDAR_WINDOW ||
   IS_SETTINGS_WINDOW ||

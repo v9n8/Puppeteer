@@ -2,7 +2,7 @@
 // (PrInboxView). Sibling of prInboxGrouping.ts — same rules: no Vue, no i18n,
 // unit-tested with `node --test src/lib/__tests__/prInboxFilters.test.mjs`.
 import type { PrInboxItem } from '@/stores/prInbox'
-import { AVATAR_TONES, avatarTone } from './slackThreadUtils.ts'
+import { AVATAR_TONES, avatarTone } from './avatarTone.ts'
 import { isReviewedElsewhere } from './prInboxStats.ts'
 import { withoutHiddenPrs } from './prInboxHidden.ts'
 

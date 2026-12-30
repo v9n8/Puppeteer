@@ -15,7 +15,7 @@ const prop = (id, effective) => ({
 const treeAll = (on) => [
   { module: 'app', enabled: true, locked: false, props: [prop('app.command_palette', on)] },
   { module: 'infra_access', enabled: on, locked: false, props: [prop('infra_access.aws', on), prop('infra_access.azure', on)] },
-  { module: 'integrations', enabled: on, locked: false, props: [prop('integrations.google', on), prop('integrations.slack', on)] },
+  { module: 'integrations', enabled: on, locked: false, props: [prop('integrations.google', on)] },
   { module: 'productivity', enabled: on, locked: false, props: [prop('productivity.notes', on)] },
 ]
 const shape = (nav) => nav.map((g) => [g.id, g.sections.map((s) => s.id)])
@@ -30,7 +30,7 @@ test('settingsNav: all features on → four groups in order, every section liste
   assert.deepEqual(shape(settingsNav(SETTINGS_SECTIONS, treeAll(true))), [
     ['general', ['general', 'flags', 'features', 'shortcuts']],
     ['ai', ['engines', 'model', 'ai', 'styles', 'translate', 'memory', 'limits', 'routing']],
-    ['connections', ['connections', 'channels', 'mcp']],
+    ['connections', ['connections', 'mcp']],
     ['system', ['devices', 'storage', 'about']],
   ])
 })
@@ -63,7 +63,7 @@ test('settingsNav: groups follow SETTINGS_GROUPS order, not the input order', ()
 
 test('group and section labels exist in en and vi', () => {
   for (const locale of ['en', 'vi']) {
-    // A label key starts with its namespace (`settings.sections.general`, `channels.section`).
+    // A label key starts with its namespace (`settings.sections.general`).
     const msgs = (ns) => JSON.parse(readFileSync(new URL(`../../i18n/locales/${locale}/${ns}.json`, import.meta.url), 'utf8'))
     const get = (key) => key.split('.').slice(1).reduce((o, k) => o?.[k], msgs(key.split('.')[0]))
     for (const g of SETTINGS_GROUPS) assert.equal(typeof get(groupLabelKey(g.id)), 'string', `${locale} ${g.labelKey}`)
@@ -190,9 +190,9 @@ test('isSettingsSectionId and settingsCrumbKeys', () => {
   )
 })
 
-test('mcp: a section of the connections group, after Channels', () => {
+test('mcp: a section of the connections group, after Connections', () => {
   const ids = SETTINGS_SECTIONS.filter((s) => s.group === 'connections').map((s) => s.id)
-  assert.deepEqual(ids, ['connections', 'channels', 'mcp'])
+  assert.deepEqual(ids, ['connections', 'mcp'])
   assert.deepEqual(resolveSettingsPlace('mcp'), { section: 'mcp' })
   assert.deepEqual(settingsRedirect({ section: 'mcp' }), { path: '/settings/mcp', query: {} })
   // The selection rides along, so the Settings window can open on it too.
@@ -202,29 +202,16 @@ test('mcp: a section of the connections group, after Channels', () => {
   assert.deepEqual(settingsPlaceFromRoute({ section: 'general' }, { id: 'x', new: '1' }), { section: 'general' })
 })
 
-test('channels: shown while any chat source is on, hidden when all three are off', () => {
-  const integrations = (slack, discord, telegram) => [{
-    module: 'integrations',
-    enabled: true,
-    locked: false,
-    props: [prop('integrations.slack', slack), prop('integrations.discord', discord), prop('integrations.telegram', telegram)],
-  }]
-  const connections = (tree) => settingsNav(SETTINGS_SECTIONS, tree).find((g) => g.id === 'connections').sections.map((s) => s.id)
-  assert.deepEqual(connections(integrations(true, false, false)), ['connections', 'channels', 'mcp'])
-  assert.deepEqual(connections(integrations(false, false, true)), ['connections', 'channels', 'mcp'])
-  assert.deepEqual(connections(integrations(false, true, false)), ['connections', 'channels', 'mcp'])
-  assert.deepEqual(connections(integrations(false, false, false)), ['connections', 'mcp'])
-})
-
-test('channels: ?type= picks a registered type, the old ?section= link redirects with it', () => {
-  assert.deepEqual(settingsRedirect({ section: 'channels', type: 'slack' }), { path: '/settings/channels', query: { type: 'slack' } })
-  assert.deepEqual(settingsPlaceFromRoute({ section: 'channels' }, { type: 'slack' }), { section: 'channels', channelsFilter: 'slack' })
-  assert.deepEqual(settingsPlaceFromRoute({ section: 'channels' }, { type: 'bogus' }), { section: 'channels' })
+test('channels: the removed Channels section and its old links land on General', () => {
+  assert.equal(isSettingsSectionId('channels'), false)
+  assert.equal(resolveSettingsPlace('channels'), null)
+  // The old `?section=` link: General, its other query keys kept as they came.
+  assert.deepEqual(settingsRedirect({ section: 'channels', type: 'slack' }), { path: '/settings/general', query: { type: 'slack' } })
+  assert.deepEqual(settingsPlaceFromRoute({ section: 'channels' }, { type: 'slack' }), { section: 'general' })
   assert.deepEqual(settingsPlaceFromRoute({ section: 'connections' }, { type: 'slack' }), { section: 'connections' })
-  assert.deepEqual(settingsLocation({ section: 'channels', channelsFilter: 'slack' }), { path: '/settings/channels', query: { type: 'slack' } })
 })
 
-test('mcp: a selection from Channels is the same route as an old MCP link, both ways', () => {
+test('mcp: a selection link is the same route as an old MCP link, both ways', () => {
   assert.deepEqual(settingsLocation({ section: 'mcp', mcpServerId: 'x' }), mcpLegacyLocation({}, 'x'))
   assert.deepEqual(settingsLocation({ section: 'mcp', mcpNew: true }), mcpLegacyLocation({ new: '1' }))
   for (const p of [{ section: 'mcp', mcpServerId: 'x' }, { section: 'mcp', mcpNew: true }]) {
@@ -274,12 +261,12 @@ test('Command palette tab: named like the menu item and opens the real palette f
 
 test('features: a link names the switches to open, ?feature=a,b both ways', () => {
   assert.deepEqual(featuresPlace([]), { section: 'features' })
-  const place = featuresPlace(['integrations.discord', 'remote'])
-  assert.deepEqual(place, { section: 'features', features: ['integrations.discord', 'remote'] })
-  assert.deepEqual(settingsLocation(place), { path: '/settings/features', query: { feature: 'integrations.discord,remote' } })
-  assert.equal(settingsHref(settingsLocation(place)), '/settings/features?feature=integrations.discord%2Cremote')
+  const place = featuresPlace(['integrations.google', 'remote'])
+  assert.deepEqual(place, { section: 'features', features: ['integrations.google', 'remote'] })
+  assert.deepEqual(settingsLocation(place), { path: '/settings/features', query: { feature: 'integrations.google,remote' } })
+  assert.equal(settingsHref(settingsLocation(place)), '/settings/features?feature=integrations.google%2Cremote')
   // The router hands the decoded value back.
-  assert.deepEqual(settingsPlaceFromRoute({ section: 'features' }, { feature: 'integrations.discord,remote' }), place)
+  assert.deepEqual(settingsPlaceFromRoute({ section: 'features' }, { feature: 'integrations.google,remote' }), place)
   // An old id that now opens Features keeps the link's switches.
   assert.deepEqual(settingsPlaceFromRoute({ section: 'notes' }, { feature: 'productivity.notes' }), {
     section: 'features', features: ['productivity.notes'],

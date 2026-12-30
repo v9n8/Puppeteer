@@ -83,7 +83,7 @@ export function kindOfLabel(label: string): WindowKindTag | null {
 
 /** Screen windows (fixed label, or a prefix) whose own header has "Move back to main window". */
 const MERGE_BACK_LABELS: readonly string[] = [
-  'calendar', 'pr-inbox', 'settings', 'stats', 'slack-threads', 'secret-notes',
+  'calendar', 'pr-inbox', 'settings', 'stats', 'secret-notes',
 ]
 
 /**

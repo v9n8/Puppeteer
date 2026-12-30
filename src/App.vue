@@ -32,7 +32,6 @@ import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import AppTitlebar from '@/components/app/AppTitlebar.vue'
 import AgentStatusStrip from '@/components/app/AgentStatusStrip.vue'
 import AppSidebar from '@/components/app/AppSidebar.vue'
-import { openSlackWindow } from '@/lib/slackWindow'
 import { logIgnored } from '@/lib/globalErrors'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useRouteCaptureContext } from '@/composables/useRouteCaptureContext'
@@ -331,9 +330,6 @@ function bindGlobalMenuActions() {
     // Secret notes is the Secret scope of the Notes screen.
     registerMenuAction('window.secretNotes', () =>
       openNotes(router, { scope: 'secret', projectId: routeCaptureContext().projectId }),
-    ),
-    registerMenuAction('window.slackThreads', () =>
-      openSlackWindow({ projectId: routeCaptureContext().projectId }),
     ),
     registerMenuAction(OPEN_WINDOWS_ACTION, () => void openOverlayOnFocusedWindow()),
     registerMenuAction(ABOUT_ACTION, () => void router.push('/settings/about').catch(() => {})),

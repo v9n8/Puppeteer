@@ -20,25 +20,16 @@ test('connectionSummary of nothing has total 0 (no button)', () => {
   assert.deepEqual(s.parts, [])
 })
 
-test('linkSummary: one thread and two notes', () => {
-  const on = { slack: true, notes: true }
-  const s = linkSummary({ slack: 1, notes: 2 }, on)
-  assert.equal(s.total, 3)
-  assert.deepEqual(s.parts, [{ kind: 'slack', count: 1 }, { kind: 'notes', count: 2 }])
+test('linkSummary: two notes', () => {
+  const s = linkSummary({ notes: 2 }, { notes: true })
+  assert.equal(s.total, 2)
+  assert.deepEqual(s.parts, [{ kind: 'notes', count: 2 }])
 })
 
-test('linkSummary drops a group whose prop is off, and does not count it', () => {
-  const s = linkSummary(
-    { slack: 4, notes: 1 },
-    { slack: false, notes: true },
-  )
-  assert.equal(s.total, 1)
-  assert.deepEqual(s.parts.map((p) => p.kind), ['notes'])
-})
-
-test('linkSummary with both off has total 0', () => {
-  const off = { slack: false, notes: false }
-  assert.equal(linkSummary({ slack: 1, notes: 1 }, off).total, 0)
+test('linkSummary with Notes off neither lists nor counts them', () => {
+  const s = linkSummary({ notes: 3 }, { notes: false })
+  assert.equal(s.total, 0)
+  assert.deepEqual(s.parts, [])
 })
 
 test('contextLevel switches at the warn percent and at 100', () => {

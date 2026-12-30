@@ -67,7 +67,6 @@ test('PermissionPrompt.allowedTools and its sync path are gone', () => {
 })
 
 test('unused props and types are gone', () => {
-  assert.doesNotMatch(read('components/sessions/DetailActionsMenu.vue'), /showCopyId/)
   for (const p of walk(SRC)) assert.doesNotMatch(readFileSync(p, 'utf8'), /show-copy-id/, p)
   assert.doesNotMatch(read('components/settings/ModelSourceHint.vue'), /accountId/)
   assert.doesNotMatch(read('lib/calendarGrid.ts'), /\bWeekdayKey\b/)

@@ -26,7 +26,7 @@ async function loadMarkdown(): Promise<MarkdownEngine | null> {
     applyTableAlign(_md)
     guardMarkdownImages(_md)
     // Raw HTML can still carry <img src=https:…>, srcset or SVG <image href>.
-    // A private instance keeps the hook off the shared DOMPurify (Slack uses it).
+    // A private instance keeps the hook off the shared DOMPurify.
     const purify = DOMPurify(window)
     purify.addHook('uponSanitizeAttribute', dropRemoteMediaAttr)
     purify.addHook('uponSanitizeAttribute', dropPreviewClassAttr)

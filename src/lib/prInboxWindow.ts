@@ -1,7 +1,7 @@
 // Opens THE PR Inbox window (views/PrInboxWindow.vue, `?prInboxWindow=1`): the
 // PR review inbox on its own OS window, so it can sit beside a running session
 // or on a second monitor. There is only ever ONE such window (fixed label);
-// opening it again focuses it. Mirrors lib/slackWindow.ts.
+// opening it again focuses it.
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { trackWindowForTray } from '@/lib/tray'
 import type { ScreenTarget } from '@/lib/detachedScreens'
@@ -30,7 +30,7 @@ export const prInboxTarget: ScreenTarget = {
  * Emitted by the PR Inbox window; the main window focuses itself and navigates
  * (the pop-out has no router of the app) — e.g. to /projects for "Add to
  * puppeteer". Handled in App.vue. Opening a review run goes through
- * WINDOW_OPEN_RUN of lib/sessionLinks instead, like the Slack window.
+ * WINDOW_OPEN_RUN of lib/sessionLinks instead.
  */
 export const PR_INBOX_WINDOW_OPEN_ROUTE = 'pr-inbox-window:open-route'
 

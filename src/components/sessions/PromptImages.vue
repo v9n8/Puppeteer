@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The images attached to a sent prompt (RT-24): thumbnails in the bubble, and a
-// full-window viewer on click, after SlackImageLightbox: Esc or a click on the
+// full-window viewer on click: Esc or a click on the
 // backdrop closes it, ‹ / › (and the arrow keys) step through the images.
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'

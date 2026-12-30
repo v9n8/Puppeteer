@@ -27,7 +27,6 @@ export function windowNameFor(windowLabel: string, osTitle: string, t: Translate
   if (windowLabel === 'item-create') return meaningful || t('tray.newItem')
   // The Notes window; never a note's title (it may show the vault).
   if (windowLabel === 'secret-notes') return t('tray.noteListWindow')
-  if (windowLabel === 'slack-threads') return meaningful || t('slackThread.window.title')
   if (windowLabel === 'pr-inbox') return meaningful || t('prInbox.window.title')
   if (windowLabel === 'calendar') return meaningful || t('calendar.window.title')
   // Its title is the "Settings › group › section" trail; the switcher just says Settings.

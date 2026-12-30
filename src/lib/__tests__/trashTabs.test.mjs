@@ -34,15 +34,15 @@ function item(id, kind, extra = {}) {
   }
 }
 
-test('tabs: sessions first, then the four kind tabs', () => {
-  assert.deepEqual([...TRASH_TABS], ['sessions', 'notes', 'threads', 'schedules', 'config'])
+test('tabs: sessions first, then the three kind tabs', () => {
+  assert.deepEqual([...TRASH_TABS], ['sessions', 'notes', 'schedules', 'config'])
 })
 
-test('tabOfKind: note/thread/schedule have their tab, every other kind (even unknown) goes to config', () => {
+test('tabOfKind: note/schedule have their tab, every other kind (even unknown) goes to config', () => {
   assert.equal(tabOfKind('note'), 'notes')
-  assert.equal(tabOfKind('thread'), 'threads')
   assert.equal(tabOfKind('schedule'), 'schedules')
-  for (const kind of ['mcp_server', 'vps_server', 'response_style', 'session_flag', 'repo', 'brand_new', 'constructor', '']) {
+  // 'thread': a kind of the removed Threads module.
+  for (const kind of ['mcp_server', 'vps_server', 'response_style', 'session_flag', 'repo', 'thread', 'brand_new', 'constructor', '']) {
     assert.equal(tabOfKind(kind), 'config', kind)
   }
 })
@@ -50,12 +50,14 @@ test('tabOfKind: note/thread/schedule have their tab, every other kind (even unk
 test('parseTrashTab: a stored tab is kept, anything else falls back to the first tab', () => {
   for (const tab of TRASH_TABS) assert.equal(parseTrashTab(tab), tab)
   for (const junk of [null, undefined, '', 'Notes', 'trash', '"notes"', 'toString']) assert.equal(parseTrashTab(junk), 'sessions')
+  // The Threads tab a user had open before Threads was removed.
+  assert.equal(parseTrashTab('threads'), 'sessions')
 })
 
 test('itemsOfTab keeps only the items listed in that tab', () => {
   const items = [item('a', 'note'), item('b', 'repo'), item('c', 'unknown_kind'), item('d', 'thread')]
   assert.deepEqual(itemsOfTab(items, 'notes').map((i) => i.id), ['a'])
-  assert.deepEqual(itemsOfTab(items, 'config').map((i) => i.id), ['b', 'c'])
+  assert.deepEqual(itemsOfTab(items, 'config').map((i) => i.id), ['b', 'c', 'd'])
   assert.deepEqual(itemsOfTab(items, 'schedules'), [])
 })
 
@@ -112,16 +114,16 @@ test('sessionsTabCount: sessions + trashed projects; while searching, matched ro
 
 test('tabCounts: per-tab numbers; a failed source counts as null', () => {
   const items = [item('a', 'note'), item('b', 'note'), item('c', 'repo'), item('d', 'mystery')]
-  assert.deepEqual(tabCounts({ sessions: 3, items }), { sessions: 3, notes: 2, threads: 0, schedules: 0, config: 2 })
-  assert.deepEqual(tabCounts({ sessions: null, items }), { sessions: null, notes: 2, threads: 0, schedules: 0, config: 2 })
-  assert.deepEqual(tabCounts({ sessions: 1, items: null }), { sessions: 1, notes: null, threads: null, schedules: null, config: null })
+  assert.deepEqual(tabCounts({ sessions: 3, items }), { sessions: 3, notes: 2, schedules: 0, config: 2 })
+  assert.deepEqual(tabCounts({ sessions: null, items }), { sessions: null, notes: 2, schedules: 0, config: 2 })
+  assert.deepEqual(tabCounts({ sessions: 1, items: null }), { sessions: 1, notes: null, schedules: null, config: null })
 })
 
 test('tabsTotal sums the known counts; nonEmptyTabs lists the tabs with something in them, in tab order', () => {
-  const counts = { sessions: 4, notes: null, threads: 0, schedules: 1, config: 2 }
+  const counts = { sessions: 4, notes: null, schedules: 1, config: 2 }
   assert.equal(tabsTotal(counts), 7)
   assert.deepEqual(nonEmptyTabs(counts), ['sessions', 'schedules', 'config'])
-  assert.equal(tabsTotal({ sessions: null, notes: null, threads: null, schedules: null, config: null }), 0)
+  assert.equal(tabsTotal({ sessions: null, notes: null, schedules: null, config: null }), 0)
 })
 
 test('kindsOfItems: distinct kinds, first seen first', () => {
@@ -136,11 +138,11 @@ test('purgeTargets: one tab takes only its blocks or kinds; the confirm count co
   const sessions = purgeTargets('sessions', { groups, items })
   assert.equal(sessions.groups, groups)
   assert.deepEqual(sessions.kinds, [])
-  assert.deepEqual(sessions.counts, { sessions: 5, notes: 0, threads: 0, schedules: 0, config: 0 })
+  assert.deepEqual(sessions.counts, { sessions: 5, notes: 0, schedules: 0, config: 0 })
   const config = purgeTargets('config', { groups, items })
   assert.deepEqual(config.groups, [])
   assert.deepEqual(config.kinds, ['repo', 'vps_server'])
-  assert.deepEqual(config.counts, { sessions: 0, notes: 0, threads: 0, schedules: 0, config: 2 })
+  assert.deepEqual(config.counts, { sessions: 0, notes: 0, schedules: 0, config: 2 })
   assert.deepEqual(config.skipped, [])
 })
 
@@ -150,7 +152,7 @@ test('purgeTargets all: a source that failed to load is skipped and named, the o
   const noItems = purgeTargets('all', { groups, items: null })
   assert.equal(noItems.groups, groups)
   assert.deepEqual(noItems.kinds, [])
-  assert.deepEqual(noItems.skipped, ['notes', 'threads', 'schedules', 'config'])
+  assert.deepEqual(noItems.skipped, ['notes', 'schedules', 'config'])
   const noSessions = purgeTargets('all', { groups: null, items })
   assert.deepEqual(noSessions.groups, [])
   assert.deepEqual(noSessions.kinds, ['note', 'repo'])
@@ -169,8 +171,8 @@ test('purgeTrash: a failing kind keeps the leftovers of the sessions and of the 
       return { leftovers: kind === 'note' ? ['/n/a.md'] : [], errors: [] }
     },
   }
-  const report = await purgeTrash({ groups: [{}, {}], kinds: ['repo', 'note', 'thread'] }, purgers)
-  assert.deepEqual(calls, ['groups:2', 'repo', 'note', 'thread'])
+  const report = await purgeTrash({ groups: [{}, {}], kinds: ['repo', 'note', 'schedule'] }, purgers)
+  assert.deepEqual(calls, ['groups:2', 'repo', 'note', 'schedule'])
   assert.deepEqual(report, { transcripts: ['/t/run1.jsonl'], files: ['/n/a.md'], errors: ['repo purge failed'] })
 })
 
@@ -207,9 +209,9 @@ test('purgeNotices: "done" only when nothing failed, stayed on disk or was skipp
 
 test('purgeNotices: skipped tabs after a failed step do not claim the rest was emptied', () => {
   const failed = { transcripts: [], files: [], errors: ['database is locked'] }
-  assert.deepEqual(purgeNotices(failed, ['notes', 'threads']), [
+  assert.deepEqual(purgeNotices(failed, ['notes', 'schedules']), [
     { type: 'error', text: 'database is locked' },
-    { type: 'skipped', tabs: ['notes', 'threads'], afterErrors: true },
+    { type: 'skipped', tabs: ['notes', 'schedules'], afterErrors: true },
   ])
   const leftoversOnly = { transcripts: [], files: ['/f'], errors: [] }
   assert.deepEqual(purgeNotices(leftoversOnly, ['notes']).at(-1), { type: 'skipped', tabs: ['notes'], afterErrors: false })

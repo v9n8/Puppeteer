@@ -81,3 +81,13 @@ export function backendErrorMessage(err: unknown, t: Translate): string | null {
 export function backendErrorText(err: unknown, t: Translate): string {
   return featureErrorMessage(err, t) ?? backendErrorMessage(err, t) ?? String(err)
 }
+
+/**
+ * Command errors are `"<code>: <detail>"`; returns the code part, or null when
+ * the message does not look like one (plain engine / IPC error).
+ */
+export function errorCode(e: unknown): { code: string | null; detail: string } {
+  const msg = String(e instanceof Error ? e.message : e)
+  const m = /^([a-z_]+):\s*(.*)$/s.exec(msg)
+  return m ? { code: m[1], detail: m[2] } : { code: null, detail: msg }
+}

@@ -55,12 +55,6 @@ export type FeatureTree = ModuleState[]
 export const NOTES_SCREEN_FEATURE = 'productivity.notes|productivity.secret_vault'
 
 /**
- * Settings → Channels and the Threads screen: there while any chat source is on.
- * Every entry point to the screen uses this one id so they cannot drift (DV-90).
- */
-export const CHANNELS_FEATURE = ['integrations.slack', 'integrations.discord', 'integrations.telegram'].join('|')
-
-/**
  * Whether a module (`productivity`) or prop (`productivity.notes`) is on.
  * A prop inside a module that is off is already off in the tree; a prop with a
  * missing dependency stays on (degraded). An id the tree does not know is off.
@@ -134,7 +128,6 @@ export const MENU_ACTION_FEATURES: Readonly<Record<string, string>> = {
   'file.newNote': 'productivity.notes',
   'window.noteList': 'productivity.notes',
   'window.secretNotes': 'productivity.secret_vault',
-  'window.slackThreads': CHANNELS_FEATURE,
   'view.commandPalette': 'app.command_palette',
 }
 
@@ -164,7 +157,6 @@ const POPOUT_FEATURES: readonly (readonly [string, string])[] = [
   ['calendarWindow', 'productivity.calendar'],
   // THE Notes window: regular notes, the vault, or both.
   ['secretNotesWindow', NOTES_SCREEN_FEATURE],
-  ['slackWindow', CHANNELS_FEATURE],
   ['statsWindow', 'usage.stats'],
 ]
 
@@ -239,11 +231,9 @@ export function featureRows(tree: FeatureTree): ModuleRow[] {
  * id against the backend registry.
  */
 export const ENTRY_FEATURES = {
-  'run.linkedSlack': ['integrations.slack'],
   'run.linkedNotes': ['productivity.notes'],
   'run.conductorPanel': ['orchestration.conductor'],
   'item.note': ['productivity.notes'],
-  'capture.slack': ['integrations.slack'],
   'capture.note': ['productivity.notes'],
   'note.makeSecret': ['productivity.secret_vault'],
 } as const satisfies Record<string, readonly string[]>
@@ -253,14 +243,6 @@ export type GatedEntry = keyof typeof ENTRY_FEATURES
 /** Every feature `entry` needs is on. */
 export function entryOn(tree: FeatureTree, entry: GatedEntry): boolean {
   return ENTRY_FEATURES[entry].every((id) => isFeatureOn(tree, id))
-}
-
-/**
- * The tab (or filter) to show: `current` while it is still offered, else the
- * first one offered, `null` when none is.
- */
-export function pickAvailable<K extends string>(current: K, offered: readonly K[]): K | null {
-  return offered.includes(current) ? current : (offered[0] ?? null)
 }
 
 /** Where every turned-away destination lands (router guard, App.vue). */

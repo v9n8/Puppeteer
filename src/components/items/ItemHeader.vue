@@ -13,7 +13,7 @@ import { useI18n } from 'vue-i18n'
 import { Check, Copy, LockKeyhole, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-vue-next'
 import { Button, DropdownItem, DropdownMenu } from '@/components/ui'
 import NotePanelHeader from '@/components/notes/NotePanelHeader.vue'
-import { formatFullDate } from '@/lib/slackThreadUtils'
+import { formatFullDate } from '@/lib/dateFormat'
 import type { Note } from '@/stores/notes'
 import { useProjectsStore } from '@/stores/projects'
 

@@ -451,10 +451,8 @@
     "links": {
       "title": "Links: {parts}",
       "titleNone": "Links of this session — none yet",
-      "slackGroup": "Slack threads · {n}",
       "noteGroup": "Notes · {n}",
       "parts": {
-        "slack": "{n} Slack thread | {n} Slack threads",
         "notes": "{n} note | {n} notes"
       }
     }

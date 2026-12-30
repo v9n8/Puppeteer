@@ -104,10 +104,7 @@
       "secret_vault": "Secret notes (vault)"
     },
     "integrations": {
-      "google": "Google account (Drive, Gmail, Calendar)",
-      "slack": "Slack",
-      "discord": "Discord",
-      "telegram": "Telegram"
+      "google": "Google account (Drive, Gmail, Calendar)"
     },
     "infra_access": {
       "vps": "VPS / SSH servers",
@@ -146,6 +143,9 @@
       "orchestration": {
         "schedules": "Starts agent runs on a timer, also while you are away.",
         "dev_servers": "Starts and stops processes declared in each project's repo."
+      },
+      "code_hosting": {
+        "mentions": "Reads the GitHub notifications of every GitHub account you added, in the background, to list where someone mentioned you."
       }
     }
   }

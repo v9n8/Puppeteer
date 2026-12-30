@@ -14,10 +14,8 @@ import { composerDefaults } from '@/lib/composerChips'
 import { type Project } from '@/stores/projects'
 import { useMcpServersStore, type ProjectBuiltinMcp, type ProjectMcpServer } from '@/stores/mcpServers'
 import { useAppSettingsStore } from '@/stores/appSettings'
-import { parentLock, slackOnForProject, switchView } from '@/lib/configLock'
+import { parentLock, switchView } from '@/lib/configLock'
 import { isConnectorServer } from '@/lib/mcpDiscovery'
-import { useFeaturesStore } from '@/stores/features'
-import ProjectSlackDm from '@/components/projects/ProjectSlackDm.vue'
 import ProjectMcpConnections from '@/components/projects/ProjectMcpConnections.vue'
 import { settingsLocation } from '@/lib/settingsSections'
 import { BUILTIN_PREFIX } from '@/lib/mcpRows'
@@ -37,7 +35,6 @@ const { toast } = useToast()
 const { toastError } = useFeatureErrorToast()
 const mcpStore = useMcpServersStore()
 const appSettings = useAppSettingsStore()
-const features = useFeaturesStore()
 
 const projectId = computed(() => props.project.id)
 
@@ -229,8 +226,5 @@ watch(() => mcpStore.revision, () => { void loadProjectMcpServers() })
     </div>
   </Card>
   <ProjectMcpConnections :project-id="projectId" />
-  <!-- Only while Slack threads are on (integrations.slack) and Slack is on for the project;
-       its stored opt-in comes back with them. -->
-  <ProjectSlackDm v-if="!loadingMcp && features.isOn('integrations.slack') && slackOnForProject(mcpServers)" :project="project" />
 </div>
 </template>

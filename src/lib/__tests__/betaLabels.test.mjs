@@ -10,17 +10,17 @@ import { SETTINGS_SECTIONS, sectionBeta } from '../settingsSections.ts'
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')
 const json = (path) => JSON.parse(read(path))
 
-test('NAV_ROUTES: exactly Schedules, Calendar, Threads and Servers are beta', () => {
+test('NAV_ROUTES: exactly Schedules, Calendar and Servers are beta', () => {
   const beta = read('lib/navigation.ts')
     .split('\n')
     .filter((l) => /^\s*\{ path: '/.test(l) && /\bbeta: true\b/.test(l))
     .map((l) => l.match(/path: '([^']+)'/)[1])
-  assert.deepEqual(beta.sort(), ['/calendar', '/schedules', '/servers', '/slack'])
+  assert.deepEqual(beta.sort(), ['/calendar', '/schedules', '/servers'])
 })
 
-test('SETTINGS_SECTIONS: only Channels and Devices carry a beta mark', () => {
+test('SETTINGS_SECTIONS: only Devices carries a beta mark', () => {
   const marks = Object.fromEntries(SETTINGS_SECTIONS.map((s) => [s.id, sectionBeta(s.id)]).filter(([, b]) => b))
-  assert.deepEqual(marks, { channels: true, devices: 'remote' })
+  assert.deepEqual(marks, { devices: 'remote' })
   for (const s of SETTINGS_SECTIONS) {
     if (!(s.id in marks)) assert.equal(sectionBeta(s.id), undefined, s.id)
   }
@@ -68,12 +68,8 @@ test('Settings nav reads the flag, not the section id', () => {
   assert.doesNotMatch(src, /s\.id === 'devices'/)
 })
 
-test('every beta screen and section head renders BetaBadge', () => {
-  for (const f of [
-    'views/SchedulesView.vue', 'views/CalendarView.vue', 'views/SlackView.vue',
-    'views/SlackThreadsWindow.vue', 'views/ServersView.vue',
-    'components/settings/ChannelsSettings.vue',
-  ]) {
+test('every beta screen renders BetaBadge', () => {
+  for (const f of ['views/SchedulesView.vue', 'views/CalendarView.vue', 'views/ServersView.vue']) {
     assert.match(read(f), /<BetaBadge\b/, f)
   }
 })
@@ -86,9 +82,8 @@ test('BetaBadge is rendered by exactly the known files, so no other item gains o
     .sort()
   assert.deepEqual(found, [
     'components/FeaturesSettings.vue', 'components/RemoteIndicator.vue',
-    'components/app/SidebarNavItem.vue', 'components/settings/ChannelsSettings.vue',
+    'components/app/SidebarNavItem.vue',
     'views/CalendarView.vue', 'views/SchedulesView.vue', 'views/ServersView.vue', 'views/SettingsView.vue',
-    'views/SlackThreadsWindow.vue', 'views/SlackView.vue',
   ])
 })
 

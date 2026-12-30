@@ -17,7 +17,6 @@ import DevicesSettings, { type DevicesTab } from '@/components/DevicesSettings.v
 import FeaturesSettings from '@/components/FeaturesSettings.vue'
 import GeneralSettings from '@/components/settings/GeneralSettings.vue'
 import ConnectionsSettings from '@/components/settings/ConnectionsSettings.vue'
-import ChannelsSettings from '@/components/settings/ChannelsSettings.vue'
 import EnginesSettings from '@/components/settings/EnginesSettings.vue'
 import SessionDefaultsSettings from '@/components/settings/SessionDefaultsSettings.vue'
 import TranslateSettings from '@/components/settings/TranslateSettings.vue'
@@ -50,7 +49,6 @@ import { openSettingsWindow } from '@/lib/settingsWindow'
 import { errorText } from '@/lib/featureGate'
 import type { ScreenTarget } from '@/lib/detachedScreens'
 import type { ConnectionFilter } from '@/lib/connectionTypes'
-import type { ChannelFilter } from '@/lib/channelTypes'
 import type { SearchEntry } from '@/lib/settingsSearch'
 import { useBudgetStore } from '@/stores/budget'
 
@@ -84,7 +82,6 @@ const activeSection = computed<SettingsSectionId>(() => place.value.section)
 const devicesTab = ref<DevicesTab>('remote')
 const shortcutsTab = ref<ShortcutsTab>('keymap')
 const connectionsFilter = ref<ConnectionFilter>('all')
-const channelsFilter = ref<ChannelFilter>('all')
 // The Limits tab is not in the URL: the search sets it before it opens the section.
 const limitsTab = ref<LimitsTab>('context')
 // Same for Routing; it is unmounted when another section opens but this ref is not, so reset it there.
@@ -93,8 +90,6 @@ watch(place, (p) => {
   if (p.devicesTab) devicesTab.value = p.devicesTab
   if (p.shortcutsTab) shortcutsTab.value = p.shortcutsTab
   if (p.connectionsFilter) connectionsFilter.value = p.connectionsFilter
-  // An unknown or missing `?type=` lands on All, not on the last filter.
-  if (p.section === 'channels') channelsFilter.value = p.channelsFilter ?? 'all'
   if (p.section !== 'routing') routingTab.value = 'config'
 }, { immediate: true })
 // A link naming a row (`?row=`, e.g. the session bar's "Hooks off" popup) lights it once the
@@ -117,7 +112,6 @@ const currentPlace = computed<SettingsPlace>(() => {
   if (p.section === 'devices') p.devicesTab = devicesTab.value
   if (p.section === 'shortcuts') p.shortcutsTab = shortcutsTab.value
   if (p.section === 'connections' && connectionsFilter.value !== 'all') p.connectionsFilter = connectionsFilter.value
-  if (p.section === 'channels' && channelsFilter.value !== 'all') p.channelsFilter = channelsFilter.value
   return p
 })
 
@@ -336,7 +330,6 @@ const mergePath = computed(() => settingsHref(settingsLocation(currentPlace.valu
 
         <GeneralSettings v-show="activeSection === 'general'" />
         <ConnectionsSettings v-show="activeSection === 'connections'" :active="activeSection === 'connections'" v-model:filter="connectionsFilter" />
-        <ChannelsSettings v-if="activeSection === 'channels'" v-model:filter="channelsFilter" @open-place="openPlace($event)" />
         <EnginesSettings v-show="activeSection === 'engines'" @open-section="openPlace({ section: $event })" />
         <SessionDefaultsSettings v-show="activeSection === 'ai'" @open-section="openPlace({ section: $event })" />
         <ResponseStylesSettings v-if="activeSection === 'styles'" />

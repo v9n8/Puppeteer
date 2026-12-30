@@ -209,7 +209,7 @@ function onOpenUrl(url: string) {
            space the moment the question panel appears/disappears — no
            intermediate frame where the column is stuck at a fixed width). -->
       <div class="relative flex-1 flex flex-col overflow-hidden min-w-0 min-h-0">
-      <!-- ⌘F bar floats over the top-right of the log (like the Slack thread);
+      <!-- ⌘F bar floats over the top-right of the log;
            the hits of the whole log hang under it (history pane, or a live
            pane with older records not loaded). -->
       <div v-if="findOpen" class="absolute top-2 right-4 z-20 flex w-fit max-w-[calc(100%-2rem)] flex-col gap-2">

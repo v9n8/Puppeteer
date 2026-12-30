@@ -12,7 +12,7 @@
 // It is its own webview with its own Pinia: the inbox, GitHub accounts and app
 // settings load fresh here (PrInboxView's onMounted; App.vue's pop-out path for
 // settings / theme / language). The overlay hosts the screen relies on
-// (confirm dialog, toasts) are mounted here, like SlackThreadsWindow.
+// (confirm dialog, toasts) are mounted here.
 import { watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { getCurrentWindow } from '@tauri-apps/api/window'

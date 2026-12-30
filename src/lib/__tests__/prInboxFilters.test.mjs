@@ -24,7 +24,7 @@ import {
   sanitizeBotLogins,
   sanitizeFilters,
 } from '../prInboxFilters.ts'
-import { AVATAR_TONES, avatarTone } from '../slackThreadUtils.ts'
+import { AVATAR_TONES, avatarTone } from '../avatarTone.ts'
 
 let seq = 0
 function pr(extra = {}) {

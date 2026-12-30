@@ -1,7 +1,7 @@
 // AO-09: after an inline rename ends by keyboard, focus goes back to the rename button
-// (Slack thread pencil, session name button) instead of falling to <body>. A blur-commit
+// (session name button) instead of falling to <body>. A blur-commit
 // must not steal focus from wherever the user clicked.
-// Source-scan checks, like slackThreadRenameA11y.test.mjs.
+// Source-scan checks.
 // Run: node --test src/lib/__tests__/renameFocusReturn.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -23,35 +23,6 @@ function bodyOf(src, head) {
 }
 
 const RETURN = (el) => `returnFocusFrom(null, ${el}, document, { lostToBody: true })`
-
-const header = read('components/slack/SlackThreadHeader.vue')
-const headerTpl = header.slice(header.indexOf('<template>'))
-
-test('Slack header: the pencil is focused again once renaming ends', () => {
-  assert.match(header, /import \{ returnFocusFrom \} from '@\/lib\/dialogFocus'/)
-  const body = bodyOf(header, 'watch(() => props.renaming')
-  assert.ok(body.includes('nextTick'), 'waits for the pencil to render')
-  assert.ok(body.includes(RETURN('renameBtn.value?.$el')), 'lostToBody return on the pencil')
-  const pencil = (headerTpl.match(/<Button\b(?:[^>"']|"[^"]*"|'[^']*')*>/g) ?? []).find((tag) =>
-    tag.includes(`@click="emit('startRename')"`),
-  )
-  assert.ok(pencil?.includes('ref="renameBtn"'), 'the pencil Button carries the ref')
-})
-
-test('Slack header: only Enter / Esc return focus, never a blur-commit or IME', () => {
-  const input = headerTpl.match(/<InlineRenameInput\b(?:[^>"']|"[^"]*"|'[^']*')*>/)?.[0] ?? ''
-  assert.ok(input.includes('@keydown="onTitleKeydown"'), 'keydown listener on the rename input')
-  assert.match(header, /import \{ isImeKey \} from '@\/lib\/imeKey'/)
-  const key = bodyOf(header, 'function onTitleKeydown')
-  assert.match(key, /if \(isImeKey\(e\)\) return/, 'IME guard')
-  assert.match(key, /'Enter'/)
-  assert.match(key, /'Escape'/)
-  assert.match(key, /endedByKey = true/)
-  const body = bodyOf(header, 'watch(() => props.renaming')
-  assert.match(body, /if \(now\) \{\s+endedByKey = false/, 'a new rename starts with a clean flag')
-  assert.match(body, /const byKey = endedByKey\s+endedByKey = false/, 'the flag is consumed once')
-  assert.match(body, /if \(byKey\) void nextTick\(\(\) => returnFocusFrom\(/, 'return is gated by the key flag')
-})
 
 test('Session title: save and cancel return focus to the name button, a session switch does not', () => {
   const src = read('components/sessions/SessionTitle.vue')

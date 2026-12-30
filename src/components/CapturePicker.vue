@@ -1,34 +1,23 @@
 <script setup lang="ts">
-// "Insert Slack thread / note" picker for the chat composer, built on
-// DropdownMenu. Picking an item does NOT paste its content: it emits a
-// one-line reference — `[Slack] <title> (id: …)` or `[Note] <title> (id: …)` —
-// and the AI resolves the id through the puppeteer MCP tools when it needs more.
+// "Insert a note" picker for the chat composer, built on DropdownMenu.
+// Picking a note does NOT paste its content: it emits a one-line reference —
+// `[Note] <title> (id: …)` — and the AI resolves the id through the puppeteer
+// MCP tools when it needs more.
 //
 // The host inserts the emitted text at the caret (own line, focus, never
 // sends). The picked item is also reported
 // (`picked`) so the host can link it to its session.
 //
-// A segmented All | Slack | Note filter (remembered in localStorage) narrows
-// the kind. A kind whose feature is off is left out; with both off, no picker.
-// Rows: the run's project first, then the rest; newest first. The search box
-// filters title / channel / workspace / thread preview / note body; ↑ ↓ move, Enter inserts. Slack rows not yet `ready` carry
-// their status mark (spinner / error).
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+// With Notes off, no picker. Rows: the run's project first, then the rest;
+// newest first. The search box filters title / note body; ↑ ↓ move, Enter inserts.
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { listen, type UnlistenFn } from '@tauri-apps/api/event'
-import { Inbox, Search, Slack, StickyNote } from 'lucide-vue-next'
-import { Button, DropdownLabel, DropdownMenu, SegmentedControl, type SegmentedOption } from '@/components/ui'
+import { Inbox, Search, StickyNote } from 'lucide-vue-next'
+import { Button, DropdownLabel, DropdownMenu } from '@/components/ui'
 import { linkReference, type LinkTarget } from '@/lib/sessionLinks'
-import SlackStatusIcon from '@/components/slack/SlackStatusIcon.vue'
 import { firstLine, relativeAge } from '@/lib/itemText'
-import {
-  SLACK_THREADS_CHANGED,
-  useSlackThreadsStore,
-  type SlackThreadSummary,
-} from '@/stores/slackThreads'
 import { useNotesStore, type Note } from '@/stores/notes'
 import { useFeaturesStore } from '@/stores/features'
-import { pickAvailable, type GatedEntry } from '@/lib/featureGate'
 
 const props = defineProps<{
   /** The run's project: its items are listed first. */
@@ -43,27 +32,10 @@ const emit = defineEmits<{
   picked: [target: LinkTarget]
 }>()
 
-type PickKind = 'slack' | 'note'
-type Filter = 'all' | PickKind
-const FILTER_STORAGE_KEY = 'puppeteer.capturePicker.filter'
-const FILTERS: Filter[] = ['all', 'slack', 'note']
-const KIND_ICON = { slack: Slack, note: StickyNote } as const
-const KIND_ENTRY: Record<PickKind, GatedEntry> = { slack: 'capture.slack', note: 'capture.note' }
-
-function loadFilter(): Filter {
-  try {
-    const v = localStorage.getItem(FILTER_STORAGE_KEY)
-    return FILTERS.includes(v as Filter) ? (v as Filter) : 'all'
-  } catch {
-    return 'all'
-  }
-}
-
-/** One row of any kind; `reference` is what gets inserted. */
+/** One row; `reference` is what gets inserted. */
 interface PickItem {
   key: string
-  kind: PickKind
-  /** The thread / note id. */
+  /** The note id. */
   id: string
   title: string
   meta: string
@@ -74,56 +46,21 @@ interface PickItem {
   hay: string
   /** Inserted as-is. */
   reference: string
-  /** Slack only: the thread, for its status mark. */
-  thread?: SlackThreadSummary
 }
 
 const { t } = useI18n()
-const slack = useSlackThreadsStore()
 const notes = useNotesStore()
 const features = useFeaturesStore()
 
-/** Kinds whose feature is on: the others get no chip, no rows, no fetch. */
-const kinds = computed(() => (['slack', 'note'] as const).filter((k) => features.allows(KIND_ENTRY[k])))
+/** Notes off: no picker, no fetch. */
+const notesOn = computed(() => features.allows('capture.note'))
 
-const open = ref(false)
 const query = ref('')
-const savedFilter = ref<Filter>(loadFilter())
-/** The remembered filter, or "All" while its kind is off. */
-const filter = computed<Filter>(() => pickAvailable(savedFilter.value, ['all', ...kinds.value]) ?? 'all')
-const filterOptions = computed<SegmentedOption<Filter>[]>(() =>
-  (['all', ...kinds.value] as Filter[]).map((f) => ({
-    value: f,
-    label: t(`capture.picker.${f}`),
-    icon: f === 'all' ? undefined : KIND_ICON[f],
-  })),
-)
 const active = ref(0)
 const searchEl = ref<HTMLInputElement | null>(null)
 const rowEls = ref<HTMLButtonElement[]>([])
-let unlisten: UnlistenFn[] = []
 
-// ── Rows per kind ───────────────────────────────────────────────────────────
-
-function slackItem(th: SlackThreadSummary): PickItem {
-  const title = th.title.trim() || t('slackThread.untitled')
-  const channel = th.channel ? `#${th.channel}` : th.channelId ? `#${th.channelId}` : ''
-  const meta = [channel]
-  if (th.fileCount > 0) meta.push(`📎${th.fileCount}`)
-  meta.push(relativeAge(th.updatedAt))
-  return {
-    key: `slack:${th.id}`,
-    id: th.id,
-    kind: 'slack',
-    title,
-    meta: meta.filter(Boolean).join(' · '),
-    projectId: th.projectId,
-    sortAt: th.updatedAt,
-    hay: `${th.title}\n${th.channel ?? ''}\n${th.workspace ?? ''}\n${th.preview}`.toLowerCase(),
-    reference: reference('slack', th.id, title),
-    thread: th,
-  }
-}
+// ── Rows ────────────────────────────────────────────────────────────────────
 
 function noteItem(n: Note): PickItem {
   const title = n.title.trim() || firstLine(n.content) || t('item.untitled')
@@ -132,7 +69,6 @@ function noteItem(n: Note): PickItem {
   return {
     key: `note:${n.id}`,
     id: n.id,
-    kind: 'note',
     title,
     meta: [preview, relativeAge(n.updated_at)].filter(Boolean).join(' · '),
     projectId: n.project_id,
@@ -147,17 +83,12 @@ const reference = linkReference
 
 // ── Filtering / grouping ────────────────────────────────────────────────────
 
-const allItems = computed<PickItem[]>(() => [
-  ...(kinds.value.includes('slack') ? slack.threads.map(slackItem) : []),
-  ...(kinds.value.includes('note') ? notes.notes.map(noteItem) : []),
-])
-
-/** The current kind, before the search: what "nothing here yet" is judged on. */
-const ofFilter = computed(() => allItems.value.filter((it) => filter.value === 'all' || it.kind === filter.value))
+/** Every note, before the search: what "nothing here yet" is judged on. */
+const allItems = computed<PickItem[]>(() => (notesOn.value ? notes.notes.map(noteItem) : []))
 
 const filtered = computed(() => {
   const q = query.value.trim().toLowerCase()
-  return q ? ofFilter.value.filter((it) => it.hay.includes(q)) : ofFilter.value
+  return q ? allItems.value.filter((it) => it.hay.includes(q)) : allItems.value
 })
 
 const byNewest = (a: PickItem, b: PickItem) => b.sortAt.localeCompare(a.sortAt)
@@ -183,40 +114,16 @@ const groups = computed(() => {
 /** Flat order of the rendered rows, for keyboard navigation. */
 const flat = computed(() => groups.value.flatMap((g) => g.items))
 
-/** "Nothing here yet" for the current kind. */
-const emptyText = computed(() => {
-  switch (filter.value) {
-    case 'slack':
-      return t('slackThread.sidebar.empty')
-    case 'note':
-      return t('item.emptyNote')
-    default:
-      return t('capture.picker.empty')
-  }
-})
-
 function pick(it: PickItem) {
   emit('insert', it.reference)
-  emit('picked', { kind: it.kind, id: it.id })
-}
-
-function setFilter(next: Filter) {
-  savedFilter.value = next
-  try {
-    localStorage.setItem(FILTER_STORAGE_KEY, next)
-  } catch {
-    /* storage unavailable */
-  }
-  nextTick(() => searchEl.value?.focus())
+  emit('picked', { kind: 'note', id: it.id })
 }
 
 function refresh() {
-  if (kinds.value.includes('slack')) void slack.fetchList(null)
-  if (kinds.value.includes('note')) void notes.fetchNotes()
+  if (notesOn.value) void notes.fetchNotes()
 }
 
 function onOpenChange(value: boolean) {
-  open.value = value
   if (!value) return
   query.value = ''
   active.value = 0
@@ -241,33 +148,16 @@ function onSearchKeydown(e: KeyboardEvent) {
   }
 }
 
-watch([query, filter], () => {
+watch(query, () => {
   active.value = 0
 })
 watch(active, (i) => {
   rowEls.value[i]?.scrollIntoView({ block: 'nearest' })
 })
-
-onMounted(async () => {
-  try {
-    unlisten.push(
-      await listen(SLACK_THREADS_CHANGED, () => {
-        if (open.value && kinds.value.includes('slack')) void slack.fetchList(null)
-      }),
-    )
-  } catch {
-    /* running outside the Tauri shell */
-  }
-})
-
-onBeforeUnmount(() => {
-  unlisten.forEach((off) => off())
-  unlisten = []
-})
 </script>
 
 <template>
-  <DropdownMenu v-if="kinds.length" align="left" class="shrink-0" @update:open="onOpenChange">
+  <DropdownMenu v-if="notesOn" align="left" class="shrink-0" @update:open="onOpenChange">
     <template #trigger>
       <Button
         variant="ghost"
@@ -282,9 +172,8 @@ onBeforeUnmount(() => {
     </template>
 
     <div class="w-[22rem]">
-      <!-- Kind filter + search. Clicks stop here so they don't close the menu. -->
+      <!-- Search. Clicks stop here so they don't close the menu. -->
       <div class="mb-1 space-y-1" @click.stop>
-        <SegmentedControl :model-value="filter" :options="filterOptions" @update:model-value="setFilter" />
         <div class="relative">
           <Search
             class="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
@@ -303,11 +192,11 @@ onBeforeUnmount(() => {
 
       <div class="max-h-72 overflow-y-auto">
         <p
-          v-if="ofFilter.length === 0"
+          v-if="allItems.length === 0"
           class="px-2.5 py-4 text-center text-2xs text-muted-foreground"
           @click.stop
         >
-          {{ emptyText }}
+          {{ t('item.emptyNote') }}
         </p>
         <p
           v-else-if="flat.length === 0"
@@ -334,19 +223,11 @@ onBeforeUnmount(() => {
             @mouseenter="active = flat.indexOf(it)"
             @click="pick(it)"
           >
-            <component
-              :is="KIND_ICON[it.kind]"
-              class="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground"
-            />
+            <StickyNote class="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
             <span class="block min-w-0 flex-1">
               <span class="block w-full truncate text-sm text-popover-foreground">{{ it.title }}</span>
               <span class="block w-full truncate text-2xs text-muted-foreground">{{ it.meta }}</span>
             </span>
-            <SlackStatusIcon
-              v-if="it.thread && it.thread.fetchStatus !== 'ready'"
-              :thread="it.thread"
-              class="mt-0.5"
-            />
           </button>
         </template>
       </div>

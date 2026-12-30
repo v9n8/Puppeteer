@@ -18,7 +18,6 @@
   "mergeBack": "Move back to main window",
   "screenNames": {
     "notes": "Notes",
-    "slack": "Slack",
     "calendar": "Calendar",
     "prInbox": "PR Reviews",
     "secretNotes": "Secret notes",

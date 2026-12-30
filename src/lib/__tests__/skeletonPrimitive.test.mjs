@@ -11,9 +11,7 @@ import { fileURLToPath } from 'node:url'
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
 
 // File -> why its `animate-pulse` block is not a loading placeholder.
-const ALLOWED = {
-  'src/components/slack/SlackThreadBanner.vue': 'indeterminate progress bar (bg-primary), not a placeholder',
-}
+const ALLOWED = {}
 
 // A pulsing filled box: the shape of a hand-written skeleton. Any background
 // counts except a status dot's `bg-current`; pulsing text carries none. No `h-`

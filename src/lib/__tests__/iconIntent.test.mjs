@@ -26,8 +26,6 @@ const CASES = [
   ['components/settings/McpSuggestionsOverview.vue', 'mcp.discovery.reload', REFRESH],
   ['components/settings/McpSettings.vue', 'common.refresh', REFRESH],
   ['components/settings/MemorySettings.vue', 'memory.reload', REFRESH],
-  ['components/slack/SlackSidebar.vue', 'item.reload', REFRESH],
-  ['components/slack/SlackThreadHeader.vue', 'slackThread.header.refresh', REFRESH],
   ['views/LibraryView.vue', 'common.refresh', REFRESH],
   ['views/SchedulesView.vue', 'schedules.refresh', REFRESH],
   ['views/TrashView.vue', 'trash.refresh', REFRESH],

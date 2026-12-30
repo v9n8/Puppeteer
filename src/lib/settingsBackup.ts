@@ -78,7 +78,7 @@ export const BACKUP_SECTION_KEYS = [
   'mcpServers', 'vpsServers',
   'githubAccounts', 'gitlabAccounts', 'awsAccounts', 'azureAccounts', 'googleAccounts',
   'claudeAccounts', 'codexAccounts', 'notes', 'secretNotes', 'bookmarks', 'sessionFlags',
-  'archivedSessions', 'slackThreads', 'channelBots', 'projects', 'responseStyles', 'worktreeScripts',
+  'archivedSessions', 'projects', 'responseStyles', 'worktreeScripts',
 ] as const
 
 export function formatExportedAt(value: string) {

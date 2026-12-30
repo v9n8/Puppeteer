@@ -16,7 +16,6 @@
   "loadFailed": "Không tải được danh sách Session: {error}",
   "needProject": "Hãy chọn Project trước — danh sách Session ở đây thuộc Project đó.",
   "pickerLinkFailed": "Không liên kết được với Session này: {error}",
-  "openSlack": "Mở trong cửa sổ thread Slack",
   "openNote": "Mở trong cửa sổ Ghi chú",
   "linkedCount": "Đã liên kết với {n} Session",
   "emptyNotes": "Chưa có ghi chú nào liên kết với Session này."

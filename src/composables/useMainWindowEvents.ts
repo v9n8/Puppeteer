@@ -20,13 +20,8 @@ import { usePrInboxStore } from '@/stores/prInbox'
 import { CALENDAR_WINDOW_OPEN_ROUTE, type CalendarWindowOpenRoute } from '@/lib/calendarWindow'
 import { SCREEN_OPEN_ROUTE, type ScreenOpenRoute } from '@/lib/detachedScreens'
 import {
-  SLACK_WINDOW_OPEN_ROUTE,
-  type SlackWindowOpenRoute,
-} from '@/lib/slackWindow'
-import {
   WINDOW_NEW_SESSION,
   WINDOW_OPEN_RUN,
-  createdFromSource,
   linkTargetRun,
   type WindowNewSession,
   type WindowOpenRun,
@@ -95,9 +90,6 @@ export function useMainWindowEvents() {
   // Listener for the tray's "Background processes" row (lib/tray.ts).
   let unlistenTrayProcs: UnlistenFn | null = null
 
-  // Listener for the Slack threads window asking to navigate (e.g. to the MCP settings).
-  let unlistenSlackRoute: UnlistenFn | null = null
-
   // Listener for the PR Inbox window asking to navigate (e.g. "Add to puppeteer").
   let unlistenPrInboxRoute: UnlistenFn | null = null
   let unlistenPrInboxClick: UnlistenFn | null = null
@@ -105,7 +97,7 @@ export function useMainWindowEvents() {
   // Listener for a detachable screen's own window asking for its screen here ("Move back to main window").
   let unlistenScreenRoute: UnlistenFn | null = null
 
-  // Listeners for the Slack / Notes windows opening a linked session or
+  // Listeners for the Notes window opening a linked session or
   // starting a new one (lib/sessionLinks).
   let unlistenWindowRun: UnlistenFn | null = null
   let unlistenWindowNewSession: UnlistenFn | null = null
@@ -120,8 +112,8 @@ export function useMainWindowEvents() {
   // Marks a run's message queue when its turn ends (see listenMainWindowEvents).
   let unsubscribeQueueTurnEnd: (() => void) | null = null
 
-  // A session row in the menu-bar switcher (or a linked session in the Slack /
-  // Notes windows) was clicked: show the run where it lives — its own
+  // A session row in the menu-bar switcher (or a linked session in the
+  // Notes window) was clicked: show the run where it lives — its own
   // pop-out if it has one, otherwise this window. `projectHint` covers runs this
   // window never loaded.
   async function openRunFromTray(runId: string, projectHint?: string, preferMain = false) {
@@ -156,7 +148,7 @@ export function useMainWindowEvents() {
     }
   }
 
-  // A router-less pop-out (Slack threads / PR Inbox window) asked to show an app
+  // A router-less pop-out (PR Inbox window) asked to show an app
   // screen: bring this window forward and navigate. Only in-app paths.
   async function openRouteFromWindow(path: string | undefined) {
     if (!path || !path.startsWith('/')) return
@@ -195,7 +187,7 @@ export function useMainWindowEvents() {
       }
       draftsStore.set(runId, { text, images: [], files: [] })
       try {
-        await linkTargetRun(target, runId, createdFromSource(target.kind))
+        await linkTargetRun(target, runId, 'created_from_item')
       } catch (e) {
         // Best-effort: the session and its prefilled composer still open.
         console.warn('[links] linking the new session failed', e)
@@ -259,8 +251,6 @@ export function useMainWindowEvents() {
     unlistenTrayRun = null
     unlistenTrayProcs?.()
     unlistenTrayProcs = null
-    unlistenSlackRoute?.()
-    unlistenSlackRoute = null
     unlistenPrInboxRoute?.()
     unlistenPrInboxRoute = null
     unlistenPrInboxClick?.()
@@ -362,17 +352,8 @@ export function useMainWindowEvents() {
       // Ignore (e.g. running outside the Tauri shell during dev in a browser).
     }
 
-    // The Slack threads window has no router of this app: it asks the main window
-    // to focus itself and navigate (e.g. to the MCP settings when no token is set).
-    try {
-      unlistenSlackRoute = await listen<SlackWindowOpenRoute>(SLACK_WINDOW_OPEN_ROUTE, (e) => {
-        void openRouteFromWindow(e.payload?.path)
-      })
-    } catch {
-      // Ignore (e.g. running outside the Tauri shell during dev in a browser).
-    }
-
-    // Same for the PR Inbox window (e.g. "Add to puppeteer" → the Projects screen).
+    // The PR Inbox window has no router of this app: it asks the main window to
+    // focus itself and navigate (e.g. "Add to puppeteer" → the Projects screen).
     try {
       unlistenPrInboxRoute = await listen<PrInboxWindowOpenRoute>(PR_INBOX_WINDOW_OPEN_ROUTE, (e) => {
         void openRouteFromWindow(e.payload?.path)
@@ -407,8 +388,8 @@ export function useMainWindowEvents() {
       // Ignore (e.g. running outside the Tauri shell during dev in a browser).
     }
 
-    // Linked sessions / "New session from this …" of the Slack and Notes
-    // windows (no router of this app there).
+    // Linked sessions / "New session from this …" of the Notes window (no
+    // router of this app there).
     try {
       unlistenWindowRun = await listen<WindowOpenRun>(WINDOW_OPEN_RUN, (e) => {
         const { projectId, runId, preferMain } = e.payload ?? {}

@@ -132,7 +132,7 @@ test('a worktree script kept here says it keeps this computer\'s commands', () =
 })
 
 test('the counts grid lists every section the import writes, each named in en and vi', () => {
-  for (const key of ['responseStyles', 'archivedSessions', 'channelBots', 'worktreeScripts']) {
+  for (const key of ['responseStyles', 'archivedSessions', 'bookmarks', 'worktreeScripts']) {
     assert.ok(BACKUP_SECTION_KEYS.includes(key), key)
   }
   for (const lang of ['en', 'vi']) {

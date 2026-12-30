@@ -18,19 +18,19 @@ const lazy = (view) => `component: () => import('../views/${view}.vue')`
 // Route name → view, as before the split (two routes share RunView, two SettingsView).
 const ROUTE_VIEWS = {
   library: 'LibraryView', servers: 'ServersView', projects: 'ProjectsView', 'session-search': 'SessionSearchView',
-  schedules: 'SchedulesView', trash: 'TrashView', 'pr-inbox': 'PrInboxView', notes: 'NotesView', slack: 'SlackView',
+  schedules: 'SchedulesView', trash: 'TrashView', 'pr-inbox': 'PrInboxView', notes: 'NotesView',
   'project-run': 'RunView', 'project-run-detail': 'RunView', stats: 'StatsView', calendar: 'CalendarView',
   settings: 'SettingsView', 'settings-section': 'SettingsView', running: 'RunningView', board: 'BoardView',
   'github-mentions': 'GithubMentionsView', 'config-health': 'ConfigHealthView',
 }
 // The guard each gated route keeps (start of its `beforeEnter`).
 const ROUTE_GUARDS = {
-  'pr-inbox': 'screenGuard(prInboxTarget),', notes: '(to, from) => {', slack: '(to, from) => {',
+  'pr-inbox': 'screenGuard(prInboxTarget),', notes: '(to, from) => {',
   stats: '(to, from) => {', calendar: 'screenGuard(calendarTarget) }', settings: 'settingsGuard }',
   'settings-section': 'settingsGuard }',
 }
 const POPOUT_VIEWS = [
-  'FileViewerWindow', 'PermissionWindow', 'ItemWindow', 'SecretNotesWindow', 'SlackThreadsWindow',
+  'FileViewerWindow', 'PermissionWindow', 'ItemWindow', 'SecretNotesWindow',
   'PrInboxWindow', 'CalendarWindow', 'SettingsWindow', 'StatsWindow',
 ]
 
@@ -42,7 +42,7 @@ test('router: every route loads its view on first visit, the same view as before
     assert.ok(flat.includes(`name: '${name}', ${lazy(view)}`), name)
   }
   assert.equal(flat.match(/component: /g).length, Object.keys(ROUTE_VIEWS).length)
-  assert.equal(new Set(Object.values(ROUTE_VIEWS)).size, 17)
+  assert.equal(new Set(Object.values(ROUTE_VIEWS)).size, 16)
 })
 
 test('router: guards, redirects, the feature gate and the catch-all are unchanged', () => {

@@ -104,10 +104,7 @@
       "secret_vault": "Ghi chú bí mật (vault)"
     },
     "integrations": {
-      "google": "Tài khoản Google (Drive, Gmail, Lịch)",
-      "slack": "Slack",
-      "discord": "Discord",
-      "telegram": "Telegram"
+      "google": "Tài khoản Google (Drive, Gmail, Lịch)"
     },
     "infra_access": {
       "vps": "VPS / máy chủ SSH",
@@ -146,6 +143,9 @@
       "orchestration": {
         "schedules": "Tự chạy agent theo lịch, kể cả khi bạn không ở máy.",
         "dev_servers": "Khởi động và dừng các tiến trình khai báo trong repo của từng Project."
+      },
+      "code_hosting": {
+        "mentions": "Chạy nền đọc thông báo GitHub của mọi tài khoản GitHub bạn đã thêm, để liệt kê những chỗ có người nhắc tới bạn."
       }
     }
   }

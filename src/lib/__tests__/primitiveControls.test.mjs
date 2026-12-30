@@ -52,19 +52,11 @@ test('empty states use the EmptyState primitive', () => {
   for (const file of [
     'components/running/BackgroundProcessesTab.vue',
     'components/app/AppPopoutHost.vue',
-    'components/slack/SlackThreadsPane.vue',
   ]) {
     const src = read(file)
     assert.match(src, /<EmptyState\b/, file)
     assert.doesNotMatch(src, /h-12 w-12[^"]*rounded-xl[^"]*bg-muted/, file)
   }
-})
-
-test('Slack empty state keeps the load error and its Retry button', () => {
-  const block = read('components/slack/SlackThreadsPane.vue').match(/<EmptyState\b[\s\S]*?<\/EmptyState>/)?.[0] ?? ''
-  assert.match(block, /errorLine\(store\.viewError\)/)
-  assert.match(block, /store\.reloadView\(\)/)
-  assert.match(block, /slackThread\.banner\.retry/)
 })
 
 // aria-label replaces the wrapping <label> text as the name, so the extra line

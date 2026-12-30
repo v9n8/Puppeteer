@@ -106,27 +106,6 @@ const FILES = {
   'components/secretNotes/VaultPasswordDialog.vue': [
     ['toast.error(errText(e))', "else toastError(e, { summary: t('errors.secretNotes.passwordFailed') })"],
   ],
-  'components/slack/SlackMessageFiles.vue': [
-    [
-      "toast.error(t('slackThread.file.openFailed', { error: String(e) }))",
-      "toastError(e, { fallback: t('slackThread.file.openFailed', { error: backendErrorText(e, t) }) })",
-    ],
-  ],
-  'components/slack/SlackThreadPane.vue': [
-    [
-      "toast.error(t('slackThread.file.openFailed', { error: String(err) }))",
-      "toastError(err, { fallback: t('slackThread.file.openFailed', { error: backendErrorText(err, t) }) })",
-    ],
-  ],
-  'components/slack/SlackImageLightbox.vue': [
-    [
-      "toast.error(t('slackThread.file.openFailed', { error: String(e) }))",
-      "toastError(e, { fallback: t('slackThread.file.openFailed', { error: backendErrorText(e, t) }) })",
-    ],
-  ],
-  'components/slack/SlackThreadsPane.vue': [
-    ['toast.error(String(e))', "toastError(e, { summary: t('errors.slack.trashFailed') })"],
-  ],
 }
 
 // How many times the new line appears where one old line text covered several sites.

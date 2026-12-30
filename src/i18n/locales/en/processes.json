@@ -16,7 +16,6 @@
   "kind": {
     "run": "Session",
     "translate": "Translate",
-    "slack_translate": "Slack translate",
     "mcp_setup": "Add MCP with AI",
     "session_title": "Session naming",
     "probe": "Model probe",

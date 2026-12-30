@@ -93,8 +93,6 @@ const DETAIL_TOASTS = [
   'components/sessions/LocalCommandMark.vue',
   'components/settings/AccountLoginProgress.vue',
   'components/settings/GoogleOauthPanel.vue',
-  'components/slack/SlackMessage.vue',
-  'components/slack/SlackThreadsPane.vue',
   'lib/fileActions.ts',
 ]
 
@@ -106,12 +104,6 @@ test('a failed copy or open toast keeps the error as its detail', () => {
     for (const line of toasts) if (!line.includes(', undefined, undefined, backendErrorText(e, t))')) hits.push(`${path}: ${line.trim()}`)
   }
   assert.deepEqual(hits, [])
-})
-
-test('the Slack DM scope check shows the translated error inside its sentence', () => {
-  const src = read('components/settings/channels/SlackChannelEditor.vue')
-  assert.match(src, /t\('mcp\.slackDm\.checkFailed', \{ error: backendErrorText\(e, t\) \}\)/)
-  assert.doesNotMatch(src, /error: (?:String\(e\)|e\.message)/)
 })
 
 test('a failed impact apply toasts a translated line with the error as detail', () => {
@@ -153,7 +145,6 @@ test('the patterns catch the raw shapes and leave an error inside a translated m
     "toast.error(t('prInbox.bulk.itemFailed', { repo, number, error: String(e) }))",
     "toastError(e, { fallback: t('run.sendFailed', { error: String(e) }) })",
     "actionMsg.value = t('stats.action.backfillFailed', { error: String(e) })",
-    "checkError.value = t('mcp.slackDm.checkFailed', { error: String(e) })",
   ]) assert.ok(raw(line), line)
   for (const line of [
     "toastError(e, { summary: t('library.saveFailed') })",

@@ -2,7 +2,7 @@
 // - A <label> wrapping a named Checkbox (`:label="X"`) and the visible text X hides that text
 //   (aria-hidden), as QuitProcessesDialog does, so browse mode does not read X twice; the box keeps
 //   `:label`, which is its name and tooltip (a wrapping label alone may not name it in WebKit).
-// - The Slack thread and note rename fields have their own name, not the placeholder's "Title…".
+// - The note rename field has its own name, not the placeholder's "Title…".
 //   DetailHeader's rename field (DetailHeader.vue) is not covered: no caller sets `renamable` yet.
 // Static source checks: the repo has no component-mount tests.
 // Run: node --test src/lib/__tests__/controlNameOnce.test.mjs
@@ -72,9 +72,8 @@ test('the checker catches bare and wrapped repeated text, and passes the hidden 
   assert.equal(repeatedNames('<label><span class="x" aria-hidden="true">{{ t(\'a\') }}</span></label>', "t('a')").length, 0)
 })
 
-test('the Slack thread and note rename fields pass their own aria-label', () => {
+test('the note rename field passes its own aria-label', () => {
   const live = {
-    'components/slack/SlackThreadHeader.vue': "t('slackThread.header.rename')",
     'components/items/ItemBody.vue': "t('item.rename')",
   }
   for (const [rel, name] of Object.entries(live)) {

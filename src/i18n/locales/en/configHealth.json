@@ -122,8 +122,8 @@
       "impact": "The copy no longer follows {source}. Edit it here or remove it."
     },
     "dangling_project_ref": {
-      "title": "Notes and Slack threads point at a purged Project",
-      "impact": "{notes} notes and {threads} threads show under no Project. Clearing the link files them as unassigned."
+      "title": "Notes point at a purged Project",
+      "impact": "{notes} notes show under no Project. Clearing the link files them as unassigned."
     },
     "health_check_failed": {
       "title": "The check {check} could not run",

@@ -129,7 +129,7 @@ test('every feature prop is read outside the registry', () => {
 
 test('every ENTRY_FEATURES key is used outside featureGate.ts', () => {
   const keys = entryKeys()
-  assert.ok(keys.length >= 6, `parsed ${keys.length} entries`)
+  assert.ok(keys.length >= 5, `parsed ${keys.length} entries`)
   const sources = SOURCES.filter(([rel]) => rel.startsWith('src/') && rel !== 'src/lib/featureGate.ts')
   const readers = (key) => readersOf(new RegExp(`['"\`]${escape(key)}['"\`]`), sources)
   assert.deepEqual(problems(keys, readers), [])

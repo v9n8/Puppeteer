@@ -451,10 +451,8 @@
     "links": {
       "title": "Liên kết: {parts}",
       "titleNone": "Liên kết của Session — chưa có",
-      "slackGroup": "Thread Slack · {n}",
       "noteGroup": "Ghi chú · {n}",
       "parts": {
-        "slack": "{n} thread Slack | {n} thread Slack",
         "notes": "{n} ghi chú | {n} ghi chú"
       }
     }

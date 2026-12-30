@@ -644,7 +644,7 @@ test('UR-27: action labels have no trailing ellipsis, menu bar and loading text 
   assert.match(select, /t\('common\.select'\)/)
 })
 
-test('UR-36: explanation text on project, MCP, library, Slack, server and note screens sits behind an info tip', () => {
+test('UR-36: explanation text on project, MCP, library, server and note screens sits behind an info tip', () => {
   const tips = [
     ['projects/ProjectAccounts.vue', /<InfoTip\s+v-if="activeFilter !== 'all'"/],
     ['projects/ProjectFlags.vue', /<InfoTip :text="t\('sessionFlags\.project\.footer'/],
@@ -655,7 +655,6 @@ test('UR-36: explanation text on project, MCP, library, Slack, server and note s
     ['mcp/McpInfoDetail.vue', /<InfoTip :text="`\$\{t\('mcp\.detail\.enabledHint'\)\}/],
     ['mcp/McpServerDetail.vue', /<InfoTip :text="t\(isNew \? 'mcp\.detail\.enabledHintDraft'/],
     ['mcp/McpAiAddDialog.vue', /<InfoTip :text="`\$\{t\('mcp\.aiAdd\.runOnHint'\)\}\\n\$\{t\('mcp\.aiAdd\.privacy'\)\}`"/],
-    ['slack/SlackAddDialog.vue', /:tip="linkTexts\.tipKeys\.map\(\(k\) => t\(k\)\)\.join\('\\n'\)"/],
     ['servers/ServerDetail.vue', /<InfoTip v-if="!isKey" :text="t\('servers\.editor\.agentHint'\)"/],
     // A FormField's `tip` is the same InfoTip beside its label.
     ['servers/ServerDetail.vue', /:tip="t\('servers\.editor\.keyCopiedHint'\)"/],
@@ -666,9 +665,8 @@ test('UR-36: explanation text on project, MCP, library, Slack, server and note s
   assert.doesNotMatch(read('../../components/projects/ProjectServers.vue'), /<p[^>]*>\s*\{\{ t\('projectDetail\.toolPermsIntro'\)/)
   assert.doesNotMatch(read('../../components/projects/ProjectList.vue'), /<p[^>]*>\{\{ t\('projects\.dotsLegend'\)/)
   assert.doesNotMatch(read('../../components/mcp/McpAiAddDialog.vue'), /<p[^>]*>\{\{ t\('mcp\.aiAdd\.privacy'\)/)
-  // Restating the label: dropped (library subtitle) or moved to the control's title (Slack send).
+  // Restating the label: dropped (library subtitle).
   assert.doesNotMatch(read('../../views/LibraryView.vue'), /library\.subtitle/)
-  assert.match(read('../../components/slack/SlackReplyComposer.vue'), /:title="autoTranslate \? t\('slackThread\.reply\.hint', \{ mod \}\)/)
   // Keys nothing uses any more are deleted in both languages.
   for (const lang of ['en', 'vi']) {
     assert.equal(json(`../../i18n/locales/${lang}/mcp.json`).detail.perProject, undefined)

@@ -12,7 +12,7 @@ const mod = (module, enabled, props, locked = false) => ({ module, enabled, lock
 const tree = () => [
   mod('app', true, [prop('app.command_palette', true, { locked: true })], true),
   mod('infra_access', true, [prop('infra_access.aws', false), prop('infra_access.azure', false)]),
-  mod('integrations', true, [prop('integrations.google', false), prop('integrations.slack', true), prop('integrations.discord', false)]),
+  mod('integrations', true, [prop('integrations.google', false)]),
   mod('library', true, [prop('library.groups', false), prop('library.skills', true)]),
   mod('remote', false, [prop('remote.chat', false)]),
   mod('text_tools', true, [prop('text_tools.selection.translate', false)]),
@@ -20,7 +20,7 @@ const tree = () => [
 const fakeT = (key) => `<${key}>`
 
 test('switchesToFlip: module on, prop off → the prop', () => {
-  assert.deepEqual(switchesToFlip(tree(), ['integrations.discord']), ['integrations.discord'])
+  assert.deepEqual(switchesToFlip(tree(), ['integrations.google']), ['integrations.google'])
   assert.deepEqual(switchesToFlip(tree(), ['text_tools.selection.translate']), ['text_tools.selection.translate'])
 })
 
@@ -30,18 +30,18 @@ test('switchesToFlip: module off → the module, whether asked by module or by p
 })
 
 test('switchesToFlip: what is on, locked or unknown gives nothing', () => {
-  assert.deepEqual(switchesToFlip(tree(), ['integrations.slack', 'app', 'app.command_palette', 'library']), [])
+  assert.deepEqual(switchesToFlip(tree(), ['library.skills', 'app', 'app.command_palette', 'library']), [])
   assert.deepEqual(switchesToFlip(tree(), ['nope', 'integrations.nope']), [])
   assert.deepEqual(switchesToFlip(tree(), []), [])
 })
 
 test('switchesToFlip: a tree not loaded yet (empty) gives nothing', () => {
-  assert.deepEqual(switchesToFlip([], ['integrations.discord', 'remote']), [])
+  assert.deepEqual(switchesToFlip([], ['integrations.google', 'remote']), [])
 })
 
 test('switchesToFlip: a|b is on when either side is; both off → both switches', () => {
-  assert.deepEqual(switchesToFlip(tree(), ['integrations.slack|integrations.discord']), [])
-  assert.deepEqual(switchesToFlip(tree(), ['integrations.discord|remote.chat']), ['integrations.discord', 'remote'])
+  assert.deepEqual(switchesToFlip(tree(), ['library.skills|integrations.google']), [])
+  assert.deepEqual(switchesToFlip(tree(), ['integrations.google|remote.chat']), ['integrations.google', 'remote'])
 })
 
 test('switchesToFlip: registry order, each switch once, whatever the input order', () => {
@@ -72,7 +72,7 @@ test('featureHintPath: the Settings trail and, per module, its switch names, all
 
 test('featureRowId: the data-settings-id of a module or prop row', () => {
   assert.equal(featureRowId('integrations'), 'feature:integrations')
-  assert.equal(featureRowId('integrations.discord'), 'feature:integrations.discord')
+  assert.equal(featureRowId('integrations.google'), 'feature:integrations.google')
 })
 
 test('featuresToReveal: props open their groups, rows lit in registry order', () => {
@@ -88,9 +88,9 @@ test('featuresToReveal: a module lights its always-visible row without opening t
 
 test('featuresToReveal: unknown and hidden ids are dropped; a|b parts are read', () => {
   assert.deepEqual(featuresToReveal(tree(), ['nope', 'library.groups']), { expand: [], rows: [] })
-  assert.deepEqual(featuresToReveal(tree(), ['remote|integrations.discord']), {
+  assert.deepEqual(featuresToReveal(tree(), ['remote|integrations.google']), {
     expand: ['integrations'],
-    rows: ['feature:integrations.discord', 'feature:remote'],
+    rows: ['feature:integrations.google', 'feature:remote'],
   })
   assert.deepEqual(featuresToReveal([], ['remote']), { expand: [], rows: [] })
 })

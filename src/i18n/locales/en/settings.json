@@ -358,7 +358,7 @@
   },
   "translate": {
     "title": "Translation",
-    "hint": "Translates highlighted text and other content (notes, files, Slack, PR Inbox…).",
+    "hint": "Translates highlighted text and other content (notes, files, PR Inbox…).",
     "engine": "Translate engine",
     "engineHint": "Used outside a session. Inside a session, translation uses that session's engine and account.",
     "model": "Translate model — Claude",
@@ -424,7 +424,7 @@
   },
   "backup": {
     "title": "File backup",
-    "help": "Export your whole Puppeteer setup to one file and import it on another machine: app settings, the Skills / Rules library with groups, MCP servers, VPS servers, accounts (GitHub, GitLab, AWS, Azure, Google, Claude), notes and Slack threads (with translations; attachments are downloaded again) and projects (repos, enabled Skills / Rules / groups, MCP and VPS servers, linked accounts). Session history stays on this machine.",
+    "help": "Export your whole Puppeteer setup to one file and import it on another machine: app settings, the Skills / Rules library with groups, MCP servers, VPS servers, accounts (GitHub, GitLab, AWS, Azure, Google, Claude), notes and projects (repos, enabled Skills / Rules / groups, MCP and VPS servers, linked accounts). Session history stays on this machine.",
     "exportFailed": "Couldn't export the backup.",
     "readFailed": "Couldn't read the backup file.",
     "importFailed": "Couldn't import the backup.",
@@ -488,11 +488,9 @@
       "bookmarks": "Session bookmarks",
       "sessionFlags": "Session flags",
       "archivedSessions": "Archived Sessions",
-      "slackThreads": "Slack threads",
       "projects": "Projects",
       "responseStyles": "Response styles",
-      "worktreeScripts": "Worktree scripts",
-      "channelBots": "Channel bots"
+      "worktreeScripts": "Worktree scripts"
     }
   },
   "connections": {

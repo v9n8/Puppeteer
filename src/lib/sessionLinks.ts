@@ -1,8 +1,7 @@
-// Links between sessions (runs) and the things a session works from — Slack
-// threads, notes — shared by every surface that shows or makes them:
-// the Slack / Notes windows (LinkedSessionsMenu, "New session from
-// this …"), the composer's CapturePicker (auto-link on pick) and RunView's
-// linked-items menu.
+// Links between sessions (runs) and the notes a session works from, shared by
+// every surface that shows or makes them: the Notes window (LinkedSessionsMenu,
+// "New session from this …"), the composer's CapturePicker (auto-link on pick)
+// and RunView's linked-items menu.
 //
 // Sessions live in the main window, so a pop-out that wants to open one, or
 // start a new one, asks it with WINDOW_OPEN_RUN / WINDOW_NEW_SESSION (handled
@@ -11,7 +10,7 @@ import { invoke } from '@/lib/tauri'
 import { runStatusBgClass, runStatusTone } from '@/lib/runStatusTone'
 
 /** What a session can be linked to. */
-export type LinkKind = 'slack' | 'note'
+export type LinkKind = 'note'
 
 export interface LinkTarget {
   kind: LinkKind
@@ -19,18 +18,16 @@ export interface LinkTarget {
 }
 
 /**
- * `manual` (Link session menu) · `picker` (CapturePicker) · `created_from_thread`
- * / `created_from_item` ("New session from this …") · `captured` (a note
- * written from inside the session).
+ * `manual` (Link session menu) · `picker` (CapturePicker) · `created_from_item`
+ * ("New session from this …") · `captured` (a note written from inside the session).
  */
 export type SessionLinkSource =
   | 'manual'
   | 'picker'
-  | 'created_from_thread'
   | 'created_from_item'
   | 'captured'
 
-/** A session linked to a thread / note, with what its row needs. */
+/** A session linked to a note, with what its row needs. */
 export interface SessionLink {
   runId: string
   /** The run's current project. */
@@ -58,7 +55,7 @@ export const WINDOW_OPEN_RUN = 'window:open-run'
 /**
  * Emitted by a pop-out: start a new session in `projectId`, its composer
  * prefilled with `text` (the target's reference, not sent), then link `target`
- * to it with source `created_from_thread` / `created_from_item`.
+ * to it with source `created_from_item`.
  */
 export const WINDOW_NEW_SESSION = 'window:new-session'
 
@@ -85,11 +82,11 @@ export function runStatusDot(status: string, runType: string): string {
   return runStatusBgClass(status)
 }
 
-const REF_TAG: Record<LinkKind, string> = { slack: 'Slack', note: 'Note' }
+const REF_TAG: Record<LinkKind, string> = { note: 'Note' }
 
 /**
  * The one-line composer reference the AI resolves through the puppeteer MCP tools:
- * `[Slack] <title> (id: …)`, `[Note] <title> (id: …)`.
+ * `[Note] <title> (id: …)`.
  */
 export function linkReference(kind: LinkKind, id: string, title?: string): string {
   return `[${REF_TAG[kind]}]${title ? ` ${title}` : ''} (id: ${id})`
@@ -101,27 +98,16 @@ export function linkTargetRun(
   runId: string,
   source: SessionLinkSource,
 ): Promise<LinkRunResult> {
-  return target.kind === 'slack'
-    ? invoke<LinkRunResult>('link_slack_thread_run', { threadId: target.id, runId, source })
-    : invoke<LinkRunResult>('link_item_run', { kind: target.kind, itemId: target.id, runId, source })
+  return invoke<LinkRunResult>('link_item_run', { kind: target.kind, itemId: target.id, runId, source })
 }
 
 export function unlinkTargetRun(target: LinkTarget, runId: string): Promise<void> {
-  return target.kind === 'slack'
-    ? invoke('unlink_slack_thread_run', { threadId: target.id, runId })
-    : invoke('unlink_item_run', { kind: target.kind, itemId: target.id, runId })
+  return invoke('unlink_item_run', { kind: target.kind, itemId: target.id, runId })
 }
 
 /** Sessions linked to `target` (runs that still exist), most recently active first. */
 export function listTargetRuns(target: LinkTarget): Promise<SessionLink[]> {
-  return target.kind === 'slack'
-    ? invoke<SessionLink[]>('list_slack_thread_runs', { threadId: target.id })
-    : invoke<SessionLink[]>('list_item_runs', { kind: target.kind, itemId: target.id })
-}
-
-/** The "New session from this …" link source of a kind. */
-export function createdFromSource(kind: LinkKind): SessionLinkSource {
-  return kind === 'slack' ? 'created_from_thread' : 'created_from_item'
+  return invoke<SessionLink[]>('list_item_runs', { kind: target.kind, itemId: target.id })
 }
 
 /** A note linked to a session (`list_run_items`). */

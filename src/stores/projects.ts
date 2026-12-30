@@ -47,8 +47,6 @@ export interface Project {
   session_defaults: ProjectSessionDefaults
   /** Long pastes as a `.txt` attachment (RT-25/26); missing on an older backend. */
   paste_as_file?: PasteAsFileSetting
-  /** Reading Slack DM threads (RT-27): true follows the setting for every project, false never. */
-  slack_dm_read?: boolean
 }
 
 /** A change to how a project shows. Left out = unchanged; null = back to the default. */

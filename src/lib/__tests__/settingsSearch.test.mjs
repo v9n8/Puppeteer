@@ -33,7 +33,7 @@ const prop = (id, effective) => ({
 const treeAll = (on) => [
   { module: 'app', enabled: true, locked: false, props: [prop('app.command_palette', on)] },
   { module: 'infra_access', enabled: on, locked: false, props: [prop('infra_access.aws', on), prop('infra_access.azure', on)] },
-  { module: 'integrations', enabled: on, locked: false, props: [prop('integrations.google', on), prop('integrations.slack', on)] },
+  { module: 'integrations', enabled: on, locked: false, props: [prop('integrations.google', on)] },
   { module: 'productivity', enabled: on, locked: false, props: [prop('productivity.notes', on)] },
 ]
 const find = (q, tree = treeAll(true)) => searchSettings(index, q, tree)
@@ -88,7 +88,7 @@ test('a section switched off by its prop stays listed, marked off, in the same o
 
 test('before the tree loads, sections switched off are left out and nothing reads as off', () => {
   assert.ok(!find('phim', []).some((e) => e.section === 'shortcuts'))
-  for (const e of find('kenh', [])) assert.ok(!isEntryOff(e, []), e.id)
+  for (const e of find('font', [])) assert.ok(!isEntryOff(e, []), e.id)
 })
 
 test('the reminder lead is not in Settings search (it lives in the Notes screen)', () => {
@@ -208,35 +208,33 @@ test('every row id is carried by a screen (no ghost rows)', () => {
 
 // ── Feature switches and entries that are off ───────────────────────────────
 
-/** `app` (palette on), `integrations` (google + 3 chat sources), `library` with its hidden prop. */
-const treeCh = (moduleOn, chatOn) => [
+/** `app` (palette on), `infra_access` (AWS + Azure), `integrations` (google), `library` with its hidden prop. */
+const treeCloud = (moduleOn, cloudOn) => [
   { module: 'app', enabled: true, locked: false, props: [prop('app.command_palette', true)] },
   {
-    module: 'integrations', enabled: moduleOn, locked: false,
-    props: [
-      prop('integrations.google', moduleOn),
-      ...['slack', 'discord', 'telegram'].map((c) => prop(`integrations.${c}`, moduleOn && chatOn)),
-    ],
+    module: 'infra_access', enabled: moduleOn, locked: false,
+    props: ['aws', 'azure'].map((c) => prop(`infra_access.${c}`, moduleOn && cloudOn)),
   },
+  { module: 'integrations', enabled: true, locked: false, props: [prop('integrations.google', true)] },
   { module: 'library', enabled: true, locked: false, props: [prop('library.groups', true)] },
 ]
 const idxFor = (tree) => settingsSearchIndex(SETTINGS_SECTIONS, SETTINGS_SEARCH_ROWS, t, tEn, tree)
 const entry = (tree, id) => idxFor(tree).find((e) => e.id === id)
 
 test('every module and visible switch is a result, under General › Features › <module>', () => {
-  const tree = treeCh(true, true)
+  const tree = treeCloud(true, true)
   const idx = idxFor(tree)
-  const discord = idx.find((e) => e.id === 'feature:integrations.discord')
-  assert.ok(idx.some((e) => e.id === 'feature:integrations'))
+  const azure = idx.find((e) => e.id === 'feature:infra_access.azure')
+  assert.ok(idx.some((e) => e.id === 'feature:infra_access'))
   assert.ok(idx.some((e) => e.id === 'feature:app.command_palette'))
   assert.ok(!idx.some((e) => e.id === 'feature:library.groups'), 'hidden prop is not searchable')
-  assert.equal(discord.label, t('features.prop.integrations.discord'))
-  assert.equal(discord.section, 'features')
-  const path = `${t('settings.groups.general')} › ${t('settings.sections.features')} › ${t('features.module.integrations')}`
-  assert.equal(resultPath(discord, t), path)
-  assert.equal(resultPath(idx.find((e) => e.id === 'feature:integrations'), t), path)
-  for (const q of ['discord', 'telegram']) {
-    assert.ok(ids(searchSettings(idx, q, tree)).includes(`feature:integrations.${q}`), q)
+  assert.equal(azure.label, t('features.prop.infra_access.azure'))
+  assert.equal(azure.section, 'features')
+  const path = `${t('settings.groups.general')} › ${t('settings.sections.features')} › ${t('features.module.infra_access')}`
+  assert.equal(resultPath(azure, t), path)
+  assert.equal(resultPath(idx.find((e) => e.id === 'feature:infra_access'), t), path)
+  for (const q of ['aws', 'azure']) {
+    assert.ok(ids(searchSettings(idx, q, tree)).includes(`feature:infra_access.${q}`), q)
   }
   // The English module name finds it while the app is in Vietnamese.
   assert.ok(ids(searchSettings(idx, 'integrations', tree)).includes('feature:integrations'))
@@ -248,51 +246,47 @@ test('every module and visible switch is a result, under General › Features �
 })
 
 test('the module name lists its switches after the ones named by the query', () => {
-  const tree = treeCh(true, true)
-  const hit = searchSettings(idxFor(tree), t('features.module.integrations'), tree)
-  assert.ok(ids(hit).includes('feature:integrations.discord'))
+  const tree = treeCloud(true, true)
+  const hit = searchSettings(idxFor(tree), t('features.module.infra_access'), tree)
+  assert.ok(ids(hit).includes('feature:infra_access.azure'))
 })
 
 test('a section or row that is off opens Features on its switches, never itself', () => {
-  const chatOff = treeCh(true, false)
-  const chats = ['integrations.slack', 'integrations.discord', 'integrations.telegram']
-  for (const id of ['section:channels', 'channels-list']) {
-    const e = entry(chatOff, id)
+  const paletteOff = [{ module: 'app', enabled: true, locked: false, props: [prop('app.command_palette', false)] }]
+  for (const id of ['section:shortcuts', 'shortcuts-palette']) {
+    const e = entry(paletteOff, id)
     assert.ok(e, id)
-    assert.ok(isEntryOff(e, chatOff), id)
-    assert.deepEqual(searchTarget(e, chatOff), { kind: 'features', ids: chats }, id)
-    const moduleOff = treeCh(false, false)
-    assert.deepEqual(searchTarget(e, moduleOff), { kind: 'features', ids: ['integrations'] }, id)
+    assert.ok(isEntryOff(e, paletteOff), id)
+    assert.deepEqual(searchTarget(e, paletteOff), { kind: 'features', ids: ['app.command_palette'] }, id)
+    const moduleOff = [{ module: 'app', enabled: false, locked: false, props: [prop('app.command_palette', false)] }]
+    assert.deepEqual(searchTarget(e, moduleOff), { kind: 'features', ids: ['app'] }, id)
   }
-  assert.ok(ids(searchSettings(idxFor(chatOff), 'kenh', chatOff)).includes('section:channels'))
-  const paletteOff = treeAll(false)
-  const shortcuts = idxFor(paletteOff).find((e) => e.id === 'section:shortcuts')
-  assert.deepEqual(searchTarget(shortcuts, paletteOff), { kind: 'features', ids: ['app.command_palette'] })
-  const on = treeCh(true, true)
-  assert.deepEqual(searchTarget(entry(on, 'section:channels'), on), { kind: 'place' })
+  assert.ok(ids(searchSettings(idxFor(paletteOff), 'phim', paletteOff)).includes('section:shortcuts'))
+  const on = treeCloud(true, true)
+  assert.deepEqual(searchTarget(entry(on, 'section:shortcuts'), on), { kind: 'place' })
   assert.deepEqual(searchTarget(entry(on, 'general-font'), on), { kind: 'place' })
 })
 
 test('a switch result opens that switch, its module first when the module is off', () => {
-  const id = 'feature:integrations.discord'
-  const chatOff = treeCh(true, false)
-  assert.ok(isEntryOff(entry(chatOff, id), chatOff))
-  assert.deepEqual(searchTarget(entry(chatOff, id), chatOff), { kind: 'features', ids: ['integrations.discord'] })
-  const moduleOff = treeCh(false, false)
-  assert.deepEqual(searchTarget(entry(moduleOff, id), moduleOff), { kind: 'features', ids: ['integrations', 'integrations.discord'] })
-  assert.deepEqual(searchTarget(entry(moduleOff, 'feature:integrations'), moduleOff), { kind: 'features', ids: ['integrations'] })
-  const on = treeCh(true, true)
+  const id = 'feature:infra_access.azure'
+  const cloudOff = treeCloud(true, false)
+  assert.ok(isEntryOff(entry(cloudOff, id), cloudOff))
+  assert.deepEqual(searchTarget(entry(cloudOff, id), cloudOff), { kind: 'features', ids: ['infra_access.azure'] })
+  const moduleOff = treeCloud(false, false)
+  assert.deepEqual(searchTarget(entry(moduleOff, id), moduleOff), { kind: 'features', ids: ['infra_access', 'infra_access.azure'] })
+  assert.deepEqual(searchTarget(entry(moduleOff, 'feature:infra_access'), moduleOff), { kind: 'features', ids: ['infra_access'] })
+  const on = treeCloud(true, true)
   assert.ok(!isEntryOff(entry(on, id), on))
-  assert.deepEqual(searchTarget(entry(on, id), on), { kind: 'features', ids: ['integrations.discord'] })
+  assert.deepEqual(searchTarget(entry(on, id), on), { kind: 'features', ids: ['infra_access.azure'] })
 })
 
 test('with every switch on, old queries give the old results plus switch results', () => {
-  const on = treeCh(true, true)
+  const on = treeCloud(true, true)
   const idx = idxFor(on)
   const words = [
     'font', 'theme', 'phím', 'shortcut', 'ghim', 'MCP', 'flag', 'model', 'quota', 'giới hạn', 'relay',
     'xác thực tất cả', 'phiên bản', 'version', 'cập nhật', 'có gì mới', 'sao lưu', 'backup', 'memory', 'dịch',
-    'tính năng', 'features', 'kênh',
+    'tính năng', 'features',
   ]
   for (const q of words) {
     const old = searchSettings(index, q, on)
@@ -305,7 +299,7 @@ test('with every switch on, old queries give the old results plus switch results
 })
 
 test('the switch index still caps results', () => {
-  const on = treeCh(true, true)
+  const on = treeCloud(true, true)
   assert.ok(searchSettings(idxFor(on), 'a', on).length <= MAX_SEARCH_RESULTS)
 })
 

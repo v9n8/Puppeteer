@@ -29,7 +29,7 @@
     { "term": "Flag", "banned": [], "note": "Session flag (UX-170)." },
     { "term": "Board", "banned": [], "note": "The Session board." },
     { "term": "Worker", "banned": [], "note": "Conductor worker Session." },
-    { "term": "Thread", "banned": [], "note": "Slack thread." },
+    { "term": "Thread", "banned": [], "note": "GitHub review / discussion thread." },
     { "term": "Memory", "banned": [], "note": "Claude memory file." },
     { "term": "Remote", "banned": [], "note": "Remote Control; 'từ xa' stays allowed in prose." },
     { "term": "Relay", "banned": [], "note": "Remote relay server." },
@@ -88,8 +88,6 @@
     { "key": "settings.connections.secrets.oauthToken", "phrase": "refresh token", "reason": "OAuth token type" },
     { "key": "cloudAccounts.google.intro", "phrase": "Refresh token", "reason": "OAuth token type" },
     { "key": "cloudAccounts.google.intro", "phrase": "tham số account", "reason": "name of the MCP tool parameter" },
-    { "key": "slackThread.errors.is_archived", "phrase": "(archived)", "reason": "Slack channel state as Slack names it" },
-    { "key": "slackThread.telegram.pickFile", "phrase": "Export chat history", "reason": "Telegram Desktop menu item as Telegram names it" },
     { "key": "settings.searchKeywords.backup", "phrase": "backup", "reason": "English search synonym on purpose" },
     { "key": "settings.searchKeywords.theme", "phrase": "theme", "reason": "English search synonym on purpose" },
     { "key": "settings.search.noneHint", "phrase": "theme", "reason": "example query that matches the English synonym" },
@@ -100,9 +98,6 @@
     { "key": "cloudAccounts.google.credsWarning", "phrase": "Calendar API", "reason": "Google product name in a list of Google services" },
     { "key": "prInbox.autoDone.label", "phrase": "Done", "reason": "the Done flag's own name: default flags show as stored, in English, in every UI language" },
     { "key": "prInbox.autoDone.hint", "phrase": "Done", "reason": "the Done flag's own name: default flags show as stored, in English, in every UI language" },
-    { "key": "prInbox.autoDone.applied", "phrase": "Done", "reason": "the Done flag's own name: default flags show as stored, in English, in every UI language" },
-    { "key": "channels.discord.setupHint", "phrase": "Message Content Intent", "reason": "Discord's own setting name, shown in English in the Developer Portal" },
-    { "key": "slackThread.errors.content_intent_off", "phrase": "Message Content Intent", "reason": "Discord's own setting name, shown in English in the Developer Portal" },
-    { "key": "slackThread.discord.linkHint", "phrase": "Copy Message Link", "reason": "Discord's own menu item, shown in English in the Discord app" }
+    { "key": "prInbox.autoDone.applied", "phrase": "Done", "reason": "the Done flag's own name: default flags show as stored, in English, in every UI language" }
   ]
 }

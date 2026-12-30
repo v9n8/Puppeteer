@@ -40,6 +40,13 @@ export function formatDateTimeFull(v: DateInput): string {
   return d ? `${formatDateTime(d)}:${two(d.getSeconds())}` : ''
 }
 
+/** {@link formatDateTimeFull} of a stored timestamp; '' when absent, the input itself when unparsable. */
+export function formatFullDate(iso: string | null): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? iso : formatDateTimeFull(d)
+}
+
 /** A local calendar date as `YYYY-MM-DD` (the storage / query form, not the display one). */
 export function localYmd(d: Date = new Date()): string {
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`

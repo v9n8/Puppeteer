@@ -1,10 +1,10 @@
-// The tail of an "Add …" menu (channels, connections): which types are missing
+// The tail of an "Add …" menu (connections): which types are missing
 // because their switch is off, so the menu can name them and point at the
 // switch. Kept free of Vue / Tauri / `@/` imports so it can be unit-tested with
 // `node --test` (like featureGate).
 import { featureLabelKey, isFeatureOn, type FeatureTree } from './featureGate.ts'
 
-/** What the helper reads of a channel or connection type. */
+/** What the helper reads of a connection type. */
 export interface OffChoiceType {
   feature?: string
   labelKey: string
@@ -17,8 +17,8 @@ function knowsFeature(tree: FeatureTree, id: string): boolean {
 /**
  * The switches of the types that are off, and the i18n key naming each, in the
  * order of `types`, each switch once. A switch shared by several types is named
- * by its own label (one "Telegram" for the import and the bot); a single type
- * keeps its short type name (the Google switch label is a whole sentence).
+ * by its own label (one name for them all); a single type keeps its short type
+ * name (the Google switch label is a whole sentence).
  * An empty tree (not loaded, or the read failed) and ids the tree does not know
  * give nothing: isFeatureOn calls both "off", which would claim a type is off
  * with no switch to turn on.

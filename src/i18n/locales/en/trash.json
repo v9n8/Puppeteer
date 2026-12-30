@@ -1,6 +1,6 @@
 {
   "title": "Trash",
-  "hint": "Everything you delete in the app (sessions, projects, notes, threads, schedules and settings) stays here until you delete it permanently. Nothing is removed from disk before that.",
+  "hint": "Everything you delete in the app (sessions, projects, notes, schedules and settings) stays here until you delete it permanently. Nothing is removed from disk before that.",
   "sort": {
     "deleted-desc": "Newest deleted first",
     "deleted-asc": "Oldest deleted first",
@@ -13,7 +13,6 @@
     "label": "Trash sections",
     "sessions": "Sessions & projects",
     "notes": "Notes",
-    "threads": "Threads",
     "schedules": "Schedules",
     "config": "Configuration",
     "withCount": "{label}, {count} item | {label}, {count} items"
@@ -21,7 +20,6 @@
   "emptyTab": {
     "sessions": "No sessions or projects in the Trash",
     "notes": "No notes in the Trash",
-    "threads": "No threads in the Trash",
     "schedules": "No schedules in the Trash",
     "config": "No configuration items in the Trash"
   },
@@ -96,7 +94,6 @@
   },
   "kind": {
     "note": "Note",
-    "thread": "Thread",
     "schedule": "Schedule",
     "mcp_server": "MCP server",
     "vps_server": "VPS server",

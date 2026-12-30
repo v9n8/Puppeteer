@@ -10,7 +10,7 @@ const messages = (lang) => JSON.parse(read(`src/i18n/locales/${lang}/trash.json`
 
 test('the kinds are the backend ones, in its order', () => {
   assert.deepEqual(TRASH_KINDS, [
-    'note', 'thread', 'schedule', 'mcp_server', 'vps_server', 'response_style', 'session_flag', 'repo',
+    'note', 'schedule', 'mcp_server', 'vps_server', 'response_style', 'session_flag', 'repo',
   ])
   const rust = read('src-tauri/src/trash_kinds/mod.rs')
   for (const kind of TRASH_KINDS) {
@@ -30,10 +30,9 @@ test('the command names are the backend ones', () => {
   for (const name of Object.values(TRASH_COMMANDS)) assert.match(handlers, new RegExp(`^\\s+${name},$`, 'm'), name)
 })
 
-test('each kind opens its tab: notes, threads, schedules, the rest config', () => {
+test('each kind opens its tab: notes, schedules, the rest config', () => {
   assert.deepEqual(TRASH_KIND_TAB, {
     note: 'notes',
-    thread: 'threads',
     schedule: 'schedules',
     mcp_server: 'config',
     vps_server: 'config',

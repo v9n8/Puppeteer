@@ -26,11 +26,6 @@
     "count": 1
    }
   },
-  "src/components/slack/SlackReplyComposer.vue": {
-   "labelTypography": {
-    "count": 1
-   }
-  },
   "src/components/windows/WindowsOverlay.vue": {
    "labelTypography": {
     "count": 1

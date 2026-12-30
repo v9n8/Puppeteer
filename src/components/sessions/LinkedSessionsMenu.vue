@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The sessions linked to a Slack thread / note, in its header next to
+// The sessions linked to a note, in its header next to
 // its project: a "Sessions" button with the linked count (muted at 0) — the
 // mirror of the session info bar's Links menu (SessionLinksMenu) — opening one menu with two sections:
 //
@@ -17,7 +17,7 @@ import { Link2, Search, X } from 'lucide-vue-next'
 import { Button, CountPill, DropdownItem, DropdownLabel, DropdownMenu, DropdownSeparator } from '@/components/ui'
 import { invoke } from '@/lib/tauri'
 import { relativeAge } from '@/lib/itemText'
-import { formatFullDate } from '@/lib/slackThreadUtils'
+import { formatFullDate } from '@/lib/dateFormat'
 import { runStatusDot, type SessionLink } from '@/lib/sessionLinks'
 import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import { useSessionText } from '@/composables/useSessionText'
@@ -26,7 +26,7 @@ import { backendErrorText } from '@/lib/backendError'
 import type { RunRecord } from '@/stores/runs'
 
 const props = defineProps<{
-  /** The thread / item's project; null = nothing to link from. */
+  /** The note's project; null = nothing to link from. */
   projectId: string | null
   links: SessionLink[]
 }>()

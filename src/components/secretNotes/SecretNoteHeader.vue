@@ -13,7 +13,7 @@ import { useI18n } from 'vue-i18n'
 import { Copy, Eye, EyeOff, Pencil, Trash2 } from 'lucide-vue-next'
 import { Button, Spinner } from '@/components/ui'
 import NotePanelHeader from '@/components/notes/NotePanelHeader.vue'
-import { formatFullDate } from '@/lib/slackThreadUtils'
+import { formatFullDate } from '@/lib/dateFormat'
 import type { SecretNoteMeta } from '@/lib/secretVault'
 import { useProjectsStore } from '@/stores/projects'
 

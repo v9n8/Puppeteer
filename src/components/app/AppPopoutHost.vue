@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Every window that is not the main one: the bare pop-outs (file viewer,
-// permission prompt, new note, Notes, Slack, PR Inbox,
+// permission prompt, new note, Notes, PR Inbox,
 // Calendar, Settings, Stats) and the session pop-out. App.vue
 // renders this instead of the main window's chrome.
 import { computed, defineAsyncComponent } from 'vue'
@@ -22,7 +22,6 @@ import {
   IS_SECRET_NOTES_WINDOW as isSecretNotesWindow,
   IS_SESSION_WINDOW as isSessionWindow,
   IS_SETTINGS_WINDOW as isSettingsWindow,
-  IS_SLACK_WINDOW as isSlackWindow,
   IS_STATS_WINDOW as isStatsWindow,
 } from '@/lib/windowMode'
 
@@ -32,7 +31,6 @@ const FileViewerWindow = defineAsyncComponent(() => import('@/views/FileViewerWi
 const PermissionWindow = defineAsyncComponent(() => import('@/views/PermissionWindow.vue'))
 const ItemWindow = defineAsyncComponent(() => import('@/views/ItemWindow.vue'))
 const SecretNotesWindow = defineAsyncComponent(() => import('@/views/SecretNotesWindow.vue'))
-const SlackThreadsWindow = defineAsyncComponent(() => import('@/views/SlackThreadsWindow.vue'))
 const PrInboxWindow = defineAsyncComponent(() => import('@/views/PrInboxWindow.vue'))
 const CalendarWindow = defineAsyncComponent(() => import('@/views/CalendarWindow.vue'))
 const SettingsWindow = defineAsyncComponent(() => import('@/views/SettingsWindow.vue'))
@@ -78,9 +76,6 @@ const route = useRoute()
 
   <!-- THE Notes window: regular notes and the password-sealed vault (local only). -->
   <ErrorBoundary v-else-if="isSecretNotesWindow" name="popout"><SecretNotesWindow /></ErrorBoundary>
-
-  <!-- THE Slack threads window: Slack-like reader of the fetched + translated threads. -->
-  <ErrorBoundary v-else-if="isSlackWindow" name="popout"><SlackThreadsWindow /></ErrorBoundary>
 
   <!-- THE PR Inbox window: the PR Inbox screen on its own OS window. -->
   <ErrorBoundary v-else-if="isPrInboxWindow" name="popout"><PrInboxWindow /></ErrorBoundary>

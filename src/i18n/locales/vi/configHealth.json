@@ -122,8 +122,8 @@
       "impact": "Bản sao không còn theo {source}. Sửa trực tiếp ở đây hoặc xoá nó."
     },
     "dangling_project_ref": {
-      "title": "Ghi chú và Slack thread trỏ tới một Project đã xoá hẳn",
-      "impact": "{notes} ghi chú và {threads} thread không thuộc Project nào. Xoá liên kết thì chúng thành chưa gán."
+      "title": "Ghi chú trỏ tới một Project đã xoá hẳn",
+      "impact": "{notes} ghi chú không thuộc Project nào. Xoá liên kết thì chúng thành chưa gán."
     },
     "health_check_failed": {
       "title": "Không chạy được mục kiểm tra {check}",

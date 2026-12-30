@@ -103,7 +103,6 @@ test('the small count chips are CountPill size="sm"', () => {
     'components/projects/ProjectMcp.vue',
     'components/projects/ProjectServers.vue',
     'components/projects/AddProjectModal.vue',
-    'components/slack/SlackSidebar.vue',
     'components/notes/NotesBrowser.vue',
     'components/prInbox/PrInboxSectionHeader.vue',
     'components/prInbox/PrInboxFiltersPopover.vue',

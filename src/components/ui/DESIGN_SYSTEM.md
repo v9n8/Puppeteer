@@ -127,7 +127,7 @@ Always `<Button>`; a raw `<button>` is only for non-button-looking hit areas
 | `PageHeader` actions | `sm` / `icon` | `outline` (primary action `primary`) |
 | List sidebar toolbar (next to search) | `icon` | `outline` (`primary` when toggled on, e.g. pin) |
 | List sidebar "+ New" | `sm` | `primary` |
-| Detail-pane header (`DetailHeader`, Note/Todo/Secret/Slack headers): Save, Cancel, More ⋯, Edit, Done, plus the project select / due date / Sessions in that row | `sm` / `icon` (icon 28px, radius 6px — same as the list sidebar toolbar beside it) | Save `primary`, others `outline` |
+| Detail-pane header (`DetailHeader`, Note/Todo/Secret headers): Save, Cancel, More ⋯, Edit, Done, plus the project select / due date / Sessions in that row | `sm` / `icon` (icon 28px, radius 6px — same as the list sidebar toolbar beside it) | Save `primary`, others `outline` |
 | `DetailSection` actions (Add, Test…) | `xs` | `outline` |
 | Inline row actions (remove a row, clear a field) | `icon-sm` | `destructive-ghost` / `ghost` |
 | Dense spots (banner retry, chip ×, folder-header actions, h-8 sub-toolbars) | `icon-xs` | `ghost` / `destructive-ghost` |
@@ -157,7 +157,7 @@ element, not on such a Button: they stay on the button, so the span stays in the
 
 - **Full-page view**: `PageHeader` (h-13, px-6) → optional toolbar strip
   (`border-b border-border/60 px-6 py-2`) → scrolling content.
-- **List-detail screen** (Skills, Rules, MCP, Servers, Notes/Todos, Slack, Secret
+- **List-detail screen** (Skills, Rules, MCP, Servers, Notes/Todos, Secret
   notes): `listDetail/ListDetailSidebar` (280px) + right pane with
   `listDetail/DetailHeader`, body of `listDetail/DetailSection`s, and
   `listDetail/DetailEmpty` when nothing is selected. Pane shell, folder headers

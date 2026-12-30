@@ -50,7 +50,7 @@ export interface SearchEntry {
   labelFolded: string
   /** Folded synonyms + section name: matched after the label. */
   extraFolded: string
-  /** Settings › Features switch this entry is (module `integrations` or prop `integrations.discord`). */
+  /** Settings › Features switch this entry is (module `integrations` or prop `integrations.google`). */
   switchId?: string
   /** i18n key of the switch's module, the last part of its path. */
   moduleLabelKey?: string

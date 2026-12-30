@@ -138,7 +138,6 @@ test('an existing ref is used as the typed text', () => {
 
 const DATA_SEARCHES = [
   '../../views/SessionSearchView.vue',
-  '../../components/slack/SlackThreadsPane.vue',
   '../../components/stats/SessionsTab.vue',
   '../../controller/components/NoteListView.vue',
   '../../controller/components/RunBrowserView.vue',
@@ -164,18 +163,6 @@ const WIRING = [
     applies: [/const q = applied\.value\.trim\(\)/, /watch\(\[applied, projectFilter\]/],
     notTyped: [/const q = query\.value/, /watch\(\[query/],
     enter: [/query\.value\.trim\(\) !== applied\.value\.trim\(\)/, /if \(!e\.repeat\) flush\(\)/],
-  },
-  {
-    file: '../../components/slack/SlackThreadsPane.vue',
-    applies: [/watch\(appliedSearch, \(q\) => void store\.fetchList\(q\)\)/],
-    notTyped: [/fetchList\(search/, /watch\(search/],
-    enter: [/@submit="applySearch"/],
-  },
-  {
-    file: '../../components/slack/SlackSidebar.vue',
-    applies: [],
-    notTyped: [],
-    enter: [/v-model="search"[^>]*@keydown\.enter="enterUnlessIme\(\$event, \(\) => emit\('submit'\)\)"/s],
   },
   {
     file: '../../components/stats/SessionsTab.vue',
@@ -274,7 +261,6 @@ test('a revealed note is not hidden by a search still waiting', () => {
 test('no hand-rolled search timer is left', () => {
   for (const f of [
     '../../views/SessionSearchView.vue',
-    '../../components/slack/SlackThreadsPane.vue',
     '../../components/stats/SessionsTab.vue',
     '../../controller/components/NoteListView.vue',
   ]) {

@@ -103,13 +103,6 @@
   "noAccounts": "No accounts yet.",
   "mcpBuiltinGroup": "Built-in",
   "mcpOwnGroup": "Your servers",
-  "slackDm": {
-    "title": "Slack DM threads",
-    "project": "Read DM threads in this project",
-    "projectHint": "Off by default. Turn on to add and fetch Slack threads in direct messages for this project.",
-    "lockedGlobal": "Off for every project — turn on \"Read DM threads (all projects)\" on the Slack server in Settings › Connections › MCP",
-    "saveFailed": "Couldn't change DM thread reading for this project."
-  },
   "toLinkHere": "to link it here.",
   "selectAccountPlaceholder": "Select an account…",
   "noneOption": "— None —",

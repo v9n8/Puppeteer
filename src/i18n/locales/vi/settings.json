@@ -358,7 +358,7 @@
   },
   "translate": {
     "title": "Dịch",
-    "hint": "Dịch đoạn văn bản bôi đen và nội dung khác (ghi chú, file, Slack, PR Inbox…).",
+    "hint": "Dịch đoạn văn bản bôi đen và nội dung khác (ghi chú, file, PR Inbox…).",
     "engine": "Engine dịch",
     "engineHint": "Dùng khi dịch ngoài session. Trong session, bản dịch dùng engine và tài khoản của session đó.",
     "model": "Model dịch — Claude",
@@ -424,7 +424,7 @@
   },
   "backup": {
     "title": "Sao lưu ra file",
-    "help": "Xuất toàn bộ cấu hình Puppeteer ra một file và nhập trên máy khác: cài đặt, thư viện Skills / Rules kèm nhóm, MCP server, VPS server, tài khoản (GitHub, GitLab, AWS, Azure, Google, Claude), ghi chú và Slack thread (kèm bản dịch; file đính kèm được tải lại) và Project (repo, Skills / Rules / nhóm, MCP và VPS server đã bật, tài khoản gắn kèm). Lịch sử Session vẫn ở máy này.",
+    "help": "Xuất toàn bộ cấu hình Puppeteer ra một file và nhập trên máy khác: cài đặt, thư viện Skills / Rules kèm nhóm, MCP server, VPS server, tài khoản (GitHub, GitLab, AWS, Azure, Google, Claude), ghi chú và Project (repo, Skills / Rules / nhóm, MCP và VPS server đã bật, tài khoản gắn kèm). Lịch sử Session vẫn ở máy này.",
     "exportFailed": "Không xuất được bản sao lưu.",
     "readFailed": "Không đọc được file sao lưu.",
     "importFailed": "Không nhập được bản sao lưu.",
@@ -488,11 +488,9 @@
       "bookmarks": "Đánh dấu trong Session",
       "sessionFlags": "Flag của Session",
       "archivedSessions": "Session đã lưu trữ",
-      "slackThreads": "Slack thread",
       "projects": "Project",
       "responseStyles": "Phong cách trả lời",
-      "worktreeScripts": "Script worktree",
-      "channelBots": "Bot kênh chat"
+      "worktreeScripts": "Script worktree"
     }
   },
   "connections": {

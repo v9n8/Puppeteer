@@ -6,7 +6,7 @@ import { foldText } from './commandPalette.ts'
 import { trashTotals, type TrashEntry, type TrashGroup, type TrashSort } from './trash.ts'
 import { TRASH_KIND_TAB, type PurgeKindOutcome, type TrashItem, type TrashKind, type TrashKindTab } from './trashKinds.ts'
 
-export const TRASH_TABS = ['sessions', 'notes', 'threads', 'schedules', 'config'] as const
+export const TRASH_TABS = ['sessions', 'notes', 'schedules', 'config'] as const
 export type TrashTab = (typeof TRASH_TABS)[number]
 /** Per-tab counts; `null`: the tab's source failed to load, so its number is unknown. */
 export type TrashTabCounts = Record<TrashTab, number | null>
@@ -66,7 +66,7 @@ export function sessionsTabCount(groups: TrashGroup[], entries: TrashEntry[], se
 export function tabCounts(src: { sessions: number | null; items: TrashItem[] | null }): TrashTabCounts {
   const { items } = src
   const count = (tab: TrashKindTab) => (items === null ? null : itemsOfTab(items, tab).length)
-  return { sessions: src.sessions, notes: count('notes'), threads: count('threads'), schedules: count('schedules'), config: count('config') }
+  return { sessions: src.sessions, notes: count('notes'), schedules: count('schedules'), config: count('config') }
 }
 
 /** Everything in the Trash that is known (a failed source adds nothing). */

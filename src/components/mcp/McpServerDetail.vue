@@ -20,7 +20,6 @@ import {
 } from '@/components/ui'
 import DetailHeader from '@/components/listDetail/DetailHeader.vue'
 import DetailSection from '@/components/listDetail/DetailSection.vue'
-import McpSlackDm from '@/components/mcp/McpSlackDm.vue'
 import { useToast } from '@/composables/useToast'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { backendErrorText } from '@/lib/backendError'
@@ -44,8 +43,6 @@ import {
   type FormError,
   type McpForm,
 } from '@/lib/mcpRows'
-import { isSlackServer } from '@/lib/configLock'
-import { useFeaturesStore } from '@/stores/features'
 
 const props = defineProps<{
   /** null = a new draft. A claude.ai connector has its own pane (McpConnectorDetail). */
@@ -73,7 +70,6 @@ const { t } = useI18n()
 const { toast } = useToast()
 const { toastError } = useFeatureErrorToast()
 const store = useMcpServersStore()
-const features = useFeaturesStore()
 
 const isNew = computed(() => props.server === null)
 
@@ -357,9 +353,6 @@ defineExpose({ dirty })
             />
           </div>
         </DetailSection>
-
-        <!-- Reading Slack threads at all is the integrations.slack feature. -->
-        <McpSlackDm v-if="server && isSlackServer(server) && features.isOn('integrations.slack')" />
 
         <DetailSection :title="t('mcp.editor.general')" :hint="t('mcp.detail.generalHint')">
           <FormField :label="t('mcp.editor.name')" :error="fieldError('name')">

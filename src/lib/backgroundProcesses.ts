@@ -8,7 +8,6 @@ export type ProcKind =
   | 'run'
   | 'dev_server'
   | 'translate'
-  | 'slack_translate'
   | 'mcp_setup'
   | 'session_title'
   | 'probe'

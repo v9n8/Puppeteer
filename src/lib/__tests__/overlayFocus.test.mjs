@@ -1,6 +1,6 @@
 // Source checks for focus return from the overlays outside ui/Modal: ui/Drawer
 // (dialog role, name, open / close tracking, overlay click), the Calendar drawer's
-// name, the PromptImages and Slack image viewers (also their place on lib/modalStack,
+// name, the PromptImages image viewer (also its place on lib/modalStack,
 // focus-in and Tab trap), and ui/ContextMenu (return target, Esc, Tab, outside press,
 // menu → dialog hand-over). The behaviour is exercised in overlayFocusRuntime.test.mjs
 // and imageViewerStackRuntime.test.mjs; these pin the wiring a refactor could drop.
@@ -85,21 +85,6 @@ test('PromptImages: the viewer records the opener when it opens, returns when it
   assert.doesNotMatch(raw, /eslint-disable/)
 })
 
-test('SlackImageLightbox: records the opener on mount, returns on unmount, named after the image', () => {
-  const raw = read('../../components/slack/SlackImageLightbox.vue')
-  const src = code(raw)
-  assert.match(src, /^const dialogFocus = trackDialogFocus\(lightboxId, \(\) => panel\.value\)$/m)
-  assert.match(block(src, /onMounted\(\(\) => \{([\s\S]*?)\n\}\)/, 'onMounted')[1], /dialogFocus\.opened\(\)/)
-  assert.match(block(src, /onBeforeUnmount\(\(\) => \{([\s\S]*?)\n\}\)/, 'onBeforeUnmount')[1], /dialogFocus\.closed\(\)/)
-  const dialog = tag(src, /<div\s[^>]*role="dialog"[^>]*>/, 'viewer')
-  assert.match(dialog, /\sref="panel"/)
-  assert.match(dialog, /\s:aria-label="current\.title \|\| current\.name"/)
-  assert.doesNotMatch(dialog, /@click/)
-  assert.match(src, SCRIM("emit\\('close'\\)"))
-  assert.doesNotMatch(src, /@click\.self/)
-  assert.doesNotMatch(raw, /eslint-disable/)
-})
-
 // The viewer's dialog element: a stack z-index instead of `z-50`, focusable by script only.
 function assertStackedDialogTag(dialog) {
   assert.match(dialog, /\s:style="\{ zIndex \}"/)
@@ -131,35 +116,10 @@ test('PromptImages: on lib/modalStack under the symbol lib/dialogFocus tracks, f
   assertStackedDialogTag(tag(src, /<div\s[^>]*role="dialog"[^>]*>/, 'viewer'))
 })
 
-test('SlackImageLightbox: on lib/modalStack from its first render under the symbol lib/dialogFocus tracks, focus in on mount', () => {
-  const src = code(read('../../components/slack/SlackImageLightbox.vue'))
-  assert.match(src, /^import \{ isTopModal, pushModal, removeModal \} from '@\/lib\/modalStack'$/m)
-  assert.match(src, /^const lightboxId = Symbol\('slack-lightbox'\)$/m)
-  assert.equal(src.match(/Symbol\(/g)?.length, 1, 'one symbol for the stack and the focus return')
-  // Top level of setup (column 0): the z-index is known before the first render.
-  const push = block(src, /^const zIndex = pushModal\(lightboxId\)$/m, 'top-level push')
-  const track = block(src, /^const dialogFocus = trackDialogFocus\(lightboxId, /m, 'focus tracking')
-  assert.ok(push.index < track.index, 'pushed before focus tracking starts')
-  assert.match(block(src, /function onKey\(e: KeyboardEvent\) \{([\s\S]*?)\n\}/, 'onKey')[1], onKeyShape('lightboxId', 'panel\\.value'))
-  const mounted = block(src, /onMounted\(\(\) => \{([\s\S]*?)\n\}\)/, 'onMounted')[1]
-  assert.match(mounted, /^\s*window\.addEventListener\('keydown', onKey, true\)\n\s*dialogFocus\.opened\(\)\n\s*openFocusTarget\(\{ open: true, panel: panel\.value, isTop: isTopModal\(lightboxId\), active: document\.activeElement \}\)\?\.focus\(\)\s*$/)
-  const unmount = block(src, /onBeforeUnmount\(\(\) => \{([\s\S]*?)\n\}\)/, 'onBeforeUnmount')[1]
-  assert.match(unmount, /^\s*removeModal\(lightboxId\)\n\s*window\.removeEventListener\('keydown', onKey, true\)\n\s*dialogFocus\.closed\(\)\s*$/)
-  assertStackedDialogTag(tag(src, /<div\s[^>]*role="dialog"[^>]*>/, 'viewer'))
-})
-
-test('SlackImageLightbox: closes itself when the thread has no image left to show', () => {
-  const src = code(read('../../components/slack/SlackImageLightbox.vue'))
-  // Otherwise it stays mounted and on lib/modalStack with nothing on screen, taking Esc and the arrows.
-  assert.match(src, /^watch\(current, \(c\) => \{\n {2}if \(!c\) emit\('close'\)\n\}\)$/m)
-  assert.match(src, /^import \{ computed, onBeforeUnmount, onMounted, ref, watch \} from 'vue'$/m)
-})
-
-test('Modal, both image viewers and the Mermaid full view share one DOM Tab step (lib/dialogTrapDom)', () => {
+test('Modal, the PromptImages viewer and the Mermaid full view share one DOM Tab step (lib/dialogTrapDom)', () => {
   const files = {
     '../../components/ui/Modal.vue': "import { trapTab } from '@/lib/dialogTrapDom'",
     '../../components/sessions/PromptImages.vue': "import { trapTab } from '@/lib/dialogTrapDom'",
-    '../../components/slack/SlackImageLightbox.vue': "import { trapTab } from '@/lib/dialogTrapDom'",
     '../mermaidExpand.ts': "import { trapTab } from './dialogTrapDom'",
   }
   for (const [file, importLine] of Object.entries(files)) {

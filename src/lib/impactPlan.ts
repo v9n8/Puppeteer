@@ -3,7 +3,7 @@
 // shape exactly; the shared fixture src/lib/__tests__/fixtures/impact-plan.json
 // pins it on both sides. Pure: no imports, so node --test loads it directly.
 
-export type ImpactKind = 'project' | 'run' | 'schedule' | 'worker' | 'setting' | 'thread' | 'account' | 'mcp_server'
+export type ImpactKind = 'project' | 'run' | 'schedule' | 'worker' | 'setting' | 'account' | 'mcp_server'
 
 export type ImpactAction =
   | { type: 'move'; from: string; to: string }

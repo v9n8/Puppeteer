@@ -2,8 +2,7 @@
 // z-index against a ui/Modal below or above it, keys only while it is the top
 // dialog, focus moving onto it when it opens, and Tab / Shift+Tab kept inside it
 // (lib/dialogTrapDom). The real SFCs are mounted on the focus-aware element tree of
-// ./dialogFocusRuntime/harness.mjs; the Slack lightbox's wiring is pinned in
-// overlayFocus.test.mjs.
+// ./dialogFocusRuntime/harness.mjs; its wiring is pinned in overlayFocus.test.mjs.
 //
 // Run: node --test src/lib/__tests__/imageViewerStackRuntime.test.mjs
 import { test, before, after } from 'node:test'

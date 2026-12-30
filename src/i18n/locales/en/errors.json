@@ -78,7 +78,6 @@
     "dragOutFailed": "Couldn't drag the file out of the app."
   },
   "mcp": {
-    "slackDmSaveFailed": "Couldn't change reading DM threads.",
     "enableFailed": "Couldn't turn the MCP server on for this Project.",
     "saveFailed": "Couldn't save the MCP server.",
     "connectorToggleFailed": "Couldn't turn the connector on or off.",
@@ -87,10 +86,6 @@
   },
   "servers": {
     "saveFailed": "Couldn't save the server."
-  },
-  "slack": {
-    "trashFailed": "Couldn't move the thread to the Trash.",
-    "newSessionFailed": "Couldn't start a Session from the thread."
   },
   "palette": {
     "runFailed": "Couldn't run the command.",

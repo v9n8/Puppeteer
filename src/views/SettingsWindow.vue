@@ -56,7 +56,7 @@ onMounted(async () => {
         const p = e.payload ?? {}
         void view.value?.openPlace(settingsPlaceFromRoute({ section: p.section }, {
           tab: p.devicesTab ?? p.shortcutsTab,
-          type: p.connectionsFilter ?? p.channelsFilter,
+          type: p.connectionsFilter,
           release: p.release,
           id: p.mcpServerId,
           new: p.mcpNew ? '1' : undefined,
