@@ -188,7 +188,7 @@ https://github.com/user-attachments/assets/e019ced1-9326-40af-9796-20bc486c9342
 
 ## Tính năng
 
-Bật / tắt từng nhóm trong **Settings → Features**. Session, Agent library và file luôn bật. Một số nhóm tắt sẵn khi mới cài, cần tự bật: Calendar, Vault, Google, Slack, VPS, AWS / Azure, scheduled prompt và dev server. Màn có nhãn **Beta** là tính năng còn thử nghiệm, chưa được tối ưu và test đầy đủ.
+Bật / tắt từng nhóm trong **Settings → Features**. Session, Agent library và file luôn bật. Một số nhóm tắt sẵn khi mới cài, cần tự bật: Calendar, Vault, Google, VPS, AWS / Azure, scheduled prompt và dev server. Màn có nhãn **Beta** là tính năng còn thử nghiệm, chưa được tối ưu và test đầy đủ.
 
 **Session**
 - Chạy Session Claude và Codex song song, có plan approval, đổi mode, `/compact` và `/review` trên cả hai engine.
@@ -228,7 +228,6 @@ Bật / tắt từng nhóm trong **Settings → Features**. Session, Agent libra
 - Nhiều account Claude, Codex, GitHub, GitLab, AWS và Azure, gắn theo từng Project. Claude và Codex có thể tự chia tải: account mặc định chuyển sang account còn nhiều quota nhất.
 - Google (Gmail, Drive, Calendar) qua MCP Google có sẵn, bật / tắt theo từng Project.
 - VPS / SSH server mà agent có thể chạy lệnh trên đó (Beta).
-- Slack thread (Beta).
 - **Backup**: export / import toàn bộ cấu hình (settings, library, MCP và VPS server, thông tin account, Notes, Project) trong Settings → Devices → Backup.
 
 **Usage**
