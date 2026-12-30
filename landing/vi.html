@@ -2381,7 +2381,7 @@
           <div class="stat"><dt>2</dt><dd>engine AI — Claude và Codex, chung một giao diện</dd></div>
           <div class="stat"><dt>0</dt><dd>AI API key phải tạo hoặc dán — dùng login CLI sẵn có</dd></div>
           <div class="stat"><dt>10→100</dt><dd>worker song song mỗi Conductor (mặc định → tối đa)</dd></div>
-          <div class="stat"><dt>88</dt><dd>tool có sẵn cho agent: 48 Puppeteer + 40 Google</dd></div>
+          <div class="stat"><dt>95</dt><dd>tool có sẵn cho agent: 51 Puppeteer + 44 Google</dd></div>
           <div class="stat"><dt>5</dt><dd>loại tài khoản: Claude, GitHub, GitLab, AWS, Google</dd></div>
           <div class="stat"><dt>3</dt><dd>transport MCP: stdio, HTTP, SSE</dd></div>
         </dl>
@@ -2718,9 +2718,9 @@
           <span class="eyebrow">Tool có sẵn cho agent</span>
           <h2>Agent không chỉ trả lời — nó còn thao tác được trong Puppeteer.</h2>
           <p>
-            Puppeteer có các MCP server tích hợp sẵn — tổng cộng <b>88 tool</b>. Khi
-            được bật, Puppeteer MCP (<b>48 tool</b>) được gắn vào từng phiên; Google
-            MCP (mặc định tắt) bổ sung <b>40 tool</b> khi bạn bật nó và kết nối
+            Puppeteer có các MCP server tích hợp sẵn — tổng cộng <b>95 tool</b>. Khi
+            được bật, Puppeteer MCP (<b>51 tool</b>) được gắn vào từng phiên; Google
+            MCP (mặc định tắt) bổ sung <b>44 tool</b> khi bạn bật nó và kết nối
             Google OAuth. Mọi thao
             tác đều tuân theo chế độ cấp quyền bạn đặt cho phiên đó.
           </p>
@@ -2729,14 +2729,14 @@
           <div class="tbox">
             <div class="tbox-hd">
               <h3>Puppeteer MCP</h3>
-              <span class="cnt">40 tool</span>
+              <span class="cnt">51 tool</span>
             </div>
             <p>
               Bật sẵn (tắt được ở màn MCP). Một phiên có thể ghi note, sửa
-              Skill và Rule, tìm lại phiên cũ, đọc thread Slack đã
-              lưu và chạy lệnh trên server của bạn.
+              Skill và Rule, tìm lại phiên cũ
+              và chạy lệnh trên server của bạn.
             </p>
-            <ul class="tsum"><li>notes <span>· 9</span></li><li>skills <span>· 9</span></li><li>rules <span>· 5</span></li><li>sessions <span>· 3</span></li><li>slack threads <span>· 6</span></li><li>project &amp; git <span>· 6</span></li><li>vps <span>· 2</span></li></ul>
+            <ul class="tsum"><li>notes <span>· 9</span></li><li>skills <span>· 9</span></li><li>rules <span>· 5</span></li><li>sessions <span>· 3</span></li><li>project &amp; git <span>· 9</span></li><li>vps <span>· 2</span></li><li>inbox <span>· 3</span></li><li>schedules <span>· 1</span></li><li>session tidy <span>· 2</span></li><li>mcp <span>· 1</span></li><li>dev_server <span>· 4</span></li><li>code_index <span>· 1</span></li><li>accounts <span>· 2</span></li></ul>
             <span class="tex-label">Ví dụ</span>
             <ul class="tex">
               <li><code>sessions_search</code><span>tìm lại cách một phiên cũ đã giải quyết</span></li>
@@ -2746,28 +2746,33 @@
               <li><code>vps_run</code><span>chạy lệnh trên server đã khai báo</span></li>
             </ul>
             <details class="tall">
-              <summary>Xem đủ 48 tool Puppeteer</summary>
+              <summary>Xem đủ 51 tool Puppeteer</summary>
               <div class="tgroup"><div class="g">notes_* <span>· 9</span></div><div class="tt"><code>list</code><code>read</code><code>create</code><code>update</code><code>append</code><code>search</code><code>delete</code><code>set_project</code><code>reorder</code></div></div>
-              <div class="tgroup"><div class="g">todos_* <span>· 8</span></div><div class="tt"><code>list</code><code>add</code><code>done</code><code>update</code><code>delete</code><code>clear_done</code><code>set_project</code><code>reorder</code></div></div>
               <div class="tgroup"><div class="g">skills_* <span>· 9</span></div><div class="tt"><code>list</code><code>read</code><code>create</code><code>update</code><code>delete</code><code>list_files</code><code>read_file</code><code>write_file</code><code>delete_file</code></div></div>
               <div class="tgroup"><div class="g">rules_* <span>· 5</span></div><div class="tt"><code>list</code><code>read</code><code>create</code><code>update</code><code>delete</code></div></div>
               <div class="tgroup"><div class="g">sessions <span>· 3</span></div><div class="tt"><code>sessions_recent</code><code>sessions_search</code><code>session_read</code></div></div>
-              <div class="tgroup"><div class="g">slack_threads_* <span>· 6</span></div><div class="tt"><code>list</code><code>read</code><code>search</code><code>rename</code><code>set_project</code><code>delete</code></div></div>
               <div class="tgroup"><div class="g">project &amp; git <span>· 9</span></div><div class="tt"><code>project_info</code><code>projects_list</code><code>projects_create</code><code>repos_list</code><code>repos_add</code><code>repos_remove</code><code>file_tree</code><code>git_status</code><code>git_diff</code></div></div>
               <div class="tgroup"><div class="g">vps_* <span>· 2</span></div><div class="tt"><code>list</code><code>run</code></div></div>
+              <div class="tgroup"><div class="g">inbox <span>· 3</span></div><div class="tt"><code>pr_inbox_list</code><code>pr_review_history</code><code>mentions_list</code></div></div>
+              <div class="tgroup"><div class="g">schedules <span>· 1</span></div><div class="tt"><code>schedule_propose</code></div></div>
+              <div class="tgroup"><div class="g">session tidy <span>· 2</span></div><div class="tt"><code>session_flag_set</code><code>session_archive</code></div></div>
+              <div class="tgroup"><div class="g">mcp <span>· 1</span></div><div class="tt"><code>mcp_server_propose</code></div></div>
+              <div class="tgroup"><div class="g">dev_server_* <span>· 4</span></div><div class="tt"><code>list</code><code>start</code><code>logs</code><code>stop</code></div></div>
+              <div class="tgroup"><div class="g">code_index <span>· 1</span></div><div class="tt"><code>code_index</code></div></div>
+              <div class="tgroup"><div class="g">accounts <span>· 2</span></div><div class="tt"><code>git_accounts_list</code><code>cloud_accounts_list</code></div></div>
             </details>
           </div>
           <div class="tbox">
             <div class="tbox-hd">
               <h3>Google MCP</h3>
-              <span class="cnt">40 tool</span>
+              <span class="cnt">44 tool</span>
             </div>
             <p>
               Dùng chính OAuth credential (loại Desktop app) trên Google Cloud của
               bạn. Mỗi thao tác nhận tham số tài khoản tuỳ chọn, nên một phiên có
               thể làm việc với cả tài khoản Google công ty lẫn cá nhân.
             </p>
-            <ul class="tsum"><li>mail <span>· 15</span></li><li>drive <span>· 15</span></li><li>calendar <span>· 9</span></li><li>accounts <span>· 1</span></li></ul>
+            <ul class="tsum"><li>mail <span>· 15</span></li><li>drive <span>· 15</span></li><li>sheets <span>· 4</span></li><li>calendar <span>· 9</span></li><li>accounts <span>· 1</span></li></ul>
             <span class="tex-label">Ví dụ</span>
             <ul class="tex">
               <li><code>mail_search</code><span>tìm đúng thread mail cần</span></li>
@@ -2777,9 +2782,10 @@
               <li><code>cal_create_event</code><span>đặt lịch họp</span></li>
             </ul>
             <details class="tall">
-              <summary>Xem đủ 40 tool Google</summary>
+              <summary>Xem đủ 44 tool Google</summary>
               <div class="tgroup"><div class="g">mail_* <span>· 15</span></div><div class="tt"><code>list_messages</code><code>search</code><code>read_message</code><code>read_thread</code><code>list_labels</code><code>list_attachments</code><code>download_attachment</code><code>download_attachments</code><code>send</code><code>create_draft</code><code>reply</code><code>modify_labels</code><code>mark</code><code>trash</code><code>delete</code></div></div>
               <div class="tgroup"><div class="g">drive_* <span>· 15</span></div><div class="tt"><code>list</code><code>search</code><code>get_metadata</code><code>read</code><code>download</code><code>mkdir</code><code>create</code><code>upload</code><code>update</code><code>rename</code><code>move</code><code>delete</code><code>share</code><code>get_permissions</code><code>unshare</code></div></div>
+              <div class="tgroup"><div class="g">sheets_* <span>· 4</span></div><div class="tt"><code>info</code><code>read</code><code>update</code><code>append</code></div></div>
               <div class="tgroup"><div class="g">cal_* <span>· 9</span></div><div class="tt"><code>list_calendars</code><code>list_events</code><code>search_events</code><code>get_event</code><code>freebusy</code><code>create_event</code><code>update_event</code><code>delete_event</code><code>respond_event</code></div></div>
               <div class="tgroup"><div class="g">accounts <span>· 1</span></div><div class="tt"><code>list_accounts</code></div></div>
             </details>
@@ -2796,7 +2802,7 @@
           <h2>Mail, lịch, Slack, server — một cửa sổ.</h2>
           <p>
             Puppeteer kết nối các công cụ bạn đang dùng và trao chúng cho agent —
-            một phiên có thể đọc thread Slack, xem lịch hay SSH vào staging mà
+            một phiên có thể đọc link chat qua MCP, xem lịch hay SSH vào staging mà
             bạn không phải copy-paste gì, theo đúng chế độ cấp quyền của lần
             chạy đó.
           </p>
@@ -2825,15 +2831,15 @@
                 <path d="M5 5h14v10H9l-4 4V5zM9 9h6M9 12h4" />
               </svg>
             </div>
-            <div class="num">Slack · dịch</div>
-            <h3>Thread Slack đã dịch sẵn</h3>
+            <div class="num">Chat · qua MCP</div>
+            <h3>Đọc link chat qua MCP</h3>
             <p>
-              Lưu thread bằng link, đọc trong giao diện giống Slack, đã dịch
-              sang tiếng Việt. Gắn thread vào
-              phiên để agent có đủ ngữ cảnh — và bôi đen bất kỳ đoạn nào trong
-              phiên để dịch nhanh bằng một model tốc độ cao.
+              Thêm preset MCP của Slack, Telegram hoặc Discord, mở một phiên và
+              dán link chat. Agent chỉ đọc, không gửi gì, rồi tóm tắt và
+              dịch sang ngôn ngữ của bạn. Bạn cũng có thể bôi đen bất kỳ đoạn nào
+              trong phiên để dịch nhanh bằng một model tốc độ cao.
             </p>
-            <div class="tags"><span>→ tiếng Việt</span><span>bôi đen để dịch</span></div>
+            <div class="tags"><span>Slack</span><span>Telegram</span><span>Discord</span><span>bôi đen để dịch</span></div>
           </div>
           <div class="card col-2">
             <div class="ico">

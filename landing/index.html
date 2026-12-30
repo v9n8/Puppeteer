@@ -2381,7 +2381,7 @@
           <div class="stat"><dt>2</dt><dd>AI engines — Claude and Codex, one interface</dd></div>
           <div class="stat"><dt>0</dt><dd>AI API keys to create or paste — uses your existing CLI sign-ins</dd></div>
           <div class="stat"><dt>10→100</dt><dd>parallel workers per Conductor (default → max)</dd></div>
-          <div class="stat"><dt>88</dt><dd>built-in agent tools: 48 Puppeteer + 40 Google</dd></div>
+          <div class="stat"><dt>95</dt><dd>built-in agent tools: 51 Puppeteer + 44 Google</dd></div>
           <div class="stat"><dt>5</dt><dd>account types: Claude, GitHub, GitLab, AWS, Google</dd></div>
           <div class="stat"><dt>3</dt><dd>MCP transports: stdio, HTTP, SSE</dd></div>
         </dl>
@@ -2725,9 +2725,9 @@
           <span class="eyebrow">Built-in agent tools</span>
           <h2>Your agent can use Puppeteer, not just talk to it.</h2>
           <p>
-            Puppeteer ships built-in MCP servers — <b>88 tools</b> in total. When
-            enabled, Puppeteer MCP (<b>48 tools</b>) is wired into each run; Google
-            MCP, off by default, adds <b>40 tools</b> once you switch it on and
+            Puppeteer ships built-in MCP servers — <b>95 tools</b> in total. When
+            enabled, Puppeteer MCP (<b>51 tools</b>) is wired into each run; Google
+            MCP, off by default, adds <b>44 tools</b> once you switch it on and
             connect Google OAuth. Every call
             follows the permission mode you set for the run.
           </p>
@@ -2736,14 +2736,14 @@
           <div class="tbox">
             <div class="tbox-hd">
               <h3>Puppeteer MCP</h3>
-              <span class="cnt">40 tools</span>
+              <span class="cnt">51 tools</span>
             </div>
             <p>
               On by default (toggle on the MCP screen). A session can keep notes,
-              edit your Skills and Rules, search past sessions,
-              read saved Slack threads and run commands on your servers.
+              edit your Skills and Rules, search past sessions
+              and run commands on your servers.
             </p>
-            <ul class="tsum"><li>notes <span>· 9</span></li><li>skills <span>· 9</span></li><li>rules <span>· 5</span></li><li>sessions <span>· 3</span></li><li>slack threads <span>· 6</span></li><li>project &amp; git <span>· 6</span></li><li>vps <span>· 2</span></li></ul>
+            <ul class="tsum"><li>notes <span>· 9</span></li><li>skills <span>· 9</span></li><li>rules <span>· 5</span></li><li>sessions <span>· 3</span></li><li>project &amp; git <span>· 9</span></li><li>vps <span>· 2</span></li><li>inbox <span>· 3</span></li><li>schedules <span>· 1</span></li><li>session tidy <span>· 2</span></li><li>mcp <span>· 1</span></li><li>dev_server <span>· 4</span></li><li>code_index <span>· 1</span></li><li>accounts <span>· 2</span></li></ul>
             <span class="tex-label">e.g.</span>
             <ul class="tex">
               <li><code>sessions_search</code><span>find how a past session solved it</span></li>
@@ -2753,28 +2753,33 @@
               <li><code>vps_run</code><span>run a command on a registered server</span></li>
             </ul>
             <details class="tall">
-              <summary>Browse all 48 Puppeteer tools</summary>
+              <summary>Browse all 51 Puppeteer tools</summary>
               <div class="tgroup"><div class="g">notes_* <span>· 9</span></div><div class="tt"><code>list</code><code>read</code><code>create</code><code>update</code><code>append</code><code>search</code><code>delete</code><code>set_project</code><code>reorder</code></div></div>
-              <div class="tgroup"><div class="g">todos_* <span>· 8</span></div><div class="tt"><code>list</code><code>add</code><code>done</code><code>update</code><code>delete</code><code>clear_done</code><code>set_project</code><code>reorder</code></div></div>
               <div class="tgroup"><div class="g">skills_* <span>· 9</span></div><div class="tt"><code>list</code><code>read</code><code>create</code><code>update</code><code>delete</code><code>list_files</code><code>read_file</code><code>write_file</code><code>delete_file</code></div></div>
               <div class="tgroup"><div class="g">rules_* <span>· 5</span></div><div class="tt"><code>list</code><code>read</code><code>create</code><code>update</code><code>delete</code></div></div>
               <div class="tgroup"><div class="g">sessions <span>· 3</span></div><div class="tt"><code>sessions_recent</code><code>sessions_search</code><code>session_read</code></div></div>
-              <div class="tgroup"><div class="g">slack_threads_* <span>· 6</span></div><div class="tt"><code>list</code><code>read</code><code>search</code><code>rename</code><code>set_project</code><code>delete</code></div></div>
               <div class="tgroup"><div class="g">project &amp; git <span>· 9</span></div><div class="tt"><code>project_info</code><code>projects_list</code><code>projects_create</code><code>repos_list</code><code>repos_add</code><code>repos_remove</code><code>file_tree</code><code>git_status</code><code>git_diff</code></div></div>
               <div class="tgroup"><div class="g">vps_* <span>· 2</span></div><div class="tt"><code>list</code><code>run</code></div></div>
+              <div class="tgroup"><div class="g">inbox <span>· 3</span></div><div class="tt"><code>pr_inbox_list</code><code>pr_review_history</code><code>mentions_list</code></div></div>
+              <div class="tgroup"><div class="g">schedules <span>· 1</span></div><div class="tt"><code>schedule_propose</code></div></div>
+              <div class="tgroup"><div class="g">session tidy <span>· 2</span></div><div class="tt"><code>session_flag_set</code><code>session_archive</code></div></div>
+              <div class="tgroup"><div class="g">mcp <span>· 1</span></div><div class="tt"><code>mcp_server_propose</code></div></div>
+              <div class="tgroup"><div class="g">dev_server_* <span>· 4</span></div><div class="tt"><code>list</code><code>start</code><code>logs</code><code>stop</code></div></div>
+              <div class="tgroup"><div class="g">code_index <span>· 1</span></div><div class="tt"><code>code_index</code></div></div>
+              <div class="tgroup"><div class="g">accounts <span>· 2</span></div><div class="tt"><code>git_accounts_list</code><code>cloud_accounts_list</code></div></div>
             </details>
           </div>
           <div class="tbox">
             <div class="tbox-hd">
               <h3>Google MCP</h3>
-              <span class="cnt">40 tools</span>
+              <span class="cnt">44 tools</span>
             </div>
             <p>
               Uses your own Google Cloud OAuth (Desktop app) credentials. Each
               tool accepts an optional account, so one session can work across
               your work and personal Google accounts.
             </p>
-            <ul class="tsum"><li>mail <span>· 15</span></li><li>drive <span>· 15</span></li><li>calendar <span>· 9</span></li><li>accounts <span>· 1</span></li></ul>
+            <ul class="tsum"><li>mail <span>· 15</span></li><li>drive <span>· 15</span></li><li>sheets <span>· 4</span></li><li>calendar <span>· 9</span></li><li>accounts <span>· 1</span></li></ul>
             <span class="tex-label">e.g.</span>
             <ul class="tex">
               <li><code>mail_search</code><span>find the thread you need</span></li>
@@ -2784,9 +2789,10 @@
               <li><code>cal_create_event</code><span>book the meeting</span></li>
             </ul>
             <details class="tall">
-              <summary>Browse all 40 Google tools</summary>
+              <summary>Browse all 44 Google tools</summary>
               <div class="tgroup"><div class="g">mail_* <span>· 15</span></div><div class="tt"><code>list_messages</code><code>search</code><code>read_message</code><code>read_thread</code><code>list_labels</code><code>list_attachments</code><code>download_attachment</code><code>download_attachments</code><code>send</code><code>create_draft</code><code>reply</code><code>modify_labels</code><code>mark</code><code>trash</code><code>delete</code></div></div>
               <div class="tgroup"><div class="g">drive_* <span>· 15</span></div><div class="tt"><code>list</code><code>search</code><code>get_metadata</code><code>read</code><code>download</code><code>mkdir</code><code>create</code><code>upload</code><code>update</code><code>rename</code><code>move</code><code>delete</code><code>share</code><code>get_permissions</code><code>unshare</code></div></div>
+              <div class="tgroup"><div class="g">sheets_* <span>· 4</span></div><div class="tt"><code>info</code><code>read</code><code>update</code><code>append</code></div></div>
               <div class="tgroup"><div class="g">cal_* <span>· 9</span></div><div class="tt"><code>list_calendars</code><code>list_events</code><code>search_events</code><code>get_event</code><code>freebusy</code><code>create_event</code><code>update_event</code><code>delete_event</code><code>respond_event</code></div></div>
               <div class="tgroup"><div class="g">accounts <span>· 1</span></div><div class="tt"><code>list_accounts</code></div></div>
             </details>
@@ -2803,7 +2809,7 @@
           <h2>Mail, calendar, Slack, servers — one window.</h2>
           <p>
             Puppeteer connects the tools you already work in and hands them to the
-            agent — so a session can read the Slack thread, check your calendar
+            agent — so a session can read a chat link through MCP, check your calendar
             or SSH into staging without you copy-pasting a thing, under the same
             permission mode as the rest of the run.
           </p>
@@ -2832,15 +2838,16 @@
                 <path d="M5 5h14v10H9l-4 4V5zM9 9h6M9 12h4" />
               </svg>
             </div>
-            <div class="num">Slack · translate</div>
-            <h3>Translated Slack threads</h3>
+            <div class="num">Chat · via MCP</div>
+            <h3>Read chat links through MCP</h3>
             <p>
-              Save a thread by link and read it in a Slack-like viewer,
-              translated into Vietnamese. Link
-              threads to sessions for full context — and highlight any text in a
-              session to translate it with a fast model.
+              Add the Slack, Telegram or Discord MCP preset, open a session and
+              paste a chat link. The agent reads the thread without sending
+              anything, summarizes it and translates it into your language. You
+              can also highlight any text in a session to translate it with a
+              fast model.
             </p>
-            <div class="tags"><span>→ Vietnamese</span><span>select to translate</span></div>
+            <div class="tags"><span>Slack</span><span>Telegram</span><span>Discord</span><span>select to translate</span></div>
           </div>
           <div class="card col-2">
             <div class="ico">
