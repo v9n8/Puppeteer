@@ -132,7 +132,8 @@ function showHeaders(): boolean {
           />
           <Input
             v-model="search"
-            class="pl-8 pr-7"
+            leading-icon
+            trailing-action
             :placeholder="searchPlaceholder || t('common.search')"
             :aria-label="t('common.search')"
             @keydown.enter="enterUnlessIme($event, () => emit('submit'))"

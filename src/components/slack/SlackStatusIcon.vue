@@ -25,7 +25,7 @@ const hasWarning = computed(
 
 <template>
   <span v-if="busy" class="flex shrink-0" :title="progressLabel(thread, progress)">
-    <Spinner class="text-primary" size="sm" />
+    <Spinner tone="primary" size="sm" />
   </span>
   <span
     v-else-if="isError"

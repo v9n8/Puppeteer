@@ -90,7 +90,7 @@ function onKeydown(ev: KeyboardEvent) {
     @keydown="onKeydown"
   >
     <span class="flex items-start gap-2">
-      <Spinner v-if="saving" class="mt-0.5 shrink-0 text-muted-foreground" :title="t('board.card.busy')" size="sm" />
+      <Spinner v-if="saving" class="mt-0.5 shrink-0" tone="muted" :title="t('board.card.busy')" size="sm" />
       <span
         v-else
         class="mt-1.5 h-2 w-2 shrink-0 rounded-full"

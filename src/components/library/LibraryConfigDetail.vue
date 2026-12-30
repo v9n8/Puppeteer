@@ -78,15 +78,15 @@ function revealInstall() {
     <Banner v-if="item.error" tone="destructive" class="m-4">{{ item.error }}</Banner>
 
     <div class="min-h-0 flex-1 overflow-auto px-5">
-      <Banner tone="info" class="mt-4 text-xs">
+      <Banner tone="info" class="mt-4">
         {{ t(item.engine === 'codex' ? 'library.config.readOnlyCodex' : 'library.config.readOnly') }}
       </Banner>
 
-      <Banner v-if="item.engine === 'codex' && plugin" tone="warning" class="mt-3 text-xs">
+      <Banner v-if="item.engine === 'codex' && plugin" tone="warning" class="mt-3">
         {{ t('library.config.codexPluginInactive') }}
       </Banner>
       <template v-if="hook">
-        <Banner v-if="hook.all_disabled" tone="warning" class="mt-3 text-xs">{{ t('library.config.allDisabled') }}</Banner>
+        <Banner v-if="hook.all_disabled" tone="warning" class="mt-3">{{ t('library.config.allDisabled') }}</Banner>
         <template v-if="!notice">
           <DetailSection :title="t('library.config.hookTitle')">
             <dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-xs leading-relaxed">
@@ -153,7 +153,7 @@ function revealInstall() {
               {{ t(`library.config.part.${group.key}`) }} ({{ group.names.length }})
             </div>
             <div class="flex flex-wrap gap-1">
-              <Badge v-for="name in group.names" :key="name" size="xs" class="font-mono">{{ name }}</Badge>
+              <Badge v-for="name in group.names" :key="name" size="xs" mono>{{ name }}</Badge>
             </div>
             <p v-if="group.key === 'mcp_servers'" class="text-2xs text-muted-foreground">{{ t('library.config.mcpNote') }}</p>
           </div>

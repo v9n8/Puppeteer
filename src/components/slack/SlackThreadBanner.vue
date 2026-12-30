@@ -50,7 +50,7 @@ const errorDetail = computed(() => {
   <div class="shrink-0 space-y-px">
     <div v-if="busy" class="border-b border-border/60 bg-primary/5 px-5 py-2">
       <div class="flex items-center gap-2 text-xs text-foreground">
-        <Spinner class="shrink-0 text-primary" size="sm" />
+        <Spinner class="shrink-0" tone="primary" size="sm" />
         <span class="truncate">{{ progressLabel(thread, progress) }}</span>
       </div>
       <!-- No aria-valuenow while indeterminate (the count is not known yet). -->
@@ -74,7 +74,7 @@ const errorDetail = computed(() => {
     <Banner
       v-else-if="thread.fetchStatus === 'error'"
       tone="destructive"
-      class="rounded-none border-x-0 border-t-0 px-5 py-2 text-xs"
+      flush
     >
       <p>{{ errorMessage }}</p>
       <p v-if="errorDetail" class="mt-0.5 break-words font-mono text-2xs text-muted-foreground">
@@ -109,7 +109,7 @@ const errorDetail = computed(() => {
     <Banner
       v-if="!busy && thread.fetchStatus === 'ready' && thread.warnings.length"
       tone="warning"
-      class="rounded-none border-x-0 border-t-0 px-5 py-2 text-xs"
+      flush
     >
       <ul class="space-y-0.5">
         <li v-for="w in thread.warnings" :key="w">{{ warningText(w, thread) }}</li>

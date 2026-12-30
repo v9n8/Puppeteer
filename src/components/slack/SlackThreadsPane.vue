@@ -533,7 +533,8 @@ onBeforeUnmount(() => {
     <Banner
       v-if="view && store.viewError"
       tone="destructive"
-      class="shrink-0 items-center rounded-none border-x-0 border-t-0 px-4 text-xs"
+      flush
+      class="shrink-0 items-center"
     >
       <p class="truncate" :title="store.viewError">{{ errorLine(store.viewError) }}</p>
       <template #actions>

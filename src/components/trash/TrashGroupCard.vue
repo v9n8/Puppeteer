@@ -88,11 +88,11 @@ function unlistedWorkers(s: TrashSession): number {
           {{ group.project.path }}<template v-if="group.project.deleted_at"> · {{ t('trash.deletedAt', { at: formatRunTimestamp(group.project.deleted_at) }) }}</template>
         </p>
       </div>
-      <Button variant="ghost" size="xs" class="min-h-7" :disabled="busy" @click="emit('restoreGroup')">
+      <Button variant="ghost" size="xs" :disabled="busy" @click="emit('restoreGroup')">
         <ArchiveRestore class="h-3 w-3" />
         {{ restoreLabel }}
       </Button>
-      <Button variant="destructive-ghost" size="xs" class="min-h-7" :disabled="busy" @click="emit('purgeGroup')">
+      <Button variant="destructive-ghost" size="xs" :disabled="busy" @click="emit('purgeGroup')">
         <Trash2 class="h-3 w-3" />
         {{ purgeLabel }}
       </Button>
@@ -140,7 +140,6 @@ function unlistedWorkers(s: TrashSession): number {
             <Button
               variant="ghost"
               size="icon-sm"
-              class="min-h-7 min-w-7"
               :disabled="busy"
               :title="t('trash.restore')"
               :aria-label="t('trash.restore')"
@@ -151,7 +150,6 @@ function unlistedWorkers(s: TrashSession): number {
             <Button
               variant="destructive-ghost"
               size="icon-sm"
-              class="min-h-7 min-w-7"
               :disabled="busy"
               :title="t('trash.purge')"
               :aria-label="t('trash.purge')"

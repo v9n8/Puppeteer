@@ -145,7 +145,8 @@ function rowAgeTitle(th: SlackThreadSummary): string {
           />
           <Input
             v-model="search"
-            class="pl-8 pr-7"
+            leading-icon
+            trailing-action
             :placeholder="t('slackThread.sidebar.search')"
             :aria-label="t('common.search')"
             @keydown.enter="enterUnlessIme($event, () => emit('submit'))"

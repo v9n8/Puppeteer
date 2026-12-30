@@ -311,29 +311,29 @@ defineExpose({ dirty })
     <Banner v-if="unreadable" tone="destructive" class="m-4">{{ unreadable }}</Banner>
 
     <template v-else>
-      <Banner v-if="item.status === 'puppeteer_link'" tone="warning" class="shrink-0 rounded-none border-x-0 border-t-0 px-3 text-xs">
+      <Banner v-if="item.status === 'puppeteer_link'" tone="warning" flush class="shrink-0">
         {{ t('library.puppeteerLinkWarning') }}
       </Banner>
-      <Banner v-if="item.warning || item.model_off" tone="warning" class="shrink-0 rounded-none border-x-0 border-t-0 px-3 text-xs" data-testid="library-warning">
+      <Banner v-if="item.warning || item.model_off" tone="warning" flush class="shrink-0" data-testid="library-warning">
         <p v-if="item.warning">{{ t('library.itemWarning', { reason: item.warning }) }}</p>
         <p v-if="item.model_off" data-testid="library-model-off">{{ t('library.modelOffHint', { model: item.model }) }}</p>
       </Banner>
-      <Banner v-if="linkedInto" tone="warning" class="shrink-0 rounded-none border-x-0 border-t-0 px-3 text-xs" data-testid="library-linked-into">
+      <Banner v-if="linkedInto" tone="warning" flush class="shrink-0" data-testid="library-linked-into">
         {{ t('library.memoryLinkedInto', { path: linkedInto }) }}
       </Banner>
-      <Banner v-else-if="aliasOf" tone="info" class="shrink-0 rounded-none border-x-0 border-t-0 px-3 text-xs" data-testid="library-alias">
+      <Banner v-else-if="aliasOf" tone="info" flush class="shrink-0" data-testid="library-alias">
         {{ t('library.memoryAlias', { path: aliasOf }) }}
       </Banner>
-      <Banner v-else-if="sharedWith" tone="warning" class="shrink-0 rounded-none border-x-0 border-t-0 px-3 text-xs" data-testid="library-shared">
+      <Banner v-else-if="sharedWith" tone="warning" flush class="shrink-0" data-testid="library-shared">
         {{ t('library.memoryShared', { path: sharedWith }) }}
       </Banner>
-      <Banner v-if="missing" tone="info" class="shrink-0 rounded-none border-x-0 border-t-0 px-3 text-xs">
+      <Banner v-if="missing" tone="info" flush class="shrink-0">
         {{ t('library.memoryMissing') }}
       </Banner>
-      <Banner v-if="managedBlocks.length" tone="info" class="shrink-0 rounded-none border-x-0 border-t-0 px-3 text-xs">
+      <Banner v-if="managedBlocks.length" tone="info" flush class="shrink-0">
         {{ t('memory.managedBlocks', { names: managedBlocks.join(', '), count: managedBlocks.length }, managedBlocks.length) }}
       </Banner>
-      <Banner v-if="conflict" tone="warning" live class="shrink-0 rounded-none border-x-0 border-t-0 px-3 text-xs">
+      <Banner v-if="conflict" tone="warning" live flush class="shrink-0">
         {{ t('library.conflict') }}
         <div class="mt-2 flex flex-wrap items-center gap-1">
           <Button variant="outline" size="xs" @click="openDiff">{{ t('library.viewDiff') }}</Button>

@@ -141,7 +141,7 @@ function onKeydown(e: KeyboardEvent) {
         <ProjectSelect v-model="projectId" variant="default" />
       </FormField>
 
-      <Banner v-if="noToken && slackOn && !isDiscord" tone="warning" class="text-xs">
+      <Banner v-if="noToken && slackOn && !isDiscord" tone="warning">
         <div class="space-y-1.5">
           <p>{{ t('slackThread.add.noToken') }}</p>
           <Button variant="outline" size="xs" @click="emit('openMcp')">

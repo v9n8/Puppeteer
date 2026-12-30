@@ -38,7 +38,8 @@ function onEscape(e: KeyboardEvent) {
       <Search class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
       <Input
         :model-value="query"
-        class="w-full pl-8"
+        leading-icon
+        class="w-full"
         :placeholder="placeholder"
         :aria-label="placeholder"
         @update:model-value="emit('update:query', $event)"
@@ -48,7 +49,7 @@ function onEscape(e: KeyboardEvent) {
     </div>
     <DropdownMenu>
       <template #trigger="{ open }">
-        <Button variant="outline" size="sm" class="shrink-0 pl-2.5 pr-2" aria-haspopup="menu" :aria-expanded="open">
+        <Button variant="outline" size="sm" class="shrink-0" aria-haspopup="menu" :aria-expanded="open">
           {{ t('trash.sortLabel', { sort: sortLabel }) }}
           <ChevronDown class="h-3.5 w-3.5" />
         </Button>

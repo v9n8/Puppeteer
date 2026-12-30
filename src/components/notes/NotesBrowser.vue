@@ -264,7 +264,8 @@ defineExpose({
           />
           <Input
             v-model="search"
-            class="pl-8 pr-7"
+            leading-icon
+            trailing-action
             :placeholder="scope === 'secret' ? t('secretNotes.search') : t('item.searchPlaceholder')"
             :aria-label="t('common.search')"
             @keydown.enter="enterUnlessIme($event, applySearch)"

@@ -89,7 +89,7 @@ async function create() {
       </Button>
     </template>
     <p class="px-2.5 py-1.5 text-xs text-muted-foreground">{{ t('library.newIn', { place }) }}</p>
-    <DropdownItem v-for="item in targets" :key="item" class="min-h-7" @click="pick(item)">
+    <DropdownItem v-for="item in targets" :key="item" @click="pick(item)">
       {{ t(`library.kindOne.${item}`) }}
     </DropdownItem>
   </DropdownMenu>
@@ -101,7 +101,7 @@ async function create() {
         <Input
           ref="inputEl"
           v-model="name"
-          class="font-mono"
+          mono
           @update:model-value="serverError = null"
           @keydown.enter="enterUnlessIme($event, create)"
         />

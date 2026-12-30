@@ -143,7 +143,7 @@ function toggleRecovery() {
     <!-- Loading / error -->
     <div v-if="!status" class="text-center text-xs">
       <Banner v-if="loadError" tone="destructive" live>{{ loadError }}</Banner>
-      <Spinner v-else class="mx-auto text-muted-foreground" size="md" />
+      <Spinner v-else class="mx-auto" tone="muted" size="md" />
     </div>
 
     <!-- Recovery key, once (only while unlocked: it waits out a lock) -->
@@ -213,7 +213,7 @@ function toggleRecovery() {
             <Input v-model="unlockPw" type="password" autocomplete="current-password" autofocus />
           </FormField>
           <FormField v-else :label="t('secretNotes.unlock.recovery')" :error="unlockError || null">
-            <Input v-model="recoveryInput" autocomplete="off" spellcheck="false" class="font-mono" />
+            <Input v-model="recoveryInput" autocomplete="off" spellcheck="false" mono />
           </FormField>
         </div>
         <Button

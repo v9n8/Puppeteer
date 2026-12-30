@@ -67,7 +67,8 @@ defineExpose({
         />
         <Input
           v-model="draft"
-          class="pl-8 pr-12"
+          leading-icon
+          class="pr-12"
           :placeholder="t('prInbox.searchPlaceholder')"
           :aria-label="t('prInbox.searchPlaceholder')"
           @keydown.enter="enterUnlessIme($event, submit)"

@@ -68,7 +68,7 @@ defineExpose({
         <Input
           ref="titleRef"
           v-model="title"
-          class="h-9 font-semibold"
+          size="md"
           autocomplete="off"
           :spellcheck="sensitive ? 'false' : undefined"
           :placeholder="t('item.noteTitlePlaceholder')"

@@ -241,10 +241,10 @@ const ROW = 'flex h-8 cursor-pointer items-center gap-2 rounded pr-2 hover:bg-ac
         </div>
       </div>
       <div class="flex items-center justify-between gap-2 border-t border-border p-1.5">
-        <Button variant="ghost" size="xs" class="px-2 text-sm font-normal" :disabled="!dirty" @click="revert">
+        <Button variant="ghost" size="xs" :disabled="!dirty" @click="revert">
           <Undo2 class="h-3.5 w-3.5" />{{ t('board.filter.revert') }}
         </Button>
-        <Button size="xs" class="px-3 text-sm" :disabled="!dirty" @click="apply">{{ t('board.filter.apply') }}</Button>
+        <Button size="xs" :disabled="!dirty" @click="apply">{{ t('board.filter.apply') }}</Button>
       </div>
     </div>
   </div>
