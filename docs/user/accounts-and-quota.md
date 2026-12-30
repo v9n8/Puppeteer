@@ -3,6 +3,12 @@
 ## What it is for
 Use several Claude (Pro / Max) and Codex (ChatGPT) subscriptions, spread usage across them, and carry on a session after its plan quota resets.
 
+## Video
+
+Several accounts (Vietnamese captions):
+
+https://github.com/user-attachments/assets/e019ced1-9326-40af-9796-20bc486c9342
+
 ## How to use
 **Accounts**
 1. **Settings → Engines & accounts → Add account**: Claude creates a profile and opens the browser to sign in; Codex creates its own `CODEX_HOME` and runs `codex login`. The first account is the default.

@@ -3,6 +3,12 @@
 ## What it is for
 A **Conductor** session splits a goal into **worker** sessions that run in parallel. The conductor is an ordinary Claude session that drives workers through `session_*` tools served by a small MCP server inside the app (loopback only, one random token per conductor, and a conductor can only touch workers it spawned).
 
+## Video
+
+One goal split into two workers, each in its own worktree; view a worker's diff and merge it (Vietnamese captions):
+
+https://github.com/user-attachments/assets/e6c63ec3-8bdd-44cd-9e91-9baa11cb67a9
+
 ## How to use
 1. Start a Conductor session in a project and describe the goal.
 2. The conductor spawns workers (each gets a role label), sends them follow-ups and can cancel them. The header shows `n/max workers`; click it to change the maximum (1–100, applies to the next spawn).

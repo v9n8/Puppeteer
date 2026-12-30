@@ -3,6 +3,12 @@
 ## What it is for
 One list of every pull request you were asked to review, across all GitHub accounts you added, with a one-click AI review.
 
+## Video
+
+Review PRs with AI (Vietnamese captions):
+
+https://github.com/user-attachments/assets/00166cc1-5abd-469f-a4fd-25fedc07babd
+
 ## How to use
 1. Add GitHub accounts in Settings; open **PR Reviews**.
 2. Search (title, `#number`, repo, author) and press Enter; use **Filters** (project, author, account, review status) and **Group by** (None, Project, Repository, Author, Reviewer account).

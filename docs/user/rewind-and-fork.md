@@ -6,6 +6,12 @@
 
 Neither one changes your files. Rewind never creates, writes or deletes a workspace file. A fork works on the project files as they are now.
 
+## Video
+
+Fork and Rewind (Vietnamese captions):
+
+https://github.com/user-attachments/assets/e9d506bf-b60b-4544-af06-f03c52cd05b0
+
 ## How to use
 **Rewind**
 1. Stop the session if it is running.

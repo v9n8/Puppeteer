@@ -3,6 +3,14 @@
 ## What it is for
 A session is one conversation with an agent in a project. Claude and Codex sessions run side by side, and both support plan approval, mode switch, `/compact` and `/review` (see the project README).
 
+## Video
+
+Your first session, then Queue and Steer (Vietnamese captions):
+
+https://github.com/user-attachments/assets/752f1530-2c33-4dcc-8c9b-6ffaf3c4ee25
+
+https://github.com/user-attachments/assets/ce10db46-8153-4dd1-abe2-b6d676e16bd2
+
 ## How to use
 1. Open a project and start a session; pick the engine, model, effort and response style in the composer chips.
 2. Pick a **Permission mode** chip: Manual, Accept edits, Plan, Auto, Bypass or Don't ask. Which of them an engine takes is decided by that engine; the chip shows what is available.

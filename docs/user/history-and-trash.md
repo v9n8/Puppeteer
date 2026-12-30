@@ -3,6 +3,12 @@
 ## What it is for
 Find old sessions, hide the ones you are done with, and recover or remove deleted ones.
 
+## Video
+
+Find any session (Vietnamese captions):
+
+https://github.com/user-attachments/assets/e7a3f506-fc62-4511-a353-73028528445b
+
 ## How to use
 **History and archive**
 1. A project's session list has two tabs: **History** and **Archived Sessions**.

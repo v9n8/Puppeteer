@@ -3,6 +3,12 @@
 ## What it is for
 The **Board** shows sessions as cards in columns, one column per **flag**. A flag is a colour label you set on a session (one flag per session). Default flags are Backlog, To Do, In Progress, In Review and Done; you can add your own.
 
+## Video
+
+Track work on the Board (Vietnamese captions):
+
+https://github.com/user-attachments/assets/bb327724-04c5-4074-83ed-a81b3499667d
+
 ## How to use
 1. Open **Board**, then choose a project or **All projects**.
 2. Drag a card to another column to set its flag; drop it on **No flag** to remove the flag. Several selected cards move together (drag on empty space for a box select).

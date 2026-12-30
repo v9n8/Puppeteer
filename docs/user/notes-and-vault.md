@@ -3,6 +3,12 @@
 ## What it is for
 Notes can be plain text or tasks, with **Status** (To do, In progress, Done), **Priority** (1 High, 2 Medium, 3 Low) and a **Deadline**. **Secret notes** are encrypted in a vault that no agent can read.
 
+## Video
+
+Notes with deadlines (Vietnamese captions):
+
+https://github.com/user-attachments/assets/db96b975-1116-415e-af59-84c6e3d9912a
+
 ## How to use
 **Notes and reminders**
 1. Open **Notes**, create a note and set its fields. Filter by deadline (Overdue, Today, Next 7 days, none, range), sort and group the list.
