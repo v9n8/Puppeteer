@@ -56,6 +56,7 @@ pub mod log_buf;
 pub mod log_changed;
 pub mod log_flusher;
 pub mod log_reads;
+mod log_tail;
 pub mod mcp_blocked;
 pub mod mirrored_guard;
 pub mod model_usage;

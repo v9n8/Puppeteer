@@ -221,15 +221,7 @@ fn cut_log(path: &Path, offset: u64, cut: &EngineCut, turn: i64) -> Result<(), S
     replace_tail(path, offset, &record)
 }
 
-/// Cut the log at `offset` and append `record` as its last line.
-pub(super) fn replace_tail(path: &Path, offset: u64, record: &Value) -> Result<(), String> {
-    use std::io::Write;
-    let f = open_log(path, std::fs::OpenOptions::new().write(true)).map_err(|e| e.to_string())?;
-    f.set_len(offset).map_err(|e| e.to_string())?;
-    drop(f);
-    let mut f = open_log(path, std::fs::OpenOptions::new().append(true)).map_err(|e| e.to_string())?;
-    f.write_all(format!("{record}\n").as_bytes()).map_err(|e| e.to_string())
-}
+pub(super) use super::log_tail::replace_tail;
 
 struct RunFacts {
     engine: String,
