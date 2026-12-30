@@ -12,6 +12,8 @@ import {
   emptyForm,
   formError,
   formFromSchedule,
+  shownFormError,
+  touchedAtOpen,
   inputFromForm,
   timingFromForm,
   timingSummary,
@@ -122,6 +124,52 @@ test('formError refuses a one-time slot that is not ahead of now', () => {
   assert.equal(formError(filled({ kind: 'once', once_at: '2099-01-01T00:00' })), null)
 })
 
+test('a new schedule form opens with no field in red: an error waits until its field is touched', () => {
+  const error = formError(emptyForm('p1'))
+  assert.equal(error, 'name', 'the form is still invalid')
+  assert.equal(shownFormError(error, new Set()), null, 'nothing red on open')
+  assert.equal(shownFormError(error, new Set(['prompt'])), null, 'another field touched')
+  assert.equal(shownFormError(error, new Set(['name'])), 'name')
+  // "In the past" belongs to the date field.
+  assert.equal(shownFormError('once_past', new Set(['once_at'])), 'once_past')
+  assert.equal(shownFormError(null, new Set(['name'])), null)
+})
+
+test('the Schedules editor shows an error only once its field is touched, and resets on open', () => {
+  const view = readFileSync(new URL('../../views/SchedulesView.vue', import.meta.url), 'utf8')
+  assert.match(view, /shownFormError\(invalidField\.value, touched\.value\)/)
+  assert.match(view, /return shownError\.value === field \? t\(/, 'fieldError reads the shown error, not the raw one')
+  // Run now says why it is locked on the wrapper (hover) and the Button (screen readers), and keeps its name.
+  assert.match(
+    view,
+    /<span class="inline-flex" :title="runNowTitle\(s\)">\s*<Button\s+variant="ghost"\s+size="icon-sm"\s+:disabled="!canRunNow\(s\) \|\| running\.has\(s\.id\)"\s+:title="runNowTitle\(s\)"\s+:aria-label="t\('schedules\.runNow\.title'\)"/,
+  )
+  const body = (fn) => view.match(new RegExp(`function ${fn}\\([^)]*\\) \\{[\\s\\S]*?\\n\\}`))?.[0] ?? ''
+  assert.match(body('openNew'), /touched\.value = new Set\(\)/, 'openNew resets the touched fields')
+  assert.match(body('openEdit'), /touched\.value = touchedAtOpen\(f\)/, 'openEdit starts from the stored error only')
+  assert.doesNotMatch(view, /form\.value\?\.id \? invalidField/, 'no edit-mode bypass')
+  // Save stays disabled while invalid and says why: on a wrapper (a disabled button gets no pointer events) and on the Button.
+  assert.match(
+    view,
+    /<span class="inline-flex" :title="invalidField \? t\(`schedules\.formError\.\$\{invalidField\}`\) : undefined">\s*<Button :disabled="!!invalidField \|\| saving" :title="invalidField \? t\(`schedules\.formError\.\$\{invalidField\}`\) : undefined" @click="save">/,
+  )
+})
+
+test('a saved schedule shows only the error its stored values have on open', () => {
+  const daily = formFromSchedule(schedule({ kind: 'daily', time: '09:00' }))
+  const touched = touchedAtOpen(daily)
+  assert.equal(touched.size, 0, 'a valid schedule opens with nothing touched')
+  // Switch Repeat to Once: the new, empty date field waits until it is touched.
+  const once = { ...daily, kind: 'once', once_at: '' }
+  assert.equal(formError(once), 'once_at')
+  assert.equal(shownFormError(formError(once), touched), null)
+  assert.equal(shownFormError(formError(once), new Set(['once_at'])), 'once_at')
+  // A one-time slot that has passed is red at once, under the date field.
+  const passed = formFromSchedule(schedule({ kind: 'once', at: '2020-01-01T09:00' }))
+  assert.deepEqual([...touchedAtOpen(passed)], ['once_at'])
+  assert.equal(shownFormError(formError(passed), touchedAtOpen(passed)), 'once_past')
+})
+
 test('canRunNow needs a saved schedule, on or off', () => {
   assert.equal(canRunNow(schedule(null, { enabled: false })), true)
   assert.equal(canRunNow(schedule(null)), true)
@@ -221,7 +269,11 @@ test('the empty Schedules list offers New, or Projects when there is no project'
   assert.match(empty, /@click="openNew"/)
   assert.match(empty, /@click="router\.push\('\/projects'\)"/)
   assert.match(empty, /t\('schedules\.openProjects'\)/)
-  assert.match(view, /:disabled="noProjects" :title="noProjects \? t\('schedules\.needProject'\) : undefined"/, 'the disabled New says why')
+  assert.match(
+    view,
+    /<span class="inline-flex" :title="noProjects \? t\('schedules\.needProject'\) : undefined">\s*<Button size="xs" :disabled="noProjects" :title="noProjects \? t\('schedules\.needProject'\) : undefined" @click="openNew">/,
+    'the disabled New says why: on the wrapper for hover, on the Button for screen readers',
+  )
   for (const lang of ['en', 'vi']) {
     const msgs = JSON.parse(readFileSync(new URL(`../../i18n/locales/${lang}/schedules.json`, import.meta.url), 'utf8'))
     for (const k of ['emptyHint', 'needProject', 'openProjects']) assert.ok(msgs[k]?.trim(), `${lang} schedules.${k}`)

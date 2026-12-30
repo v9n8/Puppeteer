@@ -154,6 +154,30 @@ export function formError(f: ScheduleForm, now: number = Date.now()): FormError 
   return null
 }
 
+/** The field an error belongs to: "in the past" is the date field's. */
+export function errorField(error: FormError): FormError {
+  return error === 'once_past' ? 'once_at' : error
+}
+
+/**
+ * The error the form shows: only once the user touched its field (left it, or changed it),
+ * so a new form does not open with Name already in red.
+ */
+export function shownFormError(error: FormError | null, touched: ReadonlySet<FormError>): FormError | null {
+  if (!error) return null
+  return touched.has(errorField(error)) ? error : null
+}
+
+/**
+ * Fields counted as touched when a saved schedule opens: only the one its stored values
+ * already fail (a one-time slot that has passed), so that error shows at once while a
+ * field that appears later (Repeat switched) waits like in a new form.
+ */
+export function touchedAtOpen(f: ScheduleForm, now: number = Date.now()): Set<FormError> {
+  const error = formError(f, now)
+  return new Set(error ? [errorField(error)] : [])
+}
+
 /** `YYYY-MM-DDTHH:MM` on this machine's clock, as epoch ms (the backend reads it as local time too). */
 function onceAtMs(at: string): number {
   const [date, time] = at.split('T')

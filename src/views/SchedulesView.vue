@@ -33,12 +33,15 @@ import {
   emptyForm,
   pausedByFailures,
   formError,
+  shownFormError,
+  touchedAtOpen,
   formFromSchedule,
   inputFromForm,
   runNowToast,
   timingSummary,
   toggleWeekday,
   trashSchedule,
+  type FormError,
   type RunNowOutcome,
   type Schedule,
   type ScheduleForm,
@@ -90,9 +93,15 @@ const modeOptions = computed(() => PERMISSION_MODES.map((m) => ({ value: m, labe
 const kindOptions = computed(() => TIMING_KINDS.map((k) => ({ value: k, label: t(`schedules.kind.${k}`) })))
 const WEEK = [1, 2, 3, 4, 5, 6, 0]
 const invalidField = computed(() => (form.value ? formError(form.value) : null))
+/** Fields the user left or changed since the editor opened. */
+const touched = ref(new Set<FormError>())
+function touch(field: FormError) {
+  if (!touched.value.has(field)) touched.value = new Set(touched.value).add(field)
+}
+const shownError = computed(() => shownFormError(invalidField.value, touched.value))
 /** The form's one error, shown under the field it belongs to. */
-function fieldError(field: NonNullable<typeof invalidField.value>): string | null {
-  return invalidField.value === field ? t(`schedules.formError.${field}`) : null
+function fieldError(field: FormError): string | null {
+  return shownError.value === field ? t(`schedules.formError.${field}`) : null
 }
 
 async function load() {
@@ -197,12 +206,16 @@ async function runNow(s: Schedule) {
 
 function openNew() {
   formErr.value = null
+  touched.value = new Set()
   form.value = emptyForm(projects.projects[0]?.id ?? '')
 }
 
 function openEdit(s: Schedule) {
   formErr.value = null
-  form.value = formFromSchedule(s)
+  const f = formFromSchedule(s)
+  // A stored value that already fails (a passed one-time slot) shows its error at once.
+  touched.value = touchedAtOpen(f)
+  form.value = f
 }
 
 async function save() {
@@ -242,10 +255,14 @@ async function remove(s: Schedule) {
         <Button variant="ghost" size="icon-xs" :disabled="loading" :title="t('schedules.refresh')" :aria-label="t('schedules.refresh')" @click="load">
           <RefreshCw class="h-3.5 w-3.5" :class="loading && 'animate-spin'" />
         </Button>
-        <Button size="xs" :disabled="noProjects" :title="noProjects ? t('schedules.needProject') : undefined" @click="openNew">
-          <Plus class="h-3.5 w-3.5" />
-          {{ t('schedules.new') }}
-        </Button>
+        <!-- Same title twice: the span shows it on hover while the button is disabled (no pointer
+             events); the button's own is its description for screen readers and its tooltip when enabled. -->
+        <span class="inline-flex" :title="noProjects ? t('schedules.needProject') : undefined">
+          <Button size="xs" :disabled="noProjects" :title="noProjects ? t('schedules.needProject') : undefined" @click="openNew">
+            <Plus class="h-3.5 w-3.5" />
+            {{ t('schedules.new') }}
+          </Button>
+        </span>
       </template>
     </PageHeader>
 
@@ -293,17 +310,20 @@ async function remove(s: Schedule) {
                 </button>
               </p>
             </div>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              :disabled="!canRunNow(s) || running.has(s.id)"
-              :title="runNowTitle(s)"
-              :aria-label="t('schedules.runNow.title')"
-              @click="runNow(s)"
-            >
-              <Spinner v-if="running.has(s.id)" size="sm" />
-              <Play v-else class="h-3.5 w-3.5" />
-            </Button>
+            <!-- Span title = hover while disabled; Button title = description for screen readers + tooltip when enabled. -->
+            <span class="inline-flex" :title="runNowTitle(s)">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                :disabled="!canRunNow(s) || running.has(s.id)"
+                :title="runNowTitle(s)"
+                :aria-label="t('schedules.runNow.title')"
+                @click="runNow(s)"
+              >
+                <Spinner v-if="running.has(s.id)" size="sm" />
+                <Play v-else class="h-3.5 w-3.5" />
+              </Button>
+            </span>
             <Button variant="ghost" size="icon-sm" :title="t('schedules.edit')" :aria-label="t('schedules.edit')" @click="openEdit(s)">
               <Pencil class="h-3.5 w-3.5" />
             </Button>
@@ -324,12 +344,12 @@ async function remove(s: Schedule) {
       @close="form = null"
     >
       <div v-if="form" class="space-y-3 p-4 text-xs">
-        <FormField :label="t('schedules.field.name')" :error="fieldError('name')">
-          <Input v-model="form.name" size="sm" />
+        <FormField :label="t('schedules.field.name')" :error="fieldError('name')" @focusout="touch('name')">
+          <Input v-model="form.name" size="sm" @update:model-value="touch('name')" />
         </FormField>
         <div class="grid grid-cols-3 gap-3">
-          <FormField :label="t('schedules.field.project')" :error="fieldError('project')">
-            <AppSelect v-model="form.project_id" :options="projectOptions" />
+          <FormField :label="t('schedules.field.project')" :error="fieldError('project')" @focusout="touch('project')">
+            <AppSelect v-model="form.project_id" :options="projectOptions" @update:model-value="touch('project')" />
           </FormField>
           <FormField :label="t('schedules.field.engine')">
             <AppSelect :model-value="engineSelect.value" :options="engineSelect.options" @update:model-value="pickEngine" />
@@ -340,37 +360,37 @@ async function remove(s: Schedule) {
         </div>
         <!-- Visible, not a tip: for Accept edits / Bypass it warns that nobody watches a scheduled run. -->
         <p class="text-2xs text-muted-foreground">{{ t(`schedules.modeHint.${form.permission_mode}`) }}</p>
-        <FormField :label="t('schedules.field.prompt')" :error="fieldError('prompt')">
-          <Textarea v-model="form.prompt" rows="5" />
+        <FormField :label="t('schedules.field.prompt')" :error="fieldError('prompt')" @focusout="touch('prompt')">
+          <Textarea v-model="form.prompt" rows="5" @update:model-value="touch('prompt')" />
         </FormField>
         <div class="flex flex-wrap items-start gap-3">
           <FormField :label="t('schedules.field.kind')">
             <AppSelect v-model="form.kind" :options="kindOptions" class="w-40" />
           </FormField>
-          <FormField v-if="form.kind === 'interval'" :label="t('schedules.field.everyMinutes')" :error="fieldError('every_minutes')">
+          <FormField v-if="form.kind === 'interval'" :label="t('schedules.field.everyMinutes')" :error="fieldError('every_minutes')" @focusout="touch('every_minutes')">
             <Input
               :model-value="form.every_minutes"
               type="number"
               size="sm"
               class="w-28"
-              @update:model-value="form.every_minutes = Number($event)"
+              @update:model-value="form.every_minutes = Number($event); touch('every_minutes')"
             />
           </FormField>
-          <FormField v-if="form.kind === 'daily' || form.kind === 'weekly'" :label="t('schedules.field.time')" :error="fieldError('time')">
-            <Input v-model="form.time" type="time" size="sm" class="w-28" />
+          <FormField v-if="form.kind === 'daily' || form.kind === 'weekly'" :label="t('schedules.field.time')" :error="fieldError('time')" @focusout="touch('time')">
+            <Input v-model="form.time" type="time" size="sm" class="w-28" @update:model-value="touch('time')" />
           </FormField>
-          <FormField v-if="form.kind === 'once'" :label="t('schedules.field.onceAt')" :error="fieldError('once_at') ?? fieldError('once_past')">
-            <Input v-model="form.once_at" type="datetime-local" size="sm" class="w-52" />
+          <FormField v-if="form.kind === 'once'" :label="t('schedules.field.onceAt')" :error="fieldError('once_at') ?? fieldError('once_past')" @focusout="touch('once_at')">
+            <Input v-model="form.once_at" type="datetime-local" size="sm" class="w-52" @update:model-value="touch('once_at')" />
           </FormField>
         </div>
-        <FormField v-if="form.kind === 'weekly'" :label="t('schedules.field.weekdays')" :error="fieldError('weekdays')" group>
+        <FormField v-if="form.kind === 'weekly'" :label="t('schedules.field.weekdays')" :error="fieldError('weekdays')" group @focusout="touch('weekdays')">
           <div class="flex flex-wrap gap-1.5">
             <label v-for="d in WEEK" :key="d" :for="`${dayIdBase}-${d}`" class="flex items-center gap-1 rounded border border-border px-2 py-1">
               <Checkbox
                 :id="`${dayIdBase}-${d}`"
                 :model-value="form.weekdays.includes(d)"
                 :label="dayName(d)"
-                @update:model-value="form.weekdays = toggleWeekday(form.weekdays, d)"
+                @update:model-value="form.weekdays = toggleWeekday(form.weekdays, d); touch('weekdays')"
               />
               <span aria-hidden="true">{{ dayName(d) }}</span>
             </label>
@@ -381,7 +401,11 @@ async function remove(s: Schedule) {
       </div>
       <template #footer>
         <Button variant="ghost" @click="form = null">{{ t('schedules.cancel') }}</Button>
-        <Button :disabled="!!invalidField || saving" @click="save">{{ t('schedules.save') }}</Button>
+        <!-- Disabled until valid; the title says why, also before that field's error shows. The span
+             shows it on hover while disabled (no pointer events); the button's is for screen readers. -->
+        <span class="inline-flex" :title="invalidField ? t(`schedules.formError.${invalidField}`) : undefined">
+          <Button :disabled="!!invalidField || saving" :title="invalidField ? t(`schedules.formError.${invalidField}`) : undefined" @click="save">{{ t('schedules.save') }}</Button>
+        </span>
       </template>
     </Modal>
   </div>
