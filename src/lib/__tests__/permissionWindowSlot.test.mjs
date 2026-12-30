@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
 // Dynamic import so the source tests below still run (and report) when the helper is missing.
-const { firstFreeSlot, permissionWindowPlacement } = await import('../permissionWindowSlot.ts').catch(() => ({}))
+const { firstFreeSlot, permissionWindowPlacement, PERMISSION_WINDOW_MIN_HEIGHT } = await import('../permissionWindowSlot.ts').catch(() => ({}))
 
 const manager = readFileSync(new URL('../../components/PermissionWindowManager.vue', import.meta.url), 'utf8')
 const script = manager.slice(0, manager.indexOf('</script>'))
@@ -112,6 +112,12 @@ const M1512 = { x: 0, y: 0, width: 1512, height: 982 }
 const MLEFT = { x: -1920, y: 0, width: 1920, height: 1080 }
 const MTINY = { x: 0, y: 0, width: 400, height: 300 }
 const MONITORS = [M1920, M1512, MLEFT, MTINY]
+// Short monitors, where every wrapped row used to clamp to the same y.
+const M1366 = { x: 0, y: 0, width: 1366, height: 768 }
+const M1280x800 = { x: 0, y: 0, width: 1280, height: 800 }
+const M1280x720 = { x: 0, y: 0, width: 1280, height: 720 }
+const M955 = { x: 0, y: 0, width: 955, height: 300 }
+const ALL_MONITORS = [...MONITORS, M1366, M1280x800, M1280x720, M955]
 
 // The dock the window got before wrapping: right edge, margin 24, height capped at
 // 720 and centred. Row 0 must stay exactly here.
@@ -125,6 +131,26 @@ function todayDock(m, width = WIDTH, margin = 24, maxHeight = 720) {
 }
 
 const capacity = (m) => Math.max(1, 1 + Math.floor((m.width - 24 - WIDTH) / STEP))
+
+// The placement before rows got shorter: full height, y clamped so the bottom stays
+// on the monitor. Row 0 and every row it did not clamp must stay exactly here.
+function pw08(slot, m) {
+  const height = Math.round(Math.min(m.height - 48, 720))
+  const dockX = Math.round(m.x + m.width - WIDTH - 24)
+  const dockY = Math.round(m.y + (m.height - height) / 2)
+  const cap = capacity(m)
+  const col = slot % cap
+  const row = Math.floor(slot / cap)
+  const maxY = Math.floor(m.y + m.height - height)
+  const y = Math.max(Math.ceil(m.y), Math.min(dockY + row * ROW, maxY))
+  return { x: dockX - col * STEP, y, height }
+}
+
+const place = (slot, m) => {
+  assert.equal(typeof permissionWindowPlacement, 'function', 'permissionWindowPlacement is exported')
+  const { x, y, height } = permissionWindowPlacement(slot, m)
+  return { x, y, height }
+}
 
 function pos(slot, m) {
   assert.equal(typeof permissionWindowPlacement, 'function', 'permissionWindowPlacement is exported')
@@ -165,7 +191,8 @@ test('wrapped slots sit over row 0\'s columns, 40 px lower per row', () => {
 })
 
 test('every window stays inside its monitor horizontally', () => {
-  for (const m of [M1920, M1512, MLEFT]) {
+  // MTINY is narrower than one window, so its column starts left of it (known limit).
+  for (const m of ALL_MONITORS.filter((m) => m !== MTINY)) {
     for (let s = 0; s <= 8; s++) {
       const { x } = pos(s, m)
       assert.ok(x >= m.x, `slot ${s} left edge on ${m.x},${m.width}: ${x}`)
@@ -174,13 +201,12 @@ test('every window stays inside its monitor horizontally', () => {
   }
 })
 
-test('rows that run past the bottom are clamped onto the monitor', () => {
-  assert.equal(pos(12, M1512).y, 262, 'not 291')
+test('rows that run past the bottom are made shorter, still on the monitor', () => {
+  assert.equal(pos(12, M1512).y, 291, 'not 262, shorter instead')
   for (const m of MONITORS) {
-    const height = Math.min(m.height - 48, 720)
     for (let s = 0; s <= 30; s++) {
-      const { y } = pos(s, m)
-      assert.ok(y >= m.y && y <= m.y + m.height - height, `slot ${s} y ${y} on ${m.width}x${m.height}`)
+      const { y, height } = permissionWindowPlacement(s, m)
+      assert.ok(y >= m.y && y + height <= m.y + m.height, `slot ${s} y ${y} height ${height} on ${m.width}x${m.height}`)
     }
   }
 })
@@ -219,7 +245,8 @@ test('a monitor too narrow for two columns stacks every window in one column', (
   for (const width of [955, 483, 400, 1]) {
     for (const height of [300, 1080]) {
       const m = { x: 0, y: 0, width, height }
-      assert.equal(pos(1, m).x, pos(0, m).x, `width ${width}`)
+      // On 300 px a lower row can't get shorter, so it steps left (tested below).
+      if (height === 1080) assert.equal(pos(1, m).x, pos(0, m).x, `width ${width}`)
       for (let s = 0; s <= 10; s++) {
         const p = permissionWindowPlacement(s, m)
         assert.ok(Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.height), `slot ${s} on ${width}x${height}`)
@@ -231,6 +258,87 @@ test('a monitor too narrow for two columns stacks every window in one column', (
   assert.equal(pos(1, MTINY).y, 48, '64 clamped')
   const m956 = { x: 0, y: 0, width: 956, height: 1080 }
   assert.equal(pos(1, m956).x, todayDock(m956).x - STEP, 'width 956 fits a second column')
+})
+
+// --- shorter lower rows ----------------------------------------------------------
+
+test('row 0 keeps its place and height on every monitor', () => {
+  for (const m of ALL_MONITORS) {
+    for (let s = 0; s < capacity(m); s++) {
+      assert.deepEqual(place(s, m), pw08(s, m), `slot ${s} on ${m.width}x${m.height}`)
+    }
+  }
+})
+
+test('a row that fitted before keeps its place and height', () => {
+  for (const m of ALL_MONITORS) {
+    const h0 = pw08(0, m).height
+    const lastFit = Math.floor(m.y + m.height) - h0
+    for (let s = 0; s <= 30; s++) {
+      const row = Math.floor(s / capacity(m))
+      if (pw08(0, m).y + row * ROW > lastFit) continue
+      assert.deepEqual(place(s, m), pw08(s, m), `slot ${s} on ${m.width}x${m.height}`)
+    }
+  }
+  for (let s = 0; s <= 8; s++) assert.equal(place(s, M1512).height, 720, `slot ${s} on 1512`)
+  for (let s = 0; s <= 12; s++) assert.equal(place(s, M1920).height, 720, `slot ${s} on 1920`)
+})
+
+test('a row that would run past the bottom keeps the 40 px step and gets shorter', () => {
+  assert.deepEqual(place(2, M1366), { x: 882, y: 64, height: 704 })
+  assert.deepEqual(place(3, M1366), { x: 410, y: 64, height: 704 })
+  assert.deepEqual(place(8, M1366), { x: 882, y: 184, height: 584 })
+  assert.deepEqual(place(2, M1280x800), { x: 796, y: 80, height: 720 })
+  assert.deepEqual(place(4, M1280x800), { x: 796, y: 120, height: 680 })
+  assert.deepEqual(place(8, M1280x800), { x: 796, y: 200, height: 600 })
+  assert.deepEqual(place(2, M1280x720), { x: 796, y: 64, height: 656 })
+  assert.deepEqual(place(8, M1280x720), { x: 796, y: 184, height: 536 })
+  assert.deepEqual(place(12, M1512), { x: 1028, y: 291, height: 691 })
+})
+
+test('every window stays on its monitor and between the min and max height', () => {
+  for (const m of ALL_MONITORS) {
+    const h0 = pw08(0, m).height
+    const shortest = Math.min(PERMISSION_WINDOW_MIN_HEIGHT, h0)
+    for (let s = 0; s <= 30; s++) {
+      const { x, y, height } = place(s, m)
+      const at = `slot ${s} on ${m.width}x${m.height}: ${x},${y} h ${height}`
+      assert.ok(Number.isInteger(x) && Number.isInteger(y) && Number.isInteger(height), at)
+      assert.ok(y >= m.y && y + height <= m.y + m.height, at)
+      assert.ok(height >= shortest && height <= h0, at)
+    }
+  }
+})
+
+test('a row that can\'t get shorter holds y and steps left, never off the monitor', () => {
+  assert.deepEqual(place(0, M955), { x: 471, y: 24, height: 252 })
+  assert.deepEqual(place(1, M955), { x: 431, y: 48, height: 252 })
+  assert.deepEqual(place(2, M955), { x: 391, y: 48, height: 252 })
+  assert.deepEqual(place(12, M955), { x: 0, y: 48, height: 252 })
+  // A column already left of the monitor stays where it was.
+  for (let s = 0; s <= 10; s++) assert.equal(place(s, MTINY).x, -84, `slot ${s} on 400x300`)
+  assert.deepEqual(place(1, MTINY), { x: -84, y: 48, height: 252 })
+})
+
+test('no two of 9 windows sit on the same spot', () => {
+  const distinct = (m) => {
+    const keys = new Set()
+    for (let s = 0; s <= 8; s++) {
+      const { x, y } = permissionWindowPlacement(s, m)
+      keys.add(`${x},${y}`)
+    }
+    return keys.size === 9
+  }
+  for (const m of [M1366, M1280x800, M1280x720, M1512, M1920]) {
+    assert.ok(distinct(m), `${m.width}x${m.height}`)
+  }
+  let firstBad = null
+  for (let width = 1280; width <= 3840 && !firstBad; width++) {
+    for (let height = 720; height <= 2160; height += 7) {
+      if (!distinct({ x: 0, y: 0, width, height })) { firstBad = `${width}x${height}`; break }
+    }
+  }
+  assert.equal(firstBad, null, `first monitor with two windows on one spot: ${firstBad}`)
 })
 
 // --- permissionWindow.ts wiring -----------------------------------------------
@@ -246,6 +354,14 @@ test('a new window takes its x / y from the placement of its slot', () => {
   assert.doesNotMatch(windowSource, /dockRightOnCurrentMonitor/)
   assert.doesNotMatch(windowSource, /\bshift\b/)
   assert.doesNotMatch(windowSource, /indexFromRight/)
+})
+
+test('the window\'s min height is the one the placement shrinks to', () => {
+  assert.equal(PERMISSION_WINDOW_MIN_HEIGHT, 320)
+  assert.match(windowSource, /import \{[^}]*\bPERMISSION_WINDOW_MIN_HEIGHT\b[^}]*\} from '@\/lib\/permissionWindowSlot'/)
+  const body = bodyOf('export async function openPermissionWindow(', windowSource)
+  assert.match(body, /minHeight: PERMISSION_WINDOW_MIN_HEIGHT,/)
+  assert.match(body, /height: place\?\.height \?\? 640,/)
 })
 
 test('an unknown monitor passes no x / y, as before', () => {

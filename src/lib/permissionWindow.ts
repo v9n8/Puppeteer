@@ -15,7 +15,11 @@ import { closeAppWindow } from '@/lib/windowClose'
 import { trackWindowForTray } from '@/lib/tray'
 import { currentMonitorBounds } from '@/lib/windowCascade'
 import { captureFocus, releaseFocus } from '@/lib/permissionFocus'
-import { PERMISSION_WINDOW_WIDTH, permissionWindowPlacement } from '@/lib/permissionWindowSlot'
+import {
+  PERMISSION_WINDOW_MIN_HEIGHT,
+  PERMISSION_WINDOW_WIDTH,
+  permissionWindowPlacement,
+} from '@/lib/permissionWindowSlot'
 
 // Small deterministic string hash (djb2) → a stable, label-safe window id per run.
 function hashLabel(s: string): string {
@@ -72,7 +76,7 @@ export async function openPermissionWindow(
     width: PERMISSION_WINDOW_WIDTH,
     height: place?.height ?? 640,
     minWidth: 360,
-    minHeight: 320,
+    minHeight: PERMISSION_WINDOW_MIN_HEIGHT,
     alwaysOnTop: true,
     ...(place ? { x: place.x, y: place.y } : {}),
   })
