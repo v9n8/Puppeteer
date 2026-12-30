@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils'
 import { useEscapeClose } from '@/composables/useEscapeClose'
 import { normalizeTime } from '@/lib/noteWork'
 import { backspaceMasked, commitTime, maskTime } from '@/lib/datePickerInput'
+import { useFormFieldControl } from '@/composables/useFormFieldControl'
 import Button from './Button.vue'
 import { controlHeight, controlSize, fieldBase, type ControlSize } from './controlStyles'
 import * as s from './calendarStyles'
@@ -35,6 +36,8 @@ const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 const { t } = useI18n()
 const attrs = useAttrs()
 const id = useId()
+// Inside a FormField the text input (not the clock button) takes the label, description and state.
+const { fieldAttrs, fieldInvalid } = useFormFieldControl(attrs)
 
 const HOURS = Array.from({ length: 24 }, (_, i) => i)
 const MINUTES = Array.from({ length: 60 }, (_, i) => i)
@@ -181,7 +184,7 @@ const cellClass = (selected: boolean) => cn(
           </button>
         </PopoverTrigger>
         <input
-          v-bind="{ ...attrs, class: undefined }"
+          v-bind="{ ...attrs, class: undefined, ...fieldAttrs }"
           :value="draft"
           type="text"
           inputmode="numeric"
@@ -189,7 +192,7 @@ const cellClass = (selected: boolean) => cn(
           maxlength="5"
           :disabled="disabled"
           :placeholder="t('dateTimePicker.timePlaceholder')"
-          :aria-invalid="invalid || undefined"
+          :aria-invalid="invalid || fieldInvalid || undefined"
           :class="inputClass"
           @input="onInput"
           @blur="commitDraft"

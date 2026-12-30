@@ -165,6 +165,8 @@ Every icon-only button needs `:title` and `:aria-label`.
   `Loader2` + `animate-spin`. A placeholder while data loads is `Skeleton` (size and
   rounding by class, the lint allows them; its sweep stops under Reduce Motion) —
   never a hand-written `animate-pulse` block (`skeletonPrimitive.test.mjs`).
+  Under Reduce Motion `animate-pulse` and `animate-ping` stop at a visible rest
+  (`main.css`); `Spinner` keeps turning, it is the loading signal.
 - **Status pill**: `Badge` (22px, 4px radius, 1px tone border, transparent fill) / `StatusBadge`; count pill: `CountPill` (see below; `PageHeader`
   draws one for its `count`, and its `#leading` slot holds a back button or page icon).
 - **Key label**: `Kbd` — 20px chip, 12px / 500, 1px `border-border`, 4px radius; the one text size below 13px (Settings search hotkey).
@@ -173,6 +175,59 @@ Every icon-only button needs `:title` and `:aria-label`.
 - **Inline messages**: `Banner tone="destructive|warning|success|info"` (+ `#actions`
   slot for retry/dismiss) — `bg-card` with a solid 1px tone border, `px-3 py-2`;
   never a hand-copied tinted box.
+
+### Forms (FormField)
+
+Every form field is a `FormField` around its control — never a hand-written
+`<label>` + `<span class="text-…">` + error `<p>`.
+
+```vue
+<!-- Before -->
+<label class="block space-y-1"><span class="text-2xs text-muted-foreground">Name</span><Input v-model="name" /></label>
+<!-- After -->
+<FormField :label="t('…name')" :error="nameError" required><Input v-model="name" /></FormField>
+```
+
+- **Anatomy**: label above (`text-xs font-medium text-foreground`, sentence case),
+  the control, then one line under it: the `hint` (`text-2xs text-muted-foreground`,
+  about one line) or, when set, the `error` in its place (`text-2xs text-destructive`,
+  announced through an `aria-live="polite"` region). A longer explanation goes in
+  `tip` (an `InfoTip` beside the label), never a paragraph under the field.
+- **Wiring**: `Input`, `Textarea`, `AppSelect`, `DatePicker`, `TimePicker` and
+  `DateRangePicker` take the field's `id`, `aria-describedby` (hint or error),
+  `aria-invalid` and `aria-required` by themselves (`lib/formFieldContext`); outside a
+  `FormField` they render as before. A control inside a field needs no `aria-label`;
+  a caller one still wins, and a caller `id` / `aria-describedby` is kept (the label
+  follows the id, the description is appended).
+- **Invalid**: `aria-invalid="true"` turns the border and focus ring `destructive`
+  (`fieldBase`, `pickerTrigger`, the `AppSelect` trigger). An error that belongs to
+  no field (a failed save) is a `Banner tone="destructive" live` at the form's end.
+- **Required**: `required` adds a `*` (hidden from screen readers; the control's
+  `aria-required` carries it).
+- **`#aside`**: right end of the label row — a character counter, a link.
+- **`group`**: several controls in one field (a date + a time, a list of rows):
+  the label names the group (`role="group"`), no control takes the field id, and
+  each keeps its own `aria-label`.
+- **Spacing**: label → control 6px and control → message 4px (inside `FormField`);
+  field → field 12px (`gap-3`), group → group 20px (`gap-5`). Footer buttons: §3.
+- **Placeholder** is never the only name of a field; a field with no visible label
+  (a search box) has an `aria-label`.
+- **Raw `<input>` / `<textarea>`** only where the control has its own behaviour and
+  look: the composer, inline rename, FindBar, the CommandPalette search, the file
+  tree filter, OTP. Every other field is `Input` / `Textarea`.
+- **Settings**: don't nest a `FormField` in a `SettingsRow` — the row is already
+  the field frame (its label names the control).
+- Reference forms: `settings/ResponseStyleModal.vue`, the add form of
+  `settings/GoogleAccountsSettings.vue`, `calendar/EventEditorModal.vue`.
+
+### Group headings (SectionLabel)
+
+A heading over a group of fields in a form or card is `SectionLabel`:
+`text-2xs font-semibold text-muted-foreground`, sentence case, never `uppercase` /
+`tracking-*`. `as` sets the heading level (default `h3`); `#actions` holds a small
+button on the right. Under a Modal title or a `SettingsSectionHead` (both `h3`) pass
+`as="h4"`. Settings section titles stay `SettingsSectionHead`; headings inside a menu
+stay `DropdownLabel`.
 
 ### Other primitives
 
@@ -191,6 +246,8 @@ its API. A new primitive in `src/components/ui/` gets a row here
 | `ContextMenu` | a menu anchored to a point (right-click); same panel and items as `DropdownMenu` |
 | `DropdownSubmenu` | a menu row that opens a menu of its own beside it |
 | `DropdownLabel` | a group heading inside a menu or popover (sentence case) |
+| `FormField` | the frame of one form field: label, control, hint or error (see Forms above) |
+| `SectionLabel` | a heading over a group of fields in a form or card (see Group headings above) |
 | `DropdownSeparator` | the divider between groups of items in any menu |
 | `InfoTip` | ⓘ beside a label, for an explanation that would otherwise be a paragraph under the field; the `trigger` slot puts it on another control |
 | `BetaBadge` | the "Beta" mark of an unfinished screen or setting, with a tip that opens on hover / focus; `tip` swaps the text, `descId` inside a link or button (describes the parent instead of taking focus). Flag a screen in `NAV_ROUTES` / a section in `SETTINGS_SECTIONS` for its sidebar / nav row; in a header or section head put `<BetaBadge />` (don't hand-write a badge) |

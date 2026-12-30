@@ -353,6 +353,10 @@
 @media (prefers-reduced-motion: reduce) {
   .skeleton::after { animation: none; }
   .animate-fade-rise { animation: none; }
+  /* Unlayered, so it beats Tailwind's utilities. Both rest visible: pulse at full opacity, ping on its
+   * dot. animate-spin keeps turning: a spinner that stops no longer says "loading". */
+  .animate-pulse,
+  .animate-ping { animation: none; }
 }
 
 /* ---------------------------------------------------------------------------

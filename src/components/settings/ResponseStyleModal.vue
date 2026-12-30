@@ -7,11 +7,11 @@
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { backendErrorText } from '@/lib/backendError'
-import { Button, Input, Modal, Textarea } from '@/components/ui'
+import { Banner, Button, FormField, Input, Modal, Textarea } from '@/components/ui'
 import { useToast } from '@/composables/useToast'
 import { useProjectsStore } from '@/stores/projects'
 import { useResponseStylesStore } from '@/stores/responseStyles'
-import { type ResponseStyle, STYLE_BODY_MAX, styleFormError, styleText } from '@/lib/responseStyles'
+import { type ResponseStyle, STYLE_BODY_MAX, styleFormError, styleFormErrorField, styleText } from '@/lib/responseStyles'
 
 const props = defineProps<{
   open: boolean
@@ -31,6 +31,11 @@ const form = ref<HTMLFormElement | null>(null)
 const saving = ref(false)
 const saveError = ref<string | null>(null)
 const formError = computed(() => styleFormError(draft))
+// Shown only once the user has typed a name or a body (an empty new form is not an error), under its field.
+const shownError = computed(() => (formError.value && (draft.name || draft.body) ? formError.value : null))
+function fieldError(field: 'name' | 'description' | 'body'): string | undefined {
+  return shownError.value && styleFormErrorField(shownError.value) === field ? t(shownError.value) : undefined
+}
 const projectName = computed(() => projects.projects.find((p) => p.id === props.projectId)?.name ?? '')
 
 watch(() => props.open, (open) => {
@@ -78,23 +83,17 @@ async function save() {
       <p v-if="projectId" class="text-2xs text-muted-foreground">
         {{ t('responseStyles.projectScope', { project: projectName }) }}
       </p>
-      <label class="block space-y-1">
-        <span class="text-2xs text-muted-foreground">{{ t('responseStyles.name') }}</span>
+      <FormField :label="t('responseStyles.name')" :error="fieldError('name')" required>
         <Input v-model="draft.name" class="w-full" :placeholder="t('responseStyles.namePlaceholder')" />
-      </label>
-      <label class="block space-y-1">
-        <span class="text-2xs text-muted-foreground">{{ t('responseStyles.description') }}</span>
+      </FormField>
+      <FormField :label="t('responseStyles.description')" :error="fieldError('description')">
         <Input v-model="draft.description" class="w-full" :placeholder="t('responseStyles.descriptionPlaceholder')" />
-      </label>
-      <label class="block space-y-1">
-        <span class="flex items-center justify-between text-2xs text-muted-foreground">
-          <span>{{ t('responseStyles.body') }}</span>
-          <span>{{ t('responseStyles.bodyCount', { n: [...draft.body.trim()].length, max: STYLE_BODY_MAX }) }}</span>
-        </span>
+      </FormField>
+      <FormField :label="t('responseStyles.body')" :error="fieldError('body')" required>
+        <template #aside>{{ t('responseStyles.bodyCount', { n: [...draft.body.trim()].length, max: STYLE_BODY_MAX }) }}</template>
         <Textarea v-model="draft.body" rows="6" class="w-full font-mono" :placeholder="t('responseStyles.bodyPlaceholder')" />
-      </label>
-      <p v-if="formError && (draft.name || draft.body)" class="text-2xs text-destructive">{{ t(formError) }}</p>
-      <p v-if="saveError" class="text-2xs text-destructive">{{ saveError }}</p>
+      </FormField>
+      <Banner v-if="saveError" tone="destructive" live>{{ saveError }}</Banner>
     </form>
     <template #footer>
       <Button variant="outline" :disabled="saving" @click="emit('update:open', false)">{{ t('common.cancel') }}</Button>

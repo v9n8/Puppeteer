@@ -5,6 +5,7 @@
 import { computed, useAttrs } from 'vue'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
+import { useFormFieldControl } from '@/composables/useFormFieldControl'
 import { controlSize, fieldBase } from './controlStyles'
 
 defineOptions({ inheritAttrs: false })
@@ -29,11 +30,13 @@ const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 
 const attrs = useAttrs()
 const classes = computed(() => cn(textarea({ size: props.size }), attrs.class as string | undefined))
+// Inside a FormField: the label's id, the hint / error description, invalid and required.
+const { fieldAttrs } = useFormFieldControl(attrs)
 </script>
 
 <template>
   <textarea
-    v-bind="{ ...attrs, class: undefined }"
+    v-bind="{ ...attrs, class: undefined, ...fieldAttrs }"
     :value="modelValue ?? ''"
     :disabled="disabled"
     :class="classes"

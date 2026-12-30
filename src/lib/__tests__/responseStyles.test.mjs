@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  NO_STYLE, SAMPLE_STYLE_KEYS, STYLE_BODY_MAX, missingSamples, shownStyles, styleFormError, styleText,
+  NO_STYLE, SAMPLE_STYLE_KEYS, STYLE_BODY_MAX, missingSamples, shownStyles, styleFormError, styleFormErrorField, styleText,
 } from '../responseStyles.ts'
 
 test('the samples match the backend list', () => {
@@ -47,4 +47,13 @@ test('form validation mirrors the backend', () => {
   assert.equal(styleFormError({ ...ok, description: 'd'.repeat(301) }), 'responseStyles.errors.descriptionTooLong')
   assert.equal(styleFormError({ ...ok, body: ' ' }), 'responseStyles.errors.bodyRequired')
   assert.equal(styleFormError({ ...ok, body: 'x'.repeat(STYLE_BODY_MAX + 1) }), 'responseStyles.errors.bodyTooLong')
+})
+
+test('each form error shows on the field it is about', () => {
+  assert.equal(styleFormErrorField('responseStyles.errors.nameRequired'), 'name')
+  assert.equal(styleFormErrorField('responseStyles.errors.nameTooLong'), 'name')
+  assert.equal(styleFormErrorField('responseStyles.errors.descriptionTooLong'), 'description')
+  assert.equal(styleFormErrorField('responseStyles.errors.bodyRequired'), 'body')
+  assert.equal(styleFormErrorField('responseStyles.errors.bodyTooLong'), 'body')
+  assert.equal(styleFormErrorField(null), null)
 })

@@ -48,6 +48,8 @@ export const controlHeight = {
 /**
  * Base look for bordered text fields (Input, Textarea): background, border,
  * radius, focus ring, disabled + placeholder styling. Size is applied on top.
+ * `aria-invalid="true"` (set by a FormField with an error) turns the border and ring destructive.
  */
 export const fieldBase =
-  'ui-field w-full bg-card border border-input rounded-md focus:outline-none focus:border-ring focus:ring-2 focus:ring-ring/15 transition-colors disabled:opacity-50 disabled:cursor-not-allowed placeholder:text-muted-foreground'
+  'ui-field w-full bg-card border border-input rounded-md focus:outline-none focus:border-ring focus:ring-2 focus:ring-ring/15 transition-colors disabled:opacity-50 disabled:cursor-not-allowed placeholder:text-muted-foreground ' +
+  'aria-[invalid=true]:border-destructive aria-[invalid=true]:focus:border-destructive aria-[invalid=true]:focus:ring-destructive/15'

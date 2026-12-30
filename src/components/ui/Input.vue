@@ -4,6 +4,7 @@ import { computed, inject, useAttrs } from 'vue'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 import { SETTINGS_ROW_LABEL, rowLabelledBy } from '@/lib/settingsRowLabel'
+import { useFormFieldControl } from '@/composables/useFormFieldControl'
 import { controlHeight, controlSize, fieldBase } from './controlStyles'
 
 defineOptions({ inheritAttrs: false })
@@ -35,12 +36,14 @@ const rowLabel = inject(SETTINGS_ROW_LABEL, null)
 const labelledBy = computed(() =>
   rowLabelledBy(rowLabel, { ariaLabel: attrs['aria-label'], ariaLabelledby: attrs['aria-labelledby'] }),
 )
+// Inside a FormField: the label's id, the hint / error description, invalid and required.
+const { fieldAttrs } = useFormFieldControl(attrs)
 </script>
 
 <template>
   <input
     :aria-labelledby="labelledBy"
-    v-bind="{ ...attrs, class: undefined }"
+    v-bind="{ ...attrs, class: undefined, ...fieldAttrs }"
     :type="type"
     :value="modelValue"
     :disabled="disabled"

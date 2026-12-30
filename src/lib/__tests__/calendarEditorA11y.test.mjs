@@ -3,6 +3,7 @@
 // AG-41: every field of the Calendar, MCP and Servers forms has an accessible
 // name (screen readers read the label, not "edit text").
 // AG-79: the Schedules form selects read their field name, not the value.
+// A control that is the only one of a FormField (not `group`) is named by the field label instead.
 // Static checks: the repo has no component-mount tests.
 // Run: node --test src/lib/__tests__/calendarEditorA11y.test.mjs
 import { test } from 'node:test'
@@ -26,20 +27,33 @@ const FORMS = [
 ]
 const template = (src) => src.slice(src.indexOf('<template>'))
 
-test('every AppSelect and DatePicker in the forms carries an aria-label', () => {
+// The tag at `at` is the only control of a single-control FormField: the nearest FormField opened
+// before it is still open and is not a `group`.
+function inSingleField(tpl, at) {
+  const open = tpl.lastIndexOf('<FormField', at)
+  if (open === -1 || tpl.lastIndexOf('</FormField>', at) > open) return false
+  return !/\sgroup\b/.test(tpl.slice(open, tpl.indexOf('>', open)))
+}
+
+test('every AppSelect and DatePicker in the forms carries an aria-label or a FormField label', () => {
   for (const [path, selects, pickers] of FORMS) {
     const tpl = template(read(path))
-    const tags = (name) => tpl.match(new RegExp(`<${name}\\b[^>]*>`, 'g')) ?? []
+    const tags = (name) => [...tpl.matchAll(new RegExp(`<${name}\\b[^>]*>`, 'g'))]
     assert.equal(tags('AppSelect').length, selects, `${path}: AppSelect count`)
     assert.equal(tags('DatePicker').length, pickers, `${path}: DatePicker count`)
-    for (const tag of [...tags('AppSelect'), ...tags('DatePicker')]) {
-      assert.match(tag, /\s:?aria-label=/, `${path}: ${tag.slice(0, 40)} has aria-label`)
+    for (const m of [...tags('AppSelect'), ...tags('DatePicker')]) {
+      const named = /\s:?aria-label=/.test(m[0]) || inSingleField(tpl, m.index)
+      assert.ok(named, `${path}: ${m[0].slice(0, 40)} has aria-label or a FormField label`)
     }
   }
 })
 
+test('the event editor names every field through FormField', () => {
+  assert.doesNotMatch(template(read('components/calendar/EventEditorModal.vue')), /<label\b/)
+})
+
 test('every label in the forms wraps the field it names', () => {
-  for (const [path] of FORMS) {
+  for (const [path] of FORMS.filter(([p]) => !p.includes('EventEditorModal'))) {
     const labels = template(read(path)).match(/<label\b[\s\S]*?<\/label>/g) ?? []
     assert.ok(labels.length > 0, `${path}: has wrapping labels`)
     for (const label of labels) {

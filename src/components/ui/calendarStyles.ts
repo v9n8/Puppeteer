@@ -8,6 +8,7 @@ export const pickerTrigger = (size: keyof typeof controlSize) => [
   'inline-flex items-center gap-2 rounded-md border border-input bg-card text-foreground transition-colors cursor-pointer select-none',
   'hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
   'disabled:opacity-50 disabled:cursor-not-allowed data-[state=open]:border-ring data-[state=open]:ring-1 data-[state=open]:ring-ring',
+  'aria-[invalid=true]:border-destructive aria-[invalid=true]:focus-visible:ring-destructive',
   controlSize[size],
   controlHeight[size],
 ]

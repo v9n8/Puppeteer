@@ -8,10 +8,10 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { backendErrorText } from '@/lib/backendError'
 import {
-  AlertTriangle, CheckCircle2, HardDrive, LogIn, Pencil, Plus, ShieldAlert, Star, Trash2,
+  CheckCircle2, HardDrive, LogIn, Pencil, Plus, ShieldAlert, Star, Trash2,
 } from 'lucide-vue-next'
 import { invoke } from '@/lib/tauri'
-import { Banner, Button, Card, InfoTip, Input, Spinner } from '@/components/ui'
+import { Banner, Button, Card, FormField, InfoTip, Input, SectionLabel, Spinner } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { useGoogleAccountsStore } from '@/stores/googleAccounts'
@@ -271,10 +271,10 @@ onMounted(loadGoogleStatus)
     </div>
 
     <!-- Add account -->
-    <div v-if="!accountId" class="border border-border/60 rounded-md p-3 space-y-2.5">
-      <div class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">
+    <div v-if="!accountId" class="border border-border/60 rounded-md p-3 space-y-3">
+      <SectionLabel as="h4">
         {{ googleStore.accounts.length ? t('cloudAccounts.google.addAnother') : t('cloudAccounts.google.connectAccount') }}
-      </div>
+      </SectionLabel>
 
       <div v-if="googleHasClient && !showGoogleClientForm" class="text-2xs text-muted-foreground flex items-center gap-1.5">
         <CheckCircle2 class="h-3.5 w-3.5 text-success" />
@@ -283,25 +283,19 @@ onMounted(loadGoogleStatus)
 
       <!-- Credential form (first time, or when changing creds) -->
       <template v-if="!googleHasClient || showGoogleClientForm">
-        <div class="space-y-1.5">
-          <label class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">{{ t('cloudAccounts.google.clientId') }}</label>
+        <FormField :label="t('cloudAccounts.google.clientId')">
           <Input v-model="googleClientId" size="sm" placeholder="xxxxx.apps.googleusercontent.com" />
-        </div>
-        <div class="space-y-1.5">
-          <label class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">{{ t('cloudAccounts.google.clientSecret') }}</label>
+        </FormField>
+        <FormField :label="t('cloudAccounts.google.clientSecret')">
           <Input v-model="googleClientSecret" type="password" size="sm" placeholder="GOCSPX-…" />
-        </div>
+        </FormField>
       </template>
 
-      <div class="space-y-1.5">
-        <label class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">{{ t('cloudAccounts.google.accountLabel') }}</label>
+      <FormField :label="t('cloudAccounts.google.accountLabel')">
         <Input v-model="googleNewLabel" size="sm" :placeholder="t('cloudAccounts.google.labelPlaceholder')" @keydown.enter="enterUnlessIme($event, addGoogleAccount)" />
-      </div>
+      </FormField>
 
-      <div v-if="googleError" class="text-2xs text-destructive flex items-start gap-1.5">
-        <AlertTriangle class="h-3.5 w-3.5 shrink-0 mt-0.5" />
-        <span>{{ googleError }}</span>
-      </div>
+      <Banner v-if="googleError" tone="destructive" live>{{ googleError }}</Banner>
 
       <div class="flex items-center gap-2 flex-wrap">
         <Button size="sm" :disabled="googleAdding" @click="addGoogleAccount">

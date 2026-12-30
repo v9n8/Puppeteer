@@ -72,3 +72,12 @@ export function styleFormError(form: { name: string; description: string; body: 
   if ([...body].length > STYLE_BODY_MAX) return 'responseStyles.errors.bodyTooLong'
   return null
 }
+
+/** The field a `styleFormError` key is about, so the form shows it under that field. */
+export function styleFormErrorField(error: string | null): 'name' | 'description' | 'body' | null {
+  if (!error) return null
+  if (error.startsWith('responseStyles.errors.name')) return 'name'
+  if (error.startsWith('responseStyles.errors.description')) return 'description'
+  if (error.startsWith('responseStyles.errors.body')) return 'body'
+  return null
+}

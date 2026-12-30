@@ -8,7 +8,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Plus, X, Video, CalendarClock } from 'lucide-vue-next'
-import { Modal, Button, InfoTip, Input, Textarea, Badge, AppSelect, ToggleSwitch } from '@/components/ui'
+import { Modal, Button, FormField, Input, Textarea, Badge, AppSelect, ToggleSwitch } from '@/components/ui'
 import DatePicker from '@/components/ui/DatePicker.vue'
 import {
   useGoogleCalendarStore,
@@ -344,35 +344,30 @@ const isEdit = computed(() => props.mode === 'edit')
   <Modal :open="open" :title="modalTitle" size="lg" scroll-body :dismiss-on-overlay="false" @close="emit('close')">
     <div class="flex flex-col gap-3 p-4">
       <!-- Title -->
-      <label class="flex flex-col gap-1.5">
-        <span class="text-xs font-medium text-muted-foreground">{{ t('calendar.editor.titleLabel') }}</span>
+      <FormField :label="t('calendar.editor.titleLabel')">
         <Input v-model="form.title" size="sm" :placeholder="t('calendar.editor.titlePlaceholder')" />
-      </label>
+      </FormField>
 
       <!-- Account + calendar -->
       <div class="grid grid-cols-2 gap-3">
-        <div class="flex flex-col gap-1.5 min-w-0">
-          <span class="text-xs font-medium text-muted-foreground">{{ t('calendar.editor.accountLabel') }}</span>
+        <FormField :label="t('calendar.editor.accountLabel')">
           <AppSelect
             v-model="form.accountId"
-            :aria-label="t('calendar.editor.accountLabel')"
             :options="writableAccountOptions"
             size="sm"
             :placeholder="t('calendar.editor.accountPlaceholder')"
             :disabled="isEdit"
           />
-        </div>
-        <div class="flex flex-col gap-1.5 min-w-0">
-          <span class="text-xs font-medium text-muted-foreground">{{ t('calendar.editor.calendarLabel') }}</span>
+        </FormField>
+        <FormField :label="t('calendar.editor.calendarLabel')">
           <AppSelect
             v-model="form.calendarId"
-            :aria-label="t('calendar.editor.calendarLabel')"
             :options="calendarOptions"
             size="sm"
             :placeholder="t('calendar.editor.calendarPlaceholder')"
             :disabled="isEdit"
           />
-        </div>
+        </FormField>
       </div>
 
       <!-- All-day toggle -->
@@ -390,126 +385,116 @@ const isEdit = computed(() => props.mode === 'edit')
 
       <!-- Start / end -->
       <div class="grid grid-cols-2 gap-3">
-        <div class="flex flex-col gap-1.5">
-          <span class="text-xs font-medium text-muted-foreground">{{ t('calendar.editor.start') }}</span>
+        <FormField :label="t('calendar.editor.start')" group>
           <div class="flex gap-2">
             <DatePicker v-model="form.startDate" :aria-label="t('calendar.editor.start')" class="min-w-0 flex-1" />
             <Input v-if="!form.allDay" v-model="form.startTime" type="time" size="sm" :aria-label="t('calendar.editor.startTime')" class="w-28" />
           </div>
-        </div>
-        <div class="flex flex-col gap-1.5">
-          <span class="text-xs font-medium text-muted-foreground">{{ t('calendar.editor.end') }}</span>
+        </FormField>
+        <FormField :label="t('calendar.editor.end')" group>
           <div class="flex gap-2">
             <DatePicker v-model="form.endDate" :min="form.startDate" :aria-label="t('calendar.editor.end')" class="min-w-0 flex-1" />
             <Input v-if="!form.allDay" v-model="form.endTime" type="time" size="sm" :aria-label="t('calendar.editor.endTime')" class="w-28" />
           </div>
-        </div>
+        </FormField>
       </div>
 
       <!-- Location -->
-      <label class="flex flex-col gap-1.5">
-        <span class="text-xs font-medium text-muted-foreground">{{ t('calendar.editor.locationLabel') }}</span>
+      <FormField :label="t('calendar.editor.locationLabel')">
         <Input v-model="form.location" size="sm" :placeholder="t('calendar.editor.locationPlaceholder')" />
-      </label>
+      </FormField>
 
       <!-- Description -->
-      <label class="flex flex-col gap-1.5">
-        <span class="text-xs font-medium text-muted-foreground">{{ t('calendar.editor.descriptionLabel') }}</span>
+      <FormField :label="t('calendar.editor.descriptionLabel')">
         <Textarea v-model="form.description" size="sm" rows="3" :placeholder="t('calendar.editor.descriptionPlaceholder')" />
-      </label>
+      </FormField>
 
       <!-- Attendees -->
-      <div class="flex flex-col gap-1.5">
-        <div class="flex items-center gap-1.5">
-          <span class="text-xs font-medium text-muted-foreground">{{ t('calendar.editor.attendees') }}</span>
-          <InfoTip v-if="isEdit" :text="t('calendar.editor.attendeesEditHint')" />
+      <FormField :label="t('calendar.editor.attendees')" group :tip="isEdit ? t('calendar.editor.attendeesEditHint') : undefined">
+        <div class="flex flex-col gap-1.5">
+          <div v-if="form.attendees.length" class="flex flex-wrap gap-1.5">
+            <Badge v-for="email in form.attendees" :key="email" tone="neutral" size="sm">
+              {{ email }}
+              <button
+                type="button"
+                class="ml-0.5 cursor-pointer hover:text-destructive"
+                :aria-label="t('common.delete')"
+                @click="removeAttendee(email)"
+              >
+                <X class="h-3 w-3" />
+              </button>
+            </Badge>
+          </div>
+          <div class="flex gap-2">
+            <Input
+              v-model="form.attendeeDraft"
+              size="sm"
+              type="email"
+              :aria-label="t('calendar.editor.attendees')"
+              placeholder="email@example.com"
+              class="flex-1"
+              @keydown.enter="enterUnlessIme($event, addAttendee)"
+              @blur="addAttendee"
+            />
+            <Button variant="outline" size="sm" @click="addAttendee">
+              <Plus class="h-3.5 w-3.5" /> {{ t('calendar.editor.addAttendee') }}
+            </Button>
+          </div>
         </div>
-        <div v-if="form.attendees.length" class="flex flex-wrap gap-1.5">
-          <Badge v-for="email in form.attendees" :key="email" tone="neutral" size="sm">
-            {{ email }}
-            <button
-              type="button"
-              class="ml-0.5 cursor-pointer hover:text-destructive"
-              :aria-label="t('common.delete')"
-              @click="removeAttendee(email)"
-            >
-              <X class="h-3 w-3" />
-            </button>
-          </Badge>
-        </div>
-        <div class="flex gap-2">
-          <Input
-            v-model="form.attendeeDraft"
-            size="sm"
-            type="email"
-            :aria-label="t('calendar.editor.attendees')"
-            placeholder="email@example.com"
-            class="flex-1"
-            @keydown.enter="enterUnlessIme($event, addAttendee)"
-            @blur="addAttendee"
-          />
-          <Button variant="outline" size="sm" @click="addAttendee">
-            <Plus class="h-3.5 w-3.5" /> {{ t('calendar.editor.addAttendee') }}
-          </Button>
-        </div>
-      </div>
+      </FormField>
 
       <!-- Reminders -->
-      <div class="flex flex-col gap-1.5">
-        <div class="flex items-center gap-1.5">
-          <span class="text-xs font-medium text-muted-foreground">{{ t('calendar.editor.reminders') }}</span>
-          <InfoTip v-if="isEdit" :text="t('calendar.editor.remindersEditHint')" />
+      <FormField :label="t('calendar.editor.reminders')" group :tip="isEdit ? t('calendar.editor.remindersEditHint') : undefined">
+        <div class="flex flex-col gap-1.5">
+          <div v-for="(r, i) in form.reminders" :key="i" class="flex items-center gap-2">
+            <AppSelect
+              :model-value="r.method"
+              :options="REMINDER_METHODS"
+              size="sm"
+              :aria-label="t('calendar.editor.reminders')"
+              class="w-36"
+              @update:model-value="v => (r.method = v as 'popup' | 'email')"
+            />
+            <Input
+              :model-value="String(r.minutes)"
+              type="number"
+              size="sm"
+              :aria-label="t('calendar.editor.minutesBefore')"
+              class="w-24"
+              @update:model-value="v => (r.minutes = Number(v))"
+            />
+            <span class="text-xs text-muted-foreground">{{ t('calendar.editor.minutesBefore') }}</span>
+            <Button variant="destructive-ghost" size="icon" :title="t('common.delete')" :aria-label="t('common.delete')" @click="removeReminder(i)">
+              <X class="h-3.5 w-3.5" />
+            </Button>
+          </div>
+          <div>
+            <Button variant="outline" size="sm" @click="addReminder">
+              <Plus class="h-3.5 w-3.5" /> {{ t('calendar.editor.addReminder') }}
+            </Button>
+          </div>
         </div>
-        <div v-for="(r, i) in form.reminders" :key="i" class="flex items-center gap-2">
-          <AppSelect
-            :model-value="r.method"
-            :options="REMINDER_METHODS"
-            size="sm"
-            :aria-label="t('calendar.editor.reminders')"
-            class="w-36"
-            @update:model-value="v => (r.method = v as 'popup' | 'email')"
-          />
-          <Input
-            :model-value="String(r.minutes)"
-            type="number"
-            size="sm"
-            :aria-label="t('calendar.editor.minutesBefore')"
-            class="w-24"
-            @update:model-value="v => (r.minutes = Number(v))"
-          />
-          <span class="text-xs text-muted-foreground">{{ t('calendar.editor.minutesBefore') }}</span>
-          <Button variant="destructive-ghost" size="icon" :title="t('common.delete')" :aria-label="t('common.delete')" @click="removeReminder(i)">
-            <X class="h-3.5 w-3.5" />
-          </Button>
-        </div>
-        <div>
-          <Button variant="outline" size="sm" @click="addReminder">
-            <Plus class="h-3.5 w-3.5" /> {{ t('calendar.editor.addReminder') }}
-          </Button>
-        </div>
-      </div>
+      </FormField>
 
       <!-- Recurrence -->
-      <div class="flex flex-col gap-1.5">
-        <div class="flex items-center gap-1.5">
-          <span class="text-xs font-medium text-muted-foreground">{{ t('calendar.editor.recurrence') }}</span>
-          <InfoTip v-if="isEdit" :text="t('calendar.editor.recurrenceEditHint')" />
+      <FormField :label="t('calendar.editor.recurrence')" group :tip="isEdit ? t('calendar.editor.recurrenceEditHint') : undefined">
+        <div class="flex flex-col gap-1.5">
+          <AppSelect
+            v-model="form.recurrencePreset"
+            :options="RECURRENCE_OPTIONS"
+            size="sm"
+            :aria-label="t('calendar.editor.recurrence')"
+            class="w-full"
+          />
+          <Input
+            v-if="form.recurrencePreset === 'custom'"
+            v-model="form.customRRule"
+            size="sm"
+            :aria-label="t('calendar.editor.recurrence')"
+            placeholder="RRULE:FREQ=WEEKLY;BYDAY=MO,WE"
+          />
         </div>
-        <AppSelect
-          v-model="form.recurrencePreset"
-          :options="RECURRENCE_OPTIONS"
-          size="sm"
-          :aria-label="t('calendar.editor.recurrence')"
-          class="w-full"
-        />
-        <Input
-          v-if="form.recurrencePreset === 'custom'"
-          v-model="form.customRRule"
-          size="sm"
-          :aria-label="t('calendar.editor.recurrence')"
-          placeholder="RRULE:FREQ=WEEKLY;BYDAY=MO,WE"
-        />
-      </div>
+      </FormField>
 
       <!-- Google Meet -->
       <button

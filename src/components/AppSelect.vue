@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, inject, onMounted, onBeforeUnmount, watch, nextTick, useId } from 'vue'
+import { ref, computed, inject, onMounted, onBeforeUnmount, watch, nextTick, useAttrs, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronDown, Check, Star } from 'lucide-vue-next'
 import { controlHeight, selectOption, selectSize } from './ui/controlStyles'
@@ -7,6 +7,10 @@ import DropdownLabel from './ui/DropdownLabel.vue'
 import { useEscapeClose } from '@/composables/useEscapeClose'
 import { listboxOptionId, pointerTracker, type PointerPoint } from '@/lib/composerListbox'
 import { SETTINGS_ROW_LABEL, rowLabelledBy } from '@/lib/settingsRowLabel'
+import { fieldLabelledBy } from '@/lib/formFieldContext'
+import { useFormFieldControl } from '@/composables/useFormFieldControl'
+
+defineOptions({ inheritAttrs: false })
 
 interface Option {
   value: string
@@ -65,13 +69,28 @@ useEscapeClose(isOpen)
 const highlightedIndex = ref(-1)
 // Focus stays on the trigger, so it names the list and its highlighted row for screen readers.
 const listId = useId()
-// Inside a SettingsRow without its own ariaLabel the trigger reads "Row label, Current value".
+// Inside a SettingsRow or a FormField without its own ariaLabel the trigger reads "Label, Current value".
 const valueId = useId()
 const rowLabel = inject(SETTINGS_ROW_LABEL, null)
+const attrs = useAttrs()
+const { field, fieldAttrs } = useFormFieldControl(attrs)
 const labelledBy = computed(() => {
-  const row = rowLabelledBy(rowLabel, { ariaLabel: props.ariaLabel })
+  const own = { ariaLabel: props.ariaLabel, ariaLabelledby: attrs['aria-labelledby'] }
+  const row = rowLabelledBy(rowLabel, own) ?? fieldLabelledBy(field?.state, own)
   return row && `${row} ${valueId}`
 })
+// id and aria-* name the control, so they go on the trigger (with the FormField's attrs, bound last:
+// a field error adds aria-invalid="true" over the `invalid` prop's undefined);
+// class, style, title, data-* and listeners stay on the wrapper, where they fell before.
+// Functions, not computeds: a computed over attrs that starts empty would never see a later attr.
+const isControlAttr = (key: string) => key === 'id' || key.startsWith('aria-')
+function rootAttrs() {
+  return Object.fromEntries(Object.entries(attrs).filter(([key]) => !isControlAttr(key)))
+}
+function controlAttrs() {
+  const own = Object.fromEntries(Object.entries(attrs).filter(([key]) => isControlAttr(key)))
+  return { ...own, ...fieldAttrs.value }
+}
 const listName = computed(() => props.ariaLabel ?? props.placeholder ?? t('common.select'))
 const activeDescendant = computed(() => {
   const i = highlightedIndex.value
@@ -268,7 +287,7 @@ watch(isOpen, (val) => {
 </script>
 
 <template>
-  <div ref="containerRef" class="relative min-w-0">
+  <div ref="containerRef" class="relative min-w-0" v-bind="rootAttrs()">
     <!-- Trigger -->
     <button
       ref="triggerRef"
@@ -282,8 +301,9 @@ watch(isOpen, (val) => {
       :aria-label="triggerName"
       :aria-labelledby="labelledBy"
       :aria-invalid="invalid || undefined"
+      v-bind="controlAttrs()"
       :title="displayLabel"
-      class="flex w-full items-center border transition-colors cursor-pointer select-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50 disabled:cursor-not-allowed"
+      class="flex w-full items-center border transition-colors cursor-pointer select-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50 disabled:cursor-not-allowed aria-[invalid=true]:border-destructive aria-[invalid=true]:focus-visible:ring-destructive"
       :class="[
         selectSize[size],
         size === 'chip' ? 'gap-0.5' : 'gap-2 rounded-md',
@@ -334,6 +354,7 @@ watch(isOpen, (val) => {
         :id="listId"
         role="listbox"
         :aria-label="listName"
+        :aria-labelledby="fieldLabelledBy(field?.state, { ariaLabel })"
         class="z-[100] min-w-32 overflow-auto rounded-md border border-popover-border bg-popover py-1 shadow-lg shadow-black/20 focus:outline-none"
         :style="dropdownStyle"
         tabindex="-1"

@@ -2,7 +2,7 @@
 // On-brand date-range picker: one trigger + a two-month range calendar.
 // Bind with `v-model:from` / `v-model:to` (local `YYYY-MM-DD` strings). Both
 // ends are emitted together once the second date is picked.
-import { computed, ref, shallowRef, useAttrs, watch } from 'vue'
+import { computed, ref, shallowRef, useAttrs, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   PopoverRoot, PopoverTrigger, PopoverPortal, PopoverContent,
@@ -15,6 +15,8 @@ import { CalendarRange, ChevronLeft, ChevronRight } from 'lucide-vue-next'
 import { cn } from '@/lib/utils'
 import { useEscapeClose } from '@/composables/useEscapeClose'
 import { useWeekStart } from '@/composables/useWeekStart'
+import { useFormFieldControl } from '@/composables/useFormFieldControl'
+import { fieldLabelledBy } from '@/lib/formFieldContext'
 import { WEEKDAY_KEYS, radixWeekStartsOn, weekdayOrder } from '@/lib/calendarGrid'
 import { dateToYmd, formatDateRange, intlLocale, localeMondayIndex, todayDate, ymdToDate } from '@/lib/dateValue'
 import type { ControlSize } from './controlStyles'
@@ -42,6 +44,14 @@ const emit = defineEmits<{
 
 const { t, locale } = useI18n()
 const attrs = useAttrs()
+// The caller's attrs (but class, which sizes the trigger) and a FormField's go on the trigger; inside a
+// field without its own name it reads "Label, Current range".
+const { field, fieldAttrs } = useFormFieldControl(attrs)
+const valueId = useId()
+const labelledBy = computed(() => {
+  const name = fieldLabelledBy(field?.state, { ariaLabel: attrs['aria-label'], ariaLabelledby: attrs['aria-labelledby'] })
+  return name && `${name} ${valueId}`
+})
 const open = ref(false)
 useEscapeClose(open)
 const weekStart = useWeekStart()
@@ -97,11 +107,13 @@ function onUpdate(v: Draft) {
     <PopoverTrigger as-child>
       <button
         type="button"
+        :aria-labelledby="labelledBy"
+        v-bind="{ ...attrs, class: undefined, ...fieldAttrs }"
         :disabled="disabled"
         :class="cn(s.pickerTrigger(size), attrs.class as string | undefined)"
       >
         <CalendarRange class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-        <span class="truncate">{{ label }}</span>
+        <span :id="labelledBy ? valueId : undefined" class="truncate">{{ label }}</span>
       </button>
     </PopoverTrigger>
     <PopoverPortal>

@@ -10,6 +10,7 @@ import { CalendarDays, X } from 'lucide-vue-next'
 import { cn } from '@/lib/utils'
 import { useEscapeClose } from '@/composables/useEscapeClose'
 import { useWeekStart } from '@/composables/useWeekStart'
+import { useFormFieldControl } from '@/composables/useFormFieldControl'
 import { WEEKDAY_KEYS, monthOf, todayYmd, weekdayOf, type YearMonth } from '@/lib/calendarGrid'
 import {
   DATE_PATTERNS, backspaceMasked, dateFieldFormat, dateSeparator, formatDateInput, inYmdRange, maskDate,
@@ -43,6 +44,8 @@ const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 const { t, locale } = useI18n()
 const attrs = useAttrs()
 const weekStart = useWeekStart()
+// Inside a FormField the input takes the label, description and state; the field label then names it.
+const { field: formField, fieldAttrs, fieldInvalid } = useFormFieldControl(attrs)
 
 const fmt = computed(() => dateFieldFormat(locale.value))
 const text = ref('')
@@ -176,7 +179,7 @@ const inputClass = computed(() => cn(
           <CalendarDays class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
           <input
             ref="input"
-            v-bind="{ ...attrs, class: undefined }"
+            v-bind="{ ...attrs, class: undefined, ...fieldAttrs }"
             :value="text"
             type="text"
             inputmode="numeric"
@@ -184,8 +187,8 @@ const inputClass = computed(() => cn(
             :maxlength="DATE_PATTERNS[fmt].length"
             :disabled="disabled"
             :placeholder="DATE_PATTERNS[fmt]"
-            :aria-label="(attrs['aria-label'] as string | undefined) ?? placeholder ?? t('common.date.pick')"
-            :aria-invalid="invalid || undefined"
+            :aria-label="(attrs['aria-label'] as string | undefined) ?? (formField && !formField.state.group ? undefined : placeholder ?? t('common.date.pick'))"
+            :aria-invalid="invalid || fieldInvalid || undefined"
             :aria-expanded="open"
             aria-haspopup="dialog"
             :class="inputClass"

@@ -246,7 +246,7 @@ test('UR-37: remaining screens put their explanations behind an InfoTip and drop
   for (const [file, key] of tips) {
     const src = read(`../../${file}`)
     const k = key.replace(/\./g, '\\.')
-    assert.ok(new RegExp(`<InfoTip[^>]*t\\('${k}'`).test(src), `${file} shows ${key} in an InfoTip`)
+    assert.ok(new RegExp(`<InfoTip[^>]*t\\('${k}'|<FormField[^>]*:tip="[^"]*t\\('${k}'`).test(src), `${file} shows ${key} in an InfoTip`)
     assert.doesNotMatch(src, new RegExp(`<p[^>]*>\\s*\\{\\{ t\\('${k}'`), `${file} no longer prints ${key} as a paragraph`)
   }
   // The Stats plan sentences are joined from their i18n pieces for the tip.
