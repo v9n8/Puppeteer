@@ -1,9 +1,11 @@
 // The composer's per-session draft (UX-29 quote cards included): restored on a
-// session switch, saved as it changes. Split out of useRunComposer, which
-// hands in the composer state and the edit in progress (UX-30).
+// session switch, saved as it changes, and replaced by another window's change
+// to the draft on screen. Split out of useRunComposer, which hands in the
+// composer state and the edit in progress (UX-30).
 import { nextTick, watch, type ComputedRef, type Ref } from 'vue'
 import { fileQuote, type DraftQuote, type QuoteSource } from '@/lib/quote'
 import { appendDraftQuote } from '@/lib/quoteAppend'
+import { draftsDiffer } from '@/lib/draftDiff'
 import type { EditSession } from '@/lib/editResend'
 import type { ChatDraft } from '@/stores/chatDrafts'
 import type { RunSessionCore } from './useRunSessionCore'
@@ -40,6 +42,8 @@ export function useComposerDraft(core: RunSessionCore, deps: ComposerDraftDeps) 
   // project-wide one. Mirrored to localStorage so it also survives app reloads.
   // `restoringDraft` guards the persist watcher while we swap a session's draft in.
   let restoringDraft = false
+  // Another window's draft arrived during a send: taken once the send ends.
+  let adoptAfterSend = false
 
   /** Put `draft` into the composer without saving it as the session's draft. */
   function applyComposerDraft(draft: ChatDraft | null) {
@@ -68,6 +72,7 @@ export function useComposerDraft(core: RunSessionCore, deps: ComposerDraftDeps) 
     // An edit in progress (UX-30) ends with its session; that session's draft
     // never left the store.
     editing.value = null
+    adoptAfterSend = false
     applyComposerDraft(runId ? draftsStore.get(runId) : null)
   }
 
@@ -86,8 +91,30 @@ export function useComposerDraft(core: RunSessionCore, deps: ComposerDraftDeps) 
     { deep: true },
   )
 
+  // Another window changed the stored draft of the session on screen (docked
+  // back, the same session open in two windows, sent or emptied there): show
+  // it, so the next edit here does not write the old copy back. Not over an
+  // edit or a send in flight: an edit ends with the stored draft
+  // (useComposerEditResend), a send takes it once it is done.
+  function adoptIncomingDraft() {
+    const id = currentRunId.value
+    if (!id || editingMessage.value) return
+    if (sendingFollowUp.value) {
+      adoptAfterSend = true
+      return
+    }
+    adoptAfterSend = false
+    const stored = draftsStore.get(id)
+    if (draftsDiffer(stored, composerDraft())) applyComposerDraft(stored)
+  }
+  function adoptMissedDraft() {
+    if (adoptAfterSend) adoptIncomingDraft()
+  }
+  watch(() => (currentRunId.value ? draftsStore.incoming[currentRunId.value] : undefined), adoptIncomingDraft)
+  watch(sendingFollowUp, (busy) => { if (!busy) adoptMissedDraft() })
+
   // A quote sent from a file window (lib/quoteAppend) for the run on screen goes
-  // into the composer, not the stored draft the watcher above would overwrite.
+  // into the composer, not the stored draft the persist watcher would overwrite.
   // Focus only when asked (a file tab of this window, RT-19): from a file window
   // the user is still reading there.
   function takeQuote(text: string, source: QuoteSource, note?: string, focus?: boolean) {
@@ -105,8 +132,16 @@ export function useComposerDraft(core: RunSessionCore, deps: ComposerDraftDeps) 
     const stop = watch(sendingFollowUp, (busy) => {
       if (busy) return
       stop()
-      if (currentRunId.value === runId) addDraftQuote(q)
-      else appendDraftQuote(runId, q)
+      if (currentRunId.value !== runId) {
+        appendDraftQuote(runId, q)
+        return
+      }
+      // The draft another window stored during the send first, the quote on
+      // top; after an adopt the persist watcher skips this tick, so the quote
+      // waits for the next one to be saved.
+      adoptMissedDraft()
+      if (restoringDraft) void nextTick(() => addDraftQuote(q))
+      else addDraftQuote(q)
     })
   }
 

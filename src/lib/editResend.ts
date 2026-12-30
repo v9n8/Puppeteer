@@ -90,9 +90,14 @@ export function beginEdit<D>(
   return { ...target, stash, rewound: false }
 }
 
-/** End an edit (sent or cancelled): the draft to put back into the composer. */
-export function endEdit<D>(session: EditSession<D>): D {
-  return session.stash
+/**
+ * End an edit (sent or cancelled): the draft to put back into the composer.
+ * During the edit the store holds the draft set aside, with this window's
+ * writes paused, so a `stored` draft that `differ`s from it is another
+ * window's newer one: that one, else the one set aside.
+ */
+export function endEdit<D>(session: EditSession<D>, stored: D, differ: (a: D, b: D) => boolean): D {
+  return differ(stored, session.stash) ? stored : session.stash
 }
 
 /**

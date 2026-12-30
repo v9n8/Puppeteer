@@ -5,6 +5,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createDraftStorage } from '../chatDraftStorage.ts'
+import { applyIncomingDrafts } from '../draftPersistQueue.ts'
+import { draftsDiffer } from '../draftDiff.ts'
 
 const KEY = 'puppeteer.chatDrafts'
 const draft = (text, images = []) => ({ text, images, files: [] })
@@ -113,6 +115,41 @@ test('a sync keeps the images held here when another window saved the draft with
   // A draft the other window cleared is gone here too.
   a.write({}, 'imgOnly')
   assert.equal('imgOnly' in b.readSynced(memB), false)
+})
+
+test('a quota-stripped copy keeps this window\'s images and is not reported as changed', () => {
+  const backend = fakeBackend(1000)
+  const a = createDraftStorage(backend, KEY)
+  const b = createDraftStorage(backend, KEY)
+  const mine = draft('see image', [png(5000)])
+  const memB = { x: mine }
+  backend.m.set(KEY, JSON.stringify(memB))
+  // A writes over the quota: x is stored as its text only.
+  assert.equal(a.write({ ...a.read(), k1: draft('from A') }, 'k1'), 'textOnly')
+  assert.equal(stored(backend).x.images.length, 0)
+  // B's storage event: x stays B's own draft, with its image, and only A's key is new.
+  const next = b.readSynced(memB)
+  const changed = applyIncomingDrafts(memB, next, () => false, (p, q) => !draftsDiffer(p, q))
+  assert.deepEqual(changed, ['k1'])
+  assert.equal(memB.x, mine)
+  assert.equal(memB.x.images.length, 1)
+})
+
+test('a card storage keeps without its side chat origin or empty note is not reported as changed', () => {
+  const backend = fakeBackend()
+  const a = createDraftStorage(backend, KEY)
+  const b = createDraftStorage(backend, KEY)
+  const mine = { ...draft('with cards'), quotes: [{ id: 'q1', kind: 'text', excerpt: 'from the side chat', origin: 'side_chat', note: '' }] }
+  const memB = { x: mine }
+  b.write(memB, 'x')
+  // Another window writes another key: x comes back as its stored copy, read without them.
+  a.write({ ...a.read(), k1: draft('from A') }, 'k1')
+  const next = b.readSynced(memB)
+  assert.deepEqual(next.x.quotes, [{ id: 'q1', kind: 'text', excerpt: 'from the side chat' }])
+  assert.equal(draftsDiffer(next.x, mine), false)
+  const changed = applyIncomingDrafts(memB, next, () => false, (p, q) => !draftsDiffer(p, q))
+  assert.deepEqual(changed, ['k1'])
+  assert.equal(memB.x, mine, 'the card here keeps its origin')
 })
 
 test('the next write that fits puts back the images a quota write left out', () => {

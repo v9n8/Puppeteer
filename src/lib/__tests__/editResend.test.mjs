@@ -7,6 +7,7 @@ import {
   rewindErrorMessage, rewindStep,
 } from '../editResend.ts'
 import { composeWithQuotes, pendingRunQuotes, quoteSetViews } from '../quote.ts'
+import { draftsDiffer as differ } from '../draftDiff.ts'
 
 const run = (over = {}) => ({ status: 'done', engine: 'claude', ...over })
 const idle = { running: false, sending: false }
@@ -78,10 +79,19 @@ test('beginEdit / endEdit: the draft set aside comes back, nothing lost', () => 
   // edit by then, the draft set aside is still the original one.
   const second = beginEdit(first, { runId: 'r1', turn: 5, number: 4 }, { text: 'the first edit', images: [], files: [] })
   assert.equal(second.turn, 5)
-  assert.equal(endEdit(second), draft)
+  // The store still holds the draft set aside (an equal copy): that one comes back.
+  assert.equal(endEdit(second, { ...draft }, differ), draft)
   // Another session: its own draft.
   const other = { text: 'other', images: [], files: [] }
-  assert.equal(endEdit(beginEdit(second, { runId: 'r2', turn: 1, number: null }, other)), other)
+  assert.equal(endEdit(beginEdit(second, { runId: 'r2', turn: 1, number: null }, other), { ...other }, differ), other)
+})
+
+test('endEdit: the stored draft when it differs from the one set aside', () => {
+  const draft = { text: 'half-written', images: [], files: [] }
+  const edit = beginEdit(null, { runId: 'r1', turn: 3, number: 2 }, draft)
+  // Another window stored a newer draft during the edit.
+  const stored = { text: 'half-written', images: [], files: [], quotes: [{ id: 'q1', kind: 'text', excerpt: 'cat' }] }
+  assert.equal(endEdit(edit, stored, differ), stored)
 })
 
 test('rewindStep: refuse when the conversation cannot go back, else rewind — files and other sessions play no part', () => {

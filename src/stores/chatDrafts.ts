@@ -4,6 +4,7 @@ import type { DraftQuote } from '@/lib/quote'
 import { createDraftStorage, isEmptyDraft, type DraftsBackend, type DraftsSaveResult } from '@/lib/chatDraftStorage'
 import { sideChatsField } from '@/lib/draftSideChats'
 import { applyIncomingDrafts, createPersistQueue } from '@/lib/draftPersistQueue'
+import { draftsDiffer } from '@/lib/draftDiff'
 import { useToast } from '@/composables/useToast'
 import { i18n } from '@/i18n'
 
@@ -22,10 +23,11 @@ import { i18n } from '@/i18n'
  * over the one shared localStorage key. A change writes only its own key over
  * what is stored now (lib/chatDraftStorage), so it never drops or brings back
  * another window's draft, and a `storage` event brings the other windows'
- * drafts into this copy. A composer on screen keeps its own text and writes it
- * back on its next edit: for one key typed in two windows, the last edit wins.
- * Writes wait for a pause in typing (lib/draftPersistQueue); until then a
- * `storage` event leaves that key as it is here.
+ * drafts into this copy. A composer showing a key takes another window's
+ * change of it (`incoming`). Writes wait for a pause in typing
+ * (lib/draftPersistQueue); until then a `storage` event leaves that key as it
+ * is here and the composer keeps the local edit: for one key typed in two
+ * windows, the last edit wins.
  */
 export interface DraftImage {
   media_type: string
@@ -74,6 +76,9 @@ function localBackend(): DraftsBackend {
 export const useChatDraftsStore = defineStore('chatDrafts', () => {
   const storage = createDraftStorage(localBackend(), STORAGE_KEY)
   const drafts = reactive<Record<string, ChatDraft>>(storage.read() ?? {})
+  // Per key, a revision another window's change bumps. Only the `storage`
+  // listener bumps it, so this window's own writes never come back to its composer.
+  const incoming = reactive<Record<string, number>>({})
   // Told once per window: images left out of storage, or nothing saved at all.
   const told = new Set<DraftsSaveResult>()
 
@@ -93,8 +98,10 @@ export const useChatDraftsStore = defineStore('chatDrafts', () => {
     if (e.key !== STORAGE_KEY) return
     const next = storage.readSynced(drafts)
     if (!next) return
-    // A key still waiting for its write is newer here than in storage.
-    applyIncomingDrafts(drafts, next, queue.isPending)
+    // A key still waiting for its write is newer here than in storage. Every
+    // event parses each stored draft again: the same content is no change.
+    const changed = applyIncomingDrafts(drafts, next, queue.isPending, (a, b) => !draftsDiffer(a, b))
+    for (const key of changed) incoming[key] = (incoming[key] ?? 0) + 1
   })
   // The edits still waiting for their write, before the window goes or hides (a reload, a closed pop-out).
   window.addEventListener('pagehide', () => queue.flush())
@@ -126,5 +133,5 @@ export const useChatDraftsStore = defineStore('chatDrafts', () => {
     queue.flushKey(key)
   }
 
-  return { drafts, get, set, clear, flush: queue.flush }
+  return { drafts, incoming, get, set, clear, flush: queue.flush }
 })

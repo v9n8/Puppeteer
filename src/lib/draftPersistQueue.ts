@@ -57,12 +57,25 @@ export function createPersistQueue(write: (key: string) => void, delayMs = 400, 
 /**
  * Another window's drafts into this window's copy, except the keys still
  * waiting for their write here: those are newer here (changed or deleted).
+ * A draft `same` as the one here keeps the object here. Returns the keys whose
+ * value here changed: added, replaced or deleted.
  */
 export function applyIncomingDrafts<T>(
   memory: Record<string, T>,
   next: Record<string, T>,
   isPending: (key: string) => boolean,
-): void {
-  for (const key of Object.keys(memory)) if (!(key in next) && !isPending(key)) delete memory[key]
-  for (const [key, draft] of Object.entries(next)) if (!isPending(key)) memory[key] = draft
+  same: (a: T, b: T) => boolean = Object.is,
+): string[] {
+  const changed: string[] = []
+  for (const key of Object.keys(memory)) {
+    if (key in next || isPending(key)) continue
+    delete memory[key]
+    changed.push(key)
+  }
+  for (const [key, draft] of Object.entries(next)) {
+    if (isPending(key) || (key in memory && same(memory[key], draft))) continue
+    memory[key] = draft
+    changed.push(key)
+  }
+  return changed
 }

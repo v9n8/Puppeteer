@@ -7,6 +7,7 @@ import {
   type EditSession, type SentMessage,
 } from '@/lib/editResend'
 import type { ChatDraft } from '@/stores/chatDrafts'
+import { draftsDiffer } from '@/lib/draftDiff'
 import type { DraftQuote } from '@/lib/quote'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import type { RunSessionCore } from './useRunSessionCore'
@@ -64,7 +65,7 @@ export function useComposerEditResend(core: RunSessionCore, log: Pick<RunLog, 'p
     const edit = editingMessage.value
     if (!edit || sendingFollowUp.value || rewindingEdit.value) return
     editing.value = null
-    applyComposerDraft(endEdit(edit))
+    applyComposerDraft(endEdit(edit, draftsStore.get(edit.runId), draftsDiffer))
   }
 
   // True once the conversation went back to just before the message.
@@ -113,7 +114,7 @@ export function useComposerEditResend(core: RunSessionCore, log: Pick<RunLog, 'p
     )
     if (result === 'sent' && editing.value === edit) {
       editing.value = null
-      applyComposerDraft(endEdit(edit))
+      applyComposerDraft(endEdit(edit, draftsStore.get(edit.runId), draftsDiffer))
     }
   }
 

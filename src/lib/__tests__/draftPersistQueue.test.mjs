@@ -101,6 +101,31 @@ test("another window's drafts never overwrite or delete a key still pending here
   assert.deepEqual(memory, { a: 'new', c: 'y', d: 'z' })
 })
 
+test('applyIncomingDrafts reports the keys it added, replaced or deleted', () => {
+  const memory = { a: 'same', b: 'old', c: 'gone' }
+  const changed = applyIncomingDrafts(memory, { a: 'same', b: 'new', d: 'added' }, () => false)
+  assert.deepEqual([...changed].sort(), ['b', 'c', 'd'])
+  assert.deepEqual(memory, { a: 'same', b: 'new', d: 'added' })
+})
+
+test('a key pending here is neither changed nor reported', () => {
+  const memory = { a: 'typed here', b: 'kept here' }
+  const pending = new Set(['a', 'b'])
+  const changed = applyIncomingDrafts(memory, { a: 'from the other window' }, (k) => pending.has(k))
+  assert.deepEqual(changed, [])
+  assert.deepEqual(memory, { a: 'typed here', b: 'kept here' })
+})
+
+test('same-content drafts keep the object here and are not reported', () => {
+  const mine = { text: 'hi', n: 1 }
+  const memory = { a: mine, b: { text: 'old', n: 2 } }
+  const same = (x, y) => x.text === y.text
+  const changed = applyIncomingDrafts(memory, { a: { text: 'hi', n: 1 }, b: { text: 'new', n: 2 } }, () => false, same)
+  assert.deepEqual(changed, ['b'])
+  assert.equal(memory.a, mine, 'the object here is kept')
+  assert.equal(memory.b.text, 'new')
+})
+
 // --- wiring (source checks) ---------------------------------------------------
 
 test('the drafts store debounces set, writes clear at once and flushes when the window goes', () => {
@@ -142,4 +167,69 @@ test('the composer flushes on a session switch and when it unmounts', () => {
 
 test("a fork's draft move is written whole", () => {
   assert.match(read('../../components/sessions/useSideChat.ts'), /drafts\.clear\(move\.from\)\n\s*drafts\.flush\(\)/)
+})
+
+// A slice of `src` from `from` to the first `end` after it.
+const sliceFrom = (src, from, end) => {
+  const at = src.indexOf(from)
+  assert.ok(at >= 0, from)
+  return src.slice(at, src.indexOf(end, at))
+}
+
+test('the store bumps the incoming revision only in the storage listener', () => {
+  const src = read('../../stores/chatDrafts.ts')
+  const handler = sliceFrom(src, "addEventListener('storage'", '\n  })\n')
+  assert.match(handler, /incoming\[key\] = /)
+  assert.match(handler, /draftsDiffer\(/)
+  const body = (name) => sliceFrom(src, `function ${name}(`, '\n  }\n')
+  assert.doesNotMatch(body('set'), /incoming/)
+  assert.doesNotMatch(body('clear'), /incoming/)
+  // Every other `incoming[` of the file is the listener's.
+  const rest = src.replace(handler, '')
+  assert.doesNotMatch(rest, /incoming\[/)
+  assert.match(src, /return \{[^}]*\bincoming\b[^}]*\}/)
+})
+
+test("the composer adopts another window's draft for the run on screen", () => {
+  const src = read('../../components/sessions/useComposerDraft.ts')
+  assert.match(src, /watch\(\s*\(\) => \(currentRunId\.value \? draftsStore\.incoming\[currentRunId\.value\] : undefined\),\s*adoptIncomingDraft,?\s*\)/)
+  const adopt = sliceFrom(src, 'function adoptIncomingDraft(', '\n  }\n')
+  assert.match(adopt, /editingMessage\.value/)
+  assert.match(adopt, /sendingFollowUp\.value/)
+  assert.match(adopt, /draftsDiffer\(stored, composerDraft\(\)\)/)
+  assert.match(adopt, /applyComposerDraft\(stored\)/)
+  assert.doesNotMatch(adopt, /draftsStore\.set/)
+  // A bump skipped during a send is taken once the send ends.
+  assert.match(src, /watch\(sendingFollowUp, \(busy\) => \{ if \(!busy\) adoptMissedDraft\(\) \}\)/)
+})
+
+test('a deferred quote lands after the missed draft is taken', () => {
+  const src = read('../../components/sessions/useComposerDraft.ts')
+  const take = sliceFrom(src, 'function takeDraftQuote(', '\n  }\n')
+  const adoptAt = take.indexOf('adoptMissedDraft()')
+  assert.ok(adoptAt >= 0, 'takes the missed draft')
+  assert.ok(adoptAt < take.lastIndexOf('addDraftQuote(q)'), 'before the deferred quote')
+})
+
+test('drafts are compared only when another window\'s change arrives', () => {
+  const composer = read('../../components/sessions/useComposerDraft.ts')
+  const persist = sliceFrom(composer, '[followUpInput, pendingImages, pendingFiles, draftQuotes, draftSideChats]', '{ deep: true }')
+  assert.doesNotMatch(persist, /draftsDiffer|JSON\.stringify/)
+  const store = read('../../stores/chatDrafts.ts')
+  const set = sliceFrom(store, 'function set(', '\n  }\n')
+  assert.doesNotMatch(set, /draftsDiffer|JSON\.stringify/)
+})
+
+test("the store comment says a composer takes another window's change", () => {
+  const src = read('../../stores/chatDrafts.ts')
+  const doc = src.slice(0, src.indexOf('export interface DraftImage'))
+  assert.doesNotMatch(doc, /keeps its own text and writes it\s*\n?\s*\*?\s*back on its next edit/)
+  assert.match(doc, /incoming/)
+  assert.match(doc, /last edit wins/)
+})
+
+test('an edit ends with the stored draft when another window changed it', () => {
+  const src = read('../../components/sessions/useComposerEditResend.ts')
+  assert.equal(src.split('endEdit(edit, draftsStore.get(edit.runId), draftsDiffer)').length - 1, 2)
+  assert.doesNotMatch(src, /endEdit\(edit\)/)
 })
