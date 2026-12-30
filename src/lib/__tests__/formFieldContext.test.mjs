@@ -112,6 +112,33 @@ test('FormField links its label, hint and error to the control', () => {
   assert.doesNotMatch(error, /v-if|v-show/)
 })
 
+test('FormField shows an optional decorative icon before its label, outside the accessible name', () => {
+  const src = source(`${UI}FormField.vue`)
+  const row = src.slice(src.indexOf('<div class="flex min-w-0 items-center gap-1.5">'), src.indexOf('<InfoTip'))
+  // Rendered only when the caller fills the slot, so a field without it keeps its old markup.
+  const prefix = row.match(/<span v-if="\$slots\['label-prefix'\]"[^>]*><slot name="label-prefix" \/><\/span>/)?.[0]
+  assert.ok(prefix, 'a #label-prefix slot wrapped in a v-if span')
+  assert.match(prefix, /aria-hidden="true"/)
+  // No colour of its own: the caller's icon keeps its colour.
+  assert.doesNotMatch(prefix, /text-/)
+  // Before the label (and the group's span), never inside it, so `for` / id and the name are unchanged.
+  assert.ok(row.indexOf(prefix) < row.indexOf('<label v-if="!group"'))
+  const label = row.slice(row.indexOf('<label v-if="!group"'), row.indexOf('</label>'))
+  // The group's span is the last element of the row (the row ends at InfoTip).
+  const groupLabel = row.slice(row.indexOf('<span v-else :id="labelId"'))
+  for (const cut of [label, groupLabel]) {
+    assert.match(cut, /:id="labelId"/, 'the cut holds the label element')
+    assert.match(cut, /\{\{ label \}\}/)
+    assert.doesNotMatch(cut, /label-prefix/)
+  }
+})
+
+test('the project session defaults show the shield icon before the permission mode label', () => {
+  const tpl = source('../../components/ProjectSessionDefaults.vue')
+  assert.match(tpl, /import \{[^}]*\bShieldAlert\b[^}]*\} from 'lucide-vue-next'/)
+  assert.match(tpl, /<FormField :label="t\('settings\.ai\.defaultPermissionMode'\)">\s*<template #label-prefix><ShieldAlert class="h-3 w-3" \/><\/template>/)
+})
+
 test('a control with its own id reports it to the field once, and takes it back on unmount', () => {
   const src = source('../../composables/useFormFieldControl.ts')
   assert.match(src, /inject\(FORM_FIELD, null\)/)

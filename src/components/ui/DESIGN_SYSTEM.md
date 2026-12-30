@@ -218,6 +218,8 @@ Every form field is a `FormField` around its control — never a hand-written
 - **Required**: `required` adds a `*` (hidden from screen readers; the control's
   `aria-required` carries it).
 - **`#aside`**: right end of the label row — a character counter, a link.
+- **`#label-prefix`**: a small decorative icon before the label (hidden from screen
+  readers, keeps the caller's colour); the label text stays the field's name.
 - **`group`**: several controls in one field (a date + a time, a list of rows):
   the label names the group (`role="group"`), no control takes the field id, and
   each keeps its own `aria-label`.

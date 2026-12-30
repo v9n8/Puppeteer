@@ -10,7 +10,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
-import { ClipboardPaste, SlidersHorizontal } from 'lucide-vue-next'
+import { ClipboardPaste, ShieldAlert, SlidersHorizontal } from 'lucide-vue-next'
 import { AppSelect, Card, FormField, InfoTip, Input, Kbd, ToggleSwitch } from '@/components/ui'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useToast } from '@/composables/useToast'
@@ -243,6 +243,7 @@ async function selectClaudeAccount(accountId: string) {
         <ModelSourceHint engine="codex" :project-id="project.id" :current="own.model_codex" />
       </FormField>
       <FormField :label="t('settings.ai.defaultPermissionMode')">
+        <template #label-prefix><ShieldAlert class="h-3 w-3" /></template>
         <AppSelect size="sm" :model-value="permissionSelect.value" :options="permissionSelect.options" @update:model-value="save('permission_mode', $event, global.permissionMode)" />
       </FormField>
       <FormField :label="t('settings.ai.defaultEffort')" :tip="t('settings.ai.effortHint')">

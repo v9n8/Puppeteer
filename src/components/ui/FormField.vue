@@ -56,6 +56,8 @@ provide(FORM_FIELD, { state, claimId: (id) => { claimed.value = id } })
     :aria-labelledby="group ? labelId : undefined"
   >
     <div class="flex min-w-0 items-center gap-1.5">
+      <!-- Decorative icon beside the label, outside it: the field's name and `for` stay the label text. -->
+      <span v-if="$slots['label-prefix']" aria-hidden="true" class="inline-flex shrink-0"><slot name="label-prefix" /></span>
       <label v-if="!group" :id="labelId" :for="labelFor" class="text-xs font-medium text-foreground">
         {{ label }}<span v-if="required" aria-hidden="true" class="ml-0.5 text-destructive">*</span>
       </label>
