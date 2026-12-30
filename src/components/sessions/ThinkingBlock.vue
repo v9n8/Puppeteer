@@ -38,7 +38,7 @@ function toggle() {
     >
       <ChevronRight class="h-3 w-3 shrink-0 transition-transform" :class="{ 'rotate-90': open }" />
       <Brain class="h-3 w-3 shrink-0" />
-      <span class="shrink-0 text-2xs uppercase tracking-wider not-italic">{{ t('streamLog.thinking') }}</span>
+      <span class="shrink-0 text-2xs not-italic">{{ t('streamLog.thinking') }}</span>
       <span v-if="preview" class="min-w-0 truncate">{{ preview }}</span>
     </button>
     <div v-if="open" class="mt-1 min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{{ text }}</div>

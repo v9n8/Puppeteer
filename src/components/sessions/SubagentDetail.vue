@@ -9,6 +9,7 @@
 import { computed, nextTick, onMounted, ref, watch, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useOpenExternal } from '@/composables/useOpenExternal'
+import { SectionLabel } from '@/components/ui'
 import {
   ArrowLeft, Bot, ChevronRight, ClipboardList, FilePen, FilePlus2, FileText, Globe, ListTodo, LocateFixed,
   MessageCircleQuestion, Search, Server, Terminal, Wrench,
@@ -153,10 +154,12 @@ function onResultClick(e: MouseEvent) {
       default-open
     />
     <div v-if="result" class="border-t border-border px-3 py-2">
-      <div class="mb-1 flex items-center gap-2">
-        <span class="text-2xs uppercase tracking-wider text-muted-foreground">{{ result.is_error ? t('streamLog.error') : t('streamLog.result') }}</span>
-        <RoutingRating v-if="rateable" :key="row.key" class="ml-auto" :run-id="currentRunId!" :tool-use-id="row.key" />
-      </div>
+      <SectionLabel as="div" class="mb-1">
+        {{ result.is_error ? t('streamLog.errorTitle') : t('streamLog.result') }}
+        <template #actions>
+          <RoutingRating v-if="rateable" :key="row.key" :run-id="currentRunId!" :tool-use-id="row.key" />
+        </template>
+      </SectionLabel>
       <div
         v-if="!result.is_error"
         class="markdown-output text-xs leading-relaxed text-foreground"

@@ -5,6 +5,7 @@
 // the user scrolled up to read.
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { SectionLabel } from '@/components/ui'
 import { COMPACT_LINES, SKIPPED_MARK, allLines, lastLines } from '@/lib/taskOutputBuffer'
 import { useRunTaskOutputStore } from '@/stores/runTaskOutput'
 
@@ -38,14 +39,17 @@ watch(text, async () => {
 
 <template>
   <div v-if="buffer" class="px-3 py-2 border-t border-border">
-    <div class="text-2xs uppercase tracking-wider text-muted-foreground mb-1 flex items-center justify-between">
-      <span>{{ t('streamLog.liveOutput') }}</span>
-      <button
-        v-if="canExpand"
-        class="normal-case tracking-normal text-muted-foreground hover:text-foreground cursor-pointer"
-        @click.stop="showAll = !showAll"
-      >{{ showAll ? t('streamLog.liveShowLess') : t('streamLog.liveShowAll') }}</button>
-    </div>
+    <SectionLabel as="div" class="mb-1">
+      {{ t('streamLog.liveOutput') }}
+      <template #actions>
+        <button
+          v-if="canExpand"
+          type="button"
+          class="text-2xs text-muted-foreground hover:text-foreground cursor-pointer"
+          @click.stop="showAll = !showAll"
+        >{{ showAll ? t('streamLog.liveShowLess') : t('streamLog.liveShowAll') }}</button>
+      </template>
+    </SectionLabel>
     <pre
       ref="pre"
       class="text-2xs font-mono whitespace-pre-wrap break-words max-h-96 overflow-auto text-foreground/70"

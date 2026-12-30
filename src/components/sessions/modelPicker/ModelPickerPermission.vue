@@ -58,7 +58,7 @@ const nameOf = (m: PickerModeRow) => (m.isDefault ? `${m.label} · ${t('common.d
           type="button"
           class="relative grid h-7 place-items-center rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           :class="m.value === mode
-            ? ['bg-card shadow-sm', toneClass(permissionTone(m.value)) || 'text-foreground']
+            ? ['bg-card ring-1 ring-input', toneClass(permissionTone(m.value)) || 'text-foreground']
             : 'text-muted-foreground hover:text-foreground'"
           :title="nameOf(m)"
           :aria-label="nameOf(m)"

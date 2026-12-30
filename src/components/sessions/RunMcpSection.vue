@@ -7,7 +7,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Server, RotateCcw } from 'lucide-vue-next'
-import { Badge, InfoTip, Skeleton, ToggleSwitch } from '@/components/ui'
+import { Badge, Banner, InfoTip, SectionLabel, Skeleton, ToggleSwitch } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { useMcpServersStore, type RunMcpEntry } from '@/stores/mcpServers'
 import { backendErrorText } from '@/lib/backendError'
@@ -89,22 +89,26 @@ watch(() => mcpStore.revision, load)
 
 <template>
   <div class="space-y-1.5">
-    <div class="flex items-center gap-1.5 text-2xs font-medium uppercase text-muted-foreground">
-      <Server class="h-3 w-3 shrink-0" />
-      <span>{{ t('run.mcpSetting') }}</span>
-      <InfoTip :text="running ? t('run.mcpAppliesAfterRun') : t('run.mcpAppliesNextMessage')" />
-      <button
-        v-if="overridden.length"
-        type="button"
-        class="ml-auto inline-flex items-center gap-1 normal-case text-primary hover:underline disabled:opacity-50"
-        :disabled="saving !== null"
-        :title="t('run.mcpResetTitle')"
-        @click="resetToProject"
-      >
-        <RotateCcw class="h-3 w-3" />
-        {{ t('run.mcpReset') }}
-      </button>
-    </div>
+    <SectionLabel as="div">
+      <span class="flex items-center gap-1.5">
+        <Server class="h-3 w-3 shrink-0" />
+        {{ t('run.mcpSetting') }}
+        <InfoTip :text="running ? t('run.mcpAppliesAfterRun') : t('run.mcpAppliesNextMessage')" />
+      </span>
+      <template #actions>
+        <button
+          v-if="overridden.length"
+          type="button"
+          class="inline-flex items-center gap-1 text-2xs text-primary hover:underline disabled:opacity-50"
+          :disabled="saving !== null"
+          :title="t('run.mcpResetTitle')"
+          @click="resetToProject"
+        >
+          <RotateCcw class="h-3 w-3" />
+          {{ t('run.mcpReset') }}
+        </button>
+      </template>
+    </SectionLabel>
     <div v-if="loading && !entries.length" class="space-y-1.5 py-1">
       <Skeleton v-for="i in 2" :key="i" class="h-3 w-full rounded" />
     </div>
@@ -145,6 +149,6 @@ watch(() => mcpStore.revision, load)
         />
       </li>
     </ul>
-    <p v-if="error" class="text-2xs text-destructive">{{ error }}</p>
+    <Banner v-if="error" tone="destructive">{{ error }}</Banner>
   </div>
 </template>

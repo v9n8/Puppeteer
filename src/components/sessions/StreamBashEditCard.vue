@@ -5,6 +5,7 @@
 // a running call's own 1 s clock (useRunningClock) re-renders only that card.
 import { useI18n } from 'vue-i18n'
 import { ChevronRight, CheckCircle2, XCircle, Terminal, Copy, Check } from 'lucide-vue-next'
+import { Badge, SectionLabel } from '@/components/ui'
 import type { StreamEntry } from '@/lib/streamEvents'
 import { editParts, editStats } from '@/lib/editStats'
 import { DIFF_ADD_STAT, DIFF_DEL_STAT } from '@/lib/diffTone'
@@ -78,10 +79,7 @@ function bashHeadline(name: string, input: unknown): string {
       <!-- Primary line: the command's purpose (description), or the command
            itself when no description was provided. -->
       <span class="text-xs text-foreground/80 truncate">{{ bashHeadline(entry.name, entry.input) }}</span>
-      <span
-        v-if="bashInfo(entry.input).background"
-        class="text-2xs uppercase tracking-wider text-muted-foreground border border-border rounded px-1 shrink-0"
-      >{{ t('streamLog.bgBadge') }}</span>
+      <Badge v-if="bashInfo(entry.input).background" tone="neutral" size="xs" class="shrink-0">{{ t('streamLog.bgBadge') }}</Badge>
       <span v-if="entry.result?.is_error" class="ml-auto text-2xs text-destructive shrink-0 flex items-center gap-0.5">
         <XCircle class="h-3 w-3" />{{ t('streamLog.error') }}
       </span>
@@ -95,7 +93,7 @@ function bashHeadline(name: string, input: unknown): string {
            Shell-management tools (BashOutput/KillShell) carry no command,
            so skip the block entirely rather than render an empty `$`. -->
       <div v-if="bashInfo(entry.input).command" class="px-3 py-2 bg-zinc-950/90 dark:bg-black/40 relative group/cmd">
-        <div class="text-2xs uppercase tracking-wider text-white/60 mb-1 flex items-center justify-between">
+        <div class="text-2xs text-white/60 mb-1 flex items-center justify-between">
           <span>{{ t('streamLog.command') }}</span>
           <button
             class="inline-flex items-center gap-1 text-white/60 hover:text-white cursor-pointer"
@@ -111,9 +109,9 @@ function bashHeadline(name: string, input: unknown): string {
       <component :is="desktop.BashLiveOutput" v-if="runId && desktop" :run-id="runId" :tool-use-id="entry.id" />
       <!-- Command output (stdout/stderr). -->
       <div v-if="entry.result" class="px-3 py-2 border-t border-border">
-        <div class="text-2xs uppercase tracking-wider text-muted-foreground mb-1">
-          {{ entry.result.is_error ? t('streamLog.error') : t('streamLog.output') }}
-        </div>
+        <SectionLabel as="div" class="mb-1">
+          {{ entry.result.is_error ? t('streamLog.errorTitle') : t('streamLog.output') }}
+        </SectionLabel>
         <pre
           v-if="entry.result.content"
           class="text-2xs font-mono whitespace-pre-wrap break-words max-h-96 overflow-auto"
@@ -186,7 +184,7 @@ function bashHeadline(name: string, input: unknown): string {
         <DiffView :before="part.before" :after="part.after" />
       </template>
       <div v-if="entry.result?.is_error" class="px-1">
-        <div class="text-2xs uppercase tracking-wider text-muted-foreground mb-1">{{ t('streamLog.error') }}</div>
+        <SectionLabel as="div" class="mb-1">{{ t('streamLog.errorTitle') }}</SectionLabel>
         <pre class="text-2xs font-mono text-destructive whitespace-pre-wrap break-words max-h-60 overflow-auto">{{ entry.result.content }}</pre>
       </div>
     </div>

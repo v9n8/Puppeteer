@@ -5,7 +5,7 @@
 // The rewind is refused if the log changed since this preview.
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Button, Modal } from '@/components/ui'
+import { Banner, Button, Modal } from '@/components/ui'
 import { useRunsStore, type RewindOutcome, type RewindPreview } from '@/stores/runs'
 import { rewindErrorMessage } from '@/lib/editResend'
 
@@ -74,10 +74,10 @@ async function confirm() {
         <p v-if="preview.conversation && preview.fresh" class="text-warning">{{ t('run.rewind.fresh') }}</p>
         <p class="text-muted-foreground">{{ t('run.rewind.filesKept') }}</p>
       </template>
-      <p v-if="error" role="alert" class="text-destructive">{{ error }}</p>
+      <Banner v-if="error" tone="destructive" live>{{ error }}</Banner>
     </div>
     <template #footer>
-      <Button variant="outline" :disabled="busy" @click="emit('close')">{{ t('common.cancel') }}</Button>
+      <Button variant="ghost" :disabled="busy" @click="emit('close')">{{ t('common.cancel') }}</Button>
       <Button variant="destructive" :disabled="!preview || !preview.conversation || busy" @click="confirm">{{ t('run.rewind.confirm') }}</Button>
     </template>
   </Modal>

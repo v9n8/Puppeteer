@@ -150,7 +150,7 @@ test('wiring: StreamLog wraps the text branch in the card; the card falls back t
   assert.match(card, /<slot \/>/)
   assert.match(card, /v-for="[^"]*" [^>]*\n?[^<]*/)
   assert.match(card, /<button/)
-  assert.match(card, /<textarea|<input/)
+  assert.match(card, /<(textarea|input|Textarea|Input)\b/)
   for (const key of ['title', 'other', 'send', 'answered', 'expired']) assert.match(card, new RegExp(`streamLog\\.asyncQuestion\\.${key}`), key)
   for (const name of ['questionCardState', 'answerMessage', 'canSubmit', 'answerQuestion']) assert.match(card, new RegExp(name), name)
   // A picked option is shown by colour only, so screen readers need aria-pressed;

@@ -7,7 +7,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Bot, Square } from 'lucide-vue-next'
-import { Spinner } from '@/components/ui'
+import { SectionLabel, Spinner } from '@/components/ui'
 import { elapsedLabel } from '@/lib/backgroundTasks'
 import { formatActivityDuration } from '@/lib/turnActivity'
 import { formatRunningDuration } from '@/lib/runningDuration'
@@ -85,7 +85,7 @@ const railTitle = (r: SubagentRow) =>
   <section v-else class="flex min-h-0 flex-1 flex-col">
     <div class="flex h-7 shrink-0 items-center gap-1.5 border-b border-border/40 px-3 text-2xs">
       <Bot class="h-3 w-3 shrink-0 text-foreground/40" />
-      <span class="font-medium uppercase tracking-wide text-muted-foreground">{{ t('agents.subagents') }}</span>
+      <SectionLabel>{{ t('agents.subagents') }}</SectionLabel>
       <span class="ml-auto truncate text-muted-foreground">{{ countText }}</span>
     </div>
     <SubagentDetail v-if="openSubagent" :row="openSubagent" @back="showSubagent(null)" />

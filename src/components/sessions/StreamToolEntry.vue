@@ -8,6 +8,7 @@ import { useI18n } from 'vue-i18n'
 import {
   ChevronRight, CheckCircle2, XCircle, Search, Globe, ListTodo, Bot, MessageCircleQuestion, Circle, CircleDot, ClipboardList, Server,
 } from 'lucide-vue-next'
+import { SectionLabel } from '@/components/ui'
 import type { StreamEntry } from '@/lib/streamEvents'
 import type { PathChecker } from '@/lib/fileLinks'
 import { taskDoing } from '@/lib/taskActivity'
@@ -120,12 +121,12 @@ function taskProgressText(entry: Extract<StreamEntry, { kind: 'tool' }>): string
     </button>
     <div v-if="open || findRows" class="border-t border-border">
       <div v-if="agentInfo(entry.input).prompt" class="px-3 py-2 bg-black/20 dark:bg-black/25">
-        <div class="text-2xs uppercase tracking-wider text-muted-foreground mb-1">{{ t('streamLog.task') }}</div>
+        <SectionLabel as="div" class="mb-1">{{ t('streamLog.task') }}</SectionLabel>
         <pre class="text-2xs font-mono text-foreground/70 whitespace-pre-wrap break-words max-h-60 overflow-auto">{{ agentInfo(entry.input).prompt }}</pre>
       </div>
       <SubagentGroup v-if="children" :entries="entries" :children="children!" :tool-style="toolStyle" :find-rows="findRows" />
       <div v-if="entry.result" class="px-3 py-2 border-t border-border">
-        <div class="text-2xs uppercase tracking-wider text-muted-foreground mb-1">{{ entry.result.is_error ? t('streamLog.error') : t('streamLog.result') }}</div>
+        <SectionLabel as="div" class="mb-1">{{ entry.result.is_error ? t('streamLog.errorTitle') : t('streamLog.result') }}</SectionLabel>
         <div
           v-if="!entry.result.is_error"
           v-file-links v-mermaid v-copy-code
@@ -161,7 +162,7 @@ function taskProgressText(entry: Extract<StreamEntry, { kind: 'tool' }>): string
         </div>
       </div>
       <div v-if="entry.result" class="pt-1 border-t border-border">
-        <div class="text-2xs uppercase tracking-wider text-muted-foreground mb-1 mt-2">{{ t('streamLog.answer') }}</div>
+        <SectionLabel as="div" class="mb-1 mt-2">{{ t('streamLog.answer') }}</SectionLabel>
         <pre class="text-2xs font-mono text-success whitespace-pre-wrap break-words">{{ entry.result.content }}</pre>
       </div>
     </div>
@@ -212,7 +213,7 @@ function taskProgressText(entry: Extract<StreamEntry, { kind: 'tool' }>): string
     </button>
     <div v-if="open" class="border-t border-border">
       <div v-if="entry.result" class="px-3 py-2">
-        <div class="text-2xs uppercase tracking-wider text-muted-foreground mb-1">{{ entry.result.is_error ? t('streamLog.error') : t('streamLog.matches') }}</div>
+        <SectionLabel as="div" class="mb-1">{{ entry.result.is_error ? t('streamLog.errorTitle') : t('streamLog.matches') }}</SectionLabel>
         <pre class="text-2xs font-mono whitespace-pre-wrap break-words max-h-96 overflow-auto" :class="entry.result.is_error ? 'text-destructive' : 'text-foreground/70'">{{ entry.result.content }}</pre>
       </div>
     </div>
@@ -288,21 +289,21 @@ function taskProgressText(entry: Extract<StreamEntry, { kind: 'tool' }>): string
     </button>
     <div v-if="open" class="border-t border-border">
       <div class="grid grid-cols-[6rem_minmax(0,1fr)] gap-x-3 gap-y-1 px-3 py-2 bg-black/20 dark:bg-black/25 text-2xs">
-        <div class="uppercase tracking-wider text-muted-foreground">{{ t('streamLog.field.server') }}</div>
+        <div class="text-muted-foreground">{{ t('streamLog.field.server') }}</div>
         <div class="font-mono text-foreground/75 truncate">{{ mcpServerLabel(entry) }}</div>
-        <div class="uppercase tracking-wider text-muted-foreground">{{ t('streamLog.field.action') }}</div>
+        <div class="text-muted-foreground">{{ t('streamLog.field.action') }}</div>
         <div class="font-mono text-foreground/75 truncate">{{ mcpActionLabel(entry) }}</div>
         <template v-if="mcpSummary(entry)">
-          <div class="uppercase tracking-wider text-muted-foreground">{{ t('streamLog.field.message') }}</div>
+          <div class="text-muted-foreground">{{ t('streamLog.field.message') }}</div>
           <div class="text-foreground/70 whitespace-pre-wrap break-words">{{ mcpSummary(entry) }}</div>
         </template>
       </div>
       <div class="px-3 py-2 border-t border-border">
-        <div class="text-2xs uppercase tracking-wider text-muted-foreground mb-1">{{ t('streamLog.field.input') }}</div>
+        <SectionLabel as="div" class="mb-1">{{ t('streamLog.field.input') }}</SectionLabel>
         <pre class="text-2xs font-mono text-foreground/70 whitespace-pre-wrap break-words max-h-60 overflow-auto">{{ prettyInput(entry.input) }}</pre>
       </div>
       <div v-if="entry.result" class="px-3 py-2 border-t border-border">
-        <div class="text-2xs uppercase tracking-wider text-muted-foreground mb-1">{{ entry.result.is_error ? t('streamLog.status') : t('streamLog.output') }}</div>
+        <SectionLabel as="div" class="mb-1">{{ entry.result.is_error ? t('streamLog.status') : t('streamLog.output') }}</SectionLabel>
         <ToolResultImages v-if="entry.result.images" class="mb-1" :images="entry.result.images" :run-id="runId" />
         <pre
           v-if="entry.result.content || !entry.result.images"
@@ -352,13 +353,13 @@ function taskProgressText(entry: Extract<StreamEntry, { kind: 'tool' }>): string
     </div>
     <div v-if="open" class="border-t border-border">
       <div class="px-3 py-2 bg-black/20 dark:bg-black/25">
-        <div class="text-2xs uppercase tracking-wider text-muted-foreground mb-1">{{ t('streamLog.field.input') }}</div>
+        <SectionLabel as="div" class="mb-1">{{ t('streamLog.field.input') }}</SectionLabel>
         <pre class="text-2xs font-mono text-foreground/70 whitespace-pre-wrap break-words">{{ prettyInput(entry.input) }}</pre>
       </div>
       <div v-if="entry.result" class="px-3 py-2 border-t border-border">
-        <div class="text-2xs uppercase tracking-wider text-muted-foreground mb-1">
-          {{ entry.result.is_error ? t('streamLog.error') : t('streamLog.output') }}
-        </div>
+        <SectionLabel as="div" class="mb-1">
+          {{ entry.result.is_error ? t('streamLog.errorTitle') : t('streamLog.output') }}
+        </SectionLabel>
         <ToolResultImages v-if="entry.result.images" class="mb-1" :images="entry.result.images" :run-id="runId" />
         <pre
           v-if="entry.result.content || !entry.result.images"

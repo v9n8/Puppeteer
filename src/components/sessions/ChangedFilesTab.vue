@@ -9,7 +9,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AlertTriangle, FileDiff, RefreshCw, SquareArrowOutUpRight } from 'lucide-vue-next'
 import DiffView from '@/components/DiffView.vue'
-import { AppSelect, Button } from '@/components/ui'
+import { AppSelect, Button, SectionLabel } from '@/components/ui'
 import { DIFF_ADD_STAT, DIFF_DEL_STAT } from '@/lib/diffTone'
 import { useSessionTabsStore } from '@/stores/sessionTabs'
 import { useChangedFiles } from './useChangedFiles'
@@ -192,7 +192,7 @@ function openFile(path: string) {
         </div>
         <div class="space-y-3 p-3">
           <div v-for="(edit, i) in selected.edits" :key="i" class="space-y-1.5">
-            <div class="text-2xs font-medium uppercase tracking-wider text-muted-foreground">{{ t('run.changedFiles.turn', { n: edit.turn }) }}</div>
+            <SectionLabel as="div">{{ t('run.changedFiles.turn', { n: edit.turn }) }}</SectionLabel>
             <p v-if="edit.tooLarge" class="rounded-md border border-border px-3 py-2 text-xs text-muted-foreground">
               {{ t('run.changedFiles.tooLarge') }}
             </p>

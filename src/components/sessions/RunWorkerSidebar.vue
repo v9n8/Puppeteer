@@ -7,9 +7,9 @@
 import { computed, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { emit } from '@tauri-apps/api/event'
-import { AppWindow, Cpu, Pencil, Loader2, Network, ChevronLeft, ChevronRight, SquareArrowDownLeft, SquareArrowOutUpRight } from 'lucide-vue-next'
+import { AppWindow, Cpu, Pencil, Network, ChevronLeft, ChevronRight, SquareArrowDownLeft, SquareArrowOutUpRight } from 'lucide-vue-next'
 import ConductorWorkerPanel from '@/components/conductor/ConductorWorkerPanel.vue'
-import { Button, Input } from '@/components/ui'
+import { Button, Input, SectionLabel, Spinner } from '@/components/ui'
 import { enterUnlessIme, isImeKey } from '@/lib/imeKey'
 import { WINDOW_OPEN_RUN, type WindowOpenRun } from '@/lib/sessionLinks'
 import { dockAgentsToMain } from '@/lib/sessionWindow'
@@ -133,7 +133,7 @@ if (props.detached) onBeforeUnmount(registerMergeBack(dock))
       <div v-if="showWorkerPanel" class="flex min-h-0 flex-1 flex-col">
         <div class="flex h-7 shrink-0 items-center gap-1.5 border-b border-border/40 px-3 text-2xs">
           <Network class="h-3 w-3 shrink-0 text-foreground/40" />
-          <span class="font-medium uppercase tracking-wide text-muted-foreground">{{ t('conductor.workers') }}</span>
+          <SectionLabel>{{ t('conductor.workers') }}</SectionLabel>
           <!-- Live count / editable cap. Click the cap to raise or lower the
                running conductor's worker limit live. Rendered as a compact
                pill (running / limit) with the pencil revealed on hover. -->
@@ -168,11 +168,8 @@ if (props.detached) onBeforeUnmount(registerMergeBack(dock))
             <span :title="t('conductor.workerCount', { n: conductorWorkers.length, max: effectiveWorkerCap })">
               <span class="text-foreground/90">{{ conductorWorkers.length }}</span>/{{ effectiveWorkerCap }}
             </span>
-            <component
-              :is="savingWorkerCap ? Loader2 : Pencil"
-              class="h-2.5 w-2.5 shrink-0 opacity-0 transition-opacity group-hover/cap:opacity-100"
-              :class="{ 'animate-spin !opacity-100': savingWorkerCap }"
-            />
+            <Spinner v-if="savingWorkerCap" size="xs" class="shrink-0" />
+            <Pencil v-else class="h-2.5 w-2.5 shrink-0 opacity-0 transition-opacity group-hover/cap:opacity-100" />
           </button>
         </div>
         <ConductorWorkerPanel

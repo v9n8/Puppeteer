@@ -54,7 +54,9 @@ test('AC-001: the timeline drag handle is hidden from assistive tech, still drag
 })
 
 test('AC-002: the Rewind error is announced', () => {
-  assert.ok(tagWith(rewind, '<p v-if="error"').includes('role="alert"'))
+  // Banner `live` renders role="alert" for the destructive tone.
+  const tag = tagWith(rewind, '<Banner v-if="error"')
+  assert.ok(tag.includes('tone="destructive"') && / live[ >]/.test(tag), tag)
 })
 
 test('AC-003: the empty Schedules title fits the no-project case; new keys exist in en and vi', () => {

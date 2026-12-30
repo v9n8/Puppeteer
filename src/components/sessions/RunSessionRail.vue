@@ -16,7 +16,7 @@ import HistoryUnseenDot from '@/components/sessions/HistoryUnseenDot.vue'
 import { useUnseenRunIds } from '@/composables/useUnseenRuns'
 import MultiSelectBar from '@/components/sessions/MultiSelectBar.vue'
 import FileTree from '@/components/FileTree.vue'
-import { Button, Input, DropdownMenu, ContextMenu } from '@/components/ui'
+import { Button, Input, DropdownMenu, ContextMenu, Spinner } from '@/components/ui'
 import { projectTileClass, swatchClass } from '@/lib/projectAppearance'
 import { treePathIn } from '@/lib/sessionPaths'
 import { enterUnlessIme, isImeKey } from '@/lib/imeKey'
@@ -192,14 +192,21 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
             @keydown="onRowKeydown($event, run.id)"
           >
             <!-- Status icon sits beside the text block, as the mockup's row does. -->
+            <Spinner
+              v-if="runIsRunning(run)"
+              :size="historyDensity === 'comfortable' ? 'md' : 'sm'"
+              class="shrink-0"
+              :class="[historyDensity === 'dense' ? '' : 'mt-0.5', runIconColorClass(run)]"
+              :title="runStatusTitle(run)"
+            />
             <component
               :is="runIcon(run)"
+              v-else
               class="shrink-0"
               :class="[
                 historyDensity === 'comfortable' ? 'h-4 w-4' : 'h-3.5 w-3.5',
                 historyDensity === 'dense' ? '' : 'mt-0.5',
                 runIconColorClass(run),
-                { 'animate-spin': runIsRunning(run) },
               ]"
               :title="runStatusTitle(run)"
             />
@@ -404,6 +411,7 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
               type="text"
               class="flex-1 min-w-0 bg-transparent text-sm font-medium leading-tight outline-none border-b border-primary/60 pb-0.5"
               :placeholder="t('run.runNamePlaceholder')"
+              :aria-label="t('run.rename')"
               @keydown.enter="enterUnlessIme($event, () => commitRename(run.id))"
               @keydown.esc="!isImeKey($event) && cancelRename()"
               @blur="commitRename(run.id)"

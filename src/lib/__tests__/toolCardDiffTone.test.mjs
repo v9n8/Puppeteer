@@ -31,10 +31,10 @@ test('main.css: .tool-card is a solid card surface with a 3px bar and no shadow'
   assert.doesNotMatch(block, /box-shadow/)
 })
 
-test('the COMMAND label on the dark command strip is white/60', () => {
+test('the Command label on the dark command strip is white/60', () => {
   const log = read(BASH_EDIT)
-  assert.match(log, /uppercase tracking-wider text-white\/60/)
-  assert.doesNotMatch(log, /uppercase tracking-wider text-white\/40/)
+  assert.match(log, /text-2xs text-white\/60 mb-1/)
+  assert.doesNotMatch(log, /text-2xs text-white\/40 mb-1/)
 })
 
 test('diffTone pins the add / delete classes (light text shades darkened, dark parts unchanged)', async () => {

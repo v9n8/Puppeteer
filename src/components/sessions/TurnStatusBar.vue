@@ -11,7 +11,7 @@ import { useI18n } from 'vue-i18n'
 import {
   Ban, Check, ChevronUp, Circle, CircleDot, Hourglass, MessageCircleQuestion, ShieldAlert, X,
 } from 'lucide-vue-next'
-import { Spinner } from '@/components/ui'
+import { SectionLabel, Spinner } from '@/components/ui'
 import { formatActivityDuration } from '@/lib/turnActivity'
 import { formatClock } from '@/lib/slackThreadUtils'
 import { engineLabel } from '@/lib/skillRows'
@@ -189,9 +189,9 @@ const todoIconClass = { completed: 'text-success', in_progress: 'text-primary', 
       class="absolute inset-x-0 bottom-full z-20 grid max-h-72 min-w-0 grid-cols-1 gap-x-4 gap-y-3 overflow-y-auto border-t border-popover-border bg-card p-3 shadow-lg lg:grid-cols-2"
     >
       <section v-if="bgTasks.length" class="min-w-0 lg:col-span-2">
-        <h3 class="mb-1.5 text-2xs font-medium uppercase tracking-wide text-muted-foreground">
+        <SectionLabel class="mb-1.5">
           {{ t('run.turnStatus.bgTitle', { count: bgTasks.length }) }}
-        </h3>
+        </SectionLabel>
         <ul class="space-y-0.5">
           <BgTaskCard
             v-for="task in bgTasks"
@@ -205,7 +205,7 @@ const todoIconClass = { completed: 'text-success', in_progress: 'text-primary', 
         </ul>
       </section>
       <section class="min-w-0">
-        <h3 class="mb-1.5 text-2xs font-medium uppercase tracking-wide text-muted-foreground">{{ stepsTitle }}</h3>
+        <SectionLabel class="mb-1.5">{{ stepsTitle }}</SectionLabel>
         <p v-if="!steps.length" class="text-2xs text-muted-foreground">{{ t('run.turnStatus.noSteps') }}</p>
         <ul v-else class="space-y-0.5">
           <li v-for="s in steps" :key="s.at" class="flex min-h-7 min-w-0 items-center gap-2 text-2xs">
@@ -219,9 +219,9 @@ const todoIconClass = { completed: 'text-success', in_progress: 'text-primary', 
         </ul>
       </section>
       <section class="min-w-0">
-        <h3 class="mb-1.5 text-2xs font-medium uppercase tracking-wide text-muted-foreground">
+        <SectionLabel class="mb-1.5">
           {{ t('run.turnStatus.todoTitle', todo) }}
-        </h3>
+        </SectionLabel>
         <p v-if="!todos.length" class="text-2xs text-muted-foreground">{{ t('run.turnStatus.noTodo') }}</p>
         <ul v-else class="space-y-0.5">
           <li v-for="(item, i) in todos" :key="i" class="flex min-h-7 min-w-0 items-center gap-2 text-2xs">
