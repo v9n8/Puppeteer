@@ -2,9 +2,10 @@
 // On-brand time picker (hours + minutes only), the partner of DatePicker. v-model is a
 // local `HH:mm` string, '' = no time. The field masks digits as they are typed (`2001` →
 // `20:01`) and commits on blur or Enter; an impossible time stays in the field with an
-// error and the value is kept. The clock opens two scrolling columns, 00–23 and 00–59,
-// whose pick is applied by OK and dropped by Esc or a click outside.
-import { computed, nextTick, ref, useAttrs, useId, watch } from 'vue'
+// error, the value is kept and `invalidChange` tells the caller. The clock opens two
+// scrolling columns, 00–23 and 00–59, whose pick is applied by OK and dropped by Esc or a
+// click outside.
+import { computed, nextTick, onBeforeUnmount, ref, useAttrs, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { PopoverRoot, PopoverTrigger, PopoverPortal, PopoverContent } from 'radix-vue'
 import { Clock, X } from 'lucide-vue-next'
@@ -31,7 +32,7 @@ const props = withDefaults(defineProps<{
   clearable: true,
 })
 
-const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
+const emit = defineEmits<{ 'update:modelValue': [value: string]; invalidChange: [invalid: boolean] }>()
 
 const { t } = useI18n()
 const attrs = useAttrs()
@@ -46,6 +47,11 @@ const two = (n: number) => String(n).padStart(2, '0')
 /** What the field shows while typing; committed on blur / Enter. */
 const draft = ref(props.modelValue)
 const invalid = ref(false)
+// A form gates its submit on this; sync, so it lands inside the blur that failed the commit.
+watch(invalid, (v) => emit('invalidChange', v), { flush: 'sync' })
+onBeforeUnmount(() => {
+  if (invalid.value) emit('invalidChange', false)
+})
 watch(() => props.modelValue, (v) => {
   draft.value = v
   invalid.value = false

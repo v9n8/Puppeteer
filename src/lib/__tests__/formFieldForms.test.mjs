@@ -69,7 +69,7 @@ test('the event editor controls of a group field keep their own names', () => {
   const groups = tpl.match(/<FormField\b[^>]*\sgroup\b[^>]*>[\s\S]*?<\/FormField>/g) ?? []
   assert.equal(groups.length, 5)
   for (const g of groups) {
-    for (const tag of [...tags(g, 'AppSelect'), ...tags(g, 'DatePicker'), ...tags(g, 'Input')]) {
+    for (const tag of [...tags(g, 'AppSelect'), ...tags(g, 'DatePicker'), ...tags(g, 'TimePicker'), ...tags(g, 'Input')]) {
       assert.match(tag, /\s:aria-label=/, tag.slice(0, 60))
     }
   }

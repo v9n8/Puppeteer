@@ -1,14 +1,14 @@
 <script setup lang="ts">
 // Create / edit a Google Calendar event. Uses the shared UI primitives
-// (Modal/Input/Textarea/Button/Badge/AppSelect) and the write actions on the
-// googleCalendar store. Edit mode prefills the fields carried by CalEvent
-// (title, time, location, description, all-day); attendees/reminders/recurrence
-// are not carried by CalEvent so they start empty and a PATCH only sends what
-// the user changes.
+// (Modal/Input/Textarea/Button/Badge/AppSelect/DatePicker/TimePicker) and the
+// write actions on the googleCalendar store. Edit mode prefills the fields
+// carried by CalEvent (title, time, location, description, all-day);
+// attendees/reminders/recurrence are not carried by CalEvent so they start
+// empty and a PATCH only sends what the user changes.
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Plus, X, Video, CalendarClock } from 'lucide-vue-next'
-import { Modal, Button, FormField, Input, Textarea, Badge, AppSelect, ToggleSwitch } from '@/components/ui'
+import { Modal, Button, FormField, Input, Textarea, Badge, AppSelect, ToggleSwitch, TimePicker } from '@/components/ui'
 import DatePicker from '@/components/ui/DatePicker.vue'
 import {
   useGoogleCalendarStore,
@@ -21,6 +21,7 @@ import {
 import { useToast } from '@/composables/useToast'
 import { backendErrorText } from '@/lib/backendError'
 import { parseEventTime, fmtLocal, addDays } from '@/lib/calendar'
+import { DATE_PATTERNS, dateFieldFormat } from '@/lib/datePickerInput'
 import { enterUnlessIme } from '@/lib/imeKey'
 
 const props = defineProps<{
@@ -39,7 +40,7 @@ const emit = defineEmits<{
 
 const store = useGoogleCalendarStore()
 const { toast } = useToast()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 interface FormState {
   title: string
@@ -209,14 +210,22 @@ const RECURRENCE_OPTIONS = computed(() => [
 ])
 
 // ── Validation ────────────────────────────────────────────────────────────
+// A picker keeps its last good value while its typed text is invalid; Save must not send that.
+const badDate = reactive({ start: false, end: false })
+const badTime = reactive({ start: false, end: false })
+
 const validationErrors = computed<string[]>(() => {
   const errs: string[] = []
   if (!form.calendarId) errs.push(t('calendar.editor.errChooseCalendar'))
 
-  if (form.allDay) {
+  if (badDate.start || badDate.end) {
+    errs.push(t('dateTimePicker.dateInvalid', { format: DATE_PATTERNS[dateFieldFormat(locale.value)] }))
+  } else if (form.allDay) {
     if (form.endDate < form.startDate) {
       errs.push(t('calendar.editor.errEndBeforeStartDate'))
     }
+  } else if (badTime.start || badTime.end) {
+    errs.push(t('dateTimePicker.timeInvalid'))
   } else {
     const start = new Date(`${form.startDate}T${form.startTime}:00`)
     const end = new Date(`${form.endDate}T${form.endTime}:00`)
@@ -386,15 +395,15 @@ const isEdit = computed(() => props.mode === 'edit')
       <!-- Start / end -->
       <div class="grid grid-cols-2 gap-3">
         <FormField :label="t('calendar.editor.start')" group>
-          <div class="flex gap-2">
-            <DatePicker v-model="form.startDate" :aria-label="t('calendar.editor.start')" class="min-w-0 flex-1" />
-            <Input v-if="!form.allDay" v-model="form.startTime" type="time" size="sm" :aria-label="t('calendar.editor.startTime')" class="w-28" />
+          <div class="flex items-start gap-2">
+            <DatePicker v-model="form.startDate" :aria-label="t('calendar.editor.start')" class="min-w-0 flex-1" @invalid-change="badDate.start = $event" />
+            <TimePicker v-if="!form.allDay" v-model="form.startTime" :clearable="false" :aria-label="t('calendar.editor.startTime')" class="shrink-0" @invalid-change="badTime.start = $event" />
           </div>
         </FormField>
         <FormField :label="t('calendar.editor.end')" group>
-          <div class="flex gap-2">
-            <DatePicker v-model="form.endDate" :min="form.startDate" :aria-label="t('calendar.editor.end')" class="min-w-0 flex-1" />
-            <Input v-if="!form.allDay" v-model="form.endTime" type="time" size="sm" :aria-label="t('calendar.editor.endTime')" class="w-28" />
+          <div class="flex items-start gap-2">
+            <DatePicker v-model="form.endDate" :min="form.startDate" :aria-label="t('calendar.editor.end')" class="min-w-0 flex-1" @invalid-change="badDate.end = $event" />
+            <TimePicker v-if="!form.allDay" v-model="form.endTime" :clearable="false" :aria-label="t('calendar.editor.endTime')" class="shrink-0" @invalid-change="badTime.end = $event" />
           </div>
         </FormField>
       </div>

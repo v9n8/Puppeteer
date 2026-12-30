@@ -215,6 +215,10 @@ Every form field is a `FormField` around its control — never a hand-written
 - **Invalid**: `aria-invalid="true"` turns the border and focus ring `destructive`
   (`fieldBase`, `pickerTrigger`, the `AppSelect` trigger). An error that belongs to
   no field (a failed save) is a `Banner tone="destructive" live` at the form's end.
+- **Typed date / time**: an impossible text in `DatePicker` / `TimePicker` shows its
+  own error and keeps the last good v-model value; a form that must not save that
+  value listens to `@invalid-change` (boolean) and blocks submit while it is `true`
+  (`calendar/EventEditorModal.vue`).
 - **Required**: `required` adds a `*` (hidden from screen readers; the control's
   `aria-required` carries it).
 - **`#aside`**: right end of the label row — a character counter, a link.
@@ -255,7 +259,7 @@ its API. A new primitive in `src/components/ui/` gets a row here
 | `CountPill` | a number beside a title, tab or sidebar row; `tone` `default` / `warning` / `danger` / `info` / `success` / `primary`, `label` names the count for the tooltip and screen readers; `size="sm"` (16px, grows with the text size) on a sidebar rail icon, the runs dock, the phone tab bar, a group heading or a card header, never a hand-written `h-4` chip |
 | `Skeleton` | content is loading and its layout is known: compose blocks that mirror it (icon, text lines, badges); size and rounding by class |
 | `Textarea` | multi-line text: Input's look and sizes (§2) plus vertical resize |
-| `TimePicker` | a time of day (`HH:mm`, hours and minutes), the partner of `DatePicker` |
+| `TimePicker` | a time of day (`HH:mm`, hours and minutes), the partner of `DatePicker`; `invalidChange` reports a typed time that is not valid (Forms, "Typed date / time") |
 | `DateRangePicker` | a from–to date range in one trigger (`v-model:from` / `v-model:to`) |
 | `CalendarMonth` | inside `DatePicker` only: its month grid, first column follows the locale's week start |
 | `ContextMenu` | a menu anchored to a point (right-click); same panel and items as `DropdownMenu` |

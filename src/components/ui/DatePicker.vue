@@ -2,8 +2,9 @@
 // On-brand single-date field (replaces native <input type="date">, whose popup ignores
 // the app theme). v-model is a local `YYYY-MM-DD` string. The date is typed in the
 // language's format (vi DD/MM/YYYY, en YYYY-MM-DD) with a live mask, or picked in the
-// popover the field opens; a typed date is committed on Enter / blur.
-import { computed, ref, useAttrs, watch } from 'vue'
+// popover the field opens; a typed date is committed on Enter / blur. An impossible one
+// keeps the value and `invalidChange` tells the caller.
+import { computed, onBeforeUnmount, ref, useAttrs, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { PopoverRoot, PopoverAnchor, PopoverPortal, PopoverContent } from 'radix-vue'
 import { CalendarDays, X } from 'lucide-vue-next'
@@ -39,7 +40,7 @@ const props = withDefaults(defineProps<{
   clearable: false,
 })
 
-const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
+const emit = defineEmits<{ 'update:modelValue': [value: string]; invalidChange: [invalid: boolean] }>()
 
 const { t, locale } = useI18n()
 const attrs = useAttrs()
@@ -50,6 +51,11 @@ const { field: formField, fieldAttrs, fieldInvalid } = useFormFieldControl(attrs
 const fmt = computed(() => dateFieldFormat(locale.value))
 const text = ref('')
 const invalid = ref(false)
+// A form gates its submit on this; sync, so it lands inside the blur that failed the commit.
+watch(invalid, (v) => emit('invalidChange', v), { flush: 'sync' })
+onBeforeUnmount(() => {
+  if (invalid.value) emit('invalidChange', false)
+})
 watch([() => props.modelValue, fmt], () => {
   text.value = formatDateInput(props.modelValue, fmt.value)
   invalid.value = false
