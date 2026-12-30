@@ -69,7 +69,7 @@ function onListClickCapture(e: MouseEvent) {
           <Search
             class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
           />
-          <Input v-model="search" class="pl-8 pr-7" :aria-label="t('projects.searchPlaceholder')" :placeholder="t('projects.searchPlaceholder')" />
+          <Input v-model="search" leadingIcon trailingAction :aria-label="t('projects.searchPlaceholder')" :placeholder="t('projects.searchPlaceholder')" />
           <button
             v-if="search"
             type="button"

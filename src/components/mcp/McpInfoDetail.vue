@@ -103,7 +103,7 @@ const meta = computed(() =>
           </DetailSection>
           <DetailSection v-if="entry.transport === 'stdio'" :title="t('mcp.detail.secretsToFill')">
             <div v-if="entry.env?.length" class="flex flex-wrap gap-1">
-              <Badge v-for="key in entry.env" :key="key" tone="neutral" size="sm" class="font-mono">{{ key }}</Badge>
+              <Badge v-for="key in entry.env" :key="key" tone="neutral" size="sm" mono>{{ key }}</Badge>
             </div>
             <p v-else class="text-2xs text-muted-foreground">{{ t('mcp.detail.noSecrets') }}</p>
           </DetailSection>

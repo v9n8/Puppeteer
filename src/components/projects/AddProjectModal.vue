@@ -138,7 +138,7 @@ function submit() {
                     v-model="newRepoUrl"
                     type="text"
                     size="sm"
-                    class="pl-8"
+                    leadingIcon
                     :aria-label="t('projects.repoUrlLabel')"
                     :placeholder="t('projects.repoUrlPlaceholder')"
                     @keydown.enter="enterUnlessIme($event, addRepoFromUrl)"

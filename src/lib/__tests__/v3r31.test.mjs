@@ -10,6 +10,7 @@ const overlay = read('../../components/windows/WindowsOverlay.vue')
 const sidebar = read('../../components/listDetail/ListDetailSidebar.vue')
 const server = read('../../components/servers/ServerDetail.vue')
 const schedules = read('../../views/SchedulesView.vue')
+const segmented = read('../../components/ui/SegmentedControl.vue')
 
 // The menu is unmounted by the time setRunFlag resolves, and Vue drops an emit from an
 // unmounted component: the board must be told through a callback prop instead.
@@ -36,7 +37,10 @@ test('List-detail group title button is 28px high itself', () => {
 })
 
 test('Server detail: auth switch, remove-tag button and tag box reach 28px', () => {
-  assert.match(server, /<SegmentedControl v-model="authMethod"[^>]*\[&_button\]:min-h-7/)
+  // The shared 24px segment reaches 28px through its own hit area, not a per-screen height override.
+  assert.match(server, /<SegmentedControl v-model="authMethod"/)
+  assert.doesNotMatch(server, /<SegmentedControl[^>]*min-h-7/)
+  assert.match(segmented, /h-6 [^"]*before:-inset-y-0\.5/)
   assert.match(server, /class="flex h-7 w-7 cursor-pointer items-center justify-center rounded text-muted-foreground/)
   assert.match(server, /class="h-7 min-w-24 flex-1 bg-transparent/)
 })

@@ -172,7 +172,7 @@ const LINK_CLASS = 'inline-flex min-h-7 shrink-0 cursor-pointer items-center rou
     <SectionLabel as="h2" class="mb-2">{{ t('projectDetail.health.title') }}</SectionLabel>
     <ul class="divide-y divide-border/50 rounded-lg border border-border bg-card">
       <li v-for="row in rows" :key="row.key" class="flex flex-wrap items-start gap-x-3 gap-y-1 px-3 py-2.5">
-        <Spinner v-if="row.tone === 'busy'" class="mt-0.5 shrink-0 text-muted-foreground" aria-hidden="true" size="md" />
+        <Spinner v-if="row.tone === 'busy'" class="mt-0.5 shrink-0" tone="muted" aria-hidden="true" size="md" />
         <AlertTriangle v-else-if="row.tone === 'warn'" class="mt-0.5 h-4 w-4 shrink-0 text-warning" :aria-label="t('projectDetail.health.needsFix')" />
         <CheckCircle2 v-else class="mt-0.5 h-4 w-4 shrink-0 text-success" :aria-label="t('projectDetail.health.fine')" />
         <div class="min-w-0 flex-1 basis-56">
@@ -191,7 +191,6 @@ const LINK_CLASS = 'inline-flex min-h-7 shrink-0 cursor-pointer items-center rou
             v-if="row.action === 'recheck'"
             variant="outline"
             size="xs"
-            class="min-h-7"
             :disabled="rechecking"
             :title="t('projectDetail.checkAgainTitle')"
             @click="recheck"

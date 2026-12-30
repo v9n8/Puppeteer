@@ -432,7 +432,7 @@ async function remove() {
                 v-model="newRepoUrl"
                 type="text"
                 size="sm"
-                class="pl-8"
+                leadingIcon
                 :aria-label="t('projectDetail.repoUrlLabel')"
                 :placeholder="t('projectDetail.repoUrlPlaceholder')"
                 @keydown.enter="enterUnlessIme($event, () => canAddRepo && handleAddRepo())"

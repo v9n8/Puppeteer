@@ -138,7 +138,7 @@ function makeDefault(type: ProjectAccountType, account: AccountLike) {
       :model-value="activeFilter"
       :options="filterOptions"
       :stretch="false"
-      class="flex-wrap [&_button]:min-h-7"
+      class="flex-wrap"
       @update:model-value="filter = $event"
     />
 

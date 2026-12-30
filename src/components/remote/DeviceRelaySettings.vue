@@ -182,7 +182,7 @@ async function clearMasterPassword() {
           spellcheck="false"
           :placeholder="t('remote.settings.deviceNamePlaceholder')"
           :disabled="savingConfig"
-          class="font-mono"
+          mono
           @keydown.enter="enterUnlessIme($event, saveConfig)"
         />
         <p v-if="status?.running && status.login_slot_taken" class="mt-1 text-2xs text-warning leading-relaxed">

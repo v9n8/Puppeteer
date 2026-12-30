@@ -114,7 +114,6 @@ const diffMergeOff = computed(() => cards.value.find((c) => c.w.id === diffWorke
           <Button
             size="sm"
             variant="outline"
-            class="min-h-7"
             :disabled="cards[index].trashed"
             @click="openWorker(cards[index].w.id)"
           >{{ t('conductor.result.openWorker') }} →</Button>
@@ -123,7 +122,6 @@ const diffMergeOff = computed(() => cards.value.find((c) => c.w.id === diffWorke
           <Button
             size="sm"
             variant="outline"
-            class="min-h-7"
             :disabled="cards[index].trashed || !cards[index].canSeeFiles"
             @click="openChanged(cards[index].w.id)"
           >{{ t('conductor.result.openChanged') }}</Button>
@@ -132,7 +130,6 @@ const diffMergeOff = computed(() => cards.value.find((c) => c.w.id === diffWorke
           <Button
             size="sm"
             variant="outline"
-            class="min-h-7"
             :disabled="cards[index].merge.disabled"
             @click="diffWorkerId = cards[index].w.id"
           >{{ t('conductor.merge.viewDiff') }}</Button>
@@ -141,7 +138,6 @@ const diffMergeOff = computed(() => cards.value.find((c) => c.w.id === diffWorke
           <Button
             size="sm"
             variant="outline"
-            class="min-h-7"
             :disabled="cards[index].merge.disabled || busyId === cards[index].w.id"
             @click="mergeWorker(cards[index].w.id)"
           >

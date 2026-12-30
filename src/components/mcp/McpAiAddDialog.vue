@@ -133,7 +133,7 @@ function onKeydown(e: KeyboardEvent) {
       <Textarea
         v-model="text"
         rows="8"
-        class="font-mono text-xs"
+        mono
         :aria-label="t('mcp.aiAdd.inputLabel')"
         :placeholder="t('mcp.aiAdd.placeholder')"
         :disabled="reading"

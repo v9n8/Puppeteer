@@ -47,7 +47,6 @@ onBeforeUnmount(() => unregister?.())
   <Button
     variant="ghost"
     size="icon-sm"
-    class="rounded-md"
     :title="tooltip"
     :aria-label="tooltip"
     :disabled="busy"

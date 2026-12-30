@@ -23,7 +23,7 @@ const { t } = useI18n()
 <template>
   <DropdownMenu align="right">
     <template #trigger>
-      <Button variant="ghost" size="xs" class="shrink-0 font-mono" :title="t('files.viewer.encoding')" :aria-label="t('files.viewer.encoding')">
+      <Button variant="ghost" size="xs" class="shrink-0" :title="t('files.viewer.encoding')" :aria-label="t('files.viewer.encoding')">
         {{ choice ?? inUse }}
       </Button>
     </template>

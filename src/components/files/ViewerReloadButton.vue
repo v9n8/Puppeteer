@@ -26,9 +26,9 @@ function onClick() {
 <template>
   <Button
     v-if="changed"
-    variant="ghost"
+    variant="destructive"
     size="xs"
-    class="shrink-0 border border-destructive/50 bg-destructive/10 text-destructive hover:bg-destructive/15 hover:text-destructive"
+    class="shrink-0"
     :title="t('files.viewer.changedOnDiskHint')"
     :aria-label="t('files.viewer.changedOnDiskHint')"
     :disabled="reloading"

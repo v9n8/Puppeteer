@@ -13,7 +13,7 @@ const ui = useUILayoutStore()
   <Button
     variant="ghost"
     size="sm"
-    class="ml-3 mt-2 text-muted-foreground"
+    class="ml-3 mt-2"
     :title="t('files.outline.show')"
     @click="ui.setFileOutlineOpen(true)"
   >

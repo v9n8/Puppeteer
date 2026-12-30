@@ -317,7 +317,7 @@ watch(() => props.runId, () => {
     <div class="p-6">
       <!-- creating -->
       <div v-if="phase === 'creating'" class="flex flex-col items-center gap-3 py-8">
-        <Spinner class="text-primary" size="lg" />
+        <Spinner tone="primary" size="lg" />
         <p class="text-sm text-muted-foreground">{{ t('remote.session.creating') }}</p>
       </div>
 
@@ -354,7 +354,7 @@ watch(() => props.runId, () => {
 
       <!-- controller-joined: a controller is authenticating (no OTP shown) -->
       <div v-else-if="phase === 'controller-joined'" class="flex flex-col items-center gap-3 py-6">
-        <Spinner class="text-primary" size="lg" />
+        <Spinner tone="primary" size="lg" />
         <p class="text-sm text-muted-foreground">{{ t('remote.session.connecting') }}</p>
         <p class="text-center text-xs text-muted-foreground">
           {{ t('remote.session.enterMasterToFinish') }}

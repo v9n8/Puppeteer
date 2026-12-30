@@ -280,7 +280,7 @@ test('en and vi have the reload button strings under files.viewer', () => {
 test('the changed state is red with a tag; the normal state is the plain ghost icon button', () => {
   const src = read('../../components/files/ViewerReloadButton.vue')
   const [changedBtn, normalBtn] = src.split('v-else')
-  for (const cls of ['text-destructive', 'border-destructive', 'bg-destructive/']) assert.ok(changedBtn.includes(cls), cls)
+  assert.ok(changedBtn.includes('variant="destructive"'), 'the changed state uses the tinted destructive variant')
   assert.ok(changedBtn.includes("t('files.viewer.changedOnDisk')"))
   assert.ok(changedBtn.includes("t('files.viewer.changedOnDiskHint')"))
   assert.ok(normalBtn.includes('variant="ghost"'))

@@ -84,7 +84,8 @@ const shellChar = computed(() => {
     >
       <Input
         :model-value="modelValue.program"
-        class="w-full font-mono"
+        mono
+        class="w-full"
         :placeholder="modelValue.use_shell ? t('projectDetail.worktreeScripts.linePlaceholder') : t('projectDetail.worktreeScripts.programPlaceholder')"
         spellcheck="false"
         @update:model-value="patch({ program: $event })"
@@ -100,7 +101,8 @@ const shellChar = computed(() => {
       <Textarea
         :model-value="modelValue.argsText"
         rows="2"
-        class="w-full font-mono"
+        mono
+        class="w-full"
         spellcheck="false"
         @update:model-value="patch({ argsText: $event })"
       />

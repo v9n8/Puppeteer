@@ -297,7 +297,8 @@ defineExpose({ dirty })
       v-if="proposal"
       tone="warning"
       :icon="AlertTriangle"
-      class="shrink-0 rounded-none border-x-0 border-t-0 px-3 text-xs"
+      flush
+      class="shrink-0"
     >
       <p>{{ t('mcp.detail.proposal.from', { session: proposal.session }) }}</p>
       <p class="mt-1 whitespace-pre-wrap break-all font-mono">{{ proposal.line }}</p>
@@ -309,7 +310,8 @@ defineExpose({ dirty })
       tone="warning"
       :icon="AlertCircle"
       live
-      class="shrink-0 rounded-none border-x-0 border-t-0 px-3 text-xs"
+      flush
+      class="shrink-0"
     >
       <p class="truncate" :title="rowError">{{ rowError }}</p>
     </Banner>
@@ -319,7 +321,8 @@ defineExpose({ dirty })
       v-if="testResult"
       :tone="testResult.ok ? 'success' : 'destructive'"
       :icon="testResult.ok ? CheckCircle2 : XCircle"
-      class="shrink-0 rounded-none border-x-0 border-t-0 px-3 text-xs"
+      flush
+      class="shrink-0"
     >
       {{ testResult.message }}
       <template #actions>
@@ -360,7 +363,7 @@ defineExpose({ dirty })
 
         <DetailSection :title="t('mcp.editor.general')" :hint="t('mcp.detail.generalHint')">
           <FormField :label="t('mcp.editor.name')" :error="fieldError('name')">
-            <Input v-model="form.name" size="sm" :placeholder="t('mcp.editor.namePlaceholder')" class="font-mono" />
+            <Input v-model="form.name" size="sm" mono :placeholder="t('mcp.editor.namePlaceholder')" />
           </FormField>
           <FormField :label="t('mcp.editor.description')">
             <Input v-model="form.description" size="sm" :placeholder="t('mcp.editor.descriptionPlaceholder')" />
@@ -383,14 +386,14 @@ defineExpose({ dirty })
         <template v-if="!remote">
           <DetailSection :title="t('mcp.editor.process')">
             <FormField :label="t('mcp.editor.command')" :error="fieldError('command')">
-              <Input v-model="form.command" size="sm" :placeholder="t('mcp.editor.commandPlaceholder')" class="font-mono" />
+              <Input v-model="form.command" size="sm" mono :placeholder="t('mcp.editor.commandPlaceholder')" />
             </FormField>
             <FormField :label="t('mcp.editor.args')">
               <Textarea
                 v-model="form.argsText"
                 rows="3"
                 placeholder="-y&#10;@modelcontextprotocol/server-filesystem"
-                class="font-mono"
+                mono
               />
             </FormField>
           </DetailSection>
@@ -404,7 +407,7 @@ defineExpose({ dirty })
             </template>
             <div v-if="form.envRows.length === 0" class="text-2xs text-muted-foreground">{{ t('mcp.editor.noEnv') }}</div>
             <div v-for="(row, i) in form.envRows" :key="i" class="flex items-center gap-1.5">
-              <Input v-model="row.key" size="sm" :placeholder="t('mcp.editor.keyPlaceholder')" :aria-label="t('mcp.editor.envKeyLabel')" class="flex-1 font-mono" />
+              <Input v-model="row.key" size="sm" :placeholder="t('mcp.editor.keyPlaceholder')" :aria-label="t('mcp.editor.envKeyLabel')" mono class="flex-1" />
               <Input
                 v-model="row.value"
                 size="sm"
@@ -412,7 +415,8 @@ defineExpose({ dirty })
                 autocomplete="off"
                 :aria-label="t('mcp.editor.envValueLabel')"
                 :placeholder="row.hint || (row.existing ? t('mcp.editor.unchangedPlaceholder') : t('mcp.editor.valuePlaceholder'))"
-                class="flex-1 font-mono"
+                mono
+                class="flex-1"
               />
               <Badge v-if="row.existing" tone="neutral" size="xs" class="shrink-0" :title="t('mcp.editor.storedTitle')">
                 {{ t('mcp.editor.stored') }}
@@ -435,7 +439,7 @@ defineExpose({ dirty })
         <template v-else>
           <DetailSection :title="t('mcp.editor.endpoint')">
             <FormField :label="t('mcp.editor.url')" :error="fieldError('url')">
-              <Input v-model="form.url" size="sm" :placeholder="t('mcp.editor.urlPlaceholder')" class="font-mono" />
+              <Input v-model="form.url" size="sm" mono :placeholder="t('mcp.editor.urlPlaceholder')" />
             </FormField>
           </DetailSection>
 
@@ -448,7 +452,7 @@ defineExpose({ dirty })
             </template>
             <div v-if="form.headerRows.length === 0" class="text-2xs text-muted-foreground">{{ t('mcp.editor.noHeaders') }}</div>
             <div v-for="(row, i) in form.headerRows" :key="i" class="flex items-center gap-1.5">
-              <Input v-model="row.key" size="sm" :placeholder="t('mcp.editor.authorizationPlaceholder')" :aria-label="t('mcp.editor.headerKeyLabel')" class="flex-1 font-mono" />
+              <Input v-model="row.key" size="sm" :placeholder="t('mcp.editor.authorizationPlaceholder')" :aria-label="t('mcp.editor.headerKeyLabel')" mono class="flex-1" />
               <Input
                 v-model="row.value"
                 size="sm"
@@ -456,7 +460,8 @@ defineExpose({ dirty })
                 autocomplete="off"
                 :aria-label="t('mcp.editor.headerValueLabel')"
                 :placeholder="row.hint || (row.existing ? t('mcp.editor.unchangedPlaceholder') : t('mcp.editor.valuePlaceholder'))"
-                class="flex-1 font-mono"
+                mono
+                class="flex-1"
               />
               <Badge v-if="row.existing" tone="neutral" size="xs" class="shrink-0" :title="t('mcp.editor.storedTitle')">
                 {{ t('mcp.editor.stored') }}

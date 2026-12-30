@@ -106,7 +106,6 @@ function mtimeText(ms: number | null): string {
       <Button
         variant="outline"
         size="xs"
-        class="min-h-7"
         :disabled="checking"
         :title="t('projectDetail.checkAgainTitle')"
         @click="checkAgain"
@@ -118,7 +117,7 @@ function mtimeText(ms: number | null): string {
       <EmptyState :icon="CheckCircle2" :title="t('projectDetail.noConflictsTitle')" :hint="t('projectDetail.noConflictsHint')" />
     </div>
 
-    <Card v-for="c in cards" :key="c.id" class="@container border-warning/20" bodyClass="p-4">
+    <Card v-for="c in cards" :key="c.id" class="@container" bodyClass="p-4">
       <div class="mb-3 flex items-start gap-3">
         <GitMerge class="mt-0.5 h-4 w-4 shrink-0 text-warning" />
         <div class="min-w-0">
@@ -150,11 +149,11 @@ function mtimeText(ms: number | null): string {
       </div>
 
       <div class="flex flex-wrap gap-2">
-        <Button variant="outline" class="min-h-7" @click="openDiff(c)">{{ t('projectDetail.viewDiff') }}</Button>
-        <Button class="min-h-7 flex-1" :disabled="resolving === c.id" @click="resolve(c, true)">
+        <Button variant="outline" @click="openDiff(c)">{{ t('projectDetail.viewDiff') }}</Button>
+        <Button class="flex-1" :disabled="resolving === c.id" @click="resolve(c, true)">
           {{ t('projectDetail.overwriteWithCentral') }}
         </Button>
-        <Button variant="outline" class="min-h-7 flex-1" :disabled="resolving === c.id" @click="resolve(c, false)">
+        <Button variant="outline" class="flex-1" :disabled="resolving === c.id" @click="resolve(c, false)">
           {{ t('projectDetail.keepLocal') }}
         </Button>
       </div>

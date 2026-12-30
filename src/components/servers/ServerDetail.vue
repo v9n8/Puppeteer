@@ -341,14 +341,14 @@ async function copySsh() {
           </FormField>
           <div class="flex gap-3">
             <FormField class="flex-1" :label="t('servers.editor.host')" :error="fieldError('host')">
-              <Input v-model="host" size="sm" :placeholder="t('servers.editor.hostPlaceholder')" class="font-mono" />
+              <Input v-model="host" size="sm" mono :placeholder="t('servers.editor.hostPlaceholder')" />
             </FormField>
             <FormField class="w-24" :label="t('servers.editor.port')" :error="fieldError('port')">
-              <Input v-model="port" size="sm" type="number" placeholder="22" class="font-mono" />
+              <Input v-model="port" size="sm" type="number" mono placeholder="22" />
             </FormField>
           </div>
           <FormField :label="t('servers.editor.username')" :error="fieldError('username')">
-            <Input v-model="username" size="sm" :placeholder="t('servers.editor.usernamePlaceholder')" class="font-mono" />
+            <Input v-model="username" size="sm" mono :placeholder="t('servers.editor.usernamePlaceholder')" />
           </FormField>
         </DetailSection>
 
@@ -356,7 +356,7 @@ async function copySsh() {
         <DetailSection :title="t('servers.editor.authentication')">
           <div class="space-y-1.5">
             <div class="flex items-center gap-1.5">
-              <SegmentedControl v-model="authMethod" :options="authOptions" class="max-w-md [&_button]:min-h-7" />
+              <SegmentedControl v-model="authMethod" :options="authOptions" class="max-w-md" />
               <InfoTip v-if="!isKey" :text="t('servers.editor.agentHint')" />
             </div>
           </div>
@@ -406,7 +406,7 @@ async function copySsh() {
                 size="sm"
                 type="password"
                 :placeholder="hasStoredPassphrase ? t('servers.editor.passphraseUnchanged') : t('servers.editor.passphraseOptional')"
-                class="font-mono"
+                mono
               />
             </FormField>
             <Banner v-if="agentWarning" tone="warning">
