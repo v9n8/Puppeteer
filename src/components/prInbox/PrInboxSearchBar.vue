@@ -65,10 +65,11 @@ defineExpose({
         <Search
           class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
         />
+        <!-- pr-16: room for the empty-field hint chip; "Ctrl+F" is ~48px wide at right-2.5 -->
         <Input
           v-model="draft"
           leading-icon
-          class="pr-12"
+          class="pr-16"
           :placeholder="t('prInbox.searchPlaceholder')"
           :aria-label="t('prInbox.searchPlaceholder')"
           @keydown.enter="enterUnlessIme($event, submit)"
