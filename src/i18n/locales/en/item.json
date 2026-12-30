@@ -35,6 +35,7 @@
   "emptyNoteHint": "Write one with New Note, or let the AI save it through the notes tools.",
   "createdAt": "Created {date}",
   "updatedAt": "Updated {date}",
+  "rename": "Rename note",
   "renameHint": "Click to rename",
   "editTitle": "Edit",
   "moreActions": "More actions",

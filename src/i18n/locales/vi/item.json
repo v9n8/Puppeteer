@@ -35,6 +35,7 @@
   "emptyNoteHint": "Viết bằng nút Ghi chú mới, hoặc để AI lưu qua các tool notes.",
   "createdAt": "Tạo lúc {date}",
   "updatedAt": "Cập nhật lúc {date}",
+  "rename": "Đổi tên ghi chú",
   "renameHint": "Bấm để đổi tên",
   "editTitle": "Sửa",
   "moreActions": "Thao tác khác",

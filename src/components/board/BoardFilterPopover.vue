@@ -199,7 +199,7 @@ const ROW = 'flex h-8 cursor-pointer items-center gap-2 rounded pr-2 hover:bg-ac
               <span class="w-3.5 shrink-0" aria-hidden="true" />
               <Checkbox :model-value="isOn(NO_FLAG_COLUMN)" :label="t('board.column.none')" @update:model-value="toggle(NO_FLAG_COLUMN)" />
               <CircleDashed class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-              <span class="min-w-0 flex-1 truncate">{{ t('board.column.none') }}</span>
+              <span class="min-w-0 flex-1 truncate" aria-hidden="true">{{ t('board.column.none') }}</span>
             </label>
           </li>
         </ul>
@@ -230,7 +230,7 @@ const ROW = 'flex h-8 cursor-pointer items-center gap-2 rounded pr-2 hover:bg-ac
                     </span>
                     <Checkbox :model-value="isOn(f.id)" :label="flagLabel(f)" @update:model-value="toggle(f.id)" />
                     <span class="h-2.5 w-2.5 shrink-0 rounded-full" :class="swatchClass(f.color)" aria-hidden="true" />
-                    <span class="min-w-0 flex-1 truncate">{{ flagLabel(f) }}</span>
+                    <span class="min-w-0 flex-1 truncate" aria-hidden="true">{{ flagLabel(f) }}</span>
                   </label>
                 </li>
                 <li v-if="flagGroup === g.id && flagLine !== null" class="pointer-events-none absolute inset-x-2 h-0.5 rounded-full bg-primary" :style="{ top: `${flagLine}px` }" aria-hidden="true" />

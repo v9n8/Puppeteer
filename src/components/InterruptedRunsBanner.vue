@@ -138,7 +138,7 @@ async function dismiss() {
             @update:model-value="togglePick(row.run_id)"
           />
           <span class="min-w-0 flex-1">
-            <span class="block truncate text-sm text-foreground">{{ rowTitle(row) }}</span>
+            <span class="block truncate text-sm text-foreground" aria-hidden="true">{{ rowTitle(row) }}</span>
             <span :id="`interrupted-meta-${row.run_id}`" class="block truncate text-2xs text-muted-foreground">
               {{ rowMeta(row) }} · {{ t('interruptedRuns.mode', { mode: row.permission_mode }) }}
             </span>

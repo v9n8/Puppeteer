@@ -122,7 +122,7 @@ function onItemClick(e: MouseEvent) {
               :label="t(`noteList.table.col.${key}`)"
               @update:model-value="columns = setColumnShown(columns, key, $event)"
             />
-            <span class="min-w-0 flex-1 truncate">{{ t(`noteList.table.col.${key}`) }}</span>
+            <span class="min-w-0 flex-1 truncate" aria-hidden="true">{{ t(`noteList.table.col.${key}`) }}</span>
           </label>
           <span v-if="key === 'title'" class="shrink-0 text-2xs text-muted-foreground">{{ t('noteList.table.alwaysShown') }}</span>
         </li>

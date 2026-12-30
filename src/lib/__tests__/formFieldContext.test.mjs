@@ -215,7 +215,7 @@ test('AppSelect puts id and aria-* on its trigger and every other attr on its wr
   assert.ok(labelled !== -1 && spread > labelled, 'caller and field attrs bound after the computed name')
   // Named by the row first, else by the field; then the current value.
   assert.match(src, /rowLabelledBy\(rowLabel, own\) \?\? fieldLabelledBy\(field\?\.state, own\)/)
-  assert.match(src, /:aria-labelledby="fieldLabelledBy\(field\?\.state, \{ ariaLabel \}\)"/)
+  assert.match(src, /:aria-labelledby="rowLabelledBy\(rowLabel, \{ ariaLabel \}\) \?\? fieldLabelledBy\(field\?\.state, \{ ariaLabel \}\)"/)
 })
 
 test('no AppSelect caller relies on id, aria-* or a native listener landing on the wrapper', async () => {

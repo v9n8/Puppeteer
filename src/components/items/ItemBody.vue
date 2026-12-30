@@ -148,6 +148,7 @@ defineExpose({ canSave, dirty, saving, save, reset, focus, draftText, readEl })
         class="min-w-0 flex-1 text-base font-semibold leading-snug"
         :value="item.title"
         :placeholder="t('item.titlePlaceholder')"
+        :aria-label="t('item.rename')"
         @commit="emit('commitRename', $event)"
         @cancel="emit('cancelRename')"
       />

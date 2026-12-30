@@ -117,7 +117,7 @@ const countClass = 'ml-auto shrink-0 pl-1 text-2xs font-normal tabular-nums text
               :label="t(`noteFields.statuses.${s}`)"
               @update:model-value="patch({ statuses: toggled(filters.statuses, s) })"
             />
-            <span class="min-w-0 flex-1 truncate">{{ t(`noteFields.statuses.${s}`) }}</span>
+            <span class="min-w-0 flex-1 truncate" aria-hidden="true">{{ t(`noteFields.statuses.${s}`) }}</span>
             <span :class="countClass">{{ counts.statuses[s] }}</span>
           </label>
         </RailSection>
@@ -136,7 +136,7 @@ const countClass = 'ml-auto shrink-0 pl-1 text-2xs font-normal tabular-nums text
               @update:model-value="patch({ priorities: toggled(filters.priorities, p) })"
             />
             <span class="h-2 w-2 shrink-0 rounded-full" :class="PRIORITY_DOT[p]" aria-hidden="true" />
-            <span class="min-w-0 flex-1 truncate">{{ priorityLabel(p) }}</span>
+            <span class="min-w-0 flex-1 truncate" aria-hidden="true">{{ priorityLabel(p) }}</span>
             <span :class="countClass">{{ counts.priorities[String(p)] }}</span>
           </label>
         </RailSection>

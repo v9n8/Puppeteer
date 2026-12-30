@@ -372,7 +372,7 @@ async function remove(s: Schedule) {
                 :label="dayName(d)"
                 @update:model-value="form.weekdays = toggleWeekday(form.weekdays, d)"
               />
-              {{ dayName(d) }}
+              <span aria-hidden="true">{{ dayName(d) }}</span>
             </label>
           </div>
         </FormField>

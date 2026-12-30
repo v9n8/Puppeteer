@@ -227,8 +227,9 @@ function cancelImport() {
 
         <div v-if="importInfo.counts.projects" class="flex items-center gap-1.5">
           <label class="flex items-center gap-2 text-xs">
+            <!-- The box carries the name and tooltip; the text is hidden from screen readers so it is read once. -->
             <Checkbox v-model="createMissingDirs" :label="t('settings.backup.import.createMissingDirs')" />
-            {{ t('settings.backup.import.createMissingDirs') }}
+            <span aria-hidden="true">{{ t('settings.backup.import.createMissingDirs') }}</span>
           </label>
           <InfoTip :text="t('settings.backup.import.createMissingDirsHint')" />
         </div>
@@ -245,7 +246,7 @@ function cancelImport() {
               @update:model-value="enabledFeatures[id] = $event"
             />
             <span>
-              {{ t(featureLabelKey(id)) }}
+              <span aria-hidden="true">{{ t(featureLabelKey(id)) }}</span>
               <span :id="`backup-feature-risk-${id}`" class="block text-2xs text-warning">{{ t(featureRiskKey(id)) }}</span>
             </span>
           </label>

@@ -85,6 +85,9 @@ test('AC-003 the list has an id and a name', () => {
     assert.ok(tag.includes(attr), `${attr} in ${tag}`)
   }
   assert.match(script, /const listName = computed\(\(\) => props\.ariaLabel \?\? props\.placeholder \?\? t\('common\.select'\)\)/)
+  // Inside a Settings row or a FormField the open list reads that label, not the placeholder;
+  // a caller's own ariaLabel still names it (both helpers return undefined then).
+  assert.ok(tag.includes(':aria-labelledby="rowLabelledBy(rowLabel, { ariaLabel }) ?? fieldLabelledBy(field?.state, { ariaLabel })"'), tag)
 })
 
 test('AC-003 every option has an id from listboxOptionId and tabindex -1', () => {

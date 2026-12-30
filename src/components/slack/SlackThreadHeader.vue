@@ -106,6 +106,7 @@ const metaTitle = computed(() =>
           class="w-full text-base font-bold leading-snug"
           :value="thread.title"
           :placeholder="t('slackThread.header.renamePlaceholder')"
+          :aria-label="t('slackThread.header.rename')"
           @keydown="onTitleKeydown"
           @commit="emit('commitRename', $event)"
           @cancel="emit('cancelRename')"
