@@ -19,7 +19,7 @@ register(
       }`),
 )
 const { sideChatTabHasTurn, sideChatTabTitle } = await import('../sideChat.ts')
-const { SIDE_CHAT_PROMPT_MAX_CHARS, sideChatKeptPrompt, sideChatPromptTitle } = await import('../sideChatPromptTitle.ts')
+const { SIDE_CHAT_PROMPT_MAX_CHARS, SIDE_CHAT_TITLE_MAX, sideChatKeptPrompt, sideChatPromptTitle } = await import('../sideChatPromptTitle.ts')
 const { sideChatOutgoing } = await import('../sideChatComposer.ts')
 const { withSideChats } = await import('../sideChatRefs.ts')
 const { outgoingPrompt } = await import('../outgoingPrompt.ts')
@@ -152,20 +152,21 @@ const backendCut = (prompt) => Array.from(rustTrim(prompt)).slice(0, CAP).join('
 
 test('a live tab keeps its first prompt as side_chat_list returns it, so a long one reads one title', () => {
   assert.equal(SIDE_CHAT_PROMPT_MAX_CHARS, CAP)
-  assert.match(read('../../../src-tauri/src/runs/side_chat.rs'), /const TITLE_MAX_CHARS: usize = 64_000;/)
-  assert.match(read('../../../src-tauri/src/runs/side_chat.rs'), /prompt_text\(&v\)\.trim\(\)\.chars\(\)\.take\(TITLE_MAX_CHARS\)/)
+  assert.match(read('../../../src-tauri/src/runs/side_chat.rs'), /const PROMPT_MAX_CHARS: usize = 64_000;/)
+  assert.match(read('../../../src-tauri/src/runs/side_chat.rs'), /prompt_text\(&v\)\.trim\(\)\.chars\(\)\.take\(PROMPT_MAX_CHARS\)/)
   // A long quote and its note: the note is past the cut, so live and restored read the excerpt.
   const long = sent('', [quote('x'.repeat(CAP + 500), 'my note')])
   const kept = sideChatKeptPrompt(long)
   assert.equal(kept, backendCut(long))
   assert.equal(tabTitle(tabOf(kept)), tabTitle(tabOf(backendCut(long))))
-  // The cut counts the `> ` too: CAP - 2 chars of the excerpt are left.
-  assert.equal(tabTitle(tabOf(kept)), 'x'.repeat(CAP - 2))
+  // The cut counts the `> ` too: CAP - 2 chars of the excerpt are left, and the title is a line of them.
+  assert.equal(kept, `> ${'x'.repeat(CAP - 2)}`)
+  assert.equal(tabTitle(tabOf(kept)), `${'x'.repeat(SIDE_CHAT_TITLE_MAX - 1)}…`)
   // Typed text near the cut with a file: the cut files block is no files block either way.
   const typed = sent('y'.repeat(CAP - 10), [], ['/tmp/a.png'])
   assert.equal(tabTitle(tabOf(sideChatKeptPrompt(typed))), tabTitle(tabOf(backendCut(typed))))
   // A held message reads as its send will keep it.
-  assert.equal(tabTitle({ side: null, held: { prompt: long, images: [] } }), 'x'.repeat(CAP - 2))
+  assert.equal(tabTitle({ side: null, held: { prompt: long, images: [] } }), tabTitle(tabOf(kept)))
   // Code points, as Rust counts chars: an emoji is one char, two UTF-16 units.
   const emoji = '😀'.repeat(CAP + 1)
   assert.equal(Array.from(sideChatKeptPrompt(emoji)).length, CAP)
@@ -204,6 +205,22 @@ test('one maximum-size quote and its note: the note titles the tab, live and aft
     assert.equal(tabTitle(tabOf(live)), 'my note')
     assert.equal(tabTitle({ side: { prompt: backendCut(prompt) }, held: null }), 'my note')
   }
+})
+
+test('a long first message titles the tab with its first line\'s worth, cut with an ellipsis', () => {
+  assert.equal(SIDE_CHAT_TITLE_MAX, 200)
+  // A pasted log as the first message: live and restored read one short title.
+  const typed = sent('log line '.repeat(3400))
+  assert.ok(typed.length > 30000)
+  const live = tabTitle(tabOf(sideChatKeptPrompt(typed)))
+  assert.equal(live, tabTitle(tabOf(backendCut(typed))))
+  assert.equal(live, `${'log line '.repeat(3400).slice(0, SIDE_CHAT_TITLE_MAX - 1)}…`)
+  // A quote-only prompt: its excerpt is cut the same way.
+  assert.equal(title(sent('', [quote('z'.repeat(30000))])), `${'z'.repeat(SIDE_CHAT_TITLE_MAX - 1)}…`)
+  // Never half of a surrogate pair: the emoji the cut would split is left out.
+  assert.equal(title('😀'.repeat(150)), `${'😀'.repeat(99)}…`)
+  // At the limit: kept whole.
+  assert.equal(title('a'.repeat(SIDE_CHAT_TITLE_MAX)), 'a'.repeat(SIDE_CHAT_TITLE_MAX))
 })
 
 test('a quote-only side chat is still referenced, under the same title', () => {

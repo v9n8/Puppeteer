@@ -85,7 +85,7 @@ const COLUMNS: &str = "SELECT r.id, r.project_id, r.engine, r.status, r.session_
 /// quotes, any typed text), so a cap still keeps a pasted megabyte out of
 /// `side_chat_list` / `side_chat_refs`. `SIDE_CHAT_PROMPT_MAX_CHARS` in
 /// src/lib/sideChatPromptTitle.ts mirrors it, so a live tab reads the same title.
-const TITLE_MAX_CHARS: usize = 64_000;
+const PROMPT_MAX_CHARS: usize = 64_000;
 
 fn side_chat(main_run_id: &str, row: Row) -> SideChat {
     let log = log_path(&row.project_path, &row.id);
@@ -110,7 +110,7 @@ fn side_chat(main_run_id: &str, row: Row) -> SideChat {
 }
 
 /// The first prompt of `log` (read from a side chat's `side_from`): its text,
-/// capped at [`TITLE_MAX_CHARS`] chars; "" when it has none. None before any.
+/// capped at [`PROMPT_MAX_CHARS`] chars; "" when it has none. None before any.
 pub(crate) fn first_prompt(mut log: impl BufRead) -> std::io::Result<Option<String>> {
     let mut line = Vec::new();
     loop {
@@ -125,7 +125,7 @@ pub(crate) fn first_prompt(mut log: impl BufRead) -> std::io::Result<Option<Stri
             continue;
         };
         if is_prompt(&v) {
-            return Ok(Some(super::fork_mirrored::prompt_text(&v).trim().chars().take(TITLE_MAX_CHARS).collect()));
+            return Ok(Some(super::fork_mirrored::prompt_text(&v).trim().chars().take(PROMPT_MAX_CHARS).collect()));
         }
     }
 }

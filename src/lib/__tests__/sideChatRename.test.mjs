@@ -55,6 +55,12 @@ test('the field starts with the name, else the title the tab shows, never the pl
   assert.equal(sideChatNameDraft(tabOf(null, 'why?'), []), 'why?')
   assert.equal(sideChatNameDraft(tabOf(null, null, { prompt: 'held one' }), []), 'held one')
   assert.equal(sideChatNameDraft(tabOf(null, null), []), '')
+  // A long first message: the field starts with the clipped title, not the whole prompt,
+  // and saving it untouched changes nothing.
+  const long = 'word '.repeat(6000)
+  const draft = sideChatNameDraft(tabOf(null, long), [])
+  assert.ok(draft.length <= 200 && draft.endsWith('word…'), draft)
+  assert.equal(sideChatRenameChanges(tabOf(null, long), draft, []), false)
 })
 
 test('the automatic title ignores the name: what a blank save leaves on the tab', () => {

@@ -18,13 +18,30 @@ const SOURCE_LINE = /^`[^`\s]+(?::\d+(?:-\d+)?)?(?: \(before\))?`$/
 
 /**
  * The longest first prompt `side_chat_list` returns, in chars (Unicode scalar
- * values): `TITLE_MAX_CHARS` in src-tauri/src/runs/side_chat.rs, which trims the
+ * values): `PROMPT_MAX_CHARS` in src-tauri/src/runs/side_chat.rs, which trims the
  * prompt and keeps its first 64 000 chars, enough for one maximum-size quote and
  * its note (that is where its size comes from).
  */
 export const SIDE_CHAT_PROMPT_MAX_CHARS = 64_000
 
+/**
+ * The longest automatic title, in UTF-16 units: as long as a stored run title
+ * (`TITLE_MAX_CHARS` in src-tauri/src/commands/sessions.rs). The prompt it is
+ * read from keeps up to SIDE_CHAT_PROMPT_MAX_CHARS; the tab's tooltip and the
+ * rename field's first text need a line of it, not a pasted log.
+ */
+export const SIDE_CHAT_TITLE_MAX = 200
+
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
+
+/** `title` cut to SIDE_CHAT_TITLE_MAX units with an ellipsis, never on half of a surrogate pair. */
+function clipTitle(title: string): string {
+  if (title.length <= SIDE_CHAT_TITLE_MAX) return title
+  let cut = title.slice(0, SIDE_CHAT_TITLE_MAX - 1)
+  const last = cut.charCodeAt(cut.length - 1)
+  if (last >= 0xd800 && last <= 0xdbff) cut = cut.slice(0, -1)
+  return `${cut.trimEnd()}…`
+}
 
 /** `text` without the PR reference blocks that end it (lib/prMentions `prReferenceBlock`). */
 function withoutPrBlocks(text: string): string {
@@ -74,6 +91,7 @@ export function sideChatKeptPrompt(prompt: string): string {
  * The title of a side chat whose first prompt is `prompt`, on one line: the
  * quotes' notes and the typed text in prompt order; with neither, the first
  * quote's excerpt; null when nothing is left (no prompt yet, images or files only).
+ * Cut to SIDE_CHAT_TITLE_MAX with `…`.
  * `fileLabels`: the attached files label in every language the prompt may have
  * been sent in (`run.attachFileLabel`, i18n/attachFileLabels), as the run log reads it.
  */
@@ -82,9 +100,9 @@ export function sideChatPromptTitle(prompt: string | null | undefined, fileLabel
   const body = withoutPrBlocks(splitSentRefs(prompt, fileLabels).text)
   const blocks = bubbleBlocks(body)
   const written = oneLine(blocks.filter((b) => !b.quote).map((b) => b.text).join('\n'))
-  if (written) return written
+  if (written) return clipTitle(written)
   const first = blocks.find((b) => b.quote)
-  return (first && oneLine(excerptOf(first.text))) || null
+  return (first && clipTitle(oneLine(excerptOf(first.text)))) || null
 }
 
 /** The name `rename_run` stores for `draft`: trimmed as Rust trims; blank → null (no name). */
