@@ -412,7 +412,8 @@ test('UX-123: the History flag filter lists the flags only: no counts, no "Manag
   assert.doesNotMatch(template, /sessionFlags\.menu\.manage|openProjectFlags/)
   assert.doesNotMatch(src, /flagCounts|\{\{ count \}\}|openManage|canManage|filter\.projectFlags/)
   // Choices are indented under their headings; "View as board" carries the Board icon.
-  assert.equal((template.match(/<DropdownItem[^>]*class="pl-5"/g) ?? []).length, 3)
+  assert.equal((template.match(/<DropdownItem[^>]*\binset\b/g) ?? []).length, 3)
+  assert.doesNotMatch(template, /<DropdownItem[^>]*class="pl-5"/)
   assert.match(template, /<Kanban [^>]*\/>\s*\{\{ t\('board\.viewAsBoard'\) \}\}/)
   assert.match(template, /board\.viewAsBoard/)
   for (const lang of ['en', 'vi']) assert.equal(json(`../../i18n/locales/${lang}/sessionFlags.json`).filter.projectFlags, undefined, lang)
@@ -424,8 +425,10 @@ test('UX-124: grouped menus indent their rows under the headings', () => {
   assert.match(tpl('CapturePicker.vue'), /group\.label \? 'pl-5 pr-2\.5' : 'px-2\.5'/)
   assert.equal((tpl('CommandPalette.vue').match(/rounded py-1\.5 pl-5 pr-2\.5/g) ?? []).length, 2)
   const linked = tpl('sessions/LinkedSessionsMenu.vue')
-  assert.match(linked, /<DropdownItem class="pl-5 pr-7"/)
-  assert.match(linked, /:key="c\.id"\s+class="pl-5"/)
+  // The linked rows keep 28px at the end for the hover × through a spacer, not a padding class.
+  assert.match(linked, /<DropdownItem inset :title="rowTitle\(link\)"[\s\S]*?<span class="w-2\.5 shrink-0" aria-hidden="true" \/>\s*<\/DropdownItem>/)
+  assert.match(linked, /:key="c\.id"\s+inset/)
+  assert.doesNotMatch(linked, /<DropdownItem[^>]*class="pl-5/)
 })
 
 test('UR-18: the sidebar toggle sits in the sidebar top row, not the title bar', () => {

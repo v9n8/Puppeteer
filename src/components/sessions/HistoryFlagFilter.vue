@@ -56,7 +56,7 @@ const groups = computed(() => [
         {{ t('sessionFlags.filter.title') }}
       </DropdownLabel>
       <!-- Choices sit deeper than the headings so the grouping reads at a glance. -->
-      <DropdownItem class="pl-5" @click="flagFilter = 'all'">
+      <DropdownItem inset @click="flagFilter = 'all'">
         <span class="min-w-0 flex-1 truncate">{{ t('sessionFlags.filter.all') }}</span>
         <Check class="h-3.5 w-3.5 shrink-0 text-primary" :class="{ invisible: flagFilter !== 'all' }" />
       </DropdownItem>
@@ -65,7 +65,7 @@ const groups = computed(() => [
           <DropdownLabel class="px-2.5 pb-0.5 pt-1">
             {{ group.title }}
           </DropdownLabel>
-          <DropdownItem v-for="{ flag } in group.options" :key="flag.id" class="pl-5" @click="flagFilter = flag.id">
+          <DropdownItem v-for="{ flag } in group.options" :key="flag.id" inset @click="flagFilter = flag.id">
             <span class="h-2 w-2 shrink-0 rounded-full" :class="swatchClass(flag.color)" aria-hidden="true" />
             <span class="min-w-0 flex-1 truncate">{{ flagLabel(flag) }}</span>
             <Check class="h-3.5 w-3.5 shrink-0 text-primary" :class="{ invisible: flagFilter !== flag.id }" />
@@ -73,7 +73,7 @@ const groups = computed(() => [
         </template>
       </template>
       <DropdownSeparator />
-      <DropdownItem class="pl-5" @click="flagFilter = 'none'">
+      <DropdownItem inset @click="flagFilter = 'none'">
         <span class="min-w-0 flex-1 truncate">{{ t('sessionFlags.filter.none') }}</span>
         <Check class="h-3.5 w-3.5 shrink-0 text-primary" :class="{ invisible: flagFilter !== 'none' }" />
       </DropdownItem>

@@ -17,7 +17,7 @@ const { currentRun, toggleArchive } = useRunSession()
   >
     <Archive class="h-3.5 w-3.5 shrink-0" />
     <span class="min-w-0 flex-1 truncate">{{ t('run.archive.banner') }}</span>
-    <Button variant="ghost" size="sm" class="h-6 px-2 text-xs" @click="toggleArchive(currentRun)">
+    <Button variant="ghost" size="xs" @click="toggleArchive(currentRun)">
       {{ t('run.archive.unarchiveAction') }}
     </Button>
   </div>

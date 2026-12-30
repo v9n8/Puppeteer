@@ -19,7 +19,7 @@ test('collapsed rail: a running sub-agent pulses in info, not primary', () => {
 
 test('expanded list and detail: the running spinner is info, not primary', () => {
   const src = read('SubagentStateIcon.vue')
-  assert.match(src, /state === 'running'" size="xs" class="[^"]*text-info/)
+  assert.match(src, /state === 'running'" size="xs" tone="info"/)
   assert.doesNotMatch(src, /text-primary/)
 })
 

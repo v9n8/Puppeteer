@@ -100,7 +100,6 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
           v-if="canSyncSessions || runsStore.orderStale"
           variant="outline"
           size="icon"
-          class="h-8 w-8 rounded-sm font-normal"
           :class="runsStore.orderStale ? 'text-primary' : 'text-muted-foreground'"
           :disabled="syncingSessions"
           :title="syncTitle"
@@ -125,7 +124,8 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
             <Input
               v-model="sessionSearch"
               :placeholder="t('run.searchSessionsPlaceholder')"
-              class="pl-8 pr-8"
+              leading-icon
+              trailing-action
               @keydown.enter="enterUnlessIme($event, applySessionSearch)"
             />
             <Button

@@ -62,8 +62,7 @@ onBeforeUnmount(() => {
     <span class="truncate">{{ t('limitResume.willContinue', { time }) }}</span>
     <Button
       variant="ghost"
-      size="xs"
-      class="h-6 gap-0.5 px-1.5 font-normal text-muted-foreground"
+      size="2xs"
       :aria-label="t('limitResume.cancel')"
       @click="cancel"
     >

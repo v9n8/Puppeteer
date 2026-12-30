@@ -157,12 +157,14 @@ watch(
         {{ t('sessionLink.empty') }}
       </p>
       <div v-for="link in links" :key="link.runId" class="group relative">
-        <DropdownItem class="pl-5 pr-7" :title="rowTitle(link)" @click="emit('openRun', link)">
+        <DropdownItem inset :title="rowTitle(link)" @click="emit('openRun', link)">
           <span class="h-1.5 w-1.5 shrink-0 rounded-full" :class="runStatusDot(link.status, link.runType)" />
           <span class="min-w-0 flex-1 truncate">{{ runLabel(link) }}</span>
           <span v-if="link.lastActivityAt" class="shrink-0 text-2xs tabular-nums text-muted-foreground">
             {{ relativeAge(link.lastActivityAt) }}
           </span>
+          <!-- Room for the hover × (gap-2 + 10px + px-2.5 = 28px). -->
+          <span class="w-2.5 shrink-0" aria-hidden="true" />
         </DropdownItem>
         <!-- Outside the row button (no nested buttons); stops so the menu stays open. -->
         <button
@@ -212,7 +214,7 @@ watch(
               v-for="c in filtered"
               v-else
               :key="c.id"
-              class="pl-5"
+              inset
               :title="c.statusLabel"
               @click="emit('link', c.id)"
             >

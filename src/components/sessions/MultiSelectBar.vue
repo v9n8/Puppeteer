@@ -84,9 +84,8 @@ const groups = computed(() => flagMenuGroups(flagsStore.flagsOf(projectId.value)
       <component :is="anyUnread ? MailOpen : Mail" class="h-3.5 w-3.5" />
     </Button>
     <Button
-      variant="ghost"
+      variant="destructive-ghost"
       size="icon-xs"
-      class="hover:text-destructive"
       :disabled="bulkBusy"
       :title="t('run.bulk.trash')"
       :aria-label="t('run.bulk.trash')"

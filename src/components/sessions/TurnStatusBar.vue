@@ -209,7 +209,7 @@ const todoIconClass = { completed: 'text-success', in_progress: 'text-primary', 
         <p v-if="!steps.length" class="text-2xs text-muted-foreground">{{ t('run.turnStatus.noSteps') }}</p>
         <ul v-else class="space-y-0.5">
           <li v-for="s in steps" :key="s.at" class="flex min-h-7 min-w-0 items-center gap-2 text-2xs">
-            <Spinner v-if="s.state === 'running'" class="shrink-0 text-primary" size="sm" />
+            <Spinner v-if="s.state === 'running'" tone="primary" class="shrink-0" size="sm" />
             <X v-else-if="s.state === 'error'" class="h-3.5 w-3.5 shrink-0 text-destructive" />
             <Check v-else class="h-3.5 w-3.5 shrink-0 text-success" />
             <span class="w-14 shrink-0 truncate text-foreground/70">{{ s.kind === 'other' ? s.name : t(`run.turnStatus.kind.${s.kind}`) }}</span>
@@ -257,7 +257,7 @@ const todoIconClass = { completed: 'text-success', in_progress: 'text-primary', 
         :aria-controls="action ? undefined : listId"
         @click="onMain"
       >
-        <Spinner v-if="status.kind === 'tool' || status.kind === 'thinking'" class="shrink-0 text-primary" size="sm" />
+        <Spinner v-if="status.kind === 'tool' || status.kind === 'thinking'" tone="primary" class="shrink-0" size="sm" />
         <Check v-else-if="status.kind === 'done'" class="h-3.5 w-3.5 shrink-0 text-success" />
         <Hourglass v-else-if="status.kind === 'background'" class="h-3.5 w-3.5 shrink-0 text-primary" />
         <ShieldAlert v-else-if="status.kind === 'permission'" class="h-3.5 w-3.5 shrink-0" />

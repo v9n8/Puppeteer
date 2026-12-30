@@ -133,7 +133,6 @@ function title(action: TurnAction): string {
         v-else
         variant="ghost"
         size="icon-xs"
-        class="text-muted-foreground"
         :class="{ 'text-primary': (action === 'copy' && copied) || (action === 'bookmark' && bookmarked) }"
         :title="title(action)"
         :aria-label="title(action)"
@@ -147,7 +146,6 @@ function title(action: TurnAction): string {
         <Button
           variant="ghost"
           size="icon-xs"
-          class="text-muted-foreground"
           :title="t('streamLog.turn.more')"
           :aria-label="t('streamLog.turn.more')"
         >

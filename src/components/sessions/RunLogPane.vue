@@ -158,7 +158,7 @@ function onOpenUrl(url: string) {
         </template>
         <template v-else-if="inputContentLoading">
           <div class="flex items-center gap-2 text-xs text-muted-foreground">
-            <Spinner class="text-primary" size="sm" />
+            <Spinner tone="primary" size="sm" />
             <span>{{ t('run.loadingContent') }}</span>
           </div>
         </template>
@@ -262,7 +262,7 @@ function onOpenUrl(url: string) {
           v-if="historyLoading"
           class="flex h-full flex-col items-center justify-center gap-3 text-muted-foreground"
         >
-          <Spinner class="text-primary" size="lg" />
+          <Spinner tone="primary" size="lg" />
           <span class="text-xs">{{ t('run.loadingLog') }}</span>
         </div>
         <template v-else-if="historyHasStream">

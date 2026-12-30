@@ -70,8 +70,7 @@ function dismiss() {
     <InfoTip :text="t('cacheExpiry.body', { tokens })" />
     <Button
       variant="ghost"
-      size="xs"
-      class="h-6 px-1.5 font-normal"
+      size="2xs"
       :title="t('cacheExpiry.body', { tokens })"
       @click="compact"
     >
@@ -79,8 +78,7 @@ function dismiss() {
     </Button>
     <Button
       variant="ghost"
-      size="xs"
-      class="h-6 w-6 p-0 text-muted-foreground"
+      size="icon-2xs"
       :aria-label="t('cacheExpiry.dismiss')"
       :title="t('cacheExpiry.dismiss')"
       @click="dismiss"

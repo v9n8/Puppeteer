@@ -9,7 +9,7 @@ defineProps<{ state: SubagentState }>()
 </script>
 
 <template>
-  <Spinner v-if="state === 'running'" size="xs" class="shrink-0 text-info" />
+  <Spinner v-if="state === 'running'" size="xs" tone="info" class="shrink-0" />
   <Hourglass v-else-if="state === 'stale'" class="h-3 w-3 shrink-0 text-warning" />
   <XCircle v-else-if="state === 'error'" class="h-3 w-3 shrink-0 text-destructive" />
   <CircleStop v-else-if="state === 'stopped'" class="h-3 w-3 shrink-0 text-foreground/45" />
