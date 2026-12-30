@@ -13,57 +13,57 @@ use crate::runs::fork::{self, ForkStart};
 use crate::runs::rewind_fork::resume_source;
 use crate::runs::RunRegistry;
 
-struct Fixture {
-    db: Db,
-    registry: RunRegistry,
+pub(super) struct Fixture {
+    pub(super) db: Db,
+    pub(super) registry: RunRegistry,
     dir: TempTree,
 }
 
 impl Fixture {
-    fn log(&self) -> PathBuf {
+    pub(super) fn log(&self) -> PathBuf {
         crate::data_root::get().run_log(self.dir.path().to_str().unwrap(), "r1")
     }
 
-    fn text(&self) -> String {
+    pub(super) fn text(&self) -> String {
         std::fs::read_to_string(self.log()).unwrap()
     }
 
-    fn lines(&self) -> Vec<String> {
+    pub(super) fn lines(&self) -> Vec<String> {
         self.text().lines().map(str::to_string).collect()
     }
 
-    fn append(&self, records: &[Value]) {
+    pub(super) fn append(&self, records: &[Value]) {
         std::fs::write(self.log(), format!("{}{}", self.text(), log_of(records))).unwrap();
     }
 
-    async fn set_session(&self, session: Option<&str>) {
+    pub(super) async fn set_session(&self, session: Option<&str>) {
         sqlx::query("UPDATE runs SET session_id = ? WHERE id = 'r1'").bind(session).execute(&self.db).await.unwrap();
     }
 
     /// `session_id`, `transcript_path`, `transcript_synced_size` of `r1`.
-    async fn row(&self) -> (Option<String>, Option<String>, Option<i64>) {
+    pub(super) async fn row(&self) -> (Option<String>, Option<String>, Option<i64>) {
         sqlx::query_as("SELECT session_id, transcript_path, transcript_synced_size FROM runs WHERE id = 'r1'")
             .fetch_one(&self.db)
             .await
             .unwrap()
     }
 
-    async fn tombstones(&self) -> Vec<String> {
+    pub(super) async fn tombstones(&self) -> Vec<String> {
         sqlx::query_scalar("SELECT session_id FROM deleted_sessions ORDER BY session_id").fetch_all(&self.db).await.unwrap()
     }
 
-    async fn chain_rows(&self) -> i64 {
+    pub(super) async fn chain_rows(&self) -> i64 {
         sqlx::query_scalar("SELECT COUNT(*) FROM run_transcript_chain").fetch_one(&self.db).await.unwrap()
     }
 
-    async fn confirm(&self, turn: i64) -> Result<RewindOutcome, String> {
+    pub(super) async fn confirm(&self, turn: i64) -> Result<RewindOutcome, String> {
         let p = preview(&self.db, &self.registry, "r1", turn).await?;
         rewind(&self.db, &self.registry, "r1", turn, &p.fingerprint).await
     }
 
     /// Confirm a rewind to `turn` of `before` (the log text then): the log keeps
     /// what preceded that turn's prompt, plus the one record returned.
-    async fn rewound(&self, before: &str, turn: i64) -> Value {
+    pub(super) async fn rewound(&self, before: &str, turn: i64) -> Value {
         self.confirm(turn).await.unwrap_or_else(|e| panic!("turn {turn}: {e}"));
         let kept = &before[..offset(before, turn)];
         let text = self.text();
@@ -74,29 +74,29 @@ impl Fixture {
     }
 }
 
-fn prompt(turn: i64) -> Value {
+pub(super) fn prompt(turn: i64) -> Value {
     json!({ "type": "user", "message": { "role": "user", "content": format!("p{turn}") }, "turn": turn,
             "quote_set": format!("set-{turn}") })
 }
 
-fn init(session: &str) -> Value {
+pub(super) fn init(session: &str) -> Value {
     json!({ "type": "system", "subtype": "init", "session_id": session })
 }
 
-fn assistant(uuid: &str, session: &str) -> Value {
+pub(super) fn assistant(uuid: &str, session: &str) -> Value {
     json!({ "type": "assistant", "uuid": uuid, "session_id": session, "parent_tool_use_id": null,
             "message": { "content": [{ "type": "text", "text": "ok" }] } })
 }
 
 /// A `_puppeteer_fork` record as `fork::write_log` writes it.
-fn record(start: ForkStart) -> Value {
+pub(super) fn record(start: ForkStart) -> Value {
     let mut v = serde_json::to_value(start).unwrap();
     v["type"] = json!(fork::MARKER);
     v["from_run"] = json!("src");
     v
 }
 
-fn claude_start(session: &str, resume_at: &str) -> ForkStart {
+pub(super) fn claude_start(session: &str, resume_at: &str) -> ForkStart {
     ForkStart {
         session_id: Some(session.into()),
         transcript_path: Some(format!("/t/{session}.jsonl")),
@@ -106,26 +106,26 @@ fn claude_start(session: &str, resume_at: &str) -> ForkStart {
 }
 
 /// Claude turn `t` in `session`, its answer `<tag><t>`.
-fn claude_turn(t: i64, session: &str, tag: &str) -> Vec<Value> {
+pub(super) fn claude_turn(t: i64, session: &str, tag: &str) -> Vec<Value> {
     vec![prompt(t), init(session), assistant(&format!("{tag}{t}"), session)]
 }
 
 /// Codex turn `t` on thread `session`.
-fn codex_turn(t: i64, session: &str) -> Vec<Value> {
+pub(super) fn codex_turn(t: i64, session: &str) -> Vec<Value> {
     vec![prompt(t), init(session), json!({ "type": "result" })]
 }
 
-fn log_of(records: &[Value]) -> String {
+pub(super) fn log_of(records: &[Value]) -> String {
     records.iter().map(|r| format!("{r}\n")).collect()
 }
 
 /// Byte offset of turn `t`'s prompt line.
-fn offset(text: &str, t: i64) -> usize {
+pub(super) fn offset(text: &str, t: i64) -> usize {
     text.find(&prompt(t).to_string()).unwrap_or_else(|| panic!("no prompt {t}"))
 }
 
 /// A Claude fork: turns 1–3 copied from S, its record, own turns 4–5 in F.
-fn claude_fork_log() -> String {
+pub(super) fn claude_fork_log() -> String {
     let mut r: Vec<Value> = (1..=3).flat_map(|t| claude_turn(t, "S", "sa")).collect();
     r.push(record(claude_start("S", "sa3")));
     r.extend((4..=5).flat_map(|t| claude_turn(t, "F", "fa")));
@@ -147,7 +147,7 @@ fn codex_fork_log() -> String {
 
 /// Stopped run `r1` holding `log_text`. With a session, it has its own transcript
 /// `/t/<session>.jsonl` and one earlier file (session F0) in its chain.
-async fn fixture(engine: &str, session: Option<&str>, log_text: &str) -> Fixture {
+pub(super) async fn fixture(engine: &str, session: Option<&str>, log_text: &str) -> Fixture {
     let dir = TempTree::new("rewind-fork");
     std::fs::create_dir_all(dir.path()).unwrap();
     let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
@@ -181,15 +181,15 @@ async fn fixture(engine: &str, session: Option<&str>, log_text: &str) -> Fixture
     f
 }
 
-fn kind_of(v: &Value) -> &str {
+pub(super) fn kind_of(v: &Value) -> &str {
     v["type"].as_str().unwrap_or_default()
 }
 
-fn fork_records(lines: &[String]) -> usize {
+pub(super) fn fork_records(lines: &[String]) -> usize {
     lines.iter().filter(|l| l.contains(&format!("\"{}\"", fork::MARKER))).count()
 }
 
-fn start_of(v: &Value) -> ForkStart {
+pub(super) fn start_of(v: &Value) -> ForkStart {
     serde_json::from_value(v.clone()).unwrap()
 }
 
@@ -294,7 +294,7 @@ async fn turn_one_of_a_fork_starts_a_new_session() {
 }
 
 /// G turns 1–2, the fork record to G, P turns 3–4, the fork record to P, F turn 5.
-fn fork_of_a_fork_log() -> String {
+pub(super) fn fork_of_a_fork_log() -> String {
     let mut r: Vec<Value> = (1..=2).flat_map(|t| claude_turn(t, "G", "ga")).collect();
     r.push(record(claude_start("G", "ga2")));
     r.extend((3..=4).flat_map(|t| claude_turn(t, "P", "pa")));
@@ -304,12 +304,12 @@ fn fork_of_a_fork_log() -> String {
 }
 
 #[tokio::test]
-async fn a_cut_in_the_grand_parents_part_starts_a_new_session() {
+async fn a_cut_in_the_grand_parents_part_reforks_the_grand_parent() {
     let text = fork_of_a_fork_log();
     let f = fixture("claude", Some("F"), &text).await;
     let p = preview(&f.db, &f.registry, "r1", 2).await.unwrap();
-    assert_eq!((p.conversation, p.conversation_reason, p.fresh), (true, None, true));
-    assert_eq!(start_of(&f.rewound(&text, 2).await), ForkStart::default());
+    assert_eq!((p.conversation, p.conversation_reason, p.fresh), (true, None, false));
+    assert_eq!(start_of(&f.rewound(&text, 2).await), claude_start("G", "ga1"));
 
     let f = fixture("claude", Some("F"), &text).await;
     assert_eq!(start_of(&f.rewound(&text, 4).await), claude_start("P", "pa3"));

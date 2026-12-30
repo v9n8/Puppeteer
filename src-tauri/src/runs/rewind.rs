@@ -316,7 +316,7 @@ pub struct RewindPreview {
     pub turn: i64,
     pub conversation: bool,
     pub conversation_reason: Option<&'static str>,
-    /// The agent starts a new session without history it had (shown on screen still).
+    /// The agent starts a new session and does not remember the earlier messages.
     pub fresh: bool,
     /// Hand back to [`rewind_run`]: it refuses when the log changed since.
     pub fingerprint: String,
@@ -390,8 +390,6 @@ pub(crate) async fn rewind(
     let Some(LogCut { offset, conversation, quote_sets, refork, .. }) = cut.filter(|_| can) else {
         return Err(format!("cannot_rewind: {}", why.unwrap_or("not_in_log")));
     };
-    // The user undid turns: nothing may continue them by itself.
-    crate::runs::auto_send::cancel_pending(db, run_id).await;
     let path = facts.log.clone();
     let reforked = refork.is_some();
     // A new Claude session's running totals start at zero, so its first turn is not
@@ -402,11 +400,9 @@ pub(crate) async fn rewind(
     let baseline = match refork {
         Some(start) => {
             let carried = start.session_id.is_some();
-            tokio::task::spawn_blocking(move || super::rewind_fork::cut_log(&path, offset, &start, turn))
-                .await
-                .map_err(|e| e.to_string())??;
             let session = facts.session_id.as_deref();
-            super::rewind_fork::leave_session(db, run_id, &facts.project_id, &facts.engine, session).await;
+            let cut = move || super::rewind_fork::cut_log(&path, offset, &start, turn);
+            super::rewind_fork::refork(db, run_id, &facts.project_id, &facts.engine, session, cut).await?;
             Some(if carried { Baseline::unknown() } else { Baseline::fresh() })
         }
         None => {
@@ -418,6 +414,9 @@ pub(crate) async fn rewind(
             new_session.then(Baseline::fresh)
         }
     };
+    // The user undid turns: nothing may continue them by itself. Only once the
+    // log is cut, so a rewind that fails leaves them armed.
+    crate::runs::auto_send::cancel_pending(db, run_id).await;
     if let Some(baseline) = baseline.filter(|_| facts.engine == "claude") {
         if let Err(e) = super::model_usage::reset_baseline(db, run_id, &baseline).await {
             tracing::warn!(event = "run_usage_baseline_reset_failed", run_id = %run_id, error = %e);
@@ -720,3 +719,7 @@ mod flow_tests;
 #[cfg(test)]
 #[path = "rewind_fork_tests.rs"]
 mod fork_tests;
+
+#[cfg(test)]
+#[path = "rewind_refork_tests.rs"]
+mod refork_tests;

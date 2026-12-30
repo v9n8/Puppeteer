@@ -8,9 +8,13 @@
 //! fork-start path. A cut at the fork's first own turn is re-forked too: going
 //! back there in the fork's session would start it afresh and lose the copy.
 //!
-//! The fork boundary is the log's last fork record; older ones belong to an
-//! ancestor. A cut in an ancestor's part finds no turn of S before it, so the
-//! re-fork starts a new session, as does one at the log's first turn.
+//! Whether a cut is re-forked depends on the log's last fork record (the fork
+//! boundary); older ones belong to an ancestor. Which session it forks comes
+//! from the owner record, the first fork record after the kept prompt: that
+//! record forked the session holding the kept turn, so a cut in any ancestor's
+//! part re-forks that ancestor. A cut at the log's first turn, an owner that
+//! started without a session, or a kept part [`fork::analyze`] cannot carry
+//! starts a new session.
 
 use std::io::{BufReader, Read};
 use std::path::Path;
@@ -24,8 +28,11 @@ use crate::db::Db;
 /// What one pass over the log tells about the fork, if the run is one.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(super) struct ForkFacts {
-    /// The last fork record: its offset and what it started.
-    record: Option<(u64, ForkStart)>,
+    /// The offset of the last fork record.
+    record: Option<u64>,
+    /// The first fork record after the kept prompt: what it started holds the
+    /// kept turn (the owner).
+    owner: Option<ForkStart>,
     /// The first prompt after that record: the fork's first own turn.
     first_own: Option<u64>,
     /// The last prompt before the cut.
@@ -40,8 +47,12 @@ impl ForkFacts {
         let after = cut.is_some_and(|c| at >= c);
         if kind(v) == Some(fork::MARKER) {
             if let Ok(start) = serde_json::from_value(v.clone()) {
-                self.record = Some((at, start));
+                self.record = Some(at);
                 self.first_own = None;
+                // A cut in an ancestor's part finds its owner after the cut.
+                if self.owner.is_none() {
+                    self.owner = Some(start);
+                }
             }
         } else if is_prompt(v) {
             if self.record.is_some() && self.first_own.is_none() {
@@ -51,6 +62,7 @@ impl ForkFacts {
                 self.prompts_after += 1;
             } else {
                 self.kept_prompt = Some(at);
+                self.owner = None;
             }
         } else if after && init_session(v).is_some() {
             self.inits_after += 1;
@@ -60,8 +72,8 @@ impl ForkFacts {
     /// The prompt whose turn a re-fork at `cut` keeps through (None: no turn is
     /// kept); None when the cut lies in the fork's own turns, or the run is no fork.
     fn through(&self, cut: u64) -> Option<Option<u64>> {
-        let (at, _) = self.record.as_ref()?;
-        (cut < *at || self.first_own == Some(cut)).then_some(self.kept_prompt)
+        let at = self.record?;
+        (cut < at || self.first_own == Some(cut)).then_some(self.kept_prompt)
     }
 
     /// Whether going back to a new session (`new_session`) drops history the
@@ -71,16 +83,19 @@ impl ForkFacts {
     }
 }
 
-/// The record a rewind to `cut` writes instead of its own: the source session
+/// The record a rewind to `cut` writes instead of its own: the owner's session
 /// forked again through the last kept turn. None when the cut is not re-forked.
 pub(super) fn start(path: &Path, engine: &str, facts: &ForkFacts, cut: u64) -> std::io::Result<Option<ForkStart>> {
     if !matches!(engine, "claude" | "codex") {
         return Ok(None);
     }
-    let (Some(through), Some((_, old))) = (facts.through(cut), facts.record.as_ref()) else {
+    let Some(through) = facts.through(cut) else {
         return Ok(None);
     };
-    let (Some(kept), Some(source)) = (through, old.session_id.as_deref()) else {
+    let (Some(kept), Some(owner)) = (through, facts.owner.as_ref()) else {
+        return Ok(Some(ForkStart::default()));
+    };
+    let Some(source) = owner.session_id.as_deref() else {
         return Ok(Some(ForkStart::default()));
     };
     // Only the kept part is read again: what follows the cut is going.
@@ -88,7 +103,7 @@ pub(super) fn start(path: &Path, engine: &str, facts: &ForkFacts, cut: u64) -> s
     let cut_at = fork::analyze(BufReader::new(file.take(cut)), engine, Some(source), Some(kept))?;
     let mut start = cut_at.map(|c| c.start).unwrap_or_default();
     if start.session_id.is_some() {
-        start.transcript_path = old.transcript_path.clone();
+        start.transcript_path = owner.transcript_path.clone();
     }
     Ok(Some(start))
 }
@@ -104,20 +119,59 @@ pub(super) fn cut_log(path: &Path, offset: u64, start: &ForkStart, turn: i64) ->
     super::rewind::replace_tail(path, offset, &record)
 }
 
-/// The run leaves its own session after a re-fork: the next resume starts from
-/// the fork record, like a fork not started yet. The session and the earlier
-/// files of its chain are tombstoned, else the transcript watcher, finding no run
-/// for them, would import them as new session cards. A failure only leaves the
-/// session linked: the pending fork record still wins at resume ([`resume_source`]).
-pub(super) async fn leave_session(db: &Db, run_id: &str, project_id: &str, engine: &str, session: Option<&str>) {
-    if let Err(e) = leave(db, run_id, project_id, engine, session).await {
-        tracing::warn!(event = "run_refork_session_failed", run_id = %run_id, error = %e);
-    }
-}
+/// The error of every failed re-fork; its cause goes to the log only.
+const REFORK_FAILED: &str = "cannot_rewind: refork_failed";
 
-async fn leave(db: &Db, run_id: &str, project_id: &str, engine: &str, session: Option<&str>) -> Result<(), String> {
+/// Re-fork the run all or nothing: `cut` cuts the log and writes the re-fork
+/// record ([`cut_log`]), and the run leaves its own session, so its next resume
+/// starts from that record like a fork not started yet. The session and the
+/// earlier files of its chain are tombstoned, else the transcript watcher,
+/// finding no run for them, would import them as new session cards. The
+/// database statements run first, the log is cut only then, and the
+/// transaction commits after the cut: a failure before the commit leaves the
+/// log and the run as they were, and the rewind can be confirmed again.
+pub(super) async fn refork(
+    db: &Db,
+    run_id: &str,
+    project_id: &str,
+    engine: &str,
+    session: Option<&str>,
+    cut: impl FnOnce() -> Result<(), String> + Send + 'static,
+) -> Result<(), String> {
     // No Claude sync between the unlink and the tombstones, as for a delete.
     let _walks = crate::commands::session_continuation::purge_guard().await;
+    // On any error below the transaction is dropped uncommitted: it rolls back.
+    let tx = leave(db, run_id, project_id, engine, session).await.map_err(|e| failed(run_id, &e))?;
+    tokio::task::spawn_blocking(cut)
+        .await
+        .map_err(|e| e.to_string())
+        .and_then(|cut| cut)
+        .map_err(|e| failed(run_id, &e))?;
+    // The transaction holds the write lock already (WAL), so only an I/O error
+    // fails the commit. The log is cut then, so the rewind goes on as done (the
+    // caller's post-cut steps run); only the hand-off stays undone: the session
+    // may stay linked and untombstoned, and the pending fork record still wins
+    // at resume ([`resume_source`]). Undoing the cut would need a copy of the
+    // whole cut tail: not worth a disk failure.
+    if let Err(e) = tx.commit().await {
+        tracing::warn!(event = "run_refork_commit_failed", run_id = %run_id, error = %e);
+    }
+    Ok(())
+}
+
+fn failed(run_id: &str, e: &str) -> String {
+    tracing::warn!(event = "run_refork_failed", run_id = %run_id, error = %e);
+    REFORK_FAILED.into()
+}
+
+/// The statements of leaving the session, in a transaction not committed yet.
+async fn leave(
+    db: &Db,
+    run_id: &str,
+    project_id: &str,
+    engine: &str,
+    session: Option<&str>,
+) -> Result<sqlx::Transaction<'static, sqlx::Sqlite>, String> {
     let links = match session {
         Some(_) => crate::commands::transcript_chain::links(db, run_id).await?,
         None => Vec::new(),
@@ -148,7 +202,7 @@ async fn leave(db: &Db, run_id: &str, project_id: &str, engine: &str, session: O
         .execute(&mut *tx)
         .await
         .map_err(|e| e.to_string())?;
-    tx.commit().await.map_err(|e| e.to_string())
+    Ok(tx)
 }
 
 /// The session a resume goes on from, and its transcript: a pending fork
