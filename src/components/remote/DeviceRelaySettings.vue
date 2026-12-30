@@ -206,14 +206,9 @@ async function clearMasterPassword() {
           />
           <template v-if="status?.has_master_password">
             <span class="shrink-0 text-2xs text-success">{{ t('remote.settings.set') }}</span>
-            <button
-              type="button"
-              :disabled="savingMasterPw"
-              class="shrink-0 text-2xs text-muted-foreground hover:text-destructive transition-colors disabled:opacity-50"
-              @click="clearMasterPassword"
-            >
+            <Button variant="destructive-ghost" size="xs" class="shrink-0" :disabled="savingMasterPw" @click="clearMasterPassword">
               {{ t('common.clear') }}
-            </button>
+            </Button>
           </template>
         </div>
       </SettingsRow>

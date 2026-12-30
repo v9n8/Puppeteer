@@ -45,7 +45,8 @@
     "duplicate": "Same name as an item above",
     "rename": "Import under a new name",
     "overwrite": "Overwrite (old one to the Trash)",
-    "skip": "Skip it"
+    "skip": "Skip it",
+    "choiceLabel": "When the name is taken"
   },
   "nameError": {
     "empty": "Enter a name.",

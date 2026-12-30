@@ -61,6 +61,8 @@ const route = useRoute()
       :title="t('features.disabled.title')"
       :hint="t('features.disabled.body')"
     />
+    <!-- WindowsOverlay below still mounts here; its "Close all" asks through this host. -->
+    <ConfirmModal />
   </div>
 
   <!-- Each pop-out view sits in an error boundary: a render error shows a card

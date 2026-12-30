@@ -177,10 +177,10 @@ onUnmounted(() => { gen++ })
         </div>
         <div class="flex shrink-0 items-center justify-end gap-2 border-t border-border px-3 py-1 text-xs text-muted-foreground">
           <span>{{ t('files.viewer.sqlite.page', range) }}</span>
-          <Button variant="ghost" size="icon-xs" :aria-label="t('files.viewer.sqlite.prevPage')" :disabled="prev === null" @click="go(prev)">
+          <Button variant="ghost" size="icon-xs" :title="t('files.viewer.sqlite.prevPage')" :aria-label="t('files.viewer.sqlite.prevPage')" :disabled="prev === null" @click="go(prev)">
             <ChevronLeft class="h-3.5 w-3.5" />
           </Button>
-          <Button variant="ghost" size="icon-xs" :aria-label="t('files.viewer.sqlite.nextPage')" :disabled="next === null" @click="go(next)">
+          <Button variant="ghost" size="icon-xs" :title="t('files.viewer.sqlite.nextPage')" :aria-label="t('files.viewer.sqlite.nextPage')" :disabled="next === null" @click="go(next)">
             <ChevronRight class="h-3.5 w-3.5" />
           </Button>
         </div>

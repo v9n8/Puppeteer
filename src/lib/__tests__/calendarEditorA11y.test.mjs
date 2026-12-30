@@ -52,12 +52,18 @@ test('the event editor names every field through FormField', () => {
   assert.doesNotMatch(template(read('components/calendar/EventEditorModal.vue')), /<label\b/)
 })
 
-test('every label in the forms wraps the field it names', () => {
+test('every field of the forms is named: by its FormField, its own aria-label, or a label that wraps it', () => {
   for (const [path] of FORMS.filter(([p]) => !p.includes('EventEditorModal'))) {
-    const labels = template(read(path)).match(/<label\b[\s\S]*?<\/label>/g) ?? []
-    assert.ok(labels.length > 0, `${path}: has wrapping labels`)
+    const tpl = template(read(path))
+    const labels = tpl.match(/<label\b[\s\S]*?<\/label>/g) ?? []
     for (const label of labels) {
       assert.match(label, /<(Input|Textarea|input)\b/, `${path}: ${label.slice(0, 60)} wraps a field`)
+    }
+    const fields = [...tpl.matchAll(/<(Input|Textarea)\b[^>]*>/g)]
+    assert.ok(fields.length > 0, `${path}: has fields`)
+    for (const m of fields) {
+      const named = /\s:?aria-label=/.test(m[0]) || inSingleField(tpl, m.index) || labels.some((l) => l.includes(m[0]))
+      assert.ok(named, `${path}: ${m[0].slice(0, 40)} is named`)
     }
   }
 })

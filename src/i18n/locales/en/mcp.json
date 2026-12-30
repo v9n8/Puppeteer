@@ -141,6 +141,7 @@
   },
   "aiAdd": {
     "title": "Add with AI",
+    "inputLabel": "Setup instructions",
     "hint": "Paste an MCP server's setup instructions: a config block, an install command, or a README link (GitHub, npm). Whichever tool they were written for.",
     "placeholder": "For example: a JSON config block, an install command, or https://github.com/…/…",
     "privacy": "Known formats are read right here. Only text they miss goes to the AI, with tokens masked first.",

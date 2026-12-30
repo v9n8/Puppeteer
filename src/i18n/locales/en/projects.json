@@ -22,6 +22,7 @@
   "repositories": "Repositories",
   "autoDetected": "{count} auto-detected",
   "repoUrlPlaceholder": "Paste repo URL — github.com/owner/repo",
+  "repoUrlLabel": "Repository URL",
   "repoUrlHint": "Enter a GitHub or GitLab repo link, e.g. github.com/owner/repo",
   "alreadyAdded": "Already added",
   "removeRepo": "Remove repository",

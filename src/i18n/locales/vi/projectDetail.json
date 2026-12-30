@@ -57,6 +57,7 @@
   "projectNameLabel": "Tên Project",
   "pathLabel": "Đường dẫn",
   "repoUrlPlaceholder": "Dán URL repo — github.com/owner/repo",
+  "repoUrlLabel": "URL repository",
   "adding": "Đang thêm…",
   "alreadyAdded": "Đã thêm",
   "repoUrlHint": "Nhập link repo GitHub hoặc GitLab, ví dụ github.com/owner/repo",

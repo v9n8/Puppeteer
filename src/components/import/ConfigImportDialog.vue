@@ -305,10 +305,11 @@ function outcomeText(o: ImportOutcome): string {
       </p>
 
       <div v-if="sources.length > 0" class="flex flex-wrap items-center gap-2">
-        <label class="text-xs text-muted-foreground">{{ t('configImport.tool') }}</label>
-        <AppSelect v-model="adapter" :options="adapterOptions" class="w-44" />
-        <label class="ml-2 text-xs text-muted-foreground">{{ t('configImport.from') }}</label>
-        <AppSelect v-model="selectedKey" :options="sourceOptions" class="w-64" />
+        <!-- Inline toolbar: the caption sits beside its select, which carries the same text as its name. -->
+        <span class="text-xs text-muted-foreground" aria-hidden="true">{{ t('configImport.tool') }}</span>
+        <AppSelect v-model="adapter" :options="adapterOptions" class="w-44" :aria-label="t('configImport.tool')" />
+        <span class="ml-2 text-xs text-muted-foreground" aria-hidden="true">{{ t('configImport.from') }}</span>
+        <AppSelect v-model="selectedKey" :options="sourceOptions" class="w-64" :aria-label="t('configImport.from')" />
         <span v-if="selected" class="min-w-0 truncate text-2xs text-muted-foreground" :title="selected.root">
           {{ selected.root }}
         </span>
@@ -368,6 +369,7 @@ function outcomeText(o: ImportOutcome): string {
                     :options="conflictOptions(c.id)"
                     size="xs"
                     class="w-52"
+                    :aria-label="t('configImport.conflict.choiceLabel')"
                     @update:model-value="setChoice(c.id, { onConflict: $event as OnConflict })"
                   />
                 </template>

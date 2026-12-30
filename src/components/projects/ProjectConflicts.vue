@@ -6,7 +6,7 @@ import { formatDate, formatDateTime } from '@/lib/dateFormat'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { GitMerge, CheckCircle2 } from 'lucide-vue-next'
-import { Badge, Button, Card } from '@/components/ui'
+import { Badge, Button, Card, EmptyState } from '@/components/ui'
 import SyncDiffModal from '@/components/SyncDiffModal.vue'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useToast } from '@/composables/useToast'
@@ -114,10 +114,8 @@ function mtimeText(ms: number | null): string {
     </div>
 
     <!-- Nothing left to resolve -->
-    <div v-if="cards.length === 0" class="flex flex-col items-center gap-1.5 rounded-lg border border-border/60 px-4 py-10 text-center">
-      <CheckCircle2 class="h-5 w-5 text-success" />
-      <p class="text-sm font-medium">{{ t('projectDetail.noConflictsTitle') }}</p>
-      <p class="text-xs text-muted-foreground">{{ t('projectDetail.noConflictsHint') }}</p>
+    <div v-if="cards.length === 0" class="rounded-lg border border-border/60">
+      <EmptyState :icon="CheckCircle2" :title="t('projectDetail.noConflictsTitle')" :hint="t('projectDetail.noConflictsHint')" />
     </div>
 
     <Card v-for="c in cards" :key="c.id" class="@container border-warning/20" bodyClass="p-4">
@@ -126,7 +124,7 @@ function mtimeText(ms: number | null): string {
         <div class="min-w-0">
           <div class="flex flex-wrap items-center gap-1.5">
             <p class="break-all font-mono text-sm font-medium">{{ c.name }}</p>
-            <Badge tone="neutral" size="xs" class="uppercase tracking-wide">
+            <Badge tone="neutral" size="xs">
               {{ t(c.kind === 'skill' ? 'projectDetail.conflictSkillBadge' : 'projectDetail.conflictRuleBadge', { path: conflictPlace(c) }) }}
             </Badge>
           </div>

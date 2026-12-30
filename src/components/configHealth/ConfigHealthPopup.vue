@@ -6,7 +6,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { XCircle } from 'lucide-vue-next'
-import { Button, Modal } from '@/components/ui'
+import { Button, Modal, SectionLabel } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { usePrompt } from '@/composables/usePrompt'
 import { useImpactConfirm } from '@/composables/useImpactConfirm'
@@ -57,7 +57,7 @@ function openPage() {
     <div class="space-y-3 px-4 py-4">
       <p class="text-sm text-muted-foreground">{{ t('configHealth.popup.lead') }}</p>
       <div v-for="group in summary.groups" :key="group.projectId ?? ''">
-        <p class="text-2xs font-semibold uppercase tracking-wider text-muted-foreground">{{ groupName(group.projectId) }}</p>
+        <SectionLabel as="h4">{{ groupName(group.projectId) }}</SectionLabel>
         <ul class="mt-1 space-y-1">
           <li v-for="issue in group.issues" :key="issue.id" class="flex items-start gap-2 text-sm">
             <XCircle class="mt-0.5 h-4 w-4 shrink-0 text-destructive" aria-hidden="true" />

@@ -74,6 +74,7 @@ onMounted(async () => {
           type="text"
           class="flex-1 min-w-0 bg-transparent text-sm text-foreground placeholder:text-foreground/40 outline-none"
           :placeholder="kind === 'image' ? t('files.compare.searchPlaceholder') : t('files.compare.searchFiles')"
+          :aria-label="kind === 'image' ? t('files.compare.searchPlaceholder') : t('files.compare.searchFiles')"
           @keydown.enter="enterUnlessIme($event, flush)"
         />
       </label>

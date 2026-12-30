@@ -648,7 +648,7 @@ test('UR-36: explanation text on project, MCP, library, Slack, server and note s
   const tips = [
     ['projects/ProjectAccounts.vue', /<InfoTip\s+v-if="activeFilter !== 'all'"/],
     ['projects/ProjectFlags.vue', /<InfoTip :text="t\('sessionFlags\.project\.footer'/],
-    ['projects/ProjectOverview.vue', /<InfoTip :text="t\('projectDetail\.colorHint'\)"/],
+    ['projects/ProjectOverview.vue', /:tip="t\('projectDetail\.colorHint'\)"/],
     ['projects/ProjectServers.vue', /<InfoTip :text="t\('projectDetail\.toolPermsIntro'\)"/],
     ['projects/ProjectList.vue', /<InfoTip :text="t\('projects\.dotsLegend'\)"/],
     ['TodoChecklistPicker.vue', /<InfoTip :text="t\('run\.checklist\.hint'\)"/],
@@ -657,8 +657,9 @@ test('UR-36: explanation text on project, MCP, library, Slack, server and note s
     ['mcp/McpAiAddDialog.vue', /<InfoTip :text="`\$\{t\('mcp\.aiAdd\.runOnHint'\)\}\\n\$\{t\('mcp\.aiAdd\.privacy'\)\}`"/],
     ['slack/SlackAddDialog.vue', /:tip="linkTexts\.tipKeys\.map\(\(k\) => t\(k\)\)\.join\('\\n'\)"/],
     ['servers/ServerDetail.vue', /<InfoTip v-if="!isKey" :text="t\('servers\.editor\.agentHint'\)"/],
-    ['servers/ServerDetail.vue', /<InfoTip :text="t\('servers\.editor\.keyCopiedHint'\)"/],
-    ['servers/ServerDetail.vue', /<InfoTip :text="t\('servers\.editor\.passphraseHint'\)"/],
+    // A FormField's `tip` is the same InfoTip beside its label.
+    ['servers/ServerDetail.vue', /:tip="t\('servers\.editor\.keyCopiedHint'\)"/],
+    ['servers/ServerDetail.vue', /:tip="t\('servers\.editor\.passphraseHint'\)"/],
   ]
   for (const [file, re] of tips) assert.match(read(`../../components/${file}`), re, file)
   // The visible paragraphs are gone.

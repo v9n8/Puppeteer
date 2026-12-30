@@ -8,7 +8,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { RefreshCw } from 'lucide-vue-next'
-import { Badge, Banner, Button, Card, InfoTip, SegmentedControl, ToggleSwitch, type SegmentedOption } from '@/components/ui'
+import { Badge, Banner, Button, Card, InfoTip, SectionLabel, SegmentedControl, ToggleSwitch, type SegmentedOption } from '@/components/ui'
 import { useConnectionSources } from '@/components/settings/useConnectionSources'
 import { useToast } from '@/composables/useToast'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
@@ -175,15 +175,19 @@ function makeDefault(type: ProjectAccountType, account: AccountLike) {
 
       <div v-else class="mt-2 border-t border-border/50">
         <section v-for="g in groups" :key="g.type">
-          <h3
+          <div
             v-if="activeFilter === 'all'"
-            class="flex items-center gap-1.5 bg-muted/30 px-4 py-1.5 text-2xs font-medium uppercase tracking-wide text-muted-foreground"
+            class="bg-muted/30 px-4 py-1.5"
             :title="isLocked(g.type) ? t('projectDetail.lockedFeature') : undefined"
           >
-            <component :is="g.def.icon" class="h-3.5 w-3.5" />
-            {{ t(g.def.labelKey) }}
-            <span class="tabular-nums">{{ g.accounts.length }}</span>
-          </h3>
+            <SectionLabel>
+              <span class="flex items-center gap-1.5">
+                <component :is="g.def.icon" class="h-3.5 w-3.5" />
+                {{ t(g.def.labelKey) }}
+                <span class="tabular-nums">{{ g.accounts.length }}</span>
+              </span>
+            </SectionLabel>
+          </div>
           <p v-if="g.accounts.length === 0" class="px-4 py-5 text-center text-xs text-muted-foreground">
             {{ t(`projectDetail.${CONFIG[g.type].empty}`) }}
           </p>
@@ -196,7 +200,7 @@ function makeDefault(type: ProjectAccountType, account: AccountLike) {
                     v-if="account.id === defaultId(g.type)"
                     tone="primary"
                     size="xs"
-                    class="shrink-0 uppercase tracking-wide"
+                    class="shrink-0"
                   >{{ t('projectDetail.defaultAccount') }}</Badge>
                   <button
                     v-else-if="accountView(g.type, account).checked"

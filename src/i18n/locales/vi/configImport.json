@@ -45,7 +45,8 @@
     "duplicate": "Trùng tên với mục ở trên",
     "rename": "Nhập với tên mới",
     "overwrite": "Ghi đè (bản cũ vào Thùng rác)",
-    "skip": "Bỏ qua"
+    "skip": "Bỏ qua",
+    "choiceLabel": "Khi tên đã có"
   },
   "nameError": {
     "empty": "Nhập tên.",

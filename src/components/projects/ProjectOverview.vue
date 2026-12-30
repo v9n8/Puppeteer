@@ -10,7 +10,7 @@ import { useOpenExternal } from '@/composables/useOpenExternal'
 import {
   AlertTriangle, BarChart3, Cloud, CloudCog, ExternalLink, Github, Gitlab, GitBranch, HardDrive, Plus, Trash2,
 } from 'lucide-vue-next'
-import { Badge, Button, InfoTip, Input, Skeleton } from '@/components/ui'
+import { Badge, Button, FormField, Input, Skeleton } from '@/components/ui'
 import ColorSwatchGrid from '@/components/ColorSwatchGrid.vue'
 import DetailSection from '@/components/listDetail/DetailSection.vue'
 import ProjectHealthCard from '@/components/projects/ProjectHealthCard.vue'
@@ -368,20 +368,15 @@ async function remove() {
     <ProjectHealthCard :project="project" @open="emit('open', $event)" />
 
     <DetailSection :title="t('projectDetail.general')">
-      <div class="max-w-lg space-y-4">
-        <div class="space-y-1.5">
-          <label class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">{{ t('projectDetail.projectNameLabel') }}</label>
+      <div class="flex max-w-lg flex-col gap-3">
+        <FormField :label="t('projectDetail.projectNameLabel')">
           <Input :model-value="editName" size="sm" @update:model-value="onNameInput" />
-        </div>
-        <div class="space-y-1.5">
-          <div class="flex items-center gap-1.5">
-            <label class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">{{ t('projectDetail.colorLabel') }}</label>
-            <InfoTip :text="t('projectDetail.colorHint')" />
-          </div>
+        </FormField>
+        <!-- Colour, icon and path have no single input, so each field names its group. -->
+        <FormField group :label="t('projectDetail.colorLabel')" :tip="t('projectDetail.colorHint')">
           <ColorSwatchGrid :selected="projectColor(project.color)" @select="pickColor" />
-        </div>
-        <div class="space-y-1.5">
-          <label class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">{{ t('projectDetail.iconLabel') }}</label>
+        </FormField>
+        <FormField group :label="t('projectDetail.iconLabel')">
           <div class="flex flex-wrap items-center gap-1">
             <button
               v-for="icon in [null, ...PROJECT_ICONS]"
@@ -399,11 +394,10 @@ async function remove() {
               <component :is="projectIcon(icon)" class="h-3.5 w-3.5" />
             </button>
           </div>
-        </div>
-        <div class="space-y-1.5">
-          <label class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">{{ t('projectDetail.pathLabel') }}</label>
+        </FormField>
+        <FormField group :label="t('projectDetail.pathLabel')">
           <p class="text-2xs text-muted-foreground font-mono break-all">{{ project.path }}</p>
-        </div>
+        </FormField>
       </div>
     </DetailSection>
 
@@ -439,6 +433,7 @@ async function remove() {
                 type="text"
                 size="sm"
                 class="pl-8"
+                :aria-label="t('projectDetail.repoUrlLabel')"
                 :placeholder="t('projectDetail.repoUrlPlaceholder')"
                 @keydown.enter="enterUnlessIme($event, () => canAddRepo && handleAddRepo())"
               />
@@ -499,6 +494,7 @@ async function remove() {
               size="icon-sm"
               class="shrink-0"
               :title="t('projectDetail.removeRepo')"
+              :aria-label="t('projectDetail.removeRepo')"
               @click="handleRemoveRepo(repo)"
             >
               <Trash2 class="h-3.5 w-3.5" />

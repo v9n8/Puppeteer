@@ -16,7 +16,7 @@ import {
   AlertCircle, AlertTriangle, CheckCircle2, Copy, Download, MoreHorizontal, Plug, Plus, Trash2, X, XCircle,
 } from 'lucide-vue-next'
 import {
-  AppSelect, Badge, Banner, Button, DropdownItem, DropdownMenu, DropdownSeparator, InfoTip, Input, ToggleSwitch, Textarea, Spinner,
+  AppSelect, Badge, Banner, Button, DropdownItem, DropdownMenu, DropdownSeparator, FormField, InfoTip, Input, ToggleSwitch, Textarea, Spinner,
 } from '@/components/ui'
 import DetailHeader from '@/components/listDetail/DetailHeader.vue'
 import DetailSection from '@/components/listDetail/DetailSection.vue'
@@ -86,7 +86,18 @@ const dirty = computed(() => formSnapshot(form.value, isNew.value) !== baseline.
 const saving = ref(false)
 const testing = ref(false)
 const testResult = ref<TestConnectionResult | null>(null)
-const validationError = ref<string | null>(null)
+const validationError = ref<FormError | null>(null)
+// Errors of a single field show on that field; the env / header row errors have
+// no field of their own and stay in the Banner under the header.
+const ERROR_FIELD: Record<string, 'name' | 'command' | 'url'> = {
+  nameRequired: 'name',
+  nameFormat: 'name',
+  commandRequired: 'command',
+  urlRequired: 'url',
+}
+const rowError = computed(() =>
+  validationError.value && !ERROR_FIELD[validationError.value.key] ? errorText(validationError.value) : null,
+)
 
 const remote = computed(() => isRemote(form.value.transport))
 const isSse = computed(() => form.value.transport === 'sse')
@@ -119,6 +130,11 @@ watch(
 
 function errorText(err: FormError): string {
   return t(`mcp.editor.validation.${err.key}`, err.params ?? {})
+}
+
+function fieldError(field: 'name' | 'command' | 'url'): string | null {
+  const err = validationError.value
+  return err && ERROR_FIELD[err.key] === field ? errorText(err) : null
 }
 
 function toggleEnabled() {
@@ -165,7 +181,7 @@ async function save() {
   if (!dirty.value || saving.value) return
   const err = validateForm(form.value)
   if (err) {
-    validationError.value = errorText(err)
+    validationError.value = err
     return
   }
   validationError.value = null
@@ -289,12 +305,13 @@ defineExpose({ dirty })
     </Banner>
 
     <Banner
-      v-if="validationError"
+      v-if="rowError"
       tone="warning"
       :icon="AlertCircle"
+      live
       class="shrink-0 rounded-none border-x-0 border-t-0 px-3 text-xs"
     >
-      <p class="truncate" :title="validationError">{{ validationError }}</p>
+      <p class="truncate" :title="rowError">{{ rowError }}</p>
     </Banner>
 
     <!-- Test connection result, under the header so it shows wherever the form is scrolled. -->
@@ -342,46 +359,40 @@ defineExpose({ dirty })
         <McpSlackDm v-if="server && isSlackServer(server) && features.isOn('integrations.slack')" />
 
         <DetailSection :title="t('mcp.editor.general')" :hint="t('mcp.detail.generalHint')">
-          <label class="flex flex-col gap-1.5">
-            <span class="text-2xs font-medium text-muted-foreground">{{ t('mcp.editor.name') }}</span>
+          <FormField :label="t('mcp.editor.name')" :error="fieldError('name')">
             <Input v-model="form.name" size="sm" :placeholder="t('mcp.editor.namePlaceholder')" class="font-mono" />
-          </label>
-          <label class="flex flex-col gap-1.5">
-            <span class="text-2xs font-medium text-muted-foreground">{{ t('mcp.editor.description') }}</span>
+          </FormField>
+          <FormField :label="t('mcp.editor.description')">
             <Input v-model="form.description" size="sm" :placeholder="t('mcp.editor.descriptionPlaceholder')" />
-          </label>
-          <div class="space-y-1.5">
-            <span class="text-2xs font-medium text-muted-foreground">{{ t('mcp.editor.transport') }}</span>
+          </FormField>
+          <FormField :label="t('mcp.editor.transport')">
             <AppSelect
               size="sm"
-              :aria-label="t('mcp.editor.transport')"
               :model-value="form.transport"
               :options="transportOptions"
               @update:model-value="(v: string) => (form.transport = v as McpTransport)"
             />
-            <p v-if="isSse" class="flex items-center gap-1 text-2xs text-warning">
+            <p v-if="isSse" class="mt-1 flex items-center gap-1 text-2xs text-warning">
               <AlertTriangle class="h-3 w-3 shrink-0" />
               {{ t('mcp.editor.sseWarning') }}
             </p>
-          </div>
+          </FormField>
         </DetailSection>
 
         <!-- stdio: the process to spawn -->
         <template v-if="!remote">
           <DetailSection :title="t('mcp.editor.process')">
-            <label class="flex flex-col gap-1.5">
-              <span class="text-2xs font-medium text-muted-foreground">{{ t('mcp.editor.command') }}</span>
+            <FormField :label="t('mcp.editor.command')" :error="fieldError('command')">
               <Input v-model="form.command" size="sm" :placeholder="t('mcp.editor.commandPlaceholder')" class="font-mono" />
-            </label>
-            <label class="flex flex-col gap-1.5">
-              <span class="text-2xs font-medium text-muted-foreground">{{ t('mcp.editor.args') }}</span>
+            </FormField>
+            <FormField :label="t('mcp.editor.args')">
               <Textarea
                 v-model="form.argsText"
                 rows="3"
                 placeholder="-y&#10;@modelcontextprotocol/server-filesystem"
                 class="font-mono"
               />
-            </label>
+            </FormField>
           </DetailSection>
 
           <DetailSection :title="t('mcp.editor.environment')" :hint="t('mcp.detail.secretsHint')">
@@ -423,10 +434,9 @@ defineExpose({ dirty })
         <!-- http / sse: the endpoint -->
         <template v-else>
           <DetailSection :title="t('mcp.editor.endpoint')">
-            <label class="flex flex-col gap-1.5">
-              <span class="text-2xs font-medium text-muted-foreground">{{ t('mcp.editor.url') }}</span>
+            <FormField :label="t('mcp.editor.url')" :error="fieldError('url')">
               <Input v-model="form.url" size="sm" :placeholder="t('mcp.editor.urlPlaceholder')" class="font-mono" />
-            </label>
+            </FormField>
           </DetailSection>
 
           <DetailSection :title="t('mcp.editor.headers')" :hint="t('mcp.detail.secretsHint')">

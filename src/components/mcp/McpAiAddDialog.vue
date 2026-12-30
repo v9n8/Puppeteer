@@ -7,7 +7,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { backendErrorText } from '@/lib/backendError'
 import { Sparkles } from 'lucide-vue-next'
-import { AppSelect, Banner, Button, InfoTip, Modal, Spinner, Textarea } from '@/components/ui'
+import { AppSelect, Badge, Banner, Button, FormField, InfoTip, Modal, SectionLabel, Spinner, Textarea } from '@/components/ui'
 import { useMcpServersStore, type McpSetupTarget, type PastedServer } from '@/stores/mcpServers'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useClaudeAccountsStore } from '@/stores/claudeAccounts'
@@ -134,18 +134,18 @@ function onKeydown(e: KeyboardEvent) {
         v-model="text"
         rows="8"
         class="font-mono text-xs"
+        :aria-label="t('mcp.aiAdd.inputLabel')"
         :placeholder="t('mcp.aiAdd.placeholder')"
         :disabled="reading"
         @keydown="onKeydown"
       />
       <div class="space-y-1.5">
         <div class="flex items-center gap-1.5">
-          <span class="text-xs font-medium">{{ t('mcp.aiAdd.runOn') }}</span>
+          <SectionLabel as="h4">{{ t('mcp.aiAdd.runOn') }}</SectionLabel>
           <InfoTip :text="`${t('mcp.aiAdd.runOnHint')}\n${t('mcp.aiAdd.privacy')}`" />
         </div>
         <div class="grid grid-cols-3 gap-2">
-          <label class="min-w-0 space-y-1">
-            <span class="text-2xs text-muted-foreground">{{ t('settings.ai.defaultEngine') }}</span>
+          <FormField :label="t('settings.ai.defaultEngine')">
             <AppSelect
               size="sm"
               :model-value="target.engine"
@@ -153,15 +153,13 @@ function onKeydown(e: KeyboardEvent) {
               :disabled="reading"
               @update:model-value="pickEngine($event === 'codex' ? 'codex' : 'claude')"
             />
-          </label>
-          <label class="min-w-0 space-y-1">
-            <span class="text-2xs text-muted-foreground">{{ t('settings.engines.models') }}</span>
+          </FormField>
+          <FormField :label="t('settings.engines.models')">
             <AppSelect v-model="target.model" size="sm" :options="modelOptions" :disabled="reading" />
-          </label>
-          <label class="min-w-0 space-y-1">
-            <span class="text-2xs text-muted-foreground">{{ t('settings.engines.accounts') }}</span>
+          </FormField>
+          <FormField :label="t('settings.engines.accounts')">
             <AppSelect v-model="target.accountId" size="sm" :options="accountOptions" :disabled="reading" />
-          </label>
+          </FormField>
         </div>
       </div>
 
@@ -177,9 +175,7 @@ function onKeydown(e: KeyboardEvent) {
           @click="pick(s)"
         >
           <span class="font-mono text-sm font-medium">{{ s.name }}</span>
-          <span class="shrink-0 rounded bg-muted px-1 text-2xs font-semibold uppercase tracking-wide text-muted-foreground">
-            {{ s.transport }}
-          </span>
+          <Badge tone="neutral" size="xs" class="shrink-0">{{ s.transport }}</Badge>
           <span class="min-w-0 flex-1 truncate font-mono text-2xs text-muted-foreground">
             {{ s.url ?? [s.command, ...s.args].join(' ') }}
           </span>

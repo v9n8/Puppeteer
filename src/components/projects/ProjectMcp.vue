@@ -7,7 +7,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Server } from 'lucide-vue-next'
-import { Badge, Banner, Card, CountPill, Skeleton, ToggleSwitch } from '@/components/ui'
+import { Badge, Banner, Card, CountPill, SectionLabel, Skeleton, ToggleSwitch } from '@/components/ui'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useToast } from '@/composables/useToast'
 import { composerDefaults } from '@/lib/composerChips'
@@ -144,7 +144,7 @@ watch(() => mcpStore.revision, () => { void loadProjectMcpServers() })
 
     <!-- Built-in servers (on by default; off per project) -->
     <div v-if="!loadingMcp && builtinMcp.length" class="divide-y divide-border/50 border-b border-border/50">
-      <h3 class="px-4 pt-3 pb-1 text-2xs font-medium uppercase tracking-wide text-muted-foreground">{{ t('projectDetail.mcpBuiltinGroup') }}</h3>
+      <div class="px-4 pt-3 pb-1"><SectionLabel>{{ t('projectDetail.mcpBuiltinGroup') }}</SectionLabel></div>
       <div
         v-for="item in builtinMcp"
         :key="item.name"
@@ -153,7 +153,7 @@ watch(() => mcpStore.revision, () => { void loadProjectMcpServers() })
         <div class="flex-1 min-w-0">
           <div class="flex items-center gap-1.5 flex-wrap">
             <p class="text-xs font-medium font-mono truncate">{{ item.name }}</p>
-            <Badge tone="neutral" size="xs" class="shrink-0 uppercase tracking-wide">{{ t('projectDetail.builtinMcp') }}</Badge>
+            <Badge tone="neutral" size="xs" class="shrink-0">{{ t('projectDetail.builtinMcp') }}</Badge>
             <template v-if="!item.enabled_globally">
               <Badge tone="neutral" size="xs" class="shrink-0" :title="t('projectDetail.builtinMcpOffGloballyTitle')">{{ t('projectDetail.offAppWide') }}</Badge>
               <RouterLink :to="serverLocation(BUILTIN_PREFIX + item.name)" class="shrink-0 text-2xs text-primary hover:underline">{{ t('projectDetail.turnOnInSettings') }}</RouterLink>
@@ -194,7 +194,7 @@ watch(() => mcpStore.revision, () => { void loadProjectMcpServers() })
 
     <!-- Server list with on/off toggles -->
     <div v-else class="divide-y divide-border/50">
-      <h3 class="px-4 pt-3 pb-1 text-2xs font-medium uppercase tracking-wide text-muted-foreground">{{ t('projectDetail.mcpOwnGroup') }}</h3>
+      <div class="px-4 pt-3 pb-1"><SectionLabel>{{ t('projectDetail.mcpOwnGroup') }}</SectionLabel></div>
       <div
         v-for="server in mcpServers"
         :key="server.id"
@@ -203,7 +203,7 @@ watch(() => mcpStore.revision, () => { void loadProjectMcpServers() })
         <div class="flex-1 min-w-0">
           <div class="flex items-center gap-1.5 flex-wrap">
             <p class="text-xs font-medium font-mono truncate">{{ server.name }}</p>
-            <Badge tone="neutral" size="xs" class="shrink-0 uppercase tracking-wide">{{ isConnectorServer(server) ? t('mcp.discovery.transport.connector') : server.transport }}</Badge>
+            <Badge tone="neutral" size="xs" class="shrink-0">{{ isConnectorServer(server) ? t('mcp.discovery.transport.connector') : server.transport }}</Badge>
             <template v-if="!server.enabled">
               <Badge tone="neutral" size="xs" class="shrink-0">{{ t('projectDetail.offAppWide') }}</Badge>
               <RouterLink :to="serverLocation(server.id)" class="shrink-0 text-2xs text-primary hover:underline">{{ t('projectDetail.turnOnInSettings') }}</RouterLink>

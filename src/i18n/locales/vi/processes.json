@@ -87,6 +87,7 @@
   },
   "devServers": {
     "title": "Dev server",
+    "projectLabel": "Project",
     "hint": "Do Project khai báo trong .puppeteer/dev-servers.json. Chạy mà không có token của bạn trong biến môi trường.",
     "noProjects": "Thêm một Project để dùng dev server của nó.",
     "missing": "Project này chưa khai báo dev server nào. Tạo {path} để khởi động chúng theo tên, ở đây hoặc từ agent:",

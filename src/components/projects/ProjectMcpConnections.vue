@@ -10,7 +10,7 @@ import { computed, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { ArrowRight, Globe, RefreshCw } from 'lucide-vue-next'
-import { Banner, Button, Card, CountPill, Skeleton } from '@/components/ui'
+import { Banner, Button, Card, CountPill, SectionLabel, Skeleton } from '@/components/ui'
 import McpDiscoveryRows from '@/components/settings/McpDiscoveryRows.vue'
 import { blockedCountOf, projectSections } from '@/lib/mcpDiscovery'
 import { settingsLocation } from '@/lib/settingsSections'
@@ -87,10 +87,12 @@ const SUGGESTIONS = settingsLocation({ section: 'mcp' }, { tab: 'suggested' })
       <Skeleton v-for="i in 2" :key="i" class="h-8 rounded" />
     </div>
     <div v-for="section in sections" v-else :key="section.key" class="border-t border-border/50">
-      <h3 class="flex items-center gap-1.5 px-4 pt-3 pb-1 text-2xs font-medium uppercase tracking-wide text-muted-foreground">
-        {{ section.key === 'project' ? t('mcp.discovery.groupProject') : t('mcp.discovery.groupGlobal') }}
-        <span class="font-normal normal-case tracking-normal">· {{ t('mcp.discovery.blockedCount', { count: blockedCountOf(section.rows) }) }}</span>
-      </h3>
+      <div class="px-4 pt-3 pb-1">
+        <SectionLabel>
+          {{ section.key === 'project' ? t('mcp.discovery.groupProject') : t('mcp.discovery.groupGlobal') }}
+          <span class="font-normal">· {{ t('mcp.discovery.blockedCount', { count: blockedCountOf(section.rows) }) }}</span>
+        </SectionLabel>
+      </div>
       <McpDiscoveryRows
         :rows="section.rows"
         :profiles="section.key === 'global' && view ? view.profiles : []"

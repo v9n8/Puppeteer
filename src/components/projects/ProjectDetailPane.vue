@@ -183,6 +183,7 @@ async function toggleHidden() {
         </p>
         <template #actions>
           <button
+            type="button"
             class="min-h-7 cursor-pointer text-xs font-medium text-warning hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             @click="openSection('conflicts')"
           >

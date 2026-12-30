@@ -11,7 +11,7 @@ import {
   Activity, AlertTriangle, ArrowUpRight, CircleCheck, CircleSlash, CircleStop, CircleX, Ellipsis,
   LoaderCircle, Network, ShieldAlert,
 } from 'lucide-vue-next'
-import { AppSelect, Button, Checkbox, DropdownItem, DropdownMenu, EmptyState, InfoTip, SegmentedControl, Skeleton } from '@/components/ui'
+import { AppSelect, Button, Checkbox, DropdownItem, DropdownMenu, EmptyState, InfoTip, SegmentedControl, Skeleton, Spinner } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { useRunningRows } from '@/composables/useRunningRows'
@@ -288,7 +288,8 @@ defineExpose({ canStopAll, stopAll })
                 />
               </label>
               <span class="flex w-[108px] shrink-0 items-center gap-1.5 text-xs font-medium @max-[60rem]:w-5" :class="STATUS_TONE[r.status]" :title="statusLabel(r)">
-                <component :is="STATUS_ICON[r.status]" class="h-4 w-4 shrink-0" :class="r.status === 'run' && 'animate-spin'" />
+                <Spinner v-if="r.status === 'run'" size="md" class="shrink-0" />
+                <component :is="STATUS_ICON[r.status]" v-else class="h-4 w-4 shrink-0" />
                 <span class="truncate @max-[60rem]:hidden">{{ statusLabel(r) }}</span>
               </span>
               <span class="min-w-0 flex-1">
@@ -357,7 +358,8 @@ defineExpose({ canStopAll, stopAll })
               class="flex min-h-[44px] min-w-0 items-center gap-2 border-t border-border py-1.5 pl-12 pr-3 hover:bg-accent/50"
             >
               <span class="flex w-[108px] shrink-0 items-center gap-1.5 text-xs font-medium @max-[60rem]:w-5" :class="STATUS_TONE[w.status]" :title="statusLabel(w)">
-                <component :is="STATUS_ICON[w.status]" class="h-4 w-4 shrink-0" :class="w.status === 'run' && 'animate-spin'" />
+                <Spinner v-if="w.status === 'run'" size="md" class="shrink-0" />
+                <component :is="STATUS_ICON[w.status]" v-else class="h-4 w-4 shrink-0" />
                 <span class="truncate @max-[60rem]:hidden">{{ statusLabel(w) }}</span>
               </span>
               <span class="min-w-0 flex-1">

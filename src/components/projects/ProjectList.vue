@@ -5,8 +5,8 @@
 // reorder. Same look as listDetail/ListDetailSidebar, which cannot drag.
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Eye, EyeOff, GripVertical, Plus, RotateCw, Search, X } from 'lucide-vue-next'
-import { Badge, Banner, Button, InfoTip, Input, Skeleton } from '@/components/ui'
+import { Eye, EyeOff, FolderOpen, GripVertical, Plus, RotateCw, Search, X } from 'lucide-vue-next'
+import { Badge, Banner, Button, EmptyState, InfoTip, Input, Skeleton } from '@/components/ui'
 import { listPaneHeadClass, rowClass, rowListClass, rowSubClass, rowTitleClass } from '@/components/listDetail/rowStyles'
 import { useDragSort } from '@/composables/useDragSort'
 import { projectIcon, projectTileClass } from '@/lib/projectAppearance'
@@ -69,12 +69,13 @@ function onListClickCapture(e: MouseEvent) {
           <Search
             class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
           />
-          <Input v-model="search" class="pl-8 pr-7" :placeholder="t('projects.searchPlaceholder')" />
+          <Input v-model="search" class="pl-8 pr-7" :aria-label="t('projects.searchPlaceholder')" :placeholder="t('projects.searchPlaceholder')" />
           <button
             v-if="search"
             type="button"
             class="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer text-muted-foreground hover:text-foreground"
             :title="t('common.clear')"
+            :aria-label="t('common.clear')"
             @click="search = ''"
           >
             <X class="h-3.5 w-3.5" />
@@ -121,20 +122,19 @@ function onListClickCapture(e: MouseEvent) {
       <div v-if="loading && projects.length === 0" class="space-y-1 px-1">
         <Skeleton v-for="i in 5" :key="i" class="h-12" />
       </div>
-      <div v-else-if="emptyStore && !error" class="px-3 py-8 text-center">
-        <p class="text-xs text-muted-foreground">{{ t('projects.emptyTitle') }}</p>
-        <p class="mt-1 text-2xs text-muted-foreground">{{ t('projects.emptyHint') }}</p>
-      </div>
-      <div v-else-if="projects.length === 0 && !error" class="px-3 py-8 text-center">
-        <p class="text-xs text-muted-foreground">{{ t('projects.allHiddenTitle') }}</p>
-        <Button class="mt-3" variant="outline" size="xs" @click="showHidden = true">
+      <EmptyState
+        v-else-if="emptyStore && !error"
+        :icon="FolderOpen"
+        :title="t('projects.emptyTitle')"
+        :hint="t('projects.emptyHint')"
+      />
+      <EmptyState v-else-if="projects.length === 0 && !error" :icon="EyeOff" :title="t('projects.allHiddenTitle')">
+        <Button class="mt-1.5" variant="outline" size="xs" @click="showHidden = true">
           <Eye class="h-3 w-3" />
           {{ t('projects.showHidden', { count: hiddenCount }) }}
         </Button>
-      </div>
-      <p v-else-if="rows.length === 0 && !error" class="px-3 py-8 text-center text-2xs text-muted-foreground">
-        {{ t('common.noResults') }}
-      </p>
+      </EmptyState>
+      <EmptyState v-else-if="rows.length === 0 && !error" :icon="Search" :title="t('common.noResults')" />
 
       <ul v-else ref="listRef" :class="rowListClass" @click.capture="onListClickCapture">
         <li

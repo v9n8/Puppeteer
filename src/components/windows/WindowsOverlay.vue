@@ -8,13 +8,14 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
-import { Minus, Search, SquareArrowDownLeft, SquareArrowOutUpRight, TriangleAlert, X } from 'lucide-vue-next'
-import { Button, ContextMenu, DropdownItem, DropdownSeparator } from '@/components/ui'
+import { AppWindow, Minus, Search, SquareArrowDownLeft, SquareArrowOutUpRight, TriangleAlert, X } from 'lucide-vue-next'
+import { Button, ContextMenu, DropdownItem, DropdownSeparator, EmptyState, SegmentedControl, type SegmentedOption } from '@/components/ui'
 import WindowCard, { type MarkClick } from '@/components/windows/WindowCard.vue'
 import WindowsDropStrip from '@/components/windows/WindowsDropStrip.vue'
 import WindowsSelectionBar from '@/components/windows/WindowsSelectionBar.vue'
 import { useWindowsDrag } from '@/components/windows/useWindowsDrag'
 import { useWindowsMarquee } from '@/components/windows/useWindowsMarquee'
+import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { IS_MAC, effectiveKeymap, hasNativeMenu } from '@/lib/appMenu'
 import { isImeKey } from '@/lib/imeKey'
@@ -38,6 +39,7 @@ const props = withDefaults(defineProps<{
 
 const { t } = useI18n()
 const { toast } = useToast()
+const { confirm } = useConfirm()
 const store = useOpenWindowsStore()
 
 const query = ref('')
@@ -91,6 +93,10 @@ const confirmTitle = computed(() =>
   confirmClose.value === 'marked'
     ? t('windows.confirm.titleSome', { count: closeLabels.value.length }, closeLabels.value.length)
     : t('windows.confirm.title'),
+)
+
+const groupOptions = computed<SegmentedOption<GroupBy>[]>(() =>
+  (['type', 'project'] as const).map((mode) => ({ value: mode, label: t(`windows.by.${mode}`) })),
 )
 
 function groupName(g: { key: string; isNone: boolean }): string {
@@ -191,6 +197,23 @@ async function minimizeCard(label: string) {
 async function mergeCard(label: string) {
   await requestMergeBack(label)
   close()
+}
+
+/**
+ * The close question, in the app's confirm dialog: it stacks over this layer (lib/modalStack), so it
+ * keeps Tab inside and its Esc closes only the question. Reopening the layer meanwhile drops the answer.
+ */
+async function askClose(which: 'all' | 'marked') {
+  confirmClose.value = which
+  const count = closeLabels.value.length
+  const ok = await confirm({
+    title: confirmTitle.value,
+    message: t(closeLabels.value.includes(store.here) ? 'windows.confirm.bodyHere' : 'windows.confirm.body', { count }, count),
+    confirmLabel: t('windows.confirm.action', { count }, count),
+    cancelLabel: t('windows.confirm.cancel'),
+  })
+  if (ok && confirmClose.value === which) await closeWindows()
+  else confirmClose.value = null
 }
 
 /** After the close question: every window, or the marked ones (the layer stays for the rest then). */
@@ -326,13 +349,6 @@ function onKeydown(e: KeyboardEvent) {
   if (drag.value || selectBox.value) return
   // A dialog or menu on top takes its own keys (the context menu closes on Esc itself).
   if (menu.value) return
-  if (confirmClose.value) {
-    if (e.key === 'Escape') {
-      e.preventDefault()
-      confirmClose.value = null
-    }
-    return
-  }
   if (e.key === 'Escape') {
     e.preventDefault()
     // Closing takes the layer off the stack in a microtask that runs before a dialog
@@ -434,17 +450,7 @@ onBeforeUnmount(() => {
           />
         </label>
 
-        <div class="flex h-[30px] shrink-0 gap-0.5 rounded-md border border-border bg-muted p-0.5 text-sm font-normal" role="group">
-          <button
-            v-for="mode in (['type', 'project'] as const)"
-            :key="mode"
-            type="button"
-            class="h-6 cursor-pointer rounded px-2.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            :class="groupBy === mode ? 'bg-card text-foreground shadow-sm ring-1 ring-border' : 'text-muted-foreground hover:text-foreground'"
-            :aria-pressed="groupBy === mode"
-            @click="groupBy = mode"
-          >{{ t(`windows.by.${mode}`) }}</button>
-        </div>
+        <SegmentedControl v-model="groupBy" :options="groupOptions" :stretch="false" />
 
         <span class="flex-1" />
         <!-- Under 1100px both take their short label (the full one is in the tooltip), so the header stays one row at 900. -->
@@ -464,7 +470,7 @@ onBeforeUnmount(() => {
           size="sm"
           :disabled="!canCloseAny"
           :title="`${t('windows.closeAll')} · ${t('windows.closeAllTip')}`"
-          @click="confirmClose = 'all'"
+          @click="askClose('all')"
         >
           <X class="h-4 w-4" aria-hidden="true" />
           <span class="max-[1100px]:hidden">{{ t('windows.closeAll') }}</span>
@@ -491,11 +497,10 @@ onBeforeUnmount(() => {
         :class="drag ? 'cursor-grabbing select-none' : selectBox ? 'select-none' : ''"
         @pointerdown="onGridPointerDown"
       >
-        <p v-if="total === 0" class="py-10 text-center text-sm text-muted-foreground">{{ t('windows.empty') }}</p>
-        <p v-else-if="flat.length === 0" class="py-10 text-center text-sm text-muted-foreground">
-          {{ t('windows.noMatch', { query: query.trim() }) }}
+        <EmptyState v-if="total === 0" :icon="AppWindow" :hint="t('windows.empty')" />
+        <EmptyState v-else-if="flat.length === 0" :icon="Search" :title="t('windows.noMatch', { query: query.trim() })">
           <Button variant="ghost" size="sm" @click="query = ''">{{ t('windows.clearFilter') }}</Button>
-        </p>
+        </EmptyState>
         <template v-else>
         <WindowsDropStrip :dragged="dragged.length" :mergeable="dragged.filter((c) => c.canMerge).length" :name="dragLead?.title ?? ''" />
         <section v-for="g in groups" :key="g.key" class="mb-4 last:mb-0">
@@ -543,7 +548,7 @@ onBeforeUnmount(() => {
         :boxing="!!selectBox"
         @merge="mergeWindows(marks)"
         @minimize="minimizeMarked"
-        @close="confirmClose = 'marked'"
+        @close="askClose('marked')"
         @clear="clearMarks"
       />
       <!-- A rule between hints. The row is pulled left by one gap under a clipping box, so the
@@ -599,18 +604,5 @@ onBeforeUnmount(() => {
         </DropdownItem>
       </template>
     </ContextMenu>
-
-    <div v-if="confirmClose" class="absolute inset-0 z-10 flex items-center justify-center bg-black/40" @click.self="confirmClose = null">
-      <div class="w-[420px] max-w-[calc(100%-24px)] rounded-xl border border-popover-border bg-background p-5 shadow-2xl" role="alertdialog" :aria-label="confirmTitle">
-        <h3 class="text-sm font-semibold">{{ confirmTitle }}</h3>
-        <p class="mt-2 text-sm text-muted-foreground">
-          {{ t(closeLabels.includes(store.here) ? 'windows.confirm.bodyHere' : 'windows.confirm.body', { count: closeLabels.length }, closeLabels.length) }}
-        </p>
-        <div class="mt-4 flex justify-end gap-2">
-          <Button variant="outline" size="sm" @click="confirmClose = null">{{ t('windows.confirm.cancel') }}</Button>
-          <Button variant="destructive" size="sm" class="bg-destructive text-white hover:bg-destructive hover:opacity-90" @click="closeWindows">{{ t('windows.confirm.action', { count: closeLabels.length }, closeLabels.length) }}</Button>
-        </div>
-      </div>
-    </div>
   </div>
 </template>

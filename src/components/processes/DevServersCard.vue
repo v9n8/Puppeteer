@@ -160,6 +160,7 @@ onMounted(() => {
         :options="projectOptions"
         size="xs"
         class="w-44 shrink-0"
+        :aria-label="t('processes.devServers.projectLabel')"
       />
       <Button
         variant="ghost"

@@ -122,6 +122,6 @@ onUnmounted(() => {
     <div v-if="loading" class="flex items-center gap-2 text-xs text-muted-foreground" aria-live="polite">
       <Spinner /> {{ t('files.viewer.quicklookLoading') }}
     </div>
-    <img v-else-if="src" :src="src" :alt="fileName" class="max-w-full object-contain shadow-sm" draggable="false" @error="onImageError" />
+    <img v-else-if="src" :src="src" :alt="fileName" class="max-w-full object-contain" draggable="false" @error="onImageError" />
   </div>
 </template>

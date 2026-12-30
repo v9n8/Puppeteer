@@ -22,6 +22,7 @@
   "repositories": "Repository",
   "autoDetected": "Tự động phát hiện {count}",
   "repoUrlPlaceholder": "Dán URL repo — github.com/owner/repo",
+  "repoUrlLabel": "URL repository",
   "repoUrlHint": "Nhập link repo GitHub hoặc GitLab, ví dụ github.com/owner/repo",
   "alreadyAdded": "Đã thêm",
   "removeRepo": "Gỡ repository",

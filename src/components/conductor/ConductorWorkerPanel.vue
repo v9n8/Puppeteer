@@ -18,7 +18,7 @@ import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useElementSize, useNow } from '@vueuse/core'
 import { ChevronLeft, ChevronRight, ShieldQuestion } from 'lucide-vue-next'
-import { Button } from '@/components/ui'
+import { Button, Spinner } from '@/components/ui'
 import WorkerSetupBadge from '@/components/conductor/WorkerSetupBadge.vue'
 import { useLiveRunsStore } from '@/stores/liveRuns'
 import { useClaudeAccountsStore } from '@/stores/claudeAccounts'
@@ -313,10 +313,12 @@ onBeforeUnmount(onDragEnd)
           <!-- Title line: status icon (spins while running) · title · pending
                marker · time (compact/dense). -->
           <div class="flex items-center" :class="density === 'comfortable' ? 'gap-2' : 'gap-1.5'">
+            <Spinner v-if="isRunning(w)" tone="info" class="shrink-0" :title="statusTitle(w)" />
             <component
               :is="runStatusIcon(w.status)"
+              v-else
               class="h-3.5 w-3.5 shrink-0"
-              :class="[runStatusColorClass(w.status), { 'animate-spin': isRunning(w) }]"
+              :class="runStatusColorClass(w.status)"
               :title="statusTitle(w)"
             />
             <span
@@ -405,9 +407,8 @@ onBeforeUnmount(onDragEnd)
           class="h-3 w-3 shrink-0 text-muted-foreground transition-transform"
           :class="{ 'rotate-90': uiLayout.timelineOpen }"
         />
-        <span class="shrink-0 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
-          {{ t('conductor.timeline') }}
-        </span>
+        <!-- Inside the toggle button: a plain span (SectionLabel is a div), styled as one. -->
+        <span class="shrink-0 text-2xs font-semibold text-muted-foreground">{{ t('conductor.timeline') }}</span>
         <!-- Collapsed: the newest event inline, so the header still informs. -->
         <span
           v-if="!uiLayout.timelineOpen && latestEvent"

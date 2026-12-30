@@ -411,17 +411,6 @@
     "count": 1
    }
   },
-  "src/components/windows/WindowsOverlay.vue": {
-   "bg-destructive": {
-    "count": 1
-   },
-   "hover:bg-destructive": {
-    "count": 1
-   },
-   "text-white": {
-    "count": 1
-   }
-  },
   "src/controller/components/LinkEntryView.vue": {
    "font-mono": {
     "count": 1

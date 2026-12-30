@@ -4,7 +4,7 @@
 // and its name, which adds the "only in this project" line.
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Button, Input, Modal } from '@/components/ui'
+import { Button, FormField, Input, Modal } from '@/components/ui'
 import ColorSwatchGrid from '@/components/ColorSwatchGrid.vue'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useSessionFlagsStore } from '@/stores/sessionFlags'
@@ -84,29 +84,22 @@ async function save() {
 
 <template>
   <Modal :open="open" size="sm" :title="t(flag ? 'sessionFlags.editor.editTitle' : 'sessionFlags.editor.newTitle')" @close="emit('close')">
-    <form ref="body" class="space-y-4 p-4" @submit.prevent="save">
+    <form ref="body" class="flex flex-col gap-3 p-4" @submit.prevent="save">
       <p v-if="projectName" class="text-2xs text-muted-foreground">
         {{ t('sessionFlags.editor.projectOnly', { name: projectName }) }}
       </p>
 
-      <label class="block space-y-1">
-        <span class="flex items-center justify-between text-xs text-muted-foreground">
-          <span>{{ t('sessionFlags.editor.name') }}</span>
+      <FormField :label="t('sessionFlags.editor.name')" :error="shownError" required>
+        <template #aside>
           <span class="tabular-nums" :class="count > FLAG_NAME_MAX && 'text-destructive'">{{ count }} / {{ FLAG_NAME_MAX }}</span>
-        </span>
-        <Input
-          v-model="name"
-          class="w-full"
-          :placeholder="t('sessionFlags.editor.namePlaceholder')"
-          :aria-invalid="!!shownError"
-        />
-        <span v-if="shownError" class="block text-xs text-destructive" role="alert">{{ shownError }}</span>
-      </label>
+        </template>
+        <Input v-model="name" class="w-full" :placeholder="t('sessionFlags.editor.namePlaceholder')" />
+      </FormField>
 
-      <div class="space-y-1.5">
-        <span class="block text-xs text-muted-foreground">{{ t('sessionFlags.editor.color') }}</span>
+      <!-- The swatches are buttons, not one input, so the field names the group. -->
+      <FormField group :label="t('sessionFlags.editor.color')">
         <ColorSwatchGrid :selected="color" @select="color = $event" />
-      </div>
+      </FormField>
 
       <div class="flex items-center gap-2 text-xs text-muted-foreground">
         <span>{{ t('sessionFlags.editor.preview') }}</span>

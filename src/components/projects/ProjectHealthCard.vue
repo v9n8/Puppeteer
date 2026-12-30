@@ -7,7 +7,7 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { AlertTriangle, CheckCircle2 } from 'lucide-vue-next'
-import { Button, Spinner } from '@/components/ui'
+import { Button, SectionLabel, Spinner } from '@/components/ui'
 import { useMcpHealth } from '@/composables/useMcpHealth'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useToast } from '@/composables/useToast'
@@ -169,7 +169,7 @@ const LINK_CLASS = 'inline-flex min-h-7 shrink-0 cursor-pointer items-center rou
 
 <template>
   <section class="mb-1 border-b border-border/60 pb-4" :aria-label="t('projectDetail.health.title')">
-    <h2 class="mb-2 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">{{ t('projectDetail.health.title') }}</h2>
+    <SectionLabel as="h2" class="mb-2">{{ t('projectDetail.health.title') }}</SectionLabel>
     <ul class="divide-y divide-border/50 rounded-lg border border-border bg-card">
       <li v-for="row in rows" :key="row.key" class="flex flex-wrap items-start gap-x-3 gap-y-1 px-3 py-2.5">
         <Spinner v-if="row.tone === 'busy'" class="mt-0.5 shrink-0 text-muted-foreground" aria-hidden="true" size="md" />

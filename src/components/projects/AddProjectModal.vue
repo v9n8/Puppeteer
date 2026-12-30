@@ -5,7 +5,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Plus, FolderOpen, GitBranch, Github, Gitlab, Trash2, AlertTriangle } from 'lucide-vue-next'
-import { Button, Input, Badge, CountPill, Modal } from '@/components/ui'
+import { Button, Input, Badge, CountPill, FormField, Modal, SectionLabel } from '@/components/ui'
 import type { DetectedProjectInfo, DetectedRepo } from '@/stores/projects'
 import { parseRepoUrl, repoKey } from '@/lib/repoUrl'
 import { enterUnlessIme } from '@/lib/imeKey'
@@ -97,10 +97,9 @@ function submit() {
 <template>
   <Modal :open="!!pending" size="md" scroll-body :title="t('projects.addProject')" @close="emit('cancel')">
     <template v-if="pending">
-        <div class="px-5 py-5 flex flex-col gap-4">
-          <!-- Path (read-only), with a button to pick another folder -->
-          <div>
-            <label class="block text-xs text-muted-foreground mb-1.5">{{ t('projects.path') }}</label>
+        <div class="px-5 py-5 flex flex-col gap-3">
+          <!-- Path (read-only), with a button to pick another folder: no input, so the field names the group -->
+          <FormField group :label="t('projects.path')">
             <div class="flex items-center gap-2">
               <div class="flex min-w-0 flex-1 items-center gap-2 px-3 py-2 bg-muted/50 border border-border/60 rounded-md">
                 <FolderOpen class="h-3.5 w-3.5 text-muted-foreground shrink-0" />
@@ -110,24 +109,20 @@ function submit() {
                 {{ t('projects.chooseFolder') }}
               </Button>
             </div>
-          </div>
+          </FormField>
 
-          <!-- Name -->
-          <div>
-            <label class="block text-xs text-muted-foreground mb-1.5">{{ t('projects.projectName') }}</label>
+          <FormField :label="t('projects.projectName')" required>
             <Input
               v-model="pendingName"
               :placeholder="t('projects.projectNamePlaceholder')"
             />
-          </div>
+          </FormField>
 
           <!-- Repos — same paste-a-URL flow as project settings -->
-          <div>
+          <div class="mt-2">
             <div class="flex items-center gap-1.5 mb-2">
-              <label class="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <GitBranch class="h-3 w-3" />
-                {{ t('projects.repositories') }}
-              </label>
+              <GitBranch class="h-3 w-3 text-muted-foreground" />
+              <SectionLabel as="h4">{{ t('projects.repositories') }}</SectionLabel>
               <CountPill v-if="pendingRepos.length" size="sm">{{ pendingRepos.length }}</CountPill>
               <span v-if="pending.repos.length > 0" class="text-2xs text-success font-medium">
                 {{ t('projects.autoDetected', { count: pending.repos.length }) }}
@@ -144,6 +139,7 @@ function submit() {
                     type="text"
                     size="sm"
                     class="pl-8"
+                    :aria-label="t('projects.repoUrlLabel')"
                     :placeholder="t('projects.repoUrlPlaceholder')"
                     @keydown.enter="enterUnlessIme($event, addRepoFromUrl)"
                   />
@@ -202,6 +198,7 @@ function submit() {
                   size="icon-sm"
                   class="shrink-0"
                   :title="t('projects.removeRepo')"
+                  :aria-label="t('projects.removeRepo')"
                   @click="removeRepoRow(repo._key)"
                 >
                   <Trash2 class="h-3.5 w-3.5" />

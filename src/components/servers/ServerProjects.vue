@@ -5,7 +5,7 @@ import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { ArrowUpRight } from 'lucide-vue-next'
-import { Banner } from '@/components/ui'
+import { Banner, Button } from '@/components/ui'
 import DetailSection from '@/components/listDetail/DetailSection.vue'
 import { projectIcon, projectTileClass } from '@/lib/projectAppearance'
 import { projectPageQuery } from '@/lib/projectSections'
@@ -76,14 +76,10 @@ function open(projectId: string) {
             {{ project.path }}
           </span>
         </span>
-        <button
-          type="button"
-          class="flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 text-2xs text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          @click="open(project.id)"
-        >
+        <Button variant="ghost" size="xs" class="shrink-0" @click="open(project.id)">
           {{ t('servers.projects.open') }}
           <ArrowUpRight class="h-3 w-3" />
-        </button>
+        </Button>
       </li>
     </ul>
   </DetailSection>

@@ -87,6 +87,7 @@
   },
   "devServers": {
     "title": "Dev servers",
+    "projectLabel": "Project",
     "hint": "Declared by the project in .puppeteer/dev-servers.json. Started without your tokens in their environment.",
     "noProjects": "Add a project to use its dev servers.",
     "missing": "This project declares no dev servers. Create {path} to start them by name, here or from an agent:",

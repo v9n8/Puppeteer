@@ -8,7 +8,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
-import { Button, Checkbox, Modal } from '@/components/ui'
+import { Button, Checkbox, Modal, SectionLabel } from '@/components/ui'
 import ProcessEntrySummary from './ProcessEntrySummary.vue'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useBackgroundProcessesStore } from '@/stores/backgroundProcesses'
@@ -79,23 +79,20 @@ async function answer(action: QuitAction) {
   <Modal :open="request !== null" :title="t('processes.quit.title')" size="md" :dismiss-on-overlay="false" @close="answer('cancel')">
     <div class="space-y-4 px-4 py-4">
       <div v-if="sessions.length > 0" class="space-y-1.5">
-        <p class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">
-          {{ t('processes.quit.sessions') }} ({{ sessions.length }})
-        </p>
+        <SectionLabel as="h4">{{ t('processes.quit.sessions') }} ({{ sessions.length }})</SectionLabel>
         <ProcessEntrySummary :entries="sessions" />
       </div>
       <div v-if="strays.length > 0" class="space-y-1.5">
-        <p class="text-2xs font-medium text-muted-foreground uppercase tracking-wider">
-          {{ t('processes.quit.stray') }} ({{ strays.length }})
-        </p>
+        <SectionLabel as="h4">{{ t('processes.quit.stray') }} ({{ strays.length }})</SectionLabel>
         <ProcessEntrySummary :entries="strays" />
         <p class="text-2xs text-muted-foreground">{{ t('processes.quit.strayHint') }}</p>
       </div>
     </div>
     <template #footer>
       <label class="mr-auto flex items-center gap-2 cursor-pointer select-none text-xs text-muted-foreground">
+        <!-- The box carries the name itself (a wrapping label is not sure to name it in WebKit), so the text is read once. -->
         <Checkbox v-model="remember" :label="t('processes.quit.dontAsk')" />
-        {{ t('processes.quit.dontAsk') }}
+        <span aria-hidden="true">{{ t('processes.quit.dontAsk') }}</span>
       </label>
       <Button variant="ghost" :disabled="resolving" @click="answer('cancel')">{{ t('processes.quit.cancel') }}</Button>
       <Button v-if="hasStrays" variant="outline" :disabled="resolving" @click="answer('keep_leftovers')">

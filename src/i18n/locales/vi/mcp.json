@@ -141,6 +141,7 @@
   },
   "aiAdd": {
     "title": "Thêm bằng AI",
+    "inputLabel": "Hướng dẫn cài đặt",
     "hint": "Dán hướng dẫn cài đặt MCP server: đoạn cấu hình, lệnh cài đặt, hoặc link README (GitHub, npm). Viết cho công cụ nào cũng được.",
     "placeholder": "Ví dụ: một khối cấu hình JSON, một lệnh cài đặt, hoặc https://github.com/…/…",
     "privacy": "Định dạng quen thuộc được đọc ngay trên máy. Chỉ khi không đọc được mới nhờ AI, và token trong nội dung được che trước khi gửi.",

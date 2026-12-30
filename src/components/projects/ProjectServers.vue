@@ -154,7 +154,7 @@ watch(projectId, loadProjectServers, { immediate: true })
                 v-if="serverView(server).checked"
                 tone="primary"
                 size="xs"
-                class="shrink-0 uppercase tracking-wide"
+                class="shrink-0"
               >{{ t('projectDetail.enabled') }}</Badge>
               <Badge v-if="server.has_passphrase" tone="neutral" size="xs" class="shrink-0">{{ t('projectDetail.passphrase') }}</Badge>
             </div>
@@ -206,7 +206,7 @@ watch(projectId, loadProjectServers, { immediate: true })
             <p class="flex-1 min-w-0 text-xs font-mono truncate" :title="tool">{{ tool }}</p>
             <Badge tone="success" size="xs" class="shrink-0">{{ t('projectDetail.allow') }}</Badge>
             <Button variant="ghost" size="xs" class="shrink-0" :title="t('projectDetail.flipToDeny')" @click="flipTool(tool, 'deny')">→ {{ t('projectDetail.deny') }}</Button>
-            <Button variant="destructive-ghost" size="icon-sm" class="shrink-0" :title="t('projectDetail.revoke')" @click="revokeTool(tool)">
+            <Button variant="destructive-ghost" size="icon-sm" class="shrink-0" :title="t('projectDetail.revoke')" :aria-label="t('projectDetail.revoke')" @click="revokeTool(tool)">
               <Trash2 class="h-3.5 w-3.5" />
             </Button>
           </div>
@@ -230,7 +230,7 @@ watch(projectId, loadProjectServers, { immediate: true })
             <p class="flex-1 min-w-0 text-xs font-mono truncate" :title="tool">{{ tool }}</p>
             <Badge tone="error" size="xs" class="shrink-0">{{ t('projectDetail.deny') }}</Badge>
             <Button variant="ghost" size="xs" class="shrink-0" :title="t('projectDetail.flipToAllow')" @click="flipTool(tool, 'allow')">→ {{ t('projectDetail.allow') }}</Button>
-            <Button variant="destructive-ghost" size="icon-sm" class="shrink-0" :title="t('projectDetail.revoke')" @click="revokeTool(tool)">
+            <Button variant="destructive-ghost" size="icon-sm" class="shrink-0" :title="t('projectDetail.revoke')" :aria-label="t('projectDetail.revoke')" @click="revokeTool(tool)">
               <Trash2 class="h-3.5 w-3.5" />
             </Button>
           </div>

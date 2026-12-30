@@ -5,7 +5,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowDown, ArrowUp, Trash2 } from 'lucide-vue-next'
-import { Button, Checkbox, Input, Textarea, ToggleSwitch } from '@/components/ui'
+import { Button, Checkbox, FormField, Input, Textarea, ToggleSwitch } from '@/components/ui'
 import { commandPreview, shellCharIn, type ScriptDraft, type ShellView } from '@/lib/worktreeScripts'
 
 const props = defineProps<{
@@ -78,10 +78,10 @@ const shellChar = computed(() => {
       </span>
     </div>
 
-    <label class="block space-y-1 pl-7">
-      <span class="text-2xs text-muted-foreground">
-        {{ modelValue.use_shell ? t('projectDetail.worktreeScripts.line') : t('projectDetail.worktreeScripts.program') }}
-      </span>
+    <FormField
+      class="ml-7"
+      :label="modelValue.use_shell ? t('projectDetail.worktreeScripts.line') : t('projectDetail.worktreeScripts.program')"
+    >
       <Input
         :model-value="modelValue.program"
         class="w-full font-mono"
@@ -89,10 +89,14 @@ const shellChar = computed(() => {
         spellcheck="false"
         @update:model-value="patch({ program: $event })"
       />
-    </label>
+    </FormField>
 
-    <label v-if="!modelValue.use_shell" class="block space-y-1 pl-7">
-      <span class="text-2xs text-muted-foreground">{{ t('projectDetail.worktreeScripts.args') }}</span>
+    <FormField
+      v-if="!modelValue.use_shell"
+      class="ml-7"
+      :label="t('projectDetail.worktreeScripts.args')"
+      :hint="t('projectDetail.worktreeScripts.argsHint')"
+    >
       <Textarea
         :model-value="modelValue.argsText"
         rows="2"
@@ -100,8 +104,7 @@ const shellChar = computed(() => {
         spellcheck="false"
         @update:model-value="patch({ argsText: $event })"
       />
-      <span class="block text-2xs text-muted-foreground">{{ t('projectDetail.worktreeScripts.argsHint') }}</span>
-    </label>
+    </FormField>
 
     <div class="flex flex-wrap items-center gap-4 pl-7">
       <label class="flex items-center gap-2 text-xs">
