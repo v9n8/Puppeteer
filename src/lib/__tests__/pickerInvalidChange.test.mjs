@@ -45,9 +45,29 @@ for (const [name, { path, commit, args, emitted, cleared }] of Object.entries(PI
     assert.equal(region.length, 1)
     // Same pattern as FormField: no v-if (a region inserted with its text is often not announced),
     // empty and without height until invalid, the 4px gap moved onto the error.
-    assert.match(region[0], /^<span aria-live="polite" :class="cn\(s\.fieldErrorText, invalid && 'mt-1'\)">$/)
+    assert.match(region[0], /^<span :id="errorId" aria-live="polite" :class="cn\(s\.fieldErrorText, invalid && 'mt-1'\)">$/)
     assert.match(tpl, /'mt-1'\)">\{\{ invalid \? /)
     assert.doesNotMatch(tpl, /flex-col gap-1/)
+  })
+
+  test(`${name} describes its input with the error only while it shows, after the field's description`, () => {
+    const src = read(path)
+    // Tabbing back to a flagged field then reads why, not only "invalid".
+    assert.match(script(src), /const errorId = useId\(\)/)
+    // The caller's / FormField's description (already merged in fieldAttrs) stays first and is never replaced;
+    // without the error it is exactly what it was, so no id points at the empty line.
+    assert.match(script(src), new RegExp([
+      String.raw`const describedBy = computed\(\(\) => \{`,
+      String.raw`const own = \(fieldAttrs\.value\['aria-describedby'\] \?\? attrs\['aria-describedby'\]\) as string \| undefined`,
+      String.raw`if \(!invalid\.value\) return own`,
+      'return own \\? `\\$\\{own\\} \\$\\{errorId\\}` : errorId',
+      String.raw`\}\)`,
+    ].join(String.raw`\s*`)))
+    const input = tags(template(src), 'input')
+    assert.equal(input.length, 1)
+    // After the v-bind spread, so this binding wins over fieldAttrs' copy of the same value.
+    const spread = input[0].indexOf('v-bind="{ ...attrs, class: undefined, ...fieldAttrs }"')
+    assert.ok(spread >= 0 && input[0].indexOf(':aria-describedby="describedBy"') > spread)
   })
 }
 

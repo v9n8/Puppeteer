@@ -216,7 +216,8 @@ Every form field is a `FormField` around its control — never a hand-written
   (`fieldBase`, `pickerTrigger`, the `AppSelect` trigger). An error that belongs to
   no field (a failed save) is a `Banner tone="destructive" live` at the form's end.
 - **Typed date / time**: an impossible text in `DatePicker` / `TimePicker` shows its
-  own error (a polite live region, like `FormField`) and keeps the last good v-model
+  own error (a polite live region, like `FormField`; while shown, its id is appended to
+  the input's `aria-describedby`, after the caller's / field's) and keeps the last good v-model
   value; a form that must not save that value listens to `@invalid-change` (boolean)
   and blocks submit while it is `true` (`calendar/EventEditorModal.vue`). A real date
   outside `DatePicker`'s `min` / `max` gets its own message, the event's second

@@ -4,7 +4,7 @@
 // language's format (vi DD/MM/YYYY, en YYYY-MM-DD) with a live mask, or picked in the
 // popover the field opens; a typed date is committed on Enter / blur. An impossible one, or one
 // outside `min` / `max`, keeps the value and `invalidChange` tells the caller.
-import { computed, onBeforeUnmount, ref, useAttrs, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, useAttrs, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { PopoverRoot, PopoverAnchor, PopoverPortal, PopoverContent } from 'radix-vue'
 import { CalendarDays, X } from 'lucide-vue-next'
@@ -95,6 +95,15 @@ const errorText = computed(() => {
   const { min, max } = props
   if (min && max) return t('dateTimePicker.dateOutOfRange.both', { min: day(min), max: day(max) })
   return min ? t('dateTimePicker.dateOutOfRange.min', { date: day(min) }) : t('dateTimePicker.dateOutOfRange.max', { date: day(max ?? '') })
+})
+
+// Tabbing back to a flagged field then reads why, not only "invalid". Appended to the caller's /
+// FormField's description, and only while shown: no id points at the empty line.
+const errorId = useId()
+const describedBy = computed(() => {
+  const own = (fieldAttrs.value['aria-describedby'] ?? attrs['aria-describedby']) as string | undefined
+  if (!invalid.value) return own
+  return own ? `${own} ${errorId}` : errorId
 })
 
 // ── Popover ──────────────────────────────────────────────────────────────
@@ -210,6 +219,7 @@ const inputClass = computed(() => cn(
             :placeholder="DATE_PATTERNS[fmt]"
             :aria-label="(attrs['aria-label'] as string | undefined) ?? (formField && !formField.state.group ? undefined : placeholder ?? t('common.date.pick'))"
             :aria-invalid="invalid || fieldInvalid || undefined"
+            :aria-describedby="describedBy"
             :aria-expanded="open"
             aria-haspopup="dialog"
             :class="inputClass"
@@ -261,6 +271,6 @@ const inputClass = computed(() => cn(
       </PopoverPortal>
     </PopoverRoot>
     <!-- Always rendered (empty, no height): a live region inserted with its text is often not announced. -->
-    <span aria-live="polite" :class="cn(s.fieldErrorText, invalid && 'mt-1')">{{ invalid ? errorText : '' }}</span>
+    <span :id="errorId" aria-live="polite" :class="cn(s.fieldErrorText, invalid && 'mt-1')">{{ invalid ? errorText : '' }}</span>
   </span>
 </template>

@@ -57,6 +57,15 @@ watch(() => props.modelValue, (v) => {
   invalid.value = false
 })
 
+// Tabbing back to a flagged field then reads why, not only "invalid". Appended to the caller's /
+// FormField's description, and only while shown: no id points at the empty line.
+const errorId = useId()
+const describedBy = computed(() => {
+  const own = (fieldAttrs.value['aria-describedby'] ?? attrs['aria-describedby']) as string | undefined
+  if (!invalid.value) return own
+  return own ? `${own} ${errorId}` : errorId
+})
+
 const showClear = computed(() => props.clearable && !!props.modelValue && !props.disabled)
 
 function set(value: string) {
@@ -199,6 +208,7 @@ const cellClass = (selected: boolean) => cn(
           :disabled="disabled"
           :placeholder="t('dateTimePicker.timePlaceholder')"
           :aria-invalid="invalid || fieldInvalid || undefined"
+          :aria-describedby="describedBy"
           :class="inputClass"
           @input="onInput"
           @blur="commitDraft"
@@ -216,7 +226,7 @@ const cellClass = (selected: boolean) => cn(
         </button>
       </span>
       <!-- Always rendered (empty, no height): a live region inserted with its text is often not announced. -->
-      <span aria-live="polite" :class="cn(s.fieldErrorText, invalid && 'mt-1')">{{ invalid ? t('dateTimePicker.timeInvalid') : '' }}</span>
+      <span :id="errorId" aria-live="polite" :class="cn(s.fieldErrorText, invalid && 'mt-1')">{{ invalid ? t('dateTimePicker.timeInvalid') : '' }}</span>
     </span>
     <PopoverPortal>
       <PopoverContent align="start" :side-offset="6" :class="s.popoverContent">
