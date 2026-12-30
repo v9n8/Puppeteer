@@ -191,7 +191,7 @@ pub const DEFAULT_CLAUDE_FALLBACK_MODEL: &str = "sonnet";
 
 /// `AppSettings` keys carried by a settings backup. `claude_path` / `codex_path` are left out:
 /// they are machine-specific binary paths. Internal bookkeeping keys (usage snapshots, balancer
-/// state, Inbox API token, the `feature._seeded` flag…) are never exported. The feature switches
+/// state, the `feature._seeded` flag…) are never exported. The feature switches
 /// travel too, but come from the registry: see [`is_portable_setting`].
 ///
 /// `saved_prompts` (the removed Prompt Templates) is gone from this list: an older backup may
@@ -271,7 +271,7 @@ pub const PORTABLE_SETTING_PREFIXES: &[&str] = &["palette.", "keymap.", "threads
 
 /// Whether a settings backup carries `key`: [`PORTABLE_SETTING_KEYS`], the keys under
 /// [`PORTABLE_SETTING_PREFIXES`] and every key of the feature registry (`feature.*` and the
-/// legacy keys it reads, such as `inbox_api_enabled`).
+/// legacy keys it reads, such as `mcp_builtin_puppeteer_enabled`).
 pub fn is_portable_setting(key: &str) -> bool {
     PORTABLE_SETTING_KEYS.contains(&key)
         || PORTABLE_SETTING_PREFIXES.iter().any(|p| key.len() > p.len() && key.starts_with(p))
@@ -462,7 +462,7 @@ pub async fn update_setting(
     value: String,
 ) -> Result<(), String> {
     crate::commands::notifications::pause::refuse_raw_write(&key)?;
-    // A switch's own key (`inbox_api_enabled`): tell the windows and services.
+    // A switch's own key (`mcp_builtin_puppeteer_enabled`): tell the windows and services.
     if crate::features::owner(&key).is_some() {
         return crate::features::commands::write_legacy(&app, db.inner(), set_setting(db.inner(), &key, &value)).await;
     }

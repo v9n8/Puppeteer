@@ -20,7 +20,6 @@ pub type Hook = fn(&AppHandle, &Change<'_>);
 /// One hook per background service (D0-09 … D0-17, schedules, the PR Inbox and Mentions pollers), the vault lock, and the
 /// library links a switched-off kind must not leave in projects.
 const HOOKS: &[Hook] = &[
-    crate::inbox_api::server::on_features_changed,
     crate::runs::session_watcher::on_features_changed,
     crate::commands::session_search::on_features_changed,
     crate::remote::on_features_changed,

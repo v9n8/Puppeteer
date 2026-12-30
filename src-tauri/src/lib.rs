@@ -18,10 +18,10 @@ mod handlers;
 mod home;
 mod impact;
 mod import;
-mod inbox_api;
 mod item_links;
 #[cfg(test)]
 mod keychain_guard_tests;
+mod legacy_cleanup;
 mod lifecycle;
 #[cfg(test)]
 mod log_capture;
@@ -320,11 +320,10 @@ pub fn run() {
             app.manage(FileTreeWatchers::default());
             app.manage(commands::file_viewer_watcher::FileViewerWatchers::default());
             app.manage(commands::files::range::LargeTextCache::default());
-            // One warm translation sidecar, shared by the UI and the Inbox API.
-            let translate_state = TranslateState::default();
-            app.manage(translate_state.clone());
+            // One warm translation sidecar, shared by the app's translate callers.
+            app.manage(TranslateState::default());
             // Slack Thread Translate: its own warm translation sidecar (so long
-            // thread jobs never block the popover / `/v1/translate`) and the
+            // thread jobs never block the popover) and the
             // fetch/translate job queue. Unfinished jobs resume after restart.
             let slack_translate = slack_threads::SlackTranslateState::default();
             app.manage(slack_translate.clone());
@@ -407,41 +406,7 @@ pub fn run() {
             }
             // Web page captures were removed: drop their leftover files (the
             // schema, `0001_init.sql`, has no tables for them).
-            startup_timing::phase("legacy_web_pages", || inbox_api::remove_legacy_web_pages(&app_data_dir));
-            // Inbox API: loopback HTTP API (127.0.0.1:47821..47830) the
-            // Chrome extension sends Slack links to. The token is loaded
-            // (or generated) synchronously so commands never see an empty one.
-            // Only started when the `integrations.inbox_api` feature is on (a
-            // fresh install is seeded off by `features::seed`); its
-            // `features::apply` hook opens / closes the port afterwards.
-            {
-                let db_for_inbox = app.state::<db::Db>().inner().clone();
-                let inbox_state = inbox_api::InboxApiState::default();
-                match startup_timing::phase("inbox_token", || {
-                    tauri::async_runtime::block_on(inbox_api::load_or_create_token(&db_for_inbox))
-                }) {
-                    Ok(token) => inbox_state.set_token(token),
-                    Err(e) => tracing::error!(event = "inbox_api_token_load_failed", error = %e),
-                }
-                let enabled = startup_timing::phase("inbox_feature", || {
-                    tauri::async_runtime::block_on(features::is_on(&db_for_inbox, inbox_api::server::FEATURE))
-                });
-                inbox_state.set_enabled(enabled);
-                app.manage(inbox_state.clone());
-                if enabled {
-                    let app_handle = app.handle().clone();
-                    tauri::async_runtime::spawn(async move {
-                        inbox_api::server::start_server(
-                            app_handle,
-                            db_for_inbox,
-                            inbox_state,
-                            translate_state,
-                            slack_state,
-                        )
-                        .await;
-                    });
-                }
-            }
+            startup_timing::phase("legacy_web_pages", || legacy_cleanup::remove_legacy_web_pages(&app_data_dir));
             // Keep the broker alive for the whole app lifetime (Drop removes the
             // socket on exit).
             app.manage(broker_handle);

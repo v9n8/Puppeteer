@@ -79,8 +79,7 @@ const REAP_TICK: Duration = Duration::from_secs(30);
 /// most to finish them, then torn down anyway (its waiters get an error).
 const RETIRE_CAP: Duration = Duration::from_secs(120);
 
-/// Turn error messages shown in the UI. Exposed so the Inbox API can map them
-/// to its own (English) messages.
+/// Turn error messages shown in the UI. Public: other modules match on them.
 pub const ERR_SESSION_ENDED: &str = "Phiên dịch đã kết thúc.";
 pub const ERR_EMPTY_RESULT: &str = "Không nhận được bản dịch.";
 pub const ERR_FAILED: &str = "Dịch thất bại.";
@@ -104,8 +103,8 @@ async fn require_source(db: &Db, source: Option<&str>) -> Result<(), String> {
     Ok(())
 }
 
-/// One step of a turn's output, delivered to in-process callers (the Inbox
-/// API) over a channel — mirrors the `translate:chunk|done|error` events.
+/// One step of a turn's output, delivered to in-process callers over a
+/// channel — mirrors the `translate:chunk|done|error` events.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TurnEvent {
     /// Streamed display-only delta.
@@ -166,7 +165,7 @@ struct WarmSidecar {
 }
 
 /// Holds the single warm translation sidecar (if any) and hands out turn ids.
-/// Cloning shares the same sidecar (the UI and the Inbox API use one warm
+/// Cloning shares the same sidecar (the app's translate callers use one warm
 /// session). Other features may run their own instance (e.g. the Slack thread
 /// translator) so long jobs never block this one's FIFO.
 #[derive(Clone)]
@@ -424,11 +423,6 @@ pub async fn load_style(db: &Db) -> Result<String, String> {
     Ok(read_settings(db).await?.style)
 }
 
-/// The user's `translate_target_lang` setting (`vi` when unset).
-pub async fn load_default_target(db: &Db) -> Result<String, String> {
-    Ok(read_settings(db).await?.default_target)
-}
-
 fn build_prompt(source: &str, target_name: &str, style: &str) -> String {
     format!(
         "You are a professional translator. Translate the text delimited by <<<>>> into {target_name}.\n\
@@ -447,7 +441,7 @@ fn build_prompt(source: &str, target_name: &str, style: &str) -> String {
 const DEFAULT_CLAUDE_MODEL: &str = "haiku";
 
 /// Options that open the warm claude session. Every caller of this engine (UI
-/// translate, Inbox API, Slack thread translate, Skill eval) feeds it
+/// translate, Slack thread translate, Skill eval) feeds it
 /// UNTRUSTED text, so the session is tool-less: `noTools` makes the sidecar
 /// strip every tool/MCP source and deny any call — a prompt injection in a Slack
 /// message or GitHub comment must not reach Bash/Write/WebFetch. Never pair it
@@ -783,37 +777,22 @@ pub async fn translate_text(
     require_source(&db, source.as_deref()).await?;
     let text: String = text.trim().chars().take(MAX_INPUT_CHARS).collect();
     let settings = target::for_run(&db, run_id.as_deref()).await?;
-    let (turn_id, _, _) = submit_on(&app, &db, &state, text, target_lang, false, settings).await?;
-    Ok(turn_id)
+    submit_on(&app, &db, &state, text, target_lang, settings).await
 }
 
-/// Core of a translation turn, shared by the Tauri command and the Inbox API.
-/// Ensures a warm sidecar, enqueues the turn, writes the prompt and returns
-/// `(turn id, event channel when `want_events`, resolved target language)`.
-/// The `translate:*` events are emitted either way. Engine, model and style
-/// always come from settings; only the target language can be overridden.
-/// Does not truncate — callers enforce their own length limit.
-pub async fn submit(
-    app: &AppHandle,
-    db: &Db,
-    state: &TranslateState,
-    text: String,
-    target_lang: Option<String>,
-    want_events: bool,
-) -> Result<(u64, Option<UnboundedReceiver<TurnEvent>>, String), String> {
-    submit_on(app, db, state, text, target_lang, want_events, load_settings(db).await?).await
-}
-
-/// [`submit`] on `settings` (a session's engine and account).
+/// Core of a translation turn on `settings` (a session's engine and account).
+/// Ensures a warm sidecar, enqueues the turn, writes the prompt and returns the
+/// turn id; the result arrives as `translate:*` events. Engine, model and style
+/// come from `settings`; only the target language can be overridden.
+/// Does not truncate — the caller enforces its own length limit.
 async fn submit_on(
     app: &AppHandle,
     db: &Db,
     state: &TranslateState,
     text: String,
     target_lang: Option<String>,
-    want_events: bool,
     settings: TranslateSettings,
-) -> Result<(u64, Option<UnboundedReceiver<TurnEvent>>, String), String> {
+) -> Result<u64, String> {
     let source = text.trim();
     if source.is_empty() {
         return Err(ERR_NOTHING_TO_TRANSLATE.to_string());
@@ -824,8 +803,8 @@ async fn submit_on(
         .unwrap_or_else(|| settings.default_target.clone());
     let target_name = target_language_name(&target);
     let prompt = build_prompt(source, &target_name, &settings.style);
-    let (turn_id, rx) = submit_with(app, db, state, settings, prompt, want_events, None).await?;
-    Ok((turn_id, rx, target))
+    let (turn_id, _) = submit_with(app, db, state, settings, prompt, false, None).await?;
+    Ok(turn_id)
 }
 
 /// Submit a ready-made prompt (no wrapping, no target language) as one turn
@@ -870,7 +849,7 @@ pub async fn submit_prompt_on(
     submit_with(app, db, state, settings, prompt, true, None).await
 }
 
-/// Shared body of `submit` and the `submit_prompt*` family: a turn id and
+/// Shared body of `submit_on` and the `submit_prompt*` family: a turn id and
 /// channel, then the turn with its quota fallback (`fallback::start`).
 async fn submit_with(
     app: &AppHandle,

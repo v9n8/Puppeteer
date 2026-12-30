@@ -125,7 +125,7 @@ fn feature_switches_are_portable_but_not_the_seed_flag() {
         "feature.text_tools.selection.translate",
         "feature.integrations.discord",
         "feature.integrations.telegram",
-        "inbox_api_enabled",
+        "mcp_builtin_puppeteer_enabled",
         "mcp_builtin_google_enabled",
     ] {
         assert!(is_portable_setting(key), "{key}");
@@ -134,7 +134,6 @@ fn feature_switches_are_portable_but_not_the_seed_flag() {
         crate::features::seed::SEEDED_KEY,
         "feature.not_registered_yet",
         "claude_path",
-        crate::inbox_api::TOKEN_SETTING_KEY,
         "remote_enabled",
         "whats_new_seen_version",
         crate::commands::updates::SKIPPED_SETTING,
@@ -219,7 +218,7 @@ async fn feature_switches_round_trip_through_a_backup() {
         ("feature.remote", "true"),
         ("feature.productivity.calendar", "true"),
         ("feature.text_tools.selection.translate", "false"),
-        ("inbox_api_enabled", "true"),
+        ("mcp_builtin_puppeteer_enabled", "false"),
         (SEEDED_KEY, "1"),
         ("theme", "dark"),
     ] {

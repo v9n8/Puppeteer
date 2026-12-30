@@ -61,8 +61,8 @@ pub async fn init_db(db_path: &Path) -> Result<Db> {
     // After migrations: a new index gets its statistics before the first query uses it.
     optimize(&pool).await;
     crate::conductor::relay_origin::attach(&pool);
-    // Before the startup code reads settings: the Inbox API listener must
-    // already see a fresh install's switch off.
+    // Before the startup code reads settings: every service started after this
+    // sees a fresh install's switches.
     crate::features::seed::seed(&pool).await?;
     // Before the reconcile turns those `running` rows into `cancelled`.
     crate::runs::turn_cut::mark_app_closed(&pool).await;
@@ -222,6 +222,10 @@ mod project_settings_trust_tests;
 #[cfg(test)]
 #[path = "db_side_chat_titles_tests.rs"]
 mod side_chat_titles_tests;
+
+#[cfg(test)]
+#[path = "db_remove_inbox_api_settings_tests.rs"]
+mod remove_inbox_api_settings_tests;
 
 #[cfg(test)]
 #[path = "db_begin_guard_tests.rs"]

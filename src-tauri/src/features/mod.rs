@@ -178,8 +178,6 @@ pub static MODULES: &[Module] = &[
             // switch); pointing the prop at it would drop the account with the MCP.
             off("google"),
             off("slack"),
-            // One source of truth for the listener: the switch it already reads.
-            Prop { legacy_key: Some(crate::inbox_api::ENABLED_SETTING_KEY), ..off("inbox_api") },
             // Chat sources of the Threads screen (DV-92..94 add the code behind them).
             opt_in("discord"),
             opt_in("telegram"),
@@ -273,9 +271,9 @@ pub fn entry(id: &str) -> Option<(&'static Module, Option<&'static Prop>)> {
 
 /// The fresh-install value of every switch that can be turned off, as the rows
 /// `reset_features` writes (and the upgrade seed turns on). An unavailable
-/// module gets none: its stored values wait for it. Legacy keys get an
-/// explicit value too: builds before the registry read a missing
-/// `inbox_api_enabled` as on.
+/// module gets none: its stored values wait for it. Legacy keys
+/// (`mcp_builtin_puppeteer_enabled`) get an explicit value too, under their
+/// own key.
 pub fn default_rows() -> HashMap<String, String> {
     MODULES
         .iter()
@@ -306,7 +304,7 @@ pub fn turned_off(before: &[ModuleState], after: &[ModuleState]) -> Vec<String> 
 }
 
 /// Whether `id` is on in `tree`: a module (`integrations`) or a full prop id
-/// (`integrations.inbox_api`). Unknown ids are off.
+/// (`integrations.google`). Unknown ids are off.
 pub fn effective(tree: &[ModuleState], id: &str) -> bool {
     tree.iter()
         .find_map(|m| {
@@ -503,7 +501,6 @@ mod tests {
         assert!(prop(&tree, "remote.web_push").default);
         assert!(prop(&tree, "productivity.notes").effective);
         assert!(!prop(&tree, "productivity.calendar").effective);
-        assert!(!prop(&tree, "integrations.inbox_api").effective);
         assert!(prop(&tree, "library.builtin_mcp_puppeteer").effective);
         assert!(prop(&tree, "library.code_index").effective);
         assert!(prop(&tree, "app.auto_update").effective);
@@ -595,16 +592,12 @@ mod tests {
     #[test]
     fn legacy_key_is_read_instead_of_the_feature_key() {
         let tree = resolve(&rows(&[
-            ("inbox_api_enabled", "true"),
-            ("feature.integrations.inbox_api", "false"),
             ("feature.library.builtin_mcp_puppeteer", "true"),
             ("mcp_builtin_puppeteer_enabled", "false"),
         ]));
-        let inbox = prop(&tree, "integrations.inbox_api");
-        assert!(inbox.effective);
-        assert_eq!(inbox.stored, Some(true));
         assert!(!prop(&tree, "library.builtin_mcp_puppeteer").effective);
-        assert!(owner("feature.integrations.inbox_api").is_none());
+        assert_eq!(prop(&tree, "library.builtin_mcp_puppeteer").stored, Some(false));
+        assert!(owner("feature.library.builtin_mcp_puppeteer").is_none());
         // `mcp_builtin_google_enabled` stays the MCP page's switch, not the prop's.
         assert!(owner("mcp_builtin_google_enabled").is_none());
         let (m, p) = owner("feature.integrations.google").unwrap();
@@ -652,8 +645,8 @@ mod tests {
         let (m, p) = owner("feature.text_tools").unwrap();
         assert_eq!(m.id, "text_tools");
         assert!(p.is_none());
-        let (m, p) = owner("inbox_api_enabled").unwrap();
-        assert_eq!((m.id, p.unwrap().id), ("integrations", "inbox_api"));
+        let (m, p) = owner("mcp_builtin_puppeteer_enabled").unwrap();
+        assert_eq!((m.id, p.unwrap().id), ("library", "builtin_mcp_puppeteer"));
 
         let tree = resolve(&rows(&[("feature.text_tools.selection.translate", "false")]));
         assert!(!prop(&tree, "text_tools.selection.translate").effective);
@@ -722,7 +715,7 @@ mod tests {
         let (reset, fresh) = (resolve(&defaults), resolve(&HashMap::new()));
         // Same switches; only `stored` differs.
         assert!(turned_off(&reset, &fresh).is_empty() && turned_off(&fresh, &reset).is_empty());
-        assert_eq!(defaults.get("inbox_api_enabled").map(String::as_str), Some("false"));
+        assert_eq!(defaults.get("mcp_builtin_puppeteer_enabled").map(String::as_str), Some("true"));
         assert_eq!(defaults.get("feature.text_tools").map(String::as_str), Some("true"));
         // Locked off for this release: a reset keeps what the user saved.
         assert!(!defaults.keys().any(|k| k.starts_with("feature.remote")), "unavailable module");
@@ -733,13 +726,13 @@ mod tests {
 
     #[test]
     fn effective_reads_modules_and_props() {
-        let tree = resolve(&rows(&[("feature.integrations", "false"), ("inbox_api_enabled", "true")]));
+        let tree = resolve(&rows(&[("feature.integrations", "false"), ("feature.integrations.google", "true")]));
         assert!(!effective(&tree, "integrations"));
-        assert!(!effective(&tree, "integrations.inbox_api"), "on, but its module is off");
+        assert!(!effective(&tree, "integrations.google"), "on, but its module is off");
         assert!(effective(&tree, "productivity"));
         assert!(effective(&tree, "text_tools.selection.translate"));
         assert!(!effective(&tree, "productivity.calendar"));
-        for id in ["nope", "inbox_api_enabled", "text_tools.selection"] {
+        for id in ["nope", "mcp_builtin_puppeteer_enabled", "text_tools.selection"] {
             assert!(!effective(&tree, id), "{id}");
         }
     }

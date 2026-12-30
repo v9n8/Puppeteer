@@ -2,8 +2,7 @@
 //! migrations and before anything else reads or writes settings.
 //!
 //! - Fresh install (no user data yet, `used_before`): the registry defaults
-//!   apply as they are. Only `inbox_api_enabled` is written (`"false"`),
-//!   because builds before the registry read a missing key as on.
+//!   apply as they are; only the seed flag is written.
 //! - Upgrade: every switch that can be turned off and has no stored value is
 //!   written `"true"`, so the user keeps everything they had. Stored values,
 //!   such as a legacy key set to `"false"`, are kept. Opt-in props (features
@@ -49,18 +48,14 @@ pub async fn seed(db: &Db) -> Result<(), sqlx::Error> {
     if seeded.is_some() {
         return Ok(());
     }
-    let (keys, value): (Vec<String>, &str) = if !used_before(&mut tx).await? {
-        (vec![crate::inbox_api::ENABLED_SETTING_KEY.to_string()], "false")
-    } else {
+    if used_before(&mut tx).await? {
         let keep_default = |key: &String| matches!(owner(key), Some((_, Some(p))) if p.opt_in);
-        (default_rows().into_keys().filter(|k| !keep_default(k)).collect(), "true")
-    };
-    for key in keys {
-        sqlx::query("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)")
-            .bind(key)
-            .bind(value)
-            .execute(&mut *tx)
-            .await?;
+        for key in default_rows().into_keys().filter(|k| !keep_default(k)) {
+            sqlx::query("INSERT OR IGNORE INTO settings (key, value) VALUES (?, 'true')")
+                .bind(key)
+                .execute(&mut *tx)
+                .await?;
+        }
     }
     sqlx::query("INSERT INTO settings (key, value) VALUES (?, '1')")
         .bind(SEEDED_KEY)
@@ -116,18 +111,16 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn fresh_install_keeps_the_defaults_and_closes_the_inbox_api() {
+    async fn fresh_install_keeps_the_defaults_and_writes_only_the_flag() {
         let db = db().await;
         let before = rows(&db).await;
         seed(&db).await.unwrap();
         let after = rows(&db).await;
 
         assert!(same(&resolve(&after), &resolve(&HashMap::new())));
-        assert!(!crate::features::is_on(&db, crate::inbox_api::server::FEATURE).await);
         assert_eq!(after.get(SEEDED_KEY).map(String::as_str), Some("1"));
-        // Only the Inbox API switch and the flag were added.
         let added: Vec<&String> = after.keys().filter(|k| !before.contains_key(*k)).collect();
-        assert_eq!(added.len(), 2, "{added:?}");
+        assert_eq!(added, [SEEDED_KEY]);
     }
 
     #[tokio::test]
@@ -148,7 +141,6 @@ mod tests {
         assert_eq!(r.get("mcp_builtin_puppeteer_enabled").map(String::as_str), Some("false"));
         // Not a registry key: the MCP page switch stays off.
         assert_eq!(r.get("mcp_builtin_google_enabled").map(String::as_str), Some("false"));
-        assert!(crate::features::is_on(&db, crate::inbox_api::server::FEATURE).await);
         // Remote is locked off for this release: none of its switches is written, nor the relay switch.
         assert!(!r.keys().any(|k| k.starts_with("feature.remote")), "unavailable module");
         assert_eq!(r.get(crate::remote::KEY_ENABLED), None);
@@ -226,13 +218,11 @@ mod tests {
     async fn upgrade_keeps_a_legacy_key_set_to_false() {
         let db = db().await;
         add_project(&db).await;
-        set_setting(&db, crate::inbox_api::ENABLED_SETTING_KEY, "false").await.unwrap();
         set_setting(&db, "mcp_builtin_puppeteer_enabled", "false").await.unwrap();
         set_setting(&db, "feature.productivity.calendar", "false").await.unwrap();
         seed(&db).await.unwrap();
         let r = rows(&db).await;
 
-        assert_eq!(r.get(crate::inbox_api::ENABLED_SETTING_KEY).map(String::as_str), Some("false"));
         assert_eq!(r.get("mcp_builtin_puppeteer_enabled").map(String::as_str), Some("false"));
         assert_eq!(r.get("feature.productivity.calendar").map(String::as_str), Some("false"));
         assert_eq!(r.get("feature.integrations.slack").map(String::as_str), Some("true"));

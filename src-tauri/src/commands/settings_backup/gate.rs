@@ -7,7 +7,7 @@ use super::accounts::{self, AccountToSignIn};
 use super::items::{self, ItemPreview};
 use super::{apply_bundle, BackupInfo, Bundle, ImportReport, SecretPayload};
 use crate::db::Db;
-use crate::features::{self, Module, Prop};
+use crate::features;
 use serde::Serialize;
 use std::collections::BTreeMap;
 use tauri::AppHandle;
@@ -17,10 +17,6 @@ mod refresh;
 #[cfg(test)]
 #[path = "gate_tests.rs"]
 mod tests;
-
-/// Gated although the registry does not mark it `opt_in` (which would change the upgrade seed):
-/// it opens a local API on this machine.
-const IMPORT_CONSENT_EXTRA: &[&str] = &["integrations.inbox_api"];
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -51,17 +47,13 @@ pub struct Report {
     safety_backup: String,
 }
 
-fn needs_consent(m: &Module, p: &Prop) -> bool {
-    p.opt_in || IMPORT_CONSENT_EXTRA.contains(&format!("{}.{}", m.id, p.id).as_str())
-}
-
 /// The gated features `settings` would switch on while they are off here, as
 /// `(full id, settings key)` in registry order. A module key is never gated: its
 /// gated props are, one by one.
 pub(super) async fn offered(db: &Db, settings: &BTreeMap<String, String>) -> Vec<(String, String)> {
     let mut out = Vec::new();
     for m in features::MODULES {
-        for p in m.props.iter().filter(|p| needs_consent(m, p)) {
+        for p in m.props.iter().filter(|p| p.opt_in) {
             let key = p.key(m);
             if !settings.get(&key).is_some_and(|v| features::value_on(v)) {
                 continue;

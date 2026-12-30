@@ -112,7 +112,6 @@ macro_rules! register_commands {
         use crate::trash_kinds::{list_trash_items, purge_item, purge_trash_kind, restore_item};
         use crate::commands::instruction_checks::get_instruction_warnings;
         use crate::commands::memory::{memory_read, memory_write};
-        use crate::commands::inbox_api::{get_inbox_api_info, regenerate_inbox_api_token, set_inbox_api_enabled};
         use crate::commands::slack_threads::{
             add_slack_thread, check_slack_dm_scopes, delete_slack_threads, get_slack_thread,
             get_slack_token_status, link_slack_thread_run, list_run_slack_threads, list_slack_channel_sources,
@@ -508,9 +507,6 @@ macro_rules! register_commands {
             secret_note_set_fields,
             secret_note_set_public_reminder,
             secret_note_reminder_target,
-            get_inbox_api_info,
-            regenerate_inbox_api_token,
-            set_inbox_api_enabled,
             add_slack_thread,
             list_slack_threads,
             get_slack_thread,

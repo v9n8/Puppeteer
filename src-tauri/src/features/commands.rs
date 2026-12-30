@@ -51,7 +51,7 @@ async fn set(db: &Db, id: &str, enabled: bool) -> Result<(Vec<ModuleState>, Vec<
 }
 
 /// Run `write`, an older switch's own command writing a key the registry owns
-/// (`inbox_api_enabled`, `mcp_builtin_puppeteer_enabled`); returns the trees
+/// (`mcp_builtin_puppeteer_enabled`); returns the trees
 /// before and after when the write changed them.
 async fn tracked<F>(db: &Db, write: F) -> Result<Option<(Vec<ModuleState>, Vec<ModuleState>)>, String>
 where
@@ -149,8 +149,7 @@ mod tests {
         let big = "x".repeat(1 << 20);
         for (key, value) in [
             ("feature.productivity", "false"),
-            ("feature.integrations.inbox_api", "false"),
-            ("inbox_api_enabled", "true"),
+            ("feature.library.builtin_mcp_puppeteer", "true"),
             ("mcp_builtin_puppeteer_enabled", "false"),
             ("feature.security.secret_vault", "true"),
             ("feature.gone.prop", "true"),
@@ -164,8 +163,7 @@ mod tests {
 
         let tree = load(&db).await.unwrap();
         assert_eq!(tree, old);
-        assert!(effective(&tree, "integrations.inbox_api"), "the legacy key wins over feature.*");
-        assert!(!effective(&tree, "library.builtin_mcp_puppeteer"));
+        assert!(!effective(&tree, "library.builtin_mcp_puppeteer"), "the legacy key wins over feature.*");
         assert!(!tree.iter().find(|m| m.module == "productivity").unwrap().enabled);
     }
 
@@ -177,7 +175,7 @@ mod tests {
         for id in ["sessions", "sessions.core", "library.skills", "code_hosting.issue_pr_runs"] {
             assert_eq!(set(&db, id, false).await.unwrap_err(), format!("feature is locked: {id}"));
         }
-        for id in ["nope", "feature.remote", "text_tools.selection", "inbox_api_enabled"] {
+        for id in ["nope", "feature.remote", "text_tools.selection", "mcp_builtin_puppeteer_enabled"] {
             assert_eq!(set(&db, id, true).await.unwrap_err(), format!("unknown feature: {id}"));
         }
         assert_eq!(count().await.unwrap(), rows, "a refused write leaves no row");
@@ -256,14 +254,10 @@ mod tests {
     #[tokio::test]
     async fn set_writes_a_legacy_key_instead_of_the_feature_key() {
         let db = db().await;
-        let (_, after) = set(&db, "integrations.inbox_api", true).await.unwrap();
-        assert_eq!(value(&db, "inbox_api_enabled").await.as_deref(), Some("true"));
-        assert_eq!(value(&db, "feature.integrations.inbox_api").await, None);
-        assert!(effective(&after, "integrations.inbox_api"));
-
-        set(&db, "library.builtin_mcp_puppeteer", false).await.unwrap();
+        let (_, after) = set(&db, "library.builtin_mcp_puppeteer", false).await.unwrap();
         assert_eq!(value(&db, "mcp_builtin_puppeteer_enabled").await.as_deref(), Some("false"));
         assert_eq!(value(&db, "feature.library.builtin_mcp_puppeteer").await, None);
+        assert!(!effective(&after, "library.builtin_mcp_puppeteer"));
     }
 
     #[tokio::test]
@@ -277,8 +271,6 @@ mod tests {
             let again = tracked(&db, set_setting(&db, key, "false")).await.unwrap();
             assert!(again.is_none(), "{key}: same value, nothing to tell");
         }
-        let (_, after) = tracked(&db, set_setting(&db, "inbox_api_enabled", "true")).await.unwrap().unwrap();
-        assert!(effective(&after, "integrations.inbox_api"));
         let failed = tracked(&db, async { Err("nope".to_string()) }).await;
         assert_eq!(failed, Err("nope".to_string()));
     }
@@ -291,7 +283,6 @@ mod tests {
             ("feature.infra_access.vps", "true"),
             ("feature.productivity.calendar", "true"),
             ("feature.productivity", "false"),
-            ("inbox_api_enabled", "true"),
             ("mcp_builtin_puppeteer_enabled", "false"),
             ("theme", "dark"),
         ] {
@@ -307,13 +298,11 @@ mod tests {
         assert!(turned_off(&after, &fresh).is_empty() && turned_off(&fresh, &after).is_empty());
         assert_eq!(turned_off(&before, &after), preview);
         assert!(preview.contains(&"infra_access.vps".to_string()));
-        assert!(preview.contains(&"integrations.inbox_api".to_string()));
         assert!(!preview.contains(&"productivity.calendar".to_string()), "already off: module was off");
 
         assert_eq!(value(&db, "feature.infra_access.vps").await.as_deref(), Some("false"));
         assert_eq!(value(&db, "feature.productivity").await.as_deref(), Some("true"));
         assert_eq!(value(&db, "feature.productivity.calendar").await.as_deref(), Some("false"));
-        assert_eq!(value(&db, "inbox_api_enabled").await.as_deref(), Some("false"));
         assert_eq!(value(&db, "mcp_builtin_puppeteer_enabled").await.as_deref(), Some("true"));
         assert_eq!(value(&db, "theme").await.as_deref(), Some("dark"), "other settings untouched");
         assert_eq!(value(&db, "feature.sessions").await, None, "locked entries are not written");

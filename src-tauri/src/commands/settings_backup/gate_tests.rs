@@ -49,15 +49,15 @@ async fn offered_lists_gated_features_on_in_the_backup_and_off_here() {
     let db = test_db().await;
     let settings = map(&[
         ("feature.orchestration.schedules", "true"),
-        ("inbox_api_enabled", "true"),
+        ("feature.orchestration.dev_servers", "true"),
         ("feature.library.skills_global", "false"),
         ("feature.productivity.calendar", "true"),
     ]);
-    assert_eq!(ids(offered(&db, &settings).await), ["orchestration.schedules", "integrations.inbox_api"]);
+    assert_eq!(ids(offered(&db, &settings).await), ["orchestration.schedules", "orchestration.dev_servers"]);
 
     // Already on here: nothing to confirm.
     set(&db, "feature.orchestration.schedules", "true").await;
-    assert_eq!(ids(offered(&db, &settings).await), ["integrations.inbox_api"]);
+    assert_eq!(ids(offered(&db, &settings).await), ["orchestration.dev_servers"]);
 
     // An old backup without feature keys offers nothing.
     assert!(offered(&db, &map(&[("theme", "dark")])).await.is_empty());
@@ -106,15 +106,18 @@ async fn a_ticked_feature_is_written_and_turns_on() {
 }
 
 #[tokio::test]
-async fn the_legacy_inbox_key_is_gated_by_its_checkbox() {
-    let db = test_db().await;
-    let (_, skipped) = import(&db, &[("inbox_api_enabled", "true")], &[]).await;
-    assert_eq!(skipped, ["integrations.inbox_api"]);
-    assert_eq!(setting(&db, "inbox_api_enabled").await, None);
-
-    let (_, skipped) = import(&db, &[("inbox_api_enabled", "true")], &["integrations.inbox_api"]).await;
-    assert!(skipped.is_empty());
-    assert_eq!(setting(&db, "inbox_api_enabled").await.as_deref(), Some("true"));
+async fn an_old_backup_with_the_removed_api_switch_imports_without_it() {
+    // Both keys an older build exported, and the checkbox id its import dialog sent.
+    let old = [("inbox_api_enabled", "true"), ("feature.integrations.inbox_api", "true"), ("theme", "dark")];
+    for ticked in [&[][..], &["integrations.inbox_api"][..]] {
+        let db = test_db().await;
+        let (report, skipped) = import(&db, &old, ticked).await;
+        assert!(skipped.is_empty(), "{ticked:?}: {skipped:?}");
+        assert!(report.warnings.is_empty(), "{ticked:?}: {:?}", report.warnings);
+        assert_eq!(setting(&db, "inbox_api_enabled").await, None);
+        assert_eq!(setting(&db, "feature.integrations.inbox_api").await, None);
+        assert_eq!(setting(&db, "theme").await.as_deref(), Some("dark"));
+    }
 }
 
 #[tokio::test]
