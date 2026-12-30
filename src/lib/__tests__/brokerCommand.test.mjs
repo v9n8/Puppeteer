@@ -285,8 +285,23 @@ test('headline: Puppeteer label first, then the agent purpose, then the action',
   assert.deepEqual(headline('vi', 'Đổi tên repo\nrồi báo lại', 'gh', 'api', '-X', 'PATCH', 'repos/o/r'), { text: 'Đổi tên repo', source: 'purpose' })
   assert.deepEqual(headline('vi', '  ', 'gh', 'api', '-X', 'PATCH', 'repos/o/r'), { text: 'Ghi qua GitHub API', source: 'action' })
   assert.deepEqual(headline('en', null, 'gh', 'pr', 'comment', '5'), { text: 'Comment on PR #5', source: 'label' })
-  const long = headline('en', 'x'.repeat(200), 'gh', 'api', '-X', 'PATCH', 'repos/o/r').text
-  assert.ok(long.length <= 80 && long.endsWith('…'), long)
+})
+
+test('headline: the agent purpose shows whole up to 240 characters', () => {
+  const purpose = 'x'.repeat(200)
+  assert.deepEqual(headline('en', purpose, 'gh', 'api', '-X', 'PATCH', 'repos/o/r'), { text: purpose, source: 'purpose' })
+  const long = headline('en', 'x'.repeat(300), 'gh', 'api', '-X', 'PATCH', 'repos/o/r').text
+  assert.ok(long.length <= 240 && long.endsWith('…'), long)
+})
+
+test('headline: Puppeteer label and action stay short', () => {
+  const longT = () => 'y'.repeat(200)
+  const label = brokerHeadline(req('gh', ...PROJECT_ITEM), null, longT)
+  assert.equal(label.source, 'label')
+  assert.ok(label.text.length <= 80 && label.text.endsWith('…'), label.text)
+  const action = brokerHeadline(req('gh', 'api', '-X', 'PATCH', 'repos/o/r'), null, longT)
+  assert.equal(action.source, 'action')
+  assert.ok(action.text.length <= 80 && action.text.endsWith('…'), action.text)
 })
 
 test('tool label: the command words a person would say', () => {

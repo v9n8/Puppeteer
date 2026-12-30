@@ -19,6 +19,14 @@ test('header: a purpose title, explanations behind icons, then the tool row and 
   assert.match(t, /<PermissionRequestBody :request="request" \/>/)
 })
 
+test('header: the title wraps freely in the window, clamped to 3 lines with a hover title inline', () => {
+  const t = read('../../components/PermissionPrompt.vue')
+  const h2 = t.slice(t.lastIndexOf('<h2', t.indexOf('{{ headerTitle }}</h2>')), t.indexOf('{{ headerTitle }}</h2>'))
+  assert.match(h2, /layout === 'inline' \? 'line-clamp-3' : ''/)
+  assert.match(h2, /:title="layout === 'inline' \? headerTitle : undefined"/)
+  assert.ok(!/(^|\s)class="[^"]*line-clamp/.test(h2), h2)
+})
+
 test('a permission prompt shows its keys on the buttons, not in a hint line', () => {
   const t = read('../../components/PermissionPrompt.vue')
   assert.ok(!t.includes('hintPermission'))

@@ -176,8 +176,16 @@ test('headline: the purpose first, on one line, cut when long', () => {
   assert.deepEqual(h, { text: 'Run the unit tests', source: 'purpose' })
   const multi = permissionHeadline(bash('ls'), 'List the files\nthen read them')
   assert.equal(multi.text, 'List the files')
+  const whole = 'x'.repeat(200)
+  assert.deepEqual(permissionHeadline(bash('ls'), whole), { text: whole, source: 'purpose' })
   const long = permissionHeadline(bash('ls'), 'x'.repeat(300))
-  assert.ok(long.text.length <= 120 && long.text.endsWith('…'))
+  assert.ok(long.text.length <= 240 && long.text.endsWith('…'))
+})
+
+test('headline: tool name and target stay cut at 120', () => {
+  const h = permissionHeadline({ tool_name: 'Edit', tool_input: { file_path: 'src/' + 'a'.repeat(200) } }, null)
+  assert.equal(h.source, 'target')
+  assert.ok(h.text.length <= 120 && h.text.endsWith('…'), h.text)
 })
 
 test('headline: no purpose → tool name and its target', () => {

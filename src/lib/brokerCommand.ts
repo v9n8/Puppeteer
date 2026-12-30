@@ -35,6 +35,9 @@ export interface BrokerAction {
 
 const WORDS_MAX = 40
 const TITLE_MAX = 80
+// The agent's purpose reaches the title already capped at 240 by `permissionPurpose`;
+// this bound only guards callers that pass a raw purpose. The title wraps, so it is not cut to one line.
+const PURPOSE_TITLE_MAX = 240
 
 // Flags of `gh api` / `glab api` that take a value, as the backend's read check knows them.
 const API_VALUE_FLAGS = new Set([
@@ -351,7 +354,7 @@ export function brokerHeadline(r: BrokerRequest, purpose: string | null | undefi
   const label = brokerPurpose(r)
   if (label) return { text: clamp(t(`permission.impact.action.${label.key}`, label.params), TITLE_MAX), source: 'label' }
   const first = (purpose ?? '').trim().split('\n')[0].trim()
-  if (first) return { text: clamp(first, TITLE_MAX), source: 'purpose' }
+  if (first) return { text: clamp(first, PURPOSE_TITLE_MAX), source: 'purpose' }
   return { text: brokerTitle(r, t), source: 'action' }
 }
 

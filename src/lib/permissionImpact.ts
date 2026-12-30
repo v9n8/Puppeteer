@@ -504,8 +504,8 @@ function targetOf(req: ImpactRequest): string {
 }
 
 /**
- * The permission header's title: the purpose (first line, cut to one line), else
- * the tool's name and its target. Null when neither says anything, so the
+ * The permission header's title: the purpose's first line (bounded by PURPOSE_MAX
+ * only, the title wraps), else the tool's name and its target cut to HEADLINE_MAX. Null when neither says anything, so the
  * engine's own title stays.
  */
 export function permissionHeadline(
@@ -513,7 +513,7 @@ export function permissionHeadline(
   purpose: string | null | undefined,
 ): PermissionHeadline | null {
   const first = (purpose ?? '').trim().split('\n')[0].trim()
-  if (first) return { text: clampLine(first, HEADLINE_MAX), source: 'purpose' }
+  if (first) return { text: clampLine(first, PURPOSE_MAX), source: 'purpose' }
   const target = targetOf(req).trim().split('\n')[0]
   if (!target) return null
   const name = mcpParts(req.tool_name)?.tool || req.display_name || req.tool_name

@@ -452,7 +452,8 @@ function onKeydown(e: KeyboardEvent) {
           <div class="flex min-w-0 items-start gap-1">
             <h2
               class="min-w-0 break-words text-[calc(0.9375rem*var(--text-scale))] font-semibold text-foreground"
-              :class="isQuestions ? 'leading-tight' : 'leading-[1.4]'"
+              :class="[isQuestions ? 'leading-tight' : 'leading-[1.4]', layout === 'inline' ? 'line-clamp-3' : '']"
+              :title="layout === 'inline' ? headerTitle : undefined"
             >{{ headerTitle }}</h2>
             <InfoTip v-if="purposeTip" :text="purposeTip">
               <template #trigger="{ describedby }">
