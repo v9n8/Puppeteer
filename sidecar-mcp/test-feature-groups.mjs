@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Feature switches on the built-in `puppeteer` MCP server: the groups listed in
-// PUPPETEER_MCP_DISABLED_GROUPS (notes, slack, vps, aws, azure, schedules, dev_servers, code_index,
+// PUPPETEER_MCP_DISABLED_GROUPS (notes, vps, aws, azure, schedules, dev_servers, code_index,
 // session_history, github_inbox) are
 // missing from tools/list and their tools answer tools/call as unknown; every
 // other tool stays. `cloud_accounts_list` serves aws and azure: it goes once
@@ -38,7 +38,7 @@ const check = (ok, label) => {
 check([...disabledGroups(' notes, ,vps ')].join() === 'notes,vps', 'disabledGroups: trims and drops blanks');
 check(disabledGroups(undefined).size === 0 && disabledGroups('').size === 0, 'disabledGroups: unset or empty hides nothing');
 check(
-  toolGroup('notes_list') === 'notes' && toolGroup('slack_threads_read') === 'slack' && toolGroup('vps_run') === 'vps' &&
+  toolGroup('notes_list') === 'notes' && toolGroup('vps_run') === 'vps' &&
     toolGroup('schedule_propose') === 'schedules' && toolGroup('dev_server_start') === 'dev_servers' &&
     toolGroup('code_index') === 'code_index',
   'toolGroup: prefixes map to groups',
@@ -51,13 +51,13 @@ check(
   toolGroup('session_flag_set') === null && toolGroup('session_archive') === null && toolGroup('skills_list') === null,
   'toolGroup: core tools (session flag / archive included) have no group',
 );
-const reg = dropGroups({ slack_threads_read: 1, notes_list: 2, git_status: 3 }, disabledGroups('slack,discord_threads,telegram_threads,bogus'));
-check(Object.keys(reg).join() === 'notes_list,git_status', 'dropGroups: removes only the disabled groups');
+const reg = dropGroups({ notes_list: 2, git_status: 3 }, disabledGroups('notes,bogus'));
+check(Object.keys(reg).join() === 'git_status', 'dropGroups: removes only the disabled groups');
 check(
   !hidden('cloud_accounts_list', disabledGroups('aws')) && hidden('cloud_accounts_list', disabledGroups('azure,aws')),
   'hidden: cloud_accounts_list goes only once aws and azure are both off',
 );
-check(!hidden('git_accounts_list', disabledGroups('notes,slack,vps,aws,azure')), 'hidden: git_accounts_list is core');
+check(!hidden('git_accounts_list', disabledGroups('notes,vps,aws,azure')), 'hidden: git_accounts_list is core');
 const kept = keepEnabled({ aws: [1], azure: [2] }, disabledGroups('aws'));
 check(kept.aws.length === 0 && kept.azure.length === 1, 'keepEnabled: empties the rows of a disabled group');
 const argv = sshArgs(
@@ -115,7 +115,8 @@ const groupsIn = (list) => new Set(list.map(toolGroup).filter(Boolean));
 // Unset: every group is there.
 let [list] = await rpc(null, [['tools/list', {}]]);
 const all = names(list);
-check(['notes', 'slack', 'vps'].every((g) => groupsIn(all).has(g)), 'unset: all three groups listed');
+check(['notes', 'vps'].every((g) => groupsIn(all).has(g)), 'unset: the notes and vps groups listed');
+check(!all.some((n) => n.startsWith('slack_')), 'unset: no Slack thread tool listed');
 
 // Notes off.
 let [listed, add, info] = await rpc('notes', [
@@ -131,12 +132,12 @@ check(db.prepare('SELECT COUNT(*) AS n FROM notes').get().n === 0, 'notes off: n
 check(/^# proj\n/.test(info?.result?.content?.[0]?.text ?? ''), 'notes off: project_info still works');
 
 // Everything a switch can hide is off: only core tools stay.
-[listed, add] = await rpc('notes,slack,discord_threads,telegram_threads,vps,schedules,dev_servers,code_index,session_history,github_inbox', [
+[listed, add] = await rpc('notes,vps,schedules,dev_servers,code_index,session_history,github_inbox', [
   ['tools/list', {}],
   ['tools/call', { name: 'vps_list', arguments: {} }],
 ]);
 const core = names(listed);
-check(groupsIn(core).size === 0, 'all off: no notes / slack / vps / schedule / dev server / code index / session history / github inbox tool listed');
+check(groupsIn(core).size === 0, 'all off: no notes / vps / schedule / dev server / code index / session history / github inbox tool listed');
 check(!['pr_inbox_list', 'pr_review_history', 'mentions_list'].some((n) => core.includes(n)), 'all off: the github inbox tools are not listed');
 check(['session_flag_set', 'project_info', 'skills_list', 'rules_list'].every((n) => core.includes(n)), 'all off: core tools stay');
 check(add?.error?.message === 'Unknown tool: vps_list', 'all off: vps_list is an unknown tool');
@@ -167,7 +168,7 @@ check(/aws-prod/.test(cloudText(cloud)) && /az-staging/.test(cloudText(cloud)), 
 [listed, cloud] = await rpc('aws', [['tools/list', {}], ['tools/call', { name: 'cloud_accounts_list', arguments: {} }]]);
 check(names(listed).includes('cloud_accounts_list'), 'aws off: cloud_accounts_list still listed');
 check(!/aws-prod/.test(cloudText(cloud)) && /az-staging/.test(cloudText(cloud)), 'aws off: only Azure accounts listed');
-[listed, cloud] = await rpc('notes,slack,vps,aws,azure', [
+[listed, cloud] = await rpc('notes,vps,aws,azure', [
   ['tools/list', {}],
   ['tools/call', { name: 'cloud_accounts_list', arguments: {} }],
 ]);

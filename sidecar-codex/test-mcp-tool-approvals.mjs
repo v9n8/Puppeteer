@@ -59,7 +59,7 @@ function mcpArgs(servers) {
 const pureCases = {
   'the built-in puppeteer server approves each read-only tool and no write tool'() {
     const { args } = mcpArgs({ puppeteer: builtinCfg('/tmp/data.db', '/tmp/p') })
-    for (const tool of ['sessions_search', 'session_read', 'notes_list', 'slack_threads_search', 'git_status']) assert.ok(args.includes(approve('puppeteer', tool)), tool)
+    for (const tool of ['sessions_search', 'session_read', 'notes_list', 'git_status']) assert.ok(args.includes(approve('puppeteer', tool)), tool)
     for (const tool of READ_TOOLS) assert.equal(args.filter((a) => a === approve('puppeteer', tool)).length, 1, tool)
     for (const tool of ['notes_create', 'vps_run', 'skills_delete', 'session_archive', ...WRITE_TOOLS]) assert.ok(!args.includes(approve('puppeteer', tool)), tool)
     assert.ok(!args.some((a) => a.includes('default_tools_approval_mode')), 'the whole server is not approved')

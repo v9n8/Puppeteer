@@ -9,7 +9,6 @@
 
 export const READ_TOOLS = new Set([
   'notes_list', 'notes_read', 'notes_search',
-  'slack_threads_list', 'slack_threads_read', 'slack_threads_search',
   'sessions_recent', 'sessions_search', 'session_read',
   'project_info', 'projects_list', 'repos_list', 'file_tree', 'git_status', 'git_diff',
   'git_accounts_list', 'cloud_accounts_list', 'vps_list',
@@ -22,7 +21,6 @@ export const READ_TOOLS = new Set([
 
 export const WRITE_TOOLS = new Set([
   'notes_create', 'notes_update', 'notes_append', 'notes_delete', 'notes_set_project', 'notes_reorder',
-  'slack_threads_rename', 'slack_threads_delete', 'slack_threads_set_project',
   // They update another session's row.
   'session_flag_set', 'session_archive',
   'projects_create', 'repos_add', 'repos_remove',

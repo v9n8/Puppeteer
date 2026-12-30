@@ -4,8 +4,6 @@
 // Injected automatically into every run under the server key `puppeteer`, so tools
 // are namespaced `mcp__puppeteer__<name>` on the AI side. Capabilities:
 //   • Quick notes  — full CRUD over Puppeteer's markdown scratchpad (per-project or global)
-//   • Slack threads (slack_threads_*) fetched + translated to Vietnamese by the app:
-//     list/read (Vietnamese, original on request)/search/rename/set_project/delete
 //   • Session recall — search & read past run transcripts across sessions
 //   • Project context / VPS — project info, git, managed servers
 //   • Skills & Rules library — CRUD the reusable skill/rule definitions (source-only)
@@ -29,7 +27,6 @@ import { readRunTranscript, findSnippet } from './lib/transcript.mjs';
 import { fileTree, gitStatus, gitDiff } from './lib/project.mjs';
 import { runOnServer } from './lib/ssh.mjs';
 import { noteTools } from './lib/note-tools.mjs';
-import { slackThreadTools } from './lib/slack-thread-tools.mjs';
 import { githubInboxTools } from './lib/github-inbox-tools.mjs';
 import { scheduleTools } from './lib/schedule-tools.mjs';
 import { sessionTools } from './lib/session-tools.mjs';
@@ -37,7 +34,7 @@ import { sessionReadTool } from './lib/session-read.mjs';
 import { mcpProposeTools } from './lib/mcp-propose.mjs';
 import { devServerTools } from './lib/dev-servers.mjs';
 import { codeIndexTools } from './lib/code-index.mjs';
-import { disabledGroups, dropGroups, keepEnabled, sourcesOn } from './lib/feature-groups.mjs';
+import { disabledGroups, dropGroups, keepEnabled } from './lib/feature-groups.mjs';
 import { liveGate, readFeatureRows, refusal } from './lib/feature-live.mjs';
 import { scanSkillWrites } from './lib/skill-scan.mjs';
 import { serverInstructions } from './lib/tool-access.mjs';
@@ -179,11 +176,8 @@ const tools = {
     },
   },
 
-  // ---- Slack threads ---------------------------------------------------------
-  // Own tables (migration 0041), fetched from Slack and translated by the app;
-  // read-mostly tools (see lib/slack-thread-tools.mjs).
-  ...slackThreadTools({ snippetAround, sourcesOn: () => sourcesOn(new Set([...DISABLED_GROUPS, ...liveDisabled()])) }),
-  // PR Inbox and Mentions, read from the app through its broker (lib/github-inbox-tools.mjs).
+  // ---- PR Inbox / Mentions ---------------------------------------------------
+  // Read from the app through its broker (lib/github-inbox-tools.mjs).
   ...githubInboxTools(),
 
   // ---- Schedules -------------------------------------------------------------

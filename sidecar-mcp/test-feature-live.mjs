@@ -200,7 +200,6 @@ const names = (reply) => (reply?.result?.tools ?? []).map((t) => t.name);
 // A representative tool per group (cloud_accounts_list covers aws + azure together).
 const PER_GROUP = {
   notes: 'notes_list',
-  slack: 'slack_threads_list',
   vps: 'vps_list',
   schedules: 'schedule_propose',
   dev_servers: 'dev_server_list',

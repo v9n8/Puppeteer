@@ -48,7 +48,7 @@ function db() {
 
 const nowIso = () => new Date().toISOString();
 
-// Shared with slack-store.mjs (same handle, same transaction / id / scope rules)
+// Shared with the other stores (same handle, same transaction / id / scope rules)
 // and note-fields.mjs (the linked-sessions column).
 export { db, tx, normIds, requireProject, nowRfc3339, NOTE_LINKS };
 
@@ -313,18 +313,6 @@ export function setNoteProject({ id, ids, scope = 'project', project } = {}) {
 
 export function reorderNotes({ ids } = {}) {
   return reorderRows('notes', normIds(ids), 'position ASC, updated_at DESC', { where: 'deleted_at IS NULL' });
-}
-
-// ---- App data files -----------------------------------------------------------
-
-/** Resolve a stored (app_data-relative) file path to an absolute one inside app_data. */
-export function attachmentAbsPath(filePath) {
-  const base = resolve(appDataDir());
-  const target = resolve(base, String(filePath || ''));
-  if (target === base || !target.startsWith(base + sep)) {
-    throw new Error(`attachment path escapes the app data dir: ${filePath}`);
-  }
-  return target;
 }
 
 // ---- Sessions / runs --------------------------------------------------------
