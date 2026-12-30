@@ -711,7 +711,7 @@
     "running": "Đang chạy",
     "trash": "Đóng Side chat này",
     "actions": "Thao tác Side chat",
-    "trashTitle": "Đóng Side chat này?",
+    "trashTitle": "Đóng Side chat “{name}”?",
     "trashMessage": "Tab sẽ đóng và không mở lại được. Câu trả lời đang chạy sẽ bị dừng trước. Muốn giữ hội thoại, hãy dùng “Tách thành Session mới” trước khi đóng.",
     "trashConfirm": "Đóng Side chat",
     "closeTab": "Đóng tab này",

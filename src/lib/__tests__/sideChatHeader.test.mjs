@@ -32,16 +32,16 @@ test('the menu: Add to session, Open as new session, a separator, then a destruc
   }
   assert.ok(at('@click="addToSession"') < at('@click="keep"'))
   assert.ok(at('@click="keep"') < at('<DropdownSeparator'))
-  assert.ok(at('<DropdownSeparator') < at('@click="onTrash"'))
+  assert.ok(at('<DropdownSeparator') < at('@click="onTrash(tab)"'))
   assert.match(menu, /:disabled="!canAddToSession"/)
   assert.match(menu, /:disabled="!side" :title="t\('run\.sideChat\.keepTip'\)" @click="keep"/)
-  assert.match(menu, /<DropdownItem variant="destructive" @click="onTrash">\s*<Trash2[^>]*\/>\{\{ t\('run\.sideChat\.trash'\) \}\}/)
+  assert.match(menu, /<DropdownItem variant="destructive" @click="onTrash\(tab\)">\s*<Trash2[^>]*\/>\{\{ t\('run\.sideChat\.trash'\) \}\}/)
 })
 
 test('close and archive still asks; a tab with no side chat keeps its direct X', () => {
   assert.match(tabs, /sideChatTrashStep\(at\) === 'drop' \|\| await confirm\(/)
   const after = tabs.slice(tabs.indexOf('</DropdownMenu>'))
-  assert.match(after, /v-else-if="trashStep === 'drop'"[\s\S]*?t\('run\.sideChat\.closeTab'\)[\s\S]*?@click="onTrash"[\s\S]*?<X /)
+  assert.match(after, /v-else-if="trashStep === 'drop'"[\s\S]*?t\('run\.sideChat\.closeTab'\)[\s\S]*?@click="onTrash\(tab\)"[\s\S]*?<X /)
 })
 
 test('no "Context from" line above the log; the lost-context warning stays', () => {

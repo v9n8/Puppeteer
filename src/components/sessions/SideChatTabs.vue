@@ -2,7 +2,8 @@
 // The side chat panel's header (SE-08): a strip of tabs, one side chat each,
 // with "+" (a new one), its own window (SE-41: out, or back to the main window)
 // and X (hide the panel); under it the active tab's title
-// and a ⋯ menu of its actions (a tab with no side chat yet: just X). State lives in useSideChat.
+// and a ⋯ menu of its actions (a tab with no side chat yet: just X). A middle click
+// on a tab closes it as that menu would (SE-61). State lives in useSideChat.
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
@@ -11,6 +12,7 @@ import {
 import { Button, DropdownItem, DropdownMenu, DropdownSeparator, Spinner } from '@/components/ui'
 import { useConfirm } from '@/composables/useConfirm'
 import { SIDE_CHAT_TAB_PANEL_ID, sideChatTabId, sideChatTabNeighbour, sideChatTabTitle, sideChatTrashStep, type SideChatTab } from '@/lib/sideChat'
+import { clip } from '@/lib/windowNames'
 import { useSideChat } from './useSideChat'
 
 const { t } = useI18n()
@@ -43,11 +45,11 @@ function tabTitle(at: SideChatTab): string {
 // A tab whose fork failed, is still made or waits has no side chat: it closes without asking.
 const trashStep = computed(() => (tab.value ? sideChatTrashStep(tab.value) : null))
 
-async function onTrash() {
-  const at = tab.value
-  if (!at) return
+// The ⋯ menu and X close the active tab; a middle click closes the tab under the
+// pointer, maybe not the one shown, so the dialog names it (SE-61).
+async function onTrash(at: SideChatTab) {
   const ok = sideChatTrashStep(at) === 'drop' || await confirm({
-    title: t('run.sideChat.trashTitle'),
+    title: t('run.sideChat.trashTitle', { name: clip(titleOf(at)) }),
     message: t('run.sideChat.trashMessage'),
     confirmLabel: t('run.sideChat.trashConfirm'),
   })
@@ -97,6 +99,8 @@ watch(() => state.value?.activeKey, (key) => {
         class="flex max-w-[9rem] shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded px-2 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         :class="at.key === state?.activeKey ? 'bg-primary/15 font-semibold text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground'"
         @click="selectTab(at.key)"
+        @mousedown.middle.prevent
+        @auxclick.middle="onTrash(at)"
         @keydown="onKeydown($event, at.key)"
       >
         <Spinner v-if="at.phase === 'opening'" size="xs" class="shrink-0" :aria-label="t('run.sideChat.opening')" />
@@ -147,7 +151,7 @@ watch(() => state.value?.activeKey, (key) => {
         <SquarePlus class="h-3.5 w-3.5" />{{ t('run.sideChat.keep') }}
       </DropdownItem>
       <DropdownSeparator />
-      <DropdownItem variant="destructive" @click="onTrash">
+      <DropdownItem variant="destructive" @click="onTrash(tab)">
         <Trash2 class="h-3.5 w-3.5" />{{ t('run.sideChat.trash') }}
       </DropdownItem>
     </DropdownMenu>
@@ -157,7 +161,7 @@ watch(() => state.value?.activeKey, (key) => {
       size="icon-sm"
       :title="t('run.sideChat.closeTab')"
       :aria-label="t('run.sideChat.closeTab')"
-      @click="onTrash"
+      @click="onTrash(tab)"
     >
       <X class="h-3.5 w-3.5" />
     </Button>

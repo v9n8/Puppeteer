@@ -711,7 +711,7 @@
     "running": "Running",
     "trash": "Close this side chat",
     "actions": "Side chat actions",
-    "trashTitle": "Close this side chat?",
+    "trashTitle": "Close side chat “{name}”?",
     "trashMessage": "Its tab closes and can't be reopened. A running answer is stopped first. To keep the conversation, use “Open as new session” before closing.",
     "trashConfirm": "Close side chat",
     "closeTab": "Close this tab",
