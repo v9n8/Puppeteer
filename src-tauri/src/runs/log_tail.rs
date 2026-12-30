@@ -82,13 +82,12 @@ fn replace(f: &mut impl TailFile, offset: u64, line: &[u8]) -> io::Result<()> {
 
 /// Put back the bytes the line covered. The size changed only when the line ran
 /// past the old end; otherwise no cut, which would drop what another writer
-/// appended since.
+/// appended since. The cut runs even when the bytes could not be put back, so
+/// a line that ran past the old end does not stay; the first error wins.
 fn restore(f: &mut impl TailFile, offset: u64, saved: &[u8], size: u64, end: u64) -> io::Result<()> {
-    f.write_part(offset, saved)?;
-    if end > size {
-        f.truncate(size)?;
-    }
-    Ok(())
+    let put_back = f.write_part(offset, saved);
+    let cut = if end > size { f.truncate(size) } else { Ok(()) };
+    put_back.and(cut)
 }
 
 #[cfg(test)]

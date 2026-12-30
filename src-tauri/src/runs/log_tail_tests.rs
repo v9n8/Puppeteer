@@ -64,7 +64,13 @@ enum Fail {
     Truncate,
     /// The first write puts this many bytes, then fails; the second fails at once.
     WriteThenRestore(usize),
+    /// The first write puts this many bytes, another writer appends `LATE`,
+    /// then the write fails.
+    AppendDuring(usize),
 }
+
+/// What another writer appends while the record line is being written.
+const LATE: &[u8] = b"{\"type\":\"late\"}\n";
 
 /// An in-memory log that fails one chosen step.
 struct Faulty {
@@ -97,7 +103,7 @@ impl TailFile for Faulty {
     fn write_part(&mut self, at: u64, bytes: &[u8]) -> io::Result<()> {
         self.writes += 1;
         let (put, err) = match (self.fail, self.writes) {
-            (Fail::WriteAfter(k) | Fail::WriteThenRestore(k), 1) => (k, Some("disk gone")),
+            (Fail::WriteAfter(k) | Fail::WriteThenRestore(k) | Fail::AppendDuring(k), 1) => (k, Some("disk gone")),
             (Fail::WriteThenRestore(_), 2) => (0, Some("restore gone")),
             _ => (bytes.len(), None),
         };
@@ -108,6 +114,9 @@ impl TailFile for Faulty {
                 self.bytes.resize(end, 0);
             }
             self.bytes[at..end].copy_from_slice(&bytes[..put]);
+        }
+        if matches!(self.fail, Fail::AppendDuring(_)) && self.writes == 1 {
+            self.bytes.extend_from_slice(LATE);
         }
         err.map_or(Ok(()), |m| Err(io::Error::other(m)))
     }
@@ -153,11 +162,28 @@ fn a_write_that_fails_past_the_end_leaves_the_log_as_it_was() {
 
 #[test]
 fn a_cut_that_fails_leaves_the_log_as_it_was() {
-    for offset in [long_tail(), short_tail()] {
+    for offset in [long_tail(), short_tail(), LOG.len() as u64] {
         let mut f = Faulty::new(Fail::Truncate);
         assert!(replace(&mut f, offset, &line()).is_err());
         assert_eq!(f.bytes, LOG.as_bytes(), "offset {offset}");
     }
+}
+
+#[test]
+fn a_failed_write_keeps_what_another_writer_appended_meanwhile() {
+    let mut f = Faulty::new(Fail::AppendDuring(line().len() / 2));
+    assert!(replace(&mut f, long_tail(), &line()).is_err());
+    assert_eq!(f.bytes, [LOG.as_bytes(), LATE].concat());
+}
+
+#[test]
+fn a_restore_write_that_fails_still_puts_the_size_back() {
+    let o = short_tail();
+    let past_end = LOG.len() - o as usize + 2;
+    let mut f = Faulty::new(Fail::WriteThenRestore(past_end));
+    let e = replace(&mut f, o, &line()).err().map(|e| e.to_string());
+    assert_eq!(e.as_deref(), Some("disk gone"));
+    assert_eq!((f.bytes.len(), f.truncates), (LOG.len(), 1));
 }
 
 #[test]
