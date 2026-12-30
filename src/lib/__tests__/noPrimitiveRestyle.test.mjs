@@ -110,6 +110,11 @@ ruleTester.run('no-primitive-restyle', rule, {
     { filename: file, code: tpl('<Skeleton class="h-28 w-full rounded-lg" />') },
     { filename: file, code: tpl('<Skeleton class="min-h-4 rounded-full" />') },
     { filename: file, code: tpl('<Skeleton class="h-2.5 w-24 rounded" />') },
+    // How tall a Textarea opens is its host's call (like `rows`), not a restyle.
+    { filename: file, code: tpl('<Textarea class="min-h-[3.25rem] max-h-40" />') },
+    { filename: file, code: tpl('<Textarea class="min-h-0 flex-1 resize-none" />') },
+    // A DropdownLabel has no padding of its own: the host menu sets it.
+    { filename: file, code: tpl('<DropdownLabel class="px-2.5 pb-0.5 pt-1">x</DropdownLabel>') },
     {
       // A baselined offender is allowed, wherever it sits in the file.
       filename: file,
@@ -179,6 +184,24 @@ ruleTester.run('no-primitive-restyle', rule, {
       filename: file,
       code: tpl('<Button class="h-8 rounded-lg">x</Button>'),
       errors: [msg('Button', 'h-8'), msg('Button', 'rounded-lg')],
+    },
+    {
+      // Only padding is DropdownLabel's API: its text size stays fixed.
+      filename: file,
+      code: tpl('<DropdownLabel class="text-xs">x</DropdownLabel>'),
+      errors: [msg('DropdownLabel', 'text-xs')],
+    },
+    {
+      // Only min-h-* is Textarea's API: a fixed height or a font is still a restyle.
+      filename: file,
+      code: tpl('<Textarea class="h-20 font-mono" />'),
+      errors: [msg('Textarea', 'h-20'), msg('Textarea', 'font-mono')],
+    },
+    {
+      // The Textarea and DropdownLabel exceptions do not leak to other primitives.
+      filename: file,
+      code: tpl('<Input class="min-h-0 pl-8" />'),
+      errors: [msg('Input', 'min-h-0'), msg('Input', 'pl-8')],
     },
     {
       // Same count as the baseline is fine, one more is reported.

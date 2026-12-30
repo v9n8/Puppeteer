@@ -24,9 +24,15 @@ const FORMAL = [
   /^font-/,
 ]
 
-// Why: a Skeleton has no size or shape of its own; its height and rounding are
-// its API (see Skeleton.vue), so on it these are not restyles.
-const SIZING_API = { Skeleton: [/^h-/, /^min-h-/, /^rounded(-|$)/] }
+// Why: these primitives leave part of their look to the host on purpose, so these
+// classes there are their API, not a restyle: Skeleton has no size or shape of its own
+// (height, rounding); Textarea has no fixed height (how tall it opens, like `rows`);
+// DropdownLabel has no padding (the host menu sets it, see DropdownLabel.vue).
+const SIZING_API = {
+  Skeleton: [/^h-/, /^min-h-/, /^rounded(-|$)/],
+  Textarea: [/^min-h-/],
+  DropdownLabel: [/^p[xytblrse]?-/],
+}
 
 /** Class string -> tokens (any whitespace, so CRLF checkouts behave alike). */
 export function splitClass(value) {

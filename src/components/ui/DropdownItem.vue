@@ -10,8 +10,10 @@ const props = withDefaults(
     /** `destructive` tints the row red (deletes); `primary` highlights the one
      *  row that continues an action already in progress. */
     variant?: 'default' | 'primary' | 'destructive'
+    /** Indents the row under a DropdownLabel group heading. */
+    inset?: boolean
   }>(),
-  { disabled: false, variant: 'default' },
+  { disabled: false, variant: 'default', inset: false },
 )
 
 const classes = computed(() =>
@@ -22,6 +24,7 @@ const classes = computed(() =>
       : props.variant === 'primary'
         ? 'text-primary hover:bg-accent'
         : 'text-popover-foreground hover:bg-accent',
+    props.inset && 'pl-5',
   ),
 )
 </script>

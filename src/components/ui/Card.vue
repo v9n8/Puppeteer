@@ -7,15 +7,17 @@ import { cn } from '@/lib/utils'
 
 defineOptions({ inheritAttrs: false })
 
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
   /** Extra classes for the body wrapper (e.g. 'p-4' or 'divide-y divide-border/50'). */
   bodyClass?: string
-}>(), { bodyClass: '' })
+  /** The whole card is clickable: its border turns primary on hover. */
+  interactive?: boolean
+}>(), { bodyClass: '', interactive: false })
 
 const slots = useSlots()
 const attrs = useAttrs()
 const rootClass = computed(() =>
-  cn('ui-card border border-border bg-card rounded-card overflow-hidden', attrs.class as string | undefined),
+  cn('ui-card border border-border bg-card rounded-card overflow-hidden', props.interactive && 'hover:border-primary/40', attrs.class as string | undefined),
 )
 </script>
 

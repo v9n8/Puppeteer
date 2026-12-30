@@ -39,11 +39,14 @@ const button = cva(
         /** Dense spots only (banner retry, chip ×, folder-header actions inside a h-8 bar). */
         'icon-xs': 'h-7 w-7 font-normal',
         'icon-lg': 'h-9 w-9',
+        /** A button nested in a 28px bordered chip (cache-expiry, limit-resume): 24px so it fits inside. */
+        '2xs': 'h-6 gap-0.5 rounded-md px-1.5 text-2xs font-normal',
+        'icon-2xs': 'h-6 w-6 rounded-md font-normal',
       },
     },
     compoundVariants: [
       // The design keeps icon-only ghost buttons muted; only ghost buttons with a label read as --foreground.
-      { variant: 'ghost', size: ['icon', 'icon-sm', 'icon-xs', 'icon-lg'], class: 'text-muted-foreground hover:text-foreground' },
+      { variant: 'ghost', size: ['icon', 'icon-sm', 'icon-xs', 'icon-lg', 'icon-2xs'], class: 'text-muted-foreground hover:text-foreground' },
     ],
     defaultVariants: { variant: 'primary', size: 'sm' },
   },

@@ -21,16 +21,32 @@ const props = withDefaults(defineProps<{
   size?: InputVariants['size']
   type?: string
   disabled?: boolean
+  /** Code-like values (keys, ARNs, commands, URLs). */
+  mono?: boolean
+  /** Leaves 32px at the start for an icon the host draws over the field. */
+  leadingIcon?: boolean
+  /** Leaves 32px at the end for a clear button the host draws over the field. */
+  trailingAction?: boolean
 }>(), {
   type: 'text',
   disabled: false,
+  mono: false,
+  leadingIcon: false,
+  trailingAction: false,
 })
 
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 
 const attrs = useAttrs()
 const classes = computed(() =>
-  cn(input({ size: props.size }), controlHeight[props.size ?? 'sm'], attrs.class as string | undefined),
+  cn(
+    input({ size: props.size }),
+    controlHeight[props.size ?? 'sm'],
+    props.mono && 'font-mono',
+    props.leadingIcon && 'pl-8',
+    props.trailingAction && 'pr-8',
+    attrs.class as string | undefined,
+  ),
 )
 const rowLabel = inject(SETTINGS_ROW_LABEL, null)
 const labelledBy = computed(() =>

@@ -15,12 +15,15 @@ const props = withDefaults(defineProps<{
   /** Announce to screen readers (role alert/status) — for messages that appear
    *  in response to an action, not for static notices. */
   live?: boolean
+  /** Edge-to-edge strip under a pane header: no radius, only the bottom border. */
+  flush?: boolean
   class?: string
 }>(), {
   tone: 'warning',
   icon: undefined,
   loading: false,
   live: false,
+  flush: false,
   class: undefined,
 })
 
@@ -44,7 +47,7 @@ const glyph = computed(() =>
 
 <template>
   <div
-    :class="cn('flex items-start gap-2 rounded-md border px-3 py-2 text-xs text-foreground', TONE[tone].box, props.class)"
+    :class="cn('flex items-start gap-2 rounded-md border px-3 py-2 text-xs text-foreground', TONE[tone].box, flush && 'rounded-none border-x-0 border-t-0', props.class)"
     :role="live ? (tone === 'destructive' ? 'alert' : 'status') : undefined"
   >
     <component :is="glyph" v-if="glyph" class="mt-px h-3.5 w-3.5 shrink-0" :class="[TONE[tone].icon, loading && 'animate-spin']" />

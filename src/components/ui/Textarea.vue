@@ -22,14 +22,19 @@ const props = withDefaults(defineProps<{
   modelValue?: string | null
   size?: TextareaVariants['size']
   disabled?: boolean
+  /** Code-like values (JSON, commands, keys). */
+  mono?: boolean
 }>(), {
   disabled: false,
+  mono: false,
 })
 
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 
 const attrs = useAttrs()
-const classes = computed(() => cn(textarea({ size: props.size }), attrs.class as string | undefined))
+const classes = computed(() =>
+  cn(textarea({ size: props.size }), props.mono && 'font-mono', attrs.class as string | undefined),
+)
 // Inside a FormField: the label's id, the hint / error description, invalid and required.
 const { fieldAttrs } = useFormFieldControl(attrs)
 </script>

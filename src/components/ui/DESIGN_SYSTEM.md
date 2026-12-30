@@ -103,14 +103,19 @@ The stroke comes from the `.lucide` rules in `src/assets/main.css`; never put
 
 | Size | Height | Button | Input / AppSelect / DatePicker | Icon button |
 |---|---|---|---|---|
+| `2xs` | 24px `h-6` | `size="2xs"` (only inside a 28px chip) | — | `size="icon-2xs"` |
 | — | 28px `h-7` | — | — | `size="icon-xs"` (dense spots only) |
 | `xs` | 28px `h-7` | `size="xs"` (13px text) | `size="xs"` | `size="icon-sm"` |
-| `sm` | 32px `h-8` | `size="sm"` (default) | `size="sm"` (default) | `size="icon"` |
+| `sm` | 32px `h-8` | `size="sm"` (default) | `size="sm"` (default) | `size="icon"` (28px, §3) |
 | `md` | 36px `h-9` | `size="md"` | `size="md"` | `size="icon-lg"` |
 
 Heights come from `controlHeight` in `controlStyles.ts`. Fields have a 10px side padding; Input `md` is the 36px / 14px search field of the mockup; AppSelect has a `--input` border on a `--card` background and `0 8px 0 10px` padding. Controls placed in the
 same row must use the same size, so their edges line up. Never override height
 with `class="h-…"` on a shared control.
+
+Input and Textarea take `mono` for code-like values (keys, commands, JSON). Input
+`leadingIcon` leaves 32px at the start for a search icon the host draws;
+`trailingAction` leaves 32px at the end for a clear button.
 
 ## 3. Buttons — which size/variant where
 
@@ -126,6 +131,7 @@ Always `<Button>`; a raw `<button>` is only for non-button-looking hit areas
 | `DetailSection` actions (Add, Test…) | `xs` | `outline` |
 | Inline row actions (remove a row, clear a field) | `icon-sm` | `destructive-ghost` / `ghost` |
 | Dense spots (banner retry, chip ×, folder-header actions, h-8 sub-toolbars) | `icon-xs` | `ghost` / `destructive-ghost` |
+| Inside a 28px bordered chip (cache-expiry, limit-resume) | `2xs` / `icon-2xs` | `ghost` |
 | Composer model picker: its button and its footer buttons | `chip` (`chip-compact` in a narrow composer) | `outline` (permission footer `ghost`) |
 | Composer MCP button (icon only) | `icon` (28px square, chip radius) | `outline` |
 | Card hover toolbars | `icon-sm` | `ghost` / `destructive-ghost` |
@@ -153,6 +159,8 @@ Every icon-only button needs `:title` and `:aria-label`.
   hand-copied block.
 - **Switchers** (filters, view modes, auth method): `SegmentedControl` — 30px bordered track, 24px segments; `radio` gives a `radiogroup` (Trash search mode).
 - **Dropdowns**: `AppSelect` for values, `DropdownMenu` + `DropdownItem` for actions.
+  `DropdownItem inset` indents a row under a `DropdownLabel` group heading; the label
+  takes its padding from the host menu (§8).
 - **Dialogs**: `Modal`, `ConfirmModal`, `PromptModal`, `Drawer` — never a custom overlay.
 - **On/off**: `ToggleSwitch` — `size="sm"` in list rows/cards, `size="md"` in
   settings rows; `:checked="'mixed'"` for partially-enabled groups; `indicator` draws
@@ -162,19 +170,23 @@ Every icon-only button needs `:title` and `:aria-label`.
   `indicator` draws only the box when the whole row is the control (a menu item,
   a permission option), `round` for single choice. Never a hand-drawn box + `Check`.
 - **Loading**: `Spinner size="xs|sm|md|lg"` (12 / 14 / 16 / 24px) — never a bare
-  `Loader2` + `animate-spin`. A placeholder while data loads is `Skeleton` (size and
+  `Loader2` + `animate-spin`. `tone="muted|primary|info"` colours it; without `tone`
+  it takes the text colour around it. A placeholder while data loads is `Skeleton` (size and
   rounding by class, the lint allows them; its sweep stops under Reduce Motion) —
   never a hand-written `animate-pulse` block (`skeletonPrimitive.test.mjs`).
   Under Reduce Motion `animate-pulse` and `animate-ping` stop at a visible rest
   (`main.css`); `Spinner` keeps turning, it is the loading signal.
 - **Status pill**: `Badge` (22px, 4px radius, 1px tone border, transparent fill) / `StatusBadge`; count pill: `CountPill` (see below; `PageHeader`
   draws one for its `count`, and its `#leading` slot holds a back button or page icon).
+  `mono` for a code-like value (version, tool name).
 - **Key label**: `Kbd` — 20px chip, 12px / 500, 1px `border-border`, 4px radius; the one text size below 13px (Settings search hotkey).
 - **Panels**: `Card` — 10px radius, solid `border-border`; `#header` is a 44px
-  transparent row (`px-3.5`) with a solid divider.
+  transparent row (`px-3.5`) with a solid divider. `interactive` when the whole card is
+  clickable (hover border `primary/40`).
 - **Inline messages**: `Banner tone="destructive|warning|success|info"` (+ `#actions`
   slot for retry/dismiss) — `bg-card` with a solid 1px tone border, `px-3 py-2`;
-  never a hand-copied tinted box.
+  never a hand-copied tinted box. `flush` for an edge-to-edge strip under a pane
+  header (no radius, bottom border only).
 
 ### Forms (FormField)
 
@@ -292,7 +304,7 @@ The agent state (`idle` · `running` · `waiting` · `error` · `done`) shows as
 
 `puppeteer/no-primitive-restyle` (error, `src/**/*.vue` except `src/components/ui/`) reports a static `class` on a primitive tag (anything in `src/components/ui/`, PascalCase or kebab-case) that carries a visual class: `bg-*`, `text-*` colour or size, `border*`, `rounded*`, `shadow*`, `ring*`, padding (`p-`, `px-`, `pt-`, ...), `h-`, `min-h-`, `font-*`, also behind variants (`hover:`, `md:`) or `!`.
 
-Exception: on `Skeleton`, `h-*`, `min-h-*` and `rounded*` are its API (it has no size or shape of its own), so the rule allows them there; its colour classes are still reported.
+Exceptions — these classes are the primitive's API, not a restyle: on `Skeleton`, `h-*`, `min-h-*` and `rounded*` (it has no size or shape of its own); on `Textarea`, `min-h-*` (it has no fixed height, §2: how tall it opens is the host's call, like `rows`); on `DropdownLabel`, padding (it has none; the host menu sets it). Their other visual classes are still reported.
 
 Allowed on a primitive: layout (`m*`, `w-`, `min-w-` / `max-w-`, `flex*`, `grow`, `shrink`, `basis-`, `self-`, `justify-`, `items-`, `gap-`, `order-`, `col-` / `row-`, `hidden`, `sr-only`, `truncate`) and text alignment (`text-left`, `text-center`, `text-wrap`, ...). A dynamic `:class` is not inspected, and native elements and `<component :is>` are never checked.
 

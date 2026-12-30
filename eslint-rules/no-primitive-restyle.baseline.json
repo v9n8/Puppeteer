@@ -6,44 +6,8 @@
     "count": 3
    }
   },
-  "src/components/CapturePicker.vue": {
-   "pb-0.5": {
-    "count": 1
-   },
-   "pt-1.5": {
-    "count": 1
-   },
-   "px-2.5": {
-    "count": 1
-   }
-  },
-  "src/components/CommandPalette.vue": {
-   "pb-1": {
-    "count": 2
-   },
-   "pt-2": {
-    "count": 2
-   },
-   "px-2.5": {
-    "count": 2
-   }
-  },
   "src/components/ProjectSwitcher.vue": {
    "hover:bg-foreground/10": {
-    "count": 1
-   },
-   "pb-1": {
-    "count": 1
-   },
-   "pt-2": {
-    "count": 1
-   },
-   "px-2": {
-    "count": 1
-   }
-  },
-  "src/components/QuoteNotePopover.vue": {
-   "min-h-0": {
     "count": 1
    }
   },
@@ -294,14 +258,6 @@
     "count": 1
    }
   },
-  "src/components/secretNotes/VaultMenu.vue": {
-   "pb-1": {
-    "count": 1
-   },
-   "px-2.5": {
-    "count": 1
-   }
-  },
   "src/components/servers/ServerDetail.vue": {
    "[&_button]:min-h-7": {
     "count": 1
@@ -344,17 +300,8 @@
    }
   },
   "src/components/sessions/HistoryFlagFilter.vue": {
-   "pb-0.5": {
-    "count": 2
-   },
    "pl-5": {
     "count": 3
-   },
-   "pt-1": {
-    "count": 2
-   },
-   "px-2.5": {
-    "count": 2
    }
   },
   "src/components/sessions/LimitResumeChip.vue": {
@@ -372,23 +319,11 @@
    }
   },
   "src/components/sessions/LinkedSessionsMenu.vue": {
-   "pb-0.5": {
-    "count": 1
-   },
-   "pb-1": {
-    "count": 1
-   },
    "pl-5": {
     "count": 2
    },
    "pr-7": {
     "count": 1
-   },
-   "pt-1": {
-    "count": 2
-   },
-   "px-2.5": {
-    "count": 2
    }
   },
   "src/components/sessions/MsgActions.vue": {
@@ -410,15 +345,6 @@
    }
   },
   "src/components/sessions/RunLogPane.vue": {
-   "pb-1.5": {
-    "count": 1
-   },
-   "pt-1": {
-    "count": 1
-   },
-   "px-2.5": {
-    "count": 1
-   },
    "text-primary": {
     "count": 2
    }
@@ -448,17 +374,6 @@
     "count": 1
    },
    "text-2xs": {
-    "count": 1
-   }
-  },
-  "src/components/sessions/SessionTabBar.vue": {
-   "pb-0.5": {
-    "count": 1
-   },
-   "pt-1": {
-    "count": 1
-   },
-   "px-2.5": {
     "count": 1
    }
   },
@@ -532,11 +447,6 @@
   "src/components/slack/SlackAddDialog.vue": {
    "text-xs": {
     "count": 1
-   }
-  },
-  "src/components/slack/SlackReplyComposer.vue": {
-   "min-h-[3.25rem]": {
-    "count": 2
    }
   },
   "src/components/slack/SlackSidebar.vue": {
@@ -635,9 +545,6 @@
     "count": 1
    },
    "font-mono": {
-    "count": 1
-   },
-   "min-h-[16rem]": {
     "count": 1
    },
    "px-3": {

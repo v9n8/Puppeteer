@@ -37,10 +37,14 @@ type BadgeVariants = VariantProps<typeof badge>
 const props = withDefaults(defineProps<{
   tone?: BadgeVariants['tone']
   size?: BadgeVariants['size']
-}>(), {})
+  /** A code-like value (version, tool name). */
+  mono?: boolean
+}>(), { mono: false })
 
 const attrs = useAttrs()
-const classes = computed(() => cn(`ui-badge-${props.tone ?? 'neutral'}`, badge({ tone: props.tone, size: props.size }), attrs.class as string | undefined))
+const classes = computed(() =>
+  cn(`ui-badge-${props.tone ?? 'neutral'}`, badge({ tone: props.tone, size: props.size }), props.mono && 'font-mono', attrs.class as string | undefined),
+)
 </script>
 
 <template>
