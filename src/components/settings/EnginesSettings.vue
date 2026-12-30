@@ -42,7 +42,7 @@ const advancedOpen = ref(!!settings.value.extra_args?.trim())
           v-model="settings.codex_path"
           size="sm"
           placeholder="/usr/local/bin/codex"
-          class="font-mono"
+          mono
         />
       </SettingsRow>
       <div class="space-y-1.5">
@@ -75,7 +75,7 @@ const advancedOpen = ref(!!settings.value.extra_args?.trim())
           v-model="settings.extra_args"
           size="sm"
           placeholder="--no-cache"
-          class="font-mono"
+          mono
         />
       </SettingsRow>
     </Card>

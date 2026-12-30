@@ -154,7 +154,7 @@ function summary(r: Release): string {
           </template>
         </InfoTip>
       </div>
-      <Badge v-if="appVersion" class="mt-2 px-2 py-0.5 text-2xs font-mono font-medium">v{{ appVersion }}</Badge>
+      <Badge v-if="appVersion" mono class="mt-2">v{{ appVersion }}</Badge>
     </Card>
 
     <!-- Updates -->

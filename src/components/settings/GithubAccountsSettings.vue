@@ -210,7 +210,7 @@ async function handleDeleteAccount(id: string) {
                 type="password"
                 size="sm"
                 :placeholder="t('settings.github.patPlaceholder')"
-                class="font-mono"
+                mono
               />
             </FormField>
             <div class="flex items-center gap-2">
@@ -250,7 +250,8 @@ async function handleDeleteAccount(id: string) {
               type="password"
               size="sm"
               placeholder="ghp_…"
-              class="flex-1 font-mono"
+              mono
+              class="flex-1"
               @keydown.enter="enterUnlessIme($event, handleAddAccount)"
             />
             <Button

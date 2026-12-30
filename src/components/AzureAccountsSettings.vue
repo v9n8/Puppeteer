@@ -345,7 +345,7 @@ onMounted(() => {
               v-model="editSubscription[acc.id]"
               size="sm"
               :placeholder="t('cloudAccounts.azure.subscriptionPlaceholder')"
-              class="font-mono"
+              mono
             />
             <AppSelect
               v-else
@@ -389,10 +389,10 @@ onMounted(() => {
         />
       </FormField>
       <FormField :label="t('cloudAccounts.azure.tenantLabel')">
-        <Input v-model="newTenant" size="sm" :disabled="adding" :placeholder="t('cloudAccounts.azure.tenantPlaceholder')" class="font-mono" />
+        <Input v-model="newTenant" size="sm" :disabled="adding" :placeholder="t('cloudAccounts.azure.tenantPlaceholder')" mono />
       </FormField>
       <FormField :label="t('cloudAccounts.azure.subscriptionLabel')">
-        <Input v-model="newSubscription" size="sm" :disabled="adding" :placeholder="t('cloudAccounts.azure.subscriptionPlaceholder')" class="font-mono" />
+        <Input v-model="newSubscription" size="sm" :disabled="adding" :placeholder="t('cloudAccounts.azure.subscriptionPlaceholder')" mono />
       </FormField>
       <FormField :label="t('cloudAccounts.azure.tagsLabel')">
         <Input v-model="newTags" size="sm" :disabled="adding" :placeholder="t('cloudAccounts.azure.tagsPlaceholder')" />

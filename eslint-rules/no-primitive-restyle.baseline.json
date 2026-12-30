@@ -1,11 +1,6 @@
 {
  "version": 1,
  "files": {
-  "src/components/AzureAccountsSettings.vue": {
-   "font-mono": {
-    "count": 3
-   }
-  },
   "src/components/ProjectSwitcher.vue": {
    "hover:bg-foreground/10": {
     "count": 1
@@ -172,63 +167,6 @@
     "count": 1
    },
    "text-2xs": {
-    "count": 1
-   }
-  },
-  "src/components/settings/AboutSettings.vue": {
-   "font-medium": {
-    "count": 1
-   },
-   "font-mono": {
-    "count": 1
-   },
-   "px-2": {
-    "count": 1
-   },
-   "py-0.5": {
-    "count": 1
-   },
-   "text-2xs": {
-    "count": 1
-   }
-  },
-  "src/components/settings/AccountLoginProgress.vue": {
-   "text-muted-foreground": {
-    "count": 1
-   }
-  },
-  "src/components/settings/AwsAccountsSettings.vue": {
-   "font-mono": {
-    "count": 1
-   }
-  },
-  "src/components/settings/ClaudeEngineCard.vue": {
-   "font-mono": {
-    "count": 1
-   }
-  },
-  "src/components/settings/EnginesSettings.vue": {
-   "font-mono": {
-    "count": 2
-   }
-  },
-  "src/components/settings/GithubAccountsSettings.vue": {
-   "font-mono": {
-    "count": 2
-   }
-  },
-  "src/components/settings/GitlabAccountsSettings.vue": {
-   "font-mono": {
-    "count": 2
-   }
-  },
-  "src/components/settings/McpFoundDetail.vue": {
-   "font-mono": {
-    "count": 1
-   }
-  },
-  "src/components/settings/ResponseStyleModal.vue": {
-   "font-mono": {
     "count": 1
    }
   },

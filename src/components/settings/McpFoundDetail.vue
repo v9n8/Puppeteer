@@ -145,7 +145,7 @@ async function importRow() {
 
         <DetailSection v-if="row.summary" :title="isStdio ? t('mcp.suggestions.envKeys') : t('mcp.suggestions.headerKeys')" :hint="t('mcp.suggestions.keysHint')">
           <div v-if="(isStdio ? row.summary.env_keys : row.summary.header_keys).length" class="flex flex-wrap gap-1">
-            <Badge v-for="key in isStdio ? row.summary.env_keys : row.summary.header_keys" :key="key" tone="neutral" size="sm" class="font-mono">{{ key }}</Badge>
+            <Badge v-for="key in isStdio ? row.summary.env_keys : row.summary.header_keys" :key="key" tone="neutral" size="sm" mono>{{ key }}</Badge>
           </div>
           <p v-else class="text-2xs text-muted-foreground">{{ t('mcp.suggestions.noKeys') }}</p>
         </DetailSection>

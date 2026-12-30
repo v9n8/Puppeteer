@@ -91,7 +91,7 @@ async function save() {
       </FormField>
       <FormField :label="t('responseStyles.body')" :error="fieldError('body')" required>
         <template #aside>{{ t('responseStyles.bodyCount', { n: [...draft.body.trim()].length, max: STYLE_BODY_MAX }) }}</template>
-        <Textarea v-model="draft.body" rows="6" class="w-full font-mono" :placeholder="t('responseStyles.bodyPlaceholder')" />
+        <Textarea v-model="draft.body" rows="6" mono class="w-full" :placeholder="t('responseStyles.bodyPlaceholder')" />
       </FormField>
       <Banner v-if="saveError" tone="destructive" live>{{ saveError }}</Banner>
     </form>

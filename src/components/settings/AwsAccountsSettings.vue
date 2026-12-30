@@ -305,7 +305,7 @@ onMounted(() => {
               <Input v-model="awsEditLabel[acc.id]" size="sm" :placeholder="t('cloudAccounts.aws.labelPlaceholder')" />
             </FormField>
             <FormField :label="t('cloudAccounts.aws.regionLabel')">
-              <Input v-model="awsEditRegion[acc.id]" size="sm" :placeholder="t('cloudAccounts.aws.regionPlaceholder')" class="font-mono" />
+              <Input v-model="awsEditRegion[acc.id]" size="sm" :placeholder="t('cloudAccounts.aws.regionPlaceholder')" mono />
             </FormField>
             <FormField :label="t('cloudAccounts.aws.tagsLabel')">
               <Input v-model="awsEditTags[acc.id]" size="sm" :placeholder="t('cloudAccounts.aws.tagsPlaceholder')" />

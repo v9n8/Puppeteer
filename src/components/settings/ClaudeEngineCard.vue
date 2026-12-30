@@ -26,7 +26,7 @@ const emit = defineEmits<{ openDefaults: []; openModels: [] }>()
         v-model="settings.claude_path"
         size="sm"
         placeholder="/usr/local/bin/claude"
-        class="font-mono"
+        mono
       />
     </SettingsRow>
     <div class="space-y-1.5">

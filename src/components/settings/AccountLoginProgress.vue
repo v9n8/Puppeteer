@@ -92,7 +92,7 @@ async function copyText(which: 'url' | 'code', value: string | null) {
       <ol class="space-y-1.5">
         <li v-for="s in steps" :key="s.key" class="flex items-center gap-2">
           <Check v-if="s.state === 'done'" class="h-3 w-3 shrink-0 text-success" />
-          <Spinner v-else-if="s.state === 'active'" class="shrink-0 text-muted-foreground" size="xs" />
+          <Spinner v-else-if="s.state === 'active'" class="shrink-0" size="xs" tone="muted" />
           <Circle v-else class="h-3 w-3 shrink-0 text-muted-foreground/50" />
           <span :class="s.state === 'pending' ? 'text-muted-foreground' : 'text-foreground'">{{ s.label }}</span>
           <button

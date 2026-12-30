@@ -392,7 +392,6 @@ onMounted(() => {
             v-model="settings.claude_auto_balance_min_swap_minutes"
             type="number" min="0" max="1440" placeholder="10"
             :disabled="!balanceOn"
-            :class="{ 'bg-muted/60 text-muted-foreground cursor-not-allowed': !balanceOn }"
           />
         </SettingsRow>
         <SettingsRow :label="t('settings.claude.balance.threshold')">
@@ -400,7 +399,6 @@ onMounted(() => {
             v-model="settings.claude_auto_balance_swap_threshold_pct"
             type="number" min="0" max="100" placeholder="10"
             :disabled="!balanceOn"
-            :class="{ 'bg-muted/60 text-muted-foreground cursor-not-allowed': !balanceOn }"
           />
         </SettingsRow>
       </div>
@@ -434,7 +432,6 @@ onMounted(() => {
             v-model="settings.codex_auto_balance_min_swap_minutes"
             type="number" min="0" max="1440" placeholder="10"
             :disabled="!codexBalanceOn"
-            :class="{ 'bg-muted/60 text-muted-foreground cursor-not-allowed': !codexBalanceOn }"
           />
         </SettingsRow>
         <SettingsRow :label="t('settings.claude.balance.threshold')">
@@ -442,7 +439,6 @@ onMounted(() => {
             v-model="settings.codex_auto_balance_swap_threshold_pct"
             type="number" min="0" max="100" placeholder="10"
             :disabled="!codexBalanceOn"
-            :class="{ 'bg-muted/60 text-muted-foreground cursor-not-allowed': !codexBalanceOn }"
           />
         </SettingsRow>
       </div>

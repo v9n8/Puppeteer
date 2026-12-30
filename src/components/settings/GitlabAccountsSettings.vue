@@ -235,7 +235,7 @@ async function handleDeleteGitlabAccount(id: string) {
                 type="password"
                 size="sm"
                 :placeholder="t('settings.gitlab.patPlaceholder')"
-                class="font-mono"
+                mono
               />
             </FormField>
             <div class="flex items-center gap-2">
@@ -289,7 +289,8 @@ async function handleDeleteGitlabAccount(id: string) {
               type="password"
               size="sm"
               placeholder="glpat-…"
-              class="flex-1 font-mono"
+              mono
+              class="flex-1"
               @keydown.enter="enterUnlessIme($event, handleAddGitlabAccount)"
             />
             <Button
