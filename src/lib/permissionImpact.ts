@@ -505,8 +505,8 @@ function targetOf(req: ImpactRequest): string {
 
 /**
  * The permission header's title: the purpose's first line (bounded by PURPOSE_MAX
- * only, the title wraps), else the tool's name and its target cut to HEADLINE_MAX. Null when neither says anything, so the
- * engine's own title stays.
+ * only, the title wraps), else the tool's name and its target cut to HEADLINE_MAX.
+ * Null when neither says anything, so the engine's own title stays.
  */
 export function permissionHeadline(
   req: ImpactRequest & { display_name?: string | null },

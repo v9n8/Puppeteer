@@ -229,7 +229,7 @@ async function togglePin() {
       <!-- A queued request that isn't first: read-only, decisions stay on the head. -->
       <div v-if="viewed" class="flex h-full min-h-0 flex-col border-t-2 border-t-warning/70 bg-card">
         <div class="min-h-0 flex-1 space-y-3 overflow-auto px-5 py-4">
-          <h2 class="text-sm font-medium text-foreground">{{ viewedTitle }}</h2>
+          <h2 class="min-w-0 break-words text-sm font-medium text-foreground">{{ viewedTitle }}</h2>
           <template v-if="viewedIsTool">
             <PermissionToolRow :request="viewed.request" />
             <PermissionRequestBody :request="viewed.request" />

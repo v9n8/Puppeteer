@@ -178,3 +178,13 @@ test('only the pop-out window renders the prompt with autofocus', () => {
     else assert.match(u.tag, /:autofocus="false"/, `${u.file} turns autofocus off`)
   }
 })
+
+// The queued view's title can be a 240-char purpose; one unbroken token must wrap, not scroll sideways.
+test('the queued view title wraps long tokens', () => {
+  const win = read('../../views/PermissionWindow.vue')
+  const end = win.indexOf('{{ viewedTitle }}</h2>')
+  assert.ok(end >= 0, 'the queued view renders viewedTitle in an h2')
+  const h2 = win.slice(win.lastIndexOf('<h2', end), end)
+  assert.match(h2, /class="[^"]*\bmin-w-0\b[^"]*"/, h2)
+  assert.match(h2, /class="[^"]*\bbreak-words\b[^"]*"/, h2)
+})
