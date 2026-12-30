@@ -121,9 +121,6 @@ export const SETTINGS_SEARCH_ROWS: Record<SettingsSectionId, SearchRow[]> = {
   mcp: [
     { id: 'mcp-servers', labelKey: 'settings.search.rows.mcpServers', keywordsKey: kw('mcp') },
   ],
-  inbox: [
-    { id: 'inbox-status', labelKey: 'settings.inboxApi.status', keywordsKey: kw('inbox') },
-  ],
   devices: [
     { id: 'devices-relayUrl', labelKey: 'remote.settings.relayUrl', keywordsKey: kw('relay'), module: 'remote' },
     { id: 'devices-authToken', labelKey: 'remote.settings.authToken', keywordsKey: kw('relay'), module: 'remote' },

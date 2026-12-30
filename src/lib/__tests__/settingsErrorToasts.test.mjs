@@ -60,7 +60,6 @@ const SITES = {
     ['features.settings.saveFailed', 1],
     ['features.settings.resetFailed', 1],
   ],
-  'components/InboxApiSettings.vue': [['settings.inboxApi.regenerateFailed', 1]],
 }
 
 const read = (rel) => readFileSync(new URL(`../../${rel}`, import.meta.url), 'utf8')

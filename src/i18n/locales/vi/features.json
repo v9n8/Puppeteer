@@ -106,7 +106,6 @@
     "integrations": {
       "google": "Tài khoản Google (Drive, Gmail, Lịch)",
       "slack": "Slack",
-      "inbox_api": "Inbox API (Chrome extension)",
       "discord": "Discord",
       "telegram": "Telegram"
     },
@@ -147,9 +146,6 @@
       "orchestration": {
         "schedules": "Tự chạy agent theo lịch, kể cả khi bạn không ở máy.",
         "dev_servers": "Khởi động và dừng các tiến trình khai báo trong repo của từng Project."
-      },
-      "integrations": {
-        "inbox_api": "Mở một API cục bộ trên máy này cho Chrome extension."
       }
     }
   }

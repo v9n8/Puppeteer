@@ -30,7 +30,7 @@ test('settingsNav: all features on → four groups in order, every section liste
   assert.deepEqual(shape(settingsNav(SETTINGS_SECTIONS, treeAll(true))), [
     ['general', ['general', 'flags', 'features', 'shortcuts']],
     ['ai', ['engines', 'model', 'ai', 'styles', 'translate', 'memory', 'limits', 'routing']],
-    ['connections', ['connections', 'channels', 'mcp', 'inbox']],
+    ['connections', ['connections', 'channels', 'mcp']],
     ['system', ['devices', 'storage', 'about']],
   ])
 })
@@ -39,7 +39,7 @@ test('settingsNav: features off hide their sections, ungated ones stay', () => {
   assert.deepEqual(shape(settingsNav(SETTINGS_SECTIONS, treeAll(false))), [
     ['general', ['general', 'flags', 'features']],
     ['ai', ['engines', 'model', 'ai', 'styles', 'translate', 'memory', 'limits', 'routing']],
-    ['connections', ['connections', 'mcp', 'inbox']],
+    ['connections', ['connections', 'mcp']],
     ['system', ['devices', 'storage', 'about']],
   ])
 })
@@ -92,6 +92,13 @@ test('notes: the old section lands on Features (its one option moved into the No
   assert.deepEqual(settingsRedirect({ section: 'notes' }), { path: '/settings/features', query: {} })
   assert.deepEqual(settingsPlaceFromRoute({ section: 'notes' }, {}), { section: 'features' })
   assert.equal(settingsHref(settingsLocation({ section: 'features' })), '/settings/features')
+})
+
+test('inbox: the removed Inbox API section lands on General', () => {
+  assert.equal(isSettingsSectionId('inbox'), false)
+  assert.equal(resolveSettingsPlace('inbox'), null)
+  assert.deepEqual(settingsRedirect({ section: 'inbox' }), { path: '/settings/general', query: {} })
+  assert.deepEqual(settingsPlaceFromRoute({ section: 'inbox' }, {}), { section: 'general' })
 })
 
 test('resolveSettingsPlace: no section or an unknown one keeps what is open', () => {
@@ -183,9 +190,9 @@ test('isSettingsSectionId and settingsCrumbKeys', () => {
   )
 })
 
-test('mcp: a section of the connections group, between Channels and Inbox API', () => {
+test('mcp: a section of the connections group, after Channels', () => {
   const ids = SETTINGS_SECTIONS.filter((s) => s.group === 'connections').map((s) => s.id)
-  assert.deepEqual(ids, ['connections', 'channels', 'mcp', 'inbox'])
+  assert.deepEqual(ids, ['connections', 'channels', 'mcp'])
   assert.deepEqual(resolveSettingsPlace('mcp'), { section: 'mcp' })
   assert.deepEqual(settingsRedirect({ section: 'mcp' }), { path: '/settings/mcp', query: {} })
   // The selection rides along, so the Settings window can open on it too.
@@ -203,10 +210,10 @@ test('channels: shown while any chat source is on, hidden when all three are off
     props: [prop('integrations.slack', slack), prop('integrations.discord', discord), prop('integrations.telegram', telegram)],
   }]
   const connections = (tree) => settingsNav(SETTINGS_SECTIONS, tree).find((g) => g.id === 'connections').sections.map((s) => s.id)
-  assert.deepEqual(connections(integrations(true, false, false)), ['connections', 'channels', 'mcp', 'inbox'])
-  assert.deepEqual(connections(integrations(false, false, true)), ['connections', 'channels', 'mcp', 'inbox'])
-  assert.deepEqual(connections(integrations(false, true, false)), ['connections', 'channels', 'mcp', 'inbox'])
-  assert.deepEqual(connections(integrations(false, false, false)), ['connections', 'mcp', 'inbox'])
+  assert.deepEqual(connections(integrations(true, false, false)), ['connections', 'channels', 'mcp'])
+  assert.deepEqual(connections(integrations(false, false, true)), ['connections', 'channels', 'mcp'])
+  assert.deepEqual(connections(integrations(false, true, false)), ['connections', 'channels', 'mcp'])
+  assert.deepEqual(connections(integrations(false, false, false)), ['connections', 'mcp'])
 })
 
 test('channels: ?type= picks a registered type, the old ?section= link redirects with it', () => {

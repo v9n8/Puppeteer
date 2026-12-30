@@ -88,7 +88,6 @@ test('no file in src shows a raw error as a toast or banner', () => {
 
 // A failed copy to the clipboard (or link open) says why: the error is the toast's detail line.
 const DETAIL_TOASTS = [
-  'components/InboxApiSettings.vue',
   'components/items/RegularNoteDetail.vue',
   'components/remote/RemoteSessionModal.vue',
   'components/sessions/LocalCommandMark.vue',

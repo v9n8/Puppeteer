@@ -9,11 +9,11 @@ import {
   signInKindKey, skipList, startsCollapsed, summaryCounts, tickedFeatureIds,
 } from '../settingsBackup.ts'
 
-const offered = ['library.skills_global', 'orchestration.schedules', 'integrations.inbox_api']
+const offered = ['library.skills_global', 'orchestration.schedules', 'orchestration.dev_servers']
 
 test('only ticked ids the backup offered are sent, in offered order', () => {
-  const checked = { 'integrations.inbox_api': true, 'orchestration.schedules': true, 'library.skills_global': false, 'x.unknown': true }
-  assert.deepEqual(tickedFeatureIds(offered, checked), ['orchestration.schedules', 'integrations.inbox_api'])
+  const checked = { 'orchestration.dev_servers': true, 'orchestration.schedules': true, 'library.skills_global': false, 'x.unknown': true }
+  assert.deepEqual(tickedFeatureIds(offered, checked), ['orchestration.schedules', 'orchestration.dev_servers'])
 })
 
 test('nothing ticked sends an empty list', () => {

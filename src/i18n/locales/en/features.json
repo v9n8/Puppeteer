@@ -106,7 +106,6 @@
     "integrations": {
       "google": "Google account (Drive, Gmail, Calendar)",
       "slack": "Slack",
-      "inbox_api": "Inbox API (Chrome extension)",
       "discord": "Discord",
       "telegram": "Telegram"
     },
@@ -147,9 +146,6 @@
       "orchestration": {
         "schedules": "Starts agent runs on a timer, also while you are away.",
         "dev_servers": "Starts and stops processes declared in each project's repo."
-      },
-      "integrations": {
-        "inbox_api": "Opens a local API on this machine for the Chrome extension."
       }
     }
   }

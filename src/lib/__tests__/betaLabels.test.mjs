@@ -18,9 +18,9 @@ test('NAV_ROUTES: exactly Schedules, Calendar, Threads and Servers are beta', ()
   assert.deepEqual(beta.sort(), ['/calendar', '/schedules', '/servers', '/slack'])
 })
 
-test('SETTINGS_SECTIONS: only Channels, Inbox API and Devices carry a beta mark', () => {
+test('SETTINGS_SECTIONS: only Channels and Devices carry a beta mark', () => {
   const marks = Object.fromEntries(SETTINGS_SECTIONS.map((s) => [s.id, sectionBeta(s.id)]).filter(([, b]) => b))
-  assert.deepEqual(marks, { channels: true, inbox: true, devices: 'remote' })
+  assert.deepEqual(marks, { channels: true, devices: 'remote' })
   for (const s of SETTINGS_SECTIONS) {
     if (!(s.id in marks)) assert.equal(sectionBeta(s.id), undefined, s.id)
   }
@@ -72,7 +72,7 @@ test('every beta screen and section head renders BetaBadge', () => {
   for (const f of [
     'views/SchedulesView.vue', 'views/CalendarView.vue', 'views/SlackView.vue',
     'views/SlackThreadsWindow.vue', 'views/ServersView.vue',
-    'components/settings/ChannelsSettings.vue', 'components/InboxApiSettings.vue',
+    'components/settings/ChannelsSettings.vue',
   ]) {
     assert.match(read(f), /<BetaBadge\b/, f)
   }
@@ -85,7 +85,7 @@ test('BetaBadge is rendered by exactly the known files, so no other item gains o
     .filter((f) => f.endsWith('.vue') && readFileSync(new URL(f, dir), 'utf8').includes('<BetaBadge'))
     .sort()
   assert.deepEqual(found, [
-    'components/FeaturesSettings.vue', 'components/InboxApiSettings.vue', 'components/RemoteIndicator.vue',
+    'components/FeaturesSettings.vue', 'components/RemoteIndicator.vue',
     'components/app/SidebarNavItem.vue', 'components/settings/ChannelsSettings.vue',
     'views/CalendarView.vue', 'views/SchedulesView.vue', 'views/ServersView.vue', 'views/SettingsView.vue',
     'views/SlackThreadsWindow.vue', 'views/SlackView.vue',

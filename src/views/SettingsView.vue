@@ -14,7 +14,6 @@ import DetachButton from '@/components/app/DetachButton.vue'
 import MergeBackButton from '@/components/app/MergeBackButton.vue'
 import { Banner, BetaBadge, Button, InfoTip, Skeleton } from '@/components/ui'
 import DevicesSettings, { type DevicesTab } from '@/components/DevicesSettings.vue'
-import InboxApiSettings from '@/components/InboxApiSettings.vue'
 import FeaturesSettings from '@/components/FeaturesSettings.vue'
 import GeneralSettings from '@/components/settings/GeneralSettings.vue'
 import ConnectionsSettings from '@/components/settings/ConnectionsSettings.vue'
@@ -377,12 +376,6 @@ const mergePath = computed(() => settingsHref(settingsLocation(currentPlace.valu
         <!-- Remote Control + Sync & backup under their shared relay / device name / master password -->
         <div v-if="!loading && activeSection === 'devices'" class="max-w-4xl">
           <DevicesSettings v-model:tab="devicesTab" />
-        </div>
-
-        <!-- Inbox API for the Chrome extension (Slack thread links + translation). Mounted only while
-             shown, so opening the section always reads the live port / status. -->
-        <div v-if="!loading && activeSection === 'inbox'" class="max-w-4xl">
-          <InboxApiSettings />
         </div>
 
         <!-- Module → prop switches. Mounted only while shown: it re-reads the tree on open. -->

@@ -1,6 +1,6 @@
 import {
   Cpu, Palette, Sparkles, Plug, Gauge, Radio,
-  Inbox, ToggleRight, Keyboard, Languages, Brain, Flag, Info, Boxes, Server, Route, HardDrive,
+  ToggleRight, Keyboard, Languages, Brain, Flag, Info, Boxes, Server, Route, HardDrive,
 } from 'lucide-vue-next'
 import { MessageSquareText, MessagesSquare } from 'lucide-vue-next'
 import { CHANNELS_FEATURE, filterByFeature, type FeatureTree } from './featureGate.ts'
@@ -22,8 +22,8 @@ export type SettingsGroupId = (typeof SETTINGS_GROUPS)[number]['id']
  * SettingsView and the command palette's Settings group, so a section added here
  * is reachable from both. `feature`: hidden while that module or prop
  * (lib/featureGate) is off. `beta`: the nav row shows the Beta badge (`'remote'`: with the
- * Remote notice as its tip); the Channels and Inbox API section heads place `<BetaBadge />`
- * themselves, so change both together. Route: `/settings/<id>`;
+ * Remote notice as its tip); the Channels section head places `<BetaBadge />`
+ * itself, so change both together. Route: `/settings/<id>`;
  * old `/settings?section=<id>` links redirect there (settingsRedirect).
  */
 export const SETTINGS_SECTIONS = [
@@ -50,7 +50,6 @@ export const SETTINGS_SECTIONS = [
   { id: 'channels', group: 'connections', labelKey: 'channels.section', icon: MessagesSquare, feature: CHANNELS_FEATURE, beta: true },
   // MCP servers, defined once for the app (V3-51); per Project they are switched in Project > Connections.
   { id: 'mcp', group: 'connections', labelKey: 'settings.sections.mcp', icon: Server },
-  { id: 'inbox', group: 'connections', labelKey: 'settings.sections.inbox', icon: Inbox, beta: true },
   { id: 'devices', group: 'system', labelKey: 'settings.sections.devices', icon: Radio, beta: 'remote' },
   // Auto-clean age of old files (storage_cleanup); the overview is on the Stats page.
   { id: 'storage', group: 'system', labelKey: 'settings.sections.storage', icon: HardDrive },
