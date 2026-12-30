@@ -96,7 +96,7 @@ async function save() {
       <Banner v-if="saveError" tone="destructive" live>{{ saveError }}</Banner>
     </form>
     <template #footer>
-      <Button variant="outline" :disabled="saving" @click="emit('update:open', false)">{{ t('common.cancel') }}</Button>
+      <Button variant="ghost" :disabled="saving" @click="emit('update:open', false)">{{ t('common.cancel') }}</Button>
       <Button :disabled="!!formError || saving" @click="save">{{ t('common.save') }}</Button>
     </template>
   </Modal>

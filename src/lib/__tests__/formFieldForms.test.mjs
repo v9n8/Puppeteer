@@ -28,6 +28,8 @@ test('the response style form shows each check under its field', () => {
   assert.match(src, /styleFormErrorField\(shownError\.value\) === field/)
   assert.match(src, /querySelector\('input'\)\?\.focus\(\)/)
   assert.match(tpl, /@keydown\.meta\.enter\.prevent="save" @keydown\.ctrl\.enter\.prevent="save"/)
+  // Modal footer per the design system: Cancel is ghost so the primary Save stands out.
+  assert.match(tpl, /<template #footer>\s*<Button variant="ghost" :disabled="saving" @click="emit\('update:open', false\)">\{\{ t\('common\.cancel'\) \}\}/)
 })
 
 test('the Google add-account form uses FormField, SectionLabel and a form-level Banner', () => {
