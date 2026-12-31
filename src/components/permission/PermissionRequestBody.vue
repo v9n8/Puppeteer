@@ -8,17 +8,28 @@ import { useI18n } from 'vue-i18n'
 import { ChevronsUpDown, Copy, Check } from 'lucide-vue-next'
 import { DIFF_ADD_BLOCK, DIFF_ADD_GUTTER, DIFF_ADD_TEXT, DIFF_DEL_BLOCK, DIFF_DEL_GUTTER, DIFF_DEL_TEXT } from '@/lib/diffTone'
 import { permissionDiffParts, type ImpactRequest } from '@/lib/permissionImpact'
+import { usePermissionImpact } from '@/composables/usePermissionImpact'
 import PermissionImpact from './PermissionImpact.vue'
 
 const props = defineProps<{ request: ImpactRequest }>()
 const { t } = useI18n()
 
 const MAX_LINES = 12
+const { impact, lookupUnsure } = usePermissionImpact(() => props.request)
 
 function asObject(v: unknown): Record<string, unknown> {
   return v && typeof v === 'object' ? (v as Record<string, unknown>) : {}
 }
 const input = computed(() => asObject(props.request.tool_input))
+// `vps_run` only: which server the command runs on, above the command.
+const server = computed(() => impact.value.server ?? null)
+// Unknown id: "not found" only once the list loaded; while loading or after a load error, the id alone.
+const serverNote = computed(() => {
+  const s = server.value
+  if (!s) return ''
+  if (s.found) return `${s.username}@${s.host}:${s.port}`
+  return lookupUnsure.value ? '' : t('permission.impact.serverMissing')
+})
 
 const filePath = computed(() => {
   const p = input.value['file_path'] ?? input.value['path']
@@ -64,6 +75,18 @@ function splitLines(s: string): string[] {
 
 <template>
   <div class="space-y-3">
+    <!-- The address sits outside the message: a literal `@` breaks vue-i18n. -->
+    <!-- Wraps instead of shrinking, so a long address never hides the summary. -->
+    <p v-if="server" class="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-xs text-foreground">
+      <i18n-t keypath="permission.impact.serverSummary" tag="span" class="min-w-0 max-w-full truncate" :title="server.found ? server.label : server.id">
+        <template #label>
+          <strong v-if="server.found" class="font-semibold">{{ server.label }}</strong>
+          <span v-else class="font-mono">{{ server.id }}</span>
+        </template>
+      </i18n-t>
+      <span v-if="serverNote" class="min-w-0 [overflow-wrap:anywhere] text-muted-foreground" :class="server.found ? 'font-mono' : ''" :title="serverNote">{{ serverNote }}</span>
+    </p>
+
     <!-- Diff view for Edit / MultiEdit / Write -->
     <div v-if="hasDiff" class="space-y-2">
       <p v-if="filePath" class="truncate font-mono text-xs text-muted-foreground" :title="filePath">{{ filePath }}</p>

@@ -40,7 +40,32 @@ export interface PermissionImpact {
   network: ImpactNetwork[]
   mcpServer?: string
   mcpTool?: string
+  /** Only for `vps_run`: the server the command runs on. */
+  server?: ImpactServer
   risks: PermissionRisk[]
+}
+
+/** Puppeteer's own "run a command over SSH" tool (sidecar-mcp `vps_run`). */
+export const VPS_RUN_TOOL = 'mcp__puppeteer__vps_run'
+
+/** What the server lookup needs; the servers store's `VpsServer` fits. */
+export interface ImpactServerSource {
+  id: string
+  label: string
+  host: string
+  port: number
+  username: string
+  protected?: boolean
+}
+export interface ImpactServer {
+  id: string
+  /** false when no known server has this id (deleted, or the list did not load). */
+  found: boolean
+  label: string
+  host: string
+  username: string
+  port: number
+  protected: boolean
 }
 
 const RISK_ORDER: PermissionRisk[] = ['read', 'write', 'delete', 'network']
@@ -307,6 +332,12 @@ export function classifyPermissionRisk(req: ImpactRequest): PermissionRisk[] {
     const cmds = splitShellCommands(shellCommand(asObject(req.tool_input)))
     if (!cmds.length) set.add('write')
     for (const c of cmds) classifyCommand(c).risks.forEach((r) => set.add(r))
+  } else if (name === VPS_RUN_TOOL) {
+    // The command runs on a remote shell, so it carries the same risks as Bash.
+    set.add('network')
+    const cmds = splitShellCommands(str(asObject(req.tool_input)['command']))
+    if (!cmds.length) set.add('write')
+    for (const c of cmds) classifyCommand(c).risks.forEach((r) => set.add(r))
   } else if (name.startsWith('mcp__')) {
     set.add('network')
     const tool = mcpParts(name)?.tool ?? ''
@@ -375,8 +406,21 @@ function filesOf(req: ImpactRequest): ImpactFile[] {
   return path ? [{ path, added: 0, removed: 0 }] : []
 }
 
-/** What the request will touch, in a shape the Impact block can print. */
-export function permissionImpact(req: ImpactRequest): PermissionImpact {
+/** The `server_id` of a `vps_run` request; null for any other request. */
+export function vpsRunServerId(req: ImpactRequest): string | null {
+  if (req.tool_name !== VPS_RUN_TOOL) return null
+  return str(asObject(req.tool_input)['server_id']).trim() || null
+}
+
+function lookupServer(id: string, servers: readonly ImpactServerSource[]): ImpactServer {
+  const s = servers.find((x) => x.id === id)
+  if (!s) return { id, found: false, label: '', host: '', username: '', port: 0, protected: false }
+  return { id, found: true, label: s.label, host: s.host, username: s.username, port: s.port, protected: s.protected === true }
+}
+
+/** What the request will touch, in a shape the Impact block can print.
+ * `servers` names the server of a `vps_run` request. */
+export function permissionImpact(req: ImpactRequest, servers: readonly ImpactServerSource[] = []): PermissionImpact {
   const name = req.tool_name
   const inp = asObject(req.tool_input)
   const risks = classifyPermissionRisk(req)
@@ -398,6 +442,14 @@ export function permissionImpact(req: ImpactRequest): PermissionImpact {
     return { ...base, network }
   }
   const mcp = mcpParts(name)
+  if (mcp && name === VPS_RUN_TOOL) {
+    const commands = splitShellCommands(str(inp['command'])).map((cmd) => ({ cmd, risks: sortRisks(classifyCommand(cmd).risks) }))
+    const id = vpsRunServerId(req)
+    // A malformed call without a server id keeps the generic MCP rows.
+    if (!id) return { ...base, commands, mcpServer: mcp.server, mcpTool: mcp.tool }
+    const server = lookupServer(id, servers)
+    return { ...base, commands, network: [{ host: server.host }], server, mcpServer: mcp.server, mcpTool: mcp.tool }
+  }
   if (mcp) {
     return { ...base, mcpServer: mcp.server, mcpTool: mcp.tool }
   }

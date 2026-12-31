@@ -5,7 +5,8 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronDown, ChevronRight } from 'lucide-vue-next'
-import { permissionImpact, type ImpactRequest } from '@/lib/permissionImpact'
+import { type ImpactRequest } from '@/lib/permissionImpact'
+import { usePermissionImpact } from '@/composables/usePermissionImpact'
 import PermissionRiskBadges from './PermissionRiskBadges.vue'
 
 const props = defineProps<{ request: ImpactRequest }>()
@@ -14,7 +15,7 @@ const { t } = useI18n()
 const open = ref(false)
 // The next request in the queue starts folded (RT-21).
 watch(() => props.request, () => { open.value = false })
-const impact = computed(() => permissionImpact(props.request))
+const { impact, lookupUnsure } = usePermissionImpact(() => props.request)
 
 const inputPreview = computed(() => {
   const inp = props.request.tool_input
@@ -35,6 +36,13 @@ interface Row {
 const rows = computed<Row[]>(() => {
   const i = impact.value
   const out: Row[] = []
+  if (i.server) {
+    const s = i.server
+    let value = s.id
+    if (s.found) value = `${s.label} (${s.username}@${s.host}:${s.port})`
+    else if (!lookupUnsure.value) value = `${s.id} · ${t('permission.impact.serverMissing')}`
+    out.push({ label: t('permission.impact.server'), value })
+  }
   if (i.mcpServer !== undefined) {
     out.push({ label: t('permission.impact.mcpServer'), value: i.mcpServer })
     if (i.mcpTool) out.push({ label: t('permission.impact.mcpTool'), value: i.mcpTool, mono: true })

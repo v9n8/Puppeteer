@@ -56,6 +56,9 @@
     "cwd": "Thư mục làm việc",
     "mcpServer": "MCP server",
     "mcpTool": "Tool",
+    "server": "Máy chủ",
+    "serverSummary": "Chạy lệnh trên {label}",
+    "serverMissing": "Không tìm thấy máy chủ",
     "action": {
       "graphqlRead": "Đọc dữ liệu {provider} bằng GraphQL ({tool} api)",
       "graphqlWrite": "Sửa dữ liệu {provider} bằng GraphQL ({tool} api)",

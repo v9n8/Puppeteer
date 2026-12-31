@@ -56,6 +56,9 @@
     "cwd": "Working folder",
     "mcpServer": "MCP server",
     "mcpTool": "Tool",
+    "server": "Server",
+    "serverSummary": "Run a command on {label}",
+    "serverMissing": "Server not found",
     "action": {
       "graphqlRead": "Read {provider} data with GraphQL ({tool} api)",
       "graphqlWrite": "Change {provider} data with GraphQL ({tool} api)",

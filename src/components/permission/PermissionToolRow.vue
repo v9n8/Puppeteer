@@ -4,13 +4,14 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { brokerToolLabel, isBrokerRequest } from '@/lib/brokerCommand'
-import { impactHosts, impactLineCounts, permissionImpact, type ImpactRequest } from '@/lib/permissionImpact'
+import { impactHosts, impactLineCounts, type ImpactRequest } from '@/lib/permissionImpact'
+import { usePermissionImpact } from '@/composables/usePermissionImpact'
 import PermissionRiskBadges from './PermissionRiskBadges.vue'
 
 const props = defineProps<{ request: ImpactRequest & { display_name?: string | null } }>()
 const { t } = useI18n()
 
-const impact = computed(() => permissionImpact(props.request))
+const { impact } = usePermissionImpact(() => props.request)
 const tool = computed(() =>
   isBrokerRequest(props.request) ? brokerToolLabel(props.request) : props.request.display_name || props.request.tool_name,
 )
