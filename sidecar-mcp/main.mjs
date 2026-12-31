@@ -25,7 +25,7 @@ import * as store from './lib/store.mjs';
 import * as projectsStore from './lib/projects-store.mjs';
 import { readRunTranscript, findSnippet } from './lib/transcript.mjs';
 import { fileTree, gitStatus, gitDiff } from './lib/project.mjs';
-import { runOnServer } from './lib/ssh.mjs';
+import { vpsList, vpsRun } from './lib/vps.mjs';
 import { noteTools } from './lib/note-tools.mjs';
 import { githubInboxTools } from './lib/github-inbox-tools.mjs';
 import { scheduleTools } from './lib/schedule-tools.mjs';
@@ -492,27 +492,14 @@ const tools = {
 
   vps_list: {
     description:
-      'List Puppeteer-managed VPS/servers. Defaults to servers mapped to the current project (with deployment role); scope="all" lists every server. No secrets are returned.',
-    inputSchema: {
-      type: 'object',
-      properties: { scope: { type: 'string', enum: ['project', 'all'] } },
-    },
-    handler: (a) => {
-      const rows = store.listServers(a);
-      if (!rows.length) return 'No managed servers.';
-      return rows
-        .map(
-          (s) =>
-            `- [${s.id}] ${s.label} — ${s.username}@${s.host}:${s.port} · ${s.auth_method}` +
-            `${s.role ? ` · role=${s.role}` : ''}${s.status ? ` · ${s.status}` : ''}`,
-        )
-        .join('\n');
-    },
+      'List the Puppeteer-managed servers linked to this session\'s project (with deployment role). Lists nothing when the session has no project. No secrets are returned.',
+    inputSchema: { type: 'object', properties: {} },
+    handler: () => vpsList(),
   },
 
   vps_run: {
     description:
-      'Run a shell command over SSH on a managed server (identified by server_id from vps_list). Non-interactive (BatchMode); passphrase-protected keys must be in ssh-agent. Returns combined stdout/stderr. This mutates a remote host — it is gated by Puppeteer\'s permission prompt.',
+      'Run a shell command over SSH on a server linked to this session\'s project (server_id from vps_list); other servers are refused. Non-interactive (BatchMode); passphrase-protected keys must be in ssh-agent. Returns combined stdout/stderr. This mutates a remote host — it is gated by Puppeteer\'s permission prompt.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -522,14 +509,7 @@ const tools = {
       },
       required: ['server_id', 'command'],
     },
-    handler: (a) => {
-      const server = store.getServer(a.server_id);
-      if (!server) return `Server not found: ${a.server_id}`;
-      const r = runOnServer(server, a.command, {
-        timeoutMs: Math.max(1000, Math.min(120000, Number(a.timeout_ms) || 30000)),
-      });
-      return `${r.ok ? '✓' : '✗'} ${server.label} (${server.host})\n\n${r.output}`;
-    },
+    handler: (a) => vpsRun(a),
   },
 
   // ---- Skills library ------------------------------------------------------

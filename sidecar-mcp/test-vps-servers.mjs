@@ -1,10 +1,12 @@
 #!/usr/bin/env node
-// `vps_list` / `vps_run` of the built-in `puppeteer` MCP server never see a
-// server in the Trash (`servers.deleted_at`): it is not listed, and running a
-// command on it answers "not found" before any ssh.
+// `vps_list` / `vps_run` of the built-in `puppeteer` MCP server only reach the
+// live servers linked to the run's Project (`PUPPETEER_PROJECT_ID`): a server of
+// another Project or in the Trash (`servers.deleted_at`) is not listed and is
+// refused before any ssh, and a run with no Project sees none.
 //
-// Builds a throwaway DB from every real migration, then drives `index.mjs`
-// over stdio. No network: `vps_run` is only called on the trashed server.
+// Builds a throwaway DB from every real migration, drives `index.mjs` over stdio,
+// then calls `vpsRun` in-process with a spy in place of ssh to prove a refused
+// call never spawns it. No network.
 //
 // Usage: node sidecar-mcp/test-vps-servers.mjs
 
@@ -19,7 +21,9 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const SERVER = join(HERE, 'index.mjs');
 const MIGRATIONS = join(HERE, '..', 'src-tauri', 'migrations');
 const PROJECT = 'proj-1';
+const OTHER = 'proj-2';
 const T0 = '2026-01-01T00:00:00Z';
+const NO_PROJECT = "No project for this session: vps_run only runs on servers linked to the session's project.";
 
 const failures = [];
 const check = (ok, label) => {
@@ -35,26 +39,36 @@ const db = new DatabaseSync(dbPath);
 for (const f of readdirSync(MIGRATIONS).filter((f) => /^\d{4}_.*\.sql$/.test(f)).sort()) {
   db.exec(readFileSync(join(MIGRATIONS, f), 'utf8'));
 }
-db.prepare("INSERT INTO projects (id, name, path, created_at) VALUES (?, 'proj', '/tmp/proj-1', ?)").run(PROJECT, T0);
+const addProject = db.prepare('INSERT INTO projects (id, name, path, created_at) VALUES (?, ?, ?, ?)');
+addProject.run(PROJECT, 'proj', '/tmp/proj-1', T0);
+addProject.run(OTHER, 'other', '/tmp/proj-2', T0);
 const addServer = db.prepare(
   `INSERT INTO servers (id, label, host, port, username, auth_method, created_at, deleted_at)
    VALUES (?, ?, ?, 22, 'root', 'agent', ?, ?)`,
 );
 addServer.run('live-1', 'live', 'live.example.invalid', T0, null);
+addServer.run('other-1', 'other', 'other.example.invalid', T0, null);
 addServer.run('gone-1', 'gone', 'gone.example.invalid', T0, T0);
-const link = db.prepare("INSERT INTO project_servers (project_id, server_id, role, created_at) VALUES (?, ?, 'production', ?)");
-link.run(PROJECT, 'live-1', T0);
-link.run(PROJECT, 'gone-1', T0);
+addServer.run('shared-1', 'shared', 'shared.example.invalid', T0, null);
+db.prepare("UPDATE servers SET private_key_path = '/tmp/key-path-marker' WHERE id = 'live-1'").run();
+const link = db.prepare('INSERT INTO project_servers (project_id, server_id, role, created_at) VALUES (?, ?, ?, ?)');
+link.run(PROJECT, 'live-1', 'production', T0);
+link.run(PROJECT, 'live-1', 'staging', T0);
+link.run(OTHER, 'other-1', 'production', T0);
+link.run(PROJECT, 'gone-1', 'production', T0);
+link.run(PROJECT, 'shared-1', 'staging', T0);
+link.run(OTHER, 'shared-1', 'production', T0);
+db.close();
 
 // ---- Drive the server -------------------------------------------------------------
 
-function drive(calls) {
+/** `calls` are `[label, method, params]`; `projectId` null runs with the variable unset. */
+function drive(calls, projectId = PROJECT) {
+  const env = { ...process.env, PUPPETEER_DB_PATH: dbPath, PUPPETEER_MCP_DISABLED_GROUPS: '' };
+  if (projectId === null) delete env.PUPPETEER_PROJECT_ID;
+  else env.PUPPETEER_PROJECT_ID = projectId;
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [SERVER], {
-      env: { ...process.env, PUPPETEER_DB_PATH: dbPath, PUPPETEER_PROJECT_ID: PROJECT, PUPPETEER_MCP_DISABLED_GROUPS: '' },
-      stdio: ['pipe', 'pipe', 'pipe'],
-      windowsHide: true,
-    });
+    const child = spawn(process.execPath, [SERVER], { env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
     let out = '';
     child.stdout.on('data', (d) => (out += d));
     child.on('error', reject);
@@ -66,27 +80,140 @@ function drive(calls) {
       }
       resolve(Object.fromEntries(calls.map(([label], i) => [label, byId.get(i + 1)])));
     });
-    calls.forEach(([, name, args], i) =>
-      child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: i + 1, method: 'tools/call', params: { name, arguments: args } })}\n`),
+    calls.forEach(([, method, params], i) =>
+      child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: i + 1, method, params })}\n`),
     );
     child.stdin.end();
   });
 }
+const call = (label, name, args) => [label, 'tools/call', { name, arguments: args }];
 const text = (reply) => reply?.result?.content?.[0]?.text ?? '';
+// A refusal is a tool error (`isError`) whose text is the thrown message.
+const refusedWith = (reply, message) => reply?.result?.isError === true && text(reply) === `Error: ${message}`;
+// group_concat has no defined order, so compare a line's roles as a set.
+const rolesOf = (listed, id) =>
+  (listed.split('\n').find((l) => l.includes(`[${id}]`))?.match(/role=([^ ]+)/)?.[1] ?? '').split(',').sort().join(',');
 
 const out = await drive([
-  ['project', 'vps_list', {}],
-  ['all', 'vps_list', { scope: 'all' }],
-  ['run', 'vps_run', { server_id: 'gone-1', command: 'true' }],
+  ['tools', 'tools/list', {}],
+  call('list', 'vps_list', {}),
+  call('listAll', 'vps_list', { scope: 'all' }),
+  call('listNum', 'vps_list', { scope: 123 }),
+  call('runOther', 'vps_run', { server_id: 'other-1', command: 'true' }),
+  call('runGone', 'vps_run', { server_id: 'gone-1', command: 'true' }),
+  call('runObject', 'vps_run', { server_id: { id: 'live-1' }, command: 'true' }),
+  call('runNoCommand', 'vps_run', { server_id: 'live-1' }),
 ]);
-for (const scope of ['project', 'all']) {
-  const listed = text(out[scope]);
-  check(listed.includes('[live-1]') && !listed.includes('gone-1'), `vps_list ${scope}: only the live server`);
-}
-check(text(out.run) === 'Server not found: gone-1', 'vps_run: a server in the Trash is not found, no ssh');
+const listed = text(out.list);
+const lines = listed.split('\n');
+check(lines.filter((l) => l.includes('[live-1]')).length === 1, 'vps_list: a server linked under two roles is one line');
+check(rolesOf(listed, 'live-1') === 'production,staging', 'vps_list: that line lists both roles');
+check(
+  lines.length === 2 && lines.filter((l) => l.includes('[shared-1]')).length === 1 && rolesOf(listed, 'shared-1') === 'staging',
+  'vps_list: a server shared with another project is listed once, with this project\'s role only',
+);
+check(!listed.includes('other-1'), "vps_list: another project's server is not listed");
+check(!listed.includes('gone-1'), 'vps_list: a server in the Trash is not listed');
+check(!listed.includes('key-path-marker'), 'vps_list: no private key path in the reply');
+check(text(out.listAll) === listed && text(out.listNum) === listed, 'vps_list: a stray scope argument changes nothing');
+check(refusedWith(out.runObject, 'server_id is required: pass a server id from vps_list.'), 'vps_run: a non-string server_id is a tool error, no crash');
+check(refusedWith(out.runNoCommand, 'command is required: pass the shell command to run.'), 'vps_run: a missing command is a tool error, no crash');
+check(refusedWith(out.runOther, 'Server not available to this project: other-1'), "vps_run: another project's server is a tool error");
+check(refusedWith(out.runGone, 'Server not available to this project: gone-1'), 'vps_run: a server in the Trash is a tool error');
 
-db.close();
-rmSync(appData, { recursive: true, force: true });
+const tools = Object.fromEntries((out.tools?.result?.tools ?? []).map((t) => [t.name, t]));
+check(
+  tools.vps_list && Object.keys(tools.vps_list.inputSchema?.properties ?? {}).length === 0,
+  'tools/list: vps_list takes no scope argument',
+);
+check(/project/.test(tools.vps_list?.description ?? ''), 'tools/list: vps_list says it lists the project servers');
+check(/linked to this session's project/.test(tools.vps_run?.description ?? ''), 'tools/list: vps_run says it only runs on the project servers');
+
+const none = await drive([call('list', 'vps_list', {}), call('run', 'vps_run', { server_id: 'live-1', command: 'true' })], null);
+check(text(none.list) === 'No managed servers for this project.', 'no project: vps_list lists nothing');
+check(refusedWith(none.run, NO_PROJECT), 'no project: vps_run is a tool error');
+const empty = await drive([call('list', 'vps_list', {}), call('run', 'vps_run', { server_id: 'live-1', command: 'true' })], '');
+check(text(empty.list) === 'No managed servers for this project.' && refusedWith(empty.run, NO_PROJECT), 'empty project id: same as no project');
+const unknown = await drive([call('list', 'vps_list', {}), call('run', 'vps_run', { server_id: 'live-1', command: 'true' })], 'proj-x');
+check(
+  text(unknown.list) === 'No managed servers for this project.' && refusedWith(unknown.run, 'Server not available to this project: live-1'),
+  'unknown project id: lists nothing, run refused',
+);
+
+// ---- No ssh for a refused call (in-process, spy in place of runOnServer) ------------
+
+// The store opens its handle on first use from these, so set them before the import.
+process.env.PUPPETEER_DB_PATH = dbPath;
+process.env.PUPPETEER_PROJECT_ID = PROJECT;
+const { db: storeDb } = await import('./lib/store.mjs');
+const { vpsRun } = await import('./lib/vps.mjs');
+
+/** Calls `vpsRun` under `projectId` (null = unset) with a spy in place of ssh; a refusal is its thrown message. */
+const spyRun = (args, projectId = PROJECT) => {
+  const seen = [];
+  const run = (server, command, opts) => {
+    seen.push({ server, command, opts });
+    return { ok: true, output: 'up' };
+  };
+  if (projectId === null) delete process.env.PUPPETEER_PROJECT_ID;
+  else process.env.PUPPETEER_PROJECT_ID = projectId;
+  try {
+    return { reply: vpsRun({ command: 'uptime', ...args }, { run }), refused: null, seen };
+  } catch (e) {
+    return { reply: null, refused: e.message, seen };
+  }
+};
+const NOT_AVAILABLE = /^Server not available to this project: /;
+
+try {
+  const serverCount = () => storeDb().prepare('SELECT COUNT(*) AS n FROM servers').get().n;
+  const before = serverCount();
+  const odd = ['other-1', 'gone-1', 'missing-1', "x' OR '1'='1", "live-1' --", '%', 'live-1; DROP TABLE servers', 'LIVE-1', ' live-1', 'live-1 '];
+  for (const id of odd) {
+    const { refused, seen } = spyRun({ server_id: id });
+    check(seen.length === 0 && refused === `Server not available to this project: ${id}`, `spy: ${JSON.stringify(id)} is refused, no ssh`);
+  }
+  check(serverCount() === before, 'spy: injection-looking ids leave the servers table intact');
+  for (const id of [undefined, null, '', '   ', 1, true, ['live-1'], { id: 'live-1' }]) {
+    const { refused, seen } = spyRun({ server_id: id });
+    check(seen.length === 0 && /^server_id is required/.test(refused ?? ''), `spy: server_id ${JSON.stringify(id) ?? 'missing'} is refused, no ssh`);
+  }
+  for (const command of [undefined, '', '  ', 42, ['ls']]) {
+    const { refused, seen } = spyRun({ server_id: 'live-1', command });
+    check(seen.length === 0 && /^command is required/.test(refused ?? ''), `spy: command ${JSON.stringify(command) ?? 'missing'} is refused, no ssh`);
+  }
+  for (const projectId of [null, '']) {
+    const { refused, seen } = spyRun({ server_id: 'live-1' }, projectId);
+    check(seen.length === 0 && refused === NO_PROJECT, `spy: project id ${JSON.stringify(projectId)}, no ssh`);
+  }
+
+  const ok = spyRun({ server_id: 'live-1' });
+  check(
+    ok.seen.length === 1 && ok.seen[0].server.id === 'live-1' && ok.seen[0].command === 'uptime' &&
+      ok.seen[0].opts.timeoutMs === 30000 && ok.reply === '✓ live (live.example.invalid)\n\nup',
+    'spy: a linked live server runs once',
+  );
+  const clamp = (timeout_ms) => spyRun({ server_id: 'live-1', timeout_ms }).seen[0]?.opts.timeoutMs;
+  check(clamp(500) === 1000 && clamp(999999) === 120000 && clamp(5000) === 5000, 'spy: timeout_ms is clamped to 1-120 s');
+
+  // The project is read per call: the same process follows a switch both ways.
+  check(spyRun({ server_id: 'other-1' }, OTHER).seen.length === 1, 'spy: switched to the other project, its server runs');
+  check(NOT_AVAILABLE.test(spyRun({ server_id: 'other-1' }).refused ?? ''), 'spy: switched back, that server is refused again');
+  check(
+    spyRun({ server_id: 'shared-1' }).seen.length === 1 && spyRun({ server_id: 'shared-1' }, OTHER).seen.length === 1,
+    'spy: a server shared by two projects runs from both',
+  );
+  check(!(spyRun({ server_id: 'other-1' }).refused ?? 'key-path-marker').includes('key-path-marker'), 'spy: a refusal echoes no server column');
+
+  storeDb().prepare("DELETE FROM project_servers WHERE project_id = ? AND server_id = 'shared-1'").run(PROJECT);
+  const unlinked = spyRun({ server_id: 'shared-1' });
+  check(unlinked.seen.length === 0 && NOT_AVAILABLE.test(unlinked.refused ?? ''), 'spy: a server unlinked from the project is refused');
+} finally {
+  // Windows cannot remove the temp dir while the store's handle is open.
+  storeDb().close();
+  rmSync(appData, { recursive: true, force: true });
+}
+
 if (failures.length) {
   process.stdout.write(`\n${failures.length} check(s) failed.\n`);
   process.exit(1);

@@ -494,30 +494,6 @@ export function listRepos({ scope = 'project', project = null } = {}) {
   return forProject(db().prepare('SELECT id, name FROM projects WHERE id = ?').get(projectId));
 }
 
-// ---- VPS / managed servers --------------------------------------------------
-
-/**
- * List managed VPS/servers. When scope="project" (default) and a current
- * project is set, only servers mapped to it (with their deployment role) are
- * returned; otherwise every managed server. Never exposes secrets.
- */
-export function listServers({ scope = 'project' } = {}) {
-  const projectId = process.env.PUPPETEER_PROJECT_ID || null;
-  const cols = 's.id, s.label, s.host, s.port, s.username, s.auth_method, s.tags, s.status, s.last_checked_at';
-  if (scope === 'project' && projectId) {
-    return db()
-      .prepare(
-        `SELECT ${cols}, ps.role AS role FROM servers s
-         JOIN project_servers ps ON ps.server_id = s.id
-         WHERE ps.project_id = ? AND s.deleted_at IS NULL ORDER BY ps.role, s.label`,
-      )
-      .all(projectId);
-  }
-  return db()
-    .prepare(`SELECT ${cols}, NULL AS role FROM servers s WHERE s.deleted_at IS NULL ORDER BY s.label`)
-    .all();
-}
-
 // ---- Git accounts -------------------------------------------------------------
 
 /**
@@ -574,16 +550,6 @@ export function listCloudAccounts() {
       'a.subscription_name, a.subscription_id, a.tenant_id',
     ),
   };
-}
-
-export function getServer(id) {
-  if (!id) throw new Error('server id is required');
-  return db()
-    .prepare(
-      `SELECT id, label, host, port, username, auth_method, private_key_path, tags, status, last_checked_at
-       FROM servers WHERE id = ? AND deleted_at IS NULL`,
-    )
-    .get(id);
 }
 
 // ---- Skills & Rules library -------------------------------------------------
