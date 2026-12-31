@@ -512,8 +512,8 @@ pub(crate) async fn update_server(db: &Db, payload: UpdateServerPayload) -> Resu
         None
     };
 
-    // The stored failure reason (and the fix the UI builds from host / port / user) only holds
-    // for the target that was tested.
+    // The stored result and failure reason (and the fix the UI builds from host / port / user)
+    // only hold for the target that was tested: a new target is "not checked yet", as when added.
     let retarget = existing.get::<String, _>("host") != payload.host.trim()
         || existing.get::<i64, _>("port") != fields.port
         || existing.get::<String, _>("username") != payload.username.trim()
@@ -524,6 +524,8 @@ pub(crate) async fn update_server(db: &Db, payload: UpdateServerPayload) -> Resu
     sqlx::query(
         "UPDATE servers SET label = ?, host = ?, port = ?, username = ?, auth_method = ?, \
          private_key_path = ?, tags = ?, \
+         status = CASE WHEN ? THEN NULL ELSE status END, \
+         last_checked_at = CASE WHEN ? THEN NULL ELSE last_checked_at END, \
          last_error_code = CASE WHEN ? THEN NULL ELSE last_error_code END, \
          last_error_detail = CASE WHEN ? THEN NULL ELSE last_error_detail END \
          WHERE id = ? AND deleted_at IS NULL",
@@ -535,6 +537,8 @@ pub(crate) async fn update_server(db: &Db, payload: UpdateServerPayload) -> Resu
     .bind(&fields.auth_method)
     .bind(&imported_private_key_path)
     .bind(&payload.tags)
+    .bind(retarget)
+    .bind(retarget)
     .bind(retarget)
     .bind(retarget)
     .bind(&payload.id)
@@ -649,7 +653,7 @@ pub async fn test_vps_connection(
     let server = fetch_server(db.inner(), &id).await?;
 
     let result = run_ssh_probe(&app, db.inner(), &server).await;
-    Ok(save_test_result(db.inner(), &id, result).await)
+    Ok(save_test_result(db.inner(), &server, result).await)
 }
 
 /// The key to load into a temporary ssh-agent before the probe: key auth with a

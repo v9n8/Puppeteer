@@ -51,7 +51,7 @@ fn edit(host: &str, port: i64, username: &str, label: &str) -> UpdateServerPaylo
     }
 }
 
-/// A reason (and the fix the UI builds from host / port / user) only holds for the target tested.
+/// A result and its reason (and the fix the UI builds from host / port / user) only hold for the target tested.
 #[tokio::test]
 async fn editing_the_target_clears_the_stored_error() {
     let db = db_with_failed_server().await;
@@ -60,26 +60,27 @@ async fn editing_the_target_clears_the_stored_error() {
     let kept = update_server(&db, edit(" example.com ", 22, "root", "renamed")).await.unwrap();
     assert_eq!(kept.last_error_code.as_deref(), Some("auth"), "a label edit keeps the reason");
     assert!(kept.last_error_detail.is_some());
+    assert_eq!((kept.status.as_deref(), kept.last_checked_at.as_deref()), (Some("offline"), Some("t")), "and the result");
 
     for (host, port, user) in [("example.net", 22, "root"), ("example.com", 2222, "root"), ("example.com", 22, "deploy")] {
         sqlx::query("UPDATE servers SET host = 'example.com', port = 22, username = 'root', last_error_code = 'auth', \
-                     last_error_detail = 'd' WHERE id = 'v1'")
+                     last_error_detail = 'd', status = 'online', last_checked_at = 't' WHERE id = 'v1'")
             .execute(&db)
             .await
             .unwrap();
         let got = update_server(&db, edit(host, port, user, "prod")).await.unwrap();
         assert_eq!((got.last_error_code, got.last_error_detail), (None, None), "{user}@{host}:{port}");
-        assert_eq!(got.status.as_deref(), Some("offline"), "the status stays until the next test");
+        assert_eq!((got.status, got.last_checked_at), (None, None), "not checked yet, as a new server: {user}@{host}:{port}");
     }
 }
 
-/// The test command writes through `save_test_result`, which logs a failed write.
+/// The test command writes through `save_test_result` (with the server it probed), which logs a failed write.
 #[test]
 fn the_test_result_write_is_not_swallowed() {
     let src = include_str!("vps_servers.rs");
     let cmd = &src[src.find("pub async fn test_vps_connection(").unwrap()..];
     let cmd = &cmd[..cmd.find("\n}\n").unwrap()];
-    assert!(cmd.contains("save_test_result(db.inner(), &id, result)"), "{cmd}");
+    assert!(cmd.contains("save_test_result(db.inner(), &server, result)"), "{cmd}");
     assert!(!cmd.contains("let _ ="), "{cmd}");
 }
 

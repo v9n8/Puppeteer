@@ -1,13 +1,14 @@
 //! Why a server connection test failed: a stable code (the UI explains it and suggests a fix by
 //! code), the redacted end of ssh's stderr, and the write of the outcome to the server row.
 
-use super::vps_servers::TestConnectionResult;
+use super::vps_servers::{TestConnectionResult, VpsServer};
 use crate::db::Db;
 use crate::runs::ssh_access::probe_agent::ProbeAgentError;
 use crate::runs::transcript::redact;
 
-/// Every code the UI knows.
-pub(crate) const CODES: [&str; 10] = [
+/// Every code the UI knows (kept in step with the classifier by the tests below).
+#[cfg(test)]
+const CODES: [&str; 10] = [
     "dns",
     "refused",
     "timeout",
@@ -132,21 +133,29 @@ impl TestConnectionResult {
 
 /// Writes the outcome to the server row in one UPDATE (a pass clears the stored reason). A failed
 /// write is logged and the result still returned: the user must see the outcome even when the
-/// DB is busy.
-pub(crate) async fn save_test_result(db: &Db, id: &str, result: TestConnectionResult) -> TestConnectionResult {
+/// DB is busy. The row is only written while it still points at the target `server` held when the
+/// probe started: an edit meanwhile cleared the old reason, and a late result would describe a
+/// host the server no longer has.
+pub(crate) async fn save_test_result(db: &Db, server: &VpsServer, result: TestConnectionResult) -> TestConnectionResult {
     let status = if result.ok { "online" } else { "offline" };
     let written = sqlx::query(
-        "UPDATE servers SET status = ?, last_checked_at = ?, last_error_code = ?, last_error_detail = ? WHERE id = ?",
+        "UPDATE servers SET status = ?, last_checked_at = ?, last_error_code = ?, last_error_detail = ? \
+         WHERE id = ? AND host = ? AND port = ? AND username = ? AND auth_method = ? AND private_key_path IS ?",
     )
     .bind(status)
     .bind(chrono::Utc::now().to_rfc3339())
     .bind(&result.code)
     .bind(&result.detail)
-    .bind(id)
+    .bind(&server.id)
+    .bind(&server.host)
+    .bind(server.port)
+    .bind(&server.username)
+    .bind(&server.auth_method)
+    .bind(&server.private_key_path)
     .execute(db)
     .await;
     if let Err(e) = written {
-        tracing::warn!(event = "server_test_result_write_failed", server_id = %id, error = %e);
+        tracing::warn!(event = "server_test_result_write_failed", server_id = %server.id, error = %e);
     }
     result
 }
@@ -334,40 +343,98 @@ mod tests {
         (row.get(0), row.get(1), row.get(2), row.get(3))
     }
 
+    /// The server as `db_with_failed_server` stores it, read before the probe.
+    fn probed(id: &str) -> VpsServer {
+        VpsServer {
+            id: id.into(),
+            label: "prod".into(),
+            host: "example.com".into(),
+            port: 22,
+            username: "root".into(),
+            auth_method: "agent".into(),
+            private_key_path: None,
+            tags: None,
+            status: Some("offline".into()),
+            last_checked_at: Some("old".into()),
+            last_error_code: Some("dns".into()),
+            last_error_detail: Some("old detail".into()),
+            has_passphrase: false,
+            created_at: "c".into(),
+        }
+    }
+
     #[tokio::test]
     async fn saving_a_pass_clears_the_stored_error() {
         let db = db_with_failed_server().await;
-        let got = save_test_result(&db, "v1", TestConnectionResult::passed()).await;
+        let got = save_test_result(&db, &probed("v1"), TestConnectionResult::passed()).await;
         assert!(got.ok && got.code.is_none() && got.detail.is_none());
         let (status, checked, code, detail) = stored(&db).await;
         assert_eq!((status.as_str(), code, detail), ("online", None, None));
         assert_ne!(checked, "old");
 
         let detail = "é".repeat(1024);
-        save_test_result(&db, "v1", TestConnectionResult::failed("x", "auth", Some(detail.clone()))).await;
+        save_test_result(&db, &probed("v1"), TestConnectionResult::failed("x", "auth", Some(detail.clone()))).await;
         let (status, _, code, stored_detail) = stored(&db).await;
         assert_eq!((status.as_str(), code.as_deref()), ("offline", Some("auth")));
         assert_eq!(stored_detail.as_deref(), Some(detail.as_str()), "round trip, no cut by the DB");
 
-        save_test_result(&db, "v1", TestConnectionResult::failed("x", "unknown", None)).await;
+        save_test_result(&db, &probed("v1"), TestConnectionResult::failed("x", "unknown", None)).await;
         let (_, _, code, stored_detail) = stored(&db).await;
         assert_eq!((code.as_deref(), stored_detail), (Some("unknown"), None), "overwritten, NULL not ''");
+    }
+
+    #[tokio::test]
+    async fn a_result_for_a_target_edited_meanwhile_is_dropped() {
+        let db = db_with_failed_server().await;
+        let untouched = ("offline".to_string(), "old".to_string(), Some("dns".to_string()), Some("old detail".to_string()));
+        let edits: [(&str, fn(&mut VpsServer)); 5] = [
+            ("host", |s| s.host = "old.example.com".into()),
+            ("port", |s| s.port = 2222),
+            ("username", |s| s.username = "admin".into()),
+            ("auth_method", |s| s.auth_method = "key".into()),
+            ("key path NULL vs set", |s| s.private_key_path = Some("/k".into())),
+        ];
+        for (what, edit) in edits {
+            let mut old = probed("v1");
+            edit(&mut old);
+            let got = save_test_result(&db, &old, TestConnectionResult::passed()).await;
+            assert!(got.ok, "{what}: the result still comes back");
+            assert_eq!(stored(&db).await, untouched, "{what}: nothing written for the old target");
+        }
+
+        // Nullable key path compared both ways once the row holds one.
+        sqlx::query("UPDATE servers SET auth_method = 'key', private_key_path = '/k2' WHERE id = 'v1'")
+            .execute(&db)
+            .await
+            .unwrap();
+        let mut old = probed("v1");
+        old.auth_method = "key".into();
+        for key in [None, Some("/k1".to_string())] {
+            old.private_key_path = key.clone();
+            save_test_result(&db, &old, TestConnectionResult::passed()).await;
+            assert_eq!(stored(&db).await, untouched, "{key:?} vs '/k2': nothing written");
+        }
+        old.private_key_path = Some("/k2".into());
+        save_test_result(&db, &old, TestConnectionResult::passed()).await;
+        let (status, checked, code, detail) = stored(&db).await;
+        assert_eq!((status.as_str(), code, detail), ("online", None, None), "same key path: written");
+        assert_ne!(checked, "old");
     }
 
     #[tokio::test]
     async fn a_failed_write_still_returns_the_result() {
         let db = db_with_failed_server().await;
         // A server purged mid-test: nothing to update, the result still comes back.
-        let got = save_test_result(&db, "gone", TestConnectionResult::failed("m", "refused", Some("d".into()))).await;
+        let got = save_test_result(&db, &probed("gone"), TestConnectionResult::failed("m", "refused", Some("d".into()))).await;
         assert_eq!((got.ok, got.message.as_str(), got.code.as_deref(), got.detail.as_deref()), (false, "m", Some("refused"), Some("d")));
 
         db.close().await;
-        let got = save_test_result(&db, "v1", TestConnectionResult::failed("m", "auth", Some("d".into()))).await;
+        let got = save_test_result(&db, &probed("v1"), TestConnectionResult::failed("m", "auth", Some("d".into()))).await;
         assert_eq!((got.ok, got.message.as_str(), got.code.as_deref(), got.detail.as_deref()), (false, "m", Some("auth"), Some("d")));
         let src = include_str!("vps_ssh_diagnosis.rs");
         let save = &src[src.find("pub(crate) async fn save_test_result(").unwrap()..];
         let save = &save[..save.find("\n}\n").unwrap()];
-        assert!(save.contains("event = \"server_test_result_write_failed\", server_id = %id"), "the failed write is logged");
+        assert!(save.contains("event = \"server_test_result_write_failed\", server_id = %server.id"), "the failed write is logged");
         assert!(!save.contains("let _ ="), "the write error is not swallowed");
     }
 }
