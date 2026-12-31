@@ -145,7 +145,8 @@
       "deny_always": "Luôn từ chối",
       "bad_mime": "Loại file không hỗ trợ",
       "too_many": "Quá nhiều ảnh",
-      "too_many_images": "Quá nhiều ảnh"
+      "too_many_images": "Quá nhiều ảnh",
+      "send_failed": "Không mở hoặc gửi được vào Session"
     }
   },
   "session": {

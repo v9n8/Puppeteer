@@ -12,6 +12,7 @@ const OWN = {
   too_many_images: 'controller.app.reject.tooManyImages',
   rate_limited: 'controller.app.reject.rateLimited',
   malformed: 'controller.app.reject.malformed',
+  send_failed: 'controller.app.reject.sendFailed',
 }
 
 const locale = (lang) =>
@@ -24,6 +25,7 @@ test('every Host reason with its own text maps to its key', () => {
 test('unknown, empty and prototype reasons fall back to the generic notice', () => {
   for (const reason of [
     'future_code', 'too_many', 'TOO_LARGE', 'permission_mode_not_allowed', 'in_flight', '', null, undefined,
+    'SEND_FAILED', 'send-failed', 'failed', 'delivery_failed',
     'toString', '__proto__', 'constructor', 'hasOwnProperty', 'valueOf',
   ]) {
     assert.equal(rejectNoticeKey(reason), null, String(reason))

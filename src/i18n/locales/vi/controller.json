@@ -12,7 +12,8 @@
       "badMime": "Chỉ đính kèm được ảnh PNG, JPEG, GIF hoặc WebP.",
       "tooManyImages": "Quá nhiều ảnh: tối đa 20 ảnh mỗi lần gửi.",
       "rateLimited": "Gửi quá nhanh, thử lại sau một phút.",
-      "malformed": "Host không nhận tin này. Xem Session trên máy tính rồi thử lại."
+      "malformed": "Host không nhận tin này. Xem Session trên máy tính rồi thử lại.",
+      "sendFailed": "Host không mở được Session hoặc không gửi được tin vào đó. Xem Session trên máy tính rồi thử lại."
     }
   },
   "planBar": {

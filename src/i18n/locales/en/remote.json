@@ -145,7 +145,8 @@
       "deny_always": "Always deny",
       "bad_mime": "File type not supported",
       "too_many": "Too many images",
-      "too_many_images": "Too many images"
+      "too_many_images": "Too many images",
+      "send_failed": "Could not start or reach the session"
     }
   },
   "session": {

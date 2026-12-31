@@ -579,7 +579,7 @@ async fn handle_respond_permission(ctx: &HandlerCtx, cmd: &CmdPayload) {
             // Execution failed (run not active etc). Audit as rejected with a
             // generic reason — NEVER echo secret/plaintext into the reason.
             tracing::debug!(event = "remote_respond_permission_failed", error = %e);
-            reject(ctx, action, Some(&run_id), RejectReason::Malformed).await;
+            reject(ctx, action, Some(&run_id), RejectReason::SendFailed).await;
             permission_resolved(
                 ctx,
                 run_id,
@@ -631,8 +631,8 @@ async fn handle_start_run(ctx: &HandlerCtx, cmd: &CmdPayload) {
                 }
                 Err(e) => {
                     tracing::debug!(event = "remote_start_run_session_create_failed", error = %e);
-                    reject(ctx, action, None, RejectReason::Malformed).await;
-                    command_ack(ctx, cmd, false, Some("malformed")).await;
+                    reject(ctx, action, None, RejectReason::SendFailed).await;
+                    command_ack(ctx, cmd, false, Some("send_failed")).await;
                     return;
                 }
             }
@@ -695,6 +695,7 @@ async fn handle_start_run(ctx: &HandlerCtx, cmd: &CmdPayload) {
         let images = attachments::convert(&cmd.attachments);
         if content.trim().is_empty() && images.is_empty() {
             reject(ctx, action, Some(&run_id), RejectReason::Malformed).await;
+            command_ack(ctx, cmd, false, Some(RejectReason::Malformed.as_str())).await;
             return;
         }
         // Reattach the idle session first (desktop resume→send); a live run skips
@@ -717,7 +718,8 @@ async fn handle_start_run(ctx: &HandlerCtx, cmd: &CmdPayload) {
             .await
             {
                 tracing::debug!(event = "remote_resume_run_failed", error = %e);
-                reject(ctx, action, Some(&run_id), RejectReason::Malformed).await;
+                reject(ctx, action, Some(&run_id), RejectReason::SendFailed).await;
+                command_ack(ctx, cmd, false, Some("send_failed")).await;
                 return;
             }
         }
@@ -737,8 +739,8 @@ async fn handle_start_run(ctx: &HandlerCtx, cmd: &CmdPayload) {
             }
             Err(e) => {
                 tracing::debug!(event = "remote_start_run_send_failed", error = %e);
-                reject(ctx, action, Some(&run_id), RejectReason::Malformed).await;
-                command_ack(ctx, cmd, false, Some("malformed")).await;
+                reject(ctx, action, Some(&run_id), RejectReason::SendFailed).await;
+                command_ack(ctx, cmd, false, Some("send_failed")).await;
             }
         }
         return;
@@ -787,8 +789,8 @@ async fn handle_start_run(ctx: &HandlerCtx, cmd: &CmdPayload) {
                     .execute(&ctx.db)
                     .await;
             }
-            reject(ctx, action, Some(&run_id), RejectReason::Malformed).await;
-            command_ack(ctx, cmd, false, Some("malformed")).await;
+            reject(ctx, action, Some(&run_id), RejectReason::SendFailed).await;
+            command_ack(ctx, cmd, false, Some("send_failed")).await;
         }
     }
 }
@@ -878,7 +880,7 @@ async fn handle_cancel_run(ctx: &HandlerCtx, cmd: &CmdPayload) {
         Ok(()) => accept(ctx, action, Some(&run_id), None).await,
         Err(e) => {
             tracing::debug!(event = "remote_cancel_run_failed", error = %e);
-            reject(ctx, action, Some(&run_id), RejectReason::Malformed).await;
+            reject(ctx, action, Some(&run_id), RejectReason::SendFailed).await;
         }
     }
 }
@@ -915,8 +917,8 @@ async fn handle_send_chat(ctx: &HandlerCtx, cmd: &CmdPayload) {
         }
         Err(e) => {
             tracing::debug!(event = "remote_send_chat_failed", error = %e);
-            reject(ctx, action, Some(&run_id), RejectReason::Malformed).await;
-            command_ack(ctx, cmd, false, Some("malformed")).await;
+            reject(ctx, action, Some(&run_id), RejectReason::SendFailed).await;
+            command_ack(ctx, cmd, false, Some("send_failed")).await;
         }
     }
 }
@@ -928,7 +930,7 @@ async fn handle_request_history(ctx: &Arc<HandlerCtx>, cmd: &CmdPayload) {
         return;
     };
     let Some(path) = resolve_run_log(&ctx.db, &run_id).await else {
-        reject(ctx, action, Some(&run_id), RejectReason::Malformed).await;
+        reject(ctx, action, Some(&run_id), RejectReason::NotFound).await;
         return;
     };
     // The audit row still follows the last batch; the command loop does not wait for it.

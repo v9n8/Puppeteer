@@ -62,6 +62,11 @@ test('auditLine: a phone command gets its text and a result chip', () => {
   assert.equal(line.reasonKey, 'remote.activity.reason.rate_limited')
 })
 
+test('auditLine: a failed send to the Session has its own reason', () => {
+  const line = auditLine({ action: 'send_chat_message', result: 'rejected', reason: 'send_failed' })
+  assert.equal(line.reasonKey, 'remote.activity.reason.send_failed')
+})
+
 test('auditLine: unknown codes are shown raw', () => {
   const line = auditLine({ action: 'foo_bar', result: 'odd', reason: 'bytes=12' })
   assert.equal(line.textKey, null)

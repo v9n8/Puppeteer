@@ -17,6 +17,8 @@ export function rejectNoticeKey(reason: string | null | undefined): string | nul
       return 'controller.app.reject.rateLimited'
     case 'malformed':
       return 'controller.app.reject.malformed'
+    case 'send_failed':
+      return 'controller.app.reject.sendFailed'
     default:
       return null
   }

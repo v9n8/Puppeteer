@@ -12,7 +12,8 @@
       "badMime": "Only PNG, JPEG, GIF and WebP images can be attached.",
       "tooManyImages": "Too many images: up to 20 per message.",
       "rateLimited": "Sending too fast. Try again in a minute.",
-      "malformed": "The host could not take this message. Check the Session on the computer, then try again."
+      "malformed": "The host could not take this message. Check the Session on the computer, then try again.",
+      "sendFailed": "The host could not start the Session or send your message to it. Check the Session on the computer, then try again."
     }
   },
   "planBar": {

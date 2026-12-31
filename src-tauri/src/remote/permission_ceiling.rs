@@ -87,8 +87,8 @@ async fn refuse(ctx: &HandlerCtx, cmd: &CmdPayload, action: &str, run_id: Option
 }
 
 /// The phone / web Controller's launch: the mode to launch with, or `None`
-/// after refusing the command (a lookup failure is refused as malformed, like
-/// the launch failing on it today).
+/// after refusing the command (a lookup failure is refused as send_failed, like
+/// a launch that fails).
 pub(super) async fn pin_for_controller(
     ctx: &HandlerCtx,
     cmd: &CmdPayload,
@@ -105,7 +105,7 @@ pub(super) async fn pin_for_controller(
         Ok(_) => RejectReason::PermissionModeNotAllowed,
         Err(e) => {
             tracing::debug!(event = "remote_permission_mode_lookup_failed", error = %e);
-            RejectReason::Malformed
+            RejectReason::SendFailed
         }
     };
     refuse(ctx, cmd, action, run_id, reason).await;

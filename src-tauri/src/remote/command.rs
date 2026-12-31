@@ -212,9 +212,14 @@ pub enum RejectReason {
     RateLimited,
     /// Malformed payload (missing/blank required field).
     Malformed,
+    /// The command was valid, but the Host could not start, resume or reach the
+    /// Session (launch, resume, send, stop or a permission answer failed). The
+    /// error itself stays in the debug log, never in the reason.
+    SendFailed,
     /// Command carried a run_id that is not the single bound session run.
     WrongRun,
-    /// A data action named a note / project / switch that does not exist.
+    /// A data action named a note / project / switch that does not exist, or
+    /// history was asked for a run that has no log.
     NotFound,
     /// Always (allow_always / deny_always) where the desktop has none: a bare
     /// MCP, AskUserQuestion or ExitPlanMode prompt, a once-only or a broker prompt.
@@ -246,6 +251,7 @@ impl RejectReason {
             RejectReason::Duplicate => "duplicate_request",
             RejectReason::RateLimited => "rate_limited",
             RejectReason::Malformed => "malformed",
+            RejectReason::SendFailed => "send_failed",
             RejectReason::WrongRun => "wrong_run",
             RejectReason::NotFound => "not_found",
             RejectReason::RememberNotAllowed => "remember_not_allowed",
@@ -661,5 +667,63 @@ mod tests {
         let t1 = t0 + Duration::from_secs(61);
         assert!(rl.allow(t1), "new window allows again");
         assert!(rl.allow(t1));
+    }
+
+    // ---- reasons ----
+    #[test]
+    fn send_failed_is_its_own_wire_reason() {
+        assert_eq!(RejectReason::SendFailed.as_str(), "send_failed");
+        assert_ne!(RejectReason::SendFailed.as_str(), RejectReason::Malformed.as_str());
+    }
+
+    /// The source from `marker` up to the next tracing call, `return;` or the end
+    /// of the fn, so a neighbouring branch never counts.
+    fn branch<'a>(src: &'a str, marker: &str) -> &'a str {
+        let tail = &src[src.find(marker).expect(marker)..];
+        let next_trace = tail[1..].find("tracing::").map(|i| i + 1);
+        let end = [next_trace, tail.find("return;"), tail.find("\n}\n")]
+            .into_iter()
+            .flatten()
+            .min()
+            .unwrap_or(tail.len());
+        &tail[..end]
+    }
+
+    // The handlers need an AppHandle to run, so read their source: every failure
+    // to start, resume or deliver into a Session refuses as send_failed, and the
+    // ones a phone turn waits on also ack it.
+    #[test]
+    fn delivery_failures_refuse_as_send_failed() {
+        let handler = include_str!("handler.rs").replace("\r\n", "\n");
+        let ceiling = include_str!("permission_ceiling.rs").replace("\r\n", "\n");
+        for (src, event, acks) in [
+            (&handler, "remote_respond_permission_failed", false),
+            (&handler, "remote_start_run_session_create_failed", true),
+            (&handler, "remote_resume_run_failed", true),
+            (&handler, "remote_start_run_send_failed", true),
+            (&handler, "remote_start_run_failed", true),
+            (&handler, "remote_cancel_run_failed", false),
+            (&handler, "remote_send_chat_failed", true),
+            // refuse() acks whatever reason it is given.
+            (&ceiling, "remote_permission_mode_lookup_failed", false),
+        ] {
+            let block = branch(src, &format!("event = \"{event}\""));
+            assert!(block.contains("RejectReason::SendFailed"), "{event}");
+            assert!(!block.contains("Malformed") && !block.contains("\"malformed\""), "{event}");
+            if acks {
+                assert!(block.contains("command_ack(ctx, cmd, false, Some(\"send_failed\"))"), "{event}");
+            }
+        }
+    }
+
+    // An empty resume / follow-up is a bad payload, and the phone waits on its
+    // ack; history of a run with no log is a missing thing, not a bad payload.
+    #[test]
+    fn empty_turns_ack_malformed_and_missing_logs_are_not_found() {
+        let src = include_str!("handler.rs").replace("\r\n", "\n");
+        let empty = branch(&src, "// A resume/follow-up needs message content");
+        assert!(empty.contains("RejectReason::Malformed).await;\n            command_ack(ctx, cmd, false, Some(RejectReason::Malformed.as_str())).await;"));
+        let history = branch(&src, "let Some(path) = resolve_run_log(&ctx.db, &run_id).await else {");
+        assert!(history.contains("RejectReason::NotFound") && !history.contains("Malformed"));
     }
 }

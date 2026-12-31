@@ -81,6 +81,7 @@ export const KNOWN_REASONS: readonly string[] = [
   'bad_mime',
   'too_many',
   'too_many_images',
+  'send_failed',
 ]
 
 const LOGIN = new Set(['authenticate', 'login', 'kick_controller', 'end_session'])
