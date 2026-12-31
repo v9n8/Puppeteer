@@ -31,6 +31,7 @@ import {
   guestEmails,
   notGuestEmails,
   selfEmails,
+  seriesDateChanged,
   seriesPayload,
   type ScopeChoice,
   type WriteSnapshot,
@@ -438,6 +439,9 @@ async function requestClose() {
 
 // ── Scope question (an occurrence of a recurring event) ───────────────────
 const scopeAsk = ref<((choice: ScopeChoice | null) => void) | null>(null)
+// A new day cannot go to "all events" (the series keeps its days). Set in submit(), not a
+// computed: `before` is a plain variable, so a computed would never see it change.
+const scopeDateChanged = ref(false)
 
 function askScope(): Promise<ScopeChoice | null> {
   return new Promise(resolve => { scopeAsk.value = resolve })
@@ -464,6 +468,7 @@ async function submit() {
   }
   let scope: WriteScope = 'instance'
   if (instance.value) {
+    scopeDateChanged.value = !!before && seriesDateChanged(before, payloadFor(''))
     const choice = await askScope()
     // Cancel: nothing is written and the form keeps what was typed.
     if (!choice) return
@@ -473,7 +478,7 @@ async function submit() {
   try {
     let payload = payloadFor(crypto.randomUUID())
     if (scope === 'series' && before) payload = seriesPayload(before, payload, props.event!.time_zone)
-    // An untouched box is judged again on what is sent: "all events" may drop a date-only change.
+    // An untouched box is judged again on what is sent (after seriesPayload).
     const sendUpdates = saveSendUpdates(sendTouched.value ? sendChoice.value : null, before, payload, people(), form.meet)
     const ev =
       props.mode === 'create'
@@ -671,5 +676,5 @@ const modalTitle = computed(() => (props.mode === 'create' ? t('calendar.editor.
       </div>
     </template>
   </Modal>
-  <EventScopeDialog mode="save" :open="!!scopeAsk" :event="event ?? null" @confirm="answerScope" @cancel="answerScope(null)" />
+  <EventScopeDialog mode="save" :open="!!scopeAsk" :event="event ?? null" :date-changed="scopeDateChanged" @confirm="answerScope" @cancel="answerScope(null)" />
 </template>

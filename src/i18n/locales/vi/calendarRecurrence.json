@@ -3,6 +3,7 @@
   "scopeTitle": "Áp dụng thay đổi cho…",
   "thisOne": "Chỉ buổi này ({date})",
   "all": "Mọi buổi",
+  "dateThisOnly": "Ngày mới chỉ áp dụng cho buổi này.",
   "followingHint": "Muốn đổi từ buổi này trở đi?",
   "openGoogle": "Làm trên Google Calendar",
   "deleteDialogLabel": "Xoá sự kiện",

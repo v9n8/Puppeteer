@@ -14,6 +14,7 @@ import {
   occurrenceLabel,
   selfEmails,
   scopeDialogModel,
+  seriesDateChanged,
   seriesPayload,
   seriesTimeChanged,
 } from '../calendarRecurrence.ts'
@@ -208,6 +209,25 @@ test('a date-only move for all events sends no start / end: the series keeps its
   assert.equal(defaultSendUpdates(snap(), snap({ start: out.start, end: out.end })), 'none')
 })
 
+test('a new start day is a date change; time, length, zone or all-day on the same day is not', () => {
+  const changed = (over, before = snap()) => seriesDateChanged(before, payload(over))
+  assert.equal(changed({ start: at('2026-12-31T13:30:00'), end: at('2026-12-31T14:30:00') }), true, 'date')
+  assert.equal(changed({ start: at('2026-12-31T15:00:00'), end: at('2026-12-31T16:00:00') }), true, 'date and time')
+  assert.equal(changed({ start: at('2026-12-30T15:00:00'), end: at('2026-12-30T16:00:00') }), false, 'time')
+  assert.equal(changed({ end: at('2026-12-30T15:00:00') }), false, 'length')
+  assert.equal(changed({ start: at('2026-12-30T13:30:00', NY), end: at('2026-12-30T14:30:00', NY) }), false, 'zone')
+  assert.equal(changed({ start: day('2026-12-30'), end: day('2026-12-31') }), false, 'all-day, same day')
+  assert.equal(changed({ start: undefined, end: undefined }), false, 'no start sent')
+  const titleOnly = payload()
+  delete titleOnly.start
+  delete titleOnly.end
+  assert.equal(seriesDateChanged(snap(), titleOnly), false, 'title only')
+  // All-day series: a new first day counts, a longer span alone does not.
+  const allDay = snap({ start: day('2026-12-30'), end: day('2026-12-31') })
+  assert.equal(changed({ start: day('2027-01-06'), end: day('2027-01-07') }, allDay), true, 'all-day new day')
+  assert.equal(changed({ start: day('2026-12-30'), end: day('2027-01-01') }, allDay), false, 'all-day end only')
+})
+
 test('a new time, length, all-day flag or zone for all events sends both start and end', () => {
   for (const [name, over] of Object.entries({
     time: { start: at('2026-12-30T15:00:00'), end: at('2026-12-30T16:00:00') },
@@ -272,6 +292,7 @@ test('the Vietnamese copy is the drawing, and en has the same keys', () => {
   assert.equal(vi.scopeTitle, 'Áp dụng thay đổi cho…')
   assert.equal(vi.thisOne, 'Chỉ buổi này ({date})')
   assert.equal(vi.all, 'Mọi buổi')
+  assert.equal(vi.dateThisOnly, 'Ngày mới chỉ áp dụng cho buổi này.')
   assert.equal(vi.followingHint, 'Muốn đổi từ buổi này trở đi?')
   assert.equal(vi.openGoogle, 'Làm trên Google Calendar')
   assert.equal(vi.deleteTitle, 'Xoá “{name}”?')
@@ -301,6 +322,11 @@ test('the dialog uses native radios and the Checkbox primitive inside labels, wi
   assert.match(src, /if \(props\.mode === 'delete'\) cancelBtn\.value\?\.\$el\?\.focus\(\)/)
   assert.match(src, /scope\.value = 'instance'/, 'each opening starts on "this event"')
   assert.match(src, /withAuthUser\(ev\.html_link,/)
+  // A date change leaves only "this event", with the reason read out with the disabled radio.
+  assert.match(src, /dateChanged\?: boolean/)
+  assert.match(src, /value="series"[^>]*:disabled="dateChanged"|:disabled="dateChanged"[^>]*value="series"/)
+  assert.match(src, /dateChanged \? dateHintId : undefined/)
+  assert.match(src, /<p v-if="dateChanged" :id="dateHintId"/)
 })
 
 test('the editor asks the scope before writing and sends the computed options', () => {
@@ -319,6 +345,10 @@ test('the editor asks the scope before writing and sends the computed options', 
   assert.match(src, /store\.createEvent\(cal\.accountId, cal\.calendarId, payload, \{ sendUpdates \}\)/)
   assert.match(src, /payload,\n\s*\{ sendUpdates, scope \},\n\s*\)/)
   assert.match(src, /<EventScopeDialog mode="save" :open="!!scopeAsk"/)
+  // The date check is taken when the dialog is asked for: `before` is not reactive, so no computed.
+  assert.match(src, /scopeDateChanged\.value = !!before && seriesDateChanged\(before, payloadFor\(''\)\)\n\s*const choice = await askScope\(\)/)
+  assert.doesNotMatch(src, /computed\([^\n]*seriesDateChanged/)
+  assert.match(src, /<EventScopeDialog mode="save" :open="!!scopeAsk"[^>]*:date-changed="scopeDateChanged"/)
 })
 
 test('the view deletes through the dialog with its options', () => {
@@ -327,4 +357,5 @@ test('the view deletes through the dialog with its options', () => {
   assert.doesNotMatch(fn, /confirm\(\{/)
   assert.match(fn, /deleteEvent\(ev\.account_id, ev\.calendar_id, ev\.id, deleteOptions\(scopeDialogModel\(ev, accountEmail\), choice\)\)/)
   assert.match(src, /<EventScopeDialog mode="delete" :open="!!deleteAsk"/)
+  assert.doesNotMatch(src, /<EventScopeDialog mode="delete"[^>]*date-changed/)
 })

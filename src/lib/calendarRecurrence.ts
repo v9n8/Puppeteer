@@ -131,6 +131,14 @@ export function seriesTimeChanged(before: WriteSnapshot, payload: EventPayload):
   return timeShape(before.start, before.end) !== timeShape(payload.start, payload.end)
 }
 
+const startDay = (p: EventDateTimePayload | undefined): string => p?.date ?? p?.dateTime?.slice(0, 10) ?? ''
+
+/** Whether an edit moves the occurrence to another day; "all events" cannot carry that (the series keeps its days). */
+export function seriesDateChanged(before: WriteSnapshot, payload: EventPayload): boolean {
+  if (!payload.start) return false
+  return startDay(before.start) !== startDay(payload.start)
+}
+
 function inZone(p: EventDateTimePayload, zone: string): EventDateTimePayload {
   if (!p.dateTime || !p.timeZone || p.timeZone === zone) return p
   // 'compatible': a wall clock in a DST gap moves later, in an overlap takes the earlier one.

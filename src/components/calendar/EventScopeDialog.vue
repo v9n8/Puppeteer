@@ -16,6 +16,7 @@ const props = defineProps<{
   open: boolean
   mode: 'save' | 'delete'
   event: CalEvent | null
+  dateChanged?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -28,6 +29,7 @@ const { t, locale } = useI18n()
 const { openLink } = useOpenExternal()
 const radioName = useId()
 const notifyId = useId()
+const dateHintId = useId()
 
 const scope = ref<WriteScope>('instance')
 const notify = ref(false)
@@ -84,11 +86,12 @@ function confirm() {
           <input ref="firstRadio" v-model="scope" type="radio" :name="radioName" value="instance" class="h-4 w-4 shrink-0 accent-primary">
           <span class="text-sm">{{ t('calendarRecurrence.thisOne', { date: dateLabel }) }}</span>
         </label>
-        <label class="flex cursor-pointer items-center gap-2">
-          <input v-model="scope" type="radio" :name="radioName" value="series" class="h-4 w-4 shrink-0 accent-primary">
+        <label class="flex items-center gap-2" :class="dateChanged ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'">
+          <input v-model="scope" type="radio" :name="radioName" value="series" :disabled="dateChanged" :aria-describedby="dateChanged ? dateHintId : undefined" class="h-4 w-4 shrink-0 accent-primary">
           <span class="text-sm">{{ t('calendarRecurrence.all') }}</span>
         </label>
       </div>
+      <p v-if="dateChanged" :id="dateHintId" class="text-xs text-muted-foreground">{{ t('calendarRecurrence.dateThisOnly') }}</p>
 
       <p v-if="mode === 'save' && googleLink" class="text-xs text-muted-foreground">
         {{ t('calendarRecurrence.followingHint') }}

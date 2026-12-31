@@ -3,6 +3,7 @@
   "scopeTitle": "Apply changes to…",
   "thisOne": "This event ({date})",
   "all": "All events",
+  "dateThisOnly": "A new date applies to this event only.",
   "followingHint": "Change this and following events?",
   "openGoogle": "Do it in Google Calendar",
   "deleteDialogLabel": "Delete event",
