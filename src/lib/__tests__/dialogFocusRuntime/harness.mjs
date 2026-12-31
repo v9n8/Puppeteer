@@ -164,6 +164,9 @@ export async function startRuntime(sfcs) {
   return loaded
 }
 export async function stopRuntime() { await vite?.close() }
+/** A module of the running app by repo path (a composable, a lib), after `startRuntime()`:
+ *  the same instance the mounted SFCs use. */
+export const load = (path) => vite.load(path)
 
 export async function mount(render) {
   const root = focusNodeOps.createElement('div')

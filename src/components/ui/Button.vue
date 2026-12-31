@@ -16,6 +16,8 @@ const button = cva(
         primary: 'bg-primary text-primary-foreground hover:opacity-90 active:scale-[.97]',
         // Hover only swaps the fill; the border stays put.
         outline: 'border border-input bg-card text-foreground hover:bg-accent active:scale-[.97]',
+        // Dashed only where the design draws an "add" button (Calendar: + Add Google account).
+        dashed: 'border border-dashed border-input bg-card text-foreground hover:bg-accent active:scale-[.97]',
         ghost: 'border-0 text-foreground hover:bg-accent active:scale-[.97]',
         // Tinted by default: the warning reads before the click without shouting.
         destructive: 'bg-destructive/10 text-destructive hover:bg-destructive/15',

@@ -142,6 +142,7 @@ Toggled icon buttons: `:variant="on ? 'primary' : 'outline'"` + `:aria-pressed` 
 Icon sizes are 28px with a 6px radius; every variant has a 1px transparent border, so heights match across variants.
 `ghost` text is `--foreground`. `destructive` stays tinted; `destructive-solid` (solid red) is only for emptying the Trash.
 `tinted` (primary tint, bold) is only for the "Turn on in Features" button (`FeatureOffHint`).
+`dashed` (outline with a dashed border) is only for the Calendar picker's "+ Add Google account" button.
 Every icon-only button needs `:title` and `:aria-label`.
 A disabled Button has no pointer events, so a `title` on it alone never shows. A Button whose call
 site binds `disabled` (any value, even one that starts `undefined`) and a `title` renders inside a

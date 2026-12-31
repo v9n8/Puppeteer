@@ -52,6 +52,12 @@ test('Button size icon-2xs: a 24px square, muted when ghost like the other icon 
   assert.ok(includesNone(on, ['h-7', 'w-7', 'text-foreground']), on.join(' '))
 })
 
+test('Button variant dashed: the outline look with a dashed border', T, async () => {
+  const on = await classesOf('Button', { variant: 'dashed' })
+  assert.ok(includesAll(on, ['border', 'border-dashed', 'border-input', 'bg-card', 'text-foreground', 'hover:bg-accent', 'ui-btn-dashed']), on.join(' '))
+  assert.ok(includesNone(on, ['border-transparent']), on.join(' '))
+})
+
 for (const name of ['Input', 'Textarea', 'Badge']) {
   test(`${name} mono: a code-like value in font-mono`, T, async () => {
     assert.ok((await classesOf(name, { mono: true })).includes('font-mono'))

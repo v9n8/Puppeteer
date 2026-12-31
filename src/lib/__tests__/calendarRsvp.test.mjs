@@ -1,5 +1,6 @@
 // Unit tests for lib/calendarRsvp.ts (the invitation answer row and the
-// "hide events I declined" switch of the Calendar screen).
+// "hide events I declined" switch of the Calendar screen) and
+// lib/calendarRsvpPending.ts (the answers still being sent).
 // Run: node --test src/lib/__tests__/calendarRsvp.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -8,6 +9,7 @@ import {
 } from '../calendarRsvp.ts'
 import { eventsOfShownCalendars } from '../calendarPicker.ts'
 import { calendarDisplayState } from '../calendarSync.ts'
+import { isRsvpPending, rsvpKey, trackRsvp } from '../calendarRsvpPending.ts'
 
 const me = (o = {}) => ({ is_self: true, organizer: false, ...o })
 const guest = (o = {}) => ({ is_self: false, organizer: false, ...o })
@@ -58,4 +60,18 @@ test('declined events leave after the calendar filter, and a range of only decli
   })
   assert.equal(state(visible.length), 'empty')
   assert.equal(state(withoutDeclined(shown, false).length), 'ok')
+})
+
+test('an answer is pending until it settles, on success and on error, per event', async () => {
+  const a = rsvpKey({ calendar_id: 'work', id: 'a' })
+  const b = rsvpKey({ calendar_id: 'work', id: 'b' })
+  let done
+  const sent = trackRsvp(a, () => new Promise((resolve) => { done = resolve }))
+  assert.equal(isRsvpPending(a), true)
+  assert.equal(isRsvpPending(b), false)
+  done('ok')
+  assert.equal(await sent, 'ok')
+  assert.equal(isRsvpPending(a), false)
+  await assert.rejects(trackRsvp(b, () => Promise.reject(new Error('412'))), /412/)
+  assert.equal(isRsvpPending(b), false)
 })

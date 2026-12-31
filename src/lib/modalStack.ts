@@ -27,3 +27,7 @@ export function isTopModal(id: symbol): boolean {
 export function hasOpenModal(): boolean {
   return stack.length > 0
 }
+
+export function openModalCount(): number {
+  return stack.length
+}

@@ -246,8 +246,8 @@ const targetLangName = computed(() => {
         </button>
       </div>
 
-      <!-- Last row, as drawn: an outline button with no divider of its own (the shared Button has no dashed look). -->
-      <Button variant="outline" size="sm" class="mt-2 w-full" @click="addAccount">
+      <!-- Last row, as drawn: a dashed button with no divider of its own. -->
+      <Button variant="dashed" size="sm" class="mt-2 w-full" @click="addAccount">
         {{ t('calendarOnboarding.addAccount') }}
       </Button>
     </div>

@@ -8,6 +8,7 @@ import { useI18n } from 'vue-i18n'
 import { Button } from '@/components/ui'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { RSVP_RESPONSES, showsRsvp, type RsvpResponse } from '@/lib/calendarRsvp'
+import { isRsvpPending, rsvpKey, trackRsvp } from '@/lib/calendarRsvpPending'
 import { useGoogleCalendarStore, type CalEvent } from '@/stores/googleCalendar'
 
 const props = defineProps<{ event: CalEvent }>()
@@ -22,32 +23,28 @@ const labels = computed<Record<RsvpResponse, string>>(() => ({
   declined: t('calendarRsvp.declined'),
 }))
 
-const eventKey = () => `${props.event.calendar_id}|${props.event.id}`
 // The answer sent from here, over the opened copy's. Dropped whenever a copy is
 // opened (even of the same event): a fresh copy carries the real answer.
 const answered = ref<RsvpResponse | null>(null)
 watch(() => props.event, () => { answered.value = null })
-// The event whose reply is in flight: only its buttons wait, not those of an event opened meanwhile.
-const sendingKey = ref<string | null>(null)
-const sending = computed(() => sendingKey.value === eventKey())
+// An event whose answer is in flight waits, in this row or one mounted after it
+// (lib/calendarRsvpPending); an event with nothing in flight does not.
+const sending = computed(() => isRsvpPending(rsvpKey(props.event)))
 
 const current = computed(() => answered.value ?? props.event.self_response)
 
 async function answer(response: RsvpResponse) {
   if (sending.value || response === current.value) return
-  const key = eventKey()
   const opened = props.event
   const before = answered.value
   answered.value = response
-  sendingKey.value = key
   try {
-    await store.respondToEvent(props.event.account_id, props.event.calendar_id, props.event.id, response)
+    await trackRsvp(rsvpKey(opened), () =>
+      store.respondToEvent(opened.account_id, opened.calendar_id, opened.id, response))
   } catch (e) {
     // A copy opened meanwhile already shows its own answer.
     if (props.event === opened) answered.value = before
     toastError(e, { summary: t('calendarRsvp.failed') })
-  } finally {
-    if (sendingKey.value === key) sendingKey.value = null
   }
 }
 </script>

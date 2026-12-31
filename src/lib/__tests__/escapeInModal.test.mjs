@@ -18,6 +18,19 @@ test('AppSelect leaves Esc to useEscapeClose', () => {
   assert.doesNotMatch(onKeydown[1], /'Escape'/, 'the bubbling handler must not close on Esc')
 })
 
+test('useEscapeClose closes only the newest open layer through one shared listener', () => {
+  const src = read('../../composables/useEscapeClose.ts')
+  assert.match(src, /import \{ closeTopEscapeLayer, hasEscapeLayer, pushEscapeLayer, removeEscapeLayer \} from '@\/lib\/escapeLayers'/)
+  // Module level, before the composable: one listener for every instance.
+  const onKey = src.match(/^function onKey\(e: KeyboardEvent\) \{([\s\S]*?)\n\}/m)
+  assert.ok(onKey, 'module-level onKey not found')
+  assert.ok(onKey.index < src.indexOf('export function useEscapeClose'))
+  // The Esc is stopped only when a layer took it: a dialog opened on top still gets it.
+  assert.match(onKey[1], /if \(closeTopEscapeLayer\(\)\) e\.stopPropagation\(\)/)
+  assert.doesNotMatch(onKey[1], /open\.value = false/)
+  assert.match(src, /pushEscapeLayer\(id, \(\) => \{ open\.value = false \}\)/)
+})
+
 test('DropdownMenu stops the Esc that closes it', () => {
   const src = read('../../components/ui/DropdownMenu.vue')
   const branch = src.match(/if \([^)]*pressed === 'Escape'[^)]*\) \{([\s\S]*?)\}/)
