@@ -528,6 +528,7 @@ macro_rules! register_commands {
             schedules::commands::set_schedule_enabled,
             schedules::commands::run_schedule_now,
             schedules::commands::list_schedule_firings,
+            schedules::commands::preview_schedule,
             config_health::commands::config_health_scan,
             config_health::commands::preview_config_health_fix,
             config_health::commands::config_health_fix,

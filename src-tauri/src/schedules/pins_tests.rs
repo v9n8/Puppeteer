@@ -35,7 +35,7 @@ fn pinned(id: Option<&str>, engine: Option<&str>, account: Option<&str>, model: 
         account_id: own(account),
         model: own(model),
         effort: own(effort),
-        ..input(id, Timing::Daily { time: "08:30".into() })
+        ..input(id, Timing::Daily { times: vec!["08:30".into()] })
     }
 }
 

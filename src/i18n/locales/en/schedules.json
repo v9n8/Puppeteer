@@ -49,6 +49,8 @@
   "timing": {
     "everyMinutes": "Every {n} min",
     "everyHours": "Every {n} h",
+    "everyMinutesFrom": "Every {n} min from {from}",
+    "everyHoursFrom": "Every {n} h from {from}",
     "daily": "Every day at {time}",
     "weekly": "{days} at {time}",
     "once": "Once, {at}",

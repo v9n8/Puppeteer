@@ -82,7 +82,7 @@ mod tests {
     /// An enabled schedule whose next slot is `SLOT`.
     async fn enabled_at_slot(db: &Db) -> String {
         let now = chrono::Local::now();
-        let id = save(db, input(None, Timing::Interval { every_minutes: 30 }), &now).await.unwrap().id;
+        let id = save(db, input(None, Timing::Interval { every_minutes: 30, anchor: None }), &now).await.unwrap().id;
         set_enabled(db, &id, true, &now).await.unwrap();
         sqlx::query("UPDATE schedules SET next_run_at = ? WHERE id = ?").bind(SLOT).bind(&id).execute(db).await.unwrap();
         id

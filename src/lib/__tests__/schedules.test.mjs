@@ -48,7 +48,7 @@ const schedule = (timing, patch = {}) => ({
 
 test('a new form is a weekday-morning plan-mode schedule on the default engine', () => {
   const f = emptyForm('p1')
-  assert.deepEqual(timingFromForm(f), { kind: 'daily', time: '09:00' })
+  assert.deepEqual(timingFromForm(f), { kind: 'daily', times: ['09:00'] })
   assert.equal(f.permission_mode, 'plan')
   assert.equal(inputFromForm(filled()).engine, null)
 })
@@ -66,7 +66,7 @@ test('the input carries the timing of the chosen kind only, in the Rust shape', 
   assert.deepEqual(timingFromForm(filled({ kind: 'weekly', weekdays: [5, 1, 5], time: '07:30' })), {
     kind: 'weekly',
     weekdays: [1, 5],
-    time: '07:30',
+    times: ['07:30'],
   })
   assert.deepEqual(timingFromForm(filled({ kind: 'once', once_at: '2026-11-09T07:15' })), { kind: 'once', at: '2026-11-09T07:15' })
 })
@@ -74,8 +74,11 @@ test('the input carries the timing of the chosen kind only, in the Rust shape', 
 test('a stored schedule round-trips through the form', () => {
   for (const timing of [
     { kind: 'interval', every_minutes: 45 },
-    { kind: 'daily', time: '08:30' },
-    { kind: 'weekly', weekdays: [0, 6], time: '10:00' },
+    { kind: 'interval', every_minutes: 240, anchor: '08:00' },
+    { kind: 'daily', times: ['08:30'] },
+    { kind: 'daily', times: ['08:30', '17:00'] },
+    { kind: 'weekly', weekdays: [0, 6], times: ['10:00'] },
+    { kind: 'weekly', weekdays: [1, 3], times: ['07:00', '12:00', '18:30'] },
     { kind: 'once', at: '2026-12-01T06:00' },
   ]) {
     const f = formFromSchedule(schedule(timing))
@@ -90,7 +93,25 @@ test('a stored schedule round-trips through the form', () => {
     })
   }
   // An unreadable timing opens on the default one.
-  assert.deepEqual(timingFromForm(formFromSchedule(schedule(null))), { kind: 'daily', time: '09:00' })
+  assert.deepEqual(timingFromForm(formFromSchedule(schedule(null))), { kind: 'daily', times: ['09:00'] })
+})
+
+test('the current editor keeps the times and the start time it cannot show yet', () => {
+  // It edits the first time only; the others ride along, sorted with it.
+  const daily = formFromSchedule(schedule({ kind: 'daily', times: ['08:30', '17:00'] }))
+  assert.equal(daily.time, '08:30')
+  assert.deepEqual(timingFromForm({ ...daily, time: '18:00' }), { kind: 'daily', times: ['17:00', '18:00'] })
+  assert.deepEqual(timingFromForm({ ...daily, time: '17:00' }), { kind: 'daily', times: ['17:00'] }, 'a time given twice is kept once')
+  // Switching kind keeps them too.
+  assert.deepEqual(timingFromForm({ ...daily, kind: 'weekly', weekdays: [1] }), { kind: 'weekly', weekdays: [1], times: ['08:30', '17:00'] })
+  // An edited interval keeps its start time while it can have one (up to a day), and drops it past that.
+  const every4h = formFromSchedule(schedule({ kind: 'interval', every_minutes: 240, anchor: '08:00' }))
+  assert.deepEqual(timingFromForm({ ...every4h, every_minutes: 120 }), { kind: 'interval', every_minutes: 120, anchor: '08:00' })
+  assert.deepEqual(timingFromForm({ ...every4h, every_minutes: 1441 }), { kind: 'interval', every_minutes: 1441 })
+  // A row still in the shape before several times (Trash sends the stored JSON as it is) opens on its time.
+  const legacy = formFromSchedule(schedule({ kind: 'weekly', weekdays: [1], time: '07:15' }))
+  assert.equal(legacy.time, '07:15')
+  assert.deepEqual(timingFromForm(legacy), { kind: 'weekly', weekdays: [1], times: ['07:15'] })
 })
 
 test('formError names the first field the backend would refuse', () => {
@@ -160,7 +181,7 @@ test('the Schedules editor shows an error only once its field is touched, and re
 })
 
 test('a saved schedule shows only the error its stored values have on open', () => {
-  const daily = formFromSchedule(schedule({ kind: 'daily', time: '09:00' }))
+  const daily = formFromSchedule(schedule({ kind: 'daily', times: ['09:00'] }))
   const touched = touchedAtOpen(daily)
   assert.equal(touched.size, 0, 'a valid schedule opens with nothing touched')
   // Switch Repeat to Once: the new, empty date field waits until it is touched.
@@ -201,13 +222,48 @@ test('toggleWeekday adds in order and removes', () => {
 test('timingSummary picks a key per kind', () => {
   assert.deepEqual(timingSummary({ kind: 'interval', every_minutes: 120 }), { key: 'everyHours', params: { n: 2 } })
   assert.deepEqual(timingSummary({ kind: 'interval', every_minutes: 90 }), { key: 'everyMinutes', params: { n: 90 } })
-  assert.deepEqual(timingSummary({ kind: 'daily', time: '08:30' }), { key: 'daily', params: { time: '08:30' } })
-  assert.deepEqual(timingSummary({ kind: 'weekly', weekdays: [1, 3], time: '08:30' }), {
+  assert.deepEqual(timingSummary({ kind: 'daily', times: ['08:30'] }), { key: 'daily', params: { time: '08:30' } })
+  assert.deepEqual(timingSummary({ kind: 'weekly', weekdays: [1, 3], times: ['08:30'] }), {
     key: 'weekly',
     params: { time: '08:30', days: [1, 3] },
   })
+  // Several times a day, in one list.
+  assert.deepEqual(timingSummary({ kind: 'daily', times: ['08:30', '17:00'] }), { key: 'daily', params: { time: '08:30, 17:00' } })
+  assert.deepEqual(timingSummary({ kind: 'weekly', weekdays: [1, 2, 3, 4, 5], times: ['08:30', '17:00'] }), {
+    key: 'weekly',
+    params: { time: '08:30, 17:00', days: [1, 2, 3, 4, 5] },
+  })
+  const twelve = Array.from({ length: 12 }, (_, h) => `${String(h * 2).padStart(2, '0')}:00`)
+  assert.equal(timingSummary({ kind: 'daily', times: twelve }).params.time, twelve.join(', '))
+  // From a fixed time of day.
+  assert.deepEqual(timingSummary({ kind: 'interval', every_minutes: 240, anchor: '08:00' }), {
+    key: 'everyHoursFrom',
+    params: { n: 4, from: '08:00' },
+  })
+  assert.deepEqual(timingSummary({ kind: 'interval', every_minutes: 90, anchor: '08:00' }), {
+    key: 'everyMinutesFrom',
+    params: { n: 90, from: '08:00' },
+  })
+  assert.deepEqual(timingSummary({ kind: 'interval', every_minutes: 420, anchor: '08:00' }), {
+    key: 'everyHoursFrom',
+    params: { n: 7, from: '08:00' },
+  })
+  // A stored row from before several times (the Trash shows the stored JSON).
+  assert.deepEqual(timingSummary({ kind: 'daily', time: '08:30' }), { key: 'daily', params: { time: '08:30' } })
+  assert.deepEqual(timingSummary({ kind: 'weekly', weekdays: [1], time: '08:30' }), { key: 'weekly', params: { time: '08:30', days: [1] } })
   assert.deepEqual(timingSummary({ kind: 'once', at: '2026-11-09T07:15' }), { key: 'once', params: { at: '09/11/2026 07:15' } })
   assert.deepEqual(timingSummary(null), { key: 'invalid', params: {} })
+})
+
+test('every timing summary has its words in en and vi', () => {
+  for (const lang of ['en', 'vi']) {
+    const msgs = JSON.parse(readFileSync(new URL(`../../i18n/locales/${lang}/schedules.json`, import.meta.url), 'utf8'))
+    for (const key of ['everyMinutes', 'everyHours', 'everyMinutesFrom', 'everyHoursFrom', 'daily', 'weekly', 'once', 'invalid']) {
+      assert.ok(msgs.timing[key]?.trim(), `${lang}: timing.${key}`)
+    }
+    assert.match(msgs.timing.everyHoursFrom, /\{n\}.*\{from\}/, `${lang}: everyHoursFrom names N and the start`)
+    assert.match(msgs.timing.everyMinutesFrom, /\{n\}.*\{from\}/, `${lang}: everyMinutesFrom names N and the start`)
+  }
 })
 
 test('every schedule mode, Auto included, has a label and a hint in en and vi', () => {

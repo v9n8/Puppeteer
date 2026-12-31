@@ -18,9 +18,10 @@ pub mod firings;
 pub mod pause;
 pub mod pins;
 pub mod runner;
+mod timing;
 
 use crate::db::Db;
-use chrono::{DateTime, Datelike, Duration, NaiveDateTime, NaiveTime, TimeZone, Utc};
+use chrono::{DateTime, Duration, NaiveDateTime, NaiveTime, TimeZone, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
 
@@ -43,15 +44,24 @@ const MAX_PROMPT_CHARS: usize = 20_000;
 const MAX_DAY_SCAN: i64 = 14;
 
 /// When a schedule fires, in the machine's local time. Stored as JSON in
-/// `schedules.timing`; the MCP tool writes the same shape.
+/// `schedules.timing`; the MCP tool writes the same shape. Rows written before
+/// `times` existed hold one `time`: they still read ([`timing::TimingWire`])
+/// and are written back as `times` on their next save.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
+#[serde(tag = "kind", rename_all = "snake_case", try_from = "timing::TimingWire")]
 pub enum Timing {
-    Interval { every_minutes: u32 },
-    /// `HH:MM`, every day.
-    Daily { time: String },
-    /// `HH:MM` on these days, 0 = Sunday … 6 = Saturday.
-    Weekly { weekdays: Vec<u8>, time: String },
+    /// Every N minutes. With `anchor` (`HH:MM`) the slots are fixed wall-clock
+    /// times, anchor + k·N each day, so a late tick never shifts them; without
+    /// one, N after the last run.
+    Interval {
+        every_minutes: u32,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        anchor: Option<String>,
+    },
+    /// `HH:MM` times, ascending, every day.
+    Daily { times: Vec<String> },
+    /// `HH:MM` times, ascending, on these days, 0 = Sunday … 6 = Saturday.
+    Weekly { weekdays: Vec<u8>, times: Vec<String> },
     /// `YYYY-MM-DDTHH:MM`, one time only.
     Once { at: String },
 }
@@ -59,16 +69,18 @@ pub enum Timing {
 impl Timing {
     pub fn validate(&self) -> Result<(), String> {
         match self {
-            Timing::Interval { every_minutes } if !(1..=MAX_INTERVAL_MINUTES).contains(every_minutes) => {
+            Timing::Interval { every_minutes, .. } if !(1..=MAX_INTERVAL_MINUTES).contains(every_minutes) => {
                 Err(format!("every_minutes must be 1–{MAX_INTERVAL_MINUTES}"))
             }
-            Timing::Interval { .. } => Ok(()),
-            Timing::Daily { time } => time_of_day(time).map(|_| ()).ok_or_else(|| bad_time(time)),
-            Timing::Weekly { weekdays, time } => {
+            Timing::Interval { every_minutes, anchor } => {
+                anchor.as_deref().map_or(Ok(()), |a| timing::check_anchor(*every_minutes, a))
+            }
+            Timing::Daily { times } => timing::check_times(times),
+            Timing::Weekly { weekdays, times } => {
                 if weekdays.is_empty() || weekdays.iter().any(|d| *d > 6) {
                     return Err("weekdays must be 0 (Sunday) … 6 (Saturday), at least one".into());
                 }
-                time_of_day(time).map(|_| ()).ok_or_else(|| bad_time(time))
+                timing::check_times(times)
             }
             Timing::Once { at } => once_at(at)
                 .map(|_| ())
@@ -104,29 +116,14 @@ fn at_local<Tz: TimeZone>(tz: &Tz, naive: NaiveDateTime) -> Option<DateTime<Tz>>
 /// slots collapse into one: the loop re-anchors from the time it fired.
 pub fn next_run<Tz: TimeZone>(timing: &Timing, from: &DateTime<Tz>) -> Option<DateTime<Utc>> {
     timing.validate().ok()?;
-    let tz = from.timezone();
     match timing {
-        Timing::Interval { every_minutes } => {
+        Timing::Interval { every_minutes, anchor: None } => {
             Some(from.with_timezone(&Utc) + Duration::minutes(i64::from(*every_minutes)))
         }
-        Timing::Once { at } => at_local(&tz, once_at(at)?)
+        Timing::Once { at } => at_local(&from.timezone(), once_at(at)?)
             .filter(|t| t > from)
             .map(|t| t.with_timezone(&Utc)),
-        Timing::Daily { time } | Timing::Weekly { time, .. } => {
-            let time = time_of_day(time)?;
-            let days = match timing {
-                Timing::Weekly { weekdays, .. } => Some(weekdays),
-                _ => None,
-            };
-            let today = from.date_naive();
-            (0..=MAX_DAY_SCAN).find_map(|offset| {
-                let t = at_local(&tz, (today + Duration::days(offset)).and_time(time))?;
-                // The day of the slot found, not of the day scanned: a skipped hour
-                // can push it past midnight.
-                let day = t.weekday().num_days_from_sunday() as u8;
-                (t > *from && days.is_none_or(|d| d.contains(&day))).then(|| t.with_timezone(&Utc))
-            })
-        }
+        _ => timing::next_slot(timing, from),
     }
 }
 
@@ -392,13 +389,17 @@ pub(crate) mod tests {
         Some(at(s).with_timezone(&Utc))
     }
 
-    fn daily(time: &str) -> Timing {
-        Timing::Daily { time: time.into() }
+    pub fn daily(time: &str) -> Timing {
+        Timing::Daily { times: vec![time.into()] }
+    }
+
+    pub fn interval(every_minutes: u32) -> Timing {
+        Timing::Interval { every_minutes, anchor: None }
     }
 
     #[test]
     fn interval_counts_from_now() {
-        let t = Timing::Interval { every_minutes: 90 };
+        let t = interval(90);
         assert_eq!(next_run(&t, &at("2026-11-08T23:00:00+07:00")), utc("2026-11-09T00:30:00+07:00"));
     }
 
@@ -415,10 +416,10 @@ pub(crate) mod tests {
     #[test]
     fn weekly_picks_the_next_listed_day() {
         // 2026-11-08 is a Sunday.
-        let t = Timing::Weekly { weekdays: vec![1, 5], time: "09:00".into() };
+        let t = Timing::Weekly { weekdays: vec![1, 5], times: vec!["09:00".into()] };
         assert_eq!(next_run(&t, &at("2026-11-08T12:00:00+07:00")), utc("2026-11-09T09:00:00+07:00"));
         assert_eq!(next_run(&t, &at("2026-11-09T09:00:00+07:00")), utc("2026-11-13T09:00:00+07:00"));
-        let sunday = Timing::Weekly { weekdays: vec![0], time: "07:00".into() };
+        let sunday = Timing::Weekly { weekdays: vec![0], times: vec!["07:00".into()] };
         assert_eq!(next_run(&sunday, &at("2026-11-08T08:00:00+07:00")), utc("2026-11-15T07:00:00+07:00"));
     }
 
@@ -442,13 +443,13 @@ pub(crate) mod tests {
     fn invalid_timings_never_come_due() {
         let now = at("2026-11-08T12:00:00+07:00");
         for t in [
-            Timing::Interval { every_minutes: 0 },
-            Timing::Interval { every_minutes: MAX_INTERVAL_MINUTES + 1 },
+            interval(0),
+            interval(MAX_INTERVAL_MINUTES + 1),
             daily("8:30"),
             daily("24:00"),
             daily("08:30:00"),
-            Timing::Weekly { weekdays: vec![], time: "08:30".into() },
-            Timing::Weekly { weekdays: vec![7], time: "08:30".into() },
+            Timing::Weekly { weekdays: vec![], times: vec!["08:30".into()] },
+            Timing::Weekly { weekdays: vec![7], times: vec!["08:30".into()] },
             Timing::Once { at: "2026-11-09 07:15".into() },
             Timing::Once { at: "tomorrow".into() },
         ] {
@@ -460,11 +461,15 @@ pub(crate) mod tests {
     #[test]
     fn timing_json_is_the_shape_the_mcp_tool_writes() {
         let cases = [
-            (r#"{"kind":"interval","every_minutes":30}"#, Timing::Interval { every_minutes: 30 }),
-            (r#"{"kind":"daily","time":"08:30"}"#, daily("08:30")),
+            (r#"{"kind":"interval","every_minutes":30}"#, interval(30)),
             (
-                r#"{"kind":"weekly","weekdays":[1,3],"time":"08:30"}"#,
-                Timing::Weekly { weekdays: vec![1, 3], time: "08:30".into() },
+                r#"{"kind":"interval","every_minutes":240,"anchor":"08:00"}"#,
+                Timing::Interval { every_minutes: 240, anchor: Some("08:00".into()) },
+            ),
+            (r#"{"kind":"daily","times":["08:30","17:00"]}"#, Timing::Daily { times: vec!["08:30".into(), "17:00".into()] }),
+            (
+                r#"{"kind":"weekly","weekdays":[1,3],"times":["08:30","17:00"]}"#,
+                Timing::Weekly { weekdays: vec![1, 3], times: vec!["08:30".into(), "17:00".into()] },
             ),
             (r#"{"kind":"once","at":"2026-11-09T08:30"}"#, Timing::Once { at: "2026-11-09T08:30".into() }),
         ];

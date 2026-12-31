@@ -267,8 +267,8 @@ pub async fn run_now(app: &AppHandle, db: &Db, id: &str) -> Result<RunNowOutcome
     run_now_with(db, id, |f| fire(app, db, f)).await
 }
 
-/// The slot `stored` stands for on the clock of `now`. A daily, weekly or
-/// once slot is a wall-clock time, stored as an instant worked out with the
+/// The slot `stored` stands for on the clock of `now`. A daily, weekly, once
+/// or anchored-interval slot is a wall-clock time, stored as an instant worked out with the
 /// machine's zone at the time; after the zone changes (travel, a new zone
 /// setting) that instant is another hour here, so the slot is worked out
 /// again. A slot already past is left as it is: it fires as a missed one.
@@ -276,7 +276,7 @@ pub async fn run_now(app: &AppHandle, db: &Db, id: &str) -> Result<RunNowOutcome
 fn on_this_clock<Tz: TimeZone>(timing: Option<&Timing>, stored: DateTime<Utc>, now: &DateTime<Tz>) -> DateTime<Utc> {
     let now_utc = now.with_timezone(&Utc);
     match timing {
-        None | Some(Timing::Interval { .. }) => stored,
+        None | Some(Timing::Interval { anchor: None, .. }) => stored,
         _ if stored <= now_utc => stored,
         Some(t @ Timing::Once { .. }) => next_run(t, now).unwrap_or(now_utc),
         Some(t) => next_run(t, now).unwrap_or(stored),
@@ -470,7 +470,7 @@ mod tests {
 
     /// An enabled every-30-minutes schedule whose slot is `due`.
     pub(super) async fn due_schedule(db: &Db, due: &str) -> String {
-        let id = save(db, input(None, Timing::Interval { every_minutes: 30 }), &Local::now())
+        let id = save(db, input(None, Timing::Interval { every_minutes: 30, anchor: None }), &Local::now())
             .await
             .unwrap()
             .id;
@@ -877,7 +877,7 @@ mod tests {
         switch(&db, true).await;
         // Set in Hanoi; ticked in Tokyo before the slot, so the tick moves it.
         let set = "2026-11-08T07:00:00+07:00";
-        let daily = save(&db, input(None, Timing::Daily { time: "08:30".into() }), &at(set)).await.unwrap().id;
+        let daily = save(&db, input(None, Timing::Daily { times: vec!["08:30".into()] }), &at(set)).await.unwrap().id;
         set_enabled(&db, &daily, true, &at(set)).await.unwrap();
         let due = due_schedule(&db, "2020-01-01T00:00:00Z").await;
         sqlx::query(&format!(
@@ -916,7 +916,7 @@ mod tests {
         // Set in Hanoi (+07): 08:30 there is 01:30Z. The machine moves to Tokyo
         // (+09), where 01:30Z is 10:30 and 08:30 has already gone today.
         ticks_after_a_zone_change(
-            Timing::Daily { time: "08:30".into() },
+            Timing::Daily { times: vec!["08:30".into()] },
             "2026-11-08T07:00:00+07:00",
             &[
                 ("2026-11-08T09:10:00+09:00", false),
@@ -927,7 +927,7 @@ mod tests {
         .await;
         // Westward: set in Tokyo, 08:30 there is 06:30 in Hanoi.
         ticks_after_a_zone_change(
-            Timing::Weekly { weekdays: vec![0, 1], time: "08:30".into() },
+            Timing::Weekly { weekdays: vec![0, 1], times: vec!["08:30".into()] },
             "2026-11-08T07:00:00+09:00",
             &[
                 ("2026-11-08T06:00:00+07:00", false),
@@ -945,7 +945,7 @@ mod tests {
         // offset; here the machine's offset itself changes in between (a new
         // zone setting), and the slot worked out at -04 must fire at 09:00 -05.
         ticks_after_a_zone_change(
-            Timing::Daily { time: "09:00".into() },
+            Timing::Daily { times: vec!["09:00".into()] },
             "2026-10-31T20:00:00-04:00",
             &[
                 ("2026-11-01T07:00:00-05:00", false),
@@ -987,3 +987,7 @@ mod pause_tests;
 #[cfg(test)]
 #[path = "runner_firings_tests.rs"]
 mod firings_tests;
+
+#[cfg(test)]
+#[path = "runner_timing_tests.rs"]
+mod timing_tests;

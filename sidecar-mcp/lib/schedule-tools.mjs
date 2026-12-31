@@ -17,29 +17,55 @@ const MAX_INTERVAL_MINUTES = 7 * 24 * 60;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const ONCE_RE = /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/;
 
-/** The `timing` of a proposal from the tool's arguments; throws on a bad mix. */
-export function timingOf({ every_minutes, at, weekdays, once_at } = {}) {
+const MAX_TIMES = 12;
+// An interval from a fixed time starts again there every day, so it is at most a day.
+const MAX_ANCHORED_MINUTES = 24 * 60;
+
+/** `YYYY-MM-DDTHH:MM` on this machine's clock, or null for a date that does not exist (30 February). */
+function onceDate(s) {
+  if (!ONCE_RE.test(s)) return null;
+  const [y, m, d, hh, mm] = s.split(/[-T:]/).map(Number);
+  const date = new Date(y, m - 1, d, hh, mm);
+  // Date rolls an impossible day over to the next month; the app refuses it, so the proposal could never run.
+  return date.getFullYear() === y && date.getMonth() === m - 1 && date.getDate() === d ? date : null;
+}
+
+/**
+ * The `timing` of a proposal from the tool's arguments; throws on a bad mix, and on one that
+ * could never run (a past `once_at`, no weekday). `now` is the sidecar's clock (tests pass one).
+ */
+export function timingOf({ every_minutes, at, weekdays, once_at, anchor } = {}, now = new Date()) {
   const given = [every_minutes != null, at != null, once_at != null].filter(Boolean).length;
-  if (given !== 1) throw new Error('Give exactly one timing: `every_minutes`, `at` (with optional `weekdays`), or `once_at`.');
+  if (given !== 1) throw new Error('Give exactly one timing: `every_minutes` (with optional `anchor`), `at` (with optional `weekdays`), or `once_at`.');
   if (weekdays != null && at == null) throw new Error('`weekdays` goes with `at`.');
+  if (anchor != null && every_minutes == null) throw new Error('`anchor` goes with `every_minutes`.');
   if (every_minutes != null) {
     const n = Number(every_minutes);
     if (!Number.isInteger(n) || n < 1 || n > MAX_INTERVAL_MINUTES) {
       throw new Error(`\`every_minutes\` must be a whole number 1–${MAX_INTERVAL_MINUTES}.`);
     }
-    return { kind: 'interval', every_minutes: n };
+    if (anchor == null) return { kind: 'interval', every_minutes: n };
+    const from = String(anchor).trim();
+    if (!TIME_RE.test(from)) throw new Error('`anchor` must be HH:MM (24 h, local time).');
+    if (n > MAX_ANCHORED_MINUTES) throw new Error(`\`anchor\` needs \`every_minutes\` ≤ ${MAX_ANCHORED_MINUTES}.`);
+    return { kind: 'interval', every_minutes: n, anchor: from };
   }
   if (once_at != null) {
     const s = String(once_at).trim();
-    if (!ONCE_RE.test(s) || Number.isNaN(Date.parse(s))) throw new Error('`once_at` must be YYYY-MM-DDTHH:MM (local time).');
+    const date = onceDate(s);
+    if (!date) throw new Error('`once_at` must be a real date and time, YYYY-MM-DDTHH:MM (local time).');
+    if (date <= now) throw new Error('`once_at` is in the past: it would never run.');
     return { kind: 'once', at: s };
   }
-  const time = String(at).trim();
-  if (!TIME_RE.test(time)) throw new Error('`at` must be HH:MM (24 h, local time).');
-  if (weekdays == null || (Array.isArray(weekdays) && weekdays.length === 0)) return { kind: 'daily', time };
+  const list = (Array.isArray(at) ? at : [at]).map((t) => String(t).trim());
+  if (list.length === 0 || list.length > MAX_TIMES) throw new Error(`\`at\` lists 1–${MAX_TIMES} times.`);
+  if (list.some((t) => !TIME_RE.test(t))) throw new Error('`at` must be HH:MM (24 h, local time).');
+  const times = [...new Set(list)].sort();
+  if (weekdays == null) return { kind: 'daily', times };
   const days = Array.isArray(weekdays) ? weekdays.map(Number) : [NaN];
+  if (days.length === 0) throw new Error('`weekdays` is empty: list at least one day, or leave it out for every day.');
   if (days.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) throw new Error('`weekdays` are 0 (Sunday) … 6 (Saturday).');
-  return { kind: 'weekly', weekdays: [...new Set(days)].sort((a, b) => a - b), time };
+  return { kind: 'weekly', weekdays: [...new Set(days)].sort((a, b) => a - b), times };
 }
 
 /** Insert the proposal; returns its row. */
@@ -73,22 +99,25 @@ export function proposeSchedule(args = {}) {
 export function scheduleTools() {
   return {
     schedule_propose: {
+      // Every byte here goes into every session's context (test-context-budget.mjs): keep it short.
       description:
-        'Propose a schedule in the Puppeteer app when the user asks for something to happen on a timer (every N minutes, daily, on some weekdays, or once). ' +
-        'The schedule is created OFF: nothing runs until the user reviews it in Puppeteer → Schedules, saves it and switches it on. ' +
-        'Each run opens a new session in the current project and sends it `prompt`, with the default engine, in read-only plan mode unless the user changes it. ' +
-        'Timing — give exactly one: `every_minutes`, or `at` (daily at HH:MM local time), or `at` + `weekdays`, or `once_at`. ' +
-        `Schedules only run while the Puppeteer app is open. At most ${MAX_PENDING_PROPOSALS} proposals wait for review at once. ` +
-        'After calling it, tell the user to review and switch it on in Schedules.',
+        'Propose a schedule when the user wants a prompt run on a timer. It is created OFF: nothing runs until the user reviews, ' +
+        'saves and switches it on in Puppeteer > Schedules; tell them so. Each run opens a new session in this project with `prompt`, ' +
+        'default engine, read-only plan mode. Timing, exactly one of: `every_minutes` (+ `anchor`), `at` (+ `weekdays`), `once_at`. ' +
+        `A past \`once_at\` or empty \`weekdays\` is refused. Runs only while the app is open; at most ${MAX_PENDING_PROPOSALS} proposals wait.`,
       inputSchema: {
         type: 'object',
         properties: {
-          name: { type: 'string', description: 'Short name the user will recognise in the Schedules list.' },
-          prompt: { type: 'string', description: 'The prompt sent to a new session at each run.' },
+          name: { type: 'string', description: 'Short name shown in Schedules.' },
+          prompt: { type: 'string', description: 'Sent to a new session at each run.' },
           every_minutes: { type: 'integer', minimum: 1, maximum: MAX_INTERVAL_MINUTES, description: 'Run every N minutes.' },
-          at: { type: 'string', description: 'Local time of day "HH:MM" (24 h). Alone = daily; with `weekdays` = those days only.' },
-          weekdays: { type: 'array', items: { type: 'integer', minimum: 0, maximum: 6 }, description: 'Days for `at`: 0 = Sunday … 6 = Saturday.' },
-          once_at: { type: 'string', description: 'One run at this local date and time, "YYYY-MM-DDTHH:MM".' },
+          anchor: { type: 'string', description: `Local HH:MM the runs count from each day (fixed times). N <= ${MAX_ANCHORED_MINUTES}.` },
+          at: {
+            anyOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' }, maxItems: MAX_TIMES }],
+            description: 'Local HH:MM, one or a list: daily, or on `weekdays`.',
+          },
+          weekdays: { type: 'array', items: { type: 'integer', minimum: 0, maximum: 6 }, description: '0 = Sunday .. 6 = Saturday.' },
+          once_at: { type: 'string', description: 'One run at local YYYY-MM-DDTHH:MM, in the future.' },
         },
         required: ['name', 'prompt'],
       },

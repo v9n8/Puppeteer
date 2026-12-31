@@ -49,6 +49,8 @@
   "timing": {
     "everyMinutes": "Mỗi {n} phút",
     "everyHours": "Mỗi {n} giờ",
+    "everyMinutesFrom": "Mỗi {n} phút từ {from}",
+    "everyHoursFrom": "Mỗi {n} giờ từ {from}",
     "daily": "Hằng ngày lúc {time}",
     "weekly": "{days} lúc {time}",
     "once": "Một lần, {at}",

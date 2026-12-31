@@ -10,6 +10,8 @@ export const CMD_DELETE_SCHEDULE = 'delete_schedule'
 export const CMD_SET_SCHEDULE_ENABLED = 'set_schedule_enabled'
 /** Opens one unattended session now; `next_run_at` stays. */
 export const CMD_RUN_SCHEDULE_NOW = 'run_schedule_now'
+/** `(timing, count 1–10)` → the next slots of a timing not saved yet, RFC 3339 UTC; `[]` when nothing is left. */
+export const CMD_PREVIEW_SCHEDULE = 'preview_schedule'
 export const EVT_SCHEDULES_CHANGED = 'schedules:changed'
 /** Puppeteer MCP tools that write `schedules` straight into the DB (sidecar-mcp/lib/schedule-tools.mjs), with no Tauri event. */
 export const SCHEDULE_WRITE_TOOL = /^mcp__puppeteer__schedule_propose$/
@@ -23,11 +25,15 @@ export const TIMING_KINDS = ['interval', 'daily', 'weekly', 'once'] as const
 
 export type TimingKind = (typeof TIMING_KINDS)[number]
 
+/** Wall-clock `HH:MM` times are ascending, each once. `anchor`: the slots are anchor + k·N each day. */
 export type Timing =
-  | { kind: 'interval'; every_minutes: number }
-  | { kind: 'daily'; time: string }
-  | { kind: 'weekly'; weekdays: number[]; time: string }
+  | { kind: 'interval'; every_minutes: number; anchor?: string }
+  | { kind: 'daily'; times: string[] }
+  | { kind: 'weekly'; weekdays: number[]; times: string[] }
   | { kind: 'once'; at: string }
+
+/** Longest interval that may have an `anchor` (backend `timing::MAX_ANCHORED_MINUTES`). */
+const MAX_ANCHORED_MINUTES = 24 * 60
 
 export interface Schedule {
   id: string
@@ -76,6 +82,12 @@ export interface ScheduleForm {
   kind: TimingKind
   every_minutes: number
   time: string
+  /**
+   * Until the editor lists several times and a start time (SH-15): the times after the first
+   * and the interval's `anchor` ('' = none), kept as loaded so a save does not drop them.
+   */
+  extra_times: string[]
+  anchor: string
   weekdays: number[]
   once_at: string
 }
@@ -96,9 +108,17 @@ export function emptyForm(projectId: string): ScheduleForm {
     kind: 'daily',
     every_minutes: 60,
     time: '09:00',
+    extra_times: [],
+    anchor: '',
     weekdays: [1, 2, 3, 4, 5],
     once_at: '',
   }
+}
+
+/** A daily / weekly timing's times; a row stored before `times` holds one `time`. */
+function timesOf(t: { times?: readonly string[]; time?: string }): string[] {
+  if (t.times) return [...t.times]
+  return t.time ? [t.time] : []
 }
 
 export function formFromSchedule(s: Schedule): ScheduleForm {
@@ -113,8 +133,15 @@ export function formFromSchedule(s: Schedule): ScheduleForm {
   const t = s.timing
   if (!t) return form
   form.kind = t.kind
-  if (t.kind === 'interval') form.every_minutes = t.every_minutes
-  if (t.kind === 'daily' || t.kind === 'weekly') form.time = t.time
+  if (t.kind === 'interval') {
+    form.every_minutes = t.every_minutes
+    form.anchor = t.anchor ?? ''
+  }
+  if (t.kind === 'daily' || t.kind === 'weekly') {
+    const [first, ...rest] = timesOf(t)
+    form.time = first ?? form.time
+    form.extra_times = rest
+  }
   if (t.kind === 'weekly') form.weekdays = [...t.weekdays]
   if (t.kind === 'once') form.once_at = t.at
   return form
@@ -123,14 +150,23 @@ export function formFromSchedule(s: Schedule): ScheduleForm {
 export function timingFromForm(f: ScheduleForm): Timing {
   switch (f.kind) {
     case 'interval':
-      return { kind: 'interval', every_minutes: f.every_minutes }
+      // The editor cannot show a start time yet, so one an interval past a day cannot keep is
+      // dropped rather than blocking Save with an error nobody sees.
+      return f.anchor && f.every_minutes <= MAX_ANCHORED_MINUTES
+        ? { kind: 'interval', every_minutes: f.every_minutes, anchor: f.anchor }
+        : { kind: 'interval', every_minutes: f.every_minutes }
     case 'daily':
-      return { kind: 'daily', time: f.time }
+      return { kind: 'daily', times: formTimes(f) }
     case 'weekly':
-      return { kind: 'weekly', weekdays: [...new Set(f.weekdays)].sort((a, b) => a - b), time: f.time }
+      return { kind: 'weekly', weekdays: [...new Set(f.weekdays)].sort((a, b) => a - b), times: formTimes(f) }
     case 'once':
       return { kind: 'once', at: f.once_at }
   }
+}
+
+/** The form's times as the backend takes them: ascending, each once (`HH:MM` sorts as text). */
+function formTimes(f: ScheduleForm): string[] {
+  return [...new Set([f.time, ...f.extra_times])].sort()
 }
 
 /**
@@ -249,14 +285,16 @@ export function toggleWeekday(days: readonly number[], day: number): number[] {
 export function timingSummary(t: Timing | null): { key: string; params: Record<string, unknown> } {
   if (!t) return { key: 'invalid', params: {} }
   switch (t.kind) {
-    case 'interval':
-      return t.every_minutes % 60 === 0
-        ? { key: 'everyHours', params: { n: t.every_minutes / 60 } }
-        : { key: 'everyMinutes', params: { n: t.every_minutes } }
+    case 'interval': {
+      const hours = t.every_minutes % 60 === 0
+      const n = hours ? t.every_minutes / 60 : t.every_minutes
+      if (t.anchor) return { key: hours ? 'everyHoursFrom' : 'everyMinutesFrom', params: { n, from: t.anchor } }
+      return { key: hours ? 'everyHours' : 'everyMinutes', params: { n } }
+    }
     case 'daily':
-      return { key: 'daily', params: { time: t.time } }
+      return { key: 'daily', params: { time: timesOf(t).join(', ') } }
     case 'weekly':
-      return { key: 'weekly', params: { time: t.time, days: t.weekdays } }
+      return { key: 'weekly', params: { time: timesOf(t).join(', '), days: t.weekdays } }
     case 'once':
       return { key: 'once', params: { at: formatDateTime(t.at) || t.at } }
   }

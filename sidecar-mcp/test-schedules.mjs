@@ -23,6 +23,8 @@ const SERVER = join(HERE, 'index.mjs');
 const MIGRATIONS = join(HERE, '..', 'src-tauri', 'migrations');
 const PROJECT = 'proj-1';
 const T0 = '2026-01-01T00:00:00Z';
+// The sidecar's "now" for the pure checks: 2026-01-01 12:00 on this machine's clock.
+const NOW = new Date(2026, 0, 1, 12, 0);
 
 const failures = [];
 const check = (ok, label) => {
@@ -41,11 +43,23 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // ---- Pure helpers ----------------------------------------------------------------
 
-check(same(timingOf({ every_minutes: 30 }), { kind: 'interval', every_minutes: 30 }), 'timing: every_minutes → interval');
-check(same(timingOf({ at: '08:30' }), { kind: 'daily', time: '08:30' }), 'timing: at → daily');
-check(same(timingOf({ at: '08:30', weekdays: [5, 1, 1] }), { kind: 'weekly', weekdays: [1, 5], time: '08:30' }), 'timing: at + weekdays → weekly, sorted, deduped');
-check(same(timingOf({ at: '08:30', weekdays: [] }), { kind: 'daily', time: '08:30' }), 'timing: empty weekdays → daily');
-check(same(timingOf({ once_at: '2026-11-09T07:15' }), { kind: 'once', at: '2026-11-09T07:15' }), 'timing: once_at → once');
+// The JSON written is the one `schedules::Timing` reads: the same literals as the Rust test
+// `timing_json_is_the_shape_the_mcp_tool_writes`.
+const json = (args) => JSON.stringify(timingOf(args, NOW));
+check(json({ every_minutes: 30 }) === '{"kind":"interval","every_minutes":30}', 'timing: every_minutes → interval');
+check(json({ every_minutes: 240, anchor: '08:00' }) === '{"kind":"interval","every_minutes":240,"anchor":"08:00"}', 'timing: every_minutes + anchor → interval from a fixed time');
+check(json({ every_minutes: 1440, anchor: ' 00:00 ' }) === '{"kind":"interval","every_minutes":1440,"anchor":"00:00"}', 'timing: anchor up to a day');
+check(json({ at: '08:30' }) === '{"kind":"daily","times":["08:30"]}', 'timing: at → daily');
+check(json({ at: ['17:00', '08:30', '08:30'] }) === '{"kind":"daily","times":["08:30","17:00"]}', 'timing: several times → daily, sorted, deduped');
+check(
+  json({ at: ['08:30', '17:00'], weekdays: [3, 1] }) === '{"kind":"weekly","weekdays":[1,3],"times":["08:30","17:00"]}',
+  'timing: several times + weekdays → weekly',
+);
+check(same(timingOf({ at: '08:30', weekdays: [5, 1, 1] }, NOW), { kind: 'weekly', weekdays: [1, 5], times: ['08:30'] }), 'timing: at + weekdays → weekly, sorted, deduped');
+check(same(timingOf({ at: Array.from({ length: 12 }, (_, h) => `${String(h).padStart(2, '0')}:00`) }, NOW).times.length, 12), 'timing: twelve times');
+check(same(timingOf({ once_at: '2026-11-09T07:15' }, NOW), { kind: 'once', at: '2026-11-09T07:15' }), 'timing: once_at → once');
+check(same(timingOf({ once_at: '2026-01-01T12:01' }, NOW), { kind: 'once', at: '2026-01-01T12:01' }), 'timing: once_at a minute ahead');
+check(same(timingOf({ once_at: '2028-02-29T10:00' }, NOW), { kind: 'once', at: '2028-02-29T10:00' }), 'timing: once_at on a leap day');
 for (const [label, args] of [
   ['none', {}],
   ['two kinds', { every_minutes: 5, at: '08:00' }],
@@ -58,9 +72,28 @@ for (const [label, args] of [
   ['weekday 7', { at: '08:00', weekdays: [7] }],
   ['once with seconds', { once_at: '2026-11-09T07:15:00' }],
   ['once as words', { once_at: 'tomorrow' }],
+  ['once in the past', { once_at: '2025-12-31T09:00' }],
+  ['once at now', { once_at: '2026-01-01T12:00' }],
+  ['once on 30 February', { once_at: '2026-02-30T10:00' }],
+  ['once on 29 February of a common year', { once_at: '2026-02-29T10:00' }],
+  ['once in month 13', { once_at: '2026-13-01T10:00' }],
+  ['empty weekdays', { at: '08:00', weekdays: [] }],
+  ['empty weekdays alone', { weekdays: [] }],
+  ['weekday -1', { at: '08:00', weekdays: [-1] }],
+  ['no times', { at: [] }],
+  ['thirteen times', { at: Array.from({ length: 13 }, (_, h) => `${String(h).padStart(2, '0')}:00`) }],
+  ['a bad time in the list', { at: ['08:30', '8:45'] }],
+  ['anchor alone', { anchor: '08:00' }],
+  ['anchor 24:00', { every_minutes: 60, anchor: '24:00' }],
+  ['anchor 8:00', { every_minutes: 60, anchor: '8:00' }],
+  ['anchor past a day', { every_minutes: 1441, anchor: '08:00' }],
+  ['anchor with at', { at: '08:00', anchor: '08:00' }],
+  ['anchor with once_at', { once_at: '2026-11-09T07:15', anchor: '08:00' }],
 ]) {
-  check(throws(() => timingOf(args)) != null, `timing rejected: ${label}`);
+  check(throws(() => timingOf(args, NOW)) != null, `timing rejected: ${label}`);
 }
+check(/past/.test(throws(() => timingOf({ once_at: '2025-12-31T09:00' }, NOW)) ?? ''), 'timing: a past once_at says so');
+check(/0 \(Sunday\) … 6 \(Saturday\)/.test(throws(() => timingOf({ at: '08:00', weekdays: [7] }, NOW)) ?? ''), 'timing: weekday 7 is out of range');
 
 // ---- Fixture -------------------------------------------------------------------
 
@@ -101,9 +134,11 @@ const text = (reply) => reply?.result?.content?.[0]?.text ?? '';
 const count = () => db.prepare('SELECT COUNT(*) AS n FROM schedules').get().n;
 
 let out = await drive([
-  ['daily', 'schedule_propose', { name: 'Morning PRs', prompt: 'Review the open PRs', at: '08:30', weekdays: [1, 3] }],
+  ['daily', 'schedule_propose', { name: 'Morning PRs', prompt: 'Review the open PRs', at: ['17:00', '08:30'], weekdays: [1, 3] }],
   ['bad', 'schedule_propose', { name: 'Broken', prompt: 'x', at: '8:30' }],
   ['no-prompt', 'schedule_propose', { name: 'Empty', prompt: '  ', every_minutes: 30 }],
+  ['past', 'schedule_propose', { name: 'Gone', prompt: 'x', once_at: '2020-01-01T09:00' }],
+  ['no-days', 'schedule_propose', { name: 'Never', prompt: 'x', at: '08:30', weekdays: [] }],
 ]);
 const rows = db.prepare('SELECT * FROM schedules').all();
 check(rows.length === 1, 'propose: one row written, the bad ones none');
@@ -111,10 +146,12 @@ const r = rows[0];
 check(r.enabled === 0 && r.proposed === 1 && r.next_run_at === null, 'propose: off, proposed, nothing scheduled');
 check(r.consecutive_failures === 0 && r.paused_reason === null, 'propose: no failures counted, not paused');
 check(r.project_id === PROJECT && r.permission_mode === 'plan' && r.engine === null, 'propose: current project, plan mode, default engine');
-check(same(JSON.parse(r.timing), { kind: 'weekly', weekdays: [1, 3], time: '08:30' }), 'propose: timing in the Rust shape');
+check(r.timing === '{"kind":"weekly","weekdays":[1,3],"times":["08:30","17:00"]}', 'propose: timing in the Rust shape');
 check(/^Proposed schedule "Morning PRs" \(id [0-9a-f-]{36}\)\. It is OFF/.test(text(out.daily)), 'propose: reply says it is off');
 check(out.bad?.result?.isError === true && /`at` must be HH:MM/.test(text(out.bad)), 'propose: bad time is a tool error');
 check(out['no-prompt']?.result?.isError === true, 'propose: empty prompt is a tool error');
+check(out.past?.result?.isError === true && /past/.test(text(out.past)), 'propose: a one-time slot in the past is a tool error');
+check(out['no-days']?.result?.isError === true && /weekdays/.test(text(out['no-days'])), 'propose: an empty weekday list is a tool error');
 
 out = await drive([['no-project', 'schedule_propose', { name: 'n', prompt: 'p', every_minutes: 5 }]], { PUPPETEER_PROJECT_ID: '' });
 check(out['no-project']?.result?.isError === true && count() === 1, 'propose: needs a current project');

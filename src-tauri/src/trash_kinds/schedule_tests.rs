@@ -4,7 +4,7 @@ use crate::schedules::{get, list as live, save, set_enabled, NOT_FOUND};
 use crate::trash_kinds::{list_trash_items_inner, purge_trash_kind_inner, restore_item_inner};
 
 fn daily(time: &str) -> Timing {
-    Timing::Daily { time: time.into() }
+    Timing::Daily { times: vec![time.into()] }
 }
 
 async fn live_ids(db: &Db) -> Vec<String> {
@@ -46,7 +46,7 @@ async fn a_trashed_schedule_is_hidden_and_comes_back() {
 async fn the_trash_row_names_the_project_and_the_timing() {
     let db = db().await;
     let now = at("2026-11-08T08:00:00+07:00");
-    let id = save(&db, input(None, Timing::Weekly { weekdays: vec![1, 3], time: "07:00".into() }), &now)
+    let id = save(&db, input(None, Timing::Weekly { weekdays: vec![1, 3], times: vec!["07:00".into()] }), &now)
         .await
         .unwrap()
         .id;
@@ -58,13 +58,14 @@ async fn the_trash_row_names_the_project_and_the_timing() {
     assert_eq!((item.kind, item.id.as_str(), item.name.as_str()), (TrashKind::Schedule, id.as_str(), "Review PRs"));
     assert_eq!((item.project_id.as_deref(), item.project_name.as_deref()), (Some("p1"), Some("proj")));
     let timing: Timing = serde_json::from_str(item.detail.as_deref().unwrap()).unwrap();
-    assert_eq!(timing, Timing::Weekly { weekdays: vec![1, 3], time: "07:00".into() }, "the screen words it");
+    assert_eq!(timing, Timing::Weekly { weekdays: vec![1, 3], times: vec!["07:00".into()] }, "the screen words it");
     chrono::DateTime::parse_from_rfc3339(&item.deleted_at).unwrap();
 }
 
 #[test]
 fn only_a_timing_that_parses_goes_to_the_row() {
-    assert_eq!(timing_detail(r#"{"kind":"daily","time":"07:00"}"#).as_deref(), Some(r#"{"kind":"daily","time":"07:00"}"#));
+    // An old row (`time`) goes out in today's shape (`times`).
+    assert_eq!(timing_detail(r#"{"kind":"daily","time":"07:00"}"#).as_deref(), Some(r#"{"kind":"daily","times":["07:00"]}"#));
     assert_eq!(timing_detail("not json"), None);
 }
 
@@ -85,7 +86,7 @@ async fn restore_moves_the_next_slot_from_now_and_keeps_it_on() {
 async fn undo_keeps_an_interval_slot_that_is_still_ahead() {
     let db = db().await;
     let then = at("2026-11-08T08:00:00+07:00");
-    let id = save(&db, input(None, Timing::Interval { every_minutes: 1440 }), &then).await.unwrap().id;
+    let id = save(&db, input(None, Timing::Interval { every_minutes: 1440, anchor: None }), &then).await.unwrap().id;
     set_enabled(&db, &id, true, &then).await.unwrap();
     assert!(trash(&db, &id).await.unwrap());
     restore_at(&db, &id, &at("2026-11-08T08:00:02+07:00")).await.unwrap();

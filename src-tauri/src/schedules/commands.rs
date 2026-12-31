@@ -2,7 +2,7 @@
 //! reachable from the phone Controller.
 
 use super::firings::{FiringPage, FiringQuery};
-use super::{Schedule, ScheduleInput, CHANGED_EVENT, FEATURE};
+use super::{Schedule, ScheduleInput, Timing, CHANGED_EVENT, FEATURE};
 use crate::db::Db;
 use chrono::Local;
 use tauri::{AppHandle, Emitter, State};
@@ -72,4 +72,13 @@ pub(crate) async fn list_schedule_firings_inner(db: &Db, query: FiringQuery) -> 
 #[tauri::command]
 pub async fn list_schedule_firings(db: State<'_, Db>, query: FiringQuery) -> Result<FiringPage, String> {
     list_schedule_firings_inner(db.inner(), query).await
+}
+
+/// The next `count` (1–10) slots of a timing that may not be saved yet, for
+/// the editor's "Next: …" line; RFC 3339 UTC, `[]` when nothing is left.
+/// Reads and writes nothing.
+#[tauri::command]
+pub async fn preview_schedule(db: State<'_, Db>, timing: Timing, count: u32) -> Result<Vec<String>, String> {
+    crate::features::require(db.inner(), FEATURE).await?;
+    super::timing::preview(&timing, count, &Local::now())
 }
