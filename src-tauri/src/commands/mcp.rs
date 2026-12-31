@@ -1379,6 +1379,7 @@ pub fn with_builtin_puppeteer(
         });
         crate::data_root::run_env::add_mcp_env(&mut cfg, project_path);
         launch.pass_broker_secret(&mut cfg, engine);
+        launch.pass_ssh_env(&mut cfg, engine);
         defer_builtin_tools(&mut cfg, engine);
         cfg
     });

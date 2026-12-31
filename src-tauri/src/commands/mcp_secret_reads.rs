@@ -184,9 +184,12 @@ mod tests {
         };
         let wanted: HashSet<String> = [a.clone(), b.clone()].into();
         let (map, _) = resolve_run_mcp_servers(&db, &wanted, "claude", &launch, None).await;
+        let (codex, _) = resolve_run_mcp_servers(&db, &wanted, "codex", &launch, None).await;
         forget(&b);
         assert_eq!(map["a"]["command"], "my-server", "{map}");
         assert_eq!(map["b"]["command"], "/opt/node", "{map}");
         assert_eq!(map["b"]["args"], serde_json::json!(["/l.mjs", "env", b]), "{map}");
+        // A user's server gets the broker secret by name, never the run's ssh env.
+        assert_eq!(codex["b"]["env_vars"], serde_json::json!(["PUPPETEER_BROKER_AUTH"]), "{codex}");
     }
 }

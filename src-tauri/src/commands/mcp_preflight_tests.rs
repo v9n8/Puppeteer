@@ -57,6 +57,8 @@ async fn an_empty_or_missing_command_is_skipped_and_the_rest_kept() {
         let (map, _) = resolve_run_mcp_servers(&db, &kept, engine, &launch(), None).await;
         assert!(map.get("alpha").is_some() && map.get("docs").is_some(), "{engine}: {map}");
         assert!(map.get("jira").is_none() && map.get("blank").is_none(), "{engine}: {map}");
+        // The run's ssh env is for the built-in server only, never a third-party one.
+        assert!(!map.to_string().contains("SSH_"), "{engine}: {map}");
     }
 }
 

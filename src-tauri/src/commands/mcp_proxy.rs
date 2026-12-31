@@ -12,6 +12,8 @@ use crate::runs::broker::proxy::wiring::{PROXY_TOKEN_ENV, PROXY_URL_ENV};
 const PROXY_HEADER: &str = "X-Puppeteer-Proxy";
 /// Claude expands `${VAR}` in `--mcp-config` headers from its own env.
 const PROXY_TOKEN_REF: &str = "${PUPPETEER_PROXY_TOKEN}";
+/// The ssh env `runs::ssh_access` sets on a run; `vps_run` needs both.
+const SSH_ENV: [&str; 2] = ["PUPPETEER_SSH_CONFIG", "SSH_AUTH_SOCK"];
 
 impl McpLaunch {
     /// Point an HTTP/SSE server (or the conductor, `@conductor`) at the app's
@@ -64,6 +66,16 @@ impl McpLaunch {
     pub fn pass_broker_secret(&self, cfg: &mut serde_json::Value, engine: &str) {
         if engine == "codex" {
             forward_env_var(cfg, crate::runs::broker::run_secret::ENV);
+        }
+    }
+
+    /// Hand the built-in Puppeteer server the run's ssh config and agent by
+    /// name only, so `vps_run` reaches a server as the run's own ssh does.
+    /// Claude's stdio servers inherit them; Codex forwards `env_vars` and
+    /// skips a name the run does not set. Third-party servers never get them.
+    pub fn pass_ssh_env(&self, cfg: &mut serde_json::Value, engine: &str) {
+        if engine == "codex" {
+            SSH_ENV.into_iter().for_each(|name| forward_env_var(cfg, name));
         }
     }
 }
@@ -180,5 +192,24 @@ mod tests {
             let env: Vec<&String> = cfg["env"].as_object().unwrap().keys().collect();
             assert_eq!(env, ["PUPPETEER_BROKER_SOCK", "PUPPETEER_PROJECT_ID", "PUPPETEER_RUN_ID"]);
         }
+    }
+
+    /// The ssh env goes to Codex by name, once, whatever the order; Claude
+    /// inherits it, so its config gets no `env_vars`.
+    #[test]
+    fn the_ssh_env_is_forwarded_by_name_on_codex_only() {
+        let l = launch();
+        let mut claude = serde_json::json!({ "type": "stdio" });
+        l.pass_ssh_env(&mut claude, "claude");
+        assert!(claude.get("env_vars").is_none());
+        let (mut ssh_first, mut secret_first) = (serde_json::json!({}), serde_json::json!({}));
+        l.pass_ssh_env(&mut ssh_first, "codex");
+        l.pass_broker_secret(&mut ssh_first, "codex");
+        l.pass_broker_secret(&mut secret_first, "codex");
+        l.pass_ssh_env(&mut secret_first, "codex");
+        l.pass_ssh_env(&mut secret_first, "codex");
+        assert_eq!(ssh_first["env_vars"], serde_json::json!(["PUPPETEER_SSH_CONFIG", "SSH_AUTH_SOCK", "PUPPETEER_BROKER_AUTH"]));
+        assert_eq!(secret_first["env_vars"], serde_json::json!(["PUPPETEER_BROKER_AUTH", "PUPPETEER_SSH_CONFIG", "SSH_AUTH_SOCK"]));
+        assert_eq!(ssh_first.as_object().unwrap().len(), 1, "names only, no value field");
     }
 }

@@ -77,10 +77,16 @@ fn the_builtin_puppeteer_server_reaches_the_broker_on_both_engines() {
         // The secret is never in the config, only named: Codex forwards it, Claude's servers inherit it.
         assert!(env.get(crate::runs::broker::run_secret::ENV).is_none(), "{engine}");
         let forwarded = match engine {
-            "codex" => serde_json::json!([crate::runs::broker::run_secret::ENV]),
+            "codex" => serde_json::json!([crate::runs::broker::run_secret::ENV, "PUPPETEER_SSH_CONFIG", "SSH_AUTH_SOCK"]),
             _ => serde_json::Value::Null,
         };
         assert_eq!(cfg["env_vars"], forwarded, "{engine}");
+        // The ssh env is named only: no value in the config, even when set here.
+        for name in ["PUPPETEER_SSH_CONFIG", "SSH_AUTH_SOCK"] {
+            assert!(env.get(name).is_none(), "{engine}");
+            let value = std::env::var(name).unwrap_or_default();
+            assert!(value.is_empty() || !cfg.to_string().contains(&value), "{engine}: {name}");
+        }
         // A user server named `puppeteer` is left as it is.
         let own = serde_json::json!({ "type": "stdio", "command": "x", "env": { "A": "b" } });
         assert_eq!(builtin(engine, serde_json::json!({ "puppeteer": own.clone() }), &[]), own, "{engine}");
