@@ -1,0 +1,19 @@
+# Allow-list: the repo root also holds node_modules, .git, target/ and dist/, which must
+# never reach the build context. Add a path here when a stage starts copying it.
+*
+!package.json
+!pnpm-lock.yaml
+!index.html
+!controller.html
+!vite.config.ts
+!tsconfig.json
+!tsconfig.node.json
+!src
+!public
+!scripts
+!src-tauri/tauri.conf.json
+!relay/Cargo.toml
+!relay/Cargo.lock
+!relay/src
+**/node_modules
+**/.DS_Store

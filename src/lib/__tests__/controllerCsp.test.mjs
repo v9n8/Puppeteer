@@ -1,7 +1,7 @@
 // The web controller keeps its reconnect secret in localStorage, so its page is
-// locked to same-origin scripts by a CSP <meta>. The relay's nginx example sends
-// the same policy as a header (plus frame-ancestors, which a <meta> cannot set).
-// This test pins both so neither is loosened or drifts from the other.
+// locked to same-origin scripts by a CSP <meta>. The relay's nginx example and the
+// Docker Caddyfile send the same policy as a header (plus frame-ancestors, which a
+// <meta> cannot set). This test pins them so none is loosened or drifts from the others.
 // Run: node --test src/lib/__tests__/controllerCsp.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -73,6 +73,22 @@ test('nginx example sends the same CSP plus the header-only directives', () => {
   const ws = conf.match(/location \/ws \{[^}]*\}/)
   assert.ok(ws, 'location /ws is kept')
   assert.match(ws[0], /proxy_pass http:\/\/127\.0\.0\.1:8787;/)
+})
+
+test('Caddyfile sends the same CSP and headers as the nginx example', () => {
+  const conf = read('../../../relay/deploy/docker/Caddyfile').replace(/\r\n/g, '\n')
+  const found = [...conf.matchAll(/^\s*header Content-Security-Policy "([^"]+)"$/gm)]
+  assert.equal(found.length, 1, 'exactly one CSP header')
+  const { 'frame-ancestors': frameAncestors, ...rest } = parsePolicy(found[0][1])
+  assert.deepEqual(frameAncestors, ["'none'"])
+  assert.deepEqual(rest, metaPolicy(read('../../../controller.html')))
+  assert.match(conf, /^\s*header X-Content-Type-Options nosniff$/m)
+  assert.match(conf, /^\s*header Referrer-Policy no-referrer$/m)
+  // No SPA fallback: a missing asset must be a 404, not controller.html served as 200.
+  assert.doesNotMatch(conf, /try_files/)
+  const ws = conf.match(/handle \/ws\*? \{[\s\S]*?\n\t\}/)
+  assert.ok(ws, 'handle /ws is kept')
+  assert.match(ws[0], /reverse_proxy relay:8787/)
 })
 
 const built = new URL('../../../dist/controller.html', import.meta.url)

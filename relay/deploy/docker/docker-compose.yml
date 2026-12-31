@@ -1,0 +1,57 @@
+# One-command relay: see docs/user/remote-relay.md. install.sh writes the env file next to this one.
+name: puppeteer-relay
+
+services:
+  relay:
+    build:
+      context: ../../..
+      dockerfile: relay/deploy/docker/Dockerfile
+      target: relay
+    image: puppeteer-relay:local
+    # Never pull a same-named image from a registry: this one is always built here.
+    pull_policy: build
+    restart: unless-stopped
+    # Listed one by one (no env_file) so the token reaches only this container, not Caddy.
+    # Empty values fall back to the relay's own defaults (relay/README.md, Configuration).
+    environment:
+      RELAY_HOST_TOKEN: ${RELAY_HOST_TOKEN:?run ./install.sh first, it writes .env}
+      # Reachable only inside the compose network: this service publishes no port.
+      RELAY_BIND: 0.0.0.0:8787
+      RELAY_MAX_MESSAGE_BYTES: ${RELAY_MAX_MESSAGE_BYTES:-}
+      RUST_LOG: ${RUST_LOG:-info}
+    expose:
+      - "8787"
+    # connections x 3 x RELAY_MAX_MESSAGE_BYTES + base (relay/README.md, Message size limit).
+    mem_limit: ${RELAY_MEM_LIMIT:-512m}
+    pids_limit: 256
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  caddy:
+    build:
+      context: ../../..
+      dockerfile: relay/deploy/docker/Dockerfile
+      target: web
+    image: puppeteer-relay-web:local
+    pull_policy: build
+    restart: unless-stopped
+    depends_on:
+      - relay
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      RELAY_DOMAIN: ${RELAY_DOMAIN:?run ./install.sh first, it writes .env}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificates: kept across upgrades.
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

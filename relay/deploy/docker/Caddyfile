@@ -1,0 +1,32 @@
+# One-command relay (docker-compose.yml). Keep the headers equal to
+# relay/deploy/nginx-relay.conf.example (controllerCsp.test.mjs checks both).
+{
+	# Empty ACME_EMAIL = no email on the ACME account.
+	email "{$ACME_EMAIL}"
+	# No HTTP/3: compose publishes TCP 443 only, like nginx's http2 (no Alt-Svc h3 hint).
+	servers {
+		protocols h1 h2
+	}
+}
+
+{$RELAY_DOMAIN} {
+	# Relay: long-lived WebSocket upgrade. No response headers here, like nginx's /ws.
+	handle /ws* {
+		reverse_proxy relay:8787 {
+			header_up X-Real-IP {remote_host}
+			flush_interval -1
+		}
+	}
+
+	# Web controller (dist/ from pnpm build:vite). The CSP equals the <meta> in controller.html,
+	# plus frame-ancestors, which a <meta> cannot set. No SPA fallback: a missing file is a 404.
+	handle {
+		header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' wss: https: ws://localhost:* ws://127.0.0.1:*; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'"
+		header X-Content-Type-Options nosniff
+		header Referrer-Policy no-referrer
+		# Opening the bare domain lands on the phone page instead of a 404.
+		redir / /controller.html
+		root * /srv
+		file_server
+	}
+}

@@ -21,6 +21,24 @@ The relay binds **localhost only**. TLS is terminated by the reverse proxy
 already running on the VPS. The relay never holds a
 certificate and never opens a public port.
 
+## Quick install (Docker)
+
+`deploy/docker/` runs the relay and the web controller with one command:
+Docker Compose builds both, and Caddy gets the HTTPS certificate by itself.
+
+```bash
+git clone --depth 1 https://github.com/v9n8/Puppeteer.git
+cd Puppeteer/relay/deploy/docker
+./install.sh --email you@example.com relay.example.com
+```
+
+It prints the Relay URL and the token. Steps, upgrade, uninstall and group use:
+[docs/user/remote-relay.md](../docs/user/remote-relay.md). Here Caddy terminates
+TLS and the relay listens on `0.0.0.0:8787` inside the compose network only (no
+published port), so it still never opens a public port. Caddy has no per-IP
+connection limit: `RELAY_MEM_LIMIT` caps the relay instead (see
+[Message size limit and memory](#message-size-limit-and-memory)).
+
 ## Protocol (summary — full spec: `docs/srs-remote-control-relay.md` §5)
 
 Outermost envelope the relay can see:
@@ -178,7 +196,7 @@ coupling. The crate has no C runtime dependencies of its own.)
 Files in `deploy/`:
 
 - `relay.service` — systemd unit: unprivileged user, `Restart=always`
-  (recover <=10s), `MemoryMax=128M`, and sandboxing.
+  (recover <=10s), `MemoryMax=512M`, and sandboxing.
 - `relay.env.example` — copy to `/etc/puppeteer-relay.env`, set `RELAY_HOST_TOKEN`,
   `chmod 0640`. **Never commit the real file.**
 - `nginx-relay.conf.example` — WSS reverse proxy with `Upgrade`/`Connection`
