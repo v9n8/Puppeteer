@@ -492,7 +492,7 @@ const tools = {
 
   vps_list: {
     description:
-      'List the Puppeteer-managed servers linked to this session\'s project (with deployment role). Lists nothing when the session has no project. No secrets are returned.',
+      'List the Puppeteer-managed servers linked to this session\'s project. Servers with Production protection are marked `protected`: every command on them waits for the user\'s approval. Lists nothing when the session has no project. No secrets are returned.',
     inputSchema: { type: 'object', properties: {} },
     handler: () => vpsList(),
   },

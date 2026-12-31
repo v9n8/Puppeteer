@@ -10,7 +10,7 @@
 import { computed, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Copy, CopyPlus, MoreHorizontal, Trash2 } from 'lucide-vue-next'
-import { Button, DropdownItem, DropdownMenu, DropdownSeparator } from '@/components/ui'
+import { Badge, Button, DropdownItem, DropdownMenu, DropdownSeparator } from '@/components/ui'
 import DetailHeader from '@/components/listDetail/DetailHeader.vue'
 import { useToast } from '@/composables/useToast'
 import ServerConfigForm, { type ServerPrefill } from '@/components/servers/ServerConfigForm.vue'
@@ -119,6 +119,7 @@ async function copySsh() {
       </template>
       <template #meta>{{ meta }}</template>
       <template v-if="server" #actions>
+        <Badge v-if="server.protected" tone="error" size="xs" class="shrink-0">{{ t('servers.protection.badge') }}</Badge>
         <DropdownMenu align="right">
           <template #trigger>
             <Button variant="outline" size="icon" :title="t('servers.detail.moreActions')" :aria-label="t('servers.detail.moreActions')">

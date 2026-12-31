@@ -644,10 +644,12 @@ pub async fn resolve_commit_identity(db: &Db, project_id: &str) -> CommitIdentit
 ///
 /// Every enabled GitHub / GitLab account is listed; with more than one, the
 /// default is marked and the agent is told how to pick another per command.
+/// `servers`: whether the server block may name protected servers.
 pub async fn build_account_context(
     db: &Db,
     project_id: &str,
     run_id: Option<&str>,
+    servers: crate::runs::server_protection::ProtectedServers,
 ) -> Option<String> {
     let gitlab_default = project_default_account(db, project_id, "gitlab_account_id")
         .await
@@ -729,7 +731,7 @@ pub async fn build_account_context(
     // Claude knows the ssh aliases. Empty string when no server is mapped
     // (no-op). Kept SEPARATE from the git-account block and only appended,
     // so it never overrides the account context.
-    let ssh_block = crate::runs::ssh_access::build_project_ssh_context(db, project_id).await;
+    let ssh_block = crate::runs::ssh_access::build_project_ssh_context(db, project_id, servers).await;
 
     if lines.is_empty() {
         // No git account. Still surface ssh context if any server is mapped so a

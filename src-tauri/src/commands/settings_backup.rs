@@ -393,6 +393,8 @@ struct VpsEntry {
     managed_key: bool,
     #[serde(default)]
     tags: Option<String>,
+    #[serde(default)]
+    protected: Option<bool>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -927,6 +929,7 @@ async fn collect(
             private_key_path: if managed { None } else { key_path },
             managed_key: managed,
             tags: row.get("tags"),
+            protected: vps::protected_of(&row),
         });
     }
 
@@ -1970,10 +1973,7 @@ async fn import_vps(
     };
 
     let mut outcome = if created {
-        sqlx::query(
-            "INSERT INTO servers (id, label, host, port, username, auth_method, private_key_path, \
-             tags, status, last_checked_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?)",
-        )
+        sqlx::query(vps::INSERT_SERVER_SQL)
         .bind(&id)
         .bind(&entry.label)
         .bind(&entry.host)
@@ -2025,6 +2025,7 @@ async fn import_vps(
         }
     };
 
+    outcome = vps::import_protected(db, &id, entry.protected, outcome).await?;
     if let Some(pass) = secret
         .and_then(|s| s.passphrase.as_deref())
         .filter(|p| !p.is_empty())

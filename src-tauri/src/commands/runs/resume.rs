@@ -394,6 +394,9 @@ pub(crate) async fn resume_run_with(
             conductor_launch.is_some(),
             &permission_mode,
             claude_account.as_ref().map(|a| a.id.as_str()),
+            // Read here, before the hook's list (`server_protection::apply` below):
+            // a server turned on in between is asked for and refused, never let through.
+            None,
         )
         .await?;
         Some(mcp)
@@ -500,6 +503,7 @@ pub(crate) async fn resume_run_with(
         &project_id,
         &cwd,
         &permission_mode,
+        crate::runs::server_protection::ProtectedServers::for_engine(&engine),
     )
     .await?;
     let broker_run: Option<BrokerRunGuard> = Some(broker);
@@ -532,6 +536,7 @@ pub(crate) async fn resume_run_with(
             conductor_launch.is_some(),
             &permission_mode,
             claude_account.as_ref().map(|a| a.id.as_str()),
+            None,
         )
         .await?;
         mcp_server_count = server_count(&codex_mcp);
@@ -594,6 +599,7 @@ pub(crate) async fn resume_run_with(
         // A resume is never unattended (AC-23 marks fresh starts only).
         crate::runs::verify_on_stop::apply(db.inner(), &mut cmd, is_worker, false, side_chat).await;
         crate::runs::user_hooks::apply(db.inner(), &mut cmd).await;
+        crate::runs::server_protection::apply(db.inner(), &project_id, &mut cmd).await;
         trust.apply(&mut cmd);
         // Re-inject MCP on resume (see the Codex branch above). The sidecar reads
         // PUPPETEER_MCP_SERVERS as a fallback when the first prompt carries no options.
@@ -771,6 +777,7 @@ async fn warm_spawn_env(
     // side chat's asks for no suggestion, as its spawn does.
     crate::runs::verify_on_stop::apply(db, &mut probe, false, false, side_chat).await;
     crate::runs::user_hooks::apply(db, &mut probe).await;
+    crate::runs::server_protection::apply(db, project_id, &mut probe).await;
     trust.apply(&mut probe);
     crate::runs::warm_idle::spawn_env_of(&probe)
 }

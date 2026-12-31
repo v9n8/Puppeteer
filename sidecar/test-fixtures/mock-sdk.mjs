@@ -34,11 +34,15 @@
 //   agent-calls — one turn: every `Agent` input in MOCK_AGENT_CALLS (JSON list)
 //                 goes through the PreToolUse hooks (tool_use_id `toolu_<i>`); the
 //                 result lists each hook output (`mock_pre`).
-//   mcp-calls   — one turn: every { tool, server } in MOCK_MCP_CALLS (JSON list)
-//                 goes through the PreToolUse hooks with `mcp_server` = server, then,
-//                 unless a hook denied it, through canUseTool with `mcpServer`; the
-//                 result lists each outcome (`mock_calls`). MOCK_MCP_INIT (JSON
-//                 list) is the init message's `mcp_servers`, in any scenario.
+//   mcp-calls   — one turn: every { tool, server, input?, abortMs? } in MOCK_MCP_CALLS
+//                 (JSON list) goes through the PreToolUse hooks with `mcp_server` =
+//                 server and `permission_mode` = the session's mode; a hook deny wins,
+//                 else a hook allow decides (as the CLI: no canUseTool), else
+//                 canUseTool with `mcpServer`; the result lists each outcome
+//                 (`mock_calls`). `abortMs` aborts that call's signal after that long.
+//                 MOCK_MCP_INIT (JSON list) is the init message's `mcp_servers`, in
+//                 any scenario. The init message's `mock_env_protected` is
+//                 PUPPETEER_PROTECTED_SERVERS as the SDK's process sees it.
 //   MOCK_MCP_STATUS (JSON list, any scenario): what `mcpServerStatus()` answers
 //                 (the MCP probe); `"fail"` makes it reject. With MOCK_OPTIONS_FILE the
 //                 options are written there when it is called.
@@ -115,7 +119,7 @@ export function query({ prompt, options }) {
     const first = await input.next() // the first user prompt
     if (scenario === 'throw') throw new Error('mock CLI crashed')
     // Echo the (JSON-safe) options and the first prompt so tests can assert what reached the SDK.
-    yield { type: 'system', subtype: 'init', session_id: 'mock-session', model: 'mock', mock_options: JSON.parse(JSON.stringify(options)), mock_has_can_use_tool: typeof options.canUseTool === 'function', mock_first_input: first.value, ...(process.env.MOCK_MCP_INIT ? { mcp_servers: JSON.parse(process.env.MOCK_MCP_INIT) } : {}) }
+    yield { type: 'system', subtype: 'init', session_id: 'mock-session', model: 'mock', mock_options: JSON.parse(JSON.stringify(options)), mock_has_can_use_tool: typeof options.canUseTool === 'function', mock_first_input: first.value, mock_env_protected: process.env.PUPPETEER_PROTECTED_SERVERS ?? null, ...(process.env.MOCK_MCP_INIT ? { mcp_servers: JSON.parse(process.env.MOCK_MCP_INIT) } : {}) }
     if (scenario === 'max-turns') {
       yield options.maxTurns
         ? { type: 'result', subtype: 'error_max_turns', is_error: true, num_turns: options.maxTurns + 1 }
@@ -182,15 +186,19 @@ export function query({ prompt, options }) {
     }
     if (scenario === 'mcp-calls') {
       const calls = []
-      for (const [i, { tool, server, input = {} }] of JSON.parse(process.env.MOCK_MCP_CALLS || '[]').entries()) {
-        const signal = new AbortController().signal
+      for (const [i, { tool, server, input = {}, abortMs }] of JSON.parse(process.env.MOCK_MCP_CALLS || '[]').entries()) {
+        const ac = new AbortController()
+        const timer = abortMs ? setTimeout(() => ac.abort(), abortMs) : null
+        const signal = ac.signal
         const provenance = server ? { mcp_server: server } : {}
-        let decision
+        const decisions = []
         for (const hook of hooksFor('PreToolUse', tool)) {
-          const out = await hook({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: input, tool_use_id: `toolu_${i}`, ...provenance }, `toolu_${i}`, { signal })
-          decision = out?.hookSpecificOutput?.permissionDecision ?? decision
+          const out = await hook({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: input, tool_use_id: `toolu_${i}`, permission_mode: options.permissionMode, ...provenance }, `toolu_${i}`, { signal })
+          decisions.push(out?.hookSpecificOutput?.permissionDecision)
         }
-        if (decision === 'deny') { calls.push({ tool, by: 'hook', behavior: 'deny' }); continue }
+        clearTimeout(timer)
+        if (decisions.includes('deny')) { calls.push({ tool, by: 'hook', behavior: 'deny' }); continue }
+        if (decisions.includes('allow')) { calls.push({ tool, by: 'hook', behavior: 'allow' }); continue }
         if (!options.canUseTool) { calls.push({ tool, by: 'none', behavior: 'allow' }); continue }
         const res = await options.canUseTool(tool, input, { signal, toolUseID: `toolu_${i}`, ...(server ? { mcpServer: server } : {}) })
         calls.push({ tool, by: 'callback', behavior: res.behavior })

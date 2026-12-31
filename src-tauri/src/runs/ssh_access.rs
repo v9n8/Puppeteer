@@ -17,7 +17,8 @@
 
 use crate::db::Db;
 use crate::procs::HideConsole;
-use std::collections::HashSet;
+use crate::runs::server_protection::ProtectedServers;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
 use tokio::process::Command;
@@ -199,6 +200,18 @@ struct MappedServerWithId {
     server: MappedServer,
 }
 
+/// The servers mapped to a project (one `?`, the project id), one row per server.
+/// The id breaks a tie between equal labels, so each run gives one server the
+/// same alias ([`project_aliases`] relies on it).
+const MAPPED_SQL: &str =
+    "SELECT DISTINCT servers.id AS id, servers.label AS label, servers.host AS host, \
+            servers.port AS port, servers.username AS username, \
+            servers.auth_method AS auth_method, servers.private_key_path AS private_key_path \
+     FROM project_servers ps \
+     JOIN servers ON servers.id = ps.server_id \
+     WHERE ps.project_id = ? AND servers.deleted_at IS NULL \
+     ORDER BY servers.label, servers.id";
+
 /// Query the servers mapped to `project_id` (`project_servers` × `servers`)
 /// and resolve them into `MappedServer`s with unique aliases. Mirrors
 /// `list_project_servers`'s JOIN but scoped to the fields the ssh layer needs;
@@ -212,19 +225,7 @@ async fn mapped_servers_for_project(
 ) -> Result<Vec<MappedServerWithId>, String> {
     use sqlx::Row;
 
-    let rows = sqlx::query(
-        "SELECT DISTINCT servers.id AS id, servers.label AS label, servers.host AS host, \
-                servers.port AS port, servers.username AS username, \
-                servers.auth_method AS auth_method, servers.private_key_path AS private_key_path \
-         FROM project_servers ps \
-         JOIN servers ON servers.id = ps.server_id \
-         WHERE ps.project_id = ? AND servers.deleted_at IS NULL \
-         ORDER BY servers.label",
-    )
-    .bind(project_id)
-    .fetch_all(db)
-    .await
-    .map_err(|e| e.to_string())?;
+    let rows = sqlx::query(MAPPED_SQL).bind(project_id).fetch_all(db).await.map_err(|e| e.to_string())?;
 
     let mut aliases: HashSet<String> = HashSet::new();
     let mut out = Vec::with_capacity(rows.len());
@@ -249,22 +250,46 @@ async fn mapped_servers_for_project(
     Ok(out)
 }
 
+/// The alias each server mapped to `project_id` gets in a run's ssh config, by
+/// server id: the same query and order as [`mapped_servers_for_project`],
+/// without its Keychain read.
+pub(crate) async fn project_aliases(db: &Db, project_id: &str) -> Result<HashMap<String, String>, String> {
+    use sqlx::Row;
+    let rows = sqlx::query(MAPPED_SQL).bind(project_id).fetch_all(db).await.map_err(|e| e.to_string())?;
+    let mut aliases: HashSet<String> = HashSet::new();
+    Ok(rows
+        .iter()
+        .map(|row| (row.get("id"), slugify_alias(&row.get::<String, _>("label"), &mut aliases)))
+        .collect())
+}
+
 const FEATURE: &str = "infra_access.vps";
 
 /// [`mapped_servers_for_project`], or none while [`FEATURE`] is off: the run
-/// then gets neither the ssh config nor the context naming the servers.
-async fn granted_servers(db: &Db, project_id: &str) -> Result<Vec<MappedServerWithId>, String> {
+/// then gets neither the ssh config nor the context naming the servers. With
+/// `Exclude` (a run that does not ask before each command) the protected ones
+/// are left out; their aliases are taken anyway, so the others keep theirs.
+async fn granted_servers(
+    db: &Db,
+    project_id: &str,
+    servers: ProtectedServers,
+) -> Result<Vec<MappedServerWithId>, String> {
     if !crate::features::is_on(db, FEATURE).await {
         return Ok(Vec::new());
     }
-    mapped_servers_for_project(db, project_id).await
+    let mapped = mapped_servers_for_project(db, project_id).await?;
+    if servers == ProtectedServers::Include {
+        return Ok(mapped);
+    }
+    let protected = crate::runs::server_protection::protected_ids(db).await?;
+    Ok(mapped.into_iter().filter(|m| !protected.contains(&m.server_id)).collect())
 }
 
 /// Resolve the ssh context block for a project's mapped servers. Empty
 /// string when the project maps no server (no-op) or [`FEATURE`] is off.
 /// Called by `build_account_context` (token.rs) so `start_run` is not touched.
-pub async fn build_project_ssh_context(db: &Db, project_id: &str) -> String {
-    match granted_servers(db, project_id).await {
+pub async fn build_project_ssh_context(db: &Db, project_id: &str, servers: ProtectedServers) -> String {
+    match granted_servers(db, project_id, servers).await {
         Ok(list) => {
             let servers: Vec<MappedServer> = list.into_iter().map(|m| m.server).collect();
             build_ssh_context(&servers)
@@ -344,8 +369,9 @@ pub async fn prepare_ssh_access(
     cmd: &mut Command,
     run_id: &str,
     project_id: &str,
+    servers: ProtectedServers,
 ) -> Result<Option<SshAccessGuard>, String> {
-    let mapped = granted_servers(db, project_id).await?;
+    let mapped = granted_servers(db, project_id, servers).await?;
     if mapped.is_empty() {
         return Ok(None); // no-op.
     }
@@ -840,7 +866,7 @@ mod tests {
         let db = mem_db().await;
         let list = mapped_servers_for_project(&db, "p1").await.unwrap();
         assert!(list.is_empty());
-        assert_eq!(build_project_ssh_context(&db, "p1").await, "");
+        assert_eq!(build_project_ssh_context(&db, "p1", ProtectedServers::Include).await, "");
     }
 
     #[tokio::test]
@@ -869,7 +895,7 @@ mod tests {
         assert_eq!(list[0].server.alias, "web");
         assert_eq!(list[0].server.host, "h1");
         // The other project's server never leaks into the context.
-        let ctx = build_project_ssh_context(&db, "p1").await;
+        let ctx = build_project_ssh_context(&db, "p1", ProtectedServers::Include).await;
         assert!(ctx.contains("`web`"));
         assert!(!ctx.contains("h2"));
     }
@@ -912,14 +938,14 @@ mod tests {
         .execute(&db)
         .await
         .unwrap();
-        let ids: Vec<String> = granted_servers(&db, "p1")
+        let ids: Vec<String> = granted_servers(&db, "p1", ProtectedServers::Include)
             .await
             .unwrap()
             .into_iter()
             .map(|m| m.server_id)
             .collect();
         assert_eq!(ids, ["s1"], "a server in the Trash gets no ssh config");
-        let ctx = build_project_ssh_context(&db, "p1").await;
+        let ctx = build_project_ssh_context(&db, "p1", ProtectedServers::Include).await;
         assert!(ctx.contains("h1"));
         assert!(!ctx.contains("h2"), "nor a context line");
     }
@@ -938,7 +964,7 @@ mod tests {
             .execute(&db)
             .await
             .unwrap();
-        assert_eq!(granted_servers(&db, "p1").await.unwrap().len(), 1);
+        assert_eq!(granted_servers(&db, "p1", ProtectedServers::Include).await.unwrap().len(), 1);
 
         // The prop off, then the prop on inside a module that is off.
         for rows in [
@@ -954,8 +980,8 @@ mod tests {
                     .await
                     .unwrap();
             }
-            assert!(granted_servers(&db, "p1").await.unwrap().is_empty(), "{rows:?}");
-            assert_eq!(build_project_ssh_context(&db, "p1").await, "", "{rows:?}");
+            assert!(granted_servers(&db, "p1", ProtectedServers::Include).await.unwrap().is_empty(), "{rows:?}");
+            assert_eq!(build_project_ssh_context(&db, "p1", ProtectedServers::Include).await, "", "{rows:?}");
         }
     }
 

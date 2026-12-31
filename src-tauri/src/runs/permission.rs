@@ -58,6 +58,18 @@ pub struct PermissionRequestEvent {
     /// phone follow the main session, never the side chat.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub side_of_run_id: Option<String>,
+    /// A command on a server with Production protection (the sidecar's
+    /// protection hook): the dialog shows it in red. Never forwarded to the phone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub protected_server: Option<ProtectedTarget>,
+}
+
+/// The protected server a request runs on; both None when the sidecar could
+/// not read the run's list (every ssh-like command then counts).
+#[derive(Debug, Serialize, Clone, Default, PartialEq)]
+pub struct ProtectedTarget {
+    pub id: Option<String>,
+    pub label: Option<String>,
 }
 
 #[derive(Debug, Serialize, Clone, Default, PartialEq)]
@@ -117,6 +129,16 @@ pub fn agent_of(engine: &str, v: &Value) -> Option<PermissionAgent> {
 /// only tighten with it: a missing or non-bool field is false (the default).
 pub fn once_only_of(v: &Value) -> bool {
     v.get("once_only").and_then(Value::as_bool).unwrap_or(false)
+}
+
+/// The `protected_server` of a `_puppeteer_permission_request` payload. A sidecar
+/// can only add the red label with it: anything but an object is None. The
+/// strings come from the sidecar, so they are capped.
+pub fn protected_server_of(v: &Value) -> Option<ProtectedTarget> {
+    const MAX: usize = 200;
+    let target = v.get("protected_server")?.as_object()?;
+    let text = |key: &str| target.get(key).and_then(Value::as_str).map(|s| s.chars().take(MAX).collect());
+    Some(ProtectedTarget { id: text("id"), label: text("label") })
 }
 
 /// The model to show on a request: the last `system.init` model, if any.
@@ -265,7 +287,38 @@ mod tests {
             requested_at: None,
             broker: None,
             side_of_run_id: None,
+            protected_server: None,
         }
+    }
+
+    #[test]
+    fn protected_server_of_reads_an_object_only_and_caps_it() {
+        let target = protected_server_of(&serde_json::json!({ "protected_server": { "id": "s1", "label": "Prod SG" } }));
+        assert_eq!(target, Some(ProtectedTarget { id: Some("s1".into()), label: Some("Prod SG".into()) }));
+        let unknown = protected_server_of(&serde_json::json!({ "protected_server": { "id": null, "label": null } }));
+        assert_eq!(unknown, Some(ProtectedTarget::default()), "an unreadable list still marks it");
+        for v in [serde_json::json!({}), serde_json::json!({ "protected_server": "s1" }), serde_json::json!({ "protected_server": ["s1"] }), serde_json::json!({ "protected_server": null })] {
+            assert_eq!(protected_server_of(&v), None, "{v}");
+        }
+        let long = protected_server_of(&serde_json::json!({ "protected_server": { "id": 7, "label": "é".repeat(500) } })).unwrap();
+        assert_eq!((long.id, long.label.unwrap().chars().count()), (None, 200));
+    }
+
+    /// The pending store hands a re-attached window the event whole: the engine,
+    /// once-only and the marker stay, so it is never read as a broker prompt.
+    #[test]
+    fn the_pending_store_keeps_the_marker() {
+        let target = ProtectedTarget { id: Some("s1".into()), label: Some("Prod SG".into()) };
+        track_pending(
+            PermissionRequestEvent { once_only: true, engine: Some("claude".into()), protected_server: Some(target), ..evt("run-protected", "q1") },
+            None,
+        );
+        let pending = pending_for("run-protected");
+        assert!(take_pending("run-protected", "q1").is_some());
+        let json = serde_json::to_value(&pending[0].event).unwrap();
+        assert_eq!((json["once_only"].clone(), json["engine"].clone()), (serde_json::json!(true), serde_json::json!("claude")));
+        assert_eq!(json["protected_server"], serde_json::json!({ "id": "s1", "label": "Prod SG" }));
+        assert!(serde_json::to_value(evt("r", "a")).unwrap().get("protected_server").is_none());
     }
 
     fn at() -> chrono::DateTime<chrono::Utc> {

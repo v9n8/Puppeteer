@@ -2,6 +2,7 @@
 // libs can type it without importing a `.vue` component.
 import type { BrokerPromptInfo } from './brokerCommand.ts'
 import type { PermissionAgent } from './permissionOrigin.ts'
+import type { ProtectedTarget } from './permissionImpact.ts'
 
 export interface PermissionRequest {
   run_id: string
@@ -30,4 +31,6 @@ export interface PermissionRequest {
   broker?: BrokerPromptInfo | null
   /** The main session when the run is a side chat: notifications follow the main session. */
   side_of_run_id?: string | null
+  /** A command on a server with Production protection: once only, red label. */
+  protected_server?: ProtectedTarget | null
 }

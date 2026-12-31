@@ -28,6 +28,8 @@ export interface VpsServer {
   last_error_detail: string | null
   has_passphrase: boolean
   created_at: string
+  /** "Production — always ask": every agent command on it waits for approval. */
+  protected: boolean
 }
 
 export interface CreateServerPayload {
@@ -41,6 +43,8 @@ export interface CreateServerPayload {
   tags?: string | null
   // null/'' → not stored (create) / kept unchanged (update).
   passphrase?: string | null
+  // Omitted → off (create) / kept unchanged (update).
+  protected?: boolean
 }
 
 export interface UpdateServerPayload extends CreateServerPayload {

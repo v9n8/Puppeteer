@@ -61,6 +61,7 @@ import { randomUUID } from 'node:crypto'
 import readline from 'node:readline'
 import { withRoutingCeiling } from './routing-hook.mjs'
 import { applyMcpLockdown } from './mcp-guard.mjs'
+import { applyServerProtection, PROTECTED_ENV } from './server-protection.mjs'
 import { createTaskOutputTail } from './task-output-tail.mjs'
 import { additionalDirectoriesFrom } from './run-dirs.mjs'
 import { onElicitation } from './elicitation.mjs'
@@ -120,7 +121,7 @@ process.stdout.on('error', (err) => {
 // servers it spawns). PUPPETEER_MCP_SERVERS holds no secret (servers fetch theirs
 // from the broker), but it is still this process's input only.
 const SIDECAR_ENV = {}
-for (const k of ['PUPPETEER_MCP_SERVERS', 'PUPPETEER_ALLOWED_TOOLS', 'PUPPETEER_APPEND_SYSTEM_PROMPT', 'PUPPETEER_SEED_STYLE', 'PUPPETEER_TURN_STATE']) {
+for (const k of ['PUPPETEER_MCP_SERVERS', 'PUPPETEER_ALLOWED_TOOLS', 'PUPPETEER_APPEND_SYSTEM_PROMPT', 'PUPPETEER_SEED_STYLE', 'PUPPETEER_TURN_STATE', PROTECTED_ENV]) {
   SIDECAR_ENV[k] = process.env[k]
   delete process.env[k]
 }
@@ -464,6 +465,8 @@ function startQuery(firstText, opts = {}, firstImages) {
   }
   // Only the servers above load or answer (a side task has its own lockdown).
   const mcpGuard = opts.noTools === true ? null : applyMcpLockdown(options, send, () => currentQuery)
+  // Production servers ask through the app dialog in every mode, Bypass included.
+  if (opts.noTools !== true) applyServerProtection(options, { raw: SIDECAR_ENV[PROTECTED_ENV], mode: liveMode, pending: pendingPermissions, send })
   const taskTail = opts.noTools === true ? null : createTaskOutputTail({ send, cwd: options.cwd || process.cwd() })
   const resume = opts.resume || process.env.PUPPETEER_RESUME_SESSION
   if (resume) options.resume = resume

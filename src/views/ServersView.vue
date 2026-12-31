@@ -8,7 +8,7 @@ import { computed, nextTick, onActivated, onDeactivated, onMounted, onUnmounted,
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { HardDrive, Plus, RotateCw } from 'lucide-vue-next'
-import { AppSelect, BetaBadge, Button, EmptyState } from '@/components/ui'
+import { AppSelect, Badge, BetaBadge, Button, EmptyState } from '@/components/ui'
 import ListDetailSidebar from '@/components/listDetail/ListDetailSidebar.vue'
 import DetailEmpty from '@/components/listDetail/DetailEmpty.vue'
 import ServerStatusDot from '@/components/servers/ServerStatusDot.vue'
@@ -188,6 +188,8 @@ function duplicate() {
     username: s.username,
     auth_method: s.auth_method,
     tags: s.tags,
+    // A copy of a Production server starts protected; the user can turn it off.
+    protected: s.protected,
   })
 }
 
@@ -452,6 +454,7 @@ async function handleDelete(server: VpsServer) {
         <span class="flex min-w-0 items-center gap-2">
           <ServerStatusDot :dot="dotOf(row)" />
           <span class="min-w-0 truncate text-sm font-medium leading-snug">{{ row.label }}</span>
+          <Badge v-if="row.protected" tone="error" size="xs" class="shrink-0">{{ t('servers.protection.badge') }}</Badge>
         </span>
         <span class="mt-1 truncate pl-4 font-mono text-2xs text-muted-foreground">
           {{ row.username }}@{{ row.host }}:{{ row.port }}

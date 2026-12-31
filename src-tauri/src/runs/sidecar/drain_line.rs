@@ -107,6 +107,7 @@ pub(super) async fn on_line(
                                     engine: (!engine.is_empty()).then(|| engine.clone()),
                                     model: crate::runs::permission::model_of(last_model.as_deref()),
                                     agent: crate::runs::permission::agent_of(&engine, v),
+                                    protected_server: crate::runs::permission::protected_server_of(v),
                                     requested_at: Some(chrono::Utc::now()),
                                     side_of_run_id: crate::runs::side_of::main_of_side(db_pool, run_id).await,
                                     ..Default::default()

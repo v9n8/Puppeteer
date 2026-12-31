@@ -2,7 +2,9 @@
 // `vps_list` / `vps_run` of the built-in `puppeteer` MCP server only reach the
 // live servers linked to the run's Project (`PUPPETEER_PROJECT_ID`): a server of
 // another Project or in the Trash (`servers.deleted_at`) is not listed and is
-// refused before any ssh, and a run with no Project sees none.
+// refused before any ssh, and a run with no Project sees none. A server with
+// Production protection is reachable only with the Claude run's gate
+// (`PUPPETEER_PROTECTED_SERVERS_GATED`, the ids protected at its start).
 //
 // Builds a throwaway DB from every real migration, drives `index.mjs` over stdio,
 // then calls `vpsRun` in-process with a spy in place of ssh to prove a refused
@@ -51,6 +53,9 @@ addServer.run('live-1', 'live', 'live.example.invalid', T0, null);
 addServer.run('other-1', 'other', 'other.example.invalid', T0, null);
 addServer.run('gone-1', 'gone', 'gone.example.invalid', T0, T0);
 addServer.run('shared-1', 'shared', 'shared.example.invalid', T0, null);
+addServer.run('prot-1', 'prod', 'prod.example.invalid', T0, null);
+addServer.run('late-1', 'late', 'late.example.invalid', T0, null);
+db.prepare("UPDATE servers SET protected = 1 WHERE id IN ('prot-1', 'late-1')").run();
 db.prepare("UPDATE servers SET private_key_path = '/tmp/key-path-marker' WHERE id = 'live-1'").run();
 const link = db.prepare('INSERT INTO project_servers (project_id, server_id, role, created_at) VALUES (?, ?, ?, ?)');
 link.run(PROJECT, 'live-1', 'production', T0);
@@ -59,13 +64,17 @@ link.run(OTHER, 'other-1', 'production', T0);
 link.run(PROJECT, 'gone-1', 'production', T0);
 link.run(PROJECT, 'shared-1', 'staging', T0);
 link.run(OTHER, 'shared-1', 'production', T0);
+link.run(PROJECT, 'prot-1', 'production', T0);
+link.run(PROJECT, 'late-1', 'production', T0);
 db.close();
 
 // ---- Drive the server -------------------------------------------------------------
 
 /** `calls` are `[label, method, params]`; `projectId` null runs with the variable unset. */
-function drive(calls, projectId = PROJECT) {
+function drive(calls, projectId = PROJECT, extraEnv = {}) {
   const env = { ...process.env, PUPPETEER_DB_PATH: dbPath, PUPPETEER_MCP_DISABLED_GROUPS: '' };
+  delete env.PUPPETEER_PROTECTED_SERVERS_GATED; // a Codex run unless the case gives one
+  Object.assign(env, extraEnv);
   if (projectId === null) delete env.PUPPETEER_PROJECT_ID;
   else env.PUPPETEER_PROJECT_ID = projectId;
   return new Promise((resolve, reject) => {
@@ -91,9 +100,8 @@ const call = (label, name, args) => [label, 'tools/call', { name, arguments: arg
 const text = (reply) => reply?.result?.content?.[0]?.text ?? '';
 // A refusal is a tool error (`isError`) whose text is the thrown message.
 const refusedWith = (reply, message) => reply?.result?.isError === true && text(reply) === `Error: ${message}`;
-// group_concat has no defined order, so compare a line's roles as a set.
-const rolesOf = (listed, id) =>
-  (listed.split('\n').find((l) => l.includes(`[${id}]`))?.match(/role=([^ ]+)/)?.[1] ?? '').split(',').sort().join(',');
+const GATE = 'PUPPETEER_PROTECTED_SERVERS_GATED';
+const LATE = 'Server late got Production protection after this session started. Start a new session to run commands on it.';
 
 const out = await drive([
   ['tools', 'tools/list', {}],
@@ -104,15 +112,17 @@ const out = await drive([
   call('runGone', 'vps_run', { server_id: 'gone-1', command: 'true' }),
   call('runObject', 'vps_run', { server_id: { id: 'live-1' }, command: 'true' }),
   call('runNoCommand', 'vps_run', { server_id: 'live-1' }),
+  call('runProt', 'vps_run', { server_id: 'prot-1', command: 'true' }),
 ]);
 const listed = text(out.list);
 const lines = listed.split('\n');
 check(lines.filter((l) => l.includes('[live-1]')).length === 1, 'vps_list: a server linked under two roles is one line');
-check(rolesOf(listed, 'live-1') === 'production,staging', 'vps_list: that line lists both roles');
+check(!listed.includes('role='), 'vps_list: no deployment role');
 check(
-  lines.length === 2 && lines.filter((l) => l.includes('[shared-1]')).length === 1 && rolesOf(listed, 'shared-1') === 'staging',
-  'vps_list: a server shared with another project is listed once, with this project\'s role only',
+  lines.length === 2 && lines.filter((l) => l.includes('[shared-1]')).length === 1,
+  'vps_list: a server shared with another project is listed once',
 );
+check(!listed.includes('prot-1') && !listed.includes('protected'), 'vps_list: no gate (Codex), no protected server');
 check(!listed.includes('other-1'), "vps_list: another project's server is not listed");
 check(!listed.includes('gone-1'), 'vps_list: a server in the Trash is not listed');
 check(!listed.includes('key-path-marker'), 'vps_list: no private key path in the reply');
@@ -121,6 +131,17 @@ check(refusedWith(out.runObject, 'server_id is required: pass a server id from v
 check(refusedWith(out.runNoCommand, 'command is required: pass the shell command to run.'), 'vps_run: a missing command is a tool error, no crash');
 check(refusedWith(out.runOther, 'Server not available to this project: other-1'), "vps_run: another project's server is a tool error");
 check(refusedWith(out.runGone, 'Server not available to this project: gone-1'), 'vps_run: a server in the Trash is a tool error');
+check(refusedWith(out.runProt, 'Server not available to this project: prot-1'), 'vps_run: no gate (Codex), a protected server is not available');
+
+const gated = await drive([call('list', 'vps_list', {}), call('runLate', 'vps_run', { server_id: 'late-1', command: 'true' })], PROJECT, { [GATE]: '["prot-1"]' });
+const gatedLines = text(gated.list).split('\n');
+check(
+  gatedLines.some((l) => l.startsWith('- [prot-1] prod — root@prod.example.invalid:22 · agent') && l.endsWith(' · protected')),
+  'vps_list: with the gate, a protected server is listed and marked',
+);
+check(gatedLines.find((l) => l.includes('[live-1]'))?.endsWith(' · protected') === false, 'vps_list: an unprotected server is not marked');
+check(!text(gated.list).includes('role='), 'vps_list: no deployment role with the gate either');
+check(refusedWith(gated.runLate, LATE), 'vps_run: protected after the run started, refused with how to go on');
 
 const tools = Object.fromEntries((out.tools?.result?.tools ?? []).map((t) => [t.name, t]));
 check(
@@ -128,6 +149,7 @@ check(
   'tools/list: vps_list takes no scope argument',
 );
 check(/project/.test(tools.vps_list?.description ?? ''), 'tools/list: vps_list says it lists the project servers');
+check(/`protected`/.test(tools.vps_list?.description ?? '') && !/role/.test(tools.vps_list?.description ?? ''), 'tools/list: vps_list explains the protected mark');
 check(/linked to this session's project/.test(tools.vps_run?.description ?? ''), 'tools/list: vps_run says it only runs on the project servers');
 
 const none = await drive([call('list', 'vps_list', {}), call('run', 'vps_run', { server_id: 'live-1', command: 'true' })], null);
@@ -206,6 +228,32 @@ try {
     'spy: a server shared by two projects runs from both',
   );
   check(!(spyRun({ server_id: 'other-1' }).refused ?? 'key-path-marker').includes('key-path-marker'), 'spy: a refusal echoes no server column');
+
+  // Production protection: only with the gate, and only for the ids it lists.
+  const gatedRun = (id, gate) => {
+    if (gate === undefined) delete process.env[GATE];
+    else process.env[GATE] = gate;
+    try {
+      return spyRun({ server_id: id });
+    } finally {
+      delete process.env[GATE];
+    }
+  };
+  check(gatedRun('prot-1', '["prot-1"]').seen.length === 1, 'spy: a protected server known at start runs once');
+  const UNREADABLE = 'Server prod has Production protection, and this session could not read the list of protected servers. Start a new session to run commands on it.';
+  for (const [gate, label, reason] of [
+    [undefined, 'no gate', 'Server not available to this project: prot-1'],
+    ['', 'empty gate', 'Server not available to this project: prot-1'],
+    ['unavailable', 'unreadable gate', UNREADABLE],
+    ['{"a":1}', 'not a list', UNREADABLE],
+    ['["late-1x"]', 'other ids', 'Server prod got Production protection after this session started. Start a new session to run commands on it.'],
+  ]) {
+    const r = gatedRun('prot-1', gate);
+    check(r.seen.length === 0 && r.refused === reason, `spy: ${label}, a protected server is refused with its reason, no ssh (${r.refused})`);
+  }
+  const late = gatedRun('late-1', '["prot-1"]');
+  check(late.seen.length === 0 && late.refused === LATE, 'spy: protected after the start, refused, no ssh');
+  check(gatedRun('live-1', '[]').seen.length === 1, 'spy: the gate leaves an unprotected server alone');
 
   storeDb().prepare("DELETE FROM project_servers WHERE project_id = ? AND server_id = 'shared-1'").run(PROJECT);
   const unlinked = spyRun({ server_id: 'shared-1' });

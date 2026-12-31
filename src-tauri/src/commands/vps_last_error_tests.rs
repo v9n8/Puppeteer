@@ -48,6 +48,7 @@ fn edit(host: &str, port: i64, username: &str, label: &str) -> UpdateServerPaylo
         private_key_source_path: None,
         tags: None,
         passphrase: None,
+        protected: None,
     }
 }
 

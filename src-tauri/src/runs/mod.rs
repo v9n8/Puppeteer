@@ -87,6 +87,7 @@ pub mod session_watcher;
 pub mod shell_env;
 pub mod side_chat;
 pub mod side_chat_prompt;
+pub mod server_protection;
 pub mod side_of;
 pub mod sidecar;
 pub mod sidecar_path;

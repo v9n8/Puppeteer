@@ -190,7 +190,7 @@ fn builtin_puppeteer_carries_the_disabled_groups() {
     let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
     let db = std::path::Path::new("/tmp/data.db");
     let env = |groups: &[&str]| {
-        let map = super::with_builtin_puppeteer(serde_json::Value::Null, "claude", &launch(), &script, db, "/tmp/p1", groups);
+        let map = super::with_builtin_puppeteer(serde_json::Value::Null, "claude", &launch(), &script, db, "/tmp/p1", groups, "[]");
         map["puppeteer"]["env"].clone()
     };
     assert_eq!(env(&["notes", "vps"])["PUPPETEER_MCP_DISABLED_GROUPS"], "notes,vps");
@@ -203,7 +203,7 @@ fn builtin_puppeteer_tools_are_deferred_on_claude_only() {
     let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
     let db = std::path::Path::new("/tmp/data.db");
     let build = |engine: &str, mcp: serde_json::Value| {
-        super::with_builtin_puppeteer(mcp, engine, &launch(), &script, db, "/tmp/p1", &[])
+        super::with_builtin_puppeteer(mcp, engine, &launch(), &script, db, "/tmp/p1", &[], "[]")
     };
     assert_eq!(build("claude", serde_json::Value::Null)["puppeteer"]["alwaysLoad"], false);
     assert!(build("codex", serde_json::Value::Null)["puppeteer"].get("alwaysLoad").is_none());

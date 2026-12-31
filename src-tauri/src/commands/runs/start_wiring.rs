@@ -184,6 +184,8 @@ fn prepend_shim_path(cmd: &mut Command, shim_dir: &Path) -> Result<(), String> {
 /// put on a command line.
 /// Returns the map (`Null` when empty) and the servers left out: those that
 /// cannot run on this machine (`mcp_preflight`) and those the engine cannot take.
+/// `spawn_gate`: the gate a Claude spawn already got from its protected list
+/// (`server_protection::apply`); None reads it here.
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn assemble_run_mcp(
     app: &AppHandle,
@@ -196,6 +198,7 @@ pub(super) async fn assemble_run_mcp(
     is_conductor: bool,
     permission_mode: &str,
     claude_account: Option<&str>,
+    spawn_gate: Option<&str>,
 ) -> Result<(serde_json::Value, Vec<crate::runs::mcp_blocked::McpSkip>), String> {
     use crate::commands::mcp;
     let launch = mcp::McpLaunch {
@@ -231,6 +234,14 @@ pub(super) async fn assemble_run_mcp(
     skipped.extend(engine_skipped);
     crate::runs::mcp_blocked::on_skipped(app, run_id, &skipped);
     let map = if gates.puppeteer && selection.builtins.contains("puppeteer") {
+        // Only a Claude run reaches protected servers; the MCP server reads the gate.
+        let protected_gate = match crate::runs::server_protection::ProtectedServers::for_engine(engine) {
+            crate::runs::server_protection::ProtectedServers::Include => match spawn_gate {
+                Some(gate) => gate.to_string(),
+                None => crate::runs::server_protection::gate_value(db).await,
+            },
+            crate::runs::server_protection::ProtectedServers::Exclude => String::new(),
+        };
         mcp::with_builtin_puppeteer(
             map,
             engine,
@@ -239,6 +250,7 @@ pub(super) async fn assemble_run_mcp(
             &crate::runs::sidecar::resolve_db_path(app),
             project_path,
             &gates.disabled_groups,
+            &protected_gate,
         )
     } else {
         map
@@ -275,6 +287,8 @@ pub(super) async fn assemble_run_mcp(
 /// Fail-closed: this NEVER sets `GH_TOKEN`/`GITLAB_TOKEN` or AWS secret values
 /// on the sidecar env — credentials only ever reach the real child tool via
 /// shim / credential_process.
+/// `servers`: whether the run's ssh config may hold protected servers.
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn wire_broker(
     app: &AppHandle,
     db: &Db,
@@ -283,6 +297,7 @@ pub(super) async fn wire_broker(
     project_id: &str,
     project_path: &str,
     permission_mode: &str,
+    servers: crate::runs::server_protection::ProtectedServers,
 ) -> Result<(BrokerRunGuard, Option<SshAccessGuard>), String> {
     // The singleton broker (and its socket) were started at app setup and live
     // in managed state. Read its stable socket path.
@@ -355,7 +370,7 @@ pub(super) async fn wire_broker(
     // The shim dir is already on PATH (prepend_shim_path above), so the ssh/scp
     // shims resolve; prepare_ssh_access only adds PUPPETEER_SSH_CONFIG + SSH_AUTH_SOCK.
     // Fail-soft: a genuine setup error degrades to no-ssh rather than aborting.
-    let ssh_access = match ssh_access::prepare_ssh_access(app, db, cmd, run_id, project_id).await {
+    let ssh_access = match ssh_access::prepare_ssh_access(app, db, cmd, run_id, project_id, servers).await {
         Ok(guard) => guard,
         Err(e) => {
             tracing::warn!(

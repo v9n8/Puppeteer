@@ -4,7 +4,15 @@
 
 import { brokerAction, brokerArgv, brokerHost, brokerRisks, isBrokerRequest, type BrokerPromptInfo } from './brokerCommand.ts'
 
-export type PermissionRisk = 'read' | 'write' | 'delete' | 'network'
+/** `production`: a command on a server with Production protection (shown first, in red). */
+export type PermissionRisk = 'production' | 'read' | 'write' | 'delete' | 'network'
+
+/** The server of a request raised by the sidecar's Production protection; both null
+ * when the sidecar could not read the run's list. */
+export interface ProtectedTarget {
+  id: string | null
+  label: string | null
+}
 
 export interface ImpactRequest {
   tool_name: string
@@ -12,6 +20,7 @@ export interface ImpactRequest {
   cwd?: string | null
   once_only?: boolean
   broker?: BrokerPromptInfo | null
+  protected_server?: ProtectedTarget | null
 }
 
 export interface ImpactFile {
@@ -42,6 +51,8 @@ export interface PermissionImpact {
   mcpTool?: string
   /** Only for `vps_run`: the server the command runs on. */
   server?: ImpactServer
+  /** The command runs on a server with Production protection; `label` may be ''. */
+  production?: { label: string }
   risks: PermissionRisk[]
 }
 
@@ -68,7 +79,7 @@ export interface ImpactServer {
   protected: boolean
 }
 
-const RISK_ORDER: PermissionRisk[] = ['read', 'write', 'delete', 'network']
+const RISK_ORDER: PermissionRisk[] = ['production', 'read', 'write', 'delete', 'network']
 
 const READ_TOOLS = new Set(['Read', 'Grep', 'Glob', 'LS', 'NotebookRead'])
 const WRITE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'apply_patch'])
@@ -322,6 +333,11 @@ function shellCommand(input: Record<string, unknown>): string {
 
 /** Risk labels for a request. A request can carry several. */
 export function classifyPermissionRisk(req: ImpactRequest): PermissionRisk[] {
+  const risks = toolRisks(req)
+  return req.protected_server ? sortRisks(new Set<PermissionRisk>([...risks, 'production'])) : risks
+}
+
+function toolRisks(req: ImpactRequest): PermissionRisk[] {
   if (isBrokerRequest(req)) return brokerRisks(req)
   const name = req.tool_name
   const set = new Set<PermissionRisk>()
@@ -421,6 +437,19 @@ function lookupServer(id: string, servers: readonly ImpactServerSource[]): Impac
 /** What the request will touch, in a shape the Impact block can print.
  * `servers` names the server of a `vps_run` request. */
 export function permissionImpact(req: ImpactRequest, servers: readonly ImpactServerSource[] = []): PermissionImpact {
+  return withProduction(toolImpact(req, servers), req)
+}
+
+// Marked by the sidecar's protection hook, or a `vps_run` on a server the store
+// knows as protected (a request from before the hook, or from another path).
+function withProduction(impact: PermissionImpact, req: ImpactRequest): PermissionImpact {
+  const known = impact.server?.found ? impact.server.label : ''
+  const label = req.protected_server ? (req.protected_server.label ?? known) : impact.server?.protected ? known : null
+  if (label === null) return impact
+  return { ...impact, production: { label }, risks: sortRisks(new Set<PermissionRisk>([...impact.risks, 'production'])) }
+}
+
+function toolImpact(req: ImpactRequest, servers: readonly ImpactServerSource[]): PermissionImpact {
   const name = req.tool_name
   const inp = asObject(req.tool_input)
   const risks = classifyPermissionRisk(req)

@@ -14,6 +14,7 @@ import { open } from '@tauri-apps/plugin-dialog'
 import { KeyRound, Upload, X } from 'lucide-vue-next'
 import { Banner, Button, FormField, InfoTip, Input, SegmentedControl } from '@/components/ui'
 import DetailSection from '@/components/listDetail/DetailSection.vue'
+import ServerProtectionField from '@/components/servers/ServerProtectionField.vue'
 import { useToast } from '@/composables/useToast'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { splitTags } from '@/lib/listGroups'
@@ -21,7 +22,7 @@ import { addTags, joinTags } from '@/lib/serverRows'
 import { agentStatusWanted, ENABLE_AGENT_COMMAND, showAgentWarning, type SshAgentStatus } from '@/lib/sshAgentWarning'
 import { useServersStore, type AuthMethod, type VpsServer } from '@/stores/servers'
 
-export type ServerPrefill = Pick<VpsServer, 'label' | 'host' | 'port' | 'username' | 'auth_method' | 'tags'>
+export type ServerPrefill = Pick<VpsServer, 'label' | 'host' | 'port' | 'username' | 'auth_method' | 'tags' | 'protected'>
 
 type Field = 'label' | 'host' | 'port' | 'username' | 'key'
 
@@ -56,6 +57,7 @@ const privateKeySourcePath = ref('')
 const tags = ref<string[]>([])
 const tagInput = ref('')
 const passphrase = ref('')
+const isProtected = ref(false)
 // True for an existing server that already has a stored passphrase; leaving
 // the field blank then keeps it.
 const hasStoredPassphrase = ref(false)
@@ -86,7 +88,7 @@ const agentWarning = computed(() => showAgentWarning(agentStatus.value, {
 function snapshot(): string {
   return JSON.stringify([
     label.value, host.value, String(port.value), username.value, authMethod.value,
-    privateKeyPath.value, privateKeySourcePath.value, joinTags(tags.value), passphrase.value,
+    privateKeyPath.value, privateKeySourcePath.value, joinTags(tags.value), passphrase.value, isProtected.value,
   ])
 }
 
@@ -101,6 +103,7 @@ function applyServer(s: ServerPrefill & Partial<VpsServer>) {
   tags.value = splitTags(s.tags)
   tagInput.value = ''
   passphrase.value = ''
+  isProtected.value = s.protected ?? false
   hasStoredPassphrase.value = s.has_passphrase ?? false
 }
 
@@ -235,6 +238,7 @@ async function handleSave() {
     tags: joinTags(tags.value),
     // Omitted when blank so an existing secret is kept untouched.
     passphrase: passphrase.value.length > 0 ? passphrase.value : null,
+    protected: isProtected.value,
   }
   try {
     if (props.server) {
@@ -386,5 +390,7 @@ async function handleSave() {
         >
       </div>
     </DetailSection>
+
+    <ServerProtectionField v-model="isProtected" />
   </section>
 </template>

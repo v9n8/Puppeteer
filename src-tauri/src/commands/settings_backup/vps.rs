@@ -2,7 +2,9 @@
 //! the Trash (no row, no secret, no project link), an import revives one whose label it brings.
 //! A module of its own because `settings_backup.rs` is over the file-size cap.
 
+use super::Upsert;
 use crate::db::Db;
+use sqlx::sqlite::SqliteRow;
 use sqlx::Row;
 
 #[cfg(test)]
@@ -11,7 +13,12 @@ mod tests;
 
 /// The exported servers; their passphrase and key are read for these rows only.
 pub(super) const EXPORT_SERVERS_SQL: &str = "SELECT id, label, host, port, username, auth_method, \
-     private_key_path, tags FROM servers WHERE deleted_at IS NULL ORDER BY label";
+     private_key_path, tags, protected FROM servers WHERE deleted_at IS NULL ORDER BY label";
+
+/// An imported server new to this machine (binds: id, label, host, port, username,
+/// auth_method, private_key_path, tags, created_at).
+pub(super) const INSERT_SERVER_SQL: &str = "INSERT INTO servers (id, label, host, port, username, auth_method, \
+     private_key_path, tags, status, last_checked_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?)";
 
 /// A project's exported server links (one `?`, the project id).
 pub(super) const PROJECT_LINKS_SQL: &str = "SELECT s.label, ps.role FROM project_servers ps \
@@ -61,4 +68,23 @@ pub(super) async fn live_server_id(db: &Db, label: &str) -> Result<Option<String
         .fetch_optional(db)
         .await
         .map_err(|e| e.to_string())
+}
+
+/// The "Production — always ask" flag of an exported row. Always `Some`: a new
+/// export writes the field, so only a bundle made before it reads `None`.
+pub(super) fn protected_of(row: &SqliteRow) -> Option<bool> {
+    Some(row.get::<i64, _>("protected") != 0)
+}
+
+/// Writes an imported server's flag; `None` (an older bundle) keeps the local
+/// value, so an import never turns protection off by leaving the field out. A
+/// changed flag turns `Unchanged` into `Updated`.
+pub(super) async fn import_protected(
+    db: &Db,
+    id: &str,
+    flag: Option<bool>,
+    outcome: Upsert,
+) -> Result<Upsert, String> {
+    let changed = crate::commands::vps_server_protection::set_flag(db, id, flag).await?;
+    Ok(if changed && outcome == Upsert::Unchanged { Upsert::Updated } else { outcome })
 }

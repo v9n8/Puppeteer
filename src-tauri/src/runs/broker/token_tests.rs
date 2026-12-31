@@ -1,4 +1,5 @@
 use super::*;
+use crate::runs::server_protection::ProtectedServers;
 use sqlx::sqlite::SqlitePoolOptions;
 
 async fn mem_db() -> Db {
@@ -717,7 +718,7 @@ async fn gitlab_accounts_route_by_host() {
 async fn account_context_single_account_is_unchanged() {
     let db = mem_db().await;
     seed_multi_project(&db).await;
-    let ctx = build_account_context(&db, "p2", None).await.unwrap();
+    let ctx = build_account_context(&db, "p2", None, ProtectedServers::Include).await.unwrap();
     assert!(ctx.contains("- GitHub: account \"main\" (@author) on github.com\n"), "{ctx}");
     assert!(!ctx.contains(GIT_ACCOUNT_ENV), "{ctx}");
 }
@@ -726,7 +727,7 @@ async fn account_context_single_account_is_unchanged() {
 async fn account_context_lists_every_enabled_account() {
     let db = mem_db().await;
     seed_multi_project(&db).await;
-    let ctx = build_account_context(&db, "p1", Some("run-task")).await.unwrap();
+    let ctx = build_account_context(&db, "p1", Some("run-task"), ProtectedServers::Include).await.unwrap();
     assert!(
         ctx.contains("- GitHub: account \"main\" (@author) on github.com — default, email author@x.io"),
         "{ctx}"
@@ -734,7 +735,7 @@ async fn account_context_lists_every_enabled_account() {
     assert!(ctx.contains("- GitHub: account \"work\" (@worker) on github.com — email worker@x.io"), "{ctx}");
     assert!(ctx.contains("PUPPETEER_GIT_ACCOUNT=work gh pr list"), "{ctx}");
     // A pinned run defaults to its pin.
-    let ctx = build_account_context(&db, "p1", Some("run-inbox")).await.unwrap();
+    let ctx = build_account_context(&db, "p1", Some("run-inbox"), ProtectedServers::Include).await.unwrap();
     assert!(
         ctx.contains("account \"inbox\" (@asked) on github.com — default, email asked@x.io (this session"),
         "{ctx}"
@@ -761,7 +762,7 @@ async fn account_context_lists_every_enabled_cloud_account() {
     ] {
         sqlx::query(sql).execute(&db).await.unwrap();
     }
-    let ctx = build_account_context(&db, "p1", None).await.unwrap();
+    let ctx = build_account_context(&db, "p1", None, ProtectedServers::Include).await.unwrap();
     assert!(ctx.contains("- AWS: account \"main\" (111111111111) in ap-1 via profile main-sso\n"), "{ctx}");
     assert!(ctx.contains("- AWS: account \"prod\" (222222222222) in us-1 via profile prod-sso — default\n"), "{ctx}");
     assert!(ctx.contains("PUPPETEER_AWS_ACCOUNT=prod aws s3 ls"), "{ctx}");

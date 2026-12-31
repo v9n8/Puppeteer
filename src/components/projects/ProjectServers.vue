@@ -204,6 +204,7 @@ watch(projectId, loadProjectServers, { immediate: true })
                 class="shrink-0"
               >{{ t('projectDetail.enabled') }}</Badge>
               <Badge v-if="server.has_passphrase" tone="neutral" size="xs" class="shrink-0">{{ t('projectDetail.passphrase') }}</Badge>
+              <Badge v-if="server.protected" tone="error" size="xs" class="shrink-0">{{ t('servers.protection.badge') }}</Badge>
             </div>
             <p class="text-2xs text-muted-foreground font-mono truncate mt-0.5">
               {{ server.username }}@{{ server.host }}:{{ server.port }}

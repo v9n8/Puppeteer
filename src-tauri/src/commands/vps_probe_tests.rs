@@ -19,6 +19,7 @@ fn server(auth_method: &str, key: Option<&str>, has_passphrase: bool) -> VpsServ
         last_error_detail: None,
         has_passphrase,
         created_at: String::new(),
+        protected: false,
     }
 }
 

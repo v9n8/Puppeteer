@@ -47,6 +47,7 @@ pub struct VpsServer {
     pub last_error_detail: Option<String>, // redacted end of that test's ssh stderr
     pub has_passphrase: bool, // derived from Keychain, never the value
     pub created_at: String,
+    pub protected: bool,
 }
 
 // No `Debug` derive: this payload holds a secret (`passphrase`), so we never
@@ -67,6 +68,7 @@ pub struct CreateServerPayload {
     pub tags: Option<String>,
     #[serde(default)]
     pub passphrase: Option<String>, // Some(v) → store in Keychain; None → skip
+    pub protected: Option<bool>,
 }
 
 // No `Debug` derive: holds a secret (`passphrase`) — see CreateServerPayload.
@@ -87,6 +89,7 @@ pub struct UpdateServerPayload {
     pub tags: Option<String>,
     #[serde(default)]
     pub passphrase: Option<String>, // None/"" → keep; Some(non-empty) → overwrite
+    pub protected: Option<bool>,
 }
 
 /// Result of a server connection test: `code` says why it failed (`None` when ok) and
@@ -346,10 +349,11 @@ fn prune_imported_private_keys(server_id: &str, keep_path: &str) {
 // ---- Row mapping -----------------------------------------------------------
 
 const SELECT_COLS: &str = "id, label, host, port, username, auth_method, private_key_path, \
-     tags, status, last_checked_at, last_error_code, last_error_detail, created_at";
+     tags, status, last_checked_at, last_error_code, last_error_detail, created_at, protected";
 const PROJECT_SERVER_SELECT_COLS: &str = "servers.id, servers.label, servers.host, servers.port, \
      servers.username, servers.auth_method, servers.private_key_path, servers.tags, servers.status, \
-     servers.last_checked_at, servers.last_error_code, servers.last_error_detail, servers.created_at";
+     servers.last_checked_at, servers.last_error_code, servers.last_error_detail, servers.created_at, \
+     servers.protected";
 
 fn row_to_server(row: &sqlx::sqlite::SqliteRow) -> VpsServer {
     let id: String = row.get("id");
@@ -368,6 +372,7 @@ fn row_to_server(row: &sqlx::sqlite::SqliteRow) -> VpsServer {
         last_error_detail: row.get("last_error_detail"),
         has_passphrase,
         created_at: row.get("created_at"),
+        protected: row.get("protected"),
         id,
     }
 }
@@ -435,8 +440,8 @@ pub async fn create_vps_server(
 
     let insert_result = sqlx::query(
         "INSERT INTO servers (id, label, host, port, username, auth_method, private_key_path, \
-         tags, status, last_checked_at, created_at) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?)",
+         tags, status, last_checked_at, created_at, protected) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)",
     )
     .bind(&id)
     .bind(payload.label.trim())
@@ -447,6 +452,7 @@ pub async fn create_vps_server(
     .bind(&imported_private_key_path)
     .bind(&payload.tags)
     .bind(&now)
+    .bind(payload.protected.unwrap_or(false))
     .execute(db.inner())
     .await;
     if let Err(e) = insert_result {
@@ -523,7 +529,7 @@ pub(crate) async fn update_server(db: &Db, payload: UpdateServerPayload) -> Resu
 
     sqlx::query(
         "UPDATE servers SET label = ?, host = ?, port = ?, username = ?, auth_method = ?, \
-         private_key_path = ?, tags = ?, \
+         private_key_path = ?, tags = ?, protected = COALESCE(?, protected), \
          status = CASE WHEN ? THEN NULL ELSE status END, \
          last_checked_at = CASE WHEN ? THEN NULL ELSE last_checked_at END, \
          last_error_code = CASE WHEN ? THEN NULL ELSE last_error_code END, \
@@ -537,6 +543,7 @@ pub(crate) async fn update_server(db: &Db, payload: UpdateServerPayload) -> Resu
     .bind(&fields.auth_method)
     .bind(&imported_private_key_path)
     .bind(&payload.tags)
+    .bind(payload.protected)
     .bind(retarget)
     .bind(retarget)
     .bind(retarget)
@@ -775,6 +782,7 @@ pub struct ProjectServer {
     pub last_error_detail: Option<String>,
     pub has_passphrase: bool,
     pub created_at: String,
+    pub protected: bool,
     pub role: String,
 }
 
@@ -795,6 +803,7 @@ fn row_to_project_server(row: &sqlx::sqlite::SqliteRow) -> ProjectServer {
         last_error_detail: row.get("last_error_detail"),
         has_passphrase,
         created_at: row.get("created_at"),
+        protected: row.get("protected"),
         role: row.get("role"),
         id,
     }

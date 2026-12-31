@@ -1343,6 +1343,7 @@ pub async fn set_builtin_mcp_enabled(
 /// `disabled_groups` (see [`super::mcp_tool_groups::BuiltinGates`]) are hidden by the server.
 /// `engine` decides whether its tools are deferred (see [`defer_builtin_tools`]).
 /// The GitHub list tools ask the broker, so it gets the broker env and secret.
+#[allow(clippy::too_many_arguments)]
 pub fn with_builtin_puppeteer(
     mcp: serde_json::Value,
     engine: &str,
@@ -1351,6 +1352,7 @@ pub fn with_builtin_puppeteer(
     db_path: &std::path::Path,
     project_path: &str,
     disabled_groups: &[&str],
+    protected_gate: &str,
 ) -> serde_json::Value {
     if !script.exists() {
         return mcp;
@@ -1366,6 +1368,9 @@ pub fn with_builtin_puppeteer(
         env.insert("PUPPETEER_DB_PATH".into(), db_path.to_string_lossy().into());
         env.insert("PUPPETEER_PROJECT_PATH".into(), project_path.into());
         env.insert("PUPPETEER_MCP_DISABLED_GROUPS".into(), disabled_groups.join(",").into());
+        if engine == "claude" {
+            env.insert(crate::runs::server_protection::MCP_GATE_ENV.into(), protected_gate.into());
+        }
         let mut cfg = serde_json::json!({
             "type": "stdio",
             "command": launch.node_bin,

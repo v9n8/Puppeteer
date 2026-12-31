@@ -16,6 +16,7 @@
 use crate::commands::response_styles::{self, ResolvedStyle};
 use crate::db::Db;
 use crate::runs::language_prompt;
+use crate::runs::server_protection::ProtectedServers;
 
 pub const APPEND_ENV: &str = "PUPPETEER_APPEND_SYSTEM_PROMPT";
 pub const SEED_STYLE_ENV: &str = "PUPPETEER_SEED_STYLE";
@@ -66,7 +67,7 @@ pub async fn resume_env(
     style: Option<&ResolvedStyle>,
 ) -> Vec<(&'static str, String)> {
     let account_context =
-        crate::runs::broker::token::build_account_context(db, project_id, Some(run_id)).await;
+        crate::runs::broker::token::build_account_context(db, project_id, Some(run_id), ProtectedServers::Include).await;
     let append = if !resume_session {
         let block = response_styles::resolved_block(style);
         compose_and_record(db, run_id, account_context.as_deref(), framing, block.as_deref()).await

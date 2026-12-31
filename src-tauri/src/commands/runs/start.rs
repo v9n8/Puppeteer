@@ -402,6 +402,7 @@ pub(crate) async fn start_run_inner(
             &project_id,
             &cwd,
             &permission_mode,
+            crate::runs::server_protection::ProtectedServers::for_engine(&engine),
         )
         .await?;
         if let Some(n) = ssh_access.as_ref().and_then(|g| g.notice()) {
@@ -441,6 +442,8 @@ pub(crate) async fn start_run_inner(
         }
         crate::runs::verify_on_stop::apply(db, &mut cmd, is_worker, unattended.is_some(), false).await;
         crate::runs::user_hooks::apply(db, &mut cmd).await;
+        // The built-in MCP server's gate comes from this same read (assemble_run_mcp below).
+        let protected_gate = crate::runs::server_protection::apply(db, &project_id, &mut cmd).await;
         trust.apply(&mut cmd);
         crate::runs::host_session_env::scrub(&mut cmd);
         // Isolate this run to its resolved Claude account profile (clears inherited
@@ -486,6 +489,7 @@ pub(crate) async fn start_run_inner(
                 &db_pool,
                 &project_id,
                 Some(&payload.run_id),
+                crate::runs::server_protection::ProtectedServers::Include,
             )
             .await;
             let mut options = serde_json::json!({
@@ -529,6 +533,7 @@ pub(crate) async fn start_run_inner(
                 conductor_token.is_some(),
                 &permission_mode,
                 claude_account.as_ref().map(|a| a.id.as_str()),
+                Some(&protected_gate),
             )
             .await?;
             mcp_server_count = Some(server_count(&mcp));
@@ -635,6 +640,7 @@ pub(crate) async fn start_run_inner(
         &project_id,
         &cwd,
         &permission_mode,
+        crate::runs::server_protection::ProtectedServers::for_engine(&engine),
     )
     .await?;
     if let Some(n) = ssh_access.as_ref().and_then(|g| g.notice()) {
@@ -671,6 +677,7 @@ pub(crate) async fn start_run_inner(
         conductor_token.is_some(),
         &permission_mode,
         claude_account.as_ref().map(|a| a.id.as_str()),
+        None,
     )
     .await?;
     if !codex_mcp.is_null() {

@@ -222,5 +222,16 @@
     "discard": "Discard",
     "saveHint": "Save (⌘/Ctrl+S)",
     "groupTag": "group"
+  },
+  "protection": {
+    "title": "Protection",
+    "toggle": "Production — always ask before running commands",
+    "hint": "Every command an agent runs on this server (vps_run, or an ssh-like command in a shell: ssh, scp, sftp, rsync, mosh, autossh, sshpass, ssh-copy-id) waits for your approval in every permission mode that can ask, Bypass included; Don't ask refuses it. Each approval covers one command; there is no Always allow.",
+    "codex": "Codex sessions do not get this server.",
+    "limit": "The dangerous-command list only helps spot risk; it is not a security barrier. A command that names the server another way (a variable, a script, another address) is not caught.",
+    "running": "A session that is already running applies a change from its next start.",
+    "badge": "Production",
+    "riskLabel": "Production",
+    "riskLabelOn": "Production · {label}"
   }
 }

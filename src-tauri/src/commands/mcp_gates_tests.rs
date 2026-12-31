@@ -29,7 +29,7 @@ fn builtin(engine: &str, mcp: serde_json::Value, groups: &[&str]) -> serde_json:
     // Any existing file stands in for the server script.
     let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
     let db = std::path::Path::new("/tmp/data.db");
-    with_builtin_puppeteer(mcp, engine, &launch(), &script, db, "/tmp/p1", groups)["puppeteer"].clone()
+    with_builtin_puppeteer(mcp, engine, &launch(), &script, db, "/tmp/p1", groups, r#"["s1"]"#)["puppeteer"].clone()
 }
 
 #[test]
@@ -85,4 +85,16 @@ fn the_builtin_puppeteer_server_reaches_the_broker_on_both_engines() {
         let own = serde_json::json!({ "type": "stdio", "command": "x", "env": { "A": "b" } });
         assert_eq!(builtin(engine, serde_json::json!({ "puppeteer": own.clone() }), &[]), own, "{engine}");
     }
+}
+
+/// Only a Claude run, whose sidecar asks before each command on a protected
+/// server, may see one: its built-in server gets the ids protected at spawn.
+#[test]
+fn the_protected_server_gate_is_set_for_claude_only() {
+    let gate = crate::runs::server_protection::MCP_GATE_ENV;
+    assert_eq!(builtin("claude", serde_json::Value::Null, &[])["env"][gate], r#"["s1"]"#);
+    assert!(builtin("codex", serde_json::Value::Null, &[])["env"].get(gate).is_none());
+    // A user server named `puppeteer` wins the name and never gets the gate.
+    let user = serde_json::json!({ "puppeteer": { "type": "stdio", "command": "mine" } });
+    assert!(builtin("claude", user, &[]).get("env").is_none());
 }

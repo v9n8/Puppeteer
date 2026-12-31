@@ -13,6 +13,7 @@
 
 use crate::commands::response_styles;
 use crate::db::Db;
+use crate::runs::server_protection::ProtectedServers;
 use crate::runs::{language_prompt, standing_prompt};
 
 /// The composed developer instructions of a Codex spawn.
@@ -40,7 +41,7 @@ pub async fn codex_env(
     framing: Option<&str>,
     style: Option<&str>,
 ) -> Vec<(&'static str, String)> {
-    let account = crate::runs::broker::token::build_account_context(db, project_id, Some(run_id)).await;
+    let account = crate::runs::broker::token::build_account_context(db, project_id, Some(run_id), ProtectedServers::Exclude).await;
     let lang = language_prompt::app_language(db).await;
     let standing = format!("{}\n\n{}", standing_prompt::codex_standing_blocks(), language_prompt::block(lang));
     if new_thread {

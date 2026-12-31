@@ -360,6 +360,7 @@ mod tests {
             last_error_detail: Some("old detail".into()),
             has_passphrase: false,
             created_at: "c".into(),
+            protected: false,
         }
     }
 

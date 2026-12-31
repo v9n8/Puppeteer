@@ -260,6 +260,7 @@ jobs:
           run sidecar test-usage-capture.mjs
           run sidecar test-mcp-guard.mjs
           run sidecar test-connector-access.mjs
+          run sidecar test-server-protection.mjs
           run sidecar test-mcp-probe.mjs
           run sidecar test-model-list.mjs
           run sidecar test-routing-hook.mjs
@@ -276,6 +277,8 @@ jobs:
           run sidecar test-guard-cli.mjs
           # A project agent's permissionMode against the same real CLI and fake API.
           run sidecar test-agent-mode-cli.mjs
+          # Production protection's hook answers (Bypass included) against the same real CLI and fake API.
+          run sidecar test-server-protection-cli.mjs
           run sidecar test-reconfigure.mjs
           run sidecar test-fatal-exit.mjs
           run sidecar test-error-text.mjs
