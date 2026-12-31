@@ -117,6 +117,7 @@
     "rereviewPromptSaveFailed": "Không lưu được prompt review lại."
   },
   "remote": {
+    "revokeIncomplete": "Một vài bước chưa xong. Mở tab Hoạt động để xem chuyện gì đã xảy ra, rồi thử lại.",
     "loadFailed": "Không tải được thiết lập Remote.",
     "saveFailed": "Không lưu được thiết lập Remote.",
     "masterClearFailed": "Không xoá được mật khẩu chính.",

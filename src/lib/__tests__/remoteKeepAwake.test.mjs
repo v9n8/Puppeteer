@@ -12,21 +12,24 @@ test('the setting key matches remote::KEY_KEEP_AWAKE', () => {
   assert.match(rust, new RegExp(`pub const KEY_KEEP_AWAKE: &str = "${KEEP_AWAKE_SETTING}";`))
 })
 
-test('the Remote Control card renders the switch from the status and saves through the store', () => {
-  const vue = read('../../components/remote/RemoteControlSettings.vue')
-  assert.match(vue, /search-id="devices-remoteKeepAwake"/)
-  assert.match(vue, /status\.value\?\.keep_awake \?\? false/)
+test('the keep-awake row renders the switch from the status and saves through the store', () => {
+  const vue = read('../../components/remote/RemoteKeepAwakeRow.vue')
+  assert.match(vue, /store\.status\?\.keep_awake \?\? false/)
   assert.match(vue, /store\.setKeepAwake\(/)
+  assert.match(vue, /:label="t\('remote\.settingsTab\.computer\.keepAwake'\)"/)
+  // Shown on Overview (This computer) and in Settings › Computer.
+  assert.match(read('../../components/remote/RemoteComputerCard.vue'), /<RemoteKeepAwakeRow \/>/)
+  assert.match(read('../../components/remote/RemoteSettingsTab.vue'), /<RemoteKeepAwakeRow \/>/)
   const store = read('../../stores/remoteControl.ts')
   assert.match(store, /invoke\('update_setting', \{ key: KEEP_AWAKE_SETTING, value: String\(on\) \}\)/)
 })
 
 test('the label and hint exist in en and vi and never say "Mac"', () => {
   for (const lang of ['en', 'vi']) {
-    const s = JSON.parse(read(`../../i18n/locales/${lang}/remote.json`)).settings
+    const s = JSON.parse(read(`../../i18n/locales/${lang}/remote.json`)).settingsTab.computer
     for (const key of ['keepAwake', 'keepAwakeHint']) {
-      assert.ok(s[key]?.trim(), `${lang}: remote.settings.${key}`)
-      assert.doesNotMatch(s[key], /\bMac\b/, `${lang}: remote.settings.${key}`)
+      assert.ok(s[key]?.trim(), `${lang}: remote.settingsTab.computer.${key}`)
+      assert.doesNotMatch(s[key], /\bMac\b/, `${lang}: remote.settingsTab.computer.${key}`)
     }
   }
 })

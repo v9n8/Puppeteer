@@ -39,7 +39,6 @@ export const VUE_INVOKE_BASELINE = [
   'src/components/projects/ProjectDetailPane.vue',
   'src/components/projects/ProjectLibrary.vue',
   'src/components/projects/ProjectWorktreeScripts.vue',
-  'src/components/remote/DeviceRelaySettings.vue',
   'src/components/remote/RemotePushSettings.vue',
   'src/components/sessions/LimitResumeChip.vue',
   'src/components/sessions/LinkedSessionsMenu.vue',

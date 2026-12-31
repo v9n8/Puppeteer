@@ -1,4 +1,4 @@
-// The "accept old controller pages" switch in Settings → Devices: whether
+// The "accept old controller pages" switch in Remote control › Settings › Security: whether
 // password logins still take the PBKDF2 salt every Host shared before each one
 // got its own. Pure so it can be unit-tested.
 

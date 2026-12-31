@@ -9,42 +9,6 @@
     "failed": "Chưa thu hồi xong: {error}"
   },
   "settings": {
-    "title": "Remote Control",
-    "connected": "Đã kết nối",
-    "reconnecting": "Đang kết nối lại…",
-    "waiting": "Đang chờ",
-    "off": "Tắt",
-    "intro": "Điều khiển host này từ thiết bị từ xa thông qua relay tự vận hành của bạn. Relay chỉ nhìn thấy lưu lượng đã mã hóa đầu cuối.",
-    "enable": "Bật Remote Control",
-    "keepAwake": "Giữ máy thức khi Remote Control bật",
-    "keepAwakeHint": "Máy không tự ngủ khi rảnh, để điện thoại không mất kết nối. Màn hình vẫn tắt được; gập máy thì máy vẫn ngủ.",
-    "state": {
-      "connected": "Đã kết nối tới thiết bị điều khiển.",
-      "running": "Đang chạy — chờ thiết bị kết nối.",
-      "needsRelay": "Lưu Relay URL ở thẻ phía trên trước khi bật.",
-      "off": "Đang tắt. Bật lên để cho phép điều khiển từ xa."
-    },
-    "relayUrl": "Relay URL",
-    "relayUrlPlaceholder": "wss://relay.example.com/ws",
-    "authToken": "Auth token",
-    "saved": "(đã lưu)",
-    "authTokenPlaceholder": "Để trống để giữ token hiện tại",
-    "authTokenHint": "Lưu trong keychain của hệ điều hành, không bao giờ lưu dạng thô trên đĩa.",
-    "deviceName": "Tên thiết bị này",
-    "deviceNamePlaceholder": "vd. mac-mini",
-    "deviceNameHint": "Chữ thường, số và '-' (tối đa 32 ký tự). Nhập tên này cùng mật khẩu chính để đăng nhập vào máy này từ web controller. Giúp nhiều host dùng chung một relay.",
-    "masterPassword": "Mật khẩu chính",
-    "set": "(đã đặt)",
-    "masterPasswordReplace": "Nhập mật khẩu mới để thay thế mật khẩu hiện tại",
-    "masterPasswordSet": "Tuỳ chọn: đăng nhập từ trình duyệt mà không cần QR",
-    "masterPasswordHint": "Nhập mật khẩu này trên điện thoại thay cho mã OTP. Lưu trong keychain của hệ điều hành. Cố định — chỉ dùng nếu bạn là người dùng duy nhất. Đổi hoặc xoá mật khẩu sẽ đăng xuất mọi thiết bị đã đăng nhập.",
-    "legacySalt": "Chấp nhận trang điều khiển cũ",
-    "legacySaltHint": "Trang web controller cũ đăng nhập bằng salt mà mọi Puppeteer dùng chung trước khi mỗi máy có salt riêng. Mục này nay mặc định tắt, nên trang như vậy bị từ chối cho tới khi được tải lại. Chỉ bật khi bạn vẫn cần dùng trang cũ. Relay vẫn có thể bỏ salt của máy khỏi lời mời đăng nhập; khi đó máy này từ chối lần đăng nhập ấy.",
-    "loginSlotTaken": "Không đăng nhập bằng mật khẩu được: một thiết bị khác trên relay này đã dùng tên đăng nhập này. Hãy đặt \"Tên thiết bị này\" khác ở trên.",
-    "legacySaltNoSalt": "Dùng được sau lần đăng nhập đầu tiên bằng mật khẩu chính: khi đó máy này tạo salt riêng.",
-    "saveSettings": "Lưu cài đặt",
-    "checkRelay": "Kiểm tra relay",
-    "checkingRelay": "Đang kiểm tra…",
     "relayCheck": {
       "accepted": "Kết nối được ({ms} ms) · token được nhận",
       "rejected": "Kết nối được ({ms} ms) · relay từ chối token ({code})",
@@ -53,44 +17,16 @@
       "notChecked": "Kết nối được ({ms} ms) · chưa có token để kiểm",
       "failed": "Không kết nối được: {error}"
     },
-    "hostLabel": "host: {id}",
-    "perRunHint": "Ghép điện thoại từ chấm Remote ở thanh bên, hoặc bằng nút \"Ghép điện thoại\". Trên điện thoại, nhập mã ghép đôi hiện trên máy tính này, hoặc mật khẩu chính nếu bạn đã đặt.",
-    "remote": "Remote",
-    "masterPasswordInline": "mật khẩu chính",
-    "auditLog": "Nhật ký kiểm toán",
     "refreshAuditFailed": "Không làm mới được nhật ký: {error}",
     "clearLog": "Xóa nhật ký",
-    "table": {
-      "time": "Thời gian",
-      "action": "Hành động",
-      "result": "Kết quả",
-      "run": "Run"
-    },
-    "noActivity": "Chưa ghi nhận hoạt động từ xa nào.",
-    "confirmClearMaster": {
-      "title": "Xóa mật khẩu chính",
-      "message": "Xóa mật khẩu chính đã lưu?\nBạn sẽ dùng lại mã OTP cho mỗi lần tham gia.",
-      "confirmLabel": "Xóa"
-    },
     "confirmClearAudit": {
       "title": "Xóa nhật ký kiểm toán",
       "message": "Xóa vĩnh viễn tất cả bản ghi kiểm toán remote-control?\nKhông thể hoàn tác.",
       "confirmLabel": "Xóa nhật ký"
     },
     "toast": {
-      "relayRequired": "Relay URL là bắt buộc",
-      "settingsSaved": "Đã lưu cài đặt relay",
-      "disabled": "Đã tắt Remote Control",
-      "enabled": "Đã bật Remote Control",
-      "masterCleared": "Đã xóa mật khẩu chính",
       "auditCleared": "Đã xóa {count} bản ghi kiểm toán",
-      "auditAlreadyEmpty": "Nhật ký kiểm toán đã trống",
-      "deviceNameInvalid": "Tên thiết bị: chỉ dùng chữ thường, số và '-' (tối đa 32 ký tự)",
-      "masterTooShort": "Mật khẩu chính: cần ít nhất {min} ký tự"
-    },
-    "identity": {
-      "title": "Thiết bị này & Relay",
-      "intro": "Dùng cho Điều khiển từ xa. Web controller nhập tên thiết bị và mật khẩu chính này để điều khiển máy này."
+      "auditAlreadyEmpty": "Nhật ký kiểm toán đã trống"
     }
   },
   "activity": {
@@ -146,6 +82,10 @@
       "revoke_all": {
         "accepted": "Đã thu hồi tất cả điện thoại",
         "rejected": "Không thu hồi được điện thoại"
+      },
+      "clear_auth_token": {
+        "accepted": "Đã xoá token relay",
+        "rejected": "Không xoá được token relay"
       }
     },
     "command": {
@@ -266,6 +206,195 @@
       "title": "Ghép điện thoại khác?",
       "message": "Ghép điện thoại mới sẽ đăng xuất điện thoại đã ghép.",
       "confirmLabel": "Ghép điện thoại"
+    }
+  },
+  "page": {
+    "title": "Điều khiển từ xa",
+    "betaTip": "Beta: cần relay do bạn tự cài.",
+    "tablistLabel": "Các mục Điều khiển từ xa",
+    "tabs": {
+      "overview": "Tổng quan",
+      "activity": "Hoạt động",
+      "settings": "Cài đặt"
+    },
+    "chip": {
+      "paused": "Đang tạm dừng",
+      "notRunning": "Không chạy",
+      "connecting": "Đang kết nối…",
+      "relayLost": "Mất kết nối relay",
+      "connected": "Đã kết nối",
+      "phone": "Điện thoại đang kết nối"
+    },
+    "loading": "Đang tải…",
+    "loadFailed": "Không đọc được trạng thái Điều khiển từ xa.",
+    "retry": "Thử lại",
+    "paused": {
+      "text": "Đang tạm dừng: điện thoại không vào được máy tính này.",
+      "turnOn": "Bật lại"
+    },
+    "toast": {
+      "turnedOn": "Đã bật Điều khiển từ xa",
+      "turnedOff": "Đã tắt Điều khiển từ xa",
+      "turnOnFailed": "Không bật được Điều khiển từ xa",
+      "turnOffFailed": "Không tắt được Điều khiển từ xa",
+      "phonePaired": "Đã ghép điện thoại"
+    }
+  },
+  "intro": {
+    "title": "Dùng Puppeteer từ điện thoại",
+    "lead": "Xem các Session đang chạy và gửi lệnh từ điện thoại, khi bạn không ngồi ở máy.",
+    "diagram": {
+      "computer": "Máy tính này",
+      "computerLine": "Chạy các Session của bạn.",
+      "relay": "Relay",
+      "relayLine": "Máy chủ trung gian (relay) trên VPS của bạn, chỉ chuyển tin.",
+      "phone": "Điện thoại",
+      "phoneLine": "Mở một trang web để xem và gửi lệnh.",
+      "encrypted": "Nội dung được mã hoá, relay không đọc được.",
+      "summary": "Máy tính này và điện thoại nói chuyện qua relay do bạn tự cài. Relay chuyển tin đã mã hoá và không đọc được nội dung."
+    },
+    "prepare": {
+      "title": "Bạn cần chuẩn bị",
+      "relay": "Một relay trên VPS của bạn",
+      "relayLink": "Cài relay bằng một lệnh",
+      "phone": "Một điện thoại có trình duyệt"
+    },
+    "start": "Bắt đầu thiết lập"
+  },
+  "setup": {
+    "stepper": {
+      "label": "Các bước thiết lập",
+      "relay": "Relay",
+      "computer": "Máy tính này",
+      "pair": "Ghép điện thoại",
+      "done": "xong"
+    },
+    "back": "Quay lại",
+    "exit": "Thoát thiết lập",
+    "relay": {
+      "title": "Kết nối tới relay",
+      "url": "Relay URL",
+      "urlPlaceholder": "wss://relay.example.com/ws",
+      "token": "Token",
+      "tokenPlaceholder": "Dán token vào đây",
+      "tokenSavedPlaceholder": "Đã lưu. Để trống để giữ token cũ.",
+      "urlRequired": "Hãy nhập Relay URL.",
+      "tokenRequired": "Hãy nhập token của relay.",
+      "check": "Kiểm tra và tiếp tục",
+      "checking": "Đang kiểm tra…",
+      "continueAnyway": "Vẫn tiếp tục",
+      "checkFailed": "Không kiểm tra được relay.",
+      "help": {
+        "title": "Lấy hai dòng này ở đâu?",
+        "intro": "Script cài relay in ra hai dòng này ở cuối:",
+        "urlLine": "Relay URL: wss://relay.example.com/ws",
+        "tokenLine": "Token: <một chuỗi ngẫu nhiên dài>",
+        "mistakes": "Lỗi hay gặp",
+        "notWss": "URL phải bắt đầu bằng wss://.",
+        "wrongToken": "Token bị thiếu hoặc thừa ký tự.",
+        "notRunning": "Relay chưa chạy. Kiểm tra trên VPS bằng docker compose ps."
+      }
+    },
+    "computer": {
+      "title": "Đặt tên máy tính này",
+      "name": "Tên máy tính này",
+      "namePlaceholder": "ví dụ: mac-mini",
+      "nameHint": "Chữ thường, số và \"-\", tối đa 32 ký tự. Giúp nhiều máy tính dùng chung một relay.",
+      "nameInvalid": "Chỉ dùng chữ thường, số và \"-\" (tối đa 32 ký tự).",
+      "password": "Mật khẩu chính (tuỳ chọn)",
+      "passwordHint": "Dùng để đăng nhập từ trình duyệt mà không cần mã QR. Ít nhất {min} ký tự.",
+      "passwordTooShort": "Hãy dùng ít nhất {min} ký tự.",
+      "skip": "Bỏ qua",
+      "continue": "Tiếp tục"
+    },
+    "pair": {
+      "title": "Bật và ghép điện thoại",
+      "enabling": "Đang bật…",
+      "enableFailed": "Không bật được Điều khiển từ xa."
+    }
+  },
+  "overview": {
+    "pair": {
+      "title": "Ghép điện thoại",
+      "stepsLabel": "Cách ghép",
+      "step1": "Mở camera điện thoại",
+      "step2": "Quét mã",
+      "step3": "Nhập mã 6 số"
+    },
+    "phone": {
+      "title": "Điện thoại",
+      "controlling": "Đang điều khiển · Session {name}",
+      "controllingUnnamed": "Đang điều khiển máy tính này"
+    },
+    "recent": {
+      "seeAll": "Xem tất cả hoạt động"
+    },
+    "computer": {
+      "title": "Máy tính này",
+      "allow": "Cho phép điều khiển từ xa",
+      "allowHint": "Tắt là ngừng kết nối relay.",
+      "relay": "Relay: {host}"
+    },
+    "toast": {
+      "disconnected": "Đã ngắt tạm điện thoại",
+      "disconnectFailed": "Không ngắt được điện thoại",
+      "pairAnotherFailed": "Không đăng xuất được điện thoại đã ghép"
+    }
+  },
+  "settingsTab": {
+    "groups": {
+      "connection": "Kết nối",
+      "security": "Bảo mật",
+      "notifications": "Thông báo",
+      "computer": "Máy tính",
+      "danger": "Vùng nguy hiểm"
+    },
+    "connection": {
+      "save": "Lưu",
+      "saved": "Đã lưu Relay URL và token",
+      "check": "Kiểm tra relay",
+      "checking": "Đang kiểm tra…",
+      "nameSave": "Lưu tên",
+      "nameSaved": "Đã lưu tên máy tính",
+      "computerId": "Mã máy: {id}",
+      "loginSlotTaken": "Không đăng nhập bằng mật khẩu được: một máy tính khác trên relay này đang dùng cùng tên. Hãy chọn tên khác."
+    },
+    "security": {
+      "password": "Mật khẩu chính",
+      "passwordHint": "Đăng nhập từ trình duyệt bằng mật khẩu này thay cho mã ghép đôi. Ít nhất {min} ký tự. Đổi hoặc xoá mật khẩu sẽ đăng xuất mọi điện thoại đã đăng nhập.",
+      "placeholderNew": "Đặt mật khẩu chính",
+      "placeholderReplace": "Nhập mật khẩu mới để thay mật khẩu hiện tại",
+      "isSet": "Đã đặt mật khẩu chính.",
+      "save": "Lưu mật khẩu",
+      "saved": "Đã lưu mật khẩu chính",
+      "clear": "Xoá mật khẩu",
+      "cleared": "Đã xoá mật khẩu chính",
+      "confirmClear": {
+        "title": "Xoá mật khẩu chính?",
+        "message": "Sau đó điện thoại đăng nhập lại bằng mã ghép đôi. Mọi điện thoại đã đăng nhập sẽ bị đăng xuất.",
+        "confirmLabel": "Xoá mật khẩu"
+      },
+      "legacySalt": "Chấp nhận trang điều khiển cũ",
+      "legacySaltHint": "Trang điều khiển cũ đăng nhập theo cách mọi Puppeteer dùng trước khi mỗi máy tính có salt riêng. Tuỳ chọn này mặc định tắt, nên trang như vậy bị từ chối cho tới khi tải lại. Chỉ bật khi bạn vẫn cần trang cũ."
+    },
+    "computer": {
+      "keepAwake": "Giữ máy tính này thức khi Điều khiển từ xa bật",
+      "keepAwakeHint": "Máy không tự ngủ khi rảnh, để điện thoại không mất kết nối. Màn hình vẫn tắt được; gập máy thì máy vẫn ngủ."
+    },
+    "danger": {
+      "revokeAll": "Thu hồi tất cả…",
+      "revokeAllHint": "Đăng xuất mọi điện thoại, ngừng thông báo tới chúng và xoá mật khẩu chính.",
+      "revoked": "Đã đăng xuất mọi điện thoại",
+      "revokedWithPassword": "Đã đăng xuất mọi điện thoại và xoá mật khẩu chính",
+      "deleteToken": "Xoá token relay",
+      "deleteTokenHint": "Máy tính này ngừng kết nối relay cho tới khi bạn nhập lại token.",
+      "confirmDeleteToken": {
+        "title": "Xoá token relay?",
+        "message": "Máy tính này ngừng kết nối relay. Relay URL vẫn được giữ. Muốn dùng lại Điều khiển từ xa, hãy thiết lập lại với token.",
+        "confirmLabel": "Xoá token"
+      },
+      "tokenDeleted": "Đã xoá token relay",
+      "deleteTokenFailed": "Không xoá được token relay"
     }
   },
   "push": {

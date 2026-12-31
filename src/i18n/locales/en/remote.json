@@ -9,42 +9,6 @@
     "failed": "Revoke all did not finish: {error}"
   },
   "settings": {
-    "title": "Remote Control",
-    "connected": "Connected",
-    "reconnecting": "Reconnecting…",
-    "waiting": "Waiting",
-    "off": "Off",
-    "intro": "Control this host from a remote device through your self-hosted relay. The relay only ever sees end-to-end encrypted traffic.",
-    "enable": "Enable Remote Control",
-    "keepAwake": "Keep the computer awake while Remote Control is on",
-    "keepAwakeHint": "The computer won't sleep when idle, so your phone stays connected. The display can still turn off; closing the lid still sleeps.",
-    "state": {
-      "connected": "Connected to a controller device.",
-      "running": "Running — waiting for a device to connect.",
-      "needsRelay": "Save a Relay URL in the card above first.",
-      "off": "Off. Turn on to allow remote control."
-    },
-    "relayUrl": "Relay URL",
-    "relayUrlPlaceholder": "wss://relay.example.com/ws",
-    "authToken": "Auth token",
-    "saved": "(saved)",
-    "authTokenPlaceholder": "Leave blank to keep the current token",
-    "authTokenHint": "Stored in the OS keychain, never on disk in cleartext.",
-    "deviceName": "This device name",
-    "deviceNamePlaceholder": "e.g. mac-mini",
-    "deviceNameHint": "Lowercase letters, digits and '-' (up to 32). Entered with the master password to sign in to this machine from the web controller. Lets several hosts share one relay.",
-    "masterPassword": "Master password",
-    "set": "(set)",
-    "masterPasswordReplace": "Enter a new password to replace the current one",
-    "masterPasswordSet": "Optional: sign in from a browser without the QR",
-    "masterPasswordHint": "Enter it on your phone instead of the OTP code. Stored in the OS keychain. Fixed — only use it if you are the sole user. Changing or clearing it signs out every device signed in so far.",
-    "legacySalt": "Accept old controller pages",
-    "legacySaltHint": "Old web controller pages sign in with the salt every Puppeteer shared before each device got its own. This is now off by default, so such a page is refused until it is reloaded. Turn it on only if you still need one. A relay can still remove this device's salt from the offer; this machine then refuses that sign-in.",
-    "loginSlotTaken": "Password sign-in is unavailable: another device on this relay already uses this sign-in name. Set a different \"This device name\" above.",
-    "legacySaltNoSalt": "Available after the first sign-in with the master password: this device makes its own salt then.",
-    "saveSettings": "Save settings",
-    "checkRelay": "Check relay",
-    "checkingRelay": "Checking…",
     "relayCheck": {
       "accepted": "Reachable ({ms} ms) · token accepted",
       "rejected": "Reachable ({ms} ms) · relay rejected the token ({code})",
@@ -53,44 +17,16 @@
       "notChecked": "Reachable ({ms} ms) · no token to check yet",
       "failed": "Could not connect: {error}"
     },
-    "hostLabel": "host: {id}",
-    "perRunHint": "Pair a phone from the Remote dot in the sidebar, or with the \"Pair a phone\" button. On the phone, enter the pairing code shown on this computer, or your master password if you set one.",
-    "remote": "Remote",
-    "masterPasswordInline": "master password",
-    "auditLog": "Audit log",
     "refreshAuditFailed": "Could not refresh the audit log: {error}",
     "clearLog": "Clear log",
-    "table": {
-      "time": "Time",
-      "action": "Action",
-      "result": "Result",
-      "run": "Run"
-    },
-    "noActivity": "No remote activity recorded yet.",
-    "confirmClearMaster": {
-      "title": "Clear master password",
-      "message": "Remove the saved master password?\nYou will use the per-join OTP code again.",
-      "confirmLabel": "Clear"
-    },
     "confirmClearAudit": {
       "title": "Clear audit log",
       "message": "Permanently delete all remote-control audit entries?\nThis cannot be undone.",
       "confirmLabel": "Clear log"
     },
     "toast": {
-      "relayRequired": "Relay URL is required",
-      "settingsSaved": "Relay settings saved",
-      "disabled": "Remote Control disabled",
-      "enabled": "Remote Control enabled",
-      "masterCleared": "Master password cleared",
       "auditCleared": "Cleared {count} audit entries",
-      "auditAlreadyEmpty": "Audit log is already empty",
-      "deviceNameInvalid": "Device name: use only lowercase letters, digits and '-' (up to 32)",
-      "masterTooShort": "Master password: use at least {min} characters"
-    },
-    "identity": {
-      "title": "This device & relay",
-      "intro": "Used by Remote Control. The web controller enters this device name and master password to control this machine."
+      "auditAlreadyEmpty": "Audit log is already empty"
     }
   },
   "activity": {
@@ -146,6 +82,10 @@
       "revoke_all": {
         "accepted": "Revoked all phones",
         "rejected": "Could not revoke the phones"
+      },
+      "clear_auth_token": {
+        "accepted": "Deleted the relay token",
+        "rejected": "Could not delete the relay token"
       }
     },
     "command": {
@@ -266,6 +206,195 @@
       "title": "Pair another phone?",
       "message": "Pairing a new phone signs out the paired one.",
       "confirmLabel": "Pair a phone"
+    }
+  },
+  "page": {
+    "title": "Remote control",
+    "betaTip": "Beta: needs a relay you host yourself.",
+    "tablistLabel": "Remote control sections",
+    "tabs": {
+      "overview": "Overview",
+      "activity": "Activity",
+      "settings": "Settings"
+    },
+    "chip": {
+      "paused": "Paused",
+      "notRunning": "Not running",
+      "connecting": "Connecting…",
+      "relayLost": "Relay connection lost",
+      "connected": "Connected",
+      "phone": "Phone connected"
+    },
+    "loading": "Loading…",
+    "loadFailed": "Could not read the Remote control state.",
+    "retry": "Try again",
+    "paused": {
+      "text": "Paused: your phone cannot reach this computer.",
+      "turnOn": "Turn back on"
+    },
+    "toast": {
+      "turnedOn": "Remote control is on",
+      "turnedOff": "Remote control is off",
+      "turnOnFailed": "Could not turn on Remote control",
+      "turnOffFailed": "Could not turn off Remote control",
+      "phonePaired": "Phone paired"
+    }
+  },
+  "intro": {
+    "title": "Use Puppeteer from your phone",
+    "lead": "See running Sessions and send commands from your phone when you are away from this computer.",
+    "diagram": {
+      "computer": "This computer",
+      "computerLine": "Runs your Sessions.",
+      "relay": "Relay",
+      "relayLine": "A go-between server (relay) on your own VPS. It only passes messages along.",
+      "phone": "Phone",
+      "phoneLine": "Opens a web page to watch and send commands.",
+      "encrypted": "Content is encrypted; the relay cannot read it.",
+      "summary": "This computer and your phone talk through a relay you host. The relay passes encrypted messages and cannot read them."
+    },
+    "prepare": {
+      "title": "You need",
+      "relay": "A relay on your own VPS",
+      "relayLink": "Install a relay with one command",
+      "phone": "A phone with a web browser"
+    },
+    "start": "Start setup"
+  },
+  "setup": {
+    "stepper": {
+      "label": "Setup steps",
+      "relay": "Relay",
+      "computer": "This computer",
+      "pair": "Pair a phone",
+      "done": "done"
+    },
+    "back": "Back",
+    "exit": "Exit setup",
+    "relay": {
+      "title": "Connect to your relay",
+      "url": "Relay URL",
+      "urlPlaceholder": "wss://relay.example.com/ws",
+      "token": "Token",
+      "tokenPlaceholder": "Paste the token",
+      "tokenSavedPlaceholder": "Saved. Leave blank to keep it.",
+      "urlRequired": "Enter the relay URL.",
+      "tokenRequired": "Enter the relay token.",
+      "check": "Check and continue",
+      "checking": "Checking…",
+      "continueAnyway": "Continue anyway",
+      "checkFailed": "Could not check the relay.",
+      "help": {
+        "title": "Where do I get these two lines?",
+        "intro": "The relay install script prints them at the end:",
+        "urlLine": "Relay URL: wss://relay.example.com/ws",
+        "tokenLine": "Token: <a long random value>",
+        "mistakes": "Common mistakes",
+        "notWss": "The URL must start with wss://.",
+        "wrongToken": "The token is missing a character or has an extra one.",
+        "notRunning": "The relay is not running. Check it on your VPS with docker compose ps."
+      }
+    },
+    "computer": {
+      "title": "Name this computer",
+      "name": "This computer's name",
+      "namePlaceholder": "e.g. mac-mini",
+      "nameHint": "Lowercase letters, digits and \"-\", up to 32. Lets several computers share one relay.",
+      "nameInvalid": "Use only lowercase letters, digits and \"-\" (up to 32).",
+      "password": "Master password (optional)",
+      "passwordHint": "Lets you sign in from a browser without the QR code. At least {min} characters.",
+      "passwordTooShort": "Use at least {min} characters.",
+      "skip": "Skip",
+      "continue": "Continue"
+    },
+    "pair": {
+      "title": "Turn on and pair a phone",
+      "enabling": "Turning on…",
+      "enableFailed": "Could not turn on Remote control."
+    }
+  },
+  "overview": {
+    "pair": {
+      "title": "Pair a phone",
+      "stepsLabel": "How to pair",
+      "step1": "Open your phone camera",
+      "step2": "Scan the code",
+      "step3": "Enter the 6-digit code"
+    },
+    "phone": {
+      "title": "Phone",
+      "controlling": "Controlling · Session {name}",
+      "controllingUnnamed": "Controlling this computer"
+    },
+    "recent": {
+      "seeAll": "See all activity"
+    },
+    "computer": {
+      "title": "This computer",
+      "allow": "Allow remote control",
+      "allowHint": "Off stops the relay connection.",
+      "relay": "Relay: {host}"
+    },
+    "toast": {
+      "disconnected": "Phone disconnected for now",
+      "disconnectFailed": "Could not disconnect the phone",
+      "pairAnotherFailed": "Could not sign out the paired phone"
+    }
+  },
+  "settingsTab": {
+    "groups": {
+      "connection": "Connection",
+      "security": "Security",
+      "notifications": "Notifications",
+      "computer": "Computer",
+      "danger": "Danger zone"
+    },
+    "connection": {
+      "save": "Save",
+      "saved": "Relay URL and token saved",
+      "check": "Check relay",
+      "checking": "Checking…",
+      "nameSave": "Save name",
+      "nameSaved": "Computer name saved",
+      "computerId": "Computer ID: {id}",
+      "loginSlotTaken": "Password sign-in is unavailable: another computer on this relay uses the same name. Choose a different name."
+    },
+    "security": {
+      "password": "Master password",
+      "passwordHint": "Sign in from a browser with this password instead of a pairing code. At least {min} characters. Changing or clearing it signs out every phone signed in so far.",
+      "placeholderNew": "Set a master password",
+      "placeholderReplace": "Enter a new password to replace the current one",
+      "isSet": "A master password is set.",
+      "save": "Save password",
+      "saved": "Master password saved",
+      "clear": "Clear password",
+      "cleared": "Master password cleared",
+      "confirmClear": {
+        "title": "Clear the master password?",
+        "message": "Phones then sign in with a pairing code again. Every phone signed in so far is signed out.",
+        "confirmLabel": "Clear password"
+      },
+      "legacySalt": "Accept old controller pages",
+      "legacySaltHint": "Old controller pages sign in the way every Puppeteer did before each computer got its own salt. This is off by default, so such a page is refused until it is reloaded. Turn it on only if you still need one."
+    },
+    "computer": {
+      "keepAwake": "Keep this computer awake while Remote control is on",
+      "keepAwakeHint": "The computer won't sleep when idle, so your phone stays connected. The display can still turn off; closing the lid still sleeps."
+    },
+    "danger": {
+      "revokeAll": "Revoke all…",
+      "revokeAllHint": "Signs out every phone, stops their notifications and clears the master password.",
+      "revoked": "All phones signed out",
+      "revokedWithPassword": "All phones signed out and the master password cleared",
+      "deleteToken": "Delete relay token",
+      "deleteTokenHint": "This computer stops connecting to the relay until you enter a token again.",
+      "confirmDeleteToken": {
+        "title": "Delete the relay token?",
+        "message": "This computer stops connecting to the relay. The Relay URL is kept. To use Remote control again, set it up with the token.",
+        "confirmLabel": "Delete token"
+      },
+      "tokenDeleted": "Relay token deleted",
+      "deleteTokenFailed": "Could not delete the relay token"
     }
   },
   "push": {

@@ -1,5 +1,5 @@
 import {
-  Cpu, Palette, Sparkles, Plug, Gauge, Radio,
+  Cpu, Palette, Sparkles, Plug, Gauge,
   ToggleRight, Keyboard, Languages, Brain, Flag, Info, Boxes, Server, Route, HardDrive, ArchiveRestore,
 } from 'lucide-vue-next'
 import { MessageSquareText } from 'lucide-vue-next'
@@ -20,8 +20,7 @@ export type SettingsGroupId = (typeof SETTINGS_GROUPS)[number]['id']
  * Sections of the Settings screen, in nav order within their `group`. Shared by
  * SettingsView and the command palette's Settings group, so a section added here
  * is reachable from both. `feature`: hidden while that module or prop
- * (lib/featureGate) is off. `beta`: the nav row shows the Beta badge (`'remote'`: with the
- * Remote notice as its tip). Route: `/settings/<id>`;
+ * (lib/featureGate) is off. `beta`: the nav row shows the Beta badge. Route: `/settings/<id>`;
  * old `/settings?section=<id>` links redirect there (settingsRedirect).
  */
 export const SETTINGS_SECTIONS = [
@@ -48,8 +47,6 @@ export const SETTINGS_SECTIONS = [
   { id: 'mcp', group: 'connections', labelKey: 'settings.sections.mcp', icon: Server },
   // Was the Backup tab of Devices; old `?tab=backup` / `?section=sync` links land here.
   { id: 'backup', group: 'system', labelKey: 'settings.sections.backup', icon: ArchiveRestore },
-  // Remote control only, until it gets its own screen; hidden while Remote is off or locked.
-  { id: 'devices', group: 'system', labelKey: 'settings.sections.devices', icon: Radio, beta: 'remote', feature: 'remote.remote_control' },
   // Auto-clean age of old files (storage_cleanup); the overview is on the Stats page.
   { id: 'storage', group: 'system', labelKey: 'settings.sections.storage', icon: HardDrive },
   { id: 'about', group: 'system', labelKey: 'settings.sections.about', icon: Info },
@@ -57,10 +54,11 @@ export const SETTINGS_SECTIONS = [
 
 export type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number]['id']
 
-/** A section's Beta mark: `true` (the shared tip), `'remote'` (the Remote / relay notice) or none. */
-export function sectionBeta(id: SettingsSectionId): true | 'remote' | undefined {
-  const s = SETTINGS_SECTIONS.find((x) => x.id === id)!
-  return 'beta' in s ? s.beta : undefined
+/** A section's Beta mark (the shared tip), or none. */
+export function sectionBeta(id: SettingsSectionId): true | undefined {
+  // Typed wide: while no section has `beta`, `'beta' in s` would narrow it to never.
+  const s: { id: SettingsSectionId; beta?: true } = SETTINGS_SECTIONS.find((x) => x.id === id)!
+  return s.beta
 }
 
 /** i18n key of a group's heading. */
@@ -114,11 +112,25 @@ export function featuresPlace(ids: string[]): SettingsPlace {
 const SHORTCUTS_TAB_OF: Record<string, 'palette' | 'keymap'> = { palette: 'palette', keymap: 'keymap' }
 // Claude Accounts and Engine Paths were sections of their own: now the engine cards of `engines`.
 // Usage & Budget, then AI › Sessions, are now AI › Limits. Notes' only option moved into the
-// Notes screen: its old links open Features, where the note switches are. Remote Control lives
-// in `devices`; Backup (once Sync) has its own section again.
+// Notes screen: its old links open Features, where the note switches are. Backup (once Sync, then
+// a tab of Devices) has its own section again. Remote control (Devices, once `remote`) left Settings
+// for its own screen: the router sends those links there first (isLegacyRemoteLink), so only
+// their Backup links still reach Settings.
 const MERGED_INTO: Record<string, SettingsSectionId> = {
   claude: 'engines', engine: 'engines', usage: 'limits', sessions: 'limits', notes: 'features',
-  remote: 'devices', sync: 'backup',
+  sync: 'backup', devices: 'backup', remote: 'backup',
+}
+
+/** Remote control's own screen (lib/navigation). */
+export const REMOTE_PATH = '/remote'
+
+/**
+ * Whether a Settings link (`section` from `?section=` or the path) meant Remote control, which
+ * left Settings for its own screen. The Backup links of those ids (its old tab, its card's row)
+ * still mean Settings › Backup.
+ */
+export function isLegacyRemoteLink(section: unknown, query: Record<string, unknown>): boolean {
+  return (section === 'remote' || section === 'devices') && query.tab !== 'backup' && query.row !== 'devices-backup'
 }
 
 /**
@@ -209,13 +221,11 @@ const ROW_ID = /^[\w.-]{1,64}$/
 /**
  * The place `/settings/:section` shows. An old id in the path resolves like a
  * deep link; an unknown one shows General. `?tab=` / `?type=` pick the Shortcuts
- * tab or the Connections filter (old Devices `?tab=backup` opens Backup); `?id=` / `?new=1` the MCP selection;
+ * tab or the Connections filter; `?id=` / `?new=1` the MCP selection;
  * `?feature=` the Features switches to open and light; `?row=` the row to light in any section.
  */
 export function settingsPlaceFromRoute(params: Record<string, unknown>, query: Record<string, unknown>): SettingsPlace {
   const place: SettingsPlace = { ...(resolveSettingsPlace(params.section) ?? { section: 'general' }) }
-  // Backup was a tab of Devices: its old links (the tab, or its card's row) keep landing on it.
-  if (place.section === 'devices' && (query.tab === 'backup' || query.row === 'devices-backup')) place.section = 'backup'
   if (place.section === 'shortcuts' && (query.tab === 'palette' || query.tab === 'keymap')) place.shortcutsTab = query.tab
   if (place.section === 'connections' && isConnectionTypeId(query.type)) place.connectionsFilter = query.type
   if (place.section === 'mcp' && typeof query.id === 'string' && query.id) place.mcpServerId = query.id

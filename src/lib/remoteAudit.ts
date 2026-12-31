@@ -17,6 +17,7 @@ export const SENTENCE_ACTIONS: readonly string[] = [
   'clear_master_password',
   'kick_controller',
   'revoke_all',
+  'clear_auth_token',
 ]
 
 /** Phone commands (the host's allow-list) plus `unknown`, an unreadable command. */
@@ -83,7 +84,7 @@ export const KNOWN_REASONS: readonly string[] = [
 ]
 
 const LOGIN = new Set(['authenticate', 'login', 'kick_controller', 'end_session'])
-const CONFIG = new Set(['create_session_link', 'set_master_password', 'clear_master_password', 'revoke_all'])
+const CONFIG = new Set(['create_session_link', 'set_master_password', 'clear_master_password', 'revoke_all', 'clear_auth_token'])
 const PREFIX = 'remote.activity'
 
 export function auditGroup(action: string): AuditGroup {

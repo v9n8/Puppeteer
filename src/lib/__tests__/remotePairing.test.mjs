@@ -153,9 +153,9 @@ test('pairing texts exist in en and vi, and the controller asks for the pairing 
   assert.match(locale('en', 'controller').otp.subtitle, /pairing code shown on your computer.*master password/)
   assert.match(locale('vi', 'controller').otp.subtitle, /mã ghép đôi hiện trên máy tính.*mật khẩu chính/)
   assert.doesNotMatch(locale('vi', 'controller').otp.subtitle, /master từ xa/)
-  // The sidebar button the settings hint points to carries the same words.
+  // The sidebar button and the Remote control screen's pairing title carry the same words.
   assert.equal(locale('en', 'misc').remoteIndicator.pair, 'Pair a phone')
   assert.equal(locale('vi', 'misc').remoteIndicator.pair, 'Ghép điện thoại')
-  assert.match(locale('en', 'remote').settings.perRunHint, /"Pair a phone"/)
-  assert.match(locale('vi', 'remote').settings.perRunHint, /"Ghép điện thoại"/)
+  assert.equal(locale('en', 'remote').overview.pair.title, 'Pair a phone')
+  assert.equal(locale('vi', 'remote').overview.pair.title, 'Ghép điện thoại')
 })

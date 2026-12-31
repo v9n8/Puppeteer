@@ -5,6 +5,7 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { LEGACY_SALT_SETTING } from '@/lib/remoteLegacySalt'
 import { KEEP_AWAKE_SETTING } from '@/lib/remoteKeepAwake'
 import { visibleInterval } from '@/lib/visibleInterval'
+import type { RelayCheck } from '@/lib/relayCheck'
 
 /**
  * Host-side Remote Control state. Wraps the `remote_*` Tauri commands from the
@@ -220,6 +221,11 @@ export const useRemoteControlStore = defineStore('remoteControl', () => {
     await refreshStatus()
   }
 
+  /** Try the typed relay URL and token without saving them; a blank token checks the saved one. */
+  async function checkRelay(relayUrl: string, authToken: string): Promise<RelayCheck> {
+    return await invoke<RelayCheck>('remote_check_relay', { relayUrl, authToken: authToken.trim() || null })
+  }
+
   // ── Live status for always-visible indicators ──────────────────────────────
   // One feed however many indicators are mounted: the remote:// lifecycle events
   // refresh at once, a light poll covers missed events (mounted mid-session) and
@@ -285,6 +291,7 @@ export const useRemoteControlStore = defineStore('remoteControl', () => {
     kickController,
     setMasterPassword,
     setDeviceAlias,
+    checkRelay,
     setLegacyLoginSalt,
     setKeepAwake,
     watchStatus,

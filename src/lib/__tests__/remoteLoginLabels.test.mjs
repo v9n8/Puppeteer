@@ -10,10 +10,10 @@ const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8')
 const locale = (lang, ns) => JSON.parse(read(`../../i18n/locales/${lang}/${ns}.json`))
 
 test('Settings shows the login-slot-taken line only while the agent runs and the relay refused the listen', () => {
-  const vue = read('../../components/remote/DeviceRelaySettings.vue')
-  assert.match(vue, /v-if="status\?\.running && status\.login_slot_taken"[^>]*>\s*\{\{ t\('remote\.settings\.loginSlotTaken'\) \}\}/)
+  const vue = read('../../components/remote/RemoteConnectionSettings.vue')
+  assert.match(vue, /v-if="status\?\.running && status\.login_slot_taken"[^>]*>\s*\{\{ t\('remote\.settingsTab\.connection\.loginSlotTaken'\) \}\}/)
   for (const lang of ['en', 'vi']) {
-    assert.ok(locale(lang, 'remote').settings.loginSlotTaken, `${lang} has the line`)
+    assert.ok(locale(lang, 'remote').settingsTab.connection.loginSlotTaken, `${lang} has the line`)
   }
   const store = read('../../stores/remoteControl.ts')
   assert.match(store, /login_slot_taken: boolean/)
@@ -40,6 +40,6 @@ test('no sign-in label promises a fixed few-minute lockout', () => {
 })
 
 test('the legacy-salt hint says it is now off by default', () => {
-  assert.match(locale('en', 'remote').settings.legacySaltHint, /off by default/)
-  assert.match(locale('vi', 'remote').settings.legacySaltHint, /mặc định tắt/)
+  assert.match(locale('en', 'remote').settingsTab.security.legacySaltHint, /off by default/)
+  assert.match(locale('vi', 'remote').settingsTab.security.legacySaltHint, /mặc định tắt/)
 })

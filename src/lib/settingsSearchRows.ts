@@ -122,15 +122,6 @@ export const SETTINGS_SEARCH_ROWS: Record<SettingsSectionId, SearchRow[]> = {
   backup: [
     { id: 'devices-backup', labelKey: 'settings.backup.title', keywordsKey: kw('backup') },
   ],
-  devices: [
-    { id: 'devices-relayUrl', labelKey: 'remote.settings.relayUrl', keywordsKey: kw('relay'), module: 'remote' },
-    { id: 'devices-authToken', labelKey: 'remote.settings.authToken', keywordsKey: kw('relay'), module: 'remote' },
-    { id: 'devices-deviceName', labelKey: 'remote.settings.deviceName', module: 'remote' },
-    { id: 'devices-masterPassword', labelKey: 'remote.settings.masterPassword', module: 'remote' },
-    { id: 'devices-legacyLoginSalt', labelKey: 'remote.settings.legacySalt', module: 'remote' },
-    { id: 'devices-remoteKeepAwake', labelKey: 'remote.settings.keepAwake', module: 'remote' },
-    { id: 'devices-checkRelay', labelKey: 'remote.settings.checkRelay', keywordsKey: kw('relay'), module: 'remote' },
-  ],
   storage: [
     { id: 'storage-days', labelKey: 'storageCleanup.settings.days', keywordsKey: kw('storage') },
     { id: 'storage-last', labelKey: 'storageCleanup.settings.last', keywordsKey: kw('storage') },

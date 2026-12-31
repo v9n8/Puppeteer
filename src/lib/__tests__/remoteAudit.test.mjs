@@ -26,6 +26,7 @@ test('auditGroup: sign-in, permission and settings actions; everything else is a
     authenticate: 'login', login: 'login', kick_controller: 'login', end_session: 'login',
     respond_permission: 'permission',
     create_session_link: 'config', set_master_password: 'config', clear_master_password: 'config', revoke_all: 'config',
+    clear_auth_token: 'config',
     send_chat_message: 'command', start_run: 'command', push_subscribe: 'command', unknown: 'command', foo_bar: 'command',
   }
   for (const [action, group] of Object.entries(expected)) assert.equal(auditGroup(action), group, action)
@@ -112,7 +113,9 @@ test('the log refreshes on events, not on a timer, and replaces the settings aud
   const log = read('components/remote/RemoteActivityLog.vue')
   assert.doesNotMatch(log, /setInterval\(|visibleInterval\(/)
   assert.match(log, /listen\(/)
-  const settings = read('components/remote/RemoteControlSettings.vue')
-  assert.doesNotMatch(settings, /visibleInterval\(|refreshAudit\(/)
-  assert.match(settings, /<RemoteActivityLog \/>/)
+  // The Remote control screen shows it as its Activity tab and, compact, on Overview.
+  const view = read('views/RemoteView.vue')
+  assert.doesNotMatch(view, /visibleInterval\(|refreshAudit\(/)
+  assert.match(view, /<RemoteActivityLog v-if="tab === 'activity'" \/>/)
+  assert.match(read('components/remote/RemoteOverview.vue'), /<RemoteActivityLog :limit="3" \/>/)
 })

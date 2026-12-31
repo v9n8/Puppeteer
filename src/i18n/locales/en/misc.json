@@ -99,7 +99,7 @@
     "controller": "A phone / web controller is signed in",
     "nobody": "No controller connected",
     "pair": "Pair a phone",
-    "settings": "Remote Control settings",
+    "settings": "Open Remote control",
     "disconnect": "Disconnect for now",
     "disconnectHint": "A phone is controlling this app through Remote control. Disconnect for now cuts it off and signs it out. It can sign in again with the master password or a pairing code. It gets no notifications until the bell is turned on again on the phone. To remove it for good, use Revoke all.",
     "disconnectFailed": "Could not disconnect: {error}"

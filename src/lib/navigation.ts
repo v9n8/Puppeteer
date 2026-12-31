@@ -14,6 +14,7 @@ import {
   Library,
   MessageSquare,
   StickyNote,
+  Smartphone,
 } from 'lucide-vue-next'
 import { NOTES_SCREEN_FEATURE } from '@/lib/featureGate'
 import type { DetachableScreen } from '@/lib/windowPlacementCore'
@@ -68,6 +69,8 @@ export const NAV_ROUTES: NavRoute[] = [
   { path: '/mentions', labelKey: 'nav.githubMentions', icon: AtSign, group: 'mine', feature: 'code_hosting.mentions' },
   { path: '/library', labelKey: 'nav.library', icon: Library, group: 'agent' },
   { path: '/servers', labelKey: 'nav.servers', icon: HardDrive, group: 'agent', feature: 'infra_access.vps', beta: true },
+  // Drives Sessions from a phone through a relay the user hosts (lib/remoteIndicator REMOTE_FEATURE).
+  { path: '/remote', labelKey: 'nav.remote', icon: Smartphone, group: 'agent', feature: 'remote.remote_control', beta: true },
   { path: '/stats', labelKey: 'nav.stats', icon: BarChart3, group: 'foot', feature: 'usage.stats', screen: 'stats' },
   { path: '/settings', labelKey: 'nav.settings', icon: Settings, group: 'foot', screen: 'settings' },
 ]

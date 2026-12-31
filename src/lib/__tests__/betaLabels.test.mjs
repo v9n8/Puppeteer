@@ -10,17 +10,17 @@ import { SETTINGS_SECTIONS, sectionBeta } from '../settingsSections.ts'
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')
 const json = (path) => JSON.parse(read(path))
 
-test('NAV_ROUTES: exactly Schedules, Calendar and Servers are beta', () => {
+test('NAV_ROUTES: exactly Schedules, Calendar, Servers and Remote control are beta', () => {
   const beta = read('lib/navigation.ts')
     .split('\n')
     .filter((l) => /^\s*\{ path: '/.test(l) && /\bbeta: true\b/.test(l))
     .map((l) => l.match(/path: '([^']+)'/)[1])
-  assert.deepEqual(beta.sort(), ['/calendar', '/schedules', '/servers'])
+  assert.deepEqual(beta.sort(), ['/calendar', '/remote', '/schedules', '/servers'])
 })
 
-test('SETTINGS_SECTIONS: only Devices carries a beta mark', () => {
+test('SETTINGS_SECTIONS: no section carries a beta mark (Remote control left Settings)', () => {
   const marks = Object.fromEntries(SETTINGS_SECTIONS.map((s) => [s.id, sectionBeta(s.id)]).filter(([, b]) => b))
-  assert.deepEqual(marks, { devices: 'remote' })
+  assert.deepEqual(marks, {})
   for (const s of SETTINGS_SECTIONS) {
     if (!(s.id in marks)) assert.equal(sectionBeta(s.id), undefined, s.id)
   }
@@ -59,7 +59,7 @@ test('Settings nav: the badge id is derived once, outside the v-for, and the row
   const src = read('views/SettingsView.vue')
   assert.match(src, /const betaIdBase = useId\(\)/)
   assert.match(src, /:aria-describedby="sectionBeta\(s\.id\) \? betaDescId\(s\.id\) : undefined"/)
-  assert.match(src, /sectionBeta\(s\.id\) === 'remote' \? t\('settings\.devicesBeta\.notice'\)/)
+  assert.doesNotMatch(src, /devicesBeta/)
 })
 
 test('Settings nav reads the flag, not the section id', () => {
@@ -69,7 +69,7 @@ test('Settings nav reads the flag, not the section id', () => {
 })
 
 test('every beta screen renders BetaBadge', () => {
-  for (const f of ['views/SchedulesView.vue', 'views/CalendarView.vue', 'views/ServersView.vue']) {
+  for (const f of ['views/SchedulesView.vue', 'views/CalendarView.vue', 'views/ServersView.vue', 'views/RemoteView.vue']) {
     assert.match(read(f), /<BetaBadge\b/, f)
   }
 })
@@ -83,7 +83,7 @@ test('BetaBadge is rendered by exactly the known files, so no other item gains o
   assert.deepEqual(found, [
     'components/FeaturesSettings.vue', 'components/RemoteIndicator.vue',
     'components/app/SidebarNavItem.vue',
-    'views/CalendarView.vue', 'views/SchedulesView.vue', 'views/ServersView.vue', 'views/SettingsView.vue',
+    'views/CalendarView.vue', 'views/RemoteView.vue', 'views/SchedulesView.vue', 'views/ServersView.vue', 'views/SettingsView.vue',
   ])
 })
 

@@ -1,4 +1,4 @@
-// Settings › Remote › Phone notifications → "Only notify when I'm away".
+// Remote control › Settings › Notifications → "Only notify when I'm away".
 // Run: node --test src/lib/__tests__/remotePushAwayOnly.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

@@ -20,7 +20,8 @@ import { openSettingsWindow } from '../lib/settingsWindow'
 import { LEGACY_SECRET_NOTES_PATH, parseNotesQuery, secretNotesRedirect } from '../lib/notesScope'
 import { CATCH_ALL_ROUTE } from './catchAll'
 import {
-  isSettingsSectionId, mcpLegacyLocation, resolveSettingsPlace, settingsLocation, settingsPlaceFromRoute, settingsRedirect,
+  REMOTE_PATH, isLegacyRemoteLink, isSettingsSectionId, mcpLegacyLocation, resolveSettingsPlace, settingsLocation,
+  settingsPlaceFromRoute, settingsRedirect,
 } from '../lib/settingsSections'
 
 /**
@@ -31,6 +32,13 @@ import {
  * Settings window keeps its own.
  */
 async function settingsGuard(to: RouteLocationNormalized, from: RouteLocationNormalized) {
+  // Before any Settings window opens for it: Remote control has a screen of its own now.
+  if (isLegacyRemoteLink(to.name === 'settings' ? to.query.section : to.params.section, to.query)) {
+    if (!IS_SESSION_WINDOW) return REMOTE_PATH
+    emit<ScreenOpenRoute>(SCREEN_OPEN_ROUTE, { path: REMOTE_PATH })
+      .catch((e) => console.error('[router] cannot open Remote control from the session window', e))
+    return false
+  }
   const place = to.name === 'settings'
     ? resolveSettingsPlace(to.query.section)
     : settingsPlaceFromRoute(to.params, to.query)
@@ -92,6 +100,7 @@ const router = createRouter({
     { path: '/mcp/:id/edit', redirect: (to) => mcpLegacyLocation({}, String(to.params.id)) },
     { path: '/servers', name: 'servers', component: () => import('../views/ServersView.vue') },
     ...editorRedirects('/servers'),
+    { path: '/remote', name: 'remote', component: () => import('../views/RemoteView.vue') },
     { path: '/projects', name: 'projects', component: () => import('../views/ProjectsView.vue') },
     { path: '/search', name: 'session-search', component: () => import('../views/SessionSearchView.vue') },
     { path: '/schedules', name: 'schedules', component: () => import('../views/SchedulesView.vue') },

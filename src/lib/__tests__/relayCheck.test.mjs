@@ -1,4 +1,4 @@
-// Unit tests for lib/relayCheck.ts (Settings → Devices "Check relay" result line).
+// Unit tests for lib/relayCheck.ts (Remote control "Check relay" result line: setup step 1, Settings › Connection).
 // Run: node --test src/lib/__tests__/relayCheck.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

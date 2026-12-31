@@ -20,7 +20,7 @@ test('logIgnored reports with the ignored source and the context as info', () =>
   )
 })
 
-for (const file of ['App.vue', 'components/UpdateDialog.vue', 'components/settings/AboutSettings.vue']) {
+for (const file of ['App.vue', 'components/UpdateDialog.vue', 'components/settings/AboutSettings.vue', 'components/remote/RemoteIntro.vue']) {
   test(`${file}: openUrl failures are logged and toasted, not swallowed`, () => {
     const src = read(file)
     assert.doesNotMatch(src, /openUrl\([^)]*\)\.catch\(\(\) => \{\}\)/)

@@ -13,7 +13,6 @@ import { useI18n } from 'vue-i18n'
 import DetachButton from '@/components/app/DetachButton.vue'
 import MergeBackButton from '@/components/app/MergeBackButton.vue'
 import { Banner, BetaBadge, Button, InfoTip, Skeleton } from '@/components/ui'
-import DevicesSettings from '@/components/DevicesSettings.vue'
 import SettingsBackup from '@/components/SettingsBackup.vue'
 import FeaturesSettings from '@/components/FeaturesSettings.vue'
 import GeneralSettings from '@/components/settings/GeneralSettings.vue'
@@ -302,7 +301,6 @@ const mergePath = computed(() => settingsHref(settingsLocation(currentPlace.valu
             <BetaBadge
               v-if="sectionBeta(s.id)"
               class="ml-auto"
-              :tip="sectionBeta(s.id) === 'remote' ? t('settings.devicesBeta.notice') : undefined"
               :desc-id="betaDescId(s.id)"
             />
           </button>
@@ -366,11 +364,6 @@ const mergePath = computed(() => settingsHref(settingsLocation(currentPlace.valu
         <!-- Export / import of the whole configuration, plus the automatic backup. -->
         <div v-if="!loading && activeSection === 'backup'" class="max-w-4xl">
           <SettingsBackup />
-        </div>
-
-        <!-- Remote Control under its relay / device name / master password card -->
-        <div v-if="!loading && activeSection === 'devices'" class="max-w-4xl">
-          <DevicesSettings />
         </div>
 
         <!-- Module → prop switches. Mounted only while shown: it re-reads the tree on open. -->

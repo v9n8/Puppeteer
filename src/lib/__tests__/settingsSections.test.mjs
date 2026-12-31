@@ -32,7 +32,7 @@ test('settingsNav: all features on → four groups in order, every section liste
     ['general', ['general', 'flags', 'features', 'shortcuts']],
     ['ai', ['engines', 'model', 'ai', 'styles', 'translate', 'memory', 'limits', 'routing']],
     ['connections', ['connections', 'mcp']],
-    ['system', ['backup', 'devices', 'storage', 'about']],
+    ['system', ['backup', 'storage', 'about']],
   ])
 })
 
@@ -45,12 +45,13 @@ test('settingsNav: features off hide their sections, ungated ones stay', () => {
   ])
 })
 
-test('settingsNav: Remote control shows only while its switch is on; Backup always shows', () => {
+test('settingsNav: Remote control has no section whatever its switch says; Backup always shows', () => {
   const system = (tree) => settingsNav(SETTINGS_SECTIONS, tree).find((g) => g.id === 'system').sections.map((s) => s.id)
   const remote = (enabled, effective, unavailable = false) => [
     { module: 'remote', enabled, locked: false, unavailable, props: [{ ...prop('remote.remote_control', effective), unavailable }] },
   ]
-  assert.deepEqual(system(remote(true, true)), ['backup', 'devices', 'storage', 'about'])
+  // On: Remote control is its own screen (/remote), not a Settings section.
+  assert.deepEqual(system(remote(true, true)), ['backup', 'storage', 'about'])
   // Module on, the Remote control switch off.
   assert.deepEqual(system(remote(true, false)), ['backup', 'storage', 'about'])
   // Module off (its props read off too).
@@ -95,7 +96,9 @@ test('resolveSettingsPlace: current ids, merged old ids, tabs and connection fil
   assert.deepEqual(resolveSettingsPlace('usage'), { section: 'limits' })
   assert.deepEqual(resolveSettingsPlace('sessions'), { section: 'limits' })
   assert.deepEqual(resolveSettingsPlace('limits'), { section: 'limits' })
-  assert.deepEqual(resolveSettingsPlace('remote'), { section: 'devices' })
+  // Only Backup links of these ids still reach Settings; the router sends the rest to /remote first.
+  assert.deepEqual(resolveSettingsPlace('remote'), { section: 'backup' })
+  assert.deepEqual(resolveSettingsPlace('devices'), { section: 'backup' })
   assert.deepEqual(resolveSettingsPlace('sync'), { section: 'backup' })
   assert.deepEqual(resolveSettingsPlace('backup'), { section: 'backup' })
   assert.deepEqual(resolveSettingsPlace('palette'), { section: 'shortcuts', shortcutsTab: 'palette' })
@@ -131,7 +134,8 @@ test('settingsRedirect: every old id of resolveSettingsPlace lands on its route'
     engine: ['/settings/engines', {}],
     usage: ['/settings/limits', {}],
     sessions: ['/settings/limits', {}],
-    remote: ['/settings/devices', {}],
+    remote: ['/settings/backup', {}],
+    devices: ['/settings/backup', {}],
     sync: ['/settings/backup', {}],
     backup: ['/settings/backup', {}],
     palette: ['/settings/shortcuts', { tab: 'palette' }],
@@ -178,14 +182,13 @@ test('settingsPlaceFromRoute: section, tab and filter from the route', () => {
   assert.deepEqual(settingsPlaceFromRoute({ section: 'nope' }, {}), { section: 'general' })
   assert.deepEqual(settingsPlaceFromRoute({}, {}), { section: 'general' })
   // A tab / filter that isn't known or doesn't belong to the section is ignored.
-  assert.deepEqual(settingsPlaceFromRoute({ section: 'devices' }, { tab: 'nope', type: 'github' }), { section: 'devices' })
+  assert.deepEqual(settingsPlaceFromRoute({ section: 'memory' }, { tab: 'nope', type: 'github' }), { section: 'memory' })
   assert.deepEqual(settingsPlaceFromRoute({ section: 'general' }, { tab: 'remote' }), { section: 'general' })
 })
 
 test('settingsLocation / settingsHref round-trip through settingsPlaceFromRoute', () => {
   const places = [
     { section: 'general' },
-    { section: 'devices' },
     { section: 'backup' },
     { section: 'shortcuts', shortcutsTab: 'keymap' },
     { section: 'connections', connectionsFilter: 'azure' },
@@ -217,14 +220,11 @@ test('old Backup links (a tab of Devices, once Sync) land on the Backup section'
   assert.deepEqual(land({ section: 'sync' }), { section: 'backup' })
   assert.deepEqual(land({ section: 'backup' }), { section: 'backup' })
   assert.deepEqual(land({ section: 'devices', tab: 'backup' }), { section: 'backup' })
-  // The Remote tab is all that is left of Devices; any other tab is ignored.
-  assert.deepEqual(settingsPlaceFromRoute({ section: 'devices' }, { tab: 'remote' }), { section: 'devices' })
-  assert.deepEqual(settingsPlaceFromRoute({ section: 'devices' }, { tab: 'garbage' }), { section: 'devices' })
-  assert.deepEqual(land({ section: 'remote' }), { section: 'devices' })
-  assert.deepEqual(land({ section: 'devices' }), { section: 'devices' })
-  // Back to a link: no `tab=` is written for either section any more.
+  // Remote control's old section: its Backup links too (the router sends the rest to /remote).
+  assert.deepEqual(land({ section: 'remote', tab: 'backup' }), { section: 'backup' })
+  assert.deepEqual(land({ section: 'devices', row: 'devices-backup' }), { section: 'backup', row: 'devices-backup' })
+  // Back to a link: no `tab=` is written.
   assert.equal(settingsHref(settingsLocation(land({ section: 'devices', tab: 'backup' }))), '/settings/backup')
-  assert.equal(settingsHref(settingsLocation(land({ section: 'remote' }))), '/settings/devices')
 })
 
 test('isSettingsSectionId and settingsCrumbKeys', () => {

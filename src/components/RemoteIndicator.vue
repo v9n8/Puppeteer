@@ -11,13 +11,14 @@ import { useToast } from '@/composables/useToast'
 import { useFeaturesStore } from '@/stores/features'
 import { useRemoteControlStore } from '@/stores/remoteControl'
 import { REMOTE_DOT_CLASS, isControlled, phoneControlled, remoteTone, shouldWatchRemote } from '@/lib/remoteIndicator'
+import { REMOTE_PATH } from '@/lib/settingsSections'
 import RemoteSessionModal from '@/components/remote/RemoteSessionModal.vue'
 
 /**
  * Remote Control dot (sidebar footer): colour = state, tooltip = summary. The popover
- * shows the relay state, who is connected, the kill switch ("Disconnect and sign out":
+ * shows the relay state, who is connected, the kill switch ("Disconnect for now":
  * cuts the controller off and rotates its session token away, so it has to sign in
- * again), "Pair a device…" and a Settings link.
+ * again), "Pair a phone" and a link to the Remote control screen.
  *
  * Hidden while Remote Control is off; while its feature switch is off it does not even ask
  * for the status.
@@ -78,10 +79,10 @@ function pair() {
   pairOpen.value = true
 }
 
-function openSettings() {
+function openRemote() {
   open.value = false
   pairOpen.value = false
-  router.push({ path: '/settings', query: { section: 'remote' } }).catch(() => {})
+  router.push(REMOTE_PATH).catch(() => {})
 }
 
 let stopWatch: (() => void) | null = null
@@ -156,7 +157,7 @@ onBeforeUnmount(() => stopWatch?.())
         <button
           type="button"
           class="flex w-full items-center justify-between text-2xs text-muted-foreground hover:text-foreground"
-          @click="openSettings"
+          @click="openRemote"
         >
           {{ t('misc.remoteIndicator.settings') }}
           <ChevronRight class="h-3 w-3" />
@@ -169,6 +170,6 @@ onBeforeUnmount(() => stopWatch?.())
     :open="pairOpen"
     :run-id="pairRunId"
     @close="pairOpen = false"
-    @open-settings="openSettings"
+    @open-settings="openRemote"
   />
 </template>

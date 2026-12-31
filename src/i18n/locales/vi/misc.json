@@ -99,7 +99,7 @@
     "controller": "Điện thoại / web controller đã đăng nhập",
     "nobody": "Chưa có controller nào kết nối",
     "pair": "Ghép điện thoại",
-    "settings": "Cài đặt Điều khiển từ xa",
+    "settings": "Mở Điều khiển từ xa",
     "disconnect": "Ngắt tạm",
     "disconnectHint": "Một điện thoại đang điều khiển ứng dụng này qua Điều khiển từ xa. Ngắt tạm sẽ cắt kết nối và đăng xuất nó. Nó đăng nhập lại được bằng mật khẩu chính hoặc mã ghép đôi. Nó sẽ không nhận thông báo cho tới khi bật lại chuông. Muốn gỡ hẳn, hãy dùng Thu hồi tất cả.",
     "disconnectFailed": "Không thể ngắt kết nối: {error}"

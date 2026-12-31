@@ -137,10 +137,10 @@ test('searching a routing row finds it with its tab, in vi and en', () => {
 
 test('search terms of the acceptance list all find something', () => {
   const words = [
-    'font', 'theme', 'phím', 'shortcut', 'ghim', 'MCP', 'flag', 'model', 'quota', 'giới hạn', 'relay',
+    'font', 'theme', 'phím', 'shortcut', 'ghim', 'MCP', 'flag', 'model', 'quota', 'giới hạn',
     'xác thực tất cả', 'phiên bản', 'version', 'cập nhật', 'có gì mới', 'sao lưu', 'backup', 'memory', 'dịch',
   ]
-  // With Remote offered by the tree: its Relay rows are hidden otherwise (see the end of this file).
+  // "relay" left with Remote control, which has its own screen now (see the end of this file).
   const tree = [...treeAll(true), { module: 'remote', enabled: true, locked: false, unavailable: false, props: [] }]
   const idx = settingsSearchIndex(SETTINGS_SECTIONS, SETTINGS_SEARCH_ROWS, t, tEn, tree)
   for (const w of words) assert.ok(searchSettings(idx, w, tree).length > 0, `no result for "${w}"`)
@@ -303,8 +303,9 @@ test('the switch index still caps results', () => {
   assert.ok(searchSettings(idxFor(on), 'a', on).length <= MAX_SEARCH_RESULTS)
 })
 
-// ── A module locked off for this release ────────────────────────────────────
+// ── Remote control left Settings ────────────────────────────────────────────
 
+// The rows it had while it lived in Settings › Devices.
 const RELAY_ROWS = [
   'devices-relayUrl', 'devices-authToken', 'devices-deviceName', 'devices-masterPassword',
   'devices-legacyLoginSalt', 'devices-remoteKeepAwake', 'devices-checkRelay',
@@ -318,45 +319,18 @@ const remoteTree = (unavailable, on = !unavailable) => [
   },
 ]
 
-test('Remote locked off: no Remote control section, no Relay rows; Backup stays in its own section', () => {
-  const tree = remoteTree(true)
-  const off = ids(idxFor(tree))
-  for (const id of RELAY_ROWS) assert.ok(!off.includes(id), `${id} still listed`)
-  assert.ok(!off.includes('section:devices'), 'a locked section would lead nowhere')
-  assert.ok(off.includes('section:backup'))
-  assert.equal(idxFor(tree).find((e) => e.id === 'devices-backup')?.section, 'backup')
-  const hits = searchSettings(idxFor(tree), 'relay', tree)
-  assert.ok(!hits.some((e) => e.section === 'devices' || RELAY_ROWS.includes(e.id)), ids(hits).join(', '))
-  assert.ok(ids(searchSettings(idxFor(tree), 'backup', tree)).includes('devices-backup'))
-
-  const on = ids(idxFor(remoteTree(false)))
-  for (const id of RELAY_ROWS) assert.ok(on.includes(id), `${id} missing while Remote is available`)
-  // Fails closed: before the tree loads (or when it failed to), the Remote page shows no Relay card.
-  for (const id of RELAY_ROWS) assert.ok(!ids(index).includes(id), `${id} listed before the tree loads`)
-  for (const id of RELAY_ROWS) assert.ok(!ids(idxFor(treeAll(true))).includes(id), `${id} listed with no remote module in the tree`)
-})
-
-test('Remote switched off: its entries are marked off and open Features, never the hidden section', () => {
-  const tree = remoteTree(false, false)
-  const hits = searchSettings(idxFor(tree), 'relay', tree)
-  const relay = hits.filter((e) => e.section === 'devices')
-  assert.ok(relay.length > 0, ids(hits).join(', '))
-  for (const e of relay) {
-    assert.equal(isEntryOff(e, tree), true, e.id)
-    assert.equal(searchTarget(e, tree).kind, 'features', e.id)
+test('Remote control has no Settings section or rows, whatever its switch says; Backup keeps its row', () => {
+  for (const tree of [remoteTree(true), remoteTree(false, false), remoteTree(false, true), treeAll(true), []]) {
+    const all = ids(idxFor(tree))
+    assert.ok(!all.includes('section:devices'), 'section:devices listed')
+    for (const id of RELAY_ROWS) assert.ok(!all.includes(id), `${id} still listed`)
+    assert.ok(!all.some((id) => id.startsWith('devices-') && id !== 'devices-backup'), all.join(', '))
+    const backup = searchSettings(idxFor(tree), 'backup', tree).find((e) => e.id === 'devices-backup')
+    assert.equal(backup?.section, 'backup')
+    assert.equal(isEntryOff(backup, tree), false)
+    assert.equal(searchTarget(backup, tree).kind, 'place')
   }
-  const backup = searchSettings(idxFor(tree), 'backup', tree).find((e) => e.id === 'devices-backup')
-  assert.equal(backup?.section, 'backup')
-  assert.equal(isEntryOff(backup, tree), false)
-  assert.equal(searchTarget(backup, tree).kind, 'place')
-})
-
-test('Remote switched on: its entries open their own section', () => {
-  const tree = remoteTree(false, true)
-  const relay = searchSettings(idxFor(tree), 'relay', tree).filter((e) => e.section === 'devices')
-  assert.ok(relay.length > 0)
-  for (const e of relay) assert.equal(searchTarget(e, tree).kind, 'place', e.id)
-  assert.ok(ids(searchSettings(idxFor(tree), 'backup', tree)).includes('devices-backup'))
+  assert.equal(Object.hasOwn(SETTINGS_SEARCH_ROWS, 'devices'), false)
 })
 
 test('a row module names a module of the backend registry', () => {
@@ -365,6 +339,7 @@ test('a row module names a module of the backend registry', () => {
   const modules = new Set([...registry.matchAll(/Module \{\s*(?:\/\/[^\n]*\s*)*id: "(\w+)"/g)].map((m) => m[1]))
   assert.ok(modules.has('remote') && modules.has('productivity'), 'registry parsed')
   const rows = Object.values(SETTINGS_SEARCH_ROWS).flat().filter((r) => r.module)
-  assert.deepEqual(rows.map((r) => r.id).sort(), [...RELAY_ROWS].sort())
+  // The Relay rows were the only ones; a new gated row must name a real module.
+  assert.deepEqual(rows.map((r) => r.id), [])
   for (const r of rows) assert.ok(modules.has(r.module), `${r.id}: unknown module ${r.module}`)
 })

@@ -18,7 +18,7 @@ export const GROUP_LABEL_KEYS: Record<SidebarGroupId, string | null> = {
 const ORDER: readonly string[] = [
   '/session', '/board', '/projects', '/running', '/schedules',
   '/notes', '/calendar', '/pr-inbox', '/mentions',
-  '/library', '/servers',
+  '/library', '/servers', '/remote',
   '/stats', '/health', '/trash', '/settings',
 ]
 

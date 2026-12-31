@@ -1,5 +1,5 @@
-// Settings → Devices "Check relay": turns the backend's `RelayCheck`
-// (src-tauri/src/remote/relay_check.rs) into the one line shown under the button.
+// Remote control "Check relay" (setup step 1 and Settings › Connection): turns the backend's
+// `RelayCheck` (src-tauri/src/remote/relay_check.rs) into the one line shown under the button.
 // It says only what the check saw.
 
 import { backendErrorText } from './backendError.ts'

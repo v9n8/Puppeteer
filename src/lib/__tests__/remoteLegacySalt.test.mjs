@@ -1,4 +1,4 @@
-// Unit tests for lib/remoteLegacySalt.ts (Settings → Devices, "accept old controller pages").
+// Unit tests for lib/remoteLegacySalt.ts (Remote control › Settings › Security, "accept old controller pages").
 // Run: node --test src/lib/__tests__/remoteLegacySalt.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -21,9 +21,9 @@ test('without a Host salt the Host keeps the legacy salt, so the switch shows on
   assert.deepEqual(legacySaltSwitch(null), { checked: true, disabled: true })
 })
 
-test('the Devices card renders the switch from the helper, with the no-salt hint', () => {
-  const vue = readFileSync(new URL('../../components/remote/DeviceRelaySettings.vue', import.meta.url), 'utf8')
+test('Settings › Security renders the switch from the helper, only once this computer has its own salt', () => {
+  const vue = readFileSync(new URL('../../components/remote/RemoteSecuritySettings.vue', import.meta.url), 'utf8')
   assert.match(vue, /legacySaltSwitch\(store\.status\)/)
-  assert.match(vue, /search-id="devices-legacyLoginSalt"/)
-  assert.match(vue, /remote\.settings\.legacySaltNoSalt/)
+  assert.match(vue, /v-if="status\?\.has_login_salt"/)
+  assert.match(vue, /:label="t\('remote\.settingsTab\.security\.legacySalt'\)"/)
 })

@@ -117,6 +117,7 @@
     "rereviewPromptSaveFailed": "Couldn't save the re-review prompt."
   },
   "remote": {
+    "revokeIncomplete": "Some steps did not finish. Open the Activity tab to see what happened, then try again.",
     "loadFailed": "Couldn't load the Remote settings.",
     "saveFailed": "Couldn't save the Remote settings.",
     "masterClearFailed": "Couldn't clear the master password.",
