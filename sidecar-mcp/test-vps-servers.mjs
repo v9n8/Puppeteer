@@ -17,7 +17,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -170,7 +170,7 @@ process.env.PUPPETEER_DB_PATH = dbPath;
 process.env.PUPPETEER_PROJECT_ID = PROJECT;
 const { db: storeDb } = await import('./lib/store.mjs');
 const { noteRunExit, vpsRun } = await import('./lib/vps.mjs');
-const { runOnServer } = await import('./lib/ssh.mjs');
+const { runOnServer, runConfigAlias, sshArgs } = await import('./lib/ssh.mjs');
 
 /** Calls `vpsRun` under `projectId` (null = unset) with a spy in place of ssh; a refusal is its thrown message. */
 const spyRun = (args, projectId = PROJECT) => {
@@ -362,6 +362,111 @@ try {
   check(noSsh.exitCode === null && noSsh.output === 'spawn ssh ENOENT', 'runOnServer: no ssh binary has no exit code');
   const killed = runOnServer(server, 'uptime', { exec: execThrowing(Object.assign(new Error('killed'), { status: null, signal: 'SIGKILL' })) });
   check(killed.exitCode === null, 'runOnServer: a killed ssh has no exit code');
+
+  // ---- runOnServer goes through the run's ssh config Host block, else today's argv ----
+  // Every call names `sshConfig`, so a test run inside a Puppeteer run ignores the real one.
+
+  const hostBlock = (alias, host, user, port, extra = '') =>
+    `Host ${alias}\n    HostName ${host}\n    User ${user}\n    Port ${port}\n    IdentitiesOnly yes\n` +
+    `    StrictHostKeyChecking accept-new\n    BatchMode yes\n${extra}\n`;
+  const keyBlock = (alias, host = '203.0.113.6', user = 'root', port = 2222, extra = '') =>
+    hostBlock(alias, host, user, port, `    IdentityFile /k/id\n${extra}`);
+  const agentServer = { host: '203.0.113.5', port: 22, username: 'deploy', auth_method: 'agent' };
+  const keyServer = { host: '203.0.113.6', port: 2222, username: 'root', auth_method: 'key', private_key_path: '/k/id' };
+  const runCfg = (name, text) => {
+    const path = join(appData, name);
+    writeFileSync(path, text);
+    return path;
+  };
+  const cfg = runCfg(
+    'run.cfg',
+    hostBlock('web', '203.0.113.5', 'deploy', 22, '    IdentityAgent /tmp/user.sock\n') +
+      hostBlock('db', '203.0.113.6', 'root', 2222, '    IdentityFile /k/id\n    IdentityAgent /tmp/run.sock\n'),
+  );
+  const argvOf = (srv, sshConfig) => {
+    let seen;
+    runOnServer(srv, 'uptime', { sshConfig, exec: (_bin, args) => ((seen = args), '') });
+    return seen;
+  };
+  const viaAlias = (alias, path) => [
+    '-F', path, '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '-o', 'StrictHostKeyChecking=accept-new', '--', alias, 'uptime',
+  ];
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  check(same(argvOf(agentServer, cfg), viaAlias('web', cfg)), 'run config: an agent server runs as `-F cfg -- web`');
+  const keyArgv = argvOf(keyServer, cfg);
+  check(
+    same(keyArgv, viaAlias('db', cfg)) && !keyArgv.includes('-p') && !keyArgv.includes('-i'),
+    'run config: a key server on port 2222 runs as `-F cfg -- db`, no -p / -i / user@host',
+  );
+
+  const today = sshArgs(keyServer, 'uptime');
+  const realErr = process.stderr.write;
+  const errLines = [];
+  process.stderr.write = (chunk) => errLines.push(String(chunk)) > 0;
+  let missing;
+  try {
+    missing = argvOf(keyServer, join(appData, 'no-such.cfg'));
+  } finally {
+    process.stderr.write = realErr;
+  }
+  check(same(missing, today) && errLines.length === 1 && errLines[0].includes('ENOENT'), 'run config: a missing file keeps today\'s argv and says why');
+  const fallbacks = [
+    ['no config', ''],
+    ['no config (null)', null],
+    ['another port', runCfg('port.cfg', keyBlock('db', '203.0.113.6', 'root', 22))],
+    ['another user', runCfg('user.cfg', keyBlock('db', '203.0.113.6', 'admin', 2222))],
+    ['two matching blocks', runCfg('dup.cfg', keyBlock('db') + keyBlock('db-2'))],
+    ['an option-looking alias', runCfg('opt.cfg', keyBlock('-oProxyCommand=x'))],
+    ['a pattern-list alias', runCfg('list.cfg', keyBlock('db other'))],
+    ['a wildcard block before ours', runCfg('star.cfg', `Host *\n    HostName 198.51.100.1\n\n${keyBlock('db')}`)],
+    ['our alias repeated by an earlier block', runCfg('twice.cfg', keyBlock('db', '198.51.100.1') + keyBlock('db'))],
+    ['a Match line', runCfg('match.cfg', `Match all\n${keyBlock('db')}`)],
+    ['a Match line after a Host', runCfg('match2.cfg', `Host other\nMatch host db\n    HostName 198.51.100.1\n${keyBlock('db')}`)],
+    ['an Include line', runCfg('inc.cfg', keyBlock('db', undefined, undefined, undefined, '    Include other.cfg\n'))],
+    ['an option before the first Host', runCfg('top.cfg', `ProxyJump x\n${keyBlock('db')}`)],
+    ['a repeated HostName', runCfg('rep.cfg', keyBlock('db', undefined, undefined, undefined, '    HostName 198.51.100.1\n'))],
+    ['a repeated HostName, wrong one first', runCfg('rep2.cfg', keyBlock('db', '198.51.100.1', undefined, undefined, '    HostName 203.0.113.6\n'))],
+    ['a multi-word HostName', runCfg('words.cfg', keyBlock('db', '203.0.113.6 198.51.100.1'))],
+    ['`Host=db` in a decoy block', runCfg('eqhost.cfg', `Host decoy\nHost=db\n    HostName 198.51.100.1\n\n${keyBlock('db')}`)],
+    ['`HostName= x` before our HostName', runCfg('eqname.cfg', `Host db\n    HostName= 198.51.100.1\n${keyBlock('db').slice('Host db\n'.length)}`)],
+    ['`HostName =x` before our HostName', runCfg('eqname2.cfg', `Host db\n    HostName =198.51.100.1\n${keyBlock('db').slice('Host db\n'.length)}`)],
+    ['a `Key =value` line in our block', runCfg('eqopt.cfg', keyBlock('db', undefined, undefined, undefined, '    ProxyJump =198.51.100.1\n'))],
+    ['another IdentityFile (key edited after the run started)', runCfg('oldkey.cfg', hostBlock('db', '203.0.113.6', 'root', 2222, '    IdentityFile /k/old\n'))],
+    ['no IdentityFile for a key server', runCfg('nokey.cfg', hostBlock('db', '203.0.113.6', 'root', 2222))],
+    ['two IdentityFile lines', runCfg('twokeys.cfg', keyBlock('db', undefined, undefined, undefined, '    IdentityFile /k/id\n'))],
+  ];
+  for (const [label, path] of fallbacks) {
+    check(same(argvOf(keyServer, path), today), `run config: ${label} keeps today's argv`);
+  }
+
+  check(
+    runConfigAlias(agentServer, 'host web\n  hostname   203.0.113.5\r\n\tUSER deploy\n  port 22\n') === 'web',
+    'runConfigAlias: keys in any case, extra spaces, tabs and CRLF',
+  );
+  check(runConfigAlias({ ...agentServer, port: undefined }, hostBlock('web', '203.0.113.5', 'deploy', 22)) === 'web', 'runConfigAlias: no port means 22');
+  check(runConfigAlias(agentServer, '') === null, 'runConfigAlias: an empty file has no alias');
+  check(
+    runConfigAlias(agentServer, hostBlock('web', '203.0.113.5', 'deploy', 22, '    IdentityFile /k/id\n')) === null,
+    'runConfigAlias: an agent server whose block has an IdentityFile (switched to agent after the run started) has no alias',
+  );
+  // ssh refuses a multi-word HostName; a host stored with a space never gets an alias.
+  check(
+    runConfigAlias({ ...agentServer, host: '203.0.113.5 198.51.100.1' }, hostBlock('web', '203.0.113.5 198.51.100.1', 'deploy', 22)) === null,
+    'runConfigAlias: a multi-word HostName never matches, even when it equals the stored host',
+  );
+  const winKey = { ...keyServer, private_key_path: 'C:\\Users\\A B\\.ssh\\id_ed25519' };
+  check(
+    runConfigAlias(winKey, hostBlock('db', '203.0.113.6', 'root', 2222, '    IdentityFile "C:\\Users\\A B\\.ssh\\id_ed25519"\n')) === 'db',
+    'runConfigAlias: a Windows key path with a space matches the quoted form the writer emits',
+  );
+  check(
+    runConfigAlias(winKey, hostBlock('db', '203.0.113.6', 'root', 2222, '    IdentityFile C:\\Users\\A B\\.ssh\\id_ed25519\n')) === null,
+    'runConfigAlias: the same path unquoted is not the writer\'s form',
+  );
+  check(
+    runConfigAlias({ ...keyServer, private_key_path: 'C:\\k\\id' }, hostBlock('db', '203.0.113.6', 'root', 2222, '    IdentityFile C:\\k\\id\n')) === 'db',
+    'runConfigAlias: a Windows key path without spaces matches as written, backslashes kept',
+  );
 } finally {
   // Windows cannot remove the temp dir while the store's handle is open.
   storeDb().close();
