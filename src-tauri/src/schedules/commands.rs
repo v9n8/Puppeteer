@@ -1,6 +1,7 @@
 //! Tauri commands of the Schedules screen, behind [`FEATURE`]. None is
 //! reachable from the phone Controller.
 
+use super::firings::{FiringPage, FiringQuery};
 use super::{Schedule, ScheduleInput, CHANGED_EVENT, FEATURE};
 use crate::db::Db;
 use chrono::Local;
@@ -60,4 +61,15 @@ pub async fn run_schedule_now(
     let outcome = super::runner::run_now(&app, db.inner(), &id).await;
     changed(&app);
     outcome
+}
+
+/// One page of the run history ("Run history" tab).
+pub(crate) async fn list_schedule_firings_inner(db: &Db, query: FiringQuery) -> Result<FiringPage, String> {
+    crate::features::require(db, FEATURE).await?;
+    super::firings::list(db, &query).await
+}
+
+#[tauri::command]
+pub async fn list_schedule_firings(db: State<'_, Db>, query: FiringQuery) -> Result<FiringPage, String> {
+    list_schedule_firings_inner(db.inner(), query).await
 }

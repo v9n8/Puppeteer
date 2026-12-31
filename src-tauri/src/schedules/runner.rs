@@ -24,6 +24,7 @@
 //! A slot still ahead is moved when the machine's zone changed since it was
 //! worked out ([`on_this_clock`]).
 
+use super::firings::{self, Status};
 use super::{next_run, parse_stamp, stamp, Timing, CHANGED_EVENT, FEATURE};
 use crate::db::Db;
 use crate::features::{self, apply::Change};
@@ -155,15 +156,16 @@ where
         }
         // The slot is claimed already: without the check a start could overlap
         // the last session, so a failed check skips this slot (with a trace).
-        let skip = match still_running(db, s.last_run_id.as_deref()).await {
-            Ok(running) => running.map(|_| STILL_RUNNING.to_string()),
+        let (skip, blocking) = match still_running(db, s.last_run_id.as_deref()).await {
+            Ok(running) => (running.as_ref().map(|_| STILL_RUNNING.to_string()), running),
             Err(e) => {
                 // The raw DB error stays in the log, not on screen.
                 tracing::warn!(event = "schedule_check_failed", schedule_id = %s.id, error = %e);
-                Some(CHECK_FAILED.to_string())
+                (Some(CHECK_FAILED.to_string()), None)
             }
         };
         if let Some(message) = skip {
+            firings::record_in_tick(db, &s.id, due, now_utc, Status::Skipped, blocking.as_deref(), Some(&message)).await;
             record_in_tick(db, &s.id, now_utc, "skipped", None, Some(message)).await;
             out.skipped.push(s.id);
             continue;
@@ -178,12 +180,14 @@ where
         };
         match fire(firing).await {
             Ok(run_id) => {
+                firings::record_in_tick(db, &s.id, due, now_utc, Status::Started, Some(&run_id), None).await;
                 record_in_tick(db, &s.id, now_utc, "started", Some(&run_id), None).await;
                 out.fired.push(s.id);
             }
             Err(e) => {
                 tracing::warn!(event = "schedule_fire_failed", schedule_id = %s.id, error = %e);
                 let message = clip_message(e);
+                firings::record_in_tick(db, &s.id, due, now_utc, Status::Error, None, Some(&message)).await;
                 record_in_tick(db, &s.id, now_utc, "error", None, Some(message.clone())).await;
                 let paused = super::pause::count_failure(db, &s.id).await.unwrap_or_else(|e| {
                     tracing::warn!(event = "schedule_pause_count_failed", schedule_id = %s.id, error = %e);
@@ -235,11 +239,13 @@ where
     let now = Utc::now();
     match fire(firing).await {
         Ok(run_id) => {
+            firings::record_manual(db, &s.id, now, Status::Started, Some(&run_id), None).await;
             record(db, &s.id, now, "started", Some(&run_id), None).await?;
             Ok(RunNowOutcome::Started { run_id })
         }
         Err(e) => {
             tracing::warn!(event = "schedule_run_now_failed", schedule_id = %s.id, error = %e);
+            firings::record_manual(db, &s.id, now, Status::Error, None, Some(&e)).await;
             record(db, &s.id, now, "error", None, Some(e.clone())).await?;
             Err(e)
         }
@@ -385,7 +391,9 @@ async fn fire(app: &AppHandle, db: &Db, f: Firing) -> Result<String, String> {
     let payload = firing_payload(&run_id, f.prompt, f.permission_mode);
     if let Err(e) = crate::commands::runs::start_run_inner(app.clone(), db.clone(), registry, payload).await {
         for sql in ["DELETE FROM conductor_sessions WHERE id = ?", "DELETE FROM runs WHERE id = ?"] {
-            let _ = sqlx::query(sql).bind(&run_id).execute(db).await;
+            if let Err(cleanup) = sqlx::query(sql).bind(&run_id).execute(db).await {
+                tracing::warn!(event = "schedule_fire_cleanup_failed", run_id = %run_id, sql, error = %cleanup);
+            }
         }
         return Err(e);
     }
@@ -971,3 +979,7 @@ mod tests {
 #[cfg(test)]
 #[path = "runner_pause_tests.rs"]
 mod pause_tests;
+
+#[cfg(test)]
+#[path = "runner_firings_tests.rs"]
+mod firings_tests;

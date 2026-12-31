@@ -58,7 +58,7 @@ pub async fn list_notes(
 }
 
 /// Escape `%`, `_` and the escape char itself for a `LIKE ... ESCAPE '\'`.
-fn like_pattern(query: &str) -> String {
+pub(crate) fn like_pattern(query: &str) -> String {
     let mut out = String::with_capacity(query.len() + 2);
     out.push('%');
     for c in query.chars() {

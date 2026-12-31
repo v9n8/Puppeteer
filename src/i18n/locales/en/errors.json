@@ -57,6 +57,7 @@
   "calendarRateLimit": "Google is limiting how often we can call it. Try again in a few minutes.",
   "calendarNetwork": "Could not reach Google. Check your connection, then try again.",
   "calendarFailed": "Google could not do this.",
+  "scheduleFiringsInvalidQuery": "This run history filter is not valid. Reset the filters and try again.",
   "session": {
     "quoteFailed": "Couldn't add the quote to the message.",
     "attachFailed": "Couldn't attach the files.",

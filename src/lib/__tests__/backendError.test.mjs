@@ -78,6 +78,11 @@ test('a missing Git Bash gives its message key, in both languages', () => {
   for (const lang of ['en', 'vi']) assert.ok(messages(lang).gitBashMissing, lang)
 })
 
+test('a bad run history filter gives its message key, in both languages', () => {
+  assert.equal(backendErrorMessage('schedule_firings_invalid_query: per_page', t), 'errors.scheduleFiringsInvalidQuery')
+  for (const lang of ['en', 'vi']) assert.ok(messages(lang).scheduleFiringsInvalidQuery, lang)
+})
+
 test('a mode a paired device may not use gives its message key, without the quoted mode', () => {
   assert.equal(
     backendErrorMessage(
@@ -158,6 +163,7 @@ test('every code is one the backend sends', () => {
     'src-tauri/src/commands/stats.rs',
     'src-tauri/src/schedules/mod.rs',
     'src-tauri/src/schedules/runner.rs',
+    'src-tauri/src/schedules/firings.rs',
   ].map(read).join('\n')
   for (const code of Object.keys(BACKEND_ERRORS)) {
     if (code === 'mirrored_fork_required') continue // its own test below

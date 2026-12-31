@@ -14,6 +14,7 @@
 //! until saved from the screen).
 
 pub mod commands;
+pub mod firings;
 pub mod pause;
 pub mod runner;
 

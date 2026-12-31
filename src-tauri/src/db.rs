@@ -212,6 +212,10 @@ mod trash_kinds_tests;
 mod schedule_pause_tests;
 
 #[cfg(test)]
+#[path = "db_schedule_firings_tests.rs"]
+mod schedule_firings_tests;
+
+#[cfg(test)]
 #[path = "db_project_settings_trust_tests.rs"]
 mod project_settings_trust_tests;
 

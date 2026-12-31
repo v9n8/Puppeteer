@@ -79,6 +79,7 @@ export const BACKEND_ERRORS: Readonly<Record<string, CodedError>> = {
   schedule_proposed_unsaved: { key: 'errors.scheduleProposedUnsaved' },
   schedule_not_found: { key: 'errors.scheduleNotFound' },
   schedule_project_not_found: { key: 'errors.scheduleProjectNotFound' },
+  schedule_firings_invalid_query: { key: 'errors.scheduleFiringsInvalidQuery' },
 }
 
 /** The UI-language message of a coded backend error, or `null` for any other error. */

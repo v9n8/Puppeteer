@@ -1,6 +1,7 @@
 //! Schedule in the Trash (`schedules.deleted_at`). It never fires there: the
 //! loop only reads live ones (`schedules::list`) and its claim needs a live row.
-//! It has no files and no child rows, so a purge only drops the row.
+//! It has no files; a purge drops the row and, by the foreign key, its run
+//! history (`schedule_firings`), which stays while it is in the Trash.
 
 use std::path::Path;
 

@@ -57,6 +57,7 @@
   "calendarRateLimit": "Google đang giới hạn số lần gọi, thử lại sau ít phút.",
   "calendarNetwork": "Không kết nối được Google. Kiểm tra mạng rồi thử lại.",
   "calendarFailed": "Google không thực hiện được yêu cầu này.",
+  "scheduleFiringsInvalidQuery": "Bộ lọc lịch sử chạy không hợp lệ. Hãy đặt lại bộ lọc rồi thử lại.",
   "session": {
     "quoteFailed": "Không thêm được quote vào tin nhắn.",
     "attachFailed": "Không đính kèm được file.",
