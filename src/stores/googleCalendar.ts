@@ -104,16 +104,6 @@ export interface EventPayload {
   conferenceData?: EventConferenceData
 }
 
-/**
- * Classify a backend write error string. The backend surfaces free-form
- * messages like "... failed (HTTP 403): ..." / "... (HTTP 401): ..." /
- * "Token refresh rejected (reconnect the account?): ...". A true result means
- * the account likely needs to be reconnected (missing/expired write scope).
- */
-export function isAuthError(msg: string): boolean {
-  return /HTTP 40[13]/.test(msg) || /reconnect the account/i.test(msg)
-}
-
 export interface CalEvent {
   id: string
   account_id: string
@@ -170,7 +160,7 @@ export interface CalAttachment {
 }
 
 /** Why an account could not be read; decided by the backend from the HTTP status / error kind. */
-export type AccountErrorCode = 'auth' | 'scope' | 'network' | 'other'
+export type AccountErrorCode = 'auth' | 'scope' | 'rate_limit' | 'network' | 'other'
 
 export interface AccountError {
   account_id: string
@@ -178,6 +168,8 @@ export interface AccountError {
   code: AccountErrorCode
   /** Raw backend text (English, HTTP detail): shown only behind the banner's ⓘ, never as the sentence. */
   message: string
+  /** Seconds Google asked to wait (`Retry-After`), or null when it did not say. */
+  retry_after_secs: number | null
 }
 
 interface EventsResult {
@@ -209,11 +201,6 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
     accounts.value.forEach((a, i) => map.set(a.id, colorForIndex(i)))
     return (accountId: string) => map.get(accountId) ?? '#6366f1'
   })
-
-  /** Accounts missing the calendar scope (need reconnect to appear). */
-  const accountsMissingScope = computed(() =>
-    accounts.value.filter(a => !a.scope.includes('calendar')),
-  )
 
   /** Accounts that lack calendar WRITE scope (can read, but not create/edit). */
   const accountsMissingWrite = computed(() =>
@@ -451,8 +438,8 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
   // reactive) — reads always go through events.value.
   const CACHE_TTL = 2 * 60 * 1000 // 2 min
   const cache = new Map<string, { events: CalEvent[]; errors: AccountError[]; ts: number }>()
-  // Events written elsewhere (a Focus plan push, the other window): the next
-  // fetch (window focus / activation) re-reads instead of serving the cache.
+  // Events written in the other window: the next fetch (window focus /
+  // activation) re-reads instead of serving the cache.
   listen(CALENDAR_EVENTS_CHANGED, () => cache.clear()).catch(() => { /* outside the Tauri shell */ })
 
   function keyFor(date: Date, mode: ViewMode): string {
@@ -563,6 +550,18 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
   }
 
   /**
+   * Sign one account in again (the blocking OAuth of `reauth_google_account`;
+   * `attempt` is the caller's useGoogleOauth id), then reload accounts,
+   * calendars and the range so its error row goes once it reads again.
+   */
+  async function reauthAccount(accountId: string, attempt: string) {
+    await invoke<GoogleAccount>('reauth_google_account', { id: accountId, attempt })
+    await fetchAccounts()
+    await fetchCalendars()
+    await fetchEvents(true)
+  }
+
+  /**
    * After a write, drop all cached ranges and re-fetch the visible range so the
    * grid reflects the change. We clear the whole cache (cheap — a handful of
    * entries) because a created/edited/recurring event can land in a neighbour
@@ -661,8 +660,8 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
     loading,
     error,
     colorFor,
-    accountsMissingScope,
     accountsMissingWrite,
+    reauthAccount,
     writableCalendars,
     visibleEvents,
     displayEvents,

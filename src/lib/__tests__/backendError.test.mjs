@@ -151,8 +151,15 @@ test('every code is one the backend sends', () => {
   for (const code of Object.keys(BACKEND_ERRORS)) {
     if (code === 'mirrored_fork_required') continue // its own test below
     if (code === 'cloud_account_ambiguous') continue // a marker const, checked below
+    if (code.startsWith('calendar_')) continue // the prefix of a code, checked below
     assert.ok(rust.includes(`"${code}: `), code)
   }
+  // Calendar write errors are `<code>: <detail>` with the code named per error kind.
+  const calendar = read('src-tauri/src/commands/gcalendar_error.rs')
+  for (const code of Object.keys(BACKEND_ERRORS).filter((c) => c.startsWith('calendar_'))) {
+    assert.match(calendar, new RegExp(`=> "${code}",`), code)
+  }
+  assert.match(calendar, /format!\("\{\}: \{\}", self\.code\.write_code\(\), self\.message\)/)
   assert.match(read('src-tauri/src/commands/runs/start.rs'), /\.ok_or\(crate::conductor::commands::SESSION_PROMPT_REQUIRED\)\?/)
   assert.match(read('src-tauri/src/runs/broker/git_pick.rs'), /CLOUD_ACCOUNT_AMBIGUOUS: &str = "cloud_account_ambiguous";/)
 })
@@ -371,4 +378,27 @@ test('the feature messages load without an import cycle', () => {
 test('errorCode splits a coded error and keeps any other message whole', () => {
   assert.deepEqual(errorCode('trash_name_taken: x'), { code: 'trash_name_taken', detail: 'x' })
   assert.deepEqual(errorCode(new Error('plain')), { code: null, detail: 'plain' })
+})
+
+test('a calendar write error reads as the sentence of its code, in both languages', () => {
+  const cases = {
+    'calendar_auth: Update event rejected: HTTP 401 Unauthorized': 'calendarAuth',
+    'calendar_scope: Update event rejected: HTTP 403 Forbidden, reason insufficientPermissions': 'calendarScope',
+    'calendar_rate_limit: Create event rejected: HTTP 403 Forbidden, reason rateLimitExceeded': 'calendarRateLimit',
+    'calendar_network: Delete event request failed: request failed: error sending request': 'calendarNetwork',
+    'calendar_failed: Update event rejected: HTTP 400 Bad Request: Invalid start time.': 'calendarFailed',
+  }
+  const en = messages('en')
+  const vi = messages('vi')
+  const real = (lang) => (key) => (lang === 'en' ? en : vi)[key.replace(/^errors\./, '')]
+  for (const [error, key] of Object.entries(cases)) {
+    assert.equal(backendErrorText(error, t), `errors.${key}`, error)
+    assert.equal(backendErrorText(error, real('en')), en[key], `en ${key}`)
+    assert.equal(backendErrorText(error, real('vi')), vi[key], `vi ${key}`)
+    assert.ok(en[key] && vi[key], key)
+  }
+  assert.equal(vi.calendarRateLimit, 'Google đang giới hạn số lần gọi, thử lại sau ít phút.')
+  assert.equal(en.calendarRateLimit, 'Google is limiting how often we can call it. Try again in a few minutes.')
+  // An uncoded error is still shown as it came.
+  assert.equal(backendErrorText('Account not found.', t), 'Account not found.')
 })

@@ -15,7 +15,6 @@ import { useAppSettingsStore } from '@/stores/appSettings'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { backendErrorText } from '@/lib/backendError'
-import { isAuthError } from '@/stores/googleCalendar'
 import CalendarWeekGrid from '@/components/calendar/CalendarWeekGrid.vue'
 import CalendarMonthGrid from '@/components/calendar/CalendarMonthGrid.vue'
 import EventEditorModal from '@/components/calendar/EventEditorModal.vue'
@@ -155,12 +154,9 @@ async function confirmDelete() {
     toast.success(t('calendar.view.deleteSuccess'))
     detailOpen.value = false
   } catch (e) {
-    const msg = String(e)
-    toast.error(
-      isAuthError(msg)
-        ? t('calendar.view.deleteAuthError')
-        : t('calendar.view.deleteFailed', { msg: backendErrorText(e, t) }),
-    )
+    // A coded error reads as a sentence; its raw detail goes to the second line.
+    const msg = backendErrorText(e, t)
+    toast.error(t('calendar.view.deleteFailed', { msg }), undefined, undefined, msg === String(e) ? undefined : String(e))
   }
 }
 
@@ -272,7 +268,7 @@ function goSettings() {
       </template>
     </PageHeader>
 
-    <CalendarErrorBanner @reconnect="goSettings" />
+    <CalendarErrorBanner :standalone="standalone" />
 
     <!-- Empty state -->
     <div

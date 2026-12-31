@@ -64,6 +64,11 @@ export const BACKEND_ERRORS: Readonly<Record<string, CodedError>> = {
   safety_backup_failed: { key: 'errors.safetyBackupFailed', param: 'reason' },
   interrupted_send_failed: { key: 'errors.interruptedSendFailed', param: 'error', nested: true },
   BUDGET_EXCEEDED: { key: 'errors.budgetExceeded' },
+  calendar_auth: { key: 'errors.calendarAuth' },
+  calendar_scope: { key: 'errors.calendarScope' },
+  calendar_rate_limit: { key: 'errors.calendarRateLimit' },
+  calendar_network: { key: 'errors.calendarNetwork' },
+  calendar_failed: { key: 'errors.calendarFailed' },
 }
 
 /** The UI-language message of a coded backend error, or `null` for any other error. */

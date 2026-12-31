@@ -28,7 +28,7 @@ use crate::secrets;
 #[path = "gcalendar_error.rs"]
 mod error;
 pub use error::AccountErrorCode;
-use error::{check_reply, code_for_token_rejection, FetchError};
+use error::{check_reply, retry_after_secs, FetchError};
 
 /// Cap on simultaneous in-flight Google API requests (across all accounts and
 /// calendars) so a user with many calendars doesn't trip Google's rate limits.
@@ -115,11 +115,19 @@ pub struct AccountError {
     pub account_label: String,
     pub code: AccountErrorCode,
     pub message: String,
+    /// Seconds Google asked to wait (`Retry-After`); null when it did not say.
+    pub retry_after_secs: Option<u64>,
 }
 
 impl AccountError {
     fn new(account_id: String, account_label: String, err: FetchError) -> Self {
-        Self { account_id, account_label, code: err.code, message: err.message }
+        Self {
+            account_id,
+            account_label,
+            code: err.code,
+            message: err.message,
+            retry_after_secs: err.retry_after_secs,
+        }
     }
 }
 
@@ -345,6 +353,15 @@ fn token_cache() -> &'static Mutex<HashMap<String, (String, Instant)>> {
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+/// Drop an account's cached access token, after a new sign-in or a removal. A
+/// token minted before the user granted a scope never gains it, and only a 401
+/// makes [`send_authed_coded`] refresh, so a 403 would last the cache's ~55 min.
+pub(crate) fn forget_access_token(account_id: &str) {
+    if let Ok(mut cache) = token_cache().lock() {
+        cache.remove(account_id);
+    }
+}
+
 /// Mint (or reuse a cached) short-lived access token for one account.
 ///
 /// `force_refresh` bypasses the cache and mints a fresh token — used after a
@@ -379,7 +396,7 @@ async fn access_token(
 
     let (client_id, client_secret, refresh_token) = stored_secrets(account_id.to_string()).await?;
 
-    let token: TokenResponse = client
+    let resp = client
         .post(TOKEN_ENDPOINT)
         .form(&[
             ("client_id", client_id.as_str()),
@@ -389,12 +406,11 @@ async fn access_token(
         ])
         .send()
         .await
-        .map_err(|e| FetchError::from_reqwest("Token refresh request failed", e))?
+        .map_err(|e| FetchError::from_reqwest("Token refresh request failed", e))?;
+    let wait = retry_after_secs(resp.headers());
+    let token: TokenResponse = resp
         .error_for_status()
-        .map_err(|e| FetchError {
-            code: code_for_token_rejection(&e),
-            message: format!("Token refresh rejected (reconnect the account?): {e}"),
-        })?
+        .map_err(|e| FetchError::token_rejected(e, wait))?
         .json()
         .await
         .map_err(|e| FetchError::from_reqwest("Failed to parse token response", e))?;
@@ -434,18 +450,6 @@ fn stored_secrets_now(account_id: &str) -> Result<(String, String, String), Fetc
 /// sleep: the cached token looks live to our monotonic-clock TTL but Google has
 /// already expired it, so the first call 401s and the retry succeeds. Without
 /// this the screen stayed broken for up to the full cache TTL (or an app restart).
-async fn send_authed<F>(
-    client: &reqwest::Client,
-    account_id: &str,
-    build: F,
-) -> Result<reqwest::Response, String>
-where
-    F: Fn(&str) -> reqwest::RequestBuilder,
-{
-    send_authed_coded(client, account_id, build).await.map_err(|e| e.message)
-}
-
-/// [`send_authed`] with the failure classified for the Calendar screen.
 async fn send_authed_coded<F>(
     client: &reqwest::Client,
     account_id: &str,
@@ -764,7 +768,7 @@ pub async fn create_google_calendar_event(
         urlencoding_component(&calendar_id)
     );
 
-    let resp = send_authed(&client, &account_id, |tok| {
+    let resp = send_authed_coded(&client, &account_id, |tok| {
         client
             .post(&url)
             .bearer_auth(tok)
@@ -772,12 +776,12 @@ pub async fn create_google_calendar_event(
             .json(&payload)
     })
     .await
-    .map_err(|e| format!("Create event request failed: {e}"))?;
+    .map_err(|e| e.context("Create event request failed").into_write_error())?;
 
     let ev = parse_event_response(resp, "Create").await?;
     let label = account_label_for(db.inner(), &account_id).await;
     map_event_entry(ev, &account_id, &label, &calendar_id, "", None)
-        .ok_or_else(|| "Created event has no usable start.".to_string())
+        .ok_or_else(|| "calendar_failed: Created event has no usable start.".to_string())
 }
 
 /// Update an event with `PATCH` — only the fields present in `payload` are sent,
@@ -798,7 +802,7 @@ pub async fn update_google_calendar_event(
         urlencoding_component(&event_id)
     );
 
-    let resp = send_authed(&client, &account_id, |tok| {
+    let resp = send_authed_coded(&client, &account_id, |tok| {
         client
             .patch(&url)
             .bearer_auth(tok)
@@ -806,12 +810,12 @@ pub async fn update_google_calendar_event(
             .json(&payload)
     })
     .await
-    .map_err(|e| format!("Update event request failed: {e}"))?;
+    .map_err(|e| e.context("Update event request failed").into_write_error())?;
 
     let ev = parse_event_response(resp, "Update").await?;
     let label = account_label_for(db.inner(), &account_id).await;
     map_event_entry(ev, &account_id, &label, &calendar_id, "", None)
-        .ok_or_else(|| "Updated event has no usable start.".to_string())
+        .ok_or_else(|| "calendar_failed: Updated event has no usable start.".to_string())
 }
 
 /// Delete an event. Idempotent: both `204 No Content` (deleted) and `410 Gone`
@@ -831,38 +835,45 @@ pub async fn delete_google_calendar_event(
         urlencoding_component(&event_id)
     );
 
-    let resp = send_authed(&client, &account_id, |tok| {
+    let resp = send_authed_coded(&client, &account_id, |tok| {
         client
             .delete(&url)
             .bearer_auth(tok)
             .query(&[("sendUpdates", "all")])
     })
     .await
-    .map_err(|e| format!("Delete event request failed: {e}"))?;
+    .map_err(|e| e.context("Delete event request failed").into_write_error())?;
 
-    let status = resp.status();
-    if status.is_success() || status == reqwest::StatusCode::GONE {
-        return Ok(());
-    }
-    let body = resp.text().await.unwrap_or_default();
-    Err(format!("Delete failed (HTTP {status}): {body}"))
+    check_delete_reply(resp).await
 }
 
-/// Read a create/update response: on non-2xx, surface the HTTP status + body so
-/// the FE can react (e.g. map 403 → re-auth prompt). On success, parse the event
-/// resource into an `EventEntry`.
+/// A delete reply: `410 Gone` (already deleted) counts as success like a 2xx;
+/// any other status becomes a coded write error.
+async fn check_delete_reply(resp: reqwest::Response) -> Result<(), String> {
+    if resp.status() == reqwest::StatusCode::GONE {
+        return Ok(());
+    }
+    check_reply(resp, "Delete event rejected")
+        .await
+        .map(drop)
+        .map_err(FetchError::into_write_error)
+}
+
+/// Read a create/update response: a non-2xx becomes a coded write error (the
+/// UI shows a sentence per code); a 2xx is parsed into an `EventEntry`.
 async fn parse_event_response(
     resp: reqwest::Response,
     action: &str,
 ) -> Result<EventEntry, String> {
-    let status = resp.status();
-    if !status.is_success() {
-        let body = resp.text().await.unwrap_or_default();
-        return Err(format!("{action} failed (HTTP {status}): {body}"));
-    }
-    resp.json::<EventEntry>()
+    check_reply(resp, &format!("{action} event rejected"))
         .await
-        .map_err(|e| format!("Failed to parse {} response: {e}", action.to_lowercase()))
+        .map_err(FetchError::into_write_error)?
+        .json::<EventEntry>()
+        .await
+        .map_err(|e| {
+            FetchError::from_reqwest(&format!("Failed to parse {} response", action.to_lowercase()), e)
+                .into_write_error()
+        })
 }
 
 /// Normalize a Google event start/end into a string, returning `(value, all_day)`.

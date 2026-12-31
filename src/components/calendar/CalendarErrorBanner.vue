@@ -1,28 +1,109 @@
 <script setup lang="ts">
 // Warnings above the grid: accounts without calendar write scope, and one row
-// per account whose fetch failed. "Retry" re-fetches only that account;
-// "Reconnect" is offered only when the error is a sign-in or permission one.
+// per account whose fetch failed. Each row is one sentence and one button: a
+// sign-in or permission error offers "Sign in" (in place in the main window,
+// Settings › Connections › Google from the detached window), a rate limit
+// counts down to an automatic retry with "Retry now", anything else "Retry".
 // The sentence comes from the backend's `code`; the raw English / HTTP text
 // stays behind the ⓘ (hover or keyboard focus) for diagnosis.
+import { onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
+import { emit } from '@tauri-apps/api/event'
 import { Banner, Button, InfoTip, Spinner } from '@/components/ui'
-import { useGoogleCalendarStore, type AccountErrorCode } from '@/stores/googleCalendar'
+import GoogleOauthPanel from '@/components/settings/GoogleOauthPanel.vue'
+import { useGoogleOauth } from '@/components/settings/useGoogleOauth'
+import { useToast } from '@/composables/useToast'
+import { CALENDAR_WINDOW_OPEN_ROUTE, type CalendarWindowOpenRoute } from '@/lib/calendarWindow'
+import { settingsHref, settingsLocation } from '@/lib/settingsSections'
+import { googleSignInErrorText, isGoogleOauthCancelled } from '@/lib/googleOauth'
+import { accountDisplayName, reloginTarget, secondsLeft, tickRateLimit } from '@/lib/calendarAccountErrors'
+import {
+  useGoogleCalendarStore,
+  type AccountError,
+  type AccountErrorCode,
+} from '@/stores/googleCalendar'
 
-defineEmits<{ reconnect: [] }>()
+const props = defineProps<{
+  /** In the detached Calendar window: sign-in goes to Settings in the main window. */
+  standalone: boolean
+}>()
 
 const { t } = useI18n()
 const store = useGoogleCalendarStore()
+const router = useRouter()
+const { toast } = useToast()
+const oauth = useGoogleOauth()
+
+const needsSignIn = (code: AccountErrorCode) => code === 'auth' || code === 'scope'
 
 function errorText(code: AccountErrorCode): string {
-  switch (code) {
-    case 'auth': return t('calendar.accountError.auth')
-    case 'scope': return t('calendar.accountError.scope')
-    case 'network': return t('calendar.accountError.network')
-    default: return t('calendar.accountError.other')
-  }
+  return code === 'network' ? t('calendar.accountError.network') : t('calendar.accountError.other')
 }
 
-const needsReconnect = (code: AccountErrorCode) => code === 'auth' || code === 'scope'
+// ---- Rate limit: count down, then retry that account by itself ----
+
+// Not deep-reactive: the keys must stay the store's own error objects.
+const deadlines = shallowRef(new Map<AccountError, number>())
+const now = ref(Date.now())
+let timer: ReturnType<typeof setInterval> | null = null
+
+function stopTimer() {
+  if (timer) clearInterval(timer)
+  timer = null
+}
+
+function tick() {
+  const nowMs = Date.now()
+  const { deadlines: next, due } = tickRateLimit(deadlines.value, store.errors, nowMs)
+  deadlines.value = next
+  now.value = nowMs
+  for (const err of due) void store.retryAccount(err.account_id)
+  if (!next.size) stopTimer()
+  else if (!timer) timer = setInterval(tick, 1000)
+}
+
+function waitSecs(err: AccountError): number {
+  return secondsLeft(deadlines.value.get(err) ?? now.value, now.value)
+}
+
+watch(() => store.errors, tick, { immediate: true })
+onBeforeUnmount(stopTimer)
+
+// ---- Sign in again ----
+
+/** The sign-in in flight and the row that started it ('write' or an account id). */
+const signingIn = ref<{ id: string; row: string } | null>(null)
+
+function openGoogleSettings() {
+  const loc = settingsLocation({ section: 'connections', connectionsFilter: 'google' })
+  if (!props.standalone) {
+    void router.push(loc)
+    return
+  }
+  emit(CALENDAR_WINDOW_OPEN_ROUTE, { path: settingsHref(loc) } satisfies CalendarWindowOpenRoute)
+    .catch((e: unknown) => console.warn('[calendar] opening Settings from the Calendar window failed', e))
+}
+
+async function signIn(accountIds: string[], row: string) {
+  const target = reloginTarget(props.standalone, accountIds)
+  if (target.kind === 'settings') {
+    openGoogleSettings()
+    return
+  }
+  if (signingIn.value) return
+  const id = target.accountId
+  signingIn.value = { id, row }
+  const attempt = oauth.newAttempt()
+  try {
+    await store.reauthAccount(id, attempt)
+  } catch (e) {
+    if (!isGoogleOauthCancelled(e)) toast.error(googleSignInErrorText(e, (k, p) => t(k, p)))
+  } finally {
+    oauth.end(attempt)
+    signingIn.value = null
+  }
+}
 </script>
 
 <template>
@@ -33,28 +114,67 @@ const needsReconnect = (code: AccountErrorCode) => code === 'auth' || code === '
     <Banner v-if="store.accountsMissingWrite.length" tone="warning">
       {{ t('calendar.missingWriteWarning') }}
       <b>{{ store.accountsMissingWrite.map(a => a.label).join(', ') }}</b>.
-      {{ t('calendar.missingWriteHint') }}
-      <template #actions>
-        <Button variant="outline" size="xs" @click="$emit('reconnect')">{{ t('calendar.reconnect') }}</Button>
-      </template>
-    </Banner>
-    <Banner v-for="err in store.errors" :key="err.account_id" tone="warning">
-      <b>{{ err.account_label }}</b>: {{ errorText(err.code) }}
-      <span class="ml-1 inline-flex align-middle"><InfoTip :text="err.message" /></span>
+      {{ t('calendarErrors.missingWriteHint') }}
       <template #actions>
         <Button
           variant="outline"
           size="xs"
-          :disabled="store.retrying.has(err.account_id)"
-          @click="store.retryAccount(err.account_id)"
+          :disabled="signingIn !== null"
+          @click="signIn(store.accountsMissingWrite.map(a => a.id), 'write')"
         >
-          <Spinner v-if="store.retrying.has(err.account_id)" size="xs" />
-          {{ t('calendar.view.retry') }}
-        </Button>
-        <Button v-if="needsReconnect(err.code)" variant="outline" size="xs" @click="$emit('reconnect')">
+          <Spinner v-if="signingIn?.row === 'write'" size="xs" />
           {{ t('calendar.reconnect') }}
         </Button>
       </template>
     </Banner>
+    <GoogleOauthPanel v-if="signingIn?.row === 'write' && oauth.state.attempt" :oauth="oauth" />
+    <template v-for="err in store.errors" :key="err.account_id">
+      <Banner v-if="needsSignIn(err.code)" tone="warning">
+        {{ t('calendarErrors.relogin', { email: accountDisplayName(store.accounts, err) }) }}
+        <span class="ml-1 inline-flex align-middle"><InfoTip :text="err.message" /></span>
+        <template #actions>
+          <Button
+            variant="outline"
+            size="xs"
+            :disabled="signingIn !== null"
+            @click="signIn([err.account_id], err.account_id)"
+          >
+            <Spinner v-if="signingIn?.row === err.account_id" size="xs" />
+            {{ t('calendarErrors.signIn') }}
+          </Button>
+        </template>
+      </Banner>
+      <Banner v-else-if="err.code === 'rate_limit'" tone="warning">
+        {{ t('calendarErrors.rateLimit', waitSecs(err)) }}
+        <span class="ml-1 inline-flex align-middle"><InfoTip :text="err.message" /></span>
+        <template #actions>
+          <Button
+            variant="outline"
+            size="xs"
+            :disabled="store.retrying.has(err.account_id)"
+            @click="store.retryAccount(err.account_id)"
+          >
+            <Spinner v-if="store.retrying.has(err.account_id)" size="xs" />
+            {{ t('calendarErrors.retryNow') }}
+          </Button>
+        </template>
+      </Banner>
+      <Banner v-else tone="warning">
+        <b>{{ err.account_label }}</b>: {{ errorText(err.code) }}
+        <span class="ml-1 inline-flex align-middle"><InfoTip :text="err.message" /></span>
+        <template #actions>
+          <Button
+            variant="outline"
+            size="xs"
+            :disabled="store.retrying.has(err.account_id)"
+            @click="store.retryAccount(err.account_id)"
+          >
+            <Spinner v-if="store.retrying.has(err.account_id)" size="xs" />
+            {{ t('calendar.view.retry') }}
+          </Button>
+        </template>
+      </Banner>
+      <GoogleOauthPanel v-if="signingIn?.row === err.account_id && oauth.state.attempt" :oauth="oauth" />
+    </template>
   </div>
 </template>

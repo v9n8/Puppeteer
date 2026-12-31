@@ -1,0 +1,7 @@
+{
+  "relogin": "{email} cần đăng nhập lại.",
+  "signIn": "Đăng nhập",
+  "rateLimit": "Google bảo chờ một chút. Tự thử lại sau {n} giây.",
+  "retryNow": "Thử ngay",
+  "missingWriteHint": "Bấm Kết nối lại để cấp quyền ghi lịch."
+}

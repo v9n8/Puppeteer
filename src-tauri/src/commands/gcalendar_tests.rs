@@ -1,4 +1,4 @@
-use super::error::{code_for_forbidden, code_for_reqwest};
+use super::error::{code_for_forbidden, code_for_reqwest, code_for_token_rejection, retry_after_secs};
 use super::*;
 use serde_json::json;
 
@@ -128,6 +128,15 @@ fn urlencoding_component_escapes_reserved_and_utf8_bytes() {
 
 /// Serve one canned HTTP reply on 127.0.0.1 and return the URL to call.
 async fn reply_once(status_line: &'static str, body: &'static str) -> String {
+    reply_once_with(status_line, "", body).await
+}
+
+/// [`reply_once`] with extra header lines, each ending in `\r\n`.
+async fn reply_once_with(
+    status_line: &'static str,
+    headers: &'static str,
+    body: &'static str,
+) -> String {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = l.local_addr().unwrap().port();
@@ -137,7 +146,7 @@ async fn reply_once(status_line: &'static str, body: &'static str) -> String {
         // Take the request off the socket before replying; its size is not needed.
         let _request_len = s.read(&mut buf).await.unwrap();
         let reply = format!(
-            "HTTP/1.1 {status_line}\r\nContent-Type: application/json\r\n\
+            "HTTP/1.1 {status_line}\r\nContent-Type: application/json\r\n{headers}\
              Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
             body.len()
         );
@@ -199,9 +208,9 @@ async fn a_403_for_missing_permission_is_a_scope_error_with_its_reason() {
 }
 
 #[tokio::test]
-async fn a_403_for_a_rate_limit_is_other_with_its_reason() {
+async fn a_403_for_a_rate_limit_is_a_rate_limit_with_its_reason() {
     let err = reply_error("403 Forbidden", google_403!("rateLimitExceeded")).await;
-    assert_eq!(err.code, AccountErrorCode::Other);
+    assert_eq!(err.code, AccountErrorCode::RateLimit);
     assert!(err.message.contains("rateLimitExceeded"), "{}", err.message);
 }
 
@@ -221,13 +230,14 @@ async fn check_reply_codes_a_401_and_passes_a_success_through() {
 }
 
 #[test]
-fn forbidden_reasons_split_into_permission_and_everything_else() {
+fn forbidden_reasons_split_into_permission_rate_limit_and_everything_else() {
     for reason in ["insufficientPermissions", "forbidden", "accessDenied"] {
         assert_eq!(code_for_forbidden(Some(reason)), AccountErrorCode::Scope, "{reason}");
     }
+    for reason in ["rateLimitExceeded", "userRateLimitExceeded"] {
+        assert_eq!(code_for_forbidden(Some(reason)), AccountErrorCode::RateLimit, "{reason}");
+    }
     for reason in [
-        "rateLimitExceeded",
-        "userRateLimitExceeded",
         "quotaExceeded",
         "dailyLimitExceeded",
         "accessNotConfigured",
@@ -239,9 +249,9 @@ fn forbidden_reasons_split_into_permission_and_everything_else() {
 }
 
 #[tokio::test]
-async fn a_server_error_or_rate_limit_is_other() {
+async fn a_server_error_is_other_and_a_429_is_a_rate_limit() {
     assert_eq!(api_code("500 Internal Server Error").await, AccountErrorCode::Other);
-    assert_eq!(api_code("429 Too Many Requests").await, AccountErrorCode::Other);
+    assert_eq!(api_code("429 Too Many Requests").await, AccountErrorCode::RateLimit);
 }
 
 // Google answers a revoked or expired refresh token with 400 invalid_grant.
@@ -250,6 +260,12 @@ async fn a_rejected_token_refresh_is_an_auth_error_unless_the_server_failed() {
     assert_eq!(token_code("400 Bad Request").await, AccountErrorCode::Auth);
     assert_eq!(token_code("401 Unauthorized").await, AccountErrorCode::Auth);
     assert_eq!(token_code("503 Service Unavailable").await, AccountErrorCode::Other);
+}
+
+// A 429 from the token endpoint only asks to wait: "sign in again" would be wrong.
+#[tokio::test]
+async fn a_rate_limited_token_refresh_is_a_rate_limit() {
+    assert_eq!(token_code("429 Too Many Requests").await, AccountErrorCode::RateLimit);
 }
 
 #[tokio::test]
@@ -286,6 +302,7 @@ fn an_account_error_serializes_its_code_in_snake_case() {
         FetchError {
             code: AccountErrorCode::Scope,
             message: "calendarList rejected: 403".into(),
+            retry_after_secs: None,
         },
     );
     assert_eq!(
@@ -295,6 +312,175 @@ fn an_account_error_serializes_its_code_in_snake_case() {
             "account_label": "Work",
             "code": "scope",
             "message": "calendarList rejected: 403",
+            "retry_after_secs": null,
         })
     );
+    let limited = AccountError::new(
+        "a1".into(),
+        "Work".into(),
+        FetchError {
+            code: AccountErrorCode::RateLimit,
+            message: "events rejected: HTTP 429 Too Many Requests".into(),
+            retry_after_secs: Some(24),
+        },
+    );
+    let value = serde_json::to_value(&limited).unwrap();
+    assert_eq!(value["code"], json!("rate_limit"));
+    assert_eq!(value["retry_after_secs"], json!(24));
+}
+
+/// The error `check_reply` gives for a reply with these extra headers.
+async fn reply_error_with(
+    status_line: &'static str,
+    headers: &'static str,
+    body: &'static str,
+) -> FetchError {
+    let resp = reqwest::get(reply_once_with(status_line, headers, body).await).await.unwrap();
+    check_reply(resp, "events rejected").await.unwrap_err()
+}
+
+#[tokio::test]
+async fn check_reply_reads_retry_after_seconds_only() {
+    let e = reply_error_with("429 Too Many Requests", "Retry-After: 24\r\n", "{}").await;
+    assert_eq!((e.code, e.retry_after_secs), (AccountErrorCode::RateLimit, Some(24)));
+    let date = reply_error_with(
+        "403 Forbidden",
+        "Retry-After: Wed, 21 Oct 2026 07:28:00 GMT\r\n",
+        google_403!("rateLimitExceeded"),
+    )
+    .await;
+    assert_eq!((date.code, date.retry_after_secs), (AccountErrorCode::RateLimit, None));
+    let none = reply_error("429 Too Many Requests", "{}").await;
+    assert_eq!(none.retry_after_secs, None);
+}
+
+#[test]
+fn retry_after_is_whole_seconds_capped_at_an_hour() {
+    use reqwest::header::{HeaderMap, HeaderValue, RETRY_AFTER};
+    let read = |v: &'static str| {
+        let mut h = HeaderMap::new();
+        h.insert(RETRY_AFTER, HeaderValue::from_static(v));
+        retry_after_secs(&h)
+    };
+    assert_eq!(read("24"), Some(24));
+    assert_eq!(read(" 7 "), Some(7));
+    assert_eq!(read("86400"), Some(3600));
+    assert_eq!(read("99999999999999999999999"), Some(3600));
+    // A zero wait would make the UI retry at once; garbage is not a wait.
+    for bad in ["0", "-1", "abc", "", "1.5", "Wed, 21 Oct 2026 07:28:00 GMT"] {
+        assert_eq!(read(bad), None, "{bad:?}");
+    }
+    assert_eq!(retry_after_secs(&HeaderMap::new()), None);
+}
+
+// Without Google's JSON the status still decides: 429 asks to wait, a bare 403 is unknown.
+#[tokio::test]
+async fn an_error_reply_without_google_json_is_coded_by_its_status() {
+    let html = reply_error("429 Too Many Requests", "<html>slow down</html>").await;
+    assert_eq!(html.code, AccountErrorCode::RateLimit);
+    assert_eq!(reply_error("403 Forbidden", "").await.code, AccountErrorCode::Other);
+}
+
+/// The write error `parse_event_response` gives for a reply with this status and body.
+async fn write_error(status_line: &'static str, body: &'static str) -> String {
+    let resp = reqwest::get(reply_once(status_line, body).await).await.unwrap();
+    match parse_event_response(resp, "Update").await {
+        Ok(_) => panic!("{status_line} parsed as an event"),
+        Err(e) => e,
+    }
+}
+
+#[tokio::test]
+async fn a_rejected_write_starts_with_the_code_of_its_cause() {
+    let cases = [
+        ("401 Unauthorized", "{}", "calendar_auth: "),
+        ("403 Forbidden", google_403!("insufficientPermissions"), "calendar_scope: "),
+        ("403 Forbidden", google_403!("rateLimitExceeded"), "calendar_rate_limit: "),
+        ("403 Forbidden", google_403!("userRateLimitExceeded"), "calendar_rate_limit: "),
+        ("429 Too Many Requests", "", "calendar_rate_limit: "),
+        ("500 Internal Server Error", "", "calendar_failed: "),
+    ];
+    for (status, body, prefix) in cases {
+        let e = write_error(status, body).await;
+        assert!(e.starts_with(prefix), "{status}: {e}");
+    }
+}
+
+// Google's short message is kept as the detail; the whole body is not dumped.
+#[tokio::test]
+async fn a_rejected_write_keeps_googles_message() {
+    let e = write_error(
+        "400 Bad Request",
+        r#"{"error":{"code":400,"message":"Invalid start time.","errors":[{"reason":"invalid"}]}}"#,
+    )
+    .await;
+    assert_eq!(
+        e,
+        "calendar_failed: Update event rejected: HTTP 400 Bad Request, reason invalid: Invalid start time."
+    );
+}
+
+#[tokio::test]
+async fn an_unreadable_written_event_is_a_failed_write() {
+    let e = {
+        let resp = reqwest::get(reply_once("200 OK", "not json").await).await.unwrap();
+        parse_event_response(resp, "Create").await.err().unwrap()
+    };
+    assert!(e.starts_with("calendar_failed: Failed to parse create response: "), "{e}");
+}
+
+#[tokio::test]
+async fn a_write_without_a_reply_is_a_network_error() {
+    let refused_port = {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        l.local_addr().unwrap().port()
+    };
+    let refused = reqwest::get(format!("http://127.0.0.1:{refused_port}/")).await.unwrap_err();
+    let refused = FetchError::from_reqwest("Create event request failed", refused).into_write_error();
+    assert!(refused.starts_with("calendar_network: "), "{refused}");
+
+    // A server that takes the connection and never answers.
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = l.local_addr().unwrap().port();
+    let silent = tokio::spawn(async move {
+        let (_socket, _) = l.accept().await.unwrap();
+        tokio::time::sleep(Duration::from_secs(10)).await;
+    });
+    let client = reqwest::Client::builder().timeout(Duration::from_millis(200)).build().unwrap();
+    let timeout = client.get(format!("http://127.0.0.1:{port}/")).send().await.unwrap_err();
+    silent.abort();
+    assert!(timeout.is_timeout(), "{timeout}");
+    let timeout = FetchError::from_reqwest("Update event request failed", timeout).into_write_error();
+    assert!(timeout.starts_with("calendar_network: "), "{timeout}");
+}
+
+#[tokio::test]
+async fn a_delete_succeeds_when_gone_and_codes_any_other_failure() {
+    for status in ["204 No Content", "410 Gone"] {
+        let resp = reqwest::get(reply_once(status, "").await).await.unwrap();
+        assert_eq!(check_delete_reply(resp).await, Ok(()), "{status}");
+    }
+    let resp = reqwest::get(reply_once("403 Forbidden", google_403!("rateLimitExceeded")).await)
+        .await
+        .unwrap();
+    let e = check_delete_reply(resp).await.unwrap_err();
+    assert!(e.starts_with("calendar_rate_limit: Delete event rejected: "), "{e}");
+}
+
+#[test]
+fn forgetting_an_access_token_drops_only_that_account() {
+    let keep = "gc-test-keep";
+    let drop_id = "gc-test-forget";
+    {
+        let mut cache = token_cache().lock().unwrap();
+        let exp = Instant::now() + Duration::from_secs(60);
+        cache.insert(keep.into(), ("t1".into(), exp));
+        cache.insert(drop_id.into(), ("t2".into(), exp));
+    }
+    forget_access_token(drop_id);
+    // An unknown id is a no-op.
+    forget_access_token("gc-test-never-cached");
+    let mut cache = token_cache().lock().unwrap();
+    assert!(!cache.contains_key(drop_id));
+    assert!(cache.remove(keep).is_some());
 }

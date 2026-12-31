@@ -1,0 +1,7 @@
+{
+  "relogin": "{email} needs to sign in again.",
+  "signIn": "Sign in",
+  "rateLimit": "Google asked us to wait a moment. Retrying in {n} second. | Google asked us to wait a moment. Retrying in {n} seconds.",
+  "retryNow": "Retry now",
+  "missingWriteHint": "Click Reconnect to allow changing calendars."
+}

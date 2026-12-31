@@ -12,7 +12,6 @@ import { Modal, Button, FormField, Input, Textarea, Badge, AppSelect, ToggleSwit
 import DatePicker from '@/components/ui/DatePicker.vue'
 import {
   useGoogleCalendarStore,
-  isAuthError,
   type CalEvent,
   type EventPayload,
   type EventDateTimePayload,
@@ -345,12 +344,9 @@ async function submit() {
     emit('saved', ev)
     emit('close')
   } catch (e) {
-    const msg = String(e)
-    toast.error(
-      isAuthError(msg)
-        ? t('calendar.editor.saveAuthError')
-        : t('calendar.editor.saveFailed', { msg: backendErrorText(e, t) }),
-    )
+    // A coded error reads as a sentence; its raw detail goes to the second line.
+    const msg = backendErrorText(e, t)
+    toast.error(t('calendar.editor.saveFailed', { msg }), undefined, undefined, msg === String(e) ? undefined : String(e))
   } finally {
     submitting.value = false
   }

@@ -43,6 +43,11 @@
   "interruptedSendFailed": "Session đã chạy lại nhưng tin nhắn dặn chưa gửi được ({error}). Hãy tự gửi tin cho nó.",
   "archiveFailed": "Không lưu trữ hoặc bỏ lưu trữ được Session.",
   "openSessionFailed": "Không mở được Session đó.",
+  "calendarAuth": "Đăng nhập Google của tài khoản này đã hết hạn. Hãy đăng nhập lại.",
+  "calendarScope": "Tài khoản này chưa cho phép sửa lịch. Hãy đăng nhập lại để cấp quyền.",
+  "calendarRateLimit": "Google đang giới hạn số lần gọi, thử lại sau ít phút.",
+  "calendarNetwork": "Không kết nối được Google. Kiểm tra mạng rồi thử lại.",
+  "calendarFailed": "Google không thực hiện được yêu cầu này.",
   "session": {
     "quoteFailed": "Không thêm được quote vào tin nhắn.",
     "attachFailed": "Không đính kèm được file.",

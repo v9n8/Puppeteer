@@ -43,6 +43,11 @@
   "interruptedSendFailed": "The session resumed, but its message was not sent ({error}). Send it a message yourself.",
   "archiveFailed": "Couldn't archive or unarchive the Session.",
   "openSessionFailed": "Couldn't open that Session.",
+  "calendarAuth": "Google sign-in for this account expired. Sign in again.",
+  "calendarScope": "This account has not allowed changing calendars. Sign in again to allow it.",
+  "calendarRateLimit": "Google is limiting how often we can call it. Try again in a few minutes.",
+  "calendarNetwork": "Could not reach Google. Check your connection, then try again.",
+  "calendarFailed": "Google could not do this.",
   "session": {
     "quoteFailed": "Couldn't add the quote to the message.",
     "attachFailed": "Couldn't attach the files.",

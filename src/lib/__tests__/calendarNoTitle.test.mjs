@@ -66,7 +66,10 @@ test('save / delete failures show a coded backend error in the UI language', () 
     ['views/CalendarView.vue', 'calendar.view.deleteFailed'],
   ]) {
     const src = read(path)
-    assert.match(src, new RegExp(`t\\('${key.replace(/\./g, '\\.')}', \\{ msg: backendErrorText\\(e, t\\) \\}\\)`), path)
+    assert.match(src, /const msg = backendErrorText\(e, t\)\n/, path)
+    assert.match(src, new RegExp(`t\\('${key.replace(/\./g, '\\.')}', \\{ msg \\}\\)`), path)
+    // The raw text is only the toast's second line, and only when it differs from the sentence.
+    assert.match(src, /msg === String\(e\) \? undefined : String\(e\)/, path)
     assert.match(src, /import \{ backendErrorText \} from '@\/lib\/backendError'/, path)
   }
 })

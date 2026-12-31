@@ -654,6 +654,8 @@ pub async fn reauth_google_account(
 
     secrets::set_google_account_token(&id, &oauth.refresh_token)
         .map_err(|e| format!("Failed to store token: {e}"))?;
+    // The cached access token predates the new consent (it may lack a scope just granted).
+    crate::commands::gcalendar::forget_access_token(&id);
     emit_changed(&app, AccountKind::Google);
 
     Ok(GoogleAccount {
@@ -672,6 +674,7 @@ pub async fn reauth_google_account(
 #[tauri::command]
 pub async fn delete_google_account(app: AppHandle, db: State<'_, Db>, id: String) -> Result<(), String> {
     let promoted = delete_account(db.inner(), &id, secrets::delete_google_account_token).await?;
+    crate::commands::gcalendar::forget_access_token(&id);
     // The row is gone even when the promote failed: other windows drop it either way.
     emit_changed(&app, AccountKind::Google);
     promoted
