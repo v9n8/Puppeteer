@@ -51,8 +51,8 @@ function withDuration(tone: LastRunChip['tone'], key: string, plainKey: string, 
 /**
  * The chip for a schedule's last run; null when there is none (the caller keeps
  * its "last run at" text) or the status is not one a schedule run ends in.
- * Every failed run reads "Failed", including the unattended time / call limit,
- * which ends a run `failed` with no `end_reason`.
+ * A failed run reads "Failed", unless the unattended time / model-call limit
+ * stopped it (`failed` with `end_reason` `unattended_time` / `unattended_turns`).
  */
 export function lastRunChip(run: LastRun | null, opts: LastRunChipOptions = {}): LastRunChip | null {
   if (!run) return null
@@ -69,6 +69,8 @@ export function lastRunChip(run: LastRun | null, opts: LastRunChipOptions = {}):
       if (run.end_reason === 'app_closed') return { tone: 'warning', key: 'stoppedAppClosed', params: {} }
       return { tone: 'warning', key: 'stopped', params: {} }
     case 'failed':
+      if (run.end_reason === 'unattended_time') return { tone: 'error', key: 'stoppedTimeLimit', params: {} }
+      if (run.end_reason === 'unattended_turns') return { tone: 'error', key: 'stoppedTurnLimit', params: {} }
       return { tone: 'error', key: 'failed', params: {} }
     default:
       return null

@@ -64,14 +64,25 @@ test('a stopped run names the reason when it is known', () => {
   assert.deepEqual(stopped('something_new'), { tone: 'warning', key: 'stopped', params: {} })
 })
 
-test('a failed run reads "failed" whatever the reason', () => {
-  for (const end_reason of [null, 'no_result']) {
+test('a failed run reads "failed" unless an unattended limit stopped it', () => {
+  for (const end_reason of [null, 'no_result', 'quota']) {
     assert.deepEqual(lastRunChip(run({ status: 'failed', end_reason })), { tone: 'error', key: 'failed', params: {} })
   }
 })
 
+test('an unattended limit stop names the limit', () => {
+  const failed = (end_reason) => lastRunChip(run({ status: 'failed', end_reason }))
+  assert.deepEqual(failed('unattended_time'), { tone: 'error', key: 'stoppedTimeLimit', params: {} })
+  assert.deepEqual(failed('unattended_turns'), { tone: 'error', key: 'stoppedTurnLimit', params: {} })
+  // Only a failed run maps: a Stop wins over the limit and ends with no reason.
+  assert.equal(lastRunChip(run({ status: 'cancelled', end_reason: 'unattended_time' })).key, 'stopped')
+})
+
 test('every chip key has an en and a vi text, with the words of the spec in vi', () => {
-  const keys = ['done', 'doneFor', 'running', 'runningFor', 'waitingPermission', 'stopped', 'stoppedQuota', 'stoppedAppClosed', 'failed']
+  const keys = [
+    'done', 'doneFor', 'running', 'runningFor', 'waitingPermission',
+    'stopped', 'stoppedQuota', 'stoppedAppClosed', 'stoppedTimeLimit', 'stoppedTurnLimit', 'failed',
+  ]
   for (const lang of ['en', 'vi']) {
     assert.deepEqual(Object.keys(locales[lang]).sort(), [...keys].sort(), lang)
     for (const k of ['doneFor', 'runningFor']) assert.match(locales[lang][k], /\{duration\}/, `${lang}.${k}`)
@@ -80,5 +91,7 @@ test('every chip key has an en and a vi text, with the words of the spec in vi',
   assert.equal(locales.vi.running, 'Đang chạy')
   assert.equal(locales.vi.waitingPermission, 'Chờ bạn duyệt quyền')
   assert.equal(locales.vi.failed, 'Lỗi')
-  for (const k of ['stoppedQuota', 'stoppedAppClosed']) assert.match(locales.vi[k], /^Dừng: /, k)
+  assert.equal(locales.vi.stoppedTimeLimit, 'Dừng: hết giờ cho phép')
+  assert.equal(locales.vi.stoppedTurnLimit, 'Dừng: hết số lần gọi model')
+  for (const k of ['stoppedQuota', 'stoppedAppClosed', 'stoppedTimeLimit', 'stoppedTurnLimit']) assert.match(locales.vi[k], /^Dừng: /, k)
 })

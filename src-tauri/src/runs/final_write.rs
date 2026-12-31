@@ -26,8 +26,9 @@ pub(crate) struct FinalWrite {
     /// time when there is one, else the tail's own start. A turn marked after
     /// it is not this drain's to end.
     pub guard_at: String,
-    /// Why the run ended, when the drain knows (`drain_end::NO_RESULT`). Never
-    /// replaces a reason already on the row (a quota stop, an account switch).
+    /// Why the run ended, when the drain knows (`drain_end::NO_RESULT`,
+    /// `unattended::TIME_END_REASON` / `TURNS_END_REASON`). Never replaces a
+    /// reason already on the row (a quota stop, an account switch).
     pub end_reason: Option<&'static str>,
 }
 

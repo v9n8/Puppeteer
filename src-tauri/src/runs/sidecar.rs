@@ -538,10 +538,11 @@ pub async fn drain_sidecar(
     let mut timing = TurnTiming::new(spawn_marks);
     // An unattended turn's clock (AC-23), from the spawn: when it runs out the
     // sidecar is killed. The reason a limit stopped the turn goes out with
-    // `run:done` for the native notification; a later turn that succeeds
-    // (a follow-up queued meanwhile) clears it, as it clears an error.
+    // `run:done` for the native notification and into the run's `end_reason`;
+    // a later turn that succeeds (a follow-up queued meanwhile) clears it, as
+    // it clears an error.
     let (mut wrap_up_at, mut time_limit_at) = super::unattended::clock(time_limit);
-    let mut stop_reason: Option<String> = None;
+    let mut stop_reason: Option<super::unattended::LimitStop> = None;
 
     // Persist the buffer as the run streams (it survives a restart mid-run);
     // emit records pushed from outside (live_records).
@@ -612,10 +613,10 @@ pub async fn drain_sidecar(
             // sidecar; the run ends `failed` once its process is gone.
             _ = super::deadline::sleep_until(time_limit_at) => {
                 time_limit_at = None;
-                let reason = crate::runs::unattended::time_reason(time_limit.unwrap_or_default());
-                watchdog_line(&app, &log_buf, &remote_bus, &run_id, "warn", &reason).await;
+                let stop = crate::runs::unattended::LimitStop::time(time_limit.unwrap_or_default());
+                watchdog_line(&app, &log_buf, &remote_bus, &run_id, "warn", &stop.text).await;
                 unresolved_error = true;
-                stop_reason = Some(reason);
+                stop_reason = Some(stop);
                 crate::runs::unattended::stop_sidecar(&registry, &run_id, generation).await;
             }
             line = stdout_reader.next_line() => {

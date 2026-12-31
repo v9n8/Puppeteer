@@ -11,10 +11,12 @@
 //!   in flight is steered once to wrap up ([`send_wrap_up`]), so the kill finds
 //!   a summary of what was done and what is left rather than half a change.
 //!
-//! Either way the run ends `failed`, with the reason in its log and on its
-//! `run:done` (the native notification), and nothing resumes it: a resumed
-//! turn would get the whole limit again. Dollar budgets are left out: on a
-//! subscription the cost is only an estimate, turns and minutes are not.
+//! Either way the run ends `failed`, with `end_reason` [`TIME_END_REASON`] /
+//! [`TURNS_END_REASON`] (the schedule's last-run chip names the limit), the
+//! reason in its log and on its `run:done` (the native notification), and
+//! nothing resumes it: a resumed turn would get the whole limit again. Dollar
+//! budgets are left out: on a subscription the cost is only an estimate,
+//! turns and minutes are not.
 //!
 //! The phone Controller cannot set either, so it cannot lift the limits of
 //! the runs it starts.
@@ -135,6 +137,30 @@ pub fn time_reason(minutes: u32) -> String {
     )
 }
 
+/// `runs.end_reason` of a run the clock stopped.
+pub const TIME_END_REASON: &str = "unattended_time";
+/// `runs.end_reason` of a run the model-call limit stopped.
+pub const TURNS_END_REASON: &str = "unattended_turns";
+
+/// Why a limit stopped the turn: the log line and the run's `end_reason`,
+/// carried together until the drain's final write. A later turn that succeeds
+/// drops it, so a run that ends `done` gets no stale reason.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LimitStop {
+    pub text: String,
+    pub end_reason: &'static str,
+}
+
+impl LimitStop {
+    pub fn time(minutes: u32) -> Self {
+        Self { text: time_reason(minutes), end_reason: TIME_END_REASON }
+    }
+
+    pub fn turns(limit: u64) -> Self {
+        Self { text: turns_reason(limit), end_reason: TURNS_END_REASON }
+    }
+}
+
 /// The turn's time ran out: kill its sidecar's process group, so the drain
 /// sees the process go and ends the run. False when the run is not live here
 /// in that `generation`.
@@ -202,6 +228,12 @@ mod tests {
         for reason in [turns_reason(1), time_reason(1)] {
             assert!(reason.contains("Settings › AI › Sessions") && reason.ends_with("It was not resumed."), "{reason}");
         }
+    }
+
+    #[test]
+    fn limit_stops_carry_their_end_reason() {
+        assert_eq!(LimitStop::time(60), LimitStop { text: time_reason(60), end_reason: "unattended_time" });
+        assert_eq!(LimitStop::turns(200), LimitStop { text: turns_reason(200), end_reason: "unattended_turns" });
     }
 
     #[test]

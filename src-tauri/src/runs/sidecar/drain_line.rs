@@ -41,7 +41,7 @@ pub(super) async fn on_line(
     closed_code: &mut Option<i64>,
     closed_signal: &mut Option<String>,
     unresolved_error: &mut bool,
-    stop_reason: &mut Option<String>,
+    stop_reason: &mut Option<crate::runs::unattended::LimitStop>,
     steer_hold: &mut Option<tokio::time::Instant>,
     deltas: &mut delta_coalesce::DeltaStream,
     warm: &mut super::drain_warm::Warm,
@@ -252,10 +252,10 @@ pub(super) async fn on_line(
                             // ends `failed` and is not resumed.
                             (Some(v), "_puppeteer_limit_reached") => {
                                 let limit = v.get("limit").and_then(|x| x.as_u64()).unwrap_or_default();
-                                let reason = crate::runs::unattended::turns_reason(limit);
-                                watchdog_line(&app, &log_buf, &remote_bus, &run_id, "warn", &reason).await;
+                                let stop = crate::runs::unattended::LimitStop::turns(limit);
+                                watchdog_line(&app, &log_buf, &remote_bus, &run_id, "warn", &stop.text).await;
                                 *unresolved_error = true;
-                                *stop_reason = Some(reason);
+                                *stop_reason = Some(stop);
                             }
                             // ---- control: a prompt never became a turn ----------
                             // (Codex refused turn/start; the error came before it.)

@@ -22,7 +22,7 @@ pub(super) async fn finish_drain(
     mid_turn: bool,
     closed_code: Option<i64>,
     closed_signal: Option<String>,
-    stop_reason: Option<String>,
+    stop_reason: Option<crate::runs::unattended::LimitStop>,
 ) {
     crate::runs::codex_turn_state::untrack(&run_id, generation);
     // The process has exited, so its transcript tail is on disk: mirrored.
@@ -104,7 +104,14 @@ pub(super) async fn finish_drain(
 
     // The tail (`finishing`), not the registry lock, keeps a resume's
     // `run:activated` after this `run:done`.
-    let facts = super::drain_end::ExitFacts { unresolved_error, mid_turn, closed_code, closed_signal: closed_signal.as_deref(), exit_status };
+    let facts = super::drain_end::ExitFacts {
+        unresolved_error,
+        mid_turn,
+        closed_code,
+        closed_signal: closed_signal.as_deref(),
+        exit_status,
+        limit_stop: stop_reason.as_ref().map(|s| s.end_reason),
+    };
     let Some(end) = super::drain_end::settle(life, &registry, &db_pool, &run_id, generation, &facts, &log_path, remote_bus.as_ref()).await else {
         // A newer session owns the run: it writes, announces and ends it.
         return;
@@ -115,7 +122,7 @@ pub(super) async fn finish_drain(
         watchdog_line(&app, &log_buf, &remote_bus, &run_id, "warn", super::drain_end::NO_RESULT_NOTICE).await;
         live.flush(&app, &run_id, &log_buf, &mut log_file, true).await;
     }
-    announce_end(&app, &db_pool, &run_id, generation, &remote_bus, end.status, stop_reason, Some(end)).await;
+    announce_end(&app, &db_pool, &run_id, generation, &remote_bus, end.status, stop_reason.map(|s| s.text), Some(end)).await;
 }
 
 /// The run's end, told once: unread, Remote `Done`, `run:done`, the conductor,
@@ -347,6 +354,27 @@ mod tests {
         let sidecar = include_str!("../sidecar.rs");
         let call = &sidecar[sidecar.find("drain_tail::finish_drain(").unwrap()..];
         assert!(call[..call.find(".await").unwrap()].contains("unresolved_error, gate_marked, closed_code"));
+    }
+
+    /// Why an unattended limit stopped the turn reaches the final write:
+    /// both arms (time in the drain, model calls on either engine's
+    /// `_puppeteer_limit_reached`) build a `LimitStop`, the tail hands its
+    /// `end_reason` to `settle` and its text to `run:done`.
+    #[test]
+    fn a_limit_stop_reaches_the_final_write() {
+        let sidecar = include_str!("../sidecar.rs");
+        let arm = &sidecar[sidecar.find("_ = super::deadline::sleep_until(time_limit_at) => {").unwrap()..];
+        let arm = &arm[..arm.find("stop_sidecar(").unwrap()];
+        assert!(arm.contains("let stop = crate::runs::unattended::LimitStop::time(") && arm.contains("stop_reason = Some(stop);"));
+        let line = include_str!("drain_line.rs");
+        let arm = &line[line.find("(Some(v), \"_puppeteer_limit_reached\") => {").unwrap()..];
+        let arm = &arm[..arm.find("(Some(_), \"_puppeteer_turn_failed\")").unwrap()];
+        assert!(arm.contains("let stop = crate::runs::unattended::LimitStop::turns(limit);") && arm.contains("*stop_reason = Some(stop);"));
+        let src = include_str!("drain_tail.rs");
+        let body = &src[src.find("pub(super) async fn finish_drain(").unwrap()..src.find("/// The run's end, told once").unwrap()];
+        let facts = &body[body.find("ExitFacts {").unwrap()..];
+        assert!(facts[..facts.find('}').unwrap()].contains("limit_stop: stop_reason.as_ref().map(|s| s.end_reason),"));
+        assert!(body.contains("stop_reason.map(|s| s.text), Some(end)).await;"));
     }
 
     #[test]

@@ -49,26 +49,31 @@ pub(crate) struct ExitFacts<'a> {
     pub closed_code: Option<i64>,
     pub closed_signal: Option<&'a str>,
     pub exit_status: Option<ExitStatus>,
+    /// An unattended limit stopped the turn and no later turn succeeded:
+    /// its `end_reason` (`unattended::LimitStop`).
+    pub limit_stop: Option<&'static str>,
 }
 
 /// A tail that owns its run: the status for `run:done`. Holding it keeps the
 /// run's claims waiting (`finishing`), so drop it once `run:done` is out.
 pub(crate) struct Settled {
     pub status: &'static str,
-    /// Set by the drain only for a cut turn ([`NO_RESULT`]).
+    /// Set by the drain only for a cut turn ([`NO_RESULT`]) or a limit stop.
     pub end_reason: Option<&'static str>,
     _life: DrainLife,
 }
 
 /// The run's final status and the `end_reason` the drain adds: as
 /// `final_run_status`, except a cut turn that would read `done` ends
-/// `failed` / [`NO_RESULT`]. Cancelled or already failed: unchanged, no reason.
+/// `failed` / [`NO_RESULT`], and a `failed` run an unattended limit stopped
+/// gets that limit's reason. Cancelled (a Stop wins over the limit) or failed
+/// otherwise: unchanged, no reason.
 pub(crate) fn final_end(was_cancelled: bool, f: &ExitFacts<'_>) -> (&'static str, Option<&'static str>) {
     let status = super::sidecar::final_run_status(was_cancelled, f.unresolved_error, f.closed_code, f.closed_signal, f.exit_status);
-    if status == "done" && f.mid_turn {
-        ("failed", Some(NO_RESULT))
-    } else {
-        (status, None)
+    match (status, f.limit_stop) {
+        ("failed", Some(limit)) => ("failed", Some(limit)),
+        ("done", _) if f.mid_turn => ("failed", Some(NO_RESULT)),
+        _ => (status, None),
     }
 }
 
@@ -133,8 +138,17 @@ mod tests {
     use crate::runs::busy_db_tests::{busy_db, install_status_switch, refuse_status_writes};
     use std::time::Duration;
 
-    const CLEAN: ExitFacts<'static> =
-        ExitFacts { unresolved_error: false, mid_turn: false, closed_code: None, closed_signal: None, exit_status: None };
+    const CLEAN: ExitFacts<'static> = ExitFacts {
+        unresolved_error: false,
+        mid_turn: false,
+        closed_code: None,
+        closed_signal: None,
+        exit_status: None,
+        limit_stop: None,
+    };
+    /// What the drain hands over after an unattended limit stopped the turn.
+    const LIMITED: ExitFacts<'static> =
+        ExitFacts { unresolved_error: true, limit_stop: Some(crate::runs::unattended::TURNS_END_REASON), ..CLEAN };
     const CUT: ExitFacts<'static> = ExitFacts { mid_turn: true, ..CLEAN };
 
     async fn db() -> sqlx::SqlitePool {
@@ -216,6 +230,21 @@ mod tests {
                 assert_eq!(final_end(cancelled, &whole), (today, None));
             }
         }
+    }
+
+    /// A turn an unattended limit stopped ends `failed` with that limit's
+    /// reason, cut or not; a Stop still reads `cancelled` with none; a clean
+    /// exit gets none (both are cleared together, so it cannot carry one).
+    #[test]
+    fn an_unattended_limit_names_a_failed_end_only() {
+        use crate::runs::unattended::TIME_END_REASON;
+        let time = ExitFacts { unresolved_error: true, limit_stop: Some(TIME_END_REASON), ..CLEAN };
+        assert_eq!(final_end(false, &time), ("failed", Some("unattended_time")));
+        assert_eq!(final_end(false, &ExitFacts { mid_turn: true, ..time }), ("failed", Some("unattended_time")));
+        assert_eq!(final_end(false, &ExitFacts { closed_signal: Some("SIGKILL"), ..LIMITED }), ("failed", Some("unattended_turns")));
+        assert_eq!(final_end(true, &time), ("cancelled", None));
+        assert_eq!(final_end(true, &LIMITED), ("cancelled", None));
+        assert_eq!(final_end(false, &ExitFacts { limit_stop: Some(TIME_END_REASON), ..CLEAN }), ("done", None));
     }
 
     /// A cut turn whose entry a Stop or a quota stop already removed ends
@@ -441,7 +470,8 @@ mod tests {
 
         /// Its own entry, the engine gone mid-turn with code 0: `failed` with
         /// the reason on the row; a Stop still reads `cancelled` with no
-        /// reason; a turn that got its `result` reads `done`.
+        /// reason; a turn that got its `result` reads `done`. A limit stop
+        /// likewise: `failed` with the limit's reason, unless stopped.
         #[tokio::test]
         async fn its_own_cut_turn_fails_unless_stopped() {
             let db = db().await;
@@ -450,6 +480,8 @@ mod tests {
                 ("de-cut", false, &closed_ok, ("failed", Some(NO_RESULT)), Some("no_result")),
                 ("de-cut-stop", true, &closed_ok, ("cancelled", None), None),
                 ("de-whole", false, &CLEAN, ("done", None), None),
+                ("de-limit", false, &LIMITED, ("failed", Some("unattended_turns")), Some("unattended_turns")),
+                ("de-limit-stop", true, &LIMITED, ("cancelled", None), None),
             ] {
                 running_row(&db, run_id).await;
                 let registry = crate::runs::new_registry();
@@ -461,6 +493,20 @@ mod tests {
                 assert!(finished_at.is_some());
                 assert_eq!(end_reason(&db, run_id).await.as_deref(), reason, "{run_id}");
             }
+        }
+
+        /// A limit stop never replaces a reason already on the row.
+        #[tokio::test]
+        async fn a_limit_stop_keeps_an_earlier_reason() {
+            let db = db().await;
+            running_row(&db, "de-limit-kept").await;
+            sqlx::query("UPDATE runs SET end_reason = 'quota' WHERE id = 'de-limit-kept'").execute(&db).await.unwrap();
+            let registry = crate::runs::new_registry();
+            let _out = insert_live(&registry, "de-limit-kept", TurnGate::default()).await;
+            set_generation(&registry, "de-limit-kept", 18).await;
+            assert_eq!(settle_with(&registry, &db, "de-limit-kept", 18, &LIMITED).await.map(|end| end.0), Some("failed"));
+            assert_eq!(row(&db, "de-limit-kept").await.0, "failed");
+            assert_eq!(end_reason(&db, "de-limit-kept").await.as_deref(), Some("quota"));
         }
 
         /// Run A's tail waits on a busy database; run B's follow-up is

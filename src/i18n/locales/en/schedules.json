@@ -100,6 +100,8 @@
     "stopped": "Stopped",
     "stoppedQuota": "Stopped: quota limit",
     "stoppedAppClosed": "Stopped: the app closed",
+    "stoppedTimeLimit": "Stopped: time limit reached",
+    "stoppedTurnLimit": "Stopped: model call limit reached",
     "failed": "Failed"
   }
 }

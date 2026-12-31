@@ -100,6 +100,8 @@
     "stopped": "Đã dừng",
     "stoppedQuota": "Dừng: hết quota",
     "stoppedAppClosed": "Dừng: app đã tắt",
+    "stoppedTimeLimit": "Dừng: hết giờ cho phép",
+    "stoppedTurnLimit": "Dừng: hết số lần gọi model",
     "failed": "Lỗi"
   }
 }
