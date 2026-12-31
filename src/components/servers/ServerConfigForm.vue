@@ -260,8 +260,14 @@ async function handleSave() {
 <template>
   <section>
     <div class="sticky top-0 z-10 flex justify-end bg-background py-2">
-      <Button size="xs" :disabled="!canSave" :title="t('servers.detail.saveHint')" @click="handleSave">
-        {{ saving ? t('servers.editor.saving') : t('common.save') }}
+      <!-- A new server is tested right after it is saved (the host does it); an edit is not. -->
+      <Button
+        size="xs"
+        :disabled="!canSave"
+        :title="server ? t('servers.detail.saveHint') : t('servers.create.saveAndTestHint')"
+        @click="handleSave"
+      >
+        {{ saving ? t('servers.editor.saving') : server ? t('common.save') : t('servers.create.saveAndTest') }}
       </Button>
     </div>
     <!-- Connection -->

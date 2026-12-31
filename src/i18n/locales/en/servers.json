@@ -11,6 +11,11 @@
     "addFirst": "Add your first server",
     "add": "Add a server"
   },
+  "create": {
+    "saveAndTest": "Save & test",
+    "saveAndTestHint": "Save, then test the connection (⌘/Ctrl+S)",
+    "linkProject": "Attach this server to a Project"
+  },
   "overview": {
     "lastChecked": "Last checked: {age}",
     "neverChecked": "Never checked"

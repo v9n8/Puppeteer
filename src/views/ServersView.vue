@@ -4,7 +4,7 @@
 // right pane shows the selected one in tabs (ServerDetail). The selection lives
 // in the URL query — `?id=<id>` a server (`&tab=<tab>` past Overview, lib/serverTabs),
 // `?new=1` a blank draft — so a reload reopens it.
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { HardDrive, Plus, RotateCw } from 'lucide-vue-next'
@@ -188,11 +188,28 @@ function selectTab(id: ServerTabId) {
   void router.replace({ query: selectionQuery(selection.value) })
 }
 
+/** The server just created with "Save & test": its Overview offers the Project link once the test passes. */
+const justCreatedId = ref<string | null>(null)
+
 function onSaved(server: VpsServer, created: boolean) {
-  // An edit can point the server elsewhere: an earlier outcome no longer holds.
+  // An edit can point the server elsewhere: an earlier outcome, or one still
+  // on its way, no longer holds.
   testResults.delete(server.id)
-  if (created) navigate({ kind: 'server', id: server.id })
+  testSeq.set(server.id, (testSeq.get(server.id) ?? 0) + 1)
+  // Editing an existing server never tests on its own; only a new one does.
+  if (!created) return
+  justCreatedId.value = server.id
+  navigate({ kind: 'server', id: server.id })
+  // The draft's pane (and the Save button with focus) is replaced by the new server's.
+  void nextTick(() => detailRef.value?.focusTab('overview'))
+  // A failed test leaves the server saved, with the diagnosis on its Overview.
+  void testSelected()
 }
+
+// The Project link belongs to the save that made the server: leaving it drops the link.
+watch(selectedId, (id) => {
+  if (id !== justCreatedId.value) justCreatedId.value = null
+})
 
 // ── Load ────────────────────────────────────────────────────────────────────
 
@@ -223,6 +240,10 @@ watch([selectedId, selectedServer, loaded], () => {
 /** Last result per server id, while the screen lives. */
 const testResults = reactive(new Map<string, TestConnectionResult>())
 const testingIds = reactive(new Set<string>())
+/** Bumped per save: a test started before it must not report on the new settings. */
+const testSeq = new Map<string, number>()
+/** One test per server at a time, so its spinner follows the test that is really running. */
+const inFlight = new Map<string, Promise<TestConnectionResult>>()
 const testingAll = ref(false)
 
 const legendTones: ServerStatus[] = ['online', 'offline', 'unknown']
@@ -231,26 +252,36 @@ function dotOf(server: VpsServer) {
   return serverDot(serverStatus(server), testingIds.has(server.id))
 }
 
-async function runTest(id: string): Promise<TestConnectionResult> {
+// Never rejects: a test that could not run becomes a failed result, so the
+// detail pane's banner (and Test all's summary) reports it like any other failure.
+// A server already being tested (Test all during its own test) shares that test.
+function runTest(id: string): Promise<TestConnectionResult> {
+  const running = inFlight.get(id)
+  if (running) return running
+  const test = probe(id).finally(() => inFlight.delete(id))
+  inFlight.set(id, test)
+  return test
+}
+
+async function probe(id: string): Promise<TestConnectionResult> {
+  const seq = testSeq.get(id)
   testingIds.add(id)
+  let result: TestConnectionResult
   try {
-    const result = await store.testConnection(id)
-    testResults.set(id, result)
-    return result
+    result = await store.testConnection(id)
   } catch (e) {
     // The test did not run, so there is no diagnosis code: the error text is shown as is.
-    const result = { ok: false, message: errorText(e, t), code: null, detail: null }
-    testResults.set(id, result)
-    throw e
+    result = { ok: false, message: errorText(e, t), code: null, detail: null }
   } finally {
     testingIds.delete(id)
   }
+  if (testSeq.get(id) === seq) testResults.set(id, result)
+  return result
 }
 
 async function testSelected() {
   if (!selectedId.value) return
-  // The detail pane shows the outcome inline.
-  await runTest(selectedId.value).catch(() => {})
+  await runTest(selectedId.value)
 }
 
 async function testAll() {
@@ -361,6 +392,7 @@ async function handleDelete(server: VpsServer) {
       :testing="!!selectedId && testingIds.has(selectedId)"
       :deleting="!!selectedId && deletingId === selectedId"
       :tab="tab"
+      :suggest-projects="!!selectedId && selectedId === justCreatedId"
       @update:tab="selectTab"
       @saved="onSaved"
       @test="testSelected"

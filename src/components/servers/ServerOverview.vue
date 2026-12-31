@@ -1,11 +1,12 @@
 <script setup lang="ts">
 // Overview tab of a saved server's detail (ServerDetail): its address with a
 // Copy SSH quick action, the stored status and how old the last check is, the
-// Test button and the outcome of the last test (ServerDiagnosis).
+// Test button and the outcome of the last test (ServerDiagnosis). A server just
+// created with "Save & test" then points to the Projects tab once its test passes.
 // Tests and copies go through the shell / host (emits), like before the tabs.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Copy, Plug } from 'lucide-vue-next'
+import { ArrowRight, Copy, Plug } from 'lucide-vue-next'
 import { Button, Spinner } from '@/components/ui'
 import DetailSection from '@/components/listDetail/DetailSection.vue'
 import ServerDiagnosis from '@/components/servers/ServerDiagnosis.vue'
@@ -19,13 +20,15 @@ const props = withDefaults(
     server: VpsServer
     testResult?: TestConnectionResult | null
     testing?: boolean
+    suggestProjects?: boolean
   }>(),
-  { testResult: null, testing: false },
+  { testResult: null, testing: false, suggestProjects: false },
 )
 
 const emit = defineEmits<{
   test: []
   copySsh: []
+  openProjects: []
 }>()
 
 const { t } = useI18n()
@@ -66,5 +69,11 @@ const lastChecked = computed(() => props.server.last_checked_at
       </Button>
     </div>
     <ServerDiagnosis :server="server" :test-result="testResult" />
+    <div v-if="suggestProjects && testResult?.ok && !testing">
+      <Button variant="ghost" size="xs" @click="emit('openProjects')">
+        {{ t('servers.create.linkProject') }}
+        <ArrowRight class="h-3 w-3" />
+      </Button>
+    </div>
   </DetailSection>
 </template>

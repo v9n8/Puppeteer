@@ -7,7 +7,7 @@
 // loses what is being typed, and `dirty` still guards leaving the server.
 // Tests and deletes go through the host, which also remembers each server's
 // last test result while the screen lives.
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Copy, CopyPlus, MoreHorizontal, Trash2 } from 'lucide-vue-next'
 import { Button, DropdownItem, DropdownMenu, DropdownSeparator } from '@/components/ui'
@@ -34,8 +34,10 @@ const props = withDefaults(
     testing?: boolean
     deleting?: boolean
     tab?: ServerTabId
+    /** Just created with "Save & test": Overview offers the Projects tab once the test passes. */
+    suggestProjects?: boolean
   }>(),
-  { prefill: null, testResult: null, testing: false, deleting: false, tab: DEFAULT_SERVER_TAB },
+  { prefill: null, testResult: null, testing: false, deleting: false, tab: DEFAULT_SERVER_TAB, suggestProjects: false },
 )
 
 const emit = defineEmits<{
@@ -52,7 +54,18 @@ const { t } = useI18n()
 const formRef = ref<InstanceType<typeof ServerConfigForm> | null>(null)
 const dirty = computed(() => formRef.value?.dirty ?? false)
 
-defineExpose({ dirty })
+// The control that had focus can be gone once the tab changes (the Overview's
+// Project link, or a just-saved draft's form): focus goes to the tab instead.
+function focusTab(id: ServerTabId) {
+  void nextTick(() => document.getElementById(`server-tab-${id}`)?.focus())
+}
+
+function openProjects() {
+  emit('update:tab', 'projects')
+  focusTab('projects')
+}
+
+defineExpose({ dirty, focusTab })
 
 const liveLabel = ref(props.server?.label ?? props.prefill?.label ?? '')
 
@@ -173,8 +186,10 @@ async function copySsh() {
           :server="server"
           :test-result="testResult"
           :testing="testing"
+          :suggest-projects="suggestProjects"
           @test="emit('test')"
           @copy-ssh="copySsh"
+          @open-projects="openProjects"
         />
         <ServerProjects v-else-if="server && active === 'projects'" :server-id="server.id" />
       </div>

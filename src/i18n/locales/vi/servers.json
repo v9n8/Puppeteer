@@ -11,6 +11,11 @@
     "addFirst": "Thêm máy chủ đầu tiên",
     "add": "Thêm máy chủ"
   },
+  "create": {
+    "saveAndTest": "Lưu & kiểm tra",
+    "saveAndTestHint": "Lưu rồi kiểm tra kết nối (⌘/Ctrl+S)",
+    "linkProject": "Gắn máy chủ này vào Project"
+  },
   "overview": {
     "lastChecked": "Lần kiểm tra cuối: {age}",
     "neverChecked": "Chưa kiểm tra lần nào"
