@@ -1,4 +1,7 @@
-//! Google OAuth (Drive + Gmail) connection management.
+//! Google OAuth (Drive + Gmail + Calendar) connection management.
+//!
+//! Settings asks for every scope (`SCOPES`); the Calendar screen's first-run
+//! wizard may ask for Calendar + email only (`CALENDAR_SCOPES`, `scope_set`).
 //!
 //! The user pastes their OWN OAuth Desktop-app credentials (QĐ: tự dán). We run
 //! the standard loopback authorization-code flow: open the consent screen in the
@@ -35,6 +38,9 @@ mod token_error;
 #[cfg(test)]
 #[path = "google_delete_tests.rs"]
 mod delete_tests;
+#[cfg(test)]
+#[path = "google_scope_tests.rs"]
+mod scope_tests;
 use crate::db::Db;
 use crate::secrets;
 
@@ -47,6 +53,20 @@ https://www.googleapis.com/auth/gmail.modify \
 https://www.googleapis.com/auth/calendar.readonly \
 https://www.googleapis.com/auth/calendar.events \
 https://www.googleapis.com/auth/userinfo.email openid";
+
+/// Calendar screen first-run consent: read + edit events and the email, nothing else.
+const CALENDAR_SCOPES: &str = "https://www.googleapis.com/auth/calendar.readonly \
+https://www.googleapis.com/auth/calendar.events \
+https://www.googleapis.com/auth/userinfo.email openid";
+
+/// Scopes a sign-in asks for: `calendar` (Calendar screen) or `full` / none (Settings, as before).
+fn consent_scopes(scope_set: Option<&str>) -> Result<&'static str, String> {
+    match scope_set {
+        None | Some("full") => Ok(SCOPES),
+        Some("calendar") => Ok(CALENDAR_SCOPES),
+        Some(other) => Err(format!("invalid_scope_set: unknown scope set '{other}'")),
+    }
+}
 
 const AUTH_ENDPOINT: &str = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_ENDPOINT: &str = "https://oauth2.googleapis.com/token";
@@ -89,10 +109,10 @@ pub struct GoogleValidation {
     /// Scopes actually granted to the token, as reported by Google on refresh
     /// (falls back to the stored scope when Google echoes none back).
     pub scope: String,
-    /// Requested scopes (`SCOPES`) that the granted token is missing. Non-empty
-    /// means the account was connected before some scope was added and needs a
-    /// re-auth — this is why an account can validate yet still 401 on, e.g.,
-    /// Calendar API calls.
+    /// Full scopes (`SCOPES`) that the granted token is missing. Non-empty when
+    /// the account was connected before a scope was added, or signed in from the
+    /// Calendar screen with the calendar-only consent; Settings' Login grants the
+    /// rest.
     pub missing_scopes: Vec<String>,
 }
 
@@ -278,6 +298,7 @@ async fn run_oauth(
     app: &AppHandle,
     client_id: &str,
     client_secret: &str,
+    scopes: &str,
     attempt: Option<String>,
 ) -> Result<OauthResult, String> {
     // Throwaway loopback listener on a random free port.
@@ -299,7 +320,7 @@ async fn run_oauth(
         "{AUTH_ENDPOINT}?client_id={}&redirect_uri={}&response_type=code&scope={}&access_type=offline&prompt=consent&state={}&code_challenge={}&code_challenge_method=S256",
         pct_encode(client_id),
         pct_encode(&redirect_uri),
-        pct_encode(SCOPES),
+        pct_encode(scopes),
         pct_encode(&state),
         pkce_challenge(&code_verifier),
     );
@@ -376,7 +397,9 @@ async fn run_oauth(
     Ok(OauthResult {
         refresh_token,
         email,
-        scope: token.scope.unwrap_or_else(|| SCOPES.to_string()),
+        // Google echoed no scope: assume what was asked, so a calendar-only
+        // account is never stored as holding Drive and Gmail.
+        scope: token.scope.unwrap_or_else(|| scopes.to_string()),
     })
 }
 
@@ -423,7 +446,8 @@ fn label_taken_msg(label: &str) -> String {
 
 /// Add a Google account. Reuses the saved OAuth client when `client_id`/
 /// `client_secret` are omitted (so extra accounts need no re-entry). The first
-/// account added becomes the default.
+/// account added becomes the default. `scope_set` `calendar` (the Calendar
+/// screen) asks for Calendar + email only; absent or `full` asks for everything.
 #[tauri::command]
 pub async fn add_google_account(
     app: AppHandle,
@@ -432,8 +456,11 @@ pub async fn add_google_account(
     client_id: Option<String>,
     client_secret: Option<String>,
     attempt: Option<String>,
+    scope_set: Option<String>,
 ) -> Result<GoogleAccount, String> {
     crate::features::require(db.inner(), FEATURE).await?;
+    // Before anything is checked, saved or opened.
+    let scopes = consent_scopes(scope_set.as_deref())?;
     let label = label.trim().to_string();
     if label.is_empty() {
         return Err("A label is required.".into());
@@ -466,7 +493,7 @@ pub async fn add_google_account(
     secrets::set_google_client(&client_id, &client_secret)
         .map_err(|e| format!("Failed to save credentials: {e}"))?;
 
-    let oauth = run_oauth(&app, &client_id, &client_secret, attempt).await?;
+    let oauth = run_oauth(&app, &client_id, &client_secret, scopes, attempt).await?;
 
     let existing: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM google_accounts")
         .fetch_one(db.inner())
@@ -617,14 +644,17 @@ pub async fn validate_google_account(
 
 /// Re-run the OAuth consent flow for an existing account and replace its stored
 /// refresh_token. Used when validation reports the token needs a fresh login.
+/// `scope_set` as in `add_google_account`.
 #[tauri::command]
 pub async fn reauth_google_account(
     app: AppHandle,
     db: State<'_, Db>,
     id: String,
     attempt: Option<String>,
+    scope_set: Option<String>,
 ) -> Result<GoogleAccount, String> {
     crate::features::require(db.inner(), FEATURE).await?;
+    let scopes = consent_scopes(scope_set.as_deref())?;
     let row = sqlx::query("SELECT id, label, email, scope, is_default, created_at FROM google_accounts WHERE id = ?")
         .bind(&id)
         .fetch_optional(db.inner())
@@ -642,7 +672,7 @@ pub async fn reauth_google_account(
         }
     };
 
-    let oauth = run_oauth(&app, &client_id, &client_secret, attempt).await?;
+    let oauth = run_oauth(&app, &client_id, &client_secret, scopes, attempt).await?;
 
     sqlx::query("UPDATE google_accounts SET email = ?, scope = ? WHERE id = ?")
         .bind(&oauth.email)

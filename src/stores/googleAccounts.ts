@@ -23,5 +23,25 @@ export const useGoogleAccountsStore = defineStore('googleAccounts', () => {
     accounts.value = await invoke<GoogleAccount[]>('list_google_accounts')
   }
 
-  return { accounts, fetch }
+  /** Whether an OAuth client (Client ID / Secret) is saved, so a sign-in needs no re-entry. */
+  async function hasClient(): Promise<boolean> {
+    return (await invoke<{ has_client: boolean }>('google_client_status')).has_client
+  }
+
+  /**
+   * Sign in a new account (the Calendar's first-run wizard). `scopeSet: 'calendar'`
+   * asks Google for Calendar + email only; the client pair is sent only when entered.
+   */
+  async function add(args: {
+    label: string
+    attempt: string
+    scopeSet: 'calendar'
+    clientId?: string
+    clientSecret?: string
+  }): Promise<GoogleAccount> {
+    // This list follows through the accounts-changed event the backend emits.
+    return invoke<GoogleAccount>('add_google_account', args)
+  }
+
+  return { accounts, fetch, hasClient, add }
 })

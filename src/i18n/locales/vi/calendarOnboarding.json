@@ -1,0 +1,22 @@
+{
+  "steps": {
+    "label": "Các bước",
+    "client": "Ứng dụng Google",
+    "signIn": "Đăng nhập",
+    "pick": "Chọn lịch",
+    "done": "đã xong"
+  },
+  "client": {
+    "createProject": "Tạo một project trên Google Cloud.",
+    "enableApi": "Bật Calendar API cho project đó.",
+    "createClient": "Tạo OAuth client loại “Desktop app”.",
+    "paste": "Dán Client ID và Client Secret vào đây.",
+    "openConsole": "Mở Google Cloud Console"
+  },
+  "next": "Tiếp",
+  "pickHint": "Đã tick sẵn theo Google. Đổi lại lúc nào cũng được ở nút “Lịch ▾”.",
+  "addAnother": "+ Thêm tài khoản Google khác",
+  "finish": "Xong — xem tuần này",
+  "addAccount": "+ Thêm tài khoản Google",
+  "connectInMain": "Kết nối trong cửa sổ chính"
+}

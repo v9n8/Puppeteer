@@ -2,13 +2,11 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useActivatedRefresh } from '@/composables/useActivatedRefresh'
-import { useRouter } from 'vue-router'
 import { useEventListener } from '@vueuse/core'
-import { CalendarDays, PanelRight, Pin, PinOff, Plus } from 'lucide-vue-next'
-import { emit as emitEvent } from '@tauri-apps/api/event'
+import { PanelRight, Pin, PinOff, Plus } from 'lucide-vue-next'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { useFloatingWindow } from '@/composables/useFloatingWindow'
-import { CALENDAR_PATH, CALENDAR_WINDOW_OPEN_ROUTE, calendarTarget, type CalendarWindowOpenRoute } from '@/lib/calendarWindow'
+import { CALENDAR_PATH, calendarTarget } from '@/lib/calendarWindow'
 import { Button, BetaBadge, Drawer, PageHeader, Skeleton } from '@/components/ui'
 import { useGoogleCalendarStore, type CalEvent } from '@/stores/googleCalendar'
 import { useAppSettingsStore } from '@/stores/appSettings'
@@ -32,6 +30,7 @@ import CalendarNextCard from '@/components/calendar/CalendarNextCard.vue'
 import CalendarMoreMenu from '@/components/calendar/CalendarMoreMenu.vue'
 import EventScopeDialog from '@/components/calendar/EventScopeDialog.vue'
 import DayEventsModal from '@/components/calendar/DayEventsModal.vue'
+import CalendarOnboarding from '@/components/calendar/CalendarOnboarding.vue'
 import DetachButton from '@/components/app/DetachButton.vue'
 import MergeBackButton from '@/components/app/MergeBackButton.vue'
 import { useCalendarKeys } from '@/composables/useCalendarKeys'
@@ -57,11 +56,26 @@ const props = withDefaults(defineProps<{
 const store = useGoogleCalendarStore()
 const appSettings = useAppSettingsStore()
 const { t } = useI18n()
-const router = useRouter()
 const { toast } = useToast()
+
+// First-run wizard: with no account (once the list is known), or opened to add one.
+const onboardingEntry = ref<'screen' | 'add' | null>(null)
+const accountsLoaded = ref(false)
+const showOnboarding = computed(() => onboardingEntry.value !== null || (accountsLoaded.value && !store.accounts.length))
+/** A sign-in succeeded: keep the wizard while the account list goes 0 → 1. */
+function keepOnboarding() {
+  onboardingEntry.value ??= 'screen'
+}
+function closeOnboarding(reload: boolean) {
+  onboardingEntry.value = null
+  if (!reload || !store.accounts.length) return
+  void store.fetchEvents(true)
+  void store.fetchCalendars()
+}
 
 onMounted(async () => {
   await store.fetchAccounts()
+  accountsLoaded.value = true
   if (store.accounts.length) {
     await store.fetchEvents()
     void store.fetchCalendars()
@@ -136,7 +150,7 @@ function openCreate(defaultStart?: Date, fromQuickCreate?: { title: string; cale
 
 useCalendarKeys(action => {
   // A narrow window's event drawer is open: ←/→/N must not move the list or open a form behind it.
-  if (!store.accounts.length || detailOpen.value) return action === 'back' ? false : undefined
+  if (showOnboarding.value || !store.accounts.length || detailOpen.value) return action === 'back' ? false : undefined
   if (action === 'back') return goBack()
   if (action === 'prev') store.step(-1)
   else if (action === 'next') store.step(1)
@@ -336,15 +350,6 @@ const overlay = useCalendarOverlay(
   computed(() => store.rangeBounds),
   props.standalone,
 )
-
-// Settings live in the main window.
-function goSettings() {
-  if (props.standalone) {
-    emitEvent(CALENDAR_WINDOW_OPEN_ROUTE, { path: '/settings' } satisfies CalendarWindowOpenRoute).catch(() => {})
-    return
-  }
-  router.push('/settings')
-}
 </script>
 
 <template>
@@ -361,8 +366,9 @@ function goSettings() {
       </template>
       <template #actions>
         <template v-if="store.accounts.length">
-          <CalendarPicker ref="picker" :target-lang="targetLang" />
-          <CalendarHeaderControls :can-create="hasWritableCalendar" @create="openCreate()">
+          <!-- The wizard's step 3 is the one place to choose calendars while it shows. -->
+          <CalendarPicker v-if="!showOnboarding" ref="picker" :target-lang="targetLang" @add-account="onboardingEntry = 'add'" />
+          <CalendarHeaderControls v-if="!showOnboarding" :can-create="hasWritableCalendar" @create="openCreate()">
             <CalendarReminderPopover ref="reminders">
               <template v-if="store.narrow" #trigger>
                 <CalendarMoreMenu
@@ -387,6 +393,18 @@ function goSettings() {
               <PanelRight class="h-3.5 w-3.5" aria-hidden="true" />
             </Button>
           </CalendarHeaderControls>
+          <!-- Behind the wizard: no Create, Week / Month or panel; the bell (narrow: the ⋯ menu) stays. -->
+          <CalendarReminderPopover v-else ref="reminders">
+            <template v-if="store.narrow" #trigger>
+              <CalendarMoreMenu
+                :pinned="floating ? floating.pinned.value : null"
+                :can-merge="standalone"
+                @pin="floating?.togglePin()"
+                @merge="mergeBack?.merge()"
+                @reminders="reminders?.openPopover()"
+              />
+            </template>
+          </CalendarReminderPopover>
         </template>
 
         <!-- Standalone window: pin on top (same control as the PR Inbox window) -->
@@ -410,18 +428,16 @@ function goSettings() {
     <CalendarLoadBanner />
     <CalendarErrorBanner :standalone="standalone" />
 
-    <!-- Empty state -->
-    <div
-      v-if="!store.accounts.length"
-      class="flex-1 flex flex-col items-center justify-center gap-3 text-muted-foreground"
-    >
-      <CalendarDays class="h-10 w-10 opacity-40" />
-      <p class="text-sm">{{ t('calendar.noAccount') }}</p>
-      <Button size="sm" @click="goSettings">{{ t('calendar.connectInSettings') }}</Button>
-    </div>
+    <CalendarOnboarding
+      v-if="showOnboarding"
+      :standalone="standalone"
+      :entry="onboardingEntry ?? 'screen'"
+      @signed-in="keepOnboarding"
+      @close="closeOnboarding"
+    />
 
     <!-- Two columns: the grid, then the right panel (a narrow window lists, and opens events in a drawer) -->
-    <div v-else class="flex flex-1 min-h-0">
+    <div v-else-if="store.accounts.length" class="flex flex-1 min-h-0">
       <!-- First load of a range: placeholder columns instead of an empty grid -->
       <div
         v-if="displayState === 'loading-first'"

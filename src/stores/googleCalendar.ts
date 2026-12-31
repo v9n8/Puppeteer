@@ -3,6 +3,7 @@ import { invoke } from '@/lib/tauri'
 import { i18n } from '@/i18n'
 import { backendErrorText } from '@/lib/backendError'
 import { translateText } from '@/lib/translate'
+import { reauthScopeSet } from '@/lib/calendarOnboarding'
 import { ref, computed, watch } from 'vue'
 import { useMediaQuery } from '@vueuse/core'
 import { emit, listen } from '@tauri-apps/api/event'
@@ -754,7 +755,9 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
    * calendars and the range so its error row goes once it reads again.
    */
   async function reauthAccount(accountId: string, attempt: string) {
-    await invoke<GoogleAccount>('reauth_google_account', { id: accountId, attempt })
+    // A calendar-only account signs in again for Calendar only; any other keeps the full consent.
+    const scopeSet = reauthScopeSet(accounts.value.find(a => a.id === accountId)?.scope)
+    await invoke<GoogleAccount>('reauth_google_account', { id: accountId, attempt, ...(scopeSet ? { scopeSet } : {}) })
     await fetchAccounts()
     await fetchCalendars()
     await fetchEvents(true)

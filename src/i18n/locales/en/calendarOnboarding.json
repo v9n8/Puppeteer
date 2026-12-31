@@ -1,0 +1,22 @@
+{
+  "steps": {
+    "label": "Steps",
+    "client": "Google app",
+    "signIn": "Sign in",
+    "pick": "Choose calendars",
+    "done": "done"
+  },
+  "client": {
+    "createProject": "Create a project in Google Cloud.",
+    "enableApi": "Turn on the Calendar API for it.",
+    "createClient": "Create an OAuth client of type “Desktop app”.",
+    "paste": "Paste the Client ID and Client Secret here.",
+    "openConsole": "Open Google Cloud Console"
+  },
+  "next": "Next",
+  "pickHint": "Ticked as in Google. Change it any time with the “Calendars ▾” button.",
+  "addAnother": "+ Add another Google account",
+  "finish": "Done — see this week",
+  "addAccount": "+ Add Google account",
+  "connectInMain": "Connect in the main window"
+}

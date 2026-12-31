@@ -92,7 +92,7 @@ test('each row has one button: Sign in, Retry now or Retry', () => {
 test('the sign-in runs in place with the existing re-login, and the countdown stops on unmount', () => {
   const src = banner()
   assert.match(src, /await store\.reauthAccount\(id, attempt\)/)
-  assert.match(read('stores/googleCalendar.ts'), /invoke<GoogleAccount>\('reauth_google_account', \{ id: accountId, attempt \}\)/)
+  assert.match(read('stores/googleCalendar.ts'), /invoke<GoogleAccount>\('reauth_google_account', \{ id: accountId, attempt, \.\.\.\(scopeSet \? \{ scopeSet \} : \{\}\) \}\)/)
   assert.match(src, /useGoogleOauth\(\)/)
   assert.match(src, /<GoogleOauthPanel /)
   assert.match(src, /settingsLocation\(\{ section: 'connections', connectionsFilter: 'google' \}\)/)

@@ -44,6 +44,13 @@ function openPicker() {
 }
 defineExpose({ openPicker })
 
+/** "+ Add Google account": the view opens the first-run wizard at sign-in. */
+const emit = defineEmits<{ addAccount: [] }>()
+function addAccount() {
+  open.value = false
+  emit('addAccount')
+}
+
 const count = computed(() => shownCount(store.calendars, store.shownCalendars))
 
 // Accounts in the header's order; one whose calendar list failed has no rows (the banner tells why).
@@ -238,6 +245,11 @@ const targetLangName = computed(() => {
           <ToggleSwitch indicator :checked="store.autoTranslate" />
         </button>
       </div>
+
+      <!-- Last row, as drawn: an outline button with no divider of its own (the shared Button has no dashed look). -->
+      <Button variant="outline" size="sm" class="mt-2 w-full" @click="addAccount">
+        {{ t('calendarOnboarding.addAccount') }}
+      </Button>
     </div>
   </div>
 </template>
