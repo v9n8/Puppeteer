@@ -4,6 +4,7 @@
 import { formatDateTime } from './dateFormat.ts'
 import { TRASH_COMMANDS, type Invoke } from './trashKinds.ts'
 import type { LastRun } from './scheduleLastRun.ts'
+import { MAX_TIMES, splitMinutes, toMinutes, type EveryUnit } from './scheduleWhen.ts'
 
 export const CMD_LIST_SCHEDULES = 'list_schedules'
 export const CMD_SAVE_SCHEDULE = 'save_schedule'
@@ -103,7 +104,13 @@ export interface ScheduleInput {
   catch_up?: CatchUp
 }
 
-/** The editor's fields; every timing kind keeps its own value while switching. */
+/** The editor's three kinds (`daily` is "pick days" with all seven). */
+export const WHEN_KINDS = ['interval', 'weekly', 'once'] as const
+export type WhenKind = (typeof WHEN_KINDS)[number]
+
+const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6]
+
+/** The editor's fields; every kind keeps its own values while switching. */
 export interface ScheduleForm {
   id: string | null
   project_id: string
@@ -116,20 +123,20 @@ export interface ScheduleForm {
   model: string
   effort: string
   permission_mode: string
-  kind: TimingKind
-  every_minutes: number
-  time: string
-  /**
-   * Until the editor lists several times and a start time (SH-15): the times after the first
-   * and the interval's `anchor` ('' = none), kept as loaded so a save does not drop them.
-   */
-  extra_times: string[]
+  kind: WhenKind
+  /** "Every N minutes / hours", saved as `every_minutes`. */
+  every_n: number
+  every_unit: EveryUnit
+  /** The interval's start time, `HH:MM`; '' = none (a row saved before start times). */
   anchor: string
   weekdays: number[]
+  /** As typed, maybe unsorted or twice; saved ascending, each once. */
+  times: string[]
   once_at: string
+  catch_up: CatchUp
 }
 
-export type FormError = 'name' | 'prompt' | 'project' | 'every_minutes' | 'time' | 'weekdays' | 'once_at' | 'once_past'
+export type FormError = 'name' | 'prompt' | 'project' | 'every_minutes' | 'anchor' | 'time' | 'weekdays' | 'once_at' | 'once_past'
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/
 const ONCE_RE = /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/
@@ -145,13 +152,15 @@ export function emptyForm(projectId: string): ScheduleForm {
     model: '',
     effort: '',
     permission_mode: 'plan',
-    kind: 'daily',
-    every_minutes: 60,
-    time: '09:00',
-    extra_times: [],
-    anchor: '',
-    weekdays: [1, 2, 3, 4, 5],
+    kind: 'weekly',
+    every_n: 1,
+    every_unit: 'hours',
+    // A new interval counts from a time of day, so its slots do not drift.
+    anchor: '09:00',
+    weekdays: [...ALL_DAYS],
+    times: ['09:00'],
     once_at: '',
+    catch_up: 'within_2h',
   }
 }
 
@@ -172,36 +181,34 @@ export function formFromSchedule(s: Schedule): ScheduleForm {
     model: s.model ?? '',
     effort: s.effort ?? '',
     permission_mode: s.permission_mode,
+    catch_up: s.catch_up,
   }
   const t = s.timing
   if (!t) return form
-  form.kind = t.kind
   if (t.kind === 'interval') {
-    form.every_minutes = t.every_minutes
-    form.anchor = t.anchor ?? ''
+    const { n, unit } = splitMinutes(t.every_minutes)
+    return { ...form, kind: 'interval', every_n: n, every_unit: unit, anchor: t.anchor ?? '' }
   }
-  if (t.kind === 'daily' || t.kind === 'weekly') {
-    const [first, ...rest] = timesOf(t)
-    form.time = first ?? form.time
-    form.extra_times = rest
+  if (t.kind === 'once') return { ...form, kind: 'once', once_at: t.at }
+  const times = timesOf(t)
+  return {
+    ...form,
+    kind: 'weekly',
+    weekdays: t.kind === 'daily' ? [...ALL_DAYS] : [...t.weekdays],
+    times: times.length > 0 ? times : form.times,
   }
-  if (t.kind === 'weekly') form.weekdays = [...t.weekdays]
-  if (t.kind === 'once') form.once_at = t.at
-  return form
 }
 
 export function timingFromForm(f: ScheduleForm): Timing {
   switch (f.kind) {
-    case 'interval':
-      // The editor cannot show a start time yet, so one an interval past a day cannot keep is
-      // dropped rather than blocking Save with an error nobody sees.
-      return f.anchor && f.every_minutes <= MAX_ANCHORED_MINUTES
-        ? { kind: 'interval', every_minutes: f.every_minutes, anchor: f.anchor }
-        : { kind: 'interval', every_minutes: f.every_minutes }
-    case 'daily':
-      return { kind: 'daily', times: formTimes(f) }
-    case 'weekly':
-      return { kind: 'weekly', weekdays: [...new Set(f.weekdays)].sort((a, b) => a - b), times: formTimes(f) }
+    case 'interval': {
+      const every_minutes = toMinutes(f.every_n, f.every_unit)
+      return f.anchor ? { kind: 'interval', every_minutes, anchor: f.anchor } : { kind: 'interval', every_minutes }
+    }
+    case 'weekly': {
+      const weekdays = [...new Set(f.weekdays)].sort((a, b) => a - b)
+      return weekdays.length === ALL_DAYS.length ? { kind: 'daily', times: formTimes(f) } : { kind: 'weekly', weekdays, times: formTimes(f) }
+    }
     case 'once':
       return { kind: 'once', at: f.once_at }
   }
@@ -209,7 +216,7 @@ export function timingFromForm(f: ScheduleForm): Timing {
 
 /** The form's times as the backend takes them: ascending, each once (`HH:MM` sorts as text). */
 function formTimes(f: ScheduleForm): string[] {
-  return [...new Set([f.time, ...f.extra_times])].sort()
+  return [...new Set(f.times)].sort()
 }
 
 /**
@@ -222,13 +229,21 @@ export function formError(f: ScheduleForm, now: number = Date.now()): FormError 
   const name = f.name.trim()
   if (!name || name.length > 200) return 'name'
   if (!f.prompt.trim()) return 'prompt'
+  return whenError(f, now)
+}
+
+/** The first "When it runs" field the backend would refuse (`schedules::timing::validate`), or null. */
+export function whenError(f: ScheduleForm, now: number = Date.now()): FormError | null {
   if (f.kind === 'interval') {
-    const n = f.every_minutes
-    if (!Number.isInteger(n) || n < 1 || n > MAX_INTERVAL_MINUTES) return 'every_minutes'
+    const n = f.every_n
+    if (!Number.isInteger(n) || n < 1 || toMinutes(n, f.every_unit) > MAX_INTERVAL_MINUTES) return 'every_minutes'
+    if (f.anchor && (!TIME_RE.test(f.anchor) || toMinutes(n, f.every_unit) > MAX_ANCHORED_MINUTES)) return 'anchor'
   }
-  if ((f.kind === 'daily' || f.kind === 'weekly') && !TIME_RE.test(f.time)) return 'time'
-  if (f.kind === 'weekly' && f.weekdays.length === 0) return 'weekdays'
-  if (f.kind === 'once' && !ONCE_RE.test(f.once_at)) return 'once_at'
+  if (f.kind === 'weekly') {
+    if (f.times.length === 0 || !f.times.every((x) => TIME_RE.test(x)) || new Set(f.times).size > MAX_TIMES) return 'time'
+    if (f.weekdays.length === 0) return 'weekdays'
+  }
+  if (f.kind === 'once' && (!ONCE_RE.test(f.once_at) || !isRealDay(f.once_at))) return 'once_at'
   if (f.kind === 'once' && onceAtMs(f.once_at) <= now) return 'once_past'
   return null
 }
@@ -257,6 +272,13 @@ export function touchedAtOpen(f: ScheduleForm, now: number = Date.now()): Set<Fo
   return new Set(error ? [errorField(error)] : [])
 }
 
+/** Its `YYYY-MM-DD` names a real day: a typed `2027-02-29` does not (JS would roll it to 1 March). */
+function isRealDay(at: string): boolean {
+  const [y, m, d] = at.slice(0, 10).split('-').map(Number)
+  const day = new Date(y, m - 1, d)
+  return day.getFullYear() === y && day.getMonth() === m - 1 && day.getDate() === d
+}
+
 /** `YYYY-MM-DDTHH:MM` on this machine's clock, as epoch ms (the backend reads it as local time too). */
 function onceAtMs(at: string): number {
   const [date, time] = at.split('T')
@@ -277,6 +299,7 @@ export function inputFromForm(f: ScheduleForm): ScheduleInput {
     effort: f.effort.trim() || null,
     permission_mode: f.permission_mode,
     timing: timingFromForm(f),
+    catch_up: f.catch_up,
   }
 }
 
@@ -359,10 +382,33 @@ export function dayName(day: number, locale: string): string {
   return new Date(2026, 10, 8 + day).toLocaleDateString(locale, { weekday: 'short' })
 }
 
+/**
+ * Weekdays in words, Monday first: three days or more in a row read as a range
+ * ("Mon–Fri", vi "Thứ 2–6"), others one by one ("Sat, Sun").
+ */
+export function dayList(days: readonly number[], locale: string): string {
+  const order = [...new Set(days)].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7))
+  const parts: string[] = []
+  for (let i = 0; i < order.length; ) {
+    let j = i
+    while (j + 1 < order.length && (order[j + 1] + 6) % 7 === ((order[j] + 6) % 7) + 1) j++
+    if (j - i >= 2) parts.push(dayRange(dayName(order[i], locale), dayName(order[j], locale)))
+    else for (let k = i; k <= j; k++) parts.push(dayName(order[k], locale))
+    i = j + 1
+  }
+  return parts.join(', ')
+}
+
+/** "Mon–Fri"; names sharing a first word say it once ("Thứ 2" … "Thứ 6" → "Thứ 2–6"). */
+function dayRange(first: string, last: string): string {
+  const prefix = first.slice(0, first.lastIndexOf(' ') + 1)
+  return prefix && last.startsWith(prefix) ? `${first}–${last.slice(prefix.length)}` : `${first}–${last}`
+}
+
 /** A timing in words, in the UI language (`schedules.timing.*`). */
 export function timingText(timing: Timing | null, t: Translate, locale: string): string {
   const { key, params } = timingSummary(timing)
-  const days = Array.isArray(params.days) ? (params.days as number[]).map((d) => dayName(d, locale)).join(', ') : undefined
+  const days = Array.isArray(params.days) ? dayList(params.days as number[], locale) : undefined
   return t(`schedules.timing.${key}`, { ...params, days })
 }
 

@@ -17,6 +17,8 @@ import {
   shownFormError,
   touchedAtOpen,
   inputFromForm,
+  dayList,
+  whenError,
   timingFromForm,
   timingSummary,
   timingText,
@@ -44,18 +46,24 @@ const schedule = (timing, patch = {}) => ({
   last_message: null,
   created_at: 'c',
   updated_at: 'u',
+  catch_up: 'within_2h',
   ...patch,
 })
 
-test('a new form is a weekday-morning plan-mode schedule on the default engine', () => {
+test('a new form is an every-day 09:00 plan-mode schedule on the default engine', () => {
   const f = emptyForm('p1')
+  assert.equal(f.kind, 'weekly', 'the "pick days" row, all seven ticked')
+  assert.deepEqual(f.weekdays, [0, 1, 2, 3, 4, 5, 6])
   assert.deepEqual(timingFromForm(f), { kind: 'daily', times: ['09:00'] })
   assert.equal(f.permission_mode, 'plan')
+  assert.equal(f.catch_up, 'within_2h')
   assert.equal(inputFromForm(filled()).engine, null)
+  // A new interval counts from a time of day (no drift).
+  assert.deepEqual(timingFromForm({ ...f, kind: 'interval' }), { kind: 'interval', every_minutes: 60, anchor: '09:00' })
 })
 
 test('the input carries the timing of the chosen kind only, in the Rust shape', () => {
-  assert.deepEqual(inputFromForm(filled({ kind: 'interval', every_minutes: 30 })), {
+  assert.deepEqual(inputFromForm(filled({ kind: 'interval', every_n: 30, every_unit: 'minutes', anchor: '', catch_up: 'skip' })), {
     id: null,
     project_id: 'p1',
     name: 'Morning PRs',
@@ -66,8 +74,14 @@ test('the input carries the timing of the chosen kind only, in the Rust shape', 
     effort: null,
     permission_mode: 'plan',
     timing: { kind: 'interval', every_minutes: 30 },
+    catch_up: 'skip',
   })
-  assert.deepEqual(timingFromForm(filled({ kind: 'weekly', weekdays: [5, 1, 5], time: '07:30' })), {
+  assert.deepEqual(timingFromForm(filled({ kind: 'interval', every_n: 4, every_unit: 'hours', anchor: '08:00' })), {
+    kind: 'interval',
+    every_minutes: 240,
+    anchor: '08:00',
+  })
+  assert.deepEqual(timingFromForm(filled({ kind: 'weekly', weekdays: [5, 1, 5], times: ['07:30'] })), {
     kind: 'weekly',
     weekdays: [1, 5],
     times: ['07:30'],
@@ -78,14 +92,18 @@ test('the input carries the timing of the chosen kind only, in the Rust shape', 
 test('a stored schedule round-trips through the form', () => {
   for (const timing of [
     { kind: 'interval', every_minutes: 45 },
+    { kind: 'interval', every_minutes: 61 },
     { kind: 'interval', every_minutes: 240, anchor: '08:00' },
+    { kind: 'interval', every_minutes: 1440, anchor: '00:30' },
+    { kind: 'interval', every_minutes: 10080 },
     { kind: 'daily', times: ['08:30'] },
-    { kind: 'daily', times: ['08:30', '17:00'] },
+    { kind: 'daily', times: ['08:30', '12:00', '17:00'] },
     { kind: 'weekly', weekdays: [0, 6], times: ['10:00'] },
+    { kind: 'weekly', weekdays: [1, 2, 3, 4, 5], times: ['08:30', '17:00'] },
     { kind: 'weekly', weekdays: [1, 3], times: ['07:00', '12:00', '18:30'] },
     { kind: 'once', at: '2026-12-01T06:00' },
   ]) {
-    const f = formFromSchedule(schedule(timing))
+    const f = formFromSchedule(schedule(timing, { catch_up: 'always' }))
     assert.deepEqual(inputFromForm(f), {
       id: 's1',
       project_id: 'p1',
@@ -97,6 +115,7 @@ test('a stored schedule round-trips through the form', () => {
       effort: null,
       permission_mode: 'acceptEdits',
       timing,
+      catch_up: 'always',
     })
   }
   // An unreadable timing opens on the default one.
@@ -119,22 +138,57 @@ test('the account, model and effort pins go through the form; blank follows the 
   assert.equal(inputFromForm({ ...form, model: ' gpt-5 ' }).model, 'gpt-5')
 })
 
-test('the current editor keeps the times and the start time it cannot show yet', () => {
-  // It edits the first time only; the others ride along, sorted with it.
+test('an interval opens in hours when it is whole hours, else in minutes', () => {
+  const open = (every_minutes, anchor) => formFromSchedule(schedule({ kind: 'interval', every_minutes, anchor }))
+  const pick = (f) => [f.kind, f.every_n, f.every_unit, f.anchor]
+  assert.deepEqual(pick(open(240, '08:00')), ['interval', 4, 'hours', '08:00'])
+  assert.deepEqual(pick(open(90)), ['interval', 90, 'minutes', ''], 'an interval saved before start times has none')
+  assert.deepEqual(pick(open(61)), ['interval', 61, 'minutes', ''])
+  assert.deepEqual(pick(open(1440)), ['interval', 24, 'hours', ''])
+  assert.deepEqual(pick(open(10080)), ['interval', 168, 'hours', ''])
+  // Without a start time it saves without one: the old behaviour stays.
+  assert.equal('anchor' in timingFromForm(open(90)), false)
+})
+
+test('every day and the old one-time shapes open on the "pick days" row', () => {
   const daily = formFromSchedule(schedule({ kind: 'daily', times: ['08:30', '17:00'] }))
-  assert.equal(daily.time, '08:30')
-  assert.deepEqual(timingFromForm({ ...daily, time: '18:00' }), { kind: 'daily', times: ['17:00', '18:00'] })
-  assert.deepEqual(timingFromForm({ ...daily, time: '17:00' }), { kind: 'daily', times: ['17:00'] }, 'a time given twice is kept once')
-  // Switching kind keeps them too.
-  assert.deepEqual(timingFromForm({ ...daily, kind: 'weekly', weekdays: [1] }), { kind: 'weekly', weekdays: [1], times: ['08:30', '17:00'] })
-  // An edited interval keeps its start time while it can have one (up to a day), and drops it past that.
-  const every4h = formFromSchedule(schedule({ kind: 'interval', every_minutes: 240, anchor: '08:00' }))
-  assert.deepEqual(timingFromForm({ ...every4h, every_minutes: 120 }), { kind: 'interval', every_minutes: 120, anchor: '08:00' })
-  assert.deepEqual(timingFromForm({ ...every4h, every_minutes: 1441 }), { kind: 'interval', every_minutes: 1441 })
-  // A row still in the shape before several times (Trash sends the stored JSON as it is) opens on its time.
-  const legacy = formFromSchedule(schedule({ kind: 'weekly', weekdays: [1], time: '07:15' }))
-  assert.equal(legacy.time, '07:15')
-  assert.deepEqual(timingFromForm(legacy), { kind: 'weekly', weekdays: [1], times: ['07:15'] })
+  assert.equal(daily.kind, 'weekly')
+  assert.deepEqual(daily.weekdays, [0, 1, 2, 3, 4, 5, 6])
+  assert.deepEqual(daily.times, ['08:30', '17:00'])
+  // Rows stored before several times (Trash sends the stored JSON as it is) open on their one time.
+  const oldDaily = formFromSchedule(schedule({ kind: 'daily', time: '07:00' }))
+  assert.deepEqual([oldDaily.weekdays.length, oldDaily.times], [7, ['07:00']])
+  const oldWeekly = formFromSchedule(schedule({ kind: 'weekly', weekdays: [1], time: '07:15' }))
+  assert.deepEqual(oldWeekly.times, ['07:15'])
+  assert.deepEqual(timingFromForm(oldWeekly), { kind: 'weekly', weekdays: [1], times: ['07:15'] })
+  // A weekly row with all seven days (saved by an older client) saves as daily.
+  const seven = formFromSchedule(schedule({ kind: 'weekly', weekdays: [0, 1, 2, 3, 4, 5, 6], times: ['09:00'] }))
+  assert.deepEqual(timingFromForm(seven), { kind: 'daily', times: ['09:00'] })
+})
+
+test('all seven days save as daily, in any order and with repeats; six stay weekly', () => {
+  const week = (weekdays) => timingFromForm(filled({ kind: 'weekly', weekdays, times: ['08:30'] }))
+  assert.deepEqual(week([6, 5, 4, 3, 2, 1, 0]), { kind: 'daily', times: ['08:30'] })
+  assert.deepEqual(week([1, 1, 2, 3, 4, 5, 6, 0, 0]), { kind: 'daily', times: ['08:30'] })
+  assert.deepEqual(week([1, 2, 3, 4, 5, 6]), { kind: 'weekly', weekdays: [1, 2, 3, 4, 5, 6], times: ['08:30'] })
+  // Unticking one day of a daily schedule makes it weekly.
+  const daily = formFromSchedule(schedule({ kind: 'daily', times: ['08:30'] }))
+  assert.deepEqual(timingFromForm({ ...daily, weekdays: toggleWeekday(daily.weekdays, 0) }), {
+    kind: 'weekly',
+    weekdays: [1, 2, 3, 4, 5, 6],
+    times: ['08:30'],
+  })
+})
+
+test('the times save ascending and each once, as typed in any order', () => {
+  const times = (list) => timingFromForm(filled({ kind: 'weekly', weekdays: [1], times: list })).times
+  assert.deepEqual(times(['17:00', '08:30', '17:00']), ['08:30', '17:00'])
+  assert.deepEqual(times(['23:59', '00:00']), ['00:00', '23:59'])
+  // Twelve different times are the most; a thirteenth repeated one still fits.
+  const twelve = Array.from({ length: 12 }, (_, h) => `${String(h).padStart(2, '0')}:00`)
+  assert.equal(whenError(filled({ kind: 'weekly', times: twelve })), null)
+  assert.equal(whenError(filled({ kind: 'weekly', times: [...twelve, '00:00'] })), null)
+  assert.equal(whenError(filled({ kind: 'weekly', times: [...twelve, '12:00'] })), 'time')
 })
 
 test('formError names the first field the backend would refuse', () => {
@@ -144,18 +198,49 @@ test('formError names the first field the backend would refuse', () => {
     [{ name: '   ' }, 'name'],
     [{ name: 'x'.repeat(201) }, 'name'],
     [{ prompt: '' }, 'prompt'],
-    [{ kind: 'interval', every_minutes: 0 }, 'every_minutes'],
-    [{ kind: 'interval', every_minutes: 1.5 }, 'every_minutes'],
-    [{ kind: 'interval', every_minutes: 7 * 24 * 60 + 1 }, 'every_minutes'],
-    [{ kind: 'daily', time: '8:30' }, 'time'],
-    [{ kind: 'weekly', time: '24:00' }, 'time'],
+    [{ kind: 'interval', every_n: 0 }, 'every_minutes'],
+    [{ kind: 'interval', every_n: -1 }, 'every_minutes'],
+    [{ kind: 'interval', every_n: 1.5 }, 'every_minutes'],
+    [{ kind: 'interval', every_n: NaN }, 'every_minutes'],
+    [{ kind: 'interval', every_n: 169, every_unit: 'hours' }, 'every_minutes'],
+    [{ kind: 'interval', every_n: 7 * 24 * 60 + 1, every_unit: 'minutes', anchor: '' }, 'every_minutes'],
+    [{ kind: 'interval', every_n: 168, every_unit: 'hours' }, 'anchor'],
+    [{ kind: 'interval', every_n: 25, every_unit: 'hours', anchor: '09:00' }, 'anchor'],
+    [{ kind: 'interval', every_n: 2, every_unit: 'hours', anchor: '8:00' }, 'anchor'],
+    [{ kind: 'weekly', times: ['8:30'] }, 'time'],
+    [{ kind: 'weekly', times: ['08:30', '24:00'] }, 'time'],
+    [{ kind: 'weekly', times: ['12:60'] }, 'time'],
+    [{ kind: 'weekly', times: ['08:30', ''] }, 'time'],
+    [{ kind: 'weekly', times: [] }, 'time'],
     [{ kind: 'weekly', weekdays: [] }, 'weekdays'],
     [{ kind: 'once', once_at: '' }, 'once_at'],
+    [{ kind: 'once', once_at: '2026-11-09T' }, 'once_at'],
+    [{ kind: 'once', once_at: 'T07:15' }, 'once_at'],
     [{ kind: 'once', once_at: '2026-11-09T07:15:00' }, 'once_at'],
+    // A day that does not exist (typed by hand), which JS would roll over to the next month.
+    [{ kind: 'once', once_at: '2099-02-29T09:00' }, 'once_at'],
+    [{ kind: 'once', once_at: '2099-04-31T09:00' }, 'once_at'],
+    [{ kind: 'once', once_at: '2099-13-01T09:00' }, 'once_at'],
+    [{ kind: 'once', once_at: '2099-00-10T09:00' }, 'once_at'],
+    [{ kind: 'once', once_at: '2099-01-00T09:00' }, 'once_at'],
   ]
   for (const [patch, want] of cases) assert.equal(formError(filled(patch)), want, JSON.stringify(patch))
+  // Within the limits, and no start time: fine.
+  for (const ok of [
+    { kind: 'interval', every_n: 1, every_unit: 'minutes' },
+    { kind: 'interval', every_n: 24, every_unit: 'hours' },
+    { kind: 'interval', every_n: 168, every_unit: 'hours', anchor: '' },
+    { kind: 'interval', every_n: 10080, every_unit: 'minutes', anchor: '' },
+    { kind: 'once', once_at: '2096-02-29T09:00' },
+    { kind: 'once', once_at: '2099-12-31T23:59' },
+  ]) {
+    assert.equal(formError(filled(ok)), null, JSON.stringify(ok))
+  }
   // Fields of another kind do not count.
-  assert.equal(formError(filled({ kind: 'interval', time: 'bad', once_at: '' })), null)
+  assert.equal(formError(filled({ kind: 'interval', times: ['bad'], weekdays: [], once_at: '' })), null)
+  // The name / prompt checks come first; whenError is the timing part alone.
+  assert.equal(formError(filled({ name: '', kind: 'interval', every_n: 0 })), 'name')
+  assert.equal(whenError(filled({ name: '', kind: 'interval', every_n: 0 })), 'every_minutes')
 })
 
 test('formError refuses a one-time slot that is not ahead of now', () => {
@@ -396,7 +481,27 @@ test('timingText words each kind, with day names in the UI locale', () => {
   assert.equal(timingText({ kind: 'interval', every_minutes: 120 }, t, 'en'), 'schedules.timing.everyHours {"n":2}')
   assert.equal(timingText({ kind: 'daily', time: '08:30' }, t, 'en'), 'schedules.timing.daily {"time":"08:30"}')
   assert.equal(timingText({ kind: 'weekly', weekdays: [1, 3], time: '07:00' }, t, 'en'), 'schedules.timing.weekly {"time":"07:00","days":"Mon, Wed"}')
+  assert.equal(
+    timingText({ kind: 'weekly', weekdays: [1, 2, 3, 4, 5], times: ['08:30', '17:00'] }, t, 'en'),
+    'schedules.timing.weekly {"time":"08:30, 17:00","days":"Mon–Fri"}',
+  )
   assert.equal(timingText(null, t, 'en'), 'schedules.timing.invalid {}')
+})
+
+test('dayList: three days or more in a row read as a range, Monday first and Sunday last', () => {
+  assert.equal(dayList([1, 2, 3, 4, 5], 'en'), 'Mon–Fri')
+  assert.equal(dayList([5, 4, 3, 2, 1, 1], 'en'), 'Mon–Fri', 'any order, repeats once')
+  assert.equal(dayList([1, 3, 5], 'en'), 'Mon, Wed, Fri')
+  assert.equal(dayList([6, 0], 'en'), 'Sat, Sun')
+  assert.equal(dayList([5, 6, 0], 'en'), 'Fri–Sun')
+  assert.equal(dayList([0, 1], 'en'), 'Mon, Sun', 'the week does not wrap from Sunday to Monday')
+  assert.equal(dayList([1, 2, 4, 5, 6], 'en'), 'Mon, Tue, Thu–Sat')
+  assert.equal(dayList([1], 'en'), 'Mon')
+  assert.equal(dayList([], 'en'), '')
+  // Vietnamese names share their first word: it is said once ("Thứ 2–6"); Sunday ("CN") does not share it.
+  assert.equal(dayList([1, 2, 3, 4, 5], 'vi'), 'Thứ 2–6')
+  assert.equal(dayList([5, 6, 0], 'vi'), 'Thứ 6–CN')
+  assert.equal(dayList([1, 3], 'vi'), 'Thứ 2, Thứ 4')
 })
 
 test('a trashed schedule shows its timing in the UI language, nothing when it does not parse', () => {

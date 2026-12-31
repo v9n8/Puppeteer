@@ -146,7 +146,19 @@ test('isDirty: an opened schedule is clean, also with no engine and unsorted day
   assert.equal(isDirty(off, base), true)
   assert.equal(isDirty({ ...off, weekdays: [...off.weekdays, 3] }, base), false, 'a day off and on again')
   // Another kind's hidden value is not saved, so it is not a change.
-  assert.equal(isDirty({ ...base, every_minutes: 15 }, base), false)
+  assert.equal(isDirty({ ...base, every_n: 15 }, base), false)
+  // The times are compared as saved: reordered or typed twice is no change.
+  const times = formFromSchedule(sched('b', { timing: { kind: 'weekly', weekdays: [1], times: ['08:30', '17:00'] } }))
+  assert.equal(isDirty({ ...times, times: ['17:00', '08:30'] }, times), false)
+  assert.equal(isDirty({ ...times, times: ['08:30', '17:00', '17:00'] }, times), false)
+  assert.equal(isDirty({ ...times, times: ['08:30', '17:30'] }, times), true)
+  // A daily schedule opens on "pick days" with all seven and stays daily: unchanged, it is clean.
+  const daily = formFromSchedule(sched('c', { timing: { kind: 'daily', times: ['09:00'] } }))
+  assert.equal(isDirty(formFromSchedule(sched('c', { timing: { kind: 'daily', times: ['09:00'] } })), daily), false)
+  assert.equal(isDirty({ ...daily, kind: 'interval' }, daily), true, 'another kind is a change')
+  assert.equal(isDirty({ ...daily, kind: 'interval', every_n: 5 }, daily), true)
+  assert.equal(isDirty({ ...daily, kind: 'weekly', every_n: 5 }, daily), false, 'back on its kind, the other kind\'s values do not count')
+  assert.equal(isDirty({ ...daily, catch_up: 'skip' }, daily), true)
 })
 
 test('drawerMode and canSubmit: an edit needs a change, a new schedule or a proposal only a valid form', () => {

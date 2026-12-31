@@ -86,10 +86,12 @@ const scheduleForm = () =>
 test('the Schedules form selects carry the field name and the weekday labels point at their box', () => {
   const tpl = scheduleForm()
   const selects = tpl.match(/<AppSelect\b[^>]*>/g) ?? []
-  assert.equal(selects.length, 2, 'project, kind')
-  // Each select is the control of a FormField, which names it through its label.
-  const framed = tpl.match(/<FormField :label="t\('schedules\.field\.\w+'\)"[^>]*>\s*<AppSelect\b/g) ?? []
-  assert.equal(framed.length, 2, 'every select sits in a FormField')
+  assert.equal(selects.length, 3, 'project, interval unit, missed-slot policy')
+  // A select alone in a FormField is named by its label; the unit, beside N in a group, by its own aria-label.
+  const framed = tpl.match(/<FormField :label="t\('schedules\.[\w.]+'\)"[^>]*>\s*<AppSelect\b/g) ?? []
+  assert.equal(framed.length, 2, 'project and missed-slot policy sit alone in a FormField')
+  const own = selects.filter((s) => /\s:aria-label="t\('schedules\.when\.unitLabel'\)"/.test(s))
+  assert.equal(own.length, 1, 'the unit select names itself')
   const day = tpl.match(/<label v-for="d in WEEK"[\s\S]*?<\/label>/)?.[0] ?? ''
   const forAttr = day.match(/^<label\b[^>]*\s:for="([^"]+)"/)?.[1]
   assert.ok(forAttr, 'the weekday label has :for')
@@ -99,7 +101,7 @@ test('the Schedules form selects carry the field name and the weekday labels poi
 test('the Schedules form shows its one error under the field it belongs to', () => {
   const tpl = scheduleForm()
   assert.doesNotMatch(tpl, /<p v-if="invalidField"/, 'no shared error line under the form')
-  for (const field of ['name', 'prompt', 'project', 'every_minutes', 'time', 'weekdays', 'once_at', 'once_past']) {
+  for (const field of ['name', 'prompt', 'project', 'every_minutes', 'anchor', 'time', 'weekdays', 'once_at', 'once_past']) {
     assert.match(tpl, new RegExp(`<FormField\\b[^>]*:error="[^"]*fieldError\\('${field}'\\)`), field)
   }
   for (const lang of ['en', 'vi']) {

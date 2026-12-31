@@ -35,8 +35,7 @@
     "bypassPermissions": "Agent làm mọi thứ không hỏi. Không ai theo dõi lượt chạy theo lịch."
   },
   "kind": {
-    "interval": "Mỗi N phút",
-    "daily": "Hằng ngày",
+    "interval": "Mỗi N phút hoặc giờ",
     "weekly": "Chọn thứ trong tuần",
     "once": "Một lần"
   },
@@ -61,9 +60,7 @@
     "engine": "Engine",
     "mode": "Chế độ quyền",
     "prompt": "Prompt",
-    "kind": "Lặp lại",
-    "everyMinutes": "Số phút",
-    "time": "Giờ",
+    "time": "Lúc",
     "onceAt": "Ngày giờ",
     "weekdays": "Các ngày"
   },
@@ -71,8 +68,9 @@
     "name": "Nhập tên (tối đa 200 ký tự).",
     "prompt": "Nhập prompt cần gửi.",
     "project": "Chọn một Project.",
-    "every_minutes": "Số phút phải là số nguyên từ 1 tới 10080 (một tuần).",
-    "time": "Chọn giờ.",
+    "every_minutes": "Nhập số nguyên từ 1, tối đa 10080 phút hoặc 168 giờ (một tuần).",
+    "anchor": "Giờ bắt đầu có dạng HH:MM và chỉ dùng được với khoảng tối đa 24 giờ: khoảng dài hơn thì xoá giờ bắt đầu.",
+    "time": "Nhập mỗi giờ theo dạng HH:MM, tối đa 12 giờ.",
     "weekdays": "Chọn ít nhất một ngày.",
     "once_at": "Chọn ngày giờ.",
     "once_past": "Ngày giờ này đã qua. Chọn một thời điểm trong tương lai."
@@ -145,6 +143,33 @@
     "when": "Khi nào chạy",
     "runWith": "Chạy bằng gì",
     "permission": "Agent được làm gì khi không có ai xem?"
+  },
+  "when": {
+    "every": "Mỗi",
+    "everyN": "Số phút hoặc số giờ",
+    "unitLabel": "Đơn vị",
+    "unit": {
+      "minutes": "phút",
+      "hours": "giờ"
+    },
+    "from": "Từ",
+    "dayChip": "{short} ({long})",
+    "addTime": "Thêm giờ",
+    "removeTime": "Bỏ {time}",
+    "timeN": "Giờ {n}",
+    "onceDate": "Ngày",
+    "onceTime": "Giờ",
+    "preview": {
+      "next": "Lần tới: {first}",
+      "nextThen": "Lần tới: {first}, rồi {second}",
+      "none": "Không còn lần chạy nào"
+    },
+    "catchUp": {
+      "label": "Nếu lỡ giờ (app đóng, máy ngủ)",
+      "within_2h": "Chạy bù nếu trễ không quá 2 giờ",
+      "always": "Luôn chạy bù một lần",
+      "skip": "Bỏ qua, chờ lần sau"
+    }
   },
   "permission": {
     "risk": {

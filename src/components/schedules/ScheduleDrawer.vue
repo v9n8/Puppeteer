@@ -80,7 +80,7 @@ const appSettings = useAppSettingsStore()
 const titleId = useId()
 const heading = ref<HTMLElement | null>(null)
 
-const cloneForm = (f: ScheduleForm): ScheduleForm => ({ ...f, weekdays: [...f.weekdays] })
+const cloneForm = (f: ScheduleForm): ScheduleForm => ({ ...f, weekdays: [...f.weekdays], times: [...f.times] })
 const openForm = (s: Schedule | null) => (s ? formFromSchedule(s) : emptyForm(props.defaultProjectId))
 
 const form = ref<ScheduleForm>(openForm(props.schedule))
@@ -92,6 +92,8 @@ const formErr = ref<string | null>(null)
 /** "Save & enable" saved it but could not switch it on: shown on the saved schedule. */
 const enableErr = ref<string | null>(null)
 const saving = ref(false)
+/** A time / date picker holds typed text it could not read; the form still has its last good value. */
+const pickerInvalid = ref(false)
 /** The user chose to drop the changes: the next way out does not ask again. */
 let discardConfirmed = false
 /** The schedule a failed "Save & enable" hands over to: it opens with `enableErr` kept. */
@@ -101,7 +103,7 @@ const mode = computed(() => drawerMode(props.schedule))
 const invalidField = computed(() => formError(form.value))
 const shownError = computed(() => shownFormError(invalidField.value, touched.value))
 const dirty = computed(() => isDirty(form.value, baseline.value))
-const canSave = computed(() => canSubmit(mode.value, invalidField.value, dirty.value, saving.value, engineToSave(form.value, mode.value, defaultEngine.value)))
+const canSave = computed(() => !pickerInvalid.value && canSubmit(mode.value, invalidField.value, dirty.value, saving.value, engineToSave(form.value, mode.value, defaultEngine.value)))
 // No engine of its own: a run takes the project's default engine, else the global one.
 const defaultEngine = computed<Engine | null>(() => {
   if (!appSettings.settings) return null
@@ -328,7 +330,7 @@ async function remove() {
         </Banner>
       </div>
       <ScheduleWhatSection :form="form" :shown-error="shownError" @patch="patch" @touch="touch" />
-      <ScheduleWhenSection :form="form" :shown-error="shownError" @patch="patch" @touch="touch" />
+      <ScheduleWhenSection :form="form" :shown-error="shownError" @patch="patch" @touch="touch" @picker-invalid="pickerInvalid = $event" />
       <ScheduleRunWithSection :form="form" :saved="baseline" :default-engine="defaultEngine" :issues="issues" @patch="patch" />
       <SchedulePermissionSection :form="form" @patch="patch" />
       <p class="pb-4 text-2xs text-muted-foreground">{{ t('schedules.keepAwake.hint') }}</p>

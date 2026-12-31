@@ -35,8 +35,7 @@
     "bypassPermissions": "The agent does anything without asking. Nobody is watching a scheduled run."
   },
   "kind": {
-    "interval": "Every N minutes",
-    "daily": "Every day",
+    "interval": "Every N minutes or hours",
     "weekly": "Pick days of the week",
     "once": "Once"
   },
@@ -61,9 +60,7 @@
     "engine": "Engine",
     "mode": "Permission mode",
     "prompt": "Prompt",
-    "kind": "Repeat",
-    "everyMinutes": "Minutes",
-    "time": "Time",
+    "time": "At",
     "onceAt": "Date and time",
     "weekdays": "Days"
   },
@@ -71,8 +68,9 @@
     "name": "Enter a name (up to 200 characters).",
     "prompt": "Enter the prompt to send.",
     "project": "Pick a project.",
-    "every_minutes": "Minutes must be a whole number from 1 to 10080 (a week).",
-    "time": "Pick a time.",
+    "every_minutes": "Enter a whole number from 1, up to 10080 minutes or 168 hours (a week).",
+    "anchor": "A start time is HH:MM and fits only intervals up to 24 hours: clear it for a longer one.",
+    "time": "Enter each time as HH:MM, up to 12 times.",
     "weekdays": "Pick at least one day.",
     "once_at": "Pick a date and time.",
     "once_past": "That date and time has passed. Pick a time in the future."
@@ -145,6 +143,33 @@
     "when": "When it runs",
     "runWith": "Runs with",
     "permission": "What may the agent do when nobody is watching?"
+  },
+  "when": {
+    "every": "Every",
+    "everyN": "Number of minutes or hours",
+    "unitLabel": "Unit",
+    "unit": {
+      "minutes": "minutes",
+      "hours": "hours"
+    },
+    "from": "From",
+    "dayChip": "{short} ({long})",
+    "addTime": "Add time",
+    "removeTime": "Remove {time}",
+    "timeN": "Time {n}",
+    "onceDate": "Date",
+    "onceTime": "Time",
+    "preview": {
+      "next": "Next: {first}",
+      "nextThen": "Next: {first}, then {second}",
+      "none": "No run left"
+    },
+    "catchUp": {
+      "label": "If a time is missed (app closed, computer asleep)",
+      "within_2h": "Run it if at most 2 hours late",
+      "always": "Always run it once",
+      "skip": "Skip it, wait for the next one"
+    }
   },
   "permission": {
     "risk": {

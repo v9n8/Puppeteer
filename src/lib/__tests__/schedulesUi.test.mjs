@@ -247,3 +247,62 @@ test('runs-with: a gone model is cleared after an account or Project change, the
   assert.doesNotMatch(section, /t\(item\.field\.key, item\.field\.params\)/)
   assert.match(section, /accountPinMissing\(props\.form\.account_id, accounts, accountStore\.value\.loaded\)/)
 })
+
+test('"When it runs": three real radios, the missed-slot select, and a Save that waits for an unreadable picker', () => {
+  const text = read(`${DIR}ScheduleWhenSection.vue`)
+  assert.match(text, /<fieldset\b/)
+  assert.match(text, /<legend class="sr-only">\{\{ t\('schedules\.section\.when'\) \}\}<\/legend>/)
+  // One radio per editor kind (no "every day" row: all seven days save as daily), all in one group.
+  assert.match(text, /v-for="k in WHEN_KINDS"/)
+  const radios = text.match(/<input\b[^>]*type="radio"[^>]*>/g) ?? []
+  assert.equal(radios.length, 1, 'rendered once per kind')
+  assert.match(radios[0], /:name="idBase"/)
+  assert.match(radios[0], /:checked="form\.kind === k"/)
+  assert.match(text, /@change="emit\('patch', \{ kind: k \}\)"/, 'switching kind marks nothing touched')
+  // Times: "+ add time" stops at the limit; each × is named after its time.
+  assert.match(text, /:disabled="form\.times\.length >= MAX_TIMES"/)
+  assert.match(text, /:aria-label="t\('schedules\.when\.removeTime', \{ time: row\.time \}\)"/)
+  // Time rows keep a stable id, carried by the row so a handler keeps the id it was rendered
+  // with: removing one moves no other row's typed text or invalid state (runtime check:
+  // scheduleWhenRuntime.test.mjs).
+  assert.match(text, /const rows = computed\(\(\) => props\.form\.times\.map\(\(time, i\) => \(\{ id: rowIds\.value\[i\], time \}\)\)\)/)
+  assert.match(text, /v-for="\(row, i\) in rows" :key="row\.id"/)
+  assert.match(text, /pickerInvalid\(`time-\$\{row\.id\}`, \$event\)/)
+  assert.doesNotMatch(text, /rowIds\[i\]/, 'no id read at call time')
+  assert.doesNotMatch(text, /:key="i"/)
+  assert.match(text, /rowIds\.value = \[\.\.\.rowIds\.value, nextRowId\+\+\]\s*edit\(\{ times: addTime/)
+  assert.match(text, /rowIds\.value = rowIds\.value\.filter\(\(_, j\) => j !== i\)\s*edit\(\{ times: removeTime/)
+  // A weekday chip's name starts with its visible text (WCAG 2.5.3): "T2 (Thứ 2)".
+  assert.match(text, /:label="dayChipName\(d\)"/)
+  for (const lang of ['en', 'vi']) {
+    assert.equal(JSON.parse(raw(`i18n/locales/${lang}/schedules.json`)).when.dayChip, '{short} ({long})', lang)
+  }
+  assert.match(text, /<AppSelect :model-value="form\.catch_up" :options="catchUpOptions"/)
+  // Every picker reports unreadable text; the drawer keeps Save off meanwhile.
+  assert.equal((text.match(/<(TimePicker|DatePicker)\b/g) ?? []).length, (text.match(/@invalid-change="pickerInvalid\(/g) ?? []).length)
+  assert.match(text, /emit\('picker-invalid', bad\)/)
+  const drawer = read(`${DIR}ScheduleDrawer.vue`)
+  assert.match(drawer, /@picker-invalid="pickerInvalid = \$event"/)
+  assert.match(drawer, /const canSave = computed\(\(\) => !pickerInvalid\.value && canSubmit\(/)
+  assert.match(text, /<p aria-live="polite" class="text-2xs text-muted-foreground">\{\{ preview \?\? '' \}\}<\/p>/)
+})
+
+test('the preview asks the backend for what Save would send, debounced, and drops stale answers', () => {
+  const text = read(`${DIR}useSchedulePreview.ts`)
+  assert.match(text, /whenError\(form\(\)\) \? null : JSON\.stringify\(timingFromForm\(form\(\)\)\)/, 'only a timing that would save')
+  assert.match(text, /useTimeoutFn\(\(\) => void load\(\), PREVIEW_DEBOUNCE_MS/)
+  assert.match(text, /invoke<string\[\]>\(CMD_PREVIEW_SCHEDULE, \{ timing: JSON\.parse\(timing\) as Timing, count: 2 \}\)/)
+  assert.match(text, /if \(calls\.isCurrent\(mine\)\) slots\.value = next/)
+  // Every timing change invalidates the call before it, not only a change to an invalid timing.
+  assert.match(text, /\(timing\) => \{\s*(\/\/[^\n]*\s*)?calls\.invalidate\(\)\s*if \(timing\) return timer\.start\(\)/)
+  assert.match(text, /console\.warn\(/, 'a failed call is logged, the line hides')
+  assert.match(text, /onScopeDispose\(calls\.invalidate\)/)
+  for (const lang of ['en', 'vi']) {
+    const msgs = JSON.parse(raw(`i18n/locales/${lang}/schedules.json`))
+    for (const k of ['next', 'nextThen', 'none']) assert.ok(msgs.when.preview[k]?.trim(), `${lang} when.preview.${k}`)
+    assert.match(msgs.when.preview.nextThen, /\{first\}.*\{second\}/)
+    for (const p of ['label', 'within_2h', 'always', 'skip']) assert.ok(msgs.when.catchUp[p]?.trim(), `${lang} when.catchUp.${p}`)
+    for (const k of ['interval', 'weekly', 'once']) assert.ok(msgs.kind[k]?.trim(), `${lang} kind.${k}`)
+    assert.ok(msgs.formError.anchor?.trim(), `${lang} formError.anchor`)
+  }
+})
