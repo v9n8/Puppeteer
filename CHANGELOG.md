@@ -6,6 +6,15 @@ What changed in each Puppeteer release, newest first. Each line is in English, w
 
 Những gì thay đổi qua từng bản Puppeteer, bản mới nhất ở trên. Mỗi dòng có tiếng Anh, tiếng Việt ở ngay bên dưới.
 
+## Next release · Bản sắp phát hành
+
+### Changed · Thay đổi
+
+- The Inbox API (the local port the Chrome extension used) is gone, along with its settings section and the grammar check behind it.
+  - Đã bỏ Inbox API (cổng cục bộ cho Chrome extension), cùng mục cài đặt và phần soát ngữ pháp đi kèm.
+- Threads is gone: the Slack / Telegram / Discord thread reader, its bots, the translation queue and Settings › Channels. Read chats through each source's MCP server instead: Settings › MCP has Slack, a read-only Telegram and a new Discord preset. Rules or Skills that call slack_threads_* tools stop working.
+  - Đã bỏ Threads: màn đọc thread Slack / Telegram / Discord, bot, hàng đợi dịch và Cài đặt › Kênh trao đổi. Giờ đọc chat qua MCP server của từng nguồn: Cài đặt › MCP có Slack, Telegram chỉ đọc và preset Discord mới. Rule hoặc Skill nào gọi tool slack_threads_* sẽ không còn chạy.
+
 ## 3.2.0 — 2026-12-29
 
 ### New · Mới
