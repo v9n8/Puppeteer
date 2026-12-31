@@ -9,7 +9,8 @@ use sqlx::SqliteConnection;
 use super::checks::{
     account_project_pin_missing as project_pin, account_run_pin_missing as run_pin, dangling_project_ref as dangling,
     effort_project_unsupported as effort, engine_project_override_unavailable as engine_override,
-    model_project_default_unlisted as model_default, style_default_missing as style,
+    model_project_default_unlisted as model_default, schedule_account_pin_missing as schedule_pin,
+    style_default_missing as style,
 };
 use super::{parse_id, registry, resolved};
 use crate::commands::models::ModelCaches;
@@ -47,6 +48,7 @@ async fn plan(conn: &mut SqliteConnection, ctx: &FixCtx, check: &str, key: &str)
         style::NAME => style::plan_fix(conn, key).await,
         effort::NAME => effort::plan_fix(conn, key).await,
         dangling::NAME => dangling::plan_fix(conn, key).await,
+        schedule_pin::NAME => schedule_pin::plan_fix(conn, key).await,
         known if registry().iter().any(|c| c.name() == known) => {
             Err(format!("health_fix_unavailable: {known} has no automatic fix"))
         }
@@ -63,6 +65,7 @@ async fn apply_one(conn: &mut SqliteConnection, check: &str, key: &str) -> Resul
         style::NAME => return style::apply_fix(conn, key).await,
         effort::NAME => effort::apply_fix(conn, key).await?,
         dangling::NAME => dangling::apply_fix(conn, key).await?,
+        schedule_pin::NAME => schedule_pin::apply_fix(conn, key).await?,
         other => return Err(format!("health_fix_unavailable: {other} has no automatic fix")),
     }
     Ok(Vec::new())

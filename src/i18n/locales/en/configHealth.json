@@ -117,6 +117,22 @@
       "title": "Schedule “{schedule}” will fail next time: the Engine {engine} cannot run",
       "impact": "{engine} is not installed here, its path in Settings is wrong, or it has no Model it may use. Open the schedule and pick another Engine, or fix {engine}."
     },
+    "schedule_account_pin_missing": {
+      "title": "Schedule “{schedule}” is pinned to an account that no longer exists",
+      "impact": "Its next run uses the Project's account, or the default {engine} account. Clear the pin to make that explicit, or open the schedule and pick another account."
+    },
+    "schedule_account_needs_login": {
+      "title": "Schedule “{schedule}”: the account “{account}” needs a new sign-in",
+      "impact": "If it is really signed out, the next run will fail. Sign in again in Settings → Engines & accounts."
+    },
+    "schedule_model_unlisted": {
+      "title": "Schedule “{schedule}”: the Model {model} can no longer be used",
+      "impact": "The next run still starts, on {replacement}. Open the schedule to pick a Model."
+    },
+    "schedule_model_unlisted_no_replacement": {
+      "title": "Schedule “{schedule}”: the Model {model} can no longer be used",
+      "impact": "No other Model can take its place, so the next run will fail. Open the schedule to pick a Model."
+    },
     "mcp_command_missing": {
       "title": "MCP server “{label}”: command {command} not found",
       "impact": "Every session that loads it gets a server that fails to start."
@@ -141,6 +157,7 @@
     "clear_project_engine_override": "Follow the app's Engine",
     "clear_default_style": "Clear the default style",
     "clear_project_effort": "Clear the Effort",
+    "clear_schedule_account_pin": "Clear the account pin",
     "clear_dangling_project_refs": "Unassign them"
   }
 }

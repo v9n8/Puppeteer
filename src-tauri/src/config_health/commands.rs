@@ -4,7 +4,7 @@ use tauri::{AppHandle, Emitter, State};
 
 use super::{fixes, scan_and_emit, FixResult, HealthReport};
 use crate::db::Db;
-use crate::impact::{self, ImpactPlan, Origin};
+use crate::impact::{self, ImpactKind, ImpactPlan, Origin};
 
 #[tauri::command]
 pub async fn config_health_scan(app: AppHandle, db: State<'_, Db>, manual: bool) -> Result<HealthReport, String> {
@@ -29,6 +29,12 @@ pub async fn config_health_fix(
         // An open Settings form follows the cleared value (same event as `catalog::announce`).
         if let Err(error) = app.emit("settings:changed", serde_json::json!({ "keys": applied.settings_keys })) {
             tracing::warn!(event = "config_health_settings_emit_failed", %error);
+        }
+    }
+    if applied.plan.items.iter().any(|item| item.kind == ImpactKind::Schedule) {
+        // An open Schedules screen reloads the pins and issues the fix changed.
+        if let Err(error) = app.emit(crate::schedules::CHANGED_EVENT, ()) {
+            tracing::warn!(event = "config_health_schedules_emit_failed", %error);
         }
     }
     let report = scan_and_emit(&app, db.inner(), false).await;

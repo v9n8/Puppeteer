@@ -7,7 +7,7 @@ use std::path::Path;
 
 use async_trait::async_trait;
 
-use super::{db_error, engine, project_models};
+use super::{db_error, engine, project_models, schedule_route};
 use crate::config_health::{Check, HealthEntity, HealthIssue, Severity};
 use crate::db::Db;
 use crate::model_policy;
@@ -87,7 +87,7 @@ pub(crate) async fn find_with(db: &Db, codex_found: fn(&str) -> bool) -> Result<
                 .param("project", project)
                 .param("engine", value)
                 .param("reason", reason)
-                .open("/schedules"),
+                .open(schedule_route(&id)),
         );
     }
     Ok(issues)
@@ -130,7 +130,7 @@ mod tests {
         assert_eq!(issues[0].params["reason"], "cli_missing");
         assert_eq!(issues[0].params["engine"], "codex");
         assert_eq!(issues[0].project_id.as_deref(), Some("p1"));
-        assert_eq!(issues[0].open_target.as_deref(), Some("/schedules"));
+        assert_eq!(issues[0].open_target.as_deref(), Some("/schedules?id=s1"));
         assert_eq!(PROBES.load(Ordering::Relaxed), 1);
     }
 

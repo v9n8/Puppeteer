@@ -117,6 +117,22 @@
       "title": "Lịch chạy “{schedule}” sẽ lỗi ở lần tới: Engine {engine} không chạy được",
       "impact": "{engine} chưa được cài trên máy này, đường dẫn trong Cài đặt sai, hoặc không có Model nào được dùng. Mở lịch để chọn Engine khác, hoặc sửa {engine}."
     },
+    "schedule_account_pin_missing": {
+      "title": "Lịch chạy “{schedule}” ghim một tài khoản không còn tồn tại",
+      "impact": "Lần tới lịch chạy bằng tài khoản của Project, hoặc tài khoản {engine} mặc định. Bỏ ghim để ghi rõ điều đó, hoặc mở lịch để chọn tài khoản khác."
+    },
+    "schedule_account_needs_login": {
+      "title": "Lịch chạy “{schedule}”: tài khoản “{account}” cần đăng nhập lại",
+      "impact": "Nếu đúng là đã đăng xuất thì lần chạy tới sẽ lỗi. Đăng nhập lại trong Cài đặt → Engine & tài khoản."
+    },
+    "schedule_model_unlisted": {
+      "title": "Lịch chạy “{schedule}”: Model {model} không còn dùng được",
+      "impact": "Lần tới vẫn chạy, bằng {replacement}. Mở lịch để chọn Model khác."
+    },
+    "schedule_model_unlisted_no_replacement": {
+      "title": "Lịch chạy “{schedule}”: Model {model} không còn dùng được",
+      "impact": "Không có Model nào thay được nên lần chạy tới sẽ lỗi. Mở lịch để chọn Model khác."
+    },
     "mcp_command_missing": {
       "title": "MCP server “{label}”: không tìm thấy lệnh {command}",
       "impact": "Mọi Session nạp server này sẽ có một server không khởi động được."
@@ -141,6 +157,7 @@
     "clear_project_engine_override": "Theo Engine của app",
     "clear_default_style": "Xoá phong cách mặc định",
     "clear_project_effort": "Bỏ Effort",
+    "clear_schedule_account_pin": "Bỏ ghim tài khoản",
     "clear_dangling_project_refs": "Bỏ gán"
   }
 }

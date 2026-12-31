@@ -24,7 +24,10 @@ pub mod mcp_source_gone;
 pub mod model_project_default_unlisted;
 pub mod model_project_list_empty;
 pub mod project_folder_missing;
+pub mod schedule_account_needs_login;
+pub mod schedule_account_pin_missing;
 pub mod schedule_engine_unavailable;
+pub mod schedule_model_unlisted;
 pub mod schedule_paused;
 pub mod style_default_missing;
 
@@ -45,6 +48,9 @@ pub(crate) fn registry() -> Vec<Box<dyn Check>> {
         Box::new(project_folder_missing::ProjectFolderMissing),
         Box::new(schedule_paused::SchedulePaused),
         Box::new(schedule_engine_unavailable::ScheduleEngineUnavailable),
+        Box::new(schedule_account_pin_missing::ScheduleAccountPinMissing),
+        Box::new(schedule_account_needs_login::ScheduleAccountNeedsLogin),
+        Box::new(schedule_model_unlisted::ScheduleModelUnlisted),
         Box::new(mcp_command_missing::McpCommandMissing),
         Box::new(mcp_source_gone::McpSourceGone),
         Box::new(dangling_project_ref::DanglingProjectRef),
@@ -181,4 +187,83 @@ pub(crate) async fn project_plan(
         plan.push(item(ImpactKind::Schedule, &id, &name));
     }
     Ok(plan.finish())
+}
+
+/// An enabled schedule as its next firing sees it (the pin checks).
+pub(crate) struct ScheduleRow {
+    pub id: String,
+    pub name: String,
+    pub project_id: String,
+    pub project: String,
+    /// Its own engine, else the Project's effective one (as `runner::fire`).
+    pub engine: &'static str,
+    pub account_id: Option<String>,
+    pub model: Option<String>,
+    pub project_models: Option<String>,
+    /// The Project's default model of [`Self::engine`].
+    pub project_default_model: Option<String>,
+}
+
+/// `(id, name, project id, project name, engine, account, model, own list, claude default, codex default)`.
+type ScheduleSql = (String, String, String, String, String, Option<String>, Option<String>, Option<String>, Option<String>, Option<String>);
+
+/// Enabled, saved, live schedules of live projects (proposed rows never run, paused
+/// ones are off), on an engine the app runs (`schedule_engine_unavailable` reports
+/// the others).
+pub(crate) async fn schedule_rows(db: &crate::db::Db) -> Result<Vec<ScheduleRow>, String> {
+    let rows: Vec<ScheduleSql> = sqlx::query_as(
+        "SELECT s.id, s.name, s.project_id, p.name, TRIM(COALESCE(s.engine, '')), TRIM(s.account_id), TRIM(s.model), \
+         p.enabled_models, TRIM(p.default_model_claude), TRIM(p.default_model_codex) \
+         FROM schedules s JOIN projects p ON p.id = s.project_id \
+         WHERE s.enabled = 1 AND s.proposed = 0 AND s.deleted_at IS NULL AND p.deleted_at IS NULL \
+         ORDER BY p.name, s.name",
+    )
+    .fetch_all(db)
+    .await
+    .map_err(db_error)?;
+    let mut out = Vec::new();
+    for (id, name, project_id, project, raw, account_id, model, project_models, claude_default, codex_default) in rows {
+        let value = if raw.is_empty() { crate::commands::session_defaults::default_engine(db, &project_id).await } else { raw };
+        let Some(engine) = engine(&value) else { continue };
+        let blank = |v: Option<String>| v.filter(|v| !v.is_empty());
+        let project_default_model = blank(if engine == "codex" { codex_default } else { claude_default });
+        out.push(ScheduleRow {
+            id,
+            name,
+            project_id,
+            project,
+            engine,
+            account_id: blank(account_id),
+            model: blank(model),
+            project_models,
+            project_default_model,
+        });
+    }
+    Ok(out)
+}
+
+/// The account the next firing of `row` runs on and where it comes from
+/// (`schedule`, `project` or `default`): its own pin while that account exists,
+/// else the Project's live link, else the default account (`schedules::pins::resolve`,
+/// then the start's resolver). `None`: no account at all (the CLI's own login).
+pub(crate) async fn effective_account(
+    db: &crate::db::Db,
+    row: &ScheduleRow,
+) -> Result<Option<(String, &'static str)>, String> {
+    if let Some(own) = row.account_id.as_deref() {
+        if crate::schedules::pins::account_exists(db, row.engine, own).await? {
+            return Ok(Some((own.to_string(), "schedule")));
+        }
+    }
+    let resolved =
+        crate::commands::runs::session_selection::resolved_account(db, row.engine, &row.project_id, None).await?;
+    let Some(id) = resolved else { return Ok(None) };
+    let pin = crate::commands::account_pin::project_pin(db, row.engine, &row.project_id).await?;
+    let source = if pin == crate::commands::account_pin::ProjectPin::Live(id.clone()) { "project" } else { "default" };
+    Ok(Some((id, source)))
+}
+
+/// Route that opens one schedule on the Schedules screen.
+pub(crate) fn schedule_route(schedule_id: &str) -> String {
+    format!("/schedules?id={schedule_id}")
 }

@@ -64,7 +64,7 @@ async fn failing_check_reports_health_check_failed_and_others_run() {
 fn registry_names_are_unique() {
     let names: Vec<&str> = registry().iter().map(|c| c.name()).collect();
     let unique: BTreeSet<&str> = names.iter().copied().collect();
-    assert_eq!((names.len(), unique.len()), (16, 16));
+    assert_eq!((names.len(), unique.len()), (19, 19));
 }
 
 // ── seen / dismissed ──────────────────────────────────────────────────────────
@@ -320,11 +320,22 @@ fn emitters_request_a_scan() {
         (include_str!("../commands/lists_sync.rs"), "emit_changed"),
         (include_str!("../commands/settings_backup/gate.rs"), "apply"),
         (include_str!("../commands/vps_servers.rs"), "delete_vps_server"),
+        (include_str!("../schedules/commands.rs"), "changed"),
     ];
     for (src, name) in sources {
         let src = src.replace("\r\n", "\n");
         assert!(fn_body(&src, name).contains("config_health::request_scan("), "{name} must request a scan");
     }
+}
+
+/// A fix whose plan lists schedules tells the Schedules screen (a desktop fix
+/// emits no `impact:applied`). Pinned on the source: the command needs an AppHandle.
+#[test]
+fn a_fix_on_schedules_emits_schedules_changed() {
+    use crate::commands::accounts_sync::tests::fn_body;
+    let src = include_str!("commands.rs").replace("\r\n", "\n");
+    let body = fn_body(&src, "config_health_fix");
+    assert!(body.contains("ImpactKind::Schedule") && body.contains("schedules::CHANGED_EVENT"));
 }
 
 /// Writes that reach a scan through a list event pinned above (no own call).

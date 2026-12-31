@@ -17,6 +17,7 @@ pub mod catch_up;
 pub mod commands;
 pub mod firings;
 pub mod last_run;
+pub mod issues;
 pub mod pause;
 pub mod pins;
 pub mod runner;
@@ -171,6 +172,8 @@ pub struct Schedule {
     pub last_run: Option<last_run::LastRun>,
     /// Missed-slot policy ([`catch_up::POLICIES`]).
     pub catch_up: String,
+    /// What the config health pin checks find on it; filled by `list_schedules` only.
+    pub issues: Vec<issues::ScheduleIssue>,
 }
 
 const COLUMNS: &str = "id, project_id, name, prompt, engine, account_id, model, effort, permission_mode, timing, enabled, proposed, \
@@ -201,6 +204,7 @@ fn from_row(r: &sqlx::sqlite::SqliteRow) -> Schedule {
         paused_reason: r.get("paused_reason"),
         last_run: last_run::from_row(r),
         catch_up: r.get("catch_up"),
+        issues: Vec::new(),
     }
 }
 

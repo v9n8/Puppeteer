@@ -9,12 +9,16 @@ use tauri::{AppHandle, Emitter, State};
 
 pub(crate) fn changed(app: &AppHandle) {
     let _ = app.emit(CHANGED_EVENT, ());
+    // The pin checks read schedules: the Config health page follows the change.
+    crate::config_health::request_scan(app, "schedules_changed");
 }
 
 #[tauri::command]
 pub async fn list_schedules(db: State<'_, Db>) -> Result<Vec<Schedule>, String> {
     crate::features::require(db.inner(), FEATURE).await?;
-    super::list(db.inner()).await
+    let mut list = super::list(db.inner()).await?;
+    super::issues::attach(db.inner(), &mut list).await;
+    Ok(list)
 }
 
 #[tauri::command]
