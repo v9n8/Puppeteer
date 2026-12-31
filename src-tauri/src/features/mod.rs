@@ -222,6 +222,8 @@ pub static MODULES: &[Module] = &[
             on("command_palette"),
             on("storage_cleanup"),
             on("keep_awake"),
+            // Holds sleep off before each scheduled run, also while you are away: opt-in.
+            Prop { depends_on: &["orchestration.schedules"], ..opt_in("keep_awake_schedules") },
             on("disk_space_warning"),
         ],
     },

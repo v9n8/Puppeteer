@@ -84,5 +84,9 @@
   "toggle": {
     "on": "Switch the schedule on",
     "off": "Switch the schedule off"
+  },
+  "keepAwake": {
+    "hint": "Schedules only run while Puppeteer is open and the computer is awake.",
+    "setting": "Keep the computer awake for schedules"
   }
 }

@@ -84,5 +84,9 @@
   "toggle": {
     "on": "Bật lịch",
     "off": "Tắt lịch"
+  },
+  "keepAwake": {
+    "hint": "Lịch chỉ chạy khi Puppeteer đang mở và máy không ngủ.",
+    "setting": "Giữ máy thức để chạy lịch"
   }
 }

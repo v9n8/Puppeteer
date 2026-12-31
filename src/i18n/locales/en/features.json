@@ -129,6 +129,7 @@
       "command_palette": "Command palette",
       "storage_cleanup": "Clean up old files automatically, and Remote audit entries (kept at least 180 days)",
       "keep_awake": "Keep the computer awake while a session runs",
+      "keep_awake_schedules": "Keep the computer awake for schedules (from 10 minutes before a run until its session starts)",
       "disk_space_warning": "Warn when a running session's disk is nearly full"
     }
   },
@@ -146,6 +147,9 @@
       },
       "code_hosting": {
         "mentions": "Reads the GitHub notifications of every GitHub account you added, in the background, to list where someone mentioned you."
+      },
+      "app": {
+        "keep_awake_schedules": "Keeps the computer from idle-sleeping before each scheduled run."
       }
     }
   }

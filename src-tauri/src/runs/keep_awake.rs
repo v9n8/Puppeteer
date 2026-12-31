@@ -1,5 +1,6 @@
-//! Keeps the computer from idle-sleeping while a session runs (CO-16), or
-//! while Remote Control runs with its own switch on (DV-34).
+//! Keeps the computer from idle-sleeping while a session runs (CO-16), while
+//! Remote Control runs with its own switch on (DV-34), or around the next slot
+//! of a schedule with its own switch on (`slots`).
 //!
 //! In conductor run `af5876ed` the machine idle-slept twice mid-run: a worker
 //! stood still for 533 s and 898 s and a `git merge` took 14 minutes, about 38
@@ -25,6 +26,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 mod hold;
+mod slots;
 
 use hold::{Backend, Keeper};
 use crate::procs::HideConsole;
@@ -35,13 +37,18 @@ mod win;
 /// Switch of the keep-awake hold for runs.
 pub const FEATURE: &str = "app.keep_awake";
 
-/// How often the live run count and the Remote Control hold are looked at.
+/// Switch of the keep-awake hold before schedule runs (off by default).
+pub const SCHEDULES_FEATURE: &str = "app.keep_awake_schedules";
+
+/// How often the live run count, the Remote Control hold and the schedule
+/// slots are looked at.
 const TICK: Duration = Duration::from_secs(15);
 
 /// Whether the hold should be on now. `remote_hold` (Remote Control's own
-/// switch, its agent running) does not depend on `feature_on`.
-pub fn should_hold(feature_on: bool, live_runs: usize, remote_hold: bool) -> bool {
-    (feature_on && live_runs > 0) || remote_hold
+/// switch, its agent running) and `schedule_soon` (its own switch, a slot
+/// near, `slots::soon`) do not depend on `feature_on`.
+pub fn should_hold(feature_on: bool, live_runs: usize, remote_hold: bool, schedule_soon: bool) -> bool {
+    (feature_on && live_runs > 0) || remote_hold || schedule_soon
 }
 
 /// How an OS holds idle sleep off.
@@ -84,7 +91,7 @@ fn caffeinate(pid: u32) -> HoldSpec {
 }
 
 fn systemd_inhibit(program: PathBuf, path_env: OsString) -> HoldSpec {
-    let args = ["--what=idle:sleep", "--who=Puppeteer", "--why=Puppeteer is running a session or Remote Control", "--mode=block", "cat"];
+    let args = ["--what=idle:sleep", "--who=Puppeteer", "--why=Puppeteer is running a session, Remote Control or an upcoming schedule", "--mode=block", "cat"];
     HoldSpec {
         program,
         args: args.map(String::from).to_vec(),
@@ -189,7 +196,8 @@ fn run<B: Backend + Send + Sync + 'static>(app: tauri::AppHandle, db: crate::db:
         loop {
             let live = live_runs(&app).await;
             let remote = remote_hold(&app, &db).await;
-            let want = should_hold(crate::features::is_on(&db, FEATURE).await, live, remote);
+            let schedule = slots::soon(&db, chrono::Utc::now()).await;
+            let want = should_hold(crate::features::is_on(&db, FEATURE).await, live, remote, schedule);
             if let Some(w) = keeper.tick(want).await {
                 tracing::warn!(event = w.event, error = %w.reason);
             }
@@ -220,19 +228,26 @@ mod tests {
 
     #[test]
     fn the_hold_is_on_only_while_a_run_is_live_and_the_switch_is_on() {
-        assert!(should_hold(true, 1, false));
-        assert!(should_hold(true, 3, false));
-        assert!(should_hold(true, 2, false));
-        assert!(!should_hold(true, 0, false));
-        assert!(!should_hold(false, 2, false));
-        assert!(!should_hold(false, 3, false));
+        assert!(should_hold(true, 1, false, false));
+        assert!(should_hold(true, 3, false, false));
+        assert!(should_hold(true, 2, false, false));
+        assert!(!should_hold(true, 0, false, false));
+        assert!(!should_hold(false, 2, false, false));
+        assert!(!should_hold(false, 3, false, false));
     }
 
     #[test]
     fn remote_control_holds_with_or_without_runs_and_the_run_switch() {
-        assert!(should_hold(true, 0, true));
-        assert!(should_hold(false, 0, true));
-        assert!(should_hold(false, 2, true));
+        assert!(should_hold(true, 0, true, false));
+        assert!(should_hold(false, 0, true, false));
+        assert!(should_hold(false, 2, true, false));
+    }
+
+    #[test]
+    fn a_near_schedule_holds_with_or_without_runs_and_the_run_switch() {
+        assert!(should_hold(false, 0, false, true));
+        assert!(should_hold(true, 0, false, true));
+        assert!(should_hold(false, 2, false, true));
     }
 
     #[test]
@@ -240,6 +255,18 @@ mod tests {
         let (module, prop) = crate::features::entry(FEATURE).unwrap();
         assert_eq!(module.id, "app");
         assert!(prop.unwrap().default);
+    }
+
+    #[test]
+    fn the_schedule_switch_is_registered_off_and_in_backup() {
+        let (module, prop) = crate::features::entry(SCHEDULES_FEATURE).unwrap();
+        let prop = prop.unwrap();
+        assert_eq!(module.id, "app");
+        assert!(!prop.default && prop.opt_in);
+        assert_eq!(prop.depends_on, [crate::schedules::FEATURE]);
+        let setting = prop.key(module);
+        assert_eq!(setting, "feature.app.keep_awake_schedules");
+        assert!(crate::commands::settings::is_portable_setting(&setting));
     }
 
     #[test]
@@ -270,7 +297,7 @@ mod tests {
     #[test]
     fn the_linux_command_inhibits_idle_and_sleep_around_cat_with_only_path() {
         let spec = systemd_inhibit("/usr/bin/systemd-inhibit".into(), "/usr/bin:/bin".into());
-        let args = ["--what=idle:sleep", "--who=Puppeteer", "--why=Puppeteer is running a session or Remote Control", "--mode=block", "cat"];
+        let args = ["--what=idle:sleep", "--who=Puppeteer", "--why=Puppeteer is running a session, Remote Control or an upcoming schedule", "--mode=block", "cat"];
         assert_eq!(spec.program, PathBuf::from("/usr/bin/systemd-inhibit"));
         assert_eq!(spec.args, args);
         assert_eq!(spec.path_env, Some("/usr/bin:/bin".into()));

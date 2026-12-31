@@ -129,6 +129,7 @@
       "command_palette": "Bảng lệnh nhanh",
       "storage_cleanup": "Tự động dọn file cũ và các bản ghi kiểm toán Remote (giữ ít nhất 180 ngày)",
       "keep_awake": "Giữ máy thức khi có session đang chạy",
+      "keep_awake_schedules": "Giữ máy thức để chạy lịch (từ 10 phút trước giờ chạy tới khi Session của lịch đã mở)",
       "disk_space_warning": "Cảnh báo khi ổ đĩa của session đang chạy sắp đầy"
     }
   },
@@ -146,6 +147,9 @@
       },
       "code_hosting": {
         "mentions": "Chạy nền đọc thông báo GitHub của mọi tài khoản GitHub bạn đã thêm, để liệt kê những chỗ có người nhắc tới bạn."
+      },
+      "app": {
+        "keep_awake_schedules": "Không cho máy tự ngủ trước mỗi lần lịch chạy."
       }
     }
   }
