@@ -86,7 +86,7 @@
   "report": {
     "title": "Routing report",
     "hint": "Delegated work per task kind and tier. Strong signal counts the runs with a clear result: a worker's own check, a later check's verdict, work sent back for a rework, a retry one tier up, or your 👍 / 👎. Success is over those runs only; a sub-agent that just finished is not counted.",
-    "days": "{n} days",
+    "days": "{n} day | {n} days",
     "empty": "No delegated work recorded in this period.",
     "adoption": "Agent calls in sessions with a policy: {calls}. With a model: {model} · with an effort: {effort} · with both: {both}.",
     "columns": {
@@ -141,7 +141,7 @@
     "unproven": "A step down was found but not applied: no result on the lower tier was confirmed by a later check or by you."
   },
   "schedule": {
-    "every": "Checks every {hours} hours while the app is open.",
+    "every": "Checks every {n} hour while the app is open. | Checks every {n} hours while the app is open.",
     "last": "Last recompute: {at}.",
     "never": "Not recomputed yet.",
     "waiting": "Next: once {hours} hours have passed since then and {need} more counted results came in (now {n}/{need}).",

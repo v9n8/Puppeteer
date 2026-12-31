@@ -32,5 +32,5 @@ export function updatedAgo(iso: string, now: number): AgoLabel {
   if (mins < 60) return { key: 'prInbox.minsAgo', params: { mins } }
   const hours = Math.floor(mins / 60)
   if (hours < 24) return { key: 'prInbox.hoursAgo', params: { hours } }
-  return { key: 'prInbox.daysAgo', params: { days: Math.floor(hours / 24) } }
+  return { key: 'prInbox.daysAgo', params: { n: Math.floor(hours / 24) } }
 }

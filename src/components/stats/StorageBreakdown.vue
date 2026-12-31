@@ -270,11 +270,12 @@ async function forgetTrashed(project: string, before: string[]) {
 }
 
 function showOutcome(o: SelectionOutcome) {
-  const s = (key: string, params: Record<string, unknown>) => t(`storageCleanup.selection.done.${key}`, params)
+  // The count shows formatted ("1,234"); vue-i18n picks the singular or plural form only from a number.
+  const s = (key: string, params: Record<string, unknown>, plural = 1) => t(`storageCleanup.selection.done.${key}`, params, plural)
   const parts: string[] = []
-  if (o.trashed_sessions) parts.push(s('trashed', { n: fmtNum(o.trashed_sessions) }))
-  if (o.purged_sessions) parts.push(s('purged', { n: fmtNum(o.purged_sessions) }))
-  if (o.deleted_files || o.freed_bytes) parts.push(s('deleted', { files: fmtNum(o.deleted_files), size: fmtBytes(o.freed_bytes) }))
+  if (o.trashed_sessions) parts.push(s('trashed', { n: fmtNum(o.trashed_sessions) }, o.trashed_sessions))
+  if (o.purged_sessions) parts.push(s('purged', { n: fmtNum(o.purged_sessions) }, o.purged_sessions))
+  if (o.deleted_files || o.freed_bytes) parts.push(s('deleted', { files: fmtNum(o.deleted_files), size: fmtBytes(o.freed_bytes) }, o.deleted_files))
   if (!parts.length) parts.push(s('nothing', {}))
   if (o.kept.length) {
     const kept = o.kept.map((k) => {
@@ -285,7 +286,7 @@ function showOutcome(o: SelectionOutcome) {
     parts.push(s('kept', { list: kept.join('; ') }))
   }
   const errors = o.errors.reduce((n, e) => n + e.items, 0)
-  if (errors) parts.push(s('errors', { n: fmtNum(errors) }))
+  if (errors) parts.push(s('errors', { n: fmtNum(errors) }, errors))
   const text = parts.join(' ')
   if (errors) toast.error(text, 8000)
   else toast.success(text, 6000)

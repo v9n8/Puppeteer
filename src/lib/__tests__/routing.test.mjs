@@ -288,7 +288,7 @@ const keys = (parts) => parts.map((p) => p.key.replace('routing.schedule.', ''))
 test('the schedule line waits for the hours and the results after a recompute', () => {
   const parts = scheduleParts(schedule(), true, 'Update now')
   assert.deepEqual(keys(parts), ['every', 'last', 'waiting', 'skip'])
-  assert.deepEqual(parts[0].params, { hours: 6 })
+  assert.deepEqual(parts[0].params, { n: 6 })
   assert.deepEqual(parts[1].params, { at: formatDateTime('2026-12-23T01:56:23+00:00') })
   assert.deepEqual(parts[2].params, { hours: 24, need: 20, n: 3 })
   assert.deepEqual(parts[3].params, { button: 'Update now' })
@@ -313,7 +313,7 @@ test('with automatic updates off a recompute only makes a proposal', () => {
 
 test('the numbers come from the status, none are fixed in the line', () => {
   const parts = scheduleParts(schedule({ check_every_hours: 4, min_hours_between: 12, min_new_results: 7, counted_since: 1 }), true, 'b')
-  assert.deepEqual(parts[0].params, { hours: 4 })
+  assert.deepEqual(parts[0].params, { n: 4 })
   assert.deepEqual(parts[2].params, { hours: 12, need: 7, n: 1 })
 })
 

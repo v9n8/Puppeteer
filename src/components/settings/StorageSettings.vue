@@ -48,7 +48,7 @@ const lastText = computed(() => {
     trigger: t(`storageCleanup.settings.trigger.${l.trigger}`),
     files: l.files.toLocaleString(),
     size: formatSize(l.bytes),
-  })
+  }, l.files)
   return l.errors ? `${text} · ${t('storageCleanup.settings.lastErrors', { n: l.errors })}` : text
 })
 

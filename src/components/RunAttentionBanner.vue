@@ -16,7 +16,7 @@ const { t } = useI18n()
 
 function text(n: RunAttention): string {
   const mins = n.params.mins ?? 0
-  if (n.kind === 'quiet') return t('run.attentionQuiet', { mins })
+  if (n.kind === 'quiet') return t('run.attentionQuiet', { mins }, mins)
   if (n.kind === 'long_tool') return t('run.attentionLongTool', { tool: n.params.tool ?? '', mins })
   if (n.kind === 'unresponsive') return t('run.attentionUnresponsive', { mins })
   if (n.kind === 'unmonitored') return t('run.attentionUnmonitored', { mins })

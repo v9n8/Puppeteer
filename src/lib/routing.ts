@@ -206,7 +206,7 @@ export interface I18nPart {
  *  button never name it differently. */
 export function scheduleParts(s: RoutingSchedule, autoUpdate: boolean, button: string): I18nPart[] {
   const part = (key: string, params: I18nPart['params'] = {}): I18nPart => ({ key: `routing.schedule.${key}`, params })
-  const parts = [part('every', { hours: s.check_every_hours })]
+  const parts = [part('every', { n: s.check_every_hours })]
   parts.push(s.last_recompute_at ? part('last', { at: formatDateTime(s.last_recompute_at) }) : part('never'))
   if (s.due) parts.push(part('due'))
   else if (s.last_recompute_at) parts.push(part('waiting', { hours: s.min_hours_between, need: s.min_new_results, n: s.counted_since }))

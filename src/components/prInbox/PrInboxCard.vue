@@ -159,7 +159,7 @@ function relativeTime(iso: string): string {
   const hours = Math.round(mins / 60)
   if (hours < 24) return t('prInbox.hoursAgo', { hours })
   const days = Math.round(hours / 24)
-  if (days < 30) return t('prInbox.daysAgo', { days })
+  if (days < 30) return t('prInbox.daysAgo', { n: days })
   return formatDate(iso)
 }
 </script>

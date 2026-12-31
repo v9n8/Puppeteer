@@ -38,9 +38,9 @@
     "resetOrder": "Default order",
     "resetOrderTitle": "Back to the original order and turn every group on again",
     "unpinAll": "Unpin all",
-    "unpinAllAsk": "Unpin {n} items?",
+    "unpinAllAsk": "Unpin {n} item? | Unpin {n} items?",
     "unhideAll": "Show all again",
-    "unhideAllAsk": "Show {n} hidden items again?",
+    "unhideAllAsk": "Show {n} hidden item again? | Show {n} hidden items again?",
     "resetOrderAsk": "The groups go back to the original order and every group is turned on again."
   }
 }

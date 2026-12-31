@@ -13,7 +13,7 @@
   "justNow": "vừa xong",
   "minsAgo": "{mins} phút trước",
   "hoursAgo": "{hours} giờ trước",
-  "daysAgo": "{days} ngày trước",
+  "daysAgo": "{n} ngày trước",
   "groupByLabel": "Nhóm theo",
   "groupBy": {
     "none": "Không nhóm",

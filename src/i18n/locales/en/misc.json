@@ -32,7 +32,7 @@
       "noData": "No data yet",
       "refresh": "Refresh",
       "windowOf": "{label}: {percent}% ({window})",
-      "more": "+{n} more accounts",
+      "more": "+{n} more account | +{n} more accounts",
       "inDaysHours": "{days}d {hours}h",
       "inDays": "{days}d",
       "inHoursMins": "{hours}h {minutes}m",

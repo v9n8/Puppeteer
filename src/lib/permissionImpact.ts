@@ -1,6 +1,6 @@
 // Pure helpers behind the permission window's "Purpose" and "Impact" blocks (V3-31).
 // Everything here is a guess from the tool name and its input — nothing is run —
-// and carries no UI text: summaries are `{ key, params }` for the component to translate.
+// and carries no UI text.
 
 import { brokerAction, brokerArgv, brokerHost, brokerRisks, isBrokerRequest, type BrokerPromptInfo } from './brokerCommand.ts'
 
@@ -29,17 +29,11 @@ export interface ImpactNetwork {
   method?: string
   kind?: 'git' | 'package'
 }
-export interface ImpactSummary {
-  /** Key under `permission.impact.` */
-  key: string
-  params: Record<string, string | number>
-}
 export interface DiffPart {
   before: string
   after: string
 }
 export interface PermissionImpact {
-  summary: ImpactSummary
   files: ImpactFile[]
   commands: ImpactCommand[]
   cwd: string | null
@@ -390,41 +384,34 @@ export function permissionImpact(req: ImpactRequest): PermissionImpact {
 
   if (WRITE_TOOLS.has(name)) {
     const files = filesOf(req)
-    const added = files.reduce((n, f) => n + f.added, 0)
-    const removed = files.reduce((n, f) => n + f.removed, 0)
-    const many = files.length > 1
-    const key = name === 'Write' ? 'sumWrite' : many ? 'sumEditMany' : 'sumEditOne'
-    return { ...base, files, summary: { key, params: { n: files.length, added, removed } } }
+    return { ...base, files }
   }
   if (SHELL_TOOLS.has(name)) {
     const cmds = splitShellCommands(shellCommand(inp))
     const commands = cmds.map((cmd) => ({ cmd, risks: sortRisks(classifyCommand(cmd).risks) }))
     const network = cmds.flatMap((c) => classifyCommand(c).network)
-    return { ...base, commands, network, summary: { key: commands.length > 1 ? 'sumRunMany' : 'sumRunOne', params: { n: commands.length } } }
+    return { ...base, commands, network }
   }
   if (NETWORK_TOOLS.has(name)) {
     const host = hostOf(str(inp['url']))
     const network = [{ host, method: 'GET' }]
-    return { ...base, network, summary: host ? { key: 'sumNet', params: { host } } : { key: 'sumNetNoHost', params: {} } }
+    return { ...base, network }
   }
   const mcp = mcpParts(name)
   if (mcp) {
-    return { ...base, mcpServer: mcp.server, mcpTool: mcp.tool, summary: { key: 'sumMcp', params: { tool: mcp.tool || name, server: mcp.server } } }
+    return { ...base, mcpServer: mcp.server, mcpTool: mcp.tool }
   }
-  if (READ_TOOLS.has(name)) {
-    const target = str(inp['file_path']) || str(inp['path']) || str(inp['pattern'])
-    return { ...base, summary: { key: 'sumRead', params: { target } } }
-  }
+  // Checked before the broker: a read tool touches no server even when it is once-only.
+  if (READ_TOOLS.has(name)) return base
   if (isBrokerRequest(req)) {
     // A broker CLI always talks to a server, so the Network row never reads "None".
     const argv = brokerArgv(req)
-    const { key, params } = brokerAction(req)
-    const network = key === 'gitPush'
+    const network = brokerAction(req).key === 'gitPush'
       ? [{ host: '', kind: 'git' as const, method: 'push' }]
       : [{ host: brokerHost(req) ?? argv.map(hostOf).find(Boolean) ?? '' }]
-    return { ...base, network, summary: { key: `action.${key}`, params } }
+    return { ...base, network }
   }
-  return { ...base, summary: { key: 'sumOther', params: { tool: name } } }
+  return base
 }
 
 const PURPOSE_MAX = 240

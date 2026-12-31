@@ -1,6 +1,6 @@
 {
   "workerCount": "{n}/{max} workers",
-  "workerCountShort": "{n} workers",
+  "workerCountShort": "{n} worker | {n} workers",
   "editMaxWorkers": "Change the max worker count (1–100). Applies to the next spawn.",
   "setMaxWorkersFailed": "Couldn't update the max worker count: {error}",
   "workers": "Workers",
@@ -26,7 +26,7 @@
   "result": {
     "title": "Worker finished a turn",
     "status": { "done": "Done", "failed": "Failed", "cancelled": "Cancelled", "unfinished": "Stopped mid-turn" },
-    "edited": "Edited {n} files",
+    "edited": "Edited {n} file | Edited {n} files",
     "tokens": "{n} tokens",
     "durSec": "{s}s",
     "durMinSec": "{m}m {s}s",

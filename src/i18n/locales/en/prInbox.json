@@ -13,7 +13,7 @@
   "justNow": "just now",
   "minsAgo": "{mins} min ago",
   "hoursAgo": "{hours} hr ago",
-  "daysAgo": "{days} days ago",
+  "daysAgo": "{n} day ago | {n} days ago",
   "groupByLabel": "Group by",
   "groupBy": {
     "none": "None",

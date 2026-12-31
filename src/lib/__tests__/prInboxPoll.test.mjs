@@ -27,7 +27,7 @@ test('updatedAgo picks the relative-time label', () => {
   assert.deepEqual(updatedAgo(iso, at + 30_000), { key: 'prInbox.justNow', params: {} })
   assert.deepEqual(updatedAgo(iso, at + 5 * 60_000), { key: 'prInbox.minsAgo', params: { mins: 4 } })
   assert.deepEqual(updatedAgo(iso, at + 3 * 3_600_000 + 1_000), { key: 'prInbox.hoursAgo', params: { hours: 3 } })
-  assert.deepEqual(updatedAgo(iso, at + 2 * 86_400_000 + 1_000), { key: 'prInbox.daysAgo', params: { days: 2 } })
+  assert.deepEqual(updatedAgo(iso, at + 2 * 86_400_000 + 1_000), { key: 'prInbox.daysAgo', params: { n: 2 } })
   // A clock a little behind the backend's never reads as negative.
   assert.deepEqual(updatedAgo(iso, at - 5_000), { key: 'prInbox.justNow', params: {} })
 })

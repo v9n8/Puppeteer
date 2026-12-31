@@ -141,7 +141,7 @@
     "unproven": "Có thể hạ bậc nhưng chưa áp dụng: chưa có kết quả nào ở bậc thấp hơn được một bước kiểm sau đó hoặc bạn xác nhận."
   },
   "schedule": {
-    "every": "Tự kiểm tra mỗi {hours} giờ khi app đang mở.",
+    "every": "Tự kiểm tra mỗi {n} giờ khi app đang mở.",
     "last": "Lần tính gần nhất: {at}.",
     "never": "Chưa tính lần nào.",
     "waiting": "Lần tính sau: khi đã qua {hours} giờ và có thêm {need} kết quả được tính (hiện {n}/{need}).",

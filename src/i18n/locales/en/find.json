@@ -8,5 +8,5 @@
   "searchingSession": "Searching the whole session…",
   "noSessionMatches": "No match in the whole session",
   "sessionHitTurn": "Turn {n}",
-  "sessionHitsTruncated": "Showing the first {n} matches; refine the search to narrow them."
+  "sessionHitsTruncated": "Showing the first {n} match; refine the search to narrow it. | Showing the first {n} matches; refine the search to narrow them."
 }

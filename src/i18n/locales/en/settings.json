@@ -431,7 +431,7 @@
       "password": "Password (at least 8 characters)",
       "passwordConfirm": "Confirm password",
       "passwordWarning": "Puppeteer cannot recover this password. Without it the secrets in the file cannot be restored.",
-      "passwordTooShort": "The password must be at least {n} characters.",
+      "passwordTooShort": "The password must be at least {n} character. | The password must be at least {n} characters.",
       "passwordMismatch": "The passwords do not match.",
       "noSecretsHint": "Without secrets, accounts must be re-authenticated after import. The file still contains your notes — keep it private.",
       "button": "Export",
@@ -575,7 +575,7 @@
       "translate": "Translation",
       "subagent": "Sub-agent",
       "project": "Project {name}",
-      "projects": "{n} Projects",
+      "projects": "{n} Project | {n} Projects",
       "title": "Default model of: {place}"
     },
     "save": {
@@ -599,7 +599,7 @@
   "search": {
     "placeholder": "Search settings",
     "label": "Search settings",
-    "count": "{n} rows match “{q}”",
+    "count": "{n} row matches “{q}” | {n} rows match “{q}”",
     "footer": "↑ ↓ choose · Enter opens the row · Esc closes",
     "none": "No matching results",
     "noneHint": "Try another word, for example “theme”, “MCP”, “shortcut”.",

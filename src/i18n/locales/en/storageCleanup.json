@@ -53,7 +53,7 @@
     "files": "Files",
     "size": "Size",
     "total": "Total",
-    "keptWorktrees": "{n} worktree(s) with unfinished work (uncommitted or not merged) stay. Merge or discard that work to free {size}.",
+    "keptWorktrees": "{n} worktree with unfinished work (uncommitted or not merged) stays. Merge or discard that work to free {size}. | {n} worktrees with unfinished work (uncommitted or not merged) stay. Merge or discard that work to free {size}.",
     "estimate": "Sizes in the Trash are estimates.",
     "empty": "Nothing to clean up right now.",
     "loading": "Looking for files nothing uses…",
@@ -61,8 +61,8 @@
     "running": "Cleaning…"
   },
   "busy": "A cleanup is already running. Try again when it finishes.",
-  "done": "Cleaned up {size} ({files} files).",
-  "doneWithErrors": "Cleaned up {size} ({files} files). {errors} item(s) could not be removed; the app log names them.",
+  "done": "Cleaned up {size} ({files} file). | Cleaned up {size} ({files} files).",
+  "doneWithErrors": "Cleaned up {size} ({files} file). Items not removed: {errors}; the app log names them. | Cleaned up {size} ({files} files). Items not removed: {errors}; the app log names them.",
   "failed": "Cleanup failed: {error}",
   "previewFailed": "Could not look for old files: {error}",
   "compactConfirm": {
@@ -83,7 +83,7 @@
     "off": "Auto-clean is off (0 here, or switched off in Features). Clean now on the Stats page still works.",
     "last": "Last cleanup",
     "never": "No cleanup yet.",
-    "lastSummary": "{when} · {trigger} · {files} files, {size}",
+    "lastSummary": "{when} · {trigger} · {files} file, {size} | {when} · {trigger} · {files} files, {size}",
     "lastErrors": "{n} failed",
     "trigger": {
       "auto": "automatic",
@@ -221,12 +221,12 @@
       "confirm": "Clean"
     },
     "done": {
-      "trashed": "{n} Session(s) moved to the Trash.",
-      "purged": "{n} Session(s) purged from the Trash.",
-      "deleted": "{files} file(s) deleted ({size}).",
+      "trashed": "{n} Session moved to the Trash. | {n} Sessions moved to the Trash.",
+      "purged": "{n} Session purged from the Trash. | {n} Sessions purged from the Trash.",
+      "deleted": "{files} file deleted ({size}). | {files} files deleted ({size}).",
       "nothing": "Nothing to clean.",
       "kept": "Kept: {list}.",
-      "errors": "{n} item(s) could not be removed; the app log names them."
+      "errors": "{n} item could not be removed; the app log names it. | {n} items could not be removed; the app log names them."
     },
     "error": {
       "busy": "A cleanup is already running. Try again when it finishes.",

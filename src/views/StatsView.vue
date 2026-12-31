@@ -434,7 +434,7 @@ async function doBackfill() {
   actionMsg.value = null
   try {
     const r = await backfillUsage()
-    actionMsg.value = t('stats.action.backfilled', { inserted: r.inserted, scanned: r.runs_scanned })
+    actionMsg.value = t('stats.action.backfilled', { inserted: r.inserted, scanned: r.runs_scanned }, r.inserted)
     await load()
   } catch (e) {
     actionMsg.value = t('stats.action.backfillFailed', { error: errorText(e, t) })
@@ -458,7 +458,7 @@ async function doReset() {
   resetting.value = true
   try {
     const r = await resetUsageStats()
-    actionMsg.value = t('stats.action.resetDone', { runs: r.runs_deleted, usage: r.usage_cleared })
+    actionMsg.value = t('stats.action.resetDone', { runs: r.runs_deleted, usage: r.usage_cleared }, r.runs_deleted)
     showReset.value = false
     await load()
   } catch (e) {

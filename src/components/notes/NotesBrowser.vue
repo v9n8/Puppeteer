@@ -316,7 +316,7 @@ defineExpose({
         <NoteFilterChips v-model:filters="view.filters" :linked-on="scope !== 'secret'" class="min-w-0 flex-1" />
         <span
           class="ml-auto shrink-0 text-2xs tabular-nums text-muted-foreground"
-          :title="t('noteList.shownOfTotal', { shown: visibleRows.length, total: rows.length })"
+          :title="t('noteList.shownOfTotal', { shown: visibleRows.length, total: rows.length }, rows.length)"
         >
           {{ visibleRows.length }}/{{ rows.length }}
         </span>

@@ -75,10 +75,9 @@ test('split: &&, ;, newline, quotes and heredocs', () => {
   assert.deepEqual(splitShellCommands('  '), [])
 })
 
-test('impact: Edit summary counts lines and lists the file', () => {
+test('impact: Edit counts lines and lists the file', () => {
   const req = { tool_name: 'Edit', cwd: '/w', tool_input: { file_path: 'src/a.ts', old_string: 'x', new_string: 'a\nb\nc\nd\ne\nf' } }
   const imp = permissionImpact(req)
-  assert.deepEqual(imp.summary, { key: 'sumEditOne', params: { n: 1, added: 6, removed: 1 } })
   assert.deepEqual(imp.files, [{ path: 'src/a.ts', added: 6, removed: 1 }])
   assert.equal(imp.cwd, '/w')
   assert.deepEqual(imp.network, [])
@@ -92,7 +91,6 @@ test('impact: MultiEdit adds up edits, Write counts content only as added', () =
   })
   assert.deepEqual(multi.files, [{ path: 'f', added: 2, removed: 3 }])
   const write = permissionImpact({ tool_name: 'Write', tool_input: { file_path: 'n.md', content: 'a\nb' } })
-  assert.equal(write.summary.key, 'sumWrite')
   assert.deepEqual(write.files, [{ path: 'n.md', added: 2, removed: 0 }])
 })
 
@@ -100,7 +98,6 @@ test('impact: Codex apply_patch string is parsed per file', () => {
   const patch = '*** Begin Patch\n*** Update File: a.ts\n-old\n+new\n+more\n*** Add File: b.ts\n+x\n*** End Patch'
   const imp = permissionImpact({ tool_name: 'apply_patch', tool_input: patch })
   assert.deepEqual(imp.files, [{ path: 'a.ts', added: 2, removed: 1 }, { path: 'b.ts', added: 1, removed: 0 }])
-  assert.equal(imp.summary.key, 'sumEditMany')
 })
 
 test('impact: Bash lists each command with its own risks and the network target', () => {
@@ -109,9 +106,7 @@ test('impact: Bash lists each command with its own risks and the network target'
     { cmd: 'pnpm test', risks: ['write'] },
     { cmd: 'git push', risks: ['network'] },
   ])
-  assert.equal(imp.summary.key, 'sumRunMany')
   assert.deepEqual(imp.network, [{ host: '', kind: 'git', method: 'push' }])
-  assert.equal(permissionImpact(bash('ls')).summary.key, 'sumRunOne')
 })
 
 test('impact: curl host is guessed from the URL', () => {
@@ -121,16 +116,14 @@ test('impact: curl host is guessed from the URL', () => {
 
 test('impact: WebFetch names the domain, WebSearch has none', () => {
   const f = permissionImpact({ tool_name: 'WebFetch', tool_input: { url: 'https://docs.rs/serde/latest' } })
-  assert.deepEqual(f.summary, { key: 'sumNet', params: { host: 'docs.rs' } })
   assert.deepEqual(f.network, [{ host: 'docs.rs', method: 'GET' }])
-  assert.equal(permissionImpact({ tool_name: 'WebSearch', tool_input: { query: 'q' } }).summary.key, 'sumNetNoHost')
+  assert.deepEqual(permissionImpact({ tool_name: 'WebSearch', tool_input: { query: 'q' } }).network, [{ host: '', method: 'GET' }])
 })
 
 test('impact: MCP names server and tool', () => {
   const imp = permissionImpact({ tool_name: 'mcp__github__create_pull_request', tool_input: {} })
   assert.equal(imp.mcpServer, 'github')
   assert.equal(imp.mcpTool, 'create_pull_request')
-  assert.equal(imp.summary.key, 'sumMcp')
 })
 
 test('diff parts: Edit, Write; none for Bash', () => {
@@ -267,11 +260,7 @@ test('broker: the Network row is never empty', () => {
   assert.equal(permissionImpact(broker('az', 'rest', '--url', 'https://management.azure.com/x')).network[0].host, 'management.azure.com')
 })
 
-test('broker: the summary is the action name, not "Use tool"', () => {
-  assert.deepEqual(permissionImpact(broker('gh', 'pr', 'merge', '12')).summary, {
-    key: 'action.prMergeN',
-    params: { kind: 'PR', n: '12' },
-  })
+test('broker: a terminate call is a delete over the network', () => {
   assert.equal(classifyPermissionRisk(broker('aws', 'ec2', 'terminate-instances')).join(), 'delete,network')
 })
 

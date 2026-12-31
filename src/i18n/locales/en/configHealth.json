@@ -45,7 +45,7 @@
   },
   "live": {
     "scanning": "Scanning the configuration…",
-    "done": "Scan done: {errors} errors, {warns} warnings, {infos} info"
+    "done": "Scan done · errors: {errors} · warnings: {warns} · info: {infos}"
   },
   "popup": {
     "title": "Configuration problems found",
@@ -143,7 +143,7 @@
     },
     "dangling_project_ref": {
       "title": "Notes point at a purged Project",
-      "impact": "{notes} notes show under no Project. Clearing the link files them as unassigned."
+      "impact": "Notes that show under no Project: {notes}. Clearing the link files each one as unassigned."
     },
     "health_check_failed": {
       "title": "The check {check} could not run",

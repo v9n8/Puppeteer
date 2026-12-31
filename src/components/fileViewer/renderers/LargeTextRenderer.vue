@@ -301,7 +301,7 @@ function marked(n: number, text: string): [string, string, string] | null {
   <!-- Left out of the page find (.search-skip): the backend searches the file; the strip is chrome. -->
   <div class="search-skip font-mono text-foreground/90" :style="{ fontSize: ctx.fontSize.value + 'px' }">
     <div class="sticky top-0 z-[1] flex items-center gap-2 border-b border-border bg-card px-3 py-1 font-sans text-2xs text-muted-foreground">
-      <span v-if="info" class="tabular-nums shrink-0">{{ t('files.viewer.largeInfo', { lines: info.line_count.toLocaleString(), size: formatSize(info.size) }) }}</span>
+      <span v-if="info" class="tabular-nums shrink-0">{{ t('files.viewer.largeInfo', { lines: info.line_count.toLocaleString(), size: formatSize(info.size) }, info.line_count) }}</span>
       <span v-if="notice" class="text-destructive truncate" :title="notice.text">{{ notice.tail ? t('files.viewer.tailError') : t('files.viewer.readError') }}: {{ notice.text }}</span>
       <Button
         variant="ghost"

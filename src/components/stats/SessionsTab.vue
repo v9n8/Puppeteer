@@ -335,7 +335,7 @@ onUnmounted(() => {
       </div>
 
       <div class="flex items-center justify-end gap-2 mt-3 text-xs text-muted-foreground">
-        <span class="tabular-nums">{{ t('stats.sessions.page', { page: result.page, pages, total: result.total }) }}</span>
+        <span class="tabular-nums">{{ t('stats.sessions.page', { page: result.page, pages, total: result.total }, result.total) }}</span>
         <Button variant="ghost" size="xs" :disabled="loading || result.page <= 1" :aria-label="t('stats.sessions.prev')" @click="goPage(result.page - 1)">
           <ChevronLeft class="h-3.5 w-3.5" />
           {{ t('stats.sessions.prev') }}

@@ -96,7 +96,7 @@ function openCleanup() {
 function onCleaned(outcome: CleanupOutcome) {
   cleanupOpen.value = false
   const params = { size: fmtBytes(outcome.bytes), files: fmtNum(outcome.files), errors: outcome.errors }
-  actionMsg.value = t(outcome.errors ? 'storageCleanup.doneWithErrors' : 'storageCleanup.done', params)
+  actionMsg.value = t(outcome.errors ? 'storageCleanup.doneWithErrors' : 'storageCleanup.done', params, outcome.files)
 }
 
 async function compact() {

@@ -116,7 +116,7 @@ test('cells show NULL, blob size and cut text', T, async () => {
       [{ t: 'text', v: 'w'.repeat(500), cut: false }]],
   }) })
   await m.until(() => tdTexts(m).length === 6, 'rows shown')
-  assert.deepEqual(tdTexts(m), ['NULL', '', fill(S.blob, { n: 3 }), 'long…', 'inf', 'w'.repeat(500)])
+  assert.deepEqual(tdTexts(m), ['NULL', '', plural(S.blob, 3), 'long…', 'inf', 'w'.repeat(500)])
   // Every value the column width may clip can be read in full on hover; NULL, blob and '' have nothing more to show.
   assert.deepEqual(m.byTag('td').map((n) => n.attrs.title), [undefined, undefined, undefined, 'long', 'inf', 'w'.repeat(500)])
   assert.deepEqual(m.byTag('th').map(textOf), ['c', '…'], 'columns cut')

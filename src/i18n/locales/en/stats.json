@@ -97,9 +97,9 @@
     "account": "Account"
   },
   "action": {
-    "backfilled": "Backfilled {inserted} record(s) from {scanned} run log(s).",
+    "backfilled": "Backfilled {inserted} record from the run logs (scanned: {scanned}). | Backfilled {inserted} records from the run logs (scanned: {scanned}).",
     "backfillFailed": "Backfill failed: {error}",
-    "resetDone": "Reset done — deleted {runs} run(s), cleared {usage} usage record(s).",
+    "resetDone": "Reset done — deleted {runs} run; usage records cleared: {usage}. | Reset done — deleted {runs} runs; usage records cleared: {usage}.",
     "resetFailed": "Reset failed: {error}",
     "storageReadFailed": "Failed to read storage: {error}"
   },
@@ -138,7 +138,7 @@
     "selectPage": "Select this page",
     "selectRow": "Select {title}",
     "selectAllMatching": "Select all {n} matching the filter",
-    "allMatching": "All {n} Sessions matching the filter are selected.",
+    "allMatching": "{n} Session matching the filter is selected. | All {n} Sessions matching the filter are selected.",
     "selected": "{n} selected",
     "clearSelection": "Clear selection",
     "moveToTrash": "Move to Trash",
@@ -154,7 +154,7 @@
     "moveFailed": "Could not move the Sessions to the Trash: {error}",
     "empty": "No Session matches the filter.",
     "loadFailed": "Could not read the Sessions: {error}",
-    "page": "Page {page} of {pages} · {total} Sessions",
+    "page": "Page {page} of {pages} · {total} Session | Page {page} of {pages} · {total} Sessions",
     "prev": "Previous",
     "next": "Next"
   },
