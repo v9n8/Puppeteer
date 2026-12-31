@@ -300,6 +300,13 @@
       "removed": "Removed “{label}”"
     },
     "removeTitle": "Remove this device?",
-    "removeAsk": "“{label}” stops getting push notifications until it subscribes again from the phone."
+    "removeAsk": "“{label}” stops getting push notifications until it subscribes again from the phone.",
+    "lastError": "Last send failed {at} ({reason})",
+    "lastErrorNoTime": "Last send failed ({reason})",
+    "removed": {
+      "gone": "Removed: the push service no longer accepts this device.",
+      "unauthorized": "Removed: the push service refused this computer's key 3 times in a row."
+    },
+    "removedHint": "Hidden after 7 days. To add it back, tap the bell in the phone's Inbox."
   }
 }

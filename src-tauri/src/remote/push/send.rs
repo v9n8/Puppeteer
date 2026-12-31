@@ -165,27 +165,54 @@ pub fn reason_from_body(body: &[u8]) -> String {
         .to_string()
 }
 
+/// Longest send error kept for the desktop list.
+const MAX_STORED_ERROR: usize = 120;
+
+/// A failure reason fit to store and show: without the endpoint or any URL (an
+/// endpoint path is a bearer capability, and a push service may echo it back),
+/// one line, at most [`MAX_STORED_ERROR`] characters.
+pub fn short_error(reason: &str, endpoint: &str) -> String {
+    let text = if endpoint.is_empty() { reason.to_string() } else { reason.replace(endpoint, " ") };
+    let short: String = text
+        .split_whitespace()
+        .filter(|w| !w.contains("://"))
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(MAX_STORED_ERROR)
+        .collect();
+    let short = short.trim_end();
+    if short.is_empty() { "failed".to_string() } else { short.to_string() }
+}
+
 /// The endpoint's host only: its path is a bearer capability.
 fn url_host(endpoint: &str) -> Option<String> {
     Url::parse(endpoint).ok().and_then(|u| u.host_str().map(str::to_string))
 }
 
 /// Record what a delivery attempt means for the stored subscription.
+/// A device the push service gave up on becomes a tombstone with the reason (not a
+/// delete), so the desktop can show why it stopped getting notifications.
 pub async fn apply_outcome(db: &Db, sub: &Subscription, outcome: &Outcome) {
+    let now = chrono::Utc::now().to_rfc3339();
     match outcome {
         Outcome::Unauthorized => {
             if store::note_auth_failure(db, &sub.id).await {
-                store::remove_id(db, &sub.id).await;
+                store::tombstone(db, &sub.id, store::REMOVED_UNAUTHORIZED, &now).await;
                 tracing::info!(event = "remote_push_subscription_unauthorized", id = %sub.id);
+            } else {
+                store::note_failure(db, &sub.id, "unauthorized", &now).await;
             }
         }
-        Outcome::Delivered => store::mark_ok(db, &sub.id, &chrono::Utc::now().to_rfc3339()).await,
+        Outcome::Delivered => store::mark_ok(db, &sub.id, &now).await,
         Outcome::Gone => {
-            store::remove_id(db, &sub.id).await;
+            store::tombstone(db, &sub.id, store::REMOVED_GONE, &now).await;
             tracing::info!(event = "remote_push_subscription_gone", id = %sub.id);
         }
         Outcome::Failed(reason) => {
             tracing::warn!(event = "remote_push_failed", id = %sub.id, host = ?url_host(&sub.endpoint), reason = %reason);
+            store::note_failure(db, &sub.id, &short_error(reason, &sub.endpoint), &now).await;
         }
     }
 }
@@ -264,39 +291,80 @@ mod tests {
         assert_eq!(reason_from_body("x".repeat(500).as_bytes()).len(), 120);
     }
 
+    #[test]
+    fn short_error_drops_the_endpoint_and_urls() {
+        let e = "https://fcm.googleapis.com/fcm/send/SECRET";
+        assert_eq!(short_error("http 500", e), "http 500");
+        assert_eq!(short_error(&format!("http 400 bad {e} sub"), e), "http 400 bad sub");
+        assert_eq!(short_error("http 400 see https://push.example/x/SECRET2 now", e), "http 400 see now");
+        assert_eq!(short_error("SECRET-less path fcm/send/SECRET", "fcm/send/SECRET"), "SECRET-less path");
+        assert_eq!(short_error("", e), "failed");
+        assert_eq!(short_error(e, e), "failed");
+        assert_eq!(short_error("a\nb\tc", e), "a b c");
+        assert_eq!(short_error(&"x".repeat(500), e).chars().count(), MAX_STORED_ERROR);
+        assert_eq!(short_error(&"é".repeat(500), e).chars().count(), MAX_STORED_ERROR, "cut on a character");
+    }
+
     #[tokio::test]
-    async fn a_gone_subscription_is_removed_and_a_delivery_is_recorded() {
+    async fn a_gone_subscription_becomes_a_tombstone_with_its_reason() {
         let db = mem_db().await;
         store::upsert(&db, row("https://fcm.googleapis.com/a"), "t").await.unwrap();
-        store::upsert(&db, row("https://fcm.googleapis.com/b"), "t").await.unwrap();
         let a = store::by_endpoint(&db, "https://fcm.googleapis.com/a").await.unwrap();
-        let b = store::by_endpoint(&db, "https://fcm.googleapis.com/b").await.unwrap();
 
         apply_outcome(&db, &a, &classify(410)).await;
-        assert!(store::by_id(&db, &a.id).await.is_none());
+        let gone = store::by_id(&db, &a.id).await.expect("kept as a tombstone");
+        assert!(gone.removed && gone.removed_at.is_some());
+        assert_eq!(gone.removed_reason.as_deref(), Some(store::REMOVED_GONE));
+        assert!(store::list(&db).await.unwrap().is_empty(), "never sent to again");
+        // A late answer for the same device does not move its removal time.
+        let at = gone.removed_at.clone();
+        apply_outcome(&db, &a, &classify(404)).await;
+        assert_eq!(store::by_id(&db, &a.id).await.unwrap().removed_at, at);
+    }
+
+    #[tokio::test]
+    async fn a_failure_is_recorded_and_a_delivery_clears_it() {
+        let db = mem_db().await;
+        store::upsert(&db, row("https://fcm.googleapis.com/b"), "t").await.unwrap();
+        let b = store::by_endpoint(&db, "https://fcm.googleapis.com/b").await.unwrap();
 
         apply_outcome(&db, &b, &classify(500)).await;
         let kept = store::by_id(&db, &b.id).await.unwrap();
         assert_eq!(kept.last_ok_at, None, "a failure keeps the device, unmarked");
+        assert!(!kept.removed);
+        assert_eq!(kept.last_error.as_deref(), Some("http 500"));
+        assert!(kept.last_error_at.is_some());
+
+        apply_outcome(&db, &b, &Outcome::Failed(format!("http 400 {} unknown", b.endpoint))).await;
+        assert_eq!(store::by_id(&db, &b.id).await.unwrap().last_error.as_deref(), Some("http 400 unknown"));
 
         apply_outcome(&db, &b, &classify(201)).await;
-        assert!(store::by_id(&db, &b.id).await.unwrap().last_ok_at.is_some());
+        let ok = store::by_id(&db, &b.id).await.unwrap();
+        assert!(ok.last_ok_at.is_some());
+        assert_eq!((ok.last_error, ok.last_error_at), (None, None));
     }
 
     #[tokio::test]
-    async fn repeated_auth_refusals_count_as_gone_and_a_delivery_resets_them() {
+    async fn repeated_auth_refusals_remove_with_a_reason_and_a_delivery_resets_them() {
         let db = mem_db().await;
         store::upsert(&db, row("https://web.push.apple.com/a"), "t").await.unwrap();
         let a = store::by_endpoint(&db, "https://web.push.apple.com/a").await.unwrap();
         apply_outcome(&db, &a, &classify(403)).await;
         apply_outcome(&db, &a, &classify(401)).await;
         apply_outcome(&db, &a, &classify(201)).await;
-        assert_eq!(store::by_id(&db, &a.id).await.unwrap().auth_failures, 0);
+        let reset = store::by_id(&db, &a.id).await.unwrap();
+        assert_eq!((reset.auth_failures, reset.last_error), (0, None));
         for _ in 0..store::MAX_AUTH_FAILURES - 1 {
             apply_outcome(&db, &a, &classify(403)).await;
         }
-        assert!(store::by_id(&db, &a.id).await.is_some(), "not yet");
+        let below = store::by_id(&db, &a.id).await.unwrap();
+        assert!(!below.removed, "not yet");
+        assert_eq!(below.last_error.as_deref(), Some("unauthorized"));
+        assert_eq!(store::list(&db).await.unwrap().len(), 1);
         apply_outcome(&db, &a, &classify(403)).await;
-        assert!(store::by_id(&db, &a.id).await.is_none());
+        let removed = store::by_id(&db, &a.id).await.expect("kept as a tombstone");
+        assert!(removed.removed);
+        assert_eq!(removed.removed_reason.as_deref(), Some(store::REMOVED_UNAUTHORIZED));
+        assert!(store::list(&db).await.unwrap().is_empty());
     }
 }

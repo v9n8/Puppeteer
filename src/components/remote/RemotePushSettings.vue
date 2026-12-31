@@ -3,9 +3,10 @@
 // event this Host notifies about (only while the user is away from the
 // computer, by default), the devices that subscribed from the phone
 // controller, and a test send. Devices subscribe themselves from the phone's
-// Inbox; here they can only be removed.
+// Inbox; here they can only be removed. A device the Host removed on its own
+// (the push service gave up on it) stays listed, dimmed, for a week with why.
 import { formatDateTime } from '@/lib/dateFormat'
-import { onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Button, Card, InfoTip, Spinner, ToggleSwitch } from '@/components/ui'
 import SettingsRow from '@/components/settings/SettingsRow.vue'
@@ -15,6 +16,7 @@ import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { invoke } from '@/lib/tauri'
 import { errorText } from '@/lib/featureGate'
 import { visibleInterval } from '@/lib/visibleInterval'
+import { pushDeviceLine, type PushDeviceStatusInput } from '@/lib/remotePushDevices'
 import { BellRing, Send, Smartphone, Trash2 } from 'lucide-vue-next'
 
 interface PushEvents {
@@ -23,7 +25,7 @@ interface PushEvents {
   failed: boolean
   stuck: boolean
 }
-interface PushDevice {
+interface PushDevice extends PushDeviceStatusInput {
   id: string
   label: string
   created_at: string
@@ -47,6 +49,7 @@ const events = ref<PushEvents>({ pending: true, done: true, failed: true, stuck:
 const awayOnly = ref(true)
 const loaded = ref(false)
 const busyId = ref<string | null>(null)
+const rows = computed(() => devices.value.map((d) => ({ d, line: pushDeviceLine(d) })))
 let stopPoll: (() => void) | null = null
 
 async function load() {
@@ -176,16 +179,32 @@ function fmtTime(ts: string | null): string {
           {{ t('remote.push.noDevices') }}
         </p>
         <ul v-else class="divide-y divide-border/50 rounded-lg border border-border/60">
-          <li v-for="d in devices" :key="d.id" class="flex items-center gap-3 px-3 py-2">
+          <li
+            v-for="{ d, line } in rows"
+            :key="d.id"
+            class="flex items-center gap-3 px-3 py-2"
+            :class="{ 'opacity-60': line.kind === 'removed' }"
+          >
             <Smartphone class="h-4 w-4 shrink-0 text-muted-foreground" />
             <div class="min-w-0 flex-1">
               <p class="truncate text-xs font-medium text-foreground">{{ d.label || t('remote.push.unnamed') }}</p>
-              <p class="text-2xs text-muted-foreground">
-                {{ t('remote.push.added', { at: fmtTime(d.created_at) }) }} ·
-                {{ t('remote.push.lastOk', { at: fmtTime(d.last_ok_at) }) }}
+              <p v-if="line.kind === 'removed'" class="text-2xs text-muted-foreground">
+                {{ t(line.key) }} {{ t('remote.push.removedHint') }}
               </p>
+              <template v-else>
+                <p class="text-2xs text-muted-foreground">
+                  {{ t('remote.push.added', { at: fmtTime(d.created_at) }) }} ·
+                  {{ t('remote.push.lastOk', { at: fmtTime(d.last_ok_at) }) }}
+                </p>
+                <p v-if="line.kind === 'error'" class="break-words text-2xs text-destructive">
+                  {{ line.at
+                    ? t('remote.push.lastError', { at: fmtTime(line.at), reason: line.reason })
+                    : t('remote.push.lastErrorNoTime', { reason: line.reason }) }}
+                </p>
+              </template>
             </div>
             <Button
+              v-if="line.kind !== 'removed'"
               variant="ghost"
               size="icon-sm"
               :title="t('remote.push.test')"
@@ -197,6 +216,7 @@ function fmtTime(ts: string | null): string {
               <Send v-else class="h-3.5 w-3.5" />
             </Button>
             <Button
+              v-if="line.kind !== 'removed'"
               variant="destructive-ghost"
               size="icon-sm"
               :title="t('remote.push.remove')"

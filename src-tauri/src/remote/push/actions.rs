@@ -328,10 +328,16 @@ mod tests {
             session_tag: String::new(),
             removed,
             auth_failures: 0,
+            last_error: None,
+            last_error_at: None,
+            removed_reason: None,
+            removed_at: removed.then(|| "t".into()),
         };
         assert!(counts_as_subscribed(Some(&row(false, "K")), "K"));
         assert!(!counts_as_subscribed(Some(&row(false, "OLD")), "K"), "made for another key");
         assert!(!counts_as_subscribed(Some(&row(true, "K")), "K"), "removed on the desktop");
+        let gone = store::Subscription { removed_reason: Some(store::REMOVED_GONE.into()), ..row(true, "K") };
+        assert!(!counts_as_subscribed(Some(&gone), "K"), "removed by the Host: the phone may turn it on again");
         assert!(!counts_as_subscribed(None, "K"));
     }
 

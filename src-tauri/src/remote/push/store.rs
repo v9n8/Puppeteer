@@ -36,10 +36,26 @@ pub struct Subscription {
     pub removed: bool,
     #[cfg_attr(not(test), allow(dead_code))]
     pub auth_failures: i64,
+    /// The last failed send (short, never the endpoint); cleared by a delivery.
+    pub last_error: Option<String>,
+    pub last_error_at: Option<String>,
+    /// Why the Host removed it on its own ([`REMOVED_GONE`] / [`REMOVED_UNAUTHORIZED`]);
+    /// `None` on a removed row means it was removed on the desktop.
+    pub removed_reason: Option<String>,
+    pub removed_at: Option<String>,
 }
 
 /// Consecutive 401/403 answers after which a subscription counts as gone.
 pub const MAX_AUTH_FAILURES: i64 = 3;
+
+/// `removed_reason`: the push service answered 404 / 410.
+pub const REMOVED_GONE: &str = "gone";
+/// `removed_reason`: the push service refused our key [`MAX_AUTH_FAILURES`] times in a row.
+pub const REMOVED_UNAUTHORIZED: &str = "unauthorized";
+/// Days a device the Host removed on its own stays in the desktop list.
+pub const TOMBSTONE_SHOWN_DAYS: i64 = 7;
+/// Days after which such a tombstone is deleted.
+pub const TOMBSTONE_KEPT_DAYS: i64 = 30;
 
 /// What the desktop list shows: never the endpoint or keys.
 #[derive(Debug, Clone, Serialize)]
@@ -48,6 +64,10 @@ pub struct DeviceInfo {
     pub label: String,
     pub created_at: String,
     pub last_ok_at: Option<String>,
+    pub last_error: Option<String>,
+    pub last_error_at: Option<String>,
+    pub removed_reason: Option<String>,
+    pub removed_at: Option<String>,
 }
 
 impl From<&Subscription> for DeviceInfo {
@@ -57,14 +77,20 @@ impl From<&Subscription> for DeviceInfo {
             label: s.label.clone(),
             created_at: s.created_at.clone(),
             last_ok_at: s.last_ok_at.clone(),
+            last_error: s.last_error.clone(),
+            last_error_at: s.last_error_at.clone(),
+            removed_reason: s.removed_reason.clone(),
+            removed_at: s.removed_at.clone(),
         }
     }
 }
 
 const COLUMNS: &str =
-    "id, endpoint, p256dh, auth, label, events, created_at, last_ok_at, vapid_key, session_tag, removed_at, auth_failures";
+    "id, endpoint, p256dh, auth, label, events, created_at, last_ok_at, vapid_key, session_tag, removed_at, auth_failures, \
+     last_error, last_error_at, removed_reason";
 
 fn from_row(r: &sqlx::sqlite::SqliteRow) -> Subscription {
+    let removed_at: Option<String> = r.get("removed_at");
     Subscription {
         id: r.get("id"),
         endpoint: r.get("endpoint"),
@@ -76,12 +102,16 @@ fn from_row(r: &sqlx::sqlite::SqliteRow) -> Subscription {
         last_ok_at: r.get("last_ok_at"),
         vapid_key: r.get("vapid_key"),
         session_tag: r.get("session_tag"),
-        removed: r.get::<Option<String>, _>("removed_at").is_some(),
+        removed: removed_at.is_some(),
         auth_failures: r.get("auth_failures"),
+        last_error: r.get("last_error"),
+        last_error_at: r.get("last_error_at"),
+        removed_reason: r.get("removed_reason"),
+        removed_at,
     }
 }
 
-/// Active subscriptions (not removed on the desktop).
+/// Active subscriptions (not removed on the desktop or by the Host).
 pub async fn list(db: &Db) -> Result<Vec<Subscription>, String> {
     let rows = sqlx::query(&format!(
         "SELECT {COLUMNS} FROM remote_push_subscriptions WHERE removed_at IS NULL ORDER BY created_at"
@@ -139,12 +169,16 @@ pub struct NewRow<'a> {
 /// Returns its id.
 pub async fn upsert(db: &Db, row: NewRow<'_>, now: &str) -> Result<String, UpsertError> {
     if let Some(existing) = by_endpoint(db, row.endpoint).await {
-        if existing.removed && row.automatic {
+        // Only the user's own removal stands: a device the Host removed on its own
+        // (push service said gone / refused) comes back on any re-subscribe, as it did
+        // when such rows were deleted.
+        if existing.removed && existing.removed_reason.is_none() && row.automatic {
             return Err(UpsertError::Removed);
         }
         sqlx::query(
             "UPDATE remote_push_subscriptions SET p256dh = ?, auth = ?, label = ?, vapid_key = ?, \
-             session_tag = ?, removed_at = NULL, auth_failures = 0 WHERE id = ?",
+             session_tag = ?, removed_at = NULL, removed_reason = NULL, auth_failures = 0, \
+             last_error = NULL, last_error_at = NULL WHERE id = ?",
         )
         .bind(row.p256dh)
         .bind(row.auth)
@@ -242,22 +276,76 @@ pub async fn note_auth_failure(db: &Db, id: &str) -> bool {
     n.is_some_and(|n| n >= MAX_AUTH_FAILURES)
 }
 
-/// Remove by id; whether a row went.
-pub async fn remove_id(db: &Db, id: &str) -> bool {
-    sqlx::query("DELETE FROM remote_push_subscriptions WHERE id = ?")
-        .bind(id)
-        .execute(db)
-        .await
-        .map(|r| r.rows_affected() > 0)
-        .unwrap_or(false)
+/// Removed by the Host on its own: stop sending, keep a tombstone with the reason
+/// so the desktop can say why the device went (see the migration).
+pub async fn tombstone(db: &Db, id: &str, reason: &str, now: &str) {
+    let res = sqlx::query(
+        "UPDATE remote_push_subscriptions SET removed_at = ?, removed_reason = ? WHERE id = ? AND removed_at IS NULL",
+    )
+    .bind(now)
+    .bind(reason)
+    .bind(id)
+    .execute(db)
+    .await;
+    if let Err(e) = res {
+        tracing::warn!(event = "remote_push_store_failed", op = "tombstone", id = %id, error = %e);
+    }
 }
 
-pub async fn mark_ok(db: &Db, id: &str, now: &str) {
-    let _ = sqlx::query("UPDATE remote_push_subscriptions SET last_ok_at = ?, auth_failures = 0 WHERE id = ?")
+/// Record a failed send; `error` must already be short and endpoint-free.
+pub async fn note_failure(db: &Db, id: &str, error: &str, now: &str) {
+    let res = sqlx::query("UPDATE remote_push_subscriptions SET last_error = ?, last_error_at = ? WHERE id = ?")
+        .bind(error)
         .bind(now)
         .bind(id)
         .execute(db)
         .await;
+    if let Err(e) = res {
+        tracing::warn!(event = "remote_push_store_failed", op = "note_failure", id = %id, error = %e);
+    }
+}
+
+pub async fn mark_ok(db: &Db, id: &str, now: &str) {
+    let res = sqlx::query(
+        "UPDATE remote_push_subscriptions SET last_ok_at = ?, auth_failures = 0, last_error = NULL, \
+         last_error_at = NULL WHERE id = ?",
+    )
+    .bind(now)
+    .bind(id)
+    .execute(db)
+    .await;
+    if let Err(e) = res {
+        tracing::warn!(event = "remote_push_store_failed", op = "mark_ok", id = %id, error = %e);
+    }
+}
+
+/// The desktop list: active devices plus those the Host removed on its own in the
+/// last [`TOMBSTONE_SHOWN_DAYS`]. Deletes such tombstones older than
+/// [`TOMBSTONE_KEPT_DAYS`] first. Desktop removals are neither listed nor deleted:
+/// their tombstone is what keeps the phone's automatic re-subscribe out.
+pub async fn overview_devices(db: &Db, now: &str) -> Result<Vec<Subscription>, String> {
+    // `julianday`, not text order: stored times differ in offset and fraction digits.
+    let purge = sqlx::query(
+        "DELETE FROM remote_push_subscriptions WHERE removed_reason IS NOT NULL \
+         AND julianday(removed_at) < julianday(?, ?)",
+    )
+    .bind(now)
+    .bind(format!("-{TOMBSTONE_KEPT_DAYS} days"))
+    .execute(db)
+    .await;
+    if let Err(e) = purge {
+        tracing::warn!(event = "remote_push_store_failed", op = "purge_tombstones", error = %e);
+    }
+    let rows = sqlx::query(&format!(
+        "SELECT {COLUMNS} FROM remote_push_subscriptions WHERE removed_at IS NULL \
+         OR (removed_reason IS NOT NULL AND julianday(removed_at) >= julianday(?, ?)) ORDER BY created_at"
+    ))
+    .bind(now)
+    .bind(format!("-{TOMBSTONE_SHOWN_DAYS} days"))
+    .fetch_all(db)
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(rows.iter().map(from_row).collect())
 }
 
 /// The desktop's per-kind switches (all on until changed).
@@ -344,6 +432,137 @@ pub(crate) mod tests {
         // The user turning it on again on the phone wins.
         assert_eq!(upsert(&db, row(e), "t3").await.unwrap(), id);
         assert_eq!(list(&db).await.unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn the_migration_keeps_old_rows_and_their_meaning() {
+        let db = crate::db::test_support::db_before("0088").await;
+        sqlx::query(
+            "INSERT INTO remote_push_subscriptions (id, endpoint, p256dh, auth, created_at, removed_at) VALUES \
+             ('live', 'https://fcm.googleapis.com/live', 'k', 'a', 't0', NULL), \
+             ('cut', 'https://fcm.googleapis.com/cut', 'k', 'a', 't0', '2026-01-01T00:00:00Z')",
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+
+        let live = by_id(&db, "live").await.unwrap();
+        assert_eq!((live.last_error, live.last_error_at, live.removed_reason), (None, None, None));
+        assert_eq!(list(&db).await.unwrap().len(), 1);
+        // A device removed on the desktop before stays removed against automatic re-subscribes.
+        let cut = by_id(&db, "cut").await.unwrap();
+        assert!(cut.removed && cut.removed_reason.is_none());
+        let again = NewRow { automatic: true, ..row("https://fcm.googleapis.com/cut") };
+        assert_eq!(upsert(&db, again, "t1").await, Err(UpsertError::Removed));
+        // Only the two known reasons are stored.
+        let bad = sqlx::query("UPDATE remote_push_subscriptions SET removed_reason = 'other' WHERE id = 'live'")
+            .execute(&db)
+            .await;
+        assert!(bad.is_err(), "the CHECK refuses an unknown reason");
+    }
+
+    #[tokio::test]
+    async fn a_host_removal_revives_on_any_resubscribe_and_starts_clean() {
+        let db = mem_db().await;
+        for (i, (reason, automatic)) in
+            [(REMOVED_GONE, true), (REMOVED_UNAUTHORIZED, true), (REMOVED_GONE, false)].into_iter().enumerate()
+        {
+            let e = format!("https://fcm.googleapis.com/{i}");
+            let id = upsert(&db, row(&e), "t").await.unwrap();
+            note_failure(&db, &id, "http 500", "t1").await;
+            note_auth_failure(&db, &id).await;
+            tombstone(&db, &id, reason, "t2").await;
+            assert!(list(&db).await.unwrap().iter().all(|s| s.id != id));
+            assert_eq!(upsert(&db, NewRow { automatic, ..row(&e) }, "t3").await.unwrap(), id);
+            let back = by_id(&db, &id).await.unwrap();
+            assert!(!back.removed && back.auth_failures == 0, "{reason} automatic={automatic}");
+            assert_eq!(
+                (back.removed_at, back.removed_reason, back.last_error, back.last_error_at),
+                (None, None, None, None)
+            );
+        }
+        assert_eq!(list(&db).await.unwrap().len(), 3);
+    }
+
+    #[tokio::test]
+    async fn a_tombstone_keeps_its_first_reason_and_time() {
+        let db = mem_db().await;
+        let id = upsert(&db, row("https://fcm.googleapis.com/x"), "t").await.unwrap();
+        tombstone(&db, &id, REMOVED_UNAUTHORIZED, "t1").await;
+        tombstone(&db, &id, REMOVED_GONE, "t2").await;
+        // A desktop remove on it changes nothing (it would restart the 7 days).
+        assert!(!mark_removed(&db, &id, "t3").await);
+        let s = by_id(&db, &id).await.unwrap();
+        assert_eq!((s.removed_reason.as_deref(), s.removed_at.as_deref()), (Some(REMOVED_UNAUTHORIZED), Some("t1")));
+        // An unknown id is a no-op, not an error.
+        tombstone(&db, "nope", REMOVED_GONE, "t4").await;
+        note_failure(&db, "nope", "network", "t4").await;
+    }
+
+    #[tokio::test]
+    async fn the_overview_shows_host_removals_for_a_week_and_purges_after_thirty_days() {
+        let db = mem_db().await;
+        let now = "2026-12-31T12:00:00+00:00";
+        let names = ["live", "d2", "d7", "d7s", "d10", "d30", "d30s", "desk"];
+        let mut ids = Vec::new();
+        for (i, name) in names.iter().enumerate() {
+            ids.push(upsert(&db, row(&format!("https://fcm.googleapis.com/{name}")), &format!("t{i}")).await.unwrap());
+        }
+        // Mixed offsets and fraction digits, as stored times come; "s" = one second past the cut.
+        tombstone(&db, &ids[1], REMOVED_GONE, "2026-12-29T12:00:00Z").await;
+        tombstone(&db, &ids[2], REMOVED_UNAUTHORIZED, "2026-12-24T19:00:00+07:00").await;
+        tombstone(&db, &ids[3], REMOVED_GONE, "2026-12-24T11:59:59Z").await;
+        tombstone(&db, &ids[4], REMOVED_GONE, "2026-12-21T12:00:00.123456789+00:00").await;
+        tombstone(&db, &ids[5], REMOVED_GONE, "2026-12-01T12:00:00Z").await;
+        tombstone(&db, &ids[6], REMOVED_GONE, "2026-12-01T11:59:59Z").await;
+        assert!(mark_removed(&db, &ids[7], "2025-11-21T12:00:00Z").await);
+
+        let shown = overview_devices(&db, now).await.unwrap();
+        let shown_ids: Vec<&str> = shown.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(shown_ids, [ids[0].as_str(), ids[1].as_str(), ids[2].as_str()], "active, 2 days, exactly 7 days");
+        assert_eq!(shown[2].removed_reason.as_deref(), Some(REMOVED_UNAUTHORIZED));
+        for kept in [3, 4, 5] {
+            assert!(by_id(&db, &ids[kept]).await.is_some(), "{}: hidden after 7 days, kept until 30", names[kept]);
+        }
+        assert!(by_id(&db, &ids[6]).await.is_none(), "deleted after 30 days");
+        // A desktop removal is never listed and never purged: it keeps the phone's
+        // automatic re-subscribe out.
+        assert!(by_id(&db, &ids[7]).await.is_some_and(|s| s.removed && s.removed_reason.is_none()));
+        let again = NewRow { automatic: true, ..row("https://fcm.googleapis.com/desk") };
+        assert_eq!(upsert(&db, again, "t9").await, Err(UpsertError::Removed));
+        // Only active devices are sent to.
+        assert_eq!(list(&db).await.unwrap().len(), 1);
+    }
+
+    /// The desktop list never carries the endpoint or keys, and the new fields are
+    /// `null` (not missing) on a device with nothing to report.
+    #[tokio::test]
+    async fn device_info_has_the_status_fields_and_no_secrets() {
+        let db = mem_db().await;
+        upsert(&db, row("https://fcm.googleapis.com/x"), "t").await.unwrap();
+        let s = &overview_devices(&db, "2026-12-31T12:00:00Z").await.unwrap()[0];
+        let json = serde_json::to_value(DeviceInfo::from(s)).unwrap();
+        let mut keys: Vec<&str> = json.as_object().unwrap().keys().map(String::as_str).collect();
+        keys.sort_unstable();
+        assert_eq!(
+            keys,
+            ["created_at", "id", "label", "last_error", "last_error_at", "last_ok_at", "removed_at", "removed_reason"]
+        );
+        for k in ["last_error", "last_error_at", "removed_at", "removed_reason"] {
+            assert!(json[k].is_null(), "{k}");
+        }
+    }
+
+    #[tokio::test]
+    async fn tombstones_do_not_count_toward_the_cap() {
+        let db = mem_db().await;
+        for i in 0..MAX_SUBSCRIPTIONS {
+            upsert(&db, row(&format!("https://fcm.googleapis.com/{i}")), "t").await.unwrap();
+        }
+        let first = by_endpoint(&db, "https://fcm.googleapis.com/0").await.unwrap();
+        tombstone(&db, &first.id, REMOVED_GONE, "t1").await;
+        assert!(upsert(&db, row("https://fcm.googleapis.com/new"), "t").await.is_ok());
     }
 
     #[tokio::test]

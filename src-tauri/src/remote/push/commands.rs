@@ -1,5 +1,6 @@
 //! Desktop (Settings → Remote Control) commands for Web Push: the subscribed
-//! devices, the per-kind switches, "only notify when I'm away", and a test
+//! devices (and, for a week, those the Host removed on its own, with the
+//! reason), the per-kind switches, "only notify when I'm away", and a test
 //! send. None is reachable from the phone Controller.
 
 use super::coalesce::PushEvents;
@@ -19,7 +20,7 @@ pub struct PushOverview {
 
 #[tauri::command]
 pub async fn remote_push_overview(db: State<'_, Db>) -> Result<PushOverview, String> {
-    let devices = store::list(db.inner()).await?;
+    let devices = store::overview_devices(db.inner(), &chrono::Utc::now().to_rfc3339()).await?;
     Ok(PushOverview {
         devices: devices.iter().map(DeviceInfo::from).collect(),
         events: store::events(db.inner()).await,
@@ -54,7 +55,8 @@ pub async fn remote_push_set_away_only(db: State<'_, Db>, state: State<'_, Remot
 #[tauri::command]
 pub async fn remote_push_test(db: State<'_, Db>, state: State<'_, RemoteState>, id: String) -> Result<(), String> {
     crate::features::require(db.inner(), crate::remote::PUSH_FEATURE).await?;
-    let sub = store::by_id(db.inner(), &id).await.ok_or("not_found")?;
+    // The desktop list also shows tombstones; a removed device never gets a push.
+    let sub = store::by_id(db.inner(), &id).await.filter(|s| !s.removed).ok_or("not_found")?;
     match super::send_test(&state.push, db.inner(), &sub).await {
         Outcome::Delivered => Ok(()),
         Outcome::Gone => Err("not_found".into()),

@@ -300,6 +300,13 @@
       "removed": "Đã gỡ “{label}”"
     },
     "removeTitle": "Xoá thiết bị này?",
-    "removeAsk": "“{label}” sẽ không nhận thông báo đẩy nữa cho đến khi đăng ký lại từ điện thoại."
+    "removeAsk": "“{label}” sẽ không nhận thông báo đẩy nữa cho đến khi đăng ký lại từ điện thoại.",
+    "lastError": "Gửi lỗi lần cuối {at} ({reason})",
+    "lastErrorNoTime": "Gửi lỗi lần cuối ({reason})",
+    "removed": {
+      "gone": "Đã gỡ: push service không còn nhận thiết bị này.",
+      "unauthorized": "Đã gỡ: push service từ chối khoá của máy tính này 3 lần liền."
+    },
+    "removedHint": "Sẽ ẩn sau 7 ngày. Muốn thêm lại, bấm nút chuông ở tab Cần xử lý trên điện thoại."
   }
 }
