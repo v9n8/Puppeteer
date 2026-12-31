@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // "Filters" toolbar button + popover for the PR inbox: the four multi-select
 // filters (project / author / account / review status) as checkbox lists in a
-// single panel. Panel + trigger follow CalendarView's display-options popover
+// single panel. Panel + trigger follow NotesOptionsPopover
 // (onClickOutside, `bg-popover` panel, DropdownLabel section headings); checkbox
 // rows use the Checkbox primitive.
 import { computed, reactive, ref } from 'vue'

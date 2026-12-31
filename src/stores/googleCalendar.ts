@@ -34,8 +34,9 @@ import {
  * `calendar.shown_calendars` (lib/calendarPicker.ts), shared by every window, so
  * a change reloads the range here and in the other window.
  *
- * Data is read-only (calendar.readonly scope); accounts connected before that
- * scope existed surface in `errors` so the view can prompt a reconnect.
+ * Events are read and written (create / update / delete / RSVP). An account whose
+ * grant lacks a needed scope surfaces in `errors`, and one that can read but not
+ * write in `accountsMissingWrite`, so the view can prompt a reconnect.
  */
 
 /**
@@ -414,7 +415,7 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
   const reminderUpdatedAt = ref(0)
   /** Window size of the last reminder fetch; null until this window has scheduled reminders. */
   let lastReminderAheadMs: number | null = null
-  /** Set by a reminder click → CalendarView opens this event's detail drawer. */
+  /** Set by a reminder click → CalendarView opens this event in its panel (a drawer when narrow). */
   const requestedEvent = ref<CalEvent | null>(null)
   /** The occurrence a reminder click opened (`reminderKey`): its panel offers "Snooze 5 min". */
   const reminderOpenedKey = ref<string | null>(null)

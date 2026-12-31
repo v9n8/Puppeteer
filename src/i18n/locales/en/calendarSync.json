@@ -9,6 +9,5 @@
   "turnOn": "Turn on",
   "emptyWeek": "No events this week",
   "emptyMonth": "No events this month",
-  "hiddenAccounts": "{n} account hidden | {n} accounts hidden",
   "loading": "Loading the calendar…"
 }

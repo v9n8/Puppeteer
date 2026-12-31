@@ -2,12 +2,11 @@
 // "Display" toolbar button + popover for the PR inbox: group-by, density,
 // the background check period, auto-set Done, the re-review prompt, the
 // bot-accounts dialog (hide-bots sits in the search row) and the hidden PRs
-// (PrInboxHiddenPrs). Mirrors CalendarView's display-options
-// popover — same trigger state, panel, DropdownLabel section headings, segmented
-// control and full-row `role="switch"` toggle — so view settings look the same
-// on every screen. Group-by and the check period are radio lists rather than
-// AppSelects: the select's teleported menu sits outside the panel, so picking
-// an option would count as an outside click and close the popover.
+// (PrInboxHiddenPrs). Trigger, panel and DropdownLabel section headings follow
+// NotesOptionsPopover, so view settings look the same on every screen.
+// Group-by and the check period are radio lists rather than AppSelects: the
+// select's teleported menu sits outside the panel, so picking an option would
+// count as an outside click and close the popover.
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { onClickOutside } from '@vueuse/core'

@@ -1,5 +1,5 @@
 // Focus handling for a hand-rolled popover (trigger + panel inside one wrapper,
-// like CalendarView's display options). Pair with useEscapeClose for Escape.
+// like NotesOptionsPopover). Pair with useEscapeClose for Escape.
 //
 // - On open: focus the first focusable control in the panel (roving-tabindex
 //   items with tabindex="-1" are skipped, so a radio group lands on its

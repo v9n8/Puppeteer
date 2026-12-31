@@ -37,7 +37,7 @@ export const calendarTarget: ScreenTarget = {
  */
 export const CALENDAR_WINDOW_OPEN_ROUTE = 'calendar-window:open-route'
 
-/** Sent to the Calendar window: open this event's detail drawer (reminder click). */
+/** Sent to the Calendar window: open this event's detail (reminder click). */
 export const CALENDAR_WINDOW_OPEN_EVENT = 'calendar-window:open-event'
 
 /** Emitted by a freshly loaded Calendar window once it listens for OPEN_EVENT. */
@@ -48,7 +48,7 @@ export interface CalendarWindowOpenRoute {
 }
 
 export interface OpenCalendarWindowOptions {
-  /** Event whose detail drawer to open. */
+  /** Event whose detail to open. */
   event?: CalEvent
 }
 

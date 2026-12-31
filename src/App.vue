@@ -578,7 +578,7 @@ onMounted(async () => {
     <PermissionWindowManager />
 
     <!-- Headless: fires native reminders for upcoming calendar events app-wide;
-         clicking opens the event's detail drawer on the Calendar screen.
+         clicking opens the event's detail on the Calendar screen.
          Unmounted (timers cleared) while the Calendar or Google is off. -->
     <CalendarReminder v-if="features.isOn('productivity.calendar') && features.isOn('integrations.google')" />
     <!-- Headless: note deadline reminders; here only, so a detached Notes window never doubles one.

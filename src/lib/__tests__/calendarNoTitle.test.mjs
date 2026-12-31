@@ -82,9 +82,10 @@ test('en and vi carry the placeholder and the reminder strings', () => {
   for (const lang of ['en', 'vi']) {
     const cal = JSON.parse(readFileSync(join(SRC, `i18n/locales/${lang}/calendar.json`), 'utf8'))
     assert.ok(cal.noTitle, `${lang} noTitle`)
-    assert.ok(cal.reminder?.startingNow, `${lang} reminder.startingNow`)
-    const forms = String(cal.reminder?.startsIn ?? '').split(' | ')
-    assert.equal(forms.length, 2, `${lang} reminder.startsIn has two plural forms`)
-    for (const form of forms) assert.match(form, /\{n\}/, `${lang} reminder.startsIn`)
+    const rem = JSON.parse(readFileSync(join(SRC, `i18n/locales/${lang}/calendarReminders.json`), 'utf8'))
+    assert.ok(rem.startingNow, `${lang} calendarReminders.startingNow`)
+    const forms = String(rem.startsIn ?? '').split(' | ')
+    assert.equal(forms.length, 2, `${lang} calendarReminders.startsIn has two plural forms`)
+    for (const form of forms) assert.match(form, /\{n\}/, `${lang} calendarReminders.startsIn`)
   }
 })
