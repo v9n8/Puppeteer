@@ -11,7 +11,6 @@
   "proposed": "Agent đề xuất",
   "proposedHint": "Mở ra, xem lại và lưu thì mới bật được.",
   "pausedRepeatedFailures": "Tạm dừng vì lỗi 3 lần liên tiếp",
-  "next": "lần tới {at}",
   "openSession": "Mở Session",
   "runNow": {
     "title": "Chạy thử ngay (lịch hẹn vẫn giữ nguyên)",
@@ -19,13 +18,8 @@
     "started": "Đã mở Session “{name}” trong {project}",
     "stillRunning": "Session lần trước của lịch này vẫn đang chạy"
   },
-  "edit": "Sửa",
   "delete": "Xoá",
   "newTitle": "Lịch mới",
-  "editTitle": "Sửa lịch",
-  "cancel": "Huỷ",
-  "save": "Lưu",
-  "saveHint": "Lịch mới tạo ra ở trạng thái tắt: bật nó trong danh sách.",
   "mode": {
     "plan": "Chỉ đọc và lập kế hoạch",
     "auto": "Tự quyết, từ chối việc không chắc",
@@ -103,5 +97,61 @@
     "stoppedTimeLimit": "Dừng: hết giờ cho phép",
     "stoppedTurnLimit": "Dừng: hết số lần gọi model",
     "failed": "Lỗi"
+  },
+  "tabs": {
+    "label": "Các phần của Lịch chạy",
+    "config": "Lịch & cấu hình",
+    "history": "Lịch sử chạy",
+    "historyEmpty": "Lịch sử chạy sẽ hiện ở đây."
+  },
+  "list": {
+    "groups": {
+      "attention": "Cần bạn xem",
+      "on": "Đang bật",
+      "off": "Đã tắt"
+    },
+    "projectFilter": "Project",
+    "allProjects": "Tất cả Project",
+    "skeleton": "Đang tải lịch",
+    "filterEmpty": "Project này chưa có lịch nào.",
+    "projectsError": "Không tải được danh sách Project: {error}",
+    "nextDue": "lần tới: đến giờ chạy",
+    "nextMinutes": "lần tới: sau {n} phút ({at})",
+    "nextHours": "lần tới: sau {n} giờ ({at})",
+    "nextDays": "lần tới: sau {n} ngày ({at})"
+  },
+  "drawer": {
+    "reviewTitle": "Xem lại đề xuất",
+    "saveAndEnable": "Lưu & bật",
+    "saveOnly": "Chỉ lưu",
+    "saveChanges": "Lưu thay đổi",
+    "runNow": "Chạy thử ngay",
+    "savedOn": "Đã lưu và bật “{name}”",
+    "savedOff": "Đã lưu “{name}”. Lịch đang tắt cho tới khi bạn bật.",
+    "savedChanges": "Đã lưu thay đổi",
+    "enableFailed": "Đã lưu nhưng chưa bật được: {reason}",
+    "switchedOff": "Lịch đã tự tắt vì không còn lần chạy nào",
+    "discardAsk": "Bỏ các thay đổi chưa lưu?",
+    "discard": "Bỏ thay đổi",
+    "deleteAsk": "“{name}” đang bật. Chuyển vào Thùng rác? Lịch thôi chạy cho tới khi được khôi phục.",
+    "gone": "Lịch đang mở đã bị xoá"
+  },
+  "section": {
+    "what": "Việc gì",
+    "when": "Khi nào chạy",
+    "runWith": "Chạy bằng gì",
+    "permission": "Agent được làm gì khi không có ai xem?"
+  },
+  "permission": {
+    "risk": {
+      "plan": "An toàn",
+      "auto": "Dùng khi cần sửa",
+      "default": "⚠ Đứng chờ, các lần sau bị bỏ",
+      "acceptEdits": "⚠ Rủi ro",
+      "bypassPermissions": "⛔ Rủi ro cao · cần xác nhận"
+    },
+    "bypassTitle": "Cho agent làm mọi thứ?",
+    "bypassAsk": "Với chế độ này, lượt chạy theo lịch sửa file, chạy lệnh và dùng tool mà không hỏi, và không ai theo dõi. Chỉ dùng với prompt và Project bạn tin cậy.",
+    "bypassConfirm": "Cho phép mọi thứ"
   }
 }

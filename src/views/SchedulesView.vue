@@ -1,115 +1,65 @@
 <script setup lang="ts">
-// Schedules (`orchestration.schedules`): prompts sent to a new session of a project
-// on a timer, only while the app is open (src-tauri/src/schedules). A schedule is
-// created off; an agent's proposal (MCP `schedule_propose`) must be opened and saved
-// before it can be switched on.
-import { formatDateTime } from '@/lib/dateFormat'
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useId } from 'vue'
+// Schedules (`orchestration.schedules`, src-tauri/src/schedules): the list and, beside it, the
+// drawer of `?id=` (or of a new one); `?project=` filters the list, `?tab=history` shows the runs.
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
-import { CalendarClock, Pencil, Play, Plus, Trash2, RefreshCw } from 'lucide-vue-next'
-import { AppSelect, Badge, Banner, BetaBadge, Button, Checkbox, EmptyState, FormField, InfoTip, Input, Modal, PageHeader, Spinner, Textarea, ToggleSwitch } from '@/components/ui'
+import { Plus, RefreshCw } from 'lucide-vue-next'
+import { AppSelect, Banner, BetaBadge, Button, InfoTip, PageHeader } from '@/components/ui'
+import ScheduleList from '@/components/schedules/ScheduleList.vue'
+import ScheduleDrawer from '@/components/schedules/ScheduleDrawer.vue'
+import ScheduleHistoryTab from '@/components/schedules/ScheduleHistoryTab.vue'
+import SchedulesTabs from '@/components/schedules/SchedulesTabs.vue'
 import { invoke } from '@/lib/tauri'
 import { errorText } from '@/lib/featureGate'
-import { backendErrorText } from '@/lib/backendError'
 import { useToast } from '@/composables/useToast'
-import { useTrashToast } from '@/composables/useTrashToast'
-import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
+import { useScheduleActions } from '@/components/schedules/useScheduleActions'
 import { useProjectsStore } from '@/stores/projects'
-import { useAppSettingsStore } from '@/stores/appSettings'
-import { composerDefaults } from '@/lib/composerChips'
+import { RUN_UNREAD_EVENT } from '@/stores/unreadRuns'
 import { EVT_TRASH_CHANGED } from '@/lib/trash'
-import { projectDefaultSelect, projectValueForPick } from '@/lib/defaultMark'
-import {
-  CMD_LIST_SCHEDULES,
-  CMD_SAVE_SCHEDULE,
-  CMD_RUN_SCHEDULE_NOW,
-  CMD_SET_SCHEDULE_ENABLED,
-  EVT_SCHEDULES_CHANGED,
-  PERMISSION_MODES,
-  TIMING_KINDS,
-  canRunNow,
-  dayName,
-  emptyForm,
-  hasTimeLeft,
-  pausedByFailures,
-  formError,
-  shownFormError,
-  touchedAtOpen,
-  formFromSchedule,
-  inputFromForm,
-  runNowToast,
-  timingText,
-  toggleWeekday,
-  trashSchedule,
-  type FormError,
-  type RunNowOutcome,
-  type Schedule,
-  type ScheduleForm,
-} from '@/lib/schedules'
+import { CMD_LIST_SCHEDULES, EVT_SCHEDULES_CHANGED, type Schedule } from '@/lib/schedules'
+import { defaultProjectId, endsListedRun, idFromQuery, knownProjectId, queryValue, tabFromQuery, withSchedule, withSchedulesQuery, type ScheduleSection, type SchedulesTab } from '@/lib/scheduleView'
 
 defineOptions({ name: 'SchedulesView' })
 
-const { t, locale } = useI18n()
-// The weekday <label for> points at its Checkbox button, so the day text toggles it.
-const dayIdBase = useId()
+const NEW_ID = 'schedules-new'
+const { t } = useI18n()
+const route = useRoute()
 const router = useRouter()
 const projects = useProjectsStore()
-const appSettings = useAppSettingsStore()
 const { toast } = useToast()
-const { movedToTrash } = useTrashToast()
-const { toastError } = useFeatureErrorToast()
 
 const schedules = shallowRef<Schedule[]>([])
 const loading = ref(false)
+const loaded = ref(false)
 const error = ref<string | null>(null)
-/** Ids whose switch is being written. */
-const toggling = ref(new Set<string>())
-/** Ids whose "Run now" is waiting for the backend. */
-const running = ref(new Set<string>())
+const { toggling, running, toggle, runNow } = useScheduleActions(load)
+const now = ref(Date.now()) // for "next: in …"; the runner ticks every 30 s
+const creating = ref(false)
+const createKey = ref(0) // a second New starts from an empty form
+const focusSection = ref<ScheduleSection>()
+const drawer = ref<InstanceType<typeof ScheduleDrawer> | null>(null)
 
-const form = ref<ScheduleForm | null>(null)
-const saving = ref(false)
-const formErr = ref<string | null>(null)
-
-const projectName = (id: string) => projects.projects.find((p) => p.id === id)?.name ?? id
-const projectOptions = computed(() => projects.projects.map((p) => ({ value: p.id, label: p.name })))
-// A schedule runs in a project: with none, the empty list points to Projects instead of New.
 const noProjects = computed(() => projects.projects.length === 0)
-// No engine of its own: the run uses the project's default engine, else the
-// global one; the select shows it and ★ marks it. Picking ★ keeps following
-// that default when it fires; the other engine is the schedule's own.
-const engineSelect = computed(() => {
-  const project = projects.projects.find((p) => p.id === form.value?.project_id)
-  const def = composerDefaults({ settings: appSettings.settings, project: project?.session_defaults }).engine
-  return { ...projectDefaultSelect([{ value: 'claude', label: 'Claude' }, { value: 'codex', label: 'Codex' }], form.value?.engine, def), def }
-})
-function pickEngine(picked: string) {
-  // Without the global settings the ★ engine is not known yet.
-  if (!form.value || !appSettings.settings) return
-  const engine = picked === 'codex' ? 'codex' : 'claude'
-  form.value.engine = (projectValueForPick(engine, engineSelect.value.def) ?? '') as ScheduleForm['engine']
-}
-const modeOptions = computed(() => PERMISSION_MODES.map((m) => ({ value: m, label: t(`schedules.mode.${m}`) })))
-const kindOptions = computed(() => TIMING_KINDS.map((k) => ({ value: k, label: t(`schedules.kind.${k}`) })))
-const WEEK = [1, 2, 3, 4, 5, 6, 0]
-const invalidField = computed(() => (form.value ? formError(form.value) : null))
-/** Fields the user left or changed since the editor opened. */
-const touched = ref(new Set<FormError>())
-function touch(field: FormError) {
-  if (!touched.value.has(field)) touched.value = new Set(touched.value).add(field)
-}
-const shownError = computed(() => shownFormError(invalidField.value, touched.value))
-/** The form's one error, shown under the field it belongs to. */
-function fieldError(field: FormError): string | null {
-  return shownError.value === field ? t(`schedules.formError.${field}`) : null
+const tab = computed(() => tabFromQuery(route.query))
+const projectFilter = computed(() => knownProjectId(queryValue(route.query, 'project'), projects.projects))
+const projectOptions = computed(() => [{ value: '', label: t('schedules.list.allProjects') }].concat(projects.projects.map((p) => ({ value: p.id, label: p.name }))))
+const opened = computed(() => idFromQuery(route.query, schedules.value, loaded.value && !loading.value))
+const openSchedule = computed(() => schedules.value.find((s) => s.id === opened.value.open) ?? null)
+const drawerOpen = computed(() => tab.value === 'config' && (creating.value || openSchedule.value !== null))
+const newProjectId = computed(() => defaultProjectId([queryValue(route.query, 'project'), projectFilter.value], projects.projects))
+
+function setQuery(patch: Record<string, string | undefined>, push = false) {
+  const to = { query: withSchedulesQuery(route.query, patch) }
+  return push ? router.push(to) : router.replace(to)
 }
 
 async function load() {
   loading.value = true
   try {
     schedules.value = await invoke<Schedule[]>(CMD_LIST_SCHEDULES)
+    loaded.value = true
     error.value = null
   } catch (e) {
     error.value = errorText(e, t)
@@ -118,15 +68,26 @@ async function load() {
   }
 }
 
+// A run's end changes its schedule's last result; no schedule event says so.
+let reloadTimer: ReturnType<typeof setTimeout> | undefined
+function reloadSoon() {
+  clearTimeout(reloadTimer)
+  reloadTimer = setTimeout(() => void load(), 500)
+}
+
 let unlisten: UnlistenFn[] = []
 let disposed = false
+const ticker = setInterval(() => (now.value = Date.now()), 30_000)
 onMounted(async () => {
-  if (projects.projects.length === 0) projects.fetchProjects().catch(() => {})
+  if (projects.projects.length === 0) void projects.fetchProjects()
   void load()
   const uns = await Promise.all([
     listen(EVT_SCHEDULES_CHANGED, () => void load()),
     // A restore from the Trash brings one back.
     listen(EVT_TRASH_CHANGED, () => void load()),
+    listen<{ run_id?: string; unread?: boolean }>(RUN_UNREAD_EVENT, (e) => {
+      if (endsListedRun(e.payload, schedules.value)) reloadSoon()
+    }),
   ])
   if (disposed) uns.forEach((un) => un())
   else unlisten = uns
@@ -134,266 +95,147 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   disposed = true
   unlisten.forEach((un) => un())
+  clearInterval(ticker)
+  clearTimeout(reloadTimer)
 })
 
-function when(iso: string | null): string {
-  return iso ? formatDateTime(iso) : '—'
+// Each way out of the drawer (a row, Back, a tab, another screen) asks about unsaved changes.
+onBeforeRouteUpdate((to, from) => {
+  const leaves = queryValue(to.query, 'id') !== queryValue(from.query, 'id') || tabFromQuery(to.query) !== tabFromQuery(from.query)
+  return leaves && drawer.value ? drawer.value.confirmDiscard() : true
+})
+onBeforeRouteLeave(() => (drawer.value ? drawer.value.confirmDiscard() : true))
+
+// A row or the other tab ends a New drawer.
+watch([() => queryValue(route.query, 'id'), tab], ([id, tb]) => {
+  if (id || tb !== 'config') creating.value = false
+})
+
+// Focus returns to what opened the drawer: a row, or New.
+let opener = NEW_ID
+// The open schedule left the list (trashed elsewhere): close it and say so. An unknown id on arrival goes silently.
+let shownId: string | null = null
+watch(openSchedule, (s) => {
+  if (!s) return
+  shownId = s.id
+  opener = `schedule-row-${s.id}`
+})
+watch(() => opened.value.dropId, (drop) => {
+  if (!drop) return
+  if (queryValue(route.query, 'id') === shownId) toast.info(t('schedules.drawer.gone'))
+  shownId = null
+  void setQuery({ id: undefined })
+})
+
+watch(drawerOpen, (open) => {
+  if (open || tab.value !== 'config') return
+  void nextTick(() => (document.getElementById(opener) ?? document.getElementById(NEW_ID))?.focus())
+})
+
+async function openRow(id: string, section?: ScheduleSection) {
+  focusSection.value = section
+  if (id === opened.value.open && !creating.value) return
+  await setQuery({ id }, !drawerOpen.value)
 }
 
-function lastText(s: Schedule): string | null {
-  if (!s.last_status) return null
-  const base = t(`schedules.last.${s.last_status}`, { at: when(s.last_run_at) })
-  return s.last_message ? `${base} — ${backendErrorText(s.last_message, t)}` : base
+async function openNew() {
+  if (queryValue(route.query, 'id') || tab.value !== 'config') {
+    if (await setQuery({ id: undefined, tab: undefined })) return
+  } else if (drawer.value && !(await drawer.value.confirmDiscard())) return
+  opener = NEW_ID
+  focusSection.value = undefined
+  createKey.value++
+  creating.value = true
 }
 
-function openRun(s: Schedule) {
-  if (s.last_run_id) void router.push(`/projects/${s.project_id}/run/${s.last_run_id}`)
+function closeDrawer() {
+  creating.value = false
+  if (queryValue(route.query, 'id')) void setQuery({ id: undefined })
 }
 
-/** Switching off is always allowed; switching on needs a reviewed schedule with a slot to come. */
-const canToggle = (s: Schedule) => s.enabled || (!s.proposed && hasTimeLeft(s))
-
-/** The switch's name says what a press does; a passed one-time schedule's says why it is locked. */
-function toggleLabel(s: Schedule): string {
-  if (!s.enabled && s.timing?.kind === 'once' && !hasTimeLeft(s)) return t('errors.scheduleNoTimeLeft')
-  return t(s.enabled ? 'schedules.toggle.off' : 'schedules.toggle.on')
+function onSaved(s: Schedule, handoff?: boolean) {
+  schedules.value = withSchedule(schedules.value, s)
+  // Saved but not switched on: it stays open, now as itself.
+  if (handoff) void setQuery({ id: s.id })
 }
 
-async function toggle(s: Schedule) {
-  if (!canToggle(s) || toggling.value.has(s.id)) return
-  toggling.value = new Set(toggling.value).add(s.id)
-  try {
-    await invoke(CMD_SET_SCHEDULE_ENABLED, { id: s.id, enabled: !s.enabled })
-    await load()
-  } catch (e) {
-    toastError(e)
-  } finally {
-    const next = new Set(toggling.value)
-    next.delete(s.id)
-    toggling.value = next
-  }
+function onDeleted(id: string) {
+  schedules.value = schedules.value.filter((s) => s.id !== id)
+  shownId = null
+  closeDrawer()
 }
 
-function runNowTitle(s: Schedule): string {
-  return s.proposed ? t('schedules.runNow.lockedProposed') : t('schedules.runNow.title')
-}
-
-async function runNow(s: Schedule) {
-  if (!canRunNow(s) || running.value.has(s.id)) return
-  running.value = new Set(running.value).add(s.id)
-  try {
-    const outcome = await invoke<RunNowOutcome>(CMD_RUN_SCHEDULE_NOW, { id: s.id })
-    const { variant, key } = runNowToast(outcome)
-    const message = t(`schedules.runNow.${key}`, { name: s.name, project: projectName(s.project_id) })
-    const action = {
-      label: t('schedules.openSession'),
-      run: () => void router.push(`/projects/${s.project_id}/run/${outcome.run_id}`),
-    }
-    if (variant === 'success') toast.success(message, 6000, action)
-    else toast.error(message, 6000, action)
-  } catch (e) {
-    toastError(e)
-  } finally {
-    const next = new Set(running.value)
-    next.delete(s.id)
-    running.value = next
-    await load()
-  }
-}
-
-function openNew() {
-  formErr.value = null
-  touched.value = new Set()
-  form.value = emptyForm(projects.projects[0]?.id ?? '')
-}
-
-function openEdit(s: Schedule) {
-  formErr.value = null
-  const f = formFromSchedule(s)
-  // A stored value that already fails (a passed one-time slot) shows its error at once.
-  touched.value = touchedAtOpen(f)
-  form.value = f
-}
-
-async function save() {
-  const f = form.value
-  if (!f || invalidField.value || saving.value) return
-  saving.value = true
-  formErr.value = null
-  try {
-    await invoke(CMD_SAVE_SCHEDULE, { input: inputFromForm(f) })
-    form.value = null
-    await load()
-  } catch (e) {
-    formErr.value = errorText(e, t)
-  } finally {
-    saving.value = false
-  }
-}
-
-async function remove(s: Schedule) {
-  try {
-    await trashSchedule({ invoke, movedToTrash }, s)
-    await load()
-  } catch (e) {
-    toastError(e)
-  }
+function selectTab(next: SchedulesTab) {
+  void setQuery({ tab: next === 'config' ? undefined : next, id: undefined })
 }
 </script>
 
 <template>
-  <div class="flex flex-col h-full">
+  <div class="flex h-full flex-col">
     <PageHeader :title="t('schedules.title')" :count="schedules.length || null">
       <template #meta>
         <BetaBadge />
         <InfoTip :text="t('schedules.hint')" />
       </template>
       <template #actions>
+        <AppSelect :model-value="projectFilter ?? ''" :options="projectOptions" size="xs" class="w-40" :aria-label="t('schedules.list.projectFilter')" @update:model-value="setQuery({ project: $event || undefined })" />
         <Button variant="ghost" size="icon-xs" :disabled="loading" :title="t('schedules.refresh')" :aria-label="t('schedules.refresh')" @click="load">
           <RefreshCw class="h-3.5 w-3.5" :class="loading && 'animate-spin'" />
         </Button>
-        <Button size="xs" :disabled="noProjects" :title="noProjects ? t('schedules.needProject') : undefined" @click="openNew">
+        <Button id="schedules-new" size="xs" :disabled="noProjects" :title="noProjects ? t('schedules.needProject') : undefined" @click="openNew">
           <Plus class="h-3.5 w-3.5" />
           {{ t('schedules.new') }}
         </Button>
       </template>
     </PageHeader>
+    <SchedulesTabs :model-value="tab" @update:model-value="selectTab" />
 
-    <div class="flex-1 overflow-auto p-6">
-      <div class="max-w-4xl space-y-4">
-        <Banner v-if="error" tone="destructive">
-          {{ error }}
-          <template #actions>
-            <Button variant="outline" size="xs" :disabled="loading" @click="load">{{ t('common.retry') }}</Button>
-          </template>
-        </Banner>
-
-        <EmptyState v-if="!loading && !error && schedules.length === 0" :icon="CalendarClock" :title="t(noProjects ? 'schedules.emptyNoProject' : 'schedules.empty')" :hint="t(noProjects ? 'schedules.needProject' : 'schedules.emptyHint')">
-          <Button v-if="noProjects" variant="outline" size="sm" class="mt-2" @click="router.push('/projects')">{{ t('schedules.openProjects') }}</Button>
-          <Button v-else size="sm" class="mt-2" @click="openNew"><Plus class="h-3.5 w-3.5" />{{ t('schedules.new') }}</Button>
-        </EmptyState>
-
-        <div v-if="schedules.length > 0" class="rounded-card border border-border bg-card">
-          <div v-for="s in schedules" :key="s.id" class="flex items-start gap-3 px-3.5 py-3 text-xs">
-            <ToggleSwitch
-              class="mt-0.5"
-              :checked="s.enabled"
-              :disabled="!canToggle(s)"
-              :loading="toggling.has(s.id)"
-              :label="toggleLabel(s)"
-              @toggle="toggle(s)"
-            />
-            <div class="min-w-0 flex-1 space-y-0.5">
-              <div class="flex flex-wrap items-center gap-2">
-                <span class="font-semibold">{{ s.name }}</span>
-                <Badge v-if="s.proposed" tone="warning" size="xs">{{ t('schedules.proposed') }}</Badge>
-                <Badge v-if="pausedByFailures(s)" tone="warning" size="xs">{{ t('schedules.pausedRepeatedFailures') }}</Badge>
-                <Badge size="xs">{{ t(`schedules.mode.${s.permission_mode}`) }}</Badge>
-                <span class="text-2xs text-muted-foreground">{{ projectName(s.project_id) }}</span>
-              </div>
-              <p class="text-2xs text-muted-foreground">
-                {{ timingText(s.timing, t, locale) }}<template v-if="s.enabled"> · {{ t('schedules.next', { at: when(s.next_run_at) }) }}</template>
-              </p>
-              <p class="line-clamp-2 text-2xs text-muted-foreground">{{ s.prompt }}</p>
-              <p v-if="s.proposed" class="text-2xs text-warning">{{ t('schedules.proposedHint') }}</p>
-              <p v-if="lastText(s)" class="text-2xs" :class="s.last_status === 'error' ? 'text-destructive' : 'text-muted-foreground'">
-                {{ lastText(s) }}
-                <button v-if="s.last_run_id" type="button" class="ml-1 inline-flex min-h-7 items-center px-1 underline hover:text-foreground" @click="openRun(s)">
-                  {{ t('schedules.openSession') }}
-                </button>
-              </p>
-            </div>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              :disabled="!canRunNow(s) || running.has(s.id)"
-              :title="runNowTitle(s)"
-              :aria-label="t('schedules.runNow.title')"
-              @click="runNow(s)"
-            >
-              <Spinner v-if="running.has(s.id)" size="sm" />
-              <Play v-else class="h-3.5 w-3.5" />
-            </Button>
-            <Button variant="ghost" size="icon-sm" :title="t('schedules.edit')" :aria-label="t('schedules.edit')" @click="openEdit(s)">
-              <Pencil class="h-3.5 w-3.5" />
-            </Button>
-            <Button variant="destructive-ghost" size="icon-sm" :title="t('schedules.delete')" :aria-label="t('schedules.delete')" @click="remove(s)">
-              <Trash2 class="h-3.5 w-3.5" />
-            </Button>
-          </div>
+    <div class="relative min-h-0 flex-1">
+      <div :id="`schedules-panel-${tab}`" role="tabpanel" :aria-labelledby="`schedules-tab-${tab}`" class="h-full overflow-auto p-6" :class="drawerOpen && 'xl:pr-[544px]'">
+        <ScheduleHistoryTab v-if="tab === 'history'" :schedule-id="queryValue(route.query, 'schedule')" />
+        <div v-else class="max-w-4xl space-y-4">
+          <Banner v-if="error" tone="destructive">
+            {{ error }}
+            <template #actions>
+              <Button variant="outline" size="xs" :disabled="loading" @click="load">{{ t('common.retry') }}</Button>
+            </template>
+          </Banner>
+          <Banner v-if="projects.error !== null" tone="destructive">
+            {{ t('schedules.list.projectsError', { error: projects.error }) }}
+            <template #actions>
+              <Button variant="outline" size="xs" :disabled="projects.loading" @click="projects.fetchProjects()">{{ t('common.retry') }}</Button>
+            </template>
+          </Banner>
+          <ScheduleList
+            :schedules="schedules"
+            :project-id="projectFilter"
+            :loading="loading"
+            :loaded="loaded"
+            :selected-id="creating ? null : opened.open"
+            :toggling="toggling"
+            :running="running"
+            :now="now"
+            @open="openRow"
+            @toggle="toggle"
+            @run-now="runNow"
+            @create="openNew"
+          />
         </div>
       </div>
+      <ScheduleDrawer
+        v-if="drawerOpen"
+        ref="drawer"
+        :key="createKey"
+        :schedule="creating ? null : openSchedule"
+        :default-project-id="newProjectId"
+        :focus-section="focusSection"
+        :running="running.has(opened.open ?? '')"
+        @close="closeDrawer"
+        @saved="onSaved"
+        @deleted="onDeleted"
+        @run-now="runNow"
+        @show-history="router.push({ query: { tab: 'history', schedule: $event } })"
+      />
     </div>
-
-    <Modal
-      :open="form !== null"
-      :title="form?.id ? t('schedules.editTitle') : t('schedules.newTitle')"
-      size="lg"
-      scroll-body
-      :dismiss-on-overlay="false"
-      @close="form = null"
-    >
-      <div v-if="form" class="space-y-3 p-4 text-xs">
-        <FormField :label="t('schedules.field.name')" :error="fieldError('name')" @focusout="touch('name')">
-          <Input v-model="form.name" size="sm" @update:model-value="touch('name')" />
-        </FormField>
-        <div class="grid grid-cols-3 gap-3">
-          <FormField :label="t('schedules.field.project')" :error="fieldError('project')" @focusout="touch('project')">
-            <AppSelect v-model="form.project_id" :options="projectOptions" @update:model-value="touch('project')" />
-          </FormField>
-          <FormField :label="t('schedules.field.engine')">
-            <AppSelect :model-value="engineSelect.value" :options="engineSelect.options" @update:model-value="pickEngine" />
-          </FormField>
-          <FormField :label="t('schedules.field.mode')">
-            <AppSelect v-model="form.permission_mode" :options="modeOptions" />
-          </FormField>
-        </div>
-        <!-- Visible, not a tip: for Accept edits / Bypass it warns that nobody watches a scheduled run. -->
-        <p class="text-2xs text-muted-foreground">{{ t(`schedules.modeHint.${form.permission_mode}`) }}</p>
-        <FormField :label="t('schedules.field.prompt')" :error="fieldError('prompt')" @focusout="touch('prompt')">
-          <Textarea v-model="form.prompt" rows="5" @update:model-value="touch('prompt')" />
-        </FormField>
-        <div class="flex flex-wrap items-start gap-3">
-          <FormField :label="t('schedules.field.kind')">
-            <AppSelect v-model="form.kind" :options="kindOptions" class="w-40" />
-          </FormField>
-          <FormField v-if="form.kind === 'interval'" :label="t('schedules.field.everyMinutes')" :error="fieldError('every_minutes')" @focusout="touch('every_minutes')">
-            <Input
-              :model-value="form.every_minutes"
-              type="number"
-              size="sm"
-              class="w-28"
-              @update:model-value="form.every_minutes = Number($event); touch('every_minutes')"
-            />
-          </FormField>
-          <FormField v-if="form.kind === 'daily' || form.kind === 'weekly'" :label="t('schedules.field.time')" :error="fieldError('time')" @focusout="touch('time')">
-            <Input v-model="form.time" type="time" size="sm" class="w-28" @update:model-value="touch('time')" />
-          </FormField>
-          <FormField v-if="form.kind === 'once'" :label="t('schedules.field.onceAt')" :error="fieldError('once_at') ?? fieldError('once_past')" @focusout="touch('once_at')">
-            <Input v-model="form.once_at" type="datetime-local" size="sm" class="w-52" @update:model-value="touch('once_at')" />
-          </FormField>
-        </div>
-        <FormField v-if="form.kind === 'weekly'" :label="t('schedules.field.weekdays')" :error="fieldError('weekdays')" group @focusout="touch('weekdays')">
-          <div class="flex flex-wrap gap-1.5">
-            <label v-for="d in WEEK" :key="d" :for="`${dayIdBase}-${d}`" class="flex items-center gap-1 rounded border border-border px-2 py-1">
-              <Checkbox
-                :id="`${dayIdBase}-${d}`"
-                :model-value="form.weekdays.includes(d)"
-                :label="dayName(d, locale)"
-                @update:model-value="form.weekdays = toggleWeekday(form.weekdays, d); touch('weekdays')"
-              />
-              <span aria-hidden="true">{{ dayName(d, locale) }}</span>
-            </label>
-          </div>
-        </FormField>
-        <Banner v-if="formErr" tone="destructive" live>{{ formErr }}</Banner>
-        <p class="text-2xs text-muted-foreground">{{ t('schedules.saveHint') }}</p>
-      </div>
-      <template #footer>
-        <Button variant="ghost" @click="form = null">{{ t('schedules.cancel') }}</Button>
-        <!-- Disabled until valid; the title says why, also before that field's error shows. -->
-        <Button :disabled="!!invalidField || saving" :title="invalidField ? t(`schedules.formError.${invalidField}`) : undefined" @click="save">{{ t('schedules.save') }}</Button>
-      </template>
-    </Modal>
   </div>
 </template>

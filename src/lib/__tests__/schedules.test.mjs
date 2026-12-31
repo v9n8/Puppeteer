@@ -161,24 +161,25 @@ test('a new schedule form opens with no field in red: an error waits until its f
 })
 
 test('the Schedules editor shows an error only once its field is touched, and resets on open', () => {
-  const view = readFileSync(new URL('../../views/SchedulesView.vue', import.meta.url), 'utf8')
-  assert.match(view, /shownFormError\(invalidField\.value, touched\.value\)/)
-  assert.match(view, /return shownError\.value === field \? t\(/, 'fieldError reads the shown error, not the raw one')
+  const read = (f) => readFileSync(new URL(`../../components/schedules/${f}`, import.meta.url), 'utf8')
+  const drawer = read('ScheduleDrawer.vue')
+  assert.match(drawer, /shownFormError\(invalidField\.value, touched\.value\)/)
+  for (const section of ['ScheduleWhatSection.vue', 'ScheduleWhenSection.vue']) {
+    assert.match(read(section), /return props\.shownError === field \? t\(/, `${section}: fieldError reads the shown error, not the raw one`)
+  }
   // Run now says why it is locked in its title (Button shows it on hover while disabled) and keeps its name.
   assert.match(
-    view,
-    /<Button\s+variant="ghost"\s+size="icon-sm"\s+:disabled="!canRunNow\(s\) \|\| running\.has\(s\.id\)"\s+:title="runNowTitle\(s\)"\s+:aria-label="t\('schedules\.runNow\.title'\)"/,
+    read('ScheduleRow.vue'),
+    /<Button\s+variant="ghost"\s+size="icon-sm"\s+:disabled="!canRunNow\(schedule\) \|\| running"\s+:title="runNowTitle"\s+:aria-label="t\('schedules\.runNow\.title'\)"/,
   )
-  const body = (fn) => view.match(new RegExp(`function ${fn}\\([^)]*\\) \\{[\\s\\S]*?\\n\\}`))?.[0] ?? ''
-  assert.match(body('openNew'), /touched\.value = new Set\(\)/, 'openNew resets the touched fields')
-  assert.match(body('openEdit'), /touched\.value = touchedAtOpen\(f\)/, 'openEdit starts from the stored error only')
-  assert.doesNotMatch(view, /form\.value\?\.id \? invalidField/, 'no edit-mode bypass')
+  const reset = drawer.match(/function reset\([^)]*\) \{[\s\S]*?\n\}/)?.[0] ?? ''
+  assert.match(reset, /touched\.value = s \? touchedAtOpen\(f\) : new Set\(\)/, 'a new form starts untouched, a saved one from its stored error only')
+  assert.doesNotMatch(drawer, /form\.value\?\.id \? invalidField/, 'no edit-mode bypass')
   // Save stays disabled while invalid and says why in its title (Button shows it on hover while disabled).
-  assert.match(
-    view,
-    /<Button :disabled="!!invalidField \|\| saving" :title="invalidField \? t\(`schedules\.formError\.\$\{invalidField\}`\) : undefined" @click="save">/,
-  )
-  assert.doesNotMatch(view, /<span class="inline-flex" :title=/, 'no hand-made title wrapper: Button has its own')
+  const saves = drawer.match(/<Button\b[^>]*:disabled="!canSave"[^>]*>/g) ?? []
+  assert.equal(saves.length, 3, 'Save & enable, Save only, Save changes')
+  for (const b of saves) assert.match(b, /:title="invalidField \? t\(`schedules\.formError\.\$\{invalidField\}`\) : undefined"/, b)
+  assert.doesNotMatch(drawer, /<span class="inline-flex" :title=/, 'no hand-made title wrapper: Button has its own')
 })
 
 test('a saved schedule shows only the error its stored values have on open', () => {
@@ -310,8 +311,10 @@ test('trashSchedule moves it to the Trash without asking, and Undo restores it',
   assert.equal(shown.name, 'Morning PRs')
   await shown.undo()
   assert.deepEqual(calls[1], ['restore_item', { kind: 'schedule', id: 's1' }])
-  const view = readFileSync(new URL('../../views/SchedulesView.vue', import.meta.url), 'utf8')
-  assert.doesNotMatch(view, /confirm\(/, 'no confirm before a delete that can be undone')
+  // Only an enabled schedule asks first (deleteWithConfirm, scheduleView.test.mjs); the drawer goes through it.
+  const drawer = readFileSync(new URL('../../components/schedules/ScheduleDrawer.vue', import.meta.url), 'utf8')
+  assert.match(drawer, /deleteWithConfirm\(/)
+  assert.match(drawer, /trashSchedule\(\{ invoke, movedToTrash \}, s\)/)
 })
 
 test('trashSchedule shows no toast when the delete fails', async () => {
@@ -325,14 +328,15 @@ test('trashSchedule shows no toast when the delete fails', async () => {
 
 test('the empty Schedules list offers New, or Projects when there is no project', () => {
   const view = readFileSync(new URL('../../views/SchedulesView.vue', import.meta.url), 'utf8')
-  const empty = view.match(/<EmptyState[\s\S]*?<\/EmptyState>/)?.[0] ?? ''
+  const list = readFileSync(new URL('../../components/schedules/ScheduleList.vue', import.meta.url), 'utf8')
+  const empty = list.match(/<EmptyState[\s\S]*?<\/EmptyState>/)?.[0] ?? ''
   assert.match(empty, /:hint="t\(noProjects \? 'schedules\.needProject' : 'schedules\.emptyHint'\)"/)
-  assert.match(empty, /@click="openNew"/)
+  assert.match(empty, /@click="emit\('create'\)"/)
   assert.match(empty, /@click="router\.push\('\/projects'\)"/)
   assert.match(empty, /t\('schedules\.openProjects'\)/)
   assert.match(
     view,
-    /<Button size="xs" :disabled="noProjects" :title="noProjects \? t\('schedules\.needProject'\) : undefined" @click="openNew">/,
+    /<Button id="schedules-new" size="xs" :disabled="noProjects" :title="noProjects \? t\('schedules\.needProject'\) : undefined" @click="openNew">/,
     'the disabled New says why in its title (Button shows it on hover while disabled)',
   )
   for (const lang of ['en', 'vi']) {
@@ -355,10 +359,13 @@ test('hasTimeLeft: a one-time schedule whose time has passed has none, as the ba
 })
 
 test('the switch locks a passed one-time schedule and its name says why', () => {
-  const view = readFileSync(new URL('../../views/SchedulesView.vue', import.meta.url), 'utf8')
-  assert.match(view, /const canToggle = \(s: Schedule\) => s\.enabled \|\| \(!s\.proposed && hasTimeLeft\(s\)\)/)
-  assert.match(view, /:label="toggleLabel\(s\)"/)
-  const label = view.match(/function toggleLabel\([^)]*\)[^{]*\{[\s\S]*?\n\}/)?.[0] ?? ''
+  const actions = readFileSync(new URL('../../components/schedules/useScheduleActions.ts', import.meta.url), 'utf8')
+  const row = readFileSync(new URL('../../components/schedules/ScheduleRow.vue', import.meta.url), 'utf8')
+  // canToggle (scheduleView.test.mjs) guards both the switch and the write.
+  assert.match(actions, /if \(!canToggle\(s\) \|\| toggling\.value\.has\(s\.id\)\) return/)
+  assert.match(row, /:disabled="!canToggle\(schedule\)"/)
+  assert.match(row, /:label="toggleLabel"/)
+  const label = row.match(/const toggleLabel = computed\([\s\S]*?\n\}\)/)?.[0] ?? ''
   assert.match(label, /t\('errors\.scheduleNoTimeLeft'\)/)
   assert.match(label, /t\(s\.enabled \? 'schedules\.toggle\.off' : 'schedules\.toggle\.on'\)/)
 })

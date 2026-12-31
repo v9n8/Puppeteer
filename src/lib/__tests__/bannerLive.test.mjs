@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs'
 
 const FILES = [
   'views/SchedulesView.vue',
+  'components/schedules/ScheduleDrawer.vue',
   'components/library/LibraryMaterializeDialog.vue',
   'components/import/ConfigImportDialog.vue',
   'components/processes/WorktreeScriptLogModal.vue',
@@ -16,7 +17,7 @@ const FILES = [
 ]
 // Page-load error with a Retry button, shown on entering the page: announcing it would repeat on
 // every visit, so it stays silent. Matched by a substring of its opening tag.
-const EXCEPTIONS = { 'views/SchedulesView.vue': ['v-if="error"'] }
+const EXCEPTIONS = { 'views/SchedulesView.vue': ['v-if="error"', 'v-if="projects.error !== null"'] }
 
 // Comments removed, so a commented-out attribute cannot satisfy a check.
 const read = (file) =>
@@ -58,12 +59,12 @@ test('AC-001 every action-error destructive banner is live', () => {
   assert.deepEqual(missing, [], 'destructive Banner without live')
 })
 
-test('AC-002 the page-load error banner stays silent', () => {
+test('AC-002 the page-load error banners stay silent', () => {
   const tags = destructiveBanners(read('views/SchedulesView.vue')).filter((t) =>
     isException('views/SchedulesView.vue', t),
   )
-  assert.equal(tags.length, 1)
-  assert.ok(!isLive(tags[0]), tags[0])
+  assert.equal(tags.length, 2, 'the list and the projects')
+  for (const tag of tags) assert.ok(!isLive(tag), tag)
 })
 
 // The page-load banner reads `error`; a failed toggle / delete written there would show silently,
@@ -75,9 +76,13 @@ function bodyOf(text, name) {
 }
 
 test('AC-005 toggle and remove report failures with toastError, not the page-load error ref', () => {
-  const text = read('views/SchedulesView.vue')
-  for (const name of ['toggle', 'remove', 'runNow']) {
-    const body = bodyOf(text, name)
+  const files = {
+    toggle: 'components/schedules/useScheduleActions.ts',
+    runNow: 'components/schedules/useScheduleActions.ts',
+    remove: 'components/schedules/ScheduleDrawer.vue',
+  }
+  for (const [name, file] of Object.entries(files)) {
+    const body = bodyOf(read(file), name)
     assert.match(body, /catch \(e\) \{\s*toastError\(e\)/, `${name} catch`)
     assert.ok(!/\berror\.value\s*=/.test(body), `${name} writes error.value`)
   }

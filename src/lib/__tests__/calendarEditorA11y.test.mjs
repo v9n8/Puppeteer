@@ -79,13 +79,17 @@ test('every field of the forms is named: by its FormField, its own aria-label, o
   }
 })
 
+// The Schedules drawer's form: What + When hold its fields; engine and mode are radios (schedulesUi.test.mjs).
+const scheduleForm = () =>
+  template(read('components/schedules/ScheduleWhatSection.vue')) + template(read('components/schedules/ScheduleWhenSection.vue'))
+
 test('the Schedules form selects carry the field name and the weekday labels point at their box', () => {
-  const tpl = template(read('views/SchedulesView.vue'))
+  const tpl = scheduleForm()
   const selects = tpl.match(/<AppSelect\b[^>]*>/g) ?? []
-  assert.equal(selects.length, 4, 'project, engine, mode, kind')
+  assert.equal(selects.length, 2, 'project, kind')
   // Each select is the control of a FormField, which names it through its label.
   const framed = tpl.match(/<FormField :label="t\('schedules\.field\.\w+'\)"[^>]*>\s*<AppSelect\b/g) ?? []
-  assert.equal(framed.length, 4, 'every select sits in a FormField')
+  assert.equal(framed.length, 2, 'every select sits in a FormField')
   const day = tpl.match(/<label v-for="d in WEEK"[\s\S]*?<\/label>/)?.[0] ?? ''
   const forAttr = day.match(/^<label\b[^>]*\s:for="([^"]+)"/)?.[1]
   assert.ok(forAttr, 'the weekday label has :for')
@@ -93,7 +97,7 @@ test('the Schedules form selects carry the field name and the weekday labels poi
 })
 
 test('the Schedules form shows its one error under the field it belongs to', () => {
-  const tpl = template(read('views/SchedulesView.vue'))
+  const tpl = scheduleForm()
   assert.doesNotMatch(tpl, /<p v-if="invalidField"/, 'no shared error line under the form')
   for (const field of ['name', 'prompt', 'project', 'every_minutes', 'time', 'weekdays', 'once_at', 'once_past']) {
     assert.match(tpl, new RegExp(`<FormField\\b[^>]*:error="[^"]*fieldError\\('${field}'\\)`), field)

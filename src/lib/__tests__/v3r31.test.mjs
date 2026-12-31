@@ -9,7 +9,7 @@ const boardActions = read('../../components/board/useBoardRunActions.ts')
 const overlay = read('../../components/windows/WindowsOverlay.vue')
 const sidebar = read('../../components/listDetail/ListDetailSidebar.vue')
 const server = read('../../components/servers/ServerDetail.vue')
-const schedules = read('../../views/SchedulesView.vue')
+const schedules = read('../../components/schedules/ScheduleRow.vue')
 const segmented = read('../../components/ui/SegmentedControl.vue')
 
 // The menu is unmounted by the time setRunFlag resolves, and Vue drops an emit from an

@@ -30,7 +30,7 @@ test('former native checkboxes are Checkbox primitives', () => {
     'components/settings/AwsProfileImport.vue': 1,
     'components/running/RunningSessionsTab.vue': 2,
     'components/import/ConfigImportDialog.vue': 2,
-    'views/SchedulesView.vue': 1,
+    'components/schedules/ScheduleWhenSection.vue': 1,
   }
   for (const [file, n] of Object.entries(expected)) {
     assert.equal(count(read(file), /<Checkbox\b/g), n, file)

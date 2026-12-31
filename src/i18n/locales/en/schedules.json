@@ -11,7 +11,6 @@
   "proposed": "Proposed by an agent",
   "proposedHint": "Open it, review it and save it before it can be switched on.",
   "pausedRepeatedFailures": "Paused after 3 failures in a row",
-  "next": "next {at}",
   "openSession": "Open session",
   "runNow": {
     "title": "Test run now (the schedule stays as it is)",
@@ -19,13 +18,8 @@
     "started": "Opened session \"{name}\" in {project}",
     "stillRunning": "The last session of this schedule is still running"
   },
-  "edit": "Edit",
   "delete": "Delete",
   "newTitle": "New schedule",
-  "editTitle": "Edit schedule",
-  "cancel": "Cancel",
-  "save": "Save",
-  "saveHint": "A new schedule starts off: switch it on in the list.",
   "mode": {
     "plan": "Read and plan only",
     "auto": "Decide alone, decline what is unsure",
@@ -103,5 +97,61 @@
     "stoppedTimeLimit": "Stopped: time limit reached",
     "stoppedTurnLimit": "Stopped: model call limit reached",
     "failed": "Failed"
+  },
+  "tabs": {
+    "label": "Schedules views",
+    "config": "Schedules & settings",
+    "history": "Run history",
+    "historyEmpty": "The run history will show here."
+  },
+  "list": {
+    "groups": {
+      "attention": "Needs your attention",
+      "on": "On",
+      "off": "Off"
+    },
+    "projectFilter": "Project",
+    "allProjects": "All Projects",
+    "skeleton": "Loading schedules",
+    "filterEmpty": "No schedules in this project.",
+    "projectsError": "Could not load the projects: {error}",
+    "nextDue": "next: due now",
+    "nextMinutes": "next: in {n} min ({at})",
+    "nextHours": "next: in {n} h ({at})",
+    "nextDays": "next: in {n} d ({at})"
+  },
+  "drawer": {
+    "reviewTitle": "Review the proposal",
+    "saveAndEnable": "Save & enable",
+    "saveOnly": "Save only",
+    "saveChanges": "Save changes",
+    "runNow": "Test run now",
+    "savedOn": "Saved \"{name}\" and switched it on",
+    "savedOff": "Saved \"{name}\". It is off until you switch it on.",
+    "savedChanges": "Changes saved",
+    "enableFailed": "Saved, but could not switch it on: {reason}",
+    "switchedOff": "The schedule switched itself off: it has no run left",
+    "discardAsk": "Discard the unsaved changes?",
+    "discard": "Discard",
+    "deleteAsk": "\"{name}\" is on. Move it to the Trash? It stops running until you restore it.",
+    "gone": "The schedule you had open was deleted"
+  },
+  "section": {
+    "what": "What",
+    "when": "When it runs",
+    "runWith": "Runs with",
+    "permission": "What may the agent do when nobody is watching?"
+  },
+  "permission": {
+    "risk": {
+      "plan": "Safe",
+      "auto": "Use when it must edit",
+      "default": "⚠ Waits; later runs are skipped",
+      "acceptEdits": "⚠ Risky",
+      "bypassPermissions": "⛔ High risk · needs confirming"
+    },
+    "bypassTitle": "Let the agent do everything?",
+    "bypassAsk": "A scheduled run with this mode edits files, runs commands and uses tools without asking, and nobody is watching it. Use it only with a prompt and a project you trust.",
+    "bypassConfirm": "Allow everything"
   }
 }

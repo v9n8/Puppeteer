@@ -33,7 +33,7 @@ const tagWith = (text, attr) => {
 
 const panel = strip(read('../../components/conductor/ConductorWorkerPanel.vue'))
 const rewind = strip(read('../../components/sessions/RewindDialog.vue'))
-const schedules = strip(read('../../views/SchedulesView.vue'))
+const schedules = strip(read('../../components/schedules/ScheduleList.vue'))
 
 test('AC-001: the conductor worker row button is named by title and status', () => {
   const tag = tagWith(panel, 'workerTooltip(w)')

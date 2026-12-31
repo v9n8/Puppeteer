@@ -79,17 +79,20 @@ test('the project page saves what a pick stores and passes each select\'s starre
   }
   // No pick is saved before the global settings (and so the ★) are known.
   assert.match(src, /starred: string\) \{\n  if \(!appSettings\.settings\) return\n/)
-  assert.match(read('../../views/SchedulesView.vue'), /if \(!form\.value \|\| !appSettings\.settings\) return/)
+  // The schedule's engine radios: no pick before the global settings (and so the effective engine) are known.
+  assert.match(read('../../components/schedules/ScheduleRunWithSection.vue'), /if \(props\.defaultEngine === null\) \{/)
+  assert.match(read('../../components/schedules/ScheduleDrawer.vue'), /if \(!appSettings\.settings\) return null/)
   // Only the picked field changes; the others are sent as they are.
   assert.match(src, /setSessionDefaults\(props\.project\.id, \{ \.\.\.own\.value, \[field\]: next \}\)/)
 })
 
-test('a schedule whose engine was picked from the starred default follows it when it fires', () => {
+test('a schedule pins the engine it is given: its radios save the picked engine, never "follow the default"', () => {
   const form = { ...emptyForm('p1'), name: 'n', prompt: 'p' }
-  // The project's default engine is Claude: picking Claude stores no engine.
+  // projectValueForPick (still used by Projects) maps the starred pick to "no value"; the form keeps both cases apart.
   assert.equal(inputFromForm({ ...form, engine: projectValueForPick('claude', 'claude') ?? '' }).engine, null)
   assert.equal(inputFromForm({ ...form, engine: projectValueForPick('codex', 'claude') ?? '' }).engine, 'codex')
-  const src = read('../../views/SchedulesView.vue')
-  assert.match(src, /projectValueForPick\(engine, engineSelect\.value\.def\) \?\? ''/)
-  assert.match(src, /@update:model-value="pickEngine"/)
+  const src = read('../../components/schedules/ScheduleRunWithSection.vue')
+  assert.match(src, /emit\('patch', \{ engine: e \}\)/)
+  assert.match(src, /type="radio"/)
+  assert.doesNotMatch(src, /projectValueForPick/)
 })
