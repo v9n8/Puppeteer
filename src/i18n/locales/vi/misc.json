@@ -100,8 +100,8 @@
     "nobody": "Chưa có controller nào kết nối",
     "pair": "Ghép điện thoại",
     "settings": "Cài đặt Điều khiển từ xa",
-    "disconnect": "Ngắt kết nối và đăng xuất",
-    "disconnectHint": "Điện thoại / web controller đang điều khiển ứng dụng này qua Remote Control. Ngắt kết nối sẽ cắt ngay và đăng xuất thiết bị đó: nó phải đăng nhập lại bằng mật khẩu chính hoặc mã ghép nối. Để chặn hẳn, hãy đổi mật khẩu chính.",
+    "disconnect": "Ngắt tạm",
+    "disconnectHint": "Một điện thoại đang điều khiển ứng dụng này qua Điều khiển từ xa. Ngắt tạm sẽ cắt kết nối và đăng xuất nó. Nó đăng nhập lại được bằng mật khẩu chính hoặc mã ghép đôi. Nó sẽ không nhận thông báo cho tới khi bật lại chuông. Muốn gỡ hẳn, hãy dùng Thu hồi tất cả.",
     "disconnectFailed": "Không thể ngắt kết nối: {error}"
   },
   "ide": {

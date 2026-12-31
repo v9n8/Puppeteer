@@ -48,6 +48,7 @@ pub mod relay_check;
 pub mod relay_proof;
 pub mod replay_live;
 pub mod replay_slim;
+pub mod revoke;
 pub mod room_gate;
 pub mod room_session;
 pub mod run_account;

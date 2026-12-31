@@ -100,8 +100,8 @@
     "nobody": "No controller connected",
     "pair": "Pair a phone",
     "settings": "Remote Control settings",
-    "disconnect": "Disconnect and sign out",
-    "disconnectHint": "A phone / web controller is driving this app through Remote Control. Disconnecting cuts it off now and signs it out: it has to sign in again with the master password or a pairing code. To keep it out, change the master password.",
+    "disconnect": "Disconnect for now",
+    "disconnectHint": "A phone is controlling this app through Remote control. Disconnect for now cuts it off and signs it out. It can sign in again with the master password or a pairing code. It gets no notifications until the bell is turned on again on the phone. To remove it for good, use Revoke all.",
     "disconnectFailed": "Could not disconnect: {error}"
   },
   "ide": {

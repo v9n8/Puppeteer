@@ -508,6 +508,7 @@ macro_rules! register_commands {
             remote_disable,
             remote_create_session_link,
             remote_end_session,
+            remote::revoke::remote_revoke_all,
             remote_kick_controller,
             remote_reveal_otp,
             remote_set_master_password,

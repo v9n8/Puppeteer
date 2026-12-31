@@ -1,4 +1,13 @@
 {
+  "revoke": {
+    "title": "Revoke all devices?",
+    "intro": "This removes every phone's access to this computer:",
+    "signOut": "The paired phone is signed out. To use it again, pair it with a new pairing code.",
+    "notifications": "Phones stop getting notifications.",
+    "password": "The master password is removed.",
+    "confirm": "Revoke all",
+    "failed": "Revoke all did not finish: {error}"
+  },
   "settings": {
     "title": "Remote Control",
     "connected": "Connected",

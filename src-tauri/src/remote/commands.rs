@@ -209,6 +209,13 @@ pub async fn remote_end_session(
     db: State<'_, Db>,
     state: State<'_, RemoteState>,
 ) -> Result<(), String> {
+    end_session(db.inner(), state.inner()).await;
+    Ok(())
+}
+
+/// The body of [`remote_end_session`], callable without Tauri state (Revoke all reuses it). `false`
+/// when the stored credential could not be deleted.
+pub(crate) async fn end_session(db: &Db, state: &RemoteState) -> bool {
     let bound = state.bound.lock().await.take();
     let secret = match bound.as_ref() {
         Some(b) => Some(b.session_secret.clone()),
@@ -217,10 +224,10 @@ pub async fn remote_end_session(
     let run_id = bound.map(|b| b.run_id);
     // Before the DB wait: with nothing bound, the agent's next connect rehydrates whatever credential
     // is still stored, and would bring this session back.
-    session_store::forget().await;
+    let forgotten = session_store::forget().await;
     // The devices that subscribed through this session stop being notified.
     if let Some(secret) = secret {
-        crate::remote::push::forget_session(db.inner(), &secret).await;
+        crate::remote::push::forget_session(db, &secret).await;
     }
     // The agent sees no bound session and revokes its relay listen + room.
     state.announce_signal.notify_one();
@@ -230,7 +237,7 @@ pub async fn remote_end_session(
         .connected
         .store(false, std::sync::atomic::Ordering::SeqCst);
     audit::audit(
-        db.inner(),
+        db,
         None,
         None,
         run_id.as_deref(),
@@ -239,7 +246,7 @@ pub async fn remote_end_session(
         None,
     )
     .await;
-    Ok(())
+    forgotten
 }
 
 /// The current pairing OTP for a run, surfaced on demand (so the desktop can

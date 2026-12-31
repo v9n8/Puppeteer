@@ -1,4 +1,13 @@
 {
+  "revoke": {
+    "title": "Thu hồi tất cả thiết bị?",
+    "intro": "Mọi điện thoại sẽ mất quyền vào máy tính này:",
+    "signOut": "Điện thoại đã ghép bị đăng xuất. Muốn dùng lại, hãy ghép bằng mã ghép đôi mới.",
+    "notifications": "Điện thoại không còn nhận thông báo.",
+    "password": "Mật khẩu chính bị xoá.",
+    "confirm": "Thu hồi tất cả",
+    "failed": "Chưa thu hồi xong: {error}"
+  },
   "settings": {
     "title": "Remote Control",
     "connected": "Đã kết nối",

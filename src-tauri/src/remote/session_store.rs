@@ -68,12 +68,13 @@ fn idle_refreshed(mut cred: RemoteSession, run_id: &str, deadline: u64) -> Optio
     })
 }
 
-/// Drop the stored credential. A failure is logged: the old token may still open the gate.
-pub(crate) async fn forget() {
+/// Drop the stored credential; `false` when it may still be stored. A failure is logged: the old
+/// token may still open the gate.
+pub(crate) async fn forget() -> bool {
     let done = spawn_blocking(crate::secrets::delete_remote_session).await;
-    if let Some(error) = failure(done) {
-        tracing::warn!(event = "remote_session_forget_failed", error = %error);
-    }
+    let Some(error) = failure(done) else { return true };
+    tracing::warn!(event = "remote_session_forget_failed", error = %error);
+    false
 }
 
 /// The credential that lets `b`'s controller reconnect without an OTP until `idle_expires_at`.

@@ -167,6 +167,16 @@ export const useRemoteControlStore = defineStore('remoteControl', () => {
   }
 
   /**
+   * Revoke all: end the session (the phone is signed out and its notifications stop) and clear the
+   * master password. Works with Remote control off. Then refresh status and the audit.
+   */
+  async function revokeAll(): Promise<{ cleared_master_password: boolean }> {
+    const result = await invoke<{ cleared_master_password: boolean }>('remote_revoke_all')
+    await Promise.all([refreshStatus(), refreshAudit()])
+    return result
+  }
+
+  /**
    * Reveal the current pairing OTP for a run on demand (minting one if none is
    * live), so the desktop can re-show the code without waiting for a controller
    * to (re)join. Returns null when no session is bound to this run.
@@ -270,6 +280,7 @@ export const useRemoteControlStore = defineStore('remoteControl', () => {
     disable,
     createSessionLink,
     endSession,
+    revokeAll,
     revealOtp,
     kickController,
     setMasterPassword,
