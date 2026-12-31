@@ -92,6 +92,39 @@ async fn calendar_hide_declined_is_on_until_set_and_portable() {
     assert!(is_portable_setting(HIDE_DECLINED_KEY));
 }
 
+/// Calendar reminder choices: "" until set (the frontend reads that as on / 10 / on and can
+/// still move the old per-window values in), and they follow a backup.
+#[tokio::test]
+async fn calendar_reminder_keys_are_empty_until_set_and_portable() {
+    let db = db().await;
+    let s = read_settings(&db).await.unwrap();
+    assert_eq!(
+        (s.calendar_reminder_enabled.as_str(), s.calendar_reminder_lead_minutes.as_str(), s.calendar_remind_all_day.as_str()),
+        ("", "", "")
+    );
+    set_setting(&db, "calendar.reminder_enabled", "0").await.unwrap();
+    set_setting(&db, "calendar.reminder_lead_minutes", "30").await.unwrap();
+    set_setting(&db, "calendar.remind_all_day", "0").await.unwrap();
+    let s = read_settings(&db).await.unwrap();
+    assert_eq!(
+        (s.calendar_reminder_enabled.as_str(), s.calendar_reminder_lead_minutes.as_str(), s.calendar_remind_all_day.as_str()),
+        ("0", "30", "0")
+    );
+    for key in ["calendar.reminder_enabled", "calendar.reminder_lead_minutes", "calendar.remind_all_day"] {
+        assert!(is_portable_setting(key), "{key}");
+    }
+}
+
+/// Whether this machine refused the last calendar reminder is its own state, not a choice.
+#[tokio::test]
+async fn calendar_reminder_blocked_is_machine_state() {
+    let db = db().await;
+    assert_eq!(read_settings(&db).await.unwrap().calendar_reminder_blocked, "");
+    set_setting(&db, "calendar.reminder_blocked", "1").await.unwrap();
+    assert_eq!(read_settings(&db).await.unwrap().calendar_reminder_blocked, "1");
+    assert!(!is_portable_setting("calendar.reminder_blocked"));
+}
+
 #[tokio::test]
 async fn get_setting_reads_a_key_and_is_none_when_it_is_missing() {
     let db = db().await;

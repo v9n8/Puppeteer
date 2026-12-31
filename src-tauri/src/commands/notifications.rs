@@ -56,31 +56,10 @@ pub const SCHEDULE_FAILED_CLICKED_EVENT: &str = "schedule-failed-notification-cl
 static SET_APP: std::sync::Once = std::sync::Once::new();
 
 /// Show a native notification whose click (body or "Open" button) raises the
-/// main window and then runs `on_click`. Returns immediately; the blocking
-/// wait for the user's click runs on a dedicated OS thread. `label` only names
-/// the notification in the failure log.
-pub(crate) fn show_clickable(
-    app: AppHandle,
-    title: String,
-    body: String,
-    label: &'static str,
-    on_click: impl FnOnce(&AppHandle) + Send + 'static,
-) {
-    show_notification(
-        app,
-        title,
-        body,
-        label,
-        open_button_label(None),
-        Some(DEFAULT_SOUND),
-        PausePolicy::Pausable,
-        on_click,
-    );
-}
-
-/// [`show_clickable`] that waits until the OS accepted or refused the
-/// notification: `Err` when `show()` failed (the click wait still runs on its
-/// own thread after an `Ok`).
+/// main window and then runs `on_click`, and wait until the OS accepted or
+/// refused it: `Err` when `show()` failed (the blocking wait for the user's
+/// click runs on a dedicated OS thread after an `Ok`). `label` only names the
+/// notification in the failure log.
 pub(crate) async fn show_clickable_checked(
     app: AppHandle,
     title: String,
@@ -348,20 +327,31 @@ fn show_run_notification(
     );
 }
 
-/// Show a native calendar-reminder notification for an upcoming event. A click
-/// emits `CALENDAR_REMINDER_CLICKED_EVENT` with the event id so the frontend can
-/// open that event's detail drawer.
+/// Prefix of `show_calendar_reminder`'s error when the OS did not show the reminder: the
+/// frontend then warns in the Calendar's bell popover.
+const NOTIFY_FAILED: &str = "notify_failed";
+
+fn notify_failed(error: String) -> String {
+    format!("{NOTIFY_FAILED}: {error}")
+}
+
+/// Show a native calendar-reminder notification. A click emits
+/// `CALENDAR_REMINDER_CLICKED_EVENT` with the event id so the frontend can open that
+/// event's detail panel. `open_label`: the translated "Open". Waits until the OS took
+/// it: `Err("notify_failed: …")` when it refused (a paused notice is `Ok`).
 #[tauri::command]
 pub async fn show_calendar_reminder(
     app: AppHandle,
     title: String,
     body: String,
     event_id: String,
+    open_label: Option<String>,
 ) -> Result<(), String> {
-    show_clickable(app, title, body, "calendar reminder", move |app| {
+    show_clickable_checked_labeled(app, title, body, "calendar reminder", open_label, move |app| {
         let _ = app.emit(CALENDAR_REMINDER_CLICKED_EVENT, ReminderClick { event_id });
-    });
-    Ok(())
+    })
+    .await
+    .map_err(notify_failed)
 }
 
 /// Show a native notification that a schedule came due but could not start
@@ -394,7 +384,35 @@ pub async fn show_schedule_failed_notification(
 
 #[cfg(test)]
 mod tests {
-    use super::{open_button_label, platform, run_notice_label_policy, sound_for, NotificationClick, PausePolicy, RunNotice};
+    use super::{
+        notify_failed, open_button_label, platform, run_notice_label_policy, sound_for, NotificationClick, PausePolicy,
+        RunNotice,
+    };
+
+    #[test]
+    fn a_failed_reminder_carries_the_notify_failed_code() {
+        assert_eq!(notify_failed("refused".into()), "notify_failed: refused");
+    }
+
+    /// The bell popover's "Open settings" link: the opener allows that one System Settings
+    /// pane and nothing else beyond its default http(s) / mailto / tel.
+    #[test]
+    fn the_notification_settings_link_is_allowed_and_only_that_one() {
+        let caps: serde_json::Value =
+            serde_json::from_str(include_str!("../../capabilities/default.json")).unwrap();
+        let entries: Vec<&serde_json::Value> = caps["permissions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|p| p["identifier"] == "opener:allow-open-url")
+            .collect();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(
+            entries[0]["allow"],
+            serde_json::json!([{ "url": "x-apple.systempreferences:com.apple.preference.notifications" }])
+        );
+        assert!(entries[0].get("deny").is_none());
+    }
 
     #[test]
     fn a_side_chat_click_names_the_main_session_and_the_side_chat() {

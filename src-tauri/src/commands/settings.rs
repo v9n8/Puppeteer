@@ -192,6 +192,21 @@ pub struct AppSettings {
     /// "1" (default): the Calendar grid hides events the user declined; "0" shows them faded.
     #[serde(rename = "calendar.hide_declined")]
     pub calendar_hide_declined: String,
+    /// Calendar reminders: "0" = off, anything else on; "" = unset, so the frontend can still
+    /// move the old per-window value in (`readReminderSettings`, src/lib/calendarReminders.ts).
+    #[serde(rename = "calendar.reminder_enabled")]
+    pub calendar_reminder_enabled: String,
+    /// Minutes a calendar event is reminded before it: "5" | "10" | "15" | "30" | "60";
+    /// anything else reads as 10 ("" = unset).
+    #[serde(rename = "calendar.reminder_lead_minutes")]
+    pub calendar_reminder_lead_minutes: String,
+    /// All-day events reminded at 09:00: "0" = off, anything else on ("" = unset).
+    #[serde(rename = "calendar.remind_all_day")]
+    pub calendar_remind_all_day: String,
+    /// "1" while this machine refused the last calendar reminder (the bell popover's warning).
+    /// Machine state, not in a backup.
+    #[serde(rename = "calendar.reminder_blocked")]
+    pub calendar_reminder_blocked: String,
 }
 
 /// [`AppSettings::claude_fallback_model`] while the key is unset.
@@ -271,6 +286,10 @@ pub const PORTABLE_SETTING_KEYS: &[&str] = &[
     crate::github_mentions::MUTED_KEY,
     // Calendar "hide events I declined" switch: a preference, unlike the shown calendars.
     crate::commands::gcalendar::rsvp::HIDE_DECLINED_KEY,
+    // Calendar reminder choices; whether this machine blocks them (`calendar.reminder_blocked`) stays.
+    "calendar.reminder_enabled",
+    "calendar.reminder_lead_minutes",
+    "calendar.remind_all_day",
 ];
 
 /// Key prefixes whose every row travels in a settings backup, for UI preferences stored as a
@@ -364,6 +383,10 @@ pub(crate) async fn read_settings(db: &Db) -> Result<AppSettings, String> {
         pr_inbox_auto_done: "false".to_string(),
         calendar_shown_calendars: String::new(),
         calendar_hide_declined: "1".to_string(),
+        calendar_reminder_enabled: String::new(),
+        calendar_reminder_lead_minutes: String::new(),
+        calendar_remind_all_day: String::new(),
+        calendar_reminder_blocked: String::new(),
     };
 
     for row in rows {
@@ -440,6 +463,10 @@ pub(crate) async fn read_settings(db: &Db) -> Result<AppSettings, String> {
             crate::pr_inbox::auto_done::AUTO_DONE_KEY => settings.pr_inbox_auto_done = value,
             crate::commands::gcalendar::SHOWN_CALENDARS_KEY => settings.calendar_shown_calendars = value,
             crate::commands::gcalendar::rsvp::HIDE_DECLINED_KEY => settings.calendar_hide_declined = value,
+            "calendar.reminder_enabled" => settings.calendar_reminder_enabled = value,
+            "calendar.reminder_lead_minutes" => settings.calendar_reminder_lead_minutes = value,
+            "calendar.remind_all_day" => settings.calendar_remind_all_day = value,
+            "calendar.reminder_blocked" => settings.calendar_reminder_blocked = value,
             _ => {}
         }
     }

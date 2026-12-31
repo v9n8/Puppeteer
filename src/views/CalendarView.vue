@@ -24,7 +24,7 @@ import CalendarNavControls from '@/components/calendar/CalendarNavControls.vue'
 import CalendarPicker from '@/components/calendar/CalendarPicker.vue'
 import CalendarErrorBanner from '@/components/calendar/CalendarErrorBanner.vue'
 import CalendarLoadBanner from '@/components/calendar/CalendarLoadBanner.vue'
-import CalendarOptionsPopover from '@/components/calendar/CalendarOptionsPopover.vue'
+import CalendarReminderPopover from '@/components/calendar/CalendarReminderPopover.vue'
 import EventDetailDrawer from '@/components/calendar/EventDetailDrawer.vue'
 import DayEventsModal from '@/components/calendar/DayEventsModal.vue'
 import DetachButton from '@/components/app/DetachButton.vue'
@@ -275,7 +275,9 @@ function goSettings() {
       <template #actions>
         <template v-if="store.accounts.length">
           <CalendarPicker ref="picker" :target-lang="targetLang" />
-          <CalendarHeaderControls :can-create="hasWritableCalendar" @create="openCreate()" />
+          <CalendarHeaderControls :can-create="hasWritableCalendar" @create="openCreate()">
+            <CalendarReminderPopover />
+          </CalendarHeaderControls>
         </template>
 
         <!-- Standalone window: pin on top (same control as the PR Inbox window) -->
@@ -293,9 +295,6 @@ function goSettings() {
 
         <MergeBackButton v-if="standalone" screen="calendar" :path="CALENDAR_PATH" />
         <DetachButton v-else :target="calendarTarget" />
-
-        <!-- Settings popover -->
-        <CalendarOptionsPopover v-if="store.accounts.length" />
       </template>
     </PageHeader>
 

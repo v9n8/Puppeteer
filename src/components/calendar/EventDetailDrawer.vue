@@ -1,12 +1,12 @@
 <script setup lang="ts">
 // Read-only detail of the selected event. Edit / delete are owned by the view
 // (editor state, confirm, toast), so the drawer only emits them.
-import { computed, ref, toRef, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { intlLocale } from '@/lib/dateValue'
 import {
   ExternalLink, MapPin, Clock, CalendarRange, User, Timer,
-  Video, Paperclip, AlignLeft, Pencil, Trash2,
+  Video, Paperclip, AlignLeft, Pencil, Trash2, AlarmClock,
 } from 'lucide-vue-next'
 import { useOpenExternal } from '@/composables/useOpenExternal'
 import { translateText } from '@/lib/translate'
@@ -18,6 +18,7 @@ import { solarToLunar } from '@/lib/lunar'
 import { useMinuteClock } from '@/composables/useMinuteClock'
 import { isOngoing, minutesLeft } from '@/lib/calendarNow'
 import EventRsvpRow from './EventRsvpRow.vue'
+import { reminderKey } from '@/lib/calendarReminders'
 
 const props = defineProps<{
   event: CalEvent | null
@@ -81,6 +82,15 @@ const durationLabel = computed(() => {
   const m = mins % 60
   return [h ? t('calendar.view.hr', { n: h }) : '', m ? t('calendar.view.min', { n: m }) : ''].filter(Boolean).join(' ')
 })
+
+// Opened from a reminder click: "Snooze 5 min" (the OS notification itself has no
+// buttons). Opening the event from the grid later shows no snooze.
+const snoozable = computed(() =>
+  props.open && !!selected.value && reminderKey(selected.value) === store.reminderOpenedKey,
+)
+watch(() => props.open, (isOpen) => { if (!isOpen) store.clearReminderOpened() })
+// The view can unmount with the panel open (another screen): the next grid open must not offer it.
+onBeforeUnmount(() => store.clearReminderOpened())
 
 const mapsLink = computed(() =>
   selected.value?.location
@@ -205,6 +215,12 @@ function openForAccount(url: string) {
 
       <!-- Only where I can write: on a calendar I just read, Google's `self` guest is its owner, not me. -->
       <EventRsvpRow v-if="canEdit" :event="selected" />
+      <div v-if="snoozable" class="px-3 pt-2">
+        <Button variant="outline" size="sm" class="w-full" @click="store.snoozeReminder(selected)">
+          <AlarmClock class="h-3.5 w-3.5" aria-hidden="true" />
+          {{ t('calendarReminders.snooze') }}
+        </Button>
+      </div>
 
       <!-- Info rows -->
       <div class="flex flex-col gap-1 p-3">

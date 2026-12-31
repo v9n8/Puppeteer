@@ -1,0 +1,17 @@
+{
+  "bell": "Nhắc lịch",
+  "tooltipOn": "Nhắc lịch: trước {lead}",
+  "tooltipOff": "Nhắc lịch: đang tắt",
+  "remindBefore": "Nhắc trước",
+  "leadMin": "{n} phút",
+  "leadHour": "1 giờ",
+  "allDay": "Nhắc sự kiện cả ngày lúc 09:00",
+  "blocked": "Máy đang chặn thông báo của Puppeteer.",
+  "openSettings": "Mở cài đặt",
+  "startsIn": "sau {n} phút | sau {n} phút",
+  "startingNow": "đang bắt đầu",
+  "inProgress": "Đang diễn ra: {title}",
+  "allDayTitle": "Hôm nay: {title}",
+  "allDayBody": "Sự kiện cả ngày",
+  "snooze": "Hoãn 5 phút"
+}

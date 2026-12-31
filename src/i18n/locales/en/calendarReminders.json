@@ -1,0 +1,17 @@
+{
+  "bell": "Calendar reminders",
+  "tooltipOn": "Calendar reminders: {lead} before",
+  "tooltipOff": "Calendar reminders: off",
+  "remindBefore": "Remind",
+  "leadMin": "{n} min",
+  "leadHour": "1 hour",
+  "allDay": "Remind all-day events at 09:00",
+  "blocked": "Your computer is blocking Puppeteer's notifications.",
+  "openSettings": "Open settings",
+  "startsIn": "in {n} minute | in {n} minutes",
+  "startingNow": "starting now",
+  "inProgress": "Happening now: {title}",
+  "allDayTitle": "Today: {title}",
+  "allDayBody": "All-day event",
+  "snooze": "Snooze 5 min"
+}

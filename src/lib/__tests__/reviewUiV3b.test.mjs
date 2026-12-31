@@ -255,7 +255,7 @@ test('UR-37: remaining screens put their explanations behind an InfoTip and drop
   // Lines that only restated the switch label are gone together with their keys.
   const dropped = [
     ['components/calendar/CalendarPicker.vue', 'calendar.view.lunarHint'],
-    ['components/calendar/CalendarOptionsPopover.vue', 'calendar.view.eventRemindersHint'],
+    ['components/calendar/CalendarReminderPopover.vue', 'calendar.view.eventRemindersHint'],
     ['components/prInbox/PrInboxDisplayPopover.vue', 'prInbox.display.hideBotsHint'],
     ['components/flags/FlagColorPopover.vue', 'sessionFlags.color.footer'],
   ]

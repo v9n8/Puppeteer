@@ -105,6 +105,14 @@ export interface AppSettings {
   'calendar.shown_calendars': string
   /** '1' (default): the Calendar grid hides events I declined; '0' shows them faded. Read with `parseHideDeclined` (lib/calendarRsvp.ts). */
   'calendar.hide_declined': string
+  /** Calendar reminders: '0' = off, else on ('' = unset); read with `readReminderSettings` (lib/calendarReminders.ts). */
+  'calendar.reminder_enabled': string
+  /** Minutes a calendar event is reminded before it: '5' | '10' | '15' | '30' | '60' (else 10). */
+  'calendar.reminder_lead_minutes': string
+  /** All-day events reminded at 09:00: '0' = off, else on. */
+  'calendar.remind_all_day': string
+  /** '1' while this machine refused the last calendar reminder (the bell popover's warning). */
+  'calendar.reminder_blocked': string
 }
 
 export const useAppSettingsStore = defineStore('appSettings', () => {

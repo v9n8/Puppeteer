@@ -56,8 +56,8 @@ test('the reminder notification is translated', () => {
   const src = read('components/CalendarReminder.vue')
   assert.match(src, /useI18n\(\)/)
   assert.doesNotMatch(src, /'starting now'|'Event'|starts in/)
-  assert.match(src, /t\('calendar\.reminder\.startingNow'\)/)
-  assert.match(src, /t\('calendar\.reminder\.startsIn', \{ n: mins \}, mins\)/)
+  assert.match(src, /t\('calendarReminders\.startingNow'\)/)
+  assert.match(src, /t\('calendarReminders\.startsIn', \{ n \}, n\)/)
 })
 
 test('save / delete failures show a coded backend error in the UI language', () => {

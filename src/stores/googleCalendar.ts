@@ -15,6 +15,10 @@ import {
   SHOWN_CALENDARS_SETTING, calendarsForBackend, eventsOfShownCalendars, parseShownCalendars, shownCount,
 } from '@/lib/calendarPicker'
 import { HIDE_DECLINED_SETTING, parseHideDeclined, withoutDeclined, type RsvpResponse } from '@/lib/calendarRsvp'
+import {
+  LEGACY_ENABLED_KEY, LEGACY_LEAD_KEY, legacyReminderWrites, readReminderSettings, reminderKey,
+  type ReminderSettingsRaw,
+} from '@/lib/calendarReminders'
 
 /**
  * State for the unified Google Calendar screen. Events for ALL connected
@@ -30,17 +34,14 @@ import { HIDE_DECLINED_SETTING, parseHideDeclined, withoutDeclined, type RsvpRes
 /**
  * Cross-window sync. The Calendar screen lives in its own window
  * (lib/calendarWindow) with its own Pinia, while reminders are scheduled by the
- * main window (CalendarReminder) — so reminder settings and event writes are
- * broadcast for the other window's store to pick up.
+ * main window (CalendarReminder) — so event writes and snoozes are broadcast for
+ * the other window to pick up. Reminder settings are app settings, which every
+ * window re-reads on `settings:changed`.
  */
-export const CALENDAR_REMINDER_SETTINGS = 'calendar:reminder-settings'
 /** Emitted after an event is created / updated / deleted. */
 export const CALENDAR_EVENTS_CHANGED = 'calendar:events-changed'
-
-export interface CalendarReminderSettings {
-  enabled: boolean
-  leadMin: number
-}
+/** "Snooze 5 min" pressed in an event panel; payload: the `CalEvent`. */
+export const CALENDAR_REMINDER_SNOOZE = 'calendar:reminder-snooze'
 
 export interface GoogleAccount {
   id: string
@@ -381,10 +382,11 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
   }
 
   // ── Reminders (app-wide; see CalendarReminder.vue) ────────────────────────
-  const LS_ENABLED = 'puppeteer.calendar.reminderEnabled'
-  const LS_LEAD = 'puppeteer.calendar.reminderLeadMin'
-  const reminderEnabled = ref<boolean>(localStorage.getItem(LS_ENABLED) !== '0')
-  const reminderLeadMin = ref<number>(Number(localStorage.getItem(LS_LEAD)) || 10)
+  /** Read from the app settings, so a change in either window reaches the scheduler. */
+  const reminderSettings = computed(() => readReminderSettings(appSettings.settings))
+  const reminderEnabled = computed(() => reminderSettings.value.enabled)
+  const reminderLeadMin = computed(() => reminderSettings.value.leadMin)
+  const remindAllDay = computed(() => reminderSettings.value.allDay)
   /** Events in the near-term window used to fire reminders (independent of the
    *  currently-viewed range). */
   const reminderEvents = ref<CalEvent[]>([])
@@ -396,30 +398,54 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
   let lastReminderAheadMs: number | null = null
   /** Set by a reminder click → CalendarView opens this event's detail drawer. */
   const requestedEvent = ref<CalEvent | null>(null)
+  /** The occurrence a reminder click opened (`reminderKey`): its panel offers "Snooze 5 min". */
+  const reminderOpenedKey = ref<string | null>(null)
 
-  function setReminderEnabled(v: boolean) {
-    reminderEnabled.value = v
-    localStorage.setItem(LS_ENABLED, v ? '1' : '0')
-    broadcastReminderSettings()
+  /** Save a reminder setting (shown at once); on failure re-read the settings and rethrow for the caller. */
+  async function saveReminderSetting(key: keyof ReminderSettingsRaw, value: string) {
+    if (appSettings.settings) appSettings.settings[key] = value
+    try {
+      await invoke('update_setting', { key, value })
+      void appSettings.notifyChanged([key])
+    } catch (e) {
+      await appSettings.refresh().catch(err => console.warn('[calendar] settings reload failed', err))
+      throw e
+    }
   }
-  function setReminderLeadMin(m: number) {
-    reminderLeadMin.value = m
-    localStorage.setItem(LS_LEAD, String(m))
-    broadcastReminderSettings()
+
+  /** Move the old per-window localStorage values into the app settings, once. */
+  async function migrateLegacyReminderSettings() {
+    let legacy: { enabled: string | null; lead: string | null }
+    try {
+      legacy = { enabled: localStorage.getItem(LEGACY_ENABLED_KEY), lead: localStorage.getItem(LEGACY_LEAD_KEY) }
+    } catch (e) {
+      console.warn('[calendar] old reminder settings unreadable; using the app settings', e)
+      return
+    }
+    if (legacy.enabled === null && legacy.lead === null) return
+    try {
+      // Read first: a key already set (a choice made since) wins over the old value.
+      await appSettings.ensureLoaded()
+      const writes = legacyReminderWrites(appSettings.settings, legacy)
+      for (const [key, value] of Object.entries(writes) as [keyof ReminderSettingsRaw, string][]) {
+        await saveReminderSetting(key, value)
+      }
+      localStorage.removeItem(LEGACY_ENABLED_KEY)
+      localStorage.removeItem(LEGACY_LEAD_KEY)
+    } catch (e) {
+      // The old keys stay, so the next start tries again; a key written meanwhile is kept.
+      console.warn('[calendar] old reminder settings not moved yet', e)
+    }
   }
-  function broadcastReminderSettings() {
-    emit(CALENDAR_REMINDER_SETTINGS, {
-      enabled: reminderEnabled.value,
-      leadMin: reminderLeadMin.value,
-    } satisfies CalendarReminderSettings).catch(() => { /* outside the Tauri shell */ })
+
+  /** "Snooze 5 min": the main window's scheduler reminds this occurrence again. */
+  function snoozeReminder(ev: CalEvent) {
+    emit(CALENDAR_REMINDER_SNOOZE, ev).catch(e => console.warn('[calendar] snooze not delivered', e))
+    reminderOpenedKey.value = null
   }
-  // Another window changed them (localStorage is already written there).
-  listen<CalendarReminderSettings>(CALENDAR_REMINDER_SETTINGS, (e) => {
-    const s = e.payload
-    if (!s) return
-    if (reminderEnabled.value !== s.enabled) reminderEnabled.value = s.enabled
-    if (reminderLeadMin.value !== s.leadMin) reminderLeadMin.value = s.leadMin
-  }).catch(() => { /* outside the Tauri shell */ })
+  function clearReminderOpened() {
+    reminderOpenedKey.value = null
+  }
 
   /** Fetch the small window of events needed to schedule reminders: from ~1 min
    *  ago (clock-skew buffer) to `now + aheadMs`. The caller sizes `aheadMs` to
@@ -456,8 +482,10 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
     }
   }
 
+  /** Only a reminder click opens an event this way (lib/calendarWindow, CalendarWindow). */
   function requestOpenEvent(ev: CalEvent) {
     requestedEvent.value = ev
+    reminderOpenedKey.value = reminderKey(ev)
     if (ev.start && !ev.all_day) anchorDate.value = new Date(ev.start)
   }
   function clearRequestedEvent() {
@@ -837,13 +865,18 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
     setAutoTranslate,
     lunarEnabled,
     setLunarEnabled,
+    reminderSettings,
     reminderEnabled,
     reminderLeadMin,
+    remindAllDay,
     reminderEvents,
     reminderUpdatedAt,
     requestedEvent,
-    setReminderEnabled,
-    setReminderLeadMin,
+    reminderOpenedKey,
+    saveReminderSetting,
+    migrateLegacyReminderSettings,
+    snoozeReminder,
+    clearReminderOpened,
     loadReminderEvents,
     requestOpenEvent,
     clearRequestedEvent,

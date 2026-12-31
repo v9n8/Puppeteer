@@ -44,6 +44,10 @@
     "core:window:allow-set-ignore-cursor-events",
     "opener:default",
     {
+      "identifier": "opener:allow-open-url",
+      "allow": [{ "url": "x-apple.systempreferences:com.apple.preference.notifications" }]
+    },
+    {
       "identifier": "opener:allow-open-path",
       "allow": [{ "path": "$HOME/**" }, { "path": "$HOME/.puppeteer/**" }, { "path": "$HOME/.puppeteer-dev/**" }]
     },

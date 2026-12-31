@@ -5,28 +5,37 @@ import { isPermissionGranted, requestPermission } from '@tauri-apps/plugin-notif
 import { invoke } from '@/lib/tauri'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { useGoogleCalendarStore, CALENDAR_EVENTS_CHANGED, type CalEvent } from '@/stores/googleCalendar'
+import {
+  useGoogleCalendarStore, CALENDAR_EVENTS_CHANGED, CALENDAR_REMINDER_SNOOZE, type CalEvent,
+} from '@/stores/googleCalendar'
+import { useAppSettingsStore } from '@/stores/appSettings'
 import { openCalendar } from '@/lib/calendarWindow'
-import { parseEventTime } from '@/lib/calendar'
+import {
+  FETCH_INTERVAL_MS, REMINDER_BLOCKED_SETTING, addSnooze, blockedFlagAfter, needsRefetch, nextTickDelay,
+  planCalendarReminders, reminderKey, reminderText, shouldAskPermission, type Snooze,
+} from '@/lib/calendarReminders'
 
 /**
- * Headless, app-wide calendar reminder scheduler. Renders nothing. It keeps a
- * near-term window of events refreshed (independent of whether the Calendar
- * screen is open) and fires a native OS notification when a timed event is about
- * to start (within the configured lead time). Clicking the notification focuses
- * the Calendar window and opens that event's detail drawer there.
+ * Headless, app-wide calendar reminder scheduler (main window). Renders nothing. It
+ * keeps a near-term window of events refreshed (whether or not the Calendar screen is
+ * open) and fires a native OS notification per occurrence, following the timing rules
+ * of lib/calendarReminders.ts: when the lead window opens; at once for an event already
+ * inside it or in progress that was not reminded yet (the app just opened, the machine
+ * just woke); all-day events at 09:00; never a declined one. Timers stop while the
+ * machine sleeps, so it never waits longer than a minute before reading the wall clock
+ * again (window focus does too). A "Snooze 5 min" from an event panel arrives as an
+ * app event. Clicking the notification opens that event's panel in the Calendar.
  */
 
 const store = useGoogleCalendarStore()
+const appSettings = useAppSettingsStore()
 const { t } = useI18n()
 
-const FETCH_INTERVAL_MS = 15 * 60 * 1000 // re-pull the reminder window every 15 min
 const SAFETY_MARGIN_MS = 5 * 60 * 1000 // extra buffer so a late/failed fetch can't miss a reminder
 
 /** How far ahead each fetch must look: enough to cover up to the next refetch
  *  plus the lead time (+ margin), so every reminder due before the next fetch is
- *  already loaded. Kept small on purpose — the huge window was redundant given
- *  the periodic refetch. */
+ *  already loaded. */
 function lookaheadMs(): number {
   return Math.max(0, store.reminderLeadMin) * 60 * 1000 + FETCH_INTERVAL_MS + SAFETY_MARGIN_MS
 }
@@ -35,146 +44,188 @@ function lookaheadMs(): number {
 // data is refreshed from ANY source (our own fetch OR a Calendar-screen fetch),
 // so a view refetch defers the redundant background fetch.
 let fetchTimer: number | null = null
-// Event-driven: instead of polling every N seconds, we setTimeout to the exact
-// next due moment. No periodic wake-ups → negligible idle cost.
+// One timer to the next due moment, never longer than a minute (wake check).
 let dueTimer: number | null = null
-let unlistenClick: UnlistenFn | null = null
-let unlistenChanged: UnlistenFn | null = null
-let permissionGranted = false
-// Keyed by `${id}|${start}` so each occurrence alerts at most once per session.
+let lastFetchAttemptAt = 0
+let permissionAsked = false
+let unmounted = false
+const unlisten: UnlistenFn[] = []
+// Keyed by `reminderKey` so each occurrence alerts at most once per session.
 const notified = new Set<string>()
+let snoozes: Snooze<CalEvent>[] = []
+// What each shown notification was about, for its click once the window moved on.
+const shown = new Map<string, CalEvent>()
 
-function fmtTime(d: Date): string {
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+function clearTimers() {
+  if (fetchTimer) window.clearTimeout(fetchTimer)
+  if (dueTimer) window.clearTimeout(dueTimer)
+  fetchTimer = null
+  dueTimer = null
 }
 
-/** (Re)arm the background refetch timer. */
+/** (Re)arm the background refetch timer (not once unmounted or switched off). */
 function scheduleFetch() {
   if (fetchTimer) window.clearTimeout(fetchTimer)
+  fetchTimer = null
+  if (unmounted || !store.reminderEnabled) return
   fetchTimer = window.setTimeout(() => void refresh(), FETCH_INTERVAL_MS)
 }
 
+/** Unmounted (feature off) or reminders switched off while `refresh()` awaited. */
+function stopped(): boolean {
+  return unmounted || !store.reminderEnabled
+}
+
+/** Ask the OS once per session, and only when a reminder can follow. */
+async function askPermissionOnce() {
+  if (permissionAsked || !shouldAskPermission(store.accounts.length, store.reminderEnabled)) return
+  permissionAsked = true
+  try {
+    if (!(await isPermissionGranted()) && !stopped()) await requestPermission()
+  } catch (e) {
+    console.warn('[CalendarReminder] notification permission request failed', e)
+  }
+}
+
 async function refresh() {
-  if (!store.reminderEnabled) return
+  if (stopped()) return
+  // Set first so a machine without an account or network looks again in 15 min, not every tick.
+  lastFetchAttemptAt = Date.now()
   if (!store.accounts.length) await store.fetchAccounts()
-  if (!store.accounts.length) return
+  if (stopped()) return
+  if (!store.accounts.length) {
+    scheduleFetch()
+    return
+  }
+  await askPermissionOnce()
+  if (stopped()) return
   // loadReminderEvents bumps reminderUpdatedAt on success → the watcher below
-  // reschedules notifications and the fetch timer. Always (re)arm the fetch
-  // timer here too so a failed fetch still retries.
+  // re-plans and resets the fetch timer. Always (re)arm both here too so a failed
+  // fetch still retries and still reminds from the window it already has.
   await store.loadReminderEvents(lookaheadMs())
+  if (stopped()) return
   scheduleFetch()
+  plan()
 }
 
-/** Fire notifications for every event currently within the lead window. */
-function fireDue() {
-  if (!store.reminderEnabled || !permissionGranted) return
-  const now = Date.now()
-  const leadMs = Math.max(0, store.reminderLeadMin) * 60 * 1000
-  for (const ev of store.reminderEvents) {
-    if (ev.all_day) continue // all-day events have no precise trigger time
-    const startMs = parseEventTime(ev).start.getTime()
-    if (startMs < now || startMs > now + leadMs) continue
-    const key = `${ev.id}|${ev.start}`
-    if (notified.has(key)) continue
-    notified.add(key)
+function words() {
+  return {
+    startsIn: (n: number) => t('calendarReminders.startsIn', { n }, n),
+    startingNow: t('calendarReminders.startingNow'),
+    inProgress: (title: string) => t('calendarReminders.inProgress', { title }),
+    allDayTitle: (title: string) => t('calendarReminders.allDayTitle', { title }),
+    allDayBody: t('calendarReminders.allDayBody'),
+    noTitle: t('calendar.noTitle'),
+  }
+}
 
-    const start = parseEventTime(ev).start
-    const mins = Math.max(0, Math.round((startMs - now) / 60000))
-    const when = mins <= 0 ? t('calendar.reminder.startingNow') : t('calendar.reminder.startsIn', { n: mins }, mins)
-    const body = `${fmtTime(start)} · ${when}${ev.account_label ? ` · ${ev.account_label}` : ''}`
+/** The bell popover's "blocked" strip follows the last show attempt. */
+function noteShowResult(failure: { error: unknown } | null) {
+  const next = blockedFlagAfter(appSettings.settings?.[REMINDER_BLOCKED_SETTING], failure)
+  if (next === null) return
+  store.saveReminderSetting(REMINDER_BLOCKED_SETTING, next)
+    .catch(e => console.warn('[CalendarReminder] blocked flag not saved', e))
+}
+
+/** Fire what is due now and arm the timer for the next look. */
+function plan() {
+  if (dueTimer) window.clearTimeout(dueTimer)
+  dueTimer = null
+  if (unmounted || !store.reminderEnabled || !store.accounts.length) return
+  const now = Date.now()
+  const due = planCalendarReminders(store.reminderEvents, store.reminderSettings, notified, snoozes, now)
+  snoozes = snoozes.filter(s => s.at > now)
+  for (const d of due.fireNow) {
+    // Marked before the call answers: a failed show is not retried every minute.
+    notified.add(reminderKey(d.event))
+    shown.set(d.event.id, d.event)
     invoke('show_calendar_reminder', {
-      title: ev.title || t('calendar.noTitle'),
-      body,
-      eventId: ev.id,
-    }).catch(() => { /* ignore — best-effort */ })
+      ...reminderText(d, words()),
+      eventId: d.event.id,
+      openLabel: t('runNotify.open'),
+    })
+      .then(() => noteShowResult(null))
+      .catch((error: unknown) => {
+        console.warn('[CalendarReminder] reminder not shown', error)
+        noteShowResult({ error })
+      })
   }
+  dueTimer = window.setTimeout(tick, nextTickDelay(due.nextAt, now))
 }
 
-/** Delay (ms) until the soonest not-yet-notified event enters its lead window,
- *  or null when there's nothing left to remind. */
-function nextDelayMs(): number | null {
-  if (!store.reminderEnabled || !permissionGranted) return null
-  const now = Date.now()
-  const leadMs = Math.max(0, store.reminderLeadMin) * 60 * 1000
-  let soonest = Infinity
-  for (const ev of store.reminderEvents) {
-    if (ev.all_day) continue
-    const startMs = parseEventTime(ev).start.getTime()
-    if (startMs < now) continue // already started
-    const key = `${ev.id}|${ev.start}`
-    if (notified.has(key)) continue
-    // Trigger = lead window opens; if already inside it, due immediately.
-    const trigger = Math.max(now, startMs - leadMs)
-    if (trigger < soonest) soonest = trigger
-  }
-  return soonest === Infinity ? null : Math.max(0, soonest - now)
+/** Timer or focus: after a long sleep the window is stale, so pull it again first. */
+function tick() {
+  if (needsRefetch(lastFetchAttemptAt, Date.now())) void refresh()
+  else plan()
 }
 
-/** (Re)arm a single timer for the exact next due moment. */
-function scheduleNext() {
-  if (dueTimer) {
-    window.clearTimeout(dueTimer)
-    dueTimer = null
+async function listenTo<T>(event: string, handler: (payload: T) => void) {
+  try {
+    const off = await listen<T>(event, e => handler(e.payload))
+    if (unmounted) off()
+    else unlisten.push(off)
+  } catch (e) {
+    console.debug(`[CalendarReminder] no event bridge for ${event}`, e)
   }
-  const delay = nextDelayMs()
-  if (delay === null) return
-  // Cap so a long wait still re-evaluates periodically (the 5-min refresh also
-  // reschedules when data changes).
-  dueTimer = window.setTimeout(() => {
-    fireDue()
-    scheduleNext()
-  }, Math.min(delay, FETCH_INTERVAL_MS))
 }
 
 onMounted(async () => {
+  // The settings decide whether anything runs: read them before the first plan.
   try {
-    permissionGranted = await isPermissionGranted()
-    if (!permissionGranted) permissionGranted = (await requestPermission()) === 'granted'
-  } catch {
-    permissionGranted = false
+    await appSettings.ensureLoaded()
+  } catch (e) {
+    console.warn('[CalendarReminder] app settings not loaded; reminders use their defaults', e)
   }
+  await store.migrateLegacyReminderSettings()
 
   // Native click routing (the plugin's onAction never fires on desktop; the Rust
   // side emits this event carrying the event id).
-  try {
-    unlistenClick = await listen<{ eventId?: string }>('calendar-reminder-clicked', (e) => {
-      const id = e.payload?.eventId
-      if (!id) {
-        getCurrentWindow().setFocus().catch(() => {})
-        return
-      }
-      const ev: CalEvent | undefined = store.reminderEvents.find(x => x.id === id)
-      openCalendar({ event: ev }).catch((err) => console.error('[CalendarReminder] cannot open Calendar', err))
-    })
-  } catch {
-    unlistenClick = null
-  }
+  await listenTo<{ eventId?: string } | null>('calendar-reminder-clicked', (payload) => {
+    const id = payload?.eventId
+    if (!id) {
+      getCurrentWindow().setFocus().catch(e => console.warn('[CalendarReminder] cannot focus', e))
+      return
+    }
+    const ev: CalEvent | undefined = store.reminderEvents.find(x => x.id === id) ?? shown.get(id)
+    openCalendar({ event: ev }).catch((err) => console.error('[CalendarReminder] cannot open Calendar', err))
+  })
 
   // An event was written in the Calendar window (its own store): re-pull the
   // reminder window now rather than at the next 15-min refetch.
+  await listenTo(CALENDAR_EVENTS_CHANGED, () => void refresh())
+
+  await listenTo<CalEvent | null>(CALENDAR_REMINDER_SNOOZE, (ev) => {
+    if (!ev?.id) return
+    snoozes = addSnooze(snoozes, ev, Date.now())
+    plan()
+  })
+
   try {
-    unlistenChanged = await listen(CALENDAR_EVENTS_CHANGED, () => void refresh())
-  } catch {
-    unlistenChanged = null
+    const off = await getCurrentWindow().onFocusChanged(({ payload: focused }) => {
+      if (focused) tick()
+    })
+    if (unmounted) off()
+    else unlisten.push(off)
+  } catch (e) {
+    console.debug('[CalendarReminder] not in a Tauri window', e)
   }
 
   await refresh()
 })
 
 onBeforeUnmount(() => {
-  if (fetchTimer) window.clearTimeout(fetchTimer)
-  if (dueTimer) window.clearTimeout(dueTimer)
-  unlistenClick?.()
-  unlistenChanged?.()
+  unmounted = true
+  clearTimers()
+  for (const off of unlisten.splice(0)) off()
 })
 
 // Whenever the reminder data is refreshed — by our own fetch OR reused from a
-// Calendar-screen fetch — reschedule notifications AND reset the fetch countdown
-// so a fresh view fetch defers the next redundant background fetch.
+// Calendar-screen fetch — re-plan AND reset the fetch countdown so a fresh view
+// fetch defers the next redundant background fetch.
 watch(
   () => store.reminderUpdatedAt,
   () => {
-    scheduleNext()
+    plan()
     scheduleFetch()
   },
 )
@@ -183,17 +234,14 @@ watch(
 watch(
   () => store.reminderEnabled,
   (on) => {
-    if (on) {
-      void refresh()
-    } else {
-      if (fetchTimer) window.clearTimeout(fetchTimer)
-      if (dueTimer) window.clearTimeout(dueTimer)
-    }
+    if (on) void refresh()
+    else clearTimers()
   },
 )
 
-// Lead time affects the fetch window and trigger points → refetch + reschedule.
+// Lead time affects the fetch window and trigger points → refetch + re-plan.
 watch(() => store.reminderLeadMin, () => void refresh())
+watch(() => store.remindAllDay, () => plan())
 </script>
 
 <template>
