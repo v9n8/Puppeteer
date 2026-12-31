@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { intlLocale } from '@/lib/dateValue'
 import { useActivatedRefresh } from '@/composables/useActivatedRefresh'
 import { useRouter } from 'vue-router'
 import { useEventListener } from '@vueuse/core'
@@ -17,6 +16,9 @@ import { useToast } from '@/composables/useToast'
 import { backendErrorText } from '@/lib/backendError'
 import CalendarWeekGrid from '@/components/calendar/CalendarWeekGrid.vue'
 import CalendarMonthGrid from '@/components/calendar/CalendarMonthGrid.vue'
+import CalendarAgenda from '@/components/calendar/CalendarAgenda.vue'
+import MonthPickerPopover from '@/components/calendar/MonthPickerPopover.vue'
+import QuickCreatePopover from '@/components/calendar/QuickCreatePopover.vue'
 import EventEditorModal from '@/components/calendar/EventEditorModal.vue'
 import CalendarHeaderControls from '@/components/calendar/CalendarHeaderControls.vue'
 import CalendarNavControls from '@/components/calendar/CalendarNavControls.vue'
@@ -45,12 +47,8 @@ const props = withDefaults(defineProps<{
 
 const store = useGoogleCalendarStore()
 const appSettings = useAppSettingsStore()
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const router = useRouter()
-
-// Map the app locale to a JS BCP-47 tag so Intl date formatting (weekday /
-// month names) localizes together with the rest of the UI copy.
-const jsLocale = computed(() => intlLocale(locale.value))
 const { toast } = useToast()
 
 onMounted(async () => {
@@ -102,6 +100,8 @@ const editorOpen = ref(false)
 const editorMode = ref<'create' | 'edit'>('create')
 const editorEvent = ref<CalEvent | null>(null)
 const editorDefaultStart = ref<Date | null>(null)
+const editorDefaultTitle = ref('')
+const editorDefaultCalendar = ref('')
 
 const hasWritableCalendar = computed(() => store.writableCalendars.length > 0)
 
@@ -115,10 +115,13 @@ const canEditSelected = computed(
     ),
 )
 
-function openCreate(defaultStart?: Date) {
+/** `fromQuickCreate`: the title and calendar quick create had, kept in the editor. */
+function openCreate(defaultStart?: Date, fromQuickCreate?: { title: string; calendar: string }) {
   editorMode.value = 'create'
   editorEvent.value = null
   editorDefaultStart.value = defaultStart ?? null
+  editorDefaultTitle.value = fromQuickCreate?.title ?? ''
+  editorDefaultCalendar.value = fromQuickCreate?.calendar ?? ''
   editorOpen.value = true
 }
 
@@ -128,22 +131,37 @@ useCalendarKeys(action => {
   if (action === 'prev') store.step(-1)
   else if (action === 'next') store.step(1)
   else if (action === 'today') store.today()
+  // A narrow window has no Week / Month (it always lists): the stored choice stays.
+  else if ((action === 'week' || action === 'month') && store.displayMode === 'agenda') return
   else if (action === 'week') store.setViewMode('week')
   else if (action === 'month') store.setViewMode('month')
   else if (hasWritableCalendar.value && !editorOpen.value) openCreate()
 })
 
-/** Empty-cell click from a grid — only when a writable calendar exists. */
-function onGridCreate(start: Date) {
+// ── Quick create (double-click / Enter on an empty slot of a grid) ──
+const quickCreate = ref<{ start: Date; anchor: HTMLElement } | null>(null)
+
+/** Only when a writable calendar exists. */
+function onGridQuickCreate(request: { start: Date; anchor: HTMLElement }) {
   if (!hasWritableCalendar.value) return
-  openCreate(start)
+  quickCreate.value = request
 }
+
+function onQuickCreateMore(p: { start: Date; title: string; calendar: string }) {
+  quickCreate.value = null
+  openCreate(p.start, { title: p.title, calendar: p.calendar })
+}
+
+// The grid it is anchored to goes away when the window turns narrow (or the view changes).
+watch(() => store.displayMode, () => { quickCreate.value = null })
 
 function openEdit() {
   if (!selected.value) return
   editorMode.value = 'edit'
   editorEvent.value = selected.value
   editorDefaultStart.value = null
+  editorDefaultTitle.value = ''
+  editorDefaultCalendar.value = ''
   detailOpen.value = false
   editorOpen.value = true
 }
@@ -182,17 +200,10 @@ watch(
   () => { if (store.autoTranslate) void store.translateVisible(targetLang.value) },
 )
 
-// Range label for the toolbar.
-const rangeLabel = computed(() => {
-  const { start } = store.rangeBounds
-  if (store.viewMode === 'month') {
-    return store.anchorDate.toLocaleDateString(jsLocale.value, { month: 'long', year: 'numeric' })
-  }
-  const end = new Date(start)
-  end.setDate(end.getDate() + 6)
-  const fmt = (d: Date) => d.toLocaleDateString(jsLocale.value, { month: 'short', day: 'numeric' })
-  return `${fmt(start)} – ${fmt(end)}, ${end.getFullYear()}`
-})
+const emptyText = computed(() =>
+  store.displayMode === 'agenda' ? t('calendarViews.agenda.empty')
+    : store.displayMode === 'month' ? t('calendarSync.emptyMonth') : t('calendarSync.emptyWeek'),
+)
 
 const displayState = computed(() =>
   calendarDisplayState({
@@ -270,9 +281,7 @@ function goSettings() {
         <BetaBadge />
         <template v-if="store.accounts.length">
           <CalendarNavControls />
-          <span class="text-md font-medium text-muted-foreground truncate">
-            {{ rangeLabel }}
-          </span>
+          <MonthPickerPopover />
         </template>
       </template>
       <template #actions>
@@ -341,9 +350,7 @@ function goSettings() {
           class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center"
         >
           <div class="pointer-events-auto flex flex-col items-center gap-2 rounded-lg border border-border bg-card px-6 py-4 shadow-sm">
-            <p class="text-sm font-medium">
-              {{ store.viewMode === 'month' ? t('calendarSync.emptyMonth') : t('calendarSync.emptyWeek') }}
-            </p>
+            <p class="text-sm font-medium">{{ emptyText }}</p>
             <p v-if="store.hiddenCalendarCount" class="text-xs text-muted-foreground">
               {{ t('calendarPicker.hiddenCalendars', { n: store.hiddenCalendarCount }, store.hiddenCalendarCount) }} ·
               <button
@@ -358,16 +365,26 @@ function goSettings() {
               <Plus class="h-3.5 w-3.5" />
               {{ t('calendar.editor.create') }}
             </Button>
+            <p v-if="hasWritableCalendar && store.displayMode !== 'agenda'" class="text-xs text-muted-foreground">
+              {{ t('calendarViews.quickCreateHint') }}
+            </p>
           </div>
         </div>
+        <CalendarAgenda
+          v-if="store.displayMode === 'agenda'"
+          :events="store.displayEvents"
+          :bounds="store.rangeBounds"
+          :color-for="store.colorFor"
+          @select="openEvent"
+        />
         <CalendarWeekGrid
-          v-if="store.viewMode === 'week'"
+          v-else-if="store.displayMode === 'week'"
           :anchor-date="store.anchorDate"
           :events="store.displayEvents"
           :color-for="store.colorFor"
-          :show-lunar="store.lunarEnabled"
+          :can-create="hasWritableCalendar"
           @select="openEvent"
-          @create-at="onGridCreate"
+          @quick-create="onGridQuickCreate"
         />
         <CalendarMonthGrid
           v-else
@@ -375,9 +392,11 @@ function goSettings() {
           :events="store.displayEvents"
           :color-for="store.colorFor"
           :show-lunar="store.lunarEnabled"
+          :can-create="hasWritableCalendar"
           @select="openEvent"
           @more-click="onMoreClick"
-          @create-at="onGridCreate"
+          @quick-create="onGridQuickCreate"
+          @open-week="d => store.goToDate(d, 'week')"
         />
       </div>
     </div>
@@ -409,7 +428,12 @@ function goSettings() {
       :mode="editorMode"
       :event="editorEvent"
       :default-start="editorDefaultStart"
+      :default-title="editorDefaultTitle"
+      :default-calendar="editorDefaultCalendar"
       @close="editorOpen = false"
     />
+
+    <!-- Quick create, anchored at the slot that asked for it -->
+    <QuickCreatePopover :request="quickCreate" @close="quickCreate = null" @more-details="onQuickCreateMore" />
   </div>
 </template>

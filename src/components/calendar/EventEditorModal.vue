@@ -26,6 +26,7 @@ import { useToast } from '@/composables/useToast'
 import { backendErrorText } from '@/lib/backendError'
 import { parseEventTime, fmtLocal, addDays } from '@/lib/calendar'
 import { attendeeEmails, reminderRows, guestAndReminderPatch } from '@/lib/calendarEdit'
+import { splitCalendarKey } from '@/lib/calendarQuickCreate'
 import {
   defaultSendUpdates,
   guestEmails,
@@ -46,6 +47,10 @@ const props = defineProps<{
   event?: CalEvent | null
   /** Prefill start when creating from a clicked empty grid cell. */
   defaultStart?: Date | null
+  /** Create mode: the title typed in quick create. */
+  defaultTitle?: string
+  /** Create mode: `"<accountId>|<calendarId>"` quick create was going to use; ignored when not writable. */
+  defaultCalendar?: string
 }>()
 
 const emit = defineEmits<{
@@ -190,6 +195,14 @@ function reset() {
     form.endDate = fmtLocal(end)
     form.endTime = hhmm(end)
   }
+
+  // From quick create: keep what was typed and the calendar it showed.
+  const cal = props.defaultCalendar ? splitCalendarKey(props.defaultCalendar) : null
+  if (cal && store.writableCalendars.some(c => c.account_id === cal.accountId && c.calendar_id === cal.calendarId)) {
+    form.accountId = cal.accountId
+    form.calendarId = cal.calendarId
+  }
+  if (props.defaultTitle) form.title = props.defaultTitle
 }
 
 watch(

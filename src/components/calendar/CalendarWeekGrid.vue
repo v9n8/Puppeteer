@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { CalEvent } from '@/stores/googleCalendar'
-import { startOfWeek, addDays, sameDay, minutesOfDay, parseEventTime, readableTextOn } from '@/lib/calendar'
-import { lunarInfo } from '@/lib/lunar'
+import { startOfWeek, addDays, sameDay, parseEventTime, readableTextOn } from '@/lib/calendar'
 import { isOngoing, nowLineTop } from '@/lib/calendarNow'
-import { allDayByDay } from '@/lib/calendarAllDay'
+import { dayCoverage, moveSlot, timedSegments } from '@/lib/calendarViews'
 import { WEEKDAY_KEYS, weekdayOrder } from '@/lib/calendarGrid'
+import { intlLocale } from '@/lib/dateValue'
 import { useWeekStart } from '@/composables/useWeekStart'
 import { useMinuteClock } from '@/composables/useMinuteClock'
 import { isDeclined } from '@/lib/calendarRsvp'
@@ -15,29 +15,21 @@ const props = defineProps<{
   anchorDate: Date
   events: CalEvent[]
   colorFor: (accountId: string) => string
-  showLunar?: boolean
+  /** A writable calendar exists: the empty hours are quick-create buttons, else plain lines. */
+  canCreate: boolean
 }>()
 
 const emit = defineEmits<{
   select: [ev: CalEvent]
-  createAt: [date: Date]
+  /** Double-click or Enter on an empty hour: quick create there, anchored at that slot. */
+  quickCreate: [payload: { start: Date; anchor: HTMLElement }]
 }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const titleOf = (ev: CalEvent) => ev.title || t('calendar.noTitle')
 
 const HOUR_HEIGHT = 44 // px per hour
-
-/** Click an empty spot in a day column → create an event at that hour. */
-function onColumnClick(day: Date, e: MouseEvent) {
-  const col = e.currentTarget as HTMLElement
-  const y = e.clientY - col.getBoundingClientRect().top
-  const hour = Math.max(0, Math.min(23, Math.floor(y / HOUR_HEIGHT)))
-  const start = new Date(day)
-  start.setHours(hour, 0, 0, 0)
-  emit('createAt', start)
-}
 const HOURS = Array.from({ length: 24 }, (_, i) => i)
 const weekStart = useWeekStart()
 const WEEKDAYS = computed(() => weekdayOrder(weekStart.value).map(d => t(`calendar.week.${WEEKDAY_KEYS[d]}`)))
@@ -62,8 +54,10 @@ const parsed = computed<Parsed[]>(() =>
   props.events.map(ev => ({ ev, ...parseEventTime(ev) })),
 )
 
-// ── All-day events: shown in the header strip, on each covered day of the week ──
-const allDayCells = computed(() => allDayByDay(parsed.value, weekDays.value))
+// Every event on each day it covers: all-day ones in the header strip, timed ones as
+// one block per day (an event past midnight shows on both days).
+const coverage = computed(() => dayCoverage(parsed.value, weekDays.value))
+const allDayCells = computed(() => coverage.value.map(list => list.filter(p => p.allDay)))
 
 // ── Timed events: positioned blocks with overlap-aware lane packing ──
 interface Block {
@@ -75,44 +69,48 @@ interface Block {
   widthPct: number
 }
 
-function timedBlocks(day: Date): Block[] {
-  const items = parsed.value
-    .filter(p => !p.allDay && sameDay(p.start, day))
-    .sort((a, b) => a.start.getTime() - b.start.getTime())
+interface Piece {
+  it: Parsed
+  startMin: number
+  endMin: number
+}
+
+function timedBlocks(dayIndex: number): Block[] {
+  const day = weekDays.value[dayIndex]
+  const items: Piece[] = coverage.value[dayIndex]
+    .filter(p => !p.allDay)
+    .map(it => ({ it, ...timedSegments(it, day) }))
+    .sort((a, b) => a.startMin - b.startMin)
   if (!items.length) return []
 
-  // Split into clusters of transitively-overlapping events.
+  // Split into clusters of transitively-overlapping pieces (minutes of this day).
   const blocks: Block[] = []
-  let cluster: Parsed[] = []
+  let cluster: Piece[] = []
   let clusterEnd = 0
 
   const flush = () => {
     if (!cluster.length) return
-    // Assign each event to the first free lane.
+    // Assign each piece to the first free lane.
     const laneEnds: number[] = []
-    const laneOf = new Map<Parsed, number>()
-    for (const it of cluster) {
-      const s = it.start.getTime()
-      let lane = laneEnds.findIndex(end => end <= s)
+    const laneOf = new Map<Piece, number>()
+    for (const pc of cluster) {
+      let lane = laneEnds.findIndex(end => end <= pc.startMin)
       if (lane === -1) {
         lane = laneEnds.length
         laneEnds.push(0)
       }
-      laneEnds[lane] = it.end.getTime()
-      laneOf.set(it, lane)
+      laneEnds[lane] = pc.endMin
+      laneOf.set(pc, lane)
     }
     const lanes = laneEnds.length
-    for (const it of cluster) {
-      const startMin = minutesOfDay(it.start)
-      const endMin = it.end.getTime() > it.start.getTime()
-        ? Math.min(24 * 60, minutesOfDay(it.start) + (it.end.getTime() - it.start.getTime()) / 60000)
-        : startMin + 30
-      const lane = laneOf.get(it)!
+    for (const pc of cluster) {
+      const lane = laneOf.get(pc)!
       blocks.push({
-        ev: it.ev,
-        start: it.start,
-        top: (startMin / 60) * HOUR_HEIGHT,
-        height: Math.max(14, ((endMin - startMin) / 60) * HOUR_HEIGHT),
+        ev: pc.it.ev,
+        // The label keeps the real start, also on the day after midnight.
+        start: pc.it.start,
+        top: (pc.startMin / 60) * HOUR_HEIGHT,
+        height: Math.max(14, ((pc.endMin - pc.startMin) / 60) * HOUR_HEIGHT),
         leftPct: (lane / lanes) * 100,
         widthPct: 100 / lanes,
       })
@@ -121,13 +119,56 @@ function timedBlocks(day: Date): Block[] {
     clusterEnd = 0
   }
 
-  for (const it of items) {
-    if (cluster.length && it.start.getTime() >= clusterEnd) flush()
-    cluster.push(it)
-    clusterEnd = Math.max(clusterEnd, it.end.getTime())
+  for (const pc of items) {
+    if (cluster.length && pc.startMin >= clusterEnd) flush()
+    cluster.push(pc)
+    clusterEnd = Math.max(clusterEnd, pc.endMin)
   }
   flush()
   return blocks
+}
+
+// ── Empty hour slots: double-click / Enter = quick create; one Tab stop, arrows move ──
+// Slot index = hour * 7 + day column, so ↑/↓ change the hour and ←/→ the day.
+const slotsEl = ref<HTMLElement | null>(null)
+const focusSlot = ref<number | null>(null)
+const tabSlot = computed(() => {
+  if (focusSlot.value !== null) return focusSlot.value
+  const todayCol = weekDays.value.findIndex(d => sameDay(d, today.value))
+  return 9 * 7 + Math.max(0, todayCol)
+})
+
+function slotStart(day: Date, hour: number): Date {
+  const start = new Date(day)
+  start.setHours(hour, 0, 0, 0)
+  return start
+}
+
+// One formatter for the 168 slot names (they re-render with the minute clock).
+const slotFormat = computed(() => new Intl.DateTimeFormat(intlLocale(locale.value), {
+  weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
+}))
+
+function slotLabel(day: Date, hour: number): string {
+  return t('calendarViews.slotLabel', { when: slotFormat.value.format(slotStart(day, hour)) })
+}
+
+function quickCreateAt(day: Date, hour: number, e: Event) {
+  emit('quickCreate', { start: slotStart(day, hour), anchor: e.currentTarget as HTMLElement })
+}
+
+function onSlotKey(index: number, day: Date, hour: number, e: KeyboardEvent) {
+  if (e.key === 'Enter') {
+    e.preventDefault()
+    if (!e.repeat) quickCreateAt(day, hour, e)
+    return
+  }
+  const next = moveSlot(index, e.key, 7, 24, false)
+  if (next === null) return
+  // Taken here, so the window's ←/→ do not also change the week.
+  e.preventDefault()
+  focusSlot.value = next
+  void nextTick(() => slotsEl.value?.querySelector<HTMLElement>(`[data-slot="${next}"]`)?.focus())
 }
 
 function nowLabel() {
@@ -146,7 +187,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="flex flex-col h-full">
+  <div class="flex flex-col h-full select-none">
     <!-- Day header + all-day strip -->
     <div class="flex shrink-0 border-b border-border">
       <div class="w-14 shrink-0" />
@@ -161,11 +202,6 @@ onMounted(() => {
             class="inline-grid h-[26px] min-w-[26px] place-items-center rounded-full text-md font-semibold"
             :class="sameDay(d, today) ? 'bg-primary text-primary-foreground' : ''"
           >{{ d.getDate() }}</span>
-          <span
-            v-if="showLunar"
-            class="text-xs leading-none tabular-nums"
-            :class="lunarInfo(d).highlight ? 'font-semibold text-destructive' : 'text-muted-foreground'"
-          >{{ lunarInfo(d).label }}</span>
         </div>
       </div>
     </div>
@@ -216,20 +252,37 @@ onMounted(() => {
         </div>
 
         <!-- Day columns -->
-        <div class="grid grid-cols-7 flex-1">
+        <div ref="slotsEl" class="grid grid-cols-7 flex-1">
           <div
             v-for="(d, i) in weekDays"
             :key="i"
-            class="relative border-l border-border cursor-pointer"
-            @click="onColumnClick(d, $event)"
+            class="relative border-l border-border"
           >
-            <!-- hour lines -->
-            <div
-              v-for="h in HOURS"
-              :key="h"
-              class="border-b border-border/30"
-              :style="{ height: `${HOUR_HEIGHT}px` }"
-            />
+            <!-- hour slots (a single click does nothing: no event made by mistake) -->
+            <template v-if="canCreate">
+              <button
+                v-for="h in HOURS"
+                :key="h"
+                type="button"
+                :data-slot="h * 7 + i"
+                :tabindex="h * 7 + i === tabSlot ? 0 : -1"
+                :aria-label="slotLabel(d, h)"
+                class="block w-full border-b border-border/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                :style="{ height: `${HOUR_HEIGHT}px` }"
+                @dblclick="quickCreateAt(d, h, $event)"
+                @keydown="onSlotKey(h * 7 + i, d, h, $event)"
+                @focus="focusSlot = h * 7 + i"
+              />
+            </template>
+            <!-- Nothing writable: hour lines only, no control that could not act -->
+            <template v-else>
+              <div
+                v-for="h in HOURS"
+                :key="h"
+                class="border-b border-border/30"
+                :style="{ height: `${HOUR_HEIGHT}px` }"
+              />
+            </template>
             <!-- now line -->
             <div
               v-if="sameDay(d, today)"
@@ -241,7 +294,7 @@ onMounted(() => {
             </div>
             <!-- event blocks -->
             <button
-              v-for="b in timedBlocks(d)"
+              v-for="b in timedBlocks(i)"
               :key="b.ev.id + b.ev.calendar_id"
               type="button"
               class="absolute overflow-hidden rounded px-1 py-0.5 text-left text-2xs leading-tight hover:brightness-110 transition"

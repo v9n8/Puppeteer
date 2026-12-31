@@ -1,0 +1,27 @@
+{
+  "slotLabel": "Tạo nhanh lúc {when}",
+  "openWeek": "Xem tuần {date}",
+  "quickCreateHint": "Nhấp đúp vào chỗ trống để tạo nhanh",
+  "dayMonth": "{d}/{m}",
+  "periodMonth": "{month}, {year}",
+  "periodRange": "{start} – {end}",
+  "monthPicker": {
+    "label": "Chọn tháng",
+    "shown": "{date}, đang xem"
+  },
+  "quickCreate": {
+    "label": "Tạo nhanh",
+    "title": "Tiêu đề",
+    "when": "{dow}, {date} · {start} – {end}",
+    "moreDetails": "Thêm chi tiết",
+    "create": "Tạo"
+  },
+  "agenda": {
+    "dayRel": "{rel} · {dow} {date}",
+    "dayPlain": "{dow} {date}",
+    "past": "Đã qua",
+    "startsIn": "Sau {n} phút",
+    "recurring": "↻ Lặp lại",
+    "empty": "Không có sự kiện trong 14 ngày này"
+  }
+}

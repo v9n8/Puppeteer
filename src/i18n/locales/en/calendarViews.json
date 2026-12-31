@@ -1,0 +1,27 @@
+{
+  "slotLabel": "Quick create at {when}",
+  "openWeek": "Show the week of {date}",
+  "quickCreateHint": "Double-click an empty spot to create quickly",
+  "dayMonth": "{m}/{d}",
+  "periodMonth": "{month} {year}",
+  "periodRange": "{start} – {end}",
+  "monthPicker": {
+    "label": "Pick a month",
+    "shown": "{date}, on screen"
+  },
+  "quickCreate": {
+    "label": "Quick create",
+    "title": "Title",
+    "when": "{dow}, {date} · {start} – {end}",
+    "moreDetails": "More details",
+    "create": "Create"
+  },
+  "agenda": {
+    "dayRel": "{rel} · {dow} {date}",
+    "dayPlain": "{dow} {date}",
+    "past": "Past",
+    "startsIn": "In {n} min",
+    "recurring": "↻ Repeats",
+    "empty": "No events in these 14 days"
+  }
+}

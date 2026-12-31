@@ -4,9 +4,11 @@ import { i18n } from '@/i18n'
 import { backendErrorText } from '@/lib/backendError'
 import { translateText } from '@/lib/translate'
 import { ref, computed, watch } from 'vue'
+import { useMediaQuery } from '@vueuse/core'
 import { emit, listen } from '@tauri-apps/api/event'
-import { startOfWeek, addDays, monthGridBounds, colorForIndex } from '@/lib/calendar'
+import { colorForIndex } from '@/lib/calendar'
 import { useWeekStart } from '@/composables/useWeekStart'
+import { viewStorage } from '@/composables/useNoteListView'
 import { mergeAccountEvents } from '@/lib/calendarNow'
 import { featureDisabledIds } from '@/lib/featureErrors'
 import { keepStaleOnNetworkError } from '@/lib/calendarSync'
@@ -19,6 +21,9 @@ import {
   LEGACY_ENABLED_KEY, LEGACY_LEAD_KEY, legacyReminderWrites, readReminderSettings, reminderKey,
   type ReminderSettingsRaw,
 } from '@/lib/calendarReminders'
+import {
+  CALENDAR_NARROW_QUERY, loadViewMode, periodBounds, saveViewMode, stepAnchor, type DisplayMode, type ViewMode,
+} from '@/lib/calendarViews'
 
 /**
  * State for the unified Google Calendar screen. Events for ALL connected
@@ -200,14 +205,18 @@ interface CalendarListResult {
   errors: AccountError[]
 }
 
-export type ViewMode = 'week' | 'month'
+export type { DisplayMode, ViewMode }
 
 export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
   const accounts = ref<GoogleAccount[]>([])
   const calendars = ref<CalendarMeta[]>([])
   const events = ref<CalEvent[]>([])
   const errors = ref<AccountError[]>([])
-  const viewMode = ref<ViewMode>('week')
+  /** The user's Week / Month, kept per window. */
+  const viewMode = ref<ViewMode>(loadViewMode(viewStorage()))
+  /** A narrow window (main or detached) always shows the list instead. */
+  const narrow = useMediaQuery(CALENDAR_NARROW_QUERY)
+  const displayMode = computed<DisplayMode>(() => (narrow.value ? 'agenda' : viewMode.value))
   const anchorDate = ref<Date>(new Date())
   const loading = ref(false)
   const error = ref<string | null>(null)
@@ -501,18 +510,13 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
 
   const weekStart = useWeekStart()
 
-  /** [start, endExclusive) covering the whole visible grid for a given anchor. */
-  function boundsFor(date: Date, mode: ViewMode): { start: Date; end: Date } {
-    if (mode === 'week') {
-      const start = startOfWeek(date, weekStart.value)
-      return { start, end: addDays(start, 7) }
-    }
-    // Month grid: the 42 days CalendarMonthGrid shows, leading/trailing days included.
-    return monthGridBounds(date, weekStart.value)
+  /** [start, endExclusive) covering the whole visible grid (or list) for a given anchor. */
+  function boundsFor(date: Date, mode: DisplayMode): { start: Date; end: Date } {
+    return periodBounds(date, mode, weekStart.value)
   }
 
   const rangeBounds = computed<{ start: Date; end: Date }>(() =>
-    boundsFor(anchorDate.value, viewMode.value),
+    boundsFor(anchorDate.value, displayMode.value),
   )
 
   async function fetchAccounts() {
@@ -547,11 +551,11 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
   // activation) re-reads instead of serving the cache.
   listen(CALENDAR_EVENTS_CHANGED, () => cache.clear()).catch(() => { /* outside the Tauri shell */ })
 
-  function keyFor(date: Date, mode: ViewMode): string {
+  function keyFor(date: Date, mode: DisplayMode): string {
     return `${mode}|${boundsFor(date, mode).start.toISOString()}`
   }
 
-  async function loadRange(date: Date, mode: ViewMode): Promise<EventsResult> {
+  async function loadRange(date: Date, mode: DisplayMode): Promise<EventsResult> {
     const { start, end } = boundsFor(date, mode)
     return invoke<EventsResult>('list_google_calendar_events', {
       accountIds: null,
@@ -563,15 +567,9 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
 
   /** Prefetch the previous/next range so navigation is instant (fire-and-forget). */
   function prefetchNeighbors() {
-    const mode = viewMode.value
+    const mode = displayMode.value
     const gen = choiceGen
-    const anchors =
-      mode === 'week'
-        ? [addDays(anchorDate.value, -7), addDays(anchorDate.value, 7)]
-        : [
-            new Date(anchorDate.value.getFullYear(), anchorDate.value.getMonth() - 1, 1),
-            new Date(anchorDate.value.getFullYear(), anchorDate.value.getMonth() + 1, 1),
-          ]
+    const anchors = [stepAnchor(anchorDate.value, mode, -1), stepAnchor(anchorDate.value, mode, 1)]
     for (const d of anchors) {
       const key = keyFor(d, mode)
       const c = cache.get(key)
@@ -604,8 +602,8 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
   }
 
   async function fetchEvents(force = false) {
-    const { start, end } = boundsFor(anchorDate.value, viewMode.value)
-    const key = keyFor(anchorDate.value, viewMode.value)
+    const { start, end } = boundsFor(anchorDate.value, displayMode.value)
+    const key = keyFor(anchorDate.value, displayMode.value)
     const cached = cache.get(key)
     if (!force && cached && Date.now() - cached.ts < CACHE_TTL) {
       events.value = cached.events
@@ -635,13 +633,13 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
     try {
       await ensureShownCalendars()
       gen = choiceGen
-      const res = await loadRange(anchorDate.value, viewMode.value)
+      const res = await loadRange(anchorDate.value, displayMode.value)
       // The calendar choice changed meanwhile: its own reload follows; this answer is for the old set.
       if (gen !== choiceGen) return
       // Only a load with no network error is a successful fetch: cached and dated.
       const clean = !res.errors.some(e => e.code === 'network')
       // A slow response for a range the user already left must not land on this one.
-      if (keyFor(anchorDate.value, viewMode.value) !== key) {
+      if (keyFor(anchorDate.value, displayMode.value) !== key) {
         if (clean) cache.set(key, { events: res.events, errors: res.errors, ts: Date.now() })
         return
       }
@@ -668,7 +666,7 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
       shownKey = key
       ingestForReminders(kept.events, start, end)
     } catch (e) {
-      if (gen !== choiceGen || keyFor(anchorDate.value, viewMode.value) !== key) return
+      if (gen !== choiceGen || keyFor(anchorDate.value, displayMode.value) !== key) return
       setError(e)
     } finally {
       loading.value = false
@@ -697,6 +695,12 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
     if (accounts.value.length) void fetchEvents()
   })
 
+  // Week ↔ Month, or the window crossing 1000 px: load the new period once. Only a window
+  // that has shown a range reloads (the main window's store also serves reminders).
+  watch(displayMode, () => {
+    if (accounts.value.length && shownKey !== null) void fetchEvents()
+  })
+
   /** Accounts whose "Retry" is in flight (blocks a second click). */
   const retrying = ref<Set<string>>(new Set())
 
@@ -707,7 +711,7 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
    */
   async function retryAccount(accountId: string) {
     if (retrying.value.has(accountId)) return
-    const mode = viewMode.value
+    const mode = displayMode.value
     const date = anchorDate.value
     const key = keyFor(date, mode)
     const { start, end } = boundsFor(date, mode)
@@ -722,7 +726,7 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
       })
       // The choice changed meanwhile: the reload it started covers this account too.
       if (gen !== choiceGen) return
-      const onScreen = keyFor(anchorDate.value, viewMode.value) === key
+      const onScreen = keyFor(anchorDate.value, displayMode.value) === key
       const base = cache.get(key) ?? (onScreen ? { events: events.value, errors: errors.value } : null)
       if (!base) return
       const merged = mergeAccountEvents(base.events, accountId, res.events)
@@ -827,10 +831,19 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
     await invalidateAndRefetch()
   }
 
+  /** The `displayMode` watch loads the new period. */
   function setViewMode(m: ViewMode) {
     if (m === viewMode.value) return
     viewMode.value = m
-    fetchEvents()
+    if (!saveViewMode(viewStorage(), m)) console.warn('[calendar] view mode not saved; it resets in a new window')
+  }
+
+  /** Jump to the period holding `date` (month picker, a day number of the month grid), in `mode` when given. */
+  function goToDate(date: Date, mode?: ViewMode) {
+    const before = displayMode.value
+    anchorDate.value = date
+    if (mode) setViewMode(mode)
+    if (displayMode.value === before) void fetchEvents()
   }
 
   function today() {
@@ -839,15 +852,7 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
   }
 
   function step(dir: -1 | 1) {
-    if (viewMode.value === 'week') {
-      anchorDate.value = addDays(anchorDate.value, dir * 7)
-    } else {
-      anchorDate.value = new Date(
-        anchorDate.value.getFullYear(),
-        anchorDate.value.getMonth() + dir,
-        1,
-      )
-    }
+    anchorDate.value = stepAnchor(anchorDate.value, displayMode.value, dir)
     fetchEvents()
   }
 
@@ -860,6 +865,8 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
     hiddenCalendarCount,
     setShownCalendars,
     viewMode,
+    narrow,
+    displayMode,
     anchorDate,
     loading,
     error,
@@ -905,6 +912,7 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
     hideDeclined,
     setHideDeclined,
     setViewMode,
+    goToDate,
     today,
     step,
     lastFetchedAt,
