@@ -151,9 +151,13 @@ pub(crate) async fn stored_secrets_if_live(db: &Db, id: Option<&str>) -> McpSecr
 }
 
 /// Whether the phone's toggle refuses item `id` of `table`: an MCP server in the Trash is not
-/// there for it, and a failed read counts as trashed (fail closed).
-pub(crate) async fn remote_toggle_refused(db: &Db, table: &str, id: &str) -> bool {
-    table == TABLE && is_trashed(db, id).await.unwrap_or(true)
+/// there for it. A failed read is an error the caller refuses on (fail closed), so the phone
+/// hears a host failure, not "not found".
+pub(crate) async fn remote_toggle_refused(db: &Db, table: &str, id: &str) -> Result<bool, String> {
+    if table != TABLE {
+        return Ok(false);
+    }
+    is_trashed(db, id).await
 }
 
 /// The MCP list of Settings: every server not in the Trash, by name.

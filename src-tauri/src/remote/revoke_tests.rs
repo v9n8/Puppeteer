@@ -1,6 +1,6 @@
 use super::*;
 use crate::remote::push::store::{self, tests::{mem_db, row}, NewRow};
-use crate::remote::{lock_scan, login_flow, session};
+use crate::remote::{lock_scan, login_flow, session, session_store};
 use std::future::Future;
 use std::sync::atomic::Ordering::SeqCst;
 use std::task::Poll;

@@ -6,7 +6,7 @@
 //! cleaning up has to work after the owner turned the feature off.
 
 use crate::db::Db;
-use crate::remote::{audit, commands, keychain, session_store, RemoteState};
+use crate::remote::{audit, commands, keychain, RemoteState};
 use serde::Serialize;
 use tauri::State;
 

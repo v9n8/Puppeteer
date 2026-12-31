@@ -290,24 +290,27 @@ pub async fn project_toggles(db: &Db, project_id: &str) -> Result<StreamPayload,
     })
 }
 
-async fn exists(db: &Db, table: &str, id: &str) -> bool {
+/// Whether row `id` is in `table`; `live` also asks that it be out of the
+/// Trash. A DB error stays an error, so the phone hears `failed`, not
+/// `not_found`.
+async fn exists(db: &Db, table: &str, id: &str, live: bool) -> Result<bool, Failure> {
     // `table` is always one of our literals, never wire input.
-    sqlx::query(&format!("SELECT 1 FROM {table} WHERE id = ? LIMIT 1"))
+    let trash = if live { " AND deleted_at IS NULL" } else { "" };
+    sqlx::query(&format!("SELECT 1 FROM {table} WHERE id = ?{trash} LIMIT 1"))
         .bind(id)
         .fetch_optional(db)
         .await
-        .ok()
-        .flatten()
-        .is_some()
+        .map(|row| row.is_some())
+        .map_err(|e| Failure::Failed(e.to_string()))
 }
 
 /// A server in the Trash is gone to the phone: a stale tap is `not_found`,
 /// not a failed write.
-async fn live_server_id(db: &Db, item_id: Option<&str>) -> Result<String, RejectReason> {
+async fn live_server_id(db: &Db, item_id: Option<&str>) -> Result<String, Failure> {
     let id = valid_id(item_id)?;
-    vps_servers::require_live_server(db, &id)
-        .await
-        .map_err(|_| RejectReason::NotFound)?;
+    if !exists(db, "servers", &id, true).await? {
+        return Err(RejectReason::NotFound.into());
+    }
     Ok(id)
 }
 
@@ -380,9 +383,9 @@ type DataResult = Result<Option<String>, Failure>;
 /// under a phantom project) and be out of the Trash, like a server.
 async fn require_project(db: &Db, project_id: Option<&str>) -> DataResult {
     if let Some(pid) = project_id {
-        vps_servers::require_live_project(db, pid)
-            .await
-            .map_err(|_| RejectReason::NotFound)?;
+        if !exists(db, "projects", pid, true).await? {
+            return Err(RejectReason::NotFound.into());
+        }
     }
     Ok(None)
 }
@@ -414,11 +417,18 @@ async fn note_list(ctx: &HandlerCtx, cmd: &CmdPayload) -> DataResult {
 /// `note_get`: one full note for the editor.
 async fn note_get(ctx: &HandlerCtx, cmd: &CmdPayload) -> DataResult {
     let id = valid_id(cmd.item_id.as_deref())?;
-    let note = notes::get_note(&ctx.db, &id)
-        .await
-        .map_err(|_| Failure::Rejected(RejectReason::NotFound))?;
+    let note = live_note(&ctx.db, &id).await?;
     send_payload(ctx, StreamPayload::Note { note: note_info(note) }).await;
     Ok(None)
+}
+
+/// Note `id` out of the Trash. `get_note` errs both for a missing note and a
+/// DB error; only the first is `not_found`.
+async fn live_note(db: &Db, id: &str) -> Result<notes::Note, Failure> {
+    if !exists(db, "notes", id, true).await? {
+        return Err(RejectReason::NotFound.into());
+    }
+    notes::get_note(db, id).await.map_err(Failure::Failed)
 }
 
 /// Desktop note views refetch on `item:changed` (the desktop UI broadcasts it
@@ -447,9 +457,7 @@ async fn note_add(ctx: &HandlerCtx, cmd: &CmdPayload) -> DataResult {
 async fn note_update(ctx: &HandlerCtx, cmd: &CmdPayload) -> DataResult {
     let patch = note_patch(cmd.patch.as_ref())?;
     let id = valid_id(cmd.item_id.as_deref())?;
-    let current = notes::get_note(&ctx.db, &id)
-        .await
-        .map_err(|_| Failure::Rejected(RejectReason::NotFound))?;
+    let current = live_note(&ctx.db, &id).await?;
     if let Some(Some(pid)) = &patch.project_id {
         require_project(&ctx.db, Some(pid)).await?;
     }
@@ -519,8 +527,8 @@ async fn toggle_set(ctx: &HandlerCtx, cmd: &CmdPayload) -> DataResult {
                 ToggleKind::Rule => "rules",
                 _ => "mcp_servers",
             };
-            let refused = crate::trash_kinds::mcp_server::remote_toggle_refused(db, table, &id).await;
-            if refused || !exists(db, table, &id).await {
+            let refused = crate::trash_kinds::mcp_server::remote_toggle_refused(db, table, &id).await.map_err(Failure::Failed)?;
+            if refused || !exists(db, table, &id, false).await? {
                 return Err(RejectReason::NotFound.into());
             }
             match (kind, enabled) {
@@ -546,7 +554,7 @@ async fn toggle_set(ctx: &HandlerCtx, cmd: &CmdPayload) -> DataResult {
                 ToggleKind::AwsAccount => ("aws_accounts", git_accounts::AWS),
                 _ => ("azure_accounts", git_accounts::AZURE),
             };
-            if !exists(db, table, &id).await {
+            if !exists(db, table, &id, false).await? {
                 return Err(RejectReason::NotFound.into());
             }
             match kind {
@@ -558,12 +566,12 @@ async fn toggle_set(ctx: &HandlerCtx, cmd: &CmdPayload) -> DataResult {
         }
         ToggleKind::ClaudeAccount => {
             let id = valid_id(cmd.item_id.as_deref())?;
-            if !exists(db, "claude_accounts", &id).await {
+            if !exists(db, "claude_accounts", &id, false).await? {
                 return Err(RejectReason::NotFound.into());
             }
             if enabled {
                 claude_accounts::set_project_account(db, &pid, Some(&id)).await
-            } else if project_claude_account(db, &pid).await.as_deref() == Some(id.as_str()) {
+            } else if project_claude_account(db, &pid).await?.as_deref() == Some(id.as_str()) {
                 // Only the linked account can be switched off; a stale tap on
                 // another one must not unlink the project.
                 claude_accounts::set_project_account(db, &pid, None).await
@@ -587,14 +595,15 @@ async fn set_builtin_puppeteer(db: &Db, project_id: &str, enabled: bool) -> Resu
     mcp::set_project_builtin_mcp(db, project_id, "puppeteer", enabled).await
 }
 
-async fn project_claude_account(db: &Db, project_id: &str) -> Option<String> {
-    sqlx::query_scalar::<_, Option<String>>("SELECT claude_account_id FROM projects WHERE id = ?")
+/// A failed read is a failure: read as "none linked", a disable tap would be
+/// dropped silently.
+async fn project_claude_account(db: &Db, project_id: &str) -> Result<Option<String>, Failure> {
+    let linked = sqlx::query_scalar::<_, Option<String>>("SELECT claude_account_id FROM projects WHERE id = ?")
         .bind(project_id)
         .fetch_optional(db)
         .await
-        .ok()
-        .flatten()
-        .flatten()
+        .map_err(|e| Failure::Failed(e.to_string()))?;
+    Ok(linked.flatten())
 }
 
 #[cfg(test)]
@@ -749,18 +758,13 @@ mod tests {
         .execute(&db)
         .await
         .unwrap();
-        assert_eq!(live_server_id(&db, Some("v1")).await, Ok("v1".into()));
+        assert!(matches!(live_server_id(&db, Some("v1")).await, Ok(id) if id == "v1"));
         for id in ["v2", "nope"] {
-            assert_eq!(
-                live_server_id(&db, Some(id)).await,
-                Err(RejectReason::NotFound),
-                "{id}"
-            );
+            let got = live_server_id(&db, Some(id)).await;
+            assert!(matches!(got, Err(Failure::Rejected(RejectReason::NotFound))), "{id}");
         }
-        assert_eq!(
-            live_server_id(&db, None).await,
-            Err(RejectReason::Malformed)
-        );
+        let got = live_server_id(&db, None).await;
+        assert!(matches!(got, Err(Failure::Rejected(RejectReason::Malformed))));
     }
 
     #[tokio::test]
@@ -773,6 +777,35 @@ mod tests {
             let got = require_project(&db, Some(id)).await;
             assert!(matches!(got, Err(Failure::Rejected(RejectReason::NotFound))), "{id}");
         }
+    }
+
+    #[tokio::test]
+    async fn a_trashed_note_is_not_found() {
+        let db = crate::db::test_support::memory_db().await;
+        sqlx::query(
+            "INSERT INTO notes (id, position, created_at, updated_at, deleted_at) \
+             VALUES ('n1', 0, 'c', 'c', NULL), ('n2', 1, 'c', 'c', 'x')",
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        assert!(matches!(live_note(&db, "n1").await, Ok(n) if n.id == "n1"));
+        for id in ["n2", "nope"] {
+            let got = live_note(&db, id).await;
+            assert!(matches!(got, Err(Failure::Rejected(RejectReason::NotFound))), "{id}");
+        }
+    }
+
+    /// A DB that cannot answer is a host failure, never "that item is gone".
+    #[tokio::test]
+    async fn a_db_error_is_a_failure_not_not_found() {
+        let db = crate::db::test_support::memory_db().await;
+        db.close().await;
+        assert!(matches!(exists(&db, "skills", "s1", false).await, Err(Failure::Failed(_))));
+        assert!(matches!(live_server_id(&db, Some("v1")).await, Err(Failure::Failed(_))));
+        assert!(matches!(require_project(&db, Some("p1")).await, Err(Failure::Failed(_))));
+        assert!(matches!(project_claude_account(&db, "p1").await, Err(Failure::Failed(_))));
+        assert!(matches!(live_note(&db, "n1").await, Err(Failure::Failed(_))));
     }
 
     /// Collect every object key in a JSON tree.

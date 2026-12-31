@@ -176,17 +176,18 @@ async fn remote_toggles_hide_trashed_server() {
     };
     let before = serde_json::to_value(crate::remote::data::project_toggles(&db, "p1").await.unwrap()).unwrap();
     assert!(ids(before).contains(&gone));
-    assert!(!remote_toggle_refused(&db, TABLE, &gone).await);
+    assert!(!remote_toggle_refused(&db, TABLE, &gone).await.unwrap());
     trash(&db, &gone).await.unwrap();
     let after = serde_json::to_value(crate::remote::data::project_toggles(&db, "p1").await.unwrap()).unwrap();
     assert_eq!(ids(after), ["live"]);
     // The phone's toggle (`remote::data::toggle_set`) refuses it, and only it.
-    assert!(remote_toggle_refused(&db, TABLE, &gone).await);
-    assert!(!remote_toggle_refused(&db, TABLE, "live").await);
-    assert!(!remote_toggle_refused(&db, "skills", &gone).await, "other tables are not MCP servers");
+    assert!(remote_toggle_refused(&db, TABLE, &gone).await.unwrap());
+    assert!(!remote_toggle_refused(&db, TABLE, "live").await.unwrap());
+    assert!(!remote_toggle_refused(&db, "skills", &gone).await.unwrap(), "other tables are not MCP servers");
     // The event handlers need an AppHandle (no mock runtime here): check they ask.
     let remote = include_str!("../remote/data.rs").replace("\r\n", "\n");
-    assert!(remote.contains("if refused || !exists(db, table, &id).await"));
+    assert!(remote.contains("remote_toggle_refused(db, table, &id).await.map_err(Failure::Failed)?;"));
+    assert!(remote.contains("if refused || !exists(db, table, &id, false).await? {"));
 }
 
 #[tokio::test]
@@ -222,7 +223,7 @@ async fn a_failed_trash_read_lends_no_secrets_and_refuses_the_toggle() {
     let Fx { db, gone } = fixture().await;
     db.close().await;
     assert!(stored_secrets_if_live(&db, Some(gone.as_str())).await.env.is_empty());
-    assert!(remote_toggle_refused(&db, TABLE, &gone).await);
+    assert!(remote_toggle_refused(&db, TABLE, &gone).await.is_err(), "an error, never a pass");
 }
 
 #[tokio::test]
