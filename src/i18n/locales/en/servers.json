@@ -78,10 +78,21 @@
   },
   "projects": {
     "title": "Projects using it",
-    "hint": "Projects that switched this server on in their Servers & access tab.",
+    "hint": "Projects whose Sessions can use this server. Attach or detach them here or in each Project's Servers & access tab.",
     "none": "No project has switched this server on.",
     "open": "Open",
-    "loadFailed": "Could not load the projects: {error}"
+    "loadFailed": "Could not load the projects: {error}",
+    "attach": "Attach to Project",
+    "searchPlaceholder": "Search Projects",
+    "noneToAttach": "No Project left to attach.",
+    "noMatch": "No Project matches \"{query}\".",
+    "detach": "Detach",
+    "detachTitle": "Detach from {project}",
+    "attached": "Attached to {project}",
+    "detached": "Detached from {project}",
+    "attachFailed": "Couldn't attach to {project}",
+    "detachFailed": "Couldn't detach from {project}",
+    "projectsLoadFailed": "Couldn't load the Project list: {error}"
   },
   "detail": {
     "newTitle": "New server",

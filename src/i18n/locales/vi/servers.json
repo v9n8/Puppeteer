@@ -78,10 +78,21 @@
   },
   "projects": {
     "title": "Project đang dùng",
-    "hint": "Project đã bật máy chủ này ở tab Máy chủ & quyền.",
+    "hint": "Project có Session dùng được máy chủ này. Gắn hoặc gỡ ở đây hoặc trong tab Máy chủ & quyền của từng Project.",
     "none": "Chưa Project nào bật máy chủ này.",
     "open": "Mở",
-    "loadFailed": "Không đọc được danh sách Project: {error}"
+    "loadFailed": "Không đọc được danh sách Project: {error}",
+    "attach": "Gắn vào Project",
+    "searchPlaceholder": "Tìm Project",
+    "noneToAttach": "Không còn Project nào để gắn.",
+    "noMatch": "Không có Project nào khớp \"{query}\".",
+    "detach": "Gỡ",
+    "detachTitle": "Gỡ khỏi {project}",
+    "attached": "Đã gắn vào {project}",
+    "detached": "Đã gỡ khỏi {project}",
+    "attachFailed": "Không gắn được vào {project}",
+    "detachFailed": "Không gỡ được khỏi {project}",
+    "projectsLoadFailed": "Không đọc được danh sách Project: {error}"
   },
   "detail": {
     "newTitle": "Máy chủ mới",
